@@ -12,6 +12,7 @@
  * `VERCEL_BLOB_RETRIES=0` turns its automatic retry off, so each port call
  * maps to exactly the requests the binding asked for.
  */
+import { environmentOverlay } from "@hobo/core/scoped-overlay";
 import { del, get, list, put } from "@vercel/blob";
 
 import type { VercelBlobSdk } from "../../src/index.js";
@@ -33,16 +34,9 @@ export function sdkOverHttp(origin: string): VercelBlobSdk {
 
 /** Point the SDK at `apiUrl` with no retries; returns the restore function. */
 export function useEmulatorEnv(apiUrl: string): () => void {
-	const saved = {
-		VERCEL_BLOB_API_URL: process.env.VERCEL_BLOB_API_URL,
-		VERCEL_BLOB_RETRIES: process.env.VERCEL_BLOB_RETRIES,
-	};
-	process.env.VERCEL_BLOB_API_URL = apiUrl;
-	process.env.VERCEL_BLOB_RETRIES = "0";
-	return () => {
-		for (const [name, value] of Object.entries(saved)) {
-			if (value === undefined) delete process.env[name];
-			else process.env[name] = value;
-		}
-	};
+	const environment = environmentOverlay().open({
+		VERCEL_BLOB_API_URL: apiUrl,
+		VERCEL_BLOB_RETRIES: "0",
+	});
+	return () => environment.close();
 }

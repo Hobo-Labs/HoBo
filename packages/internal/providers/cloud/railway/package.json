@@ -27,5 +27,11 @@
 		"@hobo/core": "workspace:*",
 		"@bufbuild/protobuf": "2.17.0"
 	},
-	"description": "HoBo Railway CloudProvider — equivalence + temporary/agent Environment Station contract."
+	"description": "HoBo Railway CloudProvider — equivalence + temporary/agent Environment Station contract.",
+	"devDependencies": {
+		"@hobo/repo-root": "workspace:*",
+		"@hobo/testing-conformance": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/testing-core": "workspace:*"
+	}
 }

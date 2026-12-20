@@ -25,6 +25,7 @@ import {
 	simulatorTransport,
 } from "./support/github-simulator/index.js";
 import type { GithubSimulatorPort } from "./support/github-simulator-port.js";
+import { GITHUB_ROUTES } from "./support/pact-github-routes.js";
 
 const REPO = "octo/app";
 
@@ -441,12 +442,17 @@ describe("GithubSimulator", () => {
 		).json();
 		expect(first).toMatchObject({ run_attempt: 1, conclusion: "failure" });
 
-		const whole = await api(
-			sim,
-			`/repos/${REPO}/actions/runs/${relay.runId}/rerun`,
-			{ method: "POST" },
-		);
-		expect(whole.status).toBe(403);
+		await expect(
+			api(sim, `/repos/${REPO}/actions/runs/${relay.runId}/rerun`, {
+				method: "POST",
+			}),
+		).rejects.toThrow(/status 403 is not documented/u);
+		expect(sim.fidelityViolations()).toEqual([
+			expect.objectContaining({
+				route: "/repos/{owner}/{repo}/actions/runs/{run_id}/rerun",
+				detail: "status 403 is not documented",
+			}),
+		]);
 	});
 
 	it("serves runs, attempts, jobs and logs as the existing readers parse them", async () => {
@@ -720,15 +726,19 @@ describe("GithubSimulator", () => {
 		await api(sim, `/repos/${REPO}/actions/jobs/${job.id}`, {
 			headers: { authorization: "Bearer test" },
 		});
-		await api(sim, "/unmatched-route");
+		await api(sim, `/repos/${REPO}/actions/jobs/999999`);
 		expect(sim.requests()).toEqual([
 			expect.objectContaining({
 				method: "GET",
 				path: `/repos/${REPO}/actions/jobs/${job.id}`,
+				route: "/repos/{owner}/{repo}/actions/jobs/{job_id}",
 				status: 200,
 				authorized: true,
 			}),
-			expect.objectContaining({ path: "/unmatched-route", status: 404 }),
+			expect.objectContaining({
+				path: `/repos/${REPO}/actions/jobs/999999`,
+				status: 404,
+			}),
 		]);
 		expect(
 			sim
@@ -742,6 +752,80 @@ describe("GithubSimulator", () => {
 		await expect(sim.fetch("https://api.github.com/zen")).rejects.toThrow(
 			/network/u,
 		);
+	});
+
+	it("refuses a request or an answer github-simulator-rest.pact.json does not record", async () => {
+		const sim = new GithubSimulator();
+		const job = sim.queueJob({ repository: REPO, name: "a", labels: ["x"] });
+		await expect(api(sim, "/unmatched-route")).rejects.toThrow(
+			/GitHub documents no such route/u,
+		);
+		await expect(
+			api(sim, `/repos/${REPO}/actions/jobs/${job.id}?verbose=1`),
+		).rejects.toThrow(/query parameter verbose is not documented/u);
+		await expect(
+			api(sim, `/repos/${REPO}/actions/runners/generate-jitconfig`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({
+					name: "runner-1",
+					runner_group_id: 1,
+					labels: ["x"],
+					ephemeral: true,
+				}),
+			}),
+		).rejects.toThrow(/\$request\.ephemeral is not documented/u);
+		expect(sim.fidelityViolations()).toEqual([
+			{
+				method: "GET",
+				path: "/unmatched-route",
+				route: undefined,
+				detail: "GitHub documents no such route",
+			},
+			{
+				method: "GET",
+				path: `/repos/${REPO}/actions/jobs/${job.id}`,
+				route: "/repos/{owner}/{repo}/actions/jobs/{job_id}",
+				detail: "query parameter verbose is not documented",
+			},
+			{
+				method: "POST",
+				path: `/repos/${REPO}/actions/runners/generate-jitconfig`,
+				route: "/repos/{owner}/{repo}/actions/runners/generate-jitconfig",
+				detail: "$request.ephemeral is not documented",
+			},
+		]);
+		expect(() => sim.requests()).toThrow(/does not record/u);
+		expect(() => sim.jobs()).toThrow(/does not record/u);
+	});
+
+	it("records each route at a path its own documented template matches", () => {
+		const unmatched = GITHUB_ROUTES.flatMap((route) =>
+			route.interactions
+				.map((interaction) => interaction.request.path.split("?")[0] ?? "")
+				.filter((path) => !route.pattern.test(path))
+				.map((path) => `${route.method} ${route.template}: ${path}`),
+		);
+		expect(GITHUB_ROUTES.length).toBe(42);
+		expect(unmatched).toEqual([]);
+	});
+
+	it("lays its state over the documented body of each answer", async () => {
+		const sim = new GithubSimulator();
+		const job = sim.queueJob({ repository: REPO, name: "a", labels: ["x"] });
+		const body = await (
+			await api(sim, `/repos/${REPO}/actions/jobs/${job.id}`)
+		).json();
+		expect(body).toMatchObject({
+			id: job.id,
+			name: "a",
+			labels: ["x"],
+			status: "queued",
+		});
+		expect(Object.keys(body)).toEqual(
+			expect.arrayContaining(["node_id", "html_url", "check_run_url"]),
+		);
+		expect(sim.fidelityViolations()).toEqual([]);
 	});
 
 	it("mounts a runner service under its base URL and records what reaches it", async () => {

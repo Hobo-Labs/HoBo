@@ -1,10 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-
+import { CD_TICK_SCHEDULE } from "@hobo/cd";
 import { capability } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-
-import { CD_TICK_SCHEDULE } from "../../../../../../apps/cd/src/bindle.js";
 import cdYard, {
 	CD_PLACEMENT,
 	CD_PLATFORM,

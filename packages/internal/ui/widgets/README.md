@@ -70,8 +70,7 @@ Wrap the `Renderer` in `WidgetDataProvider`, with the current `views` and
 `views` map then redraws the widgets in place, and the dashboard keeps its
 open details, focus and scroll position. A library built for each update
 would give OpenUI new component types and remount the whole dashboard.
-`createWidgetLibrary(views, onAction)` still reads a `views` getter and an
-`onAction` when no provider is above the `Renderer`.
+Without a provider every widget waits for its tool and actions are disabled.
 
 Widgets draw a `WidgetView`: the headline, value, points or items that the app
 derives from an observation page, with the time it was observed. Every value is

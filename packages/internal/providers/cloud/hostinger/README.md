@@ -51,8 +51,8 @@ This package is built around that rather than papering over it:
   managed cache and no managed queue, so `bucket`, `kv`, `queue`, `topic` and
   `secretRef` carry no rows and the equivalence table has two entries. An app
   that needs an S3 bucket gets a truthful `none` from this provider.
-- **No live deploy is proven here.** The resolvers are exercised against an
-  *injected fake* transport modelling a Hostinger account. A real deploy
+- **No live deploy is proven here.** The resolvers and the fleet are exercised
+  against a hand-authored pact of Hostinger's documented API (see Contracts). A real deploy
   additionally needs a real token, real network egress, and an account with
   plans already purchased.
 - **All 5 catalogued products have resolvers**
@@ -114,7 +114,8 @@ alone does not establish an app deployment.
 Catalog positive rates are `pricingStatus: "estimate"`; a database included in an
 already-purchased plan is `"unknown"` until the parent plan and entitlement are
 authoritatively bound. It is not an independently free hosting product. Lifecycle
-regressions and actual `#CostFact` CUE fixtures cover these boundaries.
+regressions and actual `#CostFact` CUE fixtures cover these boundaries. `test/hosting-price-schema.test.ts` vets them with the pinned cue v0.18.0 from
+`cueBinary()` in `@hobo/repo-root` and fails when it is missing.
 
 1. **A hostname that matches twice is a refusal, not a coin flip.** Hostinger
    does not enforce hostname uniqueness, and picking one by listing order would
@@ -156,9 +157,42 @@ events. Read stores rebuild from the log, so no snapshot here is load-bearing.
 
 `/api/billing/v1/` is **not** reachable from this package, by policy.
 
+## Contracts
+
+- `contracts/provider-hostinger-api.pact.json` — hand-authored from Hostinger's
+  published OpenAPI document (read 2026-12-19): virtual machine list, read,
+  setup, hostname, start and restart; the DNS zone read, replace and record
+  delete; the website list and create; and the database list, create and
+  delete. Each interaction names the provider state it belongs to, and
+  `test/support/pact-hostinger-api.ts` replays the interactions of the states a
+  test names through `pactBackedTransport`. No provider has verified this pact.
+- The OpenAPI document lists no `DELETE /api/hosting/v1/websites/{domain}`, so
+  the pact records none and no test deletes an existing site. It documents
+  `DELETE /api/dns/v1/zones/{domain}` as a record delete and a separate
+  `POST /api/dns/v1/zones/{domain}/reset`; the zone resolver's remove still sends
+  the former.
+- The tests keep inline doubles only for responses the document does not
+  describe: a 404 for an unknown machine id or an unheld domain's zone read, a
+  paginated virtual-machine envelope, a record for a different machine, an
+  undocumented machine state, a sparse website record, and provider error text
+  that echoes a token. In `test/hosting-lifecycle.test.ts` the virtual-machine
+  request still has to match the pact first; only then does the undocumented
+  answer replace the recorded one.
+- `contracts/provider-hostinger-boundary.pact.json` — HoBo's own boundary for
+  this package (manifest, realize, resolve, fleet power).
+
 ## Tests
 
 `pnpm --filter @hobo/cloud-hostinger test` runs against the built `dist/`. Under turbo the `build`
 dependency already produced it; a standalone run builds it once through `scripts/dev/ensure-built.mts`.
 The `pretest` hook does not rebuild `dist/` itself, so a CI shard running several workspace tests at
 once never reads half-written declarations.
+
+The declaration, default-Yard, shared redaction and Yard event fold tests run the
+shared suites from `@hobo/testing-conformance/cloud`, a workspace development
+dependency, so turbo builds that package before these tests and impact
+selection sees the edge.
+
+## Ordering
+
+Resolver lists and keys sort with `compareCodeUnits` from `@hobo/core/order`, so their order is the same on every host and locale.

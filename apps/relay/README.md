@@ -30,6 +30,10 @@ dependency graph, input hashes, strict environment filtering, outputs and cache.
 A dependency tagged `!ci` still runs when a selected check requires it. Package
 labels alone do not opt tasks into CI.
 
+The `turbo-ci` tests unset every inherited `TURBO_*` and local-repository
+variable through `environmentOverlay()` from `@hobo/core/scoped-overlay`, so a
+developer's Turbo settings cannot change their results.
+
 From this repository's root:
 
 ```sh
@@ -49,6 +53,8 @@ For another checkout, use `pnpm ci:local --cwd /path/to/repository`. Dependencie
 and the repository's Turbo version must already be installed. The SDK exposes
 `planTurboCi({cwd})` and `runTurboCi({cwd, signal})`; after building the package,
 `pnpm --filter @hobo/relay ci:local --cwd /path/to/repository` uses its CLI.
+A relative `turboPath` resolves against `cwd` and Node starts it as an absolute
+script path, so a name that begins with `-` is never read as a Node option.
 
 `--affected` requires an explicit `--base` and sufficient Git history; `--head`
 defaults to `HEAD`. The planner intersects CI entrypoints with Turbo's
@@ -219,7 +225,10 @@ own connection variables, and the config service holds the relay's secrets.
 
 Like the Bindle, the Yard is a declaration, not deployed code: nothing in `api/`
 or `src/` imports it, and the build leaves `deploy/` out.
-`test/relay-yard.test.ts` ties it to `vercel.json` and to the Bindle. Product ids
+`test/relay-yard.test.ts` ties it to `vercel.json` and to the Bindle. The
+existing connections the Yard binds (`deploy/connections.ts`) are the
+`@hobo/relay/deploy/connections` entry, exported as source like the Yard, so a
+Yard that hosts the relay elsewhere imports them by name. Product ids
 other than `vercel.project/v1` are this Yard's; no provider package resolves
 them yet.
 
@@ -556,7 +565,7 @@ hobo ci deploy --managed \
 
 It reads the selected commit from the local Git object database, uploads the
 relay's pinned pnpm workspace inputs, and records the source as Freight in the
-CD journal. Dirty and untracked files are excluded. `--dry-run` shows the
+CD journal. Its `git ls-tree` reads name the commit after `--end-of-options`. Dirty and untracked files are excluded. `--dry-run` shows the
 selected project and source without reading a credential or contacting Vercel.
 A live run reads the Vercel connection through HoBo's owner-selected secret
 store and keeps the credential in the run's trusted vault. The agent hand-off
@@ -988,7 +997,10 @@ table is in [`@hobo/ci-gh-actions`](../../packages/internal/providers/ci/gh-acti
   `HOBO_CI_INVITATION_EXPIRES_AT`) once (a consumed marker in the cache until
   it expires) and sets a ten-minute `__Host-hobo_ci_bootstrap` cookie that
   stands for `HOBO_CI_ONBOARDING_CONTROL_TOKEN` on the same-origin owner
-  routes and the OAuth start. Every other `/ci/app-bootstrap/` route answers
+  routes and the OAuth start. The owner-control rewrite (`src/owner-control.ts`) keeps the
+  request's other headers when it adds that bearer, `X-Forwarded-Proto`
+  included, because the same relay handles the rewritten request and its
+  `trustProxy` check reads it. Every other `/ci/app-bootstrap/` route answers
   410: `hobo ci` creates the App. `hobo ci` rotates the invitation after use.
 - **Sandbox meters.** The proxy VM counts what it reserved and the quota calls
   it made, and answers `GET /internal/meter` to the lease's derived token.
@@ -996,6 +1008,10 @@ table is in [`@hobo/ci-gh-actions`](../../packages/internal/providers/ci/gh-acti
   (`sbx:proxy-meter:<leaseId>`); settlement charges the larger of it and the
   relay's own counters, and uses it alone after a cache loss, so a rebuilt
   Sandbox lease settles (its runner, GitHub's `runner_id`, is deleted first).
+  Only GitHub's documented `204` confirms that deletion and writes
+  `ci.RunnerDeleted`. Any other answer, a `404` included (GitHub also answers
+  it for a missing permission or another installation), is an unconfirmed
+  revocation (`revocation-unconfirmed`) and the lease stays `uncertain`.
   A VM that no longer answers leaves the relay's counters; with neither, the
   lease stays `uncertain` until its record lapses.
 
@@ -1175,7 +1191,11 @@ Once the relay starts, `/mcp` is the account-authenticated server again.
   secret limited to one use and a few minutes in the store and types its
   client ID and secret into the same form. The relay logs in once (no retry),
   writes each accepted entry to the folder its loader reads, and revokes the
-  token. Possession of that one-use secret is the owner's authentication: the
+  token. A revoke the store does not answer with `200` fails the write
+  (`RevocationUnconfirmedError`, reported as `store-unavailable`), even after
+  every entry was written, so no write is reported while the writer token may
+  still be live. Possession of that one-use secret is the owner's
+  authentication: the
   relay stores no credential and verifies nothing itself. Without an Infisical
   config source (the `env` source of local runs and previews), nothing is
   writable. If `writable` is false in production, verify the owner store
@@ -1304,6 +1324,10 @@ the Agent37 guest driver instead of Vercel Sandbox (the default). Agent37
 receives an injected client and fails closed when driver options are absent.
 Discovery adopts only a running instance whose lease identity, pinned template,
 type, region, resources, and network still match the requested pool.
+Pool CPU, memory, disk and idle timeout are `PositiveQuantity` values and the
+driver clock returns `EpochMs` (`@hobo/core/measure`), so a raw, fractional or
+non-finite size or time does not compile; an unreadable instance start time
+bills no duration.
 The driver copies the domains into `network.allow` only after validating 1–100
 unique lowercase DNS hostnames or leading-label wildcards; URLs, addresses,
 empty lists, `allow-all`, and `deny-all` are refused. Wildcard bases require at
@@ -1312,7 +1336,11 @@ least three DNS labels, rejecting public-suffix patterns such as `*.com`,
 and its subdomains. This path has no separate
 proxy VM. The single-use GitHub JIT travels only in the named staging exec's
 HTTPS body; the background start exec contains a constant script, deletes the
-0600 staging file before runner launch, and uses a scrubbed environment. Tests
+0600 staging file before runner launch, and uses a scrubbed environment. A stop
+reports usage only after Agent37 reads the instance and confirms its deletion
+with a documented `200` or `204`; a `404` from either call (the answer a key
+of another Agent37 account would also get) is an error, and the lease is not reported stopped,
+because the instance and its runner JIT could still be live. Tests
 cover the full lifecycle through `@hobo/runners-agent37/fake`. No production
 Agent37 egress observation has been captured, so this channel is built and
 contract-tested, not production-proven.
@@ -1386,6 +1414,9 @@ bootstrap from `@hobo/ci-gh-actions`. Its build regenerates
 source changes. `test/relay-assets.test.ts` checks byte equality with the source,
 and the package `test` script runs `scripts/generate-assets.mts --check` to fail on
 a stale snapshot.
+The generator, that test and the other tests reading files outside this app
+find them through `repoPath` and `repoRoot` from
+[`@hobo/repo-root`](../../tools/repo-root), so they hold wherever the app lives.
 The sandbox proxy bundle also lives in `src/_generated-assets/`: this directory
 keeps non-protobuf generators out of the protobuf-owned `src/_generated/` tree.
 The local persistent listener can wait without an age-based deadline; the
@@ -1442,3 +1473,6 @@ transport). The relay ignores the retired config-store keys
 each run its route as a routing slip at `refs/hobo/routing-slip`, which the route job reads with its
 own `GITHUB_TOKEN`; nothing on this relay is asked. Operating the fleet itself is covered by the
 [fleet runbooks](../../docs/runbooks/fleet/index.md).
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

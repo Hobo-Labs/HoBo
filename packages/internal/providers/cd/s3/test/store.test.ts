@@ -4,6 +4,13 @@ import {
 	sha256Digest,
 } from "@hobo/cd-core/artifacts";
 import {
+	artifactStoreTests,
+	collect,
+	type Harness,
+	META,
+	rejection,
+} from "@hobo/cd-core/testing/artifact-store-suite";
+import {
 	bytesOf,
 	context,
 	MemoryEventStore,
@@ -14,15 +21,8 @@ import {
 	TENANT,
 } from "@hobo/cd-core/testing/artifacts";
 import type { HttpTransport } from "@hobo/core";
-import type { ChaosInjection } from "@hobo/testing-core";
+import { type ChaosInjection, pactBackedTransport } from "@hobo/testing-core";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import {
-	artifactStoreTests,
-	collect,
-	type Harness,
-	META,
-	rejection,
-} from "../../../../cd/core/test/artifacts/backend-suite.js";
 import {
 	createS3ArtifactStore as createArtifactStore,
 	createS3SourceReader,
@@ -31,8 +31,10 @@ import {
 import {
 	BLOB_TEXT,
 	blobPath,
+	S3_PACT,
 	STORE_SUITE_CREDENTIALS,
 	type StoreReplay,
+	sourceLifecycle,
 	storeReplays,
 } from "./store-pact.js";
 
@@ -229,17 +231,16 @@ const external = {
 	credentialRef: "owner://PUBLISHER_READ",
 };
 const selected = { key: "checkout/app.bin", versionId: "old+/=" };
+const release = bytesOf("checkout app v1");
+const index = bytesOf('{"version":"2.4.1"}');
 const binary = Uint8Array.of(0, 255, 128, 10);
 const signal = new AbortController().signal;
 function sourceHarness(
-	respond: (request: Request) => Response,
+	answer: typeof fetch,
 	unversioned?: S3SourceDependencies["unversioned"],
 ) {
 	const requests: Request[] = [];
-	const credentials = new StaticCredentials({
-		accessKeyId: "AKIDEXAMPLE",
-		secretAccessKey: SECRET_KEY,
-	});
+	const credentials = new StaticCredentials(STORE_SUITE_CREDENTIALS);
 	const deps: S3SourceDependencies = {
 		credentials,
 		now: () => T0,
@@ -249,9 +250,8 @@ function sourceHarness(
 			location.bucket === external.bucket &&
 			location.prefix === external.prefix,
 		fetch: async (url, init) => {
-			const request = new Request(url, init);
-			requests.push(request);
-			return respond(request);
+			requests.push(new Request(url, init));
+			return answer(url, init);
 		},
 	};
 	return {
@@ -264,27 +264,20 @@ function sourceHarness(
 		credentials,
 	};
 }
+const fault =
+	(respond: () => Response): typeof fetch =>
+	async () =>
+		respond();
 
 describe("external S3 release inputs", () => {
-	it("reads the pinned binary twice despite a different current version", async () => {
-		const h = sourceHarness((request) => {
-			const pinnedVersion =
-				new URL(request.url).searchParams.get("versionId") ===
-				selected.versionId;
-			return new Response(pinnedVersion ? binary : "new head", {
-				headers: {
-					"x-amz-version-id": pinnedVersion ? selected.versionId : "current",
-					"content-type": "application/octet-stream",
-					etag: "opaque-multipart-123",
-				},
-			});
-		});
+	it("reads the pinned version twice and never asks for the current one", async () => {
+		const h = sourceHarness(replays.source().fetchImpl);
 		for (let attempt = 0; attempt < 2; attempt++) {
 			expect(await h.reader.read(selected, signal)).toEqual({
 				...selected,
-				bytes: binary,
-				digest: sha256Digest(binary),
-				sizeBytes: 4,
+				bytes: release,
+				digest: sha256Digest(release),
+				sizeBytes: release.byteLength,
 				mediaType: "application/octet-stream",
 			});
 		}
@@ -302,14 +295,28 @@ describe("external S3 release inputs", () => {
 		}
 	});
 
+	it("reports a bucket owner the pact does not record as a fidelity violation", async () => {
+		const world = pactBackedTransport(S3_PACT, {
+			lifecycle: sourceLifecycle("pinned"),
+		});
+		const h = sourceHarness(world.fetchImpl);
+		const reader = createS3SourceReader(
+			{ ...external, account: "999999999999" },
+			{ ...h.deps, authorize: async () => true },
+		);
+		await reader.read(selected, signal).catch(() => undefined);
+		expect(world.fidelityViolations().map(({ kind }) => kind)).toEqual([
+			"header-mismatch",
+		]);
+		expect(world.fidelityViolations()[0]?.detail).toContain(
+			'x-amz-expected-bucket-owner: expected "111122223333", got "999999999999"',
+		);
+	});
+
 	it("requires independently verified evidence and retained identical bytes for unversioned objects", async () => {
 		const key = "checkout/index.json";
-		const digest = sha256Digest(binary);
-		const respond = () =>
-			new Response(binary, {
-				headers: { etag: digest, "x-amz-version-id": "null" },
-			});
-		const missing = sourceHarness(respond);
+		const digest = sha256Digest(index);
+		const missing = sourceHarness(replays.source().fetchImpl);
 		await expect(
 			missing.reader.read({ key, digest }, signal),
 		).rejects.toMatchObject({ code: ARTIFACT_REASON.unverifiable });
@@ -321,37 +328,37 @@ describe("external S3 release inputs", () => {
 				return sha256Digest(item.bytes);
 			},
 		} satisfies NonNullable<S3SourceDependencies["unversioned"]>;
-		const invalid = sourceHarness(respond, {
+		const invalid = sourceHarness(replays.source().fetchImpl, {
 			...proof,
 			verifySignedDigest: async () => false,
 		});
 		await expect(
 			invalid.reader.read({ key, digest }, signal),
 		).rejects.toMatchObject({ code: ARTIFACT_REASON.unverifiable });
-		const h = sourceHarness(respond, proof);
+		const h = sourceHarness(replays.source().fetchImpl, proof);
 		await expect(h.reader.read({ key }, signal)).rejects.toMatchObject({
 			code: ARTIFACT_REASON.unverifiable,
 		});
 		expect((await h.reader.read({ key, digest }, signal)).digest).toBe(digest);
-		const changed = sourceHarness(
-			() => new Response("changed", { headers: { etag: digest } }),
-			proof,
-		);
+		const rebuilt = sourceHarness(replays.source().fetchImpl, proof);
 		await expect(
-			changed.reader.read({ key, digest }, signal),
+			rebuilt.reader.read({ key: "checkout/rebuilt.json", digest }, signal),
 		).rejects.toMatchObject({ code: ARTIFACT_REASON.digestMismatch });
-		expect(retained).toEqual([binary]);
-		const lost = sourceHarness(respond, {
+		expect(retained).toEqual([index]);
+		const lost = sourceHarness(replays.source().fetchImpl, {
 			...proof,
 			retain: async () => sha256Digest(bytesOf("other")),
 		});
 		await expect(
 			lost.reader.read({ key, digest }, signal),
 		).rejects.toMatchObject({ code: ARTIFACT_REASON.digestMismatch });
+		expect(missing.requests).toEqual([]);
+		expect(invalid.requests).toEqual([]);
+		expect(h.requests).toHaveLength(1);
 	});
 
 	it("denies path, account and endpoint substitutions before acquiring credentials", async () => {
-		const h = sourceHarness(() => new Response("denied"));
+		const h = sourceHarness(replays.source().fetchImpl);
 		for (const key of [
 			"checkout/../app",
 			"checkout/./app",
@@ -391,7 +398,7 @@ describe("external S3 release inputs", () => {
 			"<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>loop</NextContinuationToken></ListBucketResult>",
 			"<ListBucketResult><IsTruncated>false</IsTruncated><Key>other/secret</Key></ListBucketResult>",
 		]) {
-			const h = sourceHarness(() => new Response(xml));
+			const h = sourceHarness(fault(() => new Response(xml)));
 			await expect(h.reader.keys(signal).next()).rejects.toMatchObject({
 				name: "ArtifactStoreError",
 			});
@@ -399,20 +406,37 @@ describe("external S3 release inputs", () => {
 		}
 	});
 
-	it("refuses denied, missing, redirected, partial or drifting versions without retrying at head", async () => {
+	it("refuses denied, deleted and redirected versions without retrying at head", async () => {
+		for (const [state, code] of [
+			["denied", ARTIFACT_REASON.backendRejected],
+			["deleted", ARTIFACT_REASON.missing],
+			["moved", ARTIFACT_REASON.backendRejected],
+		] as const) {
+			const h = sourceHarness(replays.source(state).fetchImpl);
+			const error = await rejection(h.reader.read(selected, signal));
+			expect(error.code).toBe(code);
+			expect(error.message).not.toContain("<Error>");
+			expect(h.requests).toHaveLength(1);
+			expect(
+				new URL(h.requests[0]?.url ?? "").searchParams.get("versionId"),
+			).toBe(selected.versionId);
+		}
+	});
+
+	it("refuses found, partial or drifting versions without echoing the body or retrying at head", async () => {
 		for (const [status, code] of [
-			[403, ARTIFACT_REASON.backendRejected],
-			[404, ARTIFACT_REASON.missing],
 			[302, ARTIFACT_REASON.backendRejected],
 			[206, ARTIFACT_REASON.backendRejected],
 			[200, ARTIFACT_REASON.digestMismatch],
 		] as const) {
 			const h = sourceHarness(
-				() =>
-					new Response(SECRET_KEY, {
-						status,
-						headers: { "x-amz-version-id": "other" },
-					}),
+				fault(
+					() =>
+						new Response(SECRET_KEY, {
+							status,
+							headers: { "x-amz-version-id": "other" },
+						}),
+				),
 			);
 			const error = await rejection(h.reader.read(selected, signal));
 			expect(error.code).toBe(code);
@@ -429,19 +453,21 @@ describe("external S3 release inputs", () => {
 		let cancelled = false;
 		const headers = { "x-amz-version-id": selected.versionId };
 		const h = sourceHarness(
-			() =>
-				new Response(
-					new ReadableStream({
-						pull(stream) {
-							stream.enqueue(binary);
-							controller.abort();
-						},
-						cancel() {
-							cancelled = true;
-						},
-					}),
-					{ headers },
-				),
+			fault(
+				() =>
+					new Response(
+						new ReadableStream({
+							pull(stream) {
+								stream.enqueue(binary);
+								controller.abort();
+							},
+							cancel() {
+								cancelled = true;
+							},
+						}),
+						{ headers },
+					),
+			),
 		);
 		await expect(
 			h.reader.read(selected, controller.signal),
@@ -452,10 +478,12 @@ describe("external S3 release inputs", () => {
 			["536870913", ARTIFACT_REASON.tooLarge],
 		] as const) {
 			const incomplete = sourceHarness(
-				() =>
-					new Response(binary, {
-						headers: { ...headers, "content-length": length },
-					}),
+				fault(
+					() =>
+						new Response(binary, {
+							headers: { ...headers, "content-length": length },
+						}),
+				),
 			);
 			await expect(
 				incomplete.reader.read(selected, signal),

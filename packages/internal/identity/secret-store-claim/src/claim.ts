@@ -11,6 +11,7 @@ import type {
 	OwnedOneTimeActionStore,
 	OwnershipTransitionMode,
 } from "@hobo/claims";
+import type { EpochMs } from "@hobo/core/measure";
 import type { OwnerPrincipal } from "@hobo/identity-core";
 import { secretStoreError } from "./errors.js";
 
@@ -20,14 +21,14 @@ export const SECRET_STORE_CLAIM_ITEM = "secret-store";
 /** A bundle id `#SecretStoreBinding.claimBundleId` accepts. */
 export function secretStoreBundleId(
 	deploymentRef: string,
-	nowMs: number,
+	nowMs: EpochMs,
 	suffix = "",
 ): string {
 	const ref = deploymentRef
 		.toLowerCase()
 		.replaceAll(/[^a-z0-9._-]/gu, "-")
 		.slice(0, 64);
-	return `secret-store.${ref || "deployment"}.${suffix}${Math.trunc(nowMs)}`;
+	return `secret-store.${ref || "deployment"}.${suffix}${nowMs}`;
 }
 
 // The file-backed store `hobo claim` uses takes ids of this shape.
@@ -36,8 +37,8 @@ const ACTION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 type ClaimActionTiming = Readonly<{
 	id: string;
 	value: string;
-	expiresAtMs: number;
-	nowMs: number;
+	expiresAtMs: EpochMs;
+	nowMs: EpochMs;
 }>;
 
 function checkClaimAction(input: ClaimActionTiming): void {
@@ -45,14 +46,6 @@ function checkClaimAction(input: ClaimActionTiming): void {
 		secretStoreError(
 			"SECRET_STORE_INVALID",
 			"a claim action needs a plain id and a value",
-		);
-	if (
-		!Number.isSafeInteger(input.expiresAtMs) ||
-		!Number.isSafeInteger(input.nowMs)
-	)
-		secretStoreError(
-			"SECRET_STORE_INVALID",
-			`the claim action ${input.id} needs whole-millisecond expiry and clock times`,
 		);
 	if (input.expiresAtMs <= input.nowMs)
 		secretStoreError(
@@ -67,8 +60,8 @@ export async function sealOwnedClaimAction(input: {
 	readonly id: string;
 	readonly audience: string;
 	readonly value: string;
-	readonly expiresAtMs: number;
-	readonly nowMs: number;
+	readonly expiresAtMs: EpochMs;
+	readonly nowMs: EpochMs;
 	readonly singleUse?: boolean;
 }): Promise<string> {
 	checkClaimAction(input);
@@ -92,7 +85,7 @@ export function secretStoreClaimItem(input: {
 	readonly strategy: string;
 	readonly mode: OwnershipTransitionMode;
 	readonly oneTimeActionRef: string;
-	readonly deadlineMs: number;
+	readonly deadlineMs: EpochMs;
 	readonly credentials: CredentialContinuity;
 	readonly creatorAuthorityAfterClaim: CreatorAuthorityAfterClaim;
 	readonly verificationRef: string;

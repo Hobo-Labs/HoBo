@@ -198,7 +198,20 @@ Gates protecting this package: TypeScript (`strict`,
 contract in `contracts/provider-railway-yard-boundary.pact.json` — replayed
 interaction by interaction against the real provider in
 `test/boundary.contract.test.ts` — and the protobuf + CUE boundary shapes in
-`data-models/`.
+`data-models/`. The CUE tests run the pinned cue v0.18.0 from `cueBinary()` in
+`@hobo/repo-root` and fail when it is missing.
+
+`contracts/provider-railway-hosting.pact.json` is a hand-authored pact of the
+Railway public GraphQL operations the deployment client sends (project token
+scope, service ownership, service instance, deployment read, deploy, stop),
+written from Railway's public API guides and the CLI's published schema. No
+provider has verified this pact. `test/resolvers.test.ts` drives the client
+through `pactBackedTransport` and requires every request to match a recorded
+interaction by token header and GraphQL document; each deployment state it
+reads (every `DeploymentStatus`, stopped instances, null or other-commit
+metadata, pruned history, no public URL) is a recorded deployment id. Payloads
+Railway does not produce (a foreign identity, an unsafe URL, a non-SHA commit,
+partial data) and lost replies stay inline in that file.
 
 ## Host forms for self-hosted data stores
 
@@ -227,13 +240,18 @@ traffic profile; nothing here is new provider-port surface (D6).
 
 `src/delivery-coverage.ts` is the provider-neutral coverage and telemetry
 module shared verbatim by the WP13 providers (railway, convex, flux,
-webernetes); `test/support/resolver-conformance.ts` is the conformance kit each
-of them runs on recorded fixtures.
+webernetes); `describeResolverConformance` from `@hobo/testing-conformance/cloud`
+is the conformance kit each of them runs on recorded fixtures. Here
+`test/hosting-coverage.test.ts` imports it, and the package declares it as a
+workspace development dependency, so turbo builds it before these tests and
+impact selection sees the edge.
 
-Live lane (read-only; skipped with a visible reason unless all are set):
-`RAILWAY_LIVE_PROJECT_TOKEN`, `RAILWAY_LIVE_PROJECT_ID`,
-`RAILWAY_LIVE_ENVIRONMENT_ID`, `RAILWAY_LIVE_SERVICE_ID`,
-`RAILWAY_LIVE_DEPLOYMENT_ID`.
+The live lane is `apps/cli/test/live-railway.test.ts` in `@hobo/cli`, because
+it reads the project token as `owner://RAILWAY_PROJECT_TOKEN` through the owner
+store session and never from the environment. It is read-only and skips with a
+visible reason until HoBo MCP's `choose_secret_store` has established that
+session and `RAILWAY_LIVE_PROJECT_ID`, `RAILWAY_LIVE_ENVIRONMENT_ID`,
+`RAILWAY_LIVE_SERVICE_ID` and `RAILWAY_LIVE_DEPLOYMENT_ID` name the deployment.
 
 ## Runbook
 

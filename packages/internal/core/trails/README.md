@@ -173,6 +173,8 @@ Run the same request after interruption. The checkpoint stores the reviewed dry-
 
 The package typecheck and `test/controller.test.ts` cover the installer contract, interrupted updates and live loopback workload reads. Checkpoints are private local filesystem receipts for the existing upgrade evidence. No provider RPC or database migration strategy is inferred.
 
+`test/restart.test.ts` kills a child process mid-update; it loads the repository's TypeScript loader and SQLite provider setup through `repoPath` from `@hobo/repo-root`, as the package Vitest config does for its setup file.
+
 ## Scheduled application backup and restore
 
 Use `scheduledBackups` from `@hobo/trails/recovery` with separate absolute vault and drill paths on private local filesystems. Assign each tenant/application pair its own ID, immutable owner-store key reference and independently backed-up destination. The resolver supplies the authorized AES-256 key in memory. Retain key versions as long as their snapshots. Never put credentials in the captured files. Keep the vault out of the source tree and schedule one owner for each partition.
@@ -229,3 +231,6 @@ target. A successful restore leaves the verified target with its caller.
 Run `pnpm exec vitest run test/retention-boundary.test.ts` in this package
 to check key resolution under contention, cleanup during clock failures,
 and path isolation.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

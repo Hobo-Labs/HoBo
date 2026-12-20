@@ -7,16 +7,16 @@
  */
 
 import {
-	referenceDecide,
-	referenceFanout,
-} from "../../../examples/cd-conformance-kit/src/reference/fleet.js";
-import {
 	type FanoutScenario,
 	type PlacementDecisionLike,
 	type PlacementScenario,
 	type ScenarioCamp,
 	settleFanout,
-} from "../../../packages/internal/testing/conformance/src/index.js";
+} from "@hobo/testing-conformance";
+import {
+	referenceDecide,
+	referenceFanout,
+} from "../../../examples/cd-conformance-kit/src/reference/fleet.js";
 
 // ── Retail edge fleet ────────────────────────────────────────────────────────
 

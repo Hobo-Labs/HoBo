@@ -16,6 +16,7 @@ import type { ComposedContinuousDelivery } from "@hobo/cd-core/compose";
 import { freightIdentity } from "@hobo/cd-core/freight";
 import type { HttpTransport } from "@hobo-labs/core";
 import { z } from "zod";
+import { parseMachineEnrollment } from "./_generated/cue/controller/parse.js";
 import type {
 	AppleBuildBindings,
 	AppleBuildTarget,
@@ -54,6 +55,7 @@ const destinations = z
 			tenant: z.string().min(1),
 			camp: z.string().min(1),
 			bindle: z.string().min(1),
+			enrollment: z.json().transform(parseMachineEnrollment).optional(),
 			allowed: z.array(z.string().regex(/^sha256:[0-9a-f]{64}$/u)).min(1),
 			delivery: z.union([
 				machineTarget,
@@ -72,12 +74,21 @@ export async function applicationGrant(
 ) {
 	if (!isAbsolute(file))
 		throw new Error("Application grants require an absolute path.");
-	return parseApplicationGrant(
+	const grant = parseApplicationGrant(
 		await readFile(file, "utf8"),
 		tenant,
 		campId,
 		freightId,
 	);
+	if (grant.enrollment)
+		throw new Error("An enrolled machine requires its agent.");
+	return grant;
+}
+
+export function applicationGrants(content: string, tenant: string) {
+	return destinations
+		.parse(parseJsonValue(content))
+		.filter((row) => row.tenant === tenant);
 }
 
 export function parseApplicationGrant(
@@ -86,9 +97,9 @@ export function parseApplicationGrant(
 	campId: string,
 	freightId: string,
 ) {
-	const targets = destinations
-		.parse(parseJsonValue(content))
-		.filter((d) => d.camp === campId && d.tenant === tenant);
+	const targets = applicationGrants(content, tenant).filter(
+		(d) => d.camp === campId,
+	);
 	const [target] = targets;
 	if (!target || targets.length !== 1 || !target.allowed.includes(freightId))
 		throw new Error("Missing unique application grant.");

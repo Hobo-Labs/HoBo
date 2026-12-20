@@ -6,6 +6,8 @@ A pair of entries reported twice with the same verdict and paths is read once; t
 
 Use `agentConfigBoundary` to register the integration’s supported engines, credential-reference format (the config schema accepts only `owner://<NAME>` entries in the owner's store), protected paths and commit identity. Its parser applies the queue, resolution and budget limits before a worker can start a merge.
 
+The journal counts spend and recent events by the instant they happened, so timestamps with different precision or offsets compare correctly.
+
 ## Advisory review
 
 Pass the complete added lines for a pinned base and head to `reviewChanges` after policy filtering, redaction and excluding generated files. Supply a tool-free `ReviewRunner` with `REVIEW_INSTRUCTIONS` and cancel on head changes. Review never approves, merges or publishes. Recheck the head before displaying a result. Incomplete or ambiguous inputs, unverified citations and invalid answers cause abstention.
@@ -30,8 +32,14 @@ Pass one workflow and job variant per call to `compareJobHistory`. Supply one ob
 
 From this package run `pnpm exec vitest run test/quality.test.ts test/review.test.ts test/readiness.test.ts test/workflows.test.ts test/resolver.test.ts test/agent.test.ts`. The v1 regression cases include seeded and clean changes, ignored repository instructions, workflow and cache anomalies, resolver conflicts and infrastructure failures. Exercise provider publication failures separately with the queue agent’s publication and improvement tests.
 
+The Vitest config installs the repository's SQLite provider setup file, which it finds through `@hobo/repo-root` from the repository root.
+
 The v2 held-out regression in `test/fixtures/review-v2.ts` separates TypeScript authorization and Python reliability defects from a clean refactor. Two scripted response paths and a silent baseline exercise citation failures, false positives and missed defects. An empty answer with a valid findings array counts as a completed review. Record an explicit abstention separately and include any missed seeded defects in the judgments. Abstentions consume latency and tokens but cannot pad the clean sample or lower its false-positive rate.
 
 The fixtures establish expected behavior for regression checks only. Their synthetic usage and timing values test aggregation only. For a live comparison reserve an independent set of clean changes and seeded defects, freeze the cohort and minimum sample policy before testing, and have reviewers blinded to provider adjudicate each case. Pass adjudications and actual role measurements to `qualifyEngineering`. Declare expected role and provider pairs in `requiredRoles` and every expected role, provider, language and category combination in `requiredCohorts`. Assign issue judgments the role `issue`. Omitted judgment roles default to `review`. Score each role against clean and seeded cases independently. Inspect the overall status for missing data even when individual cohorts pass. Hold promotion on missing coverage or any quality regression. The fixture thresholds have no production ratification. A within-thresholds result never authorizes publication.
 
 Stop on missing scope, lost queue protection, duplicate, stale or unauthorized writes. Disable publication, retain the operation journal and reconcile ambiguous outcomes before considering a restart.
+
+## Test fixtures
+
+`@hobo/ci-agent-core/testing` exports the fixtures integration tests share: `testConfig` and `testPolicies` parse an agent configuration for a `test` engine with optional queue, resolution and budget overrides; `scriptedEngine` and `takeBoth` are resolution engines that record every request; `createRepositories` builds a real bare remote, an author clone and the agent's own repository in a temporary directory. The `test/fixtures/` paths re-export them for tests in other packages that still import them by relative path.

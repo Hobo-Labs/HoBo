@@ -1,10 +1,11 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { compareInstants, instant } from "@hobo/core/order";
 import { EnrollmentState, type ReconcilerRecord } from "../_generated/cd_pb.js";
 import { checkEntry } from "../_generated/cue/release/parse.js";
 import { encodeBase64, parseDigest } from "../artifacts/digest.js";
 import type { ReleaseRetention } from "../artifacts/release-retention.js";
 import type { ReleaseDecision } from "../authz/release.js";
-import type { CdContext, Digest } from "../ports.js";
+import type { CdContext, Digest, ReconcilerLease } from "../ports.js";
 import { asCamp } from "../rollout/journal.js";
 import { verifiedBlob } from "./frames.js";
 import type { DeliveryFeedDeps } from "./handler.js";
@@ -40,6 +41,17 @@ export type ReleaseContentGrant = Readonly<{
 	files: readonly ReleaseFile[];
 }>;
 export interface ReleaseContentAuthority {
+	readonly requireLease?: boolean;
+	leaseChanged?(
+		campId: string,
+		active:
+			| Readonly<{
+					reconcilerId: string;
+					keyThumbprint: string;
+					expiresAtMs: number;
+			  }>
+			| undefined,
+	): void;
 	authorize(
 		scope: ReleaseContentRequest,
 		ctx: CdContext,
@@ -82,7 +94,13 @@ function range(body: WireObject) {
 	return { campId, setId, releaseId, path, digest, size, offset, length };
 }
 
-export function createReleaseContentRoute(host: DeliveryFeedDeps) {
+export function createReleaseContentRoute(
+	host: DeliveryFeedDeps,
+	held?: (
+		record: ReconcilerRecord,
+		campId: string,
+	) => Promise<ReconcilerLease | undefined>,
+) {
 	const key = randomBytes(32);
 	return async (
 		record: ReconcilerRecord,
@@ -128,6 +146,17 @@ export function createReleaseContentRoute(host: DeliveryFeedDeps) {
 			signal,
 		};
 
+		const lease = authority.requireLease
+			? await held?.(record, camp)
+			: undefined;
+		if (authority.requireLease && !lease) return;
+		async function stillHeld() {
+			if (!lease) return true;
+			const renewed = await held?.(record, camp);
+			return (
+				renewed?.fence === lease.fence && renewed.holderId === lease.holderId
+			);
+		}
 		async function current() {
 			const grant = await authority?.authorize(scope, context);
 			if (
@@ -137,7 +166,7 @@ export function createReleaseContentRoute(host: DeliveryFeedDeps) {
 				!parseDigest(grant.decision.decisionId) ||
 				!Number.isSafeInteger(host.now()) ||
 				!Number.isSafeInteger(grant.expiresAt) ||
-				host.now() >= grant.expiresAt ||
+				compareInstants(instant(host.now()), instant(grant.expiresAt)) >= 0 ||
 				!grant.retention.digests.includes(scope.digest) ||
 				!grant.files.some(
 					(file) =>
@@ -162,13 +191,17 @@ export function createReleaseContentRoute(host: DeliveryFeedDeps) {
 		const grant = await current();
 		if (!grant) return;
 		const expiresAt = issue
-			? Math.min(grant.expiresAt, host.now() + 30000)
+			? Math.min(
+					grant.expiresAt,
+					host.now() + 30000,
+					lease?.expiresAtMs ?? grant.expiresAt,
+				)
 			: body.expiresAt;
 		if (
 			!isNumber(expiresAt) ||
 			!Number.isSafeInteger(expiresAt) ||
-			expiresAt > grant.expiresAt ||
-			host.now() >= expiresAt
+			compareInstants(instant(expiresAt), instant(grant.expiresAt)) > 0 ||
+			compareInstants(instant(host.now()), instant(expiresAt)) >= 0
 		)
 			return;
 		const code = createHmac("sha256", key)
@@ -178,10 +211,14 @@ export function createReleaseContentRoute(host: DeliveryFeedDeps) {
 					scope,
 					grant.planDigest,
 					expiresAt,
+					...(lease ? [lease.holderId, String(lease.fence)] : []),
 				]),
 			)
 			.digest();
-		if (issue) return { capability: code.toString("hex"), expiresAt };
+		if (issue)
+			return (await stillHeld())
+				? { capability: code.toString("hex"), expiresAt }
+				: undefined;
 		const supplied = text(body.capability);
 		if (
 			!supplied ||
@@ -189,7 +226,8 @@ export function createReleaseContentRoute(host: DeliveryFeedDeps) {
 			!timingSafeEqual(Buffer.from(supplied, "hex"), code)
 		)
 			return;
-		if (!(await authority.consume(scope, context))) return;
+		if (!(await authority.consume(scope, context)) || !(await stillHeld()))
+			return;
 		const bytes = authority.readRange
 			? await authority.readRange(scope, context)
 			: await stored();
@@ -200,12 +238,14 @@ export function createReleaseContentRoute(host: DeliveryFeedDeps) {
 			return;
 		}
 		if (!bytes || bytes.byteLength !== scope.length) return;
+		if (!(await stillHeld())) return;
 		const live = await current();
 		if (
 			!live ||
 			live.planDigest !== grant.planDigest ||
-			host.now() >= live.expiresAt ||
-			host.now() >= expiresAt
+			!(await stillHeld()) ||
+			compareInstants(instant(host.now()), instant(live.expiresAt)) >= 0 ||
+			compareInstants(instant(host.now()), instant(expiresAt)) >= 0
 		)
 			return;
 		return { offset: scope.offset, content: encodeBase64(bytes) };

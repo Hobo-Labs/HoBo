@@ -189,7 +189,16 @@ function liveGroup(pid: number): boolean {
 	});
 }
 
-async function stopProcessGroup(pid: number): Promise<void> {
+declare const groupLeaderPidBrand: unique symbol;
+type GroupLeaderPid = number & { readonly [groupLeaderPidBrand]: true };
+
+function parseGroupLeaderPid(pid: number | undefined): GroupLeaderPid {
+	if (pid === undefined || !Number.isSafeInteger(pid) || pid < 2)
+		throw new Error(`refusing to signal process group ${pid}`);
+	return pid as GroupLeaderPid;
+}
+
+async function stopProcessGroup(pid: GroupLeaderPid): Promise<void> {
 	try {
 		process.kill(-pid, "SIGTERM");
 	} catch (error) {
@@ -378,7 +387,7 @@ export async function runLocal(
 		startedAt: old?.startedAt || new Date().toISOString(),
 		state,
 	});
-	let serverPid: number | undefined;
+	let serverPid: GroupLeaderPid | undefined;
 	let runtimeEnv: NodeJS.ProcessEnv = process.env;
 	let processOwnershipVerified = !resumeId;
 	const emit = async (kind: string, status = "") => {
@@ -405,7 +414,7 @@ export async function runLocal(
 		await atomicText(receiptPath, toJsonString(LocalRunReceiptSchema, receipt));
 		signal?.throwIfAborted();
 		if (resumeId) {
-			const stalePid = Number(
+			const recordedPid = Number(
 				await readFile(join(directory, "server.pid"), "utf8").catch((error) => {
 					if (
 						error instanceof Error &&
@@ -416,15 +425,13 @@ export async function runLocal(
 					throw error;
 				}),
 			);
-			if (!Number.isSafeInteger(stalePid) || stalePid <= 1)
+			if (!Number.isSafeInteger(recordedPid) || recordedPid <= 1)
 				throw new Error(
 					"missing original runtime ownership record; cleanup cannot be confirmed",
 				);
-			if (stalePid > 1) {
-				const command = await readFile(
-					`/proc/${stalePid}/cmdline`,
-					"utf8",
-				).catch((error) => {
+			const stalePid = parseGroupLeaderPid(recordedPid);
+			const command = await readFile(`/proc/${stalePid}/cmdline`, "utf8").catch(
+				(error) => {
 					if (
 						error instanceof Error &&
 						"code" in error &&
@@ -432,23 +439,23 @@ export async function runLocal(
 					)
 						return "";
 					throw error;
-				});
-				if (
-					command &&
-					(!command
-						.split("\0")
-						.includes(join(CI_CF_ROOT, "src/local-server.ts")) ||
-						!command.split("\0").includes(directory))
-				)
-					throw new Error("stale process ownership cannot be verified");
-				if (command) {
-					serverPid = stalePid;
-					await stopProcessGroup(stalePid);
-				} else if (liveGroup(stalePid))
-					throw new Error(
-						"original runtime process group ownership cannot be verified",
-					);
-			}
+				},
+			);
+			if (
+				command &&
+				(!command
+					.split("\0")
+					.includes(join(CI_CF_ROOT, "src/local-server.ts")) ||
+					!command.split("\0").includes(directory))
+			)
+				throw new Error("stale process ownership cannot be verified");
+			if (command) {
+				serverPid = stalePid;
+				await stopProcessGroup(stalePid);
+			} else if (liveGroup(stalePid))
+				throw new Error(
+					"original runtime process group ownership cannot be verified",
+				);
 			await stopOwnedContainers(preparation.id, env);
 			processOwnershipVerified = true;
 			throw new Error(
@@ -471,8 +478,8 @@ export async function runLocal(
 		server.once("error", (error) => {
 			startupError = error;
 		});
-		serverPid = server.pid;
-		if (!serverPid) throw new Error("could not start local runtime");
+		if (!server.pid) throw new Error("could not start local runtime");
+		serverPid = parseGroupLeaderPid(server.pid);
 		const startupDeadline = Date.now() + 180000;
 		for (;;) {
 			if (signal?.aborted) throw signal.reason;
@@ -643,7 +650,7 @@ async function exportArtifacts(
 }
 
 async function stopResources(
-	pid: number | undefined,
+	pid: GroupLeaderPid | undefined,
 	preparationId: string,
 	env: NodeJS.ProcessEnv,
 	expectedDockerId: string,

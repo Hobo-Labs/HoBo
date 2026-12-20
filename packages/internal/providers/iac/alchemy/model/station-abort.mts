@@ -2,6 +2,7 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
+import { activityTransition } from "./sqlite-activity.mts";
 import { appendContext, flagFull } from "./station-version.mts";
 
 const root = parse(`function* compensate(){
@@ -36,13 +37,16 @@ yield* Effect.void.pipe(
  }))
 );
 recorded=$marked;
+let expectedVersion=proposalVersion+1;
 }
 `).statements[0];
 ok(root && ts.isFunctionDeclaration(root) && root.body);
 const expected = root.body;
 const { match, capture } = matcher();
 const order = new Map<string, number>();
+let markerUses = 0;
 function locate(node: ts.Node) {
+	if (ts.isIdentifier(node) && node.text === "recorded") markerUses++;
 	if (ts.isForOfStatement(node)) {
 		ok(ts.isBlock(node.parent) && !order.has("ramp"));
 		const steps = node.parent.statements;
@@ -62,11 +66,18 @@ function locate(node: ts.Node) {
 			firstCall,
 			ramp,
 			mark: record + 1,
+			initialize: record + 2,
 		})) {
 			ok(index >= 0, key);
 			order.set(key, index);
 		}
-		for (const [i, position] of [0, 1, registration, record + 1].entries()) {
+		for (const [i, position] of [
+			0,
+			1,
+			registration,
+			record + 1,
+			record + 2,
+		].entries()) {
 			const pattern = expected.statements[i],
 				step = steps[position];
 			ok(pattern && step);
@@ -118,7 +129,9 @@ function render(mutation?: string, change?: string) {
 	});
 }
 function run(mutation?: string, change?: string) {
-	const input = render(mutation, change);
+	return solve(render(mutation, change));
+}
+function solve(input: string) {
 	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
 		encoding: "utf8",
 		input,
@@ -148,6 +161,41 @@ ok(
 		skip.operatorToken.kind === ts.SyntaxKind.BarBarToken,
 );
 strictEqual(skip.left.getText(), "!recorded");
+strictEqual(markerUses, 3);
+const initialization = read("AbortInitialization.smt2").replace(
+	/@(\w+)/g,
+	(_, key: string) => {
+		if (key === "shortCircuit") return emit(skip.left);
+		const index = order.get(key);
+		if (index !== undefined) return String(index);
+		const term = capture.get("$" + key);
+		ok(term, key);
+		ok(
+			term.kind === ts.SyntaxKind.TrueKeyword ||
+				term.kind === ts.SyntaxKind.FalseKeyword,
+		);
+		return emit(term);
+	},
+);
+strictEqual(solve(initialization), "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(not recorded)", "false"],
+	["(not recorded)", "true"],
+	["true false", "false false"],
+	["true false", "true true"],
+	["(or (<= cut", "(or true (<= cut"],
+	["(+ " + order.get("mark") + " 1)", "0"],
+] as const) {
+	ok(initialization.includes(from), from);
+	strictEqual(
+		solve(initialization.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Compensation reads the saved version only after synchronous initialization",
+);
 const recordIndex = order.get("record");
 const rampIndex = order.get("ramp");
 ok(recordIndex !== undefined && rampIndex !== undefined);
@@ -168,11 +216,6 @@ for (const command of ["RecordTtlLowered", "RecordRampStep"] as const) {
 			.replace("@ramp", String(rampIndex))
 			.replace("@record", String(recordIndex)),
 	].join("\n");
-	const solve = (input: string) =>
-		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
-			input,
-			encoding: "utf8",
-		}).trim();
 	strictEqual(solve(script), "unsat" + "\nsat".repeat(6), command);
 	for (const [from, to] of [
 		["(ite ramping after postTtl)", "expected"],
@@ -192,4 +235,26 @@ for (const command of ["RecordTtlLowered", "RecordRampStep"] as const) {
 }
 console.log(
 	"Unacknowledged TTL and ramp appends suppress stale compensation at the reconciliation flag",
+);
+
+const cachePrefix = activityTransition.split("(push)")[0];
+ok(cachePrefix);
+const cacheProof =
+	cachePrefix + read("AbortCache.smt2").replace("@skip", emit(skip));
+strictEqual(solve(cacheProof), "unsat" + "\nsat".repeat(7));
+for (const [from, to] of [
+	["(ite inserted computed (select next key))", "computed"],
+	["(not interrupted)", "true"],
+	["(store stored key rival)", "(store stored key computed)"],
+	["(store latest key computed)", "(store latest probe computed)"],
+	["(distinct (- flaggedAt 1) expected)", "(distinct flaggedAt expected)"],
+	["(not recorded)", "false"],
+	["((_ is success) r) (let", "true (let"],
+	["(preserved prefix stored)", "true"],
+] as const) {
+	ok(cacheProof.includes(from), from);
+	strictEqual(solve(cacheProof.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Compensation follows the durable flag receipt through races, interruption and replay",
 );

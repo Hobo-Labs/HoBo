@@ -19,3 +19,4 @@
  (and (= (select (store actual n value) j) (select (store expected n meaning) j))
       (= (select (store actual n value) n) meaning)
       (=> (< j n) (= (select (store actual n value) j) (select actual j)))))
+(define-fun bit ((x Int)) Bool (or (= x 0) (= x 1)))

@@ -1,9 +1,5 @@
+import { bindle, continuity, sessionReplay } from "@hobo/bindles";
 import { describe, expect, it } from "vitest";
-import {
-	bindle,
-	continuity,
-	sessionReplay,
-} from "../packages/internal/core/bindles/dist/index.js";
 import { CATALOG_ROWS } from "../packages/internal/core/bindles/dist/types.js";
 import {
 	cloudflareBindleMappers,

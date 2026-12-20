@@ -31,7 +31,15 @@ with its reason.
   read and format.
 - `claim.ts`: the claim bundle (`@hobo/claims`), one-time action sealing
   bound to the owner principal `hobo claim open` redeems with.
-- `auth-md.ts`: `probeAuthMdStore`, `provisionAuthMdStore`.
+- `auth-md.ts`: `probeAuthMdStore`, `provisionAuthMdStore`,
+  `authMdClaimActionOpener`. Provisioning registers the agent and seals the
+  claim grant (`#AuthMdSealedClaim`: claim URL, claim token and its expiry,
+  the claiming human's email and the post-claim scopes) in a reusable owned
+  action that lasts until the claim token expires. Each `hobo claim open`
+  passes it to `authMdClaimActionOpener`, which starts a fresh
+  `/agent/identity/claim` attempt and returns its `verification_uri`,
+  `user_code` and the code's own expiry. Its tests answer from the
+  `@hobo/identity-auth-md` pact (`test/support/auth-md-service.ts`).
 - `cloudflare.ts`: `provisionCloudflareTemporaryStore`.
 - `infisical.ts`: `relayStoreLayout`, `provisionSelfHostedInfisical`,
   `verifySelfHostedInfisicalClaim`, `attachInfisicalCloud`,
@@ -111,3 +119,7 @@ verification of Cloudflare and auth.md claims are designed, not built.
 pnpm --filter @hobo/secrets-claim-adapters run build
 pnpm --filter @hobo/secrets-claim-adapters run test
 ```
+
+## Test fixtures
+
+`@hobo/secrets-claim-adapters/testing/stub-infisical` exports `startStubInfisical`, a local stand-in for a freshly installed self-hosted Infisical. It serves the admin bootstrap and the provisioning calls of `@hobo/adapter-infisical`'s admin client, in the shapes of that package's `infisical-admin` pact. It keeps state, refuses a deleted identity's token with 401, and answers only loopback requests through `guardLoopbackRequests`. `test/support/stub-infisical.ts` re-exports it for the CLI test that still imports it by relative path.

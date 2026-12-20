@@ -53,3 +53,12 @@ package secret_store_claim
 }
 
 #ClaimAdapter: #SecretStoreBinding
+
+#AuthMdSealedClaim: {
+	registrationRef:     string & =~"^[A-Za-z0-9._-]{1,128}$"
+	claimUrl:            #Https
+	claimToken:          string & =~"^[A-Za-z0-9._~-]{1,1000}$"
+	claimTokenExpiresAt: string & =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$"
+	email:               string & =~"^[^\\s@]{1,64}@[^\\s@]{1,255}$"
+	postClaimScopes: [...string & =~"^[A-Za-z0-9:._/-]{1,256}$"]
+}

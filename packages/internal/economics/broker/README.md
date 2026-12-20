@@ -31,6 +31,8 @@ The runner also removes representative guards in temporary model copies and
 requires the checker to find counterexamples. The pricing CI workflow runs the
 same checks when either model or its runner changes.
 
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Hosting budget admission
 
 `admitIacTarget` applies the same durable authority to a provider-neutral IaC
@@ -357,6 +359,12 @@ JSON form and run the validator generated from that CUE
 Refusals are `CueConstraintError`s that name the protobuf field path. The
 TypeScript keeps only what CUE cannot state: residency tag semantics, duplicate
 resource IDs and labels, canonical property text, sorted lists and the digest.
+
+The tests vet receipts against these schemas with the pinned cue v0.18.0 that
+`cueBinary()` from `@hobo/repo-root` resolves (`HOBO_CUE_BIN`, then the
+`.tools` cache, then `PATH`) and fail when it is missing. They reach the
+TypeScript loader and the pricing corpus through `repoPath`, so they read the
+same files wherever the package sits in the checkout.
 
 Exact Yard or Camp selection requires a nonblank ID, and supplied IDs,
 environment types and requirement entries must be nonblank. A request must name
@@ -1106,6 +1114,11 @@ live in `data-models/budget.cue`. The message Pact is hand-authored offline port
 evidence, not provider-verified billing evidence. Regression tests exercise the
 real SQLite adapter, competing connections, crash/reopen, policy changes,
 protected reserves, free-allocation exhaustion and quote selection.
+The package root exports the schemas of the budget records a caller builds or
+checks (`BudgetReservationSchema`, `BudgetSettlementEvidenceSchema`,
+`BudgetFenceSettlementGuardSchema`, `EntitlementClaimSchema`,
+`IacTargetAdmissionDecisionSchema`), so other packages never import
+`src/_generated` by path.
 
 ## Budget signals and metered preflight
 
@@ -1588,6 +1601,10 @@ Placement itself consumes any `BrokerCatalog` — a structural mirror of
 `@hobo/control-plane`'s `PlannerRegistry`, so the Yard's live provider catalog plugs
 in directly.
 
+The checks that route `defineResource` declarations through the broker live in
+`@hobo/sdk` (`test/broker-pricing.test.ts`), which sits above this package; the
+broker's own tests build `BrokerCatalogDefinition` values directly.
+
 ## Command/event model
 
 The broker is an **actor**: it consumes commands (`resolve`, `scale`,
@@ -1800,3 +1817,11 @@ must find counterexamples. The proof assumes atomic, monotonic revisions
 and truthful provider capacities. Vitest checks the actual delivery gate,
 the complete 64-case sleep table and randomized reservations through two
 connections. It cannot establish correctness of provider observations.
+
+## Ordering
+
+Identifiers sort by UTF-16 code units from `@hobo/core/order`, Yard candidates have a total order that ends with the Yard id, and journal reservation ledger sequences are compared as sequences, not raw numbers. Financial timestamps compare by instant across offsets and fraction precision.
+
+## Shared test fixtures
+
+The IaC admission, Postgres and unpriced-financial tests take their pricing fixtures from `@hobo/economics-pricing/testing`, a declared dependency, never through a relative path into another package, so turbo and impact selection see the edge.

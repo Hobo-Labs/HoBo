@@ -1,5 +1,5 @@
 import { LONG_TOKEN_RUN_PROFILE } from "@hobo/redaction";
-import { describeRedaction } from "../../../../testing/conformance/test/cloud-redaction.js";
+import { describeRedaction } from "@hobo/testing-conformance/cloud";
 
 import { GCP_REDACTION_PROFILE, redactGcpText } from "../src/resolvers.js";
 

@@ -1,7 +1,12 @@
 /* oxlint-disable anti-slop/no-object-parameters, anti-slop/no-runtime-typeof, anti-slop/no-known-value-widening -- SAFETY: these fixtures deliberately encode malformed external JSON in tests. */
+
+import { readFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
+import { fileURLToPath } from "node:url";
 import { DURABLE_MESSAGING_LIMITS } from "@hobo/core";
-import { describe, expect, it, vi } from "vitest";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	createRivetDurableTopicClient,
 	createRivetDurableTopicMetadataGrant,
@@ -51,6 +56,25 @@ const binding = Object.freeze({
 	limits: profile,
 	actorCapabilities,
 });
+const TOPIC_ACTOR_PACT_PATH = fileURLToPath(
+	new URL("../contracts/durable-topic-actor-http.pact.json", import.meta.url),
+);
+const TOPIC_ACTOR_PACT = parsePactDocument(
+	JSON.parse(readFileSync(TOPIC_ACTOR_PACT_PATH, "utf8")),
+	TOPIC_ACTOR_PACT_PATH,
+);
+const worlds: PactWorld[] = [];
+afterEach(() => {
+	for (const finished of worlds.splice(0)) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
+});
+function topicActorFetch(world: PactWorld) {
+	worlds.push(world);
+	return (path: string, init: RequestInit) =>
+		world.fetchImpl(`https://actor.test${path}`, init);
+}
 const canonical = (value: object) =>
 	JSON.stringify(value, (_key, item) =>
 		item && typeof item === "object" && !Array.isArray(item)
@@ -91,7 +115,9 @@ describe("Rivet durable topic HTTP client", () => {
 				verifyTransport: () => true,
 				authorize: async () => ({}),
 				revalidate: async () => true,
-				fetch: async () => new Response(),
+				fetch: async () => {
+					throw new Error("a rejected topic client must not dispatch");
+				},
 			}),
 		).toThrow();
 	});
@@ -120,7 +146,9 @@ describe("Rivet durable topic HTTP client", () => {
 					verifyTransport: () => true,
 					authorize: async () => ({}),
 					revalidate: async () => true,
-					fetch: async () => new Response(),
+					fetch: async () => {
+						throw new Error("a rejected topic client must not dispatch");
+					},
 				});
 				accepted = true;
 			} catch {}
@@ -176,7 +204,9 @@ describe("Rivet durable topic HTTP client", () => {
 			verifyTransport: () => true,
 			authorize: async () => ({ "x-hobo-proof": "signed" }),
 			revalidate: async () => true,
-			fetch: async () => new Response(),
+			fetch: async () => {
+				throw new Error("a rejected topic client must not dispatch");
+			},
 			timeoutMs: 500,
 		};
 		let accepted = false;
@@ -515,7 +545,9 @@ describe("Rivet durable topic HTTP client", () => {
 				verifyTransport: () => true,
 				authorize,
 				revalidate,
-				fetch: async () => new Response(),
+				fetch: async () => {
+					throw new Error("a rejected topic client must not dispatch");
+				},
 			}),
 		).toThrow();
 		const keys = Array.from(
@@ -901,21 +933,42 @@ describe("Rivet durable topic HTTP client", () => {
 				queueMicrotask(() => queueMicrotask(() => grant.revoke()));
 				return true;
 			},
-			fetch: async () =>
-				new Response(
-					canonical({
-						status: "ok",
-						events: [],
-						firstAvailableSequence: 1,
-						nextAfterSequence: 0,
-						hasMore: false,
-					}),
-				),
+			fetch: topicActorFetch(pactBackedTransport(TOPIC_ACTOR_PACT)),
 		});
 		expect(await client.events({ afterSequence: 0, limit: 1 })).toEqual({
 			status: "rejected",
 			code: "unavailable",
 		});
+	});
+	it("reads the recorded audit events of an empty topic log", async () => {
+		const client = createRivetDurableTopicClient({
+			binding,
+			metadataGrant: createRivetDurableTopicMetadataGrant(),
+			verifyTransport: () => true,
+			authorize: () => ({ "x-hobo-proof": "signed" }),
+			revalidate: () => true,
+			fetch: topicActorFetch(pactBackedTransport(TOPIC_ACTOR_PACT)),
+		});
+		expect(await client.events({ afterSequence: 0, limit: 1 })).toMatchObject({
+			status: "ok",
+			events: [],
+			hasMore: false,
+		});
+	});
+	it("reports a request the pact does not record as a fidelity violation", async () => {
+		const world = pactBackedTransport(TOPIC_ACTOR_PACT);
+		const client = createRivetDurableTopicClient({
+			binding,
+			metadataGrant: createRivetDurableTopicMetadataGrant(),
+			verifyTransport: () => true,
+			authorize: () => ({ "x-hobo-proof": "forged" }),
+			revalidate: () => true,
+			fetch: (path, init) => world.fetchImpl(`https://actor.test${path}`, init),
+		});
+		await client.events({ afterSequence: 0, limit: 1 });
+		expect(world.fidelityViolations()).toEqual([
+			expect.objectContaining({ kind: "header-mismatch", path: "/events" }),
+		]);
 	});
 	it("round-trips subscription, settlement and compaction receipts against their exact requests", async () => {
 		const subscription = {
@@ -1647,7 +1700,9 @@ describe("Rivet durable topic HTTP client", () => {
 		expect(
 			isRivetDurableTopicClientBoundTo(client, {
 				...configured,
-				fetch: async () => new Response(),
+				fetch: async () => {
+					throw new Error("an identity probe must not dispatch");
+				},
 			}),
 		).toBe(false);
 		expect(

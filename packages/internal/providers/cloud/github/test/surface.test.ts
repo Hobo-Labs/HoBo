@@ -1,21 +1,15 @@
 import { execFileSync } from "node:child_process";
-import {
-	existsSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fromJson } from "@bufbuild/protobuf";
 import {
-	createBoundedFetchTransport,
 	type JsonValue,
 	parseTrafficRoutingProviderProfile,
 	resolveTrafficRouting,
 } from "@hobo/core";
+import { cueBinary } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	GithubPagesSiteDesiredSchema,
@@ -98,6 +92,7 @@ describe("protobuf wire view", () => {
 		expect(() =>
 			fromJson(GithubPagesSiteOutputsSchema, { ...outcome?.outputs, extra: 1 }),
 		).toThrow();
+		world.assertPactHonoured();
 	});
 });
 
@@ -122,19 +117,13 @@ describe("GitHub Pages traffic routing profile", () => {
 	});
 });
 
-const CUE_BIN =
-	process.env.HOBO_CUE_BIN ??
-	fileURLToPath(
-		new URL("../../../../../../.tools/cue/v0.18.0/cue", import.meta.url),
-	);
-
 function cueVet(definition: string, value: JsonValue | undefined): void {
 	const directory = mkdtempSync(join(tmpdir(), "provider-github-cue-"));
 	try {
 		const file = join(directory, "document.json");
 		writeFileSync(file, JSON.stringify(value));
 		execFileSync(
-			CUE_BIN,
+			cueBinary(),
 			[
 				"vet",
 				fileURLToPath(
@@ -151,139 +140,92 @@ function cueVet(definition: string, value: JsonValue | undefined): void {
 	}
 }
 
-describe.skipIf(!existsSync(CUE_BIN))(
-	"GitHub data models vet real records (skipped: no cue binary; set HOBO_CUE_BIN)",
-	() => {
-		it("vets the tree index, desired state and observed outputs of real reconciles", async () => {
-			cueVet(
-				"#StaticSiteTree",
-				JSON.parse(new TextDecoder().decode(SITE_V1.index)),
-			);
-			const exec = siteFreight({ "bin/run.sh": "#!/bin/sh\n" }, ["bin/run.sh"]);
-			cueVet(
-				"#StaticSiteTree",
-				JSON.parse(new TextDecoder().decode(exec.index)),
-			);
-			expect(() =>
-				cueVet("#StaticSiteTree", {
-					contract: "hobo.static-site-tree/v1",
-					files: [
-						{ path: "../x", digest: `sha256:${"0".repeat(64)}`, size: 1 },
-					],
-				}),
-			).toThrow();
+describe("GitHub data models vet real records", () => {
+	it("vets the tree index, desired state and observed outputs of real reconciles", async () => {
+		cueVet(
+			"#StaticSiteTree",
+			JSON.parse(new TextDecoder().decode(SITE_V1.index)),
+		);
+		const exec = siteFreight({ "bin/run.sh": "#!/bin/sh\n" }, ["bin/run.sh"]);
+		cueVet("#StaticSiteTree", JSON.parse(new TextDecoder().decode(exec.index)));
+		expect(() =>
+			cueVet("#StaticSiteTree", {
+				contract: "hobo.static-site-tree/v1",
+				files: [{ path: "../x", digest: `sha256:${"0".repeat(64)}`, size: 1 }],
+			}),
+		).toThrow();
 
-			cueVet(
-				"#StaticSiteTree",
-				JSON.parse(new TextDecoder().decode(SITE_DEPLOY.index)),
-			);
-			const resolver = githubResolverRegistry(
-				options(memoryStore(...SITE_V1.blobs, ...SITE_DEPLOY.blobs), {
-					resolveDeploymentOidcToken: async () => OIDC,
-				}),
-			).get(GITHUB_PAGES_SITE_PRODUCT_ID);
-			const world = githubWorld();
-			const building = await resolver?.reconcile(request(), world.transport);
-			world.finishBuild();
-			const ready = await resolver?.reconcile(request(), world.transport);
-			cueVet("#GithubPagesSiteDesired", request().desired);
-			cueVet("#GithubPagesSiteOutputs", building?.outputs);
-			cueVet("#GithubPagesSiteOutputs", ready?.outputs);
-			expect(ready?.outputs.ready).toBe(true);
-			expect(() =>
-				cueVet("#GithubPagesSiteOutputs", {
-					...building?.outputs,
-					ready: true,
-				}),
-			).toThrow();
-			expect(() =>
-				cueVet("#GithubPagesSiteDesired", {
-					...request().desired,
-					actionsArtifactId: 1,
-				}),
-			).toThrow();
+		cueVet(
+			"#StaticSiteTree",
+			JSON.parse(new TextDecoder().decode(SITE_DEPLOY.index)),
+		);
+		const resolver = githubResolverRegistry(
+			options(memoryStore(...SITE_V1.blobs, ...SITE_DEPLOY.blobs), {
+				resolveDeploymentOidcToken: async () => OIDC,
+			}),
+		).get(GITHUB_PAGES_SITE_PRODUCT_ID);
+		const world = githubWorld();
+		const building = await resolver?.reconcile(request(), world.transport);
+		world.finishBuild();
+		const ready = await resolver?.reconcile(request(), world.transport);
+		cueVet("#GithubPagesSiteDesired", request().desired);
+		cueVet("#GithubPagesSiteOutputs", building?.outputs);
+		cueVet("#GithubPagesSiteOutputs", ready?.outputs);
+		expect(ready?.outputs.ready).toBe(true);
+		expect(() =>
+			cueVet("#GithubPagesSiteOutputs", {
+				...building?.outputs,
+				ready: true,
+			}),
+		).toThrow();
+		expect(() =>
+			cueVet("#GithubPagesSiteDesired", {
+				...request().desired,
+				actionsArtifactId: 1,
+			}),
+		).toThrow();
 
-			const workflow = githubWorld({ buildType: "workflow" });
-			workflow.artifacts.set(42, {
-				digest: `sha256:${"a".repeat(64)}`,
-				expired: false,
-			});
-			const deploymentRequest = request({
-				publishMode: "pages-deployment",
-				branch: undefined,
-				path: undefined,
-				artifactDigest: SITE_DEPLOY.digest,
-				actionsArtifactId: 42,
-				actionsArtifactDigest: `sha256:${"a".repeat(64)}`,
-			});
-			const deployed = await resolver?.reconcile(
-				deploymentRequest,
-				workflow.transport,
-			);
-			cueVet("#GithubPagesSiteDesired", deploymentRequest.desired);
-			cueVet("#GithubPagesSiteOutputs", deployed?.outputs);
-			workflow.setDeploymentStatus(
-				deployed?.outputs.pagesBuildVersion,
-				"succeed",
-			);
-			const live = await resolver?.reconcile(
-				deploymentRequest,
-				workflow.transport,
-			);
-			expect(live?.outputs.ready).toBe(true);
-			cueVet("#GithubPagesSiteOutputs", live?.outputs);
-			expect(() =>
-				cueVet("#GithubPagesSiteOutputs", {
-					...live?.outputs,
-					pagesLiveBuildVersion: "f".repeat(40),
-				}),
-			).toThrow();
+		const workflow = githubWorld({ buildType: "workflow" });
+		const deploymentRequest = request({
+			publishMode: "pages-deployment",
+			branch: undefined,
+			path: undefined,
+			artifactDigest: SITE_DEPLOY.digest,
+			actionsArtifactId: 42,
+			actionsArtifactDigest: `sha256:${"a".repeat(64)}`,
 		});
+		const deployed = await resolver?.reconcile(
+			deploymentRequest,
+			workflow.transport,
+		);
+		cueVet("#GithubPagesSiteDesired", deploymentRequest.desired);
+		cueVet("#GithubPagesSiteOutputs", deployed?.outputs);
+		workflow.setDeploymentStatus(
+			deployed?.outputs.pagesBuildVersion,
+			"succeed",
+		);
+		const live = await resolver?.reconcile(
+			deploymentRequest,
+			workflow.transport,
+		);
+		expect(live?.outputs.ready).toBe(true);
+		cueVet("#GithubPagesSiteOutputs", live?.outputs);
+		expect(() =>
+			cueVet("#GithubPagesSiteOutputs", {
+				...live?.outputs,
+				pagesLiveBuildVersion: "f".repeat(40),
+			}),
+		).toThrow();
+		world.assertPactHonoured();
+		workflow.assertPactHonoured();
+	});
 
-		it("names every refusal reason the code can raise", () => {
-			const cue = readFileSync(
-				new URL("../data-models/provider_github.cue", import.meta.url),
-				"utf8",
-			);
-			for (const reason of GITHUB_PAGES_REFUSAL_REASONS)
-				expect(cue).toContain(`"${reason}"`);
-		});
-	},
-);
-
-const live = {
-	owner: process.env.HOBO_GITHUB_PAGES_LIVE_OWNER,
-	repo: process.env.HOBO_GITHUB_PAGES_LIVE_REPO,
-	branch: process.env.HOBO_GITHUB_PAGES_LIVE_BRANCH,
-	token: process.env.HOBO_GITHUB_PAGES_LIVE_TOKEN,
-};
-describe.skipIf(!Object.values(live).every(Boolean))(
-	"GitHub Pages live lane (read-only; skipped: set HOBO_GITHUB_PAGES_LIVE_OWNER, HOBO_GITHUB_PAGES_LIVE_REPO, HOBO_GITHUB_PAGES_LIVE_BRANCH and HOBO_GITHUB_PAGES_LIVE_TOKEN for a repository whose Pages site publishes from that branch at /)",
-	() => {
-		it("observes the published site without mutating anything", async () => {
-			const outcome = await githubResolverRegistry(
-				options(memoryStore(...SITE_V1.blobs), {
-					resolveCredential: async () => String(live.token),
-				}),
-			)
-				.get(GITHUB_PAGES_SITE_PRODUCT_ID)
-				?.read?.(
-					request({
-						owner: String(live.owner),
-						repo: String(live.repo),
-						branch: String(live.branch),
-					}),
-					async (entry) => {
-						if (entry.method !== "GET")
-							throw new Error("live lane is read-only");
-						return createBoundedFetchTransport({ fetchImpl: globalThis.fetch })(
-							entry,
-						);
-					},
-				);
-			expect(outcome?.physicalId).toBe(`${live.owner}/${live.repo}`);
-			expect(outcome?.outputs.headCommitSha).toMatch(/^[0-9a-f]{40}$/u);
-			expect(JSON.stringify(outcome)).not.toContain(String(live.token));
-		});
-	},
-);
+	it("names every refusal reason the code can raise", () => {
+		const cue = readFileSync(
+			new URL("../data-models/provider_github.cue", import.meta.url),
+			"utf8",
+		);
+		for (const reason of GITHUB_PAGES_REFUSAL_REASONS)
+			expect(cue).toContain(`"${reason}"`);
+	});
+});

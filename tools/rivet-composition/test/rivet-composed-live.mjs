@@ -21,7 +21,7 @@ import * as Layer from "effect/Layer";
 import { createClient } from "rivetkit/client";
 import { startEngine } from "./rivet-engine.mts";
 
-const [main, executable, storageHost] = process.argv.slice(2);
+const [main, executable] = process.argv.slice(2);
 if (!main || !executable) throw new Error("Missing Rivet pool entry or bundle");
 
 process.env.HOBO_TEST_TOPIC_EXPIRY = String(Date.now() + 240_000);
@@ -47,104 +47,16 @@ let runnerDone;
 let runnerLog = "";
 let client;
 try {
-	const runnerSource = fileURLToPath(
-		new URL("./fixtures/rivet-composed-main.mjs", import.meta.url),
-	);
-	const definition = fileURLToPath(
-		new URL("./fixtures/rivet-composed-definition.mjs", import.meta.url),
-	);
-	const runtime = fileURLToPath(
-		new URL(
-			"../../../packages/internal/providers/runtime/rivet/dist/durable-topic-actor.js",
-			import.meta.url,
+	const deployedSources = [
+		main,
+		executable,
+		fileURLToPath(
+			new URL("./fixtures/rivet-composed-main.mjs", import.meta.url),
 		),
-	);
-	const journal = fileURLToPath(
-		new URL(
-			"../../../packages/internal/runtime/core/dist/durable-topic-journal.js",
-			import.meta.url,
+		fileURLToPath(
+			new URL("./fixtures/rivet-composed-definition.mjs", import.meta.url),
 		),
-	);
-	const reducer = fileURLToPath(
-		new URL(
-			"../../../packages/internal/runtime/core/dist/durable-topic-reducer.js",
-			import.meta.url,
-		),
-	);
-	const synchronousResult = fileURLToPath(
-		new URL(
-			"../../../packages/internal/runtime/core/dist/synchronous-result.js",
-			import.meta.url,
-		),
-	);
-	const topicLog = fileURLToPath(
-		new URL(
-			"../../../packages/internal/providers/runtime/rivet/dist/durable-topic-log.js",
-			import.meta.url,
-		),
-	);
-	const actorSynchronousResult = fileURLToPath(
-		new URL(
-			"../../../packages/internal/providers/runtime/rivet/dist/synchronous-result.js",
-			import.meta.url,
-		),
-	);
-	const queueRuntime = fileURLToPath(
-		new URL(
-			"../../../packages/internal/providers/runtime/rivet/dist/durable-queue-actor.js",
-			import.meta.url,
-		),
-	);
-	const queueHost = fileURLToPath(
-		new URL(
-			"../../../packages/internal/runtime/core/dist/bindle-queue-host.js",
-			import.meta.url,
-		),
-	);
-	const localQueueHost = fileURLToPath(
-		new URL(
-			"../../../packages/internal/runtime/core/dist/durable-queue-host.js",
-			import.meta.url,
-		),
-	);
-	const remoteQueueHost = fileURLToPath(
-		new URL(
-			"../../../packages/internal/runtime/core/dist/remote-durable-queue-host.js",
-			import.meta.url,
-		),
-	);
-	const compositionSource = fileURLToPath(
-		new URL(
-			"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-bindle-messaging.js",
-			import.meta.url,
-		),
-	);
-	const boundedArray = fileURLToPath(
-		new URL(
-			"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-bounded-array.js",
-			import.meta.url,
-		),
-	);
-	const documentSources = [
-		"../../../packages/internal/providers/runtime/rivet/dist/document-actor.js",
-		"../../../packages/internal/providers/runtime/rivet/dist/document-client.js",
-		"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-http-document.js",
-		"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-kv-record.js",
-		"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-bucket-record.js",
-		"../../../packages/internal/runtime/core/dist/bindle-bucket-grants.js",
-		"../../../packages/internal/runtime/core/dist/bindle-bucket-host.js",
-		"../../../packages/internal/runtime/core/dist/bindle-async-component.js",
-		"../../../packages/internal/runtime/core/dist/bindle-kv-grants.js",
-		"../../../packages/internal/runtime/core/dist/bindle-kv-host.js",
-		"../../../packages/internal/runtime/core/dist/durable-messaging-host.js",
-		"../../../packages/internal/runtime/core/dist/bindle-resource-grants.js",
-		"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-kv.js",
-		"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-kv-client.js",
-		"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-topic-application.js",
-		"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-kv-runtime.js",
-		"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-kv-protocol.js",
-		"../../../packages/internal/providers/iac/alchemy-rivet/dist/rivet-kv-boundary.js",
-	].map((path) => fileURLToPath(new URL(path, import.meta.url)));
+	];
 	if (process.env.HOBO_TEST_COMPONENT_DIR) {
 		const collect = (directory) => {
 			const entries = readdirSync(directory, { withFileTypes: true });
@@ -154,44 +66,15 @@ try {
 			for (const entry of entries) {
 				const path = join(directory, entry.name);
 				if (entry.isDirectory()) collect(path);
-				else if (entry.isFile()) documentSources.push(path);
+				else if (entry.isFile()) deployedSources.push(path);
 				else throw new Error("component contains an unsupported entry");
 			}
 		};
-		if (!storageHost) throw new Error("Missing Rivet storage host");
-		documentSources.push(storageHost);
 		collect(process.env.HOBO_TEST_COMPONENT_DIR);
-	}
-	for (const path of [
-		"../../../packages/internal/data/core/dist/",
-		"../../../packages/internal/data/sqlite/dist/",
-	]) {
-		const directory = fileURLToPath(new URL(path, import.meta.url));
-		for (const name of readdirSync(directory)
-			.filter((name) => name.endsWith(".js"))
-			.sort())
-			documentSources.push(join(directory, name));
 	}
 	const hashSources = () => {
 		const hash = createHash("sha256");
-		for (const path of [
-			main,
-			runnerSource,
-			definition,
-			runtime,
-			journal,
-			reducer,
-			synchronousResult,
-			topicLog,
-			actorSynchronousResult,
-			queueRuntime,
-			queueHost,
-			localQueueHost,
-			remoteQueueHost,
-			compositionSource,
-			boundedArray,
-			...documentSources,
-		]) {
+		for (const path of deployedSources) {
 			const bytes = readFileSync(path);
 			hash.update(`${bytes.length}:`);
 			hash.update(bytes);
