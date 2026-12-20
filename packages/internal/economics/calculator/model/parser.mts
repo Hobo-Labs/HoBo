@@ -1,4 +1,4 @@
-import { ok, strictEqual, throws } from "node:assert/strict";
+import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
@@ -410,11 +410,13 @@ export function verifyParserContract(
 		`import {cueParser} from "@hobo/core/cue";import {${imports}} from "./validate.js";${wrappers}`,
 	);
 	bind(grammar, parse(read(`${group}/parse.js`)), new Map());
-
 	const core = JSON.parse(
 		read("../../../node_modules/@hobo/core/package.json"),
 	);
-	strictEqual(core.exports["./cue"].default, "./dist/cue.js");
+	deepStrictEqual(core.exports["./cue"], {
+		types: "./dist/cue.d.ts",
+		default: "./dist/cue.js",
+	});
 	const acceptance = verifyRuntime(
 		read("../../../node_modules/@hobo/core/dist/cue.js"),
 	);

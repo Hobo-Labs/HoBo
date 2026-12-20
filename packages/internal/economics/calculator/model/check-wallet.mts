@@ -2310,7 +2310,7 @@ strictEqual(
 	verifyFold(offerContext + "(assert offer_estimated)(check-sat)"),
 	"sat",
 );
-strictEqual(verifyFold(failureReplay), `sat\nunsat${"\nsat".repeat(34)}`);
+strictEqual(verifyFold(failureReplay), `sat\nunsat${"\nsat".repeat(35)}`);
 for (const [from, to] of [
 	["(= probe 1)", "false"],
 	["(<= 1 bundle_compiled 4)", "(<= 1 bundle_compiled 3)"],
@@ -2353,6 +2353,7 @@ for (const [from, to] of [
 	["(>= stopped 0)", "false"],
 	["(+ index 1) index) stopped", "(+ index 1) (+ index 1)) stopped"],
 	["(< sizeAfter (+ length 1))", "false"],
+	["(ite seen 1 (ite (= line 2)", "(ite false 1 (ite (= line 2)"],
 ] as const)
 	strictEqual(
 		verifyFold(failureReplay.replace(from, to)).split("\n")[1],
