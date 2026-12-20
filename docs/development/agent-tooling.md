@@ -213,7 +213,8 @@ wired the same way in Claude Code, Codex, Cursor, Gemini and Copilot, also appli
   records each creation offline in
   `$(git rev-parse --git-common-dir)/hobo-agent/pull-requests.json`, shared
   by every worktree, and an entry clears once its head commit is on
-  `origin/main` after a fetch. Recreating a pull request for the same head is
+  `origin/main` after a fetch, or once merging that head into `origin/main`
+  would change nothing, as after a squash merge. Recreating a pull request for the same head is
   allowed. Each workstream is one package layer or one repository-only change. Land dependencies first.
 - It refuses unfiltered repo-wide test and verification sweeps (`pnpm test`,
   `pnpm run test:unit`, `pnpm run test:all`, `pnpm run check:all`,
