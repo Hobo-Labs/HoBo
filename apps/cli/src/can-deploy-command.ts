@@ -1,5 +1,9 @@
 import type { CommandModule, CommandResult } from "@hobo/commands";
-import { deploymentIdFor, loadProjectManifest } from "@hobo/commands";
+import {
+	deploymentIdFor,
+	loadProjectManifest,
+	verbHelpText,
+} from "@hobo/commands";
 import {
 	type BoundaryContract,
 	evaluateCanDeploy,
@@ -32,7 +36,20 @@ export function createCanDeployCommand(
 	deps: CanDeployCommandDeps = {},
 ): CommandModule {
 	return {
-		run: async ({ context, flags, emitProgress }) => {
+		help: `${verbHelpText("can-deploy", { implemented: true })}\nCheck native CI runner eligibility with hobo can-deploy runner <facts.json>.\n`,
+		run: async ({ context, flags, emitProgress, args }) => {
+			if (args.length > 0) {
+				if (args.length !== 2 || args[0] !== "runner" || !args[1])
+					return {
+						ok: false,
+						status: "usage",
+						code: "HOBO_CLI_USAGE",
+						message:
+							"Use hobo can-deploy or hobo can-deploy runner <facts.json>.",
+					};
+				const { checkRunnerFile } = await import("./ci-runner-access.js");
+				return checkRunnerFile(flags.cwd ?? context.cwd, args[1]);
+			}
 			const projectDir = context.projectDir ?? flags.cwd ?? context.cwd;
 			const manifest = await loadProjectManifest(projectDir);
 			if (!manifest) {

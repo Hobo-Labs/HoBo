@@ -1,5 +1,6 @@
 import {
 	DEFAULT_RELAY_JOBS,
+	parseCiProjectDocument,
 	type RelayJobsConfig,
 	type RunnerOrderLookup,
 	type RunnerOrderSource,
@@ -31,7 +32,7 @@ export function parseRelayJobs(json: string | undefined): RelayJobsConfig {
 	if (json === undefined) return DEFAULT_RELAY_JOBS;
 	let value: z.infer<ReturnType<typeof z.json>>;
 	try {
-		value = z.json().parse(JSON.parse(json));
+		value = z.json().parse(parseCiProjectDocument(json));
 	} catch {
 		return DEFAULT_RELAY_JOBS;
 	}
@@ -102,6 +103,8 @@ export class GithubCiOrderSource implements RunnerOrderSource {
 	async order(
 		repository: string,
 		ref: string | undefined,
+		workflowRef?: string,
+		job?: string,
 	): Promise<RunnerOrderLookup> {
 		let text: string | undefined;
 		try {
@@ -113,7 +116,13 @@ export class GithubCiOrderSource implements RunnerOrderSource {
 				problem: `the runner order could not be read: ${error instanceof Error ? error.message : String(error)}`,
 			};
 		}
-		const committed = parseCiRunnerOrder(text ?? "{}");
+		const path = workflowRef?.split("@")[0];
+		const workflow = path
+			?.toLowerCase()
+			.startsWith(`${repository.toLowerCase()}/`)
+			? path.slice(repository.length + 1)
+			: path;
+		const committed = parseCiRunnerOrder(text ?? "{}", workflow, job);
 		return {
 			order: committed.order ?? DEFAULT_RUNNER_ORDER,
 			problem: committed.problem,

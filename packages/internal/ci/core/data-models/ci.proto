@@ -1,6 +1,7 @@
 syntax = "proto3";
 package hobo.ci;
 import "google/protobuf/struct.proto";
+import "runner_route.proto";
 
 // Conservative Sandbox rate card. All monetary values are integer microdollars.
 // The caller must obtain independently verified current rates and measured usage.
@@ -148,6 +149,10 @@ message ControlCredential {
   double sessions_issued_before_ms = 5;
 }
 message ControlCredentials { repeated ControlCredential tokens = 1; }
+message RunnerGrant {
+  repeated string targets = 1;
+  string expires_at = 2;
+}
 message Job {
   double id = 1;
   double run_id = 2;
@@ -163,6 +168,8 @@ message Job {
   string memory_class = 12;
   uint32 memory_mb = 13;
   string queue_deadline_at = 14;
+  RunnerMachineRequirement machine = 15;
+  RunnerGrant runner_grant = 16;
 }
 message Lease {
   string id = 1;
@@ -228,6 +235,9 @@ message Lease {
   string budget_release_evidence_ref = 60;
 
   string runs_on = 61;
+  string requested_label = 62;
+  RunnerMachineRequirement machine = 63;
+  RunnerGrant runner_grant = 64;
 }
 message CiEvent {
   string type = 1;

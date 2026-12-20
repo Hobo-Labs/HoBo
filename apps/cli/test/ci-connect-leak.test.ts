@@ -222,6 +222,10 @@ describe("hobo ci connect never leaks credentials", () => {
 		}
 		const written = await config(dir);
 		const integrations = parseCiRunnerIntegrations(written);
+		expect(out.join("\n")).toContain("--fleet-label hobo@jog/jog");
+		expect(out.join("\n")).toContain(
+			"--fleet-label hobo@blacksmith/blacksmith-2vcpu-ubuntu-2404",
+		);
 		expect(integrations.map((i) => `${i.id}:${i.auth.method}`)).toEqual([
 			"blacksmith:github-app",
 			"depot:github-app",

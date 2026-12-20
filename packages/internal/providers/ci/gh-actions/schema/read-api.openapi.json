@@ -34,6 +34,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "workflow",
+            "in": "query",
+            "required": false,
+            "description": "Workflow path in .github/workflows.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "job",
+            "in": "query",
+            "required": false,
+            "description": "Exact displayed job name including any matrix suffix.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -911,6 +929,15 @@
           },
           "autoSizeVcpus": {
             "type": "integer"
+          },
+          "machine": {
+            "$ref": "#/components/schemas/RunnerMachineRequirement"
+          },
+          "jobMachines": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RunnerMachineRequirement"
+            }
           }
         },
         "additionalProperties": false
@@ -943,6 +970,28 @@
           },
           "max": {
             "type": "integer"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RunnerMachineRequirement": {
+        "type": "object",
+        "description": "`hobo.ci.RunnerMachineRequirement` as protobuf JSON.",
+        "properties": {
+          "vcpus": {
+            "type": "integer"
+          },
+          "memoryGb": {
+            "type": "integer"
+          },
+          "arch": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "unknown": {
+            "type": "string"
           }
         },
         "additionalProperties": false

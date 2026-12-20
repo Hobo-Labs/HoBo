@@ -33,6 +33,10 @@ function copyTree(dir: string, edits: readonly Edit[]) {
   for (const file of CI_FILES) cpSync(path.join(repo, 'scripts', 'ci', file), path.join(dir, 'scripts', 'ci', file));
   mkdirSync(path.join(dir, 'packages', 'internal', 'ci', 'core', 'src'), { recursive: true });
   cpSync(path.join(repo, 'packages', 'internal', 'ci', 'core', 'src', 'pool-authorization.ts'), path.join(dir, 'packages', 'internal', 'ci', 'core', 'src', 'pool-authorization.ts'));
+  for (const file of ['packages/internal/ci/core/src/runner-access.ts', 'packages/internal/providers/ci/runner-catalog/src/access-policies.ts']) {
+    mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    cpSync(path.join(repo, file), path.join(dir, file));
+  }
   for (const file of [SUPPORT, ...properties.map(propertyFile)])
     cpSync(path.join(testsDir, file), path.join(dir, 'scripts', 'test', file));
   for (const edit of edits) {

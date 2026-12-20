@@ -136,7 +136,10 @@ import "list"
 	sessionsIssuedBeforeMs?: int & >=0 & <=9007199254740991
 }
 #ControlCredentials: {tokens: [#ControlCredential, ...#ControlCredential]}
+#RunnerGrant:        {targets: [...string], expiresAt: string}
 #Job: {
+	runnerGrant?:      #RunnerGrant
+	machine?:          #RunnerMachineRequirement
 	id:                int & >0
 	runId:             int & >0
 	runAttempt:        int & >=1
@@ -153,6 +156,8 @@ import "list"
 	queueDeadlineAt?:  string
 }
 #Lease: {
+	runnerGrant?:              #RunnerGrant
+	machine?:                  #RunnerMachineRequirement
 	id:                        string & !=""
 	accountId:                 string & !=""
 	offerId:                   string & !=""
@@ -200,6 +205,7 @@ import "list"
 	memoryClass?:              "" | "light" | "standard" | "heavy"
 	memoryMb?:                 int & >=0
 	jobName?:                  string
+	requestedLabel?:           string
 	dispatchingAt?:            string
 	providerAccountId?:        string
 	runsOn?:                   string & =~"^[A-Za-z0-9_.-]{1,100}$"

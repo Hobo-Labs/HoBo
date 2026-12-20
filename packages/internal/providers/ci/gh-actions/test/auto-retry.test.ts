@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { create } from "@bufbuild/protobuf";
 import {
 	type MachineEvent,
+	NO_ROUTE_FACTS,
 	type RelayJobAnswer,
 	RunnerRouteEventSchema,
 	type RunnerRouteRequest,
@@ -16,7 +17,7 @@ import {
 	InMemoryRouteJournal,
 } from "@hobo/ci-core/runner-order/testing";
 import { repoPath } from "@hobo/repo-root";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	type AutoRetryDeps,
 	autoRetryRun,
@@ -166,8 +167,15 @@ function setup(
 describe("autoRetryRun", () => {
 	it("re-runs the relay job of a job that failed before its own steps, writing the row first", async () => {
 		const { deps, journal, ledger, reruns } = setup();
+		const order = vi.spyOn(deps.order, "order");
 		await journal.record(decided());
 		const outcome = await autoRetryRun(run(), deps);
+		expect(order).toHaveBeenCalledWith(
+			REPO,
+			undefined,
+			".github/workflows/ci.yml",
+			"route",
+		);
 		expect(outcome).toMatchObject({
 			retried: true,
 			status: 201,
@@ -699,7 +707,28 @@ function relayLoop() {
 	const order = new InMemoryRunnerOrderSource(
 		new Map([[REPO, ORDER_RETRY_OTHER]]),
 	);
-	const facts = new RetryRouteFacts(new InMemoryRouteFactsSource(), ledger);
+	const facts = new RetryRouteFacts(
+		new InMemoryRouteFactsSource((request, nowMs) => ({
+			...NO_ROUTE_FACTS,
+			repositoryAccess: {
+				nowMs,
+				observations: [
+					{
+						provider: "blacksmith",
+						repository: REPO,
+						label: "blacksmith-2vcpu-ubuntu-2404",
+						ownerType: "organization",
+						visibility: request.private ? "private" : "public",
+						installed: true,
+						enabled: true,
+						repositorySelected: true,
+						observedAt: new Date(nowMs).toISOString(),
+					},
+				],
+			},
+		})),
+		ledger,
+	);
 	const outcomes: Awaited<ReturnType<typeof autoRetryRun>>[] = [];
 	const decisions: string[] = [];
 	sim.registerRunner({ name: "relay-node", labels: ["hobo-relay"] });

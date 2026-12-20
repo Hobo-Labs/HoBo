@@ -1,0 +1,12 @@
+name: Verify the Jog runner
+description: Check the provider and one-job runner identity before recording execution
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        test "$HOBO_CI_PROVIDER" = jog
+        test "$HOBO_CI_RUNNER_NAME" = "hobo-$HOBO_CI_LEASE_ID"
+        test -n "$HOBO_CI_EXECUTION_ID"
+        printf 'ASSIGNED_JOG_RUNNER=%s\n' "$HOBO_CI_RUNNER_NAME" >> "$GITHUB_ENV"

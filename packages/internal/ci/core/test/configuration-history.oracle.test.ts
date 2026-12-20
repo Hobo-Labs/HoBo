@@ -958,7 +958,10 @@ const times: {
 ];
 oracleProperty({
 	id: "ci-configuration-clock",
-	owns: ["src/store.ts#LeaseStore.configure"],
+	owns: [
+		"src/store.ts#LeaseStore.constructor",
+		"src/store.ts#LeaseStore.configure",
+	],
 	law: {
 		statement:
 			"A funding configuration requires a valid publication instant at or after the usage it asserts. A rejected publication preserves the prior journal and spending snapshot.",
@@ -967,9 +970,24 @@ oracleProperty({
 		limits:
 			"Exercises first and subsequent durable configuration writes, including snapshots with account and native usage evidence.",
 	},
-	histories: times.flatMap((time) =>
-		[true, false].map((initial) => ({ ...time, initial })),
-	),
+	histories: [
+		...times.flatMap((time) =>
+			[true, false].map((initial) => ({
+				...time,
+				initial,
+				defaultRegistry: false,
+			})),
+		),
+		...[false, true].map((empty) => ({
+			at: instant(1),
+			observed: 1,
+			native: 1,
+			empty,
+			error: empty ? null : "unsupported provider",
+			initial: true,
+			defaultRegistry: true,
+		})),
+	],
 	model({ at, error, initial }) {
 		const valid = error === null;
 		return {
@@ -979,10 +997,12 @@ oracleProperty({
 			events: Number(!initial) + Number(valid),
 		};
 	},
-	driver({ at, initial, empty, observed, native }, observe) {
-		const store = new LeaseStore(":memory:", undefined, {
-			providers: oracleProviders,
-		});
+	driver({ at, initial, empty, observed, native, defaultRegistry }, observe) {
+		const store = defaultRegistry
+			? new LeaseStore(":memory:")
+			: new LeaseStore(":memory:", undefined, {
+					providers: oracleProviders,
+				});
 		try {
 			const config = create(ConfigurationSchema, {
 				accounts: empty

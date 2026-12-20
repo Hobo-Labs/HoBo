@@ -50,6 +50,7 @@ import "list"
 	if method == "secret-ref" {secretRef: string}
 	if method == "oidc" {projectId: string}
 }
+#JogLabel: string & =~"^jog(-max)?(-(2|4|8|16|32)vcpu)?$"
 #RunnerIntegration: {
 	id:            string & =~"^[A-Za-z][A-Za-z0-9_-]{0,63}$"
 	provider:      "blacksmith" | "depot" | "jog" | "boat"
@@ -58,7 +59,7 @@ import "list"
 	runsOn:        [string & =~"^[a-z0-9][a-z0-9.-]{0,63}$", ...string & =~"^[a-z0-9][a-z0-9.-]{0,63}$"]
 	auth:          #RunnerIntegrationAuth
 	if provider == "blacksmith" {auth: method: "github-app", runsOn: [...=~"^blacksmith(-[a-z0-9]+)*$"]}
-	if provider == "jog" {auth: method: "github-app", runsOn: [...=~"^jog(-[a-z0-9]+)*$"]}
+	if provider == "jog" {auth: method: "github-app", runsOn: [...#JogLabel]}
 	if provider == "depot" {auth: method: "github-app" | "oidc" | "secret-ref", runsOn: [...=~"^depot-[a-z0-9.-]+$"]}
 	if provider == "boat" {auth: method: "device" | "secret-ref", runsOn: [...=~"^boat(-(small|large|xlarge))?$"]}
 }

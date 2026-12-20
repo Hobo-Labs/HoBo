@@ -48,6 +48,8 @@ jobs:
             .github/actions/ci-runner-preflight/merge-group-live.mts
             .github/actions/ci-runner-preflight/runner-binding.mts
             packages/internal/ci/core/src/pool-authorization.ts
+            packages/internal/ci/core/src/runner-access.ts
+            packages/internal/providers/ci/runner-catalog/src/access-policies.ts
             scripts/ci/ledger-refresh.mts
             scripts/ci/merge-queue-reaper.mts
             scripts/ci/pool-routing.mts

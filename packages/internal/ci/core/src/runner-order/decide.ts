@@ -7,6 +7,10 @@ import {
 	type RunnerRouteSkip,
 	RunnerRouteSkipSchema,
 } from "../_generated/runner_route_pb.js";
+import {
+	evaluateRunnerAccess,
+	type RunnerAccessFacts,
+} from "../runner-access.js";
 import { providerHealthKey } from "./health.js";
 import {
 	isUnresolvedAuto,
@@ -16,6 +20,12 @@ import {
 	resolveAutoInputs,
 } from "./inputs.js";
 import { type MinutesUsage, minutesVerdict, spendVerdict } from "./limits.js";
+import {
+	type MachineInventory,
+	machineForJob,
+	machineVerdict,
+	nativeMachineLabel,
+} from "./machine-spec.js";
 import { chooseMachine, type MachineCandidate } from "./machines.js";
 import {
 	orderAutoSize,
@@ -37,6 +47,10 @@ import {
 
 export const RUNNER_SKIP_REASONS = [
 	"not_configured",
+	"provider_access",
+	"machine_mismatch",
+	"machine_unknown",
+	"machine_probe",
 	"public_repository",
 	"fork_pull_request",
 	"needs_isolation",
@@ -74,6 +88,8 @@ export type RouteFacts = Readonly<{
 	minutes: MinutesUsage | undefined;
 	spendUsd: ReadonlyMap<HostedRunnerProvider, number>;
 	unhealthy: ReadonlySet<string>;
+	repositoryAccess?: RunnerAccessFacts;
+	machineInventory?: MachineInventory;
 	publicOptIn: ReadonlySet<HostedRunnerProvider>;
 	first: RunnerStepKey | undefined;
 	retry: RouteRetry | undefined;
@@ -212,15 +228,43 @@ function hostedStep(
 	}>,
 ): StepResult {
 	const { order, request, facts } = context;
-	const stance = runnerOrderCatalog(order).hosted.get(key)?.publicRepositories;
-	if (!request.private && stance !== "yes" && !facts.publicOptIn.has(key))
-		return skip("public_repository");
+	const entry = runnerOrderCatalog(order).hosted.get(key);
 	if (request.fork) return skip("fork_pull_request");
 	const one = singleLabel(labels);
 	if ("refused" in one) return one.refused;
 	const { label } = one;
 	if (!isProviderLabel(runnerOrderCatalog(order), key, label))
 		return skip("not_provider_label", label);
+	const policy = entry?.accessPolicy;
+	if (
+		policy &&
+		(facts.repositoryAccess ||
+			!request.private ||
+			policy.retainPublicRules ||
+			order.machine ||
+			Object.keys(order.jobMachines).length > 0)
+	) {
+		const result = evaluateRunnerAccess(
+			policy,
+			{
+				provider: key,
+				repository: request.repository,
+				visibility: request.private ? "private" : "public",
+				label,
+				event: request.event,
+				fork: request.fork ?? request.event === "pull_request",
+				runId: String(request.runId),
+				attempt: request.runAttempt,
+			},
+			facts.repositoryAccess ?? { observations: [], nowMs: 0 },
+		);
+		if (!result.allowed) return skip("provider_access", result.detail);
+	} else if (
+		!request.private &&
+		entry?.publicRepositories !== "yes" &&
+		!facts.publicOptIn.has(key)
+	)
+		return skip("public_repository");
 	if (step.spendLimitUsd > 0) {
 		const verdict = spendVerdict(step.spendLimitUsd, facts.spendUsd.get(key));
 		if (!verdict.allowed) return skip(verdict.reason, verdict.detail);
@@ -264,9 +308,23 @@ export function effectiveRelayInputs(
 					),
 				)
 			: inputs;
+	const catalog = runnerOrderCatalog(order);
+	const spec = machineForJob(order, request.job);
+	const selected = new Map(requested);
+	if (spec && catalog.machineTypes)
+		for (const [key, labels] of requested) {
+			if (!isUnresolvedAuto(labels)) continue;
+			const flavors = catalog.machineTypes(
+				key,
+				request.private,
+				String(request.runId),
+			);
+			const label = nativeMachineLabel(flavors, spec, order.autoSizeVcpus);
+			if (label) selected.set(key, [label]);
+		}
 	return resolveAutoInputs(
-		runnerOrderCatalog(order),
-		requested,
+		catalog,
+		selected,
 		orderAutoSize(order),
 		request.runId,
 	);
@@ -288,6 +346,10 @@ const SKIP_TEXT: ReadonlyMap<RunnerSkipReason, string> = new Map<
 >([
 	["not_configured", "the relay did not name it"],
 	["public_repository", "the repository is public"],
+	["provider_access", "repository access was denied or could not be verified"],
+	["machine_mismatch", "machine does not meet the manifest"],
+	["machine_unknown", "machine capabilities are unknown"],
+	["machine_probe", "selected for a capacity probe"],
 	["fork_pull_request", "the run comes from a fork"],
 	[
 		"needs_isolation",
@@ -363,7 +425,7 @@ export function decideRunnerRoute(
 		const key = stepKey(runnerOrderCatalog(order), step);
 		if (!key) throw new Error(`unknown runner step "${step.key}"`);
 		const labels = inputs.get(key);
-		const result: StepResult = !labels
+		let result: StepResult = !labels
 			? skip("not_configured")
 			: key === "fleet"
 				? fleetStep(labels, request, facts)
@@ -377,6 +439,34 @@ export function decideRunnerRoute(
 								facts,
 							)
 						: hostedStep(key, step, labels, { order, request, facts });
+		const target =
+			result.kind === "take"
+				? result.target
+				: (result.busy ?? result.unhealthy);
+		const spec = machineForJob(order, request.job);
+		if (spec && target) {
+			const flavors =
+				runnerOrderCatalog(order).machineTypes?.(
+					key,
+					request.private,
+					String(request.runId),
+				) ?? [];
+			const verdict = machineVerdict(
+				spec,
+				{ provider: key, repository: request.repository, label: target.runner },
+				flavors,
+				facts.machineInventory,
+			);
+			if (verdict === "mismatch")
+				result = skip("machine_mismatch", target.runner);
+			if (verdict === "unknown")
+				result = skip(
+					spec.unknown === "probe" && result.kind === "take"
+						? "machine_probe"
+						: "machine_unknown",
+					target.runner,
+				);
+		}
 		if (result.kind === "take")
 			return create(RunnerRouteDecisionSchema, {
 				outcome: "routed",

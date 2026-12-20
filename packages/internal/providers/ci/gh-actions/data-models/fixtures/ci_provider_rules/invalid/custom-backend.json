@@ -1,0 +1,17 @@
+{
+  "id": "acme",
+  "provider": "custom",
+  "providerAccountId": "replace-owned-acme-account",
+  "enabled": false,
+  "runsOn": "acme-linux",
+  "freeMinutes": 0,
+  "priceMicrosPerMinute": 10000,
+  "budgetMicros": 0,
+  "spentMicros": 0,
+  "concurrency": 1,
+  "observedAt": "2000-01-01T00:00:00Z",
+  "validUntil": "2000-01-02T00:00:00Z",
+  "sourceUrl": "https://example.invalid/replace-with-account-usage-evidence",
+  "backend": "sandbox",
+  "bridgeAcknowledged": false
+}

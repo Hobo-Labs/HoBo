@@ -55,6 +55,12 @@ export function createRelayHost(options: {
 	 * store itself, which is right for a single-writer SQLite file.
 	 */
 	mcpStore?: RelayMcpStore;
+	runnerEvidence?: ConstructorParameters<
+		typeof HostedRelay
+	>[0]["runnerEvidence"];
+	machineDiscovery?: ConstructorParameters<
+		typeof HostedRelay
+	>[0]["machineDiscovery"];
 	github: GithubAppTransport;
 	identity: IdentityVerifier;
 	webhookSecret: string;
@@ -96,6 +102,8 @@ export function createRelayHost(options: {
 			throw new Error("configuration snapshot missing");
 		return new HostedRelay({
 			config: state.configuration,
+			runnerEvidence: options.runnerEvidence,
+			machineDiscovery: options.machineDiscovery,
 			store,
 			github,
 			identity,
@@ -105,6 +113,8 @@ export function createRelayHost(options: {
 	};
 	const runtime = createHostedRelayRuntime({
 		enqueueReviewedWorkflow: options.enqueueReviewedWorkflow,
+		runnerEvidence: options.runnerEvidence,
+		machineDiscovery: options.machineDiscovery,
 		store,
 		github,
 		identity,

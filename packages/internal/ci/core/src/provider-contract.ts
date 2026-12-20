@@ -4,7 +4,11 @@ import type { CiPolicyProvider } from "./_generated/policy_pb.js";
 export interface CiProviderContract {
 	validateOffer(offer: Offer): void;
 	acceptsPolicy(policy: CiPolicyProvider): boolean;
-	workflowBridge(offer: Offer): boolean;
+	workflowBridge(
+		offer: Offer,
+		labels?: readonly string[],
+		machineRequested?: boolean,
+	): boolean;
 	isolated(offer: Offer): boolean;
 	abortIsolated(offer: Offer | undefined): boolean;
 	retireIsolated: boolean;

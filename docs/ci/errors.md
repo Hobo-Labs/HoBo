@@ -23,7 +23,7 @@ Agents reach this page through the `hobo-ci` skill (`.claude/skills/hobo-ci/`, m
 `.agents/skills/`), beside `hobo-ci-route-jobs` and `hobo-ci-insights`. The one-page setup guide
 for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../apps/site/public/ci/setup.md).
 
-183 codes.
+188 codes.
 
 | Code | Returned from |
 | --- | --- |
@@ -174,7 +174,12 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_RELAY_PROJECTION_REQUIRED`](#hobo_ci_relay_projection_required) | `apps/cli/src/ci-relay-preflight.ts` |
 | [`HOBO_CI_RELAY_STAGE_UNCONFIRMED`](#hobo_ci_relay_stage_unconfirmed) | `apps/cli/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_RERUN_AMBIGUOUS`](#hobo_ci_rerun_ambiguous) | `apps/cli/src/ci-runs.ts` |
+| [`HOBO_CI_RUNNER_ALLOWED`](#hobo_ci_runner_allowed) | `apps/cli/src/ci-runner-access.ts` |
+| [`HOBO_CI_RUNNER_DENIED`](#hobo_ci_runner_denied) | `apps/cli/src/ci-runner-access.ts` |
+| [`HOBO_CI_RUNNER_INPUT_INVALID`](#hobo_ci_runner_input_invalid) | `apps/cli/src/ci-runner-access.ts` |
 | [`HOBO_CI_RUNNER_ORDER_INVALID`](#hobo_ci_runner_order_invalid) | `apps/cli/src/ci-route.ts` |
+| [`HOBO_CI_RUNNER_UNKNOWN`](#hobo_ci_runner_unknown) | `apps/cli/src/ci-runner-access.ts` |
+| [`HOBO_CI_RUNNER_UNVERIFIED`](#hobo_ci_runner_unverified) | `apps/cli/src/ci-verify-runner.ts` |
 | [`HOBO_CI_RUN_FAILED`](#hobo_ci_run_failed) | `apps/cli/src/ci-runs.ts` |
 | [`HOBO_CI_RUN_NOT_FOUND`](#hobo_ci_run_not_found) | `apps/cli/src/ci-runs.ts` |
 | [`HOBO_CI_SECRET_STORE_AMBIGUOUS`](#hobo_ci_secret_store_ambiguous) | `apps/cli/src/ci-secret-store-resolve.ts` |
@@ -2357,6 +2362,40 @@ GitHub accepted the rerun, but its attempt cannot be identified safely: another 
 
 What to do: follow the message.
 
+### HOBO_CI_RUNNER_ALLOWED
+
+Returned from `apps/cli/src/ci-runner-access.ts`.
+
+Message:
+
+```text
+{subject} — {result.outcome}
+{…}
+```
+
+What to do: follow the message.
+
+### HOBO_CI_RUNNER_DENIED
+
+Returned from `apps/cli/src/ci-runner-access.ts`.
+
+Message:
+
+```text
+{subject} — {result.outcome}
+{…}
+```
+
+What to do: follow the message.
+
+### HOBO_CI_RUNNER_INPUT_INVALID
+
+Returned from `apps/cli/src/ci-runner-access.ts`.
+
+Message: composed when the command runs.
+
+What to do: follow the message.
+
 ### HOBO_CI_RUNNER_ORDER_INVALID
 
 Returned from `apps/cli/src/ci-route.ts`.
@@ -2368,13 +2407,36 @@ cannot read {PROJECT_FILE}.
 ```
 
 ```text
-runnerOrder in {PROJECT_FILE} cannot be used: {committed.problem}.
+Runner configuration in {PROJECT_FILE} cannot be used: {committed.problem}.
 ```
 
 What to do:
 
 - Make {PROJECT_FILE} readable, or remove it to use the default order.
-- Fix runnerOrder in {PROJECT_FILE}, or remove it to use the default order.
+- Check the runner order and machine declarations in {PROJECT_FILE}.
+
+### HOBO_CI_RUNNER_UNKNOWN
+
+Returned from `apps/cli/src/ci-runner-access.ts`.
+
+Message:
+
+```text
+{subject} — {result.outcome}
+{…}
+```
+
+What to do: follow the message.
+
+### HOBO_CI_RUNNER_UNVERIFIED
+
+Returned from `apps/cli/src/ci-verify-runner.ts`.
+
+Message: composed when the command runs.
+
+What to do:
+
+- Check the repo, GitHub App access and relay account. Retry after the original run and host have both completed and the lease has settled.
 
 ### HOBO_CI_RUN_FAILED
 

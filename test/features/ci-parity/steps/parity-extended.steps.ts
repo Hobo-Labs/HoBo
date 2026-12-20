@@ -54,6 +54,7 @@ import {
 	GhRelayApi,
 	GhRelayJobId,
 	GhRelayNodeId,
+	GhRelayRouteFacts,
 	GhRepoSlug,
 	GhRunnerLabel,
 	GhRunnerProtocol,
@@ -125,7 +126,7 @@ import {
 	collectCodes,
 	readSources,
 } from "../../../../scripts/ci/error-catalog.mts";
-import { FakeParityDriver, PARITY_ACCOUNT } from "./driver.js";
+import { depotAccess, FakeParityDriver, PARITY_ACCOUNT } from "./driver.js";
 
 const REPO = "octo/app";
 const MINUTE = 60_000;
@@ -803,6 +804,7 @@ When("the spend reaches the depot spend limit", async () => {
 			order,
 			facts: new InMemoryRouteFactsSource(() => ({
 				...NO_ROUTE_FACTS,
+				repositoryAccess: depotAccess(ext.nowMs),
 				spendUsd: spentMap,
 			})),
 			journal: ext.routeJournal,
@@ -870,6 +872,7 @@ Then("with no ledger entry the depot step is still used", async () => {
 			),
 			facts: new InMemoryRouteFactsSource(() => ({
 				...NO_ROUTE_FACTS,
+				repositoryAccess: depotAccess(ext.nowMs),
 				spendUsd: spentMap,
 			})),
 			journal: new InMemoryRouteJournal(),
@@ -930,6 +933,7 @@ Given("depot missed three jobs within thirty minutes", async () => {
 			),
 			facts: new InMemoryRouteFactsSource(() => ({
 				...NO_ROUTE_FACTS,
+				repositoryAccess: depotAccess(ext.nowMs),
 				unhealthy,
 			})),
 			journal: ext.routeJournal,
@@ -1126,6 +1130,7 @@ Given(
 		ext.rerunAnswers = [];
 		ext.routeDriver.setFacts({
 			...NO_ROUTE_FACTS,
+			repositoryAccess: depotAccess(1000, "depot-ubuntu-24.04-8"),
 			machines: [
 				{
 					id: "m-1",
@@ -1175,7 +1180,10 @@ Given("a run whose job on a HoBo label failed", async () => {
 		REPO,
 		JSON.stringify({ steps: [{ key: "depot" }, { key: "github" }] }),
 	);
-	ext.routeDriver.setFacts(NO_ROUTE_FACTS);
+	ext.routeDriver.setFacts({
+		...NO_ROUTE_FACTS,
+		repositoryAccess: depotAccess(1000),
+	});
 	const first = await ext.routeDriver.answer(
 		testRelayJobMessage({
 			repository: REPO,
@@ -1193,6 +1201,7 @@ Given("a run whose job on a HoBo label failed", async () => {
 When("the failed jobs are re-run", async () => {
 	ext.routeDriver.setFacts({
 		...NO_ROUTE_FACTS,
+		repositoryAccess: depotAccess(1000),
 		unhealthy: new Set(["depot:depot-ubuntu-24.04"]),
 	});
 	const rerun = await ext.routeDriver.answer(
@@ -1224,6 +1233,17 @@ Given(
 
 When("HoBo CI claims each leg", async () => {
 	const world = createGhRelayInMemoryLayer({
+		routeFacts: GhRelayRouteFacts.toLayer(
+			Effect.succeed({
+				loadFacts: () =>
+					Effect.succeed({
+						fleet: null,
+						ownerCanRead: false,
+						repositoryAccess: depotAccess(T0, "depot-ubuntu-24.04-4")
+							.observations,
+					}),
+			}),
+		),
 		runnerProtocol: GhRunnerProtocol.toLayer(
 			Effect.succeed({
 				answerJob: () => Effect.succeed({ accepted: true }),

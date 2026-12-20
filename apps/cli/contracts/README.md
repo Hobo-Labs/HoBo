@@ -1,5 +1,10 @@
 # Product CLI contracts
 
+The CLI tests replay `ci-verify-relay.pact.json` and `ci-verify-github.pact.json`
+together through `hobo ci verify-runner`. These consumer examples cover a private
+Jog bridge, the original job's second attempt and the host's first attempt.
+Local replay cannot establish live access.
+
 `hobo-composition-boundary.pact.json` pins the existing product composition
 boundary. `ci-cli.pact.json` adds the account CI consumer: policy read, bound App
 installation discovery, and isolated repository connection with bearer headers,

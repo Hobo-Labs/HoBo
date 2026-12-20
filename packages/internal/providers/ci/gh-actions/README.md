@@ -29,6 +29,98 @@ original workflow, checkout, job token, logs and artifacts stay in GitHub Action
 
 Its tests import other workspace packages by name, never through `../` into their files.
 
+## Let HoBo choose a machine
+
+Use `runs-on: hobo` and commit `{"machine":{"vcpus":4,"memoryGb":16}}` in
+`.hobo/ci.json`. The bridge reads this declaration at the run commit and checks
+the configured account offers before reservation and claim. See the
+[machine manifest](../../../../../apps/cli/CI.md#request-a-machine-with-hobo)
+for named Bindle requirements, workflow overrides and machine discovery.
+GitHub can assign any waiting job with a matching label. Use distinct native
+pins for concurrent jobs that must run on different machines.
+
+Install the current relay before updating the companion bootstrap. Pin the
+updated bootstrap revision on every connected private repository. Older
+bootstrap copies do not check assignments. A new bootstrap on an older relay
+will refuse the job. The bootstrap installs a single-use
+`ACTIONS_RUNNER_HOOK_JOB_STARTED` hook. Before the first workflow step, the
+outer host sends its GitHub identity to
+`POST /ci/leases/{id}/assignment`. The relay checks the running lease, the
+original run and attempt, GitHub's assigned runner ID and name, and the
+current connection, offer and permissions. The child receives only the hook
+path. A 204 allows the step. A 425 means the assignment is still pending.
+The host makes up to ten requests within 30 seconds. The hook refuses on
+other responses, lost contact, replay, or a 40-second wait. GitHub may fail
+a misassigned job. HoBo cannot move that job to another label after it starts.
+
+## Pin a provider for a trusted private job
+
+Use one scalar label in a job on a trusted branch. The host workflow receives
+the native label from the account offer. The one-job runner registers the exact
+HoBo label from GitHub. Provider settings, steps and `uses` entries stay in place.
+
+```yaml
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: hobo@jog
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: git rev-parse HEAD
+```
+
+| Original job label | Eligible host offer |
+| --- | --- |
+| `hobo@jog` or `hobo@usejog` | Standard [Jog](https://usejog.com/docs/runners/) label on a `jog` offer |
+| `hobo@jog/jog-4vcpu` | Exactly `jog-4vcpu` |
+| `hobo@jog/jog-max-8vcpu` | Exactly `jog-max-8vcpu`. Max requires an explicit target |
+| `hobo@blacksmith` | A configured Blacksmith host, such as `blacksmith-4vcpu-ubuntu-2404` |
+| `hobo@blacksmith/blacksmith-4vcpu-ubuntu-2404` | Only that configured native label |
+| `hobo@custom/acme-linux` | A `custom` offer with the exact dedicated label `acme-linux` |
+
+The same provider or provider/label form works for `depot`, `warpbuild` and
+`github`. Custom hosts must speak the GitHub Actions host protocol. Choose a
+dedicated lowercase Linux x64 label, never a generic label such as `self-hosted`.
+A pin limits the budget walk. A missing or exhausted offer leaves demand unserved
+until capacity returns or the queue deadline expires. Keep the ordinary `hobo`
+label when you want the account to choose among providers.
+
+1. Read [Supported runner hosts](#supported-runner-hosts) first. Use a trusted
+   private repository and a Node relay with the GitHub App installed. Keep the
+   Vercel relay for isolated workloads and owner sign-in. It refuses nested hosts.
+2. Enable the provider's GitHub App and verify the native label on a disposable
+   host. Install the [companion workflow](templates/hobo-ci-host.yml) and
+   bootstrap through the repository setup API. Pin its protected ref, SHA,
+   installation, App actor, event and branch in the connection.
+3. Start from [examples/config.json](examples/config.json). Replace the sample
+   account identities and stale usage evidence. Set the provider's real remaining
+   allocation in host minutes, expiry, price and limits. Enable just the reviewed
+   offer and acknowledge the bridge. Use zero paid budget to stop at the credit
+   limit. Allow enough startup and runtime for the original job.
+4. Supply fresh operator evidence in `HOBO_CI_RUNNER_FACTS_FILE` for third-party hosts. The [runner preflight guide](../../../../../apps/cli/CI.md#check-a-runner-before-enqueueing) describes the format. The GitHub App reads machine requirements from `.hobo/ci.json` at the run commit. Operators can pass `runnerEvidence` and `machineDiscovery` to `createRelayHost` when embedding the service.
+5. For a new `hobo ci serve` instance the initial seed is
+   `<HOBO_HOME>/ci/serve/config.json`. On an existing instance use the account API
+   to update providers and usage. Persisted policy takes precedence. Check
+   `/readyz` and run a non-required canary before changing a required check.
+
+The [local acceptance lane](acceptance/README.md) executes a workflow and
+composite action. A production canary still needs the GitHub run and attempt,
+host run, JIT runner ID, original job conclusion, deletion and settled lease.
+Run [hobo ci verify-runner](../../../../../apps/cli/CI.md#verify-a-completed-bridge-run)
+to check the two workflows against a settled lease.
+
+When the queue deadline passes before dispatch, the relay cancels the
+untouched reservation. If the host already exists, HoBo retains its run ID
+until shutdown. A confirmed JIT runner ID survives a late response or stale
+intent recovery so the relay can remove it. A lost registration response
+with no confirmed ID keeps the hold for reconciliation. Check the provider
+and runner records before retrying.
+
 ## Runner teardown correlation
 
 When GitHub returns several jobs associated with a runner, correlation selects
@@ -1381,6 +1473,8 @@ The isolated box daemon requires a valid `runnerRouting` block in the checkoutâ€
 | Provider | Host selected by the relay |
 | --- | --- |
 | GitHub | Configured GitHub-hosted Linux x64 label |
+| Jog | Account-connected standard or Max Linux x64 label |
+| Custom | Dedicated operator-configured Linux x64 label |
 | Blacksmith | Account-connected Blacksmith Linux x64 label |
 | Depot | Account-connected Depot Linux x64 label |
 | WarpBuild | Account-connected WarpBuild Linux x64 label |

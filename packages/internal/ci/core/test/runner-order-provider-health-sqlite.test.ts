@@ -143,6 +143,23 @@ describe("feedProviderHealth (R09)", () => {
 					]),
 				),
 				facts: new InMemoryRouteFactsSource(() => ({
+					repositoryAccess: {
+						nowMs: now,
+						observations: [
+							{
+								provider: "depot",
+								label: "depot-ubuntu-24.04",
+								repository: "octo/app",
+								visibility: "private",
+								ownerType: "organization",
+								installed: true,
+								enabled: true,
+								repositorySelected: true,
+								observedAt: new Date(now).toISOString(),
+								runnerGroup: { repositories: "all", workflows: "all" },
+							},
+						],
+					},
 					...NO_ROUTE_FACTS,
 					unhealthy,
 				})),

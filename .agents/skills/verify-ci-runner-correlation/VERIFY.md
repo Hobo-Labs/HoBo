@@ -51,6 +51,81 @@ Z3 proves a priority-selection induction over an unbounded integer-indexed list:
 
 The rule covers only jobs actually returned by the bounded scan. The job scan allows at most 100 pages; the run scan allows at most three pages and defaults to 25 runs. Reaching a limit without confirming exhaustion retains the runner in fail-closed mode. Duplicate or malformed pages are rejected, but the model assumes a stable ordered listing: GitHub can change results between requests and an omission need not produce a duplicate. A stale status or a same-named foreign runner when an ID is unavailable can still make the observation incomplete or ambiguous. Force-stop retains observed executing or unknown statuses, but deliberately allows teardown when work cannot be confirmed and the queued grace period has expired. The models and Z3 induction do not prove TypeScript refinement or live GitHub/provider behavior. Strict fleet start authorization still lacks its production GitHub lookup and hook endpoint.
 
+## Bounded claim and completion checks
+
+`RelayClaim` checks 87 reachable states with two potential owners and one offered
+check job. A valid matching result can succeed. Invalid, throwing and timed-out
+handlers submit failure. The model checks one submission by the owner, eventual
+local release and no release before submission. It assumes an atomic GitHub
+assignment, advancing timers and weak fairness of enabled steps. Release means
+the local attempt ended. An unconfirmed submission does not establish GitHub
+completion. Disabling submission at the deadline leaves a stuttering check
+and violates `EventuallyReleased`. See `test/relay-answer.test.ts` for the
+simulator cases, including a lost response and a requeued job.
+
+`BridgePin` checks 66 reachable states for Jog, Blacksmith and custom hosts,
+including missing and incompatible offers and two competing claimants. It
+assumes an atomic lease transition and an eventual observation or timeout.
+It checks provider selection, a single claim and settlement only after observed
+shutdown and cleanup. Accepting any available host violates `Pinned`.
+Uncertain evidence keeps the hold for reconciliation. This is a decision about
+a lease, never proof of a successful workflow. See `test/hosted-relay.test.ts`,
+`test/relay-cache-store-contract.test.ts` and the SQLite Jog acceptance lane.
+
+`BridgeAssignment` checks 198 reachable states for a single pre-job hook,
+including a job assigned to another runner, lost authority and ten pending
+reads. It assumes accurate GitHub records, a trusted single-job host and
+weak fairness of the check or timeout. A failed decision exits before any
+step runs. Removing the owner check violates `OnlyAssigned`. Resetting the
+attempt counter before timeout violates `BoundedDecision`. The shell tests
+exercise refusal, reuse and skipped hooks. The relay HTTP tests cover missing,
+late and mismatched records. The local acceptance lane executes the hook
+before act. These checks cannot force GitHub to invoke the hook.
+
+`BridgeRecovery` checks 37 reachable states for a deadline before dispatch,
+a deadline after claim, stale-intent recovery and late or lost JIT replies.
+It assumes an atomic store, weak fairness, a returned reply or timeout and
+a bounded host observation and removal decision. A known runner needs
+confirmed removal and a stopped host before settlement. A lost reply with
+unknown identity retains the hold. Resolving that hold requires a later
+reconciliation outside this bounded attempt. Dropping the returned runner
+ID violates `NoOrphan`. Allowing another claimant on the same bound host
+violates `AtMostOnce`. The tests use the durable store in
+`hosted-relay.test.ts` and `budget-routing-hardening.test.ts`. The CLI's
+consumer Pacts test a separate read-only receipt for a completed job.
+Neither the model nor a local Pact replay guarantees live delivery.
+
+`RepositoryAdmission` checks 172 states over two repositories, three access
+outcomes, three capacity outcomes, freshness at selection, a bounded probe,
+and revocation before dispatch or claim. It assumes an atomic claim, weak
+fairness, correct observations and advancing deadlines. Removing repository
+equality from `Eligible` violates `NoCrossRepo`. A terminal fallback or uncertain
+result means a local decision. See `runner-order-access.test.ts`,
+`runner-order-machine-spec.test.ts` and `hosted-relay.test.ts` for implementation
+checks. These models do not prove implementation refinement, service availability,
+provider billing or eventual merge under arbitrary failures.
+
+The `MachineDiscovery` model explores 1,280 states over three hosts with all
+eligibility subsets and fit, mismatch or timeout outcomes. It checks the
+first sweep of a stable candidate list. If successive routing decisions occur,
+the cache persists, and each probe completes or times out, a qualifying
+host is discovered within the size of the eligible set or all probes finish.
+No host can be probed twice while an unseen candidate remains. Changing
+`Start` to select from all allowed hosts violates `Scoped`. The model
+excludes eviction, changing access and process restart. The multi-host tests
+in `runner-order-machine-spec.test.ts` and `hosted-relay.test.ts` cover
+cooldown, unavailable targets and reuse.
+
+Z3 checks manifest precedence for arbitrary nonnegative declaration IDs
+where zero means absent. For the selected path the compiled order must
+choose a workflow job, workflow default, global job or repository default
+in decreasing priority. A foreign workflow must have no effect. Ignoring
+the path or inheriting a global job over a workflow default produces a
+counterexample. `runner-order-config.test.ts` checks all 32 presence and
+path combinations against the TypeScript implementation. The proof assumes
+valid, resolved declarations. GitHub still chooses among jobs waiting on
+a common label.
+
 ## Keep in sync
 
 Review changes to the covered code since the sync commit. Replay counterexamples against the real code, update the tests and model for intentional behavior changes, run deliberate broken variants, regenerate the chart, and advance the sync commit only after confirming correspondence. Use `/maintain-formal-verification-skill`.

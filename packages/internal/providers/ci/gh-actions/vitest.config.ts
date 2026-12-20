@@ -9,6 +9,7 @@ const ISOLATED = [
 	"test/ci-store-contract.test.ts",
 	"test/gh-relay-host.test.ts",
 	"test/pact-broker.test.ts",
+	"test/relay-answer.test.ts",
 ];
 
 const setup = (name: string) =>

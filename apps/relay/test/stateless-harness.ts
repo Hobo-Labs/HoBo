@@ -512,27 +512,30 @@ export async function openStatelessRelay(
 	const token = randomBytes(32).toString("base64url");
 	const entries = relayEntries(nowMs, token);
 	const lines: StatelessRelayLogLine[] = [];
-	const loader = createRelayRuntimeConfigLoader({
-		source: envRelayConfigSource(entries),
-		now: () => nowMs,
-	});
-	const relay: StatelessRelay = await composeStatelessRelay({
-		env: { VERCEL_ENV: "development" },
-		config: loader,
-		configService: "env",
-		send,
-		cacheBackends: [backend],
-		github: transport,
-		identity: {
-			verify: async () => {
-				throw new Error("no OIDC in these tests");
+	const openReplica = (): Promise<StatelessRelay> => {
+		const loader = createRelayRuntimeConfigLoader({
+			source: envRelayConfigSource(entries),
+			now: () => nowMs,
+		});
+		return composeStatelessRelay({
+			env: { VERCEL_ENV: "development" },
+			config: loader,
+			configService: "env",
+			send,
+			cacheBackends: [backend],
+			github: transport,
+			identity: {
+				verify: async () => {
+					throw new Error("no OIDC in these tests");
+				},
 			},
-		},
-		sandboxDrivers: { driver, proxyDriver },
-		fetch,
-		now: clock.now,
-		log: (line) => lines.push({ ...line }),
-	});
+			sandboxDrivers: { driver, proxyDriver },
+			fetch,
+			now: clock.now,
+			log: (line) => lines.push({ ...line }),
+		});
+	};
+	const relay = await openReplica();
 
 	let delivery = 0;
 	/** POST a signed `workflow_job` webhook, as GitHub would. */
@@ -608,6 +611,7 @@ export async function openStatelessRelay(
 
 	return {
 		relay,
+		openReplica,
 		clock,
 		cache,
 		entries,

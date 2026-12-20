@@ -67,10 +67,32 @@ resolved inputs. A relay with no inputs at all means every runner type with
 a machine at that size; calling `resolveAutoInputs` directly with an empty
 map returns an empty map.
 
-The label families are in `RUNNER_PROVIDER_CATALOG`, each with the vendor
-page it was read from and the day it was read. They are Linux x64 on the
-vendor's current Ubuntu image; anything else is named by writing the label
-out. No `auto` label is ever `ubuntu-latest`.
+A bare `runs-on: hobo` resolves the repository's [machine manifest](../../../../apps/cli/CI.md#request-a-machine-with-hobo).
+The GitHub adapter resolves references in `definitions.machines` and chooses
+the exact workflow job, workflow default, global job or repository default
+in that order. The SDK turns compact machine objects and Bindle requirement
+labels into the same request. A specified machine enables the catalog walk
+unless `runnerOrder.steps` supplies its own order. The compiled order and
+existing `runnerOrder.machine` and `runnerOrder.jobMachines` files use the
+same wire format. An exact job name replaces the default requirement.
+`vcpus` and `memoryGb` are minimums. `arch` and `os` require an exact match.
+The catalog translates the request to a native size and label. The walk
+checks explicit labels and busy or unhealthy fallbacks against the same
+requirement. The provider can impose further restrictions on that exact label.
+
+Select `unknown: "probe"` to request a measurement when a dimension is missing.
+Each walk starts at most one probe. The SDK prefers unmeasured targets,
+then the eligible target probed least recently. It
+waits at most five seconds, then uses a known fallback or refuses the route.
+It scopes measurements to the repository, provider and label, caches them for
+an hour and throttles failed probes for one minute. A measurement cannot
+override a known mismatch. The caller supplies a trusted `MachineDiscovery`
+implementation that honors its abort signal. The probe runs separately
+from the original job. A probe cannot register a runner or claim that job.
+
+See [provider checks and machine selection](../../../../apps/cli/CI.md#check-a-runner-before-enqueueing)
+for CLI examples, policy sources and the difference between a native label
+and the nested workflow bridge.
 
 ## The walk
 
@@ -79,7 +101,11 @@ Steps are tried top to bottom. A step is passed over, with a reason, when:
 | Reason | Meaning |
 | --- | --- |
 | `not_configured` | The relay did not name this runner type, or `auto` had no label at the requested size |
-| `public_repository` | A machine never takes a public repository's job; a hosted provider takes one only when its catalog stance is `yes` or the owner has explicitly opted it in |
+| `public_repository` | A personal machine cannot take a public job |
+| `provider_access` | The named repository lacks verified access to this provider or the run is ineligible |
+| `machine_mismatch` | A measured or published dimension fails a requirement |
+| `machine_unknown` | A required dimension is unknown and unavailable for discovery |
+| `machine_probe` | HoBo flagged a target for discovery. Look at the label in the skip detail |
 | `fork_pull_request` | A machine or hosted provider never takes a run whose head is a fork |
 | `needs_isolation` | The repository is public or the run comes from a fork, and the fleet is not set up to isolate such jobs |
 | `no_size` | An unresolved `auto` label reached a step |

@@ -1,3 +1,4 @@
+import { JOG_LABEL } from "@hobo/ci-runner-catalog/runner-order";
 import {
 	PRIVATE_KEY_PATTERN,
 	type RedactionPattern,
@@ -70,12 +71,12 @@ export const RUNNER_PROVIDER_PROFILES = {
 		provider: "jog",
 		displayName: "Jog (usejog)",
 		authMethods: ["github-app"],
-		labelPattern: /^jog(-[a-z0-9]+)*$/,
+		labelPattern: JOG_LABEL,
 		exampleLabel: "jog",
 		ceremonyUrl: "https://usejog.com",
 		docsUrl: "https://usejog.com/docs/runners/",
 		notes:
-			"GitHub App only; no tokens. Private repositories only; prepaid credits.",
+			"Select this repository for the Jog GitHub App and check prepaid credits, runner group access and public event restrictions.",
 	},
 	boat: {
 		provider: "boat",

@@ -7,6 +7,7 @@ import {
 	type RunnerRetryPolicy,
 	RunnerRetryPolicySchema,
 } from "../_generated/runner_route_pb.js";
+import { MachineRequirementSchema } from "./machine-spec.js";
 import {
 	DEFAULT_RUNNER_AUTO_SIZE,
 	type RunnerAutoSize,
@@ -99,13 +100,33 @@ function orderProblem(
 	}
 	if (order.autoSizeVcpus !== 0 && !runnerAutoSize(order.autoSizeVcpus))
 		return "autoSizeVcpus is 2, 4, 8, 16 or 32";
+	for (const [job, spec] of Object.entries(order.jobMachines)) {
+		if (
+			!job.trim() ||
+			job.length > 200 ||
+			["__proto__", "constructor", "prototype"].includes(job)
+		)
+			return "invalid job machine name";
+		if (!validMachine(spec)) return "invalid job machine requirements";
+	}
+	if (order.machine && !validMachine(order.machine))
+		return "invalid machine requirements";
 	return retryProblem(order.retry);
 }
 
+function validMachine({
+	$typeName: _,
+	...spec
+}: NonNullable<RunnerOrder["machine"]>) {
+	return MachineRequirementSchema.safeParse(spec).success;
+}
 function frozen(order: ParsedRunnerOrder): ParsedRunnerOrder {
 	for (const step of order.steps) Object.freeze(step);
 	Object.freeze(order.steps);
 	if (order.retry) Object.freeze(order.retry);
+	if (order.machine) Object.freeze(order.machine);
+	for (const spec of Object.values(order.jobMachines)) Object.freeze(spec);
+	Object.freeze(order.jobMachines);
 	return Object.freeze(order);
 }
 

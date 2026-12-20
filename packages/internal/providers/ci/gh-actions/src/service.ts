@@ -56,6 +56,11 @@ export function admitWhenReady(
 			if (!ready()) throw new Error("relay is not ready");
 			return application.ingestWebhook(input);
 		},
+		async bridgeAssignment(leaseId, oidc) {
+			if (!ready() || !application.bridgeAssignment)
+				throw new Error("relay is not ready");
+			return application.bridgeAssignment(leaseId, oidc);
+		},
 		async claim(leaseId, oidc) {
 			if (!ready()) throw new Error("relay is not ready");
 			return application.claim(leaseId, oidc);

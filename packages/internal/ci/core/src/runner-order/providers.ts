@@ -1,3 +1,5 @@
+import type { RunnerAccessPolicy } from "../runner-access.js";
+import type { MachineCatalog } from "./machine-spec.js";
 export type HostedRunnerProvider = string;
 export type RunnerStepKey = string;
 export const RUNNER_AUTO_SIZES = [2, 4, 8, 16, 32] as const;
@@ -12,7 +14,9 @@ export type PublicRepositoryStance = "yes" | "opt-in" | "unstated";
 
 export type RunnerProviderEntry = Readonly<{
 	displayName: string;
+	accessPolicy?: RunnerAccessPolicy;
 	labelPrefixes: readonly string[];
+	acceptsLabel?: (label: string) => boolean;
 	sizes: readonly Readonly<{ vcpus: number; label: string }>[];
 	publicRepositories: PublicRepositoryStance;
 	source: string;
@@ -21,6 +25,7 @@ export type RunnerProviderEntry = Readonly<{
 
 export type RunnerStepCatalog = Readonly<{
 	hosted: ReadonlyMap<string, RunnerProviderEntry>;
+	machineTypes?: MachineCatalog;
 	machineLabels?: readonly string[];
 	minutes?: Readonly<{
 		key: string;
@@ -60,6 +65,7 @@ export function isProviderLabel(
 	const lower = label.trim().toLowerCase();
 	const entry = catalog.hosted.get(provider);
 	if (!entry) return false;
+	if (entry.acceptsLabel) return entry.acceptsLabel(lower);
 	return entry.labelPrefixes.some((prefix) => prefixMatches(prefix, lower));
 }
 

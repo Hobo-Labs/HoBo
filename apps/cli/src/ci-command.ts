@@ -287,6 +287,7 @@ export function parseCiArgs(args: readonly string[]) {
 		strict: true,
 		options: {
 			relay: { type: "string" },
+			"permissions-only": { type: "boolean" },
 			config: { type: "string" },
 			"pool-settings": { type: "string" },
 			environment: { type: "string" },
@@ -364,6 +365,7 @@ export function parseCiArgs(args: readonly string[]) {
 			fleet: { type: "string" },
 			machine: { type: "string" },
 			github: { type: "string" },
+			jog: { type: "string" },
 			blacksmith: { type: "string" },
 			depot: { type: "string" },
 			namespace: { type: "string" },
@@ -374,6 +376,8 @@ export function parseCiArgs(args: readonly string[]) {
 			fork: { type: "boolean" },
 			event: { type: "string" },
 			facts: { type: "string" },
+			job: { type: "string" },
+			workflow: { type: "string" },
 			plan: { type: "boolean" },
 			apply: { type: "string", multiple: true },
 			"fleet-label": { type: "string" },
@@ -478,6 +482,8 @@ export const BUILT_IN_CI_COMMANDS = [
 	"app",
 	"secret-store",
 	"route",
+	"measure",
+	"verify-runner",
 	"init",
 	"signals",
 	"diagnose",
@@ -633,6 +639,69 @@ export function createCiCommand(
 					credentials: deps.ownerCredentials?.(flags.cwd),
 					fetch: deps.fetch ?? fetch,
 				});
+			}
+			if (command === "verify-runner") {
+				const local = await localRepository(deps, flags.cwd, values);
+				const leaseId = positionals[1];
+				if (
+					!local.repository ||
+					Object.keys(values).some(
+						(key) => !["repo", "relay", "permissions-only"].includes(key),
+					)
+				)
+					return usage(
+						"Use hobo ci verify-runner <lease-id> --relay <https-origin> --repo owner/name or hobo ci verify-runner --permissions-only --repo owner/name.",
+					);
+				const credentials = deps.ownerCredentials?.(flags.cwd);
+				const input = {
+					repository: local.repository,
+					credentials,
+					fetch: deps.fetch ?? fetch,
+				};
+				const { runCiVerifyRunner } = await import("./ci-verify-runner.js");
+				let origin: string | undefined;
+				if (values.relay !== undefined) {
+					try {
+						origin = trustedOrigin(values.relay);
+					} catch {
+						return usage(
+							"Select an HTTPS relay origin without a path or credentials.",
+						);
+					}
+				}
+				if (values["permissions-only"] && positionals.length === 1)
+					return runCiVerifyRunner(input);
+				if (
+					values["permissions-only"] ||
+					positionals.length !== 2 ||
+					!leaseId ||
+					!origin
+				)
+					return usage(
+						"Use hobo ci verify-runner <lease-id> --relay <https-origin> or --permissions-only without a lease.",
+					);
+				const credential = await ciAccountToken(credentials);
+				if (credential === undefined) return ciAccountCredentialUnavailable();
+				return runCiVerifyRunner({
+					...input,
+					execution: { leaseId, origin, credential },
+				});
+			}
+			if (values["permissions-only"])
+				return usage("--permissions-only applies to hobo ci verify-runner.");
+			if (command === "measure") {
+				const local = await localRepository(deps, flags.cwd, values);
+				if (
+					!local.repository ||
+					positionals.length !== 3 ||
+					!positionals[1] ||
+					!positionals[2]
+				)
+					return usage(
+						"Use hobo ci measure <provider> <native-label> --repo owner/name.",
+					);
+				const { measureRunner } = await import("./ci-runner-access.js");
+				return measureRunner(local.repository, positionals[1], positionals[2]);
 			}
 			if (command === "route") {
 				if (positionals.length !== 1)

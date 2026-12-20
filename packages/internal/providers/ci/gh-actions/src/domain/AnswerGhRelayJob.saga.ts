@@ -36,7 +36,9 @@ import {
 	GhFleetSnapshot,
 	GhJobContext,
 	GhMachineId,
+	GhMachineInventory,
 	GhRelayJobId,
+	GhRepositoryAccess,
 	GhRouteSkip,
 	GhRunnerLabel,
 	GhStepKey,
@@ -306,10 +308,13 @@ export const AnswerGhRelayJobLive = AnswerGhRelayJob.toLayer(
 			const routingFacts = yield* Activity.make({
 				name: "load-relay-route-facts",
 				success: Schema.Struct({
+					repositoryAccess: GhRepositoryAccess,
+					machineInventory: GhMachineInventory,
 					fleet: Schema.NullOr(GhFleetSnapshot),
 					ownerCanRead: Schema.Boolean,
 				}),
 				execute: routeFacts.loadFacts({
+					context,
 					accountId: context.accountId,
 					repository: context.repository,
 					actorId: context.actorId,
@@ -338,6 +343,8 @@ export const AnswerGhRelayJobLive = AnswerGhRelayJob.toLayer(
 									context,
 									machines: [...machines],
 									fleet: routingFacts.fleet,
+									machineInventory: routingFacts.machineInventory ?? [],
+									repositoryAccess: routingFacts.repositoryAccess ?? [],
 								}),
 							)
 							.pipe(Effect.map((receipt) => receipt.reply)),

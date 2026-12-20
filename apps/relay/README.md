@@ -1108,7 +1108,9 @@ messages are `relay_owner_login.proto` with `relay_owner_login.cue` in
 `@hobo/ci-gh-actions`; `contracts/relay-owner-login.provider.test.ts` verifies
 HoBo's consumer pact (`apps/cli/contracts/relay-owner-login.pact.json`)
 against the composed relay, and `test/stateless-owner-login.test.ts` checks that
-the account credential reaches the account API and expires. A live GitHub
+a second relay instance accepts the existing account credential, renews it from
+the same owner session after 15 minutes and rejects renewal once that session
+expires. Both instances use the same configured session key and shared cache. A live GitHub
 confirmation is a release check.
 
 ### MCP OAuth

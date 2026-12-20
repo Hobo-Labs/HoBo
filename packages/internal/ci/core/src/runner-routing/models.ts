@@ -1,3 +1,4 @@
+import type { RunnerAccessPolicy } from "../runner-access.js";
 /** How a job reaches the capacity. */
 export type RunnerBinding =
 	/** The relay starts a one-shot runner labelled for the job on this compute. */
@@ -80,6 +81,7 @@ export type RunnerFinancialModel = Readonly<{
 	concurrency?: number;
 	eligibility: Readonly<{
 		publicRepositories: PublicRepositorySupport;
+		accessPolicy?: RunnerAccessPolicy;
 		privateRepositories: boolean;
 		/** Serves repositories owned by an organization only. */
 		organizationOnly: boolean;

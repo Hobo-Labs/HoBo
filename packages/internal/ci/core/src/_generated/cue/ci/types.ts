@@ -13,7 +13,7 @@ export type RunnerLabel = string
 export type InsightConclusion = ("success" | "failure" | "cancelled" | "skipped" | "timed_out" | "unknown")
 export type RunnerStepKey = string
 export type ConcreteRunnerLabel = RunnerLabel
-export type RunnerSkipReason = ("not_configured" | "public_repository" | "fork_pull_request" | "needs_isolation" | "no_size" | "too_many_labels" | "not_provider_label" | "minutes_limit" | "minutes_runway" | "spend_limit" | "provider_unhealthy" | "fleet_off" | "fleet_full" | "no_machine" | "machine_paused" | "machine_not_shared" | "machine_full")
+export type RunnerSkipReason = ("not_configured" | "provider_access" | "machine_mismatch" | "machine_unknown" | "machine_probe" | "public_repository" | "fork_pull_request" | "needs_isolation" | "no_size" | "too_many_labels" | "not_provider_label" | "minutes_limit" | "minutes_runway" | "spend_limit" | "provider_unhealthy" | "fleet_off" | "fleet_full" | "no_machine" | "machine_paused" | "machine_not_shared" | "machine_full")
 
 export interface CueDefinitions {
 SandboxAllowance?: SandboxAllowance
@@ -24,7 +24,7 @@ ControlRecord?: ControlRecord
 ReconcileRequest?: ReconcileRequest
 ControlCredential?: ControlCredential
 ControlCredentials?: ControlCredentials
-Job?: Job
+RunnerGrant?: RunnerGrant
 CiEvent?: CiEvent
 CiRoutingRefusal?: CiRoutingRefusal
 SequencedCiEvent?: SequencedCiEvent
@@ -162,21 +162,9 @@ export interface ControlCredentials {
  */
 tokens: [ControlCredential, ...(ControlCredential)[]]
 }
-export interface Job {
-action: ("queued" | "in_progress" | "completed")
-id: number
-installationId: number
-isolatedRequired?: boolean
-labels?: string[]
-memoryClass?: ("" | "light" | "standard" | "heavy")
-memoryMb?: number
-name?: string
-queueDeadlineAt?: string
-repository: string
-repositoryId: number
-runAttempt: number
-runId: number
-runnerName: string
+export interface RunnerGrant {
+expiresAt: string
+targets?: string[]
 }
 export interface CiEvent {
 accountId: string

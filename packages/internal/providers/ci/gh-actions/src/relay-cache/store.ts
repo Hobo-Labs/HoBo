@@ -34,6 +34,7 @@ import {
 	type EventCursor,
 	effectiveCiAccount,
 	eventCursorBounds,
+	grantedRunner,
 	isWebhookDeliveryId,
 	type Job,
 	JobSchema,
@@ -1464,9 +1465,16 @@ export class RelayCacheStore {
 						enabled:
 							offer.enabled &&
 							(own.record.holdsKnown || !isPricedOffer(offer)) &&
+							grantedRunner(job, offer, input.at) &&
 							(input.requiresIsolation
 								? isIsolatedCiOffer(offer)
-								: offer.backend === "gh-actions"),
+								: githubCiProviders
+										.get(offer.provider)
+										?.workflowBridge(
+											offer,
+											job.labels,
+											job.machine !== undefined,
+										) === true),
 					})),
 				},
 				others,
@@ -1496,6 +1504,9 @@ export class RelayCacheStore {
 				repository: job.repository,
 				installationId: job.installationId,
 				jobName: job.name,
+				machine: job.machine,
+				runnerGrant: job.runnerGrant,
+				requestedLabel: job.labels.length === 1 ? (job.labels[0] ?? "") : "",
 				memoryClass: job.memoryClass,
 				memoryMb: job.memoryMb,
 				state: "reserved",

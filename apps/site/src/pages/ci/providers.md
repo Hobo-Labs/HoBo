@@ -76,7 +76,7 @@ A provider that cannot run a job is never priced for it.
 | Boat CI runner | opt-in | yes | no | yes | no | yes |
 | Boat sandbox (API) | yes | yes | no | yes | yes | yes |
 | Agent37 VM instance | yes | yes | no | yes | yes | yes |
-| Jog runner | no | yes | no | yes | no | yes |
+| Jog runner | opt-in | yes | no | yes | no | yes |
 | Modal Sandbox | yes | yes | no | yes | yes | yes |
 | Daytona sandbox (Linux VM) | yes | yes | no | yes | yes | yes |
 | Daytona sandbox (container) | yes | yes | no | yes | yes | no |

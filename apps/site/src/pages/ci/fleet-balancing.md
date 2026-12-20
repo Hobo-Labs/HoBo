@@ -64,12 +64,12 @@ For this public, organization-owned repository, the job fits inside Blacksmithâ€
 | --- | --- | --- |
 | Box of the agent that opened the pull request | `fleet.docker` | member has no Docker daemon |
 | Remote actions-runner-controller scale set | `fleet.isolation` | job requires a machine nothing else shares; this member is shared |
-| Boat CI runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
-| Jog runner | `fleet.visibility` | provider does not serve public repositories |
+| Boat CI runner | `fleet.visibility` | evidence.scope: Supply one observation for this provider, owner/repository, visibility and exact label. |
+| Jog runner | `fleet.visibility` | run.event: Provide the GitHub event. |
 | Daytona sandbox (container) | `fleet.isolation` | job requires a machine nothing else shares; this member is shared |
 | Lizard sandbox (API) | `fleet.docker` | member has no Docker daemon |
 | Northflank sandbox | `fleet.docker` | member has no Docker daemon |
-| Depot runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
+| Depot runner | `fleet.visibility` | evidence.scope: Supply one observation for this provider, owner/repository, visibility and exact label. |
 | GitHub-hosted runner (private repository) | `fleet.visibility` | provider does not serve public repositories |
 
 <!-- generated:box-free:end -->
@@ -102,12 +102,12 @@ The box drops out with `fleet.capacity`. The cheapest rented provider that may s
 | HoBo box worker | `fleet.capacity` | all 3 slots are in use |
 | Box of the agent that opened the pull request | `fleet.docker` | member has no Docker daemon |
 | Remote actions-runner-controller scale set | `fleet.isolation` | job requires a machine nothing else shares; this member is shared |
-| Boat CI runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
-| Jog runner | `fleet.visibility` | provider does not serve public repositories |
+| Boat CI runner | `fleet.visibility` | evidence.scope: Supply one observation for this provider, owner/repository, visibility and exact label. |
+| Jog runner | `fleet.visibility` | run.event: Provide the GitHub event. |
 | Daytona sandbox (container) | `fleet.isolation` | job requires a machine nothing else shares; this member is shared |
 | Lizard sandbox (API) | `fleet.docker` | member has no Docker daemon |
 | Northflank sandbox | `fleet.docker` | member has no Docker daemon |
-| Depot runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
+| Depot runner | `fleet.visibility` | evidence.scope: Supply one observation for this provider, owner/repository, visibility and exact label. |
 | GitHub-hosted runner (private repository) | `fleet.visibility` | provider does not serve public repositories |
 
 <!-- generated:box-full:end -->
@@ -207,12 +207,12 @@ A $5 budget with $5 committed. Every provider that would add to the bill is refu
 | HoBo box worker | `fleet.capacity` | all 3 slots are in use |
 | Box of the agent that opened the pull request | `fleet.docker` | member has no Docker daemon |
 | Remote actions-runner-controller scale set | `fleet.isolation` | job requires a machine nothing else shares; this member is shared |
-| Boat CI runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
-| Jog runner | `fleet.visibility` | provider does not serve public repositories |
+| Boat CI runner | `fleet.visibility` | evidence.scope: Supply one observation for this provider, owner/repository, visibility and exact label. |
+| Jog runner | `fleet.visibility` | run.event: Provide the GitHub event. |
 | Daytona sandbox (container) | `fleet.isolation` | job requires a machine nothing else shares; this member is shared |
 | Lizard sandbox (API) | `fleet.docker` | member has no Docker daemon |
 | Northflank sandbox | `fleet.docker` | member has no Docker daemon |
-| Depot runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
+| Depot runner | `fleet.visibility` | evidence.scope: Supply one observation for this provider, owner/repository, visibility and exact label. |
 | GitHub-hosted runner (private repository) | `fleet.visibility` | provider does not serve public repositories |
 | Boat sandbox (API) | `budget.policy.exhausted` | projected commitments exceed the budget |
 | Agent37 VM instance | `budget.policy.exhausted` | projected commitments exceed the budget |
@@ -254,12 +254,12 @@ The box has free slots, but its [host health](/HoBo/ci/host-health/) is critical
 | HoBo box worker | `fleet.unhealthy` | member's circuit breaker is open |
 | Box of the agent that opened the pull request | `fleet.docker` | member has no Docker daemon |
 | Remote actions-runner-controller scale set | `fleet.isolation` | job requires a machine nothing else shares; this member is shared |
-| Boat CI runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
-| Jog runner | `fleet.visibility` | provider does not serve public repositories |
+| Boat CI runner | `fleet.visibility` | evidence.scope: Supply one observation for this provider, owner/repository, visibility and exact label. |
+| Jog runner | `fleet.visibility` | run.event: Provide the GitHub event. |
 | Daytona sandbox (container) | `fleet.isolation` | job requires a machine nothing else shares; this member is shared |
 | Lizard sandbox (API) | `fleet.docker` | member has no Docker daemon |
 | Northflank sandbox | `fleet.docker` | member has no Docker daemon |
-| Depot runner | `fleet.visibility` | public repositories are off at this provider until the owner turns them on |
+| Depot runner | `fleet.visibility` | evidence.scope: Supply one observation for this provider, owner/repository, visibility and exact label. |
 | GitHub-hosted runner (private repository) | `fleet.visibility` | provider does not serve public repositories |
 
 <!-- generated:box-unhealthy:end -->

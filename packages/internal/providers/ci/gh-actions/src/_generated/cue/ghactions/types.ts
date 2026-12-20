@@ -2,7 +2,7 @@
 
 export type CiPolicyAgent37NetworkHostname = string
 export type CiPolicyAgent37NetworkWildcard = string
-export type HostedRunnerProvider = ("blacksmith" | "depot" | "namespace" | "warpbuild" | "ubicloud" | "boat" | "runs-on")
+export type HostedRunnerProvider = ("jog" | "blacksmith" | "depot" | "namespace" | "warpbuild" | "ubicloud" | "boat" | "runs-on")
 export type RunnerStepKey = ("fleet" | "machine" | "github" | HostedRunnerProvider)
 export type MachineId = string
 export type MachineTime = number
@@ -13,6 +13,7 @@ export type WorkerStopModeSetting = ("drain" | "handoff")
 export type WorkerDrainTimeoutMs = number
 export type WorkerStoreKind = "sqlite"
 export type WorkerJobPollMs = number
+export type JogLabel = string
 export type MeshRepository = string
 export type MeshNodeId = string
 export type MeshPublicKey = string
@@ -72,6 +73,7 @@ OnboardingApplyResult?: OnboardingApplyResult
 OnboardingOperation?: OnboardingOperation
 GithubAppHookAttributes?: GithubAppHookAttributes
 GithubAppManifest?: GithubAppManifest
+JogLabel?: JogLabel
 RelayMcpLease?: RelayMcpLease
 RelayMcpJob?: RelayMcpJob
 RelayMcpEvent?: RelayMcpEvent

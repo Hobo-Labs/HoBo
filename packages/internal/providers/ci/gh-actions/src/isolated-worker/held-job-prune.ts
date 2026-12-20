@@ -115,6 +115,8 @@ function jobFromLease(lease: UnlaunchedReservationLease & Lease): Job {
 		runnerName: "",
 		isolatedRequired: true,
 		name: lease.jobName ?? "",
+		machine: lease.machine,
+		runnerGrant: lease.runnerGrant,
 		memoryClass: lease.memoryClass,
 		memoryMb: lease.memoryMb,
 		queueDeadlineAt: "",

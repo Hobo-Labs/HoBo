@@ -457,6 +457,56 @@ through HoBo MCP as the `ci` tool with
 `args: ["fleet", "caches", "--apply", "--prewarm", "<sha>"]` and the project
 directory as `cwd`.
 
+## Choose a provider for a private workflow
+
+For a trusted private repository, set up the
+[Node workflow bridge and funded host offer](../../packages/internal/providers/ci/gh-actions/README.md#pin-a-provider-for-a-trusted-private-job).
+The Vercel relay handles isolated workloads and owner sessions. It disables
+nested runners. To use Jog, install its GitHub App and record its native label.
+
+```sh
+hobo ci connect usejog --runs-on jog-4vcpu --dry-run
+hobo ci connect usejog --runs-on jog-4vcpu
+hobo ci init --fleet-label hobo@jog --plan
+hobo ci init --fleet-label hobo@jog --apply ci.yml:build
+```
+
+Connecting records the integration. An operator still needs to configure the
+host account and its current allowance. For an offline routing check, include
+`{"runnerOrder":{"steps":[{"key":"jog"},{"key":"github"}]}}` in `.hobo/ci.json`
+and run `hobo ci route --jog jog-4vcpu --github ubuntu-24.04 --repo acme/app --facts ../facts.json` with evidence for that private repository and event. This previews
+the ordered candidates. A workflow pinned to `hobo@jog` never falls back to GitHub.
+Use `hobo@blacksmith` to keep a Blacksmith host or `hobo@custom/acme-linux`
+for an operator-provisioned custom label. Init skips mixed PR and merge-group
+triggers for these labels. Check branch and repository trust before applying.
+
+## Verify a completed bridge run
+
+Use the trusted private Node bridge that owns the lease. HoBo uses the
+owner's relay account and GitHub App installation. A process with a
+connected owner session reuses it. The GitHub App needs read access to
+Actions and repository runners.
+
+```sh
+hobo ci verify-runner --permissions-only --relay "$BRIDGE_ORIGIN" --repo acme/app --json
+hobo ci verify-runner "$LEASE_ID" --relay "$BRIDGE_ORIGIN" --repo acme/app --json
+```
+
+Get the lease ID from the runner name after `hobo-` or from the relay's
+`list_leases` result. The first command checks visibility only. After the
+canary and its host finish, require `data.liveWorkflowExecutionProven` to be
+true in the second result. Compare `data.provider` and `data.runsOn` with the
+intended host. The verifier checks the account, repository and offer,
+the recorded machine grant, original workflow attempt and successful step,
+exact runner ID and name, host workflow revision, native label, execution
+times, lease settlement and runner removal. A host that executed another job
+cannot prove this job ran. A 403 during cleanup fails verification.
+
+A revoked connection or rotated bridge revision can prevent historical
+verification. The receipt describes this one lease. GitHub's job records
+cannot attest the physical machine, prove provider billing or guarantee
+the next run. Isolated runners use a different lifecycle.
+
 ## Move workflow jobs to the fleet
 
 ```sh
@@ -550,8 +600,199 @@ step and its reason. The receipt always records zero jobs and reservations
 created. Actual charges stay unknown until usage is reconciled outside the
 preview.
 
-No relay endpoint or route job walks a runner order yet: this command is how
-an order is checked before it is committed.
+The preview walks the runner order locally. The hosted workflow bridge filters
+account offers against the machine requirement before budget ranking.
+
+## Check a runner before enqueueing
+
+Start with a native label. Save the following as `facts.json` outside the
+checkout. Replace the example with current evidence from the operator.
+The timestamp below deliberately expires.
+
+```json
+{
+  "request": {
+    "provider": "jog", "label": "jog-4vcpu",
+    "repository": "acme/app", "visibility": "public",
+    "event": "merge_group", "fork": false, "runId": "94", "attempt": 1
+  },
+  "repositoryAccess": [
+    {
+      "provider": "jog", "label": "jog-4vcpu",
+      "repository": "acme/app", "visibility": "public", "ownerType": "organization",
+      "observedAt": "2026-12-14T05:00:00Z",
+      "installed": true, "repositorySelected": true, "enabled": true,
+      "waitlisted": false, "creditsAvailable": true, "sizeAvailable": true,
+      "runnerGroup": { "repositories": "all", "workflows": "all", "allowPublic": true },
+      "run": {
+        "event": "merge_group", "runId": "94", "attempt": 1,
+        "actor": "write", "triggeringActor": "admin"
+      }
+    }
+  ]
+}
+```
+
+```sh
+hobo can-deploy runner ../facts.json --json
+hobo ci route --public --event merge_group --repo acme/app --facts ../facts.json --json
+```
+
+The first command checks that native target without a Bindle. It reports
+`allowed`, `denied` or `unknown`, with the individual checks and fixes.
+Both blocked outcomes exit nonzero. The second command walks the repository's
+configured alternatives. Use the [machine example](#request-a-machine-with-hobo)
+below to try Jog first. Declare a GitHub fallback before the job queues.
+A provider rejection cannot change a label already submitted to GitHub.
+
+The operator supplies one observation per provider, owner/repository, visibility
+and label. The checker rejects stale observations after 15 minutes, future
+timestamps and duplicate matches. It also checks local integration settings
+when the project declares that provider. A repository declaration or the
+old `publicOptIn` flag cannot grant access. The CLI reads evidence locally.
+It does not log in to Jog, query a balance, or purchase credits.
+
+For a Node relay, set `HOBO_CI_RUNNER_FACTS_FILE` to an operator-controlled
+file with `repositoryAccess` and optional `machineInventory`. Refresh it from
+trusted observations. Keep it outside PR-controlled code. For a private Jog
+repository include `previouslyPublic`. A private repository never seen public
+needs no actor record. A personal account uses `ownerType: "user"` and needs
+neither an organization group nor a waitlist reading. HoBo keeps nested
+workflow execution restricted to trusted private jobs. A public native
+preflight cannot enable a public nested runner, and an unverified future
+host attempt cannot supply actor evidence.
+
+Provider rules checked on 2026-12-14
+
+| Provider | Additional checks |
+| --- | --- |
+| [Jog](https://usejog.com/docs/runners/) | The actual organization group must allow all repositories and workflows. Public repos need **Allow public repositories**. Verify prepaid credits, waitlist and size limits. |
+| [Blacksmith](https://docs.blacksmith.sh/blacksmith-runners/overview) | Verify the organization App covers this repository. A matching runner in another repository is insufficient. |
+| [Depot](https://depot.dev/docs/github-actions/troubleshooting) and [WarpBuild](https://www.warpbuild.com/docs/ci/public-repos) | Verify effective group access and the public switch. Use `all`, `included` or `excluded` for each scope. Selected workflow access requires matching run evidence. |
+| [Boat](https://docs.boat.dev/ci) | Verify `publicAllowed` and the account user list. Supply `run.authorListed` and `run.starterListed` unless the owner explicitly enabled `anyone`. |
+| [Namespace](https://namespace.so/docs/solutions/github-actions), [Ubicloud](https://www.ubicloud.com/docs/github-actions-integration/compliance), [RunsOn](https://runs-on.com/docs/control-plane/security/) and custom hosts | Verify the installed service, selected repository and enabled native label. Confirm `publicAllowed` for Ubicloud, RunsOn and custom public targets. |
+
+For Jog, public and previously public repositories accept `push`, `merge_group`,
+`schedule`, `workflow_dispatch`, `repository_dispatch`, `release` and same-repo
+`pull_request` runs. HoBo conservatively checks write access for the original
+and triggering actors on each attempt. A PR additionally needs
+`run.sameRepository: true`, `run.authorsComplete: true` and `run.authors`
+covering every PR ever opened from the branch or linked to the run.
+Use verified permissions `write`, `maintain`, `admin` or the verified
+`dependabot` identity. Association alone cannot establish access.
+HoBo excludes fork jobs from third-party routing.
+
+## Request a machine with HoBo
+
+Set `runs-on: hobo` on the job. Request a machine in `.hobo/ci.json` without
+choosing a provider. This file is enough for a repository-wide minimum.
+
+```json
+{"machine":{"vcpus":4,"memoryGb":16,"arch":"x64","os":"linux"}}
+```
+
+Reuse a named machine in several workflows with the same Bindle requirements
+parser and hash. Bindle labels use strings. The compact form above produces
+the same requirements and hash as `standard` below. The discovery policy is
+reported separately. HoBo rejects unknown dimensions, missing references
+and unsupported nonempty Bindle requirements, preferences or runtimes.
+
+```json
+{
+  "definitions": {
+    "machines": {
+      "standard": {
+        "requirements": {
+          "labels": {"vcpus":"4","memoryGb":"16","arch":"x64","os":"linux"}
+        }
+      }
+    }
+  },
+  "machine": {"$ref":"#/definitions/machines/standard"},
+  "workflows": {
+    ".github/workflows/ci.yml": {
+      "jobs": {
+        "build": {"machine":{"$ref":"#/definitions/machines/standard"}},
+        "build (arm)": {"machine":{"vcpus":4,"memoryGb":16,"arch":"arm64","os":"linux","unknown":"probe"}}
+      }
+    }
+  }
+}
+```
+
+HoBo uses the first declaration it finds in this order. An override replaces
+the entire request. Job names match GitHub's displayed name including any
+matrix suffix. Supply the workflow path when the file has `workflows` and
+the job name when job overrides apply. The relay's `get_runner_order`,
+`explain_route` and `GET /ci/accounts/self/runner-order` accept the same
+`workflow` and `job` fields.
+
+1. The job under the matching workflow.
+2. The matching workflow's `machine`.
+3. The repository's top-level `jobs` entry.
+4. The repository's top-level `machine`.
+
+CPU and memory are minimums. Architecture and operating system must match.
+For the public merge group facts above, preview the job with the CLI.
+
+```sh
+hobo ci route --public --event merge_group --repo acme/app --workflow .github/workflows/ci.yml --job build --facts ../facts.json --json
+```
+
+Put `"workflow":".github/workflows/ci.yml"` and `"job":"build"` beside
+`request` in the facts file to use the same scope with
+`hobo can-deploy runner ../facts.json --json`. Compare `data.machineManifest`
+in both results. The ARM job rules out Jog. Its requirements map to
+`depot-ubuntu-24.04-arm-4` or `blacksmith-8vcpu-ubuntu-2404-arm` when the
+repository and label have matching access evidence.
+
+Without an explicit order, a machine request lets the runner-order router
+consider the fleet, connected machines, hosted providers and GitHub. Set
+`runnerOrder.steps` to narrow this walk. The hosted bridge reads the manifest
+at the run SHA, checks account offers and ranks matches by budget. A pin such
+as `hobo@jog` further narrows eligible offers. Existing `runnerOrder.machine`
+and `runnerOrder.jobMachines` files still work. Choose one declaration format
+per file.
+
+GitHub can assign a different waiting job with the same runner label. For
+concurrent jobs that cannot share a machine, use distinct exact native pins
+on the bridge or route to native labels before the jobs queue. Correlation
+can identify a reassignment after registration. The `hobo` label alone cannot
+bind a GitHub job ID to a runner.
+
+The [machine catalog](../../packages/internal/providers/ci/runner-catalog/src/machine-catalog.ts)
+uses the [Jog](https://usejog.com/docs/runners/),
+[Blacksmith](https://docs.blacksmith.sh/blacksmith-runners/overview),
+[Depot](https://depot.dev/docs/github-actions/runner-types),
+[WarpBuild](https://www.warpbuild.com/docs/ci/cloud-runners) and
+[GitHub](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+tables checked on 2026-12-14.
+
+With `unknown: "probe"` HoBo can select an unfamiliar machine for measurement
+before claiming a required job. A Node host logs `hobo_ci_machine_probe_requested`
+when a probe needs an operator. Run the measurement on the target itself.
+
+```sh
+hobo ci measure custom forge-linux --repo acme/app --json
+```
+
+Inspect `data.machineInventory` and merge the measured row into the operator
+file. The measurement uses available CPU and whole decimal GB, including
+Linux cgroup v2 limits when readable. Use a dedicated label or a verified
+lower bound covering every machine that could take that label. Measurements
+expire after an hour. Without `probe`, missing dimensions skip the target.
+
+Embedded Node hosts can implement `runnerEvidence(targets, signal)` to refresh
+policy facts for the enabled repository, provider and label combinations.
+This read has a three-second deadline. Only authorized targets can enter
+machine discovery. Supply `machineDiscovery: new MachineDiscovery(probe)` to
+measure the target from a trusted source. The callback receives the target
+and an abort signal. Each decision starts at most one new measurement, with
+a five-second maximum. Unmeasured targets go first, then the least recently
+tried. Failures cool down for one minute. The discovery cache is per process.
+Publish trusted observations in the operator file for reuse across hosts and
+restarts. A required job waits for a qualifying target or follows the configured
+fallback and queue deadline.
 
 ## Vercel reference
 
@@ -647,7 +888,7 @@ hobo ci connect boat --org Hobo-Labs --launch           # runs `boat ci connect`
 |---|---|---|---|
 | Blacksmith | `github-app` only. GitHub SSO; no API tokens or OIDC for runners | Install the Blacksmith GitHub App at app.blacksmith.sh (org owner; orgs only) | `blacksmith-<n>vcpu-ubuntu-<ver>` |
 | Depot | `github-app` (runners), `oidc` (builds), `secret-ref` fallback (`DEPOT_TOKEN`) | Connect GitHub Actions in the Depot dashboard (org owner); for OIDC add a trust relationship and grant `id-token: write` | `depot-ubuntu-24.04` … |
-| Jog (usejog) | `github-app` only; no tokens | Install the Jog GitHub App; private repos only; prepaid credits | `jog` |
+| Jog (usejog) | `github-app` | Select the repository, check prepaid credits and verify public event and runner group settings | `jog` |
 | Boat | `device` (`boat ci connect` browser ceremony), `secret-ref` fallback (`BOAT_API_KEY`) | Complete `boat ci connect [--org]`; paid plan | `boat`, `boat-small`, `boat-large`, `boat-xlarge` |
 
 Secrets never pass through HoBo:

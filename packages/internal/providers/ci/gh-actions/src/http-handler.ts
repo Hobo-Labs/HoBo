@@ -19,6 +19,7 @@ export type HostedRelayApplication = Readonly<{
 		"accepted" | "duplicate" | "ignored" | "requeued" | "foreign-runner"
 	>;
 	claim(leaseId: string, oidc: string): Promise<Response>;
+	bridgeAssignment?(leaseId: string, oidc: string): Promise<Response>;
 	control(request: Request): Promise<Response | undefined>;
 	ready(): Promise<boolean>;
 	startFence?(request: Request): Promise<Response>;
@@ -35,7 +36,7 @@ export const RELAY_CI_START_FENCE_PATH = `${RELAY_CI_PREFIX}/fleet/start-fence`;
 
 const MAX_BODY = 1024 * 1024;
 const LEASE =
-	/^\/ci\/leases\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/jit$/;
+	/^\/ci\/leases\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/(jit|assignment)$/;
 
 type HttpBody = { readonly [key: string]: string | boolean | HttpBody };
 
@@ -274,6 +275,16 @@ export function createRelayHandler(options: {
 			if (!/^Bearer \S{1,16384}$/.test(authorization))
 				return json(403, { error: "claim rejected" });
 			try {
+				if (match[2] === "assignment") {
+					if (!options.application.bridgeAssignment)
+						return json(403, { error: "assignment rejected" });
+					return noStore(
+						await options.application.bridgeAssignment(
+							match[1],
+							authorization.slice(7),
+						),
+					);
+				}
 				return noStore(
 					await options.application.claim(match[1], authorization.slice(7)),
 				);

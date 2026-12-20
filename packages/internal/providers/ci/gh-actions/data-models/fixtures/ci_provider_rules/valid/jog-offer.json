@@ -1,0 +1,17 @@
+{
+  "id": "jog",
+  "provider": "jog",
+  "providerAccountId": "replace-owned-jog-account",
+  "enabled": false,
+  "runsOn": "jog-4vcpu",
+  "freeMinutes": 0,
+  "priceMicrosPerMinute": 2400,
+  "budgetMicros": 0,
+  "spentMicros": 0,
+  "concurrency": 1,
+  "observedAt": "2000-01-01T00:00:00Z",
+  "validUntil": "2000-01-02T00:00:00Z",
+  "sourceUrl": "https://example.invalid/replace-with-account-usage-evidence",
+  "backend": "gh-actions",
+  "bridgeAcknowledged": false
+}

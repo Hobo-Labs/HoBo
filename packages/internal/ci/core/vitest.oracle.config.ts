@@ -21,5 +21,11 @@ export default defineConfig({
 			},
 		],
 	},
-	test: { environment: "node", include: ["test/**/*.oracle.test.ts"] },
+	test: {
+		setupFiles: [
+			repoPath(import.meta.url, "test/setup/install-sqlite-provider.ts"),
+		],
+		environment: "node",
+		include: ["test/**/*.oracle.test.ts"],
+	},
 });

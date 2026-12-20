@@ -1,3 +1,8 @@
+import {
+	bridgeLabel,
+	trustedHost,
+	trustedOriginal,
+} from "./bridge-identity.js";
 import "@hobo/data-node-sqlite/install";
 import { clone, create } from "@bufbuild/protobuf";
 import type { Account, ConfigurationState } from "@hobo/ci-core";
@@ -7,9 +12,11 @@ import {
 	type Connection,
 	compareCiRoutingCandidates,
 	effectiveCiAccount,
+	grantedRunner,
 	type Job,
 	JobSchema,
 	type Lease,
+	type MachineDiscovery,
 	parseCiPolicy,
 	providerOffer,
 	route,
@@ -88,7 +95,13 @@ import {
 	peerAbsorbSlotsOf,
 	peerWitnessFields,
 } from "./peer-capacity.js";
-import { githubCiProviders } from "./provider-contracts.js";
+import { bridgeRequest, githubCiProviders } from "./provider-contracts.js";
+import {
+	applyMachineManifest,
+	fileRunnerEvidence,
+	qualifyRunners,
+	type RunnerEvidenceSource,
+} from "./runner-grants.js";
 import {
 	type RunnerLabel,
 	servedRunnerLabel,
@@ -275,6 +288,7 @@ export async function generalLeaseIdsFor(
 
 export class HostedRelay {
 	readonly now: () => string;
+	private readonly runnerEvidence: RunnerEvidenceSource | undefined;
 	private readonly admissionOrder: AdmissionOrder;
 	private readonly sharedLabelTrunkJobs: Set<string>;
 	private readonly mergeGroupCapWaitJobs: Set<string>;
@@ -297,6 +311,8 @@ export class HostedRelay {
 	constructor(
 		readonly options: {
 			config: Configuration;
+			runnerEvidence?: RunnerEvidenceSource | undefined;
+			machineDiscovery?: MachineDiscovery | undefined;
 			store: HostedRelayStore;
 			github: GithubTransport;
 			identity: IdentityVerifier;
@@ -361,6 +377,9 @@ export class HostedRelay {
 		if (options.webhookSecret.length < 32)
 			throw new Error("webhook secret must have at least 32 characters");
 		this.now = options.now ?? (() => new Date().toISOString());
+		const path = process.env.HOBO_CI_RUNNER_FACTS_FILE;
+		this.runnerEvidence =
+			options.runnerEvidence ?? (path ? fileRunnerEvidence(path) : undefined);
 		this.admissionOrder =
 			options.admissionOrder ??
 			createAdmissionOrder(options.github, options.jobDurations);
@@ -415,17 +434,7 @@ export class HostedRelay {
 		return account;
 	}
 	private trustedOriginal(run: GithubRun, connection: Connection): boolean {
-		return (
-			!connection.isolatedOnly &&
-			!this.options.denyUnisolated &&
-			run.repository.id === connection.repositoryId &&
-			// A shared label can be claimed by any queued job, including a fork PR.
-			// The workflow bridge does not isolate the nested runner from host credentials.
-			run.repository.private &&
-			run.head_repository?.id === connection.repositoryId &&
-			connection.allowedEvents.includes(run.event) &&
-			connection.allowedRefs.includes(`refs/heads/${run.head_branch}`)
-		);
+		return !this.options.denyUnisolated && trustedOriginal(run, connection);
 	}
 	private trustedSandboxOriginal(
 		run: GithubRun,
@@ -440,25 +449,6 @@ export class HostedRelay {
 			connection.allowedEvents.length === 0 &&
 			connection.allowedRefs.length === 0 &&
 			run.repository.id === connection.repositoryId
-		);
-	}
-	private trustedHost(
-		run: GithubRun,
-		connection: Connection,
-		lease: Lease,
-	): boolean {
-		return (
-			!connection.isolatedOnly &&
-			run.actor.id === connection.dispatcherActorId &&
-			run.repository.id === lease.repositoryId &&
-			(run.repository.private || connection.publicRepositoryAcknowledged) &&
-			run.head_repository?.id === lease.repositoryId &&
-			run.event === "workflow_dispatch" &&
-			run.run_attempt === 1 &&
-			run.head_sha === connection.bridgeSha &&
-			run.path.split("@")[0] ===
-				`.github/workflows/${connection.bridgeWorkflow}` &&
-			run.display_title === `HoBo lease ${lease.id}`
 		);
 	}
 	async webhook(
@@ -986,6 +976,7 @@ export class HostedRelay {
 			return "ignored";
 		// GitHub's REST job, rather than an optional webhook field, owns the runner
 		// identity; attempt is always read from the authoritative workflow run.
+		job.labels = currentJob.labels;
 		job.runAttempt = currentJob.run_attempt;
 		job.runnerName = currentJob.runner_name ?? "";
 		job.name = currentJob.name ?? job.name;
@@ -1076,7 +1067,8 @@ export class HostedRelay {
 			currentJob.run_attempt !== run.run_attempt ||
 			!trusted ||
 			currentJob.status !== "queued" ||
-			!servedRunnerLabel(currentJob.labels)
+			(!servedRunnerLabel(currentJob.labels) &&
+				(isolatedRequired || !bridgeRequest(currentJob.labels)))
 		)
 			return "ignored";
 		// Clear a stale assignment only after GitHub verifies the job is queued,
@@ -1111,6 +1103,14 @@ export class HostedRelay {
 			(account) => account.id === admitted.accountId,
 		);
 		if (!account) throw new Error("account missing");
+		if (this.options.github.runnerManifest)
+			await applyMachineManifest(
+				this.options.github,
+				job,
+				run.head_sha,
+				run.path,
+			);
+		await this.qualifyJob(job, account);
 		const githubCreatedAt =
 			currentJob.created_at ?? payload.workflow_job.created_at;
 		await this.options.store.queue(
@@ -1144,15 +1144,68 @@ export class HostedRelay {
 			repository: lease.repository,
 			installationId: lease.installationId,
 			name: lease.jobName,
+			machine: lease.machine,
+			runnerGrant: lease.runnerGrant,
 			memoryClass: lease.memoryClass,
 			memoryMb: lease.memoryMb,
-			labels: queuedDemandLabels(lease.provider, offer.backend, lease.runsOn, [
-				"hobo",
-			]),
+			labels: bridgeRequest([lease.requestedLabel])
+				? [lease.requestedLabel]
+				: queuedDemandLabels(lease.provider, offer.backend, lease.runsOn, [
+						"hobo",
+					]),
 			action: "queued",
 			isolatedRequired: isIsolatedHostOffer(offer),
 			queueDeadlineAt: lease.queueDeadlineAt,
 		});
+	}
+	private async qualifyJob(job: Job, account: Account) {
+		if (
+			!this.options.github.runnerManifest &&
+			!this.runnerEvidence &&
+			!job.machine &&
+			!job.runnerGrant &&
+			!account.offers.some((offer) => offer.provider === "jog" && offer.enabled)
+		)
+			return;
+		const offers = account.offers.filter((offer) =>
+			job.isolatedRequired
+				? isIsolatedHostOffer(offer)
+				: githubCiProviders
+						.get(offer.provider)
+						?.workflowBridge(offer, job.labels, job.machine !== undefined),
+		);
+		job.runnerGrant = await qualifyRunners(
+			job,
+			offers,
+			this.now(),
+			this.runnerEvidence,
+			this.options.machineDiscovery,
+		);
+	}
+	private async authorizedTarget(
+		lease: Lease,
+		offer: Account["offers"][number],
+	) {
+		if (
+			!this.options.github.runnerManifest &&
+			!this.runnerEvidence &&
+			!lease.runnerGrant &&
+			!lease.machine &&
+			lease.provider !== "jog"
+		)
+			return true;
+		const runnerGrant = await qualifyRunners(
+			lease,
+			[offer],
+			this.now(),
+			this.runnerEvidence,
+			this.options.machineDiscovery,
+		);
+		return grantedRunner(
+			{ machine: lease.machine, runnerGrant },
+			offer,
+			this.now(),
+		);
 	}
 	private async launchEligible(lease: Lease): Promise<boolean> {
 		const account = this.account(lease);
@@ -1236,9 +1289,16 @@ export class HostedRelay {
 					...entry,
 					enabled:
 						entry.enabled &&
+						grantedRunner(lease, entry, now) &&
 						(isIsolatedHostOffer(offer)
 							? isIsolatedHostOffer(entry)
-							: entry.backend === "gh-actions"),
+							: githubCiProviders
+									.get(entry.provider)
+									?.workflowBridge(
+										entry,
+										[lease.requestedLabel],
+										lease.machine !== undefined,
+									) === true),
 				})),
 			},
 			others,
@@ -1766,6 +1826,7 @@ export class HostedRelay {
 				const githubCreatedAt = this.options.jobPickupMetadata?.get(
 					jobPickupMetadataKey(job),
 				)?.jobCreatedAt;
+				await this.qualifyJob(job, account);
 				lease = await this.options.store.reserve(
 					account,
 					job,
@@ -1933,10 +1994,13 @@ export class HostedRelay {
 					currentJob.run_attempt !== candidate.runAttempt ||
 					originalRun.id !== candidate.originalRunId ||
 					originalRun.run_attempt !== candidate.runAttempt ||
+					!(await this.authorizedTarget(candidate, offer)) ||
 					!(isolatedHost
 						? this.trustedSandboxOriginal(originalRun, connection)
 						: this.trustedOriginal(originalRun, connection)) ||
-					!label
+					!(isolatedHost
+						? label
+						: bridgeLabel(candidate, currentJob.labels, offer))
 				) {
 					await this.options.store.transition(
 						candidate.id,
@@ -1994,15 +2058,23 @@ export class HostedRelay {
 				);
 				if (!lease) continue;
 				if (this.queueExpired(lease.queueDeadlineAt)) {
-					await this.options.store.transition(
+					const at = this.now();
+					const expired = await this.options.store.transition(
 						lease.id,
 						["dispatching"],
 						(entry) => {
-							entry.state = "uncertain";
+							entry.state = "cancelled";
 						},
-						"ci.LeaseUncertain",
-						this.now(),
+						"ci.LeaseExpired",
+						at,
 					);
+					if (expired) {
+						this.releaseInodeGrants(expired);
+						await this.options.store.expireQueued?.(
+							this.queuedDemand(expired),
+							at,
+						);
+					}
 					continue;
 				}
 				try {
@@ -2049,6 +2121,70 @@ export class HostedRelay {
 			if (!waitingTrunk.has(key)) this.trunkWaits.delete(key);
 		return pending.length;
 	}
+	async bridgeAssignment(
+		id: string,
+		token: string,
+	): Promise<"allowed" | "pending" | "denied"> {
+		const claims = await this.options.identity.verify(token);
+		const lease = await this.options.store.get(id);
+		if (
+			lease?.state !== "running" ||
+			lease.runnerId <= 0 ||
+			lease.hostRunId <= 0 ||
+			claims.repository_id !== String(lease.repositoryId) ||
+			claims.repository.toLowerCase() !== lease.repository.toLowerCase() ||
+			claims.run_id !== String(lease.hostRunId) ||
+			claims.run_attempt !== "1"
+		)
+			return "denied";
+		const job = await getJob(
+			this.options.github,
+			lease.installationId,
+			lease.repository,
+			lease.jobId,
+		);
+		if (
+			job.id !== lease.jobId ||
+			job.run_id !== lease.originalRunId ||
+			job.run_attempt !== lease.runAttempt ||
+			(job.runner_id && job.runner_id !== lease.runnerId) ||
+			(job.runner_name && job.runner_name !== lease.runnerName)
+		)
+			return "denied";
+		if (job.status === "queued") return "pending";
+		if (job.status !== "in_progress") return "denied";
+		if (!job.runner_id || !job.runner_name) return "pending";
+		const original = await getRun(
+			this.options.github,
+			lease.installationId,
+			lease.repository,
+			lease.originalRunId,
+		);
+		await this.refreshConfig();
+		const connection = this.binding(lease);
+		const offer = providerOffer(this.account(lease), lease, githubCiProviders);
+		if (
+			claims.workflow_sha !== connection.bridgeSha ||
+			claims.workflow_ref.split("@")[0] !==
+				`${lease.repository}/.github/workflows/${connection.bridgeWorkflow}` ||
+			original.id !== lease.originalRunId ||
+			original.run_attempt !== lease.runAttempt ||
+			original.status === "completed" ||
+			!this.trustedOriginal(original, connection) ||
+			!offer.enabled ||
+			!bridgeLabel(lease, job.labels, offer) ||
+			!(await this.authorizedTarget(lease, offer))
+		)
+			return "denied";
+		const current = await this.options.store.get(id);
+		return current?.state === "running" &&
+			current.hostRunId === lease.hostRunId &&
+			current.runnerId === lease.runnerId &&
+			current.runnerName === lease.runnerName &&
+			(!current.actualJobId || current.actualJobId === lease.jobId)
+			? "allowed"
+			: "denied";
+	}
 	async claim(id: string, token: string): Promise<JitBootstrapResponse> {
 		const lease = await this.options.store.get(id);
 		if (!lease) throw new Error("unknown lease");
@@ -2080,8 +2216,20 @@ export class HostedRelay {
 				lease.jobId,
 			),
 		]);
-		const label = servedRunnerLabel(originalJob.labels);
-		if (!label)
+		const claimedOffer = providerOffer(
+			this.account(lease),
+			lease,
+			githubCiProviders,
+		);
+		const label = bridgeLabel(lease, originalJob.labels, claimedOffer);
+		if (
+			!label ||
+			!(await this.authorizedTarget(lease, claimedOffer)) ||
+			originalJob.status !== "queued" ||
+			originalJob.id !== lease.jobId ||
+			originalJob.run_id !== lease.originalRunId ||
+			originalJob.run_attempt !== lease.runAttempt
+		)
 			throw new Error("original job no longer asks for a hobo runner");
 		const host = await getHostJob(
 			this.options.github,
@@ -2102,7 +2250,7 @@ export class HostedRelay {
 			throw new Error("identity does not own lease");
 		if (
 			run.id !== runId ||
-			!this.trustedHost(run, connection, lease) ||
+			!trustedHost(run, connection, lease) ||
 			run.status === "completed"
 		)
 			throw new Error("untrusted host workflow");
@@ -2133,9 +2281,12 @@ export class HostedRelay {
 			claimRevision,
 		);
 		if (!claimed) throw new Error("lease already claimed");
+		let registrationPossible = false;
+		let confirmedRunnerId = 0;
 		try {
 			if (this.queueExpired(claimed.queueDeadlineAt))
 				throw new Error("CI queue deadline expired before runner registration");
+			registrationPossible = true;
 			const response = await this.options.github.request(
 				lease.installationId,
 				`/repos/${lease.repository}/actions/runners/generate-jitconfig`,
@@ -2147,17 +2298,24 @@ export class HostedRelay {
 					work_folder: "_hobo_work",
 				}),
 			);
-			if (response.status !== 201)
+			if (response.status !== 201) {
+				registrationPossible = ![401, 403, 404].includes(response.status);
 				throw new Error("runner registration failed");
+			}
 			const result = z
 				.object({
-					encoded_jit_config: z.string().min(1),
+					encoded_jit_config: z.unknown(),
 					runner: z.object({
 						id: z.number().int().positive(),
 						name: z.literal(lease.runnerName),
 					}),
 				})
 				.parse(await response.json());
+			confirmedRunnerId = result.runner.id;
+			const encodedJitConfig = z
+				.string()
+				.min(1)
+				.parse(result.encoded_jit_config);
 			const committed = await this.options.store.transition(
 				id,
 				["claiming"],
@@ -2170,16 +2328,21 @@ export class HostedRelay {
 			);
 			if (!committed) throw new Error("lease changed while registering");
 			return create(JitBootstrapResponseSchema, {
-				encodedJitConfig: result.encoded_jit_config,
+				encodedJitConfig,
 			});
 		} catch (error) {
 			await this.options.store.transition(
 				id,
-				["claiming"],
+				["claiming", "uncertain"],
 				(entry) => {
-					entry.state = "uncertain";
+					if (entry.hostRunId !== runId || entry.runnerId !== 0)
+						throw new Error("runner claim has changed");
+					entry.state = registrationPossible ? "uncertain" : "dispatched";
+					entry.runnerId = confirmedRunnerId;
 				},
-				"ci.LeaseUncertain",
+				registrationPossible
+					? "ci.LeaseUncertain"
+					: "ci.RunnerRegistrationSkipped",
 				this.now(),
 			);
 			throw error;
@@ -2254,7 +2417,7 @@ export class HostedRelay {
 		);
 		if (
 			run.id !== hostRunId ||
-			!this.trustedHost(run, connection, lease) ||
+			!trustedHost(run, connection, lease) ||
 			run.status !== "completed" ||
 			!run.run_started_at
 		)
