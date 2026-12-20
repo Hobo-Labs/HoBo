@@ -183,9 +183,13 @@ arguments, writes the choice to the owner's locator for the project `cwd`
 owner channel. Opened stores stay in the server's memory, keyed by project and CI/CD
 family.
 
-By default, call `choose_secret_store` for the other family in the same
-project to reuse the current provider sign-in. HoBo opens that family's
-store with its own write guard. Bitwarden uses the same project or collection
+Within the same HoBo MCP session and canonical project, `hobo cd up` and
+CD deployment credential reads automatically reuse a connected CI store,
+including one restored from pairing. A relay login can supply short-lived
+credentials when there is no connected store. If the shared store fails to
+open, deployment stops. Use `choose_secret_store` to connect CI to CD's
+existing sign-in or to choose another store. Each family has its own write
+guard. Bitwarden uses the same project or collection
 and 1Password uses the same vault. Folder-based stores retain the requested
 family's folder. GitHub App reads use the connected CI store and require
 linked access for CD. The second connection lives
@@ -535,7 +539,8 @@ resolution when the agent-plugin scan helpers run from `@hobo/cli` tests.
 Tests reach repository files outside this package through `repoPath` and
 `repoRoot` from `@hobo/repo-root`, never by counting `..` from the test file, and
 run cue through its `cueBinary()`, which checks for the pinned cue v0.18.0 and
-fails with the remedy when it is missing.
+fails with the remedy when it is missing. `@hobo/repo-root` is listed once in
+`devDependencies`.
 
 Remote placement and claim endpoints must remain on the selected broker's
 origin and contain no URL credentials (`HOBO_BROKER_ENDPOINT_UNSAFE`). Anonymous
@@ -561,6 +566,7 @@ that answers from the `@hobo/identity-auth-md` pact, including scope refusals,
 rotation and revocation.
 It checks the CLI state records with the pinned cue from `cueBinary()` in `@hobo/repo-root`.
 See [auth.md CLI configuration](../../packages/internal/identity/auth-md/README.md#cli-integration).
+For an auth.md secret store, `hobo claim open secret-store` starts a fresh claim attempt through `@hobo/identity-secret-store-claim`'s `openOwnedClaimAction` and returns the verification URI, the user code and the code's own expiry as `data.action`; `test/claim-ceremony-verbs.test.ts` checks that the code comes from the provider at open time and that a code that has already expired is refused, never shown.
 
 Local launch, receipt, and lifecycle event payloads have executable
 Protobuf/CUE contracts in `data-models/composition.*`. Credential material stays
@@ -1126,6 +1132,10 @@ Its entries link to this checkout, so the launcher would run `pnpm install` here
 whenever `node_modules/.pnpm/lock.yaml` differs from `pnpm-lock.yaml`. The test
 checks that the two match before it starts the launcher, and fails instead of
 installing into a checkout other test runs are using.
+`test/live-mcp-fresh-checkout.test.ts` installs a fresh worktree with no
+terminal, so its `pnpm install` passes `--config.confirmModulesPurge=false`:
+without it pnpm aborts on a node_modules purge prompt
+(`ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`).
 When the server exits before it answers, the failure quotes the last 4000
 characters of its stderr, so a CI run names the reason, such as that refusal when
 the runner's temporary directory sits inside a checkout.
@@ -1847,6 +1857,29 @@ The session closes on exit, cancellation or after thirty minutes. Cancellation
 prevents subsequent targets. A target already running may finish. Check the
 delivery journal before retrying.
 
+For an owner-only ChatGPT preview, set `chatgptPreview: true` and send
+the complete `previewUri` from `announce` privately. Treat the link like
+the one-time code. Select **Copy code** to copy it or **Open in browser**
+to fill it in automatically. The standalone page accepts both `#code=…`
+and legacy code fragments. A random `?prefill=` handle lets the new tab
+request the code once from the open preview over a same-origin browser
+channel if navigation drops the fragment. If the browser isolates the
+tabs, paste the code manually. Never put the code in a query parameter.
+Both pages clear the transfer URL from browser history. Only the
+introduction can appear inside ChatGPT. The owner must
+still select **Pair browser** and review the requested operation.
+Do not log, publish or forward these links.
+
+On a private desktop running the owner process, set `localDesktop: true`
+and use exactly `http://127.0.0.1:<port>` with the same unprivileged port.
+This mode binds exclusively to IPv4 loopback. Keep the browser on the same
+machine. Never forward or publish this listener. Both pages refuse framing.
+With both options and an `invite` callback, opening the private desktop
+invitation starts no timer until the owner selects **Start pairing**.
+The same tab then receives the prefilled code. Keep the invitation private
+and disable HTTP header logging.
+The browser treats loopback as a secure context for Web Crypto.
+
 For a standalone browser, pass an optional `invite(url)` callback to
 `runOwnerDevice`. Deliver that private link to the owner outside an iframe.
 Opening it does not issue a code. The first same-origin **Start pairing**
@@ -1876,7 +1909,13 @@ before another run.
 
 The result screen retains the in-memory connection until **End session**,
 cancellation, revocation, process exit or the original session deadline.
-By default, the store sign-in lasts only for this process. Use
+By default HoBo reuses an existing paired sign-in for this project and CI
+family. For a fresh sign-in, select **Remember this project’s store sign-in
+on this host** during deployment review to allow reuse across restarts.
+Leave it unchecked to keep the connection in memory for this session.
+An unreadable or rejected saved session stops delivery before a new login.
+Set `storePolicy: "ephemeral"` to skip saved pairing lookup for a new process.
+Use
 `storePolicy: "remember"` on a private, trusted host only with the owner's
 permission. The deployment review explains retention. HoBo seals the selected
 provider's settings and approved sign-in together using the existing owner

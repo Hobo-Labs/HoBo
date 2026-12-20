@@ -16,7 +16,11 @@ import { pactBackedTransport } from "@hobo/testing-core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createCiCommand } from "../src/ci-command.js";
 import { RELAY_DEPLOY_TOKEN_REF } from "../src/ci-relay-deploy-credential.js";
-import { checkRelayDeployment } from "../src/ci-relay-preflight.js";
+import {
+	bitwardenProductionOrigin,
+	checkRelayDeployment,
+	relaySetupRefusal,
+} from "../src/ci-relay-preflight.js";
 import {
 	isJsonArray,
 	isJsonObject,
@@ -1153,6 +1157,30 @@ describe("Bitwarden workload delivery", () => {
 		vercelProjectName: "hobo-ci",
 		environment: "production",
 	} as const;
+
+	it("directs a missing binding to the owner host instead of store selection", () => {
+		expect(
+			relaySetupRefusal("HOBO_CI_SECRET_STORE_NOT_CONNECTED", undefined, true),
+		).toMatchObject({
+			action: "connect-projection",
+			message: expect.stringContaining("persistent owner host"),
+		});
+	});
+
+	it("uses the joined production Yard only for the bound Bitwarden project", async () => {
+		expect(await bitwardenProductionOrigin(relayFixtureDir, bitwarden)).toBe(
+			"https://hobo-ci.vercel.app",
+		);
+		await expect(
+			bitwardenProductionOrigin(relayFixtureDir, {
+				...bitwarden,
+				vercelProjectName: "different-project",
+			}),
+		).rejects.toThrow();
+		expect(
+			await bitwardenProductionOrigin(OWNER_STORE, bitwarden),
+		).toBeUndefined();
+	});
 
 	function fixture() {
 		const vercel = prebuiltVercel();
