@@ -207,6 +207,23 @@ describe("source policy", () => {
 		);
 	});
 
+	it("allows only bare Effect requirement annotations in TypeScript", () => {
+		const text = [
+			"/** @effect-expect-leaking RuntimeContext */",
+			"/** @effect-expect-leaking */",
+			"/** @effect-expect-leaking RuntimeContext explanation */",
+			"/** @effect-expect-leakingX RuntimeContext */",
+			"/** @effect-expect-leaking TODO */",
+		].join("\n");
+		assert.deepEqual(
+			commentViolations("x.ts", text, new Set([1, 2, 3, 4, 5])).map(
+				(item) => item.line,
+			),
+			[2, 3, 4, 5],
+		);
+		assert.equal(commentViolations("x.js", text, new Set([1])).length, 1);
+	});
+
 	it("accepts Vite dynamic import directives without exempting deferred work or lookalikes", () => {
 		const text = [
 			"export const loaded = import(/* @vite-ignore */ modulePath);",
