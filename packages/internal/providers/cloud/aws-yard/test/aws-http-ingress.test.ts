@@ -1,3 +1,4 @@
+import { type BindleFetchHandler, bindle, sessionReplay } from "@hobo/bindles";
 import { describe, expect, it } from "vitest";
 import {
 	AWS_HTTP_INGRESS_DEADLINE_MS,
@@ -6,6 +7,23 @@ import {
 	AWS_HTTP_MAX_REQUEST_CHUNKS,
 	createAwsIngressHandler,
 } from "../src/aws-http-ingress.js";
+import {
+	type AwsHttpSource,
+	defineAwsHttpSource,
+} from "../src/aws-http-source.js";
+
+function application(handler: BindleFetchHandler): AwsHttpSource {
+	const target = bindle("ingress", (b) => ({
+		web: b.web(() => handler).with(sessionReplay({ enabled: false })),
+	}));
+	return defineAwsHttpSource({
+		bindle: target,
+		applicationName: "web",
+		environment: {},
+		resolveStores: () => ({}),
+		verifyBinding: () => true,
+	});
+}
 
 function post(
 	body: ReadableStream<Uint8Array>,
@@ -30,14 +48,14 @@ function stream(bytes: Uint8Array): ReadableStream<Uint8Array> {
 describe("AWS HTTP ingress", () => {
 	it("dispatches only bounded complete request bodies", async () => {
 		let calls = 0;
-		const ingress = createAwsIngressHandler({
-			fetch: async (request) => {
+		const ingress = createAwsIngressHandler(
+			application(async (request) => {
 				calls++;
 				return Response.json({
 					size: (await request.arrayBuffer()).byteLength,
 				});
-			},
-		});
+			}),
+		);
 		const atLimit = await ingress(
 			post(stream(new Uint8Array(AWS_HTTP_MAX_REQUEST_BYTES))),
 		);
@@ -71,12 +89,12 @@ describe("AWS HTTP ingress", () => {
 	it("rejects a stream with too many chunks even when they are empty", async () => {
 		let remaining = AWS_HTTP_MAX_REQUEST_CHUNKS + 1;
 		let calls = 0;
-		const ingress = createAwsIngressHandler({
-			fetch: async () => {
+		const ingress = createAwsIngressHandler(
+			application(async () => {
 				calls++;
 				return new Response("ok");
-			},
-		});
+			}),
+		);
 		const body = new ReadableStream<Uint8Array>({
 			pull(controller) {
 				if (remaining-- > 0) controller.enqueue(new Uint8Array());
@@ -89,13 +107,13 @@ describe("AWS HTTP ingress", () => {
 	it("enforces the deadline when application code replaces Promise.race", async () => {
 		let timeout: (() => void) | undefined;
 		const originalRace = Promise.race;
+		let replaced = false;
 		const ingress = createAwsIngressHandler(
-			{
-				fetch: () => {
-					Promise.race = () => new Promise(() => {});
-					return new Promise(() => {});
-				},
-			},
+			application(() => {
+				replaced = true;
+				Promise.race = () => new Promise(() => {});
+				return new Promise(() => {});
+			}),
 			{
 				schedule(callback) {
 					timeout = callback;
@@ -110,6 +128,7 @@ describe("AWS HTTP ingress", () => {
 			Promise.race = originalRace;
 		}
 		timeout?.();
+		expect(replaced).toBe(true);
 		expect((await result).status).toBe(408);
 	});
 	it("does not turn capacity rejection into success when array prototypes change", async () => {
@@ -118,7 +137,7 @@ describe("AWS HTTP ingress", () => {
 			finish = resolve;
 		});
 		const ingress = createAwsIngressHandler(
-			{ fetch: () => pendingSource },
+			application(() => pendingSource),
 			{ schedule: () => () => {} },
 		);
 		const pending = Array.from({ length: AWS_HTTP_MAX_INGRESS }, () =>
@@ -144,16 +163,16 @@ describe("AWS HTTP ingress", () => {
 		let timeout: (() => void) | undefined;
 		let intercepted = 0;
 		const originalThen = Promise.prototype.then;
+		let replaced = false;
 		const ingress = createAwsIngressHandler(
-			{
-				fetch: () => {
-					Reflect.set(Promise.prototype, "then", () => {
-						intercepted++;
-						return new Promise(() => {});
-					});
+			application(() => {
+				replaced = true;
+				Reflect.set(Promise.prototype, "then", () => {
+					intercepted++;
 					return new Promise(() => {});
-				},
-			},
+				});
+				return new Promise(() => {});
+			}),
 			{
 				schedule(callback) {
 					timeout = callback;
@@ -170,6 +189,7 @@ describe("AWS HTTP ingress", () => {
 			Reflect.set(Promise.prototype, "then", originalThen);
 		}
 		timeout?.();
+		expect(replaced).toBe(true);
 		expect(await observed).toBe(408);
 		expect(intercepted).toBe(0);
 	});
@@ -181,12 +201,10 @@ describe("AWS HTTP ingress", () => {
 		const timers: (() => void)[] = [];
 		let calls = 0;
 		const ingress = createAwsIngressHandler(
-			{
-				fetch: async () => {
-					calls++;
-					return new Response("ok");
-				},
-			},
+			application(async () => {
+				calls++;
+				return new Response("ok");
+			}),
 			{
 				schedule(callback, delay) {
 					expect(delay).toBe(AWS_HTTP_INGRESS_DEADLINE_MS);

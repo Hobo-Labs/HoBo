@@ -17,7 +17,8 @@ import {
 	withoutSecretEnv,
 	workloadOidcOf,
 } from "@hobo/ci";
-import { ConfigurationSchema } from "@hobo/ci-core";
+import type { AgentEnginePorts } from "@hobo/ci-agent/ai-sdk";
+import { ConfigurationSchema, parseConfiguration } from "@hobo/ci-core";
 import {
 	type CiJobAdmission,
 	type CiWorkerStore,
@@ -40,11 +41,15 @@ import {
 	workerSecretsPayload,
 } from "@hobo/ci-gh-actions/cli-serve";
 import { parseCiAgentBlock } from "@hobo/ci-gh-actions/project-config";
+import { githubCiProviders } from "@hobo/ci-gh-actions/provider-contracts";
 import type { CommandResult } from "@hobo/commands";
 import { resolveSettings } from "@hobo/ui-connect";
 import { createTrustedVault, type TrustedVault } from "@hobo-labs/core";
 import { z } from "zod";
-import { githubKeyEnvironment } from "./ci-github-keys.js";
+import type {
+	CiEngineeringSchedules,
+	prepareCiEngineering,
+} from "./ci-engineering.js";
 import { ciRepositoryFromRemote } from "./ci-repository.js";
 import { loadOptionalHoboRelays } from "./hobo-config.js";
 import { defaultHoboHome } from "./hobo-home.js";
@@ -79,6 +84,29 @@ interface ServeLogEntry {
 	readonly engines?: readonly string[];
 	readonly agent?: boolean;
 }
+
+type CiHostPolicy = Required<Pick<AgentEnginePorts, "trustedConfig">> &
+	Pick<AgentEnginePorts, "queueProfile">;
+type EngineeringHost = { readonly engineering?: CiEngineeringSchedules };
+type CiCodexHost = import("./codex-runner.js").CodexHost &
+	CiHostPolicy &
+	EngineeringHost;
+type CiAgentPorts = CiHostPolicy &
+	EngineeringHost &
+	Required<Pick<AgentEnginePorts, "authorizeEngine" | "harnessRunner">>;
+
+function agentPolicy({
+	trustedConfig,
+	queueProfile,
+}: CiHostPolicy): CiHostPolicy {
+	return { trustedConfig, ...(queueProfile !== undefined && { queueProfile }) };
+}
+
+export type CiAgentHost = (target: {
+	readonly repository: string;
+	readonly environment: string;
+	readonly installationId: number | undefined;
+}) => Promise<CiAgentPorts>;
 
 export interface CiServeOptions {
 	readonly host?: string;
@@ -331,7 +359,10 @@ async function freePort(host: string): Promise<number> {
 	return port;
 }
 
-async function boundedText(path: string, limit: number): Promise<string> {
+export async function boundedText(
+	path: string,
+	limit: number,
+): Promise<string> {
 	const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
 	try {
 		const stat = await file.stat();
@@ -528,43 +559,109 @@ export async function resolveCiServePlan(input: {
 	return { ...planBase, installationId };
 }
 
-// Secrets `ci serve` reads: from a mounted file the environment names
-// (`<NAME>_FILE`), else from the run's trusted vault, which holds what the
-// owner's secret store gave this run. Never from a value in the environment,
-// where every child process would inherit it.
 const INLINE_SECRETS = Object.freeze([
+	"HOBO_CI_GITHUB_APP_ID",
 	"HOBO_CI_GITHUB_APP_PRIVATE_KEY",
 	"HOBO_CI_WEBHOOK_SECRET",
 	"HOBO_CI_ACCOUNT_TOKEN",
 	"HOBO_CI_INGRESS_FORWARD_SECRET",
 ] as const);
 
-/** Refuse secret values set in the environment, naming them (never their values). */
-export function refuseInlineSecrets(env: NodeJS.ProcessEnv): void {
-	const named = INLINE_SECRETS.filter((name) => env[name]);
-	if (named.length === 0) return;
-	throw new Error(
-		`${named.join(", ")} in the environment ${named.length === 1 ? "is" : "are"} not read. Keep ${named.length === 1 ? "it" : "them"} in your secret store (hobo ci up connects GitHub there), or mount ${named.length === 1 ? "it as a file" : "each as a file"} and name the file with ${named.map((name) => `${name}_FILE`).join(", ")}.`,
-	);
+const RETIRED_SECRET_FILES: Readonly<Record<string, string>> = Object.freeze({
+	HOBO_CI_GITHUB_APP_ID_FILE: "HOBO_CI_GITHUB_APP_ID",
+	HOBO_CI_GITHUB_APP_KEY_FILE: "HOBO_CI_GITHUB_APP_PRIVATE_KEY",
+	HOBO_CI_GITHUB_APP_PRIVATE_KEY_FILE: "HOBO_CI_GITHUB_APP_PRIVATE_KEY",
+	HOBO_CI_WEBHOOK_SECRET_FILE: "HOBO_CI_WEBHOOK_SECRET",
+	HOBO_CI_ACCOUNT_TOKEN_FILE: "HOBO_CI_ACCOUNT_TOKEN",
+	HOBO_CI_INGRESS_FORWARD_SECRET_FILE: "HOBO_CI_INGRESS_FORWARD_SECRET",
+});
+
+function listed(names: readonly string[]): string {
+	return `${names.join(", ")} ${names.length === 1 ? "is" : "are"}`;
 }
 
-async function readOptionalSecret(
-	env: NodeJS.ProcessEnv,
-	name: string,
-	vault?: TrustedVault,
-): Promise<string | undefined> {
-	const file = env[`${name}_FILE`];
-	if (file) return (await boundedText(resolve(file), 65536)).trimEnd();
-	return vault?.reveal(name);
+export function refuseEnvironmentCredentials(env: NodeJS.ProcessEnv): void {
+	const inline = INLINE_SECRETS.filter((name) => env[name]);
+	if (inline.length > 0)
+		throw new Error(
+			`${listed(inline)} set in the environment and not read. Keep ${inline.length === 1 ? "it" : "them"} in your secret store; hobo ci up connects GitHub there.`,
+		);
+	const files = Object.keys(RETIRED_SECRET_FILES).filter((name) => env[name]);
+	const entries = [...new Set(files.map((name) => RETIRED_SECRET_FILES[name]))];
+	if (files.length > 0)
+		throw new Error(
+			`${listed(files)} set in the environment and not read: hobo ci serve reads its credentials only from your secret store. Unset ${files.length === 1 ? "it" : "them"} and keep ${entries.join(", ")} in your secret store; hobo ci up connects GitHub there.`,
+		);
 }
 
-async function readSecret(
+const BOX_CONFIGURATION_VARIABLES = ["HOBO_CI_CONFIG", "HOBO_CI_CONFIG_JSON"];
+
+function parseBoxConfiguration(variable: string, json: string) {
+	try {
+		return parseConfiguration(json, githubCiProviders);
+	} catch (error) {
+		const unknownKey =
+			error instanceof Error
+				? /key "([A-Za-z0-9_]{1,80})" is unknown/u.exec(error.message)?.[1]
+				: undefined;
+		throw new Error(
+			unknownKey === undefined
+				? `${variable} is not a CI configuration of accounts and connections; hobo ci serve reads every credential from your secret store.`
+				: `${variable} carries "${unknownKey}", which a CI configuration of accounts and connections does not hold; keep credentials in your secret store and remove it.`,
+		);
+	}
+}
+
+export async function ciServeConfiguration(
 	env: NodeJS.ProcessEnv,
-	name: string,
-	vault?: TrustedVault,
+	stateDir: string,
 ): Promise<string> {
-	const value = await readOptionalSecret(env, name, vault);
-	if (!value) throw new Error(`missing ${name}`);
+	const named = BOX_CONFIGURATION_VARIABLES.filter(
+		(variable) => env[variable] !== undefined,
+	);
+	if (named.length > 1)
+		throw new Error(
+			"Set HOBO_CI_CONFIG or HOBO_CI_CONFIG_JSON for hobo ci serve, not both.",
+		);
+	const seedConfig = join(stateDir, "config.json");
+	if (env.HOBO_CI_CONFIG !== undefined) {
+		parseBoxConfiguration(
+			"HOBO_CI_CONFIG",
+			await readFile(env.HOBO_CI_CONFIG, "utf8"),
+		);
+		return env.HOBO_CI_CONFIG;
+	}
+	if (env.HOBO_CI_CONFIG_JSON !== undefined) {
+		await writeFile(
+			seedConfig,
+			toJsonString(
+				ConfigurationSchema,
+				parseBoxConfiguration("HOBO_CI_CONFIG_JSON", env.HOBO_CI_CONFIG_JSON),
+			),
+			{ mode: 0o600 },
+		);
+		return seedConfig;
+	}
+	if (
+		!(await access(seedConfig, constants.R_OK).then(
+			() => true,
+			() => false,
+		))
+	)
+		await writeFile(
+			seedConfig,
+			toJsonString(
+				ConfigurationSchema,
+				create(ConfigurationSchema, { accounts: [], connections: [] }),
+			),
+			{ mode: 0o600 },
+		);
+	return seedConfig;
+}
+
+function readSecret(vault: TrustedVault, name: string): string {
+	const value = vault.reveal(name);
+	if (!value) throw new Error(`missing ${name} in your secret store`);
 	return value;
 }
 
@@ -635,8 +732,6 @@ function serveLog(
 }
 
 interface ServeCredentials {
-	/** The App key's file, when it came from one (the relay is handed the key itself). */
-	readonly keyPath: string | undefined;
 	readonly privateKey: string;
 	readonly tokenPath: string;
 	readonly webhookSecret: string;
@@ -653,43 +748,20 @@ async function ensureCredentials(
 	await mkdir(directory, { recursive: true, mode: 0o700 });
 	const tokenPath = join(directory, "control-tokens.json");
 	const fromStore = vault.has("HOBO_CI_GITHUB_APP_PRIVATE_KEY");
-	const configuredKeyPath = env.HOBO_CI_GITHUB_APP_KEY_FILE;
-	const hasKeyFile =
-		configuredKeyPath !== undefined &&
-		configuredKeyPath.length > 0 &&
-		(await access(configuredKeyPath, constants.R_OK).then(
-			() => true,
-			() => false,
-		));
-	const appConfigurationPresent = Boolean(
-		env.HOBO_CI_GITHUB_APP_ID ||
-			env.HOBO_CI_GITHUB_APP_ID_FILE ||
-			configuredKeyPath ||
-			env.HOBO_CI_GITHUB_APP_PRIVATE_KEY_FILE ||
-			env.HOBO_CI_WEBHOOK_SECRET_FILE,
-	);
-	if (appConfigurationPresent && !hasKeyFile)
+	if (requireRealCredentials && !fromStore)
 		throw new Error(
-			"GitHub App configuration requires a readable HOBO_CI_GITHUB_APP_KEY_FILE",
+			"remote bind requires GitHub App credentials: connect GitHub with hobo ci up (they go to your secret store)",
 		);
-	if (requireRealCredentials && !hasKeyFile && !fromStore)
-		throw new Error(
-			"remote bind requires GitHub App credentials: connect GitHub with hobo ci up (they go to your secret store), or mount HOBO_CI_GITHUB_APP_KEY_FILE and the related files",
-		);
-	if (hasKeyFile || fromStore) {
-		const webhookSecret = await readSecret(
-			env,
-			"HOBO_CI_WEBHOOK_SECRET",
-			fromStore ? vault : undefined,
-		);
+	if (fromStore) {
+		const webhookSecret = readSecret(vault, "HOBO_CI_WEBHOOK_SECRET");
 		if (webhookSecret.length < 32)
 			throw new Error("HOBO_CI_WEBHOOK_SECRET must be at least 32 characters");
 		let controlPath = env.HOBO_CI_CONTROL_TOKENS_FILE ?? tokenPath;
 		if (!env.HOBO_CI_CONTROL_TOKENS_FILE) {
-			const token = await readOptionalSecret(env, ACCOUNT_TOKEN_ENTRY, vault);
+			const token = vault.reveal(ACCOUNT_TOKEN_ENTRY);
 			if (!token || token.length < 32 || /\s/.test(token))
 				throw new Error(
-					`real App credentials require a CI account token of at least 32 characters (${ACCOUNT_TOKEN_ENTRY} in your secret store, or a file named by ${ACCOUNT_TOKEN_ENTRY}_FILE) or HOBO_CI_CONTROL_TOKENS_FILE`,
+					`real App credentials require a CI account token of at least 32 characters (${ACCOUNT_TOKEN_ENTRY} in your secret store) or HOBO_CI_CONTROL_TOKENS_FILE`,
 				);
 			await writeFile(
 				tokenPath,
@@ -713,27 +785,11 @@ async function ensureCredentials(
 			);
 			controlPath = tokenPath;
 		}
-		if (fromStore)
-			return {
-				keyPath: undefined,
-				privateKey: await readSecret(
-					{},
-					"HOBO_CI_GITHUB_APP_PRIVATE_KEY",
-					vault,
-				),
-				tokenPath: controlPath,
-				webhookSecret,
-				appId: await readSecret({}, "HOBO_CI_GITHUB_APP_ID", vault),
-			};
 		return {
-			keyPath: configuredKeyPath,
-			privateKey: await boundedText(String(configuredKeyPath), 65536),
+			privateKey: readSecret(vault, "HOBO_CI_GITHUB_APP_PRIVATE_KEY"),
 			tokenPath: controlPath,
 			webhookSecret,
-			// An App id names the App; it is not a secret.
-			appId:
-				env.HOBO_CI_GITHUB_APP_ID?.trim() ||
-				(await readSecret(env, "HOBO_CI_GITHUB_APP_ID")),
+			appId: readSecret(vault, "HOBO_CI_GITHUB_APP_ID"),
 		};
 	}
 	const pair = generateKeyPairSync("rsa", {
@@ -764,11 +820,10 @@ async function ensureCredentials(
 		{ mode: 0o600 },
 	);
 	return {
-		keyPath: undefined,
 		privateKey: pair.privateKey,
 		tokenPath,
 		webhookSecret,
-		appId: env.HOBO_CI_GITHUB_APP_ID ?? "123456",
+		appId: "123456",
 	};
 }
 
@@ -784,10 +839,12 @@ export async function startCiServe(input: {
 	fetch?: typeof fetch;
 	/** Relay startup seam for lifecycle tests. */
 	startRelay?: RelayStarter;
+	codex?: CiCodexHost;
+	agentHost?: CiAgentHost;
 	/** The worker script to run (test seam); the isolated worker daemon by default. */
 	workerScript?: string;
 }): Promise<CiServeHandle> {
-	refuseInlineSecrets(input.env);
+	refuseEnvironmentCredentials(input.env);
 	const plan = await resolveCiServePlan(input);
 	const home = resolve(
 		input.cwd,
@@ -795,76 +852,68 @@ export async function startCiServe(input: {
 	);
 	const stateDir = join(home, "ci", "serve");
 	await mkdir(stateDir, { recursive: true, mode: 0o700 });
-	const requireRealCredentials =
-		!LOOPBACK.has(plan.host) && !plan.allowInsecureLoopback;
+	const requireRealCredentials = !LOOPBACK.has(plan.host);
 	// What the owner's store gives this run lives in this vault, in memory,
 	// and is wiped when the relay stops.
 	const vault = createTrustedVault();
 	let startupRelay: RunningRelay | undefined;
+	let engineering: Awaited<ReturnType<typeof prepareCiEngineering>> | undefined;
 	let pollStop: (() => void) | undefined;
 	let worker: ChildProcess | undefined;
+	let stopping: Promise<void> | undefined;
+	async function cleanup() {
+		const cleanupErrors: unknown[] = [];
+		try {
+			engineering?.evidence.close();
+		} catch (cleanupError) {
+			cleanupErrors.push(cleanupError);
+		}
+		try {
+			pollStop?.();
+		} catch (cleanupError) {
+			cleanupErrors.push(cleanupError);
+		}
+		try {
+			worker?.kill("SIGTERM");
+		} catch (cleanupError) {
+			cleanupErrors.push(cleanupError);
+		}
+		try {
+			await startupRelay?.stop();
+		} catch (cleanupError) {
+			cleanupErrors.push(cleanupError);
+		}
+		vault.clear();
+
+		if (cleanupErrors.length)
+			throw new AggregateError(cleanupErrors, "CI relay cleanup failed");
+	}
 	try {
-		// Explicitly mounted App files win as a unit; then the store's connection;
-		// then a key imported under HOBO_HOME.
-		const filesConfigured = Boolean(
-			input.env.HOBO_CI_GITHUB_APP_KEY_FILE ||
-				input.env.HOBO_CI_GITHUB_APP_ID ||
-				input.env.HOBO_CI_GITHUB_APP_ID_FILE ||
-				input.env.HOBO_CI_WEBHOOK_SECRET_FILE,
+		await loadStoredConnection(
+			input.openStore ?? ownerStoreOpener(input.env, input.cwd),
+			vault,
+			input.env,
+			input.fetch,
 		);
-		const fromStore =
-			!filesConfigured &&
-			(await loadStoredConnection(
-				input.openStore ?? ownerStoreOpener(input.env, input.cwd),
-				vault,
-				input.env,
-				input.fetch,
-			));
-		const configuredEnv = fromStore
-			? input.env
-			: await githubKeyEnvironment(input.env, home);
 		const credentials = await ensureCredentials(
-			configuredEnv,
+			input.env,
 			stateDir,
 			requireRealCredentials,
 			plan.installationId,
 			vault,
 		);
 		const dbPath = input.options.db ?? join(stateDir, "relay.sqlite");
-		const seedConfig = join(stateDir, "config.json");
-		if (
-			!(await access(seedConfig, constants.R_OK).then(
-				() => true,
-				() => false,
-			))
-		) {
-			await writeFile(
-				seedConfig,
-				toJsonString(
-					ConfigurationSchema,
-					create(ConfigurationSchema, { accounts: [], connections: [] }),
-				),
-				{ mode: 0o600 },
-			);
-		}
-		const relayEnv: NodeJS.ProcessEnv = { ...configuredEnv };
+		const ciConfiguration = await ciServeConfiguration(input.env, stateDir);
+		const relayEnv: NodeJS.ProcessEnv = { ...input.env };
+		delete relayEnv.HOBO_CI_CONFIG_JSON;
 		relayEnv.HOBO_CI_PUBLIC_URL = plan.publicOrigin;
 		relayEnv.HOBO_CI_HOST = plan.host;
 		relayEnv.HOBO_CI_PORT = String(plan.port);
 		if (plan.allowInsecureLoopback)
 			relayEnv.HOBO_CI_ALLOW_INSECURE_LOOPBACK = "1";
 		relayEnv.HOBO_CI_GITHUB_APP_ID = credentials.appId;
-		// The relay is handed its secrets in memory (below); its environment names
-		// none, so the worker it may spawn inherits none.
-		delete relayEnv.HOBO_CI_GITHUB_APP_KEY_FILE;
-		delete relayEnv.HOBO_CI_WEBHOOK_SECRET_FILE;
-		delete relayEnv.HOBO_CI_INGRESS_FORWARD_SECRET_FILE;
 		relayEnv.HOBO_CI_CONTROL_TOKENS_FILE = credentials.tokenPath;
-		const ingressForward = await readOptionalSecret(
-			input.env,
-			"HOBO_CI_INGRESS_FORWARD_SECRET",
-			vault,
-		);
+		const ingressForward = vault.reveal("HOBO_CI_INGRESS_FORWARD_SECRET");
 		if (
 			ingressForward !== undefined &&
 			Buffer.byteLength(ingressForward, "utf8") < 32
@@ -881,7 +930,7 @@ export async function startCiServe(input: {
 		};
 		if (plan.trustProxy) relayEnv.HOBO_CI_TRUST_PROXY = "1";
 		relayEnv.HOBO_CI_DB = dbPath;
-		relayEnv.HOBO_CI_CONFIG = seedConfig;
+		relayEnv.HOBO_CI_CONFIG = ciConfiguration;
 		const relayJobs = parseRelayJobs(await readFile(plan.configPath, "utf8"));
 		delete relayEnv.HOBO_CI_RELAY_JOBS_ANSWER;
 		delete relayEnv.HOBO_CI_RELAY_JOBS_LABEL;
@@ -908,7 +957,59 @@ export async function startCiServe(input: {
 		if (agentBlock !== undefined) {
 			relayEnv.HOBO_CI_AGENT_CONFIG = plan.configPath;
 			relayEnv.HOBO_CI_AGENT_DIR = join(stateDir, "agent");
-			startRelay = await loadAgentRelay();
+			if (input.agentHost && input.codex)
+				throw new Error("Choose one trusted CI agent host.");
+			const host =
+				input.agentHost ??
+				(input.codex ? codexAgentHost(input.codex) : undefined);
+			if (!host && input.env.HOBO_SESSION_MODE === "required")
+				throw new Error(
+					"CI inference requires an approved agent host. Use --no-agent for deterministic CI.",
+				);
+			const start = await loadAgentRelay();
+			if (host) {
+				const ports = await host({
+					repository: plan.repository,
+					environment: plan.environmentName,
+					installationId: plan.installationId,
+				});
+				if (
+					!ports?.trustedConfig ||
+					!ports.authorizeEngine ||
+					!ports.harnessRunner
+				)
+					throw new Error("Incomplete CI agent host authorization.");
+				if (ports.engineering !== undefined) {
+					const { prepareCiEngineering } = await import("./ci-engineering.js");
+					engineering = await prepareCiEngineering({
+						repository: plan.repository,
+						installationId: plan.installationId,
+						directory: join(stateDir, "agent"),
+						github: createGithubAppTransport({
+							appId: credentials.appId,
+							privateKey: credentials.privateKey,
+						}),
+						webhookSecret: credentials.webhookSecret,
+						host: ports.engineering,
+						report: (message) => input.emitProgress?.(`${message}\n`),
+					});
+				}
+				startRelay = (env, { secrets }) =>
+					start(env, {
+						secrets,
+						...agentPolicy(ports),
+						...(engineering && { evidence: engineering.evidence }),
+						authorizeEngine: ports.authorizeEngine,
+						harnessRunner: async (adapter) => ({
+							run: async (turn) => {
+								turn.signal.throwIfAborted();
+								const runner = await ports.harnessRunner(adapter);
+								turn.signal.throwIfAborted();
+								return runner.run(turn);
+							},
+						}),
+					});
+			} else startRelay = start;
 		}
 		serveLog(input.emitProgress, {
 			ts: new Date().toISOString(),
@@ -950,14 +1051,14 @@ export async function startCiServe(input: {
 				input.workerScript ??
 				fileURLToPath(
 					new URL(
-						"../../../packages/internal/providers/ci/gh-actions/scripts/isolated-worker-daemon.mts",
-						import.meta.url,
+						"../scripts/isolated-worker-daemon.mts",
+						import.meta.resolve("@hobo/ci-gh-actions"),
 					),
 				);
 			// The App key and webhook secret go to the worker on an inherited pipe
 			// (fd 3), written once and closed: in neither its environment nor a file.
 			workerEnv[WORKER_SECRETS_FD] = "3";
-			const started = spawn(process.execPath, [script], {
+			const started = spawn(process.execPath, ["--", script], {
 				env: workerEnv,
 				stdio: ["ignore", "inherit", "pipe", "pipe"],
 			});
@@ -986,6 +1087,7 @@ export async function startCiServe(input: {
 			});
 		}
 		await running.service.checkReadiness();
+		await engineering?.activate();
 		serveLog(input.emitProgress, {
 			ts: new Date().toISOString(),
 			level: "info",
@@ -995,39 +1097,17 @@ export async function startCiServe(input: {
 		return {
 			origin: plan.publicOrigin,
 			plan,
-			async stop() {
-				pollStop?.();
-				if (worker) worker.kill("SIGTERM");
-				try {
-					await running.stop();
-				} finally {
-					vault.clear();
-				}
-			},
+			stop: () => (stopping ??= cleanup()),
 		};
 	} catch (error) {
-		const cleanupErrors: unknown[] = [];
 		try {
-			pollStop?.();
+			await cleanup();
 		} catch (cleanupError) {
-			cleanupErrors.push(cleanupError);
-		}
-		try {
-			worker?.kill("SIGTERM");
-		} catch (cleanupError) {
-			cleanupErrors.push(cleanupError);
-		}
-		try {
-			await startupRelay?.stop();
-		} catch (cleanupError) {
-			cleanupErrors.push(cleanupError);
-		}
-		vault.clear();
-		if (cleanupErrors.length > 0)
 			throw new AggregateError(
-				[error, ...cleanupErrors],
+				[error, cleanupError],
 				"CI relay startup and cleanup failed",
 			);
+		}
 		throw error;
 	}
 }
@@ -1041,6 +1121,8 @@ export async function runCiServe(input: {
 	waitUntilSignal?: boolean;
 	/** Relay startup seam for lifecycle tests. */
 	startRelay?: RelayStarter;
+	codex?: CiCodexHost;
+	agentHost?: CiAgentHost;
 }): Promise<CommandResult> {
 	try {
 		if (input.options.printConfig) {
@@ -1087,4 +1169,29 @@ export async function runCiServe(input: {
 			error instanceof Error ? error.message : "hobo ci serve failed",
 		);
 	}
+}
+
+export function codexAgentHost(host: CiCodexHost): CiAgentHost {
+	return async () => ({
+		...agentPolicy(host),
+		...(host.engineering !== undefined && { engineering: host.engineering }),
+		authorizeEngine: (engine) =>
+			engine.kind === "harness" && engine.model === "codex",
+		harnessRunner: async (adapter) => {
+			if (adapter !== "codex" || !host.grant.identity)
+				throw new Error("Unapproved harness");
+			await host.grant.verify(host.grant.identity);
+			const [
+				{ createCodexRunner },
+				{ RESOLUTION_INSTRUCTIONS, HARNESS_ANSWER_FORMAT },
+			] = await Promise.all([
+				import("./codex-runner.js"),
+				import("@hobo/ci-agent/ai-sdk"),
+			]);
+			return createCodexRunner(
+				host,
+				[RESOLUTION_INSTRUCTIONS, HARNESS_ANSWER_FORMAT].join("\n"),
+			);
+		},
+	});
 }

@@ -37,6 +37,9 @@ export const DELIVERY_MODULE_EXPORTS = Object.freeze({
 
 export const DELIVERY_MODULE_TOPOLOGY_EXPORTS = Object.freeze([
 	"yards",
+	"station",
+	"junctions",
+	"deliveries",
 	"camps",
 	"rails",
 ] as const);

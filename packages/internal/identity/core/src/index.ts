@@ -17,6 +17,16 @@ export {
 	evaluateCanMigrate,
 } from "./can-migrate.js";
 export {
+	type Authority,
+	authorizeUse,
+	type Capability,
+	type CapabilityDenial,
+	type CapabilityMint,
+	createCapabilityMint,
+	type Principal,
+	scopeCovers,
+} from "./capability.js";
+export {
 	createContractAssertedConfigFixtures,
 	type DevConfigFixture,
 } from "./config-dev-fixtures.js";
@@ -61,6 +71,13 @@ export {
 	validateConnectionEvent,
 } from "./connection-events.js";
 export {
+	createDeviceApprovalCoordinator,
+	type DeviceApprovalProvider,
+	type DeviceApprovalRequest,
+	type DeviceChallenge,
+	type DeviceOutcome,
+} from "./device-approval.js";
+export {
 	type AdapterClaims,
 	agentRebindHint,
 	type DualAudienceGrant,
@@ -79,6 +96,7 @@ export {
 export {
 	CREDENTIAL_AUDIT_RETENTION,
 	createIdentityIssuedEvent,
+	createIdentityRevokedEvent,
 	createIdentityRotatedEvent,
 	createTokenGrantedEvent,
 	createTokenRevokedEvent,
@@ -234,6 +252,7 @@ export {
 	IDENTITY_BOUNDARY_SCHEMA,
 	IdentityService,
 	type IssueSvidResult,
+	type RevokeSvidResult,
 	type RotateSvidResult,
 	type ScopeEntry,
 } from "./identity-service.js";
@@ -330,6 +349,12 @@ export {
 	type OpenFeatureResolutionDetails,
 } from "./openfeature-provider.js";
 export {
+	createOwnerAuthority,
+	type OwnerAuthority,
+	type OwnerPrincipal,
+	type PrincipalAuthority,
+} from "./owner-principal.js";
+export {
 	IDENTITY_INTERFACE,
 	IDENTITY_PORT,
 	type IdentityProvider,
@@ -364,6 +389,13 @@ export {
 	type SecretsPort,
 } from "./secrets-port.js";
 export {
+	authorizeSession,
+	type SessionAuthority,
+	type SessionBinding,
+	type SessionGrant,
+	type SessionRequest,
+} from "./session-authorization.js";
+export {
 	createMemoryFencePort,
 	createMemoryTenantTransferPort,
 	type FencePort,
@@ -382,17 +414,25 @@ export {
 	type ExchangedProviderCredential,
 	type GrantTokenResult,
 	mintOidcFederationAssertion,
+	type OidcAssertionSigner,
 	type OidcFederationAssertion,
 	type ProviderStsExchange,
 	type RevokeTokenResult,
 	type ScopedTokenGrant,
 	type StsExchangeRequest,
 	type StsExchangeResult,
+	type SvidAuthority,
 	TOKEN_BROKER_DEFAULT_TTL_SECONDS,
 	TokenBroker,
+	type TokenBrokerFederation,
 	type UseTokenResult,
 	type VaultedCredential,
 } from "./token-broker.js";
 
 // public-contract: the package id consumers assert against.
 export const HOBO_IDENTITY_PACKAGE = "@hobo/identity-core";
+export {
+	eligibleForInference,
+	type InferenceReview,
+	type InferenceUse,
+} from "./provider-eligibility.js";

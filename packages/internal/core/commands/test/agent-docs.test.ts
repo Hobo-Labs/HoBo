@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { repoPath } from "@hobo/repo-root";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -14,12 +14,7 @@ import {
 	writeAgentDocs,
 } from "../src/index.js";
 
-// S3-05 — the agent-docs surface is generated from CANONICAL_VERBS (single
-
-const checkedInDir = join(
-	dirname(fileURLToPath(import.meta.url)),
-	"../agent-docs",
-);
+const checkedInDir = repoPath(import.meta.url, "docs/agent-docs");
 
 describe("agent-docs generation covers the canonical verb surface", () => {
 	it("emits one manifest entry per canonical verb — none missing, none invented", () => {
@@ -165,7 +160,7 @@ describe("agent-docs drift gate (mirrors hobo codegen --check)", () => {
 });
 
 describe("checked-in agent-docs artifacts stay fresh", () => {
-	it("the packages/internal/core/commands/agent-docs tree matches a fresh generation", async () => {
+	it("the docs/agent-docs tree matches a fresh generation", async () => {
 		await expect(assertAgentDocsFresh(checkedInDir)).resolves.toBeUndefined();
 	});
 

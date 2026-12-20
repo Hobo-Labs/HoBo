@@ -10,6 +10,7 @@ import {
 	type HealthQueryRecord,
 	HealthSourceKind,
 	type ReasonRecord,
+	ReconcileStatus,
 	type VerificationResultRecord,
 	VerificationResultRecordSchema,
 	type VerificationSpecRecord,
@@ -20,6 +21,7 @@ import { CD_EVENTS, CD_STREAMS } from "../events.js";
 import type {
 	CdBase,
 	CdContext,
+	DesiredStateReader,
 	HealthSource,
 	OtelAttributes,
 	TelemetrySink,
@@ -45,17 +47,48 @@ import {
 	type ParsedVerificationSpec,
 	parseVerificationSpec,
 	probeCheckId,
+	READINESS_SUITE,
 	suiteCheckId,
 	thresholdCheckId,
 } from "./spec.js";
 
 export type VerificationEngineDeps = CdBase &
 	Readonly<{
+		desired?: Pick<DesiredStateReader, "current" | "status">;
 		sources: readonly HealthSource[];
 		suites: VerifyPort;
 		http: HttpTransport;
 		telemetry?: TelemetrySink;
 	}>;
+
+async function readiness(
+	desired: VerificationEngineDeps["desired"],
+	state: VerificationState,
+) {
+	const current = await desired?.current(state.campId);
+	const observed = await desired?.status(state.campId);
+	const ok = Boolean(
+		state.deployment?.setId &&
+			current?.campId === state.campId &&
+			current.setId === state.deployment.setId &&
+			current.freightId === state.freightId &&
+			observed?.campId === state.campId &&
+			observed.setId === current.setId &&
+			observed.status === ReconcileStatus.CONVERGED,
+	);
+	return {
+		ok,
+		reasons: ok
+			? []
+			: [
+					reason(
+						"verification-suite-failed",
+						"The Camp has not converged on the requested Set and Freight.",
+						state.campId,
+					),
+				],
+	};
+}
 
 const PERMANENT_SOURCE_CODES: ReadonlySet<string> = new Set([
 	"health-source-unconfigured",
@@ -311,14 +344,17 @@ export function createVerificationEngine(
 				const check = suiteCheckId(suite.suite);
 				if (state.evidence.some((item) => item.signal === check)) continue;
 				try {
-					const outcome = await d.suites.run(
-						{
-							suite: suite.suite,
-							campId: state.campId,
-							freightId: state.freightId,
-						},
-						ctx,
-					);
+					const outcome =
+						suite.suite === READINESS_SUITE
+							? await readiness(d.desired, state)
+							: await d.suites.run(
+									{
+										suite: suite.suite,
+										campId: state.campId,
+										freightId: state.freightId,
+									},
+									ctx,
+								);
 					recordedNow.push(
 						create(EvidenceObservationRecordSchema, {
 							campId: state.campId,
@@ -470,17 +506,16 @@ export function createVerificationEngine(
 			await hydrated;
 			const parsed = parseVerificationSpec(input.spec);
 			const specJson = specJsonFor(parsed.ok ? parsed.value : input.spec);
+			const specKey = JSON.stringify(specJson);
 			for (const state of running.values()) {
-				const sameSpec =
-					state.spec &&
-					JSON.stringify(specJsonFor(state.spec)) === JSON.stringify(specJson);
 				if (
 					state.freightId === input.freightId &&
 					state.campId === input.campId &&
 					state.cohortAware === input.cohortAware &&
 					state.deployment?.rolloutId === input.deployment?.rolloutId &&
 					state.deployment?.setId === input.deployment?.setId &&
-					sameSpec
+					state.spec &&
+					JSON.stringify(specJsonFor(state.spec)) === specKey
 				) {
 					return state.id;
 				}

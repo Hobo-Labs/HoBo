@@ -11,7 +11,21 @@ export function partitionByDuration<T>(
 	count: number,
 	key: (item: T) => string,
 	duration: (item: T) => number,
+	exclusive?: (item: T) => boolean,
 ): T[][] {
+	if (count > 1 && exclusive) {
+		const first = items.filter(exclusive);
+		if (first.length)
+			return [
+				first,
+				...partitionByDuration(
+					items.filter((item) => !exclusive(item)),
+					count - 1,
+					key,
+					duration,
+				),
+			];
+	}
 	const shards = Array.from({ length: count }, () => ({
 		seconds: 0,
 		items: [] as T[],
@@ -36,6 +50,7 @@ export function partitionByDuration<T>(
 }
 
 export class DurationBasedSequencer extends BaseSequencer {
+	protected isExclusive?: (file: string) => boolean;
 	protected seconds: Readonly<Record<string, number>> = seconds;
 
 	override async shard(
@@ -43,14 +58,19 @@ export class DurationBasedSequencer extends BaseSequencer {
 	): Promise<TestSpecification[]> {
 		const { root, shard } = this.ctx.config;
 		if (!shard) return files;
-		if (files.length < shard.count) return super.shard(files);
+
 		const path = (file: TestSpecification) =>
 			relative(root, file.moduleId).replaceAll("\\", "/");
+		const exclusive = (file: TestSpecification) =>
+			this.isExclusive?.(path(file)) ?? false;
+		if (files.length < shard.count && !files.some(exclusive))
+			return super.shard(files);
 		const parts = partitionByDuration(
 			files,
 			shard.count,
 			(file) => `${path(file)}\0${file.project.name}\0${file.pool}`,
 			(file) => this.seconds[path(file)] ?? 0.2,
+			exclusive,
 		);
 		return parts[shard.index - 1] ?? [];
 	}

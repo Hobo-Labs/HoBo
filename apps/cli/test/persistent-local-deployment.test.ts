@@ -13,22 +13,22 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { collectStream } from "@hobo/control-plane";
+import { repoPath } from "@hobo/repo-root";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { initBareMetalYard } from "../src/bare-metal-yard.js";
 import { isJsonObject } from "../src/json.js";
 import {
 	readLocalDeployment,
 	startLocalDeployment,
 } from "../src/local-deployment.js";
+import { localUpDiagnostic } from "./support/local-up-diagnostic.js";
 
 const exec = promisify(execFile);
 const bin = fileURLToPath(new URL("../dist/bin/hobo.js", import.meta.url));
-const bindles = fileURLToPath(
-	new URL(
-		"../../../packages/internal/core/bindles/dist/index.js",
-		import.meta.url,
-	),
+const bindles = repoPath(
+	import.meta.url,
+	"packages/internal/core/bindles/dist/index.js",
 );
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
@@ -98,6 +98,24 @@ return {web: b.web(() => handler)};
 	}
 }
 
+async function workerExited(pid: number): Promise<void> {
+	await vi.waitFor(
+		() => {
+			const state = (() => {
+				try {
+					process.kill(pid, 0);
+					return "running";
+				} catch (error) {
+					return error instanceof Error && "code" in error ? error.code : error;
+				}
+			})();
+			if (state !== "ESRCH")
+				throw new Error(`worker ${pid} is ${String(state)}`);
+		},
+		{ timeout: 10_000, interval: 50 },
+	);
+}
+
 describe.concurrent("product self-hosted deployment process lifecycle", () => {
 	it("refuses an application returning 503 and tears down its worker", async () => {
 		await setup(async (project, _env, command) => {
@@ -154,6 +172,15 @@ return new Response("application unavailable", {status: 503});
 					(await stat(join(project, ".hobo/local-deployment.token"))).mode &
 						0o777,
 				).toBe(0o600);
+			if (process.platform === "linux") {
+				const workerEnvironment = await readFile(
+					`/proc/${first.data.pid}/environ`,
+					"utf8",
+				);
+				expect(privateToken.length).toBeGreaterThan(0);
+				expect(workerEnvironment).not.toContain(privateToken);
+				expect(workerEnvironment).not.toContain("HOBO_LOCAL_CONTROL_TOKEN");
+			}
 			const receipt = JSON.parse(
 				await readFile(join(project, ".hobo/local-deployment.json"), "utf8"),
 			);
@@ -203,9 +230,7 @@ return new Response("application unavailable", {status: 503});
 					served: "v2",
 				},
 			);
-			await expect(
-				fetch(url, { signal: AbortSignal.timeout(1000) }),
-			).rejects.toThrow();
+			await workerExited(first.data.pid);
 			await writeFile(
 				join(project, "editor.tmp"),
 				"unrelated temporary output",
@@ -220,9 +245,7 @@ return new Response("application unavailable", {status: 503});
 				ok: true,
 				status: "destroyed",
 			});
-			await expect(
-				fetch(updated.data.primaryUrl, { signal: AbortSignal.timeout(1000) }),
-			).rejects.toThrow();
+			await workerExited(updated.data.pid);
 			const store = createRuntimeLocalEventStore({
 				dataDir: join(project, ".hobo/local-deployment-events"),
 			});
@@ -267,7 +290,16 @@ return new Response("application unavailable", {status: 503});
 	it("expires a real self-hosted --anonymous deployment without a hosted service", async () => {
 		await setup(async (project, env, command) => {
 			env.HOBO_LOCAL_DEPLOYMENT_TTL_SECONDS = "3";
-			const up = await command(["up", "--anonymous"]);
+			let up: Awaited<ReturnType<typeof command>>;
+			try {
+				up = await command(["up", "--anonymous"]);
+			} catch (error) {
+				throw new Error(
+					localUpDiagnostic(
+						error instanceof Error || isJsonObject(error) ? error : null,
+					),
+				);
+			}
 			expect(up).toMatchObject({
 				ok: true,
 				data: { persistent: true, expiresAt: expect.any(String) },

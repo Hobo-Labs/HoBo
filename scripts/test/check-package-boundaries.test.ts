@@ -54,6 +54,16 @@ function scan(): BoundaryRun {
 }
 
 describe("check-package-boundaries", () => {
+	it("includes provider SDKs in the graph", () => {
+		assert.ok(
+			run().report.edges.some(
+				(edge) =>
+					edge.from_path === "packages/internal/providers/iac/pulumi" &&
+					edge.to_path === "@pulumi/pulumi",
+			),
+		);
+	});
+
 	it("does not read an import quoted inside a string literal as a dependency", () => {
 		const { status, report } = run();
 		const has = (from: string, to: string): boolean =>

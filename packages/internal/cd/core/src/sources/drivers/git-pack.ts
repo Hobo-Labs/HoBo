@@ -148,6 +148,8 @@ const TYPES = new Map<number, GitObjectType>([
 	[4, "tag"],
 ]);
 const MAX_OBJECTS = 1_000_000;
+const MAX_OBJECT_BYTES = 64 * 1024 * 1024;
+const MAX_EXPANDED_BYTES = 256 * 1024 * 1024;
 
 function hashObject(
 	format: ObjectFormat,
@@ -162,7 +164,7 @@ function hashObject(
 
 type InflateWithInfo = (
 	buffer: Uint8Array,
-	options: Readonly<{ info: true }>,
+	options: Readonly<{ info: true; maxOutputLength: number }>,
 ) => ReturnType<typeof inflateSync> &
 	Readonly<{ engine: Readonly<{ bytesWritten: number }> }>;
 const inflateWithInfo = inflateSync as InflateWithInfo;
@@ -171,7 +173,12 @@ type Inflated = Readonly<{ data: Uint8Array; consumed: number }>;
 
 function inflate(bytes: Uint8Array, offset: number, size: number): Inflated {
 	try {
-		const result = inflateWithInfo(bytes.subarray(offset), { info: true });
+		if (!Number.isSafeInteger(size) || size > MAX_OBJECT_BYTES)
+			throw new GitFormatError("oversized Git object");
+		const result = inflateWithInfo(bytes.subarray(offset), {
+			info: true,
+			maxOutputLength: Math.max(size, 1),
+		});
 		const data = new Uint8Array(result.buffer);
 		if (data.byteLength !== size)
 			throw new GitFormatError(
@@ -205,6 +212,8 @@ export function applyDelta(base: Uint8Array, delta: Uint8Array): Uint8Array {
 	if (source.value !== base.byteLength)
 		throw new GitFormatError("delta base size mismatch");
 	const target = readVarint(delta, source.next);
+	if (!Number.isSafeInteger(target.value) || target.value > MAX_OBJECT_BYTES)
+		throw new GitFormatError("oversized Git delta");
 	const out = new Uint8Array(target.value);
 	let offset = target.next;
 	let written = 0;
@@ -284,6 +293,7 @@ export function readPack(
 	const byOid = new Map<string, GitObject>();
 	const byOffset = new Map<number, GitObject>();
 	const pending: Pending[] = [];
+	let budget = MAX_EXPANDED_BYTES;
 	let offset = 12;
 	for (let index = 0; index < count; index += 1) {
 		const start = offset;
@@ -298,6 +308,9 @@ export function readPack(
 			size += (byte & 0x7f) * 2 ** shift;
 			shift += 7;
 		}
+		budget -= size;
+		if (budget < 0)
+			throw new GitFormatError("expanded pack exceeds the byte limit");
 		if (typeCode === 6) {
 			byte = pack[offset] ?? 0;
 			offset += 1;
@@ -342,6 +355,8 @@ export function readPack(
 		if (offset > pack.length - hashLength)
 			throw new GitFormatError("packfile object overruns the trailer");
 	}
+	if (offset !== pack.length - hashLength)
+		throw new GitFormatError("trailing Git object data");
 	let remaining = pending;
 	while (remaining.length > 0) {
 		const next: Pending[] = [];
@@ -355,6 +370,9 @@ export function readPack(
 				continue;
 			}
 			const data = applyDelta(base.data, item.delta);
+			budget -= data.byteLength;
+			if (budget < 0)
+				throw new GitFormatError("expanded deltas exceed the byte limit");
 			const object: GitObject = {
 				oid: hashObject(format, base.type, data),
 				type: base.type,
@@ -396,6 +414,7 @@ export function parseCommit(data: Uint8Array): Commit {
 
 export type TreeEntry = Readonly<{ mode: string; name: string; oid: string }>;
 
+const pathDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 export function parseTree(
 	data: Uint8Array,
 	format: ObjectFormat,
@@ -410,7 +429,7 @@ export function parseTree(
 			throw new GitFormatError("corrupt tree object");
 		entries.push({
 			mode: decoder.decode(data.subarray(offset, space)),
-			name: decoder.decode(data.subarray(space + 1, nul)),
+			name: pathDecoder.decode(data.subarray(space + 1, nul)),
 			oid: Buffer.from(data.subarray(nul + 1, nul + 1 + hashLength)).toString(
 				"hex",
 			),
@@ -428,15 +447,36 @@ export function walkTree(
 	format: ObjectFormat,
 	prefix = "",
 ): readonly TreeFile[] {
-	const tree = objects.get(treeOid);
-	if (tree?.type !== "tree")
-		throw new GitFormatError(`tree ${treeOid} is missing from the pack`);
 	const files: TreeFile[] = [];
-	for (const entry of parseTree(tree.data, format)) {
-		const path = `${prefix}${entry.name}`;
-		if (entry.mode === "40000")
-			files.push(...walkTree(objects, entry.oid, format, `${path}/`));
-		else files.push({ path, mode: entry.mode, oid: entry.oid });
+	const stack = [{ treeOid, prefix, depth: 0 }];
+	let remaining = 100000;
+	while (stack.length) {
+		const job = stack.pop();
+		if (!job) break;
+		const tree = objects.get(job.treeOid);
+		if (tree?.type !== "tree" || job.depth > 64)
+			throw new GitFormatError("missing or deeply nested Git tree");
+		const names = new Set<string>();
+		for (const entry of parseTree(tree.data, format)) {
+			if (
+				--remaining < 0 ||
+				!entry.name ||
+				entry.name === "." ||
+				entry.name === ".." ||
+				/[\\/]/.test(entry.name) ||
+				names.has(entry.name)
+			)
+				throw new GitFormatError("ambiguous or oversized Git tree");
+			names.add(entry.name);
+			const path = job.prefix + entry.name;
+			if (entry.mode === "40000")
+				stack.push({
+					treeOid: entry.oid,
+					prefix: `${path}/`,
+					depth: job.depth + 1,
+				});
+			else files.push({ path, mode: entry.mode, oid: entry.oid });
+		}
 	}
 	return files;
 }

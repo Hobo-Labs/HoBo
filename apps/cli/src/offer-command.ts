@@ -5,9 +5,10 @@ import { loadBindleDefinition } from "@hobo/commands";
 import {
 	assertOfferIsSecretFree,
 	buildDeploymentOffer,
+	type OfferGuestLease,
 } from "@hobo/manifest-recipes";
 import { defaultHoboHome } from "./bare-metal-yard.js";
-import { isJsonNumber, isJsonString, type JsonObject } from "./json.js";
+import { isJsonString } from "./json.js";
 import {
 	buildRecipeContext,
 	compileTopology,
@@ -25,11 +26,13 @@ import {
 // providers, deadlines, custody and disclosures, and the compiler that
 // produces it performs no provider call.
 //
-//   hobo offer <recipe-id> [--now <ms>] [--home <dir>]
-//
 // The offer is signed so acceptance can be bound to it. The CLI signs with a
 // local key derived from the Station home rather than shipping an unsigned
 // offer: an unsigned proposal cannot be matched to the consent it produced.
+
+function isEpochMillis(value: string | true): value is string {
+	return isJsonString(value) && /^\d{1,15}$/u.test(value);
+}
 
 export interface OfferCommandDeps {
 	readonly runtime: YardRuntime;
@@ -57,6 +60,36 @@ function localOfferSigner(home: string) {
 				.digest("hex");
 		},
 	};
+}
+
+export function formatGuestOfferReview(leases: readonly OfferGuestLease[]) {
+	if (!leases.length) return [];
+	const localTime = new Intl.DateTimeFormat(undefined, {
+		dateStyle: "medium",
+		timeStyle: "long",
+	});
+	const cleanup = new Map([
+		["delete", "Cleanup policy deletes unclaimed resources."],
+		[
+			"retain-until-provider-expiry",
+			"The provider may retain resources until its own expiry.",
+		],
+		["transfer", "Retention requires a completed ownership transfer."],
+		["migrate", "Keeping data requires a completed migration."],
+	]);
+	return [
+		...leases.map((lease) => {
+			const claimBy = new Date(lease.claimByMs);
+			const deadline = Number.isFinite(claimBy.getTime())
+				? `${claimBy.toISOString()} (${localTime.format(claimBy)} local time)`
+				: "unavailable";
+			const disposition =
+				cleanup.get(lease.cleanupPolicy) ??
+				"Check the resource cleanup policy.";
+			return `${lease.yardId} claim deadline ${deadline}. ${disposition}`;
+		}),
+		"Provider expiry and charges after the trial require separate verification. Confirm renewed terms before continuing.",
+	];
 }
 
 export function createOfferCommand(deps: OfferCommandDeps): CommandModule {
@@ -92,9 +125,19 @@ export function createOfferCommand(deps: OfferCommandDeps): CommandModule {
 					: defaultHoboHome();
 			// `--at <ms>` pins the evaluation instant so an offer can be
 			// recompiled deterministically from a receipt.
-			// SAFETY: assertion required at this I/O or test boundary.
-			const atFlag = (flags as JsonObject).at;
-			const nowMs = isJsonNumber(atFlag) ? atFlag : now();
+			const atFlag = flags.subcommandOptions?.at;
+			if (atFlag !== undefined && !isEpochMillis(atFlag)) {
+				return {
+					ok: false,
+					status: "usage",
+					code: "HOBO_OFFER_USAGE",
+					message: "hobo offer --at takes epoch milliseconds",
+					remediation: [
+						"Pass --at as a whole number, such as --at 1767225600000.",
+					],
+				};
+			}
+			const nowMs = atFlag === undefined ? now() : Number(atFlag);
 
 			let recipe: SolutionRecipe;
 			try {
@@ -188,7 +231,10 @@ export function createOfferCommand(deps: OfferCommandDeps): CommandModule {
 				ok: true,
 				status: "offered",
 				code: "HOBO_OFFER_COMPILED",
-				message: `hobo offer ${recipe.id}: ${offer.claimSummary.actionCount} claim action(s) across ${offer.providers.length} provider(s)`,
+				message: [
+					`hobo offer ${recipe.id}: ${offer.claimSummary.actionCount} claim action(s) across ${offer.providers.length} provider(s)`,
+					...formatGuestOfferReview(offer.guestLeases),
+				].join("\n"),
 				data: { command: "offer", offer },
 			};
 		},

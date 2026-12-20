@@ -15,6 +15,12 @@
 
 import { isJsonString, type JsonObject, parseJsonValue } from "@hobo/core/json";
 import { isJsonObject } from "@hobo/core/json-value";
+import {
+	providerIssuedId,
+	type RevocationOutcome,
+	revocationUnknown,
+	revoked,
+} from "@hobo/core/revocation";
 import { SecretValue } from "@hobo/manifest-bindings";
 import { parseSecretRef } from "@hobo/secrets-locators";
 import {
@@ -102,7 +108,7 @@ function requireString(
 	key: string,
 	operation: string,
 ): string {
-	const value = body[key];
+	const value = Object.hasOwn(body, key) ? body[key] : undefined;
 	if (!isJsonString(value) || value.length === 0) {
 		throw new VercelProviderError(
 			"PROVIDER_CONTRACT_CHANGED",
@@ -281,18 +287,12 @@ export async function observeOrAdoptProject(
 	}
 }
 
-/**
- * `DELETE /v3/user/tokens/{tokenId}`.
- *
- * A 404 is success: a token that no longer exists cannot be used, and treating
- * it as an error is how revocation ends up retried forever.
- */
 export async function revokeSponsoringToken(
 	transport: VercelTransport,
 	credential: SponsoringCredential,
 	input: { readonly tokenId: string },
 	options: ApiCallOptions = {},
-): Promise<{ readonly tokenId: string; readonly alreadyGone: boolean }> {
+): Promise<RevocationOutcome> {
 	const operation = "revokeSponsoringToken";
 	const response = await transport.request(
 		authorizedRequest(
@@ -305,7 +305,9 @@ export async function revokeSponsoringToken(
 		),
 	);
 	if (response.status === 404) {
-		return { tokenId: input.tokenId, alreadyGone: true };
+		return revocationUnknown(
+			`Vercel answered 404 for token ${input.tokenId}; the token may belong to another credential`,
+		);
 	}
 	if (response.status !== 200) {
 		throw providerErrorForStatus(response.status, {
@@ -315,10 +317,12 @@ export async function revokeSponsoringToken(
 		});
 	}
 	const parsed = parseJsonBody(response.body, operation);
-	return {
-		tokenId: requireString(parsed, "tokenId", operation),
-		alreadyGone: false,
-	};
+	const tokenId = requireString(parsed, "tokenId", operation);
+	return tokenId === input.tokenId
+		? revoked(providerIssuedId(tokenId))
+		: revocationUnknown(
+				`Vercel confirmed token ${tokenId} when ${input.tokenId} was revoked`,
+			);
 }
 
 /**

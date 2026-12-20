@@ -8,7 +8,7 @@ import {
 	scoreBinding,
 	stationPrice,
 } from "../../../../../engine/model/price-port.mts";
-import { baselineProjection } from "../../../../economics/routing/model/check-simulation.mts";
+import { verifySimulation } from "../../../../economics/routing/model/check-simulation.mts";
 import { verifyPricedProjection } from "./priced-projection.mts";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
@@ -136,11 +136,28 @@ const endpoints =
 	script
 		.slice(0, script.indexOf("(check-sat)"))
 		.replace("QF_LIA", "QF_AUFLIA") + endpointTerms;
-strictEqual(check(endpoints), "sat\nunsat\nsat\nunsat\nsat\nsat\nsat");
+strictEqual(
+	check(endpoints),
+	"sat\nunsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nunsat\nsat",
+);
 for (const [from, to, index] of [
 	["(= pathId lookup)", "true", 1],
+	[
+		"(store previousRows pathId index)",
+		"(store previousRows lookup index)",
+		10,
+	],
+	["(>= (select previousRows pathId) 0)", "false", 10],
+	["(store previousRows pathId index)", "previousRows", 10],
 	["(ite found first index)", "index", 1],
-	["(+ (select lengths path) (- 1))", "0", 3],
+	["(bound position)", "(bound index)", 1],
+	["(or found hit)", "hit", 1],
+	["(ite seen (bound position) 0)", "(bound position)", 1],
+	["(lastHop (rowOf path))", "(lastHop path)", 3],
+	["(>= (rowOf path) 0)", "(> (rowOf path) 0)", 3],
+	["(> (select lengths row) 0)", "true", 3],
+	["(ite (existsPath path)", "(ite true", 3],
+	["(+ (select lengths row) (- 1))", "0", 3],
 	["(endpoint priorPath)", "(endpoint plannedPath)", 3],
 	["(endpoint plannedPath)", "(endpoint priorPath)", 3],
 	["(select bindings old)", "(select bindings next)", 3],
@@ -166,7 +183,19 @@ export function verifySubmission(decisions: string, targets: string) {
 		journal,
 		read("StationSubmission.smt2"),
 	].join("\n");
-	strictEqual(check(joined), "unsat\nsat\nsat\nsat\nsat\nsat");
+	strictEqual(
+		check(joined),
+		"unsat\nsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat",
+	);
+	for (const [from, to] of [
+		["(= r (rev s))", "true"],
+		["(= e (token s))", "true"],
+		["(= (journalPhase s) 2) (= r", "true (= r"],
+		["(> r (rev s))", "(>= r (rev s))"],
+		["(advance s false false revision now evidence false)", "s"],
+		["(ite observe t (journalStamp s))", "t"],
+	] as const)
+		strictEqual(check(joined.replace(from, to)).split("\n")[6], "sat", from);
 	for (const [from, to] of [
 		["(and propose delivered)", "propose"],
 		["(and ran acknowledged)", "ran"],
@@ -377,20 +406,23 @@ export function verifySubmission(decisions: string, targets: string) {
 	console.log(
 		"Optimal actor dispatch and compiled station replies agree on journal evidence, phase and settlement",
 	);
-	const paths =
-		endpointTerms.slice(0, endpointTerms.indexOf("(declare-const pathId")) +
-		endpointTerms
-			.slice(
-				endpointTerms.indexOf("(declare-const paths"),
-				endpointTerms.indexOf(
-					"(check-sat)",
-					endpointTerms.indexOf("(declare-const paths"),
-				),
-			)
-			.replaceAll(/\bcurrent\b/g, "hasExpected")
-			.replaceAll(/\btarget\b/g, "hasDestination")
-			.replaceAll(/\bexpected\b/g, "expectedKey")
-			.replaceAll(/\bnext\b/g, "selectedHop");
+	const section = (from: string, until: string) => {
+		const begin = endpointTerms.indexOf(from);
+		const end = endpointTerms.indexOf(until, begin);
+		ok(begin >= 0 && end > begin, from);
+		return endpointTerms.slice(begin, end);
+	};
+	const paths = [
+		section("(declare-const priorPath", "(declare-const pathId"),
+		section("(declare-const lengths", "(define-fun matches"),
+		section("(define-fun lastHop", "(define-fun bound"),
+		section("(declare-const rows", "(check-sat)"),
+	]
+		.join("\n")
+		.replaceAll(/\bcurrent\b/g, "hasExpected")
+		.replaceAll(/\btarget\b/g, "hasDestination")
+		.replaceAll(/\bexpected\b/g, "expectedKey")
+		.replaceAll(/\bnext\b/g, "selectedHop");
 	const command = targets.slice(
 		targets.indexOf("(declare-datatype Target"),
 		targets.indexOf("(define-fun bound "),
@@ -430,6 +462,7 @@ export function verifySubmission(decisions: string, targets: string) {
 	console.log(
 		"Actor submission preserves the prior and selected endpoint identities through the station decision",
 	);
+	const { baselineProjection, baselineRank } = verifySimulation();
 	const projection = baselineProjection
 		.slice(0, baselineProjection.indexOf("(check-sat)"))
 		.replace("(set-logic ALL)", "");
@@ -439,23 +472,39 @@ export function verifySubmission(decisions: string, targets: string) {
 			(m) => m[1],
 		),
 	);
-	const baseline = [
-		identities.slice(
-			0,
-			identities.indexOf(
-				"(push)",
-				identities.indexOf("(declare-const records"),
-			),
-		),
+	const routeContext = [
+		baselineRank,
 		projection.replace(/\b\w+\b/g, (x) =>
 			registers.has(x) ? `route_${x}` : x,
 		),
+	].join("\n");
+	const baseline = [
+		"(set-logic ALL)",
+		routeContext,
+		identities
+			.slice(
+				0,
+				identities.indexOf(
+					"(push)",
+					identities.indexOf("(declare-const records"),
+				),
+			)
+			.replace("(set-logic ALL)", "")
+			.replace(
+				"(declare-const rows (Array Int Int))",
+				`(declare-const otherRows (Array Int Int))
+(define-fun rows () (Array Int Int) (store otherRows (select route_ids route_pick) route_pick))`,
+			),
 		read("BaselineSubmission.smt2"),
 	].join("\n");
-	strictEqual(check(baseline), `unsat${"\nsat".repeat(5)}`);
-	verifyPricedProjection(priced, baseline, check);
+	strictEqual(check(baseline), `unsat${"\nsat".repeat(6)}`);
+	verifyPricedProjection(priced, baseline, routeContext, check);
 	for (const [from, to] of [
-		["(distinct (select route_ids route_pick) plannedPath)", "true"],
+		["(store otherRows (select route_ids route_pick) route_pick)", "otherRows"],
+		["(= actor_bestRank (encodeFirst route_pick stride rest))", "true"],
+		["(= actor_exact (* route_width stride))", "true"],
+		["(winningSlot actor_bestRank stride)", "0"],
+		["(select route_ids winningIndex)", "(select route_ids 0)"],
 		["(= served route_displayed)", "true"],
 		["(= routes route_routeCount)", "true"],
 		["(= requested route_demandKey)", "true"],

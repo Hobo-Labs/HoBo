@@ -10,6 +10,8 @@ import {
 	translator,
 } from "./routing-syntax.mts";
 
+import { stationWindow, ttlHistory } from "./station-arithmetic.mts";
+
 const phases = [
 	"Unregistered",
 	"Steady",
@@ -70,8 +72,6 @@ for (const [key, term] of Object.entries({
 	swapsInWindow: "count",
 }))
 	names.set(`event.${key}`, term);
-names.set("windowed.swapsInWindow", "count");
-names.set("nextWindow.swapsInWindow", "count");
 for (const [source, symbol] of Object.entries({
 	"state.policy": "policy",
 	"event.policy": "newPolicy",
@@ -84,6 +84,8 @@ for (const [source, symbol] of Object.entries({
 	names.set(source, symbol);
 	inputs.push(symbol);
 }
+names.set("windowed.swapsInWindow", "proposalReplay");
+names.set("nextWindow.swapsInWindow", "completionReplay");
 const emit = translator(names);
 
 function fields(obj: ts.Expression) {
@@ -337,6 +339,7 @@ ok(
 const header = [
 	"(set-logic QF_LIA)",
 	...inputs.map((x) => `(declare-const ${x} Int)`),
+	stationWindow,
 	"(assert (and (>= phase 0) (< phase 6)))",
 ].join("\n");
 function check(predicate: string) {
@@ -373,7 +376,8 @@ const replays = new Map<string, [string, string, Record<string, string>]>([
 				challenger: "to",
 				registeredTtlSeconds: "priorTtl",
 				proposedAtMs: "incomingProposal",
-				swapsInWindow: "count",
+				swapsInWindow:
+					"(ite (and opened (> incomingProposal (+ start span))) 0 swapsInWindow)",
 				flipWindowStartMs: "decayedStart",
 			},
 		],
@@ -400,7 +404,8 @@ const replays = new Map<string, [string, string, Record<string, string>]>([
 			"Steady",
 			{
 				incumbent: "incoming",
-				swapsInWindow: "count",
+				swapsInWindow:
+					"(ite (and opened (<= completed (+ start span))) (+ swapsInWindow 1) 1)",
 				flipWindowStartMs: "completedStart",
 				lastCompletedAtMs: "completed",
 				lastRollbackAtMs: "(- 1)",
@@ -511,15 +516,49 @@ for (const [name, fn] of view) {
 		ok(left && right, `${name}.${key}`);
 		equal.push(`(=> (not ${a.guard}) (= ${emit(left)} ${emit(right)}))`);
 	}
-	if (name === "BudgetMigrationProposed") {
+	let emitted = "true";
+	if (name === "BudgetMigrationProposed" || name === "CutoverCompleted") {
+		const proposal = name === "BudgetMigrationProposed";
+		const record = proposal ? "proposalRecord" : "completionRecord";
+		const replay = proposal ? "proposalReplay" : "completionReplay";
+		const expected = proposal ? "expectedProposal" : "expectedCompletion";
+		const clock = proposal ? "incomingProposal" : "completed";
+		emitted = `(and (= ${clock} commandTime) (= count ${record}))`;
+		const valid = `(and (= count ${expected}) (= ${replay} ${expected}))`;
+		const replayClock = `(= ${clock} commandTime)`;
 		strictEqual(
-			check(
-				`(and (not ${a.guard}) (distinct count swapsInWindow) (= count 0) (= swapsInWindow 1))`,
-			),
-			"sat",
+			check(`(and ${replayClock} (distinct ${replay} ${expected}))`),
+			"unsat",
+			name,
 		);
+		strictEqual(
+			check(`(and ${replayClock} (not ${a.guard}) (distinct count ${replay}))`),
+			"sat",
+			name,
+		);
+		equal.push(valid);
+		for (const example of [
+			"(and opened (= commandTime (+ start span)))",
+			"(and opened (= commandTime (+ start span 1)) (= swapsInWindow 2))",
+			"(and (not opened) (= swapsInWindow 0))",
+		])
+			strictEqual(
+				check(`(and ${emitted} (not ${a.guard}) ${example} ${valid})`),
+				"sat",
+				name,
+			);
+		for (const change of [
+			emitted.replace(record, "swapsInWindow"),
+			emitted.replace("commandTime", "(+ commandTime 1)"),
+			emitted.replace(record, `(+ ${record} 1)`),
+		])
+			strictEqual(
+				check(`(and ${change} (not ${a.guard}) (not ${valid}))`),
+				"sat",
+				name,
+			);
 	}
-	const mismatch = `(not (and ${equal.join(" ")}))`;
+	const mismatch = `(and ${emitted} (not (and ${equal.join(" ")})))`;
 	strictEqual(check(mismatch), "unsat", name);
 	strictEqual(
 		check(mismatch.replace(/(\(=> \(not .*?\) \(= \d+ )\d+\)/, "$1(- 1))")),
@@ -581,11 +620,7 @@ console.log(
 	"station fields preserve the six tagged schemas and all eight view projections",
 );
 
-export function verifyTtlHistory(
-	floor: string,
-	target: string,
-	blocked: string,
-) {
+function verifyTtlHistory(floor: string, target: string, blocked: string) {
 	const run = (input: string) =>
 		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:12"], {
 			input,
@@ -671,6 +706,7 @@ export function verifyTtlHistory(
 		"All eight station reducers preserve the TTL bound of 26 successful migrations per registration",
 	);
 }
+verifyTtlHistory(...ttlHistory);
 export function stationProjection(event: string) {
 	const fn = aggregate.get(event);
 	ok(fn, event);

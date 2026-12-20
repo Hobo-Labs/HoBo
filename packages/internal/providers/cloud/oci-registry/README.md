@@ -149,6 +149,8 @@ Blob GETs that a registry redirects to object storage are followed through a
 short HTTPS chain (at most three hops), only to hosts in the endpoint's
 `blobRedirectHosts`, and never with the registry credential. Manifest and
 referrers GETs follow the same chain when the registry redirects them.
+The captured redirect response copies its headers from entries, so every
+header name stays data.
 
 ## Tests
 
@@ -156,17 +158,33 @@ referrers GETs follow the same chain when the registry redirects them.
 fixture world is [`test/support/fake-registry.ts`](test/support/fake-registry.ts),
 and every request the realizer emits is declared by the distribution pact
 [`contracts/provider-oci-registry-distribution.pact.json`](contracts/provider-oci-registry-distribution.pact.json).
+That pact is hand-authored from the
+[OCI distribution spec](https://github.com/opencontainers/distribution-spec/blob/main/spec.md).
+No provider has verified this pact. `test/byte-transport.test.ts` replays it
+through `pactBackedTransport`: a manifest read whose recorded body carries a
+non-ASCII annotation, a manifest PUT and a blob upload completion. Every world
+ends with no unmatched call and no fidelity violation, and a manifest read
+without the recorded `Accept` header is reported as a header mismatch. The
+byte-transport tests that need a binary response body keep an inline
+recording `fetch`, because a pact body is text and cannot carry those bytes.
 
 The suites cover:
 
-- the shared resolver conformance kit;
-- CUE vetting with the pinned `cue` v0.18.0;
+- the shared resolver conformance kit, which `test/contract.test.ts` imports
+  from `@hobo/testing-conformance/cloud`: a workspace development dependency of
+  this package alone, which turbo builds before these tests;
+- CUE vetting with the pinned `cue` v0.18.0 from `cueBinary()` in
+  `@hobo/repo-root`, which fails when it is missing;
 - the I14 coverage document and the traffic profile.
 
-The live lane observes a real registry image by digest. It runs only when
-`HOBO_OCI_LIVE_HOST`, `_REPOSITORY`, `_DIGEST`, `_REALM`, `_USERNAME` and
-`_PASSWORD` are set. Otherwise it is reported as skipped, with the variables
-named in the test title.
+The live lane observes a real registry image by digest. It is
+`apps/cli/test/live-oci-registry.test.ts` in `@hobo/cli`, because it reads the
+registry password as `owner://OCI_REGISTRY_PASSWORD` through the owner store
+session and never from the environment. It runs only once HoBo MCP's
+`choose_secret_store` has established that session and `HOBO_OCI_LIVE_HOST`,
+`_REPOSITORY`, `_DIGEST`, `_REALM` and `_USERNAME` name the image. Otherwise it
+is reported as skipped, with the entry and the variables named in the test
+title.
 
 ## Architecture evidence
 

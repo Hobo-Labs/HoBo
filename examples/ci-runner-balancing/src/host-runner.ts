@@ -18,6 +18,7 @@ export interface RunnerAsset {
 	architecture: string;
 	download_url: string;
 	filename: string;
+	sha256_checksum: string;
 }
 
 /** Map a Node platform/arch pair onto GitHub's runner download matrix. */
@@ -38,7 +39,6 @@ export function pickRunnerAsset(
 
 export interface RunnerConfig {
 	repoUrl: string;
-	token: string;
 	name: string;
 	labels: readonly string[];
 }
@@ -51,13 +51,21 @@ export function runnerConfigArgs(config: RunnerConfig): string[] {
 		"--disableupdate",
 		"--url",
 		config.repoUrl,
-		"--token",
-		config.token,
 		"--name",
 		config.name,
 		"--labels",
 		config.labels.join(","),
 	];
+}
+
+export interface RunnerConfigEnvironment {
+	readonly ACTIONS_RUNNER_INPUT_TOKEN: string;
+}
+
+export function runnerConfigEnvironment(
+	registrationToken: string,
+): RunnerConfigEnvironment {
+	return { ACTIONS_RUNNER_INPUT_TOKEN: registrationToken };
 }
 
 export interface DrainState {

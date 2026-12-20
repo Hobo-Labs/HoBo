@@ -13,6 +13,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./preflight": {
+			"types": "./dist/preflight.d.ts",
+			"default": "./dist/preflight.js"
+		},
 		"./turbo-ci": {
 			"types": "./dist/turbo-ci.d.ts",
 			"default": "./dist/turbo-ci.js"
@@ -47,23 +51,25 @@
 		"@hobo-labs/platform-sdk": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/bindles": "workspace:*",
 		"@hobo/camps": "workspace:*",
+		"@hobo/data-node-sqlite": "workspace:*",
+		"@hobo/economics-backend-routing": "workspace:*",
 		"@hobo/economics-pricing": "workspace:*",
 		"@hobo/iac-alchemy": "workspace:*",
 		"@hobo/manifest-provider": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/runners-agent37": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/testing-core": "workspace:*",
 		"@hobo/yards": "workspace:*",
 		"@types/node": "^24.13.2",
 		"alchemy": "2.0.0-beta.88",
 		"effect": "4.2.1",
 		"esbuild": "0.28.2",
+		"fast-check": "^4.3.0",
 		"jose": "6.2.4",
-		"ws": "8.23.2",
-		"@hobo/data-node-sqlite": "workspace:*",
-		"@hobo/economics-backend-routing": "workspace:*"
+		"ws": "8.23.2"
 	},
 	"scripts": {
 		"build": "node --import ../../scripts/lib/ts-loader.mts scripts/generate-assets.mts && node --import ../../scripts/lib/ts-loader.mts scripts/generate-proxy-bundle.mts && node --import ../../scripts/lib/ts-loader.mts scripts/generate-offers.mts && tsrs -p tsconfig.json",

@@ -1,21 +1,23 @@
 ---
-import { createHash } from "node:crypto";
 import ExamplesGuide from "../../components/ExamplesGuide.astro";
 import Base from "../../layouts/Base.astro";
-import { loadExamplesCatalog } from "../../lib/examples/catalog";
-import { buildBrowserStationGuestSource } from "../../lib/examples/runtime/guest-source";
+import { type ExecutionEvidence, executionEvidenceLabel } from "../../lib/examples/execution-evidence";
 
-const source = buildBrowserStationGuestSource(await loadExamplesCatalog());
-const sourceDigest = `sha256:${createHash("sha256").update(source).digest("hex")}`;
+const browserTrial = { mode: "browser", availability: "available" } satisfies ExecutionEvidence;
 ---
 
 <Base
 	localFont
 	title="Examples — See HoBo in action"
-	description="Publish a to-do list, send tests to GitHub Actions, route a question to a model or run code in a sandbox with HoBo."
+	description="Explore an app you can host on your own computer or try a browser example without an account."
 >
 
-	<ExamplesGuide sourceDigest={sourceDigest} />
+	<p class="container" data-execution-mode={browserTrial.mode} data-availability={browserTrial.availability}>
+		<strong>{executionEvidenceLabel(browserTrial, Date.now())}</strong> for supported browser trials.
+		A deployment plan describes the proposed destination and configuration. An active deployment starts after the selected host applies it.{" "}
+		<a href={`${import.meta.env.BASE_URL}/guide/status/`}>Check provider readiness</a>.
+	</p>
+	<ExamplesGuide />
 
 	<details class="ex-advanced" id="console">
 		<summary>Developer console <span>Deploy to connected providers, view code and inspect logs</span></summary>
@@ -34,8 +36,8 @@ const sourceDigest = `sha256:${createHash("sha256").update(source).digest("hex")
 				<section class="ex-board" aria-labelledby="board-pool" data-board="pool">
 					<h2 id="board-pool"><span class="ex-board-num" aria-hidden="true">1</span> Pool</h2>
 					<p class="ex-board-lead">
-						Pick yards and stamp stations. Code shows every yard in the
-						deploy plan — the station bootstrap you type and run.
+						Choose the hosting providers (Yards) for your Station.
+						The Code tab shows how to create the Station.
 						<code class="ex-mono" data-station-id>station:browser:…</code>
 					</p>
 
@@ -125,7 +127,7 @@ const sourceDigest = `sha256:${createHash("sha256").update(source).digest("hex")
 
 				<section class="ex-board" aria-labelledby="board-ship" data-board="ship" data-locked="true">
 					<h2 id="board-ship"><span class="ex-board-num" aria-hidden="true">2</span> Ship</h2>
-					<p class="ex-board-lead">Pick one catalog app Bindle and ship it to pooled stations.</p>
+					<p class="ex-board-lead">Choose an application Bindle and deploy it through your Station.</p>
 
 					<div class="ex-ship-gate" data-ship-gate>
 						<p class="ex-empty-stamp" aria-hidden="true">1 → 2</p>
@@ -238,10 +240,9 @@ const sourceDigest = `sha256:${createHash("sha256").update(source).digest("hex")
 
 	</details>
 	<script>
-		import { bootExamplesConsole, connectBrowserTrials } from "../../lib/examples/controller.ts";
+		import { bootExamplesConsole } from "../../lib/examples/controller.ts";
 		import {guideElement} from "../../lib/examples/guide-element";
 
-		connectBrowserTrials(guideElement<HTMLElement>(document, "[data-browser-trials]"));
 		const panel = guideElement<HTMLDetailsElement>(document,"#console");
 		const startConsole = bootExamplesConsole;
 		function showError(error: Error) {

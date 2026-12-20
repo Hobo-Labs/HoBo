@@ -42,7 +42,7 @@ function defaultExec(command: string, args: readonly string[]): string {
 
 function dockerImageExists(ref: string): boolean {
 	return (
-		spawnSync("docker", ["image", "inspect", ref], {
+		spawnSync("docker", ["image", "inspect", "--", ref], {
 			cwd: root,
 			stdio: "ignore",
 		}).status === 0

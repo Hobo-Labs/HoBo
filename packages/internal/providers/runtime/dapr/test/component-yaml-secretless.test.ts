@@ -48,6 +48,21 @@ const spec = <Overrides extends object>(overrides?: Overrides) =>
 		...overrides,
 	});
 
+describe("metadata keys", () => {
+	it("keeps a __proto__ metadata key as data", () => {
+		const parsed = parseDaprComponentSpec({
+			name: "pubsub",
+			type: "pubsub.kafka",
+			metadata: JSON.parse('{"__proto__":"x","brokers":"fromBinding:kafka"}'),
+		});
+		expect(Object.entries(parsed.metadata)).toEqual([
+			["__proto__", "x"],
+			["brokers", "fromBinding:kafka"],
+		]);
+		expect(Object.getPrototypeOf(parsed.metadata)).toBe(Object.prototype);
+	});
+});
+
 describe("credentials the spec refuses", () => {
 	for (const key of [
 		"password",
@@ -201,15 +216,15 @@ describe("generating the CR", () => {
 
 	it("emits the component's name and type", () => {
 		const yaml = generateDaprComponentYaml(spec()).body;
-		expect(yaml).toContain("name: pubsub");
-		expect(yaml).toContain("type: pubsub.kafka");
+		expect(yaml).toContain('name: "pubsub"');
+		expect(yaml).toContain('type: "pubsub.kafka"');
 	});
 
 	it("emits each metadata entry as a quoted name/value pair", () => {
 		// Quoted because a binding ref contains a colon, which is YAML's
 		// key/value separator — unquoted it would parse as a nested map.
 		expect(generateDaprComponentYaml(spec()).body).toContain(
-			'- name: brokers\n      value: "fromBinding:kafka"',
+			'- name: "brokers"\n      value: "fromBinding:kafka"',
 		);
 	});
 
@@ -230,7 +245,22 @@ describe("generating the CR", () => {
 	it("emits each scope as a list item when there are some", () => {
 		expect(
 			generateDaprComponentYaml(spec({ scopes: ["app-a", "app-b"] })).body,
-		).toContain("scopes:\n  - app-a\n  - app-b");
+		).toContain('scopes:\n  - "app-a"\n  - "app-b"');
+	});
+
+	it("keeps hostile metadata and scopes inside their scalars", () => {
+		const body = generateDaprComponentYaml(
+			spec({
+				metadata: { brokers: 'x"\n    - name: password\n      value: "p' },
+				scopes: ["app-a\nkind: Secret"],
+			}),
+		).body;
+		expect(body).not.toMatch(/^\s*- name: password$/mu);
+		expect(body).not.toMatch(/^kind: Secret$/mu);
+		expect(body.split("\n")).toHaveLength(
+			generateDaprComponentYaml(spec({ scopes: ["app-a"] })).body.split("\n")
+				.length,
+		);
 	});
 
 	it("ends with exactly one newline", () => {

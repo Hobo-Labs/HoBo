@@ -1,13 +1,6 @@
-import "./compose.mts";
-import "./check-parser.mts";
-import "./check-simulation.mts";
-import "./expansion.mts";
-import "./compiler.mts";
-import "./frontier.mts";
-import "./induct.mts";
 import { deepStrictEqual, match, ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-
+import { compareInstants, instant } from "@hobo/core/order";
 import { type Check, compile } from "../dist/compile.js";
 import type { RoutePlan } from "../dist/index.js";
 import {
@@ -19,7 +12,15 @@ import {
 } from "../dist/index.js";
 import { evaluate, interpret } from "../dist/program.js";
 import { Tape } from "../dist/tape.js";
-import { semantics } from "./instructions.mts";
+import { verifyNetworkParser } from "./check-parser.mts";
+import { verifySimulation } from "./check-simulation.mts";
+import { verifyCompiler } from "./compiler.mts";
+import { verifyComposition } from "./compose.mts";
+import { verifyExpansion } from "./expansion.mts";
+import { verifyFrontier } from "./frontier.mts";
+import { indexRows } from "./index-rows.mts";
+import { verifyRegisters } from "./induct.mts";
+import { semantics, verifyInstructions } from "./instructions.mts";
 
 const sum = (terms: string[]) => `(+ 0 ${terms.join(" ")})`;
 const and = (terms: string[]) => `(and true ${terms.join(" ")})`;
@@ -28,6 +29,14 @@ const when = (condition: string, value: string | number) =>
 	`(ite ${condition} ${value} 0)`;
 
 export function verify(input: Network, supplied?: ReturnType<typeof route>) {
+	verifyInstructions();
+	verifyRegisters();
+	verifyFrontier();
+	verifyCompiler();
+	verifyExpansion();
+	verifyComposition();
+	verifySimulation();
+	verifyNetworkParser();
 	const n = parseNetwork(input);
 	const report = supplied === undefined ? route(n) : supplied;
 	const checks = certifyReport(n, report);
@@ -42,7 +51,11 @@ export function verify(input: Network, supplied?: ReturnType<typeof route>) {
 function certifyReport(n: Network, report: ReturnType<typeof route>) {
 	const model = compile(n);
 	const stale = n.resources
-		.filter((r) => r.observedAt > n.now || r.observedAt + n.maxAge < n.now)
+		.filter(
+			(r) =>
+				compareInstants(instant(r.observedAt), instant(n.now)) > 0 ||
+				compareInstants(instant(r.observedAt + n.maxAge), instant(n.now)) < 0,
+		)
 		.map((r) => r.id);
 	deepStrictEqual(model.stale, stale);
 	if (stale.length) {
@@ -78,7 +91,11 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 		return id;
 	}
 	const guard: string[] = [];
-	const active = new Map(n.resources.map((r) => [r.id, [] as string[]]));
+	const active = indexRows(
+		n.resources,
+		(r) => r.id,
+		(): string[] => [],
+	);
 	const baseline = new Map<string, string>();
 	const events = n.events.map((event, k) => {
 		const serve = event.required ? "true" : `(= ${variable(2)} 1)`;
@@ -136,8 +153,10 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 			});
 			return paths;
 		});
-		const load = new Map(
-			n.resources.map((r) => {
+		const load = indexRows(
+			n.resources,
+			(r) => r.id,
+			(r) => {
 				const amount = define(
 					sum(
 						selections.map((s) =>
@@ -154,8 +173,8 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 				guard.push(
 					`(<= ${amount} ${(BigInt(r.capacity) * BigInt(event.capacityBps ?? 10000)) / 10000n})`,
 				);
-				return [r.id, amount];
-			}),
+				return amount;
+			},
 		);
 		const delays = selections.map((s) => {
 			const latency = define(

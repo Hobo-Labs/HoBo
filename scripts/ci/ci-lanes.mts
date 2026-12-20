@@ -18,7 +18,7 @@ import {
 	onlyRootVerificationScripts,
 	type ReadRootFile,
 } from "./affected-lanes.mts";
-import { diskTree, reach } from "./job-scope.mts";
+import { diskTree, reach, type Tree } from "./job-scope.mts";
 
 export type LaneNeeds = Readonly<{
 	install: boolean;
@@ -118,11 +118,22 @@ export function globToRegExp(glob: string): RegExp {
 	return new RegExp(`^${out}$`, "u");
 }
 
+const compiledGlobs = new Map<string, RegExp>();
+
+function compiledGlob(glob: string): RegExp {
+	let pattern = compiledGlobs.get(glob);
+	if (!pattern) {
+		pattern = globToRegExp(glob);
+		compiledGlobs.set(glob, pattern);
+	}
+	return pattern;
+}
+
 export function matchesAny(file: string, globs: readonly string[]): boolean {
 	let matched = false;
 	for (const glob of globs) {
 		const negated = glob.startsWith("!");
-		if (globToRegExp(negated ? glob.slice(1) : glob).test(file))
+		if (compiledGlob(negated ? glob.slice(1) : glob).test(file))
 			matched = !negated;
 	}
 	return matched;
@@ -277,7 +288,7 @@ export function shellScope(dir: string, env: NodeJS.ProcessEnv): ScopeRunner {
 			return { needed: false, reason: "the successful PR tested this tree" };
 		const script = join(dir, `${lane.id}.scope.sh`);
 		if (!existsSync(script)) return { needed: true, reason: "no scope script" };
-		const result = spawnSync("bash", [script], {
+		const result = spawnSync("bash", ["--", script], {
 			encoding: "utf8",
 			env: { ...laneBaseEnv(scopeEnv, lane), LANE_ID: lane.id },
 			timeout: 120_000,
@@ -336,12 +347,12 @@ export function mergePermissions(
 ): Privilege | undefined {
 	if (privileges.length === 0) return undefined;
 	const rank = (v: string) => (v === "write" ? 2 : v === "read" ? 1 : 0);
-	const permissions: Record<string, string> = {};
+	const permissions = new Map<string, string>();
 	for (const privilege of privileges)
 		for (const [scope, level] of Object.entries(privilege.permissions))
-			if (rank(level) > rank(permissions[scope] ?? "none"))
-				permissions[scope] = level;
-	return { permissions };
+			if (rank(level) > rank(permissions.get(scope) ?? "none"))
+				permissions.set(scope, level);
+	return { permissions: Object.fromEntries(permissions) };
 }
 
 function jobTools(runs: readonly LaneRun[]): string {
@@ -433,6 +444,7 @@ export function unrelatedCliInputs(
 	lane: Lane,
 	paths: readonly string[],
 	previousManifest?: (file: string) => string,
+	readTree: () => Tree = diskTree,
 ): boolean {
 	if (
 		![
@@ -473,7 +485,7 @@ export function unrelatedCliInputs(
 			}
 			if (JSON.stringify(previous) !== JSON.stringify(current)) return false;
 		}
-		const tree = diskTree();
+		const tree = readTree();
 		const script = readFileSync(join(LANE_DIR, `${lane.id}.sh`), "utf8");
 		const filters = [...script.matchAll(/--filter(?:=|\s+)(\S+)/gu)];
 		if (filters.length !== script.split("--filter").length - 1) return false;
@@ -507,7 +519,7 @@ export function unrelatedCliInputs(
 		)
 			return false;
 		return matches.every((path) => {
-			const owner = tree.workspaces.find((w) => path.startsWith(w.dir + "/"));
+			const owner = tree.workspaces.find((w) => path.startsWith(`${w.dir}/`));
 			return (
 				tree.isFile(path) && owner !== undefined && !graph.dirs.has(owner.dir)
 			);
@@ -609,8 +621,11 @@ export function plan(input: PlanInput): Plan {
 		input.changed &&
 		selected.some(({ lane }) => lane.id === "workspace-tests")
 	) {
+		let tree: Tree | undefined;
+		const readTree = () => (tree ??= diskTree());
 		for (const lane of new Set(selected.map((run) => run.lane))) {
-			if (unrelatedCliInputs(lane, input.changed)) covered.add(lane.id);
+			if (unrelatedCliInputs(lane, input.changed, undefined, readTree))
+				covered.add(lane.id);
 		}
 	}
 	if (
@@ -716,7 +731,7 @@ export function changedFiles(base: string): string[] | null {
 	if (!/^[0-9a-f]{40}$/u.test(base)) return null;
 	const trees = spawnSync(
 		"git",
-		["rev-parse", "--verify", `${base}^{commit}`],
+		["rev-parse", "--verify", "--end-of-options", `${base}^{commit}`],
 		{
 			encoding: "utf8",
 		},
@@ -730,6 +745,7 @@ export function changedFiles(base: string): string[] | null {
 			"--no-renames",
 			"--ignore-submodules=none",
 			"-z",
+			"--end-of-options",
 			base,
 			"HEAD",
 		],
@@ -949,7 +965,7 @@ function runOne(
 	}
 	const started = Date.now();
 	return new Promise((resolve) => {
-		const child = spawn("bash", [join(dir, `${laneId}.sh`)], {
+		const child = spawn("bash", ["--", join(dir, `${laneId}.sh`)], {
 			env,
 			stdio: ["ignore", "pipe", "pipe", onPassed ? "pipe" : "ignore"],
 		});

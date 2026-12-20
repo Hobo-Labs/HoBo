@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-type Lease = { sequence: number; token: number; expires: number };
+type Lease = Readonly<{
+	sequence: number;
+	fenceToken: number;
+	expires: number;
+}>;
 type Group = {
 	status: "pending" | "acked" | "dead";
 	attempts: number;
-	leases: Lease[];
+	leases: readonly Lease[];
 };
 type State = {
 	time: number;
@@ -76,8 +80,13 @@ const live = (state: State, group: Group) =>
 	group.leases.filter((lease) => lease.expires > state.time);
 
 function step(input: State, action: Action, mutation?: Mutation): State {
-	const state = structuredClone(input);
-	state.last = "other";
+	const state: State = {
+		...input,
+		last: "other",
+		groups: [{ ...input.groups[0] }, { ...input.groups[1] }],
+		dlqWrites: [...input.dlqWrites],
+		deadCommitted: [...input.deadCommitted],
+	};
 	const a = state.groups[0];
 	const b = state.groups[1];
 	if (action === "tick" && state.time < 3) {
@@ -98,7 +107,7 @@ function step(input: State, action: Action, mutation?: Mutation): State {
 			group.attempts++;
 			const lease = {
 				sequence: state.sequence,
-				token:
+				fenceToken:
 					mutation === "reuse-lease-without-sequence"
 						? group.attempts
 						: state.sequence * 10 + group.attempts,
@@ -119,12 +128,15 @@ function step(input: State, action: Action, mutation?: Mutation): State {
 		if (lease !== undefined && group.status === "pending") {
 			const valid = live(state, group).some(
 				(current) =>
-					current.sequence === lease.sequence && current.token === lease.token,
+					current.sequence === lease.sequence &&
+					current.fenceToken === lease.fenceToken,
 			);
 			const forged =
 				mutation === "stale-ack" ||
 				(mutation === "reuse-lease-without-sequence" &&
-					live(state, group).some((current) => current.token === lease.token));
+					live(state, group).some(
+						(current) => current.fenceToken === lease.fenceToken,
+					));
 			if (valid || forged) {
 				if (!valid) state.staleMutation = true;
 				group.status = "acked";

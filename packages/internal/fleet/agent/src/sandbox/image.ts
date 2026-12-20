@@ -6,11 +6,14 @@ import {
 	lstatSync,
 	mkdirSync,
 	readdirSync,
+	realpathSync,
 	renameSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { PathEscapeError, resolveInside } from "@hobo/core/contained-path";
 
 export type ImageStore = Readonly<{
 	rootfs(image: string): Promise<string>;
@@ -80,10 +83,12 @@ export function hostArchitecture(): string {
 }
 
 export function untar(archive: string, dir: string): Promise<void> {
+	const archivePath = resolve(archive);
+	const target = resolve(dir);
 	return new Promise((resolve, reject) => {
 		const child = spawn(
 			"tar",
-			["-x", "-f", archive, "-C", dir, "--no-same-permissions"],
+			["-x", "-f", archivePath, "-C", target, "--no-same-permissions"],
 			{
 				stdio: ["ignore", "ignore", "pipe"],
 			},
@@ -101,11 +106,18 @@ export function untar(archive: string, dir: string): Promise<void> {
 	});
 }
 
+function whiteoutTarget(dir: string, whiteout: string): string {
+	const target = resolveInside(dir, whiteout.slice(".wh.".length));
+	if (target === resolve(dir))
+		throw new PathEscapeError(dir, whiteout, "parent-segment");
+	return target;
+}
+
 export function applyWhiteouts(dir: string): void {
 	for (const name of readdirSync(dir)) {
 		if (name === ".wh..wh..opq") rmSync(join(dir, name), { force: true });
 		else if (name.startsWith(".wh.")) {
-			rmSync(join(dir, name.slice(4)), { recursive: true, force: true });
+			rmSync(whiteoutTarget(dir, name), { recursive: true, force: true });
 			rmSync(join(dir, name), { force: true });
 		}
 	}
@@ -129,9 +141,47 @@ export function shiftOwners(
 			shiftOwners(join(path, entry), shift, seen);
 }
 
-async function opaqueDirectories(archive: string): Promise<readonly string[]> {
+export type LayerMember = Readonly<{
+	name: string;
+	hardlinkTarget: string | undefined;
+}>;
+
+const VERBOSE_LISTING = /^(\S)\S*\s+\S+\s+\S+\s+\S+\s+\S+\s(.*)$/u;
+
+export function parseLayerListing(listing: string): readonly LayerMember[] {
+	return listing
+		.split("\n")
+		.filter((line) => line !== "")
+		.map((line) => {
+			const match = VERBOSE_LISTING.exec(line);
+			if (match === null)
+				throw new Error(
+					`tar listing line ${JSON.stringify(line)} is not recognised`,
+				);
+			const [, type, rest = ""] = match;
+			if (type === "h") {
+				const at = rest.indexOf(" link to ");
+				if (at < 0)
+					throw new Error(
+						`tar hardlink line ${JSON.stringify(line)} has no target`,
+					);
+				return {
+					name: rest.slice(0, at),
+					hardlinkTarget: rest.slice(at + " link to ".length),
+				};
+			}
+			const arrow = type === "l" ? rest.indexOf(" -> ") : -1;
+			return {
+				name: arrow < 0 ? rest : rest.slice(0, arrow),
+				hardlinkTarget: undefined,
+			};
+		});
+}
+
+async function layerMembers(archive: string): Promise<readonly LayerMember[]> {
+	const archivePath = resolve(archive);
 	const listing = await new Promise<string>((resolve, reject) => {
-		const child = spawn("tar", ["-t", "-f", archive], {
+		const child = spawn("tar", ["-t", "-v", "-f", archivePath], {
 			stdio: ["ignore", "pipe", "ignore"],
 		});
 		let out = "";
@@ -141,10 +191,38 @@ async function opaqueDirectories(archive: string): Promise<readonly string[]> {
 		child.on("error", reject);
 		child.on("close", () => resolve(out));
 	});
-	return listing
-		.split("\n")
-		.filter((line) => line.endsWith(".wh..wh..opq"))
-		.map((line) => line.slice(0, -".wh..wh..opq".length));
+	return parseLayerListing(listing);
+}
+
+function existingDirectory(path: string): string | undefined {
+	try {
+		const real = realpathSync(path);
+		return statSync(real).isDirectory() ? real : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+export function prepareLayer(
+	unpacked: string,
+	members: readonly LayerMember[],
+): void {
+	const opaque: string[] = [];
+	for (const member of members) {
+		const path = resolveInside(
+			unpacked,
+			member.name,
+			member.hardlinkTarget === undefined
+				? undefined
+				: { kind: "hardlink", target: member.hardlinkTarget },
+		);
+		if (basename(path) !== ".wh..wh..opq") continue;
+		const dir = existingDirectory(dirname(path));
+		if (dir !== undefined) opaque.push(dir);
+	}
+	for (const dir of opaque)
+		for (const entry of readdirSync(dir))
+			rmSync(join(dir, entry), { recursive: true, force: true });
 }
 
 const RATE_LIMITED = 429;
@@ -296,12 +374,7 @@ export function createRegistryImageStore(
 					throw new Error(`layer ${layer.digest} failed its digest check`);
 				const archive = join(work, `layer-${index}`);
 				writeFileSync(archive, bytes);
-				for (const opaque of await opaqueDirectories(archive)) {
-					const dir = join(unpacked, opaque);
-					if (existsSync(dir))
-						for (const entry of readdirSync(dir))
-							rmSync(join(dir, entry), { recursive: true, force: true });
-				}
+				prepareLayer(unpacked, await layerMembers(archive));
 				await extract(archive, unpacked);
 				applyWhiteouts(unpacked);
 				rmSync(archive, { force: true });

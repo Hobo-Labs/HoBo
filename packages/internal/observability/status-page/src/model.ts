@@ -1,3 +1,12 @@
+import {
+	compareCodeUnits,
+	compareKeyTuples,
+	type Instant,
+	instant,
+	type KeySegment,
+	keyTuple,
+	type Ordering,
+} from "@hobo/core/order";
 import type { ComponentRow, StatusPageRow } from "./projection.js";
 import type { Mutable } from "./types.js";
 import {
@@ -41,10 +50,62 @@ export const INDICATOR_DESCRIPTIONS = {
 	unknown: "Status delayed / unknown",
 } as const;
 
+function timestampInstant(timestamp: string): Instant | undefined {
+	const milliseconds = Date.parse(timestamp);
+	return Number.isNaN(milliseconds) ? undefined : instant(milliseconds);
+}
+
+function oldestFirstSegments(timestamp: string): readonly KeySegment[] {
+	const at = timestampInstant(timestamp);
+	return at === undefined ? [1, 0, timestamp] : [0, at, timestamp];
+}
+
+function newestFirstSegments(timestamp: string): readonly KeySegment[] {
+	const at = timestampInstant(timestamp);
+	return at === undefined ? [1, 0, timestamp] : [0, -at, timestamp];
+}
+
+export function compareIncidentsByNewestOpened(
+	a: IncidentRecord,
+	b: IncidentRecord,
+): Ordering {
+	return compareKeyTuples(
+		keyTuple(...newestFirstSegments(a.openedAt), a.id),
+		keyTuple(...newestFirstSegments(b.openedAt), b.id),
+	);
+}
+
+export function compareIncidentsByNewestClosed(
+	a: IncidentRecord,
+	b: IncidentRecord,
+): Ordering {
+	return compareKeyTuples(
+		keyTuple(...newestFirstSegments(a.resolvedAt ?? a.updatedAt), a.id),
+		keyTuple(...newestFirstSegments(b.resolvedAt ?? b.updatedAt), b.id),
+	);
+}
+
+export function compareMaintenancesByWindowStart(
+	a: MaintenanceRecord,
+	b: MaintenanceRecord,
+): Ordering {
+	return compareKeyTuples(
+		keyTuple(...oldestFirstSegments(a.windowStart), a.id),
+		keyTuple(...oldestFirstSegments(b.windowStart), b.id),
+	);
+}
+
+function nonnegativeSafeInteger(value: number, name: string): number {
+	if (!Number.isSafeInteger(value) || value < 0) {
+		throw new RangeError(`${name} must be a nonnegative safe integer`);
+	}
+	return value;
+}
+
 function activeIncidentsFor(row: StatusPageRow): readonly IncidentRecord[] {
 	return Object.values(row.incidents)
 		.filter((incident) => incident.state !== "resolved")
-		.sort((a, b) => b.openedAt.localeCompare(a.openedAt));
+		.sort(compareIncidentsByNewestOpened);
 }
 
 function maintenanceActiveAt(
@@ -66,7 +127,7 @@ function historyOf(
 	if (!component) return Object.freeze([]);
 	return Object.freeze(
 		Object.entries(component.history)
-			.sort(([a], [b]) => a.localeCompare(b))
+			.sort(([a], [b]) => compareCodeUnits(a, b))
 			.map(([date, entry]) =>
 				Object.freeze({ date, worst: entry.worst, samples: entry.samples }),
 			),
@@ -122,14 +183,14 @@ export function toStatusPageModel(
 			"toStatusPageModel requires an ISO evaluatedAt timestamp",
 		);
 	}
-	const budgetMs = options.freshnessBudgetMs ?? DEFAULT_FRESHNESS_BUDGET_MS;
-	if (!Number.isSafeInteger(budgetMs) || budgetMs < 0) {
-		throw new RangeError(
-			"freshnessBudgetMs must be a nonnegative safe integer",
-		);
-	}
-	const recentWindowMs =
-		options.recentIncidentWindowMs ?? DEFAULT_RECENT_INCIDENT_WINDOW_MS;
+	const budgetMs = nonnegativeSafeInteger(
+		options.freshnessBudgetMs ?? DEFAULT_FRESHNESS_BUDGET_MS,
+		"freshnessBudgetMs",
+	);
+	const recentWindowMs = nonnegativeSafeInteger(
+		options.recentIncidentWindowMs ?? DEFAULT_RECENT_INCIDENT_WINDOW_MS,
+		"recentIncidentWindowMs",
+	);
 	const declared = new Map<string, ComponentSpec>(
 		(options.declaredComponents ?? []).map((spec) => [spec.id, spec]),
 	);
@@ -148,8 +209,8 @@ export function toStatusPageModel(
 		}
 	}
 
-	const maintenances = Object.values(row?.maintenances ?? {}).sort((a, b) =>
-		a.windowStart.localeCompare(b.windowStart),
+	const maintenances = Object.values(row?.maintenances ?? {}).sort(
+		compareMaintenancesByWindowStart,
 	);
 	const maintenanceOverlay = new Set<string>();
 	for (const maintenance of maintenances) {
@@ -221,9 +282,7 @@ export function toStatusPageModel(
 				incident.resolvedAt !== undefined &&
 				evaluatedAtMs - Date.parse(incident.resolvedAt) <= recentWindowMs,
 		)
-		.sort((a, b) =>
-			(b.resolvedAt ?? b.updatedAt).localeCompare(a.resolvedAt ?? a.updatedAt),
-		);
+		.sort(compareIncidentsByNewestClosed);
 
 	const indicator = overallIndicatorFor(
 		components.map((component) => component.status),

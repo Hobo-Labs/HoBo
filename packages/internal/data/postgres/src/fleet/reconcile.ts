@@ -572,6 +572,12 @@ export async function reconcileFleet(
 			return (await observed).get(name ?? "") ?? unknownObservation();
 		},
 		async chooseAction(input) {
+			if (
+				!Number.isSafeInteger(input.nowMs) ||
+				input.nowMs < billingInstant ||
+				input.nowMs >= period.endsAtMs
+			)
+				return { action: "hold", reasons: ["stale-billing-period"] };
 			decision = decideFleet({
 				assignment: input.assignment,
 				observations: input.observations,

@@ -1,4 +1,8 @@
-import type { AgentEngine } from "@hobo/ci-agent-core/records";
+import { equals } from "@bufbuild/protobuf";
+import {
+	AgentConfigSchema,
+	type AgentEngine,
+} from "@hobo/ci-agent-core/records";
 import type {
 	EngineRequest,
 	ResolutionEngine,
@@ -11,6 +15,17 @@ import {
 	createHarnessEngine,
 	type HarnessRunner,
 } from "./harness-engine.js";
+import {
+	type QueueHost,
+	type QueueProfile,
+	resolveQueueProfile,
+} from "./queue-profile.js";
+
+export {
+	type QueueHost,
+	type QueueProfile,
+	resolveQueueProfile,
+} from "./queue-profile.js";
 
 /** The structured answer every engine returns. */
 export const EngineAnswerSchema = z.object({
@@ -70,6 +85,7 @@ export function createAiSdkEngine(options: {
 	/** The name recorded in the journal; the model object itself is opaque. */
 	modelName: string;
 	model: LanguageModel;
+	providerOptions?: Parameters<typeof generateText>[0]["providerOptions"];
 }): ResolutionEngine {
 	return {
 		id: options.id,
@@ -84,6 +100,9 @@ export function createAiSdkEngine(options: {
 				abortSignal: request.signal,
 				// A failed call falls through to the next configured engine.
 				maxRetries: 1,
+				...(options.providerOptions && {
+					providerOptions: options.providerOptions,
+				}),
 			});
 			return {
 				regions: result.output.regions,
@@ -102,6 +121,14 @@ export function environmentCredentials(
 ): (reference: string) => string | undefined {
 	return (reference) => env[reference.slice(reference.indexOf(":") + 1)];
 }
+
+const MODELS_WITH_SERVER_SIDE_REFUSAL_FALLBACK = new Set([
+	"claude-sonnet-5-5",
+	"claude-opus-5-5",
+	"claude-opus-5",
+	"claude-fable-5-2",
+	"claude-fable-5-1",
+]);
 
 async function languageModel(
 	engine: AgentEngine,
@@ -128,6 +155,19 @@ async function languageModel(
 	}
 }
 
+export {
+	createAiSdkHarnessRunner,
+	HARNESS_ANSWER_FORMAT,
+	type HarnessRunner,
+} from "./harness-engine.js";
+
+export interface AgentEnginePorts {
+	readonly trustedConfig?: ParsedAgentConfig;
+	readonly queueProfile?: QueueProfile;
+	readonly harnessRunner?: (adapter: string) => Promise<HarnessRunner>;
+	readonly authorizeEngine?: (engine: Readonly<AgentEngine>) => boolean;
+}
+
 /**
  * Build the configured engines in order. A provider package is imported only
  * when an engine names it. A named credential that the host cannot supply
@@ -136,22 +176,47 @@ async function languageModel(
  */
 export async function createConfiguredEngines(
 	config: ParsedAgentConfig,
-	options: {
+	options: AgentEnginePorts & {
 		credential: (reference: string) => string | undefined;
-		/**
-		 * Builds the runner for a `harness` entry. By default the AI SDK
-		 * harness agent with the runtime's built-in tools switched off; the
-		 * runtime signs in on its own host.
-		 */
-		harnessRunner?: (adapter: string) => Promise<HarnessRunner>;
 	},
+	host: QueueHost = "embedded",
 ): Promise<readonly ResolutionEngine[]> {
+	const { queueProfile, trustedConfig, authorizeEngine } = options;
+	if (
+		queueProfile === undefined &&
+		trustedConfig &&
+		!equals(AgentConfigSchema, trustedConfig, config)
+	)
+		throw new Error("CI agent configuration differs from trusted host profile");
+	const { harnessRunner = createAiSdkHarnessRunner } = options;
+	const configured = config.engines.map((engine) =>
+		Object.freeze({ ...engine }),
+	);
+	function authorize() {
+		if (queueProfile !== undefined) {
+			if (!trustedConfig || !authorizeEngine)
+				throw new Error(
+					"Provide independent owner configuration and a live engine grant",
+				);
+			resolveQueueProfile(config, trustedConfig, queueProfile, host);
+			if (
+				!options.harnessRunner &&
+				configured.some((engine) => engine.kind === "harness")
+			)
+				throw new Error("Inject a bound tool-free queue harness");
+		}
+		if (
+			authorizeEngine &&
+			!configured.every((engine) => authorizeEngine(engine) === true)
+		)
+			throw new Error("CI agent engine chain denied by host policy");
+	}
+	authorize();
 	const engines: ResolutionEngine[] = [];
-	for (const engine of config.engines) {
+	for (const engine of configured) {
+		if (queueProfile !== undefined && engines.length) authorize();
 		if (engine.kind === "harness") {
-			const runner = await (options.harnessRunner ?? createAiSdkHarnessRunner)(
-				engine.model,
-			);
+			const runner = await harnessRunner(engine.model);
 			engines.push(
 				createHarnessEngine({ id: engine.id, adapter: engine.model, runner }),
 			);
@@ -167,8 +232,43 @@ export async function createConfiguredEngines(
 				id: engine.id,
 				modelName: engine.model,
 				model: await languageModel(engine, apiKey),
+				...(engine.kind === "anthropic" &&
+					MODELS_WITH_SERVER_SIDE_REFUSAL_FALLBACK.has(engine.model) && {
+						providerOptions: { anthropic: { fallbacks: "default" } },
+					}),
 			}),
 		);
 	}
-	return engines;
+	if (!authorizeEngine) return engines;
+	if (queueProfile !== undefined) authorize();
+	return engines.map((engine) => ({
+		...engine,
+		async resolve(request: EngineRequest) {
+			request.signal.throwIfAborted();
+			authorize();
+			if (
+				queueProfile !== undefined &&
+				(!Number.isSafeInteger(request.maxOutputTokens) ||
+					request.maxOutputTokens < 1 ||
+					request.maxOutputTokens > (config.budget?.maxOutputTokens ?? 0))
+			)
+				throw new Error("Use the approved queue output limit");
+			const result = await engine.resolve(request);
+			request.signal.throwIfAborted();
+			authorize();
+			return result;
+		},
+	}));
 }
+
+export {
+	type ClaudeCodeOptions,
+	createClaudeCodeFactory,
+} from "./claude-code.js";
+export {
+	createHarnessRegistry,
+	type HarnessCapabilities,
+	type HarnessFactory,
+	HarnessFailure,
+	type HarnessSession,
+} from "./harness-registry.js";

@@ -12,7 +12,7 @@ poll and never create Freight (I15).
 
 | Export | What it is |
 | --- | --- |
-| `createFreightSources(d)` | The frozen `FreightSources` port: `define`, `list`, `poll`, `nudge`, `schedule`, `tick`. `d` is `CdFactories["createFreightSources"]`'s deps plus optional `telemetry: TelemetrySink`. |
+| `createFreightSources(d)` | The frozen `FreightSources` port: `define`, `list`, `poll`, `nudge`, `schedule`, `tick` and `retryResolution`. Supply `resolution` for verified downloads. |
 | `createSubscriptionDrivers(d)` | One `SubscriptionDriver` per `SubscriptionKind` ([`drivers/`](drivers/README.md)). |
 | `parseFreightSource(record, definedBy)` | The parse boundary for `FreightSourceRecord`. |
 | `receiveWebhook(request, secrets)` | The authenticated webhook receivers ([`webhooks/`](webhooks/README.md)). |
@@ -30,7 +30,9 @@ and discovery limit `CD_DEFAULTS.sourceDiscoveryLimit`) or a typed refusal
 listing every problem with a remediation. A poll interval below
 `sourcePollIntervalMinMs` is refused, never clamped. Records are secret-free
 (I9): URL userinfo or token shapes in any field are refused; credentials live
-behind `credentialRef` and are resolved per read where discovery runs.
+behind `credentialRef` and are resolved per read where discovery runs. The OCI
+driver caches registry bearer tokens for at most an hour and holds at most 256
+of them: each new token first drops expired entries, then the oldest ones.
 `data-models/sources.cue` mirrors the structural rules and is checked against
 the parser in `test/sources/cue.test.ts`.
 
@@ -48,9 +50,24 @@ fold them.
   the stream is bounded by discoveries, and the fold is rebuilt on every poll.
 - `list` is a read store: a projection (materialized view) over
   `source.Defined` that catches up from its last journal position.
-- Freight is recorded **before** the cursor moves. A crash in between repeats
+- For available candidates, Freight is recorded **before** the cursor moves. A crash in between repeats
   the content-addressed (idempotent) record on the next poll instead of
   losing Freight (I12).
+
+When a resolution-capable source defers a download, the same append stores
+`source.ResolutionPending` and its cursor. The journal pins the tenant,
+definition, subscription and immutable candidate. Later discoveries can
+advance independently. Successful verification records the store handle and
+`source.ResolutionVerified` origin and evidence digests. An integrity or
+policy refusal ends retries.
+
+After restart, `tick` resumes due downloads independently of poll schedules.
+Delays are 5, 15, 60, 300 and 900 seconds plus up to 10% deterministic
+jitter. Respect a longer `Retry-After`. When `nextAttemptAtMs` reaches zero,
+an operator with recording authority can call
+`retryResolution(name, candidateId, ctx)` using the exhausted record.
+`data-models/source_resolution.cue` constrains checkpoint metadata.
+`test/sources/golden-journal.test.ts` covers replay across interrupted writes.
 
 **Forward-only discovery.** Drivers keep a high-water mark in their cursor and
 return only the newest `discoveryLimit` versions strictly above it, oldest
@@ -82,7 +99,7 @@ journaled with every event.
 source scheduled by `schedule` or `nudge`. Failures back off exponentially
 from `sourceBackoffBaseMs` to `sourceBackoffMaxMs`, jittered into [50%, 100%]
 by `sha256(source, attempt)` — deterministic and replayable (I8). A
-rate-limit's `Retry-After` is a floor. Pending schedules and backoff state
+rate-limit's `Retry-After` is a floor, capped at `sourceBackoffMaxMs`. Pending schedules and backoff state
 are in-process only: a restart drops a nudge already answered `202` and
 resets backoff. That is safe (nudges are hints; polling is the source of
 truth), but a manual (`automatic: false`) source waits for the next nudge.

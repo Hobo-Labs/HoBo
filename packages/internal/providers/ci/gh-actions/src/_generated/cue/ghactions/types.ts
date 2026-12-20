@@ -9,6 +9,10 @@ export type MachineTime = number
 export type WorkerRepository = string
 export type WorkerJobId = number
 export type WorkerDetail = string
+export type WorkerStopModeSetting = ("drain" | "handoff")
+export type WorkerDrainTimeoutMs = number
+export type WorkerStoreKind = "sqlite"
+export type WorkerJobPollMs = number
 export type MeshRepository = string
 export type MeshNodeId = string
 export type MeshPublicKey = string
@@ -56,6 +60,10 @@ StoredMachine?: StoredMachine
 WorkerRepository?: WorkerRepository
 WorkerJobId?: WorkerJobId
 WorkerDetail?: WorkerDetail
+WorkerStopModeSetting?: WorkerStopModeSetting
+WorkerDrainTimeoutMs?: WorkerDrainTimeoutMs
+WorkerStoreKind?: WorkerStoreKind
+WorkerJobPollMs?: WorkerJobPollMs
 JitBootstrapResponse?: JitBootstrapResponse
 OnboardingPrincipal?: OnboardingPrincipal
 OnboardingFile?: OnboardingFile
@@ -152,6 +160,8 @@ RelayOwnerTokenRequest?: RelayOwnerTokenRequest
 RelayOwnerSession?: RelayOwnerSession
 RelayOwnerCredentialRequest?: RelayOwnerCredentialRequest
 RelayOwnerCredential?: RelayOwnerCredential
+RelayOwnerSignOutRequest?: RelayOwnerSignOutRequest
+RelayOwnerSignOut?: RelayOwnerSignOut
 }
 export interface CiPolicyAgent37Budget {
 limitMicros: number
@@ -732,4 +742,11 @@ scope: string
 export interface RelayOwnerCredential {
 expires_in: number
 token: string
+}
+export interface RelayOwnerSignOutRequest {
+writer_client_id: string
+writer_client_secret: string
+}
+export interface RelayOwnerSignOut {
+sessions_issued_before_ms: number
 }

@@ -92,10 +92,12 @@ describe("job-scope", () => {
 		assert.ok(provider);
 		const fleet = `${provider.dir}/deploy/runner-fleet`;
 		const loader = "apps/cli/src/cd-delivery-module.ts";
+		const yard = "apps/cli/src/cd-production-yard.ts";
 		const unrelated = ["apps/site/src/pages/index.astro"];
 		assert.equal(jobScope(unrelated, release, disk).run, false);
 		for (const path of [
 			loader,
+			yard,
 			`${fleet}/hobo.delivery.ts`,
 			`${fleet}/hosts.json`,
 		])
@@ -113,6 +115,31 @@ describe("job-scope", () => {
 			}).run,
 			true,
 		);
+		for (const fragment of [
+			"release-yard.mjs",
+			"owned(path, yard.topologyDigest)",
+			"pathToFileURL(path)",
+			"import(url.href)",
+			"registerHooks({",
+		])
+			assert.equal(
+				jobScope(unrelated, release, {
+					...disk,
+					read: (path) =>
+						path === yard
+							? disk
+									.read(path)
+									?.replace(
+										fragment,
+										fragment.startsWith("import(")
+											? "import(other)"
+											: "changed",
+									)
+							: disk.read(path),
+				}).run,
+				true,
+				fragment,
+			);
 		for (const expression of ["import(other)", "import(url); import(another)"])
 			assert.equal(
 				jobScope(unrelated, release, {
@@ -339,6 +366,7 @@ describe("job-scope", () => {
 		);
 		const local = [
 			"./affected-lanes.mts",
+			"../lib/input-schemas.mts",
 			"../lib/read-stdin.mts",
 			"../lib/workspace-packages.mts",
 		];

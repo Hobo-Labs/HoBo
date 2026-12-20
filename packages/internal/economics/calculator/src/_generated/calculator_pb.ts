@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file calculator.proto.
  */
 export const file_calculator: GenFile = /*@__PURE__*/
-  fileDesc("ChBjYWxjdWxhdG9yLnByb3RvEhJob2JvLmNhbGN1bGF0b3IudjEiPwoKTWV0ZXJVc2FnZRIRCglkaW1lbnNpb24YASABKAkSDAoEdW5pdBgCIAEoCRIQCghxdWFudGl0eRgDIAEoCSI1CghSYXRlQmFuZBIMCgRmcm9tGAEgASgJEg0KBXByaWNlGAIgASgJEgwKBGZsYXQYAyABKAkizwEKCU1ldGVyUmF0ZRIRCglkaW1lbnNpb24YASABKAkSDAoEdW5pdBgCIAEoCRIMCgRtb2RlGAMgASgJEhAKCGJhc2VsaW5lGAQgASgJEgsKA3BlchgFIAEoCRIrCgViYW5kcxgGIAMoCzIcLmhvYm8uY2FsY3VsYXRvci52MS5SYXRlQmFuZBISCgpzZXR0bGVtZW50GAcgASgJEjMKC2FkanVzdG1lbnRzGAggAygLMh4uaG9iby5jYWxjdWxhdG9yLnYxLkFkanVzdG1lbnQi8AEKCkFkanVzdG1lbnQSDgoGZmFjdG9yGAEgASgJEhEKCWRlZHVjdGlvbhgCIAEoCRIPCgdtaW5pbXVtGAMgASgJEhQKB21heGltdW0YBCABKAlIAIgBARIWCglkaW1lbnNpb24YBSABKAlIAYgBARIWCgl0aHJlc2hvbGQYBiABKAlIAogBARITCgZzdGFydHMYByABKA1IA4gBARIUCgdleHBpcmVzGAggASgNSASIAQFCCgoIX21heGltdW1CDAoKX2RpbWVuc2lvbkIMCgpfdGhyZXNob2xkQgkKB19zdGFydHNCCgoIX2V4cGlyZXMiaAoFR3JhbnQSDQoFYXNzZXQYASABKAkSDgoGYW1vdW50GAIgASgJEhMKBnN0YXJ0cxgDIAEoDUgAiAEBEhQKB2V4cGlyZXMYBCABKA1IAYgBAUIJCgdfc3RhcnRzQgoKCF9leHBpcmVzImAKDVB1cmNoYXNlU3RhZ2USDQoFYWZ0ZXIYASABKA0SFAoMZGlzY291bnRfYnBzGAIgASgNEioKB3Jld2FyZHMYAyADKAsyGS5ob2JvLmNhbGN1bGF0b3IudjEuR3JhbnQiugEKBkJ1bmRsZRIKCgJpZBgBIAEoCRINCgVwcmljZRgCIAEoCRIRCglwdXJjaGFzZWQYAyABKA0SDQoFbGltaXQYBCABKA0SMQoGc3RhZ2VzGAUgAygLMiEuaG9iby5jYWxjdWxhdG9yLnYxLlB1cmNoYXNlU3RhZ2USEwoGc3RhcnRzGAYgASgNSACIAQESFAoHZXhwaXJlcxgHIAEoDUgBiAEBQgkKB19zdGFydHNCCgoIX2V4cGlyZXMipgIKDVByb3ZpZGVyT2ZmZXISCgoCaWQYASABKAkSEAoIY3VycmVuY3kYAiABKAkSDQoFZml4ZWQYAyABKAkSLAoFcmF0ZXMYBCADKAsyHS5ob2JvLmNhbGN1bGF0b3IudjEuTWV0ZXJSYXRlEisKCGJhbGFuY2VzGAUgAygLMhkuaG9iby5jYWxjdWxhdG9yLnYxLkdyYW50EisKB2J1bmRsZXMYBiADKAsyGi5ob2JvLmNhbGN1bGF0b3IudjEuQnVuZGxlEisKCHJlc2VydmVzGAcgAygLMhkuaG9iby5jYWxjdWxhdG9yLnYxLkdyYW50EjMKC2FkanVzdG1lbnRzGAggAygLMh4uaG9iby5jYWxjdWxhdG9yLnYxLkFkanVzdG1lbnQioQEKEUNvbXBhcmlzb25SZXF1ZXN0Ei0KBXVzYWdlGAEgAygLMh4uaG9iby5jYWxjdWxhdG9yLnYxLk1ldGVyVXNhZ2USMQoGb2ZmZXJzGAIgAygLMiEuaG9iby5jYWxjdWxhdG9yLnYxLlByb3ZpZGVyT2ZmZXISCgoCYXQYAyABKA0SEwoGYnVkZ2V0GAQgASgJSACIAQFCCQoHX2J1ZGdldCJsCgtPYnNlcnZhdGlvbhIMCgRuYW1lGAEgASgJEg0KBXZhbHVlGAIgASgJEhAKA2tleRgDIAEoCUgAiAEBEhcKCm11bHRpcGxpZXIYBCABKAlIAYgBAUIGCgRfa2V5Qg0KC19tdWx0aXBsaWVyImsKC01hcmtldEZyYW1lEgoKAmF0GAEgASgNEjAKB3NhbXBsZXMYAiADKAsyHy5ob2JvLmNhbGN1bGF0b3IudjEuT2JzZXJ2YXRpb24SEwoGc2lnbmFsGAMgASgJSACIAQFCCQoHX3NpZ25hbCJmCg5NYXJrZXRTY2VuYXJpbxIKCgJpZBgBIAEoCRIXCg9wcm9iYWJpbGl0eV9icHMYAiABKA0SLwoGZnJhbWVzGAMgAygLMh8uaG9iby5jYWxjdWxhdG9yLnYxLk1hcmtldEZyYW1lItgBCgtNZWFzdXJlbWVudBIKCgJpZBgBIAEoCRIOCgZzb3VyY2UYAiABKAkSEwoLYWdncmVnYXRpb24YAyABKAkSFAoHc2Vjb25kcxgEIAEoDUgAiAEBEhsKDnBlcmNlbnRpbGVfYnBzGAUgASgNSAGIAQESFQoIbXVsdGlwbGUYBiABKAlIAogBARIVCghyb3VuZGluZxgHIAEoCUgDiAEBQgoKCF9zZWNvbmRzQhEKD19wZXJjZW50aWxlX2Jwc0ILCglfbXVsdGlwbGVCCwoJX3JvdW5kaW5nIjoKCVByZWRpY2F0ZRIMCgRsZWZ0GAEgASgJEhAKCHJlbGF0aW9uGAIgASgJEg0KBXJpZ2h0GAMgASgJIsUCCglWYWx1YXRpb24SEAoIcXVhbnRpdHkYASABKAkSEgoFcHJpY2UYAiABKAlIAIgBARIQCgNwZXIYAyABKAlIAYgBARITCgZkZWR1Y3QYBCABKAlIAogBARIUCgdtYXhpbXVtGAUgASgJSAOIAQESFAoHbWluaW11bRgGIAEoCUgEiAEBEhMKBnRhcmlmZhgHIAEoCUgFiAEBEhUKCGJhc2VsaW5lGAggASgJSAaIAQESFQoIbXVsdGlwbGUYCSABKAlIB4gBARIVCghyb3VuZGluZxgKIAEoCUgIiAEBQggKBl9wcmljZUIGCgRfcGVyQgkKB19kZWR1Y3RCCgoIX21heGltdW1CCgoIX21pbmltdW1CCQoHX3RhcmlmZkILCglfYmFzZWxpbmVCCwoJX211bHRpcGxlQgsKCV9yb3VuZGluZyLCAQoHUG9zdGluZxIMCgRraW5kGAEgASgJEg8KB2FjY291bnQYAiABKAkSLAoFdmFsdWUYAyABKAsyHS5ob2JvLmNhbGN1bGF0b3IudjEuVmFsdWF0aW9uEhUKCGxpZmV0aW1lGAQgASgNSACIAQESFQoIZXhjaGFuZ2UYBSABKAlIAYgBARIVCghjdXJyZW5jeRgGIAEoCUgCiAEBQgsKCV9saWZldGltZUILCglfZXhjaGFuZ2VCCwoJX2N1cnJlbmN5ItwCCg5Db21tZXJjaWFsUnVsZRIKCgJpZBgBIAEoCRIxCgpjb25kaXRpb25zGAIgAygLMh0uaG9iby5jYWxjdWxhdG9yLnYxLlByZWRpY2F0ZRItCghwb3N0aW5ncxgDIAMoCzIbLmhvYm8uY2FsY3VsYXRvci52MS5Qb3N0aW5nEhMKBnN0YXJ0cxgEIAEoDUgAiAEBEhQKB2V4cGlyZXMYBSABKA1IAYgBARISCgVsaW1pdBgGIAEoDUgCiAEBEhMKBnJlcGVhdBgHIAEoDUgDiAEBEhoKDWN5Y2xlX3NlY29uZHMYCCABKA1IBIgBARIbCg5hY3RpdmVfc2Vjb25kcxgJIAEoDUgFiAEBQgkKB19zdGFydHNCCgoIX2V4cGlyZXNCCAoGX2xpbWl0QgkKB19yZXBlYXRCEAoOX2N5Y2xlX3NlY29uZHNCEQoPX2FjdGl2ZV9zZWNvbmRzIksKCERlY2lzaW9uEgwKBG1vZGUYASABKAkSMQoFcnVsZXMYAiADKAsyIi5ob2JvLmNhbGN1bGF0b3IudjEuQ29tbWVyY2lhbFJ1bGUijwIKDkNvbW1lcmNpYWxQbGFuEgoKAmlkGAEgASgJEisKCGJhbGFuY2VzGAIgAygLMhkuaG9iby5jYWxjdWxhdG9yLnYxLkdyYW50Ei8KCWRlY2lzaW9ucxgDIAMoCzIcLmhvYm8uY2FsY3VsYXRvci52MS5EZWNpc2lvbhIzCgxyZXF1aXJlbWVudHMYBCADKAsyHS5ob2JvLmNhbGN1bGF0b3IudjEuUHJlZGljYXRlEi4KB3RhcmlmZnMYBSADKAsyHS5ob2JvLmNhbGN1bGF0b3IudjEuTWV0ZXJSYXRlEi4KB2Nsb3NpbmcYBiADKAsyHS5ob2JvLmNhbGN1bGF0b3IudjEuUHJlZGljYXRlIoIDChFDb21tZXJjaWFsUmVxdWVzdBIQCghjdXJyZW5jeRgBIAEoCRI1CgxtZWFzdXJlbWVudHMYAiADKAsyHy5ob2JvLmNhbGN1bGF0b3IudjEuTWVhc3VyZW1lbnQSNQoJc2NlbmFyaW9zGAMgAygLMiIuaG9iby5jYWxjdWxhdG9yLnYxLk1hcmtldFNjZW5hcmlvEjEKBXBsYW5zGAQgAygLMiIuaG9iby5jYWxjdWxhdG9yLnYxLkNvbW1lcmNpYWxQbGFuEhEKCW9iamVjdGl2ZRgFIAEoCRINCgVsaW1pdBgGIAEoDRITCgZidWRnZXQYByABKAlIAIgBARIXCgpicmVhY2hfYnBzGAggASgNSAGIAQESGwoOY29uZmlkZW5jZV9icHMYCSABKA1IAogBARIUCgdvdXRjb21lGAogASgJSAOIAQFCCQoHX2J1ZGdldEINCgtfYnJlYWNoX2Jwc0IRCg9fY29uZmlkZW5jZV9icHNCCgoIX291dGNvbWViBnByb3RvMw");
+  fileDesc("ChBjYWxjdWxhdG9yLnByb3RvEhJob2JvLmNhbGN1bGF0b3IudjEiPwoKTWV0ZXJVc2FnZRIRCglkaW1lbnNpb24YASABKAkSDAoEdW5pdBgCIAEoCRIQCghxdWFudGl0eRgDIAEoCSI1CghSYXRlQmFuZBIMCgRmcm9tGAEgASgJEg0KBXByaWNlGAIgASgJEgwKBGZsYXQYAyABKAkizwEKCU1ldGVyUmF0ZRIRCglkaW1lbnNpb24YASABKAkSDAoEdW5pdBgCIAEoCRIMCgRtb2RlGAMgASgJEhAKCGJhc2VsaW5lGAQgASgJEgsKA3BlchgFIAEoCRIrCgViYW5kcxgGIAMoCzIcLmhvYm8uY2FsY3VsYXRvci52MS5SYXRlQmFuZBISCgpzZXR0bGVtZW50GAcgASgJEjMKC2FkanVzdG1lbnRzGAggAygLMh4uaG9iby5jYWxjdWxhdG9yLnYxLkFkanVzdG1lbnQi8AEKCkFkanVzdG1lbnQSDgoGZmFjdG9yGAEgASgJEhEKCWRlZHVjdGlvbhgCIAEoCRIPCgdtaW5pbXVtGAMgASgJEhQKB21heGltdW0YBCABKAlIAIgBARIWCglkaW1lbnNpb24YBSABKAlIAYgBARIWCgl0aHJlc2hvbGQYBiABKAlIAogBARITCgZzdGFydHMYByABKA1IA4gBARIUCgdleHBpcmVzGAggASgNSASIAQFCCgoIX21heGltdW1CDAoKX2RpbWVuc2lvbkIMCgpfdGhyZXNob2xkQgkKB19zdGFydHNCCgoIX2V4cGlyZXMiaAoFR3JhbnQSDQoFYXNzZXQYASABKAkSDgoGYW1vdW50GAIgASgJEhMKBnN0YXJ0cxgDIAEoDUgAiAEBEhQKB2V4cGlyZXMYBCABKA1IAYgBAUIJCgdfc3RhcnRzQgoKCF9leHBpcmVzImAKDVB1cmNoYXNlU3RhZ2USDQoFYWZ0ZXIYASABKA0SFAoMZGlzY291bnRfYnBzGAIgASgNEioKB3Jld2FyZHMYAyADKAsyGS5ob2JvLmNhbGN1bGF0b3IudjEuR3JhbnQiugEKBkJ1bmRsZRIKCgJpZBgBIAEoCRINCgVwcmljZRgCIAEoCRIRCglwdXJjaGFzZWQYAyABKA0SDQoFbGltaXQYBCABKA0SMQoGc3RhZ2VzGAUgAygLMiEuaG9iby5jYWxjdWxhdG9yLnYxLlB1cmNoYXNlU3RhZ2USEwoGc3RhcnRzGAYgASgNSACIAQESFAoHZXhwaXJlcxgHIAEoDUgBiAEBQgkKB19zdGFydHNCCgoIX2V4cGlyZXMipgIKDVByb3ZpZGVyT2ZmZXISCgoCaWQYASABKAkSEAoIY3VycmVuY3kYAiABKAkSDQoFZml4ZWQYAyABKAkSLAoFcmF0ZXMYBCADKAsyHS5ob2JvLmNhbGN1bGF0b3IudjEuTWV0ZXJSYXRlEisKCGJhbGFuY2VzGAUgAygLMhkuaG9iby5jYWxjdWxhdG9yLnYxLkdyYW50EisKB2J1bmRsZXMYBiADKAsyGi5ob2JvLmNhbGN1bGF0b3IudjEuQnVuZGxlEisKCHJlc2VydmVzGAcgAygLMhkuaG9iby5jYWxjdWxhdG9yLnYxLkdyYW50EjMKC2FkanVzdG1lbnRzGAggAygLMh4uaG9iby5jYWxjdWxhdG9yLnYxLkFkanVzdG1lbnQioQEKEUNvbXBhcmlzb25SZXF1ZXN0Ei0KBXVzYWdlGAEgAygLMh4uaG9iby5jYWxjdWxhdG9yLnYxLk1ldGVyVXNhZ2USMQoGb2ZmZXJzGAIgAygLMiEuaG9iby5jYWxjdWxhdG9yLnYxLlByb3ZpZGVyT2ZmZXISCgoCYXQYAyABKA0SEwoGYnVkZ2V0GAQgASgJSACIAQFCCQoHX2J1ZGdldCJtCgxNYXJrZXRTYW1wbGUSDAoEbmFtZRgBIAEoCRINCgV2YWx1ZRgCIAEoCRIQCgNrZXkYAyABKAlIAIgBARIXCgptdWx0aXBsaWVyGAQgASgJSAGIAQFCBgoEX2tleUINCgtfbXVsdGlwbGllciJsCgtNYXJrZXRGcmFtZRIKCgJhdBgBIAEoDRIxCgdzYW1wbGVzGAIgAygLMiAuaG9iby5jYWxjdWxhdG9yLnYxLk1hcmtldFNhbXBsZRITCgZzaWduYWwYAyABKAlIAIgBAUIJCgdfc2lnbmFsImYKDk1hcmtldFNjZW5hcmlvEgoKAmlkGAEgASgJEhcKD3Byb2JhYmlsaXR5X2JwcxgCIAEoDRIvCgZmcmFtZXMYAyADKAsyHy5ob2JvLmNhbGN1bGF0b3IudjEuTWFya2V0RnJhbWUi2AEKC01lYXN1cmVtZW50EgoKAmlkGAEgASgJEg4KBnNvdXJjZRgCIAEoCRITCgthZ2dyZWdhdGlvbhgDIAEoCRIUCgdzZWNvbmRzGAQgASgNSACIAQESGwoOcGVyY2VudGlsZV9icHMYBSABKA1IAYgBARIVCghtdWx0aXBsZRgGIAEoCUgCiAEBEhUKCHJvdW5kaW5nGAcgASgJSAOIAQFCCgoIX3NlY29uZHNCEQoPX3BlcmNlbnRpbGVfYnBzQgsKCV9tdWx0aXBsZUILCglfcm91bmRpbmciOgoJUHJlZGljYXRlEgwKBGxlZnQYASABKAkSEAoIcmVsYXRpb24YAiABKAkSDQoFcmlnaHQYAyABKAkixQIKCVZhbHVhdGlvbhIQCghxdWFudGl0eRgBIAEoCRISCgVwcmljZRgCIAEoCUgAiAEBEhAKA3BlchgDIAEoCUgBiAEBEhMKBmRlZHVjdBgEIAEoCUgCiAEBEhQKB21heGltdW0YBSABKAlIA4gBARIUCgdtaW5pbXVtGAYgASgJSASIAQESEwoGdGFyaWZmGAcgASgJSAWIAQESFQoIYmFzZWxpbmUYCCABKAlIBogBARIVCghtdWx0aXBsZRgJIAEoCUgHiAEBEhUKCHJvdW5kaW5nGAogASgJSAiIAQFCCAoGX3ByaWNlQgYKBF9wZXJCCQoHX2RlZHVjdEIKCghfbWF4aW11bUIKCghfbWluaW11bUIJCgdfdGFyaWZmQgsKCV9iYXNlbGluZUILCglfbXVsdGlwbGVCCwoJX3JvdW5kaW5nIsIBCgdQb3N0aW5nEgwKBGtpbmQYASABKAkSDwoHYWNjb3VudBgCIAEoCRIsCgV2YWx1ZRgDIAEoCzIdLmhvYm8uY2FsY3VsYXRvci52MS5WYWx1YXRpb24SFQoIbGlmZXRpbWUYBCABKA1IAIgBARIVCghleGNoYW5nZRgFIAEoCUgBiAEBEhUKCGN1cnJlbmN5GAYgASgJSAKIAQFCCwoJX2xpZmV0aW1lQgsKCV9leGNoYW5nZUILCglfY3VycmVuY3ki3AIKDkNvbW1lcmNpYWxSdWxlEgoKAmlkGAEgASgJEjEKCmNvbmRpdGlvbnMYAiADKAsyHS5ob2JvLmNhbGN1bGF0b3IudjEuUHJlZGljYXRlEi0KCHBvc3RpbmdzGAMgAygLMhsuaG9iby5jYWxjdWxhdG9yLnYxLlBvc3RpbmcSEwoGc3RhcnRzGAQgASgNSACIAQESFAoHZXhwaXJlcxgFIAEoDUgBiAEBEhIKBWxpbWl0GAYgASgNSAKIAQESEwoGcmVwZWF0GAcgASgNSAOIAQESGgoNY3ljbGVfc2Vjb25kcxgIIAEoDUgEiAEBEhsKDmFjdGl2ZV9zZWNvbmRzGAkgASgNSAWIAQFCCQoHX3N0YXJ0c0IKCghfZXhwaXJlc0IICgZfbGltaXRCCQoHX3JlcGVhdEIQCg5fY3ljbGVfc2Vjb25kc0IRCg9fYWN0aXZlX3NlY29uZHMiSwoIRGVjaXNpb24SDAoEbW9kZRgBIAEoCRIxCgVydWxlcxgCIAMoCzIiLmhvYm8uY2FsY3VsYXRvci52MS5Db21tZXJjaWFsUnVsZSKPAgoOQ29tbWVyY2lhbFBsYW4SCgoCaWQYASABKAkSKwoIYmFsYW5jZXMYAiADKAsyGS5ob2JvLmNhbGN1bGF0b3IudjEuR3JhbnQSLwoJZGVjaXNpb25zGAMgAygLMhwuaG9iby5jYWxjdWxhdG9yLnYxLkRlY2lzaW9uEjMKDHJlcXVpcmVtZW50cxgEIAMoCzIdLmhvYm8uY2FsY3VsYXRvci52MS5QcmVkaWNhdGUSLgoHdGFyaWZmcxgFIAMoCzIdLmhvYm8uY2FsY3VsYXRvci52MS5NZXRlclJhdGUSLgoHY2xvc2luZxgGIAMoCzIdLmhvYm8uY2FsY3VsYXRvci52MS5QcmVkaWNhdGUiggMKEUNvbW1lcmNpYWxSZXF1ZXN0EhAKCGN1cnJlbmN5GAEgASgJEjUKDG1lYXN1cmVtZW50cxgCIAMoCzIfLmhvYm8uY2FsY3VsYXRvci52MS5NZWFzdXJlbWVudBI1CglzY2VuYXJpb3MYAyADKAsyIi5ob2JvLmNhbGN1bGF0b3IudjEuTWFya2V0U2NlbmFyaW8SMQoFcGxhbnMYBCADKAsyIi5ob2JvLmNhbGN1bGF0b3IudjEuQ29tbWVyY2lhbFBsYW4SEQoJb2JqZWN0aXZlGAUgASgJEg0KBWxpbWl0GAYgASgNEhMKBmJ1ZGdldBgHIAEoCUgAiAEBEhcKCmJyZWFjaF9icHMYCCABKA1IAYgBARIbCg5jb25maWRlbmNlX2JwcxgJIAEoDUgCiAEBEhQKB291dGNvbWUYCiABKAlIA4gBAUIJCgdfYnVkZ2V0Qg0KC19icmVhY2hfYnBzQhEKD19jb25maWRlbmNlX2Jwc0IKCghfb3V0Y29tZSL+BAoOUGxhY2VtZW50VGVybXMSCgoCaWQYASABKAkSDgoGY2hvaWNlGAIgASgJEg4KBnJlZ2lvbhgDIAEoCRIQCghjdXJyZW5jeRgEIAEoCRINCgVwYXllchgFIAEoCRIOCgZzb3VyY2UYBiABKAkSEgoKcXVvdGVkX2RheRgHIAEoDRIXCg92YWxpZF91bnRpbF9kYXkYCCABKA0SDwoHYWNjb3VudBgJIAEoCRIQCghmZWF0dXJlcxgKIAMoCRIXCg9wcml2YXRlX25ldHdvcmsYCyABKAgSFAoMbWF4X3NlcnZpY2VzGAwgASgNEhUKDW1heF9jcHVfbWlsbGkYDSABKA0SFgoObWF4X21lbW9yeV9taWIYDiABKA0SGAoLc2VydmljZV9kYXkYDyABKAlIAIgBARIZCgxkaXNrX2dpYl9kYXkYECABKAlIAYgBARIbCg5iYWNrdXBfZ2liX2RheRgRIAEoCUgCiAEBEhcKCmVncmVzc19naWIYEiABKAlIA4gBARIZCgxidWlsZF9taW51dGUYEyABKAlIBIgBARIZCgx0cmFuc2Zlcl9naWIYFCABKAlIBYgBARIUCgdvdmVybGFwGBUgASgJSAaIAQESLgoGY3JlZGl0GBYgASgLMhkuaG9iby5jYWxjdWxhdG9yLnYxLkdyYW50SAeIAQFCDgoMX3NlcnZpY2VfZGF5Qg8KDV9kaXNrX2dpYl9kYXlCEQoPX2JhY2t1cF9naWJfZGF5Qg0KC19lZ3Jlc3NfZ2liQg8KDV9idWlsZF9taW51dGVCDwoNX3RyYW5zZmVyX2dpYkIKCghfb3ZlcmxhcEIJCgdfY3JlZGl0Ip4CCg5QbGFjZW1lbnRNb2RlbBIMCgRraW5kGAEgASgJEhMKBnNvdXJjZRgCIAEoCUgAiAEBEhUKCGN1cnJlbmN5GAMgASgJSAGIAQESFwoKcXVvdGVkX2RheRgEIAEoDUgCiAEBEhwKD3ZhbGlkX3VudGlsX2RheRgFIAEoDUgDiAEBEhsKDnRva2Vuc19wZXJfZGF5GAYgASgJSASIAQESHAoPcHJpY2VfcGVyX3Rva2VuGAcgASgJSAWIAQFCCQoHX3NvdXJjZUILCglfY3VycmVuY3lCDQoLX3F1b3RlZF9kYXlCEgoQX3ZhbGlkX3VudGlsX2RheUIRCg9fdG9rZW5zX3Blcl9kYXlCEgoQX3ByaWNlX3Blcl90b2tlbiKpBAoTUGxhY2VtZW50Q29tcGFyaXNvbhIRCglzdGFydF9kYXkYASABKA0SEAoId29ya2xvYWQYAiABKAkSDgoGcmVnaW9uGAMgASgJEhAKCGN1cnJlbmN5GAQgASgJEhQKDG1pbm9yX2RpZ2l0cxgFIAEoDRIQCghhY2NvdW50cxgGIAMoCRIZChFyZXF1aXJlZF9mZWF0dXJlcxgHIAMoCRIdChVuZWVkc19wcml2YXRlX25ldHdvcmsYCCABKAgSEAoIc2VydmljZXMYCSABKA0SHQoVY3B1X21pbGxpX3Blcl9zZXJ2aWNlGAogASgNEh4KFm1lbW9yeV9taWJfcGVyX3NlcnZpY2UYCyABKA0SFAoMcmV0YWluZWRfZ2liGAwgASgJEhIKCmJhY2t1cF9naWIYDSABKAkSGAoQZGFpbHlfZWdyZXNzX2dpYhgOIAEoCRIbChNkYWlseV9idWlsZF9taW51dGVzGA8gASgJEhUKDW1pZ3JhdGlvbl9naWIYECABKAkSMQoFdGVybXMYESADKAsyIi5ob2JvLmNhbGN1bGF0b3IudjEuUGxhY2VtZW50VGVybXMSMQoFbW9kZWwYEiABKAsyIi5ob2JvLmNhbGN1bGF0b3IudjEuUGxhY2VtZW50TW9kZWwSIQoUbWF4X2ZpcnN0X21vbnRoX2Nvc3QYEyABKAlIAIgBAUIXChVfbWF4X2ZpcnN0X21vbnRoX2Nvc3RiBnByb3RvMw");
 
 /**
  * @generated from message hobo.calculator.v1.MeterUsage
@@ -361,9 +361,9 @@ export const ComparisonRequestSchema: GenMessage<ComparisonRequest> = /*@__PURE_
   messageDesc(file_calculator, 8);
 
 /**
- * @generated from message hobo.calculator.v1.Observation
+ * @generated from message hobo.calculator.v1.MarketSample
  */
-export type Observation = Message<"hobo.calculator.v1.Observation"> & {
+export type MarketSample = Message<"hobo.calculator.v1.MarketSample"> & {
   /**
    * @generated from field: string name = 1;
    */
@@ -386,10 +386,10 @@ export type Observation = Message<"hobo.calculator.v1.Observation"> & {
 };
 
 /**
- * Describes the message hobo.calculator.v1.Observation.
- * Use `create(ObservationSchema)` to create a new message.
+ * Describes the message hobo.calculator.v1.MarketSample.
+ * Use `create(MarketSampleSchema)` to create a new message.
  */
-export const ObservationSchema: GenMessage<Observation> = /*@__PURE__*/
+export const MarketSampleSchema: GenMessage<MarketSample> = /*@__PURE__*/
   messageDesc(file_calculator, 9);
 
 /**
@@ -402,9 +402,9 @@ export type MarketFrame = Message<"hobo.calculator.v1.MarketFrame"> & {
   at: number;
 
   /**
-   * @generated from field: repeated hobo.calculator.v1.Observation samples = 2;
+   * @generated from field: repeated hobo.calculator.v1.MarketSample samples = 2;
    */
-  samples: Observation[];
+  samples: MarketSample[];
 
   /**
    * @generated from field: optional string signal = 3;
@@ -806,4 +806,280 @@ export type CommercialRequest = Message<"hobo.calculator.v1.CommercialRequest"> 
  */
 export const CommercialRequestSchema: GenMessage<CommercialRequest> = /*@__PURE__*/
   messageDesc(file_calculator, 19);
+
+/**
+ * @generated from message hobo.calculator.v1.PlacementTerms
+ */
+export type PlacementTerms = Message<"hobo.calculator.v1.PlacementTerms"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string choice = 2;
+   */
+  choice: string;
+
+  /**
+   * @generated from field: string region = 3;
+   */
+  region: string;
+
+  /**
+   * @generated from field: string currency = 4;
+   */
+  currency: string;
+
+  /**
+   * @generated from field: string payer = 5;
+   */
+  payer: string;
+
+  /**
+   * @generated from field: string source = 6;
+   */
+  source: string;
+
+  /**
+   * @generated from field: uint32 quoted_day = 7;
+   */
+  quotedDay: number;
+
+  /**
+   * @generated from field: uint32 valid_until_day = 8;
+   */
+  validUntilDay: number;
+
+  /**
+   * @generated from field: string account = 9;
+   */
+  account: string;
+
+  /**
+   * @generated from field: repeated string features = 10;
+   */
+  features: string[];
+
+  /**
+   * @generated from field: bool private_network = 11;
+   */
+  privateNetwork: boolean;
+
+  /**
+   * @generated from field: uint32 max_services = 12;
+   */
+  maxServices: number;
+
+  /**
+   * @generated from field: uint32 max_cpu_milli = 13;
+   */
+  maxCpuMilli: number;
+
+  /**
+   * @generated from field: uint32 max_memory_mib = 14;
+   */
+  maxMemoryMib: number;
+
+  /**
+   * @generated from field: optional string service_day = 15;
+   */
+  serviceDay?: string | undefined;
+
+  /**
+   * @generated from field: optional string disk_gib_day = 16;
+   */
+  diskGibDay?: string | undefined;
+
+  /**
+   * @generated from field: optional string backup_gib_day = 17;
+   */
+  backupGibDay?: string | undefined;
+
+  /**
+   * @generated from field: optional string egress_gib = 18;
+   */
+  egressGib?: string | undefined;
+
+  /**
+   * @generated from field: optional string build_minute = 19;
+   */
+  buildMinute?: string | undefined;
+
+  /**
+   * @generated from field: optional string transfer_gib = 20;
+   */
+  transferGib?: string | undefined;
+
+  /**
+   * @generated from field: optional string overlap = 21;
+   */
+  overlap?: string | undefined;
+
+  /**
+   * @generated from field: optional hobo.calculator.v1.Grant credit = 22;
+   */
+  credit?: Grant | undefined;
+};
+
+/**
+ * Describes the message hobo.calculator.v1.PlacementTerms.
+ * Use `create(PlacementTermsSchema)` to create a new message.
+ */
+export const PlacementTermsSchema: GenMessage<PlacementTerms> = /*@__PURE__*/
+  messageDesc(file_calculator, 20);
+
+/**
+ * @generated from message hobo.calculator.v1.PlacementModel
+ */
+export type PlacementModel = Message<"hobo.calculator.v1.PlacementModel"> & {
+  /**
+   * @generated from field: string kind = 1;
+   */
+  kind: string;
+
+  /**
+   * @generated from field: optional string source = 2;
+   */
+  source?: string | undefined;
+
+  /**
+   * @generated from field: optional string currency = 3;
+   */
+  currency?: string | undefined;
+
+  /**
+   * @generated from field: optional uint32 quoted_day = 4;
+   */
+  quotedDay?: number | undefined;
+
+  /**
+   * @generated from field: optional uint32 valid_until_day = 5;
+   */
+  validUntilDay?: number | undefined;
+
+  /**
+   * @generated from field: optional string tokens_per_day = 6;
+   */
+  tokensPerDay?: string | undefined;
+
+  /**
+   * @generated from field: optional string price_per_token = 7;
+   */
+  pricePerToken?: string | undefined;
+};
+
+/**
+ * Describes the message hobo.calculator.v1.PlacementModel.
+ * Use `create(PlacementModelSchema)` to create a new message.
+ */
+export const PlacementModelSchema: GenMessage<PlacementModel> = /*@__PURE__*/
+  messageDesc(file_calculator, 21);
+
+/**
+ * @generated from message hobo.calculator.v1.PlacementComparison
+ */
+export type PlacementComparison = Message<"hobo.calculator.v1.PlacementComparison"> & {
+  /**
+   * @generated from field: uint32 start_day = 1;
+   */
+  startDay: number;
+
+  /**
+   * @generated from field: string workload = 2;
+   */
+  workload: string;
+
+  /**
+   * @generated from field: string region = 3;
+   */
+  region: string;
+
+  /**
+   * @generated from field: string currency = 4;
+   */
+  currency: string;
+
+  /**
+   * @generated from field: uint32 minor_digits = 5;
+   */
+  minorDigits: number;
+
+  /**
+   * @generated from field: repeated string accounts = 6;
+   */
+  accounts: string[];
+
+  /**
+   * @generated from field: repeated string required_features = 7;
+   */
+  requiredFeatures: string[];
+
+  /**
+   * @generated from field: bool needs_private_network = 8;
+   */
+  needsPrivateNetwork: boolean;
+
+  /**
+   * @generated from field: uint32 services = 9;
+   */
+  services: number;
+
+  /**
+   * @generated from field: uint32 cpu_milli_per_service = 10;
+   */
+  cpuMilliPerService: number;
+
+  /**
+   * @generated from field: uint32 memory_mib_per_service = 11;
+   */
+  memoryMibPerService: number;
+
+  /**
+   * @generated from field: string retained_gib = 12;
+   */
+  retainedGib: string;
+
+  /**
+   * @generated from field: string backup_gib = 13;
+   */
+  backupGib: string;
+
+  /**
+   * @generated from field: string daily_egress_gib = 14;
+   */
+  dailyEgressGib: string;
+
+  /**
+   * @generated from field: string daily_build_minutes = 15;
+   */
+  dailyBuildMinutes: string;
+
+  /**
+   * @generated from field: string migration_gib = 16;
+   */
+  migrationGib: string;
+
+  /**
+   * @generated from field: repeated hobo.calculator.v1.PlacementTerms terms = 17;
+   */
+  terms: PlacementTerms[];
+
+  /**
+   * @generated from field: hobo.calculator.v1.PlacementModel model = 18;
+   */
+  model?: PlacementModel | undefined;
+
+  /**
+   * @generated from field: optional string max_first_month_cost = 19;
+   */
+  maxFirstMonthCost?: string | undefined;
+};
+
+/**
+ * Describes the message hobo.calculator.v1.PlacementComparison.
+ * Use `create(PlacementComparisonSchema)` to create a new message.
+ */
+export const PlacementComparisonSchema: GenMessage<PlacementComparison> = /*@__PURE__*/
+  messageDesc(file_calculator, 22);
 

@@ -30,6 +30,10 @@ today, all pinned to `PINNED_PULUMI_AUTOMATION_VERSION` (`3.130.0`):
   directly; kept for the `HOBO_PULUMI_BIN` test seam and as an explicit opt-in.
   Invalid preview JSON fails dirty so apply cannot mistake it for a clean plan.
 
+The Automation API and CLI engines key their snapshot, apply and destroy records
+by resource name in null-prototype objects, so a resource named `__proto__` is
+recorded as data.
+
 The composed runtime's live lane (`HOBO_PULUMI_LIVE=1`, see `@hobo/cli`
 `compose.ts`) defaults to the Automation API engine; `HOBO_PULUMI_LIVE_ENGINE=cli`
 (or setting `HOBO_PULUMI_BIN`) selects the CLI engine instead.
@@ -38,7 +42,10 @@ The composed runtime's live lane (`HOBO_PULUMI_LIVE=1`, see `@hobo/cli`
 
 `renderPulumiYamlProgram` turns the resource classes `@hobo/cloud-cloudflare`
 realizes into Pulumi Cloudflare v6 resources, and refuses any other class with
-`pulumi-unsupported-resource-type`:
+`pulumi-unsupported-resource-type`. It refuses the same code for a resource or
+output name that is not a Pulumi logical name (a letter or `_`, then letters, digits,
+`_` or `-`), and writes every other scalar through `quoteYamlString` unless it
+is a plain word or a `${resource.property}` reference:
 
 | HoBo class | Pulumi type | Inputs |
 |---|---|---|

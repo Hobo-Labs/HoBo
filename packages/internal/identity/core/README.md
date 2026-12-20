@@ -13,10 +13,37 @@ append-only credential-audit event stream, and a per-deploy token broker.
   OIDC `discovery()` / `jwks()`. TTL defaults to 900s, renewal grace 300s.
 - `TokenBroker` — holds one vaulted root credential and mints per-deploy,
   scope-bound, TTL'd tokens for an SVID, emitting `token.Granted` / `token.Used`
-  / `token.Revoked`.
+  / `token.Revoked`. Its `federation` option pairs a provider STS with an
+  `OidcAssertionSigner`: `mintOidcFederationAssertion` signs an RS256 JWT with a
+  KMS key, and `createInMemoryProviderStsExchange` accepts it only through
+  `verifyJwt` against the trusted `issuer` and `jwks`.
+- **Capabilities are bound to their principal.** An SVID (`ActiveSvidRecord`)
+  and a broker grant (`ScopedTokenGrant`) are branded `Capability` values that
+  only their issuer can mint; each carries a frozen `authority` of subject,
+  tenant, namespace (the SVID audience), scope and expiry. A structural copy is
+  refused. `TokenBroker.useToken({ grant, principal })` takes the caller's
+  current SVID and checks it with `authorizeUse`: same subject, tenant and
+  namespace, a scope that still covers the grant, and neither expired. The
+  grant's source SVID and the principal must both still be current.
+- **Owner principals.** A person acting through HoBo, rather than an attested
+  workload, holds an `OwnerPrincipal`. Only `createOwnerAuthority().issue` makes
+  one, with the same frozen authority as an SVID. `authorizeUse` accepts either
+  kind of `Principal` with the same checks. A consumer gives its store the
+  issuing authority as a `PrincipalAuthority` and asks `isCurrent`: a principal
+  from another authority, a structural copy, an ended principal (`end`) or an
+  expired one is not current. `test/owner-principal.property.test.ts` checks
+  this with fast-check (200 runs, seed 1225).
+- **Rotation and revocation.** A same-scope rotation renews the SVID; the
+  predecessor still authenticates until it expires but cannot be rotated
+  again. A narrowing rotation (a role change) retires the predecessor at once.
+  `revokeSvid` retires an SVID, emits `identity.Revoked`, and stops its token at
+  the gateway and every grant minted from it. A grant never outlives its SVID,
+  and each SVID token carries its identity as `jti`. SVID standing is private
+  to the service: read it with `currentSvid` and `isCurrent`, and change it only
+  by issuing, rotating or revoking.
 - **Residual secrets backends** — secretless-first
   ladder is bound-resource → provider-federation → camp-value → static-escape.
-  `createCampSecretsPort` and `createLocalStationSecretsPort` accept a map of imported adapter factories. An explicitly configured backend must have a registered factory. Local Stations use `createMemorySecretsPort` by default. Pass a configured `secretsPort` into development fixtures to exercise another backend.
+  `createCampSecretsPort` and `createLocalStationSecretsPort` accept a map of imported adapter factories. An explicitly configured backend must have a registered factory. Local Stations use `createMemorySecretsPort` by default. Pass a configured `secretsPort` into development fixtures to exercise another backend. `resolveConfigSchema` builds its records from entries, and development fixtures and decrypted local overrides are null-prototype records, so a config field named `constructor` or `__proto__` is kept as data.
 - Every identity and token event carries the never-compact
   `CREDENTIAL_AUDIT_RETENTION` descriptor.
 - **Continuous Identity Migration Plane**
@@ -105,7 +132,8 @@ Gateway-weighted rollouts emit `domain.RoutingChanged` via
 `concludeExperiment` use the built-in baseline analysis/export. The baseline
 counts assignments and exposures but returns `inconclusive`: allocation counts
 are not outcome evidence. Supply an `analysis` adapter to make an evidence-based
-release decision.
+release decision. The baseline refuses an experiment that declares one variant
+twice with a `TypeError` instead of merging the two counts.
 
 `assign` and `getAssignment` report the subject's sticky allocation, while
 `expose` and `evaluateAndExpose` evaluate the current flag and record that
@@ -134,6 +162,9 @@ existing fractional flag with a percentage below 100 is refused before any
 mutation because fractional flags previously ignored that percentage. Set it to
 100 before attaching, then change the experiment's ramp explicitly. Unrelated
 fractional flags retain their existing behavior.
+Each fractional weight must be a non-negative integer: `define` and
+`pickFractionalVariant` refuse a `NaN`, negative, fractional or infinite weight
+with a `TypeError` rather than counting it as zero.
 An attached allocation, its sticky key, and its fractional key and weights are
 immutable; use a new experiment and flag to change them. Assignment is deterministic across restarts only while its
 definition and subject key remain unchanged. This allocation algorithm changes
@@ -237,7 +268,9 @@ svc.start({
 ## Exports
 
 - `IdentityService`, `createFixtureHostAttestor`, `verifyWorkloadAttestation`,
-  `JwtSvidIssuer`, `createInMemoryKms`, `verifyJwtWithJwks`.
+  `JwtSvidIssuer`, `createInMemoryKms`, `verifyJwtWithJwks` (RS256 only,
+  through `verifyJwt` from `@hobo/fleet-core/keys`, so each JWK binds to its
+  `kid`, `alg` and `use`).
 - `TokenBroker`, `createInMemoryVault`, `TokenScope`, `ScopedTokenGrant`.
 - Event factories/validators and `CREDENTIAL_AUDIT_RETENTION`.
 - `IDENTITY_PORT` — the `IdentityProvider` port descriptor built through
@@ -256,7 +289,7 @@ svc.start({
 
 ## Connection revocation
 
-Provider connection revocation is terminal. Authorizing or marking a revoked connection for reauthorization is rejected; create a new connection instead. Replay also ignores late authorization, health, rotation, and duplicate creation facts that would revive the revoked connection.
+Provider connection revocation is terminal. Authorizing or marking a revoked connection for reauthorization is rejected; create a new connection instead. Replay also ignores late authorization, health, rotation, and duplicate creation facts that would revive the revoked connection. Replay never moves a connection back: it ignores a line whose `seq` is not newer than the connection's, so a redelivered or stale line cannot restore an older credential reference, and a health report can only mark a connection `needs-reauth` or `expired`. Authorization or rotation makes it active again.
 
 Connection IDs and aliases share the lookup namespace. Creation and replay
 reject a new connection when its alias conflicts with an existing ID or alias,
@@ -300,3 +333,52 @@ pnpm --filter @hobo/identity-core typecheck
 pnpm --filter @hobo/identity-core test
 pnpm --filter @hobo/identity-core test:contract:consumer
 ```
+
+## Session and inference authority
+
+An operator enrolls a human through the configured issuer, or a workload
+through attestation and the existing owner vault. A trusted host supplies
+`SessionAuthority.verify` and checks the issuer signature, token audience,
+current grant version and revocation record on each verification. A missing
+or revoked grant requires re-enrollment. Restore connectivity to the issuer
+before retrying an unavailable verification. Keep help, login and recovery
+reachable while signed out. Never derive authority from a local model login,
+a fixture or a process environment variable.
+
+Call `authorizeSession` before each effect with the expected destination and
+principal supplied by the host. Revoke the underlying grant before removing
+local handles on logout. An agent needs both an owner scope and an unexpired
+delegation. Use a separate grant for subscription inference. The device
+coordinator expects a private callback and a provider-owned opaque challenge
+reference. Keep the provider secret in its own vault. Retry pending requests
+with the same immutable task ID and deadline after the advertised interval.
+A ready result consumes that task's admission. The effect journal remains
+responsible for idempotency if a process dies during execution.
+
+### Provider review
+
+No provider approvals ship with this package. Security and provider policy
+owns each signed host policy record. Supply a fresh verified record to
+`eligibleForInference` before opening each inference session. Pin the actual
+adapter version, upstream provider, account, tenant, owner, execution host,
+mode, credential custody, billing and allowed data class. Record an accountable
+reviewer, official source URLs, review date and next review as epoch
+milliseconds. Revoke on account, terms or deployment changes. Expired or
+missing records disable inference while deterministic services continue.
+
+| Adapter | Review sources and limits |
+| --- | --- |
+| Codex | [Authentication](https://developers.openai.com/codex/auth/) and [service terms](https://openai.com/policies/service-terms/). Personal subscriptions require an interactive owner host. |
+| Claude Code | [Authentication](https://code.claude.com/docs/en/authentication) and [commercial terms](https://www.anthropic.com/legal/commercial-terms). Review SDK use separately from CLI login. |
+| Pi | [Provider documentation](https://github.com/badlogic/pi-mono/tree/main/packages/coding-agent) and the selected upstream provider's terms. |
+| OpenCode | [Providers](https://opencode.ai/docs/providers/) and the selected upstream provider's terms. |
+| Gateway and direct | Require the actual engine contract, account billing and allowed data terms. A shared worker needs workload credentials. |
+| Local | Review the exact model license and runtime distribution. Shared workers need workload authorization. |
+
+The table lists review inputs. It grants no permission. Never forward
+provider credentials into a sandbox or relay. A sandbox must acquire its own
+approved workload identity. No delegated, unattended or multi-tenant task
+may use an owner's personal subscription.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

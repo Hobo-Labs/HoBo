@@ -78,10 +78,10 @@ export function member(
 	value: JsonValue | undefined,
 	key: string,
 ): JsonValue | undefined {
+	if (tagOf.call(value) !== "[object Object]") return undefined;
 	// SAFETY: the tag check proves a plain object, which JSON.parse only produces as a JsonObject.
-	return tagOf.call(value) === "[object Object]"
-		? (value as JsonObject)[key]
-		: undefined;
+	const record = value as JsonObject;
+	return Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
 export function text(value: JsonValue | undefined): string | undefined {
@@ -197,12 +197,25 @@ export const fetchGitHub: GitHubGet = async (url, token) => {
 	return { status: response.status, body: await response.text() };
 };
 
+export type LivenessEnd = "continue" | "gates-nothing";
+
+export const LIVENESS_ENDS = {
+	"not-merge-group": "continue",
+	live: "continue",
+	landed: "continue",
+	unknown: "continue",
+	"left-queue": "gates-nothing",
+	superseded: "gates-nothing",
+} as const satisfies Record<MergeGroupLiveness["kind"], LivenessEnd>;
+
+export function livenessEnd(liveness: MergeGroupLiveness): LivenessEnd {
+	return LIVENESS_ENDS[liveness.kind];
+}
+
 export function livenessExitCode(
 	liveness: MergeGroupLiveness,
 ): 0 | typeof STALE_EXIT_CODE {
-	return liveness.kind === "left-queue" || liveness.kind === "superseded"
-		? STALE_EXIT_CODE
-		: 0;
+	return livenessEnd(liveness) === "gates-nothing" ? STALE_EXIT_CODE : 0;
 }
 
 export function livenessMessage(
@@ -217,9 +230,9 @@ export function livenessMessage(
 		case "landed":
 			return `Merge group ${liveness.ref} landed on ${liveness.base}; the job finishes the run`;
 		case "left-queue":
-			return `::error::Merge group ${liveness.ref} left the merge queue without landing; this run gates nothing, so it stops before taking the runner`;
+			return `::notice title=Merge group left the queue::Merge group ${liveness.ref} left the merge queue without landing; this run gates nothing, so the job skips its checks and the gate`;
 		case "superseded":
-			return `::error::Merge group ${liveness.ref} now points at ${liveness.queueSha}, not ${sha}; this run gates nothing, so it stops before taking the runner`;
+			return `::notice title=Merge group was rebuilt::Merge group ${liveness.ref} now points at ${liveness.queueSha}, not ${sha}; this run gates nothing, so the job skips its checks and the gate`;
 		case "unknown":
 			return `::warning::Could not confirm merge group ${liveness.ref} is still queued (${liveness.reason}); the job continues`;
 	}

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type JsonValue, parseJsonValue } from "@hobo/core/json";
 import { isJsonObject } from "@hobo/core/json-value";
+import { cueBinary } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	createInMemoryIdempotencyStore,
@@ -20,21 +21,14 @@ import {
 } from "./fixtures/index.js";
 import { publicOptions } from "./public-serialization.js";
 
-const cue =
-	process.env.HOBO_CUE_BIN ||
-	fileURLToPath(
-		new URL(
-			`../../../../../.tools/cue/v0.18.0/${process.platform === "win32" ? "cue.exe" : "cue"}`,
-			import.meta.url,
-		),
-	);
+const cue = cueBinary();
 const schema = fileURLToPath(
 	new URL("../data-models/temporary_redis.cue", import.meta.url),
 );
 function snake(value: JsonValue): JsonValue {
 	if (Array.isArray(value)) return value.map(snake);
 	if (isJsonObject(value)) {
-		const mapped: { [key: string]: JsonValue } = {};
+		const mapped: { [key: string]: JsonValue } = Object.create(null);
 		for (const [key, entry] of Object.entries(value))
 			mapped[
 				key.replace(/[A-Z]/gu, (character) => `_${character.toLowerCase()}`)

@@ -18,6 +18,10 @@ import {
 } from "./dora.js";
 import { TelemetryError } from "./errors.js";
 import { type CampMetricSources, collectCampMetrics } from "./fleet.js";
+import {
+	createReleaseSignals,
+	type ReleaseSignalOptions,
+} from "./release-signals.js";
 import { CD_METRICS, HOBO_ATTR } from "./semconv.js";
 
 export const DORA_DEFAULT_WINDOW_MS = 30 * DAY_MS;
@@ -27,6 +31,7 @@ export type CdTelemetryDeps = CdBase &
 		sink?: TelemetrySink;
 		fleet?: CampMetricSources;
 		doraWindowMs?: number;
+		releaseSignals?: ReleaseSignalOptions;
 	}>;
 
 export type CdTelemetryService = CdTelemetry &
@@ -38,6 +43,7 @@ export type CdTelemetryService = CdTelemetry &
 type Check = { ok: boolean; detail: string };
 
 export function createCdTelemetry(d: CdTelemetryDeps): CdTelemetryService {
+	const signals = createReleaseSignals(d, d.releaseSignals);
 	const projection = createDoraProjection(d.store, d.tenant);
 	const windowMs = d.doraWindowMs ?? DORA_DEFAULT_WINDOW_MS;
 	const checks = new Map<string, Check>([
@@ -177,6 +183,15 @@ export function createCdTelemetry(d: CdTelemetryDeps): CdTelemetryService {
 				});
 			}
 		}
+		const release = await signals.collect(ctx);
+		points.push(...release.points);
+		if (release.spans.length && d.sink) {
+			try {
+				await d.sink.spans(release.spans);
+			} catch {
+				signals.lost(release.spans.length);
+			}
+		}
 		return points;
 	}
 
@@ -199,6 +214,9 @@ export function createCdTelemetry(d: CdTelemetryDeps): CdTelemetryService {
 					detail: `exported ${points.length} points`,
 				});
 			} catch {
+				signals.lost(
+					points.filter((p) => p.name.startsWith("hobo.cd.release.")).length,
+				);
 				checks.set("exporter", {
 					ok: false,
 					detail: "The telemetry exporter is unavailable.",

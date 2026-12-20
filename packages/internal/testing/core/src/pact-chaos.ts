@@ -20,17 +20,20 @@
  * than observing it.
  */
 
+import { isDeepStrictEqual } from "node:util";
 import type {
 	HttpTransport,
 	TransportRequest,
 	TransportResponse,
 } from "@hobo/core";
+import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	createMockProviderFromPact,
 	isRecursiveSubset,
 	type PactDocument,
 	type PactInteraction,
 	type PactRequest,
+	type PactResponse,
 	subsetMismatchPath,
 } from "@hobo/testing-contract-harness";
 import {
@@ -223,10 +226,28 @@ function collectionElements<T>(body: T): readonly JsonObject[] {
 	return found;
 }
 
-function assertLifecycle(pact: PactDocument, lifecycle: PactLifecycle): void {
-	const byDescription = new Map(
-		pact.interactions.map((i) => [i.description, i]),
+function interactionsByDescription(
+	pact: PactDocument,
+): ReadonlyMap<string, PactInteraction> {
+	const collected = collectUnique(
+		pact.interactions,
+		(interaction) => interaction.description,
+		isDeepStrictEqual,
 	);
+	if (collected.kind === "conflict") {
+		throw new PactLifecycleError(
+			`two different interactions share the description ${JSON.stringify(collected.error.key)}`,
+			"give each recorded interaction its own description so a lifecycle answer names exactly one",
+		);
+	}
+	return collected.entries;
+}
+
+function assertLifecycle(
+	pact: PactDocument,
+	lifecycle: PactLifecycle,
+): ReadonlyMap<string, PactInteraction> {
+	const byDescription = interactionsByDescription(pact);
 	const declared = new Set(
 		pact.interactions.map((i) => selectorOf(i.request.method, i.request.path)),
 	);
@@ -293,6 +314,7 @@ function assertLifecycle(pact: PactDocument, lifecycle: PactLifecycle): void {
 			);
 		}
 	}
+	return byDescription;
 }
 
 /**
@@ -310,6 +332,7 @@ export function fetchFromTransport(transport: HttpTransport): typeof fetch {
 		new Headers(init?.headers).forEach((value, key) => {
 			headers[key] = value;
 		});
+		const body = await requestBodyText(requestBody, headers);
 		const response = await transport({
 			method: (
 				init?.method ?? "GET"
@@ -318,12 +341,45 @@ export function fetchFromTransport(transport: HttpTransport): typeof fetch {
 			headers,
 			timeoutMs: 5_000,
 			maxResponseBytes: 256 * 1024,
-			...(isJsonString(requestBody) && { body: requestBody }),
+			...(body !== undefined && { body }),
 		});
-		return new Response(response.body, {
-			status: response.status,
-			headers: response.headers as HeadersInit,
-		});
+		return new Response(
+			NULL_BODY_STATUSES.has(response.status) ? null : response.body,
+			{
+				status: response.status,
+				headers: response.headers as HeadersInit,
+			},
+		);
+	};
+}
+
+async function requestBodyText(
+	body: RequestInit["body"],
+	headers: Record<string, string>,
+): Promise<string | undefined> {
+	if (body === undefined || body === null) return undefined;
+	if (isJsonString(body)) return body;
+	const encoded = new Response(body);
+	const contentType = encoded.headers.get("content-type");
+	if (contentType !== null && headers["content-type"] === undefined)
+		headers["content-type"] = contentType;
+	return encoded.text();
+}
+
+const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([204, 205, 304]);
+
+function servedResponse(response: PactResponse): TransportResponse {
+	const headers = { ...response.headers };
+	if (response.body === undefined) {
+		return { status: response.status, headers, body: "" };
+	}
+	if (isJsonString(response.body)) {
+		return { status: response.status, headers, body: response.body };
+	}
+	return {
+		status: response.status,
+		headers: { "content-type": "application/json", ...headers },
+		body: JSON.stringify(response.body),
 	};
 }
 
@@ -337,11 +393,9 @@ export function pactBackedTransport(
 	options: { readonly lifecycle?: PactLifecycle } = {},
 ): PactWorld {
 	const lifecycle = options.lifecycle;
-	if (lifecycle) assertLifecycle(pact, lifecycle);
-
-	const byDescription = new Map(
-		pact.interactions.map((i) => [i.description, i]),
-	);
+	const byDescription: ReadonlyMap<string, PactInteraction> = lifecycle
+		? assertLifecycle(pact, lifecycle)
+		: new Map();
 	const calls: PactRequest[] = [];
 	const violations: PactFidelityViolation[] = [];
 	let state = lifecycle?.initial ?? "";
@@ -445,17 +499,7 @@ export function pactBackedTransport(
 		const next = lifecycle?.transitions[selector];
 		if (next !== undefined && serving.response.status < 300) state = next;
 
-		return {
-			status: serving.response.status,
-			headers: {
-				"content-type": "application/json",
-				...serving.response.headers,
-			},
-			body:
-				serving.response.body === undefined
-					? ""
-					: JSON.stringify(serving.response.body),
-		};
+		return servedResponse(serving.response);
 	}
 
 	const transport: HttpTransport = async (request) => {

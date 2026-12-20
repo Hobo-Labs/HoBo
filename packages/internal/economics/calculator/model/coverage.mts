@@ -4,6 +4,16 @@ import ts from "typescript";
 
 const rounding = { floor: "Rounding", ceil: "Rounding", "half-up": "Rounding" };
 const evidence = {
+	"PlacementModel.kind": {
+		local: "PlacementExtras",
+		"user-managed-subscription": "PlacementExtras",
+		metered: "PlacementExtras",
+	},
+	"PlacementTerms.choice": {
+		stay: "PlacementAdmission",
+		move: "PlacementAdmission",
+		pause: "PlacementAdmission",
+	},
 	"MeterRate.mode": {
 		graduated: "Tariff",
 		volume: "Tariff",

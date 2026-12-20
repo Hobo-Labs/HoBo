@@ -1,13 +1,18 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { must } from "@hobo/core/total-access";
 import {
 	createCapabilityProfileRegistry,
 	STANDARD_CAPABILITY_PROFILES,
 } from "@hobo/manifest-profiles";
+import { repoPath } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
-import { createOfferCommand } from "../src/offer-command.js";
+import {
+	createOfferCommand,
+	formatGuestOfferReview,
+} from "../src/offer-command.js";
 import {
 	deploymentRequestFromBindle,
 	listRecipeSummaries,
@@ -252,6 +257,28 @@ describe("published trust evidence", () => {
 	});
 });
 
+it("explains claim deadlines and release terms without assuming billed expiry", () => {
+	const deadline = 1_800_000_000_000;
+	expect(formatGuestOfferReview([])).toEqual([]);
+	const lease = {
+		leaseId: "guest",
+		yardId: "edge",
+		bootstrapClass: "guest",
+		cleanupPolicy: "retain-until-provider-expiry",
+		renewable: false,
+		claimByMs: deadline,
+	};
+	expect(formatGuestOfferReview([lease])).toEqual([
+		expect.stringMatching(
+			/edge claim deadline .*Z .* local time.*provider may retain/u,
+		),
+		expect.stringContaining("Confirm renewed terms"),
+	]);
+	expect(
+		formatGuestOfferReview([{ ...lease, cleanupPolicy: "delete" }])[0],
+	).toContain("deletes unclaimed resources");
+});
+
 describe("hobo offer", () => {
 	// SAFETY: assertion required at this I/O or test boundary.
 	const runtime = {
@@ -327,9 +354,11 @@ it("lists a project recipe installed with a native Yard and refuses a serialized
 	const dir = await tempDir("hobo-project-recipes-");
 	const authored = path.join(dir, ".hobo");
 	await mkdir(authored, { recursive: true });
-	const example = new URL(
-		"../../../packages/internal/manifest/recipes/examples/edge-cache.mjs",
-		import.meta.url,
+	const example = pathToFileURL(
+		repoPath(
+			import.meta.url,
+			"packages/internal/manifest/recipes/examples/edge-cache.mjs",
+		),
 	);
 	await writeFile(
 		path.join(authored, "recipes.mjs"),

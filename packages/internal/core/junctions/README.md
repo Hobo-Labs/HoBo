@@ -74,3 +74,7 @@ config — parse, don't validate. Wire forms live in
 Deriving a plan is a command whose accepted result carries the
 `junction.PlanDerived` event; the composed definition is the snapshot on
 `topology.JunctionComposed`.
+
+## Ordering
+
+Federation trust examples compare witnessed sequences with the core `Sequence` order.

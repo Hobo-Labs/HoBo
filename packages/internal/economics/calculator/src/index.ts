@@ -8,11 +8,11 @@ export type {
 	Decision,
 	Grant,
 	MarketFrame,
+	MarketSample,
 	MarketScenario,
 	Measurement,
 	MeterRate,
 	MeterUsage,
-	Observation,
 	Posting,
 	Predicate,
 	ProviderOffer,
@@ -32,8 +32,14 @@ export { type JournalReceipt, journalEntries } from "./journal-log.js";
 export {
 	parseCommercialRequest,
 	parseComparisonRequest,
+	parsePlacementComparison,
 	withJsonArrays,
 } from "./manifest.js";
 export { isBillingDay, utcBillingMonth } from "./month.js";
+export {
+	comparePlacementCosts,
+	type PlacementComparison,
+	type PlacementTerms,
+} from "./placement-costs.js";
 export { bandCost, packageCost } from "./rates.js";
 export * from "./settlement.js";

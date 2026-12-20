@@ -1,0 +1,32 @@
+{
+	"manifest_version": "0.3",
+	"name": "hobo-monitor",
+	"display_name": "HoBo Monitor",
+	"version": "0.0.0",
+	"description": "Read-only service health, incidents and deployments for one HoBo project, for the HoBo app in Claude.",
+	"author": { "name": "Hobo Labs", "url": "https://github.com/Hobo-Labs" },
+	"repository": { "type": "git", "url": "https://github.com/Hobo-Labs/HoBo" },
+	"homepage": "https://github.com/Hobo-Labs/HoBo",
+	"license": "MIT",
+	"server": {
+		"type": "node",
+		"entry_point": "bin/hobo-mcp.mjs",
+		"mcp_config": {
+			"command": "node",
+			"args": [
+				"${__dirname}/bin/hobo-mcp.mjs",
+				"--monitor",
+				"${user_config.project}"
+			]
+		}
+	},
+	"user_config": {
+		"project": {
+			"type": "directory",
+			"title": "Project",
+			"description": "The HoBo project folder to watch: the one where you run hobo up.",
+			"required": true
+		}
+	},
+	"compatibility": { "runtimes": { "node": ">=22.5.0" } }
+}

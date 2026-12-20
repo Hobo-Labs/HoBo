@@ -15,9 +15,8 @@ import {
 	type RoutingTopology,
 	synthesizeRoutingPlan,
 } from "@hobo/stations";
+import { observation } from "@hobo/stations/testing";
 import { test } from "vitest";
-
-import { observation } from "../../../core/stations/test/fixtures/cutover-health.js";
 
 const tenantId = parseTenantId("tenant-a");
 

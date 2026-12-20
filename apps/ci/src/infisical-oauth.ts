@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import type { SecretsPort } from "@hobo/identity-core";
 import { parseInfisicalBinding } from "@hobo/secrets-infisical";
 import { z } from "zod";
@@ -95,8 +96,14 @@ export async function infisicalOAuthToken(
 			"The Infisical site must be an HTTPS origin, or an HTTP loopback origin.",
 		);
 	}
-	const redirect = new URL(options.redirectUri ?? INFISICAL_OAUTH_REDIRECT_URI);
-	if (redirect.protocol !== "http:" || redirect.hostname !== "127.0.0.1")
+	const redirect = URL.parse(
+		options.redirectUri ?? INFISICAL_OAUTH_REDIRECT_URI,
+	);
+	if (
+		redirect?.protocol !== "http:" ||
+		redirect.hostname !== "127.0.0.1" ||
+		redirect.port === ""
+	)
 		throw new InfisicalOAuthError(
 			"HOBO_INFISICAL_OAUTH_FAILED",
 			"The OAuth redirect must be a 127.0.0.1 loopback URL with a port.",
@@ -110,35 +117,37 @@ export async function infisicalOAuthToken(
 	const answered = new Promise<{ code?: string; error?: string }>((resolve) => {
 		settle = resolve;
 	});
-	const server = createServer((req, res) => {
-		const url = new URL(req.url ?? "/", redirect.origin);
-		if (req.method !== "GET" || url.pathname !== redirect.pathname) {
-			res.writeHead(404).end();
-			return;
-		}
-		if (url.searchParams.get("state") !== state) {
+	const server = createServer(
+		guardLoopbackRequests((req, res) => {
+			const url = new URL(req.url ?? "/", redirect.origin);
+			if (req.method !== "GET" || url.pathname !== redirect.pathname) {
+				res.writeHead(404).end();
+				return;
+			}
+			if (url.searchParams.get("state") !== state) {
+				res
+					.writeHead(400, { "content-type": "text/plain" })
+					.end("Invalid state.");
+				return;
+			}
+			const code = url.searchParams.get("code") ?? undefined;
+			const error = url.searchParams.get("error") ?? undefined;
 			res
-				.writeHead(400, { "content-type": "text/plain" })
-				.end("Invalid state.");
-			return;
-		}
-		const code = url.searchParams.get("code") ?? undefined;
-		const error = url.searchParams.get("error") ?? undefined;
-		res
-			.writeHead(200, {
-				"content-type": "text/plain; charset=utf-8",
-				"cache-control": "no-store",
-			})
-			.end(
-				code !== undefined
-					? "Signed in to Infisical. You can close this tab."
-					: "Infisical sign-in was not approved.",
-			);
-		settle({
-			...(code !== undefined ? { code } : undefined),
-			...(error !== undefined ? { error } : undefined),
-		});
-	});
+				.writeHead(200, {
+					"content-type": "text/plain; charset=utf-8",
+					"cache-control": "no-store",
+				})
+				.end(
+					code !== undefined
+						? "Signed in to Infisical. You can close this tab."
+						: "Infisical sign-in was not approved.",
+				);
+			settle({
+				...(code !== undefined ? { code } : undefined),
+				...(error !== undefined ? { error } : undefined),
+			});
+		}),
+	);
 	await new Promise<void>((resolve, reject) => {
 		server.once("error", reject);
 		server.listen(Number(redirect.port), "127.0.0.1", () => resolve());

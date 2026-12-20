@@ -17,7 +17,11 @@ export type InboxDrainResult = Readonly<{
 
 export type InboxDrainOptions = Readonly<{
 	store: HostedInboxStore;
-	processWebhook: (rawBody: Buffer, event: string) => Promise<string>;
+	processWebhook: (
+		rawBody: Buffer,
+		event: string,
+		deliveryId: string,
+	) => Promise<string>;
 	now: () => string;
 	deliveryTimeoutMs?: number;
 	budgetMs?: number;
@@ -92,27 +96,31 @@ export async function drainWebhookInbox(
 	)
 		throw new Error("invalid inbox drain limits");
 	const startedAt = Date.now();
+	const deadline = startedAt + budgetMs;
 	let processed = 0;
 	let failed = 0;
 	let timedOut = 0;
 	let ingressDispatch = false;
 	let budgetExhausted = false;
 	for (let attempt = 0; attempt < maxDeliveries; attempt += 1) {
-		const elapsed = Date.now() - startedAt;
-		if (elapsed >= budgetMs) {
+		const remainingBudget = deadline - Date.now();
+		if (remainingBudget <= 0) {
 			budgetExhausted = true;
 			break;
 		}
 		const claim = await options.store.claimWebhook(options.now(), claimLeaseMs);
 		if (!claim) break;
 		const deliveryStartedAt = Date.now();
-		const remainingBudget = budgetMs - elapsed;
 		const attemptTimeout = Math.min(
 			deliveryTimeoutMs,
 			Math.max(1, remainingBudget),
 		);
 		const result = await runWithTimeout(
-			options.processWebhook(Buffer.from(claim.rawBody), claim.event),
+			options.processWebhook(
+				Buffer.from(claim.rawBody),
+				claim.event,
+				claim.deliveryId,
+			),
 			attemptTimeout,
 		);
 		const durationMs = Date.now() - deliveryStartedAt;

@@ -17,6 +17,8 @@ on:
 permissions:
   actions: write
   contents: read
+  issues: read
+  pull-requests: read
 
 concurrency:
   group: >-
@@ -28,19 +30,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  relay-recovery:
-    if: github.event_name != 'workflow_run' || github.event.action != 'requested' || github.event.workflow_run.event == 'merge_group'
-    permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
-
   recovery:
+    if: github.event_name != 'workflow_run' || github.event.action != 'requested' || github.event.workflow_run.event == 'merge_group'
     name: CI queue recovery
-    needs: [relay-recovery]
-    if: ${{ !cancelled() && needs.relay-recovery.result == 'success' }}
     concurrency:
       group: ci-queue-recovery-mutations
       queue: max
-    runs-on: ${{ needs.relay-recovery.outputs.runner }}
+    runs-on: ubuntu-latest
     timeout-minutes: 16
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

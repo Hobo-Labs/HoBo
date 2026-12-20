@@ -9,7 +9,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { describe, it } from "vitest";
 import {
 	asList,
@@ -115,6 +115,8 @@ function triggers(workflow: Workflow): Readonly<Record<string, JsonValue>> {
 const suites = [
 	"apps/cli/vitest.release-integration.config.ts",
 	"apps/cli/test/support/release-integration-test-files.ts",
+	"apps/cli/test/cd-proof-sources-release.test.ts",
+	"apps/cli/test/release-integration-lane.test.ts",
 	"apps/cli/test/vercel-project.test.ts",
 	"apps/cli/test/evals/ceremony-explorer.eval.test.ts",
 	"apps/cli/test/evals/ceremony-explorer-expired.eval.test.ts",
@@ -131,6 +133,23 @@ function git(cwd: string, ...args: string[]): string {
 	return run.stdout.trim();
 }
 
+const RELATIVE_IMPORT = /\bfrom\s+"(\.{1,2}\/[^"]+\.m?ts)"/gu;
+
+function importClosure(entries: readonly string[]): string[] {
+	const seen = new Set<string>();
+	const pending = [...entries];
+	for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
+		if (seen.has(path)) continue;
+		seen.add(path);
+		for (const [, specifier] of readFileSync(path, "utf8").matchAll(
+			RELATIVE_IMPORT,
+		))
+			if (specifier !== undefined)
+				pending.push(relative(".", resolve(dirname(path), specifier)));
+	}
+	return [...seen].sort();
+}
+
 function copy(root: string, path: string, contents?: string): void {
 	const target = join(root, path);
 	mkdirSync(dirname(target), { recursive: true });
@@ -144,10 +163,10 @@ function scopeRepository(changed = "README.md") {
 	git(root, "config", "user.name", "test");
 	git(root, "config", "commit.gpgsign", "false");
 	for (const path of [
-		"scripts/ci/job-scope.mts",
-		"scripts/ci/affected-lanes.mts",
-		"scripts/lib/read-stdin.mts",
-		"scripts/lib/workspace-packages.mts",
+		...importClosure([
+			"scripts/ci/job-scope.mts",
+			"scripts/ci/affected-lanes.mts",
+		]),
 		`${LANE}.scope.sh`,
 	])
 		copy(root, path);

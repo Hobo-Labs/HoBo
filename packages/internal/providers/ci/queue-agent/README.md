@@ -83,7 +83,7 @@ Add an `agent` block to `.hobo/ci.json` ([example](examples/ci.json)):
   "agent": {
     "mode": "suggest",
     "engines": [
-      { "id": "primary", "kind": "anthropic", "model": "claude-sonnet-4-5", "credential": "env:ANTHROPIC_API_KEY" },
+      { "id": "primary", "kind": "anthropic", "model": "claude-sonnet-5-5", "credential": "env:ANTHROPIC_API_KEY" },
       { "id": "fallback", "kind": "gateway", "model": "openai/gpt-5.1", "credential": "env:AI_GATEWAY_API_KEY" }
     ]
   }
@@ -93,12 +93,16 @@ Add an `agent` block to `.hobo/ci.json` ([example](examples/ci.json)):
 `mode` and at least one engine are required. Everything else has a default.
 
 **Engines** are tried in order; a later one is used only when an earlier one
-fails to answer. They are built on the [Vercel AI SDK](https://ai-sdk.dev)
+fails to answer. An `anthropic` engine on a model that can decline a request by
+policy (Claude Sonnet 5.5, Claude Opus 5.5, Claude Opus 5, Claude Fable 5.1
+and 5.2) asks the API for server-side refusal fallback (`fallbacks:
+"default"`): a decline in a category the API retries is answered by an earlier
+model in the same call, and the journal still records the configured model. They are built on the [Vercel AI SDK](https://ai-sdk.dev)
 (`ai` 7).
 
 | `kind` | `model` | Package loaded |
 | --- | --- | --- |
-| `gateway` | An AI Gateway id such as `anthropic/claude-sonnet-4.5` | `ai` (bundled) |
+| `gateway` | An AI Gateway id such as `anthropic/claude-sonnet-5.5` | `ai` (bundled) |
 | `openai` | An OpenAI model id | `@ai-sdk/openai` |
 | `anthropic` | An Anthropic model id | `@ai-sdk/anthropic` |
 | `google` | A Google model id | `@ai-sdk/google` |
@@ -115,6 +119,143 @@ example); a harness entry takes no `credential`. `credential` is a reference, `e
 `github-secret:NAME`, resolved from the relay process's environment. A key
 written into the file is rejected, by this package and by the relay's
 project-config parser. A referenced name that is not set stops startup.
+
+### Host-managed inference
+
+Both `startRelayWithAgentFromEnvironment` and `startAgentDaemonFromEnvironment`
+accept the same optional `AgentEnginePorts` from `@hobo/ci-agent/ai-sdk`.
+Keep the configuration file under host control. Where a repository supplies
+a request, pass `trustedConfig` from an independent, owner-approved
+`parseAgentConfig` call. Startup requires an exact match after defaults are
+applied, including mode, budget, protected paths, commit identity, secrets
+references, endpoints and ordered engines. No new wire fields are needed.
+
+Use `authorizeEngine` to check a revocable grant. The entire chain must pass
+before credential lookup, before each turn and before accepting the answer.
+Each fallback needs its own authorization. For instance, this repository's
+apply profile names Claude Code and a separately billed Anthropic fallback.
+For subscription-only use, approve a single harness and inject a dedicated
+runner. A queue grant confers no permission to publish reviews or deploy.
+
+```ts
+const ports: AgentEnginePorts = {
+  trustedConfig,
+  authorizeEngine: ({ kind, model }) =>
+    kind === "harness" && model === "codex" && grant.active(),
+  harnessRunner: async (id) => registry.resolve(id, {
+    output: "json", tools: "none", sandbox: "empty", streaming: false,
+    continuation: false, accounting: "tokens", login: "subscription",
+    unattended: true,
+  }),
+}
+```
+
+The optional `queueProfile` on those ports adds an owner policy. Its version
+1 contract uses role `queue`, a list of permitted `hosts` from `relay`, `daemon`
+and `embedded`, `tools: "none"`, `maxMode`, a `publish` boolean, ceilings for
+all five `budget` fields and an `engines` allowlist of exact `id`, `kind` and
+`model` triples. Compose these limits from the applicable tenant, environment,
+owner and task restrictions on the host. Keep the profile outside the
+repository. Supply the separately parsed approved configuration,
+a live engine grant and a bound runner for any harness. Each model API
+requires an explicit named credential. For example, approving Claude Code
+alone denies startup with the existing paid Anthropic fallback. Approve
+both separately or remove the fallback in the owner and project files.
+
+Use `resolveQueueProfile(request, trustedConfig, queueProfile, host)` from
+`@hobo/ci-agent/ai-sdk` to inspect effective settings without endpoints or
+credential references. A narrower approved request stays narrow. Any
+excess, unsupported version, role mismatch or change to the approved
+configuration stops startup before loading an engine. Nothing reorders or
+drops a fallback, raises a budget or changes a mode. Disable publishing only
+with `observe`. This grant cannot start reviews, issue writes or deployments.
+Omit the host profile to restore legacy behavior with the original file.
+A missing agent block and `hobo ci serve --no-agent` still bypass the agent.
+
+Construct `registry` with `createHarnessRegistry()` and register trusted
+`HarnessFactory` implementations in the host. Bind model, account, workspace
+and allowed destinations in the factory. Its `authorize` checks those bindings
+on every turn before `open`. A session streams text then one usage event.
+Honor the signal while opening and streaming, terminate outstanding work
+on abort and release resources on dispose. Do not advertise capabilities
+without transport-level enforcement. The registry accepts only fresh
+tool-free sessions with an empty workspace and reported token counts.
+It caps assembled text at 1 MiB. The conflict engine checks the token limit
+and validates the answer against the existing resolution contract.
+For conflict runners combine `RESOLUTION_INSTRUCTIONS` and
+`HARNESS_ANSWER_FORMAT` as instructions. Supply separate trusted instructions
+when constructing a runner for another role.
+
+| Host route | Credential and spend | Offline evidence |
+| --- | --- | --- |
+| Native Claude Code 2.1.348 | API key from the owner broker, separate Anthropic billing | Local protocol fixture plus process and budget tests |
+| AI SDK Claude Code 1.0.184 | Runtime-managed, host must approve billing | Adapter loads, conflict contract with a double |
+| AI SDK Codex 1.0.182 | Runtime can discover gateway, API or native credentials | Conflict double only, no subscription assurance |
+| OpenCode and Pi 1.0.183 | Runtime-managed, subscriptions unverified | Conflict doubles only |
+| Grok Build | Optional adapter absent, subscriptions unverified | Missing-peer diagnostic and injected double |
+| AI SDK 7.0.169 gateway and model providers | Independently approved service keys and billing | Model construction and mock generation |
+| OpenAI-compatible 3.0.90 | Approved HTTPS endpoint and optional named key | Intercepted local-model HTTP fixture |
+
+The legacy SDK path requests no tools and creates an empty Just Bash
+sandbox per turn. Native runtimes may require a different sandbox. A
+successful import does not verify native execution or billing. Before
+upgrading peers, run the registry, harness, AI SDK and resolution consumer
+contract tests. Verify real identity, cancellation, tool isolation and spend
+separately on an authorized host. To revert, stop and drain the host,
+restore the original approved agent file and engine ports, then restart
+with the same state directory. The journal format and queue policy are
+unchanged. An absent agent block still starts the relay without the agent.
+
+### Opt in to native Claude Code
+
+Use `createClaudeCodeFactory` from `@hobo/ci-agent/ai-sdk` only on a trusted
+POSIX worker with a pinned executable and private OS identity. Configure
+the host with a single `harness` engine named `claude-code`. Keep the
+existing AI SDK path for other installations. Register the native factory
+in a dedicated registry and supply its runner through the engine ports.
+
+```ts
+const native = createClaudeCodeFactory({
+  executable: approvedClaudeBinary,
+  model: "claude-sonnet-5-5",
+  authorize: signal => grant.check(signal),
+  credential: signal => ownerBroker.resolve("owner://ANTHROPIC_API_KEY", signal),
+  maxInputTokens: 16000,
+  maxOutputTokens: 8000,
+  timeoutMs: 30000,
+})
+const registry = createHarnessRegistry()
+registry.register(native)
+const ports: AgentEnginePorts = {
+  trustedConfig,
+  authorizeEngine: engine =>
+    engine.kind === "harness" && engine.model === native.id && grant.active(),
+  harnessRunner: async id => registry.resolve(id, native.capabilities),
+}
+```
+
+The callback must check the same account, role, model and billing grant on
+each invocation. Supply an owner-store broker scoped to that grant. Each
+turn uses bare print mode, private temporary home and working directories,
+no tools, and a single-use API key helper over a private Unix socket.
+The model, instructions and settings reach the CLI as `--name=value`
+arguments, so instructions that start with `-` stay one option value.
+The relay names the clone directory by its absolute path and sets
+`remote.origin.url` after `--end-of-options`.
+The runner supplies the key through the helper's output and sends the
+prompt over stdin. It supports no subscription login, continuation, model
+fallback or endpoint override. The host must isolate the executable,
+restrict network egress and provide a short private temporary path.
+Process groups cover descendants that remain in the group.
+
+The default instructions cover conflict resolution. For code review,
+construct a separate factory with trusted review `instructions` and apply
+the review schema to the returned JSON. The runner requests an output cap,
+checks reported input including cache creation and reads, and rejects
+unknown usage, model changes and over-budget results. Reported usage
+arrives after inference. Enforce hard spend limits independently at the
+provider and set an overall deadline on the caller's abort signal.
+Disable the native port and drain active turns before replacing the binary.
 
 **Policy** (all optional):
 
@@ -199,6 +340,13 @@ It reads the relay's usual `HOBO_CI_*` settings. Without
 relay exactly as the relay's own entry does. `HOBO_CI_AGENT_DIR` holds the
 agent's journal (`agent.sqlite`) and one bare clone per repository.
 `HOBO_CI_AGENT_INTERVAL_SECONDS` sets the pass interval (60).
+A host that opened the owner's secret store passes the App private key and
+webhook secret in memory as `startRelayWithAgentFromEnvironment(env, { secrets })`;
+the relay and the agent's GitHub transport both use them, and the entry tests
+start the relay that way, with no key or secret file.
+It starts only as the process's own entry: a bundle that includes this module,
+such as `hobo-mcp`'s, is built with `HOBO_CI_RELEASE_BUILD=1` defined, and
+`runsAsEntry` then never starts the relay.
 
 The agent runs as a second worker beside the relay's tick. It never delays
 job dispatch, one pass runs at a time, and shutdown waits for a pass in
@@ -213,6 +361,118 @@ The relay's GitHub App needs `contents: write` and `pull_requests: write` for
 requests both), and `apply` needs the merge queue enabled on the base branch.
 Git reaches GitHub with a short-lived installation token sent as a header on
 each fetch and push; it is never written to the clone.
+
+### Scheduled evidence
+
+An embedded relay or daemon can pass an optional `evidence` scheduler
+from `@hobo/ci-agent/relay`. No role starts from a repository setting,
+including an existing `apply` grant. Start with an installation scoped to
+metadata and pull requests (read only). Use a separate transport from any
+publisher. The existing GitHub App transport fixes the origin and refuses
+redirects. The evidence reader allows only pull list, detail and files GETs
+for the connected repository, up to 2 MiB per response.
+
+```ts
+const evidence = createEvidenceScheduler({
+  read: githubEvidenceRead(readOnlyApp),
+  queueEnabled: () => false,
+  schedules: {
+    review: {
+      intervalMs: 60000,
+      enabled: connection => grants.canReview(connection),
+      run: async ({ review }, signal) => {
+        signal.throwIfAborted()
+        preview({ number: review.number, files: review.files.length })
+      },
+    },
+  },
+})
+```
+
+Use the same convention for `stewardship`, `analytics` and `issues`.
+Each grant is checked before dispatch. The scheduler grants no write
+authority. Keep publication behind separate approval, revision checks
+and durable reconciliation. A failed role cools down for its interval.
+The relay tick bounds the schedule resolution. Each pass scans five open
+pulls per due page with independent, role cursors. Supply `journalPath` in a private host directory
+for SQLite persistence. A single scheduler owns that file. Pending hints
+survive restart. Completed delivery hashes expire after seven days and
+review digests after thirty days. Without a path all state is in memory.
+No patch text, log body, credential or raw event goes into this journal.
+For repository context, `collectRepositoryEvidence` requires Contents read.
+It fetches commit and tree metadata for both reviewed revisions, with up to 32 GETs per pull. It returns paths and object IDs for known package manifests along changed paths, changed test files and the highest priority CODEOWNERS file. These references confer no approval authority. The collector never downloads blobs or checks out pull code. Treat an undefined result as unavailable evidence, including when trees are truncated or the request budget is exhausted.
+
+For analytics, `collectWorkflowEvidence` additionally requires Actions read.
+It links jobs to one head and run attempt, retaining timings and references
+only. More than ten runs or 100 jobs per run marks evidence incomplete. Only stewardship receives incomplete or closed
+observations. Draft and cross-repository pulls skip file reads. This path
+does no checkout, workflow validation, workflow edits or model calls.
+Changed revisions discard the capture. Missing patches, sensitive-looking
+added lines and budget overruns withhold the review text. Apply any further
+repository-specific data policy before sending content to a provider.
+
+Hosts with a separate authenticated event endpoint can supply `events`
+with the App's actor ID and a signature verifier over the original body.
+Call `receive(event, body, signature)` on the scheduler to prioritize a pull
+or request a rescan on the next tick. The verifier must authenticate the raw
+bytes with a trusted webhook secret. Delivery bodies never supply diff
+content or authorization. The scheduler coalesces notifications and ignores
+the App's own events. Without that endpoint the existing workflow ingress
+is unchanged and only periodic scans run. A signed check or workflow event pointing to one pull prioritizes that pull.
+Stewardship rotates through two previously observed pulls per page in addition
+to the open list. The SQLite journal retains their numbers across restarts.
+On a closed or merged observation, use the optional `retired` callback to
+discard local reminders. Make it idempotent by installation, repository,
+pull number and revision. It grants no publishing permission. Pulls never
+observed before closure require a separate historical backfill.
+
+For an emergency pause return false from all grant callbacks, including
+`queueEnabled` to also pause the existing queue. Stop the host to cancel
+active evidence work. To downgrade, remove the scheduler port and restore
+the original queue policy. Omitting `queueEnabled` enables legacy queue
+behavior. Run the queue-agent evidence and relay tests for transport,
+capture, scheduling and shutdown fixtures.
+
+### Maintain an offline evidence journal
+
+Stop the scheduler and revoke its grants. Use the trusted host’s
+`maintainEvidenceJournal` from `@hobo/ci-agent/relay` with an existing private
+absolute journal path, a verified connection and the host clock in milliseconds.
+Never accept a journal path or an authorization decision from a model.
+
+```ts
+const report = maintainEvidenceJournal({
+  path: approvedJournal,
+  connection: { installationId, repository },
+  action: "export",
+  nowMs: Date.now(),
+  check: request => ownerPolicy.checkMaintenance(request),
+})
+```
+
+The synchronous policy must bind the path, exact repository spelling,
+installation, operation and time to the operator’s permission. Return
+`authorized`, `offline` and `revoked` as true and `held` as false only after
+checking the current grant and legal holds. The host checks twice, including
+immediately before commit. Keep hold decisions and tombstones outside the
+journal. A missing decision or a policy change stops the operation.
+
+- `export` returns counts and selected metadata, including pull numbers,
+  times, digests and cursor positions. Thread snapshots stay private. An
+  invalid row or more than 10,000 rows per category fails the export.
+- `expire` removes acknowledged deliveries older than seven days and
+  review receipts and thread checkpoints at thirty days. Pending
+  deliveries, active tracking and cursors remain.
+- `erase` removes all five categories for that connection, including
+  pending work. Reconcile uncertain publications before erasing. Retain
+  mutation receipts and exception records under the owner’s separate policy.
+
+Repeat for every repository and private journal of the installation, including
+preview copies. Before activating any restored backup, apply the independent
+deletion register again. Require zero counts from a fresh export for every
+erased connection and compare unaffected tenant counts. Keep a failed restore
+offline. SQL deletion is logical. Separately retire encrypted volume keys,
+WAL copies, backups and prior exports under the owner’s retention policy.
 
 ## Run it on its own
 
@@ -259,6 +519,71 @@ const agent = createRelayAgent({
 });
 createRelayHost({ ...relayOptions, agent });
 ```
+
+### Engineering role composition
+
+Use `createEngineeringSchedules(host)` for optional review, stewardship,
+analytics and issue handlers. Supply the returned schedule map to a trusted
+host scheduler. Each entry defines its own interval, a live installation
+grant and a cancellable handler. Omitted roles stay off. Keep the in-flight
+limit and job deadlines in the host scheduler.
+
+For each pinned pull snapshot, resolve the current installation, account,
+policy, visibility, author, App, base and head through `host.target`.
+Return no target when access is missing or ambiguous. The review runner
+must be a fresh, tool-free session. Provide known finding IDs from the
+current review thread to avoid repeated feedback.
+
+For scheduler-managed reconciliation, set `review.verifyFixes` in place of
+`review.known`. Pass the complete schedules to `createEvidenceScheduler`
+with a private persistent `journalPath` owned by one scheduler. The verifier
+receives the current evidence, previous thread snapshot and cancellation
+signal. Return an empty array unless an independent check confirms a fix.
+Each confirmation must identify the installation, repository, pull number,
+prior head, current base and head, and outstanding finding ID. Never use the
+review runner's own response to confirm a fix. The runner gets no thread
+history. A recurring finding remains open even with a confirmation.
+
+After proposals succeed and the target is rechecked, SQLite commits the
+receipt and reviewed snapshot together. A snapshot retains base and head
+hashes and up to 4,096 unresolved finding IDs per installation, repository
+and pull for 30 days. Reads enforce expiry of both receipts and snapshots
+even after an idle restart. The next receipt write prunes expired rows.
+Overflow stops proposals. Abstention leaves the last
+reviewed snapshot intact. Before migration or after expiry, reconcile
+against existing publications at the proposal sink. Keep that sink idempotent
+by marker so a crash between proposal and local commit can safely retry.
+These records grant no GitHub write or thread-resolution authority.
+Remove the verifier to return to host-managed finding IDs.
+
+Stewardship reads the
+queue, checks, ownership and reminder history. Analytics inspects supplied
+workflow text as data and reports comparable job windows. Only the separate
+issues role can propose an improvement. Supply measured windows for the
+same workflow and job. Missing history, uncertain routing or small samples
+must never be filled with invented measurements.
+
+The `propose` callback receives a prepared intent after a second identity
+and revision check. In a preview this callback records the action and digest
+only. Production hosts must bind the intent digest to an approved operation
+and call `engineeringOperationPorts(intent, hosts)` with the original prepared
+object. Supply a publication host for reviews and readiness or an improvement
+host for workflow issues. The returned `action` is the capability to request
+for the `ci-publisher` operation role. Inline reviews use `publish-review`.
+Readiness comments and improvement issues use `publish-issue` because both
+require GitHub Issues permission. Each approval still binds the exact intent
+digest, installation, policy, target and revision.
+
+Pass the returned dispatch and lookup functions to `executeAgentOperation`
+with a trusted journal, grant verifier and receipt verifier. Never expose
+these functions to a model. Dispatch requires a reserved lease. Lookup
+requires a reconciliation lease and never publishes. A mismatched role,
+action or lease fails before GitHub access. To pause, revoke publication
+grants and reconcile outstanding reservations before resuming.
+Keep write credentials in the operation executor. Confirm current authority
+there before dispatch and reconcile lost acknowledgements before retrying.
+Never grant review, issue or approval rights from the queue's apply mode.
+Pause roles by revoking their grants and cancelling their active signals.
 
 ## Guardrails
 
@@ -324,6 +649,8 @@ trailers.
   merge queue gets its own cumulative merge group, so a failure is attributed
   to one entry and ejects it. The agent's part is to notice the ejection,
   never re-add that commit, and batch the entry alone in its plan.
+- **Labelled pull requests are taken oldest first** by the instant they were
+  opened, not by the text of their timestamps.
 - **Speculation is GitHub's.** GitHub builds each entry's merge group on top
   of those ahead and sizes the concurrency. An adaptive window or a
   success-probability ordering, as in Uber's SubmitQueue, would need the
@@ -361,6 +688,7 @@ trailers.
 | `src/daemon-main.ts` | The agent on its own (`./daemon`) |
 | [`data-models/`](../../../ci/agent/data-models/README.md) | Protobuf and CUE for every record |
 | [`contracts/`](contracts/README.md) | Pacts for the GitHub and engine boundaries |
+| `eval/` | The merge-conflict replay eval ([Compare engine settings](#compare-engine-settings)) |
 
 ## How it is verified
 
@@ -368,10 +696,11 @@ trailers.
 | --- | --- |
 | [Core tests](../../../ci/agent/test/) | Queue planning, conflict resolution, verification, journal, signing and Git workspace behavior |
 | [Adapter tests](test/) | Relay and daemon behavior against temporary Git repositories, plus engine configuration and SDK integration |
+| `test/relay.test.ts`, `test/daemon.test.ts` | The relay agent and the daemon over real `git`, with every GitHub GraphQL call replayed through `pactBackedTransport` from `contracts/github-graphql-relay.pact.json`, a hand-authored pact from GitHub's GraphQL documentation and published schema (no provider has verified this pact). Each interaction records the exact query text from `src/github-queue.ts`, its variables and the installation token; the commits are written at a fixed date so their object ids match the ones it records. Each world must end with no unmatched call and no fidelity violation, and a negative control shows a wrong token or repository is reported |
 | `contracts/github-schema.test.ts` | Every GraphQL operation the agent sends, validated against GitHub's published schema (vendored in `contracts/github-schema.graphql.gz`; `pnpm contracts:github-schema` refreshes it) |
 | `contracts/*.consumer.test.ts` | The GitHub GraphQL adapter against its queue Pact, plus the AI SDK prompt and core resolver against the shared resolution engine Pact |
 | `test/ai-sdk-engine.test.ts`, `test/harness-engine.test.ts` | The engines over the AI SDK's mock model and harness |
-| `acceptance/` (`test:live`) | One pass with a real model against real `git`: an OpenAI-compatible server at `HOBO_CI_AGENT_LIVE_BASE_URL` (a local llama.cpp or Ollama server with an open-weights model costs nothing), or else the AI Gateway with `AI_GATEWAY_API_KEY`; `HOBO_CI_AGENT_LIVE_MODEL` picks the model |
+| `acceptance/` (`test:live`) | One pass with a real model against real `git`: an OpenAI-compatible server at `HOBO_CI_AGENT_LIVE_BASE_URL` (a local llama.cpp or Ollama server with an open-weights model, which needs no credential); `HOBO_CI_AGENT_LIVE_MODEL` picks the model. The lane skips without that server and reads no credential from the environment |
 | `test/emulated-github.test.ts` | The daemon and the relay agent, unchanged, against an emulated GitHub: [`emulate`](https://github.com/vercel-labs/emulate)'s GitHub API for the App installation lookup and token minting (the App's JWT is verified), pull requests, labels, comments, check runs with annotations and branch protection; a real git remote the agent fetches from and pushes to, mirrored into the emulator at the same object ids; and every GraphQL operation the agent sends executed against GitHub's published schema (`contracts/github-schema.graphql.gz`) over the emulator's state. It covers enqueueing clean work in label order, resolving a base conflict on the pull request branch, a repair from failing check annotations, enqueueing once the checks pass, required checks set by a ruleset alone, waiting without a repair when checks failed only for infrastructure (a timed-out run and a status `error`), and the `suggest` fallback without required checks. The emulator has no merge queue, timeline events, rulesets or commit statuses, and does not move a pull request's head on a push, so `test/support/emulated-github.ts` keeps those itself, as GitHub would report them through the same schema, and takes a pull request's head from its branch |
 | `acceptance/live-github.live.test.ts` (`test:live`) | One `suggest` pass against a real GitHub repository at `HOBO_CI_AGENT_LIVE_GITHUB_REMOTE`, through git's own credentials, with a local model at `HOBO_CI_AGENT_LIVE_BASE_URL`. It pushes orphan scratch branches under `hobo-agent/live-test/`, lets the agent fetch them from GitHub and resolve their conflict, and reads the agent's merge commit back from `hobo-agent/resolve/…` on GitHub. It opens no pull request, so a queue entry's `refs/pull/<n>/head` is read from the head branch. It deletes the branches it pushed and the agent's result branch when it finishes |
 | `acceptance:live` | One `observe` pass against a real GitHub installation |
@@ -384,13 +713,135 @@ pnpm --filter @hobo/ci-agent-core --filter @hobo/ci-agent test
 ```
 
 The suites need `git` 2.38 or newer. `test` uses no network; `test:live`
-calls the model:
+calls the model. `test/config.test.ts` reads the configuration fixtures in
+`@hobo/ci-agent-core`'s `data-models/`, and the Vitest config its SQLite setup
+file, through `@hobo/repo-root`:
 
 ```sh
-AI_GATEWAY_API_KEY=... pnpm --filter @hobo/ci-agent test:live
 HOBO_CI_AGENT_LIVE_BASE_URL=http://127.0.0.1:8080/v1 HOBO_CI_AGENT_LIVE_MODEL=qwen2.5-coder-3b \
   pnpm --filter @hobo/ci-agent test:live
 ```
 
 With `HOBO_CI_AGENT_LIVE_GITHUB_REMOTE=https://github.com/<owner>/<repo>` as
 well, the same run also makes a pass against that GitHub repository.
+
+## Compare engine settings
+
+`eval/replay-eval.mts` replays 30 real merge conflicts from HoBo's pull
+request branches through `resolveConflicts` and `createAiSdkEngine`, with the
+policy and budget that `.hobo/ci.json` gives, and grades each case against the
+merge its author committed. Use it to compare an engine's model and effort on
+cost per correct resolution before changing `.hobo/ci.json`.
+
+`eval/cases.json` holds only commit identifiers; the runner re-derives each
+conflict with `git merge-tree`. The cases were drawn from pull request merges
+whose parents conflict in text files the agent would send to an engine, whose
+committed result splits back into one text per region, with one case per set
+of conflicted paths and ten from each size third, by a fixed seed. Fetch the
+commits once:
+
+```sh
+git fetch --unshallow origin
+git fetch origin '+refs/pull/*/head:refs/remotes/pr/*'
+```
+
+Each case ends as one of:
+
+| Outcome | Meaning |
+| --- | --- |
+| `correct` | Applied, and every file equals the committed merge, ignoring trailing whitespace |
+| `differs` | Applied, but a file differs; the file is kept under `differs/` for review, since it may be an equivalent resolution |
+| `deferred` | The agent abstained and a person merges it |
+| `error` | The engine call failed; not counted in the rates |
+
+The stub variants cost nothing and set the floor a model has to beat:
+`stub-ours` (always the pull request's side) is correct on 30% of cases and
+`stub-theirs` on 3%. A Claude variant calls the Messages API as the
+account signed in to the Claude Console's `ant` CLI and bills it: one pass is 58 calls, about $1–2 on
+`claude-sonnet-5-5` and at most $4.64 at the 8,000-token output cap. With 30
+cases and two repetitions, differences under about 13 points are noise.
+
+```sh
+pnpm --filter @hobo/ci-agent build
+node --experimental-strip-types eval/replay-eval.mts --variant stub-ours
+node --experimental-strip-types eval/replay-eval.mts \
+  --variant sonnet-medium --model claude-sonnet-5-5 --effort medium --reps 2
+```
+
+Run `ant auth login` once; each request sends the short-lived access token
+from `ant auth print-credentials --access-token`, so no API key is set or
+stored.
+
+Results go to `eval/.tmp/runs/<variant>/`: `results.jsonl` (outcome, tokens,
+thinking tokens, truncated calls and cost per case), `summary.json`, and the
+differing files.
+
+## Advisory publication
+
+`reviewPublications` and `readinessPublication` construct comment intents from redacted review output or a readiness assessment. Render the complete proposed body for approval. The trusted host must verify current installation, bot ID, repository visibility, PR author, head and base, changed-line evidence, applicable grants, opt-out, cooldown and policy. Only explicitly allowed actions in suggest mode can write. Legacy apply grants no rights here.
+
+Bind the installation ID as the decimal tenant, the returned GitHub resource as the target, and the action, revision, policy and intent digest to the approved runtime task. Compose `engineeringOperationPorts(intent, { publication })` with the runtime's `executeAgentOperation` and a durable store with conditional append. Only the runtime may call dispatch or lookup. Use distinct read and write credentials restricted to that installation and repository. Review comments require pull request write and readiness notes request issues write. A failed or uncertain dispatch must be reconciled through lookup after lease expiry. If no verifiable bot-owned receipt exists, hold for human reconciliation. Do not retry a POST.
+
+Current policy is checked again after minting the write token. GitHub does not support an atomic PR-head precondition on general issue comments. The visible summary includes its revision and inline comments pin the reviewed commit. Resolved or moved findings never get re-opened automatically. The default relay does not enable these ports.
+
+## Workflow improvement issues
+
+`improvementProposal(scope, before, after)` evaluates a single matched job cohort. Supply the stable workflow and job identifiers and the applicable deterministic CI health signal when one exists. The issue omits private identifiers and logs. It includes run links, matched sample counts and latency percentiles. `verify-closure` is an advisory signal for an operator to verify an implemented fix. The adapter has no close or reopen action.
+
+Use `engineeringOperationPorts(intent, { improvement })` with the same durable runtime approval and reconciliation flow. All detectors must share the installation tenant and fingerprint target. Enforce quotas in `reserveWindow` with a durable, atomic reservation keyed by installation, repository, budget window and operation digest. Keep issues disabled until the host provides this guarantee and a separate installation-scoped issues write token.
+
+For a single writer host, open `openIssueLedger(path)` on a durable private
+SQLite file and pass its `claimMutation` to all issue hosts. Close it after
+the last in-flight operation drains. Multi-host writers need an equivalent
+shared atomic insert-if-absent authority. The key binds the issue fingerprint
+and prior acknowledged version, independent of the triggering detector or
+run. Retain claims after timeouts, restarts and lost responses. A failed
+lookup cannot authorize another create. Require manual reconciliation when
+the target state remains uncertain. Preserve this ledger on downgrade.
+
+When a fix lands, set `issues.observe` to return a `resolution` containing
+the prior approved proposal and verified implementation time in epoch
+milliseconds. Reconstruct that proposal from the original approved inputs
+on restart. Bind `priorNumber` and `priorDigest` to the confirmed GitHub
+receipt. Supply the original baseline and an equal-length window entirely
+after the fix. The optional `issues.closure` host validates the active scope
+and re-reads the open, unlocked thread before recommending human review.
+The recommendation requires a different revision, lower p95, no median
+regression and complete successful first attempts without runner fallback.
+Owner edits or ambiguous matches halt the recommendation. Do not translate
+a recommendation into an automatic close.
+
+For updates, retain the acknowledged issue number and returned body digest. Set `priorNumber` and `priorDigest` from that record when preparing a new approval. A missing or modified thread, owner edit, ambiguous match, deterministic health issue or incomplete search stops publication. Rate limits and ambiguous writes require reconciliation. Verify owner overrides again when handling concurrent edits, as GitHub issue updates lack an atomic body precondition.
+
+## Engineering pilot operator runbook
+
+The provider defaults to no engineering publication. A pilot requires an authorized installation owner, a separate backup operator, a designated relay host, signed scope and prior approval for each effect. No pilot is selected by this package.
+
+### Local rehearsal
+
+From a clean checkout with repository tools and dependencies installed, run
+
+```sh
+pnpm --filter @hobo/ci-agent test test/pilot.test.ts test/publication.test.ts test/improvement.test.ts
+```
+
+Confirm that Vitest selects three test files. The fixtures use a synthetic repository, mock credentials and intercepted requests. A verifier callback simulates signature decisions. Before enrollment, separately verify the complete signed scope against the trusted release key and confirm that changing the owner invalidates the signature.
+
+Verify an empty dashboard shows all roles unobserved. Check observe-only mode, a rejected signature, a paused window, a denied action, lost acknowledgment, quota exhaustion and a previous owner edit. Have a second operator repeat in an isolated checkout and retain redacted results and exact revision in the release record.
+
+### Enrollment and staging
+
+1. Record repository, installation, app and bot IDs, owner, backup, escalation channel, host, policy version, boundary for code and log retention, expiry, observation window and token, comment and issue limits. Pin the tested relay image and a different known-good rollback image by SHA-256. Keep this record and approval signatures outside the repository.
+2. Restrict the GitHub App to this repository. Start with metadata, contents, pull requests, issues, checks and Actions read permissions as needed. Verify webhook signatures and ignore self-generated events. Keep signing material in the host credential store and mint short-lived installation tokens on demand. Never pass GitHub credentials into inference.
+3. Supply a verifier of the complete signed `PilotScope` against a trusted release key. Refresh `PilotWindow` from the host’s durable quota ledger. Call `pilotPermissions` before scheduling and when rechecking publication. Its flags cap the existing policy. Intersect them with grants and approved roles. Reserve capacity atomically before spending. A new window requires a fresh observation.
+4. Set only `observe` after enrollment. Keep comments and issues off while confirming queue isolation, redaction, both selected harnesses, independent review quality and matched measurement windows. Record exceptions and operator approvals. Enable `comments` and `issues` separately only after explicit authorization and the corresponding restricted app grants. Route each approved operation through the runtime store. Never give the pilot merge, branch or workflow editing rights.
+
+### Monitoring and response
+
+Feed ordered, deduplicated role observations for the active window into `pilotDashboard`. Use per-event deltas for writes and prevented duplicates. The resulting view shows latest role state, peak wait for an owner and queue lag, failure categories, write counts and quota use. Missing observations mean unknown health. Investigate transport errors through read-only reconciliation. Escalate missing scope, authorization errors, stalled queues or missing telemetry to the owner and backup before resuming.
+
+On any unauthorized or stale publication, lost protection, unexplained duplicate or boundary breach, set the host pause flag and disable the schedules. Revoke write grants and stop issuing tokens. Drain or cancel outstanding work, preserve the sealed journal and reconcile in-flight effects. Rotate compromised app keys and webhook secrets, verify read-only connectivity, then revoke superseded credentials. Deploy the pinned rollback image with publication disabled and verify the ordinary queue still operates. Retire pilot-only app grants, schedules, temporary checkouts and expired evidence under the approved retention policy. Re-enrollment requires a fresh signed scope.
+
+## Shared test fixtures
+
+The relay, daemon, emulated-GitHub and live-model tests take their agent configuration, scripted resolution engines and real Git repositories from `@hobo/ci-agent-core/testing`.

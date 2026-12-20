@@ -77,6 +77,8 @@ GitHub Pages never receives provider credentials.
 
 App definitions use typed component constructors, parsed dynamic modules, explicit Node types, and decorator metadata compatible with exact optional properties.
 
+The app-definition test runs the repository's TypeScript loader, found through `repoPath` from [`@hobo/repo-root`](../../tools/repo-root).
+
 ## Compare network plans locally
 
 From the repository root run the following commands with Node 24 and pnpm.
@@ -108,3 +110,120 @@ Z3 available.
 ```sh
 node packages/internal/economics/routing/model/prove.mts examples/try-site/apps/route-lab/network.json
 ```
+
+### Replay checkout receipts offline
+
+After building the checkout example, capture a local run and verify its
+receipt sequence from the repository root.
+
+```sh
+node --import ./scripts/lib/ts-loader.mts examples/try-site/budget-route.ts --local --receipts > checkout.ndjson
+node --import ./scripts/lib/ts-loader.mts examples/try-site/checkout-replay.ts checkout.ndjson
+```
+
+The replay recomputes selection from the recorded health flags, cap,
+credit, and cost inputs. It checks retries and the final status against
+the receipt. The checkout fixture switches stateless HTTP handlers and
+uses demo prices. Replay reports billed cost as unknown and makes no
+provider calls. The Nod server moves persistent conversations and files
+through a separate migration procedure.
+
+### Recover failed emulator cleanup
+
+The checkout deployment example writes `checkout-teardown.json` in its
+private temporary state directory before each apply. If the process
+stops during apply, `apply-pending` means a target may have been created.
+After a confirmed apply, the target stays `teardown-pending` until
+destruction succeeds. The ledger contains only the local stage and Yard
+names, statuses, and observation time. Live charges are unknown.
+
+On cleanup failure, keep the directory named in the error and use its
+original stage and emulator configuration to retry destruction. Read the
+ledger alongside Alchemy state. Keep both until the remaining targets
+have been reconciled. A normal emulator run removes its private state.
+
+### Save and reopen an issue
+
+After `pnpm exec turbo run build --filter=@hobo/data-node-sqlite`, run
+`node examples/try-site/issue-tracker.ts` from the repository root with
+Node.js 24. It creates, completes and reopens a synthetic issue
+in a temporary SQLite database. A second fixture owner cannot read or
+modify the first record. The last record is read after closing and
+reopening the database. Each run removes the database. The fixture owner
+labels exercise query scoping. Neither a sign-in service nor a cloud
+account is involved.
+
+The [existing issue tracker recipe](../../packages/internal/manifest/recipes/README.md#recipes-shipped)
+uses a Vercel app and Prisma data placement. The local fixture exercises
+the same task while these candidate bindings remain separate.
+
+| Candidate | SQL and data | Sign-in | Files | Realtime |
+| --- | --- | --- | --- | --- |
+| Supabase | Postgres binding for this example is unverified | Unverified for this example | Unverified for this example | Unverified for this example |
+| [Neon](../../packages/internal/providers/data/neon/README.md) | HoBo declares a Postgres product. Verify the runtime role and database binding for the issue tracker. | Unverified for this example | Unverified for this example | Database notifications and app subscriptions need separate checks. |
+| [Convex](../../packages/internal/providers/data/convex/README.md) | HoBo declares document data. Adapt the issue queries to Convex before comparing. | Unverified for this example | File storage is declared and needs an issue-tracker fixture. | Reactive data is declared and needs an issue-tracker subscription test. |
+
+The provider descriptions refer to repository declarations. The executable
+result above is SQLite only. A missing binding requires a supported
+alternative or refusal before deployment.
+
+## Compare developer recipes
+
+Run the fixture commands from the repository root after installing the
+workspace dependencies. They use controlled prices and synthetic resources.
+No provider account is needed.
+
+### Checkout behind one URL
+
+```sh
+pnpm -C examples/try-site test test/budget-route.test.ts
+```
+
+The gateway fixture sends checkout requests with an $8 AWS estimate, an $8
+credit and a $3 Cloudflare estimate. The first GET returns 200 from AWS
+under the $5 cap. After the credit expires, the next GET returns 200 from
+Cloudflare. At a $2 cap, the gateway returns 503 with
+`budget-exhausted`. The trace has no forwarded GET for that refusal.
+A failing AWS response also exercises fallback before the credit expires.
+These are fixture prices and results. The loopback gateway and disposable
+test state are removed by the test.
+
+For the Docker emulator path and its shared container, see
+[Route checkout by budget](#route-checkout-by-budget). The stateless
+checkout has no database to transfer.
+
+### SQL API with Cloudflare and Neon
+
+```sh
+pnpm -C packages/internal/manifest/recipes test
+```
+
+Open the [SQL offer fixture](../../packages/internal/manifest/recipes/test/golden/recipe-cloudflare-neon-portable-sql-api-v1.offer.json).
+Its resources are a temporary Worker API and a claimable Neon Postgres
+database. The offer declares a Postgres dump migration profile and two
+ownership actions. The compiler can disclose a Neon-serverless fallback
+when Hyperdrive is unavailable. Review the fallback before deciding
+whether it meets your latency and connection requirements. The suite’s
+`compile.test.ts` case returns `BINDING_UNAVAILABLE` when neither SQL path
+resolves.
+Choose a destination with a supported binding before retrying.
+
+### Leaderboard with Cloudflare and Upstash
+
+The same recipe suite generates the
+[leaderboard offer fixture](../../packages/internal/manifest/recipes/test/golden/recipe-cloudflare-upstash-live-leaderboard-v1.offer.json).
+It requires a temporary Worker API and an Upstash Redis-compatible store.
+The offer exposes export support for both placements. It supplies no
+migration profile for moving the leaderboard, so verify sorted-score
+behavior before choosing a replacement store.
+
+### Ownership, costs and cleanup
+
+The two offer fixtures expire 15 minutes after issue and require ownership
+action within 24 hours of the fixture start. They record a zero fixture
+sponsorship cap. To evaluate real costs, obtain a current quote for the
+actual Worker, database or store and review its retention and ownership
+terms. The offline compiler has no live endpoint and creates no resources
+to delete. With authorized live resources, verify provider-by-provider
+ownership and removal separately. A successful claim for one placement
+does not guarantee the other succeeded.

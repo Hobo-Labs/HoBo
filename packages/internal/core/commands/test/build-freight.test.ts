@@ -19,16 +19,16 @@ import {
 	type YardDelivery,
 } from "@hobo/deployment-client";
 import {
+	createFakeDelivery,
+	type FakeDelivery,
+	fakeFreightManifestCodec,
+} from "@hobo/deployment-client/testing/cd-delivery-fakes";
+import {
 	createManualClock,
 	createRuntimeLocalEventStore,
 	type RuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-	createFakeDelivery,
-	type FakeDelivery,
-	fakeFreightManifestCodec,
-} from "../../deployment-client/test/cd-delivery-fakes.js";
 import {
 	createBuildCommand,
 	createFixtureSession,
@@ -123,7 +123,7 @@ async function withDeclaredBuildProject(
 		const fixture = JSON.parse(await readFile(bindlePath, "utf8"));
 		await writeFile(
 			bindlePath,
-			`${JSON.stringify({ ...fixture, ...DECLARATION }, null, 2)}\n`,
+			`${JSON.stringify(Object.assign(Object.create(null), fixture, DECLARATION), null, 2)}\n`,
 		);
 		await runCodegen({ projectRoot, check: false });
 		await callback(projectRoot);

@@ -1,6 +1,6 @@
 {
-  "supported": 182,
-  "total": 243,
+  "supported": 228,
+  "total": 290,
   "definitions": [
     {
       "name": "Digest",
@@ -1808,6 +1808,54 @@
       "supported": true
     },
     {
+      "name": "Reference",
+      "file": "installed.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "Identifier",
+      "file": "installed.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "Instant",
+      "file": "installed.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "Revision",
+      "file": "installed.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "InstallationWindowRecord",
+      "file": "installed.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "InstallationReportRecord",
+      "file": "installed.cue",
+      "line": 24,
+      "supported": true
+    },
+    {
+      "name": "InstallationObservedRecord",
+      "file": "installed.cue",
+      "line": 36,
+      "supported": true
+    },
+    {
+      "name": "InstallationClosedRecord",
+      "file": "installed.cue",
+      "line": 42,
+      "supported": true
+    },
+    {
       "name": "Digest",
       "file": "release.cue",
       "line": 8,
@@ -1876,43 +1924,283 @@
     {
       "name": "ReleaseOCI",
       "file": "release.cue",
-      "line": 33,
+      "line": 34,
       "supported": true
     },
     {
       "name": "ReleaseRevision",
       "file": "release.cue",
-      "line": 41,
+      "line": 43,
       "supported": true
     },
     {
       "name": "ReleaseMemberRecord",
       "file": "release.cue",
-      "line": 50,
+      "line": 52,
       "supported": true
     },
     {
       "name": "ReleaseRecord",
       "file": "release.cue",
-      "line": 52,
+      "line": 54,
       "supported": true
     },
     {
       "name": "ReleaseBindingRecord",
       "file": "release.cue",
-      "line": 59,
+      "line": 61,
       "supported": true
     },
     {
       "name": "ReleaseRecordedRecord",
       "file": "release.cue",
-      "line": 65,
+      "line": 67,
       "supported": true
     },
     {
       "name": "ReleaseWithdrawnRecord",
       "file": "release.cue",
-      "line": 73,
+      "line": 75,
+      "supported": true
+    },
+    {
+      "name": "ActionDigest",
+      "file": "release_action_request.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "ActionName",
+      "file": "release_action_request.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "RequestReason",
+      "file": "release_action_request.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "RequestKey",
+      "file": "release_action_request.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "InspectParameters",
+      "file": "release_action_request.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "AdoptParameters",
+      "file": "release_action_request.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "ProposeParameters",
+      "file": "release_action_request.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "PlanParameters",
+      "file": "release_action_request.cue",
+      "line": 12,
+      "supported": true
+    },
+    {
+      "name": "ResolveParameters",
+      "file": "release_action_request.cue",
+      "line": 13,
+      "supported": true
+    },
+    {
+      "name": "ReleaseActionParameters",
+      "file": "release_action_request.cue",
+      "line": 18,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "object-disjunction",
+          "at": "release_action_request.cue:18:1"
+        }
+      ]
+    },
+    {
+      "name": "InspectAction",
+      "file": "release_action_request.cue",
+      "line": 19,
+      "supported": true
+    },
+    {
+      "name": "AdoptAction",
+      "file": "release_action_request.cue",
+      "line": 26,
+      "supported": true
+    },
+    {
+      "name": "ProposeAction",
+      "file": "release_action_request.cue",
+      "line": 36,
+      "supported": true
+    },
+    {
+      "name": "PlanAction",
+      "file": "release_action_request.cue",
+      "line": 46,
+      "supported": true
+    },
+    {
+      "name": "ResolveAction",
+      "file": "release_action_request.cue",
+      "line": 56,
+      "supported": true
+    },
+    {
+      "name": "ReleaseActionRequest",
+      "file": "release_action_request.cue",
+      "line": 66,
+      "supported": true
+    },
+    {
+      "name": "ReleaseActionReason",
+      "file": "release_action_request.cue",
+      "line": 67,
+      "supported": true
+    },
+    {
+      "name": "ReleaseActionResponse",
+      "file": "release_action_request.cue",
+      "line": 68,
+      "supported": true
+    },
+    {
+      "name": "Digest",
+      "file": "release_trail.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "Name",
+      "file": "release_trail.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "Set",
+      "file": "release_trail.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "Entry",
+      "file": "release_trail.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "TrafficRestored",
+      "file": "release_trail.cue",
+      "line": 45,
+      "supported": true
+    },
+    {
+      "name": "AuthorityObserved",
+      "file": "release_trail.cue",
+      "line": 50,
+      "supported": true
+    },
+    {
+      "name": "ResolutionPendingMeta",
+      "file": "source_resolution.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "ResolutionVerifiedMeta",
+      "file": "source_resolution.cue",
+      "line": 19,
+      "supported": true
+    },
+    {
+      "name": "PrivateSourceOrigin",
+      "file": "source_resolution.cue",
+      "line": 28,
+      "supported": true
+    },
+    {
+      "name": "PrivateSourceOrigins",
+      "file": "source_resolution.cue",
+      "line": 33,
+      "supported": true
+    },
+    {
+      "name": "Positive",
+      "file": "review.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "Camp",
+      "file": "review.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "Repository",
+      "file": "review.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "Host",
+      "file": "review.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "Identity",
+      "file": "review.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "PreviewReservation",
+      "file": "review.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "PreviewPolicy",
+      "file": "review.cue",
+      "line": 23,
+      "supported": true
+    },
+    {
+      "name": "ReleasePolicy",
+      "file": "review.cue",
+      "line": 32,
+      "supported": true
+    },
+    {
+      "name": "PreviewHead",
+      "file": "review.cue",
+      "line": 48,
+      "supported": true
+    },
+    {
+      "name": "PreviewObservation",
+      "file": "review.cue",
+      "line": 53,
+      "supported": true
+    },
+    {
+      "name": "ReleaseObservation",
+      "file": "review.cue",
+      "line": 59,
       "supported": true
     },
     {

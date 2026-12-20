@@ -1,8 +1,14 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-known-value-widening -- SAFETY: model transitions construct varied raw method envelopes at the reducer boundary. */
+import {
+	compareInstants,
+	compareSequences,
+	instant,
+	sequence,
+} from "@hobo/core/order";
 import { describe, expect, it } from "vitest";
 import { reduceDurableTopic } from "../src/durable-topic-reducer.js";
 
-type Lease = { sequence: number; token: string };
+type Lease = { sequence: number; leaseId: string };
 type Pending = {
 	sequence: number;
 	status: "pending" | "leased" | "settled";
@@ -64,23 +70,23 @@ function expectedTopicReceipt(model: Model) {
 		historyTruncated: model.subscriptionTruncated,
 	};
 }
-function settlement(token: Lease | undefined) {
+function settlement(held: Lease | undefined) {
 	return {
 		topic: "source",
 		consumerGroup: "group",
 		messageId: "id",
-		sequence: token?.sequence ?? 1,
-		leaseId: token?.token ?? "missing",
+		sequence: held?.sequence ?? 1,
+		leaseId: held?.leaseId ?? "missing",
 	};
 }
-function stillOwns(model: Model, token: Lease | undefined): boolean {
+function stillOwns(model: Model, held: Lease | undefined): boolean {
 	return (
-		token !== undefined &&
+		held !== undefined &&
 		model.message !== undefined &&
-		model.message.sequence === token.sequence &&
+		model.message.sequence === held.sequence &&
 		model.message.status === "leased" &&
 		model.message.deadline > model.now &&
-		token.token === `l${model.message.lease}`
+		held.leaseId === `l${model.message.lease}`
 	);
 }
 function advance(node: Node, action: Action): Node | undefined {
@@ -136,7 +142,7 @@ function advance(node: Node, action: Action): Node | undefined {
 			if (
 				current !== undefined &&
 				current.status === "leased" &&
-				current.deadline <= model.now &&
+				compareInstants(instant(current.deadline), instant(model.now)) <= 0 &&
 				current.attempt === 2
 			) {
 				current.status = "settled";
@@ -146,25 +152,27 @@ function advance(node: Node, action: Action): Node | undefined {
 			} else if (
 				current !== undefined &&
 				(current.status === "pending" ||
-					(current.status === "leased" && current.deadline <= model.now))
+					(current.status === "leased" &&
+						compareInstants(instant(current.deadline), instant(model.now)) <=
+							0))
 			) {
 				current.status = "leased";
 				current.attempt++;
 				current.lease = ++model.leaseCounter;
 				current.deadline = model.now + 2;
-				const token = {
+				const held = {
 					sequence: current.sequence,
-					token: `l${current.lease}`,
+					leaseId: `l${current.lease}`,
 				};
-				model.oldest ??= token;
-				model.latest = token;
+				model.oldest ??= held;
+				model.latest = held;
 				delivery = [
 					{
 						message,
 						sequence: current.sequence,
 						topic: "source",
 						consumerGroup: "group",
-						leaseId: token.token,
+						leaseId: held.leaseId,
 						leaseExpiresAtMs: current.deadline,
 						deliveryAttempt: current.attempt,
 					},
@@ -173,12 +181,12 @@ function advance(node: Node, action: Action): Node | undefined {
 			expected = { status: "committed", value: delivery };
 		}
 	} else if (action === "ack" || action === "stale-ack" || action === "nack") {
-		const token = action === "stale-ack" ? model.oldest : model.latest;
-		if (token === undefined) return undefined;
+		const held = action === "stale-ack" ? model.oldest : model.latest;
+		if (held === undefined) return undefined;
 		method = action === "nack" ? "nack" : "ack";
-		fields = settlement(token);
+		fields = settlement(held);
 		if (action === "nack") fields.reason = "reason";
-		if (!stillOwns(model, token))
+		if (!stillOwns(model, held))
 			expected = { status: "rejected", code: "lease-lost" };
 		else {
 			const current = model.message;
@@ -335,7 +343,10 @@ describe("bounded Rivet topic state exploration", () => {
 						node.model.message !== undefined &&
 						node.model.message.sequence > 1 &&
 						node.model.oldest !== undefined &&
-						node.model.oldest.sequence < node.model.message.sequence
+						compareSequences(
+							sequence(node.model.oldest.sequence),
+							sequence(node.model.message.sequence),
+						) < 0
 					)
 						sawOldLeaseAfterReuse = true;
 					const key = JSON.stringify(candidate.model);

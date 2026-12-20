@@ -56,3 +56,32 @@ SigV4 is pinned against botocore in `test/sigv4.test.ts`.
 Live lane: the credential-gated Prometheus lane is owned by
 WP20; it runs the Prometheus source against a real server and skips with a
 visible reason when no endpoint is configured.
+
+## Registered monitoring reads
+
+For a monitoring host, supply the result of
+`registerHealthSources(sourceAdapterFactories.createHealthSources, deps, policy)`
+to the existing verification engine. Keep one registration per tenant and
+Camp. The host supplies up to 64 uniquely named trusted query records,
+an authoritative millisecond clock, a live session and grant check in
+`current(ctx)`, and exact HTTPS host and path prefix allowlists in
+`egress`. Provision a tenant-specific resolver and restrict its credentials
+to the approved series. Bind cloud regions in the approved endpoint and
+query. Reject unregistered regions. Do not let model output populate
+policy, context or the factory. Replace the registration on rotation and
+invalidate the old policy before switching readers.
+
+Reads use immutable copies of the registered records. Budget 120 logical
+reads per registration per rolling minute, up to one hour per query and
+one minute of lag. Each logical read has ten seconds. Each HTTP response
+is bounded to 4 MiB. CloudWatch can use up to ten pages per read.
+The transport must enforce these limits while receiving, disable automatic
+redirects and use TLS verification. Charge fan-out against a shared
+host quota when running multiple replicas. Quota state here is local.
+No data, stale coverage and refused queries cannot establish health.
+
+The contract suite tests Prometheus, HTTP JSON, HoBo metering, CloudWatch,
+New Relic and Datadog for timeouts, malformed responses, credential
+rejection, rate limits, unavailable services and redirects. HoBo posture
+uses the local journal and has no HTTP or baseline support. No external
+provider account or regional availability is implied by these fixtures.

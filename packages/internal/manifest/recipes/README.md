@@ -46,6 +46,10 @@ recipe. Historical recipe terms remain available for inspecting prior offers.
   give up, and how a downgrade is detected.
 - `@hobo/cloud-defaults/deployment-recipes` — the shipped recipe terms and template functions. Pass configured Yards to a template and register the resulting recipe with `createRecipeCatalog`.
 
+`pnpm test` uses `vitest.config.ts`, which extends the root config, installs the
+SQLite provider from `test/setup` through `repoPath` from `@hobo/repo-root`, and
+leaves `*.deep.test.ts` to `pnpm test:deep`.
+
 ## The compiler is pure
 
 `compileRecipe` reads no clock, network, environment, or filesystem. `nowMs`,
@@ -53,7 +57,14 @@ the catalog snapshot and its digest, the evidence snapshot, and the policy are
 explicit inputs. Equivalent inputs produce byte-identical output regardless of
 declaration order, registration order, object key order, or object identity —
 asserted in `test/metamorphic.test.ts`, since digest stability is the whole
-value of the offer.
+value of the offer. That test rebuilds inputs with reversed keys into
+null-prototype records, so every key it reorders stays data.
+
+The evidence snapshot holds at most one record per product. The same record
+handed over twice counts once; two different records for one product raise
+`RecipeCompileError` (`INVALID_COMPILE_INPUT`), so the compiler never trusts
+whichever was listed last. The snapshot is collected with `collectUnique`
+from `@hobo/core/collect-unique`, so `@hobo/core` is a runtime dependency.
 
 Selection reuses `selectCapabilityImplementation` from
 `@hobo/manifest-profiles`. This package adds no second matcher, catalog,
@@ -72,6 +83,10 @@ budget, or claim-window limits (`TOO_MANY_CLAIM_ACTIONS`,
 or unsigned (`EVIDENCE_STALE`), or weakens a required profile
 (`PROFILE_INCOMPATIBLE`, `REALIZATION_DENIED`).
 
+The operator's `EvidenceVerifier` decides whether a product signature is valid.
+A verifier compares signatures with `constantTimeEqual` from
+`@hobo/core/constant-time`, as the test trust root in `test/fixtures.ts` does.
+
 Preference runs only over recipes that already passed. Fewer trustworthy
 provider and claim boundaries wins: the three-provider polyglot recipe never
 outranks a single-provider recipe that delivers the same semantics.
@@ -82,7 +97,30 @@ outranks a single-provider recipe that delivers the same semantics.
 
 The result includes the preferred eligible host, the complete ranking and a reason code and next action for every refusal. An empty recommendation allocates nothing. This is an in-process selection step. The existing compiler owns trust and profile checks. The comparison neither validates external attestations nor grants deployment consent. The preference tests cover selection against compiled recipes without a live provider.
 
-For Nod, select the bundle architecture with `workload: { kind: "nod", architecture: "amd64" }`. The comparison requires a dedicated or owner-supplied VM with one server workload, the pinned Nod revision, owner-only access, persistent storage and WebSockets. It checks the host inventory even when the recipe is compatible. Preview, managed database and edge-only options cannot host the assistant. The tests use an isolated fixture product. No live destination is registered by this comparison.
+Pass the application revision in `workload`. For example, an application that
+needs a private network and a specific native platform can request both.
+
+```ts
+const workload = {
+  kind: "application",
+  revision: "release-12",
+  singleVm: true,
+  requiredHostCapabilities: new Set(["linux/amd64", "private-network"]),
+} as const;
+```
+
+With `singleVm`, the recipe must place one API, service or web workload in a
+Camp on one dedicated or owner-supplied VM. Host observations must establish
+every requested capability. The caller verifies and normalizes observations
+before comparison. Only report a native platform after resolving conflicting
+architecture observations. Use `privateAccess` for owner-only access and the
+deployment request's `requestedSemantics` for persistence and WebSockets.
+The Bindle and its build inputs own the application's version, image
+selection and service wiring.
+
+`test/prefer.test.ts` covers all 32 combinations of the five required host
+capabilities in its private VM example. These TypeScript inputs stay within
+the process. The compiler's Protobuf, CUE and Pact contracts stay unchanged.
 
 ## No silent widening
 
@@ -193,53 +231,6 @@ the compiler reads no clock and no ambient state.
   `test/contract.test.ts` verifies this package as the provider by running the
   real compiler against every recorded interaction.
 
-## Nod server requirements
+## Ordering
 
-The package exports `nodServerRequirements()`, a serializable inventory of the
-[pinned Nod stack](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/deployment/self-host/compose.yaml)
-reviewed on 2026-12-14. It lists the upstream dependencies, probes, image
-sources, networks and named volume mounts. The first target is a Linux amd64
-Docker host dedicated to one owner. Upstream also accepts a separate native
-arm64 bundle. The [server guide](https://nod.n8n.io/docs/deploy/self-host/)
-suggests starting with two cores, 8 GB memory and 50 GB disk. Browser workload
-and model choice affect sizing.
-
-The [provider matrix](../../../../docs/reference/live-provider-matrix.md)
-records fixture coverage for DigitalOcean and Hetzner. Neither entry verifies
-a live Nod deployment. A Lambda function or Cloudflare Worker alone cannot
-run the stack. Only the runtime proxy mounts the Docker socket. The workspace
-shares the firewall container's network after its readiness check. The server
-listens on host loopback by default. The optional HTTPS profile adds Caddy,
-TCP 80 and 443, UDP 443 and two volumes.
-
-[Installation](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/deployment/self-host/install.sh)
-checks file hashes and native architecture before setup, then verifies loaded
-bundle images against their IDs, platform and revision before Compose starts.
-Keep the exact bundle and original encryption key with the recovery material.
-[Updates](https://nod.n8n.io/docs/deploy/server-operations/) need a complete
-pre-update backup and the same project name. Recover a failed migration by
-restoring the matching revision into a fresh project.
-
-### Compare one candidate host
-
-Pass `missingNodHostCapabilities(available, bundleArchitecture)` a set of
-observed capabilities for **one** machine and the selected bundle's native
-architecture. The result lists every missing requirement in stable order.
-An empty list establishes host compatibility only. The caller still has to
-verify bundle availability, ownership, capacity, reachability and provider
-evidence before preparing an offer.
-
-- Report exactly one native Docker platform, `linux/amd64` or `linux/arm64`.
-  Normalize Docker's `x86_64` and `aarch64` aliases at discovery.
-- Report `docker-engine-25+` for Engine 25 or later, `docker-api-1.44+` for
-  server API 1.x with minor version at least 44, and `compose-v2` for the
-  Compose v2 command. Require `openssl` and either `sha256sum` or `shasum`.
-- Report `single-owner-host`, `private-network`, `durable-storage`,
-  `restricted-runtime` and `workspace-firewall` only with evidence for
-  dedicated tenancy, isolated networks, persistent volumes, a proxy-only
-  runtime channel and a working firewall with cloud metadata access restricted.
-
-This pure TypeScript check compares the existing Yard capability strings.
-`test/nod-host.test.ts` exercises the host decision directly. It adds no
-network calls, persistent records or changes to the recipe compiler's
-Protobuf, CUE or PACT contracts.
+Every sort in this package orders text with `compareCodeUnits` from `@hobo/core/order`, never `localeCompare`, so recipe ranking, offers and compiled topologies come out in the same order on every host.

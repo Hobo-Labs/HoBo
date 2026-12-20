@@ -107,7 +107,10 @@ function draftGatedBlocks(
 			!jobBlockFromText(text, id).some((line) => line.startsWith("    needs:")),
 	);
 	return draftGateEntryJobs(file, jobIds, entryJobIds).map((id) => {
-		const checked = entryJobIds.includes(id) ? id : `relay-${id}`;
+		const checked =
+			entryJobIds.includes(id) || !jobIds.includes(`relay-${id}`)
+				? id
+				: `relay-${id}`;
 		return [checked, jobBlockFromText(text, checked)] as const;
 	});
 }
@@ -209,7 +212,7 @@ describe("draft pull request CI policy", () => {
 		const gated = draftGatedBlocks("hobo-ci.yml", text);
 		assert.ok(gated.length > 0);
 		for (const [jobId, block] of gated) {
-			assert.match(jobId, /^relay-/u);
+			assert.match(jobId, /^(?:relay-|required-checks$)/u);
 			assert.equal(
 				jobLevelIfHasRequiredDraftGate("hobo-ci.yml", jobId, block),
 				true,
@@ -321,6 +324,48 @@ describe("draft pull request CI policy", () => {
 			);
 	});
 
+	it("validates every ready pull request on its own and reports the gate as a job", () => {
+		const text = readFileSync(join(workflowDir, "hobo-ci.yml"), "utf8");
+		assert.doesNotMatch(
+			text.split("\n  merge_group:\n")[0] ?? "",
+			/^ {2}pull_request:\n {4}branches:/mu,
+		);
+		const jobIf = (jobId: string) =>
+			(
+				jobBlockFromText(text, jobId)
+					.find((line) => line.startsWith("    if: "))
+					?.slice("    if: ".length) ?? ""
+			).replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/u, "$1");
+		const scenarios = [
+			["push", "", true, false],
+			["merge_group", "", true, true],
+			["pull_request", "main", true, true],
+			["pull_request", "feature/lower", true, true],
+		] as const;
+		for (const [event, base, validate, gate] of scenarios) {
+			const values = new Map<string, string | boolean>([
+				["github.event_name", event],
+				["github.event.pull_request.draft", false],
+				["github.event.pull_request.base.ref", base],
+				["github.run_attempt", "1"],
+			]);
+			const read = (path: string) => values.get(path) ?? null;
+			const at = `${event} into ${base || "-"}`;
+			assert.equal(
+				evaluateExpression(jobIf("relay-validate"), read),
+				validate,
+				at,
+			);
+			assert.equal(
+				evaluateExpression(jobIf("required-checks"), read),
+				gate,
+				at,
+			);
+		}
+		assert.doesNotMatch(text, /^ {2}stack-top:$/mu);
+		assert.doesNotMatch(text, /check-runs|checks: write|PR_STACK_BASE/u);
+	});
+
 	it("keeps the label-gated examples E2E fixture out of pull request and merge queue CI", () => {
 		const text = readFileSync(join(workflowDir, "examples-e2e.yml"), "utf8");
 		assert.doesNotMatch(text, /^\s*(?:pull_request|merge_group):/mu);
@@ -355,9 +400,9 @@ describe("draft pull request CI policy", () => {
 			["hobo-ci.yml", "required-checks", true],
 		] as const) {
 			const text = readFileSync(join(workflowDir, file), "utf8");
-			const block = jobBlockFromText(text, `relay-${id}`);
+			const block = jobBlockFromText(text, id);
 			const line = block.find((entry) => entry.startsWith("    if:"));
-			assert.ok(line, `${file}:relay-${id} must have a job condition`);
+			assert.ok(line, `${file}:${id} must have a job condition`);
 			const expression = line
 				.replace(/^\s*if:\s*/, "")
 				.replace(/^\$\{\{\s*/, "")

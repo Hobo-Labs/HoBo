@@ -37,7 +37,10 @@ static site is the **read store**, rebuildable from zero. Types follow
   explicit `evaluatedAt`. Components without a signal inside the freshness
   budget render **delayed/unknown — never stale operational** (ADR-0077 §4).
   A signal dated after `evaluatedAt` is also delayed until the clock reaches it.
-  The freshness budget must be a nonnegative safe integer in milliseconds.
+  The freshness budget and the recent-incident window must be nonnegative safe
+  integers in milliseconds. Incidents and maintenances are ordered by parsed
+  instant, so timestamps with different fractional precision or UTC offsets
+  sort chronologically.
 - Maintenance updates received before their schedule are held in the projection
   until the schedule arrives. Completed and canceled are terminal states. Rebuild
   older projection snapshots from the event log to recover updates discarded by
@@ -162,3 +165,14 @@ The projection folds events in-process; there is no hosted publisher or
 subscriber management here (HOBO-497 exclusions still hold). AvailabilityView
 (ADR-0078) stays internal-only and is intentionally **not** rendered on any
 public page.
+
+## Ordering
+
+Active incidents list newest opened first, recent incidents newest closed first and maintenances by window start, all by instant and not by text, so an offset or a fraction of a second no longer misorders them. Equal instants fall back to the timestamp text and then the id.
+
+## Testing
+
+`pnpm --filter @hobo/observability-status-page test` runs the suite. The Vitest config finds
+the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
+through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
+package sits in the workspace.

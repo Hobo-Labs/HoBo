@@ -61,6 +61,7 @@ import type {
 	Outcome,
 	PostureService,
 	ReconcilerId,
+	ReconcilerLease,
 	TelemetrySink,
 	TopologyReader,
 } from "../ports.js";
@@ -69,6 +70,10 @@ import { FEED_FAILURES, feedRefusal, statusFor } from "./errors.js";
 import { buildFrame, frameJson, verifiedBlob } from "./frames.js";
 import { createFeedJournal } from "./journal.js";
 import { headerOf, isNumber, texts } from "./json.js";
+import {
+	createReleaseContentRoute,
+	type ReleaseContentAuthority,
+} from "./release-content.js";
 import {
 	encodeEnd,
 	encodeFrame,
@@ -91,6 +96,7 @@ import {
 
 export type DeliveryFeedDeps = CdBase & {
 	readonly desired: DesiredStateReader;
+	readonly releaseContent?: ReleaseContentAuthority;
 	readonly enrollment: AgentEnrollment;
 	readonly artifacts: ArtifactStore;
 	readonly posture: PostureService;
@@ -121,6 +127,8 @@ const FEED_ROUTE_LABELS: ReadonlyMap<string, string> = new Map([
 	[FEED_ROUTES.observations, "observations"],
 	[FEED_ROUTES.checkpoints, "checkpoints"],
 	[FEED_ROUTES.feed, "feed"],
+	[FEED_ROUTES.contentGrant, "content"],
+	[FEED_ROUTES.contentRead, "content"],
 ]);
 
 function feedRouteLabel(path: string): string {
@@ -179,6 +187,57 @@ export function createDeliveryFeedHandler(
 	d: DeliveryFeedDeps,
 ): DeliveryFeedHandler {
 	const journal = createFeedJournal({ store: d.store, tenant: d.tenant });
+	const contentLeases = new Map<
+		string,
+		{ lease: ReconcilerLease; key: string }
+	>();
+	function remember(record: ReconcilerRecord, lease: ReconcilerLease) {
+		if (!d.releaseContent?.requireLease) return;
+		const current = contentLeases.get(lease.campId);
+		if (current && current.lease.fence > lease.fence) return;
+		contentLeases.set(lease.campId, { lease, key: record.keyThumbprint });
+		d.releaseContent.leaseChanged?.(lease.campId, {
+			reconcilerId: lease.reconcilerId,
+			keyThumbprint: record.keyThumbprint,
+			expiresAtMs: lease.expiresAtMs,
+		});
+	}
+	function forget(lease: ReconcilerLease) {
+		const current = contentLeases.get(lease.campId)?.lease;
+		if (
+			current?.fence === lease.fence &&
+			current.holderId === lease.holderId &&
+			current.reconcilerId === lease.reconcilerId
+		) {
+			contentLeases.delete(lease.campId);
+			d.releaseContent?.leaseChanged?.(lease.campId, undefined);
+		}
+	}
+	const content = createReleaseContentRoute(d, async (record, campId) => {
+		const held = contentLeases.get(campId);
+		if (!held || held.lease.reconcilerId !== record.reconcilerId) return;
+		const { lease, key } = held;
+		const remaining = lease.expiresAtMs - d.now();
+		if (
+			key !== record.keyThumbprint ||
+			!Number.isSafeInteger(remaining) ||
+			remaining <= 0
+		) {
+			forget(lease);
+			return;
+		}
+		const live = await journal.renew(lease, remaining);
+		if (contentLeases.get(campId) !== held) return;
+		if (
+			!live.ok ||
+			!Number.isSafeInteger(live.value.expiresAtMs) ||
+			Math.min(lease.expiresAtMs, live.value.expiresAtMs) <= d.now()
+		) {
+			forget(lease);
+			return;
+		}
+		return lease;
+	});
 	const meter = createMeter(d.telemetry, d.now);
 	const heartbeatMs = d.heartbeatMs ?? CD_DEFAULTS.feedHeartbeatMs;
 	const longPollMs = d.longPollMs ?? CD_DEFAULTS.feedLongPollMs;
@@ -325,6 +384,7 @@ export function createDeliveryFeedHandler(
 			ttlMs,
 		});
 		if (!lease.ok) return refuse(lease.reasons);
+		remember(record, lease.value);
 		return respond(201, okBody(leaseJson(lease.value)));
 	}
 
@@ -338,6 +398,7 @@ export function createDeliveryFeedHandler(
 		const own = ownLease(record, lease.value);
 		if (!own.ok) return refuse(own.reasons);
 		if (op === "release") {
+			forget(lease.value);
 			await journal.release(lease.value);
 			return respond(200, okBody(null));
 		}
@@ -346,6 +407,8 @@ export function createDeliveryFeedHandler(
 				? Math.min(body.ttlMs, CD_DEFAULTS.unreachableAfterMs)
 				: CD_DEFAULTS.leaseTtlMs;
 		const renewed = await journal.renew(lease.value, ttlMs);
+		if (renewed.ok) remember(record, renewed.value);
+		else forget(lease.value);
 		return renewed.ok
 			? respond(200, okBody(leaseJson(renewed.value)))
 			: refuse(renewed.reasons);
@@ -679,6 +742,24 @@ export function createDeliveryFeedHandler(
 			);
 		const method = request.method.toUpperCase();
 		const isPost = method === "POST";
+		if (path === FEED_ROUTES.contentGrant || path === FEED_ROUTES.contentRead) {
+			const denied = respond(404, "");
+			if (!isPost || request.path !== path || !d.releaseContent) return denied;
+			try {
+				const auth = await authenticated(request);
+				const parsed = parseJsonBody(request.body);
+				if (!auth.ok || !parsed.ok) return denied;
+				const result = await content(
+					auth.value,
+					parsed.value,
+					path === FEED_ROUTES.contentGrant,
+					signal,
+				);
+				return result ? respond(200, okBody(result)) : denied;
+			} catch {
+				return denied;
+			}
+		}
 		const knownPost: readonly string[] = [
 			FEED_ROUTES.enrollments,
 			FEED_ROUTES.svidRefresh,

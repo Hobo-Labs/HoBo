@@ -70,6 +70,7 @@ export {
 	type CiEventSink,
 	type CiEventSource,
 	ciEventSinkFromEnv,
+	ciEventsTenantFromEnv,
 	cloudEventsHttpSink,
 	createCiEventEmitter,
 	toCiCloudEvent,
@@ -600,12 +601,20 @@ export {
 } from "./relay-mcp-insights.js";
 export { createRelayMcpOauth, type RelayMcpOauth } from "./relay-mcp-oauth.js";
 export * from "./relay-mcp-oauth-protocol.js";
+export { checkRelayMcp, diagnoseRelaySetup } from "./relay-mcp-readiness.js";
 export {
 	createRelayOwnerLogin,
 	type RelayOwnerAccount,
+	type RelayOwnerGrant,
 	type RelayOwnerIdentity,
 	type RelayOwnerLogin,
 	type RelayOwnerSignIn,
+	RelayOwnerSignOutError,
+	type RelayOwnerSignOutEverywhere,
+	type RelayOwnerSignOutRefusal,
+	type RelayOwnerWriter,
+	type RelaySessionFamilies,
+	type RelaySessionGrantKind,
 } from "./relay-owner-login.js";
 export * from "./relay-owner-login-protocol.js";
 export {
@@ -647,6 +656,7 @@ export {
 export {
 	createRelayTrace,
 	githubRoute,
+	otelServiceNameFromEnv,
 	otlpFileSink,
 	otlpHttpSink,
 	type RelaySpan,
@@ -676,6 +686,11 @@ export {
 	relayWiringOn,
 	type WiredConnection,
 } from "./relay-wiring.js";
+export {
+	buildReviewedWorkflow,
+	type ReviewedWorkflow,
+	type ReviewedWorkflowQueue,
+} from "./reviewed-workflow.js";
 export {
 	judgeRoutingSlip,
 	type ParsedRoutingSlip,

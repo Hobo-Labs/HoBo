@@ -11,13 +11,15 @@ Where is HoBo on the road? Here's the honest itinerary.
 | Area | State |
 |---|---|
 | **Product** | **Pre-release.** Not accepting tenants; `@hobo/*` packages are **not published to npm** yet. |
-| **Developer surface** | SDK primitives, the **canonical `hobo` verb set** (source: `packages/internal/core/commands/src/shell/verbs.ts`), and the MCP surface documented here are **contract-pinned**: specified, validated, and stable to learn against. Product binary: `@hobo/cli`; shell/factories: `@hobo/commands`. |
+| **Developer surface** | SDK primitives, the **canonical `hobo` verb set** (source: `packages/internal/core/cli-shell/src/verbs.ts`), and the MCP surface documented here are **contract-pinned**: specified, validated, and stable to learn against. Product binary: `@hobo/cli`; shell/factories: `@hobo/commands`. |
 | **Implementation** | Progressing through staged build gates (below). Default deploy is an **in-memory Pulumi stand-in**, not live multi-cloud apply. See "What runs today" and ship targets. |
 | **This site** | The canonical public developer documentation — for humans and agents. |
 
 Ship targets stay **pre-release**: OSS public docs (this site), local-first developer tooling after a workspace build, hosted beta later. Default apply is an in-memory Pulumi stand-in. See [Getting started](/HoBo/guide/getting-started/) and [Architecture](/HoBo/architecture/) for what a visitor can run without a private repo checkout.
 
 ## What runs today
+
+Execution mode describes where a check ran. Availability describes what you can use today. A live verification claim needs a current successful run, the tested revision, the target, and the date. Browser trials, simulations, and emulators have their own execution evidence.
 
 - **The TypeScript bindle flow.** After a workspace build of `@hobo/cli` and `@hobo/bindles-hono`, a project whose `src/bindle.ts` default-exports a `bindle()` runs `hobo collect`, `hobo plan`, `hobo up`, `hobo down`, and `hobo dev` on the default **local lane** — no cloud account. `@hobo/*` is not on npm (`npx hobo` is the wrong package). Default IaC is an **in-memory Pulumi stand-in** (`HONEST SCOPE` in `@hobo/cli` compose); a successful `up` does **not** imply real infrastructure was provisioned. A half-built tree used to look like “no Bindle”; import errors now surface. `hobo dev` serves the project's own api/web entrypoint handler in-process; a committed `hobo.bindle.json` manifest artifact wins when present.
 - **Durable local EventStore.** The Camp EventStore defaults to a **single-owner SQLite partition** (`@hobo/data-eventstore-sqlite` + `@hobo/runtime-local`): stream-head CAS, actor fencing, positioned catch-up, durable subscription checkpoints, and atomic domain events with staged queue/timer/outbox effects. Browser hosts use `@hobo/runtime-browser` with OPFS when available (fail-closed when durable is required but OPFS is not).

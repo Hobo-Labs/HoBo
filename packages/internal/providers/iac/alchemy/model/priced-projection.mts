@@ -5,6 +5,7 @@ import { stationProjection } from "./station-view.mts";
 export function verifyPricedProjection(
 	priced: string,
 	baseline: string,
+	routeContext: string,
 	check: (input: string) => string,
 ) {
 	const priceEnd = priced.indexOf(
@@ -37,6 +38,7 @@ export function verifyPricedProjection(
 			.slice(0, priceEnd)
 			.replaceAll(/\bcurrent\b/g, "hasExpected")
 			.replaceAll(/\btarget\b/g, "hasDestination"),
+		routeContext,
 		baseline.slice(routeStart, routeEnd),
 		claim,
 	].join("\n");

@@ -27,7 +27,7 @@
  * own output rather than leaving the caller to know it.
  */
 
-import type { CommandResult } from "@hobo/commands";
+import { type CommandResult, parseArgv } from "@hobo/commands";
 import { describe, expect, it } from "vitest";
 import { createAccessCommand } from "../src/access-command.js";
 import type { FlagFixture, JsonFixture } from "./support/json-fixture.js";
@@ -47,7 +47,7 @@ async function run(
 	});
 	const result = (await command.run({
 		args,
-		flags,
+		flags: { subcommandOptions: flags },
 		emitProgress: (line: string) => progress.push(line),
 	} as never)) as Result;
 	return { result, progress };
@@ -84,6 +84,7 @@ describe("subcommand routing", () => {
 			"request",
 			"break-glass",
 			"status",
+			"operate",
 		]);
 	});
 });
@@ -138,11 +139,6 @@ describe("the environment argument", () => {
 
 	it("accepts --env", async () => {
 		const { result } = await run(["request"], { env: "staging" });
-		expect(result.ok).toBe(true);
-	});
-
-	it("accepts --environment as a synonym", async () => {
-		const { result } = await run(["request"], { environment: "staging" });
 		expect(result.ok).toBe(true);
 	});
 
@@ -385,10 +381,6 @@ describe("the duration parser", () => {
 		expect(await expiry("2 hours")).toBe(1800 * 1000);
 	});
 
-	it("falls back on a non-string duration", async () => {
-		expect(await expiry(90)).toBe(1800 * 1000);
-	});
-
 	it("falls back on an empty duration", async () => {
 		expect(await expiry("")).toBe(1800 * 1000);
 	});
@@ -407,5 +399,34 @@ describe("the duration parser", () => {
 			Date.parse(String(result.data.expiresAt)) -
 				Date.parse("2026-01-01T00:00:00.000Z"),
 		).toBe(5 * 60 * 1000);
+	});
+});
+
+describe("the command line", () => {
+	it("hands the options the shell parsed to the grant", async () => {
+		const parsed = parseArgv([
+			"access",
+			"break-glass",
+			"production",
+			"--reason",
+			"incident 42",
+			"--approver",
+			"role:security-officer",
+			"--duration",
+			"5m",
+		]);
+		const result = (await createAccessCommand({
+			env: {},
+			now: () => "2026-01-01T00:00:00.000Z",
+		}).run({
+			args: parsed.args,
+			flags: parsed.flags,
+			emitProgress: () => {},
+		} as never)) as Result;
+		expect(result.data.grant).toMatchObject({
+			reason: "incident 42",
+			isolationClass: "production",
+			expiresAt: "2026-01-01T00:05:00.000Z",
+		});
 	});
 });

@@ -1,4 +1,4 @@
-import { ok, strictEqual, throws } from "node:assert/strict";
+import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
@@ -407,20 +407,19 @@ export function verifyParserContract(
 		.join("\n");
 	const imports = names.map((name) => `${name} as validate${name}`).join(",");
 	const grammar = parse(
-		`import {cueParser} from "${group === "data_models" ? "../cue.js" : "@hobo/core/cue"}";import {${imports}} from "./validate.js";${wrappers}`,
+		`import {cueParser} from "@hobo/core/cue";import {${imports}} from "./validate.js";${wrappers}`,
 	);
 	bind(grammar, parse(read(`${group}/parse.js`)), new Map());
-	let acceptance: string;
-	if (group === "data_models") acceptance = verifyRuntime(read("cue.js"));
-	else {
-		const core = JSON.parse(
-			read("../../../node_modules/@hobo/core/package.json"),
-		);
-		strictEqual(core.exports["./cue"].default, "./dist/cue.js");
-		acceptance = verifyRuntime(
-			read("../../../node_modules/@hobo/core/dist/cue.js"),
-		);
-	}
+	const core = JSON.parse(
+		read("../../../node_modules/@hobo/core/package.json"),
+	);
+	deepStrictEqual(core.exports["./cue"], {
+		types: "./dist/cue.d.ts",
+		default: "./dist/cue.js",
+	});
+	const acceptance = verifyRuntime(
+		read("../../../node_modules/@hobo/core/dist/cue.js"),
+	);
 	console.log(
 		names.length,
 		"generated parser bindings and validator write sets checked",
@@ -807,7 +806,25 @@ export function cueParser(definition, validate) {
 			"sat",
 			range,
 		);
-	strictEqual(run(translateTree()), "sat\nunsat\nsat\nsat\nsat");
+	strictEqual(
+		run(translateTree()),
+		"sat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat",
+	);
+	for (const [from, to] of [
+		["(store done entry true)", "done"],
+		["(store done root true)", "done"],
+		["(store done root true)", "(store fresh root true)"],
+		[
+			"(prefix done width)\n  (and (closed published)",
+			"(prefix done cursor)\n  (and (closed published)",
+		],
+		["(select entries cursor)", "(select entries (+ cursor 1))"],
+		["(Array Int Bool)) false", "(Array Int Bool)) true"],
+	] as const) {
+		const program = translateTree();
+		ok(program.includes(from), from);
+		strictEqual(run(program.replace(from, to)).split("\n")[5], "sat", from);
+	}
 	const bound = tree.match(
 		/\(> size 0\)[\s\S]*?\(\+ childSize visited\) size\)\)\)/,
 	)?.[0];
@@ -862,8 +879,11 @@ export function cueParser(definition, validate) {
 	);
 	const freezeGuard = jsonGuards.get("freeze");
 	ok(freezeGuard);
-	const closure = "(=> (and container frozen) childrenFrozen)";
-	ok(tree.includes(closure));
+	const closedRoot = "(=> (select state root) (prefix state width))";
+	ok(tree.includes(closedRoot));
+	const closure = closedRoot
+		.replace("(select state root)", "(and container frozen)")
+		.replace("(prefix state width)", "childrenFrozen");
 	const freeze = readFileSync(new URL("Freeze.smt2", import.meta.url), "utf8")
 		.replace("@freeze", freezeGuard)
 		.replace("@closure", closure);

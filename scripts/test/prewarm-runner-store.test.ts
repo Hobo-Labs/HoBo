@@ -175,7 +175,7 @@ describe("runner store prewarm", () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-prewarm-checkout-"));
 		try {
 			for (const match of workflow.matchAll(
-				/^ {12}(scripts\/[a-z0-9./-]+)$/gmu,
+				/^ {12}((?:packages|scripts)\/[a-z0-9_./-]+)$/gmu,
 			)) {
 				const path = match[1];
 				assert.ok(path && !path.includes(".."));
@@ -232,7 +232,7 @@ describe("runner store prewarm", () => {
 		const fleet = request(workflow, "relay-pnpm-store");
 		assert.deepEqual(fleet, { os: "linux" });
 		assert.deepEqual(
-			fleet,
+			{ os: "linux", github: "ubuntu-latest" },
 			request(
 				readFileSync(join(root, ".github/workflows/hobo-ci.yml"), "utf8"),
 				"relay-validate",

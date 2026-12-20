@@ -138,6 +138,18 @@ the Station routing state for the plan id. `VerificationStarted` without
 `StageVerified` means the verification engine has no verdict yet; after twice
 the progress deadline the rollout fails closed.
 
+The default Station shifter records `cd.TrafficDispatchRequested` before
+each provider write. Custom shifters created with `createCutoverTrafficShifter`
+use the same protection when supplied the shared durable `store`. Competing
+workers share one dispatch claim per tenant, Camp and stage plan. Compensation
+records a second claim on that stream. Use the routing context's `revalidate`
+hook to check the exact active plan and its authority after checkpointing.
+The shifter confirms that the expected plan is still active and fully
+realized before either write. After an interrupted dispatch, check
+the live Station route and the rollout ledger. Repeating the same shift
+returns a pending result without issuing another provider write. A cancelled
+run cannot acknowledge a successful stage, even if its provider finished.
+
 **`awaiting-window`.** A change window is closed for a target Camp. The
 rollout resumes on the first tick after it opens. To proceed early, record a
 governed override (`window.override`, ≤ 4 h). A rollback held by
@@ -166,3 +178,127 @@ previous Set: tear them down with intent `down` if needed.
 **Capacity refusals.** `canary-capacity-unavailable` comes from the hosting
 budget authority; `canary-capacity-unconfigured` means the gate attached a
 `hosting-budget` obligation but no capacity port is composed (WP18).
+
+### Optional delivery advice and supervised reversal
+
+Construct `createDeliveryAdvisor` only inside the trusted delivery service.
+Bind a tenant-authorized desired state reader and an application error-rate
+release monitor to one Camp, current Set, predecessor Set and policy digest.
+The injected checks must verify both artifact identities, CI, compatibility,
+tested reversal, capacity, windows, posture and budget for that exact binding.
+Re-evaluate against authoritative state on every call. Never pass checks
+from agent output. The advisor returns a recommendation and digest, with
+a lifetime capped at one minute from observation. It cannot deploy or build.
+
+Keep reversal disabled unless an independent approval service and the
+existing exclusive rollout lease are available. Wire
+`createSupervisedReversal` to the governed promotion service and a trusted
+`authorizeAndLease` implementation. That implementation must authenticate
+the owner, check the current policy digest and exact single-use approval,
+and hold the environment lease until the supplied callback finishes.
+Return without invoking the callback on denial or loss of ownership.
+The callback checks expiry, separation from the requesting principal,
+current reconciliation fence, traffic and artifact evidence again, then
+requests rollback to the verified predecessor with an expected-current
+precondition. A returned promotion is a request. Confirm recovery from the
+actual application and target before resolving any incident. Production
+composition and staging qualification are separate from this library.
+
+### Supervised predecessor recovery
+
+Use `createSupervisedRemediation` only for one incident and one Camp.
+Bind the same stable incident digest for all alerts and actor retries.
+Keep the feature disabled by default. The host supplies the trusted
+delivery advisor, desired state reader, promotion service, durable event
+store, independent running-application probe and on-call outbox destination.
+
+1. Authenticate the enrolled agent and map `authorizeAndLease` to the
+   operator's single-use reversal approval. Use the same exclusive Camp
+   lease as ordinary CD. Verify the exact incident, evidence, predecessor,
+   current Set and policy. Never source actor identities from agent output.
+2. Have `current` return the live lease, authenticated human reviewer and
+   preauthorized service executor only while that approval remains valid.
+   They must be distinct from one another, the agent and the owner. Keep
+   the fence valid through dispatch and enforce it at the destination.
+   The existing promotion service authorizes the service principal and
+   enforces expected-current, retention, freeze and rollback gates.
+3. Call `attempt(evidence, ctx)` once. A reservation is durable before
+   dispatch. An accepted rollback only means a request was recorded.
+   Run `verify(ctx)` independently after restart and until the deadline.
+   Require fresh Crew convergence and a separate healthy application probe
+   on the exact restored Set and Freight. Bound the probe with a host timeout.
+   Read observations only from the trusted Camp reconciler. Each v2
+   remediation record carries the reservation's positive decimal fence.
+   A matching or later lease in that Camp can confirm convergence. Stale
+   or malformed observations cannot confirm recovery. Keep polling until
+   the deadline, then escalate once.
+
+   Before switching journal versions, pause admission and drain outstanding
+   v1 attempts with the original watchdog. Reconcile their destination
+   receipts and running applications independently. The v2 reader refuses
+   histories without a consistent fence floor. Preserve incompatible
+   streams for manual review and never invent a floor or replay a dispatch.
+4. On uncertainty, stop writes and reconcile the promotion and actual
+   destination. A failed or expired attempt records one escalation with
+   an atomic outbox message. Deduplicate paging by that message key.
+   Inspect `timeline(ctx)` and retain the ordered journal. Never erase
+   a reservation or mint another incident to retry the same rollback.
+
+Disable new attempts on policy or budget loss. Continue the verification
+watchdog for outstanding work. Manual and deterministic rollback retain
+their existing authorization and execution paths.
+
+### Offline canary reduction rehearsal
+
+`createCanaryRehearsal` evaluates simulated decisions only. It holds no
+traffic credentials, starts no timer and cannot call a provider. Its only
+eligible action is the first 5% canary stage of one staging Camp, reduced
+to 0% for up to two minutes. Other environments stay supervised. The fixture
+uses the rollout orchestrator for the opening shift and the same routing
+plan builder and test traffic adapter for reduction and restoration. Full
+rollout rollback would also change the desired Set and is outside this grant.
+
+Use one instance per trusted binding across all proposals. Obtain the
+current plan, snapshot and delivery advice from the service. The candidate
+must have exceeded the error objective for five complete minutes while the
+baseline remained within it. Require a separate traffic observer, at least
+100 requests measured within 30 seconds and a tested return path. The
+operator must differ from both agent and observer. With no verified grant
+the result is shadow only. Manual approval covers one incident and evidence
+digest. A verified preauthorization may cover only the exact action ceiling
+unless manual review is required. The rehearsal assumes the caller already
+verified the grant and actor identities. A digest is never an approval.
+
+The approval and window must cover the entire interval. Rehearsal grants
+expire within an hour of issue. A changed policy, stale advice, competing
+attempt, unsupported target or missing measurement blocks reduction. One
+attempt is allowed per incident, capped at 32 unique trials per instance.
+An independent operator may halt the rehearsal early. At the deadline or
+on stop, verify the reduced share independently before requesting the
+approved return to 5%. Escalate uncertain outcomes and stop further
+reductions. Require a newer recovery measurement before the 15-minute
+cooldown begins. A stopped instance cannot resume.
+
+The fixture clock drives every deadline. Production use would require an
+independent watchdog, a shared rollout lease, durable receipts and attempt
+accounting, verified identity and grant adapters, and owner-approved live
+measurements. Discard the simulation after restoring its initial state.
+This package does not enable autonomous traffic control.
+
+## Optional release review
+
+Pass the trusted delivery advisor and a session-bound runner resolver to
+`createReleaseReview`. The host selects the authorized provider, enforces
+the budget before inference and accounts for usage even on invalid replies.
+Use a tool-free runner with a 4,096 input and 512 output token ceiling.
+Only the five paired rates, request counts, limit, artifact digests, evidence
+digest and expiry enter the prompt. The runner receives no deployment port,
+credential or suggested answer.
+
+Scope, compatibility, provenance and capacity checks run before resolution.
+Advice requires high confidence, matching evidence and agreement with the
+deterministic recommendation after a second read. The inference deadline
+is the earlier of 15 seconds or evidence expiry. Disagreement, provider
+failure and malformed output return a hold. Treat the summary as advisory.
+To disable inference, stop invoking the review and keep the original
+advisor, promotion gate and supervised reversal in service.

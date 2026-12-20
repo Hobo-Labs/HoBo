@@ -76,7 +76,7 @@ message ComparisonRequest {
   optional string budget = 4;
 }
 
-message Observation {
+message MarketSample {
   string name = 1;
   string value = 2;
   optional string key = 3;
@@ -85,7 +85,7 @@ message Observation {
 
 message MarketFrame {
   uint32 at = 1;
-  repeated Observation samples = 2;
+  repeated MarketSample samples = 2;
   optional string signal = 3;
 }
 
@@ -170,4 +170,61 @@ message CommercialRequest {
   optional uint32 breach_bps = 8;
   optional uint32 confidence_bps = 9;
   optional string outcome = 10;
+}
+
+message PlacementTerms {
+  string id = 1;
+  string choice = 2;
+  string region = 3;
+  string currency = 4;
+  string payer = 5;
+  string source = 6;
+  uint32 quoted_day = 7;
+  uint32 valid_until_day = 8;
+  string account = 9;
+  repeated string features = 10;
+  bool private_network = 11;
+  uint32 max_services = 12;
+  uint32 max_cpu_milli = 13;
+  uint32 max_memory_mib = 14;
+  optional string service_day = 15;
+  optional string disk_gib_day = 16;
+  optional string backup_gib_day = 17;
+  optional string egress_gib = 18;
+  optional string build_minute = 19;
+  optional string transfer_gib = 20;
+  optional string overlap = 21;
+  optional Grant credit = 22;
+}
+
+message PlacementModel {
+  string kind = 1;
+  optional string source = 2;
+  optional string currency = 3;
+  optional uint32 quoted_day = 4;
+  optional uint32 valid_until_day = 5;
+  optional string tokens_per_day = 6;
+  optional string price_per_token = 7;
+}
+
+message PlacementComparison {
+  uint32 start_day = 1;
+  string workload = 2;
+  string region = 3;
+  string currency = 4;
+  uint32 minor_digits = 5;
+  repeated string accounts = 6;
+  repeated string required_features = 7;
+  bool needs_private_network = 8;
+  uint32 services = 9;
+  uint32 cpu_milli_per_service = 10;
+  uint32 memory_mib_per_service = 11;
+  string retained_gib = 12;
+  string backup_gib = 13;
+  string daily_egress_gib = 14;
+  string daily_build_minutes = 15;
+  string migration_gib = 16;
+  repeated PlacementTerms terms = 17;
+  PlacementModel model = 18;
+  optional string max_first_month_cost = 19;
 }

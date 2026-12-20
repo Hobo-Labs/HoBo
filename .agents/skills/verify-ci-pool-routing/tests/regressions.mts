@@ -31,12 +31,12 @@ function copyTree(dir: string, edits: readonly Edit[]) {
   mkdirSync(path.join(dir, 'scripts', 'ci'), { recursive: true });
   mkdirSync(path.join(dir, 'scripts', 'test', 'support'), { recursive: true });
   for (const file of CI_FILES) cpSync(path.join(repo, 'scripts', 'ci', file), path.join(dir, 'scripts', 'ci', file));
-  mkdirSync(path.join(dir, 'packages', 'ci', 'core', 'src'), { recursive: true });
-  cpSync(path.join(repo, 'packages', 'ci', 'core', 'src', 'pool-authorization.ts'), path.join(dir, 'packages', 'ci', 'core', 'src', 'pool-authorization.ts'));
+  mkdirSync(path.join(dir, 'packages', 'internal', 'ci', 'core', 'src'), { recursive: true });
+  cpSync(path.join(repo, 'packages', 'internal', 'ci', 'core', 'src', 'pool-authorization.ts'), path.join(dir, 'packages', 'internal', 'ci', 'core', 'src', 'pool-authorization.ts'));
   for (const file of [SUPPORT, ...properties.map(propertyFile)])
     cpSync(path.join(testsDir, file), path.join(dir, 'scripts', 'test', file));
   for (const edit of edits) {
-    const target = edit.file === 'pool-authorization.ts' ? path.join(dir, 'packages', 'ci', 'core', 'src', edit.file) : path.join(dir, 'scripts', 'ci', edit.file);
+    const target = edit.file === 'pool-authorization.ts' ? path.join(dir, 'packages', 'internal', 'ci', 'core', 'src', edit.file) : path.join(dir, 'scripts', 'ci', edit.file);
     const text = readFileSync(target, 'utf8');
     const at = text.indexOf(edit.find);
     if (at === -1 || text.indexOf(edit.find, at + 1) !== -1)

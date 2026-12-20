@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { OptimisticSequenceConflictError } from "@hobo/core";
+import { continuityFleetPlan } from "@hobo/economics-backend-routing";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	createPostgresEventStore,
+	createPostgresFleetEventStore,
 	eventIdFor,
 	isRetryableTransactionError,
 	MIGRATIONS,
@@ -27,8 +28,6 @@ import {
 } from "../src/index.js";
 import { planLane } from "./support/postgres-lane.js";
 
-const here = dirname(fileURLToPath(import.meta.url));
-
 describe("configuration (parse, don't validate)", () => {
 	it("fills every default and mirrors the CD_DEFAULTS Postgres values", () => {
 		const config = parsePostgresStoreConfig({
@@ -47,7 +46,7 @@ describe("configuration (parse, don't validate)", () => {
 		});
 		expect(Object.isFrozen(config)).toBe(true);
 		const events = readFileSync(
-			join(here, "../../../cd/core/src/events.ts"),
+			repoPath(import.meta.url, "packages/internal/cd/core/src/events.ts"),
 			"utf8",
 		);
 		expect(events).toContain(
@@ -117,6 +116,39 @@ describe("configuration (parse, don't validate)", () => {
 				HOBO_STORE_POSTGRES_POOL_SIZE: "ten",
 			}),
 		).toThrow(/non-negative integer/u);
+	});
+
+	it("refuses a fleet whose member and witness share an id before opening a pool", () => {
+		const opened: string[] = [];
+		let caught: unknown;
+		try {
+			createPostgresFleetEventStore({
+				members: [{ id: "a", connectionString: "postgresql://a/db" }],
+				witnesses: [{ id: "a", connectionString: "postgresql://w/db" }],
+				plan: continuityFleetPlan({
+					tier: "standard",
+					onLoss: "restore",
+					recoveryPointMs: 5 * 60_000,
+					failoverAfterMs: 1_000,
+					standbys: 0,
+					migration: "continuous",
+					backupEveryMs: 0,
+					backupsKept: 0,
+				}),
+				decidedBy: "unit",
+				pool: (member) => {
+					opened.push(member.id);
+					throw new Error("no pool in a unit test");
+				},
+			});
+		} catch (error) {
+			caught = error;
+		}
+		expect(caught).toMatchObject({ failure: "invalid-config" });
+		expect(caught instanceof Error ? caught.message : "").toContain(
+			"a is used twice",
+		);
+		expect(opened).toEqual([]);
 	});
 
 	it("requires a connection string unless a pool is injected", () => {

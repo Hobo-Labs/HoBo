@@ -1,6 +1,6 @@
 {
-  "supported": 166,
-  "total": 196,
+  "supported": 171,
+  "total": 201,
   "definitions": [
     {
       "name": "BudgetPolicyIdentifier",
@@ -1051,6 +1051,30 @@
       "supported": true
     },
     {
+      "name": "InputText",
+      "file": "input_value.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "PortNumber",
+      "file": "input_value.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "NonNegativeInteger",
+      "file": "input_value.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "PositiveInteger",
+      "file": "input_value.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
       "name": "PortKind",
       "file": "port_descriptor.cue",
       "line": 3,
@@ -1084,6 +1108,12 @@
       "name": "QueueEventRecord",
       "file": "queue_port.cue",
       "line": 25,
+      "supported": true
+    },
+    {
+      "name": "ReservedHeaderName",
+      "file": "reserved_header.cue",
+      "line": 3,
       "supported": true
     },
     {

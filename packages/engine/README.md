@@ -74,6 +74,9 @@ Build the package, then run `node model/check-routing.mts` for the finite
 trace check over optimizer results, clock changes, journal refusals and
 provider outcomes. This check covers representative observations and does
 not certify external provider behavior.
+`node model/invoice-dispatch.mts` proves invoices through dispatch; it reads the
+routing quote keys from `@hobo/economics-routing`'s model through `repoPath` from
+`@hobo/repo-root`, so it runs from a checkout.
 
 ### Auditing a signal
 
@@ -173,7 +176,11 @@ FleetDispatch.smt2 combines the emitted backend admission predicate, actor guard
 
 A dispatched writer failover must have an eligible candidate whose observed lag matches the explicit loss window. The actor checks cover absent and understated loss, evidence split across candidates, a genuine zero, and planned switches. The provider still enforces fencing.
 
+Receipt classification is checked before commitment. Only matching revision and evidence with a submitted outcome can return pending. After dispatch, settlement requires a matching final receipt.
+
 The actor reads the receipt outcome once before settlement. Mailbox.smt2 checks that an arbitrary later provider mutation cannot change the returned outcome or contradict the journal success bit. The old implementation admitted a counterexample where settlement recorded success and the caller saw refusal. The compiled actor checks exercise both mutation directions.
+
+Appending any number of signals preserves readiness and release for existing entries. Among new arrivals only the first can immediately start, and only if the previous tail has already released.
 
 Queue.smt2 binds the predecessor, completion promise and both recovery handlers from the compiled actor. For arbitrary prefixes only the next queued invocation can begin, after the previous invocation settles and its continuation runs. A rejection releases the queue just like fulfillment. This safety property requires standard Promise semantics. It does not guarantee a provider response or scheduler fairness.
 
@@ -207,7 +214,9 @@ JournalSnapshot.smt2 tracks the chosen objective and an arbitrary alternative fr
 
 JournalEncoding.smt2 carries a field at an arbitrary position through the emitted evidence checks and journal transition. A failed encoder or invalid field prevents reservation and delivery. A reservation with a lost acknowledgement remains pending. The proof treats native JSON completion as an external outcome and checks both outcomes, including a valid value that cannot fit the runtime string representation.
 
-DispatchCoverage.smt2 joins calculator offer uniqueness, routing quote admission and the actor observation guards. Successful mapping preserves each offer identifier and native sorting permutes those identifiers. Each fresh key increases the price table count by one. On dispatch every resource has a table entry and lookup uses that entry even if the original fixed charge differs. The proof checks all supported observation budget scales and stale fallback mutations.
+EncodingCapacity.smt2 proves the exact issue and dispatch conditions for encoded evidence. Holds can consume the last safe journal position. A reservation leaves room for settlement and cannot issue against a pending row or a stale revision.
+
+DispatchCoverage.smt2 links the emitted duplicate offer guard to the number of reachable keys. Each unseen offer can add at most one key, so a repeated key leaves too few remaining positions for full coverage. A dispatched resource must obtain its own quote at every supported budget scale.
 
 DispatchBinding composes the price map update with the calculator invoice and the emitted reservation charge across all seven accepted price scales. Writing a new key establishes exact micros for that resource and preserves every preceding amount. An arbitrary prefix of reservations therefore totals the corresponding invoices for used resources. DispatchCoverage checks that a duplicate in any prefix leaves a permanent shortfall in distinct keys. This uses the host sort preserving the input rows.
 
@@ -316,3 +325,7 @@ ActorBalance counts durable reservations over arbitrary completed mailbox turns 
 DelayTotals tracks the number of grants still waiting across all revisions. An arbitrary resumption takes one waiting grant and enters one outcome. A simultaneous reservation adds one grant to either the waiting count or the lost acknowledgements. The proof carries the tracked waiting flag as a lower bound, allows newer writes during resumption and bounds invocations plus outstanding grants by the durable grant count. Five witnesses and seven mutations exercise the transition.
 
 DelayTotals also subtracts any tracked revision from the global outcome counters. Each residual remains nonnegative. A resumption of that revision preserves all other calls and faults. Only a distinct new grant can grow the residual queue or lost acknowledgement count. Swapping clock, copy, expiry or lost acknowledgement counters survives the earlier conservation check and fails this refinement. Swapping invocation and expiry fails both checks.
+
+QueueEffects counts the provider calls made by a serialized mailbox through each completed reply prefix. Each call yields an applied, refused or pending reply, or a rejected promise after dispatch. Holds and errors before dispatch add no calls. A lost settlement acknowledgement can hide either a durable application or a refusal. The proof distinguishes both states from a still-pending reservation. Other writers' calls are excluded from the mailbox count.
+
+DelayEffects reuses the mailbox count relation for a tracked revision across arbitrary interfering writes. A call is in flight, awaiting settlement or attributed to its final reply. If the acknowledgement is lost, the actor's send history still distinguishes an expired reservation from a provider call, even after a newer revision replaces the journal entry.

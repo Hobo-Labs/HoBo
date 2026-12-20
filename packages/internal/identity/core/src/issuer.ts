@@ -1,11 +1,6 @@
-import {
-	createPublicKey,
-	createSign,
-	createVerify,
-	generateKeyPairSync,
-	type KeyObject,
-} from "node:crypto";
-import { isJsonNumber, isJsonString, type JsonObject } from "./json.js";
+import { createSign, generateKeyPairSync, type KeyObject } from "node:crypto";
+import { type TokenRefusalReason, verifyJwt } from "@hobo/fleet-core/keys";
+import type { JsonObject } from "./json.js";
 
 // public-contract: the JWS algorithm every issued JWT-SVID names; verifiers pin it.
 export const JWT_ALGORITHM = "RS256";
@@ -90,6 +85,7 @@ export type JwtSvidClaims = Readonly<{
 	nbf: number;
 	iat: number;
 	iss?: string;
+	jti?: string;
 }>;
 
 export class JwtSvidIssuer {
@@ -147,6 +143,23 @@ export class JwtSvidIssuer {
 	}
 }
 
+const REFUSALS = {
+	malformed: "JWT must be a compact JWS",
+	algorithm: "unsupported alg",
+	kid: "JWKS does not contain the JWT kid",
+	key: "JWKS key does not serve the JWT alg",
+	signature: "JWT signature verification failed",
+	issuer: "issuer mismatch",
+	audience: "audience mismatch",
+	expired: "JWT is expired",
+	premature: "JWT is not yet valid",
+} satisfies Readonly<Record<TokenRefusalReason, string>>;
+
+function refusalFor(reason: string | undefined): string {
+	const known = Object.entries(REFUSALS).find(([name]) => name === reason);
+	return known?.[1] ?? "JWT verification failed";
+}
+
 export async function verifyJwtWithJwks(
 	token: string,
 	jwks: Readonly<{ keys: JsonObject[] }>,
@@ -155,58 +168,16 @@ export async function verifyJwtWithJwks(
 	header: JsonObject;
 	claims: JsonObject;
 }> {
-	const [encodedHeader, encodedClaims, encodedSignature] = token.split(".");
-	if (!encodedHeader || !encodedClaims || !encodedSignature) {
-		throw new Error("JWT must have three segments");
-	}
-
-	// SAFETY: assertion to `JSON.parse( fromBase64Url(encodedHeader).toString("utf8"), ) as JsonObject` is required at this boundary.
-	const header = JSON.parse(
-		fromBase64Url(encodedHeader).toString("utf8"),
-	) as JsonObject;
-	// SAFETY: assertion to `JSON.parse( fromBase64Url(encodedClaims).toString("utf8"), ) as JsonObject` is required at this boundary.
-	const claims = JSON.parse(
-		fromBase64Url(encodedClaims).toString("utf8"),
-	) as JsonObject;
-	const kid = header.kid;
-	if (!isJsonString(kid)) {
-		throw new Error("JWT header missing kid");
-	}
-	const key = jwks.keys.find((candidate) => candidate.kid === kid);
-	if (!key) {
-		throw new Error(`JWKS does not contain kid ${kid}`);
-	}
-	if (header.alg !== JWT_ALGORITHM) {
-		throw new Error(`unsupported alg ${String(header.alg)}`);
-	}
-
-	const verifier = createVerify("RSA-SHA256")
-		.update(`${encodedHeader}.${encodedClaims}`)
-		.end();
-	const valid = verifier.verify(
-		createPublicKey({ key, format: "jwk" }),
-		fromBase64Url(encodedSignature),
-	);
-	if (!valid) {
-		throw new Error("JWT signature verification failed");
-	}
-	if (claims.iss !== options.issuer) {
-		throw new Error("issuer mismatch");
-	}
-	const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-	if (!audiences.includes(options.audience)) {
-		throw new Error("audience mismatch");
-	}
-	const exp = claims.exp;
-	const nbf = claims.nbf;
-	if (!isJsonNumber(exp) || exp <= options.now) {
-		throw new Error("JWT is expired");
-	}
-	if (!isJsonNumber(nbf) || nbf > options.now) {
-		throw new Error("JWT is not yet valid");
-	}
-
-	return { header, claims };
+	const verified = verifyJwt(token, jwks, {
+		algorithms: [JWT_ALGORITHM],
+		issuer: options.issuer,
+		audience: options.audience,
+		now: () => options.now * 1000,
+		requireNotBefore: true,
+	});
+	if ("error" in verified)
+		throw new Error(refusalFor(verified.error.detail?.reason));
+	return { header: verified.value.header, claims: verified.value.payload };
 }
 
 function toBase64UrlJson<T>(value: T): string {
@@ -215,8 +186,4 @@ function toBase64UrlJson<T>(value: T): string {
 
 function toBase64Url(value: Buffer): string {
 	return Buffer.from(value).toString("base64url");
-}
-
-function fromBase64Url(value: string): Buffer {
-	return Buffer.from(value, "base64url");
 }

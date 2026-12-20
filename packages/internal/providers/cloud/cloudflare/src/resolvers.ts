@@ -64,6 +64,7 @@ import {
 	isJsonObject,
 	isJsonString,
 } from "@hobo/core/json-value";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	createProviderRedactor,
 	LONG_TOKEN_RUN_PROFILE,
@@ -115,7 +116,7 @@ export const CLOUDFLARE_RESOLVED_PRODUCT_IDS = Object.freeze(
 		CLOUDFLARE_QUEUES_PRODUCT_ID,
 		CLOUDFLARE_R2_PRODUCT_ID,
 		CLOUDFLARE_WORKERS_PRODUCT_ID,
-	].sort(compareStrings),
+	].sort(compareCodeUnits),
 );
 
 /** What a host must supply to build the resolvers. */
@@ -163,7 +164,7 @@ const MAX_LIST_PAGES = 25;
 const LIST_PAGE_SIZE = 100;
 
 /** Fixed multipart boundary: a random one would make requests nondeterministic. */
-const WORKER_MULTIPART_BOUNDARY = "----hobo-cloudflare-worker-boundary";
+export const WORKER_MULTIPART_BOUNDARY = "----hobo-cloudflare-worker-boundary";
 
 const DEFAULT_WORKER_MAIN_MODULE = "worker.js";
 
@@ -184,16 +185,12 @@ interface CloudflareEnvelope {
 	readonly totalPages: number | undefined;
 }
 
-function compareStrings(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
-}
-
 function optionalString(
 	record: JsonObject | undefined,
 	key: string,
 ): string | undefined {
 	if (record === undefined) return undefined;
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonString(value) && value.trim().length > 0 ? value : undefined;
 }
 
@@ -202,7 +199,7 @@ function optionalBoolean(
 	key: string,
 ): boolean | undefined {
 	if (record === undefined) return undefined;
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonBoolean(value) ? value : undefined;
 }
 
@@ -211,7 +208,7 @@ function optionalInteger(
 	key: string,
 ): number | undefined {
 	if (record === undefined) return undefined;
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonNumber(value) && Number.isSafeInteger(value) ? value : undefined;
 }
 
@@ -220,7 +217,7 @@ function optionalStringArray(
 	key: string,
 ): readonly string[] | undefined {
 	if (record === undefined) return undefined;
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	if (!isJsonArray(value)) return undefined;
 	return value.every(isJsonString) ? [...value] : undefined;
 }
@@ -1122,7 +1119,7 @@ const QUEUES_SPEC: Omit<CloudflareResolverSpec, "productId"> = {
 			);
 			return outcome("update", id, queueOutputs(id, context.name), [
 				...queueDiagnostics(context),
-				`queue settings updated: ${Object.keys(drift).sort(compareStrings).join(", ")}`,
+				`queue settings updated: ${Object.keys(drift).sort(compareCodeUnits).join(", ")}`,
 			]);
 		}
 		return outcome(
@@ -1326,6 +1323,14 @@ function workerUploadBody(context: CloudflareResolverContext): string {
 			? undefined
 			: { placement: { mode: smartPlacement ? "smart" : "off" } }),
 	});
+	return workerModuleMultipart(mainModule, metadata, script);
+}
+
+export function workerModuleMultipart(
+	mainModule: string,
+	metadata: string,
+	script: string,
+): string {
 	if (
 		script.includes(WORKER_MULTIPART_BOUNDARY) ||
 		mainModule.includes(WORKER_MULTIPART_BOUNDARY) ||
@@ -1832,7 +1837,7 @@ export function cloudflareResolvers(
 	];
 	return Object.freeze(
 		[...specs]
-			.sort((left, right) => compareStrings(left.productId, right.productId))
+			.sort((left, right) => compareCodeUnits(left.productId, right.productId))
 			.map((spec) => createResolver(spec, options)),
 	);
 }
@@ -1846,3 +1851,8 @@ export function cloudflareResolverRegistry(
 } {
 	return createResolverRegistry(cloudflareResolvers(options));
 }
+
+export {
+	parseEnvelope as parseCloudflareEnvelope,
+	send as sendCloudflareRequest,
+};

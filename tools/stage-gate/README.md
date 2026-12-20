@@ -106,6 +106,11 @@ shows the report is new. ai-bdd writes the latest report to
 it cannot read a `.ts`/`.mjs` ai-bdd config without running project code. A
 project that moves `runsDir` must set it; one that does not fails on freshness.
 
+The record status is the conjunction of its checks (`gateDecision`, built on
+`@hobo/core/decision`): any `failed` check fails the record, a `skipped` or
+`not_run` check leaves it `not_run`, and a gate with no checks fails. Artifact,
+signature and `passed` evidence are taken only from checks that passed.
+
 Each check `requires` the one before it; if that did not pass it is recorded
 `skipped` (exit code -1) and never started; when it passed, the runner hands its
 evidence to the next check in `HOBO_STAGE_GATE_REQUIRED_EVIDENCE`. That is how
@@ -130,16 +135,19 @@ allowed, as the CUE's `strconv.Atoi` reads it); and evidence-intact naming the s
 every field the parser requires is marked `!`: CUE would otherwise fill an
 absent `model_calls` with its constraint `"0"` and accept the record).
 `test:schema` vets the records in `test/fixtures/records/` with `cue vet -c`
-against both schemas and checks that the parser agrees; it needs the cue binary
-(`HOBO_CUE_BIN`, the `.tools/cue/v0.18.0` cache the root `test:schema` fills, or
-`cue` on `PATH`) and fails without it. An empty `HOBO_CUE_BIN` is unset, as the
-bindles CUE gate reads it; one that names no file is an error. Whichever binary
-it finds must print `cue version v0.18.0` (or `cue version 0.18.0`, which
-schema-tools also takes) as its first line: another patch version is refused,
-although it prints `cue.lang.version v0.18.0` too, because the fixtures and the
-required fields (`!`) are checked against v0.18.0 only. A passed release record needs no
+against both schemas and checks that the parser agrees; it takes cue from
+`cueBinary()` in [`@hobo/repo-root`](../repo-root) (`HOBO_CUE_BIN`, the
+`.tools/cue/v0.18.0` cache the root `test:schema` fills, or `cue` on `PATH`,
+which must be v0.18.0) and fails without it, because the fixtures and the
+required fields (`!`) are checked against v0.18.0 only.
+`test/record-cue-refusal.test.ts` checks that a refused cue stops the suite
+before it makes its scratch directory. The tests and `scripts/` find repository
+files through `repoRoot` and `repoPath` from the same package. A passed release record needs no
 signature or artifact (the runner writes an unsigned signature and the zero
-artifact); those requirements stay S0's.
+artifact); those requirements stay S0's. Every passed record holds at least one
+check, all passed. The runner takes artifact and signature evidence only from
+checks that passed, so a failed or `not_run` check cannot mark the signature
+verified.
 
 Every ai-bdd command runs in a process group of its own and is bounded by
 `HOBO_AI_BDD_TIMEOUT_MS` (milliseconds, default 30 minutes; a value that is not a
@@ -147,7 +155,8 @@ whole number from 1 to 24 hours is a usage error, exit 2). One that outlives it 
 stopped and the check is `not_run`, with a reason naming the command and the
 bound. Stopping a group (`src/process-group.ts`) sends it SIGTERM, probes it
 every 100 ms, and sends SIGKILL to what is left after a grace period of 10 s
-(`AI_BDD_GRACE_MS`). What ai-bdd leaves running in its group when it exits is
+(`AI_BDD_GRACE_MS`). A group is named by a `GroupLeaderPid`, which `parseGroupLeaderPid` makes only from a pid of 2 or more, because kill(2) reads 0
+as the check's own process group and -1 as every process it may signal. What ai-bdd leaves running in its group when it exits is
 stopped the same way, and SIGINT or SIGTERM to the check is passed on to the
 group (which, being a group of its own, does not see the terminal's Ctrl-C)
 before the check exits. The signal goes first because Playwright launches each
@@ -259,3 +268,5 @@ event engine. The gate run is the command, each check completion appends a
 `CheckResult` to the run record (append-only evidence, never mutated), the
 emitted `stage-gate-s0.record.json` is the current-run snapshot, and acceptance
 docs/CI artifacts are the read store that projects the latest passed record.
+
+Check evidence maps built from parsed records, runner output and handed-over acceptance evidence keep keys such as `__proto__` as data.

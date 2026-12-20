@@ -8,6 +8,7 @@ import {
 	type IacProgram,
 	type IacProvider,
 } from "@hobo/control-plane";
+import { collectUnique } from "@hobo/core/collect-unique";
 import type {
 	CloudProvider,
 	EventEnvelope,
@@ -99,13 +100,12 @@ function planFromStream(
 }
 
 function toIacOutputs(result: PulumiApplyOutputs): IacOutputs {
-	const outputs: IacOutputs = {};
-	for (const [key, value] of Object.entries(result.stackOutputs ?? {})) {
-		if (isJsonString(value)) outputs[key] = value;
-	}
-	for (const [key, value] of Object.entries(result.bindings ?? {})) {
-		if (isJsonString(value)) outputs[key] = value;
-	}
+	const outputs: IacOutputs = Object.fromEntries(
+		[
+			...Object.entries(result.stackOutputs ?? {}),
+			...Object.entries(result.bindings ?? {}),
+		].filter((entry): entry is [string, string] => isJsonString(entry[1])),
+	);
 	return outputs;
 }
 
@@ -117,9 +117,16 @@ export function createPulumiBackedIacProvider(
 	if (adapter === undefined) {
 		adapter = createPulumiAutomationAdapter() as PulumiAutomationAdapter;
 	}
-	const providersById = new Map<string, CloudProvider>(
-		options.providers.map((provider) => [provider.id, provider]),
+	const providers = collectUnique(
+		options.providers,
+		(provider) => provider.id,
+		(first, second) => first === second,
 	);
+	if (providers.kind === "conflict")
+		throw new Error(
+			`Two different cloud providers are registered with the id ${providers.error.key}.`,
+		);
+	const providersById: ReadonlyMap<string, CloudProvider> = providers.entries;
 
 	async function realizeFor(
 		program: IacProgram,

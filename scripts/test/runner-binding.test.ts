@@ -151,6 +151,15 @@ describe("runner binding", () => {
 		expect(
 			(await runnerBinding({ ...env, GITHUB_RUN_ID: "" }, answer(200))).kind,
 		).toBe("unknown");
+		for (const GITHUB_RUN_ATTEMPT of ["", "0", "x"])
+			expect(
+				(
+					await runnerBinding(
+						{ ...env, GITHUB_RUN_ATTEMPT },
+						answer(200, page(job())),
+					)
+				).kind,
+			).toBe("unknown");
 	});
 });
 

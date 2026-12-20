@@ -143,6 +143,29 @@ payload; different payload bytes remain distinct. At ingress, the event header
 must agree with the authenticated body shape before this check. The first
 accepted delivery retains its ID and fingerprint, including for an authenticated
 but unconnected installation; a duplicate alias is not stored as a new ID.
+Completed delivery IDs stay as tombstones for seven days by the store's own
+clock (the `now` option, `Date.now` by default), recorded when each delivery is
+accepted. The 24-hour body replay window and the per-minute rate window are
+measured on the same accept time. The receiver's `receivedAt` stamp is stored
+but never decides deduplication or admission, so a delivery stamped ahead or
+behind cannot age tombstones out, let a replayed body through, or hold an
+installation at its rate limit. Tombstone age is measured against a persisted
+prune clock. In
+production the store clock and the receiver stamp read the same host clock, so
+the prune clock moves only when the store clock is at most a day ahead of it.
+Time further ahead starts a candidate clock, which replaces the prune clock
+only after it has itself run for seven days with no gap longer than a day. A
+clock that jumps forward, once or several times, therefore cannot age a
+tombstone out before seven real days have passed. Each delivery's accept
+time is recorded as no earlier than the prune clock, so a clock that jumps back
+cannot age a fresh tombstone out either. While deliveries arrive less
+than once a day, tombstones are kept rather than pruned. Inboxes created before
+the accept-time column start their retention one rate window before the store
+opens, so backfilled rows never count as recent.
+`test/webhook-inbox.property.test.ts` checks generated histories of
+redeliveries and same-body replays against the store, and the
+`verify-ci-webhook-inbox` skill model-checks delivery-id deduplication,
+including host-clock jumps.
 
 Admission is limited to 600 distinct bodies per installation per rolling minute
 10,000 outstanding deliveries and 64 MiB of outstanding payloads per installation. A limit refusal does not
@@ -195,7 +218,9 @@ the entire reserved host duration, as must pricing evidence, for an offer to qua
 Sandbox evidence also covers any extra reserved proxy VM duration.
 
 Unknown balances are zero. Offers require an observation time, expiry/freshness
-limit and evidence URL. Prices are account-supplied integer USD microdollars per
+limit and evidence URL. Under prepaid-only spending, a prepaid balance counts
+only while its read is at most three hours old and not dated after the
+router's clock. Prices are account-supplied integer USD microdollars per
 minute, including applicable platform fees; this package ships no vendor price
 catalog or assumed marketing allowances. One microdollar is $0.000001. Each provider
 account entitlement has one account/offer owner; there is no cross-tenant pooling.
@@ -435,6 +460,8 @@ history. Its `mocked` fidelity is compatible with HoBo's test-harness
 convention. A session aborts pending work and waits for it to settle before close
 completes, so asynchronous handlers must respond to their abort signal.
 Unscripted steps succeed with empty output; an unscripted artifact is missing.
+Tests that alter a parsed policy or relay message change a typed protobuf
+clone or a null-prototype copy, never a spread of `JSON.parse` output.
 
 The scripted backend executes no commands and contacts no provider. Its
 results, artifact bytes, allocation behavior and usage observations are test
@@ -709,7 +736,11 @@ group and waits for runnable members to exit. It refuses to confirm shutdown if
 that cannot be established within the deadline; on Linux, unreaped zombies do
 not count as runnable processes. The Linux check reads at most 32 kernel process
 records before yielding to the event loop. A process disappearing during the
-scan is harmless. Other read failures prevent shutdown confirmation.
+scan is harmless. Other read failures prevent shutdown confirmation. The check
+refuses a group id below 2, because kill(2) reads 0 as the caller's own process
+group and -1 as every process it may signal. The group id is a branded
+`GroupLeaderPid` that only `parseGroupLeaderPid` produces from the spawned
+command's pid.
 
 ## Runner routing
 
@@ -788,6 +819,10 @@ credential and records nothing in CD. Deliverables the workflow does not build
 GitHub run artifacts as a `CiEventReader` is not built yet: today a `HOBO_CI`
 source reads the `@hobo/ci-core` store.
 
+When `HOBO_CI_OUTPUT` names an output file, the CLI appends `ci-result` and
+`freight-bindles` lines to it. An `--out` holding a line break exits 2 before
+anything is written, since it would add an output line of its own.
+
 ## GitHub Actions fabric (Hobo-Labs/HoBo)
 
 Production workflows live under [`.github/workflows/hobo-ci.yml`](../../../../.github/workflows/hobo-ci.yml)
@@ -850,7 +885,7 @@ The configuration parser rejects duplicate provider-account offers; this
 check also protects direct calls to the public router with unvalidated data.
 An unknown observation time cannot prove that completed local usage was
 included, so that usage remains counted. See the
-[CI budget verification skill](../../../../.agents/skills/verify-ci-budget-routing/SKILL.md)
+[CI budget verification skill](../../../../.agents/skills/verify-ci-budget-routing/)
 for the model, generated tests, and assumptions.
 The skill also runs weakened models, a weakened proof, and broken scratch
 implementations, then restores and reruns the generated routing properties.
@@ -868,7 +903,7 @@ stateDiagram-v2
   ReadObservations --> Refused: highest exposure exceeds budget
 ```
 
-The [CI budget-window verification skill](../../../../.agents/skills/verify-ci-budget-window/SKILL.md)
+The [CI budget-window verification skill](../../../../.agents/skills/verify-ci-budget-window/)
 models the post-claim time check. This projection hides 13 same-label steps
 from 24 modeled steps.
 
@@ -960,7 +995,9 @@ keeps them in the host's SQLite file (ADR-0135).
   the sender authenticated as, and a renewal keeps the owner the machine
   connected with; otherwise it is refused as `wrong_account` or `wrong_owner`.
 - An advert not renewed for 90 seconds is offline, and the walk passes the
-  machine over. An advert dated ahead of the reader's clock is kept at the
+  machine over: one exactly 90 seconds old is already offline. An advert dated
+  90 seconds or more behind, or more than 90 seconds ahead of, the receiving
+  node's clock is refused as `stale`. An advert dated ahead of the reader's clock is kept at the
   reader's clock.
 - Pause and sharing are the owner's settings. A renewal from the machine never
   undoes them. A paused machine takes no new job; its running jobs finish.
@@ -1015,8 +1052,10 @@ it cannot read, so a missing measurement never blocks a step.
   (`@hobo/ci-core/runner-order/provider-health-sqlite`) keeps one
   `ProviderHealthRecord` per runner type in a SQLite file, so a tripped type
   stays tripped across a restart. `feedProviderHealth` records a start when a
-  runner took a job, or a miss when the job sat queued past ten minutes, for
-  each hosted label the job asked for; each job counts once per label and
+  runner took a job, or a miss when the job sat queued for ten minutes, for
+  each hosted label the job asked for; a job queued more than two minutes
+  ahead of this node's clock is a miss at once, dated when it was seen, and a
+  trial dated after now no longer holds the type back; each job counts once per label and
   outcome, so a redelivered webhook or a poller seeing the job again does not
   count twice. While a type is tripped, only the trial job's miss doubles the
   back-off: a miss of a job queued before the trial was let through was routed
@@ -1082,7 +1121,7 @@ yet, and no relay writes the provider-health file today. The wiring, in
 
 ## Fleet store decisions
 
-SQLite and PostgreSQL apply the same admission, assignment, claim and settlement rules from `src/fleet/fleet-decisions.ts`. Each store owns the transaction, read order, clock, fences and writes. The fleet store conformance suite exercises those boundaries on both engines when Testcontainers is enabled.
+SQLite and PostgreSQL apply the same admission, assignment, claim and settlement rules from `src/fleet/fleet-decisions.ts`. Each store owns the transaction, read order, clock, fences and writes. The fleet store conformance suite exercises those boundaries on both engines when Testcontainers is enabled. It starts PostgreSQL from `postgres@sha256:…`, the `postgres:17-alpine` index digest without its tag: Testcontainers splits a `name:tag@sha256:…` reference at `@` and pulls the digest as a tag, which fails with `No such image`.
 
 ### Allocation consistency
 
@@ -1121,3 +1160,7 @@ claims and retry admission. The model assumes a partition of previous outcomes,
 atomic control-record claims, distinct keys and verified run identities.
 The scheduler tests exercise real failed, active, uncertain and successful
 leases through the SQLite store.
+
+## Shared test fixtures
+
+The routing test and the budget-routing consumer contract import `foldBudgetSignals` from `@hobo/economics-broker`, a declared dependency, so turbo builds it first and impact selection sees the edge.

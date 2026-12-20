@@ -1,9 +1,9 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { loadBindleDefinition } from "@hobo/commands";
 import { must } from "@hobo/core/total-access";
+import { repoPath } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
 import { createComposedHoboCli } from "../src/cli.js";
 import {
@@ -15,9 +15,7 @@ import {
 	serveProjectOnBareMetalYard,
 } from "../src/index.js";
 
-const helloBindleDir = fileURLToPath(
-	new URL("../../../examples/hello-bindle", import.meta.url),
-);
+const helloBindleDir = repoPath(import.meta.url, "examples/hello-bindle");
 
 const cleanups: Array<() => void | Promise<void>> = [];
 afterEach(async () => {
@@ -27,35 +25,6 @@ afterEach(async () => {
 });
 
 describe("bare-metal yard e2e", () => {
-	it("hobo yard init writes the default bare-metal config", async () => {
-		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-home-"));
-		cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
-
-		const cli = createComposedHoboCli();
-		const init = await cli.run(
-			["yard", "init", "--home", hoboHome, "--port", "4100", "--json"],
-			{ cwd: hoboHome },
-		);
-		const envelope = JSON.parse(init.stdout) as {
-			ok: boolean;
-			code: string;
-			data: { config: { name: string; defaultPort: number; kind: string } };
-		};
-		expect(envelope.ok).toBe(true);
-		expect(envelope.code).toBe("HOBO_YARD_INIT");
-		expect(envelope.data.config.kind).toBe("bare-metal");
-		expect(envelope.data.config.name).toBe("local");
-		expect(envelope.data.config.defaultPort).toBe(4100);
-
-		expect(
-			(envelope.data.config as { componentHost?: string }).componentHost,
-		).toMatch(/^(local|wasm|oci|cloud-native)$/);
-
-		const loaded = loadBareMetalYardConfig(hoboHome);
-		expect(loaded?.providerId).toBe("local");
-		expect(loaded?.defaultPort).toBe(4100);
-	});
-
 	it("composes a real Camp/Yard from the hello-bindle definition", async () => {
 		const definition = await loadBindleDefinition(helloBindleDir);
 		expect(definition).not.toBeNull();

@@ -62,7 +62,8 @@ postconditions, and writes a snapshot after completion.
 Effect arguments follow core `JsonValue`/`JsonObject`, matching the Protobuf
 `args_json` wire field. Authoring parses and independently freezes nested JSON;
 cycles, non-finite numbers, functions and undefined argument values are refused
-before any effect runs. `test/runbook-arguments.test.ts` pins this boundary.
+before any effect runs. The argument record has no prototype, so a parsed
+`__proto__` argument stays data. `test/runbook-arguments.test.ts` pins this boundary.
 
 Completed executions replay without applying fixes again. If an effect started
 but its completion record was lost, retry observes its postcondition first and
@@ -352,3 +353,17 @@ The focused station test replays recorded release progress before and
 after a failed web probe on a database, volume, worker and web deployment.
 It enumerates 576 combinations of route, publication, cleanup, two resource
 states and probe result. The consumer replay does not test provider leases.
+
+## Inspect and operate an application release
+
+Create `releaseOperator` with the application name in `app`, a deadline in
+`deadlineMs`, an abort signal and an authenticated `transport(path, init)`.
+The transport supplies the session. Keep actor and tenant fields out of action
+requests. Set `minimumAssurance` to `identical-bytes` when a provider revision
+alone is insufficient.
+
+Use `list` to select a release, then `release` and `plan` to inspect the
+evidence and proposed changes. After an accepted `action`, pass
+`response.operationId` to `operation` to follow its progress. An
+`UNKNOWN_OUTCOME` means the service may have received the request. Reconcile
+the original request with the operation history before retrying.

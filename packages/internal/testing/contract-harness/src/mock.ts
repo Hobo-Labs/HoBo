@@ -1,5 +1,6 @@
+import { firstHeaderMismatch } from "./headers.js";
 import type { PactDocument, PactRequest, PactResponse } from "./pact.js";
-import { isRecursiveSubset } from "./subset.js";
+import { matchesPactBody } from "./subset.js";
 import type { ProviderStub } from "./verify.js";
 
 export function createMockProviderFromPact(pact: PactDocument): ProviderStub {
@@ -50,8 +51,12 @@ function requestMatchesInteraction(
 		return false;
 	}
 
+	if (firstHeaderMismatch(expected.headers, actual.headers)) {
+		return false;
+	}
+
 	if (expected.body !== undefined) {
-		return isRecursiveSubset(expected.body, actual.body);
+		return matchesPactBody(expected.body, actual.body);
 	}
 
 	return true;

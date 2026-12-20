@@ -38,6 +38,11 @@ pnpm --filter @hobo/cloud-azure build
 pnpm --filter @hobo/cloud-azure test
 ```
 
+The declaration, default-Yard, shared redaction and Yard event fold tests run the
+shared suites from `@hobo/testing-conformance/cloud`, a workspace development
+dependency, so turbo builds that package before these tests and impact
+selection sees the edge.
+
 ## Default Yard catalog (what Azure *can* allocate)
 
 `azureYardSpec()` and `AZURE_DEFAULT_BINDINGS` (`src/default-yard.ts`) declare
@@ -143,6 +148,9 @@ idempotent, which genuinely helps — but *only* because the name is
 deterministic, so the second `PUT` addresses the same id as the first. Running
 reconcile twice yields the same `physicalId`, one resource, and exactly one
 create call. `delete()` treats 404 as success.
+Fields of a parsed ARM response are read as own properties only, and a Service
+Bus update carries the observed properties forward on a null-prototype record,
+so a property named `__proto__` stays data instead of replacing the prototype.
 
 `"replace"` is never emitted. Immutable drift — Service Bus `requiresSession`,
 duplicate detection, partitioning; Cosmos capacity mode; Key Vault tenant; a
@@ -210,7 +218,7 @@ absent one, so the absences are declared rather than discovered at deploy time.
 ### HONEST SCOPE — what is and is not proven
 
 **Proven:** the request and response shapes this package composes and accepts,
-against an injected fake transport that models one subscription — convergence
+against the hand-authored ARM pact described under [Contracts](#contracts) — convergence
 (reconcile twice ⇒ one resource, one `physicalId`, one create call), delete and
 delete-when-absent, long-running-operation following *and* the honest
 unconfirmed report, redaction of provider error text, refusal of non-locator
@@ -224,6 +232,47 @@ The guard constrains the request this package composes and the response it
 accepts; it cannot prove the injected transport honours `timeoutMs`, refuses a
 302 itself, or terminates TLS against the real ARM certificate. Passing this
 package's tests is not evidence that an Azure deployment works.
+
+### Contracts
+
+- `contracts/provider-azure-boundary.pact.json` — the HoBo-internal resolver
+  boundary (manifest publish, realize, resolve).
+- `contracts/provider-azure-arm.pact.json` — hand-authored consumer
+  expectations for the Azure Resource Manager calls the resolvers make on
+  storage accounts, blob containers and queues, Service Bus namespaces, queues
+  and topics, Key Vault, Cosmos DB accounts, tables and throughput settings,
+  Azure Cache for Redis and Container Apps. They were written from the
+  [Azure REST API reference](https://learn.microsoft.com/en-us/rest/api/azure/),
+  the [ARM asynchronous operations guide](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/async-operations)
+  and the [ARM error format](https://learn.microsoft.com/en-us/azure/azure-resource-manager/troubleshooting/common-deployment-errors),
+  with a synthetic subscription, tenant and bearer token.
+
+No provider has verified this pact. Each interaction description starts with
+the subscription state it belongs to (`key vault hobo-vault absent: …`), and
+`test/support/pact-world.ts` builds a `pactBackedTransport` world from one
+state's interactions. A `PactLifecycle` moves a resource to present after its
+`PUT` and back to absent after its `DELETE`, because the client chooses ARM
+resource ids. A long-running operation polls a world in which it is still
+running before the world in which it settled. `resolvers.test.ts` asserts
+after every test that no call went unmatched and none broke the recorded
+headers or bodies, and two negative controls show that a wrong token and an
+unrecorded create body are reported. One inline double remains: a resource
+read answered with an HTML gateway page, which ARM does not document.
+
+`resolvers-edges.test.ts` replays the same pact. It adds Azure Cache for
+Redis states for a running cache, a forbidden read, a create still
+provisioning, a `202` with no operation header, an `Azure-AsyncOperation`
+that succeeds, fails or stays `InProgress`, a `Location` that answers `202`
+before the resource, an accepted delete and a forbidden delete. It also adds
+Container Apps states for edge creates, drifted image, cpu, memory and
+replica counts, a moved managed environment, a served ingress and an app
+still provisioning. The metadata cites the documentation. Some edge tests
+rewrite one part of a recorded answer to model what ARM does not document:
+an empty, HTML or non-object body, an unwrapped error object, a
+`provisioningState` in another casing or a terminal `Canceled`,
+`Cancelled` or `Failed` with an error on the resource, an operation document
+with no `status`, an operation header in upper case or pointing off ARM, and
+a `404` answer to a delete. The request is still checked against the pact.
 
 ### Budgeted Container Apps execution
 
@@ -270,3 +319,7 @@ the VM-plus-block-storage form can be declared and assessed. They are catalog
 only: both ids are in `AZURE_UNRESOLVED_PRODUCT_IDS`, no resolver ships, and
 nothing here provisions either. `AZURE_HOST_FORMS` cites the vendor's
 documentation for the VM and for the attached volume.
+
+## Ordering
+
+Resolver lists and keys sort with `compareCodeUnits` from `@hobo/core/order`, so their order is the same on every host and locale.

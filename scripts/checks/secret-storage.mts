@@ -125,7 +125,7 @@ const REGISTRY_AUTH =
 const PRIVATE_KEY_BLOCK = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/u;
 
 const CREDENTIAL_NAME =
-	/(?:^|_)(?:TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|KEY|PAT)$|(?:^|_)CREDENTIALS?(?:_|$)|^(?:INFISICAL|BWS|OP_SERVICE_ACCOUNT|OP_CONNECT)_/u;
+	/(?:^|_)(?:TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|KEY|PAT)(?:_FILE)?$|(?:^|_)CREDENTIALS?(?:_|$)|^(?:INFISICAL|BWS|OP_SERVICE_ACCOUNT|OP_CONNECT)_/u;
 const ENV_MEMBER_READ =
 	/\b(?:process\.env|import\.meta\.env|Bun\.env|env)\s*(?:\?\.)?\s*(?:\.\s*([A-Za-z_][A-Za-z0-9_]*)|\[\s*['"`]([^'"`]+)['"`]\s*\])/gu;
 const ENV_CALL_READ =
@@ -590,6 +590,27 @@ function contents(mode: Mode, file: string): string {
 	return readFileSync(file, "utf8");
 }
 
+function ignoredBuildOutput(files: readonly string[]): Set<string> {
+	if (files.length === 0) return new Set();
+	const fields = execFileSync(
+		"git",
+		["check-ignore", "--verbose", "--no-index", "-z", "--stdin"],
+		{
+			encoding: "utf8",
+			input: `${files.join("\0")}\0`,
+			maxBuffer: 64 * 1024 * 1024,
+			stdio: ["pipe", "pipe", "pipe"],
+		},
+	).split("\0");
+	const outputs = new Set<string>();
+	for (let index = 0; index + 3 < fields.length; index += 4) {
+		const pattern = fields[index + 2] ?? "";
+		const file = fields[index + 3] ?? "";
+		if (!pattern.startsWith("!") && pattern.endsWith("/")) outputs.add(file);
+	}
+	return outputs;
+}
+
 function untracked(mode: Mode): string[] {
 	if (mode.kind !== "worktree") return [];
 	const plain = globGit(["ls-files", "--others", "--exclude-standard", "-z"]);
@@ -603,6 +624,7 @@ function untracked(mode: Mode): string[] {
 		...SECRET_FILE_PATHSPECS,
 		":(exclude,glob)**/node_modules/**",
 	]);
+	const buildOutput = ignoredBuildOutput(ignored.split("\0").filter(Boolean));
 	return [
 		...new Set(
 			`${plain}${ignored}`
@@ -611,6 +633,7 @@ function untracked(mode: Mode): string[] {
 				.filter(
 					(file) =>
 						!file.split("/").includes("node_modules") &&
+						!buildOutput.has(file) &&
 						(plain.includes(`${file}\0`) || isSecretFile(file)),
 				),
 		),

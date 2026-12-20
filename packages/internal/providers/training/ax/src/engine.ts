@@ -132,12 +132,13 @@ function jsonFieldString(value: JsonValue): string {
 	return isJsonString(value) ? value : JSON.stringify(value);
 }
 
-function toExample(io: TrajectoryIo) {
-	const example: { [key: string]: string } = {};
-	for (const [key, value] of Object.entries({ ...io.input, ...io.output })) {
-		example[key] = jsonFieldString(value);
-	}
-	return example;
+function toExample(io: TrajectoryIo): { [key: string]: string } {
+	return Object.fromEntries(
+		Object.entries({ ...io.input, ...io.output }).map(([key, value]) => [
+			key,
+			jsonFieldString(value),
+		]),
+	);
 }
 
 /**
@@ -157,7 +158,9 @@ function scorePrediction(
 ): number {
 	const match = outputs.find((io) =>
 		Object.entries(io.input).every(
-			([key, value]) => String(example[key] ?? "") === jsonFieldString(value),
+			([key, value]) =>
+				(Object.hasOwn(example, key) ? String(example[key] ?? "") : "") ===
+				jsonFieldString(value),
 		),
 	);
 	const expected = match ?? outputs[0];

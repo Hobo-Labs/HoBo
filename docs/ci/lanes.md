@@ -26,6 +26,20 @@ CI scope and local builds read package directories and dependency fields through
 planner adds Turbo build edges and filters external and self dependencies.
 Keep test fixtures that refer to package directories as literal current paths
 so dependent-test selection can discover those references before installation.
+A test that reaches a repository file through `repoPath(import.meta.url, ...)`
+from `@hobo/repo-root` is read the same way: dependent-test selection joins the
+call's string arguments into a path from the repository root, and
+`lint:test-deps` joins them after a computed root, as it does for `join`.
+Scoped installs for CLI tests also include the `hello-bindle` example and
+`@hobo/cd-vercel` Yard workspaces, whose package links are needed when those
+tests copy the Bindle or load the Yard source. The `hobo-mcp` TypeScript
+Bindle test reaches the same example only through a path it assembles, so it
+declares `@hobo/example-hello-bindle#build` in
+`scripts/checks/test-deps-runtime-reaches.json` for `lint:test-deps`.
+`lint:test-deps` fails on an entry whose file no longer reaches another
+package, so remove the entry in the change that removes the reach. The composed
+Rivet fixture has no entry: it fences the bundle it deploys rather than workspace
+`dist/` files.
 
 For changes to the acceptance, hosting evidence and Vercel credential
 workflows, review each workflow diff before updating the matching SHA-256
@@ -34,6 +48,17 @@ workflow and its installable `hobo-ci-smoke.yml` template in sync.
 Update `.github/action-pins.env` and `scripts/checks/action-pin-allowlist.json`
 after verifying the release tag against the upstream commit. Run `pnpm actions:lint`
 to check the recipes and `scripts/test/action-pin-allowlist.test.ts` for offline coverage.
+
+A secret never goes on a command line, where process listings show it.
+`pnpm actions:lint` refuses a workflow, composite action or `scripts/` shell
+script that expands a token, secret, password, API key or credential variable
+as an external command's argument, or interpolates `${{ secrets.* }}` or
+`${{ github.token }}` into a script instead of mapping it to a step `env`
+variable (`scripts/checks/secret-arguments.mts`). Pass the value on standard
+input (`printf '%s' "$TOKEN" | docker login --password-stdin`), as a header
+file (`curl -H @<(printf 'Authorization: Bearer %s\n' "$TOKEN")`) or in the
+command's environment. `node --test scripts/test/secret-arguments.test.ts` covers
+the check offline.
 
 The GitHub Actions provider shares the file partitioner used by the CLI.
 Refresh `scripts/ci/actions-shard-seconds.json` from successful provider runs
@@ -47,6 +72,12 @@ Report before-and-after wall times on comparable inputs and cache states.
 Workflow tests that exercise one recipe use `lintActionsRepository` on a
 temporary workflow directory. The full `actions:lint` command also checks
 generated paths from the repository root.
+
+`actions:lint` also settles each workflow's `needs` graph with
+`scripts/ci/job-results.mts`. It reports a job that needs a skippable job
+without `!cancelled()` or `always()`, a job that reads `needs.X.outputs`
+without `needs.X.result`, and a required-checks gate that does not run with
+`always()` or misses a `needs` result.
 
 The scheduled and manual Examples E2E workflow simulates the fixture with
 the TypeScript loader and its platform binding. It uses the root lockfile
@@ -105,10 +136,90 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   full preflight. Merge groups preflight before checking runtime-bound receipts.
   The evidence job loads preflight and its pinned sjq installer from the sparse
   checkout of the tested merge so it can avoid a second repository download.
-  The planner still groups lanes for callers that use bucket jobs.
+  The planner still packs lanes into buckets, which the jobs below run in
+  order inside their own validation steps; no reusable workflow runs a bucket.
+  The checks the retired `lane-bucket.yml` `lane` job ran now run as lanes or
+  `hobo-ci.yml` steps: the offline sibling-pin check
+  (`bootstrap-siblings.mts --status --offline`) is the `pins-status` lane,
+  selected when `tools/pins/siblings.json`, `.gitmodules`, a gitlink or the
+  pins scripts change. `scripts/test/pins-wiring.test.ts` lists the seven
+  repository programs that job ran and fails when one is no longer run by
+  `hobo-ci.yml`, its composite actions, `ci:verify` or a pull request lane.
   Release integration follows the runner fleet's delivery module and hosts file
   through the two CLI loaders used by the release candidates. Missing fixtures,
   new computed imports and other entry points keep the conservative fallback.
+- **Jobs** in `hobo-ci.yml`:
+  - `validate` ("Validate planned checks", or "Main integration" on `main`)
+    plans with `scripts/ci/workflow.mts distribute`. It runs a focused plan
+    itself, or outputs `groups` and `indexes` and stops.
+  - `validate-parts` ("Validate group N") is a matrix with one worker per
+    group on a 4-CPU relay. Each worker uploads `validation-part-N`. Its relay
+    runs whenever `validate` succeeds with groups, even when another job up
+    its `needs` chain was skipped.
+  - `validate-docker` ("Validate Docker lanes") runs the plan's Docker lanes
+    (`needs.docker`). `validate` and `validate-parts` ask the relay for
+    `os: linux`, which the box's Docker-less just-in-time pool can answer, so
+    `distribute` takes the Docker lanes out of the plan before the cost
+    split and writes them to `validate`'s `docker-lanes` output. The split
+    and its rule that a pull request never splits while a merge group is
+    queued see only the other lanes. `relay-validate-docker` runs when
+    `docker-lanes` is not empty and asks for `github: ubuntu-latest` alone,
+    which only GitHub-hosted runners answer. The job reuses the validation
+    steps with `HOBO_CI_DOCKER=only` (`scopeLanes` in
+    `scripts/ci/validation-pool.mts`), refuses to run when its Docker lanes
+    differ from the planner's or `HOBO_CI_DOCKER_LANES` is padded (only an
+    unset or empty value means `[]`), and uploads `validation-part-docker`, which
+    the gate checks with the split's receipts. It starts after `validate`
+    finishes, so in a plan that does not split the Docker lanes run after
+    the other lanes rather than beside them.
+    `scripts/test/local-pool-docker-jobs.test.ts` derives each Docker lane's
+    jobs and relay request from `hobo-ci.yml` and the planner.
+    A test that imports `testcontainers` runs only in a Docker lane: the
+    lane exports an opt-in such as `HOBO_DOCKER_LANE=1` and names the file
+    with its package's `--filter`, and the suite runs only when that
+    variable is set, so a workspace shard never starts it, even on a runner
+    that has Docker. `scripts/test/testcontainers-lanes.test.ts` fails on a
+    suite that no Docker lane runs, one that no lane opt-in gates, or a
+    non-Docker lane that runs one. `pinned-images-docker` runs the pinned
+    Postgres suite in `@hobo/ci-gh-actions`, which pulls the catalog digest
+    on the runner's own architecture.
+  - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
+    form the recovery chain described under **Gate**.
+  - `required-checks` is `PR impact gate`, the only check the `main`
+    ruleset requires. It runs on every ready pull request and every merge
+    group, and passes or fails from the validation jobs' results. For split
+    same-repository PRs whose workers did not record their own evidence, it
+    first checks every `validation-part-*` result against the plan and
+    records the tested tree. No job posts check runs through the API.
+  - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only.
+
+  The four validation jobs share one step list, so a step change reaches all
+  of them.
+
+  On a merge group, every validation job except `validate-parts` first runs
+  `scripts/ci/merge-group-head.mts` (step `group-head`), right after checkout
+  and before preflight, the verified-tree lookup and the install. It reads
+  the pull request number from the `gh-readonly-queue/main/pr-<n>-<sha>` ref,
+  reads that pull request's current `head.sha` from REST
+  `repos/{owner}/{repo}/pulls/<n>` with the job's `GITHUB_TOKEN`
+  (`pull-requests: read`, which the validation jobs already hold), and
+  fails unless the group's tree equals
+  `git merge-tree --write-tree <group base> <current head>`. The failure names
+  the current head and the stale PR-side commit: the second parent of a
+  merge-commit group, or, for a squash-style group with only the base as
+  parent, every commit among the last 20 first-parent ancestors of the
+  current head that merges to the group's tree. Merge commits from `main`
+  often merge to the same tree, so a squash-style failure can name several.
+  This catches a group GitHub built from a head older than the pull request's
+  latest push, as merge group `a18022b718` was for #5792 (built from
+  `5740a32158` one second after `f5dd19bfe2` was pushed), on every enqueue
+  path: the UI, auto-merge and `stack:land`. Each queue entry has its own
+  merge group whose base already contains the entries ahead of it, so the
+  ref names one pull request and the check compares that one; the entries
+  ahead are checked by their own groups. It is a workflow step rather than a
+  lane because lanes run inside `ci:verify` after preflight and the install,
+  and a split plan runs them only on a second runner. The check cannot see a
+  pull request record that still lags when the job reads it.
 - **Fabric** routes the `Validate planned checks` job through RelayRunner.
   The job checks out full history, plans lanes from the tested tree, and runs focused plans
   in that checkout. Only the planner looks up queue evidence. When the work left
@@ -126,12 +237,31 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   succeed before downloading and checking receipts. Its sparse checkout includes
   the mise lock sidecars and the CI provider source used to size job memory.
   For pricing plans without workspace tests and plans with six workspace
-  shards, compare the local and distributed estimates with four test workers
-  per runner. Budget 75 seconds for local setup and reporting and 156 seconds for
-  distributed execution. Keep this conservative threshold for dispatch. For
-  independent workers the forecast deducts 34 seconds for the avoided join
-  based on runs 49323167688 and 49329518428. Require at least 20 seconds of projected savings. Plans
-  without workspace tests claim no shared workspace coverage.
+  shards, compare the local and distributed estimates. The estimate runs two
+  workspace shards at a time at 115 seconds each. On 2026-12-17 one runner
+  took 102 seconds for two shards and 356–529 seconds for five to seven.
+  Budget 75 seconds for local setup and reporting and 156 seconds for
+  distributed execution. For independent workers the forecast deducts 34
+  seconds for the avoided join based on runs 49323167688 and 49329518428.
+  Require at least 20 seconds of projected savings. Plans without workspace
+  tests claim no shared workspace coverage.
+  Before it splits any plan, the planner reads its own queue wait from the
+  run's jobs API. It adds 120 seconds plus four times that wait, up to 900
+  seconds, to the distributed estimate. It runs the plan itself unless the
+  split still saves 20 seconds. Across 36 split runs on 2026-12-17 the slowest
+  group waited 2–863 seconds, and this forecast missed by a median of 126
+  seconds. If the planner cannot read its wait, it keeps the split.
+  Both reads use the step's per-job `GITHUB_TOKEN` and nothing else.
+  A pull-request planner first counts queued and running merge-group runs
+  (`actions/runs?event=merge_group`). While any exist, or the count cannot be
+  read, it runs the plan itself and leaves `validate-parts` empty, so a pull
+  request holds one runner and merge groups do not queue behind its groups.
+  Merge-group plans split as before. Over the 24 hours to 2026-12-17 19:45Z
+  every Fabric validation job ran on `ubuntu-latest`, capped at 20
+  concurrent jobs; pull requests held 107 of 152 runner-hours, 90 of them in
+  `validate-parts`. Merge-group jobs waited a median 2 seconds while fewer
+  than five pull-request jobs ran and 197 seconds (maximum 1,129) once 15 or
+  more did.
   For four, six or eight workspace shards distributed across RelayRunner
   workers, each worker builds and tests a pair. CLI subsets use the same
   per-file weights for shard count and balancing. For expensive CLI suites
@@ -151,6 +281,14 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   live databases, validation and the remaining checks took 159–213 seconds.
   With both heavy checks present, the pricing worker takes the production
   build and single release integration shard (21–25 seconds combined).
+  On six- and eight-shard plans without pricing lanes, the affected-package
+  worker and the live-database worker are packed by measured lane time
+  (`measuredLaneSeconds` in `scripts/ci/validation-pool.mts`): live databases
+  run alone, and validation, builds, release integration and the lock and
+  secret checks join the affected checks. In 39 six-shard runs the shared
+  live-database worker was the slowest group every time (median 291 seconds
+  against 186 for the slowest workspace pair). A residual lane with no
+  measured time leaves both groups as planned.
   Plans with affected checks keep the same worker count. Rivet retains its own worker. When both pricing lanes accompany a smaller workspace
   batch, the batch stays together and each pricing lane runs independently.
   A single workspace shard with AWS and no pricing pair can run alongside
@@ -179,7 +317,20 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   Each worker checks its group against the reconstructed plan for both installation
   and execution. A dedicated Rivet worker includes its Turbo test build dependencies.
   Filtered installs include the training and runtime link prerequisites so the
-  preparation hook can finish without a second install. Unrecognized install
+  preparation hook can finish without a second install. A group of
+  workspace test shards installs the packages for its own shards. If any of
+  those shards needs the complete lockfile, the group installs everything. The
+  data-live group installs its seven data and broker packages and their
+  dependencies: 47 of 226 projects on 2026-12-17. A full install there took
+  40–48 seconds; the 64-project pricing install took 20–26 seconds. The
+  pr-affected group installs `@hobo/ci-dagger`, the affected packages and the
+  packages their Turbo tasks build first, 55–62 of 226 projects on sampled PRs.
+  It adds `@hobo/schema-tools` when an affected package’s build, check or test
+  script runs it, as a `test:schema` script does;
+  a whole-workspace affected plan keeps the full install. Two workspaces that
+  share a directory or a package name stop the planner with a
+  `DuplicateKeyConflict` instead of the later one replacing the earlier one.
+  Unrecognized install
   requirements retain the full workspace install. The registered MCP launcher
   compares the installed lockfile to the repository lockfile, so its cold-start
   test needs a complete install. Cold PR pricing runs use the push lane's
@@ -205,15 +356,26 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   for the MCP smoke test. Missing outputs keep the prerequisite build.
   When only plugin validation,
   action-lock and secret scanning remain, dependency-layer misses install the plugin
-  build's workspace closure. Hosted runners first try a dedicated pnpm store seeded
+  build's workspace closure. An unchanged merge-group tree alone does not select that
+  closure: other selected lanes still need their own dependencies. Hosted runners first try a dedicated pnpm store seeded
   on main after lockfile changes, then fall back to the general store.
   On an unmounted self-hosted worker, same-repository PRs and merge groups try a
   compact pnpm v10 store from main after a layer miss. The key requires an exact
   lockfile, OS and architecture match. Mounted layers must match both the
   checkout and the payload marker before replacing workspace links.
-  The fleet prewarm requests Linux through the same relay settings as validation
+  The fleet prewarm requests Linux through RelayRunner
   on changes to the lockfile or seed implementation. Routing can still choose
-  another provider. An unmounted worker copies complete packages up to 1 MiB
+  another provider. Its self-hosted sparse checkout lists every module the
+  prewarm entry loads at runtime, including the kernel CUE validators behind
+  the workspace build's input schemas; `scripts/test/prewarm-runner-store.test.ts`
+  imports the entry from only those paths.
+  Every job that checks out a sparse file list or cone is held to the files its
+  `run:` steps execute: `scripts/checks/sparse-checkout-closure.mts` follows each
+  invoked script's relative imports (dynamic ones too, type-only ones not), the
+  files it reads beside itself and, for an entry script, the files it reads from
+  the working directory, and fails when the checkout leaves one out.
+  `scripts/test/sparse-checkout-closure.test.ts` runs it over every workflow and
+  over a negative-control fixture. An unmounted worker copies complete packages up to 1 MiB
   from an isolated fetch of the lockfile and its local patches. A repeat
   manual dispatch on main exercises the saved store. A miss or restore failure
   leaves the frozen install in place. Prewarm runs on main also request a
@@ -248,10 +410,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   after a successful run with new cache files identified by Turbo run summaries.
   Same-repository hosted runs can restore main's pnpm store before installing dependencies.
   An unreadable base keeps the full fallback. The manual scripts-test lane checks
-  the current Fabric workflow alongside the standalone workflows. A second job
-  publishes the required check names from validation. The job itself is
-  `PR impact gate`; it also posts the five alias contexts the `main` ruleset
-  still requires.
+  the current Fabric workflow alongside the standalone workflows.
   Pull-request validation has a 90-minute limit so broad changes can finish all selected lanes;
   merge-group validation has a 40-minute job timeout within the `main` ruleset's 45-minute status
   check timeout, leaving time to publish the required checks. The queue deadline bounds each merge
@@ -277,7 +436,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   shards, uses the pinned model checker, and gives each checker its own scratch
   directory. The worker pool passes checker paths as arguments and suppresses
   empty batches. A failing checker fails the shard after the pool finishes.
-- **Run** (`ci-lanes.mts run --lanes=a,b:0`): a bucket job checks out, runs preflight (tools are
+- **Run** (`ci-lanes.mts run --lanes=a,b:0`): the validating job (`validate`, a
+  `validate-parts` worker or a recovery job) checks out, runs preflight (tools are
   the union the lanes ask for), restores the Turbo cache and installs once. Hosted bootstrap
   installs scoped tools such as Z3 only when requested. It then runs its lanes:
   non-Turbo lanes concurrently, starting with the longest estimates, and `turbo: true` lanes one at
@@ -290,19 +450,34 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   pipes a 20,000-line failing lane through the runner and checks its last line and error annotation.
   The AWS emulator runner sends both KMS and Batch scenarios to its Moto instance; official-only
   mode skips those Moto-backed scenarios.
-- **Gate** (the required `PR impact gate`) reports the validation result under the
-  required check names. If the original validation job failed before any step
-  started, Fabric probes the failed job and can route one retry before
-  reporting. Both attempts and the intervening wait share the original clock.
-  The reporting job runs on its relay, uses no repository code, and mirrors
-  the gate under `CI runner image (mise oci)`, `CI fabric contract guard`,
-  `Secret scan`, `artifact signing and install verification` and the legacy
-  developer cold-loop context. Its `!cancelled()` guard releases the
-  concurrency group when a newer push cancels the run.
+- **Gate** (the required `PR impact gate`) passes when validation passed. RelayRunner chooses Linux capacity on the first attempt.
+  A GitHub-hosted probe inspects failures in routing, planning, validation groups
+  and evidence collection. A rejected runner setup, empty job or disconnected
+  worker can trigger a complete replay. A failed check prevents that replay.
+  Fabric reads the provider list and routing code from trusted main. It can try
+  one other eligible provider directly, excluding the failed provider across
+  machine sizes. Fork PRs skip this direct attempt. A merge group's direct
+  attempt has a reliability tier: it takes only a provider whose health,
+  measured from the live job queue, reaches `runnerRouting.mergeGroup.minPoolHealth`
+  in `.hobo/ci.json` (committed `healthy`, so a quiet, degraded or merely
+  ledger-vouched provider is skipped). Pull requests keep every provider. If
+  capacity is unknown, no provider qualifies or the direct worker fails to
+  start, GitHub runs the same validation steps on Ubuntu. The direct attempt
+  leaves the Docker lanes out, since the provider it picks may be a box
+  without Docker; when they did not pass in `validate-docker`, GitHub runs the
+  whole plan on Ubuntu after the direct attempt. Full workflow reruns use GitHub directly.
+  The queue reaper and CI health monitor run independently on GitHub.
+  The gate job also runs on GitHub. On a pull request its `!cancelled()` guard
+  releases the concurrency group when a newer push cancels the run. A merge
+  group runs it with `always()`, so a cancelled group reports failure instead
+  of leaving the queue waiting for checks that never come.
+  A relay that needs another job starts its `if` with `!cancelled()` and
+  checks that job's result. Without the guard, a skipped ancestor skips the
+  relay and its job, so a split validation never runs its groups.
+  `actions:lint` enforces this.
 
 Fabric flattens the planned buckets for PRs and merge groups and executes the
-selected lanes in the validation checkout. The separate reporting job uses its
-own relay. The standalone actions lock, pricing and release workflows keep
+selected lanes in the validation checkout. The standalone actions lock, pricing and release workflows keep
 their push, tag, schedule or dispatch triggers as applicable.
 
 Changes to the CLI CD, fleet, JSON and remote broker test fixtures select
@@ -537,19 +712,17 @@ The signed-artifact contract also runs for affected pull requests and merge
 groups; the OCI release workflow creates provenance and SBOM attestations.
 `test/actions-policy.test.ts` checks that pull-request and merge-group validation
 assert the CI fabric contract against the checked-out workflows and lanes.
-The manual suite also runs the guard package tests and jactionlint.
+The manual suite also runs the guard package tests and arbitre.
 Verified evidence can satisfy a repeated check when its inputs still match.
 The cold developer loop, CI and release harness tests, runner-image and
 dependency-image verification, simulations, formal models, and mutation sweeps
 run on demand. The `ci-deps-image` lane accepts only `workflow_dispatch`; pull
-requests and merge groups leave it unplanned, and `main-gate-plan` still checks
-the trunk image. The `main` ruleset still requires all six check names.
-The reporting job posts the five alias contexts with the same conclusion as
-`PR impact gate`, including the legacy cold-loop name, because those checks
-no longer run as their own jobs.
+requests and merge groups leave it unplanned, and the manual verification
+workflow runs it. The `main` ruleset requires only `PR impact gate`.
 Use [HoBo manual verification](../../.github/workflows/verification.yml)
 on `main` to dispatch an individual suite. The workflow reads the lane's tool
-and dependency requirements before setup. The CI fabric contract and its private workspace tests run on demand. Site, CLI, and Relay typechecks are
+and dependency requirements before setup. A suite whose lane needs Docker runs
+in `verify-docker` on a GitHub-hosted relay; the others run in `verify`. The CI fabric contract and its private workspace tests run on demand. Site, CLI, and Relay typechecks are
 also available there, or locally as `mise run site:typecheck`,
 `mise run cli:typecheck`, and `mise run relay:typecheck`. The project task
 files under `.mise/tasks/` delegate to Turbo and the package scripts. Mise
@@ -572,6 +745,16 @@ Run skill typechecking and the full scripts harness during local development
 or manual verification. Neither is a product promotion prerequisite. A clean
 local skills check needs the public core declarations built first.
 
+Every ready pull request runs its own CI against its own base, including
+each layer of a stack. `lint:pr-scope` checks each layer's diff against its
+parent, since each layer of a stack changes one workspace package and the stack
+as a whole spans several (`scripts/test/pr-scope.test.ts`). Every job after
+another in `hobo-ci.yml` names its status condition (`!cancelled()` or another
+status function): GitHub skips a job whose implicit `success()` sees a skipped
+ancestor, which once skipped every split validation group and failed the gate.
+The merge-group lookup below reuses only runs of pull requests based on `main`,
+so a lower layer's evidence, tested against its parent layer, is never reused.
+
 For a matching queue tree, the trusted lookup checks the successful PR run, both
 parents of its tested commit and the exact queue base. A complete checkpoint
 binds that commit, tree and base to the runtime. Linux self-hosted runners
@@ -586,7 +769,9 @@ A single main advance confined to an existing AWS, Cloudflare or GitOps
 provider README or Vitest config can preserve the affected-check result for
 the same file types in a different provider. Both diffs must be regular
 file modifications. In a temporary Git index, undoing the advance must
-reconstruct the exact tested tree. The receipt must match the original
+reconstruct the exact tested tree. Its Git commands set
+`GIT_NO_LAZY_FETCH=1` instead of passing `--no-lazy-fetch`, so a Git older
+than 2.44, which rejects the option, still runs them. The receipt must match the original
 base, tested commit, runtime and policy. The queue still validates the
 plugin and reruns every planned workspace and integration lane.
 Content-only edits to the provider setup and cache actions or the provider
@@ -630,6 +815,8 @@ Other local verification commands include the following.
 - `pnpm --filter @hobo/cli run test:release-integration --project development-ceremony` for the operator ceremony and CLI documentation exercises.
 - `HOBO_MANUAL_VERIFICATION=1 pnpm --filter @hobo/cd exec vitest run test/evals/owner-ceremony-smoke.eval.test.ts` for the CD owner exercise.
 
+`scripts/test/release-integration-job.test.ts` runs the release-integration lane's scope script in a temporary repository. It copies `scripts/ci/job-scope.mts`, `scripts/ci/affected-lanes.mts` and every file they reach through relative imports, so a helper they start importing is copied too.
+
 
 The npm and GHCR production workflow selects one main revision on its daily schedule. The train gate
 shares one checkout and dependency installation for the release-range secret scan, product
@@ -645,7 +832,15 @@ candidate keeps isolated homes and SQLite setup. The development project retains
 setup. Scripts test workers share Node bytecode within each validation job.
 Workspace shard batches share one prerequisite build even with a single test worker.
 Each remaining shard runs against those build outputs with isolated scratch space
-and with Turbo test-result replay disabled. The workspace checkpoint model and the
+and with Turbo test-result replay disabled. Suites that rebuild those outputs or
+hash them as a source fence run exclusively after the concurrent shard commands.
+A suite that starts `hobo-mcp` from source rebuilds them, so the Agent SDK
+elicitation eval is fenced with the MCP cold start and the owner ceremony.
+The two suites that start a live Rivet engine (`packages/internal/providers/iac/alchemy-rivet`
+and `packages/internal/providers/runtime/rivet`) share one mutex: a worker never starts one
+while the other runs, and takes the next unrelated command instead. Two engines on one runner
+saturated its storage and stalled every other suite on the box (HOBO-1240).
+The workspace checkpoint model and the
 native Turbo shard fixture cover the build barrier and the worker limit.
 
 The production MCP build consumes the verified CLI image layout. Its narrow

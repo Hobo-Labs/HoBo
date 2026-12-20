@@ -46,6 +46,19 @@ export type {
 	RegistryDigest,
 } from "./registries.js";
 export {
+	collectReleaseContent,
+	type ReleaseCollection,
+	type ReleaseCollectorDeps,
+	type ReleaseInventory,
+} from "./release-collection.js";
+export {
+	type ReleaseRetention,
+	type ReleaseRetentionDeps,
+	type ReleaseRetentionRequest,
+	type ReleaseStoragePolicy,
+	verifyReleaseRetention,
+} from "./release-retention.js";
+export {
 	ARTIFACT_STORE_COORDINATE_PREFIX,
 	type ArtifactStoreDeps,
 	createArtifactStore,

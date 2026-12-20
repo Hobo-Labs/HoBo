@@ -33,10 +33,12 @@ import {
 	T0,
 	TENANT,
 } from "../../../../cd/core/test/verification/fakes.js";
+import { createCloudWatchSource } from "../src/cloudwatch.js";
 import { healthSourceIds } from "../src/health-ids.js";
 import {
 	createPrometheusSource,
 	prometheusStepSeconds,
+	registerHealthSources,
 	sourceAdapterFactories,
 } from "../src/index.js";
 
@@ -396,5 +398,135 @@ describe("HOBO_POSTURE source (D24)", () => {
 			"health-source-query-invalid",
 		);
 		expect(await ask("noncompliant_ratio", "", Cohort.CANARY)).toBe("ok");
+	});
+});
+
+describe("registered monitoring reads", () => {
+	function setup() {
+		const now = T0 + 10 * MINUTE;
+		const credentials = new MapCredentials({
+			prom: { authorization: "Bearer fixture" },
+		});
+		const http = new ScriptedTransport(() =>
+			json(200, {
+				status: "success",
+				data: { resultType: "matrix", result: [] },
+			}),
+		);
+		const query = promQuery({ credentialRef: "prom" });
+		const input = { ...window(), query, cohort: Cohort.ALL };
+		let active = true;
+		const [source] = registerHealthSources(
+			sourceAdapterFactories.createHealthSources,
+			{ http: http.transport, credentials },
+			{
+				tenant: TENANT,
+				campId: input.campId,
+				queries: [query],
+				now: () => now,
+				current: () => active,
+				egress: {
+					allowedHosts: ["prometheus.example.com"],
+					allowedPathPrefixes: ["/api/v1/query_range"],
+				},
+			},
+		);
+		if (!source) throw new Error("Missing registered reader");
+		return {
+			input,
+			query,
+			http,
+			credentials,
+			source,
+			ctx: context(() => now),
+			revoke: () => {
+				active = false;
+			},
+		};
+	}
+	it("rejects alternate authority, series, credential, routes and windows before I/O", async () => {
+		const { input, query, http, credentials, source, ctx, revoke } = setup();
+		for (const patch of [
+			{ endpointRef: "https://other.example.com" },
+			{ query: "other" },
+			{ credentialRef: "other" },
+			{ unit: "seconds" },
+			{ cohortLabel: "other" },
+		])
+			expect(
+				(
+					await source.query(
+						{ ...input, query: promQuery({ credentialRef: "prom", ...patch }) },
+						ctx,
+					)
+				).ok,
+			).toBe(false);
+		expect((await source.query(input, { ...ctx, tenant: "other" })).ok).toBe(
+			false,
+		);
+		expect(
+			(await source.query({ ...input, campId: camp("camp-b") }, ctx)).ok,
+		).toBe(false);
+		expect(
+			(await source.query({ ...input, toMs: input.toMs - 2 * MINUTE }, ctx)).ok,
+		).toBe(false);
+		expect(
+			(await source.query({ ...input, signal: AbortSignal.abort() }, ctx)).ok,
+		).toBe(false);
+		query.endpointRef = "https://changed.example.com";
+		expect((await source.query(input, ctx)).ok).toBe(false);
+		query.endpointRef = "https://prometheus.example.com";
+		revoke();
+		expect((await source.query(input, ctx)).ok).toBe(false);
+		expect(credentials.resolved).toHaveLength(0);
+		expect(http.requests).toHaveLength(0);
+	});
+	it("bounds requests before resolving credentials", async () => {
+		const { input, source, http, ctx, credentials } = setup();
+		for (let i = 0; i < 120; i++)
+			expect((await source.query(input, ctx)).ok).toBe(true);
+		expect((await source.query(input, ctx)).ok).toBe(false);
+		expect(credentials.resolved).toHaveLength(120);
+		expect(http.requests).toHaveLength(120);
+	});
+	it("rechecks the grant before sending an authenticated request", async () => {
+		const { input, source, http, ctx, revoke } = setup();
+		const result = source.query(input, ctx);
+		revoke();
+		expect((await result).ok).toBe(false);
+		expect(http.requests).toHaveLength(0);
+	});
+});
+
+describe("CloudWatch dimensions", () => {
+	it("sends a dimension named __proto__", async () => {
+		const http = new ScriptedTransport(() =>
+			json(200, { MetricDataResults: [{ Id: "q0", Values: [] }] }),
+		);
+		const source = createCloudWatchSource({
+			http: http.transport,
+			credentials: new MapCredentials({
+				aws: { accessKeyId: "AKIDEXAMPLE", secretAccessKey: "example" },
+			}),
+		});
+		await source.query(
+			{
+				...window(),
+				query: create(HealthQueryRecordSchema, {
+					name: "5xx",
+					sourceRef: healthSourceIds.CLOUDWATCH,
+					endpointRef: "https://monitoring.eu-west-1.amazonaws.com",
+					query:
+						'{"namespace":"AWS/ELB","metricName":"Count","stat":"Sum","period":60,"dimensions":{"__proto__":"x"}}',
+					credentialRef: "aws",
+				}),
+				cohort: Cohort.ALL,
+			},
+			context(() => T0 + 10 * MINUTE),
+		);
+		expect(
+			JSON.parse(http.requests[0]?.body ?? "{}").MetricDataQueries[0].MetricStat
+				.Metric.Dimensions,
+		).toEqual([{ Name: "__proto__", Value: "x" }]);
 	});
 });

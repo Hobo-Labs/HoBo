@@ -25,8 +25,22 @@ export function prorate(
 	acquisition: Decimal,
 	face: Decimal,
 ) {
-	const ratio = divideDecimal(acquisition, face);
-	return ratio && multiplyDecimal(consumed, ratio);
+	return divideDecimal(multiplyDecimal(consumed, acquisition), face);
+}
+
+export function prorateSlice(
+	consumedBefore: Decimal,
+	consumed: Decimal,
+	acquisition: Decimal,
+	face: Decimal,
+) {
+	const through = prorate(
+		addDecimal(consumedBefore, consumed),
+		acquisition,
+		face,
+	);
+	const before = prorate(consumedBefore, acquisition, face);
+	return through && before && subtractDecimal(through, before);
 }
 
 export function settle(

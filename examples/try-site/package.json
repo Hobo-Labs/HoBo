@@ -21,6 +21,7 @@
 		"@hobo/cloud-lakebed": "workspace:*",
 		"@hobo/cloud-netlify": "workspace:*",
 		"@hobo/cloud-webernetes": "workspace:*",
+		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/economics-backend-routing": "workspace:*",
 		"@hobo/iac-alchemy": "workspace:*",
 		"@hobo/runtime-core": "workspace:*",
@@ -32,6 +33,7 @@
 		"@hobo/yard-cloudflare": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/repo-root": "workspace:*",
 		"@types/node": "^24.13.2",
 		"ws": "8.23.2"
 	}

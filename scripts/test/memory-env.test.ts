@@ -17,6 +17,7 @@ import {
 	recentPeakMbForJob,
 	resolveJobMemoryLimitMb,
 } from "../ci/memory-env.mts";
+import "../lib/ts-loader.mts";
 
 const temporaryDirectories: string[] = [];
 afterEach(() => {
@@ -56,7 +57,7 @@ describe("job memory environment", () => {
 		const capped =
 			/(?:capVitestWorkers|vitestWorkerLimit)\((?:1|process\.env\.CI \? 1 : undefined)\)/u;
 		const sharedCore = readFileSync(
-			join(root, "scripts/ci/vitest-core.ts"),
+			join(root, "vitest.core.config.ts"),
 			"utf8",
 		);
 		const previous = {
@@ -70,10 +71,11 @@ describe("job memory environment", () => {
 		try {
 			for (const config of configs) {
 				const source = readFileSync(join(root, config), "utf8");
-				const policy =
-					/from ["'][^"']*\/scripts\/ci\/vitest-core\.js["']/u.test(source)
-						? sharedCore
-						: source;
+				const policy = /from ["'][^"']*\/vitest\.core\.config\.ts["']/u.test(
+					source,
+				)
+					? sharedCore
+					: source;
 				if (
 					!/maxWorkers:\s*1\b/u.test(source) &&
 					!capped.test(policy) &&

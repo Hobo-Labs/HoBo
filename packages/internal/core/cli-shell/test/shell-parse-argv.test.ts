@@ -23,13 +23,15 @@ describe("verb and positional arguments", () => {
 	});
 
 	it("collects later bare tokens as arguments", () => {
-		const request = parse(["yard", "init", "local"]);
-		expect(request.verb).toBe("yard");
-		expect(request.args).toEqual(["init", "local"]);
+		const request = parse(["deploy", "pipeline", "list", "--yard", "yard.ts"]);
+		expect(request.verb).toBe("deploy");
+		expect(request.args).toEqual(["pipeline", "list"]);
+		expect(request.flags.subcommandOptions.yard).toBe("yard.ts");
 	});
 
 	it("keeps argument order", () => {
-		expect(parse(["yard", "a", "b", "c"]).args).toEqual(["a", "b", "c"]);
+		const request = parse(["deploy", "pipeline", "show", "production"]);
+		expect(request.args).toEqual(["pipeline", "show", "production"]);
 	});
 
 	it("stops interpreting flags after a bare double dash", () => {
@@ -109,17 +111,52 @@ describe("value flags", () => {
 	});
 });
 
+describe("doctor assistance and repair", () => {
+	it("keeps advice and repairs independent and opt-in", () => {
+		for (const assist of [false, true]) {
+			for (const fix of [false, true]) {
+				const argv = ["doctor", "--json"];
+				if (assist) argv.push("--assist");
+				if (fix) argv.push("--fix");
+				const request = parse(argv);
+				expect(request.flags).toMatchObject({ assist, fix, json: true });
+				expect(request.args).toEqual([]);
+			}
+		}
+	});
+
+	it.each(["--assist", "--fix"])(
+		"rejects %s with offline mode in either order",
+		(flag) => {
+			for (const options of [
+				["--offline", flag],
+				[flag, "--offline"],
+			]) {
+				expect(() => parse(["doctor", ...options])).toThrow(/--offline/u);
+			}
+		},
+	);
+
+	it("does not treat positional arguments as consent", () => {
+		const request = parse(["doctor", "--", "--fix", "--assist"]);
+		expect(request.flags).toMatchObject({ fix: false, assist: false });
+		expect(request.args).toEqual(["--fix", "--assist"]);
+	});
+});
+
 describe("verb-scoped flags", () => {
 	const scoped = [
-		{ flag: "--token", value: true, verbs: ["claim"] },
+		{ flag: "--token-file", value: true, verbs: ["claim"] },
 		{ flag: "--anonymous", value: false, verbs: ["up"] },
 		{ flag: "--temporary", value: false, verbs: ["up"] },
 		{ flag: "--init", value: false, verbs: ["broker"] },
 		{ flag: "--offline", value: false, verbs: ["doctor"] },
+		{ flag: "--assist", value: false, verbs: ["doctor"] },
+		{ flag: "--fix", value: false, verbs: ["doctor"] },
 		{ flag: "--once", value: false, verbs: ["dev", "serve"] },
 		{ flag: "--region", value: true, verbs: ["verify", "up"] },
-		{ flag: "--port", value: true, verbs: ["dev", "yard", "serve"] },
-		{ flag: "--host", value: true, verbs: ["yard", "dev", "serve"] },
+		{ flag: "--port", value: true, verbs: ["dev", "serve"] },
+		{ flag: "--host", value: true, verbs: ["dev", "serve"] },
 		{ flag: "--broker", value: true, verbs: ["up", "claim", "login"] },
 		{ flag: "--broker-uri", value: true, verbs: ["up", "claim", "login"] },
 		{ flag: "--config", value: true, verbs: ["broker"] },
@@ -152,8 +189,34 @@ describe("verb-scoped flags", () => {
 	});
 
 	it("refuses a scoped flag written before its verb", () => {
-		expect(() => parse(["--token", "abc", "claim"])).toThrow(UsageError);
-		expect(() => parse(["claim", "--token", "abc"])).not.toThrow();
+		expect(() => parse(["--token-file", "t", "claim"])).toThrow(UsageError);
+		expect(() => parse(["claim", "--token-file", "t"])).not.toThrow();
+	});
+
+	it("refuses a claim token on the command line", () => {
+		expect(() => parse(["claim", "acme", "--token", "tok-value"])).toThrow(
+			/never goes on a command line/u,
+		);
+		expect(() => parse(["claim", "acme", "--token", "tok-value"])).not.toThrow(
+			/tok-value/u,
+		);
+	});
+
+	it("reads the claim token from a file or standard input", () => {
+		expect(
+			parse(["claim", "acme", "--token-file", "claim.token"]).flags,
+		).toMatchObject({
+			tokenFile: "claim.token",
+		});
+		expect(parse(["claim", "acme", "--token-file", "-"]).flags).toMatchObject({
+			tokenFile: "-",
+		});
+	});
+
+	it("refuses a claim token file that is not a path or -", () => {
+		expect(() =>
+			parse(["claim", "acme", "--token-file", "claim\ntoken"]),
+		).toThrow(/takes a file path, or - to read standard input/u);
 	});
 
 	it("refuses a scoped flag with no verb at all", () => {
@@ -176,11 +239,10 @@ describe("verb-scoped flags", () => {
 		expect(parse(["up", "--temporary"]).flags.temporary).toBe(true);
 	});
 
-	it("accepts --home for each of its six verbs", () => {
-		for (const verb of ["yard", "dev", "up", "claim", "login", "serve"]) {
+	it("passes --home through to setup, diagnostics and deployment", () => {
+		for (const verb of ["doctor", "dev", "up", "claim", "login", "serve"]) {
 			expect(parse([verb, "--home", "/tmp/hobo"]).flags.home).toBe("/tmp/hobo");
 		}
-		expect(() => parse(["doctor", "--home", "/tmp/hobo"])).toThrow(UsageError);
 	});
 
 	it("maps the broker value flags onto their own fields", () => {
@@ -196,6 +258,61 @@ describe("verb-scoped flags", () => {
 		expect(flags.config).toBe("c.json");
 		expect(flags.policies).toBe("p.json");
 		expect(flags.request).toBe("r.json");
+	});
+});
+
+describe("options command handlers read", () => {
+	it.each([
+		[["access", "request", "production", "--reason", "x"], { reason: "x" }],
+		[
+			["access", "request", "--env", "production", "--from", "staging"],
+			{ env: "production", from: "staging" },
+		],
+		[
+			["access", "break-glass", "production", "--approver", "sec"],
+			{ approver: "sec" },
+		],
+		[["access", "--tenant", "acme"], { tenant: "acme" }],
+		[
+			["connection", "authorize", "work", "--installation-id", "42"],
+			{ "installation-id": "42" },
+		],
+		[
+			["connection", "create", "asana", "--alias", "work", "--station", "s"],
+			{ alias: "work", station: "s" },
+		],
+		[["identity", "status", "--tenant", "acme"], { tenant: "acme" }],
+		[["trails", "plan", "--tenant", "acme"], { tenant: "acme" }],
+		[
+			["replay", "list", "--error", "e", "--station", "s"],
+			{ error: "e", station: "s" },
+		],
+		[
+			["station", "init", "--name", "edge", "--id", "station:edge"],
+			{ name: "edge", id: "station:edge" },
+		],
+		[["station", "up", "--station", "s"], { station: "s" }],
+		[["broker", "up", "--station", "s"], { station: "s" }],
+		[["offer", "recipe/v1", "--at", "1000"], { at: "1000" }],
+	] as const)("passes %j to the handler", (argv, options) => {
+		expect(parse(argv).flags.subcommandOptions).toEqual(options);
+	});
+
+	it.each(["connection", "offer", "broker"])(
+		"reads --home for hobo %s",
+		(verb) => {
+			expect(parse([verb, "--home", "/h"]).flags.home).toBe("/h");
+		},
+	);
+
+	it.each([
+		["access", "request", "staging", "--approver", "sec"],
+		["access", "status", "--reason", "x"],
+		["connection", "list", "--alias", "work"],
+		["replay", "doctor", "--error", "e"],
+		["station", "status", "--name", "edge"],
+	])("refuses an option the subcommand does not read: %j", (...argv) => {
+		expect(() => parse(argv)).toThrow(/Unknown option/u);
 	});
 });
 
@@ -312,4 +429,40 @@ describe("CLI startup", () => {
 			});
 		}
 	});
+});
+
+describe("local sign-out", () => {
+	it("does not echo unexpected values", () => {
+		expect(() => parse(["login", "--logout=untrusted"])).toThrow(
+			/^--logout takes no value\.$/,
+		);
+	});
+	it("keeps global flags and explicit home on login", () => {
+		expect(
+			parse(["login", "--logout", "--home", "/work/test", "--json"]).flags,
+		).toMatchObject({ logout: true, home: "/work/test", json: true });
+	});
+	it.each([
+		["up", "--logout"],
+		["login", "--", "--logout"],
+		["login", "logout"],
+		["login", "--logout", "--home", ""],
+		["login", "--logout", "--home", "a", "--home", "b"],
+		["login", "--cwd", "a", "--logout", "--cwd", "b"],
+		["login", "--logout", "--logout"],
+		["login", "--logout", "extra"],
+		["login", "--broker", "https://broker.example", "--logout"],
+		["login", "--logout", "--broker-uri", "https://broker.example"],
+		["login", "--relay", "https://relay.example", "--logout"],
+	])("rejects ambiguous arguments %s %s", (...args) => {
+		expect(() => parse(args)).toThrow(UsageError);
+	});
+});
+
+it("keeps Yard enrollment review positional and refuses options from other commands", () => {
+	const request = ["deploy", "camp", "enroll", "restore", "review"];
+	expect(parse([...request, "--json"]).args).toEqual(request.slice(1));
+	for (const flag of ["--management", "--file", "--station"]) {
+		expect(() => parse([...request, flag, "override"])).toThrow(UsageError);
+	}
 });

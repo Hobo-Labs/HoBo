@@ -10,7 +10,7 @@ import {
 	parseJsonText,
 } from "./json.js";
 
-const HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
+const HTTP_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]);
 const PARTICIPANT_NAME = /^[A-Z][A-Za-z0-9]*$/;
 
 // domain-view: readonly parse target validated against PARTICIPANT_NAME; data-models/contract-harness.proto PactParticipant is its wire form.
@@ -20,7 +20,7 @@ export interface PactParticipant {
 
 // domain-view: readonly parse target narrowed to the HTTP method union; data-models/contract-harness.proto PactRequest is its wire form.
 export interface PactRequest {
-	readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+	readonly method: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE";
 	readonly path: string;
 	readonly headers?: Readonly<Record<string, string>>;
 	readonly body?: unknown;
@@ -202,7 +202,7 @@ function parseRequest(
 		isJsonString(method) && isHttpMethod(method) ? method : undefined;
 	if (knownMethod === undefined) {
 		issues.push(
-			`${prefix}.method must be one of GET, POST, PUT, PATCH, DELETE`,
+			`${prefix}.method must be one of GET, HEAD, POST, PUT, PATCH, DELETE`,
 		);
 	}
 
@@ -294,14 +294,14 @@ function parseStringMap(
 		return undefined;
 	}
 
-	const result: Record<string, string> = {};
+	const result: [string, string][] = [];
 	for (const [key, entry] of Object.entries(value)) {
 		if (!isJsonString(entry)) {
 			issues.push(`${prefix}.${key} must be a string`);
 			continue;
 		}
-		result[key] = entry;
+		result.push([key, entry]);
 	}
 
-	return result;
+	return Object.fromEntries(result);
 }

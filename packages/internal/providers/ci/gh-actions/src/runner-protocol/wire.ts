@@ -1,5 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { type RelayJobMessage, RelayJobMessageSchema } from "@hobo/ci-core";
+import { readInput, requireInput } from "@hobo/core/input";
+import { checkPositiveInteger } from "@hobo/core/input-schemas";
 import { z } from "zod";
 
 export const SESSION = z.object({ sessionid: z.string().min(1) });
@@ -30,18 +32,13 @@ export const TOKEN_RESPONSE = z.object({
 	expires_in: z.number().int().positive().optional(),
 });
 
-export const SERVICE_ERROR = z.object({
-	errorkind: z.string().optional(),
-	error: z.string().optional(),
-});
-
 export type ContextValue =
 	| Readonly<{ kind: "text"; text: string }>
 	| Readonly<{ kind: "list"; items: readonly ContextValue[] }>
 	| Readonly<{ kind: "map"; entries: ReadonlyMap<string, ContextValue> }>;
 
 const TEXT_OF_SCALAR = z.union([
-	z.string().transform((text) => text),
+	z.string(),
 	z.number().transform(String),
 	z.boolean().transform(String),
 ]);
@@ -207,6 +204,17 @@ export function relayJobMessageOf(job: JobMessage): RelayJobMessage {
 	const context = new Map(Object.entries(job.contextdata));
 	const github = (path: readonly string[]) =>
 		text(at(context, ["github", ...path]));
+	const githubCount = (name: string) => {
+		const value = at(context, ["github", name]);
+		return requireInput(
+			`github.${name}`,
+			readInput(
+				value?.kind === "text" ? value.text : undefined,
+				checkPositiveInteger,
+				"number",
+			),
+		);
+	};
 	const repository = github(["repository"]);
 	const headRepo = at(context, [
 		"github",
@@ -220,8 +228,8 @@ export function relayJobMessageOf(job: JobMessage): RelayJobMessage {
 		jobId: job.jobid,
 		planId: job.plan.planid,
 		repository,
-		runId: Number(github(["run_id"])) || 0,
-		runAttempt: Number(github(["run_attempt"])) || 0,
+		runId: githubCount("run_id"),
+		runAttempt: githubCount("run_attempt"),
 		job: github(["job"]) || job.jobname,
 		event: github(["event_name"]),
 		actorId: github(["actor_id"]),

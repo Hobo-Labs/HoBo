@@ -1,19 +1,23 @@
+import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import {
 	Aggregation,
 	Cohort,
 	Comparator,
 	HealthSourceKind,
+	ReconcileObservationRecordSchema,
+	ReconcileStatus,
+	SetRecordSchema,
+	VerificationSpecRecordSchema,
 	VerificationVerdict,
 } from "../../src/_generated/cd_pb.js";
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
-import type { HealthSource, RolloutId, SetId } from "../../src/ports.js";
-import {
-	createVerificationEngine,
-	qualifies,
-	replayVerification,
-	replayVerificationFromStore,
-} from "../../src/verification/index.js";
+import type {
+	DesiredStateReader,
+	HealthSource,
+	RolloutId,
+	SetId,
+} from "../../src/ports.js";
 import {
 	bodyObject,
 	camp,
@@ -34,7 +38,17 @@ import {
 	TENANT,
 	thresholdSpec,
 	unavailable,
-} from "./fakes.js";
+} from "../../src/testing/verification.js";
+import {
+	createVerificationEngine,
+	evaluateReleaseHealth,
+	qualifies,
+	REQUEST_CANARY_DEFAULTS,
+	type ReleaseHealthObservation,
+	type ReleaseHealthTarget,
+	replayVerification,
+	replayVerificationFromStore,
+} from "../../src/verification/index.js";
 
 const BASELINE = [100, 101, 102, 103, 104, 105, 106, 107, 108, 109];
 const WORSE = BASELINE.map((value) => value + 50);
@@ -42,7 +56,11 @@ const BETTER = BASELINE.map((value) => value - 50);
 
 function harness(
 	sources: readonly HealthSource[],
-	options: { status?: number; suiteOk?: boolean } = {},
+	options: {
+		status?: number;
+		suiteOk?: boolean;
+		desired?: Pick<DesiredStateReader, "current" | "status">;
+	} = {},
 ) {
 	const store = new MemoryEventStore();
 	const time = clock();
@@ -57,6 +75,7 @@ function harness(
 			tenant: TENANT,
 			now: time.now,
 			sources,
+			...(options.desired && { desired: options.desired }),
 			suites,
 			http: http.transport,
 			telemetry,
@@ -98,6 +117,54 @@ async function expectReplayMatches(store: MemoryEventStore) {
 			expect(replay, streamId).toMatchObject({ matches: true, mismatches: [] });
 	}
 }
+
+it("checks observed readiness after restart against the exact deployed package and Set", async () => {
+	const campId = camp("camp-a");
+	const freightId = fid("sha256:f1");
+	const deployment = {
+		rolloutId: "rollout-1" as RolloutId,
+		setId: "set-1" as SetId,
+	};
+	for (const [current, observed, status, expected] of [
+		[freightId, "set-1", ReconcileStatus.CONVERGED, VerificationVerdict.PASS],
+		[freightId, "old", ReconcileStatus.CONVERGED, VerificationVerdict.FAIL],
+		["other", "set-1", ReconcileStatus.CONVERGED, VerificationVerdict.FAIL],
+		[freightId, "set-1", ReconcileStatus.BLOCKED, VerificationVerdict.FAIL],
+		[freightId, "", ReconcileStatus.UNSPECIFIED, VerificationVerdict.FAIL],
+	] as const) {
+		const h = harness([], {
+			desired: {
+				async current() {
+					return create(SetRecordSchema, {
+						campId,
+						freightId: current,
+						setId: deployment.setId,
+					});
+				},
+				async status() {
+					return observed
+						? create(ReconcileObservationRecordSchema, {
+								campId,
+								status,
+								setId: observed,
+							})
+						: undefined;
+				},
+			},
+		});
+		const spec = create(VerificationSpecRecordSchema, {
+			suites: [{ suite: "hobo:observed-revision" }],
+		});
+		const id = await h.engine.start(
+			{ spec, campId, freightId, cohortAware: false, deployment },
+			h.ctx,
+		);
+		h.time.advance(10 * MINUTE);
+		await h.make().tick(h.ctx);
+		expect((await h.make().get(id))?.verdict).toBe(expected);
+		await expectReplayMatches(h.store);
+	}
+});
 
 it("isolates deployment-bound results across Sets and rollouts, including after restart", async () => {
 	const h = harness([latencySource(BETTER)]);
@@ -570,5 +637,291 @@ it("dispatches and replays an imported custom metric source by its stable ID", a
 	expect(
 		events.some((event) => bodyObject(event.data).source === source.kind),
 	).toBe(true);
-	expect(replayVerification(events).matches).toBe(true);
+	expect(replayVerification(events)?.matches).toBe(true);
+});
+
+describe("release health by target and immutable revision", () => {
+	const scope = {
+		tenant: TENANT,
+		targetId: "east/shop",
+		stepId: "checkout-2.4-at-5",
+		revision: "rev-new",
+		source: "gateway",
+	};
+	const target: ReleaseHealthTarget = {
+		...scope,
+		startedAt: T0 - MINUTE,
+		policy: { ...REQUEST_CANARY_DEFAULTS, stableRevision: "rev-old" },
+	};
+	const stream = (until = 600) => {
+		const seconds = Array.from(
+			{ length: Math.ceil(until / 60) },
+			(_, i) => i * 60,
+		);
+		return [...seconds, until].map((second) => sample(second));
+	};
+	function sample(second: number): ReleaseHealthObservation {
+		const windowEnd = T0 + second * 1000;
+		const counts = {
+			windowStart: windowEnd - 1000,
+			windowEnd,
+			numerator: 0,
+			denominator: 100,
+		};
+		return {
+			...scope,
+			...counts,
+			unit: "requests",
+			evidence: "serving",
+			observedAt: windowEnd,
+			baseline: { ...counts, revision: "rev-old" },
+		};
+	}
+	function evaluate(
+		at: number,
+		observations: readonly ReleaseHealthObservation[],
+		approved = target,
+	) {
+		return evaluateReleaseHealth(
+			approved,
+			observations,
+			context(() => T0 + at * 1000),
+		);
+	}
+	it("credits only measured intervals at the 599/600 soak, 90 second age and 90/91 second gap boundaries", () => {
+		expect(evaluate(600, stream(599))).toMatchObject({
+			action: "hold",
+			healthyForMs: 599000,
+		});
+		expect(evaluate(600, stream())).toMatchObject({
+			state: "healthy",
+			action: "advance",
+			verdict: VerificationVerdict.PASS,
+			healthyForMs: 600000,
+		});
+		expect(evaluate(689, stream()).state).toBe("healthy");
+		expect(evaluate(690, stream())).toMatchObject({
+			state: "stale",
+			action: "hold",
+		});
+		for (const gap of [90, 91]) {
+			const steps = [
+				0,
+				60,
+				120,
+				180,
+				240,
+				240 + gap,
+				360,
+				420,
+				480,
+				540,
+				600,
+			].map(sample);
+			expect(evaluate(600, steps).action).toBe(gap === 90 ? "advance" : "hold");
+		}
+	});
+	it("compares exact rates and holds at 99 requests without double-counting repeated windows", () => {
+		const first = stream().slice(0, -1);
+		const last = sample(600);
+		for (const [total, errors, stableErrors, expected] of [
+			[0, 0, 0, "hold"],
+			[99, 0, 0, "hold"],
+			[100, 0, 0, "advance"],
+			[1000, 9, 5, "advance"],
+			[1000, 10, 5, "advance"],
+			[1000, 11, 6, "halt"],
+			[1000, 6, 2, "advance"],
+			[1000, 7, 2, "advance"],
+			[1000, 8, 2, "halt"],
+		] as const) {
+			const baseline = {
+				...last,
+				revision: "rev-old",
+				numerator: stableErrors,
+				denominator: total,
+			};
+			const window = {
+				...last,
+				numerator: errors,
+				denominator: total,
+				baseline,
+			};
+			expect(evaluate(600, [...first, window, window]).action).toBe(expected);
+		}
+	});
+	it("holds on unpaired, mismatched, malformed, future or stale evidence and resets the full interval", () => {
+		const last = sample(600);
+		const baseline = {
+			revision: "rev-old",
+			windowStart: last.windowStart,
+			windowEnd: last.windowEnd,
+			numerator: 0,
+			denominator: 100,
+		};
+		const { baseline: _omitted, ...unpaired } = last;
+		for (const invalid of [
+			unpaired,
+			{ ...last, revision: "other" },
+			{ ...last, baseline: { ...baseline, revision: "other" } },
+			{ ...last, baseline: { ...baseline, windowStart: last.windowStart - 1 } },
+			{ ...last, baseline: { ...baseline, denominator: 0 } },
+			{ ...last, denominator: 0 },
+			{ ...last, numerator: -1 },
+			{ ...last, observedAt: T0 + 601000 },
+			{ ...last, unit: "users" as const },
+			{ ...last, source: "unauthorized" },
+		]) {
+			const result = evaluate(600, [...stream().slice(0, -1), invalid]);
+			expect(result.action).toBe("hold");
+		}
+		const interrupted = stream();
+		interrupted[5] = { ...sample(300), revision: "wrong" };
+		expect(evaluate(600, interrupted)).toMatchObject({
+			state: "unknown",
+			action: "hold",
+			healthyForMs: 240000,
+		});
+		expect(evaluate(700, [{ ...last, observedAt: T0 + 700000 }]).action).toBe(
+			"hold",
+		);
+	});
+	it("replays delayed and duplicate evidence after restart, scopes it per target and latches a confirmed breach", () => {
+		const sequence = stream();
+		const initial = sequence.slice(0, 6);
+		expect(evaluate(300, initial)).toMatchObject({
+			action: "hold",
+			healthyForMs: 300000,
+		});
+		const resumed = [
+			...structuredClone(initial),
+			...sequence.slice(6).reverse(),
+			...sequence.slice(2, 7),
+		];
+		const breach = { ...sample(300), numerator: 2 };
+		for (const override of [
+			{ tenant: "south" },
+			{ targetId: "west" },
+			{ stepId: "checkout-2.4-at-25" },
+		]) {
+			expect(evaluate(600, [...resumed, { ...breach, ...override }])).toEqual(
+				evaluate(600, sequence),
+			);
+		}
+		for (const duplicates of [
+			[...resumed, breach],
+			[breach, ...resumed],
+		]) {
+			expect(evaluate(600, duplicates).action).toBe("halt");
+		}
+		const failed = [...sequence.slice(0, 5), breach, ...sequence.slice(6)];
+		expect(evaluate(600, [...failed].reverse())).toMatchObject({
+			state: "unhealthy",
+			action: "halt",
+			verdict: VerificationVerdict.FAIL,
+		});
+		expect(
+			evaluate(600, [...resumed, { ...sample(300), denominator: 110 }]).action,
+		).toBe("hold");
+		expect(
+			evaluate(600, resumed, { ...target, stepId: "separate" }).state,
+		).toBe("unknown");
+	});
+	it("uses exact arithmetic for differing traffic volumes, and isolates policy per target", () => {
+		const observations = stream().slice(0, -1);
+		const last = sample(600);
+		const current = { ...last, numerator: 1, denominator: 100 };
+		const stable = {
+			revision: "rev-old",
+			windowStart: last.windowStart,
+			windowEnd: last.windowEnd,
+			numerator: 10,
+			denominator: 2000,
+		};
+		const readings = [...observations, { ...current, baseline: stable }];
+		expect(evaluate(600, readings).action).toBe("advance");
+		expect(
+			evaluate(600, [
+				...observations,
+				{ ...current, baseline: { ...stable, numerator: 9 } },
+			]).action,
+		).toBe("halt");
+		const stricter = {
+			...target,
+			policy: {
+				...REQUEST_CANARY_DEFAULTS,
+				stableRevision: "rev-old",
+				maxErrorBps: 99,
+			},
+		};
+		expect(evaluate(600, readings, stricter).action).toBe("halt");
+		expect(evaluate(600, readings, { ...target, tenant: "south" }).action).toBe(
+			"hold",
+		);
+		expect(
+			evaluate(600, readings, { ...target, startedAt: T0 + MINUTE }).action,
+		).toBe("hold");
+		expect(
+			evaluate(600, readings, {
+				...stricter,
+				policy: { ...stricter.policy, soakMs: -1 },
+			}).action,
+		).toBe("hold");
+	});
+	it("uses separately approved installed-device criteria and never infers installs from availability", () => {
+		const approved: ReleaseHealthTarget = {
+			...target,
+			source: "consented-device-probe",
+			policy: {
+				kind: "probe",
+				unit: "devices",
+				evidence: "installed",
+				soakMs: 30000,
+				maxAgeMs: 10000,
+				maxGapMs: 30000,
+				minSamples: 10,
+				minSuccessBps: 9000,
+			},
+		};
+		const readings = [0, 30].map((second) => {
+			const { baseline: _discard, ...reading } = sample(second);
+			return {
+				...reading,
+				source: approved.source,
+				numerator: 9,
+				denominator: 10,
+				unit: "devices" as const,
+				evidence: "installed" as const,
+			};
+		});
+		expect(evaluate(30, readings, approved).action).toBe("advance");
+		expect(
+			evaluate(
+				30,
+				readings.map((item) => ({ ...item, numerator: 8 })),
+				approved,
+			).action,
+		).toBe("halt");
+		for (const evidence of [
+			"assigned",
+			"published",
+			"flag-changed",
+			"available",
+			"accepted",
+		] as const)
+			expect(
+				evaluate(
+					30,
+					readings.map((item) => ({ ...item, evidence })),
+					approved,
+				).action,
+			).toBe("hold");
+		expect(
+			evaluate(
+				30,
+				readings.map((item) => ({ ...item, unit: "assignments" })),
+				approved,
+			).action,
+		).toBe("hold");
+	});
 });

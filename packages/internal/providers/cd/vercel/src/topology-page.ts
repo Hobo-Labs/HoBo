@@ -1,9 +1,14 @@
 import { createHash } from "node:crypto";
 import type { FeedRequest, FeedResponse } from "@hobo/cd-core";
 import type { CdHost } from "@hobo/cli/cd-platform";
+import { collectUnique } from "@hobo/core/collect-unique";
 import { z } from "zod";
 
-export const CD_TOPOLOGY_PATH = "/v1/cd/dashboard";
+import { CD_TOPOLOGY_PATH, escapeHtml } from "./dashboard-html.js";
+import { releaseDashboard } from "./release-dashboard.js";
+import { releaseCss, releaseScript } from "./release-ui.js";
+
+export { CD_TOPOLOGY_PATH } from "./dashboard-html.js";
 
 const pipeline = z.object({
 	ok: z.literal(true),
@@ -30,7 +35,7 @@ const pipeline = z.object({
 
 type Pipeline = z.infer<typeof pipeline>["value"];
 
-const css = `
+export const dashboardCss = `
 :root{color-scheme:light;--ink:#101010;--paper:#ffffff;--field:#f2f1ec;--quiet:#4a4a46;--line:#c9c8c2;--accent:#c5301c}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#f2f1ec;--paper:#111111;--field:#0a0a0a;--quiet:#c9c8c2;--line:#4a4a46;--accent:#ff7a63}}
 *{box-sizing:border-box}body{margin:0;padding:clamp(1rem,4vw,3rem);background:var(--field);color:var(--ink);font:1rem/1.55 system-ui,sans-serif}
@@ -46,20 +51,20 @@ button{background:var(--ink);color:var(--paper);font-weight:700;cursor:pointer}b
 .edges,.empty{color:var(--quiet);margin:.25rem 0 .65rem}.edges a{color:inherit}.stage:target{outline:2px solid var(--accent);outline-offset:-3px}.table-scroll{overflow:auto;margin-top:.85rem}
 table{width:100%;table-layout:fixed;border-collapse:collapse;text-align:left}thead th:first-child{width:40%}th,td{padding:.45rem .8rem .45rem 0;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
 th{font-size:.9rem}code{font:inherit;font-family:ui-monospace,monospace;font-size:.93em;overflow-wrap:anywhere}.error{color:var(--accent);font-weight:700}
+${releaseCss}
 `;
-const styleHash = createHash("sha256").update(css).digest("base64");
+const scriptHash = createHash("sha256").update(releaseScript).digest("base64");
+const styleHash = createHash("sha256").update(dashboardCss).digest("base64");
 
-function escapeHtml(text: string): string {
-	return text
-		.replaceAll("&", "&amp;")
-		.replaceAll("<", "&lt;")
-		.replaceAll(">", "&gt;")
-		.replaceAll('"', "&quot;");
-}
-
-function pipelineHtml(data: Pipeline): string {
+function pipelineHtml(data: Pipeline): string | undefined {
+	const nodes = collectUnique(
+		data.nodes.map((node, index) => ({ name: node.name, index })),
+		(node) => node.name,
+		() => false,
+	);
+	if (nodes.kind !== "ok") return undefined;
 	const stageIds = new Map(
-		data.nodes.map((node, index) => [node.name, `stage-${index}`]),
+		[...nodes.entries].map(([name, node]) => [name, `stage-${node.index}`]),
 	);
 	const stages = data.nodes
 		.map((node, index) => {
@@ -95,11 +100,28 @@ function pipelineHtml(data: Pipeline): string {
 	}`;
 }
 
-function page(query: string, status: number, content: string): FeedResponse {
+function page(
+	query: string,
+	status: number,
+	content: string,
+	releases = false,
+	review = false,
+): FeedResponse {
+	const live = releases && status === 200;
+	const title = releases ? "Application releases" : "Deployment topology";
+	const masthead = releases
+		? ""
+		: `<form action="${CD_TOPOLOGY_PATH}" method="get"><label>Pipeline name<input name="pipeline" value="${escapeHtml(query)}" maxlength="256" required></label><button type="submit">View pipeline</button></form>`;
+	const navigation = `<nav aria-label="HoBo CD"><a href="${CD_TOPOLOGY_PATH}"${releases ? "" : ' aria-current="page"'}>Topology</a><a href="${CD_TOPOLOGY_PATH}?view=releases"${releases ? ' aria-current="page"' : ""}>Releases</a>${live && review ? '<a href="/v1/cd/dashboard/review">Review actions</a>' : ""}</nav>`;
+	const policy = live
+		? `; script-src 'sha256-${scriptHash}'; connect-src 'self'`
+		: "";
+
 	const headers = {
 		"content-type": "text/html; charset=utf-8",
 		"cache-control": "no-store",
-		"content-security-policy": `default-src 'none'; style-src 'sha256-${styleHash}'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
+		"content-security-policy": `default-src 'none'; style-src 'sha256-${styleHash}'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'${policy}`,
+		"referrer-policy": "no-referrer",
 		"x-content-type-options": "nosniff",
 	};
 	if (status === 405) Object.assign(headers, { allow: "GET, HEAD" });
@@ -107,7 +129,7 @@ function page(query: string, status: number, content: string): FeedResponse {
 		status,
 		headers,
 		body: new TextEncoder().encode(
-			`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Deployment topology · HoBo CD</title><style>${css}</style></head><body><main><header class="masthead"><h1>Deployment topology</h1><form action="${CD_TOPOLOGY_PATH}" method="get"><label>Pipeline name<input name="pipeline" value="${escapeHtml(query)}" maxlength="256" required></label><button type="submit">View pipeline</button></form></header>${content}</main></body></html>`,
+			`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · HoBo CD</title><style>${dashboardCss}</style></head><body><main><header class="masthead">${navigation}<h1>${title}</h1>${masthead}</header>${content}</main>${live ? `<script>${releaseScript}</script>` : ""}</body></html>`,
 		),
 	};
 }
@@ -116,6 +138,7 @@ export async function cdTopologyPage(
 	host: Pick<CdHost, "handle">,
 	request: FeedRequest,
 	signal: AbortSignal,
+	review = false,
 ): Promise<FeedResponse> {
 	if (request.method !== "GET" && request.method !== "HEAD")
 		return page(
@@ -123,9 +146,12 @@ export async function cdTopologyPage(
 			405,
 			'<p class="error">Open this dashboard with a GET request.</p>',
 		);
-	const name = new URL(request.path, "http://cd.local").searchParams.get(
-		"pipeline",
-	);
+	const search = new URL(request.path, "http://cd.local").searchParams;
+	if (search.has("view") || search.has("release") || search.has("cursor")) {
+		const result = await releaseDashboard(host, request, signal, search);
+		return page("", result.status, result.content, true, review);
+	}
+	const name = search.get("pipeline");
 	if (name === null)
 		return page(
 			"",
@@ -167,9 +193,10 @@ export async function cdTopologyPage(
 		const data = pipeline.safeParse(
 			JSON.parse(new TextDecoder().decode(result.body)),
 		);
-		return data.success
-			? page(query, 200, pipelineHtml(data.data.value))
-			: page(query, 503, unavailable);
+		const html = data.success ? pipelineHtml(data.data.value) : undefined;
+		return html === undefined
+			? page(query, 503, unavailable)
+			: page(query, 200, html);
 	} catch {
 		return page(query, 503, unavailable);
 	}

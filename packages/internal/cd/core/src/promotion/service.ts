@@ -11,6 +11,8 @@ import type {
 	EventPosition,
 	ReadAllOptions,
 } from "@hobo/core";
+import { constantTimeEqual } from "@hobo/core/constant-time";
+import { isJsonString } from "@hobo/core/json-value";
 import { createSagaStepEmittedEvent, defineSaga } from "@hobo/data-events";
 import {
 	type DeltaRecord,
@@ -33,7 +35,7 @@ import {
 	VerificationSpecRecordSchema,
 	VerificationVerdict,
 } from "../_generated/cd_pb.js";
-import { approvalSubject } from "../adapters/approval.js";
+import { approvalSubject, createApprovalLedger } from "../adapters/approval.js";
 import type { FanoutAggregateGate } from "../adapters/gatekeeper.js";
 import { createHookRunner, type HookRunner } from "../adapters/hooks.js";
 import {
@@ -50,6 +52,7 @@ import {
 	DELTA_SCHEMA,
 	PROMOTION_SCHEMA,
 } from "../events.js";
+import { VIA_APPROVAL } from "../pipelines/availability.js";
 import type {
 	ApprovalStatus,
 	CampId,
@@ -70,9 +73,21 @@ import type {
 	RolloutId,
 	SetId,
 	SetResolver,
+	TrafficShifter,
 	VerificationId,
 } from "../ports.js";
 import {
+	effectiveStrategy,
+	lowerCamp,
+	needsTraffic,
+	stagePercentsFor,
+} from "../rollout/lowering.js";
+import {
+	parseVerificationSpec,
+	READINESS_SUITE,
+} from "../verification/spec.js";
+import {
+	DRIVER_ONLY_PREFIX,
 	previewCampIdFor,
 	previewPromotionIdFor,
 	promotionIdFor,
@@ -94,6 +109,12 @@ import {
 } from "./journal.js";
 import type { PlacedCamps } from "./placed.js";
 import { PROMOTION_METRIC, PROMOTION_REASON, reason } from "./reasons.js";
+import { releaseNodeHash, releasePlanHash } from "./release.js";
+import {
+	createReleasePreviews,
+	previewEnvironment,
+	type ReleasePreviewHost,
+} from "./release-preview.js";
 import {
 	type CampProgress,
 	compensatedFact,
@@ -114,10 +135,16 @@ import {
 export type PromotionServiceDeps = Parameters<
 	CdFactories["createPromotionService"]
 >[0] & {
+	readonly traffic?: Pick<TrafficShifter, "offerings">;
+	readonly suitesConfigured?: boolean;
+	readonly previewReservations?: {
+		sweep: (activeCamps: ReadonlySet<string>) => Promise<void>;
+	};
 	readonly trails?: TrailsMigrations;
 	readonly aggregate?: FanoutAggregateGate;
 	readonly hooks?: HookRunner;
 	readonly placed?: PlacedCamps;
+	readonly previewHost?: ReleasePreviewHost;
 };
 
 const ORIGIN = {
@@ -155,8 +182,28 @@ const NO_DISPATCH: ActorLeaseHost = {
 	},
 };
 
+function releaseKey(key: string) {
+	if (!key.startsWith(`${DRIVER_ONLY_PREFIX}release:`)) return;
+	const [, until, hash, nodeHash] = key
+		.slice(DRIVER_ONLY_PREFIX.length)
+		.split(":");
+	return { until: Number(until), hash, nodeHash };
+}
+function matchesReview(
+	view: PromotionView,
+	prepared: Parameters<typeof releasePlanHash>[0],
+	ctx: CdContext,
+) {
+	const key = releaseKey(view.request.idempotencyKey);
+	return (
+		!key ||
+		(ctx.now() < key.until && releasePlanHash(prepared).slice(7) === key.hash)
+	);
+}
+
 function defaultSpec(): VerificationSpecRecord {
 	return create(VerificationSpecRecordSchema, {
+		suites: [{ suite: READINESS_SUITE }],
 		windowMs: BigInt(CD_DEFAULTS.verificationWindowMs),
 		requiredObservations: CD_DEFAULTS.verificationRequiredObservations,
 		progressDeadlineMs: BigInt(CD_DEFAULTS.verificationProgressDeadlineMs),
@@ -222,8 +269,6 @@ function isRail(freight: FreightRecord): boolean {
 	return freight.manifest?.subject === FreightSubject.RAIL;
 }
 
-const DRIVER_ONLY_PREFIX = "hobo.cd/driver-only:";
-
 function storedIdempotencyKey(input: PromoteRequest): string {
 	return input.driverOnly === true
 		? `${DRIVER_ONLY_PREFIX}${input.idempotencyKey}`
@@ -234,12 +279,20 @@ function isDriverOnly(request: PromotionRecord): boolean {
 	return request.idempotencyKey.startsWith(DRIVER_ONLY_PREFIX);
 }
 
+type PromotionWithPreviews = PromotionService &
+	PreviewEnvironments & {
+		readonly releasePreviews:
+			| ReturnType<typeof createReleasePreviews>
+			| undefined;
+	};
+
 export function createPromotionService(
 	d: PromotionServiceDeps,
-): PromotionService & PreviewEnvironments {
+): PromotionWithPreviews {
 	const hooks =
 		d.hooks ??
 		createHookRunner({
+			store: d.store,
 			runbooks: d.runbooks,
 			suites: d.suites,
 			notify: d.notify,
@@ -441,7 +494,16 @@ export function createPromotionService(
 		if (view.request.pipeline === "" || view.request.node === "")
 			return undefined;
 		const pipeline = await d.pipelines.get(view.request.pipeline);
-		return pipeline?.nodes.find((n) => n.name === view.request.node);
+		const node = pipeline?.nodes.find((n) => n.name === view.request.node);
+		const key = releaseKey(view.request.idempotencyKey);
+		if (
+			key &&
+			(!pipeline ||
+				!node ||
+				releaseNodeHash(pipeline, node).slice(7) !== key.nodeHash)
+		)
+			return;
+		return node;
 	}
 
 	async function governedBy(
@@ -536,7 +598,13 @@ export function createPromotionService(
 				pipeline: request.pipeline,
 				node: node.name,
 			});
-			if (available.some((a) => a.freightId === request.freightId))
+			if (
+				available.some(
+					(a) =>
+						a.freightId === request.freightId &&
+						a.via.some((path) => path !== VIA_APPROVAL),
+				)
+			)
 				return { ok: true, value: node };
 			const uncovered: CampId[] = [];
 			for (const target of request.targets)
@@ -715,6 +783,18 @@ export function createPromotionService(
 			resolveInput.sourceCampId = asCamp(view.request.sourceCampId);
 		const resolved = await d.resolver.resolve(resolveInput, ctx);
 		if (!resolved.ok) return resolved;
+		if (!matchesReview(view, resolved.value, ctx))
+			return {
+				ok: false,
+				reasons: [
+					reason(
+						PROMOTION_REASON.resolutionChanged,
+						"The approved release changed or expired",
+						"Review the current Delta again.",
+						campId,
+					),
+				],
+			};
 		const delta = create(DeltaRecordSchema, {
 			...resolved.value.delta,
 			deltaId: scopedDeltaId(
@@ -793,7 +873,7 @@ export function createPromotionService(
 		};
 		if (
 			!freight ||
-			!(await d.freight.isUsable(asFreight(view.request.freightId)))
+			(await d.freight.isUsable(asFreight(view.request.freightId))) !== true
 		)
 			return fail([
 				reason(
@@ -803,6 +883,18 @@ export function createPromotionService(
 					campId,
 				),
 			]);
+		const node = await nodeOf(view);
+		const release = releaseKey(view.request.idempotencyKey);
+		const nodeChanged = () =>
+			fail([
+				reason(
+					PROMOTION_REASON.resolutionChanged,
+					"The reviewed canary configuration changed or expired.",
+					"Review the current pipeline node again.",
+					campId,
+				),
+			]);
+		if (release && !node) return nodeChanged();
 		if (!has(STEP.applied)) {
 			const mine = order.indexOf(view.promotionId);
 			let held = false;
@@ -820,7 +912,6 @@ export function createPromotionService(
 			}
 			if (held) return;
 		}
-		const node = await nodeOf(view);
 		const rail = isRail(freight);
 		let verdict: GateVerdict | undefined;
 		if (!has(STEP.resolved)) {
@@ -1008,7 +1099,12 @@ export function createPromotionService(
 		if (!migration.ok) return fail(migration.reasons);
 		if (migration.value && !has(STEP.expanded)) {
 			const expanded = await d.trails?.run(
-				{ migrationId: migration.value, campId, phase: "expand" },
+				{
+					migrationId: migration.value,
+					promotionId: view.promotionId,
+					campId,
+					phase: "expand",
+				},
 				ctx,
 			);
 			if (!expanded?.ok) {
@@ -1021,6 +1117,15 @@ export function createPromotionService(
 		if (!has(STEP.applied)) {
 			const candidate = await candidateFor(view, campId, freight, deltaId, ctx);
 			if (!candidate.ok) return fail(candidate.reasons);
+			if (!matchesReview(view, candidate.value, ctx))
+				return fail([
+					reason(
+						PROMOTION_REASON.resolutionChanged,
+						"The approved release changed or expired",
+						"Review the current Delta again.",
+						campId,
+					),
+				]);
 			verdict ??= await gate(view, candidate.value, freight, node, ctx);
 			if (verdict.effect === "deny") {
 				if (!rail)
@@ -1087,6 +1192,8 @@ export function createPromotionService(
 					obligations: verdict.obligations.map((o) => o.id),
 					decidedAtMs: ctx.now(),
 				});
+				if (release && (!(await nodeOf(view)) || !(ctx.now() < release.until)))
+					return nodeChanged();
 				const applied = await d.desired.apply(
 					{
 						deltaId: asDelta(deltaId),
@@ -1233,6 +1340,14 @@ export function createPromotionService(
 				if (!verificationId) {
 					verificationId = await d.verification.start(
 						{
+							...(rolloutId &&
+								setId &&
+								spec.suites.some((item) => item.suite === READINESS_SUITE) && {
+									deployment: {
+										rolloutId: asRollout(rolloutId),
+										setId: asSet(setId),
+									},
+								}),
 							spec,
 							freightId: asFreight(freight.freightId),
 							campId,
@@ -1372,11 +1487,17 @@ export function createPromotionService(
 		const migrationId = progress.steps.get(STEP.expanded)?.handle;
 		if (!migrationId) return;
 		const node = await nodeOf(view);
+		if (releaseKey(view.request.idempotencyKey) && !node) return;
 		const soakMs = Number(node?.requiredSoakMs ?? 0n);
 		const promotedAt = progress.promotedAtMs ?? ctx.now();
 		if (ctx.now() < promotedAt + soakMs) return;
 		const contracted = await d.trails.run(
-			{ migrationId, campId: asCamp(progress.campId), phase: "contract" },
+			{
+				migrationId,
+				promotionId: view.promotionId,
+				campId: asCamp(progress.campId),
+				phase: "contract",
+			},
 			ctx,
 		);
 		if (contracted.ok)
@@ -1574,7 +1695,10 @@ export function createPromotionService(
 			};
 		}
 		const freight = await d.freight.get(asFreight(target.freightId));
-		if (!freight || !(await d.freight.isUsable(asFreight(target.freightId))))
+		if (
+			!freight ||
+			(await d.freight.isUsable(asFreight(target.freightId))) !== true
+		)
 			return {
 				ok: false,
 				reasons: [
@@ -1881,7 +2005,7 @@ export function createPromotionService(
 			},
 			ctx,
 		);
-		if (!authz.ok) {
+		if (authz.ok !== true) {
 			metric(PROMOTION_METRIC.refused, ctx.now(), {
 				reason: PROMOTION_REASON.unauthorized,
 			});
@@ -1894,11 +2018,11 @@ export function createPromotionService(
 						"Request the promote grant from the Station's policy pack owner.",
 						input.freightId,
 					),
-					...authz.reasons,
+					...(authz.ok === false ? authz.reasons : []),
 				],
 			};
 		}
-		if (!(await d.freight.isUsable(input.freightId)))
+		if ((await d.freight.isUsable(input.freightId)) !== true)
 			return refusal(
 				PROMOTION_REASON.freightUnusable,
 				`Freight ${input.freightId} is yanked or retired`,
@@ -1932,7 +2056,61 @@ export function createPromotionService(
 			}
 		}
 		const node = lineaged.value;
-		const proposal = input.proposal === true || authz.value.proposalOnly;
+		if (releaseKey(storedIdempotencyKey(input)) && !d.traffic)
+			return refusal(
+				PROMOTION_REASON.verificationFailed,
+				"Reviewed canaries require a traffic adapter.",
+				"Configure weighted traffic before delivering the reviewed release.",
+			);
+		if (!isRail(freight) && d.traffic) {
+			const strategy = effectiveStrategy(
+				input.strategy !== undefined &&
+					input.strategy !== RolloutStrategy.UNSPECIFIED
+					? input.strategy
+					: (node?.strategy ?? RolloutStrategy.ALL_AT_ONCE),
+			);
+			const stages = stagePercentsFor(strategy, stagesFor(strategy, node));
+			if (!stages.ok) return stages;
+			const policy = parseVerificationSpec(node?.verification ?? defaultSpec());
+			if (!policy.ok) return policy;
+			for (const suite of policy.value.suites) {
+				if (
+					suite.suite === READINESS_SUITE
+						? strategy !== RolloutStrategy.ALL_AT_ONCE
+						: d.suitesConfigured === false
+				)
+					return refusal(
+						PROMOTION_REASON.verificationFailed,
+						`Verification suite ${suite.suite} is unavailable for this rollout.`,
+						"Configure verification checks supported by this strategy and a runner for external suites.",
+						suite.suite,
+					);
+			}
+			if (needsTraffic(strategy)) {
+				for (const campId of input.targets) {
+					const lowered = lowerCamp({
+						campId,
+						strategy,
+						offerings: await d.traffic.offerings(campId),
+						fallbackForbidden: false,
+					});
+					if (lowered.refusal) return { ok: false, reasons: [lowered.refusal] };
+				}
+			}
+		}
+		const selection =
+			node &&
+			input.pipeline &&
+			input.requestMode !== "automatic" &&
+			!input.fanoutId
+				? await d.pipelines.manualSelection?.({
+						pipeline: input.pipeline,
+						node: node.name,
+						freightId: input.freightId,
+					})
+				: undefined;
+		const proposal =
+			input.proposal === true || authz.value.proposalOnly !== false;
 		const promotion = create(PromotionRecordSchema, {
 			schemaVersion: PROMOTION_SCHEMA,
 			promotionId,
@@ -1959,6 +2137,7 @@ export function createPromotionService(
 				idempotencyKey: "request",
 				meta: {
 					promotionRequestMode: input.requestMode ?? "manual",
+					...selection,
 					promotionRequestFingerprint: requestFingerprint(
 						input,
 						intent,
@@ -2022,7 +2201,92 @@ export function createPromotionService(
 		};
 	}
 
-	const service: PromotionService & PreviewEnvironments = {
+	async function decide(
+		promotionId: PromotionId,
+		ctx: CdContext,
+		denial?: string,
+	): Promise<Outcome<PromotionRecord>> {
+		const loaded = await load(promotionId);
+		if (!loaded)
+			return {
+				ok: false,
+				reasons: [
+					reason(
+						PROMOTION_REASON.notFound,
+						`promotion ${promotionId} is not recorded`,
+						"List promotions with PromotionService.list.",
+						promotionId,
+					),
+				],
+			};
+		const authz = await d.authorizer.authorize("approve", { promotionId }, ctx);
+		if (authz.ok === false) return authz;
+		if (authz.ok !== true || authz.value.proposalOnly !== false)
+			return {
+				ok: false,
+				reasons: [
+					reason(
+						PROMOTION_REASON.unauthorized,
+						`${principalName(ctx.principal)} may only propose; approval needs a human or granted principal`,
+						"Ask an operator with the approve grant (ADR-0094).",
+						promotionId,
+					),
+				],
+			};
+		const waiting = [...loaded.view.camps.values()].filter(
+			(p) =>
+				p.terminal === undefined &&
+				p.steps.has(STEP.approvalRequested) &&
+				!p.steps.has(STEP.approved) &&
+				!p.steps.has(STEP.approvalDenied),
+		);
+		if (waiting.length === 0)
+			return {
+				ok: false,
+				reasons: [
+					reason(
+						PROMOTION_REASON.notAwaitingApproval,
+						`promotion ${promotionId} is not awaiting approval`,
+						"Approve only promotions in AWAITING_APPROVAL.",
+						promotionId,
+					),
+				],
+			};
+		if (denial !== undefined && !denial.trim())
+			return {
+				ok: false,
+				reasons: [
+					reason(
+						PROMOTION_REASON.approvalDenied,
+						"A reason is required for rejection.",
+						"Give the operator a reason for the denial.",
+						promotionId,
+					),
+				],
+			};
+		const ledger = createApprovalLedger(d);
+		for (const p of waiting) {
+			const by = principalName(ctx.principal);
+			const result = await ledger.decide(
+				{ promotionId, scope: p.campId },
+				denial === undefined,
+				denial === undefined ? by : `${by} — ${denial.trim()}`,
+				ctx,
+			);
+			if (!result.ok) return result;
+		}
+		await advance(promotionId, ctx);
+		return {
+			ok: true,
+			value: (await record(promotionId)) ?? recordOf(loaded.view),
+		};
+	}
+
+	const releasePreviews = d.previewHost
+		? createReleasePreviews(d, d.previewHost)
+		: undefined;
+	const service: PromotionWithPreviews = {
+		releasePreviews,
 		promote(input, ctx) {
 			return request(
 				input,
@@ -2046,12 +2310,19 @@ export function createPromotionService(
 					],
 				};
 			const rollbackId = rollbackIdFor(d.tenant, request.idempotencyKey);
+			const rollbackScope = {
+				campId: request.campId,
+				reason: request.reason,
+				toSetId: request.toSetId ?? "",
+			};
+			if (request.expectedCurrentSetId !== undefined)
+				Object.assign(rollbackScope, {
+					expectedCurrentSetId: request.expectedCurrentSetId,
+				});
 			const fingerprint = `sha256:${sha256Hex(
 				canonicalJson({
 					version: 1,
-					campId: request.campId,
-					reason: request.reason,
-					toSetId: request.toSetId ?? "",
+					...rollbackScope,
 				}),
 			)}`;
 			const differentRequest = (): Outcome<PromotionRecord> => ({
@@ -2073,14 +2344,12 @@ export function createPromotionService(
 			const authz = await d.authorizer.authorize(
 				"rollback",
 				{
-					campId: request.campId,
-					reason: request.reason,
-					toSetId: request.toSetId ?? "",
+					...rollbackScope,
 				},
 				ctx,
 			);
-			if (!authz.ok) return authz;
-			if (authz.value.proposalOnly)
+			if (authz.ok === false) return authz;
+			if (authz.ok !== true || authz.value.proposalOnly !== false)
 				return {
 					ok: false,
 					reasons: [
@@ -2094,6 +2363,23 @@ export function createPromotionService(
 				};
 			const claimStream = `cd-rollback-claim-${rollbackId}`;
 			const initial = await d.desired.current(request.campId);
+			if (
+				request.expectedCurrentSetId !== undefined &&
+				(request.expectedCurrentSetId !== initial?.setId ||
+					initial.tenant !== d.tenant ||
+					initial.campId !== request.campId)
+			)
+				return {
+					ok: false,
+					reasons: [
+						reason(
+							PROMOTION_REASON.journalConflict,
+							"The reviewed rollback base changed",
+							"Review the active Set before requesting another rollback.",
+							request.campId,
+						),
+					],
+				};
 			try {
 				await d.store.append(
 					claimStream,
@@ -2202,7 +2488,8 @@ export function createPromotionService(
 				event.meta?.rollbackExecutionProtocol === 2 &&
 				event.meta?.rollbackRequestFingerprint === fingerprint &&
 				event.meta?.rollbackBaseSetId === reservation.meta?.rollbackBaseSetId &&
-				event.meta?.rollbackExecutionToken === executionToken;
+				isJsonString(event.meta?.rollbackExecutionToken) &&
+				constantTimeEqual(event.meta?.rollbackExecutionToken, executionToken);
 			let executionVerified = false;
 			try {
 				const claimed = await appendOnce({
@@ -2368,71 +2655,12 @@ export function createPromotionService(
 			return { ok: true, value: recordOf(persisted.view) };
 		},
 
-		async approve(promotionId, ctx) {
-			const loaded = await load(promotionId);
-			if (!loaded)
-				return {
-					ok: false,
-					reasons: [
-						reason(
-							PROMOTION_REASON.notFound,
-							`promotion ${promotionId} is not recorded`,
-							"List promotions with PromotionService.list.",
-							promotionId,
-						),
-					],
-				};
-			const authz = await d.authorizer.authorize(
-				"approve",
-				{ promotionId },
-				ctx,
-			);
-			if (!authz.ok) return authz;
-			if (authz.value.proposalOnly)
-				return {
-					ok: false,
-					reasons: [
-						reason(
-							PROMOTION_REASON.unauthorized,
-							`${principalName(ctx.principal)} may only propose; approval needs a human or granted principal`,
-							"Ask an operator with the approve grant (ADR-0094).",
-							promotionId,
-						),
-					],
-				};
-			const waiting = [...loaded.view.camps.values()].filter(
-				(p) =>
-					p.terminal === undefined &&
-					p.steps.has(STEP.approvalRequested) &&
-					!p.steps.has(STEP.approved),
-			);
-			if (waiting.length === 0)
-				return {
-					ok: false,
-					reasons: [
-						reason(
-							PROMOTION_REASON.notAwaitingApproval,
-							`promotion ${promotionId} is not awaiting approval`,
-							"Approve only promotions in AWAITING_APPROVAL.",
-							promotionId,
-						),
-					],
-				};
-			for (const p of waiting)
-				await appendStep(
-					loaded.view,
-					p.campId,
-					STEP.approved,
-					principalName(ctx.principal),
-					ctx,
-				);
-			await advance(promotionId, ctx);
-			return {
-				ok: true,
-				value: (await record(promotionId)) ?? recordOf(loaded.view),
-			};
+		approve(promotionId, ctx) {
+			return decide(promotionId, ctx);
 		},
-
+		reject(promotionId, reason, ctx) {
+			return decide(promotionId, ctx, reason);
+		},
 		get(promotionId) {
 			return record(promotionId);
 		},
@@ -2579,14 +2807,34 @@ export function createPromotionService(
 			return { ok: true, value: persisted.view.preview };
 		},
 
-		async expirePreviews(ctx) {
+		async expirePreviews(ctx, closeCampId) {
 			const expired: PreviewEnvironmentRecord[] = [];
+			if (releasePreviews)
+				for (const preview of await releasePreviews.sweep(ctx)) {
+					if (preview.state === "closed" && preview.freightId)
+						expired.push(previewEnvironment(preview));
+				}
 			for (const view of await views()) {
 				const preview = view.preview;
 				if (!preview || view.previewExpired) continue;
-				if ((msOf(preview.expiresAt) ?? Number.POSITIVE_INFINITY) > ctx.now())
-					continue;
 				const campId = asCamp(preview.campId);
+				if (closeCampId !== undefined) {
+					if (closeCampId !== campId || ctx.tenant !== d.tenant) continue;
+					const grant = await d.authorizer.authorize(
+						"preview.create",
+						{
+							freightId: preview.freightId,
+							targets: [campId],
+							sourceCampId: preview.sourceCampId,
+							intent: "down",
+						},
+						ctx,
+					);
+					if (grant.ok !== true || grant.value.proposalOnly !== false) continue;
+				} else if (
+					(msOf(preview.expiresAt) ?? Number.POSITIVE_INFINITY) > ctx.now()
+				)
+					continue;
 				const progress = view.camps.get(campId);
 				if (progress && progress.terminal === undefined)
 					await appendOutcome(
@@ -2626,13 +2874,23 @@ export function createPromotionService(
 				});
 				expired.push(preview);
 			}
+			if (closeCampId === undefined && d.previewReservations) {
+				const active = await service.listPreviews();
+				await d.previewReservations.sweep(new Set(active.map((p) => p.campId)));
+			}
 			return expired;
 		},
 
 		async listPreviews() {
+			const managed = releasePreviews
+				? (await releasePreviews.list())
+						.filter((p) => p.freightId)
+						.map(previewEnvironment)
+				: [];
 			return (await views())
 				.filter((v) => v.preview && !v.previewExpired)
-				.flatMap((v) => (v.preview ? [v.preview] : []));
+				.flatMap((v) => (v.preview ? [v.preview] : []))
+				.concat(managed);
 		},
 	};
 

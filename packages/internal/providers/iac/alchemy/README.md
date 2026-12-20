@@ -316,7 +316,8 @@ segments whose complete FQN round-trips through that encoding. Stack and stage
 must be single portable path segments. The host authenticates the mapping from
 the logical program name, including names containing `/`, to the physical stack
 and its exclusive state owner. Case-insensitive resource-key collisions in one
-target are rejected. After a stack has been evaluated, the adapter checks its
+target are rejected. The provider indexes the target's resource types once, by resource
+id, when it is created; a drift scan is checked against that index. After a stack has been evaluated, the adapter checks its
 compiled state service for plan, destroy and drift; a stored row whose own FQN
 differs from its key,
 an unsafe rename, or an unavailable/inconsistent scan stops execution. FQNs and scope segments
@@ -351,6 +352,15 @@ that the declarations match; it does not mean the subjects are priced or that a
 budget was evaluated. Provider plan inspection uses this check for every native
 binding and adds verified separate subjects to the financial plan. Hosts must not
 treat coverage as financial admission.
+Run `node model/binding-inventory.mts` after building to check the compiled
+inventory guards. Each observed owner and binding pair consumes one matching
+declaration. A declaration left over at the end rejects the inventory. The
+proof tracks an arbitrary key across the remaining map and the matched list,
+checks the separate subject limit and requires synchronous approval before
+returning coverage. Fingerprints must be strings before pattern matching.
+The proof relies on standard JavaScript collection and string semantics and
+on the host for the truth of its attestations.
+
 The `BindingFinancialCoverage` model uses two binding identities and abstracts
 host verification and quote availability; it does not prove the TypeScript or
 the host's pricing claims. `BindingFinancialRecheck` separately models bounded
@@ -843,19 +853,23 @@ bounded `HttpUiMapping` model checks source attestation, disabled replay and one
 requested UI operation for AWS, Rivet and Cloudflare. It assumes the mapper's
 admission predicates and does not prove the implementations or providers.
 
+Its tests import `@hobo/core` and `@hobo/runtime-core` by package name. The adapter boundary keeps `@hobo/bindles` and the economics packages out of its dependencies, so tests still reach those through relative paths.
+
 ## Runner Provider Layers (`@hobo/iac-alchemy/runners`)
 
 `@hobo/iac-alchemy/runners` provides Alchemy v2 `Resource` definitions and `Provider` Layers for HoBo's self-hosted and burst CI runner targets:
 
-- `Hobo.HostingerRunner` (`HostingerRunnerProvider`): enforces HoBo's fleet-only Hostinger API route guard (`GET /api/vps/v1/virtual-machines`, `POST /api/vps/v1/virtual-machines/<id>/(start|restart)`), resolves credentials exclusively through `owner://<NAME>` locators, and never persists secrets into Alchemy state.
+- `Hobo.HostingerRunner` (`HostingerRunnerProvider`): enforces HoBo's fleet-only Hostinger API route guard (`GET /api/vps/v1/virtual-machines`, `POST /api/vps/v1/virtual-machines/<id>/(start|restart|stop)`), resolves credentials exclusively through `owner://<NAME>` locators, and never persists secrets into Alchemy state. A power call answers with Hostinger's action resource; the runner's `actionId` is that action's `id` and its `state` is the action state.
 - `Hobo.Agent37Runner` (`Agent37RunnerProvider`): manages Agent37 sandbox creation and teardown through `owner://<NAME>` credentials with zero secret persistence.
 - `Hobo.LocalRunner` (`LocalRunnerProvider`): manages local machine runner slot registrations without network or secret requirements.
 - `createAlchemyRunnerBackend`: adapts `LocalRunner`, `HostingerRunner`, `Agent37Runner`, and GitHub-hosted runner dispatch into a unified multi-tier backend matching `@hobo/iac-alchemy/domain/ci`'s `RunnerBackend` contract.
 
+`test/runners.test.ts` drives the Hostinger runner through `pactBackedTransport` over the hand-authored `contracts/pacts/hostinger-vps-runner.pact.json` (consumer `HoboIacAlchemyRunners`, provider `HostingerVpsApi`), written from Hostinger's VPS API reference for the start and stop routes, their `ActionResource` answer and the documented error body. No provider has verified this pact. Every world ends with no unmatched call and no fidelity violation, and a start sent with a bearer the pact does not record is reported as a header mismatch. The Agent37 tests inject an in-process sandbox client rather than an HTTP transport.
+
 ## Environments, Integrations & Test Harness
 
 - `@hobo/iac-alchemy/environments`: registers HoBo's Alchemy v2 `AuthProvider` (`HoboAuthProviderLayer`, `HOBO_AUTH_PROVIDER_NAME = "HoboAuth"`, `HoboAuthCredentialsFromProviderLayer` with `lazyCredentials` caching and fail-closed `NeedsReauth`), builds `OwnerStoreSecretProvider` entries through `createHoboSecretProviders` (unconditionally disabling ambient shell secrets via `Secrets.ProcessEnv({ disabled: true })` and isolating reads with `ConfigProvider.layer`), and validates Alchemy stages (with `isYardStage` from `@hobo/yards`) and profiles with redacted `ProviderDetails`. `owner://` credential parsing comes from `@hobo/secrets-locators/owner-credentials`.
-- `@hobo/iac-alchemy/test-harness`: provides a Vitest-compatible `createAlchemyTestHarness` following Alchemy's `Test.make` one-deploy-per-suite (`beforeAll(deploy)` / `afterAll(destroy)`) and provider-lifecycle session patterns.
+- `@hobo/iac-alchemy/test-harness`: provides a Vitest-compatible `createAlchemyTestHarness` following Alchemy's `Test.make` one-deploy-per-suite (`beforeAll(deploy)` / `afterAll(destroy)`) and provider-lifecycle session patterns. It also exports `isolateAlchemyHome`, a Vitest setup that points `ALCHEMY_HOME` at a temporary directory, and `routeFixture` with `testOperation` and `testStateOwnership` for Yard packages that exercise the IaC route port; `test/route-fixture.ts` and `test/alchemy-home.setup.ts` re-export them for this package's own tests.
 - Integrations that use an Alchemy provider package live with the HoBo package for that vendor, and the core declares none of those providers:
   - `@alchemy.run/better-auth`: [`@hobo/identity-better-auth/alchemy`](../../identity/better-auth/README.md), with `readHoboBetterAuthConfig`.
   - `@alchemy.run/infisical`: [`@hobo/secrets-infisical/alchemy`](../../secrets/infisical/README.md); `@alchemy.run/doppler`: [`@hobo/secrets-doppler`](../../secrets/doppler/README.md).
@@ -877,6 +891,23 @@ import this adapter.
 Import the onboarding model from `@hobo/iac-alchemy/domain/identity`. `AuthWorkspace` records the owner’s signing-key locator, verifies its fingerprint through `OwnerVaultPort`, and asks `BetterAuthIssuerPort` to apply issuer migrations. The bootstrap saga invalidates cached vault access if provisioning fails.
 
 `AuthSession` records expiry and revocation and checks the signing-key fingerprint before another box can resume a session. `CurrentAuthActor` and `AuthSessionMiddleware` enforce owner isolation.
+`SessionRevocationPolicy` ends a revoked session at the issuer through
+`BetterAuthIssuerPort.revokeSessionHandle`. Only `{ revoked: true }` ends it
+(`requireAccessEnded` from `@hobo/core/revocation`); an `IssuerSessionInvalid`
+refusal or `{ revoked: false }` fails the run, which retries with exponential
+backoff from one second, at most five attempts, and then falls to the platform's
+redelivery. `RevokeAuthSession` itself succeeds once `AuthSessionRevoked`
+commits; the issuer outcome is not part of its result.
+
+The SQLite host (`createSqliteDomainPlatform`) delivers a committed event to its
+views and policies before the command returns. A delivery that fails after its
+event committed leaves the command's result as committed, logs a warning naming
+the target with the failure's cause, and keeps its `domain_outbox` row, which the
+next boot drain delivers again (`test/sqlite-domain-platform.test.ts`).
+
+Each drain reads the greatest staged ID for its model and visits rows in increasing ID order through that boundary. Delivery runs inside Effect.suspend so a synchronous throw releases the claim and follows the same retry path as a failed effect. Busy or failed deliveries stay staged without blocking later rows. New rows wait for a later drain or their original delivery. A successful delivery removes only its own row. A crash after delivery and before deletion can repeat an effect, so consumers still need idempotent handling.
+
+Run `node model/sqlite-outbox.mts` after building. OutboxCursor checks the compiled SQLite range and delivery guards against an arbitrary outstanding row. Every step reduces the remaining ID interval. This assumes SQLite autoincrement and ordered reads, safe positive row IDs, cooperating callers sharing the in-flight set, and callbacks that terminate. Interrupts and database errors can end a pass early.
 
 Import `createAuthOnboardingSqliteLayer` from `@hobo/iac-alchemy/host/identity/sqlite` for durable local state. The `/host/identity` entry point also supplies the in-memory host and the signed session middleware; the Rivet host is `@hobo/iac-alchemy-rivet/host/identity`. Existing onboarding stores use the same event and saga identifiers.
 
@@ -893,9 +924,19 @@ that ID returns `CommandIdReused`. A vault requires a separate `keyStore` in
 `createSqliteDomainPlatform(driver, { keyStore })`. Without one, vault key
 operations fail with `VaultError`.
 
+SQLite tails compare event and entry positions as sequences, and CD stage soak
+times compare as instants. Station runner candidates are ordered by role,
+utilization, cost, priority and then pool ID in UTF-16 code units, never by
+locale.
+
 ## Yard preview tests
 
 AWS and Cloudflare plan tests use `test/yard-plan.ts` to collect the real Alchemy inventory and check missing, partial and complete pricing without admission. Each case names its expected resources, quote order and amounts. Binding coverage, source fences and provider-specific operations stay in the scenario. Vercel uses the isolated Alchemy profile with its own deploy and destroy checks.
+
+The boundary tests that read other packages (`test/core-isolation.test.ts`,
+`test/ci-github-boundary.test.ts` and the hosted-primitive fixture in
+`test/hosted-primitive.test.ts`) find them through `repoRoot()` and
+`repoPath()` from `@hobo/repo-root`, never by counting `..` levels.
 
 ### Network routing signals
 
@@ -960,6 +1001,12 @@ routing Pact exercises the network and pricing payloads. The proof covers
 target provenance, admission, TTL evidence, monotonic ramps, completion
 and rollback. Schema decoding still enforces provider string trimming.
 
+Station replay checks the TTL history after initializing the reducer tables.
+A proposed cutover must fit the full TTL interval in the safe timestamp range.
+The endpoint proof follows the selected path ID through its row to the final
+hop. StationRank checks that appending later routing choices preserves the
+original path selection.
+
 The station command accepts measured TTL values. The strict evidence decoder
 remains available to callers. The aggregate proves that successful admission
 requires a matching prior TTL, a strict decrease and the full wait. Its
@@ -1012,6 +1059,8 @@ StationEndpoints.smt2 proves that the first matching path supplies the last hop 
 
 JournalReplay.smt2 compares each emitted event with its expected journal entry across arbitrary histories. Refusals preserve state. After acceptance, a repeat observation or repeat settlement for the same revision stays inadmissible. Independent fleet writes commute. These guarantees assume ordered atomic delivery within a fleet and preservation of event data by storage.
 
+StationWindow.smt2 compares the emitted proposal and completion counters against independent replay from the stored timestamp and prior window. The view agrees for command-generated events, including the exact window boundary. An altered event count can corrupt the view while the aggregate still recomputes its own count. Replay assumes the event store preserves committed fields.
+
 BudgetMigrationProposed now carries the admitted swapsInWindow value. The view exposes that current window count as swapsCompleted, including when the proposal resets it to zero. The station proof checks both initial states and compares guards and projected fields for all eight compiled reducers. Replay assumes the same ordered command events reach both reducers. Earlier proposal records lacking the new field need regeneration.
 
 The cutover workflow requires a strict TTL reduction, the full prior TTL wait and the exact requested weight before advancing. Rollback requires confirmation of the incumbent and the original TTL. Contradictory receipts trigger reconciliation. StationReceipts.smt2 checks the emitted guards for each provider response. The proof assumes schema-valid responses and truthful observations of external state.
@@ -1034,23 +1083,54 @@ Workflow identity now includes the event sequence and the full route ID. The sag
 
 The proposal envelope seeds the expected route version. Every TTL, ramp, completion and rollback command now checks the current stream version. An intervening event invalidates an old response even during the same phase of a new migration. StationVersion.smt2 checks the four emitted gates, single-event advances and sequence headroom for a proposal, TTL record, 100 ramp events and termination. Direct callers must supply expectedVersion. Drain previous workflows before replacing the saga input schema.
 
+SQLite workflow recovery now joins the full model-scoped workflow name and execution ID at registration. The initial insert atomically schedules recovery and a duplicate preserves the first payload. An unregistered asynchronous start remains pending until registration. Synchronous starts require a handler. An interrupted or suspended run keeps its pending row and a completed asynchronous start replay returns its ID. Ambiguous concatenated addresses fail the unique index. SqliteRestart checks registration, insertion, duplicate delivery and recovery against the built adapter. Assumes atomic SQLite statements, a single active host, schema-valid JSON round trips and the installed workflow engine. Recovery can repeat external work interrupted before completion.
+
+Registered handlers now use the SQLite activity journal. Each completed attempt persists its Effect exit through the activity schema. A competing insert reloads the first result. Tuple keys distinguish workflow, execution, activity and safe attempt even with embedded separators. A suspended activity remains retryable. SqliteActivity checks replay, preservation of other entries and failed publication. Assumes atomic SQLite writes and faithful Effect codecs. Side effects interrupted before the durable write still require provider idempotency.
+
+The station endpoint proof carries the first matching row for every path identifier through each prefix, then binds that row to the last hop and the exact provider binding. A later duplicate cannot mask a missing hop on the first match. The empty index, row zero, duplicates, exhausted paths and both proposal directions are checked with 19 endpoint mutations.
+
+Journal replay also checks equality of the entire fleet map from an idle journal through arbitrary command sequences. The selected row retains the exact revision, clock and live evidence used by the next settlement. Rejection preserves both maps and a failed settlement clears its ticket. Eight additional mutations check these obligations.
+
+The signal checker enumerates every command registered in the standalone Alchemy model and API. Each public RPC must resolve to the same command object with the declared events and rejection. Removing a command or redirecting it to either other handler must fail verification.
+
+The receipt checker matches each of the twelve provider failure guards in execution order to its compiled reconciliation activity, including the weight suffix, reason, and early return. The separate abort check covers the command sent by the shared helper.
+
+StationClock.smt2 binds the health branch to terminal timestamps. Given successful provider receipts, exactly one clock decision applies at each step. A healthy terminal probe permits promotion. An unhealthy probe can only roll back after restoration, even at full weight. A stale restoration timestamp matters only on that recovery path.
+
+A proposal must leave enough representable time to wait out the registered TTL. StationTtl.smt2 verifies the duration bound before multiplication and checks the inclusive last possible proposal timestamp. A provider that waits longer can still trigger reconciliation.
+
+StationArithmetic.smt2 composes each cooldown with TTL feasibility and the completion and rollback timestamp checks. Under the other command preconditions a window that expired at proposal time remains expired at either terminal timestamp. The completion count therefore depends only on the original count and whether that window is still active at completion.
+
+StationRamp.smt2 follows the command weight through the event into replay. The first TTL receipt starts at zero, repeated TTL receipts preserve any current weight, and each admitted advance leaves at most 100 minus the new weight further steps.
+
+After reconciliation the proposal checks the completion clock before the rollback clock. Reconciliation.smt2 checks both compiled overflow and cooling guards and the timestamp returned with each cooldown refusal. It covers simultaneous blocks, exact expiry, an absent rollback and a deadline beyond the safe epoch.
+
+The activity checker reads all 23 emitted cutover sites. It compares the five external method input fields and schemas with the calls and checks result field types against the persisted success schemas, including result wrappers and rejection types. Fourteen name templates over weights 1 through 100 and nine fixed names yield 1,409 distinct keys within a workflow. The ramp proof excludes repeated weights and the completion branch returns. Durable storage and isolation between workflow instances rely on the workflow runtime.
+
 An aborted cutover first records uncertainty. Its compensating DNS write requires a successful flag receipt immediately following the version owned by that run. A refusal or intervening event leaves the route pending reconciliation and suppresses restoration. StationAbort.smt2 checks older, matching and newer versions against the emitted compensation guard. Atomic stream commits and the provider honoring ordered writes are external requirements.
 
-ResolveTrafficCutoverReconciliation now requires expectedVersion from the flag receipt or the reviewed event sequence. An intervening event requires a new inspection even when the resolution timestamp is current. StationVersion checks the compiled guard for arbitrary stream interference and safe sequence bounds. The repeated-flag story reproduced the stale clearance before this change and now requires rejection before clearing the latest flag. All 21 stories, migration and signal proofs, domain boundaries and Effect checks passed.
+The saga key proof matches the compiled policy subscription, unconditional start, all seven input fields and the receiving workflow bindings. Nine mutations exercise wrong event sources, conditional or duplicate starts and changed or overwritten fields. The check assumes the domain runtime delivers the committed proposal envelope.
 
-Station policy, evidence decoding, command admission and the loweredBeforeRamp rule now share the exact requested TTL. StationTtl binds the compiled request, schema filter and handler to prove agreement for every valid previous TTL, applied TTL and wait. The 300 to 200 mismatch reproduced before the fix. All 21 stories, the migration and signal proofs, domain boundaries and Effect checks passed.
+ResolveTrafficCutoverReconciliation now requires expectedVersion from the flag receipt or the reviewed event sequence. An intervening event requires a new inspection even when the resolution timestamp is current. StationVersion checks the compiled guard for arbitrary stream interference and safe sequence bounds. The repeated-flag story requires rejection of stale clearance before clearing the latest flag.
+
+Reserve the last safe stream version for an emergency reconciliation flag. A proposal requires room for 104 events, covering the proposal, TTL, 100 steps, termination and that flag. At exhaustion a stream produced by these handlers is already pending reconciliation and rejects further appends, including resolution. StationVersion checks induction over command kinds, StationAbort covers exhausted streams, and all eight reducers preserve registration.
+
+StationAcknowledgement composes the emitted TTL and ramp version checks, saga cursor increments and compensation guard. A committed but unacknowledged write or any intervening append prevents a repair request at the flag receipt. A refused TTL record leaves the marker unset. A refused ramp without interference retains the previously acknowledged TTL. The statement covers the compensation decision at the flag, assuming a contiguous stream and truthful receipts. Later provider behavior is external.
+
+StationRoom composes the emitted version guards and saga increments with the ramp invariant. Every accepted step leaves room for the remaining weight increases, a terminal event and an emergency flag without intervening writes. Any intervening append invalidates the expected version. Each guard passed nine mutation checks. A ramp increase of k percentage points spends one version and frees exactly k minus one positions beyond the worst-case requirement. At the capacity boundary only one-point advances keep that margin at zero.
+
+Station policy, evidence decoding, command admission and the loweredBeforeRamp rule now share the exact requested TTL. StationTtl binds the compiled request, schema filter and handler to prove agreement for every valid previous TTL, applied TTL and wait. For a previous TTL of 300 seconds, evidence of a new TTL of 200 seconds is rejected because the requested value is 30 seconds.
 
 RoutingSignals now parameterizes the observation bound as well as the revision bound. JournalInterference reads the TLA+ actions and checks compiled Alchemy admission, replay and engine journal sets against them for arbitrary bounds covering each finite prefix. Refusals stutter. Only a matching settlement can change a pending reservation. The caller still owns provider confirmation and eventual receipt delivery. Eight mutations and TLC over 373 distinct states passed alongside the Alchemy signal checks.
 
-Reserve the last safe stream version for an emergency reconciliation flag. A proposal requires room for 104 events, covering the proposal, TTL, 100 steps, termination and that flag. At exhaustion a stream produced by these handlers is already pending reconciliation and rejects further appends, including resolution. StationVersion checks induction over command kinds, StationAbort covers exhausted streams, and all eight reducers preserve registration. The Alchemy suites, 21 station stories, boundary lint and Effect typecheck passed.
+Reserve the last safe stream version for an emergency reconciliation flag. A proposal requires room for 104 events, covering the proposal, TTL, 100 steps, termination and that flag. At exhaustion a stream produced by these handlers is already pending reconciliation and rejects further appends, including resolution. StationVersion checks induction over command kinds, StationAbort covers exhausted streams, and all eight reducers preserve registration. A refusal leaves the version and reconciliation state unchanged. At the penultimate version only a flag passing the other guards can append.
 
-The routing journal accepts a reservation only with room for two events. A hold or settlement needs one. JournalCapacity proves that each accepted command adds exactly one entry, refusals preserve the counts and the pending reservation retains a settlement slot through interference. This relies on atomic commits and a stream version equal to its event count. Seven backend stories, 43 Alchemy agreement paths, Z3 checks, TLC over 373 states, Effect typechecking and domain boundaries passed.
+The routing journal accepts a reservation only with room for two events. A hold or settlement needs one. JournalCapacity proves that each accepted command adds exactly one entry, refusals preserve the counts and the pending reservation retains a settlement slot through interference. This relies on atomic commits and a stream version equal to its event count.
 
-StreamVersion checks both installed Alchemy kernel implementations. It reads the context version, commit argument, event sequence expression and accepted version from the command path. Z3 compares them for every safe batch, including a singleton ending at the exact integer limit. Persistence, atomicity and delivery remain storage requirements. Four mutation controls per implementation, the signal and migration suites and strict model typechecking passed.
+StreamVersion checks both installed Alchemy kernel implementations. It reads the context version, commit argument, event sequence expression and accepted version from the command path. Z3 compares them for every safe batch, including a singleton ending at the exact integer limit. Persistence, atomicity and delivery remain storage requirements.
 
-PortRefinement checks the same JournalPort transition used by the actor against the compiled routing command guards and event replay. Every acceptance and refusal agrees on phase, stream position, revision, observation time and evidence. The proof covers arbitrary prior rows satisfying the journal invariant. Ten counterexample controls, 43 Alchemy agreement paths and strict model typechecking passed.
 
-FleetCapacityExceeded refuses a switch without room for its terminal event, a promotion on a full stream or a preference deadline beyond the safe integer range. The previous deadline calculation could throw while constructing a rejection. FleetCapacity checks all five command paths under the reachable epoch and stream invariant against the emitted decision handlers. Seven arithmetic mutations produced counterexamples. The build, domain stories, signal and migration proofs and domain boundary checks passed.
+FleetCapacityExceeded refuses a switch without room for its terminal event, a promotion on a full stream or a preference deadline beyond the safe integer range. The previous deadline calculation could throw while constructing a rejection. FleetCapacity checks all five command paths under the reachable epoch and stream invariant against the emitted decision handlers.
 
 Completion and promotion could change the fleet view in phases where the aggregate ignored those events. Initialization could also reset an assigned fleet. Both reducers now leave state unchanged in the wrong phase. The replay check matches both compiled tables against a common transition specification, including every projected field and both initial states. Mutation controls, backend-routing stories and the routing signal suite passed. This assumes ordered delivery of the same events to each reducer.
 
@@ -1064,9 +1144,7 @@ The routing checks require an accepted input for every command and full command 
 
 JournalProgress checks every revision against compiled command admission and replay. A new reservation keeps a settlement slot. Interference preserves its evidence and slot until a matching response settles it, including on provider failure. Settlement is permanent. Eventual settlement assumes atomic persistence and fair processing of matching responses. Five mutations produced counterexamples. TLC checked FairSettlement across 373 states and found a stuttering counterexample without fairness.
 
-The installed prover compared at most 256 paths per command, leaving 396 migration paths without an executable comparison. The verification process loads the command loop with the same ceiling used for symbolic paths. It rejects incomplete agreement, uncovered events and new opaque assumptions. All 843 station paths and 43 journal paths agreed. Each comparison uses a witness, alongside symbolic checks over the path conditions.
-
-StationRoom composes the emitted version guards and saga increments with the ramp invariant. Every accepted step leaves room for the remaining weight increases, a terminal event and an emergency flag without intervening writes. Any intervening append invalidates the expected version. Each guard passed seven mutation checks, including at the last admissible proposal. All 843 executable path comparisons passed.
+The installed prover compared at most 256 paths per command before the verification hook lifted that limit. The verification process loads the command loop with the same ceiling used for symbolic paths. It rejects incomplete agreement, uncovered events and new opaque assumptions. After integration, all 1,131 station paths and 43 journal paths agreed. Each comparison uses a witness, alongside symbolic checks over the path conditions.
 
 The verifier checks the seven proposal fields at the saga call and receiver. Across 23 activity sites, nine fixed names and fourteen weight templates produce 1,409 distinct names over the complete range of legal ramp steps. Strict progress excludes repeating a weight, and completion runs only at 100. Four conflicting or unstable naming mutations were rejected. Durable execution still relies on storage scoping each name to its saga run.
 
@@ -1108,17 +1186,17 @@ FleetChronology.smt2 exposed backdated switches, completion and failover and a d
 
 The compiled fleet checker follows early returns through all three phases. It checks the five command contracts, all 53 event and rejection field assignments, model registration and the aggregate and view variants. Mutation controls cover unavailable fields, changed types, wrong tags and dropped API or rejection entries.
 
-ViewPage.smt2 derives contiguous page bounds from the installed event log filter and slice. It checks target isolation through Kernel.history and replay at every sequence including the safe integer limit. The check follows both distribution and source through per-key grouping. This uses retained, command-produced event streams and standard ordered Effect traversal.
+ViewPage.smt2 derives contiguous page bounds from the installed event log filter and slice. It checks target isolation through Kernel.history and replay at every sequence including the safe integer limit. The check follows both distribution and source through per-key grouping. This uses retained, command-produced event streams and standard ordered Effect traversal. For ordered subsets of retained events, a short page behind the locked source version has either a skipped sequence or a missing tail. An empty page behind the head requires more history. Recovery depends on redelivery of missing rows.
 
-ViewBuffer.smt2 checks the installed single-source feed when a live row arrives before its history. It derives decimal order for stored in-memory sequences under nondecreasing host milliseconds from 0 through 999999999999999. A decreasing host clock admits the reverse order even at sequences one and two.
+ViewBuffer.smt2 checks the installed single-source feed when a live row arrives before its history. It derives decimal order for stored in-memory sequences under nondecreasing host milliseconds from 0 through 999999999999999. A decreasing host clock admits the reverse order even at sequences one and two. The checker matches feed initialization, per-source updates, page consumption and the write of the resulting counts in both installed entry points. For any single-source prefix within the in-memory event limit, held rows contribute only when released. A successful application removes one row, including when other held rows remain.
 
 Both FleetId and TrafficRouteId admitted isolated surrogates that fail during backfill encoding. The compiled Unicode filters now require nonempty scalar sequences. RoutingKey.smt2 checks the UTF-16 step including paired surrogates and both range boundaries. The journal and migration checks bind every identifier condition reported by Alchemy to the verified schema.
 
-Z3 found that backfill after a host clock rollback could present event two before event one. Fleet and station views now check the next source sequence before every reducer and rebuild at view generation one. ViewGap.smt2 proves that a gap cannot yield a new snapshot, even at the safe integer boundary. Resuming after a gap requires the host to redeliver the missing prefix in order.
+Z3 found that backfill after a host clock rollback could present event two before event one. Fleet and station views now check the next source sequence before every reducer and rebuild at view generation one. ViewGap.smt2 proves that a gap cannot yield a new snapshot, even at the safe integer boundary. Resuming after a gap requires the host to redeliver the missing prefix in order. For ordinary single-source command deliveries under the per-key lock, tentative batch steps remain private. A gap or newer generation after a valid prefix leaves the original snapshot and cursor visible. This checks snapshot publication, excluding side effects on other stores.
 
-StationSubmission.smt2 links station port admission, the compiled proposal decision and the journal step for one reserved action. A submitted proposal remains pending. A refusal can close only its own reservation. A lost acknowledgement after station acceptance cannot become a refusal or a success. External delivery and acknowledgement are independent inputs.
+StationSubmission.smt2 links station port admission, the compiled proposal decision and the journal step for one reserved action. A submitted proposal remains pending. A refusal can close only its own reservation. A lost acknowledgement after station acceptance cannot become a refusal or a success. External delivery and acknowledgement are independent inputs. Within the same journal, a delayed refusal can change only a matching pending revision and token with space to settle. Once retired, the receipt stays retired across intervening holds, reservations and settlements. Repeating a refusal has no further effect.
 
-ViewRead.smt2 checks generation reset, empty snapshots and atLeast polling against Alchemy source and distribution. For positive versions a successful pinned read includes the requested version of that stream. Unpinned reads may be stale. A minimum version is a lower bound and does not prevent a newer snapshot.
+ViewRead.smt2 checks generation reset, empty snapshots and atLeast polling against Alchemy source and distribution. For positive versions a successful pinned read includes the requested version of that stream. Unpinned reads may be stale. A minimum version is a lower bound and does not prevent a newer snapshot. For a fixed request and finite retry budget, the poll uses the original key and only succeeds on a matching checkpoint at or above the requested version. A stale attempt consumes one retry or ends in a consistency timeout. This assumes standard Effect retry and RunWait behavior, without a wall-clock guarantee.
 
 BackfillKeys checks source references, feed keys and scanner rows against the installed Alchemy source and distribution. Induction over the encoded first component recovers both fields and proves that a matching prefix belongs to that target. Removing the scanner prefix returns the complete encoded key. Scanner and feed namespaces are disjoint. UriBlocks supplies the component recovery and separator premises.
 
@@ -1128,7 +1206,9 @@ The installed source and distribution checks follow command event tags through s
 
 ActorSubmission joins the compiled solver and mailbox predicates to the station adapter, proposal command and shared journal at the same reservation position. An acknowledged submission and an acceptance with a lost acknowledgement both preserve pending evidence. A refusal can settle only the reserved revision and never records provider success. This checks one exchange without a competing writer. Build the engine and routing packages before running the migration proof.
 
-EndpointSubmission joins the compiled path lookup and station target comparison with actor dispatch, journal settlement and migration admission. The cloned binding map may associate distinct hops with equal provider and backend pairs. An accepted migration requires the actual incumbent at the prior endpoint and a different identity at the selected endpoint even when the reply is lost.
+EndpointSubmission checks the station port for arbitrary incoming assignments, including missing paths. ActorSubmission separately checks solver optimality and journal settlement. The cloned binding map may associate distinct hops with equal provider and backend pairs. An accepted migration requires the actual incumbent at the prior endpoint and a different identity at the selected endpoint even when the reply is lost.
+
+The actor and station use the same winning rank, path identifiers and network membership. BaselineRank recovers the first choice from the mixed-radix suffix. BaselineSubmission checks the endpoint at that index, including nonzero later digits, against the migration proposal. The missing-path witness belongs to the independent port check.
 
 BaselineSubmission instantiates the routing projection at the final path of the single demand accepted by the station adapter. Native find cannot miss the selected identifier at its own index. The station receives the original demand and chosen path, refuses an unbound destination and cannot accept the prior path again. Lost acknowledgements retain the reservation.
 
@@ -1247,3 +1327,7 @@ StationPrice joins the price guarantee to the actor objective, feasibility and b
 StationRank uses the actor rank operation and the routing decoder to recover a path index across arbitrary suffix products. The station proof consumes the proved index and rank equalities to check the selected score and replayed destination. This composition requires the rank and the path list to use the same frozen ordering and widths. Witnesses include a suffix beyond safe integer range, a nonzero index, a lost acknowledgement and a refused proposal.
 
 StationPrice now checks the funding, objective and weighted budget at every actor call, including lost replies and refusals where another settlement wins. Positive-probability savings force the expected cost below the cap. The same bounds apply to the chosen solver score and to the amount at the submitted decimal scale. These statements concern the original quoted action and do not constrain later provider price changes.
+`createOwnerStoreConfigLayer` builds its config record from entries, so later stage values replace earlier ones in place and every key, `__proto__` included, stays data.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

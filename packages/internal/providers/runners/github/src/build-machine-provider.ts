@@ -5,7 +5,7 @@ import {
 } from "./manifest.js";
 import {
 	type RunTrackingOptions,
-	trackDispatchedRun,
+	trackWorkflowRun,
 } from "./runner-provider.js";
 import {
 	BUILD_MACHINE_CATEGORY,
@@ -72,7 +72,7 @@ export function createGithubBuildMachineProvider(
 			}
 
 			const imageName = build.imageName ?? build.buildId;
-			await options.client.dispatchWorkflow({
+			const dispatched = await options.client.dispatchWorkflowRun({
 				workflow: build.workflow ?? workflow,
 				ref: build.ref ?? ref,
 				inputs: {
@@ -81,9 +81,9 @@ export function createGithubBuildMachineProvider(
 					image: imageName,
 				},
 			});
-			const run = await trackDispatchedRun(
+			const run = await trackWorkflowRun(
 				options.client,
-				build.workflow ?? workflow,
+				dispatched,
 				options.tracking,
 			);
 			if (run.conclusion !== "success") {
@@ -91,7 +91,10 @@ export function createGithubBuildMachineProvider(
 					`runner-github: build run ${run.id} concluded ${run.conclusion ?? "unknown"} — no image published`,
 				);
 			}
-			const digest = await options.client.latestContainerDigest(imageName);
+			const digest = await options.client.containerDigestForRun(
+				imageName,
+				dispatched,
+			);
 			creditBudget.remainingUnits -= estimatedUnits;
 			return {
 				mediaType: OCI_IMAGE_MANIFEST_MEDIA_TYPE,

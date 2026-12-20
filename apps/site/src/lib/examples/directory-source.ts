@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { collectUnique } from "@hobo/core/collect-unique";
 import { parseAppDirectory } from "../../_generated/cue/data_models/parse.js";
 import type {
 	AppListing,
@@ -32,7 +33,62 @@ const browser = {
 	persistent: false,
 } as const;
 
-const listings: readonly Omit<AppListing, "recipes">[] = [
+const trial = {
+	...browser,
+	revision: "3bf31f2e871c50e974499bd2351035111b5267e7",
+} as const;
+const trialCheck = {
+	...checked,
+	revision: "3bf31f2e871c50e974499bd2351035111b5267e7",
+	checked: "2026-12-16",
+} as const;
+
+type Listing = Omit<AppListing, "recipes" | "firstRun"> &
+	Required<Pick<AppListing, "firstRun">>;
+
+const listings: readonly Listing[] = [
+	{
+		id: "nod",
+		title: "Nod",
+		job: "Draft a message",
+		mode: "self-host",
+		outcome:
+			"Ask your personal assistant to draft a text, then change one detail without repeating yourself.",
+		repository: "n8n-io/nod",
+		revision: "3ff582d06657b438ef8c2ad2f496290e8f0e4fc5",
+		prerequisite:
+			"You’ll need a private Linux computer and an AI model. A local model uses your computer’s resources. A model provider may charge for replies.",
+		custody:
+			"Your computer stores your chats. A model you connect can receive your messages and files. Anyone who manages the computer may also have access.",
+		persistent: true,
+		steps: [
+			"Check the computer and model requirements in the upstream documentation.",
+			"Review the app’s permissions before you run it. Keep your sign-in token private.",
+			"Once you have Nod running, skip email and calendar connections for your first conversation.",
+		],
+		firstRun: {
+			firstTask:
+				"Ask “Draft a text saying I’m ten minutes late to the library. Ask my friend to wait inside. Don’t send it.” Then say “Make that fifteen minutes.” Check that the library and the request to wait are still there.",
+			details: [
+				{
+					title: "Sign-in and generated settings",
+					text: "For HoBo’s local edition, choose a host and connect your owner store. The setup creates the sign-in token, database password and encryption key in that store. Enter the access token in Nod itself, then finish model setup there.",
+				},
+				{
+					title: "Sharing and permissions",
+					text: "Review Settings → Privacy & data in Nod before sharing anything personal. Optional app connections can pass requests and results through n8n and Composio. Disconnect unused apps and revoke access with the provider.",
+				},
+				{
+					title: "Model costs and privacy",
+					text: "Local replies can take several minutes. Before using an external model, check its price, quota, region and data policy. The model and any separate action checker may read your conversation.",
+				},
+				{
+					title: "Storage and access",
+					text: "Nod saves chats, files and browser sessions. Closing the tab leaves the app running. It pauses when the host computer sleeps. Save what you need before removing storage. Deleting a file cannot recall copies sent elsewhere.",
+				},
+			],
+		},
+	},
 	{
 		...browser,
 		id: "todo-api",
@@ -41,6 +97,9 @@ const listings: readonly Omit<AppListing, "recipes">[] = [
 		outcome: "Make a list and check off a task.",
 		custody: "Tasks stay in this tab. Reset or reload to clear them.",
 		steps: ["Type a task and press Enter.", "Check the box next to the task."],
+		firstRun: {
+			firstTask: "Open an empty list, add “Pack a picnic” and check it off.",
+		},
 		check: {
 			...checked,
 			app: "todo-api",
@@ -56,6 +115,9 @@ const listings: readonly Omit<AppListing, "recipes">[] = [
 		outcome: "See a welcome message with your name.",
 		custody: "Your name stays in this tab. Reset or reload to clear it.",
 		steps: ["Enter a name and press Enter to see the greeting."],
+		firstRun: {
+			firstTask: "Type “Bo” and check that the greeting includes your name.",
+		},
 		check: {
 			...checked,
 			app: "hello-world",
@@ -64,23 +126,73 @@ const listings: readonly Omit<AppListing, "recipes">[] = [
 		},
 	},
 	{
-		id: "nod",
-		title: "Nod",
-		job: "Get personal assistance",
-		mode: "self-host",
-		outcome: "Run a personal assistant on your own server.",
-		repository: "n8n-io/nod",
-		revision: "3ff582d06657b438ef8c2ad2f496290e8f0e4fc5",
-		prerequisite:
-			"A dedicated Linux server with Docker, storage and model access. Server and model charges may apply.",
+		...trial,
+		id: "quick-notes",
+		title: "Quick notes",
+		job: "Collect ideas",
+		outcome:
+			"Jot down ideas, search your notes and remove the ones you’re done with.",
 		custody:
-			"You manage the server and its backups. Your chosen model provider may receive prompts.",
-		persistent: true,
+			"Notes stay in this tab. Copy any you want to keep before you reset or reload.",
 		steps: [
-			"Check the server requirements in the Nod installation guide.",
-			"Review model access and monthly costs.",
-			"Choose a backup location and verify a restore before use.",
+			"Type a short note and press Enter. Repeat to add another.",
+			"Search for a word to narrow the list. Use Remove next to a note to delete it.",
 		],
+		firstRun: {
+			firstTask:
+				"Add “Blue paint” and “Green tiles”. Search for “tiles”, remove that note and clear the search. You should still see “Blue paint”.",
+		},
+		check: {
+			...trialCheck,
+			app: "quick-notes",
+			digest:
+				"sha256:7347b099cf0623e0baf43e739d01ffd72eac6a7999d3cc5961a76e8d6ce72309",
+		},
+	},
+	{
+		...trial,
+		id: "tally",
+		title: "Tally counter",
+		job: "Count items",
+		outcome: "Keep a running total, correct a miscount and start over.",
+		custody: "The total stays in this tab. Reset or reload to clear it.",
+		steps: [
+			"Choose Add one for each item. Use Subtract one to undo an extra count.",
+			"Choose Clear total to start a new count.",
+		],
+		firstRun: {
+			firstTask:
+				"Count three boxes. Subtract one and check that the total is two.",
+		},
+		check: {
+			...trialCheck,
+			app: "tally",
+			digest:
+				"sha256:3d829875effdf87fde9a024e88d8118df1acd8a60d03e75e91f555a82aa7d1f5",
+		},
+	},
+	{
+		...trial,
+		id: "waitlist",
+		title: "Waitlist",
+		job: "Manage a line",
+		outcome: "Queue people in arrival order and see whose turn it is.",
+		custody:
+			"Names stay in this tab. Reset or reload to clear the line. The app doesn’t contact anyone.",
+		steps: [
+			"Type a nickname and press Enter for each person who joins.",
+			"Choose Call next to move the first person out of the line and show their name.",
+		],
+		firstRun: {
+			firstTask:
+				"Add “Ira” and then “Jo”. Call next. Ira should be up now and Jo should be the only person waiting.",
+		},
+		check: {
+			...trialCheck,
+			app: "waitlist",
+			digest:
+				"sha256:a7925f7db715eb85ea59655d336005160128fef7741b81391bf79f02bea3b151",
+		},
 	},
 ];
 
@@ -113,9 +225,14 @@ function supportedCheck(
 
 export function directoryFor(examples: readonly ExampleCatalogEntry[]) {
 	const apps: AppListing[] = [];
-	const byId = new Map(examples.map((example) => [example.id, example]));
-	if (byId.size !== examples.length)
+	const collected = collectUnique(
+		examples,
+		(example) => example.id,
+		() => false,
+	);
+	if (collected.kind !== "ok")
 		throw new TypeError("examples.id must be unique");
+	const byId = collected.entries;
 	for (const { check, ...app } of listings) {
 		const example = byId.get(app.id);
 		if (app.mode === "browser" && !example) continue;
@@ -135,7 +252,7 @@ export function directoryFor(examples: readonly ExampleCatalogEntry[]) {
 }
 
 export async function appDirectory() {
-	const examples = await loadExamplesCatalog();
+	const examples = await loadExamplesCatalog(undefined, "directory");
 	return {
 		directory: directoryFor(examples),
 		examples,

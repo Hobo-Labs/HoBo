@@ -1,7 +1,9 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { create, fromJsonString } from "@bufbuild/protobuf";
+import type { CredentialResolver } from "@hobo/cd-core";
 import type { ParsedPipeline } from "@hobo/ci-core/execution";
 import { parse } from "yaml";
+import { checkAdoLiveTarget } from "./_generated/cue/project/parse.js";
 import {
 	AdoLiveResultSchema,
 	type AdoLiveTarget,
@@ -15,7 +17,33 @@ import {
 	AdoYamlSchema,
 	type AdoYamlStep,
 } from "./_generated/project_pb.js";
-import { type ParsedAdoProject, parseEnvironmentName } from "./project.js";
+import type { ParsedAdoProject } from "./project.js";
+
+export const ADO_LIVE_CREDENTIAL_SCOPE = "ci.ado.live";
+const COMPACT_JWS = /^eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+
+export function adoAuthorizationHeader(token: string): string {
+	return COMPACT_JWS.test(token)
+		? `Bearer ${token}`
+		: `Basic ${Buffer.from(`:${token}`).toString("base64")}`;
+}
+async function resolveAdoToken(
+	credentials: CredentialResolver | undefined,
+	ref: string,
+): Promise<string> {
+	const unavailable = () =>
+		new Error(`live Azure authentication is not configured: ${ref}`);
+	if (!credentials) throw unavailable();
+	let token: string | undefined;
+	try {
+		token = (await credentials.resolve(ref, ADO_LIVE_CREDENTIAL_SCOPE)).token;
+	} catch {
+		throw unavailable();
+	}
+	if (!token || /[\r\n\0]/.test(token) || token.length > 16384)
+		throw unavailable();
+	return token;
+}
 
 declare const parsedLiveTarget: unique symbol;
 export type ParsedAdoLiveTarget = AdoLiveTarget & {
@@ -24,6 +52,7 @@ export type ParsedAdoLiveTarget = AdoLiveTarget & {
 export function parseAdoLiveTarget(json: string): ParsedAdoLiveTarget {
 	const target = fromJsonString(AdoLiveTargetSchema, json);
 	if (
+		!checkAdoLiveTarget(JSON.parse(json)).ok ||
 		!/^https:\/\/dev\.azure\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,99}\/?$/.test(
 			target.organizationUrl,
 		) ||
@@ -39,12 +68,10 @@ export function parseAdoLiveTarget(json: string): ParsedAdoLiveTarget {
 				(part) => !part || part.startsWith(".") || part.endsWith(".lock"),
 			) ||
 		!/^[a-f0-9]{40}$/.test(target.sourceVersion) ||
-		!["pat", "bearer"].includes(target.authentication) ||
 		target.timeoutSeconds < 1 ||
 		target.timeoutSeconds > 3600
 	)
 		throw new Error("invalid live Azure pipeline verification target");
-	parseEnvironmentName(target.tokenEnv);
 	target.organizationUrl = target.organizationUrl.replace(/\/$/, "");
 	// SAFETY: strict protobuf parsing and all endpoint, identity and deadline constraints establish this immutable target.
 	return Object.freeze(target) as ParsedAdoLiveTarget;
@@ -130,32 +157,19 @@ export async function verifyLiveAdoPipeline(
 	project: ParsedAdoProject,
 	pipeline: ParsedPipeline,
 	options: {
-		hostEnvironment?: NodeJS.ProcessEnv;
+		credentials?: CredentialResolver;
 		fetch?: typeof fetch;
 		signal?: AbortSignal;
 		pollMilliseconds?: number;
+		cancelMilliseconds?: number;
 	} = {},
 ) {
 	if (!project.verifyArtifacts)
 		throw new Error("live acceptance requires verifyArtifacts=true");
-	const host = options.hostEnvironment ?? process.env;
-	const token = Object.hasOwn(host, target.tokenEnv)
-		? host[target.tokenEnv]
-		: undefined;
-	if (
-		!token ||
-		token === `$(${target.tokenEnv})` ||
-		/[\r\n\0]/.test(token) ||
-		token.length > 16384
-	)
-		throw new Error(
-			`live Azure authentication is not configured: ${target.tokenEnv}`,
-		);
+	const authorization = adoAuthorizationHeader(
+		await resolveAdoToken(options.credentials, target.credentialRef),
+	);
 	const requestFetch = options.fetch ?? fetch;
-	const authorization =
-		target.authentication === "pat"
-			? `Basic ${Buffer.from(`:${token}`).toString("base64")}`
-			: `Bearer ${token}`;
 	const base = target.organizationUrl;
 	const projectBase = `${base}/${encodeURIComponent(target.project)}`;
 	const requestedPolling = options.pollMilliseconds ?? 1000;
@@ -403,7 +417,9 @@ export async function verifyLiveAdoPipeline(
 		});
 	} catch (error) {
 		if (runId && !completed) {
-			const cancellation = AbortSignal.timeout(15000);
+			const cancellation = AbortSignal.timeout(
+				options.cancelMilliseconds ?? 15000,
+			);
 			try {
 				await request(
 					api(`build/builds/${runId}`),

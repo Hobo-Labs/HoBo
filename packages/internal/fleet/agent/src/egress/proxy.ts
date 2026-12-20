@@ -10,6 +10,7 @@ import { request as httpsRequest } from "node:https";
 import { type AddressInfo, isIPv4, isIPv6, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import { connect as tlsConnect } from "node:tls";
+import { guardLoopbackProxyRequests } from "@hobo/core/loopback";
 import type { EgressProxyFactory, FleetLog } from "@hobo/fleet-core";
 import {
 	normaliseHost,
@@ -48,6 +49,16 @@ const HOP_HEADERS = new Set([
 	"transfer-encoding",
 	"upgrade",
 ]);
+
+function forwardableHeaders(
+	headers: IncomingMessage["headers"],
+): OutgoingHttpHeaders {
+	return Object.fromEntries(
+		Object.entries(headers).filter(
+			([name, value]) => !HOP_HEADERS.has(name) && value !== undefined,
+		),
+	);
+}
 
 export function createEgressProxyFactoryWith(
 	options: Readonly<{
@@ -96,10 +107,12 @@ export function createEgressProxyFactoryWith(
 				socket.once("close", () => sockets.delete(socket));
 			};
 
-			const server = createServer((req, res) => {
-				track(req.socket);
-				void forward(req, res, vet, refuse, options.deps, track);
-			});
+			const server = createServer(
+				guardLoopbackProxyRequests((req, res) => {
+					track(req.socket);
+					void forward(req, res, vet, refuse, options.deps, track);
+				}),
+			);
 			Object.assign(server, { httpAllowHalfOpen: true });
 			server.on("connection", track);
 			server.on(
@@ -207,11 +220,11 @@ async function forward(
 		return;
 	}
 	const port = target.port === "" ? (secure ? 443 : 80) : Number(target.port);
-	const headers: OutgoingHttpHeaders = {};
-	for (const [name, value] of Object.entries(req.headers))
-		if (!HOP_HEADERS.has(name) && value !== undefined) headers[name] = value;
-	headers.host = target.host;
-	headers.connection = "close";
+	const headers: OutgoingHttpHeaders = {
+		...forwardableHeaders(req.headers),
+		host: target.host,
+		connection: "close",
+	};
 	const createConnection = () => {
 		const raw = deps.connect(verdict.address, port);
 		track(raw);
@@ -232,11 +245,10 @@ async function forward(
 			createConnection,
 		},
 		(answer) => {
-			const forwarded: OutgoingHttpHeaders = {};
-			for (const [name, value] of Object.entries(answer.headers))
-				if (!HOP_HEADERS.has(name) && value !== undefined)
-					forwarded[name] = value;
-			res.writeHead(answer.statusCode ?? 502, forwarded);
+			res.writeHead(
+				answer.statusCode ?? 502,
+				forwardableHeaders(answer.headers),
+			);
 			answer.pipe(res);
 		},
 	);

@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	ALWAYS_PROTECTED_PATHS,
@@ -8,9 +9,9 @@ import {
 	parseAgentConfig,
 } from "../src/config.js";
 
-const fixtures = join(
-	import.meta.dirname,
-	"../../../../ci/agent/data-models/fixtures",
+const fixtures = repoPath(
+	import.meta.url,
+	"packages/internal/ci/agent/data-models/fixtures",
 );
 const configs = (kind: "valid" | "invalid") =>
 	readdirSync(join(fixtures, kind))
@@ -51,7 +52,7 @@ describe("agent configuration", () => {
 		const config = parseAgentConfig(
 			JSON.stringify({
 				mode: "observe",
-				engines: [{ id: "m", kind: "anthropic", model: "claude-sonnet-4-5" }],
+				engines: [{ id: "m", kind: "anthropic", model: "claude-sonnet-5-5" }],
 			}),
 		);
 		const { queue, resolution, budget } = agentPolicies(config);

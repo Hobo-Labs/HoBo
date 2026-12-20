@@ -148,6 +148,37 @@ validated against the schema the OpenAPI document declares for its path and
 status. Envelope and view shapes are constrained in
 `packages/internal/ui/control-api/data-models/control_api.{proto,cue}` (`Cd*`).
 
+## Preview an agent release proposal
+
+Register `ReleaseActionPorts.proposals` on the trusted CD host and expose
+only the action service's `preview` method to the read client. Authenticate
+the caller and delegation chain on the host. Use `mayRead` for current
+subject and destination grants. Use `snapshot` to join the immutable
+release, live capability probes and target inventory with the release
+projection's observed state, pending approvals and at most 16 recent
+promotion digests. Set `observed.revision` to the current predecessor ID
+in the same namespace as the plan. Evidence must come from the existing
+release authority for that exact plan and assignment. Keep provider
+credentials, policy evaluators and raw inventory on the host.
+
+Pass a strict v1 `propose` draft naming the release digest, expected
+version, app, target digest, reason and a request key. Preview checks
+the frozen plan and evidence without claiming a journal operation. It
+returns sanitized desired and observed exposure, evidence, generation,
+destination, policy, predecessor and source identities plus a single
+bound command. Use the returned command unchanged through the existing
+governed `POST /v1/cd/actions/propose` operation. An accepted proposal
+only requests review. Approval, execution and recovery keep their
+separate permissions. No write method is added to the GET control API.
+
+Observations must be less than 60 seconds old and have a known exposure
+unit and denominator. This path accepts verified content digests with
+identical-byte assurance. Hold provider-only revisions for operator
+review. Refresh a stale preview after any change to the target,
+predecessor, policy, approvals, generation or verification. An absent
+proposal reader blocks agent proposals. Ordinary reconciliation and
+non-agent clients without this reader retain the existing command path.
+
 ## Typed failures (`SERVICE_FAILURES`)
 
 | Code | HTTP | Meaning |
@@ -221,3 +252,8 @@ node, and a journaled fan-out to track the resulting promotions. List the
 selected Camps and their current Sets through `GET /v1/cd/pipelines/{name}`
 and inspect fan-out progress with `hobo deploy fanout show --pipeline <name>
 --node <node>`. The pipeline API route test covers a placement-selected fleet.
+
+Release, plan, and operation reads surface journaled rejection, withdrawal, or
+pending approval in the existing reason list. A closed window is a conflict.
+When the view has no applicable health sample or other blocking reason, it
+reports insufficient evidence.

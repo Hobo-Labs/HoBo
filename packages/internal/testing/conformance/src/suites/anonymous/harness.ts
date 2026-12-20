@@ -5,6 +5,7 @@ import {
 	isJsonString,
 	type JsonObject,
 	type JsonValue,
+	messageOf,
 } from "../../json.js";
 import {
 	ANONYMOUS_CONFORMANCE_SCHEMA,
@@ -176,18 +177,18 @@ export function aggregateChecks(
 		);
 	}
 
-	const checks: CaseOutcomeBag = {};
-	for (const check of [...declaredChecks].sort()) {
-		checks[check] = folded.get(check) ?? "unknown";
-	}
+	const declared = new Set(declaredChecks);
+	const checks: Array<[string, AnonymousCaseOutcome]> = [...declared]
+		.sort()
+		.map((check) => [check, folded.get(check) ?? "unknown"]);
 	for (const [check, outcome] of [...folded.entries()].sort(([a], [b]) =>
 		a.localeCompare(b),
 	)) {
-		if (!(check in checks)) {
-			checks[check] = outcome;
+		if (!declared.has(check)) {
+			checks.push([check, outcome]);
 		}
 	}
-	return checks;
+	return Object.fromEntries(checks);
 }
 
 export function worst(
@@ -195,10 +196,6 @@ export function worst(
 	right: AnonymousCaseOutcome,
 ): AnonymousCaseOutcome {
 	return OUTCOME_SEVERITY[left] >= OUTCOME_SEVERITY[right] ? left : right;
-}
-
-function messageOf<T>(error: T): string {
-	return error instanceof Error ? error.message : String(error);
 }
 
 export function requireRecord<T>(
@@ -299,17 +296,4 @@ export function optionalMember<TValue, T extends string>(
 	return value === undefined
 		? undefined
 		: requireMember(value, caseId, field, allowed);
-}
-
-export function requireTextArray<T>(
-	value: T,
-	caseId: string,
-	field: string,
-): readonly string[] {
-	if (!Array.isArray(value)) {
-		throw new AnonymousConformanceError(caseId, `${field} must be an array`);
-	}
-	return value.map((entry, index) =>
-		requireText(entry, caseId, `${field}[${index}]`),
-	);
 }

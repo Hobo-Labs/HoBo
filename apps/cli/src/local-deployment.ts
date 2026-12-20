@@ -22,10 +22,16 @@ import {
 } from "./_generated/composition_pb.js";
 import { isJsonObject, isJsonString } from "./json.js";
 import {
+	handLocalControlToken,
+	LOCAL_DEPLOYMENT_WORKER_STDIO,
+} from "./local-control-token.js";
+import {
 	fingerprintLocalDeployment,
+	isLocalDeploymentFingerprint,
 	materializeLocalDeploymentSnapshot,
 } from "./local-deployment-fingerprint.js";
 import { acquireLocalDeploymentLock } from "./local-deployment-lock.js";
+import { outputSelectionRefusal } from "./static-site.js";
 import { typescriptLoaderFile } from "./typescript-loader-file.js";
 
 const RECEIPT_FILE = "local-deployment.json";
@@ -75,8 +81,13 @@ export async function readLocalDeployment(
 
 async function controlRequest(
 	receipt: LocalDeploymentReceipt,
-	shutdown = false,
+	options: {
+		readonly shutdown?: boolean;
+		readonly replacing?: boolean;
+		readonly localContainerDigest?: string;
+	} = {},
 ): Promise<void> {
+	const { shutdown, localContainerDigest } = options;
 	const token = await readFile(
 		join(directory(receipt.projectDir), TOKEN_FILE),
 		"utf8",
@@ -85,9 +96,16 @@ async function controlRequest(
 		`${receipt.controlUrl}${shutdown ? "/shutdown" : ""}`,
 		{
 			method: shutdown ? "POST" : "GET",
-			headers: { authorization: `Bearer ${token}` },
+			headers: {
+				authorization: `Bearer ${token}`,
+				...(localContainerDigest && {
+					"x-hobo-local-container-digest": localContainerDigest,
+				}),
+			},
 			redirect: "error",
-			signal: AbortSignal.timeout(15_000),
+			signal: AbortSignal.timeout(
+				shutdown && receipt.componentHost === "oci" ? 90_000 : 15_000,
+			),
 		},
 	);
 	if (!response.ok)
@@ -104,6 +122,14 @@ async function controlRequest(
 	)
 		throw new Error(
 			"Local deployment control identity did not match its receipt",
+		);
+	if (
+		!shutdown &&
+		!options.replacing &&
+		body.localContainerDigest !== localContainerDigest
+	)
+		throw new Error(
+			"Local container deployment changed. Run hobo down before changing targets.",
 		);
 }
 
@@ -162,10 +188,35 @@ export async function startLocalDeployment(
 		"$typeName" | "$unknown" | "leaseId" | "contentFingerprint"
 	> & {
 		readonly expectedContentFingerprint?: string;
+		readonly staticSite?: boolean;
 		readonly expectedLeaseId?: string | null;
+		readonly localContainerDigest?: string;
+		readonly localContainerSecrets?: Record<string, string>;
 	},
 ): Promise<{ receipt: LocalDeploymentReceipt; reused: boolean }> {
-	const { expectedContentFingerprint, expectedLeaseId, ...launch } = input;
+	const {
+		expectedContentFingerprint,
+		expectedLeaseId,
+		staticSite,
+		localContainerDigest,
+		localContainerSecrets,
+		...launch
+	} = input;
+	if (
+		localContainerDigest !== undefined ||
+		localContainerSecrets !== undefined
+	) {
+		if (
+			localContainerDigest === undefined ||
+			!isLocalDeploymentFingerprint(localContainerDigest) ||
+			launch.componentHost !== "oci" ||
+			!expectedContentFingerprint ||
+			!localContainerSecrets
+		)
+			throw new Error("Invalid local container deployment approval");
+	}
+	const approval =
+		localContainerDigest === undefined ? {} : { localContainerDigest };
 	const projectDir = resolve(launch.projectDir);
 	const hoboHome = resolve(launch.hoboHome);
 	const dir = directory(projectDir);
@@ -198,7 +249,12 @@ export async function startLocalDeployment(
 		if (existing) {
 			let healthy = false;
 			try {
-				await controlRequest(existing);
+				await controlRequest(
+					existing,
+					existing.contentFingerprint === contentFingerprint
+						? approval
+						: { replacing: true },
+				);
 				healthy = true;
 			} catch (error) {
 				if (processAlive(existing.pid)) throw error;
@@ -238,7 +294,7 @@ export async function startLocalDeployment(
 					throw new Error(
 						"Local project inputs changed before worker replacement",
 					);
-				await controlRequest(existing, true);
+				await controlRequest(existing, { shutdown: true });
 			}
 		}
 		const token = randomBytes(32).toString("base64url");
@@ -256,11 +312,11 @@ export async function startLocalDeployment(
 		const child = fork(worker, [], {
 			cwd: executionProjectDir,
 			detached: true,
-			stdio: ["ignore", "ignore", "ignore", "ipc"],
+			stdio: LOCAL_DEPLOYMENT_WORKER_STDIO,
 			execArgv: ["--import", typescriptLoaderFile()],
-			env: { ...process.env, HOBO_LOCAL_CONTROL_TOKEN: token },
 		});
 		try {
+			handLocalControlToken(child, token);
 			const receipt = await new Promise<LocalDeploymentReceipt>(
 				(resolveReady, reject) => {
 					const timer = setTimeout(
@@ -270,7 +326,7 @@ export async function startLocalDeployment(
 									"Local deployment did not become ready before the startup deadline",
 								),
 							),
-						120_000,
+						localContainerDigest ? 360_000 : 120_000,
 					);
 					const finish = () => clearTimeout(timer);
 					child.once("error", (error) => {
@@ -322,6 +378,9 @@ export async function startLocalDeployment(
 					child.send({
 						type: "start",
 						launch: toJson(LocalDeploymentLaunchSchema, config),
+						...approval,
+						staticSite,
+						localContainerSecrets,
 					});
 				},
 			);
@@ -331,7 +390,7 @@ export async function startLocalDeployment(
 				JSON.stringify(toJson(LocalDeploymentReceiptSchema, receipt)),
 			);
 			await recordLocalDeployment(receipt, "deployment.LocalStarted", "up");
-			await controlRequest(receipt);
+			await controlRequest(receipt, approval);
 			child.send({ type: "committed" });
 			child.disconnect();
 			child.unref();
@@ -352,7 +411,7 @@ export async function stopLocalDeploymentLease(
 	const current = await readLocalDeployment(projectDir);
 	if (!current || current.leaseId !== leaseId) return;
 	try {
-		await controlRequest(current, true);
+		await controlRequest(current, { shutdown: true });
 	} catch (error) {
 		if (processAlive(current.pid)) throw error;
 		await clearLocalDeployment(current, "process-exited");
@@ -367,6 +426,8 @@ export function createLocalDeploymentDownCommand(
 		implemented: true,
 		async run(input) {
 			const projectDir = input.context.projectDir ?? input.context.cwd;
+			const selection = outputSelectionRefusal(input.context.cwd, projectDir);
+			if (selection) return selection;
 			const receipt = await readLocalDeployment(projectDir);
 			const deploymentId = deploymentIdFor(projectDir);
 			const recorded = hasHostingCustody(

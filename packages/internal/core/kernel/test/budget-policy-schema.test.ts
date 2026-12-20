@@ -1,19 +1,8 @@
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { JsonValue } from "../src/json.js";
 import { parseBudgetPolicy } from "../src/ports/budget-policy.js";
+import { vetRecord } from "./cue-vet.js";
 
-const cue = process.env.HOBO_CUE_BIN || "cue";
-const schema = fileURLToPath(
-	new URL("../data-models/budget_policy.cue", import.meta.url),
-);
-const directory = mkdtempSync(join(tmpdir(), "hobo-budget-policy-cue-"));
-afterAll(() => rmSync(directory, { recursive: true, force: true }));
-let sequence = 0;
 const base = {
 	schemaVersion: "hobo.budget-policy/v1",
 	tenantId: "team",
@@ -28,17 +17,7 @@ const base = {
 	periodKind: "manual",
 };
 function check(document: JsonValue) {
-	const path = join(directory, `${++sequence}.json`);
-	writeFileSync(path, JSON.stringify(document));
-	return spawnSync(
-		cue,
-		["vet", "-c", "-d", "#BudgetPolicyRecord", schema, path],
-		{
-			encoding: "utf8",
-			timeout: 10_000,
-			stdio: ["ignore", "pipe", "pipe"],
-		},
-	);
+	return vetRecord("budget_policy.cue", "#BudgetPolicyRecord", document);
 }
 describe("actual shared budget policy CUE contract", () => {
 	it("rejects unpaired surrogates in identities and targets", () => {

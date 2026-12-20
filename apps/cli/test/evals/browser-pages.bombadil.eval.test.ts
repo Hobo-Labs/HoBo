@@ -11,8 +11,9 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-
+import { PathEscapeError, resolveInside } from "@hobo/core/contained-path";
 import { renderSecretCaptureHtml } from "@hobo/mcp";
+import { repoPath } from "@hobo/repo-root";
 import { chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -34,7 +35,7 @@ import { createInfisicalCaptureConnector } from "../../src/mcp-secret-capture.js
 const here = path.dirname(fileURLToPath(import.meta.url));
 const packageDir = path.resolve(here, "../..");
 const specs = path.join(packageDir, "test/bombadil");
-const site = path.resolve(packageDir, "../site/public");
+const site = repoPath(import.meta.url, "apps/site/public");
 const bombadilCli = path.join(
 	packageDir,
 	"node_modules/@antithesishq/bombadil/bin/bombadil.js",
@@ -152,7 +153,7 @@ async function exploreOnce(url: string, spec: string) {
 			said += chunk.toString();
 		});
 		const code = await new Promise<number | null>((resolve) =>
-			child.once("exit", resolve),
+			child.once("close", resolve),
 		);
 		const violated = [...said.matchAll(/^(\w+) was violated:\n(.*)$/gmu)].map(
 			(match) => ({ property: match[1] ?? "", why: match[2] ?? "" }),
@@ -163,21 +164,60 @@ async function exploreOnce(url: string, spec: string) {
 	}
 }
 
-/**
- * Bombadil explores `url` against `spec`. A run its browser driver could not
- * finish (it says "driver error", e.g. a screenshot the starved browser never
- * took) and that found no violation is run once more: that is the browser,
- * not the page; up to three runs in all. A violation is never retried.
- */
+function interrupted(run: Awaited<ReturnType<typeof exploreOnce>>) {
+	return (
+		run.violated.length === 0 &&
+		(/driver error/u.test(run.said) ||
+			(run.code === 1 &&
+				run.said.trim() ===
+					"Error: timed out waiting for response for Page.getFrameTree"))
+	);
+}
+
+it("distinguishes an interrupted frame query from a page violation", () => {
+	const timeout = {
+		code: 1,
+		said: "Error: timed out waiting for response for Page.getFrameTree\n",
+		violated: [],
+	};
+	expect(interrupted(timeout)).toBe(true);
+	expect(interrupted({ ...timeout, code: 0 })).toBe(false);
+	expect(interrupted({ ...timeout, code: null })).toBe(false);
+	expect(
+		interrupted({
+			...timeout,
+			said: "Error: timed out waiting for response for Page.navigate",
+		}),
+	).toBe(false);
+	expect(
+		interrupted({ ...timeout, said: `${timeout.said}unexpected failure` }),
+	).toBe(false);
+	expect(
+		interrupted({
+			...timeout,
+			violated: [{ property: "safe", why: "exposed" }],
+		}),
+	).toBe(false);
+});
+
 async function explore(url: string, spec: string) {
 	let run = await exploreOnce(url, spec);
-	for (
-		let again = 1;
-		again < 3 && run.violated.length === 0 && /driver error/u.test(run.said);
-		again += 1
-	)
+	for (let again = 1; again < 3 && interrupted(run); again += 1)
 		run = await exploreOnce(url, spec);
 	return run;
+}
+
+function sitePage(pathname: string): string | undefined {
+	const directory = pathname.replace(/^\/+|\/+$/gu, "");
+	try {
+		return resolveInside(
+			site,
+			directory === "" ? "index.html" : `${directory}/index.html`,
+		);
+	} catch (error) {
+		if (error instanceof PathEscapeError) return undefined;
+		throw error;
+	}
 }
 
 /** A static server for `site/public`, with one route that may be overridden. */
@@ -187,8 +227,8 @@ async function serve(routes: Map<string, string>) {
 		const body =
 			routes.get(url.pathname) ??
 			(() => {
-				const file = path.join(site, url.pathname, "index.html");
-				return file.startsWith(site) && existsSync(file)
+				const file = sitePage(url.pathname);
+				return file !== undefined && existsSync(file)
 					? readFileSync(file, "utf8")
 					: undefined;
 			})();

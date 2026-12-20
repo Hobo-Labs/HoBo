@@ -22,11 +22,11 @@ package core
 	// both; an empty pair is refused at the parse boundary.
 	product_id:      string
 	connectivity_id: string
-	if product_id == "" {
-		connectivity_id: !=""
+	if product_id !~ #"[^\x09-\x0D\p{Z}\x{FEFF}]"# {
+		connectivity_id: =~#"[^\x09-\x0D\p{Z}\x{FEFF}]"#
 	}
-	if connectivity_id == "" {
-		product_id: !=""
+	if connectivity_id !~ #"[^\x09-\x0D\p{Z}\x{FEFF}]"# {
+		product_id: =~#"[^\x09-\x0D\p{Z}\x{FEFF}]"#
 	}
 
 	// Non-sensitive configuration only, JSON-encoded values under keys sorted

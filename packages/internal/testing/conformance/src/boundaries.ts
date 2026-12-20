@@ -246,6 +246,8 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"apps/mcp",
 	"packages/internal/training/pipeline",
 	"packages/internal/ui/control-api",
+	"packages/internal/ui/widgets",
+	"apps/claude-app",
 	"packages/internal/core/management",
 	"packages/internal/observability/replay",
 	"packages/internal/core/stations",
@@ -470,6 +472,32 @@ const DATABASE_DRIVER_MODULES = new Set([
 	"mysql2",
 ]);
 
+const PROVIDER_SDK_NAMES = new Set([
+	"alchemy",
+	"aws-sdk",
+	"cloudflare",
+	"@vercel/sdk",
+	"@kubernetes/client-node",
+]);
+
+const PROVIDER_SDK_SCOPES = new Set([
+	"@alchemy.run",
+	"@aws-sdk",
+	"@azure",
+	"@google-cloud",
+	"@pulumi",
+]);
+
+export function providerSdkOf(specifier: string): string | undefined {
+	const [scope, name] = specifier.split("/", 2);
+	if (!scope) return undefined;
+	if (scope.startsWith("@") && !name) return undefined;
+	const sdk = scope.startsWith("@") ? `${scope}/${name}` : scope;
+	return PROVIDER_SDK_NAMES.has(sdk) || PROVIDER_SDK_SCOPES.has(scope)
+		? sdk
+		: undefined;
+}
+
 /**
  * The database driver a module specifier loads, or `undefined` when it loads
  * none. A subpath belongs to its package: `pg/lib/native` is `pg`. A
@@ -582,6 +610,7 @@ const ACCEPTED_ADAPTER_PACKAGE_EDGES = new Set([
 	"packages/internal/providers/packs/better-auth->packages/internal/identity/core",
 	"packages/internal/providers/iac/alchemy->packages/internal/providers/packs/better-auth",
 	"packages/internal/providers/iac/alchemy->packages/internal/identity/core",
+	"packages/internal/core/claims->packages/internal/identity/core",
 	// Connector packages (#1052) are AUTHORING-side declarations, not runtime
 	// adapters: they export an opaque symbol built with @hobo/bindles'
 	// defineConnector so b.connector() can resolve it. The edge points at the
@@ -635,11 +664,16 @@ function isPackTierBaseEdge(from: string, to: string): boolean {
  * keeps failing.
  */
 function isDevOnlyTestHarnessEdge(edge: WorkspaceEdge): boolean {
-	return edge.dev === true && TEST_HARNESS_PATHS.has(edge.to);
+	return edge.dev === true && DEV_ONLY_TEST_HARNESS_PATHS.has(edge.to);
 }
 
 const TEST_HARNESS_PATHS: ReadonlySet<string> = new Set([
 	"packages/internal/testing/contract-harness",
+]);
+
+const DEV_ONLY_TEST_HARNESS_PATHS: ReadonlySet<string> = new Set([
+	...TEST_HARNESS_PATHS,
+	"packages/internal/testing/core",
 ]);
 
 function isDevOnlyToolingEdge(edge: WorkspaceEdge): boolean {
@@ -860,6 +894,21 @@ export function validateBoundaryImports(
 		// `devDependencies` does not make a source import test-only.
 		const runtime = edge.dev !== true;
 
+		if (
+			runtime &&
+			edge.from.startsWith("packages/") &&
+			!edge.from.startsWith("packages/internal/providers/") &&
+			!edge.from.startsWith("packages/providers/") &&
+			providerSdkOf(edge.to)
+		) {
+			refuseEdge(
+				issues,
+				"outward-dependency",
+				"move provider SDK dependencies into provider integrations",
+				edge,
+			);
+		}
+
 		if (runtime && ENGINE_NEUTRAL_ORCHESTRATORS.has(edge.from)) {
 			if (isDataEnginePackage(edge.to)) {
 				refuseEdge(
@@ -961,6 +1010,7 @@ export function validateBoundaryImports(
 			to.layer > from.layer &&
 			to.kind !== "tooling" &&
 			edge.to !== "packages/internal/testing/conformance" &&
+			!isDevOnlyTestHarnessEdge(edge) &&
 			!isAcceptedAdapterPackageEdge(edge.from, edge.to)
 		) {
 			refuseEdge(

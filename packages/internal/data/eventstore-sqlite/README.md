@@ -33,6 +33,10 @@ Node built-in.
 | Browser OPFS | `@hobo/core/sqlite` provider with `storage: "opfs"` (`@hobo/data-wasm-sqlite`) | WAL + `synchronous=FULL` under exclusive locking | Worker + `opfs-sahpool` default |
 | Component host | WIT import | Host-supplied | No SQLite handles cross the membrane |
 
+`pnpm test` installs the bundled SQLite provider from the repository's
+`test/setup/install-sqlite-provider.ts`, which `vitest.config.ts` finds through
+`repoPath` from `@hobo/repo-root`.
+
 ## Architecture rules
 
 Parse, don't validate: journal inputs cross one parser boundary (stream ids,
@@ -98,6 +102,19 @@ stateDiagram-v2
 The chart hides 264 steps whose visible label does not change. The model
 explores three attempts for one message, including repeated lease IDs and fences;
 it does not prove external delivery or exactly-once effects.
+
+### Due times
+
+The journal compares due times and lease expiries as stored text, so it stores
+every instant in the canonical UTC form `YYYY-MM-DDTHH:MM:SS.sssZ`. Queue and
+outbox `availableAt`, timer `dueAt`, cron `startAt` and `nextFireAt`, timer
+`firedAt`, and the `now` passed to `leaseMessages` or `claimDueTimers` may use
+any ISO-8601 instant with seconds optional and a `Z` or `±HH:MM` offset; the
+journal converts them before writing or comparing. Other strings, and instants
+outside years 0000 to 9999, are refused with an error. `maxMessages` and
+`limit` must be positive safe integers, because SQLite reads a negative limit
+as unlimited. Rows written before this rule with a non-canonical due time keep
+their stored text and can still be ordered incorrectly.
 
 ## Quorum-backed EventStore
 

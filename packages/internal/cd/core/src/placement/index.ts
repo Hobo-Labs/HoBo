@@ -19,3 +19,15 @@ export {
 	parseScoreSnapshot,
 	scoreDigest,
 } from "./parse.js";
+export {
+	evaluateReleaseCapability,
+	RELEASE_CAPABILITY_CONFORMANCE,
+	type ReleaseCapability,
+	type ReleaseCapabilityDecision,
+	type ReleaseCapabilityProbe,
+	type ReleaseCapabilityRequest,
+	type ReleaseExposureUnit,
+	type ReleaseOperation,
+	type ReleaseRecovery,
+	type ReleaseTarget,
+} from "./release-capability.js";

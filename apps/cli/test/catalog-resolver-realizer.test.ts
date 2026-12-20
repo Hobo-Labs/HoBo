@@ -4,7 +4,7 @@
 // reached in these tests; the end-to-end proof with recorded registry and
 // GitHub worlds is scripts/test/release-freight-realize.test.ts.
 import { createHash } from "node:crypto";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
@@ -22,9 +22,19 @@ import {
 } from "@hobo/cd-core";
 import { sanitizeObservation } from "@hobo/cd-core/reconcile";
 import { releaseDiagnostics } from "@hobo/cd-release";
+import {
+	gitBlobSha,
+	gitTreeSha,
+	STATIC_SITE_TREE_CONTRACT,
+} from "@hobo/cloud-github";
 import { isLatin1Transport } from "@hobo/cloud-oci-registry";
 import { RESOLVER_ERROR_CODES, type TransportRequest } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import { repoPath } from "@hobo/repo-root";
+import {
+	createManualClock,
+	createRuntimeLocalEventStore,
+} from "@hobo/runtime-local";
+import { describe, expect, it, onTestFinished } from "vitest";
 import {
 	catalogPlannerProviders,
 	createCatalogResolverRealizer,
@@ -39,6 +49,7 @@ import {
 	gitBlobDedupeTransport,
 	CATALOG_REALIZER_LABELS as L,
 } from "../src/provider-hosting-catalog.js";
+import { netlifyPreview } from "./support/netlify-preview.js";
 
 const DIGEST = `sha256:${"c".repeat(64)}`;
 // SAFETY: a CampId is a branded topology id; this literal is a declared Camp id.
@@ -332,7 +343,7 @@ describe("catalogCampBinding", () => {
 				[L.npmRegistry]: "npmjs",
 				[L.npmAuth]: "oidc-trusted-publishing",
 				[L.npmProvenance]: "required",
-				[L.credentialRef]: "env://NPM_ID_TOKEN",
+				[L.credentialRef]: "github-actions://npm-oidc",
 			}),
 			{ artifacts: noArtifacts, resolveCredential: async () => ({}) },
 		);
@@ -359,7 +370,7 @@ describe("catalogCampBinding", () => {
 			camp("@hobo/cloud-npm", {
 				[L.npmRegistry]: "npmjs",
 				[L.npmAuth]: "oidc-trusted-publishing",
-				[L.credentialRef]: "env://NPM_ID_TOKEN",
+				[L.credentialRef]: "github-actions://npm-oidc",
 			}),
 			{ artifacts: noArtifacts, resolveCredential: async () => ({}) },
 		);
@@ -388,7 +399,7 @@ describe("catalogCampBinding", () => {
 			[L.npmRegistry]: "npmjs",
 			[L.npmAuth]: "oidc-trusted-publishing",
 			[L.npmProvenance]: "required",
-			[L.credentialRef]: "env://NPM_ID_TOKEN",
+			[L.credentialRef]: "github-actions://npm-oidc",
 		};
 		const invalid = expect.objectContaining({
 			code: "catalog-binding-invalid",
@@ -546,6 +557,129 @@ describe("createCatalogResolverRealizer", () => {
 		});
 	}
 
+	it("uses the Pages tree for a Netlify preview, verifies served bytes and adopts it after restart", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "static-cd-"));
+		const store = createRuntimeLocalEventStore({
+			dataDir: dir,
+			clock: createManualClock("2026-10-29T12:00:00Z"),
+		});
+		try {
+			const site = camp("@hobo/cloud-netlify", {
+				[L.credentialRef]: "owner://NETLIFY_TEST",
+				[L.netlifyAccountId]: "account",
+				[L.netlifyAccountSlug]: "example",
+				[L.netlifySiteId]: "site-1",
+			});
+			const bytes = Buffer.from("release one");
+			const digest = (b: Uint8Array) =>
+				`sha256:${createHash("sha256").update(b).digest("hex")}`;
+			const tree = Buffer.from(
+				JSON.stringify({
+					contract: STATIC_SITE_TREE_CONTRACT,
+					files: [
+						{
+							path: "index.html",
+							digest: digest(bytes),
+							size: bytes.byteLength,
+						},
+					],
+				}),
+			);
+			const treeDigest = digest(tree);
+			const artifacts = new Map([
+				[treeDigest, tree],
+				[digest(bytes), bytes],
+			]);
+			const record = create(FreightRecordSchema, {
+				freightId: DIGEST,
+				manifest: {
+					artifacts: [
+						{
+							name: "site",
+							kind: ArtifactKind.STATIC_ASSETS,
+							digest: treeDigest,
+						},
+					],
+				},
+			});
+			const pages = camp("@hobo/cloud-github", {
+				[L.credentialRef]: "owner://GITHUB_TEST",
+				[L.githubRepository]: "acme/web",
+				[L.githubPagesBranch]: "pages",
+			});
+			const ctx = {
+				tenant: "tenant",
+				principal: { kind: "service" as const, id: "cd" },
+				now: () => 1000,
+			};
+			const commit = "a".repeat(40);
+			let publishedTree = gitTreeSha([
+				{ path: "index.html", mode: "100644", sha: gitBlobSha(bytes) },
+			]);
+			const github = createCatalogResolverRealizer({
+				store,
+				topology: { camps: async () => [pages], camp: async () => pages },
+				freight: async () => record,
+				artifacts: { get: async (id) => artifacts.get(id) },
+				now: ctx.now,
+				credentials: { resolve: async () => ({ token: "test" }) },
+				http: async (req) => {
+					expect(req.method).toBe("GET");
+					const path = new URL(req.url).pathname;
+					const body = path.endsWith("/acme/web/pages")
+						? { source: { branch: "pages", path: "/" } }
+						: path.endsWith("/git/ref/heads/pages")
+							? { object: { type: "commit", sha: commit } }
+							: path.endsWith(commit)
+								? { tree: { sha: publishedTree } }
+								: path.endsWith("/builds/latest")
+									? { status: "built", commit }
+									: { permissions: { push: true } };
+					return { status: 200, headers: {}, body: JSON.stringify(body) };
+				},
+			});
+			const pagesResult = await github.observe(input, ctx);
+			expect(pagesResult.status, JSON.stringify(pagesResult.reasons)).toBe(
+				ReconcileStatus.CONVERGED,
+			);
+			publishedTree = "b".repeat(40);
+			expect((await github.observe(input, ctx)).status).toBe(
+				ReconcileStatus.CONVERGING,
+			);
+			const preview = netlifyPreview(bytes);
+			const open = () =>
+				createCatalogResolverRealizer({
+					store,
+					topology: { camps: async () => [site], camp: async () => site },
+					freight: async () => record,
+					artifacts: { get: async (id) => artifacts.get(id) },
+					now: ctx.now,
+					credentials: { resolve: async () => ({ token: "test" }) },
+					http: preview.http,
+				});
+			const ready = await open().converge(input, ctx);
+			expect(ready.status, JSON.stringify(ready.reasons)).toBe(
+				ReconcileStatus.CONVERGED,
+			);
+			expect(preview.served).toBe("release one");
+			expect((await open().converge(input, ctx)).status).toBe(
+				ReconcileStatus.CONVERGED,
+			);
+			expect(preview.posts).toBe(1);
+			preview.served = "wrong";
+			expect((await open().observe(input, ctx)).status).toBe(
+				ReconcileStatus.BLOCKED,
+			);
+			artifacts.delete(digest(bytes));
+			expect((await open().converge(input, ctx)).status).toBe(
+				ReconcileStatus.BLOCKED,
+			);
+			expect(preview.posts).toBe(1);
+		} finally {
+			store.close();
+			await rm(dir, { recursive: true, force: true });
+		}
+	});
 	it("reports a resolver refusal as BLOCKED with its typed code, never converged", async () => {
 		// SAFETY: the catalog realizer never reads the CD context.
 		const observed = await realizer().converge(input, {} as never);
@@ -633,6 +767,7 @@ describe("openCdRuntime conductor composition", () => {
 			"../src/cd-runtime.js"
 		);
 		const home = await mkdtemp(join(tmpdir(), "cd-conductor-"));
+		onTestFinished(() => rm(home, { recursive: true, force: true }));
 		const fleet = join(home, "fleet.json");
 		await writeFile(
 			fleet,
@@ -654,18 +789,11 @@ describe("openCdRuntime conductor composition", () => {
 		);
 		const opened = await openCdRuntime({
 			env: { [CD_KUBE_FLEET_ENV]: fleet },
+			simulate: false,
 			home,
 			cwd: home,
 			topologyFiles: [
-				join(
-					import.meta.dirname,
-					"..",
-					"..",
-					"..",
-					"deploy",
-					"release",
-					"train.delivery.ts",
-				),
+				repoPath(import.meta.url, "deploy/release/train.delivery.ts"),
 			],
 		});
 		expect(opened.ok).toBe(false);

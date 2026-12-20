@@ -312,7 +312,16 @@ export type {
 } from "./types.js";
 
 export const HOBO_PROVIDER_VERCEL_PACKAGE = "@hobo/cloud-vercel";
+export type {
+	VercelProductionObservation,
+	VercelProductionSelection,
+} from "./_generated/cue/provider_vercel/types.js";
 export {
 	type VercelPlannedResource,
 	vercelPlatformDrift,
 } from "./platform-config.js";
+export {
+	createVercelProductionAdapter,
+	VercelProductionError,
+	vercelProductionCapabilities,
+} from "./production-deployment.js";

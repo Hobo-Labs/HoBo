@@ -9,6 +9,7 @@ import {
 import { createS3Backend, type S3Config } from "./backend.js";
 
 export * from "./backend.js";
+export * from "./source.js";
 
 export const S3_ARTIFACT_ENV = Object.freeze({
 	s3Endpoint: "HOBO_CD_S3_ENDPOINT",

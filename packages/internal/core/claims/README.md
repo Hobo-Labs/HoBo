@@ -19,6 +19,8 @@ their own reducer.
   events.
 - `one-time-action.ts` — encrypted, session-bound, single-use storage for
   sensitive human actions such as a claim URL.
+- `owned-one-time-action.ts` — the same storage bound to the owner principal
+  that stored the action.
 
 ## Three independent state machines
 
@@ -47,6 +49,11 @@ A human can own the infrastructure while the pre-claim agent is revoked. An
 - A stale fence cannot complete a claim or migration after the lease moved.
 - Migration cutover happens only after destination verification; source cleanup
   only after cutover and the configured rollback window.
+- Settled states never leave. A completed, expired, failed or compensating item
+  ignores later observations and ownership reports. An expired, destroyed or
+  compensating deployment keeps its lifecycle when a late offer, reservation,
+  provisioned subject or lease expiry arrives, so a redelivered command cannot
+  revive it.
 
 ## Parse, don't validate
 
@@ -81,9 +88,24 @@ does not require a deploy.
 
 ## One-time actions
 
-A claim URL is bearer authority. `createOneTimeActionStore` encrypts it at rest,
-binds it to tenant, project, session, and audience, redeems it once, and expires
-or revokes it independently. The value never enters an event payload, a log, a
+A claim URL is bearer authority. `createOwnedOneTimeActionStore` encrypts it at
+rest, redeems it once, expires or revokes it independently, and binds it to an
+`@hobo/identity-core` `OwnerPrincipal` rather than strings the redeemer
+supplies: `put` takes the current `owner` and records its subject, tenant and
+namespace; `redeem` takes `{ id, principal, audience, now }` and refuses, as an
+unavailable action, unless the store's owner authority holds the principal as
+current and `authorizeUse` matches it to the recorded owner. A copied, ended or
+expired principal, another owner, another tenant or another namespace is
+refused. `authorizeOwnedAction` is that check on its own, for a durable store
+that keeps the recorded owner and expiry itself (the CLI's file store).
+Every time it takes is whole milliseconds: `put` refuses an unknown, infinite or
+fractional `now` or `expiresAt`, and `redeem` and `expire` refuse an unknown
+clock with `ONE_TIME_ACTION_EXPIRED` instead of matching nothing.
+The package re-exports `createOwnerAuthority` and the `OwnerAuthority` and
+`OwnerPrincipal` types, so a provider adapter that
+passes an owner through, and its tests, name them from `@hobo/claims`.
+`test/owned-one-time-action.property.test.ts` drives put, redeem and
+end through `fc.commands` (200 runs, seed 1225). The value never enters an event payload, a log, a
 trace, or a public read model; only the reference does.
 
 ## Contracts
@@ -100,3 +122,7 @@ and provider-strategy contract coverage.
 
 The foundation layer also refreshes the root lockfile; `pnpm run install:check`
 verifies that current trunk plus these workspaces installs frozen.
+
+## Ordering
+
+One-time actions expire by instant: a clock reading that is not a finite instant is refused rather than treated as not expired.

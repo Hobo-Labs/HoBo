@@ -35,12 +35,16 @@ function run(cmd: string, args: string[]): number {
 
 function dockerLogin(actor: string, token: string): number {
 	return (
-		spawnSync("docker", ["login", "ghcr.io", "-u", actor, "--password-stdin"], {
-			cwd: root,
-			env: process.env,
-			input: token,
-			stdio: ["pipe", "inherit", "inherit"],
-		}).status ?? 1
+		spawnSync(
+			"docker",
+			["login", "ghcr.io", `--username=${actor}`, "--password-stdin"],
+			{
+				cwd: root,
+				env: process.env,
+				input: token,
+				stdio: ["pipe", "inherit", "inherit"],
+			},
+		).status ?? 1
 	);
 }
 
@@ -111,8 +115,7 @@ export function publishRunnerImageReleaseTag(
 }
 
 export function pushCiRunnerImageGhcr(): number {
-	const token =
-		process.env.GITHUB_TOKEN?.trim() ?? process.env.GHCR_TOKEN?.trim() ?? "";
+	const token = process.env.GITHUB_TOKEN?.trim() ?? "";
 	if (!token) {
 		console.log("GHCR token unavailable; skipping runner image push");
 		return 0;

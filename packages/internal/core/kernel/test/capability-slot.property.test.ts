@@ -19,94 +19,16 @@ import {
 } from "../src/index.js";
 import { isJsonObject, type JsonObject, type JsonValue } from "../src/json.js";
 
+import {
+	hiddenCredentialArb,
+	safePropertiesArb,
+} from "./credential-arbitraries.js";
+
 /** Fixed seed: a counterexample found here is reproducible verbatim. */
 const SEED = 20260817;
 const RUNS = 300;
 
-/** The screen the boundary claims to enforce, restated independently. */
-const CREDENTIAL_KEY_PATTERN =
-	/(secret|password|token|credential|private[_-]?key|api[_-]?key)/i;
-
-const CREDENTIAL_BASES = [
-	"secret",
-	"password",
-	"token",
-	"credential",
-	"private_key",
-	"private-key",
-	"privatekey",
-	"api_key",
-	"api-key",
-	"apikey",
-] as const;
-
 const slotArb = fc.constantFrom(...CAPABILITY_SLOTS);
-
-/** Keys that are not credential-shaped, so only the planted key can trip. */
-const safeKeyArb = fc
-	.stringMatching(/^[a-z][a-z0-9]{0,6}$/u)
-	.filter((key) => key.length > 0 && !CREDENTIAL_KEY_PATTERN.test(key));
-
-const jsonScalarArb = fc.oneof(
-	fc.constant(null),
-	fc.boolean(),
-	fc.integer(),
-	fc.double({ noNaN: true, noDefaultInfinity: true }),
-	fc.string(),
-);
-
-const jsonValueArb: fc.Arbitrary<unknown> = fc.letrec<{ value: JsonValue }>(
-	(tie) => ({
-		value: fc.oneof(
-			{ maxDepth: 3 },
-			jsonScalarArb,
-			fc.array(tie("value"), { maxLength: 3 }),
-			fc.dictionary(safeKeyArb, tie("value"), { maxKeys: 4 }),
-		),
-	}),
-).value;
-
-const safePropertiesArb = fc.dictionary(safeKeyArb, jsonValueArb, {
-	maxKeys: 5,
-});
-
-/** A credential-shaped key with adversarial casing and surrounding noise. */
-const credentialKeyArb = fc
-	.tuple(
-		fc.constantFrom(...CREDENTIAL_BASES),
-		fc.array(fc.boolean(), { minLength: 12, maxLength: 12 }),
-		fc.stringMatching(/^[a-z]{0,4}$/u),
-		fc.stringMatching(/^[a-z]{0,4}$/u),
-	)
-	.map(([base, casing, prefix, suffix]) => {
-		const cased = [...base]
-			.map((char, index) =>
-				casing[index % casing.length] === true ? char.toUpperCase() : char,
-			)
-			.join("");
-		return `${prefix}${cased}${suffix}`;
-	});
-
-/**
- * A JSON-safe property bag that hides exactly one credential-shaped key, at an
- * arbitrary depth, behind plain objects and arrays. Everything else is benign,
- * so the only refusal the boundary can legitimately report is the credential.
- */
-const hiddenCredentialArb = fc
-	.tuple(
-		credentialKeyArb,
-		fc.array(fc.tuple(safeKeyArb, fc.boolean()), { maxLength: 4 }),
-		jsonScalarArb,
-		safePropertiesArb,
-	)
-	.map(([credentialKey, wrappers, payload, siblings]) => {
-		let node: JsonValue = { ...siblings, [credentialKey]: payload };
-		for (const [key, insideArray] of wrappers) {
-			node = insideArray ? { [key]: [null, node] } : { [key]: node };
-		}
-		// SAFETY: assertion required at this I/O or test boundary.
-		return { credentialKey, properties: node as JsonObject };
-	});
 
 const inputArb = fc
 	.record({
@@ -133,10 +55,7 @@ function assertKeysSortedDeep(value: JsonValue): void {
 	if (value === null || !isJsonObject(value)) return;
 	const keys = Object.keys(value);
 	expect(keys).toStrictEqual([...keys].sort(byCodeUnit));
-	for (const key of keys) {
-		// SAFETY: assertion required at this I/O or test boundary.
-		assertKeysSortedDeep((value as JsonObject)[key]);
-	}
+	for (const entry of Object.values(value)) assertKeysSortedDeep(entry);
 }
 
 function assertFrozenDeep(value: JsonValue): void {
@@ -149,11 +68,11 @@ function assertFrozenDeep(value: JsonValue): void {
 function reverseKeyOrder(value: JsonValue) {
 	if (Array.isArray(value)) return value.map(reverseKeyOrder);
 	if (value === null || !isJsonObject(value)) return value;
-	const out: JsonObject = {};
-	for (const key of Object.keys(value).reverse()) {
-		// SAFETY: assertion required at this I/O or test boundary.
-		out[key] = reverseKeyOrder((value as JsonObject)[key]);
-	}
+	const out: JsonObject = Object.fromEntries(
+		Object.entries(value)
+			.reverse()
+			.map(([key, entry]) => [key, reverseKeyOrder(entry)]),
+	);
 	return out;
 }
 

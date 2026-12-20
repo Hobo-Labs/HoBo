@@ -210,7 +210,8 @@ export function parseLocalSubstrateProbes(
 	// SAFETY: assertion required at this I/O or test boundary.
 	const source = input as JsonObject;
 	for (const fn of ["which", "exists", "readText"] as const) {
-		if (!(source[fn] instanceof Function)) {
+		const probe = Object.hasOwn(source, fn) ? source[fn] : undefined;
+		if (!(probe instanceof Function)) {
 			throw new LocalSubstrateError(
 				"LOCAL_SUBSTRATE_PROBES_INVALID",
 				`local substrate probe "${fn}" must be a function`,
@@ -251,13 +252,13 @@ export function parseLocalSubstrateProbes(
 			},
 		);
 	}
-	const env: Record<string, string> = {};
-	// SAFETY: assertion required at this I/O or test boundary.
-	for (const key of Object.keys(rawEnv as JsonObject).sort()) {
-		// SAFETY: assertion required at this I/O or test boundary.
-		const value = (rawEnv as JsonObject)[key];
-		if (isJsonString(value)) env[key] = value;
+	const envEntries: Array<[string, string]> = [];
+	for (const [key, value] of Object.entries(rawEnv).sort(([left], [right]) =>
+		left < right ? -1 : left > right ? 1 : 0,
+	)) {
+		if (isJsonString(value)) envEntries.push([key, value]);
 	}
+	const env: Record<string, string> = Object.fromEntries(envEntries);
 	return Object.freeze({
 		which: asWhich(source.which),
 		exists: asExists(source.exists),

@@ -1,62 +1,90 @@
-import { parseTenantId } from "@hobo/core";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { type HttpTransport, parseTenantId } from "@hobo/core";
 import { type MemberId, parseMemberId } from "@hobo/fleet-core";
-import { type JsonObject, parseJsonObject } from "@hobo/fleet-network/json";
-import { describe, expect, it, vi } from "vitest";
+import { isJsonObject, type JsonObject } from "@hobo/fleet-network/json";
+import {
+	loadPactDirectory,
+	type PactDocument,
+} from "@hobo/testing-contract-harness";
+import {
+	type ChaosFault,
+	type ChaosInjection,
+	type ChaosTransport,
+	chaosTransport,
+	fetchFromTransport,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { requirePact } from "../../contracts/helpers/pact-fetch.js";
 import {
 	createNetbirdCredentialMinter,
 	createTailscaleCredentialMinter,
 	type OverlayMinterOptions,
 } from "../../src/minters/index.js";
 
-const TAILSCALE_KEY = "tskey-auth-kSECRETSECRET-CNTRLsecretsecretsecret";
+const PACT_TAILSCALE_KEY = "tskey-auth-kPACT1CNTRL-pactpactpactpactpactpact";
 const NETBIRD_KEY = "A616097E-FCF0-48FA-9354-CA4A61142761";
+const NETBIRD_FLEET_CI_GROUP = "ch8i4ug6lnn4g9hqv7mg";
+const NETBIRD_GPU_GROUP = "ch8i4ug6lnn4g9hqv7n0";
 const API_TOKEN = "operator-api-token-do-not-log";
 
+const here = path.dirname(fileURLToPath(import.meta.url));
 const tenant = parseTenantId("acme");
 const memberId: MemberId = parseMemberId(
 	"dev_0123456789abcdef0123456789abcdef",
 );
 
-type Recorded = Readonly<{
-	url: string;
-	method: string;
-	headers: Headers;
-	body: string;
-	redirect: RequestRedirect | undefined;
+type Substitute = Readonly<{ status: number; body: string }>;
+
+type ApiPlan = Readonly<{
+	faults?: readonly ChaosInjection[];
+	substitutes?: Readonly<Record<number, Substitute>>;
 }>;
 
-type Reply = Readonly<{ status: number; body: string }>;
+const opened: {
+	world: PactWorld;
+	chaos: ChaosTransport;
+	faults: number;
+}[] = [];
 
-type RecordingFetch = Readonly<{ fetch: typeof fetch; calls: Recorded[] }>;
+afterEach(() => {
+	for (const { world, chaos, faults } of opened.splice(0)) {
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([]);
+		expect(chaos.fired).toHaveLength(faults);
+	}
+});
 
-function recordingFetch(
-	reply: (request: Recorded) => Reply | Error,
-): RecordingFetch {
-	const calls: Recorded[] = [];
-	const fake: typeof fetch = async (input, init) => {
-		const url =
-			input instanceof Request
-				? input.url
-				: input instanceof URL
-					? input.toString()
-					: input;
-		const body = init?.body;
-		const recorded: Recorded = {
-			url,
-			method: (init?.method ?? "GET").toUpperCase(),
-			headers: new Headers(init?.headers),
-			body: body === undefined || body === null ? "" : String(body),
-			redirect: init?.redirect,
-		};
-		calls.push(recorded);
-		const result = reply(recorded);
-		if (result instanceof Error) throw result;
-		return new Response(result.body, {
-			status: result.status,
+function providerApi(pact: PactDocument, plan: ApiPlan = {}) {
+	const world = pactBackedTransport(pact);
+	const substituting: HttpTransport = async (request) => {
+		const substitute = plan.substitutes?.[world.calls.length];
+		const served = await world.transport(request);
+		if (substitute === undefined) return served;
+		return {
+			status: substitute.status,
 			headers: { "content-type": "application/json" },
-		});
+			body: substitute.body,
+		};
 	};
-	return { fetch: fake, calls };
+	const faults = plan.faults ?? [];
+	const chaos = chaosTransport(substituting, faults);
+	opened.push({ world, chaos, faults: faults.length });
+	const inits: RequestInit[] = [];
+	const served = fetchFromTransport(chaos.transport);
+	const fetchImpl: typeof fetch = (input, init) => {
+		inits.push(init ?? {});
+		return served(input, init);
+	};
+	return { world, chaos, inits, fetchImpl };
+}
+
+function sentBody(world: PactWorld, index: number): JsonObject {
+	const body = world.calls[index]?.body;
+	if (!isJsonObject(body)) throw new Error(`call ${index} sent no JSON body`);
+	return body;
 }
 
 function options(
@@ -70,11 +98,6 @@ function options(
 		fetch: fetchImpl,
 		...overrides,
 	};
-}
-
-function bodyOf(call: Recorded | undefined): JsonObject {
-	expect(call).toBeDefined();
-	return parseJsonObject(call?.body ?? "{}");
 }
 
 async function captureOutput<T>(
@@ -108,48 +131,39 @@ async function captureOutput<T>(
 }
 
 describe("createTailscaleCredentialMinter", () => {
-	const okReply: Reply = {
-		status: 200,
-		body: JSON.stringify({
-			id: "kABC123CNTRL",
-			key: TAILSCALE_KEY,
-			created: "2026-11-13T10:00:00Z",
-			expires: "2026-11-13T10:10:00Z",
-			capabilities: {
-				devices: {
-					create: {
-						reusable: false,
-						ephemeral: false,
-						preauthorized: true,
-						tags: ["tag:fleet-ci", "tag:gpu"],
-					},
-				},
-			},
-		}),
-	};
+	let pact: PactDocument;
+
+	beforeAll(async () => {
+		pact = requirePact(
+			await loadPactDirectory(path.join(here, "pacts")),
+			"TailscaleAuthKeysApi",
+		);
+	});
+
+	const tailscaleApi = (plan: ApiPlan = {}) => providerApi(pact, plan);
 
 	it("asks for one non-reusable, pre-authorised key with the expiry and exactly the tags", async () => {
-		const { fetch, calls } = recordingFetch(() => okReply);
-		const minter = createTailscaleCredentialMinter(options(fetch));
+		const { world, chaos, inits, fetchImpl } = tailscaleApi();
+		const minter = createTailscaleCredentialMinter(options(fetchImpl));
 		expect(minter.provider).toBe("tailscale");
 
 		const outcome = await minter.mint({
 			tenant,
 			memberId,
-			tags: ["tag:fleet-ci", "tag:gpu"],
+			tags: ["tag:fleet-ci"],
 			ttlMs: 600_000,
 		});
 
-		expect(calls).toHaveLength(1);
-		const call = calls[0];
-		expect(call?.method).toBe("POST");
-		expect(call?.url).toBe(
+		expect(world.calls).toHaveLength(1);
+		expect(world.calls[0]?.method).toBe("POST");
+		expect(chaos.calls[0]?.url).toBe(
 			"https://api.example.test/api/v2/tailnet/example.com/keys",
 		);
-		expect(call?.headers.get("authorization")).toBe(`Bearer ${API_TOKEN}`);
-		expect(call?.headers.get("content-type")).toContain("application/json");
-		expect(call?.redirect).toBe("error");
-		const body = bodyOf(call);
+		const headers = new Headers(chaos.calls[0]?.headers);
+		expect(headers.get("authorization")).toBe(`Bearer ${API_TOKEN}`);
+		expect(headers.get("content-type")).toContain("application/json");
+		expect(inits[0]?.redirect).toBe("error");
+		const body = sentBody(world, 0);
 		expect(body.expirySeconds).toBe(600);
 		expect(body.capabilities).toEqual({
 			devices: {
@@ -157,31 +171,34 @@ describe("createTailscaleCredentialMinter", () => {
 					reusable: false,
 					ephemeral: false,
 					preauthorized: true,
-					tags: ["tag:fleet-ci", "tag:gpu"],
+					tags: ["tag:fleet-ci"],
 				},
 			},
 		});
 		expect(String(body.description)).toMatch(/^[A-Za-z0-9 -]{1,50}$/);
 
-		expect(outcome.ok).toBe(true);
-		if (!outcome.ok) return;
-		expect(outcome.value.$typeName).toBe("hobo.fleet.OverlayJoin");
-		expect(outcome.value.provider).toBe("tailscale");
-		expect(outcome.value.credential).toBe(TAILSCALE_KEY);
-		expect(outcome.value.expiresAt).toBe("2026-11-13T10:10:00Z");
-		expect(outcome.value.tags).toEqual(["tag:fleet-ci", "tag:gpu"]);
+		expect(outcome).toEqual({
+			ok: true,
+			value: {
+				$typeName: "hobo.fleet.OverlayJoin",
+				provider: "tailscale",
+				credential: PACT_TAILSCALE_KEY,
+				expiresAt: "2026-11-13T10:10:00Z",
+				tags: ["tag:fleet-ci"],
+			},
+		});
 	});
 
 	it("prefixes bare fleet tags with tag: and keeps exactly that set", async () => {
-		const { fetch, calls } = recordingFetch(() => okReply);
-		const minter = createTailscaleCredentialMinter(options(fetch));
+		const { world, fetchImpl } = tailscaleApi();
+		const minter = createTailscaleCredentialMinter(options(fetchImpl));
 		const outcome = await minter.mint({
 			tenant,
 			memberId,
 			tags: ["fleet-ci", "tag:gpu", "fleet-ci"],
 			ttlMs: 600_000,
 		});
-		expect(bodyOf(calls[0]).capabilities).toEqual({
+		expect(sentBody(world, 0).capabilities).toEqual({
 			devices: {
 				create: expect.objectContaining({ tags: ["tag:fleet-ci", "tag:gpu"] }),
 			},
@@ -193,15 +210,21 @@ describe("createTailscaleCredentialMinter", () => {
 	});
 
 	it("rounds a sub-second remainder of ttlMs up to whole seconds", async () => {
-		const { fetch, calls } = recordingFetch(() => okReply);
-		const minter = createTailscaleCredentialMinter(options(fetch));
-		await minter.mint({ tenant, memberId, tags: [], ttlMs: 90_500 });
-		expect(bodyOf(calls[0]).expirySeconds).toBe(91);
+		const { world, fetchImpl } = tailscaleApi();
+		const minter = createTailscaleCredentialMinter(options(fetchImpl));
+		const outcome = await minter.mint({
+			tenant,
+			memberId,
+			tags: ["tag:fleet-ci"],
+			ttlMs: 599_500,
+		});
+		expect(sentBody(world, 0).expirySeconds).toBe(600);
+		expect(outcome.ok).toBe(true);
 	});
 
 	it("refuses a malformed tag or a non-positive ttl without calling the provider", async () => {
-		const { fetch, calls } = recordingFetch(() => okReply);
-		const minter = createTailscaleCredentialMinter(options(fetch));
+		const { world, fetchImpl } = tailscaleApi();
+		const minter = createTailscaleCredentialMinter(options(fetchImpl));
 		const badTag = await minter.mint({
 			tenant,
 			memberId,
@@ -213,21 +236,19 @@ describe("createTailscaleCredentialMinter", () => {
 		expect(!badTag.ok && badTag.error.code).toBe("invalid-request");
 		expect(badTtl.ok).toBe(false);
 		expect(!badTtl.ok && badTtl.error.code).toBe("invalid-request");
-		expect(calls).toHaveLength(0);
+		expect(world.calls).toHaveLength(0);
 	});
 
-	it.each([
-		[
-			"a 403 from the provider",
-			() => ({ status: 403, body: '{"message":"forbidden"}' }),
-		],
-		["a 500 from the provider", () => ({ status: 500, body: "oops" })],
-		["a network failure", () => new TypeError("fetch failed")],
-		["a 200 without a key", () => ({ status: 200, body: '{"id":"k1"}' })],
-		["a 200 that is not JSON", () => ({ status: 200, body: "<html>" })],
-	])("returns unavailable on %s", async (_label, reply) => {
-		const { fetch } = recordingFetch(reply);
-		const minter = createTailscaleCredentialMinter(options(fetch));
+	it.each<[string, ChaosFault]>([
+		["a 429 refusal from the provider", "rate-limited"],
+		["a 500 from the provider", "server-error"],
+		["a network failure", "network-error"],
+		["a timeout", "timeout"],
+		["a 200 that is not JSON", "malformed-body"],
+		["a 200 whose body is cut short", "truncated-body"],
+	])("returns unavailable on %s", async (_label, fault) => {
+		const { fetchImpl } = tailscaleApi({ faults: [{ at: 0, fault }] });
+		const minter = createTailscaleCredentialMinter(options(fetchImpl));
 		const outcome = await minter.mint({
 			tenant,
 			memberId,
@@ -239,10 +260,25 @@ describe("createTailscaleCredentialMinter", () => {
 		expect(JSON.stringify(outcome)).not.toContain(API_TOKEN);
 	});
 
+	it("returns unavailable on a 200 the contract does not allow: one without a key", async () => {
+		const { fetchImpl } = tailscaleApi({
+			substitutes: { 0: { status: 200, body: '{"id":"k1"}' } },
+		});
+		const minter = createTailscaleCredentialMinter(options(fetchImpl));
+		const outcome = await minter.mint({
+			tenant,
+			memberId,
+			tags: ["tag:fleet-ci"],
+			ttlMs: 600_000,
+		});
+		expect(!outcome.ok && outcome.error.code).toBe("unavailable");
+		expect(JSON.stringify(outcome)).not.toContain(API_TOKEN);
+	});
+
 	it("returns unavailable when the API token cannot be read", async () => {
-		const { fetch, calls } = recordingFetch(() => okReply);
+		const { world, fetchImpl } = tailscaleApi();
 		const minter = createTailscaleCredentialMinter(
-			options(fetch, {
+			options(fetchImpl, {
 				credential: async () => {
 					throw new Error("secret store down");
 				},
@@ -255,60 +291,38 @@ describe("createTailscaleCredentialMinter", () => {
 			ttlMs: 600_000,
 		});
 		expect(!outcome.ok && outcome.error.code).toBe("unavailable");
-		expect(calls).toHaveLength(0);
+		expect(world.calls).toHaveLength(0);
 	});
 
 	it("writes no output line carrying the credential or the API token", async () => {
-		const { fetch } = recordingFetch(() => okReply);
-		const minter = createTailscaleCredentialMinter(options(fetch));
+		const { fetchImpl } = tailscaleApi();
+		const minter = createTailscaleCredentialMinter(options(fetchImpl));
 		const { value, lines } = await captureOutput(() =>
 			minter.mint({ tenant, memberId, tags: ["tag:fleet-ci"], ttlMs: 600_000 }),
 		);
 		expect(value.ok).toBe(true);
 		for (const line of lines) {
-			expect(line).not.toContain(TAILSCALE_KEY);
+			expect(line).not.toContain(PACT_TAILSCALE_KEY);
 			expect(line).not.toContain(API_TOKEN);
 		}
 	});
 });
 
 describe("createNetbirdCredentialMinter", () => {
-	const groups = [
-		{ id: "grp-ci-0001", name: "fleet-ci" },
-		{ id: "grp-gpu-0002", name: "gpu" },
-		{ id: "grp-all-0003", name: "All" },
-	];
+	let pact: PactDocument;
 
-	function netbirdReply(request: Recorded): Reply {
-		if (request.method === "GET" && request.url.endsWith("/api/groups")) {
-			return { status: 200, body: JSON.stringify(groups) };
-		}
-		if (request.method === "POST" && request.url.endsWith("/api/setup-keys")) {
-			const sent = parseJsonObject(request.body);
-			return {
-				status: 200,
-				body: JSON.stringify({
-					id: 2531583362,
-					key: NETBIRD_KEY,
-					name: sent.name,
-					expires: "2026-11-14T10:00:00Z",
-					type: "one-off",
-					valid: true,
-					revoked: false,
-					used_times: 0,
-					state: "valid",
-					auto_groups: sent.auto_groups,
-					usage_limit: 1,
-					ephemeral: false,
-				}),
-			};
-		}
-		return { status: 404, body: "{}" };
-	}
+	beforeAll(async () => {
+		pact = requirePact(
+			await loadPactDirectory(path.join(here, "pacts")),
+			"NetbirdSetupKeysApi",
+		);
+	});
+
+	const netbirdApi = (plan: ApiPlan = {}) => providerApi(pact, plan);
 
 	it("asks for a one-off setup key with usage limit 1, the expiry and exactly the tags' groups", async () => {
-		const { fetch, calls } = recordingFetch(netbirdReply);
-		const minter = createNetbirdCredentialMinter(options(fetch));
+		const { world, chaos, inits, fetchImpl } = netbirdApi();
+		const minter = createNetbirdCredentialMinter(options(fetchImpl));
 		expect(minter.provider).toBe("netbird");
 
 		const outcome = await minter.mint({
@@ -318,43 +332,51 @@ describe("createNetbirdCredentialMinter", () => {
 			ttlMs: 600_000,
 		});
 
-		expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+		expect(chaos.calls.map((c) => `${c.method} ${c.url}`)).toEqual([
 			"GET https://api.example.test/api/groups",
 			"POST https://api.example.test/api/setup-keys",
 		]);
-		for (const call of calls) {
-			expect(call.headers.get("authorization")).toBe(`Token ${API_TOKEN}`);
-			expect(call.redirect).toBe("error");
+		for (const call of chaos.calls) {
+			expect(new Headers(call.headers).get("authorization")).toBe(
+				`Token ${API_TOKEN}`,
+			);
 		}
-		const body = bodyOf(calls[1]);
+		for (const init of inits) expect(init.redirect).toBe("error");
+		const body = sentBody(world, 1);
 		expect(body.type).toBe("one-off");
 		expect(body.usage_limit).toBe(1);
 		expect(body.ephemeral).toBe(false);
-		expect(body.auto_groups).toEqual(["grp-ci-0001", "grp-gpu-0002"]);
+		expect(body.auto_groups).toEqual([
+			NETBIRD_FLEET_CI_GROUP,
+			NETBIRD_GPU_GROUP,
+		]);
 		expect(body.expires_in).toBe(86_400);
 		expect(String(body.name)).toContain("hobo-fleet");
 
-		expect(outcome.ok).toBe(true);
-		if (!outcome.ok) return;
-		expect(outcome.value.$typeName).toBe("hobo.fleet.OverlayJoin");
-		expect(outcome.value.provider).toBe("netbird");
-		expect(outcome.value.credential).toBe(NETBIRD_KEY);
-		expect(outcome.value.expiresAt).toBe("2026-11-14T10:00:00Z");
-		expect(outcome.value.tags).toEqual(["fleet-ci", "gpu"]);
+		expect(outcome).toEqual({
+			ok: true,
+			value: {
+				$typeName: "hobo.fleet.OverlayJoin",
+				provider: "netbird",
+				credential: NETBIRD_KEY,
+				expiresAt: "2026-11-14T10:00:00Z",
+				tags: ["fleet-ci", "gpu"],
+			},
+		});
 	});
 
 	it("asks for exactly ttlMs when it is at least a day", async () => {
-		const { fetch, calls } = recordingFetch(netbirdReply);
-		const minter = createNetbirdCredentialMinter(options(fetch));
+		const { world, fetchImpl } = netbirdApi();
+		const minter = createNetbirdCredentialMinter(options(fetchImpl));
 		await minter.mint({ tenant, memberId, tags: [], ttlMs: 2 * 86_400_000 });
-		expect(calls).toHaveLength(1);
-		expect(bodyOf(calls[0]).expires_in).toBe(172_800);
-		expect(bodyOf(calls[0]).auto_groups).toEqual([]);
+		expect(world.calls).toHaveLength(1);
+		expect(sentBody(world, 0).expires_in).toBe(172_800);
+		expect(sentBody(world, 0).auto_groups).toEqual([]);
 	});
 
 	it("refuses a tag with no NetBird group and mints nothing", async () => {
-		const { fetch, calls } = recordingFetch(netbirdReply);
-		const minter = createNetbirdCredentialMinter(options(fetch));
+		const { world, fetchImpl } = netbirdApi();
+		const minter = createNetbirdCredentialMinter(options(fetchImpl));
 		const outcome = await minter.mint({
 			tenant,
 			memberId,
@@ -363,33 +385,26 @@ describe("createNetbirdCredentialMinter", () => {
 		});
 		expect(!outcome.ok && outcome.error.code).toBe("invalid-request");
 		expect(!outcome.ok && outcome.error.detail?.tag).toBe("no-such-group");
-		expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+		expect(world.calls.filter((c) => c.method === "POST")).toHaveLength(0);
 	});
 
-	it.each([
+	it.each<[string, ApiPlan]>([
 		[
 			"the group lookup fails",
-			(r: Recorded) =>
-				r.method === "GET" ? { status: 401, body: "{}" } : netbirdReply(r),
+			{ substitutes: { 0: { status: 401, body: "{}" } } },
 		],
 		[
 			"the setup-key request fails",
-			(r: Recorded) =>
-				r.method === "POST"
-					? { status: 422, body: '{"message":"bad"}' }
-					: netbirdReply(r),
+			{ substitutes: { 1: { status: 422, body: '{"message":"bad"}' } } },
 		],
-		["the network fails", () => new TypeError("fetch failed")],
+		["the network fails", { faults: [{ at: 0, fault: "network-error" }] }],
 		[
 			"the reply has no key",
-			(r: Recorded) =>
-				r.method === "POST"
-					? { status: 200, body: '{"id":1}' }
-					: netbirdReply(r),
+			{ substitutes: { 1: { status: 200, body: '{"id":1}' } } },
 		],
-	])("returns unavailable when %s", async (_label, reply) => {
-		const { fetch } = recordingFetch(reply);
-		const minter = createNetbirdCredentialMinter(options(fetch));
+	])("returns unavailable when %s", async (_label, plan) => {
+		const { fetchImpl } = netbirdApi(plan);
+		const minter = createNetbirdCredentialMinter(options(fetchImpl));
 		const outcome = await minter.mint({
 			tenant,
 			memberId,
@@ -401,10 +416,10 @@ describe("createNetbirdCredentialMinter", () => {
 	});
 
 	it("writes no output line carrying the credential or the API token", async () => {
-		const { fetch } = recordingFetch(netbirdReply);
-		const minter = createNetbirdCredentialMinter(options(fetch));
+		const { fetchImpl } = netbirdApi();
+		const minter = createNetbirdCredentialMinter(options(fetchImpl));
 		const { value, lines } = await captureOutput(() =>
-			minter.mint({ tenant, memberId, tags: ["gpu"], ttlMs: 600_000 }),
+			minter.mint({ tenant, memberId, tags: ["fleet-ci"], ttlMs: 600_000 }),
 		);
 		expect(value.ok).toBe(true);
 		for (const line of lines) {
@@ -415,10 +430,13 @@ describe("createNetbirdCredentialMinter", () => {
 });
 
 describe("minter construction", () => {
-	it("does not throw and makes no request until mint is called", () => {
-		const { fetch, calls } = recordingFetch(() => ({ status: 500, body: "" }));
-		createTailscaleCredentialMinter(options(fetch));
-		createNetbirdCredentialMinter(options(fetch));
-		expect(calls).toHaveLength(0);
+	it("does not throw and makes no request until mint is called", async () => {
+		const pacts = await loadPactDirectory(path.join(here, "pacts"));
+		const tailscale = providerApi(requirePact(pacts, "TailscaleAuthKeysApi"));
+		const netbird = providerApi(requirePact(pacts, "NetbirdSetupKeysApi"));
+		createTailscaleCredentialMinter(options(tailscale.fetchImpl));
+		createNetbirdCredentialMinter(options(netbird.fetchImpl));
+		expect(tailscale.world.calls).toHaveLength(0);
+		expect(netbird.world.calls).toHaveLength(0);
 	});
 });

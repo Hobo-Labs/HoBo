@@ -7,7 +7,13 @@ import {
 	SubscriptionKind,
 	SubscriptionRecordSchema,
 } from "../../src/_generated/cd_pb.js";
+import { createArtifactStore } from "../../src/artifacts/index.js";
+import {
+	createJournalCiEventReader,
+	hoboCiSource,
+} from "../../src/compose/ci-bridge.js";
 import type { CiEventReader } from "../../src/ports.js";
+import { assemble } from "../../src/sources/assembly.js";
 import { createCiDriver } from "../../src/sources/drivers/hobo-ci.js";
 import { createRailDriver } from "../../src/sources/drivers/hobo-rail.js";
 import { encode } from "../../src/sources/json.js";
@@ -15,10 +21,13 @@ import {
 	clock,
 	context,
 	digestOf,
+	MemoryEventStore,
+	OPERATOR,
 	type RailEvent,
 	railReader,
 	signal,
-} from "./support.js";
+	TENANT,
+} from "../../src/testing/sources/support.js";
 
 const railSub = create(SubscriptionRecordSchema, {
 	name: "rail",
@@ -190,6 +199,112 @@ const ciSub = create(SubscriptionRecordSchema, {
 });
 
 describe("HOBO_CI driver", () => {
+	it("delivers only the active tenant's verified journal outputs into the content store and resumes at the cursor", async () => {
+		const store = new MemoryEventStore();
+		const now = clock().now;
+		const base = { store, tenant: TENANT, now };
+		const artifacts = createArtifactStore({ backend: "memory" }, base);
+		const source = hoboCiSource({
+			name: "web",
+			bindle: "web",
+			pipeline: "web-build",
+			outputs: [
+				{ path: "dist/web.wasm", kind: ArtifactKind.WASM_COMPONENT },
+				{ path: "bindle.json", kind: ArtifactKind.SOURCE_TREE },
+			],
+		});
+		const declaration = encode(JSON.stringify({ name: "web" }));
+		const [app, manifest] = source.subscriptions;
+		if (!app || !manifest) throw new Error("missing CI outputs");
+		const append = async (
+			tenant: string,
+			run: string,
+			bytes: Uint8Array,
+			digest = digestOf(bytes),
+		) => {
+			const data = {
+				pipelineId: "web-build",
+				id: run,
+				result: {
+					id: "web-build",
+					status: "succeeded",
+					artifacts: [
+						{
+							path: "bindle.json",
+							sha256: digestOf(declaration),
+							data: Buffer.from(declaration).toString("base64"),
+						},
+						{
+							path: "dist/web.wasm",
+							sha256: digest,
+							data: Buffer.from(bytes).toString("base64"),
+						},
+					],
+				},
+			};
+			await store.append(
+				run,
+				[
+					{
+						type: "ci.PipelineResultObserved",
+						data: { detail: JSON.stringify(data) },
+					},
+				],
+				{ actor: OPERATOR, tenant, expectedSeq: 0 },
+			);
+		};
+		await append("another", "private", encode("private"));
+		await append(TENANT, "current", bundle);
+		const discover = async (cursor?: string, subscription = app) =>
+			createCiDriver({
+				readCiEvents: createJournalCiEventReader(base),
+				artifacts,
+			}).discover(
+				{
+					source: "web",
+					subscription,
+					signal,
+					...(cursor && { cursor }),
+				},
+				context(now),
+			);
+		const first = await discover();
+		if (!first.ok) throw new Error(JSON.stringify(first.reasons));
+		expect(first.value.artifacts.map((a) => a.version)).toEqual(["current"]);
+		expect(await artifacts.get(digestOf(bundle))).toEqual(bundle);
+		const declared = await discover(undefined, manifest);
+		if (!declared.ok) throw new Error(JSON.stringify(declared.reasons));
+		const fresh = [...first.value.artifacts, ...declared.value.artifacts];
+		const release = assemble({ source, history: [], fresh });
+		expect(release.freight).toHaveLength(1);
+		expect(release.freight[0]?.manifest.declarationHash).toBe(
+			digestOf(declaration),
+		);
+		expect(await artifacts.get(digestOf(declaration))).toEqual(declaration);
+		expect(
+			assemble({
+				source,
+				history: [],
+				fresh: [
+					...first.value.artifacts,
+					...declared.value.artifacts.map((a) => ({
+						...a,
+						version: "previous",
+					})),
+				],
+			}).freight,
+		).toHaveLength(0);
+		expect(await artifacts.has(digestOf("private"))).toBe(false);
+		const resumed = await discover(first.value.cursor);
+		expect(resumed.ok && resumed.value.artifacts).toEqual([]);
+		await append(TENANT, "broken", encode("altered"), digestOf(bundle));
+		const broken = await discover(first.value.cursor);
+		expect(!broken.ok && broken.reasons[0]?.code).toBe(
+			"source-upstream-invalid",
+		);
+		expect(await artifacts.has(digestOf("altered"))).toBe(false);
+	});
+
 	it("discovers outputs of passing runs, verified by reading the bytes back", async () => {
 		const sha = digestOf(bundle).slice(7);
 		const driver = createCiDriver({
@@ -215,6 +330,45 @@ describe("HOBO_CI driver", () => {
 			]),
 		).toEqual([["run-2", digestOf(bundle), "c".repeat(40)]]);
 		expect(JSON.parse(outcome.value.cursor)).toEqual({ at: "4" });
+	});
+
+	it("matches a repository locator only by repository and a pipeline locator only by pipeline id", async () => {
+		const sha = digestOf(bundle).slice(7);
+		const impostor = (cursor: string, run: string, lease: JsonObject) => ({
+			cursor,
+			type: "ci.PipelineResultObserved",
+			data: {
+				detail: JSON.stringify({
+					...lease,
+					result: {
+						id: run,
+						status: "passed",
+						artifacts: [{ path: "dist/web.wasm", sha256: sha }],
+					},
+				}),
+			},
+		});
+		const driver = createCiDriver({
+			readCiEvents: ciReader([
+				impostor("1", "run-1", {
+					pipelineId: "acme/web",
+					repository: "evil/repo",
+				}),
+				impostor("2", "run-2", { repository: "web-build" }),
+			]),
+			readCiArtifact: async () => bundle,
+		});
+		for (const locator of ["acme/web", "web-build"]) {
+			const outcome = await driver.discover(
+				{
+					source: "web",
+					subscription: create(SubscriptionRecordSchema, { ...ciSub, locator }),
+					signal,
+				},
+				context(clock().now),
+			);
+			expect(outcome.ok && outcome.value.artifacts, locator).toEqual([]);
+		}
 	});
 
 	it("refuses when the read-back bytes differ from the recorded sha256", async () => {

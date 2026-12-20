@@ -26,13 +26,9 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
 	if (!value) throw new Error(`missing configuration: ${name}`);
 	return value;
 }
-function secretFile(env: NodeJS.ProcessEnv, name: string): string {
-	const value = readFileSync(required(env, name), "utf8").trimEnd();
-	if (Buffer.byteLength(value, "utf8") < 32) {
-		throw new Error(`${name} must contain a secret of at least 32 bytes`);
-	}
-	return value;
-}
+
+const RELAY_SECRETS_REQUIRED =
+	"the relay takes its GitHub App key and webhook secret only from a host that opened the owner's secret store: run it with hobo ci serve";
 
 /** Relay secrets a host hands over in memory (see `startRelayFromEnvironment`). */
 export interface RelaySecrets {
@@ -51,11 +47,9 @@ export async function startRelayFromEnvironment(
 	/** A host embedding the relay may supply its own GitHub App transport. */
 	ports: {
 		github?: GithubAppTransport;
-		/**
-		 * The App's private key and webhook secret, held in memory by a host
-		 * that read them from the owner's secret store into its trusted vault.
-		 * When given, neither is read from a file or this configuration.
-		 */
+		enqueueReviewedWorkflow?: Parameters<
+			typeof createRelayHost
+		>[0]["enqueueReviewedWorkflow"];
 		secrets?: RelaySecrets;
 		/**
 		 * Builds the optional CI agent once the store is open. It is handed the
@@ -94,9 +88,9 @@ export async function startRelayFromEnvironment(
 	const port = Number(env.HOBO_CI_PORT ?? "8787");
 	if (!Number.isInteger(port) || port < 1 || port > 65535)
 		throw new Error("invalid relay port");
-	const privateKey =
-		ports.secrets?.githubAppPrivateKey ??
-		readFileSync(required(env, "HOBO_CI_GITHUB_APP_KEY_FILE"), "utf8");
+	const secrets = ports.secrets;
+	if (secrets === undefined) throw new Error(RELAY_SECRETS_REQUIRED);
+	const privateKey = secrets.githubAppPrivateKey;
 	if (createPrivateKey(privateKey).asymmetricKeyType !== "rsa")
 		throw new Error("GitHub App key must be RSA");
 	const authenticate = createControlAuthenticator(
@@ -107,16 +101,11 @@ export async function startRelayFromEnvironment(
 		"HOBO_CI_INGRESS_FORWARD_SECRET",
 	]) {
 		if (env[name] !== undefined)
-			throw new Error(`Set ${name}_FILE to a mounted secret file`);
+			throw new Error(
+				`${name} is not read from the environment: ${RELAY_SECRETS_REQUIRED}`,
+			);
 	}
-	const webhookSecret =
-		ports.secrets?.webhookSecret ??
-		secretFile(env, "HOBO_CI_WEBHOOK_SECRET_FILE");
-	const ingressForwardSecret =
-		ports.secrets?.ingressForwardSecret ??
-		(env.HOBO_CI_INGRESS_FORWARD_SECRET_FILE === undefined
-			? undefined
-			: secretFile(env, "HOBO_CI_INGRESS_FORWARD_SECRET_FILE"));
+	const { webhookSecret, ingressForwardSecret } = secrets;
 	if (
 		Buffer.byteLength(webhookSecret, "utf8") < 32 ||
 		(ingressForwardSecret !== undefined &&
@@ -192,6 +181,7 @@ export async function startRelayFromEnvironment(
 			: undefined;
 		wiring = wired;
 		const { service, runtime } = createRelayHost({
+			enqueueReviewedWorkflow: ports.enqueueReviewedWorkflow,
 			store,
 			agent,
 			wiring: wired && {

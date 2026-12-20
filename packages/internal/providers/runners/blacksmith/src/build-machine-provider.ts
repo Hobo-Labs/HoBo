@@ -10,7 +10,7 @@ import {
 	BUILD_MACHINE_CATEGORY,
 	CreditExhaustedError,
 	OCI_IMAGE_MANIFEST_MEDIA_TYPE,
-	trackDispatchedRun,
+	trackWorkflowRun,
 } from "@hobo/runners-github";
 
 import {
@@ -73,7 +73,7 @@ export function createBlacksmithBuildMachineProvider(
 			}
 
 			const imageName = build.imageName ?? build.buildId;
-			await options.client.dispatchWorkflow({
+			const dispatched = await options.client.dispatchWorkflowRun({
 				workflow: build.workflow ?? workflow,
 				ref: build.ref ?? ref,
 				inputs: {
@@ -83,9 +83,9 @@ export function createBlacksmithBuildMachineProvider(
 					runs_on: runsOn,
 				},
 			});
-			const run = await trackDispatchedRun(
+			const run = await trackWorkflowRun(
 				options.client,
-				build.workflow ?? workflow,
+				dispatched,
 				options.tracking,
 			);
 			if (run.conclusion !== "success") {
@@ -93,7 +93,10 @@ export function createBlacksmithBuildMachineProvider(
 					`runner-blacksmith: build run ${run.id} concluded ${run.conclusion ?? "unknown"} — no image published`,
 				);
 			}
-			const digest = await options.client.latestContainerDigest(imageName);
+			const digest = await options.client.containerDigestForRun(
+				imageName,
+				dispatched,
+			);
 			creditBudget.remainingUnits -= estimatedUnits;
 			options.onFact?.({
 				type: BUILD_CACHE_LANE_OBSERVED,

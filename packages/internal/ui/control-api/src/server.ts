@@ -5,6 +5,7 @@ import {
 	type ServerResponse,
 } from "node:http";
 import { URL } from "node:url";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import {
 	brokerStatus,
 	connectionAuthorize,
@@ -29,6 +30,10 @@ import {
 	stationStatus,
 	stationUp,
 } from "@hobo/management";
+import {
+	createActionListener as bindActions,
+	type CdActionMount,
+} from "./cd-actions.js";
 
 /**
  * A `/v1/cd/` request as the CD handler sees it (structurally identical to
@@ -76,8 +81,10 @@ export type OpenApiDocument = { readonly [key: string]: OpenApiValue };
 export type ControlApiServerOptions = Readonly<{
 	projects?: import("./projects.js").ProjectReader;
 	hoboHome: string;
+	operations?: import("./operations.js").OperationsMount;
 	/** Mount the CD read API, SSE stream and delivery feed under `/v1/cd/`. */
 	cd?: CdHttpMount;
+	cdActions?: CdActionMount;
 	host?: string;
 	port?: number;
 	/** SSE poll interval ms (default 500). */
@@ -155,16 +162,40 @@ function sendJson(res: ServerResponse, status: number, body: JsonBody): void {
 	res.writeHead(status, {
 		"content-type": "application/json; charset=utf-8",
 		"cache-control": "no-store",
-		"access-control-allow-origin": "*",
-		"access-control-allow-headers":
-			"content-type, x-hobo-principal, x-hobo-tenant",
-		"access-control-allow-methods": "GET, POST, OPTIONS",
+		"x-content-type-options": "nosniff",
 	});
 	res.end(payload);
 }
 
 function queryOf(url: URL) {
 	return Object.fromEntries(url.searchParams.entries());
+}
+
+function localRequestRefusal(
+	req: IncomingMessage,
+): { status: number; code: string; message: string } | undefined {
+	const fetchSite = req.headers["sec-fetch-site"];
+	if (fetchSite !== undefined && !["none", "same-origin"].includes(fetchSite))
+		return {
+			status: 403,
+			code: "forbidden-origin",
+			message: "the control API answers only same-origin loopback requests",
+		};
+	if (
+		req.method === "POST" &&
+		req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !==
+			"application/json"
+	)
+		return {
+			status: 415,
+			code: "unsupported-media-type",
+			message: "POST bodies must be application/json",
+		};
+	return undefined;
+}
+
+export function createActionListener(mount: CdActionMount | undefined) {
+	return bindActions(mount, readRaw);
 }
 
 export async function createControlApiServer(
@@ -176,91 +207,111 @@ export async function createControlApiServer(
 	const context =
 		options.context ?? createManagementContext({ hoboHome: options.hoboHome });
 
-	const server = createServer(async (req, res) => {
-		try {
-			if (!req.url || !req.method) {
-				sendJson(res, 400, {
+	const commands = createActionListener(options.cdActions);
+	const publicOrigin = () =>
+		options.operations?.origin ?? options.cdActions?.origin;
+	const server = createServer(
+		guardLoopbackRequests(async (req, res) => {
+			try {
+				if (!req.url || !req.method) {
+					sendJson(res, 400, {
+						ok: false,
+						code: "bad-request",
+						message: "missing url",
+					});
+					return;
+				}
+				if (
+					req.url === "/operations" ||
+					req.url === "/v1/operations" ||
+					req.url === "/v1/operations/stack"
+				) {
+					const { operationRoute } = await import("./operations.js");
+					await operationRoute(req, res, options.operations, options.projects);
+					return;
+				}
+				const url = new URL(req.url, `http://${host}`);
+				const path = url.pathname;
+				if (await commands(req, res, path)) return;
+				const refusal = localRequestRefusal(req);
+				if (refusal !== undefined) {
+					sendJson(res, refusal.status, {
+						ok: false,
+						code: refusal.code,
+						message: refusal.message,
+					});
+					return;
+				}
+
+				const q = queryOf(url);
+
+				// Health
+				if (req.method === "GET" && path === "/health") {
+					sendJson(res, 200, { ok: true, service: "@hobo/ui-control-api" });
+					return;
+				}
+
+				// OpenAPI-ish surface description (plus the mounted CD routes).
+				if (req.method === "GET" && path === "/v1/openapi.json") {
+					sendJson(
+						res,
+						200,
+						// SAFETY: both OpenAPI documents are JSON literals (no functions, no bigints).
+						mergeOpenApi(
+							controlApiDocument(
+								options.cdActions !== undefined,
+								options.operations,
+							),
+							mergeSurface(
+								options.cd?.openapi?.() ?? EMPTY_DOCUMENT,
+								options.cdActions?.endpoint.openapi(),
+							),
+							options.projects
+								? (await import("./projects.js")).projectsApi()
+								: undefined,
+						) as JsonObject,
+					);
+					return;
+				}
+
+				// CD read API, SSE stream and delivery feed.
+				if (options.cd && path.startsWith(options.cd.pathPrefix)) {
+					await handleCd(options.cd, req, res);
+					return;
+				}
+
+				if (
+					options.projects &&
+					(path.startsWith("/projects/") || path.startsWith("/v1/projects/"))
+				) {
+					const { handleProject } = await import("./projects.js");
+					await handleProject(options.projects, req, res, url);
+					return;
+				}
+				if (req.method === "GET" && path === "/v1/yard/stream") {
+					handleYardSse(res, context, q, streamIntervalMs);
+					return;
+				}
+
+				const result = await dispatch(req.method, path, q, req, context);
+				if (result === null) {
+					sendJson(res, 404, {
+						ok: false,
+						code: "not-found",
+						message: `no route ${req.method} ${path}`,
+					});
+					return;
+				}
+				sendJson(res, result.ok ? 200 : 400, result);
+			} catch (err) {
+				sendJson(res, 500, {
 					ok: false,
-					code: "bad-request",
-					message: "missing url",
+					code: "internal",
+					message: err instanceof Error ? err.message : String(err),
 				});
-				return;
 			}
-			if (req.method === "OPTIONS") {
-				res.writeHead(204, {
-					"access-control-allow-origin": "*",
-					"access-control-allow-headers":
-						"content-type, x-hobo-principal, x-hobo-tenant",
-					"access-control-allow-methods": "GET, POST, OPTIONS",
-				});
-				res.end();
-				return;
-			}
-
-			const url = new URL(req.url, `http://${host}`);
-			const path = url.pathname;
-			const q = queryOf(url);
-
-			// Health
-			if (req.method === "GET" && path === "/health") {
-				sendJson(res, 200, { ok: true, service: "@hobo/ui-control-api" });
-				return;
-			}
-
-			// OpenAPI-ish surface description (plus the mounted CD routes).
-			if (req.method === "GET" && path === "/v1/openapi.json") {
-				sendJson(
-					res,
-					200,
-					// SAFETY: both OpenAPI documents are JSON literals (no functions, no bigints).
-					mergeOpenApi(
-						controlApiOpenApi(),
-						options.cd?.openapi?.(),
-						options.projects
-							? (await import("./projects.js")).projectsApi()
-							: undefined,
-					) as JsonObject,
-				);
-				return;
-			}
-
-			// CD read API, SSE stream and delivery feed.
-			if (options.cd && path.startsWith(options.cd.pathPrefix)) {
-				await handleCd(options.cd, req, res);
-				return;
-			}
-
-			if (
-				options.projects &&
-				(path.startsWith("/projects/") || path.startsWith("/v1/projects/"))
-			) {
-				const { handleProject } = await import("./projects.js");
-				await handleProject(options.projects, req, res, url);
-				return;
-			}
-			if (req.method === "GET" && path === "/v1/yard/stream") {
-				handleYardSse(res, context, q, streamIntervalMs);
-				return;
-			}
-
-			const result = await dispatch(req.method, path, q, req, context);
-			if (result === null) {
-				sendJson(res, 404, {
-					ok: false,
-					code: "not-found",
-					message: `no route ${req.method} ${path}`,
-				});
-				return;
-			}
-			sendJson(res, result.ok ? 200 : 400, result);
-		} catch (err) {
-			sendJson(res, 500, {
-				ok: false,
-				code: "internal",
-				message: err instanceof Error ? err.message : String(err),
-			});
-		}
-	});
+		}, publicOrigin),
+	);
 
 	await new Promise<void>((resolve) => {
 		server.listen(port, host, () => resolve());
@@ -469,7 +520,6 @@ function handleYardSse(
 		"content-type": "text/event-stream; charset=utf-8",
 		"cache-control": "no-cache, no-transform",
 		connection: "keep-alive",
-		"access-control-allow-origin": "*",
 	});
 	res.write(": control-api yard stream\n\n");
 
@@ -526,17 +576,22 @@ function opt<T extends object>(
 }
 
 /** Read a request body as raw bytes; undefined when it exceeds MAX_BODY_BYTES (the rest is drained, not buffered). */
-async function readRaw(req: IncomingMessage): Promise<Uint8Array | undefined> {
+async function readRaw(
+	req: IncomingMessage,
+	limit = MAX_BODY_BYTES,
+): Promise<Uint8Array | undefined> {
 	const chunks: Buffer[] = [];
 	let size = 0;
-	let tooLarge = false;
-	for await (const chunk of req) {
+	for await (const chunk of req.iterator({ destroyOnReturn: false })) {
 		const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
 		size += buf.length;
-		if (size > MAX_BODY_BYTES) tooLarge = true;
-		if (!tooLarge) chunks.push(buf);
+		if (size > limit) {
+			req.resume();
+			return undefined;
+		}
+		chunks.push(buf);
 	}
-	return tooLarge ? undefined : new Uint8Array(Buffer.concat(chunks));
+	return new Uint8Array(Buffer.concat(chunks));
 }
 
 function lowerHeaders(req: IncomingMessage): CdHttpRequest["headers"] {
@@ -586,7 +641,6 @@ async function handleCd(
 		controller.signal,
 	);
 	res.writeHead(response.status, {
-		"access-control-allow-origin": "*",
 		...response.headers,
 	});
 	if (isBytes(response.body)) {
@@ -649,9 +703,12 @@ function mergeSurface(
 	};
 }
 
-function controlApiOpenApi() {
+function controlApiDocument(
+	commands: boolean,
+	operations?: import("./operations.js").OperationsMount,
+) {
 	return {
-		openapi: "3.0.3",
+		openapi: commands ? "3.1.0" : "3.0.3",
 		info: {
 			title: "HoBo Control API",
 			version: "0.1.0",
@@ -659,6 +716,116 @@ function controlApiOpenApi() {
 				"Local-first control-plane HTTP+SSE surface over @hobo/management (ADR-0135).",
 		},
 		paths: {
+			...(operations
+				? {
+						"/operations": {
+							get: {
+								summary:
+									"Review deployment actions in the authenticated console",
+								responses: { "200": { description: "Deployment console" } },
+							},
+						},
+						"/v1/operations/stack": {
+							post: {
+								summary:
+									"Inspect, publish or verify recovery for the authenticated application",
+								requestBody: {
+									required: true,
+									content: {
+										"application/json": {
+											schema: {
+												oneOf: [
+													{
+														type: "object",
+														additionalProperties: false,
+														required: ["intent"],
+														properties: {
+															intent: { type: "string", enum: ["status"] },
+														},
+													},
+													{
+														type: "object",
+														additionalProperties: false,
+														required: ["intent", "digest", "confirm"],
+														properties: {
+															intent: {
+																type: "string",
+																enum: ["apply", "backup", "drill"],
+															},
+															digest: {
+																type: "string",
+																pattern: "^[0-9a-f]{64}$",
+															},
+															confirm: { type: "boolean", enum: [true] },
+														},
+													},
+												],
+											},
+										},
+									},
+								},
+								responses: {
+									"200": {
+										description:
+											"Reviewed stack, publication and recovery evidence",
+									},
+									"400": {
+										description: "Invalid command or missing confirmation",
+									},
+									"403": { description: "Resource access denied" },
+									"404": {
+										description:
+											"Application stack unavailable for this session",
+									},
+									"409": { description: "Stale review or observation" },
+									"503": { description: "Refresh before retrying" },
+								},
+							},
+						},
+						"/v1/operations": {
+							post: {
+								summary: "Dispatch an authenticated deployment operation",
+								requestBody: {
+									required: true,
+									content: {
+										"application/json": {
+											schema: {
+												type: "object",
+												required: ["intent"],
+												properties: {
+													intent: {
+														type: "string",
+														enum: [
+															"status",
+															"diagnose",
+															"audit",
+															"preview",
+															"invite",
+															"accept",
+															"revoke",
+															"propose",
+															"approve",
+															"execute",
+															"cancel",
+															"inspect",
+														],
+													},
+												},
+											},
+										},
+									},
+								},
+								responses: {
+									"200": { description: "Command outcome" },
+									"400": { description: "Invalid command" },
+									"403": { description: "Denied" },
+									"409": { description: "Rejected plan" },
+									"503": { description: "Unavailable" },
+								},
+							},
+						},
+					}
+				: undefined),
 			"/v1/station/init": { post: { summary: "station init" } },
 			"/v1/station/up": { post: { summary: "station up" } },
 			"/v1/station/down": { post: { summary: "station down" } },

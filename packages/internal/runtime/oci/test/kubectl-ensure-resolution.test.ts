@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
 	chmodSync,
 	mkdirSync,
@@ -15,6 +16,7 @@ import {
 	ensureKubectlBinary,
 	isKubectlPresent,
 	kubectlToolsPath,
+	PINNED_KUBECTL_SHA256,
 	PINNED_KUBECTL_VERSION,
 } from "../src/kubectl-ensure.js";
 
@@ -121,6 +123,39 @@ describe("resolution order", () => {
 		expect(result.source).toBe("tools");
 	});
 
+	it("looks under the environment's HoBo home when none is passed, never a temp directory", async () => {
+		const home = hoboHomeWith("1.31.0");
+		const result = await ensureKubectlBinary({
+			hoboHome: "",
+			env: { HOBO_HOME: home },
+			download: false,
+		});
+		expect(result).toMatchObject({
+			binPath: kubectlToolsPath(home),
+			source: "tools",
+		});
+		const user = tempDir();
+		writeKubectl(kubectlToolsPath(join(user, ".hobo")), {
+			json: clientJson("1.31.0"),
+		});
+		const fromUserHome = await ensureKubectlBinary({
+			hoboHome: "",
+			env: { HOME: user, USERPROFILE: user },
+			download: false,
+		});
+		expect(fromUserHome.binPath).toBe(kubectlToolsPath(join(user, ".hobo")));
+	});
+
+	it("needs no HoBo home when HOBO_KUBECTL_BIN answers", async () => {
+		const named = standIn("1.33.2");
+		const result = await ensureKubectlBinary({
+			hoboHome: "",
+			env: { HOBO_KUBECTL_BIN: named, HOBO_HOME: "relative" },
+			download: false,
+		});
+		expect(result).toMatchObject({ binPath: named, source: "env" });
+	});
+
 	it("ignores an empty HOBO_KUBECTL_BIN", async () => {
 		const result = await ensureKubectlBinary({
 			hoboHome: hoboHomeWith("1.31.0"),
@@ -166,7 +201,7 @@ describe("resolution order", () => {
 });
 
 describe("when nothing is found", () => {
-	it("refuses rather than downloading when download is off", async () => {
+	it("reports diagnostics and the binary override when downloads are off", async () => {
 		emptyPath();
 		await expect(
 			ensureKubectlBinary({
@@ -174,18 +209,7 @@ describe("when nothing is found", () => {
 				env: {},
 				download: false,
 			}),
-		).rejects.toThrow(/kubectl not found/);
-	});
-
-	it("names both ways out", async () => {
-		emptyPath();
-		await expect(
-			ensureKubectlBinary({
-				hoboHome: hoboHomeWith(),
-				env: {},
-				download: false,
-			}),
-		).rejects.toThrow(/hobo yard ensure.*HOBO_KUBECTL_BIN/s);
+		).rejects.toThrow(/kubectl not found.*hobo doctor.*HOBO_KUBECTL_BIN/su);
 	});
 });
 
@@ -314,7 +338,15 @@ describe("the equipped location", () => {
 });
 
 describe("downloading a pinned client", () => {
+	let served: Record<string, string> = {};
+
 	function serverAnswering(body: string | null): void {
+		const digest = createHash("sha256")
+			.update(body ?? "")
+			.digest("hex");
+		served = Object.fromEntries(
+			Object.keys(PINNED_KUBECTL_SHA256).map((triple) => [triple, digest]),
+		);
 		vi.stubGlobal("fetch", async () =>
 			body === null
 				? new Response(null, { status: 404, statusText: "Not Found" })
@@ -336,7 +368,11 @@ describe("downloading a pinned client", () => {
 	it("equips the downloaded client into the tools directory", async () => {
 		serverAnswering(kubectlBody("1.31.0"));
 		const home = tempDir();
-		const result = await ensureKubectlBinary({ hoboHome: home, env: {} });
+		const result = await ensureKubectlBinary({
+			hoboHome: home,
+			env: {},
+			releaseSha256: served,
+		});
 		expect(result).toMatchObject({
 			binPath: kubectlToolsPath(home),
 			source: "downloaded",
@@ -347,14 +383,36 @@ describe("downloading a pinned client", () => {
 	it("makes the equipped client executable", async () => {
 		serverAnswering(kubectlBody("1.31.0"));
 		const home = tempDir();
-		await ensureKubectlBinary({ hoboHome: home, env: {} });
+		await ensureKubectlBinary({
+			hoboHome: home,
+			env: {},
+			releaseSha256: served,
+		});
 		expect(statSync(kubectlToolsPath(home)).mode & 0o111).toBeGreaterThan(0);
 	});
+
+	it.skipIf(process.platform === "win32")(
+		"creates a missing HoBo home for its owner only",
+		async () => {
+			serverAnswering(kubectlBody("1.31.0"));
+			const home = join(tempDir(), "fresh");
+			await ensureKubectlBinary({
+				hoboHome: home,
+				env: {},
+				releaseSha256: served,
+			});
+			expect(statSync(home).mode & 0o777).toBe(0o700);
+		},
+	);
 
 	it("is found without a download on the next ensure", async () => {
 		serverAnswering(kubectlBody("1.31.0"));
 		const home = tempDir();
-		await ensureKubectlBinary({ hoboHome: home, env: {} });
+		await ensureKubectlBinary({
+			hoboHome: home,
+			env: {},
+			releaseSha256: served,
+		});
 		const again = await ensureKubectlBinary({
 			hoboHome: home,
 			env: {},
@@ -370,6 +428,7 @@ describe("downloading a pinned client", () => {
 		await ensureKubectlBinary({
 			hoboHome: home,
 			env: {},
+			releaseSha256: served,
 			emitProgress: (message) => messages.push(message),
 		});
 		expect(messages.join("\n")).toMatch(
@@ -381,22 +440,54 @@ describe("downloading a pinned client", () => {
 	it("refuses when the fetch fails, naming the URL", async () => {
 		serverAnswering(null);
 		await expect(
-			ensureKubectlBinary({ hoboHome: tempDir(), env: {} }),
+			ensureKubectlBinary({
+				hoboHome: tempDir(),
+				env: {},
+				releaseSha256: served,
+			}),
 		).rejects.toThrow(/failed to download kubectl.*dl\.k8s\.io/s);
 	});
 
 	it("carries the HTTP status into that refusal", async () => {
 		serverAnswering(null);
 		await expect(
-			ensureKubectlBinary({ hoboHome: tempDir(), env: {} }),
+			ensureKubectlBinary({
+				hoboHome: tempDir(),
+				env: {},
+				releaseSha256: served,
+			}),
 		).rejects.toThrow(/404/);
 	});
 
 	it("refuses a downloaded file that does not answer a version probe", async () => {
 		serverAnswering(kubectlBody(null));
 		await expect(
-			ensureKubectlBinary({ hoboHome: tempDir(), env: {} }),
+			ensureKubectlBinary({
+				hoboHome: tempDir(),
+				env: {},
+				releaseSha256: served,
+			}),
 		).rejects.toThrow(/failed version probe/);
+	});
+
+	it("refuses a download whose bytes differ from the pinned digest", async () => {
+		serverAnswering(kubectlBody("1.31.0"));
+		const home = tempDir();
+		await expect(
+			ensureKubectlBinary({ hoboHome: home, env: {} }),
+		).rejects.toThrow(/expected pinned digest/);
+		expect(isKubectlPresent(home, {})).toBe(false);
+	});
+
+	it("pins a digest for every platform it downloads for", () => {
+		expect(Object.keys(PINNED_KUBECTL_SHA256).sort()).toEqual([
+			"darwin/amd64",
+			"darwin/arm64",
+			"linux/amd64",
+			"linux/arm64",
+		]);
+		for (const digest of Object.values(PINNED_KUBECTL_SHA256))
+			expect(digest).toMatch(/^[0-9a-f]{64}$/u);
 	});
 
 	it("does not download when HOBO_KUBECTL_BIN already answers", async () => {

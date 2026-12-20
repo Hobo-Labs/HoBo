@@ -25,11 +25,17 @@
           "inputs": {
             "job_id": "job-1",
             "command": "pnpm test"
-          }
+          },
+          "return_run_details": true
         }
       },
       "response": {
-        "status": 204
+        "status": 200,
+        "body": {
+          "workflow_run_id": 4242,
+          "run_url": "https://api.github.com/repos/hobo-dev/hobo-jobs/actions/runs/4242",
+          "html_url": "https://github.com/hobo-dev/hobo-jobs/actions/runs/4242"
+        }
       }
     },
     {
@@ -66,16 +72,37 @@
       }
     },
     {
-      "description": "resolve a completed build's published GHCR image digest into a pullable ImageRef",
+      "description": "resolve the image the dispatched build run tagged run-<workflow_run_id>, not the newest version",
       "request": {
         "method": "GET",
-        "path": "/orgs/hobo-dev/packages/container/checkout-api/versions"
+        "path": "/orgs/hobo-dev/packages/container/checkout-api/versions",
+        "query": "per_page=100&page=1"
       },
       "response": {
         "status": 200,
         "body": [
           {
-            "name": "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+            "name": "sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",
+            "metadata": {
+              "package_type": "container",
+              "container": {
+                "tags": [
+                  "run-8",
+                  "latest"
+                ]
+              }
+            }
+          },
+          {
+            "name": "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+            "metadata": {
+              "package_type": "container",
+              "container": {
+                "tags": [
+                  "run-7"
+                ]
+              }
+            }
           }
         ]
       }

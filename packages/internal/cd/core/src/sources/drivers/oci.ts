@@ -41,8 +41,9 @@ import {
 	text,
 } from "../json.js";
 import { refuse, SOURCE_REASON } from "../reasons.js";
-import type { AttestationMaterial, AttestingDriver } from "../types.js";
+import type { AttestationMaterial } from "../types.js";
 import { type Candidate, discovered, selectCandidates } from "./common.js";
+import { type OciDriver, resolveOciSelection } from "./oci-resolution.js";
 
 export const OCI_MANIFEST_ACCEPT = [
 	"application/vnd.oci.image.index.v1+json",
@@ -89,7 +90,7 @@ export function parseOciLocator(
 	) {
 		return refuse(
 			SOURCE_REASON.invalid,
-			`OCI locator ${JSON.stringify(locator)} is not <registry host>/<repository>`,
+			"OCI locator is not <registry host>/<repository>",
 			"write the repository as registry.example.com/team/app (no scheme, tag or digest)",
 			"locator",
 		);
@@ -142,10 +143,13 @@ export function digestBytes(
 	return `sha256:${sha256Hex(text8)}` === digest ? text8 : undefined;
 }
 
+const OCI_TOKEN_MAX_TTL_MS = 3_600_000;
+const OCI_TOKEN_CACHE_LIMIT = 256;
+
 type TokenEntry = Readonly<{ token: string; expiresAtMs: number }>;
 
 /** One registry session: auth challenge handling and an in-memory token cache. */
-class Registry {
+export class Registry {
 	/** Authorization obtained for this session; sent up front on later reads. */
 	private authorization: string | undefined;
 
@@ -156,6 +160,10 @@ class Registry {
 		private readonly subscription: SubscriptionRecord,
 		private readonly locator: OciLocator,
 		private readonly ctx: CdContext,
+		private readonly allowsTokenRealm?: (
+			registry: string,
+			realm: string,
+		) => boolean,
 	) {}
 
 	url(path: string): string {
@@ -163,11 +171,35 @@ class Registry {
 	}
 
 	private sessionKey(): string {
-		return `session|${this.locator.host}/${this.locator.repository}|${this.subscription.credentialRef}`;
+		return JSON.stringify([
+			this.ctx.tenant,
+			this.ctx.principal.id,
+			this.locator.host,
+			this.locator.repository,
+			this.subscription.credentialRef,
+		]);
 	}
 
 	private tokenKey(challenge: Challenge): string {
-		return `${challenge.realm}|${challenge.service}|${challenge.scope}|${this.subscription.credentialRef}`;
+		return JSON.stringify([
+			this.sessionKey(),
+			challenge.realm,
+			challenge.service,
+			challenge.scope,
+		]);
+	}
+
+	private remember(key: string, entry: TokenEntry): void {
+		const now = this.ctx.now();
+		for (const [held, cached] of this.tokens)
+			if (cached.expiresAtMs <= now) this.tokens.delete(held);
+		this.tokens.delete(key);
+		while (this.tokens.size >= OCI_TOKEN_CACHE_LIMIT) {
+			const oldest = this.tokens.keys().next().value;
+			if (oldest === undefined) break;
+			this.tokens.delete(oldest);
+		}
+		this.tokens.set(key, entry);
 	}
 
 	private async authorize(challenge: Challenge): Promise<Outcome<string>> {
@@ -199,10 +231,24 @@ class Registry {
 				"WWW-Authenticate realm is not a URL",
 			);
 		}
-		if (realm.protocol !== "https:")
-			return upstreamInvalid(this.locator.display, "token realm is not https");
+		const scope = `repository:${this.locator.repository}:pull`;
+		if (
+			realm.protocol !== "https:" ||
+			realm.username ||
+			realm.password ||
+			realm.hash ||
+			realm.search ||
+			(challenge.scope && challenge.scope !== scope) ||
+			(this.subscription.credentialRef &&
+				realm.host !== this.locator.host &&
+				!this.allowsTokenRealm?.(this.locator.host, realm.toString()))
+		)
+			return upstreamInvalid(
+				this.locator.display,
+				"token realm or repository scope is not authorized",
+			);
 		if (challenge.service) realm.searchParams.set("service", challenge.service);
-		if (challenge.scope) realm.searchParams.set("scope", challenge.scope);
+		realm.searchParams.set("scope", scope);
 		const response = await fetchSource(
 			this.http,
 			{
@@ -222,9 +268,9 @@ class Registry {
 		const expires = field(document, "expires_in");
 		const ttlMs =
 			Number.isFinite(Number(expires)) && Number(expires) > 0
-				? Number(expires) * 1000
+				? Math.min(Number(expires) * 1000, OCI_TOKEN_MAX_TTL_MS)
 				: 60_000;
-		this.tokens.set(this.tokenKey(challenge), {
+		this.remember(this.tokenKey(challenge), {
 			token,
 			expiresAtMs: this.ctx.now() + ttlMs - 5_000,
 		});
@@ -233,6 +279,11 @@ class Registry {
 
 	/** Read with one auth round-trip on a 401 challenge. */
 	async read(request: SourceRequest): Promise<Outcome<TransportResponse>> {
+		if (this.ctx.signal?.aborted || !request.url.startsWith(this.url("/")))
+			return upstreamInvalid(
+				this.locator.display,
+				"registry read is outside the active session",
+			);
 		const accept = [...(request.accept ?? []), 401];
 		const remembered = this.tokens.get(this.sessionKey());
 		if (
@@ -264,13 +315,14 @@ class Registry {
 				this.locator.display,
 			);
 		}
+		if (this.authorization) {
+			this.tokens.delete(this.sessionKey());
+			this.tokens.delete(this.tokenKey(challenge));
+			this.authorization = undefined;
+		}
 		const authorization = await this.authorize(challenge);
 		if (!authorization.ok) return authorization;
 		this.authorization = authorization.value;
-		this.tokens.set(this.sessionKey(), {
-			token: authorization.value,
-			expiresAtMs: this.ctx.now() + 60_000,
-		});
 		const second = await fetchSource(
 			this.http,
 			{
@@ -282,6 +334,17 @@ class Registry {
 			},
 			this.ctx.now(),
 		);
+		if (second.ok && challenge.scheme === "bearer") {
+			const token = this.tokens.get(this.tokenKey(challenge));
+			if (token)
+				this.remember(this.sessionKey(), {
+					token: authorization.value,
+					expiresAtMs: token.expiresAtMs,
+				});
+		} else if (!second.ok) {
+			this.tokens.delete(this.tokenKey(challenge));
+			this.authorization = undefined;
+		}
 		return second;
 	}
 
@@ -305,10 +368,11 @@ class Registry {
 			const target = link
 				? /<([^>]+)>\s*;\s*rel="?next"?/i.exec(link)?.[1]
 				: undefined;
-			next = target
-				? new URL(target, `https://${this.locator.host}`).toString()
-				: undefined;
-			if (next && new URL(next).host !== this.locator.host) {
+			const pageUrl = this.url("/tags/list");
+			if (target && !URL.canParse(target, pageUrl))
+				return upstreamInvalid(this.locator.display, "invalid tags pagination");
+			next = target ? new URL(target, pageUrl).toString() : undefined;
+			if (next && next.split("?")[0] !== pageUrl) {
 				return upstreamInvalid(
 					this.locator.display,
 					"tags pagination points at another host",
@@ -331,11 +395,14 @@ class Registry {
 		return manifest.ok ? { ok: true, value: manifest.value.digest } : manifest;
 	}
 
-	async manifest(
-		reference: string,
-	): Promise<
+	async manifest(reference: string): Promise<
 		Outcome<
-			Readonly<{ digest: string; document: JsonValue; mediaType: string }>
+			Readonly<{
+				digest: string;
+				document: JsonValue;
+				mediaType: string;
+				bytes: Uint8Array;
+			}>
 		>
 	> {
 		const response = await this.read({
@@ -356,7 +423,8 @@ class Registry {
 			: claimed && isDigest(claimed)
 				? claimed
 				: computed;
-		if (!digestBytes(response.value.body, digest)) {
+		const bytes = digestBytes(response.value.body, digest);
+		if (!bytes || (claimed !== undefined && claimed !== digest)) {
 			return upstreamInvalid(
 				this.locator.display,
 				`manifest ${reference} does not hash to ${digest}`,
@@ -367,6 +435,7 @@ class Registry {
 			value: {
 				digest,
 				document,
+				bytes,
 				mediaType:
 					text(document, "mediaType") ??
 					header(response.value, "content-type") ??
@@ -451,16 +520,59 @@ export function createOciDriver(
 		http: HttpTransport;
 		credentials?: CredentialResolver;
 		registrySources?: RegistrySources;
+		allowsTokenRealm?: (registry: string, realm: string) => boolean;
 	}>,
-): AttestingDriver {
+): OciDriver {
 	const tokens = new Map<string, TokenEntry>();
+	const http: HttpTransport = async (request) => {
+		try {
+			return await d.http(request);
+		} catch {
+			throw new Error("registry transport failed");
+		}
+	};
 	const session = (
 		subscription: SubscriptionRecord,
 		locator: OciLocator,
 		ctx: CdContext,
-	) => new Registry(d.http, d.credentials, tokens, subscription, locator, ctx);
-	return {
+	) =>
+		new Registry(
+			http,
+			d.credentials,
+			tokens,
+			subscription,
+			locator,
+			ctx,
+			d.allowsTokenRealm,
+		);
+	const driver: OciDriver = {
 		kind: SubscriptionKind.OCI_REPOSITORY,
+		async resolve(input, selection, bound, ctx) {
+			const parsed = parseOciLocator(
+				input.subscription.locator,
+				d.registrySources,
+			);
+			if (!parsed.ok) return parsed;
+			const signal = ctx.signal
+				? AbortSignal.any([ctx.signal, input.signal])
+				: input.signal;
+			const request = {
+				...input,
+				signal,
+				subscription: structuredClone(input.subscription),
+				artifact: structuredClone(input.artifact),
+			};
+			const scoped = { ...ctx, signal };
+			const registry = session(request.subscription, parsed.value, scoped);
+			return resolveOciSelection(
+				driver,
+				registry,
+				request,
+				structuredClone(selection),
+				bound,
+				scoped,
+			);
+		},
 		async discover(input, ctx) {
 			const { subscription } = input;
 			const locator = parseOciLocator(subscription.locator, d.registrySources);
@@ -531,7 +643,13 @@ export function createOciDriver(
 				const revision = annotation(document, OCI_REVISION_ANNOTATION);
 				const artifact = create(ArtifactRefSchema, {
 					name: subscription.artifactName || subscription.name,
-					kind: subscription.artifactKind || ArtifactKind.OCI_IMAGE,
+					kind:
+						field(document, "artifactType") !== undefined ||
+						list(document, "manifests").some(
+							(child) => field(child, "artifactType") !== undefined,
+						)
+							? ArtifactKind.PACKAGE
+							: subscription.artifactKind || ArtifactKind.OCI_IMAGE,
 					digest,
 					coordinate: `${locator.value.display}@${digest}`,
 					mediaType: text(document, "mediaType") ?? "",
@@ -574,6 +692,12 @@ export function createOciDriver(
 			for (const referrer of wanted) {
 				const manifest = await registry.manifest(referrer.digest);
 				if (!manifest.ok) return manifest;
+				const subject = field(manifest.value.document, "subject");
+				if (subject !== undefined && text(subject, "digest") !== digest)
+					return upstreamInvalid(
+						locator.value.display,
+						"referrer subject differs from selected manifest",
+					);
 				const layer = list(manifest.value.document, "layers")[0];
 				const layerDigest = text(layer, "digest");
 				if (!layerDigest || !isDigest(layerDigest)) continue;
@@ -585,4 +709,5 @@ export function createOciDriver(
 			return { ok: true, value: materials };
 		},
 	};
+	return driver;
 }

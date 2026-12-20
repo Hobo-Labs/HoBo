@@ -51,12 +51,12 @@ function privateJwkOf(
 	key: ReturnType<typeof generateKeyPairSync>["privateKey"],
 ): JsonObject {
 	const jwk = key.export({ format: "jwk" });
-	const out: JsonObject = {};
+	const out = new Map<string, string>();
 	for (const name of ["kty", "crv", "x", "y", "d"] as const) {
 		const value = jwk[name];
-		if (value !== undefined) out[name] = value;
+		if (value !== undefined) out.set(name, value);
 	}
-	return out;
+	return Object.fromEntries(out);
 }
 
 export function freshSignJwk(): JsonObject {

@@ -1,9 +1,11 @@
 import { Buffer } from "node:buffer";
-import { createPublicKey, verify } from "node:crypto";
+import { createPublicKey, type KeyObject } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { create } from "@bufbuild/protobuf";
 import { RelayJobAnswerSchema } from "@hobo/ci-core";
-import { expect, it } from "vitest";
+import { verifyJws } from "@hobo/fleet-core/keys";
+import type { PactLifecycle, PactWorld } from "@hobo/testing-core";
+import { afterEach, expect, it } from "vitest";
 import { z } from "zod";
 import { GithubRunnerServiceClient } from "../src/runner-protocol/client.js";
 import { FakeGithubRunnerService } from "../src/runner-protocol/fake-service.js";
@@ -11,41 +13,112 @@ import {
 	jitSigningKey,
 	parseJitConfig,
 } from "../src/runner-protocol/jit-config.js";
+import {
+	loadPackagePact,
+	pactWorlds,
+	requestLine,
+} from "./support/pact-world.js";
 
-const INTERACTION = z.object({
-	description: z.string(),
-	request: z.object({
-		method: z.string(),
-		path: z.string(),
-		query: z.record(z.string(), z.array(z.string())).optional(),
-		headers: z.record(z.string(), z.string()).optional(),
-		body: z.json().optional(),
-	}),
-	response: z.object({ status: z.number(), body: z.json().optional() }),
-	source: z.string().min(1),
-});
-
-const pact = z
-	.object({ interactions: z.array(INTERACTION) })
+const PACT_FILE = "github-runner-service.pact.json";
+const pact = loadPackagePact(PACT_FILE);
+const sources = z
+	.object({
+		interactions: z.array(
+			z.object({ description: z.string(), source: z.string() }),
+		),
+	})
 	.parse(
 		JSON.parse(
 			readFileSync(
-				new URL(
-					"../contracts/github-runner-service.pact.json",
-					import.meta.url,
-				),
+				new URL(`../contracts/${PACT_FILE}`, import.meta.url),
 				"utf8",
 			),
 		),
-	);
+	).interactions;
 
 const CLIENT_ID = "00000000-0000-4000-8000-0000000000c1";
+const TOKEN_PATH = "/_apis/oauth2/token/";
+const ASSERTION_FIELD = "&client_assertion=";
 const HOST_OF_PATH = (path: string) =>
-	path.startsWith("/_apis/oauth2/token/")
+	path.startsWith(TOKEN_PATH)
 		? "vstoken.actions.githubusercontent.com"
 		: path.startsWith("/42/")
 			? "run-actions-3-azure-eastus.actions.githubusercontent.com"
 			: "broker.actions.githubusercontent.com";
+
+const MESSAGE_POLL = requestLine(
+	pact.interactions.find(
+		(interaction) =>
+			interaction.description ===
+			"long-poll the broker and receive a job offer",
+	)?.request ?? { method: "GET", path: "/message" },
+);
+
+const ONE_OFFER: PactLifecycle = {
+	initial: "job offered",
+	created: "offer taken",
+	creates: [],
+	answers: {
+		"offer taken": {
+			[MESSAGE_POLL]: "long-poll the broker and receive nothing",
+		},
+	},
+	transitions: { [MESSAGE_POLL]: "offer taken" },
+};
+
+const recordedTokenBody = String(
+	pact.interactions.find((interaction) =>
+		interaction.request.path.startsWith(TOKEN_PATH),
+	)?.request.body,
+);
+
+function expectSignedAssertion(
+	assertion: string,
+	signer: KeyObject,
+	audience: string,
+): void {
+	const [header, payload] = assertion.split(".");
+	const { kty = "", n = "", e = "" } = signer.export({ format: "jwk" });
+	expect(
+		verifyJws(assertion, { keys: [{ kty, n, e }] }, { algorithms: ["RS256"] })
+			.ok,
+	).toBe(true);
+	expect(JSON.parse(Buffer.from(header ?? "", "base64url").toString())).toEqual(
+		{
+			alg: "RS256",
+			typ: "JWT",
+		},
+	);
+	expect(
+		JSON.parse(Buffer.from(payload ?? "", "base64url").toString()),
+	).toMatchObject({ iss: CLIENT_ID, sub: CLIENT_ID, aud: audience });
+}
+
+function runnerServiceFetch(world: PactWorld, signer: KeyObject): typeof fetch {
+	return async (input, init) => {
+		const url = new URL(String(input));
+		expect(init?.redirect).toBe("error");
+		expect(url.hostname, url.pathname).toBe(HOST_OF_PATH(url.pathname));
+		const sent = z.string().safeParse(init?.body);
+		if (!url.pathname.startsWith(TOKEN_PATH) || !sent.success)
+			return world.fetchImpl(input, init);
+		const body = sent.data;
+		const assertion = new URLSearchParams(body).get("client_assertion") ?? "";
+		expectSignedAssertion(assertion, signer, url.href);
+		const sentAssertion = `${ASSERTION_FIELD}${assertion}`;
+		expect(body.endsWith(sentAssertion)).toBe(true);
+		const recordedAssertion = recordedTokenBody.slice(
+			recordedTokenBody.indexOf(ASSERTION_FIELD),
+		);
+		return world.fetchImpl(input, {
+			...init,
+			body: `${body.slice(0, -sentAssertion.length)}${recordedAssertion}`,
+		});
+	};
+}
+
+const worlds = pactWorlds();
+afterEach(() => worlds.assertHonoured());
 
 it("executes every interaction of the GitHub runner service pact in order", async () => {
 	const jit = parseJitConfig(
@@ -53,80 +126,10 @@ it("executes every interaction of the GitHub runner service pact in order", asyn
 		{ runnerName: "hobo-relay-pact" },
 	);
 	const signer = createPublicKey(jitSigningKey(jit.rsaParameters));
-	let next = 0;
-	const fetcher: typeof fetch = async (input, init) => {
-		const request = new Request(input, init);
-		const interaction = pact.interactions[next];
-		if (!interaction) throw new Error(`unexpected request ${request.url}`);
-		next += 1;
-		const url = new URL(request.url);
-		expect(url.hostname, interaction.description).toBe(
-			HOST_OF_PATH(interaction.request.path),
-		);
-		expect(request.method, interaction.description).toBe(
-			interaction.request.method,
-		);
-		expect(url.pathname, interaction.description).toBe(
-			interaction.request.path,
-		);
-		expect(
-			Object.fromEntries(
-				[...url.searchParams].map(([name, value]) => [name, [value]]),
-			),
-			interaction.description,
-		).toEqual(interaction.request.query ?? {});
-		for (const [name, value] of Object.entries(
-			interaction.request.headers ?? {},
-		))
-			expect(
-				request.headers.get(name),
-				`${interaction.description}: ${name}`,
-			).toBe(value);
-		expect(init?.redirect).toBe("error");
-		const text = await request.text();
-		const expected = interaction.request.body;
-		if (expected === undefined) expect(text).toBe("");
-		else if (interaction.request.path.startsWith("/_apis/oauth2/token/")) {
-			const form = new URLSearchParams(text);
-			const pactForm = new URLSearchParams(String(expected));
-			expect(form.get("grant_type")).toBe(pactForm.get("grant_type"));
-			expect(form.get("client_assertion_type")).toBe(
-				pactForm.get("client_assertion_type"),
-			);
-			const [header, payload, signature] = (
-				form.get("client_assertion") ?? ""
-			).split(".");
-			expect(
-				verify(
-					"sha256",
-					Buffer.from(`${header}.${payload}`),
-					signer,
-					Buffer.from(signature ?? "", "base64url"),
-				),
-			).toBe(true);
-			expect(
-				JSON.parse(Buffer.from(header ?? "", "base64url").toString()),
-			).toEqual({
-				alg: "RS256",
-				typ: "JWT",
-			});
-			expect(
-				JSON.parse(Buffer.from(payload ?? "", "base64url").toString()),
-			).toMatchObject({
-				iss: CLIENT_ID,
-				sub: CLIENT_ID,
-				aud: request.url,
-			});
-		} else expect(JSON.parse(text), interaction.description).toEqual(expected);
-		return interaction.response.body === undefined
-			? new Response(null, { status: interaction.response.status })
-			: Response.json(interaction.response.body, {
-					status: interaction.response.status,
-				});
-	};
+	const world = worlds.open(pact, ONE_OFFER);
 	const client = new GithubRunnerServiceClient({
 		relayJobs: { answer: true, label: "hobo-relay" },
-		fetch: fetcher,
+		fetch: runnerServiceFetch(world, signer),
 	});
 	const session = await client.open(jit);
 	const message = await session.nextJob(0);
@@ -161,7 +164,9 @@ it("executes every interaction of the GitHub runner service pact in order", asyn
 	);
 	expect(await session.nextJob(0)).toBeUndefined();
 	await session.close();
-	expect(next).toBe(pact.interactions.length);
-	for (const interaction of pact.interactions)
+	expect(world.calls.map(requestLine)).toEqual(
+		pact.interactions.map((interaction) => requestLine(interaction.request)),
+	);
+	for (const interaction of sources)
 		expect(interaction.source, interaction.description).not.toBe("");
 });

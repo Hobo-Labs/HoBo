@@ -3,6 +3,7 @@ import type {
 	TransportMethod,
 	TransportResponse,
 } from "@hobo/core";
+import { CD_DEFAULTS } from "../events.js";
 import type { CredentialResolver, Outcome } from "../ports.js";
 import { latin1Bytes } from "./json.js";
 import { rateLimited, refuse, SOURCE_REASON } from "./reasons.js";
@@ -31,7 +32,17 @@ export function header(
 	return undefined;
 }
 
-function retryAfter(response: TransportResponse, nowMs: number): number {
+export function retryAfter(response: TransportResponse, nowMs: number): number {
+	return Math.min(
+		CD_DEFAULTS.sourceBackoffMaxMs,
+		requestedRetryAfter(response, nowMs),
+	);
+}
+
+function requestedRetryAfter(
+	response: TransportResponse,
+	nowMs: number,
+): number {
 	const value = header(response, "retry-after");
 	if (value !== undefined) {
 		if (/^\d+$/.test(value.trim())) return Number(value.trim()) * 1000;
@@ -92,10 +103,10 @@ export async function fetchSource(
 				? outbound
 				: { ...outbound, body: request.body },
 		);
-	} catch (error) {
+	} catch {
 		return refuse(
 			SOURCE_REASON.unreachable,
-			`${where} could not be read: ${error instanceof Error ? error.message : "transport failure"}`,
+			`${where} could not be read`,
 			"check network reachability and the host allowlist; the source retries with backoff",
 			where,
 		);

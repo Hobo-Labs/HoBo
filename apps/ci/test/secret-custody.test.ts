@@ -10,10 +10,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { createTrustedVault } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import { repoPath, repoRoot } from "@hobo/repo-root";
+import fc from "fast-check";
+import { describe, expect, it, vi } from "vitest";
+
+import { openInBrowser } from "../src/prepare.js";
 
 import {
 	browserEnvironment,
@@ -24,11 +27,12 @@ import {
 	withoutSecretEnv,
 } from "../src/secret-custody.js";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TYPESCRIPT_LOADER = repoPath(
+	import.meta.url,
+	"scripts/lib/ts-loader.mts",
 );
 
-const repo = fileURLToPath(new URL("../../../", import.meta.url));
+const repo = repoRoot(import.meta.url);
 
 /** The lifecycle code that must never read a secret from the environment. */
 const LIFECYCLE_SOURCES = [
@@ -96,6 +100,17 @@ describe("secret custody", () => {
 		expect(notice).not.toContain("tok-value");
 	});
 
+	it("keeps a __proto__ variable as data", () => {
+		const kept = withoutSecretEnv(
+			JSON.parse('{"__proto__":"x","PATH":"/bin"}'),
+		);
+		expect(Object.entries(kept)).toEqual([
+			["__proto__", "x"],
+			["PATH", "/bin"],
+		]);
+		expect(Object.getPrototypeOf(kept)).toBe(Object.prototype);
+	});
+
 	it.skipIf(process.platform !== "linux")(
 		"opens the browser without inheriting unrecognized credentials or loader settings",
 		async () => {
@@ -149,6 +164,66 @@ describe("secret custody", () => {
 			}
 		},
 		30_000,
+	);
+
+	it.skipIf(process.platform !== "linux")(
+		"hands the opener exactly one web address, whatever text the URL holds",
+		async () => {
+			const work = mkdtempSync(path.join(tmpdir(), "hobo-browser-argv-"));
+			const received = path.join(work, "received");
+			writeFileSync(
+				path.join(work, "xdg-open"),
+				`#!/bin/sh\nprintf '%s\\0' "$@" > '${received}'\n`,
+				{ mode: 0o755 },
+			);
+			vi.stubEnv("PATH", work);
+			try {
+				await fc.assert(
+					fc.asyncProperty(
+						fc.constantFrom(
+							"",
+							"-",
+							"--",
+							"--help ",
+							"file:///",
+							"javascript:",
+							"https://example.invalid/",
+							"http://127.0.0.1:8080/",
+						),
+						fc.string(),
+						async (head, tail) => {
+							rmSync(received, { force: true });
+							const text = `${head}${tail}`;
+							const page = URL.canParse(text) ? new URL(text) : undefined;
+							if (
+								page === undefined ||
+								(page.protocol !== "https:" && page.protocol !== "http:")
+							) {
+								expect(() => openInBrowser(text)).toThrow();
+								return;
+							}
+							openInBrowser(text);
+							for (
+								let attempt = 0;
+								attempt < 250 &&
+								!(existsSync(received) && readFileSync(received, "utf8"));
+								attempt++
+							)
+								await new Promise((resolve) => setTimeout(resolve, 10));
+							expect(readFileSync(received, "utf8").split("\0")).toEqual([
+								page.href,
+								"",
+							]);
+						},
+					),
+					{ numRuns: 60 },
+				);
+			} finally {
+				vi.unstubAllEnvs();
+				rmSync(work, { recursive: true, force: true });
+			}
+		},
+		60_000,
 	);
 
 	it("no lifecycle source reads a secret from the environment", () => {

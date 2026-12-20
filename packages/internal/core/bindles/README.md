@@ -123,11 +123,24 @@ resource.
 `bindle()` returns frozen `BindleManifest` derived types. Invalid dependency handles are
 unrepresentable past the builder seam.
 
+A service publishes its `ctx.bindings` surface as TypeScript in
+`typescript.ctxBindings`. Each alias is written through
+`quoteTypeScriptPropertyName`, so `orders-db` becomes a quoted property, and a
+bound handle whose `clientType` is not a TypeScript type name is refused when
+the service is declared.
+
 Nameless Bindles compile as `app`. Provider pins fail with the exported stable error code and
 remediation text because provider selection belongs on a Yard.
 
-`pnpm --filter @hobo/bindles run test:schema` vets manifest fixtures with `HOBO_CUE_BIN`,
-the root `.tools/cue/v0.18.0/` cache populated by `pnpm run test:schema`, or `cue` on `PATH`.
+The agent config view reads supplied values by own property only, so a field named
+`constructor` with no value renders its default rather than an inherited member.
+
+`pnpm --filter @hobo/bindles run test:schema` vets manifest fixtures with the cue that
+`cueBinary()` from `@hobo/repo-root` resolves: `HOBO_CUE_BIN`, the root `.tools/cue/v0.18.0/`
+cache populated by `pnpm run test:schema`, or `cue` on `PATH`, failing unless it is cue v0.18.0.
+`test` and `test:schema` build the package first only when run outside turbo
+(`scripts/dev/ensure-built.mts`); under turbo the test task never rewrites `dist/`
+while dependent suites import it.
 
 ## Event architecture
 
@@ -142,8 +155,11 @@ Component entrypoint factories may return a framework-neutral
 `(Request) => Response | Promise<Response>` handler or an object with that
 `fetch` signature, alongside the existing JSON/handler-object forms. This
 matches what local component hosts accept; no framework types enter Bindles.
+`@hobo/bindles` exports both shapes as the `BindleFetchHandler` and
+`BindleEntrypoint` types, so Yards and their tests can name them.
 The `hello-bindle` Hono example and `multi-cloud-shop` function-handler example
 are checked with their own `typecheck` scripts as well as runtime tests.
 This adjusts the TypeScript behavior surface, not the manifest Protobuf/CUE
 records; the existing SDK-lowering PACT tests remain the manifest boundary.
 Declared component constructors accept ordinary class instances; entrypoint result typing remains unchanged.
+Records built from entries (`env()`, `features()`, config fields, connectors, manifest resources) keep keys such as `__proto__` as data.

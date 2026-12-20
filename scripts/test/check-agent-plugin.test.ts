@@ -926,7 +926,7 @@ describe("checkAgentPlugin (integration)", () => {
 			"README.md": "# hobo\n",
 			"skills/hobo-setup/SKILL.md": setup,
 			"skills/hobo-deploy/SKILL.md": deploy,
-			"skills/verify-cd-fanout/SKILL.md":
+			"skills/verify-cd-fanout/VERIFY.md":
 				"---\nname: verify-cd-fanout\ndescription: repo internal\n---\n\nb\n",
 			"repo:.agents/skills/hobo-setup/SKILL.md": setup,
 			"repo:.agents/skills/hobo-deploy/SKILL.md": deploy,
@@ -1847,6 +1847,26 @@ describe("checkAgentPlugin (integration)", () => {
 			report.issues.some(
 				(issue) =>
 					issue.file === "fixtures/deploy" && issue.message.includes("empty"),
+			),
+		).toBe(true);
+	});
+
+	it("requires the typescript package beside the bundle", async () => {
+		const { pluginRoot, repoRoot: scratchRepo } = await scratchPlugin({
+			"plugin.json": JSON.stringify(validManifest),
+			"README.md": "# hobo\n",
+			"bin/hobo-mcp.mjs": "x".repeat(1024 * 1024),
+			"fixtures/deploy/vercel/package.json": "{}\n",
+		});
+		const report = await checkAgentPlugin({
+			pluginRoot,
+			repoRoot: scratchRepo,
+		});
+		expect(
+			report.issues.some(
+				(issue) =>
+					issue.file === "node_modules/typescript" &&
+					issue.message.includes("missing"),
 			),
 		).toBe(true);
 	});

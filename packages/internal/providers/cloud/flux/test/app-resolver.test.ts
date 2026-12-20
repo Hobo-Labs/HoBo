@@ -4,6 +4,7 @@
  * profile, typed refusals, wire contract and a gated live lane.
  */
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
 	createBoundedFetchTransport,
 	type HttpTransport,
@@ -11,11 +12,22 @@ import {
 	parseTrafficRoutingProviderProfile,
 	type ResolveRequest,
 	ResolverError,
-	type TransportRequest,
 } from "@hobo/core";
-import type { JsonObject, JsonValue } from "@hobo/core/json";
-import { describe, expect, it } from "vitest";
-import { describeResolverConformance } from "../../../../testing/conformance/test/resolver-conformance.js";
+import { isJsonObject, type JsonObject, type JsonValue } from "@hobo/core/json";
+import { describeResolverConformance } from "@hobo/testing-conformance/cloud";
+import {
+	type PactDocument,
+	parsePactDocument,
+} from "@hobo/testing-contract-harness";
+import {
+	type ChaosInjection,
+	type ChaosTransport,
+	chaosTransport,
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	FLUX_API_ORIGIN,
 	FLUX_APP_PRODUCT_ID,
@@ -34,67 +46,98 @@ const DIGEST = `sha256:${"1".repeat(64)}`;
 const IMAGE = `ghcr.io/hobo/shop@${DIGEST}`;
 const OWNER = "1HoBoOwnerAddressExample111111111";
 
-interface Interaction {
-	readonly path: string;
-	readonly body: JsonValue;
-}
-function loadPact(): readonly Interaction[] {
-	// SAFETY: the checked-in pact file is the fixture; its shape is asserted by every test below.
-	const pact = JSON.parse(
-		readFileSync(
-			new URL("../contracts/provider-flux-apps.pact.json", import.meta.url),
-			"utf8",
-		),
-	) as {
-		interactions: {
-			request: { path: string };
-			response: { body: JsonValue };
-		}[];
+const PACT_PATH = fileURLToPath(
+	new URL("../contracts/provider-flux-apps.pact.json", import.meta.url),
+);
+const PACT: PactDocument = parsePactDocument(
+	JSON.parse(readFileSync(PACT_PATH, "utf8")),
+	PACT_PATH,
+);
+const SPEC_ROUTE = "GET /apps/appspecifications/hoboshop";
+const LOCATION_ROUTE = "GET /apps/location/hoboshop";
+
+type AppState = "registered" | "degraded" | "foreign" | "two-components";
+
+function appLifecycle(initial: AppState): PactLifecycle {
+	return {
+		initial,
+		created: "registered",
+		creates: [],
+		identity: "client-supplied",
+		answers: {
+			registered: {},
+			degraded: {
+				[LOCATION_ROUTE]:
+					"read where an app runs while one of its instances is up",
+			},
+			foreign: {
+				[SPEC_ROUTE]:
+					"read the specification of an app another owner registered",
+			},
+			"two-components": {
+				[SPEC_ROUTE]:
+					"read the registered specification of a two-component app",
+			},
+		},
+		transitions: {},
 	};
-	return pact.interactions.map((entry) => ({
-		path: entry.request.path,
-		body: entry.response.body,
-	}));
 }
 
+const opened: { world: PactWorld; chaos: ChaosTransport; faults: number }[] =
+	[];
+
+afterEach(() => {
+	for (const { world, chaos, faults } of opened.splice(0)) {
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([]);
+		expect(chaos.fired).toHaveLength(faults);
+	}
+});
+
 function pactWorld(
-	overrides: { spec?: JsonValue; locations?: JsonValue; status?: number } = {},
+	plan: {
+		readonly state?: AppState;
+		readonly substitutes?: Readonly<Record<number, JsonValue>>;
+		readonly faults?: readonly ChaosInjection[];
+	} = {},
 ) {
-	const interactions = loadPact();
-	const calls: TransportRequest[] = [];
-	const transport: HttpTransport = async (call) => {
-		calls.push(call);
-		const url = new URL(call.url);
-		const match = interactions.find((entry) => entry.path === url.pathname);
-		let body = match?.body;
-		if (url.pathname.startsWith("/apps/appspecifications/")) {
-			if (!match)
-				body = { status: "error", data: { message: "Application not found" } };
-			if (overrides.spec !== undefined) body = overrides.spec;
-		}
-		if (url.pathname.startsWith("/apps/location/")) {
-			if (!match) body = { status: "success", data: [] };
-			if (overrides.locations !== undefined) body = overrides.locations;
-		}
-		if (body === undefined)
-			throw new Error(`undeclared Flux call ${url.pathname}`);
+	const world = pactBackedTransport(PACT, {
+		lifecycle: appLifecycle(plan.state ?? "registered"),
+	});
+	const substituting: HttpTransport = async (call) => {
+		const substitute = plan.substitutes?.[world.calls.length];
+		const served = await world.transport(call);
+		if (substitute === undefined) return served;
 		return {
-			status: overrides.status ?? 200,
+			status: 200,
 			headers: { "content-type": "application/json" },
-			body: JSON.stringify(body),
+			body: JSON.stringify(substitute),
 		};
 	};
+	const faults = plan.faults ?? [];
+	const chaos = chaosTransport(substituting, faults);
+	opened.push({ world, chaos, faults: faults.length });
 	return {
-		calls,
-		transport,
-		mutations: () => calls.filter((call) => call.method !== "GET").length,
+		get calls() {
+			return chaos.calls;
+		},
+		transport: chaos.transport,
+		mutations: () => chaos.calls.filter((call) => call.method !== "GET").length,
 	};
+}
+
+function recordedSpec(): JsonObject {
+	const body = PACT.interactions.find(
+		(entry) =>
+			entry.description === "read the registered specification of an app",
+	)?.response.body;
+	if (!isJsonObject(body) || !isJsonObject(body.data))
+		throw new Error("the pact records no app specification");
+	return body.data;
 }
 
 function spec(changes: JsonObject): JsonValue {
-	// SAFETY: the first pact interaction is the specification envelope.
-	const base = loadPact()[0]?.body as { status: string; data: JsonObject };
-	return { status: "success", data: { ...base.data, ...changes } };
+	return { status: "success", data: { ...recordedSpec(), ...changes } };
 }
 
 function request(
@@ -184,12 +227,7 @@ describe("Flux app resolver (public FluxOS API, observation only)", () => {
 	it("reports pending, never ready, while fewer instances run than registered (I5)", async () => {
 		const outcome = await resolver().reconcile(
 			request(),
-			pactWorld({
-				locations: {
-					status: "success",
-					data: [{ name: "hoboshop", ip: "203.0.113.10:16127" }],
-				},
-			}).transport,
+			pactWorld({ state: "degraded" }).transport,
 		);
 		expect(outcome.outputs).toMatchObject({
 			ready: false,
@@ -208,13 +246,15 @@ describe("Flux app resolver (public FluxOS API, observation only)", () => {
 		const outcome = await resolver().reconcile(
 			request(),
 			pactWorld({
-				locations: {
-					status: "success",
-					data: [
-						{ name: "hoboshop", ip: "203.0.113.10:16127" },
-						{ name: "hoboshop", ip: "203.0.113.10:16127" },
-						{ name: "hoboshop", ip: "203.0.113.11:16127" },
-					],
+				substitutes: {
+					1: {
+						status: "success",
+						data: [
+							{ name: "hoboshop", ip: "203.0.113.10:16127" },
+							{ name: "hoboshop", ip: "203.0.113.10:16127" },
+							{ name: "hoboshop", ip: "203.0.113.11:16127" },
+						],
+					},
 				},
 			}).transport,
 		);
@@ -242,7 +282,7 @@ describe("Flux app resolver (public FluxOS API, observation only)", () => {
 		const error = await rejection(
 			resolver().reconcile(
 				request(),
-				pactWorld({ spec: spec({ owner: "1Someone" }) }).transport,
+				pactWorld({ state: "foreign" }).transport,
 			),
 		);
 		expect(error.message).toMatch(/another owner/u);
@@ -280,15 +320,9 @@ describe("Flux app resolver (public FluxOS API, observation only)", () => {
 		expect(error.message).toMatch(/components/u);
 	});
 	it("omits artifactDigest when several components make it ambiguous", async () => {
-		const twoComponents = spec({
-			compose: [
-				{ name: "web", repotag: IMAGE },
-				{ name: "worker", repotag: IMAGE },
-			],
-		});
 		const outcome = await resolver().reconcile(
 			request({ images: { web: IMAGE, worker: IMAGE } }),
-			pactWorld({ spec: twoComponents }).transport,
+			pactWorld({ state: "two-components" }).transport,
 		);
 		expect(outcome.outputs.artifactDigest).toBeUndefined();
 		expect(outcome.outputs.componentDigests).toEqual({
@@ -298,16 +332,20 @@ describe("Flux app resolver (public FluxOS API, observation only)", () => {
 	});
 	it("treats a non-2xx answer as a provider rejection", async () => {
 		const error = await rejection(
-			resolver().reconcile(request(), pactWorld({ status: 502 }).transport),
+			resolver().reconcile(
+				request(),
+				pactWorld({ faults: [{ at: 0, fault: "server-error" }] }).transport,
+			),
 		);
-		expect(error.message).toMatch(/HTTP 502/u);
+		expect(error.message).toMatch(/HTTP 500/u);
 	});
 	it("treats a malformed specification as RESOLVER_OUTPUT_UNPARSEABLE", async () => {
 		const error = await rejection(
 			resolver().reconcile(
 				request(),
-				pactWorld({ spec: { status: "success", data: { name: "hoboshop" } } })
-					.transport,
+				pactWorld({
+					substitutes: { 0: { status: "success", data: { name: "hoboshop" } } },
+				}).transport,
 			),
 		);
 		expect(error.code).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
@@ -316,7 +354,7 @@ describe("Flux app resolver (public FluxOS API, observation only)", () => {
 		const error = await rejection(
 			resolver().reconcile(
 				request(),
-				pactWorld({ spec: spec({ name: "otherapp" }) }).transport,
+				pactWorld({ substitutes: { 0: spec({ name: "otherapp" }) } }).transport,
 			),
 		);
 		expect(error.code).toBe("RESOLVER_PROVIDER_REJECTED");

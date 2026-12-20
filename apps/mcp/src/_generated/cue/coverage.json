@@ -1,6 +1,6 @@
 {
-  "supported": 22,
-  "total": 26,
+  "supported": 28,
+  "total": 33,
   "definitions": [
     {
       "name": "McpToolDecisionEffect",
@@ -15,57 +15,109 @@
       "supported": true
     },
     {
-      "name": "McpToolDescriptor",
+      "name": "McpToolDeclaration",
       "file": "mcp.cue",
       "line": 11,
       "supported": true
     },
     {
+      "name": "McpToolDescriptor",
+      "file": "mcp.cue",
+      "line": 24,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "field-reference",
+          "at": "mcp.cue:26:8"
+        },
+        {
+          "construct": "interpolation",
+          "at": "mcp.cue:27:24"
+        }
+      ]
+    },
+    {
       "name": "McpToolCallRequest",
       "file": "mcp.cue",
-      "line": 20,
+      "line": 30,
       "supported": true
     },
     {
       "name": "McpToolCallResult",
       "file": "mcp.cue",
-      "line": 27,
+      "line": 37,
       "supported": true
     },
     {
       "name": "McpAuthDecisionEvent",
       "file": "mcp.cue",
-      "line": 35,
+      "line": 45,
       "supported": true
     },
     {
       "name": "McpToolOutputObservation",
       "file": "mcp.cue",
-      "line": 48,
+      "line": 58,
       "supported": true
     },
     {
       "name": "McpQuota",
       "file": "mcp.cue",
-      "line": 57,
+      "line": 67,
       "supported": true
     },
     {
       "name": "McpRateLimitPolicy",
       "file": "mcp.cue",
-      "line": 62,
+      "line": 72,
       "supported": true
     },
     {
       "name": "McpRateLimitDecision",
       "file": "mcp.cue",
-      "line": 69,
+      "line": 79,
       "supported": true
     },
     {
       "name": "McpToolCallThrottledEvent",
       "file": "mcp.cue",
-      "line": 78,
+      "line": 88,
+      "supported": true
+    },
+    {
+      "name": "ObservationRow",
+      "file": "observation_page.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "ObservationBatch",
+      "file": "observation_page.cue",
+      "line": 23,
+      "supported": true
+    },
+    {
+      "name": "ObservationCursor",
+      "file": "observation_page.cue",
+      "line": 27,
+      "supported": true
+    },
+    {
+      "name": "ObservationQuery",
+      "file": "observation_page.cue",
+      "line": 28,
+      "supported": true
+    },
+    {
+      "name": "ObservationSource",
+      "file": "observation_page.cue",
+      "line": 31,
+      "supported": true
+    },
+    {
+      "name": "ObservationPage",
+      "file": "observation_page.cue",
+      "line": 32,
       "supported": true
     },
     {

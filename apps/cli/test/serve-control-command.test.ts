@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createHoboCli, parseArgv } from "@hobo/commands";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { JsonObject } from "../src/json.js";
@@ -51,6 +52,17 @@ describe("the command module", () => {
 });
 
 describe("target selection", () => {
+	it("does not downgrade the release host to an unauthenticated simulation", async () => {
+		const { result, lines } = await serve(["cd"], {
+			env: { HOBO_CD_RELEASE_HOST: "enabled" },
+			flags: { simulate: true },
+		});
+		expect(result).toMatchObject({
+			ok: false,
+			code: "cd-operator-host-refused",
+		});
+		expect(lines).toEqual([]);
+	});
 	it("serves the control plane", async () => {
 		const { result } = await serve(["control"]);
 		expect(result.ok).toBe(true);
@@ -327,4 +339,35 @@ describe("holding the process open", () => {
 		const result = await running;
 		expect(String(result.data?.url)).toContain("http://");
 	});
+
+	it("binds and returns when the command line asks for --once", async () => {
+		const command = createServeControlCommand({
+			hoboHome: home(),
+			env: {},
+			log: () => {},
+		});
+		const parsed = parseArgv(["serve", "--once", "--port", "0"]);
+		const result = await command.run({
+			args: parsed.args,
+			flags: parsed.flags,
+		} as never);
+		expect(result).toMatchObject({ ok: true });
+		expect(String(result.message)).toContain("bound");
+	});
+});
+
+it("refuses listener settings carried by mounts before binding", async () => {
+	const invalid = {
+		operations: { resolve: async () => undefined },
+		port: 1234,
+	};
+	const command = createServeControlCommand({
+		controlMounts: invalid,
+		hoboHome: home(),
+		once: true,
+	});
+	const cli = createHoboCli({ commands: { serve: command } });
+	const result = await cli.run(["serve", "control", "--json"]);
+	expect(result.exitCode).not.toBe(0);
+	expect(result.stdout + result.stderr).toContain("Unknown control API mount");
 });

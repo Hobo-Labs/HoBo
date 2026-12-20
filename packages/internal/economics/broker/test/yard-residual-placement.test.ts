@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, fromBinary, toBinary, toJsonString } from "@bufbuild/protobuf";
+import { cueBinary } from "@hobo/repo-root";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { YardPlacementReceiptSchema } from "../src/_generated/yard_placement_pb.js";
@@ -120,7 +121,7 @@ describe("Yard residual placement evidence", () => {
 			const schema = fileURLToPath(
 				new URL("../data-models/yard_placement.cue", import.meta.url),
 			);
-			const cue = process.env.HOBO_CUE_BIN ?? "cue";
+			const cue = cueBinary();
 			const checked = spawnSync(
 				cue,
 				["vet", "-c", "-d", "#YardPlacementReceipt", schema, file],
@@ -416,7 +417,7 @@ describe("Yard residual placement evidence", () => {
 	});
 	it("rejects malformed region metadata instead of treating characters as regions", async () => {
 		const malformed = definition("malformed");
-		Object.assign(malformed, JSON.parse('{"regions":"local"}'));
+		Object.assign(malformed, { regions: "local" });
 		expect((await resolve([malformed])).outcome).toBe("rejected");
 	});
 	it("rejects a definition changed by its capability callback", async () => {

@@ -37,7 +37,9 @@ function pricingLane(id: string): PullRequestLane & { script: string } {
 		id,
 	);
 	return {
-		...lane,
+		events: lane.events,
+		paths: lane.paths,
+		needs: lane.needs,
 		script: readFileSync(`scripts/ci/lanes/${id}.sh`, "utf8"),
 	};
 }
@@ -1580,7 +1582,7 @@ it("runs mapped Cloudflare containers in the Docker-backed workerd lane", () => 
 	const jobs = asObject(workflow.jobs);
 	assert.deepEqual(
 		asObject(asObject(jobs?.["relay-cloudflare-container"])?.with),
-		{ os: "linux" },
+		{ github: "ubuntu-latest" },
 	);
 	const job = asObject(jobs?.["cloudflare-container"]);
 	assert.ok(

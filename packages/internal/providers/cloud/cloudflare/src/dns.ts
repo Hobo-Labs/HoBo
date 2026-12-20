@@ -1,5 +1,19 @@
 import type { DnsProvider, DnsRecord, DnsRecordType } from "@hobo/core";
-import { cloneAsJson, type JsonValue } from "@hobo/core/json";
+import { cloneAsJson, isJsonObject, type JsonValue } from "@hobo/core/json";
+import {
+	checkDnsInventoryPage,
+	checkDnsMutationAck,
+	checkDnsZoneLookup,
+} from "./_generated/cue/data_models/parse.js";
+import type {
+	DnsInventoryRecord,
+	DnsPagination,
+} from "./_generated/cue/data_models/types.js";
+import { redactCloudflareText } from "./resolvers.js";
+import {
+	CLOUDFLARE_API_BASE_PATH,
+	CLOUDFLARE_API_ORIGIN,
+} from "./transport.js";
 
 export interface CloudflareDnsProviderOptions {
 	/** API token with Zone.DNS edit. Never log. */
@@ -10,16 +24,34 @@ export interface CloudflareDnsProviderOptions {
 	readonly fetchImpl?: typeof fetch;
 }
 
-interface CfListResponse {
-	readonly success?: boolean;
-	readonly result?: readonly {
-		readonly id: string;
-		readonly name: string;
-		readonly type: string;
-		readonly content: string;
-		readonly ttl?: number;
-	}[];
-	readonly errors?: readonly { readonly message: string }[];
+const pageSize = 100;
+
+function canonicalName(name: string): string {
+	return name.toLowerCase().replace(/\.$/, "");
+}
+
+function checkPagination(
+	info: DnsPagination | undefined,
+	first: DnsPagination | undefined,
+	page: number,
+	count: number,
+	seen: number,
+): number {
+	if (!info) {
+		if (page === 1 && count < pageSize) return count;
+		throw new Error("cloudflare: missing DNS pagination");
+	}
+	const { per_page: size, total_count: total, total_pages: pages } = info;
+	if (
+		info.page !== page ||
+		info.count !== count ||
+		count !== Math.min(size, total - seen) ||
+		(pages !== Math.ceil(total / size) && !(total === 0 && pages === 1)) ||
+		(first && (size !== first.per_page || total !== first.total_count))
+	) {
+		throw new Error("cloudflare: inconsistent DNS pagination");
+	}
+	return total;
 }
 
 /**
@@ -32,10 +64,9 @@ export function createCloudflareDnsProvider(
 	readonly kind: "cloudflare";
 	resolveZoneId(zone: string): Promise<string>;
 } {
-	const base = (options.apiBase ?? "https://api.cloudflare.com/v4").replace(
-		/\/$/,
-		"",
-	);
+	const base = (
+		options.apiBase ?? `${CLOUDFLARE_API_ORIGIN}${CLOUDFLARE_API_BASE_PATH}`
+	).replace(/\/$/, "");
 	const fetchImpl = options.fetchImpl ?? fetch;
 	const zoneCache = new Map<string, string>();
 
@@ -52,6 +83,33 @@ export function createCloudflareDnsProvider(
 		return { ok: res.ok, status: res.status, body };
 	}
 
+	async function mutate(
+		path: string,
+		method: "POST" | "PUT" | "DELETE",
+		confirmEffect: () => Promise<boolean>,
+		payload?: JsonValue,
+	): Promise<void> {
+		const init: RequestInit = { method };
+		if (payload !== undefined) init.body = JSON.stringify(payload);
+		const res = await api(path, init);
+		if (res.ok && checkDnsMutationAck(res.body).ok) return;
+		if (
+			res.ok &&
+			isJsonObject(res.body) &&
+			Object.keys(res.body).length === 0 &&
+			(await confirmEffect())
+		)
+			return;
+		const action = { POST: "create", PUT: "upsert", DELETE: "delete" }[method];
+		const detail = isJsonObject(res.body)
+			? (res.body.errors ?? res.body)
+			: res.body;
+		const reason = redactCloudflareText(
+			JSON.stringify(detail).replaceAll(options.apiToken, "[redacted]"),
+		);
+		throw new Error(`cloudflare ${action} failed (${res.status}): ${reason}`);
+	}
+
 	async function resolveZoneId(zone: string): Promise<string> {
 		if (options.zoneId) return options.zoneId;
 		const cached = zoneCache.get(zone);
@@ -59,16 +117,73 @@ export function createCloudflareDnsProvider(
 		const res = await api(
 			`/zones?name=${encodeURIComponent(zone)}&status=active`,
 		);
-		// SAFETY: assertion required at this I/O or test boundary.
-		const data = res.body as CfListResponse;
-		const id = data.result?.[0]?.id;
-		if (!res.ok || !id) {
+		const parsed = checkDnsZoneLookup(res.body);
+		if (
+			!res.ok ||
+			!parsed.ok ||
+			checkPagination(
+				parsed.value.result_info,
+				undefined,
+				1,
+				parsed.value.result.length,
+				0,
+			) !== 1
+		) {
 			throw new Error(
 				`cloudflare: could not resolve zone id for ${zone} (status ${res.status})`,
 			);
 		}
+		const [{ id, name }] = parsed.value.result;
+		if (name && canonicalName(name) !== canonicalName(zone)) {
+			throw new Error("cloudflare: zone lookup returned a different zone");
+		}
 		zoneCache.set(zone, id);
 		return id;
+	}
+
+	async function records(
+		zoneId: string,
+		lookup?: Pick<DnsRecord, "name" | "type">,
+	): Promise<DnsInventoryRecord[]> {
+		const path = `/zones/${zoneId}/dns_records?${
+			lookup
+				? `type=${lookup.type}&name=${encodeURIComponent(lookup.name)}`
+				: `per_page=${pageSize}`
+		}`;
+		const context = lookup
+			? `cloudflare: dns lookup for ${lookup.type} ${lookup.name}`
+			: "cloudflare list";
+		const byId = new Map<string, DnsInventoryRecord>();
+		let first: DnsPagination | undefined;
+		for (let page = 1; ; page++) {
+			const res = await api(page === 1 ? path : `${path}&page=${page}`);
+			if (!res.ok) throw new Error(`${context} failed (${res.status})`);
+			const parsed = checkDnsInventoryPage(res.body);
+			if (!parsed.ok) {
+				const refusal = lookup
+					? 'refusing to treat an unreadable response as "record absent"'
+					: "refusing to report an unreadable response as an empty zone";
+				throw new Error(
+					`${context} returned a body with no record list; ${refusal}`,
+				);
+			}
+			const { result, result_info: info } = parsed.value;
+			const total = checkPagination(
+				info,
+				first,
+				page,
+				result.length,
+				byId.size,
+			);
+			first ??= info;
+			if (lookup && total > 1) throw new Error(`${context} is ambiguous`);
+			for (const row of result) {
+				if (byId.has(row.id))
+					throw new Error(`${context} repeated a record id`);
+				byId.set(row.id, row);
+			}
+			if (byId.size === total) return [...byId.values()];
+		}
 	}
 
 	/**
@@ -91,24 +206,15 @@ export function createCloudflareDnsProvider(
 		zoneId: string,
 		name: string,
 		type: DnsRecordType,
-	): Promise<{ id: string } | null> {
-		const res = await api(
-			`/zones/${zoneId}/dns_records?type=${type}&name=${encodeURIComponent(name)}`,
-		);
-		if (!res.ok) {
-			throw new Error(
-				`cloudflare: dns lookup for ${type} ${name} failed (${res.status})`,
-			);
+	): Promise<DnsInventoryRecord | null> {
+		const [hit] = await records(zoneId, { name, type });
+		if (
+			hit &&
+			(hit.type !== type || canonicalName(hit.name) !== canonicalName(name))
+		) {
+			throw new Error("cloudflare: dns lookup returned a different record");
 		}
-		// SAFETY: assertion required at this I/O or test boundary.
-		const data = res.body as CfListResponse;
-		if (!Array.isArray(data.result)) {
-			throw new Error(
-				`cloudflare: dns lookup for ${type} ${name} returned a body with no record list; refusing to treat an unreadable response as "record absent"`,
-			);
-		}
-		const hit = data.result[0];
-		return hit ? { id: hit.id } : null;
+		return hit ?? null;
 	}
 
 	return {
@@ -126,60 +232,42 @@ export function createCloudflareDnsProvider(
 				proxied: false,
 				comment: "hobo-managed",
 			};
-			if (existing) {
-				const res = await api(`/zones/${zoneId}/dns_records/${existing.id}`, {
-					method: "PUT",
-					body: JSON.stringify(payload),
-				});
-				if (!res.ok) {
-					throw new Error(
-						// SAFETY: assertion required at this I/O or test boundary.
-						`cloudflare upsert failed (${res.status}): ${JSON.stringify((res.body as CfListResponse).errors ?? res.body)}`,
+			const path = `/zones/${zoneId}/dns_records`;
+			return mutate(
+				existing ? `${path}/${existing.id}` : path,
+				existing ? "PUT" : "POST",
+				async () => {
+					const observed = await findRecord(zoneId, payload.name, payload.type);
+					return (
+						observed !== null &&
+						(!existing || observed.id === existing.id) &&
+						observed.content === payload.content &&
+						observed.ttl === payload.ttl &&
+						(observed.proxied === undefined ||
+							observed.proxied === payload.proxied) &&
+						(observed.comment === undefined ||
+							observed.comment === payload.comment)
 					);
-				}
-				return;
-			}
-			const res = await api(`/zones/${zoneId}/dns_records`, {
-				method: "POST",
-				body: JSON.stringify(payload),
-			});
-			if (!res.ok) {
-				throw new Error(
-					// SAFETY: assertion required at this I/O or test boundary.
-					`cloudflare create failed (${res.status}): ${JSON.stringify((res.body as CfListResponse).errors ?? res.body)}`,
-				);
-			}
+				},
+				payload,
+			);
 		},
 		async remove(tenantId, zone, name, type) {
 			void tenantId;
 			const zoneId = await resolveZoneId(zone);
 			const existing = await findRecord(zoneId, name, type);
 			if (!existing) return;
-			const res = await api(`/zones/${zoneId}/dns_records/${existing.id}`, {
-				method: "DELETE",
-			});
-			if (!res.ok) {
-				throw new Error(`cloudflare delete failed (${res.status})`);
-			}
+			return mutate(
+				`/zones/${zoneId}/dns_records/${existing.id}`,
+				"DELETE",
+				async () => (await findRecord(zoneId, name, type)) === null,
+			);
 		},
 		async list(tenantId, zone): Promise<readonly DnsRecord[]> {
 			void tenantId;
 			const zoneId = await resolveZoneId(zone);
-			const res = await api(`/zones/${zoneId}/dns_records?per_page=100`);
-			// SAFETY: assertion required at this I/O or test boundary.
-			const data = res.body as CfListResponse;
-			if (!res.ok) {
-				throw new Error(`cloudflare list failed (${res.status})`);
-			}
-			// Same rule as findRecord: an unreadable 200 is not an empty zone.
-			// `?? []` here would report "this zone has no records" to a caller
-			// that may well act on it.
-			if (!Array.isArray(data.result)) {
-				throw new Error(
-					"cloudflare list returned a body with no record list; refusing to report an unreadable response as an empty zone",
-				);
-			}
-			return data.result.map((r) => ({
+			const inventory = await records(zoneId);
+			return inventory.map((r) => ({
 				name: r.name,
 				// SAFETY: assertion required at this I/O or test boundary.
 				type: r.type as DnsRecordType,

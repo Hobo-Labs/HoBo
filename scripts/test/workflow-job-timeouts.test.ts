@@ -39,14 +39,7 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		"release-hobo.yml:release-oci-build-cli",
 		{
 			minutes: 30,
-			why: "The cold CLI image includes a prerequisite build, live verification and artifact handoff; it exhausted 20 minutes just after its contract passed, while other image legs retain the standard limit",
-		},
-	],
-	[
-		"release-hobo.yml:release-oci-build-mcp",
-		{
-			minutes: 30,
-			why: "GitHub-hosted runner setup, the verified CLI load, and the live MCP probe need to finish before upload",
+			why: "The cold CLI image includes a prerequisite build, live verification and artifact handoff, then the MCP image built on it; it exhausted 20 minutes just after its contract passed, while other image legs retain the standard limit",
 		},
 	],
 	[
@@ -68,6 +61,13 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		{
 			minutes: 60,
 			why: "Manual verification on main runs one selected suite, including cold image and release checks, and does not run on pull requests. The job also checks out, installs tools and restores caches. The selected suite includes the Pages release proof lane documented at 45 minutes",
+		},
+	],
+	[
+		"verification.yml:verify-docker",
+		{
+			minutes: 60,
+			why: "Manual verification on main runs one selected Docker suite on a GitHub-hosted runner with the same checkout, tool install and cache restore as verify; the live OCI candidate lane alone is documented at 40 minutes",
 		},
 	],
 	[
@@ -271,7 +271,10 @@ function assertJobTimeout(
 		);
 		return;
 	}
-	if (file === "hobo-ci.yml" && jobId === "validate-retry") {
+	if (
+		file === "hobo-ci.yml" &&
+		["validate-direct", "validate-retry"].includes(jobId)
+	) {
 		assert.equal(
 			raw,
 			"*validation-timeout",
@@ -408,12 +411,13 @@ describe("GitHub Actions job timeouts", () => {
 		assert.ok(job, "missing dedicated CLI image build job");
 		const timeout = jobTimeoutLine(job.block);
 		assert.equal(timeout, "30", "the cold CLI job needs extra time");
-		const mcp = jobs.find((entry) => entry.id === "release-oci-build-mcp");
-		assert.ok(mcp, "missing release-oci-build-mcp");
+		assert.ok(
+			job.block.includes("verify-release-oci-image.mts hobo-mcp"),
+			"the CLI job also loads its verified image and runs the MCP live probe",
+		);
 		assert.equal(
-			jobTimeoutLine(mcp.block),
-			"30",
-			"the MCP job loads the verified CLI image and runs its live probe",
+			jobs.some((entry) => entry.id === "release-oci-build-mcp"),
+			false,
 		);
 		const tag = jobs.find((entry) => entry.id === "release-oci-build-tag");
 		assert.ok(tag, "missing release-oci-build-tag");
@@ -483,26 +487,6 @@ describe("GitHub Actions job timeouts", () => {
 				}),
 			/explicit whole timeout_minutes/,
 		);
-	});
-
-	it("bounds the lane bucket jobs by the planned lanes' timeouts", () => {
-		const jobs = jobBlocks(
-			readFileSync("scripts/test/fixtures/legacy-hobo-fabric.yml", "utf8"),
-		);
-		const timeout = (id: string) =>
-			jobs
-				.find((job) => job.id === id)
-				?.block.match(/^ {6}timeout:\s*(.*)$/mu)?.[1]
-				?.trim();
-		assert.equal(timeout("lanes"), "${{ matrix.bucket.timeout }}");
-		assert.equal(
-			timeout("lanes-privileged"),
-			"${{ fromJSON(needs.route.outputs.lanes-privileged)[0].timeout }}",
-		);
-		const lane = jobBlocks(
-			readFileSync(join(workflowDir, "lane-bucket.yml"), "utf8"),
-		).find((job) => job.id === "lane");
-		assert.equal(jobTimeoutLine(lane?.block ?? ""), "${{ inputs.timeout }}");
 	});
 
 	it("lists only long lanes that still exist", () => {

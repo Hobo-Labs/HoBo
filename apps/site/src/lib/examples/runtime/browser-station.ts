@@ -144,7 +144,14 @@ export function buildBrowserWitStationHtml(
     input { min-width: 7rem; flex: 1 1 45%; background: Canvas }
     button { font-weight: 700; background: CanvasText; color: Canvas; cursor: pointer }
     button.secondary { color: CanvasText; background: Canvas }
-    button:disabled { opacity: .6; cursor: wait }
+    button:disabled { opacity: .6; cursor: default }
+    .controls input[type=search] { flex-basis: 100% }
+    #result.total { font-size: 2.5rem; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums }
+    #result :is(ol, ul) { margin: .5rem 0; padding-inline-start: 1.6rem }
+    #result ul { list-style: none; padding: 0 }
+    #result ul li { display: flex; align-items: center; justify-content: space-between; gap: .5rem }
+    #result li { padding-block: .35rem; border-top: 1px solid GrayText }
+    #result li button { font-size: .9rem; padding-inline: .55rem }
     #result { display: block; margin-top: .9rem; overflow-wrap: anywhere; white-space: pre-wrap }
     #result label { display: flex; gap: .6rem; align-items: center; min-height: 44px; cursor: pointer }
     #result input { flex: none; min-width: 0; min-height: 0; width: 1.25rem; height: 1.25rem; accent-color: CanvasText }
@@ -181,28 +188,111 @@ export function buildBrowserWitStationHtml(
     function route(action) {
       return config.runtime.routes.find((candidate) => candidate.action === action);
     }
-    function button(label, action, body) {
+    function control(label, run, parent = controls) {
       const element = document.createElement("button");
       element.textContent = label;
-      element.addEventListener("click", () => call(action, body ? body() : undefined));
-      controls.append(element);
+      element.addEventListener("click", run);
+      parent.append(element);
       return element;
     }
-    function input(placeholder) {
+    function button(label, action, body) {
+      return control(label, () => call(action, body ? body() : undefined));
+    }
+    function input(placeholder, type = "text") {
       const element = document.createElement("input");
+      element.type = type;
+      element.autocomplete = "off";
+      element.spellcheck = false;
       element.placeholder = placeholder;
       element.setAttribute("aria-label", placeholder);
       element.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" && !event.isComposing) controls.querySelector("button")?.click();
+        if (type === "text" && event.key === "Enter" && !event.isComposing) controls.querySelector("button")?.click();
       });
       controls.append(element);
       return element;
+    }
+    let subtract, reset, search, next;
+    let serving = "";
+    function showItems(items) {
+      const notes = config.ui === "notes";
+      const query = search?.value.trim().toLowerCase();
+      const rows = query ? items.filter(item => item.text.toLowerCase().includes(query)) : items;
+      result.replaceChildren();
+      if (notes) {
+        if (!rows.length) result.textContent = items.length ? "No matching notes." : "Add your first note above.";
+      } else {
+        next.disabled = items.length === 0;
+        if (serving) {
+          const current = document.createElement("strong");
+          current.textContent = "Now serving " + serving;
+          result.append(current);
+        }
+        const waiting = document.createElement("div");
+        waiting.textContent = items.length ? items.length + " waiting" : "No one is waiting.";
+        result.append(waiting);
+      }
+      if (!rows.length) return;
+      const list = document.createElement(notes ? "ul" : "ol");
+      for (const item of rows) {
+        const row = document.createElement("li");
+        const text = document.createElement("span");
+        text.textContent = notes ? item.text : item.message;
+        row.append(text);
+        if (notes) {
+          const remove = control("Remove", async () => {
+            const removed = await call("delete", { id: item.id });
+            if (removed?.status !== 200) return;
+            await call("list");
+            search.focus({ preventScroll: true });
+          }, row);
+          remove.className = "secondary";
+          remove.setAttribute("aria-label", "Remove " + item.text);
+        }
+        list.append(row);
+      }
+      result.append(list);
+    }
+    async function mountList() {
+      const notes = config.ui === "notes";
+      const field = input(notes ? "New note" : "Nickname");
+      field.maxLength = notes ? 240 : 48;
+      control(notes ? "Add note" : "Join line", async () => {
+        const value = field.value.trim();
+        if (!value) return field.focus();
+        const added = notes ? await call("create", { text: value }) : await call("enqueue", { message: value });
+        if (!added || added.status >= 400) return;
+        field.value = "";
+        if (notes) search.value = "";
+        await call("list");
+        field.focus();
+      });
+      if (notes) {
+        search = input("Search notes", "search");
+        search.addEventListener("input", () => call("list"));
+      } else {
+        next = control("Call next", async () => {
+          const called = await call("drain");
+          if (called?.status !== 200) return;
+          serving = called.body.item?.message ?? "";
+          await call("list");
+          if (next.disabled) field.focus();
+        });
+        next.className = "secondary";
+      }
+      await call("list", undefined, true);
     }
     function show(response) {
       const raw = JSON.stringify(response.body, null, 2);
       document.querySelector("#response").textContent = raw;
       if (response.status >= 400) {
         result.textContent = "That didn’t work. Try again.";
+      } else if (config.ui === "counter") {
+        const count = response.body.count;
+        result.className = "total";
+        result.textContent = "Total " + count;
+        subtract.disabled = reset.disabled = count === 0;
+      } else if (config.ui === "notes" || config.ui === "queue") {
+        if (response.body.items) showItems(response.body.items);
       } else if (config.ui === "hello") {
         result.className = "greeting";
         result.textContent = response.body.greeting;
@@ -236,16 +326,12 @@ export function buildBrowserWitStationHtml(
      if(config.restored)parent.postMessage({source:"hobo-tasks",stationId:config.stationId,tasks:list.body.items},"*");
     }
     let component;
-    function allButtons() {
-      return document.querySelectorAll("button");
-    }
     async function call(action, body, required = false) {
       const match = route(action);
       if (!match) {
         if (required) throw new Error("Missing app action");
         return null;
       }
-      allButtons().forEach((item) => { item.disabled = true; });
       try {
         const response = component.invoke({
           exampleId: config.exampleId,
@@ -262,8 +348,6 @@ export function buildBrowserWitStationHtml(
         show({ status: 500, body: { error: error instanceof Error ? error.message : String(error) } });
 		if (required) throw error;
         return null;
-      } finally {
-        allButtons().forEach((item) => { item.disabled = false; });
       }
     }
     async function mountSaasUi() {
@@ -346,8 +430,10 @@ export function buildBrowserWitStationHtml(
 	      await component.$init;
       if (typeof component.invoke !== "function") throw new Error("WIT invoke export missing");
       if (config.ui === "counter") {
-        button("Increment", "increment", () => ({ by: 1 }));
-        const reset = button("Reset", "reset"); reset.classList.add("secondary");
+        button("Add one", "increment", () => ({ by: 1 }));
+        subtract = button("Subtract one", "increment", () => ({ by: -1 }));
+        reset = button("Clear total", "reset");
+        subtract.className = reset.className = "secondary";
 		await call("read", undefined, true);
       } else if (config.ui === "hello") {
         const name = input("Optional name");
@@ -376,18 +462,12 @@ export function buildBrowserWitStationHtml(
         });
         controls.append(add);
         await call("list", undefined, true);
-      } else if (config.ui === "notes") {
-        const text = input("New note");
-        button("Add", "create", () => ({ text: text.value, completed: false }));
-        button("Delete first", "delete", () => ({ id: "1" }));
-        await call("list", undefined, true);
+      } else if (config.ui === "notes" || config.ui === "queue") {
+        await mountList();
       } else if (config.ui === "saas") {
         await mountSaasUi();
       } else {
-        const message = input("Queue message");
-        button("Enqueue", "enqueue", () => ({ message: message.value }));
-        const drain = button("Drain", "drain"); drain.classList.add("secondary");
-		await call(route("list") ? "list" : "read", undefined, true);
+        throw new Error("Unsupported app");
       }
       status.textContent = "component ready";
       parent.postMessage({ source: "hobo-browser-station", stationId: config.stationId, status: "ready" }, "*");

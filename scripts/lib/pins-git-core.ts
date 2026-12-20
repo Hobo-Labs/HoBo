@@ -173,7 +173,7 @@ export function git(
 			? ["git", [...args]]
 			: [
 					process.execPath,
-					["-e", UNDER_DEADLINE, String(deadline.ms), ...args],
+					[`--eval=${UNDER_DEADLINE}`, "--", String(deadline.ms), ...args],
 				];
 	const options: SpawnSyncOptionsWithStringEncoding = {
 		cwd,

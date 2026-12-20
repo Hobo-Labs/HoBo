@@ -23,20 +23,22 @@ import (
 }
 
 #ReleaseFile: {
-	key:     #Key
-	os:      #OS
-	arch:    #Arch
-	type!:   "static" | "service" | "native" | "worker" | "lambda" | "desktop" | "ios" | "android"
-	entry!:  #Entry
-	content: #Digest
+	version?: #Label & strings.MaxRunes(80)
+	key:      #Key
+	os:       #OS
+	arch:     #Arch
+	type!:    "static" | "service" | "native" | "worker" | "lambda" | "desktop" | "ios" | "android"
+	entry!:   #Entry
+	content:  #Digest
 }
 #ReleaseOCI: {
-	key:     #Key
-	os:      #OS
-	arch:    #Arch
-	type!:   "oci"
-	entry!:  "" | #Entry
-	content: #Digest
+	version?: #Label & strings.MaxRunes(80)
+	key:      #Key
+	os:       #OS
+	arch:     #Arch
+	type!:    "oci"
+	entry!:   "" | #Entry
+	content:  #Digest
 }
 #ReleaseRevision: {
 	key:      #Key

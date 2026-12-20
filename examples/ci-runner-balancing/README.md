@@ -51,6 +51,8 @@ apply mode: patch Actions variables → exec.Succeeded events
   `usage_known: false`; routing continues but no decision pretends to be
   spend-verified. Misdeclared cost facts degrade to declared min-cost ranking
   — declared facts are untrusted ranking input, never billing input.
+  Declared usage reports are read by own property only, so a field named
+  `constructor` or `__proto__` never counts as spend.
 - **The requesting machine is the final backup.** Every track's last rung is
   `hobo-last-resort` — the machine that requested CI, registered on demand as
   an ephemeral self-hosted runner. It ranks after every normal rung
@@ -140,10 +142,15 @@ HOBO_RB_REPO=owner/repo HOBO_RB_RUNNER_TOKEN=<repo-admin PAT> \
 ```
 
 The host runner downloads the official `actions/runner` build for this
-platform (Linux/macOS), registers **ephemeral** (one job per registration,
+platform (Linux/macOS) through `fetchPinned` from `@hobo/core/fetch-pinned`,
+unpacking it only when it matches the `sha256_checksum` GitHub publishes for
+that asset, registers **ephemeral** (one job per registration,
 auto-deregisters), serves the `hobo-last-resort` label, and re-registers
 while queued runs remain (`--once` / `--max N` to bound it). GitHub does not
 bill self-hosted minutes, so the last resort also costs $0 in Actions spend.
+It hands `config.sh` each registration token through the runner's
+`ACTIONS_RUNNER_INPUT_TOKEN` environment input, never on its command line,
+so the token stays out of process listings.
 
 **Security posture:** a registered runner executes the repository's workflow
 code on your machine. Use it for your own repository and branches only —
@@ -199,7 +206,8 @@ boundary (`src/parse.ts`) and come out as **derived types**
 (`ParsedRegistry`, generated records) whose invariants mirror the CUE
 constraints, so invalid values are unrepresentable downstream. JSON fixtures,
 PACT inputs, and GitHub HTTP responses likewise cross explicit JSON/shape
-parsers before use; optional fields are added only when present.
+parsers before use; optional fields are added only when present. Parsed
+records are built with `Object.fromEntries`, so a `__proto__` key stays data.
 
 The flow is event-driven CQRS: `RebalanceRequested` is the **command**; the
 rebalance **actor** collects usage and appends `meter.UsageRecorded`,
@@ -209,6 +217,9 @@ rebalance **actor** collects usage and appends `meter.UsageRecorded`,
 and hard-block evidence, pinned at `seq` so decisions replay
 deterministically); and the `RebalancePlan` **snapshot** in the **read store**
 answers "what is routing where right now" without touching the write path.
+The ledger takes one usage snapshot per provider: a repeated identical
+snapshot is read once, and two different snapshots for one provider are
+refused with `DuplicateKeyConflict` instead of keeping either.
 The actor never mutates the read model directly. The billing-read and
 variable-write service boundaries are pinned by the executable PACTs in
 `contracts/pacts/`, exercised by `contracts/consumer/`.

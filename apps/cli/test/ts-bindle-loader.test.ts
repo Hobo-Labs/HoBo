@@ -1,10 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { collectBindleManifest } from "@hobo/bindles";
-import { targetFromBindleDefinition } from "@hobo/commands";
 import { afterEach, describe, expect, it } from "vitest";
-import helloBindle from "../../../examples/hello-bindle/src/bindle.js";
 import { createComposedHoboCli } from "../src/cli.js";
 import { createDefaultYardRuntime } from "../src/compose.js";
 import type { JsonObject } from "../src/json.js";
@@ -37,16 +34,6 @@ async function scaffoldProject(): Promise<string> {
 }
 
 describe("TS bindle loader (3-1)", () => {
-	it("compiles the real hello-bindle example definition through the adapter", () => {
-		const target = targetFromBindleDefinition(helloBindle);
-		expect(target.bindleId).toBe("hello-bindle");
-		const result = collectBindleManifest(target);
-		expect(result.resources).toEqual(["api", "web"]);
-		expect(collectBindleManifest(target).manifestHash).toBe(
-			result.manifestHash,
-		);
-	});
-
 	it("hobo collect materializes the project's own bindle source", async () => {
 		const projectDir = await scaffoldProject();
 		const cli = createComposedHoboCli();

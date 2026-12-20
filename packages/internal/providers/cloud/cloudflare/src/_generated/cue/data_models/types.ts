@@ -2,6 +2,11 @@
 
 export type D1JournalName = string
 export type D1JournalDigest = string
+export type DnsId = string
+export type UnitFraction = number
+export type WorkerVersionId = string
+export type WorkerVersionDigest = string
+export type WorkerVersionOperation = string
 
 export interface CueDefinitions {
 D1JournalName?: D1JournalName
@@ -11,12 +16,27 @@ D1JournalAssignment?: D1JournalAssignment
 D1JournalSeal?: D1JournalSeal
 D1JournalLog?: D1JournalLog
 D1ImmutableJournal?: D1ImmutableJournal
+DnsId?: DnsId
+DnsInventoryRecord?: DnsInventoryRecord
+DnsPagination?: DnsPagination
+DnsInventoryPage?: DnsInventoryPage
+DnsZone?: DnsZone
+DnsZoneLookup?: DnsZoneLookup
+DnsMutationAck?: DnsMutationAck
+UnitFraction?: UnitFraction
 EquivalenceMapping?: EquivalenceMapping
 CapabilityManifestIndex?: CapabilityManifestIndex
 HelloBindleResource?: HelloBindleResource
 HelloBindlePlan?: HelloBindlePlan
 PublishedManifest?: PublishedManifest
 EquivalenceClass?: EquivalenceClass
+WorkerVersionId?: WorkerVersionId
+WorkerVersionDigest?: WorkerVersionDigest
+WorkerVersionOperation?: WorkerVersionOperation
+WorkerVersionRef?: WorkerVersionRef
+WorkerVersionUpload?: WorkerVersionUpload
+WorkerAllocationStep?: WorkerAllocationStep
+WorkerAllocationObservation?: WorkerAllocationObservation
 }
 export interface D1JournalMember {
 accountId: D1JournalName
@@ -63,6 +83,51 @@ fleetId: D1JournalName
 initializationId: D1JournalName
 member: D1JournalMember
 seal?: D1JournalSeal
+}
+export interface DnsInventoryRecord {
+content: string
+id: DnsId
+name: string
+ttl?: number
+type: string
+[k: string]: unknown | undefined
+}
+export interface DnsPagination {
+count: number
+page: number
+per_page: number
+total_count: number
+total_pages: number
+[k: string]: unknown | undefined
+}
+export interface DnsInventoryPage {
+errors?: []
+result: DnsInventoryRecord[]
+result_info?: DnsPagination
+success: true
+[k: string]: unknown | undefined
+}
+export interface DnsZone {
+id: DnsId
+name?: string
+status?: "active"
+[k: string]: unknown | undefined
+}
+export interface DnsZoneLookup {
+errors?: []
+/**
+ * @minItems 1
+ * @maxItems 1
+ */
+result: [DnsZone]
+result_info?: DnsPagination
+success?: true
+[k: string]: unknown | undefined
+}
+export interface DnsMutationAck {
+errors?: []
+success: true
+[k: string]: unknown | undefined
 }
 export interface EquivalenceMapping {
 class: string
@@ -130,4 +195,36 @@ features: [string, ...(string)[]]
 port: ("compute" | "kv" | "objectStore")
 providerService: string
 resourceClass: string
+}
+export interface WorkerVersionRef {
+accountId: string
+bindingsDigest: WorkerVersionDigest
+etag: string
+moduleDigest: WorkerVersionDigest
+scriptName: string
+versionId: WorkerVersionId
+}
+export interface WorkerVersionUpload {
+base: WorkerVersionRef
+expectedDeploymentId: WorkerVersionId
+mainModule: string
+moduleDigest: WorkerVersionDigest
+operationId: WorkerVersionOperation
+}
+export interface WorkerAllocationStep {
+candidate: WorkerVersionRef
+candidatePercent: number
+expectedDeploymentId: WorkerVersionId
+operationId: WorkerVersionOperation
+previous: WorkerVersionRef
+previousPercent: number
+}
+export interface WorkerAllocationObservation {
+candidatePercent: number
+candidateVersionId: WorkerVersionId
+deploymentId: WorkerVersionId
+previousPercent: number
+previousVersionId: WorkerVersionId
+requestedDeploymentId?: WorkerVersionId
+status: ("observed" | "pending")
 }

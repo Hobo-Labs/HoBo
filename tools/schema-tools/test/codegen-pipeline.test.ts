@@ -2,6 +2,7 @@ import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "@hobo/repo-root";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
 import { checkCodegen, runCodegen } from "../src/codegen.js";
@@ -10,14 +11,11 @@ import { parseCodegenArgv } from "../src/parse.js";
 import { createCodegenReport, reportToJson } from "../src/types.js";
 import { restoreSchemaExtensions } from "./support/temp-workspace.js";
 
-const REPO_ROOT = join(
-	fileURLToPath(new URL("../../../packages/..", import.meta.url)),
-);
+const REPO_ROOT = repoRoot(import.meta.url);
 const POC_PACKAGES_SOURCE = fileURLToPath(
 	new URL("./fixtures/codegen-packages", import.meta.url),
 );
 const CODEGEN_INTEGRATION_TIMEOUT_MS = 60_000;
-const REPO_WIDE_CODEGEN_TIMEOUT_MS = 180_000;
 
 let POC_PACKAGES = POC_PACKAGES_SOURCE;
 let tempRoot: string | undefined;
@@ -121,7 +119,10 @@ describe("json envelope", () => {
 	it(
 		"round-trips CLEAN report and satisfies CUE constraints",
 		async () => {
-			const result = await runCli(["--check", "--json"], REPO_ROOT);
+			const result = await runCli(
+				["--check", "--json", "--packages-root", POC_PACKAGES],
+				REPO_ROOT,
+			);
 			expect(result.exitCode).toBe(0);
 			const envelope = JSON.parse(result.stdout);
 			expect(envelope.status).toBe("CLEAN");
@@ -139,7 +140,7 @@ describe("json envelope", () => {
 			const sample = createCodegenReport({ status: "CLEAN", durationMs: 1 });
 			expect(JSON.parse(reportToJson(sample)).status).toBe("CLEAN");
 		},
-		REPO_WIDE_CODEGEN_TIMEOUT_MS,
+		CODEGEN_INTEGRATION_TIMEOUT_MS,
 	);
 });
 

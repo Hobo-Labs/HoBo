@@ -1,16 +1,41 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type {
 	HttpTransport,
 	ResolveRequest,
 	ResourceMutationJournal,
 	TransportRequest,
 } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import { ResourceMutationNotSentError } from "@hobo/core";
+import type { JsonObject } from "@hobo/core/json";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import {
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	createVercelStaticDeploymentResolver,
 	VERCEL_STATIC_DEPLOY_PRODUCT_ID,
 } from "../src/deployment-resolver.js";
+import {
+	createVercelProductionAdapter,
+	type VercelProductionSelection,
+	vercelProductionCapabilities,
+} from "../src/index.js";
 
+const STATIC_DEPLOYMENT_PACT_PATH = fileURLToPath(
+	new URL(
+		"../contracts/provider-vercel-static-deployments.pact.json",
+		import.meta.url,
+	),
+);
+const STATIC_DEPLOYMENT_PACT = parsePactDocument(
+	JSON.parse(readFileSync(STATIC_DEPLOYMENT_PACT_PATH, "utf8")),
+	STATIC_DEPLOYMENT_PACT_PATH,
+);
 const files = { "/index.html": "approved bytes" };
 const marker = `sha256:${createHash("sha256")
 	.update(JSON.stringify(["operation-1", files]))
@@ -31,8 +56,17 @@ const request: ResolveRequest = {
 };
 function journal(): ResourceMutationJournal {
 	const entries = new Map<string, string>();
+	const acknowledged = new Set<string>();
 	return {
 		persistence: "durable-cas",
+		async inspect({ mutationId, requestDigest }) {
+			const value = entries.get(mutationId);
+			if (!value) return { status: "missing" };
+			if (value !== requestDigest) throw new Error("digest differs");
+			return {
+				status: acknowledged.has(mutationId) ? "acknowledged" : "uncertain",
+			};
+		},
 		async claim({ mutationId, requestDigest }) {
 			const value = entries.get(mutationId);
 			if (value !== undefined) {
@@ -42,7 +76,9 @@ function journal(): ResourceMutationJournal {
 			entries.set(mutationId, requestDigest);
 			return { status: "claimed" };
 		},
-		async acknowledge() {},
+		async acknowledge(id) {
+			acknowledged.add(id);
+		},
 		async uncertain() {},
 	};
 }
@@ -131,32 +167,77 @@ function fixture(
 		},
 	};
 }
-describe("Vercel immutable static deployments", () => {
-	it("creates only a preview in an already-scoped project and independently hashes served bytes", async () => {
-		const f = fixture();
-		const created = await f.resolver.reconcile(request, f.transport);
-		expect(created.action).toBe("create");
-		expect(created.outputs.ready).toBe(true);
-		expect(created.outputs.servingEndpoint).toBe(
-			"https://immutable.vercel.app",
-		);
-		expect(created.outputs.artifactDigest).toBe(
-			`sha256:${createHash("sha256").update(JSON.stringify(files)).digest("hex")}`,
-		);
-		const post = f.calls.find((c) => c.method === "POST");
-		expect(post).toBeDefined();
-		const body = JSON.parse(post?.body ?? "{}");
-		expect(body.target).toBeUndefined();
-		expect(body.projectSettings).toBeUndefined();
-		expect(body.project).toBe("prj_owned");
-		expect(body.files).toEqual([
-			{ file: "index.html", data: "approved bytes", encoding: "utf-8" },
-		]);
+describe("Vercel static deployments against their hand-authored pact", () => {
+	const QUERY = "?teamId=team_owned";
+	const LIST = `GET /v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned`;
+	const READ = `GET /v13/deployments/dpl_owned${QUERY}`;
+	const CREATE = `POST /v13/deployments${QUERY}`;
+	const DELETE = `DELETE /v13/deployments/dpl_owned${QUERY}`;
+	const lifecycle: PactLifecycle = {
+		initial: "absent",
+		created: "created",
+		creates: [CREATE],
+		answers: {
+			absent: {
+				[LIST]:
+					"list the project's deployments before any carries the operation",
+				[READ]: "read a deployment that has been deleted",
+			},
+			created: {
+				[LIST]:
+					"list the project's deployments holding the operation's deployment",
+				[READ]: "read the ready deployment",
+			},
+		},
+		transitions: { [CREATE]: "created", [DELETE]: "absent" },
+	};
+	const worlds: PactWorld[] = [];
+	afterEach(() => {
+		for (const finished of worlds.splice(0)) {
+			expect(finished.countUnmatched()).toBe(0);
+			expect(finished.fidelityViolations()).toEqual([]);
+		}
+	});
+	function deployments() {
+		const world = pactBackedTransport(STATIC_DEPLOYMENT_PACT, { lifecycle });
+		worlds.push(world);
+		return { world, resolver: fixture().resolver };
+	}
+
+	it("creates only a preview, hashes the served bytes itself, adopts it and deletes it", async () => {
+		const { world, resolver } = deployments();
+		const created = await resolver.reconcile(request, world.transport);
+		expect(created).toMatchObject({
+			action: "create",
+			physicalId: "dpl_owned",
+			outputs: {
+				ready: true,
+				servingEndpoint: "https://immutable.vercel.app",
+				artifactDigest: `sha256:${createHash("sha256").update(JSON.stringify(files)).digest("hex")}`,
+			},
+		});
+		const post = world.calls.find((call) => call.method === "POST");
+		expect(post?.body).not.toHaveProperty("target");
+		expect(post?.body).not.toHaveProperty("projectSettings");
 		expect(
-			f.calls.filter((c) => c.url.includes("immutable.vercel.app"))[0]?.headers
+			world.calls.find((call) => call.path === "/index.html")?.headers
 				.authorization,
 		).toBeUndefined();
+		expect((await resolver.reconcile(request, world.transport)).action).toBe(
+			"adopt",
+		);
+		await resolver.delete(
+			{ ...request, ref: { ...request.ref, physicalId: "dpl_owned" } },
+			world.transport,
+		);
+		expect(world.countCreates()).toBe(1);
+		expect(world.calls.filter((call) => call.method === "DELETE")).toHaveLength(
+			1,
+		);
 	});
+});
+
+describe("Vercel immutable static deployments", () => {
 	it("recovers the same deployment after a lost POST response without creating again", async () => {
 		const f = fixture({ lostPost: true });
 		await expect(f.resolver.reconcile(request, f.transport)).rejects.toThrow(
@@ -296,6 +377,404 @@ describe("Vercel immutable static deployments", () => {
 			expect(
 				f.calls.every((c) => new URL(c.url).host === "api.vercel.com"),
 			).toBe(true);
+		},
+	);
+});
+
+const selection: VercelProductionSelection = {
+	teamId: "team_owned",
+	projectId: "prj_owned",
+	deploymentId: "dpl_next",
+	previousDeploymentId: "dpl_old",
+	domains: ["shop.example"],
+};
+function production(rollingRelease: JsonObject | null = null) {
+	const calls: TransportRequest[] = [];
+	const state = {
+		current: "dpl_old",
+		alias: "dpl_old",
+		expectedDomain: "shop.example",
+		domain: {
+			projectId: "prj_owned",
+			gitBranch: null,
+			customEnvironmentId: null,
+		},
+		rollingRelease,
+		currentSubstate: "PROMOTED",
+		autoAssign: false,
+		team: "team_owned",
+		project: "prj_owned",
+		ready: "READY",
+		environment: "production",
+		oldAvailable: true,
+		approved: true,
+		staged: true,
+		lost: false,
+		pending: 0,
+		drift: false,
+		canObserve: true,
+		job: null as null | {
+			fromDeploymentId: string | null;
+			toDeploymentId: string;
+			type: string;
+			jobStatus: string;
+			requestedAt: number;
+		},
+	};
+	const ok = (body: JsonObject, status = 200) => ({
+		status,
+		body: JSON.stringify(body),
+		headers: {},
+	});
+	const transport: HttpTransport = async (call) => {
+		calls.push(call);
+		const url = new URL(call.url);
+		const path = url.pathname;
+		if (url.searchParams.get("teamId") !== "team_owned")
+			throw new Error("missing team");
+		if (call.method === "POST") {
+			const toDeploymentId = path.split("/").at(-1) ?? "";
+			state.job = {
+				fromDeploymentId: state.current === "none" ? null : state.current,
+				toDeploymentId,
+				type: path.includes("/promote/") ? "promote" : "rollback",
+				jobStatus: "pending",
+				requestedAt: 1734050000000,
+			};
+			if (state.lost) throw new Error("synthetic-credential");
+			return ok({}, 202);
+		}
+		if (path === "/v9/projects/prj_owned") {
+			if (!state.canObserve) throw new Error("synthetic-credential");
+			if (state.job?.jobStatus === "pending" && state.pending-- <= 0) {
+				state.current = state.job.toDeploymentId;
+				if (!state.drift) state.alias = state.current;
+				state.job.jobStatus = "succeeded";
+				state.staged = false;
+			}
+			return ok({
+				id: "prj_owned",
+				accountId: "team_owned",
+				targets:
+					state.current === "none"
+						? {}
+						: {
+								production: {
+									id: state.current,
+									readyState: "READY",
+									readySubstate: state.currentSubstate,
+								},
+							},
+				autoAssignCustomDomains: state.autoAssign,
+				rollingRelease: state.rollingRelease,
+				lastAliasRequest: state.job,
+			});
+		}
+		if (path === "/v9/projects/prj_owned/domains")
+			return ok({
+				domains: [
+					{ ...state.domain, name: state.expectedDomain, verified: true },
+				],
+				pagination: { next: null },
+			});
+		if (path === "/v4/aliases/shop.example")
+			return state.alias === "none"
+				? ok({}, 404)
+				: ok({
+						alias: "shop.example",
+						projectId: "prj_owned",
+						deploymentId: state.alias,
+					});
+		if (path.startsWith("/v13/deployments/")) {
+			const id = path.split("/").at(-1) ?? "";
+			if (id === "dpl_old" && !state.oldAvailable) return ok({}, 404);
+			return ok({
+				id,
+				projectId: state.project,
+				team: { id: state.team },
+				target: id === "dpl_preview" ? null : state.environment,
+				readyState: id === "dpl_next" ? state.ready : "READY",
+				readySubstate:
+					id === "dpl_next" && state.staged ? "STAGED" : "PROMOTED",
+				url: "looks-live.vercel.app",
+			});
+		}
+		throw new Error("unexpected provider endpoint");
+	};
+	const durable = journal();
+	const reconciled: string[] = [];
+	const connect = () =>
+		createVercelProductionAdapter(
+			{
+				teamId: "team_owned",
+				async resolveCredential(ref) {
+					if (ref !== request.credentialRef)
+						throw new Error("invalid reference");
+					return "synthetic-credential";
+				},
+				async verifyProjectControl(input) {
+					return (
+						input.teamId === "team_owned" &&
+						input.projectId === "prj_owned" &&
+						state.approved
+					);
+				},
+				mutationJournal: durable,
+				mutationScope: {
+					persistence: "durable-cas",
+					async reconcile(scope) {
+						reconciled.push(scope.operation.mutationId);
+					},
+					async run(_scope, action) {
+						try {
+							return await action();
+						} catch (error) {
+							if (error instanceof ResourceMutationNotSentError)
+								throw error.refusal;
+							throw error;
+						}
+					},
+				},
+			},
+			transport,
+			"hobo-secret://vercel/owned",
+		);
+	return {
+		state,
+		calls,
+		connect,
+		adapter: connect(),
+		reconciled,
+		writes: () =>
+			calls
+				.filter((c) => c.method !== "GET")
+				.map((c) => [c.method, new URL(c.url).pathname, c.body]),
+	};
+}
+
+const gradualRelease = {
+	target: "production",
+	stages: [{ targetPercentage: 5 }, { targetPercentage: 100 }],
+};
+
+describe("Vercel production revisions", () => {
+	it("inspects without mutation, observes production aliases after a lost response and restores the prior production ID", async () => {
+		const f = production({ target: "production", stages: null });
+		const observed = await f.adapter.inspect(selection);
+		expect(observed).toMatchObject({
+			currentDeploymentId: "dpl_old",
+			status: "eligible",
+			readySubstate: "STAGED",
+			autoAssignCustomDomains: false,
+			domainsConfirmed: false,
+		});
+		expect(
+			vercelProductionCapabilities(observed).map((c) => c.operation),
+		).toEqual(["inspect", "promote"]);
+		expect(f.writes()).toEqual([]);
+		f.state.lost = true;
+		f.state.pending = 1;
+		const deployed = await f.adapter.promote(selection, "approve-1");
+		expect(deployed).toMatchObject({
+			status: "serving",
+			currentDeploymentId: "dpl_next",
+			domainsConfirmed: true,
+			jobStatus: "succeeded",
+		});
+		expect(JSON.stringify(deployed)).not.toContain("synthetic-credential");
+		await expect(f.connect().promote(selection, "approve-1")).resolves.toEqual(
+			deployed,
+		);
+		const restore = {
+			...selection,
+			previousDeploymentId: "dpl_next",
+			deploymentId: "dpl_old",
+		};
+		f.state.rollingRelease = gradualRelease;
+		expect(
+			vercelProductionCapabilities(await f.adapter.inspect(restore)).map(
+				(c) => c.operation,
+			),
+		).toEqual(["inspect", "restore"]);
+		await expect(
+			f.adapter.restore(restore, "restore-1"),
+		).resolves.toMatchObject({
+			status: "serving",
+			currentDeploymentId: "dpl_old",
+			domainsConfirmed: true,
+		});
+		expect(f.writes()).toEqual([
+			["POST", "/v10/projects/prj_owned/promote/dpl_next", undefined],
+			["POST", "/v1/projects/prj_owned/rollback/dpl_old", undefined],
+		]);
+	});
+	it("requires a staged deployment for first production assignment and refuses restoration without a predecessor", async () => {
+		const f = production();
+		f.state.current = "none";
+		f.state.alias = "none";
+		f.state.staged = false;
+		const first = { ...selection, previousDeploymentId: "none" };
+		expect(
+			vercelProductionCapabilities(await f.adapter.inspect(first)).map(
+				(c) => c.operation,
+			),
+		).toEqual(["inspect"]);
+		await expect(f.adapter.restore(first, "restore")).rejects.toMatchObject({
+			code: "RECOVERY_UNAVAILABLE",
+		});
+		expect(f.writes()).toEqual([]);
+		f.state.staged = true;
+		await expect(f.adapter.promote(first, "first")).resolves.toMatchObject({
+			status: "serving",
+			domainsConfirmed: true,
+		});
+		expect(f.writes()).toEqual([
+			["POST", "/v10/projects/prj_owned/promote/dpl_next", undefined],
+		]);
+	});
+	it("polls the original pending job after restart without repeating the promote", async () => {
+		const f = production();
+		f.state.pending = 5;
+		f.state.lost = true;
+		await expect(f.adapter.promote(selection, "op")).resolves.toMatchObject({
+			status: "pending",
+			jobStatus: "pending",
+			requestedAt: 1734050000000,
+			currentDeploymentId: "dpl_old",
+		});
+		await expect(f.connect().promote(selection, "op")).resolves.toMatchObject({
+			status: "serving",
+		});
+		expect(f.writes()).toHaveLength(1);
+	});
+	it("rejects a replacement job even with the same from and to IDs after a restart", async () => {
+		const f = production();
+		f.state.pending = 8;
+		await expect(f.adapter.promote(selection, "op")).resolves.toMatchObject({
+			status: "pending",
+		});
+		if (!f.state.job) throw new Error("missing provider job");
+		f.state.job.requestedAt++;
+		await expect(f.connect().promote(selection, "op")).rejects.toMatchObject({
+			code: "CONFLICT",
+		});
+		expect(f.writes()).toHaveLength(1);
+	});
+	it("reconciles only the original claimed and completed provider job without another send", async () => {
+		const f = production();
+		const observe = () => f.connect().reconcile(selection, "op", "promote");
+		await expect(observe()).rejects.toMatchObject({ code: "CONFLICT" });
+		expect(f.calls).toHaveLength(0);
+		f.state.pending = 3;
+		await expect(f.adapter.promote(selection, "op")).resolves.toMatchObject({
+			status: "pending",
+		});
+		if (!f.state.job) throw new Error("expected pending job");
+		const job = { ...f.state.job, jobStatus: "succeeded" };
+		Object.assign(f.state, {
+			staged: false,
+			current: "dpl_next",
+			alias: "dpl_next",
+		});
+		for (const replacement of [
+			null,
+			{ ...job, type: "rollback" },
+			{ ...job, requestedAt: job.requestedAt + 1 },
+			{ ...job, fromRollingReleaseId: "dpl_partial" },
+		]) {
+			f.state.job = replacement;
+			await expect(observe()).rejects.toMatchObject({ code: "CONFLICT" });
+		}
+		f.state.job = { ...job };
+		Reflect.deleteProperty(f.state.job, "jobStatus");
+		await expect(observe()).rejects.toMatchObject({
+			code: "INSUFFICIENT_EVIDENCE",
+		});
+		f.state.job = job;
+		await expect(
+			f.connect().reconcile(selection, "op", "rollback"),
+		).rejects.toMatchObject({ code: "CONFLICT" });
+		f.state.alias = "dpl_old";
+		await expect(observe()).rejects.toMatchObject({ code: "STALE_PLAN" });
+		expect(f.reconciled).toEqual([]);
+		f.state.alias = "dpl_next";
+		await expect(observe()).resolves.toMatchObject({ status: "serving" });
+		expect(f.reconciled).toEqual([
+			JSON.stringify(["vercel.production", "team_owned", "prj_owned", "op"]),
+		]);
+		expect(f.writes()).toHaveLength(1);
+	});
+	it("requires observed serving domains even after a successful provider job", async () => {
+		const f = production();
+		f.state.drift = true;
+		await expect(f.adapter.promote(selection, "op")).rejects.toMatchObject({
+			code: "UNKNOWN_OUTCOME",
+		});
+		await expect(f.connect().promote(selection, "op")).rejects.toMatchObject({
+			code: "STALE_PLAN",
+		});
+		expect(f.writes()).toHaveLength(1);
+	});
+	it("refuses preview conversion and refuses to restore a never-promoted revision", async () => {
+		const f = production();
+		await expect(
+			f.adapter.promote({ ...selection, deploymentId: "dpl_preview" }, "op"),
+		).rejects.toMatchObject({ code: "BUILD_REQUIRED" });
+		await expect(f.adapter.restore(selection, "op")).rejects.toMatchObject({
+			code: "RECOVERY_UNAVAILABLE",
+		});
+		await expect(
+			f.adapter.promote({ ...selection, teamId: "team_other" }, "op"),
+		).rejects.toMatchObject({ code: "WRONG_TARGET" });
+		f.state.canObserve = false;
+		await expect(f.adapter.inspect(selection)).rejects.toMatchObject({
+			code: "INSUFFICIENT_EVIDENCE",
+			message: "Vercel did not supply complete production evidence.",
+		});
+		expect(f.writes()).toEqual([]);
+	});
+	it.each([
+		[{ approved: false }, "APPROVAL_REQUIRED"],
+		[{ project: "prj_foreign" }, "WRONG_TARGET"],
+		[{ team: "team_foreign" }, "WRONG_TARGET"],
+		[{ ready: "QUEUED" }, "SOURCE_PENDING"],
+		[{ environment: "staging" }, "BUILD_REQUIRED"],
+		[{ staged: false }, "WRONG_TARGET"],
+		[{ oldAvailable: false }, "RECOVERY_UNAVAILABLE"],
+		[{ autoAssign: true }, "CONFLICT"],
+		[{ rollingRelease: gradualRelease }, "CONFLICT"],
+		[
+			{ rollingRelease: { target: "production", stages: false } },
+			"INSUFFICIENT_EVIDENCE",
+		],
+		[{ currentSubstate: "ROLLING" }, "CONFLICT"],
+		[{ domain: { projectId: "prj_foreign" } }, "STALE_PLAN"],
+		[{ domain: { gitBranch: "feature" } }, "STALE_PLAN"],
+		[{ domain: { customEnvironmentId: "env_test" } }, "STALE_PLAN"],
+		[{ alias: "dpl_other" }, "STALE_PLAN"],
+		[{ expectedDomain: "drift.example" }, "STALE_PLAN"],
+		[{ current: "dpl_other" }, "STALE_PLAN"],
+		[
+			{
+				job: {
+					fromDeploymentId: "dpl_old",
+					toDeploymentId: "dpl_another",
+					jobStatus: "in-progress",
+					type: "promote",
+					requestedAt: 1734050000000,
+				},
+			},
+			"CONFLICT",
+		],
+	] as const)(
+		"rejects unsafe transitions before dispatch for %o",
+		async (patch, code) => {
+			const f = production();
+			Object.assign(f.state, patch);
+			await expect(f.adapter.promote(selection, "op")).rejects.toMatchObject({
+				code,
+			});
+			expect(f.writes()).toEqual([]);
 		},
 	);
 });

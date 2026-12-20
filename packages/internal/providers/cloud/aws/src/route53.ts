@@ -54,6 +54,21 @@ class Route53UnreadableResponse extends Error {
 	}
 }
 
+class Route53HttpFailure extends Error {
+	readonly code = "ROUTE53_HTTP_FAILURE";
+	readonly status: number;
+
+	constructor(
+		action: "UPSERT" | "DELETE" | "list",
+		status: number,
+		detail: string,
+	) {
+		super(`route53 ${action} failed (${status}): ${detail.slice(0, 400)}`);
+		this.name = "Route53HttpFailure";
+		this.status = status;
+	}
+}
+
 /**
  * Route53 DNS provider via ChangeResourceRecordSets.
  * Signs with AWS SigV4 by default (no SDK). Supports list via ListResourceRecordSets.
@@ -91,11 +106,11 @@ export function createRoute53DnsProvider(
 		return `${name}.${zone}.`;
 	}
 
-	async function signedFetch(
+	async function signedRequest(
 		method: string,
 		url: string,
 		body?: string,
-	): Promise<Response> {
+	): Promise<RequestInit> {
 		const host = { Host: new URL(url).host };
 		const baseHeaders =
 			body === undefined
@@ -122,11 +137,11 @@ export function createRoute53DnsProvider(
 		} else {
 			throw new Error("route53: no signer configured");
 		}
-		return fetchImpl(url, {
+		return {
 			method,
 			headers,
 			...(body !== undefined ? { body } : undefined),
-		});
+		};
 	}
 
 	async function changeResourceRecordSets(
@@ -136,10 +151,7 @@ export function createRoute53DnsProvider(
 		zone: string,
 	): Promise<void> {
 		const fqdn = r53Name(record.name, zone);
-		const value =
-			record.type === "CNAME" && !record.content.endsWith(".")
-				? `${record.content}.`
-				: record.content;
+		const value = route53RecordValue(record);
 		const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <ChangeResourceRecordSetsRequest xmlns="https://route53.amazonaws.com/doc/2013-04-01/">
   <ChangeBatch>
@@ -162,39 +174,71 @@ export function createRoute53DnsProvider(
 </ChangeResourceRecordSetsRequest>`;
 
 		const url = `${endpoint}/2013-04-01/hostedzone/${zoneId}/rrset/`;
-		const res = await signedFetch("POST", url, xml);
+		const res = await fetchImpl(url, await signedRequest("POST", url, xml));
 		if (!res.ok) {
 			const text = await res.text().catch(() => "");
-			throw new Error(
-				`route53 ${action} failed (${res.status}): ${text.slice(0, 400)}`,
-			);
+			throw new Route53HttpFailure(action, res.status, text);
 		}
 	}
 
 	async function listResourceRecordSets(
+		tenantId: TenantId,
+		zone: string,
 		zoneId: string,
 	): Promise<readonly DnsRecord[]> {
-		const url = `${endpoint}/2013-04-01/hostedzone/${zoneId}/rrset?maxitems=100`;
-		const res = await signedFetch("GET", url);
+		const remote: DnsRecord[] = [];
+		const seen = new Set<string>();
+		let cursor: ListCursor | undefined;
+		do {
+			const page = await listPage(zoneId, cursor);
+			if (page === undefined) {
+				const prefix = `${tenantId}::${zone}::`;
+				return [...store.entries()]
+					.filter(([k]) => k.startsWith(prefix))
+					.map(([, v]) => v);
+			}
+			remote.push(...parseListResourceRecordSets(page));
+			cursor = nextListCursor(page);
+			if (cursor !== undefined) {
+				const position = JSON.stringify(cursor);
+				if (seen.has(position)) {
+					throw new Route53UnreadableResponse(
+						`route53 list returned the page cursor ${position} twice; refusing to loop`,
+					);
+				}
+				seen.add(position);
+			}
+		} while (cursor !== undefined);
+		for (const record of remote) {
+			store.set(key(tenantId, zone, record.name, record.type), record);
+		}
+		return remote;
+	}
+
+	async function listPage(
+		zoneId: string,
+		cursor: ListCursor | undefined,
+	): Promise<string | undefined> {
+		const url = `${endpoint}/2013-04-01/hostedzone/${zoneId}/rrset?${listQuery(cursor)}`;
+		const request = await signedRequest("GET", url);
+		let res: Response;
+		try {
+			res = await fetchImpl(url, request);
+		} catch (error) {
+			if (options.offlineCache !== true) throw error;
+			return undefined;
+		}
 		if (!res.ok) {
 			const text = await res.text().catch(() => "");
-			throw new Error(
-				`route53 list failed (${res.status}): ${text.slice(0, 400)}`,
-			);
+			throw new Route53HttpFailure("list", res.status, text);
 		}
 		const xml = await res.text();
-		// A truncated body is the case this guards. `res.text()` has no parse
-		// step, so a response cut off mid-stream arrives as a perfectly valid
-		// string, and the scraper below simply finds no complete
-		// `<ResourceRecordSet>` block in it — reporting an empty zone for an
-		// answer we never finished reading. Route53 closes every list response
-		// with this tag, so its absence means the body is incomplete.
 		if (!xml.includes("</ListResourceRecordSetsResponse>")) {
 			throw new Route53UnreadableResponse(
 				"route53 list returned an incomplete ListResourceRecordSetsResponse; refusing to report a truncated body as an empty zone",
 			);
 		}
-		return parseListResourceRecordSets(xml);
+		return xml;
 	}
 
 	function zoneIdFor(zone: string): string {
@@ -240,36 +284,51 @@ export function createRoute53DnsProvider(
 			store.delete(key(tenantId, zone, name, type));
 		},
 		async list(tenantId, zone) {
-			const zoneId = zoneIdFor(zone);
-			try {
-				const remote = await listResourceRecordSets(zoneId);
-				for (const r of remote) {
-					store.set(key(tenantId, zone, r.name, r.type), r);
-				}
-				return remote;
-			} catch (error) {
-				const message = error instanceof Error ? error.message : String(error);
-				// The offline mirror exists for *network* failures. An unreadable
-				// answer is not one: the request reached Route53 and came back, we
-				// just could not read what it said, and serving a stale mirror for
-				// that presents old state as current.
-				if (error instanceof Route53UnreadableResponse) {
-					throw error;
-				}
-				// Never hide HTTP auth/permission failures behind an empty cache.
-				if (/failed \(\d{3}\)/.test(message) && !message.includes("(0)")) {
-					throw error;
-				}
-				if (options.offlineCache === true) {
-					const prefix = `${tenantId}::${zone}::`;
-					return [...store.entries()]
-						.filter(([k]) => k.startsWith(prefix))
-						.map(([, v]) => v);
-				}
-				throw error;
-			}
+			return listResourceRecordSets(tenantId, zone, zoneIdFor(zone));
 		},
 	};
+}
+
+const TXT_STRING_PIECE = /[\s\S]{1,255}/g;
+
+function route53RecordValue(record: DnsRecord): string {
+	if (record.type === "CNAME") {
+		return record.content.endsWith(".") ? record.content : `${record.content}.`;
+	}
+	if (record.type === "TXT") return quoteTxtStrings(record.content);
+	return record.content;
+}
+
+function quoteTxtStrings(content: string): string {
+	const pieces = content.match(TXT_STRING_PIECE) ?? [""];
+	return pieces
+		.map((piece) => `"${piece.replace(/[\\"]/g, (c) => `\\${c}`)}"`)
+		.join(" ");
+}
+
+const QUOTED_TXT_VALUE = /^"(?:[^"\\]|\\.)*"(?:\s+"(?:[^"\\]|\\.)*")*$/;
+const QUOTED_TXT_STRING = /"((?:[^"\\]|\\.)*)"/g;
+
+function unquoteTxtStrings(value: string): string {
+	if (!QUOTED_TXT_VALUE.test(value)) return value;
+	let content = "";
+	for (const [, inner] of value.matchAll(QUOTED_TXT_STRING)) {
+		content += (inner ?? "").replace(/\\(\d{3}|.)/g, (_, escaped: string) =>
+			escaped.length === 3
+				? String.fromCharCode(Number.parseInt(escaped, 8))
+				: escaped,
+		);
+	}
+	return content;
+}
+
+function unescapeXml(value: string): string {
+	return value
+		.replace(/&lt;/g, "<")
+		.replace(/&gt;/g, ">")
+		.replace(/&quot;/g, '"')
+		.replace(/&apos;/g, "'")
+		.replace(/&amp;/g, "&");
 }
 
 function escapeXml(value: string): string {
@@ -278,6 +337,43 @@ function escapeXml(value: string): string {
 		.replace(/</g, "&lt;")
 		.replace(/>/g, "&gt;")
 		.replace(/"/g, "&quot;");
+}
+
+type ListCursor = Readonly<{
+	name: string;
+	type: string;
+	identifier?: string;
+}>;
+
+function listQuery(cursor: ListCursor | undefined): string {
+	const query = new URLSearchParams({ maxitems: "100" });
+	if (cursor !== undefined) {
+		query.set("name", cursor.name);
+		query.set("type", cursor.type);
+		if (cursor.identifier !== undefined)
+			query.set("identifier", cursor.identifier);
+	}
+	return query.toString();
+}
+
+function nextListCursor(xml: string): ListCursor | undefined {
+	const truncated = textBetween(xml, "IsTruncated");
+	if (truncated !== "true") return undefined;
+	const name = textBetween(xml, "NextRecordName");
+	const type = textBetween(xml, "NextRecordType");
+	if (name === null || type === null) {
+		throw new Route53UnreadableResponse(
+			"route53 list is truncated but names no NextRecordName and NextRecordType; refusing to report a partial zone",
+		);
+	}
+	const identifier = textBetween(xml, "NextRecordIdentifier");
+	return {
+		name: unescapeXml(name),
+		type,
+		...(identifier !== null
+			? { identifier: unescapeXml(identifier) }
+			: undefined),
+	};
 }
 
 /** Minimal XML parse for ListResourceRecordSetsResponse. */
@@ -290,11 +386,16 @@ export function parseListResourceRecordSets(xml: string): readonly DnsRecord[] {
 		// SAFETY: assertion required at this I/O or test boundary.
 		const type = textBetween(block, "Type") as DnsRecordType | null;
 		const ttlRaw = textBetween(block, "TTL");
-		const value = textBetween(block, "Value")?.replace(/\.$/, "") ?? "";
-		if (!name || !type || !value) continue;
+		const rawValue = textBetween(block, "Value");
+		if (!name || !type || !rawValue) continue;
 		if (type !== "A" && type !== "AAAA" && type !== "CNAME" && type !== "TXT") {
 			continue;
 		}
+		const value =
+			type === "TXT"
+				? unquoteTxtStrings(unescapeXml(rawValue))
+				: unescapeXml(rawValue).replace(/\.$/, "");
+		if (!value) continue;
 		records.push({
 			name,
 			type,

@@ -1,5 +1,6 @@
 import { ECDH } from "node:crypto";
 import { create, fromBinary, isMessage } from "@bufbuild/protobuf";
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	KeyAlgorithm,
 	KeyPurpose,
@@ -39,11 +40,12 @@ export async function signEnvelopeWith(
 	context: FleetContext,
 	payload: Uint8Array,
 ): Promise<SignedEnvelope> {
+	const { keyId, algorithm } = signer;
 	const signature = await signer.sign(signingInput(context, payload));
 	return create(SignedEnvelopeSchema, {
 		context,
-		keyId: signer.keyId,
-		algorithm: signer.algorithm,
+		keyId,
+		algorithm,
 		payload: new Uint8Array(payload),
 		signature: new Uint8Array(signature),
 	});
@@ -214,7 +216,10 @@ export function acceptTrustRecord(
 				"the trust record is for another tenant",
 				"tenant",
 			);
-		if (record.sequence <= pinned.sequence)
+		if (
+			compareSequences(sequence(record.sequence), sequence(pinned.sequence)) <=
+			0
+		)
 			return refused(
 				"proof-invalid",
 				`trust record sequence ${record.sequence} is not above the pinned ${pinned.sequence}`,

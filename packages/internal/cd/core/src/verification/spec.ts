@@ -23,6 +23,8 @@ export const BURN_RATE_UNIT = "burn_rate";
 // public-contract: HealthQuery.unit value authors write in VerificationSpec.
 export const RATIO_UNIT = "ratio";
 
+export const READINESS_SUITE = "hobo:observed-revision";
+
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 const MAX_QUERY_CHARS = 4096;
 const MAX_REQUIRED_OBSERVATIONS = 10_000;

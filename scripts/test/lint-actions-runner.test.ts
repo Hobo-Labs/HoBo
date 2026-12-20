@@ -16,11 +16,11 @@ import {
 	DEPS_LAYER_ACTION_USES,
 	gateRelayIf,
 	gateRelayRunsOn,
-	LANE_BUCKET_FILE,
 	lintActionsRepository,
 	lintCompositeStepFields,
 	relayIf,
 	relayRunsOn,
+	skipPropagationFindings,
 } from "../checks/lint-actions.ts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import { testRunner } from "./support/test-runner.ts";
@@ -120,6 +120,10 @@ function lintAction(text: string): Promise<number> {
 const routeSteps =
 	"      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          persist-credentials: false\n      - id: route\n        uses: ./.github/actions/route-runner\n";
 const routeJob = relayed({ id: "route", steps: routeSteps });
+const routedBuild = relayed({
+	needs: ["route"],
+	condition: "${{ !cancelled() && needs.route.result == 'success' }}",
+});
 
 describe("Actions runner policy", () => {
 	it("accepts a job routed through its pinned relay", async () => {
@@ -129,13 +133,6 @@ describe("Actions runner policy", () => {
 			await lintJobs(relayed({ request: "github: ubuntu-latest" })),
 			0,
 		);
-		const bucket = (request: string) =>
-			lintFile(
-				LANE_BUCKET_FILE,
-				`name: fixture\non: workflow_call\njobs:\n${relayed({ id: "lane", request })}`,
-			);
-		assert.equal(await bucket(""), 0);
-		assert.equal(await bucket("os: linux"), 0);
 		assert.equal(
 			await lintJobs(
 				`${routeJob}${relayed({
@@ -196,7 +193,7 @@ describe("Actions runner policy", () => {
 			),
 			0,
 		);
-		const withRoute = `${routeJob}${relayed({ needs: ["route"] })}`;
+		const withRoute = `${routeJob}${routedBuild}`;
 		assert.notEqual(
 			await lintJobs(
 				withRoute.replace(
@@ -257,7 +254,8 @@ describe("Actions runner policy", () => {
 			),
 			0,
 		);
-		const withRoute = `${routeJob}${relayed({ needs: ["route"] })}`;
+		const withRoute = `${routeJob}${routedBuild}`;
+		assert.equal(await lintJobs(withRoute), 0);
 		assert.notEqual(
 			await lintJobs(withRoute.replace("    needs: [route]\n", "")),
 			0,
@@ -273,33 +271,30 @@ describe("Actions runner policy", () => {
 		);
 	});
 
-	it("routes the Fabric reporter early but requires validation before publication", async () => {
-		const validation = relayed({
-			id: "validate",
-			request: osLinuxRequest,
-		});
-		const report = relayed({
-			id: "required-checks",
-			request: osLinuxRequest,
-			condition: "${{ always() }}",
-			needs: ["validate"],
-		});
-		const header = "name: Fabric\non: push\njobs:\n";
-		const early = report.replace("    needs: [validate]\n", "");
-		assert.equal(await lintFile("hobo-ci.yml", header + validation + early), 0);
-		assert.notEqual(
-			await lintFile("hobo-ci.yml", header + validation + report),
+	it("rejects a relay after other jobs that a skipped ancestor would skip", async () => {
+		const after = (condition: string | undefined) =>
+			lintJobs(`${routeJob}${relayed({ needs: ["route"], condition })}`);
+		assert.notEqual(await after(undefined), 0);
+		assert.notEqual(await after("needs.route.outputs.groups != ''"), 0);
+		assert.equal(
+			await after(
+				"${{ !cancelled() && needs.route.result == 'success' && needs.route.outputs.groups != '' }}",
+			),
 			0,
 		);
+	});
+
+	it("requires independent hosted reporting after validation", async () => {
+		const header = "name: Fabric\non: push\njobs:\n";
+		const report =
+			"  required-checks:\n    needs: [validate, validate-direct, validate-retry, validate-parts, validate-docker]\n    if: ${{ always() }}\n    runs-on: ubuntu-latest\n    env:\n      RESULTS: ${{ needs.validate.result }} ${{ needs.validate-direct.result }} ${{ needs.validate-retry.result }} ${{ needs.validate-parts.result }} ${{ needs.validate-docker.result }}\n    steps:\n      - run: echo ok\n";
+		const lint = (body: string) => lintFile("hobo-ci.yml", header + body);
+		assert.equal(await lint(report), 0);
+		assert.notEqual(await lint(report.replace("ubuntu-latest", "boat")), 0);
+		assert.notEqual(await lint(report.replace("validate, ", "")), 0);
 		assert.notEqual(
-			await lintFile(
-				"hobo-ci.yml",
-				header +
-					validation +
-					early.replace(
-						"relay-required-checks, validate",
-						"relay-required-checks",
-					),
+			await lint(
+				relayed({ id: "required-checks", condition: "${{ always() }}" }),
 			),
 			0,
 		);
@@ -321,9 +316,14 @@ describe("Actions runner policy", () => {
 	it("limits GitHub-hosted requests to the exact allowlisted workflow and relay", async () => {
 		const lintCi = (jobs: string) =>
 			lintFile("hobo-ci.yml", `name: fixture\non:\n  push:\njobs:\n${jobs}`);
-		assert.equal(await lintCi(relayed({ id: "validate", request: "" })), 0);
+		assert.notEqual(await lintCi(relayed({ id: "validate", request: "" })), 0);
 		assert.equal(
-			await lintCi(relayed({ id: "validate", request: osLinuxRequest })),
+			await lintCi(
+				relayed({
+					id: "validate",
+					request: osLinuxRequest + "\ngithub: ubuntu-latest",
+				}),
+			),
 			0,
 		);
 		assert.notEqual(
@@ -332,7 +332,10 @@ describe("Actions runner policy", () => {
 			),
 			0,
 		);
-		const heavy = { id: "validate-parts", request: "os: linux\ncpus: 4" };
+		const heavy = {
+			id: "validate-parts",
+			request: "os: linux\ncpus: 4\ngithub: ubuntu-latest",
+		};
 		assert.equal(await lintCi(relayed(heavy)), 0);
 		assert.notEqual(await lintCi(relayed({ ...heavy, id: "validate" })), 0);
 		for (const extra of ["8", "'4'", "4\nlabels: hobo"]) {
@@ -533,7 +536,7 @@ describe("Actions runner policy", () => {
 		relayed({
 			id,
 			needs,
-			condition: `\${{ github.event_name == 'pull_request' && ${condition} }}`,
+			condition: `\${{ !cancelled() && github.event_name == 'pull_request' && ${condition} }}`,
 		});
 
 	it("lets a signed local run skip a covered job through its relay, by its own id", async () => {
@@ -940,6 +943,28 @@ describe("Actions runner policy", () => {
 		});
 		assert.equal(succeeded.status, 0);
 		assert.equal(succeeded.output, "materialized=true\ninstall=false\n");
+	});
+
+	it("reports every job the workflow from before the skip-propagation fix leaves to GitHub's implicit success()", () => {
+		assert.deepEqual(
+			skipPropagationFindings(
+				"hobo-ci.yml",
+				readFileSync(
+					new URL("./fixtures/skip-propagation-hobo-ci.yml", import.meta.url),
+					"utf8",
+				),
+			),
+			[
+				"hobo-ci.yml: relay-validate reads needs.stack-top.outputs without needs.stack-top.result; a skipped stack-top has empty outputs",
+				"hobo-ci.yml: relay-validate-parts needs validate, which can be skipped; its if must use !cancelled() or always() and check each result, or GitHub skips it with them",
+				"hobo-ci.yml: relay-validate-parts reads needs.validate.outputs without needs.validate.result; a skipped validate has empty outputs",
+				"hobo-ci.yml: validate-direct reads needs.validation-probe.outputs without needs.validation-probe.result; a skipped validation-probe has empty outputs",
+				"hobo-ci.yml: validate-retry reads needs.validation-probe.outputs without needs.validation-probe.result; a skipped validation-probe has empty outputs",
+				"hobo-ci.yml: validate-retry reads needs.direct-probe.outputs without needs.direct-probe.result; a skipped direct-probe has empty outputs",
+				"hobo-ci.yml: validate-retry reads needs.stack-top.outputs without needs.stack-top.result; a skipped stack-top has empty outputs",
+				"hobo-ci.yml: gate required-checks must run if always() and read every needs.<job>.result (missing stack-top)",
+			],
+		);
 	});
 
 	it("passes on this repository's own workflows, with its pinned actions verified", async () => {

@@ -6,7 +6,10 @@
 import type { PolicyRequest } from "@hobo/core";
 import { isJsonString } from "@hobo/core/json";
 import {
+	type ElevatedAccessRefusal,
 	type ElevatedCapabilityTrust,
+	elevatedSubjectSpiffeId,
+	type VerifiedElevatedAccess,
 	verifyElevatedAccessCapability,
 } from "./elevated-capability.js";
 import type { BreakGlassService, CrossEnvGrantStore } from "./grants.js";
@@ -52,6 +55,16 @@ export type EnvIsolationVerdict = Readonly<{
 	resourceClass: IsolationClass | null;
 	code?: string;
 }>;
+
+function grantsSubject(
+	verified: VerifiedElevatedAccess | ElevatedAccessRefusal,
+	identity: string,
+): verified is VerifiedElevatedAccess {
+	return (
+		verified.ok &&
+		verified.tokenClaims.sub === elevatedSubjectSpiffeId(identity)
+	);
+}
 
 /**
  * Evaluate environment isolation for a PolicyRequest.
@@ -215,7 +228,7 @@ export async function evaluateEnvIsolation(
 			trust: ctx.elevatedTrust,
 			now,
 		});
-		if (verified.ok) {
+		if (grantsSubject(verified, request.subject.identity)) {
 			return {
 				allow: true,
 				reasons: [
@@ -259,7 +272,7 @@ export async function evaluateEnvIsolation(
 			trust: ctx.elevatedTrust,
 			now,
 		});
-		if (verified.ok) {
+		if (grantsSubject(verified, request.subject.identity)) {
 			return {
 				allow: true,
 				reasons: [`elevated-capability:${verified.capability.id}`],

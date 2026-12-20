@@ -1,10 +1,15 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { createVerify, generateKeyPairSync } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { repoRoot } from "@hobo/repo-root";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import type { GithubTransport } from "../src/github.js";
+import {
+	createGithubAppTransport,
+	type GithubTransport,
+} from "../src/github.js";
+import { withGithubReadCache } from "../src/github-read-cache.js";
 import { readBoxRoutingPolicy } from "../src/isolated-worker/box-routing-policy.js";
 import {
 	createRoutingSlipBudget,
@@ -16,19 +21,50 @@ import {
 	type RoutingSlipDecisionInput,
 	writeRoutingSlipCommit,
 } from "../src/isolated-worker/routing-slip-issuer.js";
+import { createRelayTrace, traceGithubTransport } from "../src/relay-trace.js";
 import {
 	judgeRoutingSlip,
 	ROUTING_SLIP_LIFETIME_MS,
 } from "../src/routing-slip.js";
 import { runnerRoutingLabels } from "../src/runner-routing.js";
+import {
+	loadPackagePact,
+	pactWorlds,
+	requestLine,
+} from "./support/pact-world.js";
 
 const REPOSITORY = "Hobo-Labs/HoBo";
-const root = fileURLToPath(new URL("../../../../../..", import.meta.url));
-const POLICY = readBoxRoutingPolicy(root).policy;
+const POLICY = readBoxRoutingPolicy(repoRoot(import.meta.url)).policy;
 const LABELS = runnerRoutingLabels(POLICY);
 const NOW = Date.parse("2026-11-13T16:00:00.000Z");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const none: ReadonlySet<string> = new Set();
+const GITHUB_APP = loadPackagePact("github-app-boundary.pact.json");
+const GITHUB_APP_FIXTURES = z
+	.object({
+		metadata: z.object({
+			consumerFixtures: z.object({
+				appId: z.string(),
+				installationId: z.number().int(),
+				nowMilliseconds: z.number(),
+				appJwtClaims: z.object({
+					iat: z.number(),
+					exp: z.number(),
+					iss: z.string(),
+				}),
+			}),
+		}),
+	})
+	.parse(
+		JSON.parse(
+			readFileSync(
+				new URL("../contracts/github-app-boundary.pact.json", import.meta.url),
+				"utf8",
+			),
+		),
+	).metadata.consumerFixtures;
+const RECORDED_APP_AUTHORIZATION = "Bearer signed.app.jwt";
+const worlds = pactWorlds();
 type Json = z.infer<ReturnType<typeof z.json>>;
 const CommitBody = z.object({ message: z.string() });
 const messageOf = (call: { body: Json } | undefined) =>
@@ -223,6 +259,18 @@ describe("the stall watch", () => {
 });
 
 describe("writing the slip", () => {
+	it("returns a timeout result without sending a cancelled write", async () => {
+		const api = gitApi();
+		await expect(
+			writeRoutingSlipCommit(api.transport, {
+				installationId: 7,
+				repository: REPOSITORY,
+				message: "{}",
+				signal: AbortSignal.abort(),
+			}),
+		).resolves.toMatchObject({ ok: false, status: 598, step: "tree" });
+		expect(api.calls).toEqual([]);
+	});
 	it("makes the tree once, a parentless commit, then creates or moves the ref", async () => {
 		const api = gitApi();
 		const first = await writeRoutingSlipCommit(api.transport, {
@@ -275,6 +323,181 @@ describe("writing the slip", () => {
 });
 
 describe("the issuer (ADR-0181, decisions 1-2)", () => {
+	const histories = [false, true].flatMap((restart) =>
+		[60_000, ROUTING_SLIP_LIFETIME_MS].flatMap((delay) =>
+			[false, true].map((limited) => ({ restart, delay, limited })),
+		),
+	);
+	it.each(histories)(
+		"models publication and expiry with restart=$restart delay=$delay limited=$limited",
+		async ({ restart, delay, limited }) => {
+			let leader = true;
+			let throttle = false;
+			let busy = false;
+			const api = gitApi({
+				refExists: true,
+				status: () => (throttle ? 429 : 200),
+			});
+			const boot = () =>
+				issuer(api, {
+					leader: async () => leader,
+					decide: async () => decide({ full: busy ? both : none }),
+				});
+			let relay = boot();
+			let published = NOW;
+			let message = "";
+			const step = async (writes: boolean) => {
+				const publications = () =>
+					api.calls.filter((call) => call.method === "PATCH").length;
+				const before = publications();
+				await relay.tick();
+				expect(publications() - before).toBe(Number(writes));
+				if (writes) {
+					published = api.clock.now;
+					message = messageOf(api.commits().at(-1));
+				}
+				const read = judgeRoutingSlip(message, {
+					repository: REPOSITORY,
+					labels: LABELS,
+					nowMs: api.clock.now,
+				});
+				expect(read.ok).toBe(
+					api.clock.now - published < ROUTING_SLIP_LIFETIME_MS,
+				);
+				if (read.ok) {
+					expect(read.slip.classes.fork.runner).toBe(POLICY.labels.fleet);
+					expect(read.slip.classes.pr.reason).toBe(
+						published === NOW ? "fleet-open" : "fleet-busy",
+					);
+				}
+			};
+			await step(true);
+			busy = true;
+			throttle = limited;
+			api.clock.now += 10_000;
+			await step(!limited);
+			throttle = false;
+			leader = false;
+			if (restart) relay = boot();
+			api.clock.now += delay;
+			await step(false);
+			leader = true;
+			await step(restart || delay >= ROUTING_SLIP_LIFETIME_MS);
+			api.clock.now += ROUTING_SLIP_LIFETIME_MS;
+			await step(true);
+		},
+	);
+
+	it("cancels a pending ref update during token acquisition without cancelling the shared token", async () => {
+		const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+			modulusLength: 2048,
+			privateKeyEncoding: { type: "pkcs1", format: "pem" },
+			publicKeyEncoding: { type: "spki", format: "pem" },
+		});
+		const world = worlds.open(GITHUB_APP);
+		const tokenExchange = Promise.withResolvers<void>();
+		const appJwts: string[] = [];
+		const transport = createGithubAppTransport({
+			appId: GITHUB_APP_FIXTURES.appId,
+			privateKey,
+			now: () => GITHUB_APP_FIXTURES.nowMilliseconds,
+			fetch: async (url, init) => {
+				const headers = new Headers(init?.headers);
+				appJwts.push(headers.get("Authorization")?.slice(7) ?? "");
+				headers.set("Authorization", RECORDED_APP_AUTHORIZATION);
+				await tokenExchange.promise;
+				return world.fetchImpl(url, { ...init, headers });
+			},
+		});
+		const trace = createRelayTrace({ sink: async () => {}, resource: {} });
+		const github = traceGithubTransport(withGithubReadCache(transport), trace);
+		const installationId = GITHUB_APP_FIXTURES.installationId;
+		try {
+			const pass = new AbortController();
+			const move = github.request(
+				installationId,
+				"/repos/Hobo-Labs/HoBo/git/refs/hobo/routing-slip",
+				"PATCH",
+				"{}",
+				undefined,
+				pass.signal,
+			);
+			const shared = transport.installationToken(installationId);
+			pass.abort();
+			tokenExchange.resolve();
+			await expect(move).rejects.toMatchObject({ name: "AbortError" });
+			await expect(shared).resolves.toBe("ghs_consumer_fixture_only");
+			expect(world.calls.map(requestLine)).toEqual([
+				`POST /app/installations/${installationId}/access_tokens`,
+			]);
+			expect(appJwts).toHaveLength(1);
+			const [header, payload, signature] = (appJwts[0] ?? "").split(".");
+			expect(
+				JSON.parse(Buffer.from(payload ?? "", "base64url").toString()),
+			).toEqual(GITHUB_APP_FIXTURES.appJwtClaims);
+			expect(
+				createVerify("RSA-SHA256")
+					.update(`${header}.${payload}`)
+					.verify(publicKey, signature ?? "", "base64url"),
+			).toBe(true);
+			worlds.assertHonoured();
+		} finally {
+			await trace.close();
+		}
+	});
+	it("an expired pass cannot publish over its successor after a delayed response", async () => {
+		vi.useFakeTimers();
+		try {
+			for (const pauseAt of ["/trees", "/commits", "/refs/hobo/routing-slip"]) {
+				const api = gitApi();
+				const resume = Promise.withResolvers<void>();
+				let paused = false;
+				let pendingSignal: AbortSignal | undefined;
+				const slips = issuer(api, {
+					decide: async () => {
+						if (!paused)
+							await new Promise((resolve) =>
+								setTimeout(resolve, ROUTING_SLIP_PASS_DEADLINE_MS - 1000),
+							);
+						return decide();
+					},
+					github: {
+						async request(...args) {
+							const response = await api.transport.request(...args);
+							if (!paused && args[1].endsWith(pauseAt)) {
+								paused = true;
+								pendingSignal = args[5];
+								if (args[2] === "PATCH") await resume.promise;
+								else {
+									const read = response.json.bind(response);
+									response.json = async () => {
+										await resume.promise;
+										return read();
+									};
+								}
+							}
+							return response;
+						},
+					},
+				});
+				const first = slips.tick();
+				await vi.advanceTimersByTimeAsync(ROUTING_SLIP_PASS_DEADLINE_MS);
+				await first;
+				expect(pendingSignal?.aborted).toBe(true);
+				expect(slips.state().lastOutcome).toBe("timeout:write");
+				api.clock.now += ROUTING_SLIP_PASS_DEADLINE_MS;
+				await slips.tick();
+				expect(slips.state().lastOutcome).toBe("written");
+				const completed = api.calls.length;
+				resume.resolve();
+				await vi.advanceTimersByTimeAsync(0);
+				expect(api.calls.slice(completed), pauseAt).toEqual([]);
+			}
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	const flipping = () => {
 		let calls = 0;
 		return async (): Promise<RoutingSlipClasses> =>
@@ -329,12 +552,16 @@ describe("the issuer (ADR-0181, decisions 1-2)", () => {
 			await slips.tick();
 		}
 		const times = api.commits().map((call) => call.atMs);
-		for (const at of times) {
+		for (const commitMs of times) {
 			expect(
-				times.filter((other) => other >= at && other < at + 60_000).length,
+				times.filter(
+					(otherMs) => otherMs >= commitMs && otherMs < commitMs + 60_000,
+				).length,
 			).toBeLessThanOrEqual(20);
 			expect(
-				times.filter((other) => other >= at && other < at + 3_600_000).length,
+				times.filter(
+					(otherMs) => otherMs >= commitMs && otherMs < commitMs + 3_600_000,
+				).length,
 			).toBeLessThanOrEqual(300);
 		}
 		expect(times.length).toBeGreaterThan(300);

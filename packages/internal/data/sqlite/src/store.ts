@@ -33,6 +33,7 @@ import {
 	type FenceOperationObservation,
 	type FenceOperationReceipt,
 	fenceTokenDigest,
+	fenceTokenMatches,
 	type JsonObject,
 	type JsonValue,
 	type Position,
@@ -223,7 +224,7 @@ export class SqliteDatasetStore {
 				] as const;
 			}),
 		);
-		this.db = openSqlite(options.path);
+		this.db = openSqlite(options.path, { timeout: 5000 });
 		try {
 			this.bootstrap();
 			this.transaction(() => {
@@ -349,7 +350,7 @@ export class SqliteDatasetStore {
 		this.schemas.clear();
 		this.db.close();
 		replaceFile();
-		this.db = openSqlite(this.path);
+		this.db = openSqlite(this.path, { timeout: 5000 });
 		this.bootstrap();
 	}
 
@@ -530,7 +531,7 @@ export class SqliteDatasetStore {
 			for (const fence of fences) {
 				if (
 					(fence.tenant === "" || fence.tenant === mutation.tenant) &&
-					fence.fenceToken !== fenceToken
+					!fenceTokenMatches(fence.fenceToken, fenceToken)
 				) {
 					throw new FencedWriteError(dataset, mutation.tenant);
 				}
@@ -1060,7 +1061,7 @@ export class SqliteDatasetStore {
 		});
 		return this.transaction(() => {
 			const fence = this.fences(dataset).find((row) => row.tenant === tenant);
-			if (!fence || fence.fenceToken !== input.fenceToken)
+			if (!fence || !fenceTokenMatches(fence.fenceToken, input.fenceToken))
 				throw new DataCoreError(
 					"FENCE_TOKEN_MISMATCH",
 					"native fence token is no longer current",
@@ -1235,7 +1236,7 @@ export class SqliteDatasetStore {
 				(fence) => fence.tenant === scope.tenant,
 			);
 			if (existing === undefined) return;
-			if (existing.fenceToken !== fenceToken)
+			if (!fenceTokenMatches(existing.fenceToken, fenceToken))
 				throw new DataCoreError(
 					"FENCE_TOKEN_MISMATCH",
 					"only the fence token holder may release a fence",
@@ -1263,7 +1264,10 @@ export class SqliteDatasetStore {
 			const fence = this.fences(scope.dataset).find(
 				(entry) => entry.tenant === scope.tenant,
 			);
-			if (fence === undefined || fence.fenceToken !== fenceToken) {
+			if (
+				fence === undefined ||
+				!fenceTokenMatches(fence.fenceToken, fenceToken)
+			) {
 				throw new DataCoreError(
 					"RETIRE_REFUSED",
 					"retire needs the raised fence's token; the store may still be authoritative",

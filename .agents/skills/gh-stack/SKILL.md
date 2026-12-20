@@ -1,10 +1,12 @@
 ---
 name: gh-stack
-description: Manage dependent branches and PRs with the official github/gh-stack extension. Split every cross-package feature into single-package PRs. Review and land each layer bottom up with the sdlc skill.
+description: Manage dependent branches and PRs with the official github/gh-stack extension. Split every cross-package feature into single-package PRs. Land each stack as one unit with the sdlc skill.
 metadata:
   author: github + hobo
   version: "0.1.0"
 ---
+
+Follow [PR evidence](../sdlc/pr-evidence.md) for each draft or open layer. Refresh affected reports after syncing or restacking and verify before merging.
 
 # gh-stack (agent CLI)
 
@@ -39,10 +41,11 @@ parent. Keep the lower layers compatible with existing consumers. Use as many
 layers as the dependency chain requires. The number of unmerged PRs in a
 session is unrestricted.
 
-Only ready PRs targeting `main` run trunk CI. After each squash, verify the
-change on `main`, retarget the next PR to `main`, merge `origin/main` into
-its branch and push. Validate the remaining diff and wait for its own checks
-before queueing it. Repeat until all layers land.
+Trunk CI runs once per stack, on its ready top layer, and validates the whole
+stack against `main`; validate lower layers locally. Land it with `pnpm run stack:land -- --apply` (preview without
+`--apply`): it asks GitHub to merge the top ready layer with its stack, the
+same call `gh stack merge` makes, so the layers merge downward and the
+merge queue takes the `main`-based PR as one unit. Never retarget layers to `main` or land them one at a time.
 
 ## Non-interactive rules (never hang)
 
@@ -53,7 +56,7 @@ before queueing it. Repeat until all layers land.
 | `gh pr create --base <parent> --head <layer> --title <title> --body <body>` | opening only a combined top PR |
 | `gh stack view --json` | `view` / `view --short` |
 | `gh stack checkout <pr\|url\|branch\|stack#>` | bare `checkout` |
-| `gh pr merge <bottom-pr>` through the squash queue | `--merge` / `--rebase` / landing out of order |
+| `pnpm run stack:land -- --apply` | retargeting layers to `main` / landing one layer at a time / `--rebase` |
 | `git merge <parent>` on pushed layers | `gh stack rebase` / `gh stack sync` on pushed layers, force-push |
 
 If local vs remote stack compositions conflict on checkout: `gh stack unstack --local` then retry checkout.
@@ -120,7 +123,7 @@ gh stack view --json | jq -r '.branches[] | "\(.name) \(.pr.number // "-") \(.pr
 ## HoBo integration
 
 The **parent agent** running `sdlc` owns the stack, review of each layer,
-comment resolution, check repairs and bottom-up squash merges.
+comment resolution, check repairs and landing the stack as one unit.
 **Subagents** only commit incrementally on their assigned layer branch. See:
 
 - `.agents/skills/sdlc/SKILL.md`

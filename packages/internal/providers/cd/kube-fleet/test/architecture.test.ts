@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import * as publicSurface from "../src/index.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const packageRoot = resolve(here, "..");
@@ -48,7 +49,7 @@ describe("I11 neutral core and D26 transport-only", () => {
 		expect(KUBE_TYPES.test(proto)).toBe(false);
 	});
 
-	it("@hobo/cd-core does not depend on this adapter; this adapter depends on @hobo/cd-core, @hobo/core and @hobo/fleet-core (TARGET declaration) only", () => {
+	it("@hobo/cd-core does not depend on this adapter; this adapter depends on @hobo/cd-core, @hobo/core and @hobo/fleet-core (TARGET declaration) only, and its tests on the pact replay harness and the repository-root resolver only", () => {
 		const cd = JSON.parse(
 			readFileSync(join(cdRoot, "package.json"), "utf8"),
 		) as { dependencies?: Record<string, string> };
@@ -67,7 +68,11 @@ describe("I11 neutral core and D26 transport-only", () => {
 			"@hobo/core",
 			"@hobo/fleet-core",
 		]);
-		expect(own.devDependencies).toBeUndefined();
+		expect(Object.keys(own.devDependencies ?? {}).sort()).toEqual([
+			"@hobo/repo-root",
+			"@hobo/testing-contract-harness",
+			"@hobo/testing-core",
+		]);
 	});
 
 	it("speaks the Kubernetes API over HttpTransport only: no client library, no fetch, no kubeconfig", () => {
@@ -91,8 +96,8 @@ describe("I11 neutral core and D26 transport-only", () => {
 		}
 	});
 
-	it("exports only realizers, the inventory, parsers, records and error/metric vocabularies", async () => {
-		const surface = Object.keys(await import("../src/index.js")).sort();
+	it("exports only realizers, the inventory, parsers, records and error/metric vocabularies", () => {
+		const surface = Object.keys(publicSurface).sort();
 		expect(surface).toEqual(
 			[
 				"CampClusterRecordSchema",
@@ -112,6 +117,7 @@ describe("I11 neutral core and D26 transport-only", () => {
 				"OcmRealizerRecordSchema",
 				"clusterProfileInventory",
 				"karmadaRealizer",
+				"kubeImageRealizer",
 				"ocmRealizer",
 				"parseClusterProfileImport",
 				"parseKarmadaRealizerConfig",

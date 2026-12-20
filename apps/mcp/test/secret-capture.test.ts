@@ -1,5 +1,6 @@
 import { inspect } from "node:util";
 import type { JsonValue } from "@hobo/core/json";
+import { isJsonObject } from "@hobo-labs/core/json-value";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	CAPTURE_SECRET_TOOL,
@@ -10,8 +11,10 @@ import {
 	negotiateSecretCaptureSupport,
 	SECRET_CAPTURE_RESOURCE_URI,
 	SECRET_CAPTURE_STATUS_TOOL,
+	SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY,
 	type SecretCaptureApp,
 	type SecretCaptureOutcome,
+	SecretStoreConnectorError,
 	SUBMIT_SECRET_VALUE_TOOL,
 	secretCaptureSpec,
 	URL_ELICITATION_REQUIRED,
@@ -221,11 +224,19 @@ type TicketView = {
 	channel: string;
 	url?: string;
 	key: { kty: "EC"; crv: "P-256"; x: string; y: string };
+	formToken?: string;
 };
 
 function ticketOf(outcome: SecretCaptureOutcome): TicketView {
-	// The view is JSON: a round trip reads it as the recorded shape.
-	return JSON.parse(JSON.stringify(result(outcome).structuredContent));
+	const shown = result(outcome);
+	const viewOnly = shown._meta?.[SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY];
+	return JSON.parse(
+		JSON.stringify(
+			isJsonObject(viewOnly) && isJsonObject(shown.structuredContent)
+				? Object.assign({}, shown.structuredContent, viewOnly)
+				: shown.structuredContent,
+		),
+	);
 }
 
 describe("host negotiation (MCP Apps 2026-01-26, MCP 2025-11-25 elicitation)", () => {
@@ -358,7 +369,7 @@ describe("the MCP App channel", () => {
 		const submitted = watch.outcome(
 			await app.callTool(
 				SUBMIT_SECRET_VALUE_TOOL,
-				{ ticketId: ticket.ticketId, sealed },
+				{ ticketId: ticket.ticketId, formToken: ticket.formToken, sealed },
 				APPS,
 			),
 		);
@@ -413,6 +424,7 @@ describe("the MCP App channel", () => {
 				SUBMIT_SECRET_VALUE_TOOL,
 				{
 					ticketId: ticket.ticketId,
+					formToken: ticket.formToken,
 					sealed: await sealAsTheFormDoes(ticket, pem),
 				},
 				APPS,
@@ -442,7 +454,7 @@ describe("the MCP App channel", () => {
 		const replayed = watch.outcome(
 			await app.callTool(
 				SUBMIT_SECRET_VALUE_TOOL,
-				{ ticketId: second.ticketId, sealed },
+				{ ticketId: second.ticketId, formToken: second.formToken, sealed },
 				APPS,
 			),
 		);
@@ -458,6 +470,7 @@ describe("the MCP App channel", () => {
 				SUBMIT_SECRET_VALUE_TOOL,
 				{
 					ticketId: first.ticketId,
+					formToken: first.formToken,
 					sealed: { ...copy, ciphertext: bytes.toString("base64url") },
 				},
 				APPS,
@@ -495,6 +508,7 @@ describe("size and charset checks", () => {
 					SUBMIT_SECRET_VALUE_TOOL,
 					{
 						ticketId: ticket.ticketId,
+						formToken: ticket.formToken,
 						sealed: await sealAsTheFormDoes(ticket, raw),
 					},
 					APPS,
@@ -525,6 +539,7 @@ describe("size and charset checks", () => {
 			SUBMIT_SECRET_VALUE_TOOL,
 			{
 				ticketId: ticket.ticketId,
+				formToken: ticket.formToken,
 				sealed: await sealAsTheFormDoes(ticket, "x".repeat(200)),
 			},
 			APPS,
@@ -547,6 +562,7 @@ describe("size and charset checks", () => {
 					SUBMIT_SECRET_VALUE_TOOL,
 					{
 						ticketId: ticket.ticketId,
+						formToken: ticket.formToken,
 						sealed: await sealAsTheFormDoes(ticket, value),
 					},
 					APPS,
@@ -566,6 +582,7 @@ describe("size and charset checks", () => {
 					SUBMIT_SECRET_VALUE_TOOL,
 					{
 						ticketId: other.ticketId,
+						formToken: other.formToken,
 						sealed: await sealAsTheFormDoes(other, " "),
 					},
 					APPS,
@@ -657,6 +674,7 @@ describe("refusals before anything is opened", () => {
 					SUBMIT_SECRET_VALUE_TOOL,
 					{
 						ticketId: ticket.ticketId,
+						formToken: ticket.formToken,
 						sealed: await sealAsTheFormDoes(ticket, value),
 					},
 					APPS,
@@ -738,6 +756,7 @@ describe("the writer session", () => {
 				SUBMIT_SECRET_VALUE_TOOL,
 				{
 					ticketId: writer.ticketId,
+					formToken: writer.formToken,
 					sealed: await sealAsTheFormDoes(writer, WRITER_SECRET),
 				},
 				APPS,
@@ -764,6 +783,7 @@ describe("the writer session", () => {
 			SUBMIT_SECRET_VALUE_TOOL,
 			{
 				ticketId: ticket.ticketId,
+				formToken: ticket.formToken,
 				sealed: await sealAsTheFormDoes(ticket, token),
 			},
 			APPS,
@@ -797,6 +817,150 @@ describe("the writer session", () => {
 		expect(store.ended).toEqual(["ended"]);
 	});
 
+	it("delivers one sealed value once, however many submissions race", async () => {
+		const { app, store } = setup({ writable: false });
+		let release: (() => void) | undefined;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const authorizeWriter = store.connector.authorizeWriter.bind(
+			store.connector,
+		);
+		const authorize = vi
+			.spyOn(store.connector, "authorizeWriter")
+			.mockImplementation(async (input) => {
+				await gate;
+				return authorizeWriter(input);
+			});
+		const writer = ticketOf(
+			await app.callTool(
+				CAPTURE_SECRET_TOOL,
+				{ name: "STORE_WRITER_CLIENT_SECRET", writerClientId: "fixture" },
+				APPS,
+			),
+		);
+		const sealed = await sealAsTheFormDoes(writer, WRITER_SECRET);
+		const submit = () =>
+			app.callTool(
+				SUBMIT_SECRET_VALUE_TOOL,
+				{ ticketId: writer.ticketId, formToken: writer.formToken, sealed },
+				APPS,
+			);
+		const first = submit();
+		const second = submit();
+		release?.();
+		const answers = await Promise.all([first, second]);
+		expect(authorize).toHaveBeenCalledTimes(1);
+		expect(
+			answers.map((answer) => result(answer).structuredContent),
+		).toContainEqual(expect.objectContaining({ status: "authorized" }));
+		expect(answers.filter((answer) => result(answer).isError)).toHaveLength(1);
+		const status = await app.callTool(
+			SECRET_CAPTURE_STATUS_TOOL,
+			{ ticketId: writer.ticketId },
+			APPS,
+		);
+		expect(result(status).structuredContent).toMatchObject({
+			state: "authorized",
+		});
+	});
+
+	it("refuses the submission when a writer session authorized after the capture ended is not confirmed ended", async () => {
+		const { app, store } = setup({ writable: false });
+		let release: (() => void) | undefined;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const authorizeWriter = store.connector.authorizeWriter.bind(
+			store.connector,
+		);
+		vi.spyOn(store.connector, "authorizeWriter").mockImplementation(
+			async (input) => {
+				await gate;
+				return authorizeWriter(input);
+			},
+		);
+		const writer = ticketOf(
+			await app.callTool(
+				CAPTURE_SECRET_TOOL,
+				{ name: "STORE_WRITER_CLIENT_SECRET", writerClientId: "fixture" },
+				APPS,
+			),
+		);
+		const submitted = app.callTool(
+			SUBMIT_SECRET_VALUE_TOOL,
+			{
+				ticketId: writer.ticketId,
+				formToken: writer.formToken,
+				sealed: await sealAsTheFormDoes(writer, WRITER_SECRET),
+			},
+			APPS,
+		);
+		await app.callTool(END_SECRET_CAPTURE_TOOL, {}, APPS);
+		vi.spyOn(store.connector, "endWriterSession").mockRejectedValueOnce(
+			new SecretStoreConnectorError("forbidden"),
+		);
+		release?.();
+		const refused = result(await submitted);
+		expect(refused.isError).toBe(true);
+		expect(refused.structuredContent).toMatchObject({
+			code: "SECRET_STORE_WRITER_NOT_ENDED",
+		});
+		expect(app.events().at(-1)).toMatchObject({
+			type: "secret.CaptureRefused",
+			code: "forbidden",
+		});
+		expect(
+			result(await app.callTool(END_SECRET_CAPTURE_TOOL, {}, APPS))
+				.structuredContent,
+		).toMatchObject({ writerSession: "ended" });
+	});
+
+	it("ends a writer session authorized after the capture was ended", async () => {
+		const { app, store } = setup({ writable: false });
+		let release: (() => void) | undefined;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const authorizeWriter = store.connector.authorizeWriter.bind(
+			store.connector,
+		);
+		vi.spyOn(store.connector, "authorizeWriter").mockImplementation(
+			async (input) => {
+				await gate;
+				return authorizeWriter(input);
+			},
+		);
+		const writer = ticketOf(
+			await app.callTool(
+				CAPTURE_SECRET_TOOL,
+				{ name: "STORE_WRITER_CLIENT_SECRET", writerClientId: "fixture" },
+				APPS,
+			),
+		);
+		const submitted = app.callTool(
+			SUBMIT_SECRET_VALUE_TOOL,
+			{
+				ticketId: writer.ticketId,
+				formToken: writer.formToken,
+				sealed: await sealAsTheFormDoes(writer, WRITER_SECRET),
+			},
+			APPS,
+		);
+		await app.callTool(END_SECRET_CAPTURE_TOOL, {}, APPS);
+		release?.();
+		expect(result(await submitted).isError).toBe(true);
+		expect(store.ended).toEqual(["ended", "ended"]);
+		const status = await app.callTool(
+			SECRET_CAPTURE_STATUS_TOOL,
+			{ ticketId: writer.ticketId },
+			APPS,
+		);
+		expect(result(status).structuredContent).toMatchObject({
+			state: "closed",
+		});
+	});
+
 	it("reports a refused writer credential without its value", async () => {
 		const { app, watch } = setup({ writable: false });
 		const wrong = synthetic("SYNTHETIC-wrong-writer", 16);
@@ -816,6 +980,7 @@ describe("the writer session", () => {
 					SUBMIT_SECRET_VALUE_TOOL,
 					{
 						ticketId: writer.ticketId,
+						formToken: writer.formToken,
 						sealed: await sealAsTheFormDoes(writer, wrong),
 					},
 					APPS,
@@ -1036,7 +1201,7 @@ describe("expiry and closing", () => {
 			result(
 				await app.callTool(
 					SUBMIT_SECRET_VALUE_TOOL,
-					{ ticketId: ticket.ticketId, sealed },
+					{ ticketId: ticket.ticketId, formToken: ticket.formToken, sealed },
 					APPS,
 				),
 			).structuredContent,
@@ -1126,5 +1291,51 @@ describe("CapturedSecret redaction", () => {
 		answer?.({ action: "accept", content: { value: WRITER_SECRET } });
 		expect(result(await form).isError).toBe(true);
 		expect(authorize).not.toHaveBeenCalled();
+	});
+});
+
+describe("secret capture specs", () => {
+	const webhook = {
+		name: "HOBO_CI_WEBHOOK_SECRET",
+		target: "runtime",
+		label: "Webhook signing secret",
+		purpose: "The source signs every webhook delivery to the relay with it.",
+		minBytes: 32,
+		maxBytes: 1024,
+		charset: "printable-line",
+	} as const;
+
+	it("accepts the same spec listed twice", () => {
+		const store = memoryConnector();
+		const app = createSecretCaptureApp({
+			specs: [secretCaptureSpec(webhook), secretCaptureSpec(webhook)],
+			connector: store.connector,
+		});
+		apps.push(app);
+		const capture = app
+			.tools(APPS)
+			.find((tool) => tool.name === CAPTURE_SECRET_TOOL);
+		expect(JSON.stringify(capture)).toContain(
+			'"enum":["HOBO_CI_WEBHOOK_SECRET"]',
+		);
+	});
+
+	it("refuses two different specs that share a name", () => {
+		const store = memoryConnector();
+		expect(() =>
+			createSecretCaptureApp({
+				specs: [
+					secretCaptureSpec(webhook),
+					secretCaptureSpec({ ...webhook, maxBytes: 2048 }),
+				],
+				connector: store.connector,
+			}),
+		).toThrow(
+			expect.objectContaining({
+				code: "SECRET_CAPTURE_INVALID_INPUT",
+				message:
+					"two different secret capture specs share the name HOBO_CI_WEBHOOK_SECRET",
+			}),
+		);
 	});
 });

@@ -74,8 +74,9 @@ const render = (
 	type: string,
 	outputs?: readonly string[],
 	inputs?: JsonObject,
+	name = "res",
 ) => {
-	const resource: RenderFixture = { name: "res", type };
+	const resource: RenderFixture = { name, type };
 	if (outputs !== undefined) resource.outputs = outputs;
 	if (inputs !== undefined) resource.inputs = inputs;
 	return renderPulumiYamlProgram(resource, { accountId: "acct-1" });
@@ -84,6 +85,32 @@ const render = (
 describe("rendering a Pulumi YAML program", () => {
 	it("names the program after the resource", () => {
 		expect(render("cloudflare:kv-namespace")).toContain("name: hobo-res");
+	});
+
+	it("refuses a resource or output name that is not a logical name", () => {
+		const refused = expect.objectContaining({
+			code: PULUMI_UNSUPPORTED_RESOURCE,
+		});
+		expect(() =>
+			renderPulumiYamlProgram(
+				{ name: "res\nruntime: nodejs", type: "cloudflare:kv-namespace" },
+				{ accountId: "acct-1" },
+			),
+		).toThrow(refused);
+		expect(() => render("cloudflare:kv-namespace", ["id: ${res.urn}"])).toThrow(
+			refused,
+		);
+	});
+
+	it("quotes a resource name YAML would read as a keyword", () => {
+		const yaml = render(
+			"cloudflare:kv-namespace",
+			["binding"],
+			undefined,
+			"true",
+		);
+		expect(yaml).toContain(`  "true":`);
+		expect(yaml).toContain(`binding: "true"`);
 	});
 
 	it("declares the yaml runtime", () => {
@@ -448,5 +475,28 @@ describe("previewing a program", () => {
 		`);
 		await created.preview(program());
 		expect(readFileSync(log, "utf8")).toContain("--create");
+	});
+});
+
+describe("recording resources by name", () => {
+	const prototypeNamed = {
+		deploymentId: "dep-1",
+		resources: [
+			{
+				name: "__proto__",
+				type: "cloudflare:kv-namespace",
+				outputs: ["namespaceId"],
+			},
+		],
+	};
+
+	it("keeps an applied resource named __proto__ as data", async () => {
+		const { outputs } = await engine().apply(prototypeNamed, []);
+		expect(Object.hasOwn(outputs.resources, "__proto__")).toBe(true);
+	});
+
+	it("keeps a destroyed resource named __proto__ as data", async () => {
+		const destroyed = await engine().destroy(prototypeNamed);
+		expect(Object.hasOwn(destroyed.resources, "__proto__")).toBe(true);
 	});
 });

@@ -21,6 +21,11 @@ the declared release member and the tenant artifact store. Keep the original
 archive digest and the normalized file index digest for later verification.
 The reader never invokes a package manager or a build command.
 
+A content member may pin its own `version` when several services ship on
+different schedules. If omitted, the member inherits the release version.
+The member version is part of the release identity and retained application
+index. The published bytes and their digest stay unchanged.
+
 The default limits are 512 MiB downloaded, 1 GiB expanded, 64 MiB per file,
 10,000 members, 240 bytes per path and a 100-fold expansion ratio. If the
 reader rejects a path, a link or a limit violation, correct the distribution
@@ -35,7 +40,7 @@ typed failures and a **Runbook** section; `konsistent` enforces the README).
 |---|---|---|
 | `@hobo/cd-core/freight` | `src/freight/` | Freight ledger, aliases, qualification, approval, retention (D2, D18) |
 | `@hobo/cd-core/ingest` | `src/ingest/` | OIDC trusted publishing and attestation ingest (D3) |
-| `@hobo/cd-core/sources` | `src/sources/` | Pull discovery: OCI, Git smart-HTTP, packages, HTTP index, HoBo CI, HoBo Rail (D3, I15) |
+| `@hobo/cd-core/sources` | `src/sources/` | Pull discovery: OCI, Git smart-HTTP, packages, HTTP index, HoBo CI, HoBo Rail (D3, I15); also the JSON helpers `encode`, `field`, `isRecord`, `isText`, `list`, `parseJson` and `text` |
 | `@hobo/cd-core/artifacts` | `src/artifacts/` | Content-addressed artifact store and blob retention (D18) |
 | `@hobo/cd-core/provenance` | `src/provenance/` | in-toto/SLSA via `@hobo/registry`, Sigstore bundles (D3) |
 | `@hobo/cd-core/sets` | `src/sets/` | Deployment Sets, Deltas, desired-state fold (D2, D5) |
@@ -50,14 +55,19 @@ typed failures and a **Runbook** section; `konsistent` enforces the README).
 | `@hobo/cd-core/service` | `src/service/` | Service host, tick loop and `/v1/cd/` read API |
 | `@hobo/cd-core/boundary` | `src/boundary/` | CDEvents, CloudEvents webhooks, the neutral-core scan (D17, I11) |
 | `@hobo/cd-core/telemetry` | `src/telemetry/` | OTel CI/CD semantic conventions, DORA, alert rules (D17) |
-| `@hobo/cd-core/authz` | `src/authz/` | `CdAction` authorization (D15, I10) |
-| `@hobo/cd-core/inventory` | `src/inventory/` | Camp status, conditions, claims, taints, Camp sets (D19) |
+| `@hobo/cd-core/authz` | `src/authz/` | `CdAction` authorization (D15, I10). Agent grants and subject members are read as own properties, so a principal or member named `constructor` or `__proto__` is data, not an inherited value. |
+| `@hobo/cd-core/inventory` | `src/inventory/` | Camp status, conditions, claims, taints, Camp sets (D19). Contact metadata is built with `Object.fromEntries`. |
 | `@hobo/cd-core/placement` | `src/placement/` | Deterministic Placement and score snapshots (D20, I18, I19) |
 | `@hobo/cd-core/fanout` | `src/fanout/` | Fan-out controller (D21, I20) |
 | `@hobo/cd-core/failover` | `src/failover/` | Failover and rebalance sagas (D23, I21) |
 | `@hobo/cd-core/posture` | `src/posture/` | Policy bindings, shadow decisions, posture service (D24, D25, I22, I23) |
 | `@hobo/cd-core/compose` | `src/compose/` | Composition used by `@hobo/cli` |
 | `@hobo/cd-core/testing` | `src/testing/` | Reusable in-process doubles for CD boundaries |
+| `@hobo/cd-core/testing/artifacts` | `src/testing/artifacts.ts` | Artifact-store test doubles: event store, telemetry, transport, credentials |
+| `@hobo/cd-core/testing/artifact-store-suite` | `src/testing/artifact-store-suite.ts` | Shared Vitest suite every `ArtifactStore` backend runs |
+| `@hobo/cd-core/testing/http-pact` | `src/testing/http-pact.ts` | `HttpTransport` that answers from recorded pact interactions |
+| `@hobo/cd-core/testing/sources` | `src/testing/sources/` | Freight-source doubles and recorded OCI, Git and package-registry fixtures |
+| `@hobo/cd-core/testing/verification` | `src/testing/verification.ts` | Verification doubles and spec builders |
 
 `src/adapters/` is a flat folder of single-file adapters onto other HoBo
 packages, each owned with the module that uses it: `planning`, `gatekeeper`,
@@ -74,6 +84,14 @@ Frozen contract files (changed only with an ADR-0182 amendment):
 ### Shared test journal
 
 Feed and reconciliation suites use `test/journal.ts` for clock control, append fencing and checkpoints. Feed tests also collapse duplicates in a batch and reject late renewal. Reconciliation can interrupt an append to exercise races.
+
+### Repository files and cue in tests
+
+Tests reach files outside the package, such as the shared SQLite provider
+setup and the control API's CD pact, through `repoPath` from
+`@hobo/repo-root`. The `reconcile.cue` and `sets.cue` suites vet real event
+bodies with the pinned cue from `cueBinary()` and fail, rather than skip,
+when cue v0.18.0 is not available.
 
 ### Testing notification delivery
 
@@ -99,6 +117,29 @@ Pass a `delivery` result to exercise failure handling. This double does not
 persist dead letters or simulate webhook transport, retries, or a notification
 provider.
 
+### Shared test helpers
+
+Provider packages import CD test helpers by package name:
+
+| Entry | Main symbols |
+| --- | --- |
+| `@hobo/cd-core/testing/artifact-store-suite` | `artifactStoreTests`, `collect`, `rejection`, `META`, type `Harness` |
+| `@hobo/cd-core/testing/http-pact` | `pactTransport`, type `HttpInteraction` |
+| `@hobo/cd-core/testing/sources` | `MemoryEventStore`, `FixtureTransport`, `StaticCredentials`, `FakeAuthorizer`, `FakeLedger`, `asLedger`, `FakeProvenance`, `RecordingTelemetry`, `railReader`, `clock`, `context`, `digestOf`, `json`, `TENANT`, types `Exchange`, `SourceInit`, `SubscriptionInit`; fixtures `gitFixture`, `gitExchanges`, `OCI_FIXTURES`, `DIGESTS`, `COMMIT_B`, `PACKAGE_FIXTURES` |
+| `@hobo/cd-core/testing/verification` | `MemoryEventStore`, `ScriptedTransport`, `MapCredentials`, `RecordingVerifyPort`, `RecordingTelemetry`, `camp`, `fid`, `clock`, `context`, `json`, `query`, `thresholdSpec`, `comparisonSpec`, `MINUTE`, `T0`, `TENANT`, type `QueryInit` |
+
+`camp` and `fid` refuse an empty id. The artifact-store suite compares
+errors with the `ArtifactStoreError` of the build it is loaded from, so a
+backend that throws the published class imports the suite by package name.
+
+The Git fixture `src/testing/sources/git.json` is recorded by
+`test/sources/fixtures/generate-git.ts`. The files that held these helpers
+under `test/sources/`, `test/verification/fakes.ts` and
+`test/artifacts/{http-pact,backend-suite}.ts` now re-export the new modules
+for importers that still use those paths.
+
+Event corpus bodies built from entries keep keys such as `__proto__` as data.
+
 ## Boundaries
 
 `@hobo/cd-core` is a layer-3 package. It composes `@hobo/control-plane`, `@hobo/contracts`,
@@ -109,6 +150,19 @@ no `provider-*`, `iac-*`, `runtime-*`, `ci*`, `broker`, `cli`, `hobo` or
 `@hobo/cd-gitops` (publisher), `@hobo/cd-kube-fleet` (Kubernetes fleet
 transport and inventory), `@hobo/cd-resolver-components` (WASM resolver host) and
 `@hobo/data-eventstore-postgres` (multi-node journal).
+
+## Evidence freshness
+
+Every check of an externally supplied stamp (route and health observations,
+telemetry samples, trace and log events, recovery facts, installation windows,
+verification results, release-proposal observations and webhook timestamps)
+goes through `isFresh(stamp, now, ttl, skew)` from `@hobo/core/freshness`.
+A stamp is fresh only while `now - ttl < stamp <= now + skew`: a stamp exactly
+`ttl` old is stale, and a stamp that is `NaN`, negative or dated further ahead
+than the skew is never fresh. Skew is 0 everywhere except webhook signature
+verification, whose Standard Webhooks tolerance applies in both directions.
+The time-zone formatter cache behind change windows keeps at most 64 zones and
+evicts the least recently used one.
 
 ## Runbook
 
@@ -147,7 +201,7 @@ Camps. A mandatory failure stops new starts in both normal and catch-up modes;
 already in-flight work may still finish. A slot absent from a scheduler input is
 treated as pending when checking completion, as it is when selecting candidates.
 The normal journal fold initializes a slot for every Camp. See the
-[fan-out verification skill](../../../../.agents/skills/verify-cd-fanout/SKILL.md)
+[fan-out verification skill](../../../../.agents/skills/verify-cd-fanout/)
 for the checked models, generated cases, and their limits.
 The skill also executes four isolated implementation mutations, four TLA+
 mutations, and three induction mutations so every stated guard must produce a
@@ -167,3 +221,46 @@ stateDiagram-v2
   Evaluate --> PendingOrMissing: evaluate gates and slots
   Evaluate --> NoEligibleWork: evaluate gates and slots
 ```
+
+### Continuing a reviewed operation
+
+A host can pass `advanceReviewedRelease` to the CD service. Use
+`createReleaseContinuation` with the application's durable store and existing
+controller. Record pending execution or recovery before returning the command
+decision. Only a committed acceptance enables subsequent observation. Each pass
+revalidates the original grant, release identity, revision and budget. A changed
+plan, expired grant, refusal or uncertain result stops the continuation.
+Inspect the operation before requesting another execution. Never persist a bearer
+token or rebuild artifacts to resume delivery.
+
+### Recovering a hosted web deployment
+
+For a production static publication or staged revision, review one target at
+a time with `createReviewedDelivery`. Supply `hostedRestore.priorOperationId`
+and `hostedRestore.currentOperationId` for the two latest accepted assignments
+on that target. Set the recovery revision to the last healthy deployment.
+Use the current deployment ID as both the predecessor and the state version.
+The host reads the original receipts through `hostedReceipt`. The controller
+checks their hashes, the retained release, target, deployment and rollout
+history before review and again during dispatch.
+
+Approve the recovery plan separately and enable the `restore` capability for
+the target. An incident operator runs `recover`. A failed health check allows
+recovery from the affected deployment. Only a healthy deployment can be the
+destination. Keep observing the restored revision until its health gate passes.
+
+### Ordering
+
+Grants, plans and evidence expire by instant through `compareInstants` from
+`@hobo/core/order`, and journal positions compare as sequences. SemVer
+subscriptions order versions with the core `compareSemver`, so numeric
+prerelease identifiers stay exact beyond 2^53. Freight timelines, failover
+lists and compliance rollups order ISO-8601 timestamps by instant, not by
+text, so fractional seconds and offsets sort correctly.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Shared test fixtures
+
+The rollout traffic test takes `observation` from `@hobo/stations/testing`, a declared dependency, never through a relative path into another package, so turbo and impact selection see the edge.

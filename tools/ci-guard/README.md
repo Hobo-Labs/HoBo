@@ -5,7 +5,7 @@ Production package for [HOBO-586](https://linear.app/quickdeploy-ai/issue/HOBO-5
 
 ## Surface
 
-- `createHoboCiFabricContract()` / `parseCiFabricContract(JsonValue)` / `validateCiFabricContract(contract, workflows)`
+- `createHoboCiFabricContract()` / `parseCiFabricContract(JsonValue)` / `validateCiFabricContract(contract, workflows)`; overrides merge the e2e `env` map through `Object.fromEntries`, so a key such as `__proto__` stays data
 - `loadWorkflowFiles()` reads committed `.github/workflows/*.yml`; `loadLaneFiles()` reads the pull request lanes in
   `scripts/ci/lanes/*.{sh,json}` (see [`docs/ci/lanes.md`](../../docs/ci/lanes.md)). The guard, secret scan,
   `agent:check` and affected Turbo checks must live in lanes that run on `pull_request`, and `hobo-ci.yml` must run
@@ -34,3 +34,9 @@ node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/run-example-fixture
 ```
 
 Sandbox cloud remains **simulate mode** — not proof of real provider deployment.
+
+The contract and pact parse tests read fields of parsed JSON as own properties only and set fields in mutated drafts by name, so an inherited member such as `constructor` never stands in for a missing field.
+
+`test/ci-fabric-contract.test.ts` reads the committed workflows and lanes through
+`repoPath` from [`@hobo/repo-root`](../repo-root), so it finds them wherever the
+package lives.

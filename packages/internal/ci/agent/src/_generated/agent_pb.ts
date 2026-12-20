@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file agent.proto.
  */
 export const file_agent: GenFile = /*@__PURE__*/
-  fileDesc("CgthZ2VudC5wcm90bxINaG9iby5jaS5hZ2VudCKBAgoLQWdlbnRDb25maWcSDAoEbW9kZRgBIAEoCRIrCgdlbmdpbmVzGAIgAygLMhouaG9iby5jaS5hZ2VudC5BZ2VudEVuZ2luZRIpCgVxdWV1ZRgDIAEoCzIaLmhvYm8uY2kuYWdlbnQuUXVldWVQb2xpY3kSMwoKcmVzb2x1dGlvbhgEIAEoCzIfLmhvYm8uY2kuYWdlbnQuUmVzb2x1dGlvblBvbGljeRIqCgZidWRnZXQYBSABKAsyGi5ob2JvLmNpLmFnZW50LkFnZW50QnVkZ2V0EisKBmNvbW1pdBgGIAEoCzIbLmhvYm8uY2kuYWdlbnQuQ29tbWl0UG9saWN5IkAKDENvbW1pdFBvbGljeRIMCgRuYW1lGAEgASgJEg0KBWVtYWlsGAIgASgJEhMKC3NpZ25pbmdfa2V5GAMgASgJIlwKC0FnZW50RW5naW5lEgoKAmlkGAEgASgJEgwKBGtpbmQYAiABKAkSDQoFbW9kZWwYAyABKAkSEgoKY3JlZGVudGlhbBgEIAEoCRIQCghiYXNlX3VybBgFIAEoCSKKAQoLUXVldWVQb2xpY3kSEQoJbWF4X2RlcHRoGAEgASgNEhYKDm1heF9iYXRjaF9zaXplGAIgASgNEhgKEG1heF93YWl0X21pbnV0ZXMYAyABKA0SFwoPcHJpb3JpdHlfbGFiZWxzGAQgAygJEg4KBnJvbGx1cBgFIAEoCBINCgVsYWJlbBgGIAEoCSLdAQoQUmVzb2x1dGlvblBvbGljeRIXCg9wcm90ZWN0ZWRfcGF0aHMYASADKAkSHAoUbWF4X2NvbmZsaWN0ZWRfZmlsZXMYAiABKA0SHAoUbWF4X2NvbmZsaWN0X3JlZ2lvbnMYAyABKA0SFgoObWF4X2ZpbGVfYnl0ZXMYBCABKA0SFgoObWluX2NvbmZpZGVuY2UYBSABKAESFQoNY29udGV4dF9saW5lcxgGIAEoDRITCgttYXhfcmVwYWlycxgHIAEoDRIYChBzdHJ1Y3R1cmVkX21lcmdlGAggASgIIpkBCgtBZ2VudEJ1ZGdldBIYChBtYXhfaW5wdXRfdG9rZW5zGAEgASgNEhkKEW1heF9vdXRwdXRfdG9rZW5zGAIgASgNEhoKEm1heF90b2tlbnNfcGVyX2RheRgDIAEoBBIXCg90aW1lb3V0X3NlY29uZHMYBCABKA0SIAoYbWF4X3Jlc29sdXRpb25zX3Blcl90aWNrGAUgASgNItMBCgpRdWV1ZUVudHJ5Eg4KBm51bWJlchgBIAEoDRIQCghoZWFkX3NoYRgCIAEoCRIQCghoZWFkX3JlZhgDIAEoCRIQCghiYXNlX3JlZhgEIAEoCRIQCghwb3NpdGlvbhgFIAEoDRITCgtlbnF1ZXVlZF9hdBgGIAEoCRIOCgZsYWJlbHMYByADKAkSEgoKZGVwZW5kc19vbhgIIAMoDRIVCg1jaGFuZ2VkX3BhdGhzGAkgAygJEgwKBGZvcmsYCiABKAgSDwoHc3RhcnRlZBgLIAEoCCKIAQoNUXVldWVTbmFwc2hvdBISCgpyZXBvc2l0b3J5GAEgASgJEhAKCGJhc2VfcmVmGAIgASgJEhAKCGJhc2Vfc2hhGAMgASgJEhMKC29ic2VydmVkX2F0GAQgASgJEioKB2VudHJpZXMYBSADKAsyGS5ob2JvLmNpLmFnZW50LlF1ZXVlRW50cnkiTAoLUGFpclZlcmRpY3QSDQoFZmlyc3QYASABKA0SDgoGc2Vjb25kGAIgASgNEg8KB3ZlcmRpY3QYAyABKAkSDQoFcGF0aHMYBCADKAkiHAoJUGxhbkJhdGNoEg8KB251bWJlcnMYASADKA0iQAoOUGxhblJlc29sdXRpb24SDgoGbnVtYmVyGAEgASgNEg8KB2FnYWluc3QYAiADKA0SDQoFcGF0aHMYAyADKAkivgEKCVF1ZXVlUGxhbhISCgpyZXBvc2l0b3J5GAEgASgJEhAKCGJhc2Vfc2hhGAIgASgJEg0KBW9yZGVyGAMgAygNEikKB2JhdGNoZXMYBCADKAsyGC5ob2JvLmNpLmFnZW50LlBsYW5CYXRjaBIyCgtyZXNvbHV0aW9ucxgFIAMoCzIdLmhvYm8uY2kuYWdlbnQuUGxhblJlc29sdXRpb24SDQoFbW92ZWQYBiADKA0SDgoGZGlnZXN0GAcgASgJIjkKClRva2VuVXNhZ2USFAoMaW5wdXRfdG9rZW5zGAEgASgEEhUKDW91dHB1dF90b2tlbnMYAiABKAQibQoMUmVzb2x2ZWRGaWxlEgwKBHBhdGgYASABKAkSDwoHcmVnaW9ucxgCIAEoDRISCgpjb25maWRlbmNlGAMgASgBEhYKDmNvbnRlbnRfc2hhMjU2GAQgASgJEhIKCnN0cnVjdHVyZWQYBSABKAgi+QIKClJlc29sdXRpb24SCwoDa2V5GAEgASgJEhIKCnJlcG9zaXRvcnkYAiABKAkSDgoGbnVtYmVyGAMgASgNEhAKCG91cnNfc2hhGAQgASgJEhIKCnRoZWlyc19zaGEYBSABKAkSDwoHb3V0Y29tZRgGIAEoCRIOCgZyZWFzb24YByABKAkSKgoFZmlsZXMYCCADKAsyGy5ob2JvLmNpLmFnZW50LlJlc29sdmVkRmlsZRIRCgllbmdpbmVfaWQYCSABKAkSDQoFbW9kZWwYCiABKAkSKAoFdXNhZ2UYCyABKAsyGS5ob2JvLmNpLmFnZW50LlRva2VuVXNhZ2USEgoKY29tbWl0X3NoYRgMIAEoCRIVCg1wdWJsaXNoZWRfcmVmGA0gASgJEg8KB3JlcGFpcnMYDiABKAkSDwoHYXR0ZW1wdBgPIAEoDRIuCgdyZWdpb25zGBAgAygLMh0uaG9iby5jaS5hZ2VudC5SZWNvcmRlZFJlZ2lvbiI9Cg5SZWNvcmRlZFJlZ2lvbhIXCg9jb25mbGljdF9zaGEyNTYYASABKAkSEgoKcmVzb2x1dGlvbhgCIAEoCSLWAQoKQWdlbnRFdmVudBIKCgJpZBgBIAEoCRIMCgR0eXBlGAIgASgJEgoKAmF0GAMgASgJEhIKCnJlcG9zaXRvcnkYBCABKAkSJgoEcGxhbhgFIAEoCzIYLmhvYm8uY2kuYWdlbnQuUXVldWVQbGFuEi0KCnJlc29sdXRpb24YBiABKAsyGS5ob2JvLmNpLmFnZW50LlJlc29sdXRpb24SDwoHbnVtYmVycxgHIAMoDRIQCghoZWFkX3NoYRgIIAEoCRIUCgxjaGVja3Nfc3RhdGUYCSABKAliBnByb3RvMw");
+  fileDesc("CgthZ2VudC5wcm90bxINaG9iby5jaS5hZ2VudCKBAgoLQWdlbnRDb25maWcSDAoEbW9kZRgBIAEoCRIrCgdlbmdpbmVzGAIgAygLMhouaG9iby5jaS5hZ2VudC5BZ2VudEVuZ2luZRIpCgVxdWV1ZRgDIAEoCzIaLmhvYm8uY2kuYWdlbnQuUXVldWVQb2xpY3kSMwoKcmVzb2x1dGlvbhgEIAEoCzIfLmhvYm8uY2kuYWdlbnQuUmVzb2x1dGlvblBvbGljeRIqCgZidWRnZXQYBSABKAsyGi5ob2JvLmNpLmFnZW50LkFnZW50QnVkZ2V0EisKBmNvbW1pdBgGIAEoCzIbLmhvYm8uY2kuYWdlbnQuQ29tbWl0UG9saWN5IkAKDENvbW1pdFBvbGljeRIMCgRuYW1lGAEgASgJEg0KBWVtYWlsGAIgASgJEhMKC3NpZ25pbmdfa2V5GAMgASgJIlwKC0FnZW50RW5naW5lEgoKAmlkGAEgASgJEgwKBGtpbmQYAiABKAkSDQoFbW9kZWwYAyABKAkSEgoKY3JlZGVudGlhbBgEIAEoCRIQCghiYXNlX3VybBgFIAEoCSKKAQoLUXVldWVQb2xpY3kSEQoJbWF4X2RlcHRoGAEgASgNEhYKDm1heF9iYXRjaF9zaXplGAIgASgNEhgKEG1heF93YWl0X21pbnV0ZXMYAyABKA0SFwoPcHJpb3JpdHlfbGFiZWxzGAQgAygJEg4KBnJvbGx1cBgFIAEoCBINCgVsYWJlbBgGIAEoCSLdAQoQUmVzb2x1dGlvblBvbGljeRIXCg9wcm90ZWN0ZWRfcGF0aHMYASADKAkSHAoUbWF4X2NvbmZsaWN0ZWRfZmlsZXMYAiABKA0SHAoUbWF4X2NvbmZsaWN0X3JlZ2lvbnMYAyABKA0SFgoObWF4X2ZpbGVfYnl0ZXMYBCABKA0SFgoObWluX2NvbmZpZGVuY2UYBSABKAESFQoNY29udGV4dF9saW5lcxgGIAEoDRITCgttYXhfcmVwYWlycxgHIAEoDRIYChBzdHJ1Y3R1cmVkX21lcmdlGAggASgIIpkBCgtBZ2VudEJ1ZGdldBIYChBtYXhfaW5wdXRfdG9rZW5zGAEgASgNEhkKEW1heF9vdXRwdXRfdG9rZW5zGAIgASgNEhoKEm1heF90b2tlbnNfcGVyX2RheRgDIAEoBBIXCg90aW1lb3V0X3NlY29uZHMYBCABKA0SIAoYbWF4X3Jlc29sdXRpb25zX3Blcl90aWNrGAUgASgNItMBCgpRdWV1ZUVudHJ5Eg4KBm51bWJlchgBIAEoDRIQCghoZWFkX3NoYRgCIAEoCRIQCghoZWFkX3JlZhgDIAEoCRIQCghiYXNlX3JlZhgEIAEoCRIQCghwb3NpdGlvbhgFIAEoDRITCgtlbnF1ZXVlZF9hdBgGIAEoCRIOCgZsYWJlbHMYByADKAkSEgoKZGVwZW5kc19vbhgIIAMoDRIVCg1jaGFuZ2VkX3BhdGhzGAkgAygJEgwKBGZvcmsYCiABKAgSDwoHc3RhcnRlZBgLIAEoCCKIAQoNUXVldWVTbmFwc2hvdBISCgpyZXBvc2l0b3J5GAEgASgJEhAKCGJhc2VfcmVmGAIgASgJEhAKCGJhc2Vfc2hhGAMgASgJEhMKC29ic2VydmVkX2F0GAQgASgJEioKB2VudHJpZXMYBSADKAsyGS5ob2JvLmNpLmFnZW50LlF1ZXVlRW50cnkiTAoLUGFpclZlcmRpY3QSDQoFZmlyc3QYASABKA0SDgoGc2Vjb25kGAIgASgNEg8KB3ZlcmRpY3QYAyABKAkSDQoFcGF0aHMYBCADKAkiHAoJUGxhbkJhdGNoEg8KB251bWJlcnMYASADKA0iQAoOUGxhblJlc29sdXRpb24SDgoGbnVtYmVyGAEgASgNEg8KB2FnYWluc3QYAiADKA0SDQoFcGF0aHMYAyADKAkivgEKCVF1ZXVlUGxhbhISCgpyZXBvc2l0b3J5GAEgASgJEhAKCGJhc2Vfc2hhGAIgASgJEg0KBW9yZGVyGAMgAygNEikKB2JhdGNoZXMYBCADKAsyGC5ob2JvLmNpLmFnZW50LlBsYW5CYXRjaBIyCgtyZXNvbHV0aW9ucxgFIAMoCzIdLmhvYm8uY2kuYWdlbnQuUGxhblJlc29sdXRpb24SDQoFbW92ZWQYBiADKA0SDgoGZGlnZXN0GAcgASgJIjkKClRva2VuVXNhZ2USFAoMaW5wdXRfdG9rZW5zGAEgASgEEhUKDW91dHB1dF90b2tlbnMYAiABKAQibQoMUmVzb2x2ZWRGaWxlEgwKBHBhdGgYASABKAkSDwoHcmVnaW9ucxgCIAEoDRISCgpjb25maWRlbmNlGAMgASgBEhYKDmNvbnRlbnRfc2hhMjU2GAQgASgJEhIKCnN0cnVjdHVyZWQYBSABKAgi+QIKClJlc29sdXRpb24SCwoDa2V5GAEgASgJEhIKCnJlcG9zaXRvcnkYAiABKAkSDgoGbnVtYmVyGAMgASgNEhAKCG91cnNfc2hhGAQgASgJEhIKCnRoZWlyc19zaGEYBSABKAkSDwoHb3V0Y29tZRgGIAEoCRIOCgZyZWFzb24YByABKAkSKgoFZmlsZXMYCCADKAsyGy5ob2JvLmNpLmFnZW50LlJlc29sdmVkRmlsZRIRCgllbmdpbmVfaWQYCSABKAkSDQoFbW9kZWwYCiABKAkSKAoFdXNhZ2UYCyABKAsyGS5ob2JvLmNpLmFnZW50LlRva2VuVXNhZ2USEgoKY29tbWl0X3NoYRgMIAEoCRIVCg1wdWJsaXNoZWRfcmVmGA0gASgJEg8KB3JlcGFpcnMYDiABKAkSDwoHYXR0ZW1wdBgPIAEoDRIuCgdyZWdpb25zGBAgAygLMh0uaG9iby5jaS5hZ2VudC5SZWNvcmRlZFJlZ2lvbiI9Cg5SZWNvcmRlZFJlZ2lvbhIXCg9jb25mbGljdF9zaGEyNTYYASABKAkSEgoKcmVzb2x1dGlvbhgCIAEoCSLWAQoKQWdlbnRFdmVudBIKCgJpZBgBIAEoCRIMCgR0eXBlGAIgASgJEgoKAmF0GAMgASgJEhIKCnJlcG9zaXRvcnkYBCABKAkSJgoEcGxhbhgFIAEoCzIYLmhvYm8uY2kuYWdlbnQuUXVldWVQbGFuEi0KCnJlc29sdXRpb24YBiABKAsyGS5ob2JvLmNpLmFnZW50LlJlc29sdXRpb24SDwoHbnVtYmVycxgHIAMoDRIQCghoZWFkX3NoYRgIIAEoCRIUCgxjaGVja3Nfc3RhdGUYCSABKAkiKAoKUmV2aWV3TGluZRIMCgRsaW5lGAEgASgNEgwKBHRleHQYAiABKAkiRAoKUmV2aWV3RmlsZRIMCgRwYXRoGAEgASgJEigKBWxpbmVzGAIgAygLMhkuaG9iby5jaS5hZ2VudC5SZXZpZXdMaW5lIpQBCg5SZXZpZXdFdmlkZW5jZRISCgpyZXBvc2l0b3J5GAEgASgJEg4KBm51bWJlchgCIAEoDRIQCghiYXNlX3NoYRgDIAEoCRIQCghoZWFkX3NoYRgEIAEoCRIoCgVmaWxlcxgFIAMoCzIZLmhvYm8uY2kuYWdlbnQuUmV2aWV3RmlsZRIQCghjb21wbGV0ZRgGIAEoCCK4AQoPUmV2aWV3Q2FuZGlkYXRlEgwKBHBhdGgYASABKAkSDAoEbGluZRgCIAEoDRIQCghjYXRlZ29yeRgDIAEoCRIQCghzZXZlcml0eRgEIAEoCRISCgpjb25maWRlbmNlGAUgASgNEhAKCGV2aWRlbmNlGAYgASgJEhAKCG9ic2VydmVkGAcgASgJEhAKCGV4cGVjdGVkGAggASgJEg4KBmltcGFjdBgJIAEoCRILCgNmaXgYCiABKAkiQAoMUmV2aWV3QW5zd2VyEjAKCGZpbmRpbmdzGAEgAygLMh4uaG9iby5jaS5hZ2VudC5SZXZpZXdDYW5kaWRhdGViBnByb3RvMw");
 
 /**
  * @generated from message hobo.ci.agent.AgentConfig
@@ -798,4 +798,169 @@ export type AgentEvent = Message<"hobo.ci.agent.AgentEvent"> & {
  */
 export const AgentEventSchema: GenMessage<AgentEvent> = /*@__PURE__*/
   messageDesc(file_agent, 16);
+
+/**
+ * @generated from message hobo.ci.agent.ReviewLine
+ */
+export type ReviewLine = Message<"hobo.ci.agent.ReviewLine"> & {
+  /**
+   * @generated from field: uint32 line = 1;
+   */
+  line: number;
+
+  /**
+   * @generated from field: string text = 2;
+   */
+  text: string;
+};
+
+/**
+ * Describes the message hobo.ci.agent.ReviewLine.
+ * Use `create(ReviewLineSchema)` to create a new message.
+ */
+export const ReviewLineSchema: GenMessage<ReviewLine> = /*@__PURE__*/
+  messageDesc(file_agent, 17);
+
+/**
+ * @generated from message hobo.ci.agent.ReviewFile
+ */
+export type ReviewFile = Message<"hobo.ci.agent.ReviewFile"> & {
+  /**
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * @generated from field: repeated hobo.ci.agent.ReviewLine lines = 2;
+   */
+  lines: ReviewLine[];
+};
+
+/**
+ * Describes the message hobo.ci.agent.ReviewFile.
+ * Use `create(ReviewFileSchema)` to create a new message.
+ */
+export const ReviewFileSchema: GenMessage<ReviewFile> = /*@__PURE__*/
+  messageDesc(file_agent, 18);
+
+/**
+ * @generated from message hobo.ci.agent.ReviewEvidence
+ */
+export type ReviewEvidence = Message<"hobo.ci.agent.ReviewEvidence"> & {
+  /**
+   * @generated from field: string repository = 1;
+   */
+  repository: string;
+
+  /**
+   * @generated from field: uint32 number = 2;
+   */
+  number: number;
+
+  /**
+   * @generated from field: string base_sha = 3;
+   */
+  baseSha: string;
+
+  /**
+   * @generated from field: string head_sha = 4;
+   */
+  headSha: string;
+
+  /**
+   * @generated from field: repeated hobo.ci.agent.ReviewFile files = 5;
+   */
+  files: ReviewFile[];
+
+  /**
+   * @generated from field: bool complete = 6;
+   */
+  complete: boolean;
+};
+
+/**
+ * Describes the message hobo.ci.agent.ReviewEvidence.
+ * Use `create(ReviewEvidenceSchema)` to create a new message.
+ */
+export const ReviewEvidenceSchema: GenMessage<ReviewEvidence> = /*@__PURE__*/
+  messageDesc(file_agent, 19);
+
+/**
+ * @generated from message hobo.ci.agent.ReviewCandidate
+ */
+export type ReviewCandidate = Message<"hobo.ci.agent.ReviewCandidate"> & {
+  /**
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * @generated from field: uint32 line = 2;
+   */
+  line: number;
+
+  /**
+   * @generated from field: string category = 3;
+   */
+  category: string;
+
+  /**
+   * @generated from field: string severity = 4;
+   */
+  severity: string;
+
+  /**
+   * @generated from field: uint32 confidence = 5;
+   */
+  confidence: number;
+
+  /**
+   * @generated from field: string evidence = 6;
+   */
+  evidence: string;
+
+  /**
+   * @generated from field: string observed = 7;
+   */
+  observed: string;
+
+  /**
+   * @generated from field: string expected = 8;
+   */
+  expected: string;
+
+  /**
+   * @generated from field: string impact = 9;
+   */
+  impact: string;
+
+  /**
+   * @generated from field: string fix = 10;
+   */
+  fix: string;
+};
+
+/**
+ * Describes the message hobo.ci.agent.ReviewCandidate.
+ * Use `create(ReviewCandidateSchema)` to create a new message.
+ */
+export const ReviewCandidateSchema: GenMessage<ReviewCandidate> = /*@__PURE__*/
+  messageDesc(file_agent, 20);
+
+/**
+ * @generated from message hobo.ci.agent.ReviewAnswer
+ */
+export type ReviewAnswer = Message<"hobo.ci.agent.ReviewAnswer"> & {
+  /**
+   * @generated from field: repeated hobo.ci.agent.ReviewCandidate findings = 1;
+   */
+  findings: ReviewCandidate[];
+};
+
+/**
+ * Describes the message hobo.ci.agent.ReviewAnswer.
+ * Use `create(ReviewAnswerSchema)` to create a new message.
+ */
+export const ReviewAnswerSchema: GenMessage<ReviewAnswer> = /*@__PURE__*/
+  messageDesc(file_agent, 21);
 

@@ -1,5 +1,6 @@
 import type { JsonValue } from "@bufbuild/protobuf";
-import { describe, expect, it } from "vitest";
+import type { PactDocument } from "@hobo/testing-contract-harness";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
 	createInfisicalPlanObserver,
 	type InfisicalPlanAttempt,
@@ -8,11 +9,23 @@ import {
 	parseInfisicalBinding,
 	parseInfisicalIdentityId,
 } from "../src/index.js";
+import {
+	loadInfisicalPact,
+	pactReplays,
+	stateLifecycle,
+} from "./support/pact-world.js";
 
-const identityId = parseInfisicalIdentityId("identity-1");
+const ORG = "00000000-0000-4000-8000-0000000000a1";
+const ROOT_ORG = "00000000-0000-4000-8000-0000000000a0";
+const JWT = "fixture-header.fixture-payload.fixture-signature";
+const EARLIER_JWT = "fixture-header.fixture-earlier-payload.fixture-signature";
+const PROJECT_READ = "GET /api/v1/projects/proj-1";
+const PLAN_READ = `GET /api/v1/organizations/${ORG}/plan`;
+
+const identityId = parseInfisicalIdentityId("relay-identity");
 const binding = parseInfisicalBinding({
 	siteUrl: "https://app.infisical.com",
-	projectId: "project-1",
+	projectId: "proj-1",
 	environment: "prod",
 	secretPath: "/hobo-ci-relay",
 });
@@ -21,77 +34,74 @@ const expectedScope = {
 	leaseId: "lease-1",
 	siteUrl: binding.siteUrl,
 	projectId: binding.projectId,
-	organizationId: "org-1",
-	rootOrganizationId: "root-org-1",
+	organizationId: ORG,
+	rootOrganizationId: ROOT_ORG,
 	identityId,
 };
 
+let pact: PactDocument;
+const replays = pactReplays(() => pact);
+
+beforeAll(async () => {
+	pact = await loadInfisicalPact("InfisicalOrganizationApi");
+});
+
+afterEach(() => replays.assertHonoured());
+
+type Operation = InfisicalPlanAttempt["operation"];
+
+function operationOf(url: URL): Operation {
+	if (url.pathname.endsWith("/login")) return "login";
+	if (url.pathname.endsWith("/token/revoke")) return "revoke";
+	return url.pathname.includes("/projects/") ? "read-project" : "read-plan";
+}
+
 function fixture(
 	options: {
-		projectOrg?: string;
-		plan?: JsonValue;
-		deny?: InfisicalPlanAttempt["operation"];
-		expireBeforeSend?: InfisicalPlanAttempt["operation"];
-		projectUnauthorizedOnce?: boolean;
+		state?: "enrolled" | "foreign-project" | "slugless-plan";
+		offContractPlan?: JsonValue;
+		deny?: readonly Operation[];
+		expireBeforeSend?: Operation;
+		jwts?: readonly string[];
 	} = {},
 ) {
+	const { world, fetch: served } = replays.open({
+		lifecycle: stateLifecycle(options.state ?? "enrolled", {
+			"foreign-project": {
+				[PROJECT_READ]:
+					"read the bound project when it belongs to another organization",
+			},
+			"slugless-plan": {
+				[PLAN_READ]:
+					"read the organization plan when Infisical answers a plan without a slug",
+			},
+		}),
+	});
 	const events: string[] = [];
+	const requests: Operation[] = [];
+	const jwts = [...(options.jwts ?? [])];
 	let leaseValid = true;
-	let projectRequests = 0;
-	const requests: string[] = [];
-	const response = (status: number, body: JsonValue) =>
-		new Response(JSON.stringify(body), {
-			status,
-			headers: { "content-type": "application/json" },
-		});
+	const deny = [...(options.deny ?? [])];
 	const send: typeof fetch = async (input, init) => {
-		const url = new URL(String(input));
-		const operation = url.pathname.endsWith("/login")
-			? "login"
-			: url.pathname.includes("/projects/")
-				? "read-project"
-				: "read-plan";
+		const operation = operationOf(new URL(String(input)));
 		requests.push(operation);
 		events.push(`send:${operation}`);
 		expect(init?.redirect).toBe("error");
-		if (operation === "login")
-			return response(200, {
-				accessToken: "test-access-token",
-				tokenType: "Bearer",
-				expiresIn: 600,
-			});
-		expect(new Headers(init?.headers).get("authorization")).toBe(
-			"Bearer test-access-token",
-		);
-		if (operation === "read-project") {
-			projectRequests++;
-			if (options.projectUnauthorizedOnce && projectRequests === 1)
-				return response(401, {});
-			return response(200, {
-				project: {
-					id: binding.projectId,
-					orgId: options.projectOrg ?? "org-1",
-				},
-			});
-		}
-		return response(200, {
-			plan: options.plan ?? {
-				slug: "pro",
-				rateLimits: { readLimit: 90, writeLimit: 120, secretsLimit: 75 },
-			},
-		});
+		if (operation === "read-plan" && options.offContractPlan !== undefined)
+			return Response.json({ plan: options.offContractPlan });
+		return served(input, init);
 	};
 	const observer = createInfisicalPlanObserver({
 		client: {
 			binding,
-			auth: oidcAuth({ identityId, jwt: async () => "a.b.c" }),
+			auth: oidcAuth({ identityId, jwt: async () => jwts.shift() ?? JWT }),
 			fetch: send,
 			now: () => 1_800_000_000_000,
 		},
 		tenantId: "tenant-1",
 		leaseId: "lease-1",
-		organizationId: "org-1",
-		rootOrganizationId: "root-org-1",
+		organizationId: ORG,
+		rootOrganizationId: ROOT_ORG,
 		async verifyLease(scope: InfisicalPlanLeaseScope) {
 			expect(scope).toEqual(expectedScope);
 			if (!leaseValid) throw new Error("lease token must stay secret");
@@ -99,7 +109,7 @@ function fixture(
 		async reserveAttempt(attempt) {
 			expect(attempt.scope).toEqual(expectedScope);
 			events.push(`reserve:${attempt.operation}`);
-			if (attempt.operation === options.deny)
+			if (deny.includes(attempt.operation))
 				throw new Error("budget token must stay secret");
 			return async () => {
 				events.push(`claim:${attempt.operation}`);
@@ -107,7 +117,7 @@ function fixture(
 			};
 		},
 	});
-	return { observer, events, requests };
+	return { observer, events, requests, world, deny };
 }
 
 describe("Infisical organization plan observation", () => {
@@ -132,30 +142,40 @@ describe("Infisical organization plan observation", () => {
 			"reserve:read-plan",
 			"claim:read-plan",
 			"send:read-plan",
+			"reserve:revoke",
+			"claim:revoke",
+			"send:revoke",
+		]);
+		expect(f.world.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+			"POST /api/v1/auth/oidc-auth/login",
+			PROJECT_READ,
+			PLAN_READ,
+			"POST /api/v1/auth/token/revoke",
 		]);
 	});
 
 	it("rejects a foreign project account without requesting its plan", async () => {
-		const f = fixture({ projectOrg: "other-org" });
+		const f = fixture({ state: "foreign-project" });
 		await expect(f.observer.observe()).rejects.toThrow("invalid-response");
-		expect(f.requests).toEqual(["login", "read-project"]);
+		expect(f.requests).toEqual(["login", "read-project", "revoke"]);
 	});
 
 	it("does not send after a reservation is denied or the scoped lease expires", async () => {
-		const denied = fixture({ deny: "read-plan" });
+		const denied = fixture({ deny: ["read-plan"] });
 		await expect(denied.observer.observe()).rejects.toThrow(
 			"budget-unavailable",
 		);
-		expect(denied.requests).toEqual(["login", "read-project"]);
+		expect(denied.requests).toEqual(["login", "read-project", "revoke"]);
 		const expired = fixture({ expireBeforeSend: "read-project" });
-		await expect(expired.observer.observe()).rejects.toThrow(
-			"lease-unverified",
-		);
+		await expect(expired.observer.observe()).rejects.toMatchObject({
+			message: "access token not revoked",
+			errors: [{ code: "lease-unverified" }, { code: "lease-unverified" }],
+		});
 		expect(expired.requests).toEqual(["login"]);
 	});
 
 	it("funds a fresh login and every retry after the provider rejects a token", async () => {
-		const f = fixture({ projectUnauthorizedOnce: true });
+		const f = fixture({ jwts: [EARLIER_JWT, JWT] });
 		await f.observer.observe();
 		expect(f.requests).toEqual([
 			"login",
@@ -163,25 +183,50 @@ describe("Infisical organization plan observation", () => {
 			"login",
 			"read-project",
 			"read-plan",
+			"revoke",
 		]);
 		expect(f.events.filter((event) => event.startsWith("claim:"))).toHaveLength(
-			5,
+			6,
 		);
+		expect(
+			f.world.calls.map((call) => call.headers?.authorization ?? "login"),
+		).toEqual([
+			"login",
+			"Bearer fixture-revoked-access-token",
+			"login",
+			"Bearer fixture-plan-access-token",
+			"Bearer fixture-plan-access-token",
+			"login",
+		]);
 	});
 
-	it("keeps a slugless fallback report unverified and refuses malformed limits", async () => {
-		const fallback = fixture({
-			plan: {
-				slug: null,
-				rateLimits: { readLimit: 60, writeLimit: 200, secretsLimit: 60 },
-			},
-		});
-		expect(await fallback.observer.observe()).toMatchObject({
+	it("keeps its access token while the revoke is unfunded and revokes it on the next observation", async () => {
+		const f = fixture({ deny: ["revoke"] });
+		await expect(f.observer.observe()).rejects.toThrow("budget-unavailable");
+		f.deny.length = 0;
+		await f.observer.observe();
+		expect(f.requests).toEqual([
+			"login",
+			"read-project",
+			"read-plan",
+			"read-project",
+			"read-plan",
+			"revoke",
+		]);
+	});
+
+	it("keeps a slugless plan report unverified", async () => {
+		const f = fixture({ state: "slugless-plan" });
+		expect(await f.observer.observe()).toMatchObject({
 			slug: null,
+			limits: { read: 60, write: 200, secrets: 60 },
 			providerFreshness: "unverified",
 		});
+	});
+
+	it("refuses negative limits, which the contract does not allow", async () => {
 		const malformed = fixture({
-			plan: {
+			offContractPlan: {
 				slug: "pro",
 				rateLimits: { readLimit: -1, writeLimit: 2, secretsLimit: 3 },
 			},

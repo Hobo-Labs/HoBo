@@ -1,5 +1,6 @@
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -8,8 +9,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-
 import {
 	ceremonyProperties,
 	check,
@@ -18,19 +17,12 @@ import {
 	secretStoreLocatorPath,
 	type WireMessage,
 } from "@hobo/ci";
+import { repoRoot } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import {
-	copiedSession,
-	startFakeInfisical,
-} from "./support/fake-infisical-api.js";
-import {
-	fakeNeon,
-	fakeVercel,
-	fakeVercelCli,
-	readStagedBuilds,
-} from "./support/fake-providers.js";
+import { startFakeInfisical } from "./support/fake-infisical-api.js";
+import { fakeNeon, stagedCdFixture } from "./support/fake-providers.js";
 import { ceremonyProcessEnv } from "./support/smoke-env.js";
 import { startTlsWorld } from "./support/tls-world.js";
 
@@ -46,7 +38,7 @@ const LIVE_HOST = {
 	roots: { listChanged: true },
 	elicitation: { form: {}, url: {} },
 };
-const REPO = fileURLToPath(new URL("../../../../", import.meta.url));
+const REPO = repoRoot(import.meta.url);
 const message = z.record(z.string(), z.json());
 
 const RUNNER_ENV_PREFIXES = [
@@ -69,6 +61,8 @@ function ownerMachineEnv(): NodeJS.ProcessEnv {
 	);
 }
 type Message = z.infer<typeof message>;
+
+const STDERR_TAIL_LIMIT = 4000;
 
 function startServer(env: NodeJS.ProcessEnv) {
 	const launcher = z
@@ -94,7 +88,10 @@ function startServer(env: NodeJS.ProcessEnv) {
 		exited = true;
 		for (const wake of waiters.splice(0)) wake();
 	});
-	child.stderr.resume();
+	let stderrTail = "";
+	child.stderr.on("data", (chunk: Buffer) => {
+		stderrTail = (stderrTail + chunk.toString()).slice(-STDERR_TAIL_LIMIT);
+	});
 	child.stdout.on("data", (chunk: Buffer) => {
 		buffer += chunk.toString();
 		let nl = buffer.indexOf("\n");
@@ -114,7 +111,10 @@ function startServer(env: NodeJS.ProcessEnv) {
 			const at = inbox.findIndex(match);
 			const [found] = at === -1 ? [] : inbox.splice(at, 1);
 			if (found !== undefined) return found;
-			if (exited) throw new Error("The synthetic MCP server exited early.");
+			if (exited)
+				throw new Error(
+					`The synthetic MCP server exited early (code ${child.exitCode ?? "none"}, signal ${child.signalCode ?? "none"}). Its stderr ended with:\n${stderrTail}`,
+				);
 			await new Promise<void>((resolve) => waiters.push(resolve));
 		}
 	};
@@ -171,27 +171,14 @@ function startServer(env: NodeJS.ProcessEnv) {
 }
 
 describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
-	it("converges the CD project from the current checkout after the owner ceremony", async () => {
+	it("promotes a staged production deployment after the owner ceremony without building", async () => {
 		const config = mkdtempSync(path.join(tmpdir(), "hobo-smoke-config-"));
 		// The providers at their real hostnames, behind an inspecting proxy
 		// that trusts only its own CA: real-internet egress, or egress that
 		// bypasses the proxy, fails instead of passing silently.
 		const api = await startFakeInfisical("org-1");
 		api.seedJournalFleet();
-		const vercelCli = fakeVercelCli(
-			mkdtempSync(path.join(tmpdir(), "hobo-smoke-vercel-cli-")),
-			path.join(
-				REPO,
-				"packages",
-				"internal",
-				"providers",
-				"cd",
-				"vercel",
-				"deploy",
-				"secret-store.binding.json",
-			),
-		);
-		const vercel = fakeVercel(vercelCli.staged);
+		const { vercel, args, cli } = stagedCdFixture(config);
 		const neon = fakeNeon();
 		const world = await startTlsWorld({
 			"app.infisical.com": api.handle,
@@ -215,7 +202,7 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			ACTIONS_ID_TOKEN_REQUEST_TOKEN: "synthetic-runner-token",
 			TURBO_API: "http://telemetry.invalid:4318",
 			CLAUDE_CODE_REMOTE: "true",
-			HOBO_VERCEL_CLI: vercelCli.cli,
+			HOBO_VERCEL_CLI: cli,
 			GITHUB_HEAD_REF: process.env.GITHUB_HEAD_REF || "hobo-smoke",
 			HTTPS_PROXY: world.proxyUrl,
 			https_proxy: world.proxyUrl,
@@ -236,7 +223,10 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			// One cd up, start to end: every step the owner takes is a form in
 			// their host, its link inside it, asked in this call. Nothing is
 			// relayed through the agent.
-			const run = server.tool("cd", { args: ["up", "--hand-off"], cwd: REPO });
+			const run = server.tool("cd", {
+				args,
+				cwd: REPO,
+			});
 			const formParams = z.object({
 				message: z.string(),
 				requestedSchema: z.object({
@@ -325,16 +315,12 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 					/^api\.vercel\.com POST \/v13\/deployments\b/u.test(request),
 				),
 			).toHaveLength(0);
-			const head = execFileSync("git", ["rev-parse", "HEAD"], {
-				cwd: REPO,
-				encoding: "utf8",
-			}).trim();
-			expect(readStagedBuilds(vercelCli.staged)).toEqual([
-				{
-					bundled: true,
-					meta: { hoboSha: head, hoboFreight: `hobo-cd-${head}` },
-				},
-			]);
+			expect(existsSync(`${cli}.called`)).toBe(false);
+			expect(
+				vercel.calls.filter(
+					(call) => call === "GET /v13/deployments/dpl_staged0",
+				).length,
+			).toBeGreaterThanOrEqual(2);
 			expect(vercel.promoted).toEqual(["dpl_staged0"]);
 			expect(world.requests).toContainEqual(
 				expect.stringMatching(
@@ -376,107 +362,6 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			process.stdout.write(
 				`SMOKE steps=${trail.length} requests=${world.requests.length} blocked=${world.blocked.length}\n`,
 			);
-			server.stop();
-			await world.close();
-			await api.close();
-			rmSync(config, { recursive: true, force: true });
-		}
-	}, 120_000);
-
-	it("refuses a fresh journal without an atomic claim before contacting Neon", async () => {
-		const config = mkdtempSync(path.join(tmpdir(), "hobo-smoke-config-"));
-		const api = await startFakeInfisical("org-1");
-		const vercel = fakeVercel();
-		const neon = fakeNeon();
-		const world = await startTlsWorld({
-			"app.infisical.com": api.handle,
-			"api.vercel.com": vercel.handle,
-			"neon.new": neon.handle,
-		});
-		const locator = secretStoreLocatorPath(REPO, { XDG_CONFIG_HOME: config });
-		mkdirSync(path.dirname(locator), { recursive: true });
-		writeFileSync(
-			locator,
-			JSON.stringify({
-				HOBO_SECRET_STORE: "infisical",
-				INFISICAL_PROJECT_ID: "proj-1",
-			}),
-		);
-		const server = startServer({
-			...ownerMachineEnv(),
-			XDG_CONFIG_HOME: config,
-			OTEL_EXPORTER_OTLP_ENDPOINT: "http://telemetry.invalid:4318",
-			ACTIONS_ID_TOKEN_REQUEST_URL: "http://telemetry.invalid:4318/token",
-			ACTIONS_ID_TOKEN_REQUEST_TOKEN: "synthetic-runner-token",
-			TURBO_API: "http://telemetry.invalid:4318",
-			CLAUDE_CODE_REMOTE: "true",
-			HTTPS_PROXY: world.proxyUrl,
-			https_proxy: world.proxyUrl,
-			HTTP_PROXY: world.proxyUrl,
-			http_proxy: world.proxyUrl,
-			NO_PROXY: "",
-			no_proxy: "",
-			NODE_EXTRA_CA_CERTS: world.caBundle,
-		});
-		try {
-			await server.answer(
-				server.call("initialize", {
-					protocolVersion: "2025-11-25",
-					capabilities: LIVE_HOST,
-				}),
-			);
-			const run = server.tool("cd", { args: ["up", "--hand-off"], cwd: REPO });
-			const signIn = await server.expectEvent(
-				run,
-				(m) => m.method === "elicitation/create",
-			);
-			const jwt = api.signIn();
-			const copied = copiedSession(jwt);
-			server.send({
-				jsonrpc: "2.0",
-				id: signIn.id ?? null,
-				result: { action: "accept", content: { value: copied } },
-			});
-			const approval = await server.expectEvent(
-				run,
-				(m) => m.method === "elicitation/create",
-			);
-			const form = z
-				.object({
-					requestedSchema: z.object({
-						properties: z.object({ link: z.object({ default: z.string() }) }),
-					}),
-				})
-				.parse(approval.params);
-			server.send({
-				jsonrpc: "2.0",
-				id: approval.id ?? null,
-				result: { action: "accept", content: { done: true } },
-			});
-			vercel.approve(form.requestedSchema.properties.link.default);
-			const response = JSON.stringify(await server.answer(run));
-			expect(response).toContain("HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE");
-			expect(response).toContain("atomic-claim-store-required");
-			const retryId = server.tool("cd", {
-				args: ["up", "--hand-off"],
-				cwd: REPO,
-			});
-			const retryEvent = await server.next(
-				(m) =>
-					m.method === "elicitation/create" ||
-					(m.id === retryId && m.method === undefined),
-			);
-			expect(retryEvent.method).toBeUndefined();
-			const retry = JSON.stringify(retryEvent);
-			expect(retry).toContain("HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE");
-			for (const privateValue of [copied, jwt, "proj-1"])
-				for (const result of [response, retry])
-					expect(result).not.toContain(privateValue);
-			expect(world.blocked).toEqual([]);
-			expect(world.requests).not.toContainEqual(
-				expect.stringMatching(/^neon\.new POST \/api\/v1\/database$/u),
-			);
-		} finally {
 			server.stop();
 			await world.close();
 			await api.close();

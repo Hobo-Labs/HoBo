@@ -194,9 +194,11 @@ that keeps what the data is for:
 standbys and a witness, each a Neon Claimable Postgres database by default.
 Creating a missing Neon member requires a durable, owner-scoped store with an
 atomic create-if-absent operation; Neon cannot deduplicate a create across
-processes or after a crash. The Infisical and Bitwarden vault adapters do not
-advertise that operation, so they refuse creation of missing members. Existing
-complete fleets can still be opened. Provisioning re-reads the roster, existing
+processes or after a crash. Every owner store offers one: Infisical through its
+unique index on a shared secret's key, and Bitwarden (Secrets Manager or a
+vault) and 1Password by creating, listing again and keeping the earliest
+created entry. A store without it, such as a read-only port, refuses creation
+of missing members. Existing complete fleets can still be opened. Provisioning re-reads the roster, existing
 connection entries and other settings after acquiring the store write lock, so a
 waiting run cannot recreate a member or overwrite settings changed by its predecessor.
 Each connection string goes straight into the
@@ -218,6 +220,14 @@ the fleet; independent failure domains are not proven. A reported policy
 shortfall does not prevent the fleet from serving, and the absence of a
 shortfall does not establish current replication or backup health.
 
+## Resource names
+
+`src/resources.ts` holds the Bindle's resource names (`CD_RESOURCES`) and the
+tick's schedule (`CD_TICK_SCHEDULE`). The Bindle declaration is loaded by the
+Bindle loader and not compiled, so these names live in a compiled module and
+are exported from `@hobo/cd`. Other packages, such as the Vercel CD provider
+that checks its cron against the tick, import them by package name.
+
 ## Architecture rules (AGENTS.md)
 
 - **PACT**: `contracts/pacts/vercel-integration.pact.json` (exchange,
@@ -238,7 +248,9 @@ shortfall does not establish current replication or backup health.
 
 Tested end to end through the real connect page with a scripted browser and a
 pact-driven Vercel fake; the in-memory `SecretsPort` stands in for the store.
-Not yet run against live Vercel. `hobo cd plan` places CD on its own Yards,
+Not yet run against live Vercel. The Vitest config loads the repository's
+SQLite provider setup through `repoPath` from
+[`@hobo/repo-root`](../../tools/repo-root). `hobo cd plan` places CD on its own Yards,
 whatever this machine has registered:
 
 - `cd-api` and `cd-tick` go on CD's Vercel Yard (`packages/internal/providers/cd/vercel`).

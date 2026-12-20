@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import type { OwnerStore } from "@hobo/ci";
 import {
 	AutoscalingRunnerSetSchema,
@@ -9,6 +8,7 @@ import type { KubernetesTlsMaterial } from "@hobo/cloud-kubernetes";
 import { createHoboCli } from "@hobo/commands";
 import type { HttpTransport, TransportResponse } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity-core";
+import { repoPath, repoRoot } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
@@ -18,9 +18,7 @@ import {
 	type OwnerStoreSessions,
 } from "../src/owner-store-session.js";
 
-const REPOSITORY_ROOT = fileURLToPath(
-	new URL("../../../packages/..", import.meta.url),
-);
+const REPOSITORY_ROOT = repoRoot(import.meta.url);
 const CWD = "/synthetic/fleet-caches-project";
 const PRIVATE_PROJECT = "synthetic-private-caches-project";
 const TOKEN = "synthetic-arc-kubeconfig-token-0123456789abcdef";
@@ -60,11 +58,9 @@ const pact = z
 	.parse(
 		JSON.parse(
 			readFileSync(
-				fileURLToPath(
-					new URL(
-						"../../../packages/internal/providers/cloud/kubernetes/contracts/provider-kubernetes-arc-runner-sets.pact.json",
-						import.meta.url,
-					),
+				repoPath(
+					import.meta.url,
+					"packages/internal/providers/cloud/kubernetes/contracts/provider-kubernetes-arc-runner-sets.pact.json",
 				),
 				"utf8",
 			),
@@ -155,13 +151,15 @@ function apiserver(override?: (call: Call) => TransportResponse | undefined) {
 					reason: "AlreadyExists",
 					code: 409,
 				});
-			jobs.set(job.metadata.name, {
-				...JSON.parse(request.body ?? "{}"),
-				status: {
-					succeeded: 1,
-					conditions: [{ type: "Complete", status: "True" }],
-				},
-			});
+			jobs.set(
+				job.metadata.name,
+				Object.assign(Object.create(null), JSON.parse(request.body ?? "{}"), {
+					status: {
+						succeeded: 1,
+						conditions: [{ type: "Complete", status: "True" }],
+					},
+				}),
+			);
 			return reply(201, JSON.parse(request.body ?? "{}"));
 		}
 		if (url.pathname === jobsPath && request.method === "GET")

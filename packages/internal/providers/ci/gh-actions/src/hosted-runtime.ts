@@ -29,6 +29,10 @@ import type { MergeQueuePositionSource } from "./merge-queue-order.js";
 import { createOfflineJitJobRecovery } from "./offline-jit-job-recovery.js";
 import type { IdentityVerifier } from "./oidc.js";
 import type { PeerCapacityWitness } from "./peer-capacity.js";
+import {
+	type ReviewedWorkflowQueue,
+	readReviewedWorkflow,
+} from "./reviewed-workflow.js";
 import { TRUNK_RUNNER_LABEL } from "./runner-labels.js";
 import { adoptRunnerAssignment } from "./runner-lease-adoption.js";
 
@@ -131,6 +135,7 @@ export type HostedRelayTickTiming = Readonly<{
 }>;
 
 export function createHostedRelayRuntime(options: {
+	enqueueReviewedWorkflow?: ReviewedWorkflowQueue | undefined;
 	store: HostedInboxStore;
 	github: GithubTransport;
 	identity: IdentityVerifier;
@@ -200,8 +205,24 @@ export function createHostedRelayRuntime(options: {
 	const inboxDrainBase = (): InboxDrainOptions => {
 		const shared = {
 			store: options.store,
-			processWebhook: async (rawBody: Buffer, event: string) =>
-				(await relay()).processWebhook(rawBody, event),
+			processWebhook: async (
+				rawBody: Buffer,
+				event: string,
+				deliveryId: string,
+			) => {
+				const result = await (await relay()).processWebhook(rawBody, event);
+				if (event === "workflow_run" && options.enqueueReviewedWorkflow) {
+					const delivery = readReviewedWorkflow(rawBody, deliveryId);
+					if (delivery) {
+						try {
+							await options.enqueueReviewedWorkflow(delivery);
+						} catch {
+							throw new Error("Reviewed workflow queue unavailable");
+						}
+					}
+				}
+				return result;
+			},
 			now,
 			onDeliveryEvent: logInboxDelivery,
 		};
@@ -346,10 +367,7 @@ export function createHostedRelayRuntime(options: {
 			)
 		)
 			return false;
-		if (
-			(lease.provider === "vercel" || lease.provider === "hobo-box-worker") &&
-			lease.sandboxName
-		) {
+		if (isolatedSandboxLease(lease)) {
 			const host = options.isolatedHost ?? options.isolatedRecoveryHost;
 			if (
 				host &&

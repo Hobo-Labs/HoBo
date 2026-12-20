@@ -1,24 +1,37 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFile } from "node:child_process";
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { initBareMetalYard, yardConfigPath } from "../src/bare-metal-yard.js";
+import { ensureEmbeddedBroker } from "../src/broker-runtime.js";
 import { createComposedHoboCli } from "../src/cli.js";
 import { createDoctorCommand } from "../src/doctor-command.js";
 
-// A minimal CommandRunInput: `doctor` only reads `emitProgress`, so the rest is
-// present to satisfy the contract shape without exercising it.
 interface TestCommandContext {
 	readonly cwd?: string;
 	readonly projectDir?: string;
 }
 
-function runInput(emit: (m: string) => void, context: TestCommandContext = {}) {
+function runInput(
+	emit: (m: string) => void,
+	context: TestCommandContext = {},
+	home?: string,
+) {
 	return {
 		// SAFETY: assertion required at this I/O or test boundary.
 		context: context as never,
 		// SAFETY: assertion required at this I/O or test boundary.
-		flags: {} as never,
+		flags: { home } as never,
 		// SAFETY: assertion required at this I/O or test boundary.
 		args: [] as readonly string[],
 		verb: "doctor",
@@ -29,11 +42,113 @@ function runInput(emit: (m: string) => void, context: TestCommandContext = {}) {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("createDoctorCommand", () => {
+	it("reports automatic first-run setup without creating local state", async () => {
+		const cwd = mkdtempSync(join(tmpdir(), "hobo-doctor-fresh-"));
+		try {
+			const home = join(cwd, "home");
+			const bin = fileURLToPath(
+				new URL("../dist/bin/hobo.js", import.meta.url),
+			);
+			const result = await promisify(execFile)(
+				process.execPath,
+				[bin, "doctor", "--json"],
+				{
+					cwd,
+					env: { PATH: process.env.PATH, HOME: cwd, HOBO_HOME: home },
+					timeout: 120_000,
+				},
+			);
+			expect(JSON.parse(result.stdout)).toMatchObject({
+				ok: true,
+				message: expect.stringContaining("hobo up"),
+				data: {
+					localHosting: {
+						status: "automatic",
+						configPath: yardConfigPath(home),
+						config: null,
+						broker: null,
+						hosts: [{ kind: "local", toolsReady: true }],
+					},
+				},
+			});
+			expect(existsSync(home)).toBe(false);
+		} finally {
+			rmSync(cwd, { recursive: true, force: true });
+		}
+	}, 180_000);
+
+	it("uses the requested home for local runtime, broker and station diagnostics", async () => {
+		const home = mkdtempSync(join(tmpdir(), "hobo-doctor-local-"));
+		try {
+			const { config } = initBareMetalYard({
+				hoboHome: home,
+				defaultPort: 4100,
+			});
+			const { state, pins } = await ensureEmbeddedBroker({ hoboHome: home });
+			const result = await createDoctorCommand({
+				env: { HOBO_HOME: join(home, "other") },
+			}).run(runInput(() => {}, { cwd: home }, home));
+			expect(result.data).toMatchObject({
+				localHosting: {
+					status: "ready",
+					config,
+					componentHost: "local",
+					broker: state,
+				},
+				station: { present: true, stationId: pins.stationId },
+			});
+			expect(result.message).toContain("component host local");
+		} finally {
+			rmSync(home, { recursive: true, force: true });
+		}
+	});
+
+	it("identifies an uninstalled component host without installing tools", async () => {
+		const home = mkdtempSync(join(tmpdir(), "hobo-doctor-runtime-"));
+		try {
+			initBareMetalYard({ hoboHome: home, componentHost: "wasm" });
+			const result = await createDoctorCommand({
+				env: { HOBO_HOME: home },
+			}).run(runInput(() => {}, { cwd: home }));
+			expect(result.data).toMatchObject({
+				localHosting: { status: "host_not_ready", componentHost: "wasm" },
+			});
+			expect(result.remediation).toContainEqual(
+				expect.stringContaining("hobo add runtime-wasm"),
+			);
+			expect(existsSync(join(home, "tools"))).toBe(false);
+		} finally {
+			rmSync(home, { recursive: true, force: true });
+		}
+	});
+
+	it("preserves malformed local configuration and keeps its contents out of diagnostics", async () => {
+		const home = mkdtempSync(join(tmpdir(), "hobo-doctor-invalid-"));
+		try {
+			const invalid = "sensitive invalid config";
+			writeFileSync(yardConfigPath(home), invalid);
+			const result = await createDoctorCommand({
+				env: { HOBO_HOME: home },
+			}).run(runInput(() => {}, { cwd: home }));
+			expect(result.data).toMatchObject({
+				localHosting: { status: "invalid_config" },
+				backend: "in-memory",
+			});
+			expect(result.remediation).toContainEqual(
+				expect.stringContaining("yard.json"),
+			);
+			expect(JSON.stringify(result)).not.toContain(invalid);
+			expect(readFileSync(yardConfigPath(home), "utf8")).toBe(invalid);
+		} finally {
+			rmSync(home, { recursive: true, force: true });
+		}
+	});
+
 	it("does not report ambient provider tokens as usable deployment credentials", async () => {
 		const home = mkdtempSync(join(tmpdir(), "hobo-doctor-ambient-"));
 		try {
 			vi.stubEnv("HOBO_HOME", home);
-			vi.stubEnv("HOBO_CREDENTIALS", undefined);
+			vi.stubEnv("HOBO_MCP_HANDSHAKE", undefined);
 			vi.stubEnv("HOBO_OPENSESAME_CHILD", undefined);
 			vi.stubEnv("CLOUDFLARE_API_TOKEN", undefined);
 			vi.stubEnv("VERCEL_TOKEN", "ambient-test-token");

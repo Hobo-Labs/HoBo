@@ -7,6 +7,7 @@ import {
 } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import { isIP } from "node:net";
+import { isDeepStrictEqual } from "node:util";
 import type { FeedRequest, FeedResponse, HealthReport } from "@hobo/cd-core";
 import { FEED_ROUTES } from "@hobo/cd-core/feed";
 import {
@@ -16,6 +17,8 @@ import {
 	parseReadRequest,
 	serviceReason,
 } from "@hobo/cd-core/service";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
+import type { CdOperatorHost } from "./cd-operators.js";
 import { isJsonString } from "./json.js";
 
 export type CdOperatorRequest = Omit<FeedRequest, "body">;
@@ -32,6 +35,7 @@ export type CdListenerAccess =
 export type CdListener = Readonly<{
 	url: string;
 	port: number;
+	reload(input: CdListenerInput): Promise<void>;
 	close(signal?: AbortSignal): Promise<void>;
 }>;
 
@@ -82,7 +86,10 @@ function publicFeed(request: CdOperatorRequest): boolean {
 	return (
 		parsed.ok &&
 		parsed.value.kind === "feed" &&
-		(PUBLIC_FEED_PATHS.has(path) ||
+		((request.method === "POST" &&
+			(request.path === FEED_ROUTES.contentGrant ||
+				request.path === FEED_ROUTES.contentRead)) ||
+			PUBLIC_FEED_PATHS.has(path) ||
 			/^\/v1\/cd\/blobs\/sha256(?::|%3a)[0-9a-f]{1,64}$/iu.test(path))
 	);
 }
@@ -122,6 +129,16 @@ function json(status: number, value: CdHttpStatus): FeedResponse {
 		},
 		body: new TextEncoder().encode(JSON.stringify(value)),
 	};
+}
+
+export function loopbackHostHeader(
+	header: string | undefined,
+	port: number | undefined,
+): boolean {
+	const match = /^(\[::1\]|[^:[\]]+)(?::(\d+))?$/u.exec(header ?? "");
+	if (match === null || port === undefined) return false;
+	const name = match[1] === "[::1]" ? "::1" : (match[1] ?? "");
+	return loopback(name.toLowerCase()) && match[2] === String(port);
 }
 
 export function sanitizedCdHealth(report: HealthReport): HealthReport {
@@ -212,8 +229,11 @@ function closeServer(server: Server): Promise<void> {
 	});
 }
 
-export async function startCdListener(
-	input: Readonly<{
+export type CdListenerInput = Pick<
+	CdOperatorHost,
+	"handleOperatorAction" | "drainOperatorActions"
+> &
+	Readonly<{
 		host: string;
 		port: number;
 		access: CdListenerAccess;
@@ -224,8 +244,8 @@ export async function startCdListener(
 		simulated: boolean;
 		refusals: readonly string[];
 		onRequestError?: (detail: string) => void;
-	}>,
-): Promise<CdListener> {
+	}>;
+function generation(input: CdListenerInput) {
 	const { access, service, api } = input;
 	if (access.kind === "loopback" && !loopback(input.host))
 		throw new Error(
@@ -263,9 +283,22 @@ export async function startCdListener(
 		service.ready() &&
 		input.refusals.length === 0 &&
 		(access.kind === "loopback" || !input.simulated);
+	return { input, access, service, api, abort, ready };
+}
+export async function startCdListener(
+	initial: CdListenerInput,
+): Promise<CdListener> {
+	let current = generation(initial);
+	let changing = false;
 	const handler = (req: IncomingMessage, res: ServerResponse) => {
+		const { input, access, service, api, abort, ready } = current;
 		void (async () => {
 			try {
+				if (changing || abort.signal.aborted)
+					return await sendCdResponse(
+						res,
+						json(503, { ok: false, code: "cd-reloading" }),
+					);
 				const raw = req.url ?? "/";
 				const path = raw.split("?", 1)[0] ?? "/";
 				if (
@@ -276,6 +309,14 @@ export async function startCdListener(
 					return await sendCdResponse(
 						res,
 						json(400, { ok: false, code: "invalid-path" }),
+					);
+				if (
+					access.kind === "loopback" &&
+					!loopbackHostHeader(req.headers.host, req.socket.localPort)
+				)
+					return await sendCdResponse(
+						res,
+						json(421, { ok: false, code: "misdirected-host" }),
 					);
 				if (path === "/healthz")
 					return await sendCdResponse(res, json(200, { ok: true }));
@@ -325,6 +366,25 @@ export async function startCdListener(
 							json(401, { ok: false, code: "unauthorized" }),
 						);
 				}
+				if (input.handleOperatorAction && !agentFeed) {
+					if (
+						(access.kind === "authenticated" && input.simulated) ||
+						abort.signal.aborted
+					)
+						return await sendCdResponse(
+							res,
+							json(503, { ok: false, code: "not-ready" }),
+						);
+					if (
+						(req.headersDistinct.authorization?.length ?? 0) > 1 ||
+						(req.headersDistinct.cookie?.length ?? 0) > 1
+					)
+						return await sendCdResponse(
+							res,
+							json(400, { ok: false, code: "invalid-credentials" }),
+						);
+					if (await input.handleOperatorAction(req, res, path)) return;
+				}
 				const parsed = parseReadRequest({ ...request, body: new Uint8Array() });
 				if (
 					access.kind === "authenticated" &&
@@ -349,10 +409,13 @@ export async function startCdListener(
 				const perRequest = new AbortController();
 				res.on("close", () => perRequest.abort());
 				const signal = AbortSignal.any([abort.signal, perRequest.signal]);
-				const response = await api.handle(
-					{ ...request, body: await readBody(req) },
-					signal,
-				);
+				const body = await readBody(req);
+				if (signal.aborted)
+					return await sendCdResponse(
+						res,
+						json(503, { ok: false, code: "cd-reloading" }),
+					);
+				const response = await api.handle({ ...request, body }, signal);
 				await sendCdResponse(
 					res,
 					access.kind === "authenticated" && agentFeed && response.status >= 500
@@ -376,18 +439,19 @@ export async function startCdListener(
 			}
 		})();
 	};
+	const { access } = current;
 	const server: Server =
 		access.kind === "authenticated"
 			? createHttpsServer(access.tls, handler)
-			: createHttpServer(handler);
+			: createHttpServer(guardLoopbackRequests(handler));
 	let attemptedStart = false;
 	try {
 		await new Promise<void>((resolve, reject) => {
 			const onError = (error: Error) => reject(error);
 			server.once("error", onError);
 			server.listen(
-				input.port,
-				input.host === "localhost" ? "127.0.0.1" : input.host,
+				initial.port,
+				initial.host === "localhost" ? "127.0.0.1" : initial.host,
 				() => {
 					server.removeListener("error", onError);
 					resolve();
@@ -395,31 +459,65 @@ export async function startCdListener(
 			);
 		});
 		attemptedStart = true;
-		await service.start();
+		await current.service.start();
 	} catch (error) {
-		abort.abort();
+		current.abort.abort();
 		const closed = closeServer(server);
 		server.closeAllConnections();
 		if (attemptedStart)
-			await service.drain(AbortSignal.timeout(30_000)).catch(() => {});
+			await current.service.drain(AbortSignal.timeout(30_000)).catch(() => {});
 		await closed.catch(() => {});
 		throw error;
 	}
 	const address = server.address();
 	const port =
-		address !== null && !isJsonString(address) ? address.port : input.port;
-	const urlHost = input.host.includes(":") ? `[${input.host}]` : input.host;
+		address !== null && !isJsonString(address) ? address.port : initial.port;
+	const urlHost = initial.host.includes(":")
+		? `[${initial.host}]`
+		: initial.host;
 	const url = `${access.kind === "authenticated" ? "https" : "http"}://${urlHost}:${port}`;
 	let closing: Promise<void> | undefined;
 	return Object.freeze({
 		url,
 		port,
+		async reload(input: CdListenerInput) {
+			const next = generation(input);
+			if (
+				changing ||
+				closing ||
+				access.kind !== "authenticated" ||
+				next.access.kind !== "authenticated" ||
+				access.publicOrigin !== next.access.publicOrigin ||
+				!isDeepStrictEqual(access.tls, next.access.tls) ||
+				input.issuerKeyId !== initial.issuerKeyId ||
+				input.simulated ||
+				input.refusals.length
+			)
+				throw new Error("Release listener identity or authority changed");
+			changing = true;
+			try {
+				current.abort.abort();
+				await current.input.drainOperatorActions?.();
+				await current.service.drain(AbortSignal.timeout(MAX_DRAIN_WAIT_MS));
+				if (closing) throw new Error("Release listener draining");
+				await next.service.start();
+				current = next;
+			} catch (error) {
+				await next.service
+					.drain(AbortSignal.timeout(MAX_DRAIN_WAIT_MS))
+					.catch(() => {});
+				throw error;
+			} finally {
+				changing = false;
+			}
+		},
 		close(signal?: AbortSignal) {
 			closing ??= (async () => {
-				abort.abort();
+				current.abort.abort();
 				const closed = closeServer(server);
 				try {
-					await service.drain(signal ?? AbortSignal.timeout(30_000));
+					await current.input.drainOperatorActions?.();
+					await current.service.drain(signal ?? AbortSignal.timeout(30_000));
 				} finally {
 					server.closeAllConnections();
 					await closed;

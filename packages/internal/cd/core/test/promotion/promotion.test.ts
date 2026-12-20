@@ -4,6 +4,7 @@ import {
 	HookKind,
 	HookPoint,
 	PromotionState,
+	RolloutStrategy,
 	SetOrigin,
 	VerificationVerdict,
 } from "../../src/_generated/cd_pb.js";
@@ -34,6 +35,78 @@ function withPipeline(h: ReturnType<typeof harness>) {
 }
 
 describe("promotion saga (WP6)", () => {
+	it("refuses missing canary checks, traffic and suite adapters before admitting a release", async () => {
+		const h = harness({
+			traffic: {
+				async offerings() {
+					return [];
+				},
+			},
+		});
+		h.freight.add("f1");
+		h.pipelines.makeAvailable("shop", "prod", "f1");
+		for (const [index, fields] of [
+			{ strategy: RolloutStrategy.CANARY },
+			{
+				strategy: RolloutStrategy.CANARY,
+				verification: {
+					probes: [
+						{
+							name: "probe",
+							urlRef: "https://example.com",
+							intervalMs: 60000n,
+						},
+					],
+				},
+			},
+			{
+				strategy: RolloutStrategy.ALL_AT_ONCE,
+				verification: { suites: [{ suite: "unconfigured" }] },
+			},
+		].entries()) {
+			h.pipelines.define("shop", [
+				pipelineNode("prod", { campIds: ["prod-1"], ...fields }),
+			]);
+			const result = await h.service.promote(
+				{
+					pipeline: "shop",
+					node: "prod",
+					freightId: fid("f1"),
+					targets: [camp("prod-1")],
+					idempotencyKey: String(index),
+				},
+				h.ctx(),
+			);
+			expect(!result.ok && result.reasons[0]?.code).toBe(
+				index === 1
+					? "progressive-unsupported"
+					: PROMOTION_REASON.verificationFailed,
+			);
+		}
+		expect(h.resolver.calls).toHaveLength(0);
+		expect(h.store.events(CD_EVENTS.EnvPromoteRequested)).toHaveLength(0);
+	});
+	it("restricts a lineage exemption to its approved Camp", async () => {
+		const h = harness();
+		withPipeline(h);
+		h.freight.add("f1");
+		h.pipelines.makeAvailable("shop", "prod", "f1");
+		const available = h.pipelines.available.bind(h.pipelines);
+		h.pipelines.available = async (input) =>
+			(await available(input)).map((item) => ({ ...item, via: ["approval"] }));
+		const result = await h.service.promote(
+			{
+				pipeline: "shop",
+				node: "prod",
+				freightId: fid("f1"),
+				targets: [camp("prod-2")],
+				idempotencyKey: "other-camp",
+			},
+			h.ctx(),
+		);
+		expect(!result.ok && result.reasons[0]?.code).toBe(LINEAGE_UNSATISFIED);
+	});
+
 	it("persists the requested up mode, passes it to resolution, and rejects reuse with another mode", async () => {
 		const h = harness();
 		h.freight.add("f1");
@@ -459,6 +532,29 @@ describe("promotion saga (WP6)", () => {
 		expect((await h.desired.current(camp("staging-1")))?.freightId).toBe("f0");
 	});
 
+	it("records an authorized denial without applying the proposal, including after replay", async () => {
+		const h = harness();
+		h.freight.add("f1");
+		const proposed = await h.service.promote(
+			{
+				freightId: fid("f1"),
+				targets: [camp("dev-1")],
+				idempotencyKey: "deny",
+			},
+			h.ctx(AGENT),
+		);
+		if (!proposed.ok) throw new Error("expected proposal");
+		const id = pid(proposed.value.promotionId);
+		expect((await h.service.reject?.(id, "stop", h.ctx(AGENT)))?.ok).toBe(
+			false,
+		);
+		const result = await h
+			.restart()
+			.reject?.(id, "failed smoke check", h.ctx(APPROVER));
+		expect(result?.ok && result.value.state).toBe(PromotionState.REJECTED);
+		expect((await h.restart().approve(id, h.ctx(APPROVER))).ok).toBe(false);
+		expect(h.desired.applied).toHaveLength(0);
+	});
 	it("an agent principal gets a proposal only; a human approval applies it", async () => {
 		const h = harness();
 		h.freight.add("f1");
@@ -871,4 +967,36 @@ describe("promotion saga (WP6)", () => {
 		).toEqual(["1"]);
 		expect(await h.service.list({ limit: 1 })).toHaveLength(1);
 	});
+});
+
+it("requires an explicit authorization result for both approval and rejection", async () => {
+	const h = harness();
+	h.freight.add("f1");
+	const proposed = await h.service.promote(
+		{
+			freightId: fid("f1"),
+			targets: [camp("dev-1")],
+			idempotencyKey: "decision",
+		},
+		h.ctx(AGENT),
+	);
+	if (!proposed.ok) throw new Error("Expected proposal");
+	const id = pid(proposed.value.promotionId);
+	for (const result of [
+		{ ok: "false", value: { proposalOnly: false } },
+		{ ok: true, value: {} },
+	]) {
+		Object.defineProperty(h.authorizer, "authorize", {
+			value: async () => result,
+			configurable: true,
+		});
+		expect((await h.service.approve(id, h.ctx(APPROVER))).ok).toBe(false);
+		expect((await h.service.reject?.(id, "stop", h.ctx(APPROVER)))?.ok).toBe(
+			false,
+		);
+	}
+	expect((await h.service.get(id))?.state).toBe(
+		PromotionState.AWAITING_APPROVAL,
+	);
+	expect(h.desired.applied).toHaveLength(0);
 });

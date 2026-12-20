@@ -8,6 +8,22 @@ Shared by:
 - MCP control tools
 - `@hobo/ui-control-api` (local HTTP + SSE for Station management)
 
+## Connection journal
+
+Connection commands write `HOBO_HOME/connections/events.jsonl` through
+`ctx.updateConnections(tenant, command)`. It reads the journal, runs the
+command on the folded connections and appends only the lines the command
+added. The append takes `events.jsonl.lock` and commits only while the
+journal still has the length it read; otherwise the command runs again on a
+fresh read, so a rotation that read before a concurrent revoke is refused
+instead of overwriting it. A lock whose holder has exited is taken over. A
+lock held by a live process for longer than a second fails the command with
+`connection-store-busy`, and a journal that kept changing across eight
+attempts fails it with `connection-store-conflict`. The
+`verify-lifecycle-monotonic` skill and `test/connection-store.model.test.ts`
+check that a revoke is never lost and that no stale line regresses a
+connection.
+
 ## Reattach a controller after host loss
 
 Use `createControlRecovery(store, tenant, controller, authorize)` with one independently durable event journal. It must support atomic append and queue effects, expected revisions, monotonic bigint fences and stream heads. Keep its partition independent of the controller host. Never run replacements against separate copies of a partition. A checkpoint alone cannot recreate a lost journal.
@@ -127,7 +143,25 @@ principal from the owner session. The callback must check the entire decision
 against an unexpired approval held outside the host. Never accept a caller's
 digest as authorization. Show `review(scope, "enroll", requirements, sample)`
 to that owner and submit the same snapshot to `change` after approval.
-Send heartbeats over the authenticated outbound channel every 15 seconds.
+Call `controller.endpoint(credentials, identify)` on the controller.
+Bind that returned HTTPS server only to the approved management network
+and close it during teardown. Both sides need a CA bundle, certificate and
+private key in memory from their own secret provider. Use different
+certificates. Resolve the client certificate to a current host, tenant and
+principal from an authorized registry on every request. Reject revoked
+identities. This endpoint accepts only TLS 1.3 with a trusted peer and a
+bounded Protobuf HostLease, and has no workload command or shell channel.
+
+On the host, await
+`HostController.maintainHeartbeat(credentials, controllerOrigin, lease, stop.signal)`
+with an operator-configured HTTPS origin and an AbortController named `stop`.
+It contacts the controller immediately, then every 15 seconds after success.
+On transport failure it doubles the retry delay from one second up to 15
+seconds. Only one request is in flight. Refusal and expiry end the loop and
+require fresh approval. Call `stop.abort()` on shutdown to cancel the active
+request or timer. This agent never starts or stops the workload. For an
+external scheduler use the single-request `HostController.sendHeartbeat`. Close the controller server
+and retire managed client credentials when the owner revokes access.
 A lease is a generation marker, never a bearer credential. No inbound listener
 is necessary. The controller marks automation unavailable after 30 seconds
 of silence. Reconnect with a fresh approval before the five-minute lease
@@ -135,15 +169,46 @@ expires. Review and approve `revoke` to retire the managed session. Revocation
 retains a durable tombstone to fence older generations. No installer, firewall
 mutation, data deletion or workload stop runs here.
 
+Build management, then from the workspace root run
+`node --import ./test/setup/install-sqlite-provider.ts packages/internal/core/management/model/check-host-channel.mts`
+with OpenSSL 3 and Z3 installed. This manual drill issues ephemeral credentials
+in memory, binds only to loopback, checks three incorrect identities, a trust
+failure, a controller disconnect, reconnection and revocation. It closes the
+server and in-memory database. The host proof requires a reachable example,
+ten unsatisfiable violations and twenty-five distinct mutations with counterexamples.
+The solver assumes authenticated identity and correct digest comparison.
+The loopback test checks the actual TLS integration separately.
+
 The generated operations CUE parser checks host samples and lease fields.
 Protobuf carries the persisted lease. Replaying an identical approved change
 returns the same generation while a new decision checks the current revision
 under a SQLite write lock. Run `z3 model/host-lease.smt2` for one satisfiable
-witness and four unsatisfiable violations of generation fencing, heartbeat,
-approval and replay rules over integers. The model assumes trusted identity
+witness and ten unsatisfiable violations of generation fencing, heartbeat,
+approval, retry and replay rules over integers. The model assumes trusted identity
 and digest comparison. The database restart test exercises the actual code.
 The Station HTTP Pact is unchanged. Managed remote host support requires a
 verified owner channel and a live removal drill.
+
+Approval creates an enrolled, disconnected session. The agent must prove
+the tenant, host and principal and send a valid heartbeat before automation
+is available. Reconnecting clears any prior heartbeat. The observable
+last-seen value remains absent until contact. A sample before issuance,
+after expiry, or earlier than the previously accepted heartbeat is refused.
+The loopback drill also stops the host agent during contact and confirms that a revoked lease cannot restart it.
+
+The authorization callback must return the boolean `true` synchronously.
+A Promise cannot grant authority. The controller stores observed expiry
+in the matching lease row before processing a replay. Expiry clears the
+last contact and prevents an earlier wall clock or a controller restart
+from restoring that generation. A new owner-approved generation can
+connect. The same database schema retains this state across restarts.
+
+A rejected certificate, invalid request or stale lease grants no contact.
+An unavailable database returns HTTP 503 and the host backs off within
+the lease. The channel drill uses two independent connections to exercise
+the blocked writer and retry, then removes the private database. The clock
+model assumes durable SQLite writes and represents only literal approval
+as 1. Other authority values deny access.
 
 ## Project health and incident history
 
@@ -238,3 +303,7 @@ results at one time require a new reading. A Yard resource must have a
 provisioned lifecycle. A delayed or unsigned notice cannot supersede a
 newer signed one. Cursor resume returns only new request samples and the
 current delivery state for alerts in the retained window.
+
+## Ordering
+
+Incident probes and advisories compare their observation times as instants.

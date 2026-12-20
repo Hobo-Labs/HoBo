@@ -99,6 +99,7 @@ import {
 } from "@hobo/fleet-core";
 import { mintDpopProof } from "@hobo/fleet-core/keys";
 import { createTestAuthority } from "@hobo/fleet-core/testing";
+import { repoPath, repoRoot } from "@hobo/repo-root";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { agentRealizer } from "../src/cd-agent.js";
 import {
@@ -123,10 +124,10 @@ import {
 import { slow } from "./support/slow.js";
 
 const PACKAGE = join(import.meta.dirname, "..");
-const REPO = join(PACKAGE, "..", "..");
+const REPO = repoRoot(import.meta.url);
 const BIN = join(PACKAGE, "dist", "bin", "hobo.js");
-const MODULE = join(
-	REPO,
+const MODULE = repoPath(
+	import.meta.url,
 	"packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts",
 );
 const AGENT_STOP_BACKSTOP_MS = slow(60_000);
@@ -412,8 +413,11 @@ function runAgentFor(
 		child.on("close", () => {
 			clearTimeout(timer);
 			try {
-				// SAFETY: --json prints one envelope; the fields read here are its own.
-				resolve({ ...(JSON.parse(stdout) as Envelope), exitedEarly });
+				resolve(
+					Object.assign(Object.create(null), JSON.parse(stdout), {
+						exitedEarly,
+					}),
+				);
 			} catch {
 				reject(new Error(`no JSON envelope: ${stdout}\n${stderr}`));
 			}

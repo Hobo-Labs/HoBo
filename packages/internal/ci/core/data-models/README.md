@@ -9,6 +9,13 @@ position orders a catch-up read and is not part of the stored event. A page
 holds exactly the account's events; its `more` and `truncated` say when the
 page was full and the account has events after it, or older than it.
 
+`Configuration` holds accounts and repository connections and never a
+credential. Its definitions are closed, so a field they do not declare (a
+`token` on an account, a `privateKey` on a connection, a `webhookSecret` beside
+them) is refused, and an offer's `sourceUrl` carries no userinfo. The
+`configuration-*credential` fixtures under `fixtures/invalid` pin each case.
+Credentials come from the owner's secret store.
+
 Lease prices, runner labels and free-allocation validity are pinned when capacity
 is reserved. Recovery of an uncertain relay lease uses the runner label observed
 on its GitHub host job. When that evidence is unavailable the label stays unknown.
@@ -22,6 +29,12 @@ that request so active and reserved memory survives worker restarts. For a job
 without an explicit memory request, the worker applies its configured job-name
 classification and reservation limits. If an admitted lease lacks a valid memory
 reservation, the worker blocks new memory admission until the commitment is known.
+
+A `ControlCredential` may carry `sessionsIssuedBeforeMs`, the account's
+revocation epoch in Unix milliseconds. Every owner sign-in, refresh token and
+account credential the relay issued for that account before the epoch is
+refused. A sign-out-everywhere action only raises it; `ci.cue` keeps it a
+non-negative safe integer.
 
 
 `policy.proto` defines SDK-authored desired policy separately from the runtime

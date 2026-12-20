@@ -51,6 +51,12 @@ package hobo
 	expiresAt:          string & !=""
 }
 
+#IdentityRevokedEventData: {
+	identityId: string & !=""
+	subject:    =~"^spiffe://yard/"
+	reason:     string & !=""
+}
+
 #IdentityServiceEvidence: {
 	issue:         string & !=""
 	summary:       string & !=""
@@ -96,7 +102,7 @@ package hobo
 }
 
 #ProviderStsExchangeRequest: {
-	oidcToken: =~"^hobo-oidc\\."
+	oidcToken: =~"^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$"
 	audience:  string & !=""
 	subject:   =~"^spiffe://yard/"
 	scope:     #TokenScope

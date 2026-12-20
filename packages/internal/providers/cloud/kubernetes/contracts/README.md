@@ -1,7 +1,7 @@
 # Contracts
 
-One boundary crosses out of this package: the Kubernetes apiserver. Two pact
-files describe the two surfaces this package calls on it.
+One boundary crosses out of this package: the Kubernetes apiserver. Three pact
+files describe the surfaces this package calls on it.
 
 ## `provider-kubernetes-apiserver.pact.json`
 
@@ -39,16 +39,58 @@ the review.
 | namespace DELETE | Answers `Terminating`, so the outcome is `deleting`, not `deleted` |
 | namespace NotFound | The only evidence that turns `deleting` into `deleted` |
 
+## `provider-kubernetes-resolvers.pact.json`
+
+The calls the resource resolvers make: a Deployment in the order a reconcile,
+an update and a delete make them, the first reconcile of a Service, a Job, a
+CronJob and a PersistentVolumeClaim, and a Secret through create, adoption,
+rotation, a type the request did not ask for, and delete. `test/resolvers.test.ts` drives
+the Deployment and Secret resolvers through `pactBackedTransport` with a lifecycle
+(absent, then present after the create, absent again after the delete). Each
+test asserts that every request matched a recorded interaction, with its
+recorded headers and body, and counts creates, so reconciling twice is shown to
+create once. The responses were written by hand from the Kubernetes API
+reference for `v1`, `apps/v1` and `batch/v1` objects and `Status` failures,
+with manifests the apiserver would accept (a Job with a pod template, a CronJob
+with a schedule, a PersistentVolumeClaim with an access mode and a storage
+request). The Secret interactions carry synthetic fixture material, base64 of
+the UTF-8 bytes, so a latin1 encoding fails the body match. The refusal, credential and
+transport-guard cases still use an in-test fake: they assert what the resolver
+refuses before or instead of an apiserver answer, which a pact does not record.
+
+| Interaction | What it pins |
+|---|---|
+| read a Deployment that is not there | A 404 `Status` reads as absent, so the resolver creates |
+| create the Deployment the request authored | `POST` of the manifest built from the request: `apps/v1`, the name and namespace the request owns, its spec |
+| read the Deployment it created | A second reconcile adopts it and sends no second create |
+| merge-patch a changed Deployment spec | `PATCH` with `application/merge-patch+json` carrying only the spec |
+| delete the Deployment | A 200 `Status` of `Success` |
+| delete a Deployment that is already gone | A 404 is success for a delete |
+| read a Secret that is not there, then create it from the host's custody | `POST` of `v1` `Secret`, type `Opaque`, `data` holding exactly the encoded keys the custody returned |
+| read the Secret it created | Matching `data` adopts it with no patch; outputs name the keys and never a value |
+| merge-patch a rotated Secret's data | `PATCH` with `application/merge-patch+json` carrying the whole `data` map, so a dropped key is removed |
+| read a Secret whose type is not the one requested | The resolver reports the immutable `type` as drift and sends nothing |
+| delete the Secret, and delete one that is already gone | A 200 `Status` of `Success`, and a 404 that is success for a delete |
+| read a Job created from an earlier pod template, and a PersistentVolumeClaim bound at a smaller size | A spec fixed at creation that differs from the request is reported as drift and adopted; nothing is patched |
+| read, then create, a Service, a Job, a CronJob and a PersistentVolumeClaim | Each kind goes to its own API root (`/api/v1` or `/apis/batch/v1`), and a Service publishes its in-cluster DNS name |
+
 ## `provider-kubernetes-arc-runner-sets.pact.json`
 
 The contract for the Actions Runner Controller and batch surfaces
-`createArcRunnerSetClient` calls on behalf of `hobo ci fleet caches`.
-`test/arc-runner-sets.contract.test.ts` replays every interaction through the
-real client and guarded transport, asserting the emitted method, path, query,
-headers and whole body; `apps/cli/test/ci-fleet-caches.test.ts` asserts the
-verb sends exactly the pact's patch and Job bodies. The responses were written
-by hand from the Kubernetes API reference (`AutoscalingRunnerSet` from ARC's
-`actions.github.com/v1alpha1` CRD, `Job` from `batch/v1`, `Status` failures).
+`createArcRunnerSetClient` calls on behalf of `hobo ci fleet caches`. It is
+hand-authored: the responses were written from the Kubernetes API reference
+(`AutoscalingRunnerSet` from ARC's `actions.github.com/v1alpha1` CRD, `Job`
+from `batch/v1`, `Status` failures). No provider has verified this pact.
+`test/arc-runner-sets.contract.test.ts` drives the real client and guarded
+transport through `pactBackedTransport`, requires every request to match a
+recorded interaction (path and query, `Accept`, `Content-Type` and bearer
+token, body) with no fidelity violation, and asserts the whole body sent.
+Interactions on one path differ by what was sent: the stale `resourceVersion`
+is the conflicting patch, a read-only service account's token is the
+forbidden one, and a lifecycle answers the second create of the same Job with
+`AlreadyExists`. An unrecorded token or patch body is reported as a fidelity
+violation. `apps/cli/test/ci-fleet-caches.test.ts` asserts the verb sends
+exactly the pact's patch and Job bodies.
 
 | Interaction | What it pins |
 |---|---|
@@ -56,8 +98,8 @@ by hand from the Kubernetes API reference (`AutoscalingRunnerSet` from ARC's
 | read one runner scale set | `GET …/autoscalingrunnersets/<name>` with the runner template the patch is computed from |
 | NotFound for a scale set | A 404 reads as absent, not as a failure to retry |
 | JSON-patch the node caches | `PATCH` with `application/json-patch+json`: a `resourceVersion` `test`, then the hostPath volumes, the `hobo-cache-owner` init container, the runner's mounts and env |
-| resourceVersion test no longer holds | A 422 means the object moved under the patch: `PROVISIONING_CONFLICT`, run again |
-| not authorized | A 403 maps to `PROVIDER_AUTH_FAILED` |
+| resourceVersion test no longer holds | A patch testing a stale `resourceVersion` answers 422: the object moved under the patch, so `PROVISIONING_CONFLICT`, run again |
+| not authorized | A read-only service account's patch answers 403, which maps to `PROVIDER_AUTH_FAILED` |
 | create the store prewarm Job | `POST …/jobs` with the whole Job, labelled with its scale set and commit |
 | AlreadyExists on that create | A 409 means this commit's prewarm already ran or is running |
 | prewarm Jobs by label | `GET …/jobs?labelSelector=hobo.ci/store-prewarm=<scale set>`; `--status` reads the newest one's conditions |

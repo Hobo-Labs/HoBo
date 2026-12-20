@@ -12,6 +12,7 @@ import {
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { repoPath, repoRoot } from "@hobo/repo-root";
 
 import { logBrowserWitReleaseEnvironment } from "../../../scripts/lib/browser-wit-componentize-diagnostics.mts";
 import {
@@ -39,8 +40,8 @@ import {
 } from "../src/lib/examples/runtime-manifest.js";
 
 const SITE_ROOT = fileURLToPath(new URL("..", import.meta.url));
-const REPO_ROOT = path.resolve(SITE_ROOT, "..", "..");
-const WIT_DIR = path.join(REPO_ROOT, "examples", "browser-runtime", "wit");
+const REPO_ROOT = repoRoot(import.meta.url);
+const WIT_DIR = repoPath(import.meta.url, "examples/browser-runtime/wit");
 const OUTPUT_ROOT = path.join(SITE_ROOT, "public", "examples", "runtime");
 const WIT_WORLD = "hobo:try/browser-station@0.1.0" as const;
 
@@ -88,7 +89,7 @@ interface EsbuildModule {
 export async function buildBrowserWitRuntime(
 	outputRoot = OUTPUT_ROOT,
 ): Promise<{ readonly outputRoot: string; readonly componentDigest: string }> {
-	const catalog = await loadExamplesCatalog(REPO_ROOT);
+	const catalog = await loadExamplesCatalog(REPO_ROOT, "directory");
 	if (catalog.length === 0) {
 		throw new Error("No try-site examples found for the browser WIT runtime");
 	}

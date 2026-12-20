@@ -144,6 +144,20 @@ describe("parseResolveRequest", () => {
 		expect(left).toEqual(right);
 	});
 
+	it("keeps property keys named like Object.prototype members as data", () => {
+		const parsed = parseResolveRequest(
+			requestInput({
+				desired: JSON.parse('{"__proto__":{"tier":"gold"},"constructor":"pg"}'),
+			}),
+		);
+
+		expect(Object.getPrototypeOf(parsed.desired)).toBe(Object.prototype);
+		expect(Object.entries(parsed.desired)).toEqual([
+			["__proto__", { tier: "gold" }],
+			["constructor", "pg"],
+		]);
+	});
+
 	it("keeps an optional observed bag absent rather than undefined", () => {
 		const parsed: ResolveRequest = parseResolveRequest(requestInput());
 
@@ -161,7 +175,7 @@ describe("parseResolveRequest", () => {
 	it.each([
 		["secretref://vault/hobo/prod/vercel-token", "a vault path naming a token"],
 		["aws-secretsmanager://prod/hobo/vercel", "an aws locator"],
-		["env://HOBO_VERCEL_TOKEN", "an env locator"],
+		["owner://HOBO_VERCEL_TOKEN", "an owner store entry"],
 		["file://var/run/secrets/hobo/vercel", "a mounted-file locator"],
 	])("accepts the locator %s (%s)", (credentialRef) => {
 		expect(

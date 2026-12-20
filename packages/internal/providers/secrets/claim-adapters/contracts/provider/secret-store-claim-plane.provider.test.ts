@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { type ClaimBundle, createOneTimeActionStore } from "@hobo/claims";
+import type { ClaimBundle } from "@hobo/claims";
 import {
 	checkPactInventory,
 	loadPactDirectory,
@@ -10,16 +10,16 @@ import {
 } from "@hobo/testing-contract-harness";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-	claimScopeFor,
 	provisionSelfHostedInfisical,
 	relayStoreLayout,
 	verifySelfHostedInfisicalClaim,
 } from "../../src/index.js";
-import { RELAY_GITHUB_SUBJECT } from "../../test/support/github-subject.js";
 import {
 	type StubInfisical,
 	startStubInfisical,
-} from "../../test/support/stub-infisical.js";
+} from "../../src/testing/stub-infisical.js";
+import { RELAY_GITHUB_SUBJECT } from "../../test/support/github-subject.js";
+import { ownedCustody } from "../../test/support/owned-custody.js";
 
 const contractsDir = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -41,11 +41,10 @@ afterAll(async () => {
  * records, against a local Infisical stand-in. Nothing reaches Infisical.
  */
 function provider() {
-	const store = createOneTimeActionStore({
+	const { store, owner } = ownedCustody({
 		seal: (value) => Buffer.from(value).toString("base64"),
 		open: (value) => Buffer.from(value, "base64").toString("utf8"),
 	});
-	const scope = claimScopeFor("ci-vercel", {});
 	let bundle: ClaimBundle | undefined;
 	return {
 		name: "HoboSecretStoreClaim",
@@ -64,7 +63,7 @@ function provider() {
 					}),
 					deploymentRef: "ci-vercel",
 					store,
-					scope,
+					owner,
 					now: NOW,
 					generatePassword: () => PASSWORD,
 					allowLoopback: true,
@@ -88,7 +87,7 @@ function provider() {
 				const redeem = () =>
 					store.redeem({
 						id: current.oneTimeActionRef ?? "",
-						...scope,
+						principal: owner,
 						audience: current.providerId,
 						now: NOW.getTime() + 1000,
 					});
@@ -103,7 +102,7 @@ function provider() {
 				const result = await verifySelfHostedInfisicalClaim({
 					item: current,
 					store,
-					scope,
+					owner,
 					nowMs: NOW.getTime() + 60_000,
 				});
 				return {

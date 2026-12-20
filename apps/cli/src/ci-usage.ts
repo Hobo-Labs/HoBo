@@ -10,6 +10,7 @@ import {
 	parseInsightWebhook,
 } from "@hobo/ci-gh-actions";
 import { usageReport } from "@hobo/ci-gh-actions/runner-usage";
+import { type SecretSource, secretOption } from "@hobo/cli-shell";
 import type { CommandResult } from "@hobo/commands";
 import { z } from "zod";
 import {
@@ -20,6 +21,7 @@ import {
 	type RelayReadTarget,
 	readRelayApi,
 	relayReplyInvalid,
+	relayTokenSource,
 	selectRelay,
 	stopping,
 } from "./ci-activity.js";
@@ -78,7 +80,13 @@ const GithubJob = z.looseObject({
 });
 
 const RunsPage = z.looseObject({ workflow_runs: z.array(GithubRun) });
-const JobsPage = z.looseObject({ jobs: z.array(GithubJob) });
+const JobsPage = z.looseObject({
+	total_count: z.number().int().nonnegative().optional(),
+	jobs: z.array(GithubJob),
+});
+const JOBS_PER_PAGE = 100;
+const MAX_JOB_PAGES = 10;
+const MAX_RUN_ATTEMPTS = 50;
 
 export type GithubHistory = Readonly<{
 	repository: string;
@@ -109,6 +117,33 @@ function earlierAttempt(
 	};
 }
 
+async function attemptJobs(
+	api: (path: string) => Promise<string>,
+	path: string,
+): Promise<z.infer<typeof GithubJob>[]> {
+	const jobs: z.infer<typeof GithubJob>[] = [];
+	for (let page = 1; page <= MAX_JOB_PAGES; page++) {
+		const response = JobsPage.parse(
+			JSON.parse(await api(page === 1 ? path : `${path}&page=${page}`)),
+		);
+		jobs.push(...response.jobs);
+		const total = response.total_count;
+		if (total !== undefined && jobs.length > total)
+			throw new Error("GitHub returned an inconsistent job count");
+		if (
+			(total !== undefined && jobs.length === total) ||
+			response.jobs.length < JOBS_PER_PAGE
+		) {
+			if (total !== undefined && jobs.length < total)
+				throw new Error("GitHub returned an incomplete job list");
+			return jobs;
+		}
+	}
+	throw new Error(
+		`A run attempt has more than ${JOBS_PER_PAGE * MAX_JOB_PAGES} jobs.`,
+	);
+}
+
 export async function readGithubHistory(
 	input: Readonly<{
 		repository: string;
@@ -128,14 +163,15 @@ export async function readGithubHistory(
 		const created = Date.parse(run.run_started_at ?? run.created_at);
 		if (Number.isNaN(created) || created < input.sinceMs) continue;
 		const latest = run.run_attempt ?? 1;
-		for (const attempt of latest > 1 ? [latest, latest - 1] : [latest]) {
-			const jobs = JobsPage.parse(
-				JSON.parse(
-					await api(
-						`${repo}/actions/runs/${run.id}/attempts/${attempt}/jobs?per_page=100`,
-					),
-				),
-			).jobs;
+		if (latest > MAX_RUN_ATTEMPTS)
+			throw new Error(
+				`A run has more than ${MAX_RUN_ATTEMPTS} attempts to read.`,
+			);
+		for (let attempt = latest; attempt >= 1; attempt--) {
+			const jobs = await attemptJobs(
+				api,
+				`${repo}/actions/runs/${run.id}/attempts/${attempt}/jobs?per_page=${JOBS_PER_PAGE}`,
+			);
 			const described =
 				attempt === latest ? run : earlierAttempt(run, attempt, jobs);
 			const runFact = parseInsightWebhook(
@@ -242,8 +278,10 @@ const totals = {
 	relaySavedUsd: z.number(),
 };
 
+export const relaySinceMs = z.number().int().min(0).max(8_640_000_000_000_000);
+
 export const UsageReportJson = z.object({
-	sinceMs: z.number(),
+	sinceMs: relaySinceMs,
 	runs: count,
 	...totals,
 	rate: z.object({
@@ -346,7 +384,7 @@ export async function readRelayReport<T>(
 export type InsightArgs = Readonly<{
 	source: "relay" | "github";
 	relay: string | undefined;
-	tokenFile: string | undefined;
+	tokenFile: SecretSource | undefined;
 	repo: string | undefined;
 	sinceMs: number;
 	runs: number;
@@ -373,7 +411,7 @@ export function parseInsightArgs(
 			options: {
 				source: { type: "string" },
 				relay: { type: "string" },
-				"token-file": { type: "string" },
+				"token-file": secretOption(),
 				repo: { type: "string" },
 				since: { type: "string" },
 				runs: { type: "string" },
@@ -409,7 +447,10 @@ export function parseInsightArgs(
 	return {
 		source,
 		relay: values.relay,
-		tokenFile: values["token-file"],
+		tokenFile:
+			values["token-file"] === undefined
+				? undefined
+				: relayTokenSource(values["token-file"], "--token-file"),
 		repo: values.repo,
 		sinceMs,
 		runs,

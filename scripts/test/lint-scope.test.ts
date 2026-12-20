@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { matchesGlob, resolve } from "node:path";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, matchesGlob, resolve } from "node:path";
 import { describe, it } from "node:test";
 
 import oxlintConfig from "../../oxlint.config.ts";
-import { biomeEngine, slopEngine } from "../lib/lint-engines.mts";
+import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
+import {
+	biomeBinary,
+	biomeEngine,
+	oxlintCommand,
+	slopEngine,
+} from "../lib/lint-engines.mts";
 import {
 	isLinted,
 	NOT_LINTED_DIRECTORIES,
@@ -18,6 +25,7 @@ const root = resolve(import.meta.dirname, "../..");
 const tracked = execFileSync("git", ["ls-files"], {
 	cwd: root,
 	encoding: "utf8",
+	maxBuffer: GIT_OUTPUT_MAX_BUFFER,
 })
 	.split("\n")
 	.filter((file) => file !== "");
@@ -55,7 +63,7 @@ describe("lint scope", () => {
 
 	it("gives Oxlint the same exclusions as the lint lane", () => {
 		assert.deepEqual(oxlintConfig.ignorePatterns, NOT_LINTED_GLOBS);
-		for (const file of tracked.filter(slopEngine("oxlint", []).selects))
+		for (const file of tracked.filter(slopEngine(["oxlint"], []).selects))
 			assert.equal(
 				isLinted(file),
 				!NOT_LINTED_GLOBS.some((glob) => matchesGlob(file, glob)),
@@ -92,6 +100,40 @@ describe("lint scope", () => {
 			assert.equal(isLinted(file), true, file);
 	});
 
+	it("runs the platform Biome binary without the Node launcher", () => {
+		const binary = biomeBinary(root);
+		assert.match(binary, /@biomejs\/cli-[^/]+\/biome(?:\.exe)?$/u);
+		assert.equal(biomeEngine(root, ["biome.json"]).command([])[0], binary);
+		assert.equal(
+			biomeBinary(root, "plan9", "mips"),
+			`${root}/node_modules/.bin/biome`,
+		);
+		const empty = mkdtempSync(join(tmpdir(), "lint-biome-binary-"));
+		try {
+			assert.equal(
+				biomeBinary(empty, "linux", "x64"),
+				join(empty, "node_modules", ".bin", "biome"),
+			);
+		} finally {
+			rmSync(empty, { recursive: true, force: true });
+		}
+	});
+
+	it("starts Oxlint with this Node binary unless the package is missing", () => {
+		assert.deepEqual(oxlintCommand(root), [
+			process.execPath,
+			join(root, "node_modules", "oxlint", "bin", "oxlint"),
+		]);
+		const empty = mkdtempSync(join(tmpdir(), "lint-oxlint-command-"));
+		try {
+			assert.deepEqual(oxlintCommand(empty), [
+				join(empty, "node_modules", ".bin", "oxlint"),
+			]);
+		} finally {
+			rmSync(empty, { recursive: true, force: true });
+		}
+	});
+
 	it("selects for each engine exactly the files Biome processes", () => {
 		const sample = [
 			"oxlint.config.ts",
@@ -103,7 +145,7 @@ describe("lint scope", () => {
 		].filter((file) => tracked.includes(file));
 		const biome = biomeEngine(root, tracked);
 		const result = spawnSync(
-			`${root}/node_modules/.bin/biome`,
+			biomeBinary(root),
 			[
 				"check",
 				"--verbose",
@@ -121,7 +163,7 @@ describe("lint scope", () => {
 			.filter((file) => file !== "biome.json")
 			.sort();
 		assert.deepEqual(processed, sample.filter(biome.selects).sort());
-		const slop = slopEngine("oxlint", tracked);
+		const slop = slopEngine(["oxlint"], tracked);
 		assert.deepEqual(
 			sample.filter(slop.selects),
 			sample.filter(

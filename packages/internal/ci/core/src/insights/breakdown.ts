@@ -1,4 +1,4 @@
-import { compareText } from "./order.js";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	CI_SIGNAL_IDS,
 	type CiSignalId,
@@ -139,7 +139,7 @@ export function signalBreakdown(
 	const byDimension = (dimension: SignalDimension): readonly SignalSlice[] =>
 		[...slices(runs, (run) => dimensionKey(run, dimension), found)].sort(
 			(left, right) =>
-				right.minutes - left.minutes || compareText(left.key, right.key),
+				right.minutes - left.minutes || compareCodeUnits(left.key, right.key),
 		);
 	return {
 		signals: ciSignals(runs, options),
@@ -151,7 +151,7 @@ export function signalBreakdown(
 			event: byDimension("event"),
 		},
 		trend: [...slices(runs, (run) => utcDay(run.createdAtMs), found)]
-			.sort((left, right) => compareText(left.key, right.key))
+			.sort((left, right) => compareCodeUnits(left.key, right.key))
 			.map((entry): SignalDay => ({ ...entry, day: entry.key })),
 	};
 }

@@ -71,6 +71,11 @@ it("§12 Phase 5 live billing sync produces dated snapshot and variance against 
 		(fact) => fact.kind === "billed-vs-quoted",
 	);
 	expect(aggregateVariance?.deltaDecimal).toBe("0.25");
+	expect(result.snapshot.quoteComparison).toMatchObject({
+		status: "compared",
+		material: true,
+		thresholdBps: 1000,
+	});
 	expect(result.reconciliation.reconciliationHash).toMatch(
 		/^sha256:[0-9a-f]{64}$/,
 	);
@@ -111,12 +116,48 @@ it("§12 Phase 5 dedupes provider charge ids and appends reconciliation hash", a
 	expect("code" in result).toBe(false);
 	if ("code" in result) return;
 	expect(result.snapshot.imported).toHaveLength(0);
+	expect(result.snapshot.quoteComparison).toEqual({
+		status: "unknown",
+		reason: "prior-charges-missing",
+	});
 	expect(
 		result.snapshot.variances.filter(
 			(fact) => fact.kind === "duplicate-suppressed",
 		),
 	).toHaveLength(2);
 	expect(result.reconciliation.actualCharges).toHaveLength(0);
+});
+
+it("§12 Phase 5 refuses one provider charge id billed twice with different amounts in one fetch", async () => {
+	const [completeRow] = fixture.completeRows;
+	if (completeRow === undefined)
+		throw new Error("fixture has no complete rows");
+	const sync = (rows: readonly FocusBillingRow[]) =>
+		runBillingSync({
+			syncAt: AT,
+			periodStart: PERIOD_START,
+			periodEnd: PERIOD_END,
+			reservationId: "reservation-1",
+			eventId: "evt-reconcile-dup",
+			quotedIncrementalBilled: quotedIncremental("1.25"),
+			port: fixtureProviderPort(rows),
+			credentials: createSyntheticProviderCredentials(),
+		});
+	const conflicting = await sync([
+		completeRow,
+		{ ...completeRow, billedCostDecimal: "9.99" },
+	]);
+	expect("code" in conflicting ? conflicting.code : "imported").toBe(
+		"DUPLICATE_PROVIDER_CHARGE",
+	);
+	const repeated = await sync([completeRow, { ...completeRow }]);
+	if ("code" in repeated) throw new Error(repeated.message);
+	expect(repeated.snapshot.imported).toHaveLength(1);
+	expect(
+		repeated.snapshot.variances.filter(
+			(fact) => fact.kind === "duplicate-suppressed",
+		),
+	).toHaveLength(1);
 });
 
 it("§12 Phase 5 records negative adjustment variance without rewriting history", async () => {
@@ -138,3 +179,66 @@ it("§12 Phase 5 records negative adjustment variance without rewriting history"
 		),
 	).toBe(true);
 });
+
+it.each([
+	["1.25", 1_000, "0", false],
+	["1.00", 2_500, "0.25", false],
+	["1.246", 1_000, "0", false],
+	["1.00", 2_000, "0.25", true],
+] as const)(
+	"compares %s using a %i bps threshold and minor units",
+	async (quote, threshold, delta, material) => {
+		const result = await runBillingSync({
+			syncAt: AT,
+			periodStart: PERIOD_START,
+			periodEnd: PERIOD_END,
+			reservationId: "reservation-1",
+			eventId: "evt-reconcile-comparison",
+			quotedIncrementalBilled: quotedIncremental(quote),
+			varianceThresholdBps: threshold,
+			currencyMinorDigits: 2,
+			port: fixtureProviderPort(fixture.completeRows),
+			credentials: createSyntheticProviderCredentials(),
+		});
+		expect(result).toMatchObject({
+			snapshot: {
+				quoteComparison: {
+					status: "compared",
+					deltaDecimal: delta,
+					material,
+				},
+			},
+		});
+	},
+);
+
+it.each([
+	[[], "no-bill"],
+	[
+		[
+			...fixture.completeRows,
+			{ ...fixture.duplicateRow, completeness: "partial" },
+		],
+		"partial-window",
+	],
+] as const)(
+	"keeps incomplete bill windows unknown (%s)",
+	async (rows, reason) => {
+		const result = await runBillingSync({
+			syncAt: AT,
+			periodStart: PERIOD_START,
+			periodEnd: PERIOD_END,
+			reservationId: "reservation-1",
+			eventId: "evt-reconcile-missing",
+			quotedIncrementalBilled: quotedIncremental("1"),
+			allowPartialSnapshot: true,
+			port: fixtureProviderPort(rows),
+			credentials: createSyntheticProviderCredentials(),
+		});
+		expect(result).toMatchObject({
+			snapshot: {
+				quoteComparison: { status: "unknown", reason },
+			},
+		});
+	},
+);

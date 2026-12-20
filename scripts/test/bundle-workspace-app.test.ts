@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { it } from "vitest";
 import {
 	appPath,
+	bundleWorkspaceApp,
 	loadedAtRunTime,
 	overlayOwner,
 	packageName,
@@ -187,5 +190,138 @@ it("maps SDK overlay packages to the workspace packages they were built from", a
 		assert.equal(overlayOwner(packages, join(root, "elsewhere.js")), undefined);
 	} finally {
 		await rm(root, { recursive: true, force: true });
+	}
+});
+
+it("resolves aggregate SDK imports only from their verified source workspaces", async () => {
+	const parent = await mkdtemp(join(tmpdir(), "hobo-sdk-"));
+	const root = join(parent, "workspace");
+	try {
+		const overlay = join(root, "overlay");
+		const name = "@hobo-labs/platform-sdk";
+		const published = join(overlay, "node_modules", name);
+		const outdir = join(root, "out");
+		const write = async (file: string, body: string) => {
+			await mkdir(dirname(file), { recursive: true });
+			await writeFile(file, body);
+		};
+		const manifest = (directory: string, packageName: string) =>
+			write(
+				join(root, directory, "package.json"),
+				JSON.stringify({ name: packageName, type: "module" }),
+			);
+		await write(
+			join(root, "pnpm-workspace.yaml"),
+			'packages:\n  - "apps/*"\n  - "packages/*"\n',
+		);
+		await manifest("apps/cli", "@hobo/cli");
+		await manifest("packages/stations", "@hobo/stations");
+		await write(
+			join(overlay, "sdk-overlay.json"),
+			JSON.stringify([{ name, workspace: "@hobo/stations" }]),
+		);
+		const origins = {
+			"@hobo/cloud-kubernetes": { path: "packages/kubernetes" },
+			"@hobo/iac-pulumi": { path: "packages/pulumi" },
+		};
+		const provenance = join(published, "BUNDLE-PROVENANCE.json");
+		await write(provenance, JSON.stringify({ packages: origins }));
+		await write(
+			join(published, "package.json"),
+			JSON.stringify({
+				name,
+				type: "module",
+				exports: { "./*": "./dist/packages/*/dist/index.js" },
+			}),
+		);
+		await write(
+			join(root, "apps/cli/index.js"),
+			'export { default as kube } from "@hobo-labs/platform-sdk/kubernetes"; export { default as iac } from "@hobo-labs/platform-sdk/pulumi";',
+		);
+		for (const [workspace, { path }] of Object.entries(origins)) {
+			await manifest(path, workspace);
+			const dep =
+				workspace === "@hobo/cloud-kubernetes"
+					? "yaml"
+					: "@pulumi/pulumi/automation/index.js";
+			await write(
+				join(published, "dist", path, "dist/index.js"),
+				"export {default} from " + JSON.stringify(dep) + ";",
+			);
+			const file = dep === "yaml" ? "yaml/index.js" : dep;
+			await write(
+				join(root, path, "node_modules", file),
+				"export default " + JSON.stringify(workspace) + ";",
+			);
+		}
+		await write(
+			join(root, "apps/cli/node_modules/yaml/index.js"),
+			'export default "wrong version";',
+		);
+		const options = {
+			root,
+			packageDir: "apps/cli",
+			outdir,
+			overlay,
+			entries: ["index.js"],
+		};
+		execFileSync(
+			process.execPath,
+			[
+				"--input-type=module",
+				"-e",
+				"const { bundleWorkspaceApp } = await import(process.argv[1]); await bundleWorkspaceApp(JSON.parse(process.argv[2]));",
+				new URL("../release/bundle-workspace-app.mts", import.meta.url).href,
+				JSON.stringify(options),
+			],
+			{ timeout: 8_000, killSignal: "SIGKILL" },
+		);
+		const result = await import(pathToFileURL(join(outdir, "index.js")).href);
+		assert.equal(result.kube, "@hobo/cloud-kubernetes");
+		assert.equal(result.iac, "@hobo/iac-pulumi");
+		await manifest("..", "unrelated");
+		const worker = join(root, "apps/ci/dist/isolated-owner-fetch-child.js");
+		await write(worker, "export {};");
+		await assert.rejects(bundleWorkspaceApp(options), /no workspace package/u);
+		await rm(worker);
+		await symlink(join(root, "missing"), worker);
+		await assert.rejects(bundleWorkspaceApp(options), /invalid worker/u);
+		const packages = readOverlay(overlay, root);
+		assert.throws(
+			() =>
+				overlayOwner(
+					packages,
+					join(published, "dist/packages/pulumi-other/dist/index.js"),
+				),
+			/workspace/u,
+		);
+		await rm(provenance);
+		assert.throws(
+			() =>
+				overlayOwner(
+					readOverlay(overlay, root),
+					join(published, "dist/packages/pulumi/dist/index.js"),
+				),
+			/workspace/u,
+		);
+		for (const path of [
+			"packages/kubernetes",
+			"packages/pulumi/../other",
+			"../pulumi",
+		]) {
+			await write(
+				provenance,
+				JSON.stringify({ packages: { "@hobo/iac-pulumi": { path } } }),
+			);
+			assert.throws(() => readOverlay(overlay, root), /workspace/u);
+		}
+		await symlink(join(root, "apps/cli"), join(root, "packages/other"), "dir");
+		await write(
+			provenance,
+			JSON.stringify({ packages: { "@hobo/cli": { path: "packages/other" } } }),
+		);
+		assert.throws(() => readOverlay(overlay, root), /workspace/u);
+	} finally {
+		await rm(parent, { recursive: true, force: true });
 	}
 });

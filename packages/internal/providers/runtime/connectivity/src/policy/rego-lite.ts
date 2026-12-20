@@ -4,6 +4,15 @@ import {
 	type PolicyDecision,
 	type PolicyRequest,
 } from "@hobo/core";
+import {
+	allowed,
+	conjunction,
+	type Decision,
+	denied,
+	isAllowed,
+	requireThat,
+	undetermined,
+} from "@hobo/core/decision";
 import { parseIsolationClass } from "@hobo/fleet-network";
 import {
 	isJsonObject,
@@ -24,41 +33,85 @@ export interface RegoLiteWhen {
 	readonly actions?: readonly string[];
 }
 
-function stringList(
-	value: JsonValue | undefined,
-): readonly string[] | undefined {
-	if (!Array.isArray(value)) return undefined;
-	const items = value.filter((entry): entry is string => isJsonString(entry));
-	return items.length > 0 ? items : undefined;
+const REGO_LITE_WHEN_KEYS: ReadonlySet<string> = new Set<keyof RegoLiteWhen>([
+	"sameTenant",
+	"sameEnv",
+	"subjectTagsAny",
+	"subjectTagsAll",
+	"resourceKinds",
+	"resourceShared",
+	"actions",
+]);
+
+function stringList(value: JsonValue, path: string): readonly string[] {
+	if (!Array.isArray(value) || value.length === 0) {
+		throw new TypeError(`${path} must be a non-empty array of strings`);
+	}
+	return value.map((entry, index) => {
+		if (!isJsonString(entry)) {
+			throw new TypeError(`${path}[${index}] must be a string`);
+		}
+		return entry;
+	});
 }
 
-interface MutableRegoLiteWhen {
-	sameTenant?: boolean;
-	sameEnv?: boolean;
-	subjectTagsAny?: readonly string[];
-	subjectTagsAll?: readonly string[];
-	resourceKinds?: readonly string[];
-	resourceShared?: boolean;
-	actions?: readonly string[];
+function booleanFlag(value: JsonValue, path: string): boolean {
+	if (value !== true && value !== false) {
+		throw new TypeError(`${path} must be a boolean`);
+	}
+	return value;
 }
 
-function parseRegoLiteWhen(value: JsonObject): RegoLiteWhen {
-	const when: MutableRegoLiteWhen = {};
-	if (value.sameTenant === true || value.sameTenant === false)
-		when.sameTenant = value.sameTenant;
-	if (value.sameEnv === true || value.sameEnv === false)
-		when.sameEnv = value.sameEnv;
-	const subjectTagsAny = stringList(value.subjectTagsAny);
-	if (subjectTagsAny) when.subjectTagsAny = subjectTagsAny;
-	const subjectTagsAll = stringList(value.subjectTagsAll);
-	if (subjectTagsAll) when.subjectTagsAll = subjectTagsAll;
-	const resourceKinds = stringList(value.resourceKinds);
-	if (resourceKinds) when.resourceKinds = resourceKinds;
-	if (value.resourceShared === true || value.resourceShared === false)
-		when.resourceShared = value.resourceShared;
-	const actions = stringList(value.actions);
-	if (actions) when.actions = actions;
-	return when;
+function optionalField<T>(
+	source: JsonObject,
+	key: string,
+	path: string,
+	parse: (value: JsonValue, path: string) => T,
+): T | undefined {
+	const value = Object.hasOwn(source, key) ? source[key] : undefined;
+	return value === undefined ? undefined : parse(value, `${path}.${key}`);
+}
+
+function parseRegoLiteWhen(value: JsonValue, path: string): RegoLiteWhen {
+	if (value === null || !isJsonObject(value)) {
+		throw new TypeError(`${path} must be an object`);
+	}
+	for (const key of Object.keys(value)) {
+		if (!REGO_LITE_WHEN_KEYS.has(key)) {
+			throw new TypeError(`${path}.${key} is not a rego-lite predicate`);
+		}
+	}
+	const sameTenant = optionalField(value, "sameTenant", path, booleanFlag);
+	const sameEnv = optionalField(value, "sameEnv", path, booleanFlag);
+	const subjectTagsAny = optionalField(
+		value,
+		"subjectTagsAny",
+		path,
+		stringList,
+	);
+	const subjectTagsAll = optionalField(
+		value,
+		"subjectTagsAll",
+		path,
+		stringList,
+	);
+	const resourceKinds = optionalField(value, "resourceKinds", path, stringList);
+	const resourceShared = optionalField(
+		value,
+		"resourceShared",
+		path,
+		booleanFlag,
+	);
+	const actions = optionalField(value, "actions", path, stringList);
+	return {
+		...(sameTenant === undefined ? undefined : { sameTenant }),
+		...(sameEnv === undefined ? undefined : { sameEnv }),
+		...(subjectTagsAny === undefined ? undefined : { subjectTagsAny }),
+		...(subjectTagsAll === undefined ? undefined : { subjectTagsAll }),
+		...(resourceKinds === undefined ? undefined : { resourceKinds }),
+		...(resourceShared === undefined ? undefined : { resourceShared }),
+		...(actions === undefined ? undefined : { actions }),
+	};
 }
 
 export interface RegoLiteRule {
@@ -77,37 +130,179 @@ export function parseRegoLiteDocument(raw: JsonValue): RegoLiteDocument {
 	if (raw === null || !isJsonObject(raw)) {
 		throw new TypeError("rego-lite document must be an object");
 	}
-	const obj = raw as JsonObject;
-	if (!Array.isArray(obj.rules)) {
+	if (!Array.isArray(raw.rules)) {
 		throw new TypeError("rego-lite.rules must be an array");
 	}
-	const rules: RegoLiteRule[] = obj.rules.map((r, i) => {
-		if (!r || !isJsonObject(r)) {
-			throw new TypeError(`rego-lite.rules[${i}] must be an object`);
+	if (
+		raw.default !== undefined &&
+		raw.default !== "allow" &&
+		raw.default !== "deny"
+	) {
+		throw new TypeError("rego-lite.default must be allow|deny");
+	}
+	const rules: RegoLiteRule[] = raw.rules.map((rule, i) => {
+		const path = `rego-lite.rules[${i}]`;
+		if (rule === null || !isJsonObject(rule)) {
+			throw new TypeError(`${path} must be an object`);
 		}
-		const rule = r as JsonObject;
 		if (rule.effect !== "allow" && rule.effect !== "deny") {
-			throw new TypeError(`rego-lite.rules[${i}].effect must be allow|deny`);
+			throw new TypeError(`${path}.effect must be allow|deny`);
 		}
+		const actions = optionalField(rule, "actions", path, stringList);
+		const when = optionalField(rule, "when", path, parseRegoLiteWhen);
 		return {
 			effect: rule.effect,
-			...(Array.isArray(rule.actions)
-				? {
-						actions: rule.actions.filter((a): a is string => isJsonString(a)),
-					}
-				: undefined),
-			...(rule.when && isJsonObject(rule.when)
-				? { when: parseRegoLiteWhen(rule.when) }
-				: undefined),
+			...(actions === undefined ? undefined : { actions }),
+			...(when === undefined ? undefined : { when }),
 			...(isJsonString(rule.reason) ? { reason: rule.reason } : undefined),
 		};
 	});
 	return {
 		rules,
-		...(obj.default === "allow" || obj.default === "deny"
-			? { default: obj.default }
-			: undefined),
+		...(raw.default === undefined ? undefined : { default: raw.default }),
 	};
+}
+
+function sharesAnyTag(
+	wanted: readonly string[],
+	present: readonly string[],
+): boolean {
+	const tags = new Set(present);
+	return wanted.filter((tag) => tags.has(tag)).length > 0;
+}
+
+function actionDecision(
+	actions: readonly string[] | undefined,
+	action: string,
+): Decision {
+	if (actions === undefined) return allowed();
+	return requireThat(
+		actions.includes("*") || actions.includes(action),
+		`action ${action} is not listed`,
+	);
+}
+
+function sameEnvDecision(expected: boolean, request: PolicyRequest): Decision {
+	const subjectEnv = parseIsolationClass(request.subject.tags);
+	const resourceEnv = parseIsolationClass(request.resource.tags ?? []);
+	if (subjectEnv === null || resourceEnv === null) {
+		return undetermined("environment of subject or resource is unknown");
+	}
+	return requireThat(
+		(subjectEnv === resourceEnv) === expected,
+		expected ? "environments differ" : "environments match",
+	);
+}
+
+function whenDecision(
+	when: RegoLiteWhen | undefined,
+	request: PolicyRequest,
+): Decision {
+	if (!when) return allowed();
+	const sameTenant = request.subject.tenantId === request.resource.tenantId;
+	const shared =
+		request.resource.tags?.includes("shared:true") === true ||
+		request.resource.attributes?.shared === "true";
+	const predicates: Decision[] = [];
+	if (when.sameTenant !== undefined) {
+		predicates.push(
+			requireThat(
+				sameTenant === when.sameTenant,
+				when.sameTenant ? "tenants differ" : "tenants match",
+			),
+		);
+	}
+	if (when.sameEnv !== undefined) {
+		predicates.push(sameEnvDecision(when.sameEnv, request));
+	}
+	if (when.resourceShared !== undefined) {
+		predicates.push(
+			requireThat(
+				shared === when.resourceShared,
+				when.resourceShared ? "resource is not shared" : "resource is shared",
+			),
+		);
+	}
+	if (when.resourceKinds !== undefined) {
+		predicates.push(
+			requireThat(
+				when.resourceKinds.includes(request.resource.kind),
+				`resource kind ${request.resource.kind} is not listed`,
+			),
+		);
+	}
+	if (when.subjectTagsAny !== undefined) {
+		predicates.push(
+			requireThat(
+				sharesAnyTag(when.subjectTagsAny, request.subject.tags),
+				"subject has none of the listed tags",
+			),
+		);
+	}
+	for (const tag of when.subjectTagsAll ?? []) {
+		predicates.push(
+			requireThat(
+				request.subject.tags.includes(tag),
+				`subject lacks tag ${tag}`,
+			),
+		);
+	}
+	return conjunction(predicates, allowed());
+}
+
+function ruleMatch(rule: RegoLiteRule, request: PolicyRequest): Decision {
+	return conjunction(
+		[
+			actionDecision(rule.actions ?? rule.when?.actions, request.action),
+			whenDecision(rule.when, request),
+		],
+		allowed(),
+	);
+}
+
+function ruleReason(rule: RegoLiteRule): string {
+	return rule.reason ?? `rego-lite rule ${rule.effect}`;
+}
+
+function denyRuleDecision(
+	rule: RegoLiteRule,
+	request: PolicyRequest,
+): Decision {
+	const match = ruleMatch(rule, request);
+	if (match.verdict === "allow") return denied(ruleReason(rule));
+	if (match.verdict === "unknown") {
+		return undetermined(`${ruleReason(rule)}: ${match.reasons.join("; ")}`);
+	}
+	return allowed();
+}
+
+function permitDecision(
+	doc: RegoLiteDocument,
+	request: PolicyRequest,
+): Decision {
+	const permitting = doc.rules
+		.filter((rule) => rule.effect === "allow")
+		.filter((rule) => isAllowed(ruleMatch(rule, request)))
+		.map(ruleReason);
+	if (permitting.length > 0) return allowed(...permitting);
+	return (doc.default ?? "deny") === "allow"
+		? allowed("rego-lite default allow")
+		: denied("rego-lite default deny");
+}
+
+export function decideRegoLite(
+	doc: RegoLiteDocument,
+	request: PolicyRequest,
+): Decision {
+	return conjunction(
+		[
+			...doc.rules
+				.filter((rule) => rule.effect === "deny")
+				.map((rule) => denyRuleDecision(rule, request)),
+			permitDecision(doc, request),
+		],
+		denied("rego-lite default deny"),
+	);
 }
 
 export function evaluateRegoLite(
@@ -115,68 +310,10 @@ export function evaluateRegoLite(
 	request: PolicyRequest,
 	engineId: string = REGO_LITE_ENGINE_ID,
 ): PolicyDecision {
-	for (const rule of doc.rules) {
-		if (!actionMatches(rule.actions ?? rule.when?.actions, request.action)) {
-			continue;
-		}
-		if (!whenMatches(rule.when, request)) {
-			continue;
-		}
-		const reason = rule.reason ?? `rego-lite rule ${rule.effect}`;
-		return rule.effect === "allow"
-			? allowDecision(engineId, request, [reason])
-			: denyDecision(engineId, request, [reason]);
-	}
-	const def = doc.default ?? "deny";
-	return def === "allow"
-		? allowDecision(engineId, request, ["rego-lite default allow"])
-		: denyDecision(engineId, request, ["rego-lite default deny"]);
-}
-
-function actionMatches(
-	actions: readonly string[] | undefined,
-	action: string,
-): boolean {
-	if (!actions || actions.length === 0) return true;
-	return actions.some((a) => a === "*" || a === action);
-}
-
-function whenMatches(
-	when: RegoLiteWhen | undefined,
-	request: PolicyRequest,
-): boolean {
-	if (!when) return true;
-	const sameTenant = request.subject.tenantId === request.resource.tenantId;
-	if (when.sameTenant === true && !sameTenant) return false;
-	if (when.sameTenant === false && sameTenant) return false;
-
-	const subjectEnv = parseIsolationClass(request.subject.tags);
-	const resourceEnv = parseIsolationClass(request.resource.tags ?? []);
-	const sameEnv =
-		subjectEnv !== null && resourceEnv !== null && subjectEnv === resourceEnv;
-	if (when.sameEnv === true && !sameEnv) return false;
-	if (when.sameEnv === false && sameEnv) return false;
-
-	const shared =
-		request.resource.tags?.includes("shared:true") === true ||
-		request.resource.attributes?.shared === "true";
-	if (when.resourceShared === true && !shared) return false;
-	if (when.resourceShared === false && shared) return false;
-
-	if (when.resourceKinds && when.resourceKinds.length > 0) {
-		if (!when.resourceKinds.includes(request.resource.kind)) return false;
-	}
-	if (when.subjectTagsAny && when.subjectTagsAny.length > 0) {
-		if (!when.subjectTagsAny.some((t) => request.subject.tags.includes(t))) {
-			return false;
-		}
-	}
-	if (when.subjectTagsAll && when.subjectTagsAll.length > 0) {
-		if (!when.subjectTagsAll.every((t) => request.subject.tags.includes(t))) {
-			return false;
-		}
-	}
-	return true;
+	const decision = decideRegoLite(doc, request);
+	return isAllowed(decision)
+		? allowDecision(engineId, request, decision.reasons)
+		: denyDecision(engineId, request, decision.reasons);
 }
 
 export const HOBO_DEFAULT_POLICY_DOCUMENT: RegoLiteDocument = {

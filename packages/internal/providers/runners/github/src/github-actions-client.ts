@@ -7,30 +7,6 @@ import {
 } from "@hobo/core/json-value";
 import { githubAppInstallationRef } from "@hobo/secrets-locators/github-app";
 
-// @hobo/runner-github — the REAL GitHub Actions REST client.
-//
-// This forms the requests for GitHub's Actions endpoints and parses the
-// responses; nothing here is a simulation of the API shape. Grounded in the
-// GitHub REST API (docs.github.com/en/rest, version 2022-11-28):
-//   POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches
-//     Authorization: Bearer <installation token>
-//     body: { "ref": "<git ref>", "inputs": { ... } }   -> 204 No Content
-//   GET  /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs
-//        ?event=workflow_dispatch&per_page=1            -> newest dispatched run
-//   GET  /repos/{owner}/{repo}/actions/runs/{run_id}    -> { status, conclusion, html_url }
-//   GET  /orgs/{org}/packages/container/{package}/versions?per_page=1
-//     -> [{ name: "sha256:..." }]  (the GHCR image version name IS the digest)
-//
-// `fetch` is INJECTED so tests exercise the exact request formation against a
-// mocked transport with no network. HONEST SCOPE: the live calls are
-// credential-gated and NOT exercised in this sandbox — only request formation
-// + response parsing run in the replay lane; the live lane is opt-in via
-// HOBO_GITHUB_LIVE=1.
-//
-// Credential posture (HOBO-110): the token is a BROKERED short-lived GitHub
-// App installation token minted by the Yard broker per operation — never a
-// PAT, never a static secret held by this package.
-
 // public-contract: the GitHub REST API version header value every request pins.
 export const GITHUB_API_VERSION = "2022-11-28";
 // public-contract: typed gate when no brokered installation token is available.
@@ -39,9 +15,8 @@ export const GITHUB_CREDENTIALS_MISSING = "GITHUB_CREDENTIALS_MISSING";
 export const GITHUB_API_ERROR = "GITHUB_API_ERROR";
 
 const DEFAULT_BASE_URL = "https://api.github.com";
+const PACKAGE_VERSIONS_PAGE_SIZE = 100;
 
-// The minimal fetch surface this client depends on — a subset of the WHATWG
-// `fetch`, injected so the client is testable with a mock transport.
 export interface GithubFetchResponse {
 	readonly ok: boolean;
 	readonly status: number;
@@ -58,9 +33,6 @@ export type GithubFetch = (
 	},
 ) => Promise<GithubFetchResponse>;
 
-// Mints a short-lived installation token for one operation (the broker calls
-// POST /app/installations/{id}/access_tokens with the App's JWT; this client
-// only ever sees the resulting expiring token).
 export type BrokeredTokenProvider = () => Promise<string>;
 
 export class GithubCredentialsMissingError extends Error {
@@ -84,11 +56,8 @@ export class GithubApiError extends Error {
 }
 
 export interface WorkflowDispatchInput {
-	// The workflow file name or id (GitHub `workflow_id` path segment).
 	readonly workflow: string;
-	// The git ref the run executes on.
 	readonly ref: string;
-	// workflow_dispatch inputs.
 	readonly inputs?: Record<string, string>;
 }
 
@@ -99,28 +68,59 @@ export interface WorkflowRun {
 	readonly htmlUrl: string;
 }
 
+declare const dispatchedWorkflowRunBrand: unique symbol;
+
+export interface DispatchedWorkflowRun {
+	readonly [dispatchedWorkflowRunBrand]: "DispatchedWorkflowRun";
+	readonly id: number;
+	readonly htmlUrl: string;
+}
+
+export function parseWorkflowDispatchResponse(
+	url: string,
+	status: number,
+	details: JsonValue | null,
+): DispatchedWorkflowRun {
+	if (
+		status !== 200 ||
+		!isJsonObject(details) ||
+		!isJsonNumber(details.workflow_run_id) ||
+		!Number.isSafeInteger(details.workflow_run_id) ||
+		details.workflow_run_id <= 0
+	) {
+		throw new GithubApiError(
+			`runner-github: POST ${url} answered ${status} without a workflow_run_id, so the dispatched run cannot be identified`,
+			status,
+		);
+	}
+	const handle = {
+		id: details.workflow_run_id,
+		htmlUrl: isJsonString(details.html_url) ? details.html_url : "",
+	};
+	return handle as DispatchedWorkflowRun;
+}
+
+export function dispatchedRunImageTag(run: DispatchedWorkflowRun): string {
+	return `run-${run.id}`;
+}
+
 export interface GithubActionsClientOptions {
-	// The repository the workflows live in.
 	readonly owner: string;
 	readonly repo: string;
-	// The brokered short-lived installation-token provider (no PATs).
 	readonly token: BrokeredTokenProvider;
-	// The transport. Defaults to the global `fetch`; injected in tests.
 	readonly fetch?: GithubFetch;
-	// The API base URL. Defaults to https://api.github.com.
 	readonly baseUrl?: string;
 }
 
 export interface GithubActionsClient {
-	// Fire a workflow_dispatch (204 on success).
-	dispatchWorkflow(input: WorkflowDispatchInput): Promise<void>;
-	// The newest workflow_dispatch run of a workflow (undefined when none yet).
-	findDispatchedRun(workflow: string): Promise<WorkflowRun | undefined>;
-	// A single run by id — polled until `status === "completed"`.
-	getRun(runId: number): Promise<WorkflowRun>;
-	// The newest GHCR container-package version digest (`sha256:...`) — how a
-	// completed build run's published image becomes a pullable ImageRef.
-	latestContainerDigest(packageName: string): Promise<string>;
+	dispatchWorkflowRun(
+		input: WorkflowDispatchInput,
+	): Promise<DispatchedWorkflowRun>;
+	getRun(run: DispatchedWorkflowRun): Promise<WorkflowRun>;
+	containerDigestForRun(
+		packageName: string,
+		run: DispatchedWorkflowRun,
+	): Promise<string>;
 }
 
 const globalFetch: GithubFetch = (url, init) => {
@@ -158,12 +158,20 @@ export function githubAppTokenProvider(
 	};
 }
 
+function versionTags(version: JsonValue): readonly string[] {
+	if (!isJsonObject(version) || !isJsonObject(version.metadata)) return [];
+	const container = version.metadata.container;
+	if (!isJsonObject(container) || !isJsonArray(container.tags)) return [];
+	return container.tags.filter(isJsonString);
+}
+
 export function createGithubActionsClient(
 	options: GithubActionsClientOptions,
 ): GithubActionsClient {
 	const transport = options.fetch ?? globalFetch;
 	const baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, "");
-	const repoBase = `${baseUrl}/repos/${options.owner}/${options.repo}`;
+	const owner = encodeURIComponent(options.owner);
+	const repoBase = `${baseUrl}/repos/${owner}/${encodeURIComponent(options.repo)}`;
 
 	async function headers(): Promise<Record<string, string>> {
 		const token = await options.token();
@@ -194,75 +202,84 @@ export function createGithubActionsClient(
 		return response;
 	}
 
-	function parseRun(raw: JsonValue): WorkflowRun {
+	function parseRun(raw: JsonValue, expectedId: number): WorkflowRun {
 		if (!isJsonObject(raw) || !isJsonNumber(raw.id)) {
 			throw new GithubApiError(
 				"runner-github: workflow run response missing numeric id",
 				200,
 			);
 		}
+		if (raw.id !== expectedId) {
+			throw new GithubApiError(
+				`runner-github: asked for run ${expectedId} and GitHub answered run ${raw.id}`,
+				200,
+			);
+		}
 		return {
 			id: raw.id,
 			status: isJsonString(raw.status) ? raw.status : "queued",
-			conclusion:
-				raw.conclusion === null
-					? null
-					: isJsonString(raw.conclusion)
-						? raw.conclusion
-						: null,
+			conclusion: isJsonString(raw.conclusion) ? raw.conclusion : null,
 			htmlUrl: isJsonString(raw.html_url) ? raw.html_url : "",
 		};
 	}
 
 	return {
-		async dispatchWorkflow(input) {
-			await request(
+		async dispatchWorkflowRun(input) {
+			const url = `${repoBase}/actions/workflows/${encodeURIComponent(input.workflow)}/dispatches`;
+			const response = await request(
 				"POST",
-				`${repoBase}/actions/workflows/${encodeURIComponent(input.workflow)}/dispatches`,
-				JSON.stringify({ ref: input.ref, inputs: input.inputs ?? {} }),
+				url,
+				JSON.stringify({
+					ref: input.ref,
+					inputs: input.inputs ?? {},
+					return_run_details: true,
+				}),
 			);
+			const details = response.status === 200 ? await response.json() : null;
+			return parseWorkflowDispatchResponse(url, response.status, details);
 		},
 
-		async findDispatchedRun(workflow) {
+		async getRun(run) {
 			const response = await request(
 				"GET",
-				`${repoBase}/actions/workflows/${encodeURIComponent(workflow)}/runs?event=workflow_dispatch&per_page=1`,
+				`${repoBase}/actions/runs/${run.id}`,
 			);
-			const payload = await response.json();
-			const runs =
-				isJsonObject(payload) && isJsonArray(payload.workflow_runs)
-					? payload.workflow_runs
-					: [];
-			const first = runs[0];
-			return first === undefined ? undefined : parseRun(first);
+			return parseRun(await response.json(), run.id);
 		},
 
-		async getRun(runId) {
-			const response = await request(
-				"GET",
-				`${repoBase}/actions/runs/${runId}`,
-			);
-			return parseRun(await response.json());
-		},
-
-		async latestContainerDigest(packageName) {
-			const response = await request(
-				"GET",
-				`${baseUrl}/orgs/${options.owner}/packages/container/${encodeURIComponent(packageName)}/versions?per_page=1`,
-			);
-			const versions = await response.json();
-			const first = isJsonArray(versions) ? versions[0] : undefined;
-			const digest =
-				isJsonObject(first) && isJsonString(first.name)
-					? first.name
-					: undefined;
-			if (digest === undefined || !digest.startsWith("sha256:")) {
-				throw new GithubApiError(
-					`runner-github: package ${packageName} has no sha256 version digest yet`,
-					200,
+		async containerDigestForRun(packageName, run) {
+			const tag = dispatchedRunImageTag(run);
+			const versionsUrl = `${baseUrl}/orgs/${owner}/packages/container/${encodeURIComponent(packageName)}/versions`;
+			for (let page = 1; ; page += 1) {
+				const response = await request(
+					"GET",
+					`${versionsUrl}?per_page=${PACKAGE_VERSIONS_PAGE_SIZE}&page=${page}`,
 				);
+				const versions = await response.json();
+				const listed = isJsonArray(versions) ? versions : [];
+				const tagged = listed.find((version) =>
+					versionTags(version).includes(tag),
+				);
+				if (tagged !== undefined) {
+					const digest =
+						isJsonObject(tagged) && isJsonString(tagged.name)
+							? tagged.name
+							: "";
+					if (!digest.startsWith("sha256:")) {
+						throw new GithubApiError(
+							`runner-github: package ${packageName} version tagged ${tag} has no sha256 digest`,
+							200,
+						);
+					}
+					return digest;
+				}
+				if (listed.length < PACKAGE_VERSIONS_PAGE_SIZE) {
+					throw new GithubApiError(
+						`runner-github: package ${packageName} has no version tagged ${tag}, so run ${run.id} published no image`,
+						404,
+					);
+				}
 			}
-			return digest;
 		},
 	};
 }

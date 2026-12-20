@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 /**
  * The DeploymentOffer.
  *
@@ -395,7 +396,7 @@ export function buildDeploymentOffer(
 			});
 		}
 	}
-	placements.sort((a, b) => a.placementId.localeCompare(b.placementId));
+	placements.sort((a, b) => compareCodeUnits(a.placementId, b.placementId));
 
 	const providerRows = new Map<string, OfferProvider>();
 	for (const yard of recipe.yards) {
@@ -427,7 +428,7 @@ export function buildDeploymentOffer(
 		profileRegistryDigest: input.profileRegistryDigest,
 		placements,
 		providers: [...providerRows.values()].sort((a, b) =>
-			a.providerId.localeCompare(b.providerId),
+			compareCodeUnits(a.providerId, b.providerId),
 		),
 		claimSummary: {
 			actionCount: compilation.claims.actionCount,
@@ -546,13 +547,14 @@ export function acceptOffer(
 		catalogDigest: input.offer.catalogDigest,
 		acceptedAtMs: input.acceptedAtMs,
 		subjectRef: input.subjectRef,
-		consents: [...new Set(input.consents)].sort((a, b) => a.localeCompare(b)),
+		consents: [...new Set(input.consents)].sort(compareCodeUnits),
 	} as const;
 	return { ...body, acceptanceDigest: sha256Of(acceptanceDigestBody(body)) };
 }
 
 export const ACCEPTANCE_REJECTION_CODES = [
 	"ACCEPTANCE_DIGEST_MISMATCH",
+	"ACCEPTANCE_TIME_INVALID",
 	"CATALOG_DIGEST_MISMATCH",
 	"CONSENT_MISSING",
 	"OFFER_DIGEST_MISMATCH",
@@ -634,6 +636,19 @@ export function verifyAcceptance(
 			detail: "the acceptance record does not digest to its recorded value",
 		});
 	}
+	if (
+		!Number.isSafeInteger(input.nowMs) ||
+		!Number.isSafeInteger(acceptance.acceptedAtMs) ||
+		acceptance.acceptedAtMs < offer.issuedAtMs ||
+		acceptance.acceptedAtMs > input.nowMs ||
+		acceptance.acceptedAtMs >= offer.expiresAtMs
+	) {
+		reasons.push({
+			code: "ACCEPTANCE_TIME_INVALID",
+			detail:
+				"consent must occur during the offer lifetime and no later than verification",
+		});
+	}
 	if (input.nowMs >= offer.expiresAtMs) {
 		reasons.push({
 			code: "OFFER_EXPIRED",
@@ -654,7 +669,8 @@ export function verifyAcceptance(
 		valid: reasons.length === 0,
 		reasons: reasons.sort(
 			(a, b) =>
-				a.code.localeCompare(b.code) || a.detail.localeCompare(b.detail),
+				compareCodeUnits(a.code, b.code) ||
+				compareCodeUnits(a.detail, b.detail),
 		),
 	};
 }

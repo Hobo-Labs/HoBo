@@ -5,21 +5,20 @@ runbooks/recipes. Platform continuous identity duals remain hands-off (zero
 Bindle config); app-authored Trails cover schema/data transforms and cross-cloud
 moves over junctions.
 
-`executeDataHandover` resumes a journaled data copy between independently
-scoped Yard endpoints. It rechecks authorization at each phase, uses the
-data engines' fencing and a compare-and-set routing authority for cutover, and
-holds retirement until the supplied soak decision permits finalization.
-Every engine call and journal write requires current authorization. If it
-lapses while a source is fenced, the run leaves the fence in place for an
-independently authorized successor; it does not guess that a delayed cleanup
-still owns the Camp. The routing receiver checks the journaled decision and
-native fence token, and conditionally appends against a single logical-Camp
-generation. Its journal must be the authoritative route for every reader and
-writer, and the host must enroll independent native-fence and funding checks.
-The native fence and route journal may belong to different providers. Their
-checks are not atomic together. The SDK does not expose a routing receiver
-until a provider can enforce a logical-Camp operation lock and funding through
-completion, so handover execution remains unavailable in production.
+Use `executeCampDataHandover` to copy a dataset between Yard resources.
+The host must hold an exclusive Camp operation lock and funding for the
+approved request through completion of each call. Supply the observed source
+resource and expected route generation, starting at zero. Enroll the receiver's
+Ed25519 key with the source engine's native `fence.operation` port. Every reader
+and writer must resolve `readCampDataAuthority` from the same durable journal.
+
+Trails rechecks authorization at each engine call and journal write. Cutover
+claims the native fence, conditionally commits the route, then checks that
+route before requesting a signed receipt. The journal and engine may use
+different providers. If interrupted, resume with the same Set, generation,
+receiver and endpoints. Leave the native fence intact for recovery. During
+soak, choose `hold`, `rollback` or `finalize`. Only finalization retires the
+source.
 
 ## Quick start
 
@@ -97,6 +96,7 @@ hobo trails inspect <id>
 2. App Trails = versioned schema/data/junction steps composed with platform recipes.
 3. Progressive ramp via existing Harness `FeatureFlagStore`.
 4. Fail-closed dual oracles + compensation; history is durable and idempotent.
+5. A step already in history is skipped only while its checksum matches. A changed step fails the run with `trail history checksum mismatch for <trail>/<step>`; `TrailHistoryStore.repair()` is the approved way past it.
 
 ## Data migrations (ADR-0177)
 
@@ -173,6 +173,8 @@ Run the same request after interruption. The checkpoint stores the reviewed dry-
 
 The package typecheck and `test/controller.test.ts` cover the installer contract, interrupted updates and live loopback workload reads. Checkpoints are private local filesystem receipts for the existing upgrade evidence. No provider RPC or database migration strategy is inferred.
 
+`test/restart.test.ts` kills a child process mid-update; it loads the repository's TypeScript loader and SQLite provider setup through `repoPath` from `@hobo/repo-root`, as the package Vitest config does for its setup file.
+
 ## Scheduled application backup and restore
 
 Use `scheduledBackups` from `@hobo/trails/recovery` with separate absolute vault and drill paths on private local filesystems. Assign each tenant/application pair its own ID, immutable owner-store key reference and independently backed-up destination. The resolver supplies the authorized AES-256 key in memory. Retain key versions as long as their snapshots. Never put credentials in the captured files. Keep the vault out of the source tree and schedule one owner for each partition.
@@ -206,3 +208,29 @@ The package typecheck and `test/cutover.test.ts` exercise a SQLite and attachmen
 Supply a scanner for credentials and identifying data across the complete cleartext, an independent AES-256 key from the owner store and the registry's JWT signing implementation. The bundle contains an encrypted manifest, dependency map, manual steps, programs and data. Its separate signature covers the encrypted digest with an application-specific audience and no grants. Store the approved profile, issuer and trusted public keys independently. Keep key material outside the bundle. Renew the export before signature expiry.
 
 On a clean host call `recoverApplication` with the retained profile, evidence, current time, trusted keys and a private destination parent. Reauthorize the key and each named binding. Start the pinned artifacts in an isolated owner-approved runtime and check HTTP, worker completion and stored records in the probe. A successful call returns the target directory, version, manifest and elapsed milliseconds. Keep the original app online until a separate traffic decision. The package typecheck and `test/portable.test.ts` exercise this profile using disposable HTTP, SQLite and attachment reads, canary scanning, rejected credentials and corruption. This operation transfers neither controller ownership nor external permissions.
+
+## Serialize recovery and restart safely
+
+Provide `lease: withSqliteLease` from `@hobo/data-sqlite` on the trusted controller installer and the backup scheduler access object. Configure the filesystem SQLite provider first. The lease port must grant one callback at a time, including across processes, and hold the lock until its promise settles. Use one controller directory per installation and one canonical private vault per application. All callers must agree on these paths. Keep the lease files on local storage with working SQLite locks. Never remove or replace an open lease file. Do not run older clients concurrently.
+
+A controller update and its reversal share a dedicated lease. After an interrupted process, reacquire it, inspect the durable steps and observe the installed version and schema. A completed switch can be acknowledged without applying it twice. Keep the original operation IDs until reconciliation. If the migration outcome is unknown, verify a compatible restore in isolation before reconnecting. Releasing a local lease cannot cancel a remote operation that outlives its caller. The installer must reconcile such requests by operation ID.
+
+All ticks for one application use the same vault lease. Reserve `.pending` objects in the vault and `.scheduled-*` verification directories in scratch for the scheduler. A due snapshot remains private until successful readback and an application probe. A same-directory rename publishes the verified object and the parent directory is flushed before retention. Restart with the same vault, scratch and key reference to discard interrupted work. The previous verified point stays available. Manual recovery directories are independent. The package typecheck, contention checks in the controller and snapshot tests and `test/restart.test.ts` exercise competing calls and abrupt subprocess exits.
+
+Use absolute canonical recovery directories below the filesystem root. A
+symlinked parent, a trailing separator, an alias or a shared scratch and
+vault directory is refused. Reserve the paths for the current owner.
+
+Opening an encrypted backup takes the same per-application lease as a
+scheduled retention pass. If another operation holds the lease, retry after
+it completes. Once the archive is authenticated and copied into memory, a
+restore releases the lease before materializing files. A failed clock read
+or a backwards jump after verification removes the unclaimed plaintext
+target. A successful restore leaves the verified target with its caller.
+
+Run `pnpm exec vitest run test/retention-boundary.test.ts` in this package
+to check key resolution under contention, cleanup during clock failures,
+and path isolation.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

@@ -933,7 +933,7 @@ message FanoutRecord {
   uint32 max_failures = 6;
   uint32 max_failures_percent = 7;
   repeated string mandatory_groups = 8;
-  bool rollback_on_halt = 9;
+  optional bool rollback_on_halt = 9;
 }
 
 message QuorumRecord {
@@ -1162,6 +1162,7 @@ message ReleaseMemberRecord {
     string content = 6;
     ProviderRevisionRecord revision = 7;
   }
+  optional string version = 8;
 }
 
 message ReleaseRecord {

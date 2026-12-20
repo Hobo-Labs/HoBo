@@ -11,6 +11,7 @@ export {
 } from "./_generated/claim_adapter_pb.js";
 export {
 	AUTH_MD_PROVIDER_ID,
+	authMdClaimActionOpener,
 	probeAuthMdStore,
 	provisionAuthMdStore,
 } from "./auth-md.js";
@@ -23,6 +24,7 @@ export {
 	readSecretStoreBinding,
 	SECRET_STORE_BINDING_ENTRY,
 } from "./binding.js";
+export type { ClaimActionCustody } from "./claim-custody.js";
 export {
 	CLOUDFLARE_PROVIDER_ID,
 	type CloudflareStoreReceipt,

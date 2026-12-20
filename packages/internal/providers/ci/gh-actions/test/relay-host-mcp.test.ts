@@ -8,6 +8,7 @@ import { z } from "zod";
 import { relayInstallAssets } from "../src/assets.js";
 import { githubCiProviders } from "../src/provider-contracts.js";
 import { createRelayHost } from "../src/relay-host.js";
+import { checkRelayMcp } from "../src/relay-mcp-readiness.js";
 import { config, job, NOW, SECRET } from "./fixtures.js";
 
 const stops: Array<() => Promise<{ drained: boolean }>> = [];
@@ -52,6 +53,12 @@ it("serves MCP sessions from the Node host and ends their streams when it drains
 		.object({ port: z.number() })
 		.parse(service.server.address());
 	const endpoint = new URL(`http://127.0.0.1:${port}/mcp`);
+	expect(
+		await checkRelayMcp({
+			origin: endpoint.origin,
+			accountBearer: authorization.slice(7),
+		}),
+	).toBe("ready-streaming");
 
 	const refused = await fetch(endpoint, { method: "POST" });
 	expect(refused.status).toBe(401);

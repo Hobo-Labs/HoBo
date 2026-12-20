@@ -68,6 +68,12 @@ export { type WaiverDeclaration, type WaiverSpec, waiver } from "./waiver.js";
 
 export const HOBO_SDK_PACKAGE = "@hobo/sdk";
 
+export type {
+	ReleaseActionReason,
+	ReleaseActionRequest,
+	ReleaseActionResponse,
+	ReleaseActionVerb,
+} from "@hobo/cd-core/service";
 export type * from "./provider-runner-execution.js";
 export {
 	createGeneratedHttpProvider,
@@ -76,6 +82,20 @@ export {
 	executeRemoteRunner,
 	loadGeneratedProvider,
 } from "./provider-runner-execution.js";
+export {
+	type ReleaseActionResult,
+	type ReleaseCommand,
+	type ReleaseOperatorOptions,
+	type ReleaseReadResult,
+	releaseOperator,
+} from "./release-operator.js";
+export type {
+	ReleaseOperationView,
+	ReleasePage,
+	ReleasePlanView,
+	ReleaseSummary,
+	ReleaseView,
+} from "./release-views.js";
 export {
 	type AccessContext,
 	AccessDenied,

@@ -187,7 +187,13 @@ its transport child connects to a Unix socket the test owns (`FIXTURE_PROBE`)
 once it is ready, and the kernel closes that connection when the process dies.
 That gives the test both "ready to abort" and "really stopped" without polling
 files or `/proc`. Their timeout is only a hang guard: a stalled host makes them
-slower, never red.
+slower, never red. The deadline test points `TMPDIR` at a directory of its own
+and checks that the run removed its isolated settings there, so it holds even
+when a loaded host has not started the fixture CLI before the one-second
+deadline.
+
+The Vitest setup file is found through `@hobo/repo-root`, from the repository
+root rather than by counting `..` from this package.
 
 The separate [live acceptance lane](acceptance/README.md) runs the **compiled**
 CLI against a real Dagger engine and digest-pinned container commands. It verifies
@@ -196,3 +202,7 @@ workspace changes, deadlines, SIGINT/SIGTERM and isolation from saved/inherited
 Cloud and session credentials. It is a manual operator-owned-infrastructure lane;
 the default unit/contract tests remain offline. Run it with `pnpm --filter
 @hobo/ci-dagger test:acceptance --dagger /path/to/dagger`.
+
+## Test fixtures
+
+`@hobo/ci-dagger/testing` exports `createLocalDaggerConnection`, a consumer-contract fixture that evaluates fluent SDK commands as real POSIX processes in a temporary workspace mounted at `/workspace`. It is not a Dagger engine or a sandbox. `test/fixtures/local-engine.ts` re-exports it for tests in other packages that still import it by relative path.

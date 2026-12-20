@@ -1,6 +1,6 @@
 {
-  "supported": 22,
-  "total": 22,
+  "supported": 25,
+  "total": 25,
   "definitions": [
     {
       "name": "Amount",
@@ -69,7 +69,7 @@
       "supported": true
     },
     {
-      "name": "Observation",
+      "name": "MarketSample",
       "file": "calculator.cue",
       "line": 55,
       "supported": true
@@ -132,6 +132,24 @@
       "name": "CommercialRequest",
       "file": "calculator.cue",
       "line": 128,
+      "supported": true
+    },
+    {
+      "name": "PlacementTerms",
+      "file": "calculator.cue",
+      "line": 141,
+      "supported": true
+    },
+    {
+      "name": "PlacementModel",
+      "file": "calculator.cue",
+      "line": 165,
+      "supported": true
+    },
+    {
+      "name": "PlacementComparison",
+      "file": "calculator.cue",
+      "line": 175,
       "supported": true
     }
   ]

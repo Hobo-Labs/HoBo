@@ -70,6 +70,10 @@ import {
 } from "./egress.js";
 import { AGENT_FAILURES, agentRefusal, reasonOf } from "./errors.js";
 import { agentKeyFromJwk } from "./fleet-port.js";
+import {
+	type ReleaseContentTransport,
+	releaseContentTransport,
+} from "./release-content.js";
 
 export type HttpTransportDeps = Readonly<{
 	baseUrl: string;
@@ -155,12 +159,13 @@ function expOf(svid: string): number {
 	}
 }
 
-export function createHttpTransport(d: HttpTransportDeps): ReconcilerTransport {
+export function createHttpTransport(
+	d: HttpTransportDeps,
+): ReconcilerTransport & ReleaseContentTransport {
 	const origin = parseStationOrigin(d.baseUrl);
 	const http = stationTransport(origin, d.http);
 	const key = agentKeyFromJwk(d.privateJwk);
-	let svid = d.svid;
-	let svidExpiresAtMs = expOf(svid);
+	let credentialInFlight: Promise<string> | undefined;
 	const inline = new Map<string, Readonly<{ text: string; bytes: number }>>();
 	let inlineBytes = 0;
 	const fedLeases = new Map<
@@ -193,32 +198,30 @@ export function createHttpTransport(d: HttpTransportDeps): ReconcilerTransport {
 	type Raw = Readonly<{ status: number; body: string }>;
 
 	async function send(
+		accessToken: string,
 		method: TransportMethod,
 		path: string,
 		options: Readonly<{
 			body?: JsonObject;
 			headers?: Readonly<Record<string, string>>;
-			bearer?: boolean;
 			timeoutMs?: number;
 		}> = {},
 	): Promise<Outcome<Raw>> {
 		try {
 			const url = `${origin.origin}${path}`;
-			const bearer = options.bearer !== false;
-			const proof = await mintDpopProof(
-				key.signer,
-				key.publicJwk,
-				bearer
-					? { htm: method, htu: url, accessToken: svid, nowMs: d.now() }
-					: { htm: method, htu: url, nowMs: d.now() },
-			);
+			const proof = await mintDpopProof(key.signer, key.publicJwk, {
+				htm: method,
+				htu: url,
+				accessToken,
+				nowMs: d.now(),
+			});
 			const headers = new Map<string, string>([
 				["dpop", proof],
 				["accept", "application/json, text/event-stream"],
 			]);
 			for (const [key, value] of Object.entries(options.headers ?? {}))
 				headers.set(key, value);
-			if (bearer) headers.set("authorization", `DPoP ${svid}`);
+			headers.set("authorization", `DPoP ${accessToken}`);
 			if (options.body) headers.set("content-type", "application/json");
 			const base = {
 				method,
@@ -262,16 +265,19 @@ export function createHttpTransport(d: HttpTransportDeps): ReconcilerTransport {
 		}
 	}
 
-	async function ensureSvid(signal?: AbortSignal): Promise<Outcome<true>> {
+	async function ensureSvid(signal?: AbortSignal): Promise<Outcome<string>> {
 		if (signal?.aborted)
 			return agentRefusal(
 				"station-unavailable",
 				"The Station request was cancelled.",
 			);
+		let svid = d.svid;
 		if (d.credential !== undefined) {
-			let current: string;
 			try {
-				current = (await d.credential()).trim();
+				credentialInFlight ??= d.credential().finally(() => {
+					credentialInFlight = undefined;
+				});
+				svid = (await credentialInFlight).trim();
 			} catch {
 				return agentRefusal(
 					"svid-required",
@@ -283,14 +289,11 @@ export function createHttpTransport(d: HttpTransportDeps): ReconcilerTransport {
 					"station-unavailable",
 					"The Station request was cancelled.",
 				);
-			if (current !== svid) {
-				svid = current;
-				svidExpiresAtMs = expOf(current);
-			}
 		}
+		const svidExpiresAtMs = expOf(svid);
 		if (svidExpiresAtMs !== 0 && d.now() >= svidExpiresAtMs)
 			return agentRefusal("svid-expired", "The member SVID has expired.");
-		return { ok: true, value: true };
+		return { ok: true, value: svid };
 	}
 
 	async function call(
@@ -302,8 +305,8 @@ export function createHttpTransport(d: HttpTransportDeps): ReconcilerTransport {
 		if (!fresh.ok) return fresh;
 		const raw =
 			body === undefined
-				? await send(method, path)
-				: await send(method, path, { body });
+				? await send(fresh.value, method, path)
+				: await send(fresh.value, method, path, { body });
 		if (!raw.ok) return raw;
 		return stationEnvelope(raw.value.body, raw.value.status);
 	}
@@ -372,13 +375,18 @@ export function createHttpTransport(d: HttpTransportDeps): ReconcilerTransport {
 				fence: lease.fence.toString(10),
 			});
 			if (redeliver && lastId === undefined) query.set("redeliver", "1");
-			const raw = await send("GET", `${FEED_ROUTES.feed}?${query.toString()}`, {
-				headers: lastId === undefined ? {} : { "last-event-id": lastId },
-				timeoutMs: Math.min(
-					AGENT_MAX_TIMEOUT_MS,
-					CD_DEFAULTS.feedLongPollMs + 30_000,
-				),
-			});
+			const raw = await send(
+				fresh.value,
+				"GET",
+				`${FEED_ROUTES.feed}?${query.toString()}`,
+				{
+					headers: lastId === undefined ? {} : { "last-event-id": lastId },
+					timeoutMs: Math.min(
+						AGENT_MAX_TIMEOUT_MS,
+						CD_DEFAULTS.feedLongPollMs + 30_000,
+					),
+				},
+			);
 			if (signal.aborted) return;
 			if (!raw.ok) throw new FeedRefusedError(raw);
 			if (raw.value.status !== 200) {
@@ -478,6 +486,7 @@ export function createHttpTransport(d: HttpTransportDeps): ReconcilerTransport {
 			const fresh = await ensureSvid();
 			if (!fresh.ok) return fresh;
 			const raw = await send(
+				fresh.value,
 				"GET",
 				`${FEED_ROUTES.blobs}${encodeURIComponent(set.resolvedSetDigest)}?camp=${encodeURIComponent(lease.campId)}`,
 			);
@@ -508,6 +517,7 @@ export function createHttpTransport(d: HttpTransportDeps): ReconcilerTransport {
 	}
 
 	return Object.freeze({
+		...releaseContentTransport(call),
 		async claim(input) {
 			if (input.reconcilerId !== d.reconcilerId)
 				return agentRefusal(

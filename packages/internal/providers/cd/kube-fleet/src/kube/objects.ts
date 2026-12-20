@@ -169,9 +169,11 @@ function refuse(
 
 function stringMap(value: JsonValue | undefined): StringMap {
 	if (!isJsonObject(value)) return {};
-	const out: Record<string, string> = {};
-	for (const [k, v] of Object.entries(value)) if (isJsonString(v)) out[k] = v;
-	return out;
+	return Object.fromEntries(
+		Object.entries(value).filter((entry): entry is [string, string] =>
+			isJsonString(entry[1]),
+		),
+	);
 }
 
 function kindInfoFor(
@@ -206,7 +208,7 @@ function kindInfoFor(
 }
 
 function sanitizeMetadata(metadata: JsonObject): JsonObject {
-	const out: Record<string, JsonValue> = {};
+	const out: Record<string, JsonValue> = Object.create(null);
 	for (const [key, value] of Object.entries(metadata)) {
 		if (SERVER_FIELDS.includes(key)) continue;
 		out[key] = value;
@@ -252,7 +254,9 @@ function renderOne(plan: Plan, defaultNamespace: string): KubeObject {
 		const kindName = PRODUCT_KINDS[productId];
 		const known = kindName === undefined ? undefined : KNOWN_KINDS[kindName];
 		const payloadKey = kindName === "ConfigMap" ? "data" : "spec";
-		const payload = params[payloadKey];
+		const payload = Object.hasOwn(params, payloadKey)
+			? params[payloadKey]
+			: undefined;
 		if (known === undefined || !isJsonObject(payload))
 			throw refuse(
 				"kube-object-unrenderable",

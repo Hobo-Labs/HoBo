@@ -123,6 +123,19 @@ describe("finding runs stranded on a pool with no capacity", () => {
 		);
 	});
 
+	it("recovers blocked Fabric relays and dynamically sized provider labels", () => {
+		for (const label of ["relayrunner", "boat-small", "new-linux-provider"])
+			assert.equal(
+				strandedRuns({
+					runs: [run(1)],
+					jobsByRun: new Map([[1, [queued(label, 3600)]]]),
+					probeJobs: [],
+					labels,
+					nowMs: NOW,
+				})[0]?.label,
+				label,
+			);
+	});
 	it("leaves young waits, GitHub-hosted jobs and merge-group runs alone", () => {
 		const stranded = strandedRuns({
 			runs: [run(1), run(2), run(3, "merge_group")],

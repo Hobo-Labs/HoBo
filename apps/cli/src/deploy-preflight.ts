@@ -32,13 +32,8 @@ export interface DeployTargetDescription {
 const has = (env: Record<string, string | undefined>, key: string): boolean =>
 	isJsonString(env[key]) && must(env[key]).length > 0;
 
-/**
- * Describe the deploy target selected by `env` (defaults to `process.env`),
- * using the same precedence as {@link selectIacProvider}: Cloudflare (token +
- * account id) → Vercel (token) → in-memory fallback.
- */
 export function describeDeployTarget(
-	env: Record<string, string | undefined> = process.env,
+	env: Record<string, string | undefined>,
 ): DeployTargetDescription {
 	const cloudflareToken = has(env, "CLOUDFLARE_API_TOKEN");
 	const cloudflareAccount = has(env, "CLOUDFLARE_ACCOUNT_ID");
@@ -75,7 +70,7 @@ export function describeDeployTarget(
 		lane: "in-memory",
 		live: false,
 		summary:
-			"No cloud credential present — `hobo up` runs the in-memory lane. Set one of the options below to deploy for real.",
+			"No cloud credential present. The cloud backend uses in-memory storage.",
 		activate: [
 			{ backend: "vercel", missing: ["VERCEL_TOKEN"] },
 			{ backend: "cloudflare", missing: cloudflareMissing },

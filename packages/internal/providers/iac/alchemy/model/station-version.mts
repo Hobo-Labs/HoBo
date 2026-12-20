@@ -1,9 +1,9 @@
-import { rampPrefix } from "./station-ramp.mts";
 import "./stream-version.mts";
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
+import { rampPrefix } from "./station-ramp.mts";
 
 const emit = translator(
 	new Map(
@@ -187,6 +187,8 @@ for (const [command, guard] of terms) {
 		["(distinct current expected)", "false"],
 		["(<= n v)", "true"],
 		["(- 100 weight)", "(- 101 weight)"],
+		["(- updated previous 1)", "(- updated previous)"],
+		["(= updated (+ previous 1))", "(= updated previous)"],
 	] as const)
 		strictEqual(run(roomProof.replace(from, to)).split("\n")[1], "sat", from);
 	const script = template
@@ -195,7 +197,7 @@ for (const [command, guard] of terms) {
 		.replace("@flag", flagFull);
 	strictEqual(run(script.replace(flagFull, "false")).split("\n")[1], "sat");
 	strictEqual(run(script.replace(room, "false")).split("\n")[1], "sat");
-	strictEqual(run(script), "sat\nunsat\nsat\nsat\nsat\nsat\nsat", command);
+	strictEqual(run(script), "sat\nunsat" + "\nsat".repeat(8), command);
 	for (const term of ["(distinct current expected)", "(>= current (- cap 1))"])
 		strictEqual(
 			run(script.replace(term, "false")).split("\n")[1],
@@ -204,6 +206,10 @@ for (const [command, guard] of terms) {
 		);
 	for (const [from, to] of [
 		["(or (= kind 3) ordinaryPending)", "ordinaryPending"],
+		["(and allowed otherChecks)", "allowed"],
+		["(and allowed otherChecks)", "false"],
+		["ordinaryPending) pending)", "ordinaryPending) true)"],
+		["(+ current 1) current)", "(+ current 1) 0)"],
 		["(ite appended (+ current 1) current)", "(+ current 1)"],
 		["(ite (= kind 0) (= current 0)", "(ite (= kind 0) true"],
 	] as const)
@@ -212,5 +218,5 @@ for (const [command, guard] of terms) {
 		strictEqual(run(script.replace(sum, "0")).split("\n")[1], "sat", sum);
 }
 console.log(
-	"Only the next stream version can record TTL, ramp, completion rollback and reconciliation",
+	"Only the next stream version can record TTL, ramp, completion, rollback and reconciliation",
 );

@@ -138,6 +138,10 @@ describe("durable journal integration", () => {
 				remaining.push(pe.event.seq);
 			}
 			expect(remaining).toEqual([2]);
+			const renewed = await must(store.renewSubscription, "renew")(lease);
+			await must(store.releaseSubscription, "release")(renewed);
+			const next = await claimSubscription({ ...lease, holderId: "w2" });
+			expect(next.fenceToken).toBe(lease.fenceToken + 1n);
 		} finally {
 			store.close();
 			rmSync(dataDir, { recursive: true, force: true });

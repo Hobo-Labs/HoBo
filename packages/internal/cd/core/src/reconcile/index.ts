@@ -63,6 +63,7 @@ export {
 	RECONCILE_METRICS,
 	RECONCILE_OBSERVE_INTERVAL_MS,
 } from "./reconciler.js";
+export * from "./release-operations.js";
 export {
 	applyRetained,
 	DRIFT_CLASSES,

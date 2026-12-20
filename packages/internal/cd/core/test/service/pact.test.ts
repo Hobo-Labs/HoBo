@@ -7,10 +7,12 @@
 // path and status, so the PACT, the OpenAPI document and the handler cannot
 // drift apart.
 import { readFileSync } from "node:fs";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import type { FeedRequest } from "../../src/ports.js";
 import { cdOpenApi } from "../../src/service/index.js";
 import { setupApi, text } from "./harness.js";
+import { releaseWorld } from "./release-world.js";
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 type Interaction = {
@@ -30,15 +32,22 @@ type Interaction = {
 	};
 };
 
-const PACT_URL = new URL(
-	"../../../../ui/control-api/contracts/pacts/control-api-cd.pact.json",
+const PACT_URL = repoPath(
 	import.meta.url,
+	"packages/internal/ui/control-api/contracts/pacts/control-api-cd.pact.json",
 );
 const pact: {
 	consumer: { name: string };
 	provider: { name: string };
 	interactions: Interaction[];
 } = JSON.parse(readFileSync(PACT_URL, "utf8"));
+const releasePact: typeof pact = JSON.parse(
+	readFileSync(
+		new URL("../../contracts/release-read.pact.json", import.meta.url),
+		"utf8",
+	),
+);
+const interactions = [...pact.interactions, ...releasePact.interactions];
 const openapi = cdOpenApi() as {
 	paths: Record<
 		string,
@@ -149,6 +158,11 @@ function sseFrames(raw: string) {
 }
 
 async function providerFor(state: string) {
+	if (state === "an authorized reader of a deployed release") {
+		const world = releaseWorld();
+		await world.deploy();
+		return world;
+	}
 	const env = setupApi({ streamMaxMs: 30 });
 	if (state === "the CD service is started") await env.service.start();
 	return env;
@@ -158,8 +172,10 @@ describe("PACT @hobo/cli → @hobo/ui-control-api (/v1/cd read API)", () => {
 	it("names its parties and covers every OpenAPI read route", () => {
 		expect(pact.provider.name).toBe("@hobo/ui-control-api");
 		expect(pact.consumer.name).toBe("@hobo/cli");
+		expect(releasePact.provider.name).toBe(pact.provider.name);
+		expect(releasePact.consumer.name).toBe(pact.consumer.name);
 		const covered = new Set(
-			pact.interactions.map((i) => templateFor(i.request.path)),
+			interactions.map((i) => templateFor(i.request.path)),
 		);
 		const routes = Object.keys(openapi.paths).filter(
 			(p) => p !== "/v1/cd/openapi.json",
@@ -167,7 +183,7 @@ describe("PACT @hobo/cli → @hobo/ui-control-api (/v1/cd read API)", () => {
 		expect(routes.filter((r) => !covered.has(r))).toEqual([]);
 	});
 
-	for (const interaction of pact.interactions) {
+	for (const interaction of interactions) {
 		it(interaction.description, async () => {
 			const env = await providerFor(interaction.providerState);
 			const { path, query, method, headers } = interaction.request;

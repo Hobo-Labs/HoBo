@@ -44,6 +44,8 @@ import {
 	createDatadogSource,
 	createNewRelicSource,
 	createPrometheusSource,
+	registerHealthSources,
+	sourceAdapterFactories,
 } from "../src/index.js";
 
 type PactRequest = Readonly<{
@@ -91,10 +93,10 @@ function assertMatches(contract: PactRequest, request: TransportRequest): void {
 	expect(request.method).toBe(contract.method);
 	expect(url.pathname).toBe(contract.path);
 	if (contract.query) {
-		const actual: Record<string, string[]> = {};
+		const actual = new Map<string, string[]>();
 		for (const [key, value] of url.searchParams)
-			actual[key] = [...(actual[key] ?? []), value];
-		expect(actual).toEqual(contract.query);
+			actual.set(key, [...(actual.get(key) ?? []), value]);
+		expect(Object.fromEntries(actual)).toEqual(contract.query);
 	}
 	const headers = Object.fromEntries(
 		Object.entries(request.headers).map(([key, value]) => [
@@ -169,6 +171,54 @@ const codes = (outcome: Outcome<HealthSamples>) =>
 const values = (outcome: Outcome<HealthSamples>) =>
 	outcome.ok ? outcome.value.values : undefined;
 
+function failures(query: HealthQueryRecord) {
+	it.each([
+		"timeout",
+		"malformed",
+		"auth",
+		"limit",
+		"unavailable",
+		"redirect",
+	] as const)("refuses registered queries on %s", async (mode) => {
+		const now = () => T0 + 10 * MINUTE;
+		let requests = 0;
+		const [source] = registerHealthSources(
+			sourceAdapterFactories.createHealthSources,
+			{
+				credentials: pactTransport([]).deps.credentials,
+				http: async () => {
+					requests++;
+					if (mode === "timeout") throw new Error("private-provider-detail");
+					const status = {
+						malformed: 200,
+						auth: 401,
+						limit: 429,
+						unavailable: 503,
+						redirect: 302,
+					}[mode];
+					return { status, headers: {}, body: "private-provider-detail" };
+				},
+			},
+			{
+				tenant: context(now).tenant,
+				campId: camp("camp-a"),
+				queries: [query],
+				egress: {
+					allowedHosts: [new URL(query.endpointRef).hostname],
+					allowedPathPrefixes: ["/"],
+				},
+				current: () => true,
+				now,
+			},
+		);
+		if (!source) throw new Error("missing adapter");
+		const result = await run(source, query, Cohort.CANARY);
+		expect(requests).toBe(1);
+		expect(result.ok).toBe(false);
+		expect(JSON.stringify(result)).not.toContain("private-provider-detail");
+	});
+}
+
 describe("health-source pacts are v4 synchronous HTTP contracts", () => {
 	const pacts: ReadonlyArray<readonly [string, Pact]> = [
 		["prometheus", prometheus],
@@ -197,6 +247,7 @@ describe("Prometheus source passes its PACT", () => {
 		cohortLabel: "track",
 		credentialRef: "prom",
 	});
+	failures(query);
 	it("selects the canary series by label and drops NaN", async () => {
 		const pact = pactTransport([
 			interaction(
@@ -239,6 +290,7 @@ describe("Datadog adapter passes its PACT", () => {
 		cohortLabel: "track",
 		credentialRef: "dd",
 	});
+	failures(query);
 	it("selects the baseline series by tag and drops null points", async () => {
 		const pact = pactTransport([
 			interaction(datadog, "timeseries query for the baseline cohort by tag"),
@@ -267,6 +319,7 @@ describe("New Relic adapter passes its PACT", () => {
 		cohortLabel: "track",
 		credentialRef: "nr",
 	});
+	failures(query);
 	it("sends NRQL as a variable and selects canary rows by the facet attribute, in time order", async () => {
 		const pact = pactTransport([
 			interaction(newrelic, "faceted timeseries NRQL for the canary cohort"),
@@ -314,6 +367,7 @@ describe("CloudWatch adapter passes its PACT", () => {
 		cohortLabel: "track",
 		credentialRef: "aws",
 	});
+	failures(query);
 	it("signs with SigV4, adds the cohort dimension and follows NextToken", async () => {
 		const pact = pactTransport([
 			interaction(
@@ -357,6 +411,7 @@ describe("HTTP JSON source passes its PACT", () => {
 		query: "/data/p95",
 		cohortLabel: "track",
 	});
+	failures(query);
 	it("reads the numeric array at the JSON pointer, keeping the endpoint's own parameters", async () => {
 		const pact = pactTransport([
 			interaction(httpJson, "series for the canary cohort at a JSON pointer"),
@@ -384,6 +439,7 @@ describe("HoBo metering source passes its PACT", () => {
 		cohortLabel: "track",
 		credentialRef: "station",
 	});
+	failures(query);
 	it("reads the series for the baseline cohort in time order", async () => {
 		const pact = pactTransport([
 			interaction(

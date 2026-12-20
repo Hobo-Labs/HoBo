@@ -31,6 +31,7 @@ import {
 	UNREAD_RUNS_REASON,
 } from "../ci/pr-fabric-reuse.mts";
 import { type JsonValue, readRunnerRouting } from "../ci/runner-routing.mts";
+import { withFields } from "./support/json-overlay.ts";
 
 type CompareAnswer = Readonly<{
 	merge_base_commit?: Readonly<{ sha?: string }>;
@@ -140,10 +141,11 @@ describe("the merge-queue entry branch name", () => {
 describe("the committed reuse policy", () => {
 	const policyText = (mergeGroup: JsonValue | undefined) => {
 		const committed = JSON.parse(readFileSync(".hobo/ci.json", "utf8"));
-		return JSON.stringify({
-			...committed,
-			runnerRouting: { ...committed.runnerRouting, mergeGroup },
-		});
+		return JSON.stringify(
+			withFields(committed, {
+				runnerRouting: { ...committed.runnerRouting, mergeGroup },
+			}),
+		);
 	};
 
 	it("is off for an unreadable policy or a policy without the required block", () => {
@@ -157,15 +159,25 @@ describe("the committed reuse policy", () => {
 		assert.equal(reusePrFabricSetting("{}"), false);
 		assert.equal(reusePrFabricSetting(policyText(undefined)), false);
 		assert.equal(
-			reusePrFabricSetting(policyText({ reusePrFabric: "true" })),
+			reusePrFabricSetting(
+				policyText({ reusePrFabric: "true", minPoolHealth: "healthy" }),
+			),
 			false,
 		);
 		assert.equal(
-			reusePrFabricSetting(policyText({ reusePrFabric: true, extra: 1 })),
+			reusePrFabricSetting(
+				policyText({ reusePrFabric: true, minPoolHealth: "healthy", extra: 1 }),
+			),
 			false,
 		);
 		assert.equal(
 			reusePrFabricSetting(policyText({ reusePrFabric: true })),
+			false,
+		);
+		assert.equal(
+			reusePrFabricSetting(
+				policyText({ reusePrFabric: true, minPoolHealth: "healthy" }),
+			),
 			true,
 		);
 	});

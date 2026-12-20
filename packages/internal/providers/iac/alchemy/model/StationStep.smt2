@@ -17,4 +17,5 @@
 (declare-const wrongTarget Target)
 (declare-const wrongNumber Int)
 (declare-const broken Bool)
-(declare-const skipped Bool)
+(declare-const replayPhase Int)
+(assert (<= 0 replayPhase 5))

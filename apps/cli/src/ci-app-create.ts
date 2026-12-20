@@ -23,9 +23,11 @@ import { spawn } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
 import {
 	type AppHandOffMode,
 	type OpenTunnel,
+	openInBrowser,
 	type RedirectReceiver,
 	RedirectReceiverError,
 } from "@hobo/ci";
@@ -36,6 +38,8 @@ import {
 	verifyStoredGithubApp,
 } from "@hobo/ci-gh-actions";
 import type { CommandResult } from "@hobo/commands";
+import { constantTimeEqual } from "@hobo/core/constant-time";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import type { SecretsPort } from "@hobo/identity-core";
 import {
 	createInfisicalClient,
@@ -43,6 +47,7 @@ import {
 	githubActionsJwtSource,
 	type InfisicalClient,
 	InfisicalError,
+	type InfisicalSignOut,
 	infisicalBindingFromEnv,
 	infisicalSecretRef,
 	oidcAuth,
@@ -50,9 +55,9 @@ import {
 	parseInfisicalBinding,
 } from "@hobo/secrets-infisical";
 import { z } from "zod";
-import { openBrowser } from "./ci-github-connect.js";
 import {
 	loadSecretStoreBinding,
+	type OwnerInfisicalSession,
 	SECRET_STORE_SESSION_REQUIRED,
 	SecretStoreBindingRefusal,
 	type SecretStoreBindingStore,
@@ -85,6 +90,7 @@ export type AppCreateOptions = Readonly<{
 	replace: boolean;
 	interactive: boolean;
 	env: Readonly<Record<string, string | undefined>>;
+	ownerInfisicalSession?: (() => Promise<OwnerInfisicalSession>) | undefined;
 	emitProgress: (message: string) => void;
 	fetch?: typeof fetch | undefined;
 	openBrowser?: ((url: string) => void) | undefined;
@@ -224,52 +230,59 @@ async function manifestCallback(input: {
 	let manifest = "";
 	let used = false;
 	const expected = Buffer.from(input.state);
-	const server = createServer((request, response) => {
-		const url = new URL(request.url ?? "/", "http://127.0.0.1");
-		const headers = {
-			"content-type": "text/html; charset=utf-8",
-			"cache-control": "no-store",
-			"referrer-policy": "no-referrer",
-		};
-		if (request.method === "GET" && url.pathname === `${base}probe`) {
-			// Proof that the tunnel's edge reaches this listener: a token only
-			// this run knows, echoed back.
-			response
-				.writeHead(204, { "x-hobo-receiver": probeToken, ...headers })
-				.end();
-			return;
-		}
-		if (request.method === "GET" && url.pathname === base) {
-			response.writeHead(200, headers).end(startPage(input.action, manifest));
-			return;
-		}
-		if (
-			request.method === "GET" &&
-			url.pathname === `${base}callback` &&
-			!used
-		) {
-			const state = url.searchParams.get("state") ?? "";
-			const code = url.searchParams.get("code") ?? "";
-			const given = Buffer.from(state);
-			if (
-				given.length !== expected.length ||
-				!timingSafeEqual(given, expected) ||
-				!/^[A-Za-z0-9_-]{1,200}$/u.test(code)
-			) {
-				response.writeHead(400, headers).end("Invalid callback.");
-				return;
-			}
-			used = true;
-			response.writeHead(200, headers).end(DONE_PAGE);
-			settle.resolve(code);
-			return;
-		}
-		response.writeHead(404, headers).end("Not found.");
-	});
+	let tunnel: OpenTunnel | undefined;
+	const server = createServer(
+		guardLoopbackRequests(
+			(request, response) => {
+				const url = new URL(request.url ?? "/", "http://127.0.0.1");
+				const headers = {
+					"content-type": "text/html; charset=utf-8",
+					"cache-control": "no-store",
+					"referrer-policy": "no-referrer",
+				};
+				if (request.method === "GET" && url.pathname === `${base}probe`) {
+					// Proof that the tunnel's edge reaches this listener: a token only
+					// this run knows, echoed back.
+					response
+						.writeHead(204, { "x-hobo-receiver": probeToken, ...headers })
+						.end();
+					return;
+				}
+				if (request.method === "GET" && url.pathname === base) {
+					response
+						.writeHead(200, headers)
+						.end(startPage(input.action, manifest));
+					return;
+				}
+				if (
+					request.method === "GET" &&
+					url.pathname === `${base}callback` &&
+					!used
+				) {
+					const state = url.searchParams.get("state") ?? "";
+					const code = url.searchParams.get("code") ?? "";
+					const given = Buffer.from(state);
+					if (
+						given.length !== expected.length ||
+						!timingSafeEqual(given, expected) ||
+						!/^[A-Za-z0-9_-]{1,200}$/u.test(code)
+					) {
+						response.writeHead(400, headers).end("Invalid callback.");
+						return;
+					}
+					used = true;
+					response.writeHead(200, headers).end(DONE_PAGE);
+					settle.resolve(code);
+					return;
+				}
+				response.writeHead(404, headers).end("Not found.");
+			},
+			() => tunnel?.publicOrigin,
+		),
+	);
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 	// SAFETY: a server listening on a TCP port reports an AddressInfo.
 	const { port } = server.address() as AddressInfo;
-	let tunnel: OpenTunnel | undefined;
 	try {
 		tunnel = await input.receiver?.open(port);
 		// A printed URL is not a working tunnel: prove the edge carries a
@@ -326,10 +339,13 @@ async function proveTunnel(
 		}).catch(() => undefined);
 		if (
 			answer?.status === 204 &&
-			answer.headers.get("x-hobo-receiver") === token
+			constantTimeEqual(
+				answer.headers.get("x-hobo-receiver") ?? undefined,
+				token,
+			)
 		)
 			return;
-		await new Promise((resolve) => setTimeout(resolve, 2_000));
+		await delay(2_000);
 	}
 	throw new RedirectReceiverError(
 		"HOBO_REDIRECT_RECEIVER_FAILED",
@@ -351,27 +367,28 @@ type ConfigServiceResolution =
 	  }>
 	| Readonly<{ ok: false; message: string }>;
 
-/** Build the config service from the owner's environment, or explain what is missing. */
-function configServiceFromEnv(
+export const OWNER_HAND_OFF_REQUIRED =
+	"hobo ci app create signs in to Infisical only through the owner hand-off: connect HoBo MCP, choose your secret store (choose_secret_store), then run it again.";
+
+async function configServiceFromOwnerHandOff(
 	env: AppCreateOptions["env"],
+	ownerInfisicalSession: AppCreateOptions["ownerInfisicalSession"],
 	send: typeof fetch | undefined,
-): ConfigServiceResolution {
+): Promise<ConfigServiceResolution> {
+	if (ownerInfisicalSession === undefined)
+		return { ok: false, message: OWNER_HAND_OFF_REQUIRED };
+	const signedIn = await ownerInfisicalSession();
+	if (!signedIn.ok) return { ok: false, message: signedIn.message };
 	let auth: ReturnType<typeof ownerAuthFromEnv>;
 	try {
-		auth = ownerAuthFromEnv(env);
+		auth = ownerAuthFromEnv({ INFISICAL_TOKEN: signedIn.session });
 	} catch {
 		return {
 			ok: false,
-			message:
-				"INFISICAL_TOKEN, or INFISICAL_UNIVERSAL_AUTH_CLIENT_ID with INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET, is malformed.",
+			message: "The owner hand-off returned a malformed Infisical session.",
 		};
 	}
-	if (!auth)
-		return {
-			ok: false,
-			message:
-				"Sign in to Infisical first: set INFISICAL_UNIVERSAL_AUTH_CLIENT_ID and INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET for an identity that may write the relay's folder, or INFISICAL_TOKEN from `infisical login --method=universal-auth --silent --plain`. See apps/relay/CONFIG-SERVICE.md.",
-		};
+	if (!auth) return { ok: false, message: OWNER_HAND_OFF_REQUIRED };
 	try {
 		const client = createInfisicalClient({
 			binding: infisicalBindingFromEnv(env),
@@ -579,11 +596,51 @@ export async function runCiAppCreate(
 		? undefined
 		: options.configService
 			? { ok: true, service: options.configService }
-			: configServiceFromEnv(options.env, options.fetch);
+			: await configServiceFromOwnerHandOff(
+					options.env,
+					options.ownerInfisicalSession,
+					options.fetch,
+				);
 	if (resolution !== undefined && !resolution.ok)
 		return failed("HOBO_CI_CONFIG_SERVICE_UNCONFIGURED", resolution.message);
 	const service = resolution?.ok === true ? resolution.service : undefined;
+	const run = () => createApp(options, relay, ownerId, name, service);
+	return service === undefined ? run() : signOutAfter(service.client, run);
+}
 
+async function signOutAfter(
+	client: InfisicalClient,
+	run: () => Promise<CommandResult>,
+): Promise<CommandResult> {
+	let ended: InfisicalSignOut;
+	let result: CommandResult;
+	try {
+		result = await run();
+	} finally {
+		ended = await client.signOut();
+	}
+	if (ended.signedOut) return result;
+	const unrevoked = `The Infisical access token this run signed in with was not revoked (${ended.error.code}); it stays valid until it expires.`;
+	return {
+		...result,
+		message:
+			result.message === undefined
+				? unrevoked
+				: `${result.message} ${unrevoked}`,
+		remediation: [
+			...(result.remediation ?? []),
+			"Revoke the token in Infisical (Access Control, the identity's tokens) or wait for it to expire.",
+		],
+	};
+}
+
+async function createApp(
+	options: AppCreateOptions,
+	relay: string,
+	ownerId: number,
+	name: string,
+	service: ConfigServiceHandle | undefined,
+): Promise<CommandResult> {
 	// Before GitHub: the owner can write, and no App is being replaced by
 	// accident. (Through the workflow, the writer cannot read the folder;
 	// the deposit there replaces what is present.)
@@ -610,7 +667,7 @@ export async function runCiAppCreate(
 	const state = randomBytes(32).toString("base64url");
 	const action = new URL("https://github.com/settings/apps/new");
 	action.searchParams.set("state", state);
-	const open = options.openBrowser ?? openBrowser;
+	const open = options.openBrowser ?? openInBrowser;
 	const manifestFor = (redirectUrl: string) => {
 		const manifest = createGithubAppManifest({
 			name,
@@ -773,9 +830,7 @@ async function convertAndDeposit(options: {
 }): Promise<CommandResult> {
 	const { code, relay, ownerId } = options;
 	const { client, port } = options.service;
-	const sleep =
-		options.sleep ??
-		((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+	const sleep = options.sleep ?? ((ms: number) => delay(ms));
 	// The one-time conversion. From here the credentials exist only in memory.
 	const send = options.fetch ?? fetch;
 	let conversion: z.infer<typeof Conversion>;
@@ -854,12 +909,12 @@ async function convertAndDeposit(options: {
 				.trim()
 				.toLowerCase();
 			if (answer === "discard") break;
-			client.signOut();
+			await client.signOut();
 			continue;
 		}
 		if (attempt >= attempts) break;
 		options.emitProgress(`${why} Retrying (${attempt}/${attempts - 1}).`);
-		client.signOut();
+		await client.signOut();
 		await sleep(Math.min(30_000, 2000 * 2 ** (attempt - 1)));
 	}
 	// Drop the only references to the credentials.
@@ -949,16 +1004,18 @@ export async function runCiAppDeposit(options: {
 				: "The owner store's binding does not name a store this job can sign in to.",
 		);
 	}
-	return convertAndDeposit({
-		code,
-		relay,
-		ownerId: Number(options.ownerId),
-		service,
-		replace: true,
-		interactive: false,
-		emitProgress: options.emitProgress,
-		fetch: options.fetch,
-		sleep: options.sleep,
-		depositAttempts: 3,
-	});
+	return signOutAfter(service.client, () =>
+		convertAndDeposit({
+			code,
+			relay,
+			ownerId: Number(options.ownerId),
+			service,
+			replace: true,
+			interactive: false,
+			emitProgress: options.emitProgress,
+			fetch: options.fetch,
+			sleep: options.sleep,
+			depositAttempts: 3,
+		}),
+	);
 }

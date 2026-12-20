@@ -21,7 +21,7 @@ import {
 	FakeSuites,
 	RecordingTelemetry,
 } from "./doubles.js";
-import { camp, context, fid, T0 } from "./store.js";
+import { camp, context, fid, MemoryEventStore, T0 } from "./store.js";
 
 const subject = {
 	promotionId: "promo_1",
@@ -48,6 +48,40 @@ function runner() {
 }
 
 describe("hook runner", () => {
+	it("replays completed steps and keeps a retry key for a failed step", async () => {
+		const store = new MemoryEventStore();
+		const ctx = context(() => T0);
+		const r = runner();
+		const request = {
+			subject,
+			point: HookPoint.BEFORE_APPLY,
+			hooks: [
+				hook(HookKind.RUNBOOK, HookPoint.BEFORE_APPLY, "migrate"),
+				hook(HookKind.RUNBOOK, HookPoint.BEFORE_APPLY, "smoke"),
+			],
+		};
+		const restart = () => createHookRunner({ ...r, store });
+		r.runbooks.failing.add("smoke");
+		expect((await restart().run(request, ctx)).ok).toBe(false);
+		r.runbooks.failing.clear();
+		expect(await restart().run(request, ctx)).toEqual({ ok: true, value: 2 });
+		expect(await restart().run(request, ctx)).toEqual({ ok: true, value: 2 });
+		expect(r.runbooks.runs.map((item) => item.path)).toEqual([
+			"migrate",
+			"smoke",
+			"smoke",
+		]);
+		const keys = r.runbooks.runs.map((item) => item.args.idempotencyKey);
+		expect(keys[0]).toBeTruthy();
+		expect(keys[0]).not.toBe(keys[1]);
+		expect(keys[1]).toBe(keys[2]);
+		await restart().run(
+			{ ...request, subject: { ...subject, campId: camp("dev-2") } },
+			ctx,
+		);
+		expect(r.runbooks.runs).toHaveLength(5);
+	});
+
 	it("runs only the hooks of the point, in order, passing the promotion subject", async () => {
 		const r = runner();
 		const result = await r.hooks.run(

@@ -17,12 +17,59 @@ delivery decision: every decision stays in the module that owns it.
 | `simulate.ts` | The labelled `--simulate` realizer: every observation carries reason `simulated`. |
 | `ci-bridge.ts` | `hoboCiSource` (HOBO_CI subscription, C15) and `hoboSelfDeliverySources` (HoBo's own CI relay and runner fleet). |
 | `errors.ts` | `COMPOSE_FAILURES`: every code with its remediation; `ComposeError`. |
+| `release-upgrade.ts` | `projectReleaseUpgrade`: folds legacy Freight into the release projection, resuming from a checkpoint only when it belongs to the tenant, matches its digest and names each Freight and Camp once. |
 | `engines.ts` | `CdEngineRegistry`: pluggable CD engines (`gitops-publisher` first). |
 
 Engine names match exactly on registration and lookup. Duplicate names are rejected instead of replacing a publisher.
 
 `conductorFor` uses the composed in-process transport unless the caller supplies
 an explicit `transport` override.
+
+## Signed application delivery
+
+Set `adapters.releaseIntake` with a producer policy and
+`adapters.verifyReleaseSelection` with the release selection authority.
+The composed `adoptDelivery(delivery, ctx)` validates the publisher before
+recording any Freight. CI reads the HoBo journal unless the host supplies
+`readCiEvents`. It uses `readCiArtifact` when configured, otherwise it reads
+inline output or fetches retained bytes by digest from the artifact store.
+Repository, manifest and attestation inputs use the configured
+`readExternal` resolver and need no CI journal.
+
+Each completed output carries a signed SLSA statement with the approved
+workflow. Its build definition's external parameters include
+`hobo.cd/declaration-hash`, `releaseId`, `memberKey`, `runId`, `attempt`,
+`outputPath`, `declarationPath` and `encoding` (`raw` or `archive`).
+CI must report the declaration and each output together for that run and
+attempt. Distinct origin evidence is attached to the same release when
+the signed outputs and declaration match.
+
+## Run a reviewed application release
+
+Use `createReviewedDelivery(ports)` from `@hobo/cd-core/compose` in a host
+that already has an adopted release. Supply the reviewed assignments as
+`initial`, a fresh owner-authorized `read` function, credential grant and
+signature checks, and an adapter for each enrolled destination. Each
+destination declares one hosted, native or Yard binding. The Yard adapter
+resolves the actual Camp, Freight and predecessor Set and verifies its head.
+Keep raw credentials in the host. Only opaque credential references and
+version digests belong in the input.
+
+Bind the controller once with `delivery.bind({ cd, ctx, store, ...adapters })`.
+Use the same tenant and journal as `composeContinuousDelivery`. Pass the
+returned action ports to the release action service. Use `delivery.cutover`
+to compare the current reader and enable the approved writer cohort.
+A new enrollment requires a new controller instance.
+
+`controller.admit` checks the current subject, quote, approval, eligibility
+and writer gate before claiming the plan generation. It returns the plan,
+operation and decision digests without constructing a provider. The worker
+calls `controller.dispatch` to repeat those checks and advance the graph.
+An admitted plan can resume on the same journal until superseded. Each
+provider must call `delivery.authorizeProvider` with the operation and
+active context before mutation. Native drivers use `delivery.authority`.
+A changed configuration digest, fence, grant, or accepted generation blocks
+the write. Inspect the operation for health and readiness after admission.
 
 ## Wiring order
 
@@ -124,3 +171,24 @@ qualifies and soaks, defers a tainted host and catches it up once it recovers.
 - **`promotion-placement-unresolved`** — no recorded placement decision names the
   node's Camps (or a host replaced the promotion factory without the placed
   reader). Decide the placement before promoting through the node.
+
+## Bind reviewed deployments
+
+Configure `adapters.previewHost` to return the host created with
+`createPreviewHost` over the Station journal. Composition passes that same
+host to the promotion sweeper. Forward authenticated pull request events and
+build results to `cd.reconcilePullRequest(policy, change, context)`. Refresh
+on readiness changes and retry outstanding teardown after close. Use the
+returned URL only while the status is ready and the lease is current.
+
+Supply `adapters.releaseHealth` with a route observer and a bounded wait
+function. Configure weighted traffic on both target Camps and, for
+external suites, a suite runner. Set `pipeline`, `stagingNode` and
+`productionNode` to the applied canary pipeline and its two target nodes.
+Request a review with
+`cd.reviewArtifactRelease(policy, "staging", context)`. After approval,
+pass its exact review to `cd.deliverArtifactRelease(review, context)`.
+Repeat for production. Both calls share the Station ledger, resolver,
+approvals, Freight and promotion service. Missing adapters leave their
+operations unavailable. The [promotion guide](../promotion/README.md)
+describes provider guarantees, review conditions and retry semantics.

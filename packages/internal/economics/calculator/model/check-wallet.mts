@@ -106,7 +106,7 @@ const funded = deficits(needed);
         let cash = zero, index = 0;
         let stage = bundle.stages[0];
         const pending = new Map(frontier);
-        pending.delete(funded);
+        pending.delete($excluded);
         for (let count = 1; pending.size && count <= $limit; count++) {
             work += pending.size;
             if ($pendingLimit)
@@ -274,9 +274,12 @@ function adjust(value, steps, usage, at) {
 }
 function estimate(request, offer, usage) {
     const state = { id: offer.id, currency: offer.currency };
-    const rates = new Map(offer.rates.map((r) => [r.dimension, r]));
-    if ($rates)
-        throw new RangeError("duplicate rate dimension");
+    const rates = new Map();
+    for (const rate of offer.rates) {
+        if ($rates)
+            throw new RangeError("duplicate rate dimension");
+        rates.set(rate.dimension, rate);
+    }
     let cash = amount(offer.fixed);
     const assets = new Map();
     const lines = [];
@@ -487,6 +490,7 @@ const missing = captured("missing");
 const noReceipt = captured("noReceipt");
 ok(noReceipt === "!best" || noReceipt === "best");
 ok(missing === "!best" || missing === "best");
+const excluded = captured("excluded");
 const finished = captured("finished"),
 	deleted = captured("deleted");
 ok(finished === "state === funded" || finished === "state !== funded");
@@ -552,7 +556,7 @@ for (const [name, atoms] of Object.entries({
 		"compareDecimal(low, high)": "limits",
 		"0": "0",
 	},
-	rates: { "rates.size": "sizeAfter", "offer.rates.length": "(+ length 1)" },
+	rates: { "rates.has(rate.dimension)": "seen" },
 	usage: { "usage.size": "sizeAfter", "request.usage.length": "(+ length 1)" },
 	offers: {
 		"new Set(request.offers.map((x) => x.id)).size": "sizeAfter",
@@ -596,9 +600,43 @@ for (const [name, atoms] of Object.entries({
 	admissionTerms.set(name, translate(guard));
 }
 
+const refundGuard = admissionTerms.get("refund");
+ok(refundGuard);
 const offersRejected = admissionTerms.get("offers");
 ok(offersRejected);
 export const offerIdentity = `(define-fun duplicateOffers ((length Int)(sizeAfter Int)) Bool ${offersRejected})`;
+const pairProof = read("OfferCollision.smt2").replace(
+	"@identity",
+	offerIdentity,
+);
+const pairCheck = (input: string) =>
+	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+		input,
+		encoding: "utf8",
+	}).trim();
+strictEqual(pairCheck(pairProof), "sat\nunsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(store positions incoming length)", "positions"],
+	["(>= prior 0)", "(> prior 0)"],
+	["(ite seen 0 1)", "1"],
+	["(ite existed left prior)", "prior"],
+	["(ite existed right length)", "length"],
+	["(duplicateOffers length sizeAfter)", "false"],
+	["(duplicateOffers length sizeAfter)", "true"],
+	["(tracks positions incoming probe length)", "true"],
+	["(=> (duplicate probe other length) existed)", "true"],
+] as const) {
+	ok(pairProof.includes(from), from);
+	strictEqual(
+		pairCheck(pairProof.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"The emitted duplicate offer guard rejects exactly when two distinct input positions share an identifier",
+);
+
 const activeTerm = invoiceTerms.get("window");
 ok(activeTerm);
 admissionTerms.set("window", activeTerm);
@@ -858,6 +896,24 @@ const mapProof = (body: string) =>
 		input: ["(set-logic ALL)", ...lines.slice(1), body].join("\n"),
 		encoding: "utf8",
 	}).trim();
+const scan = read("RefundScan.smt2").replace("@refund", refundGuard);
+strictEqual(mapProof(scan), expected + "sat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(store totals key impl_credit)", "(store totals key value)"],
+	["(ite settledCash totals", "(ite false totals"],
+	["(or foundRefund ", "(or false "],
+	[refundGuard, "(<= amount 0)"],
+	["(minimum low (select posted target))", "low"],
+	["(store totals key impl_credit)", "(store totals target impl_credit)"],
+] as const)
+	strictEqual(
+		mapProof(scan.replace(from, to)).slice(expected.length).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Final asset signs determine refund rejection across posting and scan prefixes",
+);
 const orderedReceipts =
 	dictionary.slice(0, dictionary.indexOf("(check-sat)")) +
 	projectRow(read("FundingOrder.smt2"));
@@ -949,21 +1005,35 @@ const stop = purchase
 	.split("\n")
 	.find((line) => line.startsWith("(define-fun stop "));
 ok(stop);
+ok(excluded === "funded" || excluded === "initial");
 const workModel = read("FundingWork.smt2")
+	.replaceAll("@excluded", excluded === "funded" ? "zeroKey" : "initialKey")
 	.replace("; stop", stop)
 	.replace(
 		"@finished",
 		finished === "state === funded" ? "finished" : "(not finished)",
 	)
 	.replace("@deleted", deleted === "key" ? "original" : "targetId");
+for (const [from, to] of [
+	["(store extended zeroKey false)", "(store extended other false)"],
+	["(store frontier original true)", "frontier"],
+	["(ite (= original zeroKey) 0 1)", "1"],
+	["(- initialSize (ite fundedPresent 1 0))", "initialSize"],
+	["(ite (select extended zeroKey) 1 0)", "0"],
+] as const)
+	strictEqual(
+		mapProof(workModel.replace(from, to)).slice(expected.length).split("\n")[0],
+		"sat",
+		from,
+	);
 strictEqual(
 	mapProof(workModel),
-	`${expected}sat\nunsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat`,
+	`${expected}unsat\nsat\nsat\nsat\nsat\nunsat\nsat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat`,
 );
 strictEqual(
 	mapProof(workModel.replace("(ite inserted 1 0)", "(ite inserted 2 0)"))
 		.slice(expected.length)
-		.split("\n")[7],
+		.split("\n")[11],
 	"sat",
 );
 for (const [from, to] of [
@@ -974,7 +1044,7 @@ for (const [from, to] of [
 	["(< remainingWork 0)", "(<= remainingWork 0)"],
 ] as const)
 	strictEqual(
-		mapProof(workModel.replace(from, to)).slice(expected.length).split("\n")[3],
+		mapProof(workModel.replace(from, to)).slice(expected.length).split("\n")[7],
 		"sat",
 		from,
 	);
@@ -2187,12 +2257,60 @@ const failureReplay = read("FailureReplay.smt2")
 		ok(term, name);
 		return term;
 	});
+const exitBoundary = failureReplay.indexOf("(assert (not advancePurchase))");
+ok(exitBoundary > 0);
+const countStart = workModel.indexOf("(define-fun kept ");
+const countEnd = workModel.indexOf("(define-fun afterSize ");
+ok(countStart > 0 && countEnd > countStart);
+const continuation =
+	failureReplay.slice(0, exitBoundary) +
+	read("FundingContinuation.smt2").replace(
+		"@counts",
+		workModel.slice(countStart, countEnd),
+	);
+strictEqual(verifyFold(continuation), "sat\nunsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(and running (not stop) (not invalidBundle))", "(and running (not stop))"],
+	[
+		"(and running (not stop) (not invalidBundle))",
+		"(and running (not invalidBundle))",
+	],
+	[
+		"(and running (not stop) (not invalidBundle))",
+		"(and (not stop) (not invalidBundle))",
+	],
+	["(- pending deleted)", "pending"],
+	["(ite finished 1 0)", "(ite finished 0 1)"],
+	["(ite finished 0 1)", "1"],
+	["(ite running nextRemoved 0)", "0"],
+	[
+		"nextWork () Int (+ work pending rewards)",
+		"nextWork () Int (+ work pending)",
+	],
+	[
+		"nextWork () Int (+ work pending rewards)",
+		"nextWork () Int (+ work rewards)",
+	],
+	["nextCount () Int (+ count 1)", "nextCount () Int count"],
+	["(<= nextCount impl_limit)", "(< nextCount impl_limit)"],
+	["(> nextPending 0)", "(>= nextPending 0)"],
+] as const) {
+	ok(continuation.includes(from), from);
+	strictEqual(
+		verifyFold(continuation.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Only valid purchases continue, consuming work and advancing history before the next funding guard",
+);
 export const offerContext = scopeDefinitions(failureReplay, "offer");
 strictEqual(
 	verifyFold(offerContext + "(assert offer_estimated)(check-sat)"),
 	"sat",
 );
-strictEqual(verifyFold(failureReplay), `sat\nunsat${"\nsat".repeat(34)}`);
+strictEqual(verifyFold(failureReplay), `sat\nunsat${"\nsat".repeat(35)}`);
 for (const [from, to] of [
 	["(= probe 1)", "false"],
 	["(<= 1 bundle_compiled 4)", "(<= 1 bundle_compiled 3)"],
@@ -2235,6 +2353,7 @@ for (const [from, to] of [
 	["(>= stopped 0)", "false"],
 	["(+ index 1) index) stopped", "(+ index 1) (+ index 1)) stopped"],
 	["(< sizeAfter (+ length 1))", "false"],
+	["(ite seen 1 (ite (= line 2)", "(ite false 1 (ite (= line 2)"],
 ] as const)
 	strictEqual(
 		verifyFold(failureReplay.replace(from, to)).split("\n")[1],
@@ -2250,8 +2369,8 @@ const uniqueGuard = failureVerifier.body.statements.find(
 ok(uniqueGuard);
 bind(
 	parse(`function unique(keys,message){
-const ids=new Map(keys.map((key,i)=>[key,i]));
-guard(message,keys.some((key,i)=>ids.get(key)!==i),keys.length<2?"false":\`(not (distinct \${keys.map((k)=>ids.get(k)).join(" ")}))\`);
+const ids=keys.map((key)=>keys.lastIndexOf(key));
+guard(message,ids.some((id,i)=>id!==i),keys.length<2?"false":\`(not (distinct \${ids.join(" ")}))\`);
 }`),
 	parse(uniqueGuard.getText()),
 	new Map(),
@@ -2264,8 +2383,11 @@ const identityReplay = read("IdentityReplay.smt2").replace(
 		return term;
 	},
 );
-strictEqual(verifyFold(identityReplay), `sat\nunsat${"\nsat".repeat(5)}`);
+strictEqual(verifyFold(identityReplay), `sat\nunsat${"\nsat".repeat(8)}`);
 for (const [from, to] of [
+	["(ite (= incoming needle) length prior)", "prior"],
+	["(ite (= incoming needle) length prior)", "length"],
+	["(ite (= probe length) incoming probeKey)", "probeKey"],
 	["(ite (= x incoming) length old)", "old"],
 	["(ite (= x incoming) length old)", "length"],
 	["(distinct (write key old) index)", "(< (write key old) index)"],

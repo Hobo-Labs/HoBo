@@ -29,7 +29,21 @@ export type TaintFilter = Readonly<{ effect: TaintEffect } | { key: string }>;
 export const PROMOTIONS_DEFAULT_LIMIT = 100;
 export const PROMOTIONS_MAX_LIMIT = 1_000;
 
+export const RELEASE_DEFAULT_LIMIT = 50;
+export const RELEASE_MAX_LIMIT = 200;
+export type ReleaseReadRoute =
+	| Readonly<{
+			kind: "releases";
+			app: string | undefined;
+			limit: number;
+			cursor: string | undefined;
+	  }>
+	| Readonly<{ kind: "release"; id: Digest }>
+	| Readonly<{ kind: "releasePlan"; id: Digest }>
+	| Readonly<{ kind: "releaseOperation"; id: Digest }>;
+
 export type CdReadRoute =
+	| ReleaseReadRoute
 	| Readonly<{ kind: "openapi" }>
 	| Readonly<{ kind: "ready" }>
 	| Readonly<{ kind: "pipeline"; name: PathName }>
@@ -58,6 +72,7 @@ export type CdReadRoute =
 	  }>
 	| Readonly<{
 			kind: "stream";
+			releases: boolean;
 			after: EventPosition | undefined;
 			types: ReadonlySet<string> | undefined;
 	  }>;
@@ -67,6 +82,10 @@ export type ParsedRequest =
 	| Readonly<{ kind: "read"; route: CdReadRoute; name: string }>;
 
 const PATTERNS: readonly (readonly [RegExp, string])[] = [
+	[/^\/v1\/cd\/releases$/, "releases"],
+	[/^\/v1\/cd\/releases\/([^/]+)$/, "release"],
+	[/^\/v1\/cd\/plans\/([^/]+)$/, "releasePlan"],
+	[/^\/v1\/cd\/operations\/([^/]+)$/, "releaseOperation"],
 	[/^\/v1\/cd\/openapi\.json$/, "openapi"],
 	[/^\/v1\/cd\/ready$/, "ready"],
 	[/^\/v1\/cd\/pipelines\/([^/]+)$/, "pipeline"],
@@ -82,8 +101,6 @@ const PATTERNS: readonly (readonly [RegExp, string])[] = [
 	[/^\/v1\/cd\/compliance$/, "compliance"],
 	[/^\/v1\/cd\/stream$/, "stream"],
 ];
-
-export const READ_ROUTE_NAMES = Object.freeze(PATTERNS.map(([, name]) => name));
 
 const PRINTABLE = /^[\x21-\x7e]+$/;
 
@@ -297,6 +314,46 @@ function parseRoute(
 	const p1 = m[1] ?? "";
 	const p2 = m[2] ?? "";
 	switch (name) {
+		case "releases": {
+			const limit = q.get("limit") ?? String(RELEASE_DEFAULT_LIMIT);
+			const app = q.get("app") ?? undefined;
+			const cursor = q.get("cursor") ?? undefined;
+			if (
+				[...q.keys()].some(
+					(k) =>
+						!["app", "limit", "cursor"].includes(k) || q.getAll(k).length !== 1,
+				) ||
+				!/^[1-9][0-9]{0,2}$/u.test(limit) ||
+				Number(limit) > RELEASE_MAX_LIMIT ||
+				(app !== undefined &&
+					!/^[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}$/u.test(app)) ||
+				(cursor !== undefined && (!cursor || cursor.length > 512))
+			)
+				return serviceRefusal(
+					"query-invalid",
+					"Invalid release filter or page",
+					"releases",
+				);
+			return {
+				ok: true,
+				value: { kind: "releases", limit: Number(limit), app, cursor },
+			};
+		}
+		case "release":
+		case "releasePlan":
+		case "releaseOperation": {
+			const id = parsePathName(p1, "id");
+			if (!id.ok || q.size || id.value.length !== 71)
+				return serviceRefusal(
+					"query-invalid",
+					"A single immutable id is required",
+					"id",
+				);
+			const actual = parseDigest(id.value, "id");
+			return actual.ok
+				? { ok: true, value: { kind: name, id: actual.value } }
+				: actual;
+		}
 		case "openapi":
 			return { ok: true, value: { kind: "openapi" } };
 		case "ready":
@@ -408,6 +465,16 @@ function parseRoute(
 			};
 		}
 		default: {
+			if (
+				q.getAll("scope").length > 1 ||
+				(q.has("scope") && q.get("scope") !== "releases") ||
+				q.getAll("after").length > 1
+			)
+				return serviceRefusal(
+					"query-invalid",
+					"Invalid stream scope or position",
+					"stream",
+				);
 			const lastEventId =
 				header(request, "last-event-id") ?? q.get("after") ?? undefined;
 			const after =
@@ -428,6 +495,9 @@ function parseRoute(
 				ok: true,
 				value: {
 					kind: "stream",
+					releases:
+						q.get("scope") === "releases" ||
+						[...(types ?? [])].some((t) => t.startsWith("release.")),
 					after: after?.value,
 					types,
 				},

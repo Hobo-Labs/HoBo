@@ -1,8 +1,9 @@
-import { ok, strictEqual } from "node:assert/strict";
-import { read } from "./syntax.mts";
+import { ok, strictEqual, throws } from "node:assert/strict";
+import ts from "typescript";
+import { bind, parse, read } from "./syntax.mts";
 export const eventQueries = [
 	"const guard=[];",
-	"const active=new Map(n.resources.map((r)=>[r.id,[]]));",
+	"const active=indexRows(n.resources,(r)=>r.id,()=>[]);",
 	"const baseline=new Map();",
 	"const events=n.events.map((event,k)=>{",
 	'const serve=event.required?"true":`(= ${variable(2)} 1)`;',
@@ -28,11 +29,11 @@ export const eventQueries = [
 	"});",
 	"return paths;",
 	"});",
-	"const load=new Map(n.resources.map((r)=>{",
+	"const load=indexRows(n.resources,(r)=>r.id,(r)=>{",
 	"const amount=define(sum(selections.map((s)=>when(s.selected,String(BigInt(s.units)*BigInt(s.hops.filter((h)=>h===r).length))))));",
 	"guard.push(`(<= ${amount} ${(BigInt(r.capacity)*BigInt(event.capacityBps??10000))/10000n})`);",
-	"return [r.id,amount];",
-	"}));",
+	"return amount;",
+	"});",
 	"const delays=selections.map((s)=>{",
 	"const latency=define(when(s.selected,`(* ${event.latencyBps??10000} ${sum(s.hops.map((h)=>`(+ ${h.latencyMs} (* ${h.queueMsPerUnit??0} ${load.get(h.id)}))`))})`));",
 	"guard.push(`(<= ${latency} ${BigInt(s.limit)*10000n})`);return latency;",
@@ -43,6 +44,7 @@ export const eventQueries = [
 	"});",
 ];
 export function verifyEvents(run: (input: string) => string) {
+	verifyRows(run);
 	const proof = read("EventQueries.smt2");
 	strictEqual(run(proof), "unsat" + "\nsat".repeat(4));
 	for (const [from, to] of [
@@ -59,4 +61,38 @@ export function verifyEvents(run: (input: string) => string) {
 		ok(proof.includes(from));
 		strictEqual(run(proof.replace(from, to)).split("\n")[0], "sat", from);
 	}
+}
+function verifyRows(run: (input: string) => string) {
+	const code = ts.transpileModule(read("index-rows.mts"), {
+		compilerOptions: {
+			target: ts.ScriptTarget.ESNext,
+			module: ts.ModuleKind.ESNext,
+		},
+	}).outputText;
+	const expected = parse(`import { strictEqual } from "node:assert/strict";
+export function indexRows(rows,id,value) {
+ const index=new Map();
+ for(const [position,row] of rows.entries()){
+   const key=id(row);
+   strictEqual(index.has(key),false,$diagnostic);
+   index.set(key,value(row,position));
+ }
+ return index;
+}`);
+	const validate = (source: string) => bind(expected, parse(source), new Map());
+	validate(code);
+	for (const [from, to] of [
+		["index.has(key)", "false"],
+		["value(row, position)", "value(row, 0)"],
+	] as const)
+		throws(() => validate(code.replace(from, to)), { name: "AssertionError" });
+	const proof = read("ResourceRows.smt2");
+	strictEqual(run(proof), "sat\nunsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(store indices key pos)", "(store indices probe pos)"],
+		["(ite seen values", "(ite false values"],
+		["(select projected pos)", "(select projected 0)"],
+		["(distinct (select indices key) (- 1))", "false"],
+	] as const)
+		strictEqual(run(proof.replace(from, to)).split("\n")[1], "sat", from);
 }

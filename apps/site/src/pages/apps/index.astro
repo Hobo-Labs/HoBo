@@ -22,10 +22,13 @@ const jobs = new Set(apps.map(app => app.job));
 		<div class="catalog">
 			<form aria-label="Filter apps" hidden>
 				<label>Search apps<input type="search" name="q" placeholder="Tasks, assistant…" maxlength="100" autocomplete="off" /></label>
-				<label>Goal<select name="job"><option value="">Any goal</option>{[...jobs].map(job=><option>{job}</option>)}</select></label>
-				<label>Data<select name="storage"><option value="">Any storage</option><option value="tab">Only in this tab</option><option value="saved">Saved on a server</option></select></label>
-				<label>Setup<select name="steps"><option value="">Any steps</option><option value="short">1–2 steps</option><option value="long">3+ steps</option></select></label>
-				<label>Support<select name="evidence"><option value="">All apps</option><option value="current">Recently tested</option><option value="pending">Untested or stale</option></select></label>
+				<details>
+					<summary>More filters</summary>
+					<label>Goal<select name="job"><option value="">Any goal</option>{[...jobs].map(job=><option>{job}</option>)}</select></label>
+					<label>Data<select name="storage"><option value="">Any storage</option><option value="tab">Only in this tab</option><option value="saved">Saved on a server</option></select></label>
+					<label>Setup<select name="steps"><option value="">Any steps</option><option value="short">1–2 steps</option><option value="long">3+ steps</option></select></label>
+					<label>Support<select name="evidence"><option value="">All apps</option><option value="current">Recently tested</option><option value="pending">Any unverified state</option><option value="failed">Recent check failed</option><option value="stale">Needs a new check</option><option value="never-run">No HoBo test yet</option></select></label>
+				</details>
 				<label class="trial"><input type="checkbox" name="trial" value="yes" /> Try without an account</label>
 				<div class="actions"><button class="btn btn-primary" type="submit">Search</button><button class="link" type="reset">Reset</button></div>
 			</form>
@@ -47,7 +50,7 @@ const jobs = new Set(apps.map(app => app.job));
 						<p>{app.custody}</p>
 						<div class="evidence">
 							<strong>{app.mode==="browser"?"Browser":"Self-hosted"}</strong>
-							<span data-result>{app.check?`Last test ${app.check.checked}`:"No HoBo test yet"}</span>
+							<span data-result>{app.check?`${app.check.started&&app.check.firstUse&&app.check.cleared?"Last passed":"Last failed"} ${app.check.checked}`:app.mode==="self-host"?"Reference only":"No HoBo test yet"}</span>
 						</div>
 					</article>
 				)}
@@ -82,6 +85,8 @@ const jobs = new Set(apps.map(app => app.job));
 	.catalog{display:grid;grid-template-columns:minmax(14rem,1fr) minmax(0,2.5fr);gap:clamp(2rem,5vw,5rem)}
 	form:not([hidden]){display:grid;align-content:start;gap:1rem}
 	label{font-size:.94rem;font-weight:650}
+	details label{display:block;margin-top:.65rem}
+	summary{cursor:pointer;font-weight:650;padding-block:.6rem}
 	select,input[type="search"]{display:block;margin-top:.35rem;background:var(--bg);color:var(--text);width:100%;min-width:0;border:2px solid var(--ink);border-radius:.45rem;font:400 1rem var(--font-sans);min-height:2.8rem;padding:.5rem}
 	input[type="checkbox"]{accent-color:var(--ink);width:1.25rem;height:1.25rem;margin:0}
 	.trial{gap:.5rem}
@@ -100,9 +105,8 @@ const jobs = new Set(apps.map(app => app.job));
 	footer{flex-wrap:wrap;justify-content:space-between;margin-top:1.75rem;font-size:.94rem}
 	[data-empty]{padding-top:2rem}
 	@media(max-width:760px){
-		.catalog{grid-template-columns:minmax(0,1fr)}
-		form:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
-		label:first-child,.trial,.actions{grid-column:1/-1}
+		.catalog{grid-template-columns:minmax(0,1fr);gap:1.2rem}
+		form:not([hidden]){gap:.55rem}
 		select{padding-inline:.2rem}
 		header{gap:.5rem}
 	}

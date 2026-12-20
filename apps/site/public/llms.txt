@@ -5,6 +5,7 @@
 ## Choose where to run an app
 
 - Browser trial — open [Examples](https://hobo-labs.github.io/HoBo/examples/) with JavaScript and WebAssembly. In the deployment console keep Local only, deploy stations, then deploy Hello World. Check the greeting in Preview. No cloud account or bill. Closing the tab stops execution, though browser settings may persist. If WebAssembly is unavailable, use the source tutorial.
+- Execution evidence shows how an example runs and whether it is available. A deployment plan describes a proposal. An active deployment requires the selected host to apply it. Live verification requires a current successful run tied to a revision and target.
 - Local development — follow [Getting started](https://hobo-labs.github.io/HoBo/guide/getting-started/) with the source prerequisites below. The workstation runs both services. Verify howdy, Bo with `?name=Bo`. Use `--port 4100` on conflict. Closing the tab leaves the process running. Ctrl+C stops it and keeps source files. No provider bill.
 - Own server — after source setup on a machine you administer, run `pnpm --filter @hobo/example-self-host-yard test`. The operator pays for the machine. Keep the session open for the controller’s restart and local history tests. The provider is simulated. Temporary data is cleaned up on exit and no public service remains.
 - Managed hosting — HoBo is not accepting hosted tenants. Check [provider support](https://hobo-labs.github.io/HoBo/guide/status/#what-runs-today), account permissions and budget. Stay local if any are missing. Default `up` simulates infrastructure. For an approved live path the controller requests provider changes. Verify the provider URL. The account owner can be billed after disconnect. Remove the deployment and check retained resources to stop charges.
@@ -26,6 +27,24 @@ Key facts:
 
 The full docs dump is at https://hobo-labs.github.io/HoBo/llms-full.txt.
 
+
+## Inspect an app or offer as an agent
+
+Read the public [app directory JSON](https://hobo-labs.github.io/HoBo/apps/index.json) for reviewed revisions and browser evidence. Nod is a reference entry until its destination has verified deployment evidence. From a valid Bindle project, use the CLI or the matching MCP verb to inspect a recipe before asking for an offer.
+
+```sh
+pnpm hobo recipes show recipe.cloudflare.claimable-webhook-inbox/v1 --json
+pnpm hobo offer recipe.cloudflare.claimable-webhook-inbox/v1 --json
+```
+
+The matching MCP calls use the same project directory and command arguments.
+
+```ndjson
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"recipes","arguments":{"args":["show","recipe.cloudflare.claimable-webhook-inbox/v1"]}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"offer","arguments":{"args":["recipe.cloudflare.claimable-webhook-inbox/v1"]}}}
+```
+
+Read the result's code and data. `HOBO_RECIPES_SHOWN` means the template is inspectable. `HOBO_OFFER_YARDS_REQUIRED` means the project has no configured Yards for an offer. If an offer compiles, show the exact digest, destination, costs, expiry and required consent before asking the owner to review it. Treat refusal reasons as data. Browsing an app or reviewing an offer creates no deployment. See the [MCP tool surface](https://hobo-labs.github.io/HoBo/agents/mcp/).
 
 ## Guide
 

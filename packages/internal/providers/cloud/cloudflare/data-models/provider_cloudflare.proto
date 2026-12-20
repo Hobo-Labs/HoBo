@@ -30,3 +30,39 @@ message HelloBindlePlan {
   string provider = 4;
   repeated HelloBindleResource resources = 5;
 }
+
+message WorkerVersionRef {
+  string account_id = 1;
+  string script_name = 2;
+  string version_id = 3;
+  string module_digest = 4;
+  string bindings_digest = 5;
+  string etag = 6;
+}
+
+message WorkerVersionUpload {
+  WorkerVersionRef base = 1;
+  string expected_deployment_id = 2;
+  string operation_id = 3;
+  string main_module = 4;
+  string module_digest = 5;
+}
+
+message WorkerAllocationStep {
+  WorkerVersionRef previous = 1;
+  WorkerVersionRef candidate = 2;
+  string expected_deployment_id = 3;
+  string operation_id = 4;
+  uint32 previous_percent = 5;
+  uint32 candidate_percent = 6;
+}
+
+message WorkerAllocationObservation {
+  string deployment_id = 1;
+  optional string requested_deployment_id = 2;
+  string previous_version_id = 3;
+  string candidate_version_id = 4;
+  uint32 previous_percent = 5;
+  uint32 candidate_percent = 6;
+  string status = 7;
+}

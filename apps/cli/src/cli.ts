@@ -4,6 +4,8 @@ import {
 	infisicalOwnerSession,
 	machineRunner,
 	type OwnerChannel,
+	type OwnerStoreDeps,
+	openInBrowser,
 	prepareGithubConnection,
 	whichOnPath,
 } from "@hobo/ci";
@@ -55,13 +57,19 @@ import { createBrokerAwareUpCommand } from "./broker-up-command.js";
 import { createCanDeployCommand } from "./can-deploy-command.js";
 import { defaultJournalProvisioners } from "./cd-journal-provisioners.js";
 import {
+	type CdMcpDelegation,
+	createCdAgentHost,
+} from "./cd-mcp-delegation.js";
+import {
 	cdPlacementRuntime,
+	createCdLifecycleCommand,
 	createCdPlanCommand,
 	createCdVercelUpCommand,
 	retainPreparedOnDown,
 } from "./cd-placement.js";
+import { isCdReleaseCommand } from "./cd-release-command.js";
+import type { CdReleaseClient } from "./cd-release-session.js";
 import { createCiCommand } from "./ci-command.js";
-import { openBrowser } from "./ci-github-connect.js";
 import { secretStoreOwnershipVerifier } from "./ci-secret-store.js";
 import {
 	createCiRelayPlanCommand,
@@ -77,6 +85,8 @@ import {
 } from "./compose.js";
 import { createConnectionCommand } from "./connection-command.js";
 import { createDeployCommand } from "./deploy-command.js";
+import type { DeploymentRecords } from "./deployment-records.js";
+import { openDeploymentRecords } from "./deployment-records-adapter.js";
 import { createDerivativeCommand } from "./derivative-command.js";
 import { createDoctorCommand } from "./doctor-command.js";
 import { createDriftCommand } from "./drift-command.js";
@@ -91,13 +101,13 @@ import { createIdentityCommand } from "./identity-command.js";
 import { createImportCommand } from "./import-command.js";
 import { createIncidentCommand } from "./incident-command.js";
 import { createInspectCommand } from "./inspect-command.js";
-import { isJsonString } from "./json.js";
 import { createLocalDeploymentDownCommand } from "./local-deployment.js";
 import { createLocalProvider } from "./local-provider.js";
 import { createBrokerAwareLoginCommand } from "./login-command.js";
 import { createLogsCommand } from "./logs-command.js";
 import { createMessagingCommand } from "./messaging-command.js";
 import { createOfferCommand } from "./offer-command.js";
+import type { OperationsSession } from "./operations.js";
 import type { OwnerStoreSessions } from "./owner-store-session.js";
 import { createProviderCeremonyUp } from "./provider-ceremony.js";
 import { createRecipesCommand } from "./recipes-command.js";
@@ -106,19 +116,19 @@ import type { RelayOwnerSessions } from "./relay-owner-session.js";
 import { createReplayCommand } from "./replay-command.js";
 import { createRunbookCommand } from "./runbook-command.js";
 import {
-	createCloudNativeRuntimeCatalogEntry,
-	createLocalRuntimeCatalogEntry,
-	createOciRuntimeCatalogEntry,
-	createWasmRuntimeCatalogEntry,
+	createRuntimeInstallableFactory,
+	RUNTIME_INSTALL_IDS,
 } from "./runtime-catalog.js";
 import { createSandboxCommand } from "./sandbox-command.js";
 import { createSecretStoreProvider } from "./secret-store-providers.js";
-import { createServeControlCommand } from "./serve-control-command.js";
+import {
+	type ControlMounts,
+	createServeControlCommand,
+} from "./serve-control-command.js";
 import { createStationCommand } from "./station-command.js";
 import { createTrailsCommand } from "./trails-command.js";
 import { createVerifyCommand } from "./verify-command.js";
 import { serveProjectOnLocalYard } from "./wasm-host.js";
-import { createYardCommand } from "./yard-command.js";
 
 // For an entry point that composes this CLI in its own process (a shell that
 // loads this module from another package): the directories the
@@ -127,6 +137,10 @@ import { createYardCommand } from "./yard-command.js";
 export { removeOwnedDirsOnSignals } from "./owned-temp-dir.js";
 
 export interface ComposedHoboCliOptions {
+	readonly operations?: OperationsSession;
+	readonly controlMounts?: ControlMounts;
+	readonly delegatedCd?: CdMcpDelegation;
+	readonly cdOperator?: Pick<CdReleaseClient, "credentials" | "fetch">;
 	readonly regionJurisdictions?: RegionJurisdictionCatalog;
 	/**
 	 * How a ceremony reaches an owner who is not at this machine (the HoBo MCP
@@ -135,9 +149,11 @@ export interface ComposedHoboCliOptions {
 	readonly ownerChannel?: OwnerChannel;
 	readonly ownerSession?: Pick<
 		OwnerStoreSessions,
-		"credentials" | "status" | "entries" | "agentVault"
+		"credentials" | "status" | "entries" | "agentVault" | "reuseCdStore"
 	>;
 	readonly relaySessions?: RelayOwnerSessions;
+	readonly doctorHost?: import("./doctor-assistance.js").DoctorHost;
+	readonly ciAgentHost?: import("./ci-serve.js").CiAgentHost;
 	/**
 	 * The clock steps that wait on a provider use (the Vercel device grant's
 	 * polling, RFC 8628): the system's by default; a spec drives it virtually.
@@ -218,16 +234,11 @@ registerInstallable("runner-depot", () => createDepotCatalogEntry());
 registerInstallable("infisical", () => createSecretStoreProvider("infisical"));
 registerInstallable("bitwarden", () => createSecretStoreProvider("bitwarden"));
 registerInstallable("1password", () => createSecretStoreProvider("1password"));
-// Local provider — installable via `hobo add local`; default provider id for
-// local Yard topologies (`hobo yard init`).
 registerInstallable("local", () => createLocalProvider());
 // Camp component-host runtimes (installable; broker hard-fails when missing).
-registerInstallable("runtime-local", () => createLocalRuntimeCatalogEntry());
-registerInstallable("runtime-wasm", () => createWasmRuntimeCatalogEntry());
-registerInstallable("runtime-oci", () => createOciRuntimeCatalogEntry());
-registerInstallable("runtime-cloud-native", () =>
-	createCloudNativeRuntimeCatalogEntry(),
-);
+for (const id of RUNTIME_INSTALL_IDS) {
+	registerInstallable(id, createRuntimeInstallableFactory(id));
+}
 
 export function ownerForFamily(
 	owner: OwnerChannel | undefined,
@@ -246,9 +257,21 @@ export function ownerForFamily(
 	};
 }
 
+export function ownerPreparation(
+	ownerChannel: OwnerChannel | undefined,
+): Pick<OwnerStoreDeps, "ownerChannel" | "locator"> {
+	if (!ownerChannel) return {};
+	const locator = ownerChannel.storeSettings;
+	return locator ? { ownerChannel, locator } : { ownerChannel };
+}
+
 export function createComposedHoboCli(
 	options: ComposedHoboCliOptions = {},
-): HoboCli {
+): HoboCli &
+	Readonly<{
+		delegatedCd?: ReturnType<typeof createCdAgentHost>;
+		deploymentRecords: DeploymentRecords;
+	}> {
 	const baseRuntime = options.yardRuntime ?? createDefaultYardRuntime();
 	const runtime: YardRuntime = options.hosting
 		? {
@@ -259,6 +282,7 @@ export function createComposedHoboCli(
 				hostingExecution: options.hosting.supervisor.execution,
 			}
 		: baseRuntime;
+	const deploymentRecords = openDeploymentRecords({ store: runtime.store });
 	const explicitFixture =
 		options.yardRuntime !== undefined && options.requireRealExecution !== true;
 	const deployEnv = deployEnvironment();
@@ -283,6 +307,7 @@ export function createComposedHoboCli(
 	// yards). Remote --broker / --anonymous paths use discovery + credential
 	// presenter. The cloud mock `createUpCommand` remains for tests that wire
 	// it directly.
+	const containerOwner = options.ownerSession;
 	const add = createAddCommand({ runtime });
 	// Every infra `up` holds a ceremony for what it is missing: a resource no
 	// connected provider serves opens the setup page, offers the installable
@@ -291,6 +316,9 @@ export function createComposedHoboCli(
 		createBrokerAwareUpCommand({
 			...(deployRuntime ? { runtime: deployRuntime } : undefined),
 			persistentLocal: !explicitFixture,
+			ownerEntries: containerOwner
+				? (cwd) => containerOwner.entries(cwd, "cd")
+				: undefined,
 			authMdFetch: options.authMdFetch ?? fetch,
 		}),
 		{ add, candidates: installableProvidersFor },
@@ -343,6 +371,7 @@ export function createComposedHoboCli(
 		ownerForFamily(options.ownerChannel, family, cwd);
 	const ownerSession = options.ownerSession;
 	const ci = createCiCommand({
+		...(options.ciAgentHost && { agentHost: options.ciAgentHost }),
 		runtime,
 		ownerFor: (cwd) => familyOwner("ci", cwd),
 		ownerInfisicalSessionFor: (cwd) => {
@@ -379,6 +408,8 @@ export function createComposedHoboCli(
 			: undefined),
 	});
 	const deploy = createDeployCommand({
+		remoteOwner:
+			options.ownerChannel !== undefined || options.delegatedCd !== undefined,
 		hosting: options.hosting?.supervisor,
 		...(options.ownerSession !== undefined
 			? { credentialsFor: options.ownerSession.credentials }
@@ -403,7 +434,7 @@ export function createComposedHoboCli(
 					return prepareGithubConnection(input, {
 						runCommand: machineRunner(),
 						cwd: input.run.context.cwd,
-						...(ciOwner !== undefined ? { ownerChannel: ciOwner } : undefined),
+						...ownerPreparation(ciOwner),
 						...(options.clock !== undefined
 							? { now: options.clock.now, sleep: options.clock.sleep }
 							: undefined),
@@ -426,6 +457,7 @@ export function createComposedHoboCli(
 										owner: {
 											credentials: (cwd: string) =>
 												ownerSession.credentials(cwd, "ci"),
+											channel: (cwd: string) => familyOwner("ci", cwd),
 											entries: (cwd: string) => ownerSession.entries(cwd, "ci"),
 										},
 									}
@@ -445,7 +477,7 @@ export function createComposedHoboCli(
 			}),
 			// `hobo cd up|down|plan|status` converge the CD project; any other
 			// subcommand is `hobo deploy` (freight, pipeline, promote, ...).
-			cd: createLifecycleFamilyCommand({
+			cd: createCdLifecycleCommand({
 				family: "cd",
 				resolveProject: resolveCdProject,
 				up,
@@ -464,21 +496,37 @@ export function createComposedHoboCli(
 				// executor whose IaC provider deploys with the junction's token,
 				// resolved from the owner's secret store for this run only.
 				// hobo cd up also provisions the CD journal's fleet.
-				prepare: (input) => {
-					if (
-						!input.whatIf &&
-						(runtime.deployment.kind === "cd" || runtime.hostingExecution)
-					)
-						return Promise.resolve({
-							kind: "refused" as const,
-							result: cdUnavailableResult("up"),
-						});
-					const cdOwner = familyOwner("cd", input.run.context.cwd);
+				upUnavailable: () =>
+					runtime.deployment.kind === "cd" || runtime.hostingExecution
+						? cdUnavailableResult("up")
+						: undefined,
+				prepare: async (input) => {
+					const cwd = input.run.context.cwd;
+					const shared = await ownerSession?.reuseCdStore?.(cwd);
+					if (shared && shared.status !== "established") {
+						return {
+							kind: "refused",
+							result: {
+								ok: false,
+								status: "needs-connection",
+								code:
+									shared.status === "sign-in-needed"
+										? shared.code
+										: "HOBO_CD_STORE_CHOICE",
+								message: "The connected owner store is unavailable for CD.",
+								remediation: [
+									"Check the connected store or select a separate CD store with choose_secret_store.",
+								],
+								data: { command: "cd", connection: "vercel" },
+							},
+						};
+					}
+					const cdOwner = familyOwner("cd", cwd);
 					return prepareVercelConnection(input, {
 						journalProvisioners: defaultJournalProvisioners(),
 						runCommand: machineRunner(),
 						cwd: input.run.context.cwd,
-						...(cdOwner !== undefined ? { ownerChannel: cdOwner } : undefined),
+						...ownerPreparation(cdOwner),
 						...(options.clock !== undefined
 							? { now: options.clock.now, sleep: options.clock.sleep }
 							: undefined),
@@ -488,13 +536,13 @@ export function createComposedHoboCli(
 						which: (bin) => whichOnPath(bin),
 					});
 				},
-				upWith: (credentials) =>
+				upWith: (credentials, revision) =>
 					runtime.deployment.kind === "cd" || runtime.hostingExecution
 						? cdUnavailable("up")
 						: createCdVercelUpCommand({
 								credentials,
 								runtime,
-								prebuilt: { env: process.env },
+								revision,
 								upWith: (placed) =>
 									createBrokerAwareUpCommand({
 										runtime: placed,
@@ -516,14 +564,10 @@ export function createComposedHoboCli(
 					: {
 							resolveRuntime: resolveProjectDevRuntime,
 							serveProject: async ({ projectDir, port, emitProgress }) => {
-								const hoboHome = process.env.HOBO_HOME;
 								const hostEnv = process.env.HOBO_YARD_HOST;
 								const serve = await serveProjectOnLocalYard({
 									projectDir,
 									...(port !== undefined ? { port } : undefined),
-									...(isJsonString(hoboHome) && hoboHome.length > 0
-										? { hoboHome }
-										: undefined),
 									...(hostEnv !== undefined
 										? { componentHost: normalizeComponentHostKind(hostEnv) }
 										: undefined),
@@ -568,7 +612,16 @@ export function createComposedHoboCli(
 				...(options.ownerChannel !== undefined
 					? { relay: "owner-channel" as const }
 					: options.relaySessions !== undefined
-						? { relay: { sessions: options.relaySessions, openBrowser } }
+						? {
+								relay: {
+									sessions: options.relaySessions,
+									...(process.stderr.isTTY
+										? { openBrowser: openInBrowser }
+										: undefined),
+								},
+								privateProgress: (message: string) =>
+									process.stderr.write(`${message}\n`),
+							}
 						: undefined),
 			}),
 			// Durable Connections: authorize once, mint short-lived tokens thereafter.
@@ -582,7 +635,9 @@ export function createComposedHoboCli(
 			// Continuous migration Trails observe surface (identity hands-off + app-authored recipes).
 			trails: createTrailsCommand(),
 			// Elevated / cross-env access request + break-glass (short-lived capability).
-			access: createAccessCommand(),
+			access: createAccessCommand(
+				options.operations ? { operations: options.operations } : undefined,
+			),
 			// OpenFeature flags + canary/experiment observe (Harness ADR-0083).
 			feature: createFeatureCommand(),
 			// Continuous delivery observe / rollback (attested apply plane).
@@ -590,26 +645,38 @@ export function createComposedHoboCli(
 			// CD failure disposition (A2H default / sandboxed self-heal).
 			incident: createIncidentCommand(),
 			down,
-			doctor: createDoctorCommand(
-				options.ownerSession !== undefined
-					? { ownerSession: options.ownerSession.status }
-					: {},
-			),
+			doctor: createDoctorCommand({
+				...(options.doctorHost && { doctorHost: options.doctorHost }),
+				...(options.ownerSession && {
+					ownerSession: options.ownerSession.status,
+				}),
+			}),
 			messaging: createMessagingCommand(),
 			verify: createVerifyCommand(),
-			"can-deploy": createCanDeployCommand(),
+			"can-deploy": createCanDeployCommand({
+				async checkConfiguration(cwd) {
+					const { checkRelayDeployment } = await import(
+						"./ci-relay-preflight.js"
+					);
+					return checkRelayDeployment(cwd, () =>
+						ownerSession?.entries(cwd, "ci"),
+					);
+				},
+			}),
 			// The broker (the Conductor) resolves against the same live,
 			// approval-gated registry the Planner matches over.
 			broker: createBrokerCommand({ catalog: runtime.registry }),
-			// Install/inspect the default bare-metal yard (`hobo yard init|status`).
-			yard: createYardCommand(),
 			// Station occupancy setup/ops (main control-plane setup path; not lifecycle).
 			station: createStationCommand(),
 			// Session Replay (DOM/session reconstruction; distinct from event-log replay).
 			replay: createReplayCommand(),
-			serve: createServeControlCommand(),
-			inspect: createInspectCommand({ runtime }),
-			drift: createDriftCommand({ runtime }),
+			serve: createServeControlCommand(
+				options.controlMounts
+					? { controlMounts: options.controlMounts }
+					: undefined,
+			),
+			inspect: createInspectCommand({ records: deploymentRecords }),
+			drift: createDriftCommand({ runtime, records: deploymentRecords }),
 			attest: createAttestCommand({ runtime }),
 			claim: createClaimCommand({
 				runtime,
@@ -640,7 +707,25 @@ export function createComposedHoboCli(
 		...options.regionJurisdictions,
 	});
 	return {
-		run: (...args) => withRegionJurisdictions(catalog, () => cli.run(...args)),
+		deploymentRecords,
+		...(options.delegatedCd
+			? { delegatedCd: createCdAgentHost(options.delegatedCd) }
+			: undefined),
+		async run(argv, runOptions) {
+			if (argv[0] === "cd" && isCdReleaseCommand(argv[1])) {
+				const { runCdReleaseCommand } = await import("./cd-release-cli.js");
+				const cwd = runOptions?.cwd ?? process.cwd();
+				return runCdReleaseCommand(argv.slice(1), {
+					cwd,
+					env: runOptions?.env ?? process.env,
+					...(ownerSession
+						? { credentials: ownerSession.credentials(cwd, "cd") }
+						: undefined),
+					...options.cdOperator,
+				});
+			}
+			return withRegionJurisdictions(catalog, () => cli.run(argv, runOptions));
+		},
 		dispatchCommand: (...args) =>
 			withRegionJurisdictions(catalog, () => cli.dispatchCommand(...args)),
 	};

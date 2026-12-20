@@ -294,35 +294,42 @@ describe("relay Alchemy client", () => {
 });
 
 describe("relay Alchemy project", () => {
-	it("creates the relay project when Vercel does not have it", async () => {
-		const calls: string[] = [];
-		const client = createRelayVercelClient({
-			cwd: "/repository",
-			home: mkdtempSync(join(tmpdir(), "relay-alchemy-")),
-			credentials: async () => ({
-				token: TOKEN,
-				teamId: TEAM,
-				binding: bindingText(TEAM),
-			}),
-			fetch: (async (url: string | URL | Request, init?: RequestInit) => {
-				const target = new URL(String(url));
-				calls.push(`${init?.method ?? "GET"} ${target.pathname}`);
-				if (init?.method === "POST") {
-					expect(JSON.parse(String(init.body))).toEqual({ name: "hobo-ci" });
-					return Response.json({ id: "prj_created" });
-				}
-				return new Response("{}", { status: 404 });
-			}) as typeof fetch,
-		});
-		await expect(
-			client.upsertProject({
+	it.each([404, 403, 429, 503, 200])(
+		"only creates after a missing project (lookup %i)",
+		async (status) => {
+			const calls: string[] = [];
+			const client = createRelayVercelClient({
+				cwd: "/repository",
+				home: mkdtempSync(join(tmpdir(), "relay-alchemy-")),
+				credentials: async () => ({
+					token: TOKEN,
+					teamId: TEAM,
+					binding: bindingText(TEAM),
+				}),
+				fetch: (async (url: string | URL | Request, init?: RequestInit) => {
+					const target = new URL(String(url));
+					calls.push(`${init?.method ?? "GET"} ${target.pathname}`);
+					if (init?.method === "POST") {
+						expect(JSON.parse(String(init.body))).toEqual({ name: "hobo-ci" });
+						return Response.json({ id: "prj_created" });
+					}
+					return new Response("{}", { status });
+				}) as typeof fetch,
+			});
+			const upsert = client.upsertProject({
 				name: "hobo-ci",
 				framework: "other",
 				regions: ["iad1"],
 				gitLink: "disabled",
 				authorizationHeader: `Bearer ${TOKEN}`,
-			}),
-		).resolves.toEqual({ projectId: "prj_created" });
-		expect(calls).toEqual(["GET /v9/projects/hobo-ci", "POST /v9/projects"]);
-	});
+			});
+			if (status !== 404) {
+				await expect(upsert).rejects.toThrow("Vercel project lookup");
+				expect(calls).toEqual(["GET /v9/projects/hobo-ci"]);
+				return;
+			}
+			await expect(upsert).resolves.toEqual({ projectId: "prj_created" });
+			expect(calls).toEqual(["GET /v9/projects/hobo-ci", "POST /v9/projects"]);
+		},
+	);
 });

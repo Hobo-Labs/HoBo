@@ -1,3 +1,4 @@
+export type { ClaimAction } from "./_generated/cue/secret_store_claim/types.js";
 export type {
 	SecretStoreEvidence,
 	SecretStoreOffer,
@@ -9,14 +10,17 @@ export {
 	SecretStoreSelectionSchema,
 } from "./_generated/secret_store_claim_pb.js";
 export {
-	type ClaimScope,
-	claimScopeFor,
 	SECRET_STORE_CLAIM_ITEM,
-	sealClaimAction,
+	sealOwnedClaimAction,
 	secretStoreBundleId,
 	secretStoreClaimBundle,
 	secretStoreClaimItem,
 } from "./claim.js";
+export {
+	type ClaimActionOpener,
+	openOwnedClaimAction,
+	PresentedClaimAction,
+} from "./claim-action.js";
 export {
 	SECRET_STORE_ERROR_CODES,
 	SecretStoreError,

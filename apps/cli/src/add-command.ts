@@ -129,9 +129,7 @@ export function createAddCommand(deps: AddCommandDeps = {}): CommandModule {
 					status: "usage",
 					code: "HOBO_ADD_NO_PROVIDER",
 					message: `hobo add needs a provider: \`hobo add <provider>\`. Available: ${available.join(", ")}.`,
-					remediation: [
-						`Try: ${available.map((a) => `hobo add ${a}`).join(", ")}.`,
-					],
+					remediation: [pickOne(available)],
 					data: { command: "add", available },
 				};
 			}
@@ -143,7 +141,7 @@ export function createAddCommand(deps: AddCommandDeps = {}): CommandModule {
 					status: "unknown_provider",
 					code: "HOBO_ADD_UNKNOWN",
 					message: `hobo add: no installable provider "${id}". Available: ${available.join(", ")}.`,
-					remediation: [`Available providers: ${available.join(", ")}.`],
+					remediation: [pickOne(available)],
 					data: { command: "add", provider: id, available },
 				};
 			}
@@ -172,7 +170,7 @@ export function createAddCommand(deps: AddCommandDeps = {}): CommandModule {
 					installRuntime(
 						// SAFETY: assertion required at this I/O or test boundary.
 						id as RuntimeInstallId,
-						process.env.HOBO_HOME ?? defaultHoboHome(),
+						defaultHoboHome(),
 					);
 				}
 				return {
@@ -237,7 +235,7 @@ export function createAddCommand(deps: AddCommandDeps = {}): CommandModule {
 				const installed = installRuntime(
 					// SAFETY: assertion required at this I/O or test boundary.
 					id as RuntimeInstallId,
-					process.env.HOBO_HOME ?? defaultHoboHome(),
+					defaultHoboHome(),
 				);
 				runtimeHost = runtimeInstallIdToHost(id);
 				emitProgress(
@@ -256,7 +254,7 @@ export function createAddCommand(deps: AddCommandDeps = {}): CommandModule {
 				message: hold
 					? `hobo add: installed provider "${id}" (${ports.join(", ")}) — held; run \`hobo add ${id}\` to approve.`
 					: runtimeHost
-						? `hobo add: installed runtime "${id}" (componentHost=${runtimeHost}). Run \`hobo yard ensure\` to equip toolchains.`
+						? `hobo add: installed runtime "${id}" (componentHost=${runtimeHost}). \`hobo up\` prepares the required tools.`
 						: `hobo add: installed provider "${id}" (${ports.join(", ")}).`,
 				data: {
 					command: "add",
@@ -272,4 +270,8 @@ export function createAddCommand(deps: AddCommandDeps = {}): CommandModule {
 			};
 		},
 	};
+}
+
+function pickOne(available: readonly string[]): string {
+	return `Name one of the available providers, for example \`hobo add ${available[0] ?? "<provider>"}\`.`;
 }

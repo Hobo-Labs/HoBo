@@ -1,8 +1,8 @@
 import { deepStrictEqual, ok, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
-import { solverContext } from "./frontier.mts";
-import { promotion } from "./instructions.mts";
+import { verifyFrontier } from "./frontier.mts";
+import { verifyPromotion } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
 
 const atoms = new Map(
@@ -100,6 +100,7 @@ function emit(n: ts.Node): string {
 		return `(ite ${[n.condition, n.whenTrue, n.whenFalse].map(emit).join(" ")})`;
 	ok(ts.isCallExpression(n) && !n.questionDotToken, n.getText());
 	deepStrictEqual(n.expression.getText(), "mayPromote");
+	const promotion = verifyPromotion();
 	deepStrictEqual(n.arguments.length, promotion.parameters.length);
 	const bindings = n.arguments.map(
 		(arg, i) => `(${promotion.parameters[i]} ${promotionInput(arg, i)})`,
@@ -154,7 +155,17 @@ export function admissionProof(
 	ok(membership && ts.isBinaryExpression(membership));
 	const different = emit(membership.right);
 	const sets = read("AdmissionSets.smt2").replace("@different", different);
-	deepStrictEqual(run(sets), "sat\nunsat");
+	const prefix = "unsat\nsat\nsat\nsat\n";
+	deepStrictEqual(run(sets), prefix + "sat\nunsat");
+	for (const [from, to] of [
+		["(store scannedKeys item true)", "scannedKeys"],
+		["(or present (= key item))", "present"],
+		["(not (select scannedKeys item))", "true"],
+		["(=> present (distinct key item))", "true"],
+		["(+ newCommon (bit nowHit))", "newCommon"],
+		["(+ common (bit priorHit))", "common"],
+	] as const)
+		deepStrictEqual(run(sets.replace(from, to)).split("\n")[0], "sat", from);
 	for (const [from, to] of [
 		[different, "missed"],
 		[different, "(distinct population first)"],
@@ -162,7 +173,7 @@ export function admissionProof(
 		["(store domains item true)", "domains"],
 		["(bit present)", "1"],
 	] as const)
-		deepStrictEqual(run(sets.replace(from, to)), "sat\nsat", from);
+		deepStrictEqual(run(sets.replace(from, to)), prefix + "sat\nsat", from);
 	console.log(
 		"Nested domain union and unique voter intersection preserve exact set membership",
 	);
@@ -433,7 +444,7 @@ return expected;
 		.replaceAll("chosen", "selectedBit")
 		.replaceAll("eligible", "(ite newAllowed 1 0)");
 	const loss =
-		solverContext +
+		verifyFrontier() +
 		"\n" +
 		outageContext +
 		read("FailureOptimum.smt2").replace(

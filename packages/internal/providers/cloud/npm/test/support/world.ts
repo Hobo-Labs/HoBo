@@ -1,23 +1,6 @@
-/**
- * Offline npm registry world: the npm registry semantics the realizer depends
- * on (packument read, publish-once per version, dist-tag add, deprecate by
- * packument PUT, OIDC exchange), with fault hooks for the ambiguous outcomes.
- * Every request is recorded so tests can assert what reached the "network".
- *
- * Response headers and auth failures follow registry.npmjs.org as captured on
- * 2026-11-12 (see contracts/provider-npm-registry.pact.json metadata):
- * `content-type: application/json` with no charset; packument GETs carry
- * `cache-control: public, max-age=300`, an `etag` and `cf-cache-status`
- * (`HIT` when the CDN served it, `DYNAMIC` for `?write=true`); a bad token is
- * `401` with `www-authenticate: Basic, Bearer` and the body `"Unauthorized"`;
- * a 2FA-enforcing account answers writes with `401` and
- * `www-authenticate: OTP`. With `cdn: true`, plain GETs are served from the
- * first response cached for that path, as the CDN does for up to 300 s, and
- * only `?write=true` reads reach the origin.
- */
-
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type {
 	HttpTransport,
 	JsonValue,
@@ -25,6 +8,19 @@ import type {
 	TransportRequest,
 	TransportResponse,
 } from "@hobo/core";
+import {
+	type PactDocument,
+	parsePactDocument,
+} from "@hobo/testing-contract-harness";
+import {
+	type ChaosInjection,
+	type ChaosTransport,
+	chaosTransport,
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { expect } from "vitest";
 import {
 	NPM_PACKAGE_VERSION_PRODUCT_ID,
 	type NpmResolverOptions,
@@ -34,7 +30,9 @@ export const NAME = "@hobo-fixtures/widget";
 export const TOKEN = "npm_fixtureRegistryToken0123456789";
 export const ID_TOKEN =
 	"eyJhbGciOiJSUzI1NiJ9.eyJhdWQiOiJucG06cmVnaXN0cnkubnBtanMub3JnIn0.c2lnbmF0dXJl";
+export const EXPIRED_ID_TOKEN = "eyJhbGciOiJub25lIn0.eyJleHAiOjF9.c2ln";
 export const PUBLISH_TOKEN = "npm_shortLivedPublishToken9876543210";
+export const VERDACCIO_BASE = "https://npm.internal.example:4873/registry";
 
 export function fixture(name: string): Uint8Array {
 	return new Uint8Array(
@@ -47,9 +45,7 @@ export function digestOf(bytes: Uint8Array): string {
 }
 
 export const TARBALL = fixture("widget-1.2.3.tgz");
-export const TARBALL_124 = fixture("widget-1.2.4.tgz");
 export const TAMPERED = fixture("widget-1.2.3-tampered.tgz");
-/** `npm pack` of the unscoped `hobo-fixtures-widget@1.2.3`. */
 export const UNSCOPED_NAME = "hobo-fixtures-widget";
 export const UNSCOPED_TARBALL = fixture("unscoped-widget-1.2.3.tgz");
 
@@ -63,330 +59,454 @@ export function memoryStore(...blobs: Uint8Array[]) {
 	};
 }
 
-interface VersionDoc {
-	name?: string;
-	version?: string;
-	dist: {
-		integrity?: string;
-		shasum?: string;
-		tarball?: string;
-		attestations?: object;
+const PACT_PATH = fileURLToPath(
+	new URL("../../contracts/provider-npm-registry.pact.json", import.meta.url),
+);
+
+interface QueriedInteraction {
+	readonly request: { readonly path: string; readonly query?: string };
+}
+
+function withQueryInPath(document: PactDocument, raw: string): PactDocument {
+	const recorded: { interactions: readonly QueriedInteraction[] } =
+		JSON.parse(raw);
+	return {
+		...document,
+		interactions: document.interactions.map((interaction, index) => {
+			const query = recorded.interactions[index]?.request.query;
+			return query === undefined
+				? interaction
+				: {
+						...interaction,
+						request: {
+							...interaction.request,
+							path: `${interaction.request.path}?${query}`,
+						},
+					};
+		}),
 	};
-	deprecated?: string;
 }
 
-export interface Doc {
-	_id?: string;
-	_rev?: string;
-	name?: string;
-	"dist-tags"?: Record<string, string>;
-	versions?: Record<string, VersionDoc>;
-	time: Record<string, string | Unpublished>;
+const PACT_TEXT = readFileSync(PACT_PATH, "utf8");
+
+export const NPM_PACT: PactDocument = withQueryInPath(
+	parsePactDocument(JSON.parse(PACT_TEXT), PACT_PATH),
+	PACT_TEXT,
+);
+
+export function recordedResponse(description: string): TransportResponse {
+	const found = NPM_PACT.interactions.find(
+		(interaction) => interaction.description === description,
+	);
+	if (found === undefined)
+		throw new Error(`the npm pact no longer records "${description}"`);
+	return {
+		status: found.response.status,
+		headers: { ...found.response.headers },
+		body: JSON.stringify(found.response.body),
+	};
 }
 
-/** `time.unpublished` of a package unpublished in its entirety. */
-export interface Unpublished {
-	time: string;
-	versions?: string[];
+const GET = `GET /${NAME}`;
+const UNCACHED = `GET /${NAME}?write=true`;
+const PUBLISH = `PUT /${NAME}`;
+const STABLE = `PUT /-/package/${NAME}/dist-tags/stable`;
+const SCOPED_EXCHANGE = `POST /-/npm/v1/oidc/token/exchange/package/${NAME.replace("/", "%2f")}`;
+const UNSCOPED_EXCHANGE = `POST /-/npm/v1/oidc/token/exchange/package/${UNSCOPED_NAME}`;
+const UNSCOPED_GET = `GET /${UNSCOPED_NAME}`;
+const UNSCOPED_UNCACHED = `GET /${UNSCOPED_NAME}?write=true`;
+const UNSCOPED_PUBLISH = `PUT /${UNSCOPED_NAME}`;
+const VERDACCIO_GET = `GET /registry/${NAME}`;
+const VERDACCIO_UNCACHED = `GET /registry/${NAME}?write=true`;
+const VERDACCIO_PUBLISH = `PUT /registry/${NAME}`;
+
+export const NPM_INTERACTIONS = {
+	neverPublished: "observe a package that has never been published",
+	publish: "publish version 1.2.3 with an explicit dist-tag",
+	published: "observe the published version and its dist-tags",
+	promote: "move the stable dist-tag to 1.2.3 (promotion)",
+	exchange:
+		"exchange a CI OIDC ID token for a short-lived publish token (trusted publishing, npmjs only, unscoped names)",
+	uncachedLatest:
+		"read the writable packument uncached (before deprecating, and to confirm any mutation)",
+	deprecate: "deprecate version 1.2.3 (delete; unpublish is refused by policy)",
+	unscopedPublished:
+		"observe an unscoped package with the exchanged short-lived publish token",
+	revoked:
+		"publish refused: the token is invalid or lacks publish rights (401 Basic, Bearer challenge)",
+	otp: "publish refused: the account enforces 2FA on writes (401 OTP challenge)",
+	publishedOver:
+		"publish refused: the version already exists (403 cannot publish over)",
+	publishedOverLatest:
+		"publish refused with the latest dist-tag: the version already exists (403 cannot publish over)",
+	whollyUnpublished: "observe a package unpublished in its entirety",
+	stableBehind: "observe 1.2.3 tagged candidate while stable still names 1.2.2",
+	only124: "observe 1.2.4 holding every dist-tag",
+	beside124: "observe 1.2.3 and 1.2.4 after 1.2.3 was published beside them",
+	tampered: "observe 1.2.3 published with other bytes",
+	tamperedNoShasum: "observe 1.2.3 published with other bytes and no shasum",
+	weakIntegrity: "observe 1.2.3 whose integrity names no strong hash",
+	shasumMismatch: "observe 1.2.3 whose shasum disagrees with its integrity",
+	previouslyUnpublished:
+		"observe 1.2.4 after 1.2.3 was published and unpublished",
+	unpublishedOther:
+		"observe a package unpublished in its entirety that never held 1.2.3",
+	latestOnly: "observe 1.2.3 tagged latest only",
+	deprecated: "observe the deprecated version",
+	anonymous: "observe a public package without credentials",
+	readRefused:
+		"observe refused: the token is invalid (401 Basic, Bearer challenge)",
+	uncachedAbsent:
+		"read the writable packument uncached before the version exists",
+	uncachedPublished: "confirm the publish of 1.2.3 tagged candidate uncached",
+	uncachedProvenance:
+		"confirm the publish of 1.2.3 and its provenance attestation uncached",
+	uncachedPromoted: "confirm the stable dist-tag names 1.2.3 uncached",
+	uncachedBeside124: "confirm 1.2.3 published beside 1.2.4 uncached",
+	uncachedBeside124Promoted:
+		"confirm the stable dist-tag moved to 1.2.3 beside 1.2.4 uncached",
+	uncachedTampered: "read 1.2.3 published with other bytes uncached",
+	uncachedDeprecated: "confirm the deprecation of 1.2.3 uncached",
+	uncachedDeprecatedCustom:
+		"confirm the deprecation of 1.2.3 with the desired message uncached",
+	publishProvenance:
+		"publish version 1.2.3 with its Sigstore provenance bundle",
+	deprecateCustom: "deprecate version 1.2.3 with the desired message",
+	exchangeDenied:
+		"exchange refused: no trusted publisher matches the CI OIDC ID token",
+	exchangeExpired:
+		"exchange refused: the CI OIDC ID token has expired (scoped name, encoded)",
+	scopedExchange:
+		"exchange a CI OIDC ID token for a scoped package's publish token (encoded name)",
+	scopedNeverPublished:
+		"observe a scoped package that has never been published, with the exchanged token",
+	scopedPublish: "publish scoped version 1.2.3 with the exchanged token",
+	scopedUncachedPublished:
+		"confirm the scoped publish with the exchanged token uncached",
+	unscopedNeverPublished:
+		"observe an unscoped package that has never been published, with the exchanged token",
+	unscopedPublish: "publish unscoped version 1.2.3 with the exchanged token",
+	unscopedUncachedPublished:
+		"confirm the unscoped publish with the exchanged token uncached",
+	verdaccioNeverPublished:
+		"observe a package that has never been published on a Verdaccio origin with a base path",
+	verdaccioPublish:
+		"publish version 1.2.3 to a Verdaccio origin with a base path",
+	verdaccioUncachedPublished:
+		"confirm the publish on a Verdaccio origin with a base path uncached",
+	releasePublish:
+		"publish the signed release candidate tagged alpha with the exchanged token",
+	releaseUncached:
+		"confirm the signed release candidate tagged alpha with the exchanged token uncached",
+	releaseObserved:
+		"observe the signed release candidate tagged alpha with the exchanged token",
+	releasePublic:
+		"observe the signed release candidate tagged alpha without credentials",
+} as const;
+
+const I = NPM_INTERACTIONS;
+
+type Answers = Readonly<Record<string, string>>;
+
+function lifecycle(
+	initial: string,
+	answers: Readonly<Record<string, Answers>>,
+	transitions: Readonly<Record<string, string>> = {},
+): PactLifecycle {
+	return {
+		initial,
+		created: Object.values(transitions)[0] ?? initial,
+		creates: [PUBLISH, UNSCOPED_PUBLISH, VERDACCIO_PUBLISH].filter(
+			(selector) => selector in transitions,
+		),
+		identity: "client-supplied",
+		answers,
+		transitions,
+	};
 }
 
-interface Faults {
-	dropReplyOnce: boolean;
-	lostBeforeOnce: boolean;
-	invisiblePublishOnce: boolean;
-	statusOnce: number | undefined;
-	appliedStatusOnce: number | undefined;
-	otpOnce: boolean;
-}
-
-export interface WorldOptions {
-	readonly base?: string;
-	readonly bearer?: string;
-	readonly idToken?: string;
-	readonly packument?: Doc;
-	/** The package name the world serves; defaults to the scoped fixture. */
-	readonly name?: string;
-	/** Serve plain GETs from a CDN cache that never expires within a test. */
-	readonly cdn?: boolean;
-	/** Serve packument GETs without credentials, as npmjs does for a public package. */
-	readonly publicReads?: boolean;
-}
-
-const JSON_HEADERS = { "content-type": "application/json" } as const;
-const NPM_NOTICE =
-	"npm tokens that bypass 2FA are being restricted for account changes and direct publishing. Learn how to prepare: https://gh.io/npm-gat-bypass2fa-deprecation";
-export const OTP_BODY = {
-	error:
-		"This operation requires a one-time password from your authenticator.\nYou can provide a one-time password by passing --otp=<code> to the command you ran.\nIf you already provided a one-time password then it is likely that you either typoed\nit, or it timed out. Please try again.",
+const ABSENT = {
+	[GET]: I.neverPublished,
+	[UNCACHED]: I.uncachedAbsent,
+	[PUBLISH]: I.publish,
+};
+const PUBLISHED = {
+	[GET]: I.published,
+	[UNCACHED]: I.uncachedPublished,
+	[STABLE]: I.promote,
+};
+const PROMOTED = { [UNCACHED]: I.uncachedPromoted };
+const BEHIND_CDN = {
+	[GET]: I.neverPublished,
+	[PUBLISH]: I.publishedOver,
+	[UNCACHED]: I.uncachedPublished,
 };
 
-export function registryWorld(options: WorldOptions = {}) {
-	const base = options.base ?? "https://registry.npmjs.org";
-	const bearer = options.bearer ?? TOKEN;
-	const name = options.name ?? NAME;
-	const cache = new Map<string, TransportResponse>();
-	const requests: TransportRequest[] = [];
-	let packument: Doc | undefined = options.packument
-		? structuredClone(options.packument)
-		: undefined;
-	let rev = 1;
-	const faults: Faults = {
-		/** Apply the next mutation, then lose its reply. */
-		dropReplyOnce: false,
-		/** Lose the next mutation before it reaches the registry. */
-		lostBeforeOnce: false,
-		/** Answer the next publish 200 without making it visible (CDN lag). */
-		invisiblePublishOnce: false,
-		/** Answer the next mutation with this status, applying nothing. */
-		statusOnce: undefined,
-		/** Apply the next mutation, then answer with this status (a racing writer). */
-		appliedStatusOnce: undefined,
-		/** Answer the next mutation with npm's 2FA challenge, applying nothing. */
-		otpOnce: false,
-	};
-
-	function respond(
-		status: number,
-		body: Doc | string | Readonly<Record<string, string | boolean>>,
-		headers: Readonly<Record<string, string>> = {},
-	): TransportResponse {
-		return {
-			status,
-			headers: { ...JSON_HEADERS, ...headers },
-			body: JSON.stringify(body),
-		};
-	}
-
-	function unauthorized(): TransportResponse {
-		return respond(401, "Unauthorized", {
-			"www-authenticate": "Basic, Bearer",
-		});
-	}
-
-	function served(doc: Doc, write: boolean): TransportResponse {
-		return respond(200, doc, {
-			"cache-control": "public, max-age=300",
-			etag: `"${createHash("md5").update(JSON.stringify(doc)).digest("hex")}"`,
-			"last-modified": "Thu, 12 Nov 2026 00:00:00 GMT",
-			"cf-cache-status": write ? "DYNAMIC" : "HIT",
-			vary: "accept-encoding, accept",
-		});
-	}
-
-	function unpublishedVersion(version: string | undefined): boolean {
-		const versions = packument?.time?.unpublished;
-		const listed = versions instanceof Object ? versions.versions : undefined;
-		return version !== undefined && (listed ?? []).includes(version);
-	}
-
-	function apply(request: TransportRequest, path: string): TransportResponse {
-		const auth = request.headers.authorization;
-		if (path.startsWith("/-/npm/v1/oidc/token/exchange/package/")) {
-			if (request.method !== "POST" || auth !== `Bearer ${options.idToken}`)
-				return respond(401, { error: "invalid id token" });
-			return respond(201, { token: PUBLISH_TOKEN });
-		}
-		const publicRead =
-			options.publicReads === true &&
-			auth === undefined &&
-			path === `/${name}` &&
-			request.method === "GET";
-		if (!publicRead && auth !== `Bearer ${bearer}`) return unauthorized();
-		if (path === `/${name}` && request.method === "GET")
-			return packument
-				? served(packument, new URL(request.url).search === "?write=true")
-				: respond(404, { error: "Not found" });
-		const tagPrefix = `/-/package/${name}/dist-tags/`;
-		if (path.startsWith(tagPrefix) && request.method === "PUT") {
-			if (!packument) return respond(404, { error: "Not found" });
-			const version = JSON.parse(request.body ?? "null");
-			if (!packument.versions?.[version])
-				return respond(404, { error: "no such version" });
-			packument["dist-tags"] ??= {};
-			packument["dist-tags"][path.slice(tagPrefix.length)] = version;
-			return respond(201, { ok: true });
-		}
-		if (path === `/${name}` && request.method === "PUT") {
-			const doc = JSON.parse(request.body ?? "{}");
-			if (doc._attachments) {
-				const [version = ""] = Object.keys(doc.versions);
-				if (
-					packument?.versions?.[version] ||
-					packument?.time?.[version] ||
-					unpublishedVersion(version)
-				)
-					return respond(403, {
-						error: `You cannot publish over the previously published versions: ${version}.`,
-					});
-				const attachments: Record<string, { data?: string }> = doc._attachments;
-				const tgz = Object.entries(attachments).find(([key]) =>
-					key.endsWith(".tgz"),
-				);
-				const bytes = Buffer.from(tgz?.[1].data ?? "", "base64");
-				if (
-					createHash("sha512").update(bytes).digest("base64") !==
-					doc.versions[version].dist.integrity.slice("sha512-".length)
-				)
-					return respond(400, { error: "integrity mismatch" });
-				if (faults.invisiblePublishOnce) {
-					faults.invisiblePublishOnce = false;
-					return respond(200, { success: true });
-				}
-				const sigstore = Object.keys(doc._attachments).some((key) =>
-					key.endsWith(".sigstore"),
-				);
-				packument ??= {
-					_id: name,
-					name,
-					"dist-tags": {},
-					versions: {},
-					time: {},
-				};
-				packument.versions ??= {};
-				packument.versions[version] = {
-					...doc.versions[version],
-					dist: {
-						...doc.versions[version].dist,
-						...(sigstore
-							? {
-									attestations: {
-										url: `${base}/-/npm/v1/attestations/${name}@${version}`,
-										provenance: {
-											predicateType: "https://slsa.dev/provenance/v1",
-										},
-									},
-								}
-							: undefined),
-					},
-				};
-				packument["dist-tags"] = {
-					...packument["dist-tags"],
-					...doc["dist-tags"],
-				};
-				packument.time[version] = "2026-11-12T00:00:00.000Z";
-				packument._rev = `${++rev}-fixture`;
-				return respond(200, { success: true }, { "npm-notice": NPM_NOTICE });
-			}
-			if (!packument || doc._rev !== packument._rev)
-				return respond(409, { error: "revision conflict" });
-			packument = { ...doc, _rev: `${++rev}-fixture` };
-			return respond(200, { ok: true }, { "npm-notice": NPM_NOTICE });
-		}
-		return respond(405, { error: "not modelled" });
-	}
-
-	const transport: HttpTransport = async (request) => {
-		requests.push(request);
-		const url = new URL(request.url);
-		if (
-			`${url.protocol}//${url.host}` !== new URL(base).origin &&
-			!request.url.startsWith(base)
-		)
-			throw new Error(`world: unexpected origin ${url.origin}`);
-		const path = url.pathname.slice(
-			new URL(base).pathname.replace(/\/$/u, "").length,
-		);
-		const mutation = request.method !== "GET";
-		if (!mutation && options.cdn && url.search === "") {
-			const hit = cache.get(path);
-			if (hit) return hit;
-			const fresh = apply(request, path);
-			cache.set(path, fresh);
-			return fresh;
-		}
-		if (mutation && faults.otpOnce) {
-			faults.otpOnce = false;
-			return respond(401, OTP_BODY, { "www-authenticate": "OTP" });
-		}
-		if (mutation && faults.lostBeforeOnce) {
-			faults.lostBeforeOnce = false;
-			throw new Error("socket hang up");
-		}
-		if (mutation && faults.statusOnce !== undefined) {
-			const status = faults.statusOnce;
-			faults.statusOnce = undefined;
-			return status === 401
-				? unauthorized()
-				: respond(status, { error: "injected" });
-		}
-		const response = apply(request, path);
-		if (mutation && faults.appliedStatusOnce !== undefined) {
-			const status = faults.appliedStatusOnce;
-			faults.appliedStatusOnce = undefined;
-			return respond(status, { error: "injected after apply" });
-		}
-		if (mutation && faults.dropReplyOnce) {
-			faults.dropReplyOnce = false;
-			throw new Error("ETIMEDOUT");
-		}
-		return response;
-	};
-
-	return {
-		transport,
-		requests,
-		faults,
-		packument: () => packument,
-		/** Replace the origin's packument (another writer), leaving the CDN cache. */
-		setPackument: (doc: Doc | undefined) => {
-			packument = doc ? structuredClone(doc) : undefined;
+export const NPM_SCENARIOS = {
+	fresh: lifecycle(
+		"absent",
+		{ absent: ABSENT, published: PUBLISHED, promoted: PROMOTED },
+		{ [PUBLISH]: "published", [STABLE]: "promoted" },
+	),
+	freshBehindCdn: lifecycle(
+		"absent",
+		{ absent: ABSENT, "published-behind-cdn": BEHIND_CDN },
+		{ [PUBLISH]: "published-behind-cdn" },
+	),
+	publishedBehindCdn: lifecycle("published-behind-cdn", {
+		"published-behind-cdn": BEHIND_CDN,
+	}),
+	tamperedBehindCdn: lifecycle("tampered-behind-cdn", {
+		"tampered-behind-cdn": {
+			[GET]: I.neverPublished,
+			[PUBLISH]: I.publishedOver,
+			[UNCACHED]: I.uncachedTampered,
 		},
+	}),
+	latestBehindCdn: lifecycle("latest-behind-cdn", {
+		"latest-behind-cdn": {
+			[GET]: I.neverPublished,
+			[PUBLISH]: I.publishedOverLatest,
+			[UNCACHED]: I.uncachedLatest,
+		},
+	}),
+	invisiblePublish: lifecycle("absent", { absent: ABSENT }),
+	revoked: lifecycle("absent", {
+		absent: { ...ABSENT, [PUBLISH]: I.revoked },
+	}),
+	otp: lifecycle("absent", { absent: { ...ABSENT, [PUBLISH]: I.otp } }),
+	provenance: lifecycle(
+		"absent",
+		{
+			absent: { ...ABSENT, [PUBLISH]: I.publishProvenance },
+			"published-with-provenance": { [UNCACHED]: I.uncachedProvenance },
+		},
+		{ [PUBLISH]: "published-with-provenance" },
+	),
+	published: lifecycle(
+		"published",
+		{ published: PUBLISHED, promoted: PROMOTED },
+		{ [STABLE]: "promoted" },
+	),
+	stableBehind: lifecycle(
+		"stable-behind",
+		{
+			"stable-behind": { [GET]: I.stableBehind, [STABLE]: I.promote },
+			promoted: PROMOTED,
+		},
+		{ [STABLE]: "promoted" },
+	),
+	only124: lifecycle(
+		"only-124",
+		{
+			"only-124": { [GET]: I.only124, [PUBLISH]: I.publish },
+			"beside-124": {
+				[GET]: I.beside124,
+				[UNCACHED]: I.uncachedBeside124,
+				[STABLE]: I.promote,
+			},
+			"beside-124-promoted": { [UNCACHED]: I.uncachedBeside124Promoted },
+		},
+		{ [PUBLISH]: "beside-124", [STABLE]: "beside-124-promoted" },
+	),
+	tampered: lifecycle("tampered", {
+		tampered: { [GET]: I.tampered, [UNCACHED]: I.uncachedTampered },
+	}),
+	tamperedNoShasum: lifecycle("tampered", {
+		tampered: { [GET]: I.tamperedNoShasum },
+	}),
+	weakIntegrity: lifecycle("weak", { weak: { [GET]: I.weakIntegrity } }),
+	shasumMismatch: lifecycle("mismatch", {
+		mismatch: { [GET]: I.shasumMismatch },
+	}),
+	previouslyUnpublished: lifecycle("unpublished", {
+		unpublished: { [GET]: I.previouslyUnpublished },
+	}),
+	whollyUnpublished: lifecycle("unpublished", {
+		unpublished: { [GET]: I.whollyUnpublished },
+	}),
+	unpublishedOther: lifecycle(
+		"unpublished",
+		{
+			unpublished: {
+				[GET]: I.unpublishedOther,
+				[PUBLISH]: I.publish,
+			},
+			published: PUBLISHED,
+		},
+		{ [PUBLISH]: "published" },
+	),
+	latestOnly: lifecycle(
+		"latest-only",
+		{
+			"latest-only": {
+				[GET]: I.latestOnly,
+				[UNCACHED]: I.uncachedLatest,
+				[PUBLISH]: I.deprecate,
+			},
+			deprecated: { [GET]: I.deprecated, [UNCACHED]: I.uncachedDeprecated },
+		},
+		{ [PUBLISH]: "deprecated" },
+	),
+	latestOnlyCustomMessage: lifecycle(
+		"latest-only",
+		{
+			"latest-only": {
+				[UNCACHED]: I.uncachedLatest,
+				[PUBLISH]: I.deprecateCustom,
+			},
+			deprecated: { [UNCACHED]: I.uncachedDeprecatedCustom },
+		},
+		{ [PUBLISH]: "deprecated" },
+	),
+	anonymous: lifecycle("public", { public: { [GET]: I.anonymous } }),
+	readRefused: lifecycle("revoked", { revoked: { [GET]: I.readRefused } }),
+	oidcUnscoped: lifecycle(
+		"absent",
+		{
+			absent: {
+				[UNSCOPED_EXCHANGE]: I.exchange,
+				[UNSCOPED_GET]: I.unscopedNeverPublished,
+				[UNSCOPED_PUBLISH]: I.unscopedPublish,
+			},
+			published: {
+				[UNSCOPED_EXCHANGE]: I.exchange,
+				[UNSCOPED_UNCACHED]: I.unscopedUncachedPublished,
+			},
+		},
+		{ [UNSCOPED_PUBLISH]: "published" },
+	),
+	oidcUnscopedPublished: lifecycle("published", {
+		published: {
+			[UNSCOPED_EXCHANGE]: I.exchange,
+			[UNSCOPED_GET]: I.unscopedPublished,
+		},
+	}),
+	oidcDenied: lifecycle("untrusted", {
+		untrusted: { [UNSCOPED_EXCHANGE]: I.exchangeDenied },
+	}),
+	oidcExpired: lifecycle("trusted", {
+		trusted: { [SCOPED_EXCHANGE]: I.exchangeExpired },
+	}),
+	oidcScoped: lifecycle(
+		"absent",
+		{
+			absent: {
+				[SCOPED_EXCHANGE]: I.scopedExchange,
+				[GET]: I.scopedNeverPublished,
+				[PUBLISH]: I.scopedPublish,
+			},
+			published: { [UNCACHED]: I.scopedUncachedPublished },
+		},
+		{ [PUBLISH]: "published" },
+	),
+	verdaccio: lifecycle(
+		"absent",
+		{
+			absent: {
+				[VERDACCIO_GET]: I.verdaccioNeverPublished,
+				[VERDACCIO_PUBLISH]: I.verdaccioPublish,
+			},
+			published: { [VERDACCIO_UNCACHED]: I.verdaccioUncachedPublished },
+		},
+		{ [VERDACCIO_PUBLISH]: "published" },
+	),
+	releaseCandidate: lifecycle(
+		"absent",
+		{
+			absent: {
+				[SCOPED_EXCHANGE]: I.scopedExchange,
+				[GET]: I.scopedNeverPublished,
+				[PUBLISH]: I.releasePublish,
+			},
+			released: {
+				[SCOPED_EXCHANGE]: I.scopedExchange,
+				[GET]: I.releaseObserved,
+				[UNCACHED]: I.releaseUncached,
+			},
+		},
+		{ [PUBLISH]: "released" },
+	),
+	releasePublic: lifecycle("released", {
+		released: { [GET]: I.releasePublic },
+	}),
+} satisfies Readonly<Record<string, PactLifecycle>>;
+
+export type NpmScenario = keyof typeof NPM_SCENARIOS;
+
+export type ReplyAfterServe =
+	| { readonly kind: "lost" }
+	| { readonly kind: "replaced"; readonly response: TransportResponse };
+
+export interface WorldPlan {
+	readonly faults?: readonly ChaosInjection[];
+	readonly afterServe?: Readonly<Record<number, ReplyAfterServe>>;
+}
+
+export interface RegistryWorld {
+	readonly transport: HttpTransport;
+	readonly requests: readonly TransportRequest[];
+	readonly pact: PactWorld;
+	readonly chaos: ChaosTransport;
+	readonly state: () => string;
+	readonly mutations: () => number;
+}
+
+const opened: {
+	world: RegistryWorld;
+	faults: number;
+	replies: number;
+	replaced: () => number;
+}[] = [];
+
+export function registryWorld(
+	scenario: NpmScenario = "fresh",
+	plan: WorldPlan = {},
+): RegistryWorld {
+	const pact = pactBackedTransport(NPM_PACT, {
+		lifecycle: NPM_SCENARIOS[scenario],
+	});
+	let replaced = 0;
+	const afterServe: HttpTransport = async (request) => {
+		const reply = plan.afterServe?.[pact.calls.length];
+		const served = await pact.transport(request);
+		if (reply === undefined) return served;
+		replaced += 1;
+		if (reply.kind === "lost") throw new Error("ETIMEDOUT");
+		return reply.response;
+	};
+	const chaos = chaosTransport(afterServe, plan.faults ?? []);
+	const world: RegistryWorld = {
+		transport: chaos.transport,
+		get requests() {
+			return chaos.calls;
+		},
+		pact,
+		chaos,
+		state: () => pact.state(),
 		mutations: () =>
-			requests.filter(
+			chaos.calls.filter(
 				(request) =>
 					request.method !== "GET" &&
 					!request.url.includes("/-/npm/v1/oidc/token/exchange/"),
 			).length,
 	};
+	opened.push({
+		world,
+		faults: plan.faults?.length ?? 0,
+		replies: Object.keys(plan.afterServe ?? {}).length,
+		replaced: () => replaced,
+	});
+	return world;
 }
 
-/** A packument that already holds `version` with the integrity of `bytes`. */
-export function publishedPackument(
-	bytes: Uint8Array,
-	tags: Record<string, string>,
-	version = "1.2.3",
-	name = NAME,
-): Doc & { versions: Record<string, VersionDoc> } {
-	return {
-		_id: name,
-		_rev: "1-fixture",
-		name,
-		"dist-tags": tags,
-		versions: {
-			[version]: {
-				name,
-				version,
-				dist: {
-					integrity: `sha512-${createHash("sha512").update(bytes).digest("base64")}`,
-					shasum: createHash("sha1").update(bytes).digest("hex"),
-					tarball: `https://registry.npmjs.org/${name}/-/${name.replace(/^@[^/]+\//u, "")}-${version}.tgz`,
-				},
-			},
-		},
-		time: { [version]: "2026-11-12T00:00:00.000Z" },
-	};
-}
-
-/**
- * The packument npmjs serves for a package unpublished in its entirety: no
- * `versions`, no `dist-tags`, no per-version `time` entries, only
- * `time.unpublished` (with the unpublished version list when the registry
- * records it).
- */
-export function unpublishedPackument(versions?: string[]): Doc {
-	return {
-		_id: NAME,
-		_rev: "3-fixture",
-		name: NAME,
-		time: {
-			created: "2026-01-01T00:00:00.000Z",
-			modified: "2026-01-02T00:00:00.000Z",
-			unpublished: {
-				time: "2026-01-02T00:00:00.000Z",
-				...(versions === undefined ? undefined : { versions }),
-			},
-		},
-	};
+export function verifyRegistryWorldsHonouredPact(): void {
+	for (const { world, faults, replies, replaced } of opened.splice(0)) {
+		expect(world.pact.countUnmatched()).toBe(0);
+		expect(world.pact.fidelityViolations()).toEqual([]);
+		expect(world.chaos.fired).toHaveLength(faults);
+		expect(replaced()).toBe(replies);
+	}
 }
 
 export function options(
@@ -402,14 +522,13 @@ export function options(
 	};
 }
 
-/** Desired-state overrides; an `undefined` value removes the key. */
 export type DesiredOverrides = Readonly<Record<string, JsonValue | undefined>>;
 
 export function request(
 	overrides: DesiredOverrides = {},
 	physicalId?: string,
 ): ResolveRequest {
-	const desired: Record<string, JsonValue> = {};
+	const desired: Record<string, JsonValue> = Object.create(null);
 	const merged = {
 		registry: "https://registry.npmjs.org",
 		packageName: NAME,

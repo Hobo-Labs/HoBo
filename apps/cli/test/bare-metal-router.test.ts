@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import type { BindleDefinition, ProviderAnnotation } from "@hobo/bindles";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -12,6 +14,7 @@ import {
 	internalRouterHost,
 	isInternalRouterHostname,
 	serviceDiscoveryKey,
+	webRequestFromNode,
 } from "../src/bare-metal-host.js";
 
 const disposers: Array<() => void> = [];
@@ -137,6 +140,34 @@ describe("serviceDiscoveryKey", () => {
 	});
 });
 
+describe("webRequestFromNode", () => {
+	it("drops reserved headers a client sends to a public component", async () => {
+		const seen: Request[] = [];
+		const server = createServer((req, res) => {
+			seen.push(webRequestFromNode(req, Buffer.alloc(0), 0));
+			res.end();
+		});
+		await new Promise<void>((resolve) =>
+			server.listen(0, "127.0.0.1", resolve),
+		);
+		disposers.push(() => server.close());
+		const { port } = server.address() as AddressInfo;
+		await fetch(`http://127.0.0.1:${port}/web`, {
+			headers: {
+				[`${HOBO_ENV_HEADER_PREFIX}admin`]: "yes",
+				"x-hobo-principal": "owner",
+				"x-forwarded-for": "10.0.0.1",
+				accept: "text/html",
+			},
+		});
+		const headers = seen[0]?.headers;
+		expect(headers?.get(`${HOBO_ENV_HEADER_PREFIX}admin`)).toBeNull();
+		expect(headers?.get("x-hobo-principal")).toBeNull();
+		expect(headers?.get("x-forwarded-for")).toBeNull();
+		expect(headers?.get("accept")).toBe("text/html");
+	});
+});
+
 describe("applyHoboMeshEnvHeaders", () => {
 	it("adds one header per key, lowercased", () => {
 		// Header names are case-insensitive on the wire but not in every guest's
@@ -257,6 +288,19 @@ describe("collectBindleEnvInjections", () => {
 		).toEqual({ OK: "1" });
 	});
 
+	it("keeps a __proto__ key as an injected variable", () => {
+		const env = collectBindleEnvInjections(
+			definition([
+				{ option: "env", config: JSON.parse('{"__proto__":"x","A":"1"}') },
+			]),
+		);
+		expect(Object.entries(env)).toEqual([
+			["__proto__", "x"],
+			["A", "1"],
+		]);
+		expect(Object.getPrototypeOf(env)).toBe(Object.prototype);
+	});
+
 	it("ignores annotations that are not env", () => {
 		// A resource carries annotations for many options. Reading them all would
 		// inject a provider's configuration into the guest's environment.
@@ -367,6 +411,38 @@ describe("installInternalRouter", () => {
 		expect(api.seen[0]?.headers.get("x-trace-id")).toBe("t-1");
 		expect(api.seen[0]?.headers.get(`${HOBO_ENV_HEADER_PREFIX}a`)).toBe("1");
 	});
+
+	it.each([
+		["with bindle env", { bindleEnv: { A: "1" } }],
+		["without bindle env", {}],
+	])(
+		"drops reserved headers the caller sent before the private hop (%s)",
+		async (_, options) => {
+			const api = echo();
+			mesh({ api: api.handler }, options);
+			await fetch(`http://shop.${INTERNAL_ROUTER_HOST}/api`, {
+				headers: {
+					[`${HOBO_ENV_HEADER_PREFIX}admin`]: "yes",
+					[`${HOBO_ENV_HEADER_PREFIX}a`]: "forged",
+					[HOBO_BINDLE_ENV_HEADER]: '{"ADMIN":"yes"}',
+					"x-hobo-principal": "owner",
+					"X-Forwarded-For": "10.0.0.1",
+					"content-type": "application/json",
+				},
+			});
+			const headers = api.seen[0]?.headers;
+			expect(headers?.get("x-hobo-principal")).toBeNull();
+			expect(headers?.get("x-forwarded-for")).toBeNull();
+			expect(headers?.get("content-type")).toBe("application/json");
+			expect(headers?.get(`${HOBO_ENV_HEADER_PREFIX}admin`)).toBeNull();
+			expect(headers?.get(`${HOBO_ENV_HEADER_PREFIX}a`)).toBe(
+				"bindleEnv" in options ? "1" : null,
+			);
+			expect(headers?.get(HOBO_BINDLE_ENV_HEADER)).toBe(
+				"bindleEnv" in options ? '{"A":"1"}' : null,
+			);
+		},
+	);
 
 	it("forwards the method", async () => {
 		const api = echo();

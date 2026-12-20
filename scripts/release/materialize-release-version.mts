@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
 	type ParsedReleaseRef,
 	parseReleaseRef,
+	releaseCheckoutRef,
 	tryParseReleaseRef,
 } from "../lib/release-version.mts";
 
@@ -44,7 +45,7 @@ function materializeFromParsedRef(ref: string): void {
 function main(): void {
 	const mode = process.env.HOBO_RELEASE_VERSION_MODE ?? "tag-ref";
 	const ref = process.env.HOBO_RELEASE_VERSION?.trim() ?? "";
-	const commit = process.env.HOBO_RELEASE_CHECKOUT_REF?.trim() || "HEAD";
+	const commit = releaseCheckoutRef(process.env);
 	if (!process.env.GITHUB_ENV) throw new Error("GITHUB_ENV is not set");
 
 	if (shouldTrustGateReleaseVersion(process.env)) {
@@ -65,6 +66,7 @@ function main(): void {
 		"node",
 		[
 			"--no-warnings",
+			"--",
 			"scripts/release/compute-release-version.mts",
 			commit,
 			"--github-env",

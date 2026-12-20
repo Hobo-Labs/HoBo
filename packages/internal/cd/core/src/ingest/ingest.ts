@@ -85,6 +85,29 @@ type AttestationInput = Readonly<{
 	publisherToken: string | undefined;
 }>;
 
+export async function publisherPrincipal(
+	deps: CdBase & Pick<FreightIngestDeps, "publishers">,
+	bindle: string,
+	token: string | undefined,
+	ctx: CdContext,
+): Promise<Outcome<PrincipalRef>> {
+	if (token === undefined) return { ok: true, value: ctx.principal };
+	const verified = await deps.publishers.verify(token, ctx);
+	if (!verified.ok) return verified;
+	const record = (await readTrustedPublishers(deps)).get(
+		verified.value.publisher,
+	);
+	if (!record?.bindles.includes(bindle)) {
+		return refuse(
+			INGEST_REASON.publisherScope,
+			`publisher ${verified.value.publisher} is not trusted for Bindle ${bindle}`,
+			"add the Bindle to the publisher's TrustedPublisherRecord, or publish from the right repository",
+			bindle,
+		);
+	}
+	return { ok: true, value: verified.value.principal };
+}
+
 export function createFreightIngest(deps: FreightIngestDeps): FreightIngest {
 	function emit(
 		name: string,
@@ -111,28 +134,6 @@ export function createFreightIngest(deps: FreightIngestDeps): FreightIngest {
 				code: outcome.reasons[0]?.code ?? "",
 			});
 		return outcome;
-	}
-
-	async function principalFor(
-		bindle: string,
-		token: string | undefined,
-		ctx: CdContext,
-	): Promise<Outcome<PrincipalRef>> {
-		if (token === undefined) return { ok: true, value: ctx.principal };
-		const verified = await deps.publishers.verify(token, ctx);
-		if (!verified.ok) return verified;
-		const record = (await readTrustedPublishers(deps)).get(
-			verified.value.publisher,
-		);
-		if (!record?.bindles.includes(bindle)) {
-			return refuse(
-				INGEST_REASON.publisherScope,
-				`publisher ${verified.value.publisher} is not trusted for Bindle ${bindle}`,
-				"add the Bindle to the publisher's TrustedPublisherRecord, or publish from the right repository",
-				bindle,
-			);
-		}
-		return { ok: true, value: verified.value.principal };
 	}
 
 	async function govern(
@@ -217,7 +218,8 @@ export function createFreightIngest(deps: FreightIngestDeps): FreightIngest {
 				input.bindle,
 			);
 		}
-		const principal = await principalFor(
+		const principal = await publisherPrincipal(
+			deps,
 			input.bindle,
 			input.publisherToken,
 			ctx,
@@ -294,7 +296,8 @@ export function createFreightIngest(deps: FreightIngestDeps): FreightIngest {
 		async manifest(input, ctx) {
 			const parsed = parseFreightManifest(input.manifest);
 			if (!parsed.ok) return finish("manifest", parsed);
-			const principal = await principalFor(
+			const principal = await publisherPrincipal(
+				deps,
 				parsed.value.bindle,
 				input.publisherToken,
 				ctx,

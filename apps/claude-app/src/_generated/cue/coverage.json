@@ -1,0 +1,42 @@
+{
+  "supported": 6,
+  "total": 6,
+  "definitions": [
+    {
+      "name": "CommandReply",
+      "file": "command_reply.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "CommandSettings",
+      "file": "command_reply.cue",
+      "line": 15,
+      "supported": true
+    },
+    {
+      "name": "CallFailure",
+      "file": "command_reply.cue",
+      "line": 20,
+      "supported": true
+    },
+    {
+      "name": "PinnedDashboard",
+      "file": "pinned_dashboard.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "SampleFailure",
+      "file": "sample_failure.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "SourceStatus",
+      "file": "source_status.cue",
+      "line": 5,
+      "supported": true
+    }
+  ]
+}

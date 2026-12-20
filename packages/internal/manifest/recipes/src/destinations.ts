@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	type CompileRecipeInput,
 	compileRecipe,
@@ -5,15 +6,8 @@ import {
 	type RecipeCompilationAccepted,
 	type RecipeRejection,
 } from "./compile.js";
-import {
-	missingNodHostCapabilities,
-	type NodBundleArchitecture,
-	nodServerRequirements,
-} from "./nod-host.js";
 import { compareRankedRecipes, type RankedRecipe } from "./prefer.js";
 import type { SolutionRecipe } from "./recipe.js";
-
-const nodRevision = nodServerRequirements().sourceRevision;
 
 type DestinationKind =
 	| "dedicated-vm"
@@ -43,9 +37,12 @@ export type VerifiedDestination = {
 export type CompareDestinationsInput = Omit<CompileRecipeInput, "recipe"> & {
 	readonly destinations: ReadonlyMap<string, Destination>;
 	readonly verifiedLive: ReadonlyMap<string, VerifiedDestination>;
-	readonly workload:
-		| { readonly kind: "application"; readonly revision: string }
-		| { readonly kind: "nod"; readonly architecture: NodBundleArchitecture };
+	readonly workload: {
+		readonly kind: "application";
+		readonly revision: string;
+		readonly singleVm?: boolean;
+		readonly requiredHostCapabilities?: ReadonlySet<string>;
+	};
 	readonly allowedJurisdictions: ReadonlySet<string>;
 	readonly maximumAccounts: number;
 	readonly privateAccess: boolean;
@@ -64,6 +61,21 @@ type Refusal = {
 	readonly detail?: string;
 };
 
+function isSingleVm(target: Destination) {
+	const { recipe } = target;
+	const [server] = recipe.placements;
+	return (
+		(target.kind === "dedicated-vm" || target.kind === "existing-host") &&
+		recipe.yards.length === 1 &&
+		recipe.placements.length === 1 &&
+		server?.runtimeModel === "vm_iaas" &&
+		server.campId !== undefined &&
+		(server.primitive === "api" ||
+			server.primitive === "service" ||
+			server.primitive === "web")
+	);
+}
+
 function destinationRefusals(
 	input: CompareDestinationsInput,
 	id: string,
@@ -80,32 +92,22 @@ function destinationRefusals(
 		];
 	}
 	const { workload } = input;
-	const nod = workload.kind === "nod";
-	const [server] = target.recipe.placements;
-	if (
-		nod &&
-		((target.kind !== "dedicated-vm" && target.kind !== "existing-host") ||
-			target.recipe.yards.length !== 1 ||
-			target.recipe.placements.length !== 1 ||
-			server?.runtimeModel !== "vm_iaas" ||
-			(server.primitive !== "api" && server.primitive !== "service"))
-	) {
+	if (workload.singleVm && !isSingleVm(target)) {
 		return [
 			{
 				code: "RUNTIME_UNSUPPORTED",
-				action:
-					"Choose a dedicated server for Nod or connect one you already own.",
+				action: "Choose a dedicated server or connect one you already own.",
 			},
 		];
 	}
-	const revision = nod ? nodRevision : workload.revision;
 	if (
 		!proof ||
-		!revision.trim() ||
+		workload.kind !== "application" ||
+		!workload.revision.trim() ||
 		!Number.isFinite(proof.expiresAtMs) ||
 		proof.destinationId !== id ||
 		proof.kind !== target.kind ||
-		proof.revision !== revision ||
+		proof.revision !== workload.revision ||
 		proof.catalogDigest !== input.catalogDigest ||
 		proof.topologyDigest !== compilation.topologyDigest ||
 		!(
@@ -142,20 +144,17 @@ function destinationRefusals(
 		});
 	}
 	const capabilities = proof.capabilities;
-	if (nod) {
-		const missing = missingNodHostCapabilities(
-			capabilities,
-			workload.architecture,
-		);
-		if (missing.length)
-			reasons.push({
-				code: "FEATURE_UNSATISFIED",
-				detail: missing.join(", "),
-				action:
-					"Use a compatible isolated Linux server or complete the missing host checks.",
-			});
+	const missing = [...(workload.requiredHostCapabilities ?? [])]
+		.filter((capability) => !capabilities.has(capability))
+		.sort();
+	if (missing.length) {
+		reasons.push({
+			code: "FEATURE_UNSATISFIED",
+			detail: missing.join(", "),
+			action: "Choose a compatible host or complete the missing host checks.",
+		});
 	}
-	if ((nod || input.privateAccess) && !capabilities.has("private-access")) {
+	if (input.privateAccess && !capabilities.has("private-access")) {
 		reasons.push({
 			code: "PRIVATE_ACCESS_REQUIRED",
 			action: "Choose a host with owner-only access.",
@@ -178,9 +177,9 @@ function destinationRefusals(
 		});
 	}
 	if (
-		(nod || required.persistence === "persistent") &&
+		required.persistence === "persistent" &&
 		(target.recipe.delivers.persistence !== "persistent" ||
-			(!nod && !capabilities.has("durable-storage")))
+			!capabilities.has("durable-storage"))
 	) {
 		reasons.push({
 			code: "PERSISTENCE_REQUIRED",
@@ -188,7 +187,7 @@ function destinationRefusals(
 		});
 	}
 	if (
-		(nod || required.realtime === "websocket") &&
+		required.realtime === "websocket" &&
 		(target.recipe.delivers.realtime !== "websocket" ||
 			!capabilities.has("websocket"))
 	) {
@@ -208,7 +207,7 @@ export function compareDestinations(input: CompareDestinationsInput) {
 		readonly reasons: readonly Refusal[];
 	}[] = [];
 	for (const [id, target] of [...input.destinations].sort(([a], [b]) =>
-		a < b ? -1 : a > b ? 1 : 0,
+		compareCodeUnits(a, b),
 	)) {
 		const { recipe } = target;
 		const result = compiled.get(recipe) ?? compileRecipe({ ...input, recipe });

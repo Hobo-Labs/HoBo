@@ -12,6 +12,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./cloud": {
+			"types": "./dist/cloud/index.d.ts",
+			"default": "./dist/cloud/index.js"
+		},
 		"./runtime-port": {
 			"types": "./dist/suites/runtime-port/index.d.ts",
 			"default": "./dist/suites/runtime-port/index.js"
@@ -49,10 +53,12 @@
 		"@hobo/secrets-locators": "workspace:*"
 	},
 	"devDependencies": {
-		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/cloud-kafka": "workspace:*",
+		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/runtime-dapr": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^22.15.3"
 	},
 	"scripts": {

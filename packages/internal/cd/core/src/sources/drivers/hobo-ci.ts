@@ -1,11 +1,13 @@
 import { create } from "@bufbuild/protobuf";
 import type { JsonValue } from "@hobo/core";
 import {
+	ArtifactKind,
 	type ArtifactRef,
 	ArtifactRefSchema,
 	SubscriptionKind,
 } from "../../_generated/cd_pb.js";
 import type {
+	ArtifactStore,
 	CiArtifactReader,
 	CiEventReader,
 	SubscriptionDriver,
@@ -39,11 +41,13 @@ type CiOutput = Readonly<{
 	path: string;
 	sha256: string;
 	commit?: string;
+	data?: string;
 }>;
 
 export function ciOutputs(
 	data: JsonValue,
 	locator: string,
+	branch = "",
 ): readonly CiOutput[] {
 	const detail = field(data, "detail");
 	const lease: JsonValue | undefined = isText(detail)
@@ -51,18 +55,32 @@ export function ciOutputs(
 		: data;
 	if (!isRecord(lease)) return [];
 	const result = field(lease, "result");
-	if (text(result, "status") !== CI_PASSED) return [];
-	const runId = text(result, "id");
+	const status = text(result, "status");
+	if (status !== CI_PASSED && status !== "succeeded") return [];
+	if (branch && (text(lease, "headBranch") ?? text(lease, "branch")) !== branch)
+		return [];
+	const runId =
+		status === "succeeded"
+			? (text(lease, "id") ?? text(result, "id"))
+			: text(result, "id");
 	if (!runId) return [];
-	const owners = [text(lease, "pipelineId"), text(lease, "repository")];
-	if (!owners.includes(locator)) return [];
+	const owner = locator.includes("/")
+		? text(lease, "repository")
+		: text(lease, "pipelineId");
+	if (owner !== locator) return [];
 	const commit =
 		text(lease, "headSha") ?? text(lease, "commit") ?? text(lease, "sha");
 	return list(result, "artifacts").flatMap((artifact) => {
 		const path = text(artifact, "path");
 		const sha = (text(artifact, "sha256") ?? "").replace(/^sha256:/, "");
 		if (!path || !/^[0-9a-f]{64}$/.test(sha)) return [];
-		const output: CiOutput = { runId, path, sha256: sha };
+		const encoded = text(artifact, "data");
+		const output: CiOutput = {
+			runId,
+			path,
+			sha256: sha,
+			...(encoded !== undefined && { data: encoded }),
+		};
 		return [commit && COMMIT.test(commit) ? { ...output, commit } : output];
 	});
 }
@@ -89,8 +107,16 @@ export function ciCoordinate(
 	return `hobo-ci://${encodeURIComponent(locator)}/${encodeURIComponent(runId)}/${path.split("/").map(encodeURIComponent).join("/")}`;
 }
 
+function inlineBytes(data: string): Uint8Array | undefined {
+	if (data.length > 1398104) return undefined;
+	const bytes = Buffer.from(data, "base64");
+	if (bytes.byteLength > 1048576 || bytes.toString("base64") !== data)
+		return undefined;
+	return Uint8Array.from(bytes);
+}
 export function createCiDriver(
 	d: Readonly<{
+		artifacts?: Pick<ArtifactStore, "put" | "get">;
 		readCiEvents?: CiEventReader;
 		readCiArtifact?: CiArtifactReader;
 	}>,
@@ -101,10 +127,10 @@ export function createCiDriver(
 			const { subscription } = input;
 			const readEvents = d.readCiEvents;
 			const readArtifact = d.readCiArtifact;
-			if (!readEvents || !readArtifact) {
+			if (!readEvents || (!readArtifact && !d.artifacts)) {
 				return refuse(
 					SOURCE_REASON.driverUnavailable,
-					"HOBO_CI discovery needs both a CiEventReader and a CiArtifactReader",
+					"HOBO_CI discovery needs a CI journal and an artifact reader or content store",
 					"compose createSubscriptionDrivers with readCiEvents and readCiArtifact",
 					subscription.name,
 				);
@@ -113,29 +139,37 @@ export function createCiDriver(
 			let at = previous.at;
 			let scanned = 0;
 			const outputs: CiOutput[] = [];
+			const limit = discoveryLimit(subscription);
 			for await (const event of readEvents(previous.at, input.signal)) {
 				scanned += 1;
 				at = event.cursor;
 				if (event.type === CI_RESULT_EVENT) {
-					for (const output of ciOutputs(event.data, subscription.locator)) {
+					for (const output of ciOutputs(
+						event.data,
+						subscription.locator,
+						subscription.branch,
+					)) {
 						if (
 							pathMatches(
 								output.path,
 								subscription.artifactName,
 								subscription.includePaths,
 							)
-						)
+						) {
 							outputs.push(output);
+							if (outputs.length > limit) outputs.shift();
+						}
 					}
 				}
 				if (scanned >= CI_SCAN_LIMIT) break;
 			}
-			const newest = outputs.slice(
-				Math.max(0, outputs.length - discoveryLimit(subscription)),
-			);
 			const candidates: Candidate[] = [];
-			for (const output of newest) {
-				const bytes = await readArtifact(output.runId, output.path);
+			for (const output of outputs) {
+				const bytes = readArtifact
+					? await readArtifact(output.runId, output.path)
+					: output.data !== undefined
+						? inlineBytes(output.data)
+						: await d.artifacts?.get(`sha256:${output.sha256}`);
 				if (!bytes) {
 					return refuse(
 						SOURCE_REASON.notFound,
@@ -165,6 +199,34 @@ export function createCiDriver(
 					sizeBytes: BigInt(bytes.byteLength),
 					ecosystem: "store",
 				});
+				if (d.artifacts && (readArtifact || output.data !== undefined)) {
+					if (subscription.artifactKind === ArtifactKind.UNSPECIFIED)
+						return refuse(
+							SOURCE_REASON.upstreamInvalid,
+							"CI output requires an explicit artifact kind.",
+							"Declare the output kind on the subscription.",
+							subscription.name,
+						);
+					const stored = await d.artifacts.put(
+						bytes,
+						{
+							name: artifact.name,
+							kind: artifact.kind,
+							mediaType:
+								artifact.kind === ArtifactKind.SOURCE_TREE
+									? "application/json"
+									: "application/octet-stream",
+						},
+						ctx,
+					);
+					if (stored.digest !== artifact.digest)
+						return refuse(
+							SOURCE_REASON.upstreamInvalid,
+							"The stored CI output has a different digest.",
+							"Check the content store and retry.",
+							subscription.name,
+						);
+				}
 				const candidate: Candidate = {
 					version: output.runId,
 					rank: output.runId,

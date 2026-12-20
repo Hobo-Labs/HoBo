@@ -32,6 +32,7 @@ import {
 	type RelayRealization,
 	type RelayTargetName,
 } from "./ci-relay-delivery.js";
+import { type RelayPreflight, relayPreflight } from "./ci-relay-preflight.js";
 import { relayCommitSnapshot } from "./ci-relay-snapshot.js";
 import {
 	loadRelayJoinedYards,
@@ -104,6 +105,7 @@ export interface CiRelayManagedInput {
 	readonly env: NodeJS.ProcessEnv;
 	readonly credentials?: TrustedVault;
 	readonly bindingStore?: SecretStoreBindingStore;
+	readonly owner?: RelayPreflight["owner"];
 	readonly ownerSession?: TrustedVault;
 	readonly ownerSettings?: Parameters<
 		typeof loadOwnerDeployCredentials
@@ -227,8 +229,16 @@ export async function runCiRelayManaged(
 			return {
 				status: "dry-run",
 				code: "HOBO_CI_MANAGED_PLANNED",
-				message: `Would deliver ${repository}@${sha} to ${project} through HoBo CD using ${source.files.length} committed files${requestedTarget === "production" ? ", then verify production" : " as a preview"}. No credential was read and nothing was deployed.`,
+				message: `Would deliver ${repository}@${sha} to ${project} through HoBo CD using ${source.files.length} committed files${requestedTarget === "production" ? ", then verify production" : " as a preview"}. No credential was read and nothing was deployed. Runtime configuration remains unverified. Run hobo can-deploy before delivery.`,
 			};
+		const preflight = {
+			placement: production,
+			store: input.bindingStore,
+			text: bindingText,
+			fetch: input.fetch,
+		};
+		const blocked = await relayPreflight({ ...preflight, owner: input.owner });
+		if (blocked) return blocked;
 		for (const name of ["VERCEL_TOKEN", "VERCEL_TEAM_ID"]) {
 			const value = input.credentials?.reveal(name);
 			if (value) vault.put(name, value);
@@ -564,6 +574,8 @@ export async function runCiRelayManaged(
 					commit: sha,
 				},
 			};
+		const changed = await relayPreflight(preflight);
+		if (changed) return changed;
 		const productionResult = await deliverRelay({
 			...base,
 			target: "production",

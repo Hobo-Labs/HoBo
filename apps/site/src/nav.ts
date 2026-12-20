@@ -5,15 +5,19 @@ export type NavSection = { label: string; slug: string; groups: string[] };
 
 export const sections: NavSection[] = [
 	{
-		label: "Learn",
+		label: "Docs",
 		slug: "/guide/",
-		groups: ["Guide", "Primitives", "Architecture", "Roles"],
+		groups: [
+			"Guide",
+			"Primitives",
+			"Architecture",
+			"Roles",
+			"Customizations",
+			"CI/CD",
+			"Testing",
+		],
 	},
-	{
-		label: "Apps",
-		slug: "/apps/",
-		groups: ["Examples", "Customizations", "CI/CD", "Testing"],
-	},
+	{ label: "Examples", slug: "/examples/", groups: ["Examples"] },
 	{
 		label: "Operate",
 		slug: "/operations/",
@@ -82,6 +86,7 @@ export const nav: NavGroup[] = [
 		items: [
 			{ label: "Where to run your app", slug: "/guide/" },
 			{ label: "Getting started", slug: "/guide/getting-started/" },
+			{ label: "Launch your app", slug: "/launch/" },
 			{ label: "Core concepts", slug: "/guide/concepts/" },
 			{ label: "The hobo CLI", slug: "/guide/cli/" },
 			{ label: "What setup takes", slug: "/guide/setup-evidence/" },

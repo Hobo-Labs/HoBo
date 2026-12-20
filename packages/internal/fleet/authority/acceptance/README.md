@@ -24,9 +24,10 @@ trust class and tier are read off the device's own receipt. The world's clock
 is the wall clock plus an offset, so agent loops run on real timers while the
 audit checkpoint interval can be passed.
 
-The world imports the memory plumbing of `@hobo/fleet-core/testing` by path: that
-barrel also loads the conformance suites, which import vitest, and cucumber
-cannot load vitest.
+The world imports the memory plumbing and the fake sandbox driver from the
+`@hobo/fleet-core/testing` entry, a declared dependency, so turbo and impact
+selection see the edge. `pnpm run test:behavior -- --tags @fleet` runs these
+scenarios.
 
 ## O2 integration
 
@@ -50,6 +51,8 @@ three agents and a probe member, submits `oci-command` work every 5 s for
 `authority-1` at 360 s, and writes `fleet-soak.json`. It needs Docker Compose
 with a running daemon and the `:candidate` images (or `HOBO_FLEET_VERSION`);
 without Docker it fails.
+It names both Compose files bound to the option (`--file=<path>`), so a
+path is never read as another flag.
 
 How each figure is measured:
 

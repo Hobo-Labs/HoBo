@@ -2,10 +2,10 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
-import { pricingTerms } from "../../internal/economics/routing/model/compiler.mts";
+import { verifyCompiler } from "../../internal/economics/routing/model/compiler.mts";
 import {
-	solverContext,
 	staleGate,
+	verifyFrontier,
 } from "../../internal/economics/routing/model/frontier.mts";
 import { bind, parse } from "../../internal/economics/routing/model/syntax.mts";
 
@@ -431,7 +431,7 @@ atoms.set("1", "1");
 operators.set("+", "+");
 const bound = emit(expression);
 const shorten = `(define-fun shorten ((old Int)(time Int)) Int (ite (< old ${bound}) old ${bound}))`;
-const stale = pricingTerms().terms.get("stale");
+const stale = verifyCompiler().terms.get("stale");
 ok(stale);
 const invalid = `(define-fun invalid ((time Int)) Bool (let ((observed time)(now observed)(age maxAge)) ${stale}))`;
 const dispatch = read("Dispatch.smt2").replace(
@@ -440,10 +440,10 @@ const dispatch = read("Dispatch.smt2").replace(
 );
 const premise = dispatch.match(/^ (\(<= until cutoff\).*?)\)\)$/m)?.[1];
 ok(premise);
-ok(staleGate);
+const gate = staleGate();
 const expiry = read("ResourceExpiry.smt2")
 	.replace("; compiled", `${shorten}\n${invalid}`)
-	.replace("@gate", staleGate)
+	.replace("@gate", gate)
 	.replaceAll("@premise", premise);
 strictEqual(
 	check(expiry),
@@ -458,7 +458,7 @@ for (const [from, to] of [
 ] as const)
 	strictEqual(check(expiry.replaceAll(from, to)).split("\n")[8], "sat", from);
 for (const [from, to] of [
-	[staleGate, "(> emitted 1)"],
+	[gate, "(> emitted 1)"],
 	["(+ count 1) count)", "count count)"],
 	["(+ count 1) count)", "(+ count 1) 0)"],
 	[bound, "(+ time maxAge)"],
@@ -504,8 +504,26 @@ for (const [from, to] of [
 	["(- index 1)", "index"],
 ] as const)
 	strictEqual(check(queue.replace(from, to)).split("\n")[8], "sat", from);
+const queuePrefix = queue.split("(push)(assert (and begin rejected")[0];
+ok(queuePrefix);
+for (const witness of [
+	"(and (> newSignals 9007199254740991) begin rejected (startAt extended))",
+	"(and (> newSignals 0) release rejected (releaseAt extended))",
+	"(and (> index received) (startAt extended) (> newSignals 1))",
+	"(and finish (> newSignals 0) (= index (+ received 1)) (not (startAt extended)))",
+])
+	strictEqual(
+		check(`${queuePrefix}(assert ${witness})(check-sat)`),
+		"unsat\nsat\nunsat\nunsat\nsat",
+		witness,
+	);
 for (const [from, to] of [
 	["(- index 1)", "0"],
+	["(+ received newSignals)", "received"],
+	["(<= index n)", "(= index n)"],
+	["(startAt extended)", "false"],
+	["(releaseAt extended)", "false"],
+	["(= index (+ received 1))", "(<= index extended)"],
 	["(< released finished)", "(< released received)"],
 	["(ite rejected true true)", "(ite rejected false true)"],
 	["(ite rejected true true)", "(ite rejected true false)"],
@@ -652,6 +670,15 @@ for (const guard of definitions) {
 		guard,
 	);
 }
+for (const [from, to] of [
+	["(distinct result 3)", "(distinct result 1)"],
+	["(distinct result 3)", "false"],
+	["(not matchesEvidence)", "false"],
+	["(not matchesRevision)", "false"],
+] as const) {
+	ok(mailbox.includes(from));
+	strictEqual(check(mailbox.replace(from, to)), "sat\nsat", from);
+}
 const journal = read("Journal.smt2");
 const boundary = journal.lastIndexOf("(assert (not (and");
 ok(boundary > 0);
@@ -685,6 +712,19 @@ console.log(
 const gates = mailbox.split("(check-sat)")[0];
 ok(gates);
 ok(gates.includes("(define-fun dispatch"));
+for (const claim of [
+	"(and (not mismatch) submitted (not committed) (distinct result laterOutcome))",
+	"(and (= result 3) (not matchesRevision) matchesEvidence mismatch)",
+	"(and (= result 3) matchesRevision (not matchesEvidence) mismatch)",
+	"(and (= result 4) matchesRevision matchesEvidence mismatch)",
+	"(and confirmed success (not committed))",
+	"(and confirmed (not success) (not committed))",
+])
+	strictEqual(
+		check(`${gates}(assert (and dispatch returned ${claim}))(check-sat)`),
+		"sat",
+		claim,
+	);
 const writerGuard = holes.get("$writer");
 ok(writerGuard && ts.isBinaryExpression(writerGuard));
 const demandScan = writerGuard.left;
@@ -718,7 +758,7 @@ console.log(
 	"Any writer in a demand prefix requires a single fenced and admitted destination before dispatch",
 );
 const combined = [
-	solverContext,
+	verifyFrontier(),
 	gates.replace("(set-logic ALL)", "").replaceAll(/\bvalid\b/g, "clockValid"),
 	dispatch,
 ].join("\n");
@@ -1215,6 +1255,29 @@ for (const [from, to] of [
 console.log(
 	"Compiled evidence validation and encoding failure compose with journal reservation, lost acknowledgements and dispatch",
 );
+const capacityTrace =
+	encodingTrace.split("(check-sat)")[0] + read("EncodingCapacity.smt2");
+strictEqual(check(capacityTrace), "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(ite (and observe issue) 2 1)", "1"],
+	["(ite (and observe issue) 2 1)", "2"],
+	["(> r (rev s))", "(>= r (rev s))"],
+	["(>= t (stamp s))", "(> t (stamp s))"],
+	["(distinct (phase s) 2)", "true"],
+	["(and (or held reserve) deliverFirst)", "(or held reserve)"],
+	["(and wrote acknowledgeFirst)", "wrote"],
+	["(and reserved (not expired))", "reserved"],
+] as const) {
+	ok(capacityTrace.includes(from), from);
+	strictEqual(
+		check(capacityTrace.replace(from, to)).split("\n")[0],
+		"sat",
+		from + " to " + to,
+	);
+}
+console.log(
+	"Encoded reservations need two journal slots and a current revision before acknowledgement can authorize dispatch",
+);
 const queueStep = queue.split("(push)")[0];
 ok(queueStep);
 ok(queueStep.includes("(define-fun canRelease"));
@@ -1278,6 +1341,35 @@ console.log(
 	"Actor replies settle only their originating promise and preserve the completed prefix",
 );
 const balanceTrace = handoffPrefix + read("ActorBalance.smt2");
+const replyContext = replies.split("(push)")[0];
+const effectsStart = balanceTrace.indexOf("(declare-const holds Int)");
+const effectsEnd = balanceTrace.indexOf("(assert (balanced prior");
+ok(replyContext?.includes("(define-fun replies "));
+ok(effectsStart >= 0 && effectsEnd > effectsStart);
+const effects =
+	replyContext +
+	balanceTrace.slice(effectsStart, effectsEnd) +
+	read("QueueEffects.smt2");
+strictEqual(check(effects), `unsat${"\nsat".repeat(10)}`);
+for (const [from, to] of [
+	["(ite (= delivered appliedReply) 3 1)", "3"],
+	["(ite success 3 1)", "1"],
+	["(select replies started)", "(select history started)"],
+	["(+ dispatches (unit called))", "(+ dispatches (unit grantWrite))"],
+	["(unit (and didFail called))", "(unit didFail)"],
+	["(unit (and didFail (not called)))", "0"],
+	["(unit (= delivered pendingReply))", "0"],
+	[
+		"(and settleAttempt deliverLast)",
+		"(and settleAttempt deliverLast acknowledgeLast)",
+	],
+] as const) {
+	ok(effects.includes(from));
+	strictEqual(check(effects.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Every completed mailbox prefix accounts for exactly the provider calls behind its replies, including rejected promises",
+);
 strictEqual(
 	check(balanceTrace),
 	`unsat${"\nsat".repeat(6)}\nunsat${"\nsat".repeat(5)}`,
@@ -1667,6 +1759,35 @@ console.log(
 	"Each delayed grant retains exactly one live state or immutable actor outcome across all subsequent writes",
 );
 
+const counterLaw = read("QueueEffects.smt2");
+const countStart = counterLaw.indexOf("(define-fun counts ");
+const countEnd = counterLaw.indexOf("(assert (counts ");
+ok(countStart >= 0 && countEnd > countStart);
+const delayedEffects = read("DelayEffects.smt2").replace(
+	"@counts",
+	counterLaw.slice(countStart, countEnd),
+);
+strictEqual(
+	check(outcomes + delayedEffects),
+	"unsat\n".repeat(6) + "sat\nsat\nsat\nsat",
+);
+for (const [from, to] of [
+	["(and (= v 7) (= sent 1))", "(= v 7)"],
+	["(count (invokedVerdict v sent))", "0"],
+	["(count flight)", "0"],
+	["(count due)", "0"],
+	["(count (or (<= 1 v 3) (and (= v 7) (= sent 0))))", "(count (<= 1 v 3))"],
+] as const) {
+	ok(delayedEffects.includes(from));
+	strictEqual(
+		check(outcomes + delayedEffects.replace(from, to)).split("\n")[5],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Overlapping revisions preserve provider call accounting even when expiry and settlement lose identical acknowledgements",
+);
 const originPrefix = delayedReceipts.slice(0, outcomeCut);
 ok(savedContext && delivery.startsWith(savedContext));
 const origin =

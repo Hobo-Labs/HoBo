@@ -8,28 +8,46 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { z } from "zod";
-import { testConfig } from "../../../../ci/agent/test/fixtures/config.js";
-import { takeBoth } from "../../../../ci/agent/test/fixtures/engine.js";
 import {
 	createRepositories,
 	type Repositories,
-} from "../../../../ci/agent/test/fixtures/repository.js";
-import { createRelayAgent, reportLogEntries } from "../src/relay.js";
+	takeBoth,
+	testConfig,
+} from "@hobo/ci-agent-core/testing";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	COMMENT_MUTATION,
+	createGithubGraphql,
+	githubDefaultBranch,
+	SNAPSHOT_QUERY,
+} from "../src/github-queue.js";
+import {
+	createEvidenceScheduler,
+	createRelayAgent,
+	reportLogEntries,
+} from "../src/relay.js";
+import {
+	commitAtRecordedDates,
+	GITHUB_STATES,
+	githubInState,
+	RECORDED_COMMITS,
+	RECORDED_INSTALLATION_TOKEN,
+	sentOperations,
+	trackGithubWorlds,
+} from "./support/pact-github-relay.js";
 
 const BASE = "one\ntwo\nthree\n";
-const Sent = z.object({
-	query: z.string(),
-	variables: z.record(z.string(), z.string()),
-});
+const installationToken = async (installationId: number) =>
+	`token-for-${installationId}`;
 
-describe("relay agent (real git, GraphQL served from the repository state)", () => {
+describe("relay agent (real git, GraphQL replayed from the GitHub pact)", () => {
+	commitAtRecordedDates();
+	const github = trackGithubWorlds();
 	let repos: Repositories;
 	let state: string;
 	beforeEach(() => {
 		repos = createRepositories();
-		repos.seed({ "a.txt": BASE });
+		expect(repos.seed({ "a.txt": BASE })).toBe(RECORDED_COMMITS.seed);
 		state = mkdtempSync(join(tmpdir(), "hobo-ci-agent-state-"));
 	});
 	afterEach(() => {
@@ -37,47 +55,40 @@ describe("relay agent (real git, GraphQL served from the repository state)", () 
 		rmSync(state, { recursive: true, force: true });
 	});
 
-	const defaultBranch = { name: "main" };
-	function serve(pulls: { number: number; branch: string }[]) {
-		const comments: string[] = [];
-		const tokens: string[] = [];
-		const send: typeof fetch = async (_input, init) => {
-			tokens.push(new Headers(init?.headers).get("authorization") ?? "");
-			const { query, variables } = Sent.parse(JSON.parse(String(init?.body)));
-			const pull = (entry: { number: number; branch: string }) => ({
-				id: `PR_${entry.number}`,
-				number: entry.number,
-				headRefOid: repos.remoteRef(`refs/heads/${entry.branch}`),
-				headRefName: entry.branch,
-				baseRefName: "main",
-				isCrossRepository: false,
-				isDraft: false,
-				createdAt: "2026-11-10T11:00:00Z",
-				labels: { nodes: [{ name: "hobo-queue" }] },
-				files: { nodes: [{ path: "a.txt" }], pageInfo: { hasNextPage: false } },
-				timelineItems: { nodes: [] },
-			});
-			let data = {};
-			if (query.includes("HoboAgentDefaultBranch"))
-				data = {
-					repository: { defaultBranchRef: { name: defaultBranch.name } },
-				};
-			else if (query.includes("HoboAgentQueue"))
-				data = {
-					repository: {
-						ref: { target: { oid: repos.remoteRef("refs/heads/main") } },
-						mergeQueue: null,
-						pullRequests: { nodes: pulls.map(pull) },
+	it("independently pauses apply and runs only the granted evidence schedule", async () => {
+		const paths: string[] = [];
+		const agent = createRelayAgent({
+			config: testConfig("apply"),
+			connections: async () => [{ repository: "acme/app", installationId: 24 }],
+			token: async () => {
+				throw new Error("no queue credentials");
+			},
+			stateDirectory: state,
+			engines: [],
+			evidence: createEvidenceScheduler({
+				queueEnabled: () => false,
+				read: async (_, path) => {
+					paths.push(path);
+					return [];
+				},
+				schedules: {
+					review: {
+						enabled: () => true,
+						intervalMs: 10000,
+						run: async () => {},
 					},
-				};
-			else if (query.includes("HoboAgentComment")) {
-				comments.push(variables.body ?? "");
-				data = { addComment: { clientMutationId: null } };
-			}
-			return Response.json({ data });
-		};
-		return { send, comments, tokens };
-	}
+				},
+			}),
+		});
+		try {
+			expect(await agent.pass()).toEqual([]);
+			expect(paths).toEqual([
+				"/repos/acme/app/pulls?state=open&sort=created&direction=asc&per_page=5&page=1",
+			]);
+		} finally {
+			agent.close();
+		}
+	});
 	/** Real git, with the auth header of each remote command written to a log. */
 	function loggingGit() {
 		const log = join(state, "git-auth.log");
@@ -102,11 +113,19 @@ describe("relay agent (real git, GraphQL served from the repository state)", () 
 	}
 
 	it("runs an agent per connection, authenticates git per call, and keeps its journal on disk", async () => {
-		repos.commit("pr-1", { "a.txt": BASE.replace("two", "TWO from 1") });
+		const head = repos.commit("pr-1", {
+			"a.txt": BASE.replace("two", "TWO from 1"),
+		});
+		expect(head).toBe(RECORDED_COMMITS.pr1);
 		repos.pull(1, "pr-1");
-		const head = repos.remoteRef("refs/heads/pr-1");
-		repos.commit("main", { "a.txt": BASE.replace("two", "TWO from main") });
-		const { send, comments, tokens } = serve([{ number: 1, branch: "pr-1" }]);
+		expect(
+			repos.commit("main", { "a.txt": BASE.replace("two", "TWO from main") }),
+		).toBe(RECORDED_COMMITS.movedMain);
+		const world = github(GITHUB_STATES.waiting);
+		const comments = () =>
+			sentOperations(world).filter(
+				(operation) => operation.query === COMMENT_MUTATION,
+			);
 		const git = loggingGit();
 		const engine = takeBoth();
 		const start = (minted: string[]) =>
@@ -121,7 +140,7 @@ describe("relay agent (real git, GraphQL served from the repository state)", () 
 				},
 				stateDirectory: state,
 				engines: [engine],
-				fetch: send,
+				fetch: world.fetchImpl,
 				git: git.script,
 				remoteUrl: () => repos.remote,
 				now: () => "2026-11-10T12:00:00.000Z",
@@ -131,14 +150,20 @@ describe("relay agent (real git, GraphQL served from the repository state)", () 
 		expect(agent.intervalMs).toBe(60_000);
 		const [report] = await agent.pass();
 
+		expect(report?.resolutions[0]?.commitSha).toBe(RECORDED_COMMITS.resolution);
 		const ref = `refs/heads/hobo-agent/resolve/1-${head.slice(0, 8)}`;
 		expect(repos.remoteRef(ref)).toBe(report?.resolutions[0]?.commitSha);
 		expect(repos.remoteFile(ref, "a.txt")).toBe(
 			"one\nTWO from 1\nTWO from main\nthree\n",
 		);
-		expect(comments).toHaveLength(1);
+		expect(comments()).toHaveLength(1);
+		expect(comments()[0]?.variables.subject).toBe("PR_1");
 		// Every GraphQL call and every remote git command carried a fresh installation token.
-		expect(new Set(tokens)).toEqual(new Set(["Bearer token-for-42"]));
+		expect(
+			new Set(
+				sentOperations(world).map((operation) => operation.authorization),
+			),
+		).toEqual(new Set([`Bearer ${RECORDED_INSTALLATION_TOKEN}`]));
 		const header = `AUTHORIZATION: basic ${Buffer.from("x-access-token:token-for-42").toString("base64")}`;
 		const lines = git.lines();
 		expect(lines.filter((line) => line.startsWith("fetch "))).toEqual([
@@ -161,7 +186,7 @@ describe("relay agent (real git, GraphQL served from the repository state)", () 
 		const restarted = start([]);
 		expect((await restarted.pass())[0]?.resolutions).toEqual([]);
 		expect(engine.requests).toHaveLength(1);
-		expect(comments).toHaveLength(1);
+		expect(comments()).toHaveLength(1);
 		expect(
 			(await restarted.journal.events()).map((event) => event.type),
 		).toEqual([
@@ -173,14 +198,9 @@ describe("relay agent (real git, GraphQL served from the repository state)", () 
 	});
 
 	it("follows a renamed default branch on the next pass", async () => {
-		const queried: string[] = [];
-		const { send } = serve([]);
-		const recording: typeof fetch = async (input, init) => {
-			const body = String(init?.body);
-			if (body.includes("HoboAgentQueue"))
-				queried.push(JSON.parse(body).variables.branch);
-			return send(input, init);
-		};
+		const before = github(GITHUB_STATES.idle);
+		const after = github(GITHUB_STATES.renamed);
+		let serving = before;
 		repos.git(
 			repos.remote,
 			"update-ref",
@@ -192,17 +212,22 @@ describe("relay agent (real git, GraphQL served from the repository state)", () 
 			connections: async () => [
 				{ installationId: 42, repository: "hobo-labs/hobo" },
 			],
-			token: async () => "t",
+			token: installationToken,
 			stateDirectory: state,
 			engines: [takeBoth()],
-			fetch: recording,
+			fetch: (input, init) => serving.fetchImpl(input, init),
 			remoteUrl: () => repos.remote,
 		});
 		await agent.pass();
-		defaultBranch.name = "trunk";
+		serving = after;
 		await agent.pass();
-		expect(queried).toEqual(["main", "trunk"]);
-		defaultBranch.name = "main";
+		expect(
+			[before, after].flatMap((world) =>
+				sentOperations(world)
+					.filter((operation) => operation.query === SNAPSHOT_QUERY)
+					.map((operation) => operation.variables.branch),
+			),
+		).toEqual(["main", "trunk"]);
 		agent.close();
 	});
 
@@ -215,16 +240,16 @@ describe("relay agent (real git, GraphQL served from the repository state)", () 
 			"--bare",
 			join(state, "repositories", "hobo-labs__hobo.git"),
 		);
-		const { send } = serve([]);
+		const world = github(GITHUB_STATES.idle);
 		const agent = createRelayAgent({
 			config: testConfig("observe"),
 			connections: async () => [
 				{ installationId: 42, repository: "hobo-labs/hobo" },
 			],
-			token: async () => "t",
+			token: installationToken,
 			stateDirectory: state,
 			engines: [takeBoth()],
-			fetch: send,
+			fetch: world.fetchImpl,
 			remoteUrl: () => repos.remote,
 		});
 		await expect(agent.pass()).resolves.toHaveLength(1);
@@ -239,7 +264,7 @@ describe("relay agent (real git, GraphQL served from the repository state)", () 
 	});
 
 	it("keeps going when one repository fails, then reports the pass as failed", async () => {
-		const { send } = serve([]);
+		const world = github(GITHUB_STATES.idle);
 		const visited: string[] = [];
 		const agent = createRelayAgent({
 			config: testConfig("observe"),
@@ -249,11 +274,11 @@ describe("relay agent (real git, GraphQL served from the repository state)", () 
 			],
 			token: async (installationId) => {
 				visited.push(String(installationId));
-				return "t";
+				return installationToken(installationId);
 			},
 			stateDirectory: state,
 			engines: [takeBoth()],
-			fetch: send,
+			fetch: world.fetchImpl,
 			remoteUrl: () => repos.remote,
 		});
 		await expect(agent.pass()).rejects.toThrow(
@@ -266,6 +291,29 @@ describe("relay agent (real git, GraphQL served from the repository state)", () 
 		);
 		expect(existsSync(join(state, "escape"))).toBe(false);
 		agent.close();
+	});
+});
+
+describe("the GitHub pact the relay agent replays", () => {
+	it("reports a request sent with a token or repository it does not record", async () => {
+		const world = githubInState(GITHUB_STATES.idle);
+		await githubDefaultBranch(
+			createGithubGraphql({
+				token: async () => "token-for-7",
+				fetch: world.fetchImpl,
+			}),
+			"hobo-labs/hobo",
+		);
+		await githubDefaultBranch(
+			createGithubGraphql({
+				token: async () => RECORDED_INSTALLATION_TOKEN,
+				fetch: world.fetchImpl,
+			}),
+			"hobo-labs/elsewhere",
+		);
+		expect(
+			world.fidelityViolations().map((violation) => violation.kind),
+		).toEqual(["header-mismatch", "body-mismatch"]);
 	});
 });
 

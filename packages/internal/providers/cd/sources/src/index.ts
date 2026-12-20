@@ -28,4 +28,5 @@ export { healthSourceIds } from "./health-ids.js";
 export * from "./newrelic.js";
 export * from "./prometheus.js";
 export { webhookReceivers } from "./receivers.js";
+export { registerHealthSources } from "./registered.js";
 export * from "./sigv4.js";

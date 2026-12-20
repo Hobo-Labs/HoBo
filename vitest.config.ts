@@ -2,6 +2,11 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import { vitestWorkerLimit } from "./scripts/ci/vitest-max-workers.mts";
 
+export {
+  capVitestWorkers,
+  vitestWorkerLimit,
+} from "./scripts/ci/vitest-max-workers.mts";
+
 const skipWasmtimeWarmup =
   process.env.HOBO_WASMTIME_BIN ||
   process.env.HOBO_TEST_WASMTIME_WARMUP === "0";
@@ -69,6 +74,7 @@ export default defineConfig({
     // this config backs `test:file`/`test:name`, which target one file or one test.
     exclude: [
       "**/node_modules/**",
+      "**/.stryker-tmp/**",
       "external/**",
       "**/dist/**",
       ".claude/worktrees/**",

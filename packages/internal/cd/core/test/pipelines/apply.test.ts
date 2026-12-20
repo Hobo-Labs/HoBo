@@ -43,6 +43,21 @@ function linear() {
 }
 
 describe("apply", () => {
+	it("rejects an explicitly empty verification policy before publishing the pipeline", async () => {
+		const h = harness();
+		await h.source("images");
+		const configured = pipeline("shop", [
+			node("dev", {
+				campIds: ["dev-1"],
+				fromSources: ["images"],
+				verification: {},
+			}),
+		]);
+		expect(await refusalCodes(h, configured)).toContain(
+			"verification-spec-empty",
+		);
+		expect(h.store.events(CD_EVENTS.PipelineApplied)).toHaveLength(0);
+	});
 	it("records pipeline.Applied once, normalized and stamped, and lists it", async () => {
 		const h = harness();
 		await h.source("images");
@@ -81,6 +96,20 @@ describe("apply", () => {
 			]),
 		);
 		expect(codes).toContain(PIPELINE_REASON.cycle);
+	});
+
+	it("names a repeated upstream instead of reporting a cycle", async () => {
+		const h = harness();
+		await h.source("images");
+		const codes = await refusalCodes(
+			h,
+			pipeline("shop", [
+				node("dev", { campIds: ["dev-1"], fromSources: ["images"] }),
+				node("staging", { campIds: ["staging-1"], fromNodes: ["dev", "dev"] }),
+			]),
+		);
+		expect(codes).toContain(PIPELINE_REASON.duplicateUpstream);
+		expect(codes).not.toContain(PIPELINE_REASON.cycle);
 	});
 
 	it("refuses an empty graph, unknown sources and upstreams, and nodes with no source", async () => {

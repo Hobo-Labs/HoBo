@@ -9,7 +9,8 @@ metadata:
 
 Follow `AGENTS.md`. Inspect the task and existing skills, then write complete,
 actionable instructions that add useful capability. Do not create placeholder
-scripts, unfinished sections, planning documents, or design documents.
+scripts or unfinished sections. Keep plans and designs in HoBo Linear or
+another authorized external tool.
 
 To create a skill, place the finished instructions in a temporary file and run:
 

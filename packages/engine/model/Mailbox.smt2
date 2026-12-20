@@ -41,6 +41,10 @@
 (check-sat)
 (assert (not (and
  (= (< first expiry) (and (< first until) (<= (- first sampled) age)))
+ (= (not mismatch) (and matchesRevision matchesEvidence (or (= result 1) (= result 2) (= result 3))))
+ (= (and (not mismatch) submitted) (and matchesRevision matchesEvidence (= result 3)))
+ (= (and returned (not mismatch) (not submitted)) confirmed)
+ (=> confirmed (= success (= result 1)))
  (= reserve authorized)
  (= pathFailure (and optimal live fleet single (=> writer fencing) (not pathsNamed)))
  (=> pathFailure (not (or held encodingError reserve dispatch settled applied)))

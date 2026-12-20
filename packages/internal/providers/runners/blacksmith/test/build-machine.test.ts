@@ -38,17 +38,9 @@ function mockTransport() {
 		if (url.includes("/dispatches")) {
 			return {
 				ok: true,
-				status: 204,
-				text: async () => "",
-				json: async () => ({}),
-			};
-		}
-		if (url.includes("/runs?event=workflow_dispatch")) {
-			return {
-				ok: true,
 				status: 200,
 				text: async () => "",
-				json: async () => ({ workflow_runs: [runBody] }),
+				json: async () => ({ workflow_run_id: runBody.id }),
 			};
 		}
 		if (url.includes("/packages/container/")) {
@@ -56,7 +48,16 @@ function mockTransport() {
 				ok: true,
 				status: 200,
 				text: async () => "",
-				json: async () => [{ name: RECORDED.image.digest }],
+				json: async () => [
+					{
+						name: "sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",
+						metadata: { container: { tags: ["run-10", "latest"] } },
+					},
+					{
+						name: RECORDED.image.digest,
+						metadata: { container: { tags: [`run-${runBody.id}`] } },
+					},
+				],
 			};
 		}
 		return {
@@ -136,19 +137,14 @@ describe("Blacksmith BuildMachineProvider (hobo:build-machine, replay lane)", ()
 			html_url: "",
 		};
 		const transport: GithubFetch = async (url) => {
-			if (url.includes("/dispatches")) {
-				return {
-					ok: true,
-					status: 204,
-					text: async () => "",
-					json: async () => ({}),
-				};
-			}
 			return {
 				ok: true,
 				status: 200,
 				text: async () => "",
-				json: async () => ({ workflow_runs: [failedRun] }),
+				json: async () =>
+					url.includes("/dispatches")
+						? { workflow_run_id: failedRun.id }
+						: failedRun,
 			};
 		};
 		const facts: CacheLaneFact[] = [];

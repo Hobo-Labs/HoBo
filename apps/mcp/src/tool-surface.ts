@@ -1,5 +1,10 @@
 import { CANONICAL_VERBS } from "@hobo/commands";
 
+import {
+	checkMcpToolDeclaration,
+	type ParsedMcpToolDeclaration,
+} from "./_generated/cue/hobo/parse.js";
+
 type CanonicalVerb = (typeof CANONICAL_VERBS)[number];
 
 // public-contract: S3-01 — the MCP tool surface is DERIVED from @hobo/cli's CANONICAL_VERBS, not hand-maintained. Every tool maps 1:1 to a canonical CLI verb and dispatches
@@ -57,11 +62,73 @@ export function deriveToolSurface(
 
 export const MCP_TOOL_SURFACE: readonly ToolDescriptor[] = deriveToolSurface();
 
+function bindingKey(
+	tool: Pick<ToolDescriptor, "name" | "verb" | "capability">,
+): string {
+	return JSON.stringify([
+		tool.name,
+		tool.verb,
+		tool.capability.port,
+		tool.capability.verb,
+		tool.capability.resource,
+	]);
+}
+
+function catalogFor(verbs: readonly CanonicalVerb[]) {
+	return new Set(deriveToolSurface(verbs).map(bindingKey));
+}
+
+const commandBindings = new Set(MCP_TOOL_SURFACE.map(bindingKey));
+
+export function registeredTool(
+	tool: ToolDescriptor,
+	catalog: ReadonlySet<string> = commandBindings,
+): ParsedMcpToolDeclaration | undefined {
+	try {
+		const descriptor = checkMcpToolDeclaration({
+			name: tool.name,
+			verb: tool.verb,
+			role: tool.role,
+			summary: tool.summary,
+			capability: tool.capability,
+			inputSchemaJson: JSON.stringify(tool.inputSchema),
+		});
+		return descriptor.ok && catalog.has(bindingKey(descriptor.value))
+			? descriptor.value
+			: undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+const listedBySurface = new WeakMap<
+	readonly ToolDescriptor[],
+	readonly ToolDescriptor[]
+>();
+
+export function listedTools(
+	surface: readonly ToolDescriptor[],
+): readonly ToolDescriptor[] {
+	const cached = listedBySurface.get(surface);
+	if (cached) return cached;
+	const nameCounts = new Map<string, number>();
+	for (const tool of surface) {
+		nameCounts.set(tool.name, (nameCounts.get(tool.name) ?? 0) + 1);
+	}
+	const listed = surface.filter(
+		(tool) =>
+			nameCounts.get(tool.name) === 1 && registeredTool(tool) !== undefined,
+	);
+	listedBySurface.set(surface, listed);
+	return listed;
+}
+
 export function findTool(
 	name: string,
 	surface: readonly ToolDescriptor[] = MCP_TOOL_SURFACE,
 ): ToolDescriptor | undefined {
-	return surface.find((tool) => tool.name === name);
+	const candidates = surface.filter((tool) => tool.name === name);
+	return candidates.length === 1 ? candidates[0] : undefined;
 }
 
 export interface ParityReport {
@@ -76,6 +143,7 @@ export function assertToolSurfaceParity(
 	surface: readonly ToolDescriptor[] = MCP_TOOL_SURFACE,
 	verbs: readonly CanonicalVerb[] = CANONICAL_VERBS,
 ): ParityReport {
+	const catalog = catalogFor(verbs);
 	const canonicalVerbs = verbs.map((verb) => verb.name);
 	const toolVerbs = surface.map((tool) => tool.verb);
 	const canonicalSet = new Set(canonicalVerbs);
@@ -84,7 +152,12 @@ export function assertToolSurfaceParity(
 	const extra = toolVerbs.filter((verb) => !canonicalSet.has(verb));
 	const sameLength = toolVerbs.length === canonicalVerbs.length;
 	return {
-		ok: missing.length === 0 && extra.length === 0 && sameLength,
+		ok:
+			missing.length === 0 &&
+			extra.length === 0 &&
+			sameLength &&
+			toolSet.size === toolVerbs.length &&
+			surface.every((tool) => registeredTool(tool, catalog) !== undefined),
 		toolVerbs,
 		canonicalVerbs,
 		missing,

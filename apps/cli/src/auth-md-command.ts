@@ -33,9 +33,7 @@ import {
 	pollHumanClaim,
 	principalClaimedEvent,
 	type RevokedAgentPrincipalRecord,
-	type RotationPort,
 	redactText,
-	requestJson,
 	revokeAgentPrincipal,
 	rotateAgentCredentials,
 	type SessionBindingInput,
@@ -68,6 +66,7 @@ type StoredAuthMdState = Readonly<
 		| "schemaVersion"
 		| "binding"
 		| "preClaimScopes"
+		| "postClaimScopesOffered"
 		| "initiation"
 		| "principal"
 		| "revoked"
@@ -75,16 +74,18 @@ type StoredAuthMdState = Readonly<
 		| "ownedDeployments"
 	>
 > & {
-	readonly schemaVersion: "hobo.cli-authmd/v1";
+	readonly schemaVersion: typeof SCHEMA_VERSION;
 	readonly binding: SessionBindingInput;
 	readonly preClaimScopes: readonly string[];
+	readonly postClaimScopesOffered: readonly string[];
 	readonly deployments?: readonly string[];
 	readonly ownedDeployments?: readonly string[];
 	readonly revoked?: Readonly<Omit<RevokedAgentPrincipalRecord, "$typeName">>;
 	readonly principal?: ClaimedAgentPrincipal;
-	readonly initiation?: Omit<ClaimInitiation, "pollToken"> &
-		Pick<StoredCliAuthMdClaimInitiationRecord, "pollMaterial">;
+	readonly initiation?: Omit<ClaimInitiation, "userCode"> &
+		Pick<StoredCliAuthMdClaimInitiationRecord, "userCode">;
 };
+const SCHEMA_VERSION = "hobo.cli-authmd/v2";
 export interface AuthMdIdentityCommandDeps {
 	readonly fallback: CommandModule;
 	readonly fetchImpl?: typeof fetch;
@@ -139,16 +140,17 @@ function parsePrincipal(raw: JsonObject): ClaimedAgentPrincipal {
 function parseInitiation(
 	raw: JsonObject,
 ): NonNullable<StoredAuthMdState["initiation"]> {
-	if (!Number.isFinite(raw.intervalSeconds) || Number(raw.intervalSeconds) < 0)
+	if (!Number.isFinite(raw.intervalSeconds) || Number(raw.intervalSeconds) <= 0)
 		throw new Error("Invalid polling interval");
 	return {
 		registrationRef: parseRegistrationRef(raw.registrationRef),
+		claimAttemptRef: textValue(raw.claimAttemptRef),
 		claimUrl: parseHttpsUrl(raw.claimUrl),
-		pollEndpoint: parseHttpsUrl(raw.pollEndpoint),
+		humanSubject: textValue(raw.humanSubject),
 		expiresAt: parseInstant(raw.expiresAt),
 		requestedPostClaimScopes: parseScopes(raw.requestedPostClaimScopes),
 		intervalSeconds: Number(raw.intervalSeconds),
-		pollMaterial: textValue(raw.pollMaterial),
+		userCode: textValue(raw.userCode),
 	};
 }
 function key(resource: string, ref: string): string {
@@ -211,34 +213,33 @@ async function load(
 	const raw = JSON.parse(await readFile(path, "utf8"));
 	if (
 		!isJsonObject(raw) ||
-		raw.schemaVersion !== "hobo.cli-authmd/v1" ||
+		raw.schemaVersion !== SCHEMA_VERSION ||
 		raw.resource !== parseHttpsUrl(resource) ||
 		raw.registrationRef !== ref ||
-		!isJsonString(raw.privateKey)
+		!isJsonString(raw.identityAssertion)
 	)
 		throw new Error("Invalid or mismatched auth.md credential record");
 	// SAFETY: this owner-only record is re-parsed through library binding/scope/time constructors before credential use.
 	const binding = parseBinding(raw.binding);
 	const state: StoredAuthMdState = {
-		schemaVersion: "hobo.cli-authmd/v1",
+		schemaVersion: SCHEMA_VERSION,
 		resource: parseHttpsUrl(raw.resource),
 		registrationRef: parseRegistrationRef(raw.registrationRef),
 		binding,
 		preClaimScopes: parseScopes(raw.preClaimScopes),
-		privateKey: raw.privateKey,
+		postClaimScopesOffered: parseScopes(raw.postClaimScopesOffered),
+		identityAssertion: raw.identityAssertion,
+		assertionExpiresAt: parseInstant(raw.assertionExpiresAt),
 		issuedAt: parseInstant(raw.issuedAt),
-		...(raw.expiresAt === undefined
-			? undefined
-			: { expiresAt: parseInstant(raw.expiresAt) }),
 		...(raw.claimEndpoint === undefined
 			? undefined
 			: { claimEndpoint: parseHttpsUrl(raw.claimEndpoint) }),
-		...(raw.rotationEndpoint === undefined
+		...(raw.claimToken === undefined
 			? undefined
-			: { rotationEndpoint: parseHttpsUrl(raw.rotationEndpoint) }),
-		...(raw.revocationEndpoint === undefined
+			: { claimToken: textValue(raw.claimToken) }),
+		...(raw.claimTokenExpiresAt === undefined
 			? undefined
-			: { revocationEndpoint: parseHttpsUrl(raw.revocationEndpoint) }),
+			: { claimTokenExpiresAt: parseInstant(raw.claimTokenExpiresAt) }),
 		...(raw.revoked === undefined
 			? undefined
 			: {
@@ -258,8 +259,10 @@ async function load(
 			: { initiation: parseInitiation(object(raw.initiation)) }),
 	};
 	const parsed = registration(state);
-	if (!state.revoked && state.privateKey.length === 0)
-		throw new Error("Active auth.md credential record has no key material");
+	if (!state.revoked && state.identityAssertion.length === 0)
+		throw new Error(
+			"Active auth.md credential record has no identity assertion",
+		);
 	const principal = state.principal;
 	if (
 		principal &&
@@ -267,7 +270,7 @@ async function load(
 			!sessionBindingsMatch(principal.binding, parsed.binding) ||
 			!scopesSubsetOf(principal.preClaimScopes, parsed.preClaimScopes) ||
 			!scopesSubsetOf(parsed.preClaimScopes, principal.preClaimScopes) ||
-			!scopesSubsetOf(principal.postClaimScopes, parsed.preClaimScopes))
+			!scopesSubsetOf(principal.postClaimScopes, parsed.postClaimScopesOffered))
 	)
 		throw new Error(
 			"Stored auth.md principal does not match registration binding and scopes",
@@ -277,7 +280,7 @@ async function load(
 		(state.initiation.registrationRef !== parsed.registrationRef ||
 			!scopesSubsetOf(
 				state.initiation.requestedPostClaimScopes,
-				parsed.preClaimScopes,
+				parsed.postClaimScopesOffered,
 			))
 	)
 		throw new Error("Stored auth.md claim does not match registration");
@@ -286,23 +289,41 @@ async function load(
 	return state;
 }
 function registration(state: StoredAuthMdState): AgentRegistration {
-	return {
-		registrationRef: parseRegistrationRef(state.registrationRef),
+	const registrationRef = parseRegistrationRef(state.registrationRef);
+	const assertionExpiresAt = parseInstant(state.assertionExpiresAt);
+	const base: AgentRegistration = {
+		registrationRef,
 		binding: parseSessionBinding(state.binding),
 		preClaimScopes: parseScopes(state.preClaimScopes),
-		keyMaterial: createSensitive(
-			"agent-private-key",
-			state.privateKey,
-			materialHandle(state.resource, state.registrationRef),
-		),
+		postClaimScopesOffered: parseScopes(state.postClaimScopesOffered),
+		credential: {
+			identityAssertion: createSensitive(
+				"identity-assertion",
+				state.identityAssertion,
+				materialHandle(state.resource, registrationRef, assertionExpiresAt),
+			),
+			expiresAt: assertionExpiresAt,
+		},
 		issuedAt: parseInstant(state.issuedAt),
 		phase: "pre-claim",
-		...(state.expiresAt === undefined
-			? undefined
-			: { expiresAt: parseInstant(state.expiresAt) }),
-		...(state.claimEndpoint === undefined
-			? undefined
-			: { claimEndpoint: parseHttpsUrl(state.claimEndpoint) }),
+	};
+	if (
+		state.claimEndpoint === undefined ||
+		state.claimToken === undefined ||
+		state.claimTokenExpiresAt === undefined
+	)
+		return base;
+	return {
+		...base,
+		claim: {
+			claimEndpoint: parseHttpsUrl(state.claimEndpoint),
+			claimToken: createSensitive(
+				"claim-token",
+				state.claimToken,
+				materialHandle(state.resource, registrationRef, "claim-token"),
+			),
+			expiresAt: parseInstant(state.claimTokenExpiresAt),
+		},
 	};
 }
 function publicState(state: StoredAuthMdState): JsonObject {
@@ -322,7 +343,7 @@ function publicState(state: StoredAuthMdState): JsonObject {
 				: (state.deployments?.length ?? 0) > 0
 					? "temporary"
 					: "unbound",
-		expiresAt: state.expiresAt ?? null,
+		expiresAt: state.assertionExpiresAt,
 	});
 }
 async function append(
@@ -473,12 +494,12 @@ export function createAuthMdIdentityCommand(
 		implemented: true,
 		async run(input) {
 			if (input.args[0] !== "agent") return deps.fallback.run(input);
-			const [, operation, first, ref] = input.args;
+			const [, operation, first, ref, email] = input.args;
 			const env = deps.env ?? process.env;
 			const home =
 				isJsonString(input.flags.home) && input.flags.home.length > 0
 					? input.flags.home
-					: (env.HOBO_HOME ?? defaultHoboHome(env));
+					: defaultHoboHome(env);
 			const port: HttpPort = { fetchImpl: deps.fetchImpl ?? fetch };
 			const ownedStore = deps.store === undefined;
 			const store =
@@ -537,25 +558,24 @@ export function createAuthMdIdentityCommand(
 						requestedScopes: parseScopes(config.requestedScopes),
 					});
 					const state: StoredAuthMdState = {
-						schemaVersion: "hobo.cli-authmd/v1",
+						schemaVersion: SCHEMA_VERSION,
 						resource: discovery.metadata.resource,
 						registrationRef: registered.registrationRef,
 						binding,
-						privateKey: discloseSensitive(registered.keyMaterial),
 						preClaimScopes: registered.preClaimScopes,
+						postClaimScopesOffered: registered.postClaimScopesOffered,
+						identityAssertion: discloseSensitive(
+							registered.credential.identityAssertion,
+						),
+						assertionExpiresAt: registered.credential.expiresAt,
 						issuedAt: registered.issuedAt,
-						...(registered.expiresAt === undefined
+						...(registered.claim === undefined
 							? undefined
-							: { expiresAt: registered.expiresAt }),
-						...(registered.claimEndpoint === undefined
-							? undefined
-							: { claimEndpoint: registered.claimEndpoint }),
-						...(registered.rotationEndpoint === undefined
-							? undefined
-							: { rotationEndpoint: registered.rotationEndpoint }),
-						...(registered.revocationEndpoint === undefined
-							? undefined
-							: { revocationEndpoint: registered.revocationEndpoint }),
+							: {
+									claimEndpoint: registered.claim.claimEndpoint,
+									claimToken: discloseSensitive(registered.claim.claimToken),
+									claimTokenExpiresAt: registered.claim.expiresAt,
+								}),
 					};
 					await save(home, state, true);
 					await append(store, state, agentRegisteredEvent(registered));
@@ -588,18 +608,21 @@ export function createAuthMdIdentityCommand(
 					const initiation = await initiateHumanClaim({
 						port,
 						registration: registration(state),
-						requestedPostClaimScopes: parseScopes(state.preClaimScopes),
+						email: required(email, "email of the human claiming the agent"),
+						requestedPostClaimScopes: parseScopes(state.postClaimScopesOffered),
 					});
+					const userCode = discloseSensitive(initiation.userCode);
 					await save(home, {
 						...state,
 						initiation: {
 							registrationRef: initiation.registrationRef,
+							claimAttemptRef: initiation.claimAttemptRef,
 							claimUrl: initiation.claimUrl,
-							pollEndpoint: initiation.pollEndpoint,
+							humanSubject: initiation.humanSubject,
 							expiresAt: initiation.expiresAt,
 							intervalSeconds: initiation.intervalSeconds,
 							requestedPostClaimScopes: initiation.requestedPostClaimScopes,
-							pollMaterial: discloseSensitive(initiation.pollToken),
+							userCode,
 						},
 					});
 					await append(
@@ -616,6 +639,7 @@ export function createAuthMdIdentityCommand(
 						data: {
 							registrationRef: state.registrationRef,
 							claimUrl: initiation.claimUrl,
+							userCode,
 							expiresAt: initiation.expiresAt,
 						},
 					};
@@ -623,18 +647,30 @@ export function createAuthMdIdentityCommand(
 				if (operation === "poll") {
 					if (!state.initiation)
 						throw new Error("Initiate the agent claim before polling");
+					const { userCode, ...stored } = state.initiation;
 					const initiation: ClaimInitiation = {
-						...state.initiation,
-						pollToken: createSensitive(
-							"claim-token",
-							state.initiation.pollMaterial,
-							materialHandle(state.registrationRef, state.initiation.expiresAt),
+						...stored,
+						userCode: createSensitive(
+							"claim-user-code",
+							userCode,
+							materialHandle(state.registrationRef, stored.claimAttemptRef),
 						),
 					};
+					const discovery = await discoverAuthMdForLifecycle({
+						port,
+						resource,
+						expectedResource: state.resource,
+					});
 					const result = await pollHumanClaim({
 						port,
+						discovery,
 						registration: registration(state),
 						initiation,
+						humanAuthorization: {
+							authorizedScopes: initiation.requestedPostClaimScopes,
+							authorizedBy: initiation.humanSubject,
+							authorizedAt: instantFrom(new Date()),
+						},
 					});
 					if (result.status === "pending")
 						return {
@@ -644,7 +680,20 @@ export function createAuthMdIdentityCommand(
 							message: "Human agent claim is pending",
 							data: asJsonObject(result),
 						};
-					const updated = { ...state, principal: result.principal };
+					const {
+						initiation: _initiation,
+						claimToken: _claimToken,
+						claimTokenExpiresAt: _claimTokenExpiresAt,
+						...unclaimed
+					} = state;
+					const updated: StoredAuthMdState = {
+						...unclaimed,
+						identityAssertion: discloseSensitive(
+							result.credential.identityAssertion,
+						),
+						assertionExpiresAt: result.credential.expiresAt,
+						principal: result.principal,
+					};
 					await save(home, updated);
 					await append(store, state, principalClaimedEvent(result.principal));
 					return {
@@ -657,75 +706,39 @@ export function createAuthMdIdentityCommand(
 					};
 				}
 				if (operation === "rotate" || operation === "revoke") {
-					if (state.revoked)
-						throw new Error("The auth.md agent is already revoked");
-					if (operation === "rotate" && !state.principal)
-						throw new Error(
-							"Claim the agent principal before credential rotation",
-						);
-					const credential = await presentAuthMdCredentialUnlocked({
-						hoboHome: home,
-						resource,
-						registrationRef: state.registrationRef,
-						fetchImpl: port.fetchImpl,
-						lifecycle: true,
-					});
-					if (!credential) throw new Error("No matching auth.md credential");
-					const call = async (
-						endpoint: string | undefined,
-						body: JsonObject,
-					) => {
-						if (!endpoint)
-							throw new Error(
-								"The registration did not advertise this credential lifecycle endpoint",
-							);
-						if (new URL(endpoint).origin !== new URL(resource).origin)
-							throw new Error(
-								"Credential lifecycle endpoint is outside the registered resource origin",
-							);
-						return object(
-							cloneAsJson(
-								await requestJson(port, endpoint, {
-									method: "POST",
-									rejectRedirects: true,
-									headers: {
-										authorization: `Bearer ${credential.accessToken}`,
-									},
-									jsonBody: body,
-								}),
-							),
-						);
-					};
-					const rotationPort: RotationPort = {
-						id: "auth.md-advertised-http",
-						async rotate(value) {
-							const response = await call(state.rotationEndpoint, {
-								registration_ref: value.registrationRef,
-								binding: asJsonObject(value.binding),
-								reason: value.reason,
-							});
-							return { material: textValue(response.private_key) };
-						},
-						async revoke(value) {
-							await call(state.revocationEndpoint, {
-								registration_ref: value.registrationRef,
-								reason: value.reason,
-							});
-							return {};
-						},
-					};
-					const current = registration(state);
 					const now = instantFrom(new Date());
+					const discovery = await discoverAuthMdForLifecycle({
+						port,
+						resource,
+						expectedResource: state.resource,
+					});
+					const current = registration(state);
 					if (operation === "revoke") {
+						const credential = await presentAuthMdCredentialUnlocked({
+							hoboHome: home,
+							resource,
+							registrationRef: state.registrationRef,
+							fetchImpl: port.fetchImpl,
+							lifecycle: true,
+						});
+						if (!credential) throw new Error("No matching auth.md credential");
 						const revoked = await revokeAgentPrincipal({
-							port: rotationPort,
 							principal: state.principal ?? current,
-							keyMaterial: current.keyMaterial,
+							credential: current.credential,
+							accessToken: {
+								port,
+								discovery,
+								token: createSensitive(
+									"access-token",
+									credential.accessToken,
+									materialHandle(state.registrationRef, credential.expiresAt),
+								),
+							},
 							reason: "operator",
 						});
 						const updated = {
 							...state,
-							privateKey: "",
+							identityAssertion: "",
 							revoked: { revokedAt: revoked.revokedAt },
 						};
 						await save(home, updated);
@@ -750,32 +763,13 @@ export function createAuthMdIdentityCommand(
 							"Claim the agent principal before credential rotation",
 						);
 					const outcome = await rotateAgentCredentials({
-						port: rotationPort,
-						principal: state.principal,
-						currentKeyMaterial: current.keyMaterial,
-						reason: "operator",
-					});
-					const updated = {
-						...state,
-						privateKey: discloseSensitive(outcome.keyMaterial),
-						principal: outcome.principal,
-					};
-					// Persist the server's replacement before verification so failures can be retried without resurrecting the superseded key.
-					await save(home, {
-						...updated,
-						principal: { ...outcome.principal, rotationSatisfied: false },
-					});
-					const discovery = await discoverAuthMdForLifecycle({
-						port,
-						resource,
-						expectedResource: state.resource,
-					});
-					await exchangeAgentAccessToken({
 						port,
 						discovery,
-						registration: registration(updated),
-						principal: outcome.principal,
+						registration: current,
+						principal: state.principal,
+						reason: "operator",
 					});
+					const updated = { ...state, principal: outcome.principal };
 					await save(home, updated);
 					await append(store, state, {
 						type: "authmd.CredentialsRotated",
@@ -788,7 +782,7 @@ export function createAuthMdIdentityCommand(
 						ok: true,
 						status: "rotated",
 						code: "HOBO_OK",
-						message: "Agent credentials rotated and replacement proof verified",
+						message: "Agent access token rotated and replacement verified",
 						data: publicState(updated),
 					};
 				}

@@ -9,14 +9,21 @@ import {
 import {
 	distributionCost,
 	independentPricingGroups,
+	keepsSplit,
+	packByMeasuredTime,
+	partQueueSeconds,
 	passedWorkspaceSuites,
+	scopeLanes,
 	validateReceipt,
 	validateWorker,
 	validationGroups,
 	validationPart,
 	verifyAssignments,
+	yieldsToMergeGroups,
 } from "../ci/validation-pool.mts";
+import { activeMergeGroups } from "../ci/workflow.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
+import { withFields } from "./support/json-overlay.ts";
 
 const workflow = workflowDocument(
 	readFileSync(
@@ -54,23 +61,25 @@ describe("HoBo CI Fabric concurrency", () => {
 			asObject(asObject(jobs["relay-validate"])?.with)?.cpus,
 			undefined,
 		);
-		const route = asObject(jobs["relay-validation-evidence"]);
-		const evidence = asObject(jobs["validation-evidence"]);
-		assert.deepEqual(route?.needs, ["validate"]);
+		assert.equal(jobs["relay-validation-evidence"], undefined);
+		assert.equal(jobs["validation-evidence"], undefined);
+		const evidence = asObject(jobs["required-checks"]);
 		assert.deepEqual(evidence?.needs, [
-			"relay-validation-evidence",
 			"validate",
+			"validate-direct",
+			"validate-retry",
 			"validate-parts",
+			"validate-docker",
 		]);
-		assert.match(String(route?.if), /needs.validate.outputs.groups != ''/u);
-		assert.match(
-			String(route?.if),
+		const condition = String(asObject(evidence?.env)?.HOBO_CI_EVIDENCE);
+		for (const clause of [
+			/needs\.validate\.outputs\.docker-lanes == '' \|\| needs\.validate-docker\.result == 'success'/u,
+			/needs\.validate\.outputs\.groups != ''/u,
 			/needs\.validate\.outputs\.worker-evidence != 'true'/u,
-		);
-		assert.match(
-			String(evidence?.if),
-			/needs.validate-parts.result == 'success'/u,
-		);
+			/needs\.validate-parts\.result == 'success'/u,
+			/github\.event\.pull_request\.head\.repo\.full_name == github\.repository/u,
+		])
+			assert.match(condition, clause);
 		const steps = asList(evidence?.steps)?.map(asObject) ?? [];
 		const checkout = steps[0];
 		assert.match(String(checkout?.uses), /^actions\/checkout@[0-9a-f]{40}$/u);
@@ -106,8 +115,8 @@ describe("HoBo CI Fabric concurrency", () => {
 		])
 			assert.ok(paths.includes(path), path);
 		assert.deepEqual(evidence?.permissions, {
-			contents: "read",
 			actions: "read",
+			contents: "read",
 		});
 		assert.ok(jobs["required-checks"]);
 		assert.ok(!jobs["pr-sidecar"]);
@@ -220,7 +229,7 @@ describe("Broad verification", () => {
 		const six = Array.from({ length: 6 }, (_, i) => `workspace-tests:${i}/6`);
 		const checks = ["pr-gate-validation", "release-integration:0/1"];
 		assert.deepEqual(validationGroups(pricing), []);
-		assert.deepEqual(validationGroups(six), []);
+		assert.equal(validationGroups(six).length, 3);
 		for (const planned of [
 			[...pricing, "aws-emulator", "data-live", ...checks],
 			[...six, ...checks],
@@ -240,6 +249,100 @@ describe("Broad verification", () => {
 					group,
 				);
 			});
+		}
+	});
+	it("keeps a split only while the measured planner queue wait leaves it faster", () => {
+		assert.equal(partQueueSeconds(0), 120);
+		assert.equal(partQueueSeconds(90), 480);
+		assert.equal(partQueueSeconds(600), 900);
+		const six = Array.from({ length: 6 }, (_, i) => `workspace-tests:${i}/6`);
+		const eight = Array.from({ length: 8 }, (_, i) => `workspace-tests:${i}/8`);
+		const pricing = [
+			"pricing-gate:0/2",
+			"pricing-gate:1/2",
+			"aws-emulator",
+			"cloudflare-workerd",
+			"cloudflare-container",
+		];
+		const tail = ["pr-affected", "data-live", "pr-gate-validation"];
+		for (const planned of [
+			[...six, ...tail],
+			[...eight, ...tail],
+			[...eight, ...pricing, ...tail],
+		]) {
+			const groups = validationGroups(planned);
+			assert.ok(groups.length > 1);
+			assert.equal(keepsSplit(planned, groups, false, undefined), true);
+			assert.equal(keepsSplit(planned, groups, false, 0), true);
+			assert.equal(keepsSplit(planned, groups, false, 600), false);
+		}
+		const sixGroups = validationGroups([...six, ...tail]);
+		assert.equal(keepsSplit([...six, ...tail], sixGroups, false, 120), false);
+		const pricingPlan = [...eight, ...pricing, ...tail];
+		assert.equal(
+			keepsSplit(pricingPlan, validationGroups(pricingPlan), false, 120),
+			true,
+		);
+	});
+	it("keeps pull-request validation on one runner while merge groups need runners", () => {
+		assert.equal(yieldsToMergeGroups("pull_request", 1), true);
+		assert.equal(yieldsToMergeGroups("pull_request", undefined), true);
+		assert.equal(yieldsToMergeGroups("pull_request", 0), false);
+		assert.equal(yieldsToMergeGroups("merge_group", 3), false);
+		assert.equal(yieldsToMergeGroups("merge_group", undefined), false);
+		const source = readFileSync(
+			new URL("../ci/workflow.mts", import.meta.url),
+			"utf8",
+		);
+		assert.match(
+			source,
+			/!yields && keepsSplit\(shared, planned, workerEvidence, queued\)/,
+		);
+	});
+	it("counts queued and running merge groups and reports an unreadable queue as unknown", async () => {
+		const saved = { ...process.env };
+		const realFetch = globalThis.fetch;
+		const requested: string[] = [];
+		const answer = (
+			counts: { queued?: number; in_progress?: number },
+			ok = true,
+		) => {
+			globalThis.fetch = (async (url: string | URL) => {
+				requested.push(String(url));
+				const status = new URL(String(url)).searchParams.get("status");
+				const count = status === "queued" ? counts.queued : counts.in_progress;
+				return new Response(JSON.stringify({ total_count: count }), {
+					status: ok ? 200 : 403,
+				});
+			}) as typeof fetch;
+		};
+		try {
+			Object.assign(process.env, {
+				GITHUB_TOKEN: "token",
+				GITHUB_API_URL: "https://api.example",
+				GITHUB_REPOSITORY: "owner/repo",
+			});
+			answer({ queued: 2, in_progress: 3 });
+			assert.equal(await activeMergeGroups(), 5);
+			assert.deepEqual(requested.sort(), [
+				"https://api.example/repos/owner/repo/actions/runs?event=merge_group&status=in_progress&per_page=1",
+				"https://api.example/repos/owner/repo/actions/runs?event=merge_group&status=queued&per_page=1",
+			]);
+			answer({ queued: 0, in_progress: 0 });
+			assert.equal(await activeMergeGroups(), 0);
+			answer({ queued: 0 });
+			assert.equal(await activeMergeGroups(), undefined);
+			answer({ queued: 0, in_progress: 0 }, false);
+			assert.equal(await activeMergeGroups(), undefined);
+			globalThis.fetch = (async () => {
+				throw new Error("offline");
+			}) as typeof fetch;
+			assert.equal(await activeMergeGroups(), undefined);
+			process.env.GITHUB_REPOSITORY = "";
+			assert.equal(await activeMergeGroups(), undefined);
+		} finally {
+			globalThis.fetch = realFetch;
+			process.env = saved;
 		}
 	});
 	it("separates pricing from emulators on four shards without adding a worker", () => {
@@ -327,6 +430,87 @@ describe("Broad verification", () => {
 			for (const build of builds) assert.ok(reduced.at(-1)?.includes(build));
 		}
 	});
+	it("packs the affected and live-database groups by measured lane time", () => {
+		const six = Array.from({ length: 6 }, (_, i) => `workspace-tests:${i}/6`);
+		const residual = [
+			"secret-scan",
+			"actions-lock",
+			"data-live",
+			"pr-gate-validation",
+			"pr-offpath",
+			"release-integration:0/1",
+		];
+		for (const workspace of [six, shards]) {
+			const planned = [...workspace, "pr-affected", ...residual];
+			const groups = validationGroups(planned);
+			assert.deepEqual(groups.flat().sort(), [...planned].sort());
+			assert.deepEqual(groups.slice(-2), [
+				[
+					"pr-affected",
+					"pr-gate-validation",
+					"release-integration:0/1",
+					"pr-offpath",
+					"actions-lock",
+					"secret-scan",
+				],
+				["data-live"],
+			]);
+			for (const [i, group] of groups.entries())
+				assert.deepEqual(
+					validationPart(planned, {
+						HOBO_CI_GROUPS: JSON.stringify(groups),
+						HOBO_CI_PART: String(i),
+					}),
+					group,
+				);
+		}
+		const unmeasured = [
+			...six,
+			"pr-affected",
+			...residual,
+			"scripts-tests:0/1",
+		];
+		assert.deepEqual(validationGroups(unmeasured).slice(-2), [
+			["pr-affected"],
+			[...residual, "scripts-tests:0/1"],
+		]);
+		assert.deepEqual(packByMeasuredTime(["pr-affected", "data-live"]), [
+			["data-live"],
+			["pr-affected"],
+		]);
+	});
+	it("gives the Docker job exactly the planned Docker lanes and every other job the rest", () => {
+		const planned = [
+			"pr-affected",
+			"data-live",
+			"aws-emulator",
+			"pricing-gate:0/2",
+		];
+		const docker = ["data-live", "aws-emulator"];
+		const only = {
+			HOBO_CI_DOCKER: "only",
+			HOBO_CI_DOCKER_LANES: JSON.stringify(docker),
+		};
+		assert.deepEqual(scopeLanes(planned, only), docker);
+		assert.deepEqual(scopeLanes(planned, { HOBO_CI_DOCKER: "exclude" }), [
+			"pr-affected",
+			"pricing-gate:0/2",
+		]);
+		assert.deepEqual(scopeLanes(planned, { HOBO_CI_DOCKER: "all" }), planned);
+		for (const lanes of ["", "[]", '["data-live"]', '{"data-live":1}'])
+			assert.throws(() =>
+				scopeLanes(planned, { ...only, HOBO_CI_DOCKER_LANES: lanes }),
+			);
+		assert.throws(() => scopeLanes(["pr-affected"], only));
+		assert.throws(
+			() =>
+				scopeLanes(planned, {
+					...only,
+					HOBO_CI_DOCKER_LANES: ` ${JSON.stringify(docker)} `,
+				}),
+			/HOBO_CI_DOCKER_LANES is invalid/u,
+		);
+	});
 	it("uses the same verified partition for install and execution, including group zero", () => {
 		const planned = [...shards, "pr-affected"];
 		const groups = validationGroups(planned);
@@ -404,6 +588,23 @@ describe("Broad verification", () => {
 			);
 		verifyAssignments(["@hobo/a"], ["@hobo/a", "@hobo/b"]);
 		assert.throws(() => verifyAssignments(["@hobo/a"], ["@hobo/b"]));
+	});
+	it("refuses conflicting results for one workspace lane", () => {
+		const group = ["workspace-tests:0/1"];
+		const passed = { id: "workspace-tests:0/1", status: "passed" };
+		assert.deepEqual(
+			passedWorkspaceSuites(group, [passed, { ...passed }], ["@hobo/a"]),
+			["@hobo/a"],
+		);
+		assert.throws(
+			() =>
+				passedWorkspaceSuites(
+					group,
+					[{ id: "workspace-tests:0/1", status: "failed" }, passed],
+					["@hobo/a"],
+				),
+			{ name: "DuplicateKeyConflict" },
+		);
 	});
 	it("counts workspace suites from mixed groups only when workspace lanes passed", () => {
 		const mixed = ["workspace-tests:0/1", "pr-affected"];
@@ -545,7 +746,9 @@ it("skips disconnected pricing work only for proven main changes", () => {
 	const cli = "apps/cli/package.json";
 	assert.equal(
 		pricingPushRequired([cli], (path) =>
-			JSON.stringify({ ...JSON.parse(before(path)), description: "old" }),
+			JSON.stringify(
+				withFields(JSON.parse(before(path)), { description: "old" }),
+			),
 		),
 		false,
 	);
@@ -568,7 +771,9 @@ it("skips disconnected pricing work only for proven main changes", () => {
 		assert.equal(pricingPushRequired(changed, before), true);
 	assert.equal(
 		pricingPushRequired([cli], (path) =>
-			JSON.stringify({ ...JSON.parse(before(path)), dependencies: {} }),
+			JSON.stringify(
+				withFields(JSON.parse(before(path)), { dependencies: {} }),
+			),
 		),
 		true,
 	);

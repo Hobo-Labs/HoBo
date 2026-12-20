@@ -252,31 +252,33 @@ export function typescriptTokenizer(ts: TypescriptLike): CodeTokenizer {
 			let sawNewline = false;
 			let lastPos = -1;
 			for (let guard = text.length * 2 + 100; guard > 0; guard--) {
-				const token = scanner.scan();
-				if (token === endOfFile)
+				const syntaxKind = scanner.scan();
+				if (syntaxKind === endOfFile)
 					return createHash("sha256").update(parts.join("\0")).digest("hex");
-				if (token === conflict) return undefined;
+				if (syntaxKind === conflict) return undefined;
 				const pos = scanner.getTextPos();
 				if (pos <= lastPos) return undefined;
 				lastPos = pos;
 				const tokenText = scanner.getTokenText();
-				if (token === newline) sawNewline = true;
-				if (trivia.has(token)) {
-					if (token === shebang) parts.push(`#!${tokenText}`);
+				if (syntaxKind === newline) sawNewline = true;
+				if (trivia.has(syntaxKind)) {
+					if (syntaxKind === shebang) parts.push(`#!${tokenText}`);
 					else if (
-						comments.has(token) &&
+						comments.has(syntaxKind) &&
 						(tokenText.startsWith("/**") || DIRECTIVE_COMMENT.test(tokenText))
 					)
-						parts.push(`C:${token}:${tokenText}`);
+						parts.push(`C:${syntaxKind}:${tokenText}`);
 					continue;
 				}
 				const asi =
 					sawNewline &&
-					(asiAfter.has(previous) || token === plusPlus || token === minusMinus)
+					(asiAfter.has(previous) ||
+						syntaxKind === plusPlus ||
+						syntaxKind === minusMinus)
 						? "N"
 						: "";
-				parts.push(`${asi}${token}:${tokenText}`);
-				previous = token;
+				parts.push(`${asi}${syntaxKind}:${tokenText}`);
+				previous = syntaxKind;
 				sawNewline = false;
 			}
 			return undefined;
@@ -298,20 +300,28 @@ export function loadTokenizer(): CodeTokenizer | undefined {
 function cliVersionReader(baseRef: string): ReadVersions {
 	let mergeBase = baseRef;
 	try {
-		mergeBase = execFileSync("git", ["merge-base", baseRef, "HEAD"], {
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "ignore"],
-		}).trim();
+		mergeBase = execFileSync(
+			"git",
+			["merge-base", "--end-of-options", baseRef, "HEAD"],
+			{
+				encoding: "utf8",
+				stdio: ["ignore", "pipe", "ignore"],
+			},
+		).trim();
 	} catch {}
 	if (mergeBase === "") mergeBase = baseRef;
 	return (path, side) => {
 		try {
 			return side === "head"
 				? readFileSync(path, "utf8")
-				: execFileSync("git", ["show", `${mergeBase}:${path}`], {
-						encoding: "utf8",
-						stdio: ["ignore", "pipe", "ignore"],
-					});
+				: execFileSync(
+						"git",
+						["show", "--end-of-options", `${mergeBase}:${path}`],
+						{
+							encoding: "utf8",
+							stdio: ["ignore", "pipe", "ignore"],
+						},
+					);
 		} catch {
 			return undefined;
 		}

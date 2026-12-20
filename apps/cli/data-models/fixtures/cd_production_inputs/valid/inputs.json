@@ -1,0 +1,45 @@
+{
+	"v": 1,
+	"tenant": "local",
+	"residency": "west",
+	"copyAllowed": true,
+	"mode": "mirror",
+	"trustedRootJson": "{}",
+	"repository": "https://github.com/owner/app",
+	"workflow": ".github/workflows/publish.yml",
+	"ref": "refs/tags/v1",
+	"builderId": "https://github.com/actions/runner/github-hosted",
+	"maxAgeMs": 300000,
+	"candidates": [
+		{
+			"kind": "vercel",
+			"source": "web-stage",
+			"credentialRef": "owner://HOBO_CD_SOURCE_STAGED",
+			"domain": "shop.example",
+			"previousDeploymentId": "dpl_old",
+			"releaseJson": "{\"v\":1,\"app\":\"shop\",\"version\":\"2.0.0\",\"members\":[{\"key\":\"web\",\"os\":\"portable\",\"arch\":\"universal\",\"type\":\"staged\",\"entry\":\"\",\"revision\":{\"provider\":\"vercel\",\"account\":\"team_owned\",\"project\":\"prj_owned\",\"id\":\"dpl_next\"}}]}"
+		},
+		{
+			"source": "published",
+			"destination": "stage",
+			"releaseJson": "{}",
+			"runId": "run-12",
+			"attempt": 2,
+			"declarationPath": "declaration.json",
+			"outputs": [
+				{
+					"key": "web",
+					"path": "site.tgz",
+					"encoding": "archive",
+					"size": 1200,
+					"mediaType": "application/gzip",
+					"bundleJson": "{}",
+					"input": {
+						"kind": "https",
+						"url": "https://cdn.example.org/site.tgz"
+					}
+				}
+			]
+		}
+	]
+}

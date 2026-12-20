@@ -10,11 +10,15 @@ import {
 	productionDeploymentRefusal,
 } from "./compose.js";
 import {
+	type DashboardHost,
+	type DashboardReview,
+	routeDashboardCommands,
+} from "./reviewed-actions.js";
+import {
 	CdStoreBindingError,
 	openCdStore,
 	readCdStoreCoordinates,
 } from "./store.js";
-
 import { CD_TOPOLOGY_PATH, cdTopologyPage } from "./topology-page.js";
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
@@ -115,6 +119,7 @@ function sendJson(
 export type CdHttpEntryOptions = Readonly<{
 	commit?: string | null;
 	operatorReads?: "allow" | "deny";
+	operatorReview?: DashboardReview;
 }>;
 
 function deniesOperatorRead(request: FeedRequest): boolean {
@@ -123,7 +128,7 @@ function deniesOperatorRead(request: FeedRequest): boolean {
 }
 
 export function createCdHttpEntry(
-	load: () => Promise<CdHost>,
+	load: () => Promise<DashboardHost>,
 	options: CdHttpEntryOptions = {},
 ) {
 	const commit = options.commit ?? null;
@@ -177,7 +182,7 @@ export function createCdHttpEntry(
 			});
 			return;
 		}
-		let host: CdHost;
+		let host: DashboardHost;
 		try {
 			host = await load();
 		} catch (error) {
@@ -197,14 +202,28 @@ export function createCdHttpEntry(
 			return;
 		}
 		try {
+			const perRequest = new AbortController();
+			response.on("close", () => perRequest.abort());
+			const review =
+				operatorReads === "allow" ? options.operatorReview : undefined;
+			if (
+				await routeDashboardCommands(
+					host,
+					review,
+					request,
+					response,
+					path,
+					perRequest.signal,
+				)
+			)
+				return;
 			const feed: FeedRequest = {
 				method: request.method ?? "GET",
 				path: incoming,
 				headers: headersOf(request),
 				body: await readBody(request),
 			};
-			const perRequest = new AbortController();
-			response.on("close", () => perRequest.abort());
+
 			if (path === "/healthz" || path === "/readyz") {
 				await send(
 					response,
@@ -227,7 +246,15 @@ export function createCdHttpEntry(
 			if (path === CD_TOPOLOGY_PATH) {
 				await send(
 					response,
-					await cdTopologyPage(host, feed, perRequest.signal),
+					await cdTopologyPage(
+						host,
+						feed,
+						perRequest.signal,
+						!!review &&
+							!!host.actions?.origin &&
+							!!host.authenticateOperator &&
+							!!host.handleOperatorAction,
+					),
 					method === "HEAD",
 				);
 				return;

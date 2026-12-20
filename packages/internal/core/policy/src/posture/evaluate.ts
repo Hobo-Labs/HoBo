@@ -1,13 +1,23 @@
 // The pure posture evaluator (ADR-0182 D25). Same rules and observation in,
 // same findings out, in any input order. No clock, RNG, network or model:
 // the Station-side posture service in @hobo/cd calls this; agents never do.
+
+import {
+	allowed,
+	conjunction,
+	type Decision,
+	denied,
+	undetermined,
+	type Verdict,
+} from "@hobo/core/decision";
+import { compareSemver } from "@hobo/core/order";
 import type {
 	PostureClause,
 	PosturePack,
 	PostureRule,
 	RemediationMode,
 } from "./rules.js";
-import { compareSemver } from "./semver.js";
+import { parseSemver } from "./semver.js";
 
 // public-contract: posture finding and compliance states.
 export const POSTURE_STATES = Object.freeze([
@@ -92,8 +102,11 @@ export function evaluateClause(
 		case "neq":
 			return observed !== clause.value;
 		case "semver-gte": {
-			const order = compareSemver(observed, clause.value);
-			return order === undefined ? undefined : order >= 0;
+			const observedVersion = parseSemver(observed);
+			const floor = parseSemver(clause.value);
+			if (observedVersion === undefined || floor === undefined)
+				return undefined;
+			return compareSemver(observedVersion, floor) >= 0;
 		}
 		case "lt":
 		case "lte":
@@ -136,6 +149,30 @@ function summary(
 		: `${text.slice(0, OBSERVED_LIMIT - 1)}…`;
 }
 
+const POSTURE_STATE_BY_VERDICT = {
+	allow: "compliant",
+	deny: "noncompliant",
+	unknown: "unknown",
+} as const satisfies Record<Verdict, PostureState>;
+
+function postureStateOf(decision: Decision): PostureState {
+	return POSTURE_STATE_BY_VERDICT[decision.verdict];
+}
+
+function clauseDecision(clause: ClauseResult): Decision {
+	const subject = `${clause.assertion} ${clause.field} ${clause.op}`;
+	if (clause.outcome === "pass") return allowed();
+	if (clause.outcome === "fail") return denied(`${subject} fails`);
+	return undetermined(`${subject} is unknown`);
+}
+
+function findingDecision(finding: PostureFinding): Decision {
+	const subject = `${finding.rule} on ${finding.resource}`;
+	if (finding.state === "compliant") return allowed();
+	if (finding.state === "noncompliant") return denied(subject);
+	return undetermined(subject);
+}
+
 function judge(rule: PostureRule, resource: PostureResource): PostureFinding {
 	const clauses: ClauseResult[] = [];
 	for (const [assertion, list] of [
@@ -153,11 +190,12 @@ function judge(rule: PostureRule, resource: PostureResource): PostureFinding {
 			clauses.push({ field: clause.field, op: clause.op, assertion, outcome });
 		}
 	}
-	const state: PostureState = clauses.some((c) => c.outcome === "fail")
-		? "noncompliant"
-		: clauses.some((c) => c.outcome === "unknown")
-			? "unknown"
-			: "compliant";
+	const state = postureStateOf(
+		conjunction(
+			clauses.map(clauseDecision),
+			undetermined(`rule ${rule.id} has no clauses`),
+		),
+	);
 	return Object.freeze({
 		rule: rule.id,
 		pack: rule.pack,
@@ -208,13 +246,15 @@ export function evaluatePosture(
 	const failing = applicable.filter(
 		(f) => f.state === "noncompliant" || f.state === "unknown",
 	).length;
-	const state: PostureState = applicable.some((f) => f.state === "noncompliant")
-		? "noncompliant"
-		: applicable.some((f) => f.state === "unknown")
-			? "unknown"
-			: applicable.length > 0
-				? "compliant"
-				: "not-applicable";
+	const state: PostureState =
+		applicable.length === 0
+			? "not-applicable"
+			: postureStateOf(
+					conjunction(
+						applicable.map(findingDecision),
+						undetermined("no applicable findings"),
+					),
+				);
 	return Object.freeze({
 		state,
 		noncompliantRatio:

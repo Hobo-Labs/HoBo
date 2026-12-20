@@ -184,18 +184,46 @@ describe("createHarnessRolloutEngine", () => {
 		expect(snap.reasons[0]?.code).toBe("rollout-unknown");
 	});
 
-	it("a lost CAS drops the cache and surfaces the conflict", async () => {
-		const { engine, ctx, store } = setup();
-		await engine.start(plan(), ctx);
-		store.failNextAppend = HARNESS_LEDGER.stream("");
-		await expect(
-			engine.advance(rolloutId(), result("a", VerificationVerdict.PASS), ctx),
-		).rejects.toThrow();
-		const snap = await engine.advance(
-			rolloutId(),
-			result("a", VerificationVerdict.PASS),
-			ctx,
-		);
-		expect(snap.status).toBe("running");
-	});
+	it.each([0, 1, 2, 3, 4])(
+		"replays a competing writer's decision after %i successful verifications",
+		async (passes) => {
+			const { engine, ctx, store } = setup();
+			const stream = HARNESS_LEDGER.stream(ID);
+			const id = rolloutId();
+			let snapshot = await engine.start(plan(), ctx);
+			for (const [index, camp] of ["a", "b", "a", "b"].entries()) {
+				const failed = index === passes;
+				const winner = failed
+					? VerificationVerdict.FAIL
+					: VerificationVerdict.PASS;
+				const stale = failed
+					? VerificationVerdict.PASS
+					: VerificationVerdict.FAIL;
+				const retry = () => engine.advance(id, result(camp, stale), ctx);
+				store.failNextAppend = stream;
+				await expect(retry()).rejects.toThrow("injected append failure");
+				const peer = setup(store);
+				expect(await peer.engine.get(id)).toEqual(snapshot);
+				snapshot = await peer.engine.advance(
+					id,
+					result(camp, winner),
+					peer.ctx,
+				);
+				expect(await retry()).toEqual(snapshot);
+				expect(store.events(stream)).toHaveLength(index + 2);
+				if (failed) {
+					expect(snapshot.status).toBe("halted");
+					snapshot = await engine.rollback(id, "failed verification", ctx);
+					expect(snapshot).toMatchObject({ status: "rolled-back", percent: 0 });
+					expect(await peer.engine.rollback(id, "duplicate", peer.ctx)).toEqual(
+						snapshot,
+					);
+					expect(store.events(stream)).toHaveLength(index + 3);
+					break;
+				}
+				expect(snapshot.status).toBe(index === 3 ? "promoted" : "running");
+			}
+			expect(await setup(store).engine.get(id)).toEqual(snapshot);
+		},
+	);
 });

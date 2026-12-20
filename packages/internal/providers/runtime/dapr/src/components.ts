@@ -5,6 +5,7 @@
 
 import { MessagingParseError } from "@hobo/core";
 import { cloneAsJson, isJsonObject } from "@hobo/core/json";
+import { quoteYamlString } from "@hobo/core/source-literals";
 
 import type { DaprComponentSpec, DaprComponentYaml } from "./types.js";
 
@@ -23,7 +24,7 @@ export function parseDaprComponentSpec<T>(input: T): DaprComponentSpec {
 		throw new MessagingParseError("DaprComponentSpec", "object", json);
 	}
 	const src = json;
-	const metadata: Record<string, string> = {};
+	const metadata: [string, string][] = [];
 	const rawMeta = isJsonObject(src.metadata) ? src.metadata : {};
 	for (const [k, v] of Object.entries(rawMeta)) {
 		if (FORBIDDEN_META.includes(k)) {
@@ -33,7 +34,7 @@ export function parseDaprComponentSpec<T>(input: T): DaprComponentSpec {
 				v,
 			);
 		}
-		metadata[k] = String(v);
+		metadata.push([k, String(v)]);
 	}
 	const scopes = Array.isArray(src.scopes)
 		? src.scopes.map((s) => String(s))
@@ -42,7 +43,7 @@ export function parseDaprComponentSpec<T>(input: T): DaprComponentSpec {
 		name: String(src.name ?? ""),
 		type: String(src.type ?? ""),
 		version: String(src.version ?? "v1"),
-		metadata,
+		metadata: Object.fromEntries(metadata),
 		scopes,
 	});
 }
@@ -54,19 +55,22 @@ export function generateDaprComponentYaml(
 		throw new MessagingParseError("component", "name+type", cloneAsJson(spec));
 	}
 	const metaLines = Object.entries(spec.metadata)
-		.map(([k, v]) => `    - name: ${k}\n      value: "${v}"`)
+		.map(
+			([k, v]) =>
+				`    - name: ${quoteYamlString(k)}\n      value: ${quoteYamlString(v)}`,
+		)
 		.join("\n");
 	const scopes =
 		spec.scopes.length > 0
-			? `scopes:\n${spec.scopes.map((s) => `  - ${s}`).join("\n")}\n`
+			? `scopes:\n${spec.scopes.map((s) => `  - ${quoteYamlString(s)}`).join("\n")}\n`
 			: "";
 	const body = `apiVersion: dapr.io/v1alpha1
 kind: Component
 metadata:
-  name: ${spec.name}
+  name: ${quoteYamlString(spec.name)}
 spec:
-  type: ${spec.type}
-  version: ${spec.version}
+  type: ${quoteYamlString(spec.type)}
+  version: ${quoteYamlString(spec.version)}
   metadata:
 ${metaLines || "    []"}
 ${scopes}`.trimEnd();

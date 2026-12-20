@@ -1,20 +1,42 @@
+import { createHash } from "node:crypto";
+import { deflateSync } from "node:zlib";
 import { create } from "@bufbuild/protobuf";
+import type { HttpTransport } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {
+	ArtifactKind,
+	ArtifactRefSchema,
+	DiscoveredArtifactRecordSchema,
 	SelectionStrategy,
 	SubscriptionKind,
 	SubscriptionRecordSchema,
 } from "../../src/_generated/cd_pb.js";
+import { createArtifactStore } from "../../src/artifacts/store.js";
+import { parseRelease } from "../../src/freight/release.js";
+import {
+	fileIndexDigest,
+	normalizeApplicationRelease,
+} from "../../src/ingest/release-normalization.js";
 import { createGitDriver } from "../../src/sources/drivers/git.js";
-import { applyDelta, readPackets } from "../../src/sources/drivers/git-pack.js";
-import { gitExchanges, gitFixture } from "./git-fixtures.js";
+import {
+	applyDelta,
+	pktLine,
+	readPackets,
+} from "../../src/sources/drivers/git-pack.js";
+import type { GitReleaseBindings } from "../../src/sources/drivers/git-release.js";
+import { MemoryEventStore, T0, TENANT } from "../../src/testing/artifacts.js";
+import {
+	gitExchanges,
+	gitFixture,
+} from "../../src/testing/sources/git-fixtures.js";
 import {
 	clock,
 	context,
+	digestOf,
 	FixtureTransport,
 	type SubscriptionInit,
 	signal,
-} from "./support.js";
+} from "../../src/testing/sources/support.js";
 
 const { base, commits } = gitFixture;
 
@@ -169,5 +191,365 @@ describe("Git driver (smart HTTP v2, recorded from git upload-pack)", () => {
 		expect(new TextDecoder().decode(applyDelta(baseBytes, delta))).toBe(
 			"hello git",
 		);
+	});
+});
+
+function object(type: "commit" | "tree" | "blob", data: Buffer) {
+	const oid = createHash("sha1")
+		.update(`${type} ${data.length}\0`)
+		.update(data)
+		.digest("hex");
+	const code = type === "commit" ? 1 : type === "tree" ? 2 : 3;
+	const header = [
+		(code << 4) | (data.length & 15) | (data.length >= 16 ? 128 : 0),
+	];
+	for (let n = data.length >>> 4; n > 0; n >>>= 7)
+		header.push((n & 127) | (n >= 128 ? 128 : 0));
+	return {
+		oid,
+		packed: Buffer.concat([Buffer.from(header), deflateSync(data)]),
+	};
+}
+function pack(objects: ReturnType<typeof object>[]) {
+	const preamble = Buffer.alloc(12);
+	preamble.write("PACK");
+	preamble.writeUInt32BE(2, 4);
+	preamble.writeUInt32BE(objects.length, 8);
+	const pack = Buffer.concat([preamble, ...objects.map((o) => o.packed)]);
+	const payload = Buffer.concat([
+		Buffer.from([1]),
+		pack,
+		createHash("sha1").update(pack).digest(),
+	]);
+	return (
+		pktLine("packfile\n") +
+		(payload.length + 4).toString(16).padStart(4, "0") +
+		payload.toString("latin1") +
+		"0000"
+	);
+}
+function siteFixture(
+	options: {
+		count?: number;
+		unrelated?: string;
+		mode?: string;
+		lfs?: boolean;
+		sourceOnly?: boolean;
+		missing?: boolean;
+		moved?: boolean;
+		branch?: boolean;
+		script?: boolean;
+		external?: "https" | "oci" | "invalid";
+		cancel?: boolean;
+	} = {},
+) {
+	const files = new Map<string, Uint8Array>();
+	const blobs = new Map<string, ReturnType<typeof object>>();
+	const controller = new AbortController();
+	const selectedBody = options.lfs
+		? "version https://git-lfs.github.com/spec/v1\noid sha256:missing"
+		: "<!doctype html>ok";
+	const entry = (mode: string, name: string, oid: string) =>
+		Buffer.concat([Buffer.from(`${mode} ${name}\0`), Buffer.from(oid, "hex")]);
+	function blob(text: string) {
+		const b = object("blob", Buffer.from(text));
+		blobs.set(b.oid, b);
+		return b.oid;
+	}
+	const entries = [];
+	for (let i = 0; i < (options.count ?? 1); i++) {
+		const name =
+			i === 0
+				? options.sourceOnly
+					? "package.json"
+					: "index.html"
+				: `asset-${i}.txt`;
+		const contents = i === 0 ? selectedBody : `asset ${i}`;
+		files.set(name, Uint8Array.from(Buffer.from(contents)));
+		entries.push(entry(options.mode ?? "100644", name, blob(contents)));
+	}
+	const directory = object("tree", Buffer.concat(entries));
+	const externalBytes = Uint8Array.from(Buffer.from("signed package"));
+	const digest = digestOf(externalBytes);
+	const coordinate =
+		options.external === "oci"
+			? `registry.example.com/acme/web@${digest}`
+			: "https://cdn.example.org/v1/archive.zip";
+	const externalMember = {
+		key: "api",
+		type: options.external === "oci" ? "oci" : "service",
+		os: "portable",
+		arch: "universal",
+		entry: "server.js",
+		content: digest,
+	};
+	const doc = {
+		v: 1,
+		app: "shop",
+		version: "1.0.0",
+		members: [
+			{
+				key: "web",
+				type: "static",
+				os: "portable",
+				arch: "universal",
+				entry: "index.html",
+				content: fileIndexDigest(files),
+			},
+			...(options.external ? [externalMember] : []),
+		],
+	};
+	const locations = options.external
+		? {
+				web: "dist",
+				api: options.external === "invalid" ? "file:///etc/passwd" : coordinate,
+			}
+		: { web: "dist" };
+	const descriptor = blob(
+		options.script
+			? "#!/bin/sh\nexit 0"
+			: JSON.stringify({ release: doc, locations }),
+	);
+	const root = object(
+		"tree",
+		Buffer.concat([
+			entry("100644", "README.md", blob(options.unrelated ?? "unrelated")),
+			entry("40000", "dist", directory.oid),
+			entry("100644", "release.json", descriptor),
+		]),
+	);
+	const commit = object(
+		"commit",
+		Buffer.from(
+			`tree ${root.oid}\nparent ${"9".repeat(40)}\ncommitter Fixture <demo@example.com> 1700000000 +0000\n\nversion\n`,
+		),
+	);
+	const tag = options.branch ? "refs/heads/main" : "refs/tags/v1.0.0";
+	const state = { reads: 0, pages: 0, requests: [] as string[] };
+	const http: HttpTransport = async (request) => {
+		const command = request.body ?? "";
+		state.requests.push(command);
+		let body: string;
+		if (request.method === "GET")
+			body =
+				pktLine("version 2\n") +
+				pktLine("ls-refs\n") +
+				pktLine("fetch=shallow filter\n") +
+				"0000";
+		else if (command.includes("command=ls-refs")) {
+			const changed = options.moved && state.reads >= 2;
+			const oid = changed
+				? "1".repeat(40)
+				: options.branch
+					? commit.oid
+					: "2".repeat(40);
+			state.reads++;
+			body = [
+				pktLine(
+					`${oid} ${tag}${options.branch ? "" : ` peeled:${commit.oid}`}\n`,
+				),
+				"0000",
+			].join("");
+		} else if (command.includes("filter blob:limit=")) {
+			state.pages++;
+			if (options.cancel) controller.abort();
+			body = pack(
+				[...blobs.values()].filter(
+					(value) =>
+						command.includes(value.oid) &&
+						(!options.missing || value.oid === descriptor),
+				),
+			);
+		} else body = pack([commit, root, directory]);
+		return { status: 200, headers: {}, body };
+	};
+	const driver = createGitDriver({ http });
+	const ctx = context(clock().now);
+	const subscription = sub(
+		options.branch
+			? { branch: "main" }
+			: { selection: SelectionStrategy.SEMVER },
+	);
+	const artifacts = createArtifactStore(
+		{ backend: "memory" },
+		{ store: new MemoryEventStore(), tenant: TENANT, now: () => T0 },
+	);
+	const deps: GitReleaseBindings = {
+		sources: {
+			tenant: TENANT,
+			artifacts,
+			authorize: async () => true,
+			allowsOrigin: (origin) =>
+				origin === new URL(base).origin ||
+				origin === "https://cdn.example.org" ||
+				origin === "https://registry.example.com",
+		},
+		assurance: {
+			tenant: TENANT,
+			policy: { required: "byte-verified", version: digestOf("policy") },
+		},
+		async external(url, expected, _ctx, key) {
+			if (
+				url !== coordinate ||
+				key !== externalMember.key ||
+				expected !== digest
+			)
+				return;
+			const kind =
+				options.external === "oci"
+					? SubscriptionKind.OCI_REPOSITORY
+					: SubscriptionKind.HTTP_INDEX;
+			const item = create(ArtifactRefSchema, {
+				kind: ArtifactKind.PACKAGE,
+				name: "archive",
+				coordinate,
+				digest,
+				sizeBytes: BigInt(externalBytes.length),
+				mediaType: "application/octet-stream",
+				ecosystem: options.external === "oci" ? "oci" : "http",
+			});
+			const linked = create(DiscoveredArtifactRecordSchema, {
+				source: "published",
+				subscription: "output",
+				artifact: item,
+				version: "1",
+			});
+			const other = sub({
+				name: "output",
+				kind,
+				locator:
+					options.external === "oci"
+						? "registry.example.com/acme/web"
+						: "https://cdn.example.org/index",
+			});
+			return {
+				input: {
+					source: "published",
+					subscription: other,
+					artifact: linked,
+					signal,
+				},
+				driver: {
+					kind,
+					async discover() {
+						return { ok: true, value: { artifacts: [linked], cursor: "one" } };
+					},
+					resolution: {
+						async lookup() {
+							return { ok: true, value: item };
+						},
+						async stream() {
+							return {
+								ok: true,
+								value: {
+									origin:
+										options.external === "oci"
+											? "https://registry.example.com"
+											: "https://cdn.example.org",
+									body: new ReadableStream({
+										start(stream) {
+											stream.enqueue(externalBytes);
+											stream.close();
+										},
+									}),
+								},
+							};
+						},
+					},
+				},
+			};
+		},
+	};
+	const parsed = parseRelease(JSON.stringify(doc));
+	if (!parsed.ok) throw new Error("bad release fixture");
+	const resolve = async (mode: "directory" | "declaration" = "declaration") => {
+		const input = { source: "web", subscription, signal: controller.signal };
+		const found = await driver.discover(input, ctx);
+		if (!found.ok || !found.value.artifacts[0])
+			throw new Error("bad Git discovery fixture");
+		return driver.resolveRelease(
+			{ ...input, artifact: found.value.artifacts[0] },
+			mode === "directory"
+				? { kind: "directory", path: "dist", release: parsed.value }
+				: { kind: "declaration", path: "release.json" },
+			deps,
+			ctx,
+		);
+	};
+	return {
+		resolve,
+		files,
+		state,
+		deps,
+		ctx,
+		release: parsed.value,
+		commit: commit.oid,
+		digest,
+	};
+}
+
+describe("pinned Git output resolution", () => {
+	it("matches manual normalization for a tagged shallow site, excluding unrelated paths and paging selected blobs", async () => {
+		const f = siteFixture({ count: 65 });
+		const picked = await f.resolve();
+		if (!picked.ok) throw new Error(JSON.stringify(picked.reasons));
+		const manual = await normalizeApplicationRelease(
+			{
+				release: f.release,
+				memberKey: "web",
+				payload: { kind: "directory", files: f.files },
+			},
+			f.deps.sources,
+			f.ctx,
+		);
+		if (!manual.ok) throw new Error("manual fixture failed");
+		expect(picked.value.directories.get("web")).toEqual(manual.value);
+		expect(picked.value.commit).toBe(f.commit);
+		expect(picked.value.paths).not.toContain("README.md");
+		expect(f.state.pages).toBe(3);
+		expect(
+			f.state.requests
+				.filter((body) => body.includes("command=fetch"))
+				.every((body) => body.includes("deepen 1")),
+		).toBe(true);
+		const other = await siteFixture({
+			count: 65,
+			unrelated: "another commit",
+		}).resolve("directory");
+		if (!other.ok) throw new Error(JSON.stringify(other.reasons));
+		expect(other.value.commit).not.toBe(f.commit);
+		expect(other.value.directories.get("web")?.treeDigest).toBe(
+			manual.value.treeDigest,
+		);
+		expect(other.value.releaseId).toBe(picked.value.releaseId);
+	});
+	it.each(["https", "oci"] as const)(
+		"retains an immutable %s member and its commit evidence",
+		async (external) => {
+			const f = siteFixture({ external });
+			const output = await f.resolve();
+			if (!output.ok) throw new Error(JSON.stringify(output.reasons));
+			expect(output.value.external.get("api")?.artifact.digest).toBe(f.digest);
+			expect(output.value.commit).toBe(f.commit);
+			expect(output.value.assurance.map((a) => a.level)).toEqual([
+				"byte-verified",
+				"byte-verified",
+			]);
+		},
+	);
+	it.each([
+		[{ sourceOnly: true }, "BUILD_REQUIRED"],
+		[{ mode: "120000" }, "SOURCE_UNSUPPORTED"],
+		[{ mode: "160000" }, "SOURCE_UNSUPPORTED"],
+		[{ script: true }, "INTEGRITY_MISMATCH"],
+		[{ lfs: true }, "SOURCE_UNSUPPORTED"],
+		[{ missing: true }, "INTEGRITY_MISMATCH"],
+		[{ cancel: true }, "SOURCE_CANCELLED"],
+		[{ moved: true }, "STALE_PLAN"],
+		[{ branch: true, moved: true }, "STALE_PLAN"],
+		[{ external: "invalid" }, "SOURCE_UNSUPPORTED"],
+	] as const)("blocks the entire selection for %o", async (options, reason) => {
+		const result = await siteFixture(options).resolve();
+		expect(!result.ok && result.reasons[0]?.code).toBe(reason);
 	});
 });

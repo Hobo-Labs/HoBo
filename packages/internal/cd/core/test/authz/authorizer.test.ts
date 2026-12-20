@@ -202,6 +202,22 @@ describe("createCdAuthorizer", () => {
 		).toMatchObject({ ok: true, value: { proposalOnly: false } });
 	});
 
+	it("an agent whose id names an Object prototype member holds no grants", async () => {
+		const { c, authz } = setup({
+			agentGrants: { "agent-7": ["drift.remediate"] },
+		});
+		for (const id of ["constructor", "__proto__", "toString"]) {
+			expect(
+				await authz.authorize(
+					"drift.remediate",
+					{ campId: "c-1" },
+					context(c.now, { kind: "agent", id }),
+				),
+				id,
+			).toMatchObject({ ok: true, value: { proposalOnly: true } });
+		}
+	});
+
 	it("an agent may propose a failover without a grant", async () => {
 		const { c, authz } = setup();
 		expect(
@@ -350,6 +366,38 @@ describe("createCdAuthorizer", () => {
 		);
 	});
 
+	it.each(["constructor", "__proto__", "toString"])(
+		"decides for a principal named %s without reading inherited grants",
+		async (id) => {
+			const { c, authz } = setup({
+				agentGrants: { "agent-7": ["drift.remediate"] },
+			});
+			expect(
+				await authz.authorize(
+					"drift.remediate",
+					{ campId: "c-1" },
+					context(c.now, { kind: "agent", id }),
+				),
+			).toMatchObject({ ok: true, value: { proposalOnly: true } });
+		},
+	);
+
+	it("records a __proto__ subject member as data", async () => {
+		const { c, store, authz } = setup();
+		await authz.authorize(
+			"promote",
+			JSON.parse('{"__proto__":{"freightId":"sha256:inherited"}}'),
+			context(c.now),
+		);
+		const [decision] = decisionsIn(store);
+		const subject = decision?.subject ?? {};
+		expect(Object.hasOwn(subject, "__proto__")).toBe(true);
+		expect(Object.entries(subject)).toEqual([
+			["__proto__", { freightId: "sha256:inherited" }],
+		]);
+		expect(decision?.resource.id).not.toBe("sha256:inherited");
+	});
+
 	it("refuses an action outside the CdAction vocabulary", async () => {
 		const { c, store, authz } = setup();
 		const result = await authz.authorize(
@@ -428,7 +476,7 @@ describe("one rule per CdAction", () => {
 		expect(rules.map((r) => r.id)).toEqual(
 			CD_ACTIONS.map((a) => `${CD_BASELINE_PACK_ID}/${a}`),
 		);
-		expect(new Set(CD_ACTIONS).size).toBe(31);
+		expect(new Set(CD_ACTIONS).size).toBe(34);
 		for (const action of CD_ACTIONS) {
 			expect(CD_ACTION_SPECS[action].action).toBe(action);
 			const matching = rules.filter((r) =>

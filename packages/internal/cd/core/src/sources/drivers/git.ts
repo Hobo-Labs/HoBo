@@ -1,12 +1,14 @@
-import { create } from "@bufbuild/protobuf";
+import { clone, create } from "@bufbuild/protobuf";
 import type { HttpTransport } from "@hobo/core";
 import {
 	ArtifactKind,
 	ArtifactRefSchema,
 	type DiscoveredArtifactRecord,
+	DiscoveredArtifactRecordSchema,
 	SelectionStrategy,
 	SubscriptionKind,
 	type SubscriptionRecord,
+	SubscriptionRecordSchema,
 } from "../../_generated/cd_pb.js";
 import type {
 	CdContext,
@@ -37,8 +39,14 @@ import {
 	parseLsRefs,
 	pktLine,
 	readPack,
+	type TreeFile,
 	walkTree,
 } from "./git-pack.js";
+import {
+	type GitReleaseDriver,
+	materializeGitRelease,
+	rejectGit,
+} from "./git-release.js";
 import { safeHttpsUrl } from "./http-index.js";
 
 export const GIT_AGENT = "hobo-cd/1";
@@ -149,7 +157,7 @@ function gitError(where: string, error: GitFormatError) {
 
 export function createGitDriver(
 	d: Readonly<{ http: HttpTransport; credentials?: CredentialResolver }>,
-): SubscriptionDriver {
+): GitReleaseDriver {
 	async function open(
 		subscription: SubscriptionRecord,
 		ctx: CdContext,
@@ -231,6 +239,7 @@ export function createGitDriver(
 		wants: readonly string[],
 		withTrees: boolean,
 		ctx: CdContext,
+		blobs = false,
 	): Promise<Outcome<ReadonlyMap<string, GitObject>>> {
 		const where = redactUrl(session.base);
 		if (
@@ -246,11 +255,18 @@ export function createGitDriver(
 		}
 		const body = await post(
 			session,
-			fetchRequest(wants, withTrees ? "blob:none" : "tree:0", session.format),
+			fetchRequest(
+				wants,
+				blobs ? "blob:limit=67108865" : withTrees ? "blob:none" : "tree:0",
+				session.format,
+			),
 			ctx,
 			GIT_MAX_PACK_BYTES,
 		);
 		if (!body.ok) return body;
+		if (ctx.signal?.aborted) return rejectGit("SOURCE_CANCELLED");
+		if (body.value.byteLength > GIT_MAX_PACK_BYTES)
+			return rejectGit("LIMIT_EXCEEDED");
 		try {
 			return {
 				ok: true,
@@ -277,7 +293,170 @@ export function createGitDriver(
 		});
 	}
 
+	const resolveRelease: GitReleaseDriver["resolveRelease"] = async (
+		raw,
+		choice,
+		deps,
+		context,
+	) => {
+		const signal = context.signal
+			? AbortSignal.any([raw.signal, context.signal])
+			: raw.signal;
+		const ctx = { ...context, signal };
+		const subscription = clone(SubscriptionRecordSchema, raw.subscription);
+		const artifact = clone(DiscoveredArtifactRecordSchema, raw.artifact);
+		const input = { source: raw.source, artifact, subscription, signal };
+		const selection = structuredClone(choice);
+		const { commit, version } = artifact;
+		const tag = !subscription.branch;
+		const name = tag ? version : subscription.branch;
+		if (
+			!ctx.tenant ||
+			ctx.tenant !== deps.sources.tenant ||
+			ctx.tenant !== deps.assurance.tenant ||
+			!ctx.principal.id ||
+			subscription.kind !== SubscriptionKind.GIT_REPOSITORY ||
+			artifact.source !== input.source ||
+			artifact.subscription !== subscription.name ||
+			artifact.artifact?.ecosystem !== "git" ||
+			!BRANCH.test(name) ||
+			!safeHttpsUrl(subscription.locator) ||
+			redactUrl(subscription.locator) !== subscription.locator ||
+			!/^[a-f0-9]{40}([a-f0-9]{24})?$/.test(commit) ||
+			artifact.artifact.coordinate !== `${subscription.locator}@${commit}` ||
+			!deps.sources.allowsOrigin(new URL(subscription.locator).origin, input)
+		)
+			return rejectGit("SOURCE_DENIED");
+		const ref = tag ? `refs/tags/${name}` : `refs/heads/${name}`;
+		const authorize = async () => {
+			signal.throwIfAborted();
+			const allowed = await deps.sources.authorize(input, ctx);
+			signal.throwIfAborted();
+			return allowed;
+		};
+		async function cancellable<T>(
+			action: () => Promise<Outcome<T>>,
+		): Promise<Outcome<T>> {
+			signal.throwIfAborted();
+			let stop = () => {};
+			const cancelled = new Promise<Outcome<T>>((resolve) => {
+				stop = () => resolve(rejectGit("SOURCE_CANCELLED"));
+				signal.addEventListener("abort", stop, { once: true });
+			});
+			try {
+				return await Promise.race([action(), cancelled]);
+			} finally {
+				signal.removeEventListener("abort", stop);
+			}
+		}
+		try {
+			if (!(await authorize())) return rejectGit("SOURCE_DENIED");
+			const session = await cancellable(() => open(subscription, ctx));
+			if (!session.ok) return rejectGit("SOURCE_DENIED");
+			const remote = session.value;
+			const readRef = async () => {
+				const listed = await cancellable(() =>
+					post(remote, lsRefsRequest(ref, remote.format), ctx),
+				);
+				signal.throwIfAborted();
+				if (!listed.ok) return;
+				const same = parseLsRefs(listed.value).filter(
+					(row) => row.name === ref,
+				);
+				const first = same[0];
+				if (
+					!first ||
+					same.length !== 1 ||
+					(first.peeled ?? first.oid) !== commit ||
+					first.oid.length !== (remote.format === "sha1" ? 40 : 64)
+				)
+					return;
+				return first.oid;
+			};
+			const original = await readRef();
+			if (!original) return rejectGit("STALE_PLAN");
+			const objects = await cancellable(() =>
+				fetchObjects(remote, [commit], true, ctx),
+			);
+			signal.throwIfAborted();
+			if (!objects.ok) return rejectGit("INTEGRITY_MISMATCH");
+			const object = objects.value.get(commit);
+			if (object?.type !== "commit") return rejectGit("INTEGRITY_MISMATCH");
+			const root = parseCommit(object.data);
+			if (
+				treeDigest(objects.value, root, subscription, remote.format) !==
+				artifact.artifact.digest
+			)
+				return rejectGit("STALE_PLAN");
+			const files = walkTree(objects.value, root.tree, remote.format).filter(
+				(item) =>
+					(!subscription.includePaths.length ||
+						subscription.includePaths.some((prefix) =>
+							under(item.path, prefix),
+						)) &&
+					!subscription.excludePaths.some((prefix) => under(item.path, prefix)),
+			);
+			let remaining = 256 * 1024 * 1024;
+			let fileCount = 0;
+			async function blobs(
+				entries: readonly TreeFile[],
+			): Promise<Outcome<ReadonlyMap<string, Uint8Array>>> {
+				const output = new Map<string, Uint8Array>();
+				fileCount += entries.length;
+				if (fileCount > 1024) return rejectGit("LIMIT_EXCEEDED");
+				for (let index = 0; index < entries.length; index += 64) {
+					if (!(await authorize())) return rejectGit("SOURCE_DENIED");
+					const page = entries.slice(index, index + 64);
+					const fetched = await cancellable(() =>
+						fetchObjects(
+							remote,
+							page.map((entry) => entry.oid),
+							false,
+							ctx,
+							true,
+						),
+					);
+					signal.throwIfAborted();
+					if (!fetched.ok) return rejectGit("INTEGRITY_MISMATCH");
+					for (const entry of page) {
+						const blob = fetched.value.get(entry.oid);
+						if (blob?.type !== "blob") return rejectGit("INTEGRITY_MISMATCH");
+						remaining -= blob.data.byteLength;
+						if (remaining < 0) return rejectGit("LIMIT_EXCEEDED");
+						if (
+							new TextDecoder()
+								.decode(blob.data.subarray(0, 64))
+								.startsWith("version https://git-lfs.github.com/spec/")
+						)
+							return rejectGit("SOURCE_UNSUPPORTED");
+						output.set(entry.path, blob.data);
+					}
+				}
+				return { ok: true, value: output };
+			}
+			const result = await materializeGitRelease(
+				input,
+				selection,
+				deps,
+				ctx,
+				ref,
+				root.tree,
+				files,
+				blobs,
+			);
+			signal.throwIfAborted();
+			if (!result.ok) return result;
+			if (!(await authorize())) return rejectGit("SOURCE_DENIED");
+			if ((await readRef()) !== original) return rejectGit("STALE_PLAN");
+			return result;
+		} catch {
+			return rejectGit(
+				signal.aborted ? "SOURCE_CANCELLED" : "INTEGRITY_MISMATCH",
+			);
+		}
+	};
 	return {
+		resolveRelease,
 		kind: SubscriptionKind.GIT_REPOSITORY,
 		async discover(input, ctx) {
 			const { subscription } = input;

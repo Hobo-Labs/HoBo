@@ -1,13 +1,28 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type {
 	HttpTransport,
 	ResolveRequest,
 	TransportRequest,
 	TransportResponse,
 } from "@hobo/core";
-import { ResolverError } from "@hobo/core";
-import { type JsonValue, parseJsonValue } from "@hobo/core/json";
-import { isJsonObject, isJsonString } from "@hobo/core/json-value";
-import { describe, expect, it } from "vitest";
+import {
+	ResolverError,
+	type ResourceMutationJournal,
+	stableDigest,
+} from "@hobo/core";
+import { isJsonObject, type JsonObject, type JsonValue } from "@hobo/core/json";
+import {
+	type PactDocument,
+	parsePactDocument,
+} from "@hobo/testing-contract-harness";
+import {
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	CLOUDFLARE_CRON_TRIGGERS_PRODUCT_ID,
 	CLOUDFLARE_D1_PRODUCT_ID,
@@ -19,65 +34,110 @@ import {
 	CLOUDFLARE_WORKERS_PRODUCT_ID,
 	cloudflareResolverRegistry,
 	cloudflareResolvers,
+	createCloudflareWorkerVersionAdapter,
 	guardedCloudflareTransport,
 	redactCloudflareText,
+	type WorkerVersionRef,
 } from "../src/index.js";
 
 const ACCOUNT_ID = "acct-1234";
 const CREDENTIAL_REF = "owner://CLOUDFLARE_API_TOKEN";
 const TOKEN = "cf-token-value";
+const REVOKED_TOKEN = "cf-token-revoked";
 
-// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
 /** A 40-character token-shaped string, as Cloudflare echoes them in errors. */
 const LEAKED_TOKEN = "abcdefghij0123456789ABCDEFGHIJ0123456789";
 
-/** One recorded outbound call, so a test can assert what was actually sent. */
+function loadPact(file: string): PactDocument {
+	const path = fileURLToPath(new URL(`../contracts/${file}`, import.meta.url));
+	return parsePactDocument(JSON.parse(readFileSync(path, "utf8")), path);
+}
+
+const RESOLVERS_PACT = loadPact("provider-cloudflare-resolvers.pact.json");
+const VERSIONS_PACT = loadPact("provider-cloudflare-worker-versions.pact.json");
+
+const worlds: PactWorld[] = [];
+afterEach(() => {
+	for (const finished of worlds.splice(0)) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
+});
+
+function pactWorld(
+	lifecycle?: PactLifecycle,
+	pact: PactDocument = RESOLVERS_PACT,
+): PactWorld {
+	const world = pactBackedTransport(pact, lifecycle ? { lifecycle } : {});
+	worlds.push(world);
+	return world;
+}
+
+function count(world: PactWorld, method: string, path: string): number {
+	return world.calls.filter(
+		(call) => call.method === method && call.path === path,
+	).length;
+}
+
+function scenario(answers: Readonly<Record<string, string>>): PactLifecycle {
+	return {
+		initial: "scenario",
+		created: "scenario",
+		creates: [],
+		answers: { scenario: answers },
+		transitions: {},
+	};
+}
+
+function variant(
+	base: PactLifecycle,
+	patch: {
+		readonly initial?: string;
+		readonly answers?: Readonly<
+			Record<string, Readonly<Record<string, string>>>
+		>;
+		readonly transitions?: Readonly<Record<string, string>>;
+	},
+): PactLifecycle {
+	const answers = { ...base.answers };
+	for (const [state, overrides] of Object.entries(patch.answers ?? {}))
+		answers[state] = { ...answers[state], ...overrides };
+	return {
+		...base,
+		initial: patch.initial ?? base.initial,
+		answers,
+		transitions: { ...base.transitions, ...patch.transitions },
+	};
+}
+
 interface RecordedCall {
 	readonly method: string;
 	readonly path: string;
 	readonly search: string;
 	readonly body: string | undefined;
-	readonly headers: Readonly<Record<string, string>>;
 }
 
-interface Fake {
+interface UndocumentedReplies {
 	readonly transport: HttpTransport;
-	readonly calls: readonly RecordedCall[];
-	countOf(method: string, path: string): number;
+	readonly calls: RecordedCall[];
 }
 
-function record(request: TransportRequest): RecordedCall {
-	const url = new URL(request.url);
-	return {
-		method: request.method,
-		path: url.pathname,
-		search: url.search,
-		...(request.body !== undefined
-			? { body: request.body }
-			: { body: undefined }),
-		headers: request.headers,
-	};
-}
-
-/**
- * A fake transport. Never a real network: the handler is the whole provider,
- * which is what lets a test assert "exactly one create call" at all.
- */
-function fakeTransport(
+function undocumentedReplies(
 	handler: (call: RecordedCall) => TransportResponse,
-): Fake {
+): UndocumentedReplies {
 	const calls: RecordedCall[] = [];
 	return {
-		transport: async (request) => {
-			const call = record(request);
+		calls,
+		transport: async (request: TransportRequest) => {
+			const url = new URL(request.url);
+			const call = {
+				method: request.method,
+				path: url.pathname,
+				search: url.search,
+				body: request.body,
+			};
 			calls.push(call);
 			return handler(call);
-		},
-		calls,
-		countOf(method, path) {
-			return calls.filter(
-				(call) => call.method === method && call.path === path,
-			).length;
 		},
 	};
 }
@@ -94,13 +154,11 @@ function ok(result: JsonValue): TransportResponse {
 	return json(200, { success: true, errors: [], messages: [], result });
 }
 
-function missing(): TransportResponse {
-	return json(404, {
-		success: false,
-		errors: [{ code: 10006, message: "not found" }],
-		messages: [],
-		result: null,
-	});
+function replacing(
+	world: PactWorld,
+	replace: (request: TransportRequest) => TransportResponse | undefined,
+): HttpTransport {
+	return async (request) => replace(request) ?? world.transport(request);
 }
 
 function resolveCredential(): Promise<string> {
@@ -187,272 +245,158 @@ const KV_COLLECTION = `/client/v4/accounts/${ACCOUNT_ID}/storage/kv/namespaces`;
 const QUEUES_COLLECTION = `/client/v4/accounts/${ACCOUNT_ID}/queues`;
 const PAGES_COLLECTION = `/client/v4/accounts/${ACCOUNT_ID}/pages/projects`;
 const WORKER_SCRIPT = `/client/v4/accounts/${ACCOUNT_ID}/workers/scripts/app-primary`;
+const ACCOUNT_SUBDOMAIN = `/client/v4/accounts/${ACCOUNT_ID}/workers/subdomain`;
 
-// ---------------------------------------------------------------------------
-// Stateful provider doubles: one per product, so "run it twice" is meaningful.
-// ---------------------------------------------------------------------------
+const R2_BUCKET = `GET ${R2_COLLECTION}/app-primary`;
+const R2_CREATE = `POST ${R2_COLLECTION}`;
+const R2_DELETE = `DELETE ${R2_COLLECTION}/app-primary`;
+const R2_LIFECYCLE: PactLifecycle = {
+	initial: "absent",
+	created: "present",
+	creates: [R2_CREATE],
+	answers: {
+		absent: {
+			[R2_BUCKET]: "r2: get a bucket before it exists",
+			[R2_DELETE]: "r2: delete a bucket that does not exist",
+		},
+		present: {
+			[R2_BUCKET]: "r2: get a bucket",
+			[R2_DELETE]: "r2: delete a bucket",
+		},
+	},
+	transitions: { [R2_CREATE]: "present", [R2_DELETE]: "absent" },
+};
 
-/** Minimal in-memory Cloudflare, keyed by the deterministic resource name. */
-function r2Double(): (call: RecordedCall) => TransportResponse {
-	const buckets = new Map<string, JsonObject>();
-	return (call) => {
-		const name = call.path.slice(`${R2_COLLECTION}/`.length);
-		if (call.method === "GET") {
-			const found = buckets.get(name);
-			return found === undefined ? missing() : ok(found);
-		}
-		if (call.method === "POST") {
-			// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
-			const body = JSON.parse(call.body ?? "{}") as JsonObject;
-			const created = {
-				name: body.name,
-				location: "wnam",
-				storage_class: "Standard",
-			};
-			buckets.set(String(body.name), created);
-			return ok(created);
-		}
-		if (call.method === "DELETE") {
-			if (!buckets.delete(name)) return missing();
-			return ok(null);
-		}
-		throw new Error(`unexpected ${call.method} ${call.path}`);
-	};
-}
+const D1_LOOKUP = `GET ${D1_COLLECTION}?name=app-primary`;
+const D1_CREATE = `POST ${D1_COLLECTION}`;
+const D1_PATCH = `PATCH ${D1_COLLECTION}/uuid-app-primary`;
+const D1_DELETE = `DELETE ${D1_COLLECTION}/uuid-app-primary`;
+const D1_LIFECYCLE: PactLifecycle = {
+	initial: "absent",
+	created: "present",
+	creates: [D1_CREATE],
+	answers: {
+		absent: { [D1_LOOKUP]: "d1: find a database before it exists" },
+		present: { [D1_LOOKUP]: "d1: find a database without read replication" },
+		replicated: {
+			[D1_LOOKUP]: "d1: find a database with automatic read replication",
+		},
+	},
+	transitions: {
+		[D1_CREATE]: "present",
+		[D1_PATCH]: "replicated",
+		[D1_DELETE]: "absent",
+	},
+};
 
-function d1Double(): (call: RecordedCall) => TransportResponse {
-	const databases = new Map<string, JsonObject>();
-	return (call) => {
-		if (call.method === "GET") {
-			const name = new URLSearchParams(call.search).get("name") ?? "";
-			const found = databases.get(name);
-			return ok(found === undefined ? [] : [found]);
-		}
-		if (call.method === "POST") {
-			// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
-			const body = JSON.parse(call.body ?? "{}") as JsonObject;
-			const name = String(body.name);
-			const created = {
-				uuid: `uuid-${name}`,
-				name,
-				read_replication: { mode: "disabled" },
-			};
-			databases.set(name, created);
-			return ok(created);
-		}
-		if (call.method === "PATCH") {
-			const uuid = call.path.slice(`${D1_COLLECTION}/`.length);
-			// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
-			const body = JSON.parse(call.body ?? "{}") as JsonObject;
-			for (const [name, entry] of databases) {
-				if (entry.uuid !== uuid) continue;
-				const updated = {
-					...entry,
-					read_replication: body.read_replication,
-				};
-				databases.set(name, updated);
-				return ok(updated);
-			}
-			return missing();
-		}
-		if (call.method === "DELETE") {
-			const uuid = call.path.slice(`${D1_COLLECTION}/`.length);
-			for (const [name, entry] of databases) {
-				if (entry.uuid === uuid) {
-					databases.delete(name);
-					return ok(null);
-				}
-			}
-			return missing();
-		}
-		throw new Error(`unexpected ${call.method} ${call.path}`);
-	};
-}
+const KV_LIST = `GET ${KV_COLLECTION}?page=1&per_page=100`;
+const KV_CREATE = `POST ${KV_COLLECTION}`;
+const KV_DELETE = `DELETE ${KV_COLLECTION}/ns-app-primary`;
+const KV_LIFECYCLE: PactLifecycle = {
+	initial: "absent",
+	created: "present",
+	creates: [KV_CREATE],
+	answers: {
+		absent: { [KV_LIST]: "kv: list namespaces before one exists" },
+		present: { [KV_LIST]: "kv: list namespaces" },
+	},
+	transitions: { [KV_CREATE]: "present", [KV_DELETE]: "absent" },
+};
 
-function kvDouble(): (call: RecordedCall) => TransportResponse {
-	const namespaces = new Map<string, JsonObject>();
-	return (call) => {
-		if (call.method === "GET") {
-			return ok([...namespaces.values()]);
-		}
-		if (call.method === "POST") {
-			// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
-			const body = JSON.parse(call.body ?? "{}") as JsonObject;
-			const title = String(body.title);
-			const created = { id: `ns-${title}`, title };
-			namespaces.set(title, created);
-			return ok(created);
-		}
-		if (call.method === "DELETE") {
-			const id = call.path.slice(`${KV_COLLECTION}/`.length);
-			for (const [title, entry] of namespaces) {
-				if (entry.id === id) {
-					namespaces.delete(title);
-					return ok(null);
-				}
-			}
-			return missing();
-		}
-		throw new Error(`unexpected ${call.method} ${call.path}`);
-	};
-}
+const QUEUES_LIST = `GET ${QUEUES_COLLECTION}?page=1&per_page=100`;
+const QUEUES_CREATE = `POST ${QUEUES_COLLECTION}`;
+const QUEUES_UPDATE = `PUT ${QUEUES_COLLECTION}/q-app-primary`;
+const QUEUES_DELETE = `DELETE ${QUEUES_COLLECTION}/q-app-primary`;
+const QUEUES_LIFECYCLE: PactLifecycle = {
+	initial: "absent",
+	created: "present",
+	creates: [QUEUES_CREATE],
+	answers: {
+		absent: { [QUEUES_LIST]: "queues: list queues before one exists" },
+		present: { [QUEUES_LIST]: "queues: list queues" },
+		delayed: { [QUEUES_LIST]: "queues: list queues after a delivery delay" },
+	},
+	transitions: {
+		[QUEUES_CREATE]: "present",
+		[QUEUES_UPDATE]: "delayed",
+		[QUEUES_DELETE]: "absent",
+	},
+};
 
-function queuesDouble(): (call: RecordedCall) => TransportResponse {
-	const queues = new Map<string, JsonObject>();
-	return (call) => {
-		if (call.method === "GET") return ok([...queues.values()]);
-		if (call.method === "POST") {
-			// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
-			const body = JSON.parse(call.body ?? "{}") as JsonObject;
-			const name = String(body.queue_name);
-			const created = {
-				queue_id: `q-${name}`,
-				queue_name: name,
-				settings: body.settings ?? {},
-			};
-			queues.set(name, created);
-			return ok(created);
-		}
-		if (call.method === "PUT") {
-			const id = call.path.slice(`${QUEUES_COLLECTION}/`.length);
-			// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
-			const body = JSON.parse(call.body ?? "{}") as JsonObject;
-			for (const [name, entry] of queues) {
-				if (entry.queue_id !== id) continue;
-				const updated = { ...entry, settings: body.settings };
-				queues.set(name, updated);
-				return ok(updated);
-			}
-			return missing();
-		}
-		if (call.method === "DELETE") {
-			const id = call.path.slice(`${QUEUES_COLLECTION}/`.length);
-			for (const [name, entry] of queues) {
-				if (entry.queue_id === id) {
-					queues.delete(name);
-					return ok(null);
-				}
-			}
-			return missing();
-		}
-		throw new Error(`unexpected ${call.method} ${call.path}`);
-	};
-}
+const PAGES_PROJECT = `GET ${PAGES_COLLECTION}/app-primary`;
+const PAGES_CREATE = `POST ${PAGES_COLLECTION}`;
+const PAGES_PATCH = `PATCH ${PAGES_COLLECTION}/app-primary`;
+const PAGES_DELETE = `DELETE ${PAGES_COLLECTION}/app-primary`;
+const PAGES_LIFECYCLE: PactLifecycle = {
+	initial: "absent",
+	created: "present",
+	creates: [PAGES_CREATE],
+	answers: {
+		absent: {
+			[PAGES_PROJECT]: "pages: get a project before it exists",
+			[PAGES_DELETE]: "pages: delete a project that does not exist",
+		},
+		present: {
+			[PAGES_PROJECT]: "pages: get a project",
+			[PAGES_DELETE]: "pages: delete a project",
+		},
+		release: {
+			[PAGES_PROJECT]: "pages: get a project releasing from release",
+			[PAGES_DELETE]: "pages: delete a project",
+		},
+	},
+	transitions: {
+		[PAGES_CREATE]: "present",
+		[PAGES_PATCH]: "release",
+		[PAGES_DELETE]: "absent",
+	},
+};
 
-function pagesDouble(): (call: RecordedCall) => TransportResponse {
-	const projects = new Map<string, JsonObject>();
-	return (call) => {
-		const name = call.path.slice(`${PAGES_COLLECTION}/`.length);
-		if (call.method === "GET") {
-			const found = projects.get(name);
-			return found === undefined ? missing() : ok(found);
-		}
-		if (call.method === "POST") {
-			// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
-			const body = JSON.parse(call.body ?? "{}") as JsonObject;
-			const created = {
-				name: body.name,
-				production_branch: body.production_branch ?? "main",
-				subdomain: `${String(body.name)}.pages.dev`,
-			};
-			projects.set(String(body.name), created);
-			return ok(created);
-		}
-		if (call.method === "PATCH") {
-			// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
-			const body = JSON.parse(call.body ?? "{}") as JsonObject;
-			const existing = projects.get(name);
-			if (existing === undefined) return missing();
-			const updated = {
-				...existing,
-				production_branch: body.production_branch,
-			};
-			projects.set(name, updated);
-			return ok(updated);
-		}
-		if (call.method === "DELETE") {
-			if (!projects.delete(name)) return missing();
-			return ok(null);
-		}
-		throw new Error(`unexpected ${call.method} ${call.path}`);
-	};
-}
-
-function workersDouble(): (call: RecordedCall) => TransportResponse {
-	const scripts = new Map<
-		string,
-		{ source: string; settings: JsonObject; enabled: boolean }
-	>();
-	return (call) => {
-		if (call.path === `/client/v4/accounts/${ACCOUNT_ID}/workers/subdomain`)
-			return ok({ subdomain: "account-owned" });
-		const match =
-				/\/workers\/scripts\/([^/]+)(?:\/(settings|subdomain))?$/u.exec(
-					call.path,
-				),
-			name = match?.[1] ?? "",
-			suffix = match?.[2],
-			found = scripts.get(name);
-		if (call.method === "GET") {
-			if (!found) return missing();
-			if (suffix === "settings") return ok(found.settings);
-			if (suffix === "subdomain")
-				return ok({ enabled: found.enabled, previews_enabled: false });
-			return {
-				status: 200,
-				headers: {
-					"content-type": "multipart/form-data; boundary=native-observed",
-				},
-				body: `--native-observed\r\nContent-Disposition: form-data; name="worker.js"\r\n\r\n${found.source}\r\n--native-observed--\r\n`,
-			};
-		}
-		if (call.method === "PUT") {
-			const body = call.body ?? "",
-				metadata = body.split("\r\n\r\n")[1]?.split("\r\n--")[0],
-				source = body
-					.split("Content-Type: application/javascript+module\r\n\r\n")[1]
-					?.split("\r\n--")[0];
-			if (!metadata || source === undefined)
-				throw new Error("invalid worker upload fixture");
-			// SAFETY: the worker double parses the JSON metadata section emitted by the shipped multipart composer.
-			const settings = JSON.parse(metadata) as JsonObject;
-			scripts.set(name, {
-				source,
-				settings: {
-					compatibility_date: settings.compatibility_date ?? "2026-01-01",
-					compatibility_flags: settings.compatibility_flags ?? [],
-					placement: settings.placement ?? { mode: "off" },
-					bindings: settings.bindings ?? [],
-				},
-				enabled: found?.enabled ?? false,
-			});
-			return ok({ id: name, etag: "native-etag" });
-		}
-		if (call.method === "POST" && suffix === "subdomain" && found) {
-			const body = JSON.parse(call.body ?? "{}");
-			found.enabled = body.enabled === true;
-			return ok({ enabled: found.enabled, previews_enabled: false });
-		}
-		if (call.method === "DELETE") {
-			if (!scripts.delete(name)) return missing();
-			return ok(null);
-		}
-		throw new Error(`unexpected ${call.method} ${call.path}`);
-	};
-}
+const WORKER_SETTINGS = `GET ${WORKER_SCRIPT}/settings`;
+const WORKER_UPLOAD = `PUT ${WORKER_SCRIPT}`;
+const WORKER_CONTENT = `GET ${WORKER_SCRIPT}`;
+const WORKER_SUBDOMAIN = `GET ${WORKER_SCRIPT}/subdomain`;
+const WORKER_EXPOSE = `POST ${WORKER_SCRIPT}/subdomain`;
+const WORKER_DELETE = `DELETE ${WORKER_SCRIPT}`;
+const deployedWorker = {
+	[WORKER_SETTINGS]: "workers: get settings",
+	[WORKER_CONTENT]: "workers: download module content",
+	[WORKER_DELETE]: "workers: delete a script",
+};
+const WORKERS_LIFECYCLE: PactLifecycle = {
+	initial: "absent",
+	created: "present",
+	creates: [WORKER_UPLOAD],
+	identity: "client-supplied",
+	answers: {
+		absent: {
+			[WORKER_SETTINGS]: "workers: get settings before the script exists",
+			[WORKER_CONTENT]: "workers: download content before the script exists",
+			[WORKER_DELETE]: "workers: delete a script that does not exist",
+		},
+		present: {
+			...deployedWorker,
+			[WORKER_SUBDOMAIN]: "workers: get the script subdomain while private",
+		},
+		public: {
+			...deployedWorker,
+			[WORKER_SUBDOMAIN]: "workers: get the script subdomain while public",
+		},
+	},
+	transitions: {
+		[WORKER_UPLOAD]: "present",
+		[WORKER_EXPOSE]: "public",
+		[WORKER_DELETE]: "absent",
+	},
+};
 
 const WORKER_SOURCE = "export default { fetch: () => new Response('hi') };";
 
-/**
- * Per-product harness: the double, the desired bag that makes a create
- * meaningful, and where a create lands, so one table drives the shared laws.
- */
 const HARNESSES = [
 	{
 		name: "r2",
 		productId: CLOUDFLARE_R2_PRODUCT_ID,
-		double: r2Double,
-		// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
+		lifecycle: R2_LIFECYCLE,
 		desired: {},
 		createMethod: "POST",
 		createPath: R2_COLLECTION,
@@ -461,8 +405,7 @@ const HARNESSES = [
 	{
 		name: "d1",
 		productId: CLOUDFLARE_D1_PRODUCT_ID,
-		double: d1Double,
-		// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
+		lifecycle: D1_LIFECYCLE,
 		desired: {},
 		createMethod: "POST",
 		createPath: D1_COLLECTION,
@@ -471,8 +414,7 @@ const HARNESSES = [
 	{
 		name: "kv",
 		productId: CLOUDFLARE_KV_PRODUCT_ID,
-		double: kvDouble,
-		// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
+		lifecycle: KV_LIFECYCLE,
 		desired: {},
 		createMethod: "POST",
 		createPath: KV_COLLECTION,
@@ -481,8 +423,7 @@ const HARNESSES = [
 	{
 		name: "queues",
 		productId: CLOUDFLARE_QUEUES_PRODUCT_ID,
-		double: queuesDouble,
-		// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
+		lifecycle: QUEUES_LIFECYCLE,
 		desired: {},
 		createMethod: "POST",
 		createPath: QUEUES_COLLECTION,
@@ -491,8 +432,7 @@ const HARNESSES = [
 	{
 		name: "pages",
 		productId: CLOUDFLARE_PAGES_PRODUCT_ID,
-		double: pagesDouble,
-		// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
+		lifecycle: PAGES_LIFECYCLE,
 		desired: {},
 		createMethod: "POST",
 		createPath: PAGES_COLLECTION,
@@ -501,8 +441,7 @@ const HARNESSES = [
 	{
 		name: "workers",
 		productId: CLOUDFLARE_WORKERS_PRODUCT_ID,
-		double: workersDouble,
-		// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
+		lifecycle: WORKERS_LIFECYCLE,
 		desired: { script: WORKER_SOURCE } as Readonly<JsonObject>,
 		createMethod: "PUT",
 		createPath: WORKER_SCRIPT,
@@ -519,7 +458,6 @@ describe("cloudflare resolver registry", () => {
 		).toEqual([...CLOUDFLARE_RESOLVED_PRODUCT_IDS]);
 	});
 
-	// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
 	it("reports cloudflare as the provider for every resolver", () => {
 		for (const resolver of resolvers().list()) {
 			expect(resolver.providerId).toBe("cloudflare");
@@ -531,110 +469,114 @@ describe("cloudflare resolver registry", () => {
 	});
 
 	it("refuses a resolver handed another product's request", async () => {
-		const fake = fakeTransport(() => ok({}));
+		const world = pactWorld();
 		const resolver = resolverFor(CLOUDFLARE_R2_PRODUCT_ID);
 		const foreign = request(CLOUDFLARE_D1_PRODUCT_ID);
 		expect(
-			await refusalCode(() => resolver.reconcile(foreign, fake.transport)),
+			await refusalCode(() => resolver.reconcile(foreign, world.transport)),
 		).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
-		expect(fake.calls).toHaveLength(0);
+		expect(world.calls).toHaveLength(0);
 	});
 });
 
 describe.each(HARNESSES)(
-	"$name resolver reconciles convergently",
-	({ productId, double, desired, createMethod, createPath, physicalId }) => {
+	"$name resolver reconciles convergently against the hand-authored pact",
+	({ productId, lifecycle, desired, createMethod, createPath, physicalId }) => {
 		it("creates the resource when the provider does not have it", async () => {
-			const fake = fakeTransport(double());
+			const world = pactWorld(lifecycle);
 			const outcome = await resolverFor(productId).reconcile(
 				request(productId, { desired }),
-				fake.transport,
+				world.transport,
 			);
 			expect(outcome.action).toBe("create");
 			expect(outcome.physicalId).toBe(physicalId);
 			expect(outcome.contract).toBe("hobo.resource-resolver/v1");
-			expect(fake.countOf(createMethod, createPath)).toBe(1);
+			expect(count(world, createMethod, createPath)).toBe(1);
 		});
 
 		it("reconciles twice into one resource with the same physical id", async () => {
-			const fake = fakeTransport(double());
+			const world = pactWorld(lifecycle);
 			const resolver = resolverFor(productId);
 			const first = await resolver.reconcile(
 				request(productId, { desired }),
-				fake.transport,
+				world.transport,
 			);
 			const second = await resolver.reconcile(
 				request(productId, { desired }),
-				fake.transport,
+				world.transport,
 			);
 			expect(second.physicalId).toBe(first.physicalId);
 			expect(second.action).not.toBe("create");
-			// Workers share one endpoint for create and update, so the count is
-			// asserted per product below; every other product must not create twice.
-			if (createMethod === "POST") {
-				expect(fake.countOf(createMethod, createPath)).toBe(1);
-			}
+			expect(count(world, createMethod, createPath)).toBe(1);
 		});
 
 		it("reads back nothing before the resource exists", async () => {
-			const fake = fakeTransport(double());
+			const world = pactWorld(lifecycle);
 			const resolver = resolverFor(productId);
 			expect(resolver.read).toBeTypeOf("function");
 			expect(
-				await resolver.read?.(request(productId, { desired }), fake.transport),
+				await resolver.read?.(request(productId, { desired }), world.transport),
 			).toBeUndefined();
 		});
 
 		it("reads back the resource once it exists", async () => {
-			const fake = fakeTransport(double());
+			const world = pactWorld(lifecycle);
 			const resolver = resolverFor(productId);
-			await resolver.reconcile(request(productId, { desired }), fake.transport);
+			await resolver.reconcile(
+				request(productId, { desired }),
+				world.transport,
+			);
 			const found = await resolver.read?.(
 				request(productId, { desired }),
-				fake.transport,
+				world.transport,
 			);
 			expect(found?.physicalId).toBe(physicalId);
 		});
 
 		it("adopts an existing resource the request did not name, and noops one it did", async () => {
-			const fake = fakeTransport(double());
+			const world = pactWorld(lifecycle);
 			const resolver = resolverFor(productId);
-			await resolver.reconcile(request(productId, { desired }), fake.transport);
+			await resolver.reconcile(
+				request(productId, { desired }),
+				world.transport,
+			);
 			const adopted = await resolver.reconcile(
 				request(productId, { desired }),
-				fake.transport,
+				world.transport,
 			);
 			const known = await resolver.reconcile(
 				request(productId, { desired, physicalId }),
-				fake.transport,
+				world.transport,
 			);
-			// Native source readback makes an unchanged Worker an adoption/noop too.
-			const expected = "adopt";
-			expect(adopted.action).toBe(expected);
+			expect(adopted.action).toBe("adopt");
 			expect(known.action).toBe("noop");
 		});
 
 		it("deletes the resource, and deleting a missing one succeeds", async () => {
-			const fake = fakeTransport(double());
+			const world = pactWorld(lifecycle);
 			const resolver = resolverFor(productId);
-			await resolver.reconcile(request(productId, { desired }), fake.transport);
+			await resolver.reconcile(
+				request(productId, { desired }),
+				world.transport,
+			);
 			await expect(
-				resolver.delete(request(productId, { desired }), fake.transport),
+				resolver.delete(request(productId, { desired }), world.transport),
 			).resolves.toBeUndefined();
 			await expect(
-				resolver.delete(request(productId, { desired }), fake.transport),
+				resolver.delete(request(productId, { desired }), world.transport),
 			).resolves.toBeUndefined();
 			expect(
-				await resolver.read?.(request(productId, { desired }), fake.transport),
+				await resolver.read?.(request(productId, { desired }), world.transport),
 			).toBeUndefined();
+			expect(world.state()).toBe("absent");
 		});
 
 		it("deleting a resource that never existed succeeds", async () => {
-			const fake = fakeTransport(double());
+			const world = pactWorld(lifecycle);
 			await expect(
 				resolverFor(productId).delete(
 					request(productId, { desired }),
-					fake.transport,
+					world.transport,
 				),
 			).resolves.toBeUndefined();
 		});
@@ -643,81 +585,87 @@ describe.each(HARNESSES)(
 
 describe("mutable deltas are applied, immutable drift is only reported", () => {
 	it("d1 patches read replication when the observed mode differs", async () => {
-		const fake = fakeTransport(d1Double());
+		const world = pactWorld(D1_LIFECYCLE);
 		const resolver = resolverFor(CLOUDFLARE_D1_PRODUCT_ID);
-		await resolver.reconcile(request(CLOUDFLARE_D1_PRODUCT_ID), fake.transport);
+		await resolver.reconcile(
+			request(CLOUDFLARE_D1_PRODUCT_ID),
+			world.transport,
+		);
 		const updated = await resolver.reconcile(
 			request(CLOUDFLARE_D1_PRODUCT_ID, {
 				desired: { readReplication: true },
 			}),
-			fake.transport,
+			world.transport,
 		);
 		expect(updated.action).toBe("update");
 		expect(updated.diagnostics).toContain("read replication set to auto");
-		expect(fake.countOf("PATCH", `${D1_COLLECTION}/uuid-app-primary`)).toBe(1);
+		expect(count(world, "PATCH", `${D1_COLLECTION}/uuid-app-primary`)).toBe(1);
 	});
 
 	it("d1 stops patching once the mode matches", async () => {
-		const fake = fakeTransport(d1Double());
+		const world = pactWorld(D1_LIFECYCLE);
 		const resolver = resolverFor(CLOUDFLARE_D1_PRODUCT_ID);
 		const desired = { readReplication: true };
 		await resolver.reconcile(
 			request(CLOUDFLARE_D1_PRODUCT_ID, { desired }),
-			fake.transport,
+			world.transport,
 		);
 		const second = await resolver.reconcile(
 			request(CLOUDFLARE_D1_PRODUCT_ID, { desired }),
-			fake.transport,
+			world.transport,
 		);
 		expect(second.action).toBe("adopt");
-		expect(fake.countOf("PATCH", `${D1_COLLECTION}/uuid-app-primary`)).toBe(1);
+		expect(count(world, "PATCH", `${D1_COLLECTION}/uuid-app-primary`)).toBe(1);
 	});
 
 	it("pages patches the production branch when it drifts", async () => {
-		const fake = fakeTransport(pagesDouble());
+		const world = pactWorld(PAGES_LIFECYCLE);
 		const resolver = resolverFor(CLOUDFLARE_PAGES_PRODUCT_ID);
 		await resolver.reconcile(
 			request(CLOUDFLARE_PAGES_PRODUCT_ID),
-			fake.transport,
+			world.transport,
 		);
 		const updated = await resolver.reconcile(
 			request(CLOUDFLARE_PAGES_PRODUCT_ID, {
 				desired: { productionBranch: "release" },
 			}),
-			fake.transport,
+			world.transport,
 		);
 		expect(updated.action).toBe("update");
 		expect(updated.outputs.productionBranch).toBe("release");
 	});
 
 	it("queues updates queue-scoped settings and reports consumer-scoped ones", async () => {
-		const fake = fakeTransport(queuesDouble());
+		const world = pactWorld(QUEUES_LIFECYCLE);
 		const resolver = resolverFor(CLOUDFLARE_QUEUES_PRODUCT_ID);
 		await resolver.reconcile(
 			request(CLOUDFLARE_QUEUES_PRODUCT_ID),
-			fake.transport,
+			world.transport,
 		);
 		const updated = await resolver.reconcile(
 			request(CLOUDFLARE_QUEUES_PRODUCT_ID, {
 				desired: { deliveryDelaySeconds: 30, maxRetries: 3 },
 			}),
-			fake.transport,
+			world.transport,
 		);
 		expect(updated.action).toBe("update");
-		expect(fake.countOf("PUT", `${QUEUES_COLLECTION}/q-app-primary`)).toBe(1);
+		expect(count(world, "PUT", `${QUEUES_COLLECTION}/q-app-primary`)).toBe(1);
 		expect(updated.diagnostics.join(" ")).toMatch(/maxRetries/u);
 		expect(updated.diagnostics.join(" ")).toMatch(/consumer settings/u);
 	});
 
 	it("r2 reports a location drift rather than replacing the bucket", async () => {
-		const fake = fakeTransport(r2Double());
+		const world = pactWorld(R2_LIFECYCLE);
 		const resolver = resolverFor(CLOUDFLARE_R2_PRODUCT_ID);
-		await resolver.reconcile(request(CLOUDFLARE_R2_PRODUCT_ID), fake.transport);
+		await resolver.reconcile(
+			request(CLOUDFLARE_R2_PRODUCT_ID),
+			world.transport,
+		);
 		const second = await resolver.reconcile(
 			request(CLOUDFLARE_R2_PRODUCT_ID, {
 				desired: { locationHint: "eeur" },
 			}),
-			fake.transport,
+			world.transport,
 		);
 		expect(second.action).not.toBe("replace");
 		expect(second.diagnostics.join(" ")).toMatch(/immutable/u);
@@ -730,64 +678,75 @@ describe("mutable deltas are applied, immutable drift is only reported", () => {
 	 * operators to ignore diagnostics.
 	 */
 	it("r2 does not report drift when the location differs only by case", async () => {
-		const fake = fakeTransport(r2Double());
+		const world = pactWorld(R2_LIFECYCLE);
 		const resolver = resolverFor(CLOUDFLARE_R2_PRODUCT_ID);
-		await resolver.reconcile(
+		const created = await resolver.reconcile(
 			request(CLOUDFLARE_R2_PRODUCT_ID, { desired: { locationHint: "wnam" } }),
-			fake.transport,
+			world.transport,
 		);
 		const second = await resolver.reconcile(
 			request(CLOUDFLARE_R2_PRODUCT_ID, { desired: { locationHint: "WNAM" } }),
-			fake.transport,
+			world.transport,
 		);
+		expect(created.diagnostics.join(" ")).not.toMatch(/immutable/u);
 		expect(second.diagnostics.join(" ")).not.toMatch(/immutable/u);
 	});
 
 	it("kv reports that ttlSeconds is a per-write setting", async () => {
-		const fake = fakeTransport(kvDouble());
+		const world = pactWorld(KV_LIFECYCLE);
 		const created = await resolverFor(CLOUDFLARE_KV_PRODUCT_ID).reconcile(
 			request(CLOUDFLARE_KV_PRODUCT_ID, { desired: { ttlSeconds: 60 } }),
-			fake.transport,
+			world.transport,
 		);
 		expect(created.diagnostics.join(" ")).toMatch(/per write/u);
 	});
 
-	// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
 	it("r2 sends the jurisdiction as a header on every call", async () => {
-		const fake = fakeTransport(r2Double());
-		await resolverFor(CLOUDFLARE_R2_PRODUCT_ID).reconcile(
-			request(CLOUDFLARE_R2_PRODUCT_ID, { desired: { jurisdiction: "eu" } }),
-			fake.transport,
+		const world = pactWorld(
+			variant(R2_LIFECYCLE, {
+				answers: {
+					absent: { [R2_BUCKET]: "r2: get an EU bucket before it exists" },
+				},
+			}),
 		);
-		for (const call of fake.calls) {
-			expect(call.headers["cf-r2-jurisdiction"]).toBe("eu");
+		const created = await resolverFor(CLOUDFLARE_R2_PRODUCT_ID).reconcile(
+			request(CLOUDFLARE_R2_PRODUCT_ID, { desired: { jurisdiction: "eu" } }),
+			world.transport,
+		);
+		expect(created.action).toBe("create");
+		expect(world.calls).toHaveLength(2);
+		for (const call of world.calls) {
+			expect(call.headers?.["cf-r2-jurisdiction"]).toBe("eu");
 		}
 	});
 
 	it("workers upload a multipart body carrying the module source", async () => {
-		const fake = fakeTransport(workersDouble());
+		const world = pactWorld(WORKERS_LIFECYCLE);
 		await resolverFor(CLOUDFLARE_WORKERS_PRODUCT_ID).reconcile(
 			request(CLOUDFLARE_WORKERS_PRODUCT_ID, {
 				desired: { script: WORKER_SOURCE, compatibilityDate: "2026-01-01" },
 			}),
-			fake.transport,
+			world.transport,
 		);
-		const upload = fake.calls.find((call) => call.method === "PUT");
-		expect(upload?.headers["content-type"]).toMatch(/^multipart\/form-data; /u);
+		const upload = world.calls.find((call) => call.method === "PUT");
+		expect(upload?.headers?.["content-type"]).toMatch(
+			/^multipart\/form-data; /u,
+		);
 		expect(upload?.body).toContain(WORKER_SOURCE);
 		expect(upload?.body).toContain('"compatibility_date":"2026-01-01"');
 	});
 
 	it("workers refuse to create a script with no source", async () => {
-		const fake = fakeTransport(workersDouble());
+		const world = pactWorld(WORKERS_LIFECYCLE);
 		expect(
 			await refusalCode(() =>
 				resolverFor(CLOUDFLARE_WORKERS_PRODUCT_ID).reconcile(
 					request(CLOUDFLARE_WORKERS_PRODUCT_ID),
-					fake.transport,
+					world.transport,
 				),
 			),
 		).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
+		expect(count(world, "PUT", WORKER_SCRIPT)).toBe(0);
 	});
 });
 
@@ -807,20 +766,20 @@ describe("credentials are locators, and a missing one is a refusal", () => {
 		],
 		["env:TOKEN", "RESOLVER_CREDENTIAL_NOT_A_REF", "a locator needs scheme://"],
 	])("refuses credentialRef %j with %s", async (ref, code) => {
-		const fake = fakeTransport(() => ok({}));
+		const world = pactWorld(R2_LIFECYCLE);
 		expect(
 			await refusalCode(() =>
 				resolverFor(CLOUDFLARE_R2_PRODUCT_ID).reconcile(
 					request(CLOUDFLARE_R2_PRODUCT_ID, { credentialRef: ref }),
-					fake.transport,
+					world.transport,
 				),
 			),
 		).toBe(code);
-		expect(fake.calls).toHaveLength(0);
+		expect(world.calls).toHaveLength(0);
 	});
 
 	it("refuses when the host resolver returns nothing", async () => {
-		const fake = fakeTransport(() => ok({}));
+		const world = pactWorld(R2_LIFECYCLE);
 		const registry = resolvers({
 			resolveCredential: async () => Promise.resolve(""),
 		});
@@ -828,60 +787,56 @@ describe("credentials are locators, and a missing one is a refusal", () => {
 			await refusalCode(() =>
 				registry
 					.get(CLOUDFLARE_R2_PRODUCT_ID)
-					?.reconcile(request(CLOUDFLARE_R2_PRODUCT_ID), fake.transport),
+					?.reconcile(request(CLOUDFLARE_R2_PRODUCT_ID), world.transport),
 			),
 		).toBe("RESOLVER_CREDENTIAL_MISSING");
-		expect(fake.calls).toHaveLength(0);
+		expect(world.calls).toHaveLength(0);
 	});
 
 	it("refuses when the host resolver throws, with remediation", async () => {
-		const fake = fakeTransport(() => ok({}));
+		const world = pactWorld(R2_LIFECYCLE);
 		const registry = resolvers({
 			resolveCredential: () => Promise.reject(new Error("vault sealed")),
 		});
 		const resolver = registry.get(CLOUDFLARE_R2_PRODUCT_ID);
 		expect(resolver).toBeDefined();
 		const message = await refusalMessage(async () =>
-			resolver?.reconcile(request(CLOUDFLARE_R2_PRODUCT_ID), fake.transport),
+			resolver?.reconcile(request(CLOUDFLARE_R2_PRODUCT_ID), world.transport),
 		);
 		expect(message).toMatch(/Register the reference/u);
 		expect(message).toMatch(/vault sealed/u);
-		expect(fake.calls).toHaveLength(0);
+		expect(world.calls).toHaveLength(0);
 	});
 
-	// SAFETY: fixture/test or I/O boundary value is the named domain type after this assertion.
 	it("sends the resolved material as a bearer token and never the ref", async () => {
-		const fake = fakeTransport(r2Double());
+		const world = pactWorld(R2_LIFECYCLE);
 		await resolverFor(CLOUDFLARE_R2_PRODUCT_ID).reconcile(
 			request(CLOUDFLARE_R2_PRODUCT_ID),
-			fake.transport,
+			world.transport,
 		);
-		const first = fake.calls[0];
-		expect(first?.headers.authorization).toBe(`Bearer ${TOKEN}`);
+		expect(world.calls[0]?.headers?.authorization).toBe(`Bearer ${TOKEN}`);
+		expect(JSON.stringify(world.calls)).not.toContain(CREDENTIAL_REF);
 	});
 });
 
 describe("provider responses cross a parse boundary", () => {
 	it("maps a non-success envelope to RESOLVER_PROVIDER_REJECTED", async () => {
-		const fake = fakeTransport(() =>
-			json(403, {
-				success: false,
-				errors: [{ code: 10000, message: "Authentication error" }],
-				result: null,
-			}),
-		);
+		const world = pactWorld();
+		const registry = resolvers({
+			resolveCredential: () => Promise.resolve(REVOKED_TOKEN),
+		});
 		expect(
-			await refusalCode(() =>
-				resolverFor(CLOUDFLARE_R2_PRODUCT_ID).reconcile(
-					request(CLOUDFLARE_R2_PRODUCT_ID),
-					fake.transport,
-				),
-			),
+			await refusalCode(async () => {
+				await registry
+					.get(CLOUDFLARE_R2_PRODUCT_ID)
+					?.reconcile(request(CLOUDFLARE_R2_PRODUCT_ID), world.transport);
+			}),
 		).toBe("RESOLVER_PROVIDER_REJECTED");
+		expect(world.calls.map((call) => call.method)).toEqual(["GET"]);
 	});
 
 	it("redacts token-shaped text out of the provider's error message", async () => {
-		const fake = fakeTransport(() =>
+		const fake = undocumentedReplies(() =>
 			json(403, {
 				success: false,
 				errors: [{ code: 10000, message: `Invalid token ${LEAKED_TOKEN}` }],
@@ -900,7 +855,7 @@ describe("provider responses cross a parse boundary", () => {
 	});
 
 	it("maps a non-JSON body to RESOLVER_OUTPUT_UNPARSEABLE", async () => {
-		const fake = fakeTransport(() => ({
+		const fake = undocumentedReplies(() => ({
 			status: 200,
 			headers: {},
 			body: "<html>maintenance</html>",
@@ -916,7 +871,9 @@ describe("provider responses cross a parse boundary", () => {
 	});
 
 	it("maps a JSON body that is not the v4 envelope to RESOLVER_OUTPUT_UNPARSEABLE", async () => {
-		const fake = fakeTransport(() => json(200, { result: { name: "x" } }));
+		const fake = undocumentedReplies(() =>
+			json(200, { result: { name: "x" } }),
+		);
 		expect(
 			await refusalCode(() =>
 				resolverFor(CLOUDFLARE_R2_PRODUCT_ID).reconcile(
@@ -928,31 +885,33 @@ describe("provider responses cross a parse boundary", () => {
 	});
 
 	it("maps a successful envelope with an unusable result to RESOLVER_OUTPUT_UNPARSEABLE", async () => {
-		const fake = fakeTransport((call) =>
-			call.method === "GET" ? missing() : ok("not-an-object"),
-		);
+		const world = pactWorld(R2_LIFECYCLE);
 		expect(
 			await refusalCode(() =>
 				resolverFor(CLOUDFLARE_R2_PRODUCT_ID).reconcile(
 					request(CLOUDFLARE_R2_PRODUCT_ID),
-					fake.transport,
+					replacing(world, (call) =>
+						call.method === "POST" ? ok("not-an-object") : undefined,
+					),
 				),
 			),
 		).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
+		expect(world.calls.map((call) => call.method)).toEqual(["GET"]);
 	});
 
 	it("refuses a D1 record with no uuid rather than inventing an id", async () => {
-		const fake = fakeTransport((call) =>
-			call.method === "GET" ? ok([]) : ok({ name: "app-primary" }),
-		);
+		const world = pactWorld(D1_LIFECYCLE);
 		expect(
 			await refusalCode(() =>
 				resolverFor(CLOUDFLARE_D1_PRODUCT_ID).reconcile(
 					request(CLOUDFLARE_D1_PRODUCT_ID),
-					fake.transport,
+					replacing(world, (call) =>
+						call.method === "POST" ? ok({ name: "app-primary" }) : undefined,
+					),
 				),
 			),
 		).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
+		expect(world.calls.map((call) => call.method)).toEqual(["GET"]);
 	});
 
 	it("redacts long token-shaped runs but leaves ordinary prose alone", () => {
@@ -963,42 +922,60 @@ describe("provider responses cross a parse boundary", () => {
 			"bucket name is invalid",
 		);
 	});
+
+	it("reports a request the pact does not record as a fidelity violation", async () => {
+		const world = pactBackedTransport(RESOLVERS_PACT, {
+			lifecycle: R2_LIFECYCLE,
+		});
+		await resolverFor(CLOUDFLARE_R2_PRODUCT_ID)
+			.reconcile(
+				request(CLOUDFLARE_R2_PRODUCT_ID, {
+					logicalId: "unrecorded-bucket",
+				}),
+				world.transport,
+			)
+			.catch(() => undefined);
+		expect(world.countUnmatched()).toBe(1);
+		expect(world.fidelityViolations()).toEqual([
+			expect.objectContaining({ kind: "unmatched-path", method: "GET" }),
+			expect.objectContaining({ kind: "body-mismatch", method: "POST" }),
+		]);
+		const wrongBody = pactBackedTransport(RESOLVERS_PACT, {
+			lifecycle: KV_LIFECYCLE,
+		});
+		await resolverFor(CLOUDFLARE_KV_PRODUCT_ID)
+			.reconcile(
+				request(CLOUDFLARE_KV_PRODUCT_ID, { desired: { name: "other-ns" } }),
+				wrongBody.transport,
+			)
+			.catch(() => undefined);
+		expect(wrongBody.fidelityViolations()).toEqual([
+			expect.objectContaining({ kind: "body-mismatch", method: "POST" }),
+		]);
+	});
 });
 
 describe("paged lookups find a resource that is not on the first page", () => {
 	it("keeps reading KV pages until the provider says it is done", async () => {
-		const filler = Array.from({ length: 100 }, (_, index) => ({
-			id: `ns-filler-${index}`,
-			title: `filler-${index}`,
-		}));
-		const fake = fakeTransport((call) => {
-			if (call.method !== "GET") throw new Error("unexpected write");
-			const page = new URLSearchParams(call.search).get("page");
-			return json(200, {
-				success: true,
-				errors: [],
-				result:
-					page === "1"
-						? filler
-						: [{ id: "ns-app-primary", title: "app-primary" }],
-				result_info: { page: Number(page), per_page: 100, total_pages: 2 },
-			});
-		});
+		const world = pactWorld(
+			scenario({ [KV_LIST]: "kv: list namespaces page 1 of 2" }),
+		);
 		const found = await resolverFor(CLOUDFLARE_KV_PRODUCT_ID).read?.(
 			request(CLOUDFLARE_KV_PRODUCT_ID),
-			fake.transport,
+			world.transport,
 		);
 		expect(found?.physicalId).toBe("ns-app-primary");
-		expect(fake.calls).toHaveLength(2);
+		expect(world.calls.map((call) => call.path)).toEqual([
+			`${KV_COLLECTION}?page=1&per_page=100`,
+			`${KV_COLLECTION}?page=2&per_page=100`,
+		]);
 	});
 });
 
 describe("the Cloudflare guard is what makes an injected transport safe", () => {
-	const inner: HttpTransport = async () => ok({});
-
 	it("passes a legitimate Cloudflare v4 call through", async () => {
-		const fake = fakeTransport(r2Double());
-		const guarded = guardedCloudflareTransport(fake.transport);
+		const world = pactWorld(R2_LIFECYCLE);
+		const guarded = guardedCloudflareTransport(world.transport);
 		const outcome = await resolverFor(CLOUDFLARE_R2_PRODUCT_ID).reconcile(
 			request(CLOUDFLARE_R2_PRODUCT_ID),
 			guarded,
@@ -1006,43 +983,29 @@ describe("the Cloudflare guard is what makes an injected transport safe", () => 
 		expect(outcome.action).toBe("create");
 	});
 
-	it("refuses a host that is not api.cloudflare.com", async () => {
-		const guarded = guardedCloudflareTransport(inner);
+	it.each([
+		[
+			"https://api.cloudfIare.com/client/v4/accounts/a/r2/buckets",
+			"TRANSPORT_HOST_FORBIDDEN",
+		],
+		["https://api.cloudflare.com/admin/accounts", "TRANSPORT_PATH_FORBIDDEN"],
+		[
+			"http://api.cloudflare.com/client/v4/accounts/a/r2/buckets",
+			"TRANSPORT_SCHEME_FORBIDDEN",
+		],
+	])("refuses %s with %s before it reaches the provider", async (url, code) => {
+		const world = pactWorld();
+		const guarded = guardedCloudflareTransport(world.transport);
 		await expect(
 			guarded({
 				method: "GET",
-				url: "https://api.cloudfIare.com/client/v4/accounts/a/r2/buckets",
+				url,
 				headers: {},
 				timeoutMs: 1_000,
 				maxResponseBytes: 1_024,
 			}),
-		).rejects.toMatchObject({ code: "TRANSPORT_HOST_FORBIDDEN" });
-	});
-
-	it("refuses a path outside /client/v4/", async () => {
-		const guarded = guardedCloudflareTransport(inner);
-		await expect(
-			guarded({
-				method: "GET",
-				url: "https://api.cloudflare.com/admin/accounts",
-				headers: {},
-				timeoutMs: 1_000,
-				maxResponseBytes: 1_024,
-			}),
-		).rejects.toMatchObject({ code: "TRANSPORT_PATH_FORBIDDEN" });
-	});
-
-	it("refuses plain http even on the allowlisted host", async () => {
-		const guarded = guardedCloudflareTransport(inner);
-		await expect(
-			guarded({
-				method: "GET",
-				url: "http://api.cloudflare.com/client/v4/accounts/a/r2/buckets",
-				headers: {},
-				timeoutMs: 1_000,
-				maxResponseBytes: 1_024,
-			}),
-		).rejects.toMatchObject({ code: "TRANSPORT_SCHEME_FORBIDDEN" });
+		).rejects.toMatchObject({ code });
+		expect(world.calls).toHaveLength(0);
 	});
 });
 
@@ -1056,83 +1019,87 @@ describe("resolver construction fails closed", () => {
 
 describe("Workers native lifecycle and serving proof", () => {
 	it("activates public workers.dev only when explicitly requested and reads actual source/endpoint", async () => {
-		const fake = fakeTransport(workersDouble()),
+		const world = pactWorld(WORKERS_LIFECYCLE),
 			r = resolverFor(CLOUDFLARE_WORKERS_PRODUCT_ID),
 			req = request(CLOUDFLARE_WORKERS_PRODUCT_ID, {
 				desired: { script: WORKER_SOURCE, workersDev: true },
 			});
-		const created = await r.reconcile(req, fake.transport);
+		const created = await r.reconcile(req, world.transport);
 		expect(created.outputs).toMatchObject({
 			ready: true,
 			operationConfirmed: true,
 			workersDev: true,
 			servingEndpoint: "https://app-primary.account-owned.workers.dev",
 		});
-		expect(created.outputs.artifactDigest).toMatch(/^sha256:/);
-		expect(fake.countOf("POST", `${WORKER_SCRIPT}/subdomain`)).toBe(1);
-		await r.reconcile(req, fake.transport);
-		expect(fake.countOf("PUT", WORKER_SCRIPT)).toBe(1);
-		expect(fake.countOf("POST", `${WORKER_SCRIPT}/subdomain`)).toBe(1);
+		expect(created.outputs.artifactDigest).toBe(
+			`sha256:${createHash("sha256").update(WORKER_SOURCE).digest("hex")}`,
+		);
+		expect(count(world, "POST", `${WORKER_SCRIPT}/subdomain`)).toBe(1);
+		await r.reconcile(req, world.transport);
+		expect(count(world, "PUT", WORKER_SCRIPT)).toBe(1);
+		expect(count(world, "POST", `${WORKER_SCRIPT}/subdomain`)).toBe(1);
 	});
 	it("does not invent a public endpoint or activate a private generic Worker", async () => {
-		const fake = fakeTransport(workersDouble()),
+		const world = pactWorld(WORKERS_LIFECYCLE),
 			result = await resolverFor(CLOUDFLARE_WORKERS_PRODUCT_ID).reconcile(
 				request(CLOUDFLARE_WORKERS_PRODUCT_ID, {
 					desired: { script: WORKER_SOURCE },
 				}),
-				fake.transport,
+				world.transport,
 			);
 		expect(result.outputs.ready).toBe(true);
 		expect(result.outputs.workersDev).toBe(false);
 		expect(result.outputs.servingEndpoint).toBeUndefined();
-		expect(fake.calls.every((call) => call.method !== "POST")).toBe(true);
+		expect(world.calls.every((call) => call.method !== "POST")).toBe(true);
 	});
 	it("requires the provider to acknowledge public activation", async () => {
-		const native = workersDouble();
-		const fake = fakeTransport((call) =>
-			call.method === "POST" && call.path.endsWith("/subdomain")
-				? ok({ enabled: false })
-				: native(call),
-		);
+		const world = pactWorld(WORKERS_LIFECYCLE);
 		await expect(
 			resolverFor(CLOUDFLARE_WORKERS_PRODUCT_ID).reconcile(
 				request(CLOUDFLARE_WORKERS_PRODUCT_ID, {
 					desired: { script: WORKER_SOURCE, workersDev: true },
 				}),
-				fake.transport,
+				replacing(world, (call) =>
+					call.method === "POST" && call.url.endsWith("/subdomain")
+						? ok({ enabled: false })
+						: undefined,
+				),
 			),
 		).rejects.toThrow(/confirm.*exposure/);
 	});
 	it("refuses a foreign or missing native account subdomain", async () => {
 		for (const account of [{ subdomain: "foreign.example" }, {}]) {
-			const native = workersDouble();
-			const fake = fakeTransport((call) =>
-				call.path === `/client/v4/accounts/${ACCOUNT_ID}/workers/subdomain`
-					? ok(account)
-					: native(call),
-			);
+			const world = pactWorld(WORKERS_LIFECYCLE);
 			await expect(
 				resolverFor(CLOUDFLARE_WORKERS_PRODUCT_ID).reconcile(
 					request(CLOUDFLARE_WORKERS_PRODUCT_ID, {
 						desired: { script: WORKER_SOURCE, workersDev: true },
 					}),
-					fake.transport,
+					replacing(world, (call) =>
+						new URL(call.url).pathname === ACCOUNT_SUBDOMAIN
+							? ok(account)
+							: undefined,
+					),
 				),
 			).rejects.toThrow(/invalid native serving subdomain/);
 		}
 	});
 	it("keeps settings-only observations pending without an artifact proof", async () => {
-		const native = workersDouble();
-		const fake = fakeTransport((call) =>
-			call.method === "GET" && call.path === WORKER_SCRIPT
-				? missing()
-				: native(call),
+		const world = pactWorld(
+			variant(WORKERS_LIFECYCLE, {
+				answers: {
+					present: {
+						[WORKER_CONTENT]:
+							"workers: download content before the script exists",
+					},
+				},
+			}),
 		);
 		const result = await resolverFor(CLOUDFLARE_WORKERS_PRODUCT_ID).reconcile(
 			request(CLOUDFLARE_WORKERS_PRODUCT_ID, {
 				desired: { script: WORKER_SOURCE },
 			}),
-			fake.transport,
+			world.transport,
 		);
 		expect(result.outputs.ready).toBe(false);
 		expect(result.outputs.operationConfirmed).toBe(false);
@@ -1140,49 +1107,59 @@ describe("Workers native lifecycle and serving proof", () => {
 		expect(result.outputs.servingEndpoint).toBeUndefined();
 	});
 	it("reports actual differing source bytes instead of copying the desired digest", async () => {
-		const native = workersDouble();
-		const fake = fakeTransport((call) =>
-			call.method === "GET" && call.path === WORKER_SCRIPT
-				? {
-						status: 200,
-						headers: { "content-type": "application/javascript" },
-						body: "provider-different-source",
-					}
-				: native(call),
+		const world = pactWorld(
+			variant(WORKERS_LIFECYCLE, {
+				answers: {
+					present: {
+						[WORKER_CONTENT]:
+							"workers: download content uploaded by another tool",
+					},
+				},
+			}),
 		);
 		const r = resolverFor(CLOUDFLARE_WORKERS_PRODUCT_ID);
 		const req = request(CLOUDFLARE_WORKERS_PRODUCT_ID, {
 			desired: { script: WORKER_SOURCE },
 		});
-		const result = await r.reconcile(req, fake.transport);
+		const result = await r.reconcile(req, world.transport);
 		const normal = await r.reconcile(
 			req,
-			fakeTransport(workersDouble()).transport,
+			pactWorld(WORKERS_LIFECYCLE).transport,
 		);
 		expect(result.outputs.artifactDigest).not.toBe(
 			normal.outputs.artifactDigest,
 		);
 	});
 	it("deactivates a public Worker only when explicitly requested", async () => {
-		const fake = fakeTransport(workersDouble());
+		const published = pactWorld(WORKERS_LIFECYCLE);
+		const withdrawn = pactWorld(
+			variant(WORKERS_LIFECYCLE, {
+				initial: "public",
+				transitions: { [WORKER_EXPOSE]: "present" },
+			}),
+		);
 		const r = resolverFor(CLOUDFLARE_WORKERS_PRODUCT_ID);
 		await r.reconcile(
 			request(CLOUDFLARE_WORKERS_PRODUCT_ID, {
 				desired: { script: WORKER_SOURCE, workersDev: true },
 			}),
-			fake.transport,
+			published.transport,
 		);
 		const result = await r.reconcile(
 			request(CLOUDFLARE_WORKERS_PRODUCT_ID, {
 				desired: { script: WORKER_SOURCE, workersDev: false },
 			}),
-			fake.transport,
+			withdrawn.transport,
 		);
 		expect(result.outputs.ready).toBe(true);
 		expect(result.outputs.workersDev).toBe(false);
 		expect(result.outputs.servingEndpoint).toBeUndefined();
-		expect(fake.countOf("POST", `${WORKER_SCRIPT}/subdomain`)).toBe(2);
-		expect(fake.countOf("PUT", WORKER_SCRIPT)).toBe(1);
+		const subdomainPosts = [published, withdrawn].map((world) =>
+			count(world, "POST", `${WORKER_SCRIPT}/subdomain`),
+		);
+		expect(subdomainPosts).toEqual([1, 1]);
+		expect(count(published, "PUT", WORKER_SCRIPT)).toBe(1);
+		expect(count(withdrawn, "PUT", WORKER_SCRIPT)).toBe(0);
 	});
 	it("never recreates a missing pinned Worker or follows a conflicting desired name", async () => {
 		for (const req of [
@@ -1195,14 +1172,14 @@ describe("Workers native lifecycle and serving proof", () => {
 				desired: { name: "foreign", script: WORKER_SOURCE },
 			}),
 		]) {
-			const fake = fakeTransport(workersDouble());
+			const world = pactWorld(WORKERS_LIFECYCLE);
 			await expect(
 				resolverFor(CLOUDFLARE_WORKERS_PRODUCT_ID).reconcile(
 					req,
-					fake.transport,
+					world.transport,
 				),
 			).rejects.toThrow(/pinned|physical/);
-			expect(fake.calls.every((call) => call.method === "GET")).toBe(true);
+			expect(world.calls.every((call) => call.method === "GET")).toBe(true);
 		}
 	});
 	it("rejects unsupported exposure flags, module injection and oversized unobservable artifacts before I/O", async () => {
@@ -1212,45 +1189,27 @@ describe("Workers native lifecycle and serving proof", () => {
 			{ script: "x".repeat(524288) },
 			{ script: WORKER_SOURCE, ownershipRef: "invented" },
 		]) {
-			const fake = fakeTransport(workersDouble());
+			const world = pactWorld(WORKERS_LIFECYCLE);
 			await expect(
 				resolverFor(CLOUDFLARE_WORKERS_PRODUCT_ID).reconcile(
 					request(CLOUDFLARE_WORKERS_PRODUCT_ID, { desired }),
-					fake.transport,
+					world.transport,
 				),
 			).rejects.toThrow();
-			expect(fake.calls).toHaveLength(0);
+			expect(world.calls).toHaveLength(0);
 		}
 	});
 });
 
 describe("Cron Triggers resolver", () => {
 	const SCHEDULES = `/client/v4/accounts/${ACCOUNT_ID}/workers/scripts/api/schedules`;
+	const LIST = `GET ${SCHEDULES}`;
 	const desired = { target: "api", cron: "*/15 * * * *" };
 
-	/** A Worker `api` whose schedule list the fake keeps. */
-	function worker(initial: readonly string[] | undefined) {
-		let crons = initial === undefined ? undefined : [...initial];
-		const fake = fakeTransport((call) => {
-			if (call.path !== SCHEDULES) return missing();
-			if (crons === undefined) return missing();
-			if (call.method === "PUT") {
-				const written = parseJsonValue(call.body ?? "[]");
-				crons = Array.isArray(written)
-					? written.flatMap((entry) =>
-							isJsonObject(entry) && isJsonString(entry.cron)
-								? [entry.cron]
-								: [],
-						)
-					: [];
-			}
-			return ok({ schedules: crons.map((cron) => ({ cron })) });
-		});
-		return { fake, crons: () => crons };
-	}
-
 	it("refuses to replace a Worker's list when adding a trigger", async () => {
-		const { fake, crons } = worker(["0 0 * * *"]);
+		const world = pactWorld(
+			scenario({ [LIST]: "cron: list a nightly schedule" }),
+		);
 		const resolver = resolverFor(CLOUDFLARE_CRON_TRIGGERS_PRODUCT_ID);
 		await expect(
 			resolver.reconcile(
@@ -1258,15 +1217,17 @@ describe("Cron Triggers resolver", () => {
 					logicalId: "repair",
 					desired,
 				}),
-				fake.transport,
+				world.transport,
 			),
 		).rejects.toThrow(/concurrent changes/);
-		expect(crons()).toEqual(["0 0 * * *"]);
-		expect(fake.countOf("PUT", SCHEDULES)).toBe(0);
+		expect(world.calls.length).toBeGreaterThan(0);
+		expect(world.calls.every((call) => call.method === "GET")).toBe(true);
 	});
 
 	it("observes an existing trigger but does not remove an unowned one", async () => {
-		const { fake, crons } = worker(["0 0 * * *", desired.cron]);
+		const world = pactWorld(
+			scenario({ [LIST]: "cron: list a nightly and a quarter-hour schedule" }),
+		);
 		const resolver = resolverFor(CLOUDFLARE_CRON_TRIGGERS_PRODUCT_ID);
 		const existing = await resolver.reconcile(
 			request(CLOUDFLARE_CRON_TRIGGERS_PRODUCT_ID, {
@@ -1274,7 +1235,7 @@ describe("Cron Triggers resolver", () => {
 				physicalId: "api:*/15 * * * *",
 				desired,
 			}),
-			fake.transport,
+			world.transport,
 		);
 		expect(existing.action).toBe("noop");
 		await expect(
@@ -1283,39 +1244,43 @@ describe("Cron Triggers resolver", () => {
 					logicalId: "repair",
 					desired,
 				}),
-				fake.transport,
+				world.transport,
 			),
 		).rejects.toThrow(/ownership verified/);
-		expect(crons()).toEqual(["0 0 * * *", desired.cron]);
-		expect(fake.countOf("PUT", SCHEDULES)).toBe(0);
+		expect(world.calls.every((call) => call.method === "GET")).toBe(true);
 	});
 
 	it("refuses without a Worker, a cadence, or a deployed Worker", async () => {
 		const resolver = resolverFor(CLOUDFLARE_CRON_TRIGGERS_PRODUCT_ID);
-		const { fake } = worker(undefined);
+		const world = pactWorld(
+			scenario({
+				[LIST]: "cron: list schedules of a Worker that is not deployed",
+			}),
+		);
 		for (const partial of [{ cron: "*/15 * * * *" }, { target: "api" }])
 			expect(
 				await refusalCode(async () => {
 					await resolver.reconcile(
 						request(CLOUDFLARE_CRON_TRIGGERS_PRODUCT_ID, { desired: partial }),
-						fake.transport,
+						world.transport,
 					);
 				}),
 			).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
+		expect(world.calls).toHaveLength(0);
 		expect(
 			await refusalCode(async () => {
 				await resolver.reconcile(
 					request(CLOUDFLARE_CRON_TRIGGERS_PRODUCT_ID, { desired }),
-					fake.transport,
+					world.transport,
 				);
 			}),
 		).toBe("RESOLVER_PROVIDER_REJECTED");
-		expect(fake.countOf("PUT", SCHEDULES)).toBe(0);
+		expect(world.calls.every((call) => call.method === "GET")).toBe(true);
 	});
 
 	it("refuses invalid Worker path segments and malformed schedule lists", async () => {
 		const resolver = resolverFor(CLOUDFLARE_CRON_TRIGGERS_PRODUCT_ID);
-		const fake = fakeTransport(() =>
+		const fake = undocumentedReplies(() =>
 			ok({ schedules: [{ cron: desired.cron }, {}] }),
 		);
 		for (const target of ["..", ".", "../api", "api\\other"])
@@ -1334,6 +1299,368 @@ describe("Cron Triggers resolver", () => {
 				fake.transport,
 			),
 		).rejects.toThrow(/invalid schedule/);
-		expect(fake.countOf("PUT", SCHEDULES)).toBe(0);
+		expect(fake.calls.every((call) => call.method === "GET")).toBe(true);
+	});
+});
+
+function cloudflareId(n: number) {
+	return `00000000-1111-2222-3333-${String(n).padStart(12, "0")}`;
+}
+const moduleText = "export default {fetch: () => new Response('published')};\n";
+const bindingRows = [
+	{ type: "kv_namespace", name: "DATA", namespace_id: "north" },
+];
+const workerExports = {
+	Counter: { type: "durable-object", storage: "sqlite" },
+};
+const baseline: WorkerVersionRef = {
+	accountId: "a".repeat(32),
+	scriptName: "shop",
+	versionId: cloudflareId(1),
+	moduleDigest: `sha256:${"a".repeat(64)}`,
+	bindingsDigest: stableDigest(bindingRows),
+	etag: "old",
+};
+const selected: WorkerVersionRef = {
+	...baseline,
+	versionId: cloudflareId(2),
+	moduleDigest: `sha256:${createHash("sha256").update(moduleText).digest("hex")}`,
+	etag: "next",
+};
+const scriptPath = `/client/v4/accounts/${baseline.accountId}/workers/scripts/shop`;
+function step(
+	candidatePercent: number,
+	expectedDeploymentId = cloudflareId(30),
+) {
+	return {
+		previous: baseline,
+		candidate: selected,
+		previousPercent: 100 - candidatePercent,
+		candidatePercent,
+		expectedDeploymentId,
+		operationId: `step-${candidatePercent}`,
+	};
+}
+
+const DEPLOYMENTS = `GET ${scriptPath}/deployments`;
+const DEPLOY = `POST ${scriptPath}/deployments`;
+const PREDECESSOR = `GET ${scriptPath}/versions/${baseline.versionId}`;
+const CANDIDATE = `GET ${scriptPath}/versions/${selected.versionId}`;
+const SERVING_PREDECESSOR =
+	"deployments: list the predecessor serving all traffic";
+const listedAfter = (label: string) =>
+	`deployments: list after the step to ${label}`;
+
+interface DeploymentScenario {
+	readonly before?: string;
+	readonly after?: string;
+	readonly predecessor?: string;
+	readonly candidate?: string;
+	readonly afterFirstRead?: boolean;
+}
+
+function deployments(scenario: DeploymentScenario = {}): PactLifecycle {
+	const versions = {
+		[PREDECESSOR]: scenario.predecessor ?? "versions: get the predecessor",
+		[CANDIDATE]: scenario.candidate ?? "versions: get the candidate",
+	};
+	return {
+		initial: "before",
+		created: "after",
+		creates: [DEPLOY],
+		answers: {
+			before: {
+				...versions,
+				[DEPLOYMENTS]: scenario.before ?? SERVING_PREDECESSOR,
+			},
+			after: {
+				...versions,
+				[DEPLOYMENTS]: scenario.after ?? scenario.before ?? SERVING_PREDECESSOR,
+			},
+		},
+		transitions: scenario.afterFirstRead
+			? { [DEPLOYMENTS]: "after" }
+			: { [DEPLOY]: "after" },
+	};
+}
+
+function versionFixture(initial: DeploymentScenario = {}) {
+	const state = { approved: true, lost: false };
+	const used: PactWorld[] = [];
+	let world = pactWorld(deployments(initial), VERSIONS_PACT);
+	used.push(world);
+	const use = (scenario: DeploymentScenario) => {
+		world = pactWorld(deployments(scenario), VERSIONS_PACT);
+		used.push(world);
+	};
+	const transport: HttpTransport = async (call) => {
+		const response = await world.transport(call);
+		if (
+			state.lost &&
+			call.method === "POST" &&
+			new URL(call.url).pathname === `${scriptPath}/deployments`
+		)
+			throw new Error(LEAKED_TOKEN);
+		return response;
+	};
+	const entries = new Map<string, string>();
+	const acknowledged = new Set<string>();
+	const journal: ResourceMutationJournal = {
+		persistence: "durable-cas",
+		async claim({ mutationId, requestDigest }) {
+			if (entries.has(mutationId)) {
+				if (entries.get(mutationId) !== requestDigest)
+					throw new Error("digest mismatch");
+				return {
+					status: acknowledged.has(mutationId) ? "acknowledged" : "uncertain",
+				};
+			}
+			entries.set(mutationId, requestDigest);
+			return { status: "claimed" };
+		},
+		async acknowledge(mutationId) {
+			acknowledged.add(mutationId);
+		},
+		async uncertain() {},
+	};
+	const connect = (credentialRef = CREDENTIAL_REF) =>
+		createCloudflareWorkerVersionAdapter(
+			{
+				accountId: baseline.accountId,
+				resolveCredential,
+				mutationJournal: journal,
+				async verifyWorkerControl(input) {
+					return (
+						state.approved &&
+						input.accountId === baseline.accountId &&
+						input.scriptName === baseline.scriptName
+					);
+				},
+			},
+			transport,
+			credentialRef,
+		);
+	const calls = () => used.flatMap((each) => each.calls);
+	return {
+		state,
+		use,
+		connect,
+		adapter: connect(),
+		unresolved: () => [...entries.keys()].filter((id) => !acknowledged.has(id)),
+		calls,
+		writes: () => calls().filter((c) => c.method !== "GET"),
+	};
+}
+
+describe("Cloudflare immutable Worker versions against the hand-authored pact", () => {
+	it("adopts the pinned version and uploads the approved completed module without routing traffic", async () => {
+		const f = versionFixture();
+		await expect(
+			f.connect("owner://invalid/path").adopt(selected),
+		).rejects.toMatchObject({ code: "APPROVAL_REQUIRED" });
+		expect(f.calls()).toHaveLength(0);
+		await expect(f.adapter.adopt(selected)).resolves.toEqual(selected);
+		await expect(
+			f.connect("hobo-secret://cloudflare/owner").adopt(selected),
+		).resolves.toEqual(selected);
+		expect(f.writes()).toEqual([]);
+		const input = {
+			base: baseline,
+			expectedDeploymentId: cloudflareId(30),
+			operationId: "upload",
+			moduleDigest: selected.moduleDigest,
+			mainModule: "worker.js",
+		};
+		await expect(
+			f.adapter.upload(input, `${moduleText}changed`),
+		).rejects.toMatchObject({ code: "INTEGRITY_MISMATCH" });
+		await expect(f.adapter.upload(input, moduleText)).resolves.toEqual(
+			selected,
+		);
+		await expect(f.connect().upload(input, moduleText)).rejects.toMatchObject({
+			code: "UNKNOWN_OUTCOME",
+		});
+		expect(f.writes()).toHaveLength(1);
+		expect(f.writes()[0]).toMatchObject({
+			path: `${scriptPath}/versions`,
+			method: "POST",
+		});
+		expect(f.writes()[0]?.body).toContain(moduleText);
+		expect(f.writes()[0]?.body).toContain(JSON.stringify(bindingRows));
+		expect(f.writes()[0]?.body).toContain(JSON.stringify(workerExports));
+	});
+	it("reads exact 95/5, 75/25 and 0/100 allocations, then restores the compatible predecessor", async () => {
+		const f = versionFixture();
+		const before = await f.adapter.inspect(step(5));
+		expect(before).toMatchObject({
+			status: "pending",
+			previousPercent: 100,
+			candidatePercent: 0,
+		});
+		expect(f.writes()).toEqual([]);
+		let id = before.deploymentId;
+		let listed = SERVING_PREDECESSOR;
+		for (const [percent, label] of [
+			[5, "send 5% to the candidate"],
+			[25, "send 25% to the candidate"],
+			[100, "send all traffic to the candidate"],
+			[0, "restore all traffic to the predecessor"],
+		] as const) {
+			f.use({ before: listed, after: listedAfter(label) });
+			listed = listedAfter(label);
+			const plan = step(percent, id);
+			const observed =
+				percent === 0
+					? await f.adapter.restore(plan)
+					: await f.adapter.shift(plan);
+			expect(observed).toMatchObject({
+				status: "observed",
+				previousVersionId: baseline.versionId,
+				candidateVersionId: selected.versionId,
+				candidatePercent: percent,
+				previousPercent: 100 - percent,
+			});
+			expect(observed.deploymentId).toBe(observed.requestedDeploymentId);
+			expect(observed.deploymentId).not.toBe(id);
+			id = observed.deploymentId;
+		}
+		expect(f.writes().map((call) => call.path)).toEqual(
+			Array(4).fill(`${scriptPath}/deployments`),
+		);
+		const allocations = f
+			.writes()
+			.map((call) => (isJsonObject(call.body) ? call.body.versions : null));
+		expect(allocations).toEqual([
+			[
+				{ version_id: baseline.versionId, percentage: 95 },
+				{ version_id: selected.versionId, percentage: 5 },
+			],
+			[
+				{ version_id: baseline.versionId, percentage: 75 },
+				{ version_id: selected.versionId, percentage: 25 },
+			],
+			[{ version_id: selected.versionId, percentage: 100 }],
+			[{ version_id: baseline.versionId, percentage: 100 }],
+		]);
+	});
+	it("reconciles a lost response and delayed propagation without a duplicate or overlapping write", async () => {
+		const f = versionFixture();
+		f.state.lost = true;
+		const first = await f.adapter.shift(step(5));
+		expect(first).toMatchObject({
+			status: "pending",
+			candidatePercent: 0,
+			deploymentId: cloudflareId(30),
+		});
+		expect(JSON.stringify(first)).not.toContain(LEAKED_TOKEN);
+		await expect(f.connect().shift(step(5))).resolves.toEqual(first);
+		const pending = f.unresolved();
+		expect(pending).toHaveLength(2);
+		await expect(f.connect().shift(step(25))).rejects.toMatchObject({
+			code: "CONFLICT",
+		});
+		f.use({ before: listedAfter("send 5% to the candidate") });
+		await expect(f.connect().shift(step(5))).resolves.toMatchObject({
+			status: "observed",
+			candidatePercent: 5,
+			deploymentId: cloudflareId(31),
+		});
+		for (const id of pending) expect(f.unresolved()).not.toContain(id);
+		expect(f.writes()).toHaveLength(1);
+	});
+	it("refuses a deleted predecessor without deploying code or routing to a substitute", async () => {
+		const f = versionFixture({
+			after: listedAfter("send all traffic to the candidate in one step"),
+		});
+		const result = await f.adapter.shift(step(100));
+		f.use({
+			before: listedAfter("send all traffic to the candidate in one step"),
+			predecessor: "versions: get the predecessor after it was deleted",
+		});
+		await expect(
+			f.adapter.restore(step(0, result.deploymentId)),
+		).rejects.toMatchObject({ code: "RECOVERY_UNAVAILABLE" });
+		expect(f.writes()).toHaveLength(1);
+	});
+	it("rejects an unapproved account, second script or invalid weight before I/O", async () => {
+		const f = versionFixture();
+		await expect(
+			f.adapter.shift({ ...step(5), candidatePercent: 8 }),
+		).rejects.toMatchObject({ code: "INVALID_ALLOCATION" });
+		await expect(
+			f.adapter.shift({
+				...step(5),
+				candidate: { ...selected, scriptName: "shop-candidate" },
+			}),
+		).rejects.toMatchObject({ code: "WRONG_TARGET" });
+		await expect(
+			f.adapter.adopt({ ...selected, accountId: "b".repeat(32) }),
+		).rejects.toMatchObject({ code: "WRONG_TARGET" });
+		expect(f.calls()).toHaveLength(0);
+	});
+	it("refuses a step the control check does not approve", async () => {
+		const f = versionFixture();
+		f.state.approved = false;
+		await expect(f.adapter.shift(step(5))).rejects.toMatchObject({
+			code: "APPROVAL_REQUIRED",
+		});
+		expect(f.writes()).toEqual([]);
+	});
+	it.each([
+		[
+			"a deployment another writer made between reads",
+			{
+				afterFirstRead: true,
+				after: "deployments: list a deployment another writer made",
+			},
+			"STALE_PLAN",
+		],
+		[
+			"a deleted candidate",
+			{ candidate: "versions: get the candidate after it was deleted" },
+			"WRONG_TARGET",
+		],
+		[
+			"a candidate with another etag",
+			{ candidate: "versions: get the candidate with another etag" },
+			"INTEGRITY_MISMATCH",
+		],
+		[
+			"a candidate with a new migration tag",
+			{ candidate: "versions: get the candidate with a new migration tag" },
+			"INCOMPATIBLE_BINDINGS",
+		],
+		[
+			"a candidate with a renamed class",
+			{ candidate: "versions: get the candidate with a renamed class" },
+			"INCOMPATIBLE_BINDINGS",
+		],
+		[
+			"a candidate with KV-backed Durable Object storage",
+			{
+				candidate:
+					"versions: get the candidate with KV-backed Durable Object storage",
+			},
+			"INCOMPATIBLE_BINDINGS",
+		],
+		[
+			"versions whose Durable Object expects a transfer",
+			{
+				predecessor:
+					"versions: get the predecessor while its Durable Object expects a transfer",
+				candidate:
+					"versions: get the candidate while its Durable Object expects a transfer",
+			},
+			"INCOMPATIBLE_BINDINGS",
+		],
+		[
+			"a candidate without bindings",
+			{ candidate: "versions: get the candidate without bindings" },
+			"INCOMPATIBLE_BINDINGS",
+		],
+	] as const)("refuses unverified changes: %s", async (_, scenario, code) => {
+		const f = versionFixture(scenario);
+		await expect(f.adapter.shift(step(5))).rejects.toMatchObject({ code });
+		expect(f.writes()).toEqual([]);
 	});
 });

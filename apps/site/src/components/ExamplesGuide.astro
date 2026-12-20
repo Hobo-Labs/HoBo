@@ -1,4 +1,5 @@
 ---
+import { appDirectory } from "../lib/examples/directory-source";
 import { describeBindle } from "../lib/examples/live/bindles";
 import { SANDBOX_PROVIDERS } from "../lib/examples/live/sandbox/providers";
 import { href } from "../lib/url";
@@ -11,13 +12,11 @@ import RouteOrigin from "./RouteOrigin.astro";
 import RoutingRules from "./RoutingRules.astro";
 import "../styles/examples-guide.css";
 
-interface Props {
-	sourceDigest: string;
-}
-const { sourceDigest } = Astro.props;
-const trials = [
-	{ id: "hello-world", title: "Personal greeting", action: "Try Hello World", icon: "wave" },
-	{ id: "todo-api", title: "To-do list", action: "Try the list", icon: "list" },
+const { directory } = await appDirectory();
+const nod = directory.apps.find((app) => app.id === "nod");
+if (!nod) throw new Error("Add Nod to the app directory");
+const selfHosted = [
+	{ id: "nod", name: nod.title, summary: nod.job, icon: "computer" },
 ] as const;
 
 const destinations = [
@@ -33,7 +32,7 @@ const applications = [
 		icon: "list",
 		title: "Launch a to-do list",
 		intro: "Check off tasks here. Publish a snapshot to one or both clouds and claim each copy.",
-		modes: ["Private list", "Publish a copy", "Publish a copy"],
+		modes: ["Private list", "Public link", "Public link"],
 		source: "To-do list",
 	},
 	{
@@ -43,7 +42,7 @@ const applications = [
 		icon: "wave",
 		title: "Greet a visitor",
 		intro: "Type a name to see a personal greeting. Publish the page and share it with visitors.",
-		modes: ["Try a name", "Publish a page", "Publish a page"],
+		modes: ["Try a name", "Public page", "Public page"],
 		source: "Greeting",
 	},
 	{
@@ -117,6 +116,7 @@ const groups = [
 	{ title: "Web apps", items: applications.slice(0, 2) },
 	{ title: "CI & AI routers", items: routes },
 	{ title: "Interactive apps", items: applications.slice(2) },
+	{ title: "Self-hosted apps", items: selfHosted },
 ];
 
 const terms = [
@@ -141,28 +141,17 @@ const companion =
 	aria-labelledby="guide-title"
 >
 	<header class="guide-intro">
-		<h1 id="guide-title">See HoBo <em>in action</em></h1>
-		<div data-browser-trials data-base={import.meta.env.BASE_URL} data-source-digest={sourceDigest}>
-			<p>Runs in this tab. Reset or reload to clear.</p>
-			<div class="quick-trials">
-				{trials.map(({ id, title, action, icon }) => (
-					<article data-trial={id} aria-label={title}>
-						<button class="btn" type="button" disabled aria-controls={`${id}-app`}>
-							<Icon name={icon} size={18} /><span>{action}</span>
-						</button>
-						<div role="status"></div>
-						<iframe id={`${id}-app`} title={title} sandbox="allow-scripts" referrerpolicy="no-referrer" hidden></iframe>
-					</article>
-				))}
-			</div>
-		</div>
+		<h1 id="guide-title">See HoBo in action</h1>
+		<p>
+			Pick an example to run. <a href="#hello">Hello World</a> runs in this tab without an account.{" "}
+			<a href="#nod">Nod</a> runs on a computer you control.
+		</p>
 		<button type="button" data-open-connections aria-haspopup="dialog" disabled>
 			<Icon name="settings" size={17} /><span>GitHub &amp; keys</span>
 		</button>
 	</header>
 	<noscript
 		>Enable JavaScript to run the examples.<style>
-			[data-browser-trials],
 			.guide-layout,
 			[data-checking] {
 				display: none;
@@ -195,13 +184,11 @@ const companion =
 								aria-labelledby={`title-${i}`}
 							>
 								<header>
-									<>
-										<h2 tabindex="-1" id={`title-${i}`}>
-											{item.title}
-										</h2>
-										<p data-paid={item.id === "gateway" || undefined}>{item.intro}</p>
-										{item.id === "gateway" && <p data-local-intro hidden />}
-									</>
+									<h2 tabindex="-1" id={`title-${i}`}>
+										{item.title}
+									</h2>
+									<p data-paid={item.id === "gateway" || undefined}>{item.intro}</p>
+									{item.id === "gateway" && <p data-local-intro hidden />}
 								</header>
 								{app && (
 									<div class="destination-title">
@@ -358,6 +345,17 @@ const companion =
 						);
 					})
 				}
+				<section data-story="nod" data-reference hidden aria-labelledby="title-nod">
+					<header>
+						<h2 tabindex="-1" id="title-nod">{nod.job} with {nod.title}</h2>
+						<p>{nod.outcome}</p>
+						<p>{nod.prerequisite}</p>
+						<p>{nod.custody}</p>
+					</header>
+					<div class="guide-reference">
+						<a class="btn btn-primary" href={href(`/apps/${nod.id}/`)}>Explore {nod.title}</a>
+					</div>
+				</section>
 				<AppPreview />
 				<div class="guide-fields consent" data-consent hidden>
 					<strong data-consent-title></strong>
@@ -468,8 +466,17 @@ const companion =
 						>
 						<Icon name="arrow" size={20} /><span>Run app</span>
 					</button>
-					<button type="button" class="next-action" data-publish-next hidden
-						>Publish<span> a copy</span> →</button
+					<button
+						type="button"
+						class="next-action publish-action"
+						data-publish-next
+						aria-describedby="publish-hint"
+						hidden
+						><Icon name="publish" size={20} /><span class="publish-text"
+							><span class="publish-label">Publish<span> to the web</span></span><small id="publish-hint"
+								>Get a public link to share</small
+							></span
+						></button
 					>
 					<button type="button" class="next-action" data-cancel hidden>Cancel</button>
 					<div class="guide-result" role="status">

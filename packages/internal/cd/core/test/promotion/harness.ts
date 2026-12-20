@@ -34,10 +34,13 @@ import {
 } from "./store.js";
 
 export type HarnessOptions = Readonly<{
+	previewReservations?: PromotionServiceDeps["previewReservations"];
 	gate?: DeployGate;
+	traffic?: PromotionServiceDeps["traffic"];
 	trails?: TrailsMigrations;
 	aggregate?: FanoutAggregateGate;
 	placed?: PlacedCamps;
+	previewHost?: PromotionServiceDeps["previewHost"];
 }>;
 
 export function harness(options: HarnessOptions = {}) {
@@ -84,9 +87,16 @@ export function harness(options: HarnessOptions = {}) {
 			authorizer,
 			telemetry,
 		};
+		if (options.traffic) {
+			deps.traffic = options.traffic;
+			deps.suitesConfigured = false;
+		}
+		if (options.previewReservations)
+			deps.previewReservations = options.previewReservations;
 		if (options.trails) deps.trails = options.trails;
 		if (options.aggregate) deps.aggregate = options.aggregate;
 		if (options.placed) deps.placed = options.placed;
+		if (options.previewHost) deps.previewHost = options.previewHost;
 		return createPromotionService(deps);
 	};
 	const service = build();

@@ -85,6 +85,87 @@ export function pnpmWorkspaceClosure(
 	return [...seen].sort();
 }
 
+function treeEntries(
+	cwd: string,
+	sha: string,
+	dir: string,
+	env: NodeJS.ProcessEnv,
+): string[] {
+	const listing = spawnSync(
+		"git",
+		[
+			"ls-tree",
+			"-z",
+			"--name-only",
+			"--end-of-options",
+			sha,
+			...(dir === "" ? [] : [`:(literal)${dir}/`]),
+		],
+		{
+			cwd,
+			env,
+			encoding: "utf8",
+			maxBuffer: 1024 * 1024,
+			timeout: 30_000,
+		},
+	);
+	if (listing.status !== 0 || listing.error !== undefined)
+		throw new Error("The pinned submodule tree could not be read.");
+	return listing.stdout.split("\0").filter(Boolean);
+}
+
+const MAX_SUBMODULE_DEPTH = 8;
+
+function readPinnedTree(
+	root: string,
+	sha: string,
+	paths: readonly string[],
+	env: NodeJS.ProcessEnv,
+	depth: number,
+): PinnedGitSource["files"][number][] {
+	if (depth > MAX_SUBMODULE_DEPTH)
+		throw new Error("The relay source nests submodules too deeply.");
+	const gitlinkPins = readPinnedGitLinks({ cwd: root, sha });
+	const mounts = [...gitlinkPins.keys()].sort((a, b) => b.length - a.length);
+	const repoPaths: string[] = [];
+	const submodulePaths = new Map<string, string[]>();
+	const pending = [...paths];
+	for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
+		const mount = mounts.find(
+			(link) => path === link || path.startsWith(`${link}/`),
+		);
+		if (mount === undefined) {
+			if (mounts.some((link) => link.startsWith(`${path}/`)))
+				pending.push(...treeEntries(root, sha, path, env));
+			else repoPaths.push(path);
+		} else {
+			const stripped = path.slice(mount.length + 1);
+			const group = submodulePaths.get(mount);
+			if (group === undefined) submodulePaths.set(mount, [stripped]);
+			else group.push(stripped);
+		}
+	}
+	const files =
+		repoPaths.length === 0
+			? []
+			: [...readPinnedGitSource({ cwd: root, sha, paths: repoPaths }).files];
+	for (const mount of [...submodulePaths.keys()].sort()) {
+		const pin = gitlinkPins.get(mount) ?? "";
+		const cwd = join(root, mount);
+		const selected = submodulePaths.get(mount) ?? [];
+		const nested = readPinnedTree(
+			cwd,
+			pin,
+			selected.includes("") ? treeEntries(cwd, pin, "", env) : selected,
+			env,
+			depth + 1,
+		);
+		for (const file of nested)
+			files.push({ ...file, path: posix.join(mount, file.path) });
+	}
+	return files;
+}
+
 export function readRelaySource(cwd: string, sha: string): PinnedGitSource {
 	const env = pinnedGitEnvironment();
 	const rootResult = spawnSync("git", ["rev-parse", "--show-toplevel"], {
@@ -110,7 +191,14 @@ export function readRelaySource(cwd: string, sha: string): PinnedGitSource {
 	);
 	const optional = spawnSync(
 		"git",
-		["ls-tree", "-z", "--name-only", sha, "--", ...OPTIONAL_ROOT_INPUTS],
+		[
+			"ls-tree",
+			"-z",
+			"--name-only",
+			"--end-of-options",
+			sha,
+			...OPTIONAL_ROOT_INPUTS,
+		],
 		{
 			cwd: root,
 			env,
@@ -128,35 +216,12 @@ export function readRelaySource(cwd: string, sha: string): PinnedGitSource {
 		)
 	)
 		throw new Error("Invalid optional workspace input.");
-	const gitlinkPins = readPinnedGitLinks({ cwd: root, sha });
-	const mounts = [...gitlinkPins.keys()].sort((a, b) => b.length - a.length);
-	const repoDirectories: string[] = [];
-	const submoduleDirectories = new Map<string, string[]>();
-	for (const dir of directories) {
-		const mount = mounts.find((path) => dir.startsWith(`${path}/`));
-		if (mount === undefined) repoDirectories.push(dir);
-		else {
-			const stripped = dir.slice(mount.length + 1);
-			const group = submoduleDirectories.get(mount);
-			if (group === undefined) submoduleDirectories.set(mount, [stripped]);
-			else group.push(stripped);
-		}
-	}
-	const files = [
-		...readPinnedGitSource({
-			cwd: root,
-			sha,
-			paths: [...RELAY_ROOT_INPUTS, ...optionalPaths, ...repoDirectories],
-		}).files,
-	];
-	for (const mount of [...submoduleDirectories.keys()].sort()) {
-		const pinned = readPinnedGitSource({
-			cwd: join(root, mount),
-			sha: gitlinkPins.get(mount) ?? "",
-			paths: submoduleDirectories.get(mount) ?? [],
-		});
-		for (const file of pinned.files)
-			files.push({ ...file, path: posix.join(mount, file.path) });
-	}
+	const files = readPinnedTree(
+		root,
+		sha,
+		[...RELAY_ROOT_INPUTS, ...optionalPaths, ...directories],
+		env,
+		0,
+	);
 	return { commit: sha, files };
 }

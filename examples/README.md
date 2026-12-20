@@ -17,6 +17,13 @@ one part of the system. For smaller snippets, see [reusable patterns](../package
   — with Docker running, try the [three-request demo](../README.md#quickstart)
   and see why the final request stops at the gateway.
 
+## Compare deployment recipes
+
+Use the [checkout, SQL API and leaderboard walkthroughs](try-site/README.md#compare-developer-recipes)
+to inspect routing, resource ownership and portability without a provider
+account. The checkout fixture runs requests through the gateway. The SQL API
+and leaderboard fixtures compile their deployment offers for review.
+
 ## Explore through tests
 
 | Example | What to look for |

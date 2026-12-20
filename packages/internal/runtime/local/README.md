@@ -27,6 +27,9 @@ CLI version gate).
 **Out:** wRPC cross-process transport, fuel/epoch limits, real `.wasm` byte execution,
 OCI/wasmCloud adapters, conformance suite, grant inference from manifests.
 
+Wire-version negotiation orders versions by SemVer precedence, so a shared
+release wins over its prerelease and a prerelease of the floor is below it.
+
 ## Usage
 
 ```ts
@@ -102,11 +105,24 @@ stateDiagram-v2
   s3 --> s2: start call
 ```
 
+## Virtual clock and actor leases
+
+`createRuntimeLocalQueueClock` returns the recorded timer when `sleep` repeats
+an idempotency key with the same run, delay and label, and throws
+`TimerConflictError` when any of them differs. Timers that share a deadline
+fire in creation order. A sleep, cron start or `advance` that would move past
+the ISO-8601 instant range throws `ClockParseError` and leaves the clock
+unchanged. The in-memory actor host refuses `renew` and `append` under a
+released lease with `LeaseExpiredError`.
+
 ## Tests
 
 ```bash
 pnpm --filter @hobo/runtime-local test
 ```
+
+`vitest.config.ts` installs the repository SQLite provider setup, found with
+`repoPath` from `@hobo/repo-root`.
 
 ## Provenance
 
@@ -122,3 +138,16 @@ old IDs and permits new appends; IDs are never restarted from an empty-database
 assumption. `test/eventstore-reopen-ids.test.ts` exercises this against real
 SQLite. The generated API integration test also closes and reopens the default
 store before resuming a journaled workflow without repeating completed effects.
+
+Subscriptions expose renewal and explicit release through the journal.
+Release a partition when the worker drains so a replacement can claim it
+immediately. The replacement receives a higher fence token. A released
+worker cannot renew or checkpoint with its previous token.
+
+The storage worker client rebuilds each result object with `Object.fromEntries`
+when it revives `$bigint` values, so a key such as `__proto__` stays data.
+
+The crash recovery test starts a child process with the SQLite installer.
+The test build explicitly builds `@hobo/data-node-sqlite` so the child can
+load it from a clean checkout. Applications select the provider through
+the runtime configuration.

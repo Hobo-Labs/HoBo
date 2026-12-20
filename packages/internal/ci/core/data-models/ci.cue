@@ -57,7 +57,7 @@ import "list"
 	concurrency:          int & >=1 & <=1000
 	observedAt:           string & !=""
 	validUntil:           string & !=""
-	sourceUrl:            string & =~"^https://"
+	sourceUrl:            string & =~"^https://[^/?#@]+([/?#].*)?$"
 	bridgeAcknowledged:   bool
 	backend:              string & =~"^[A-Za-z0-9_-]{1,80}$"
 	sandboxPricing?:      #SandboxPricing
@@ -129,10 +129,11 @@ import "list"
 })
 #ReconcileRequest: {hostRunId: int & >0}
 #ControlCredential: {
-	accountId:       string & =~"^[A-Za-z0-9_-]{1,80}$"
-	installationIds: [...(int & >0)]
-	tokenSha256:     string & =~"^[a-f0-9]{64}$"
-	scopes:          [...("policy:read" | "policy:write" | "repositories:write" | "operations:write" | "observations:write")]
+	accountId:               string & =~"^[A-Za-z0-9_-]{1,80}$"
+	installationIds:         [...(int & >0)]
+	tokenSha256:             string & =~"^[a-f0-9]{64}$"
+	scopes:                  [...("policy:read" | "policy:write" | "repositories:write" | "operations:write" | "observations:write")]
+	sessionsIssuedBeforeMs?: int & >=0 & <=9007199254740991
 }
 #ControlCredentials: {tokens: [#ControlCredential, ...#ControlCredential]}
 #Job: {

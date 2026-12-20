@@ -49,6 +49,8 @@ For another checkout, use `pnpm ci:local --cwd /path/to/repository`. Dependencie
 and the repository's Turbo version must already be installed. The SDK exposes
 `planTurboCi({cwd})` and `runTurboCi({cwd, signal})`; after building the package,
 `pnpm --filter @hobo/relay ci:local --cwd /path/to/repository` uses its CLI.
+A relative `turboPath` resolves against `cwd` and Node starts it as an absolute
+script path, so a name that begins with `-` is never read as a Node option.
 
 `--affected` requires an explicit `--base` and sufficient Git history; `--head`
 defaults to `HEAD`. The planner intersects CI entrypoints with Turbo's
@@ -556,7 +558,7 @@ hobo ci deploy --managed \
 
 It reads the selected commit from the local Git object database, uploads the
 relay's pinned pnpm workspace inputs, and records the source as Freight in the
-CD journal. Dirty and untracked files are excluded. `--dry-run` shows the
+CD journal. Its `git ls-tree` reads name the commit after `--end-of-options`. Dirty and untracked files are excluded. `--dry-run` shows the
 selected project and source without reading a credential or contacting Vercel.
 A live run reads the Vercel connection through HoBo's owner-selected secret
 store and keeps the credential in the run's trusted vault. The agent hand-off
@@ -610,6 +612,7 @@ pnpm deploy:alchemy:production
   `hobo ci deploy` does. Without that session the deploy stops with
   `HOBO_RELAY_OWNER_STORE_UNOPENED`, `HOBO_RELAY_DEPLOY_CREDENTIAL_MISSING` or
   `HOBO_RELAY_BINDING_MISSING`.
+- **Project lookup.** Only a 404 permits creation. Failed requests and mismatched project identities stop the deployment before any create request.
 - **Stages.** `production` (or `prod`) deploys to production; every other stage
   deploys a preview.
 - **Source and build.** The deployment uploads the commit's pinned workspace
@@ -668,9 +671,9 @@ means promoting an earlier deployment.
 
 1. **Config and secrets**: `RelayRuntimeConfig` from the config service the
    deployment carries (the store binding bundled into a prebuilt production
-   build; `HOBO_CI_CONFIG_SERVICE=infisical` requires it, and `env`, the
-   default without one, reads the same keys from the environment for local
-   runs and tests; no coordinate is ever read from the environment),
+   build). Production requires this binding even when the selector is unset.
+   Only local and preview runs can use the environment. HoBo reads no store
+   coordinates from the environment. Configuration is
    loaded once per instance and refreshed at most once a minute; a failed
    refresh keeps the last good copy and is logged as
    `hobo_ci_config_refresh_failed`. The config document (`HOBO_CI_CONFIG_JSON`)
@@ -785,12 +788,12 @@ but refused by their parser). Entries the relay does not use are never named.
 | Name | Where | What |
 |---|---|---|
 | `deploy/secret-store.binding.json` | bundled into the prebuilt production build from the owner's store session, removed once staged; never committed | the store's coordinates ([Config service](CONFIG-SERVICE.md)) |
-| `HOBO_CI_CONFIG_SERVICE` | optional | `env` to ignore the bundled binding; `infisical` to require it |
+| `HOBO_CI_CONFIG_SERVICE` | optional | Production always requires the Infisical binding. Only local and preview runs accept `env`. |
 | `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, or `KV_REST_API_URL` + `KV_REST_API_TOKEN`; `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`; `BLOB_STORE_ID` | injected by each cache's Marketplace integration or store connection | cache-fleet members (or `VALKEY_URL` / `REDIS_URL` for Aiven or a self-hosted Valkey) |
 | `VALKEY_URL`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `BLOB_STORE_ID` | the config service, optional | members the environment does not bind (an Aiven Valkey URL is stored here) |
 | `HOBO_CI_CACHE_OFFERS_JSON` | the config service or project env, optional | the declared offers, budget caps and switch marks ([below](#the-cache-fleet)) |
 | `HOBO_CI_CACHE_MONTHLY_COMMANDS` | project env, optional | Upstash's allowance in the default offers |
-| `HOBO_CI_EVENTS_URL`, `HOBO_CI_EVENTS_TENANT` | project env, optional | relay failures as CloudEvents |
+| `HOBO_CI_EVENTS_URL`, `HOBO_CI_EVENTS_TENANT` | project env, optional | relay failures as CloudEvents; an unset or empty tenant is `hobo-ci`, a blank or padded one stops the relay at start |
 | Every `RelayRuntimeConfig` key | the config service | [Config service](CONFIG-SERVICE.md#what-the-folder-holds); `HOBO_CI_SANDBOX_PROXY_TOKEN_KEY` (32 random bytes, base64url) is required with `HOBO_CI_SANDBOX_ENABLED` |
 
 No `DATABASE_URL*` or Neon variable is read.
@@ -987,7 +990,10 @@ table is in [`@hobo/ci-gh-actions`](../../packages/internal/providers/ci/gh-acti
   `HOBO_CI_INVITATION_EXPIRES_AT`) once (a consumed marker in the cache until
   it expires) and sets a ten-minute `__Host-hobo_ci_bootstrap` cookie that
   stands for `HOBO_CI_ONBOARDING_CONTROL_TOKEN` on the same-origin owner
-  routes and the OAuth start. Every other `/ci/app-bootstrap/` route answers
+  routes and the OAuth start. The owner-control rewrite (`src/owner-control.ts`) keeps the
+  request's other headers when it adds that bearer, `X-Forwarded-Proto`
+  included, because the same relay handles the rewritten request and its
+  `trustProxy` check reads it. Every other `/ci/app-bootstrap/` route answers
   410: `hobo ci` creates the App. `hobo ci` rotates the invitation after use.
 - **Sandbox meters.** The proxy VM counts what it reserved and the quota calls
   it made, and answers `GET /internal/meter` to the lease's derived token.
@@ -995,6 +1001,10 @@ table is in [`@hobo/ci-gh-actions`](../../packages/internal/providers/ci/gh-acti
   (`sbx:proxy-meter:<leaseId>`); settlement charges the larger of it and the
   relay's own counters, and uses it alone after a cache loss, so a rebuilt
   Sandbox lease settles (its runner, GitHub's `runner_id`, is deleted first).
+  Only GitHub's documented `204` confirms that deletion and writes
+  `ci.RunnerDeleted`. Any other answer, a `404` included (GitHub also answers
+  it for a missing permission or another installation), is an unconfirmed
+  revocation (`revocation-unconfirmed`) and the lease stays `uncertain`.
   A VM that no longer answers leaves the relay's counters; with neither, the
   lease stays `uncertain` until its record lapses.
 
@@ -1067,18 +1077,36 @@ device code the relay sealed (AES-256-GCM, key derived by HKDF from
 the installations of `HOBO_CI_BOOTSTRAP_ACCOUNT_ID`'s control credentials
 (`relayOwnerAccount`: the installation's user, or an active administrator of its
 organization, through the App's `members: read`), revokes the user token with the
-App's client secret and returns an eight-hour sealed session. `POST
-/owner-login/credentials` takes that session as a bearer and resolves
+App's client secret and returns an eight-hour sealed session that names the
+GitHub user. `POST /owner-login/credentials` takes that session as a bearer,
+rechecks with the App's installation token that the user still owns one of the
+account's installations (a demoted or removed owner gets `not_owner`), and resolves
 `github-app://<owner>/<repo>` to an installation token for a repository the
 account binds, or `owner://HOBO_CI_ACCOUNT_TOKEN` to a 15-minute sealed
 account credential that the account API (and the relay's MCP server) accept
 with the account's scopes. Any other entry is `not_resolvable`: the relay never
-returns its App private key or a stored entry. Nothing is written to the cache
-or the config service; every value is sealed and checked statelessly, and a
-configuration that drops the account ends its sessions. Refusals follow RFC 8628
+returns its App private key or a stored entry. Every value is sealed and checked
+statelessly, and a configuration that drops the account ends its sessions.
+
+Sessions, account credentials and MCP OAuth tokens carry the time their sign-in
+started and a session family, and are refused when that time is before the
+account's `sessionsIssuedBeforeMs` (the highest on its control credentials) or
+when the family is revoked. The relay keeps spent MCP codes, spent refresh
+tokens and revoked families in the cache (`CacheRelaySessionFamilies`).
+`POST /owner-login/sign-out-everywhere` takes an owner session as a bearer and
+a one-use `hobo-secret-writer` client id and secret in the body
+(`src/owner-sign-out.ts`): under the account's `owner-sign-out` cache lock it
+reads `HOBO_CI_CONTROL_TOKENS_JSON` fresh from the config service, sets the
+account's epoch to the later of its current value and now plus one
+millisecond, writes it back with the writer credential (never kept), drops the
+cached configuration and returns the epoch. The lock keeps two sign-outs from
+lowering it; a held lock, an unreadable store or a failed write is
+`store_unavailable`, a refused writer `writer_refused`. Only an Infisical
+config service offers it; elsewhere it is `not_configured`. Refusals follow RFC 8628
 (`authorization_pending`, `slow_down`, `access_denied`, `expired_token`) plus
 `not_owner`, `not_configured`, `device_flow_unavailable`, `session_required`,
-`not_bound`, `not_resolvable`, `invalid_request` and `github_refused`. The
+`not_bound`, `not_resolvable`, `invalid_request`, `github_refused`,
+`writer_refused` and `store_unavailable`. The
 messages are `relay_owner_login.proto` with `relay_owner_login.cue` in
 `@hobo/ci-gh-actions`; `contracts/relay-owner-login.provider.test.ts` verifies
 HoBo's consumer pact (`apps/cli/contracts/relay-owner-login.pact.json`)
@@ -1119,14 +1147,27 @@ does, and an App created earlier needs it added in its GitHub settings.
 to an accepted `/mcp` request and a refresh. In setup mode these routes answer
 404 like the rest of `/.well-known/*`.
 
+### Bitwarden workload access
+
+The [Bitwarden reader](CONFIG-SERVICE.md#bitwarden-through-an-owner-operated-reader)
+lets a deployment read its configuration through Vercel workload identity.
+It requires an online, authorized owner host. The relay cannot change the
+vault through this read-only connection.
+The host verifies the token against Vercel's published JWKS through
+`verifyJwt` from `@hobo/fleet-core/keys`: RS256 only, each key bound to its
+`kid`, `alg` and `use`, with the team issuer, audience, `exp` and `nbf`
+checked on the host clock. HoBo also checks the subject, project, environment,
+approved deployment ID and token age, refuses an `iat` in the future, and
+rejects reuse of a workload token.
+
 ### Setup mode
 
 While the relay cannot start (its config-service folder is incomplete, or the
 store refuses or does not answer), `/mcp` is served by the relay's
 [setup-mode MCP server](../../packages/internal/providers/ci/gh-actions/README.md#setup-mode) instead of 503,
 so an MCP client such as a claude.ai custom connector can connect without
-credentials, read `relay_setup_status` and let the owner fill the folder with
-`relay_setup_provide`. `/.well-known/*` answers 404 (no OAuth: the connector
+credentials and read `relay_setup_status`. Only a host with a configured writer
+can offer the owner a private form through `relay_setup_provide`. `/.well-known/*` answers 404 (no OAuth: the connector
 connects without authorization), and `/readyz`, webhooks, the account API and
 every other route still answer 503, so CI traffic is refused exactly as before.
 Setup mode needs the production host name Vercel sets
@@ -1143,10 +1184,16 @@ Once the relay starts, `/mcp` is the account-authenticated server again.
   secret limited to one use and a few minutes in the store and types its
   client ID and secret into the same form. The relay logs in once (no retry),
   writes each accepted entry to the folder its loader reads, and revokes the
-  token. Possession of that one-use secret is the owner's authentication: the
+  token. A revoke the store does not answer with `200` fails the write
+  (`RevocationUnconfirmedError`, reported as `store-unavailable`), even after
+  every entry was written, so no write is reported while the writer token may
+  still be live. Possession of that one-use secret is the owner's
+  authentication: the
   relay stores no credential and verifies nothing itself. Without an Infisical
   config source (the `env` source of local runs and previews), nothing is
-  writable and the status says so.
+  writable. If `writable` is false in production, verify the owner store
+  binding and qualify a prebuilt deployment through HoBo CD. Never request
+  values or store coordinates in chat.
 - **What leaves the relay**: names and outcome codes only. The form's values go
   from the owner's client to the relay and on to the store; they are never in a
   tool result, an error or a log line (`test/relay-setup.test.ts`,
@@ -1270,6 +1317,10 @@ the Agent37 guest driver instead of Vercel Sandbox (the default). Agent37
 receives an injected client and fails closed when driver options are absent.
 Discovery adopts only a running instance whose lease identity, pinned template,
 type, region, resources, and network still match the requested pool.
+Pool CPU, memory, disk and idle timeout are `PositiveQuantity` values and the
+driver clock returns `EpochMs` (`@hobo/core/measure`), so a raw, fractional or
+non-finite size or time does not compile; an unreadable instance start time
+bills no duration.
 The driver copies the domains into `network.allow` only after validating 1–100
 unique lowercase DNS hostnames or leading-label wildcards; URLs, addresses,
 empty lists, `allow-all`, and `deny-all` are refused. Wildcard bases require at
@@ -1278,7 +1329,11 @@ least three DNS labels, rejecting public-suffix patterns such as `*.com`,
 and its subdomains. This path has no separate
 proxy VM. The single-use GitHub JIT travels only in the named staging exec's
 HTTPS body; the background start exec contains a constant script, deletes the
-0600 staging file before runner launch, and uses a scrubbed environment. Tests
+0600 staging file before runner launch, and uses a scrubbed environment. A stop
+reports usage only after Agent37 reads the instance and confirms its deletion
+with a documented `200` or `204`; a `404` from either call (the answer a key
+of another Agent37 account would also get) is an error, and the lease is not reported stopped,
+because the instance and its runner JIT could still be live. Tests
 cover the full lifecycle through `@hobo/runners-agent37/fake`. No production
 Agent37 egress observation has been captured, so this channel is built and
 contract-tested, not production-proven.
@@ -1352,6 +1407,9 @@ bootstrap from `@hobo/ci-gh-actions`. Its build regenerates
 source changes. `test/relay-assets.test.ts` checks byte equality with the source,
 and the package `test` script runs `scripts/generate-assets.mts --check` to fail on
 a stale snapshot.
+The generator, that test and the other tests reading files outside this app
+find them through `repoPath` and `repoRoot` from
+[`@hobo/repo-root`](../../tools/repo-root), so they hold wherever the app lives.
 The sandbox proxy bundle also lives in `src/_generated-assets/`: this directory
 keeps non-protobuf generators out of the protobuf-owned `src/_generated/` tree.
 The local persistent listener can wait without an age-based deadline; the
@@ -1408,3 +1466,6 @@ transport). The relay ignores the retired config-store keys
 each run its route as a routing slip at `refs/hobo/routing-slip`, which the route job reads with its
 own `GITHUB_TOKEN`; nothing on this relay is asked. Operating the fleet itself is covered by the
 [fleet runbooks](../../docs/runbooks/fleet/index.md).
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

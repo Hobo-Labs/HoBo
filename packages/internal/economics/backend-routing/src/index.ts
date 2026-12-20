@@ -1,4 +1,12 @@
 export {
+	type ApprovedMove,
+	type MoveCandidate,
+	type MoveSnapshot,
+	moveAuthorization,
+	openApprovedGateway,
+	routeEndpointDigest,
+} from "./approved-move.js";
+export {
 	type AtomicJournalObject,
 	AtomicObjectJournalError,
 	type AtomicObjectJournalOptions,

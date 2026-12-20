@@ -86,7 +86,7 @@ export type ImagetoolsCommandRunner = (
 ) => { status: number | null; stdout?: string; stderr?: string };
 
 function readStringField(root: JsonObject, key: string): string | undefined {
-	const value = root[key];
+	const value = Object.hasOwn(root, key) ? root[key] : undefined;
 	return isString(value) ? value : undefined;
 }
 
@@ -101,11 +101,11 @@ function stringLabelsFromJson(
 	labels: Json | undefined,
 ): Record<string, string> | undefined {
 	if (!isObject(labels)) return undefined;
-	const out: Record<string, string> = {};
+	const out: [string, string][] = [];
 	for (const [key, value] of Object.entries(labels)) {
-		if (isString(value)) out[key] = value;
+		if (isString(value)) out.push([key, value]);
 	}
-	return Object.keys(out).length > 0 ? out : undefined;
+	return out.length > 0 ? Object.fromEntries(out) : undefined;
 }
 
 function labelsFromImagetoolsJson(
@@ -370,11 +370,7 @@ export const REGISTRY_DIGEST_RESOLVE_MAX_ATTEMPTS = 12;
 export const REGISTRY_DIGEST_RESOLVE_DELAY_MS = 10_000;
 
 function sleepSyncMs(ms: number): void {
-	const sec = Math.max(1, Math.ceil(ms / 1000));
-	const slept = spawnSync("sleep", [String(sec)]);
-	if (slept.error) {
-		throw slept.error;
-	}
+	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
 /**

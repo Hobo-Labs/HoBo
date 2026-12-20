@@ -43,6 +43,10 @@ import type {
 	AppRegistrationVaultPort,
 } from "../app-registration.js";
 import type { GithubOAuthSessionStore } from "../github-oauth-session.js";
+import type {
+	RelaySessionFamilies,
+	RelaySessionGrantKind,
+} from "../relay-owner-login.js";
 import {
 	decodeRecord,
 	encodeRecord,
@@ -171,6 +175,12 @@ async function take(
 	return (await state.delete(key, entry.version)) ? entry.value : undefined;
 }
 
+export class SessionAlreadyExistsError extends Error {
+	constructor() {
+		super("session record already exists");
+	}
+}
+
 /** Shared plumbing: the key layout and the session crypto. */
 abstract class SessionRecords {
 	protected readonly keys: RelayCacheKeys;
@@ -196,7 +206,7 @@ abstract class SessionRecords {
 			value,
 			relayTtlUntil(expiresAt, this.now()),
 		);
-		if (!write.applied) throw new Error("session record already exists");
+		if (!write.applied) throw new SessionAlreadyExistsError();
 	}
 }
 
@@ -232,22 +242,19 @@ export class CacheGithubOAuthSessionStore
 	}
 
 	async consumeState(stateDigest: string, browserDigest: string, now: number) {
-		const stored = await take(
-			this.options.state,
-			this.key("oauth-state", stateDigest),
-		);
-		if (!stored) return undefined;
+		const key = this.key("oauth-state", stateDigest);
+		const entry = await this.options.state.get(key);
+		if (!entry) return undefined;
 		const record = this.crypto.open(
 			RelayCacheOAuthStateSchema,
-			stored,
+			entry.value,
 			"oauth-state",
 		);
-		if (
-			!record ||
-			record.expiresAtMs <= now ||
-			!sameText(record.browserDigest, digest(browserDigest))
-		)
+		if (!record || !sameText(record.browserDigest, digest(browserDigest)))
 			return undefined;
+		if (!(await this.options.state.delete(key, entry.version)))
+			return undefined;
+		if (record.expiresAtMs <= now) return undefined;
 		return {
 			accountId: record.accountId,
 			verifier: record.verifier,
@@ -300,6 +307,47 @@ export class CacheGithubOAuthSessionStore
 			githubToken: record.githubToken,
 			controlToken: record.controlToken,
 		};
+	}
+}
+
+export class CacheRelaySessionFamilies
+	extends SessionRecords
+	implements RelaySessionFamilies
+{
+	private named(
+		kind: "session-grant" | "session-family",
+		name: string,
+	): EphemeralKey {
+		return this.key(kind, createHash("sha256").update(name).digest("hex"));
+	}
+
+	async spend(
+		grant: RelaySessionGrantKind,
+		id: string,
+		expiresAt: number,
+	): Promise<"first" | "replayed"> {
+		if (!Number.isSafeInteger(expiresAt)) throw new Error("invalid expiry");
+		const write = await this.options.state.putIfAbsent(
+			this.named("session-grant", `${grant}:${id}`),
+			grant,
+			relayTtlUntil(expiresAt, this.now()),
+		);
+		return write.applied ? "first" : "replayed";
+	}
+
+	async revoke(family: string): Promise<void> {
+		await this.options.state.putIfAbsent(
+			this.named("session-family", family),
+			"revoked",
+			RELAY_TTL.revokedSessionFamily,
+		);
+	}
+
+	async revoked(family: string): Promise<boolean> {
+		return (
+			(await this.options.state.get(this.named("session-family", family))) !==
+			undefined
+		);
 	}
 }
 
@@ -379,6 +427,7 @@ export class CacheVerifiedInstallations implements AppRegistrationVaultPort {
 		appId: number,
 		installationId: number,
 		accountId: string,
+		mode: "refresh" | "reuse" = "refresh",
 	): Promise<void> {
 		if (
 			!ACCOUNT.test(accountId) ||
@@ -404,6 +453,7 @@ export class CacheVerifiedInstallations implements AppRegistrationVaultPort {
 				? decodeRecord(RelayCacheVerifiedInstallationsSchema, current.value)
 				: create(RelayCacheVerifiedInstallationsSchema, { accountId, appId });
 			const ids = new Set(record.appId === appId ? record.verifiedIds : []);
+			if (mode === "reuse" && !owner.applied && ids.has(installationId)) return;
 			ids.add(installationId);
 			const next = encodeRecord(
 				RelayCacheVerifiedInstallationsSchema,
@@ -427,6 +477,19 @@ export class CacheVerifiedInstallations implements AppRegistrationVaultPort {
 			}
 		}
 		throw new Error("verified installations contended");
+	}
+
+	async association(appId: number, installationId: number, accountId: string) {
+		const owner = await this.options.state.get(
+			this.keys.installationOwner(installationId),
+		);
+		if (!owner) return "unconfirmed";
+		if (owner.value !== accountId) return "conflict";
+		return (await this.ownedInstallations(appId, accountId)).includes(
+			installationId,
+		)
+			? "connected"
+			: "unconfirmed";
 	}
 
 	/** Installations of this App the account verified in the last day. */

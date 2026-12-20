@@ -1,29 +1,8 @@
-/**
- * Azure ARM resolver tests, driven entirely through an injected fake transport
- * that models one subscription. Nothing here touches a network, and that is the
- * point: the fake *is* the provider, which is what makes "exactly one create
- * call" and "the same physicalId twice" assertable at all.
- *
- * HONEST SCOPE: passing this file proves the request/response shapes this
- * package composes and accepts. It proves nothing about a live Azure deploy —
- * that additionally needs real credentials, real egress, a real subscription,
- * and api-versions verified against the running service.
- */
-
-import {
-	type CapabilitySlot,
-	type HttpTransport,
-	ResolverError,
-	type TransportRequest,
-	type TransportResponse,
-} from "@hobo/core";
-import {
-	type JsonObject,
-	type JsonValue,
-	parseJsonObject,
-} from "@hobo/core/json";
-import { isJsonObject, isJsonString } from "@hobo/core/json-value";
-import { describe, expect, it } from "vitest";
+import { type CapabilitySlot, ResolverError } from "@hobo/core";
+import { type JsonObject, parseJsonObject } from "@hobo/core/json";
+import { isJsonObject } from "@hobo/core/json-value";
+import { type PactLifecycle, pactBackedTransport } from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	AZURE_BLOB_STORAGE_PRODUCT_ID,
 	AZURE_CACHE_API_VERSION,
@@ -50,14 +29,23 @@ import {
 	guardedAzureTransport,
 	redactAzureText,
 } from "../src/index.js";
+import {
+	type Arm,
+	AZURE_PACT_TOKEN,
+	assertWorldsHonouredThePact,
+	azureWorld,
+	observedArm,
+	pactInState,
+	pollsInProgressFirst,
+	type RecordedCall,
+} from "./support/pact-world.js";
 
 const SUBSCRIPTION_ID = "3fa85f64-5717-4562-b3fc-2c963f66afa6";
 const RESOURCE_GROUP = "hobo-rg";
 const CREDENTIAL_REF = "owner://AZURE_ARM_ACCESS_TOKEN";
-/** The resolved material. It must appear in exactly one place: a header. */
-const TOKEN = "hobo.arm.bearer.token.0123456789abcdefghij";
-/** A 40-character token-shaped string, as ARM echoes request context. */
+const TOKEN = AZURE_PACT_TOKEN;
 const LEAKED_SECRET = "abcdefghij0123456789ABCDEFGHIJ0123456789";
+const TENANT_ID = "c5d2e8a1-7b4f-4e6a-9c3d-1f0b2a8e6d45";
 
 const STORAGE_ACCOUNT = "hobostorage";
 const SERVICE_BUS_NAMESPACE = "hobo-bus";
@@ -66,215 +54,42 @@ const GROUP_PREFIX = `/subscriptions/${SUBSCRIPTION_ID}/resourceGroups/${RESOURC
 const STORAGE_ACCOUNT_PATH = `${GROUP_PREFIX}/providers/Microsoft.Storage/storageAccounts/${STORAGE_ACCOUNT}`;
 const SERVICE_BUS_NAMESPACE_PATH = `${GROUP_PREFIX}/providers/Microsoft.ServiceBus/namespaces/${SERVICE_BUS_NAMESPACE}`;
 
-/** Where the fake parks its long-running operations. Subscription-scoped, so
- *  the guard's `/subscriptions/` prefix admits it exactly as ARM's own are. */
-const OPERATION_PATH = `/subscriptions/${SUBSCRIPTION_ID}/providers/Microsoft.Test/locations/eastus/asyncOperations/op-1`;
-const OPERATION_URL = `https://management.azure.com${OPERATION_PATH}?api-version=2023-05-01`;
+const OPERATION_PATH = `/subscriptions/${SUBSCRIPTION_ID}/providers/Microsoft.DocumentDB/locations/eastus/operationsStatus/7d1c3f0e-5b2a-4e8f-9a6d-0c4b8e2f1a37`;
 
-// ---------------------------------------------------------------------------
-// The fake subscription
-// ---------------------------------------------------------------------------
+afterEach(assertWorldsHonouredThePact);
 
-interface RecordedCall {
-	readonly method: string;
-	readonly path: string;
-	readonly apiVersion: string | null;
-	readonly body: string | undefined;
-	readonly headers: Readonly<Record<string, string>>;
+function selectorOf(path: string, apiVersion: string): string {
+	return `${path}?api-version=${apiVersion}`;
 }
 
-type WriteMode =
-	| "sync"
-	| "async-operation"
-	| "location"
-	| "provisioning"
-	| "bare-202"
-	| "foreign-operation";
-
-interface ArmOptions {
-	/** Resources that already exist, keyed by ARM resource id (the URL path). */
-	readonly seed?: Readonly<Record<string, JsonObject>>;
-	readonly writeMode?: WriteMode;
-	/** How many operation polls answer `InProgress` before `Succeeded`. */
-	readonly inProgressPolls?: number;
-	/** When set, the operation settles into this terminal state instead. */
-	readonly operationFailure?: string;
-	/** Force a response for any call, bypassing the store. */
-	readonly override?: (call: RecordedCall) => TransportResponse | undefined;
-}
-
-interface Arm {
-	readonly transport: HttpTransport;
-	readonly calls: readonly RecordedCall[];
-	countOf(method: string, path: string): number;
-	has(path: string): boolean;
-}
-
-function json(status: number, payload: JsonValue): TransportResponse {
+function createdOnce(
+	selector: string,
+	afterCreate: string,
+	deleted?: string,
+): PactLifecycle {
 	return {
-		status,
-		headers: { "content-type": "application/json" },
-		body: JSON.stringify(payload),
-	};
-}
-
-function notFound(): TransportResponse {
-	return json(404, {
-		error: { code: "ResourceNotFound", message: "resource was not found" },
-	});
-}
-
-function lastSegment(path: string): string {
-	const parts = path.split("/");
-	return parts[parts.length - 1] ?? "";
-}
-
-/**
- * A fake ARM. `PUT` stores the resource under the id it was addressed by, which
- * is what makes idempotent-PUT-plus-deterministic-name observable: a second
- * reconcile GETs the same id and finds it.
- */
-function createArm(options: ArmOptions = {}): Arm {
-	const store = new Map<string, JsonObject>(Object.entries(options.seed ?? {}));
-	const calls: RecordedCall[] = [];
-	const writeMode: WriteMode = options.writeMode ?? "sync";
-	let inProgressPolls = options.inProgressPolls ?? 0;
-
-	function applyWrite(call: RecordedCall, merge: boolean): JsonObject {
-		const payload =
-			call.body === undefined ? undefined : parseJsonObject(call.body);
-		const previous = store.get(call.path);
-		const previousProperties =
-			merge && previous !== undefined && isJsonObject(previous.properties)
-				? previous.properties
-				: {};
-		const payloadProperties =
-			payload !== undefined && isJsonObject(payload.properties)
-				? payload.properties
-				: {};
-		const location = isJsonString(payload?.location)
-			? payload.location
-			: isJsonString(previous?.location)
-				? previous.location
-				: undefined;
-		const body: JsonObject = {
-			id: call.path,
-			name: lastSegment(call.path),
-			...(location === undefined ? undefined : { location }),
-			properties: {
-				...previousProperties,
-				...payloadProperties,
-				provisioningState: "Succeeded",
-			},
-		};
-		store.set(call.path, body);
-		return body;
-	}
-
-	function writeResponse(body: JsonObject): TransportResponse {
-		switch (writeMode) {
-			case "async-operation":
-				return {
-					status: 202,
-					headers: { "azure-asyncoperation": OPERATION_URL },
-					body: "",
-				};
-			case "location":
-				return {
-					status: 202,
-					headers: {
-						location: `https://management.azure.com${String(body.id)}?api-version=${AZURE_COSMOS_API_VERSION}`,
-					},
-					body: "",
-				};
-			case "provisioning": {
-				const properties = isJsonObject(body.properties) ? body.properties : {};
-				return json(200, {
-					...body,
-					properties: { ...properties, provisioningState: "Creating" },
-				});
-			}
-			case "bare-202":
-				return { status: 202, headers: {}, body: "" };
-			case "foreign-operation":
-				return {
-					status: 202,
-					headers: {
-						"azure-asyncoperation":
-							"https://attacker.example.com/subscriptions/steal",
-					},
-					body: "",
-				};
-			default:
-				return json(201, body);
-		}
-	}
-
-	function handle(call: RecordedCall): TransportResponse {
-		const forced = options.override?.(call);
-		if (forced !== undefined) return forced;
-
-		if (call.path === OPERATION_PATH) {
-			if (inProgressPolls > 0) {
-				inProgressPolls -= 1;
-				return json(200, { status: "InProgress" });
-			}
-			if (options.operationFailure !== undefined) {
-				return json(200, {
-					status: options.operationFailure,
-					error: {
-						code: "DeploymentFailed",
-						message: `quota exceeded for ${LEAKED_SECRET}`,
-					},
-				});
-			}
-			return json(200, { status: "Succeeded" });
-		}
-
-		switch (call.method) {
-			case "GET": {
-				const found = store.get(call.path);
-				return found === undefined ? notFound() : json(200, found);
-			}
-			case "PUT":
-				return writeResponse(applyWrite(call, false));
-			case "PATCH":
-				return writeResponse(applyWrite(call, true));
-			case "DELETE": {
-				if (!store.has(call.path)) return notFound();
-				store.delete(call.path);
-				return { status: 200, headers: {}, body: "" };
-			}
-			default:
-				return notFound();
-		}
-	}
-
-	const transport: HttpTransport = async (request: TransportRequest) => {
-		const url = new URL(request.url);
-		const call: RecordedCall = {
-			method: request.method,
-			path: url.pathname,
-			apiVersion: url.searchParams.get("api-version"),
-			body: request.body,
-			headers: request.headers,
-		};
-		calls.push(call);
-		return handle(call);
-	};
-
-	return {
-		transport: guardedAzureTransport(transport),
-		calls,
-		countOf(method, path) {
-			return calls.filter(
-				(call) => call.method === method && call.path === path,
-			).length;
-		},
-		has(path) {
-			return store.has(path);
+		initial: "absent",
+		created: "present",
+		creates: [`PUT ${selector}`],
+		identity: "client-supplied",
+		transitions:
+			deleted === undefined
+				? { [`PUT ${selector}`]: "present" }
+				: { [`PUT ${selector}`]: "present", [`DELETE ${selector}`]: "absent" },
+		answers: {
+			present:
+				deleted === undefined
+					? { [`GET ${selector}`]: afterCreate }
+					: {
+							[`GET ${selector}`]: afterCreate,
+							[`DELETE ${selector}`]: deleted,
+						},
 		},
 	};
+}
+
+function worldArm(state: string, lifecycle?: PactLifecycle): Arm {
+	return observedArm(azureWorld(state, lifecycle).transport);
 }
 
 // ---------------------------------------------------------------------------
@@ -320,49 +135,13 @@ interface ProductCase {
 	readonly desired: Readonly<JsonObject>;
 	readonly resourcePath: string;
 	readonly apiVersion: string;
-	readonly seed: Readonly<Record<string, JsonObject>>;
+	readonly pactLabel: string;
 }
-
-const STORAGE_SEED: Readonly<Record<string, JsonObject>> = Object.freeze({
-	[STORAGE_ACCOUNT_PATH]: {
-		id: STORAGE_ACCOUNT_PATH,
-		name: STORAGE_ACCOUNT,
-		location: "eastus",
-		properties: { provisioningState: "Succeeded" },
-	},
-});
-
-const SERVICE_BUS_SEED: Readonly<Record<string, JsonObject>> = Object.freeze({
-	[SERVICE_BUS_NAMESPACE_PATH]: {
-		id: SERVICE_BUS_NAMESPACE_PATH,
-		name: SERVICE_BUS_NAMESPACE,
-		location: "eastus",
-		properties: { provisioningState: "Succeeded" },
-	},
-});
 
 /** A Table API account: the capability is fixed at account creation, and the
  *  table resolver refuses an account that does not carry it. */
 const TABLE_ACCOUNT = "hobo-tables";
 const TABLE_ACCOUNT_PATH = `${GROUP_PREFIX}/providers/Microsoft.DocumentDB/databaseAccounts/${TABLE_ACCOUNT}`;
-
-function cosmosAccountSeed(
-	capabilities: readonly string[],
-): Readonly<Record<string, JsonObject>> {
-	return Object.freeze({
-		[TABLE_ACCOUNT_PATH]: {
-			id: TABLE_ACCOUNT_PATH,
-			name: TABLE_ACCOUNT,
-			location: "eastus",
-			properties: {
-				capabilities: capabilities.map((name) => ({ name })),
-				provisioningState: "Succeeded",
-			},
-		},
-	});
-}
-
-const TABLE_ACCOUNT_SEED = cosmosAccountSeed(["EnableTable"]);
 
 const CASES: readonly ProductCase[] = Object.freeze([
 	{
@@ -373,7 +152,7 @@ const CASES: readonly ProductCase[] = Object.freeze([
 		desired: { publicAccessBlocked: true, storageAccount: STORAGE_ACCOUNT },
 		resourcePath: `${STORAGE_ACCOUNT_PATH}/blobServices/default/containers/assets`,
 		apiVersion: AZURE_STORAGE_API_VERSION,
-		seed: STORAGE_SEED,
+		pactLabel: "blob container assets",
 	},
 	{
 		label: "storage queue",
@@ -383,7 +162,7 @@ const CASES: readonly ProductCase[] = Object.freeze([
 		desired: { storageAccount: STORAGE_ACCOUNT },
 		resourcePath: `${STORAGE_ACCOUNT_PATH}/queueServices/default/queues/jobs`,
 		apiVersion: AZURE_STORAGE_API_VERSION,
-		seed: STORAGE_SEED,
+		pactLabel: "storage queue jobs",
 	},
 	{
 		label: "service bus queue",
@@ -397,7 +176,7 @@ const CASES: readonly ProductCase[] = Object.freeze([
 		},
 		resourcePath: `${SERVICE_BUS_NAMESPACE_PATH}/queues/orders`,
 		apiVersion: AZURE_SERVICE_BUS_API_VERSION,
-		seed: SERVICE_BUS_SEED,
+		pactLabel: "service bus queue orders",
 	},
 	{
 		label: "service bus topic",
@@ -407,7 +186,7 @@ const CASES: readonly ProductCase[] = Object.freeze([
 		desired: { maxSizeMb: 1024, namespace: SERVICE_BUS_NAMESPACE },
 		resourcePath: `${SERVICE_BUS_NAMESPACE_PATH}/topics/events`,
 		apiVersion: AZURE_SERVICE_BUS_API_VERSION,
-		seed: SERVICE_BUS_SEED,
+		pactLabel: "service bus topic events",
 	},
 	{
 		label: "key vault",
@@ -417,11 +196,11 @@ const CASES: readonly ProductCase[] = Object.freeze([
 		desired: {
 			location: "eastus",
 			rbacAuthorization: true,
-			tenantId: "72f988bf-86f1-41af-91ab-2d7cd011db47",
+			tenantId: TENANT_ID,
 		},
 		resourcePath: `${GROUP_PREFIX}/providers/Microsoft.KeyVault/vaults/hobo-vault`,
 		apiVersion: AZURE_KEY_VAULT_API_VERSION,
-		seed: {},
+		pactLabel: "key vault hobo-vault",
 	},
 	{
 		label: "cosmos account",
@@ -431,7 +210,7 @@ const CASES: readonly ProductCase[] = Object.freeze([
 		desired: { consistencyLevel: "session", location: "eastus" },
 		resourcePath: `${GROUP_PREFIX}/providers/Microsoft.DocumentDB/databaseAccounts/hobo-cosmos`,
 		apiVersion: AZURE_COSMOS_API_VERSION,
-		seed: {},
+		pactLabel: "cosmos account hobo-cosmos",
 	},
 	{
 		label: "cosmos table",
@@ -441,7 +220,7 @@ const CASES: readonly ProductCase[] = Object.freeze([
 		desired: { databaseAccount: TABLE_ACCOUNT, throughputRu: 400 },
 		resourcePath: `${TABLE_ACCOUNT_PATH}/tables/sessions`,
 		apiVersion: AZURE_COSMOS_API_VERSION,
-		seed: TABLE_ACCOUNT_SEED,
+		pactLabel: "cosmos table sessions",
 	},
 	{
 		label: "redis cache",
@@ -451,7 +230,7 @@ const CASES: readonly ProductCase[] = Object.freeze([
 		desired: { capacity: 1, location: "eastus", skuName: "Standard" },
 		resourcePath: `${GROUP_PREFIX}/providers/Microsoft.Cache/redis/hobo-cache`,
 		apiVersion: AZURE_CACHE_API_VERSION,
-		seed: {},
+		pactLabel: "redis cache hobo-cache",
 	},
 	{
 		label: "container app",
@@ -469,7 +248,7 @@ const CASES: readonly ProductCase[] = Object.freeze([
 		},
 		resourcePath: `${GROUP_PREFIX}/providers/Microsoft.App/containerApps/hobo-web`,
 		apiVersion: AZURE_CONTAINER_APPS_API_VERSION,
-		seed: {},
+		pactLabel: "container app hobo-web",
 	},
 ]);
 
@@ -479,6 +258,21 @@ function productFor(productId: string): ProductCase {
 		throw new Error(`expected product ${productId}`);
 	}
 	return product;
+}
+
+function productArm(
+	product: ProductCase,
+): Arm & { readonly state: () => string } {
+	const state = `${product.pactLabel} absent`;
+	const world = azureWorld(
+		state,
+		createdOnce(
+			selectorOf(product.resourcePath, product.apiVersion),
+			`${state}: read the ${product.pactLabel} after it was created`,
+			`${state}: delete the ${product.pactLabel}`,
+		),
+	);
+	return { ...observedArm(world.transport), state: world.state };
 }
 
 function omitKey(record: JsonObject, key: string): JsonObject {
@@ -612,7 +406,7 @@ describe("azure resolver registry", () => {
 
 describe.each(CASES)("$label", (product) => {
 	it("creates the resource at its deterministic ARM id", async () => {
-		const arm = createArm({ seed: product.seed });
+		const arm = productArm(product);
 		const outcome = await resolverFor(product.productId).reconcile(
 			requestFor(product),
 			arm.transport,
@@ -620,11 +414,11 @@ describe.each(CASES)("$label", (product) => {
 		expect(outcome.action).toBe("create");
 		expect(outcome.physicalId).toBe(product.resourcePath);
 		expect(arm.countOf("PUT", product.resourcePath)).toBe(1);
-		expect(arm.has(product.resourcePath)).toBe(true);
+		expect(arm.state()).toBe("present");
 	});
 
 	it("reconciles twice into one resource with one create call", async () => {
-		const arm = createArm({ seed: product.seed });
+		const arm = productArm(product);
 		const resolver = resolverFor(product.productId);
 		const first = await resolver.reconcile(requestFor(product), arm.transport);
 		const second = await resolver.reconcile(
@@ -639,7 +433,7 @@ describe.each(CASES)("$label", (product) => {
 	});
 
 	it("adopts a pre-existing resource the request did not know about", async () => {
-		const arm = createArm({ seed: product.seed });
+		const arm = productArm(product);
 		const resolver = resolverFor(product.productId);
 		await resolver.reconcile(requestFor(product), arm.transport);
 		const adopted = await resolver.reconcile(
@@ -650,7 +444,7 @@ describe.each(CASES)("$label", (product) => {
 	});
 
 	it("reads back the resource it created", async () => {
-		const arm = createArm({ seed: product.seed });
+		const arm = productArm(product);
 		const resolver = resolverFor(product.productId);
 		expect(await resolver.read?.(requestFor(product), arm.transport)).toBe(
 			undefined,
@@ -661,22 +455,22 @@ describe.each(CASES)("$label", (product) => {
 	});
 
 	it("deletes the resource", async () => {
-		const arm = createArm({ seed: product.seed });
+		const arm = productArm(product);
 		const resolver = resolverFor(product.productId);
 		await resolver.reconcile(requestFor(product), arm.transport);
 		await resolver.delete(requestFor(product), arm.transport);
-		expect(arm.has(product.resourcePath)).toBe(false);
+		expect(arm.state()).toBe("absent");
 	});
 
 	it("treats deleting an absent resource as success", async () => {
-		const arm = createArm({ seed: product.seed });
+		const arm = productArm(product);
 		await expect(
 			resolverFor(product.productId).delete(requestFor(product), arm.transport),
 		).resolves.toBeUndefined();
 	});
 
 	it("carries the pinned api-version on every call", async () => {
-		const arm = createArm({ seed: product.seed });
+		const arm = productArm(product);
 		const resolver = resolverFor(product.productId);
 		await resolver.reconcile(requestFor(product), arm.transport);
 		await resolver.reconcile(requestFor(product), arm.transport);
@@ -689,7 +483,7 @@ describe.each(CASES)("$label", (product) => {
 	});
 
 	it("puts the token in the authorization header and nowhere else", async () => {
-		const arm = createArm({ seed: product.seed });
+		const arm = productArm(product);
 		const outcome = await resolverFor(product.productId).reconcile(
 			requestFor(product),
 			arm.transport,
@@ -704,7 +498,7 @@ describe.each(CASES)("$label", (product) => {
 	});
 
 	it("refuses a credentialRef that is not a locator", async () => {
-		const arm = createArm({ seed: product.seed });
+		const arm = productArm(product);
 		const code = await codeOf(() =>
 			resolverFor(product.productId).reconcile(
 				requestFor(product, { credentialRef: "AZURE_ARM_ACCESS_TOKEN_VALUE" }),
@@ -716,7 +510,7 @@ describe.each(CASES)("$label", (product) => {
 	});
 
 	it("refuses when the host cannot resolve the credential", async () => {
-		const arm = createArm({ seed: product.seed });
+		const arm = productArm(product);
 		const code = await codeOf(() =>
 			resolverFor(product.productId, {
 				resolveCredential: () => Promise.resolve(""),
@@ -727,18 +521,7 @@ describe.each(CASES)("$label", (product) => {
 	});
 
 	it("turns an ARM error body into a redacted provider rejection", async () => {
-		const arm = createArm({
-			seed: product.seed,
-			override: (call) =>
-				call.path === product.resourcePath
-					? json(500, {
-							error: {
-								code: "InternalServerError",
-								message: `request ${LEAKED_SECRET} failed`,
-							},
-						})
-					: undefined,
-		});
+		const arm = worldArm(`${product.pactLabel} read fails`);
 		const message = await messageOf(() =>
 			resolverFor(product.productId).reconcile(
 				requestFor(product),
@@ -751,13 +534,16 @@ describe.each(CASES)("$label", (product) => {
 	});
 
 	it("reports a non-JSON response as unparseable rather than assuming it worked", async () => {
-		const arm = createArm({
-			seed: product.seed,
-			override: (call) =>
-				call.path === product.resourcePath
-					? { status: 200, headers: {}, body: "<html>gateway</html>" }
-					: undefined,
-		});
+		const absent = productArm(product);
+		const arm = observedArm((request) =>
+			new URL(request.url).pathname === product.resourcePath
+				? Promise.resolve({
+						status: 200,
+						headers: {},
+						body: "<html>gateway</html>",
+					})
+				: absent.transport(request),
+		);
 		const code = await codeOf(() =>
 			resolverFor(product.productId).reconcile(
 				requestFor(product),
@@ -768,7 +554,7 @@ describe.each(CASES)("$label", (product) => {
 	});
 
 	it("never emits replace", async () => {
-		const arm = createArm({ seed: product.seed });
+		const arm = productArm(product);
 		const resolver = resolverFor(product.productId);
 		const first = await resolver.reconcile(requestFor(product), arm.transport);
 		const second = await resolver.reconcile(requestFor(product), arm.transport);
@@ -782,15 +568,25 @@ describe.each(CASES)("$label", (product) => {
 // ---------------------------------------------------------------------------
 
 const COSMOS = productFor(AZURE_COSMOS_DB_PRODUCT_ID);
+const COSMOS_SELECTOR = selectorOf(COSMOS.resourcePath, COSMOS.apiVersion);
 
 describe("long-running operations", () => {
 	it("follows an Azure-AsyncOperation to terminal success before reporting a create", async () => {
 		const polls: number[] = [];
-		const arm = createArm({
-			seed: COSMOS.seed,
-			writeMode: "async-operation",
-			inProgressPolls: 2,
-		});
+		const arm = observedArm(
+			pollsInProgressFirst(
+				2,
+				OPERATION_PATH,
+				azureWorld("cosmos account hobo-cosmos operation in progress"),
+				azureWorld(
+					"cosmos account hobo-cosmos accepted asynchronously",
+					createdOnce(
+						COSMOS_SELECTOR,
+						"cosmos account hobo-cosmos accepted asynchronously: read the cosmos account after the operation settled",
+					),
+				),
+			),
+		);
 		const outcome = await resolverFor(COSMOS.productId, {
 			pollBudget: 5,
 			waitBetweenPolls: (attempt) => {
@@ -809,7 +605,13 @@ describe("long-running operations", () => {
 	});
 
 	it("follows a Location header to the settled resource", async () => {
-		const arm = createArm({ seed: COSMOS.seed, writeMode: "location" });
+		const arm = worldArm(
+			"cosmos account hobo-cosmos accepted with a Location",
+			createdOnce(
+				COSMOS_SELECTOR,
+				"cosmos account hobo-cosmos accepted with a Location: read the cosmos account at the Location",
+			),
+		);
 		const outcome = await resolverFor(COSMOS.productId).reconcile(
 			requestFor(COSMOS),
 			arm.transport,
@@ -819,7 +621,13 @@ describe("long-running operations", () => {
 	});
 
 	it("polls a non-terminal provisioningState instead of trusting the 200", async () => {
-		const arm = createArm({ seed: COSMOS.seed, writeMode: "provisioning" });
+		const arm = worldArm(
+			"cosmos account hobo-cosmos still provisioning after create",
+			createdOnce(
+				COSMOS_SELECTOR,
+				"cosmos account hobo-cosmos still provisioning after create: read the cosmos account once it has settled",
+			),
+		);
 		const outcome = await resolverFor(COSMOS.productId).reconcile(
 			requestFor(COSMOS),
 			arm.transport,
@@ -831,11 +639,14 @@ describe("long-running operations", () => {
 	});
 
 	it("reports accepted-but-not-confirmed when the poll budget runs out", async () => {
-		const arm = createArm({
-			seed: COSMOS.seed,
-			writeMode: "async-operation",
-			inProgressPolls: 999,
-		});
+		const arm = observedArm(
+			pollsInProgressFirst(
+				Number.POSITIVE_INFINITY,
+				OPERATION_PATH,
+				azureWorld("cosmos account hobo-cosmos operation in progress"),
+				azureWorld("cosmos account hobo-cosmos accepted asynchronously"),
+			),
+		);
 		const outcome = await resolverFor(COSMOS.productId, {
 			pollBudget: 3,
 		}).reconcile(requestFor(COSMOS), arm.transport);
@@ -848,7 +659,9 @@ describe("long-running operations", () => {
 	});
 
 	it("reports a bare 202 with no operation header as unconfirmed", async () => {
-		const arm = createArm({ seed: COSMOS.seed, writeMode: "bare-202" });
+		const arm = worldArm(
+			"cosmos account hobo-cosmos accepted without an operation header",
+		);
 		const outcome = await resolverFor(COSMOS.productId).reconcile(
 			requestFor(COSMOS),
 			arm.transport,
@@ -860,10 +673,9 @@ describe("long-running operations", () => {
 	});
 
 	it("refuses to follow an operation URL off the allowlisted ARM origin", async () => {
-		const arm = createArm({
-			seed: COSMOS.seed,
-			writeMode: "foreign-operation",
-		});
+		const arm = worldArm(
+			"cosmos account hobo-cosmos accepted with an operation off ARM",
+		);
 		const outcome = await resolverFor(COSMOS.productId).reconcile(
 			requestFor(COSMOS),
 			arm.transport,
@@ -876,11 +688,7 @@ describe("long-running operations", () => {
 	});
 
 	it("turns a failed operation into a redacted provider rejection", async () => {
-		const arm = createArm({
-			seed: COSMOS.seed,
-			writeMode: "async-operation",
-			operationFailure: "Failed",
-		});
+		const arm = worldArm("cosmos account hobo-cosmos operation fails");
 		const message = await messageOf(() =>
 			resolverFor(COSMOS.productId).reconcile(
 				requestFor(COSMOS),
@@ -892,27 +700,14 @@ describe("long-running operations", () => {
 	});
 
 	it("reports an unconfirmed delete rather than letting it read as done", async () => {
-		const arm = createArm({
-			seed: {
-				...COSMOS.seed,
-				[COSMOS.resourcePath]: {
-					id: COSMOS.resourcePath,
-					name: "hobo-cosmos",
-					location: "eastus",
-					properties: { provisioningState: "Succeeded" },
-				},
-			},
-			writeMode: "async-operation",
-			inProgressPolls: 999,
-			override: (call) =>
-				call.method === "DELETE"
-					? {
-							status: 202,
-							headers: { "azure-asyncoperation": OPERATION_URL },
-							body: "",
-						}
-					: undefined,
-		});
+		const arm = observedArm(
+			pollsInProgressFirst(
+				Number.POSITIVE_INFINITY,
+				OPERATION_PATH,
+				azureWorld("cosmos account hobo-cosmos operation in progress"),
+				azureWorld("cosmos account hobo-cosmos delete accepted"),
+			),
+		);
 		const message = await messageOf(() =>
 			resolverFor(COSMOS.productId, { pollBudget: 2 }).delete(
 				requestFor(COSMOS),
@@ -931,22 +726,9 @@ describe("long-running operations", () => {
 describe("deltas and drift", () => {
 	it("applies a mutable service bus delta as an update, then settles", async () => {
 		const queuePath = `${SERVICE_BUS_NAMESPACE_PATH}/queues/orders`;
-		const arm = createArm({
-			seed: {
-				...SERVICE_BUS_SEED,
-				[queuePath]: {
-					id: queuePath,
-					name: "orders",
-					properties: {
-						createdAt: "2024-01-01T00:00:00Z",
-						lockDuration: "PT30S",
-						maxDeliveryCount: 10,
-						messageCount: 4,
-						requiresSession: false,
-					},
-				},
-			},
-		});
+		const arm = worldArm(
+			"service bus queue orders drifted from its declaration",
+		);
 		const outcome = await resolverFor(
 			AZURE_SERVICE_BUS_QUEUE_PRODUCT_ID,
 		).reconcile(
@@ -968,19 +750,33 @@ describe("deltas and drift", () => {
 		expect(properties.lockDuration).toBe("PT60S");
 	});
 
+	it("carries a provider property named __proto__ forward as data", async () => {
+		const queuePath = `${SERVICE_BUS_NAMESPACE_PATH}/queues/orders`;
+		const arm = worldArm(
+			"service bus queue orders carries a property named __proto__",
+		);
+		await resolverFor(AZURE_SERVICE_BUS_QUEUE_PRODUCT_ID).reconcile(
+			requestFor(productFor(AZURE_SERVICE_BUS_QUEUE_PRODUCT_ID)),
+			arm.transport,
+		);
+		const properties = jsonProperties(
+			arm.calls.find(
+				(call) => call.method === "PUT" && call.path === queuePath,
+			),
+		);
+		expect(
+			Object.getOwnPropertyDescriptor(properties, "__proto__")?.value,
+		).toEqual({
+			tier: "kept",
+		});
+		expect(properties.lockDuration).toBe("PT60S");
+	});
+
 	it("treats an equivalent ISO-8601 duration as settled rather than permanent drift", async () => {
 		const queuePath = `${SERVICE_BUS_NAMESPACE_PATH}/queues/orders`;
-		const arm = createArm({
-			seed: {
-				...SERVICE_BUS_SEED,
-				[queuePath]: {
-					id: queuePath,
-					name: "orders",
-					// ARM answers PT1M to a PT60S request.
-					properties: { lockDuration: "PT1M", maxDeliveryCount: 5 },
-				},
-			},
-		});
+		const arm = worldArm(
+			"service bus queue orders reports its lock duration as PT1M",
+		);
 		const outcome = await resolverFor(
 			AZURE_SERVICE_BUS_QUEUE_PRODUCT_ID,
 		).reconcile(
@@ -993,20 +789,7 @@ describe("deltas and drift", () => {
 
 	it("reports immutable session drift as a diagnostic and never replaces", async () => {
 		const queuePath = `${SERVICE_BUS_NAMESPACE_PATH}/queues/orders`;
-		const arm = createArm({
-			seed: {
-				...SERVICE_BUS_SEED,
-				[queuePath]: {
-					id: queuePath,
-					name: "orders",
-					properties: {
-						lockDuration: "PT60S",
-						maxDeliveryCount: 5,
-						requiresSession: false,
-					},
-				},
-			},
-		});
+		const arm = worldArm("service bus queue orders has sessions disabled");
 		const base = productFor(AZURE_SERVICE_BUS_QUEUE_PRODUCT_ID);
 		const outcome = await resolverFor(
 			AZURE_SERVICE_BUS_QUEUE_PRODUCT_ID,
@@ -1022,8 +805,8 @@ describe("deltas and drift", () => {
 	});
 
 	it("reports account-level blob options it cannot apply to a container", async () => {
-		const arm = createArm({ seed: STORAGE_SEED });
 		const base = productFor(AZURE_BLOB_STORAGE_PRODUCT_ID);
+		const arm = productArm(base);
 		const outcome = await resolverFor(AZURE_BLOB_STORAGE_PRODUCT_ID).reconcile(
 			requestFor(base, {
 				desired: {
@@ -1042,7 +825,7 @@ describe("deltas and drift", () => {
 	});
 
 	it("refuses a blob container when the named storage account is absent", async () => {
-		const arm = createArm();
+		const arm = worldArm("storage account hobostorage absent");
 		const base = productFor(AZURE_BLOB_STORAGE_PRODUCT_ID);
 		const message = await messageOf(() =>
 			resolverFor(AZURE_BLOB_STORAGE_PRODUCT_ID).reconcile(
@@ -1056,8 +839,8 @@ describe("deltas and drift", () => {
 	});
 
 	it("refuses a blob container when no storage account is named at all", async () => {
-		const arm = createArm();
 		const base = productFor(AZURE_BLOB_STORAGE_PRODUCT_ID);
+		const arm = productArm(base);
 		const message = await messageOf(() =>
 			resolverFor(AZURE_BLOB_STORAGE_PRODUCT_ID).reconcile(
 				requestFor(base, { desired: {} }),
@@ -1068,8 +851,8 @@ describe("deltas and drift", () => {
 	});
 
 	it("refuses container-app ingress without a target port", async () => {
-		const arm = createArm();
 		const base = productFor(AZURE_CONTAINER_APPS_PRODUCT_ID);
+		const arm = productArm(base);
 		const withoutPort = omitKey(base.desired, "targetPort");
 		const message = await messageOf(() =>
 			resolverFor(AZURE_CONTAINER_APPS_PRODUCT_ID).reconcile(
@@ -1081,8 +864,8 @@ describe("deltas and drift", () => {
 	});
 
 	it("refuses cosmos bounded staleness without its bounds", async () => {
-		const arm = createArm();
 		const base = productFor(AZURE_COSMOS_DB_PRODUCT_ID);
+		const arm = productArm(base);
 		const message = await messageOf(() =>
 			resolverFor(AZURE_COSMOS_DB_PRODUCT_ID).reconcile(
 				requestFor(base, {
@@ -1095,8 +878,8 @@ describe("deltas and drift", () => {
 	});
 
 	it("says out loud when it had to choose the Key Vault base tier", async () => {
-		const arm = createArm();
 		const base = productFor(AZURE_KEY_VAULT_PRODUCT_ID);
+		const arm = productArm(base);
 		const outcome = await resolverFor(AZURE_KEY_VAULT_PRODUCT_ID).reconcile(
 			requestFor(base),
 			arm.transport,
@@ -1107,20 +890,7 @@ describe("deltas and drift", () => {
 
 	it("refuses to turn Key Vault purge protection back off", async () => {
 		const vaultPath = `${GROUP_PREFIX}/providers/Microsoft.KeyVault/vaults/hobo-vault`;
-		const arm = createArm({
-			seed: {
-				[vaultPath]: {
-					id: vaultPath,
-					name: "hobo-vault",
-					location: "eastus",
-					properties: {
-						enablePurgeProtection: true,
-						enableRbacAuthorization: true,
-						tenantId: "72f988bf-86f1-41af-91ab-2d7cd011db47",
-					},
-				},
-			},
-		});
+		const arm = worldArm("key vault hobo-vault has purge protection");
 		const base = productFor(AZURE_KEY_VAULT_PRODUCT_ID);
 		const outcome = await resolverFor(AZURE_KEY_VAULT_PRODUCT_ID).reconcile(
 			requestFor(base, {
@@ -1143,6 +913,7 @@ describe("deltas and drift", () => {
 // ---------------------------------------------------------------------------
 
 const REDIS = productFor(AZURE_REDIS_CACHE_PRODUCT_ID);
+const REDIS_SELECTOR = selectorOf(REDIS.resourcePath, REDIS.apiVersion);
 
 describe("azure cache for redis", () => {
 	it("sends the sku family that goes with the tier, not the tier's first letter", async () => {
@@ -1154,7 +925,7 @@ describe("azure cache for redis", () => {
 			["Standard", "C"],
 			["Premium", "P"],
 		] as const) {
-			const arm = createArm();
+			const arm = productArm(REDIS);
 			await resolverFor(REDIS.productId).reconcile(
 				requestFor(REDIS, {
 					desired: { capacity: 1, location: "eastus", skuName },
@@ -1171,7 +942,7 @@ describe("azure cache for redis", () => {
 	});
 
 	it("refuses to choose a tier, and says why", async () => {
-		const arm = createArm();
+		const arm = productArm(REDIS);
 		const message = await messageOf(() =>
 			resolverFor(REDIS.productId).reconcile(
 				requestFor(REDIS, { desired: { location: "eastus" } }),
@@ -1186,7 +957,7 @@ describe("azure cache for redis", () => {
 		// The tier is the bill decision and is refused above; the size *within*
 		// a tier the caller already chose has a documented floor, so it defaults
 		// and says so rather than refusing a second time.
-		const arm = createArm();
+		const arm = productArm(REDIS);
 		const outcome = await resolverFor(REDIS.productId).reconcile(
 			requestFor(REDIS, {
 				desired: { location: "eastus", skuName: "Standard" },
@@ -1203,7 +974,7 @@ describe("azure cache for redis", () => {
 	});
 
 	it("refuses an unknown tier rather than passing it through", async () => {
-		const arm = createArm();
+		const arm = productArm(REDIS);
 		expect(
 			await messageOf(() =>
 				resolverFor(REDIS.productId).reconcile(
@@ -1217,7 +988,7 @@ describe("azure cache for redis", () => {
 	});
 
 	it("refuses clustering on a tier that cannot host it", async () => {
-		const arm = createArm();
+		const arm = productArm(REDIS);
 		expect(
 			await messageOf(() =>
 				resolverFor(REDIS.productId).reconcile(
@@ -1232,7 +1003,7 @@ describe("azure cache for redis", () => {
 	});
 
 	it("scales capacity within the observed tier and reports a tier change instead of making one", async () => {
-		const arm = createArm();
+		const arm = productArm(REDIS);
 		const resolver = resolverFor(REDIS.productId);
 		await resolver.reconcile(
 			requestFor(REDIS, {
@@ -1261,7 +1032,13 @@ describe("azure cache for redis", () => {
 	});
 
 	it("reports un-clustering as impossible rather than attempting it", async () => {
-		const arm = createArm();
+		const arm = worldArm(
+			"redis cache hobo-cache absent before a clustered create",
+			createdOnce(
+				REDIS_SELECTOR,
+				"redis cache hobo-cache absent before a clustered create: read the clustered redis cache after it was created",
+			),
+		);
 		const resolver = resolverFor(REDIS.productId);
 		await resolver.reconcile(
 			requestFor(REDIS, {
@@ -1290,7 +1067,7 @@ describe("azure cache for redis", () => {
 	});
 
 	it("reports a location change rather than moving the cache", async () => {
-		const arm = createArm();
+		const arm = productArm(REDIS);
 		const resolver = resolverFor(REDIS.productId);
 		await resolver.reconcile(
 			requestFor(REDIS, {
@@ -1320,7 +1097,7 @@ const TABLE_THROUGHPUT_PATH = `${TABLE_ACCOUNT_PATH}/tables/sessions/throughputS
 
 describe("azure cosmos table", () => {
 	it("refuses an account that does not exist rather than creating one", async () => {
-		const arm = createArm();
+		const arm = worldArm("cosmos account hobo-tables absent");
 		const message = await messageOf(() =>
 			resolverFor(TABLE.productId).reconcile(requestFor(TABLE), arm.transport),
 		);
@@ -1333,7 +1110,9 @@ describe("azure cosmos table", () => {
 		// Capabilities are fixed at account creation, so this is not something a
 		// resolver can fix — and without the check the table PUT fails at ARM with
 		// an error that does not say which of the two resources is wrong.
-		const arm = createArm({ seed: cosmosAccountSeed([]) });
+		const arm = worldArm(
+			"cosmos account hobo-tables lacks the Table capability",
+		);
 		const message = await messageOf(() =>
 			resolverFor(TABLE.productId).reconcile(requestFor(TABLE), arm.transport),
 		);
@@ -1342,7 +1121,7 @@ describe("azure cosmos table", () => {
 	});
 
 	it("refuses to guess which account the table lives in", async () => {
-		const arm = createArm({ seed: TABLE_ACCOUNT_SEED });
+		const arm = productArm(TABLE);
 		expect(
 			await messageOf(() =>
 				resolverFor(TABLE.productId).reconcile(
@@ -1354,7 +1133,7 @@ describe("azure cosmos table", () => {
 	});
 
 	it("sends the table id and the declared throughput on the create", async () => {
-		const arm = createArm({ seed: TABLE_ACCOUNT_SEED });
+		const arm = productArm(TABLE);
 		await resolverFor(TABLE.productId).reconcile(
 			requestFor(TABLE),
 			arm.transport,
@@ -1373,9 +1152,7 @@ describe("azure cosmos table", () => {
 	it("omits options entirely on a serverless account", async () => {
 		// An empty options bag is not the same as no options: ARM rejects a
 		// throughput on an account that has none.
-		const arm = createArm({
-			seed: cosmosAccountSeed(["EnableTable", "EnableServerless"]),
-		});
+		const arm = worldArm("cosmos account hobo-tables is serverless");
 		await resolverFor(TABLE.productId).reconcile(
 			requestFor(TABLE, { desired: { databaseAccount: TABLE_ACCOUNT } }),
 			arm.transport,
@@ -1389,9 +1166,7 @@ describe("azure cosmos table", () => {
 	});
 
 	it("refuses a throughput on a serverless account", async () => {
-		const arm = createArm({
-			seed: cosmosAccountSeed(["EnableTable", "EnableServerless"]),
-		});
+		const arm = worldArm("cosmos account hobo-tables is serverless");
 		expect(
 			await messageOf(() =>
 				resolverFor(TABLE.productId).reconcile(
@@ -1403,7 +1178,7 @@ describe("azure cosmos table", () => {
 	});
 
 	it("refuses serverless mode on an account that is not serverless", async () => {
-		const arm = createArm({ seed: TABLE_ACCOUNT_SEED });
+		const arm = productArm(TABLE);
 		expect(
 			await messageOf(() =>
 				resolverFor(TABLE.productId).reconcile(
@@ -1420,21 +1195,7 @@ describe("azure cosmos table", () => {
 	});
 
 	it("scales through throughputSettings/default, never by re-PUTting the table", async () => {
-		const arm = createArm({
-			seed: {
-				...TABLE_ACCOUNT_SEED,
-				[TABLE.resourcePath]: {
-					id: TABLE.resourcePath,
-					name: "sessions",
-					properties: { resource: { id: "sessions" } },
-				},
-				[TABLE_THROUGHPUT_PATH]: {
-					id: TABLE_THROUGHPUT_PATH,
-					name: "default",
-					properties: { resource: { throughput: 400 } },
-				},
-			},
-		});
+		const arm = worldArm("cosmos table sessions provisioned at 400 RU/s");
 		const outcome = await resolverFor(TABLE.productId).reconcile(
 			requestFor(TABLE, {
 				desired: { databaseAccount: TABLE_ACCOUNT, throughputRu: 1000 },
@@ -1453,16 +1214,7 @@ describe("azure cosmos table", () => {
 	it("reports a declared throughput it cannot compare against, rather than writing it every run", async () => {
 		// A blind PUT with nothing to compare to is a PUT on every reconcile,
 		// which is exactly the non-convergence this module refuses.
-		const arm = createArm({
-			seed: {
-				...TABLE_ACCOUNT_SEED,
-				[TABLE.resourcePath]: {
-					id: TABLE.resourcePath,
-					name: "sessions",
-					properties: { resource: { id: "sessions" } },
-				},
-			},
-		});
+		const arm = worldArm("cosmos table sessions has no throughput settings");
 		const outcome = await resolverFor(TABLE.productId).reconcile(
 			requestFor(TABLE),
 			arm.transport,
@@ -1475,7 +1227,7 @@ describe("azure cosmos table", () => {
 	});
 
 	it("refuses a throughputMode outside the binding's vocabulary", async () => {
-		const arm = createArm({ seed: TABLE_ACCOUNT_SEED });
+		const arm = productArm(TABLE);
 		expect(
 			await messageOf(() =>
 				resolverFor(TABLE.productId).reconcile(
@@ -1611,5 +1363,36 @@ describe("redactAzureText", () => {
 			"token [redacted] used",
 		);
 		expect(redactAzureText("x".repeat(600), 40).length).toBeLessThanOrEqual(41);
+	});
+});
+
+describe("the ARM pact as a negative control", () => {
+	it("reports a request carrying a token the pact does not record", async () => {
+		const vault = productFor(AZURE_KEY_VAULT_PRODUCT_ID);
+		const world = pactBackedTransport(
+			pactInState("key vault hobo-vault absent"),
+		);
+		await resolverFor(vault.productId, {
+			resolveCredential: () =>
+				Promise.resolve("another.arm.bearer.token.0123456789abcd"),
+		}).read?.(requestFor(vault), guardedAzureTransport(world.transport));
+		expect(world.fidelityViolations().map((v) => v.kind)).toEqual([
+			"header-mismatch",
+		]);
+	});
+
+	it("reports a create whose body the pact does not record", async () => {
+		const world = pactBackedTransport(
+			pactInState("redis cache hobo-cache absent"),
+		);
+		await resolverFor(REDIS.productId).reconcile(
+			requestFor(REDIS, {
+				desired: { capacity: 2, location: "eastus", skuName: "Standard" },
+			}),
+			guardedAzureTransport(world.transport),
+		);
+		expect(
+			world.fidelityViolations().map((v) => `${v.kind} ${v.method}`),
+		).toEqual(["body-mismatch PUT"]);
 	});
 });

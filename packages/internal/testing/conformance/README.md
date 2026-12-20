@@ -7,6 +7,10 @@ typed, event-sourced port-suite harness under `packages/internal/testing/conform
 
 Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
 
+## Cloud provider suites
+
+`@hobo/testing-conformance/cloud` exports the shared suites that cloud provider packages run in their own tests: `testStack`, the Yard event fold, resolver, default-Yard and cloud-declaration suites, and `describeRedaction`, which checks that a provider redactor is the shared one: it redacts long token runs and short secrets, flattens control characters and keeps the 400-character limit. A provider imports them by package name; the files under `test/` with the same names re-export them for this package's own tests.
+
 ## Requirements Source
 
 - Golden-IR equivalence + replay (ADR-0072)
@@ -19,11 +23,21 @@ Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
 - `createConformanceSuiteRegistry(descriptors?)` — suite descriptor registry
 - `runConformanceSuite(definition, adapter, options?)` — event-logged runner
 - `evaluateSdkParity(input)` — SDK parity report boundary
-- `firstDiff(expected, actual)` — JSON-path first difference
+- `firstDiff(expected, actual)` — JSON-path first difference; a key present on
+  only one side (including a `null`-valued key) differs at the enclosing object
+- `runDeliveryRecordsConformance(subject, module)` — delivery-as-code checks
+  (`hobo.cd.delivery-records/v1`). A pipeline that repeats a node name fails
+  `nodeNamesAreUnique` and every graph assertion, because its upstream graph
+  is ambiguous; no node is silently dropped from the closure.
+- The provider-lifecycle suite sorts resource ids and canonical JSON keys with
+  `compareCodeUnits` from `@hobo/core/order`.
 - `runEventStoreConformance(createStore)` — Camp EventStore durability assertions
   (`hobo.camp-eventstore-runtime-port/v1`); provider verification for
   `@hobo/runtime-local` lives in
-  `test/runtime-local-eventstore.conformance.test.ts` (dev-only edge to the adapter).
+  `test/runtime-local-eventstore.conformance.test.ts` (dev-only edge to the adapter),
+  which finds the adapter's crash fixture with `repoPath` from `@hobo/repo-root`.
+  `createStore` is a `CreateRuntimeLocalEventStore`, which returns a
+  `RuntimeLocalEventStoreLike`; both types are exported for other harnesses.
 - `runDurableMessagingConformance(createHarness)` — bounded checks for group
   isolation, retry receipts, competing leases, expiry-driven DLQ, compaction,
   audit retention and tenant isolation. The factory receives the case name so
@@ -155,6 +169,10 @@ unparseable answer is already a recorded `fail` with a failure code by the time
 the judge would have run. `parseLiveRunGrant` has no partially-permitted state,
 because a caller holding a half-checked grant is a caller who provisions on the
 half that passed.
+
+The scratch stack and the CD kit build canonical JSON on null-prototype
+records, so a parsed or `Map` key named `__proto__` is compared and scanned
+for secrets as data.
 
 ## Event architecture
 
@@ -288,12 +306,16 @@ without its record. `rule` is closed — `BOUNDARY_RULES` in `src/boundaries.ts`
 | `core-imports-hobo` | `@hobo/core` importing a HoBo package |
 | `adapter-imports-adapter` | one adapter importing another |
 | `adapter-imports-non-core` | an adapter importing anything but core ports and contract vocabulary |
-| `outward-dependency` | an import from a lower layer to a higher one |
+| `outward-dependency` | an import from a lower layer to a higher one, including a portable package reaching a provider SDK |
 | `workspace-cycle` | a dependency cycle; the record is the edge that closes it |
 | `unknown-package` | an edge from or to a workspace path nobody classified |
 | `orchestrator-imports-engine` | an orchestrator importing a data engine at runtime |
 | `orchestrator-imports-engine-storage` | an orchestrator importing a database driver or engine-specific storage at runtime |
 | `engine-imports-engine` | one data engine importing another at runtime |
+
+### Provider SDK boundary
+
+Keep Alchemy, Pulumi, AWS, Azure, Google Cloud, Cloudflare, Vercel and Kubernetes SDK imports in provider integrations. The package scanner checks the names and scopes in `providerSdkOf` against dependencies, peer and optional dependencies, and literal imports under `src/`, including subpaths. A development dependency stays exempt only until source imports it. Packages under `packages/internal/providers/` and `packages/providers/` implement the integration. Apps and tools can compose it directly.
 
 ### Engine neutrality
 
@@ -317,6 +339,10 @@ The last three rules keep migration orchestration engine-neutral (ADR-0177):
   under `devDependencies` *and* no file under `src/` imports it: one sighting
   under `src/` makes it a runtime edge, whatever the manifest says. A type-only
   import in `src/` is still a runtime edge.
+- **Provider adapters may reach the test harnesses from tests.** An adapter
+  may declare `@hobo/testing-contract-harness` or `@hobo/testing-core` (whose
+  `pactBackedTransport` and `chaosTransport` replay a pact) as a test-only edge.
+  A runtime edge to either is still refused.
 
 ## Boundaries
 
@@ -357,3 +383,5 @@ contracts. The calculator has no workspace dependencies. The network
 planner consumes calculator quotes and returns decisions. Provider I/O,
 health collection, and lease enforcement belong outside these libraries.
 The outward dependency check also applies to both libraries.
+
+`checksFromReports` and `aggregateChecks` build their check records from entries, so a check named `__proto__` or `constructor` is kept as data.

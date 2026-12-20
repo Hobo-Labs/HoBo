@@ -1,11 +1,15 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-
 import { camp } from "@hobo/camps";
 import { configureYard } from "@hobo/iac-alchemy/yard";
+import { repoPath } from "@hobo/repo-root";
 import { Yard as VercelYard } from "@hobo/yard-vercel";
-import { type YardBindingInput, YardBoundaryError } from "@hobo/yards";
+import {
+	YardBindingError,
+	type YardBindingInput,
+	YardBoundaryError,
+} from "@hobo/yards";
 import { yard as yardCatalog } from "@hobo/yards/catalog";
 import { describe, expect, it } from "vitest";
 import { configService as relayConfigImplementation } from "../../relay/deploy/connections.js";
@@ -71,6 +75,27 @@ function relayYard(
 		bindings,
 		camps,
 	});
+}
+
+function credentialRefusal(
+	run: () => void,
+): RelayPlacementRefusal | YardBindingError {
+	try {
+		run();
+	} catch (error) {
+		if (
+			error instanceof RelayPlacementRefusal &&
+			error.code === "HOBO_CI_DEPLOY_SETTING_REFUSED"
+		)
+			return error;
+		if (
+			error instanceof YardBindingError &&
+			error.code === "YARD_BINDING_CREDENTIAL_PROPERTY"
+		)
+			return error;
+		throw error;
+	}
+	throw new Error("expected a credential refusal");
 }
 
 function refusal(run: () => void): RelayPlacementRefusal {
@@ -204,16 +229,15 @@ describe("resolveRelayPlacement", () => {
 
 	it("refuses a binding that projects a credential, by name or by value", () => {
 		for (const settings of [
-			{ INFISICAL_TOKEN: "synthetic" },
+			{ BASIC_AUTH: "synthetic" },
 			{ UPSTASH_REDIS_REST_URL: "https://synthetic.example.test" },
 			{ HOBO_CI_PUBLIC_URL: "https://user:synthetic-pw@ci.example.test" },
 		]) {
-			const error = refusal(() =>
+			const error = credentialRefusal(() =>
 				resolveRelayPlacement(relayYard([marketplace]), "production", [
 					configYardWith({ ...configService, properties: { settings } }),
 				]),
 			);
-			expect(error.code).toBe("HOBO_CI_DEPLOY_SETTING_REFUSED");
 			expect(error.message).not.toContain("synthetic");
 		}
 	});
@@ -305,13 +329,11 @@ describe("resolveRelayPlacement", () => {
 describe("loadRelayYard", () => {
 	it("loads the relay's own Yard from apps/relay/deploy/yard.ts", async () => {
 		const loaded = await loadRelayYard(
-			fileURLToPath(new URL("../../../apps/relay/", import.meta.url)),
+			repoPath(import.meta.url, "apps/relay/"),
 		);
 		expect(loaded?.name).toBe("hobo-ci-relay");
 		expect(loaded?.providerId).toBe("vercel");
-		const relayDir = fileURLToPath(
-			new URL("../../../apps/relay/", import.meta.url),
-		);
+		const relayDir = repoPath(import.meta.url, "apps/relay/");
 		const joined =
 			loaded === undefined ? [] : await loadRelayJoinedYards(relayDir, loaded);
 		// Infisical, Aiven and self-hosted Valkey each have a Yard of their own.

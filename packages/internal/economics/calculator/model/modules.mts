@@ -1,8 +1,19 @@
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { isAbsolute, relative, sep } from "node:path";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
+
+function inside(directory: string, file: string) {
+	const path = relative(directory, file);
+	return (
+		!!path && !isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`)
+	);
+}
+strictEqual(inside("package", "package/dist/index.js"), true);
+strictEqual(inside("package", "package-other/dist/index.js"), false);
+strictEqual(inside("package", "package"), false);
 
 function closure(
 	roots: Iterable<string>,
@@ -51,26 +62,124 @@ function verifyClosure() {
 	}
 }
 verifyClosure();
-function eager(node: ts.Node): boolean {
+type Liveness = (fn: ts.FunctionDeclaration) => boolean;
+const uncalled: Liveness = () => false;
+function eager(node: ts.Node, live: Liveness = uncalled): boolean {
 	const parent = node.parent;
 	if (!parent) return false;
 	if (ts.isSourceFile(parent))
 		return ts.isVariableStatement(node) || ts.isExpressionStatement(node);
+	if (ts.isBlock(parent) && ts.isFunctionDeclaration(parent.parent))
+		return (
+			(ts.isVariableStatement(node) ||
+				ts.isExpressionStatement(node) ||
+				ts.isReturnStatement(node)) &&
+			live(parent.parent)
+		);
 	if (
 		ts.isVariableStatement(parent) ||
 		ts.isVariableDeclarationList(parent) ||
 		ts.isVariableDeclaration(parent) ||
 		ts.isExpressionStatement(parent) ||
+		ts.isReturnStatement(parent) ||
 		ts.isParenthesizedExpression(parent) ||
 		ts.isAwaitExpression(parent)
 	)
-		return eager(parent);
+		return eager(parent, live);
 	if (
 		(ts.isPropertyAccessExpression(parent) || ts.isCallExpression(parent)) &&
 		!ts.isOptionalChain(parent)
 	)
-		return eager(parent);
+		return eager(parent, live);
 	return false;
+}
+function reachable(node: ts.Node, live: Liveness): boolean {
+	const parent = node.parent;
+	if (!parent) return false;
+	if (ts.isSourceFile(parent)) return true;
+	if (ts.isFunctionDeclaration(parent)) return live(parent);
+	if (ts.isFunctionLike(parent) || ts.isOptionalChain(parent)) return false;
+	if (
+		ts.isIfStatement(parent) &&
+		node !== parent.expression &&
+		parent.expression.kind ===
+			(node === parent.thenStatement
+				? ts.SyntaxKind.FalseKeyword
+				: ts.SyntaxKind.TrueKeyword)
+	)
+		return false;
+	if (
+		ts.isBinaryExpression(parent) &&
+		node === parent.right &&
+		[
+			ts.SyntaxKind.AmpersandAmpersandToken,
+			ts.SyntaxKind.BarBarToken,
+			ts.SyntaxKind.QuestionQuestionToken,
+		].includes(parent.operatorToken.kind)
+	)
+		return false;
+	if (ts.isConditionalExpression(parent) && node !== parent.condition)
+		return false;
+	return reachable(parent, live);
+}
+function callees(
+	files: ReadonlyMap<string, ts.SourceFile>,
+): ReadonlySet<ts.FunctionDeclaration> {
+	function declared(file: ts.SourceFile, name: string, exported: boolean) {
+		return file.statements.find(
+			(n): n is ts.FunctionDeclaration =>
+				ts.isFunctionDeclaration(n) &&
+				n.name?.text === name &&
+				!!n.body &&
+				(!exported ||
+					!!n.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)),
+		);
+	}
+	function resolve(href: string, file: ts.SourceFile, name: string) {
+		const local = declared(file, name, false);
+		if (local) return local;
+		for (const n of file.statements) {
+			if (
+				!ts.isImportDeclaration(n) ||
+				!ts.isStringLiteral(n.moduleSpecifier) ||
+				n.importClause?.isTypeOnly
+			)
+				continue;
+			const bindings = n.importClause?.namedBindings;
+			if (!bindings || !ts.isNamedImports(bindings)) continue;
+			const element = bindings.elements.find(
+				(e) => !e.isTypeOnly && e.name.text === name,
+			);
+			const source = files.get(new URL(n.moduleSpecifier.text, href).href);
+			if (element && source)
+				return declared(
+					source,
+					(element.propertyName ?? element.name).text,
+					true,
+				);
+		}
+		return undefined;
+	}
+	const live = new Set<ts.FunctionDeclaration>();
+	const isLive: Liveness = (fn) => live.has(fn);
+	let grown = true;
+	while (grown) {
+		grown = false;
+		for (const [href, file] of files) {
+			function visit(node: ts.Node) {
+				if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+					const fn = resolve(href, file, node.expression.text);
+					if (fn && !live.has(fn) && reachable(node, isLive)) {
+						live.add(fn);
+						grown = true;
+					}
+				}
+				ts.forEachChild(node, visit);
+			}
+			visit(file);
+		}
+	}
+	return live;
 }
 function imported(file: ts.SourceFile, name: string, specifier: string) {
 	return file.statements.some((n) => {
@@ -115,10 +224,18 @@ const helper =
 reader(parse(helper), false);
 for (const wrong of ['"other.js"', "other"])
 	throws(() => reader(parse(helper.replace("URL(key", "URL(" + wrong)), false));
-function inputs(file: ts.SourceFile, validate: (callee: string) => void) {
+function inputs(
+	file: ts.SourceFile,
+	validate: (callee: string) => void,
+	live: Liveness = uncalled,
+) {
 	const result = new Set<string>();
 	function collect(node: ts.Node) {
-		if (ts.isCallExpression(node) && eager(node) && !ts.isOptionalChain(node)) {
+		if (
+			ts.isCallExpression(node) &&
+			eager(node, live) &&
+			!ts.isOptionalChain(node)
+		) {
 			const first = node.arguments[0];
 			const callee = node.expression.getText();
 			let path: ts.Expression | undefined;
@@ -167,6 +284,31 @@ for (const live of [
 		[...inputs(parse(live), () => undefined)],
 		["../dist/probe.js"],
 	);
+for (const [body, expected] of [
+	[`function f(){const x=${probe};}`, []],
+	[`function f(){const x=${probe};}const g=()=>f();`, []],
+	[`function f(){if(false)${probe};}f();`, []],
+	[`function f(){const x=${probe};}if(false)f();`, []],
+	[`function f(){const x=${probe};}false&&f();`, []],
+	[`function f(){const x=${probe};}if(ready){f();}`, ["../dist/probe.js"]],
+	[`function f(){const x=${probe};}f();`, ["../dist/probe.js"]],
+	[`function f(){return parse(${probe});}const y=f().x;`, ["../dist/probe.js"]],
+	[`function g(){f();}function f(){${probe};}g();`, ["../dist/probe.js"]],
+] as const) {
+	const file = parse(body);
+	const called = callees(new Map([["file:///probe.mts", file]]));
+	deepStrictEqual(
+		[
+			...inputs(
+				file,
+				() => undefined,
+				(fn) => called.has(fn),
+			),
+		],
+		expected,
+		body,
+	);
+}
 function imports(file: ts.SourceFile, runtime: boolean) {
 	const dependencies = new Set<string>();
 	function visit(node: ts.Node) {
@@ -225,6 +367,13 @@ export function verifyModules(
 	const expected = parse(surface);
 	const compare = (body: string) => bind(expected, parse(body), new Map());
 	compare(read(entry));
+	const first = expected.statements[0];
+	ok(first && ts.isExportDeclaration(first));
+	for (const mutation of [
+		surface.slice(first.end),
+		surface + 'export * from "./unverified.js";',
+	])
+		throws(() => compare(mutation), { name: "AssertionError" });
 	throws(() =>
 		compare(surface.replace(/from "[^"]+"/, 'from "./unverified.js"')),
 	);
@@ -239,6 +388,7 @@ export function verifyModules(
 		ok(target, command);
 		proofs.add(new URL(target, root).href);
 	}
+	const files = new Map<string, ts.SourceFile>();
 	closure(proofs, function* (href) {
 		const file = ts.createSourceFile(
 			href,
@@ -247,10 +397,14 @@ export function verifyModules(
 			true,
 			ts.ScriptKind.TS,
 		);
+		files.set(href, file);
 		for (const target of imports(file, false)) {
 			if (target.startsWith("./") && target.endsWith(".mts"))
 				yield new URL(target, href).href;
 		}
+	});
+	const called = callees(files);
+	for (const [href, file] of files) {
 		function validate(callee: string) {
 			if (callee === "readFileSync")
 				ok(imported(file, "readFileSync", "node:fs"));
@@ -258,9 +412,9 @@ export function verifyModules(
 				reader(parse(read(new URL("./syntax.mts", href))), true);
 			else reader(file, false);
 		}
-		for (const path of inputs(file, validate))
+		for (const path of inputs(file, validate, (fn) => called.has(fn)))
 			checked.add(new URL(path, href).href);
-	});
+	}
 	for (const input of generated) checked.add(input);
 
 	const linked = new Set<string>();
@@ -270,10 +424,27 @@ export function verifyModules(
 			else {
 				const destination = external[target];
 				ok(destination, target);
-				strictEqual(
-					realpathSync(new URL(`node_modules/${target}`, root)),
-					realpathSync(destination),
+				const resolved = execFileSync(
+					process.execPath,
+					[
+						"--experimental-import-meta-resolve",
+						"--input-type=module",
+						"-e",
+						"process.stdout.write(import.meta.resolve(process.argv[1], process.argv[2]))",
+						"--",
+						target,
+						href,
+					],
+					{ encoding: "utf8" },
 				);
+				const actual = realpathSync(new URL(resolved));
+				const expected = realpathSync(destination);
+				if (statSync(expected).isDirectory()) {
+					ok(inside(expected, actual), target);
+				} else {
+					strictEqual(actual, expected);
+					yield destination.href;
+				}
 				linked.add(target);
 			}
 		}

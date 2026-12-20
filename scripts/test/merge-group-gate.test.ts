@@ -42,7 +42,7 @@ const cacheAction = readFileSync(
 const lanesDir = join(process.cwd(), "scripts/ci/lanes");
 const lanes = loadLanes(lanesDir);
 
-const laneBucket = readFileSync(".github/workflows/lane-bucket.yml", "utf8");
+const validation = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
 
 function job(name: string, text = workflow): string {
 	const lines = text.split("\n");
@@ -76,7 +76,9 @@ function shellForStep(block: string, name: string): string {
 	const start = block.indexOf(`      - name: ${name}\n`);
 	assert.ok(start >= 0, `missing step ${name}`);
 	const step = block.slice(start);
-	const match = step.match(/\n {8}run: \|\n((?: {10}[^\n]*\n?)+)/u);
+	const match = step.match(
+		/\n {8}run: (?:&classify-interruption )?\|\n((?: {10}[^\n]*\n?)+)/u,
+	);
 	const body = match?.[1];
 	assert.ok(body !== undefined, `missing shell for ${name}`);
 	return body.replace(/^ {10}/gmu, "");
@@ -404,11 +406,6 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 		}
 		for (const event of ["pull_request", "merge_group"])
 			assert.ok(plannedLanes(event).has("secret-scan"), event);
-		const fabric = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
-		assert.match(
-			fabric,
-			/summary="Result of PR impact gate\. Developer verification runs on demand\."/u,
-		);
 	});
 
 	it("decides from the event's base whether state-machine verification is needed and keeps it on any doubt", () => {
@@ -775,18 +772,6 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 			/bucket: \$\{\{ fromJSON\(needs\.route\.outputs\.lanes-buckets\) \}\}/u,
 		);
 		assert.match(
-			buckets,
-			/^ {4}uses: \.\/\.github\/workflows\/lane-bucket\.yml$/mu,
-		);
-		assert.match(
-			buckets,
-			/^ {6}ci-base: \$\{\{ needs\.route\.outputs\.ci-base \}\}$/mu,
-		);
-		assert.match(
-			job("lane", laneBucket),
-			/^ {6}CI_BASE: \$\{\{ inputs\.ci-base \}\}$/mu,
-		);
-		assert.match(
 			gate,
 			/^ {4}needs: \[relay-pr-gate, route, lanes, lanes-privileged\]$/mu,
 		);
@@ -919,28 +904,12 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 		});
 	});
 
-	it("leaves turbo concurrency to memory-env and gives each merge-group bucket its own save", () => {
+	it("leaves turbo concurrency to memory-env and saves main workspace tests after a prune", () => {
 		assert.doesNotMatch(
 			laneShell("workspace-tests"),
 			/HOBO_TURBO_CONCURRENCY=/u,
 		);
-		const buckets = job("lane", laneBucket);
-		for (const [name, block] of [
-			["lane-bucket.yml lane", buckets],
-			["main_workspace_tests", job("main_workspace_tests")],
-		] as const)
-			assert.match(block, /ci-runner-preflight/u, name);
-		const save = buckets.slice(
-			buckets.indexOf("      - name: Save Turbo cache"),
-		);
-		assert.match(
-			save,
-			/^ {8}if: always\(\) && !inputs\.privileged && steps\.turbo-prune\.outputs\.save != 'false'$/mu,
-		);
-		assert.doesNotMatch(
-			save.split("\n      - ")[0] ?? "",
-			/strategy\.job-index|matrix\./u,
-		);
+		assert.match(job("main_workspace_tests"), /ci-runner-preflight/u);
 		assert.match(
 			job("main_workspace_tests"),
 			/if: always\(\) && steps\.turbo-prune\.outputs\.save != 'false'/u,
@@ -1353,19 +1322,12 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 		);
 	});
 
-	it("prefers same-run lane bucket caches before older entries", () => {
-		const buckets = job("lane", laneBucket);
-		assert.equal(
-			buckets.match(
-				/shared-run: \$\{\{ github\.event_name == 'merge_group' \}\}/gu,
-			)?.length,
-			2,
-		);
-		const save = buckets.slice(
-			buckets.indexOf("      - name: Save Turbo cache"),
-		);
-		assert.match(save, /^ {8}if: always\(\) && !inputs\.privileged && /mu);
-		assert.match(job("lanes-privileged"), /^ {6}privileged: true$/mu);
+	it("prefers same-run validation part caches before older entries", () => {
+		const steps = job("validate", validation);
+		const part =
+			"${{ github.job == 'validate-parts' && format('validate-part-{0}', matrix.part) || '' }}";
+		assert.ok(steps.includes(`          preferred-job: ${part}\n`));
+		assert.ok(steps.includes(`          cache-name: ${part}\n`));
 		assert.match(
 			cacheAction,
 			/github\.run_id.*github\.run_attempt.*inputs\.preferred-job/u,
@@ -1826,7 +1788,7 @@ describe("DCO sign-off check", () => {
 });
 
 describe("validation runner loss", () => {
-	it("replays a disconnected runner once and refuses terminal step failures", () => {
+	it("replays provisioning failures and disconnections but refuses failed checks", () => {
 		const current = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
 		const script = shellForStep(
 			job("validation-probe", current),
@@ -1866,6 +1828,8 @@ describe("validation runner loss", () => {
 						...process.env,
 						PATH: directory + ":" + process.env.PATH,
 						JOBS: jobsFile,
+						RUNNER_TEMP: directory,
+						GITHUB_JOB: "validation-probe",
 						GITHUB_OUTPUT: output,
 						GH_TOKEN: "",
 						GITHUB_API_URL: "",
@@ -1878,6 +1842,51 @@ describe("validation runner loss", () => {
 				assert.equal(readFileSync(output, "utf8").trim(), "retry=" + expected);
 			};
 			probe([jobData], true);
+			const refused = {
+				...jobData,
+				steps: [
+					setup,
+					{ ...setup, name: "Set up runner", conclusion: "failure" },
+					{ ...setup, name: "Checkout", conclusion: "skipped" },
+				],
+			};
+			probe([refused], true);
+			for (const name of ["Main integration", "Validate group 2"])
+				probe([{ ...refused, name }], true);
+			probe(
+				[{ ...refused, name: "relay-validate / RelayRunner", steps: [] }],
+				true,
+			);
+			probe(
+				[
+					{ ...refused, name: "Validate group 1" },
+					{
+						...refused,
+						name: "Validate group 2",
+						steps: [
+							setup,
+							{ ...running, status: "completed", conclusion: "failure" },
+						],
+					},
+				],
+				false,
+			);
+			probe(
+				[
+					{
+						...refused,
+						steps: [
+							...refused.steps,
+							{
+								...setup,
+								name: "Check pull request or merge group",
+								conclusion: "failure",
+							},
+						],
+					},
+				],
+				false,
+			);
 			probe([{ ...jobData, steps: [] }], true);
 			probe([], false);
 			probe([jobData, jobData], false);
@@ -1911,10 +1920,12 @@ describe("validation runner loss", () => {
 				job("validate-retry", current),
 				/steps: \*validation-steps/u,
 			);
-			assert.doesNotMatch(
-				job("relay-validation-probe", current),
-				/validate-retry/u,
+			assert.match(
+				job("validate-direct", current),
+				/steps: \*validation-steps/u,
 			);
+			assert.match(job("direct-probe", current), /\*classify-interruption/u);
+			assert.match(job("validate-retry", current), /runs-on: ubuntu-latest/u);
 		});
 	});
 });

@@ -2,9 +2,9 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { sqliteProviderInstallModule } from "@hobo/core/sqlite";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -19,9 +19,9 @@ const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
 	"@hobo/testing-contract-harness/ts-source-loader",
 );
 
-const crasherScript = join(
-	dirname(fileURLToPath(import.meta.url)),
-	"../../../runtime/local/test/fixtures/append-crasher.mts",
+const crasherScript = repoPath(
+	import.meta.url,
+	"packages/internal/runtime/local/test/fixtures/append-crasher.mts",
 );
 
 describe("@hobo/testing-conformance EventStore suite", () => {

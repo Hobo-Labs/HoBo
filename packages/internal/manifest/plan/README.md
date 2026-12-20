@@ -142,11 +142,14 @@ Refused: a missing or empty `name`/`port`/`provider`; an absent `deps` (an empty
 array is fine — absent and empty hash differently); an unknown field; an
 optional field present holding `undefined` or `null`; a duplicate resource name;
 a `schema` other than `hobo.deployment-plan/v1`; a credential-shaped
-realization-parameter key, matching `CREDENTIAL_KEY_PATTERN` in
-`packages/internal/core/yards/src/canonical.ts` character for character; a non-finite number,
+realization-parameter key at any depth, matching `CREDENTIAL_KEY_PATTERN` in
+`packages/internal/core/yards/src/canonical.ts` character for character; a
+`__proto__`, `constructor` or `prototype` key at any depth, which an assignment
+would turn into a prototype change hidden from the plan digest; a non-finite number,
 a function, a `Date` or any class instance inside `realizationParameters` —
 each of those canonicalizes to something other than itself, so admitting one
-would mean the parsed value and the hashed bytes disagree.
+would mean the parsed value and the hashed bytes disagree. Parsed parameter records and their canonical copies are built
+with `Object.fromEntries`, so every admitted key is an own data property.
 
 Deliberately admitted, each pinned by a test in the "what this boundary
 deliberately admits" block:
@@ -169,8 +172,10 @@ deliberately admits" block:
 ## Testing
 
 `test/round-trip.test.ts` reads `@hobo/control-plane`'s fixtures from their real
-location rather than copying them, and asserts byte-identical canonical output
-plus the digest constant `@hobo/control-plane` already pins.
+location rather than copying them, finding them through `repoPath` from
+`@hobo/repo-root` by their path from the repository root. It asserts
+byte-identical canonical output plus the digest constant `@hobo/control-plane`
+already pins.
 `test/conformance.test.ts` covers the refusals, each asserting the specific
 error class, code and field path. `test/canonical-form.test.ts` pins the
 comparator. `test/pact.test.ts` executes

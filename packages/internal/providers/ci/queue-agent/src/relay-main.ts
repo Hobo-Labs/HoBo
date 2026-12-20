@@ -9,10 +9,12 @@ import {
 } from "@hobo/ci-gh-actions/cli-serve";
 import { parseCiAgentBlock } from "@hobo/ci-gh-actions/project-config";
 import {
+	type AgentEnginePorts,
 	createConfiguredEngines,
 	environmentCredentials,
 } from "./ai-sdk-engine.js";
 import { agentPolicies, parseAgentConfig } from "./config.js";
+import type { EvidenceScheduler } from "./evidence-scheduler.js";
 import { createRelayAgent, reportLogEntries } from "./relay.js";
 
 /**
@@ -32,13 +34,17 @@ import { createRelayAgent, reportLogEntries } from "./relay.js";
 export async function startRelayWithAgentFromEnvironment(
 	env: NodeJS.ProcessEnv = process.env,
 	/** In-memory App secrets from the host's trusted vault (see the relay's own startup). */
-	ports: { readonly secrets?: RelaySecrets } = {},
+	ports: AgentEnginePorts & {
+		readonly evidence?: EvidenceScheduler;
+		readonly secrets?: RelaySecrets;
+	} = {},
 ): Promise<Awaited<ReturnType<typeof startRelayFromEnvironment>>> {
 	const path = env.HOBO_CI_AGENT_CONFIG;
 	const block = path
 		? parseCiAgentBlock(readFileSync(path, "utf8"))
 		: undefined;
-	if (block === undefined) return startRelayFromEnvironment(env, ports);
+	const relayPorts = ports.secrets ? { secrets: ports.secrets } : {};
+	if (block === undefined) return startRelayFromEnvironment(env, relayPorts);
 	const stateDirectory = env.HOBO_CI_AGENT_DIR;
 	if (!stateDirectory)
 		throw new Error("missing configuration: HOBO_CI_AGENT_DIR");
@@ -47,7 +53,19 @@ export async function startRelayWithAgentFromEnvironment(
 		throw new Error("invalid agent interval");
 	const config = parseAgentConfig(block);
 	const credential = environmentCredentials(env);
-	const engines = await createConfiguredEngines(config, { credential });
+	const engines = await createConfiguredEngines(
+		config,
+		{
+			...(ports.queueProfile !== undefined && {
+				queueProfile: ports.queueProfile,
+			}),
+			...(ports.trustedConfig && { trustedConfig: ports.trustedConfig }),
+			...(ports.harnessRunner && { harnessRunner: ports.harnessRunner }),
+			...(ports.authorizeEngine && { authorizeEngine: ports.authorizeEngine }),
+			credential,
+		},
+		"relay",
+	);
 	const structured = await configuredStructuredMerger(config);
 	const signingReference = agentPolicies(config).commit.signingKey;
 	const signingText = signingReference
@@ -68,10 +86,11 @@ export async function startRelayWithAgentFromEnvironment(
 	const github = createGithubAppTransport({ appId, privateKey });
 	let close = () => {};
 	const running = await startRelayFromEnvironment(env, {
-		...ports,
+		...relayPorts,
 		github,
 		agent: ({ connections }) => {
 			const agent = createRelayAgent({
+				evidence: ports.evidence,
 				config,
 				connections,
 				token: (installationId) => github.installationToken(installationId),
@@ -98,6 +117,7 @@ export async function startRelayWithAgentFromEnvironment(
 	return {
 		...running,
 		async stop() {
+			ports.evidence?.close();
 			const result = await running.stop();
 			// A pass still running after the drain timed out owns the journal.
 			if (result.drained) close();
@@ -106,8 +126,19 @@ export async function startRelayWithAgentFromEnvironment(
 	};
 }
 
-const entry = process.argv[1];
-if (entry && import.meta.url === pathToFileURL(entry).href) {
+export function runsAsEntry(
+	env: NodeJS.ProcessEnv,
+	entry: string | undefined,
+	moduleUrl: string,
+): boolean {
+	return (
+		env.HOBO_CI_RELEASE_BUILD !== "1" &&
+		entry !== undefined &&
+		moduleUrl === pathToFileURL(entry).href
+	);
+}
+
+if (runsAsEntry(process.env, process.argv[1], import.meta.url)) {
 	startRelayWithAgentFromEnvironment()
 		.then((running) => {
 			const stop = () => {

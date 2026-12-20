@@ -18,6 +18,8 @@ deterministic-replay library that backs them.
 - **Deterministic replay** (`./replay` export) — the replay/divergence/
   equivalence engine (ADR-0086).
 
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Naming: `runtime` vs `runtimes/`
 
 These are different concerns that share a word:
@@ -380,7 +382,7 @@ stateDiagram-v2
   s1 --> s4: start execution
 ```
 
-`resume` requires an existing `run.Started` and the original JSON-normalized input. Every `run.Started` must contain the input and a nonempty workflow name and seed; a record missing any of them, or carrying an unknown field, is refused. Workflow and agent names, run IDs and engine or replay seeds are `WorkflowName`, `WorkflowRunId` and `WorkflowSeed` brands; `workflowName`, `workflowRunId` and `workflowSeed` refuse an empty string, and `test/workflow-identity.type-tests.ts` checks that an unparsed one does not compile. Start, resume and replay adapters capture the definition's name, callback, tool bindings and capabilities before waiting, although the application callback and its external state remain trusted. Completed journaled steps are reused; a recorded `run.StepFailed` replays as failure without re-running the step. An external effect can repeat if the host crashes after the effect and before recording its completion. See the [workflow replay verification skill](../../../../.agents/skills/verify-workflow-replay/SKILL.md).
+`resume` requires an existing `run.Started` and the original JSON-normalized input. Every `run.Started` must contain the input and a nonempty workflow name and seed; a record missing any of them, or carrying an unknown field, is refused. Workflow and agent names, run IDs and engine or replay seeds are `WorkflowName`, `WorkflowRunId` and `WorkflowSeed` brands; `workflowName`, `workflowRunId` and `workflowSeed` refuse an empty string, and `test/workflow-identity.type-tests.ts` checks that an unparsed one does not compile. Start, resume and replay adapters capture the definition's name, callback, tool bindings and capabilities before waiting, although the application callback and its external state remain trusted. Completed journaled steps are reused; a recorded `run.StepFailed` replays as failure without re-running the step. An external effect can repeat if the host crashes after the effect and before recording its completion. See the [workflow replay verification skill](../../../../.agents/skills/verify-workflow-replay/).
 
 `replayRun` requires the recorded input, workflow name and seed and checks
 them. An explicitly supplied seed must match the recorded seed. Replay captures input, options, and callback references
@@ -424,6 +426,10 @@ Event sequence numbers and target limits must be non-negative safe integers;
 replay refuses an unsafe journal sequence before calling workflow callbacks.
 Replay report parsing also rejects unsafe positions. The values remain trusted
 as observations of the underlying event store.
+Canonical event order compares stream IDs and types by UTF-16 code units and
+sequences as numbers, so it is a total order that ignores the process locale.
+Agent deadlines, leases and durable topic sequences are compared as instants
+and sequences from `@hobo/core/order`, never as text.
 
 Stream IDs must be nonempty primitive strings, and report run IDs and seeds are branded;
 parsed evidence also requires primitive strings in its other string fields.
@@ -497,7 +503,7 @@ raises a workflow failure; an unsupported step result also records a step
 failure. A journaled `run.StepFailed` replays by rethrowing that failure without
 re-running the step effect. Convert other values to explicit JSON.
 
-The [workflow replay verification skill](../../../../.agents/skills/verify-workflow-replay/SKILL.md)
+The [workflow replay verification skill](../../../../.agents/skills/verify-workflow-replay/)
 includes statecharts and bounded models for input and result capture. They
 check 18 input states and 15 result states, including start and resume input
 isolation (mutation checks on those capture sites), edits around journal
@@ -1142,7 +1148,11 @@ operation; otherwise it is unsupported. The host rejects invalid close codes
 and reasons before dispatch. A dispatched close prevents further sends and
 membership changes on the connection, and an uncertain result does not claim
 the peer closed. The connection remains occupied until its lifecycle adapter
-delivers the close callback and detaches it. `instantiateBindleWebSocketAsync`
+delivers the close callback and detaches it. A close whose send deadline
+has already passed when its turn comes is not dispatched and reports
+`unknown` without marking the connection closing; the close-timeout test
+drives the deadline with a fake clock so a slow runner cannot reach it first.
+`instantiateBindleWebSocketAsync`
 starts a verified component against this host, and `instantiateBindleAsync`
 can compose it with selected storage, messaging, job, notification and scheduler
 hosts. Startup refuses occupied hosts, blocks new admissions while starting and retires the host if
@@ -1209,3 +1219,383 @@ guest behavior; they do not prove a network delivery or provider implementation.
 ## Message ordering
 
 An actor processes one message at a time. A rejected handler leaves the mailbox available for later messages. A queued message checks the lease again before delivery.
+
+## Provider-neutral agent roles
+
+Register each trusted role and version with `registerAgentRole`. Pass the existing
+workflow engine, a clock in Unix milliseconds, an authorization and context
+resolver, and a reasoning function. The authorization port must verify the
+current tenant, owner, delegation, repository or environment, immutable revision,
+policy, evidence provenance and budget before releasing an evidence reference.
+The reasoning adapter must honor the abort signal and enforce the token ceiling.
+The reference runner allows one attempt and a maximum timer of 2,147,483,647 ms.
+Keep prompts, model transcripts, tokens and raw evidence outside task streams.
+Only opaque identifiers and digests belong in these contracts.
+
+`submit` and `resume` use the task digest as the workflow run ID. Concurrent
+submissions in one registration share the pending promise. The engine replays
+terminal outcomes and completed steps. An interrupted, unrecorded reasoning
+step may be repeated. `cancel` signals the local active attempt. `inspect`
+reads the journal. Authenticate callers before exposing those methods. A
+proposal completes reasoning and grants no write authority.
+
+Use `initialAgentCheckpoint` and `advanceAgentCheckpoint` to project lifecycle
+facts, comparing the supplied cursor to the stored head. Persist with an
+expected-sequence write. Suspension requires fresh authorization and increments
+the epoch. Cancellation wins until execution begins. After dispatch the only
+safe path is verification. Under fair scheduling a terminal outcome requires
+the verifier to eventually establish a destination result.
+
+Call `executeAgentOperation` outside workflow replay with an independently
+authenticated decision. The host's synchronous authorization callback must
+recheck reviewer authority, lease, policy, revocation and resource revision
+before dispatch. Require the destination to enforce the expected revision,
+lease epoch and operation digest as an idempotency key. One expected-sequence
+append reserves a tenant and target. The next confirms a matching receipt.
+An ambiguous write or lost acknowledgement blocks further dispatch for that
+target. After lease expiry use reconcile with the original approval and a
+read-only destination lookup. Missing evidence leaves the reservation pending.
+A new worker may fence an old receipt with a higher sequence. Do not clear
+the reservation or resend on timeout.
+
+### Supervised operation authority
+
+Observation grants read access only. A suggestion stays private. Applying a
+suggestion always requires human approval of that specific proposal. The
+host authenticates the agent separately from the owner. Neither identity
+can review the proposal. The independent verifier must differ from all
+three. A deny, missing authority or lower ceiling always wins. Never infer
+authority from a model response, a login session or a published suggestion.
+
+| Operation role | Allowed action |
+| --- | --- |
+| `ci-publisher` | `publish-review` or `publish-issue` |
+| `ci-queue` | `queue` only, with no workflow edits or merge |
+| `sre` | `reverse` through the supervised deployment path |
+| `ci.review`, `cd.rollout`, `sre.response` | Existing supervised private `report` only |
+
+Bind private report handlers only to internal reports. Register no wildcard
+dispatch. Every external effect requires `AgentOperationPorts.authority`
+in addition to host authorization. Its trusted adapters must do the following.
+
+1. Resolve an authenticated snapshot in `current` for the exact tenant,
+   target, role version, agent, owner and revision bound by the task digest.
+   Bind the environment through the task context digest. Publish one proposal
+   head per resource. Persist `withdrawAgentAuthority` with a monotone time
+   whenever proposals conflict, policies change, confidence falls or an
+   operator stops the agent. Carry that invalidation time into replacement
+   grants. Require fresh evidence and a new reviewed head to resume.
+2. In `verify`, authenticate the human decision and independently verify
+   the proposal digest, environment and a tested reversal. Restrict the grant
+   to a maintenance window with an expiry, per-window action cap and cooldown.
+3. In `consume`, atomically compare the complete live snapshot and operation
+   lease, consume the approval once and update the durable count and last
+   claim time across workers. Never reset usage when replacing a proposal.
+   Return false on any conflict. Enforce the same fence at the destination.
+4. In `verifyReceipt`, read the destination independently and attest its
+   operation, proposal and receipt digests. An unverified receipt leaves
+   dispatch fenced. Reconciliation can verify an old operation after expiry.
+
+Break-glass access belongs only to the human incident owner through the
+existing audited operator process. To roll back, withdraw current heads,
+disable writes, lower ceilings to observation and reconcile outstanding
+effects by lookup. No agent can grant itself a bypass or perform a merge,
+general infrastructure edit or destructive recovery.
+
+| Input | Compatibility |
+| --- | --- |
+| v1 binary task | Generated Protobuf bindings preserve additive unknown fields on binary round trips. |
+| v1 JSON task | Generated CUE parsers reject unknown fields. Explicitly project supported fields before admission. |
+| Operation history | Only contiguous agent.operation.v1 events are accepted. Unknown versions block writes. |
+
+Deploy readers before writers. Retain the original binary when forwarding
+new fields. Introduce a new namespace for changed digest semantics. Use a
+shared store with atomic expected-sequence append for multiple workers.
+The in-memory store is for single-process tests. Recovery reads all operations
+for one target and uses memory proportional to its confirmed keys. Restore
+the full ordered stream including outstanding reservations, verify it with
+read-only lookup and retain deduplication keys for the entire retry horizon.
+Encrypt the store and separately control retention of referenced evidence.
+
+### Durable worker dispatch
+
+Use `createAgentDispatch` per authenticated tenant and project. Supply a
+shared core event store with atomic expected-sequence writes, the host
+actor, a monotone Unix millisecond clock and the current fleet authority.
+Resolve `enrollment` from verified unexpired fleet membership and heartbeat
+observations. Bind generation to the member key generation. Return nothing
+for revoked members. Never accept capabilities from a caller. The host
+authorizer checks each caller, worker identity, task, trigger and billing
+route before access. Refresh `providerReady` from live provider health.
+Separate developer and dedicated single-owner workers from shared metered
+workers and target-local workers. Each registration matches one exact target,
+role version, provider and billing lane.
+
+1. On an authenticated event, immediate request or scheduled submission,
+   put the unique trigger ID in the task and call `submit(work)`. Set a
+   lower owner limit than the total queue limit to reserve room for other
+   owners. A duplicate task digest cannot allocate another slot.
+2. On each outbound worker poll, call `claim(worker)`. The least recently
+   served eligible owner gets the next turn. Urgent work wins ties before
+   availability time and insertion order. A claim returns a task-bound
+   checkpoint from the host and a lease limited by heartbeat and deadline.
+   Sign the v1 delivery and use the existing fleet transport. Resume from
+   the checkpoint. For verify mode perform only read-only reconciliation.
+   An empty result permits a later poll. No resident scheduler is required.
+3. Check `current(delivery)` before releasing work or results. Enforce the
+   live lease generation and epoch atomically at publication. An earlier
+   read alone cannot protect a later write. Call `settle` for completion,
+   retry or permanent failure. Expired leases consume attempts. The original
+   retry delay survives restarts. On a sequence conflict reload before
+   retrying. Never repeat external effects after an uncertain commit.
+4. Stop advertising readiness before draining. Cancel queued or running
+   work by digest and propagate the cancellation to the worker. Use
+   `drain(true)` to cancel all local attempts and invalidate write guards.
+   Review `deadLetters()` before authorized recovery with a new task and
+   `submit(replacement, oldDigest)`. Recovery retains the old tombstone.
+
+The stream contains task references and routing metadata. Restrict reads
+to the scheduler and protect storage at rest. Reuse a dispatcher across
+polls where possible. Cold starts replay the full stream. Warm reads verify
+the previous head and fold only newer rows. The event store must implement
+inclusive sequence reads, immutable history and atomic expected-sequence
+appends. A changed or missing head blocks progress. A matching head alone
+cannot prove that older rows were never rewritten.
+
+The projection keeps active and unresolved dead-letter records, one turn
+per owner and a digest per retired task to prevent duplicate submission.
+Retired task bodies are released. Keep ordered history across failover
+and the full deduplication horizon. Dimension retention for unique tasks
+and review unresolved dead letters regularly.
+
+### Single-process budget and worker controls
+
+Construct one `createAgentBudget` pool per accounting window and inject
+`budgetedAgentReasoning` as the role's reasoning port. Policy must authorize
+the exact provider and billing mode and set tenant, target, role, task and
+provider ceilings. Reserve worst-case usage. The adapter must enforce those
+bounds while executing. Settle from trusted usage reports. Missing reports
+charge the full reservation and release the worker slot. A task changing
+billing mode must also pass the policy's explicit `consent` check. Carry the
+authorized source across windows in the host policy.
+
+Throw the original HTTP Response on 429 or 5xx to honor Retry-After seconds
+or dates, or throw `AgentProviderFailure` with a reason, absolute retry
+time and trusted partial usage. Without a retry time the pool pauses the
+provider for 60 seconds on rate limits or 30 seconds on outage. Quota
+exhaustion pauses just that tenant, provider and billing mode until the
+specified instant or the end of the window. Use `throttle` to extend a
+provider pause. Generic errors are redacted and charged as unknown.
+Adapters must stop on the supplied signal. A cancelled or timed-out call
+holds its slot until the adapter settles, and late proposals are discarded.
+
+Supply `queuedAtMs` from the trusted scheduler for each attempt. Read
+`pool.measures(role, route, targets)` at window close with the previous
+window's baseline and the operator's thresholds in micros per successful
+inference and milliseconds per queued attempt. Platform economics owns
+the thresholds. Compare the same role, provider and billing mode. The
+numerator includes failed attempts. Subscription use, any missing receipt
+or no successful inference leaves cost unknown. Absent queue timestamps
+are excluded from the mean and the sample count is returned. Export
+aggregates only. Pools retain keys for the window. Drain all work before
+replacing one. A shared worker fleet needs a shared transactional quota
+authority.
+
+Deploy the runtime with a host-owned verifier and an outbound transport.
+Create one `createAgentWorker` per registration. The verifier must check
+the signature on a v1 delivery binding the task digest, worker, epoch and expiry,
+as well as current enrollment, tenant and lease ownership. Keep signing keys
+out of the worker. On authenticated connection set connected and advertise
+readiness. Limit queue delivery to spare capacity. Writes start disabled.
+Supply the worker's `current` callback to enable writes. For each call,
+read fresh fleet membership, policy, generation and provider state, then
+check the delivery through the dispatcher against the current journal.
+Never reuse a request snapshot. Capture `publicationGuard` when granting
+a claim. Await its result immediately before each effect and require
+literal true along with independent operation authorization. Never
+recreate guards for older claims after a stop. Missing authority, errors
+or a three-second timeout deny the write. The destination must still
+atomically enforce its own lease and idempotency checks.
+
+On lost heartbeat set disconnected, which cancels local work and invalidates
+write guards. Require fresh signed claims and explicit write enablement on
+reconnect. On planned rotation or upgrade drain, rotate verification material
+and enrollment, then replace the process. Restore the prior compatible worker
+with the same journal for rollback. Reconcile pending operations by lookup
+before opening writes. For removal revoke enrollment, drain, revoke destination
+access and remove local credentials. Keep deterministic CI and monitoring
+outside the worker readiness check.
+
+### Checkpoint recovery and approval fencing
+
+Use `createAgentHistory` with a durable event store that provides linearizable
+expected-sequence appends. Keep one writer authority for each partition.
+The authorizer checks the authenticated caller against tenant, owner, role,
+revision and current policy separately for inspect, advance and consume.
+The stream key hashes the complete task. Sequence one is the deterministic
+queued checkpoint. One append publishes each subsequent checkpoint and
+its outbox entry together. Persist the last consumed cursor only after
+durable acknowledgement and deduplicate by event digest. A read or replay
+does no I/O beyond the journal and the authority check.
+
+Restore events in sequence. Version one puts the fact digest in the
+checkpoint and the chain digest in the envelope ID. Version two stores the
+fact digest in metadata and repeats the chain digest in the checkpoint.
+Upgrade readers before writers. After the first version two write the reader
+rejects older records in the suffix. Preserve the complete prefix on restore.
+Restore the high-water mark from independent trusted storage and compare
+the projected head before resuming. A digest chain alone cannot detect
+truncation or malicious replacement of the entire stream.
+
+Size for one envelope per transition plus the operation ledger, multiplied by
+retained tasks and replicas. Reads validate the complete stream in memory.
+Bound task duration, retry count and total journal bytes at admission. Store
+only digests here. Encrypt evidence separately and erase its keys at the
+tenant retention deadline. Compact only closed streams after all consumers
+acknowledge the terminal checkpoint and a verified archive exists. Retain
+operation receipts across retries and restores. On an uncertain append,
+read the journal again before advancing. After a crash or an expired
+reservation, take over with a read-only lookup. Escalate unknown results to
+an operator. An ambiguous attempt cannot authorize another send.
+
+For resource operations, inject `AgentOperationPorts.watermark` on every
+writer and reconciler. Without it, an older complete snapshot can hide an
+earlier send. Keep the marker in a separate, strongly consistent store
+outside the journal's restore domain. Fence older clients before enabling
+the port. Provision `initialOperationWatermark(tenant, target)` exactly once
+for a new, verified empty stream. For an existing stream, freeze submissions
+and verify the full ledger against a trusted archive and destination receipts
+before backfilling the marker. Keep the stream disabled without that evidence.
+
+- `matches(expected)` must compare the stream, sequence and digest together.
+  Missing or unreadable records must fail closed. Never provision on read.
+- `advance(expected, next)` must perform a durable atomic compare-and-swap.
+  Return true only to the writer that made the change. An already matching
+  next value cannot authorize a second sender. The digest chains the previous
+  digest, decimal sequence and canonical v1 operation protobuf bytes.
+- Each journal append precedes its marker update. A reservation must pass
+  both writes before dispatch. If acknowledgement is lost, reread both
+  stores. With matching heads, replay a confirmed receipt or reconcile
+  an expired reservation by lookup. An interrupted reservation can have
+  no receipt. Keep unknown outcomes fenced.
+- On any mismatch, stop all writers for the stream and retain both records.
+  Verify the original log and independent receipt history, restore missing
+  journal entries and compare the heads again. A journal ahead of its marker
+  needs independent review of the unmatched suffix before an authorized
+  operator advances the marker by compare-and-swap. Never reset the marker,
+  retry a send to test it, or omit the port to resume operations.
+
+The operation model explores one approval and two worker epochs. It checks
+send count, authority and stale confirmation at the reachable fixed point.
+The reservation append serializes competing roles. Destination acceptance
+is the effect boundary. Receipt append establishes local confirmation.
+Cancellation wins before reservation. Deadline expiry blocks fresh
+execution but permits verification. After suspension, restart authorization
+with a new epoch. A valid receipt converges in at most two progress steps
+assuming fair scheduling, eventual authorized lookup and durable writes.
+There is no liveness guarantee when the destination cannot prove the outcome.
+The mutation witnesses and generated checkpoint transitions run with the
+authoring tests. This finite model does not prove a remote store's consistency.
+
+Hosts can bind the journal to a durable core EventStore with
+`createAgentEventStore(store, { tenant, actor, project })`. Supply trusted
+host authority and any required fencing options. The adapter stores
+`agent.CheckpointAdvanced` v2 and `agent.OperationRecorded` v1, retaining
+the logical event ID in metadata. After an ambiguous append, recover
+from the stream before deciding whether to retry.
+
+### Outbound agent supervision
+
+Use `createOutboundWorker` with a fresh disconnected worker per enrollment.
+Keep the raw worker private. The service supervisor must survive terminal
+closure. Resolve enrollment from the trusted fleet store. Bind the heartbeat
+adapter to that outbound authenticated channel, check the remote signature
+and tenant, and supply the current verified credential generation. The
+adapter must honor cancellation, enforce provider eligibility and reject
+replayed responses. Never send provider credentials over this channel.
+
+Call `pulse` at startup and before the current heartbeat expires. Schedule
+renewal every 10 seconds for a 30-second grant. Respect `retryAfterMs` on
+failure. A request has five seconds to complete. Grants are at most one
+minute. The wrapper fences active writes and cancels active tasks on loss
+of authorization or heartbeat. Reconnect read-only. Enable writes only on
+an independent operator decision. Route signed deliveries through
+`receive`, verify their issuer and epoch in the worker verifier, and check
+the awaited `publicationGuard` plus the authoritative destination lease immediately before
+any effect. A delivery cannot outlive its heartbeat grant.
+
+| Host | Installation and renewal |
+| --- | --- |
+| Developer | Install as the enrolled user's service. Pause on device session expiry until owner sign-in. |
+| Dedicated subscription | Pin the approved owner, account and provider. Drain on loss of eligibility. |
+| Shared workload | Bind a workload identity and a metered route. Keep personal profiles off the host. |
+| Target-local | Install in the approved environment with outbound access. Retain deterministic probes and alerts during disconnects. |
+
+For each host use the fleet agent signed release procedure. Disable writes
+before maintenance. Call `stop` and wait for drain. Revoke the old generation
+before rotating credentials. Stage the new verified bundle or restore the
+last compatible bundle with a fresh generation. Reconcile incomplete
+operations by receipt and check read-only health before authorizing writes.
+To retire, revoke enrollment and destination authority, stop the service,
+remove scheduled restarts and retire keys under retention policy.
+
+### Supervise a single worker slot
+
+Use `startAgentWorkerService` in the installed host process to manage the
+pulse and delivery loop. Supply a fresh worker with capacity one, a durable
+workflow journal and the same clock as the supervisor. Keep the enrollment,
+task lookup and signature verification in trusted adapters. The example
+uses the host's verified transport and shutdown signal.
+
+```ts
+const service = startAgentWorkerService({
+  worker,
+  generation: enrollment.generation,
+  nowMs: Date.now,
+  signal: supervisor.signal,
+  heartbeat: request => transport.verifiedHeartbeat(request),
+  async next(signal) {
+    const offer = await transport.claim(signal)
+    if (!offer) return
+    const task = await catalog.resolve(offer.delivery.taskDigest, signal)
+    return [task, offer.delivery, offer.signature]
+  },
+  async settle({ delivery, result, signal }) {
+    await transport.recordReceipt(delivery, result.status, signal)
+  },
+})
+await service.done
+```
+
+The service polls once after each successful pulse when idle. It waits
+one second between healthy pulses and limits each transport exchange to
+five seconds. Use a 30-second heartbeat grant. Failed exchanges back off to
+30 seconds. The host must honor request cancellation. A failed pulse or
+expired task lease cancels reasoning and fences pending settlement.
+Call `service.status()` for health. Abort the supervisor or await
+`service.stop()` to stop intake and drain.
+
+The example records an idempotent receipt without publishing. For an
+approved writer, enable `service.setWrites(true)` after connection and
+before admission. Inside settlement, await the supplied `guard()` and
+check destination authority immediately before a separately approved
+effect. A reconnect requires a fresh write decision. Keep the destination
+receipt keyed by task digest and epoch. A process suppresses duplicate
+admissions through the original lease, including a lost acknowledgement.
+After failure, reconcile durable receipts and resume with a fresh epoch.
+
+## Boundary mock matching
+
+`isSubsetMatch` compares a recorded boundary example with a call by reading
+only the call's own members, so an example key such as `__proto__` or
+`constructor` never matches an `Object.prototype` member. For the same
+reason, training metadata is sorted from its own entries and declared
+grounding inputs are collected into a null-prototype record. Grounded
+parameter descriptions are built from entries, so a parameter named
+`__proto__` keeps its description.
+
+## Test fixtures outside the package
+
+The component and packaging tests reach the WIT package, the kernel build and
+the repository TypeScript loader through `repoPath` from `@hobo/repo-root`, so
+they find the same files wherever this package sits in the workspace.

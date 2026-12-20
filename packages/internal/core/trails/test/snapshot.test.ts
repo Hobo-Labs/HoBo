@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { withSqliteLease } from "@hobo/data-sqlite";
 import { expect, it } from "vitest";
 import { scheduledBackups } from "../src/recovery/snapshot.js";
 
@@ -65,6 +66,7 @@ it("proves sealed database and attachment restores before expiring older copies"
 			scratch,
 		},
 		{
+			lease: withSqliteLease,
 			now: () => tick,
 			resolve: async () => (valid ? key : undefined),
 			verify: async (path) => {
@@ -73,7 +75,9 @@ it("proves sealed database and attachment restores before expiring older copies"
 			},
 		},
 	);
-	expect(await schedule.tick(capture)).toMatchObject({
+	const first = schedule.tick(capture);
+	await expect(schedule.tick(capture)).rejects.toThrow("lease unavailable");
+	expect(await first).toMatchObject({
 		status: "verified",
 		warning: null,
 		proof: { elapsedMs: 1, rtoMet: true, rpoMet: true },
@@ -104,7 +108,9 @@ it("proves sealed database and attachment restores before expiring older copies"
 		"Application read failed",
 	);
 	expect(schedule.inventory().map((s) => s.point)).toEqual([48]);
-	const file = join(vault, readdirSync(vault)[0]);
+	const sealed = readdirSync(vault).find((name) => name.endsWith(".hbk"));
+	if (!sealed) throw new Error("Missing encrypted snapshot");
+	const file = join(vault, sealed);
 	const encrypted = readFileSync(file);
 	expect(encrypted.includes(photo)).toBe(false);
 	encrypted[encrypted.length - 1] ^= 1;

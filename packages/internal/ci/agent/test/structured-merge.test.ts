@@ -7,7 +7,7 @@ import {
 	configuredStructuredMerger,
 	createMergirafMerger,
 } from "../src/structured-merge.js";
-import { testConfig } from "./fixtures/config.js";
+import { testConfig } from "../src/testing/config.js";
 
 const SCRIPT = `#!/bin/sh
 if [ "$1" = "--version" ]; then echo "mergiraf 0.20.0"; exit 0; fi
@@ -15,7 +15,8 @@ if [ "$1" = "--version" ]; then echo "mergiraf 0.20.0"; exit 0; fi
 base="$2"; left="$3"; right="$4"; shift 4
 while [ $# -gt 0 ]; do
   case "$1" in
-    --path-name) path="$2"; shift 2;;
+    --path-name) case "$2" in -*) exit 2;; esac; path="$2"; shift 2;;
+    --path-name=*) path="\${1#--path-name=}"; shift;;
     --output) out="$2"; shift 2;;
     --timeout) timeout="$2"; shift 2;;
     *) exit 255;;
@@ -64,6 +65,14 @@ describe("mergiraf as the structured merge", () => {
 		} finally {
 			delete process.env.HOBO_TEST_SECRET;
 		}
+	});
+
+	it("passes a path that starts with a hyphen as the path name, not as an option", async () => {
+		const merged = await createMergirafMerger({ command }).merge({
+			...input("clean\n"),
+			path: "-a.ts",
+		});
+		expect(merged).toMatch(/^merged -a\.ts in /);
 	});
 
 	it("leaves the merge to git on conflicts, markers, failures and a missing command", async () => {

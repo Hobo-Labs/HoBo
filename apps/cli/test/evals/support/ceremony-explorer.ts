@@ -12,8 +12,6 @@ import {
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
-import { fileURLToPath } from "node:url";
-
 import {
 	applyEgressToProcess,
 	ceremonyProperties,
@@ -23,6 +21,7 @@ import {
 	secretStoreLocatorPath,
 	type WireMessage,
 } from "@hobo/ci";
+import { repoRoot } from "@hobo/repo-root";
 import { getGlobalDispatcher, setGlobalDispatcher } from "undici";
 import { z } from "zod";
 
@@ -34,7 +33,7 @@ import {
 	ownerWriteGuard,
 } from "../../../src/owner-write-guard.js";
 import { copiedSession, startFakeInfisical } from "./fake-infisical-api.js";
-import { fakeNeon, fakeVercel, fakeVercelCli } from "./fake-providers.js";
+import { fakeNeon, stagedCdFixture } from "./fake-providers.js";
 import { startTlsWorld } from "./tls-world.js";
 
 export type ExplorerEnvironment = Readonly<{
@@ -113,7 +112,7 @@ function scratchRootForTheExplorer(): string {
 }
 
 const SCRATCH = scratchRootForTheExplorer();
-const REPO = fileURLToPath(new URL("../../../../../", import.meta.url));
+const REPO = repoRoot(import.meta.url);
 const LIVE_HOST = {
 	roots: { listChanged: true },
 	elicitation: { form: {}, url: {} },
@@ -162,27 +161,15 @@ export async function runSchedule(
 ) {
 	const api = await startFakeInfisical("org-1");
 	api.seedJournalFleet();
-	const vercelCli = fakeVercelCli(
-		mkdtempSync(path.join(tmpdir(), "hobo-explore-vercel-")),
-		path.join(
-			REPO,
-			"packages",
-			"internal",
-			"providers",
-			"cd",
-			"vercel",
-			"deploy",
-			"secret-store.binding.json",
-		),
-	);
-	const vercel = fakeVercel(vercelCli.staged);
+	const config = mkdtempSync(path.join(SCRATCH, "hobo-explore-"));
+	const { vercel, args, cli } = stagedCdFixture(config);
 	const neon = fakeNeon();
 	const world = await startTlsWorld({
 		"app.infisical.com": api.handle,
 		"api.vercel.com": vercel.handle,
 		"neon.new": neon.handle,
 	});
-	const config = mkdtempSync(path.join(SCRATCH, "hobo-explore-"));
+
 	for (const where of new Set([REPO, process.cwd()])) {
 		const locator = secretStoreLocatorPath(where, { XDG_CONFIG_HOME: config });
 		mkdirSync(path.dirname(locator), { recursive: true, mode: 0o700 });
@@ -198,7 +185,7 @@ export async function runSchedule(
 		XDG_CONFIG_HOME: config,
 		XDG_STATE_HOME: config,
 		CLAUDE_CODE_REMOTE: "true",
-		HOBO_VERCEL_CLI: vercelCli.cli,
+		HOBO_VERCEL_CLI: cli,
 		GITHUB_HEAD_REF: process.env.GITHUB_HEAD_REF || "hobo-explore",
 		HTTPS_PROXY: world.proxyUrl,
 		HTTP_PROXY: world.proxyUrl,
@@ -368,7 +355,7 @@ export async function runSchedule(
 		for (let step = 0; step < 16; step += 1) {
 			let settled = false;
 			const pending = call("cd", {
-				args: ["up", "--hand-off"],
+				args,
 				cwd: REPO,
 			}).then((ran) => {
 				settled = true;

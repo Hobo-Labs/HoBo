@@ -120,8 +120,6 @@ message SponsoredClaimReport {
   string failure_code = 6;
 }
 
-// Every token that existed before the claim, invalidated. A token that is
-// already gone counts as revoked.
 message SponsorAuthorityRevocationRecord {
   string evidence_ref = 1;
   repeated string revoked_token_ids = 2;
@@ -153,4 +151,24 @@ message VercelDropClassificationRecord {
   bool direct_anonymous_deployment = 5;
   string rationale = 6;
   repeated VerifiedSourceRef sources = 7;
+}
+
+message VercelProductionSelection {
+  string team_id = 1;
+  string project_id = 2;
+  string deployment_id = 3;
+  string previous_deployment_id = 4;
+  repeated string domains = 5;
+}
+
+message VercelProductionObservation {
+  VercelProductionSelection selection = 1;
+  string current_deployment_id = 2;
+  string ready_state = 3;
+  string ready_substate = 4;
+  bool auto_assign_custom_domains = 5;
+  bool domains_confirmed = 6;
+  string job_status = 7;
+  optional double requested_at = 8;
+  string status = 9;
 }

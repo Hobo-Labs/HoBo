@@ -4,6 +4,22 @@ Scripts the GitHub workflows under `.github/workflows/` run. Each script's
 header comment is its reference; this page collects the ones whose contract
 spans several files.
 
+## Child-process arguments
+
+A ref, path, image, account or duration taken from data never sits where the
+child's option parser reads flags. Git revisions follow `--end-of-options`
+(`rev-parse` also needs `--verify`, or it prints the marker), paths follow
+`--`, Docker, `gh`, `bash`, `sleep` and `timeout` operands follow `--`, and
+option values are bound as `--name=value` where the program accepts it. A path
+whose program has no such form is made absolute first. `bash -c` scripts read
+their data from the environment and pass it on after `--`. `gh signoff` has
+no `--` or `=` form for its commit, so `local-attest.mts` passes it through
+`argvOperand` from `scripts/lib/argv-operand.mts`, which refuses a value that
+starts with `-`.
+`scripts/test/ci-argv-operands.test.ts` drives the git, Docker and `gh api`
+callers with recording executables and checks that values starting with `-`
+arrive as one operand.
+
 ## Playwright on Fabric runners
 
 Fabric checks the selected workspace suites and spec files before selecting
@@ -16,8 +32,13 @@ HoBo’s self-hosted runner image provides the pinned shell under
 
 Package tests that load another workspace package through a computed path must
 declare that edge in `scripts/checks/test-deps-runtime-reaches.json` so Fabric's
-`check-test-workspace-deps` gate schedules the right builds. `owner-ceremony-smoke`
-names `apps/relay` at run time and starts `hobo-mcp` without the runner's
+`check-test-workspace-deps` gate schedules the right builds.
+A fixture that stops reaching another package must lose its entry: the gate
+fails on a stale one. `tools/rivet-composition/test/rivet-composed-live.mjs`
+has none, because it deploys its own bundle rather than workspace `dist/`.
+`owner-ceremony-smoke`, the bundled agent plugin test and owner-device preflight
+all name `apps/relay` at run time.
+The owner ceremony starts `hobo-mcp` without the runner's
 `ACTIONS_*` and `TURBO_*` service endpoints (Blacksmith serves a plain-HTTP
 Turbo cache on the runner host); `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
@@ -50,6 +71,13 @@ than passed, and `scripts/test/check-test-workspace-deps.test.ts` holds the
 repository to none.
 The dependent-test planner adds `--passWithNoTests` to subset and shard runs
 only when the package's Vitest script does not already declare it.
+A relative import that leaves its package is a selection edge in both states:
+while the target resolves, the planner walks into it like any other file; once
+the change deletes or moves it, the planner selects every test that still
+imports the old path, even in a package that declares no dependency on the
+target's owner. `scripts/test/dependent-tests.test.ts` replays #5926, which
+deleted `tools/stage-gate/test/helpers/cue-binary.ts` without selecting its
+importers in `apps/cli` and `@hobo/codegen`.
 
 ## Draft pull request CI (Nov 2026)
 
@@ -109,7 +137,7 @@ State-machine verification resolves generated workspace imports to their
 checked-in source before builds. A cold runner can therefore select the same
 verification skills as a warm runner. An unresolved input still selects the
 full suite. The gate passes one planned skill list to every shard.
-The [impact-gate verification skill](../../.agents/skills/verify-ci-impact-gate/SKILL.md)
+The [impact-gate verification skill](../../.agents/skills/verify-ci-impact-gate/VERIFY.md)
 checks proof reuse, coverage, sharding, and the conditions for elapsed-time
 savings.
 
@@ -120,9 +148,11 @@ run `pnpm exec vitest run scripts/test/prewarm-runner-store.test.ts` to verify
 that the entry point still loads from that checkout.
 
 The gate uses a mounted pnpm store and a verified dependency layer on
-self-hosted runners. A hosted validation job installs from the registry. It
-avoids the bulk pnpm archive after run `48101416857` spent about 53 seconds
-restoring it and 19 seconds installing. On cold workers assigned plugin validation, the frozen install and pinned
+self-hosted runners. A hosted validation job first restores the compact store
+that main saves for the exact lockfile, about 60 MB of packages up to 1 MiB,
+and downloads the larger packages from the registry. On a miss it falls back
+to the bulk pnpm archive, which took 12 to 22 seconds to restore in each
+validation group. On cold workers assigned plugin validation, the frozen install and pinned
 .NET toolchain setup run concurrently. Both must finish successfully. The
 plugin lane still verifies the toolchain, including on mounted layers where
 the install step may be skipped. Store prewarming loads no release tools
@@ -144,6 +174,13 @@ shared build succeeds, the shards run concurrently with separate
 scratch directories under one runner worker budget. Other Turbo lanes wait for
 the batch, and graphs that require non-build predecessor tasks retain the
 serial execution path.
+The CLI cold-start and owner-ceremony smoke tests launch MCP from source
+and rebuild workspace dependencies. They share the first CLI shard, which
+runs after parallel readers finish so no reader sees partial build output.
+The release integration scope recognizes the external Yard loader
+only for the complete fleet fixture set and its verified owner-file import.
+A changed loader triggers the lane.
+
 Distributed runs use the existing Turbo dry run to count build misses.
 If every prerequisite misses and there is no remote cache, a worker can
 batch compile even when an unrelated archive was restored. A hit or an
@@ -194,20 +231,21 @@ gate. The rules are listed in
 workspace), `scripts/test/pr-fabric-reuse.test.ts`,
 `scripts/test/merge-group-gate.test.ts`, `scripts/test/merge-queue-reuse.test.ts`.
 
-## Workflow lint (jactionlint)
+## Workflow lint (arbitre)
 
-`jactionlint.mts` downloads jactionlint 2.7.2 from its GitHub release, checks
-the archive against the SHA-256 pinned per platform, caches the binary under
-`${XDG_CACHE_HOME:-~/.cache}/hobo-jactionlint/<sha256>/`, and runs it with
-`--oneline --no-online --shellcheck= --pyflakes=` over `.github/workflows`.
+`arbitre.mts` downloads arbitre 3.0.0 (formerly jactionlint) from its GitHub
+release, checks the archive against the SHA-256 pinned per platform, caches
+the binary under `${XDG_CACHE_HOME:-~/.cache}/hobo-arbitre/<sha256>/`, and
+runs it with `--oneline --no-online --shellcheck= --pyflakes=` over
+`.github/workflows`.
 The manual CI fabric contract guard and `pnpm run actions:lint` use the correctness profile in
-`.github/jactionlint.yaml`. It lists the fleet labels and scopes two exceptions
+`.github/arbitre.yaml`. It lists the fleet labels and scopes two exceptions
 to `hobo-ci.yml`. The shared validation steps read `matrix.part` and
 `needs.validate` only where those contexts supply values. Other jobs sharing
 the steps receive empty values for these missing properties.
 Run it locally with
-`node --experimental-strip-types --no-warnings scripts/ci/jactionlint.mts`.
-Tests: `scripts/test/jactionlint.test.ts`.
+`node --experimental-strip-types --no-warnings scripts/ci/arbitre.mts`.
+Tests: `scripts/test/arbitre.test.ts`.
 
 ## Routing
 
@@ -391,6 +429,26 @@ minutes old. A plain cancel is accepted but leaves a run whose jobs wait for a
 self-hosted label queued, so the reaper uses `force-cancel`. A manual dispatch is a dry
 run unless `dry-run` is false.
 
+The ref listing can miss a live queue branch: at 04:32Z on 2026-12-20 it
+returned 11 branches while 12 entries were queued, and the reaper cancelled
+three live entries' runs (#6094's among them). Nothing re-runs a cancelled
+merge-group run, so each entry waited for the 45-minute `CI_TIMEOUT`. A run
+whose branch the listing lacks is therefore cancelled only once its entry has
+left the queue: its pull request is closed, a `removed_from_merge_queue`
+event follows the run's creation, or a newer merge-group run exists for the
+same pull request. Otherwise the reaper logs `keeping run <id> … still in the
+merge queue`. It reads the pull request and its events, hence `issues: read`
+and `pull-requests: read`.
+`scripts/test/merge-queue-reaper.property.test.ts` drives the reaper through
+random queue states, including ref listings that miss live branches and
+entries dequeued before the run started, and requires that no still-queued
+entry's run is cancelled and every unlisted run of a departed entry is.
+
+`pnpm run actions:lint` refuses `cancel-in-progress` on any concurrency group
+of a workflow the merge queue runs unless the group names `github.ref`,
+`github.sha`, `github.run_id` or the merge group's head, so one queue entry
+can never cancel another's run (`scripts/test/merge-group-concurrency.test.ts`).
+
 The stranded-run sweep also starts when HoBo CI Fabric completes or when
 a merge-group run is requested. An event-triggered sweep skips its five-minute
 window after an earlier eligible run in that window succeeds. Scheduled and
@@ -406,7 +464,7 @@ manually dispatched runs still sweep regardless of the event history.
   one at a time, on the full release train only (an `sdk-v` or `cli-v` tag
   ships none of them).
 - The authority and the witness are staged from `@hobo/fleet-authority` with
-  `pnpm deploy`, as `hobo-ci-serve` is. The relay's context holds only the
+  `pnpm deploy`, as `hobo-codegen` is. The relay's context holds only the
   pinned `iroh-relay`, downloaded and checked against its SHA-256 at staging.
   All three are assembled from the toolchain image without `docker build`
   (see `docs/release/pipelines.md`).
@@ -472,6 +530,11 @@ root `package.json` `pnpm.patchedDependencies` points there and pnpm fails with 
 missing patch file. `pnpmPatchFiles` in `scripts/lib/release-sparse-cone.mts` reads those paths for
 the cone contracts.
 
+The MCP image job reuses the CLI image and skips the full package checkout.
+Runner preflight still runs `scripts/ci/memory-env.mts` before loading the image.
+Keep its runtime import `job-memory-config.ts` in the MCP checkout alongside the
+hosted mise version file. The release sparse checkout test checks both paths.
+
 Pages release sparse checkout lists directory cones only in `RELEASE_PAGES_SPARSE_PATHS`
 (including `src` for the gh-pages deps checkout-key path and `examples` for
 `examples/browser-runtime/wit/station.wit`); `hobo-checkout` routes
@@ -504,6 +567,8 @@ root `typecheck:root` can follow imports from `apps/site/scripts/build-browser-w
 [`ensure-ci-worker-image.mts`](ensure-ci-worker-image.mts) materialize and digest
 resolution contracts are exercised in
 [`scripts/test/ensure-ci-worker-image.test.ts`](../test/ensure-ci-worker-image.test.ts).
+It and [`push-ci-runner-image-ghcr.mts`](push-ci-runner-image-ghcr.mts) log in to
+GHCR with the per-job `GITHUB_TOKEN` only; without it they skip the registry.
 Release `--resolve-digest` pins the worker only when `docker image inspect` lists
 exactly one matching `RepoDigests` entry for `ghcr.io/<repo>/hobo-ci-worker@sha256:<64 lowercase hex>`.
 The publisher gives a confirmed manifest up to nine minutes to pull. If a tag

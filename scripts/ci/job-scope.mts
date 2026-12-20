@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { posix } from "node:path";
 import process from "node:process";
+import { uniqueEntries } from "../lib/input-schemas.mts";
 import { readStdin } from "../lib/read-stdin.mts";
 import { readWorkspaceInventory } from "../lib/workspace-packages.mts";
 import { affectedLanes, cliRootFileReader } from "./affected-lanes.mts";
@@ -92,7 +93,9 @@ export function literalSpecifiers(source: string): string[] {
 }
 
 const FLEET_TEST = "apps/cli/test/cd-runner-fleet-delivery.test.ts";
+const YARD_LOADER = "apps/cli/src/cd-production-yard.ts";
 const DELIVERY_IMPORTS = new Map([
+	[YARD_LOADER, "import(url.href)"],
 	["apps/cli/src/cd-delivery-module.ts", "import(url)"],
 	[
 		"apps/cli/src/typescript-module-import.ts",
@@ -140,7 +143,11 @@ export function reach(
 	entries: readonly string[],
 	tree: Tree,
 ): { files: Set<string>; dirs: Set<string> } | { unscoped: string } {
-	const byName = new Map(tree.workspaces.map((ws) => [ws.name, ws]));
+	const byName = uniqueEntries(
+		tree.workspaces,
+		(ws) => ws.name,
+		(first, second) => first.dir === second.dir,
+	);
 	const byDepth = [...tree.workspaces].sort(
 		(a, b) => b.dir.length - a.dir.length,
 	);
@@ -173,6 +180,16 @@ export function reach(
 			const expression = fixtures && DELIVERY_IMPORTS.get(file);
 			if (
 				!expression ||
+				(file === YARD_LOADER &&
+					![
+						'const path = join(home, "release-yard.mjs");',
+						"if (requested !== path) return unavailable();",
+						"return owned(path, yard.topologyDigest);",
+						"const source = await verify();",
+						"const url = pathToFileURL(path);",
+						"const hooks = registerHooks({",
+						'return { format: "module", shortCircuit: true, source };',
+					].every((line) => source.includes(line))) ||
 				computed.length !== 1 ||
 				!source.startsWith(expression, computed[0]?.index)
 			)

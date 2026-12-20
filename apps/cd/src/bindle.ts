@@ -23,20 +23,11 @@ import { postgres } from "@hobo/data-postgres";
 import { bindle } from "@hobo-labs/sdk";
 
 import { CD_CONTINUITY } from "./continuity.js";
+import { CD_RESOURCES } from "./resources.js";
 
-export const CD_RESOURCES = Object.freeze({
-	api: "cd-api",
-	tick: "cd-tick",
-	journal: "cd-journal",
-	config: "cd-config",
-} as const);
+export { CD_RESOURCES, CD_TICK_SCHEDULE } from "./resources.js";
 
 export const cdJournal = postgres.database({ version: ">=16" });
-
-export const CD_TICK_SCHEDULE = Object.freeze({
-	name: CD_RESOURCES.tick,
-	cron: "*/5 * * * *",
-} as const);
 
 export default bindle("hobo-cd", (b) => {
 	const journal = b.data().with(CD_CONTINUITY.journal);

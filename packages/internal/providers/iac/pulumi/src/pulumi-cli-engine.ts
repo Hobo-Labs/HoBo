@@ -10,6 +10,7 @@ import {
 	type JsonObject,
 	parseJsonObject,
 } from "@hobo/core/json";
+import { quoteYamlString, type SafeLiteral } from "@hobo/core/source-literals";
 import {
 	createPerResourceStackKey,
 	outputsToBindings,
@@ -97,6 +98,7 @@ export function renderPulumiYamlProgram(
 		);
 	}
 
+	const name = pulumiLogicalName(resource.name);
 	const inputs = resource.inputs ?? {};
 	const cfOptions = (inputs.options ?? {}) as JsonObject;
 	const properties: JsonBag = { accountId: options.accountId };
@@ -117,23 +119,59 @@ export function renderPulumiYamlProgram(
 		properties.name = resource.name;
 	}
 
-	const outputLines = (resource.outputs ?? ["binding"])
-		.map(
-			(output) =>
-				`  ${output}: ${outputExpression(token, resource.name, output)}`,
-		)
-		.join("\n");
+	const outputLines = (resource.outputs ?? ["binding"]).map(
+		(output) =>
+			`  ${yamlScalar(pulumiLogicalName(output))}: ${outputValue(outputExpression(token, name, output))}`,
+	);
 
-	return `name: hobo-${resource.name}
-runtime: yaml
-description: HoBo-realized ${resource.type} (${resource.name})
-resources:
-  ${resource.name}:
-    type: ${token}
-    properties: ${JSON.stringify(properties)}
-outputs:
-${outputLines}
-`;
+	return [
+		`name: ${yamlScalar(`hobo-${name}`)}`,
+		"runtime: yaml",
+		`description: ${yamlScalar(`HoBo-realized ${resource.type} (${name})`)}`,
+		"resources:",
+		`  ${yamlScalar(name)}:`,
+		`    type: ${yamlScalar(token)}`,
+		`    properties: ${JSON.stringify(properties)}`,
+		"outputs:",
+		...outputLines,
+		"",
+	].join("\n");
+}
+
+const PULUMI_LOGICAL_NAME = /^[A-Za-z_][A-Za-z0-9_-]*$/u;
+
+function pulumiLogicalName(text: string): string {
+	if (!PULUMI_LOGICAL_NAME.test(text)) {
+		throw new PulumiEngineUnavailableError(
+			PULUMI_UNSUPPORTED_RESOURCE,
+			`${JSON.stringify(text)} is not a Pulumi YAML logical name`,
+		);
+	}
+	return text;
+}
+
+const PLAIN_YAML_SCALAR = /^[A-Za-z][A-Za-z0-9_.:/-]*$/u;
+const YAML_KEYWORD = /^(?:true|false|null|yes|no|on|off|y|n)$/iu;
+const PULUMI_INTERPOLATION = /^\$\{[A-Za-z_][A-Za-z0-9_.[\]-]*\}$/u;
+
+function isPlainYamlScalar(text: string): text is SafeLiteral<"yaml"> {
+	return PLAIN_YAML_SCALAR.test(text) && !YAML_KEYWORD.test(text);
+}
+
+function isPulumiInterpolation(
+	expression: string,
+): expression is SafeLiteral<"yaml"> {
+	return PULUMI_INTERPOLATION.test(expression);
+}
+
+function yamlScalar(text: string): SafeLiteral<"yaml"> {
+	return isPlainYamlScalar(text) ? text : quoteYamlString(text);
+}
+
+function outputValue(expression: string): SafeLiteral<"yaml"> {
+	return isPulumiInterpolation(expression)
+		? expression
+		: quoteYamlString(expression);
 }
 
 interface CronTrigger {
@@ -189,13 +227,13 @@ function outputExpression(
 	output: string,
 ): string {
 	if (output === "binding") {
-		return JSON.stringify(resourceName);
+		return resourceName;
 	}
 	if (token === "cloudflare:WorkersScript" && output === "scriptName") {
 		return `\${${resourceName}.name}`;
 	}
 	if (token === "cloudflare:WorkersScript" && output === "url") {
-		return JSON.stringify(`https://${resourceName}.workers.dev`);
+		return `https://${resourceName}.workers.dev`;
 	}
 	if (token === "cloudflare:WorkersKvNamespace" && output === "namespaceId") {
 		return `\${${resourceName}.id}`;
@@ -331,7 +369,7 @@ export function createPulumiCliAutomationEngine(
 		pulumiVersion: PINNED_PULUMI_AUTOMATION_VERSION,
 		snapshot() {
 			ensureAvailable();
-			const stacks: JsonBag = {};
+			const stacks: JsonBag = Object.create(null);
 			if (!existsSync(programsDir)) {
 				return Object.freeze(stacks);
 			}
@@ -385,7 +423,7 @@ export function createPulumiCliAutomationEngine(
 		},
 		async apply(program: IacProgramLike, expectedChanges: readonly unknown[]) {
 			ensureAvailable();
-			const resources: JsonBag = {};
+			const resources: JsonBag = Object.create(null);
 			for (const resource of program.resources) {
 				const { dir, stackKey } = ensureStack(program, resource);
 				run(["up", "--yes", "--skip-preview"], dir);
@@ -437,7 +475,7 @@ export function createPulumiCliAutomationEngine(
 		},
 		async destroy(program: IacProgramLike) {
 			ensureAvailable();
-			const destroyed: JsonBag = {};
+			const destroyed: JsonBag = Object.create(null);
 			for (const resource of [...program.resources].reverse()) {
 				const { dir, stackKey } = ensureStack(program, resource);
 				run(["destroy", "--yes"], dir);

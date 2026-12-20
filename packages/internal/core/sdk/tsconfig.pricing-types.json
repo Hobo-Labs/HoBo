@@ -4,5 +4,5 @@
 		"noEmit": true,
 		"types": ["node"]
 	},
-	"include": ["test/resource-pricing-types.ts"]
+	"include": ["test/resource-pricing-types.ts", "test/release-operator-types.ts"]
 }

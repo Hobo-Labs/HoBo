@@ -106,9 +106,9 @@ Availability is computed per Freight, newest first.
   default is 95%.
 - **Qualifications.** Only `freight.Qualified` for this pipeline and that
   upstream node counts.
-- **Soak.** Each qualified Camp completes at
-  `max(qualified_at, env.Promoted + required_soak_ms)`. Soak is measured
-  from the upstream promotion time.
+- **Soak.** A positive soak requires one continuous interval after a successful
+  promotion in a qualified Camp. A replacement or teardown ends the interval.
+  A completed interval still counts after replacement. Short visits never add up.
 - **Approvals.** An unexpired approval makes the Freight available to that
   Camp of the node only (`via: ["approval"]`). It expires at `expires_at`.
 - **Recorded facts.** `tick` records `pipeline.FreightAvailable` once per
@@ -120,11 +120,13 @@ A node lists its origins in `origin_slots` beside or instead of
 `from_sources`. Each slot has a slug `name`, a non-empty `from_sources` list
 and an optional `auto_promotion`.
 
-- **Availability is per node.** A Freight is available to the node through
-  the sources of every slot, and `via` names the admitting source. `available`
-  and `pipeline.FreightAvailable` are node facts; they do not name a slot.
+- **Availability is per node.** On a root, slot sources admit Freight directly.
+  On a downstream node they filter upstream Freight by origin. Upstream
+  qualification and soak still apply. Only explicit node-level direct sources
+  or a scoped approval provide another path. The `via` field identifies the
+  admitting path.
 - **Auto-promotion is per slot.** `tick` evaluates each slot as its own lane
-  and considers only Freight available through that slot's sources. A lane's
+  and considers only eligible Freight from that slot's sources. A lane's
   policy is the slot's `auto_promotion`, or the node's when the slot leaves it
   UNSPECIFIED, so a slot setting overrides the node setting for that lane. A
   lane whose policy is `DISABLED` or UNSPECIFIED is left to explicit commands.
@@ -159,15 +161,18 @@ and an optional `auto_promotion`.
   commands.
 - Keys already in the journal (`env.PromoteRequested`) are not requested
   again, even after a restart.
-- An in-flight manual promotion of non-candidate Freight holds auto-promotion
-  on that node until every requested Camp has promoted that Freight, or the
-  promotion fails, is rejected, is superseded, or is rolled back. A manual
-  fan-out hold lasts until that fan-out completes, halts, rolls back, or is
-  superseded. Automatic requests do not create manual holds. Failed promotions
-  do not set holds. On a node with origin slots the hold is raised when any
-  lane would auto-promote other Freight, and it then covers every slot. A hold
-  does not refuse `promoteByOrigin`. `promoteByOrigin` returns a refusal when
-  a promotion or fan-out could not be requested.
+- Manually promoting a version other than the automatic candidate pins it
+  while the request runs. Success keeps the pin across restarts. Promoting
+  the automatic candidate successfully resumes automation. A failed request
+  leaves the preceding pin in place. Pins apply to the selected origin slot
+  or to the whole node when it has no slots. Disabling that policy clears
+  its pin. Older journal entries without a recorded selection retain their
+  temporary node-wide holds.
+- An omitted verification policy on an all-at-once Bindle rollout checks
+  the Camp's observed revision at the end of the verification window. The
+  current Set must still contain the requested Freight and the same Camp
+  must report that Set as converged. An explicit empty policy is invalid.
+  Progressive strategies require their own checks and traffic support.
 
 ### State
 
@@ -182,6 +187,11 @@ manual or automatic mode in event metadata; older requests use the documented
 pipeline-generated idempotency keys, or `failover:<id>:promote` and
 `failover:<id>:purge`, to identify automatic work. Promotion
 bodies, which WP6 owns, are decoded as `PromotionRecord`.
+
+Apply refuses a pipeline that declares a node name twice. Should a stored
+pipeline still repeat a node name, or the Freight ledger list one Freight id
+twice, candidate selection throws `DuplicateKeyConflict` from
+`@hobo/core/collect-unique` instead of keeping the last entry.
 
 ## Metrics
 

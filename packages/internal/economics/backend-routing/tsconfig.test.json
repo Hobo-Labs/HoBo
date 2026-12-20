@@ -8,5 +8,5 @@
 		"noUncheckedIndexedAccess": true,
 		"exactOptionalPropertyTypes": true
 	},
-	"include": ["test/budget-target.test.ts"]
+	"include": ["test/budget-target.test.ts", "test/approved-move.test.ts"]
 }

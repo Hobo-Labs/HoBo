@@ -1,7 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { constants } from "node:fs";
-import { mkdir, open, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs, promisify } from "node:util";
@@ -44,7 +43,6 @@ import {
 	runCiFleetCaches,
 } from "./ci-fleet-caches.js";
 import { runGithubCeremony } from "./ci-github-connect.js";
-import { importGithubKey, storedGithubKey } from "./ci-github-keys.js";
 import { CI_HELP } from "./ci-help.js";
 import { runCiInit } from "./ci-init.js";
 import { runCiInsights } from "./ci-insights.js";
@@ -80,6 +78,7 @@ import { ciRepositoryFromRemote, validRepository } from "./ci-repository.js";
 export { ciRepositoryFromRemote };
 
 import { CiSetupUsage } from "./ci-command-errors.js";
+import { boundedText } from "./ci-serve.js";
 
 class CiLinkSaveError extends Error {}
 
@@ -234,25 +233,6 @@ function parseSavedRelayOrigin(value: string): string {
 	}
 }
 
-async function boundedText(path: string, limit: number): Promise<string> {
-	const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
-	try {
-		const stat = await file.stat();
-		if (!stat.isFile() || stat.size > limit) throw new Error("Invalid file.");
-		const buffer = Buffer.alloc(limit + 1);
-		let size = 0;
-		while (size < buffer.length) {
-			const { bytesRead } = await file.read(buffer, size, buffer.length - size);
-			if (!bytesRead) break;
-			size += bytesRead;
-		}
-		if (size > limit) throw new Error("Invalid file.");
-		return buffer.subarray(0, size).toString("utf8");
-	} finally {
-		await file.close();
-	}
-}
-
 async function readLink(path: string): Promise<CiLink | undefined> {
 	try {
 		const link = fromJsonString(
@@ -314,9 +294,6 @@ export function parseCiArgs(args: readonly string[]) {
 			remote: { type: "string" },
 			home: { type: "string" },
 			"installation-id": { type: "string" },
-			"app-id": { type: "string" },
-			"key-file": { type: "string" },
-			"webhook-secret-file": { type: "string" },
 			yes: { type: "boolean", short: "y" },
 			"non-interactive": { type: "boolean" },
 			"accept-all-matching-jobs": { type: "boolean" },
@@ -497,7 +474,6 @@ export const BUILT_IN_CI_COMMANDS = [
 	"grep",
 	"rerun",
 	"serve",
-	"github",
 	"deploy",
 	"app",
 	"secret-store",
@@ -530,7 +506,11 @@ export function createCiCommand(
 					Partial<
 						Pick<
 							OwnerChannel,
-							"askForm" | "privateCaptureAllowed" | "openUrl" | "captureSecret"
+							| "askForm"
+							| "canConfirm"
+							| "privateCaptureAllowed"
+							| "openUrl"
+							| "captureSecret"
 						>
 					>)
 			| undefined;
@@ -550,6 +530,8 @@ export function createCiCommand(
 		probeHttp?: HttpTransport;
 		/** The Yard runtime `hobo ci secret-store provision` records its claim in. */
 		runtime?: YardRuntime;
+		serve?: typeof runCiServe;
+		agentHost?: import("./ci-serve.js").CiAgentHost;
 		ownerCredentials?: (cwd: string) => CredentialResolver;
 		fleetAgentVault?: (cwd: string) => AgentVaultRouter | undefined;
 		ownerEntries?: (cwd: string) => OwnerStoreEntries;
@@ -565,7 +547,7 @@ export function createCiCommand(
 	return {
 		help: CI_HELP,
 		implemented: true,
-		async run({ args, flags, context, emitProgress }) {
+		async run({ args, flags, emitProgress }) {
 			if (args.length === 0) return { message: CI_HELP };
 			if (args[0] === "fleet") {
 				const [, verb, ...rest] = args;
@@ -663,7 +645,7 @@ export function createCiCommand(
 				});
 			}
 			if (command === "deploy") {
-				const owner = deps.ownerFor?.(context.cwd);
+				const owner = deps.ownerFor?.(flags.cwd);
 				const ownerSession = owner?.vault ?? deps.ownerSession;
 				const ownerSettings = owner?.storeSettings ?? deps.ownerSettings;
 				if (positionals.length !== 1)
@@ -681,6 +663,7 @@ export function createCiCommand(
 							`--${unsupported[0]} does not apply to hobo ci deploy --managed.`,
 						);
 					return runCiRelayManaged({
+						owner,
 						cwd: flags.cwd,
 						values,
 						env: deps.env ?? process.env,
@@ -739,6 +722,7 @@ export function createCiCommand(
 				if (unsupported)
 					return usage(`--${unsupported[0]} does not apply to hobo ci deploy.`);
 				return runCiRelayDeploy({
+					owner,
 					cwd: flags.cwd,
 					values,
 					env: deps.env ?? process.env,
@@ -924,6 +908,7 @@ export function createCiCommand(
 						deps.fetch ?? egressFetch(egressFrom(deps.env ?? process.env)),
 					interactive,
 					env: deps.env ?? process.env,
+					ownerInfisicalSession: deps.ownerInfisicalSessionFor?.(flags.cwd),
 					emitProgress,
 					fetch: deps.fetch ?? egressFetch(egressFrom(deps.env ?? process.env)),
 					openBrowser: deps.openBrowser,
@@ -934,80 +919,6 @@ export function createCiCommand(
 			for (const key of ["owner-id", "name"] as const) {
 				if (values[key] !== undefined)
 					return usage(`--${key} only applies to hobo ci app create.`);
-			}
-			if (command === "github") {
-				if (
-					positionals.length !== 2 ||
-					!["import-key", "key-status"].includes(positionals[1] ?? "")
-				)
-					return usage(
-						"Use hobo ci github import-key or hobo ci github key-status.",
-					);
-				const allowed =
-					positionals[1] === "import-key"
-						? new Set(["home", "app-id", "key-file", "webhook-secret-file"])
-						: new Set(["home"]);
-				const unsupported = Object.entries(values).find(
-					([key, value]) => value !== undefined && !allowed.has(key),
-				);
-				if (unsupported)
-					return usage(
-						`--${unsupported[0]} does not apply to hobo ci github ${positionals[1]}.`,
-					);
-				const env = deps.env ?? process.env;
-				const home = resolve(flags.cwd, values.home ?? defaultHoboHome(env));
-				try {
-					if (positionals[1] === "key-status") {
-						const stored = await storedGithubKey(home);
-						return stored
-							? {
-									message: `Self-hosted GitHub App ${stored.appId} has a stored key. Restart hobo ci serve after changing keys.`,
-									data: { appId: stored.appId, configured: true },
-								}
-							: {
-									message:
-										"No self-hosted GitHub App key is stored in this HoBo home.",
-									data: { configured: false },
-								};
-					}
-					if (
-						!values["app-id"] ||
-						!values["key-file"] ||
-						!values["webhook-secret-file"]
-					)
-						return usage(
-							"Import requires --app-id, --key-file, and --webhook-secret-file; supply file paths, never secret values.",
-						);
-					await importGithubKey({
-						home,
-						appId: String(values["app-id"]),
-						keyFile: resolve(flags.cwd, String(values["key-file"])),
-						webhookSecretFile: resolve(
-							flags.cwd,
-							String(values["webhook-secret-file"]),
-						),
-						fetch: deps.fetch,
-					});
-					return {
-						message:
-							"GitHub App key verified and saved for the self-hosted relay. Restart hobo ci serve; retain the previous GitHub key until all relay and worker processes have restarted.",
-					};
-				} catch {
-					return {
-						ok: false,
-						code: "HOBO_CI_GITHUB_KEY_ERROR",
-						message:
-							"Could not verify or store the GitHub App key. Check the App ID, credential files, GitHub access, and that HoBo home is private and outside the repository.",
-					};
-				}
-			}
-			for (const key of [
-				"app-id",
-				"key-file",
-				"webhook-secret-file",
-			] as const) {
-				if (values[key] !== undefined)
-					return usage(`--${key} only applies to hobo ci github import-key.`);
 			}
 			if (command === "serve") {
 				if (positionals.length !== 1)
@@ -1033,9 +944,10 @@ export function createCiCommand(
 							"Run from a GitHub repository or pass --repo owner/name.",
 						);
 				}
-				return runCiServe({
+				return (deps.serve ?? runCiServe)({
 					cwd: root,
 					options: ciServeOptions(values),
+					...(deps.agentHost && { agentHost: deps.agentHost }),
 					env,
 					git,
 					emitProgress,

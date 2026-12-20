@@ -1,5 +1,6 @@
 import {
 	create,
+	equals,
 	type JsonObject,
 	type JsonValue,
 	toJson,
@@ -10,6 +11,7 @@ import type {
 	EventPosition,
 	PrincipalRef,
 } from "@hobo/core";
+import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	Availability,
 	MemberKind,
@@ -145,12 +147,13 @@ const CONTACT_FIELDS = [
 ] as const;
 
 function contactMeta(contact: ContactState): JsonObject {
-	const out: JsonObject = {};
+	const out: [string, string][] = [];
 	for (const field of CONTACT_FIELDS) {
 		const value = contact[field];
-		if (value !== undefined) out[field.replace(/Ms$/u, "At")] = iso(value);
+		if (value !== undefined)
+			out.push([field.replace(/Ms$/u, "At"), iso(value)]);
 	}
-	return out;
+	return Object.fromEntries(out);
 }
 
 function contactFromMeta<M>(meta: M): ContactState {
@@ -194,9 +197,11 @@ export function mergeContact(
 }
 
 function topologyJson(topology: CampTopology): JsonValue {
-	const labels: JsonObject = {};
-	for (const key of Object.keys(topology.labels).sort())
-		labels[key] = topology.labels[key] ?? "";
+	const labels: JsonObject = Object.fromEntries(
+		Object.entries(topology.labels)
+			.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+			.map(([key, value]) => [key, value ?? ""]),
+	);
 	const result: JsonObject = {
 		campId: topology.campId,
 		yardId: topology.yardId,
@@ -240,14 +245,22 @@ function taintKey(taint: TaintRecord): string {
 	return `${taint.effect}/${taint.key}`;
 }
 
+function taintsByKey(
+	taints: readonly TaintRecord[],
+): ReadonlyMap<string, TaintRecord> {
+	const collected = collectUnique(taints, taintKey, (first, second) =>
+		equals(TaintRecordSchema, first, second),
+	);
+	if (collected.kind === "conflict") throw collected.error;
+	return collected.entries;
+}
+
 function taintAudit(
 	before: CampStatusRecord | undefined,
 	after: CampStatusRecord,
 ): EventInput[] {
-	const prior = new Map(
-		(before?.taints ?? []).map((taint) => [taintKey(taint), taint]),
-	);
-	const next = new Map(after.taints.map((taint) => [taintKey(taint), taint]));
+	const prior = taintsByKey(before?.taints ?? []);
+	const next = taintsByKey(after.taints);
 	const events: EventInput[] = [];
 	for (const [key, taint] of next) {
 		const old = prior.get(key);
@@ -277,9 +290,29 @@ function mergeClaims(
 	incoming: readonly CampClaimRecord[],
 	reportedBy: string,
 	observedAt: string,
-): CampClaimRecord[] {
-	const byName = new Map(existing.map((claim) => [claim.name, claim]));
-	for (const claim of incoming) {
+): Outcome<CampClaimRecord[]> {
+	const stored = collectUnique(
+		existing,
+		(claim) => claim.name,
+		(first, second) => equals(CampClaimRecordSchema, first, second),
+	);
+	if (stored.kind === "conflict") throw stored.error;
+	const reported = collectUnique(
+		incoming,
+		(claim) => claim.name,
+		(first, second) => first.value === second.value,
+	);
+	if (reported.kind === "conflict")
+		return refuse(
+			reason(
+				"claim-invalid",
+				`claim "${reported.error.key}" is reported twice with different values`,
+				"report each claim once",
+				reported.error.key,
+			),
+		);
+	const byName = new Map(stored.entries);
+	for (const claim of reported.entries.values()) {
 		const before = byName.get(claim.name);
 		if (before !== undefined && before.value === claim.value) continue;
 		byName.set(
@@ -292,7 +325,7 @@ function mergeClaims(
 			}),
 		);
 	}
-	return sortClaims([...byName.values()]);
+	return { ok: true, value: sortClaims([...byName.values()]) };
 }
 
 function proposalRefusal(action: CdAction): ReasonRecord {
@@ -735,15 +768,17 @@ export function createCampInventory(d: CampInventoryDeps): CampInventory {
 							}),
 						);
 					}
+					const mergedClaims = mergeClaims(
+						previous.claims,
+						claims.value,
+						reporter,
+						iso(atMs),
+					);
+					if (!mergedClaims.ok) return [...mergedClaims.reasons];
 					const merged = create(CampStatusRecordSchema, {
 						...previous,
 						conditions: sortConditions([...kept.values()]),
-						claims: mergeClaims(
-							previous.claims,
-							claims.value,
-							reporter,
-							iso(atMs),
-						),
+						claims: mergedClaims.value,
 					});
 					const status = await rederive(
 						input.campId,
@@ -1070,18 +1105,24 @@ export function createCampInventory(d: CampInventoryDeps): CampInventory {
 					atMs,
 					async (state) => {
 						const previous = baseStatus(state, topology, campId);
-						const merged =
+						const observedClaims =
 							observation !== undefined && observation.claims.length > 0
-								? create(CampStatusRecordSchema, {
+								? mergeClaims(
+										previous.claims,
+										observation.claims,
+										`reconciler:${observation.reconcilerId}`,
+										iso(atMs),
+									)
+								: undefined;
+						if (observedClaims !== undefined && !observedClaims.ok)
+							return [...observedClaims.reasons];
+						const merged =
+							observedClaims === undefined
+								? previous
+								: create(CampStatusRecordSchema, {
 										...previous,
-										claims: mergeClaims(
-											previous.claims,
-											observation.claims,
-											`reconciler:${observation.reconcilerId}`,
-											iso(atMs),
-										),
-									})
-								: previous;
+										claims: observedClaims.value,
+									});
 						const status = await rederive(
 							campId,
 							merged,

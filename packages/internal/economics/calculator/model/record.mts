@@ -81,9 +81,21 @@ export function recordsProof(schemas: ReadonlyMap<string, Schema>) {
    (and (> levels sub)
     (fits (+ atDepth 1) (+ used 1 key) (ite list 1 0) (ite list (+ 1 decimalDigits) 0))
     (fits (+ atDepth (ite list 2 1)) (+ used 1 key (ite list (+ 1 decimalDigits) 0)) sub tail))))
- (assert (and (<= 0 index 4294967294) (<= 1 decimalDigits)
-  (< index ${10n ** BigInt(digits)})
-  (or ${Array.from({ length: digits }, (_, i) => `(and (= decimalDigits ${i + 1}) (<= ${i === 0 ? 0 : 10n ** BigInt(i)} index) (< index ${10n ** BigInt(i + 1)}))`).join(" ")})))`);
+ (assert (<= 0 index 4294967294))`);
+	const width = Array.from({ length: digits - 1 }, (_, i) => i + 1).reduceRight(
+		(rest, n) => `(ite (< index ${10n ** BigInt(n)}) ${n} ${rest})`,
+		String(digits),
+	);
+	const decimalRange = (term: string) =>
+		`(or ${Array.from({ length: digits }, (_, i) => `(and (= ${term} ${i + 1}) (<= ${i === 0 ? 0 : 10n ** BigInt(i)} index) (< index ${10n ** BigInt(i + 1)}))`).join(" ")})`;
+	query(`(not ${decimalRange(width)})`, "unsat");
+	query(
+		`(not ${decimalRange(width.replaceAll("(< index", "(<= index"))})`,
+		"sat",
+	);
+	rows.push(`(assert (= decimalDigits ${width}))`);
+	for (let n = 1; n <= digits; n++) query(`(= decimalDigits ${n})`, "sat");
+
 	const traversal = `(and ${edges.join(" ")})`;
 	query(`(not ${traversal})`, "unsat");
 	query("(and (= index 4294967294) (= atDepth 0) (= used 0))", "sat");

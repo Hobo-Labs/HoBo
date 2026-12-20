@@ -33,8 +33,15 @@ the `migration.*` family. Each type has one current schema backed by the field
 declarations in `@hobo/data-core`. The baseline in
 `corpus/golden-replay-baseline.json` pins the encoded wire bodies.
 `runCanDeployUpcasterGate` checks the supplied fixture contracts against their
-declared schemas in the event and CD test suites. The CLI can-deploy path
-does not run this fixture gate.
+declared schemas in the event and CD test suites; those suites pass it a
+baseline built from the parsed file's `schema` and filtered `entries` rather
+than a spread copy. The CLI can-deploy path does not run this fixture gate.
+
+The gate refuses a contract that lists two different schemas for one
+version or two different upcasters from one version, and a corpus that pins
+one key twice with different bodies, instead of keeping whichever came last.
+The same schema or upcaster listed twice is accepted. `decodeEventBody`
+refuses a schema that declares one field tag twice.
 
 `test/migration-fact-contracts.test.ts` runs every `@hobo/data-core` executor
 against the reference engine, journals the facts on the real event store, and
