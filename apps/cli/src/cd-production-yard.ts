@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { registerHooks } from "node:module";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import {
 	CampManagement,
 	CD_STREAMS,
@@ -29,9 +30,17 @@ import type { OperationRef } from "@hobo/cd-core/reconcile";
 import { asCamp, type ReleaseStepProvider } from "@hobo/cd-core/rollout";
 import { parseBudgetPolicyDocumentJson } from "@hobo/core";
 import { z } from "zod";
-import type { ManagedRelease } from "./_generated/cue/controller/types.js";
+import { checkEnrolledMachineYard } from "./_generated/cue/controller/parse.js";
+import type {
+	EnrolledMachineYard,
+	ManagedRelease,
+} from "./_generated/cue/controller/types.js";
 import { applicationServices } from "./cd-application-services.js";
 import type { ModuleImporter } from "./cd-delivery-module.js";
+import {
+	reconcileEnrolledMachine,
+	reviewMachine,
+} from "./cd-machine-station.js";
 import { readProductionFile } from "./cd-production-authority.js";
 import { stageReleaseApplication } from "./cd-release-sources.js";
 import type { CdRuntime } from "./cd-runtime.js";
@@ -61,6 +70,9 @@ const selection = z.strictObject({
 		.optional(),
 	restoreSetId: set.optional(),
 	requireProbe: z.boolean().optional(),
+	machine: z
+		.custom<EnrolledMachineYard>((value) => checkEnrolledMachineYard(value).ok)
+		.optional(),
 });
 
 export { selection as yardSelection };
@@ -77,6 +89,9 @@ export function yardDestination(input: ManagedRelease) {
 		parseBudgetPolicyDocumentJson(input.selectionJson),
 	);
 	if (
+		(yard.machine &&
+			(yard.kind !== "static" ||
+				new URL(yard.machine.origin).origin !== yard.machine.origin)) ||
 		(yard.restoreSetId && (yard.source || input.predecessorId === "none")) ||
 		yard.source?.campId === input.target.campId
 	)
@@ -207,7 +222,7 @@ type Host = Pick<
 	CdRuntime,
 	"cd" | "config" | "releaseRetention" | "productionYard"
 >;
-async function confirmed(host: Host, set: SetRecord) {
+async function confirmed(host: Host, set: SetRecord, installedBy?: string) {
 	const { cd } = host;
 	const status = await cd.desired.status(asCamp(set.campId));
 	const { resources } = (await cd.desired.resolved(set)).plan;
@@ -221,7 +236,13 @@ async function confirmed(host: Host, set: SetRecord) {
 	for (const resource of resources) {
 		const record = status.resources.find((r) => r.resource === resource.name);
 		if (
-			!record?.healthy ||
+			(!record?.healthy &&
+				!(
+					installedBy &&
+					status.reconcilerId === installedBy &&
+					record?.kind === "installed" &&
+					record.physicalId === set.freightId
+				)) ||
 			!record.physicalId ||
 			!(await hasYardValidation(
 				cd.scope.base,
@@ -270,6 +291,11 @@ export async function reviewYard(
 	if (!staged.ok) return unavailable();
 	const { application, binding } = staged.value;
 	const { freightId } = binding;
+	const enrolled = yard.machine
+		? await reviewMachine(host, input, yard.machine, staged.value, ctx)
+		: undefined;
+	if (enrolled && staged.value.retention.mode === "reference")
+		return unavailable();
 	if (
 		!validFreight(freightId) ||
 		application.spec.version !== input.revision ||
@@ -328,6 +354,7 @@ export async function reviewYard(
 		const pin = row?.realizationParameters?.yardBinding;
 		if (
 			!isJsonObject(pin) ||
+			(enrolled && !isDeepStrictEqual(enrolled.pin, pin)) ||
 			!row ||
 			row.name !== name ||
 			row.provider !== pin.provider ||
@@ -383,6 +410,7 @@ export async function reviewYard(
 	)
 		return unavailable();
 	return {
+		enrolled,
 		rollout: rollout?.request,
 		configDigest,
 		requireProbe: yard.requireProbe,
@@ -523,11 +551,24 @@ export function yardProvider(
 				return unavailable();
 			return "pending" as const;
 		}
-		const report = await reconcileWithLease(cd, lease, ctx);
-		if (report.setId !== applied.setId) return unavailable();
-		if (report.status === ReconcileStatus.CONVERGING) return "pending" as const;
-		if (report.status !== ReconcileStatus.CONVERGED) return unavailable();
-		await confirmed(host, applied);
+		if (review.enrolled) {
+			const state = await reconcileEnrolledMachine(
+				host,
+				review.enrolled,
+				applied,
+				lease,
+				ctx,
+				() => enrollment.authorize(campId, freightId, planHash),
+			);
+			if (state !== "verified") return state;
+		} else {
+			const report = await reconcileWithLease(cd, lease, ctx);
+			if (report.setId !== applied.setId) return unavailable();
+			if (report.status === ReconcileStatus.CONVERGING)
+				return "pending" as const;
+			if (report.status !== ReconcileStatus.CONVERGED) return unavailable();
+		}
+		await confirmed(host, applied, review.enrolled?.machine.reconcilerId);
 		await cd.inventory.tick(ctx);
 		if (!restore) {
 			await cd.rollouts.tick(ctx);
