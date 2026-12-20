@@ -36,6 +36,13 @@ from an incoming request. The host supplies a read function scoped to the
 approved store and an abort signal for revocation. A new deployment needs
 its own approval. A preview must never inherit the production grant.
 
+A sleeping reader can signal a completed restart with HTTP 503 and
+`HoBo-Reader: resumed` after its socket is accepting requests and the
+startup second has passed. The relay then requests a fresh proof once
+within the original ten-second fetch budget. A denial, redirect or
+ordinary outage does not trigger this retry. The new proof still needs
+the approved deployment and a valid owner grant.
+
 Each read requests a unique Vercel token for the full reader URL. The reader
 uses the Vercel SDK to check the signature against Vercel’s pinned JWKS endpoint. It requires the exact team issuer and verifies the workload,
 deployment, lifetime and one-time identifier. Use a single long-lived handler

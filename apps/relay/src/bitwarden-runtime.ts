@@ -39,16 +39,18 @@ export function bitwardenSource(
 		kind: "bitwarden-oidc" as const,
 		async read() {
 			const mint = options.workloadJwt ?? getVercelOidcToken;
-			const jwt = await mint({
-				audience,
-				skipCache: true,
-				jti: randomUUID(),
-			}).catch(() => {
-				throw new ProjectionError(true);
-			});
-			if (!jwt) throw new ProjectionError(true);
-			try {
-				const response = await (options.fetch ?? fetch)(audience, {
+			const signal = AbortSignal.timeout(10000);
+			const request = async () => {
+				if (signal.aborted) throw new ProjectionError(false);
+				const jwt = await mint({
+					audience,
+					skipCache: true,
+					jti: randomUUID(),
+				}).catch(() => {
+					throw new ProjectionError(true);
+				});
+				if (!jwt) throw new ProjectionError(true);
+				return (options.fetch ?? fetch)(audience, {
 					method: "GET",
 					headers: {
 						Authorization: `Bearer ${jwt}`,
@@ -57,8 +59,19 @@ export function bitwardenSource(
 					cache: "no-store",
 					redirect: "error",
 					credentials: "omit",
-					signal: AbortSignal.timeout(10000),
+					signal,
 				});
+			};
+			try {
+				let response = await request();
+				if (
+					response.status === 503 &&
+					!response.redirected &&
+					response.headers.get("HoBo-Reader") === "resumed"
+				) {
+					await response.body?.cancel().catch(() => {});
+					response = await request();
+				}
 				if (
 					response.status !== 200 ||
 					response.redirected ||

@@ -81,6 +81,45 @@ describe("Bitwarden workload configuration", () => {
 		expect(mint).toHaveBeenCalledTimes(2);
 		expect(mint.mock.calls[0]).not.toEqual(mint.mock.calls[1]);
 	});
+	it("renews the workload proof once only after a confirmed reader wake", async () => {
+		const waking = () =>
+			new Response(null, {
+				status: 503,
+				headers: { "HoBo-Reader": "resumed" },
+			});
+		const mint = vi.fn(async ({ jti }: { jti: string }) => jti);
+		const fetcher = vi
+			.fn<typeof fetch>()
+			.mockResolvedValueOnce(waking())
+			.mockResolvedValueOnce(Response.json({ entries }))
+			.mockResolvedValueOnce(new Response(null, { status: 503 }))
+			.mockResolvedValueOnce(
+				new Response(null, {
+					status: 403,
+					headers: { "HoBo-Reader": "resumed" },
+				}),
+			)
+			.mockImplementation(async () => waking());
+		const source = relayConfigSourceFromEnv(env, {
+			bundled,
+			workloadJwt: mint,
+			fetch: fetcher,
+		});
+		expect(await source.read()).toEqual(entries);
+		expect(fetcher).toHaveBeenCalledTimes(2);
+		const tokens = fetcher.mock.calls.map(([, init]) =>
+			new Headers(init?.headers).get("authorization"),
+		);
+		expect(tokens).toEqual(
+			mint.mock.calls.map(([options]) => `Bearer ${options.jti}`),
+		);
+		expect(new Set(tokens).size).toBe(2);
+		await expect(source.read()).rejects.toMatchObject({ denied: false });
+		await expect(source.read()).rejects.toMatchObject({ denied: true });
+		expect(fetcher).toHaveBeenCalledTimes(4);
+		await expect(source.read()).rejects.toMatchObject({ denied: false });
+		expect(fetcher).toHaveBeenCalledTimes(6);
+	});
 	it("refuses cross-environment, project and conflicting bindings before token minting", () => {
 		for (const settings of [
 			{ ...env, VERCEL_ENV: "preview" },
