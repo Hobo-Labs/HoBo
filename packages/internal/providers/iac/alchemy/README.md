@@ -215,8 +215,8 @@ implementation. Use `hostedPrimitiveDigest(claim)` to look up the exact verified
 claim by the provider's `declarationDigest`. Recheck ownership and revision in
 the lifecycle before applying changes. Source configuration stays out of the
 resource props. Object key order is immaterial to the digest. Array order
-is significant. The TypeScript lifecycle test in `test/hosted-primitive.test.ts`
-checks the provider contract against the hosted primitive Protobuf and CUE
+is significant. The TypeScript lifecycle test in
+`tools/iac-alchemy-integration/test/hosted-primitive.test.ts` checks the provider contract against the hosted primitive Protobuf and CUE
 fixture. The provider returns a non-secret endpoint. Inventory the
 resource under the actual hosting provider and supply pricing or an explicit
 unpriced policy separately. Installing a mapping supplies no price.
@@ -916,13 +916,24 @@ times compare as instants. Station runner candidates are ordered by role,
 utilization, cost, priority and then pool ID in UTF-16 code units, never by
 locale.
 
+## Cross-package integration tests
+
+Suites that run this package together with packages it may not depend on
+(`@hobo/bindles`, `@hobo/economics-broker`, `@hobo/economics-dispatcher` and
+`@hobo/economics-pricing`) live in the private
+[`@hobo/iac-alchemy-integration`](../../../../../tools/iac-alchemy-integration/README.md)
+workspace, which imports this package by its public exports. It holds the
+budget integration, binding financial inventory, financial routing type proof,
+existing connection, hosted primitive and provider-neutral Bindle topic suites.
+`test/financial-modes.test.ts` and `test/yard-plan.ts` still read the broker and
+pricing sources directly.
+
 ## Yard preview tests
 
 AWS and Cloudflare plan tests use `test/yard-plan.ts` to collect the real Alchemy inventory and check missing, partial and complete pricing without admission. Each case names its expected resources, quote order and amounts. Binding coverage, source fences and provider-specific operations stay in the scenario. Vercel uses the isolated Alchemy profile with its own deploy and destroy checks.
 
-The boundary tests that read other packages (`test/core-isolation.test.ts`,
-`test/ci-github-boundary.test.ts` and the hosted-primitive fixture in
-`test/hosted-primitive.test.ts`) find them through `repoRoot()` and
+The boundary tests that read other packages (`test/core-isolation.test.ts` and
+`test/ci-github-boundary.test.ts`) find them through `repoRoot()` and
 `repoPath()` from `@hobo/repo-root`, never by counting `..` levels.
 
 ### Network routing signals
