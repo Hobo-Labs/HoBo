@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
+import { foldBudgetSignals } from "@hobo/economics-broker";
 import { expect, it } from "vitest";
-import { foldBudgetSignals } from "../../../economics/broker/src/budget-signals.js";
 import { createCiRelayClient } from "../../../providers/ci/gh-actions/src/client.js";
 import { createHostedCiBudgetRoutingBridge } from "../src/hosted-ci-routing.js";
 
