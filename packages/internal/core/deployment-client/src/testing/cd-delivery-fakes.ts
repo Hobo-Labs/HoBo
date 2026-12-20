@@ -20,7 +20,6 @@ import type {
 	OtelMetricPoint,
 	Outcome,
 	PromoteRequest,
-	PromotionId,
 	ReconcilerId,
 	TelemetrySink,
 } from "@hobo/cd-core";
@@ -48,6 +47,7 @@ import {
 	type SetRecord,
 	SetRecordSchema,
 } from "@hobo/cd-core";
+import { promotionIdFor, rollbackIdFor } from "@hobo/cd-core/promotion";
 import {
 	collectStream,
 	createResolvedDeploymentSet,
@@ -70,18 +70,14 @@ export type DeliverySlice = Pick<
 >;
 
 export type FakeKnobs = {
-	/** Gate effect for every promotion. */
 	gate: "allow" | "deny" | "require-approval";
-	/** Resource whose apply the reconciler reports as BLOCKED. */
 	blockResource?: string;
-	/** The reconciler never finishes converging (provider still working). */
 	stall?: boolean;
 };
 
 export type FakeDelivery = Readonly<{
 	cd: DeliverySlice;
 	knobs: FakeKnobs;
-	/** Every port call in order, for the PACT consumer test. */
 	calls: Array<Readonly<{ port: string; input: JsonValue }>>;
 	blobs: Map<string, Uint8Array>;
 	metrics: OtelMetricPoint[];
@@ -89,6 +85,7 @@ export type FakeDelivery = Readonly<{
 }>;
 
 const SYSTEM: PrincipalRef = { kind: "service", id: "fake-cd" };
+const FAKE_TENANT = "fake-cd";
 
 function sha(bytes: Uint8Array | string): Digest {
 	return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
@@ -107,17 +104,19 @@ function isSetCreated(event: EventEnvelope): event is SetCreatedEvent {
 }
 
 function setOf(event: SetCreatedEvent): SetRecord {
-	// SAFETY: set.Created bodies are written by writeSet as SetRecord JSON.
-	return fromJson(SetRecordSchema, event.data as ProtoJson);
+	return fromJson(SetRecordSchema, bodyOf(event));
 }
 
-/** A port call's input as plain JSON, as the pact records it. */
+function bodyOf(event: EventEnvelope): ProtoJson {
+	const json: ProtoJson = JSON.parse(JSON.stringify(event.data ?? null));
+	return json;
+}
+
 function jsonOf<T>(value: T): JsonValue {
-	// SAFETY: JSON.parse of JSON.stringify output is a JSON value by construction.
-	return JSON.parse(JSON.stringify(value ?? null)) as JsonValue;
+	const json: JsonValue = JSON.parse(JSON.stringify(value ?? null));
+	return json;
 }
 
-/** Sorted-key compact JSON (the canonical form the real writer emits). */
 function canonical(value: ProtoJson): string {
 	return stableStringify(value).trimEnd();
 }
@@ -281,18 +280,17 @@ export function createFakeDelivery(input: {
 		const events = await collectStream(store, CD_STREAMS.campStatus(campId));
 		return events
 			.filter((e) => e.type === CD_EVENTS.StatusObserved)
-			.map((e) =>
-				// SAFETY: status bodies are written by `report` as observation JSON.
-				fromJson(ReconcileObservationRecordSchema, e.data as ProtoJson),
-			);
+			.map((e) => fromJson(ReconcileObservationRecordSchema, bodyOf(e)));
 	}
 
 	async function resolvedOf(set: SetRecord): Promise<ResolvedDeploymentSet> {
 		const bytes = blobs.get(set.resolvedSetDigest);
 		if (!bytes)
 			throw new Error(`resolved set ${set.resolvedSetDigest} missing`);
-		// SAFETY: the blob was written by writeSet from a ResolvedDeploymentSet.
-		return JSON.parse(new TextDecoder().decode(bytes)) as ResolvedDeploymentSet;
+		const resolved: ResolvedDeploymentSet = JSON.parse(
+			new TextDecoder().decode(bytes),
+		);
+		return resolved;
 	}
 
 	const desired: DeliverySlice["desired"] = {
@@ -439,15 +437,10 @@ export function createFakeDelivery(input: {
 		});
 	}
 
-	function promotionIdFor(key: string): PromotionId {
-		// SAFETY: the fake mints promotion ids deterministically from the key.
-		return `prom-${sha(key).slice(7, 19)}` as PromotionId;
-	}
-
 	const promotionService: DeliverySlice["promotions"] = {
 		async promote(request: PromoteRequest, ctx) {
 			called("promotions.promote", request);
-			const promotionId = promotionIdFor(request.idempotencyKey);
+			const promotionId = promotionIdFor(FAKE_TENANT, request.idempotencyKey);
 			const existing = promotions.get(promotionId);
 			if (existing) return { ok: true, value: existing };
 			const campId = request.targets[0] ?? "";
@@ -525,7 +518,7 @@ export function createFakeDelivery(input: {
 		},
 		async rollback(request, ctx) {
 			called("promotions.rollback", request);
-			const promotionId = promotionIdFor(`rollback|${request.idempotencyKey}`);
+			const promotionId = rollbackIdFor(FAKE_TENANT, request.idempotencyKey);
 			const existing = promotions.get(promotionId);
 			if (existing) return { ok: true, value: existing };
 			const history = await setProjection(request.campId);
@@ -745,7 +738,6 @@ export function createFakeDelivery(input: {
 	};
 }
 
-/** The test-side stand-in for `@hobo/cd/freight` `writeFreightManifest`/`parseFreightManifest`. */
 export const fakeFreightManifestCodec = Object.freeze({
 	write(manifest: FreightManifestRecord): Uint8Array {
 		return new TextEncoder().encode(
@@ -754,8 +746,7 @@ export const fakeFreightManifestCodec = Object.freeze({
 	},
 	parse(bytes: Uint8Array): Outcome<FreightManifestRecord> {
 		try {
-			// SAFETY: JSON.parse returns JSON; fromJson below is the real parse.
-			const json = JSON.parse(new TextDecoder().decode(bytes)) as ProtoJson;
+			const json: ProtoJson = JSON.parse(new TextDecoder().decode(bytes));
 			const manifest = fromJson(FreightManifestRecordSchema, json);
 			if (manifest.schemaVersion !== "hobo.freight-manifest/v1")
 				return {

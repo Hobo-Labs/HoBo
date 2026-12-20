@@ -1,3 +1,4 @@
+<<<<<<<< HEAD:packages/internal/core/deployment-client/src/testing/hosting-fixture.ts
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -273,3 +274,6 @@ export function hostingFixture(amount = 10) {
 		counts: () => ({ directWrites, reservations, supervised, teardowns }),
 	};
 }
+========
+export * from "../../src/testing/hosting-fixture.js";
+>>>>>>>> origin/main:packages/internal/core/deployment-client/test/support/hosting-fixture.ts

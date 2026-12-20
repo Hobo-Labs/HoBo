@@ -4,6 +4,8 @@
  * Compatibility is settled by the gates first; nothing in here can rescue an
  * incompatible recipe or let a cheaper provider buy its way past a refusal.
  */
+import type { ClaimAtomicity } from "@hobo/claims";
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describe, expect, it } from "vitest";
 import {
 	type CompareDestinationsInput,
@@ -15,6 +17,7 @@ import {
 	type SolutionRecipe,
 	type VerifiedDestination,
 } from "../src/index.js";
+import { compareRankedRecipes, type RankedRecipe } from "../src/prefer.js";
 import { findStandardRecipe, fixtureYard } from "./catalog.js";
 import {
 	CATALOG,
@@ -696,4 +699,51 @@ it("checks the requested VM and host capabilities for any application", () => {
 			JSON.stringify([...remaining]),
 		).toEqual(remaining.size === required.length ? ["owner", "vm"] : []);
 	}
+});
+
+describe("compareRankedRecipes", () => {
+	it("is a total order on recipe id, sponsored cost, claim actions and atomicity", () => {
+		const { ranked } = chooseRecipe({
+			...shared,
+			request: saasRequest,
+			policy: policyWith({ maximumProviderCount: 3, maximumClaimActions: 3 }),
+			candidates: [polyglot, twoProviderSaas],
+		});
+		const rankedRecipe = fc
+			.tuple(
+				fc.constantFrom(...ranked),
+				fc.constantFrom(0, 1, 250),
+				fc.constantFrom(0, 1, 2),
+				fc.constantFrom<ClaimAtomicity>(
+					"single-resource",
+					"provider-bundled",
+					"best-effort-saga",
+				),
+			)
+			.map(
+				([
+					base,
+					sponsoredCostMinorUnits,
+					actionCount,
+					atomicity,
+				]): RankedRecipe => ({
+					recipe: base.recipe,
+					compilation: {
+						...base.compilation,
+						sponsoredCostMinorUnits,
+						claims: { ...base.compilation.claims, actionCount, atomicity },
+					},
+				}),
+			);
+		assertTotalOrder(compareRankedRecipes, rankedRecipe, {
+			equals: (left, right) =>
+				left.recipe.id === right.recipe.id &&
+				left.compilation.sponsoredCostMinorUnits ===
+					right.compilation.sponsoredCostMinorUnits &&
+				left.compilation.claims.actionCount ===
+					right.compilation.claims.actionCount &&
+				left.compilation.claims.atomicity ===
+					right.compilation.claims.atomicity,
+		});
+	});
 });
