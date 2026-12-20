@@ -124,6 +124,18 @@ pnpm --filter @hobo/runtime-local test
 `vitest.config.ts` installs the repository SQLite provider setup, found with
 `repoPath` from `@hobo/repo-root`.
 
+This package verifies itself against the suites it implements, importing them
+by package name from `@hobo/testing-conformance`: `test/conformance/` runs the
+runtime-port durability, checkout proof, EventStore and Queue + Clock suites,
+and `test/capability/enforcement.conformance.test.ts` runs the capability
+enforcement suite against `createCapabilityLinkTable`.
+`test/authoring/runtime-authoring.conformance.test.ts` runs the
+`@hobo/testing-conformance/runtime-authoring` suites, which drive
+`@hobo/runtime-core` actors on the in-memory actor host and its workflows over
+a closed and reopened SQLite store. Neither package imports runtime-local, and
+runtime-local reaches runtime-core only through the conformance package, a
+package the boundary gate lets an adapter depend on.
+
 ## Provenance
 
 Component host landed in S1-02 (HOBO-591). wRPC link layer added in S1-03
