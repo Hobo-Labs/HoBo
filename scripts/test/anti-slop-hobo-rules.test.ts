@@ -18,46 +18,68 @@ const RULES = [
 	"anti-slop-hobo/no-unstripped-header-forward",
 ];
 const PROVIDER_TEST_RULE = "anti-slop-hobo/no-provider-double-without-pact";
+const PROVIDER_FAKE_RULE = "anti-slop-hobo/no-handmade-provider-fake";
+const PROVIDER_FAKE = "provider-fake/test";
 const FINDING = /^[^:]+:(\d+):\d+: .*\[Error\/anti-slop-hobo\(([a-z-]+)\)\]$/u;
 
 let scratch = "";
-let config = "";
+
+function fixtureConfig(): void {
+	writeFileSync(
+		join(scratch, "oxlint.json"),
+		JSON.stringify({
+			categories: { correctness: "off" },
+			jsPlugins: [
+				{
+					name: "anti-slop-hobo",
+					specifier: join(root, "tools/oxlint/anti-slop-hobo/index.ts"),
+				},
+			],
+			rules: Object.fromEntries(
+				[...RULES, PROVIDER_TEST_RULE, PROVIDER_FAKE_RULE].map((rule) => [
+					rule,
+					"error",
+				]),
+			),
+		}),
+	);
+}
 
 function findings(file: string): string[] {
 	const result = spawnSync(
 		join(root, "node_modules", ".bin", "oxlint"),
-		["-c", config, "--format=unix", "--threads=1", `${fixtures}/${file}`],
+		[
+			"-c",
+			join(scratch, "oxlint.json"),
+			"--format=unix",
+			"--threads=1",
+			`${fixtures}/${file}`,
+		],
 		{ cwd: root, encoding: "utf8" },
 	);
-	assert.notEqual(result.status, null, result.stderr);
-	return result.stdout
+	assert.equal(result.error, undefined);
+	const diagnostics = result.stdout
 		.split("\n")
-		.flatMap((line) => {
-			const [, at, rule] = FINDING.exec(line) ?? [];
-			return at === undefined ? [] : [`${at} ${rule}`];
+		.filter((line) => line.startsWith(fixtures))
+		.map((line) => {
+			const match = FINDING.exec(line);
+			assert.ok(match, line);
+			const [, at, rule] = match;
+			return `${at} ${rule}`;
 		})
 		.sort();
+	assert.equal(
+		result.status,
+		diagnostics.length === 0 ? 0 : 1,
+		result.stderr || result.stdout,
+	);
+	return diagnostics;
 }
 
 describe("anti-slop-hobo rules", () => {
 	before(() => {
 		scratch = mkdtempSync(join(tmpdir(), "hobo-anti-slop-hobo-"));
-		config = join(scratch, "oxlint.json");
-		writeFileSync(
-			config,
-			JSON.stringify({
-				categories: { correctness: "off" },
-				jsPlugins: [
-					{
-						name: "anti-slop-hobo",
-						specifier: join(root, "tools/oxlint/anti-slop-hobo/index.ts"),
-					},
-				],
-				rules: Object.fromEntries(
-					[...RULES, PROVIDER_TEST_RULE].map((rule) => [rule, "error"]),
-				),
-			}),
-		);
+		fixtureConfig();
 	});
 	after(() => rmSync(scratch, { recursive: true, force: true }));
 
@@ -90,6 +112,39 @@ describe("anti-slop-hobo rules", () => {
 
 	it("accepts scoped overlays, chained delegation, defaults and shadowed names", () => {
 		assert.deepEqual(findings("lifo-restore-accepted.ts"), []);
+	});
+
+	it("rejects fetch and transport fakes that answer a path the package's pact records", () => {
+		assert.deepEqual(findings(`${PROVIDER_FAKE}/rejected.test.ts`), [
+			"10 no-handmade-provider-fake",
+			"10 no-provider-double-without-pact",
+			"15 no-handmade-provider-fake",
+			"20 no-handmade-provider-fake",
+			"20 no-provider-double-without-pact",
+			"27 no-handmade-provider-fake",
+			"34 no-handmade-provider-fake",
+		]);
+	});
+
+	it("retains independent provider double findings when the handmade fake rule accepts a suite", () => {
+		assert.deepEqual(findings(`${PROVIDER_FAKE}/accepted.test.ts`), [
+			"15 no-provider-double-without-pact",
+			"20 no-provider-double-without-pact",
+			"5 no-provider-double-without-pact",
+		]);
+		assert.deepEqual(findings(`${PROVIDER_FAKE}/pact-backed.test.ts`), [
+			"7 no-provider-double-without-pact",
+		]);
+	});
+
+	it("trusts a suite that imports a pact-backed support module, and only that one", () => {
+		assert.deepEqual(findings(`${PROVIDER_FAKE}/support-backed.test.ts`), [
+			"5 no-provider-double-without-pact",
+		]);
+		assert.deepEqual(findings(`${PROVIDER_FAKE}/support-unbacked.test.ts`), [
+			"5 no-handmade-provider-fake",
+			"5 no-provider-double-without-pact",
+		]);
 	});
 
 	it("rejects caller headers forwarded without the reserved-header boundary", () => {
@@ -172,6 +227,14 @@ describe("anti-slop-hobo rules", () => {
 			disabling > enabling,
 			`test files must turn ${rule} off afterwards`,
 		);
+	});
+
+	it("enables the provider fake rule for provider package tests", () => {
+		const providers = oxlintConfig.overrides?.find((override) =>
+			override.files.includes("packages/internal/providers/*/*/test/**"),
+		);
+		assert.ok(providers, "no override covers provider package tests");
+		assert.equal(providers.rules?.[PROVIDER_FAKE_RULE], "error");
 	});
 
 	it("enables the deployment-record rule for the CLI sources that host the views", () => {
