@@ -100,6 +100,7 @@ describe("branch mode: converge by compare-and-swap commit", () => {
 			headCommitSha: world.refs.get("gh-pages"),
 		});
 		expect(world.mutations().length).toBe(before);
+		world.assertPactHonoured();
 	});
 
 	it("adopts a branch that already holds the Freight tree without writing anything", async () => {
@@ -113,6 +114,7 @@ describe("branch mode: converge by compare-and-swap commit", () => {
 		expect(adopted.action).toBe("adopt");
 		expect(adopted.outputs.ready).toBe(true);
 		expect(world.mutations().length).toBe(writes);
+		world.assertPactHonoured();
 	});
 
 	it("updates to new Freight on top of the observed head, uploading only blobs the branch lacks", async () => {
@@ -142,6 +144,7 @@ describe("branch mode: converge by compare-and-swap commit", () => {
 		expect(world.commits.get(head)?.message).toBe(
 			`Publish ${SITE_V2.digest} (HoBo.CD)`,
 		);
+		world.assertPactHonoured();
 	});
 
 	it("publishes into /docs and keeps every other file on the branch", async () => {
@@ -167,6 +170,7 @@ describe("branch mode: converge by compare-and-swap commit", () => {
 		expect(outcome.action).toBe("update");
 		expect(world.publishedTree("main", "/docs")).toBe(await treeOf(SITE_V2));
 		expect(outcome.outputs.publishedTreeSha).toBe(await treeOf(SITE_V2));
+		world.assertPactHonoured();
 	});
 
 	it("asks for a Pages build when the published content has none, and only on a pass that pushed nothing", async () => {
@@ -191,6 +195,7 @@ describe("branch mode: converge by compare-and-swap commit", () => {
 		world.finishBuild();
 		const ready = parsed(await resolver.reconcile(request(), world.transport));
 		expect(ready.outputs.ready).toBe(true);
+		world.assertPactHonoured();
 	});
 });
 
@@ -203,6 +208,7 @@ describe("branch mode: ambiguous outcomes are resolved by observation (I5)", () 
 		);
 		expect(outcome.action).toBe("create");
 		expect(outcome.outputs.contentMatches).toBe(true);
+		world.assertPactHonoured();
 	});
 
 	it("refuses as not observable when the ref update never landed, and the next pass publishes", async () => {
@@ -227,6 +233,7 @@ describe("branch mode: ambiguous outcomes are resolved by observation (I5)", () 
 		);
 		expect(retried.action).toBe("update");
 		expect(world.publishedTree()).toBe(await treeOf(SITE_V2));
+		world.assertPactHonoured();
 	});
 
 	it("resolves a lost blob reply by looking the blob up by its id", async () => {
@@ -243,6 +250,7 @@ describe("branch mode: ambiguous outcomes are resolved by observation (I5)", () 
 					/\/git\/blobs\/[0-9a-f]{40}$/u.test(entry.url),
 			),
 		).toBe(true);
+		world.assertPactHonoured();
 	});
 
 	it("refuses a non-fast-forward with a typed reason when another writer moved the branch", async () => {
@@ -259,6 +267,7 @@ describe("branch mode: ambiguous outcomes are resolved by observation (I5)", () 
 		expect(error.code).toBe("RESOLVER_PROVIDER_REJECTED");
 		// The foreign commit was not overwritten.
 		expect(world.commits.get(world.head())?.message).toBe("foreign writer");
+		world.assertPactHonoured();
 	});
 });
 
@@ -285,6 +294,7 @@ describe("branch mode: the ref compare-and-swap", () => {
 		expect(
 			world.requests.slice(mark).filter((entry) => entry.method === "PATCH"),
 		).toHaveLength(0);
+		world.assertPactHonoured();
 	});
 
 	it("refuses a 422 non-fast-forward reply as a typed refusal even when the head reads back unchanged", async () => {
@@ -302,6 +312,7 @@ describe("branch mode: the ref compare-and-swap", () => {
 			),
 		);
 		expect(reasonOf(error)).toBe("github-ref-not-fast-forward");
+		world.assertPactHonoured();
 	});
 });
 
@@ -335,6 +346,7 @@ describe("Freight content loading", () => {
 		const files = new Set(store.reads.filter((d) => d !== SITE_V2.digest));
 		expect(files.size).toBe(3);
 		expect(store.reads.length).toBeLessThanOrEqual(1 + 3 + 2);
+		world.assertPactHonoured();
 	});
 });
 
@@ -346,6 +358,7 @@ describe("typed refusals", () => {
 		);
 		expect(reasonOf(error)).toBe("github-pages-disabled");
 		expect(world.mutations()).toHaveLength(0);
+		world.assertPactHonoured();
 	});
 
 	it("refuses when Pages publishes from another branch, path or from Actions", async () => {
@@ -359,6 +372,7 @@ describe("typed refusals", () => {
 			);
 			expect(reasonOf(error)).toBe("github-pages-source-mismatch");
 			expect(world.mutations()).toHaveLength(0);
+			world.assertPactHonoured();
 		}
 	});
 
@@ -369,6 +383,7 @@ describe("typed refusals", () => {
 		);
 		expect(outcome.action).toBe("create");
 		expect(world.publishedTree()).toBe(await treeOf(SITE_V1));
+		world.assertPactHonoured();
 	});
 
 	it("refuses github-permission-missing when a write returns 403", async () => {
@@ -377,6 +392,7 @@ describe("typed refusals", () => {
 			resolverFor().reconcile(request(), world.transport),
 		);
 		expect(reasonOf(error)).toBe("github-permission-missing");
+		world.assertPactHonoured();
 	});
 
 	it("refuses a rejected credential and a rate limit with distinct reasons", async () => {
@@ -395,6 +411,7 @@ describe("typed refusals", () => {
 				await refusal(resolverFor().reconcile(request(), world.transport)),
 			),
 		).toBe("github-rate-limited");
+		world.assertPactHonoured();
 	});
 
 	it("refuses a Pages build that errored on the published head", async () => {
@@ -406,17 +423,20 @@ describe("typed refusals", () => {
 				await refusal(resolverFor().reconcile(request(), world.transport)),
 			),
 		).toBe("github-pages-build-errored");
+		world.assertPactHonoured();
 	});
 
 	it("refuses other products as RESOLVER_PRODUCT_UNSUPPORTED", async () => {
 		const raw = request();
+		const world = githubWorld();
 		const error = await refusal(
 			resolverFor().reconcile(
 				{ ...raw, ref: { ...raw.ref, productId: "github.release/v1" } },
-				githubWorld().transport,
+				world.transport,
 			),
 		);
 		expect(error.code).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
+		world.assertPactHonoured();
 	});
 
 	it("refuses undeclared desired keys, an unknown mode, a mismatched physical id and missing Freight", async () => {
@@ -433,6 +453,7 @@ describe("typed refusals", () => {
 				resolverFor().reconcile(raw, world.transport),
 			).rejects.toBeInstanceOf(ResolverError);
 		expect(world.requests).toHaveLength(0);
+		world.assertPactHonoured();
 	});
 });
 
@@ -453,9 +474,7 @@ describe("pages-deployment mode", () => {
 		);
 	const withOidc = { resolveDeploymentOidcToken: async () => OIDC };
 	const workflowWorld = () => {
-		const world = githubWorld({ buildType: "workflow" });
-		world.artifacts.set(42, { digest: ARTIFACT_DIGEST, expired: false });
-		return world;
+		return githubWorld({ buildType: "workflow" });
 	};
 
 	it("deploys the verified Actions artifact with the Freight tree id as the build version, then converges once GitHub shows it live", async () => {
@@ -509,41 +528,29 @@ describe("pages-deployment mode", () => {
 		expect(observed.outputs.ready).toBe(true);
 		expect(world.mutations().length).toBe(writes);
 		expect(world.deployments).toHaveLength(1);
+		world.assertPactHonoured();
 	});
 
 	it("reads the status of the Pages deployment its POST returned, not of the build version", async () => {
-		const world = workflowWorld();
-		const tree = await treeOf(SITE_DEPLOY);
+		const world = githubWorld({
+			buildType: "workflow",
+			deploymentIds: "minted",
+		});
 		const minted = "9001";
-		const statusReads: string[] = [];
-		const transport: typeof world.transport = async (sent) => {
-			const path = new URL(sent.url).pathname;
-			if (
-				sent.method === "GET" &&
-				path.endsWith(`/pages/deployments/${minted}`)
-			) {
-				statusReads.push(path);
-				return world.transport({
-					...sent,
-					url: sent.url.replace(`/${minted}`, `/${tree}`),
-				});
-			}
-			const answer = await world.transport(sent);
-			return sent.method === "POST" && path.endsWith("/pages/deployments")
-				? {
-						...answer,
-						body: answer.body.replace(`"id":"${tree}"`, `"id":${minted}`),
-					}
-				: answer;
-		};
 		const created = parsed(
-			await resolverFor(withOidc).reconcile(deployment(), transport),
+			await resolverFor(withOidc).reconcile(deployment(), world.transport),
+		);
+		const statusReads = world.requests.filter(
+			(sent) =>
+				sent.method === "GET" &&
+				new URL(sent.url).pathname.endsWith(`/pages/deployments/${minted}`),
 		);
 		expect(statusReads).toHaveLength(1);
 		expect(created.outputs).toMatchObject({
 			pagesDeploymentId: minted,
 			pagesDeploymentStatus: "deployment_queued",
 		});
+		world.assertPactHonoured();
 	});
 
 	it("is not converged once another deployment goes live, and redeploys the Freight", async () => {
@@ -579,6 +586,7 @@ describe("pages-deployment mode", () => {
 			ready: true,
 			pagesLiveBuildVersion: tree,
 		});
+		world.assertPactHonoured();
 	});
 
 	it("reports the status of a new deployment as unknown when GitHub does not show it", async () => {
@@ -593,6 +601,7 @@ describe("pages-deployment mode", () => {
 			pagesDeploymentStatus: null,
 			ready: false,
 		});
+		world.assertPactHonoured();
 	});
 
 	it("redeploys after a retryable failure and refuses a content failure", async () => {
@@ -611,11 +620,11 @@ describe("pages-deployment mode", () => {
 			resolver.reconcile(deployment({}, PHYSICAL), world.transport),
 		);
 		expect(reasonOf(error)).toBe("github-pages-deployment-failed");
+		world.assertPactHonoured();
 	});
 
 	it("refuses with artifact-unavailable when no artifact is declared, it expired, its digest differs, the Freight does not bind it or no OIDC token is bound", async () => {
 		const world = workflowWorld();
-		world.artifacts.set(43, { digest: ARTIFACT_DIGEST, expired: true });
 		const cases: [ResourceResolver, ReturnType<typeof deployment>][] = [
 			[
 				resolverFor(withOidc),
@@ -639,16 +648,15 @@ describe("pages-deployment mode", () => {
 				reasonOf(await refusal(resolver.reconcile(raw, world.transport))),
 			).toBe("github-pages-artifact-unavailable");
 		expect(world.deployments).toHaveLength(0);
+		world.assertPactHonoured();
 	});
 });
 
 describe("read and delete", () => {
 	it("reads undefined when Pages is disabled and the observed state otherwise", async () => {
+		const disabled = githubWorld({ pages: false });
 		expect(
-			await resolverFor().read?.(
-				request(),
-				githubWorld({ pages: false }).transport,
-			),
+			await resolverFor().read?.(request(), disabled.transport),
 		).toBeUndefined();
 		const world = githubWorld();
 		await resolverFor().reconcile(request(), world.transport);
@@ -659,6 +667,8 @@ describe("read and delete", () => {
 		expect(observed.action).toBe("noop");
 		expect(observed.outputs.contentMatches).toBe(true);
 		expect(world.mutations().length).toBe(writes);
+		disabled.assertPactHonoured();
+		world.assertPactHonoured();
 	});
 
 	it("unpublishes the site on delete and confirms it by observation; retain touches nothing", async () => {
@@ -679,6 +689,7 @@ describe("read and delete", () => {
 		).toHaveLength(1);
 		// The branch content is history, not destroyed.
 		expect(world.publishedTree()).toBe(await treeOf(SITE_V1));
+		world.assertPactHonoured();
 	});
 });
 
@@ -731,6 +742,8 @@ describe("credential law (I9) and transport guard", () => {
 			expect(text).not.toContain(TOKEN);
 			expect(text).not.toContain(OIDC);
 		}
+		world.assertPactHonoured();
+		deploymentWorld.assertPactHonoured();
 	});
 
 	it("pins the guard to the bound API host and its /repos/ subtree", () => {
@@ -771,5 +784,6 @@ describe("credential law (I9) and transport guard", () => {
 		).rejects.toThrow();
 		for (const entry of world.requests)
 			expect(new URL(entry.url).host).toBe("ghe.example.com");
+		world.assertPactHonoured();
 	});
 });

@@ -73,6 +73,54 @@ describe("hobo codegen", () => {
 		expect(Array.isArray(envelope.data.detail.drift)).toBe(true);
 	});
 
+	it.each(["codegen", "stub"])(
+		"hobo %s reports an unreadable tsconfig as a project error with a fix",
+		async (verb) => {
+			const tsProject = await mkdtemp(join(tmpdir(), "hobo-codegen-tsconfig-"));
+			await writeFile(
+				join(tsProject, "tsconfig.json"),
+				JSON.stringify({ extends: "./missing-base.json" }),
+			);
+			await writeFile(
+				join(tsProject, "app.ts"),
+				"export const greeting = 'hi';\n",
+			);
+
+			const result = await createHoboCli()
+				.run([verb, "--json"], { cwd: tsProject })
+				.finally(() => rm(tsProject, { recursive: true, force: true }));
+
+			expect(result.exitCode).toBe(1);
+			const envelope = JSON.parse(result.stdout);
+			expect(envelope).toMatchObject({
+				ok: false,
+				verb,
+				code: "HOBO_CODEGEN_SOURCE_PARSE",
+				remediation: [
+					`Fix the error reported in tsconfig.json, then run \`hobo ${verb}\` again.`,
+				],
+				data: { command: verb, detail: { file: "tsconfig.json" } },
+			});
+			expect(envelope.message).toMatch(/missing-base\.json/);
+		},
+	);
+
+	it("--check names the command that refreshes the tree", async () => {
+		await createHoboCli().run(["codegen"], { cwd: projectRoot });
+		await writeFile(
+			join(projectRoot, "src/_generated/hooks.ts"),
+			"stale generated file\n",
+		);
+
+		const result = await createHoboCli().run(["stub", "--check", "--json"], {
+			cwd: projectRoot,
+		});
+
+		expect(JSON.parse(result.stdout).remediation).toEqual([
+			"Run `hobo stub` to rewrite the checked-in src/_generated/ tree from your project sources.",
+		]);
+	});
+
 	it("every output path and generated import specifier is layout-overridable", async () => {
 		const base = defaultCodegenLayout();
 		const engine = createProjectCodegenEngine({

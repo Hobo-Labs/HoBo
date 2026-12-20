@@ -231,3 +231,10 @@ subscriptions order versions with the core `compareSemver`, so numeric
 prerelease identifiers stay exact beyond 2^53. Freight timelines, failover
 lists and compliance rollups order ISO-8601 timestamps by instant, not by
 text, so fractional seconds and offsets sort correctly.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Shared test fixtures
+
+The rollout traffic test takes `observation` from `@hobo/stations/testing`, a declared dependency, never through a relative path into another package, so turbo and impact selection see the edge.

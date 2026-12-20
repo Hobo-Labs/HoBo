@@ -1,11 +1,133 @@
-import { ok, strictEqual, throws } from "node:assert/strict";
+import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
+import { diagnosticChecker } from "./diagnostics.mts";
 
+function childContext(call: ts.CallExpression) {
+	strictEqual(call.arguments.length, 2);
+	const [value, options] = call.arguments;
+	ok(value && options);
+	const input = value.getText();
+	if (input === "data") {
+		strictEqual(
+			options.getText(),
+			"{ instancePath, parentData, parentDataProperty, rootData, dynamicAnchors }",
+		);
+		return;
+	}
+	const item = /^(data\d+)\[(0|i\d+)\]$/.exec(input);
+	const local = item?.[1] ?? input;
+	let read = local;
+	if (/^data\d+$/.test(local)) {
+		const owner = ts.findAncestor(call, ts.isFunctionDeclaration);
+		ok(owner?.body);
+		const sources: ts.VariableDeclaration[] = [];
+		function find(n: ts.Node) {
+			if (ts.isVariableDeclaration(n) && n.name.getText() === local)
+				sources.push(n);
+			ts.forEachChild(n, find);
+		}
+		find(owner.body);
+		strictEqual(sources.length, 1);
+		const source = sources[0];
+		ok(source?.initializer && source.end < call.pos);
+		ok(ts.findAncestor(call, (n) => n === source.parent.parent.parent));
+		read = source.initializer.getText();
+	}
+	const key = /^data\.(\w+)$/.exec(read)?.[1];
+	ok(key, read);
+	const index = item?.[2];
+	const suffix =
+		index === undefined
+			? `"/${key}"`
+			: index === "0"
+				? `"/${key}/0"`
+				: `"/${key}/" + ${index}`;
+	strictEqual(
+		options.getText(),
+		`{ instancePath: instancePath + ${suffix}, parentData: ${item ? local : "data"}, parentDataProperty: ${index ?? JSON.stringify(key)}, rootData, dynamicAnchors }`,
+	);
+}
+function initialization(file: ts.SourceFile, functions: ReadonlySet<string>) {
+	const initialized = new Set<string>(),
+		names = new Set(functions);
+	for (const statement of file.statements) {
+		if (ts.isFunctionDeclaration(statement)) {
+			ok(
+				statement.name &&
+					statement.body &&
+					!statement.modifiers &&
+					!statement.asteriskToken,
+			);
+			const prefix = statement.body.statements
+				.filter((s) => !ts.isEmptyStatement(s))
+				.slice(0, 3);
+			strictEqual(
+				prefix.map((s) => s.getText()).join(" "),
+				`let vErrors = null; let errors = 0; const evaluated0 = ${statement.name.text}.evaluated;`,
+			);
+			continue;
+		}
+		if (ts.isVariableStatement(statement)) {
+			const list = statement.declarationList;
+			ok(list.flags & ts.NodeFlags.Const);
+			strictEqual(list.declarations.length, 1);
+			const declaration = list.declarations[0];
+			ok(declaration?.initializer && ts.isIdentifier(declaration.name));
+			const id = declaration.name.text,
+				init = declaration.initializer;
+			ok(!names.has(id));
+			names.add(id);
+			if (statement.modifiers) {
+				strictEqual(statement.modifiers.length, 1);
+				strictEqual(statement.modifiers[0]?.kind, ts.SyntaxKind.ExportKeyword);
+				ok(ts.isIdentifier(init) && functions.has(init.text));
+			} else if (/^schema\d+$/.test(id)) {
+				ok(ts.isObjectLiteralExpression(init));
+				JSON.parse(init.getText(), (key, value) => {
+					ok(key !== "__proto__");
+					return value;
+				});
+			} else if (/^func\d+$/.test(id)) {
+				strictEqual(init.getText(), "Object.prototype.hasOwnProperty");
+			} else {
+				ok(
+					/^pattern\d+$/.test(id) &&
+						ts.isNewExpression(init) &&
+						init.expression.getText() === "RegExp",
+				);
+				const args = init.arguments;
+				ok(
+					args &&
+						args.length === 2 &&
+						args[0] &&
+						ts.isStringLiteral(args[0]) &&
+						args[1]?.getText() === '"u"',
+				);
+				new RegExp(args[0].text, "u");
+			}
+			continue;
+		}
+		ok(ts.isExpressionStatement(statement));
+		const assignment =
+			/^(validate\d+)\.evaluated = \{ (?:"props": true, )?"dynamicProps": false, "dynamicItems": false \};$/.exec(
+				statement.getText(),
+			);
+		const target = assignment?.[1];
+		ok(
+			target && functions.has(target) && !initialized.has(target),
+			statement.getText().slice(0, 90),
+		);
+		initialized.add(target);
+	}
+	strictEqual(initialized.size, functions.size);
+}
 function effects(text: string) {
 	const file = parse(text);
+	const verifyDiagnostic = diagnosticChecker(file);
+	let checked = 0;
 	const functions = new Set<string>();
 	for (const s of file.statements)
 		if (ts.isFunctionDeclaration(s)) {
@@ -44,6 +166,8 @@ function effects(text: string) {
 				strictEqual(expression.elements.length, 1);
 				const diagnostic = expression.elements[0];
 				ok(diagnostic && ts.isObjectLiteralExpression(diagnostic));
+				verifyDiagnostic(diagnostic);
+				checked++;
 			}
 		} else if (/^validate\d+\.evaluated$/.test(target))
 			ok(ts.isObjectLiteralExpression(expression));
@@ -77,6 +201,7 @@ function effects(text: string) {
 		}
 		if (ts.isCallExpression(n)) {
 			const callee = n.expression.getText();
+			if (functions.has(callee)) childContext(n);
 			ok(
 				functions.has(callee) ||
 					/^(pattern\d+\.test|func\d+\.call|Array\.isArray|isFinite|isNaN|vErrors\.(push|concat))$/.test(
@@ -113,6 +238,7 @@ function effects(text: string) {
 		ts.forEachChild(n, walk);
 	}
 	walk(file);
+	initialization(file, functions);
 	const names: string[] = [];
 	for (const s of file.statements)
 		if (
@@ -124,6 +250,8 @@ function effects(text: string) {
 				names.push(d.name.getText());
 			}
 		}
+	ok(checked > 0);
+	console.log(checked, "diagnostics match emitted rejection guards");
 	return names;
 }
 export function verifyParser(
@@ -147,6 +275,81 @@ export function verifyParserContract(
 	};
 	const validators = read(`${group}/validate.js`);
 	const names = effects(validators);
+	if (names.includes("PlacementTerms")) {
+		for (const [from, to] of [
+			['"/credit/expires"', '"/credit"'],
+			['"/credit/expires"', '"/credit/starts"'],
+			[
+				"#/properties/credit/allOf/1/properties/expires/",
+				"#/properties/credit/allOf/0/properties/expires/",
+			],
+		] as const) {
+			ok(validators.includes(from), from);
+			throws(() => effects(validators.replace(from, to)));
+		}
+	}
+	const init = /^validate\d+\.evaluated = .*;$/m.exec(validators)?.[0];
+	ok(init);
+	for (const change of [
+		validators.replace(init, ""),
+		validators + "\n" + init,
+		validators.replace("function validate", "async function validate"),
+		validators.replace("function validate", "function* validate"),
+		validators.replace("let errors = 0;", "let errors = 1;"),
+		validators.replace(
+			/const evaluated0 = validate\d+\.evaluated;/,
+			"const evaluated0 = validate999999.evaluated;",
+		),
+		validators.replace('"dynamicProps": false', '"dynamicProps": true'),
+		validators + "\nconst Array = {};",
+		validators + "\nthrow 0;",
+	]) {
+		ok(change !== validators);
+		throws(() => effects(change));
+	}
+	for (const [from, to] of [
+		[
+			"errors = [{ instancePath: instancePath +",
+			'errors = [{ instancePath: "wrong" +',
+		],
+		['keyword: "type"', 'keyword: "minimum"'],
+		['message: "must be object"', "message: validate0(data)"],
+		[
+			'message: "must NOT have additional properties"',
+			'message: "must be object"',
+		],
+		[
+			"params: { missingProperty: missing0 }",
+			"params: { missingProperty: data }",
+		],
+		['keyword: "maximum"', 'keyword: "exclusiveMaximum"'],
+	] as const) {
+		ok(validators.includes(from), from);
+		throws(() => effects(validators.replace(from, to)));
+	}
+	for (const [from, to] of [
+		[
+			"{ instancePath, parentData, parentDataProperty, rootData, dynamicAnchors }",
+			"{ instancePath, parentData, parentDataProperty, rootData, dynamicAnchors: null }",
+		],
+		[", { instancePath: instancePath +", ', { instancePath: "wrong" +'],
+		[
+			"parentData: data, parentDataProperty:",
+			"parentData: rootData, parentDataProperty:",
+		],
+	] as const) {
+		ok(validators.includes(from));
+		throws(() => effects(validators.replace(from, to)));
+	}
+	if (group === "data_models") {
+		for (const from of [
+			/parentDataProperty: i\d+,/,
+			/parentDataProperty: 0,/,
+		]) {
+			ok(from.test(validators));
+			throws(() => effects(validators.replace(from, "parentDataProperty: 1,")));
+		}
+	}
 	const coverage: {
 		total: number;
 		supported: number;
@@ -204,20 +407,19 @@ export function verifyParserContract(
 		.join("\n");
 	const imports = names.map((name) => `${name} as validate${name}`).join(",");
 	const grammar = parse(
-		`import {cueParser} from "${group === "data_models" ? "../cue.js" : "@hobo/core/cue"}";import {${imports}} from "./validate.js";${wrappers}`,
+		`import {cueParser} from "@hobo/core/cue";import {${imports}} from "./validate.js";${wrappers}`,
 	);
 	bind(grammar, parse(read(`${group}/parse.js`)), new Map());
-	let acceptance: string;
-	if (group === "data_models") acceptance = verifyRuntime(read("cue.js"));
-	else {
-		const core = JSON.parse(
-			read("../../../node_modules/@hobo/core/package.json"),
-		);
-		strictEqual(core.exports["./cue"].default, "./dist/cue.js");
-		acceptance = verifyRuntime(
-			read("../../../node_modules/@hobo/core/dist/cue.js"),
-		);
-	}
+	const core = JSON.parse(
+		read("../../../node_modules/@hobo/core/package.json"),
+	);
+	deepStrictEqual(core.exports["./cue"], {
+		types: "./dist/cue.d.ts",
+		default: "./dist/cue.js",
+	});
+	const acceptance = verifyRuntime(
+		read("../../../node_modules/@hobo/core/dist/cue.js"),
+	);
 	console.log(
 		names.length,
 		"generated parser bindings and validator write sets checked",
@@ -233,7 +435,7 @@ function verifyRuntime(code: string) {
     violations;
     constructor(definition, violations) {
         super(\`#\${definition}: \${violations
-            .map((violation) => \`\${violation.path || "/"} \${violation.message}\`)
+            .map((violation) => \`\${$display} \${violation.message}\`)
             .join("; ")}\`);
         this.name = "CueConstraintError";
         this.definition = definition;
@@ -310,9 +512,9 @@ export function cueParser(definition, validate) {
         return {
             ok: false,
             violations: (validate.errors ?? []).map((error) => ({
-                path: error.instancePath ?? "",
-                keyword: error.keyword ?? "constraint",
-                message: error.message ?? "violates the constraint",
+                path: $location,
+                keyword: $rule,
+                message: $detail,
             })),
         };
     };
@@ -331,6 +533,37 @@ export function cueParser(definition, validate) {
 		parse(code),
 		holes,
 	);
+	const diagnostic = readFileSync(
+		new URL("ParserDiagnostic.smt2", import.meta.url),
+		"utf8",
+	).replace(/@(location|rule|detail|display)\b/g, (_, id: string) => {
+		const node = holes.get("$" + id);
+		ok(node && ts.isBinaryExpression(node) && ts.isStringLiteral(node.right));
+		holes.delete("$" + id);
+		const fallback = node.right.text;
+		ok(/^[a-z /]*$/.test(fallback));
+		const field = new Map([
+			["error.instancePath", "path"],
+			["error.keyword", "keyword"],
+			["error.message", "message"],
+			["violation.path", "location"],
+		]).get(node.left.getText());
+		ok(field && (field === "location") === (id === "display"));
+		const present =
+			field === "location"
+				? "true"
+				: "has" + field.charAt(0).toUpperCase() + field.slice(1);
+		const op = node.operatorToken.kind;
+		ok(
+			op === ts.SyntaxKind.QuestionQuestionToken ||
+				op === ts.SyntaxKind.BarBarToken,
+		);
+		const test =
+			op === ts.SyntaxKind.QuestionQuestionToken
+				? present
+				: `(and ${present} (distinct ${field} ""))`;
+		return `(ite ${test} ${field} "${fallback}")`;
+	});
 	const pointerLiterals = new Map<string, string>();
 	for (const id of ["from1", "to1", "from2", "to2"]) {
 		const node = holes.get(`$${id}`);
@@ -415,6 +648,40 @@ export function cueParser(definition, validate) {
 			encoding: "utf8",
 			input,
 		}).trim();
+	strictEqual(run(diagnostic), "unsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		['hasPath path ""', 'hasPath keyword ""'],
+		["hasKeyword keyword", "hasKeyword path"],
+		["hasMessage message", "hasMessage keyword"],
+		["hasKeyword keyword", '(and hasKeyword (distinct keyword "")) keyword'],
+		["hasMessage message", '(and hasMessage (distinct message "")) message'],
+		['(distinct location "")', "true"],
+		['location "/"', 'location ""'],
+		['"constraint"', '"invalid"'],
+	] as const) {
+		ok(diagnostic.includes(from));
+		strictEqual(run(diagnostic.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	console.log(
+		"Parser diagnostics preserve the first violation and render empty root paths",
+	);
+	const contexts = readFileSync(
+		new URL("./ValidatorPath.smt2", import.meta.url),
+		"utf8",
+	);
+	strictEqual(run(contexts), "unsat" + "\nsat".repeat(4));
+	for (const [from, to] of [
+		["alias prefix", "alias field"],
+		['field "/" index', 'index "/" field'],
+		['(str.++ prefix "/" field)', "prefix"],
+		["(= prefix expected)", "true"],
+	] as const) {
+		ok(contexts.includes(from));
+		strictEqual(run(contexts.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	console.log(
+		"Child validator paths extend the exact parent read for aliases, fields and indexed calls",
+	);
 	const pointer = readFileSync(
 		new URL("Pointer.smt2", import.meta.url),
 		"utf8",
@@ -429,6 +696,39 @@ export function cueParser(definition, validate) {
 	strictEqual(run(encoding(pointerLiterals)), "unsat\nsat\nsat\nsat");
 	const tokenRules = encoding(pointerLiterals).split("(push)")[0];
 	ok(tokenRules?.includes("(define-fun decode"));
+	const decimalBase = Array.from({ length: 10 }, (_, n) => n).reduceRight(
+		(tail, n) => `(ite (= k ${n}) ${10n ** BigInt(n)} ${tail})`,
+		"10000000000",
+	);
+	const prefixWidth = Array.from({ length: 9 }, (_, n) => n).reduceRight(
+		(tail, n) => `(ite (< parent (base ${n})) ${n} ${tail})`,
+		"9",
+	);
+	const indexProof =
+		tokenRules +
+		`(define-fun base ((k Int)) Int ${decimalBase})\n` +
+		readFileSync(new URL("PointerIndex.smt2", import.meta.url), "utf8").replace(
+			"@width",
+			prefixWidth,
+		);
+	strictEqual(run(indexProof), "sat\nunsat" + "\nsat".repeat(4));
+	for (const [from, to] of [
+		["(< parent (base 0))", "(<= parent (base 0))"],
+		["(div value 10)", "(div value 11)"],
+		["(mod value 10)", "(mod value 9)"],
+		["(+ 48 digit)", "(+ 47 digit)"],
+		["(* 10 readBack)", "(* 9 readBack)"],
+		["(= readBack parent)", "true"],
+		["(= length n)", "true"],
+		["(= unit code)", "true"],
+	] as const) {
+		ok(indexProof.includes(from));
+		strictEqual(run(indexProof.replace(from, to)).split("\n")[1], "sat", from);
+	}
+	console.log(
+		"Decimal array indices preserve their exact numeric value and width through pointer encoding",
+	);
+
 	const fullPath =
 		tokenRules +
 		readFileSync(new URL("PointerPath.smt2", import.meta.url), "utf8");
@@ -460,6 +760,21 @@ export function cueParser(definition, validate) {
 			"sat",
 			id,
 		);
+	}
+	const payload = readFileSync(
+		new URL("ValidatorPayload.smt2", import.meta.url),
+		"utf8",
+	);
+	strictEqual(run(payload), "unsat\nsat\nsat");
+	for (const [from, to] of [
+		["(result expected expected)", "(result expected 0)"],
+		["(and (= prior 0) present)", "present"],
+		["(and (= prior 0) present)", "(= prior 0)"],
+		["child previous))", "previous child))"],
+		["(result first prior)", "(result first (+ prior 1))"],
+	] as const) {
+		ok(payload.includes(from));
+		strictEqual(run(payload.replace(from, to)).split("\n")[0], "sat", from);
 	}
 	const diagnostics = readFileSync(
 		new URL("ValidatorErrors.smt2", import.meta.url),

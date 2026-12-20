@@ -488,6 +488,40 @@ it("does not send the prepared journal or store to the provider on cd down", asy
 	expect(destroyed).not.toContain("cd-config");
 });
 
+it("stops CD up before provider sign-in when the connected store cannot reopen", async () => {
+	const runtime = createDefaultYardRuntime({ env: {} });
+	trackRuntimeLocalStore(runtime);
+	const cli = createComposedHoboCli({
+		yardRuntime: runtime,
+		ownerSession: {
+			async reuseCdStore(cwd) {
+				expect(cwd).toBe(CD_PROJECT);
+				return {
+					status: "sign-in-needed",
+					store: "Bitwarden",
+					code: "HOBO_OWNER_STORE_UNAVAILABLE",
+				};
+			},
+			credentials: () => {
+				throw Error();
+			},
+			entries: () => {
+				throw Error();
+			},
+			agentVault: () => undefined,
+			status: () => ({ established: false }),
+		},
+	});
+	const result = await cli.run(["cd", "up", "--what-if", "--json"], {
+		cwd: CD_PROJECT,
+		env: {},
+	});
+	expect(JSON.parse(result.stdout)).toMatchObject({
+		ok: false,
+		code: "HOBO_OWNER_STORE_UNAVAILABLE",
+	});
+});
+
 it("refuses CD up and down before an unguarded hosting supervisor is called", async () => {
 	const base = createDefaultYardRuntime({ env: {} });
 	trackRuntimeLocalStore(base);

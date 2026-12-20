@@ -1,12 +1,11 @@
 import { durableMessagingOperation } from "@hobo/core";
-import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
 import {
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,
 	createDurableMessagingPortMetadataGrant,
 	prepareBindleTopicWitHost,
-} from "../../../../runtime/core/src/durable-messaging-host.js";
+} from "@hobo/runtime-core/durable-messaging-host";
+import { expect, it } from "vitest";
 import { createRivetDurableTopicClient } from "../src/durable-topic-client.js";
 import { createSqliteBusConformanceHost } from "./fixtures/durable-topic-bus-conformance.js";
 
@@ -16,10 +15,24 @@ it("uses the generic named topic client with the durable SQLite actor", async ()
 		const options = await fixture.open("tenant-a");
 		const port = createRivetDurableTopicClient(options);
 		const op = (nonce: string) => durableMessagingOperation(10_000, nonce);
-		const definition = bindle("shop", (b) => {
-			const orders = b.topic().allow("publish", "subscribe");
-			return { orders, web: b.web().dependsOn(orders) };
-		});
+		const definition = {
+			name: "shop",
+			resources: {
+				orders: {
+					kind: "topic",
+					name: "orders",
+					declaredAllow: ["publish", "subscribe"],
+					dependsOn: [],
+				},
+				web: {
+					kind: "web",
+					name: "web",
+					declaredAllow: [],
+					dependsOn: ["topic"],
+				},
+			},
+			edges: [{ from: "web", to: "orders" }],
+		};
 		const metadata = createDurableMessagingPortMetadataGrant({
 			port,
 			limits: options.binding.limits,

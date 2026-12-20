@@ -630,10 +630,11 @@ describe("base-controlled attestation verification", () => {
 		const jobsOf = (path: string) =>
 			asObject(workflowDocument(readFileSync(path, "utf8")).jobs);
 		const fabric = jobsOf("scripts/test/fixtures/legacy-hobo-fabric.yml");
-		const bucket = jobsOf(".github/workflows/lane-bucket.yml");
+		const validation = jobsOf(".github/workflows/hobo-ci.yml");
 		for (const [id, job] of [
 			["route", asObject(fabric?.route)],
-			["lane", asObject(bucket?.lane)],
+			["validate", asObject(validation?.validate)],
+			["validate-parts", asObject(validation?.["validate-parts"])],
 		] as const) {
 			const steps = asList(job?.steps)?.map(asObject) ?? [];
 			assert.ok(steps.length > 0, id);
@@ -643,14 +644,12 @@ describe("base-controlled attestation verification", () => {
 				id,
 			);
 		}
-		assert.equal(
-			asObject(fabric?.lanes)?.uses,
-			"./.github/workflows/lane-bucket.yml",
-		);
-		assert.equal(
-			asObject(bucket?.lane)?.["runs-on"],
-			"${{ needs.relay-lane.outputs.runner }}",
-		);
+		for (const id of ["validate", "validate-parts"])
+			assert.equal(
+				asObject(validation?.[id])?.["runs-on"],
+				`\${{ needs.relay-${id}.outputs.runner }}`,
+				id,
+			);
 	});
 
 	it("executes the verifier beside the checked-out base action, never the tested copy", () => {
