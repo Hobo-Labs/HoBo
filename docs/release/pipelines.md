@@ -48,7 +48,7 @@ PR OCI builds are **affected-only, keyed by build inputs**: [`scripts/release/re
 
 [`stageSdkArtifactsDir`](../../scripts/release/stage-sdk-artifacts.mts) builds the full SDK allowlist with Turbo before `npm pack`. This ensures packages such as `@hobo/bindles` ship compiled `dist/` files. `releaseSdkTurboBuildArgv` honors `HOBO_TURBO_CONCURRENCY` (default `100%`). The staging process sends the package list to the packing coordinator over standard input. A large list can exceed the operating system’s size limit for one command-line argument and cause `E2BIG` before packing starts.
 
-After staging, [`verify-cli-sdk-artifacts.mts`](../../scripts/release/verify-cli-sdk-artifacts.mts) installs the packed SDK with `npm install` from a local registry that serves only the versions pnpm installed. npm does not read pnpm `overrides`, so the verifier copies the root `pnpm.overrides` into the consumer project (`a>b` becomes a nested npm override). Without that, a dependency that pins a version the workspace overrides, such as `@alchemy.run/cloudflare-runtime>workerd`, fails with `ETARGET`.
+After staging, [`verify-cli-sdk-artifacts.mts`](../../scripts/release/verify-cli-sdk-artifacts.mts) installs the packed SDK with `npm install` from a local registry that serves only the versions pnpm installed. npm does not read pnpm `overrides`, so the verifier copies the root `pnpm.overrides` into the consumer project (`a>b` becomes a nested npm override). Without that, a dependency that pins a version the workspace overrides, such as `workerd` under `@alchemy.run/cloudflare-runtime`, fails with `ETARGET`.
 
 The SDK consumer verifier serves dependencies from a loopback registry.
 Before npm requests metadata, it follows required dependencies from staged

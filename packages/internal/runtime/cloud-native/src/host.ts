@@ -5,6 +5,7 @@ import type {
 	RuntimeEnsureContext,
 	RuntimeEnsureResult,
 } from "@hobo/core";
+import { environmentOverlay } from "@hobo/core/scoped-overlay";
 
 export type { CloudNativeHostProvider } from "@hobo/core";
 export type CloudNativeProviderId = string;
@@ -12,44 +13,6 @@ export type CloudNativeProviderId = string;
 export interface CloudNativeRuntimeHostOptions {
 	readonly providers?: readonly CloudNativeHostProvider[];
 	readonly defaultProvider?: CloudNativeProviderId;
-}
-
-type BindleEnvOverlay = Readonly<Record<string, string>>;
-
-const envBaseline = new Map<string, string | undefined>();
-const envOverlays: BindleEnvOverlay[] = [];
-
-function applyEnvOverlays(keys: readonly string[]): void {
-	for (const key of keys) {
-		const overlay = [...envOverlays]
-			.reverse()
-			.find((candidate) => Object.hasOwn(candidate, key));
-		const value = overlay === undefined ? envBaseline.get(key) : overlay[key];
-		if (value === undefined) delete process.env[key];
-		else process.env[key] = value;
-	}
-}
-
-function pushEnvOverlay(overlay: BindleEnvOverlay): void {
-	const keys = Object.keys(overlay);
-	for (const key of keys) {
-		if (!envBaseline.has(key)) envBaseline.set(key, process.env[key]);
-	}
-	envOverlays.push(overlay);
-	applyEnvOverlays(keys);
-}
-
-function removeEnvOverlay(overlay: BindleEnvOverlay): void {
-	const index = envOverlays.indexOf(overlay);
-	if (index === -1) return;
-	envOverlays.splice(index, 1);
-	const keys = Object.keys(overlay);
-	applyEnvOverlays(keys);
-	for (const key of keys) {
-		if (!envOverlays.some((candidate) => Object.hasOwn(candidate, key))) {
-			envBaseline.delete(key);
-		}
-	}
 }
 
 export function createMockCloudNativeProvider(): CloudNativeHostProvider {
@@ -74,8 +37,7 @@ export function createMockCloudNativeProvider(): CloudNativeHostProvider {
 				}
 				handlers.set(component.resourceName, component.handler);
 			}
-			const overlay = { ...ctx.bindleEnv };
-			pushEnvOverlay(overlay);
+			const environment = environmentOverlay().open({ ...ctx.bindleEnv });
 			return {
 				kind: "cloud-native",
 				handlers,
@@ -85,7 +47,7 @@ export function createMockCloudNativeProvider(): CloudNativeHostProvider {
 					details: { provider: "mock" },
 				},
 				close: async () => {
-					removeEnvOverlay(overlay);
+					environment.close();
 				},
 			};
 		},

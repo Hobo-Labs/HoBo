@@ -188,6 +188,11 @@ dependency already produced it; a standalone run builds it once through `scripts
 The `pretest` hook does not rebuild `dist/` itself, so a CI shard running several workspace tests at
 once never reads half-written declarations.
 
+The declaration, default-Yard, shared redaction and Yard event fold tests run the
+shared suites from `@hobo/testing-conformance/cloud`, a workspace development
+dependency, so turbo builds that package before these tests and impact
+selection sees the edge.
+
 `test/hosting-lifecycle.test.ts` drives the server resolver through `pactBackedTransport` over
 `contracts/provider-hetzner-cloud-servers.pact.json`, a hand-authored pact written from the
 [Hetzner Cloud API reference](https://docs.hetzner.cloud/reference/cloud#servers) for

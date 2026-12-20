@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { executePipeline, parsePipeline } from "@hobo/ci-core";
 import { expect, it } from "vitest";
 import { createDaggerBackend } from "../src/backend.js";
-import { createLocalDaggerConnection } from "./fixtures/local-engine.js";
+import { createLocalDaggerConnection } from "../src/testing/local-engine.js";
 
 it("executes real argv and binary files through the Dagger contract fixture", async () => {
 	const workspace = await mkdtemp(join(tmpdir(), "hobo-dagger-local-"));

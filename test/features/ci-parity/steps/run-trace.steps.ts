@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { Before, Given, Then, When } from "@cucumber/cucumber";
-import type { InsightRun } from "../../../../packages/internal/ci/core/src/insights/types.js";
-import { InMemoryInsightStore } from "../../../../packages/internal/ci/core/src/runner-order/testing.js";
-import type { InsightAttemptStore } from "../../../../packages/internal/providers/ci/gh-actions/src/insight-ingest.js";
+import type { InsightRun } from "@hobo/ci-core/insights";
+import { InMemoryInsightStore } from "@hobo/ci-core/runner-order/testing";
+import type { InsightAttemptStore } from "@hobo/ci-gh-actions";
 import {
 	jobSpanId,
 	RunTraceIngest,
 	runAttemptSpanId,
 	runAttemptTraceId,
-} from "../../../../packages/internal/providers/ci/gh-actions/src/run-trace.js";
-import { verifyWebhookSignature } from "../../../../packages/internal/providers/ci/gh-actions/src/webhook-signature.js";
+} from "@hobo/ci-gh-actions";
+import { verifyWebhookSignature } from "@hobo/ci-gh-actions/webhook-signature";
 import { GithubSimulator } from "../../../../packages/internal/providers/ci/gh-actions/test/support/github-simulator/index.js";
 
 type ExportedSpan = Readonly<{

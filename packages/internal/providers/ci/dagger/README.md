@@ -202,3 +202,7 @@ workspace changes, deadlines, SIGINT/SIGTERM and isolation from saved/inherited
 Cloud and session credentials. It is a manual operator-owned-infrastructure lane;
 the default unit/contract tests remain offline. Run it with `pnpm --filter
 @hobo/ci-dagger test:acceptance --dagger /path/to/dagger`.
+
+## Test fixtures
+
+`@hobo/ci-dagger/testing` exports `createLocalDaggerConnection`, a consumer-contract fixture that evaluates fluent SDK commands as real POSIX processes in a temporary workspace mounted at `/workspace`. It is not a Dagger engine or a sandbox. `test/fixtures/local-engine.ts` re-exports it for tests in other packages that still import it by relative path.

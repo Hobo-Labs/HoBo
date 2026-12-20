@@ -1,3 +1,4 @@
+import "./check-binding.mts";
 import "./check-decimal.mts";
 import { strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";

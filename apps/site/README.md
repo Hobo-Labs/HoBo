@@ -586,6 +586,8 @@ Notes:
   site cannot drive it. Choose a multi-host preset and explicitly select
   Webernetes or Lakebed. Deployment checks the configured bridge directly. If
   that station fails, the browser station remains usable.
+  Its Cloudflare station comes from `@hobo/cloud-cloudflare`'s built `dist/`, so
+  build the site's workspace dependencies first.
 
 Pages freshness checks compare changes since the deployed commit against the site workflow’s sparse checkout and materialized inputs, including shared packages, docs, and examples. Unknown checkout configuration triggers a deploy.
 

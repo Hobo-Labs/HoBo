@@ -12,7 +12,7 @@ import {
 	localOperatorAuth,
 	serveMcpStdio,
 } from "./mcp-stdio.js";
-import { OwnerDeviceFailure } from "./owner-device-failure.js";
+import { OwnerDeviceFailure, ownerFailure } from "./owner-device-failure.js";
 import type { HostedPairing } from "./owner-device-operations.js";
 import { ownerGrant } from "./owner-grant.js";
 import { ownerTransport } from "./owner-transport.js";
@@ -47,7 +47,8 @@ export async function startOwnerService(
 			? { ...projection, productionOrigin }
 			: projection,
 	});
-	const recover = async () => {
+	const lifetime = new AbortController();
+	const recover = async (signal = lifetime.signal) => {
 		const configured = await fileSettingsStore(
 			secretStoreLocatorPath(projectDir),
 		).read();
@@ -57,7 +58,7 @@ export async function startOwnerService(
 		)
 			return;
 		if (
-			!(await owner.resumePairedStore()) &&
+			!(await owner.resumePairedStore(signal)) &&
 			configured.HOBO_SECRET_STORE === "bitwarden"
 		)
 			await owner.sessions.establish(projectDir, "ci");
@@ -84,7 +85,6 @@ export async function startOwnerService(
 			session.support = clean.support;
 			session.storeSupport = clean.storeSupport;
 		};
-		const lifetime = new AbortController();
 		let pairing:
 			| ReturnType<
 					typeof import("./owner-device-operations.js").runHostedOwnerDevice
@@ -129,7 +129,12 @@ export async function startOwnerService(
 						!signal.aborted &&
 						!owner.sessions.status(projectDir, "ci").established
 					)
-						await recover().catch(() => undefined);
+						await recover(signal).catch((error) => {
+							throw ownerFailure(
+								error instanceof Error ? error : undefined,
+								"HOBO_OWNER_PERSISTENCE_UNAVAILABLE",
+							);
+						});
 					return runHostedOwnerDevice(owner, projectDir, {
 						...options,
 						signal,

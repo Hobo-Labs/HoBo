@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import {
 	assertModelCheckExited,
 	runBoundedModelCheck,
-} from "../lib/model-check.mts";
+} from "@hobo/model-check";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const model = join(root, "packages/internal/runtime/core/model");

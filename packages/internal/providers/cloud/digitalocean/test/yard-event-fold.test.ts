@@ -1,4 +1,4 @@
-import { describeYardEventFold } from "../../../../testing/conformance/test/yard-event-fold.js";
+import { describeYardEventFold } from "@hobo/testing-conformance/cloud";
 import {
 	DIGITALOCEAN_EVENT_STORE_RESOLVER_ID,
 	digitaloceanEventStoreFoldDescriptor,

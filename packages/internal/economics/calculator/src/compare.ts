@@ -1,3 +1,4 @@
+import type { ParsedComparisonRequest } from "./_generated/cue/data_models/parse.js";
 import type {
 	Adjustment,
 	ComparisonRequest,
@@ -52,7 +53,7 @@ function adjust(
 }
 
 function estimate(
-	request: ComparisonRequest,
+	request: ParsedComparisonRequest,
 	offer: ProviderOffer,
 	usage: Map<string, Decimal>,
 ) {

@@ -134,5 +134,11 @@ The existing relay capture adapter accepts a writer identifier in tool
 arguments and returns store references. It does not establish the private
 owner setup described here and must not be used as its substitute.
 
+For an existing GitHub App, preserve the connected store and use the
+existing-App recovery steps in the HoBo deployment skill. A successful
+store reconnect only confirms the store session. Check App access,
+credential readback and the deployment binding separately. A GitHub device
+flow refusal does not invalidate the Bitwarden session.
+
 For a deployment that also needs CI or CD identities, follow the
 [HoBo deployment skill](../hobo-deploy/SKILL.md) after the initial connection.

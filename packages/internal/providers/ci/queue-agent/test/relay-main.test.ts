@@ -73,7 +73,7 @@ async function relayEnvironment() {
 		},
 	};
 }
-function agentFile(directory: string, credential = "env:TEST_MODEL_KEY") {
+function agentFile(directory: string, credential = "owner://TEST_MODEL_KEY") {
 	const path = join(directory, "ci.json");
 	writeFileSync(
 		path,
@@ -104,9 +104,8 @@ describe("relay entry with the agent", () => {
 				HOBO_CI_AGENT_CONFIG: agentFile(directory),
 				HOBO_CI_AGENT_DIR: state,
 				HOBO_CI_AGENT_INTERVAL_SECONDS: "10",
-				TEST_MODEL_KEY: "not-a-real-key",
 			},
-			{ secrets },
+			{ secrets, credentials: () => "not-a-real-key" },
 		);
 		try {
 			await running.service.checkReadiness();
@@ -184,31 +183,43 @@ describe("relay entry with the agent", () => {
 
 	it.each([
 		[
-			"a credential the environment does not hold",
+			"no owner store session",
 			{},
-			"CI agent credential is not set: env:TEST_MODEL_KEY",
+			{},
+			"reads owner://TEST_MODEL_KEY only from the owner's secret store",
+		],
+		[
+			"a credential the owner store does not hold",
+			{},
+			{ credentials: () => undefined },
+			"CI agent credential is not set: owner://TEST_MODEL_KEY",
 		],
 		[
 			"no state directory",
-			{ TEST_MODEL_KEY: "k", HOBO_CI_AGENT_DIR: "" },
+			{ HOBO_CI_AGENT_DIR: "" },
+			{ credentials: () => "k" },
 			"missing configuration: HOBO_CI_AGENT_DIR",
 		],
 		[
 			"an interval out of range",
-			{ TEST_MODEL_KEY: "k", HOBO_CI_AGENT_INTERVAL_SECONDS: "1" },
+			{ HOBO_CI_AGENT_INTERVAL_SECONDS: "1" },
+			{ credentials: () => "k" },
 			"invalid agent interval",
 		],
 	])(
 		"refuses to start with %s, before listening",
-		async (_name, extra, message) => {
+		async (_name, extra, ports, message) => {
 			const { directory, origin, env } = await relayEnvironment();
 			await expect(
-				startRelayWithAgentFromEnvironment({
-					...env,
-					HOBO_CI_AGENT_CONFIG: agentFile(directory),
-					HOBO_CI_AGENT_DIR: join(directory, "agent"),
-					...extra,
-				}),
+				startRelayWithAgentFromEnvironment(
+					{
+						...env,
+						HOBO_CI_AGENT_CONFIG: agentFile(directory),
+						HOBO_CI_AGENT_DIR: join(directory, "agent"),
+						...extra,
+					},
+					ports,
+				),
 			).rejects.toThrow(message);
 			await expect(fetch(`${origin}/readyz`)).rejects.toThrow();
 			expect(existsSync(join(directory, "relay.sqlite"))).toBe(false);
