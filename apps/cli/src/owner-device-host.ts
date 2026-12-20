@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type IncomingMessage } from "node:http";
 import { setTimeout as wait } from "node:timers/promises";
@@ -161,7 +161,11 @@ export async function withOwnerDevice<T>(
 						res
 							.writeHead(200, { "content-type": "text/html; charset=utf-8" })
 							.end(
-								ownerDevicePreview(nonce, device.fingerprint, device.expires),
+								ownerDevicePreview(
+									nonce,
+									createHash("sha256").update(device.fingerprint).digest("hex"),
+									device.expires,
+								),
 							);
 						return;
 					}

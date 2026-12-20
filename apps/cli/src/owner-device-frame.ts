@@ -64,7 +64,7 @@ export function ownerDeviceStartView(nonce: string) {
 
 export function ownerDevicePreview(
 	nonce: string,
-	fingerprint: string,
+	fingerprintDigest: string,
 	expires: number,
 ) {
 	return (
@@ -80,7 +80,9 @@ export function ownerDevicePreview(
 const fragment=location.hash;
 history.replaceState(null,'',location.pathname);
 const match=/^#([A-Za-z0-9_-]{87})[.]([A-F0-9]{10})$/.exec(fragment);
-if(match&&match[1]===${JSON.stringify(fingerprint)}){
+if(match&&isSecureContext)crypto.subtle.digest('SHA-256',new TextEncoder().encode(match[1])).then(buffer=>{
+ const digest=Array.from(new Uint8Array(buffer),byte=>byte.toString(16).padStart(2,'0')).join('');
+ if(digest!==${JSON.stringify(fingerprintDigest)})return;
  const panel=document.querySelector('section'),hint=document.getElementById('hint'),code=document.querySelector('output'),link=document.querySelector('a');
  code.textContent=match[2];
  link.href='/'+match[1]+'#'+match[2];
@@ -93,7 +95,7 @@ if(match&&match[1]===${JSON.stringify(fingerprint)}){
   setTimeout(tick,1000)
  }
  tick()
-}
+})
 </script></html>`
 	);
 }

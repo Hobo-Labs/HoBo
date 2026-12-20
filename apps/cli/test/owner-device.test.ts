@@ -407,6 +407,9 @@ async function checkInvitation(chatgptPreview: boolean) {
 			);
 			expect(preview.status).toBe(200);
 			expect(preview.body).not.toContain(notice.userCode);
+			expect(preview.body).not.toContain(
+				new URL(notice.verificationUri).pathname.slice(1),
+			);
 			expect(preview.body).toContain("Open in browser");
 			expect(preview.headers["content-security-policy"]).toContain(
 				"frame-ancestors https://chatgpt.com",
