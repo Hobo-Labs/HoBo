@@ -6,7 +6,7 @@ Configure Cloudflare as a HoBo deployment target. Import `Yard`, supply its Work
 
 [Configured Cloudflare Yard](../../../../../examples/try-site/checkout/cloudflare-yard.ts)
 
-Its tests import other workspace packages by name, never through `../` into their files.
+Its tests import other workspace packages by name, never through `../` into their files. The support-report test reads the primitive catalog from the public `CATALOG` export of `@hobo/bindles`, so turbo and impact selection see that edge.
 
 ## Alchemy Cloudflare mappings and Worker runtime
 
