@@ -176,6 +176,10 @@ module graph. Canonical `hobo new` projects combine catalog seed regeneration
 with the compiler-backed app imprint. Customized starter metadata follows the
 actual TypeScript app rather than requiring a fixture-shaped JSON migration.
 `hobo stub` and the build freshness gate select the same engine.
+A codegen failure, including one raised while selecting the engine such as an
+unreadable `tsconfig.json`, is a failed reply with the error's code and a fix
+that matches it: drift asks for `hobo codegen` or `hobo stub`, a busy lock asks
+to wait for the other run, and a source error names the file to fix.
 The compiler itself loads on first use: modules import TypeScript's types only and reach the API through `typescript` from `../codegen/src/lazy-typescript.ts`, the shared declaration cache is created on first compile, and esbuild is imported only when a build or bundle runs, so commands that never compile anything (including `--help`) do not pay for loading either. The SDK bundle points `ts-autocode-grounding`'s own TypeScript import at the same lazy module.
 
 ### TypeScript app imprints and native builds
