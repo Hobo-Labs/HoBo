@@ -27,6 +27,9 @@ nothing and no package imports it.
   primitives through the test providers.
 - `test/alchemy-home.setup.ts`: Vitest global setup that gives the run its own
   `ALCHEMY_HOME`.
+- `vitest.config.ts` merges the repository `vitest.config.ts` with one worker
+  and the Alchemy dependencies inlined, so a change to the root config selects
+  this workspace's whole suite.
 
 ## Scripts
 
