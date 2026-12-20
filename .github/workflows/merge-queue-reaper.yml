@@ -17,6 +17,8 @@ on:
 permissions:
   actions: write
   contents: read
+  issues: write
+  pull-requests: write
 
 concurrency:
   group: >-
@@ -49,6 +51,7 @@ jobs:
             .github/actions/ci-runner-preflight/runner-binding.mts
             packages/internal/ci/core/src/pool-authorization.ts
             scripts/ci/ledger-refresh.mts
+            scripts/ci/merge-queue-head.mts
             scripts/ci/merge-queue-reaper.mts
             scripts/ci/pool-routing.mts
             scripts/ci/reroute-stranded.mts
@@ -58,6 +61,13 @@ jobs:
         id: setup-node
         with:
           node-version: "24"
+      - name: Dequeue and queue again a merge queue head that has gone ten minutes without a run
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup-node.outcome == 'success' }}
+        timeout-minutes: 3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MERGE_QUEUE_HEAD_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run || 'false' }}
+        run: node scripts/ci/merge-queue-head.mts
       - name: Cancel merge-group runs whose queue branch is gone
         if: github.event_name != 'workflow_run' || (github.event.action == 'completed' && github.event.workflow_run.event == 'merge_group')
         timeout-minutes: 5

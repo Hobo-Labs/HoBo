@@ -429,6 +429,28 @@ minutes old. A plain cancel is accepted but leaves a run whose jobs wait for a
 self-hosted label queued, so the reaper uses `force-cancel`. A manual dispatch is a dry
 run unless `dry-run` is false.
 
+An entry at the head of the queue can sit with no `merge_group` run at all,
+and then nothing behind it builds either: #6293 headed the queue from 05:58Z
+to 07:12Z on 2026-12-20 that way. The job's first step,
+`merge-queue-head.mts`, reads the queue through GraphQL
+(`repository.mergeQueue.entries`). Once the head has gone ten minutes since
+it was queued with no run on its `gh-readonly-queue/main/pr-<n>-` branch, it
+reads the queue again. Only if the same pull request still heads it at the
+same commit does it call `dequeuePullRequest` and then `enqueuePullRequest`
+with `expectedHeadOid` set to that commit. Neither closes the pull request.
+The entry goes to the back of the queue, so the queue builds the entries
+behind it. The step comments on the pull request each time it acts.
+
+It recovers a pull request at most once an hour. If that pull request heads
+the queue without a run again within the hour, the step opens or comments on
+the `[ci-health] Merge queue head without a run` issue and comments on the
+pull request instead. It does the same, and leaves the queue as it is, when
+the token may not queue the pull request (`viewerCanEnableAutoMerge` is
+false) or a mutation is refused. When a refused enqueue follows a dequeue,
+the issue says the pull request is out of the queue. The step never fails the
+job. The workflow holds `issues: write` and `pull-requests: write` for it. A
+manual dispatch only reports, unless `dry-run` is false.
+
 The stranded-run sweep also starts when HoBo CI Fabric completes or when
 a merge-group run is requested. An event-triggered sweep skips its five-minute
 window after an earlier eligible run in that window succeeds. Scheduled and
