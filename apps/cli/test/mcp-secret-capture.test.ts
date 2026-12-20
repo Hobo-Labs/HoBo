@@ -53,6 +53,24 @@ const INFISICAL_PACT = parsePactDocument(
 );
 const LOGIN_PATH = "/api/v1/auth/universal-auth/login";
 const REVOKE_PATH = "/api/v1/auth/token/revoke";
+const UNCONFIRMED_REVOKE_ANSWERS = [
+	401,
+	403,
+	404,
+	429,
+	500,
+	503,
+	"network",
+	"timeout",
+] as const;
+const UNCONFIRMED_REVOKE_SEQUENCES = [0, 1, 2].flatMap(function sequences(
+	length: number,
+): (typeof UNCONFIRMED_REVOKE_ANSWERS)[number][][] {
+	if (length === 0) return [[]];
+	return sequences(length - 1).flatMap((prefix) =>
+		UNCONFIRMED_REVOKE_ANSWERS.map((answer) => [...prefix, answer]),
+	);
+});
 const WRITER_CLIENT = "owner-client";
 const WRITER_SECRET = "fixture-client-secret";
 const REFUSED_WRITER_SECRET = "revoked-client-secret";
@@ -562,6 +580,62 @@ describe("the connector's deploy-credential path", () => {
 			expect(infisical.world.calls).toEqual([]);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it(`keeps a writer session until Infisical confirms its revoke, for all ${UNCONFIRMED_REVOKE_SEQUENCES.length} unconfirmed answer sequences`, async () => {
+		for (const answers of UNCONFIRMED_REVOKE_SEQUENCES) {
+			const dir = attachProjectDir();
+			try {
+				const infisical = pactInfisical();
+				const pending = [...answers];
+				let revokes = 0;
+				const connector = createInfisicalCaptureConnector({
+					bindingStore: ownerStoreStandIn(dir),
+					fetch: async (input, init) => {
+						if (new URL(String(input)).pathname !== REVOKE_PATH)
+							return infisical.fetcher(input, init);
+						revokes++;
+						const answer = pending.shift();
+						if (answer === undefined) return infisical.fetcher(input, init);
+						if (answer === "network") throw new TypeError("fetch failed");
+						if (answer === "timeout")
+							throw new DOMException(
+								"The operation timed out.",
+								"TimeoutError",
+							);
+						return Response.json({ statusCode: answer }, { status: answer });
+					},
+				});
+				const authorize = () =>
+					connector.authorizeWriter({
+						clientId: WRITER_CLIENT,
+						secret: CapturedSecret.parse(
+							secretCaptureSpec({
+								name: WRITER_SECRET_NAME,
+								target: "writer",
+								label: "writer",
+								purpose: "writer",
+								minBytes: 16,
+								maxBytes: 512,
+								charset: "printable-line",
+							}),
+							WRITER_SECRET,
+						),
+					});
+				await authorize();
+				for (const [index] of answers.entries())
+					await expect(
+						index % 2 === 0 ? connector.endWriterSession() : authorize(),
+						JSON.stringify(answers),
+					).rejects.toBeInstanceOf(Error);
+				expect(await connector.endWriterSession()).toBe("ended");
+				expect(await connector.endWriterSession()).toBe("none");
+				expect(infisical.calls(LOGIN_PATH)).toHaveLength(1);
+				expect(revokes, JSON.stringify(answers)).toBe(answers.length + 1);
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
 		}
 	});
 

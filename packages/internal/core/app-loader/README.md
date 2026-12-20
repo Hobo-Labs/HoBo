@@ -19,3 +19,6 @@ Use that immutable snapshot at execution. A changed file outside the metadata
 set changes the bound plan when the snapshot changes. Pinned OCI images
 already carry their immutable content identity. Existing output ancestors
 must be real directories under the selected root.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

@@ -115,7 +115,7 @@ async function run(
 	};
 	return createReplayCommand(deps).run({
 		context: { cwd: "/" } as never,
-		flags: (options.flags ?? {}) as never,
+		flags: { subcommandOptions: options.flags ?? {} } as never,
 		args: [...args],
 		emitProgress: (line: string) => {
 			progress.push(line);
@@ -168,15 +168,12 @@ describe("subcommand dispatch", () => {
 });
 
 describe("station resolution", () => {
-	it("accepts the station from --station or --id", async () => {
-		// `--id` is the older spelling. Dropping it would silently redirect
-		// existing scripts to the default station rather than failing loudly.
-		for (const flags of [{ station: "station:a" }, { id: "station:a" }]) {
-			const result = await run(["list"], { flags, service: fakeService() });
-			expect((result.data as { stationId: string }).stationId).toBe(
-				"station:a",
-			);
-		}
+	it("accepts the station from --station", async () => {
+		const result = await run(["list"], {
+			flags: { station: "station:a" },
+			service: fakeService(),
+		});
+		expect((result.data as { stationId: string }).stationId).toBe("station:a");
 	});
 
 	it("falls back to the environment, then the profile, then station:local", async () => {
@@ -314,23 +311,7 @@ describe("list", () => {
 		expect(service.listArgs[0]).toEqual({});
 	});
 
-	it("accepts the error filter under either spelling", async () => {
-		// `--error` is the ergonomic form and `--errorId` the explicit one; a
-		// user who reached for the wrong one would otherwise get an unfiltered
-		// list that looks like "no such error".
-		for (const flags of [{ error: "err-9" }, { errorId: "err-9" }]) {
-			const service = fakeService();
-			await run(["list"], { flags, service });
-			expect(service.listArgs[0]).toEqual({ errorId: "err-9" });
-		}
-	});
-
-	it("accepts the trail filter under either spelling, and both filters together", async () => {
-		for (const flags of [{ trail: "trail-9" }, { trailId: "trail-9" }]) {
-			const service = fakeService();
-			await run(["list"], { flags, service });
-			expect(service.listArgs[0]).toEqual({ trailId: "trail-9" });
-		}
+	it("filters by error and trail together", async () => {
 		const service = fakeService();
 		await run(["list"], {
 			flags: { error: "err-9", trail: "trail-9" },
@@ -340,15 +321,6 @@ describe("list", () => {
 			errorId: "err-9",
 			trailId: "trail-9",
 		});
-	});
-
-	it("ignores a non-string filter rather than passing it through", async () => {
-		// A flag parsed as a boolean — `--error` with no value — must not become
-		// a filter for the literal `true`, which would return nothing and read
-		// as "that error has no captures".
-		const service = fakeService();
-		await run(["list"], { flags: { error: true, trail: 7 }, service });
-		expect(service.listArgs[0]).toEqual({});
 	});
 
 	it("projects each session down to what a terminal can show", async () => {

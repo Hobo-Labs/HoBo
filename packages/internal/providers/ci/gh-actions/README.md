@@ -29,6 +29,30 @@ original workflow, checkout, job token, logs and artifacts stay in GitHub Action
 
 Its tests import other workspace packages by name, never through `../` into their files.
 
+## Runner deregistration
+
+`deregisterGithubRunner` and `deleteGithubRunner` (`src/jit-runner-deregister.ts`)
+return a `RevocationOutcome` from `@hobo/core/revocation`. Only GitHub's
+documented 204 for `DELETE .../actions/runners/{runner_id}` is `revoked`. A
+404 is `unknown`, because GitHub answers 404 for a missing permission or the
+wrong installation too, and a 422 (runner still busy) and a failed request are
+`unknown` as well. `oneJobRunnerOutcome` turns an unknown answer into
+`already-gone` only when GitHub's job record shows that job `completed` on
+that one-job runner's id. Callers fail closed: host settlement throws
+`RevocationUnconfirmedError` (`revocation-unconfirmed`) and keeps the lease
+running; a fleet ghost binding logs
+`hobo_ci_jit_runner_ghost_binding_unconfirmed` and registers no offline
+recovery, so the next tick tries again; an isolated worker logs
+`hobo_ci_jit_runner_deregister_unconfirmed` instead of
+`hobo_ci_jit_runner_deregistered`; orphan recovery logs the outcome and
+retries the delete on later passes while it force-cancels the run. A reserved
+candidate whose dispatch throws is retained and logged as
+`hobo_ci_reserved_dispatch_retained`. Owner sign-in revokes the GitHub user
+token through `DELETE /applications/{client_id}/token` and, unless GitHub
+answers 204, refuses the sign-in (`github_refused` on the device flow,
+`server_error` on OAuth); a relay without the App client secret cannot revoke
+and so refuses every sign-in.
+
 ## Runner teardown correlation
 
 When GitHub returns several jobs associated with a runner, correlation selects
@@ -204,6 +228,11 @@ See [acceptance evidence](acceptance/README.md).
 Unit tests that alter a parsed record build the altered copy from a typed
 protobuf value or a null-prototype object, never from a spread of `JSON.parse` output.
 
+The CLI Docker driver's argv property test runs a real fake `docker` script, so
+it launches 17 processes in each of its 25 runs. It has a 120-second budget of
+its own; under a loaded CI shard those launches outran the package's 10-second
+default.
+
 Tests and `scripts/pact-broker.ts` reach repository files (the committed
 `.hobo/ci.json`, `@hobo/ci-core` fixtures, `scripts/lib/ts-loader.mts`, the
 shared Vitest setup) through `@hobo/repo-root`, by their path from the
@@ -265,7 +294,7 @@ backends. Nothing else differs between them:
 | Vercel | `composeStatelessRelay` in [`@hobo/relay`](../../../../../apps/relay/README.md#the-stateless-relay) | `RelayCacheStore` on the cache fleet | Vercel Queue messages (intake, lease steps) and a 15-minute schedule | Vercel Sandbox |
 | Box worker daemon | `scripts/isolated-worker-daemon-main.mts` (no HTTP; admission by polling) | `SqliteCiStore` | Its own loop | Isolated containers |
 
-The worker imports the installed runner catalog when it reads the committed CI policy. Its self-update check watches that catalog and the Station, Yard, Camp, identity-core and secret-locator packages in its runtime dependency graph. It also watches the pinned ts-autocode commit and initializes submodules in the new worktree before the frozen install so pnpm can link its workspace dependencies. Relay-mode configuration reads the browser-safe runner-order entry point. The check also watches every repository file the daemon entry imports, including the root input-schema library under `scripts/lib`; a test follows those imports from the entry and fails on any it does not watch.
+The worker imports the installed runner catalog when it reads the committed CI policy. Its self-update check watches that catalog and the Station, Yard, Camp, identity-core and secret-locator packages in its runtime dependency graph. It also watches the pinned ts-autocode commit and initializes submodules in the new worktree before the frozen install so pnpm can link its workspace dependencies. The install runs without a terminal and passes `--config.confirmModulesPurge=false`, so a node_modules purge prompt cannot abort the update. Relay-mode configuration reads the browser-safe runner-order entry point. The check also watches every repository file the daemon entry imports, including the root input-schema library under `scripts/lib`; a test follows those imports from the entry and fails on any it does not watch.
 
 With pull admission, `hobo ci serve` feeds the Node service's inbox from
 `createGithubJobPoller` (`src/isolated-worker/github-job-poller.ts`), the same
@@ -310,7 +339,7 @@ What a host can turn on, and who does:
 
 | Option | Node service | Vercel |
 | --- | --- | --- |
-| `ingressForwardSecret` (`X-Hobo-Ingress-Forward` intake) | `HOBO_CI_INGRESS_FORWARD_SECRET_FILE` | not configured |
+| `ingressForwardSecret` (`X-Hobo-Ingress-Forward` intake) | `HOBO_CI_INGRESS_FORWARD_SECRET` in the owner's secret store, read by `hobo ci serve` | not configured |
 | `trustProxy` (refuse a plain-HTTP forward) | `HOBO_CI_TRUST_PROXY=1` | not configured |
 | `stubEngines` (health of engines it does not serve) | `HOBO_CI_STUB_ENGINES` | none |
 | `isolatedHost` (Sandbox runner; also lets a desired policy name a Sandbox provider) | none | Vercel Sandbox |
@@ -380,6 +409,9 @@ resources in `src/relay-mcp-server.ts`, views in `src/relay-mcp-views.ts`),
 built on the official `@modelcontextprotocol/sdk` (`McpServer` over
 `WebStandardStreamableHTTPServerTransport`) and mounted by every HTTP host
 through `HostedRelayApplication.mcp`. A host that mounts none answers 404.
+The MCP transport sees the request headers after `stripReservedHeaders` from
+`@hobo/core/reserved-headers` and without `Authorization`, so a caller cannot
+set `x-hobo-*`, `x-forwarded-*` or `forwarded` for a tool.
 
 ### Setup mode
 
@@ -683,7 +715,7 @@ its own expiry.
 | `POST /oauth/register` | Public clients only. One to four redirect URIs of at most 400 characters: `https`, `http` on `127.0.0.1`, `localhost` or `[::1]`, or a private-use scheme such as Cursor's `cursor://` (never `javascript:`, `data:`, `file:` and the like). The `client_id` is the sealed registration; nothing is stored |
 | `GET /oauth/authorize` | Needs a sealed `client_id` and one of its redirect URIs (a loopback redirect may use any port, RFC 8252). Until both are known an error is a plain page, never a redirect. Then `response_type=code`, an `S256` `code_challenge` and, if sent, `resource` `<origin>/mcp` are required, or the client is sent `invalid_request`, `unsupported_response_type` or `invalid_target`. A valid request shows a consent page naming the client and its redirect |
 | `POST /oauth/authorize` | The consent form, accepted only with the relay's own `Origin`. Allowing it sets a ten-minute browser-binding cookie and sends the owner to GitHub's web authorization with the App's client id, `redirect_uri` `<origin>/oauth/callback` and a sealed ten-minute `state` |
-| `GET /oauth/callback` | Opens the state, checks the browser-binding cookie, exchanges GitHub's code with the App's client secret, and resolves the GitHub user exactly as owner sign-in does (`createRelayOwnerLogin`'s `signIn`, which also revokes the user token). An owner is sent back with a sealed authorization code (60 seconds, bound to the client, redirect, code challenge and account) plus `state` and `iss`; anyone else gets `access_denied` |
+| `GET /oauth/callback` | Opens the state, checks the browser-binding cookie, exchanges GitHub's code with the App's client secret, and resolves the GitHub user exactly as owner sign-in does (`createRelayOwnerLogin`'s `signIn`, which also revokes the user token and refuses the sign-in with `server_error` unless GitHub answers the revoke with its documented 204). An owner is sent back with a sealed authorization code (60 seconds, bound to the client, redirect, code challenge and account) plus `state` and `iss`; anyone else gets `access_denied` |
 | `POST /oauth/token` | `authorization_code` checks the client, redirect, expiry and the PKCE verifier; `refresh_token` checks the client and expiry, then rechecks with the App's installation token that the GitHub user still owns one of the account's installations (`GET /orgs/{org}/memberships/{login}` for an organization). Both return a one-hour access token in the owner sign-in's account-credential format, so the account authenticator accepts it unchanged, and a new 30-day refresh token |
 
 Every code and refresh token belongs to a session family: the code mints the
@@ -701,8 +733,9 @@ accepted only if its family was signed in at or after the owner account's
 sign-in time, never the token's own issue time, so a sign-in started before a
 sign-out cannot outlive it by redeeming or refreshing. Losing ownership still
 ends every refresh at the next recheck. The documents are `relay_mcp_oauth.proto` with
-`relay_mcp_oauth.cue`; `test/relay-mcp-oauth.test.ts` runs the whole flow with
-a fake GitHub through to an MCP request, and
+`relay_mcp_oauth.cue`; `test/relay-mcp-oauth.test.ts` runs the whole flow
+through to an MCP request, with GitHub answered from
+`contracts/github-relay-owner-sign-in.pact.json` over `pactBackedTransport`, and
 `contracts/github-org-admin-recheck.pact.json` pins the membership read.
 GitHub accepts the callback only if the App lists `<origin>/oauth/callback`
 among its callback URLs: the manifest HoBo prefills lists it, and an App
@@ -791,16 +824,22 @@ Process-spawning restore tests use a 15-second Vitest deadline for slow local
 filesystems and parallel package runs; database and child-process locks retain
 their own shorter timeouts.
 
-Configure these bindings; secret values stay in the hosting platform's secret
-files or secret manager:
+The Node service starts only under a host that opened the owner's secret store
+and hands the relay its App private key and webhook secret in memory: `hobo ci
+serve`, or another host that holds such a session and passes
+`startRelayFromEnvironment(env, { secrets })`. Without `secrets` it refuses to
+start with an error that names `hobo ci serve`, and it reads no key or secret
+file and no secret environment variable. The worker daemon
+(`scripts/isolated-worker-daemon.mts`) likewise takes its App key, and in push
+admission its webhook secret, only over the descriptor `HOBO_CI_WORKER_SECRETS_FD`
+names, which `hobo ci serve --with-worker` writes. The non-secret bindings the
+host sets are:
 
 | Binding | Purpose |
 | --- | --- |
 | `HOBO_CI_PUBLIC_URL` | Public HTTPS origin; TLS terminates at the reverse proxy |
 | `HOBO_CI_DB` | Persistent database path, including its adjacent lock file |
 | `HOBO_CI_GITHUB_APP_ID` | Shared HoBo GitHub App ID |
-| `HOBO_CI_GITHUB_APP_KEY_FILE` | RSA App private key file |
-| `HOBO_CI_WEBHOOK_SECRET_FILE` | File containing the GitHub webhook secret |
 | `HOBO_CI_CONTROL_TOKENS_FILE` | Account/installation authority and bearer-token hashes |
 | `HOBO_CI_CONFIG` | Optional initial policy seed; persisted configuration wins after first start |
 | `HOBO_CI_HOST`, `HOBO_CI_PORT` | Listen address; defaults to `127.0.0.1:8787` |
@@ -837,8 +876,8 @@ The GitHub App needs Actions, Administration, Contents, Workflows and Pull reque
 write access, plus Metadata read. Subscribe to `workflow_job` and `workflow_run`.
 The Vercel host supplies the OAuth callbacks described below, on its cache; the
 Node service (`hobo ci serve`, the container image) does not serve them and
-takes an existing App's ID, key and webhook secret from its `HOBO_CI_*`
-bindings instead. The App itself is created with `hobo ci`. Customer repository setup is handled by the
+takes an existing App's ID, key and webhook secret from the owner's secret
+store through `hobo ci serve` instead. The App itself is created with `hobo ci`. Customer repository setup is handled by the
 account APIs below.
 
 For an existing App reviewed for organization runner management, pass
@@ -2237,7 +2276,10 @@ node and in the repository's `.hobo/ci.json`. The job runs on no runner, bills
 no minute and runs no job code. Relay mode never routes: routing happens in
 HoBo CI, never in a workflow, and a job on the relay label that asks to be
 routed is failed. A rescue poll answers relay jobs whose webhook never
-arrived, and a sweep deletes leftover `hobo-relay-*` runners. Of a repository
+arrived, and a sweep deletes leftover `hobo-relay-*` runners and reports each
+removal GitHub did not confirm with a 204 as `unconfirmed`. A stale offline
+runner whose delete was not confirmed keeps its offline time, so the next
+sweep deletes it again without a new wait. Of a repository
 it reads only `.hobo/ci.json`. It is built, not proven: it is tested against
 the GitHub simulator and the hand-authored pacts
 [`contracts/relay-answer.pact.json`](contracts/relay-answer.pact.json) and
@@ -2499,3 +2541,6 @@ promotion, restore the previous revision and configuration through the same
 deployment journal, revoke the pilot grant and repeat the read check. On 401
 refresh the account grant, on 403 verify account membership and read scope,
 and on 404 verify the host mounted /mcp. A timeout is inconclusive.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
