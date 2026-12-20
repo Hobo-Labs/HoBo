@@ -30,6 +30,14 @@ OCI/wasmCloud adapters, conformance suite, grant inference from manifests.
 Wire-version negotiation orders versions by SemVer precedence, so a shared
 release wins over its prerelease and a prerelease of the floor is below it.
 
+## Local runtime host
+
+`createLocalRuntimeHost()` serves private components in process. Each
+`servePrivate` session opens its Bindle env as an `environmentOverlay()` from
+`@hobo/core/scoped-overlay`: while sessions overlap, a key takes the value of the
+most recently opened open session, whatever order they close in, and once every
+session has closed `process.env` holds its original values again.
+
 ## Usage
 
 ```ts
@@ -123,6 +131,18 @@ pnpm --filter @hobo/runtime-local test
 
 `vitest.config.ts` installs the repository SQLite provider setup, found with
 `repoPath` from `@hobo/repo-root`.
+
+This package verifies itself against the suites it implements, importing them
+by package name from `@hobo/testing-conformance`: `test/conformance/` runs the
+runtime-port durability, checkout proof, EventStore and Queue + Clock suites,
+and `test/capability/enforcement.conformance.test.ts` runs the capability
+enforcement suite against `createCapabilityLinkTable`.
+`test/authoring/runtime-authoring.conformance.test.ts` runs the
+`@hobo/testing-conformance/runtime-authoring` suites, which drive
+`@hobo/runtime-core` actors on the in-memory actor host and its workflows over
+a closed and reopened SQLite store. Neither package imports runtime-local, and
+runtime-local reaches runtime-core only through the conformance package, a
+package the boundary gate lets an adapter depend on.
 
 ## Provenance
 

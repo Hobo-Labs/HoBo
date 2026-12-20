@@ -119,3 +119,7 @@ verification of Cloudflare and auth.md claims are designed, not built.
 pnpm --filter @hobo/secrets-claim-adapters run build
 pnpm --filter @hobo/secrets-claim-adapters run test
 ```
+
+## Test fixtures
+
+`@hobo/secrets-claim-adapters/testing/stub-infisical` exports `startStubInfisical`, a local stand-in for a freshly installed self-hosted Infisical. It serves the admin bootstrap and the provisioning calls of `@hobo/adapter-infisical`'s admin client, in the shapes of that package's `infisical-admin` pact. It keeps state, refuses a deleted identity's token with 401, and answers only loopback requests through `guardLoopbackRequests`. `test/support/stub-infisical.ts` re-exports it for the CLI test that still imports it by relative path.

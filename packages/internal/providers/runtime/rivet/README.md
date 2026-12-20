@@ -278,6 +278,17 @@ dispatch because it lacks the required process/fault controls or configurable
 profile. Its in-memory stores and test credentials do not prove deployment
 isolation, process recovery or a host fence.
 
+Other packages import that fixture from `@hobo/runtime-rivet/testing`, which
+exports `createSqliteBusConformanceHost`,
+`createSqliteBusConformanceHostWithStorage`, `signFixtureClaim` and the
+`RivetMessagingConformanceHost` type from
+`src/testing/durable-topic-bus-conformance.ts`. It opens its stores with
+`openSqlite` from `@hobo/core/sqlite`, so the caller installs a SQLite provider
+first, as the root `test/setup/install-sqlite-provider.ts` does for Vitest and
+the child-process worker does before it opens its stores.
+`test/fixtures/durable-topic-bus-conformance.ts` re-exports the entry for
+consumers that still import the fixture by path.
+
 A separate fixture hosts the same actor and client in a child process, checks
 that the process exits on termination, and reopens the same SQLite files. It
 also drops selected replies only after a committed response. The generic test

@@ -1,6 +1,6 @@
 import type { CapabilitySlot } from "@hobo/core";
+import { describeDefaultYard } from "@hobo/testing-conformance/cloud";
 import { describe, expect, it } from "vitest";
-import { describeDefaultYard } from "../../../../testing/conformance/test/default-yard.js";
 
 import {
 	DEFAULT_REGIONS,
