@@ -295,7 +295,7 @@ describe("Actions runner policy", () => {
 	it("requires independent hosted reporting after validation", async () => {
 		const header = "name: Fabric\non: push\njobs:\n";
 		const report =
-			"  required-checks:\n    needs: [validate, validate-direct, validate-retry, validate-parts]\n    if: ${{ always() }}\n    runs-on: ubuntu-latest\n    env:\n      RESULTS: ${{ needs.validate.result }} ${{ needs.validate-direct.result }} ${{ needs.validate-retry.result }} ${{ needs.validate-parts.result }}\n    steps:\n      - run: echo ok\n";
+			"  required-checks:\n    needs: [validate, validate-direct, validate-retry, validate-parts, validate-docker]\n    if: ${{ always() }}\n    runs-on: ubuntu-latest\n    env:\n      RESULTS: ${{ needs.validate.result }} ${{ needs.validate-direct.result }} ${{ needs.validate-retry.result }} ${{ needs.validate-parts.result }} ${{ needs.validate-docker.result }}\n    steps:\n      - run: echo ok\n";
 		const lint = (body: string) => lintFile("hobo-ci.yml", header + body);
 		assert.equal(await lint(report), 0);
 		assert.notEqual(await lint(report.replace("ubuntu-latest", "boat")), 0);

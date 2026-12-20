@@ -4,8 +4,10 @@ Digest-pinned container images for the Pact Broker lane live in
 [`pinned-container-images.json`](pinned-container-images.json) (shared with
 [`compose.pact.yml`](compose.pact.yml) and
 [`test/pinned-postgres-testcontainers.test.ts`](../test/pinned-postgres-testcontainers.test.ts)).
-Production relay images are built from
-[`../deploy/Dockerfile`](../deploy/Dockerfile) (multi-stage, non-root `1000:1000`).
+Production relays run `hobo ci serve` from the HoBo CLI image, using the
+[`../deploy/`](../deploy/README.md) manifests;
+[`../deploy/Dockerfile`](../deploy/Dockerfile) builds the relay operations image
+(multi-stage, non-root `1000:1000`).
 
 The [local runner Pact Broker lane](LOCAL-RUNNER-PACT.md) adds generated Pact
 consumer contracts, native provider verification, real broker publication and
@@ -25,6 +27,7 @@ GitHub or vendor verification, a published Pact broker, or a live runner pass.
 | --- | --- |
 | `github-app-boundary.pact.json` | Signed App JWT exchange, installation credentials, dispatch and JIT registration, error and redirect handling |
 | `github-runner-service.pact.json` | Runner OAuth sign-in and broker session, job acquisition and completion against injected fixture responses |
+| `github-simulator-rest.pact.json` | Hand-authored from GitHub's REST documentation and its OpenAPI description: one interaction per route the test GitHub simulator serves, named by its documented route template, with the documented example body, the documented error bodies, every documented query parameter and the workflow_job and workflow_run webhook schemas. `test/support/pact-github-routes.ts` lays the simulator's state over these bodies and refuses any route, query parameter, request field or answer field they do not record. No provider has verified this pact. |
 | `relay-boundary.pact.json` | Signed webhook intake into the inbox, then the tick's reservation and dispatch, and single-use authenticated JIT claims |
 | `http-boundary.pact.json` | The shared Fetch handler behind the Node adapter: committed and duplicate deliveries, an unsigned delivery, readiness with its engine map, and the JIT claim envelope. Every host of the relay serves this handler |
 | `mcp-boundary.pact.json` | The MCP server at `/mcp` without sessions, as every host serves it: credential, scope and origin refusals, initialize without subscriptions, the tool and resource lists, an event read after a cursor, a wait that ends without news, queued jobs, status with its limits, the fleet member tool and resource answering `configured: false` on a host with no fleet, a write refused for want of `operations:write`, a lease the account does not own reported as absent, a cursor not issued to the account refused as invalid input, and a request refused for carrying too many messages |
@@ -60,8 +63,8 @@ outside this contract.
 The hand-authored GitHub REST pacts `github-billing-usage.pact.json`,
 `relay-checks.pact.json`, `app-registration-boundary.pact.json`,
 `github-user-admin.pact.json`, `github-app-verification.pact.json`,
-`github-oauth-session.pact.json` and `github-app-webhook-deliveries.pact.json`
-are replayed through `pactBackedTransport` by the tests the
+`github-oauth-session.pact.json`, `github-relay-owner-sign-in.pact.json` and
+`github-app-webhook-deliveries.pact.json` are replayed through `pactBackedTransport` by the tests the
 [inventory](pact-inventory.md#github-rest-pacts-replayed-through-pactbackedtransport)
 names. No provider has verified these pacts.
 

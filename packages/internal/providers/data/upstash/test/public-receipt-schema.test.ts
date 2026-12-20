@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type JsonValue, parseJsonValue } from "@hobo/core/json";
 import { isJsonObject } from "@hobo/core/json-value";
+import { cueBinary } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	createInMemoryIdempotencyStore,
@@ -20,7 +21,7 @@ import {
 } from "./fixtures/index.js";
 import { publicOptions } from "./public-serialization.js";
 
-const cue = process.env.HOBO_CUE_BIN || "cue";
+const cue = cueBinary();
 const schema = fileURLToPath(
 	new URL("../data-models/temporary_redis.cue", import.meta.url),
 );

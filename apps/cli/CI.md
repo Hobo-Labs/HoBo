@@ -140,11 +140,13 @@ binds **127.0.0.1** by default; non-loopback binds require an explicit public
 **`--origin`** (HTTPS, matching `relayOrigin`) or **`--allow-insecure`**. Use
 **`--host 0.0.0.0`** and **`--port`** for containers; keep **`--origin`** on the
 public URL when a reverse proxy terminates TLS (**`--trust-proxy`** honors
-`X-Forwarded-Proto`). GitHub App credentials load from mounted files or the
-owner's secret store. An optional **`HOBO_CI_INGRESS_FORWARD_SECRET_FILE`**
-names the file used to verify ingress-forwarded webhooks. **`--print-config`**
+`X-Forwarded-Proto`). GitHub App credentials load only from the owner's secret
+store. An optional **`HOBO_CI_INGRESS_FORWARD_SECRET`** entry in that store
+verifies ingress-forwarded webhooks. **`--print-config`**
 shows the resolved plan with secrets redacted. **`--with-worker`** starts the
-isolated-container sidecar with its own lease journal (local SQLite at
+isolated-container sidecar (`scripts/isolated-worker-daemon.mts` of the
+installed `@hobo/ci-gh-actions` package, so it needs a HoBo checkout) with its
+own lease journal (local SQLite at
 `<HOBO_HOME>/ci/serve/worker.sqlite`, override `HOBO_CI_WORKER_DB`) and hands it
 the App key and webhook secret on an inherited pipe (`HOBO_CI_WORKER_SECRETS_FD`,
 written once and closed), never its environment or a file. `ci serve` reports
@@ -152,6 +154,18 @@ serving only after the worker logs `hobo_ci_isolated_worker_started`; a worker
 that exits first, or does not start within `HOBO_CI_WORKER_START_TIMEOUT_MS`
 (10 minutes, as it may build first), stops the relay and fails the command.
 The relay shuts down gracefully on SIGINT/SIGTERM.
+
+The relay and the worker start from the box's accounts and connections when it
+names them: **`HOBO_CI_CONFIG`** (a file) or **`HOBO_CI_CONFIG_JSON`** (inline;
+`ci serve` writes it to `<HOBO_HOME>/ci/serve/config.json`), never both.
+Without either, `ci serve` seeds an empty configuration there. The relay seeds
+its journal from it on first start and keeps its persisted configuration after
+that; the worker applies it to its own journal at every start. The
+configuration holds no credential: `ci serve` parses it as the `Configuration`
+record of `@hobo/ci-core` (`ci.cue` `#Configuration`, closed), and a field that
+record does not declare, such as `token` or `privateKey`, stops startup with
+the field's name and never its value. Every credential still comes from the
+owner's secret store.
 
 When `.hobo/ci.json` has an `agent` block, `hobo ci serve` also starts the
 [CI agent](../../packages/internal/providers/ci/queue-agent/README.md) beside the relay: it plans the merge queue
@@ -176,56 +190,38 @@ read access. The relay opens `<HOBO_HOME>/ci/serve/relay-wiring.sqlite` only
 when at least one of these features is enabled. See
 [the relay wiring](../../packages/internal/providers/ci/gh-actions/README.md#wiring-turning-the-built-pieces-on).
 
-Alternatively, import a self-hosted App's key and webhook secret from files:
-
-```sh
-hobo ci github import-key --app-id 12345 \
-  --key-file /private/path/app.pem \
-  --webhook-secret-file /private/path/webhook-secret
-hobo ci github key-status
-```
-
-`--webhook-secret-file -` reads the webhook secret from standard input instead
-of a file; the secret is never accepted as an argument. `hobo ci activity` and
-`hobo ci usage` read `--token-file` the same way.
-
-The CLI verifies the RSA key against GitHub's App identity before changing the
-active version. It stores files with owner-only permissions under
-`HOBO_HOME/ci/github-credentials/`, one version directory per import named
-from the parsed numeric App ID and a random UUID, refuses a HoBo home inside a Git
-checkout, and never prints the key or secret. File import currently requires
-POSIX permissions; on Windows use the relay's mounted secret files instead.
-`hobo ci serve` takes the App's credentials, in this order: mounted files the
-environment names (`HOBO_CI_GITHUB_APP_KEY_FILE` and the related `_FILE`
-variables, as a unit); else the connection `hobo ci up` deposited in your secret
-store (found through the locator in the owner's HoBo settings), read into the run's trusted
-vault and handed to the relay in memory, so no key or webhook secret is written
-to disk or put in the relay's environment;
-else this imported version. It never reads a secret value from its
-environment: `HOBO_CI_GITHUB_APP_PRIVATE_KEY`, `HOBO_CI_WEBHOOK_SECRET`,
-`HOBO_CI_ACCOUNT_TOKEN` or `HOBO_CI_INGRESS_FORWARD_SECRET` set there stops
-startup, naming the variable and not its value.
-Incomplete or unreadable App credentials fail startup rather than falling back
-to the local fixture App (whose throwaway key is held in memory only).
+`hobo ci serve` reads the App's credentials only from the connection
+`hobo ci up` deposited in your secret store (found through the locator in the
+owner's HoBo settings): the entries `HOBO_CI_GITHUB_APP_ID`,
+`HOBO_CI_GITHUB_APP_PRIVATE_KEY` and `HOBO_CI_WEBHOOK_SECRET`, with
+`HOBO_CI_ACCOUNT_TOKEN` and `HOBO_CI_INGRESS_FORWARD_SECRET` beside them. They
+are read into the run's trusted vault and handed to the relay in memory, so no
+key or webhook secret is written to disk or put in the relay's environment. It
+reads no credential from its environment and no credential file the
+environment names: `HOBO_CI_GITHUB_APP_ID`, `HOBO_CI_GITHUB_APP_PRIVATE_KEY`,
+`HOBO_CI_WEBHOOK_SECRET`, `HOBO_CI_ACCOUNT_TOKEN` or
+`HOBO_CI_INGRESS_FORWARD_SECRET` set there, or one of the retired file
+variables (`HOBO_CI_GITHUB_APP_KEY_FILE`, `HOBO_CI_GITHUB_APP_ID_FILE`,
+`HOBO_CI_GITHUB_APP_PRIVATE_KEY_FILE`, `HOBO_CI_WEBHOOK_SECRET_FILE`,
+`HOBO_CI_ACCOUNT_TOKEN_FILE`, `HOBO_CI_INGRESS_FORWARD_SECRET_FILE`), stops
+startup, naming the variable and not its value, and names the store entry that
+replaces it.
+A remote bind without a stored App connection fails startup rather than falling
+back to the local fixture App; only a loopback relay with no stored connection
+uses that fixture App, whose throwaway key is held in memory only.
 With real App credentials, `ci serve` also requires a CI account token
-(`HOBO_CI_ACCOUNT_TOKEN` in your secret store, or a file named by
-`HOBO_CI_ACCOUNT_TOKEN_FILE`) or `HOBO_CI_CONTROL_TOKENS_FILE`. When it generates
-the local control-token configuration, it grants the explicitly selected
+(`HOBO_CI_ACCOUNT_TOKEN` in your secret store) or `HOBO_CI_CONTROL_TOKENS_FILE`,
+which holds token hashes, not tokens. When it generates the local
+control-token configuration, it grants the explicitly selected
 `--installation-id` to the local account and stores only the token's hash. A
 supplied control-token file remains authoritative.
-The source files must already exist in a private location. A `--home` outside the
-checkout is still accessible to processes with that user's filesystem access;
-choose the host and access controls accordingly.
 
-To rotate a self-hosted private key, generate another key in GitHub App settings,
-repeat the import with the new file and the existing webhook secret, restart all
-relay and worker processes, and only then revoke the old key in GitHub. Older
-local versions remain under `HOBO_HOME/ci/github-credentials/versions/` until an
-operator removes them after the restart. Keep the webhook secret in the same
-secret manager as the relay; if it is reset in GitHub, update the relay together
-with GitHub's setting. This file import does not replace credentials in the hosted
-encrypted vault; hosted vault rotation and automatic distribution to joined devices
-or clusters are not implemented.
+To rotate the App's private key, generate another key in GitHub App settings,
+put it in your secret store as `HOBO_CI_GITHUB_APP_PRIVATE_KEY`, restart all
+relay and worker processes, and only then revoke the old key in GitHub. If the
+webhook secret is reset in GitHub, update `HOBO_CI_WEBHOOK_SECRET` in the store
+together with GitHub's setting. Automatic distribution to joined devices or
+clusters is not implemented.
 
 Remote relay deployment: [`../../packages/internal/providers/ci/gh-actions/REMOTE-RELAY-SERVE.md`](../../packages/internal/providers/ci/gh-actions/REMOTE-RELAY-SERVE.md).
 
@@ -580,7 +576,7 @@ pagination cursor, or single-task follow protocol; `--level`, `--next`, and
 ## Contracts and checks
 
 `test/ci-command.test.ts`, `test/ci-github-connect.test.ts`,
-`test/ci-github-keys.test.ts`, `test/ci-serve.test.ts`, and `test/ci-runs.test.ts` cover setup, target selection,
+`test/ci-serve.test.ts`, and `test/ci-runs.test.ts` cover setup, target selection,
 unattended consent, account continuity for equivalent saved relay origins, run
 selection and failure behavior. The CLI-to-relay consumer
 contract pins method, account authentication, protobuf body and revision header;
@@ -762,7 +758,7 @@ hobo claim finalize secret-store
 |---|---|
 | `--auth-md <origin>` | A store that may publish auth.md; probed for anonymous agent registration (repeatable) |
 | `--fleet-host <origin>` | A fresh Infisical the Yard placed on a compute fleet host; HoBo bootstraps it |
-| `--owner-email <address>` | The admin user a self-hosted store's claim hands over |
+| `--owner-email <address>` | Who claims the store: the admin user a self-hosted store's claim hands over, or the human an auth.md store binds its agent to |
 | `--team`, `--vercel-team-slug`, `--vercel-project-id` | The Vercel team and project the relay's identity trusts (OIDC issuer, subject and pinned `owner_id`/`project_id`) |
 | `--allow-designed` | Route to a store whose relay binding is designed only (the Cloudflare Worker, an auth.md store; for the hosted relay the Worker is an experiment, not its store) |
 
