@@ -192,6 +192,8 @@ export default defineConfig({
 			],
 			rules: {
 				"anti-slop-hobo/no-fail-open-decision": "error",
+				"anti-slop-hobo/no-handle-cleared-before-revoke": "error",
+				"anti-slop-hobo/no-not-found-as-revoked": "error",
 				"anti-slop-hobo/no-raw-mcp-handshake-name": "error",
 				"anti-slop-hobo/no-recency-correlated-result": "error",
 				"anti-slop-hobo/no-unbounded-module-cache": "error",
