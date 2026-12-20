@@ -116,7 +116,6 @@ describe("HoBo CI Fabric concurrency", () => {
 			assert.ok(paths.includes(path), path);
 		assert.deepEqual(evidence?.permissions, {
 			actions: "read",
-			checks: "write",
 			contents: "read",
 		});
 		assert.ok(jobs["required-checks"]);
@@ -503,6 +502,14 @@ describe("Broad verification", () => {
 				scopeLanes(planned, { ...only, HOBO_CI_DOCKER_LANES: lanes }),
 			);
 		assert.throws(() => scopeLanes(["pr-affected"], only));
+		assert.throws(
+			() =>
+				scopeLanes(planned, {
+					...only,
+					HOBO_CI_DOCKER_LANES: ` ${JSON.stringify(docker)} `,
+				}),
+			/HOBO_CI_DOCKER_LANES is invalid/u,
+		);
 	});
 	it("uses the same verified partition for install and execution, including group zero", () => {
 		const planned = [...shards, "pr-affected"];

@@ -205,6 +205,7 @@
 		"@hobo/bindles": "workspace:*",
 		"@hobo/economics-broker": "workspace:*",
 		"@hobo/economics-dispatcher": "workspace:*",
+		"@hobo/economics-pricing": "workspace:*",
 		"@hobo/runtime-wit": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/testing-core": "workspace:*",

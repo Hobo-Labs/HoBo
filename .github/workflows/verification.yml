@@ -28,11 +28,18 @@ permissions:
 
 jobs:
   relay-verify:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !contains(fromJSON('["ci-deps-image", "ci-runner-image", "dev-cold-loop-gate", "release-oci-live"]'), inputs.verification)
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
     with:
       os: linux
+
+  relay-verify-docker:
+    if: github.ref == 'refs/heads/main' && contains(fromJSON('["ci-deps-image", "ci-runner-image", "dev-cold-loop-gate", "release-oci-live"]'), inputs.verification)
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
+    with:
+      github: ubuntu-latest
 
   verify:
     name: Verify ${{ inputs.verification }}
@@ -40,13 +47,13 @@ jobs:
     if: ${{ !cancelled() && needs.relay-verify.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: ${{ needs.relay-verify.outputs.runner }}
     timeout-minutes: 60
-    permissions:
+    permissions: &verify-permissions
       contents: read
       packages: read
-    env:
+    env: &verify-env
       EVENT_NAME: ${{ github.event_name }}
       VERIFICATION_SUITE: ${{ inputs.verification }}
-    steps:
+    steps: &verify-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
@@ -79,3 +86,13 @@ jobs:
           GHCR_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
         run: mise run --skip-tools --output interleave "$MISE_TASK"
+
+  verify-docker:
+    name: Verify ${{ inputs.verification }}
+    needs: [relay-verify-docker]
+    if: ${{ !cancelled() && needs.relay-verify-docker.result == 'success' && github.ref == 'refs/heads/main' }}
+    runs-on: ${{ needs.relay-verify-docker.outputs.runner }}
+    timeout-minutes: 60
+    permissions: *verify-permissions
+    env: *verify-env
+    steps: *verify-steps

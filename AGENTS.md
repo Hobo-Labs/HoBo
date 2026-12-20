@@ -847,7 +847,8 @@ names tests use for a root that is not there: `/nowhere`, `/no/such`,
 writes to (a PATH entry, an executable that must fail to launch) is listed in
 `ALLOWANCES` in `test/fixture-paths-at-root.test.ts` with the line of source
 that shows it, and that file scans every test source and fails on any other
-such literal.
+such literal. An allowance whose literal has left its file fails the same
+scan, so a change that removes the literal removes the allowance too.
 
 ### A test run never uses the HoBo home it inherited
 

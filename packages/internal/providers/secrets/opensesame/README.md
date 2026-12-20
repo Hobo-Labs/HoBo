@@ -311,3 +311,6 @@ so a run can be saved and attached.
 `.env.schema` entries order by variable name through `compareBindingsByEnvName`, which uses `compareCodeUnits` from `@hobo/core/order`.
 
 `childEnvOf` builds the child environment from entries in the caller's order and adds the reduced PATH last.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

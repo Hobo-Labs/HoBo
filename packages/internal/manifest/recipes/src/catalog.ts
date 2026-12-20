@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	parseSolutionRecipe,
 	SolutionRecipeError,
@@ -6,7 +7,9 @@ import {
 
 export function createRecipeCatalog(inputs: readonly SolutionRecipeInput[]) {
 	const recipes = Object.freeze(
-		inputs.map(parseSolutionRecipe).sort((a, b) => a.id.localeCompare(b.id)),
+		inputs
+			.map(parseSolutionRecipe)
+			.sort((a, b) => compareCodeUnits(a.id, b.id)),
 	);
 	for (const [index, recipe] of recipes.entries()) {
 		if (index && recipes[index - 1]?.id === recipe.id)
