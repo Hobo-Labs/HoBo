@@ -1,16 +1,16 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { repoPath } from "@hobo/repo-root";
-import { decimalExit } from "../../internal/economics/calculator/model/check-decimal.mts";
+import { decimalExit } from "@hobo/economics-calculator/model/check-decimal";
 import {
 	invoiceKernel,
 	offerContext,
-} from "../../internal/economics/calculator/model/check-wallet.mts";
-import { verifyCompiler } from "../../internal/economics/routing/model/compiler.mts";
-import { eventRanking } from "../../internal/economics/routing/model/compose.mts";
-import { verifyQuote } from "../../internal/economics/routing/model/expansion.mts";
-import { verifyFrontier } from "../../internal/economics/routing/model/frontier.mts";
+} from "@hobo/economics-calculator/model/check-wallet";
+import { verifyCompiler } from "@hobo/economics-routing/model/compiler";
+import { eventRanking } from "@hobo/economics-routing/model/compose";
+import { verifyQuote } from "@hobo/economics-routing/model/expansion";
+import { verifyFrontier } from "@hobo/economics-routing/model/frontier";
+import { repoPath } from "@hobo/repo-root";
 import {
 	dispatchContext,
 	observationContexts,

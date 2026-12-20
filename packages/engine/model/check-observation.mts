@@ -1,9 +1,9 @@
 import { deepStrictEqual, ok, rejects, strictEqual } from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { JsonValue } from "@hobo/economics-pricing";
-import { route } from "../../internal/economics/routing/dist/index.js";
-import { verify } from "../../internal/economics/routing/model/certify.mts";
-import { certifyNetwork } from "../../internal/economics/routing/model/quote.mts";
+import { route } from "@hobo/economics-routing";
+import { verify } from "@hobo/economics-routing/model/certify";
+import { certifyNetwork } from "@hobo/economics-routing/model/quote";
 import {
 	type RoutingAction,
 	type RoutingObservation,

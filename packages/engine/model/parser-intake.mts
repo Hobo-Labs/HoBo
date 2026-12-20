@@ -1,15 +1,18 @@
-import { arrayExit } from "../../internal/economics/calculator/model/array-shape.mts";
-import "../../internal/economics/calculator/model/check-parser.mts";
-import "../../internal/economics/routing/model/check-parser.mts";
+import "@hobo/economics-calculator/model/check-parser";
 import { strictEqual } from "node:assert/strict";
 import { parseNetwork } from "@hobo/economics-backend-routing/network";
 import { parseComparisonRequest } from "@hobo/economics-calculator";
-import { parseComparisonRequest as verifiedPricing } from "../../internal/economics/calculator/dist/index.js";
-import { verifyParserContract } from "../../internal/economics/calculator/model/parser.mts";
-import { parseNetwork as verifiedNetwork } from "../../internal/economics/routing/dist/index.js";
+import { arrayExit } from "@hobo/economics-calculator/model/array-shape";
+import { verifyParserContract } from "@hobo/economics-calculator/model/parser";
+import { parseNetwork as routingNetwork } from "@hobo/economics-routing";
+import { verifyNetworkParser } from "@hobo/economics-routing/model/check-parser";
 
-strictEqual(parseNetwork, verifiedNetwork);
-strictEqual(parseComparisonRequest, verifiedPricing);
+strictEqual(parseNetwork, routingNetwork);
+const compiledManifest = await import(
+	new URL("manifest.js", import.meta.resolve("@hobo/economics-calculator")).href
+);
+strictEqual(parseComparisonRequest, compiledManifest.parseComparisonRequest);
+verifyNetworkParser();
 function contract(pkg: "routing" | "calculator", name: string, entry: string) {
 	const root = new URL(
 		`../../internal/economics/${pkg}/dist/_generated/cue/`,

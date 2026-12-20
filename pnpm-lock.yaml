@@ -1475,6 +1475,9 @@ importers:
         specifier: workspace:*
         version: link:../internal/providers/policy/opa
     devDependencies:
+      '@hobo/economics-routing':
+        specifier: workspace:*
+        version: link:../internal/economics/routing
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../tools/repo-root
