@@ -154,9 +154,15 @@ aws-emulator:
   in `validate-docker`, whose relay asks for `github: ubuntu-latest` alone
   (see `docs/ci/lanes.md`). Recovery keeps them hosted too: `validate-direct`
   runs on the probe's runner and leaves them out, and `validate-retry` runs
-  them on `ubuntu-latest` when `validate-docker` did not succeed. The manual
-  Docker lanes in `verification.yml` still ask `relay-verify` for
-  `os: linux`. RelayRunner picks the runner from the
+  them on `ubuntu-latest` when `validate-docker` did not succeed. In
+  `verification.yml` a suite whose lane sets `needs.docker` (`ci-deps-image`,
+  `ci-runner-image`, `dev-cold-loop-gate`, `release-oci-live`) runs in
+  `verify-docker`, whose relay `relay-verify-docker` asks for
+  `github: ubuntu-latest` alone; every other suite runs in `verify` on
+  `relay-verify`, which asks for `os: linux`. Each relay's `if` names the
+  Docker suites, and `scripts/test/local-pool-docker-jobs.test.ts` evaluates
+  those conditions for every suite and fails when a Docker suite reaches a
+  box-answerable relay. RelayRunner picks the runner from the
   **runner order on the RelayRunner dashboard** for this repository (ADR-0183);
   `.hobo/ci.json` remains the in-repo contract for the routing engine and
   replay tests, not the live order source.
