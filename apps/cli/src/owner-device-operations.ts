@@ -12,6 +12,8 @@ import {
 	CHOOSE_SECRET_STORE_TOOL,
 	type ClientRequest,
 } from "./mcp-store-choice.js";
+import { recoverOwnerApp } from "./owner-app-recovery.js";
+import { lookupOwnerApp, verifyOwnerApp } from "./owner-app-verify.js";
 import {
 	deliverPaired,
 	preflightRelay,
@@ -29,6 +31,10 @@ import {
 	type DeviceStorePolicy,
 	hasDeviceStore,
 } from "./owner-device-store.js";
+import {
+	ownerRelayTarget,
+	recoverRelaySettings,
+} from "./owner-relay-settings.js";
 import { checkoutHeadOf } from "./vercel-prebuilt.js";
 
 export type { DeviceNotice } from "./owner-device-host.js";
@@ -57,6 +63,11 @@ async function verifyCheckout(cwd: string, revision: string) {
 
 type Family = "ci";
 type Invocation = { cwd: string; family: Family };
+const relayChecks = {
+	target: ownerRelayTarget,
+	lookup: lookupOwnerApp,
+	verify: verifyOwnerApp,
+};
 export async function runPairedOperations(
 	server: ReturnType<typeof composeHoboMcp>,
 	scope: Invocation,
@@ -66,6 +77,7 @@ export async function runPairedOperations(
 	report: (status: Status, code?: string) => void,
 	check: () => Promise<void>,
 	storePolicy?: DeviceStorePolicy,
+	checks = relayChecks,
 ) {
 	if (!/^[0-9a-f]{40}$/.test(revision))
 		throw new OwnerDeviceFailure("HOBO_OWNER_REVISION_INVALID");
@@ -97,6 +109,8 @@ export async function runPairedOperations(
 	const approved = {
 		type: "boolean",
 		title: "Deploy preview and then production if preview qualifies",
+		description:
+			"If Bitwarden is missing GitHub App or relay credentials, HoBo will ask privately and request approval before saving them.",
 	};
 	const rememberStore = {
 		type: "boolean",
@@ -212,6 +226,51 @@ export async function runPairedOperations(
 	}
 	checkOwnerSignal(signal);
 	report("connected");
+	if (server.sessions.status(scope.cwd, scope.family).store === "Bitwarden") {
+		const setup = server.sessions.relaySetup?.(scope.cwd);
+		if (!setup) throw new OwnerDeviceFailure("HOBO_OWNER_PREFLIGHT_FAILED");
+		for (;;) {
+			checkOwnerSignal(signal);
+			try {
+				await check();
+				const target = await checks.target(scope.cwd);
+				const verified = await recoverOwnerApp(
+					setup,
+					request,
+					signal,
+					target,
+					checks,
+				);
+				await recoverRelaySettings(
+					setup,
+					request,
+					signal,
+					target.origin,
+					verified.installationId,
+				);
+				for (const [name, value] of verified.entries)
+					if ((await setup.read(name)) !== value)
+						throw new OwnerDeviceFailure("HOBO_OWNER_PREFLIGHT_FAILED");
+				break;
+			} catch (error) {
+				checkOwnerSignal(signal);
+				if (
+					error instanceof OwnerDeviceFailure &&
+					error.code === "HOBO_OWNER_CANCELLED"
+				)
+					throw error;
+				report("paused", "HOBO_OWNER_PREFLIGHT_FAILED");
+				const retry = await request("elicitation/create", {
+					mode: "form",
+					message:
+						"Check the approved checkout, saved GitHub App credentials and relay settings in Bitwarden. Continue to read the store again. No deployment has started.",
+					requestedSchema: { type: "object", properties: {} },
+				});
+				if (!isJsonObject(retry) || retry.action !== "accept")
+					throw new OwnerDeviceFailure("HOBO_OWNER_CANCELLED");
+			}
+		}
+	}
 	return deliverPaired(
 		request,
 		signal,
