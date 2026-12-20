@@ -3,6 +3,7 @@ import { noAmbientAiProviderKeyRule } from "./rules/no-ambient-ai-provider-key.t
 import { noDirectDeploymentRecordReadRule } from "./rules/no-direct-deployment-record-read.ts";
 import { noEnvironmentCredentialRule } from "./rules/no-environment-credential.ts";
 import { noFailOpenDecisionRule } from "./rules/no-fail-open-decision.ts";
+import { noProviderDoubleWithoutPactRule } from "./rules/no-provider-double-without-pact.ts";
 import { noRawMcpHandshakeNameRule } from "./rules/no-raw-mcp-handshake-name.ts";
 import { noRecencyCorrelatedResultRule } from "./rules/no-recency-correlated-result.ts";
 import { noUnboundedModuleCacheRule } from "./rules/no-unbounded-module-cache.ts";
@@ -20,6 +21,7 @@ const antiSlopHoboPlugin = eslintCompatPlugin({
 		"no-fail-open-decision": noFailOpenDecisionRule,
 		"no-raw-mcp-handshake-name": noRawMcpHandshakeNameRule,
 		"no-recency-correlated-result": noRecencyCorrelatedResultRule,
+		"no-provider-double-without-pact": noProviderDoubleWithoutPactRule,
 		"no-unbounded-module-cache": noUnboundedModuleCacheRule,
 		"no-unguarded-freshness": noUnguardedFreshnessRule,
 		"require-loopback-guard": requireLoopbackGuardRule,

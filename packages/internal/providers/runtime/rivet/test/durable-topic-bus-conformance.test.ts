@@ -2,7 +2,7 @@ import { durableMessagingOperation } from "@hobo/core";
 import { DURABLE_MESSAGING_CONFORMANCE_CASES } from "@hobo/testing-conformance";
 import { expect, it } from "vitest";
 import { createRivetDurableTopicClient } from "../src/durable-topic-client.js";
-import { createSqliteBusConformanceHost } from "./fixtures/durable-topic-bus-conformance.js";
+import { createSqliteBusConformanceHost } from "../src/testing/durable-topic-bus-conformance.js";
 import { runRivetMessagingConformance } from "./fixtures/durable-topic-conformance.js";
 
 it("runs supported generic cases against the real bus actor and SQLite", {

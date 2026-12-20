@@ -218,7 +218,7 @@ describe("isolated worker orphan jobs", () => {
 		expect(calls.some((call) => call.path.includes("/runs/900"))).toBe(false);
 	});
 
-	it("skips rerun for merge_group and asks for the pull request to be requeued", async () => {
+	it("reruns a merge_group run whose group is still queued, so the entry gets a completed run", async () => {
 		const { github, calls } = githubWith((call) =>
 			successfulRelease(call, "completed", "merge_group"),
 		);
@@ -232,14 +232,36 @@ describe("isolated worker orphan jobs", () => {
 
 		await tracker.reconcile();
 
-		expect(calls.some((call) => call.path.endsWith("/rerun-failed-jobs"))).toBe(
-			false,
+		expect(
+			calls.filter((call) => call.path.endsWith("/rerun-failed-jobs")),
+		).toHaveLength(1);
+		expect(log).toHaveBeenCalledWith(
+			"hobo_ci_orphan_run_rerun",
+			expect.objectContaining({ status: 201 }),
 		);
+	});
+
+	it("asks for a re-queue when GitHub refuses to rerun a merge group that left the queue", async () => {
+		const { github } = githubWith((call) =>
+			call.path.endsWith("/rerun-failed-jobs")
+				? new Response(null, { status: 403 })
+				: successfulRelease(call, "completed", "merge_group"),
+		);
+		const log = vi.fn();
+		const tracker = createOrphanJobTracker({
+			github,
+			now: () => 60_000,
+			log,
+		});
+		tracker.enqueue(CANDIDATE);
+
+		await tracker.reconcile();
+
 		expect(log).toHaveBeenCalledWith(
 			"hobo_ci_orphan_run_rerun_skipped",
 			expect.objectContaining({
 				event: "merge_group",
-				message: "pull request needs re-queueing",
+				message: "the merge group left the queue; re-queue the pull request",
 			}),
 		);
 	});

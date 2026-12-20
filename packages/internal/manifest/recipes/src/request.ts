@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 import type {
 	BindlePrimitive,
 	CapabilityRequirement,
@@ -111,12 +112,12 @@ export function parseDeploymentRequest(
 	return {
 		deploymentRef: input.deploymentRef,
 		capabilities: [...byRef.values()].sort((a, b) =>
-			a.capabilityRef.localeCompare(b.capabilityRef),
+			compareCodeUnits(a.capabilityRef, b.capabilityRef),
 		),
 		dependencies: [...dependencies.values()].sort(
 			(a, b) =>
-				a.fromCapabilityRef.localeCompare(b.fromCapabilityRef) ||
-				a.toCapabilityRef.localeCompare(b.toCapabilityRef),
+				compareCodeUnits(a.fromCapabilityRef, b.fromCapabilityRef) ||
+				compareCodeUnits(a.toCapabilityRef, b.toCapabilityRef),
 		),
 		requestedSemantics: { ...input.requestedSemantics },
 		[deploymentRequestBrand]: "DeploymentRequest",

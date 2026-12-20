@@ -9,10 +9,10 @@ import {
 	type TransportRequest,
 } from "@hobo/core";
 import type { JsonValue } from "@hobo/core/json";
+import { describeResolverConformance } from "@hobo/testing-conformance/cloud";
 import { parsePactDocument } from "@hobo/testing-contract-harness";
 import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
 import { afterEach, describe, expect, it } from "vitest";
-import { describeResolverConformance } from "../../../../testing/conformance/test/resolver-conformance.js";
 import {
 	CONVEX_CLOUD_DEPLOYMENT_PRODUCT_ID,
 	CONVEX_HOSTING_COVERAGE,

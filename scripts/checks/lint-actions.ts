@@ -1182,6 +1182,54 @@ export function skipPropagationFindings(
 	return findings;
 }
 
+const PER_ENTRY_KEY =
+	/\bgithub\.(?:ref|sha|run_id|event\.merge_group\.head_(?:sha|ref))\b/u;
+
+function triggers(on: JsonValue | undefined): readonly string[] {
+	const text = asText(on);
+	if (text !== undefined) return [text];
+	const listed = (asList(on) ?? []).flatMap((entry) => asText(entry) ?? []);
+	if (listed.length > 0) return listed;
+	return Object.keys(asObject(on) ?? {});
+}
+
+function concurrencyFinding(
+	file: string,
+	where: string,
+	concurrency: JsonValue | undefined,
+): string | undefined {
+	const settings = asObject(concurrency);
+	if (settings === undefined) return undefined;
+	const cancel = settings["cancel-in-progress"];
+	if (cancel === undefined || cancel === false || asText(cancel) === "false")
+		return undefined;
+	const group = asText(settings.group) ?? "";
+	if (PER_ENTRY_KEY.test(group)) return undefined;
+	return `${file}: ${where} cancels in progress on concurrency group "${group}", which two merge-queue entries can share; key it on github.ref or github.sha, or set cancel-in-progress: false`;
+}
+
+export function mergeGroupConcurrencyFindings(
+	file: string,
+	text: string,
+): readonly string[] {
+	let workflow: JsonValue | undefined;
+	try {
+		workflow = parseDocument(text).toJSON();
+	} catch {
+		return [];
+	}
+	const root = asObject(workflow);
+	if (!triggers(root?.on).includes("merge_group")) return [];
+	const findings = [
+		concurrencyFinding(file, "the workflow", root?.concurrency),
+	];
+	for (const [id, job] of Object.entries(asObject(root?.jobs) ?? {}))
+		findings.push(
+			concurrencyFinding(file, `job ${id}`, asObject(job)?.concurrency),
+		);
+	return findings.filter((finding) => finding !== undefined);
+}
+
 function lintWorkflowYaml(
 	errors: string[],
 	file: string,
@@ -1194,6 +1242,7 @@ function lintWorkflowYaml(
 		lintRelayRoutes(errors, file, text);
 	if (!requireDisabledJobs) lintPullRequestDraftPolicy(errors, file, text);
 	if (!requireDisabledJobs) errors.push(...skipPropagationFindings(file, text));
+	errors.push(...mergeGroupConcurrencyFindings(file, text));
 	lintRouting(errors, file, text);
 	if (file === providerLedgerFile && !requireDisabledJobs)
 		lintProviderLedgerWorkflow(errors, text);

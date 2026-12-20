@@ -16,6 +16,7 @@ const RULES = [
 	"anti-slop-hobo/no-unguarded-freshness",
 	"anti-slop-hobo/no-unstripped-header-forward",
 ];
+const PROVIDER_TEST_RULE = "anti-slop-hobo/no-provider-double-without-pact";
 const FINDING = /^[^:]+:(\d+):\d+: .*\[Error\/anti-slop-hobo\(([a-z-]+)\)\]$/u;
 
 let scratch = "";
@@ -51,7 +52,9 @@ describe("anti-slop-hobo rules", () => {
 						specifier: join(root, "tools/oxlint/anti-slop-hobo/index.ts"),
 					},
 				],
-				rules: Object.fromEntries(RULES.map((rule) => [rule, "error"])),
+				rules: Object.fromEntries(
+					[...RULES, PROVIDER_TEST_RULE].map((rule) => [rule, "error"]),
+				),
 			}),
 		);
 	});
@@ -138,5 +141,85 @@ describe("anti-slop-hobo rules", () => {
 				"error",
 		);
 		assert.deepEqual(cli?.files, ["apps/cli/src/**"]);
+	});
+
+	it("rejects every hand-made fetch or transport double in a file that replays no pact", () => {
+		assert.deepEqual(
+			findings("provider-double-rejected.ts"),
+			["4", "5", "7", "13", "14", "16", "17"]
+				.map((line) => `${line} no-provider-double-without-pact`)
+				.sort(),
+		);
+	});
+
+	it("accepts doubles beside a pact replay or pact helper, refusing guards and Worker handlers", () => {
+		assert.deepEqual(findings("provider-double-accepted.ts"), []);
+		assert.deepEqual(findings("provider-double-refusing.ts"), []);
+		assert.deepEqual(findings("provider-double-helper.ts"), []);
+	});
+
+	it("accepts files that drive the real producer and doubles handed over as Worker service bindings", () => {
+		assert.deepEqual(findings("provider-double-delegating.ts"), []);
+		assert.deepEqual(findings("provider-double-binding.ts"), []);
+		assert.deepEqual(findings("provider-double-producer.ts"), []);
+	});
+
+	it("accepts doubles that forward to a live provider through its SDK client", () => {
+		assert.deepEqual(findings("provider-double-sdk-client.ts"), []);
+	});
+
+	it("still rejects scripted doubles that only call the SDK's functions", () => {
+		assert.deepEqual(findings("provider-double-sdk-scripted.ts"), [
+			"4 no-provider-double-without-pact",
+			"7 no-provider-double-without-pact",
+		]);
+	});
+
+	it("still rejects doubles that delegate to a local double or are never bound as a service", () => {
+		assert.deepEqual(findings("provider-double-unbound.ts"), [
+			"11 no-provider-double-without-pact",
+			"15 no-provider-double-without-pact",
+			"4 no-provider-double-without-pact",
+			"7 no-provider-double-without-pact",
+		]);
+	});
+
+	it("accepts doubles that forward each request to a real HTTP client", () => {
+		assert.deepEqual(findings("provider-double-forwarding.ts"), []);
+	});
+
+	it("still rejects doubles whose fetch is a local function or a parameter", () => {
+		assert.deepEqual(findings("provider-double-shadowed.ts"), [
+			"11 no-provider-double-without-pact",
+			"7 no-provider-double-without-pact",
+			"9 no-provider-double-without-pact",
+		]);
+	});
+
+	it("accepts doubles that call a handler the real producer built or one their caller passes in", () => {
+		assert.deepEqual(findings("provider-double-built.ts"), []);
+		assert.deepEqual(findings("provider-double-decorator.ts"), []);
+	});
+
+	it("rejects doubles returned from a function typed as fetch or HttpTransport", () => {
+		assert.deepEqual(findings("provider-double-returned.ts"), [
+			"10 no-provider-double-without-pact",
+			"13 no-provider-double-without-pact",
+			"8 no-provider-double-without-pact",
+		]);
+	});
+
+	it("enables the pact rule for every provider test and test helper in the repository config", () => {
+		const providerTests = oxlintConfig.overrides?.find(
+			(override) =>
+				override.files.includes(
+					"packages/internal/providers/**/test/**/*.test.*",
+				) &&
+				override.files.includes(
+					"packages/internal/providers/**/test/**/support/**",
+				),
+		);
+		assert.ok(providerTests, "no override covers provider tests");
+		assert.equal(providerTests.rules?.[PROVIDER_TEST_RULE], "error");
 	});
 });

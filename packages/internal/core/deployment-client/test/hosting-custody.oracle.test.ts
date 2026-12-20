@@ -11,12 +11,12 @@ import {
 import {
 	createFakeDelivery,
 	fakeFreightManifestCodec,
-} from "./cd-delivery-fakes.js";
+} from "../src/testing/cd-delivery-fakes.js";
 import {
 	hostingFixture,
 	manifest,
 	session,
-} from "./support/hosting-fixture.js";
+} from "../src/testing/hosting-fixture.js";
 
 const law =
 	"Hosting retains its reservation across deployment authority changes";

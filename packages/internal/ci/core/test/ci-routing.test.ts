@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
+import { foldBudgetSignals } from "@hobo/economics-broker";
 import { describe, expect, it, vi } from "vitest";
-import { foldBudgetSignals } from "../../../economics/broker/src/budget-signals.js";
 import { AccountStateSchema } from "../src/_generated/ci_pb.js";
 import { createHostedCiBudgetRoutingBridge } from "../src/hosted-ci-routing.js";
 

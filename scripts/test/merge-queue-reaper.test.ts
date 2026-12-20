@@ -3,12 +3,15 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
+	entryLeft,
 	MIN_AGE_MS,
 	main,
 	orphanedRuns,
 	parseQueueRefs,
+	parseRemovals,
 	parseRunsPage,
 	type QueueRun,
+	queuedPull,
 	shouldDryRun,
 } from "../ci/merge-queue-reaper.mts";
 
@@ -198,7 +201,7 @@ describe("the reaper workflow", () => {
 			/^ {4}concurrency:\n {6}group: ci-queue-recovery-mutations\n {6}queue: max$/mu,
 		);
 	});
-	it("runs every five minutes and after each merge-group CI Fabric run, on GitHub with only actions: write", () => {
+	it("runs every five minutes and after each merge-group CI Fabric run, on GitHub with actions: write and read access to the queued pull requests", () => {
 		assert.match(workflow, /cron: "\*\/5 \* \* \* \*"/);
 		assert.match(
 			workflow,
@@ -216,12 +219,108 @@ describe("the reaper workflow", () => {
 		);
 		assert.match(
 			workflow,
-			/permissions:\n {2}actions: write\n {2}contents: read\n/,
+			/permissions:\n {2}actions: write\n {2}contents: read\n {2}issues: read\n {2}pull-requests: read\n/,
 		);
 		assert.match(workflow, /run: node scripts\/ci\/merge-queue-reaper\.mts/);
 		assert.match(
 			workflow,
 			/MERGE_QUEUE_REAPER_DRY_RUN: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.dry-run \|\| 'false' \}\}/,
+		);
+	});
+});
+
+describe("a run whose queue branch the ref listing misses", () => {
+	const branch =
+		"gh-readonly-queue/main/pr-6094-794f1e2cfa0c52376fc5e3f21b8417a71597cac2";
+	const queued = run(50580818394, branch, "2026-12-20T04:27:15Z");
+	const still = { open: true, removedAt: [], groupRunsAt: [] };
+
+	it("reads the pull request number from the queue branch", () => {
+		assert.equal(queuedPull(branch), 6094);
+		assert.equal(queuedPull("gh-readonly-queue/main/odd"), undefined);
+	});
+
+	it("keeps it while the pull request is open, never removed and has no newer group run", () => {
+		assert.equal(entryLeft(queued, still), false);
+		assert.equal(
+			entryLeft(queued, {
+				...still,
+				removedAt: ["2026-12-20T03:44:51Z"],
+				groupRunsAt: ["2026-12-20T04:01:45Z"],
+			}),
+			false,
+		);
+	});
+
+	it("cancels it once the entry left: closed, removed after the run started, or regrouped", () => {
+		assert.equal(entryLeft(queued, { ...still, open: false }), true);
+		assert.equal(
+			entryLeft(queued, { ...still, removedAt: ["2026-12-20T05:14:46Z"] }),
+			true,
+		);
+		assert.equal(
+			entryLeft(queued, { ...still, groupRunsAt: ["2026-12-20T04:40:00Z"] }),
+			true,
+		);
+	});
+
+	it("reads removals from the issue events", () => {
+		assert.deepEqual(
+			parseRemovals([
+				{ event: "added_to_merge_queue", created_at: "2026-12-20T04:01:45Z" },
+				{
+					event: "removed_from_merge_queue",
+					created_at: "2026-12-20T05:14:46Z",
+				},
+			]),
+			["2026-12-20T05:14:46Z"],
+		);
+	});
+
+	it("replays 04:32Z on 2026-12-20: a live entry missing from the ref listing keeps its run", async () => {
+		const cancelled: string[] = [];
+		const lines: string[] = [];
+		const fetcher: typeof fetch = async (input, init) => {
+			const url = String(input);
+			if (init?.method === "POST") {
+				cancelled.push(url);
+				return new Response("", { status: 202 });
+			}
+			if (url.includes("/git/matching-refs/")) return Response.json([]);
+			if (url.endsWith("/pulls/6094")) return Response.json({ state: "open" });
+			if (url.includes("/issues/6094/events"))
+				return Response.json([
+					{ event: "added_to_merge_queue", created_at: "2026-12-20T04:01:45Z" },
+				]);
+			if (url.includes("status=in_progress&") && url.endsWith("page=1"))
+				return Response.json({
+					workflow_runs: [
+						{
+							id: 50580818394,
+							event: "merge_group",
+							head_branch: branch,
+							created_at: "2026-12-20T04:27:15Z",
+							name: "HoBo CI Fabric",
+						},
+					],
+				});
+			return Response.json({ workflow_runs: [] });
+		};
+		const code = await main(
+			{
+				GITHUB_TOKEN: "token",
+				GITHUB_REPOSITORY: "Hobo-Labs/HoBo",
+				MERGE_QUEUE_REAPER_DRY_RUN: "false",
+			},
+			fetcher,
+			Date.parse("2026-12-20T04:32:15Z"),
+			(line) => lines.push(line),
+		);
+		assert.equal(code, 0);
+		assert.deepEqual(cancelled, []);
+		assert.ok(
+			lines.some((line) => line.includes("#6094 is still in the merge queue")),
+			lines.join("\n"),
 		);
 	});
 });
