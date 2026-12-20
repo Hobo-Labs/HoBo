@@ -634,11 +634,44 @@ describe("usage meter", () => {
 			{ id: "b", executor: second.executor },
 		];
 		await meter.flush(backends, layout, NOW);
-		expect(first.writes).toEqual([["2026-11", "operations", 5]]);
-		expect(second.writes).toEqual([["2026-11", "operations", 2]]);
+		expect(first.writes).toEqual([
+			["2026-11", "operations", 5, expect.any(String), "1"],
+		]);
+		expect(second.writes).toEqual([
+			["2026-11", "operations", 2, expect.any(String), "1"],
+		]);
+		expect(first.writes[0]?.[3]).not.toBe(second.writes[0]?.[3]);
 		expect(meter.pending("a")).toBe(0);
 		await meter.flush(backends, layout, NOW);
 		expect(first.writes).toHaveLength(1);
+	});
+
+	it("retries the same usage batch before reading the next month", async () => {
+		const meter = createUsageMeter();
+		const db = recorder();
+		const executor: SqlExecutor = {
+			...db.executor,
+			async query(sql, parameters) {
+				const reply = await db.executor.query(sql, parameters);
+				if (db.writes.length === 1) throw new Error("lost reply");
+				return reply;
+			},
+		};
+		const backend = { id: "a", executor };
+		meter.record("a", 5);
+		await meter.flush([backend], layout, NOW);
+		meter.record("a", 3);
+		expect(meter.pending("a")).toBe(8);
+		expect(await meter.readOperations(backend, layout, "2026-12")).toBe(3);
+		await meter.flush([backend], layout, Date.UTC(2026, 11, 1));
+		const key = db.writes[0]?.[3];
+		expect(db.writes).toEqual([
+			["2026-11", "operations", 5, key, "1"],
+			["2026-11", "operations", 5, key, "1"],
+			["2026-12"],
+			["2026-12", "operations", 3, key, "2"],
+		]);
+		expect(meter.pending("a")).toBe(0);
 	});
 
 	it("keeps the count of a backend it could not reach", async () => {
