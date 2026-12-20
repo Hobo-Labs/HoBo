@@ -1894,7 +1894,13 @@ before another run.
 
 The result screen retains the in-memory connection until **End session**,
 cancellation, revocation, process exit or the original session deadline.
-By default, the store sign-in lasts only for this process. Use
+By default HoBo reuses an existing paired sign-in for this project and CI
+family. For a fresh sign-in, select **Remember this project’s store sign-in
+on this host** during deployment review to allow reuse across restarts.
+Leave it unchecked to keep the connection in memory for this session.
+An unreadable or rejected saved session stops delivery before a new login.
+Set `storePolicy: "ephemeral"` to skip saved pairing lookup for a new process.
+Use
 `storePolicy: "remember"` on a private, trusted host only with the owner's
 permission. The deployment review explains retention. HoBo seals the selected
 provider's settings and approved sign-in together using the existing owner

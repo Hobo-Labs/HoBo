@@ -312,6 +312,7 @@ it.skipIf(!supportsOwnerGuard())(
 			expect(mcp.sessions.status(cwd, "ci").established).toBe(true);
 			expect(mcp.sessions.status(cwd, "cd").established).toBe(false);
 			expect(form).toBe(7);
+			expect(hasDeviceStore(cwd)).toBe(false);
 			const approve = vi.fn(async () => ({
 				action: "accept",
 				content: { approved: true, store: "bitwarden", BWS_SERVER: "us" },
@@ -756,6 +757,13 @@ it.skipIf(!supportsOwnerGuard())(
 			const schema = params.requestedSchema;
 			if (!isJsonObject(schema) || !isJsonObject(schema.properties))
 				throw Error("No schema");
+			if (schema.properties.approved && schema.properties.rememberStore) {
+				expect(schema.required).toEqual(["approved"]);
+				return {
+					action: "accept",
+					content: { approved: true, rememberStore: true },
+				};
+			}
 			if (schema.properties.approved)
 				return { action: "accept", content: { approved: true } };
 			if (schema.properties.store)
@@ -764,7 +772,7 @@ it.skipIf(!supportsOwnerGuard())(
 				return { action: "accept", content: { BWS_SERVER: "us" } };
 			throw Error("Unexpected authentication request");
 		});
-		async function run(policy: "remember" | "reuse-only") {
+		async function run(policy?: "remember" | "reuse-only" | "ephemeral") {
 			const mcp = create();
 			try {
 				const calls = vi
@@ -795,6 +803,28 @@ it.skipIf(!supportsOwnerGuard())(
 			}
 		}
 		try {
+			request.mockResolvedValueOnce({
+				action: "accept",
+				content: { approved: false, rememberStore: true },
+			});
+			await expect(run()).rejects.toMatchObject({
+				code: "HOBO_OWNER_CONSENT_DECLINED",
+			});
+			expect(opens).toBe(0);
+			expect(hasDeviceStore(cwd)).toBe(false);
+			request.mockClear();
+			request.mockResolvedValueOnce({
+				action: "accept",
+				content: { approved: true, rememberStore: true },
+			});
+			await run("ephemeral");
+			expect(request).toHaveBeenCalledTimes(3);
+			expect(request.mock.calls[0]?.[1].requestedSchema).not.toHaveProperty(
+				"properties.rememberStore",
+			);
+			expect(hasDeviceStore(cwd)).toBe(false);
+			opens = 0;
+			request.mockClear();
 			await run("remember");
 			expect(hasDeviceStore(cwd)).toBe(true);
 			expect(request).toHaveBeenCalledTimes(3);
@@ -802,19 +832,27 @@ it.skipIf(!supportsOwnerGuard())(
 			await run("reuse-only");
 			expect(request).toHaveBeenCalledOnce();
 			expect(opens).toBe(2);
+			request.mockClear();
+			await run();
+			expect(request).toHaveBeenCalledOnce();
+			expect(request.mock.calls[0]?.[1].message).toContain(
+				"existing store connection",
+			);
+			expect(hasDeviceStore(cwd)).toBe(true);
+			expect(opens).toBe(3);
 			revoked = true;
-			for (const policy of ["reuse-only", "remember"] as const) {
+			for (const policy of [undefined, "reuse-only", "remember"] as const) {
 				request.mockClear();
 				await expect(run(policy)).rejects.toThrow("No reusable sign-in");
 				expect(request).toHaveBeenCalledOnce();
 			}
-			expect(opens).toBe(4);
+			expect(opens).toBe(6);
 			forgetDeviceStore(cwd);
 			expect(hasDeviceStore(cwd)).toBe(false);
 			request.mockClear();
 			await expect(run("reuse-only")).rejects.toThrow("No reusable sign-in");
 			expect(request).toHaveBeenCalledOnce();
-			expect(opens).toBe(4);
+			expect(opens).toBe(6);
 			const announce = vi.fn();
 			await expect(
 				runOwnerDevice({
@@ -827,6 +865,15 @@ it.skipIf(!supportsOwnerGuard())(
 				}),
 			).rejects.toThrow("No reusable sign-in");
 			expect(announce).not.toHaveBeenCalled();
+			revoked = false;
+			opens = 0;
+			request.mockClear();
+			await run();
+			expect(hasDeviceStore(cwd)).toBe(true);
+			expect(request).toHaveBeenCalledTimes(3);
+			request.mockClear();
+			await run();
+			expect(request).toHaveBeenCalledOnce();
 		} finally {
 			vi.unstubAllEnvs();
 			await rm(cwd, { recursive: true, force: true });
@@ -843,17 +890,20 @@ it.skipIf(!supportsOwnerGuard())(
 			await mkdir(join(cwd, ".git"));
 			const announce = vi.fn(),
 				report = vi.fn();
+			const options = {
+				origin: "https://owner.example.test",
+				cwd,
+				revision: "a".repeat(40),
+				port: 0,
+				announce,
+				report,
+			};
+			await expect(runOwnerDevice(options)).rejects.toThrow(
+				"storage unavailable",
+			);
 			for (const storePolicy of ["reuse-only", "remember"] as const) {
 				await expect(
-					runOwnerDevice({
-						origin: "https://owner.example.test",
-						cwd,
-						revision: "a".repeat(40),
-						port: 0,
-						storePolicy,
-						announce,
-						report,
-					}),
+					runOwnerDevice({ ...options, storePolicy }),
 				).rejects.toThrow("storage unavailable");
 			}
 			expect(report).toHaveBeenCalledWith(

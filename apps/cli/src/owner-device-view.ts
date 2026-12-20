@@ -114,7 +114,7 @@ function render(prompt,stage,deadline){
    input.value=spec.default||'';
   }else if(spec.type==='boolean'){input.type='checkbox'}
   else{input.type='password';input.autocomplete='off';input.spellcheck=false;input.maxLength=spec.maxLength||16384;input.minLength=spec.minLength||0}
-  input.required=schema.required?.includes(name)||input.type==='checkbox';
+  input.required=schema.required?.includes(name)||(input.type==='checkbox'&&!(review&&name==='rememberStore'));
   if(spec.description){const note=document.createElement('small');note.textContent=spec.description;label.append(note)}
   if(name==='BITWARDEN_SERVER_URL'){
    const toggle=document.createElement('input'),option=document.createElement('label');
