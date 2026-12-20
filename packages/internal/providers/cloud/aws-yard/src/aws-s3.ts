@@ -264,7 +264,7 @@ export function createAwsS3Store(options: {
 					ExpectedBucketOwner: grant.accountId,
 					Key: key,
 					region: grant.region,
-				}).pipe(Effect.catchTag("NoSuchKey", () => Effect.succeed(undefined)));
+				}).pipe(Effect.catchTag("NoSuchKey", () => Effect.undefined));
 				if (response === undefined) return undefined;
 				const size = response.ContentLength;
 				const contentType = response.ContentType;
