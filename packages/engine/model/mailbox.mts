@@ -1341,6 +1341,35 @@ console.log(
 	"Actor replies settle only their originating promise and preserve the completed prefix",
 );
 const balanceTrace = handoffPrefix + read("ActorBalance.smt2");
+const replyContext = replies.split("(push)")[0];
+const effectsStart = balanceTrace.indexOf("(declare-const holds Int)");
+const effectsEnd = balanceTrace.indexOf("(assert (balanced prior");
+ok(replyContext?.includes("(define-fun replies "));
+ok(effectsStart >= 0 && effectsEnd > effectsStart);
+const effects =
+	replyContext +
+	balanceTrace.slice(effectsStart, effectsEnd) +
+	read("QueueEffects.smt2");
+strictEqual(check(effects), `unsat${"\nsat".repeat(10)}`);
+for (const [from, to] of [
+	["(ite (= delivered appliedReply) 3 1)", "3"],
+	["(ite success 3 1)", "1"],
+	["(select replies started)", "(select history started)"],
+	["(+ dispatches (unit called))", "(+ dispatches (unit grantWrite))"],
+	["(unit (and didFail called))", "(unit didFail)"],
+	["(unit (and didFail (not called)))", "0"],
+	["(unit (= delivered pendingReply))", "0"],
+	[
+		"(and settleAttempt deliverLast)",
+		"(and settleAttempt deliverLast acknowledgeLast)",
+	],
+] as const) {
+	ok(effects.includes(from));
+	strictEqual(check(effects.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Every completed mailbox prefix accounts for exactly the provider calls behind its replies, including rejected promises",
+);
 strictEqual(
 	check(balanceTrace),
 	`unsat${"\nsat".repeat(6)}\nunsat${"\nsat".repeat(5)}`,
@@ -1730,6 +1759,35 @@ console.log(
 	"Each delayed grant retains exactly one live state or immutable actor outcome across all subsequent writes",
 );
 
+const counterLaw = read("QueueEffects.smt2");
+const countStart = counterLaw.indexOf("(define-fun counts ");
+const countEnd = counterLaw.indexOf("(assert (counts ");
+ok(countStart >= 0 && countEnd > countStart);
+const delayedEffects = read("DelayEffects.smt2").replace(
+	"@counts",
+	counterLaw.slice(countStart, countEnd),
+);
+strictEqual(
+	check(outcomes + delayedEffects),
+	"unsat\n".repeat(6) + "sat\nsat\nsat\nsat",
+);
+for (const [from, to] of [
+	["(and (= v 7) (= sent 1))", "(= v 7)"],
+	["(count (invokedVerdict v sent))", "0"],
+	["(count flight)", "0"],
+	["(count due)", "0"],
+	["(count (or (<= 1 v 3) (and (= v 7) (= sent 0))))", "(count (<= 1 v 3))"],
+] as const) {
+	ok(delayedEffects.includes(from));
+	strictEqual(
+		check(outcomes + delayedEffects.replace(from, to)).split("\n")[5],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Overlapping revisions preserve provider call accounting even when expiry and settlement lose identical acknowledgements",
+);
 const originPrefix = delayedReceipts.slice(0, outcomeCut);
 ok(savedContext && delivery.startsWith(savedContext));
 const origin =

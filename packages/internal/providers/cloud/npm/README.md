@@ -154,6 +154,9 @@ the registry routing probes above did not perform a successful write.
 
 `pnpm --filter @hobo/cloud-npm test` runs offline against the npm registry
 pact and real `npm pack` fixtures (`test/fixtures/*.tgz`).
+The tarballs, their package names, `fixture` and `digestOf` are the
+`@hobo/cloud-npm/testing` entry, which reads `test/fixtures` from beside
+`src` or `dist`, so another package's tests import them by name.
 `test/support/world.ts` serves the pact through `pactBackedTransport` from
 `@hobo/testing-core`; each named scenario is a `PactLifecycle` that picks which
 recorded interaction answers each request as publishes, dist-tag moves and

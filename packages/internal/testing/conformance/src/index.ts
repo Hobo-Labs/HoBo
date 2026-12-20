@@ -162,6 +162,7 @@ export type {
 	CreateRuntimeLocalEventStore,
 	EventStoreConformanceAssertion,
 	EventStoreConformanceReport,
+	RuntimeLocalEventStoreLike,
 } from "./suites/eventstore.js";
 export {
 	CAMP_EVENTSTORE_RUNTIME_PORT_CONTRACT_VERSION,

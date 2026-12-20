@@ -31,6 +31,7 @@
 	},
 	"description": "HoBo Azure CloudProvider: Container Apps/Cosmos/Blob/Flexible Server/Service Bus/Cache for Redis behind the agnostic ports (HOBO-712).",
 	"devDependencies": {
+		"@hobo/testing-conformance": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/testing-core": "workspace:*"
 	}

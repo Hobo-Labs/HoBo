@@ -16,7 +16,7 @@ import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import { AWSEnvironment } from "@alchemy.run/aws/Environment";
 import { NodeHttpClient } from "@effect/platform-node";
-import { bindle, sessionReplay } from "@hobo/bindles";
+import { bindle, CATALOG, sessionReplay } from "@hobo/bindles";
 import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
@@ -33,7 +33,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { describe, expect, it } from "vitest";
-import { CATALOG_ROWS } from "../../../../core/bindles/src/types.js";
 import {
 	awsViteApp,
 	awsViteBindleMappers,
@@ -142,7 +141,7 @@ describe("AWS Alchemy Vite mapping", () => {
 			if (!binding) throw new Error("source binding missing");
 			writeFileSync(f.file, "changed");
 			expect(binding.verify(binding.claim)).toBe(false);
-			const support = describeAwsVitePrimitiveSupport(CATALOG_ROWS, {
+			const support = describeAwsVitePrimitiveSupport(CATALOG, {
 				projectRoot: f.dir,
 				sourceFence: f.fence,
 			}).find((entry) => entry.kind === "web");

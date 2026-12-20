@@ -1,5 +1,6 @@
 import { deepStrictEqual, ok, rejects, strictEqual } from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import type { JsonValue } from "@hobo/economics-pricing";
 import { route } from "../../internal/economics/routing/dist/index.js";
 import { verify } from "../../internal/economics/routing/model/certify.mts";
 import { certifyNetwork } from "../../internal/economics/routing/model/quote.mts";
@@ -175,7 +176,11 @@ async function certify(
 				plan: result.decision.plan,
 				fleet: input.fleet,
 			},
-			(_, value) => (Object.is(value, -0) ? JSON.rawJSON("-0") : value),
+			(_, value: JsonValue | undefined) => {
+				if (!Object.is(value, -0)) return value;
+				ok("rawJSON" in JSON && JSON.rawJSON instanceof Function);
+				return JSON.rawJSON("-0");
+			},
 		);
 		strictEqual(reserved, expected);
 		deepStrictEqual(action.network, network);
@@ -217,17 +222,17 @@ if (file) {
 		"applied",
 		undefined,
 	]);
+	deepStrictEqual(await certify(sample, "USD", 100.5), [
+		"optimal",
+		"held",
+		"expired",
+	]);
 	const signed = structuredClone(sample);
 	signed.network.resources[0].latencyMs = -0;
 	deepStrictEqual(await certify(signed, "USD", 100), [
 		"optimal",
 		"applied",
 		undefined,
-	]);
-	deepStrictEqual(await certify(sample, "USD", 100.5), [
-		"optimal",
-		"held",
-		"expired",
 	]);
 	const huge = `1${"0".repeat(34)}`;
 	const changes: ((input: RoutingObservation) => void)[] = [

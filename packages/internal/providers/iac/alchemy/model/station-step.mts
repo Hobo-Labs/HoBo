@@ -147,6 +147,8 @@ export function verifySteps(
 				ttlSeconds: "ttl",
 				restoredTtl: "ttl",
 				count: i === 1 ? "swaps" : "countAfter",
+				proposalReplay: "swaps",
+				completionReplay: "countAfter",
 				swapsInWindow: "countBefore",
 			}),
 		);

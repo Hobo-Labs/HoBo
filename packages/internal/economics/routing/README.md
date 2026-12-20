@@ -457,6 +457,8 @@ The eligibility translator previously erased any BigInt call, including a conver
 
 QuotePrecision binds fraction and price replay to the emitted quote guards. It checks that every accepted normalized coefficient has the same integer micro value, that a normalized finer scale has a nonzero remainder, and that appending a decimal zero preserves quotient and exactness. Negative prices are rejected before division.
 
+ResourceRows.smt2 checks that the compiled index builder keeps each resource at its original position, preserves unrelated rows and stops at the first duplicate key.
+
 QuoteWire checks the canonical decimal width against the Micros schema and tracks the earliest oversized resource through an arbitrary scan. It uses the bound charge for each resource independently of provider iteration order. The existing generated parser and quote key proofs supply traversal and coverage.
 
 CertificateScope checks the emitted order of unrestricted model comparison, rank cutoff, rejection evidence and feasible policy queries. The mixed radix induction proves that the cutoff includes exactly the visited prefix even when the running count saturates above the work limit. The routing batch reuses the calculator answer proof.
@@ -502,7 +504,8 @@ Congestion uses the emitted charge, capacity, hop, latency and deadline expressi
 CongestionEvent connects the emitted resource charge to the scenario bill, weighted score and hard cap. Holding other charges fixed, the extra bill is the added load times the resource rate. The score increases by that amount times the event weight. Prior validity is lost exactly when the extra charge exceeds the remaining budget of a previously accepted event, even for a zero weight. Six mutations check the links and boundary.
 
 LoadLimit computes the maximum additional integer load on one shared resource for a fixed feasible route and event, keeping other loads and costs fixed. It proves that every increase up to and including the bound passes capacity, deadline and hard budget checks and every larger increase fails. A zero marginal cost or delay contributes no limit. Eight mutations check the compiled gates, boundary rounding and zero slopes.
-
 ## Ordering
 
 A resource is stale when its observation instant is after `now` or older than `maxAge`; the instant comparison is bound into the compiled model proof.
+
+ExpressionTranslation.smt2 checks each operation in the kernel, promotion and search expression translator on arbitrary integer or Boolean child values. Each emitted expression can reference only its own function parameters. The shared syntax checker rejects malformed compiler output and certificate sources. The proof uses the TypeScript syntax API, SMT integer arithmetic and JavaScript bigint and Boolean semantics.

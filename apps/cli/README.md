@@ -1280,6 +1280,12 @@ root dispatches through `serveProjectOnHost` / `getRuntimeHost`.
 Records built from entries, such as injected env, service discovery, metadata
 and outputs, keep keys such as `__proto__` as data.
 
+`installInternalRouter` routes private hops by opening `globalThis.fetch` as a
+`propertyOverlay` from `@hobo/core/scoped-overlay`. Routers installed by
+overlapping hosts can be disposed in any order: the most recently installed
+router still open handles requests, and `fetch` is the original once all are
+disposed.
+
 The bare-metal Yard strips every reserved header a client sends (`x-hobo-*`,
 `x-forwarded-*`, `forwarded`, `x-real-ip`; see `@hobo/core/reserved-headers`)
 twice: where its public listener turns the Node request into a `Request`, and
@@ -1933,6 +1939,22 @@ and `forgetDeviceStore(cwd)` to remove it. Removing the saved selection does
 not revoke a live connection or provider-issued access. A store selected in
 another project or before reselection cannot restore this connection.
 
+For the Bitwarden relay, the private owner dialog checks the existing
+GitHub App before deployment. It reads all five entries from the selected
+project and asks only for missing material. HoBo can look up the App ID
+from the Yard project and recover the client ID from GitHub. It checks the
+signing key, registration, webhook configuration and installation on the
+approved repository. An App with runner management access requires
+separate confirmation. The OAuth client secret and webhook signing secret
+also need a live OAuth exchange and webhook delivery to prove they work.
+
+The dialog checks relay configuration and policy against the installation.
+It asks before saving missing entries. HoBo uses guarded create-only writes
+and reads each value back. If recovery stops partway through, retry with the
+same project. HoBo keeps verified entries and requires conflicting values
+to be corrected in Bitwarden. Recovery never registers another GitHub App.
+A working workload reader and Vercel connection are still required to deploy.
+
 The host reports an `OwnerDeviceFailure` with a stable `code` when an
 owner operation cannot proceed. A busy profile permits at most three
 read attempts. Corrupt, expired, or inaccessible saved sign-ins stop the
@@ -1998,3 +2020,10 @@ Transient pairing pages and delegated CD processes cannot host it. See
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Shared test fixtures
+
+Tests take the synthetic 1Password service-account token from
+`@hobo/ci/testing/onepassword-service-account` and the stub Infisical server
+from `@hobo/secrets-claim-adapters/testing/stub-infisical`, both declared
+dependencies, never through a relative path into another package.

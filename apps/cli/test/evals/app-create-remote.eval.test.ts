@@ -104,7 +104,9 @@ function ownerStore() {
 		listSecrets: () => Promise.reject(new Error("unused")),
 		getSecret: () => Promise.reject(new Error("unused")),
 		putSecret: () => Promise.reject(new Error("unused")),
-		signOut() {},
+		async signOut() {
+			return { signedOut: true };
+		},
 		signIn: () => Promise.reject(new Error("unused")),
 		revoke: () => Promise.reject(new Error("unused")),
 		forBinding() {

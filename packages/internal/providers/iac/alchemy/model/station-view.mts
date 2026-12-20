@@ -10,7 +10,7 @@ import {
 	translator,
 } from "./routing-syntax.mts";
 
-import { stationWindow } from "./station-arithmetic.mts";
+import { stationWindow, ttlHistory } from "./station-arithmetic.mts";
 
 const phases = [
 	"Unregistered",
@@ -620,11 +620,7 @@ console.log(
 	"station fields preserve the six tagged schemas and all eight view projections",
 );
 
-export function verifyTtlHistory(
-	floor: string,
-	target: string,
-	blocked: string,
-) {
+function verifyTtlHistory(floor: string, target: string, blocked: string) {
 	const run = (input: string) =>
 		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:12"], {
 			input,
@@ -710,6 +706,7 @@ export function verifyTtlHistory(
 		"All eight station reducers preserve the TTL bound of 26 successful migrations per registration",
 	);
 }
+verifyTtlHistory(...ttlHistory);
 export function stationProjection(event: string) {
 	const fn = aggregate.get(event);
 	ok(fn, event);

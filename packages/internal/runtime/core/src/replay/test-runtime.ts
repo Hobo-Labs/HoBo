@@ -1,4 +1,5 @@
 import { compareCodeUnits, compareSequences, sequence } from "@hobo/core/order";
+import { propertyOverlay } from "@hobo/core/scoped-overlay";
 import { must } from "@hobo/core/total-access";
 import {
 	cloneAsJson,
@@ -465,14 +466,12 @@ function clone<T>(value: T): T {
 function withReplayAmbientPoisoning<T>(
 	callback: () => T | Promise<T>,
 ): T | Promise<T> {
-	const originalDateNow = Date.now;
-	const originalMathRandom = Math.random;
-	Date.now = () => 2_000_000_000_000;
-	Math.random = () => 0.999999999;
+	const clock = propertyOverlay(Date).open({ now: () => 2_000_000_000_000 });
+	const random = propertyOverlay(Math).open({ random: () => 0.999999999 });
 	try {
 		return callback();
 	} finally {
-		Date.now = originalDateNow;
-		Math.random = originalMathRandom;
+		clock.close();
+		random.close();
 	}
 }

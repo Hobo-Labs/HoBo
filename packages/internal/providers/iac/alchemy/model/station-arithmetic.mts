@@ -3,7 +3,6 @@ import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 import { ttlFloor } from "./station-domains.mts";
-import { verifyTtlHistory } from "./station-view.mts";
 
 const { match, capture } = matcher();
 const source = parse(read("../dist/domain/stations/TrafficRoute.aggregate.js"));
@@ -574,7 +573,11 @@ console.log(
 
 const requested = capture.get("$target");
 ok(requested);
-verifyTtlHistory(ttlFloor, ttlTerms(requested), ttlTerms(refusal));
+export const ttlHistory = [
+	ttlFloor,
+	ttlTerms(requested),
+	ttlTerms(refusal),
+] as const;
 
 export const stationWindow = read("StationWindow.smt2").replace(
 	/@(\w+)/g,

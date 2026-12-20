@@ -84,7 +84,10 @@ installed packages; the `hobo-cli` and `hobo-mcp` images ship neither, and the
 on refusal or error; a late callback cannot refill it. Copies of JavaScript
 strings cannot be reliably erased. In CI, a preconfigured
 Infisical machine identity with OIDC Auth (`INFISICAL_IDENTITY_ID` in the
-locator) signs in with the job's own OIDC token. Bitwarden has no workload OIDC
+locator) signs in with the job's own OIDC token. The opened store's
+`signOut()` revokes the access token that sign-in obtained and keeps it until
+Infisical confirms, reporting `{ signedOut: false, code }` otherwise; a token the
+owner handed over is never revoked. Bitwarden has no workload OIDC
 sign-in, so a relay on Bitwarden reads back with its own machine account
 token, kept by the platform; Infisical stays the default for that reason.
 Selecting the Infisical OAuth application sign-in keeps the store read-only
@@ -235,6 +238,10 @@ Node 22.15 or later within Node 22, Node 23.10 or later within Node 23, or Node
 verified. Requests are also refused if Node's reported default roots omit
 occurrences of its bundled or startup-extra roots, because that report may not
 match the active TLS configuration.
+
+## Test fixtures
+
+`@hobo/ci/testing/onepassword-service-account` exports `ONE_PASSWORD_TEST_TOKEN`, a synthetic 1Password service-account token whose fields are fixture values on `example.invalid`; it authenticates nothing. `test/support/onepassword-service-account.ts` re-exports it for the CLI and CD tests that still import it by relative path.
 
 ## Architecture rules (AGENTS.md)
 
