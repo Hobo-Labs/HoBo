@@ -1,5 +1,10 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import {
+	type EnvironmentValues,
+	environmentOverlay,
+	type OverlayScope,
+} from "@hobo/core/scoped-overlay";
 import { parsePactDocument } from "@hobo/testing-contract-harness";
 import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
 import { afterAll, afterEach, beforeAll, expect } from "vitest";
@@ -63,18 +68,16 @@ export function trackGithubWorlds(): (state: GithubState) => PactWorld {
 }
 
 export function commitAtRecordedDates(): void {
-	const previous = new Map<string, string | undefined>();
+	let recorded: OverlayScope<EnvironmentValues> | undefined;
 	beforeAll(() => {
-		for (const name of COMMIT_DATE_VARIABLES) {
-			previous.set(name, process.env[name]);
-			process.env[name] = RECORDED_COMMIT_DATE;
-		}
+		recorded = environmentOverlay().open(
+			Object.fromEntries(
+				COMMIT_DATE_VARIABLES.map((name) => [name, RECORDED_COMMIT_DATE]),
+			),
+		);
 	});
 	afterAll(() => {
-		for (const [name, value] of previous) {
-			if (value === undefined) delete process.env[name];
-			else process.env[name] = value;
-		}
+		recorded?.close();
 	});
 }
 
