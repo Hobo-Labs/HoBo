@@ -70,6 +70,10 @@
       ],
       "outputs": ["dist/**"]
     },
+    "@hobo/relay#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", "src/_generated-assets/relay-assets.ts"]
+    },
     "@hobo/ci-guard#build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
     "@hobo/cli#build": {
       "dependsOn": ["^build", "@hobo/bindles-hono#build"],
