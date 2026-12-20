@@ -576,9 +576,9 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		id: "O38",
 		outcome: "Runner routing replaces the old fleet code in @hobo/ci-core",
 		checks: [
-			"pnpm exec turbo run test --filter @hobo/ci-core",
+			"pnpm exec turbo run test --filter @hobo/ci-core --filter @hobo/ci-runner-catalog",
 			"test ! -d packages/internal/ci/core/src/mesh",
-			"node --import ./scripts/lib/ts-loader.mts packages/internal/ci/core/scripts/runner-routing-docs.ts && git diff --exit-code -- apps/site/src/pages/ci",
+			"node --import ./scripts/lib/ts-loader.mts packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts && git diff --exit-code -- apps/site/src/pages/ci",
 		],
 		threshold: "All pass; regenerating the two site pages leaves no diff",
 		assumptions: [],
