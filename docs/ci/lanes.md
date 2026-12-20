@@ -152,6 +152,23 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     group on a 4-CPU relay. Each worker uploads `validation-part-N`. Its relay
     runs whenever `validate` succeeds with groups, even when another job up
     its `needs` chain was skipped.
+  - `validate-docker` ("Validate Docker lanes") runs the plan's Docker lanes
+    (`needs.docker`). `validate` and `validate-parts` ask the relay for
+    `os: linux`, which the box's Docker-less just-in-time pool can answer, so
+    `distribute` takes the Docker lanes out of the plan before the cost
+    split and writes them to `validate`'s `docker-lanes` output. The split
+    and its rule that a pull request never splits while a merge group is
+    queued see only the other lanes. `relay-validate-docker` runs when
+    `docker-lanes` is not empty and asks for `github: ubuntu-latest` alone,
+    which only GitHub-hosted runners answer. The job reuses the validation
+    steps with `HOBO_CI_DOCKER=only` (`scopeLanes` in
+    `scripts/ci/validation-pool.mts`), refuses to run when its Docker lanes
+    differ from the planner's, and uploads `validation-part-docker`, which
+    the gate checks with the split's receipts. It starts after `validate`
+    finishes, so in a plan that does not split the Docker lanes run after
+    the other lanes rather than beside them.
+    `scripts/test/local-pool-docker-jobs.test.ts` derives each Docker lane's
+    jobs and relay request from `hobo-ci.yml` and the planner.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
   - `required-checks` is `PR impact gate`. When `validate` passed a focused
@@ -443,7 +460,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   in `.hobo/ci.json` (committed `healthy`, so a quiet, degraded or merely
   ledger-vouched provider is skipped). Pull requests keep every provider. If
   capacity is unknown, no provider qualifies or the direct worker fails to
-  start, GitHub runs the same validation steps on Ubuntu. Full workflow reruns use GitHub directly.
+  start, GitHub runs the same validation steps on Ubuntu. The direct attempt
+  leaves the Docker lanes out, since the provider it picks may be a box
+  without Docker; when they did not pass in `validate-docker`, GitHub runs the
+  whole plan on Ubuntu after the direct attempt. Full workflow reruns use GitHub directly.
   The queue reaper and CI health monitor run independently on GitHub.
   The reporting job also runs on GitHub, uses no repository code, and mirrors
   the gate under `CI runner image (mise oci)`, `CI fabric contract guard`,
@@ -693,7 +713,7 @@ The signed-artifact contract also runs for affected pull requests and merge
 groups; the OCI release workflow creates provenance and SBOM attestations.
 `test/actions-policy.test.ts` checks that pull-request and merge-group validation
 assert the CI fabric contract against the checked-out workflows and lanes.
-The manual suite also runs the guard package tests and jactionlint.
+The manual suite also runs the guard package tests and arbitre.
 Verified evidence can satisfy a repeated check when its inputs still match.
 The cold developer loop, CI and release harness tests, runner-image and
 dependency-image verification, simulations, formal models, and mutation sweeps
@@ -705,7 +725,8 @@ The reporting job posts the five alias contexts with the same conclusion as
 no longer run as their own jobs.
 Use [HoBo manual verification](../../.github/workflows/verification.yml)
 on `main` to dispatch an individual suite. The workflow reads the lane's tool
-and dependency requirements before setup. The CI fabric contract and its private workspace tests run on demand. Site, CLI, and Relay typechecks are
+and dependency requirements before setup. A suite whose lane needs Docker runs
+in `verify-docker` on a GitHub-hosted relay; the others run in `verify`. The CI fabric contract and its private workspace tests run on demand. Site, CLI, and Relay typechecks are
 also available there, or locally as `mise run site:typecheck`,
 `mise run cli:typecheck`, and `mise run relay:typecheck`. The project task
 files under `.mise/tasks/` delegate to Turbo and the package scripts. Mise
