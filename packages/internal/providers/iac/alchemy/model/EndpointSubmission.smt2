@@ -1,11 +1,11 @@
 (declare-const records (Array Int Target))
 (define-fun lookupTarget ((path Int)) Target
- (select records (select bindings (select (select hops path) (- (select lengths path) 1)))))
+ (select records (select bindings (select (select hops (rowOf path)) (- (select lengths (rowOf path)) 1)))))
 (assert (=> propose (and (= expected (select records expectedKey))
                          (= destination (select records to)))))
 (push)
 (assert (not (and
- (=> (not (select paths plannedPath)) (and (not propose) (not accepted)))
+ (=> (not (existsPath plannedPath)) (and (not propose) (not accepted)))
  (=> propose (and hasRoute (resolves priorPath expectedKey) (resolves plannedPath to)
                   (= expected (lookupTarget priorPath)) (= destination (lookupTarget plannedPath))))
  (=> accepted (and actor_pending (= current (lookupTarget priorPath))
@@ -24,4 +24,4 @@
 (push)(assert (and ran (distinct old selectedHop) (distinct expectedKey to)
  (= expected destination) (= current expected) refused released))(check-sat)(pop)
 (push)(assert (and ran (distinct current expected) (distinct destination current) refused actor_pending))(check-sat)(pop)
-(push)(assert (and (not (select paths plannedPath)) (not invalid) refused released))(check-sat)(pop)
+(push)(assert (and (not (existsPath plannedPath)) (not invalid) refused released))(check-sat)(pop)

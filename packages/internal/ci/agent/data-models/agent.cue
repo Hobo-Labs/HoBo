@@ -12,7 +12,7 @@ import "list"
 #Path:       string & !="" & !~"^/|\\x00|(^|/)\\.\\.(/|$)"
 
 // A credential is a reference. A value that is not one of these names fails.
-#CredentialRef: =~"^[a-z][a-z0-9-]{0,62}:[A-Z][A-Z0-9_]{0,63}$"
+#CredentialRef: =~"^owner://[A-Z][A-Z0-9_]{0,63}$"
 
 #AgentEngine: {
 	id:          string & =~"^[a-z][a-z0-9-]{0,62}$"

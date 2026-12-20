@@ -1,6 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import {
+	gitRepo,
+	requiredClosure,
+} from "../checks/sparse-checkout-closure.mts";
 import { depsContextPaths } from "../lib/deps-key.mts";
 import {
 	assertConeCoversPaths,
@@ -255,13 +259,13 @@ describe("release-hobo publish jobs install order", () => {
 			"release-toolchain-image",
 		);
 		for (const required of [
-			"scripts/ci/ensure-ci-worker-image.mts",
-			"scripts/lib/ci-runner-contract.mts",
+			...requiredClosure(gitRepo(root), [
+				"scripts/ci/ensure-ci-worker-image.mts",
+			]).keys(),
 			"mise.toml",
 			"mise.lock",
 			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt",
 			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/base/Dockerfile",
-			"scripts/lib/ci-runner-contract.mts",
 			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/build.sh",
 		]) {
 			expect(coneCoversPath(paths, required), required).toBe(true);

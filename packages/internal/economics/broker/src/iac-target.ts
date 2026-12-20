@@ -54,7 +54,10 @@ export type {
 	IacTargetAdmissionDecision,
 	IacTargetLiabilityEvidence,
 } from "./_generated/yard_placement_pb.js";
-export { IacTargetLiabilityEvidenceSchema } from "./_generated/yard_placement_pb.js";
+export {
+	IacTargetAdmissionDecisionSchema,
+	IacTargetLiabilityEvidenceSchema,
+} from "./_generated/yard_placement_pb.js";
 
 export interface IacTargetAdmissionInput {
 	readonly requestId: string;

@@ -19,3 +19,5 @@ The local mock applies each session's Bindle env to `process.env` while the
 session is open. When sessions overlap, a key takes the value of the most
 recently opened session that is still open, whatever order they close in.
 Once every session has closed, `process.env` holds its original values again.
+The sessions share `environmentOverlay()` from `@hobo/core/scoped-overlay`, so
+they also compose with every other overlay of `process.env` in the process.

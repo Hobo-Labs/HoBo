@@ -3,16 +3,16 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCloudflareBackend } from "@hobo/ci-cf";
+import { NativeContext } from "@hobo/ci-cf/testing";
 import {
 	executePipeline,
 	type PipelineBackend,
 	parsePipeline,
 } from "@hobo/ci-core";
 import { createDaggerBackend } from "@hobo/ci-dagger";
+import { createLocalDaggerConnection } from "@hobo/ci-dagger/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { NativeContext } from "../../cf/test/fixtures/native-context.js";
-import { createLocalDaggerConnection } from "../../dagger/test/fixtures/local-engine.js";
 import { createActionsBackend } from "../src/actions-backend.js";
 
 const Case = z.object({

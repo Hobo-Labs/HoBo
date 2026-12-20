@@ -22,17 +22,17 @@ import type { JsonObject } from "@hobo/core/json";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import { DELIVERY_REFUSAL, FREIGHT_FILE } from "@hobo/deployment-client";
 import {
+	createFakeDelivery,
+	type FakeDelivery,
+	type FakeKnobs,
+	fakeFreightManifestCodec,
+} from "@hobo/deployment-client/testing/cd-delivery-fakes";
+import {
 	createManualClock,
 	createRuntimeLocalEventStore,
 	type RuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-	createFakeDelivery,
-	type FakeDelivery,
-	type FakeKnobs,
-	fakeFreightManifestCodec,
-} from "../../deployment-client/test/cd-delivery-fakes.js";
 import { deploymentIdFor } from "../src/cloud/manifest.js";
 import {
 	createDownCommand,
