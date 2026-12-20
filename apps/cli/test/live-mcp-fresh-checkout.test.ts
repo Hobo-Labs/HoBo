@@ -78,7 +78,12 @@ describe.skipIf(!onPath("claude") || !onPath("pnpm"))(
 			try {
 				execFileSync(
 					"pnpm",
-					["install", "--frozen-lockfile", "--prefer-offline"],
+					[
+						"install",
+						"--frozen-lockfile",
+						"--prefer-offline",
+						"--config.confirmModulesPurge=false",
+					],
 					{
 						cwd: checkout,
 						stdio: "ignore",

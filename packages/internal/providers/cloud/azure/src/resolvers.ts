@@ -92,6 +92,7 @@ import {
 	isJsonObject,
 	isJsonString,
 } from "@hobo/core/json-value";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	createProviderRedactor,
 	LONG_TOKEN_RUN_PROFILE,
@@ -212,7 +213,7 @@ export const AZURE_RESOLVED_PRODUCT_IDS = Object.freeze(
 		AZURE_SERVICE_BUS_QUEUE_PRODUCT_ID,
 		AZURE_SERVICE_BUS_TOPIC_PRODUCT_ID,
 		AZURE_STORAGE_QUEUE_PRODUCT_ID,
-	].sort(compareStrings),
+	].sort(compareCodeUnits),
 );
 
 /**
@@ -273,7 +274,7 @@ export const AZURE_UNRESOLVED_PRODUCT_IDS = Object.freeze(
 		productIdOf(postgresFlexible(), "postgresFlexible"),
 		productIdOf(sqlDatabase(), "sqlDatabase"),
 		productIdOf(staticWebApps(), "staticWebApps"),
-	].sort(compareStrings),
+	].sort(compareCodeUnits),
 );
 
 // ---------------------------------------------------------------------------
@@ -349,10 +350,6 @@ const redactTokenText = createProviderRedactor(AZURE_REDACTION_PROFILE);
 // ---------------------------------------------------------------------------
 // Small pure helpers
 // ---------------------------------------------------------------------------
-
-function compareStrings(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
-}
 
 function optionalString(
 	record: JsonObject | undefined,
@@ -1545,7 +1542,7 @@ function withoutReadOnly(
 ): JsonObject {
 	const out: Record<string, JsonValue> = Object.create(null);
 	for (const [key, value] of Object.entries(properties).sort(([a], [b]) =>
-		compareStrings(a, b),
+		compareCodeUnits(a, b),
 	)) {
 		if (!readOnly.includes(key)) out[key] = value;
 	}
@@ -2149,7 +2146,7 @@ const KEY_VAULT_SPEC: Omit<AzureResolverSpec, "productId"> = {
 		return outcome("update", id, keyVaultOutputs(context.name, updated.body), [
 			...immutable,
 			...diagnostics,
-			`vault properties updated: ${Object.keys(patch).sort(compareStrings).join(", ")}`,
+			`vault properties updated: ${Object.keys(patch).sort(compareCodeUnits).join(", ")}`,
 			...updated.diagnostics,
 		]);
 	},
@@ -2191,7 +2188,7 @@ function cosmosConsistencyPolicy(
 	if (armLevel === undefined) {
 		throw new ResolverError(
 			"RESOLVER_PRODUCT_UNSUPPORTED",
-			`${AZURE_COSMOS_DB_PRODUCT_ID}: consistencyLevel ${JSON.stringify(level)} is not one of ${Object.keys(COSMOS_CONSISTENCY_BY_BINDING).sort(compareStrings).join(", ")}`,
+			`${AZURE_COSMOS_DB_PRODUCT_ID}: consistencyLevel ${JSON.stringify(level)} is not one of ${Object.keys(COSMOS_CONSISTENCY_BY_BINDING).sort(compareCodeUnits).join(", ")}`,
 			AZURE_COSMOS_DB_PRODUCT_ID,
 		);
 	}
@@ -2402,7 +2399,7 @@ const COSMOS_DB_SPEC: Omit<AzureResolverSpec, "productId"> = {
 		);
 		return outcome("update", id, cosmosOutputs(context.name, updated.body), [
 			...immutable,
-			`database account properties updated: ${Object.keys(patch).sort(compareStrings).join(", ")}`,
+			`database account properties updated: ${Object.keys(patch).sort(compareCodeUnits).join(", ")}`,
 			...updated.diagnostics,
 		]);
 	},
@@ -3030,7 +3027,7 @@ function redisSkuName(context: AzureResolverContext): string | undefined {
 	if (canonical === undefined) {
 		throw new ResolverError(
 			"RESOLVER_PRODUCT_UNSUPPORTED",
-			`${AZURE_REDIS_CACHE_PRODUCT_ID}: skuName ${JSON.stringify(value)} is not one of ${Object.keys(REDIS_FAMILY_BY_SKU).sort(compareStrings).join(", ")}`,
+			`${AZURE_REDIS_CACHE_PRODUCT_ID}: skuName ${JSON.stringify(value)} is not one of ${Object.keys(REDIS_FAMILY_BY_SKU).sort(compareCodeUnits).join(", ")}`,
 			AZURE_REDIS_CACHE_PRODUCT_ID,
 		);
 	}
@@ -3259,7 +3256,7 @@ const REDIS_CACHE_SPEC: Omit<AzureResolverSpec, "productId"> = {
 		);
 		return outcome("update", id, redisOutputs(context.name, updated.body), [
 			...immutable,
-			`cache properties updated: ${Object.keys(patch).sort(compareStrings).join(", ")}`,
+			`cache properties updated: ${Object.keys(patch).sort(compareCodeUnits).join(", ")}`,
 			...updated.diagnostics,
 		]);
 	},
@@ -3580,7 +3577,7 @@ export function azureResolvers(
 	];
 	return Object.freeze(
 		[...specs]
-			.sort((left, right) => compareStrings(left.productId, right.productId))
+			.sort((left, right) => compareCodeUnits(left.productId, right.productId))
 			.map((spec) => createResolver(spec, options)),
 	);
 }

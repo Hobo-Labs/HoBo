@@ -14,6 +14,13 @@ import {
 	type IacFinancialServicesOptions,
 } from "@hobo/economics-broker";
 import {
+	makeScenario,
+	perUnitCharge,
+	rehashScenario,
+	usage,
+	workload,
+} from "@hobo/economics-pricing/testing";
+import {
 	alchemyTarget,
 	createAlchemyIacProvider,
 	type FinancialPlan,
@@ -29,13 +36,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { expect, it, vi } from "vitest";
-import {
-	makeScenario,
-	perUnitCharge,
-	rehashScenario,
-	usage,
-	workload,
-} from "../../../../economics/pricing/test/fixtures.js";
 import { describeRivetPrimitiveSupport } from "../src/rivet-catalog.js";
 import { createRivetWebSocketBindleMapper } from "../src/rivet-websocket-bindle-mapper.js";
 import { createRivetWebSocketDurableObject } from "../src/rivet-websocket-durable-object.js";

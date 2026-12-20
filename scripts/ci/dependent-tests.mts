@@ -856,6 +856,7 @@ type Edges = Readonly<{
 	named?: readonly string[];
 	dirs: readonly string[];
 	packageDirs?: readonly string[];
+	unresolved?: readonly string[];
 	unscoped?: string | undefined;
 }>;
 
@@ -1088,30 +1089,31 @@ export function createWalker(repo: Repo, changes: readonly string[] = []) {
 		return sources.get(path);
 	}
 	function findSourceFile(path: string): string | undefined {
+		return sourceCandidates(path).find((candidate) =>
+			repo.files.has(candidate),
+		);
+	}
+	function sourceCandidates(path: string): readonly string[] {
 		const owner = ownerOf(path);
 		const bases = [path];
 		if (owner && path.startsWith(`${owner.dir}/dist/`)) {
 			const rest = path.slice(`${owner.dir}/dist/`.length);
 			bases.push(`${owner.dir}/src/${rest}`, `${owner.dir}/${rest}`);
 		}
-		for (const base of bases) {
+		return bases.flatMap((base) => {
 			const stem = base.replace(/\.(?:[cm]?js|jsx)$/, "");
-			const candidates =
-				stem !== base
-					? [base, `${stem}.ts`, `${stem}.tsx`, `${stem}.mts`, `${stem}.cts`]
-					: [
-							base,
-							`${base}.ts`,
-							`${base}.tsx`,
-							`${base}.mts`,
-							`${base}.js`,
-							`${base}/index.ts`,
-							`${base}/index.js`,
-						];
-			const found = candidates.find((candidate) => repo.files.has(candidate));
-			if (found) return found;
-		}
-		return undefined;
+			return stem !== base
+				? [base, `${stem}.ts`, `${stem}.tsx`, `${stem}.mts`, `${stem}.cts`]
+				: [
+						base,
+						`${base}.ts`,
+						`${base}.tsx`,
+						`${base}.mts`,
+						`${base}.js`,
+						`${base}/index.ts`,
+						`${base}/index.js`,
+					];
+		});
 	}
 
 	const holdsPackages = (dir: string, owner: Workspace | undefined) =>
@@ -1149,6 +1151,7 @@ export function createWalker(repo: Repo, changes: readonly string[] = []) {
 		const files = new Set<string>();
 		const reached = new Set<string>();
 		const packageDirs = new Set<string>();
+		const unresolved = new Set<string>();
 		let unscoped: string | undefined;
 		const specifiers: string[] = [];
 		for (const match of source.matchAll(STATIC_IMPORT))
@@ -1172,8 +1175,10 @@ export function createWalker(repo: Repo, changes: readonly string[] = []) {
 				const target = sourceFile(path);
 				if (target) files.add(target);
 				else if (dirs.has(path)) reached.add(path);
-				else if (!owner || !path.startsWith(`${owner.dir}/`))
+				else if (!owner || !path.startsWith(`${owner.dir}/`)) {
+					if (owner) unresolved.add(path);
 					unscoped ??= `cannot resolve ${specifier} from ${file}`;
+				}
 				continue;
 			}
 			const name = packageName(specifier);
@@ -1246,6 +1251,7 @@ export function createWalker(repo: Repo, changes: readonly string[] = []) {
 			named: [...named],
 			dirs: [...reached],
 			packageDirs: [...packageDirs],
+			unresolved: [...unresolved],
 			unscoped,
 		};
 	}
@@ -1265,6 +1271,12 @@ export function createWalker(repo: Repo, changes: readonly string[] = []) {
 			const input = changedInput(file, changed);
 			if (input) return input;
 			const next = edges(file);
+			for (const path of next.unresolved ?? []) {
+				const removed = sourceCandidates(path).find((candidate) =>
+					changed.has(candidate),
+				);
+				if (removed) return removed;
+			}
 			if (next.unscoped && !lenient) return next.unscoped;
 			for (const path of next.named ?? []) {
 				if (changed.has(path)) return path;
