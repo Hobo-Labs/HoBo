@@ -585,6 +585,31 @@ describe("ci-runner image contract (repo manifests)", () => {
 		}
 	});
 
+	it("requires the locked CUE version on the first line of a successful probe", () => {
+		const lock = readFileSync(join(root, MISE_LOCK), "utf8");
+		const version = lockedMiseToolVersion(lock, "cue");
+		expect(version).toBeDefined();
+		const probe = (out: string, failure?: string) =>
+			evaluateCiRunnerContract(root, {
+				live: false,
+				run: (cmd, args) =>
+					cmd === "mise" && args.join(" ") === "exec -- cue version"
+						? failure
+							? { ok: false, out, failure }
+							: { ok: true, out }
+						: present(cmd, args),
+			}).find((check) => check.name === "cue-version");
+		const line = `cue version v${version}`;
+		expect(probe(`${line}\r\nmore`)).toMatchObject({ ok: true, detail: line });
+		expect(probe(`cue version ${version}`)?.ok).toBe(true);
+		for (const out of [`${line}0`, `${line}-rc.1`, `cue (devel)\n${line}`, ""])
+			expect(probe(out)?.ok, out).toBe(false);
+		expect(probe(line, "exited 1")).toMatchObject({
+			ok: false,
+			detail: "mise exec -- cue version: exited 1",
+		});
+	});
+
 	it("resolves every mise tool from the repo root and probes cue through mise exec", () => {
 		const calls: {
 			cmd: string;

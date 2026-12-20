@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { repoRoot } from "./repo-root.js";
 
-export const CUE_VERSION = "v0.18.0";
+export const CUE_VERSION = "v0.18.1";
 
 const OVERRIDE = "HOBO_CUE_BIN";
 
