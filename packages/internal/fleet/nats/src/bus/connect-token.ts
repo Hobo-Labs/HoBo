@@ -1,4 +1,5 @@
-import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
+import { fromBinary, toBinary } from "@hobo/core/protobuf";
 import {
 	ConnectProofSchema,
 	type ConnectToken,

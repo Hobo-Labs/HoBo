@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { fromBinary, toBinary } from "@bufbuild/protobuf";
+import { fromBinary, toBinary } from "@hobo/core/protobuf";
 import {
 	type DeviceKeys,
 	type FleetBus,

@@ -1,5 +1,6 @@
-import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import { compareSequences, sequence } from "@hobo/core/order";
+import { fromBinary, toBinary } from "@hobo/core/protobuf";
 import {
 	AUDIT_CHECKPOINT_CONTEXT,
 	type AuditEntry,

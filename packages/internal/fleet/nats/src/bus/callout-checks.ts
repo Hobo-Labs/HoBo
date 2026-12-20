@@ -1,5 +1,5 @@
-import { fromBinary } from "@bufbuild/protobuf";
 import { boundedExpiryMs } from "@hobo/core/freshness";
+import { fromBinary } from "@hobo/core/protobuf";
 import {
 	type Clock,
 	ConnectProofSchema,
