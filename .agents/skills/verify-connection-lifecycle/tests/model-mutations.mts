@@ -2,7 +2,7 @@ import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from '
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runModelCheck } from '../../../../scripts/lib/model-check.mts';
+import { runModelCheck } from "@hobo/model-check";
 const scratch = mkdtempSync(path.join(os.tmpdir(), 'hobo-connection-model-'));
 try {
   copyFileSync(fileURLToPath(new URL('../models/ConnectionAlias.tla', import.meta.url)), path.join(scratch, 'ConnectionAlias.tla'));

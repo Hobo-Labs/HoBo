@@ -10,7 +10,7 @@ import {
 	prepareGithubConnection,
 	provisionOnePasswordAccess,
 } from "../../src/index.js";
-import { ONE_PASSWORD_TEST_TOKEN } from "../support/onepassword-service-account.js";
+import { ONE_PASSWORD_TEST_TOKEN } from "../../src/testing/onepassword-service-account.js";
 import {
 	handedOverInfisicalToken,
 	heldOwnerChannel,

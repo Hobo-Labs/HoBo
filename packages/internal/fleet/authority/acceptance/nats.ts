@@ -12,6 +12,7 @@ import { type AddressInfo, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseTenantId } from "@hobo/core";
+import { environmentOverlay } from "@hobo/core/scoped-overlay";
 import {
 	connectAuthorityBus,
 	createNatsBusConnector,
@@ -288,8 +289,9 @@ export const natsBusProvider: BusProvider = async ({
 		);
 	const dir = mkdtempSync(join(tmpdir(), "hobo-l26-nats-"));
 	const tls = certificates(dir);
-	const previousCa = process.env.HOBO_FLEET_NATS_CA;
-	process.env.HOBO_FLEET_NATS_CA = tls.ca;
+	const caEnvironment = environmentOverlay().open({
+		HOBO_FLEET_NATS_CA: tls.ca,
+	});
 	const operator = nkey(ROLE.operator, randomBytes(32));
 	const signingRaw = randomBytes(32);
 	const operatorSigningSeed = encodeSeed(ROLE.operator, signingRaw);
@@ -369,8 +371,7 @@ export const natsBusProvider: BusProvider = async ({
 			await exited;
 		}
 		rmSync(dir, { recursive: true, force: true });
-		if (previousCa === undefined) delete process.env.HOBO_FLEET_NATS_CA;
-		else process.env.HOBO_FLEET_NATS_CA = previousCa;
+		caEnvironment.close();
 	};
 	try {
 		const url = `tls://127.0.0.1:${port}`;

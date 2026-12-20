@@ -14,13 +14,13 @@ import {
 	type DeploymentPlan,
 	deploymentPlanned,
 	hashDeploymentPlan,
+	MatchDecidedSchema,
 	matchDecided,
 	plan,
 } from "@hobo/control-plane";
 import { type JsonValue, parseJsonValue } from "@hobo/core/json";
 import { cueBinary, repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
-import { MatchDecidedSchema } from "../../../packages/internal/core/control-plane/src/_generated/cloud_pb.js";
 
 const HELLO_BINDLE_PLAN_HASH =
 	"sha256:d2af77a231c89e6300f6895e0b1ea2a18f1119d63cc493e9b133870d72d35557";

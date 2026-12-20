@@ -24,7 +24,7 @@ const fallback = {
 } as const;
 const agent = {
 	mode: "apply",
-	engines: [primary, { ...fallback, credential: "env:ANTHROPIC_API_KEY" }],
+	engines: [primary, { ...fallback, credential: "owner://ANTHROPIC_API_KEY" }],
 	queue: {
 		label: "hobo-queue",
 		maxDepth: 50,
@@ -147,7 +147,7 @@ describe("owner queue profile", () => {
 			{ version: 2 },
 			{ role: "review" },
 			{ tools: "shell" },
-			{ secret: "env:OTHER" },
+			{ secret: "owner://OTHER" },
 			{ maxMode: "suggest" },
 			{ publish: false },
 			{ engines: [primary] },
@@ -174,8 +174,8 @@ describe("owner queue profile", () => {
 		const injected = ports();
 		for (const change of [
 			{ engines: [agent.engines[1], primary] },
-			{ engines: [primary, { ...fallback, credential: "env:OTHER" }] },
-			{ commit: { signingKey: "env:OTHER" } },
+			{ engines: [primary, { ...fallback, credential: "owner://OTHER" }] },
+			{ commit: { signingKey: "owner://OTHER" } },
 			{ queue: { ...agent.queue, label: "other" } },
 			{ resolution: { protectedPaths: ["other/**"] } },
 		]) {

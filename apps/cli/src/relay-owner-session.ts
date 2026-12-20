@@ -122,7 +122,7 @@ function refusedLogin(origin: HttpsOrigin, error: string): RelayLoginError {
 				"HOBO_RELAY_LOGIN_NOT_CONFIGURED",
 				`The relay at ${origin} has no configured account with a GitHub App installation to sign in to.`,
 				[
-					"Finish the relay's setup with hobo ci app create and hobo ci connect, then sign in again.",
+					"Ask the relay administrator to finish setup. For commands without --relay, use hobo login if you have a separate OIDC issuer configured.",
 				],
 			);
 		case "device_flow_unavailable":

@@ -115,13 +115,6 @@ export function createAiSdkEngine(options: {
 	};
 }
 
-/** Resolve `env:NAME` and `github-secret:NAME` references from a process environment. */
-export function environmentCredentials(
-	env: Readonly<Record<string, string | undefined>>,
-): (reference: string) => string | undefined {
-	return (reference) => env[reference.slice(reference.indexOf(":") + 1)];
-}
-
 const MODELS_WITH_SERVER_SIDE_REFUSAL_FALLBACK = new Set([
 	"claude-sonnet-5-5",
 	"claude-opus-5-5",
@@ -177,7 +170,9 @@ export interface AgentEnginePorts {
 export async function createConfiguredEngines(
 	config: ParsedAgentConfig,
 	options: AgentEnginePorts & {
-		credential: (reference: string) => string | undefined;
+		credential: (
+			reference: string,
+		) => string | undefined | Promise<string | undefined>;
 	},
 	host: QueueHost = "embedded",
 ): Promise<readonly ResolutionEngine[]> {
@@ -223,7 +218,7 @@ export async function createConfiguredEngines(
 			continue;
 		}
 		const apiKey = engine.credential
-			? options.credential(engine.credential)
+			? await options.credential(engine.credential)
 			: undefined;
 		if (engine.credential && !apiKey)
 			throw new Error(`CI agent credential is not set: ${engine.credential}`);
