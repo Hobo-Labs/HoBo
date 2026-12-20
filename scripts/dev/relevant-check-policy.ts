@@ -2,6 +2,10 @@ import { existsSync, readFileSync } from "node:fs";
 
 import { isGlobalEffectInput } from "../checks/effect-tsgo.mts";
 import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
+import {
+	REPO_SCAN_NODE_TESTS,
+	REPO_SCAN_VITEST_TESTS,
+} from "../lib/repo-scan-tests.ts";
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
 import {
 	readWorkspaceGlobs,
@@ -156,13 +160,6 @@ const SIGNED_LOCAL_RUN_GUARDED = new Set([
 	"scripts/checks/lint-actions.ts",
 	...SIGNED_LOCAL_RUN_TESTS,
 ]);
-
-export const REPO_SCAN_VITEST_TESTS = ["test/fixture-paths-at-root.test.ts"];
-
-export const REPO_SCAN_NODE_TESTS = [
-	"scripts/test/lint-scope.test.ts",
-	"test/run-tests-node-test-exclusion.test.ts",
-];
 
 export const RUNNER_SPEND_TESTS = [
 	"scripts/test/runner-integrations-enabled.test.ts",
