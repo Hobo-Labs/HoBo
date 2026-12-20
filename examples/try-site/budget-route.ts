@@ -32,7 +32,7 @@ const microsPerDollar = 1_000_000;
 const healthWindowMs = 5_000;
 const minSavingsToSwitchMicros = microsPerDollar;
 const isDollarAmount = Schema.is(
-	Schema.Number.check(
+	Schema.Finite.check(
 		Schema.isGreaterThanOrEqualTo(0),
 		Schema.makeFilter((dollars) =>
 			Number.isSafeInteger(dollars * microsPerDollar),
