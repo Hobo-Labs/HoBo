@@ -535,7 +535,8 @@ resolution when the agent-plugin scan helpers run from `@hobo/cli` tests.
 Tests reach repository files outside this package through `repoPath` and
 `repoRoot` from `@hobo/repo-root`, never by counting `..` from the test file, and
 run cue through its `cueBinary()`, which checks for the pinned cue v0.18.0 and
-fails with the remedy when it is missing.
+fails with the remedy when it is missing. `@hobo/repo-root` is listed once in
+`devDependencies`.
 
 Remote placement and claim endpoints must remain on the selected broker's
 origin and contain no URL credentials (`HOBO_BROKER_ENDPOINT_UNSAFE`). Anonymous
