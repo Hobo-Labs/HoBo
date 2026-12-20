@@ -1,20 +1,4 @@
-/**
- * Consumer PACT for the GitHub REST boundary of the Pages realizer.
- *
- * Both directions are checked: every request the realizer emits across the
- * full lifecycle (`support/lifecycle.ts`) is declared by an interaction, and
- * every interaction is exercised. Paths match as templates (`{sha}`,
- * `{deployment_id}`), request bodies on their top-level key set, and the
- * recorded responses — status, GitHub's response headers and body — must
- * equal what the offline world serves, so the pact cannot drift from the
- * fixtures the resolver tests run against. Every refusal the realizer types
- * is recorded as GitHub sends it (`{message, documentation_url, status}`,
- * rate-limit and permission headers) and replayed from the pact into the
- * resolver to prove the typed reason.
- *
- * `HOBO_PACT_RECORD=1` rewrites the pact from the lifecycle; review the diff.
- */
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import type { HttpTransport } from "@hobo/core";
 import type { JsonValue } from "@hobo/core/json";
 import { isJsonObject, isJsonString } from "@hobo/core/json-value";
@@ -109,7 +93,7 @@ function keyOf(exchange: Exchange): string {
 function interactionKey(interaction: Interaction): string {
 	return `${[
 		interaction.request.method,
-		interaction.request.path,
+		template(interaction.request.path),
 		interaction.request.query ? `?${interaction.request.query}` : "",
 		keys(interaction.request.body),
 		interaction.response.status,
@@ -118,228 +102,19 @@ function interactionKey(interaction: Interaction): string {
 	)}${variant(interaction.response.status, interaction.response.headers)}`;
 }
 
-const DESCRIPTIONS: [RegExp, string, string][] = [
-	[
-		/^GET \/repos\/[^/]+\/[^/]+ .* 401$/u,
-		"read the repository with a revoked token",
-		"the token is revoked or invalid",
-	],
-	[
-		/^GET \/repos\/[^/]+\/[^/]+ .* 404$/u,
-		"read a repository that is private or absent to the token",
-		"the repository is not visible to the token",
-	],
-	[
-		/^GET \/repos\/[^/]+\/[^/]+ .* 403 primary-rate-limit$/u,
-		"read the repository with the primary rate limit exhausted",
-		"the token's core rate limit is exhausted",
-	],
-	[
-		/^GET \/repos\/[^/]+\/[^/]+ .* 403 secondary-rate-limit$/u,
-		"read the repository after tripping a secondary rate limit",
-		"the token tripped a secondary rate limit",
-	],
-	[
-		/^POST .*\/git\/blobs .* 403$/u,
-		"upload a blob with a token that lacks contents: write",
-		"the token can read but not write repository contents",
-	],
-	[
-		/^PATCH .*\/git\/refs\/heads\/[^ ]+ .* 422$/u,
-		"fast-forward a publishing branch another writer moved",
-		"the head moved since it was observed",
-	],
-	[
-		/^GET .*\/deployments \?environment=github-pages&per_page=30 .* 200$/u,
-		"list the github-pages environment deployments, newest first",
-		"Pages builds from GitHub Actions",
-	],
-	[
-		/^GET .*\/deployments\/\{deployment_id\}\/statuses \?per_page=1 .* 200$/u,
-		"read the newest status of a github-pages environment deployment",
-		"the environment deployment exists",
-	],
-	[
-		/^GET .*\/pages\/deployments\/\{sha\} .* 404$/u,
-		"look up the Pages deployment of a build version never deployed",
-		"no Pages deployment of the build version exists",
-	],
-	[
-		/^GET .*\/pages\/deployments\/\{sha\} .* 200$/u,
-		"observe the Pages deployment of a build version",
-		"a Pages deployment of the build version exists",
-	],
-	[
-		/^GET \/repos\/[^/]+\/[^/]+ .* 200$/u,
-		"read the repository and the credential's permissions",
-		"the repository exists and the token can read it",
-	],
-	[
-		/^GET .*\/pages .* 200$/u,
-		"read the Pages site configuration",
-		"Pages is enabled",
-	],
-	[
-		/^GET .*\/git\/ref\/heads\/[^ ]+ .* 404$/u,
-		"observe a publishing branch that does not exist",
-		"the publishing branch is absent",
-	],
-	[
-		/^GET .*\/git\/ref\/heads\/[^ ]+ .* 200$/u,
-		"observe the publishing branch head",
-		"the publishing branch exists",
-	],
-	[
-		/^GET .*\/git\/commits\/\{sha\} .* 200$/u,
-		"read the head commit's tree",
-		"the head commit exists",
-	],
-	[
-		/^GET .*\/git\/trees\/\{sha\} \?recursive=1 .* 200$/u,
-		"list the published tree's blobs recursively",
-		"the published tree exists",
-	],
-	[
-		/^GET .*\/git\/trees\/\{sha\} {2}.* 200$/u,
-		"list the branch root to find the docs subtree",
-		"the branch root tree exists",
-	],
-	[
-		/^POST .*\/git\/blobs .* 201$/u,
-		"upload one site file as a base64 blob",
-		"the blob is content-addressed",
-	],
-	[
-		/^GET .*\/git\/blobs\/\{sha\} .* 200$/u,
-		"look a blob up by id after a lost upload reply",
-		"the blob exists",
-	],
-	[
-		/^POST .*\/git\/trees .*base_tree.* 201$/u,
-		"graft the site tree under docs/ on the branch root",
-		"the base tree and site tree exist",
-	],
-	[
-		/^POST .*\/git\/trees .* 201$/u,
-		"create the site tree from flat paths",
-		"every blob exists",
-	],
-	[
-		/^POST .*\/git\/commits .* 201$/u,
-		"create a commit whose parent is the observed head",
-		"the tree exists",
-	],
-	[
-		/^POST .*\/git\/refs .* 201$/u,
-		"create the publishing branch at the new commit",
-		"the publishing branch is absent",
-	],
-	[
-		/^PATCH .*\/git\/refs\/heads\/[^ ]+ .* 200$/u,
-		"fast-forward the publishing branch (force: false)",
-		"the head has not moved since it was observed",
-	],
-	[
-		/^GET .*\/pages\/builds\/latest .* 404$/u,
-		"observe that no Pages build exists yet",
-		"Pages has never built",
-	],
-	[
-		/^GET .*\/pages\/builds\/latest .* 200$/u,
-		"observe the latest Pages build and its commit",
-		"a Pages build exists",
-	],
-	[
-		/^POST .*\/pages\/builds .* 201$/u,
-		"request a Pages build of the published head",
-		"the published head has no build",
-	],
-	[
-		/^DELETE .*\/pages .* 204$/u,
-		"unpublish the Pages site",
-		"Pages is enabled",
-	],
-	[
-		/^GET .*\/pages .* 404$/u,
-		"observe that the Pages site is unpublished",
-		"Pages is disabled",
-	],
-	[
-		/^GET .*\/actions\/artifacts\/\{artifact_id\} .* 200$/u,
-		"verify the Pages artifact the workflow uploaded",
-		"the Actions artifact exists and has not expired",
-	],
-	[
-		/^POST .*\/pages\/deployments .* 200$/u,
-		"create a Pages deployment of the artifact",
-		"Pages builds from GitHub Actions",
-	],
-];
-
-function redact(body: JsonValue | undefined): JsonValue | undefined {
-	if (!isJsonObject(body)) return body;
-	return Object.fromEntries(
-		Object.entries(body).map(([key, value]) => [
-			key,
-			key === "content" && isJsonString(value)
-				? "<base64 file bytes>"
-				: key === "oidc_token"
-					? "<actions-oidc-token>"
-					: value,
-		]),
-	);
-}
-
-function interactionOf(exchange: Exchange): Interaction {
-	const key = keyOf(exchange);
-	const found = DESCRIPTIONS.find(([pattern]) => pattern.test(key));
-	if (!found) throw new Error(`no pact description for ${key}`);
-	const url = new URL(exchange.request.url);
-	const body = redact(bodyOf(exchange.request.body));
-	const responseBody = redact(bodyOf(exchange.response.body));
-	const onMain = url.pathname.endsWith("/heads/main");
-	return {
-		description: onMain
-			? `${found[1]} (main, publishing from /docs)`
-			: found[1],
-		providerState: found[2],
-		request: {
-			method: exchange.request.method,
-			path: template(url.pathname),
-			...(url.search ? { query: url.search.slice(1) } : undefined),
-			headers: {
-				accept: "application/vnd.github+json",
-				authorization: "Bearer <github-token>",
-				"x-github-api-version": "2022-11-28",
-				...(body === undefined
-					? undefined
-					: { "content-type": "application/json" }),
-			},
-			...(body === undefined ? undefined : { body }),
-		},
-		response: {
-			status: exchange.response.status,
-			headers: { ...exchange.response.headers },
-			...(responseBody === undefined ? undefined : { body: responseBody }),
-		},
-	};
+function declaredByKey(pact: Pact): Map<string, Interaction[]> {
+	const declared = new Map<string, Interaction[]>();
+	for (const entry of pact.interactions)
+		declared.set(interactionKey(entry), [
+			...(declared.get(interactionKey(entry)) ?? []),
+			entry,
+		]);
+	return declared;
 }
 
 const readPact = (): Pact =>
 	// SAFETY: the pact is a checked-in document of this shape; the identity test pins it.
 	JSON.parse(readFileSync(PACT_URL, "utf8")) as Pact;
-
-describe.runIf(process.env.HOBO_PACT_RECORD === "1")("pact recorder", () => {
-	it("rewrites the pact from the recorded lifecycle", async () => {
-		const unique = new Map<string, Interaction>();
-		for (const exchange of await recordLifecycle())
-			if (!unique.has(keyOf(exchange)))
-				unique.set(keyOf(exchange), interactionOf(exchange));
-		const pact = readPact();
-		pact.interactions = [...unique.values()];
-		writeFileSync(PACT_URL, `${JSON.stringify(pact, null, "\t")}\n`);
-	});
-});
 
 describe("GitHub Pages consumer pact", () => {
 	it("names the consumer and provider", () => {
@@ -349,9 +124,7 @@ describe("GitHub Pages consumer pact", () => {
 	});
 
 	it("declares every request of the full lifecycle, and the lifecycle exercises every interaction", async () => {
-		const declared = new Map(
-			readPact().interactions.map((entry) => [interactionKey(entry), entry]),
-		);
+		const declared = declaredByKey(readPact());
 		const exchanges = await recordLifecycle();
 		const seen = new Set(exchanges.map(keyOf));
 		for (const exchange of exchanges)
@@ -364,16 +137,17 @@ describe("GitHub Pages consumer pact", () => {
 	});
 
 	it("records the responses the realizer is tested against, verbatim", async () => {
-		const declared = new Map(
-			readPact().interactions.map((entry) => [interactionKey(entry), entry]),
-		);
-		const first = new Map<string, Exchange>();
+		const declared = declaredByKey(readPact());
 		for (const exchange of await recordLifecycle())
-			if (!first.has(keyOf(exchange))) first.set(keyOf(exchange), exchange);
-		for (const [key, exchange] of first)
-			expect(declared.get(key)?.response).toEqual(
-				interactionOf(exchange).response,
-			);
+			expect(
+				declared.get(keyOf(exchange))?.map((entry) => entry.response),
+			).toContainEqual({
+				status: exchange.response.status,
+				headers: exchange.response.headers,
+				...(exchange.response.body === ""
+					? undefined
+					: { body: bodyOf(exchange.response.body) }),
+			});
 	});
 
 	it("declares header names the realizer sends, and never a credential value", async () => {
@@ -391,8 +165,12 @@ describe("GitHub Pages consumer pact", () => {
 	it("parses the recorded branch observation as converged once the build is built", async () => {
 		const served = new Map<string, JsonValue>();
 		for (const entry of readPact().interactions)
-			if (entry.request.method === "GET" && entry.response.status === 200)
-				served.set(entry.request.path, entry.response.body ?? null);
+			if (
+				entry.request.method === "GET" &&
+				entry.response.status === 200 &&
+				!served.has(template(entry.request.path))
+			)
+				served.set(template(entry.request.path), entry.response.body ?? null);
 		// The pact records two different heads; serve the first branch world's.
 		const outcome = await githubResolverRegistry(
 			options(memoryStore(...SITE_V1.blobs)),
@@ -522,7 +300,7 @@ describe("GitHub refusals, recorded as GitHub sends them", () => {
 				if (
 					!replayed &&
 					entry.method === interaction.request.method &&
-					template(url.pathname) === interaction.request.path
+					url.pathname === interaction.request.path
 				) {
 					replayed = true;
 					return {
@@ -545,14 +323,13 @@ describe("GitHub refusals, recorded as GitHub sends them", () => {
 			}
 			expect(replayed, description).toBe(true);
 			expect(reason, description).toBe(expected.reason);
+			world.assertPactHonoured();
 		}
 	});
 });
 
 function declared(pact: Pact, exchange: Exchange): Interaction {
-	const found = pact.interactions.find(
-		(entry) => interactionKey(entry) === keyOf(exchange),
-	);
+	const found = declaredByKey(pact).get(keyOf(exchange))?.[0];
 	if (!found) throw new Error(`pact has no interaction for ${keyOf(exchange)}`);
 	return found;
 }

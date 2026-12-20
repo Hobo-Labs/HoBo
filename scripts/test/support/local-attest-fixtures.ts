@@ -41,6 +41,17 @@ for (const name of Object.keys(process.env)) {
 		delete process.env[name];
 }
 
+const LEGACY_WORKFLOW_SOURCES = new Map([
+	[
+		".github/workflows/hobo-ci.yml",
+		"scripts/test/fixtures/legacy-hobo-fabric.yml",
+	],
+	[
+		".github/workflows/lane-bucket.yml",
+		"scripts/test/fixtures/legacy-lane-bucket.yml",
+	],
+]);
+
 export function releaseBrokenCleanup(scratch: string): void {
 	const info = join(scratch, "objects", "info");
 	const hold = join(info, "hobo-hold");
@@ -324,12 +335,7 @@ export async function signoffFixture(
 		sourcePaths.map((path) => [
 			path,
 			readFileSync(
-				join(
-					sourceRoot,
-					path === ".github/workflows/hobo-ci.yml"
-						? "scripts/test/fixtures/legacy-hobo-fabric.yml"
-						: path,
-				),
+				join(sourceRoot, LEGACY_WORKFLOW_SOURCES.get(path) ?? path),
 				"utf8",
 			),
 		]),

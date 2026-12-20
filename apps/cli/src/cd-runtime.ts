@@ -4,6 +4,12 @@ import {
 	type MachineAgentHost,
 	machineAgentRealizer,
 } from "./cd-machine-agent.js";
+import {
+	bindMachineEnrollment,
+	machineEnrollment,
+	runMachineMember,
+} from "./cd-machine-enrollment.js";
+import { machineOriginPort, startMachineOrigin } from "./cd-machine-origin.js";
 import type { YardDriver, YardEnrollment } from "./cd-production-yard.js";
 import { checkYardCapacity } from "./cd-yard-selection.js";
 
@@ -216,10 +222,14 @@ import {
 
 export { CD_SVID_SIGNING_KEY } from "./cd-svid-issuer.js";
 
-type EnrolledMachine = Readonly<{
-	host: MachineAgentHost;
-	store: ComposedContinuousDelivery["scope"]["artifacts"];
-}>;
+type EnrolledMachine = Readonly<
+	{
+		store: ComposedContinuousDelivery["scope"]["artifacts"];
+	} & (
+		| { host: MachineAgentHost }
+		| { enrollment: NonNullable<Awaited<ReturnType<typeof machineEnrollment>>> }
+	)
+>;
 
 export type CdRuntimeOptions = Readonly<{
 	yardEnrollment?: YardEnrollment;
@@ -336,21 +346,24 @@ export function cdPrincipal(
 	return { kind: "user", id: user };
 }
 
-/** Secret-free credential locators: resolved from the process env for one use, never persisted. */
-export function envCredentials(
+const PER_JOB_TOKEN = "GITHUB_TOKEN";
+
+export function jobTokenCredentials(
 	env: Readonly<Record<string, string | undefined>>,
 ): CredentialResolver {
+	const host = hostCredentials();
 	return {
-		async resolve(ref: string) {
+		async resolve(ref: string, scope: string) {
 			const name = ref.startsWith("env://")
 				? ref.slice("env://".length)
 				: undefined;
-			const value = name ? env[name] : undefined;
-			if (name === undefined || value === undefined || value === "")
+			if (name !== PER_JOB_TOKEN) return host.resolve(ref, scope);
+			const token = env[PER_JOB_TOKEN];
+			if (token === undefined || token === "")
 				throw new Error(
-					`credential ${ref} is not resolvable on this host (use env://<NAME>)`,
+					`credential ${ref} is the per-job GitHub token, which this run does not have`,
 				);
-			return { token: value };
+			return { token };
 		},
 	};
 }
@@ -839,7 +852,7 @@ async function openComposedCdRuntime(
 						applicationFile,
 						async ({ manifest }) =>
 							manifest?.artifacts.some(
-								(a) => a.name === "files/" + BINDLE_DESCRIPTOR,
+								(a) => a.name === `files/${BINDLE_DESCRIPTOR}`,
 							)
 								? (await readApplication(manifest, runtimeArtifacts)).spec
 										.migrationId
@@ -1149,10 +1162,35 @@ async function openComposedCdRuntime(
 								});
 					if (!chosen.ok) return chosen;
 					const realizer = chosen.value;
+					let machine: EnrolledMachine | undefined;
+					if (!config.simulate && onApplication) {
+						if (options.machineAgent)
+							machine = { host: options.machineAgent, store: cd.artifacts };
+						else if (applicationFile && !enrollment) {
+							try {
+								const member = await machineEnrollment(
+									applicationFile,
+									config.tenant,
+									typeof flags.reconciler === "string"
+										? flags.reconciler.trim()
+										: "",
+									agentCamps,
+									catalogCamps,
+									declared.routes,
+								);
+								if (member)
+									machine = { enrollment: member, store: cd.artifacts };
+							} catch {
+								return refusal(
+									"catalog-binding-invalid",
+									"Enrolled machine unavailable.",
+									"Check the private assignment, managed Camp and registered Yard.",
+								);
+							}
+						}
+					}
 					return runAgentProcess({
-						...(!config.simulate && onApplication && options.machineAgent
-							? { machine: { host: options.machineAgent, store: cd.artifacts } }
-							: undefined),
+						...(machine ? { machine } : undefined),
 						flags,
 						cwd: options.cwd,
 						realizer,
@@ -2128,7 +2166,13 @@ export function agentReconciler(
 		credential: input.credential,
 		now: input.now,
 	});
-	return defaultCdFactories.createCampReconciler({
+	const machine = input.machine;
+	const member =
+		machine &&
+		("enrollment" in machine
+			? bindMachineEnrollment(machine.enrollment, transport)
+			: { host: machine.host, transport });
+	const reconciler = defaultCdFactories.createCampReconciler({
 		diagnostics: releaseDiagnostics,
 		store: input.store,
 		tenant: input.tenant,
@@ -2137,10 +2181,11 @@ export function agentReconciler(
 		mode: ReconcilerMode.AGENT,
 		campIds: input.campIds,
 		holderId: `agent:${input.reconcilerId}`,
-		transport,
-		realizer: input.machine
-			? machineAgentRealizer(input.machine.host, transport, input.machine.store)
-			: input.realizer,
+		transport: member?.transport ?? transport,
+		realizer:
+			member && machine
+				? machineAgentRealizer(member.host, transport, machine.store)
+				: input.realizer,
 		drift: createDriftPolicy(),
 		telemetry: input.telemetryEndpoint
 			? defaultCdFactories.createTelemetrySink({
@@ -2148,6 +2193,12 @@ export function agentReconciler(
 					endpoint: input.telemetryEndpoint,
 				})
 			: DISABLED_TELEMETRY,
+	});
+	if (!machine || !("enrollment" in machine)) return reconciler;
+	return Object.freeze({
+		...reconciler,
+		run: (signal: AbortSignal) =>
+			runMachineMember(reconciler, machine.enrollment, input.now, signal),
 	});
 }
 
@@ -2315,6 +2366,21 @@ async function runAgentProcess(
 			"agent run needs --feed https://…/v1/cd/, --reconciler, --key-file, --svid-file and --camp",
 			"hobo deploy agent run --feed <https://station/v1/cd/> --reconciler <id> --key-file <private.jwk.json> --svid-file <svid> --camp <a,b>",
 		);
+	const member =
+		input.machine && "enrollment" in input.machine
+			? input.machine.enrollment
+			: undefined;
+	let port: number | undefined;
+	try {
+		port = machineOriginPort(input.env);
+		if (port && !member) throw new Error("Missing enrolled machine.");
+	} catch {
+		return refusal(
+			"catalog-binding-invalid",
+			"Static origin unavailable.",
+			"Set HOBO_CD_MACHINE_ORIGIN_PORT to a port from 1 to 65535 only on an enrolled static member.",
+		);
+	}
 	const { readFile } = await import("node:fs/promises");
 	const { resolve } = await import("node:path");
 	const parsedKey: unknown = JSON.parse(
@@ -2355,11 +2421,29 @@ async function runAgentProcess(
 	const stop = () => abort.abort();
 	process.once("SIGINT", stop);
 	process.once("SIGTERM", stop);
+	let origin: Awaited<ReturnType<typeof startMachineOrigin>> | undefined;
 	try {
+		if (member && port) {
+			try {
+				origin = await startMachineOrigin(
+					member,
+					port,
+					abort.signal,
+					input.now,
+				);
+			} catch {
+				return refusal(
+					"catalog-binding-invalid",
+					"Unable to start the enrolled machine origin.",
+					"Check that the loopback port is available.",
+				);
+			}
+		}
 		await reconciler.run(abort.signal);
 	} finally {
 		process.removeListener("SIGINT", stop);
 		process.removeListener("SIGTERM", stop);
+		await origin?.close();
 	}
 	return {
 		ok: true,

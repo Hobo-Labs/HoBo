@@ -97,14 +97,47 @@ export function checkPrScope(
 				: undefined;
 		const changed = new Set(paths);
 		const exists = (path: string) => tracked.has(path) || changed.has(path);
-		const packages = new Map<string, number>();
+		const packages = new Map<string, string[]>();
 		for (const path of paths) {
 			const dir =
 				packageDirFor(path, { globs, exists }) ??
 				(previous && packageDirFor(path, { globs: previous, exists }));
-			if (dir) packages.set(dir, (packages.get(dir) ?? 0) + 1);
+			if (dir) packages.set(dir, [...(packages.get(dir) ?? []), path]);
 		}
 		return packages;
+	}
+	function conflicted(first: string, second: string) {
+		const result = spawnSync(
+			"git",
+			[
+				"merge-tree",
+				"--write-tree",
+				"--name-only",
+				"--no-messages",
+				"--end-of-options",
+				first,
+				second,
+			],
+			{ cwd, encoding: "utf8", maxBuffer: GIT_OUTPUT_MAX_BUFFER },
+		);
+		if (result.status !== 0 && result.status !== 1)
+			throw new Error(`git merge-tree failed: ${result.stderr}`);
+		return result.stdout.split("\n").slice(1).filter(Boolean);
+	}
+	function splitConflicts(
+		paths: readonly string[],
+		ours: string,
+		theirs: string,
+	) {
+		const dirs = new Set(packagesOf(ours, conflicted(ours, theirs)).keys());
+		const layers: Layer[] = [];
+		const rest = new Set(paths);
+		for (const [dir, group] of packagesOf(ours, paths)) {
+			if (!dirs.has(dir)) continue;
+			layers.push({ tip: theirs, from: ours, paths: new Set(group) });
+			for (const path of group) rest.delete(path);
+		}
+		return [layers, [...rest]] as const;
 	}
 	function isAncestor(commit: string, refs: readonly string[]) {
 		return refs.some(
@@ -174,6 +207,11 @@ export function checkPrScope(
 			.filter(Boolean);
 	}
 	type Layer = { tip: string; from: string; paths: Set<string> };
+	function landedOnBase(commit: string) {
+		if (base === undefined) return false;
+		const [mark] = git("cherry", base, commit, `${commit}^`).split(" ");
+		return mark === "-";
+	}
 	function foldedLayers(tip: string, floor: readonly string[]): Layer[] {
 		const layers: Layer[] = [];
 		const own = { tip, from: floor[0] ?? tip, paths: new Set<string>() };
@@ -191,15 +229,32 @@ export function checkPrScope(
 			.filter(Boolean);
 		const lower: string[] = [];
 		let folded = false;
-		for (const line of history) {
+		const holdsFold = (lines: readonly string[]) =>
+			lines.some((line) => {
+				const [, first = "", ...others] = line.split(" ");
+				return others.some(
+					(other) =>
+						!isAncestor(other, [...floor, first]) && isAncestor(first, [other]),
+				);
+			});
+		for (const [index, line] of history.entries()) {
 			const [commit = "", first = "", ...others] = line.split(" ");
 			if (lower.length && isAncestor(commit, lower)) break;
-			const paths = commitPaths(commit, [first, ...others]);
+			if (!others.length && landedOnBase(commit)) continue;
+			const [incoming] = others;
+			const [resolved, paths] =
+				incoming && others.length === 1
+					? splitConflicts(
+							commitPaths(commit, [first, incoming]),
+							first,
+							incoming,
+						)
+					: [[], commitPaths(commit, [first, ...others])];
+			layers.push(...resolved);
 			if (!others.length && isSquashedLayer(commit)) {
 				layers.push({ tip: commit, from: first, paths: new Set(paths) });
 				continue;
 			}
-			const [incoming] = others;
 			if (incoming && isAncestor(incoming, floor.slice(0, 1))) {
 				const [shared, rest] = splitShared(paths, first, incoming);
 				if (shared.size)
@@ -217,7 +272,8 @@ export function checkPrScope(
 				} else if (
 					!folded &&
 					floor.length > 1 &&
-					!isAncestor(other, floor.slice(0, 1))
+					!isAncestor(other, floor.slice(0, 1)) &&
+					!holdsFold(history.slice(index + 1))
 				) {
 					own.paths = new Set(namesBetween(other, tip));
 					return counted ? layers : [...layers, ...foldedLayers(other, floor)];
@@ -229,7 +285,14 @@ export function checkPrScope(
 		}
 		return layers;
 	}
-	for (const { scope, from, paths } of diffs) {
+	const [incoming, ...more] = parents;
+	const [resolved, unresolved] =
+		incoming && !more.length
+			? splitConflicts(resolution, "HEAD", incoming)
+			: [[], resolution];
+	for (const diff of diffs) {
+		const { scope, from } = diff;
+		const paths = scope === "Staged" ? unresolved : diff.paths;
 		if (paths.length < 2) continue;
 		const packages = packagesOf(from, paths);
 		if (packages.size > 1 && scope === "PR" && base !== undefined) {
@@ -237,17 +300,21 @@ export function checkPrScope(
 			for (const parent of parents)
 				if (!isAncestor(parent, [base, "HEAD"]))
 					layers.push(...foldedLayers(parent, [base, "HEAD"]));
-			const [incoming, ...more] = parents;
+			layers.push(...resolved);
 			if (incoming && !more.length && isAncestor(incoming, [base])) {
-				const [shared, rest] = splitShared(resolution, "HEAD", incoming);
+				const [shared, rest] = splitShared(unresolved, "HEAD", incoming);
 				if (shared.size)
 					layers.push({ tip: incoming, from: "HEAD", paths: shared });
 				for (const path of rest) layers[0]?.paths.add(path);
-			} else for (const path of resolution) layers[0]?.paths.add(path);
+			} else for (const path of unresolved) layers[0]?.paths.add(path);
+			const changedByPr = new Set(diff.paths);
 			const mixed = layers
 				.map((layer) => ({
 					tip: layer.tip,
-					packages: packagesOf(from, [...layer.paths]),
+					packages: packagesOf(
+						from,
+						[...layer.paths].filter((path) => changedByPr.has(path)),
+					),
 				}))
 				.find((layer) => layer.packages.size > 1);
 			if (layers.length > 1 && !mixed) continue;
@@ -255,7 +322,7 @@ export function checkPrScope(
 				return [
 					`Folded layer ${mixed.tip.slice(0, 12)} changes span ${mixed.packages.size} workspace packages.`,
 					...[...mixed.packages].map(
-						([dir, count]) =>
+						([dir, { length: count }]) =>
 							`  ${dir} (${count} changed path${count === 1 ? "" : "s"})`,
 					),
 					"Each folded layer of a stack must change at most one workspace package.",
@@ -265,7 +332,7 @@ export function checkPrScope(
 			return [
 				`${scope} changes span ${packages.size} workspace packages.`,
 				...[...packages].map(
-					([dir, count]) =>
+					([dir, { length: count }]) =>
 						`  ${dir} (${count} changed path${count === 1 ? "" : "s"})`,
 				),
 				"Split the work into small PRs by package. For vertical features use gh stack, dependencies first. Separate commits in one PR still count together.",

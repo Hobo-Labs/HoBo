@@ -1,9 +1,10 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-
 import { camp } from "@hobo/camps";
 import { configureYard } from "@hobo/iac-alchemy/yard";
+import { configService as relayConfigImplementation } from "@hobo/relay/deploy/connections";
+import { repoPath } from "@hobo/repo-root";
 import { Yard as VercelYard } from "@hobo/yard-vercel";
 import {
 	YardBindingError,
@@ -12,7 +13,6 @@ import {
 } from "@hobo/yards";
 import { yard as yardCatalog } from "@hobo/yards/catalog";
 import { describe, expect, it } from "vitest";
-import { configService as relayConfigImplementation } from "../../relay/deploy/connections.js";
 
 import {
 	loadRelayJoinedYards,
@@ -329,13 +329,11 @@ describe("resolveRelayPlacement", () => {
 describe("loadRelayYard", () => {
 	it("loads the relay's own Yard from apps/relay/deploy/yard.ts", async () => {
 		const loaded = await loadRelayYard(
-			fileURLToPath(new URL("../../../apps/relay/", import.meta.url)),
+			repoPath(import.meta.url, "apps/relay/"),
 		);
 		expect(loaded?.name).toBe("hobo-ci-relay");
 		expect(loaded?.providerId).toBe("vercel");
-		const relayDir = fileURLToPath(
-			new URL("../../../apps/relay/", import.meta.url),
-		);
+		const relayDir = repoPath(import.meta.url, "apps/relay/");
 		const joined =
 			loaded === undefined ? [] : await loadRelayJoinedYards(relayDir, loaded);
 		// Infisical, Aiven and self-hosted Valkey each have a Yard of their own.

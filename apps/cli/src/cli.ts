@@ -85,6 +85,8 @@ import {
 } from "./compose.js";
 import { createConnectionCommand } from "./connection-command.js";
 import { createDeployCommand } from "./deploy-command.js";
+import type { DeploymentRecords } from "./deployment-records.js";
+import { openDeploymentRecords } from "./deployment-records-adapter.js";
 import { createDerivativeCommand } from "./derivative-command.js";
 import { createDoctorCommand } from "./doctor-command.js";
 import { createDriftCommand } from "./drift-command.js";
@@ -147,7 +149,7 @@ export interface ComposedHoboCliOptions {
 	readonly ownerChannel?: OwnerChannel;
 	readonly ownerSession?: Pick<
 		OwnerStoreSessions,
-		"credentials" | "status" | "entries" | "agentVault"
+		"credentials" | "status" | "entries" | "agentVault" | "reuseCdStore"
 	>;
 	readonly relaySessions?: RelayOwnerSessions;
 	readonly doctorHost?: import("./doctor-assistance.js").DoctorHost;
@@ -265,7 +267,11 @@ export function ownerPreparation(
 
 export function createComposedHoboCli(
 	options: ComposedHoboCliOptions = {},
-): HoboCli & Readonly<{ delegatedCd?: ReturnType<typeof createCdAgentHost> }> {
+): HoboCli &
+	Readonly<{
+		delegatedCd?: ReturnType<typeof createCdAgentHost>;
+		deploymentRecords: DeploymentRecords;
+	}> {
 	const baseRuntime = options.yardRuntime ?? createDefaultYardRuntime();
 	const runtime: YardRuntime = options.hosting
 		? {
@@ -276,6 +282,7 @@ export function createComposedHoboCli(
 				hostingExecution: options.hosting.supervisor.execution,
 			}
 		: baseRuntime;
+	const deploymentRecords = openDeploymentRecords({ store: runtime.store });
 	const explicitFixture =
 		options.yardRuntime !== undefined && options.requireRealExecution !== true;
 	const deployEnv = deployEnvironment();
@@ -493,8 +500,28 @@ export function createComposedHoboCli(
 					runtime.deployment.kind === "cd" || runtime.hostingExecution
 						? cdUnavailableResult("up")
 						: undefined,
-				prepare: (input) => {
-					const cdOwner = familyOwner("cd", input.run.context.cwd);
+				prepare: async (input) => {
+					const cwd = input.run.context.cwd;
+					const shared = await ownerSession?.reuseCdStore?.(cwd);
+					if (shared && shared.status !== "established") {
+						return {
+							kind: "refused",
+							result: {
+								ok: false,
+								status: "needs-connection",
+								code:
+									shared.status === "sign-in-needed"
+										? shared.code
+										: "HOBO_CD_STORE_CHOICE",
+								message: "The connected owner store is unavailable for CD.",
+								remediation: [
+									"Check the connected store or select a separate CD store with choose_secret_store.",
+								],
+								data: { command: "cd", connection: "vercel" },
+							},
+						};
+					}
+					const cdOwner = familyOwner("cd", cwd);
 					return prepareVercelConnection(input, {
 						journalProvisioners: defaultJournalProvisioners(),
 						runCommand: machineRunner(),
@@ -648,8 +675,8 @@ export function createComposedHoboCli(
 					? { controlMounts: options.controlMounts }
 					: undefined,
 			),
-			inspect: createInspectCommand({ runtime }),
-			drift: createDriftCommand({ runtime }),
+			inspect: createInspectCommand({ records: deploymentRecords }),
+			drift: createDriftCommand({ runtime, records: deploymentRecords }),
 			attest: createAttestCommand({ runtime }),
 			claim: createClaimCommand({
 				runtime,
@@ -680,6 +707,7 @@ export function createComposedHoboCli(
 		...options.regionJurisdictions,
 	});
 	return {
+		deploymentRecords,
 		...(options.delegatedCd
 			? { delegatedCd: createCdAgentHost(options.delegatedCd) }
 			: undefined),

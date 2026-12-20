@@ -462,10 +462,6 @@ completes, so asynchronous handlers must respond to their abort signal.
 Unscripted steps succeed with empty output; an unscripted artifact is missing.
 Tests that alter a parsed policy or relay message change a typed protobuf
 clone or a null-prototype copy, never a spread of `JSON.parse` output.
-Tests, the Vitest configs and `scripts/runner-routing-docs.ts` reach files
-outside this package (the GitHub Actions provider rules fixtures, the site's
-reference pages, the relay's `vercel.json`, the shared Vitest setup) through
-`@hobo/repo-root`, by their path from the repository root.
 
 The scripted backend executes no commands and contacts no provider. Its
 results, artifact bytes, allocation behavior and usage observations are test
@@ -740,7 +736,11 @@ group and waits for runnable members to exit. It refuses to confirm shutdown if
 that cannot be established within the deadline; on Linux, unreaped zombies do
 not count as runnable processes. The Linux check reads at most 32 kernel process
 records before yielding to the event loop. A process disappearing during the
-scan is harmless. Other read failures prevent shutdown confirmation.
+scan is harmless. Other read failures prevent shutdown confirmation. The check
+refuses a group id below 2, because kill(2) reads 0 as the caller's own process
+group and -1 as every process it may signal. The group id is a branded
+`GroupLeaderPid` that only `parseGroupLeaderPid` produces from the spawned
+command's pid.
 
 ## Runner routing
 
@@ -1121,7 +1121,7 @@ yet, and no relay writes the provider-health file today. The wiring, in
 
 ## Fleet store decisions
 
-SQLite and PostgreSQL apply the same admission, assignment, claim and settlement rules from `src/fleet/fleet-decisions.ts`. Each store owns the transaction, read order, clock, fences and writes. The fleet store conformance suite exercises those boundaries on both engines when Testcontainers is enabled.
+SQLite and PostgreSQL apply the same admission, assignment, claim and settlement rules from `src/fleet/fleet-decisions.ts`. Each store owns the transaction, read order, clock, fences and writes. The fleet store conformance suite exercises those boundaries on both engines when Testcontainers is enabled. It starts PostgreSQL from `postgres@sha256:…`, the `postgres:17-alpine` index digest without its tag: Testcontainers splits a `name:tag@sha256:…` reference at `@` and pulls the digest as a tag, which fails with `No such image`.
 
 ### Allocation consistency
 
@@ -1160,3 +1160,7 @@ claims and retry admission. The model assumes a partition of previous outcomes,
 atomic control-record claims, distinct keys and verified run identities.
 The scheduler tests exercise real failed, active, uncertain and successful
 leases through the SQLite store.
+
+## Shared test fixtures
+
+The routing test and the budget-routing consumer contract import `foldBudgetSignals` from `@hobo/economics-broker`, a declared dependency, so turbo builds it first and impact selection sees the edge.

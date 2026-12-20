@@ -20,8 +20,10 @@ import {
 import type { OperationRef } from "../../reconcile/release-operations.js";
 import { createInProcessTransport } from "../../reconcile/transport.js";
 import {
+	AppliedYardLeaseHeld,
 	createReleaseController,
 	type ReleaseControllerPorts,
+	readReleaseRollout,
 } from "../../rollout/release-controller.js";
 import type {
 	ReleaseActionIntent,
@@ -227,7 +229,7 @@ export function createReviewedDelivery<
 			};
 		},
 		async lease(step, ctx) {
-			await running(step, ctx);
+			const node = await running(step, ctx);
 			const t = active.get(ctx);
 			const { campId } = step.target;
 			const reconcilerId = "cd-release-controller";
@@ -244,7 +246,15 @@ export function createReviewedDelivery<
 				holderId,
 				ttlMs: 60000,
 			});
-			if (!claimed.ok) return unavailable();
+			if (!claimed.ok) {
+				if (
+					node.yard &&
+					node.applied &&
+					claimed.reasons[0]?.code === "lease-held"
+				)
+					throw new AppliedYardLeaseHeld();
+				return unavailable();
+			}
 			t.leases.set(campId, claimed.value);
 			return claimed.value;
 		},
@@ -303,7 +313,10 @@ export function createReviewedDelivery<
 			return r;
 		}
 
-		async function admission(command: ReleaseActionIntent, ctx: CdContext) {
+		async function reviewedCommand(
+			command: ReleaseActionIntent,
+			ctx: CdContext,
+		) {
 			if (
 				(command.request.verb !== "execute" &&
 					command.request.verb !== "recover") ||
@@ -320,13 +333,105 @@ export function createReviewedDelivery<
 				!(await gate?.admitted(command, ctx))
 			)
 				return deny("APPROVAL_REQUIRED");
+			return { ok: true as const, r, action: command.request.verb };
+		}
+		const authorizeContent: DeliveryActions["authorizeContent"] = async (
+			command,
+			scope,
+			ctx,
+		) => {
+			if (
+				!yard ||
+				scope.tenant !== tenant ||
+				scope.releaseId !== command.request.subjectId ||
+				ctx.principal.kind !== "user" ||
+				ctx.principal.delegatedBy ||
+				ctx.signal?.aborted
+			)
+				return;
+			try {
+				const review = await reviewedCommand(command, ctx);
+				if (!review.ok) return;
+				const { r, action } = review;
+				const { plan } = r;
+				const assignments = r.nodes.filter(
+					(node) => node.yard?.campId === scope.campId,
+				);
+				const [node] = assignments;
+				if (
+					command.operationId !== r.operationId ||
+					assignments.length !== 1 ||
+					!node?.yard ||
+					node.yard.freightId !== scope.freightId ||
+					node.applied?.setId !== scope.setId ||
+					node.step.target.provider !== "yard" ||
+					dispatchAction(node.step) !== action ||
+					!node.input.windowOpen ||
+					!node.input.rollbackHeld ||
+					!(await gate?.admitted(scoped(command, node), ctx))
+				)
+					return;
+				const { step, operationId } = node;
+				const generation = createPlanGeneration(
+					instance.store,
+					tenant,
+					plan.app,
+				);
+				const rollout = await readReleaseRollout(instance.store, plan);
+				if (
+					rollout.paused ||
+					rollout.progress.get(step.stepId)?.status !== "PENDING" ||
+					step.dependencyIds.some(
+						(id) => rollout.progress.get(id)?.status !== "READY",
+					) ||
+					r.nodes.some(
+						(n) =>
+							n.policy.required &&
+							rollout.progress.get(n.step.stepId)?.status === "HEALTH_BREACH",
+					) ||
+					!(await generation.accepted(plan))
+				)
+					return;
+				const decision = await authority().authorize(
+					{ ...node.reference, action },
+					ctx,
+				);
+				if (!decision.allowed || decision.reason !== "AUTHORIZED") return;
+				const latest = select(same(await current(ctx), plan), step.stepId);
+				if (
+					latest.applied?.setId !== scope.setId ||
+					latest.yard?.freightId !== scope.freightId ||
+					!latest.input.windowOpen ||
+					!latest.input.rollbackHeld ||
+					!priced(latest, ctx) ||
+					!(await gate?.admitted(scoped(command, latest), ctx)) ||
+					!(await generation.accepted(plan)) ||
+					(await readReleaseRollout(instance.store, plan)).version !==
+						rollout.version ||
+					ctx.signal?.aborted
+				)
+					return;
+				return {
+					decision,
+					planDigest: plan.planDigest,
+					expiresAt: plan.expiresAt,
+					memberKey: step.memberKey,
+					targetId: step.targetId,
+					operationId,
+				};
+			} catch {
+				return;
+			}
+		};
+		async function admission(command: ReleaseActionIntent, ctx: CdContext) {
+			const review = await reviewedCommand(command, ctx);
+			if (!review.ok) return review;
+			const { r, action } = review;
+			const { plan } = r;
 			const policy = authority();
 			const decisions: Digest[] = [];
 			for (const node of r.nodes) {
-				const auth = await policy.authorize(
-					{ ...node.reference, action: command.request.verb },
-					ctx,
-				);
+				const auth = await policy.authorize({ ...node.reference, action }, ctx);
 				if (!auth.allowed) return deny(auth.reason);
 				decisions.push(auth.decisionId);
 			}
@@ -515,6 +620,7 @@ export function createReviewedDelivery<
 				}
 			: undefined;
 		return {
+			authorizeContent,
 			...(proposals ? { proposals } : undefined),
 			async current(request, ctx) {
 				const result = await subject(ctx).catch(() => undefined);

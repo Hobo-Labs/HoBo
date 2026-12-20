@@ -1,20 +1,18 @@
 import { fileURLToPath } from "node:url";
+import { bindle, CATALOG, sessionReplay } from "@hobo/bindles";
 import {
 	type AlchemyBindleMapping,
 	describeAlchemyPrimitiveSupport,
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
 import { alchemySourceFor } from "@hobo/iac-alchemy/adapter-support";
+import { testStack } from "@hobo/testing-conformance/cloud";
 import { AlchemyContext } from "alchemy/AlchemyContext";
 import * as Output from "alchemy/Output";
 import { StackContext } from "alchemy/StackContext";
 import { Stage } from "alchemy/Stage";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
-import { CATALOG_ROWS } from "../../../../core/bindles/src/types.js";
-import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import {
 	awsKmsCryptographyMappers,
 	withAwsKmsCryptography,
@@ -167,7 +165,7 @@ describe("AWS Alchemy HTTP application mapping", () => {
 		const mappers = awsHttpBindleMappers(
 			httpFixture(source, fileURLToPath(import.meta.url)),
 		);
-		const support = describeAlchemyPrimitiveSupport(CATALOG_ROWS, mappers).find(
+		const support = describeAlchemyPrimitiveSupport(CATALOG, mappers).find(
 			(entry) => entry.kind === "ui",
 		);
 		expect(support).toMatchObject({
@@ -327,7 +325,7 @@ describe("AWS Alchemy HTTP application mapping", () => {
 			awsDynamoDurableTopicBusMappers(["orders", "dead"]),
 		);
 		expect(
-			describeAlchemyPrimitiveSupport(CATALOG_ROWS, mappers).find(
+			describeAlchemyPrimitiveSupport(CATALOG, mappers).find(
 				(entry) => entry.kind === "topic",
 			),
 		).toMatchObject({
@@ -596,10 +594,9 @@ it("maps an HTTP document dependency to a DynamoDB table and Lambda WebFunction"
 			unknown
 		>(),
 	);
-	const dataSupport = describeAlchemyPrimitiveSupport(
-		CATALOG_ROWS,
-		mappers,
-	).find((entry) => entry.kind === "data");
+	const dataSupport = describeAlchemyPrimitiveSupport(CATALOG, mappers).find(
+		(entry) => entry.kind === "data",
+	);
 	expect(dataSupport).toMatchObject({
 		status: "partial",
 		resourceTypes: ["AWS.DynamoDB.Table"],

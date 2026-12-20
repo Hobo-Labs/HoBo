@@ -1,6 +1,7 @@
 import { clone, create } from "@bufbuild/protobuf";
 import type { EventPosition } from "@hobo/core";
 import { collectUnique } from "@hobo/core/collect-unique";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	containsProviderCredential,
 	EMBEDDED_ACCESS_CREDENTIAL,
@@ -408,7 +409,10 @@ export function createReleaseLedger(deps: Dependencies): ReleaseLedger {
 									selectionKind: selection.kind,
 									...(Number.isSafeInteger(intakeStartedAt) &&
 									intakeStartedAt >= 0 &&
-									intakeStartedAt <= deps.now()
+									compareInstants(
+										instant(intakeStartedAt),
+										instant(deps.now()),
+									) <= 0
 										? { intakeStartedAt }
 										: undefined),
 									selectionRef: selection.ref,

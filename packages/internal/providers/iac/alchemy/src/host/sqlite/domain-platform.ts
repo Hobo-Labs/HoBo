@@ -36,6 +36,7 @@ import {
 	type ViewStore,
 } from "@alchemy.run/domain/Platform";
 import { VaultError } from "@alchemy.run/domain/VaultError";
+import { compareSequences, sequence } from "@hobo/core/order";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -53,6 +54,7 @@ import {
 	type DomainOutbox,
 	DomainPersistenceError,
 	type DomainScheduleStore,
+	deliverKeepingStaged,
 	initSqliteDomainDurableTables,
 	type PersistedScheduleRecord,
 	type SqliteWorkflowHost,
@@ -498,9 +500,9 @@ export function createSqliteDomainPlatform(
 						while (pendingDeliveries.length > 0) {
 							const next = pendingDeliveries.shift();
 							if (next === undefined) break;
-							yield* next.deliver(next.delivery).pipe(
-								Effect.tap(() =>
-									next.outboxId !== undefined
+							yield* deliverKeepingStaged(next.deliver, next.delivery).pipe(
+								Effect.flatMap((delivered) =>
+									delivered && next.outboxId !== undefined
 										? outbox.dropStaged(modelName, [next.outboxId])
 										: Effect.void,
 								),
@@ -948,7 +950,11 @@ export function createSqliteDomainPlatform(
 												return SubscriptionRef.changes(ref).pipe(
 													Stream.flatMap(() => {
 														const fresh = readEvents(instanceId).filter(
-															(entry) => entry.envelope.seq > last,
+															(entry) =>
+																compareSequences(
+																	sequence(entry.envelope.seq),
+																	sequence(last),
+																) > 0,
 														);
 														const lastFresh = fresh[fresh.length - 1];
 														if (lastFresh !== undefined) {
@@ -1114,7 +1120,11 @@ export function createSqliteDomainPlatform(
 												return SubscriptionRef.changes(ref).pipe(
 													Stream.flatMap(() => {
 														const fresh = readEntries(key).filter(
-															(entry) => entry.seq > last,
+															(entry) =>
+																compareSequences(
+																	sequence(entry.seq),
+																	sequence(last),
+																) > 0,
 														);
 														const lastFresh = fresh[fresh.length - 1];
 														if (lastFresh !== undefined) last = lastFresh.seq;
@@ -1316,7 +1326,11 @@ export function createSqliteDomainPlatform(
 												return SubscriptionRef.changes(ref).pipe(
 													Stream.flatMap(() => {
 														const fresh = readEntries(key).filter(
-															(entry) => entry.seq > last,
+															(entry) =>
+																compareSequences(
+																	sequence(entry.seq),
+																	sequence(last),
+																) > 0,
 														);
 														const lastFresh = fresh[fresh.length - 1];
 														if (lastFresh !== undefined) last = lastFresh.seq;

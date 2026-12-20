@@ -111,7 +111,10 @@ export async function createAppRemotely(options: {
 			kind: "refused",
 			code: "HOBO_CI_APP_FAILED",
 			message: chosen.step.message,
-			remediation: [...chosen.step.remediation, "Run again."],
+			remediation: [
+				...chosen.step.remediation,
+				"Verify the selected store and existing App before retrying setup.",
+			],
 		};
 	const started = await flow.onAction("connect.start", {}, chosen.step);
 	const directive = started.directive;
@@ -166,7 +169,6 @@ export async function createAppRemotely(options: {
 		return { kind: "created" };
 	}
 	if (callback.step.kind === "failed") {
-		// The code is spent or was never this run's: the next run starts afresh.
 		await forget();
 		return {
 			kind: "refused",
@@ -174,7 +176,7 @@ export async function createAppRemotely(options: {
 			message: callback.step.message,
 			remediation: [
 				...callback.step.remediation,
-				"Run again: HoBo gives you a new link.",
+				"Check the existing GitHub App and saved credentials before starting another registration.",
 			],
 		};
 	}

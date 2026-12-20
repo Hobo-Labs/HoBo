@@ -33,7 +33,10 @@
 	},
 	"devDependencies": {
 		"@hobo/bindles": "workspace:*",
-		"@hobo/repo-root": "workspace:*"
+		"@hobo/repo-root": "workspace:*",
+		"@hobo/testing-conformance": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/testing-core": "workspace:*"
 	},
 	"description": "HoBo Convex deploy-target CloudProvider: reactive TypeScript BaaS (Cloud or self-host) behind agnostic ports with honest-partial capability verdicts, typed impedance limits, SDK defineResource adapters, and credential-gated deploy/apply (ADR-0144). Anonymous Temporary self-host of official Convex OCI/binary is fail-closed under zero project API keys (rejection matrix in provisionConvexBackendAnonymous)."
 }

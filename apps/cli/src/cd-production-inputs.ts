@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { create } from "@bufbuild/protobuf";
 import {
 	ArtifactKind,
@@ -39,6 +40,10 @@ import type {
 } from "./cd-release-sources.js";
 import type { CdRuntime, CdRuntimeOptions } from "./cd-runtime.js";
 import { registryBinding, sourceOrigins } from "./cd-source-registry.js";
+import {
+	enrollVercelSource,
+	type StagedSourceAccess,
+} from "./cd-source-vercel.js";
 import { isJsonObject, isJsonString } from "./json.js";
 
 type CandidatePin = Readonly<{ candidateId: Digest; releaseId: string }>;
@@ -241,6 +246,7 @@ export async function openProductionInputs(
 	home: string,
 	credentials?: CredentialResolver,
 	transport?: RegistrySourceTransport,
+	stagedAccess?: StagedSourceAccess,
 ): Promise<ProductionInputs | undefined> {
 	const path = resolve(home, "cd", "release-inputs.json");
 	let bytes: Buffer;
@@ -269,14 +275,10 @@ export async function openProductionInputs(
 		config;
 	const trustedRoot = parseBudgetPolicyDocumentJson(config.trustedRootJson);
 	if (!isJsonObject(trustedRoot)) invalid();
-	const candidates = config.candidates?.map((item) => enroll(item, authority));
-	if (
-		!candidates?.length ||
-		new Set(candidates.map((item) => item.source)).size !== candidates.length ||
-		new Set(candidates.map((item) => item.pin.releaseId)).size !==
-			candidates.length
-	)
-		invalid();
+	const staged = new AsyncLocalStorage<{
+		candidate: ReturnType<typeof enrollVercelSource>;
+		ctx: CdContext;
+	}>();
 	const active = new AsyncLocalStorage<{
 		candidate: Candidate;
 		runtime: CdRuntime;
@@ -292,9 +294,28 @@ export async function openProductionInputs(
 			() => false,
 		)) &&
 		!ctx.signal?.aborted;
+	const enrolled = config.candidates.map((item) =>
+		"outputs" in item
+			? enroll(item, authority)
+			: enrollVercelSource(
+					item,
+					tenant,
+					authority,
+					valid,
+					credentials,
+					stagedAccess,
+				),
+	);
+	if (
+		!enrolled.length ||
+		new Set(enrolled.map((item) => item.source)).size !== enrolled.length ||
+		new Set(enrolled.map((item) => item.pin.releaseId)).size !== enrolled.length
+	)
+		invalid();
+	const candidates = enrolled.filter((item) => "members" in item);
 	const pick = async (app: string, source: string, ctx: CdContext) =>
 		(await valid(ctx))
-			? candidates.find((item) => item.app === app && item.source === source)
+			? enrolled.find((item) => item.app === app && item.source === source)
 			: undefined;
 	const https = candidates.flatMap((item) =>
 		item.members.flatMap(({ output }) =>
@@ -580,6 +601,14 @@ export async function openProductionInputs(
 			);
 		},
 		async verifyReleaseSelection(value, ctx) {
+			if (value.selection.kind === "review") {
+				const approval = staged.getStore();
+				return (
+					approval?.ctx === ctx &&
+					isDeepStrictEqual(value, approval.candidate.selection) &&
+					approval.candidate.inspect(ctx, "adopt")
+				);
+			}
 			const scope = active.getStore();
 			if (!scope || !(await valid(ctx)) || value.selection.kind !== "manifest")
 				return false;
@@ -711,7 +740,14 @@ export async function openProductionInputs(
 			trustPolicy: { sigstore: { trustedRoot, issuers: [issuer] } },
 		},
 		async inspect(app, source, ctx) {
-			return (await pick(app, source, ctx))?.pin;
+			const candidate = await pick(app, source, ctx);
+			if (
+				candidate &&
+				"inspect" in candidate &&
+				!(await candidate.inspect(ctx, "inspect-source"))
+			)
+				return;
+			return candidate?.pin;
 		},
 		async adopt(runtime, app, source, candidateId, ctx) {
 			const candidate = await pick(app, source, ctx);
@@ -723,9 +759,14 @@ export async function openProductionInputs(
 				!adopt
 			)
 				return deny();
-			const result = await active.run({ candidate, runtime, ctx }, () =>
-				adopt(candidate.delivery, ctx),
-			);
+			const result =
+				"selection" in candidate
+					? await staged.run({ candidate, ctx }, () =>
+							runtime.cd.releases.record(candidate.selection, ctx),
+						)
+					: await active.run({ candidate, runtime, ctx }, () =>
+							adopt(candidate.delivery, ctx),
+						);
 			if (!result.ok) return result;
 			if (
 				!result.value.release ||

@@ -6,6 +6,8 @@ Configure Cloudflare as a HoBo deployment target. Import `Yard`, supply its Work
 
 [Configured Cloudflare Yard](../../../../../examples/try-site/checkout/cloudflare-yard.ts)
 
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Alchemy Cloudflare mappings and Worker runtime
 
 This package owns the Cloudflare Alchemy mappers and Worker runtime that HoBo Yards use. `@hobo/yard-cloudflare/mappers` provides `cloudflareBindleMappers`; `@hobo/yard-cloudflare/runtime`, `/kv` and `/r2` provide the Worker runtime and the opt-in storage adapters.
@@ -293,3 +295,15 @@ The sharded pricing CI lane runs the D1 queue, document, topic partition, schedu
 The container emulator test uses a test-only Durable Object host to start the mapped image and route its mapped private ports through workerd. It requires Docker and a host kernel supporting the Cloudflare proxy container's network rules; this fixture does not implement production application binding.
 
 The bounded `ContainerPorts` model checks that a mapping preserves two named endpoints and rejects empty, public, or duplicate port selections; it is an abstraction, not a proof of Cloudflare or the implementation.
+
+Its tests import shared fixtures through package exports
+(`@hobo/testing-conformance/cloud`, `@hobo/economics-pricing/testing`), never
+through `../` paths into another package.
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Shared test fixtures
+
+`test/route-fixture.ts` and the `test/alchemy-home.setup.ts` setup file re-export `routeFixture`, `testOperation`, `testStateOwnership` and `isolateAlchemyHome` from `@hobo/iac-alchemy/test-harness`, a declared dependency, so turbo builds it first and impact selection sees the edge.
+
+The support-report test reads the Bindle catalog as `CATALOG` from `@hobo/bindles`.

@@ -1,7 +1,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { uniqueEntries } from "../lib/input-schemas.mts";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+	checkInputText,
+	inputOrDefault,
+	readEnvironment,
+	uniqueEntries,
+} from "../lib/input-schemas.mts";
 
 import { isArray, isString, type Json } from "../lib/pins-json.ts";
 import {
@@ -207,6 +212,54 @@ export function validationGroups(planned: readonly string[]): string[][] {
 	return groups;
 }
 
+function laneId(run: string): string {
+	return run.split(":")[0] ?? run;
+}
+
+let dockerLanes: ReadonlySet<string> | undefined;
+
+export function dockerRuns(planned: readonly string[]): string[] {
+	dockerLanes ??= new Set(
+		loadLanes(fileURLToPath(new URL("./lanes", import.meta.url)))
+			.filter((lane) => lane.needs.docker)
+			.map((lane) => lane.id),
+	);
+	const docker = dockerLanes;
+	return planned.filter((run) => docker.has(laneId(run)));
+}
+
+export function withoutDocker(planned: readonly string[]): string[] {
+	const docker = new Set(dockerRuns(planned));
+	return planned.filter((run) => !docker.has(run));
+}
+
+function sameRuns(a: readonly string[], b: readonly string[]): boolean {
+	return JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+}
+
+export function scopeLanes(
+	planned: readonly string[],
+	env: NodeJS.ProcessEnv,
+): string[] {
+	switch (env.HOBO_CI_DOCKER) {
+		case "only": {
+			const docker = dockerRuns(planned);
+			const expected: unknown = JSON.parse(plannedDockerLanes(env));
+			if (
+				!docker.length ||
+				!Array.isArray(expected) ||
+				!sameRuns(docker, expected.map(String))
+			)
+				throw new Error("Validation plan changed between runners");
+			return docker;
+		}
+		case "exclude":
+			return withoutDocker(planned);
+		default:
+			return [...planned];
+	}
+}
+
 export function independentPricingGroups(groups: readonly string[][]): boolean {
 	const lanes = groups.flat();
 	return (
@@ -337,18 +390,31 @@ export function receiptBinding() {
 	);
 }
 
+function plannedDockerLanes(env: NodeJS.ProcessEnv): string {
+	return inputOrDefault(
+		"HOBO_CI_DOCKER_LANES",
+		readEnvironment(env, "HOBO_CI_DOCKER_LANES", checkInputText),
+		"[]",
+	);
+}
+
 if (
 	process.argv[1] &&
 	import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
 	const groups: string[][] = JSON.parse(process.env.HOBO_CI_GROUPS ?? "[]");
+	const docker: string[] = JSON.parse(plannedDockerLanes(process.env));
 	const dir = process.argv[2];
 	if (!dir || !groups.length) throw new Error("Missing validation groups");
+	const parts: [string, readonly string[]][] = [
+		...groups.map((group, index): [string, string[]] => [String(index), group]),
+		...(docker.length ? [["docker", docker] as [string, string[]]] : []),
+	];
 	const binding = receiptBinding();
 	let compatible = Boolean(binding);
 	const claimed: string[] = [];
 	const passed: string[] = [];
-	const results = groups.flatMap((group, index) => {
+	const results = parts.flatMap(([index, group]) => {
 		const receipt = JSON.parse(
 			readFileSync(join(dir, `part-${index}.json`), "utf8"),
 		);
@@ -370,5 +436,5 @@ if (
 		join(dir, "results-local.json"),
 		JSON.stringify(compatible ? results : []),
 	);
-	console.log(groups.flat().join(","));
+	console.log(parts.flatMap(([, group]) => group).join(","));
 }

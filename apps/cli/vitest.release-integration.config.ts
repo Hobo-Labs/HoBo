@@ -1,6 +1,5 @@
 import { defineConfig, mergeConfig } from "vitest/config";
-import { capVitestWorkers } from "../../scripts/ci/vitest-max-workers.mts";
-import rootConfig from "../../vitest.config.js";
+import rootConfig, { capVitestWorkers } from "../../vitest.config.js";
 import {
 	DEVELOPMENT_CEREMONY_TEST_FILES,
 	RELEASE_CANDIDATE_TEST_FILES,

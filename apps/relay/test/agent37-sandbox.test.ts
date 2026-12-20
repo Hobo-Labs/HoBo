@@ -1,3 +1,4 @@
+import { epochMs, positiveQuantity } from "@hobo/core/measure";
 import { createAgent37Client } from "@hobo/runners-agent37";
 import {
 	createAgent37FakeServer,
@@ -28,14 +29,17 @@ const pool = {
 	template: "agent37-ubuntu",
 	type: "vm" as const,
 	region: "us" as const,
-	cpu: 2,
-	memory: 4,
-	disk: 20,
+	cpu: positiveQuantity(2),
+	memory: positiveQuantity(4),
+	disk: positiveQuantity(20),
 	network: { allow: ["github.com"] },
 };
 const servers: FakeAgent37Server[] = [];
 
-async function fixture(execHandler?: FakeAgent37ExecHandler) {
+async function fixture(
+	execHandler?: FakeAgent37ExecHandler,
+	deleteAnswer?: Readonly<{ status: number; code: string }>,
+) {
 	const fake =
 		execHandler === undefined
 			? await createAgent37FakeServer({ now: () => new Date(now) })
@@ -50,6 +54,8 @@ async function fixture(execHandler?: FakeAgent37ExecHandler) {
 			"https://api.agent37.com",
 			"https://sandbox.agent37.app",
 		]).toContain(source.origin);
+		if (deleteAnswer !== undefined && init?.method === "DELETE")
+			fake.state.failNextRequest = deleteAnswer;
 		return fetch(`${fake.baseUrl}${source.pathname}${source.search}`, init);
 	};
 	const client = createAgent37Client({
@@ -61,7 +67,7 @@ async function fixture(execHandler?: FakeAgent37ExecHandler) {
 	const driver = createAgent37SandboxDriver({
 		client,
 		pool,
-		now: () => now + 60_000,
+		now: () => epochMs(now + 60_000),
 	});
 	return { client, driver, fake };
 }
@@ -183,7 +189,7 @@ describe("Agent37 sandbox lifecycle", () => {
 		const { cpu: _cpu, ...sized } = pool;
 		const driver = createAgent37SandboxDriver({
 			client,
-			pool: { ...sized, memory: 8 },
+			pool: { ...sized, memory: positiveQuantity(8) },
 		});
 		await driver.create({ ...configuration, vcpus: 4 });
 		const instance = fake.state.instances[0];
@@ -318,6 +324,28 @@ describe("Agent37 sandbox lifecycle", () => {
 			creations: 1,
 			stoppedAt: now + 60_000,
 		});
+	});
+
+	it("refuses to report a stop when the instance delete answers 404", async () => {
+		const { driver, fake } = await fixture(undefined, {
+			status: 404,
+			code: "not_found",
+		});
+		const created = await driver.create(configuration);
+		await expect(driver.stop(name, created.sessionId)).rejects.toMatchObject({
+			code: "revocation-unconfirmed",
+		});
+		expect(fake.state.instances).toHaveLength(1);
+	});
+
+	it("refuses to report a stop for an instance the provider does not find", async () => {
+		const { driver, fake } = await fixture();
+		const created = await driver.create(configuration);
+		await driver.stop(name, created.sessionId);
+		await expect(driver.stop(name, created.sessionId)).rejects.toMatchObject({
+			status: 404,
+		});
+		expect(fake.state.instances).toHaveLength(0);
 	});
 
 	it("uses composition domains instead of the pool's previous network", async () => {

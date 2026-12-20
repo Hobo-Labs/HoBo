@@ -588,7 +588,8 @@ label {
 	font-size: 0.9rem;
 }
 
-[data-slot="examples"] ul {
+[data-slot="examples"] ul,
+[data-slot="reply-subcommands"] ul {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0.5rem;
@@ -597,9 +598,11 @@ label {
 	list-style: none;
 }
 
-[data-slot="examples"] button {
+[data-slot="examples"] button,
+[data-slot="reply-subcommands"] button {
 	min-height: 2.25rem;
 	padding: 0.125rem 0.5rem;
+	text-align: start;
 	font-size: 0.9rem;
 	box-shadow: none;
 	border-width: 2px;
@@ -645,6 +648,7 @@ label {
 }
 
 [data-slot="usage"] summary,
+[data-slot="reply-full-text"] summary,
 [data-slot="reply-json"] summary,
 [data-slot="data-table"] summary,
 [data-slot="data-nested"] summary,
@@ -654,6 +658,7 @@ label {
 }
 
 [data-slot="usage"] pre,
+[data-slot="reply-full-text"] pre,
 [data-slot="reply-json"] pre,
 [data-slot="data-long"] pre,
 [data-slot="reply-text"],
@@ -666,6 +671,12 @@ label {
 	overflow-wrap: anywhere;
 	background: var(--ui-muted);
 	border-radius: var(--ui-radius);
+}
+
+[data-slot="usage"] pre,
+[data-slot="reply-text"] {
+	white-space: pre;
+	overflow-wrap: normal;
 }
 
 [data-slot="run"] {
@@ -723,6 +734,7 @@ label {
 }
 
 [data-slot="reply-steps"] h3,
+[data-slot="reply-subcommands"] h3,
 [data-slot="reply-handoff"] h3,
 [data-slot="reply-data"] h3,
 [data-slot="explanation"] h3 {
@@ -732,9 +744,16 @@ label {
 
 [data-slot="reply-steps"] ol {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.25rem;
 	margin: 0;
 	padding-left: 1.25rem;
+}
+
+[data-slot="reply-steps"] pre {
+	margin: 0.25rem 0 0;
+	overflow-x: auto;
+	font-size: 0.85rem;
 }
 
 [data-slot="data-fields"] {

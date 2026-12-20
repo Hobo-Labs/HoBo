@@ -4,6 +4,13 @@ import {
 	sha256Digest,
 } from "@hobo/cd-core/artifacts";
 import {
+	artifactStoreTests,
+	collect,
+	type Harness,
+	META,
+	rejection,
+} from "@hobo/cd-core/testing/artifact-store-suite";
+import {
 	bytesOf,
 	context,
 	MemoryEventStore,
@@ -16,13 +23,6 @@ import {
 import type { HttpTransport } from "@hobo/core";
 import { type ChaosInjection, pactBackedTransport } from "@hobo/testing-core";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import {
-	artifactStoreTests,
-	collect,
-	type Harness,
-	META,
-	rejection,
-} from "../../../../cd/core/test/artifacts/backend-suite.js";
 import {
 	createS3ArtifactStore as createArtifactStore,
 	createS3SourceReader,

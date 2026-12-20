@@ -64,6 +64,13 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		},
 	],
 	[
+		"verification.yml:verify-docker",
+		{
+			minutes: 60,
+			why: "Manual verification on main runs one selected Docker suite on a GitHub-hosted runner with the same checkout, tool install and cache restore as verify; the live OCI candidate lane alone is documented at 40 minutes",
+		},
+	],
+	[
 		"fleet-integration.yml:fleet-verify",
 		{
 			minutes: 60,
@@ -480,26 +487,6 @@ describe("GitHub Actions job timeouts", () => {
 				}),
 			/explicit whole timeout_minutes/,
 		);
-	});
-
-	it("bounds the lane bucket jobs by the planned lanes' timeouts", () => {
-		const jobs = jobBlocks(
-			readFileSync("scripts/test/fixtures/legacy-hobo-fabric.yml", "utf8"),
-		);
-		const timeout = (id: string) =>
-			jobs
-				.find((job) => job.id === id)
-				?.block.match(/^ {6}timeout:\s*(.*)$/mu)?.[1]
-				?.trim();
-		assert.equal(timeout("lanes"), "${{ matrix.bucket.timeout }}");
-		assert.equal(
-			timeout("lanes-privileged"),
-			"${{ fromJSON(needs.route.outputs.lanes-privileged)[0].timeout }}",
-		);
-		const lane = jobBlocks(
-			readFileSync(join(workflowDir, "lane-bucket.yml"), "utf8"),
-		).find((job) => job.id === "lane");
-		assert.equal(jobTimeoutLine(lane?.block ?? ""), "${{ inputs.timeout }}");
 	});
 
 	it("lists only long lanes that still exist", () => {

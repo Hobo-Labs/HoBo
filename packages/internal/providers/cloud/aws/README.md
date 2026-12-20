@@ -40,6 +40,10 @@ pnpm --filter @hobo/cloud-aws build
 pnpm --filter @hobo/cloud-aws test
 ```
 
+The declaration, default-Yard and Yard event fold tests run the shared suites from
+`@hobo/testing-conformance/cloud`, a workspace development dependency, so turbo
+builds that package before these tests and impact selection sees the edge.
+
 ### AWS Emulator lane
 
 Install the official [AWS Emulator Linux package](https://docs.aws.amazon.com/emulator/latest/userguide/getting-started-linux.html),
@@ -397,3 +401,7 @@ listed TXT record, and paging across a truncated zone. Inline doubles remain
 only for what the documented API cannot answer: a response stream that errors,
 a connection that fails, a truncated page that names no next record, and a
 cursor that repeats.
+
+## Ordering
+
+Resolver lists and keys sort with `compareCodeUnits` from `@hobo/core/order`, so their order is the same on every host and locale.
