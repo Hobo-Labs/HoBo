@@ -32,10 +32,12 @@ Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
 - The provider-lifecycle suite sorts resource ids and canonical JSON keys with
   `compareCodeUnits` from `@hobo/core/order`.
 - `runEventStoreConformance(createStore)` — Camp EventStore durability assertions
-  (`hobo.camp-eventstore-runtime-port/v1`); provider verification for
-  `@hobo/runtime-local` lives in
-  `test/runtime-local-eventstore.conformance.test.ts` (dev-only edge to the adapter),
-  which finds the adapter's crash fixture with `repoPath` from `@hobo/repo-root`.
+  (`hobo.camp-eventstore-runtime-port/v1`). An implementation verifies itself
+  by running the suite from its own tests: `@hobo/runtime-local` runs this
+  suite and the Queue + Clock, runtime-port, capability enforcement and
+  runtime-authoring suites from its `test/conformance/`, `test/capability/`
+  and `test/authoring/` folders. This package never imports an implementation it
+  certifies, because those implementations depend on it.
   `createStore` is a `CreateRuntimeLocalEventStore`, which returns a
   `RuntimeLocalEventStoreLike`; both types are exported for other harnesses.
 - `@hobo/testing-conformance/runtime-authoring` registers Vitest cases that run
