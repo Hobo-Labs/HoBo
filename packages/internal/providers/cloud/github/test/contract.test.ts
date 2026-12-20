@@ -16,6 +16,7 @@ import {
 	request,
 	SITE_V1,
 	SITE_V2,
+	snapshotKey,
 } from "./support/world.js";
 
 const PACT_URL = new URL(
@@ -117,6 +118,13 @@ const readPact = (): Pact =>
 	JSON.parse(readFileSync(PACT_URL, "utf8")) as Pact;
 
 describe("GitHub Pages consumer pact", () => {
+	it("keys snapshots by selector even when comma-joined entries collide", () => {
+		const first = { a: "b,c", "a,b": "c" };
+		const second = { "a,b": "c", a: "b,c" };
+		expect(snapshotKey(first)).toBe(snapshotKey(second));
+		expect(snapshotKey(first)).not.toBe(snapshotKey({ ...first, a: "b" }));
+	});
+
 	it("names the consumer and provider", () => {
 		const pact = readPact();
 		expect(pact.consumer.name).toBe("HoBoCdReconciler");
