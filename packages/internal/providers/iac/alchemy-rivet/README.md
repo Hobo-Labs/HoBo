@@ -1443,3 +1443,7 @@ call to match a recorded interaction. Inline transport doubles remain only for
 replies an actor cannot produce: hanging or late responses, poisoned streams,
 forged `Response` objects, redirects, uncommitted statuses and malformed
 receipts.
+
+Its tests import shared fixtures through package exports
+(${EXPORTS:-`@hobo/testing-conformance/cloud`, `@hobo/economics-pricing/testing`}), never
+through `../` paths into another package.

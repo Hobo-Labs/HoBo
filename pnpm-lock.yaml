@@ -5324,6 +5324,9 @@ importers:
       '@hobo/economics-dispatcher':
         specifier: workspace:*
         version: link:../../../economics/dispatcher
+      '@hobo/economics-pricing':
+        specifier: workspace:*
+        version: link:../../../economics/pricing
       '@hobo/runtime-wit':
         specifier: workspace:*
         version: link:../../../runtime/wit
