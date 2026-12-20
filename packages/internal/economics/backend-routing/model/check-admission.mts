@@ -1,3 +1,4 @@
+import "./budget-unique.mts";
 import "./continuity.mts";
 import "./fleet-inputs.mts";
 import "./billing-month.mts";
@@ -448,38 +449,6 @@ for (const [from, to] of [
 	["(<= impl_net ceiling)", "(< impl_net ceiling)"],
 ] as const)
 	strictEqual(run(budget.replace(from, to)).split("\n")[1], "sat", from);
-const core = JSON.parse(read("../node_modules/@hobo/core/package.json"));
-strictEqual(
-	core.exports["./collect-unique"].default,
-	"./dist/collect-unique.js",
-);
-bind(
-	parse(`
-export class DuplicateKeyConflict extends Error {
- key; first; second;
- constructor(key,first,second){
- super($message);
- this.name="DuplicateKeyConflict";this.key=key;this.first=first;this.second=second;
- }
-}
-export function collectUnique(items,key,equivalent){
- const firstByKey=new Map();
- const duplicateKeys=new Set();
- for(const item of items){
- const itemKey=key(item);
- const recorded=firstByKey.get(itemKey);
- if(recorded===undefined){firstByKey.set(itemKey,[item]);continue;}
- const [first]=recorded;
- if(!equivalent(first,item))return {kind:"conflict",error:new DuplicateKeyConflict(itemKey,first,item),};
- duplicateKeys.add(itemKey);
- }
- const entries=new Map();
- for(const [itemKey,[item]] of firstByKey)entries.set(itemKey,item);
- return duplicateKeys.size===0?{kind:"ok",entries}:{kind:"identical-duplicate",entries,duplicateKeys:[...duplicateKeys],};
-}`),
-	parse(read("../node_modules/@hobo/core/dist/collect-unique.js")),
-	new Map(),
-);
 const uniqueTargets = read("BudgetUnique.smt2");
 strictEqual(
 	run(uniqueTargets),

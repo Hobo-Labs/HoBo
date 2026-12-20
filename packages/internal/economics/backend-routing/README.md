@@ -4,6 +4,8 @@
 
 `BudgetUnique.smt2` checks the shared collector by induction over offers. The first occurrence fixes each target’s rank, repeats keep it, and a conflicting offer identifies the original and the conflicting values. The rank and insertion sequence remain inverse at every prefix, so the budget scan sees every distinct target exactly once.
 
+`BudgetFirstPosition.smt2` tracks the original input position of one target, including when earlier offers repeat. The admission check rejects mutations that replace the first position, ignore a conflict or reject a repeated handle. It also checks the emitted collector against changes to its lookup, comparison and storage.
+
 Fallback uses the same target object identity as incumbent selection. It returns the highest-ranked healthy, affordable offer with a different target, or `undefined` when there is none. Distinct handles can still share an endpoint or a failure domain. `BudgetFallback.smt2` checks the first distinct rank, including repeated offers and retention of the incumbent.
 
 Cost-based choosing for a one-active fleet: whether to keep the active member,
