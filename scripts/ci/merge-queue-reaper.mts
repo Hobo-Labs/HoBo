@@ -56,27 +56,14 @@ export function parseRunsPage(page: JsonValue | undefined): QueueRun[] {
 	return runs;
 }
 
-export function parseQueueRefs(page: JsonValue | undefined): Set<string> {
-	const refs = new Set<string>();
-	if (!Array.isArray(page)) return refs;
-	for (const entry of page) {
-		if (!isObject(entry) || !isText(entry.ref)) continue;
-		const branch = entry.ref.replace(/^refs\/heads\//u, "");
-		if (branch.startsWith(QUEUE_BRANCH_PREFIX)) refs.add(branch);
-	}
-	return refs;
-}
-
-export function orphanedRuns(
+export function reapCandidates(
 	runs: readonly QueueRun[],
-	liveBranches: ReadonlySet<string>,
 	nowMs: number,
 ): QueueRun[] {
 	return runs.filter((run) => {
 		const created = Date.parse(run.createdAt);
 		return (
 			run.branch.startsWith(QUEUE_BRANCH_PREFIX) &&
-			!liveBranches.has(run.branch) &&
 			Number.isFinite(created) &&
 			nowMs - created >= MIN_AGE_MS
 		);
@@ -167,13 +154,6 @@ export async function main(
 			if (found.length < 100) break;
 		}
 	}
-	const live = parseQueueRefs(
-		await getJson(
-			fetcher,
-			`${api}/repos/${repository}/git/matching-refs/heads/gh-readonly-queue`,
-			token,
-		),
-	);
 	const unique = [...new Map(runs.map((run) => [run.id, run])).values()];
 	const recent = parseRunsPage(
 		await getJson(
@@ -183,7 +163,7 @@ export async function main(
 		),
 	);
 	const orphans: QueueRun[] = [];
-	for (const run of orphanedRuns(unique, live, nowMs)) {
+	for (const run of reapCandidates(unique, nowMs)) {
 		const pull = queuedPull(run.branch);
 		if (pull === undefined) {
 			orphans.push(run);
@@ -220,7 +200,7 @@ export async function main(
 			);
 	}
 	log(
-		`merge-queue-reaper: ${unique.length} pending merge-group run(s), ${live.size} live queue branch(es), ${orphans.length} orphaned${dryRun ? " (dry run)" : ""}`,
+		`merge-queue-reaper: ${unique.length} pending merge-group run(s), ${orphans.length} orphaned${dryRun ? " (dry run)" : ""}`,
 	);
 	let failed = 0;
 	for (const run of orphans) {

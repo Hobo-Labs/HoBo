@@ -6,12 +6,11 @@ import {
 	entryLeft,
 	MIN_AGE_MS,
 	main,
-	orphanedRuns,
-	parseQueueRefs,
 	parseRemovals,
 	parseRunsPage,
 	type QueueRun,
 	queuedPull,
+	reapCandidates,
 	shouldDryRun,
 } from "../ci/merge-queue-reaper.mts";
 
@@ -31,34 +30,33 @@ const run = (id: number, branch: string, createdAt: string): QueueRun => ({
 });
 
 describe("orphaned merge-group runs", () => {
-	it("selects runs whose queue branch is gone, and only those", () => {
-		const orphans = orphanedRuns(
+	it("considers every queue-branch run old enough, whatever the ref listing says", () => {
+		const candidates = reapCandidates(
 			[
 				run(1, gone, "2026-11-28T08:00:33Z"),
 				run(2, live, "2026-11-28T15:27:21Z"),
 				run(3, "main", "2026-11-28T08:00:00Z"),
 			],
-			new Set([live]),
 			NOW,
 		);
 		assert.deepEqual(
-			orphans.map((found) => found.id),
-			[1],
+			candidates.map((found) => found.id),
+			[1, 2],
 		);
 	});
 
 	it("leaves a run younger than the minimum age, whose branch may still be appearing", () => {
 		const young = new Date(NOW - MIN_AGE_MS + 1000).toISOString();
-		assert.deepEqual(orphanedRuns([run(4, gone, young)], new Set(), NOW), []);
+		assert.deepEqual(reapCandidates([run(4, gone, young)], NOW), []);
 		const old = new Date(NOW - MIN_AGE_MS).toISOString();
-		assert.equal(orphanedRuns([run(5, gone, old)], new Set(), NOW).length, 1);
+		assert.equal(reapCandidates([run(5, gone, old)], NOW).length, 1);
 	});
 
 	it("keeps a run whose creation time cannot be read", () => {
-		assert.deepEqual(orphanedRuns([run(6, gone, "soon")], new Set(), NOW), []);
+		assert.deepEqual(reapCandidates([run(6, gone, "soon")], NOW), []);
 	});
 
-	it("reads merge-group runs and queue refs, ignoring anything else", () => {
+	it("reads merge-group runs, ignoring anything else", () => {
 		assert.deepEqual(
 			parseRunsPage({
 				workflow_runs: [
@@ -76,16 +74,6 @@ describe("orphaned merge-group runs", () => {
 			[run(7, gone, "2026-11-28T08:00:33Z")],
 		);
 		assert.deepEqual(parseRunsPage(null), []);
-		assert.deepEqual(
-			[
-				...parseQueueRefs([
-					{ ref: `refs/heads/${live}` },
-					{ ref: "refs/heads/main" },
-					{},
-				]),
-			],
-			[live],
-		);
 	});
 
 	it("is a dry run unless told otherwise", () => {
@@ -104,8 +92,10 @@ describe("the reaper run", () => {
 				cancelled.push(url);
 				return new Response("", { status: 202 });
 			}
-			if (url.includes("/git/matching-refs/"))
-				return Response.json([{ ref: `refs/heads/${live}` }]);
+			if (url.endsWith("/pulls/3324")) return Response.json({ state: "open" });
+			if (url.endsWith("/pulls/3330"))
+				return Response.json({ state: "closed" });
+			if (url.includes("/issues/")) return Response.json([]);
 			if (url.includes("status=queued&") && url.endsWith("page=1"))
 				return Response.json({
 					workflow_runs: [
@@ -144,8 +134,13 @@ describe("the reaper run", () => {
 			"https://api.github.com/repos/Hobo-Labs/HoBo/actions/runs/11/force-cancel",
 		]);
 		assert.match(
-			lines[0] ?? "",
-			/2 pending merge-group run\(s\), 1 live queue branch\(es\), 1 orphaned$/,
+			lines.find((line) => line.startsWith("merge-queue-reaper:")) ?? "",
+			/2 pending merge-group run\(s\), 1 orphaned$/,
+		);
+		assert.ok(
+			lines.includes(
+				`keeping run 12 on ${live}: #3324 is still in the merge queue`,
+			),
 		);
 	});
 
@@ -211,7 +206,7 @@ describe("the reaper workflow", () => {
 		assert.match(workflow, /^ {4}runs-on: ubuntu-latest$/mu);
 		assert.match(
 			workflow,
-			/ {6}- name: Cancel merge-group runs whose queue branch is gone\n {8}if: github\.event_name != 'workflow_run' \|\| \(github\.event\.action == 'completed' && github\.event\.workflow_run\.event == 'merge_group'\)/u,
+			/ {6}- name: Cancel merge-group runs whose entry left the queue\n {8}if: github\.event_name != 'workflow_run' \|\| \(github\.event\.action == 'completed' && github\.event\.workflow_run\.event == 'merge_group'\)/u,
 		);
 		assert.match(
 			workflow,
@@ -277,6 +272,51 @@ describe("a run whose queue branch the ref listing misses", () => {
 		);
 	});
 
+	it("cancels a run on a stale queue ref whose pull request left the queue", async () => {
+		const stale =
+			"gh-readonly-queue/main/pr-3621-3dffcd1adb0000000000000000000000000000";
+		const cancelled: string[] = [];
+		const fetcher: typeof fetch = async (input, init) => {
+			const url = String(input);
+			if (init?.method === "POST") {
+				cancelled.push(url);
+				return new Response("", { status: 202 });
+			}
+			if (url.includes("/git/matching-refs/"))
+				return Response.json([{ ref: `refs/heads/${stale}` }]);
+			if (url.endsWith("/pulls/3621"))
+				return Response.json({ state: "closed" });
+			if (url.includes("/issues/3621/events")) return Response.json([]);
+			if (url.includes("status=queued&") && url.endsWith("page=1"))
+				return Response.json({
+					workflow_runs: [
+						{
+							id: 3621,
+							event: "merge_group",
+							head_branch: stale,
+							created_at: "2026-12-07T10:00:00Z",
+							name: "HoBo CI Fabric",
+						},
+					],
+				});
+			return Response.json({ workflow_runs: [] });
+		};
+		const code = await main(
+			{
+				GITHUB_TOKEN: "token",
+				GITHUB_REPOSITORY: "Hobo-Labs/HoBo",
+				MERGE_QUEUE_REAPER_DRY_RUN: "false",
+			},
+			fetcher,
+			Date.parse("2026-12-20T07:12:00Z"),
+			() => undefined,
+		);
+		assert.equal(code, 0);
+		assert.deepEqual(cancelled, [
+			"https://api.github.com/repos/Hobo-Labs/HoBo/actions/runs/3621/force-cancel",
+		]);
+	});
+
 	it("replays 04:32Z on 2026-12-20: a live entry missing from the ref listing keeps its run", async () => {
 		const cancelled: string[] = [];
 		const lines: string[] = [];
@@ -286,7 +326,6 @@ describe("a run whose queue branch the ref listing misses", () => {
 				cancelled.push(url);
 				return new Response("", { status: 202 });
 			}
-			if (url.includes("/git/matching-refs/")) return Response.json([]);
 			if (url.endsWith("/pulls/6094")) return Response.json({ state: "open" });
 			if (url.includes("/issues/6094/events"))
 				return Response.json([

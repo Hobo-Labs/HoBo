@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import fc from "fast-check";
-import {
-	MIN_AGE_MS,
-	main,
-	orphanedRuns,
-	type QueueRun,
-} from "../ci/merge-queue-reaper.mts";
+import { MIN_AGE_MS, main, type QueueRun } from "../ci/merge-queue-reaper.mts";
 
 const NOW = Date.parse("2026-12-20T05:00:00Z");
 const MINUTE = 60_000;
@@ -103,7 +98,7 @@ function world(all: readonly Entry[]): typeof fetch {
 		if (url.includes("/git/matching-refs/"))
 			return Response.json(
 				all
-					.filter((entry) => entry.fate === "queued" && entry.listed)
+					.filter((entry) => entry.listed)
 					.map((entry) => ({ ref: `refs/heads/${branchOf(entry.pull, 0)}` })),
 			);
 		const pull = /\/(?:pulls|issues)\/(\d+)(?:\/|$|\?)/u.exec(url)?.[1];
@@ -177,7 +172,7 @@ describe("the reaper over any sequence of queue states", () => {
 		);
 	});
 
-	it("still cancels every unlisted run whose entry has left the queue", async () => {
+	it("cancels every run whose entry has left the queue, even when a stale ref still lists its branch", async () => {
 		await fc.assert(
 			fc.asyncProperty(entries, async (all) => {
 				const cancelled = await cancelledBy(all);
@@ -192,24 +187,20 @@ describe("the reaper over any sequence of queue states", () => {
 		);
 	});
 
-	it("finds a live entry the ref listing alone would cancel", () => {
-		const details = fc.check(
-			fc.property(entries, (all) => {
-				const listed = new Set(
-					all
-						.filter((entry) => entry.fate === "queued" && entry.listed)
-						.map((entry) => branchOf(entry.pull, 0)),
-				);
-				const orphans = orphanedRuns(all.map(pendingRun), listed, NOW);
-				const live = new Set(
-					all
-						.filter((entry) => entry.fate === "queued")
-						.map((entry) => entry.runId),
-				);
-				return orphans.every((run) => !live.has(run.id));
-			}),
-			{ numRuns: 300 },
+	it("generates stale ref listings in both directions, so the properties above cover them", () => {
+		const occurs = (stale: (entry: Entry) => boolean) =>
+			fc.check(
+				fc.property(entries, (all) => !all.some(stale)),
+				{ numRuns: 300 },
+			).failed;
+		const old = (entry: Entry) => entry.ageMs >= MIN_AGE_MS;
+		assert.equal(
+			occurs((entry) => entry.fate === "queued" && !entry.listed && old(entry)),
+			true,
 		);
-		assert.equal(details.failed, true);
+		assert.equal(
+			occurs((entry) => entry.fate !== "queued" && entry.listed && old(entry)),
+			true,
+		);
 	});
 });
