@@ -614,8 +614,10 @@ can be applied from scalar leaves up to the exported request records.
 obligation. New alternatives need an entry, every SMT file must be registered,
 and every compiled kernel function needs an executable law. Registration
 tracks review scope. A link to a model only implies the property described
-by that model. For example, the window and index lemmas apply to latest
-samples while choosing the last matching event still depends on input order.
+by that model. LatestBatch connects source filtering and the final nonempty batch to
+the replay loop. Within a validated window, the last matching sample in
+frame and sample order supplies the result. Unrelated samples and empty
+frames leave it unchanged. An empty window has no latest value.
 
 `PlacementModelCost` binds the compiled model-cost decision to its symbolic
 guard proof, including absent and non-metered models, missing quote fields,
@@ -853,6 +855,8 @@ reference there. This detects missing bindings. Semantic guarantees come
 from the solver obligations and depend on the interpretation of those fields.
 
 ## Equal-service placement terms
+
+Both the public placement parser and cost comparison pass through the same array validation as commercial and provider pricing. The compiled bindings reject a parser bypass, including one that would accept sparse arrays or ignore extra array properties.
 
 `PlacementComparison` describes one workload and region at the start of a UTC
 epoch day. Each `PlacementTerms` record carries the source, observation day,
@@ -1100,6 +1104,159 @@ JournalMerge follows an arbitrary grant by stream and position, so two records w
 
 DisplayOrder composes the verified strict score comparison with the signed half-up display function used for unit and tail costs. Rounding to 18 places never reverses an ordering. Equal displays imply a gap strictly below one display unit. Even then the lower exact score wins, while equal exact scores retain the incumbent. Five witnesses and six mutations exercise both signs, zero, exact halves and replacement on equality.
 
+RiskPartition binds the emitted risk update and tail kernel to two adjacent results at the same cash cost. Swapping them preserves every accumulator even when exposures and units differ. If exposure and units also match, splitting or combining their probability mass preserves the same state. Four witnesses and six mutations cover exact thresholds, refunds and budget crossings. This concerns the distribution after simulation. It makes no claim that changing earlier observations preserves which policies are feasible.
+
+RiskDomain used the opposite tail and percentile indices from CommercialOrder. The scale bound held for either field but the models selected different fields. The checker now joins the CUE objective set and emitted assessment vector to both selectors. Twelve witnesses cover all six objectives in both models. Five mutations detect incorrect scale, comparison and unit-ratio selection. The executable already selects by field name and is unchanged.
+
+BudgetPrefix uses the emitted price comparison and budget predicate on a fixed sorted offer report. For every prefix, raising or removing the cap preserves all affordable offers. Exactly the estimates above the original cap and within the new one enter the affordable prefix, at their prior positions. Equal prices move together. Five witnesses and eight mutations cover boundaries, unresolved offers and membership.
+
+BudgetRisk applies the compiled risk fold and admission predicates to two caps on the same ordered outcomes. Increasing the cap removes precisely the probability mass of exposures above the old cap and at most the new cap. Other risk accumulators are unchanged. A fixed plan stays admitted when the breach allowance also stays fixed or increases. Five witnesses and eight mutations exercise cap equality, zero units, signed costs and accumulated savings.
+
+BudgetWinner compares two searches over the same sequence of scored candidates. BudgetWinner supplies the reduction in breach mass. With an unchanged or increased breach allowance, each old feasible candidate stays eligible. The emitted update preserves an equal or better minimum at every prefix. On equal objective values the new winning rank cannot be later. Six witnesses cover all objectives and seven mutations challenge eligibility, replacement and ties. Only exhausted searches give a global guarantee.
+
+CertificateBatch binds the manifest verifier loop and its exit assignments. Starting from the default successful process state, any rejected certificate takes precedence over incomplete searches. Otherwise a single incomplete commercial result or provider anywhere in the batch forces exit 2. The induction covers arbitrary completed file and offer prefixes with seven witnesses and nine mutations. Thrown exceptions, operating system failures and external process termination are outside this normal completion result.
+
+The lookup and replay proofs now share the parsed operand predicate with the compiled reference scanner. Every prefix has a delimiter-free tag. A scalar has no key. The first colon fixes the offset and every later colon belongs to the key. The proof covers empty tags, trailing separators and repeated separators while preserving the original rejection order.
+
+The SMT numeral helper accepted negative zero strings that the executable decimal parser rejects. The two regex guards must now match the language verified by product reachability. DecimalLiteral checks that the emitted unary sign and integer suffix preserve the exact rational value for arbitrary accepted coefficients and fractional widths. The argument uses standard ECMAScript string operations and SMT real literal semantics.
+
+DecimalLiteral now starts with empty digits and checks each integer digit, first fractional digit and subsequent fractional digit before using the coefficient identity. Sign and scale come from the compiled parser. A negative zero prefix can grow into a valid fraction before the final zero check.
+
+JavaScript bigint division truncates toward zero. The signed remainder can disagree with Euclidean mod on negative coefficients. SignedRemainder proves that both zero tests coincide and that every taken normalization step has the same quotient, sign and strictly smaller scale. The zero shortcut returns canonical zero. The proof also checks negative nonmultiples where substituting floor division would change the remainder.
+
+An unused initializer could throw before initial returned yet disappear from both translated terms. The translator now consumes each local through a later expression or the return. Declaration order prevents cycles so every dependency reaches the result. Only the guarded adjustment quotient may call partial division. Both translations reject unused chains, misplaced division and a missing guard.
+
+RatioDomain uses the denominator sign normalization and truncation from roundRatio to establish the exact quotient and residual identity for every nonzero divisor. RoundingRefinement now consumes the same predicate. Witnesses exercise negative denominators, signed half ties, nonzero negative quotients and integers beyond binary64 precision.
+
+RatioScale checks the numerator and divisor identities for decimal division and rounding to multiples at arbitrary operand scales. The division factor comes from the emitted precision. The caller checks now supply the nonzero divisor and exact scaled input used by signed truncation and rounding, including negative dividends and negative divisors.
+
+Recording a certified constant and then an unbounded ratio with the same name retained the old certificate. Precision registers now reject reuse before parsing and remember uncertified entries too. PrecisionRegister checks the compiled admission limits at every symbol and preserves prior certifications at arbitrary other keys. The normal problem builder already issues fresh names.
+
+The precision verifier now checks the entire token reader including the operator whitelist, unsupported terms, branch selection and fold order. PrecisionReader bounds both counters by the input width at every subtree. Even maximum-size formulas keep the intermediate counts and final admission sum within the safe integer range.
+
+CommercialKeys binds the sorted adjacency check to the emitted Set guard for scenarios, plans, measurements and tariff dimensions. A sorted prefix contains the next identifier exactly when its final key matches. Appending that identifier preserves equivalence between the emitted cardinality check and any earlier or current duplicate. This uses the standard ECMAScript sorted permutation of strings and Set membership.
+
+CommercialGuards checks the emitted probability, breach and outcome tests together with the certificate rejection sequence. The sum stays exact at every scenario prefix. A prior rejection wins over all three guards and each newly reached failure wins over later guards. The nonempty name schema makes the optional outcome truth test equivalent to presence.
+
+AdmissionVerdict checks the initial accumulator and the final solver queries against the certificate source. For any prefix the solver accepts success exactly when no rejection occurred, and accepts a reported failure exactly when the first rejection matches its message and cause. Later errors cannot rescue an incorrect report.
+
+MeterPresence binds the admission scan to the emitted recent predicate. For each source, the latest sample and latest unkeyed sample independently summarize existence in every open-left window. A later keyed sample preserves missing identity evidence until expiry, and updates to other sources preserve both indexes.
+
+MeterVerdict joins the emitted quantization and measurement predicates with the admission accumulator. Under the sample precision bounds in AdmissionPrefix it checks the empty window and every extension, including shape errors before rounding, rounding before missing identity, and failures inherited from prior meters.
+
+RecordReplay proves the partition of ledger keys among values, explicit presence and reported fields. Every key contributes once in the original insertion order. The verifier builds the conjunction directly without a combined array or a second set. The solver input still has to fit in host memory and the runtime string limit.
+
+ReportCoverage verifies that every accepted row consumes a distinct offered identifier and uses its original offer. The remaining count detects omissions. Replay indexes offers once and removes each match as it checks the report, avoiding repeated searches and sorted copies. Provider order remains a separate adjacent comparison.
+
+SolverAnswers binds the emitted query registration, invocation and result loop. A nonempty batch passes exactly when its token count and every ordered answer match. Unknown, missing, extra or differing tokens fail closed. Empty batches issue no queries. This relies on Z3 answering the submitted predicates in order.
+
+BoundedTerms links the complete solver factory to its emitted statements. Given the decimal certificate invariant, skipping certified terms preserves the conjunction of all guarded precision requirements. Every other bounded term gets its own assertion and the predicate is declared exactly once before first use.
+
+PrecisionGrid proves the fractional part of the certificate invariant for arbitrary signed coefficients. It uses the extracted combine scales, proves decimal power composition by induction, and checks cross products for addition, subtraction, multiplication, negation and either branch of a selection. This complements the strict magnitude bounds in PrecisionBounds.
+
+PlanCertificate binds the emitted plan loop through solver dispatch. For each feasible alternative, its queries exclude a better objective, earlier equal winner, missed coverage or strict domination of a frontier member. For infeasible reports the plan must have no feasible alternative. Ledger witnesses remain separate satisfiability obligations.
+
+PivotIdentity checks the exact replay projection of cash, units, exposure and probability. For any lower and higher pivots the inclusive mass at the higher pivot cannot exceed the strict mass at the lower pivot. Thus two independent threshold constraints for the same distribution select a single supported cash value, including ties and signed costs.
+
+DominanceAgreement compares the solver coverage expression against the emitted policy predicates and unit comparator for arbitrary admitted scores. It verifies both directions, strict domination and unit ordering with signed prices, exact ties and absent units.
+
+RepeatBounds proves that required and optional character transitions accept exactly the inclusive length interval. The verifier checks every supported class and bound pair through 128 against the expansion consumed by the automaton. Unknown character classes fail before a zero repetition can erase them.
+
+EpsilonClosure binds the verifier traversal to the emitted Set loop. Each discovered target belongs to every closed superset of the seeds. Every processed epsilon edge stays covered when new states are appended. Exhaustion therefore gives the least closed set, including self loops and cycles, under standard insertion ordered Set iteration over a finite graph.
+
+JournalConservation instantiates the emitted ledger step over exact real amounts for every operation and arbitrary key. A prefix invariant relates charges and refunds to cash, closed frames to budget breaches, count events to executions and each credit lot to consumption and residual value. Expired residuals are excluded from available credit. Restoring a checkpoint restores the same invariant.
+
+The kernel checker rejects missing exports, generators and asynchronous declarations before accepting a formula. It publishes each expression only after its domain, law and counterexample checks succeed. A frozen lookup keeps downstream proofs from replacing a checked expression.
+
+The module checker counts unconditional top-level reads of emitted JavaScript through the checked UTF-8 reader or readFileSync. Unused URL construction, nested reads, short circuits and type-only dependencies cannot supply coverage. Both proof and runtime import walks grow insertion-ordered sets from their declared roots.
+
+The proof and runtime inventories use one insertion-ordered traversal. Each eligible edge extends the same live set that supplies the iterator. EpsilonClosure checks the least closed set for arbitrary finite graphs, including cycles and empty seed sets. The module checker binds the traversal and rejects snapshots that miss new dependencies.
+
+Pricing parsers require dense arrays with exactly the indexed enumerable keys. A named property can otherwise survive the clone while disappearing from replay. The array guard checks each nested value and rejects ancestor cycles while allowing shared subtrees. ArrayShape checks key coverage, child traversal and path restoration.
+
+ArrayForest reuses the checked guard and child fold. Index the finite reachable objects by identity. Adding a fresh ancestor decreases the count of inactive identities by one. Revisiting an active object rejects before descent. Sibling scans have finite width and restore the path after each successful child. The Horn clauses compare recursive acceptance with the presence of any malformed array or ancestor edge in the unfolded forest. The public exit also requires the underlying parser to succeed.
+
+StagePartition checks every split of a permitted purchase with arbitrary prior history. Each bounded stage and the last open stage assign the same units to one purchase or to two consecutive purchases with updated history. Adjacent stages partition the entire ordinal range. A second induction preserves exact cash and each active grant through the stage fold. This concerns the same schedule, prices and grant windows before any later invoice adjustments.
+
+UnitChain joins every emitted conversion and its independent replay ratio to the original meter quantity. Induction over successful steps preserves the dimension and exact number of bytes, seconds or tokens. Any two paths to one unit agree, cycles recover their input, and comparisons with a common physical threshold are unchanged. An unknown unit can only map to itself. This proof does not add implicit conversions.
+
+Every numeric CUE range and corresponding generated schema must independently imply a nonnegative safe integer. The shared parser check proves binary64 round trips, adjacent ordering and exact increment through the last safe integer, including the step to 2^53. It rejects jointly widened domains and exhibits the first successor collision. Inputs are decoded JavaScript values. Original JSON lexemes and precision lost by an upstream decoder are outside this guarantee.
+
+Each emitted child call must pass the path, parent and key of the exact read, including the first item and subsequent loop indices. Direct forwarding preserves the incoming context. ValidatorPath proves that an arbitrary correct path prefix extends to the same child as sequential JSON Pointer steps. The fields are literal identifiers, and array indices use standard decimal rendering. This checks context propagation separately from diagnostic text.
+
+Diagnostic arrays are no longer opaque to the structural proof. For every emitted rejection, the parser verifier derives the instance path from the enclosing field and reconstructs the keyword, parameters and message from the rejecting guard. Only literal messages, checked schema references and bounded generated reads are admitted. A Horn induction uses zero for success and one positive identity per distinct public violation to prove preservation of the first failure across arbitrary nesting. This protects the public violation projection against redirected paths, mislabeled constraints and executable expressions hidden in discarded diagnostics.
+
+The emitted validator module must initialize exactly one private metadata object per synchronous function before any parse. A finite inventory check excludes eager calls, shadowed builtins, missing or repeated assignments, asynchronous functions and generators. Each call reads its own metadata and starts with a null error list and zero errors. This establishes the starting conditions used in the error propagation proofs under standard ES module evaluation.
+
+The generated placement schema refines a grant with required expiry. The verifier now follows the temporary holding the parent and its inner property guard to derive both instance and schema paths. Three controls reject losing the expiry segment, redirecting it to the start time or citing a different refinement. The placement integration check uses generated artifacts from the checkout based on main because the stacked parent predates this schema.
+
+forecastUsage projects a level or a measured rate over a positive observation window. Counts round upward to whole units. For fractional billing use whole=false. For a ForecastCharge, excessTime divided by the product of windowMs and ten to the power places gives the excess units. forecastCostMicros rejects lines measured over a different window. Projecting to the greatest affordable wire value preserves every finite nonnegative switch threshold. Usage and prices use their shortest decimal representations and all line charges accumulate before the invoice rounds up. Three units over 17 milliseconds with 85 milliseconds left now project to 15. At 0.28 microdollars per unit, 25 units cost 7 microdollars. forecastHeadroomMs rounds the decimal multiple of a horizon up to an integer millisecond. For example, a factor of 1.12 applied to 25 ms admits a standby with exactly 28 ms left. The proof binds the compiled expressions and checks both boundaries, fixed fees, normalization, budget comparisons and time to exhaustion.
+
+utcBillingMonth returns the inclusive start and exclusive end of the UTC month containing a nonnegative safe integer millisecond. The calculation uses the Gregorian 400-year cycle. All 4,800 month positions agree with the leap and century rules. Every reachable boundary survives conversion to a number exactly, including the end of October 287396 at 9007200950400000 ms. That exclusive endpoint exceeds the safe input range. The largest valid instant previously exceeded the JavaScript Date limit.
+
+isBillingDay accepts Gregorian calendar dates in YYYY-MM-DD format with years 0000 through 9999. It rejects non-string values before conversion. The language checker compares the emitted pattern with the fixed-width grammar. BillingMonth.smt2 checks all digit fields, including leap days and century exceptions, against the emitted month predicate.
+
+LeafPartition.smt2 derives the TreeRank sibling bounds from the sum of the positive leaf counts of each child. At every prefix the selected subtree owns its exact interval and the next child retains its size. The last step equates the compiled successor condition with a nonempty right partition, including single-child nodes.
+
+VisitDescent.smt2 follows any path from the root through finite sibling forests. Left subtrees account for earlier visits. Every pending right subtree contributes one branch plus its remaining leaves. At a leaf these counts imply the accounting premise shared with VisitCertificate.smt2. The emitted continuation and exhaustion guards distinguish a final visit at the limit from a truncated search, including the one-leaf root.
+
+FundingOrder.smt2 tracks the earliest minimum-cost receipt at each observed deficit key. Induction over queued candidates preserves the exact purchase sequence and asset map on equal cost, replaces both on strict improvement, and leaves other keys unchanged. The order is discovery order among queued candidates.
+
+ComparisonWinner.smt2 checks the global and per-plan winner invariant for each objective declared in the commercial request. The solver checks that the cases exhaust the domain and all four combinations of global and per-plan replacement have satisfiable premises per objective before checking the unchanged induction step. The five concrete witnesses and mutation checks remain independent of the partition.
+
+FundingSeed.smt2 starts the receipt-order induction with one candidate at the initial deficit key. The compiler output supplies the zero cash, original balances and empty purchase sequence. For later writes the checker reads the emitted cash and appended purchases, and the binding requires the merged asset map. Both an already funded wallet and a wallet that still needs purchases are reachable.
+
+PointerIndex.smt2 connects the decimal spelling of an array index to the compiled JSON pointer escape rules. Division by ten reduces any multi-digit index to a shorter prefix. Appending its final digit restores the exact value with no leading zeros or escaped separators, up to 4294967294. This uses standard ECMAScript decimal rendering of safe array indices.
+
+ParserDiagnostic.smt2 follows the first validator failure through the compiled parser and error constructor. It checks every combination of missing and present string fields. Empty keywords and messages survive. The rendered location defaults to a slash for the root while the structured path remains empty. The proof assumes standard ECMAScript string and nullish operator semantics.
+
+OpeningGrants.smt2 applies the emitted opening instruction to the verified interpreter. Each credit fills its own previously absent slot, preserves every other cell and leaves all other registers at their initial values. Prefix induction includes zero balances and separate grants with equal values. The ordinal equations use the decimal index round trip from PointerIndex.smt2 and standard array iteration. Amounts enter the theorem after successful decimal decoding.
+
+CreditFreshness.smt2 composes the interpreter with rule transactions. A nonnegative index names a present lot exactly when it precedes the log length. OpeningGrants establishes this invariant for opening balances. A new credit uses the current length, consumption selects a logged index and rollback restores the saved length and table together. The next credit therefore starts with an absent cell even after a failed posting or count. This uses standard decimal string conversion of nonnegative bigint lengths and array indices.
+
+MeterReplay extracts the peak, sum and percentile expressions from the replay loop and checks them alongside the compiled meter fold. For each successfully quantized sample it preserves both counts and the set of seen keys. Equal values increase the inclusive rank without increasing the strict rank. The window and admission checks determine which samples reach this fold.
+
+MeterFrames proves that checking each frame separately preserves the two manifest obligations, existence of a model and absence of any disagreement. Each frame has its own solver context, with only concrete readings shared across frames. A failed obligation stops the scan before the row becomes available. The reported count measures the two logical obligations regardless of how many frames the verifier visits. Solver time and memory remain external limits.
+
+ChoiceMemo checks decision identity before and after arbitrary blocks of temporary declarations. The verifier uses a bigint serial shared by both kinds of declaration. Reusing a compatible key or rejecting a changed bound leaves the serial unchanged. Fresh choices and intervening declarations use disjoint identifiers. This is a freshness result for successful allocations, independent of the size limits of the solver input transport.
+
+QuantizeReplay checks the replay template for both measurements and valuations. An omitted step preserves the amount. With a positive step, each emitted mode divides by the step, applies the quotient rule from RoundingRefinement and restores the units. The witnesses include both signs of a half tie and the default ceiling mode. Admission and precision rejection are checked separately.
+
+PrecisionDenominator derives the sign, integral scaling and off-grid cases used by PrecisionReplay. Every fractional scale through 512 is checked against its exact decimal padding. Above that boundary the denominator contains the grid unit times ten and a positive integer. An integral scaled result would contradict the nonzero last digit of a canonical coefficient.
+
+PrecisionBridge reads the scale premise directly from PrecisionReplay. It composes the denominator identities with the previously checked padding removal result for fractional coefficients. The proof treats integrality as an arbitrary predicate satisfying the checked integer embedding and recovery laws. All three scale branches reject altered premises.
+
+WireEncoding uses the emitted search sentinels and the binary64 decoder from Projection. The eight bytes written and read in big-endian order preserve all 64 bits. The search range contains exactly the nonnegative finite encodings with positive zero, strictly ordered before positive infinity. This assumes standard DataView byte operations.
+
+TermFold binds the six replay expression builders to their transpiled definitions. The neutral elements and arbitrary extension and regrouping laws cover sums of signed amounts, conjunctions and disjunctions. The same proof checks the default zero branch, equality and guarded requirements. This assumes dense typed operands, standard JavaScript array operations and sufficient memory for the emitted formula.
+
+SolverScope reads the emitted query and permanent assertion templates. For an arbitrary valuation, each query records exactly the conjunction of the permanent context and its temporary predicate. The transition preserves earlier observations and restores the base before the next assertion. Pointwise equality preserves satisfiability over the same valuations. This assumes valid solver expressions and standard SMT-LIB scope semantics.
+
+SolverOutput checks one Z3 answer per line with LF or CRLF endings. It reads the output allowance from the transpiled solver factory. Every decisive answer uses at most seven bytes including the separator. The prefix proof preserves the token at every earlier index. An unknown response can exceed that allowance, and cannot count as a decisive token if delivered. This assumes successful process execution and allocation for accepted results.
+
+BillingMonth checks exact binary64 readback for every nonnegative even millisecond below 2^54. The calendar proof establishes that both endpoints lie in this domain. Directed rounding in both directions agrees with nearest rounding, and conversion back to an unsigned integer preserves the input. The three mutation witnesses exercise an odd timestamp above 2^53, a wider range and a shifted input.
+
+Billing month identifiers agree exactly when their absolute month indices agree. The proof covers cycle rollover, checks every possible year prefix and fixed-width month suffix for lossless conversion, and rejects three mutations to the cycle and month calculations.
+
+OrderedFold proves equality after each dense instruction prefix. Its base covers both the emitted initial state and an arbitrary incoming ledger. The step reads the opcode, key and amount at the current cursor and compares the translated transition with the reference state, including absent cells and present zeros. The remaining length decreases exactly once per step. Empty input and the last JavaScript array index have witnesses. Seven mutations check access order, cursor progression and state retention. This uses standard Array.reduce semantics for immutable dense instruction arrays.
+
+GrantKey discharges the decimal key uniqueness premise for opening balances and later credits. Induction on the quotient by ten recovers the parent prefix and final digit of each nonnegative ordinal. Equal strings therefore identify the same ledger position. Opening indices fit the decimal integer range of Number. Credit keys use bigint throughout, including adjacent values above the safe integer boundary. Six mutations check the recurrence under ECMAScript base-ten formatting.
+
+JournalPair checks the two persistent logs with independent starting lengths. Each successful posting appends a receipt, and only a credit adds a lot. A failure between the two appends restores both original logs and the full ledger, as does a failed count after all postings. The proof composes the emitted rollback guard with prefix preservation for arbitrary cursors and rejects nine mutations.
+
+JournalFlow reads the posting exits, credit tag and commit flag from the emitted journal. It separates failures before either append, a receipt failure after a credit, a funding refusal, a later posting failure and a failed count. For each arbitrary prefix the proof replaces the four append and interruption premises of JournalPair with these transitions and proves the premises and rollback together. Nine mutations and witnesses cover empty input, interrupted operations and the last legal posting index.
+
+DecisionMaps relates the single JavaScript map in each implementation to the three DecisionCache arrays. Missing keys use a common sentinel below all stored values, distinct from a skip, a zero digit and a count of one. Starting with empty maps, each choice write followed by a quantity lookup and write preserves the relation at the current slot and any other slot. PolicyKeys supplies separation for each encoding independently. Ten mutations check aliasing, cached digits, counts and lost writes.
+
+VisitDescent proves leafRank for every reachable leaf of a finite decision tree. The commercial winner proof consumes this same relation directly, including a root with no choices. It checks when the emitted carry and visit limit permit an optimal or infeasible result, require continuation or force an incomplete result. Two traversal mutations and six composition mutations exercise the link.
+
+ReplayRank orders each commercial simulation by scenario, frame and group. A continuing outcome from ReplayFlow always advances to a live slot and decreases the remaining integer distance, including the transition to a shorter scenario. The rank exists only in the proof and can exceed the safe integer range. Four boundary witnesses and eight mutations check rollover, reset and completion.
+
+DecisionDepth composes the replay rank and cache transition to bound every commercial search path. One plan choice precedes at most two choices per decision slot. Cached picks, mandatory loops and independent dispatch contribute none. Even a full optional group including the skip choice has width at most 2^32, with every digit representable. The proof uses integer bounds for path depth and checks nine mutations.
+
+ShortcutSettlement uses the emitted final rule scan in place of the assumption about the prior minimum. Against any viable rival, closing the selected live ledger preserves the isolated cash increment and peak used by the risk proof. A failed or ineligible final rule leaves the incumbent intact. Four witnesses cover that case, a negative winner, a tie and a tight budget. Nine mutations check the comparison, ledger relation and settlement.
 ## Ordering
 
 Decimal comparison is a total order by value: the same amount at different scales compares equal, and every other pair has a fixed order.
+
+FundingContinuation derives the terminal replay condition from the emitted purchase limits, work checks and grant validation. Each successful iteration consumes work and advances the purchase history. The next iteration checks the remaining deficit rows and bundle cap. Spending exactly the work allowance is legal, and any further pending row triggers the next cutoff. The pending count follows from the same kept and removed row transitions used by FundingWork. Five witnesses and twelve mutations check the boundary.

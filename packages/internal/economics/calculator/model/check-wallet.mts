@@ -89,7 +89,7 @@ export function fund(usage, offer, at) {
 const funded = deficits(needed);
     const initial = deficits(balances);
     let frontier = new Map([
-        [initial, { cash: zero, assets: balances, purchases: [] }],
+        [initial, { cash: $seedCash, assets: $seedAssets, purchases: $seedOrders }],
     ]);
     let work = 0;
     const ids = new Set();
@@ -140,9 +140,9 @@ const funded = deficits(needed);
                 const best = next.get(state);
                 if ($missing || $replace)
                     next.set(state, {
-                        cash: cost,
+                        cash: $writtenPrice,
                         assets,
-                        purchases: [...wallet.purchases, purchase],
+                        purchases: $writtenOrders,
                     });
             }
         }
@@ -245,10 +245,10 @@ export function incrementalRate(rate, quantity) {
 	holes,
 );
 bind(
-	parse(`import { parseComparisonRequest } from "./_generated/cue/data_models/parse.js";
-import { addDecimal, compareDecimal, formatDecimal, multiplyDecimal, parseDecimal, } from "./decimal.js";
+	parse(`import { addDecimal, compareDecimal, formatDecimal, multiplyDecimal, parseDecimal, } from "./decimal.js";
 import { accrue, active, amounts, fund } from "./funding.js";
 import { adjust as applyAdjustment } from "./interpreter.js";
+import { parseComparisonRequest } from "./manifest.js";
 import { amount, incrementalRate } from "./rates.js";
 import { convertUnits } from "./settlement.js";
 function adjust(value, steps, usage, at) {
@@ -670,6 +670,33 @@ for (const [name, witnesses] of [
 	console.log(name, used.size, "emitted guards and negative controls passed");
 }
 strictEqual(admissionTerms.size, 0);
+const receiptTerms = new Map([
+	["zero", "0"],
+	["balances", "initialAssets"],
+	["[]", "emptyPurchases"],
+	["cost", "cost"],
+	["[...wallet.purchases, purchase]", "purchaseList"],
+	["assets", "assetMap"],
+]);
+function receiptTerm(field: string) {
+	const text = captured(field);
+	const term = receiptTerms.get(text);
+	ok(term, text);
+	return term;
+}
+const rowInputs = new Map(
+	["seedCash", "seedAssets", "seedOrders", "writtenPrice", "writtenOrders"].map(
+		(field) => [field, receiptTerm(field)] as const,
+	),
+);
+function projectRow(template: string) {
+	return template.replace(/@(\w+)/g, (_, slot: string) => {
+		const term = rowInputs.get(slot);
+		ok(term, slot);
+		return term;
+	});
+}
+
 strictEqual(holes.size, 0);
 const laws = read("Wallet.smt2");
 const expected = "unsat\nsat\n".repeat(Object.keys(spec).length);
@@ -886,6 +913,69 @@ for (const [from, to] of [
 	);
 console.log(
 	"Final asset signs determine refund rejection across posting and scan prefixes",
+);
+const orderedReceipts =
+	dictionary.slice(0, dictionary.indexOf("(check-sat)")) +
+	projectRow(read("FundingOrder.smt2"));
+const seedHeader = orderedReceipts.indexOf("(define-fun incoming () Receipt");
+ok(seedHeader > 0);
+const seed =
+	orderedReceipts.slice(0, seedHeader) + projectRow(read("FundingSeed.smt2"));
+strictEqual(mapProof(seed), expected + "unsat\nsat\nsat");
+for (const [from, to] of [
+	[
+		"(receipt 0 0 emptyPurchases initialAssets)",
+		"(receipt 1 0 emptyPurchases initialAssets)",
+	],
+	[
+		"(receipt 0 0 emptyPurchases initialAssets)",
+		"(receipt 0 1 emptyPurchases initialAssets)",
+	],
+	[
+		"(receipt 0 0 emptyPurchases initialAssets)",
+		"(receipt 0 0 initialAssets emptyPurchases)",
+	],
+	["(= probe initialKey)", "true"],
+	["(= probe initialKey)", "false"],
+] as const) {
+	ok(seed.includes(from));
+	strictEqual(mapProof(seed.replace(from, to)), expected + "sat\nsat\nsat", to);
+}
+console.log(
+	"The initial balance row establishes the funding order invariant before any bundle is processed",
+);
+
+strictEqual(mapProof(orderedReceipts), expected + "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	[
+		"(and queued replaceWallet)",
+		"(and queued (or replaceWallet (= cost best)))",
+	],
+	["(store owners target incoming)", "(store owners probe incoming)"],
+	["(store owners target incoming)", "owners"],
+	[
+		"(receipt cursor cost purchaseList assetMap)",
+		"(receipt cursor cost assetMap purchaseList)",
+	],
+	["(ite queued (+ cursor 1) cursor)", "cursor"],
+	["(= (select keys cursor) target)", "true"],
+	["(= (select candidate cursor) incoming)", "true"],
+	[
+		"(ite write (store owners target incoming) owners)",
+		"(store owners target incoming)",
+	],
+] as const) {
+	ok(orderedReceipts.includes(from), from);
+	strictEqual(
+		mapProof(orderedReceipts.replace(from, to))
+			.slice(expected.length)
+			.split("\n")[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Equal funding costs retain the first receipt and its asset map at every visited deficit key",
 );
 strictEqual(
 	mapProof(dictionary),
@@ -1182,6 +1272,33 @@ for (const [from, to] of [
 console.log(
 	"Sorted estimates precede unresolved offers and affordable rows form a prefix with deterministic ties",
 );
+const budgets =
+	providerOrder.slice(0, providerOrder.indexOf("(check-sat)")) +
+	read("BudgetPrefix.smt2").replace("@budget", invoiceTerm("budget"));
+strictEqual(
+	mapProof(budgets).slice(expected.length),
+	"unsat" + "\nsat".repeat(5),
+);
+for (const [from, to] of [
+	["(ceiling raised)", "(ceiling ceiling)"],
+	["(or uncapped (<= rhs raised))", "(or uncapped (< rhs raised))"],
+	["(> rhs ceiling)", "(>= rhs ceiling)"],
+	["(increase expanded currentRaised)", "(increase expanded currentFit)"],
+	["(increase gained added)", "(increase gained currentRaised)"],
+	["(ite (= position rows) currentFit wasEligible)", "currentFit"],
+	["(< order 0)", "true"],
+	["(and estimated (or uncapped", "(and true (or uncapped"],
+] as const) {
+	ok(budgets.includes(from), from);
+	strictEqual(
+		mapProof(budgets.replace(from, to)).slice(expected.length).split("\n")[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Higher and removed provider caps expand the affordable prefix by exactly the newly eligible rows",
+);
 function tariffRow(mode: "volume" | "graduated", end?: string) {
 	return invoiceBand(mode, "q", "from", end, "flat", "price", "per");
 }
@@ -1370,6 +1487,37 @@ for (const [from, to, idx] of [
 	);
 console.log(
 	"Package counts survive normalization and half-up decimal division exactly",
+);
+const stagePartition =
+	arithmetic +
+	read("StagePartition.smt2")
+		.replace("@open", stageCount("start", "n", "low"))
+		.replace("@bounded", stageCount("start", "n", "low", "high"))
+		.replace("@fee", stageFee("n", "price", "bps"))
+		.replace("@reward", stageReward("n", "grant"));
+strictEqual(
+	verifyFold(stagePartition),
+	"unsat\nsat\nsat\nsat\nunsat\nsat\nsat",
+);
+for (const [from, to, index] of [
+	["(span (+ bought left) right", "(span bought right", 0],
+	["(before hi)", "(before lo)", 0],
+	["(smaller (+ start n) high)", "(+ start n)", 0],
+	["(larger start low)", "start", 0],
+	["(+ paid owed (fee", "(+ paid (fee", 4],
+	["(* n grant)", "grant", 4],
+	["(- 10000.0 bps)", "10000.0", 4],
+	["ite active", "ite true", 4],
+] as const) {
+	ok(stagePartition.includes(from));
+	strictEqual(
+		verifyFold(stagePartition.replace(from, to)).split("\n")[index],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Progressive purchase splits preserve exact stage fees and active rewards at every history offset",
 );
 const installmentLine = purchase.match(/^\(define-fun installment .*$/m)?.[0];
 ok(installmentLine);
@@ -1662,18 +1810,44 @@ for (const [from, to] of [
 console.log(
 	"Funding replay preserves signed settlement balances, presence and final refund decisions",
 );
+const coverageProof = read("ReportCoverage.smt2");
+strictEqual(verifyFold(coverageProof), "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(store indexed key payload)", "indexed"],
+	["(store remaining key true)", "remaining"],
+	["(store remaining key false)", "remaining"],
+	["(store visited key true)", "visited"],
+	[
+		"accept () Bool (select remaining key)",
+		"accept () Bool (select offered key)",
+	],
+	["(= remaining empty)", "true"],
+] as const)
+	strictEqual(
+		verifyFold(coverageProof.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"Every accepted provider report consumes each offer once and preserves its payload",
+);
 const reportVerifier = comparisonCode.statements.find(
 	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "verifyReport",
 );
 ok(reportVerifier);
 bind(
 	parse(`function verifyReport(r,report){
-deepStrictEqual(report.map((x)=>x.id).sort(),r.offers.map((x)=>x.id).sort());
+const remaining=new Map();
+for(const offer of r.offers){
+ strictEqual(remaining.has(offer.id),false);
+ remaining.set(offer.id,offer);
+}
 let checks=0;
 const p=problem();
 for(const [i,result] of report.entries()){
- const o=r.offers.find((x)=>x.id===result.id);
+ const o=remaining.get(result.id);
  ok(o);
+ remaining.delete(result.id);
  checks+=verifyOffer(r,o,result);
  const prev=report[i-1];
  if(!prev)continue;
@@ -1681,6 +1855,7 @@ for(const [i,result] of report.entries()){
  p.check("offer ordering",\`(\${prev.id<result.id?"<=":"<"} \${decimal(prev.cash)} \${decimal(result.cash)})\`,"sat");
  }else if(prev.status!=="estimated")ok(result.status!=="estimated"&&prev.id<result.id);
 }
+strictEqual(remaining.size,0);
 return checks+p.prove();
 }`),
 	parse(reportVerifier.getText()),
@@ -2082,6 +2257,54 @@ const failureReplay = read("FailureReplay.smt2")
 		ok(term, name);
 		return term;
 	});
+const exitBoundary = failureReplay.indexOf("(assert (not advancePurchase))");
+ok(exitBoundary > 0);
+const countStart = workModel.indexOf("(define-fun kept ");
+const countEnd = workModel.indexOf("(define-fun afterSize ");
+ok(countStart > 0 && countEnd > countStart);
+const continuation =
+	failureReplay.slice(0, exitBoundary) +
+	read("FundingContinuation.smt2").replace(
+		"@counts",
+		workModel.slice(countStart, countEnd),
+	);
+strictEqual(verifyFold(continuation), "sat\nunsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(and running (not stop) (not invalidBundle))", "(and running (not stop))"],
+	[
+		"(and running (not stop) (not invalidBundle))",
+		"(and running (not invalidBundle))",
+	],
+	[
+		"(and running (not stop) (not invalidBundle))",
+		"(and (not stop) (not invalidBundle))",
+	],
+	["(- pending deleted)", "pending"],
+	["(ite finished 1 0)", "(ite finished 0 1)"],
+	["(ite finished 0 1)", "1"],
+	["(ite running nextRemoved 0)", "0"],
+	[
+		"nextWork () Int (+ work pending rewards)",
+		"nextWork () Int (+ work pending)",
+	],
+	[
+		"nextWork () Int (+ work pending rewards)",
+		"nextWork () Int (+ work rewards)",
+	],
+	["nextCount () Int (+ count 1)", "nextCount () Int count"],
+	["(<= nextCount impl_limit)", "(< nextCount impl_limit)"],
+	["(> nextPending 0)", "(>= nextPending 0)"],
+] as const) {
+	ok(continuation.includes(from), from);
+	strictEqual(
+		verifyFold(continuation.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Only valid purchases continue, consuming work and advancing history before the next funding guard",
+);
 export const offerContext = scopeDefinitions(failureReplay, "offer");
 strictEqual(
 	verifyFold(offerContext + "(assert offer_estimated)(check-sat)"),
