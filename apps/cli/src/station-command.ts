@@ -38,7 +38,7 @@ function resolveStationId(
 	flags: JsonObject,
 	home: string,
 ): string {
-	const fromFlag = flagString(flags, "station", "id");
+	const fromFlag = flagString(flags, "station");
 	if (fromFlag) return fromFlag;
 	const fromEnv = deps.env?.HOBO_STATION ?? process.env.HOBO_STATION;
 	if (fromEnv) return fromEnv;
@@ -53,7 +53,7 @@ export function createStationCommand(
 	return {
 		implemented: true,
 		async run({ args, flags }) {
-			const flagBag = flags as JsonObject;
+			const flagBag = flags.subcommandOptions ?? {};
 			const home = resolveHome(deps);
 			const log = deps.log ?? ((line: string) => console.error(line));
 			const sub = args[0] ?? "status";
