@@ -76,10 +76,7 @@ function desired(enabled: boolean, limitMicros: number) {
 it("applies a pinned repo profile to the real local relay, enforces budget and provider rules, and retains them on restart", async () => {
 	const directory = mkdtempSync(join(tmpdir(), "hobo-ci-local-policy-"));
 	const token = "synthetic-local-account-token-".repeat(2);
-	const appKey = join(directory, "app-key.pem");
 	const tokenFile = join(directory, "tokens.json");
-	const webhookFile = join(directory, "webhook-secret");
-	writeFileSync(webhookFile, SECRET, { mode: 0o600 });
 	const initialFile = join(directory, "initial.json");
 	const repoFile = join(directory, "ci.json");
 	const db = join(directory, "relay.sqlite");
@@ -88,7 +85,10 @@ it("applies a pinned repo profile to the real local relay, enforces budget and p
 		privateKeyEncoding: { type: "pkcs8", format: "pem" },
 		publicKeyEncoding: { type: "spki", format: "pem" },
 	});
-	writeFileSync(appKey, pair.privateKey, { mode: 0o600 });
+	const secrets = {
+		githubAppPrivateKey: pair.privateKey,
+		webhookSecret: SECRET,
+	};
 	writeFileSync(
 		tokenFile,
 		JSON.stringify({
@@ -120,9 +120,7 @@ it("applies a pinned repo profile to the real local relay, enforces budget and p
 		HOBO_CI_PORT: String(port),
 		HOBO_CI_ALLOW_INSECURE_LOOPBACK: "1",
 		HOBO_CI_GITHUB_APP_ID: "123",
-		HOBO_CI_GITHUB_APP_KEY_FILE: appKey,
 		HOBO_CI_CONTROL_TOKENS_FILE: tokenFile,
-		HOBO_CI_WEBHOOK_SECRET_FILE: webhookFile,
 		HOBO_CI_DB: db,
 		HOBO_CI_CONFIG: initialFile,
 	};
@@ -169,7 +167,7 @@ it("applies a pinned repo profile to the real local relay, enforces budget and p
 		| undefined;
 	try {
 		const api = new ContractApi();
-		running = await startRelayFromEnvironment(env, { github: api });
+		running = await startRelayFromEnvironment(env, { github: api, secrets });
 		await running.service.checkReadiness();
 		const store = running.store;
 		await apply(false, 50000);
@@ -289,7 +287,7 @@ it("applies a pinned repo profile to the real local relay, enforces budget and p
 		} finally {
 			journal.close();
 		}
-		running = await startRelayFromEnvironment(env, { github: api });
+		running = await startRelayFromEnvironment(env, { github: api, secrets });
 		await running.service.checkReadiness();
 		expect(
 			await running.store.reserve(

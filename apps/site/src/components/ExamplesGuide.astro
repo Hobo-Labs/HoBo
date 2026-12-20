@@ -34,7 +34,7 @@ const applications = [
 		icon: "list",
 		title: "Launch a to-do list",
 		intro: "Check off tasks here. Publish a snapshot to one or both clouds and claim each copy.",
-		modes: ["Private list", "Publish a copy", "Publish a copy"],
+		modes: ["Private list", "Public link", "Public link"],
 		source: "To-do list",
 	},
 	{
@@ -44,7 +44,7 @@ const applications = [
 		icon: "wave",
 		title: "Greet a visitor",
 		intro: "Type a name to see a personal greeting. Publish the page and share it with visitors.",
-		modes: ["Try a name", "Publish a page", "Publish a page"],
+		modes: ["Try a name", "Public page", "Public page"],
 		source: "Greeting",
 	},
 	{
@@ -476,8 +476,17 @@ const companion =
 						>
 						<Icon name="arrow" size={20} /><span>Run app</span>
 					</button>
-					<button type="button" class="next-action" data-publish-next hidden
-						>Publish<span> a copy</span> →</button
+					<button
+						type="button"
+						class="next-action publish-action"
+						data-publish-next
+						aria-describedby="publish-hint"
+						hidden
+						><Icon name="publish" size={20} /><span class="publish-text"
+							><span class="publish-label">Publish<span> to the web</span></span><small id="publish-hint"
+								>Get a public link to share</small
+							></span
+						></button
 					>
 					<button type="button" class="next-action" data-cancel hidden>Cancel</button>
 					<div class="guide-result" role="status">

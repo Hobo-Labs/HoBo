@@ -381,12 +381,40 @@ describe("release-hobo affected image job", () => {
 			block.indexOf("pnpm run test:unit"),
 		);
 		const gate = parseReleaseJobBlock(hoboWorkflow, "release-main-train-gate");
-		expect(gate).not.toContain(DEPS_LAYER_ACTION);
 		expect(gate).not.toContain("pnpm run test:unit");
 	});
 
+	it("loads the version script dependencies only for a scheduled release in scope", () => {
+		const gate = parseReleaseJobBlock(hoboWorkflow, "release-main-train-gate");
+		const steps = gate.split("\n      - ");
+		const index = (text: string) =>
+			steps.findIndex((step) => step.includes(text));
+		const scope = index("id: scope");
+		const pins = index("pnpm run pins:fetch ts-autocode");
+		const deps = index(DEPS_LAYER_ACTION);
+		const version = index("scripts/release/compute-release-version.mts");
+		expect(scope).toBeGreaterThanOrEqual(0);
+		expect(pins).toBeGreaterThan(scope);
+		expect(deps).toBeGreaterThan(pins);
+		expect(version).toBeGreaterThan(deps);
+		for (const step of [steps[pins], steps[deps]]) {
+			expect(
+				step
+					?.trim()
+					.split("\n")
+					.map((line) => line.trim()),
+			).toContain(
+				"if: github.event_name == 'schedule' && steps.scope.outputs.run == 'true'",
+			);
+		}
+	});
+
 	it("reuses the Fabric deps layer instead of always installing", () => {
-		for (const job of ["release-qualify", "release-hobo-cli"]) {
+		for (const job of [
+			"release-main-train-gate",
+			"release-qualify",
+			"release-hobo-cli",
+		]) {
 			const block = parseReleaseJobBlock(hoboWorkflow, job);
 			expect(block).toMatch(
 				/- uses: \$\/\.github\/actions\/deps-layer\n(?: {8}if: [^\n]+\n(?: {10}[^\n]+\n)*)? {8}with:\n {10}mode: release\n/u,
