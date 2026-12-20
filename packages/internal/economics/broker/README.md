@@ -1596,6 +1596,10 @@ Placement itself consumes any `BrokerCatalog` — a structural mirror of
 `@hobo/control-plane`'s `PlannerRegistry`, so the Yard's live provider catalog plugs
 in directly.
 
+The checks that route `defineResource` declarations through the broker live in
+`@hobo/sdk` (`test/broker-pricing.test.ts`), which sits above this package; the
+broker's own tests build `BrokerCatalogDefinition` values directly.
+
 ## Command/event model
 
 The broker is an **actor**: it consumes commands (`resolve`, `scale`,

@@ -2622,9 +2622,6 @@ importers:
       '@hobo/cloud-catalog':
         specifier: workspace:*
         version: link:../../providers/cloud/catalog
-      '@hobo/control-plane':
-        specifier: workspace:*
-        version: link:../../core/control-plane
       '@hobo/data-eventstore-sqlite':
         specifier: workspace:*
         version: link:../../data/eventstore-sqlite
