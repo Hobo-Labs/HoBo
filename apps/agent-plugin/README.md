@@ -60,7 +60,8 @@ train there is reported as a note because the exact pin was already checked at
 the reviewed branch tip.
 When a measured release-train version is required, computation failures fail
 the gate. An explicit `HOBO_AGENT_PLUGIN_SKIP_RELEASE_TRAIN=1` outside CI can
-skip measurement. Turbo tasks
+skip measurement. The gate tests that stub a CI run unset it, so a local
+commit made with the skip still checks the CI path. Turbo tasks
 use `envMode: strict`; `turbo.json` passes enumerated GitHub Actions identity
 variables (`GITHUB_ACTIONS`, `GITHUB_EVENT_NAME`, `GITHUB_HEAD_SHA`,
 `GITHUB_SHA`, and related refs — not `GITHUB_TOKEN`), plus `TF_BUILD` and `CI`,
