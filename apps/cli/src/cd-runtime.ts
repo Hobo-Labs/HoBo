@@ -9,6 +9,7 @@ import {
 	machineEnrollment,
 	runMachineMember,
 } from "./cd-machine-enrollment.js";
+import { machineOriginPort, startMachineOrigin } from "./cd-machine-origin.js";
 import type { YardDriver, YardEnrollment } from "./cd-production-yard.js";
 import { checkYardCapacity } from "./cd-yard-selection.js";
 
@@ -851,7 +852,7 @@ async function openComposedCdRuntime(
 						applicationFile,
 						async ({ manifest }) =>
 							manifest?.artifacts.some(
-								(a) => a.name === "files/" + BINDLE_DESCRIPTOR,
+								(a) => a.name === `files/${BINDLE_DESCRIPTOR}`,
 							)
 								? (await readApplication(manifest, runtimeArtifacts)).spec
 										.migrationId
@@ -2365,6 +2366,21 @@ async function runAgentProcess(
 			"agent run needs --feed https://…/v1/cd/, --reconciler, --key-file, --svid-file and --camp",
 			"hobo deploy agent run --feed <https://station/v1/cd/> --reconciler <id> --key-file <private.jwk.json> --svid-file <svid> --camp <a,b>",
 		);
+	const member =
+		input.machine && "enrollment" in input.machine
+			? input.machine.enrollment
+			: undefined;
+	let port: number | undefined;
+	try {
+		port = machineOriginPort(input.env);
+		if (port && !member) throw new Error("Missing enrolled machine.");
+	} catch {
+		return refusal(
+			"catalog-binding-invalid",
+			"Static origin unavailable.",
+			"Set HOBO_CD_MACHINE_ORIGIN_PORT to a port from 1 to 65535 only on an enrolled static member.",
+		);
+	}
 	const { readFile } = await import("node:fs/promises");
 	const { resolve } = await import("node:path");
 	const parsedKey: unknown = JSON.parse(
@@ -2405,11 +2421,29 @@ async function runAgentProcess(
 	const stop = () => abort.abort();
 	process.once("SIGINT", stop);
 	process.once("SIGTERM", stop);
+	let origin: Awaited<ReturnType<typeof startMachineOrigin>> | undefined;
 	try {
+		if (member && port) {
+			try {
+				origin = await startMachineOrigin(
+					member,
+					port,
+					abort.signal,
+					input.now,
+				);
+			} catch {
+				return refusal(
+					"catalog-binding-invalid",
+					"Unable to start the enrolled machine origin.",
+					"Check that the loopback port is available.",
+				);
+			}
+		}
 		await reconciler.run(abort.signal);
 	} finally {
 		process.removeListener("SIGINT", stop);
 		process.removeListener("SIGTERM", stop);
+		await origin?.close();
 	}
 	return {
 		ok: true,

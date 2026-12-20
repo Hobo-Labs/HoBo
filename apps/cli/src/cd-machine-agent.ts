@@ -31,7 +31,11 @@ import {
 	machineTarget,
 	systemServices,
 } from "./cd-machine.js";
-import { checkMachineCapacity, readState } from "./cd-machine-files.js";
+import {
+	checkMachineCapacity,
+	machineOwner,
+	readState,
+} from "./cd-machine-files.js";
 import type { MachineServices } from "./cd-machine-service.js";
 
 export type MachineAssignment = Readonly<{
@@ -171,7 +175,7 @@ export async function reconcileMachine(
 	};
 	if (!(await current()))
 		throw new Error("Machine lease or enrollment expired.");
-	const owner = JSON.stringify([ctx.tenant, campId, spec.bindle]);
+	const owner = machineOwner(ctx.tenant, campId, spec.bindle);
 	const services = host.services ?? systemServices;
 	await checkMachine(
 		target,

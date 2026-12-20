@@ -728,6 +728,18 @@ The agent checks the lease and
 the file grants before activation. Its installed status proves local file
 integrity only. Verify the serving origin separately.
 
+To serve a static Bindle through an approved Yard reverse proxy, set
+`HOBO_CD_MACHINE_ORIGIN_PORT` to a decimal port from 1 to 65535 on that
+enrolled member before starting `hobo deploy agent run`. Leave it unset
+to disable serving. The agent listens on `127.0.0.1` until it stops.
+Configure the proxy to use the loopback Host and port, validate the public
+Origin before forwarding, and send only same-origin requests upstream.
+The agent accepts GET and HEAD for `/`, declared public static assets
+and `/healthz`. It sends the retained bytes without compression and the
+active `X-HoBo-Freight`. Health checks verify the entire installation and
+Yard binding. Removing the active grant stops serving that version.
+Verify the public Yard URL and bytes independently after each switch.
+
 A static site or native executable is installed into a directory named for
 its Freight digest. The host reads `active.json` in the installation root
 and uses `active.entry` and `active.freight`. File installation verifies the

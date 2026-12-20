@@ -19,6 +19,7 @@ import { providerManagedConnectivity } from "@hobo/yards";
 import {
 	APPLICATION_PORT,
 	APPLICATION_PROVIDER,
+	type ApplicationBundle,
 	validateApplication,
 } from "./cd-application.js";
 import { applicationGrants } from "./cd-application-target.js";
@@ -100,7 +101,14 @@ export async function machineEnrollment(
 	)
 		return;
 	const content = await readProductionFile(file);
-	if (!assignments(content.toString("utf8"), tenant, reconcilerId, ids)) return;
+	const first = assignments(
+		content.toString("utf8"),
+		tenant,
+		reconcilerId,
+		ids,
+	)?.[0];
+	if (!first) return;
+	if (first.delivery.type !== "machine") return unavailable();
 	const id = ids[0] ?? unavailable();
 	const camp = camps.find((c) => c.campId === id) ?? unavailable();
 	const route = routes?.get(id) ?? unavailable();
@@ -131,27 +139,38 @@ export async function machineEnrollment(
 		row.connectivityId !== providerManagedConnectivity(camp.provider)
 	)
 		return unavailable();
-	return { file, tenant, reconcilerId, camp, route, binding: row };
+	return {
+		file,
+		tenant,
+		reconcilerId,
+		camp,
+		route,
+		binding: row,
+		root: first.delivery.root,
+		bindle: first.bindle,
+	};
 }
-type Enrollment = NonNullable<Awaited<ReturnType<typeof machineEnrollment>>>;
+export type Enrollment = NonNullable<
+	Awaited<ReturnType<typeof machineEnrollment>>
+>;
 
-function selection(
-	input: RealizeInput,
+export function approvedInstallation(
 	enrollment: Enrollment,
 	content: string,
+	freightId: string,
 ) {
-	const { tenant, camp, route, binding } = enrollment;
-	const { desired, resolved, reconcilerId, campId } = input;
+	const { tenant, camp, route, binding, reconcilerId } = enrollment;
+	const { campId } = camp;
 	const grant =
 		assignments(content, tenant, reconcilerId, [campId])?.find(
-			(row) => row.enrollment?.yardBinding.freight === desired.freightId,
+			(row) => row.enrollment?.yardBinding.freight === freightId,
 		) ?? unavailable();
 	const { delivery, bindle } = grant;
 	const local = grant.enrollment ?? unavailable();
 	const { yardBinding: pin, files, memberKey, reconcilerId: member } = local;
 	const spec = validateApplication(local.spec);
 	const releaseId = digest(local.releaseId);
-	const freight = digest(desired.freightId);
+	const freight = digest(freightId);
 	const projection = machineProjectionDigest(
 		releaseId,
 		memberKey,
@@ -167,6 +186,61 @@ function selection(
 		resourceId: camp.yardId,
 		environment: camp.envType === "production" ? "production" : "candidate",
 	});
+	if (
+		delivery.type !== "machine" ||
+		delivery.root !== enrollment.root ||
+		bindle !== enrollment.bindle ||
+		delivery.service ||
+		local.targetId !== targetId ||
+		member !== reconcilerId ||
+		pin.station !== camp.stationId ||
+		pin.junction !== route.junction ||
+		pin.yard !== camp.yardId ||
+		pin.binding !== yardBindingRowKey(binding) ||
+		pin.configurationDigest !==
+			yardConfigurationDigest(route.yard, binding, projection) ||
+		pin.freight !== freight ||
+		spec.bindle !== bindle ||
+		pin.service !== bindle ||
+		spec.files.length !== files.length ||
+		files.some(
+			(f, i) => spec.files[i] !== f.path || (spec.entry === f.path && !f.size),
+		) ||
+		files.reduce((sum, f) => sum + f.size, 0) > 256 * 1024 * 1024
+	)
+		return unavailable();
+
+	return {
+		pin,
+		projection,
+		spec,
+		files,
+		delivery,
+		targetId,
+		freight,
+		releaseId,
+	};
+}
+
+function selection(
+	input: RealizeInput,
+	enrollment: Enrollment,
+	content: string,
+) {
+	const { tenant, camp, route } = enrollment;
+	const { desired, resolved, reconcilerId, campId } = input;
+
+	const {
+		pin,
+		projection,
+		spec,
+		files,
+		delivery,
+		targetId,
+		freight,
+		releaseId,
+	} = approvedInstallation(enrollment, content, desired.freightId);
+	const { bindle } = spec;
 	const row = resolved.plan.resources[0];
 	const params = row?.realizationParameters;
 	const source = params?.yardSource;
@@ -209,24 +283,7 @@ function selection(
 		desired.contentHash !== resolved.contentHash ||
 		desired.environment !== camp.envType ||
 		resolved.environment !== camp.envType ||
-		delivery.type !== "machine" ||
-		delivery.service ||
-		local.targetId !== targetId ||
-		member !== reconcilerId ||
-		pin.station !== camp.stationId ||
-		pin.junction !== route.junction ||
-		pin.yard !== camp.yardId ||
-		pin.binding !== yardBindingRowKey(binding) ||
-		pin.configurationDigest !==
-			yardConfigurationDigest(route.yard, binding, projection) ||
-		pin.freight !== freight ||
-		spec.bindle !== bindle ||
-		pin.service !== bindle ||
-		spec.files.length !== files.length ||
-		files.some(
-			(f, i) => spec.files[i] !== f.path || (spec.entry === f.path && !f.size),
-		) ||
-		files.reduce((sum, f) => sum + f.size, 0) > 256 * 1024 * 1024
+		reconcilerId !== enrollment.reconcilerId
 	)
 		return unavailable();
 	return {
@@ -249,11 +306,44 @@ function selection(
 	};
 }
 
+export async function verifyMachineBinding(
+	enrollment: Enrollment,
+	{
+		pin,
+		projection,
+	}: Pick<ReturnType<typeof approvedInstallation>, "pin" | "projection">,
+	app: ApplicationBundle,
+	now: number,
+) {
+	const { camp, route, tenant } = enrollment;
+	const registered = await resolveYardBinding(
+		{
+			type: "yard",
+			station: camp.stationId,
+			junction: route.junction,
+			yard: camp.yardId,
+			productId: APPLICATION_PORT,
+		},
+		route,
+		camp.stationId,
+		app,
+		pin.freight,
+		tenant,
+		camp.campId,
+		now,
+	);
+	if (
+		registered.projectionDigest !== projection ||
+		!isDeepStrictEqual(registered.pin, pin)
+	)
+		return unavailable();
+}
+
 export function bindMachineEnrollment(
 	enrollment: Enrollment,
 	remote: ReconcilerTransport,
 ) {
-	const { file, tenant, camp, route } = enrollment;
+	const { file, tenant, camp } = enrollment;
 	const reviews = new WeakMap<
 		RealizeInput,
 		ReturnType<typeof selection> & { digest: string }
@@ -332,29 +422,8 @@ export function bindMachineEnrollment(
 			);
 		},
 		async verifyApplication(app, input, ctx) {
-			const { pin, projection, assignment } =
-				reviews.get(input) ?? unavailable();
-			const registered = await resolveYardBinding(
-				{
-					type: "yard",
-					station: camp.stationId,
-					junction: route.junction,
-					yard: camp.yardId,
-					productId: APPLICATION_PORT,
-				},
-				route,
-				camp.stationId,
-				app,
-				assignment.freight,
-				tenant,
-				camp.campId,
-				ctx.now(),
-			);
-			if (
-				registered.projectionDigest !== projection ||
-				!isDeepStrictEqual(registered.pin, pin)
-			)
-				return unavailable();
+			const review = reviews.get(input) ?? unavailable();
+			await verifyMachineBinding(enrollment, review, app, ctx.now());
 		},
 		async serviceAllowed() {
 			return false;

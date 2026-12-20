@@ -14,7 +14,6 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
-import { camp } from "@hobo/camps";
 import {
 	ArtifactRefSchema,
 	type CdContext,
@@ -29,7 +28,7 @@ import type { ReleaseContentTransport } from "@hobo/cd-core/agent";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
 import { defaultCdFactories } from "@hobo/cd-core/compose";
 import { parseLease } from "@hobo/cd-core/feed";
-import { diffResolvedSets, releaseTargetId } from "@hobo/cd-core/promotion";
+import { diffResolvedSets } from "@hobo/cd-core/promotion";
 import {
 	createDriftPolicy,
 	createInProcessTransport,
@@ -38,13 +37,6 @@ import {
 	createResolvedDeploymentSet,
 	DEPLOYMENT_PLAN_SCHEMA,
 } from "@hobo/control-plane";
-import { junction } from "@hobo/junctions";
-import {
-	defineStation,
-	providerManagedConnectivity,
-	registerProviderYard,
-} from "@hobo/yards";
-import { yard } from "@hobo/yards/catalog";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
@@ -60,14 +52,11 @@ import {
 } from "../src/cd-machine-agent.js";
 import {
 	bindMachineEnrollment,
-	machineEnrollment,
-	machineProjectionDigest,
 	runMachineMember,
 } from "../src/cd-machine-enrollment.js";
 import { openCdRuntime } from "../src/cd-runtime.js";
-import { parseTopologyExports } from "../src/cd-topology.js";
-import { resolveYardBinding } from "../src/cd-yard-release.js";
 import { parseJsonValue } from "../src/json.js";
+import { registeredMachine } from "./support/registered-machine.js";
 
 const close: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -560,8 +549,6 @@ describe("enrolled machine activation", () => {
 
 it("uses a private registered machine with the Station lease and refuses changed grants, pins or fences", async () => {
 	const f = await fixture();
-	const file = join(f.root, "grants.json");
-	const station = "team";
 	const tenant = ctx.tenant;
 	const releaseId = digest("release");
 	const memberKey = "www";
@@ -581,112 +568,18 @@ it("uses a private registered machine with the Station lease and refuses changed
 		entry: "index.html",
 		files: [...content.keys()],
 	});
-	const files = [...content].map(([path, bytes]) => {
-		const hash = sha256Digest(bytes);
-		f.source.set(hash, bytes);
-		return { path, size: bytes.length, digest: hash };
-	});
-	const lease = parseLease({
-		campId: "edge/production",
-		holderId: "agent:north-worker",
-		reconcilerId: ctx.principal.id,
-		fence: "1",
-		expiresAtMs: 6000,
-	});
-	if (!lease.ok) throw new Error("Invalid member");
-	const { campId, reconcilerId, holderId } = lease.value;
-	const configure = (name: string) =>
-		registerProviderYard(
-			yard(name, {
-				provider: APPLICATION_PROVIDER,
-				bindings: [
-					{
-						profile: "web/v1",
-						productId: APPLICATION_PORT,
-						connectivityId: providerManagedConnectivity(APPLICATION_PROVIDER),
-					},
-				],
-				camps: [camp("production")],
-			}),
-			{
-				mappings: {
-					web: {
-						build() {
-							throw new Error("No builds");
-						},
-					},
-				},
-				providers() {
-					throw new Error("No providers");
-				},
-			},
-		);
-	const target = configure("edge");
-	const yards = [target, configure("origin")];
-	const topology = parseTopologyExports(
-		{
-			station: defineStation(station, { yards, isolation: { tenant } }),
-			junctions: [junction("east", { yards })],
-			deliveries: [
-				{
-					mode: "prebuilt",
-					productId: APPLICATION_PORT,
-					yard: target,
-					kinds: ["static"],
-					projectionDigest: () =>
-						machineProjectionDigest(releaseId, memberKey, reconcilerId, files),
-					prepare() {
-						throw new Error("No hosted deployment");
-					},
-				},
-			],
-		},
-		{ stationId: station, tenant, source: "registered.mjs" },
-	);
-	if (!topology.ok) throw new Error(topology.message);
-	const route = topology.routes?.get(campId);
-	if (!route) throw new Error("Unregistered Camp");
-	const { pin } = await resolveYardBinding(
-		{
-			type: "yard",
-			station,
-			junction: route.junction,
-			yard: target.name,
-			productId: APPLICATION_PORT,
-		},
-		route,
-		station,
+	for (const bytes of content.values())
+		f.source.set(sha256Digest(bytes), bytes);
+	const machine = registeredMachine(f.root, tenant, ctx.now);
+	const { file, campId, reconcilerId, holderId } = machine;
+	const grant = await machine.grant(
 		{ spec, entry, files: content },
 		freight(1),
-		tenant,
-		campId,
-		ctx.now(),
-	);
-	const enrollment = {
-		targetId: releaseTargetId({
-			app: spec.bindle,
-			campId,
-			provider: "yard",
-			account: station,
-			project: route.junction,
-			resourceId: target.name,
-			environment: "production",
-		}),
 		releaseId,
 		memberKey,
-		reconcilerId,
-		spec,
-		files,
-		yardBinding: pin,
-	};
-	const grant = {
-		tenant,
-		camp: campId,
-		bindle: spec.bindle,
-		allowed: [freight(1)],
-		delivery: { type: "machine", root: f.root },
-		enrollment,
-	};
+	);
+	const { enrollment } = grant;
+	const pin = enrollment.yardBinding;
 	const previous = {
 		...grant,
 		allowed: [freight(2)],
@@ -708,15 +601,7 @@ it("uses a private registered machine with the Station lease and refuses changed
 	await expect(
 		applicationGrant(file, tenant, campId, freight(1)),
 	).rejects.toThrow();
-	const member = await machineEnrollment(
-		file,
-		tenant,
-		reconcilerId,
-		[campId],
-		topology.value,
-		topology.routes,
-	);
-	if (!member) throw new Error("Missing registered member");
+	const member = await machine.open();
 	const opened = await openCdRuntime({
 		env: { HOBO_TENANT: tenant },
 		home: f.root,
