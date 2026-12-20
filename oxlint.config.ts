@@ -192,6 +192,7 @@ export default defineConfig({
 			],
 			rules: {
 				"anti-slop-hobo/no-fail-open-decision": "error",
+				"anti-slop-hobo/no-raw-mcp-handshake-name": "error",
 				"anti-slop-hobo/no-recency-correlated-result": "error",
 				"anti-slop-hobo/no-unbounded-module-cache": "error",
 				"anti-slop-hobo/no-unguarded-freshness": "error",
@@ -227,6 +228,36 @@ export default defineConfig({
 			],
 			rules: {
 				"anti-slop-hobo/require-process-group-guard": "error",
+			},
+		},
+		{
+			files: ["**"],
+			jsPlugins: [
+				{
+					name: "anti-slop-hobo",
+					specifier: "./tools/oxlint/anti-slop-hobo/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-hobo/no-ambient-ai-provider-key": "error",
+				"anti-slop-hobo/no-environment-credential": "error",
+			},
+		},
+		{
+			files: [
+				"examples/ci-runner-balancing/src/bin/host-runner.ts",
+				"examples/ci-runner-balancing/src/bin/rebalance.ts",
+				"packages/internal/providers/secrets/opensesame/test/fixtures/fake-opensesame.mts",
+				"packages/internal/providers/secrets/opensesame/test/real/child-fetch.mts",
+			],
+			rules: {
+				"anti-slop-hobo/no-environment-credential": "off",
+			},
+		},
+		{
+			files: ["apps/mcp/src/handshake.ts"],
+			rules: {
+				"anti-slop-hobo/no-raw-mcp-handshake-name": "off",
 			},
 		},
 	],

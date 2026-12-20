@@ -222,12 +222,27 @@ form.onsubmit=async event=>{
  }
  fields.replaceChildren();submit.hidden=true;back.hidden=true;cycle()
 };
-if(${prefill}&&location.hash){
- const value=location.hash.slice(1);
+if(${prefill}&&(location.hash||location.search)){
+ const fragment=location.hash,handle=new URLSearchParams(location.search).get('prefill');
  history.replaceState(null,'',location.pathname);
- if(isSecureContext&&!saved()&&Date.now()<expiry&&/^[A-F0-9]{10}$/.test(value)){
-  form.elements.pin.value=value;
-  $('message').textContent='Check the code against your private preview, then select Pair browser.';
+ const input=form.elements.pin;
+ function fill(value){
+  if(isSecureContext&&!saved()&&!waiting&&!stopped&&!key&&input.isConnected&&!input.value&&Date.now()<expiry&&typeof value==='string'&&/^[A-F0-9]{10}$/.test(value)){
+   input.value=value;
+   $('message').textContent='Check the code against your private preview, then select Pair browser.';
+  }
+ }
+ if(fragment)fill(/^#(?:code=)?([A-F0-9]{10})$/.exec(fragment)?.[1]);
+ else if(isSecureContext&&handle&&!saved()&&Date.now()<expiry){
+  try{
+   const channel=new BroadcastChannel('hobo.owner.'+fingerprint+'.'+handle);
+   const close=()=>channel.close();
+   channel.onmessage=event=>{fill(event.data);close()};
+   input.addEventListener('input',close,{once:true});
+   window.addEventListener('pagehide',close,{once:true});
+   setTimeout(close,3000);
+   channel.postMessage('ready')
+  }catch{}
  }
 }
 if(!fingerprint||!isSecureContext)end('Use the complete private link from HoBo.');
