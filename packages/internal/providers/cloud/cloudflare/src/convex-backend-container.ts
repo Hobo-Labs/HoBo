@@ -475,7 +475,7 @@ export async function provisionConvexBackendOnCloudflare(
 
 	const deploy = await spawn({
 		command: "npx",
-		args: ["wrangler", "deploy"],
+		args: ["--yes", "wrangler", "deploy"],
 		cwd: input.workDir,
 		env: childEnv,
 	});
@@ -517,7 +517,7 @@ export async function provisionConvexBackendOnCloudflare(
 
 	const redeploy = await spawn({
 		command: "npx",
-		args: ["wrangler", "deploy"],
+		args: ["--yes", "wrangler", "deploy"],
 		cwd: input.workDir,
 		env: childEnv,
 	});

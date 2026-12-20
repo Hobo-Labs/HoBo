@@ -95,24 +95,25 @@ skipped ancestor skips every such job below it, unless that job uses
 merge group and every pull request it is required for, and to pass exactly when
 every selected lane succeeded; groups that `validate` did not plan are
 deselected, not missing. A merge group reports even when it is cancelled.
-When `validate` passes on one runner it reports the gate's checks itself and
-the gate job is skipped; `GateSound` then requires that every selected lane
-succeeded.
-Five mutations must fail: the split relay without a status function (the bug
+A plan with Docker lanes runs them in `validate-docker` on a GitHub-hosted
+runner, and the gate passes only when that job succeeded too. The gate is a
+job on every ready pull request, including each layer of a stack, and on every
+merge group; nothing posts its result through the API.
+Six mutations must fail: the split relay without a status function (the bug
 that failed every merge group on 2026-12-17), the gate without a status
 function, the gate with `!cancelled()` instead of `always()` for merge groups,
-and the gate ignoring the plan or the groups.
+and the gate ignoring the plan, the groups or the Docker lanes.
 
 `tests/skip-propagation.mts` parses the gate job of every workflow in
 `REQUIRED_CHECK_GATES` (`scripts/checks/lint-actions.ts`), builds its `needs`
 graph and settles it with `scripts/ci/job-results.mts`, which evaluates each
 real `if` with GitHub's status-function semantics. It enumerates events, stack
-position, attempts, groups, whether `validate` reported, run cancellation, each lane's result and both
+position, attempts, groups, Docker lanes, run cancellation, each lane's result and both
 recovery probes, and compares the gate's own `GATE` expression with GateSound in
 every case. The copy of `hobo-ci.yml` from before the fix in
 `scripts/test/fixtures/skip-propagation-hobo-ci.yml` must fail a clean split
-merge group, and must skip the gate on a ready stacked layer that has another
-layer above it: GitHub's stacked merge requires the gate's checks on every
+merge group, must pass a plan whose Docker lanes failed, and must skip the
+gate on a ready stacked layer that has another layer above it: GitHub's stacked merge requires the gate's checks on every
 layer, so `GateSound` requires them on every ready pull request. `pnpm run actions:lint` holds every workflow to the same rule
 statically.
 

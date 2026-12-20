@@ -121,6 +121,31 @@ describe("relay mode (R01): a queued check job is answered by the relay", () => 
 		]);
 	});
 
+	it("reports the one-job runner removal as unconfirmed when GitHub answers its delete with 404", async () => {
+		const sim = new GithubSimulator();
+		turnOn(sim);
+		const node = relayNode(sim);
+		const { runId } = queueRelay(sim);
+		await sim.deliver(node.answerer.webhook);
+		const name = job(sim, "title", runId).runnerName;
+		expect(
+			sim
+				.requests()
+				.filter(
+					(request) =>
+						request.method === "DELETE" &&
+						/\/actions\/runners\/\d+$/u.test(request.path),
+				)
+				.map((request) => request.status),
+		).toEqual([404]);
+		const sweep = await node.answerer.sweep(CONNECTIONS);
+		expect(sweep.deleted).toEqual([]);
+		expect(sweep.unconfirmed).toEqual([
+			{ name, reason: expect.stringContaining("provider answered 404") },
+		]);
+		expect((await node.answerer.sweep(CONNECTIONS)).unconfirmed).toEqual([]);
+	});
+
 	it("answers a redelivered webhook once", async () => {
 		const sim = new GithubSimulator();
 		turnOn(sim);
@@ -515,6 +540,43 @@ describe("relay mode recovers from GitHub's errors and a node that died", () => 
 			true,
 		);
 		await session.close();
+	});
+
+	it("retries a stale offline runner on the next sweep when GitHub did not confirm its delete", async () => {
+		const sim = new GithubSimulator();
+		turnOn(sim);
+		let refusals = 1;
+		const node = relayNode(sim, {
+			transport: flakyTransport(sim, (path, method) => {
+				if (
+					refusals > 0 &&
+					method === "DELETE" &&
+					/\/actions\/runners\/\d+$/u.test(path)
+				) {
+					refusals -= 1;
+					return new Response("bad gateway", { status: 502 });
+				}
+				return undefined;
+			}),
+		});
+		const live = sim.queueJob({ repository: REPO, name: "stale", labels: [] });
+		const offline = `hobo-relay-${live.runId}-${live.id}-1`;
+		sim.registerRunner({
+			name: offline,
+			labels: ["hobo-relay"],
+			repository: REPO,
+			ephemeral: true,
+			online: false,
+		});
+		expect((await node.answerer.sweep(CONNECTIONS)).deleted).toEqual([]);
+		sim.advance(RELAY_STALE_RUNNER_MS);
+		const refused = await node.answerer.sweep(CONNECTIONS);
+		expect(refused.deleted).toEqual([]);
+		expect(refused.unconfirmed).toEqual([
+			{ name: offline, reason: expect.any(String) },
+		]);
+		expect((await node.answerer.sweep(CONNECTIONS)).deleted).toEqual([offline]);
+		expect(sim.runners()).toEqual([]);
 	});
 
 	it("keeps another node's online organization runner for a repository this node does not serve", async () => {

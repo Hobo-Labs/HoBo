@@ -28,6 +28,12 @@ pinned Sandbox image with your project's toolchain **before preparation**.
 Preparation appends one `COPY` line for the source archive as its own line
 after your Dockerfile's trimmed text.
 
+Local mode runs inside a HoBo checkout: the runtime starts its server from
+TypeScript source with the repository's `scripts/lib/ts-loader.mts`, which it
+finds relative to its own module. Its scripts and tests find repository files
+through `@hobo/repo-root`, a dev dependency, because the package boundary check
+refuses a runtime import of tooling.
+
 `local:run` prepares committed source, starts its private local runtime, submits
 one native Workflow, waits for its actual terminal result, verifies artifact
 hashes, exports artifacts and stops its Worker/process group and all owned Docker
@@ -78,7 +84,11 @@ pnpm --filter @hobo/ci-cf local:run \
 
 A finished receipt is revalidated and returned. An interrupted admission is
 **uncertain**: recovery stops the verified old process group and owned containers
-and exits 2 without replaying commands. Start a new run explicitly after assessing
+and exits 2 without replaying commands. It refuses a recorded group id below 2,
+because kill(2) reads 0 as its own process group and -1 as every process it may
+signal. The group id is a branded `GroupLeaderPid` that only
+`parseGroupLeaderPid` produces, both for the recorded id and for the spawned
+server. Start a new run explicitly after assessing
 side effects. A durable R2 admission marker inside each native step also refuses
 automatic repetition of an interrupted callback if the dev runtime restarts.
 This conservative behavior does not claim exactly-once external effects.
@@ -214,3 +224,7 @@ The native provider contract fixture deliberately restores original tracked file
 before every local runner call. Tests prove the outer checkout is overwritten while
 the private source retains both tracked-file mutations and deletions. Each session
 call still executes only its requested step; future steps are not eagerly batched.
+
+## Test fixtures
+
+`@hobo/ci-cf/testing` exports `NativeContext`, a `CiContext` that runs each native runner request as a real process group in a workspace and records requests, roots and terminations, and `verifyNativeConfig`, which checks a request against the installed SDK's own configuration resolver. `test/fixtures/native-context.ts` re-exports `NativeContext` for tests in other packages that still import it by relative path.

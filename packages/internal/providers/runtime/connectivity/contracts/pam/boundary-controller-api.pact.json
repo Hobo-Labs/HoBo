@@ -1,0 +1,152 @@
+{
+	"consumer": { "name": "HoboConnectivity" },
+	"provider": { "name": "BoundaryControllerApi" },
+	"interactions": [
+		{
+			"description": "authorize a session on a target",
+			"request": {
+				"method": "POST",
+				"path": "/v1/targets/ttcp_1234567890:authorize-session",
+				"headers": {
+					"authorization": "Bearer at_1234567890_pam",
+					"content-type": "application/json"
+				},
+				"body": {}
+			},
+			"response": {
+				"status": 200,
+				"headers": { "content-type": "application/json" },
+				"body": {
+					"session_id": "s_1234567890",
+					"target_id": "ttcp_1234567890",
+					"scope": {
+						"id": "p_1234567890",
+						"type": "project",
+						"name": "hobo",
+						"description": "",
+						"parent_scope_id": "o_1234567890"
+					},
+					"created_time": "2030-01-01T00:00:00Z",
+					"user_id": "u_1234567890",
+					"host_set_id": "hsst_1234567890",
+					"host_id": "hst_1234567890",
+					"type": "tcp",
+					"authorization_token": "boundary-authorization-token",
+					"connection_limit": 1,
+					"endpoint": "tcp://db.internal:5432",
+					"endpoint_port": 5432,
+					"expiration": "2030-01-01T08:00:00Z",
+					"credentials": []
+				}
+			}
+		},
+		{
+			"description": "authorize a session with a revoked auth token",
+			"request": {
+				"method": "POST",
+				"path": "/v1/targets/ttcp_1234567890:authorize-session",
+				"headers": { "authorization": "Bearer at_0000000000_revoked" },
+				"body": {}
+			},
+			"response": {
+				"status": 401,
+				"headers": { "content-type": "application/json" },
+				"body": {
+					"kind": "Unauthenticated",
+					"message": "Unauthenticated, or invalid token."
+				}
+			}
+		},
+		{
+			"description": "read an active session",
+			"request": {
+				"method": "GET",
+				"path": "/v1/sessions/s_1234567890",
+				"headers": { "authorization": "Bearer at_1234567890_pam" }
+			},
+			"response": {
+				"status": 200,
+				"headers": { "content-type": "application/json" },
+				"body": {
+					"id": "s_1234567890",
+					"target_id": "ttcp_1234567890",
+					"scope_id": "p_1234567890",
+					"created_time": "2030-01-01T00:00:00Z",
+					"updated_time": "2030-01-01T00:00:00Z",
+					"version": 2,
+					"type": "tcp",
+					"expiration_time": "2030-01-01T08:00:00Z",
+					"auth_token_id": "at_1234567890",
+					"user_id": "u_1234567890",
+					"endpoint": "tcp://db.internal:5432",
+					"status": "active"
+				}
+			}
+		},
+		{
+			"description": "cancel an active session at its current version",
+			"request": {
+				"method": "POST",
+				"path": "/v1/sessions/s_1234567890:cancel",
+				"headers": {
+					"authorization": "Bearer at_1234567890_pam",
+					"content-type": "application/json"
+				},
+				"body": { "version": 2 }
+			},
+			"response": {
+				"status": 200,
+				"headers": { "content-type": "application/json" },
+				"body": {
+					"id": "s_1234567890",
+					"target_id": "ttcp_1234567890",
+					"scope_id": "p_1234567890",
+					"version": 3,
+					"type": "tcp",
+					"expiration_time": "2030-01-01T08:00:00Z",
+					"status": "canceling",
+					"termination_reason": "canceled"
+				}
+			}
+		},
+		{
+			"description": "read a session that already terminated",
+			"request": {
+				"method": "GET",
+				"path": "/v1/sessions/s_1234567891",
+				"headers": { "authorization": "Bearer at_1234567890_pam" }
+			},
+			"response": {
+				"status": 200,
+				"headers": { "content-type": "application/json" },
+				"body": {
+					"id": "s_1234567891",
+					"target_id": "ttcp_1234567890",
+					"scope_id": "p_1234567890",
+					"version": 4,
+					"type": "tcp",
+					"expiration_time": "2030-01-01T08:00:00Z",
+					"status": "terminated",
+					"termination_reason": "canceled"
+				}
+			}
+		},
+		{
+			"description": "read a session id the controller does not know",
+			"request": {
+				"method": "GET",
+				"path": "/v1/sessions/s_0000000404",
+				"headers": { "authorization": "Bearer at_1234567890_pam" }
+			},
+			"response": {
+				"status": 404,
+				"headers": { "content-type": "application/json" },
+				"body": { "kind": "NotFound", "message": "Resource not found." }
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": { "version": "3.0.0" },
+		"source": "Hand-authored from the Boundary controller HTTP API: https://developer.hashicorp.com/boundary/api-docs/target-service (TargetService AuthorizeSession), https://developer.hashicorp.com/boundary/api-docs/session-service (GetSession, CancelSession), and the controller OpenAPI document https://github.com/hashicorp/boundary/blob/main/internal/gen/controller.swagger.json. No provider has verified this pact."
+	}
+}

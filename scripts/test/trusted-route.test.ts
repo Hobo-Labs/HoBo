@@ -37,11 +37,11 @@ it("the current gate records successful PR evidence and consumes it from a trust
 	assert.ok(layer >= 0 && layer < install);
 	assert.equal(
 		steps[layer]?.if,
-		"steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'self-hosted'",
+		"steps.preflight.outputs.gates-nothing != 'true' && steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'self-hosted'",
 	);
 	assert.equal(
 		steps[install]?.if,
-		"steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'github-hosted'",
+		"steps.preflight.outputs.gates-nothing != 'true' && steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'github-hosted'",
 	);
 	assert.match(
 		asText(steps[install]?.run) ?? "",
@@ -99,7 +99,7 @@ it("the current gate records successful PR evidence and consumes it from a trust
 	assert.ok(steps.indexOf(scope) < steps.indexOf(distribute));
 	assert.equal(
 		distribute.if,
-		"github.job == 'validate' && github.event_name != 'push' && (steps.pr-tree.outputs.proven-lanes == '' || (steps.scope.outcome == 'success' && steps.scope.outputs.redistribute == 'true'))",
+		"steps.preflight.outputs.gates-nothing != 'true' && github.job == 'validate' && github.event_name != 'push' && (steps.pr-tree.outputs.proven-lanes == '' || (steps.scope.outcome == 'success' && steps.scope.outputs.redistribute == 'true'))",
 	);
 	assert.ok(steps.indexOf(scope) < steps.indexOf(restore));
 	assert.ok(steps.indexOf(scope) < steps.indexOf(store));
@@ -630,10 +630,11 @@ describe("base-controlled attestation verification", () => {
 		const jobsOf = (path: string) =>
 			asObject(workflowDocument(readFileSync(path, "utf8")).jobs);
 		const fabric = jobsOf("scripts/test/fixtures/legacy-hobo-fabric.yml");
-		const bucket = jobsOf(".github/workflows/lane-bucket.yml");
+		const validation = jobsOf(".github/workflows/hobo-ci.yml");
 		for (const [id, job] of [
 			["route", asObject(fabric?.route)],
-			["lane", asObject(bucket?.lane)],
+			["validate", asObject(validation?.validate)],
+			["validate-parts", asObject(validation?.["validate-parts"])],
 		] as const) {
 			const steps = asList(job?.steps)?.map(asObject) ?? [];
 			assert.ok(steps.length > 0, id);
@@ -643,14 +644,12 @@ describe("base-controlled attestation verification", () => {
 				id,
 			);
 		}
-		assert.equal(
-			asObject(fabric?.lanes)?.uses,
-			"./.github/workflows/lane-bucket.yml",
-		);
-		assert.equal(
-			asObject(bucket?.lane)?.["runs-on"],
-			"${{ needs.relay-lane.outputs.runner }}",
-		);
+		for (const id of ["validate", "validate-parts"])
+			assert.equal(
+				asObject(validation?.[id])?.["runs-on"],
+				`\${{ needs.relay-${id}.outputs.runner }}`,
+				id,
+			);
 	});
 
 	it("executes the verifier beside the checked-out base action, never the tested copy", () => {

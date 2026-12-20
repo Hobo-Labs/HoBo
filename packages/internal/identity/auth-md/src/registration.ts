@@ -1,19 +1,9 @@
-/**
- * Anonymous agent registration.
- *
- * Registration is offered only when the *metadata* advertises an endpoint —
- * a `/auth.md` paragraph promising anonymous registration is not sufficient,
- * because prose is not authoritative. What comes back is a pre-claim agent
- * principal: an opaque `registrationRef`, the scopes actually granted, and a
- * `SensitiveRef` locator for the key material. The key value never leaves the
- * vault, so it cannot be logged, serialized, or committed to a fixture.
- */
 import { createHash } from "node:crypto";
 
 import type { AuthMdDiscovery } from "./discovery.js";
 import { authMdError } from "./errors.js";
 import type { HttpPort } from "./http.js";
-import { requestJson } from "./http.js";
+import { requestJsonOutcome } from "./http.js";
 import {
 	type AuthMdJsonValue,
 	authMdJsonObject,
@@ -38,19 +28,26 @@ import {
 	scopesSubsetOf,
 } from "./types.js";
 
+export interface IdentityCredential {
+	readonly identityAssertion: SensitiveRef<"identity-assertion">;
+	readonly expiresAt: Instant;
+}
+
+export interface ClaimGrant {
+	readonly claimEndpoint: HttpsUrl;
+	readonly claimToken: SensitiveRef<"claim-token">;
+	readonly expiresAt: Instant;
+}
+
 // domain-view: parsed derived type; wire form is AgentRegistrationRecord in data-models/auth_md.proto.
 export interface AgentRegistration {
 	readonly registrationRef: RegistrationRef;
 	readonly preClaimScopes: readonly Scope[];
-	/** Opaque handle. `JSON.stringify` renders it as `"[redacted]"`. */
-	readonly keyMaterial: SensitiveRef<"agent-private-key">;
+	readonly postClaimScopesOffered: readonly Scope[];
+	readonly credential: IdentityCredential;
+	readonly claim?: ClaimGrant;
 	readonly binding: SessionBinding;
 	readonly issuedAt: Instant;
-	readonly expiresAt?: Instant;
-	/** Where a human starts the claim, when the service advertises one. */
-	readonly claimEndpoint?: HttpsUrl;
-	readonly rotationEndpoint?: HttpsUrl;
-	readonly revocationEndpoint?: HttpsUrl;
 	readonly phase: "pre-claim";
 }
 
@@ -66,15 +63,37 @@ export function materialHandle(...parts: readonly string[]): string {
 	return createHash("sha256").update(parts.join("|"), "utf8").digest("hex");
 }
 
+export function identityCredential(
+	registrationRef: RegistrationRef,
+	assertion: AuthMdJsonValue | undefined,
+	expires: AuthMdJsonValue | undefined,
+): IdentityCredential {
+	if (!authMdJsonString(assertion) || assertion.length === 0)
+		throw authMdError(
+			"AUTHMD_METADATA_INVALID",
+			"response carried no identity_assertion",
+			{ registrationRef },
+		);
+	const expiresAt = parseInstant(expires, "assertion_expires");
+	return Object.freeze({
+		identityAssertion: createSensitive(
+			"identity-assertion",
+			assertion,
+			materialHandle(registrationRef, expiresAt, assertion),
+		),
+		expiresAt,
+	});
+}
+
 export async function registerAnonymousAgent(
 	options: RegisterAnonymousAgentOptions,
 ): Promise<AgentRegistration> {
 	const { discovery, binding } = options;
-	const endpoint = discovery.anonymousRegistrationEndpoint;
-	if (endpoint === undefined) {
+	const endpoint = discovery.identityEndpoint;
+	if (endpoint === undefined)
 		throw authMdError(
 			"AUTHMD_REGISTRATION_UNSUPPORTED",
-			"protected resource metadata advertises no anonymous registration endpoint",
+			"authorization server metadata advertises no anonymous identity endpoint",
 			{
 				resource: discovery.metadata.resource,
 				documentClaims: String(
@@ -82,18 +101,16 @@ export async function registerAnonymousAgent(
 				),
 			},
 		);
-	}
-
-	const resourceOrigin = new URL(discovery.metadata.resource).origin;
-	if (new URL(binding.service).origin !== resourceOrigin) {
+	if (
+		new URL(binding.service).origin !==
+		new URL(discovery.metadata.resource).origin
+	)
 		throw authMdError(
 			"AUTHMD_REGISTRATION_UNSUPPORTED",
 			"session binding names a different service than the discovered resource",
 			{ service: binding.service, resource: discovery.metadata.resource },
 		);
-	}
-
-	if (!scopesSubsetOf(options.requestedScopes, discovery.effectiveScopes)) {
+	if (!scopesSubsetOf(options.requestedScopes, discovery.effectiveScopes))
 		throw authMdError(
 			"AUTHMD_SCOPE_WIDENING_DENIED",
 			"requested pre-claim scopes exceed the scopes the resource supports",
@@ -102,22 +119,60 @@ export async function registerAnonymousAgent(
 				supported: discovery.effectiveScopes.join(" "),
 			},
 		);
-	}
 
-	const raw = await requestJson(options.port, endpoint, {
+	const outcome = await requestJsonOutcome(options.port, endpoint, {
 		method: "POST",
-		jsonBody: {
-			resource: discovery.metadata.resource,
-			audience: binding.audience,
-			session_id: binding.sessionId,
-			tenant_id: binding.tenantId,
-			project_id: binding.projectId,
-			service: binding.service,
-			requested_scopes: [...options.requestedScopes],
-		},
+		rejectRedirects: true,
+		jsonBody: { type: "anonymous" },
 	});
+	if (!outcome.ok)
+		throw authMdError(
+			outcome.error === "anonymous_not_enabled"
+				? "AUTHMD_REGISTRATION_UNSUPPORTED"
+				: "AUTHMD_DISCOVERY_FAILED",
+			`anonymous registration was refused with ${outcome.error}`,
+			{ error: outcome.error, status: String(outcome.status) },
+		);
+	return parseRegistrationResponse(outcome.body, options);
+}
 
-	return parseRegistrationResponse(raw, options);
+function parseClaimGrant(
+	registrationRef: RegistrationRef,
+	discovery: AuthMdDiscovery,
+	record: Readonly<Record<string, AuthMdJsonValue>>,
+): ClaimGrant | undefined {
+	if (record.claim_url === undefined && record.claim_token === undefined)
+		return undefined;
+	const claimEndpoint = parseHttpsUrl(record.claim_url, "claim_url");
+	if (
+		new URL(claimEndpoint).origin !==
+		new URL(discovery.authorizationServer.issuer).origin
+	)
+		throw authMdError(
+			"AUTHMD_METADATA_INVALID",
+			"claim_url must remain on the authorization server's issuer origin",
+			{ registrationRef },
+		);
+	const token = record.claim_token;
+	if (!authMdJsonString(token) || token.length === 0)
+		throw authMdError(
+			"AUTHMD_METADATA_INVALID",
+			"registration names a claim_url but no claim_token",
+			{ registrationRef },
+		);
+	const expiresAt = parseInstant(
+		record.claim_token_expires,
+		"claim_token_expires",
+	);
+	return Object.freeze({
+		claimEndpoint,
+		claimToken: createSensitive(
+			"claim-token",
+			token,
+			materialHandle(registrationRef, expiresAt, token),
+		),
+		expiresAt,
+	});
 }
 
 function parseRegistrationResponse(
@@ -125,11 +180,19 @@ function parseRegistrationResponse(
 	options: RegisterAnonymousAgentOptions,
 ): AgentRegistration {
 	const record = authMdJsonObject(raw, "registration response");
-	const registrationRef = parseRegistrationRef(record.registration_ref);
-	const granted = parseScopes(record.granted_scopes, "granted_scopes");
-
+	const registrationRef = parseRegistrationRef(
+		record.registration_id,
+		"registration_id",
+	);
+	if (record.registration_type !== "anonymous")
+		throw authMdError(
+			"AUTHMD_METADATA_INVALID",
+			"anonymous registration returned another registration_type",
+			{ registrationRef },
+		);
+	const granted = parseScopes(record.pre_claim_scopes, "pre_claim_scopes");
 	const widened = scopesAddedBy(granted, options.requestedScopes);
-	if (widened.length > 0) {
+	if (widened.length > 0)
 		throw authMdError(
 			"AUTHMD_SCOPE_WIDENING_DENIED",
 			"registration granted scopes that were never requested",
@@ -139,55 +202,23 @@ function parseRegistrationResponse(
 				widened: widened.join(" "),
 			},
 		);
-	}
-
-	const material = record.private_key ?? record.key_material;
-	if (!authMdJsonString(material) || material.length === 0) {
-		throw authMdError(
-			"AUTHMD_METADATA_INVALID",
-			"registration response carried no agent key material",
-			{ registrationRef },
-		);
-	}
-
-	const issuedAt =
-		record.issued_at === undefined
-			? instantFrom((options.now ?? (() => new Date()))())
-			: parseInstant(record.issued_at, "issued_at");
-
 	const registration: AgentRegistration = {
 		registrationRef,
 		preClaimScopes: granted,
-		keyMaterial: createSensitive(
-			"agent-private-key",
-			material,
-			materialHandle(registrationRef, issuedAt),
+		postClaimScopesOffered: parseScopes(
+			record.post_claim_scopes,
+			"post_claim_scopes",
+		),
+		credential: identityCredential(
+			registrationRef,
+			record.identity_assertion,
+			record.assertion_expires,
 		),
 		binding: options.binding,
-		issuedAt,
+		issuedAt: instantFrom((options.now ?? (() => new Date()))()),
 		phase: "pre-claim",
 	};
-	if (record.expires_at !== undefined)
-		Object.assign(registration, {
-			expiresAt: parseInstant(record.expires_at, "expires_at"),
-		});
-	if (record.claim_endpoint !== undefined)
-		Object.assign(registration, {
-			claimEndpoint: parseHttpsUrl(record.claim_endpoint, "claim_endpoint"),
-		});
-	if (record.rotation_endpoint !== undefined)
-		Object.assign(registration, {
-			rotationEndpoint: parseHttpsUrl(
-				record.rotation_endpoint,
-				"rotation_endpoint",
-			),
-		});
-	if (record.revocation_endpoint !== undefined)
-		Object.assign(registration, {
-			revocationEndpoint: parseHttpsUrl(
-				record.revocation_endpoint,
-				"revocation_endpoint",
-			),
-		});
+	const claim = parseClaimGrant(registrationRef, options.discovery, record);
+	if (claim !== undefined) Object.assign(registration, { claim });
 	return Object.freeze(registration);
 }

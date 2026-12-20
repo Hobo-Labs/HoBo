@@ -63,6 +63,10 @@
       "types": "./dist/conflict.d.ts",
       "default": "./dist/conflict.js"
     },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
+    },
     "./contracts/resolution-engine.pact.json": "./contracts/resolution-engine.pact.json"
   },
   "scripts": {

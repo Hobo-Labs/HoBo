@@ -231,6 +231,13 @@
 			"why": "copies apps/relay into a fixture at run time"
 		},
 		{
+			"from": "apps/cli/test/owner-service.test.ts",
+			"needs": [
+				"@hobo/relay#build"
+			],
+			"why": "copies apps/relay into a fixture project at run time to pair with the bound relay service"
+		},
+		{
 			"from": "apps/cli/test/cd-listener.test.ts",
 			"needs": [
 				"@hobo/camps#build"
@@ -292,18 +299,6 @@
 				"@hobo/runtime-rivet#build"
 			],
 			"why": "loads the document actor and runtime sources through computed paths in the live application fixture"
-		},
-		{
-			"from": "tools/rivet-composition/test/rivet-composed-live.mjs",
-			"needs": [
-				"@hobo/data-core#build",
-				"@hobo/data-sqlite#build",
-				"@hobo/iac-alchemy#build",
-				"@hobo/iac-alchemy-rivet#build",
-				"@hobo/runtime-core#build",
-				"@hobo/runtime-rivet#build"
-			],
-			"why": "loads the document and messaging runtime sources through computed paths in the composed Rivet fixture"
 		},
 		{
 			"from": "packages/internal/providers/iac/alchemy-rivet/test/rivet-document-live.mjs",

@@ -1,10 +1,10 @@
+import { bindle } from "@hobo/bindles";
 import {
 	DURABLE_MESSAGING_LIMITS,
 	DURABLE_MESSAGING_WIT_INTERFACE,
 	type DurableMessaging,
 } from "@hobo/core";
 import { describe, expect, it, vi } from "vitest";
-import { bindle } from "../../../core/bindles/src/bindle.js";
 import { instantiateBindleAsync } from "../src/bindle-storage-component.js";
 import { WEBSOCKET_WIT_INTERFACE } from "../src/bindle-websocket-component.js";
 import {

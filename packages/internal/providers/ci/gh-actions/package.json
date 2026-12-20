@@ -23,6 +23,10 @@
 			"types": "./dist/arc-runner-caches.d.ts",
 			"default": "./dist/arc-runner-caches.js"
 		},
+		"./bootstrap": {
+			"types": "./dist/bootstrap.d.ts",
+			"default": "./dist/bootstrap.js"
+		},
 		"./client": {
 			"types": "./dist/client.d.ts",
 			"default": "./dist/client.js"
@@ -121,6 +125,10 @@
 		"./runner-usage": {
 			"types": "./dist/runner-usage.d.ts",
 			"default": "./dist/runner-usage.js"
+		},
+		"./webhook-signature": {
+			"types": "./dist/webhook-signature.d.ts",
+			"default": "./dist/webhook-signature.js"
 		}
 	},
 	"scripts": {
@@ -186,6 +194,7 @@
 		"@hobo/ci-cf": "workspace:*",
 		"@hobo/ci-dagger": "workspace:*",
 		"@hobo/data-kv": "workspace:*",
+		"@hobo/fleet-authority": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@hobo/stations": "workspace:*",

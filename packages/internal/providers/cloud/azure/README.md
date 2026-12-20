@@ -38,6 +38,11 @@ pnpm --filter @hobo/cloud-azure build
 pnpm --filter @hobo/cloud-azure test
 ```
 
+The declaration, default-Yard, shared redaction and Yard event fold tests run the
+shared suites from `@hobo/testing-conformance/cloud`, a workspace development
+dependency, so turbo builds that package before these tests and impact
+selection sees the edge.
+
 ## Default Yard catalog (what Azure *can* allocate)
 
 `azureYardSpec()` and `AZURE_DEFAULT_BINDINGS` (`src/default-yard.ts`) declare
@@ -254,6 +259,21 @@ headers or bodies, and two negative controls show that a wrong token and an
 unrecorded create body are reported. One inline double remains: a resource
 read answered with an HTML gateway page, which ARM does not document.
 
+`resolvers-edges.test.ts` replays the same pact. It adds Azure Cache for
+Redis states for a running cache, a forbidden read, a create still
+provisioning, a `202` with no operation header, an `Azure-AsyncOperation`
+that succeeds, fails or stays `InProgress`, a `Location` that answers `202`
+before the resource, an accepted delete and a forbidden delete. It also adds
+Container Apps states for edge creates, drifted image, cpu, memory and
+replica counts, a moved managed environment, a served ingress and an app
+still provisioning. The metadata cites the documentation. Some edge tests
+rewrite one part of a recorded answer to model what ARM does not document:
+an empty, HTML or non-object body, an unwrapped error object, a
+`provisioningState` in another casing or a terminal `Canceled`,
+`Cancelled` or `Failed` with an error on the resource, an operation document
+with no `status`, an operation header in upper case or pointing off ARM, and
+a `404` answer to a delete. The request is still checked against the pact.
+
 ### Budgeted Container Apps execution
 
 Budgeted execution supplies `ownershipRef` and `artifactDigest`, both complete sha256
@@ -299,3 +319,7 @@ the VM-plus-block-storage form can be declared and assessed. They are catalog
 only: both ids are in `AZURE_UNRESOLVED_PRODUCT_IDS`, no resolver ships, and
 nothing here provisions either. `AZURE_HOST_FORMS` cites the vendor's
 documentation for the VM and for the attached volume.
+
+## Ordering
+
+Resolver lists and keys sort with `compareCodeUnits` from `@hobo/core/order`, so their order is the same on every host and locale.

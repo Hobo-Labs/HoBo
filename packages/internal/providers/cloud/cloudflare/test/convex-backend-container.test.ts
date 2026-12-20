@@ -509,7 +509,7 @@ describe("the full anonymous provision", () => {
 		const { calls, dir } = await provisionOk();
 		const deploys = calls.filter((call) => call.command === "npx");
 		expect(deploys).toHaveLength(2);
-		expect(deploys[0]?.args).toEqual(["wrangler", "deploy"]);
+		expect(deploys[0]?.args).toEqual(["--yes", "wrangler", "deploy"]);
 		expect(readFileSync(path.join(dir, "src", "index.ts"), "utf8")).toContain(
 			"https://hobo-convex-x.acct.workers.dev",
 		);

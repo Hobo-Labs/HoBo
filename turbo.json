@@ -109,6 +109,7 @@
     },
     "@hobo/manifest-round-trip#test": { "dependsOn": ["build", "@hobo/manifest-profiles#build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/control-plane-integration/test/{planner,gateway,placement}.test.ts", "$TURBO_ROOT$/packages/internal/manifest/plan/test/round-trip.test.ts", "$TURBO_ROOT$/packages/internal/core/control-plane/test/fixtures/**", "$TURBO_ROOT$/packages/internal/manifest/profiles/test/selection.cases.jsonl"], "outputs": [] },
     "@hobo/manifest-declaration#test": { "dependsOn": ["build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**", "$TURBO_ROOT$/tools/control-plane-integration/test/{placement,registry,control-plane-boundaries}.test.ts", "$TURBO_ROOT$/packages/internal/core/control-plane/test/fixtures/hello-bindle.manifest.json"], "outputs": [] },
+    "@hobo/economics-calculator#typecheck": { "dependsOn": ["^build", "build"], "outputs": [] },
     "@hobo/control-plane-integration#test": { "dependsOn": ["^build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/packages/internal/core/control-plane/contracts/**", "$TURBO_ROOT$/packages/internal/core/control-plane/test/fixtures/**", "$TURBO_ROOT$/packages/internal/core/control-plane/data-models/cloud.cue"], "outputs": [] },
     "@hobo/provider-planning#test": { "dependsOn": ["^build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts"], "outputs": [] },
     "@hobo/service-emulators#test": { "dependsOn": ["^build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts"], "outputs": [] },

@@ -2,6 +2,10 @@ import { existsSync, readFileSync } from "node:fs";
 
 import { isGlobalEffectInput } from "../checks/effect-tsgo.mts";
 import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
+import {
+	REPO_SCAN_NODE_TESTS,
+	REPO_SCAN_VITEST_TESTS,
+} from "../lib/repo-scan-tests.ts";
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
 import {
 	readWorkspaceGlobs,
@@ -17,6 +21,7 @@ const SKILL_TYPECHECK_INPUTS = new Set([
 	"tsconfig.base.json",
 	"vitest.config.ts",
 	"packages/internal/core/commands/vitest.config.ts",
+	"vitest.core.config.ts",
 	"scripts/ci/vitest-max-workers.mts",
 	"scripts/lib/model-check.mts",
 ]);
@@ -403,6 +408,20 @@ export function selectRelevantChecks(
 			args: ["run", "lint:domain-boundaries"],
 			reason:
 				"Alchemy Domain packages changed; verify no raw I/O in domain, secret-shaped fields, per-model layer builds, and Story BDD coverage",
+		});
+	}
+
+	const packageGraphChanged = touchedAny([
+		/^(?:packages|apps|tools)\/.*\.(?:[cm]?ts|tsx)$/u,
+		/^(?:packages|apps|tools)\/.*package\.json$/u,
+		/^scripts\/(?:checks\/package-boundaries|lib\/package-boundaries-(?:scan|verdict))\.mts$/u,
+	]);
+	if (packageGraphChanged) {
+		checks.push({
+			command: "pnpm",
+			args: ["run", "lint:boundaries"],
+			reason:
+				"workspace imports or dependencies changed; adapters may import only core ports and dependencies must point inward",
 		});
 	}
 
@@ -910,6 +929,27 @@ export function selectRelevantChecks(
 					],
 			reason:
 				"root scripts/tests must stay type-clean after building workspace dependencies",
+		});
+	}
+
+	if (files.length > 0) {
+		if (
+			!checks.some(
+				(check) =>
+					check.command === "pnpm" && check.args.join(" ") === "run test:root",
+			)
+		)
+			checks.push({
+				command: "pnpm",
+				args: ["exec", "vitest", "run", ...REPO_SCAN_VITEST_TESTS],
+				reason:
+					"repository-wide guard tests scan every tracked file, so any change can break them",
+			});
+		checks.push({
+			command: "node",
+			args: ["--test", ...REPO_SCAN_NODE_TESTS],
+			reason:
+				"repository-wide guard tests scan every tracked file, so any change can break them",
 		});
 	}
 

@@ -10,6 +10,29 @@ import {
 	Providers,
 } from "@alchemy.run/rivet";
 import { create } from "@bufbuild/protobuf";
+import {
+	BudgetLedgerSnapshotSchema,
+	BudgetProviderAccountSchema,
+	createIacFinancialServices,
+	createSqliteBudgetAdmissionAuthority,
+	HostingPolicyProofSchema,
+	hostingQuoteDigest,
+	IacTargetLiabilityEvidenceSchema,
+	IacUnpricedPolicyProofSchema,
+	IacUnpricedScopeProofSchema,
+} from "@hobo/economics-broker";
+import {
+	createDirectRoutePort,
+	rankIacTargets,
+} from "@hobo/economics-dispatcher";
+import { createSqliteIacRouteAuthority } from "@hobo/economics-dispatcher/sqlite";
+import {
+	makeScenario,
+	perUnitCharge,
+	rehashScenario,
+	usage,
+	workload,
+} from "@hobo/economics-pricing/testing";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { existingExternalConnection } from "@hobo/iac-alchemy/existing-connection";
 import {
@@ -23,27 +46,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { createClient } from "rivetkit/client";
-import {
-	BudgetLedgerSnapshotSchema,
-	BudgetProviderAccountSchema,
-	createIacFinancialServices,
-	createSqliteBudgetAdmissionAuthority,
-	HostingPolicyProofSchema,
-	hostingQuoteDigest,
-	IacTargetLiabilityEvidenceSchema,
-	IacUnpricedPolicyProofSchema,
-	IacUnpricedScopeProofSchema,
-} from "../../../../economics/broker/src/index.ts";
-import { createDirectRoutePort } from "../../../../economics/dispatcher/src/iac-route.ts";
-import { createSqliteIacRouteAuthority } from "../../../../economics/dispatcher/src/iac-route-sqlite.ts";
-import { rankIacTargets } from "../../../../economics/dispatcher/src/iac-target-routing.ts";
-import {
-	makeScenario,
-	perUnitCharge,
-	rehashScenario,
-	usage,
-	workload,
-} from "../../../../economics/pricing/test/fixtures.ts";
 import { createRivetBindleMessagingMappers } from "../src/rivet-bindle-messaging-mapper.ts";
 import { testStateOwnership } from "./route-fixture.ts";
 import { preparePoolBundle, trackPoolSources } from "./support/pool-fixture.js";

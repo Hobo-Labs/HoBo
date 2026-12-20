@@ -3,20 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import { create } from "@bufbuild/protobuf";
+import { bindle } from "@hobo/bindles";
 import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
-import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
-import {
-	createAlchemyIacProvider,
-	type IacProgram,
-} from "@hobo/iac-alchemy/provider";
-import { inMemoryState, Stack } from "alchemy";
-import * as Alchemist from "alchemy/Alchemist";
-import * as Provider from "alchemy/Provider";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { setup } from "rivetkit";
-import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
 import {
 	BudgetLedgerSnapshotSchema,
 	BudgetProviderAccountSchema,
@@ -29,17 +17,31 @@ import {
 	type IacUnpricedAuthorizationInput,
 	IacUnpricedPolicyProofSchema,
 	IacUnpricedScopeProofSchema,
-} from "../../../../economics/broker/src/index.js";
-import { createDirectRoutePort } from "../../../../economics/dispatcher/src/iac-route.js";
-import { createSqliteIacRouteAuthority } from "../../../../economics/dispatcher/src/iac-route-sqlite.js";
-import { rankIacTargets } from "../../../../economics/dispatcher/src/iac-target-routing.js";
+} from "@hobo/economics-broker";
+import {
+	createDirectRoutePort,
+	rankIacTargets,
+} from "@hobo/economics-dispatcher";
+import { createSqliteIacRouteAuthority } from "@hobo/economics-dispatcher/sqlite";
 import {
 	makeScenario,
 	perUnitCharge,
 	rehashScenario,
 	usage,
 	workload,
-} from "../../../../economics/pricing/test/fixtures.js";
+} from "@hobo/economics-pricing/testing";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
+import {
+	createAlchemyIacProvider,
+	type IacProgram,
+} from "@hobo/iac-alchemy/provider";
+import { inMemoryState, Stack } from "alchemy";
+import * as Alchemist from "alchemy/Alchemist";
+import * as Provider from "alchemy/Provider";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { setup } from "rivetkit";
+import { expect, it } from "vitest";
 import {
 	createRivetDurableQueueActor,
 	createRivetDurableQueueMapper,

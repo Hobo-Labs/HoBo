@@ -1,4 +1,4 @@
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -6,11 +6,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
+
+import { runLiveFixture } from "./support/live-fixture.js";
 
 const execFileAsync = promisify(execFile);
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const witRoot = join(packageRoot, "..", "..", "..", "runtime", "wit");
+const witRoot = repoPath(import.meta.url, "packages/internal/runtime/wit");
 const requireFromWit = createRequire(join(witRoot, "package.json"));
 const jcoApi = requireFromWit.resolve("@bytecodealliance/jco");
 const componentize = requireFromWit.resolve("componentize-qjs");
@@ -18,9 +21,6 @@ const jcoTranspile = requireFromWit.resolve("@bytecodealliance/jco-transpile");
 const jcoCli = join(dirname(jcoApi), "jco.js");
 const fixture = fileURLToPath(
 	new URL("./fixtures/rivet-topic-async-live.mjs", import.meta.url),
-);
-const loader = createRequire(import.meta.url).resolve(
-	"@hobo/testing-contract-harness/ts-source-loader",
 );
 const interfaceName = "hobo:durable-messaging/messaging@0.1.0";
 
@@ -122,69 +122,12 @@ await writeFiles(output.files, { baseDir: ${JSON.stringify(outputDirectory)} });
 		);
 		expect(imports).toEqual([interfaceName]);
 
-		const result = await new Promise<{
-			status: number | null;
-			stdout: string;
-			stderr: string;
-			timedOut: boolean;
-		}>((resolve, reject) => {
-			const child = spawn(
-				process.execPath,
-				[
-					"--experimental-wasm-stack-switching",
-					"--experimental-transform-types",
-					"--import",
-					loader,
-					fixture,
-					outputDirectory,
-					digest,
-					JSON.stringify(imports),
-				],
-				{
-					cwd: directory,
-					detached: process.platform !== "win32",
-					env: {
-						PATH: process.env.PATH,
-						TMPDIR: directory,
-						XDG_CACHE_HOME: directory,
-						NODE_ENV: "test",
-					},
-				},
-			);
-			let stdout = "";
-			let stderr = "";
-			let timedOut = false;
-			const stop = () => {
-				try {
-					if (process.platform !== "win32" && child.pid !== undefined)
-						process.kill(-child.pid, "SIGKILL");
-					else child.kill("SIGKILL");
-				} catch (error) {
-					/* SAFETY: process signalling errors expose an errno. */ if (
-						(error as NodeJS.ErrnoException).code !== "ESRCH"
-					)
-						throw error;
-				}
-			};
-			const timer = setTimeout(() => {
-				timedOut = true;
-				stop();
-			}, 180_000);
-			child.stdout.on("data", (chunk) => {
-				stdout = (stdout + String(chunk)).slice(-20_000);
-			});
-			child.stderr.on("data", (chunk) => {
-				stderr = (stderr + String(chunk)).slice(-20_000);
-			});
-			child.once("exit", stop);
-			child.once("error", (error) => {
-				clearTimeout(timer);
-				reject(error);
-			});
-			child.once("close", (status) => {
-				clearTimeout(timer);
-				resolve({ status, stdout, stderr, timedOut });
-			});
+		const result = await runLiveFixture({
+			fixture,
+			budgetMs: 180_000,
+			nodeFlags: ["--experimental-wasm-stack-switching"],
+			args: [outputDirectory, digest, JSON.stringify(imports)],
+			isolateTemporaryFiles: true,
 		});
 		expect(result.timedOut, result.stderr).toBe(false);
 		expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);

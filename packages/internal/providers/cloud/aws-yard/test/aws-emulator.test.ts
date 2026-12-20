@@ -30,6 +30,8 @@ import * as SQS from "@distilled.cloud/aws/sqs";
 import { NodeHttpClient } from "@effect/platform-node";
 import { awsPlugin, getAwsStore } from "@emulators/aws";
 import { createServer, serve } from "@emulators/core";
+import type { BindleRuntimeContext } from "@hobo/bindles";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import { durableMessagingOperation } from "@hobo/core";
 import {
 	createAtomicDocumentEngine,
@@ -50,8 +52,10 @@ import {
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,
 } from "@hobo/runtime-core/durable-messaging-host";
+import { createDurableQueueWitHost } from "@hobo/runtime-core/durable-queue-host";
 import { runDurableTopicJournalWithStore } from "@hobo/runtime-core/durable-topic-journal";
 import { reduceDurableTopic } from "@hobo/runtime-core/durable-topic-reducer";
+import { testStack } from "@hobo/testing-conformance/cloud";
 import { AlchemyContext } from "alchemy/AlchemyContext";
 import * as Provider from "alchemy/Provider";
 import { noopSession } from "alchemy/Report";
@@ -64,11 +68,6 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { describe, expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
-import type { BindleRuntimeContext } from "../../../../core/bindles/src/types.js";
-import { createDurableQueueWitHost } from "../../../../runtime/core/src/durable-queue-host.js";
-import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import { awsBindleMappers } from "../src/aws.js";
 import { createAwsKmsCryptography } from "../src/aws-cryptography.js";
 import {

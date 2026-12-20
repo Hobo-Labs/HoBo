@@ -1,3 +1,9 @@
+import "./binding-inventory.mts";
+import "./sqlite-outbox.mts";
+import "./station-inputs.mts";
+import "./routing-imports.mts";
+import "./sqlite-activity.mts";
+import "./sqlite-restart.mts";
 import "./view-gap.mts";
 import { keyChecks } from "./routing-key.mts";
 import "./station-decisions.mts";

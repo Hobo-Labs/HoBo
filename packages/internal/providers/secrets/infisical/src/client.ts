@@ -75,6 +75,12 @@ export type InfisicalClientOptions = Readonly<{
 	timeoutMs?: number;
 }>;
 
+export type InfisicalSignOut =
+	| Readonly<{ signedOut: true }>
+	| Readonly<{ signedOut: false; error: InfisicalError }>;
+
+const SIGNED_OUT: InfisicalSignOut = Object.freeze({ signedOut: true });
+
 export interface InfisicalClient {
 	readonly binding: ParsedInfisicalBinding;
 	/** Every secret in the bound folder, values included, in one request. */
@@ -95,8 +101,7 @@ export interface InfisicalClient {
 		name: string,
 		value: string,
 	): Promise<{ version: number } | undefined>;
-	/** Drop the cached access token; the next request logs in again. */
-	signOut(): void;
+	signOut(): Promise<InfisicalSignOut>;
 	/**
 	 * Log in now (or reuse the cached access token) and say when the token
 	 * expires. A failed login throws `login-denied`; nothing is retried with
@@ -433,6 +438,26 @@ function createInfisicalClientInternal(
 			return answer.body;
 		}
 
+		async function revoke(): Promise<void> {
+			if (auth.method === "access-token") return;
+			const held = cached;
+			if (held === undefined) return;
+			const answer = await exchange(
+				"revoke token",
+				"POST",
+				"/api/v1/auth/token/revoke",
+				{},
+				toJsonString(
+					InfisicalTokenRevokeRequestSchema,
+					create(InfisicalTokenRevokeRequestSchema, {
+						accessToken: held.token,
+					}),
+				),
+			);
+			if (answer.status !== 200) throw failure("revoke token", answer);
+			if (cached === held) cached = undefined;
+		}
+
 		function writtenVersion(operation: string, answer: Answer): number {
 			try {
 				return parseWrittenVersion(operation, ok(operation, answer));
@@ -646,8 +671,15 @@ function createInfisicalClientInternal(
 					version: writtenVersion("create secret", created),
 				};
 			},
-			signOut() {
-				if (auth.method !== "access-token") cached = undefined;
+			async signOut() {
+				try {
+					await revoke();
+					return SIGNED_OUT;
+				} catch (error) {
+					if (error instanceof InfisicalError)
+						return Object.freeze({ signedOut: false, error });
+					throw error;
+				}
 			},
 			async signIn() {
 				await accessToken();
@@ -655,25 +687,7 @@ function createInfisicalClientInternal(
 					expiresAtMs: cached?.expiresAtMs ?? now(),
 				});
 			},
-			async revoke() {
-				if (auth.method === "access-token") return;
-				const held = cached;
-				cached = undefined;
-				if (held === undefined) return;
-				const answer = await exchange(
-					"revoke token",
-					"POST",
-					"/api/v1/auth/token/revoke",
-					{},
-					toJsonString(
-						InfisicalTokenRevokeRequestSchema,
-						create(InfisicalTokenRevokeRequestSchema, {
-							accessToken: held.token,
-						}),
-					),
-				);
-				if (answer.status !== 200) throw failure("revoke token", answer);
-			},
+			revoke,
 			forBinding(other) {
 				if (other.siteUrl !== binding.siteUrl)
 					throw new InfisicalError("bind client", "invalid-input");
@@ -724,7 +738,7 @@ export type InfisicalPlanLeaseScope = Readonly<{
 
 export type InfisicalPlanAttempt = Readonly<{
 	scope: InfisicalPlanLeaseScope;
-	operation: "login" | "read-project" | "read-plan";
+	operation: "login" | "read-project" | "read-plan" | "revoke";
 }>;
 
 /** An API report, not proof of capacity, fresh billing or readiness. */
@@ -821,6 +835,11 @@ export function createInfisicalPlanObserver(options: {
 				`/api/v1/organizations/${encodeURIComponent(scope.organizationId)}/plan`
 		)
 			operation = "read-plan";
+		else if (
+			init.method === "POST" &&
+			url.pathname === "/api/v1/auth/token/revoke"
+		)
+			operation = "revoke";
 		else throw new InfisicalError("observe organization plan", "invalid-input");
 		await verifyBoundLease();
 		try {
@@ -849,6 +868,7 @@ export function createInfisicalPlanObserver(options: {
 		async observe() {
 			await verifyBoundLease();
 			const observedAtMs = time();
+			let observation: InfisicalPlanObservation;
 			try {
 				const report = await client.readOrganizationPlan(scope.organizationId);
 				await verifyBoundLease();
@@ -858,16 +878,25 @@ export function createInfisicalPlanObserver(options: {
 						"observe organization plan",
 						"invalid-input",
 					);
-				return Object.freeze({
+				observation = Object.freeze({
 					scope,
 					...report,
 					observedAtMs,
 					completedAtMs,
 					providerFreshness: "unverified" as const,
 				});
-			} finally {
-				client.signOut();
+			} catch (error) {
+				const ended = await client.signOut();
+				if (!ended.signedOut)
+					throw new AggregateError(
+						[error, ended.error],
+						"access token not revoked",
+					);
+				throw error;
 			}
+			const ended = await client.signOut();
+			if (!ended.signedOut) throw ended.error;
+			return observation;
 		},
 	});
 }

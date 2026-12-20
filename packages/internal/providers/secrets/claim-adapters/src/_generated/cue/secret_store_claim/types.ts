@@ -13,6 +13,7 @@ GithubSubjectPrefix?: GithubSubjectPrefix
 GithubRepository?: GithubRepository
 GithubRepositoryOwner?: GithubRepositoryOwner
 GithubOidcSubjectTemplate?: GithubOidcSubjectTemplate
+AuthMdSealedClaim?: AuthMdSealedClaim
 }
 export interface GithubRepository {
 id: number
@@ -31,4 +32,12 @@ sub_claim_prefix?: GithubSubjectPrefix
 use_default: boolean
 use_immutable_subject?: boolean
 [k: string]: unknown | undefined
+}
+export interface AuthMdSealedClaim {
+claimToken: string
+claimTokenExpiresAt: string
+claimUrl: Https
+email: string
+postClaimScopes?: string[]
+registrationRef: string
 }

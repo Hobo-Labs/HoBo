@@ -1,32 +1,17 @@
-/**
- * Phase-5 staging demo: the budget-pressured zero-downtime backend swap on a
- * real edge — the same control loop + progressive cutover that passes the
- * loopback E2E, with ONLY the adapter binding changed (transparency is proven
- * by swapping adapters, not code).
- *
- * Providers:
- *   --provider=simple      loopback rehearsal (always available; self-hosts
- *                          two HTTP backends and a routing proxy)
- *   --provider=vercel      Vercel Rolling Release canary (credential-gated)
- *   --provider=cloudflare  Cloudflare LB pools (credential-gated)
- */
-
 import { randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
+import {
+	createServer,
+	type IncomingMessage,
+	type Server,
+	type ServerResponse,
+} from "node:http";
+import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import process from "node:process";
-import {
-	machineRunner,
-	type OwnerChannel,
-	whichOnPath,
-} from "../../apps/ci/src/index.js";
-import {
-	createOwnerStoreSessions,
-	OWNER_CREDENTIAL_SCHEME,
-	ownerChannelSignIn,
-} from "../../apps/cli/src/owner-store-session.js";
+import type { OwnerChannel } from "../../apps/ci/dist/index.js";
+import type * as OwnerStoreSession from "../../apps/cli/dist/owner-store-session.js";
 import { checkoutApplication } from "../../examples/try-site/checkout/application.js";
 import {
 	allowDecision,
@@ -36,6 +21,7 @@ import {
 	type RoutingPlanId,
 	type TrafficRoutingPort,
 } from "../../packages/internal/core/kernel/src/index.js";
+import { guardLoopbackRequests } from "../../packages/internal/core/kernel/src/loopback.ts";
 import {
 	createRoutingControlLoop,
 	type RoutingTopology,
@@ -109,7 +95,7 @@ function requireEnv(name: string, gate: string[]): string {
 	return value ?? "";
 }
 
-const ownerConsole: OwnerChannel = {
+const ownerChannel: OwnerChannel = {
 	async openUrl(url, message) {
 		process.stderr.write(`${message}\n${url}\n`);
 	},
@@ -125,21 +111,27 @@ async function requireOwnerEntry(
 	name: string,
 	gate: string[],
 ): Promise<string> {
-	const ref = `${OWNER_CREDENTIAL_SCHEME}${name}`;
-	const sessions = createOwnerStoreSessions({
-		signIn: ownerChannelSignIn({
-			owner: ownerConsole,
+	const cli = new URL("../../apps/cli/", import.meta.url);
+	const session: typeof OwnerStoreSession = await import(
+		new URL("dist/owner-store-session.js", cli).href
+	);
+	const ci: typeof import("../../apps/ci/dist/index.js") = await import(
+		createRequire(new URL("package.json", cli)).resolve("@hobo/ci")
+	);
+	const ref = `${session.OWNER_CREDENTIAL_SCHEME}${name}`;
+	const sessions = session.createOwnerStoreSessions({
+		signIn: session.ownerChannelSignIn({
+			owner: ownerChannel,
 			deps: {
-				runCommand: machineRunner(),
-				which: (bin) => whichOnPath(bin),
+				runCommand: ci.machineRunner(),
+				which: (bin) => ci.whichOnPath(bin),
 			},
 		}),
-		useCiStore: () => false,
 	});
 	const cwd = process.cwd();
 	try {
 		const established = await sessions.establish(cwd, "cd");
-		const value =
+		const token =
 			established.status === "established"
 				? (
 						await sessions
@@ -147,8 +139,8 @@ async function requireOwnerEntry(
 							.resolve(ref, "staging-cutover")
 					).token?.trim()
 				: undefined;
-		if (!value) gate.push(ref);
-		return value ?? "";
+		if (!token) gate.push(ref);
+		return token ?? "";
 	} catch {
 		gate.push(ref);
 		return "";
@@ -241,12 +233,15 @@ function startUptimeProbe(
 	};
 }
 
-function listen(server: Server): Promise<string> {
+function listen(
+	handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>,
+): Promise<Readonly<{ server: Server; url: string }>> {
+	const server = createServer(guardLoopbackRequests(handler));
 	return new Promise((resolve) => {
 		server.listen(0, "127.0.0.1", () => {
 			// SAFETY: assertion to `ddress() as AddressInfo; res` is required at this boundary.
 			const { port } = server.address() as AddressInfo;
-			resolve(`http://127.0.0.1:${port}`);
+			resolve({ server, url: `http://127.0.0.1:${port}` });
 		});
 	});
 }
@@ -275,7 +270,7 @@ async function bindSimple(_cli: CliOptions): Promise<ProviderBinding> {
 	const checkout = checkoutApplication.entrypoint("web")?.();
 	if (!checkout) throw new Error("Checkout requires its web entry point");
 	const backend = (version: string) =>
-		createServer(async (req, res) => {
+		listen(async (req, res) => {
 			const response = checkout(
 				new Request(new URL(req.url ?? "/", "http://checkout.invalid"), {
 					method: req.method ?? "GET",
@@ -285,10 +280,10 @@ async function bindSimple(_cli: CliOptions): Promise<ProviderBinding> {
 			res.statusCode = response.status;
 			res.end(await response.text());
 		});
-	const backendA = backend("A");
-	const backendB = backend("B");
-	const backendAUrl = `${await listen(backendA)}/checkout`;
-	const backendBUrl = `${await listen(backendB)}/checkout`;
+	const { server: backendA, url: backendAOrigin } = await backend("A");
+	const { server: backendB, url: backendBOrigin } = await backend("B");
+	const backendAUrl = `${backendAOrigin}/checkout`;
+	const backendBUrl = `${backendBOrigin}/checkout`;
 
 	const port = createSimpleTrafficRouting();
 	let activePlanId: RoutingPlanId | undefined;
@@ -306,7 +301,7 @@ async function bindSimple(_cli: CliOptions): Promise<ProviderBinding> {
 		select: port.select.bind(port),
 	};
 
-	const proxy = createServer(async (req, res) => {
+	const { server: proxy, url: proxyOrigin } = await listen(async (req, res) => {
 		try {
 			if (!activePlanId) throw new Error("no active routing plan");
 			const sample = req.headers["x-hobo-fixture-sample"];
@@ -323,7 +318,7 @@ async function bindSimple(_cli: CliOptions): Promise<ProviderBinding> {
 			res.end(String(error));
 		}
 	});
-	const probeUrl = `${await listen(proxy)}/checkout`;
+	const probeUrl = `${proxyOrigin}/checkout`;
 
 	const topology: RoutingTopology = {
 		service: "staging-site",
