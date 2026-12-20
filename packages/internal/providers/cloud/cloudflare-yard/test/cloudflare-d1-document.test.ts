@@ -18,12 +18,12 @@ import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
+import { testStack } from "@hobo/testing-conformance/cloud";
 import * as Bundle from "alchemy/Bundle/Bundle";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import type { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
-import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import {
 	cloudflareBindleMappers,
 	describeCloudflarePrimitiveSupport,

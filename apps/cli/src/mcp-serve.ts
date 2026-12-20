@@ -170,7 +170,9 @@ export function composeHoboMcp(options: {
 	/** The owner is not at this machine (a remote dev box). */
 	readonly remote: boolean;
 	readonly ephemeralOwner?: boolean;
-	readonly bitwardenRelay?: ReturnType<typeof createBitwardenRelayHost>;
+	readonly bitwardenRelay?: ReturnType<typeof createBitwardenRelayHost> & {
+		readonly productionOrigin?: string;
+	};
 	/** The device grant's clock (evals pass a virtual one). */
 	readonly clock?: DeviceClock;
 	readonly retrySleep?: (ms: number) => Promise<void>;
@@ -837,6 +839,9 @@ export function composeHoboMcp(options: {
 					resource,
 					values.BITWARDEN_DEVICE_ID,
 					pairedVaults.has(vaultForProject("ci", project)),
+					...(projection?.productionOrigin
+						? [projection.productionOrigin]
+						: []),
 				]),
 			)
 			.digest("hex");
@@ -857,6 +862,9 @@ export function composeHoboMcp(options: {
 					bitwardenBinding: {
 						cwd: options.projectDir,
 						binding: projection.binding,
+						...(projection.productionOrigin
+							? { productionOrigin: projection.productionOrigin }
+							: undefined),
 					},
 				}
 			: undefined),

@@ -1,0 +1,143 @@
+{
+	"consumer": {
+		"name": "HoboVercelComponentResolver"
+	},
+	"provider": {
+		"name": "GitHubRepositoryContentsApi"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"boundary": {
+			"description": "Hand-authored consumer expectations for the raw repository content reads the Vercel deployment-owned component resolver makes to compare a deployment's vercel.json and function entries with its pinned revision. Bodies follow GET /repos/{owner}/{repo}/contents/{path} with the raw media type; the repository and revision are synthetic. No provider has verified this pact.",
+			"allowedHosts": [
+				"api.github.com"
+			],
+			"sources": [
+				"https://docs.github.com/en/rest/repos/contents#get-repository-content"
+			]
+		}
+	},
+	"interactions": [
+		{
+			"description": "read vercel.json at the pinned revision",
+			"request": {
+				"method": "GET",
+				"path": "/repos/Hobo-Labs/HoBo/contents/apps/relay/vercel.json?ref=0123456789abcdef0123456789abcdef01234567",
+				"headers": {
+					"accept": "application/vnd.github.raw+json",
+					"user-agent": "hobo-vercel-component"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.github.raw+json; charset=utf-8"
+				},
+				"body": {
+					"functions": {
+						"api/queue.ts": {
+							"experimentalTriggers": [
+								{
+									"type": "queue/v2beta",
+									"topic": "hobo-ci"
+								}
+							]
+						},
+						"api/cd-tick.js": {
+							"experimentalTriggers": [
+								{
+									"type": "schedule/v1beta"
+								}
+							]
+						}
+					},
+					"schedules": {
+						"repair": {
+							"schedule": "*/15 * * * *",
+							"topic": "hobo-ci"
+						},
+						"hobo-cd-tick": {
+							"schedule": "* * * * *",
+							"function": "api/cd-tick"
+						}
+					},
+					"crons": [
+						{
+							"path": "/internal/cd/tick",
+							"schedule": "* * * * *"
+						}
+					],
+					"routes": [
+						{
+							"src": "/(.*)",
+							"dest": "/api/cd",
+							"transforms": [
+								{
+									"type": "request.path",
+									"op": "set",
+									"args": "/$1"
+								}
+							]
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "read api/queue.ts at the pinned revision",
+			"request": {
+				"method": "GET",
+				"path": "/repos/Hobo-Labs/HoBo/contents/apps/relay/api/queue.ts?ref=0123456789abcdef0123456789abcdef01234567",
+				"headers": {
+					"accept": "application/vnd.github.raw+json",
+					"user-agent": "hobo-vercel-component"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.github.raw+json; charset=utf-8"
+				},
+				"body": "export default function handler() {}"
+			}
+		},
+		{
+			"description": "read api/cd.js at the pinned revision",
+			"request": {
+				"method": "GET",
+				"path": "/repos/Hobo-Labs/HoBo/contents/apps/relay/api/cd.js?ref=0123456789abcdef0123456789abcdef01234567",
+				"headers": {
+					"accept": "application/vnd.github.raw+json",
+					"user-agent": "hobo-vercel-component"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.github.raw+json; charset=utf-8"
+				},
+				"body": "export default function handler() {}"
+			}
+		},
+		{
+			"description": "read api/cd-tick.js at the pinned revision",
+			"request": {
+				"method": "GET",
+				"path": "/repos/Hobo-Labs/HoBo/contents/apps/relay/api/cd-tick.js?ref=0123456789abcdef0123456789abcdef01234567",
+				"headers": {
+					"accept": "application/vnd.github.raw+json",
+					"user-agent": "hobo-vercel-component"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/vnd.github.raw+json; charset=utf-8"
+				},
+				"body": "export default function handler() {}"
+			}
+		}
+	]
+}
