@@ -11,6 +11,7 @@ export {
 } from "./_generated/claim_adapter_pb.js";
 export {
 	AUTH_MD_PROVIDER_ID,
+	authMdClaimActionOpener,
 	probeAuthMdStore,
 	provisionAuthMdStore,
 } from "./auth-md.js";

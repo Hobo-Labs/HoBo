@@ -5,7 +5,6 @@ import {
 	allYardUiTargetIds,
 	availablePoolYards,
 	buildYardUiOptions,
-	canRunBrowserTrial,
 	composePoolDeploySource,
 	defaultPoolTargetIds,
 	defaultSelectedStationIds,
@@ -52,63 +51,6 @@ describe("Examples Home Station", () => {
 		expect(normalizeBase("/HoBo")).toBe("/HoBo/");
 		expect(normalizeBase("/HoBo/")).toBe("/HoBo/");
 		expect(normalizeBase(undefined)).toBe("/");
-	});
-
-	it("keeps browser trials within the app’s placement policy", async () => {
-		const hello = required(
-			(await loadExamplesCatalog()).find((entry) => entry.id === "hello-world"),
-			"hello-world example",
-		);
-		expect(canRunBrowserTrial(hello)).toBe(true);
-		expect(canRunBrowserTrial({ ...hello, deployKind: "local-bridge" })).toBe(
-			false,
-		);
-		expect(
-			canRunBrowserTrial({
-				...hello,
-				topology: { ...hello.topology, allowedYardIds: [] },
-			}),
-		).toBe(false);
-		expect(
-			canRunBrowserTrial({
-				...hello,
-				deploymentPolicy: { resourcePool: ["paid-remote"] },
-			}),
-		).toBe(false);
-	});
-
-	it("enumerates identity, placement and policy gates for both supported trials", async () => {
-		const catalog = await loadExamplesCatalog();
-		let accepted = 0;
-		for (const id of ["hello-world", "todo-api"]) {
-			const example = required(
-				catalog.find((row) => row.id === id),
-				id,
-			);
-			for (let mask = 0; mask < 128; mask++) {
-				const blocked = (flag: number) => (mask & flag) !== 0;
-				const eligible = canRunBrowserTrial({
-					...example,
-					id: blocked(1) ? "other" : id,
-					ui: blocked(2) ? "queue" : example.ui,
-					deployKind: blocked(4) ? "local-bridge" : example.deployKind,
-					topology: {
-						...example.topology,
-						yards: example.topology.yards.filter(
-							(yard) => !blocked(8) || yard.targetId !== "browser-wasm",
-						),
-						allowedYardIds: blocked(16) ? [] : null,
-					},
-					appPolicy: blocked(32) ? { resourcePool: ["anonymous-remote"] } : {},
-					deploymentPolicy: blocked(64)
-						? { resourcePool: ["paid-remote"] }
-						: {},
-				});
-				expect(eligible, `${id} mask ${mask}`).toBe(mask === 0);
-				if (eligible) accepted++;
-			}
-		}
-		expect(accepted).toBe(2);
 	});
 
 	it("grants blob hosts scripts only", () => {

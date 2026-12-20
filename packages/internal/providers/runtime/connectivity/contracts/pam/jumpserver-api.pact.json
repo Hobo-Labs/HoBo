@@ -63,7 +63,7 @@
 			"response": { "status": 204 }
 		},
 		{
-			"description": "expire a connection token that already expired",
+			"description": "expire a connection token id the server does not know",
 			"request": {
 				"method": "PATCH",
 				"path": "/api/v1/authentication/connection-token/00000000-0000-4000-8000-000000000404/expire/",

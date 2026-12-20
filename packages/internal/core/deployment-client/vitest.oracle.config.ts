@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { repoPath } from "@hobo/repo-root";
 import { defineConfig, mergeConfig } from "vitest/config";
-import core from "../../../../scripts/ci/vitest-core.js";
+import core from "../../../../vitest.core.config.ts";
 
 const fromContracts = createRequire(
 	repoPath(import.meta.url, "packages/internal/core/policy/package.json"),

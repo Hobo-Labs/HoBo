@@ -33,6 +33,9 @@ HoBo’s self-hosted runner image provides the pinned shell under
 Package tests that load another workspace package through a computed path must
 declare that edge in `scripts/checks/test-deps-runtime-reaches.json` so Fabric's
 `check-test-workspace-deps` gate schedules the right builds.
+A fixture that stops reaching another package must lose its entry: the gate
+fails on a stale one. `tools/rivet-composition/test/rivet-composed-live.mjs`
+has none, because it deploys its own bundle rather than workspace `dist/`.
 `owner-ceremony-smoke`, the bundled agent plugin test and owner-device preflight
 all name `apps/relay` at run time.
 The owner ceremony starts `hobo-mcp` without the runner's

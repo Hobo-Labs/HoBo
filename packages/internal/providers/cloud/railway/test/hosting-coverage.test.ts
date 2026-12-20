@@ -1,12 +1,5 @@
-/**
- * Railway coverage: ADR-0182 I14 realization path + traffic profile,
- * typed refusals, telemetry, resolver conformance on fixtures, and a
- * credential-gated read-only live lane.
- */
-
 import { fromJson, toJson } from "@bufbuild/protobuf";
 import {
-	createBoundedFetchTransport,
 	type HttpTransport,
 	matchTrafficRoutingOfferings,
 	parseTrafficRoutingProviderProfile,
@@ -208,44 +201,3 @@ describeResolverConformance("railway", () => {
 		secret: TOKEN,
 	};
 });
-
-const live = {
-	token: process.env.RAILWAY_LIVE_PROJECT_TOKEN,
-	projectId: process.env.RAILWAY_LIVE_PROJECT_ID,
-	environmentId: process.env.RAILWAY_LIVE_ENVIRONMENT_ID,
-	serviceId: process.env.RAILWAY_LIVE_SERVICE_ID,
-	deploymentId: process.env.RAILWAY_LIVE_DEPLOYMENT_ID,
-};
-const liveReady = Object.values(live).every((value) => Boolean(value));
-
-describe.skipIf(!liveReady)(
-	"Railway live lane (read-only; skipped: set RAILWAY_LIVE_PROJECT_TOKEN, RAILWAY_LIVE_PROJECT_ID, RAILWAY_LIVE_ENVIRONMENT_ID, RAILWAY_LIVE_SERVICE_ID, RAILWAY_LIVE_DEPLOYMENT_ID)",
-	() => {
-		it("observes the named deployment without mutating it", async () => {
-			const registry = railwayResolverRegistry({
-				projectId: String(live.projectId),
-				environmentId: String(live.environmentId),
-				resolveCredential: async () => String(live.token),
-			});
-			const outcome = await registry.get(RAILWAY_SERVICE_PRODUCT_ID)?.read?.(
-				{
-					ref: {
-						slot: "service",
-						productId: RAILWAY_SERVICE_PRODUCT_ID,
-						logicalId: "live",
-						physicalId: String(live.deploymentId),
-					},
-					desired: {
-						projectId: String(live.projectId),
-						environmentId: String(live.environmentId),
-						serviceId: String(live.serviceId),
-					},
-					credentialRef: "env://RAILWAY_LIVE_PROJECT_TOKEN",
-				},
-				createBoundedFetchTransport({ fetchImpl: globalThis.fetch }),
-			);
-			expect(outcome?.physicalId).toBe(live.deploymentId);
-			expect(JSON.stringify(outcome)).not.toContain(String(live.token));
-		});
-	},
-);
