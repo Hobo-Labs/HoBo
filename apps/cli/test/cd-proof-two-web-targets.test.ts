@@ -1,9 +1,18 @@
 import { createHash } from "node:crypto";
-import { once } from "node:events";
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
-import { createServer } from "node:http";
+
+import {
+	chmod,
+	link,
+	mkdtemp,
+	readFile,
+	realpath,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
+
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { CdContext } from "@hobo/cd-core";
 import { createArtifactStore, sha256Digest } from "@hobo/cd-core/artifacts";
 import { parseRelease } from "@hobo/cd-core/freight";
@@ -16,10 +25,17 @@ import {
 	createRuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
-import { readApplication } from "../src/cd-application.js";
+import {
+	APPLICATION_PORT,
+	readApplication,
+	validateApplication,
+} from "../src/cd-application.js";
 import { installMachine } from "../src/cd-machine.js";
 import { readState } from "../src/cd-machine-files.js";
+import {
+	machineOriginPort,
+	startMachineOrigin,
+} from "../src/cd-machine-origin.js";
 import {
 	dispatchHostedCommand,
 	type HostedBinding,
@@ -29,6 +45,7 @@ import { hostedConfigurationDigest } from "../src/cd-release-hosts.js";
 import { createDurableHostingMutationJournal } from "../src/hosting-mutation-journal.js";
 import { createDurableHostingMutationScope } from "../src/hosting-mutation-scope.js";
 import { previewFixture } from "./support/preview-release-fixture.js";
+import { registeredMachine } from "./support/registered-machine.js";
 import { cases, routes, selection } from "./support/release-host-fixtures.js";
 
 const hash = (s: string) => sha256Digest(Buffer.from(s));
@@ -39,6 +56,13 @@ const ctx: CdContext = {
 	now,
 };
 const alias = "https://checkout.netlify.app";
+function loopback(origin: string, path: string, init: RequestInit) {
+	const { port } = new URL(origin);
+	if (!port || origin !== `http://127.0.0.1:${port}` || !path.startsWith("/"))
+		throw new Error("Expected a loopback machine origin.");
+	const options = { ...init, redirect: "manual" as const };
+	return fetch(`http://127.0.0.1:${port}${path}`, options);
+}
 function webStep(
 	binding: HostedBinding,
 	operation: HostedStep["operation"],
@@ -147,6 +171,219 @@ function netlify() {
 }
 
 describe("two web destinations on a loopback machine and fixture provider transports", () => {
+	it("requires an explicit canonical nonzero origin port", () => {
+		const port = (value?: string) =>
+			machineOriginPort({ HOBO_CD_MACHINE_ORIGIN_PORT: value });
+		expect(port()).toBeUndefined();
+		expect(port("")).toBeUndefined();
+		expect(port("8050")).toBe(8050);
+		for (const invalid of [
+			"-1",
+			"0",
+			"65536",
+			" 123",
+			"123.0",
+			"01",
+			"0.0.0.0:8080",
+		])
+			expect(() => port(invalid)).toThrow();
+	});
+	it("serves only the enrolled active static generation through interrupts, restart and withdrawal", async ({
+		onTestFinished,
+	}) => {
+		const root = await realpath(await mkdtemp(join(tmpdir(), "cd-origin-")));
+		onTestFinished(() => rm(root, { force: true, recursive: true }));
+		const registry = registeredMachine(root, ctx.tenant, now);
+		const owner = JSON.stringify([ctx.tenant, registry.campId, "shop"]);
+		const make = async (version: string) => {
+			const entry = Buffer.from(`web-${version}`);
+			const files = new Map([
+				["index.html", entry],
+				["assets/a + b.png", Buffer.from([255, 28, 0])],
+				["assets/data.bin", Buffer.from([1, 2, 3])],
+				["assets/app.wasm", Buffer.from([0, 97, 115, 109])],
+				["assets/list.json", Buffer.from("[]")],
+			]);
+			const spec = validateApplication({
+				schemaVersion: APPLICATION_PORT,
+				kind: "static",
+				bindle: "shop",
+				entry: "index.html",
+				arch: "universal",
+				platform: "portable",
+				version,
+				files: [...files.keys()],
+			});
+			const app = { entry, files, spec };
+			const freight = hash(version);
+			const grant = await registry.grant(
+				app,
+				freight,
+				hash(`release${version}`),
+				"web",
+			);
+			return { app, freight, grant };
+		};
+		const first = await make("1");
+		const next = await make("2");
+		const save = (...rows: (typeof first.grant)[]) =>
+			writeFile(registry.file, JSON.stringify(rows), { mode: 0o600 });
+		await save(first.grant, next.grant);
+		const member = await registry.open();
+		let stop = new AbortController();
+		let server = await startMachineOrigin(member, 0, stop.signal, now);
+		onTestFinished(() => server.close());
+		const get = (url: string, method = "GET") =>
+			loopback(server.origin, url, { method });
+		const status = async (url: string) => (await get(url)).status;
+		const active = async (
+			version: typeof first,
+			fence: bigint,
+			interrupt?: string,
+		) =>
+			installMachine(
+				{ type: "machine", root },
+				{
+					owner,
+					fence,
+					app: version.app,
+					freight: version.freight,
+					signal: stop.signal,
+					write: true,
+				},
+				undefined,
+				{
+					async current() {
+						return true;
+					},
+					async restore() {
+						return true;
+					},
+					async checkpoint(phase) {
+						if (phase === interrupt) throw new Error("interrupted");
+					},
+				},
+			);
+		expect(await status("/healthz")).toBe(503);
+		expect(await active(first, 1n)).toBe(true);
+		const head = await get("/", "HEAD");
+		expect(head.headers.get("content-type")).toContain("text/html");
+		expect(head.headers.get("content-length")).toBe("5");
+		expect(await head.text()).toBe("");
+		for (const [name, media] of [
+			["data.bin", "application/octet-stream"],
+			["app.wasm", "application/wasm"],
+			["list.json", "application/json"],
+		]) {
+			const result = await get(`/assets/${name}`);
+			expect(result.headers.get("content-type")).toBe(media);
+			expect(result.headers.get("content-encoding")).toBeNull();
+			expect(result.headers.get("x-content-type-options")).toBe("nosniff");
+		}
+		const asset = await get("/assets/a%20%2B%20b.png?v=1");
+		expect(asset.headers.get("content-type")).toBe("image/png");
+		expect(asset.headers.get("x-hobo-freight")).toBe(first.freight);
+		expect(Buffer.from(await asset.arrayBuffer())).toEqual(
+			Buffer.from([255, 28, 0]),
+		);
+		expect((await get("/", "POST")).status).toBe(405);
+		expect(
+			(
+				await loopback(server.origin, "/", {
+					headers: { origin: "https://other.example" },
+				})
+			).status,
+		).toBe(403);
+		for (const path of [
+			"/active.json",
+			"/grants.json",
+			"/lease.sqlite",
+			"/%",
+			"/assets%2Fa%20+%20b.png",
+			"//index.html",
+			"/%2E%2E%2findex.html",
+		])
+			expect(await status(path)).toBe(404);
+		await expect(active(next, 2n, "before-switch")).rejects.toThrow(
+			"interrupted",
+		);
+		expect(await (await get("/")).text()).toBe("web-1");
+		await expect(active(next, 3n, "after-switch")).rejects.toThrow(
+			"interrupted",
+		);
+		expect(await (await get("/")).text()).toBe("web-2");
+		expect(await status(`/${first.freight.slice(7)}/index.html`)).toBe(404);
+		const original = server.origin;
+		stop.abort();
+		await expect(get("/")).rejects.toThrow();
+		await server.close();
+		stop = new AbortController();
+		server = await startMachineOrigin(
+			member,
+			Number(new URL(original).port),
+			stop.signal,
+			now,
+		);
+		expect((await get("/healthz")).headers.get("x-hobo-freight")).toBe(
+			next.freight,
+		);
+		await save(first.grant);
+		expect(await status("/")).toBe(503);
+		expect(await status("/healthz")).toBe(503);
+		await save({
+			...next.grant,
+			enrollment: {
+				...next.grant.enrollment,
+				yardBinding: {
+					...next.grant.enrollment.yardBinding,
+					artifactDigest: hash("wrong"),
+				},
+			},
+		});
+		expect(await status("/")).toBe(503);
+		await save(first.grant);
+		expect(await active(first, 4n)).toBe(true);
+		expect(await (await get("/")).text()).toBe("web-1");
+		const path = join(root, "active.json");
+		const saved = await readFile(path);
+		const state = await readState(path, owner);
+		const entry = state.active?.entry;
+		if (!entry) throw new Error("expected static entry");
+		for (const patch of [
+			{ owner: "foreign" },
+			{ recovery: null },
+			{
+				active: {
+					...state.active,
+					files: state.active?.files?.map((f) => ({ ...f, executable: true })),
+				},
+			},
+			{ active: { ...state.active, entry: join(root, "active.json") } },
+		]) {
+			await writeFile(path, JSON.stringify({ ...state, ...patch }));
+			expect(await status("/")).toBe(503);
+		}
+		await writeFile(path, saved);
+		if (process.platform !== "win32") {
+			await chmod(path, 0o666);
+			expect(await status("/")).toBe(503);
+			await chmod(path, 0o600);
+		}
+		expect(await status("/")).toBe(200);
+		await chmod(entry, 0o600);
+		await writeFile(entry, "bad-1");
+		await chmod(entry, 0o400);
+		expect(await status("/index.html")).toBe(503);
+		expect(await status("/healthz")).toBe(503);
+		await rm(entry);
+		const other = join(root, "other.html");
+		await writeFile(other, first.app.entry, { mode: 0o400 });
+		await link(other, entry);
+		expect(await status("/")).toBe(503);
+		await rm(entry);
+		await symlink(other, entry);
+		expect(await status("/")).toBe(503);
+	});
 	it("rechecks retained binary content, reconciles lost acceptance, and restores only the affected target in three cycles", async ({
 		onTestFinished,
 	}) => {
@@ -157,37 +394,15 @@ describe("two web destinations on a loopback machine and fixture provider transp
 				clock: createManualClock(new Date(now()).toISOString()),
 			});
 		let store = open();
-		const owner = "north/shop";
+		const registry = registeredMachine(root, ctx.tenant, now);
+		const owner = JSON.stringify([ctx.tenant, registry.campId, "shop"]);
 		const machine = () => readState(join(root, "active.json"), owner);
-		const server = createServer(async (req, res) => {
-			try {
-				const { active } = await machine();
-				const path = req.url?.slice(1);
-				if (!active || !path || req.headers["accept-encoding"] !== "identity")
-					return res.writeHead(404).end();
-				res.setHeader("x-hobo-freight", active.freight);
-				if (path === "healthz") return res.writeHead(200).end();
-				const served = active.files?.find((f) => f.path === path);
-				if (served === undefined) return res.writeHead(404).end();
-				return res.end(
-					await readFile(join(dirname(active.entry), served.path)),
-				);
-			} catch {
-				return res.writeHead(500).end();
-			}
-		});
+		const stop = new AbortController();
 		onTestFinished(async () => {
-			server.closeAllConnections();
-			await new Promise<void>((resolve) => server.close(() => resolve()));
+			stop.abort();
 			await store.close();
 			await rm(root, { recursive: true, force: true });
 		});
-		server.listen(0, "127.0.0.1");
-		await once(server, "listening");
-		const address = z
-			.object({ port: z.number().int().positive() })
-			.parse(server.address());
-		const origin = `http://127.0.0.1:${address.port}`;
 		const remote = netlify();
 		const prep = async (id: string, version: number) => {
 			const files = new Map([
@@ -253,6 +468,20 @@ describe("two web destinations on a loopback machine and fixture provider transp
 				},
 			);
 		const stable = await prep("stable", 3);
+		const approve = async (web: Web) =>
+			registry.grant(web.bundle, web.freight, web.releaseId, web.member.key);
+		const initial = await approve(stable);
+		const save = (...rows: (typeof initial)[]) =>
+			writeFile(registry.file, JSON.stringify(rows), { mode: 0o600 });
+		await save(initial);
+		const server = await startMachineOrigin(
+			await registry.open(),
+			0,
+			stop.signal,
+			now,
+		);
+		onTestFinished(server.close);
+		const { origin } = server;
 		expect(await activate(stable)).toBe(true);
 		const vercel = routes(cases[1]);
 		function ports() {
@@ -302,9 +531,10 @@ describe("two web destinations on a loopback machine and fixture provider transp
 			);
 		};
 		const get = async (path: string, hosted: boolean) => {
-			const url = `${hosted ? alias : origin}/${path}`;
 			const request = { headers: { "accept-encoding": "identity" } };
-			return hosted ? remote.fetchImpl(url, request) : fetch(url, request);
+			return hosted
+				? remote.fetchImpl(`${alias}/${path}`, request)
+				: loopback(origin, `/${path}`, request);
 		};
 		for (const cycle of [1, 2, 3]) {
 			const candidate = await prep(`next${cycle}`, cycle + 3);
@@ -313,6 +543,7 @@ describe("two web destinations on a loopback machine and fixture provider transp
 			remote.state.foreign = false;
 			await expect(publish(candidate, "moved")).rejects.toThrow();
 			expect(remote.writes).toHaveLength((cycle - 1) * 2);
+			await save(initial, await approve(candidate));
 			expect(await activate(candidate)).toBe(true);
 			if (cycle === 2) {
 				remote.state.lost = true;
@@ -346,6 +577,9 @@ describe("two web destinations on a loopback machine and fixture provider transp
 			expect((await get("healthz", true)).status).toBe(200);
 			expect((await machine()).active?.freight).toBe(candidate.freight);
 			expect(await activate(stable)).toBe(true);
+			expect((await get("healthz", false)).headers.get("x-hobo-freight")).toBe(
+				stable.freight,
+			);
 			expect(remote.writes).toHaveLength(cycle * 2);
 		}
 		const binding = selection("vercel");
