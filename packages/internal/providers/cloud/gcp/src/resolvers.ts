@@ -90,6 +90,7 @@ import {
 	isJsonObject,
 	isJsonString,
 } from "@hobo/core/json-value";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	createProviderRedactor,
 	LONG_TOKEN_RUN_PROFILE,
@@ -181,7 +182,7 @@ export const GCP_RESOLVED_PRODUCT_IDS: readonly string[] = Object.freeze(
 		GCP_MEMORYSTORE_REDIS_PRODUCT_ID,
 		GCP_PUBSUB_TOPIC_PRODUCT_ID,
 		GCP_SECRET_MANAGER_PRODUCT_ID,
-	].sort(compareStrings),
+	].sort(compareCodeUnits),
 );
 
 /**
@@ -227,7 +228,7 @@ export const GCP_UNRESOLVED_PRODUCT_IDS: readonly string[] = Object.freeze(
 		productIdOf(cloudFunctions(), "cloudFunctions"),
 		productIdOf(cloudStorageSite(), "cloudStorageSite"),
 		productIdOf(firestore(), "firestore"),
-	].sort(compareStrings),
+	].sort(compareCodeUnits),
 );
 
 // ---------------------------------------------------------------------------
@@ -324,10 +325,6 @@ export function redactGcpText(text: string, limit = 400): string {
 // ---------------------------------------------------------------------------
 // Small shared parsers
 // ---------------------------------------------------------------------------
-
-function compareStrings(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
-}
 
 function ownField(record: JsonObject, key: string): JsonValue | undefined {
 	return Object.hasOwn(record, key) ? record[key] : undefined;
@@ -1038,7 +1035,7 @@ const CLOUD_STORAGE_SPEC: Omit<GcpResolverSpec, "productId"> = {
 			label,
 		);
 		return outcome("update", context.name, bucketOutputs(context, updated), [
-			`applied bucket settings: ${Object.keys(patch).sort(compareStrings).join(", ")}`,
+			`applied bucket settings: ${Object.keys(patch).sort(compareCodeUnits).join(", ")}`,
 			...bucketDiagnostics(context, updated),
 		]);
 	},
@@ -1470,7 +1467,7 @@ function queueDelta(
 		}
 	}
 	return mask.length > 0
-		? { mask: mask.sort(compareStrings), body }
+		? { mask: mask.sort(compareCodeUnits), body }
 		: undefined;
 }
 
@@ -1841,7 +1838,7 @@ function cloudSqlSpec(
 				},
 				label,
 			);
-			const applied = `applied instance settings: ${Object.keys(drift).sort(compareStrings).join(", ")}`;
+			const applied = `applied instance settings: ${Object.keys(drift).sort(compareCodeUnits).join(", ")}`;
 			if (!operation.done) {
 				return outcome(
 					"update",
@@ -1938,7 +1935,7 @@ function runIngress(context: GcpResolverContext): string | undefined {
 	if (mapped === undefined) {
 		throw new ResolverError(
 			"RESOLVER_PRODUCT_UNSUPPORTED",
-			`gcp.cloud-run: desired.ingress ${JSON.stringify(value)} is not one of ${Object.keys(RUN_INGRESS_BY_OPTION).sort(compareStrings).join(", ")}`,
+			`gcp.cloud-run: desired.ingress ${JSON.stringify(value)} is not one of ${Object.keys(RUN_INGRESS_BY_OPTION).sort(compareCodeUnits).join(", ")}`,
 		);
 	}
 	return mapped;
@@ -2518,7 +2515,7 @@ function cloudRunSpec(
 				changes.push("ingress");
 			}
 		}
-		return changes.sort(compareStrings);
+		return changes.sort(compareCodeUnits);
 	}
 
 	return {
@@ -2793,7 +2790,7 @@ function redisTier(context: GcpResolverContext): string | undefined {
 	if (mapped === undefined) {
 		throw new ResolverError(
 			"RESOLVER_PRODUCT_UNSUPPORTED",
-			`${GCP_MEMORYSTORE_REDIS_PRODUCT_ID}: desired.tier ${JSON.stringify(value)} is not one of ${Object.keys(REDIS_TIER_BY_BINDING).sort(compareStrings).join(", ")}`,
+			`${GCP_MEMORYSTORE_REDIS_PRODUCT_ID}: desired.tier ${JSON.stringify(value)} is not one of ${Object.keys(REDIS_TIER_BY_BINDING).sort(compareCodeUnits).join(", ")}`,
 		);
 	}
 	return mapped;
@@ -3152,7 +3149,7 @@ export function gcpResolvers(
 	];
 	return Object.freeze(
 		[...specs]
-			.sort((left, right) => compareStrings(left.productId, right.productId))
+			.sort((left, right) => compareCodeUnits(left.productId, right.productId))
 			.map((spec) => createResolver(spec, options)),
 	);
 }

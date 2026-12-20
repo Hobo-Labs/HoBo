@@ -224,3 +224,7 @@ only the body or status of a recorded answer after the request has matched,
 for faults DigitalOcean does not document: a page without its list array, a
 record without a usable id, a non-JSON or empty error body from a proxy, and a
 record carrying only an id and a name.
+
+## Ordering
+
+Resolver lists and keys sort with `compareCodeUnits` from `@hobo/core/order`, so their order is the same on every host and locale.

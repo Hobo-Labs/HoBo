@@ -397,3 +397,7 @@ listed TXT record, and paging across a truncated zone. Inline doubles remain
 only for what the documented API cannot answer: a response stream that errors,
 a connection that fails, a truncated page that names no next record, and a
 cursor that repeats.
+
+## Ordering
+
+Resolver lists and keys sort with `compareCodeUnits` from `@hobo/core/order`, so their order is the same on every host and locale.
