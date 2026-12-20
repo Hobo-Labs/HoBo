@@ -1271,3 +1271,15 @@ FundingContinuation derives the terminal replay condition from the emitted purch
 The shared syntax matcher rejects malformed source and templates before comparing their trees. Binding.smt2 checks node kind, leaf text, ordered child traversal and capture ownership. Adjacent child ranges compose only when their names are disjoint from each other and from earlier captures. The checker compares the executing matcher with an independent syntax pattern using the TypeScript printer. The TypeScript parser, printer and node API are trusted tools.
 
 PostingOperand.smt2 instantiates the reference replay proof at each of the eight valuation and exchange reads in the compiled posting order. A missing operand causes rejection at its own site exactly when supplied and reached. Earlier failures retain priority. A successful reached read returns the same value in the journal and certificate.
+
+## Model entries
+
+The routing, backend-routing and engine proofs reuse this package's model
+helpers through package exports, so turbo and impact selection see the edge:
+`./model/array-shape`, `./model/bind`, `./model/check-decimal`,
+`./model/check-parser`, `./model/check-wallet`, `./model/language`, `./model/modules`,
+`./model/month`, `./model/parser`, `./model/schema`, `./model/traversal` and
+`./model/verify-comparison` resolve to the `.mts` sources, which Node runs with
+type stripping. `verifyModules` still requires `.` to be the only runtime
+entry and accepts other entries only as `./model/<name>` mapped to
+`./model/<name>.mts`, so the verified runtime surface is unchanged.
