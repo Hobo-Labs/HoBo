@@ -104,7 +104,7 @@ export function authMdService(states: readonly AuthMdState[]) {
 			: AUTH_MD_ISSUER;
 		const response =
 			url.origin === expectedOrigin
-				? provider.handle(request)
+				? await provider.handle(request)
 				: { status: 404, body: { error: { code: "PACT_NO_INTERACTION" } } };
 		const answered = served.interactions.find(
 			(candidate) => candidate.response === response,

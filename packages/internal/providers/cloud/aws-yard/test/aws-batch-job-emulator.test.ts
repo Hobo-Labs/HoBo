@@ -26,6 +26,7 @@ import {
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
 import { repoPath } from "@hobo/repo-root";
+import { testStack } from "@hobo/testing-conformance/cloud";
 import * as Output from "alchemy/Output";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
@@ -33,7 +34,6 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
-import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import { createAwsBatchJobSubmitter } from "../src/aws-batch-job.js";
 import {
 	awsBatchJobMappers,

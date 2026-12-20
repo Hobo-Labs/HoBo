@@ -173,6 +173,7 @@
 		"@hobo/economics-pricing": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@hobo/runtime-wit": "workspace:*",
+		"@hobo/testing-conformance": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^24.13.2",
 		"alchemy": "2.0.0-beta.88",
