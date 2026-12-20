@@ -177,8 +177,8 @@ aws-emulator:
   refused every Linux relay job before it started.
 - A relay holds no token (`permissions: {}`).
 - One relay answers one job, so the lane buckets (`docs/ci/lanes.md`) run
-  in the reusable `.github/workflows/lane-bucket.yml`: its `relay-lane`
-  and `lane` are one pair, and `hobo-ci.yml` calls it once per planned bucket.
+  inside the validation jobs of `hobo-ci.yml`: `relay-validate` answers
+  `validate`, and `relay-validate-parts` answers every `validate-parts` worker.
 - The provider ledger runs on a relay with no inputs and scans workflows whose
   relays ask for `os: linux` or bare relays for usage on metered labels.
   A GitHub-only relay does not trigger a scan.
