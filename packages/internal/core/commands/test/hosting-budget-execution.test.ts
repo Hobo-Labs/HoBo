@@ -11,17 +11,17 @@ import {
 	type YardRuntime,
 	type YardSession,
 } from "@hobo/deployment-client";
-import { afterEach, describe, expect, it } from "vitest";
 import {
 	createFakeDelivery,
 	fakeFreightManifestCodec,
-} from "../../deployment-client/test/cd-delivery-fakes.js";
+} from "@hobo/deployment-client/testing/cd-delivery-fakes";
 import {
 	hostingFixture,
 	manifest,
 	session,
 	unreachedAuthorityFields,
-} from "../../deployment-client/test/support/hosting-fixture.js";
+} from "@hobo/deployment-client/testing/hosting-fixture";
+import { afterEach, describe, expect, it } from "vitest";
 import { createPlanCommand } from "../src/commands/plan.js";
 import { createUpCommand } from "../src/commands/up.js";
 import { createHoboCli } from "../src/index.js";

@@ -19,16 +19,6 @@ import type {
 	SetId,
 } from "../../src/ports.js";
 import {
-	createVerificationEngine,
-	evaluateReleaseHealth,
-	qualifies,
-	REQUEST_CANARY_DEFAULTS,
-	type ReleaseHealthObservation,
-	type ReleaseHealthTarget,
-	replayVerification,
-	replayVerificationFromStore,
-} from "../../src/verification/index.js";
-import {
 	bodyObject,
 	camp,
 	clock,
@@ -48,7 +38,17 @@ import {
 	TENANT,
 	thresholdSpec,
 	unavailable,
-} from "./fakes.js";
+} from "../../src/testing/verification.js";
+import {
+	createVerificationEngine,
+	evaluateReleaseHealth,
+	qualifies,
+	REQUEST_CANARY_DEFAULTS,
+	type ReleaseHealthObservation,
+	type ReleaseHealthTarget,
+	replayVerification,
+	replayVerificationFromStore,
+} from "../../src/verification/index.js";
 
 const BASELINE = [100, 101, 102, 103, 104, 105, 106, 107, 108, 109];
 const WORSE = BASELINE.map((value) => value + 50);

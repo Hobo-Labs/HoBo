@@ -7,7 +7,7 @@ import {
 } from "@hobo/runtime-core/durable-messaging-host";
 import { expect, it } from "vitest";
 import { createRivetDurableTopicClient } from "../src/durable-topic-client.js";
-import { createSqliteBusConformanceHost } from "./fixtures/durable-topic-bus-conformance.js";
+import { createSqliteBusConformanceHost } from "../src/testing/durable-topic-bus-conformance.js";
 
 it("uses the generic named topic client with the durable SQLite actor", async () => {
 	const fixture = await createSqliteBusConformanceHost();

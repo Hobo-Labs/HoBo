@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { executePipeline, parsePipeline } from "@hobo/ci-core/execution";
 import { expect, it } from "vitest";
 import { createCloudflareBackend } from "../src/backend.js";
-import { NativeContext } from "../test/fixtures/native-context.js";
+import { NativeContext } from "../src/testing/native-context.js";
 import pact from "./native-context.pact.json" with { type: "json" };
 
 it("fulfills every native runner consumer interaction without replacing adapter logic", async () => {

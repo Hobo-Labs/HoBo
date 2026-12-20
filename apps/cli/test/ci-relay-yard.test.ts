@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { camp } from "@hobo/camps";
 import { configureYard } from "@hobo/iac-alchemy/yard";
+import { configService as relayConfigImplementation } from "@hobo/relay/deploy/connections";
 import { repoPath } from "@hobo/repo-root";
 import { Yard as VercelYard } from "@hobo/yard-vercel";
 import {
@@ -12,7 +13,6 @@ import {
 } from "@hobo/yards";
 import { yard as yardCatalog } from "@hobo/yards/catalog";
 import { describe, expect, it } from "vitest";
-import { configService as relayConfigImplementation } from "../../relay/deploy/connections.js";
 
 import {
 	loadRelayJoinedYards,

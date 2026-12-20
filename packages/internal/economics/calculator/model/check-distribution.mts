@@ -2224,7 +2224,7 @@ const shortcut = parse(read("visits.mts")).statements.find(
 	(node) => ts.isFunctionDeclaration(node) && node.name?.text === "collapsed",
 );
 const independencePattern =
-	parse(`function collapsed(r:CommercialRequest,plan:CommercialPlan){
+	parse(`function collapsed(r:ParsedCommercialRequest,plan:CommercialPlan){
  if(r.scenarios.length!==1||r.outcome||plan.requirements?.length||plan.closing?.length||plan.decisions.length!==1)return false;
  const group=plan.decisions[0];
  if(group.mode!=="one")return false;
@@ -2516,8 +2516,9 @@ console.log(
 const visitImports =
 	parse(`import { deepStrictEqual,ok,strictEqual } from "node:assert/strict";
 import { CueConstraintError } from "@hobo/core/cue";
+import type {ParsedCommercialRequest} from "../dist/_generated/cue/data_models/parse.js";
 import { compareDecimal } from "../dist/decimal.js";
-import type {CommercialPlan,CommercialRequest,optimizeCommercialPlan,} from "../dist/index.js";
+import type {CommercialPlan,optimizeCommercialPlan} from "../dist/index.js";
 import {journal} from "../dist/journal.js";
 import {observations} from "../dist/measurement.js";
 import {amount} from "../dist/rates.js";

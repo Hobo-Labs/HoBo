@@ -5,12 +5,12 @@ import { createMemoryJournal } from "../src/journal.js";
 import { observeQueue } from "../src/planner.js";
 import type { ResolutionEngine } from "../src/resolver.js";
 import type { StructuredMerger } from "../src/structured-merge.js";
-import { type PolicyOverrides, testConfig } from "./fixtures/config.js";
-import { scriptedEngine, takeBoth } from "./fixtures/engine.js";
+import { type PolicyOverrides, testConfig } from "../src/testing/config.js";
+import { scriptedEngine, takeBoth } from "../src/testing/engine.js";
 import {
 	createRepositories,
 	type Repositories,
-} from "./fixtures/repository.js";
+} from "../src/testing/repository.js";
 
 const BASE = "one\ntwo\nthree\nfour\nfive\n";
 type Pull = {

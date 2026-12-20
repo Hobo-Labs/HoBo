@@ -172,6 +172,10 @@ and bearer tokens never reach a console line or a receipt.
 pnpm --filter @hobo/cloud-browser-wasm run test
 ```
 
+`test/guest-resolver.test.ts` runs the shared resolver conformance suite from
+`@hobo/testing-conformance/cloud`, a workspace development dependency, so turbo
+builds that package before these tests and impact selection sees the edge.
+
 ## Hosting budget execution
 
 A browser worker's placeholder price is marked `pricingStatus: "unknown"`; absence of

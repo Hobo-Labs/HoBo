@@ -26,42 +26,39 @@ import {
 	createFreightSources,
 	createSubscriptionDrivers,
 	discoveryOutcome,
+	encode,
+	isRecord,
 	SOURCE_METRIC,
 	webhookSecretRef,
 } from "@hobo/cd-core/sources";
-import { registrySources } from "@hobo/cd-package-registries/sources";
-import type { HttpTransport, JsonObject } from "@hobo/core";
-import { describe, expect, it } from "vitest";
-import { encode, isRecord } from "../../../../cd/core/src/sources/json.js";
-import {
-	gitExchanges,
-	gitFixture,
-} from "../../../../cd/core/test/sources/git-fixtures.js";
-import {
-	COMMIT_B,
-	DIGESTS,
-	OCI_FIXTURES,
-} from "../../../../cd/core/test/sources/oci-fixtures.js";
-import { PACKAGE_FIXTURES } from "../../../../cd/core/test/sources/package-fixtures.js";
 import {
 	asLedger,
+	COMMIT_B,
 	clock,
 	context,
+	DIGESTS,
 	digestOf,
 	type Exchange,
 	FakeAuthorizer,
 	FakeLedger,
 	FakeProvenance,
 	FixtureTransport,
+	gitExchanges,
+	gitFixture,
 	json,
 	MemoryEventStore,
+	OCI_FIXTURES,
+	PACKAGE_FIXTURES,
 	RecordingTelemetry,
 	railReader,
 	type SourceInit,
 	StaticCredentials,
 	type SubscriptionInit,
 	TENANT,
-} from "../../../../cd/core/test/sources/support.js";
+} from "@hobo/cd-core/testing/sources";
+import { registrySources } from "@hobo/cd-package-registries/sources";
+import type { HttpTransport, JsonObject } from "@hobo/core";
+import { describe, expect, it } from "vitest";
 import { webhookReceivers } from "../src/receivers.js";
 
 const WEBHOOK_SECRET = "hook-secret";

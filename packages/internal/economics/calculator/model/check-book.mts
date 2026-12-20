@@ -770,11 +770,14 @@ collect(post);
 strictEqual(order.length, 21);
 strictEqual(new Set(order.map(([id]) => id)).size, 21);
 const sequence = read("PostingOrder.smt2");
-function orderedResult(program: [number, string][], witnesses: boolean) {
-	const term = program.reduceRight(
+function orderedTerm(program: [number, string][]) {
+	return program.reduceRight(
 		(tail, [id, test]) => `(ite ${test} ${id} ${tail})`,
 		"0",
 	);
+}
+function orderedResult(program: [number, string][], witnesses: boolean) {
+	const term = orderedTerm(program);
 	return check(
 		sequence
 			.replace("@compiled", term)
@@ -945,6 +948,70 @@ bind(lookupPattern, lookupBody, new Map());
 const replayProof = read("ReferenceReplay.smt2")
 	.replace("@split", reference)
 	.replace("@operand", resolution);
+const probes = [
+	[1, "badQuantity"],
+	[4, "badBaseline"],
+	[7, "badPrice"],
+	[9, "badBasis"],
+	[11, "badDeduction"],
+	[12, "badLow"],
+	[13, "badHigh"],
+	[16, "badExchange"],
+] as const;
+function between(text: string, start: string, end: string) {
+	const first = text.indexOf(start);
+	const last = text.indexOf(end, first);
+	ok(first >= 0 && last > first);
+	return text.slice(first, last);
+}
+const operandBridge = read("PostingOperand.smt2")
+	.replace("@operand", between(resolution, "(set-logic ALL)", "(check-sat)"))
+	.replace(
+		"@posting",
+		between(sequence, "(declare-const tariff", "(declare-const i Int)").replace(
+			"@compiled",
+			orderedTerm(order),
+		),
+	)
+	.replace("@replay", between(replayProof, "(define-fun typed ", "(push)"))
+	.replace(
+		"@earlier",
+		`(or ${order.map(([id]) => `(and (< ${id} slot) (fails ${id}))`).join(" ")})`,
+	)
+	.replace(
+		"@bind",
+		`(and ${probes.map(([id, fault]) => `(=> (= slot ${id}) (= ${fault} failed))`).join(" ")})`,
+	)
+	.replace(
+		"@cases",
+		probes
+			.map(
+				([id]) =>
+					`(push)(assert (and (= slot ${id}) (= outcome slot) (= result absent)))(check-sat)(pop)`,
+			)
+			.join("\n"),
+	);
+strictEqual(
+	check(operandBridge),
+	`sat\nunsat${"\nsat".repeat(probes.length + 3)}`,
+);
+for (const [from, to] of [
+	["(and supplied (not earlier))", "supplied"],
+	["(and supplied (not earlier))", "(not earlier)"],
+	["(= badExchange failed)", "(= badBasis failed)"],
+	["(and (= slot 4) tariff baseline)", "(and (= slot 4) baseline)"],
+	["(ite named row 0.0)", "0.0"],
+] as const) {
+	ok(operandBridge.includes(from));
+	strictEqual(
+		check(operandBridge.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"All eight operand sites preserve the first posting failure and the value of every reached successful read",
+);
 strictEqual(
 	check(replayProof),
 	"sat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat\nunsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat",
