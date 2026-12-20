@@ -78,6 +78,7 @@ const edits = [
 	}),
 	edit("replace provider", "provider", ({ offer }) => {
 		offer.provider = "depot";
+		offer.runsOn = "depot-ubuntu-24.04";
 	}),
 	edit("replace payer", "provider", ({ offer }) => {
 		offer.providerAccountId = "replacement";
