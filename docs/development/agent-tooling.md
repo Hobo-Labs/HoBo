@@ -819,6 +819,8 @@ Tests that create Git repositories must clear inherited `GIT_*` variables before
 
 `test/fixture-paths-at-root.test.ts` refuses a test path under a made-up root such as `/nonexistent`, because a run as root creates the directory on the host. A path the code never writes to, such as a docker binary a driver refuses to launch once its signal has aborted, goes in its `ALLOWANCES` with the source line that shows it.
 
+Root tests import a workspace package by name through its exports, never through `../packages/...`, and the root `package.json` lists each such package in `devDependencies` (`@hobo/ci-core`, `@hobo/ci-gh-actions`, `@hobo/economics-pricing`).
+
 The runner does not write batch logs for passing tests. Failed batches keep a bounded output tail in memory; normal runs persist that failure tail to the isolated batch directory, while `--quiet` or `--no-artifacts` keep it off disk and print it only on failure. Use `pnpm run test:fast` for a quiet, no-artifact root smoke lane. Use `pnpm run test:unit:quiet` for the legacy root/draft unit graph with turbo output limited to errors.
 
 ### Fast docs linting

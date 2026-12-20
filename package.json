@@ -183,6 +183,7 @@
 		"@hobo/agent-skills": "workspace:*",
 		"@hobo/ci-core": "workspace:*",
 		"@hobo/ci-gh-actions": "workspace:*",
+		"@hobo/economics-pricing": "workspace:*",
 		"@hobo/control-plane": "workspace:*",
 		"@jridgewell/sourcemap-codec": "1.5.5",
 		"alchemy": "2.0.0-beta.88",
