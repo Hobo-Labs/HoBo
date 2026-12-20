@@ -31,7 +31,10 @@ with its reason.
   read and format.
 - `claim.ts`: the claim bundle (`@hobo/claims`), one-time action sealing
   bound to the owner principal `hobo claim open` redeems with.
-- `auth-md.ts`: `probeAuthMdStore`, `provisionAuthMdStore`.
+- `auth-md.ts`: `probeAuthMdStore`, `provisionAuthMdStore`. Provisioning takes
+  the email of the human who claims the agent and seals the claim attempt's
+  `verification_uri`; its tests answer from the `@hobo/identity-auth-md` pact
+  (`test/support/auth-md-service.ts`).
 - `cloudflare.ts`: `provisionCloudflareTemporaryStore`.
 - `infisical.ts`: `relayStoreLayout`, `provisionSelfHostedInfisical`,
   `verifySelfHostedInfisicalClaim`, `attachInfisicalCloud`,
