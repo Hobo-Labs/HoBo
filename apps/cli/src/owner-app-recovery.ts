@@ -87,6 +87,7 @@ export async function recoverOwnerApp(
 	let submitted: Map<string, string> | undefined;
 	let hint: AppHint | undefined;
 	let authorization: "unchecked" | "authorized" | "signed" = "unchecked";
+	let disabled = false;
 	let correction = false;
 	let consentForKey: string | undefined;
 	for (;;) {
@@ -132,6 +133,7 @@ export async function recoverOwnerApp(
 				hint = undefined;
 				authorization = "unchecked";
 				consentForKey = undefined;
+				disabled = false;
 			}
 			continue;
 		}
@@ -191,7 +193,7 @@ export async function recoverOwnerApp(
 			continue;
 		}
 		if (phase === "access" && hint && dependencies.access) {
-			authorization = await confirmOwnerAccess(
+			const decision = await confirmOwnerAccess(
 				hint,
 				target.project,
 				target.repository,
@@ -199,25 +201,45 @@ export async function recoverOwnerApp(
 				form,
 				dependencies.access,
 			);
+			disabled = decision === "disabled";
+			authorization = decision === "authorized" ? "authorized" : "signed";
 			continue;
 		}
 		const collect = async (names: string[]) => {
 			const rotate = names.some((name) => stale.has(name));
-			const answer = await form(
-				correction
-					? "Correct the remaining fields. HoBo kept the other entries."
-					: names.includes(signingKey)
-						? "Use an existing signing key or generate one under Private keys in GitHub. Keep prior keys until the new deployment is verified."
-						: "Use the existing values if available. Generate a client secret or update the webhook secret in GitHub only for missing or invalid entries. Changing a webhook secret affects live deliveries.",
-				fields(names),
-				{
-					heading: rotate
-						? "Rotate GitHub credentials"
-						: "Restore GitHub credentials",
-					submit: "Check credentials",
-					links: [actions.manage],
-				},
-			);
+			const fallback =
+				disabled && names.includes(signingKey)
+					? appRecoveryStep("unsupported", actions, target.repository)
+					: undefined;
+			const answer = fallback
+				? await form(
+						correction
+							? "The signing key was not accepted. Choose a key for this App or enable Device Flow in GitHub and save."
+							: fallback.message,
+						fields(names),
+						{ ...fallback.recovery, alternative: "device" },
+					)
+				: await form(
+						correction
+							? "Correct the remaining fields. HoBo kept the other entries."
+							: names.includes(signingKey)
+								? "Use an existing signing key or generate one under Private keys in GitHub. Keep prior keys until the new deployment is verified."
+								: "Use the existing values if available. Generate a client secret or update the webhook secret in GitHub only for missing or invalid entries. Changing a webhook secret affects live deliveries.",
+						fields(names),
+						{
+							heading: rotate
+								? "Rotate GitHub credentials"
+								: "Restore GitHub credentials",
+							submit: "Check credentials",
+							links: [actions.manage],
+						},
+					);
+			if (fallback && answer.ownerAccessMethod === "device") {
+				authorization = "unchecked";
+				disabled = false;
+				correction = false;
+				return;
+			}
 			for (const name of names) {
 				const input = answer[name];
 				const value = isJsonString(input)

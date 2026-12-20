@@ -6,6 +6,7 @@ import {
 	OwnerDeviceFailure,
 } from "./owner-device-failure.js";
 
+export const OWNER_INSTALLATION_CHECKS = 5;
 export type OwnerAppAccess =
 	| "authorized"
 	| "install"
@@ -232,7 +233,7 @@ export async function checkOwnerAppAccess(
 				checkOwnerSignal(signal);
 				if (
 					!recheck ||
-					attempt >= 5 ||
+					attempt >= OWNER_INSTALLATION_CHECKS ||
 					(result !== "install" &&
 						result !== "authorize" &&
 						result !== "suspended")
