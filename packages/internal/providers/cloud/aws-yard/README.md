@@ -693,3 +693,7 @@ or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`
 `test/alchemy-home.setup.ts` points `ALCHEMY_HOME` at a temporary profile for
 each test file through `environmentOverlay()` from `@hobo/core/scoped-overlay`,
 and removes the profile when the file ends.
+
+## Shared test fixtures
+
+`test/route-fixture.ts` re-exports `routeFixture`, `testOperation` and `testStateOwnership` from `@hobo/iac-alchemy/test-harness`, a declared dependency, so turbo builds it first and impact selection sees the edge.
