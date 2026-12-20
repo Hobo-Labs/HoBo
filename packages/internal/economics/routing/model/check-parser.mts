@@ -1,10 +1,10 @@
-import "../../calculator/model/array-shape.mts";
+import "@hobo/economics-calculator/model/array-shape";
 import { throws } from "node:assert/strict";
 import { pathToFileURL } from "node:url";
+import { verifyModules } from "@hobo/economics-calculator/model/modules";
+import { verifyParser } from "@hobo/economics-calculator/model/parser";
+import { verifySchemas } from "@hobo/economics-calculator/model/schema";
 import { repoPath } from "@hobo/repo-root";
-import { verifyModules } from "../../calculator/model/modules.mts";
-import { verifyParser } from "../../calculator/model/parser.mts";
-import { verifySchemas } from "../../calculator/model/schema.mts";
 import { bind, parse, read } from "./syntax.mts";
 
 let verified = false;

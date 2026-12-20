@@ -210,6 +210,9 @@ scale for arbitrary coefficients, and the keyed update for a quoted price.
 Unquoted resources retain their original fixed price in quoteNetwork.
 
 Routing and calculator proofs share the syntax matcher in calculator/model/bind.mts.
+The routing proofs import every calculator model helper through its
+`@hobo/economics-calculator/model/<name>` export, never by relative path, so
+the declared dependency carries the edge for turbo and impact selection.
 
 ### Simulation and projection
 

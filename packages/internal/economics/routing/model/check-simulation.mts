@@ -1,8 +1,8 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { decimalTextContext } from "@hobo/economics-calculator/model/check-decimal";
 import ts from "typescript";
-import { decimalTextContext } from "../../calculator/model/check-decimal.mts";
 import { verifyCertificateScope } from "./certificate-scope.mts";
 import { verifyCompiler } from "./compiler.mts";
 import { verifyInstructions } from "./instructions.mts";

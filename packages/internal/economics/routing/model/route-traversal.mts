@@ -1,6 +1,6 @@
 import { strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { traversal } from "../../calculator/model/traversal.mts";
+import { traversal } from "@hobo/economics-calculator/model/traversal";
 import { verifyInstructions } from "./instructions.mts";
 import { read } from "./syntax.mts";
 
