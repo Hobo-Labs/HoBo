@@ -522,6 +522,11 @@ refusals; help alone does not establish deployment readiness.
 this package keeps `@hobo/agent-skills` in `devDependencies` for Vitest module
 resolution when the agent-plugin scan helpers run from `@hobo/cli` tests.
 
+Tests reach repository files outside this package through `repoPath` and
+`repoRoot` from `@hobo/repo-root`, never by counting `..` from the test file, and
+run cue through its `cueBinary()`, which checks for the pinned cue v0.18.0 and
+fails with the remedy when it is missing.
+
 Remote placement and claim endpoints must remain on the selected broker's
 origin and contain no URL credentials (`HOBO_BROKER_ENDPOINT_UNSAFE`). Anonymous
 session discovery may use a separate HTTPS host, but placement credentials and
@@ -533,12 +538,17 @@ Pulumi adapter or live Pulumi setting takes precedence.
 `identity agent discover|register|status|claim|poll|token|rotate|revoke` exposes
 `@hobo/identity-auth-md` in the composed CLI. An explicitly selected broker can advertise
 its protected resource through `resourceMetadataUrl`; a matching registration
-then authenticates placement through a real `private_key_jwt` token exchange.
-Human login, agent-principal claim, and infrastructure claim remain independent.
-Infrastructure claim gates further agent management on the required key rotation;
-revocation refuses further token exchange and placement. Credentials stay in
-owner-only local files. `test/auth-md-https.test.ts` proves the complete flow over
-self-hosted HTTPS, including scope refusals, replacement-key proof, and revocation.
+then authenticates placement by exchanging its identity assertion through the
+authorization server's jwt-bearer grant. `identity agent claim <resource> <ref> <email>`
+starts the spec's claim ceremony and prints the claim URL and user code;
+`poll` redeems the claim token at the token endpoint. Human login,
+agent-principal claim, and infrastructure claim remain independent.
+Infrastructure claim gates further agent management on a fresh access token;
+revocation revokes the current access token and refuses further token exchange
+and placement. Credentials stay in owner-only local files.
+`test/auth-md-https.test.ts` drives the complete flow over HTTPS against a server
+that answers from the `@hobo/identity-auth-md` pact, including scope refusals,
+rotation and revocation.
 It checks the CLI state records with the pinned cue from `cueBinary()` in `@hobo/repo-root`.
 See [auth.md CLI configuration](../../packages/internal/identity/auth-md/README.md#cli-integration).
 
@@ -1102,6 +1112,10 @@ nested under another one ("HoBo MCP cannot select a nested Git checkout."), so t
 test runs the same way from a top-level clone and from a worktree nested in
 another checkout; `test/doctor-agent-tooling.test.ts` at the repository root
 covers that refusal.
+Its entries link to this checkout, so the launcher would run `pnpm install` here
+whenever `node_modules/.pnpm/lock.yaml` differs from `pnpm-lock.yaml`. The test
+checks that the two match before it starts the launcher, and fails instead of
+installing into a checkout other test runs are using.
 
 The relaunch gets only the Node options that read no environment or code from disk
 (`src/relaunch-node-options.ts`): `node --env-file=.env hobo up` does not re-read
@@ -1129,7 +1143,9 @@ Related execution paths:
 
 ## Layering and runtime assembly
 
-`@hobo/cli` sits in the apps layer and composes the packages below it:
+`@hobo/cli` sits in the apps layer and composes the packages below it.
+`e2e/ci.test.ts` imports `@hobo/ci-gh-actions` by package name, never through
+`../` into its files:
 
 ```
 @hobo/cli (apps, L3)

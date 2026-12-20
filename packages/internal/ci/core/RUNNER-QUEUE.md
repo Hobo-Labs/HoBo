@@ -50,11 +50,11 @@ Admission sets **`isolatedRequired`** when the repo is **public**, on **`pull_re
 
 ```sh
 export HOBO_CI_CONFIG=/etc/hobo-ci/config.json   # or HOBO_CI_CONFIG_JSON; accounts + connections, no routing, no secrets
-export HOBO_CI_GITHUB_APP_ID=…
-export HOBO_CI_GITHUB_APP_KEY_FILE=/etc/hobo-ci/app.pem
 export HOBO_CI_WORKER_PROVIDER_ACCOUNT_ID=box     # = offer.providerAccountId
-node packages/internal/providers/ci/gh-actions/scripts/isolated-worker-daemon.mts
+hobo ci serve --with-worker --admission pull --installation-id <app-installation-id>
 ```
+
+The daemon takes the GitHub App's id, private key and webhook secret only from its host: `hobo ci serve --with-worker` opens the owner's secret store, starts `scripts/isolated-worker-daemon.mts` and writes the key to the descriptor `HOBO_CI_WORKER_SECRETS_FD` names. No key file or secret environment variable is read; the daemon started on its own refuses to start and names `hobo ci serve --with-worker`.
 
 The daemon imports `@hobo/ci-gh-actions` and `@hobo/ci-core` from their built `dist`, so the start script first runs `pnpm exec turbo run build --filter=@hobo/ci-gh-actions` (a cache hit on a current tree, about 0.3 s) and refuses to start when that fails, logging `hobo_ci_isolated_worker_start_failed`. Before this, a checkout pulled past a new export started the daemon against the old `dist` and it crashed on a missing export (`createJobDurations` after #1663). Set `HOBO_CI_WORKER_BUILD=0` to skip the build when you build separately; a stale `dist` is then still reported with the rebuild command instead of a bare `SyntaxError`.
 

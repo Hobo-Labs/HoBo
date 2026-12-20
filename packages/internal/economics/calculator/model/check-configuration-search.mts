@@ -129,6 +129,36 @@ for (const [from, to] of [
 ] as const)
 	check(root.slice(0, root.indexOf("(pop)")).replace(from, to), "sat");
 check(certificate, "sat\nunsat\nsat\nsat\nsat");
+const selection =
+	certificate
+		.slice(0, certificate.indexOf("(check-sat)"))
+		.replace("QF_LIA", "QF_UFLIA") +
+	readFileSync(new URL("ConfigurationWinner.smt2", import.meta.url), "utf8")
+		.replace("@less", traversal("less"))
+		.replace("@replace", traversal("replace"));
+check(selection, "unsat\nunsat\nsat\nsat\nsat\nsat");
+const witnessStart = selection.indexOf(
+	"(push)(assert (and publish seen feasible",
+);
+if (witnessStart < 0) throw new Error("missing configuration witnesses");
+const obligations = selection.slice(0, witnessStart);
+for (const [from, to] of [
+	[traversal("less"), "(<= cost best)"],
+	[traversal("replace"), "(or (not seen) (less a b))"],
+	["(ite replaceWinner visits incumbent)", "visits"],
+	["(ite replaceWinner a savedCost)", "a"],
+	["(ite replaceWinner (payload visits) savedValue)", "savedValue"],
+	["(or seen feasible)", "feasible"],
+	["(and done found)", "found"],
+	["(and done found)", "false"],
+	[traversal("done"), "(<= latest 0)"],
+	["(< counted limit)", "(<= counted limit)"],
+] as const) {
+	check(obligations.replace(from, to), "unsat\nsat");
+}
+console.log(
+	"Search completion returns the earliest minimum and its value and hides every partial winner",
+);
 for (const [term, wrong] of [
 	["(< (+ digit 1) width)", "(<= (+ digit 1) width)"],
 	["(< latest 0)", "(<= latest 0)"],

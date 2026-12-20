@@ -10,8 +10,6 @@ Usage:
   hobo ci connect agent37          Preview or configure a disabled Agent37 pool
                                    [--environment <name>] [--pool-settings <file>] [--dry-run]
   hobo ci connect <provider>       Add a runner integration: blacksmith, depot, jog (usejog), boat
-  hobo ci github import-key        Import or rotate a self-hosted GitHub App key
-  hobo ci github key-status        Check the self-hosted App key configuration
   hobo ci app create               Create the hosted relay's GitHub App; credentials go straight to the secrets manager
                                    (--via-workflow: the deploy workflow converts the code over GitHub OIDC)
   hobo ci app deposit              In that workflow: convert HOBO_APP_MANIFEST_CODE and store the credentials
@@ -67,12 +65,6 @@ Connection options:
   -y, --yes                   Skip the connection confirmation
   --non-interactive           Never prompt (enable also requires --yes)
 
-Self-hosted App key import (hobo ci github import-key):
-  --app-id <id>               GitHub App ID
-  --key-file <path>           Read the App private key from a file
-  --webhook-secret-file <path> Read the webhook secret from a file
-  --home <path>               Private HoBo home outside the repository
-
 Hosted App creation (hobo ci app create):
   --relay <https-origin>      The hosted relay's public URL
   --owner-id <id>             Your numeric GitHub user id (gh api user --jq .id)
@@ -108,7 +100,7 @@ Serve options (hobo ci serve):
   --print-config              Print resolved config (secrets redacted) and exit
   --db <path>                 SQLite relay store path
   --engine <name>             Serve only this engine (repeatable; default: profile + repo inventory)
-  --home <path>               HOBO_HOME for serve state (credentials, db)
+  --home <path>               HOBO_HOME for serve state (control tokens, db)
 
 Deploy options (hobo ci deploy; run in the relay's project directory, or pass --cwd):
   --repo <owner/repository>   The repository containing the source
@@ -145,7 +137,8 @@ Deploy options (hobo ci deploy; run in the relay's project directory, or pass --
 Secret store options (hobo ci secret-store plan|provision; ADR-0179 amendment):
   --auth-md <origin>          A store that may publish auth.md (repeatable)
   --fleet-host <origin>       A fresh Infisical the Yard placed on a compute fleet host
-  --owner-email <address>     The admin a self-hosted store's claim hands over
+  --owner-email <address>     Who claims the store: the admin a self-hosted store
+                              hands over, or the human an auth.md store binds
   --team <team_id>            Vercel team id the relay's identity trusts
   --vercel-team-slug <slug>   Vercel team slug (the OIDC issuer's path)
   --vercel-project-id <id>    The relay's Vercel project id (prj_...)

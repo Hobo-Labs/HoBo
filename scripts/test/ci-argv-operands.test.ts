@@ -10,6 +10,7 @@ import {
 	isAncestor as betterleaksIsAncestor,
 } from "../ci/betterleaks-main-scan.mts";
 import { dockerImagePresent } from "../ci/ensure-ci-worker-image.mts";
+import { ghCliHttp } from "../ci/merge-flow-metrics.mts";
 import {
 	commitExists as mainBaseCommitExists,
 	isAncestor as mainBaseIsAncestor,
@@ -20,6 +21,15 @@ const RECORDER = [
 	'for arg in "$0" "$@"; do printf "%s\\0" "$arg"; done >> "$ARGV_LOG"',
 	'printf "\\n" >> "$ARGV_LOG"',
 	"exit 0",
+	"",
+].join("\n");
+
+const GH_RECORDER = [
+	"#!/bin/sh",
+	'case " $* " in *" --input=- "*) cat > /dev/null ;; esac',
+	'for arg in "$0" "$@"; do printf "%s\\0" "$arg"; done >> "$ARGV_LOG"',
+	'printf "\\n" >> "$ARGV_LOG"',
+	"printf '{}'",
 	"",
 ].join("\n");
 
@@ -51,6 +61,7 @@ describe("CI child processes receive data as operands", () => {
 		log = join(bin, "argv");
 		for (const name of ["git", "docker"])
 			writeFileSync(join(bin, name), RECORDER, { mode: 0o755 });
+		writeFileSync(join(bin, "gh"), GH_RECORDER, { mode: 0o755 });
 		previousPath = process.env.PATH;
 		previousLog = process.env.ARGV_LOG;
 		process.env.PATH = [bin, previousPath ?? ""].join(delimiter);
@@ -129,6 +140,30 @@ describe("CI child processes receive data as operands", () => {
 			fc.property(dataValue, (ref) => {
 				assertOperand(() => dockerImagePresent(ref), ref, "inspect");
 			}),
+			{ numRuns: 25 },
+		);
+	});
+	it("passes a GitHub API path to gh after the end of its flags", async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				dataValue.filter((route) => !route.includes("\0")),
+				fc.option(fc.constantFrom("POST", "PATCH")),
+				async (route, method) => {
+					writeFileSync(log, "");
+					await ghCliHttp().github(
+						`/${route}`,
+						method === null ? undefined : { method, body: "{}" },
+					);
+					const calls = readFileSync(log, "utf8")
+						.split("\n")
+						.filter(Boolean)
+						.map((record) => record.split("\0").slice(1, -1));
+					assert.equal(calls.length, 1);
+					const argv = calls[0] ?? [];
+					assert.deepEqual(parsedOperands(argv), ["api", route]);
+					assert.ok(argv.includes(`--method=${method ?? "GET"}`));
+				},
+			),
 			{ numRuns: 25 },
 		);
 	});

@@ -1,8 +1,10 @@
 import { spawnSync } from "node:child_process";
 import {
+	closeSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	openSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -27,6 +29,10 @@ import {
 } from "@hobo/economics-broker";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadWorkerBudgetAdapter } from "../scripts/worker-budget-adapter.mts";
+import {
+	WORKER_SECRETS_FD,
+	workerSecretsPayload,
+} from "../src/worker-secrets.js";
 
 const now = "2026-10-30T12:00:00Z";
 const until = "2026-10-31T00:00:00Z";
@@ -120,7 +126,7 @@ function quoteLease(row: Lease) {
 }
 
 describe("operator trusted worker budget adapter", () => {
-	it("closes the trusted adapter if daemon startup fails after opening its journal", () => {
+	it("applies a configuration with offers to its journal, then closes the trusted adapter when startup fails", () => {
 		const root = mkdtempSync(join(tmpdir(), "hobo-worker-startup-"));
 		cleanup.push(() => rmSync(root, { recursive: true, force: true }));
 		const bin = join(root, "bin");
@@ -171,35 +177,78 @@ export function createCiWorkerBudgetAdapter() {
 			dirname(fileURLToPath(import.meta.url)),
 			"../scripts/isolated-worker-daemon-main.mts",
 		);
-		const result = spawnSync(
-			process.execPath,
-			["--import", memoryFixture, "--experimental-strip-types", daemon],
-			{
-				cwd: root,
-				encoding: "utf8",
-				timeout: 20_000,
-				env: {
-					...env,
-					PATH: bin,
-					HOME: root,
-					NODE_OPTIONS: "",
-					HOBO_CI_GITHUB_APP_ID: "1",
-					HOBO_CI_GITHUB_APP_PRIVATE_KEY: "test-key",
-					HOBO_CI_CONFIG_JSON: "{}",
-					HOBO_CI_WORKER_PROVIDER_ACCOUNT_ID: "test-worker",
-					HOBO_CI_WORKER_DB: join(root, "ci.sqlite"),
-					HOBO_CI_WORKER_WORK_ROOT: join(root, "work"),
-					HOBO_CI_WORKER_SLOTS: "1",
-					HOBO_CI_WORKER_MEMORY_CLASS_STANDARD_MB: "3072",
-					HOBO_CI_WORKER_MEMORY_CLASS_HEAVY_MB: "3072",
-					HOBO_CI_WORKER_MEMORY_HEAVY_RESERVE_MB: "3072",
-					HOBO_CI_PNPM_STORE_DIR: "",
-					HOBO_CI_GIT_MIRROR: "1",
-					HOBO_CI_GIT_MIRROR_ROOT: join(root, "git"),
-					HOBO_CI_TRUSTED_BUDGET_ADAPTER: adapter,
-				},
-			},
+		const handedFile = join(root, "handed-secrets.json");
+		writeFileSync(
+			handedFile,
+			workerSecretsPayload({ githubAppPrivateKey: "test-key" }),
+			{ mode: 0o600 },
 		);
+		const start = (handed: boolean) => {
+			const descriptor = handed ? openSync(handedFile, "r") : undefined;
+			const childEnv: NodeJS.ProcessEnv = { ...workerEnv };
+			if (handed) childEnv[WORKER_SECRETS_FD] = "3";
+			try {
+				return spawnSync(
+					process.execPath,
+					["--import", memoryFixture, "--experimental-strip-types", daemon],
+					{
+						cwd: root,
+						encoding: "utf8",
+						timeout: 20_000,
+						stdio: ["ignore", "pipe", "pipe", descriptor ?? "ignore"],
+						env: childEnv,
+					},
+				);
+			} finally {
+				if (descriptor !== undefined) closeSync(descriptor);
+			}
+		};
+		const workerEnv = {
+			...env,
+			PATH: bin,
+			HOME: root,
+			NODE_OPTIONS: "",
+			HOBO_CI_GITHUB_APP_ID: "1",
+			HOBO_CI_CONFIG_JSON: JSON.stringify({
+				accounts: [
+					{
+						id: "local-dev",
+						maxRuntimeMinutes: 30,
+						startupMinutes: 5,
+						offers: [
+							{
+								id: "box",
+								provider: "github",
+								providerAccountId: "test-worker",
+								runsOn: "ubuntu-24.04",
+								priceMicrosPerMinute: 10000,
+								concurrency: 1,
+								observedAt: "2000-01-01T00:00:00Z",
+								validUntil: "2000-01-02T00:00:00Z",
+								sourceUrl: "https://example.invalid/usage",
+								backend: "gh-actions",
+							},
+						],
+					},
+				],
+			}),
+			HOBO_CI_WORKER_PROVIDER_ACCOUNT_ID: "test-worker",
+			HOBO_CI_WORKER_DB: join(root, "ci.sqlite"),
+			HOBO_CI_WORKER_WORK_ROOT: join(root, "work"),
+			HOBO_CI_WORKER_SLOTS: "1",
+			HOBO_CI_WORKER_MEMORY_CLASS_STANDARD_MB: "3072",
+			HOBO_CI_WORKER_MEMORY_CLASS_HEAVY_MB: "3072",
+			HOBO_CI_WORKER_MEMORY_HEAVY_RESERVE_MB: "3072",
+			HOBO_CI_PNPM_STORE_DIR: "",
+			HOBO_CI_GIT_MIRROR: "1",
+			HOBO_CI_GIT_MIRROR_ROOT: join(root, "git"),
+			HOBO_CI_TRUSTED_BUDGET_ADAPTER: adapter,
+		};
+		const refused = start(false);
+		expect(refused.status).not.toBe(0);
+		expect(refused.stderr).toMatch(/run it with hobo ci serve --with-worker/u);
+		expect(existsSync(opened)).toBe(false);
+		const result = start(true);
 		expect(result.error).toBeUndefined();
 		expect(result.status).not.toBe(0);
 		expect(result.stderr).toMatch(/spawn docker ENOENT/u);

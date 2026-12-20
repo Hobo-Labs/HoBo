@@ -33,11 +33,17 @@ export const CANONICAL_VERBS: readonly Verb[] = [
 		summary:
 			"Manage durable Connections (create/authorize/list/get/revoke/rotate)",
 		usage: [
-			"hobo connection list [global flags]",
-			"hobo connection create <provider>",
-			"hobo connection authorize|get|revoke|rotate <id-or-alias>",
+			"hobo connection list [global flags] [--provider <id>] [--status <status>] [--subject <id>]",
+			"hobo connection create <provider> [--alias <alias>] [--scopes <scope,...>] [--flow <flow>] [--station <id>]",
+			"hobo connection authorize <id-or-alias> [--scopes <scope,...>] [--installation-id <id>]",
+			"hobo connection revoke <id-or-alias> [--reason <reason>]",
+			"hobo connection get|rotate <id-or-alias>",
+			"hobo connection <subcommand> [--tenant <id>] [--home <path>]",
 		],
-		examples: ["hobo connection list", "hobo connection create asana"],
+		examples: [
+			"hobo connection list --provider asana",
+			"hobo connection create asana --alias work --scopes tasks:read,tasks:write",
+		],
 	},
 	{
 		name: "identity",
@@ -51,8 +57,8 @@ export const CANONICAL_VERBS: readonly Verb[] = [
 		summary:
 			"Observe Trails status/plan/inspect (continuous migration; identity hands-off)",
 		usage: [
-			"hobo trails [status|plan] [global flags] [--target <target>]",
-			"hobo trails inspect [trail-id]",
+			"hobo trails [status|plan] [global flags] [--target <target>] [--tenant <id>]",
+			"hobo trails inspect [trail-id] [--tenant <id>]",
 		],
 		examples: [
 			"hobo trails status",
@@ -66,12 +72,17 @@ export const CANONICAL_VERBS: readonly Verb[] = [
 		summary:
 			"Request elevated/cross-env access or break-glass (short-lived capability; audited)",
 		usage: [
-			"hobo access [status] [global flags]",
-			`hobo access request <${ISOLATION_CLASSES}>`,
-			`hobo access break-glass <${ISOLATION_CLASSES}>`,
+			"hobo access [status] [global flags] [--tenant <id>]",
+			`hobo access request <${ISOLATION_CLASSES}> [--reason <text>] [--from <isolation-class>]`,
+			`hobo access break-glass <${ISOLATION_CLASSES}> [--reason <text>] [--approver <id>]`,
 			"hobo access operate <request-json>",
+			"hobo access request|break-glass [--env <isolation-class>] [--duration <n>[s|m|h]] [--subject <id>] [--actor <id>] [--tenant <id>]",
 		],
-		examples: ["hobo access status", "hobo access request staging"],
+		examples: [
+			"hobo access status",
+			"hobo access request staging",
+			"hobo access request production --reason 'incident 42' --duration 30m",
+		],
 	},
 	{
 		name: "feature",
@@ -187,7 +198,9 @@ export const CANONICAL_VERBS: readonly Verb[] = [
 		name: "offer",
 		role: "read-only",
 		summary: "Compile a deployment offer and its consent requirements",
-		usage: ["hobo offer <recipe-id> [global flags]"],
+		usage: [
+			"hobo offer <recipe-id> [global flags] [--at <epoch-ms>] [--home <path>]",
+		],
 		examples: [
 			"hobo offer recipe.cloudflare-neon.portable-sql-api/v1",
 			"hobo offer recipe.cloudflare.claimable-webhook-inbox/v1 --json",
@@ -345,9 +358,9 @@ export const CANONICAL_VERBS: readonly Verb[] = [
 		role: "governance",
 		summary: "Resolve placements through the broker (the Conductor)",
 		usage: [
-			"hobo broker [up] [global flags] [--config <file>]",
+			"hobo broker [up] [global flags] [--config <file>] [--station <id>] [--home <path>]",
 			"hobo broker config [--config <file>] [--init]",
-			"hobo broker resolve --policies <file> --request <file>",
+			"hobo broker resolve --policies <file> --request <file> [--station <id>] [--home <path>]",
 			"hobo broker matrix",
 		],
 		examples: [
@@ -362,11 +375,11 @@ export const CANONICAL_VERBS: readonly Verb[] = [
 		summary:
 			"Station occupancy setup/ops (init/up/status/rails); not a lifecycle verb",
 		usage: [
-			"hobo station init [global flags]",
-			"hobo station [status|up|down]",
-			"hobo station rails [list|status]",
-			"hobo station rails publish <rail-doc.json>",
-			"hobo station rails approve|activate <rail-id-or-hash>",
+			"hobo station init [global flags] [--name <name>] [--id <station-id>] [--tenant <id>]",
+			"hobo station [status|up|down] [--station <id>]",
+			"hobo station rails [list|status] [--station <id>]",
+			"hobo station rails publish <rail-doc.json> [--station <id>]",
+			"hobo station rails approve|activate <rail-id-or-hash> [--station <id>]",
 		],
 		examples: [
 			"hobo station init",
@@ -379,8 +392,8 @@ export const CANONICAL_VERBS: readonly Verb[] = [
 		role: "control plane",
 		summary: "Serve the local control-plane HTTP and SSE API",
 		usage: [
-			"hobo serve [control] [global flags] [--port <port>] [--host <host>] [--home <path>]",
-			"hobo serve cd [--port <port>] [--host <host>] [--home <path>] [--simulate] [--yard <file,...>]",
+			"hobo serve [control] [global flags] [--port <port>] [--host <host>] [--home <path>] [--once]",
+			"hobo serve cd [--port <port>] [--host <host>] [--home <path>] [--simulate] [--yard <file,...>] [--once]",
 		],
 		examples: ["hobo serve control --port 8790", "hobo serve cd --simulate"],
 	},
@@ -390,10 +403,10 @@ export const CANONICAL_VERBS: readonly Verb[] = [
 		summary:
 			"Session Replay list/get/open/summarize/retention/doctor (privacy-first; distinct from event-log replay)",
 		usage: [
-			"hobo replay [list] [global flags]",
-			"hobo replay get|open|summarize <session-id>",
-			"hobo replay retention",
-			"hobo replay doctor",
+			"hobo replay [list] [global flags] [--error <error-id>] [--trail <trail-id>] [--station <id>]",
+			"hobo replay get|open|summarize <session-id> [--station <id>]",
+			"hobo replay retention [--station <id>]",
+			"hobo replay doctor [--station <id>]",
 		],
 		examples: [
 			"hobo replay list",
@@ -615,11 +628,12 @@ labelled. See apps/cli/CD.md.
 		return `HoBo identity
 
 Usage:
-  hobo identity status
-  hobo identity inspect <migration-id>
+  hobo identity status [--tenant <id>]
+  hobo identity inspect <migration-id> [--tenant <id>]
   hobo identity agent discover <https-resource>
   hobo identity agent register <agent.json>
-  hobo identity agent status|claim|poll|token|rotate|revoke <https-resource> <registration-ref>
+  hobo identity agent status|poll|token|rotate|revoke <https-resource> <registration-ref>
+  hobo identity agent claim <https-resource> <registration-ref> <email>
 
 Role: ${verb.role}
 ${statusLine}
@@ -627,15 +641,19 @@ Agent registration config (agent.json):
   {"resource":"https://broker.example/","binding":{"sessionId":"session-1","tenantId":"tenant-1","projectId":"my-app","audience":"broker-api","service":"https://broker.example/"},"requestedScopes":["deploy:write"]}
 
 Metadata controls registration and scopes. The selected broker advertises
-resourceMetadataUrl; placement uses a server-issued token obtained through
-private_key_jwt. Keys and claim-poll credentials remain in owner-only HOBO_HOME
-files. token verifies exchange and prints references and expiry only.
+resourceMetadataUrl; register calls the authorization server's agent_auth
+identity_endpoint, and placement uses an access token exchanged for the identity
+assertion through the jwt-bearer grant. Identity assertions and claim tokens
+remain in owner-only HOBO_HOME files. token verifies exchange and prints
+references and expiry only.
 
-Agent claim returns a human approval URL; poll completes that principal claim.
+Agent claim starts the claim ceremony for the human's email and prints the
+claim URL and user code; poll redeems the claim token at the token endpoint.
 Human login and infrastructure ownership remain independent. After hobo claim
 binds infrastructure, required rotation gates further agent management.
-rotate uses the advertised endpoint and verifies replacement key proof.
-revoke refuses further agent token exchange and placement.
+rotate exchanges the identity assertion for a fresh access token.
+revoke revokes the current access token and refuses further agent token
+exchange and placement.
 `;
 	}
 

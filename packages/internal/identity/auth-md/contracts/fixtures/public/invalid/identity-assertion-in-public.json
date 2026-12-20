@@ -1,0 +1,64 @@
+{
+  "schemaVersion": "hobo.cli-authmd/v2",
+  "resource": "https://service.example",
+  "registrationRef": "agent-123",
+  "binding": {
+    "sessionId": "session-123",
+    "tenantId": "acme",
+    "projectId": "app",
+    "audience": "service",
+    "service": "https://service.example"
+  },
+  "preClaimScopes": [
+    "read:data"
+  ],
+  "postClaimScopesOffered": [
+    "read:data"
+  ],
+  "identityAssertionLocator": "authmd-secret://identity-assertion/fixture",
+  "identityAssertion": "fixture-identity-assertion",
+  "assertionExpiresAt": "2026-07-02T00:00:00.000Z",
+  "issuedAt": "2026-07-01T00:00:00.000Z",
+  "claimEndpoint": "https://service.example/agent/identity/claim",
+  "claimTokenLocator": "authmd-secret://claim-token/fixture",
+  "claimTokenExpiresAt": "2026-07-01T12:00:00.000Z",
+  "deployments": [
+    "deployment-1"
+  ],
+  "ownedDeployments": [
+    "deployment-1"
+  ],
+  "initiation": {
+    "registrationRef": "agent-123",
+    "claimAttemptRef": "claim-attempt-1",
+    "claimUrl": "https://service.example/login?claim=1",
+    "humanSubject": "owner@service.example",
+    "expiresAt": "2026-07-01T01:00:00.000Z",
+    "intervalSeconds": 5,
+    "requestedPostClaimScopes": [
+      "read:data"
+    ],
+    "userCodeLocator": "authmd-secret://claim-user-code/fixture"
+  },
+  "principal": {
+    "registrationRef": "agent-123",
+    "phase": "human-bound",
+    "humanSubject": "owner@service.example",
+    "binding": {
+      "sessionId": "session-123",
+      "tenantId": "acme",
+      "projectId": "app",
+      "audience": "service",
+      "service": "https://service.example"
+    },
+    "preClaimScopes": [
+      "read:data"
+    ],
+    "postClaimScopes": [
+      "read:data"
+    ],
+    "claimedAt": "2026-07-01T01:00:00.000Z",
+    "rotateAfterInfrastructureClaim": true,
+    "rotationSatisfied": true
+  }
+}

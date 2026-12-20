@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { describe, it, type TestContext } from "vitest";
 import { CI_HELP } from "../src/ci-help.js";
 import { CREDENTIAL_BINDINGS_FILE } from "../src/credentials-opensesame.js";
@@ -26,11 +27,9 @@ const HOBO_BIN = fileURLToPath(new URL("../dist/bin/hobo.js", import.meta.url));
 const HOBO_MCP_BIN = fileURLToPath(
 	new URL("../dist/bin/hobo-mcp.js", import.meta.url),
 );
-const FAKE_OPENSESAME = fileURLToPath(
-	new URL(
-		"../../../packages/internal/providers/secrets/opensesame/test/fixtures/fake-opensesame.mts",
-		import.meta.url,
-	),
+const FAKE_OPENSESAME = repoPath(
+	import.meta.url,
+	"packages/internal/providers/secrets/opensesame/test/fixtures/fake-opensesame.mts",
 );
 const TYPESCRIPT_LOADER = typescriptLoaderFile();
 const RUN_TIMEOUT_MS = 180_000;

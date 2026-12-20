@@ -44,7 +44,11 @@ export default defineConfig({
 					isolate: false,
 					include: ["test/**/*.test.ts", "contracts/**/*.test.ts"],
 					exclude: [...ISOLATED, "**/*.deep.test.ts"],
-					setupFiles: [...common.setupFiles, setup("no-leaked-handles.ts")],
+					setupFiles: [
+						...common.setupFiles,
+						setup("no-leaked-handles.ts"),
+						setup("github-simulator-fidelity.ts"),
+					],
 				},
 			},
 		],
