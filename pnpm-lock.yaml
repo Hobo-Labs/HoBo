@@ -5420,6 +5420,9 @@ importers:
       '@hobo/economics-pricing':
         specifier: workspace:*
         version: link:../../../economics/pricing
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../../../../../tools/repo-root
       '@hobo/runtime-wit':
         specifier: workspace:*
         version: link:../../../runtime/wit

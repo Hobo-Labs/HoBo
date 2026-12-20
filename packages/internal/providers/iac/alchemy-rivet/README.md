@@ -151,6 +151,8 @@ the same interface as `kv.wit("settings")`. A component runtime must connect
 that host through an async-capable execution path.
 The live Rivet composition test also runs a verified component with key-value,
 bucket, queue and topic hosts together against the mapped actor resources.
+The live tests reach the WIT package, the repository TypeScript loader and the
+SQLite provider setup through `repoPath` from `@hobo/repo-root`.
 
 The supplied `host` owns source, transport, storage, pool and authorization
 attestations. The scoped store enforces the declared operations and reports
