@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { gitRepositoryEnvironment } from "@hobo/ci-agent-core/git";
+import { compareInstants, parseInstant } from "@hobo/core/order";
 import { createEmulator } from "emulate";
 import { buildSchema, type GraphQLSchema, graphql } from "graphql";
 
@@ -503,7 +504,12 @@ export async function startEmulatedGithub(options: {
 						),
 					)
 					.filter((pull) => !queued.has(pull.number))
-					.sort((a, b) => a.created_at.localeCompare(b.created_at));
+					.sort((a, b) =>
+						compareInstants(
+							parseInstant(a.created_at),
+							parseInstant(b.created_at),
+						),
+					);
 				return { nodes: pulls.map(pullRequestView) };
 			},
 			object: async ({ oid }: { oid: string }) => ({

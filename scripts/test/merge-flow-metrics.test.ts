@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import fc from "fast-check";
 import type { Http, JsonValue } from "../ci/ci-health.mts";
 import {
 	buildStacks,
@@ -14,12 +15,14 @@ import {
 	landingTimes,
 	type MergeFlowReport,
 	type OpenPull,
+	parseEnqueues,
 	parseOpen,
 	parseRemovals,
 	parseRunRecords,
 	type Recorded,
 	removalReason,
 	renderReport,
+	runlessEntries,
 	syncIssues,
 	THRESHOLDS_CUE,
 	type Thresholds,
@@ -40,6 +43,8 @@ const thresholds: Thresholds = {
 	maxStackLayers: 20,
 	maxStackAgeHours: 6,
 	maxQueueDwellP90Minutes: 60,
+	maxRunlessEntryMinutes: 20,
+	maxQueueStallMinutes: 30,
 	maxRequests: 600,
 };
 
@@ -60,6 +65,7 @@ const empty: Recorded = {
 	landed: [],
 	open: [],
 	removals: [],
+	enqueues: [],
 	runs: [],
 	truncated: false,
 };
@@ -305,7 +311,26 @@ describe("merge flow adapter parsing", () => {
 		);
 	});
 
-	it("reads queue removals and run bases", () => {
+	it("reads queue removals, entries and run branches", () => {
+		assert.deepEqual(
+			parseEnqueues(
+				[
+					{
+						event: "added_to_merge_queue",
+						created_at: minutesBefore(3),
+						issue: { number: 6 },
+					},
+					{
+						event: "removed_from_merge_queue",
+						created_at: minutesBefore(2),
+						issue: { number: 6 },
+					},
+				],
+				empty.windowStart,
+				end,
+			),
+			[{ number: 6, at: minutesBefore(3) }],
+		);
 		assert.deepEqual(
 			parseRemovals(
 				[
@@ -333,11 +358,21 @@ describe("merge flow adapter parsing", () => {
 						event: "pull_request",
 						conclusion: null,
 						status: "queued",
+						head_branch: "b",
+						created_at: minutesBefore(1),
 						pull_requests: [{ base: { ref: "a" } }],
 					},
 				],
 			}),
-			[{ event: "pull_request", conclusion: "queued", baseRefs: ["a"] }],
+			[
+				{
+					event: "pull_request",
+					conclusion: "queued",
+					baseRefs: ["a"],
+					branch: "b",
+					createdAt: minutesBefore(1),
+				},
+			],
 		);
 	});
 });
@@ -457,6 +492,231 @@ describe("merge flow workflow", () => {
 		assert.match(
 			workflow,
 			/name: \$\{\{ inputs\.dry-run && 'merge-flow-dry-run' \|\| 'merge-flow-report' \}\}\n {10}path: merge-flow-report\.json/,
+		);
+	});
+});
+
+describe("merge flow M4: a queue entry without a run", () => {
+	const at = (clock: string) => `2026-12-20T${clock}:00Z`;
+	const queueRun = (number: number, clock: string) => ({
+		event: "merge_group",
+		conclusion: "success",
+		baseRefs: ["main"],
+		branch: `gh-readonly-queue/main/pr-${number}-${number.toString(16).padStart(40, "0")}`,
+		createdAt: at(clock),
+	});
+	const stalled = (now: string, landedAt = "05:57"): Recorded => ({
+		...empty,
+		windowStart: at("00:00"),
+		windowEnd: at(now),
+		landed: [
+			{
+				number: 5581,
+				createdAt: at("03:00"),
+				mergedAt: at(landedAt),
+				readyAt: null,
+				queuedAt: null,
+			},
+		],
+		open: [6316, 6317, 6293].map((number) => ({
+			number,
+			base: "main",
+			head: `b${number}`,
+			draft: false,
+			createdAt: at("04:00"),
+		})),
+		enqueues: [
+			{ number: 6316, at: at("05:43") },
+			{ number: 6317, at: at("05:45") },
+			{ number: 6293, at: at("05:58") },
+		],
+		runs: [queueRun(6317, "05:51")],
+	});
+	const m4 = (recorded: Recorded) =>
+		evaluate(recorded, {
+			thresholds,
+			generatedAt: recorded.windowEnd,
+			requests: 0,
+			dryRun: true,
+		}).signals.M4;
+
+	it("replays 2026-12-20: #6316 queued at 05:43 gets no run while #6317 behind it runs green", () => {
+		const result = m4(stalled("06:04"));
+		assert.equal(result.state, "breach");
+		assert.match(result.summary, /#6316/u);
+		assert.doesNotMatch(result.summary, /#6293/u);
+		assert.match(
+			result.evidence.join("\n"),
+			/#6316 joined the merge queue at 2026-12-20T05:43:00Z and has had no merge_group run for 21 min, while #6317/u,
+		);
+		assert.match(result.evidence.join("\n"), /--pr=6316/u);
+		assert.match(
+			result.evidence.join("\n"),
+			/close #6316 to take it out of the merge queue/u,
+		);
+	});
+
+	it("replays 2026-12-20: main idle since 05:57 while #6317's group is green names the oldest entry", () => {
+		const result = m4({
+			...stalled("06:28"),
+			runs: [queueRun(6317, "05:51"), queueRun(6316, "06:00")],
+		});
+		assert.equal(result.state, "breach");
+		assert.match(
+			result.summary,
+			/main idle 31 min with green queued groups behind #6316/u,
+		);
+		assert.match(result.evidence.join("\n"), /#6316, #6317/u);
+		assert.equal(
+			m4({
+				...stalled("06:27"),
+				runs: [queueRun(6317, "05:51"), queueRun(6316, "06:00")],
+			}).state,
+			"clear",
+		);
+	});
+
+	it("does not call an idle main a stall when no queued group is green", () => {
+		assert.equal(
+			m4({
+				...stalled("06:40"),
+				runs: [
+					{ ...queueRun(6317, "05:51"), conclusion: "failure" },
+					{ ...queueRun(6316, "06:00"), conclusion: "in_progress" },
+				],
+			}).state,
+			"clear",
+		);
+	});
+
+	it("waits the threshold before calling an entry stalled", () => {
+		assert.equal(m4(stalled("06:03")).state, "clear");
+	});
+
+	it("does not call a slot wait a stall: no entry queued after it has a run", () => {
+		assert.equal(m4({ ...stalled("06:30", "06:20"), runs: [] }).state, "clear");
+	});
+
+	it("clears once the entry runs or leaves the queue", () => {
+		assert.equal(
+			m4({
+				...stalled("06:30", "06:20"),
+				runs: [queueRun(6317, "05:51"), queueRun(6316, "06:10")],
+			}).state,
+			"clear",
+		);
+		assert.equal(
+			m4({
+				...stalled("06:30", "06:20"),
+				removals: [
+					{ number: 6316, at: at("06:27"), byBot: false, mergedAt: null },
+				],
+			}).state,
+			"clear",
+		);
+	});
+
+	const MINUTE = 60_000;
+	const origin = Date.parse(at("04:00"));
+	const entries = fc.uniqueArray(
+		fc.record({
+			number: fc.integer({ min: 1000, max: 9999 }),
+			addedMinute: fc.integer({ min: 0, max: 120 }),
+			runAfter: fc.option(fc.integer({ min: 0, max: 60 }), { nil: undefined }),
+			removedAfter: fc.option(fc.integer({ min: 1, max: 60 }), {
+				nil: undefined,
+			}),
+		}),
+		{ minLength: 1, maxLength: 8, selector: (entry) => entry.number },
+	);
+	type Generated = Readonly<{
+		number: number;
+		addedMinute: number;
+		runAfter: number | undefined;
+		removedAfter: number | undefined;
+	}>;
+	const iso = (minute: number) =>
+		new Date(origin + minute * MINUTE).toISOString();
+	const world = (all: readonly Generated[], nowMinute: number): Recorded => ({
+		...empty,
+		windowStart: iso(-60),
+		windowEnd: iso(nowMinute),
+		open: all.map((entry) => ({
+			number: entry.number,
+			base: "main",
+			head: `b${entry.number}`,
+			draft: false,
+			createdAt: iso(-30),
+		})),
+		enqueues: all.map((entry) => ({
+			number: entry.number,
+			at: iso(entry.addedMinute),
+		})),
+		removals: all.flatMap((entry) =>
+			entry.removedAfter !== undefined &&
+			entry.addedMinute + entry.removedAfter <= nowMinute
+				? [
+						{
+							number: entry.number,
+							at: iso(entry.addedMinute + entry.removedAfter),
+							byBot: true,
+							mergedAt: null,
+						},
+					]
+				: [],
+		),
+		runs: all.flatMap((entry) =>
+			entry.runAfter !== undefined &&
+			entry.addedMinute + entry.runAfter <= nowMinute
+				? [
+						{
+							...queueRun(entry.number, "00:00"),
+							createdAt: iso(entry.addedMinute + entry.runAfter),
+						},
+					]
+				: [],
+		),
+	});
+
+	it("reports every stalled entry within the threshold once a later entry has run, and never one that ran or left", () => {
+		fc.assert(
+			fc.property(
+				entries,
+				fc.integer({ min: 0, max: 240 }),
+				(all, nowMinute) => {
+					const recorded = world(all, nowMinute);
+					const reported = new Set(
+						runlessEntries(recorded, thresholds).map((entry) => entry.number),
+					);
+					const ran = (entry: Generated) =>
+						entry.runAfter !== undefined &&
+						entry.addedMinute + entry.runAfter <= nowMinute;
+					const left = (entry: Generated) =>
+						entry.removedAfter !== undefined &&
+						entry.addedMinute + entry.removedAfter <= nowMinute;
+					for (const entry of all) {
+						if (ran(entry) || left(entry) || entry.addedMinute > nowMinute)
+							assert.ok(
+								!reported.has(entry.number),
+								`reported #${entry.number}`,
+							);
+						const overtaken = all.some(
+							(other) =>
+								other.number !== entry.number &&
+								other.addedMinute > entry.addedMinute &&
+								ran(other),
+						);
+						if (
+							!ran(entry) &&
+							!left(entry) &&
+							overtaken &&
+							nowMinute - entry.addedMinute > thresholds.maxRunlessEntryMinutes
+						)
+							assert.ok(reported.has(entry.number), `missed #${entry.number}`);
+					}
+				},
+			),
+			{ numRuns: 500 },
 		);
 	});
 });

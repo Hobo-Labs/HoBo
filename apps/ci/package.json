@@ -26,6 +26,10 @@
 			"types": "./dist/owner-write-guard.d.ts",
 			"default": "./dist/owner-write-guard.js"
 		},
+		"./testing/onepassword-service-account": {
+			"types": "./dist/testing/onepassword-service-account.d.ts",
+			"default": "./dist/testing/onepassword-service-account.js"
+		},
 		"./package.json": "./package.json"
 	},
 	"dependencies": {

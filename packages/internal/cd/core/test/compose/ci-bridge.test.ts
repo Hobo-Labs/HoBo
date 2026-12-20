@@ -30,15 +30,6 @@ import {
 import { createProvenanceVerifier } from "../../src/provenance/verifier.js";
 import { CI_RESULT_EVENT } from "../../src/sources/drivers/hobo-ci.js";
 import {
-	AUDIENCE,
-	GITHUB_ISSUER,
-	githubClaims,
-	githubPublisher,
-	OidcTransport,
-	rsaKey,
-	signJwt,
-} from "../ingest/oidc.js";
-import {
 	context,
 	digestOf,
 	FakeAuthorizer,
@@ -47,7 +38,16 @@ import {
 	RecordingTelemetry,
 	T0,
 	TENANT,
-} from "../sources/support.js";
+} from "../../src/testing/sources/support.js";
+import {
+	AUDIENCE,
+	GITHUB_ISSUER,
+	githubClaims,
+	githubPublisher,
+	OidcTransport,
+	rsaKey,
+	signJwt,
+} from "../ingest/oidc.js";
 
 describe("HoBo delivering itself through CD (ci-bridge)", () => {
 	it("hoboSelfDeliverySources names the relay and runner-fleet sources HOBO_CI_COMPONENTS declares", () => {

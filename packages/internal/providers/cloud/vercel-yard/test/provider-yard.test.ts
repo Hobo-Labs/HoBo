@@ -1,14 +1,16 @@
-import { createAlchemyTestHarness } from "@hobo/iac-alchemy/test-harness";
+import {
+	createAlchemyTestHarness,
+	isolateAlchemyHome,
+} from "@hobo/iac-alchemy/test-harness";
 import { configureYard } from "@hobo/iac-alchemy/yard";
 import { yard as yardCatalog } from "@hobo/yards/catalog";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { beforeAll, describe, expect, it } from "vitest";
-import setup from "../../../iac/alchemy/test/alchemy-home.setup.js";
 import { relayServiceOf, VercelYardRuntime, Yard } from "../src/index.js";
 import type { VercelCloudProviderOptions } from "../src/provider/index.js";
 
-beforeAll(() => setup());
+beforeAll(() => isolateAlchemyHome());
 
 describe("Vercel Yard", () => {
 	it("builds the hosted service through its native resolver and keeps provider operations on the imported mapping", () => {

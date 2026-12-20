@@ -4,14 +4,14 @@ import {
 	targetPricingModel,
 	targetPricingUnavailable,
 } from "@hobo/economics-pricing";
-import { describe, expect, it, vi } from "vitest";
 import {
 	makeScenario,
 	perUnitCharge,
 	rehashScenario,
 	usage,
 	workload,
-} from "../../pricing/test/fixtures.js";
+} from "@hobo/economics-pricing/testing";
+import { describe, expect, it, vi } from "vitest";
 import {
 	executeRankedIacTargets as executeWithAuthority,
 	rankIacTargets,

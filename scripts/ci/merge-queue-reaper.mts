@@ -83,6 +83,36 @@ export function orphanedRuns(
 	});
 }
 
+export type EntryFacts = Readonly<{
+	open: boolean;
+	removedAt: readonly string[];
+	groupRunsAt: readonly string[];
+}>;
+
+export function queuedPull(branch: string): number | undefined {
+	const match = /\/pr-(\d+)-[0-9a-f]+$/u.exec(branch);
+	return match?.[1] ? Number(match[1]) : undefined;
+}
+
+export function entryLeft(run: QueueRun, facts: EntryFacts): boolean {
+	const started = Date.parse(run.createdAt);
+	const after = (iso: string) => Date.parse(iso) > started;
+	return (
+		!facts.open || facts.removedAt.some(after) || facts.groupRunsAt.some(after)
+	);
+}
+
+export function parseRemovals(page: JsonValue | undefined): string[] {
+	if (!Array.isArray(page)) return [];
+	return page.flatMap((event) =>
+		isObject(event) &&
+		event.event === "removed_from_merge_queue" &&
+		isText(event.created_at)
+			? [event.created_at]
+			: [],
+	);
+}
+
 export function shouldDryRun(value: string | undefined): boolean {
 	return value !== "false";
 }
@@ -145,7 +175,50 @@ export async function main(
 		),
 	);
 	const unique = [...new Map(runs.map((run) => [run.id, run])).values()];
-	const orphans = orphanedRuns(unique, live, nowMs);
+	const recent = parseRunsPage(
+		await getJson(
+			fetcher,
+			`${api}/repos/${repository}/actions/runs?event=merge_group&per_page=100`,
+			token,
+		),
+	);
+	const orphans: QueueRun[] = [];
+	for (const run of orphanedRuns(unique, live, nowMs)) {
+		const pull = queuedPull(run.branch);
+		if (pull === undefined) {
+			orphans.push(run);
+			continue;
+		}
+		const state = await getJson(
+			fetcher,
+			`${api}/repos/${repository}/pulls/${pull}`,
+			token,
+		);
+		const removedAt: string[] = [];
+		for (let page = 1; page <= 10; page += 1) {
+			const events = await getJson(
+				fetcher,
+				`${api}/repos/${repository}/issues/${pull}/events?per_page=100&page=${page}`,
+				token,
+			);
+			removedAt.push(...parseRemovals(events));
+			if (!Array.isArray(events) || events.length < 100) break;
+		}
+		const facts: EntryFacts = {
+			open: isObject(state) && state.state === "open",
+			removedAt,
+			groupRunsAt: [...unique, ...recent]
+				.filter(
+					(other) => other.id !== run.id && queuedPull(other.branch) === pull,
+				)
+				.map((other) => other.createdAt),
+		};
+		if (entryLeft(run, facts)) orphans.push(run);
+		else
+			log(
+				`keeping run ${run.id} on ${run.branch}: #${pull} is still in the merge queue`,
+			);
+	}
 	log(
 		`merge-queue-reaper: ${unique.length} pending merge-group run(s), ${live.size} live queue branch(es), ${orphans.length} orphaned${dryRun ? " (dry run)" : ""}`,
 	);

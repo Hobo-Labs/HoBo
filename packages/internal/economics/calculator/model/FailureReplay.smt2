@@ -2,7 +2,9 @@
 (declare-const index Int)
 (declare-const stopped Int)
 (declare-const length Int)
-(declare-const sizeAfter Int)
+; ComparisonAdmission proves the running prefix has length distinct keys.
+(declare-const seen Bool)
+(define-fun sizeAfter () Int (+ length (ite seen 0 1)))
 (declare-const prior Int)
 (declare-const rate Bool)
 (declare-const converted Bool)
@@ -45,7 +47,8 @@
 (define-fun evidenceCash () Real
  (let ((incoming (+ walletCash purchaseCash)))
   (ite (and newRow paidRow (or (not priorReceipt) (< incoming previousEvidence))) incoming previousEvidence)))
-(assert (or invalidReplay (distinct replayOutcome 3)))
+(define-fun advancePurchase () Bool (and running (not stop) (not invalidBundle)))
+(assert (not advancePurchase))
 (define-fun funding () Int (ite invalidBundle 3
  (ite (and running stop) 2 (ite @noReceipt 1 0))))
 (define-fun replayFunding () Int (ite invalidReplay 3
@@ -113,6 +116,7 @@
  (=> (>= first 0) (and (= first prefix) (<= 0 first index))))))
 (check-sat)
 (pop)
+(push)(assert (and seen (= outcome 1) (= first index)))(check-sat)(pop)
 (push)(assert (and (= outcome 1) (= line 1)))(check-sat)(pop)
 (push)(assert (and (= outcome 2) badStep))(check-sat)(pop)
 (push)(assert (and (= outcome 3) (= funding 3)))(check-sat)(pop)
