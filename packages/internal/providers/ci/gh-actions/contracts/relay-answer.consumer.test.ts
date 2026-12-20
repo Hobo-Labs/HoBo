@@ -171,6 +171,7 @@ describe("relay mode's GitHub REST pact", () => {
 		).sweep(CONNECTIONS);
 		expect(swept).toEqual({
 			deleted: ["hobo-relay-5001-70001-1"],
+			unconfirmed: [],
 			failedReads: 0,
 		});
 

@@ -115,7 +115,7 @@ describe("SPEC hobo-mcp cold start", { timeout: 120_000 }, () => {
 		child.stdin.on("error", () => {});
 		let launcherStderr = "";
 		child.stderr.on("data", (chunk: Buffer) => {
-			launcherStderr += chunk.toString();
+			launcherStderr = (launcherStderr + chunk.toString()).slice(-4000);
 		});
 		const seen: z.infer<typeof Message>[] = [];
 		const waiters: (() => void)[] = [];

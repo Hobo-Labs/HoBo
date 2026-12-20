@@ -11,6 +11,7 @@ import { createMemorySecretsPort } from "@hobo/identity-core";
 import { fileSettingsStore } from "@hobo/ui-connect";
 import { createTrustedVault } from "@hobo-labs/core";
 import { expect, it, vi } from "vitest";
+import { runHostedOwnerDevice } from "../src/owner-device-operations.js";
 import { saveDeviceStore } from "../src/owner-device-store.js";
 import { composeHoboMcp } from "../src/owner-host.js";
 import { supportsOwnerGuard } from "./support/owner-guard-support.js";
@@ -70,7 +71,22 @@ it.skipIf(!supportsOwnerGuard())(
 			const host = create(remote);
 			try {
 				const active = await host.resumePairedStore();
-				if (active) expect(await host.resumePairedStore()).toBe(true);
+				if (active) {
+					const options = {
+						origin: "https://private.example.com",
+						announce: vi.fn(),
+						port: 0,
+						revision: "invalid",
+					};
+					await expect(
+						runHostedOwnerDevice(host, join(cwd, "other"), options),
+					).rejects.toMatchObject({ code: "HOBO_OWNER_REUSE_UNAVAILABLE" });
+					await expect(
+						runHostedOwnerDevice(host, cwd, options),
+					).rejects.toMatchObject({ code: "HOBO_OWNER_REVISION_INVALID" });
+					expect(options.announce).not.toHaveBeenCalled();
+					expect(await host.resumePairedStore()).toBe(true);
+				}
 				expect(host.sessions.status(cwd, "cd").established).toBe(false);
 				return active;
 			} finally {

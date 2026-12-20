@@ -7,6 +7,7 @@ import {
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
 import { alchemySourceFor } from "@hobo/iac-alchemy/adapter-support";
+import { testStack } from "@hobo/testing-conformance/cloud";
 import { AlchemyContext } from "alchemy/AlchemyContext";
 import * as Output from "alchemy/Output";
 import { StackContext } from "alchemy/StackContext";
@@ -14,7 +15,6 @@ import { Stage } from "alchemy/Stage";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
 import { CATALOG_ROWS } from "../../../../core/bindles/src/types.js";
-import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import {
 	awsKmsCryptographyMappers,
 	withAwsKmsCryptography,

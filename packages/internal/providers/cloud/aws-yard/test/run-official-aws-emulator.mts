@@ -211,7 +211,7 @@ try {
 			vitest,
 			"run",
 			"--config",
-			"test/aws-emulator-vitest.ts",
+			"vitest.emulator.config.ts",
 			...(mappings ? [] : mappingTests),
 			"test/aws-container-plan.test.ts",
 			"test/aws-container-emulator.test.ts",

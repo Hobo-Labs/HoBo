@@ -198,8 +198,7 @@ export function certifyMeters(request: CommercialRequest, run = observe) {
 	const readings = new Map<MarketScenario, Readings>();
 	const specs = request.measurements ?? [];
 	if (!specs.length) return { readings, checks: 0 };
-	const proof = problem();
-	const matches: string[] = [];
+
 	for (const market of request.scenarios) {
 		const actual = run(market, specs);
 		ok(actual.length === market.frames.length);
@@ -213,20 +212,26 @@ export function certifyMeters(request: CommercialRequest, run = observe) {
 					compiled.measured.size === specs.length,
 			);
 			const values = new Map<string, string>();
+			const proof = problem();
+			let matches = "true";
 			for (const spec of specs) {
 				const value = compiled.measured.get(spec.id);
 				ok(value);
 				const literal = decimal(formatDecimal(value));
-				matches.push(measure(proof, market, i, spec, literal));
+				matches = proof.term(
+					all(matches, measure(proof, market, i, spec, literal)),
+					"Bool",
+				);
 				values.set(spec.id, literal);
 			}
+			proof.check("measurement terms have a model", "true", "sat");
+			proof.check("compiled meter mismatch", `(not ${matches})`, "unsat");
+			proof.prove();
 			rows.push(values);
 		}
 		readings.set(market, rows);
 	}
-	proof.check("measurement terms have a model", "true", "sat");
-	proof.check("compiled meter mismatch", `(not ${all(matches)})`, "unsat");
-	return { readings, checks: proof.prove() };
+	return { readings, checks: 2 };
 }
 export const unboundedExpiry = 2 ** 33;
 export function scenario(

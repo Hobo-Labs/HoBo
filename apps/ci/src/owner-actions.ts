@@ -143,8 +143,10 @@ export function readOwnerTurn(
 	if (
 		lines.some(
 			(line) =>
+				line === "HOBO_CI_APP_FAILED" ||
+				line === "HOBO_CI_APP_NOT_CREATED" ||
 				line ===
-				"The owner declined Vercel approval. Retry only if they request it.",
+					"The owner declined Vercel approval. Retry only if they request it.",
 		)
 	)
 		return { kind: "act", action: { kind: "wait-for-owner" } };
