@@ -535,7 +535,8 @@ resolution when the agent-plugin scan helpers run from `@hobo/cli` tests.
 Tests reach repository files outside this package through `repoPath` and
 `repoRoot` from `@hobo/repo-root`, never by counting `..` from the test file, and
 run cue through its `cueBinary()`, which checks for the pinned cue v0.18.0 and
-fails with the remedy when it is missing.
+fails with the remedy when it is missing. `@hobo/repo-root` is listed once in
+`devDependencies`.
 
 Remote placement and claim endpoints must remain on the selected broker's
 origin and contain no URL credentials (`HOBO_BROKER_ENDPOINT_UNSAFE`). Anonymous
@@ -1126,6 +1127,9 @@ Its entries link to this checkout, so the launcher would run `pnpm install` here
 whenever `node_modules/.pnpm/lock.yaml` differs from `pnpm-lock.yaml`. The test
 checks that the two match before it starts the launcher, and fails instead of
 installing into a checkout other test runs are using.
+When the server exits before it answers, the failure quotes the last 4000
+characters of its stderr, so a CI run names the reason, such as that refusal when
+the runner's temporary directory sits inside a checkout.
 
 The relaunch gets only the Node options that read no environment or code from disk
 (`src/relaunch-node-options.ts`): `node --env-file=.env hobo up` does not re-read
@@ -1272,6 +1276,13 @@ and outputs, keep keys such as `__proto__` as data.
 overlapping hosts can be disposed in any order: the most recently installed
 router still open handles requests, and `fetch` is the original once all are
 disposed.
+
+The bare-metal Yard strips every reserved header a client sends (`x-hobo-*`,
+`x-forwarded-*`, `forwarded`, `x-real-ip`; see `@hobo/core/reserved-headers`)
+twice: where its public listener turns the Node request into a `Request`, and
+again on the mesh hop into a private component, which then carries only the
+`x-hobo-env-*` and `x-hobo-bindle-env` headers the router minted from the
+Bindle env.
 
 Bindle dependencies declare the runtime they need:
 
@@ -1843,6 +1854,24 @@ The session closes on exit, cancellation or after thirty minutes. Cancellation
 prevents subsequent targets. A target already running may finish. Check the
 delivery journal before retrying.
 
+For an owner-only ChatGPT preview, set `chatgptPreview: true` and send
+the complete `previewUri` from `announce` privately. Treat the link like
+the one-time code. The preview displays the code and opens a standalone
+tab with it filled in. Both pages remove their fragment from browser
+history. Only the introduction can appear inside ChatGPT. The owner must
+still select **Pair browser** and review the requested operation.
+Do not log, publish or forward these links.
+
+On a private desktop running the owner process, set `localDesktop: true`
+and use exactly `http://127.0.0.1:<port>` with the same unprivileged port.
+This mode binds exclusively to IPv4 loopback. Keep the browser on the same
+machine. Never forward or publish this listener. Both pages refuse framing.
+With both options and an `invite` callback, opening the private desktop
+invitation starts no timer until the owner selects **Start pairing**.
+The same tab then receives the prefilled code. Keep the invitation private
+and disable HTTP header logging.
+The browser treats loopback as a secure context for Web Crypto.
+
 For a standalone browser, pass an optional `invite(url)` callback to
 `runOwnerDevice`. Deliver that private link to the owner outside an iframe.
 Opening it does not issue a code. The first same-origin **Start pairing**
@@ -1872,7 +1901,13 @@ before another run.
 
 The result screen retains the in-memory connection until **End session**,
 cancellation, revocation, process exit or the original session deadline.
-By default, the store sign-in lasts only for this process. Use
+By default HoBo reuses an existing paired sign-in for this project and CI
+family. For a fresh sign-in, select **Remember this project’s store sign-in
+on this host** during deployment review to allow reuse across restarts.
+Leave it unchecked to keep the connection in memory for this session.
+An unreadable or rejected saved session stops delivery before a new login.
+Set `storePolicy: "ephemeral"` to skip saved pairing lookup for a new process.
+Use
 `storePolicy: "remember"` on a private, trusted host only with the owner's
 permission. The deployment review explains retention. HoBo seals the selected
 provider's settings and approved sign-in together using the existing owner

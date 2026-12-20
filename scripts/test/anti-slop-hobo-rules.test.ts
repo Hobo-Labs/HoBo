@@ -15,6 +15,7 @@ const RULES = [
 	"anti-slop-hobo/no-recency-correlated-result",
 	"anti-slop-hobo/no-unbounded-module-cache",
 	"anti-slop-hobo/no-unguarded-freshness",
+	"anti-slop-hobo/no-unstripped-header-forward",
 ];
 const FINDING = /^[^:]+:(\d+):\d+: .*\[Error\/anti-slop-hobo\(([a-z-]+)\)\]$/u;
 
@@ -86,6 +87,19 @@ describe("anti-slop-hobo rules", () => {
 
 	it("accepts scoped overlays, chained delegation, defaults and shadowed names", () => {
 		assert.deepEqual(findings("lifo-restore-accepted.ts"), []);
+	});
+
+	it("rejects caller headers forwarded without the reserved-header boundary", () => {
+		assert.deepEqual(findings("header-forward-rejected.ts"), [
+			"15 no-unstripped-header-forward",
+			"21 no-unstripped-header-forward",
+			"25 no-unstripped-header-forward",
+			"30 no-unstripped-header-forward",
+		]);
+	});
+
+	it("accepts stripped, minted and non-request header forwarding", () => {
+		assert.deepEqual(findings("header-forward-accepted.ts"), []);
 	});
 
 	it("rejects direct reads of the local receipt and the Yard deployment log", () => {

@@ -138,6 +138,73 @@ it.each([
 	expect(announce).not.toHaveBeenCalled();
 });
 
+it.each([
+	"http://127.0.0.1:4142",
+	"http://0.0.0.0:4141",
+	"http://localhost:4141",
+	"http://127.0.0.1:4141/other",
+	"https://example.test",
+])("refuses mismatched local desktop origin %s", async (origin) => {
+	const announce = vi.fn();
+	await expect(
+		withOwnerDevice(
+			{ origin, port: 4141, scope: "test", localDesktop: true, announce },
+			vi.fn(),
+		),
+	).rejects.toThrow();
+	expect(announce).not.toHaveBeenCalled();
+});
+it("restricts desktop pairing to the explicit loopback host", async () => {
+	const listener = createServer().listen(0, "127.0.0.1");
+	await once(listener, "listening");
+	const address = listener.address();
+	listener.close();
+	await once(listener, "close");
+	if (!address || isJsonString(address)) throw Error();
+	const port = address.port;
+	const origin = `http://127.0.0.1:${port}`;
+	const abort = new AbortController();
+	const ready = Promise.withResolvers<string>();
+	const task = withOwnerDevice(
+		{
+			origin,
+			port,
+			scope: "test",
+			chatgptPreview: true,
+			localDesktop: true,
+			signal: abort.signal,
+			invite: ready.resolve,
+			announce: vi.fn(),
+		},
+		vi.fn(),
+	);
+	try {
+		const url = await ready.promise;
+		const intro = await fetch(url);
+		expect(await intro.text()).toContain("fill in your one-time code");
+		const start = await fetch(url, {
+			method: "POST",
+			headers: { origin, "content-type": "application/x-www-form-urlencoded" },
+			redirect: "manual",
+		});
+		expect(start.status).toBe(303);
+		const location = start.headers.get("location");
+		if (!location) throw Error();
+		expect(new URL(location).hash).toMatch(/^#[A-F0-9]{10}$/);
+		const response = await fetch(location);
+		expect(response.status).toBe(200);
+		expect(response.headers.get("x-frame-options")).toBe("DENY");
+		await response.text();
+		const landing = await fetch(origin);
+		expect(landing.headers.get("content-security-policy")).toContain(
+			"frame-ancestors 'none'",
+		);
+		await landing.text();
+	} finally {
+		abort.abort();
+		await expect(task).rejects.toThrow("authorization ended");
+	}
+});
 it.skipIf(!supportsOwnerGuard())(
 	"resumes only the selected family and closes on refusal before invoking a second operation",
 	async () => {
@@ -245,6 +312,7 @@ it.skipIf(!supportsOwnerGuard())(
 			expect(mcp.sessions.status(cwd, "ci").established).toBe(true);
 			expect(mcp.sessions.status(cwd, "cd").established).toBe(false);
 			expect(form).toBe(7);
+			expect(hasDeviceStore(cwd)).toBe(false);
 			const approve = vi.fn(async () => ({
 				action: "accept",
 				content: { approved: true, store: "bitwarden", BWS_SERVER: "us" },
@@ -311,7 +379,11 @@ it.skipIf(!supportsOwnerGuard())(
 	},
 );
 
-it("starts the countdown only on a single same-origin invitation submission", async () => {
+it.each([true, false])(
+	"starts on a single same-origin invitation with chatgptPreview=%s",
+	checkInvitation,
+);
+async function checkInvitation(chatgptPreview: boolean) {
 	const listener = createServer().listen(0, "127.0.0.1");
 	await once(listener, "listening");
 	const address = listener.address();
@@ -331,6 +403,7 @@ it("starts the countdown only on a single same-origin invitation submission", as
 			port,
 			scope: "test",
 			invite: invite.resolve,
+			chatgptPreview,
 			announce,
 			signal: abort.signal,
 		},
@@ -339,6 +412,7 @@ it("starts the countdown only on a single same-origin invitation submission", as
 	const get = (path: string, source?: string) =>
 		new Promise<{
 			status: number | undefined;
+			headers: import("node:http").IncomingHttpHeaders;
 			body: string;
 			location: string | undefined;
 		}>((resolve, reject) => {
@@ -365,6 +439,7 @@ it("starts the countdown only on a single same-origin invitation submission", as
 					res.on("end", () =>
 						resolve({
 							status: res.statusCode,
+							headers: res.headers,
 							body,
 							location: res.headers.location,
 						}),
@@ -388,12 +463,37 @@ it("starts the countdown only on a single same-origin invitation submission", as
 		const page = await get(new URL(notice.verificationUri).pathname);
 		expect(page.body).toContain("Code expires in");
 		expect(page.body).not.toContain(notice.userCode);
+		expect(page.headers["x-frame-options"]).toBe("DENY");
+		const preview = await get("/");
+		if (chatgptPreview) {
+			expect(notice.previewUri).toBe(
+				origin +
+					"/#" +
+					new URL(notice.verificationUri).pathname.slice(1) +
+					"." +
+					notice.userCode,
+			);
+			expect(preview.status).toBe(200);
+			expect(preview.body).not.toContain(notice.userCode);
+			expect(preview.body).not.toContain(
+				new URL(notice.verificationUri).pathname.slice(1),
+			);
+			expect(preview.body).toContain("Open in browser");
+			expect(preview.headers["content-security-policy"]).toContain(
+				"frame-ancestors https://chatgpt.com",
+			);
+			expect(preview.headers["cache-control"]).toBe("no-store");
+			expect((await get("/?code=invalid")).status).toBe(403);
+		} else {
+			expect(preview.status).toBe(403);
+			expect(notice.previewUri).toBeUndefined();
+		}
 		expect(run).not.toHaveBeenCalled();
 	} finally {
 		abort.abort();
 		await expect(task).rejects.toThrow("authorization ended");
 	}
-});
+}
 it("preserves the public store refusal through shutdown", () => {
 	const d = createOwnerDevice("test");
 	const c = client(d);
@@ -657,6 +757,13 @@ it.skipIf(!supportsOwnerGuard())(
 			const schema = params.requestedSchema;
 			if (!isJsonObject(schema) || !isJsonObject(schema.properties))
 				throw Error("No schema");
+			if (schema.properties.approved && schema.properties.rememberStore) {
+				expect(schema.required).toEqual(["approved"]);
+				return {
+					action: "accept",
+					content: { approved: true, rememberStore: true },
+				};
+			}
 			if (schema.properties.approved)
 				return { action: "accept", content: { approved: true } };
 			if (schema.properties.store)
@@ -665,7 +772,7 @@ it.skipIf(!supportsOwnerGuard())(
 				return { action: "accept", content: { BWS_SERVER: "us" } };
 			throw Error("Unexpected authentication request");
 		});
-		async function run(policy: "remember" | "reuse-only") {
+		async function run(policy?: "remember" | "reuse-only" | "ephemeral") {
 			const mcp = create();
 			try {
 				const calls = vi
@@ -696,6 +803,28 @@ it.skipIf(!supportsOwnerGuard())(
 			}
 		}
 		try {
+			request.mockResolvedValueOnce({
+				action: "accept",
+				content: { approved: false, rememberStore: true },
+			});
+			await expect(run()).rejects.toMatchObject({
+				code: "HOBO_OWNER_CONSENT_DECLINED",
+			});
+			expect(opens).toBe(0);
+			expect(hasDeviceStore(cwd)).toBe(false);
+			request.mockClear();
+			request.mockResolvedValueOnce({
+				action: "accept",
+				content: { approved: true, rememberStore: true },
+			});
+			await run("ephemeral");
+			expect(request).toHaveBeenCalledTimes(3);
+			expect(request.mock.calls[0]?.[1].requestedSchema).not.toHaveProperty(
+				"properties.rememberStore",
+			);
+			expect(hasDeviceStore(cwd)).toBe(false);
+			opens = 0;
+			request.mockClear();
 			await run("remember");
 			expect(hasDeviceStore(cwd)).toBe(true);
 			expect(request).toHaveBeenCalledTimes(3);
@@ -703,19 +832,27 @@ it.skipIf(!supportsOwnerGuard())(
 			await run("reuse-only");
 			expect(request).toHaveBeenCalledOnce();
 			expect(opens).toBe(2);
+			request.mockClear();
+			await run();
+			expect(request).toHaveBeenCalledOnce();
+			expect(request.mock.calls[0]?.[1].message).toContain(
+				"existing store connection",
+			);
+			expect(hasDeviceStore(cwd)).toBe(true);
+			expect(opens).toBe(3);
 			revoked = true;
-			for (const policy of ["reuse-only", "remember"] as const) {
+			for (const policy of [undefined, "reuse-only", "remember"] as const) {
 				request.mockClear();
 				await expect(run(policy)).rejects.toThrow("No reusable sign-in");
 				expect(request).toHaveBeenCalledOnce();
 			}
-			expect(opens).toBe(4);
+			expect(opens).toBe(6);
 			forgetDeviceStore(cwd);
 			expect(hasDeviceStore(cwd)).toBe(false);
 			request.mockClear();
 			await expect(run("reuse-only")).rejects.toThrow("No reusable sign-in");
 			expect(request).toHaveBeenCalledOnce();
-			expect(opens).toBe(4);
+			expect(opens).toBe(6);
 			const announce = vi.fn();
 			await expect(
 				runOwnerDevice({
@@ -728,6 +865,15 @@ it.skipIf(!supportsOwnerGuard())(
 				}),
 			).rejects.toThrow("No reusable sign-in");
 			expect(announce).not.toHaveBeenCalled();
+			revoked = false;
+			opens = 0;
+			request.mockClear();
+			await run();
+			expect(hasDeviceStore(cwd)).toBe(true);
+			expect(request).toHaveBeenCalledTimes(3);
+			request.mockClear();
+			await run();
+			expect(request).toHaveBeenCalledOnce();
 		} finally {
 			vi.unstubAllEnvs();
 			await rm(cwd, { recursive: true, force: true });
@@ -744,17 +890,20 @@ it.skipIf(!supportsOwnerGuard())(
 			await mkdir(join(cwd, ".git"));
 			const announce = vi.fn(),
 				report = vi.fn();
+			const options = {
+				origin: "https://owner.example.test",
+				cwd,
+				revision: "a".repeat(40),
+				port: 0,
+				announce,
+				report,
+			};
+			await expect(runOwnerDevice(options)).rejects.toThrow(
+				"storage unavailable",
+			);
 			for (const storePolicy of ["reuse-only", "remember"] as const) {
 				await expect(
-					runOwnerDevice({
-						origin: "https://owner.example.test",
-						cwd,
-						revision: "a".repeat(40),
-						port: 0,
-						storePolicy,
-						announce,
-						report,
-					}),
+					runOwnerDevice({ ...options, storePolicy }),
 				).rejects.toThrow("storage unavailable");
 			}
 			expect(report).toHaveBeenCalledWith(
