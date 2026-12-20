@@ -84,7 +84,10 @@ installed packages; the `hobo-cli` and `hobo-mcp` images ship neither, and the
 on refusal or error; a late callback cannot refill it. Copies of JavaScript
 strings cannot be reliably erased. In CI, a preconfigured
 Infisical machine identity with OIDC Auth (`INFISICAL_IDENTITY_ID` in the
-locator) signs in with the job's own OIDC token. Bitwarden has no workload OIDC
+locator) signs in with the job's own OIDC token. The opened store's
+`signOut()` revokes the access token that sign-in obtained and keeps it until
+Infisical confirms, reporting `{ signedOut: false, code }` otherwise; a token the
+owner handed over is never revoked. Bitwarden has no workload OIDC
 sign-in, so a relay on Bitwarden reads back with its own machine account
 token, kept by the platform; Infisical stays the default for that reason.
 Selecting the Infisical OAuth application sign-in keeps the store read-only
