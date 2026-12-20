@@ -5,6 +5,7 @@ import "./check-wallet.mts";
 import { deepStrictEqual, equal, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
+import { minorUnits } from "@hobo/core/measure";
 import {
 	allocationQuote,
 	allocationQuoteExact,
@@ -311,7 +312,7 @@ for (let n = -20; n <= 20; n++)
 	}
 for (let n = 0; n <= 20; n++)
 	for (let used = 0; used <= 9; used++) {
-		const result = allocationQuote(0.6, [used / 10], n / 10, 3);
+		const result = allocationQuote(0.6, [used / 10], n / 10, minorUnits(3));
 		equal(
 			result.paid,
 			Math.ceil((3 * Math.max(0, n - Math.max(6 - used, 0))) / 10),
@@ -539,7 +540,10 @@ equal(
 	allocationQuoteExact("0", [], "9007199254740993", "3").paid,
 	"27021597764222979",
 );
-throws(() => allocationQuote(0, [], Number.MAX_SAFE_INTEGER, 3), RangeError);
+throws(
+	() => allocationQuote(0, [], Number.MAX_SAFE_INTEGER, minorUnits(3)),
+	RangeError,
+);
 equal(divideDecimalAtMost(Number.MIN_VALUE, 2), 0);
 equal(divideDecimalAtMost(0.3, 3), 0.1);
-equal(allocationQuote(0.3, [0.1], 0.2, 123).paid, 0);
+equal(allocationQuote(0.3, [0.1], 0.2, minorUnits(123)).paid, 0);
