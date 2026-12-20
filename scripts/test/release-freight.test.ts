@@ -239,7 +239,7 @@ describe("release topology names", () => {
 			probe({
 				method: "GET",
 				url: "https://api.github.com/repos/Hobo-Labs/HoBo/pages/builds/latest",
-				headers: {},
+				headers: { accept: "*/*", "x-github-api-version": "2020-01-01" },
 				timeoutMs: 5_000,
 				maxResponseBytes: 1_048_576,
 			});
@@ -260,6 +260,7 @@ describe("release topology names", () => {
 		for (const request of seen.slice(0, 5)) {
 			expect(request.headers.authorization).toBe("Bearer release-probe-token");
 			expect(request.headers.accept).toBe("application/vnd.github+json");
+			expect(request.headers["x-github-api-version"]).toBe("2022-11-28");
 			expect(request.maxResponseBytes).toBeLessThan(64 * 1024);
 		}
 		expect(seen[5]?.headers.authorization).toBeUndefined();
@@ -1401,18 +1402,13 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 			expect(job(name)).toMatch(/needs: \[[^\]]*\broute\b[^\]]*\]/u);
 			expect(relayed(name)).toMatch(/needs: \[[^\]]*\broute\b[^\]]*\]/u);
 		}
-		for (const name of [
-			"release-oci-build-tag",
-			"release-oci-build-cli",
-		] as const) {
-			expect(relayed(name)).toMatch(githubHosted);
-			expect(job(name)).not.toContain("hobo-trunk");
-		}
 		for (const name of ["release-qualify", "release-github"] as const) {
 			expect(relayed(name)).toMatch(dashboardLinux);
 			expect(job(name)).not.toContain("hobo-trunk");
 		}
 		for (const name of [
+			"release-oci-build-tag",
+			"release-oci-build-cli",
 			"release-publish",
 			"release-publish-cli",
 			"release-service-images",

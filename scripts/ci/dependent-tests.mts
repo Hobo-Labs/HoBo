@@ -398,14 +398,19 @@ function partitionShardUnits(
 	durations: WorkspaceDurationTable,
 	repo: Repo | undefined,
 ) {
-	const weights = new Map(
-		units.map((unit) => [unit, shardUnitSeconds(plan, unit, repo, durations)]),
+	const weights = uniqueEntries(
+		units.map((unit) => ({
+			unit,
+			seconds: shardUnitSeconds(plan, unit, repo, durations),
+		})),
+		(weight) => weight.unit,
+		(first, second) => first.seconds === second.seconds,
 	);
 	return partitionUnitsByWeight(
 		units,
 		durations,
 		count,
-		(unit) => weights.get(unit) ?? durations.defaultSeconds,
+		(unit) => weights.get(unit)?.seconds ?? durations.defaultSeconds,
 	);
 }
 
