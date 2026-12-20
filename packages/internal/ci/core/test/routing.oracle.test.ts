@@ -1,7 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
-import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import {
 	type Account,
 	AccountSchema,
@@ -18,6 +17,7 @@ import {
 	providerOffer,
 	route,
 } from "../src/routing.js";
+import { hostedRunnerProviders as oracleProviders } from "./fixtures/hosted-runner-providers.js";
 
 const nowMs = Date.UTC(2026, 9, 26, 12);
 const timestamp = (offset: number) => new Date(nowMs + offset).toISOString();

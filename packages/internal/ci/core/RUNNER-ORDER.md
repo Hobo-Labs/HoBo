@@ -178,7 +178,9 @@ What each RelayRunner claim reached is on the generated
 - Protobuf: `data-models/runner_route.proto`, generated into
   `src/_generated/runner_route_pb.ts` (`pnpm run codegen:check`).
 - CUE: `data-models/runner_route.cue`, with fixtures under
-  `data-models/fixtures/runner_route/`. `test/runner-order-catalog.test.ts`
+  `data-models/fixtures/runner_route/`. `@hobo/ci-runner-catalog`'s
+  `test/runner-order-catalog.test.ts`
   fails when the skip reasons or the hosted providers in CUE and in code
   differ.
-- Tests: `test/runner-order-*.test.ts`.
+- Tests: `test/runner-order-*.test.ts` here, with the catalog's order walk in
+  `@hobo/ci-runner-catalog`'s `test/runner-order-*.test.ts`.

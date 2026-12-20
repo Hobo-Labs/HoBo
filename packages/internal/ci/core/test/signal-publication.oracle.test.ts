@@ -1,13 +1,13 @@
 import { DatabaseSync } from "node:sqlite";
 import { create, toJsonString } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import {
 	CiEventSchema,
 	ConfigurationSchema,
 	ConfigurationStateSchema,
 } from "../src/_generated/ci_pb.js";
 import { LeaseStore } from "../src/store.js";
+import { hostedRunnerProviders as oracleProviders } from "./fixtures/hosted-runner-providers.js";
 
 const at = "2026-10-27T12:00:00Z";
 const publishedAt = "2026-10-27T12:01:00Z";

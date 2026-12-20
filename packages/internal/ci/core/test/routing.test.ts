@@ -7,7 +7,6 @@ import {
 import { assertTotalOrder } from "@hobo/core/order-laws";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	AccountSchema,
 	ConfigurationSchema,
@@ -23,6 +22,7 @@ import {
 	route,
 	shouldCountLocalUsage,
 } from "../src/routing.js";
+import { hostedRunnerProviders } from "./fixtures/hosted-runner-providers.js";
 
 function present<T>(value: T | undefined): T {
 	if (value === undefined) throw new Error("missing fixture value");
@@ -95,11 +95,15 @@ describe("account allocation routing", () => {
 	it("refuses future financial evidence within the current millisecond", () => {
 		const a = account();
 		a.usageObservedAt = "2026-10-26T12:00:00.0000009Z";
-		expect(route(a, [], now, { providers: githubCiProviders })).toBeUndefined();
+		expect(
+			route(a, [], now, { providers: hostedRunnerProviders }),
+		).toBeUndefined();
 		a.usageObservedAt = "";
 		for (const entry of a.offers)
 			entry.observedAt = "2026-10-26T12:00:00.0000009Z";
-		expect(route(a, [], now, { providers: githubCiProviders })).toBeUndefined();
+		expect(
+			route(a, [], now, { providers: hostedRunnerProviders }),
+		).toBeUndefined();
 	});
 
 	it("checks generated fractional runtime coverage against integer nanoseconds", () => {
@@ -113,7 +117,8 @@ describe("account allocation routing", () => {
 						entry.validUntil = `2026-10-26T12:10:00.000${String(expiry).padStart(6, "0")}Z`;
 					const now = `2026-10-26T12:00:00.000${String(start).padStart(6, "0")}Z`;
 					expect(
-						route(a, [], now, { providers: githubCiProviders }) !== undefined,
+						route(a, [], now, { providers: hostedRunnerProviders }) !==
+							undefined,
 					).toBe(expiry >= start);
 				},
 			),
@@ -127,14 +132,14 @@ describe("account allocation routing", () => {
 			entry.validUntil = "2026-10-26T12:10:00.0000001Z";
 		expect(
 			route(a, [], "2026-10-26T12:00:00.0000009Z", {
-				providers: githubCiProviders,
+				providers: hostedRunnerProviders,
 			}),
 		).toBeUndefined();
 		for (const entry of a.offers)
 			entry.validUntil = "2026-10-26T12:10:00.0000009Z";
 		expect(
 			route(a, [], "2026-10-26T12:00:00.0000009Z", {
-				providers: githubCiProviders,
+				providers: hostedRunnerProviders,
 			}),
 		).toBeDefined();
 	});
@@ -160,11 +165,13 @@ describe("account allocation routing", () => {
 		});
 		expect(
 			route(a, [], "2026-10-26T12:00:00.0000009Z", {
-				providers: githubCiProviders,
+				providers: hostedRunnerProviders,
 			}),
 		).toBeUndefined();
 		expect(
-			route(a, [], "2026-10-26T12:00:00Z", { providers: githubCiProviders }),
+			route(a, [], "2026-10-26T12:00:00Z", {
+				providers: hostedRunnerProviders,
+			}),
 		).toBeDefined();
 	});
 	it.each([false, true])(
@@ -178,11 +185,11 @@ describe("account allocation routing", () => {
 			a.offers = [arc, github];
 			if (shared) a.budgetPolicy = common();
 			expect(
-				route(a, [], now, { providers: githubCiProviders })?.offer.id,
+				route(a, [], now, { providers: hostedRunnerProviders })?.offer.id,
 			).toBe("gh");
 			github.budgetMicros = 9;
 			expect(
-				route(a, [], now, { providers: githubCiProviders })?.offer.id,
+				route(a, [], now, { providers: hostedRunnerProviders })?.offer.id,
 			).toBe("arc");
 		},
 	);
@@ -202,7 +209,7 @@ describe("account allocation routing", () => {
 			budgetPolicyRevision: "r1",
 		});
 		expect(
-			route(a, [prior], now, { providers: githubCiProviders })?.paidMicros,
+			route(a, [prior], now, { providers: hostedRunnerProviders })?.paidMicros,
 		).toBe(1000);
 	});
 	it("does not reuse paid or free usage completed at the snapshot's same clock tick", () => {
@@ -219,14 +226,14 @@ describe("account allocation routing", () => {
 			usageCompletedAt: now,
 		});
 		expect(
-			route(a, [done], now, { providers: githubCiProviders }),
+			route(a, [done], now, { providers: hostedRunnerProviders }),
 		).toBeUndefined();
 		present(a.offers[0]).freeMinutes = 0;
 		a.budgetMicros = 1000;
 		done.billedFreeMinutes = 0;
 		done.paidMicros = 1000;
 		expect(
-			route(a, [done], now, { providers: githubCiProviders }),
+			route(a, [done], now, { providers: hostedRunnerProviders }),
 		).toBeUndefined();
 		const fresh = "2026-10-26T12:00:00.001Z";
 		a.usageObservedAt = fresh;
@@ -235,7 +242,7 @@ describe("account allocation routing", () => {
 		present(a.offers[0]).observedAt = fresh;
 		present(a.offers[0]).spentMicros = 1000;
 		expect(
-			route(a, [done], fresh, { providers: githubCiProviders })?.paidMicros,
+			route(a, [done], fresh, { providers: hostedRunnerProviders })?.paidMicros,
 		).toBe(1000);
 	});
 	it("uses one comparator for repricing and initial routing objectives", () => {
@@ -252,12 +259,16 @@ describe("account allocation routing", () => {
 		const a = account();
 		a.offers = [offer("gh", 0, 100)];
 		a.budgetPolicy = common({ limitMicros: 999 });
-		expect(route(a, [], now, { providers: githubCiProviders })).toBeUndefined();
+		expect(
+			route(a, [], now, { providers: hostedRunnerProviders }),
+		).toBeUndefined();
 		a.budgetPolicy = common({ limitMicros: 0 });
-		expect(route(a, [], now, { providers: githubCiProviders })).toBeUndefined();
+		expect(
+			route(a, [], now, { providers: hostedRunnerProviders }),
+		).toBeUndefined();
 		present(a.offers[0]).freeMinutes = 10;
 		expect(
-			route(a, [], now, { providers: githubCiProviders })?.paidMicros,
+			route(a, [], now, { providers: hostedRunnerProviders })?.paidMicros,
 		).toBe(0);
 		a.budgetPolicy = common({
 			constraints: [
@@ -265,7 +276,7 @@ describe("account allocation routing", () => {
 			],
 		});
 		expect(
-			route(a, [lease("other", 0)], now, { providers: githubCiProviders }),
+			route(a, [lease("other", 0)], now, { providers: hostedRunnerProviders }),
 		).toBeUndefined();
 	});
 	it("requires actual applicable measurements and refuses unknown constraints or units", () => {
@@ -281,7 +292,7 @@ describe("account allocation routing", () => {
 		]) {
 			a.budgetPolicy = common({ constraints: [constraint] });
 			expect(
-				route(a, [], now, { providers: githubCiProviders }),
+				route(a, [], now, { providers: hostedRunnerProviders }),
 			).toBeUndefined();
 		}
 		a.budgetPolicy = common({
@@ -290,24 +301,26 @@ describe("account allocation routing", () => {
 				{ key: "ci.queue.duration", workload: "ci", unit: "ms", maximum: 2000 },
 			],
 		});
-		expect(route(a, [], now, { providers: githubCiProviders })).toBeUndefined();
+		expect(
+			route(a, [], now, { providers: hostedRunnerProviders }),
+		).toBeUndefined();
 		expect(
 			route(a, [], now, {
-				providers: githubCiProviders,
+				providers: hostedRunnerProviders,
 				attempt: 1,
 				queueDurationMs: 1000,
 			}),
 		).toBeDefined();
 		expect(
 			route(a, [], now, {
-				providers: githubCiProviders,
+				providers: hostedRunnerProviders,
 				attempt: 2,
 				queueDurationMs: 1000,
 			}),
 		).toBeUndefined();
 		expect(
 			route(a, [], now, {
-				providers: githubCiProviders,
+				providers: hostedRunnerProviders,
 				attempt: 1,
 				queueDurationMs: 3000,
 			}),
@@ -319,13 +332,13 @@ describe("account allocation routing", () => {
 		const reasons: string[] = [];
 		expect(
 			route(a, [], now, {
-				providers: githubCiProviders,
+				providers: hostedRunnerProviders,
 				onRefusal: (r) => reasons.push(r.code),
 			}),
 		).toBeUndefined();
 		expect(reasons).toContain("budget.policy.native-bound");
 		expect(
-			route(a, [], now, { providers: githubCiProviders, phase: "plan" })
+			route(a, [], now, { providers: hostedRunnerProviders, phase: "plan" })
 				?.requiresNativeBound,
 		).toBe(true);
 	});
@@ -336,15 +349,21 @@ describe("account allocation routing", () => {
 			periodStartsAtMs: Date.parse(now) - 1,
 			periodEndsAtMs: Date.parse(now) + 599999,
 		});
-		expect(route(a, [], now, { providers: githubCiProviders })).toBeUndefined();
+		expect(
+			route(a, [], now, { providers: hostedRunnerProviders }),
+		).toBeUndefined();
 		a.budgetPolicy = common({
 			periodKind: "fixed-window",
 			periodStartsAtMs: Date.parse(now) - 1,
 			periodEndsAtMs: Date.parse(now) + 600000,
 		});
-		expect(route(a, [], now, { providers: githubCiProviders })).toBeDefined();
 		expect(
-			route(a, [], "2026-10-26T12:10:00Z", { providers: githubCiProviders }),
+			route(a, [], now, { providers: hostedRunnerProviders }),
+		).toBeDefined();
+		expect(
+			route(a, [], "2026-10-26T12:10:00Z", {
+				providers: hostedRunnerProviders,
+			}),
 		).toBeUndefined();
 	});
 	it("enforces all-of provider guards while rotating away from an account at its ceiling", () => {
@@ -362,11 +381,13 @@ describe("account allocation routing", () => {
 				},
 			],
 		});
-		expect(route(a, [], now, { providers: githubCiProviders })?.offer.id).toBe(
-			"blacksmith",
-		);
+		expect(
+			route(a, [], now, { providers: hostedRunnerProviders })?.offer.id,
+		).toBe("blacksmith");
 		present(a.offers[0]).spentMicros = 101;
-		expect(route(a, [], now, { providers: githubCiProviders })).toBeUndefined();
+		expect(
+			route(a, [], now, { providers: hostedRunnerProviders }),
+		).toBeUndefined();
 	});
 	it("refuses a charged lease with an unidentified payer", () => {
 		const incomplete = lease("gh", 0);
@@ -400,11 +421,13 @@ describe("account allocation routing", () => {
 				},
 			],
 		});
-		expect(route(a, [], now, { providers: githubCiProviders })?.offer.id).toBe(
-			"depot",
-		);
+		expect(
+			route(a, [], now, { providers: hostedRunnerProviders })?.offer.id,
+		).toBe("depot");
 		depot.spentMicros = 1;
-		expect(route(a, [], now, { providers: githubCiProviders })).toBeUndefined();
+		expect(
+			route(a, [], now, { providers: hostedRunnerProviders }),
+		).toBeUndefined();
 	});
 	it("cannot mint free headroom by renaming a logical account or offer", () => {
 		const a = account();
@@ -415,24 +438,26 @@ describe("account allocation routing", () => {
 		existing.provider = "blacksmith";
 		existing.providerAccountId = "native";
 		expect(
-			route(a, [existing], now, { providers: githubCiProviders })?.paidMicros,
+			route(a, [existing], now, { providers: hostedRunnerProviders })
+				?.paidMicros,
 		).toBe(1000);
 		present(a.offers[0]).concurrency = 1;
 		expect(
-			route(a, [existing], now, { providers: githubCiProviders }),
+			route(a, [existing], now, { providers: hostedRunnerProviders }),
 		).toBeUndefined();
 	});
 	it("uses remaining free providers before cheapest paid provider", () => {
 		const a = account();
-		expect(route(a, [], now, { providers: githubCiProviders })?.offer.id).toBe(
-			"blacksmith",
-		);
 		expect(
-			route(a, [lease("blacksmith", 10)], now, { providers: githubCiProviders })
-				?.offer.id,
+			route(a, [], now, { providers: hostedRunnerProviders })?.offer.id,
+		).toBe("blacksmith");
+		expect(
+			route(a, [lease("blacksmith", 10)], now, {
+				providers: hostedRunnerProviders,
+			})?.offer.id,
 		).toBe("gh");
 		const selected = route(a, [lease("blacksmith", 10), lease("gh", 10)], now, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		expect(selected?.offer.id).toBe("depot");
 		expect(selected?.paidMicros).toBe(10000);
@@ -440,7 +465,7 @@ describe("account allocation routing", () => {
 	it("chooses a cheaper fully paid offer over expensive partial free allocation", () => {
 		const a = account();
 		a.offers = [offer("gh", 1, 1000), offer("blacksmith", 0, 100)];
-		const choice = route(a, [], now, { providers: githubCiProviders });
+		const choice = route(a, [], now, { providers: hostedRunnerProviders });
 		expect(choice?.offer.id).toBe("blacksmith");
 		expect(choice?.freeMinutes).toBe(0);
 		expect(choice?.paidMicros).toBe(1000);
@@ -452,7 +477,7 @@ describe("account allocation routing", () => {
 			offer("blacksmith", 2, 500),
 			offer("depot", 0, 1),
 		];
-		const choice = route(a, [], now, { providers: githubCiProviders });
+		const choice = route(a, [], now, { providers: hostedRunnerProviders });
 		expect(choice?.offer.id).toBe("depot");
 		expect(choice?.paidMicros).toBe(10);
 	});
@@ -460,7 +485,9 @@ describe("account allocation routing", () => {
 		const a = account();
 		a.routingStrategy = "maximize-credits";
 		a.offers = [offer("gh", 1, 1000), offer("blacksmith", 0, 100)];
-		expect(route(a, [], now, { providers: githubCiProviders })).toMatchObject({
+		expect(
+			route(a, [], now, { providers: hostedRunnerProviders }),
+		).toMatchObject({
 			offer: { id: "gh" },
 			paidMicros: 9000,
 		});
@@ -468,7 +495,7 @@ describe("account allocation routing", () => {
 	it("prefers usable free allocation when total projected charges tie", () => {
 		const a = account();
 		a.offers = [offer("a", 0, 90), offer("z", 1, 100)];
-		const choice = route(a, [], now, { providers: githubCiProviders });
+		const choice = route(a, [], now, { providers: hostedRunnerProviders });
 		expect(choice?.offer.id).toBe("z");
 		expect(choice?.paidMicros).toBe(900);
 		expect(choice?.freeMinutes).toBe(1);
@@ -476,20 +503,22 @@ describe("account allocation routing", () => {
 	it("prefers a fully free allocation over a higher-priced provider", () => {
 		const a = account();
 		a.offers = [offer("gh", 10, 9999), offer("blacksmith", 0, 1)];
-		expect(route(a, [], now, { providers: githubCiProviders })?.offer.id).toBe(
-			"gh",
-		);
 		expect(
-			route(a, [], now, { providers: githubCiProviders })?.paidMicros,
+			route(a, [], now, { providers: hostedRunnerProviders })?.offer.id,
+		).toBe("gh");
+		expect(
+			route(a, [], now, { providers: hostedRunnerProviders })?.paidMicros,
 		).toBe(0);
 	});
 	it("prices fractional allocation exactly at a microdollar boundary", () => {
 		const a = account();
 		a.offers = [offer("a", 9.1, 1001), offer("z", 9.1, 1000)];
 		a.budgetMicros = 899;
-		expect(route(a, [], now, { providers: githubCiProviders })).toBeUndefined();
+		expect(
+			route(a, [], now, { providers: hostedRunnerProviders }),
+		).toBeUndefined();
 		a.budgetMicros = 900;
-		const choice = route(a, [], now, { providers: githubCiProviders });
+		const choice = route(a, [], now, { providers: hostedRunnerProviders });
 		expect(choice?.offer.id).toBe("z");
 		expect(choice?.freeMinutes).toBe(9.1);
 		expect(choice?.paidMicros).toBe(900);
@@ -498,7 +527,9 @@ describe("account allocation routing", () => {
 		const a = account();
 		a.offers = [offer("gh", 0.3, 1000)];
 		const held = lease("gh", 0.1, 9900);
-		const heldChoice = route(a, [held], now, { providers: githubCiProviders });
+		const heldChoice = route(a, [held], now, {
+			providers: hostedRunnerProviders,
+		});
 		expect(heldChoice?.freeMinutes).toBe(0.2);
 		expect(heldChoice?.paidMicros).toBe(9800);
 		const settled = lease("gh", 0);
@@ -508,13 +539,13 @@ describe("account allocation routing", () => {
 			settledAt: now,
 		});
 		const settledChoice = route(a, [settled], now, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		expect(settledChoice?.freeMinutes).toBe(0.2);
 		expect(settledChoice?.paidMicros).toBe(9800);
 		settled.billedFreeMinutes = 0.2;
 		expect(
-			route(a, [held, settled], now, { providers: githubCiProviders })
+			route(a, [held, settled], now, { providers: hostedRunnerProviders })
 				?.freeMinutes,
 		).toBe(0);
 	});
@@ -525,14 +556,14 @@ describe("account allocation routing", () => {
 		a.budgetMicros = 100000000;
 		o.budgetMicros = 100000000;
 		expect(
-			route(a, [], now, { providers: githubCiProviders })?.paidMicros,
+			route(a, [], now, { providers: hostedRunnerProviders })?.paidMicros,
 		).toBe(99999999);
 	});
 	it("never rounds an unrepresentable remaining free balance upward when persisting it", () => {
 		const a = account();
 		a.offers = [offer("gh", 0.1, 1000)];
 		const held = lease("gh", 1e-18, 10000);
-		const choice = route(a, [held], now, { providers: githubCiProviders });
+		const choice = route(a, [held], now, { providers: hostedRunnerProviders });
 		expect(choice?.freeMinutes).toBeLessThan(0.1);
 		expect(choice?.paidMicros).toBe(9901);
 	});
@@ -542,20 +573,20 @@ describe("account allocation routing", () => {
 		a.offers = [offer("gh", 10, 1000), offer("blacksmith", 0, 100)];
 		const existing = lease("gh", 9, 1000);
 		expect(
-			route(a, [existing], now, { providers: githubCiProviders })?.offer.id,
+			route(a, [existing], now, { providers: hostedRunnerProviders })?.offer.id,
 		).toBe("gh");
 		existing.reservedFreeMinutes = 10;
 		expect(
-			route(a, [existing], now, { providers: githubCiProviders })?.offer.id,
+			route(a, [existing], now, { providers: hostedRunnerProviders })?.offer.id,
 		).toBe("blacksmith");
 		existing.reservedFreeMinutes = 9;
 		a.budgetMicros = 2000;
 		expect(
-			route(a, [existing], now, { providers: githubCiProviders })?.offer.id,
+			route(a, [existing], now, { providers: hostedRunnerProviders })?.offer.id,
 		).toBe("blacksmith");
 		a.budgetMicros = 1999;
 		expect(
-			route(a, [existing], now, { providers: githubCiProviders }),
+			route(a, [existing], now, { providers: hostedRunnerProviders }),
 		).toBeUndefined();
 	});
 	it("uses a paid provider when the free provider has no concurrency remaining", () => {
@@ -563,7 +594,9 @@ describe("account allocation routing", () => {
 		a.offers = [offer("gh", 10, 1000), offer("blacksmith", 0, 100)];
 		present(a.offers[0]).concurrency = 1;
 		const existing = lease("gh", 1, 0);
-		const choice = route(a, [existing], now, { providers: githubCiProviders });
+		const choice = route(a, [existing], now, {
+			providers: hostedRunnerProviders,
+		});
 		expect(choice?.offer.id).toBe("blacksmith");
 		expect(choice?.paidMicros).toBe(1000);
 	});
@@ -572,15 +605,17 @@ describe("account allocation routing", () => {
 		const stale = offer("gh", 0, 1);
 		stale.validUntil = "2026-10-26T12:09:59.999Z";
 		a.offers = [stale];
-		expect(route(a, [], now, { providers: githubCiProviders })).toBeUndefined();
+		expect(
+			route(a, [], now, { providers: hostedRunnerProviders }),
+		).toBeUndefined();
 		a.offers.push(offer("blacksmith", 0, 2));
-		expect(route(a, [], now, { providers: githubCiProviders })?.offer.id).toBe(
-			"blacksmith",
-		);
+		expect(
+			route(a, [], now, { providers: hostedRunnerProviders })?.offer.id,
+		).toBe("blacksmith");
 		stale.validUntil = "2026-10-26T12:10:00Z";
-		expect(route(a, [], now, { providers: githubCiProviders })?.offer.id).toBe(
-			"gh",
-		);
+		expect(
+			route(a, [], now, { providers: hostedRunnerProviders })?.offer.id,
+		).toBe("gh");
 	});
 	it("rejects every candidate when hard budgets are exhausted", () => {
 		const a = account();
@@ -588,22 +623,24 @@ describe("account allocation routing", () => {
 		a.offers.forEach((o) => {
 			o.freeMinutes = 0;
 		});
-		expect(route(a, [], now, { providers: githubCiProviders })).toBeUndefined();
+		expect(
+			route(a, [], now, { providers: hostedRunnerProviders }),
+		).toBeUndefined();
 	});
 	it("can use a free allocation with a zero paid budget", () => {
 		const a = account();
 		a.budgetMicros = 0;
 		expect(
-			route(a, [], now, { providers: githubCiProviders })?.paidMicros,
+			route(a, [], now, { providers: hostedRunnerProviders })?.paidMicros,
 		).toBe(0);
 	});
 	it("moves away from provider budget limits", () => {
 		const a = account();
 		a.offers = [offer("gh", 0, 1), offer("blacksmith", 0, 2)];
 		present(a.offers[0]).budgetMicros = 0;
-		expect(route(a, [], now, { providers: githubCiProviders })?.offer.id).toBe(
-			"blacksmith",
-		);
+		expect(
+			route(a, [], now, { providers: hostedRunnerProviders })?.offer.id,
+		).toBe("blacksmith");
 	});
 	it("subtracts pending paid reservations from account budgets", () => {
 		const a = account();
@@ -611,7 +648,7 @@ describe("account allocation routing", () => {
 		a.offers = [offer("gh", 0, 1000)];
 		expect(
 			route(a, [lease("other", 0, 10000)], now, {
-				providers: githubCiProviders,
+				providers: hostedRunnerProviders,
 			}),
 		).toBeUndefined();
 	});
@@ -621,7 +658,7 @@ describe("account allocation routing", () => {
 		foreign.accountId = "other";
 		foreign.providerAccountId = "other-payer";
 		expect(
-			route(a, [foreign], now, { providers: githubCiProviders })?.offer.id,
+			route(a, [foreign], now, { providers: hostedRunnerProviders })?.offer.id,
 		).toBe("blacksmith");
 	});
 	it("counts settled usage, and resets free balances only on new measured evidence", () => {
@@ -634,13 +671,14 @@ describe("account allocation routing", () => {
 			settledAt: now,
 		});
 		expect(
-			route(a, [done], now, { providers: githubCiProviders })?.offer.id,
+			route(a, [done], now, { providers: hostedRunnerProviders })?.offer.id,
 		).toBe("gh");
 		present(a.offers.find((o) => o.id === "blacksmith")).observedAt =
 			"2026-10-26T13:00:00Z";
 		expect(
-			route(a, [done], "2026-10-26T14:00:00Z", { providers: githubCiProviders })
-				?.offer.id,
+			route(a, [done], "2026-10-26T14:00:00Z", {
+				providers: hostedRunnerProviders,
+			})?.offer.id,
 		).toBe("blacksmith");
 	});
 	it.each(["expired", "future", "disabled", "unacknowledged", "concurrency"])(
@@ -658,20 +696,20 @@ describe("account allocation routing", () => {
 			if (condition === "concurrency")
 				leases = [lease("gh", 0), lease("gh", 0)];
 			expect(
-				route(a, leases, now, { providers: githubCiProviders }),
+				route(a, leases, now, { providers: hostedRunnerProviders }),
 			).toBeUndefined();
 		},
 	);
 	it("ranks deterministically independent of configuration order", () => {
 		const a = account();
 		a.offers = [offer("b", 10), offer("a", 10)];
-		expect(route(a, [], now, { providers: githubCiProviders })?.offer.id).toBe(
-			"a",
-		);
+		expect(
+			route(a, [], now, { providers: hostedRunnerProviders })?.offer.id,
+		).toBe("a");
 		a.offers.reverse();
-		expect(route(a, [], now, { providers: githubCiProviders })?.offer.id).toBe(
-			"a",
-		);
+		expect(
+			route(a, [], now, { providers: hostedRunnerProviders })?.offer.id,
+		).toBe("a");
 	});
 });
 
@@ -701,7 +739,7 @@ describe("configuration boundary", () => {
 		expect(
 			parseConfiguration(
 				toJsonString(ConfigurationSchema, config()),
-				githubCiProviders,
+				hostedRunnerProviders,
 			).accounts[0]?.id,
 		).toBe("a");
 	});
@@ -716,11 +754,11 @@ describe("configuration boundary", () => {
 			expect(() =>
 				parseConfiguration(
 					toJsonString(ConfigurationSchema, c),
-					githubCiProviders,
+					hostedRunnerProviders,
 				),
 			).toThrow("unsupported execution backend");
 			expect(
-				route(a, [], now, { providers: githubCiProviders }),
+				route(a, [], now, { providers: hostedRunnerProviders }),
 			).toBeUndefined();
 		},
 	);
@@ -733,7 +771,7 @@ describe("configuration boundary", () => {
 		expect(() =>
 			parseConfiguration(
 				toJsonString(ConfigurationSchema, c),
-				githubCiProviders,
+				hostedRunnerProviders,
 			),
 		).toThrow(/one owner/);
 	});
@@ -744,12 +782,12 @@ describe("configuration boundary", () => {
 			const a = present(c.accounts[0]);
 			present(a.offers[0]).providerAccountId = native;
 			expect(
-				route(a, [], now, { providers: githubCiProviders }),
+				route(a, [], now, { providers: hostedRunnerProviders }),
 			).toBeUndefined();
 			expect(() =>
 				parseConfiguration(
 					toJsonString(ConfigurationSchema, c),
-					githubCiProviders,
+					hostedRunnerProviders,
 				),
 			).toThrow(/entitlement/);
 		},
@@ -760,7 +798,7 @@ describe("configuration boundary", () => {
 		expect(() =>
 			parseConfiguration(
 				toJsonString(ConfigurationSchema, c),
-				githubCiProviders,
+				hostedRunnerProviders,
 			),
 		).toThrow(/pinned/);
 	});
@@ -779,7 +817,7 @@ describe("configuration boundary", () => {
 		expect(
 			parseConfiguration(
 				toJsonString(ConfigurationSchema, c),
-				githubCiProviders,
+				hostedRunnerProviders,
 			).connections[0]?.isolatedOnly,
 		).toBe(true);
 		for (const mutate of [
@@ -792,7 +830,7 @@ describe("configuration boundary", () => {
 			expect(() =>
 				parseConfiguration(
 					toJsonString(ConfigurationSchema, c),
-					githubCiProviders,
+					hostedRunnerProviders,
 				),
 			).toThrow(/isolated connection/);
 			connection.bridgeWorkflow = "";
@@ -812,7 +850,7 @@ describe("configuration boundary", () => {
 			expect(() =>
 				parseConfiguration(
 					toJsonString(ConfigurationSchema, modified),
-					githubCiProviders,
+					hostedRunnerProviders,
 				),
 			).toThrow(/consent/);
 		}
@@ -820,7 +858,7 @@ describe("configuration boundary", () => {
 		expect(() =>
 			parseConfiguration(
 				toJsonString(ConfigurationSchema, c),
-				githubCiProviders,
+				hostedRunnerProviders,
 			),
 		).toThrow();
 	});
@@ -830,7 +868,7 @@ describe("configuration boundary", () => {
 		expect(() =>
 			parseConfiguration(
 				toJsonString(ConfigurationSchema, c),
-				githubCiProviders,
+				hostedRunnerProviders,
 			),
 		).toThrow(/trusted/);
 	});
@@ -840,7 +878,7 @@ describe("configuration boundary", () => {
 		expect(() =>
 			parseConfiguration(
 				toJsonString(ConfigurationSchema, c),
-				githubCiProviders,
+				hostedRunnerProviders,
 			),
 		).toThrow(/evidence/);
 	});
@@ -850,7 +888,7 @@ describe("configuration boundary", () => {
 		expect(() =>
 			parseConfiguration(
 				toJsonString(ConfigurationSchema, c),
-				githubCiProviders,
+				hostedRunnerProviders,
 			),
 		).toThrow(/nonnegative/);
 	});
@@ -876,7 +914,9 @@ it("counts the highest observed spend for a shared provider account", () => {
 			},
 		],
 	});
-	expect(route(a, [], now, { providers: githubCiProviders })).toBeUndefined();
+	expect(
+		route(a, [], now, { providers: hostedRunnerProviders }),
+	).toBeUndefined();
 });
 
 const allowanceAmount = fc.constantFrom(0, 1);
