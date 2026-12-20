@@ -184,7 +184,7 @@ export function deliverKeepingStaged(
 	deliver: (delivery: Delivery) => Effect.Effect<void>,
 	delivery: Delivery,
 ): Effect.Effect<boolean> {
-	return deliver(delivery).pipe(
+	return Effect.suspend(() => deliver(delivery)).pipe(
 		Effect.as(true),
 		Effect.catchCause((cause) =>
 			Cause.hasInterruptsOnly(cause)

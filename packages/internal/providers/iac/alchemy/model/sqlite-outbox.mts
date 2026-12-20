@@ -4,7 +4,7 @@ import ts from "typescript";
 import { matcher, parse, read } from "./routing-syntax.mts";
 
 const program = parse(`export function deliverKeepingStaged(deliver,delivery){
- return deliver(delivery).pipe(Effect.as(true),Effect.catchCause((cause)=>Cause.hasInterruptsOnly(cause)
+ return $delivery.pipe(Effect.as(true),Effect.catchCause((cause)=>Cause.hasInterruptsOnly(cause)
  ? Effect.failCause(cause) : Effect.logWarning($warning,cause).pipe(Effect.as(false))));
 }
 function outboxId(value) {
@@ -81,6 +81,9 @@ function translate(source: string) {
 		ok(actual);
 		match(declaration, actual);
 	}
+	const invocation = capture.get("$delivery")?.getText();
+	const suspended = invocation === "Effect.suspend(() => deliver(delivery))";
+	ok(suspended || invocation === "deliver(delivery)");
 	const query = capture.get("$query");
 	ok(query && ts.isStringLiteral(query));
 	const bounds =
@@ -93,6 +96,7 @@ function translate(source: string) {
 	ok(advance === "id" || advance === "cursor");
 	ok(drop === "delivered" || drop === "!delivered");
 	return read("OutboxCursor.smt2")
+		.replace("@suspended", String(suspended))
 		.replace("@lower", bounds[1])
 		.replace("@upper", bounds[2])
 		.replace("@advance", advance === "id" ? "row" : "cursor")
@@ -104,8 +108,9 @@ const solve = (input: string) =>
 		input,
 		encoding: "utf8",
 	}).trim();
-strictEqual(solve(translate(source)), `sat\nunsat${"\nsat".repeat(5)}`);
+strictEqual(solve(translate(source)), `sat\nunsat${"\nsat".repeat(6)}`);
 for (const [from, to] of [
+	["Effect.suspend(() => deliver(delivery))", "deliver(delivery)"],
 	["id > ?", "id >= ?"],
 	["id <= ?", "id < ?"],
 	["cursor = id;", "cursor = cursor;"],
