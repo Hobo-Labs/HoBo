@@ -393,18 +393,19 @@ export function createNativeWebSocketMapper<Entrypoint, Requirements, Services>(
 						"the native declaration returned a different resource",
 					);
 				registerAlchemySource(primary, { claim, verify });
-				try {
-					registerAlchemyRuntimeEffect(
-						primary,
-						["exports", "program"],
-						runtimeProgram,
-					);
-				} catch {
-					throw new AlchemyIacError(
-						"RIVET_SOURCE_UNVERIFIED",
-						"the Alchemy runtime program could not be verified",
-					);
-				}
+				yield* Effect.try({
+					try: () =>
+						registerAlchemyRuntimeEffect(
+							primary,
+							["exports", "program"],
+							runtimeProgram,
+						),
+					catch: () =>
+						new AlchemyIacError(
+							"RIVET_SOURCE_UNVERIFIED",
+							"the Alchemy runtime program could not be verified",
+						),
+				}).pipe(Effect.orDie);
 				const resources: ResourceLike[] = [];
 				for (const [key, resource] of Object.entries(stack.resources))
 					if (!before.has(key)) {
