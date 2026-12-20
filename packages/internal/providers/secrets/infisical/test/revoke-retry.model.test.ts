@@ -1,15 +1,11 @@
-import { describe, expect, it } from "vitest";
-import {
-	createInfisicalClient,
-	oidcAuth,
-	parseInfisicalBinding,
-} from "../src/index.js";
-import { createFakeInfisical, fakeJwt } from "./support/fake-infisical.js";
+import type { PactDocument } from "@hobo/testing-contract-harness";
+import { beforeAll, describe, expect, it } from "vitest";
+import { createInfisicalClient, parseInfisicalBinding } from "../src/index.js";
+import { loadInfisicalPact, pactReplays } from "./support/pact-world.js";
 
-const IDENTITY = "11111111-2222-4333-8444-555555555555";
-const JWT = fakeJwt("owner:acme:project:hobo-ci:environment:production");
-const SITE = "https://infisical.fake.invalid";
+const SITE = "https://infisical.example.test";
 const REVOKE_PATH = "/api/v1/auth/token/revoke";
+const TOKEN = "fixture-owner-token";
 
 const UNCONFIRMED = [
 	401,
@@ -32,50 +28,40 @@ function sequences(length: number): Unconfirmed[][] {
 
 const CASES = [0, 1, 2, 3].flatMap(sequences);
 
+let apiPact: PactDocument;
+const replays = pactReplays(() => apiPact);
+
+beforeAll(async () => {
+	apiPact = await loadInfisicalPact("InfisicalApi");
+});
+
 async function revokeUntilConfirmed(answers: readonly Unconfirmed[]) {
-	const fake = createFakeInfisical();
-	fake.identities.push({
-		kind: "oidc",
-		identityId: IDENTITY,
-		jwt: JWT,
-		access: "read",
-	});
 	const pending = [...answers];
 	const presented: unknown[] = [];
-	const send: typeof fetch = async (resource, init) => {
-		const url = new URL(String(resource));
-		const body =
-			init?.body === undefined ? undefined : JSON.parse(String(init.body));
-		if (url.pathname === REVOKE_PATH) {
-			presented.push(body?.accessToken);
+	const replay = replays.open({
+		wrap: (inner) => async (request) => {
+			if (new URL(request.url).pathname !== REVOKE_PATH) return inner(request);
+			presented.push(
+				request.body === undefined
+					? undefined
+					: JSON.parse(String(request.body)).accessToken,
+			);
 			const answer = pending.shift();
+			if (answer === undefined) return inner(request);
 			if (answer === "network") throw new TypeError("fetch failed");
 			if (answer === "timeout")
 				throw new DOMException("The operation timed out.", "TimeoutError");
-			if (answer !== undefined)
-				return Response.json(
-					{ statusCode: answer, message: "refused" },
-					{ status: answer },
-				);
-		}
-		const headers: Record<string, string> = {};
-		new Headers(init?.headers).forEach((value, name) => {
-			headers[name] = value;
-		});
-		const answer = fake.handle({
-			method: init?.method ?? "GET",
-			path: `${url.pathname}${url.search}`,
-			headers,
-			body,
-		});
-		return new Response(
-			answer.body === undefined ? null : JSON.stringify(answer.body),
-			{
-				status: answer.status,
-				headers: answer.headers,
-			},
-		);
-	};
+			return {
+				status: answer,
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ statusCode: answer, message: "refused" }),
+			};
+		},
+	});
+	const revoked = () =>
+		replay.world.calls
+			.filter((call) => call.path === REVOKE_PATH)
+			.map((call) => call.body);
 	const runtime = createInfisicalClient({
 		binding: parseInfisicalBinding({
 			siteUrl: SITE,
@@ -83,14 +69,17 @@ async function revokeUntilConfirmed(answers: readonly Unconfirmed[]) {
 			environment: "prod",
 			secretPath: "/hobo-ci-relay",
 		}),
-		auth: oidcAuth({ identityId: IDENTITY, jwt: async () => JWT }),
-		fetch: send,
+		auth: {
+			method: "universal-auth",
+			clientId: "owner-client",
+			clientSecret: "fixture-client-secret",
+		},
+		fetch: replay.fetch,
 		now: () => 1_000_000,
 		sleep: async () => undefined,
 		retry: { attempts: 1 },
 	});
 	await runtime.signIn();
-	const [token] = fake.issuedTokens;
 	let calls = 0;
 	for (;;) {
 		calls++;
@@ -99,23 +88,27 @@ async function revokeUntilConfirmed(answers: readonly Unconfirmed[]) {
 			await runtime.revoke();
 			break;
 		} catch {
-			expect(fake.revokedTokens).toEqual([]);
+			expect(revoked()).toEqual([]);
 		}
 	}
 	const sentBeforeSettled = presented.length;
 	await runtime.revoke();
-	return { token, presented, sentBeforeSettled, fake };
+	const settled = revoked();
+	replays.assertHonoured();
+	return { presented, sentBeforeSettled, settled };
 }
 
 describe("an Infisical token revoke that the server has not confirmed", () => {
 	it(`keeps and re-sends the token until a 200, for all ${CASES.length} answer sequences`, async () => {
 		for (const answers of CASES) {
-			const { token, presented, sentBeforeSettled, fake } =
+			const { presented, sentBeforeSettled, settled } =
 				await revokeUntilConfirmed(answers);
 			expect(presented, JSON.stringify(answers)).toEqual(
-				Array(answers.length + 1).fill(token),
+				Array(answers.length + 1).fill(TOKEN),
 			);
-			expect(fake.revokedTokens, JSON.stringify(answers)).toEqual([token]);
+			expect(settled, JSON.stringify(answers)).toEqual([
+				{ accessToken: TOKEN },
+			]);
 			expect(presented, JSON.stringify(answers)).toHaveLength(
 				sentBeforeSettled,
 			);
