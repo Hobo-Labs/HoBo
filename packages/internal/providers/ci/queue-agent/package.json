@@ -65,7 +65,8 @@
     "ai": "7.0.169",
     "zod": "^4.1.13",
     "@hobo/ci-agent-core": "workspace:*",
-    "@hobo/core": "workspace:*"
+    "@hobo/core": "workspace:*",
+    "@hobo/secrets-infisical": "workspace:*"
   },
   "peerDependencies": {
     "@ai-sdk/anthropic": "^4.0.102",

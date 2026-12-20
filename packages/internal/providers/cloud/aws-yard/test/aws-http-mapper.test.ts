@@ -1,6 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { bindle, sessionReplay } from "@hobo/bindles";
-import { compareKeyTuples, keyTuple } from "@hobo/core/order";
+import { bindle, CATALOG, sessionReplay } from "@hobo/bindles";
 import {
 	type AlchemyBindleMapping,
 	describeAlchemyPrimitiveSupport,
@@ -14,7 +13,6 @@ import { StackContext } from "alchemy/StackContext";
 import { Stage } from "alchemy/Stage";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
-import { CATALOG_ROWS } from "../../../../core/bindles/src/types.js";
 import {
 	awsKmsCryptographyMappers,
 	withAwsKmsCryptography,
@@ -50,6 +48,7 @@ import {
 	withAwsDynamoDurableTopic,
 } from "../src/aws-topic-mapper.js";
 import { httpFixture } from "./http-fixture.js";
+import { resourceKeys } from "./resource-keys.js";
 
 function fixture() {
 	const neutral = bindle("shop", (b) => {
@@ -167,7 +166,7 @@ describe("AWS Alchemy HTTP application mapping", () => {
 		const mappers = awsHttpBindleMappers(
 			httpFixture(source, fileURLToPath(import.meta.url)),
 		);
-		const support = describeAlchemyPrimitiveSupport(CATALOG_ROWS, mappers).find(
+		const support = describeAlchemyPrimitiveSupport(CATALOG, mappers).find(
 			(entry) => entry.kind === "ui",
 		);
 		expect(support).toMatchObject({
@@ -327,7 +326,7 @@ describe("AWS Alchemy HTTP application mapping", () => {
 			awsDynamoDurableTopicBusMappers(["orders", "dead"]),
 		);
 		expect(
-			describeAlchemyPrimitiveSupport(CATALOG_ROWS, mappers).find(
+			describeAlchemyPrimitiveSupport(CATALOG, mappers).find(
 				(entry) => entry.kind === "topic",
 			),
 		).toMatchObject({
@@ -452,11 +451,7 @@ describe("AWS Alchemy HTTP application mapping", () => {
 	it("maps an attested application and its exact dependencies to an Alchemy WebFunction", async () => {
 		const f = fixture();
 		const mapped = await f.run();
-		expect(
-			mapped.resources
-				.map((resource) => keyTuple(resource.FQN, resource.Type))
-				.sort(compareKeyTuples),
-		).toEqual([
+		expect(resourceKeys(mapped.resources)).toEqual([
 			["objects", "AWS.S3.Bucket"],
 			["sessions", "AWS.DynamoDB.Table"],
 			["web", "AWS.Lambda.WebFunction"],
@@ -598,10 +593,9 @@ it("maps an HTTP document dependency to a DynamoDB table and Lambda WebFunction"
 			unknown
 		>(),
 	);
-	const dataSupport = describeAlchemyPrimitiveSupport(
-		CATALOG_ROWS,
-		mappers,
-	).find((entry) => entry.kind === "data");
+	const dataSupport = describeAlchemyPrimitiveSupport(CATALOG, mappers).find(
+		(entry) => entry.kind === "data",
+	);
 	expect(dataSupport).toMatchObject({
 		status: "partial",
 		resourceTypes: ["AWS.DynamoDB.Table"],

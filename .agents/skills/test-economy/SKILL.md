@@ -204,7 +204,7 @@ Speed comes from caching and scoping, not from swapping linters (#3570,
 | Type-check | `tsrs` (about 10x less CPU than `tsc`) | a second TypeScript compiler per package |
 | Unit tests | Vitest; from Vitest 5 (#3585) exactly one copy, so `grep -cE "^  vitest@[0-9.]+\(" pnpm-lock.yaml` prints 1 after any dependency change | a second Vitest pulled in by a peer range (Vitest 5 then fails assertions, not the install) |
 | Script tests | `node:test` | Vitest for `scripts/test` |
-| Model checking | TLA+ through `scripts/lib/model-check.mts`: tla-next with `-workers 1`, tla-ts fallback, TLC only as the differential reference (#3650, #3658) | the TLC JVM on the PR path; `-workers` above 1 |
+| Model checking | TLA+ through `@hobo/model-check`: tla-next with `-workers 1`, tla-ts fallback, TLC only as the differential reference (#3650, #3658) | the TLC JVM on the PR path; `-workers` above 1 |
 | SMT proofs | TypeScript building SMT-LIB (`scripts/checks/smt.mts`) for one native `z3 -in` per test file, push/pop per check; z3 pinned in `mise.toml` (#3662) | Python or `z3-solver` wheels at test time |
 | Property tests | fast-check, or exhaustive loops for small domains | sampling a domain small enough to enumerate |
 | Mutation | Stryker with the tsrs checker plugin; at least runner 10.1.1 (10.0.0 on Vitest 5 reported every mutant as survived) (#3585, #3625) | trusting a score before checking tests actually ran |

@@ -569,7 +569,7 @@ describe("hobo ci serve with a CI agent", () => {
 				id: "primary",
 				kind: "gateway",
 				model: "openai/gpt-5.1",
-				credential: "env:TEST_MODEL_KEY",
+				credential: "owner://TEST_MODEL_KEY",
 			},
 		],
 	};
@@ -624,10 +624,11 @@ describe("hobo ci serve with a CI agent", () => {
 		const events: string[] = [];
 		const handle = await startCiServe({
 			...input,
-			env: { TEST_MODEL_KEY: "not-real" },
+			env: {},
 			openStore: memoryStore({
 				...appEntries,
 				HOBO_CI_ACCOUNT_TOKEN: accountToken,
+				TEST_MODEL_KEY: "not-real",
 			}),
 			emitProgress: (message) => events.push(message),
 		});
@@ -879,18 +880,18 @@ describe("hobo ci serve with a CI agent", () => {
 		}
 	});
 
-	it("refuses to serve when the agent's model credential is not in the environment", async () => {
+	it("refuses to serve when the owner's store does not hold the agent's model credential", async () => {
 		const { input } = await serveInput({ ...minimalProject, agent });
 		await expect(
 			startCiServe({
 				...input,
-				env: {},
+				env: { TEST_MODEL_KEY: "in-the-environment" },
 				openStore: memoryStore({
 					...appEntries,
 					HOBO_CI_ACCOUNT_TOKEN: accountToken,
 				}),
 			}),
-		).rejects.toThrow("CI agent credential is not set: env:TEST_MODEL_KEY");
+		).rejects.toThrow("CI agent credential is not set: owner://TEST_MODEL_KEY");
 	});
 });
 

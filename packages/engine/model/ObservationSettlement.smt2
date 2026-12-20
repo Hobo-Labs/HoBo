@@ -10,7 +10,7 @@
 @contract
 (push)
 (assert (not (and
- provedPrice (=> called (and authorizedBill certifiedCall))
+ provedPrice boundScore (=> called (and authorizedBill certifiedCall))
  (=> acknowledged (and authorizedBill (= wire_revision (rev lastRow))
    (= wire_seenAt (stamp lastRow)) (= evidence (token lastRow)))))))
 (check-sat)(pop)

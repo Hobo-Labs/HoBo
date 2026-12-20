@@ -83,8 +83,8 @@ Add an `agent` block to `.hobo/ci.json` ([example](examples/ci.json)):
   "agent": {
     "mode": "suggest",
     "engines": [
-      { "id": "primary", "kind": "anthropic", "model": "claude-sonnet-5-5", "credential": "env:ANTHROPIC_API_KEY" },
-      { "id": "fallback", "kind": "gateway", "model": "openai/gpt-5.1", "credential": "env:AI_GATEWAY_API_KEY" }
+      { "id": "primary", "kind": "anthropic", "model": "claude-sonnet-5-5", "credential": "owner://ANTHROPIC_API_KEY" },
+      { "id": "fallback", "kind": "gateway", "model": "openai/gpt-5.1", "credential": "owner://AI_GATEWAY_API_KEY" }
     ]
   }
 }
@@ -115,10 +115,10 @@ through the AI SDK harness agent with all of the runtime's built-in tools
 switched off and an empty in-memory sandbox, so it sees the conflict text
 and nothing else, like a model engine. The runtime must be installed on the
 host and signs in on its own (Claude Code with `ANTHROPIC_API_KEY`, for
-example); a harness entry takes no `credential`. `credential` is a reference, `env:NAME` or
-`github-secret:NAME`, resolved from the relay process's environment. A key
-written into the file is rejected, by this package and by the relay's
-project-config parser. A referenced name that is not set stops startup.
+example); a harness entry takes no `credential`. `credential` is a reference, `owner://NAME`: an
+entry in the owner's secret store, read through the host's owner store
+session. A key written into the file is rejected, by this package and by the
+relay's project-config parser. An entry the store does not hold stops startup.
 
 ### Host-managed inference
 
@@ -276,7 +276,7 @@ Disable the native port and drain active turns before replacing the binary.
 | `resolution.maxRepairs` | 1 | Corrected resolutions after the required checks fail on one (0 to 3) |
 | `resolution.structuredMerge` | `false` | Try mergiraf on each conflicted file before any engine ([below](#structured-merge)) |
 | `commit.name`, `commit.email` | `hobo-ci-agent`, `hobo-ci-agent@users.noreply.github.com` | Author and committer of the agent's commits |
-| `commit.signingKey` | none | A reference (`env:NAME`) to an unencrypted ed25519 key that signs every commit |
+| `commit.signingKey` | none | A reference (`owner://NAME`) to an unencrypted ed25519 key that signs every commit |
 | `budget.maxInputTokens` | 60000 | Estimated prompt size above this abstains |
 | `budget.maxOutputTokens` | 8000 | Output limit per file |
 | `budget.maxTokensPerDay` | 2000000 | Tokens per UTC day, across repositories |
@@ -305,8 +305,8 @@ files it merged and names it in the `Hobo-Agent-Engine` trailer.
 With `commit.signingKey`, every commit the agent writes carries an SSH
 signature, so a branch that requires signed commits accepts its pushes. The
 key is an unencrypted ed25519 key, PKCS#8 PEM (`openssl genpkey -algorithm
-ed25519`) or OpenSSH (`ssh-keygen -t ed25519 -N ""`), in the environment
-variable the reference names. Ed25519 signatures are deterministic, so a
+ed25519`) or OpenSSH (`ssh-keygen -t ed25519 -N ""`), held in the owner's
+secret store under the entry the reference names. Ed25519 signatures are deterministic, so a
 signed merge keeps the same commit id from pass to pass.
 
 GitHub shows a commit as verified when the public key is registered as an SSH
@@ -316,10 +316,11 @@ account cannot hold one, so use a machine user's email and key.
 ## Run it with the relay
 
 With an `agent` block in `.hobo/ci.json`, `hobo ci serve` starts the agent
-beside the relay. Put each referenced model credential in the environment:
+beside the relay, and reads each referenced credential from the owner's
+store session:
 
 ```sh
-ANTHROPIC_API_KEY=... hobo ci serve --environment local
+hobo ci serve --environment local
 ```
 
 The agent's journal and clones go under `<HOBO_HOME>/ci/serve/agent`.
@@ -331,9 +332,16 @@ package's entry instead of the relay's own:
 ```sh
 HOBO_CI_AGENT_CONFIG=.hobo/ci.json \
 HOBO_CI_AGENT_DIR=/var/lib/hobo-ci/agent \
-ANTHROPIC_API_KEY=... \
 node packages/internal/providers/ci/queue-agent/dist/relay-main.js
 ```
+
+Both entries read credentials only from the owner's secret store. A host
+that starts one passes `ownerStore` (the store's binding and the workload
+identity the agent signs in with, through GitHub Actions OIDC unless the host
+supplies its own JWT source) or `credentials` (a resolver over its own owner
+store session). The agent signs in only when an engine or the signing key
+first needs an entry, after the host policy check. Without either, a
+referenced credential stops startup with `OwnerStoreRequired`.
 
 It reads the relay's usual `HOBO_CI_*` settings. Without
 `HOBO_CI_AGENT_CONFIG`, or when that file has no `agent` block, it starts the
@@ -488,7 +496,6 @@ HOBO_CI_AGENT_DIR=/var/lib/hobo-ci/agent \
 HOBO_CI_AGENT_REPOSITORIES=acme/api,acme/web \
 HOBO_CI_GITHUB_APP_ID=123456 \
 HOBO_CI_GITHUB_APP_KEY_FILE=/run/secrets/app.pem \
-ANTHROPIC_API_KEY=... \
 pnpm --filter @hobo/ci-agent agent
 ```
 
@@ -506,7 +513,7 @@ To embed the agent in your own host, build it from parts:
 
 ```ts
 import { createRelayAgent } from "@hobo/ci-agent/relay";
-import { createConfiguredEngines, environmentCredentials } from "@hobo/ci-agent/ai-sdk";
+import { createConfiguredEngines } from "@hobo/ci-agent/ai-sdk";
 import { parseAgentConfig } from "@hobo/ci-agent/config";
 
 const config = parseAgentConfig(agentBlockJson);
@@ -515,7 +522,7 @@ const agent = createRelayAgent({
   connections,
   token: (installationId) => github.installationToken(installationId),
   stateDirectory: "/var/lib/hobo-ci/agent",
-  engines: await createConfiguredEngines(config, { credential: environmentCredentials(process.env) }),
+  engines: await createConfiguredEngines(config, { credential: (ref) => ownerSession.resolve(ref) }),
 });
 createRelayHost({ ...relayOptions, agent });
 ```
@@ -841,3 +848,7 @@ Verify an empty dashboard shows all roles unobserved. Check observe-only mode, a
 Feed ordered, deduplicated role observations for the active window into `pilotDashboard`. Use per-event deltas for writes and prevented duplicates. The resulting view shows latest role state, peak wait for an owner and queue lag, failure categories, write counts and quota use. Missing observations mean unknown health. Investigate transport errors through read-only reconciliation. Escalate missing scope, authorization errors, stalled queues or missing telemetry to the owner and backup before resuming.
 
 On any unauthorized or stale publication, lost protection, unexplained duplicate or boundary breach, set the host pause flag and disable the schedules. Revoke write grants and stop issuing tokens. Drain or cancel outstanding work, preserve the sealed journal and reconcile in-flight effects. Rotate compromised app keys and webhook secrets, verify read-only connectivity, then revoke superseded credentials. Deploy the pinned rollback image with publication disabled and verify the ordinary queue still operates. Retire pilot-only app grants, schedules, temporary checkouts and expired evidence under the approved retention policy. Re-enrollment requires a fresh signed scope.
+
+## Shared test fixtures
+
+The relay, daemon, emulated-GitHub and live-model tests take their agent configuration, scripted resolution engines and real Git repositories from `@hobo/ci-agent-core/testing`.

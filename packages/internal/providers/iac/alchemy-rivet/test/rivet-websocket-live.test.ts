@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 import {
 	limitedNodeThreads,
@@ -20,8 +21,9 @@ it.each([false, true])(
 	async (composed) => {
 		const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-websocket-"));
 		try {
-			const witRoot = fileURLToPath(
-				new URL("../../../../runtime/wit/", import.meta.url),
+			const witRoot = repoPath(
+				import.meta.url,
+				"packages/internal/runtime/wit",
 			);
 			const witRequire = createRequire(join(witRoot, "package.json"));
 			const componentize = witRequire.resolve("componentize-qjs");

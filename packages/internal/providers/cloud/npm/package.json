@@ -18,6 +18,10 @@
 		"./signer": {
 			"types": "./dist/signer.d.ts",
 			"default": "./dist/signer.js"
+		},
+		"./testing": {
+			"types": "./dist/testing.d.ts",
+			"default": "./dist/testing.js"
 		}
 	},
 	"scripts": {

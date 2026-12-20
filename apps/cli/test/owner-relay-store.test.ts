@@ -3,6 +3,8 @@ import { createMemorySecretsPort } from "@hobo/identity-core";
 import { expect, it, vi } from "vitest";
 import { createRelaySetupStore } from "../src/owner-relay-store.js";
 
+import { ownerApp } from "./fixtures/owner-app.js";
+
 const key = "HOBO_CI_GITHUB_APP_ID";
 const other = "HOBO_CI_GITHUB_APP_CLIENT_ID";
 function fixture() {
@@ -107,4 +109,99 @@ it("rejects stale reads and cancellation before a write", async () => {
 		};
 	});
 	await expect(session.read(key)).rejects.toThrow();
+});
+
+const hook = "HOBO_CI_WEBHOOK_SECRET";
+const proposed = new Map([[hook, ownerApp[hook]]]);
+const previous = new Map([[hook, "stale"]]);
+
+it.each([
+	hook,
+	"HOBO_CI_GITHUB_APP_PRIVATE_KEY",
+	"HOBO_CI_GITHUB_APP_CLIENT_SECRET",
+] as const)(
+	"replaces only the explicitly matched %s under lock and reconciles replay",
+	async (name) => {
+		const { port, session, abort, locked } = fixture();
+		await port.put(name, "stale");
+		const put = port.put.bind(port);
+		const replace = vi
+			.spyOn(port, "put")
+			.mockImplementation(async (entry, value) => {
+				expect(locked()).toBe(true);
+				return put(entry, value);
+			});
+		const batch = new Map([[name, ownerApp[name]]]);
+		const expected = new Map([[name, "stale"]]);
+		await expect(session.deposit(batch, abort.signal)).rejects.toThrow();
+		await session.deposit(batch, abort.signal, expected);
+		await session.deposit(batch, abort.signal, expected);
+		expect(replace).toHaveBeenCalledOnce();
+		expect(await session.read(name)).toBe(ownerApp[name]);
+	},
+);
+it("rejects missing, changed, out-of-scope and malformed rotations before writing", async () => {
+	const { port, session, abort } = fixture();
+	const mixed = new Map([...proposed, [key, "123"] as const]);
+	await expect(
+		session.deposit(mixed, abort.signal, previous),
+	).rejects.toThrow();
+	await port.put(hook, "changed");
+	await expect(
+		session.deposit(mixed, abort.signal, previous),
+	).rejects.toThrow();
+	await expect(
+		session.deposit(mixed, abort.signal, new Map([[key, "old"]])),
+	).rejects.toThrow();
+	await expect(
+		session.deposit(
+			new Map([[hook, "short"]]),
+			abort.signal,
+			new Map([[hook, "changed"]]),
+		),
+	).rejects.toThrow();
+	expect(await session.read(key)).toBeUndefined();
+	expect(await session.read(hook)).toBe("changed");
+});
+it("detects replacement of a stale revision even when the old value was restored", async () => {
+	const { port, session, abort } = fixture();
+	await port.put(hook, "stale");
+	const access = port.access.bind(port);
+	vi.spyOn(port, "access").mockImplementationOnce(async (name) => {
+		const observed = await access(name);
+		await port.put(name, "stale");
+		return observed;
+	});
+	await expect(
+		session.deposit(proposed, abort.signal, previous),
+	).rejects.toThrow();
+	expect(await session.read(hook)).toBe("stale");
+});
+it("checks the owner signal after comparing the last observed revision", async () => {
+	const { port, session, abort } = fixture();
+	await port.put(hook, "stale");
+	const access = port.access.bind(port);
+	vi.spyOn(port, "access")
+		.mockImplementationOnce(access)
+		.mockImplementationOnce(async (name) => {
+			abort.abort();
+			return access(name);
+		});
+	await expect(
+		session.deposit(proposed, abort.signal, previous),
+	).rejects.toThrow();
+	expect(await session.read(hook)).toBe("stale");
+});
+it("rejects a conflicting revision on readback even if its value matches", async () => {
+	const { port, session, abort } = fixture();
+	await port.put(hook, "stale");
+	const put = port.put.bind(port);
+	vi.spyOn(port, "put").mockImplementationOnce(async (name, value) => {
+		const written = await put(name, value);
+		await put(name, value);
+		return written;
+	});
+	await expect(
+		session.deposit(proposed, abort.signal, previous),
+	).rejects.toThrow();
 });
