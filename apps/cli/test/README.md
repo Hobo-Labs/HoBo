@@ -14,3 +14,7 @@ create that answers 400 when the secret exists, reads by name and the names
 list). The claim's records carry the current time, so the
 `@hobo/secrets-infisical` pact, which records exact request bodies, cannot
 replay them.
+
+`ci-relay-yard.test.ts` and the `fixtures/relay-yards/other-provider` Yard take
+the relay's existing connections from the `@hobo/relay/deploy/connections`
+entry, a declared dependency, never through a relative path into `apps/relay`.
