@@ -61,7 +61,8 @@ function resolvedVersion(lines: readonly string[], dependency: string): string {
 	for (let index = importer + 1; index < lines.length; index += 1) {
 		const line = lines[index] ?? "";
 		if (/^ {2}\S/u.test(line)) break;
-		if (line !== `      '${dependency}':`) continue;
+		if (line !== `      '${dependency}':` && line !== `      ${dependency}:`)
+			continue;
 		for (let field = index + 1; field < lines.length; field += 1) {
 			const candidate = lines[field] ?? "";
 			if (/^ {6}\S/u.test(candidate)) break;
@@ -98,7 +99,7 @@ async function sharedInputChunks(root: string): Promise<SharedChunks> {
 	const miseToml = await readFile(join(root, "mise.toml"), "utf8");
 	const miseLock = await readFile(join(root, "mise.lock"), "utf8");
 	const versions = [
-		resolvedVersion(lockfile, "@bufbuild/buf"),
+		resolvedVersion(lockfile, "protoc"),
 		resolvedVersion(lockfile, "@bufbuild/protoc-gen-es"),
 		requiredMatch(miseToml, /^cue = "([^"]+)"$/mu, "mise.toml CUE"),
 		requiredMatch(

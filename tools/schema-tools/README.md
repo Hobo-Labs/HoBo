@@ -1,7 +1,7 @@
 # @hobo/schema-tools
 
 The production protobuf/CUE codegen orchestrator (ADR-0037). The `hobo-codegen`
-CLI wraps `buf generate` (protoc-gen-es) and `cue vet` over every package that
+CLI runs protoc 37.0 with in-process protoc-gen-es and `cue vet` over every package that
 opts in by giving its `data-models/` a `buf.yaml` module marker; generated
 TypeScript lands in each package's checked-in `src/_generated/`, and
 `hobo-codegen --check` is the drift gate CI runs. That directory belongs only
@@ -19,10 +19,20 @@ requires package-specific options, such as `import_extension=js` for cross-file
 Node ESM records. Generation and drift checking select the same local template;
 packages without one continue using the root template.
 
+## Tool selection
+
+Only protoc may compile descriptors. Only protoc-gen-es may emit TypeScript
+bindings. Use the repository CUE version for validation and the Go integration.
+A replacement must consistently beat the incumbent on the same repository
+inputs with warmups, alternating order, repeated medians and all conversions
+included. Verify generated source parity, invalid input diagnostics, wire
+compatibility and supported platforms. Replace all callers, pins and the CI
+guard in the same change. Keep competing tools outside workspace dependencies.
+
 ## Honest scope
 
 The generator discovers schema modules in `packages/`, `apps/`, `examples/`
-and `tools/` using the workspace layout. It provides buf-based
+and `tools/` using the workspace layout. It provides protoc-based
 generation, fixture vetting against `data-models/fixtures/{valid,invalid}/`,
 drift detection, and the JSON `CodegenReport` envelope with its exit-code
 mapping. The drift gate compares regenerated output with the checked-in tree.
@@ -127,7 +137,7 @@ projection, and CI consumes the report envelope as a pipeline fact.
 
 Preflight checks the local buf template before resolving/downloading CUE, so a
 missing template fails immediately without requiring network or toolchain setup.
-The CUE lane needs the pinned v0.18.0 binary on PATH or in the documented local
+The CUE lane needs the binary pinned in mise.toml on PATH or in the documented local
 cache. A missing binary is a setup failure, not a passing schema check.
 `test/cli-error-paths.test.ts` and `test/cue-helpers-and-formatting.test.ts` pin
 preflight diagnostics and JSON error envelopes; `test/codegen-pipeline.test.ts`

@@ -87,6 +87,9 @@ jobs:
           const { prefetchRangeBlobs } = await import(process.argv[2] + "/scripts/ci/betterleaks-main-scan.mts");
           console.log("Verification blobs", prefetchRangeBlobs(process.argv[3], 90000));
           JS
+      - name: Check schema tool selection
+        if: github.job == 'validate'
+        run: node scripts/checks/schema-toolchain.mts
       - name: Check the merge group against its pull request's current head
         id: group-head
         if: github.event_name == 'merge_group' && github.job != 'validate-parts'
