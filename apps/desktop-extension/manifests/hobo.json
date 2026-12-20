@@ -15,7 +15,7 @@
 			"command": "node",
 			"args": ["${__dirname}/bin/hobo-mcp.mjs"],
 			"env": {
-				"HOBO_CREDENTIALS": "${user_config.credentials}",
+				"HOBO_MCP_HANDSHAKE": "${user_config.credentials}",
 				"OPENSESAME_STORE_PASSWORD": "${user_config.store_password}"
 			}
 		}

@@ -104,7 +104,9 @@ function ownerStore() {
 		listSecrets: () => Promise.reject(new Error("unused")),
 		getSecret: () => Promise.reject(new Error("unused")),
 		putSecret: () => Promise.reject(new Error("unused")),
-		signOut() {},
+		async signOut() {
+			return { signedOut: true };
+		},
 		signIn: () => Promise.reject(new Error("unused")),
 		revoke: () => Promise.reject(new Error("unused")),
 		forBinding() {
@@ -428,8 +430,11 @@ describe("EVAL remote box: hobo ci app create with no receiver (owner hand-off)"
 				INFISICAL_PROJECT_ID: "proj-1",
 				INFISICAL_ENVIRONMENT: "prod",
 				INFISICAL_SECRET_PATH: "/hobo-ci-relay",
-				INFISICAL_TOKEN: "owner-access-token",
 			},
+			ownerInfisicalSession: async () => ({
+				ok: true,
+				session: "owner-access-token",
+			}),
 			fetch: routed,
 			emitProgress: () => {},
 		});

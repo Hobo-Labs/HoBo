@@ -18,6 +18,8 @@ deterministic-replay library that backs them.
 - **Deterministic replay** (`./replay` export) — the replay/divergence/
   equivalence engine (ADR-0086).
 
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Naming: `runtime` vs `runtimes/`
 
 These are different concerns that share a word:
@@ -410,7 +412,9 @@ stateDiagram-v2
 
 `assertReplayEqualsLive` synchronously runs a fold with different `Date.now`
 and `Math.random` values, then restores their original property descriptors,
-including if setup or the fold throws. Those temporary overrides affect any
+including if setup or the fold throws. It opens both overrides as
+`propertyOverlay` scopes from `@hobo/core/scoped-overlay`, so they compose with
+any other overlay of `Date` or `Math` whatever order the scopes close in. Those temporary overrides affect any
 synchronous code called by the fold. They cannot detect all nondeterminism,
 such as `new Date()` or reads from external state, and callbacks must not make
 the intrinsic properties impossible to restore.
@@ -424,6 +428,10 @@ Event sequence numbers and target limits must be non-negative safe integers;
 replay refuses an unsafe journal sequence before calling workflow callbacks.
 Replay report parsing also rejects unsafe positions. The values remain trusted
 as observations of the underlying event store.
+Canonical event order compares stream IDs and types by UTF-16 code units and
+sequences as numbers, so it is a total order that ignores the process locale.
+Agent deadlines, leases and durable topic sequences are compared as instants
+and sequences from `@hobo/core/order`, never as text.
 
 Stream IDs must be nonempty primitive strings, and report run IDs and seeds are branded;
 parsed evidence also requires primitive strings in its other string fields.
@@ -1593,3 +1601,10 @@ parameter descriptions are built from entries, so a parameter named
 The component and packaging tests reach the WIT package, the kernel build and
 the repository TypeScript loader through `repoPath` from `@hobo/repo-root`, so
 they find the same files wherever this package sits in the workspace.
+
+Actor single-writer behaviour on a real actor host, and workflow behaviour over
+a closed and reopened durable store, are suites in
+`@hobo/testing-conformance/runtime-authoring` that a runtime runs against its
+own ports; `@hobo/runtime-local` runs them against its in-memory actor host and
+SQLite store. This package's tests do not import `@hobo/runtime-local`, which
+depends on this package through `@hobo/testing-conformance`.

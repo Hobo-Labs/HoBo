@@ -46,6 +46,8 @@ Running `vitest` from this directory uses `vitest.config.ts`, which extends the
 root config and installs the SQLite provider from `test/setup`, found through
 `repoPath` from `@hobo/repo-root`.
 
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Quoted dispatch
 
 `decideQuotedDispatch` and `@hobo/economics-dispatcher/quoted` use schema
@@ -502,3 +504,11 @@ requires an explicit unpriced policy and authenticated exclusive scope; the
 result discloses `bypassed` budget evaluation and an unbounded held exposure,
 never a numeric rank or cap. An ambiguous result retains that exposure and
 stops execution until reconciliation.
+
+## Ordering
+
+Candidate rankings and decision vectors are total orders, identifiers sort by UTF-16 code units from `@hobo/core/order`, and route recovery compares expiry and observation times as instants rather than raw numbers.
+
+## Shared test fixtures
+
+The traffic-routing tests take `observation` from `@hobo/stations/testing` and the pricing fixtures from `@hobo/economics-pricing/testing`, both declared dependencies, never through a relative path into another package, so turbo and impact selection see the edge.

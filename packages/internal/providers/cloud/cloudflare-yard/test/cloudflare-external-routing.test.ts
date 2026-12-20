@@ -6,6 +6,30 @@ import { Providers } from "@alchemy.run/cloudflare/Providers";
 import { Worker } from "@alchemy.run/cloudflare/Workers/Worker";
 import { create } from "@bufbuild/protobuf";
 import {
+	BudgetLedgerSnapshotSchema,
+	BudgetProviderAccountSchema,
+	createIacFinancialServices,
+	createSqliteBudgetAdmissionAuthority,
+	HostingPolicyProofSchema,
+	hostingQuoteDigest,
+	type IacFinancialServicesOptions,
+	IacTargetLiabilityEvidenceSchema,
+	IacUnpricedPolicyProofSchema,
+	IacUnpricedScopeProofSchema,
+} from "@hobo/economics-broker";
+import {
+	createDirectRoutePort,
+	rankIacTargets,
+} from "@hobo/economics-dispatcher";
+import { createSqliteIacRouteAuthority } from "@hobo/economics-dispatcher/sqlite";
+import {
+	makeScenario,
+	perUnitCharge,
+	rehashScenario,
+	usage,
+	workload,
+} from "@hobo/economics-pricing/testing";
+import {
 	alchemyTarget,
 	createAlchemyIacProvider,
 	mapBindleToAlchemy,
@@ -19,30 +43,6 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { build } from "esbuild";
 import { expect, it } from "vitest";
-import {
-	BudgetLedgerSnapshotSchema,
-	BudgetProviderAccountSchema,
-	HostingPolicyProofSchema,
-	IacTargetLiabilityEvidenceSchema,
-	IacUnpricedPolicyProofSchema,
-	IacUnpricedScopeProofSchema,
-} from "../../../../economics/broker/src/_generated/yard_placement_pb.js";
-import { hostingQuoteDigest } from "../../../../economics/broker/src/budget-authority.js";
-import { createSqliteBudgetAdmissionAuthority } from "../../../../economics/broker/src/budget-sqlite.js";
-import {
-	createIacFinancialServices,
-	type IacFinancialServicesOptions,
-} from "../../../../economics/broker/src/iac-financial-services.js";
-import { createDirectRoutePort } from "../../../../economics/dispatcher/src/iac-route.js";
-import { createSqliteIacRouteAuthority } from "../../../../economics/dispatcher/src/iac-route-sqlite.js";
-import { rankIacTargets } from "../../../../economics/dispatcher/src/iac-target-routing.js";
-import {
-	makeScenario,
-	perUnitCharge,
-	rehashScenario,
-	usage,
-	workload,
-} from "../../../../economics/pricing/test/fixtures.js";
 import { cloudflareBindleMappers } from "../src/cloudflare.js";
 import { application } from "./fixtures/cloudflare-external-worker.js";
 import { includedBindingCoverage } from "./included-binding-coverage.js";

@@ -167,3 +167,7 @@ provider record before another write.
 the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
 through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
 package sits in the workspace.
+
+`test/cd-yard.test.ts` checks the platform cron against `CD_TICK_SCHEDULE`,
+imported from `@hobo/cd` (a devDependency), so turbo builds the CD app first
+and impact selection reruns the test when the schedule changes.

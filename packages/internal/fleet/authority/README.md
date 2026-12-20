@@ -28,6 +28,8 @@ Each part has its own README next to its code.
   the backup is one `hobo-fleet-backup/v1` file; restore raises the authority
   incarnation in a witnessed trust record. The high-availability restore
   answers `unavailable` until the journal gains an envelope-preserving import.
+  Trust record sequences are compared with `compareSequences` from
+  `@hobo/core/order` when restoring or accepting a rotation.
 - **Status feed** — [`src/status/README.md`](src/status/README.md).
   `createStatusFeed`: one `slo.Measured` event per finished minute for the
   enrollment API (target 0.999) and the NATS callout (target 0.9995).
@@ -66,7 +68,8 @@ The shipped authority binary imports sign-in factories from `@hobo/fleet-signin`
   is parsed into its derived type (the generated record, constrained) before a command sees it.
 - **PACT:** the HTTP API's consumer pact is
   `packages/internal/fleet/core/contracts/fleet-authority.pact.json`, written by
-  `@hobo/fleet-core/client`'s tests. This package replays it on
+  `@hobo/fleet-core/client`'s tests, and read here by that path through
+  `repoPath` from `@hobo/repo-root`. This package replays it on
   the provider side in `test/contracts/fleet-authority.pact.provider.test.ts`:
   every interaction, none skipped, against the real service through
   `test/support/harness.ts` `send()`. A fresh service is brought to each
@@ -91,3 +94,7 @@ high-availability profile), decide, and append `fleet.*` events. The recorder
 and the registry projection are actors that build materialized views by
 replay; snapshots are caches, and the read stores are the `fleet-registry` and
 `fleet-views` buckets.
+
+## Shared test fixtures
+
+The acceptance world imports `createFakeSandboxDriver` and the other plumbing fakes from `@hobo/fleet-core/testing`, a declared dependency, so turbo builds it first and impact selection sees the edge.

@@ -89,6 +89,10 @@ export type PreparedStoreWrite<P, T> =
 	| { readonly kind: "write"; readonly value: P };
 
 /** An opened store: the port, and how to name a stored entry without its value. */
+export type StoreSignOut =
+	| Readonly<{ signedOut: true }>
+	| Readonly<{ signedOut: false; code: string }>;
+
 export interface OpenedSecretStore {
 	readonly id: SecretStoreId;
 	readonly port: SecretsPort;
@@ -102,6 +106,7 @@ export interface OpenedSecretStore {
 		binding: ParsedInfisicalBinding,
 	) => Promise<Readonly<Record<string, string>>>;
 	readonly agentVault?: OwnerAgentVault;
+	readonly signOut?: () => Promise<StoreSignOut>;
 }
 
 export function withPreparedStoreWriteLock<P, T>(
@@ -508,6 +513,12 @@ export async function openSecretStore(
 						agentVault: {
 							api: client.agentVault(),
 							siteUrl: binding.siteUrl,
+						},
+						async signOut() {
+							const ended = await client.signOut();
+							return ended.signedOut
+								? ended
+								: Object.freeze({ signedOut: false, code: ended.error.code });
 						},
 					},
 				};

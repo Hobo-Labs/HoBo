@@ -1,5 +1,9 @@
 {
 	"extends": "./tsconfig.json",
-	"compilerOptions": { "noEmit": true, "rootDir": "." },
-	"include": ["src", "test/allocation.type-tests.ts"]
+	"compilerOptions": {
+		"noEmit": true,
+		"rootDir": ".",
+		"allowImportingTsExtensions": true
+	},
+	"include": ["src", "model", "test/allocation.type-tests.ts"]
 }

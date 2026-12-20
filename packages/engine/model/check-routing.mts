@@ -1,3 +1,4 @@
+import "./budget-scale.mts";
 import type { RoutingReceipt } from "../dist/matching/routing/actor.js";
 import "./fleet-dispatch.mts";
 import "./invoice-dispatch.mts";

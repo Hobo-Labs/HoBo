@@ -1,17 +1,8 @@
 import { existsSync, readdirSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { repoRoot } from "@hobo/repo-root";
 
-const repoRoot = join(
-	dirname(fileURLToPath(import.meta.url)),
-	"..",
-	"..",
-	"..",
-	"..",
-	"..",
-	"..",
-	"..",
-);
+const root = repoRoot(import.meta.url);
 
 export const DEFAULT_CELLD_BIN = "/tmp/hobo-live/bin/celld";
 
@@ -37,7 +28,7 @@ export function esbuildPath(): string {
 	if (fromEnv !== undefined && fromEnv !== "") return fromEnv;
 
 	const platform = esbuildPlatformDir();
-	const store = join(repoRoot, "node_modules", ".pnpm");
+	const store = join(root, "node_modules", ".pnpm");
 	if (platform !== undefined && existsSync(store)) {
 		const prefix = `@esbuild+${platform}@`;
 		const candidates = readdirSync(store)
@@ -58,7 +49,7 @@ export function esbuildPath(): string {
 		const newest = candidates.at(-1);
 		if (newest !== undefined) return newest;
 	}
-	return join(repoRoot, "node_modules", ".bin", "esbuild");
+	return join(root, "node_modules", ".bin", "esbuild");
 }
 
 export function requireCelldBin(): void {

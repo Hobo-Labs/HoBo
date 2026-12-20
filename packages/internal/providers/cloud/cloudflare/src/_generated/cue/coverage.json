@@ -1,6 +1,6 @@
 {
-  "supported": 27,
-  "total": 27,
+  "supported": 28,
+  "total": 28,
   "definitions": [
     {
       "name": "D1JournalName",
@@ -84,6 +84,12 @@
       "name": "DnsMutationAck",
       "file": "dns_inventory_page.cue",
       "line": 48,
+      "supported": true
+    },
+    {
+      "name": "UnitFraction",
+      "file": "load_balancing.cue",
+      "line": 3,
       "supported": true
     },
     {

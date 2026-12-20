@@ -1,15 +1,4 @@
-/**
- * Offline GitHub world: the REST semantics the Pages realizer depends on —
- * repository read, Pages site read/unpublish, the Git Data API (content-
- * addressed blobs and trees with real git object ids, commits, refs with
- * fast-forward enforcement), Pages builds, Actions artifacts and Pages
- * deployments — with fault hooks for ambiguous outcomes and racing writers.
- * Git object ids are computed here independently of `src/site-tree.ts`, so a
- * tree id the realizer predicts and one this world builds agree only if both
- * implement git's object format. Every request is recorded.
- */
-
-import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import type {
 	HttpTransport,
 	JsonValue,
@@ -18,10 +7,28 @@ import type {
 	TransportResponse,
 } from "@hobo/core";
 import {
+	isJsonArray,
+	isJsonNumber,
+	isJsonObject,
+	isJsonString,
+	type JsonObject,
+} from "@hobo/core/json";
+import {
+	type PactDocument,
+	type PactInteraction,
+	parsePactDocument,
+} from "@hobo/testing-contract-harness";
+import {
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { expect } from "vitest";
+import {
 	GITHUB_PAGES_SITE_PRODUCT_ID,
 	type GithubPagesResolverOptions,
-	STATIC_SITE_TREE_CONTRACT,
 } from "../../src/index.js";
+import { digestOf, SITE_V1 } from "../../src/testing.js";
 
 export const OWNER = "hobo-fixtures";
 export const REPO = "site";
@@ -30,65 +37,20 @@ export const OIDC =
 	"eyJhbGciOiJSUzI1NiJ9.eyJhdWQiOiJodHRwczovL2dpdGh1Yi5jb20vaG9ibyJ9.c2lnbmF0dXJl";
 export const API = "https://api.github.com";
 const PREFIX = `/repos/${OWNER}/${REPO}`;
+const TOKEN_PLACEHOLDER = "Bearer <github-token>";
+const OIDC_PLACEHOLDER = "<actions-oidc-token>";
 
-export function digestOf(bytes: Uint8Array): string {
-	return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
-}
+export {
+	ARTIFACT_DIGEST,
+	digestOf,
+	RELEASE_COMMIT_MESSAGE,
+	RELEASE_SITE,
+	SITE_DEPLOY,
+	SITE_V1,
+	SITE_V2,
+	siteFreight,
+} from "../../src/testing.js";
 
-const text = (value: string) => new TextEncoder().encode(value);
-
-/** A Freight: the tree index plus its file blobs, as the artifact store holds them. */
-export function siteFreight(
-	files: Readonly<Record<string, string>>,
-	executable: readonly string[] = [],
-	extra: Readonly<Record<string, JsonValue>> = {},
-) {
-	const blobs = Object.entries(files).map(([path, body]) => ({
-		path,
-		bytes: text(body),
-	}));
-	const index = text(
-		JSON.stringify({
-			contract: STATIC_SITE_TREE_CONTRACT,
-			...extra,
-			files: blobs.map((blob) => ({
-				path: blob.path,
-				digest: digestOf(blob.bytes),
-				size: blob.bytes.byteLength,
-				...(executable.includes(blob.path) ? { executable: true } : undefined),
-			})),
-		}),
-	);
-	return {
-		index,
-		digest: digestOf(index),
-		blobs: [index, ...blobs.map((blob) => blob.bytes)],
-	};
-}
-
-export const SITE_V1 = siteFreight({
-	"index.html": "<h1>v1</h1>\n",
-	"assets/site.css": "body{}\n",
-});
-export const SITE_V2 = siteFreight({
-	"index.html": "<h1>v2</h1>\n",
-	"assets/site.css": "body{}\n",
-	"about/index.html": "<p>about</p>\n",
-});
-
-/** The digest the build workflow's Pages artifact carries in the fixtures. */
-export const ARTIFACT_DIGEST = `sha256:${"a".repeat(64)}`;
-/** SITE_V1 as a pages-deployment Freight: its index binds the Actions artifact. */
-export const SITE_DEPLOY = siteFreight(
-	{
-		"index.html": "<h1>v1</h1>\n",
-		"assets/site.css": "body{}\n",
-	},
-	[],
-	{ pagesArtifactDigest: ARTIFACT_DIGEST },
-);
-
-/** An artifact store that counts reads, so tests can see what a pass loads. */
 export function memoryStore(...blobs: Uint8Array[]) {
 	const map = new Map(blobs.map((bytes) => [digestOf(bytes), bytes]));
 	const reads: string[] = [];
@@ -102,45 +64,418 @@ export function memoryStore(...blobs: Uint8Array[]) {
 	};
 }
 
-interface Entry {
-	mode: string;
-	type: "blob" | "tree";
-	sha: string;
+const PACT_URL = new URL(
+	"../../contracts/provider-github-pages.pact.json",
+	import.meta.url,
+);
+
+function objectOf(value: JsonValue | undefined): JsonObject | undefined {
+	return isJsonObject(value) ? value : undefined;
 }
-interface TreeEntryBody {
-	path: string;
-	mode: string;
-	type: "blob" | "tree";
-	sha: string;
+
+function withQueryInPath(interaction: JsonValue): JsonValue {
+	const record = objectOf(interaction);
+	const recorded = objectOf(record?.request);
+	if (!record || !recorded) return interaction;
+	const { query, ...request } = recorded;
+	return {
+		...record,
+		request: isJsonString(query)
+			? { ...request, path: `${String(request.path)}?${query}` }
+			: request,
+	};
 }
-/** The request bodies the modelled endpoints read, loosely: the world is a fixture. */
-interface Body {
-	content?: string;
-	base_tree?: string;
-	/** A tree-creation entry list, or a commit's tree id. */
-	tree?: string | TreeEntryBody[];
-	parents?: string[];
-	message?: string;
-	ref?: string;
-	sha?: string;
-	force?: boolean;
-	oidc_token?: string;
-	artifact_id?: number;
-	pages_build_version?: string;
+
+function loadPagesPact(): PactDocument {
+	const raw: JsonValue = JSON.parse(readFileSync(PACT_URL, "utf8"));
+	const document = objectOf(raw);
+	if (!document || !isJsonArray(document.interactions))
+		throw new Error(`world: ${PACT_URL.pathname} is not a pact document`);
+	return parsePactDocument(
+		{ ...document, interactions: document.interactions.map(withQueryInPath) },
+		PACT_URL.pathname,
+	);
 }
+
+export const PAGES_PACT = loadPagesPact();
+
+function field<T>(value: T, ...keys: string[]): JsonValue | undefined {
+	let current: JsonValue | undefined = isJsonObject(value) ? value : undefined;
+	for (const key of keys)
+		current = isJsonObject(current) ? current[key] : undefined;
+	return current;
+}
+
+function elements<T>(value: T): readonly JsonValue[] {
+	return isJsonArray(value) ? value : [];
+}
+
+const selectorOf = (interaction: PactInteraction) =>
+	`${interaction.request.method} ${interaction.request.path}`;
+const at = (method: string, path: string) => `${method} ${PREFIX}${path}`;
+
+const SLOT = {
+	repo: at("GET", ""),
+	pages: at("GET", "/pages"),
+	build: at("GET", "/pages/builds/latest"),
+	blobs: at("POST", "/git/blobs"),
+	createRef: at("POST", "/git/refs"),
+	deploy: at("POST", "/pages/deployments"),
+	deployments: at("GET", "/deployments?environment=github-pages&per_page=30"),
+	branch: (name: string) => at("GET", `/git/ref/heads/${name}`),
+	update: (name: string) => at("PATCH", `/git/refs/heads/${name}`),
+	statuses: (id: JsonValue | undefined) =>
+		at("GET", `/deployments/${String(id)}/statuses?per_page=1`),
+	pagesDeployment: (id: JsonValue | undefined) =>
+		at("GET", `/pages/deployments/${String(id)}`),
+};
+const BRANCHES = ["gh-pages", "main"] as const;
+const FREIGHT_BUILD_VERSION = "a0c9daf45e98407cb437743cec9e0da25c7744fa";
+
+function interactionsAt(selector: string): readonly PactInteraction[] {
+	return PAGES_PACT.interactions.filter(
+		(interaction) => selectorOf(interaction) === selector,
+	);
+}
+
+function describedBy(
+	selector: string,
+	what: string,
+	matches: (interaction: PactInteraction) => boolean,
+): string {
+	const found = interactionsAt(selector).find(matches);
+	if (found === undefined)
+		throw new Error(`world: the pact records no ${what} for ${selector}`);
+	return found.description;
+}
+
+const byStatus = (status: number) => (interaction: PactInteraction) =>
+	interaction.response.status === status;
+
+interface Snapshot {
+	readonly [selector: string]: string;
+}
+
+function answering(snapshot: Snapshot, selector: string): PactInteraction {
+	const description = snapshot[selector];
+	const found =
+		description === undefined
+			? interactionsAt(selector)[0]
+			: PAGES_PACT.interactions.find(
+					(interaction) => interaction.description === description,
+				);
+	if (found === undefined)
+		throw new Error(`world: the pact records nothing for ${selector}`);
+	return found;
+}
+
+const bodyAt = (snapshot: Snapshot, selector: string) =>
+	answering(snapshot, selector).response.body;
+
+function headOf(snapshot: Snapshot, branch: string): string | undefined {
+	const sha = field(bodyAt(snapshot, SLOT.branch(branch)), "object", "sha");
+	return isJsonString(sha) ? sha : undefined;
+}
+
+function sourceOf(snapshot: Snapshot): string | undefined {
+	const pages = bodyAt(snapshot, SLOT.pages);
+	const branch = field(pages, "source", "branch");
+	return field(pages, "build_type") === "legacy" && isJsonString(branch)
+		? branch
+		: undefined;
+}
+
+function deploymentsOf(snapshot: Snapshot): readonly JsonValue[] {
+	return elements(bodyAt(snapshot, SLOT.deployments));
+}
+
 interface Commit {
-	tree: string;
-	parents: string[];
-	message: string;
+	readonly tree: string;
+	readonly parents: readonly string[];
+	readonly message: string;
 }
 
-function sha1(...parts: (string | Uint8Array)[]): string {
-	const hash = createHash("sha1");
-	for (const part of parts) hash.update(part);
-	return hash.digest("hex");
+function recordedCommits(): ReadonlyMap<string, Commit> {
+	const commits = new Map<string, Commit>();
+	for (const interaction of PAGES_PACT.interactions) {
+		const { body } = interaction.response;
+		const sha = field(body, "sha");
+		const tree = field(body, "tree", "sha");
+		const message = field(body, "message");
+		if (
+			interaction.request.method === "GET" &&
+			interaction.request.path.startsWith(`${PREFIX}/git/commits/`) &&
+			isJsonString(sha) &&
+			isJsonString(tree) &&
+			isJsonString(message)
+		)
+			commits.set(sha, {
+				tree,
+				message,
+				parents: elements(field(body, "parents")).flatMap((parent) => {
+					const id = field(parent, "sha");
+					return isJsonString(id) ? [id] : [];
+				}),
+			});
+	}
+	return commits;
 }
 
-interface Faults {
+interface Entry {
+	readonly mode: string;
+	readonly type: string;
+	readonly sha: string;
+}
+
+function recordedTrees(): ReadonlyMap<string, ReadonlyMap<string, Entry>> {
+	const trees = new Map<string, ReadonlyMap<string, Entry>>();
+	for (const interaction of PAGES_PACT.interactions) {
+		const { body } = interaction.response;
+		const sha = field(body, "sha");
+		if (
+			interaction.request.method !== "GET" ||
+			!interaction.request.path.startsWith(`${PREFIX}/git/trees/`) ||
+			!isJsonString(sha)
+		)
+			continue;
+		const entries = new Map<string, Entry>();
+		for (const entry of elements(field(body, "tree"))) {
+			const path = field(entry, "path");
+			const mode = field(entry, "mode");
+			const type = field(entry, "type");
+			const id = field(entry, "sha");
+			if (
+				isJsonString(path) &&
+				!path.includes("/") &&
+				isJsonString(mode) &&
+				isJsonString(type) &&
+				isJsonString(id)
+			)
+				entries.set(path, { mode, type, sha: id });
+		}
+		trees.set(sha, entries);
+	}
+	return trees;
+}
+
+const COMMITS = recordedCommits();
+const TREES = recordedTrees();
+
+function buildOf(sha: string, status: string): string {
+	return describedBy(
+		SLOT.build,
+		`Pages build ${status} on ${sha}`,
+		(interaction) =>
+			field(interaction.response.body, "commit") === sha &&
+			field(interaction.response.body, "status") === status,
+	);
+}
+
+function branchAt(branch: string, sha: string): string {
+	return describedBy(
+		SLOT.branch(branch),
+		`${branch} head at ${sha}`,
+		(interaction) => field(interaction.response.body, "object", "sha") === sha,
+	);
+}
+
+function statusOf(id: JsonValue | undefined, state: string): string {
+	return describedBy(
+		SLOT.statuses(id),
+		`${state} status of environment deployment ${String(id)}`,
+		(interaction) =>
+			field(elements(interaction.response.body)[0], "state") === state,
+	);
+}
+
+function pagesDeploymentStatus(
+	version: JsonValue | undefined,
+	status: string,
+): Snapshot {
+	const selector = SLOT.pagesDeployment(version);
+	if (interactionsAt(selector).length === 0) return {};
+	return {
+		[selector]: describedBy(
+			selector,
+			`Pages deployment ${status}`,
+			(interaction) => field(interaction.response.body, "status") === status,
+		),
+	};
+}
+
+function environmentState(status: string): string {
+	if (status === "succeed") return "success";
+	return /failed|cancelled|error|lost/u.test(status)
+		? "failure"
+		: "in_progress";
+}
+
+function newestOf(snapshot: Snapshot, version: string): JsonValue | undefined {
+	return field(
+		deploymentsOf(snapshot).find(
+			(deployment) => field(deployment, "sha") === version,
+		),
+		"id",
+	);
+}
+
+function settled(
+	snapshot: Snapshot,
+	version: string,
+	status: string,
+): Snapshot {
+	const id = newestOf(snapshot, version);
+	if (id === undefined) throw new Error(`world: no deployment of ${version}`);
+	const state = environmentState(status);
+	const deactivated: Record<string, string> = {};
+	if (state === "success")
+		for (const deployment of deploymentsOf(snapshot)) {
+			const other = field(deployment, "id");
+			const current = field(
+				elements(bodyAt(snapshot, SLOT.statuses(other)))[0],
+				"state",
+			);
+			if (other !== id && current === "success")
+				deactivated[SLOT.statuses(other)] = statusOf(other, "inactive");
+		}
+	return {
+		...snapshot,
+		...pagesDeploymentStatus(version, status),
+		[SLOT.statuses(id)]: statusOf(id, state),
+		...deactivated,
+	};
+}
+
+function deployed(snapshot: Snapshot, version: string): Snapshot {
+	const before = deploymentsOf(snapshot).map((entry) => field(entry, "id"));
+	const listing = interactionsAt(SLOT.deployments).find((interaction) => {
+		const listed = elements(interaction.response.body);
+		return (
+			listed.length === before.length + 1 &&
+			field(listed[0], "sha") === version &&
+			listed
+				.slice(1)
+				.every((entry, index) => field(entry, "id") === before[index])
+		);
+	});
+	if (listing === undefined)
+		throw new Error(
+			`world: the pact lists no deployment of ${version} after ${before.join(", ")}`,
+		);
+	const id = field(elements(listing.response.body)[0], "id");
+	return {
+		...snapshot,
+		[SLOT.deployments]: listing.description,
+		[SLOT.statuses(id)]: statusOf(id, "queued"),
+		...pagesDeploymentStatus(version, "deployment_queued"),
+	};
+}
+
+export interface WorldOptions {
+	readonly buildType?: "legacy" | "workflow";
+	readonly pages?: boolean;
+	readonly sourceBranch?: string;
+	readonly sourcePath?: "/" | "/docs";
+	readonly push?: boolean;
+	readonly writable?: boolean;
+	readonly visible?: boolean;
+	readonly deploymentIds?: "build-version" | "minted";
+}
+
+function initialSnapshot(options: WorldOptions): Snapshot {
+	const workflow = options.buildType === "workflow";
+	const branch = options.sourceBranch ?? "gh-pages";
+	const path = options.sourcePath ?? "/";
+	return {
+		[SLOT.repo]:
+			options.visible === false
+				? describedBy(SLOT.repo, "invisible repository", byStatus(404))
+				: describedBy(
+						SLOT.repo,
+						"repository read",
+						(interaction) =>
+							interaction.response.status === 200 &&
+							field(interaction.response.body, "permissions", "push") ===
+								(options.push ?? true),
+					),
+		[SLOT.pages]:
+			options.pages === false
+				? describedBy(SLOT.pages, "disabled Pages site", byStatus(404))
+				: describedBy(SLOT.pages, "Pages site", (interaction) => {
+						const { body } = interaction.response;
+						return workflow
+							? field(body, "build_type") === "workflow"
+							: field(body, "build_type") === "legacy" &&
+									field(body, "source", "branch") === branch &&
+									field(body, "source", "path") === path;
+					}),
+		...Object.fromEntries(
+			BRANCHES.map((name) => [
+				SLOT.branch(name),
+				describedBy(SLOT.branch(name), "absent branch", byStatus(404)),
+			]),
+		),
+		[SLOT.build]: describedBy(SLOT.build, "absent build", byStatus(404)),
+		[SLOT.deployments]: describedBy(
+			SLOT.deployments,
+			"empty deployment listing",
+			(interaction) => elements(interaction.response.body).length === 0,
+		),
+		[SLOT.pagesDeployment(FREIGHT_BUILD_VERSION)]: describedBy(
+			SLOT.pagesDeployment(FREIGHT_BUILD_VERSION),
+			"absent Pages deployment",
+			byStatus(404),
+		),
+		...(options.writable === false
+			? {
+					[SLOT.blobs]: describedBy(
+						SLOT.blobs,
+						"permission refusal",
+						byStatus(403),
+					),
+				}
+			: undefined),
+		...(options.deploymentIds === "minted"
+			? {
+					[SLOT.deploy]: describedBy(
+						SLOT.deploy,
+						"minted deployment id",
+						(interaction) =>
+							isJsonNumber(field(interaction.response.body, "id")),
+					),
+				}
+			: undefined),
+	};
+}
+
+const matches = (prefix: string | undefined, path: string) =>
+	prefix !== undefined && path.startsWith(prefix);
+
+function refWrite(request: TransportRequest): string | undefined {
+	const path = new URL(request.url).pathname.slice(PREFIX.length);
+	const writesRef =
+		(request.method === "POST" && path === "/git/refs") ||
+		(request.method === "PATCH" && path.startsWith("/git/refs/heads/"));
+	if (!writesRef || request.body === undefined) return undefined;
+	const sha = objectOf(JSON.parse(request.body))?.sha;
+	return isJsonString(sha) ? sha : undefined;
+}
+
+function bodyWithPlaceholder(body: string | undefined): string | undefined {
+	if (body === undefined || body === "") return body;
+	const parsed = objectOf(JSON.parse(body));
+	if (!parsed || parsed.oidc_token === undefined) return body;
+	if (parsed.oidc_token !== OIDC)
+		throw new Error("world: the request carries another Actions OIDC token");
+	return JSON.stringify({ ...parsed, oidc_token: OIDC_PLACEHOLDER });
+}
+
+export interface PagesBuild {
+	readonly commit: string;
+	status: string;
+}
+
+export interface WorldFaults {
 	lostBefore: string | undefined;
 	dropReply: string | undefined;
 	status: { prefix: string; status: number; message?: string } | undefined;
@@ -152,503 +487,232 @@ interface Faults {
 	autoBuild: boolean;
 }
 
-/** GitHub's documentation root, as error bodies carry it. */
-const DOCS = "https://docs.github.com/rest";
-
-export interface WorldOptions {
-	readonly buildType?: "legacy" | "workflow";
-	readonly pages?: boolean;
-	readonly sourceBranch?: string;
-	readonly sourcePath?: "/" | "/docs";
-	readonly push?: boolean;
-	readonly writable?: boolean;
-	/** false: the repository is private or absent to the credential (404). */
-	readonly visible?: boolean;
-}
-
 export function githubWorld(options: WorldOptions = {}) {
 	const requests: TransportRequest[] = [];
-	const blobs = new Map<string, Uint8Array>();
-	const trees = new Map<string, Map<string, Entry>>();
-	const commits = new Map<string, Commit>();
-	const refs = new Map<string, string>();
-	const builds: { status: string; commit: string }[] = [];
-	/** Pages deployments, oldest first; GitHub ids them by their build version. */
-	const deployments: {
-		status: string;
-		version: string;
-		environmentId: number;
-	}[] = [];
-	const environment: { id: number; sha: string; states: string[] }[] = [];
-	const artifacts = new Map<number, { digest: string; expired: boolean }>();
-	let pages:
+	const opened: PactWorld[] = [];
+	const names = new Map<string, string>();
+	const snapshots = new Map<string, Snapshot>();
+	let snapshot = initialSnapshot(options);
+	const builds: PagesBuild[] = [];
+	let phase:
 		| {
-				build_type: string;
-				source?: { branch: string; path: string };
-				html_url: string;
+				world: PactWorld;
+				autoBuild: boolean;
+				writing: string | undefined;
+				unrecorded: ReadonlyMap<string, Error>;
 		  }
-		| undefined =
-		options.pages === false
-			? undefined
-			: {
-					build_type: options.buildType ?? "legacy",
-					...(options.buildType === "workflow"
-						? undefined
-						: {
-								source: {
-									branch: options.sourceBranch ?? "gh-pages",
-									path: options.sourcePath ?? "/",
-								},
-							}),
-					html_url: `https://${OWNER}.github.io/${REPO}/`,
-				};
-	let commitCounter = 0;
-	let deploymentCounter = 0;
-	let requestCounter = 0;
-	const faults: Faults = {
-		/** Lose the next mutation matching the prefix before it reaches GitHub. */
+		| undefined;
+	const faults: WorldFaults = {
 		lostBefore: undefined,
-		/** Apply the next mutation matching the prefix, then lose its reply. */
 		dropReply: undefined,
-		/** Answer the next mutation matching the prefix with a status, applying nothing. */
 		status: undefined,
-		/** Move the branch to a foreign commit just before the next ref update. */
 		racingWriter: false,
-		/** Rewind the branch to its head's parent when the next commit is created. */
 		rewindOnCommit: false,
-		/** Answer the next request 403 with an exhausted primary rate limit. */
 		rateLimitOnce: false,
-		/** Answer the next request 403 with a secondary rate limit (retry-after). */
 		secondaryRateLimitOnce: false,
-		/** Answer this many next Pages deployment status reads 404. */
 		hideDeploymentStatusReads: 0,
-		/** Whether a push to the source branch starts a Pages build. */
 		autoBuild: true,
 	};
 
-	function storeTree(entries: Map<string, Entry>): string {
-		const sorted = [...entries.entries()].sort(([a, ea], [b, eb]) =>
-			Buffer.compare(
-				Buffer.from(ea.type === "tree" ? `${a}/` : a),
-				Buffer.from(eb.type === "tree" ? `${b}/` : b),
-			),
-		);
-		const body = Buffer.concat(
-			sorted.map(([name, entry]) =>
-				Buffer.concat([
-					Buffer.from(
-						`${entry.type === "tree" ? "40000" : entry.mode} ${name}\0`,
-					),
-					Buffer.from(entry.sha, "hex"),
+	function nameOf(state: Snapshot): string {
+		const key = JSON.stringify(Object.entries(state).sort());
+		const known = names.get(key);
+		if (known !== undefined) return known;
+		const name = `state-${names.size}`;
+		names.set(key, name);
+		snapshots.set(name, state);
+		return name;
+	}
+
+	function moved(state: Snapshot, branch: string, sha: string): Snapshot {
+		const builds =
+			faults.autoBuild && sourceOf(state) === branch
+				? { [SLOT.build]: buildOf(sha, "building") }
+				: undefined;
+		return {
+			...state,
+			[SLOT.branch(branch)]: branchAt(branch, sha),
+			...builds,
+		};
+	}
+
+	function transitionsFrom(state: Snapshot, writing: string | undefined) {
+		const writes = (interaction: PactInteraction) =>
+			writing === undefined ||
+			field(interaction.request.body, "sha") === writing;
+		const targets: Record<string, Snapshot> = {};
+		const unrecorded = new Map<string, Error>();
+		const target = (selector: string, next: () => Snapshot) => {
+			try {
+				targets[selector] = next();
+			} catch (error) {
+				unrecorded.set(
+					selector,
+					error instanceof Error ? error : new Error(String(error)),
+				);
+			}
+		};
+		const source = sourceOf(state);
+		if (source !== undefined) {
+			const created = interactionsAt(SLOT.createRef).find(
+				(interaction) =>
+					interaction.response.status === 201 &&
+					field(interaction.request.body, "ref") === `refs/heads/${source}` &&
+					writes(interaction),
+			);
+			const sha = field(created?.response.body, "object", "sha");
+			if (isJsonString(sha))
+				target(SLOT.createRef, () => moved(state, source, sha));
+			const head = headOf(state, source);
+			if (head !== undefined)
+				target(at("POST", "/pages/builds"), () => ({
+					...state,
+					[SLOT.build]: buildOf(head, "queued"),
+				}));
+		}
+		for (const branch of BRANCHES) {
+			const sha = field(
+				interactionsAt(SLOT.update(branch)).find(
+					(interaction) => byStatus(200)(interaction) && writes(interaction),
+				)?.response.body,
+				"object",
+				"sha",
+			);
+			if (isJsonString(sha))
+				target(SLOT.update(branch), () => moved(state, branch, sha));
+		}
+		target(at("DELETE", "/pages"), () => ({
+			...state,
+			[SLOT.pages]: describedBy(SLOT.pages, "unpublished site", byStatus(404)),
+		}));
+		if (field(bodyAt(state, SLOT.pages), "build_type") === "workflow")
+			target(SLOT.deploy, () => deployed(state, FREIGHT_BUILD_VERSION));
+		return { targets, unrecorded };
+	}
+
+	function current(writing: string | undefined) {
+		if (
+			phase !== undefined &&
+			phase.autoBuild === faults.autoBuild &&
+			phase.writing === writing
+		)
+			return phase;
+		const { targets, unrecorded } = transitionsFrom(snapshot, writing);
+		const lifecycle: PactLifecycle = {
+			initial: nameOf(snapshot),
+			created: nameOf(targets[SLOT.createRef] ?? snapshot),
+			creates: [
+				SLOT.createRef,
+				SLOT.deploy,
+				at("POST", "/pages/builds"),
+			].filter((selector) => selector in targets),
+			answers: Object.fromEntries(
+				[snapshot, ...Object.values(targets)].map((state) => [
+					nameOf(state),
+					state,
 				]),
 			),
-		);
-		const sha = sha1(`tree ${body.byteLength}\0`, body);
-		trees.set(sha, entries);
-		return sha;
+			transitions: Object.fromEntries(
+				Object.entries(targets).map(([selector, state]) => [
+					selector,
+					nameOf(state),
+				]),
+			),
+		};
+		const world = pactBackedTransport(PAGES_PACT, { lifecycle });
+		opened.push(world);
+		phase = { world, autoBuild: faults.autoBuild, writing, unrecorded };
+		return phase;
 	}
 
-	/** Flatten a tree to path → leaf entry (blobs and explicitly set subtrees). */
-	function flatten(sha: string, prefix = "", into = new Map<string, Entry>()) {
-		for (const [name, entry] of trees.get(sha) ?? []) {
-			const path = `${prefix}${name}`;
-			if (entry.type === "tree") flatten(entry.sha, `${path}/`, into);
-			else into.set(path, entry);
-		}
-		return into;
+	function enter(next: Snapshot) {
+		if (next[SLOT.build] !== snapshot[SLOT.build]) recordBuild(next);
+		snapshot = next;
+		phase = undefined;
 	}
 
-	/** Build nested tree objects from a flat path → entry map. */
-	function build(flat: Map<string, Entry>): string {
-		const here = new Map<string, Entry>();
-		const children = new Map<string, Map<string, Entry>>();
-		for (const [path, entry] of flat) {
-			const slash = path.indexOf("/");
-			if (slash < 0) here.set(path, entry);
-			else {
-				const head = path.slice(0, slash);
-				const child = children.get(head) ?? new Map();
-				child.set(path.slice(slash + 1), entry);
-				children.set(head, child);
-			}
-		}
-		for (const [name, child] of children)
-			here.set(name, { mode: "040000", type: "tree", sha: build(child) });
-		return storeTree(here);
-	}
-
-	function descends(commit: string, ancestor: string): boolean {
-		const queue = [commit];
-		while (queue.length > 0) {
-			const next = queue.pop();
-			if (next === undefined) break;
-			if (next === ancestor) return true;
-			queue.push(...(commits.get(next)?.parents ?? []));
-		}
-		return false;
-	}
-
-	function setRef(branch: string, sha: string) {
-		refs.set(branch, sha);
+	function recordBuild(state: Snapshot) {
+		const body = bodyAt(state, SLOT.build);
+		const status = field(body, "status");
+		const commit = field(body, "commit");
+		const latest = builds.at(-1);
 		if (
-			faults.autoBuild &&
-			pages?.build_type === "legacy" &&
-			pages.source?.branch === branch
+			isJsonString(status) &&
+			isJsonString(commit) &&
+			(latest?.status !== status || latest.commit !== commit)
 		)
-			builds.push({ status: "building", commit: sha });
+			builds.push(pagesBuild(commit, status));
 	}
 
-	/** The headers every GitHub REST response carries (2022-11-28). */
-	function headers(hasBody: boolean, extra: Record<string, string> = {}) {
-		requestCounter += 1;
+	function pagesBuild(commit: string, initial: string): PagesBuild {
+		let current = initial;
 		return {
-			...(hasBody
-				? { "content-type": "application/json; charset=utf-8" }
-				: undefined),
-			"x-github-api-version-selected": "2022-11-28",
-			"x-github-media-type": "github.v3; format=json",
-			"x-github-request-id": `C0DE:5EED:${requestCounter.toString(16).toUpperCase().padStart(6, "0")}:${(0x1a2b3c + requestCounter).toString(16).toUpperCase()}`,
-			"x-ratelimit-limit": "5000",
-			"x-ratelimit-remaining": String(5000 - requestCounter),
-			"x-ratelimit-reset": "1767225600",
-			"x-ratelimit-resource": "core",
-			"x-ratelimit-used": String(requestCounter),
-			...extra,
+			commit,
+			get status() {
+				return current;
+			},
+			set status(next: string) {
+				current = next;
+				enter({ ...snapshot, [SLOT.build]: buildOf(commit, next) });
+			},
 		};
 	}
 
-	function respond(
-		status: number,
-		body?: JsonValue,
-		extra?: Record<string, string>,
-	): TransportResponse {
-		return {
-			status,
-			headers: headers(body !== undefined, extra),
-			body: body === undefined ? "" : JSON.stringify(body),
-		};
-	}
-
-	/** A GitHub error: `{message, documentation_url, status}` as the API sends it. */
-	function error(
-		status: number,
-		message: string,
-		doc: string,
-		extra?: Record<string, string>,
-	): TransportResponse {
-		return respond(
-			status,
-			{ message, documentation_url: `${DOCS}${doc}`, status: String(status) },
-			extra,
+	async function replay(
+		request: TransportRequest,
+		override?: readonly [string, string],
+	): Promise<TransportResponse> {
+		const prior = override ? snapshot[override[0]] : undefined;
+		if (override) enter({ ...snapshot, [override[0]]: override[1] });
+		const { world, unrecorded } = current(refWrite(request));
+		const before = world.state();
+		const body = bodyWithPlaceholder(request.body);
+		const response = await world.transport({
+			...request,
+			headers: { ...request.headers, authorization: TOKEN_PLACEHOLDER },
+			...(body === undefined ? undefined : { body }),
+		});
+		const url = new URL(request.url);
+		const missing = unrecorded.get(
+			`${request.method} ${url.pathname}${url.search}`,
 		);
+		if (response.status < 300 && missing !== undefined) throw missing;
+		const after = snapshots.get(world.state()) ?? snapshot;
+		if (world.state() !== before) enter(after);
+		if (override) {
+			const { [override[0]]: _, ...rest } = after;
+			enter(prior === undefined ? rest : { ...rest, [override[0]]: prior });
+		}
+		return response;
 	}
 
-	const notFound = (doc: string) => error(404, "Not Found", doc);
-
-	/** Record a Pages deployment and its github-pages environment deployment. */
-	function deploy(version: string): JsonValue {
-		const environmentId = 7_000_000 + ++deploymentCounter;
-		deployments.push({ status: "deployment_queued", version, environmentId });
-		environment.push({ id: environmentId, sha: version, states: ["queued"] });
-		// The Pages deployment id is the build version it deploys.
-		return {
-			id: version,
-			status_url: `${API}${PREFIX}/pages/deployments/${version}`,
-			page_url: pages?.html_url ?? null,
-		};
+	function refusal(selector: string): readonly [string, string] | undefined {
+		if (faults.rateLimitOnce) {
+			faults.rateLimitOnce = false;
+			return [
+				selector,
+				describedBy(
+					selector,
+					"primary rate limit",
+					(interaction) =>
+						interaction.response.headers?.["x-ratelimit-remaining"] === "0",
+				),
+			];
+		}
+		if (faults.secondaryRateLimitOnce) {
+			faults.secondaryRateLimitOnce = false;
+			return [
+				selector,
+				describedBy(
+					selector,
+					"secondary rate limit",
+					(interaction) =>
+						interaction.response.headers?.["retry-after"] !== undefined,
+				),
+			];
+		}
+		return undefined;
 	}
-
-	const newest = (version: string) =>
-		[...deployments].reverse().find((entry) => entry.version === version);
-
-	/** Move the newest deployment of a version to a status; success deactivates the others. */
-	function settle(version: string, status: string) {
-		const deployment = newest(version);
-		if (deployment === undefined)
-			throw new Error(`world: no deployment of ${version}`);
-		deployment.status = status;
-		const entry = environment.find((e) => e.id === deployment.environmentId);
-		if (entry === undefined) return;
-		const state =
-			status === "succeed"
-				? "success"
-				: /failed|cancelled|error|lost/u.test(status)
-					? "failure"
-					: "in_progress";
-		entry.states.push(state);
-		if (state === "success")
-			for (const other of environment)
-				if (other !== entry && other.states.at(-1) === "success")
-					other.states.push("inactive");
-	}
-
-	function apply(request: TransportRequest, path: string, query: string) {
-		const { method } = request;
-		if (request.headers.authorization !== `Bearer ${TOKEN}`)
-			return error(401, "Bad credentials", "");
-		if (options.visible === false)
-			return notFound("/repos/repos#get-a-repository");
-		if (method !== "GET" && options.writable === false)
-			return error(
-				403,
-				"Resource not accessible by personal access token",
-				"/git/blobs#create-a-blob",
-				{ "x-accepted-github-permissions": "contents=write" },
-			);
-		// SAFETY: every body is JSON the realizer serialized; the world reads the fields it models.
-		const body: Body = request.body ? JSON.parse(request.body) : {};
-		if (path === "" && method === "GET")
-			return respond(200, {
-				full_name: `${OWNER}/${REPO}`,
-				permissions: { admin: false, push: options.push ?? true, pull: true },
-			});
-		if (path === "/pages") {
-			if (method === "GET")
-				return pages
-					? respond(200, { status: "built", ...pages })
-					: notFound("/pages/pages#get-a-apiname-pages-site");
-			if (method === "DELETE") {
-				if (!pages) return notFound("/pages/pages#delete-a-apiname-pages-site");
-				pages = undefined;
-				return respond(204);
-			}
-		}
-		if (path === "/pages/builds/latest" && method === "GET") {
-			const latest = builds[builds.length - 1];
-			return latest
-				? respond(200, { ...latest, error: { message: null } })
-				: notFound("/pages/pages#get-latest-pages-build");
-		}
-		if (path === "/pages/builds" && method === "POST") {
-			const branch = pages?.source?.branch;
-			const head = branch ? refs.get(branch) : undefined;
-			if (!head) return notFound("/pages/pages#request-a-apiname-pages-build");
-			builds.push({ status: "queued", commit: head });
-			return respond(201, {
-				url: `${API}${PREFIX}/pages/builds/latest`,
-				status: "queued",
-			});
-		}
-		if (path === "/git/blobs" && method === "POST") {
-			const bytes = new Uint8Array(Buffer.from(body.content ?? "", "base64"));
-			const sha = sha1(`blob ${bytes.byteLength}\0`, bytes);
-			blobs.set(sha, bytes);
-			return respond(201, { sha, url: `${API}${PREFIX}/git/blobs/${sha}` });
-		}
-		if (path.startsWith("/git/blobs/") && method === "GET") {
-			const sha = path.slice("/git/blobs/".length);
-			const bytes = blobs.get(sha);
-			return bytes
-				? respond(200, {
-						sha,
-						size: bytes.byteLength,
-						encoding: "base64",
-						content: Buffer.from(bytes).toString("base64"),
-					})
-				: notFound("/git/blobs#get-a-blob");
-		}
-		if (path === "/git/trees" && method === "POST") {
-			const base = body.base_tree;
-			if (base !== undefined && !trees.has(base))
-				return error(422, "base_tree not found", "/git/trees#create-a-tree");
-			const flat = base ? flatten(base) : new Map<string, Entry>();
-			for (const entry of Array.isArray(body.tree) ? body.tree : []) {
-				if (entry.type === "blob" && !blobs.has(entry.sha))
-					return error(
-						422,
-						"tree.sha is not a blob",
-						"/git/trees#create-a-tree",
-					);
-				if (entry.type === "tree") {
-					if (!trees.has(entry.sha))
-						return error(
-							422,
-							"tree.sha is not a tree",
-							"/git/trees#create-a-tree",
-						);
-					for (const key of flat.keys())
-						if (key === entry.path || key.startsWith(`${entry.path}/`))
-							flat.delete(key);
-					for (const [inner, leaf] of flatten(entry.sha))
-						flat.set(`${entry.path}/${inner}`, leaf);
-				} else
-					flat.set(entry.path, {
-						mode: entry.mode,
-						type: "blob",
-						sha: entry.sha,
-					});
-			}
-			const sha = build(flat);
-			return respond(201, { sha, tree: [], truncated: false });
-		}
-		if (path.startsWith("/git/trees/") && method === "GET") {
-			const sha = path.slice("/git/trees/".length);
-			if (!trees.has(sha)) return notFound("/git/trees#get-a-tree");
-			const listing: JsonValue[] = [];
-			const walk = (tree: string, prefix: string) => {
-				for (const [name, entry] of trees.get(tree) ?? []) {
-					listing.push({ path: `${prefix}${name}`, ...entry });
-					if (entry.type === "tree" && query === "recursive=1")
-						walk(entry.sha, `${prefix}${name}/`);
-				}
-			};
-			walk(sha, "");
-			return respond(200, { sha, tree: listing, truncated: false });
-		}
-		if (path === "/git/commits" && method === "POST") {
-			const tree = String(body.tree);
-			if (!trees.has(tree))
-				return error(
-					422,
-					"Tree SHA does not exist",
-					"/git/commits#create-a-commit",
-				);
-			const parents = body.parents ?? [];
-			const sha = sha1(
-				`commit ${tree} ${parents.join(",")} ${++commitCounter}`,
-			);
-			commits.set(sha, { tree, parents, message: String(body.message) });
-			return respond(201, {
-				sha,
-				tree: { sha: tree },
-				parents: parents.map((p) => ({ sha: p })),
-			});
-		}
-		if (path.startsWith("/git/commits/") && method === "GET") {
-			const sha = path.slice("/git/commits/".length);
-			const commit = commits.get(sha);
-			return commit
-				? respond(200, {
-						sha,
-						tree: { sha: commit.tree },
-						message: commit.message,
-					})
-				: notFound("/git/commits#get-a-commit-object");
-		}
-		if (path.startsWith("/git/ref/heads/") && method === "GET") {
-			const branch = path.slice("/git/ref/heads/".length);
-			const sha = refs.get(branch);
-			return sha
-				? respond(200, {
-						ref: `refs/heads/${branch}`,
-						object: { type: "commit", sha },
-					})
-				: notFound("/git/refs#get-a-reference");
-		}
-		if (path === "/git/refs" && method === "POST") {
-			const branch = String(body.ref).replace(/^refs\/heads\//u, "");
-			const sha = String(body.sha);
-			if (refs.has(branch))
-				return error(
-					422,
-					"Reference already exists",
-					"/git/refs#create-a-reference",
-				);
-			if (!commits.has(sha))
-				return error(
-					422,
-					"Object does not exist",
-					"/git/refs#create-a-reference",
-				);
-			setRef(branch, sha);
-			return respond(201, {
-				ref: `refs/heads/${branch}`,
-				object: { type: "commit", sha: sha },
-			});
-		}
-		if (path.startsWith("/git/refs/heads/") && method === "PATCH") {
-			const branch = path.slice("/git/refs/heads/".length);
-			const sha = String(body.sha);
-			const current = refs.get(branch);
-			if (!current)
-				return error(
-					422,
-					"Reference does not exist",
-					"/git/refs#update-a-reference",
-				);
-			if (body.force !== true && !descends(sha, current))
-				return error(
-					422,
-					"Update is not a fast forward",
-					"/git/refs#update-a-reference",
-				);
-			setRef(branch, sha);
-			return respond(200, {
-				ref: `refs/heads/${branch}`,
-				object: { type: "commit", sha: sha },
-			});
-		}
-		if (path.startsWith("/actions/artifacts/") && method === "GET") {
-			const id = Number(path.slice("/actions/artifacts/".length));
-			const artifact = artifacts.get(id);
-			return artifact
-				? respond(200, { id, name: "github-pages", ...artifact })
-				: notFound("/actions/artifacts#get-an-artifact");
-		}
-		if (path === "/pages/deployments" && method === "POST") {
-			if (pages?.build_type !== "workflow")
-				return notFound("/pages/pages#create-a-github-pages-deployment");
-			if (body.oidc_token !== OIDC)
-				return error(
-					401,
-					"Bad credentials",
-					"/pages/pages#create-a-github-pages-deployment",
-				);
-			if (!artifacts.has(Number(body.artifact_id)))
-				return error(
-					404,
-					"Not Found",
-					"/pages/pages#create-a-github-pages-deployment",
-				);
-			const version = String(body.pages_build_version);
-			return respond(200, deploy(version));
-		}
-		if (path.startsWith("/pages/deployments/") && method === "GET") {
-			const deployment = newest(path.slice("/pages/deployments/".length));
-			const hidden = faults.hideDeploymentStatusReads > 0;
-			if (hidden) faults.hideDeploymentStatusReads -= 1;
-			return deployment && !hidden
-				? respond(200, { status: deployment.status })
-				: notFound("/pages/pages#get-the-status-of-a-github-pages-deployment");
-		}
-		if (path === "/deployments" && method === "GET") {
-			const listed = query.includes("environment=github-pages")
-				? [...environment].reverse().slice(0, 10)
-				: [];
-			return respond(
-				200,
-				listed.map((entry) => ({
-					id: entry.id,
-					sha: entry.sha,
-					ref: entry.sha,
-					task: "deploy",
-					environment: "github-pages",
-					created_at: "2026-01-01T00:00:00Z",
-				})),
-			);
-		}
-		const statuses = /^\/deployments\/([0-9]+)\/statuses$/u.exec(path);
-		if (statuses && method === "GET") {
-			const entry = environment.find((e) => e.id === Number(statuses[1]));
-			if (!entry)
-				return notFound("/deployments/statuses#list-deployment-statuses");
-			return respond(
-				200,
-				[...entry.states]
-					.reverse()
-					.slice(0, 1)
-					.map((state, index) => ({
-						id: entry.id * 100 + entry.states.length - index,
-						state,
-						environment: "github-pages",
-					})),
-			);
-		}
-		return error(405, `not modelled: ${method} ${path}`, "");
-	}
-
-	const matches = (prefix: string | undefined, path: string) =>
-		prefix !== undefined && path.startsWith(prefix);
 
 	const transport: HttpTransport = async (request) => {
 		requests.push(request);
@@ -656,79 +720,89 @@ export function githubWorld(options: WorldOptions = {}) {
 		if (url.origin !== API || !url.pathname.startsWith(PREFIX))
 			throw new Error(`world: unexpected url ${url.origin}${url.pathname}`);
 		const path = url.pathname.slice(PREFIX.length);
-		const query = url.search.replace(/^\?/u, "");
-		if (faults.rateLimitOnce) {
-			faults.rateLimitOnce = false;
-			return error(
-				403,
-				"API rate limit exceeded for user ID 1.",
-				"/overview/rate-limits-for-the-rest-api",
-				{ "x-ratelimit-remaining": "0", "x-ratelimit-used": "5000" },
-			);
-		}
-		if (faults.secondaryRateLimitOnce) {
-			faults.secondaryRateLimitOnce = false;
-			return error(
-				403,
-				"You have exceeded a secondary rate limit. Please wait a few minutes before you try again.",
-				"/overview/rate-limits-for-the-rest-api#about-secondary-rate-limits",
-				{ "retry-after": "60" },
-			);
-		}
+		const selector = `${request.method} ${url.pathname}${url.search}`;
+		const limited = refusal(selector);
+		if (limited) return replay(request, limited);
+		if (request.headers.authorization !== `Bearer ${TOKEN}`)
+			return replay(request, [
+				selector,
+				describedBy(selector, "credential refusal", byStatus(401)),
+			]);
 		const mutation = request.method !== "GET";
 		if (mutation && matches(faults.lostBefore, path)) {
 			faults.lostBefore = undefined;
 			throw new Error("socket hang up");
 		}
-		if (mutation && faults.status && path.startsWith(faults.status.prefix)) {
-			const { status, message } = faults.status;
+		let override: readonly [string, string] | undefined;
+		const injected = faults.status;
+		if (mutation && injected && path.startsWith(injected.prefix)) {
 			faults.status = undefined;
-			return error(status, message ?? "injected", "");
+			override = [
+				selector,
+				describedBy(
+					selector,
+					`${injected.status} refusal`,
+					(interaction) =>
+						interaction.response.status === injected.status &&
+						(injected.message === undefined ||
+							field(interaction.response.body, "message") === injected.message),
+				),
+			];
 		}
 		if (mutation && faults.rewindOnCommit && path === "/git/commits") {
-			// Another writer rewinds the branch to an ancestor of its head.
 			faults.rewindOnCommit = false;
-			for (const [branch, head] of refs) {
-				const parent = commits.get(head)?.parents[0];
-				if (parent !== undefined) refs.set(branch, parent);
+			let rewound = snapshot;
+			for (const branch of BRANCHES) {
+				const head = headOf(snapshot, branch);
+				const parent = head ? COMMITS.get(head)?.parents[0] : undefined;
+				if (parent !== undefined)
+					rewound = {
+						...rewound,
+						[SLOT.branch(branch)]: branchAt(branch, parent),
+					};
 			}
+			enter(rewound);
 		}
 		if (
-			mutation &&
+			request.method === "PATCH" &&
 			faults.racingWriter &&
-			(path.startsWith("/git/refs/heads/") || path === "/git/refs")
+			path.startsWith("/git/refs/heads/")
 		) {
 			faults.racingWriter = false;
-			const branch = path.startsWith("/git/refs/heads/")
-				? path.slice("/git/refs/heads/".length)
-				: "gh-pages";
-			const foreignTree = build(
-				new Map([
-					[
-						"index.html",
-						{
-							mode: "100644",
-							type: "blob",
-							sha: (() => {
-								const bytes = text("<h1>someone else</h1>\n");
-								const sha = sha1(`blob ${bytes.byteLength}\0`, bytes);
-								blobs.set(sha, bytes);
-								return sha;
-							})(),
-						},
-					],
-				]),
-			);
-			const parent = refs.get(branch);
-			const foreign = sha1(`foreign ${++commitCounter}`);
-			commits.set(foreign, {
-				tree: foreignTree,
-				parents: parent ? [parent] : [],
-				message: "foreign writer",
+			const branch = path.slice("/git/refs/heads/".length);
+			const head = headOf(snapshot, branch);
+			const sent: JsonValue = JSON.parse(request.body ?? "null");
+			const target = field(sent, "sha");
+			const foreign = [...COMMITS].find(
+				([sha, commit]) =>
+					sha !== target && head !== undefined && commit.parents.includes(head),
+			)?.[0];
+			if (foreign === undefined)
+				throw new Error(
+					`world: the pact records no foreign commit on ${branch}`,
+				);
+			enter({
+				...snapshot,
+				[SLOT.branch(branch)]: branchAt(branch, foreign),
+				[SLOT.update(branch)]: describedBy(
+					SLOT.update(branch),
+					"non-fast-forward refusal",
+					byStatus(422),
+				),
 			});
-			setRef(branch, foreign);
 		}
-		const response = apply(request, path, query);
+		if (
+			request.method === "GET" &&
+			faults.hideDeploymentStatusReads > 0 &&
+			path.startsWith("/pages/deployments/")
+		) {
+			faults.hideDeploymentStatusReads -= 1;
+			override = [
+				selector,
+				describedBy(selector, "hidden Pages deployment", byStatus(404)),
+			];
+		}
+		const response = await replay(request, override);
 		if (mutation && matches(faults.dropReply, path)) {
 			faults.dropReply = undefined;
 			throw new Error("ETIMEDOUT");
@@ -740,39 +814,52 @@ export function githubWorld(options: WorldOptions = {}) {
 		transport,
 		requests,
 		faults,
-		refs,
-		commits,
-		trees,
+		refs: {
+			get: (branch: string): string | undefined => headOf(snapshot, branch),
+		},
 		builds,
-		deployments,
-		artifacts,
-		pages: () => pages,
-		/** Finish the latest Pages build with a status. */
+		commits: COMMITS,
+		trees: TREES,
+		get deployments() {
+			return deploymentsOf(snapshot)
+				.map((entry) => ({
+					version: field(entry, "sha"),
+					environmentId: field(entry, "id"),
+				}))
+				.reverse();
+		},
+		pages: () => {
+			const answer = answering(snapshot, SLOT.pages);
+			return answer.response.status === 200 ? answer.response.body : undefined;
+		},
 		finishBuild(status: "built" | "errored" = "built") {
-			const latest = builds[builds.length - 1];
-			if (latest) latest.status = status;
+			const commit = field(bodyAt(snapshot, SLOT.build), "commit");
+			if (isJsonString(commit))
+				enter({ ...snapshot, [SLOT.build]: buildOf(commit, status) });
 		},
 		publishedTree(branch = "gh-pages", path: "/" | "/docs" = "/") {
-			const head = refs.get(branch);
-			const root = head ? commits.get(head)?.tree : undefined;
+			const head = headOf(snapshot, branch);
+			const root = head ? COMMITS.get(head)?.tree : undefined;
 			if (!root || path === "/") return root;
-			return trees.get(root)?.get("docs")?.sha;
+			return TREES.get(root)?.get("docs")?.sha;
 		},
 		mutations: () => requests.filter((request) => request.method !== "GET"),
-		/** The head commit of a branch; throws when the branch is absent. */
 		head(branch = "gh-pages"): string {
-			const sha = refs.get(branch);
+			const sha = headOf(snapshot, branch);
 			if (sha === undefined) throw new Error(`world: no branch ${branch}`);
 			return sha;
 		},
-		/** Move the newest Pages deployment of a build version to a status. */
 		setDeploymentStatus(version: JsonValue | undefined, status: string) {
-			settle(String(version), status);
+			enter(settled(snapshot, String(version), status));
 		},
-		/** Someone else deploys another build version, and it goes live. */
 		foreignDeployment(version: string) {
-			deploy(version);
-			settle(version, "succeed");
+			enter(settled(deployed(snapshot, version), version, "succeed"));
+		},
+		assertPactHonoured() {
+			for (const world of opened) {
+				expect(world.countUnmatched()).toBe(0);
+				expect(world.fidelityViolations()).toEqual([]);
+			}
 		},
 	};
 }
@@ -789,7 +876,6 @@ export function options(
 	};
 }
 
-/** Desired-state overrides; an `undefined` value removes the key. */
 export type DesiredOverrides = Readonly<Record<string, JsonValue | undefined>>;
 
 export function request(

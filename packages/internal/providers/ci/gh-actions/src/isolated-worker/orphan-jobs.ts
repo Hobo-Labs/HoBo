@@ -1,5 +1,7 @@
 import type { Lease } from "@hobo/ci-core";
+import { accessEnded } from "@hobo/core/revocation";
 import { type GithubTransport, getJob, getRun } from "../github.js";
+import { deregisterGithubRunner } from "../jit-runner-deregister.js";
 
 export type OrphanJobCandidate = Readonly<{
 	repository: string;
@@ -28,7 +30,7 @@ export type OrphanJobLog = (
 type TrackedOrphanJob = Omit<OrphanJobCandidate, "runId"> & {
 	runId: number;
 	confirmed: boolean;
-	runnerDeleteAttempted: boolean;
+	runnerRemoved: boolean;
 	runForceCancelled: boolean;
 };
 
@@ -112,25 +114,26 @@ export function createOrphanJobTracker(options: {
 		candidates.set(key, {
 			...candidate,
 			confirmed: false,
-			runnerDeleteAttempted: false,
+			runnerRemoved: false,
 			runForceCancelled: false,
 		});
 		options.log?.("hobo_ci_orphan_job_detected", candidateFields(candidate));
 	}
 
 	async function release(candidate: TrackedOrphanJob): Promise<void> {
-		if (!candidate.runnerDeleteAttempted) {
-			const response = await options.github.request(
+		if (!candidate.runnerRemoved) {
+			const outcome = await deregisterGithubRunner(
+				options.github,
 				candidate.installationId,
-				`/repos/${candidate.repository}/actions/runners/${candidate.runnerId}`,
-				"DELETE",
+				candidate.repository,
+				candidate.runnerId,
 			);
+			candidate.runnerRemoved = accessEnded(outcome);
 			options.log?.("hobo_ci_orphan_runner_delete", {
 				...candidateFields(candidate),
-				status: response.status,
+				outcome: outcome.kind,
+				unconfirmed: accessEnded(outcome) ? "" : outcome.reason,
 			});
-			if (![204, 404, 422].includes(response.status)) return;
-			candidate.runnerDeleteAttempted = true;
 		}
 		if (!candidate.runForceCancelled) {
 			const response = await options.github.request(
@@ -152,15 +155,16 @@ export function createOrphanJobTracker(options: {
 			candidate.runId,
 		);
 		if (run.status !== "completed") return;
-		if (run.event !== "pull_request" && run.event !== "push") {
+		if (
+			run.event !== "pull_request" &&
+			run.event !== "push" &&
+			run.event !== "merge_group"
+		) {
 			options.log?.("hobo_ci_orphan_run_rerun_skipped", {
 				...candidateFields(candidate),
 				runAttempt: run.run_attempt,
 				event: run.event,
-				message:
-					run.event === "merge_group"
-						? "pull request needs re-queueing"
-						: "event is not rerun automatically",
+				message: "event is not rerun automatically",
 			});
 			candidates.delete(candidateKey(candidate));
 			retire(candidate);
@@ -177,6 +181,21 @@ export function createOrphanJobTracker(options: {
 			status: response.status,
 		});
 		if (response.status === 201) {
+			candidates.delete(candidateKey(candidate));
+			retire(candidate);
+			return;
+		}
+		if (
+			run.event === "merge_group" &&
+			response.status >= 400 &&
+			response.status < 500
+		) {
+			options.log?.("hobo_ci_orphan_run_rerun_skipped", {
+				...candidateFields(candidate),
+				runAttempt: run.run_attempt,
+				event: run.event,
+				message: "the merge group left the queue; re-queue the pull request",
+			});
 			candidates.delete(candidateKey(candidate));
 			retire(candidate);
 		}

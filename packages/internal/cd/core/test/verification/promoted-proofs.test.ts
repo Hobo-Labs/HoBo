@@ -10,14 +10,6 @@ import {
 } from "../../src/_generated/cd_pb.js";
 import { CD_STREAMS } from "../../src/events.js";
 import {
-	createVerificationEngine,
-	evaluateVerification,
-	type ParsedVerificationSpec,
-	parseVerificationSpec,
-	qualifies,
-	replayVerificationFromStore,
-} from "../../src/verification/index.js";
-import {
 	camp,
 	clock,
 	context,
@@ -34,7 +26,15 @@ import {
 	TENANT,
 	thresholdSpec,
 	unavailable,
-} from "./fakes.js";
+} from "../../src/testing/verification.js";
+import {
+	createVerificationEngine,
+	evaluateVerification,
+	type ParsedVerificationSpec,
+	parseVerificationSpec,
+	qualifies,
+	replayVerificationFromStore,
+} from "../../src/verification/index.js";
 
 const burnSpec = (ceiling: number) =>
 	thresholdSpec({

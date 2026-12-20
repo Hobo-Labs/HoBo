@@ -379,3 +379,6 @@ The table lists review inputs. It grants no permission. Never forward
 provider credentials into a sandbox or relay. A sandbox must acquire its own
 approved workload identity. No delegated, unattended or multi-tenant task
 may use an owner's personal subscription.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

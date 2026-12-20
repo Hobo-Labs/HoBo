@@ -5,7 +5,7 @@ import {
 	PairVerdictSchema,
 } from "../src/_generated/agent_pb.js";
 import { observeQueue, overlappingPairs, planQueue } from "../src/planner.js";
-import { type PolicyOverrides, testPolicies } from "./fixtures/config.js";
+import { type PolicyOverrides, testPolicies } from "../src/testing/config.js";
 
 const sha = (digit: number) => String(digit).repeat(40);
 const policy = (queue: PolicyOverrides["queue"] = {}) =>

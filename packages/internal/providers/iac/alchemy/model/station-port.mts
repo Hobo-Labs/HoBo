@@ -1,7 +1,15 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { dispatchContext } from "../../../../../engine/model/mailbox.mts";
+import {
+	dispatchContext,
+	settlementContext,
+} from "../../../../../engine/model/mailbox.mts";
+import {
+	scoreBinding,
+	stationPrice,
+} from "../../../../../engine/model/price-port.mts";
 import { verifySimulation } from "../../../../economics/routing/model/check-simulation.mts";
+import { verifyPricedProjection } from "./priced-projection.mts";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
 const { match, capture } = matcher();
@@ -206,30 +214,172 @@ export function verifySubmission(decisions: string, targets: string) {
 	const prelude = joined.split("(push)")[0];
 	ok(prelude);
 	ok(prelude.includes("(define-fun afterJournal"));
+	const raceStart = settlementContext.indexOf(
+		"(declare-const journal_prior Row)",
+	);
+	ok(raceStart > 0);
+	function withActor(journalModel: string, claim: string) {
+		const source =
+			dispatchContext
+				.replaceAll(/\bprior\b/g, "solverPrior")
+				.replace("(set-logic ALL)", "") +
+			"\n" +
+			journalModel
+				.replaceAll(/\bphase\b/g, "journalPhase")
+				.replaceAll(/\bstamp\b/g, "journalStamp");
+		const names = new Set(
+			Array.from(
+				source.matchAll(/\((?:define-fun|declare-const) (\w+)\b/g),
+				(m) => m[1],
+			),
+		);
+		for (const id of ["point", "cash", "delay", "risk"]) names.add(id);
+		return [
+			prelude,
+			source.replace(/\b\w+\b/g, (x) => (names.has(x) ? "actor_" + x : x)),
+			read(claim),
+		].join("\n");
+	}
+	const race = withActor(
+		settlementContext.slice(raceStart),
+		"StationRace.smt2",
+	);
+	strictEqual(check(race), "unsat" + "\nsat".repeat(6));
+	const callStart = race.indexOf("(assert actor_called)");
+	const claimStart = race.indexOf("(push)", callStart);
+	ok(callStart > 0 && claimStart > callStart);
+	const context = race.slice(0, claimStart);
+	ok(context.includes("(assert actor_called)"));
+	const expiryPremise = "(<= expires (+ sample age 1))";
+	strictEqual(context.split(expiryPremise).length, 2);
+	const fresh =
+		context.replace(expiryPremise, "true") + read("StationFreshness.smt2");
+	strictEqual(check(fresh), "unsat\nsat\nsat\nsat\nsat");
+	for (const term of [
+		"(= sample actor_probeTime)",
+		"(= age actor_maxAge)",
+		"(= actor_observed now)",
+		"(= actor_until expires)",
+		"(= stamp millis)",
+		"(>= at expires)",
+		"(< at now)",
+		"(<= actor_until actor_cutoff)",
+	]) {
+		ok(fresh.includes(term), term);
+		strictEqual(
+			check(
+				fresh.replace(
+					term,
+					term.startsWith("(>=") || term.startsWith("(< ") ? "false" : "true",
+				),
+			).split("\n")[0],
+			"sat",
+			term,
+		);
+	}
+	console.log(
+		"Actor dispatch establishes the station expiry premise and the accepted stamp lies inside every resource window",
+	);
+	const scores = scoreBinding("actor_", "price_", "actor_called");
+	const priced = [
+		context,
+		stationPrice(),
+		read("StationPrice.smt2").replace("@scoreBinding", scores),
+	].join("\n");
+	strictEqual(check(priced), "unsat" + "\nsat".repeat(4));
+	const priceOnly = priced
+		.replace(scores, "true")
+		.replace("(and ranked price_winnerFeasible", "(and price_winnerFeasible");
+	strictEqual(check(priceOnly), "unsat" + "\nsat".repeat(4));
+	strictEqual(
+		check(priceOnly.replace("(<= selectedRisk rivalRisk)", "true")).split(
+			"\n",
+		)[0],
+		"sat",
+	);
+	for (const field of [
+		"rivalFeasible",
+		"selectedCost",
+		"selectedPeak",
+		"selectedRisk",
+		"rivalCost",
+		"rivalPeak",
+		"rivalRisk",
+		"objective",
+	]) {
+		const start = "(= price_" + field + " ";
+		ok(scores.includes(start));
+		const inverted = scores.replace(start, "(distinct price_" + field + " ");
+		strictEqual(
+			check(priced.replace(scores, inverted)).split("\n")[0],
+			"sat",
+			field,
+		);
+	}
+	for (const [from, to] of [
+		["(assert provedPrice)", ""],
+		["(= actor_revision revision)", "true"],
+		["(= actor_observed now)", "true"],
+		["(= actor_evidence evidence)", "true"],
+		["(= stamp millis)", "true"],
+		["(= actor_until expires)", "true"],
+		["(<= 0 selected_eventBill ceilingMicros)", "true"],
+		["(* 10000 price_ceilingMicros)", "(* 9999 price_ceilingMicros)"],
+		["(* 10000000000 price_wire_amount)", "(* 9999999999 price_wire_amount)"],
+		["(> price_selected_weight 0)", "(>= price_selected_weight 0)"],
+		[
+			"(< price_selected_eventBill price_ceilingMicros)",
+			"(<= price_selected_eventBill price_ceilingMicros)",
+		],
+		["(= fundingCost offer_evidenceCash)", "true"],
+		[
+			"(= price_winnerFeasible (actor_feasible actor_bestRank actor_exact))\n  (= price_rivalFeasible",
+			"(distinct price_winnerFeasible (actor_feasible actor_bestRank actor_exact))\n  (= price_rivalFeasible",
+		],
+		[
+			"(<= price_selectedRisk price_rivalRisk)",
+			"(< price_selectedRisk price_rivalRisk)",
+		],
+		["(* selected_weight selected_eventBill)", "0"],
+		["(* selected_mass selected_fixed)", "0"],
+		["(+ selected_mass selected_weight)", "selected_mass"],
+		[
+			"(not actor_done)) (= actor_lastRow afterJournal)",
+			"true) (= actor_lastRow afterJournal)",
+		],
+	] as const) {
+		ok(priced.includes(from), from);
+		strictEqual(check(priced.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	console.log(
+		"Station acceptance retains the funded optimum and the quote identity across lost replies and competing settlements",
+	);
+	for (const [from, to] of [
+		["(assert actor_called)", "(assert actor_dispatch)"],
+		["(= actor_revision revision)", "true"],
+		["(= actor_evidence evidence)", "true"],
+		["(= actor_returned answered)", "true"],
+		["(= actor_deliverLast settleDelivered)", "true"],
+		["(= actor_acknowledgeLast settleAck)", "true"],
+		["(ite submitted 3 2)", "2"],
+		[
+			"(and refused settleDelivered (not actor_done))",
+			"(and refused settleDelivered)",
+		],
+		["(advance actor_lastRow true", "(advance actor_stored true"],
+	] as const) {
+		ok(race.includes(from), from);
+		strictEqual(check(race.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	console.log(
+		"Station submissions and refusals agree with actual journal ownership across competing settlements",
+	);
+
 	const journalDispatch = read(
 		"../../../../../engine/model/JournalDispatch.smt2",
 	).split("(check-sat)")[0];
 	ok(journalDispatch);
-	const actor =
-		dispatchContext
-			.replaceAll(/\bprior\b/g, "solverPrior")
-			.replace("(set-logic ALL)", "") +
-		"\n" +
-		journalDispatch
-			.replaceAll(/\bphase\b/g, "journalPhase")
-			.replaceAll(/\bstamp\b/g, "journalStamp");
-	const names = new Set(
-		Array.from(
-			actor.matchAll(/\((?:define-fun|declare-const) (\w+)\b/g),
-			(m) => m[1],
-		),
-	);
-	for (const id of ["point", "cash", "delay", "risk"]) names.add(id);
-	const bridge = [
-		prelude,
-		actor.replace(/\b\w+\b/g, (x) => (names.has(x) ? `actor_${x}` : x)),
-		read("ActorSubmission.smt2"),
-	].join("\n");
+	const bridge = withActor(journalDispatch, "ActorSubmission.smt2");
 	strictEqual(check(bridge), "unsat" + "\nsat".repeat(5));
 	for (const [from, to] of [
 		["(+ 1 (position actor_prior))", "(position actor_prior)"],
@@ -256,20 +406,23 @@ export function verifySubmission(decisions: string, targets: string) {
 	console.log(
 		"Optimal actor dispatch and compiled station replies agree on journal evidence, phase and settlement",
 	);
-	const paths =
-		endpointTerms.slice(0, endpointTerms.indexOf("(declare-const pathId")) +
-		endpointTerms
-			.slice(
-				endpointTerms.indexOf("(declare-const paths"),
-				endpointTerms.indexOf(
-					"(check-sat)",
-					endpointTerms.indexOf("(declare-const paths"),
-				),
-			)
-			.replaceAll(/\bcurrent\b/g, "hasExpected")
-			.replaceAll(/\btarget\b/g, "hasDestination")
-			.replaceAll(/\bexpected\b/g, "expectedKey")
-			.replaceAll(/\bnext\b/g, "selectedHop");
+	const section = (from: string, until: string) => {
+		const begin = endpointTerms.indexOf(from);
+		const end = endpointTerms.indexOf(until, begin);
+		ok(begin >= 0 && end > begin, from);
+		return endpointTerms.slice(begin, end);
+	};
+	const paths = [
+		section("(declare-const priorPath", "(declare-const pathId"),
+		section("(declare-const lengths", "(define-fun matches"),
+		section("(define-fun lastHop", "(define-fun bound"),
+		section("(declare-const rows", "(check-sat)"),
+	]
+		.join("\n")
+		.replaceAll(/\bcurrent\b/g, "hasExpected")
+		.replaceAll(/\btarget\b/g, "hasDestination")
+		.replaceAll(/\bexpected\b/g, "expectedKey")
+		.replaceAll(/\bnext\b/g, "selectedHop");
 	const command = targets.slice(
 		targets.indexOf("(declare-datatype Target"),
 		targets.indexOf("(define-fun bound "),
@@ -319,12 +472,15 @@ export function verifySubmission(decisions: string, targets: string) {
 			(m) => m[1],
 		),
 	);
-	const baseline = [
-		"(set-logic ALL)",
+	const routeContext = [
 		baselineRank,
 		projection.replace(/\b\w+\b/g, (x) =>
 			registers.has(x) ? `route_${x}` : x,
 		),
+	].join("\n");
+	const baseline = [
+		"(set-logic ALL)",
+		routeContext,
 		identities
 			.slice(
 				0,
@@ -335,15 +491,16 @@ export function verifySubmission(decisions: string, targets: string) {
 			)
 			.replace("(set-logic ALL)", "")
 			.replace(
-				"(declare-const paths (Array Int Bool))",
-				`(declare-const otherPaths (Array Int Bool))
-(define-fun paths () (Array Int Bool) (store otherPaths (select route_ids route_pick) true))`,
+				"(declare-const rows (Array Int Int))",
+				`(declare-const otherRows (Array Int Int))
+(define-fun rows () (Array Int Int) (store otherRows (select route_ids route_pick) route_pick))`,
 			),
 		read("BaselineSubmission.smt2"),
 	].join("\n");
 	strictEqual(check(baseline), `unsat${"\nsat".repeat(6)}`);
+	verifyPricedProjection(priced, baseline, routeContext, check);
 	for (const [from, to] of [
-		["(store otherPaths (select route_ids route_pick) true)", "otherPaths"],
+		["(store otherRows (select route_ids route_pick) route_pick)", "otherRows"],
 		["(= actor_bestRank (encodeFirst route_pick stride rest))", "true"],
 		["(= actor_exact (* route_width stride))", "true"],
 		["(winningSlot actor_bestRank stride)", "0"],

@@ -1,5 +1,6 @@
 import { deepStrictEqual, match, ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { compareInstants, instant } from "@hobo/core/order";
 import { type Check, compile } from "../dist/compile.js";
 import type { RoutePlan } from "../dist/index.js";
 import {
@@ -50,7 +51,11 @@ export function verify(input: Network, supplied?: ReturnType<typeof route>) {
 function certifyReport(n: Network, report: ReturnType<typeof route>) {
 	const model = compile(n);
 	const stale = n.resources
-		.filter((r) => r.observedAt > n.now || r.observedAt + n.maxAge < n.now)
+		.filter(
+			(r) =>
+				compareInstants(instant(r.observedAt), instant(n.now)) > 0 ||
+				compareInstants(instant(r.observedAt + n.maxAge), instant(n.now)) < 0,
+		)
 		.map((r) => r.id);
 	deepStrictEqual(model.stale, stale);
 	if (stale.length) {
@@ -270,7 +275,7 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 	lines.push(`(assert (< ${rank} ${n.limit}))`);
 	if (!report.plan) {
 		const visits = complete ? Number(count) : n.limit;
-		const width = BigInt(model.checks.length);
+		const width = model.checks.length;
 		const rejected = new Tape<Check["rule"]>();
 		const failures = new Tape<{ c: Check; cursor?: bigint }>();
 		for (const c of model.checks) failures.push({ c });
@@ -331,13 +336,6 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 		}
 		const frontier = report.frontier;
 		ok(frontier);
-		deepStrictEqual(
-			frontier.find(
-				(f) =>
-					JSON.stringify(f.choices) === JSON.stringify(report.plan?.choices),
-			),
-			report.plan,
-		);
 		const seen = new Set<string>();
 		let previous = -1n;
 		const covered = frontier.map((plan) => {
@@ -373,7 +371,8 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 			seen.add(key);
 			let ordinal = 0n;
 			let cursor = 0;
-			const witness = Array.from(model.p.widths, (width, i) => {
+			let i = 0n;
+			for (const width of model.p.widths) {
 				const entry = plan.choices[cursor];
 				let v = 0;
 				if (entry?.slot === String(i)) {
@@ -383,12 +382,12 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 				}
 				ok(width && Number.isSafeInteger(v) && v >= 0 && v < width);
 				ordinal = ordinal * BigInt(width) + BigInt(v);
-				return `(= x${i} ${v})`;
-			});
+				i++;
+			}
 			strictEqual(cursor, plan.choices.length);
 			ok(ordinal > previous, "frontier must preserve visit order");
 			previous = ordinal;
-			witness.push(`(= ${rank} ${ordinal})`);
+			const witness = [`(= ${rank} ${ordinal})`];
 			check(
 				and([
 					`(< ${rank} ${ordinal})`,

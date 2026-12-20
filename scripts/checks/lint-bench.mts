@@ -44,7 +44,7 @@ function timed(command: string): Sample {
 	const started = process.hrtime.bigint();
 	const result = spawnSync(
 		"bash",
-		["-c", `${command} >/dev/null 2>&1; s=$?; times; exit $s`],
+		["-c", "--", `${command} >/dev/null 2>&1; s=$?; times; exit $s`],
 		{ cwd: root, env, encoding: "utf8" },
 	);
 	const wallMs = Number(process.hrtime.bigint() - started) / 1e6;

@@ -55,6 +55,7 @@ jobs:
             scripts/ci/lane-checkpoints.mts
             scripts/ci/merge-group-classifier.mts
             scripts/ci/pnpm-install.mts
+            scripts/ci/pricing-check.mts
             scripts/ci/pr-fabric-reuse.mts
             scripts/ci/prewarm-runner-store.mts
             scripts/ci/proven-tree.mts
@@ -68,11 +69,13 @@ jobs:
             scripts/dev/relevant-check-policy.ts
             scripts/lib/input-schemas.mts
             scripts/lib/manual-verification-tests.mts
+            scripts/lib/nbgv-toolchain.mts
             scripts/lib/pins-error.ts
             scripts/lib/pins-json.ts
             scripts/lib/read-stdin.mts
             scripts/lib/turbo-concurrency.ts
             scripts/lib/workspace-packages.mts
+            scripts/release/ensure-nbgv-toolchain.mts
       - uses: $/.github/actions/ci-runner-preflight
         if: runner.environment == 'github-hosted'
         with:

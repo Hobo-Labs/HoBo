@@ -28,5 +28,11 @@
 		"@hobo/core": "workspace:*",
 		"@hobo/redaction": "workspace:*"
 	},
-	"description": "HoBo DigitalOcean CloudProvider: App Platform/Droplets/Managed Databases/Spaces/Load Balancers behind the agnostic ports."
+	"description": "HoBo DigitalOcean CloudProvider: App Platform/Droplets/Managed Databases/Spaces/Load Balancers behind the agnostic ports.",
+	"devDependencies": {
+		"@hobo/repo-root": "workspace:*",
+		"@hobo/testing-conformance": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/testing-core": "workspace:*"
+	}
 }
