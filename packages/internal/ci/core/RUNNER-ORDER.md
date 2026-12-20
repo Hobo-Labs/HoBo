@@ -63,8 +63,17 @@ under `notInOrder`.
 
 An input is a label, or `auto`. `auto` asks for the order's size
 (`autoSizeVcpus`, 2 when unset) and becomes the provider's smallest machine
-at or above it. A provider with no machine that large is omitted from the
-resolved inputs. A relay with no inputs at all means every runner type with
+at or above it. When an account restricts hosted labels, only permitted
+catalog sizes qualify, regardless of the order of the account's labels.
+A provider with no qualifying size is omitted from the resolved inputs.
+The first nonempty input for a provider wins. An explicit label outside
+the account's list skips that provider, even if a later input says `auto`.
+
+Disconnecting a provider disables all its labels, including those in saved
+integrations. Paused integrations and those for another organization do not
+contribute labels.
+
+A relay with no inputs at all means every runner type with
 a machine at that size; calling `resolveAutoInputs` directly with an empty
 map returns an empty map.
 

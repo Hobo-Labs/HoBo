@@ -42,10 +42,11 @@ function autoLabels(
 	key: RunnerStepKey,
 	vcpus: number,
 	runId: number | bigint,
+	allowed: readonly string[] | undefined,
 ): readonly string[] | undefined {
 	if (key === "machine") return catalog.machineLabels;
 	if (key === "fleet") return [HOBO_FLEET_LABEL];
-	const label = runnerLabelForSize(catalog, key, vcpus, runId);
+	const label = runnerLabelForSize(catalog, key, vcpus, runId, allowed);
 	return label ? [label] : undefined;
 }
 
@@ -54,11 +55,18 @@ export function resolveAutoInputs(
 	inputs: RelayInputs,
 	vcpus: number,
 	runId: number | bigint,
+	hostedLabels?: RelayInputs,
 ): RelayInputs {
 	const resolved = new Map<RunnerStepKey, readonly string[]>();
 	for (const [key, labels] of inputs) {
 		const resolvedLabels = isAuto(labels)
-			? autoLabels(catalog, key, vcpus, runId)
+			? autoLabels(
+					catalog,
+					key,
+					vcpus,
+					runId,
+					catalog.hosted.has(key) ? hostedLabels?.get(key) : undefined,
+				)
 			: labels;
 		if (resolvedLabels) resolved.set(key, resolvedLabels);
 	}
