@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
@@ -9,20 +8,14 @@ import {
 	rm,
 	writeFile,
 } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ensureCueBinary, vetPackageFixtures } from "./cue.js";
 import { cueDefinitions, emitCuePackage } from "./cue-ts.js";
 import { discoverDataModelPackages, hydrateCueSchemas } from "./discover.js";
-import {
-	isJsonNumber,
-	isJsonObject,
-	type JsonObject,
-	parseJsonObject,
-} from "./json.js";
-import { resolveFromModule } from "./parse.js";
+import { isJsonObject, type JsonObject, parseJsonObject } from "./json.js";
+import { generatePackageProtos } from "./protobuf.js";
 import {
 	type CodegenInvocation,
 	type CodegenReport,
@@ -31,76 +24,6 @@ import {
 	type DataModelPackage,
 	type DriftEntry,
 } from "./types.js";
-
-async function runCommand(
-	command: string,
-	args: readonly string[],
-	cwd?: string,
-	env?: NodeJS.ProcessEnv,
-): Promise<{ stdout: string; stderr: string; code: number }> {
-	return new Promise((resolvePromise, reject) => {
-		execFile(
-			command,
-			[...args],
-			{
-				cwd,
-				encoding: "utf8",
-				maxBuffer: 16 * 1024 * 1024,
-				env,
-			},
-			(error, stdout, stderr) => {
-				if (error && (error as NodeJS.ErrnoException).code === "ENOENT") {
-					reject(new Error(`command not found: ${command}`));
-					return;
-				}
-				const code = isJsonNumber(error?.code) ? error.code : error ? 1 : 0;
-				resolvePromise({
-					stdout: String(stdout),
-					stderr: String(stderr),
-					code,
-				});
-			},
-		);
-	});
-}
-
-function resolveBufBin(repoRoot: string): string | undefined {
-	try {
-		const requireLocal = createRequire(import.meta.url);
-		const bufPackageJson = requireLocal.resolve("@bufbuild/buf/package.json");
-		const bufBin = join(dirname(bufPackageJson), "bin", "buf");
-		if (existsSync(bufBin)) return bufBin;
-	} catch {}
-	const candidates = [
-		join(repoRoot, "node_modules", "@bufbuild", "buf", "bin", "buf"),
-	];
-	return candidates.find((candidate) => existsSync(candidate));
-}
-
-interface BufCommand {
-	command: string;
-	args: string[];
-}
-
-function resolveBufCommand(repoRoot: string): BufCommand {
-	const bufBin = resolveBufBin(repoRoot);
-	if (bufBin) {
-		const platformPackage = `@bufbuild/buf-${process.platform}-${process.arch}`;
-		const executable = process.platform === "win32" ? "buf.exe" : "buf";
-		try {
-			const command = createRequire(bufBin).resolve(
-				`${platformPackage}/bin/${executable}`,
-			);
-			return { command, args: [] };
-		} catch {}
-
-		if (process.platform === "win32") {
-			return { command: process.execPath, args: [bufBin] };
-		}
-		return { command: bufBin, args: [] };
-	}
-	return { command: "buf", args: [] };
-}
 
 async function listFilesRecursive(root: string): Promise<string[]> {
 	if (!existsSync(root)) return [];
@@ -122,53 +45,6 @@ async function listFilesRecursive(root: string): Promise<string[]> {
 
 	await walk(root);
 	return files;
-}
-
-function pluginPathEnv(repoRoot: string): NodeJS.ProcessEnv {
-	const moduleDir = dirname(resolveFromModule(import.meta.url));
-	const bins = [
-		join(moduleDir, "..", "node_modules", ".bin"),
-		join(repoRoot, "node_modules", ".bin"),
-	];
-	const pathValue = [...bins, process.env.PATH ?? ""].join(delimiter);
-	return { ...process.env, PATH: pathValue };
-}
-
-async function generatePackageProtos(
-	pkg: DataModelPackage,
-	invocation: CodegenInvocation,
-	outputDir: string,
-	env: NodeJS.ProcessEnv,
-): Promise<void> {
-	await mkdir(outputDir, { recursive: true });
-	const buf = resolveBufCommand(invocation.repoRoot);
-	const localTemplate = join(pkg.dataModelsDir, "buf.gen.yaml");
-	const template = existsSync(localTemplate)
-		? localTemplate
-		: invocation.bufTemplate;
-	const result = await runCommand(
-		buf.command,
-		[
-			...buf.args,
-			"generate",
-			pkg.dataModelsDir,
-			"--template",
-			template,
-			"-o",
-			outputDir,
-		],
-		invocation.repoRoot,
-		env,
-	);
-	if (result.code !== 0) {
-		const message = result.stderr || result.stdout;
-		const protoMatch = message.match(/([^\s:]+\.proto)/);
-		throw new Error(
-			protoMatch
-				? `protobuf parse failed in ${protoMatch[1]}: ${message}`
-				: message,
-		);
-	}
 }
 
 const CUE_RUNTIME_PACKAGE = "@hobo/core";
@@ -333,11 +209,8 @@ async function generateAll(
 	const stagingRoot = write
 		? undefined
 		: await mkdtemp(join(tmpdir(), "hobo-codegen-check-"));
-	const env = pluginPathEnv(invocation.repoRoot);
-	env.GOMAXPROCS ??= "2";
-	if (stagingRoot) env.NODE_COMPILE_CACHE ??= join(stagingRoot, ".node-cache");
 	async function generate(pkg: DataModelPackage, output: string) {
-		await generatePackageProtos(pkg, invocation, output, env);
+		await generatePackageProtos(pkg, invocation, output);
 		await generatePackageCue(pkg, invocation, join(output, "cue"));
 	}
 	if (stagingRoot === undefined) {

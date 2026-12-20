@@ -56,7 +56,10 @@ function repo(options: { withPackage?: boolean; withTemplate?: boolean } = {}) {
 	const root = tempDir("hobo-schema-repo-");
 	mkdirSync(join(root, "packages"), { recursive: true });
 	if (options.withTemplate !== false) {
-		writeFileSync(join(root, "buf.gen.yaml"), "version: v2\nplugins: []\n");
+		writeFileSync(
+			join(root, "buf.gen.yaml"),
+			"version: v2\nplugins: [{local: protoc-gen-es, out: ., opt: [target=ts]}]\n",
+		);
 	}
 	if (options.withPackage !== false) {
 		const dataModels = join(root, "packages", "orders", "data-models");
@@ -100,7 +103,9 @@ describe("running the CLI over a repo with nothing to generate", () => {
 
 	it("exits zero in check mode too", async () => {
 		fakeCueOnPath();
-		expect((await runCli(["--check"], emptyRepo())).exitCode).toBe(0);
+		const root = emptyRepo();
+		expect((await runCli([], root)).exitCode).toBe(0);
+		expect((await runCli(["--check"], root)).exitCode).toBe(0);
 	});
 
 	it("renders JSON when asked", async () => {
@@ -123,7 +128,9 @@ describe("running the CLI over a repo with nothing to generate", () => {
 
 	it("accepts --check and --json together", async () => {
 		fakeCueOnPath();
-		const result = await runCli(["--check", "--json"], emptyRepo());
+		const root = emptyRepo();
+		expect((await runCli([], root)).exitCode).toBe(0);
+		const result = await runCli(["--check", "--json"], root);
 		expect(result.exitCode).toBe(0);
 		expect(() => JSON.parse(result.stdout)).not.toThrow();
 	});
@@ -144,7 +151,8 @@ describe("failing without a CUE toolchain", () => {
 
 	it("stays parseable JSON on the failure path", async () => {
 		process.env.PATH = dirname(process.execPath);
-		const result = await runCli(["--check", "--json"], emptyRepo());
+		const root = emptyRepo();
+		const result = await runCli(["--check", "--json"], root);
 		expect(() => JSON.parse(result.stdout)).not.toThrow();
 	});
 
@@ -249,7 +257,7 @@ describe("argument errors", () => {
 });
 
 describe("surfacing what actually failed", () => {
-	it("names the offending proto when buf refuses one", async () => {
+	it("names the offending proto when protoc refuses one", async () => {
 		fakeCueOnPath();
 		const root = repo();
 		writeFileSync(
@@ -261,7 +269,7 @@ describe("surfacing what actually failed", () => {
 		expect(result.stderr).toContain("broken.proto");
 	});
 
-	it("keeps a buf failure parseable under --json", async () => {
+	it("keeps a protoc failure parseable under --json", async () => {
 		fakeCueOnPath();
 		const root = repo();
 		writeFileSync(

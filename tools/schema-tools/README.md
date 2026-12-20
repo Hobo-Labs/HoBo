@@ -1,7 +1,7 @@
 # @hobo/schema-tools
 
 The production protobuf/CUE codegen orchestrator (ADR-0037). The `hobo-codegen`
-CLI wraps `buf generate` (protoc-gen-es) and `cue vet` over every package that
+CLI runs protoc 37.0 with in-process protoc-gen-es and `cue vet` over every package that
 opts in by giving its `data-models/` a `buf.yaml` module marker; generated
 TypeScript lands in each package's checked-in `src/_generated/`, and
 `hobo-codegen --check` is the drift gate CI runs. That directory belongs only
@@ -22,7 +22,7 @@ packages without one continue using the root template.
 ## Honest scope
 
 The generator discovers schema modules in `packages/`, `apps/`, `examples/`
-and `tools/` using the workspace layout. It provides buf-based
+and `tools/` using the workspace layout. It provides protoc-based
 generation, fixture vetting against `data-models/fixtures/{valid,invalid}/`,
 drift detection, and the JSON `CodegenReport` envelope with its exit-code
 mapping. The drift gate compares regenerated output with the checked-in tree.

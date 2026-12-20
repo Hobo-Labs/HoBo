@@ -53,9 +53,9 @@ function workspace(): string {
 		`importers:
   tools/schema-tools:
     dependencies:
-      '@bufbuild/buf':
-        specifier: 1.76.0
-        version: 1.76.0
+      'protoc':
+        specifier: 37.0.0
+        version: 37.0.0
       '@bufbuild/protoc-gen-es':
         specifier: 2.17.0
         version: 2.17.0(@bufbuild/protobuf@2.17.0)
@@ -131,7 +131,7 @@ describe("codegen drift input hashes", () => {
 				"export {};",
 				"export const y = 1;",
 			],
-			["pnpm-lock.yaml", "version: 1.76.0", "version: 1.76.1"],
+			["pnpm-lock.yaml", "version: 37.0.0", "version: 37.0.1"],
 			[
 				"pnpm-lock.yaml",
 				"version: 2.17.0(@bufbuild/protobuf@2.17.0)",
