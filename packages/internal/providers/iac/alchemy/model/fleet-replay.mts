@@ -1,6 +1,14 @@
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import ts from "typescript";
-import { matcher, parse, read } from "./routing-syntax.mts";
+import {
+	matcher,
+	parse,
+	read,
+	registrationMutations,
+	replayConstant,
+	replayExpression,
+	replayRegistration,
+} from "./routing-syntax.mts";
 
 const transitions = [
 	[
@@ -93,22 +101,22 @@ function schema(view: boolean) {
 		const matched: string[] = [];
 		function visit(n: ts.Node) {
 			if (ts.isVariableDeclaration(n) && constants.has(n.name.getText())) {
-				strictEqual(
-					n.initializer?.getText().replaceAll(/\s/g, ""),
-					constants.get(n.name.getText()),
-				);
+				replayConstant(n, constants.get(n.name.getText()));
 				constants.delete(n.name.getText());
 			}
 			if (ts.isPropertyAssignment(n) && n.name.getText() === "evolve") {
 				ok(ts.isObjectLiteralExpression(n.parent) && expected);
+				replayRegistration(
+					n.parent,
+					view ? "FleetAssignmentView" : "FleetAssignment",
+					initial,
+				);
 				for (const item of n.parent.properties) {
 					ok(ts.isPropertyAssignment(item));
 					const key = item.name.getText();
-					if (props.has(key)) {
-						strictEqual(
-							item.initializer.getText().replaceAll(/\s/g, ""),
-							props.get(key),
-						);
+					const reference = props.get(key);
+					if (reference) {
+						replayExpression(item.initializer, reference);
 						props.delete(key);
 					}
 				}
@@ -128,6 +136,18 @@ for (const view of [true, false]) {
 		`../dist/domain/backend-routing/${view ? "model" : "FleetAssignment.aggregate"}.js`,
 	);
 	verify(source);
+	for (const changed of [...registrationMutations(source)]) {
+		ok(changed !== source);
+		throws(() => verify(changed), { code: "ERR_ASSERTION" });
+	}
+	const initial = view ? "INITIAL_VIEW_STATE" : "INITIAL_FLEET_STATE";
+	throws(
+		() => verify(source.replace(/const INITIAL_[A-Z_]+ = [^;]+;/, "{$&}")),
+		{ code: "ERR_ASSERTION" },
+	);
+	throws(() => verify(source.replace(`const ${initial}`, `let ${initial}`)), {
+		code: "ERR_ASSERTION",
+	});
 	for (const [before, after] of [
 		["epoch: state.epoch", "epoch: event.epoch"],
 		["active: event.active", "active: state.active"],
@@ -137,6 +157,7 @@ for (const view of [true, false]) {
 		['state._tag !== "SwitchSealed"', 'state._tag !== "Active"'],
 		["reason: event.reason", "reason: state.reason"],
 		['_tag: "Unassigned"', '_tag: "Active"'],
+		['_tag: "Unassigned"', '_tag: "Un assigned"'],
 	] as const) {
 		let changed = 0;
 		for (const match of source.matchAll(

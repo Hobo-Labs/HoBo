@@ -2,7 +2,7 @@ import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from '
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runModelCheck } from '../../../../scripts/lib/model-check.mts';
+import { runModelCheck } from "@hobo/model-check";
 
 const scratch = mkdtempSync(path.join(os.tmpdir(), 'hobo-dev-bootstrap-model-'));
 const cases = [

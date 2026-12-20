@@ -56,6 +56,19 @@ answers 400 to any request target that is not an absolute `http` or `https`
 URL, which is every request a rebinding page can send. The anti-slop rule `require-loopback-guard` rejects a
 loopback `listen` whose `createServer` handler is not wrapped in either guard.
 
+The `@hobo/core/reserved-headers` entrypoint is the one strip for headers
+that carry HoBo's own authority or configuration. `#ReservedHeaderName` in
+`data-models/reserved_header.cue` lists them: every `x-hobo-*` and
+`x-forwarded-*` name, `forwarded` and `x-real-ip`, in any letter case.
+A router, proxy or host that forwards a caller's request into a more trusted
+component calls `stripReservedHeaders(caller)` or
+`mintReservedHeaders(caller, minted)` and forwards the `TrustedHeaders` it
+gets back. Only these two functions construct `TrustedHeaders`, so a hop
+that takes it cannot be handed the caller's own `Headers`
+(`test/reserved-headers.type-tests.ts`). A reserved header reaches the
+trusted side only when the boundary minted it
+(`test/reserved-headers.property.test.ts`).
+
 The `@hobo/core/contained-path` entrypoint joins an untrusted archive member
 or request name to a root. `resolveInside(root, member, link?)` returns a
 branded `ContainedPath` or throws `PathEscapeError`. It refuses empty names,
@@ -600,3 +613,6 @@ receivers. Provider suites still check each product catalog and traffic profile.
 The Yard event fold maps provider-specific signal names, identifier fallbacks and external references into the ordered registration, attestation and readiness events. The provider supplies the inventory defaults and the durable descriptor ID.
 
 `parseTopicSpec` copies string labels from entries, so a label named `__proto__` stays data.
+
+The model checks under `model/` import their runner from `@hobo/model-check`
+by package name, not from the repository's `scripts/` through `../`.

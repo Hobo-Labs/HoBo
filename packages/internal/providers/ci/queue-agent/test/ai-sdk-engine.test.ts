@@ -7,7 +7,6 @@ import {
 	createAiSdkEngine,
 	createConfiguredEngines,
 	EngineAnswerSchema,
-	environmentCredentials,
 	RESOLUTION_INSTRUCTIONS,
 	resolutionPrompt,
 } from "../src/ai-sdk-engine.js";
@@ -21,6 +20,10 @@ import {
 
 const anthropicWorld = trackPactWorlds(ANTHROPIC_MESSAGES_PACT);
 const openAiCompatibleWorld = trackPactWorlds(OPENAI_COMPATIBLE_CHAT_PACT);
+
+const ownerEntries =
+	(entries: Readonly<Record<string, string>>) => (reference: string) =>
+		entries[reference.slice("owner://".length)];
 
 const usage = {
 	inputTokens: {
@@ -154,25 +157,25 @@ describe("AI SDK engine", () => {
 					id: "gw",
 					kind: "gateway",
 					model: "anthropic/claude-sonnet-5.5",
-					credential: "env:GATEWAY_KEY",
+					credential: "owner://GATEWAY_KEY",
 				},
 				{
 					id: "oai",
 					kind: "openai",
 					model: "gpt-5.1",
-					credential: "env:OPENAI_KEY",
+					credential: "owner://OPENAI_KEY",
 				},
 				{
 					id: "ant",
 					kind: "anthropic",
 					model: "claude-sonnet-5-5",
-					credential: "github-secret:ANTHROPIC_KEY",
+					credential: "owner://ANTHROPIC_KEY",
 				},
 				{
 					id: "goo",
 					kind: "google",
 					model: "gemini-2.5-pro",
-					credential: "env:GOOGLE_KEY",
+					credential: "owner://GOOGLE_KEY",
 				},
 				{
 					id: "own",
@@ -182,7 +185,7 @@ describe("AI SDK engine", () => {
 				},
 			]),
 			{
-				credential: environmentCredentials({
+				credential: ownerEntries({
 					GATEWAY_KEY: "k1",
 					OPENAI_KEY: "k2",
 					ANTHROPIC_KEY: "k3",
@@ -213,10 +216,10 @@ describe("AI SDK engine", () => {
 			try {
 				const [engine] = await createConfiguredEngines(
 					config([
-						{ id: "ant", kind: "anthropic", model, credential: "env:KEY" },
+						{ id: "ant", kind: "anthropic", model, credential: "owner://KEY" },
 					]),
 					{
-						credential: environmentCredentials({
+						credential: ownerEntries({
 							KEY: ANTHROPIC_PACT_API_KEY,
 						}),
 					},
@@ -257,12 +260,12 @@ describe("AI SDK engine", () => {
 						id: "oai",
 						kind: "openai",
 						model: "gpt-5.1",
-						credential: "env:OPENAI_KEY",
+						credential: "owner://OPENAI_KEY",
 					},
 				]),
-				{ credential: environmentCredentials({}) },
+				{ credential: ownerEntries({}) },
 			),
-		).rejects.toThrow("CI agent credential is not set: env:OPENAI_KEY");
+		).rejects.toThrow("CI agent credential is not set: owner://OPENAI_KEY");
 	});
 
 	it.each(["claude-code", "codex", "pi", "opencode", "grok-build"])(
@@ -298,7 +301,7 @@ describe("AI SDK engine", () => {
 			id: "api",
 			kind: "anthropic",
 			model: "claude-sonnet-5-5",
-			credential: "env:API_KEY",
+			credential: "owner://API_KEY",
 		},
 		{
 			id: "elsewhere",
@@ -362,7 +365,7 @@ describe("AI SDK engine", () => {
 			id: "fallback",
 			kind: "anthropic",
 			model: "claude-sonnet-5-5",
-			credential: "env:ANTHROPIC_API_KEY",
+			credential: "owner://ANTHROPIC_API_KEY",
 		};
 		const trustedConfig = config([primary, fallback]);
 		const ports = {
@@ -381,7 +384,7 @@ describe("AI SDK engine", () => {
 		expect(engines.map(({ id }) => id)).toEqual(["primary", "fallback"]);
 		for (const request of [
 			config([fallback, primary]),
-			config([primary, { ...fallback, credential: "env:OTHER" }]),
+			config([primary, { ...fallback, credential: "owner://OTHER" }]),
 			parseAgentConfig(
 				JSON.stringify({ mode: "apply", engines: [primary, fallback] }),
 			),

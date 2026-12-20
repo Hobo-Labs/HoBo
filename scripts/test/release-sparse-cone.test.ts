@@ -1,6 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import {
+	gitRepo,
+	requiredClosure,
+} from "../checks/sparse-checkout-closure.mts";
 import { depsContextPaths } from "../lib/deps-key.mts";
 import {
 	assertConeCoversPaths,
@@ -255,13 +259,13 @@ describe("release-hobo publish jobs install order", () => {
 			"release-toolchain-image",
 		);
 		for (const required of [
-			"scripts/ci/ensure-ci-worker-image.mts",
-			"scripts/lib/ci-runner-contract.mts",
+			...requiredClosure(gitRepo(root), [
+				"scripts/ci/ensure-ci-worker-image.mts",
+			]).keys(),
 			"mise.toml",
 			"mise.lock",
 			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt",
 			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/base/Dockerfile",
-			"scripts/lib/ci-runner-contract.mts",
 			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/build.sh",
 		]) {
 			expect(coneCoversPath(paths, required), required).toBe(true);
@@ -381,12 +385,40 @@ describe("release-hobo affected image job", () => {
 			block.indexOf("pnpm run test:unit"),
 		);
 		const gate = parseReleaseJobBlock(hoboWorkflow, "release-main-train-gate");
-		expect(gate).not.toContain(DEPS_LAYER_ACTION);
 		expect(gate).not.toContain("pnpm run test:unit");
 	});
 
+	it("loads the version script dependencies only for a scheduled release in scope", () => {
+		const gate = parseReleaseJobBlock(hoboWorkflow, "release-main-train-gate");
+		const steps = gate.split("\n      - ");
+		const index = (text: string) =>
+			steps.findIndex((step) => step.includes(text));
+		const scope = index("id: scope");
+		const pins = index("pnpm run pins:fetch ts-autocode");
+		const deps = index(DEPS_LAYER_ACTION);
+		const version = index("scripts/release/compute-release-version.mts");
+		expect(scope).toBeGreaterThanOrEqual(0);
+		expect(pins).toBeGreaterThan(scope);
+		expect(deps).toBeGreaterThan(pins);
+		expect(version).toBeGreaterThan(deps);
+		for (const step of [steps[pins], steps[deps]]) {
+			expect(
+				step
+					?.trim()
+					.split("\n")
+					.map((line) => line.trim()),
+			).toContain(
+				"if: github.event_name == 'schedule' && steps.scope.outputs.run == 'true'",
+			);
+		}
+	});
+
 	it("reuses the Fabric deps layer instead of always installing", () => {
-		for (const job of ["release-qualify", "release-hobo-cli"]) {
+		for (const job of [
+			"release-main-train-gate",
+			"release-qualify",
+			"release-hobo-cli",
+		]) {
 			const block = parseReleaseJobBlock(hoboWorkflow, job);
 			expect(block).toMatch(
 				/- uses: \$\/\.github\/actions\/deps-layer\n(?: {8}if: [^\n]+\n(?: {10}[^\n]+\n)*)? {8}with:\n {10}mode: release\n/u,
@@ -428,9 +460,7 @@ describe("release workflow shell lint diff base", () => {
 	);
 
 	it("release contract lint uses HEAD^1 for the tested merge revision", () => {
-		expect(lane).toContain(
-			'pnpm run lint:shell:changed -- --base="${PR_STACK_BASE:-HEAD^1}"',
-		);
+		expect(lane).toContain("pnpm run lint:shell:changed -- --base=HEAD^1");
 		expect(lane).not.toMatch(/lint:shell:changed[^\n]*--base=origin\/main/);
 	});
 });

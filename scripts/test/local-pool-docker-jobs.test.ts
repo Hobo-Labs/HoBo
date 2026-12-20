@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { LANE_BUCKET_FILE, relayRunsOn } from "../checks/lint-actions.ts";
+import { relayRunsOn } from "../checks/lint-actions.ts";
 import { asList, asObject, asText } from "../ci/attestation.mts";
 import {
 	conditionHolds,
@@ -130,10 +130,10 @@ function mayQueueOnHostedLabel(runsOn: string): boolean {
 const workflowJobs: readonly WorkflowJob[] = readdirSync(WORKFLOWS)
 	.filter((file) => /\.ya?ml$/u.test(file))
 	.flatMap((file) => jobsOf(file, readFileSync(join(WORKFLOWS, file), "utf8")));
-const laneJob = workflowJobs.find(
-	(job) => job.workflow === LANE_BUCKET_FILE && job.id === "lane",
+const laneHost = workflowJobs.find(
+	(job) => job.workflow === "hobo-ci.yml" && job.id === "validate",
 );
-assert.ok(laneJob, `${LANE_BUCKET_FILE} runs no lane job`);
+assert.ok(laneHost, "hobo-ci.yml runs no validate job");
 type RelayInputs = Readonly<Record<string, string>>;
 type Placement = Readonly<{ job: string; request: RelayInputs }>;
 
@@ -351,7 +351,7 @@ const laneJobs = lanes.map((lane): WorkflowJob => {
 		workflow: "lanes",
 		id: lane.id,
 		name: lane.name,
-		runsOn: laneJob.runsOn,
+		runsOn: laneHost.runsOn,
 		body: `${LANE_DIR}/${lane.id}.sh`,
 		mintsToken: false,
 		relayInputs:
@@ -361,10 +361,7 @@ const laneJobs = lanes.map((lane): WorkflowJob => {
 						?.request,
 	};
 });
-const allJobs: readonly WorkflowJob[] = [
-	...workflowJobs.filter((job) => job !== laneJob),
-	...laneJobs,
-];
+const allJobs: readonly WorkflowJob[] = [...workflowJobs, ...laneJobs];
 function needsDocker(job: WorkflowJob): boolean {
 	return (
 		NEEDS_DOCKER.test(expanded(job.body)) &&
@@ -392,7 +389,7 @@ describe("local pool and Docker-dependent jobs", () => {
 			assert.ok(ids.includes(expected), `${expected} not detected`);
 	});
 
-	it("marks every lane that reaches Docker, so its bucket logs in to GHCR first", () => {
+	it("marks every lane that reaches Docker, so validation logs in to GHCR first", () => {
 		const byId = new Map(lanes.map((lane) => [lane.id, lane]));
 		assert.deepEqual(
 			dockerJobs
@@ -401,10 +398,12 @@ describe("local pool and Docker-dependent jobs", () => {
 				.map((job) => job.id),
 			[],
 		);
-		assert.match(
-			laneJob.body,
-			/^ {6}- name: Log in to GHCR for image lanes\n {8}if: inputs\.docker\n/mu,
+		const validation = readFileSync(
+			join(ROOT, "scripts/ci/workflow.mts"),
+			"utf8",
 		);
+		for (const pattern of [/\bbucket\.docker &&/gu, /^\t+dockerLogin\(\);$/gmu])
+			assert.equal(validation.match(pattern)?.length, 2, String(pattern));
 	});
 
 	it("gives every validation Docker lane a relay request no box pool registers", () => {
@@ -558,13 +557,13 @@ describe("local pool and Docker-dependent jobs", () => {
 		);
 	});
 
-	it("lets RelayRunner route every bucket using dashboard defaults", () => {
-		assert.equal(relayOf(laneJob), "relay-lane");
+	it("lets RelayRunner route the validation job that runs every lane", () => {
+		assert.equal(relayOf(laneHost), "relay-validate");
 		const relay = workflowJobs.find(
-			(job) => job.workflow === LANE_BUCKET_FILE && job.id === "relay-lane",
+			(job) => job.workflow === "hobo-ci.yml" && job.id === "relay-validate",
 		);
 		assert.ok(relay);
-		assert.doesNotMatch(relay.body, /^ {4}with:/mu);
+		assert.match(relay.body, /^ {4}uses: relayrunner\//mu);
 	});
 
 	it("names a reason only for jobs that really reach Docker", () => {

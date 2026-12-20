@@ -240,13 +240,18 @@ traffic profile; nothing here is new provider-port surface (D6).
 
 `src/delivery-coverage.ts` is the provider-neutral coverage and telemetry
 module shared verbatim by the WP13 providers (railway, convex, flux,
-webernetes); `test/support/resolver-conformance.ts` is the conformance kit each
-of them runs on recorded fixtures.
+webernetes); `describeResolverConformance` from `@hobo/testing-conformance/cloud`
+is the conformance kit each of them runs on recorded fixtures. Here
+`test/hosting-coverage.test.ts` imports it, and the package declares it as a
+workspace development dependency, so turbo builds it before these tests and
+impact selection sees the edge.
 
-Live lane (read-only; skipped with a visible reason unless all are set):
-`RAILWAY_LIVE_PROJECT_TOKEN`, `RAILWAY_LIVE_PROJECT_ID`,
-`RAILWAY_LIVE_ENVIRONMENT_ID`, `RAILWAY_LIVE_SERVICE_ID`,
-`RAILWAY_LIVE_DEPLOYMENT_ID`.
+The live lane is `apps/cli/test/live-railway.test.ts` in `@hobo/cli`, because
+it reads the project token as `owner://RAILWAY_PROJECT_TOKEN` through the owner
+store session and never from the environment. It is read-only and skips with a
+visible reason until HoBo MCP's `choose_secret_store` has established that
+session and `RAILWAY_LIVE_PROJECT_ID`, `RAILWAY_LIVE_ENVIRONMENT_ID`,
+`RAILWAY_LIVE_SERVICE_ID` and `RAILWAY_LIVE_DEPLOYMENT_ID` name the deployment.
 
 ## Runbook
 

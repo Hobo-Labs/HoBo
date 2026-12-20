@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { duplicateFixRefusals, parseRedIssues } from "../ci/main-red.mts";
 
 export type Pull = Readonly<{
 	number: number;
@@ -28,6 +29,7 @@ export type Gh = Readonly<{
 	branchTip(branch: string): string;
 	landStack(top: Pull, method?: MergeMethod): LandResult;
 	settle(top: Pull, request: string): LandResult;
+	duplicateFix?(planned: Plan): string[];
 }>;
 
 export type LandResult = Readonly<{
@@ -67,7 +69,9 @@ export function unplanned(pulls: readonly Pull[], trunk = "main"): Unplanned[] {
 			[stack.bottom, ...stack.layers].map((pull) => pull.number),
 		),
 	);
-	const byBranch = new Map(pulls.map((pull) => [pull.branch, pull]));
+	const byBranch = new Map<string, Pull[]>();
+	for (const pull of pulls)
+		byBranch.set(pull.branch, [...(byBranch.get(pull.branch) ?? []), pull]);
 	const sharing = (base: string) =>
 		pulls.filter((pull) => pull.base === base).length;
 	const why = (pull: Pull): string => {
@@ -75,9 +79,12 @@ export function unplanned(pulls: readonly Pull[], trunk = "main"): Unplanned[] {
 		for (let at = pull; ; ) {
 			const below = at === pull ? "its" : `#${at.number}'s`;
 			if (at.base === trunk) return `not planned under ${trunk}`;
-			const parent = byBranch.get(at.base);
+			const parents = byBranch.get(at.base) ?? [];
+			const [parent] = parents;
 			if (!parent)
 				return `orphaned: ${below} base ${at.base} is neither ${trunk} nor an open pull request's branch; if that branch's pull request merged, delete the branch so GitHub retargets the layer above it`;
+			if (parents.length > 1)
+				return `held: ${parents.length} open pull requests have branch ${at.base} (${parents.map((open) => `#${open.number}`).join(", ")}), so the layer below ${below === "its" ? "it" : `#${at.number}`} is ambiguous`;
 			if (sharing(at.base) > 1)
 				return `held: ${sharing(at.base)} open pull requests share base ${at.base}, so the stack forks there`;
 			if (seen.has(at.branch))
@@ -242,6 +249,8 @@ function landOne(
 	method: MergeMethod,
 	maxLayers: number | undefined,
 ): string[] {
+	const duplicate = gh.duplicateFix?.(first) ?? [];
+	if (duplicate.length > 0) return duplicate;
 	const report: string[] = [];
 	let planned: Plan | undefined = first;
 	for (let segment = 0; planned && segment < 1000; segment++) {
@@ -379,6 +388,31 @@ export function github(run: Run, repo: string): Gh {
 			);
 		},
 		branchTip: tip,
+		duplicateFix(planned) {
+			const issues = parseRedIssues(
+				JSON.parse(
+					api(`repos/${repo}/issues?labels=ci-health&state=open&per_page=100`),
+				),
+			);
+			if (issues.every((issue) => issue.files.length === 0)) return [];
+			const files = (pull: number) =>
+				api(
+					`repos/${repo}/pulls/${pull}/files?per_page=100`,
+					"--jq",
+					".[].filename",
+				)
+					.split("\n")
+					.filter(Boolean);
+			const landing = [planned.bottom, ...planned.ready];
+			const changed = landing.flatMap((pull) => files(pull.number));
+			const red = new Set(issues.flatMap((issue) => issue.files));
+			if (!changed.some((file) => red.has(file))) return [];
+			const numbers = new Set(landing.map((pull) => pull.number));
+			const others = this.pulls()
+				.filter((pull) => !pull.draft && !numbers.has(pull.number))
+				.map((pull) => ({ number: pull.number, files: files(pull.number) }));
+			return duplicateFixRefusals(top(planned).number, changed, issues, others);
+		},
 		mergeLayer(layer) {
 			try {
 				if (tip(layer.branch) !== layer.head)

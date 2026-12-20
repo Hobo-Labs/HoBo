@@ -46,6 +46,8 @@ type Poll =
 	| "denied"
 	| "expired";
 
+type Revocation = "revocation" | "revocation not found" | "revocation refused";
+
 const SIGN_IN = loadPackagePact("github-relay-owner-sign-in.pact.json");
 const POLL = "POST /login/oauth/access_token";
 const worlds = pactWorlds();
@@ -86,6 +88,7 @@ function stand(
 		account?: RelayOwnerAccount | undefined;
 		store?: RelayOwnerSignOutRefusal;
 		unrecorded?: string;
+		revocation?: Revocation;
 		worlds?: PactWorlds;
 	} = {},
 ) {
@@ -104,7 +107,7 @@ function stand(
 						? ["device poll pending", "device poll granted"]
 						: [`device poll ${poll}`]),
 					...IDENTITY[owner],
-					"revocation",
+					options.revocation ?? "revocation",
 				].filter((group) => group !== options.unrecorded),
 			),
 			poll === "pending then granted" ? PENDING_THEN_GRANTED : undefined,
@@ -283,6 +286,21 @@ describe("the relay's owner sign-in", () => {
 			expect(relay.calls).toContain(
 				"DELETE https://api.github.com/applications/Iv1.relay/token",
 			);
+		}
+	});
+
+	it("refuses the sign-in when GitHub does not confirm the user token was revoked", async () => {
+		for (const revocation of [
+			"revocation not found",
+			"revocation refused",
+		] as const) {
+			const relay = stand({ poll: "granted", revocation });
+			const { token } = await signIn(relay);
+			expect(token).toMatchObject({
+				status: 502,
+				json: { error: "github_refused" },
+			});
+			expect(token.text).not.toContain(USER_TOKEN);
 		}
 	});
 

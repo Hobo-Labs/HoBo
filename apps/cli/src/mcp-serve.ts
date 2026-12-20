@@ -66,11 +66,15 @@ import {
 } from "./operation-binding.js";
 import { removeOwnedDirsOnSignals } from "./owned-temp-dir.js";
 import { reusableAccess } from "./owner-access.js";
-import { OwnerDeviceFailure } from "./owner-device-failure.js";
+import {
+	OwnerDeviceFailure,
+	readOwnerSession,
+} from "./owner-device-failure.js";
 import { restoreDeviceStore, saveDeviceStore } from "./owner-device-store.js";
 import { ownerSecretsStatus } from "./owner-secrets-session.js";
 import {
 	createOwnerStoreSessions,
+	type OwnerSessionState,
 	type OwnerSignIn,
 	ownerChannelSignIn,
 	withRelaySession,
@@ -170,7 +174,9 @@ export function composeHoboMcp(options: {
 	/** The owner is not at this machine (a remote dev box). */
 	readonly remote: boolean;
 	readonly ephemeralOwner?: boolean;
-	readonly bitwardenRelay?: ReturnType<typeof createBitwardenRelayHost>;
+	readonly bitwardenRelay?: ReturnType<typeof createBitwardenRelayHost> & {
+		readonly productionOrigin?: string;
+	};
 	/** The device grant's clock (evals pass a virtual one). */
 	readonly clock?: DeviceClock;
 	readonly retrySleep?: (ms: number) => Promise<void>;
@@ -837,11 +843,16 @@ export function composeHoboMcp(options: {
 					resource,
 					values.BITWARDEN_DEVICE_ID,
 					pairedVaults.has(vaultForProject("ci", project)),
+					...(projection?.productionOrigin
+						? [projection.productionOrigin]
+						: []),
 				]),
 			)
 			.digest("hex");
 	};
 	const sessions = createOwnerStoreSessions({
+		reuseCdStore: (cwd): Promise<OwnerSessionState | undefined> =>
+			reuse(cwd, "cd"),
 		...(projection
 			? {
 					pinBitwardenDeployment: async (target, id, phase, read) =>
@@ -857,6 +868,9 @@ export function composeHoboMcp(options: {
 					bitwardenBinding: {
 						cwd: options.projectDir,
 						binding: projection.binding,
+						...(projection.productionOrigin
+							? { productionOrigin: projection.productionOrigin }
+							: undefined),
 					},
 				}
 			: undefined),
@@ -897,6 +911,10 @@ export function composeHoboMcp(options: {
 	});
 	const establishSession = sessions.establish.bind(sessions);
 	sessions.establish = async (cwd, family) => {
+		if ((family ?? "cd") === "cd") {
+			const shared = await reuse(cwd, "cd");
+			if (shared) return shared;
+		}
 		const state = await establishSession(cwd, family);
 		if (
 			state.status === "established" &&
@@ -945,8 +963,12 @@ export function composeHoboMcp(options: {
 		const revision = source.locatorRevision();
 		const before = target.locatorRevision();
 		const previous = await target.read();
-		if (Object.keys(previous).some(isOwnerStoreSetting)) return;
 		const selected = await source.read();
+		if (
+			Object.keys(previous).some(isOwnerStoreSetting) &&
+			(family !== "cd" || !sameOwnerSettings(previous, selected))
+		)
+			return;
 		const check = () => {
 			if (
 				source.locatorRevision() !== revision ||
@@ -1149,7 +1171,7 @@ export function composeHoboMcp(options: {
 				throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
 			saveDeviceStore(project, current, vaultForProject("ci", project));
 		},
-		async resumePairedStore() {
+		async resumePairedStore(signal?: AbortSignal) {
 			if (!options.remote || (!options.ephemeralOwner && !projection))
 				throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
 			const cwd = options.projectDir;
@@ -1160,40 +1182,55 @@ export function composeHoboMcp(options: {
 			const key = scopeForProject("ci", project);
 			const settings = storeSettingsFor("ci", cwd, project);
 			settings.assertCurrent();
-			const revision = projection ? settings.selectionRevision() : undefined;
+			const revision = settings.selectionRevision();
+			const canRestore = () => {
+				settings.assertCurrent();
+				return (
+					!sessionChoices.has(key) &&
+					!sessionSettings.has(key) &&
+					!settings.hasPendingWrites() &&
+					!familyVaults.get(key)?.names().length &&
+					revision === settings.selectionRevision()
+				);
+			};
 			const configured = projection
 				? await fileSettingsStore(secretStoreLocatorPath(project)).read()
 				: {};
-			settings.assertCurrent();
-			if (
-				(projection && settings.selectionRevision() !== revision) ||
-				sessionChoices.has(key) ||
-				sessionSettings.has(key) ||
-				settings.hasPendingWrites()
-			)
-				return false;
-			if (projection && familyVaults.get(key)?.names().length) return false;
-			const vault = projection
-				? scopeRunVault(createTrustedVault())
-				: vaultForProject("ci", project);
+			if (!canRestore()) return false;
+			let vault = scopeRunVault(createTrustedVault());
 			let saved: ReturnType<typeof restoreDeviceStore>;
 			try {
-				saved = restoreDeviceStore(project, vault);
-				settings.assertCurrent();
+				saved = await readOwnerSession(
+					() => {
+						if (!canRestore())
+							throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
+						try {
+							return restoreDeviceStore(project, vault);
+						} catch (error) {
+							vault.clear();
+							vault = scopeRunVault(createTrustedVault());
+							throw error;
+						}
+					},
+					signal
+						? AbortSignal.any([signal, settings.selectionSignal])
+						: settings.selectionSignal,
+				);
+				if (!canRestore())
+					throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
 				if (!saved) return false;
-				if (projection) {
-					if (
-						saved.HOBO_SECRET_STORE !== "bitwarden" ||
+				if (
+					projection &&
+					(saved.HOBO_SECRET_STORE !== "bitwarden" ||
 						(Object.keys(configured).some(isOwnerStoreSetting) &&
-							!sameOwnerSettings(configured, saved))
-					)
-						return false;
-					familyVaults.get(key)?.clear();
-					familyVaults.set(key, vault);
-					pairedVaults.add(vault);
-				}
+							!sameOwnerSettings(configured, saved)))
+				)
+					return false;
+				familyVaults.get(key)?.clear();
+				familyVaults.set(key, vault);
+				if (projection) pairedVaults.add(vault);
 			} finally {
-				if (projection && familyVaults.get(key) !== vault) vault.clear();
+				if (familyVaults.get(key) !== vault) vault.clear();
 			}
 			sessionSettings.set(key, saved);
 			selectionRequiredScopes.delete(key);

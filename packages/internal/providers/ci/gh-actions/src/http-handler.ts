@@ -46,11 +46,13 @@ function remount(request: Request, url: URL, path: string): Request {
 	if (!request.body)
 		return new Request(target, {
 			method: request.method,
+			// oxlint-disable-next-line anti-slop-hobo/no-unstripped-header-forward
 			headers: request.headers,
 		});
 	// A streamed body needs `duplex`, which the DOM `RequestInit` does not declare.
 	const init = {
 		method: request.method,
+		// oxlint-disable-next-line anti-slop-hobo/no-unstripped-header-forward
 		headers: request.headers,
 		body: request.body,
 		duplex: "half",

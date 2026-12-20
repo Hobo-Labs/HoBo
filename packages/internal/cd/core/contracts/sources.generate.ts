@@ -4,10 +4,10 @@
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { gitFixture } from "../test/sources/git-fixtures.js";
-import { OCI_FIXTURES } from "../test/sources/oci-fixtures.js";
-import { PACKAGE_FIXTURES } from "../test/sources/package-fixtures.js";
-import type { Exchange } from "../test/sources/support.js";
+import { gitFixture } from "../src/testing/sources/git-fixtures.js";
+import { OCI_FIXTURES } from "../src/testing/sources/oci-fixtures.js";
+import { PACKAGE_FIXTURES } from "../src/testing/sources/package-fixtures.js";
+import type { Exchange } from "../src/testing/sources/support.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -124,7 +124,7 @@ write(
 	pact(
 		"HoboCdOciSubscriptionDriver",
 		"OciDistributionRegistry",
-		"Hand-authored OCI distribution-spec v1.1 exchanges (tags list with Link pagination, WWW-Authenticate bearer token, HEAD manifest digest, manifest by digest, referrers API with tag-schema fallback, blob). Generated from test/sources/oci-fixtures.ts and verified by contracts/sources.consumer.test.ts.",
+		"Hand-authored OCI distribution-spec v1.1 exchanges (tags list with Link pagination, WWW-Authenticate bearer token, HEAD manifest digest, manifest by digest, referrers API with tag-schema fallback, blob). Generated from src/testing/sources/oci-fixtures.ts and verified by contracts/sources.consumer.test.ts.",
 		OCI_FIXTURES.map((item) =>
 			interaction(item, describeExchange(item), (url) =>
 				url.includes("/blobs/"),
@@ -177,7 +177,7 @@ write(
 	pact(
 		"HoboCdPackageRegistryDriver",
 		"PackageRegistries",
-		"Hand-authored registry metadata exchanges per ecosystem (npm packument, PyPI JSON API, crates.io sparse index, RubyGems versions API, NuGet flat container, Maven maven-metadata.xml and .sha256 sidecar) plus package downloads hashed when no sha256 is published. Generated from test/sources/package-fixtures.ts and verified by contracts/sources.consumer.test.ts.",
+		"Hand-authored registry metadata exchanges per ecosystem (npm packument, PyPI JSON API, crates.io sparse index, RubyGems versions API, NuGet flat container, Maven maven-metadata.xml and .sha256 sidecar) plus package downloads hashed when no sha256 is published. Generated from src/testing/sources/package-fixtures.ts and verified by contracts/sources.consumer.test.ts.",
 		PACKAGE_FIXTURES.map((item) =>
 			interaction(item, describeExchange(item), (url) =>
 				/\.(tgz|nupkg|jar)$/.test(url),

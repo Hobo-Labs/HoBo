@@ -161,6 +161,7 @@
 		"@alchemy.run/rivet": "2.0.0-beta.88",
 		"@effect/platform-node": "4.2.1",
 		"@hobo/identity-core": "workspace:*",
+		"@hobo/model-check": "workspace:*",
 		"@hobo/packs-better-auth": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",

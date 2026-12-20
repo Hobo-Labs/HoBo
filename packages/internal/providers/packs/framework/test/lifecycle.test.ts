@@ -63,6 +63,95 @@ describe("pack versions order by SemVer precedence", () => {
 	});
 });
 
+describe("major identifiers beyond the safe integer range", () => {
+	const even = "9007199254740992.0.0";
+	const odd = "9007199254740993.0.0";
+	const accepted = 2 ** 53;
+
+	it("holds across distinct majors that round to the same number", () => {
+		const verdict = planPackUpgrade(
+			inputs({ installed: candidate(even), available: [candidate(odd)] }),
+		);
+		expect(verdict.action).toBe("hold");
+		expect(verdict.target).toBeUndefined();
+		expect(verdict.reasons).toEqual(["major-boundary"]);
+		expect(verdict.availableMajors).toEqual([]);
+	});
+
+	it("does not accept a neighboring major in place of the requested one", () => {
+		const verdict = planPackUpgrade(
+			inputs({ available: [candidate(odd)], acceptMajor: accepted }),
+		);
+		expect(verdict.action).toBe("hold");
+		expect(verdict.target).toBeUndefined();
+		expect(verdict.reasons).toEqual(["major-boundary"]);
+		expect(latestSatisfying([v(odd)], accepted)).toBeUndefined();
+	});
+
+	it("lists and accepts only exactly representable majors", () => {
+		const versions = [
+			odd,
+			"9007199254740994.0.0",
+			even,
+			"9007199254740992.1.0",
+		];
+		const verdict = planPackUpgrade(
+			inputs({
+				available: versions.map((version) => candidate(version)),
+				acceptMajor: accepted,
+			}),
+		);
+		expect(verdict.availableMajors).toEqual([accepted, accepted + 2]);
+		expect(verdict.reasons).toEqual(["major-accepted"]);
+		expect(verdict.target?.packVersion).toBe("9007199254740992.1.0");
+		expect(latestSatisfying(versions.map(v), accepted)).toBe(
+			"9007199254740992.1.0",
+		);
+	});
+
+	it("can upgrade within an installed major that has no numeric representation", () => {
+		const verdict = planPackUpgrade(
+			inputs({
+				installed: candidate(odd),
+				available: [
+					candidate("9007199254740993.1.0"),
+					candidate("9007199254740994.0.0"),
+				],
+			}),
+		);
+		expect(verdict.target?.packVersion).toBe("9007199254740993.1.0");
+		expect(verdict.reasons).toEqual(["major-boundary", "newer-in-major"]);
+	});
+
+	it("matches a numeric major by its exact value even if its shortest decimal string differs", () => {
+		const value = 2 ** 60;
+		const exact = v("1152921504606846976.0.0");
+		const rounded = v("1152921504606847000.0.0");
+		expect(latestSatisfying([exact, rounded], value)).toBe(exact);
+	});
+
+	it("reports a boundary without returning infinity for a very long major", () => {
+		const version = `${"9".repeat(310)}.0.0`;
+		const verdict = planPackUpgrade(
+			inputs({ available: [candidate(version)] }),
+		);
+		expect(verdict.action).toBe("hold");
+		expect(verdict.reasons).toEqual(["major-boundary"]);
+		expect(verdict.availableMajors).toEqual([]);
+	});
+
+	it("ignores fractional and non-finite requests", () => {
+		for (const major of [1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+			expect(latestSatisfying([v(even)], major)).toBeUndefined();
+			expect(
+				planPackUpgrade(
+					inputs({ available: [candidate(even)], acceptMajor: major }),
+				).action,
+			).toBe("hold");
+		}
+	});
+});
+
 describe("latestSatisfying", () => {
 	it("picks the highest version inside the same major", () => {
 		const found = latestSatisfying(

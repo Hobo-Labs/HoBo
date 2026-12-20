@@ -405,7 +405,9 @@ parameter named `__proto__` stays data.
 `deployment.Requested` · `match.Decided` · `deployment.Planned` ·
 `deployment.PlanRejected` · `provider.Registered` (per-resource subjects like
 `match.Decided:<resource>` are carried in the fact body, since the core envelope
-type pattern forbids a colon in the type string).
+type pattern forbids a colon in the type string). The package entry exports
+`MatchDecidedSchema`, the generated protobuf descriptor of the `match.Decided`
+body, for consumers that encode or decode it.
 
 ## Gates
 
@@ -481,6 +483,9 @@ Use `deliver(service, activate)` to write the service's activation request in th
 This in-process controller reuses the CUE owner-name rule from the release plan. Configuration history and pending work are adapter-local SQLite state. `test/release-settings.test.ts` checks activation, stale review, scoped inheritance, rotation, undo and canary redaction. `node model/check-settings-approval.mts` checks revision exclusion, scope isolation and override precedence against four mutants. Digest collision resistance and the authority's metadata are assumptions.
 
 The release consumer test exercises the complete in-process flow from a reviewed settings change to dispatch, a worker commit, web read, retry and stop. It verifies one route, a revoked reader, retained records and no pending jobs.
+
+The model checks under `model/` import their runner from `@hobo/model-check`
+by package name, not from the repository's `scripts/` through `../`.
 
 ## Ordering
 

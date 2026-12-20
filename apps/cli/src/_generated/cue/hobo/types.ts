@@ -46,6 +46,7 @@ CdNpmInput?: CdNpmInput
 CdOciInput?: CdOciInput
 CdSignedInput?: CdSignedInput
 CdInputCandidate?: CdInputCandidate
+CdStagedVercelInput?: CdStagedVercelInput
 CdProductionInputs?: CdProductionInputs
 CdGitInput?: CdGitInput
 CdGithubInput?: CdGithubInput
@@ -205,9 +206,17 @@ releaseJson: string
 runId: CdInputPath
 source: CdTopologyName
 }
+export interface CdStagedVercelInput {
+credentialRef: string
+domain: string
+kind: "vercel"
+previousDeploymentId: ("none" | string)
+releaseJson: string
+source: CdTopologyName
+}
 export interface CdProductionInputs {
 builderId: string
-candidates: CdInputCandidate[]
+candidates: (CdInputCandidate | CdStagedVercelInput)[]
 copyAllowed: true
 maxAgeMs: number
 mode: "mirror"

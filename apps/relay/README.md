@@ -30,6 +30,10 @@ dependency graph, input hashes, strict environment filtering, outputs and cache.
 A dependency tagged `!ci` still runs when a selected check requires it. Package
 labels alone do not opt tasks into CI.
 
+The `turbo-ci` tests unset every inherited `TURBO_*` and local-repository
+variable through `environmentOverlay()` from `@hobo/core/scoped-overlay`, so a
+developer's Turbo settings cannot change their results.
+
 From this repository's root:
 
 ```sh
@@ -221,7 +225,10 @@ own connection variables, and the config service holds the relay's secrets.
 
 Like the Bindle, the Yard is a declaration, not deployed code: nothing in `api/`
 or `src/` imports it, and the build leaves `deploy/` out.
-`test/relay-yard.test.ts` ties it to `vercel.json` and to the Bindle. Product ids
+`test/relay-yard.test.ts` ties it to `vercel.json` and to the Bindle. The
+existing connections the Yard binds (`deploy/connections.ts`) are the
+`@hobo/relay/deploy/connections` entry, exported as source like the Yard, so a
+Yard that hosts the relay elsewhere imports them by name. Product ids
 other than `vercel.project/v1` are this Yard's; no provider package resolves
 them yet.
 
@@ -990,7 +997,10 @@ table is in [`@hobo/ci-gh-actions`](../../packages/internal/providers/ci/gh-acti
   `HOBO_CI_INVITATION_EXPIRES_AT`) once (a consumed marker in the cache until
   it expires) and sets a ten-minute `__Host-hobo_ci_bootstrap` cookie that
   stands for `HOBO_CI_ONBOARDING_CONTROL_TOKEN` on the same-origin owner
-  routes and the OAuth start. Every other `/ci/app-bootstrap/` route answers
+  routes and the OAuth start. The owner-control rewrite (`src/owner-control.ts`) keeps the
+  request's other headers when it adds that bearer, `X-Forwarded-Proto`
+  included, because the same relay handles the rewritten request and its
+  `trustProxy` check reads it. Every other `/ci/app-bootstrap/` route answers
   410: `hobo ci` creates the App. `hobo ci` rotates the invitation after use.
 - **Sandbox meters.** The proxy VM counts what it reserved and the quota calls
   it made, and answers `GET /internal/meter` to the lease's derived token.
@@ -1463,3 +1473,6 @@ transport). The relay ignores the retired config-store keys
 each run its route as a routing slip at `refs/hobo/routing-slip`, which the route job reads with its
 own `GITHUB_TOKEN`; nothing on this relay is asked. Operating the fleet itself is covered by the
 [fleet runbooks](../../docs/runbooks/fleet/index.md).
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

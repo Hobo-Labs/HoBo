@@ -27,7 +27,7 @@ import {
 	railReader,
 	signal,
 	TENANT,
-} from "./support.js";
+} from "../../src/testing/sources/support.js";
 
 const railSub = create(SubscriptionRecordSchema, {
 	name: "rail",

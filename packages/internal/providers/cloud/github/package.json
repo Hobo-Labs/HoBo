@@ -18,6 +18,10 @@
 		"./alchemy": {
 			"types": "./dist/alchemy.d.ts",
 			"default": "./dist/alchemy.js"
+		},
+		"./testing": {
+			"types": "./dist/testing.d.ts",
+			"default": "./dist/testing.js"
 		}
 	},
 	"scripts": {

@@ -9,6 +9,13 @@ import {
 	type IacFinancialServicesOptions,
 } from "@hobo/economics-broker";
 import { rankIacTargets } from "@hobo/economics-dispatcher";
+import {
+	makeScenario,
+	perUnitCharge,
+	rehashScenario,
+	usage,
+	workload,
+} from "@hobo/economics-pricing/testing";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	createAlchemyIacProvider,
@@ -18,13 +25,6 @@ import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
-import {
-	makeScenario,
-	perUnitCharge,
-	rehashScenario,
-	usage,
-	workload,
-} from "../../../../economics/pricing/test/fixtures.js";
 import { describeRivetPrimitiveSupport } from "../src/rivet.js";
 import { createRivetBindleBucketMappers } from "../src/rivet-bindle-bucket-mapper.js";
 import {

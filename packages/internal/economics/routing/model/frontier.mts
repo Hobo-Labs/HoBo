@@ -1,9 +1,11 @@
 import { deepStrictEqual, ok } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
-import { verifyInstructions } from "./instructions.mts";
+import { semantics, verifyInstructions } from "./instructions.mts";
 import { verifyRouteTraversal } from "./route-traversal.mts";
 import { bind, parse, read } from "./syntax.mts";
+
+const compiledSolverSource = read("../dist/solver.js");
 
 let verified: string | undefined;
 let gate: string | undefined;
@@ -14,8 +16,7 @@ export function staleGate() {
 }
 export function verifyFrontier() {
 	if (verified) return verified;
-	verifyRouteTraversal();
-	const file = parse(read("../dist/solver.js"));
+	const file = parse(compiledSolverSource);
 	const holes = new Map<string, ts.Node>();
 	const grammar =
 		parse(`function covers(x,y){return dominates(...x.values,...y.values);}
@@ -222,6 +223,7 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 			}),
 		),
 	);
+	verifyRouteTraversal(sparse);
 	function checkSparse(input: string) {
 		return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
 			input,
@@ -356,7 +358,72 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 	console.log(
 		"Emitted rejection guards preserve first occurrence and ordered diagnostics",
 	);
-
+	const counts = rejection.split("(push)")[0] + read("RejectionCount.smt2");
+	deepStrictEqual(run(counts), "unsat\nunsat\nunsat\nsat\nsat\nsat\nsat");
+	for (const [from, to, index] of [
+		["(< label n)", "(<= label n)", 0],
+		["(reported cut)", "(reported label)", 1],
+		["(select next cut)", "(select first cut)", 1],
+		["(store first label cursor)", "(store first probe cursor)", 1],
+		["(+ before (bit append))", "(+ before (bit failed))", 2],
+		["(+ before (bit append))", "before", 2],
+	] as const)
+		deepStrictEqual(
+			run(counts.replace(from, to)).split("\n")[index],
+			"sat",
+			from,
+		);
+	console.log(
+		"Reported check count equals diagnostic tape length at every scan step",
+	);
+	const diagnostic =
+		rejection.split("(push)")[0]?.replace("QF_AUFLIA", "QF_AUFNIA") +
+		read("RejectionWitness.smt2").replace("@times", semantics.times);
+	deepStrictEqual(
+		run(diagnostic),
+		"unsat\nunsat\nunsat\nsat\nsat\nsat\nsat\nsat",
+	);
+	for (const [from, to, index] of [
+		["(evidence 1 false", "(evidence 0 false", 0],
+		["(* a b)", "(+ a b)", 1],
+		["(or seen failed)", "(or seen append)", 1],
+		["(or seen failed)", "failed", 1],
+		["(ite seen witness label)", "label", 1],
+		["(ite seen witness label)", "witness", 1],
+		["(select terms label)", "(select terms probe)", 1],
+		["(distinct term 0)", "(= term 0)", 1],
+		["(distinct product 0)", "(= product 0)", 2],
+	] as const)
+		deepStrictEqual(
+			run(diagnostic.replace(from, to)).split("\n")[index],
+			"sat",
+			from,
+		);
+	console.log(
+		"Every invalid candidate has a reported failing check, including repeats",
+	);
+	const positions = rejection.split("(push)")[0] + read("RejectionIndex.smt2");
+	deepStrictEqual(run(positions), "unsat\nunsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(store slot n label)", "(store slot n probe)"],
+		["(store rank label n)", "(store rank label (+ n 1))"],
+		[
+			"(store receipt n (select rules label))",
+			"(store receipt n (select rules probe))",
+		],
+		["(store receipt n", "(store receipt 0"],
+		["(ite append (+ n 1) n)", "(ite failed (+ n 1) n)"],
+		["(store first label cursor)", "(store first label 0)"],
+		["(and failed (not (reported label)))", "failed"],
+	] as const)
+		deepStrictEqual(
+			run(positions.replace(from, to)).split("\n")[1],
+			"sat",
+			from,
+		);
+	console.log(
+		"Reported slots and diagnostic receipt positions are inverse in first-failure order",
+	);
 	const pareto =
 		prefix +
 		read("Witness.smt2").split("(push)")[0] +
@@ -470,17 +537,99 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 	console.log(
 		"The first dense blocker or exhaustion supplies the sparse frontier scan invariant",
 	);
+
+	const calculatorWinner = read(
+		"../../calculator/model/ConfigurationWinner.smt2",
+	);
+	const bestAt = calculatorWinner.slice(
+		calculatorWinner.indexOf("(define-fun bestAt"),
+		calculatorWinner.indexOf("(define-fun publish"),
+	);
+	ok(bestAt.startsWith("(define-fun bestAt ((n Int)"));
+	const routingPrefix = pareto.split("(check-sat)")[0];
+	ok(routingPrefix);
+	ok(routingPrefix.includes("(minimumAt visits found bestRank rank)"));
+	const predicates = routingPrefix.split(/\n(?=\()/);
+	const second = [
+		"feasible",
+		"member",
+		"soundAt",
+		"represented",
+		"incomparable",
+		"minimumAt",
+	]
+		.map((name) => {
+			const matches = predicates.filter((form) =>
+				form.startsWith(`(define-fun ${name} `),
+			);
+			deepStrictEqual(matches.length, 1, name);
+			return matches[0];
+		})
+		.join("\n")
+		.replaceAll(/\bvalid\b/g, "surviving")
+		.replaceAll(/\bfrontier\b/g, "remainingFrontier")
+		.replaceAll(/\bfeasible\b/g, "afterFeasible")
+		.replaceAll(/\bmember\b/g, "afterMember")
+		.replace("soundAt", "afterSound")
+		.replace("represented", "afterRepresented")
+		.replace("incomparable", "afterIncomparable")
+		.replace("minimumAt", "afterMinimum");
+	const ties =
+		routingPrefix + read("SurvivingWinner.smt2").replace("@predicates", second);
+	deepStrictEqual(run(ties), "unsat\nsat\nsat\nsat\nsat");
+	for (const premise of [
+		"(afterFeasible bestRank visits)",
+		"(afterRepresented bestRank visits representativeAfter)",
+		"(afterSound representativeAfter visits)",
+		"(afterMinimum visits afterFound rank bestRank)",
+		"(=> (afterFeasible rank visits) (feasible rank visits))",
+		"(=> (afterFeasible representativeAfter visits) (feasible representativeAfter visits))",
+		"(represented representativeAfter visits j)",
+		"(incomparable j bestRank)",
+		"(=> (afterFeasible witness visits) (afterRepresented witness visits i))",
+		"(afterIncomparable i rank)",
+		"(minimumAt visits found bestRank rank)",
+	]) {
+		const mutation = ties.replace(`(assert ${premise})`, "(assert true)");
+		ok(mutation !== ties, premise);
+		deepStrictEqual(run(mutation).split("\n")[0], "sat", premise);
+	}
+	console.log(
+		"A surviving minimum changes rank only when an earlier tied plan loses a strict dominator",
+	);
+	const agreement =
+		routingPrefix +
+		read("WinnerAgreement.smt2").replace(
+			"@bestAt",
+			bestAt.replace("bestAt (", "bestAt ((rival Int)"),
+		);
+	deepStrictEqual(run(agreement), "unsat" + "\nsat".repeat(6));
+	for (const [from, to] of [
+		["(<= rank rival)", "true"],
+		["(= data (payload rank))", "true"],
+		["(= amount (price rank))", "true"],
+		["(represented rank visits witness)", "true"],
+		["(soundAt bestRank visits)", "true"],
+		["(minimumAt visits found bestRank witness)", "true"],
+		["(minimumAt visits found bestRank rank)", "true"],
+		["(and hasMinimum (= visits exact))", "hasMinimum"],
+		["(value (pointAt r))", "0"],
+	] as const) {
+		ok(agreement.includes(from), from);
+		deepStrictEqual(
+			run(agreement.replace(from, to)).split("\n")[0],
+			"sat",
+			from,
+		);
+	}
+	console.log(
+		"Calculator and frontier minima agree in value and differ in rank exactly when the first minimum is dominated",
+	);
 	verified = solverContext;
 	return verified;
 }
 function verifyRejectionRank(run: (body: string) => string) {
-	const certificate = ts.createSourceFile(
-		"certify.mts",
-		read("certify.mts"),
-		ts.ScriptTarget.ES2022,
-		true,
-		ts.ScriptKind.TS,
-	);
+	const certificate = parse(read("certify.mts"));
 	const positions = new Map<string, string>([
 		["row.cursor", "row.cursor = BigInt(visit) * width + i"],
 		[
@@ -539,10 +688,7 @@ function verifyRejectionRank(run: (body: string) => string) {
 			node.parent.parent.parent.parent.expression.getText() === "!report.plan"
 		) {
 			ok(!width);
-			deepStrictEqual(
-				node.initializer?.getText(),
-				"BigInt(model.checks.length)",
-			);
+			deepStrictEqual(node.initializer?.getText(), "model.checks.length");
 			width = true;
 		}
 		if (

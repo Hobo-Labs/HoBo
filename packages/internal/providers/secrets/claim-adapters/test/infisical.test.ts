@@ -14,14 +14,14 @@ import {
 	verifySelfHostedInfisicalClaim,
 } from "../src/index.js";
 import {
+	type StubInfisical,
+	startStubInfisical,
+} from "../src/testing/stub-infisical.js";
+import {
 	RELAY_DEPLOY_SUBJECT,
 	RELAY_GITHUB_SUBJECT,
 } from "./support/github-subject.js";
 import { ownedCustody } from "./support/owned-custody.js";
-import {
-	type StubInfisical,
-	startStubInfisical,
-} from "./support/stub-infisical.js";
 
 // A real AES-GCM cipher, so a sealed value is not readable in storage.
 function testCipher(): ActionCipher {

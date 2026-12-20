@@ -1,9 +1,11 @@
-import { deepStrictEqual, ok } from "node:assert/strict";
+import { deepStrictEqual, ok, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { admissionProof } from "./eligibility.mts";
 import { semantics } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
+
+const compiledCompileSource = read("../dist/compile.js");
 
 let verified:
 	| (() => {
@@ -17,7 +19,7 @@ export function verifyCompiler() {
 	const holes = new Map<string, ts.Node>();
 	bind(
 		parse(`import { compareInstants, instant } from "@hobo/core/order";
-import { parseNetwork } from "./_generated/cue/data_models/parse.js";
+import { parseNetwork } from "./manifest.js";
 import { Program } from "./program.js";
 import { mayPromote } from "./recovery.js";
 import { Tape } from "./tape.js";
@@ -180,95 +182,126 @@ const latency = $latency;
     };
 }
 `),
-		parse(read("../dist/compile.js")),
+		parse(compiledCompileSource),
 		holes,
 	);
-	const names = new Map(
+	const registers = new Map(
+		Object.entries({
+			initial: "initial",
+			pick: "pick",
+			served: "served",
+			"s.served": "served",
+			moved: "moved",
+			selected: "chosen",
+			"a.selected": "chosen",
+			"reserve.get(r.id) ?? lit(0)": "reserved",
+			"load.get(r.id) ?? lit(0)": "load",
+			recovery: "recovery",
+			units: "load",
+			pathDelay: "pathDelay",
+			latency: "latency",
+			delay: "delay",
+			"s.cash": "cash",
+			fixed: "fixed",
+			cost: "bill",
+			"s.weight": "weight",
+			risk: "risk",
+			v: "peak",
+			"s.delay": "delay",
+		}),
+	);
+	const times = new Map(
 		Object.entries({
 			"r.observedAt": "observed",
 			"n.now": "now",
 			"n.maxAge": "age",
-			initial: "initial",
-			pick: "pick",
+		}),
+	);
+	const literals = new Map(
+		Object.entries({
 			"d.paths.findIndex((x) => x.id === d.incumbent)": "incumbent",
-			served: "served",
-			"s.served": "served",
-			moved: "moved",
 			"d.movementMicros ?? 0": "fee",
 			i: "position",
-			selected: "chosen",
-			"a.selected": "chosen",
 			eligible: "eligible",
-			"reserve.get(r.id) ?? lit(0)": "reserved",
-			"load.get(r.id) ?? lit(0)": "load",
 			"d.units": "amount",
-			recovery: "recovery",
 			"n.rtoMs": "rto",
-			units: "load",
 			"r.capacity": "capacity",
 			"event.capacityBps ?? 10000": "derating",
 			"r.unitMicros": "rate",
 			"r.latencyMs": "baseDelay",
 			"r.queueMsPerUnit ?? 0": "queue",
-			pathDelay: "pathDelay",
 			"event.latencyBps ?? 10000": "slowdown",
-			latency: "latency",
 			"a.deadline": "deadline",
-			delay: "delay",
 			"r.fixedMicros": "rent",
-			"s.cash": "cash",
-			fixed: "fixed",
-			cost: "bill",
 			"n.budgetMicros": "budget",
-			"s.weight": "weight",
-			risk: "risk",
 			"n.availabilityBps": "availability",
-			v: "peak",
-			"s.delay": "delay",
 		}),
 	);
-	const binary = new Map([
-		["||", "or"],
-		["-", "-"],
-		[">", ">"],
-	]);
 	const ops = new Map(Object.entries(semantics));
-	function emit(n: ts.Node): string {
+	function immediate(n: ts.Node): string {
 		const key = n.getText();
-		const name = names.get(key);
+		const name = literals.get(key);
 		if (name) return name;
-		if (ts.isNumericLiteral(n) && /^[0-9]+$/.test(key)) return key;
-		if (ts.isBinaryExpression(n)) {
-			const op = binary.get(n.operatorToken.getText());
-			ok(op, key);
-			return `(${op} ${emit(n.left)} ${emit(n.right)})`;
+		if (ts.isNumericLiteral(n)) {
+			ok(
+				/^(0|[1-9][0-9]*)$/.test(key) && Number.isSafeInteger(Number(key)),
+				key,
+			);
+			return key;
+		}
+		ok(ts.isBinaryExpression(n) && key === "10000 - n.availabilityBps", key);
+		return `(- ${immediate(n.left)} ${immediate(n.right)})`;
+	}
+	function emit(n: ts.Node, used = new Set<string>()): string {
+		const key = n.getText();
+		const name = registers.get(key);
+		if (name) {
+			used.add(key);
+			return name;
 		}
 		ok(ts.isCallExpression(n), key);
 		const [a, b] = n.arguments;
 		ok(a);
 		const op = n.expression.getText();
-		if (op === "instant") {
-			deepStrictEqual(n.arguments.length, 1);
-			return emit(a);
-		}
-		if (op === "compareInstants") {
-			const [left, right] = n.arguments.map(emit);
-			deepStrictEqual(n.arguments.length, 2);
-			return `(ite (< ${left} ${right}) (- 1) (ite (> ${left} ${right}) 1 0))`;
-		}
 		if (op === "lit" || op === "p.not" || op === "p.all") {
 			deepStrictEqual(n.arguments.length, 1);
-			if (op === "lit") return emit(a);
-			if (op === "p.not") return `(ite (= ${emit(a)} 0) 1 0)`;
+			if (op === "lit") return immediate(a);
+			if (op === "p.not") return `(ite (= ${emit(a, used)} 0) 1 0)`;
 			ok(ts.isArrayLiteralExpression(a));
-			return `(* 1 ${a.elements.map(emit).join(" ")})`;
+			return `(* 1 ${a.elements.map((element) => emit(element, used)).join(" ")})`;
 		}
 		ok(b && n.arguments.length === 2 && op.startsWith("p."));
 		const meaning = ops.get(op.slice(2));
 		ok(meaning, key);
-		return `(let ((a ${emit(a)})(b ${emit(b)})) ${meaning})`;
+		return `(let ((a ${emit(a, used)})(b ${emit(b, used)})) ${meaning})`;
 	}
 
+	function clock(node: ts.Node): string {
+		const name = times.get(node.getText());
+		if (name) return name;
+		if (ts.isNumericLiteral(node) && node.getText() === "0") return "0";
+		if (ts.isCallExpression(node)) {
+			const op = node.expression.getText();
+			if (op === "instant") {
+				deepStrictEqual(node.arguments.length, 1);
+				const [value] = node.arguments;
+				ok(value);
+				return clock(value);
+			}
+			ok(op === "compareInstants", node.getText());
+			deepStrictEqual(node.arguments.length, 2);
+			const [left, right] = node.arguments.map(clock);
+			return `(ite (< ${left} ${right}) (- 1) (ite (> ${left} ${right}) 1 0))`;
+		}
+		ok(ts.isBinaryExpression(node), node.getText());
+		const op = new Map([
+			["||", "or"],
+			["-", "-"],
+			[">", ">"],
+		]).get(node.operatorToken.getText());
+		ok(op, node.getText());
+		return `(${op} ${clock(node.left)} ${clock(node.right)})`;
+	}
 	const obligations = {
 		stale: "(not (and (<= observed now) (<= now (+ observed age))))",
 		change: "(ite (= pick initial) 0 1)",
@@ -293,8 +326,62 @@ const latency = $latency;
 		peak: "(ite (>= peak delay) peak delay)",
 		expected: "(+ (* fixed weight) (* weight cash))",
 	};
+	const held = "reserve.get(r.id) ?? lit(0)";
+	const loaded = "load.get(r.id) ?? lit(0)";
+	const sources = new Map<string, readonly string[]>(
+		Object.entries({
+			change: ["initial", "pick"],
+			switch: ["pick"],
+			move: ["served", "moved"],
+			select: ["served", "pick"],
+			admission: ["selected"],
+			reserve: [held, "selected"],
+			load: [loaded, "selected"],
+			recover: ["selected", "recovery"],
+			capacity: ["units"],
+			charge: ["units"],
+			hop: [loaded],
+			latency: ["pathDelay", "a.selected"],
+			deadline: ["latency"],
+			maximum: ["delay", "latency"],
+			fixed: [held],
+			scenario: ["s.cash", "fixed"],
+			budget: ["cost"],
+			risk: ["s.weight", "s.served"],
+			availability: ["risk"],
+			peak: ["v", "s.delay"],
+			expected: ["s.weight", "s.cash", "fixed"],
+		} satisfies Record<Exclude<keyof typeof obligations, "stale">, string[]>),
+	);
+	function scoped(id: string, node: ts.Node) {
+		const allowed = sources.get(id);
+		ok(allowed, id);
+		const used = new Set<string>();
+		const term = emit(node, used);
+		deepStrictEqual(used, new Set(allowed), id);
+		return term;
+	}
+	for (const [site, source] of [
+		["risk", "p.times(s.weight,p.not(served))"],
+		["latency", "p.all([pathDelay, selected, lit(event.latencyBps ?? 10000)])"],
+		["charge", "p.times(load.get(r.id) ?? lit(0),lit(r.unitMicros))"],
+		["peak", "p.peak(v,delay)"],
+		["maximum", "p.peak(s.delay,latency)"],
+	] as const) {
+		const statement = parse(source).statements[0];
+		ok(statement && ts.isExpressionStatement(statement));
+		const expression = statement.expression;
+		const original = holes.get("$" + site);
+		ok(original);
+		deepStrictEqual(emit(expression), emit(original), site);
+		throws(() => scoped(site, expression), { name: "AssertionError" }, site);
+	}
 	const lines = ["(set-logic ALL)"];
-	for (const x of new Set(names.values())) {
+	for (const x of new Set([
+		...registers.values(),
+		...literals.values(),
+		...times.values(),
+	])) {
 		lines.push(`(declare-const ${x} Int)(assert (>= ${x} 0))`);
 	}
 	for (const x of ["served", "moved", "chosen", "eligible", "reserved"]) {
@@ -307,7 +394,7 @@ const latency = $latency;
 		const node = holes.get(`$${id}`);
 		ok(node, id);
 		holes.delete(`$${id}`);
-		const term = emit(node);
+		const term = id === "stale" ? clock(node) : scoped(id, node);
 		terms.set(id, term);
 		lines.push(
 			`(define-fun term_${id} () ${id === "stale" ? "Bool" : "Int"} ${term})`,
@@ -402,6 +489,170 @@ const latency = $latency;
 		"Demand groups preserve projection bounds, reservation, timing, charge and validity folds",
 	);
 
+	const operands = read("Induction.smt2") + read("Operand.smt2");
+	deepStrictEqual(checkGroups(operands), "unsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(ite literalOperand n left)", "(ite literalOperand constant left)"],
+		["(select expected left)", "left"],
+		["(store actual n constant)", "(store actual n n)"],
+		["(ite literalOperand (+ n 1) n)", "n"],
+	] as const) {
+		ok(operands.includes(from), from);
+		deepStrictEqual(
+			checkGroups(operands.replace(from, to)).split("\n")[0],
+			"sat",
+			from,
+		);
+	}
+	for (const source of [
+		"lit(served)",
+		"p.times(units, r.unitMicros)",
+		"p.peak(0, selected)",
+		"lit(lit(eligible))",
+		"lit(9007199254740993)",
+		"p.plus(served, pick) - 0",
+		"p.all([served, d.units])",
+	]) {
+		const statement = parse(source).statements[0];
+		ok(statement && ts.isExpressionStatement(statement));
+		throws(
+			() => emit(statement.expression),
+			{ name: "AssertionError" },
+			source,
+		);
+	}
+	console.log(
+		"Compiler operands distinguish immediate values from earlier register addresses",
+	);
+
+	const inputWidths = read("InputWidths.smt2");
+	const boundary = inputWidths.indexOf("(push)");
+	ok(boundary > 0);
+	const demandSlots =
+		inputWidths.slice(0, boundary).replace("QF_AUFLIA", "ALL") +
+		read("DemandSlots.smt2");
+	deepStrictEqual(checkGroups(demandSlots), "unsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(assert (preserved widths count))", ""],
+		["(ite required 0 1)", "0"],
+		["(+ first demandIndex)", "first"],
+		["(select pathCounts demandIndex)", "(select pathCounts 0)"],
+		["(store widths count width)", "(store widths n width)"],
+		["(store owners count n)", "(store owners count count)"],
+		["(ite input count (- 1))", "(ite input n (- 1))"],
+		["(ite input (+ count 1) count)", "count"],
+		["(= eventIndex 0) required", "(= eventIndex 0) true"],
+		[
+			"(= start (+ (* eventIndex demands) priorOptional))",
+			"(= start (* eventIndex demands))",
+		],
+	] as const) {
+		const step = demandSlots.slice(0, demandSlots.indexOf("(check-sat)"));
+		ok(step.includes(from), from);
+		deepStrictEqual(
+			checkGroups(step.replace(from, to) + "(check-sat)"),
+			"sat",
+			from,
+		);
+	}
+	console.log(
+		"Every compiled demand uses its event-specific slot and preserves the baseline width across optional event gates",
+	);
+	const congestionTerms = (file: string) =>
+		read(file).replace(/@(\w+)/g, (_, key: string) => {
+			const term = terms.get(key);
+			ok(term, key);
+			return term;
+		});
+	const congestion = congestionTerms("Congestion.smt2");
+	const congestionCheck = (script: string) =>
+		checkGroups(
+			declarations +
+				"\n" +
+				script.replaceAll(
+					"(check-sat)",
+					"(check-sat-using (then (using-params simplify :som true) solve-eqs smt))",
+				),
+		);
+	deepStrictEqual(congestionCheck(congestion), "sat\nunsat\nsat\nsat");
+	const congestionPrefix = congestion.slice(
+		0,
+		congestion.indexOf("(push)(assert"),
+	);
+	for (const [from, to] of [
+		["(+ load extra)", "load"],
+		["(hopAt x)", "(hopAt load)"],
+		["(* visits (hopAt x))", "(hopAt x)"],
+		["(costAt total)", "(costAt load)"],
+		["(fitsAt total)", "(fitsAt load)"],
+		["(timely total)", "(timely load)"],
+	] as const) {
+		ok(congestionPrefix.includes(from), from);
+		deepStrictEqual(
+			congestionCheck(congestionPrefix.replaceAll(from, to)),
+			"sat\nsat",
+			from,
+		);
+	}
+	console.log(
+		"Shared load increases preserve exact price and latency deltas and cannot restore lost capacity or deadline feasibility",
+	);
+	const congestionEvent = congestionTerms("CongestionEvent.smt2");
+	deepStrictEqual(
+		congestionCheck(congestionEvent),
+		"sat\nunsat\nsat\nsat\nsat",
+	);
+	const eventPrefix = congestionEvent.slice(
+		0,
+		congestionEvent.indexOf("(push)(assert"),
+	);
+	for (const [from, to] of [
+		["(+ load added)", "load"],
+		["(eventAt afterCash)", "(eventAt beforeCash)"],
+		["(scoreAt afterCash)", "(scoreAt beforeCash)"],
+		["(passes bill)", "(passes oldBill)"],
+		["(= (passes bill) 1)", "(or (= weight 0) (= (passes bill) 1))"],
+		["(< (- budget oldBill) delta)", "(<= (- budget oldBill) delta)"],
+	] as const) {
+		ok(eventPrefix.includes(from), from);
+		deepStrictEqual(
+			congestionCheck(eventPrefix.replaceAll(from, to)),
+			"sat\nsat",
+			from,
+		);
+	}
+	console.log(
+		"Additional shared load changes the weighted score exactly and can exhaust the hard cap even at zero probability",
+	);
+	const prefixEnd = congestion.indexOf("(check-sat)");
+	ok(prefixEnd > 0);
+	const loadLimit =
+		congestion.slice(0, prefixEnd) + congestionTerms("LoadLimit.smt2");
+	deepStrictEqual(
+		congestionCheck(loadLimit),
+		"sat\nunsat\nunsat\nsat\nsat\nsat",
+	);
+	const limitClaim = loadLimit.slice(0, loadLimit.indexOf("(push)(assert"));
+	for (const [from, to, slot] of [
+		["(invoice x)", "(invoice load)", 1],
+		["(timely x)", "(timely load)", 1],
+		["(fitsAt x)", "(fitsAt load)", 1],
+		["(div space 10000)", "(div space 9999)", 2],
+		["(limit cashLeft rate", "(limit cashLeft 0", 2],
+		["(limit timeLeft slope", "(limit timeLeft 0", 2],
+		["(= price 0) cap", "(= price 0) 0", 2],
+		["(div slack price)", "(div (+ slack 1) price)", 2],
+	] as const) {
+		ok(limitClaim.includes(from), from);
+		deepStrictEqual(
+			congestionCheck(limitClaim.replaceAll(from, to)).split("\n")[slot],
+			"sat",
+			from,
+		);
+	}
+	console.log(
+		"The tightest remaining capacity, deadline and budget limit is the maximum feasible increase in shared load",
+	);
 	verified = () => ({ declarations, baselineGuard, terms: new Map(terms) });
 	return verified();
 }

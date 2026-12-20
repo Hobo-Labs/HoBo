@@ -16,8 +16,7 @@ import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import { AWSEnvironment } from "@alchemy.run/aws/Environment";
 import { NodeHttpClient } from "@effect/platform-node";
-import { bindle, sessionReplay } from "@hobo/bindles";
-import { compareKeyTuples, keyTuple } from "@hobo/core/order";
+import { bindle, CATALOG, sessionReplay } from "@hobo/bindles";
 import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
@@ -34,7 +33,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { describe, expect, it } from "vitest";
-import { CATALOG_ROWS } from "../../../../core/bindles/src/types.js";
 import {
 	awsViteApp,
 	awsViteBindleMappers,
@@ -42,6 +40,7 @@ import {
 	describeAwsVitePrimitiveSupport,
 } from "../src/aws-vite.js";
 import { emulatorConnection } from "./local-fixture.js";
+import { resourceKeys } from "./resource-keys.js";
 
 function fixture() {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-aws-vite-"));
@@ -121,11 +120,7 @@ describe("AWS Alchemy Vite mapping", () => {
 			);
 			expect(mapped.primary.web?.Type).toBe("Website.Server");
 			expect(Object.keys(f.stack.bindings)).toEqual(["web/Bucket"]);
-			expect(
-				mapped.resources
-					.map((r) => keyTuple(r.FQN, r.Type))
-					.sort(compareKeyTuples),
-			).toEqual([
+			expect(resourceKeys(mapped.resources)).toEqual([
 				["web/Bucket", "AWS.S3.Bucket"],
 				["web/Build", "Website.Server"],
 				["web/Distribution", "AWS.CloudFront.Distribution"],
@@ -145,7 +140,7 @@ describe("AWS Alchemy Vite mapping", () => {
 			if (!binding) throw new Error("source binding missing");
 			writeFileSync(f.file, "changed");
 			expect(binding.verify(binding.claim)).toBe(false);
-			const support = describeAwsVitePrimitiveSupport(CATALOG_ROWS, {
+			const support = describeAwsVitePrimitiveSupport(CATALOG, {
 				projectRoot: f.dir,
 				sourceFence: f.fence,
 			}).find((entry) => entry.kind === "web");

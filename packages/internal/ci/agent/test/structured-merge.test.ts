@@ -7,7 +7,7 @@ import {
 	configuredStructuredMerger,
 	createMergirafMerger,
 } from "../src/structured-merge.js";
-import { testConfig } from "./fixtures/config.js";
+import { testConfig } from "../src/testing/config.js";
 
 const SCRIPT = `#!/bin/sh
 if [ "$1" = "--version" ]; then echo "mergiraf 0.20.0"; exit 0; fi

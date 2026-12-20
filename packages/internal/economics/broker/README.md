@@ -20,7 +20,7 @@ charges before settlement. Run them with
 from the repository root. It and the durable-topic, messaging settlement and
 exhaustion, Rivet queue, KV, HTTP and namespace, Cloudflare grant and secret,
 and topic-bus model checkers run the exact-pinned tla-next through
-`scripts/lib/model-check.mts`, with no JVM; TLC 1.7.4 reported the same verdicts and
+`@hobo/model-check`, with no JVM; TLC 1.7.4 reported the same verdicts and
 state counts on every model, mutant and negative control before the switch. The runner limits each
 checker invocation to 60 seconds and 16 MiB per captured output stream. A timeout,
 resource failure or signal-terminated process fails the check. The host must
@@ -1114,6 +1114,11 @@ live in `data-models/budget.cue`. The message Pact is hand-authored offline port
 evidence, not provider-verified billing evidence. Regression tests exercise the
 real SQLite adapter, competing connections, crash/reopen, policy changes,
 protected reserves, free-allocation exhaustion and quote selection.
+The package root exports the schemas of the budget records a caller builds or
+checks (`BudgetReservationSchema`, `BudgetSettlementEvidenceSchema`,
+`BudgetFenceSettlementGuardSchema`, `EntitlementClaimSchema`,
+`IacTargetAdmissionDecisionSchema`), so other packages never import
+`src/_generated` by path.
 
 ## Budget signals and metered preflight
 
@@ -1596,6 +1601,10 @@ Placement itself consumes any `BrokerCatalog` — a structural mirror of
 `@hobo/control-plane`'s `PlannerRegistry`, so the Yard's live provider catalog plugs
 in directly.
 
+The checks that route `defineResource` declarations through the broker live in
+`@hobo/sdk` (`test/broker-pricing.test.ts`), which sits above this package; the
+broker's own tests build `BrokerCatalogDefinition` values directly.
+
 ## Command/event model
 
 The broker is an **actor**: it consumes commands (`resolve`, `scale`,
@@ -1812,3 +1821,7 @@ connections. It cannot establish correctness of provider observations.
 ## Ordering
 
 Identifiers sort by UTF-16 code units from `@hobo/core/order`, Yard candidates have a total order that ends with the Yard id, and journal reservation ledger sequences are compared as sequences, not raw numbers. Financial timestamps compare by instant across offsets and fraction precision.
+
+## Shared test fixtures
+
+The IaC admission, Postgres and unpriced-financial tests take their pricing fixtures from `@hobo/economics-pricing/testing`, a declared dependency, never through a relative path into another package, so turbo and impact selection see the edge.
