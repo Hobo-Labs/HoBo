@@ -86,14 +86,17 @@ describe("owner store session", () => {
 		const config = { HOBO_CI_PUBLIC_URL: "https://hobo-ci.vercel.app" };
 		const text = JSON.stringify(bitwarden);
 		const port = await storeHolding({
-			...config,
 			VERCEL_TOKEN: STORE_SIGN_IN,
 		});
 		let getConfig: () => Promise<Readonly<Record<string, string>>> =
 			async () => ({});
 		const sessions = createOwnerStoreSessions({
 			signIn: signedIn(ownerStoreFor({ chosen: true, id: "bitwarden", port })),
-			bitwardenBinding: { cwd: CWD, binding: bitwarden },
+			bitwardenBinding: {
+				cwd: CWD,
+				binding: bitwarden,
+				productionOrigin: config.HOBO_CI_PUBLIC_URL,
+			},
 			async pinBitwardenDeployment(_binding, _id, _phase, read) {
 				getConfig = read;
 			},
@@ -108,7 +111,16 @@ describe("owner store session", () => {
 		expect((await port.access(SECRET_STORE_BINDING_ENTRY)).status).toBe(
 			"denied",
 		);
+		expect(await entries.readBitwardenRelay?.()).toEqual(config);
+		expect((await port.access("HOBO_CI_PUBLIC_URL")).status).toBe("denied");
 		await entries.pinBitwardenDeployment?.(bitwarden, "dpl_staged", "stage");
+		expect(await getConfig()).toEqual(config);
+		await port.put("HOBO_CI_PUBLIC_URL", "https://other.example.test");
+		expect(await entries.readBitwardenRelay?.()).toEqual({
+			HOBO_CI_PUBLIC_URL: "https://other.example.test",
+		});
+		await expect(getConfig()).rejects.toThrow(OwnerCredentialUnavailable);
+		await port.put("HOBO_CI_PUBLIC_URL", config.HOBO_CI_PUBLIC_URL);
 		expect(await getConfig()).toEqual(config);
 		await port.put(
 			SECRET_STORE_BINDING_ENTRY,

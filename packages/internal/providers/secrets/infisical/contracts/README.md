@@ -19,5 +19,4 @@ interaction; only a membership list that never ends, which the documented
 
 ```sh
 pnpm --filter @hobo/secrets-infisical test:contract:consumer
-pnpm --filter @hobo/secrets-infisical test:contract:provider
 ```
