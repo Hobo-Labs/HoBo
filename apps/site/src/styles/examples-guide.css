@@ -32,11 +32,6 @@
 	margin: 0.75rem auto 0;
 	text-wrap: balance;
 }
-.guide-intro p a {
-	color: var(--ink);
-	text-decoration: underline;
-	text-underline-offset: 3px;
-}
 .guide-reference {
 	margin: 0 var(--inset) 1.5rem;
 }
@@ -703,7 +698,7 @@
 	text-decoration: underline;
 	text-underline-offset: 3px;
 }
-.guide :is(.guide-fields, .guide-more, .guide-output) a {
+.guide :is(.guide-intro, .guide-fields, .guide-more, .guide-output) a {
 	color: var(--ink);
 	text-decoration: underline;
 	text-underline-offset: 0.18em;
