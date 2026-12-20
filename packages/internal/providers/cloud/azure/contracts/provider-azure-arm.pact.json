@@ -2029,7 +2029,1572 @@
 					}
 				}
 			}
+		},
+		{
+			"description": "redis cache hobo-cache absent: create the redis cache on Basic capacity 0",
+			"request": {
+				"method": "PUT",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"location": "eastus",
+					"properties": {
+						"sku": {
+							"capacity": 0,
+							"family": "C",
+							"name": "Basic"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache",
+					"name": "hobo-cache",
+					"type": "Microsoft.Cache/Redis",
+					"location": "eastus",
+					"properties": {
+						"sku": {
+							"capacity": 0,
+							"family": "C",
+							"name": "Basic"
+						},
+						"hostName": "hobo-cache.redis.cache.windows.net",
+						"provisioningState": "Succeeded"
+					}
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache absent: create the redis cache on Basic capacity 2",
+			"request": {
+				"method": "PUT",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"location": "eastus",
+					"properties": {
+						"sku": {
+							"capacity": 2,
+							"family": "C",
+							"name": "Basic"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache",
+					"name": "hobo-cache",
+					"type": "Microsoft.Cache/Redis",
+					"location": "eastus",
+					"properties": {
+						"sku": {
+							"capacity": 2,
+							"family": "C",
+							"name": "Basic"
+						},
+						"hostName": "hobo-cache.redis.cache.windows.net",
+						"provisioningState": "Succeeded"
+					}
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache present: read the redis cache, which is running",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache",
+					"name": "hobo-cache",
+					"type": "Microsoft.Cache/Redis",
+					"location": "eastus",
+					"properties": {
+						"sku": {
+							"capacity": 1,
+							"family": "C",
+							"name": "Basic"
+						},
+						"hostName": "hobo-cache.redis.cache.windows.net",
+						"provisioningState": "Succeeded"
+					}
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache read is forbidden: read the redis cache without the read permission",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 403,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "AuthorizationFailed",
+						"message": "The client 'hobo-deployer' with object id '00000000-0000-4000-8000-000000000001' does not have authorization to perform action 'Microsoft.Cache/redis/read' over scope '/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache' or the scope is invalid. If access was recently granted, please refresh your credentials."
+					}
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache still creating: read the redis cache, which does not exist",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "ResourceNotFound",
+						"message": "The Resource 'Microsoft.Cache/Redis/hobo-cache' under resource group 'hobo-rg' was not found. For more details please go to https://aka.ms/ARMResourceNotFoundFix"
+					}
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache still creating: create the redis cache answers while it is still creating",
+			"request": {
+				"method": "PUT",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"location": "eastus",
+					"properties": {
+						"sku": {
+							"capacity": 1,
+							"family": "C",
+							"name": "Basic"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache",
+					"name": "hobo-cache",
+					"type": "Microsoft.Cache/Redis",
+					"location": "eastus",
+					"properties": {
+						"sku": {
+							"capacity": 1,
+							"family": "C",
+							"name": "Basic"
+						},
+						"hostName": "hobo-cache.redis.cache.windows.net",
+						"provisioningState": "Creating"
+					}
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache still creating: read the redis cache once it has settled",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache",
+					"name": "hobo-cache",
+					"type": "Microsoft.Cache/Redis",
+					"location": "eastus",
+					"properties": {
+						"sku": {
+							"capacity": 1,
+							"family": "C",
+							"name": "Basic"
+						},
+						"hostName": "hobo-cache.redis.cache.windows.net",
+						"provisioningState": "Succeeded"
+					}
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache accepted without an operation header: read the redis cache, which does not exist",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "ResourceNotFound",
+						"message": "The Resource 'Microsoft.Cache/Redis/hobo-cache' under resource group 'hobo-rg' was not found. For more details please go to https://aka.ms/ARMResourceNotFoundFix"
+					}
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache accepted without an operation header: create the redis cache is accepted with no operation header",
+			"request": {
+				"method": "PUT",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"location": "eastus",
+					"properties": {
+						"sku": {
+							"capacity": 1,
+							"family": "C",
+							"name": "Basic"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 202
+			}
+		},
+		{
+			"description": "redis cache hobo-cache accepted asynchronously: read the redis cache, which does not exist",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "ResourceNotFound",
+						"message": "The Resource 'Microsoft.Cache/Redis/hobo-cache' under resource group 'hobo-rg' was not found. For more details please go to https://aka.ms/ARMResourceNotFoundFix"
+					}
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache accepted asynchronously: create the redis cache is accepted with an Azure-AsyncOperation",
+			"request": {
+				"method": "PUT",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"location": "eastus",
+					"properties": {
+						"sku": {
+							"capacity": 1,
+							"family": "C",
+							"name": "Basic"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 202,
+				"headers": {
+					"Azure-AsyncOperation": "https://management.azure.com/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/providers/Microsoft.Cache/locations/eastus/asyncOperations/c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34?api-version=2023-08-01",
+					"Retry-After": "10"
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache accepted asynchronously: poll the operation, which succeeded",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/providers/Microsoft.Cache/locations/eastus/asyncOperations/c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "https://management.azure.com/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/providers/Microsoft.Cache/locations/eastus/asyncOperations/c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34?api-version=2023-08-01",
+					"name": "c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34",
+					"status": "Succeeded",
+					"startTime": "2026-08-19T12:00:00Z"
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache accepted asynchronously: read the redis cache after the operation settled",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache",
+					"name": "hobo-cache",
+					"type": "Microsoft.Cache/Redis",
+					"location": "eastus",
+					"properties": {
+						"sku": {
+							"capacity": 1,
+							"family": "C",
+							"name": "Basic"
+						},
+						"hostName": "hobo-cache.redis.cache.windows.net",
+						"provisioningState": "Succeeded"
+					}
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache operation fails: read the redis cache, which does not exist",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "ResourceNotFound",
+						"message": "The Resource 'Microsoft.Cache/Redis/hobo-cache' under resource group 'hobo-rg' was not found. For more details please go to https://aka.ms/ARMResourceNotFoundFix"
+					}
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache operation fails: create the redis cache is accepted with an Azure-AsyncOperation",
+			"request": {
+				"method": "PUT",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"location": "eastus",
+					"properties": {
+						"sku": {
+							"capacity": 1,
+							"family": "C",
+							"name": "Basic"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 202,
+				"headers": {
+					"Azure-AsyncOperation": "https://management.azure.com/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/providers/Microsoft.Cache/locations/eastus/asyncOperations/c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34?api-version=2023-08-01",
+					"Retry-After": "10"
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache operation fails: poll the operation, which failed",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/providers/Microsoft.Cache/locations/eastus/asyncOperations/c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "https://management.azure.com/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/providers/Microsoft.Cache/locations/eastus/asyncOperations/c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34?api-version=2023-08-01",
+					"name": "c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34",
+					"status": "Failed",
+					"startTime": "2026-08-19T12:00:00Z",
+					"error": {
+						"code": "QuotaExceeded",
+						"message": "The operation could not be completed because the subscription has no remaining Basic cache capacity in eastus"
+					}
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache operation in progress: read the redis cache, which does not exist",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "ResourceNotFound",
+						"message": "The Resource 'Microsoft.Cache/Redis/hobo-cache' under resource group 'hobo-rg' was not found. For more details please go to https://aka.ms/ARMResourceNotFoundFix"
+					}
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache operation in progress: create the redis cache is accepted with an Azure-AsyncOperation",
+			"request": {
+				"method": "PUT",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"location": "eastus",
+					"properties": {
+						"sku": {
+							"capacity": 1,
+							"family": "C",
+							"name": "Basic"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 202,
+				"headers": {
+					"Azure-AsyncOperation": "https://management.azure.com/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/providers/Microsoft.Cache/locations/eastus/asyncOperations/c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34?api-version=2023-08-01",
+					"Retry-After": "10"
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache operation in progress: delete the redis cache is accepted with an Azure-AsyncOperation",
+			"request": {
+				"method": "DELETE",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 202,
+				"headers": {
+					"Azure-AsyncOperation": "https://management.azure.com/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/providers/Microsoft.Cache/locations/eastus/asyncOperations/c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34?api-version=2023-08-01",
+					"Retry-After": "10"
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache operation in progress: poll the operation, which is still running",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/providers/Microsoft.Cache/locations/eastus/asyncOperations/c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "https://management.azure.com/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/providers/Microsoft.Cache/locations/eastus/asyncOperations/c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34?api-version=2023-08-01",
+					"name": "c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34",
+					"status": "InProgress",
+					"startTime": "2026-08-19T12:00:00Z"
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache accepted with a Location: read the redis cache, which does not exist",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "ResourceNotFound",
+						"message": "The Resource 'Microsoft.Cache/Redis/hobo-cache' under resource group 'hobo-rg' was not found. For more details please go to https://aka.ms/ARMResourceNotFoundFix"
+					}
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache accepted with a Location: create the redis cache is accepted with a Location",
+			"request": {
+				"method": "PUT",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"location": "eastus",
+					"properties": {
+						"sku": {
+							"capacity": 1,
+							"family": "C",
+							"name": "Basic"
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 202,
+				"headers": {
+					"Location": "https://management.azure.com/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/providers/Microsoft.Cache/locations/eastus/operationResults/c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34?api-version=2023-08-01",
+					"Retry-After": "10"
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache accepted with a Location: poll the Location while the create is running",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/providers/Microsoft.Cache/locations/eastus/operationResults/c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 202,
+				"headers": {
+					"Location": "https://management.azure.com/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/providers/Microsoft.Cache/locations/eastus/operationResults/c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34?api-version=2023-08-01",
+					"Retry-After": "10"
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache accepted with a Location: poll the Location once the create is done",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/providers/Microsoft.Cache/locations/eastus/operationResults/c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache",
+					"name": "hobo-cache",
+					"type": "Microsoft.Cache/Redis",
+					"location": "eastus",
+					"properties": {
+						"sku": {
+							"capacity": 1,
+							"family": "C",
+							"name": "Basic"
+						},
+						"hostName": "hobo-cache.redis.cache.windows.net",
+						"provisioningState": "Succeeded"
+					}
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache delete accepted: delete the redis cache is accepted with an Azure-AsyncOperation",
+			"request": {
+				"method": "DELETE",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 202,
+				"headers": {
+					"Azure-AsyncOperation": "https://management.azure.com/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/providers/Microsoft.Cache/locations/eastus/asyncOperations/c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34?api-version=2023-08-01",
+					"Retry-After": "10"
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache delete accepted: poll the operation, which succeeded",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/providers/Microsoft.Cache/locations/eastus/asyncOperations/c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "https://management.azure.com/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/providers/Microsoft.Cache/locations/eastus/asyncOperations/c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34?api-version=2023-08-01",
+					"name": "c3a7f8e2-1b4d-4e6a-9f0c-2d8b5e7a1c34",
+					"status": "Succeeded",
+					"startTime": "2026-08-19T12:00:00Z"
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache delete accepted: read the redis cache after it was deleted",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "ResourceNotFound",
+						"message": "The Resource 'Microsoft.Cache/Redis/hobo-cache' under resource group 'hobo-rg' was not found. For more details please go to https://aka.ms/ARMResourceNotFoundFix"
+					}
+				}
+			}
+		},
+		{
+			"description": "redis cache hobo-cache delete is forbidden: delete the redis cache without the delete permission",
+			"request": {
+				"method": "DELETE",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache?api-version=2023-08-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 403,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "AuthorizationFailed",
+						"message": "The client 'hobo-deployer' with object id '00000000-0000-4000-8000-000000000001' does not have authorization to perform action 'Microsoft.Cache/redis/delete' over scope '/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.Cache/redis/hobo-cache' or the scope is invalid. If access was recently granted, please refresh your credentials."
+					}
+				}
+			}
+		},
+		{
+			"description": "container app hobo-web absent before an edge create: read the container app, which does not exist",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web?api-version=2024-03-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "ResourceNotFound",
+						"message": "The Resource 'Microsoft.App/containerApps/hobo-web' under resource group 'hobo-rg' was not found. For more details please go to https://aka.ms/ARMResourceNotFoundFix"
+					}
+				}
+			}
+		},
+		{
+			"description": "container app hobo-web absent before an edge create: create the container app with half a core and 1Gi",
+			"request": {
+				"method": "PUT",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web?api-version=2024-03-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"location": "eastus",
+					"properties": {
+						"managedEnvironmentId": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/managedEnvironments/hobo-env",
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web",
+									"resources": {
+										"cpu": 0.5,
+										"memory": "1Gi"
+									}
+								}
+							]
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web",
+					"name": "hobo-web",
+					"type": "Microsoft.App/containerApps",
+					"location": "eastus",
+					"properties": {
+						"managedEnvironmentId": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/managedEnvironments/hobo-env",
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web",
+									"resources": {
+										"cpu": 0.5,
+										"memory": "1Gi"
+									}
+								}
+							]
+						},
+						"provisioningState": "Succeeded"
+					}
+				}
+			}
+		},
+		{
+			"description": "container app hobo-web absent before an edge create: create the container app with no ingress",
+			"request": {
+				"method": "PUT",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web?api-version=2024-03-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"location": "eastus",
+					"properties": {
+						"managedEnvironmentId": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/managedEnvironments/hobo-env",
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web"
+								}
+							]
+						},
+						"configuration": {
+							"ingress": null
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web",
+					"name": "hobo-web",
+					"type": "Microsoft.App/containerApps",
+					"location": "eastus",
+					"properties": {
+						"managedEnvironmentId": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/managedEnvironments/hobo-env",
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web"
+								}
+							]
+						},
+						"provisioningState": "Succeeded",
+						"configuration": {
+							"ingress": null
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "container app hobo-web absent before an edge create: create the container app with external ingress on 8080",
+			"request": {
+				"method": "PUT",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web?api-version=2024-03-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"location": "eastus",
+					"properties": {
+						"managedEnvironmentId": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/managedEnvironments/hobo-env",
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web"
+								}
+							]
+						},
+						"configuration": {
+							"ingress": {
+								"external": true,
+								"targetPort": 8080
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web",
+					"name": "hobo-web",
+					"type": "Microsoft.App/containerApps",
+					"location": "eastus",
+					"properties": {
+						"managedEnvironmentId": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/managedEnvironments/hobo-env",
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web"
+								}
+							]
+						},
+						"provisioningState": "Succeeded",
+						"configuration": {
+							"ingress": {
+								"external": true,
+								"targetPort": 8080,
+								"fqdn": "hobo-web.kindsky-1a2b3c4d.eastus.azurecontainerapps.io"
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "container app hobo-web runs the declared image: read the container app, which runs the declared image",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web?api-version=2024-03-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web",
+					"name": "hobo-web",
+					"type": "Microsoft.App/containerApps",
+					"location": "eastus",
+					"properties": {
+						"managedEnvironmentId": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/managedEnvironments/hobo-env",
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web"
+								}
+							]
+						},
+						"provisioningState": "Succeeded"
+					}
+				}
+			}
+		},
+		{
+			"description": "container app hobo-web runs an older image: read the container app, which drifted",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web?api-version=2024-03-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web",
+					"name": "hobo-web",
+					"type": "Microsoft.App/containerApps",
+					"location": "eastus",
+					"properties": {
+						"managedEnvironmentId": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/managedEnvironments/hobo-env",
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:0",
+									"name": "hobo-web"
+								}
+							]
+						},
+						"provisioningState": "Succeeded"
+					}
+				}
+			}
+		},
+		{
+			"description": "container app hobo-web runs an older image: update the container app template",
+			"request": {
+				"method": "PATCH",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web?api-version=2024-03-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"properties": {
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web"
+								}
+							]
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web",
+					"name": "hobo-web",
+					"type": "Microsoft.App/containerApps",
+					"location": "eastus",
+					"properties": {
+						"managedEnvironmentId": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/managedEnvironments/hobo-env",
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web"
+								}
+							]
+						},
+						"provisioningState": "Succeeded"
+					}
+				}
+			}
+		},
+		{
+			"description": "container app hobo-web runs a quarter core: read the container app, which drifted",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web?api-version=2024-03-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web",
+					"name": "hobo-web",
+					"type": "Microsoft.App/containerApps",
+					"location": "eastus",
+					"properties": {
+						"managedEnvironmentId": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/managedEnvironments/hobo-env",
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web",
+									"resources": {
+										"cpu": 0.25,
+										"memory": "1Gi"
+									}
+								}
+							]
+						},
+						"provisioningState": "Succeeded"
+					}
+				}
+			}
+		},
+		{
+			"description": "container app hobo-web runs a quarter core: update the container app template",
+			"request": {
+				"method": "PATCH",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web?api-version=2024-03-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"properties": {
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web",
+									"resources": {
+										"cpu": 0.5,
+										"memory": "1Gi"
+									}
+								}
+							]
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web",
+					"name": "hobo-web",
+					"type": "Microsoft.App/containerApps",
+					"location": "eastus",
+					"properties": {
+						"managedEnvironmentId": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/managedEnvironments/hobo-env",
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web",
+									"resources": {
+										"cpu": 0.5,
+										"memory": "1Gi"
+									}
+								}
+							]
+						},
+						"provisioningState": "Succeeded"
+					}
+				}
+			}
+		},
+		{
+			"description": "container app hobo-web runs with 2Gi: read the container app, which drifted",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web?api-version=2024-03-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web",
+					"name": "hobo-web",
+					"type": "Microsoft.App/containerApps",
+					"location": "eastus",
+					"properties": {
+						"managedEnvironmentId": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/managedEnvironments/hobo-env",
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web",
+									"resources": {
+										"cpu": 0.5,
+										"memory": "2Gi"
+									}
+								}
+							]
+						},
+						"provisioningState": "Succeeded"
+					}
+				}
+			}
+		},
+		{
+			"description": "container app hobo-web runs with 2Gi: update the container app template",
+			"request": {
+				"method": "PATCH",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web?api-version=2024-03-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"properties": {
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web",
+									"resources": {
+										"cpu": 0.5,
+										"memory": "1Gi"
+									}
+								}
+							]
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web",
+					"name": "hobo-web",
+					"type": "Microsoft.App/containerApps",
+					"location": "eastus",
+					"properties": {
+						"managedEnvironmentId": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/managedEnvironments/hobo-env",
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web",
+									"resources": {
+										"cpu": 0.5,
+										"memory": "1Gi"
+									}
+								}
+							]
+						},
+						"provisioningState": "Succeeded"
+					}
+				}
+			}
+		},
+		{
+			"description": "container app hobo-web scales from one minimum replica: read the container app, which drifted",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web?api-version=2024-03-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web",
+					"name": "hobo-web",
+					"type": "Microsoft.App/containerApps",
+					"location": "eastus",
+					"properties": {
+						"managedEnvironmentId": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/managedEnvironments/hobo-env",
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web"
+								}
+							],
+							"scale": {
+								"minReplicas": 1
+							}
+						},
+						"provisioningState": "Succeeded"
+					}
+				}
+			}
+		},
+		{
+			"description": "container app hobo-web scales from one minimum replica: update the container app template",
+			"request": {
+				"method": "PATCH",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web?api-version=2024-03-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"properties": {
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web"
+								}
+							],
+							"scale": {
+								"minReplicas": 3
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web",
+					"name": "hobo-web",
+					"type": "Microsoft.App/containerApps",
+					"location": "eastus",
+					"properties": {
+						"managedEnvironmentId": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/managedEnvironments/hobo-env",
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web"
+								}
+							],
+							"scale": {
+								"minReplicas": 3
+							}
+						},
+						"provisioningState": "Succeeded"
+					}
+				}
+			}
+		},
+		{
+			"description": "container app hobo-web scales to one maximum replica: read the container app, which drifted",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web?api-version=2024-03-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web",
+					"name": "hobo-web",
+					"type": "Microsoft.App/containerApps",
+					"location": "eastus",
+					"properties": {
+						"managedEnvironmentId": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/managedEnvironments/hobo-env",
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web"
+								}
+							],
+							"scale": {
+								"maxReplicas": 1
+							}
+						},
+						"provisioningState": "Succeeded"
+					}
+				}
+			}
+		},
+		{
+			"description": "container app hobo-web scales to one maximum replica: update the container app template",
+			"request": {
+				"method": "PATCH",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web?api-version=2024-03-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"properties": {
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web"
+								}
+							],
+							"scale": {
+								"maxReplicas": 3
+							}
+						}
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web",
+					"name": "hobo-web",
+					"type": "Microsoft.App/containerApps",
+					"location": "eastus",
+					"properties": {
+						"managedEnvironmentId": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/managedEnvironments/hobo-env",
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web"
+								}
+							],
+							"scale": {
+								"maxReplicas": 3
+							}
+						},
+						"provisioningState": "Succeeded"
+					}
+				}
+			}
+		},
+		{
+			"description": "container app hobo-web lives in another managed environment: read the container app, which runs in hobo-env-other",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web?api-version=2024-03-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web",
+					"name": "hobo-web",
+					"type": "Microsoft.App/containerApps",
+					"location": "eastus",
+					"properties": {
+						"managedEnvironmentId": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/managedEnvironments/hobo-env-other",
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web"
+								}
+							]
+						},
+						"provisioningState": "Succeeded"
+					}
+				}
+			}
+		},
+		{
+			"description": "container app hobo-web serves ingress: read the container app with its latest revision and fqdn",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web?api-version=2024-03-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web",
+					"name": "hobo-web",
+					"type": "Microsoft.App/containerApps",
+					"location": "eastus",
+					"properties": {
+						"managedEnvironmentId": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/managedEnvironments/hobo-env",
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web"
+								}
+							]
+						},
+						"provisioningState": "Succeeded",
+						"latestRevisionName": "hobo-web--rev1",
+						"configuration": {
+							"ingress": {
+								"external": true,
+								"targetPort": 8080,
+								"fqdn": "hobo-web.kindsky-1a2b3c4d.eastus.azurecontainerapps.io"
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "container app hobo-web still provisioning: read the container app before its first revision",
+			"request": {
+				"method": "GET",
+				"path": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web?api-version=2024-03-01",
+				"headers": {
+					"authorization": "Bearer hobo.arm.bearer.token.0123456789abcdefghij",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/containerApps/hobo-web",
+					"name": "hobo-web",
+					"type": "Microsoft.App/containerApps",
+					"location": "eastus",
+					"properties": {
+						"managedEnvironmentId": "/subscriptions/3fa85f64-5717-4562-b3fc-2c963f66afa6/resourceGroups/hobo-rg/providers/Microsoft.App/managedEnvironments/hobo-env",
+						"template": {
+							"containers": [
+								{
+									"image": "ghcr.io/hobo/web:1",
+									"name": "hobo-web"
+								}
+							]
+						},
+						"provisioningState": "InProgress"
+					}
+				}
+			}
 		}
 	],
-	"metadata": {"pactSpecification":{"version":"3.0.0"}}
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"provenance": "Hand-authored consumer expectations from the Azure Resource Manager REST documentation: the asynchronous operation protocol (https://learn.microsoft.com/azure/azure-resource-manager/management/async-operations), the ARM error codes (https://learn.microsoft.com/azure/azure-resource-manager/troubleshooting/common-deployment-errors) and the AuthorizationFailed role-based access error (https://learn.microsoft.com/azure/role-based-access-control/troubleshooting), Azure Cache for Redis Create, Get, Update and Delete (https://learn.microsoft.com/rest/api/redis/redis), Container Apps Create Or Update, Get, Update and Delete (https://learn.microsoft.com/rest/api/resource-manager/containerapps/container-apps), and the Storage, Service Bus, Key Vault and Cosmos DB resource provider references the other states exercise. The subscription, resource group, token, operation ids and names are synthetic. No provider has verified this pact; it is not captured traffic."
+	}
 }

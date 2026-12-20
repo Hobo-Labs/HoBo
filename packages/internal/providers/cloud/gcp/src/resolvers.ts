@@ -1171,7 +1171,7 @@ const PUBSUB_TOPIC_SPEC: Omit<GcpResolverSpec, "productId"> = {
 			const updated = expectOk(
 				await send("pubsub", context, {
 					method: "PATCH",
-					path: `${topicPath(context)}?updateMask=messageRetentionDuration`,
+					path: topicPath(context),
 					json: {
 						topic: {
 							name: topicResourceName(context),

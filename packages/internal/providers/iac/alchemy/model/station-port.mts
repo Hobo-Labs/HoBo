@@ -1,7 +1,12 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { dispatchContext } from "../../../../../engine/model/mailbox.mts";
+import {
+	dispatchContext,
+	settlementContext,
+} from "../../../../../engine/model/mailbox.mts";
+import { stationPrice } from "../../../../../engine/model/price-port.mts";
 import { verifySimulation } from "../../../../economics/routing/model/check-simulation.mts";
+import { verifyPricedProjection } from "./priced-projection.mts";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
 const { match, capture } = matcher();
@@ -206,30 +211,93 @@ export function verifySubmission(decisions: string, targets: string) {
 	const prelude = joined.split("(push)")[0];
 	ok(prelude);
 	ok(prelude.includes("(define-fun afterJournal"));
+	const raceStart = settlementContext.indexOf(
+		"(declare-const journal_prior Row)",
+	);
+	ok(raceStart > 0);
+	function withActor(journalModel: string, claim: string) {
+		const source =
+			dispatchContext
+				.replaceAll(/\bprior\b/g, "solverPrior")
+				.replace("(set-logic ALL)", "") +
+			"\n" +
+			journalModel
+				.replaceAll(/\bphase\b/g, "journalPhase")
+				.replaceAll(/\bstamp\b/g, "journalStamp");
+		const names = new Set(
+			Array.from(
+				source.matchAll(/\((?:define-fun|declare-const) (\w+)\b/g),
+				(m) => m[1],
+			),
+		);
+		for (const id of ["point", "cash", "delay", "risk"]) names.add(id);
+		return [
+			prelude,
+			source.replace(/\b\w+\b/g, (x) => (names.has(x) ? "actor_" + x : x)),
+			read(claim),
+		].join("\n");
+	}
+	const race = withActor(
+		settlementContext.slice(raceStart),
+		"StationRace.smt2",
+	);
+	strictEqual(check(race), "unsat" + "\nsat".repeat(6));
+	const callStart = race.indexOf("(assert actor_called)");
+	const claimStart = race.indexOf("(push)", callStart);
+	ok(callStart > 0 && claimStart > callStart);
+	const context = race.slice(0, claimStart);
+	ok(context.includes("(assert actor_called)"));
+	const priced = [context, stationPrice(), read("StationPrice.smt2")].join(
+		"\n",
+	);
+	strictEqual(check(priced), "unsat" + "\nsat".repeat(4));
+	for (const [from, to] of [
+		["(assert provedPrice)", ""],
+		["(= actor_revision revision)", "true"],
+		["(= actor_observed now)", "true"],
+		["(= actor_evidence evidence)", "true"],
+		["(= stamp millis)", "true"],
+		["(= actor_until expires)", "true"],
+		["(<= 0 selected_eventBill ceilingMicros)", "true"],
+		["(= fundingCost offer_evidenceCash)", "true"],
+		["(<= selectedRisk rivalRisk)", "true"],
+		[
+			"(not actor_done)) (= actor_lastRow afterJournal)",
+			"true) (= actor_lastRow afterJournal)",
+		],
+	] as const) {
+		ok(priced.includes(from), from);
+		strictEqual(check(priced.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	console.log(
+		"Station acceptance retains the funded optimum and the quote identity across lost replies and competing settlements",
+	);
+	for (const [from, to] of [
+		["(assert actor_called)", "(assert actor_dispatch)"],
+		["(= actor_revision revision)", "true"],
+		["(= actor_evidence evidence)", "true"],
+		["(= actor_returned answered)", "true"],
+		["(= actor_deliverLast settleDelivered)", "true"],
+		["(= actor_acknowledgeLast settleAck)", "true"],
+		["(ite submitted 3 2)", "2"],
+		[
+			"(and refused settleDelivered (not actor_done))",
+			"(and refused settleDelivered)",
+		],
+		["(advance actor_lastRow true", "(advance actor_stored true"],
+	] as const) {
+		ok(race.includes(from), from);
+		strictEqual(check(race.replace(from, to)).split("\n")[0], "sat", from);
+	}
+	console.log(
+		"Station submissions and refusals agree with actual journal ownership across competing settlements",
+	);
+
 	const journalDispatch = read(
 		"../../../../../engine/model/JournalDispatch.smt2",
 	).split("(check-sat)")[0];
 	ok(journalDispatch);
-	const actor =
-		dispatchContext
-			.replaceAll(/\bprior\b/g, "solverPrior")
-			.replace("(set-logic ALL)", "") +
-		"\n" +
-		journalDispatch
-			.replaceAll(/\bphase\b/g, "journalPhase")
-			.replaceAll(/\bstamp\b/g, "journalStamp");
-	const names = new Set(
-		Array.from(
-			actor.matchAll(/\((?:define-fun|declare-const) (\w+)\b/g),
-			(m) => m[1],
-		),
-	);
-	for (const id of ["point", "cash", "delay", "risk"]) names.add(id);
-	const bridge = [
-		prelude,
-		actor.replace(/\b\w+\b/g, (x) => (names.has(x) ? `actor_${x}` : x)),
-		read("ActorSubmission.smt2"),
-	].join("\n");
+	const bridge = withActor(journalDispatch, "ActorSubmission.smt2");
 	strictEqual(check(bridge), "unsat" + "\nsat".repeat(5));
 	for (const [from, to] of [
 		["(+ 1 (position actor_prior))", "(position actor_prior)"],
@@ -342,6 +410,7 @@ export function verifySubmission(decisions: string, targets: string) {
 		read("BaselineSubmission.smt2"),
 	].join("\n");
 	strictEqual(check(baseline), `unsat${"\nsat".repeat(6)}`);
+	verifyPricedProjection(priced, baseline, check);
 	for (const [from, to] of [
 		["(store otherPaths (select route_ids route_pick) true)", "otherPaths"],
 		["(= actor_bestRank (encodeFirst route_pick stride rest))", "true"],
