@@ -8,6 +8,7 @@ import {
 	ConfigurationSchema,
 	OfferSchema,
 } from "@hobo/ci-core";
+import { repoRoot } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	applyCommittedBoxProviders,
@@ -18,7 +19,7 @@ import {
 	readBoxRoutingPolicy,
 } from "../src/isolated-worker/box-routing-policy.js";
 
-const repoRoot = new URL("../../../../../../", import.meta.url).pathname;
+const checkoutRoot = repoRoot(import.meta.url);
 const daemon = readFileSync(
 	new URL("../scripts/isolated-worker-daemon-main.mts", import.meta.url),
 	"utf8",
@@ -73,7 +74,7 @@ function configuration(
 
 describe("the box's offers take routing from committed configuration (ADR-0181, R2)", () => {
 	it("reads the committed box provider for this box from .hobo/ci.json", () => {
-		expect(readCommittedBoxProviders(repoRoot, "oracle-free-vm")).toEqual([
+		expect(readCommittedBoxProviders(checkoutRoot, "oracle-free-vm")).toEqual([
 			{
 				id: "oracle-free-isolated",
 				kind: "hobo-box-worker",
@@ -83,7 +84,7 @@ describe("the box's offers take routing from committed configuration (ADR-0181, 
 				environment: "ci",
 			},
 		]);
-		expect(readCommittedBoxProviders(repoRoot, "another-box")).toEqual([]);
+		expect(readCommittedBoxProviders(checkoutRoot, "another-box")).toEqual([]);
 		expect(
 			readCommittedBoxProviders(mkdtempSync(join(tmpdir(), "none-")), "x"),
 		).toEqual([]);
@@ -117,7 +118,7 @@ describe("the box's offers take routing from committed configuration (ADR-0181, 
 		const report = applyCommittedBoxProviders(
 			config,
 			"oracle-free-vm",
-			readCommittedBoxProviders(repoRoot, "oracle-free-vm"),
+			readCommittedBoxProviders(checkoutRoot, "oracle-free-vm"),
 		);
 		const [mine, theirs] = config.accounts[0]?.offers ?? [];
 		expect(mine).toMatchObject({
@@ -166,7 +167,7 @@ describe("the box's offers take routing from committed configuration (ADR-0181, 
 	});
 
 	it("serves the committed fleet labels, never a constant", () => {
-		const committed = readBoxRoutingPolicy(repoRoot).policy;
+		const committed = readBoxRoutingPolicy(checkoutRoot).policy;
 		const policy = {
 			...committed,
 			labels: { ...committed.labels, fleet: "f", trunk: "t" },

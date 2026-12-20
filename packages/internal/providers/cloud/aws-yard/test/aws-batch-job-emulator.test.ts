@@ -19,10 +19,13 @@ import * as EC2 from "@distilled.cloud/aws/ec2";
 import * as IAM from "@distilled.cloud/aws/iam";
 import * as Retry from "@distilled.cloud/aws/Retry";
 import { NodeHttpClient } from "@effect/platform-node";
+import type { BindleRuntimeContext } from "@hobo/bindles";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
+import { repoPath } from "@hobo/repo-root";
 import * as Output from "alchemy/Output";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
@@ -30,9 +33,6 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
-import type { BindleRuntimeContext } from "../../../../core/bindles/src/types.js";
 import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import { createAwsBatchJobSubmitter } from "../src/aws-batch-job.js";
 import {
@@ -510,12 +510,7 @@ const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 			[
 				"--experimental-wasm-stack-switching",
 				"--import",
-				fileURLToPath(
-					new URL(
-						"../../../../../../scripts/lib/ts-loader.mts",
-						import.meta.url,
-					),
-				),
+				repoPath(import.meta.url, "scripts/lib/ts-loader.mts"),
 				fileURLToPath(new URL("./aws-job-component-live.mts", import.meta.url)),
 				queueName,
 				definitionName,

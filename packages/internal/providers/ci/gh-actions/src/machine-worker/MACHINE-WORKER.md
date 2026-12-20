@@ -36,4 +36,6 @@ The worker is tested against the GitHub simulator with the fake container driver
 - `--host` on a real Linux machine;
 - the relay assigning jobs to a machine: the worker has the source a relay pushes into, but no relay endpoint sends to it yet.
 
+The runner archive downloads on Linux and macOS are answered by the hand-authored pact [`github-runner-release.pact.json`](../../contracts/github-runner-release.pact.json), written from GitHub's release documentation, through `pactBackedTransport`; every test asserts that the program sent only requests the pact records. Its archive bytes are synthetic placeholders, so a download against the pinned checksums is refused, and the macOS tests pin the recorded bytes' SHA-256 to see a download accepted. No provider has verified this pact.
+
 A Mac connects with `--host` or `--vm`; see [macOS machines](macos/MACOS.md).

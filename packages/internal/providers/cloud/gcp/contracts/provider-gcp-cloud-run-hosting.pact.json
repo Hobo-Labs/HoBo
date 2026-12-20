@@ -1,0 +1,797 @@
+{
+	"consumer": {
+		"name": "HoboGcpCloudRunResolver"
+	},
+	"provider": {
+		"name": "GoogleCloudRunAdminApiV2"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"notes": "Hand-authored from the Cloud Run Admin API v2 reference: projects.locations.services get/create/delete (https://cloud.google.com/run/docs/reference/rest/v2/projects.locations.services), the Service resource fields (uri, generation, observedGeneration, reconciling, terminalCondition, annotations, template) and the long-running Operation it returns (https://cloud.google.com/run/docs/reference/rest/Shared.Types/Operation), with the Google API error envelope for NOT_FOUND (https://cloud.google.com/apis/design/errors). Ids and the bearer token are synthetic. No provider has verified this pact."
+	},
+	"interactions": [
+		{
+			"description": "read a ready service",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hosting-test/locations/us-central1/services/app",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "projects/hosting-test/locations/us-central1/services/app",
+					"uri": "https://app-abc.a.run.app",
+					"generation": "2",
+					"observedGeneration": "2",
+					"reconciling": false,
+					"terminalCondition": {
+						"type": "Ready",
+						"state": "CONDITION_SUCCEEDED"
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"hobo.dev/artifact": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"template": {
+						"serviceAccount": "hosting@hosting-test.iam.gserviceaccount.com",
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hosting-test/images/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+								"resources": {
+									"limits": {
+										"cpu": "1",
+										"memory": "512Mi"
+									}
+								}
+							}
+						],
+						"scaling": {
+							"minInstanceCount": 1,
+							"maxInstanceCount": 2
+						},
+						"maxInstanceRequestConcurrency": 10
+					}
+				}
+			}
+		},
+		{
+			"description": "read a ready service serving its native URI",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hosting-test/locations/us-central1/services/app-native",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "projects/hosting-test/locations/us-central1/services/app-native",
+					"uri": "https://native-other.a.run.app",
+					"generation": "2",
+					"observedGeneration": "2",
+					"reconciling": false,
+					"terminalCondition": {
+						"type": "Ready",
+						"state": "CONDITION_SUCCEEDED"
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"hobo.dev/artifact": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"template": {
+						"serviceAccount": "hosting@hosting-test.iam.gserviceaccount.com",
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hosting-test/images/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+								"resources": {
+									"limits": {
+										"cpu": "1",
+										"memory": "512Mi"
+									}
+								}
+							}
+						],
+						"scaling": {
+							"minInstanceCount": 1,
+							"maxInstanceCount": 2
+						},
+						"maxInstanceRequestConcurrency": 10
+					}
+				}
+			}
+		},
+		{
+			"description": "read a service whose latest generation is not yet observed",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hosting-test/locations/us-central1/services/app-lagging",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "projects/hosting-test/locations/us-central1/services/app-lagging",
+					"uri": "https://app-lagging-abc.a.run.app",
+					"generation": "2",
+					"observedGeneration": "1",
+					"reconciling": false,
+					"terminalCondition": {
+						"type": "Ready",
+						"state": "CONDITION_SUCCEEDED"
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"hobo.dev/artifact": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"template": {
+						"serviceAccount": "hosting@hosting-test.iam.gserviceaccount.com",
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hosting-test/images/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+								"resources": {
+									"limits": {
+										"cpu": "1",
+										"memory": "512Mi"
+									}
+								}
+							}
+						],
+						"scaling": {
+							"minInstanceCount": 1,
+							"maxInstanceCount": 2
+						},
+						"maxInstanceRequestConcurrency": 10
+					}
+				}
+			}
+		},
+		{
+			"description": "read a service that is still reconciling",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hosting-test/locations/us-central1/services/app-reconciling",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "projects/hosting-test/locations/us-central1/services/app-reconciling",
+					"uri": "https://app-reconciling-abc.a.run.app",
+					"generation": "2",
+					"observedGeneration": "2",
+					"reconciling": true,
+					"terminalCondition": {
+						"type": "Ready",
+						"state": "CONDITION_SUCCEEDED"
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"hobo.dev/artifact": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"template": {
+						"serviceAccount": "hosting@hosting-test.iam.gserviceaccount.com",
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hosting-test/images/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+								"resources": {
+									"limits": {
+										"cpu": "1",
+										"memory": "512Mi"
+									}
+								}
+							}
+						],
+						"scaling": {
+							"minInstanceCount": 1,
+							"maxInstanceCount": 2
+						},
+						"maxInstanceRequestConcurrency": 10
+					}
+				}
+			}
+		},
+		{
+			"description": "read a service whose terminal condition is pending",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hosting-test/locations/us-central1/services/app-pending",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "projects/hosting-test/locations/us-central1/services/app-pending",
+					"uri": "https://app-pending-abc.a.run.app",
+					"generation": "2",
+					"observedGeneration": "2",
+					"reconciling": false,
+					"terminalCondition": {
+						"type": "Ready",
+						"state": "CONDITION_PENDING"
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"hobo.dev/artifact": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"template": {
+						"serviceAccount": "hosting@hosting-test.iam.gserviceaccount.com",
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hosting-test/images/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+								"resources": {
+									"limits": {
+										"cpu": "1",
+										"memory": "512Mi"
+									}
+								}
+							}
+						],
+						"scaling": {
+							"minInstanceCount": 1,
+							"maxInstanceCount": 2
+						},
+						"maxInstanceRequestConcurrency": 10
+					}
+				}
+			}
+		},
+		{
+			"description": "read a service with an extra sidecar container",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hosting-test/locations/us-central1/services/app-sidecar",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "projects/hosting-test/locations/us-central1/services/app-sidecar",
+					"uri": "https://app-sidecar-abc.a.run.app",
+					"generation": "2",
+					"observedGeneration": "2",
+					"reconciling": false,
+					"terminalCondition": {
+						"type": "Ready",
+						"state": "CONDITION_SUCCEEDED"
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"hobo.dev/artifact": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"template": {
+						"serviceAccount": "hosting@hosting-test.iam.gserviceaccount.com",
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hosting-test/images/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+								"resources": {
+									"limits": {
+										"cpu": "1",
+										"memory": "512Mi"
+									}
+								}
+							},
+							{
+								"image": "us-docker.pkg.dev/hosting-test/images/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+								"resources": {
+									"limits": {
+										"cpu": "8",
+										"memory": "16Gi"
+									}
+								}
+							}
+						],
+						"scaling": {
+							"minInstanceCount": 1,
+							"maxInstanceCount": 2
+						},
+						"maxInstanceRequestConcurrency": 10
+					}
+				}
+			}
+		},
+		{
+			"description": "read a service whose image is a tag rather than a digest",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hosting-test/locations/us-central1/services/app-tagged",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "projects/hosting-test/locations/us-central1/services/app-tagged",
+					"uri": "https://app-tagged-abc.a.run.app",
+					"generation": "2",
+					"observedGeneration": "2",
+					"reconciling": false,
+					"terminalCondition": {
+						"type": "Ready",
+						"state": "CONDITION_SUCCEEDED"
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"hobo.dev/artifact": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"template": {
+						"serviceAccount": "hosting@hosting-test.iam.gserviceaccount.com",
+						"containers": [
+							{
+								"image": "repo/app:latest"
+							}
+						],
+						"scaling": {
+							"minInstanceCount": 1,
+							"maxInstanceCount": 2
+						},
+						"maxInstanceRequestConcurrency": 10
+					}
+				}
+			}
+		},
+		{
+			"description": "read a service scaled beyond its approved bounds",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hosting-test/locations/us-central1/services/app-scaled-out",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "projects/hosting-test/locations/us-central1/services/app-scaled-out",
+					"uri": "https://app-scaled-out-abc.a.run.app",
+					"generation": "2",
+					"observedGeneration": "2",
+					"reconciling": false,
+					"terminalCondition": {
+						"type": "Ready",
+						"state": "CONDITION_SUCCEEDED"
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"hobo.dev/artifact": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"template": {
+						"serviceAccount": "hosting@hosting-test.iam.gserviceaccount.com",
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hosting-test/images/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+								"resources": {
+									"limits": {
+										"cpu": "1",
+										"memory": "512Mi"
+									}
+								}
+							}
+						],
+						"scaling": {
+							"minInstanceCount": 1,
+							"maxInstanceCount": 20
+						},
+						"maxInstanceRequestConcurrency": 10
+					}
+				}
+			}
+		},
+		{
+			"description": "read a service with a wider CPU limit",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hosting-test/locations/us-central1/services/app-wide-cpu",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "projects/hosting-test/locations/us-central1/services/app-wide-cpu",
+					"uri": "https://app-wide-cpu-abc.a.run.app",
+					"generation": "2",
+					"observedGeneration": "2",
+					"reconciling": false,
+					"terminalCondition": {
+						"type": "Ready",
+						"state": "CONDITION_SUCCEEDED"
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"hobo.dev/artifact": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"template": {
+						"serviceAccount": "hosting@hosting-test.iam.gserviceaccount.com",
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hosting-test/images/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+								"resources": {
+									"limits": {
+										"cpu": "8",
+										"memory": "512Mi"
+									}
+								}
+							}
+						],
+						"scaling": {
+							"minInstanceCount": 1,
+							"maxInstanceCount": 2
+						},
+						"maxInstanceRequestConcurrency": 10
+					}
+				}
+			}
+		},
+		{
+			"description": "read a service whose limits are equivalent quantities",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hosting-test/locations/us-central1/services/app-equivalent",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "projects/hosting-test/locations/us-central1/services/app-equivalent",
+					"uri": "https://app-equivalent-abc.a.run.app",
+					"generation": "2",
+					"observedGeneration": "2",
+					"reconciling": false,
+					"terminalCondition": {
+						"type": "Ready",
+						"state": "CONDITION_SUCCEEDED"
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"hobo.dev/artifact": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"template": {
+						"serviceAccount": "hosting@hosting-test.iam.gserviceaccount.com",
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hosting-test/images/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+								"resources": {
+									"limits": {
+										"cpu": "1000m",
+										"memory": "0.5Gi"
+									}
+								}
+							}
+						],
+						"scaling": {
+							"minInstanceCount": 1,
+							"maxInstanceCount": 2
+						},
+						"maxInstanceRequestConcurrency": 10
+					}
+				}
+			}
+		},
+		{
+			"description": "read a service owned by another deployment",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hosting-test/locations/us-central1/services/app-owned-elsewhere",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "projects/hosting-test/locations/us-central1/services/app-owned-elsewhere",
+					"uri": "https://app-owned-elsewhere-abc.a.run.app",
+					"generation": "2",
+					"observedGeneration": "2",
+					"reconciling": false,
+					"terminalCondition": {
+						"type": "Ready",
+						"state": "CONDITION_SUCCEEDED"
+					},
+					"annotations": {
+						"hobo.dev/owner": "another-owner"
+					},
+					"template": {
+						"serviceAccount": "hosting@hosting-test.iam.gserviceaccount.com",
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hosting-test/images/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+								"resources": {
+									"limits": {
+										"cpu": "1",
+										"memory": "512Mi"
+									}
+								}
+							}
+						],
+						"scaling": {
+							"minInstanceCount": 1,
+							"maxInstanceCount": 2
+						},
+						"maxInstanceRequestConcurrency": 10
+					}
+				}
+			}
+		},
+		{
+			"description": "read a service carrying another artifact",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hosting-test/locations/us-central1/services/app-other-artifact",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "projects/hosting-test/locations/us-central1/services/app-other-artifact",
+					"uri": "https://app-other-artifact-abc.a.run.app",
+					"generation": "2",
+					"observedGeneration": "2",
+					"reconciling": false,
+					"terminalCondition": {
+						"type": "Ready",
+						"state": "CONDITION_SUCCEEDED"
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"hobo.dev/artifact": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+					},
+					"template": {
+						"serviceAccount": "hosting@hosting-test.iam.gserviceaccount.com",
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hosting-test/images/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+								"resources": {
+									"limits": {
+										"cpu": "1",
+										"memory": "512Mi"
+									}
+								}
+							}
+						],
+						"scaling": {
+							"minInstanceCount": 1,
+							"maxInstanceCount": 2
+						},
+						"maxInstanceRequestConcurrency": 10
+					}
+				}
+			}
+		},
+		{
+			"description": "read a service that does not exist",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hosting-test/locations/us-central1/services/app-vanished",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "Resource 'projects/hosting-test/locations/us-central1/services/app-vanished' was not found",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"description": "read a service that does not exist yet",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hosting-test/locations/us-central1/services/app-foreign-operation",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer token"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": 404,
+						"message": "Resource 'projects/hosting-test/locations/us-central1/services/app-foreign-operation' was not found",
+						"status": "NOT_FOUND"
+					}
+				}
+			}
+		},
+		{
+			"description": "read a service that remains after its deletion completed",
+			"request": {
+				"method": "GET",
+				"path": "/v2/projects/hosting-test/locations/us-central1/services/app-lingering",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "projects/hosting-test/locations/us-central1/services/app-lingering",
+					"uri": "https://app-lingering-abc.a.run.app",
+					"generation": "2",
+					"observedGeneration": "2",
+					"reconciling": false,
+					"terminalCondition": {
+						"type": "Ready",
+						"state": "CONDITION_SUCCEEDED"
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"hobo.dev/artifact": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					},
+					"template": {
+						"serviceAccount": "hosting@hosting-test.iam.gserviceaccount.com",
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hosting-test/images/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+								"resources": {
+									"limits": {
+										"cpu": "1",
+										"memory": "512Mi"
+									}
+								}
+							}
+						],
+						"scaling": {
+							"minInstanceCount": 1,
+							"maxInstanceCount": 2
+						},
+						"maxInstanceRequestConcurrency": 10
+					}
+				}
+			}
+		},
+		{
+			"description": "create a service whose operation completes",
+			"request": {
+				"method": "POST",
+				"path": "/v2/projects/hosting-test/locations/us-central1/services?serviceId=app-vanished",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer token",
+					"content-type": "application/json"
+				},
+				"body": {
+					"template": {
+						"serviceAccount": "hosting@hosting-test.iam.gserviceaccount.com",
+						"containers": [
+							{
+								"image": "us-docker.pkg.dev/hosting-test/images/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+								"resources": {
+									"limits": {
+										"cpu": "1",
+										"memory": "512Mi"
+									}
+								}
+							}
+						],
+						"scaling": {
+							"minInstanceCount": 1,
+							"maxInstanceCount": 2
+						},
+						"maxInstanceRequestConcurrency": 10
+					},
+					"annotations": {
+						"hobo.dev/owner": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+						"hobo.dev/artifact": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "projects/hosting-test/locations/us-central1/operations/op",
+					"done": true
+				}
+			}
+		},
+		{
+			"description": "delete a service whose operation completes",
+			"request": {
+				"method": "DELETE",
+				"path": "/v2/projects/hosting-test/locations/us-central1/services/app-lingering",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "projects/hosting-test/locations/us-central1/operations/op",
+					"done": true
+				}
+			}
+		}
+	]
+}

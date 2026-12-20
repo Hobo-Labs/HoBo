@@ -14,6 +14,7 @@ export const ISOLATED_TEST_FILES = [
 	"test/ci-relay-prebuilt.test.ts",
 	"test/ci-up-relay.test.ts",
 	"test/cloudflare-deploy.test.ts",
+	"test/dev-devenv.test.ts",
 	"test/doctor-command.test.ts",
 	"test/drift-command.test.ts",
 	"test/embedded-execution-yard.test.ts",

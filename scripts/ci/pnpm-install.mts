@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
-import { accessSync, constants, mkdirSync } from "node:fs";
+import { accessSync, constants, mkdirSync, readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { isAbsolute, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import process from "node:process";
 import type { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { readWorkspace, selectBuild } from "../dev/build-workspace.mts";
 import { changedFiles } from "./ci-lanes.mts";
 import { turboCacheEmpty } from "./turbo-invoke.mts";
-import { validationPart } from "./validation-pool.mts";
+import { validationPart, withoutDocker } from "./validation-pool.mts";
 import {
 	providerInstallDirs,
 	verificationInstallDirs,
@@ -121,6 +121,8 @@ function defaultSchedule(callback: () => void, delayMs: number): () => void {
 }
 
 function defaultKillProcessGroup(pid: number, signal: NodeJS.Signals): void {
+	if (!Number.isSafeInteger(pid) || pid < 2)
+		throw new Error(`refusing to signal process group ${pid}`);
 	try {
 		process.kill(-pid, signal);
 	} catch (error) {
@@ -337,6 +339,30 @@ export async function runPnpmInstall(
 	return finalStatus;
 }
 
+export type LockfileReader = (path: string) => string | undefined;
+
+const readLockfile: LockfileReader = (path) => {
+	try {
+		return readFileSync(path, "utf8");
+	} catch {
+		return undefined;
+	}
+};
+
+export function committedLockfileIssue(
+	args: readonly string[],
+	root: string,
+	read: LockfileReader = readLockfile,
+): string | undefined {
+	if (args.includes("--filter") || args.includes("--lockfile-only"))
+		return undefined;
+	const committed = read(join(root, "pnpm-lock.yaml"));
+	const installed = read(join(root, "node_modules", ".pnpm", "lock.yaml"));
+	if (committed === undefined || installed === undefined) return undefined;
+	if (committed === installed) return undefined;
+	return "pnpm-lock.yaml is not in the form pnpm writes: it differs from node_modules/.pnpm/lock.yaml after a full install. Run pnpm install --lockfile-only --offline and commit the result.";
+}
+
 export async function installWithPluginTools(
 	planned: readonly string[],
 	install: () => Promise<number>,
@@ -395,7 +421,8 @@ if (
 					const { event, base } = verificationContext();
 					const selected = planVerification(event, base);
 					const planned =
-						validationPart(selected.planned, process.env) ?? selected.planned;
+						validationPart(withoutDocker(selected.planned), process.env) ??
+						selected.planned;
 					lanes = planned;
 					dirs = verificationInstallDirs({ planned }, base, event);
 					const lane = planned[0];
@@ -424,9 +451,14 @@ if (
 				console.warn(`Full workspace install: ${String(error)}`);
 			}
 		}
-		process.exitCode = await installWithPluginTools(lanes, () =>
+		const status = await installWithPluginTools(lanes, () =>
 			runPnpmInstall(args),
 		);
+		const lockfileIssue =
+			status === 0 ? committedLockfileIssue(args, process.cwd()) : undefined;
+		if (lockfileIssue !== undefined)
+			console.error(`::error title=hobo-ci-lockfile-form::${lockfileIssue}`);
+		process.exitCode = lockfileIssue === undefined ? status : 1;
 	} catch (error) {
 		console.error(
 			errorText(error instanceof Error ? error : new Error(String(error))),
