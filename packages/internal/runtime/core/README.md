@@ -412,7 +412,9 @@ stateDiagram-v2
 
 `assertReplayEqualsLive` synchronously runs a fold with different `Date.now`
 and `Math.random` values, then restores their original property descriptors,
-including if setup or the fold throws. Those temporary overrides affect any
+including if setup or the fold throws. It opens both overrides as
+`propertyOverlay` scopes from `@hobo/core/scoped-overlay`, so they compose with
+any other overlay of `Date` or `Math` whatever order the scopes close in. Those temporary overrides affect any
 synchronous code called by the fold. They cannot detect all nondeterminism,
 such as `new Date()` or reads from external state, and callbacks must not make
 the intrinsic properties impossible to restore.
@@ -1599,3 +1601,13 @@ parameter descriptions are built from entries, so a parameter named
 The component and packaging tests reach the WIT package, the kernel build and
 the repository TypeScript loader through `repoPath` from `@hobo/repo-root`, so
 they find the same files wherever this package sits in the workspace.
+
+Actor single-writer behaviour on a real actor host, and workflow behaviour over
+a closed and reopened durable store, are suites in
+`@hobo/testing-conformance/runtime-authoring` that a runtime runs against its
+own ports; `@hobo/runtime-local` runs them against its in-memory actor host and
+SQLite store. This package's tests do not import `@hobo/runtime-local`, which
+depends on this package through `@hobo/testing-conformance`.
+
+The model checks under `model/` import their runner from `@hobo/model-check`
+by package name, not from the repository's `scripts/` through `../`.

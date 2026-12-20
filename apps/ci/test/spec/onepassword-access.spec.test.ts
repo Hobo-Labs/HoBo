@@ -21,7 +21,7 @@ import {
 } from "../../src/onepassword-access.js";
 import type { OwnerChannel } from "../../src/owner-channel.js";
 import type { CommandResult, RunCommand } from "../../src/store-cli.js";
-import { ONE_PASSWORD_TEST_TOKEN } from "../support/onepassword-service-account.js";
+import { ONE_PASSWORD_TEST_TOKEN } from "../../src/testing/onepassword-service-account.js";
 
 const TOKEN = ONE_PASSWORD_TEST_TOKEN;
 

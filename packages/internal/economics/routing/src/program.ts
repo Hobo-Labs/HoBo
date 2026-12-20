@@ -2,44 +2,60 @@ import { equal, peak, plus, times, within } from "./kernel.js";
 import { Tape } from "./tape.js";
 
 const kernel = { plus, times, peak, within, equal };
+declare const register: unique symbol;
+declare const predicate: unique symbol;
+export type Register = bigint & { readonly [register]: true };
+export type Predicate = Register & { readonly [predicate]: true };
+
 export type Instruction =
 	| { op: "literal"; value: bigint }
 	| { op: "input"; slot: bigint; width: number }
-	| { op: keyof typeof kernel; a: bigint; b: bigint };
+	| { op: keyof typeof kernel; a: Register; b: Register };
 export class Program {
 	readonly code = new Tape<Instruction>();
 	readonly widths = new Tape<number>();
 	private put(i: Instruction) {
-		return this.code.push(i);
+		return this.code.push(i) as Register;
 	}
-	literal(x: bigint | number | boolean | string) {
+	literal<T extends number | boolean | string>(
+		x: T,
+	): T extends 0 | 1 | boolean ? Predicate : Register;
+	literal(x: number | boolean | string) {
 		return this.put({ op: "literal", value: BigInt(x) });
 	}
+	input(width: 2): Predicate;
+	input(width: number): Register;
 	input(width: number) {
 		return this.put({ op: "input", width, slot: this.widths.push(width) });
 	}
-	plus(a: bigint, b: bigint) {
+	plus(a: Register, b: Register) {
 		return this.put({ op: "plus", a, b });
 	}
-	times(a: bigint, b: bigint) {
+	times(a: Predicate, b: Predicate): Predicate;
+	times(a: Register, b: Register): Register;
+	times(a: Register, b: Register) {
 		return this.put({ op: "times", a, b });
 	}
-	peak(a: bigint, b: bigint) {
+	peak(a: Register, b: Register) {
 		return this.put({ op: "peak", a, b });
 	}
-	within(a: bigint, b: bigint) {
+	within(a: Register, b: Register): Predicate;
+	within(a: Register, b: Register) {
 		return this.put({ op: "within", a, b });
 	}
-	equal(a: bigint, b: bigint) {
+	equal(a: Register, b: Register): Predicate;
+	equal(a: Register, b: Register) {
 		return this.put({ op: "equal", a, b });
 	}
-	sum(xs: bigint[]) {
+	sum(xs: readonly Register[]) {
 		return xs.reduce((a, b) => this.plus(a, b), this.literal(0));
 	}
-	all(xs: bigint[]) {
+	all(xs: readonly Predicate[]): Predicate;
+	all(xs: readonly Register[]): Register;
+	all(xs: readonly Register[]) {
 		return xs.reduce((a, b) => this.times(a, b), this.literal(1));
 	}
-	not(x: bigint) {
+	not(x: Predicate) {
 		return this.equal(x, this.literal(0));
 	}
 }
@@ -49,7 +65,7 @@ type Algebra<T> = {
 } & Record<keyof typeof kernel, (a: T, b: T) => T>;
 export function interpret<T>(code: Iterable<Instruction>, algebra: Algebra<T>) {
 	const registers = new Tape<T>();
-	function read(index: bigint) {
+	function read(index: Register) {
 		const value = registers.get(index);
 		if (value === undefined) throw new RangeError("unbound register");
 		return value;

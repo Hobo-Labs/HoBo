@@ -214,9 +214,9 @@ for (const choice of ["stay", "pause", "move"] as const) {
 	});
 }
 capture(
-	`import { parsePlacementComparison } from "./_generated/cue/data_models/parse.js";
-import { addDecimal as add, compareDecimal as compare, decimalFromBigInt, formatDecimal as fmt, minDecimal, multiplyDecimal as mul, roundDecimalToMultiple, subtractDecimal as subtract, DECIMAL_ZERO as zero, } from "./decimal.js";
+	`import { addDecimal as add, compareDecimal as compare, decimalFromBigInt, formatDecimal as fmt, minDecimal, multiplyDecimal as mul, roundDecimalToMultiple, subtractDecimal as subtract, DECIMAL_ZERO as zero, } from "./decimal.js";
 import { active } from "./funding.js";
+import { parsePlacementComparison } from "./manifest.js";
 import { amount } from "./rates.js";`,
 	program.statements.slice(0, 4),
 );

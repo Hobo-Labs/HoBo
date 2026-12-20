@@ -23,6 +23,7 @@
 	},
 	"devDependencies": {
 		"@hobo/cloud-catalog": "workspace:*",
+		"@hobo/model-check": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^22.15.29",

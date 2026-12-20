@@ -15,7 +15,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { runModelCheck } from "../lib/model-check.mts";
+import { runModelCheck } from "@hobo/model-check";
 
 export const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 

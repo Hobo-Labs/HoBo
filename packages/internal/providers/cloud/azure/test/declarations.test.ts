@@ -1,7 +1,7 @@
 import {
 	describeDeclarations,
 	describeOptions,
-} from "../../../../testing/conformance/test/cloud-declarations.js";
+} from "@hobo/testing-conformance/cloud";
 
 import {
 	EQUIVALENCE_CLASSES,

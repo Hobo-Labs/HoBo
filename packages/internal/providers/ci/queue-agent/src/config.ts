@@ -37,7 +37,7 @@ export const AGENT_HARNESSES = [
 export const ALWAYS_PROTECTED_PATHS = Object.freeze([".github/**", ...shared]);
 const boundary: AgentConfigBoundary = agentConfigBoundary({
 	engineKinds: AGENT_ENGINE_KINDS,
-	credentialRef: /^(env|github-secret):[A-Z][A-Z0-9_]{0,63}$/,
+	credentialRef: /^owner:\/\/[A-Z][A-Z0-9_]{0,63}$/,
 	protectedPaths: [".github/**"],
 	identity: DEFAULT_COMMIT_IDENTITY,
 	checkEngine(engine, issue) {

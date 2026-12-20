@@ -1,5 +1,5 @@
+import { describeDeclarations } from "@hobo/testing-conformance/cloud";
 import { describe, expect, it } from "vitest";
-import { describeDeclarations } from "../../../../testing/conformance/test/cloud-declarations.js";
 
 import {
 	EQUIVALENCE_CLASSES,

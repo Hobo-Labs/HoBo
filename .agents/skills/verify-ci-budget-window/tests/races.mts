@@ -2,7 +2,7 @@ import {copyFileSync,mkdtempSync,rmSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {runModelCheck} from '../../../../scripts/lib/model-check.mts';
+import {runModelCheck} from "@hobo/model-check";
 const source=fileURLToPath(new URL('../counterexamples/',import.meta.url));
 const scratch=mkdtempSync(path.join(os.tmpdir(),'hobo-ci-start-races-'));
 try {
