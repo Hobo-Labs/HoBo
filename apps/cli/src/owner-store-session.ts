@@ -96,6 +96,15 @@ export interface OwnerStoreSessions {
 	close(): Promise<void>;
 }
 
+export class OwnerStoreSignOutUnconfirmed extends Error {
+	constructor(readonly codes: readonly string[]) {
+		super(
+			`the owner store's access token was not revoked (${codes.join(", ")}); it stays valid until it expires`,
+		);
+		this.name = "OwnerStoreSignOutUnconfirmed";
+	}
+}
+
 export class OwnerCredentialUnavailable extends Error {
 	constructor(
 		readonly ref: string,
@@ -380,18 +389,30 @@ export function createOwnerStoreSessions(options: {
 	const productionOrigin = options.bitwardenBinding?.productionOrigin;
 	const keyOf = (project: string, family: "ci" | "cd") =>
 		`${family}\0${project}`;
+	const unrevoked = new Map<OpenedSecretStore, string>();
+	const signOut = async (store: OpenedSecretStore) => {
+		const ended = await store.signOut?.().catch(() => ({
+			signedOut: false as const,
+			code: "unavailable",
+		}));
+		if (ended === undefined || ended.signedOut) unrevoked.delete(store);
+		else unrevoked.set(store, ended.code);
+	};
 	const drop = (key: string) => {
 		const current = held.get(key);
-		current?.vault.clear();
+		if (current === undefined) return;
+		current.vault.clear();
 		held.delete(key);
-		const broker = current?.broker;
-		const ending = broker?.close().catch(() => {
-			unconfirmedBrokers.add(broker);
-		});
-		if (ending !== undefined) {
-			closing.add(ending);
-			void ending.finally(() => closing.delete(ending));
-		}
+		const { broker, store } = current;
+		const ending = (async () => {
+			if (broker !== undefined)
+				await broker.close().catch(() => {
+					unconfirmedBrokers.add(broker);
+				});
+			await signOut(store);
+		})();
+		closing.add(ending);
+		void ending.finally(() => closing.delete(ending));
 	};
 	const currentFor = (project: string, family: "ci" | "cd") => {
 		const key = keyOf(project, family);
@@ -799,11 +820,16 @@ export function createOwnerStoreSessions(options: {
 				} catch (error) {
 					failures.push(error);
 				}
+			for (const store of [...unrevoked.keys()]) await signOut(store);
+			if (unrevoked.size > 0)
+				failures.push(
+					new OwnerStoreSignOutUnconfirmed([...unrevoked.values()]),
+				);
 			if (failures.length === 1) throw failures[0];
 			if (failures.length > 1)
 				throw new AggregateError(
 					failures,
-					"the owner store session did not confirm every Agent Vault revoke",
+					"the owner store session did not confirm every revoke",
 				);
 		},
 	};

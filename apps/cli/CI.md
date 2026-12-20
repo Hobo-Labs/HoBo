@@ -402,6 +402,13 @@ HoBo revokes the session even when closing its route fails, and keeps each
 session whose revoke was not confirmed: every later close sends its revoke
 again until Infisical confirms it.
 
+When an owner store session ends (it is replaced, invalidated or closed), HoBo
+then signs out of the store: the Infisical access token a workload-identity
+sign-in obtained is revoked and kept until Infisical confirms. Closing the
+sessions sends each unconfirmed revoke again and rejects with
+`OwnerStoreSignOutUnconfirmed`, naming the error codes, while any stays
+unconfirmed. A token the owner handed over is never revoked.
+
 Results name the route only as service and hosts: `data.credentialSource` is
 `{kind: "agent-vault", service, hosts}` (or `{kind: "owner-store"}`), and
 `doctor`'s `ownerStoreSession.agentVault` reports the project name, its
@@ -964,6 +971,13 @@ type `discard`); without one, up to five times with backoff. If it cannot
 succeed, the command says which entries were stored, discards the rest, and
 tells you to delete the App (`https://github.com/settings/apps/<slug>/advanced`)
 and run it again. The same applies when the converted App fails verification.
+
+Each retry, and the end of the command whatever its outcome, revokes the
+Infisical access token the command logged in for (`hobo ci app deposit` does
+the same at its end). A revoke Infisical does not confirm keeps the token for
+the next attempt; when the last one is not confirmed, the result says so and
+names the error, and the token stays valid until it expires. A token given in
+`INFISICAL_TOKEN` is the owner's and is never revoked.
 
 Owner setup (projects, identities, roles) is in
 [the relay's config service](../../apps/relay/CONFIG-SERVICE.md). Tested with
