@@ -5,11 +5,13 @@ import { semantics } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
 import { verifyTape } from "./tape.mts";
 
+const compiledProgramSource = read("../dist/program.js");
+
 let verified = false;
 export function verifyRegisters() {
 	if (verified) return;
 	verifyTape();
-	const code = parse(read("../dist/program.js"));
+	const code = parse(compiledProgramSource);
 	const ops = Object.keys(semantics);
 	const builders = ops
 		.map((name) => `${name}(a,b){return this.put({op:$${name},a,b});}`)
