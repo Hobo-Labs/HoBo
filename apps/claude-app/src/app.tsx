@@ -54,12 +54,14 @@ const SETUP_COPY = {
 		title: "Connect HoBo Monitor",
 		lead: "The overview reads one project through the hobo-monitor server on your computer. It only reads, and needs no credentials.",
 		extension: "HoBo Monitor",
+		server: "hobo-monitor",
 		config: MONITOR_CONFIG,
 	},
 	commands: {
 		title: "Connect HoBo",
 		lead: "Commands run through the hobo server on your computer, with the credentials of your own secret store.",
 		extension: "HoBo",
+		server: "hobo",
 		config: HOBO_CONFIG,
 	},
 } as const;
@@ -108,6 +110,10 @@ export function Setup({
 				</li>
 				<li>Restart Claude.</li>
 			</ol>
+			<p>
+				Already set up? Then this page has not been granted the {copy.server}{" "}
+				server. Its owner grants it when publishing the page.
+			</p>
 			{onRetry ? (
 				<button type="button" onClick={onRetry}>
 					Check again

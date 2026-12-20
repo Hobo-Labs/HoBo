@@ -701,6 +701,7 @@ describe.skipIf(!built)(
 					(scope) => scope === `cd-realize:${pagesCamp.campId}`,
 				),
 			).toBe(false);
+			world.assertPactHonoured();
 		});
 
 		it("Pages: candidate publishes the tree to gh-pages as `deploy: <sha>`, stable re-observes it", async () => {
@@ -736,6 +737,7 @@ describe.skipIf(!built)(
 					.filter((r) => r.method === "POST" && r.url.endsWith("/git/commits")),
 			).toHaveLength(1);
 			expect(journalText(home)).not.toContain(fx.TOKEN);
+			world.assertPactHonoured();
 		});
 
 		it("Pages: candidate records one gh-pages commit, and stable promotes that Freight without another", async () => {
@@ -827,6 +829,7 @@ describe.skipIf(!built)(
 				journal.close();
 			}
 			expect(journalText(home)).not.toContain(fx.TOKEN);
+			world.assertPactHonoured();
 		});
 
 		it.each([
@@ -903,6 +906,7 @@ describe.skipIf(!built)(
 				expect(report.channels.candidate.outcome).toBe("qualified");
 				expect(report.channels.stable.outcome).toBe("qualified");
 				expect(journalText(home)).not.toContain(fx.TOKEN);
+				world.assertPactHonoured();
 			},
 		);
 
@@ -938,6 +942,7 @@ describe.skipIf(!built)(
 					(request) => request.headers.authorization === `Bearer ${fx.TOKEN}`,
 				),
 			).toBe(true);
+			world.assertPactHonoured();
 		});
 
 		it("Pages: 8-minute delayed build still qualifies", async () => {
@@ -990,6 +995,7 @@ describe.skipIf(!built)(
 			);
 			expect(report.channels.candidate.outcome).toBe("qualified");
 			expect(report.channels.stable.outcome).toBe("qualified");
+			world.assertPactHonoured();
 		});
 
 		it("Pages: build never completes fails closed", async () => {
@@ -1017,6 +1023,7 @@ describe.skipIf(!built)(
 			expect(report.channels.candidate.codes).toContain(
 				"rollout-progress-deadline",
 			);
+			world.assertPactHonoured();
 		});
 
 		it("Pages: a healthy observation followed by drift cannot qualify in the short window", async () => {
@@ -1059,6 +1066,7 @@ describe.skipIf(!built)(
 				codes: expect.arrayContaining(["rollout-verification-failed"]),
 			});
 			expect(report.channels.stable).toBeUndefined();
+			world.assertPactHonoured();
 		});
 
 		it("Pages: build errored fails closed", async () => {
@@ -1103,6 +1111,7 @@ describe.skipIf(!built)(
 							request.url.endsWith("/pages/builds"),
 					),
 			).toHaveLength(0);
+			world.assertPactHonoured();
 		});
 
 		it("npm: scoped OIDC candidate publishes the signed tarball and stable observes anonymously", async () => {

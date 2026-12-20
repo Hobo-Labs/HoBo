@@ -5,6 +5,13 @@
  */
 
 import { randomBytes } from "node:crypto";
+import {
+	type ProviderIssuedId,
+	type RevocationOutcome,
+	RevocationUnconfirmedError,
+	requireAccessEnded,
+	revocationUnknown,
+} from "@hobo/core/revocation";
 import type { IsolationClass } from "@hobo/fleet-network";
 import {
 	DEFAULT_ENV_NETWORK_ISOLATION_POLICY_PACK,
@@ -91,6 +98,23 @@ function parseTarget(
  * Create a production-capable Privileged Access Gateway.
  * Local secretless path is complete; remote transports are full HTTP clients.
  */
+type RemoteBoundSession = SessionHandle & {
+	readonly remoteId?: ProviderIssuedId;
+};
+
+async function revokeRemote(
+	remote: RemoteTransport,
+	id: ProviderIssuedId,
+): Promise<RevocationOutcome> {
+	try {
+		return await remote.revokeSession(id);
+	} catch (error) {
+		return revocationUnknown(
+			`${remote.kind} revoke of ${id} failed: ${error instanceof Error ? error.message : String(error)}`,
+		);
+	}
+}
+
 export function createPrivilegedAccessGateway(
 	options: CreatePrivilegedAccessGatewayOptions,
 ): PrivilegedAccessGatewayHandle {
@@ -124,7 +148,7 @@ export function createPrivilegedAccessGateway(
 
 	const keys = options.keys ?? createSessionBrokerKeys({ useEs256: false });
 	const now = options.now ?? (() => new Date().toISOString());
-	const sessions = new Map<string, SessionHandle & { remoteId?: string }>();
+	const sessions = new Map<string, RemoteBoundSession>();
 	const targets = new Map<string, SessionTarget>();
 	const grants = new Map<
 		string,
@@ -264,11 +288,16 @@ export function createPrivilegedAccessGateway(
 			});
 		},
 		async stop() {
-			// End all live sessions.
+			const unconfirmed: string[] = [];
 			for (const [id, session] of sessions) {
 				if (remote && session.remoteId) {
-					await remote.revokeSession(session.remoteId).catch(() => {});
+					const outcome = await revokeRemote(remote, session.remoteId);
+					if (outcome.kind === "unknown") {
+						unconfirmed.push(`${id}: ${outcome.reason}`);
+						continue;
+					}
 				}
+				sessions.delete(id);
 				await sink.append({
 					type: "pam.SessionEnded",
 					time: now(),
@@ -282,9 +311,11 @@ export function createPrivilegedAccessGateway(
 					reason: "gateway-stop",
 					credentialRef: session.credentialRef,
 				});
+				grants.delete(id);
 			}
-			sessions.clear();
-			grants.clear();
+			if (unconfirmed.length > 0) {
+				throw new RevocationUnconfirmedError(unconfirmed.join("; "));
+			}
 			if (ctx) {
 				await sink.append({
 					type: "pam.GatewayStopped",
@@ -374,7 +405,7 @@ export function createPrivilegedAccessGateway(
 				},
 			});
 
-			let handle: SessionHandle & { remoteId?: string } = Object.freeze({
+			let handle: RemoteBoundSession = Object.freeze({
 				sessionId,
 				expiresAt: new Date(Date.parse(now()) + ttl * 1000).toISOString(),
 				credentialRef: minted.credentialRef,
@@ -498,7 +529,7 @@ export function createPrivilegedAccessGateway(
 			const prev = sessions.get(sessionId);
 			if (!prev) return;
 			if (remote && prev.remoteId) {
-				await remote.revokeSession(prev.remoteId).catch(() => {});
+				requireAccessEnded(await revokeRemote(remote, prev.remoteId));
 			}
 			sessions.delete(sessionId);
 			grants.delete(sessionId);

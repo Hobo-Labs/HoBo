@@ -59,7 +59,9 @@ configuration. Never send a test token to the proxy.
 
 Only the owner account may connect a local MCP client to
 `/run/hobo-owner/control.sock` (0600) using newline-delimited stdio framing.
-Never proxy this socket. Reconnect after disconnect and inspect the existing
+Never proxy this socket. If the owner is signed out, reconnecting checks the saved Bitwarden selection
+again before accepting commands. A live session stays in place. Reconnecting
+does not dispatch a deployment. Inspect the existing
 CI owner session with `doctor`. Check the selected Bitwarden store and run
 `can-deploy` in the canonical relay directory. A missing session or unreadable
 store requires reconciliation with the original profile and credential backend.

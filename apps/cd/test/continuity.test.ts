@@ -25,6 +25,7 @@ describe("HoBo CD continuity", () => {
 				standbys: 2,
 				tickEveryMs: 60_000,
 				vendors: 3,
+				backupsPlaced: true,
 			}),
 		).toEqual([]);
 	});

@@ -65,6 +65,15 @@ package hobo
 	outputs!:        [...#CdSignedInput]
 }
 
+#CdStagedVercelInput: {
+	kind!:                "vercel"
+	source:               #CdTopologyName
+	releaseJson:          string
+	credentialRef:        =~"^owner://HOBO_CD_SOURCE_[A-Z0-9_]{1,49}$"
+	domain:               =~"^[a-z0-9][a-z0-9.-]{0,251}[a-z0-9]$"
+	previousDeploymentId: "none" | =~"^dpl_[a-zA-Z0-9_-]{1,128}$"
+}
+
 #CdProductionInputs: {
 	v!:              1
 	tenant:          #CdTopologyName
@@ -77,7 +86,7 @@ package hobo
 	ref:             =~"^refs/(heads|tags)/[A-Za-z0-9_./+-]+$"
 	builderId:       =~"^https://[A-Za-z0-9_./+-]+$"
 	maxAgeMs:        int & >=1000 & <=604800000
-	candidates!:     [...#CdInputCandidate]
+	candidates!:     [...(#CdInputCandidate | #CdStagedVercelInput)]
 }
 
 #CdGitInput: {

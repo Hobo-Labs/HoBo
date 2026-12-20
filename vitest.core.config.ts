@@ -1,6 +1,6 @@
 import { defineConfig, mergeConfig } from "vitest/config";
-import rootConfig from "../../vitest.config.js";
-import { vitestWorkerLimit } from "./vitest-max-workers.mts";
+import { vitestWorkerLimit } from "./scripts/ci/vitest-max-workers.mts";
+import rootConfig from "./vitest.config.ts";
 
 const config = mergeConfig(
 	rootConfig,
