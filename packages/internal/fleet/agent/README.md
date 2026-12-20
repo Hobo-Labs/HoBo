@@ -51,6 +51,8 @@ Each part has its own README next to its code.
 - **Conformance:** key stores pass `runKeyStoreConformance`; sandbox drivers pass
   `runSandboxConformance` and, where the runtime is provisioned,
   `runSandboxIsolationProbe`.
+  The recording OCI runtime in the driver tests copies a recorded process into
+  a null-prototype object when it strips the stdin relay prefix.
 - **Sandbox runtime (D58):** the agent provisions gVisor `runsc` itself (pinned
   release, SHA-512 checked, cached), so no host `crun`, `runc` or `nsenter` is
   needed. `fleet-agent-sandbox-provision [--cache <dir>] [--probe]` runs the
@@ -192,3 +194,5 @@ Measure actual provider and platform durations separately before sizing.
 Alarm on oldest eligible ticket age, saturation, missing heartbeats, disk,
 inodes and unreported usage. Pause batch inference first, preserve deterministic
 checks and alerts, and add capacity only after checking provider quota.
+
+The egress proxy forwards header maps and the state decoder builds `lastSequence` with `Object.fromEntries`, so keys such as `__proto__` stay data.

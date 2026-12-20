@@ -5,12 +5,16 @@
  (=> (= phase 0) (and (= revision 0) (= observed 0)))
  (=> (distinct phase 0) (> revision 0))
  (>= incoming 0) (>= stamp 0)))
+(declare-const stream Int)
+(define-fun capacity () Int 9007199254740991)
+(define-fun room () Bool (<= (+ stream (ite (and observe reserve) 2 1)) capacity))
+(assert (and (<= 0 stream capacity) (=> pending (< stream capacity))))
 ; predicates
 (define-fun accepted () Bool
  (not (ite observe (ite reserve guardreserve guardhold) guardsettle)))
 (push)
 (assert (not (and
- (= accepted (and @precondition (or observe (= ticket receipt))))
+ (= accepted (and room @precondition (or observe (= ticket receipt))))
  (= (not guardfailure) success))))
 (check-sat)
 (pop)

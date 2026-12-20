@@ -23,6 +23,7 @@ import {
 	REJECTION_MATRIX,
 } from "@hobo-labs/engine/matching/broker";
 import { resolveStationContext } from "@hobo-labs/platform-sdk";
+import { z } from "zod";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { loadHoboProfile } from "./hobo-profile.js";
 import {
@@ -33,16 +34,22 @@ import {
 	parseJsonValue,
 } from "./json.js";
 
-function requireStationPins(flags: JsonObject) {
+const StationMissing = z.object({
+	code: z.literal("station-missing"),
+	message: z.string(),
+});
+
+function requireStationPins(
+	homeFlag: string | null | undefined,
+	stationFlag: string | true | undefined,
+) {
 	const home =
-		isJsonString(flags.home) && flags.home.length > 0
-			? flags.home
+		isJsonString(homeFlag) && homeFlag.length > 0
+			? homeFlag
 			: defaultHoboHome();
 	const ctx = resolveStationContext({
 		hoboHome: home,
-		...(isJsonString(flags.station)
-			? { stationFlag: flags.station }
-			: undefined),
+		...(isJsonString(stationFlag) ? { stationFlag } : undefined),
 		...(isJsonString(process.env.HOBO_STATION)
 			? { stationEnv: process.env.HOBO_STATION }
 			: undefined),
@@ -340,7 +347,10 @@ export function createBrokerCommand(deps: BrokerCommandDeps): CommandModule {
 
 				if (subcommand === "up") {
 					const assembled = await assembleBroker(deps, flags, projectDir);
-					const pins = requireStationPins(flags);
+					const pins = requireStationPins(
+						flags.home,
+						flags.subcommandOptions?.station,
+					);
 					const broker = createBroker({
 						policies: assembled.policies,
 						catalog: assembled.catalog,
@@ -437,7 +447,10 @@ export function createBrokerCommand(deps: BrokerCommandDeps): CommandModule {
 							data: { command: "broker" },
 						};
 					}
-					const pins = requireStationPins(flags);
+					const pins = requireStationPins(
+						flags.home,
+						flags.subcommandOptions?.station,
+					);
 					const broker = createBroker({
 						policies: await readJson(policiesPath, "broker policy set"),
 						catalog: deps.catalog,
@@ -497,6 +510,19 @@ export function createBrokerCommand(deps: BrokerCommandDeps): CommandModule {
 					data: { command: "broker" },
 				};
 			} catch (error) {
+				const missing = StationMissing.safeParse(error);
+				if (missing.success) {
+					return {
+						ok: false,
+						status: "station_missing",
+						code: "HOBO_BROKER_NO_STATION",
+						message: `hobo broker: ${missing.data.message}`,
+						remediation: [
+							"Run `hobo station init`, or pass --station <id>, then run `hobo broker up` again.",
+						],
+						data: { command: "broker", subcommand },
+					};
+				}
 				if (error instanceof BrokerParseError) {
 					return {
 						ok: false,

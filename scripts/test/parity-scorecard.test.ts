@@ -139,7 +139,7 @@ describe("parity catalog", () => {
 
 	it("rejects the same case id twice", () => {
 		const text = JSON.stringify({
-			...JSON.parse(JSON.stringify(catalog())),
+			...catalog(),
 			cases: [...catalog().cases, catalog().cases[0]],
 		});
 		assert.throws(() => parseCatalog(text), /R02/);
@@ -354,6 +354,20 @@ describe("unrunProblems", () => {
 });
 
 describe("renderScorecard", () => {
+	it("refuses a case row listed twice, since every row is counted", () => {
+		const scenarios = featureScenarios(FEATURE, "routing.feature", catalog());
+		const rows = caseRows(catalog(), scenarios, new Map([["R02", "passed"]]));
+		const [first] = rows;
+		assert.ok(first);
+		for (const repeat of [
+			{ ...first },
+			{ ...first, note: `${first.note} changed` },
+		])
+			assert.throws(() => renderScorecard(catalog(), [...rows, repeat]), {
+				name: "DuplicateKeyConflict",
+			});
+	});
+
 	it("is deterministic, counts every state and marks the B cases", () => {
 		const scenarios = featureScenarios(FEATURE, "routing.feature", catalog());
 		const rows = caseRows(catalog(), scenarios, new Map([["R02", "passed"]]));

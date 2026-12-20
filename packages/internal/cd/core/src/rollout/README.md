@@ -138,6 +138,18 @@ the Station routing state for the plan id. `VerificationStarted` without
 `StageVerified` means the verification engine has no verdict yet; after twice
 the progress deadline the rollout fails closed.
 
+The default Station shifter records `cd.TrafficDispatchRequested` before
+each provider write. Custom shifters created with `createCutoverTrafficShifter`
+use the same protection when supplied the shared durable `store`. Competing
+workers share one dispatch claim per tenant, Camp and stage plan. Compensation
+records a second claim on that stream. Use the routing context's `revalidate`
+hook to check the exact active plan and its authority after checkpointing.
+The shifter confirms that the expected plan is still active and fully
+realized before either write. After an interrupted dispatch, check
+the live Station route and the rollout ledger. Repeating the same shift
+returns a pending result without issuing another provider write. A cancelled
+run cannot acknowledge a successful stage, even if its provider finished.
+
 **`awaiting-window`.** A change window is closed for a target Camp. The
 rollout resumes on the first tick after it opens. To proceed early, record a
 governed override (`window.override`, ≤ 4 h). A rollback held by

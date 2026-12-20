@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseAppDirectory } from "../../_generated/cue/data_models/parse.js";
+import { GET as trials } from "../../pages/apps/trials.json.js";
 import {
 	browserEvidence,
 	directoryMatch,
@@ -7,7 +8,8 @@ import {
 	testWindow,
 	trialAvailable,
 } from "./app-directory.js";
-import { publicMetadata } from "./catalog.js";
+import { loadExamplesCatalog, publicMetadata } from "./catalog.js";
+import { parseExamplesCatalog } from "./catalog-contract.js";
 import { appDirectory, directoryFor } from "./directory-source.js";
 import { executionEvidenceLabel } from "./execution-evidence.js";
 
@@ -20,19 +22,24 @@ describe("public app directory", () => {
 			{ id: "internal", visibility: "private", retired: false },
 			{ id: "retired", visibility: "public", retired: true },
 		];
-		expect(metadata.filter(publicMetadata).map((item) => item.id)).toEqual([
-			"todo-api",
-			"hello-world",
-		]);
+		expect(
+			metadata.filter((item) => publicMetadata(item)).map((item) => item.id),
+		).toEqual(["todo-api", "hello-world"]);
 		expect(directory.apps.map((app) => [app.id, app.check?.target])).toEqual([
 			["nod", undefined],
 			["todo-api", "browser-wasm"],
 			["hello-world", "browser-wasm"],
+			["quick-notes", "browser-wasm"],
+			["tally", "browser-wasm"],
+			["waitlist", "browser-wasm"],
 		]);
 		expect(directory.apps.map((app) => app.firstRun?.firstTask)).toEqual([
 			expect.stringContaining("Make that fifteen minutes"),
 			expect.stringContaining("Pack a picnic"),
 			expect.stringContaining("Bo"),
+			expect.stringContaining("Blue paint"),
+			expect.stringContaining("three boxes"),
+			expect.stringContaining("Ira"),
 		]);
 		const [first, ...rest] = directory.apps;
 		const legacyApps = directory.apps.map(
@@ -61,9 +68,12 @@ describe("public app directory", () => {
 			undefined,
 			undefined,
 			"hello-world",
+			"quick-notes",
+			"tally",
+			"waitlist",
 		]);
 		expect(JSON.stringify(changed)).not.toContain("private-canary");
-		const now = Date.parse("2026-12-15");
+		const now = Date.parse("2026-12-16");
 		const select = (query: string) =>
 			directory.apps
 				.filter((app) => directoryMatch(app, new URLSearchParams(query), now))
@@ -75,6 +85,30 @@ describe("public app directory", () => {
 			"nod",
 		]);
 		expect(select("storage=saved&trial=yes")).toEqual([]);
+		expect(select("q=queue&storage=tab&trial=yes")).toEqual(["waitlist"]);
+	}, 60000);
+	it("ships the checked browser trials without offering them on unrelated Yards", async () => {
+		const { directory } = await appDirectory();
+		const feed = parseExamplesCatalog(await (await trials({} as never)).json());
+		const consoleIds = new Set(
+			(await loadExamplesCatalog()).map((row) => row.id),
+		);
+		expect(feed.map((row) => row.id).sort()).toEqual(
+			directory.apps
+				.filter((app) => app.check)
+				.map((app) => app.id)
+				.sort(),
+		);
+		const directoryOnly = feed.filter((row) => !consoleIds.has(row.id));
+		expect(directoryOnly.map((row) => row.id)).toEqual([
+			"quick-notes",
+			"tally",
+			"waitlist",
+		]);
+		for (const row of directoryOnly) {
+			expect(row.topology.junction.yardIds).toEqual(["yard:browser-wasm"]);
+			expect(row.topology.allowedYardIds).toEqual(["yard:browser-wasm"]);
+		}
 	}, 60000);
 	it("enumerates every independent publication, scope and outcome gate across the UTC freshness boundaries", async () => {
 		const { directory } = await appDirectory();

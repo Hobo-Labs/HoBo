@@ -37,6 +37,8 @@
 (check-sat)
 (push)
 (assert (not (and
+ (= share referenceShare)
+ (= referenceBoundary (and replace (> updated mass)))
  (<= 0 share) (<= share prob)
  (= (+ (cap prefix) share) (cap updated))
  (>= (- greedy competitor) (* x balance))

@@ -1,5 +1,6 @@
 import type { DurableEventStore, JsonValue, PrincipalRef } from "@hobo/core";
 import { parseBudgetPolicyDocumentJson } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	containsProviderCredential,
 	EMBEDDED_ACCESS_CREDENTIAL,
@@ -182,6 +183,7 @@ export interface ReleaseActionPorts {
 	releases: { adopt(command: ReleaseActionIntent, ctx: CdContext): Result };
 	decisions: { review(command: ReleaseActionIntent, ctx: CdContext): Result };
 	controller: {
+		admit?(command: ReleaseActionIntent, ctx: CdContext): Result;
 		dispatch(
 			command: ReleaseActionIntent,
 			ctx: CdContext,
@@ -405,7 +407,7 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 			if (
 				!current ||
 				digestOf(current) !== digestOf(subject) ||
-				ctx.now() >= subject.expiresAt
+				compareInstants(instant(ctx.now()), instant(subject.expiresAt)) >= 0
 			)
 				return refuseProposal("STALE_PLAN");
 			if (ctx.signal?.aborted) return refuseProposal("REVOKED");
@@ -419,7 +421,12 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 		subject: ReleaseActionSubject,
 		ctx: CdContext,
 	) {
-		if (request.verb !== "propose" || !ports.proposals) return;
+		if (
+			request.verb !== "propose" ||
+			(!ports.proposals &&
+				!chain(ctx.principal).some((p) => p.kind === "agent"))
+		)
+			return;
 		const result = await readProposal(ports.proposals, request, subject, ctx);
 		if (!result.ok) return result.reason;
 		const live = await ports.current(request, ctx);
@@ -583,14 +590,19 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 		if (reason) return denied(reason);
 		const issueBeforeClaim = await checkProposal(request, subject, ctx);
 		if (issueBeforeClaim) return denied(issueBeforeClaim);
-		if (ctx.signal?.aborted || ctx.now() >= subject.expiresAt)
+		if (
+			ctx.signal?.aborted ||
+			compareInstants(instant(ctx.now()), instant(subject.expiresAt)) >= 0
+		)
 			return denied("REVOKED");
 		const operationId = releaseOperationId({
 			plan: subject,
 			targetId: subject.targetId,
 			stepId: subject.stepId,
 			action:
-				request.verb === "execute" || request.verb === "retry"
+				request.verb === "execute" ||
+				request.verb === "recover" ||
+				request.verb === "retry"
 					? (subject.operation ?? request.verb)
 					: request.verb,
 		});

@@ -97,11 +97,12 @@ export function workstreamOf(head: string): string {
 	return dash > 0 ? branch.slice(0, slash + 1 + dash) : branch;
 }
 
-function optionValue(tokens: readonly string[], names: readonly string[]) {
-	for (const [index, token] of tokens.entries()) {
+function optionValue(args: readonly string[], names: readonly string[]) {
+	for (const [index, argument] of args.entries()) {
 		for (const name of names) {
-			if (token === name) return tokens[index + 1];
-			if (token.startsWith(`${name}=`)) return token.slice(name.length + 1);
+			if (argument === name) return args[index + 1];
+			if (argument.startsWith(`${name}=`))
+				return argument.slice(name.length + 1);
 		}
 	}
 	return undefined;
@@ -187,13 +188,34 @@ export function gitLedger(cwd: string): PullRequestLedger {
 			return [];
 		}
 	};
-	const landed = (entry: PullRequestRecord) =>
-		entry.commit !== undefined &&
-		spawnSync(
-			"git",
-			["merge-base", "--is-ancestor", entry.commit, "refs/remotes/origin/main"],
-			{ cwd },
-		).status === 0;
+	const main = "refs/remotes/origin/main";
+	const run = (args: readonly string[]) =>
+		spawnSync("git", args, { cwd, encoding: "utf8" });
+	const onMain = (commit: string) =>
+		run(["merge-base", "--is-ancestor", "--end-of-options", commit, main])
+			.status === 0;
+	const squashedOntoMain = (commit: string) => {
+		const merged = run([
+			"merge-tree",
+			"--write-tree",
+			"--end-of-options",
+			main,
+			commit,
+		]);
+		const tree = run([
+			"rev-parse",
+			"--verify",
+			"--end-of-options",
+			`${main}^{tree}`,
+		]);
+		return (
+			merged.status === 0 &&
+			tree.status === 0 &&
+			merged.stdout.split("\n")[0] === tree.stdout.trim()
+		);
+	};
+	const landed = ({ commit }: PullRequestRecord) =>
+		commit !== undefined && (onMain(commit) || squashedOntoMain(commit));
 	return {
 		open: (workstream) =>
 			entries().filter(

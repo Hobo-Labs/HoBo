@@ -23,7 +23,7 @@ Agents reach this page through the `hobo-ci` skill (`.claude/skills/hobo-ci/`, m
 `.agents/skills/`), beside `hobo-ci-route-jobs` and `hobo-ci-insights`. The one-page setup guide
 for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../apps/site/public/ci/setup.md).
 
-177 codes.
+183 codes.
 
 | Code | Returned from |
 | --- | --- |
@@ -114,7 +114,6 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_GITHUB_AUTH`](#hobo_ci_github_auth) | `apps/cli/src/ci-github-connect.ts` |
 | [`HOBO_CI_GITHUB_DEVICE`](#hobo_ci_github_device) | `apps/cli/src/ci-github-connect.ts` |
 | [`HOBO_CI_GITHUB_FAILED`](#hobo_ci_github_failed) | `apps/cli/src/ci-insights.ts`, `apps/cli/src/ci-runs.ts`, `apps/cli/src/ci-usage.ts` |
-| [`HOBO_CI_GITHUB_KEY_ERROR`](#hobo_ci_github_key_error) | `apps/cli/src/ci-command.ts` |
 | [`HOBO_CI_GITHUB_NOT_CONNECTED`](#hobo_ci_github_not_connected) | `apps/ci/src/prepare.ts` |
 | [`HOBO_CI_GITHUB_NOT_READY`](#hobo_ci_github_not_ready) | `apps/cli/src/ci-github-connect.ts` |
 | [`HOBO_CI_GITHUB_OWNER_INVALID`](#hobo_ci_github_owner_invalid) | `apps/ci/src/prepare.ts` |
@@ -166,7 +165,14 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_NO_WORKFLOWS`](#hobo_ci_no_workflows) | `apps/cli/src/ci-init.ts` |
 | [`HOBO_CI_OPERATION_TIMEOUT`](#hobo_ci_operation_timeout) | `apps/cli/src/ci-insights.ts`, `apps/cli/src/ci-runs.ts`, `apps/cli/src/ci-usage.ts` |
 | [`HOBO_CI_OWNER_CHOICE_CHANGED`](#hobo_ci_owner_choice_changed) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_RELAY_CONFIG_INCOMPLETE`](#hobo_ci_relay_config_incomplete) | `apps/cli/src/ci-relay-preflight.ts` |
+| [`HOBO_CI_RELAY_CONFIG_UNVERIFIED`](#hobo_ci_relay_config_unverified) | `apps/cli/src/ci-relay-preflight.ts` |
+| [`HOBO_CI_RELAY_CONFIG_WRITE_UNVERIFIED`](#hobo_ci_relay_config_write_unverified) | `apps/cli/src/ci-relay-preflight.ts` |
 | [`HOBO_CI_RELAY_ERROR`](#hobo_ci_relay_error) | `apps/cli/src/ci-activity.ts`, `apps/cli/src/ci-command.ts`, `apps/cli/src/ci-runners.ts` |
+| [`HOBO_CI_RELAY_GRANT_UNCONFIRMED`](#hobo_ci_relay_grant_unconfirmed) | `apps/cli/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_RELAY_PLACEMENT_INVALID`](#hobo_ci_relay_placement_invalid) | `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-relay-preflight.ts` |
+| [`HOBO_CI_RELAY_PROJECTION_REQUIRED`](#hobo_ci_relay_projection_required) | `apps/cli/src/ci-relay-preflight.ts` |
+| [`HOBO_CI_RELAY_STAGE_UNCONFIRMED`](#hobo_ci_relay_stage_unconfirmed) | `apps/cli/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_RERUN_AMBIGUOUS`](#hobo_ci_rerun_ambiguous) | `apps/cli/src/ci-runs.ts` |
 | [`HOBO_CI_RUNNER_ORDER_INVALID`](#hobo_ci_runner_order_invalid) | `apps/cli/src/ci-route.ts` |
 | [`HOBO_CI_RUN_FAILED`](#hobo_ci_run_failed) | `apps/cli/src/ci-runs.ts` |
@@ -174,13 +180,13 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_SECRET_STORE_AMBIGUOUS`](#hobo_ci_secret_store_ambiguous) | `apps/cli/src/ci-secret-store-resolve.ts` |
 | [`HOBO_CI_SECRET_STORE_API`](#hobo_ci_secret_store_api) | `apps/cli/src/ci-secret-store-connect.ts`, `apps/cli/src/ci-secret-store-resolve.ts` |
 | [`HOBO_CI_SECRET_STORE_BINDING_EXISTS`](#hobo_ci_secret_store_binding_exists) | `apps/cli/src/ci-secret-store-connect.ts` |
-| [`HOBO_CI_SECRET_STORE_BINDING_INVALID`](#hobo_ci_secret_store_binding_invalid) | `apps/cli/src/ci-secret-store-connect.ts`, `apps/cli/src/ci-secret-store.ts` |
+| [`HOBO_CI_SECRET_STORE_BINDING_INVALID`](#hobo_ci_secret_store_binding_invalid) | `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-secret-store-connect.ts`, `apps/cli/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_CLAIM_EXISTS`](#hobo_ci_secret_store_claim_exists) | `apps/cli/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_CONNECTED`](#hobo_ci_secret_store_connected) | `apps/cli/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_CONNECT_IN_DASHBOARD`](#hobo_ci_secret_store_connect_in_dashboard) | `apps/cli/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_INVALID`](#hobo_ci_secret_store_invalid) | `apps/ci/src/prepare.ts` |
 | [`HOBO_CI_SECRET_STORE_LAYOUT_MISSING`](#hobo_ci_secret_store_layout_missing) | `apps/cli/src/ci-secret-store-connect.ts` |
-| [`HOBO_CI_SECRET_STORE_NOT_CONNECTED`](#hobo_ci_secret_store_not_connected) | `apps/cli/src/ci-app-create.ts`, `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-secret-store-connect.ts` |
+| [`HOBO_CI_SECRET_STORE_NOT_CONNECTED`](#hobo_ci_secret_store_not_connected) | `apps/cli/src/ci-app-create.ts`, `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-relay-preflight.ts`, `apps/cli/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_OIDC_SUBJECT_UNRESOLVED`](#hobo_ci_secret_store_oidc_subject_unresolved) | `apps/cli/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_PLANNED`](#hobo_ci_secret_store_planned) | `apps/cli/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_PROVISIONED`](#hobo_ci_secret_store_provisioned) | `apps/cli/src/ci-secret-store.ts` |
@@ -446,7 +452,7 @@ Message: composed when the command runs.
 
 What to do:
 
-- Run again.
+- Verify the selected store and existing App before retrying setup.
 
 ### HOBO_CI_APP_HANDOFF_FAILED
 
@@ -512,7 +518,7 @@ Message: composed when the command runs.
 
 What to do:
 
-- Run again: HoBo gives you a new link.
+- Check the existing GitHub App and saved credentials before starting another registration.
 
 ### HOBO_CI_APP_TIMEOUT
 
@@ -553,7 +559,7 @@ Returned from `apps/cli/src/ci-activity.ts`, `apps/cli/src/ci-runners.ts`.
 Messages:
 
 ```text
-The CI account token file {tokenFile} could not be read. Check the path given by --token-file or HOBO_CI_ACCOUNT_TOKEN_FILE.
+The CI account token file could not be read. Check the path given by --token-file, or pass --token-file - and paste the token on standard input.
 ```
 
 ```text
@@ -1050,7 +1056,7 @@ Returned from `apps/cli/src/ci-relay-deploy.ts`.
 Message:
 
 ```text
-Dry run: nothing was sent to Vercel, and no deploy token was read.
+Dry run: nothing was sent to Vercel, and no deploy token was read. Runtime configuration remains unverified. Run hobo can-deploy before delivery.
 {…}
 {…}
 ```
@@ -1284,7 +1290,15 @@ vercel {…} failed (exit {result.code}) trying to {what}:
 ```
 
 ```text
-vercel deploy reported success, but project {input.project} lists no production build with {VERCEL_PREBUILT_META.freight}={input.freightId}.
+vercel deploy reported success but printed no deployment URL, so the staged build cannot be identified.
+```
+
+```text
+vercel deploy reported {uploaded}, but project {input.project} lists no production build at that URL.
+```
+
+```text
+The staged relay build does not match the Vercel upload receipt.
 ```
 
 What to do: follow the message.
@@ -1547,18 +1561,6 @@ GitHub found no such repository. Check --repo.
 What to do:
 
 - Check that HoBo's GitHub App is installed on the repository with Actions read permission, and Actions write permission for hobo ci rerun, then inspect the run before repeating a mutation.
-
-### HOBO_CI_GITHUB_KEY_ERROR
-
-Returned from `apps/cli/src/ci-command.ts`.
-
-Message:
-
-```text
-Could not verify or store the GitHub App key. Check the App ID, credential files, GitHub access, and that HoBo home is private and outside the repository.
-```
-
-What to do: follow the message.
 
 ### HOBO_CI_GITHUB_NOT_CONNECTED
 
@@ -1918,7 +1920,7 @@ Returned from `apps/cli/src/ci-relay-managed.ts`.
 Message:
 
 ```text
-Would deliver {repository}@{sha} to {project} through HoBo CD using {source.files.length} committed files{…}. No credential was read and nothing was deployed.
+Would deliver {repository}@{sha} to {project} through HoBo CD using {source.files.length} committed files{…}. No credential was read and nothing was deployed. Runtime configuration remains unverified. Run hobo can-deploy before delivery.
 ```
 
 What to do: follow the message.
@@ -2207,6 +2209,50 @@ What to do:
 
 - Run hobo ci up again for the selected store.
 
+### HOBO_CI_RELAY_CONFIG_INCOMPLETE
+
+Returned from `apps/cli/src/ci-relay-preflight.ts`.
+
+Message:
+
+```text
+{…}. Complete the private HoBo owner setup for this project. Use hobo ci app create for a missing GitHub App. Run hobo can-deploy again before delivery.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_RELAY_CONFIG_UNVERIFIED
+
+Returned from `apps/cli/src/ci-relay-preflight.ts`.
+
+Messages:
+
+```text
+HoBo cannot verify the runtime folder. Use choose_secret_store for this project's CI session and authorize read access to the bound relay folder.
+```
+
+```text
+HoBo could not verify the bound runtime folder. Use choose_secret_store to reconnect the CI session and check read access before retrying.
+```
+
+```text
+HoBo could not verify production placement and the owner's runtime binding.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_RELAY_CONFIG_WRITE_UNVERIFIED
+
+Returned from `apps/cli/src/ci-relay-preflight.ts`.
+
+Message:
+
+```text
+HoBo could not confirm the private configuration update. Recheck the selected store with hobo can-deploy before retrying.
+```
+
+What to do: follow the message.
+
 ### HOBO_CI_RELAY_ERROR
 
 Returned from `apps/cli/src/ci-activity.ts`, `apps/cli/src/ci-command.ts`, `apps/cli/src/ci-runners.ts`.
@@ -2227,6 +2273,74 @@ The CI relay at {origin} answered with something that is not the read API's reco
 
 ```text
 CI relay request failed ({error.status}). {guidance}
+```
+
+What to do: follow the message.
+
+### HOBO_CI_RELAY_GRANT_UNCONFIRMED
+
+Returned from `apps/cli/src/ci-relay-deploy.ts`.
+
+Messages:
+
+```text
+Delivery did not verify the expected workload. Check the deployment journal before retrying.
+```
+
+```text
+Production was verified but the workload grant could not be finalized. Check the active deployment and the projection host.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_RELAY_PLACEMENT_INVALID
+
+Returned from `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-relay-preflight.ts`.
+
+Messages:
+
+```text
+Bitwarden relay delivery requires the bound production team, project and origin, a prebuilt preview and verified promotion.
+```
+
+```text
+HoBo could not verify the production Yard for this preview.
+```
+
+```text
+Production requires a public origin and the runtime configuration binding. Remove any conflicting config service override.
+```
+
+```text
+The Bitwarden projection requires the bound production project without a configuration override.
+```
+
+```text
+The relay has no deployment Yard.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_RELAY_PROJECTION_REQUIRED
+
+Returned from `apps/cli/src/ci-relay-preflight.ts`.
+
+Message:
+
+```text
+Connect the trusted Bitwarden projection host for this CI session before deployment.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_RELAY_STAGE_UNCONFIRMED
+
+Returned from `apps/cli/src/ci-relay-deploy.ts`.
+
+Message:
+
+```text
+The preview was staged but workload authorization could not be confirmed. Do not promote it.
 ```
 
 What to do: follow the message.
@@ -2334,9 +2448,13 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_BINDING_INVALID
 
-Returned from `apps/cli/src/ci-secret-store-connect.ts`, `apps/cli/src/ci-secret-store.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-secret-store-connect.ts`, `apps/cli/src/ci-secret-store.ts`.
 
 Messages:
+
+```text
+Invalid workload binding.
+```
 
 ```text
 hobo-ci-deploy-reader must be a different identity from both hobo-ci-writer and hobo-ci-relay; the writer's identity would read the deploy token with the writer's privileges, and the relay's would reach it from the relay's sign-in.
@@ -2413,7 +2531,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_NOT_CONNECTED
 
-Returned from `apps/cli/src/ci-app-create.ts`, `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-secret-store-connect.ts`.
+Returned from `apps/cli/src/ci-app-create.ts`, `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-relay-preflight.ts`, `apps/cli/src/ci-secret-store-connect.ts`.
 
 Messages:
 
@@ -2423,6 +2541,10 @@ Your secret store holds no relay binding: connect the store first (hobo ci secre
 
 ```text
 Camp {placement.camp} reads the relay's configuration from the owner's secret store, and that store holds no relay binding yet: connect it first (hobo ci secret-store connect through the owner hand-off).
+```
+
+```text
+Connect the relay binding through hobo ci secret-store connect in the owner's private session.
 ```
 
 ```text

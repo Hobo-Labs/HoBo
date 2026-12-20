@@ -5,7 +5,7 @@ import {
 	PairVerdictSchema,
 } from "../src/_generated/agent_pb.js";
 import { observeQueue, overlappingPairs, planQueue } from "../src/planner.js";
-import { type PolicyOverrides, testPolicies } from "./fixtures/config.js";
+import { type PolicyOverrides, testPolicies } from "../src/testing/config.js";
 
 const sha = (digit: number) => String(digit).repeat(40);
 const policy = (queue: PolicyOverrides["queue"] = {}) =>
@@ -75,6 +75,24 @@ describe("queue planner", () => {
 		expect(result.resolutions).toMatchObject([
 			{ number: 1, against: [2, 3], paths: ["src/shared.ts"] },
 		]);
+	});
+
+	it("reads one pair reported twice alike once and refuses two different verdicts for one pair", () => {
+		const entries = [{ number: 1 }, { number: 2 }, { number: 3 }];
+		expect(
+			plan(entries, [conflict(1, 2), conflict(2, 1), conflict(1, 3)]),
+		).toEqual(plan(entries, [conflict(1, 2), conflict(1, 3)]));
+		expect(() =>
+			plan(entries, [
+				conflict(1, 2),
+				create(PairVerdictSchema, {
+					first: 2,
+					second: 1,
+					verdict: "clean",
+					paths: [],
+				}),
+			]),
+		).toThrow(/share the key 1:2/u);
 	});
 
 	it("never moves an entry whose checks have started", () => {

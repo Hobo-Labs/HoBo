@@ -27,7 +27,11 @@ controllers — selected by Matching whenever a Camp's substrate is Kubernetes.
   kind/k3d (or any) cluster with Crossplane installed. Claim GVK is
   configurable per platform XRD (default `hobo.dev/v1alpha1 HoboResourceClaim`);
   missing kubectl or an unreachable cluster fails closed with the typed
-  `CrossplaneClusterUnavailableError`.
+  `CrossplaneClusterUnavailableError`. It compares claim specs by a stable
+  JSON form built from each object's own entries in key order. The context
+  and namespace go to kubectl as `--context=<value>` and `--namespace=<value>`,
+  and claim names follow `--`, so a value starting with `-` is never read as
+  a flag.
 
 Both lanes pass the identical `runIacBackendConformance` suite — the same
 assertion names as the Pulumi/Terraform lanes

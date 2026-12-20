@@ -3,6 +3,7 @@ import type { CredentialResolver } from "@hobo/cd-core";
 import { httpsBase } from "@hobo/cd-core/artifacts";
 import {
 	createRegistryTransport,
+	PrivateSourceOrigins,
 	parseOciLocator,
 	type RegistrySourceTransport,
 	SOURCE_CREDENTIAL_SCOPE,
@@ -10,6 +11,7 @@ import {
 import { githubAppInstallationRef } from "@hobo/secrets-locators/github-app";
 import type {
 	CdGitInput,
+	CdHttpsInput,
 	CdNpmInput,
 	CdOciInput,
 } from "./_generated/cue/hobo/types.js";
@@ -116,14 +118,40 @@ function route(input: CdNpmInput | CdOciInput | CdGitInput) {
 	};
 }
 
+export function sourceOrigins(
+	input: CdHttpsInput | CdGitInput | CdOciInput | CdNpmInput,
+) {
+	if (!input.privateOrigins) return undefined;
+	const origins = new Set<string>();
+	if ("url" in input) origins.add(new URL(input.url).origin);
+	if (input.kind === "git") origins.add(new URL(input.repository).origin);
+	if ((input.kind === "oci" || input.kind === "npm") && input.registry)
+		origins.add(new URL(input.registry).origin);
+	if (input.kind === "oci" && input.tokenRealm)
+		origins.add(new URL(input.tokenRealm).origin);
+	const enrolled = new PrivateSourceOrigins(input.privateOrigins);
+	for (const { origin } of input.privateOrigins) {
+		const { hostname } = new URL(origin);
+		if (
+			!origins.has(origin) ||
+			github(hostname) ||
+			hostname === "registry.npmjs.org"
+		)
+			return invalid();
+	}
+	return enrolled;
+}
+
 export function registryBinding(input: CdNpmInput | CdOciInput | CdGitInput) {
 	const binding = route(input);
+	const privateOrigins = sourceOrigins(input);
 	const credentialRef =
 		binding.app?.credentialRef ?? input.access?.credentialRef ?? "";
 	const username = binding.app?.username ?? input.access?.username;
 	const scope = binding.app?.scope ?? `source:${input.kind}:${binding.locator}`;
 	return {
 		locator: binding.locator,
+		privateOrigins,
 		origin: binding.origin,
 		credentialRef,
 		access(
@@ -150,6 +178,7 @@ export function registryBinding(input: CdNpmInput | CdOciInput | CdGitInput) {
 			};
 			return {
 				...createRegistryTransport({
+					...(privateOrigins && { privateOrigins }),
 					encoding: input.kind === "npm" ? "utf-8" : "latin1",
 					authorize: async (url, method) =>
 						binding.authorize(url, method) && (await valid()),

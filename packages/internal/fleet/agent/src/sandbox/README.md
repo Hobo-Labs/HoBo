@@ -71,6 +71,14 @@ none).
   429 (anonymous pull limit), a request whose bytes are checked against a
   digest (every layer, and a manifest fetched by digest) is retried from
   `mirror.gcr.io` (`RATE_LIMIT_MIRRORS`); an unpinned tag never is.
+  Before it clears an opaque directory or extracts a layer, `prepareLayer`
+  passes every member through `resolveInside` from `@hobo/core/contained-path`
+  and refuses the whole pull when one is absolute, has a `..` segment, a
+  backslash or NUL, or sits under an earlier layer's symlink that leaves the
+  root file system, or is a hardlink whose target does. Whiteouts
+  (`.wh.<name>`) resolve the same way, so `.wh.`, `.wh..` and `.wh...` are
+  refused. The runsc tarball extractor resolves its members the same way. An image is untrusted input, so it must not delete or write host
+  files.
 - **Configuration** (`oci-config.ts`, `seccomp.ts`): no capabilities in any
   set, `noNewPrivileges`, a seccomp profile refusing mount, namespace,
   module, keyring, tracing, BPF/perf, clock, reboot and swap calls (and
@@ -126,6 +134,11 @@ none).
   runtime), nothing runs after `destroy`, `destroy` is idempotent and removes
   the workload, the forwarder, the sockets and the bundle. An exec whose
   signal is already aborted answers 130.
+- **Runtime command line** (`oci-runtime.ts`). Paths go to the runtime bound
+  to their option (`--root=…`, `--bundle=…`, `--pid-file=…`, `--process=…`)
+  and the container id after `--`, so a value starting with `-` is never read
+  as a flag; `tar` gets absolute archive and target paths, and the S3 drivers
+  look their binary up with `command -v -- "$1"`.
 - **Self-test.** The runtime's `--version`, then a trial sandbox over the
   host's own read-only `/usr` (no image pull) with the full configuration and
   the forwarder, running `true`. A failure logs

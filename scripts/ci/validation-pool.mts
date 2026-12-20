@@ -1,6 +1,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+	checkInputText,
+	inputOrDefault,
+	readEnvironment,
+	uniqueEntries,
+} from "../lib/input-schemas.mts";
 
 import { isArray, isString, type Json } from "../lib/pins-json.ts";
 import {
@@ -12,7 +18,7 @@ import {
 import { checkpointBinding } from "./lane-checkpoints.mts";
 
 const observedSeconds = new Map([
-	["workspace-tests", 75],
+	["workspace-tests", 115],
 	["pricing-gate:0/2", 145],
 	["pricing-gate:1/2", 90],
 	["aws-emulator", 75],
@@ -25,10 +31,39 @@ const observedSeconds = new Map([
 	["release-integration:0/1", 12],
 ]);
 
+const measuredLaneSeconds = new Map([
+	["data-live", 145],
+	["pr-affected", 28],
+	["pr-gate-validation", 21],
+	["release-integration:0/1", 21],
+	["pr-offpath", 9],
+	["actions-lock", 3],
+	["secret-scan", 1],
+	["release-contract", 1],
+	["artifact-trust", 1],
+]);
+
+export function packByMeasuredTime(lanes: readonly string[]): string[][] {
+	const first = { ids: [] as string[], seconds: 0 };
+	const second = { ids: [] as string[], seconds: 0 };
+	const ordered = [...lanes].sort(
+		(a, b) =>
+			(measuredLaneSeconds.get(b) ?? 0) - (measuredLaneSeconds.get(a) ?? 0) ||
+			a.localeCompare(b),
+	);
+	for (const id of ordered) {
+		const bin = first.seconds <= second.seconds ? first : second;
+		bin.ids.push(id);
+		bin.seconds += measuredLaneSeconds.get(id) ?? 0;
+	}
+	return [first.ids, second.ids].filter((ids) => ids.length);
+}
+
 export function distributionCost(
 	planned: readonly string[],
 	groups: readonly string[][],
 	workerEvidence = false,
+	queueSeconds = 0,
 ) {
 	const lanes = new Map(loadLanes().map((lane) => [lane.id, lane]));
 	const execute = (list: readonly string[]) =>
@@ -36,14 +71,43 @@ export function distributionCost(
 			list,
 			lanes,
 			workers: 4,
-			workspaceWorkers: 4,
+			workspaceWorkers: 2,
 			seconds: (id) =>
 				observedSeconds.get(id) ?? observedSeconds.get(id.split(":")[0] ?? ""),
 		}).seconds;
 	const local = 75 + execute(planned);
 	const distributed =
-		(workerEvidence ? 122 : 156) + Math.max(...groups.map(execute));
+		(workerEvidence ? 122 : 156) +
+		queueSeconds +
+		Math.max(...groups.map(execute));
 	return { local, distributed };
+}
+
+export function partQueueSeconds(plannerQueueSeconds: number): number {
+	return Math.min(900, 120 + 4 * Math.max(0, plannerQueueSeconds));
+}
+
+export function keepsSplit(
+	planned: readonly string[],
+	groups: readonly string[][],
+	workerEvidence: boolean,
+	plannerQueueSeconds: number | undefined,
+): boolean {
+	if (plannerQueueSeconds === undefined) return true;
+	const { local, distributed } = distributionCost(
+		planned,
+		groups,
+		workerEvidence,
+		partQueueSeconds(plannerQueueSeconds),
+	);
+	return distributed + 20 <= local;
+}
+
+export function yieldsToMergeGroups(
+	event: string,
+	activeMergeGroups: number | undefined,
+): boolean {
+	return event === "pull_request" && activeMergeGroups !== 0;
 }
 
 export function validationGroups(planned: readonly string[]): string[][] {
@@ -131,7 +195,69 @@ export function validationGroups(planned: readonly string[]): string[][] {
 		const { local, distributed } = distributionCost(planned, groups);
 		if (distributed + 20 > local) return [];
 	}
+	const [affectedGroup, residual] = groups.slice(-2);
+	if (
+		broad &&
+		!planned.some((id) => id.startsWith("pricing-gate:")) &&
+		affectedGroup?.join() === "pr-affected" &&
+		residual?.includes("data-live") &&
+		residual.every((id) => measuredLaneSeconds.has(id))
+	) {
+		const packed = packByMeasuredTime([...affectedGroup, ...residual]).sort(
+			(a, b) =>
+				Number(b.includes("pr-affected")) - Number(a.includes("pr-affected")),
+		);
+		groups.splice(-2, 2, ...packed);
+	}
 	return groups;
+}
+
+function laneId(run: string): string {
+	return run.split(":")[0] ?? run;
+}
+
+let dockerLanes: ReadonlySet<string> | undefined;
+
+export function dockerRuns(planned: readonly string[]): string[] {
+	dockerLanes ??= new Set(
+		loadLanes(fileURLToPath(new URL("./lanes", import.meta.url)))
+			.filter((lane) => lane.needs.docker)
+			.map((lane) => lane.id),
+	);
+	const docker = dockerLanes;
+	return planned.filter((run) => docker.has(laneId(run)));
+}
+
+export function withoutDocker(planned: readonly string[]): string[] {
+	const docker = new Set(dockerRuns(planned));
+	return planned.filter((run) => !docker.has(run));
+}
+
+function sameRuns(a: readonly string[], b: readonly string[]): boolean {
+	return JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+}
+
+export function scopeLanes(
+	planned: readonly string[],
+	env: NodeJS.ProcessEnv,
+): string[] {
+	switch (env.HOBO_CI_DOCKER) {
+		case "only": {
+			const docker = dockerRuns(planned);
+			const expected: unknown = JSON.parse(plannedDockerLanes(env));
+			if (
+				!docker.length ||
+				!Array.isArray(expected) ||
+				!sameRuns(docker, expected.map(String))
+			)
+				throw new Error("Validation plan changed between runners");
+			return docker;
+		}
+		case "exclude":
+			return withoutDocker(planned);
+		default:
+			return [...planned];
+	}
 }
 
 export function independentPricingGroups(groups: readonly string[][]): boolean {
@@ -213,8 +339,12 @@ export function passedWorkspaceSuites(
 ): string[] {
 	const workspace = group.filter((id) => id.startsWith("workspace-tests:"));
 	if (!workspace.length) return [];
-	const statusById = new Map(results.map((r) => [r.id, r.status]));
-	return workspace.every((id) => statusById.get(id) === "passed")
+	const resultsById = uniqueEntries(
+		results,
+		(result) => result.id,
+		(first, second) => first.status === second.status,
+	);
+	return workspace.every((id) => resultsById.get(id)?.status === "passed")
 		? [...passed]
 		: [];
 }
@@ -260,18 +390,31 @@ export function receiptBinding() {
 	);
 }
 
+function plannedDockerLanes(env: NodeJS.ProcessEnv): string {
+	return inputOrDefault(
+		"HOBO_CI_DOCKER_LANES",
+		readEnvironment(env, "HOBO_CI_DOCKER_LANES", checkInputText),
+		"[]",
+	);
+}
+
 if (
 	process.argv[1] &&
 	import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
 	const groups: string[][] = JSON.parse(process.env.HOBO_CI_GROUPS ?? "[]");
+	const docker: string[] = JSON.parse(plannedDockerLanes(process.env));
 	const dir = process.argv[2];
 	if (!dir || !groups.length) throw new Error("Missing validation groups");
+	const parts: [string, readonly string[]][] = [
+		...groups.map((group, index): [string, string[]] => [String(index), group]),
+		...(docker.length ? [["docker", docker] as [string, string[]]] : []),
+	];
 	const binding = receiptBinding();
 	let compatible = Boolean(binding);
 	const claimed: string[] = [];
 	const passed: string[] = [];
-	const results = groups.flatMap((group, index) => {
+	const results = parts.flatMap(([index, group]) => {
 		const receipt = JSON.parse(
 			readFileSync(join(dir, `part-${index}.json`), "utf8"),
 		);
@@ -293,5 +436,5 @@ if (
 		join(dir, "results-local.json"),
 		JSON.stringify(compatible ? results : []),
 	);
-	console.log(groups.flat().join(","));
+	console.log(parts.flatMap(([, group]) => group).join(","));
 }

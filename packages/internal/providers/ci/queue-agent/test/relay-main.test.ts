@@ -5,7 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { startRelayWithAgentFromEnvironment } from "../src/relay-main.js";
+import {
+	runsAsEntry,
+	startRelayWithAgentFromEnvironment,
+} from "../src/relay-main.js";
 
 async function freePort(): Promise<number> {
 	const server = createServer();
@@ -28,21 +31,15 @@ afterEach(() => {
 async function relayEnvironment() {
 	const directory = mkdtempSync(join(tmpdir(), "hobo-ci-agent-relay-"));
 	directories.push(directory);
-	const webhookFile = join(directory, "webhook-secret");
-	writeFileSync(webhookFile, "webhook-secret-for-tests-only-0123456789", {
-		mode: 0o600,
-	});
-	const keyPath = join(directory, "app-key.pem");
-	const tokenPath = join(directory, "tokens.json");
-	writeFileSync(
-		keyPath,
-		generateKeyPairSync("rsa", {
+	const secrets = {
+		githubAppPrivateKey: generateKeyPairSync("rsa", {
 			modulusLength: 2048,
 			privateKeyEncoding: { type: "pkcs8", format: "pem" },
 			publicKeyEncoding: { type: "spki", format: "pem" },
 		}).privateKey,
-		{ mode: 0o600 },
-	);
+		webhookSecret: "webhook-secret-for-tests-only-0123456789",
+	};
+	const tokenPath = join(directory, "tokens.json");
 	writeFileSync(
 		tokenPath,
 		JSON.stringify({
@@ -64,15 +61,14 @@ async function relayEnvironment() {
 	return {
 		directory,
 		origin,
+		secrets,
 		env: {
 			HOBO_CI_PUBLIC_URL: origin,
 			HOBO_CI_HOST: "127.0.0.1",
 			HOBO_CI_PORT: String(port),
 			HOBO_CI_ALLOW_INSECURE_LOOPBACK: "1",
 			HOBO_CI_GITHUB_APP_ID: "123",
-			HOBO_CI_GITHUB_APP_KEY_FILE: keyPath,
 			HOBO_CI_CONTROL_TOKENS_FILE: tokenPath,
-			HOBO_CI_WEBHOOK_SECRET_FILE: webhookFile,
 			HOBO_CI_DB: join(directory, "relay.sqlite"),
 		},
 	};
@@ -100,15 +96,18 @@ function agentFile(directory: string, credential = "env:TEST_MODEL_KEY") {
 
 describe("relay entry with the agent", () => {
 	it("starts the real relay with the agent beside it, and drains both", async () => {
-		const { directory, origin, env } = await relayEnvironment();
+		const { directory, origin, env, secrets } = await relayEnvironment();
 		const state = join(directory, "agent");
-		const running = await startRelayWithAgentFromEnvironment({
-			...env,
-			HOBO_CI_AGENT_CONFIG: agentFile(directory),
-			HOBO_CI_AGENT_DIR: state,
-			HOBO_CI_AGENT_INTERVAL_SECONDS: "10",
-			TEST_MODEL_KEY: "not-a-real-key",
-		});
+		const running = await startRelayWithAgentFromEnvironment(
+			{
+				...env,
+				HOBO_CI_AGENT_CONFIG: agentFile(directory),
+				HOBO_CI_AGENT_DIR: state,
+				HOBO_CI_AGENT_INTERVAL_SECONDS: "10",
+				TEST_MODEL_KEY: "not-a-real-key",
+			},
+			{ secrets },
+		);
 		try {
 			await running.service.checkReadiness();
 			expect((await fetch(`${origin}/readyz`)).status).toBe(200);
@@ -121,7 +120,7 @@ describe("relay entry with the agent", () => {
 	});
 
 	it("uses the host factory instead of a missing runtime peer", async () => {
-		const { directory, env } = await relayEnvironment();
+		const { directory, env, secrets } = await relayEnvironment();
 		const path = join(directory, "ci.json");
 		writeFileSync(
 			path,
@@ -140,6 +139,7 @@ describe("relay entry with the agent", () => {
 				HOBO_CI_AGENT_DIR: join(directory, "state"),
 			},
 			{
+				secrets,
 				authorizeEngine: (engine) => engine.model === "grok-build",
 				harnessRunner: async (adapter) => {
 					requested.push(adapter);
@@ -160,15 +160,18 @@ describe("relay entry with the agent", () => {
 	});
 
 	it("starts the relay unchanged when no agent is configured", async () => {
-		const { directory, origin, env } = await relayEnvironment();
+		const { directory, origin, env, secrets } = await relayEnvironment();
 		const plain = join(directory, "plain.json");
 		writeFileSync(plain, JSON.stringify({ defaultEnvironment: "local" }));
 		for (const extra of [{}, { HOBO_CI_AGENT_CONFIG: plain }]) {
-			const running = await startRelayWithAgentFromEnvironment({
-				...env,
-				...extra,
-				HOBO_CI_AGENT_DIR: join(directory, "agent"),
-			});
+			const running = await startRelayWithAgentFromEnvironment(
+				{
+					...env,
+					...extra,
+					HOBO_CI_AGENT_DIR: join(directory, "agent"),
+				},
+				{ secrets },
+			);
 			try {
 				await running.service.checkReadiness();
 				expect((await fetch(`${origin}/readyz`)).status).toBe(200);
@@ -225,5 +228,18 @@ describe("relay entry with the agent", () => {
 		);
 		expect(failure).toMatch(/^invalid CI agent block/);
 		expect(failure).not.toContain(secret);
+	});
+});
+
+describe("runsAsEntry", () => {
+	const entry = "/opt/hobo/relay-main.js";
+	const url = "file:///opt/hobo/relay-main.js";
+	it("starts the relay only as the process's own entry", () => {
+		expect(runsAsEntry({}, entry, url)).toBe(true);
+		expect(runsAsEntry({}, entry, "file:///opt/hobo/other.js")).toBe(false);
+		expect(runsAsEntry({}, undefined, url)).toBe(false);
+	});
+	it("never starts inside a bundle built with HOBO_CI_RELEASE_BUILD", () => {
+		expect(runsAsEntry({ HOBO_CI_RELEASE_BUILD: "1" }, entry, url)).toBe(false);
 	});
 });

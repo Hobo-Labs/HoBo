@@ -14,6 +14,13 @@ import {
 	type RunnerRouteEvent,
 } from "@hobo/ci-core";
 import { loadCiProjectFromDirectory } from "@hobo/ci-gh-actions/cli-serve";
+import {
+	parseSecretSource,
+	readSecretSource,
+	type SecretSource,
+	secretOption,
+	UsageError,
+} from "@hobo/cli-shell";
 import type { CommandResult } from "@hobo/commands";
 import { z } from "zod";
 import { CiRepositoryLinkSchema } from "./_generated/composition_pb.js";
@@ -144,11 +151,20 @@ async function storedAccountToken(
 	return material?.token ?? "";
 }
 
+export function relayTokenSource(raw: string, option: string): SecretSource {
+	try {
+		return parseSecretSource(option, raw);
+	} catch (error) {
+		if (!(error instanceof UsageError)) throw error;
+		throw ciUsage(error.message, error.remediation.join("\n"));
+	}
+}
+
 export async function selectRelay(
 	context: CiCommandContext,
 	options: Readonly<{
 		relay: string | undefined;
-		tokenFile: string | undefined;
+		tokenFile: SecretSource | undefined;
 		repo: string | undefined;
 	}>,
 ): Promise<RelayReadTarget | undefined> {
@@ -184,19 +200,24 @@ export async function selectRelay(
 		}
 	}
 	if (origin === undefined) return undefined;
-	const tokenFile = options.tokenFile ?? context.env.HOBO_CI_ACCOUNT_TOKEN_FILE;
+	const tokenFile = options.tokenFile;
 	let token = "";
 	if (tokenFile) {
 		try {
-			token = (await readFile(resolve(context.flags.cwd, tokenFile), "utf8"))
-				.slice(0, 1024)
-				.trimEnd();
-		} catch {
+			token = (
+				await readSecretSource("--token-file", tokenFile, {
+					cwd: context.flags.cwd,
+					stdin: process.stdin,
+				})
+			).slice(0, 1024);
+		} catch (error) {
+			if (!(error instanceof UsageError)) throw error;
 			throw new CiCommandStop({
 				ok: false,
 				status: "authentication-required",
 				code: "HOBO_CI_AUTH_REQUIRED",
-				message: `The CI account token file ${tokenFile} could not be read. Check the path given by --token-file or HOBO_CI_ACCOUNT_TOKEN_FILE.`,
+				message:
+					"The CI account token file could not be read. Check the path given by --token-file, or pass --token-file - and paste the token on standard input.",
 			});
 		}
 	} else token = await storedAccountToken(context.credentials);
@@ -385,7 +406,7 @@ function parseActivityArgs(args: readonly string[]) {
 			strict: true,
 			options: {
 				relay: { type: "string" },
-				"token-file": { type: "string" },
+				"token-file": secretOption(),
 				repo: { type: "string" },
 				since: { type: "string" },
 				runner: { type: "string" },
@@ -435,7 +456,10 @@ async function activity(context: CiCommandContext): Promise<CommandResult> {
 		);
 	const target = await selectRelay(context, {
 		relay: values.relay,
-		tokenFile: values["token-file"],
+		tokenFile:
+			values["token-file"] === undefined
+				? undefined
+				: relayTokenSource(values["token-file"], "--token-file"),
 		repo: values.repo,
 	});
 	if (!target) return noRelaySelected("; activity is read from its journal");

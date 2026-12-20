@@ -110,15 +110,15 @@ const MATERIALIZE_RELEASE_VERSION =
 	"node --no-warnings scripts/release/materialize-release-version.mts";
 
 describe("release sparse cone requirements", () => {
-	it("materializes the pinned hosted toolchain before building MCP", () => {
+	it("materializes the hosted toolchain and memory preflight before building MCP", () => {
 		const workflow = readFileSync(
 			join(root, ".github/workflows/release-hobo.yml"),
 			"utf8",
 		);
-		const cone = parseJobHoboCheckoutSparsePaths(
-			parseReleaseJobBlock(workflow, "release-oci-build-mcp"),
-			"release-oci-build-mcp",
-		);
+		const block = parseReleaseJobBlock(workflow, "release-oci-build-cli");
+		expect(block).toContain("build-release-oci-image.mts hobo-mcp");
+		expect(block).toContain("sparse-paths: ${{ env.RELEASE_SPARSE_PATHS }}");
+		const cone = parseWorkflowEnvMultiline(workflow, "RELEASE_SPARSE_PATHS");
 		const hosted = readFileSync(
 			join(root, ".github/actions/ci-runner-preflight/hosted-toolchain.sh"),
 			"utf8",
@@ -129,6 +129,8 @@ describe("release sparse cone requirements", () => {
 		assertConeCoversPaths("MCP hosted toolchain", cone, [
 			pin,
 			"scripts/lib/mise-path.sh",
+			"scripts/ci/memory-env.mts",
+			"packages/internal/providers/ci/gh-actions/src/isolated-worker/job-memory-config.ts",
 			".mise/locks",
 		]);
 		expect(existsSync(join(root, pin))).toBe(true);
@@ -370,21 +372,49 @@ describe("release-hobo affected image job", () => {
 		expect(block).not.toMatch(/jdx\/mise-action@/u);
 	});
 
-	it("nbgv and scheduled qualification share the release dependencies", () => {
-		const block = parseReleaseJobBlock(hoboWorkflow, "release-main-train-gate");
+	it("scheduled qualification installs the release dependencies before its tests", () => {
+		const block = parseReleaseJobBlock(hoboWorkflow, "release-qualify");
 		expect(block.indexOf("pnpm run pins:fetch ts-autocode")).toBeLessThan(
 			block.indexOf(DEPS_LAYER_ACTION),
 		);
 		expect(block.indexOf(DEPS_LAYER_ACTION)).toBeLessThan(
 			block.indexOf("pnpm run test:unit"),
 		);
-		expect(block.indexOf("pnpm run test:unit")).toBeLessThan(
-			block.indexOf("scripts/release/compute-release-version.mts"),
-		);
+		const gate = parseReleaseJobBlock(hoboWorkflow, "release-main-train-gate");
+		expect(gate).not.toContain("pnpm run test:unit");
+	});
+
+	it("loads the version script dependencies only for a scheduled release in scope", () => {
+		const gate = parseReleaseJobBlock(hoboWorkflow, "release-main-train-gate");
+		const steps = gate.split("\n      - ");
+		const index = (text: string) =>
+			steps.findIndex((step) => step.includes(text));
+		const scope = index("id: scope");
+		const pins = index("pnpm run pins:fetch ts-autocode");
+		const deps = index(DEPS_LAYER_ACTION);
+		const version = index("scripts/release/compute-release-version.mts");
+		expect(scope).toBeGreaterThanOrEqual(0);
+		expect(pins).toBeGreaterThan(scope);
+		expect(deps).toBeGreaterThan(pins);
+		expect(version).toBeGreaterThan(deps);
+		for (const step of [steps[pins], steps[deps]]) {
+			expect(
+				step
+					?.trim()
+					.split("\n")
+					.map((line) => line.trim()),
+			).toContain(
+				"if: github.event_name == 'schedule' && steps.scope.outputs.run == 'true'",
+			);
+		}
 	});
 
 	it("reuses the Fabric deps layer instead of always installing", () => {
-		for (const job of ["release-main-train-gate", "release-hobo-cli"]) {
+		for (const job of [
+			"release-main-train-gate",
+			"release-qualify",
+			"release-hobo-cli",
+		]) {
 			const block = parseReleaseJobBlock(hoboWorkflow, job);
 			expect(block).toMatch(
 				/- uses: \$\/\.github\/actions\/deps-layer\n(?: {8}if: [^\n]+\n(?: {10}[^\n]+\n)*)? {8}with:\n {10}mode: release\n/u,

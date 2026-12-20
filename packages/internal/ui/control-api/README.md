@@ -15,7 +15,19 @@ const server = await createControlApiServer({
 
 CLI: `hobo serve control` or programmatic start above.
 
+The station, connection, Yard and CD routes have no login, so the server
+answers only same-origin loopback requests. It sends no CORS headers. Every
+request passes the shared `guardLoopbackRequests` from `@hobo/core/loopback`:
+a `Host` other than `127.0.0.0/8`, `localhost` or `[::1]` on the listening
+port gets 421 and a foreign `Origin` gets 403. The configured
+`operations.origin` (or the CD actions `origin`) is also accepted as Host and
+Origin, for a proxy that preserves Host. The server also refuses a cross-site
+`Sec-Fetch-Site` and requires `application/json` on every POST, so a web page
+cannot change or read the owner's local state.
+
 PACT: `contracts/pacts/control-api.pact.json`
+
+Its tests import other workspace packages by name, never through `../` into their files.
 
 ## Project operations
 
@@ -30,6 +42,9 @@ The handler rejects promises, missing grants and scope changes. It rechecks
 access before reading inventory, when opening a stream and before sending
 a response, including redirects and downloads. Keep this server behind
 authenticated ingress. An absent mount serves no project data.
+
+An archived revision's window is bounded by fact sequence and observed time,
+compared with `compareSequences` and `compareInstants` from `@hobo/core/order`.
 
 Use `projectOperations` source facts and an `IncidentStream` per authorized
 scope from `@hobo/management/operations`. Feed only verified inventory labels
@@ -152,6 +167,23 @@ public HTTPS origin. The default origin is the local loopback listener.
 Use secure, HTTP-only, same-site session cookies. Requests using cookies
 require a matching Origin for every command.
 
+Supply both `operations` and `projects` to show the active release, service
+routes and storage, dependency failures, recent releases and redacted
+request history beside the SDK observation. Both readers must resolve the
+same authenticated session. Use the project links for the full history and
+service request windows. The console requests `text/html` on the existing
+`status` and `diagnose` commands. The server selects the project from the SDK
+result and rechecks resource access, observation and project grant after
+reading the inventory. Render only complete, current, same-revision project
+activity. When access or evidence is missing, refresh after checking the
+Yard connection. JSON callers keep their original SDK result.
+
+The spending limit and maximum cost cover one proposed change. They do
+not report accumulated charges. Plan restore fills in the recorded restore
+point for review. Approval, execution and verified recovery are separate
+states. Use Check progress for a running operation and refresh health after
+it completes.
+
 The console diagnoses the deployment, shows the proposed effect, executor,
 spending cap, expiry, rollback and digest, and separates approval from the
 execution button. Share a proposal with the owner for review and use its
@@ -165,3 +197,51 @@ the request. Status 409 covers stale approvals, budgets and unsupported
 actions. A completed request can still report a failed health check.
 Reconcile an uncertain outcome with `inspect` before creating another plan.
 See `contracts/pacts/control-operations.pact.json` for wire examples.
+
+### Bind the application stack
+
+Attach the Platform SDK host inside the authenticated operations resolver.
+Resolve the resource and stack for the same principal on every request.
+The SDK host must enforce action-specific grants and check approvals
+against the supplied digest. Keep DNS authority, owner key references,
+private session bindings and storage handles on the server.
+
+```ts
+import {
+  type ApplicationStackHost,
+  type ResourceCommandHost,
+  resourceCommands,
+} from "@hobo-labs/platform-sdk/operators";
+
+function forSession(resource: ResourceCommandHost, stack: ApplicationStackHost) {
+  return Object.assign(resourceCommands(resource), { stack });
+}
+```
+
+In the authenticated `/operations` page, refresh the resource and select
+**Review services** under **Data and domain**. Check the service revision,
+retained volumes, backup goals, DNS target and fallback. Expand **Deployment
+and plan identifiers** to compare the digest. **Set up services** asks for
+confirmation before applying that exact plan. Wait for **Verified HTTPS**
+and the recovery result before routing users to the app.
+
+Use **Check scheduled backup** to run a due backup or verify the latest
+snapshot. The owner must also schedule this operation on the host.
+**Test restore** checks a separate copy and leaves the active data intact.
+Refresh the resource after a change to discard earlier approvals.
+
+A successful HTML observation advertises an attached host through
+`x-hobo-application-stack: available`. Send `{"intent":"status"}` as JSON
+to `POST /v1/operations/stack`. The observed tenant, project, environment
+and public service must match the plan. The observed revision must match
+the generation and the observation must be less than five minutes old.
+The server rechecks access and evidence during the operation.
+
+Display the review and ask the operator to confirm each action. Send only
+`intent` (`apply`, `backup` or `drill`), the exact `digest` from the review
+and `confirm` set to `true`. Check the returned `active` state and
+`receipt` for verified DNS, certificate and publication details. The
+`recovery` field reports the measured restore time and backup age.
+The backup command runs the approved schedule when due. A drill validates
+the latest sealed point in isolation. A missing stack returns 404.
+Refresh the review after a 409 or an uncertain outcome before retrying.

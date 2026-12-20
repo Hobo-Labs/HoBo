@@ -1,3 +1,4 @@
+import { collectUnique } from "@hobo/core/collect-unique";
 /**
  * Idempotency and adoption for a CLI-shaped provider.
  *
@@ -18,12 +19,7 @@ import {
 	type ProcessRunner,
 } from "./cli.js";
 import { PrismaProviderError, redactProviderText } from "./errors.js";
-import {
-	type CreateDbOutputMode,
-	type PrismaCreateResult,
-	parseCreateDbHumanV1,
-	parseCreateDbJson,
-} from "./output.js";
+import { type PrismaCreateResult, parseCreateDbJson } from "./output.js";
 
 export type IdempotencyState = "in-flight" | "created" | "failed";
 
@@ -64,9 +60,13 @@ export interface IdempotencyStore {
 export function createInMemoryIdempotencyStore(
 	seed: readonly IdempotencyRecord[] = [],
 ): IdempotencyStore {
-	const records = new Map<string, IdempotencyRecord>(
-		seed.map((record) => [record.key, record]),
+	const seeded = collectUnique(
+		seed,
+		(record) => record.key,
+		() => false,
 	);
+	if (seeded.kind === "conflict") throw seeded.error;
+	const records = new Map<string, IdempotencyRecord>(seeded.entries);
 	return {
 		visibility: "private-custody",
 		async claim(record) {
@@ -90,7 +90,6 @@ export type PrismaClientOptions = {
 	readonly store: IdempotencyStore;
 	readonly clock: () => number;
 	readonly invocation?: CreateDbInvocationInput;
-	readonly outputMode?: CreateDbOutputMode;
 	readonly env?: Readonly<Record<string, string>>;
 };
 
@@ -146,7 +145,6 @@ export function createPrismaClient(options: PrismaClientOptions): PrismaClient {
 			"PROVIDER_CONTRACT_CHANGED",
 			"anonymous database creation requires an atomic idempotency claim store",
 		);
-	const outputMode = options.outputMode ?? "json";
 
 	return {
 		async recordSnapshot(key, snapshot) {
@@ -207,7 +205,6 @@ export function createPrismaClient(options: PrismaClientOptions): PrismaClient {
 				...options.invocation,
 				...(input.region !== undefined ? { region: input.region } : undefined),
 				...(input.ttl !== undefined ? { ttl: input.ttl } : undefined),
-				json: outputMode === "json",
 			});
 
 			const claimed = await options.store.claim({
@@ -256,13 +253,7 @@ export function createPrismaClient(options: PrismaClientOptions): PrismaClient {
 
 			let parsed: PrismaCreateResult;
 			try {
-				parsed =
-					outputMode === "json"
-						? parseCreateDbJson(result.stdout)
-						: parseCreateDbHumanV1(result.stdout, {
-								region:
-									input.region ?? options.invocation?.region ?? "us-east-1",
-							});
+				parsed = parseCreateDbJson(result.stdout);
 			} catch (error) {
 				// Only a recognized non-creating provider rejection releases the
 				// intent. Unparseable output can follow a successful create.

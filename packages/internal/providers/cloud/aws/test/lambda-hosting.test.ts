@@ -4,6 +4,7 @@ import {
 	type TransportRequest,
 } from "@hobo/core";
 import { type JsonObject, parseJsonObject } from "@hobo/core/json";
+import { type PactLifecycle, pactBackedTransport } from "@hobo/testing-core";
 import { describe, expect, it } from "vitest";
 import {
 	AWS_LAMBDA_PRODUCT_ID,
@@ -13,6 +14,13 @@ import {
 	type LambdaReleaseTarget,
 	lambdaReleaseCapabilities,
 } from "../src/index.js";
+import {
+	LAMBDA_HOSTING_PACT,
+	lifecycle,
+	phased,
+	steady,
+	trackLambdaWorlds,
+} from "./support/pact-lambda.js";
 
 const region = "us-east-1";
 const account = "123456789012";
@@ -82,59 +90,70 @@ function record(
 function response(body: JsonObject, status = 200) {
 	return { status, headers: {}, body: JSON.stringify(body) };
 }
-function api(
-	options: {
-		initial?: JsonObject;
-		loseCreateAck?: boolean;
-		retainAfterDelete?: boolean;
-	} = {},
+const FUNCTION_PATH = "/2015-03-31/functions/app";
+const READ = `GET ${FUNCTION_PATH}`;
+const CREATE = "POST /2015-03-31/functions";
+const CONCURRENCY = "PUT /2017-10-31/functions/app/concurrency";
+const CODE = `PUT ${FUNCTION_PATH}/code`;
+const DELETE = `DELETE ${FUNCTION_PATH}`;
+const PINNED = "function app runs the pinned image with reserved concurrency";
+
+const world = trackLambdaWorlds();
+
+const HOSTING = lifecycle(
+	"absent",
+	{
+		absent: { [READ]: "function app is absent" },
+		uncapped: { [READ]: "function app has no reserved concurrency yet" },
+		pinned: { [READ]: PINNED },
+		next: { [READ]: "function app runs the next image" },
+	},
+	{
+		[CREATE]: "uncapped",
+		[CONCURRENCY]: "pinned",
+		[CODE]: "next",
+		[DELETE]: "absent",
+	},
+);
+const RETAINED = steady({ [READ]: PINNED });
+
+function from(initial: string): PactLifecycle {
+	return { ...HOSTING, initial, created: initial };
+}
+
+function hosting(
+	scenario: PactLifecycle,
+	options: { readonly loseCreateAck?: boolean } = {},
 ) {
-	let stored = options.initial;
-	let lost = false;
+	const replay = world(scenario);
 	const calls: TransportRequest[] = [];
+	let lost = false;
 	const transport: HttpTransport = async (call) => {
 		calls.push(call);
-		if (call.method === "GET")
-			return stored === undefined ? response({}, 404) : response(stored);
-		if (call.method === "POST") {
-			stored = record({ Concurrency: {} });
-			if (options.loseCreateAck && !lost) {
-				lost = true;
-				throw new Error("connection reset after commit");
-			}
-			return response({}, 201);
+		if (options.loseCreateAck && !lost && call.method === "POST") {
+			lost = true;
+			await replay.transport(call);
+			throw new Error("connection reset after commit");
 		}
-		if (call.method === "DELETE") {
-			if (!options.retainAfterDelete) stored = undefined;
-			return { status: 204, headers: {}, body: "" };
-		}
-		const body = parseJsonObject(call.body ?? "{}");
-		if (new URL(call.url).pathname.endsWith("/concurrency")) {
-			stored = {
-				...stored,
-				Concurrency: {
-					ReservedConcurrentExecutions: body.ReservedConcurrentExecutions ?? 0,
-				},
-			};
-			return response({
-				ReservedConcurrentExecutions: body.ReservedConcurrentExecutions ?? 0,
-			});
-		}
-		stored = record({
-			Code: {
-				ImageUri: body.ImageUri ?? image,
-				ResolvedImageUri: body.ImageUri ?? image,
-			},
-		});
-		return response({});
+		return replay.transport(call);
 	};
 	return { transport, calls };
 }
+
+function malformed(changes: JsonObject) {
+	const calls: TransportRequest[] = [];
+	const transport: HttpTransport = async (call) => {
+		calls.push(call);
+		return response(record(changes));
+	};
+	return { transport, calls };
+}
+
 describe("Lambda container-image hosting resolver", () => {
 	it("reports the independently observed image digest separately from deployment metadata", async () => {
 		const observed = await resolver().read?.(
 			request(),
-			api({ initial: record() }).transport,
+			hosting(from("pinned")).transport,
 		);
 		expect(observed?.outputs).toMatchObject({
 			artifactDigest: `sha256:${"a".repeat(64)}`,
@@ -142,14 +161,15 @@ describe("Lambda container-image hosting resolver", () => {
 		});
 		const missing = await resolver().read?.(
 			request(),
-			api({ initial: record({ Code: { ImageUri: "repo/app:latest" } }) })
-				.transport,
+			hosting(
+				steady({ [READ]: "function app runs a tag rather than a digest" }),
+			).transport,
 		);
 		expect(missing?.outputs.artifactDigest).toBeUndefined();
 		expect(missing?.outputs.ready).toBe(false);
 	});
 	it("creates one digest-pinned function with explicit capacity and ownership, then converges", async () => {
-		const fake = api();
+		const fake = hosting(HOSTING);
 		const first = await resolver().reconcile(request(), fake.transport);
 		const second = await resolver().reconcile(request(), fake.transport);
 		expect(first).toMatchObject({
@@ -171,7 +191,7 @@ describe("Lambda container-image hosting resolver", () => {
 		});
 	});
 	it("recovers a lost create acknowledgement without another create", async () => {
-		const fake = api({ loseCreateAck: true });
+		const fake = hosting(HOSTING, { loseCreateAck: true });
 		await expect(
 			resolver().reconcile(request(), fake.transport),
 		).rejects.toThrow("connection reset");
@@ -188,7 +208,7 @@ describe("Lambda container-image hosting resolver", () => {
 			{ executionRoleArn: "unknown-role" },
 			{ architecture: "other" },
 		]) {
-			const fake = api();
+			const fake = hosting(HOSTING);
 			await expect(
 				resolver().reconcile(request(changes), fake.transport),
 			).rejects.toThrow();
@@ -209,7 +229,7 @@ describe("Lambda container-image hosting resolver", () => {
 			nowMs: Date.parse("2026-10-29T00:00:00Z"),
 		}).get(AWS_LAMBDA_PRODUCT_ID);
 		if (!lambda) throw new Error("missing Lambda hosting resolver");
-		const fake = api();
+		const fake = hosting(HOSTING);
 		await expect(
 			lambda.reconcile(request({ memoryMb: "512" }), fake.transport),
 		).rejects.toThrow(/desired.memoryMb must be an integer/);
@@ -222,7 +242,7 @@ describe("Lambda container-image hosting resolver", () => {
 	])(
 		"refuses a malformed native %s object without writing",
 		async (_field, changes) => {
-			const fake = api({ initial: record(changes) });
+			const fake = malformed(changes);
 			await expect(
 				resolver().reconcile(request(), fake.transport),
 			).rejects.toThrow(/not an object/);
@@ -230,9 +250,9 @@ describe("Lambda container-image hosting resolver", () => {
 		},
 	);
 	it("rejects a foreign account or ownership before adopting or retiring", async () => {
-		const fake = api({
-			initial: record({ Tags: { "hobo:owner": "another-owner" } }),
-		});
+		const fake = hosting(
+			steady({ [READ]: "function app is owned by another deployment" }),
+		);
 		await expect(resolver().delete(request(), fake.transport)).rejects.toThrow(
 			/ownership/,
 		);
@@ -245,23 +265,15 @@ describe("Lambda container-image hosting resolver", () => {
 		).rejects.toThrow(/scope/);
 	});
 	it("does not call an active endpoint ready until provider initialization settles", async () => {
-		const fake = api({
-			initial: record({
-				Configuration: {
-					FunctionName: "app",
-					FunctionArn: functionArn,
-					PackageType: "Image",
-					State: "Pending",
-					LastUpdateStatus: "InProgress",
-				},
-			}),
-		});
+		const fake = hosting(
+			steady({ [READ]: "function app is still initializing" }),
+		);
 		expect(
 			(await resolver().read?.(request(), fake.transport))?.outputs,
 		).toMatchObject({ ready: false, operationConfirmed: false });
 	});
 	it("fences image updates with the observed provider revision", async () => {
-		const fake = api({ initial: record() });
+		const fake = hosting(from("pinned"));
 		const next = image.replace("a".repeat(64), "c".repeat(64));
 		expect(
 			(await resolver().reconcile(request({ image: next }), fake.transport))
@@ -277,7 +289,7 @@ describe("Lambda container-image hosting resolver", () => {
 		});
 	});
 	it("requires a new immutable target for combined code and capacity changes", async () => {
-		const fake = api({ initial: record() });
+		const fake = hosting(from("pinned"));
 		await expect(
 			resolver().reconcile(
 				request({
@@ -290,7 +302,7 @@ describe("Lambda container-image hosting resolver", () => {
 		expect(fake.calls.filter((call) => call.method === "PUT")).toHaveLength(0);
 	});
 	it("confirms retirement with an independent absent read", async () => {
-		const fake = api({ initial: record() });
+		const fake = hosting(from("pinned"));
 		await resolver().delete(request(), fake.transport);
 		expect(fake.calls.map((call) => call.method)).toEqual([
 			"GET",
@@ -298,39 +310,21 @@ describe("Lambda container-image hosting resolver", () => {
 			"GET",
 		]);
 		await expect(
-			resolver().delete(
-				request(),
-				api({ initial: record(), retainAfterDelete: true }).transport,
-			),
+			resolver().delete(request(), hosting(RETAINED).transport),
 		).rejects.toThrow(/retirement is not confirmed/);
 	});
 	it("does not rewrite an unchanged configuration when provider initialization failed", async () => {
-		const initial = record();
-		const configuration = parseJsonObject(
-			JSON.stringify(initial.Configuration),
+		const fake = hosting(
+			steady({ [READ]: "function app failed to initialize" }),
 		);
-		const fake = api({
-			initial: record({
-				Configuration: {
-					...configuration,
-					State: "Failed",
-					LastUpdateStatus: "Failed",
-				},
-			}),
-		});
 		const result = await resolver().reconcile(request(), fake.transport);
 		expect(result.outputs.ready).toBe(false);
 		expect(fake.calls.filter((call) => call.method !== "GET")).toHaveLength(0);
 	});
 	it("does not retire a reused function carrying another artifact", async () => {
-		const fake = api({
-			initial: record({
-				Tags: {
-					"hobo:owner": owner,
-					"hobo:artifact": `sha256:${"d".repeat(64)}`,
-				},
-			}),
-		});
+		const fake = hosting(
+			steady({ [READ]: "function app carries another artifact" }),
+		);
 		await expect(resolver().delete(request(), fake.transport)).rejects.toThrow(
 			/artifact/,
 		);
@@ -385,98 +379,112 @@ const publish = {
 	operationId: artifact,
 } as const;
 
-function versionApi(
-	options: {
-		zip?: boolean;
-		stale?: boolean;
-		lost?: boolean;
-		invisible?: boolean;
-		lag?: boolean;
-		throttle?: boolean;
-		primary?: JsonObject;
-		candidate?: JsonObject;
-		latest?: JsonObject;
-		ownership?: string;
-		wrongImage?: boolean;
-		rejectWrite?: boolean;
-	} = {},
-) {
+const VERSION_8 = `GET ${FUNCTION_PATH}?Qualifier=8`;
+const VERSION_7 = `GET ${FUNCTION_PATH}?Qualifier=7`;
+const ALIAS_PATH = `${FUNCTION_PATH}/aliases/live`;
+const ALIAS_READ = `GET ${ALIAS_PATH}`;
+const ALIAS_WRITE = `PUT ${ALIAS_PATH}`;
+const VERSIONS_PATH = `${FUNCTION_PATH}/versions`;
+const LAST_PAGE = `GET ${VERSIONS_PATH}?Marker=next%2Fpage&MaxItems=50`;
+const PUBLISH = `POST ${VERSIONS_PATH}`;
+const NOTHING_PUBLISHED =
+	"list versions of app, last page without a numbered version";
+const ALIAS_AT_A1 = "alias live routes to version 7 at a1";
+
+const RELEASED = {
+	[READ]: "function app $LATEST is the pinned image at revision-1",
+	[VERSION_8]: "version 8 runs the pinned image",
+	[VERSION_7]: "version 7 runs the prior image",
+	[ALIAS_READ]: ALIAS_AT_A1,
+	[LAST_PAGE]: NOTHING_PUBLISHED,
+} satisfies Readonly<Record<string, string>>;
+
+function released(answers: Readonly<Record<string, string>> = {}) {
+	return steady({ ...RELEASED, ...answers });
+}
+
+const ZIP_STAGED_THEN_PUBLISHED = lifecycle(
+	"stale",
+	{
+		stale: {
+			[READ]: "function app $LATEST is a ZIP at revision-1 with stale code",
+		},
+		staged: {
+			[READ]: "function app $LATEST is a ZIP at revision-2",
+			[LAST_PAGE]: NOTHING_PUBLISHED,
+		},
+		published: {
+			[VERSION_8]: "version 8 is the ZIP carrying the release marker",
+			[ALIAS_READ]: ALIAS_AT_A1,
+		},
+	},
+	{ [CODE]: "staged", [PUBLISH]: "published" },
+);
+
+const STAGED_THEN_PUBLISHED = lifecycle(
+	"stale",
+	{
+		stale: {
+			[READ]: "function app $LATEST at revision-1 still resolves the old image",
+		},
+		staged: {
+			[READ]: "function app $LATEST is the pinned image at revision-2",
+			[LAST_PAGE]: NOTHING_PUBLISHED,
+		},
+		published: {
+			[READ]: "function app $LATEST at revision-2 carries the release marker",
+			[LAST_PAGE]: "list versions of app, last page with version 8",
+			[VERSION_8]: "version 8 carries the release marker",
+			[ALIAS_READ]: ALIAS_AT_A1,
+		},
+	},
+	{ [CODE]: "staged", [PUBLISH]: "published" },
+);
+
+const PUBLISHED_INVISIBLY = lifecycle(
+	"unpublished",
+	{
+		unpublished: { ...RELEASED },
+		published: {
+			[READ]: "function app $LATEST at revision-1 carries the release marker",
+			[LAST_PAGE]: NOTHING_PUBLISHED,
+		},
+	},
+	{ [PUBLISH]: "published" },
+);
+
+function losingPublish(scenario: PactLifecycle): HttpTransport {
+	const replay = world(scenario);
+	return async (call) => {
+		if (call.method === "POST") {
+			await replay.transport(call);
+			throw new Error("lost provider reply with private diagnostic");
+		}
+		return replay.transport(call);
+	};
+}
+
+function shiftingAlias(): HttpTransport {
+	return phased(
+		[
+			ALIAS_AT_A1,
+			"alias live sends 5% to version 8 at a2",
+			"alias live sends 25% to version 8 at a3",
+			"alias live routes to version 8 at a4",
+			"alias live routes to version 7 at a5",
+		].map((answer) => world(released({ [ALIAS_READ]: answer }))),
+		{ method: "PUT", path: ALIAS_PATH },
+	);
+}
+
+function release(serve: HttpTransport) {
 	const calls: TransportRequest[] = [];
 	const writes: JsonObject[] = [];
 	const credentials: string[] = [];
-	let alias: JsonObject = {
-		AliasArn: `${functionArn}:live`,
-		Name: "live",
-		FunctionVersion: "7",
-		RevisionId: "a1",
-	};
-	let marker = "";
-	let stale = options.stale;
-	let revision = "revision-1";
 	const transport: HttpTransport = async (call) => {
 		calls.push(call);
-		const url = new URL(call.url);
-		if (options.throttle) return response({}, 429);
-		const payload = parseJsonObject(call.body ?? "{}");
-		if (call.method !== "GET") writes.push(payload);
-		if (url.pathname.endsWith("/aliases/live")) {
-			if (call.method === "PUT") {
-				if (options.rejectWrite) return response({}, 412);
-				if (!options.lag)
-					alias = { ...alias, ...payload, RevisionId: `a${writes.length + 1}` };
-			}
-			return response(alias);
-		}
-		if (url.pathname.endsWith("/versions")) {
-			if (call.method === "POST") {
-				marker = String(payload.Description);
-				if (options.lost)
-					throw new Error("lost provider reply with private diagnostic");
-				return response({ Version: "8" }, 201);
-			}
-			if (!url.searchParams.has("Marker"))
-				return response({
-					Versions: [{ Version: "$LATEST" }],
-					NextMarker: "next/page",
-				});
-			return response({
-				Versions:
-					!marker || options.invisible
-						? []
-						: [{ Version: "8", Description: marker }],
-			});
-		}
-		if (url.pathname.endsWith("/code")) {
-			stale = false;
-			revision = "revision-2";
-			return response({});
-		}
-		const version = url.searchParams.get("Qualifier");
-		const resolved =
-			version === "7" || stale || options.wrongImage ? oldImage : image;
-		return response(
-			record(
-				{
-					Tags: { "hobo:owner": options.ownership ?? owner },
-					Code: { ImageUri: image, ResolvedImageUri: resolved },
-				},
-				{
-					...(options.zip
-						? { PackageType: "Zip", Runtime: zip.runtime, Handler: zip.handler }
-						: undefined),
-					RevisionId: revision,
-					CodeSha256: stale ? "stale" : codeHash,
-					FunctionArn: version ? `${functionArn}:${version}` : functionArn,
-					Version: version ?? "$LATEST",
-					Description: marker,
-					...(version === "7"
-						? options.primary
-						: version
-							? options.candidate
-							: options.latest),
-				},
-			),
-		);
+		if (call.method !== "GET") writes.push(parseJsonObject(call.body ?? "{}"));
+		return serve(call);
 	};
 	const run = (
 		step: LambdaReleaseStep,
@@ -499,7 +507,7 @@ function versionApi(
 
 describe("Lambda numbered versions and alias traffic", () => {
 	it("advertises supported D01 actions and adopts only verified versions without writes", async () => {
-		const f = versionApi();
+		const f = release(world(released()).transport);
 		expect(lambdaReleaseCapabilities(target, ecr, "production")).toContainEqual(
 			expect.objectContaining({
 				type: "oci",
@@ -539,7 +547,7 @@ describe("Lambda numbered versions and alias traffic", () => {
 		).toBe(true);
 	});
 	it("stages unchanged ZIP bytes with a guard then publishes using the observed code hash", async () => {
-		const f = versionApi({ zip: true, stale: true });
+		const f = release(world(ZIP_STAGED_THEN_PUBLISHED).transport);
 		expect(
 			await f.run({
 				action: "upload",
@@ -566,7 +574,7 @@ describe("Lambda numbered versions and alias traffic", () => {
 		]);
 	});
 	it("reconciles a lost publish by receipt, including a restart and paged version listing", async () => {
-		const f = versionApi({ lost: true, stale: true });
+		const f = release(losingPublish(STAGED_THEN_PUBLISHED));
 		expect(
 			await f.run({ action: "stage", revision: "revision-1", artifact: ecr }),
 		).toEqual({ state: "staged", revision: "revision-2" });
@@ -588,14 +596,14 @@ describe("Lambda numbered versions and alias traffic", () => {
 		).toBe(true);
 	});
 	it("does not reissue an ambiguous publish without version evidence", async () => {
-		const f = versionApi({ lost: true, invisible: true });
+		const f = release(losingPublish(PUBLISHED_INVISIBLY));
 		const expected = { state: "uncertain", reason: "UNKNOWN_OUTCOME" };
 		expect(await f.run(publish)).toEqual(expected);
 		expect(await f.run({ ...publish, action: "reconcile" })).toEqual(expected);
 		expect(f.writes).toHaveLength(1);
 	});
 	it("observes guarded 5%, 25%, 100% shifts and restores the numbered predecessor", async () => {
-		const f = versionApi();
+		const f = release(shiftingAlias());
 		for (const [index, percent] of ([5, 25, 100] as const).entries()) {
 			const observed = await f.run({
 				...shift,
@@ -646,18 +654,28 @@ describe("Lambda numbered versions and alias traffic", () => {
 	});
 	it("refuses incompatible versions, allocation drift, mutable inputs, foreign owners and bad digests without writes", async () => {
 		for (const options of [
-			{ primary: { Role: `${role}2` } },
-			{ primary: { DeadLetterConfig: { TargetArn: "different" } } },
-			{ candidate: { Role: `${role}-other` } },
-			{ latest: { Timeout: 60 } },
-			{ ownership: artifact },
-			{ wrongImage: true },
+			{ [VERSION_7]: "version 7 runs under another role" },
+			{ [VERSION_7]: "version 7 has another dead-letter target" },
+			{ [VERSION_8]: "version 8 runs under another role" },
+			{ [READ]: "function app $LATEST has a 60 second timeout" },
+			{ [READ]: "function app $LATEST is tagged to another owner" },
+			{
+				[READ]: "function app $LATEST resolves the old image",
+				[VERSION_8]: "version 8 resolves the old image",
+			},
 		]) {
-			const f = versionApi(options);
+			const f = release(world(released(options)).transport);
 			expect(await f.run(shift)).toMatchObject({ state: "blocked" });
 			expect(f.writes).toEqual([]);
 		}
-		const f = versionApi({ zip: true, candidate: { CodeSha256: "other" } });
+		const f = release(
+			world(
+				released({
+					[READ]: "function app $LATEST is a ZIP at revision-1",
+					[VERSION_8]: "version 8 is a ZIP with other code",
+				}),
+			).transport,
+		);
 		expect(await f.run({ ...shift, artifact: zip })).toEqual({
 			state: "blocked",
 			reason: "INTEGRITY_MISMATCH",
@@ -665,7 +683,7 @@ describe("Lambda numbered versions and alias traffic", () => {
 		expect(f.writes).toEqual([]);
 	});
 	it("rejects out-of-scope, over-budget or corrupt requests before resolving credentials", async () => {
-		const f = versionApi();
+		const f = release(world(released()).transport);
 		for (const changes of [
 			{ account: "111111111111" },
 			{ region: "us-west-1" },
@@ -707,8 +725,15 @@ describe("Lambda numbered versions and alias traffic", () => {
 		expect(f.calls).toEqual([]);
 	});
 	it("bounds throttling and holds pending updates without a publish or alias write", async () => {
-		const busy = versionApi({ latest: { LastUpdateStatus: "InProgress" } });
-		const throttled = versionApi({ throttle: true });
+		const busy = release(
+			world(
+				released({ [READ]: "function app $LATEST has an update in progress" }),
+			).transport,
+		);
+		const throttled = release(
+			world(released({ [READ]: "reading function app is throttled" }))
+				.transport,
+		);
 		expect(await busy.run(publish)).toEqual({
 			state: "pending",
 			reason: "UPDATING",
@@ -721,7 +746,7 @@ describe("Lambda numbered versions and alias traffic", () => {
 		expect([...busy.writes, ...throttled.writes]).toEqual([]);
 	});
 	it("guards against unsupported weights, alias races and unconfirmed readback", async () => {
-		const f = versionApi();
+		const f = release(world(released()).transport);
 		expect(await f.run({ ...shift, aliasRevision: "stale" })).toEqual({
 			state: "blocked",
 			reason: "CONFLICT",
@@ -731,13 +756,55 @@ describe("Lambda numbered versions and alias traffic", () => {
 			reason: "UNSUPPORTED",
 		});
 		expect(f.writes).toEqual([]);
-		expect(await versionApi({ rejectWrite: true }).run(shift)).toEqual({
+		expect(
+			await release(
+				world(
+					released({
+						[ALIAS_WRITE]: "shift alias live after another writer moved it",
+					}),
+				).transport,
+			).run(shift),
+		).toEqual({
 			state: "blocked",
 			reason: "CONFLICT",
 		});
-		expect(await versionApi({ lag: true }).run(shift)).toEqual({
+		expect(
+			await release(
+				world(
+					released({
+						[ALIAS_WRITE]:
+							"shift alias live, read back before the change is visible",
+					}),
+				).transport,
+			).run(shift),
+		).toEqual({
 			state: "uncertain",
 			reason: "UNKNOWN_OUTCOME",
 		});
+	});
+});
+
+describe("Lambda hosting pact", () => {
+	it("reports a request the pact does not declare", async () => {
+		const unchecked = pactBackedTransport(LAMBDA_HOSTING_PACT, {
+			lifecycle: HOSTING,
+		});
+		await awsResolverRegistry({
+			region,
+			resolveCredential: async () => ({
+				accessKeyId: "AKIAEXAMPLEKEYID12345",
+				secretAccessKey: "secret-material-never-persisted",
+			}),
+			nowMs: Date.parse("2026-10-30T00:00:00Z"),
+		})
+			.get(AWS_LAMBDA_PRODUCT_ID)
+			?.read?.(request(), unchecked.transport);
+		await resolver().reconcile(
+			request({ memoryMb: 1024 }),
+			unchecked.transport,
+		);
+		expect(
+			unchecked.fidelityViolations().map((violation) => violation.kind),
+		).toEqual(["header-mismatch", "body-mismatch"]);
 	});
 });

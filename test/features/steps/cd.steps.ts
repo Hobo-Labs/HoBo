@@ -12,6 +12,28 @@
 import assert from "node:assert/strict";
 import { Before, Given, Then, When } from "@cucumber/cucumber";
 import {
+	type CdConformanceReport,
+	runAirgapConformance,
+	runArtifactStoreConformance,
+	runArtifactVerifierConformance,
+	runCampInventoryConformance,
+	runCdChaos,
+	runFanoutControllerConformance,
+	runHealthSourceConformance,
+	runJournalReplayConformance,
+	runPlacementEngineConformance,
+	runPlatformMatrix,
+	runPostureEvaluatorConformance,
+	runProvenanceVerifierConformance,
+	runPublisherConformance,
+	runRealizerConformance,
+	runReconcilerTransportConformance,
+	runSubscriptionDriverConformance,
+	runToolsetMatrix,
+	runTrafficShifterConformance,
+	type ScenarioCamp,
+} from "@hobo/testing-conformance";
+import {
 	refAirgapHarness,
 	refArtifactVerifierHarness,
 	refChaosHarness,
@@ -33,28 +55,6 @@ import {
 	refTrafficHarness,
 	refTransportHarness,
 } from "../../../examples/cd-conformance-kit/src/index.js";
-import {
-	type CdConformanceReport,
-	runAirgapConformance,
-	runArtifactStoreConformance,
-	runArtifactVerifierConformance,
-	runCampInventoryConformance,
-	runCdChaos,
-	runFanoutControllerConformance,
-	runHealthSourceConformance,
-	runJournalReplayConformance,
-	runPlacementEngineConformance,
-	runPlatformMatrix,
-	runPostureEvaluatorConformance,
-	runProvenanceVerifierConformance,
-	runPublisherConformance,
-	runRealizerConformance,
-	runReconcilerTransportConformance,
-	runSubscriptionDriverConformance,
-	runToolsetMatrix,
-	runTrafficShifterConformance,
-	type ScenarioCamp,
-} from "../../../packages/internal/testing/conformance/src/index.js";
 import {
 	type FailoverCamp,
 	FailoverModel,

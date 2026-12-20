@@ -6,6 +6,7 @@ import {
 	readFile,
 	realpath,
 	rm,
+	stat,
 	symlink,
 	writeFile,
 } from "node:fs/promises";
@@ -16,13 +17,22 @@ import { create } from "@bufbuild/protobuf";
 import {
 	ArtifactRefSchema,
 	type CdContext,
+	DeltaRecordSchema,
 	type Digest,
+	ReconcilerMode,
 	ReconcileStatus,
+	SetOrigin,
 	SetRecordSchema,
 } from "@hobo/cd-core";
 import type { ReleaseContentTransport } from "@hobo/cd-core/agent";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
+import { defaultCdFactories } from "@hobo/cd-core/compose";
 import { parseLease } from "@hobo/cd-core/feed";
+import { diffResolvedSets } from "@hobo/cd-core/promotion";
+import {
+	createDriftPolicy,
+	createInProcessTransport,
+} from "@hobo/cd-core/reconcile";
 import {
 	createResolvedDeploymentSet,
 	DEPLOYMENT_PLAN_SCHEMA,
@@ -32,13 +42,21 @@ import { z } from "zod";
 import {
 	APPLICATION_PORT,
 	APPLICATION_PROVIDER,
+	validateApplication,
 } from "../src/cd-application.js";
+import { applicationGrant } from "../src/cd-application-target.js";
 import { systemServices } from "../src/cd-machine.js";
 import {
 	type MachineAgentHost,
 	machineAgentRealizer,
 } from "../src/cd-machine-agent.js";
+import {
+	bindMachineEnrollment,
+	runMachineMember,
+} from "../src/cd-machine-enrollment.js";
+import { openCdRuntime } from "../src/cd-runtime.js";
 import { parseJsonValue } from "../src/json.js";
+import { registeredMachine } from "./support/registered-machine.js";
 
 const close: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -68,6 +86,9 @@ async function fixture() {
 		permitted: true,
 		holds: true,
 		enrolled: true,
+		assetAllowed: true,
+		revokeDuringGrant: false,
+		withAsset: false,
 		approved: true,
 		wrongHost: false,
 		yardOnly: false,
@@ -121,8 +142,14 @@ async function fixture() {
 		},
 	};
 	const transport: ReleaseContentTransport = {
-		async requestRange() {
-			if (!state.enrolled) return { ok: false, reasons: [] };
+		async requestRange(range) {
+			if (range.path === "pack.wasm" && state.revokeDuringGrant)
+				state.holds = false;
+			if (
+				!state.enrolled ||
+				(range.path === "pack.wasm" && !state.assetAllowed)
+			)
+				return { ok: false, reasons: [] };
 			return {
 				ok: true,
 				value: { capability: "a".repeat(64), expiresAt: 6000 },
@@ -203,6 +230,13 @@ async function fixture() {
 			digest: sha256Digest(bytes),
 		};
 		source.set(file.digest, bytes);
+		const files = [file];
+		if (state.withAsset) {
+			const asset = Buffer.from([0, 255, 128]);
+			const hash = sha256Digest(asset);
+			source.set(hash, asset);
+			files.push({ path: "pack.wasm", size: asset.length, digest: hash });
+		}
 		const host: MachineAgentHost = {
 			async review() {
 				return {
@@ -221,7 +255,7 @@ async function fixture() {
 						campId,
 						setId: desired.setId,
 						releaseId: digest(`release-${version}`),
-						files: [file],
+						files,
 					},
 					spec: {
 						schemaVersion: APPLICATION_PORT,
@@ -236,7 +270,7 @@ async function fixture() {
 							: "portable",
 						arch: "universal",
 						entry: file.path,
-						files: [file.path],
+						files: files.map((item) => item.path),
 					},
 				};
 			},
@@ -297,7 +331,19 @@ async function fixture() {
 			? realizer.observe(input, ctx)
 			: realizer.converge(input, ctx);
 	}
-	return { root, path, state, cache, changes, probes, active, run };
+	return {
+		root,
+		path,
+		state,
+		cache,
+		changes,
+		probes,
+		active,
+		run,
+		source,
+		store,
+		transport,
+	};
 }
 const ready = ReconcileStatus.CONVERGED;
 const blocked = ReconcileStatus.BLOCKED;
@@ -419,13 +465,309 @@ describe("enrolled machine activation", () => {
 	it("reports static bytes as installed without claiming service traffic", async () => {
 		const f = await fixture();
 		f.state.static = true;
+		f.state.withAsset = true;
+		const asset = sha256Digest(Buffer.from([0, 255, 128]));
+		f.cache.set(asset, Buffer.from([0, 255, 0]));
+		expect((await f.run(1, true)).status).toBe(blocked);
+		f.cache.delete(asset);
+		expect(await f.run(1, true)).toMatchObject({
+			status: ReconcileStatus.CONVERGING,
+			resources: [],
+		});
+		expect([f.state.reads, f.state.writes]).toEqual([0, 0]);
+		expect(await readdir(f.root)).toEqual([]);
 		const observed = await f.run(1);
 		expect(observed.status).toBe(ready);
 		expect(observed.resources[0]).toMatchObject({
 			kind: "installed",
 			healthy: false,
 		});
+		expect((await f.run(1, true)).status).toBe(ready);
+		expect([f.state.reads, f.state.writes]).toEqual([2, 2]);
 		expect(f.changes).toEqual([]);
 		expect(f.probes).toEqual([]);
 	});
+	it("stops before staging if a secondary grant outlives the machine lease", async () => {
+		const f = await fixture();
+		f.state.static = true;
+		f.state.withAsset = true;
+		f.state.revokeDuringGrant = true;
+		expect((await f.run(1)).status).toBe(blocked);
+		expect(f.state.reads).toBe(0);
+		expect(f.state.writes).toBe(0);
+		expect(f.changes).toEqual([]);
+	});
+	it("requires a current grant for cached secondary assets before restoring a static release", async () => {
+		const f = await fixture();
+		f.state.static = true;
+		f.state.withAsset = true;
+		expect((await f.run(1)).status).toBe(ready);
+		expect((await f.run(2)).status).toBe(ready);
+		const saved = await readFile(f.path);
+		f.state.assetAllowed = false;
+		expect((await f.run(1, false, 3)).status).toBe(blocked);
+		expect(await readFile(f.path)).toEqual(saved);
+		f.state.assetAllowed = true;
+		expect((await f.run(1, false, 4)).status).toBe(ready);
+		expect((await f.active()).active?.freight).toBe(freight(1));
+		expect([f.state.reads, f.state.writes]).toEqual([3, 3]);
+	});
+	it("retains the static predecessor across an interrupted switch and restores it without restaging", async () => {
+		const f = await fixture();
+		f.state.static = true;
+		expect((await f.run(1)).status).toBe(ready);
+		const original = (await f.active()).active;
+		if (!original) throw new Error("Missing original installation.");
+		const inode = (await stat(original.entry)).ino;
+		f.state.crash = "after-switch";
+		expect((await f.run(2)).status).toBe(blocked);
+		const switched = await f.active();
+		expect(switched.active?.freight).toBe(freight(2));
+		expect(switched.predecessor?.freight).toBe(freight(1));
+		f.state.crash = "";
+		f.state.budget = 0;
+		const saved = await readFile(f.path);
+		expect((await f.run(2, true)).status).toBe(ready);
+		expect(await readFile(f.path)).toEqual(saved);
+		expect((await f.run(2, false, 3)).status).toBe(ready);
+		expect(await f.active()).toEqual(switched);
+		expect((await f.run(1, false, 4)).status).toBe(ready);
+		const restored = await f.active();
+		expect(restored.active).toEqual(original);
+		expect(restored.predecessor?.freight).toBe(freight(2));
+		expect((await stat(original.entry)).ino).toBe(inode);
+		expect(await readFile(original.entry, "utf8")).toBe("binary-1");
+		if (!switched.active) throw new Error("Missing switched installation.");
+		await rm(switched.active.entry);
+		expect((await f.run(2, false, 5)).status).toBe(blocked);
+		expect(await f.active()).toEqual(restored);
+		f.cache.clear();
+		expect((await f.run(2, false, 5)).status).toBe(blocked);
+		expect([f.state.reads, f.state.writes]).toEqual([2, 2]);
+	});
+});
+
+it("uses a private registered machine with the Station lease and refuses changed grants, pins or fences", async () => {
+	const f = await fixture();
+	const tenant = ctx.tenant;
+	const releaseId = digest("release");
+	const memberKey = "www";
+	const entry = Buffer.from("retained HTML");
+	const binary = Uint8Array.of(0, 255, 128);
+	const content = new Map([
+		["index.html", entry],
+		["pack.wasm", binary],
+	]);
+	const spec = validateApplication({
+		schemaVersion: APPLICATION_PORT,
+		bindle: "shop",
+		kind: "static",
+		arch: "universal",
+		platform: "portable",
+		version: "1.0.0",
+		entry: "index.html",
+		files: [...content.keys()],
+	});
+	for (const bytes of content.values())
+		f.source.set(sha256Digest(bytes), bytes);
+	const machine = registeredMachine(f.root, tenant, ctx.now);
+	const { file, campId, reconcilerId, holderId } = machine;
+	const grant = await machine.grant(
+		{ spec, entry, files: content },
+		freight(1),
+		releaseId,
+		memberKey,
+	);
+	const { enrollment } = grant;
+	const pin = enrollment.yardBinding;
+	const previous = {
+		...grant,
+		allowed: [freight(2)],
+		enrollment: {
+			...enrollment,
+			releaseId: digest("previous"),
+			yardBinding: { ...pin, freight: freight(2) },
+		},
+	};
+	const save = (pins = enrollment, retained = previous) =>
+		writeFile(
+			file,
+			JSON.stringify([retained, { ...grant, enrollment: pins }]),
+			{
+				mode: 0o600,
+			},
+		);
+	await save();
+	await expect(
+		applicationGrant(file, tenant, campId, freight(1)),
+	).rejects.toThrow();
+	const member = await machine.open();
+	const opened = await openCdRuntime({
+		env: { HOBO_TENANT: tenant },
+		home: f.root,
+		cwd: f.root,
+		simulate: false,
+		now: ctx.now,
+	});
+	if (!opened.ok) throw new Error(opened.reasons[0]?.message);
+	close.unshift(() => opened.value.close());
+	const { cd } = opened.value;
+	const stationTransport = createInProcessTransport({
+		...cd.scope.base,
+		desired: cd.desired,
+	});
+	const { host, transport } = bindMachineEnrollment(member, stationTransport);
+	const claimed = await transport.claim({
+		campId,
+		holderId,
+		reconcilerId,
+		ttlMs: 30000,
+	});
+	if (!claimed.ok) throw new Error(claimed.reasons[0]?.message);
+	const resolved = createResolvedDeploymentSet({
+		campId,
+		tenant,
+		environment: "production",
+		plan: {
+			schema: DEPLOYMENT_PLAN_SCHEMA,
+			resources: [
+				{
+					name: "application",
+					port: "compute",
+					provider: pin.provider,
+					productId: pin.productId,
+					deps: [],
+					realizationParameters: { yardBinding: pin },
+				},
+			],
+			dependencyOrder: ["application"],
+			objective: "pinned",
+		},
+		matches: [
+			{
+				resource: "application",
+				providerId: pin.provider,
+				port: "compute",
+				rationale: pin.binding,
+			},
+		],
+		gatekeeper: {
+			decision: "allow",
+			gatekeeperDecisionId: "gate",
+			obligations: [],
+			decidedAt: "2026-12-18T00:00:00.000Z",
+		},
+	});
+	const controller: CdContext = {
+		...ctx,
+		principal: { kind: "user", id: "fixture" },
+	};
+	const deltaId = "fixture-machine";
+	const delta = await cd.desired.open(
+		create(DeltaRecordSchema, {
+			deltaId,
+			campId,
+			freightId: freight(1),
+			intent: "promote",
+			changes: diffResolvedSets(undefined, resolved),
+		}),
+		controller,
+	);
+	if (!delta.ok) throw new Error(delta.reasons[0]?.message);
+	const applied = await cd.desired.apply(
+		{
+			deltaId,
+			gateDecisionId: "approved",
+			resolved,
+			origin: SetOrigin.PROMOTION,
+		},
+		controller,
+	);
+	if (!applied.ok) throw new Error(applied.reasons[0]?.message);
+	const desired = applied.value;
+	const input = {
+		campId,
+		reconcilerId,
+		desired,
+		resolved: await cd.desired.resolved(desired),
+		fence: claimed.value.fence,
+		signal: new AbortController().signal,
+	};
+	const install = machineAgentRealizer(host, f.transport, f.store);
+	const run = () => install.converge(input, ctx);
+	await save(enrollment, grant);
+	expect((await run()).status).toBe(blocked);
+	await save(enrollment, {
+		...previous,
+		delivery: { ...previous.delivery, root: join(f.root, "other") },
+	});
+	expect((await run()).status).toBe(blocked);
+	expect(f.state.reads).toBe(0);
+	for (const pins of [
+		{ ...enrollment, memberKey: "other" },
+		{ ...enrollment, targetId: digest("other") },
+		{
+			...enrollment,
+			yardBinding: { ...pin, configurationDigest: digest("moved") },
+		},
+	]) {
+		await save(pins);
+		expect((await run()).status).toBe(blocked);
+		expect(f.state.reads).toBe(0);
+	}
+	await save();
+	const review = await host.review(input, ctx);
+	if (!review) throw new Error("Expected review");
+	await save({ ...enrollment, memberKey: "revoked" });
+	expect(await host.holds(review, input, ctx)).toBe(false);
+	await save();
+	expect((await run()).resources[0]).toMatchObject({
+		physicalId: freight(1),
+		kind: "installed",
+		healthy: false,
+	});
+	expect(f.state.reads).toBe(2);
+	expect((await f.active()).active?.freight).toBe(freight(1));
+	f.state.assetAllowed = false;
+	expect((await install.observe(input, ctx)).status).toBe(ready);
+	expect((await run()).status).toBe(blocked);
+	expect(f.state.reads).toBe(2);
+	f.state.assetAllowed = true;
+	await stationTransport.release(claimed.value);
+	expect((await install.observe(input, ctx)).status).toBe(blocked);
+	expect((await run()).status).toBe(blocked);
+	await transport.release(claimed.value);
+	const stop = new AbortController();
+	const reconciler = defaultCdFactories.createCampReconciler({
+		...cd.scope.base,
+		reconcilerId,
+		holderId,
+		campIds: [campId],
+		mode: ReconcilerMode.AGENT,
+		transport: {
+			...transport,
+			async release(lease) {
+				await transport.release(lease);
+				stop.abort();
+			},
+		},
+		realizer: install,
+		drift: createDriftPolicy(),
+		telemetry: cd.telemetry,
+	});
+	await runMachineMember(reconciler, member, ctx.now, stop.signal);
+	expect(await cd.desired.status(campId)).toMatchObject({
+		reconcilerId,
+		setId: desired.setId,
+		status: ready,
+	});
+	const next = await stationTransport.claim({
+		campId,
+		reconcilerId,
+		holderId: "next",
+		ttlMs: 30000,
+	});
+	if (!next.ok) throw new Error(next.reasons[0]?.message);
+	expect(next.value.fence).toBeGreaterThan(claimed.value.fence);
+	await stationTransport.release(next.value);
 });

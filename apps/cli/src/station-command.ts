@@ -23,19 +23,14 @@ export interface StationCommandDeps {
 
 function flagString(flags: JsonObject, ...names: string[]): string | undefined {
 	for (const n of names) {
-		const v = flags[n];
+		const v = Object.hasOwn(flags, n) ? flags[n] : undefined;
 		if (isJsonString(v) && v.length > 0) return v;
 	}
 	return undefined;
 }
 
 function resolveHome(deps: StationCommandDeps): string {
-	return (
-		deps.hoboHome ??
-		deps.env?.HOBO_HOME ??
-		process.env.HOBO_HOME ??
-		defaultHoboHome()
-	);
+	return deps.hoboHome ?? defaultHoboHome(deps.env ?? process.env);
 }
 
 function resolveStationId(
@@ -43,7 +38,7 @@ function resolveStationId(
 	flags: JsonObject,
 	home: string,
 ): string {
-	const fromFlag = flagString(flags, "station", "id");
+	const fromFlag = flagString(flags, "station");
 	if (fromFlag) return fromFlag;
 	const fromEnv = deps.env?.HOBO_STATION ?? process.env.HOBO_STATION;
 	if (fromEnv) return fromEnv;
@@ -58,7 +53,7 @@ export function createStationCommand(
 	return {
 		implemented: true,
 		async run({ args, flags }) {
-			const flagBag = flags as JsonObject;
+			const flagBag = flags.subcommandOptions ?? {};
 			const home = resolveHome(deps);
 			const log = deps.log ?? ((line: string) => console.error(line));
 			const sub = args[0] ?? "status";

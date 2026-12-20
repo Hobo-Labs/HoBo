@@ -2,23 +2,43 @@ import { strict as assert } from "node:assert";
 import { execFileSync, spawn } from "node:child_process";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { parseArgs } from "node:util";
 
 const args = process.argv.slice(2);
-const option = (name) => args[args.indexOf(name) + 1];
+const { values, positionals } = parseArgs({
+	args,
+	strict: true,
+	allowPositionals: true,
+	options: {
+		bare: { type: "boolean" },
+		print: { type: "boolean", short: "p" },
+		tools: { type: "string" },
+		"strict-mcp-config": { type: "boolean" },
+		"no-session-persistence": { type: "boolean" },
+		"disable-slash-commands": { type: "boolean" },
+		"permission-mode": { type: "string" },
+		"max-turns": { type: "string" },
+		"output-format": { type: "string" },
+		model: { type: "string" },
+		"system-prompt": { type: "string" },
+		settings: { type: "string" },
+	},
+});
+const option = (name) => values[name.slice(2)];
+assert.deepEqual(positionals, []);
 for (const flag of [
-	"--bare",
-	"-p",
-	"--strict-mcp-config",
-	"--no-session-persistence",
-	"--disable-slash-commands",
+	"bare",
+	"print",
+	"strict-mcp-config",
+	"no-session-persistence",
+	"disable-slash-commands",
 ])
-	assert.ok(args.includes(flag));
-assert.equal(option("--model"), "claude-sonnet-4-5-20250929");
+	assert.equal(values[flag], true);
+assert.equal(option("--model"), "claude-sonnet-5-5");
 assert.equal(option("--output-format"), "json");
 assert.equal(option("--tools"), "");
 assert.equal(option("--max-turns"), "1");
 assert.equal(option("--permission-mode"), "dontAsk");
-assert.ok(!args.includes("--fallback-model"));
 assert.deepEqual(Object.keys(process.env).sort(), [
 	"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
 	"CLAUDE_CODE_MAX_OUTPUT_TOKENS",

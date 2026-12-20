@@ -1,5 +1,6 @@
 import { hasSecretStoreLocator, ownerStore, workloadOidcOf } from "@hobo/ci";
 import type { parseArgv } from "@hobo/commands/argv";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import {
 	authorizeSession,
 	eligibleForInference,
@@ -135,7 +136,8 @@ export async function operationalSession(input: {
 				)
 					return "denied";
 				const current = loadHoboProfile(home)?.session;
-				return current?.token === session.token &&
+				return current !== undefined &&
+					constantTimeEqual(current.token, session.token) &&
 					current.tenant === session.tenant &&
 					current.principal.id === session.principal.id &&
 					current.principal.kind === session.principal.kind

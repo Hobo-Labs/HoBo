@@ -1,8 +1,8 @@
 import * as Schema from "effect/Schema";
 
-export const TrafficRouteId = Schema.NonEmptyString.pipe(
-	Schema.brand("TrafficRouteId"),
-);
+export const TrafficRouteId = Schema.NonEmptyString.check(
+	Schema.isPattern(/^[^\uD800-\uDFFF]+$/u),
+).pipe(Schema.brand("TrafficRouteId"));
 export type TrafficRouteId = typeof TrafficRouteId.Type;
 
 export const CloudBackendId = Schema.NonEmptyString.pipe(
@@ -73,27 +73,26 @@ export const ProgressiveRampPlan = Schema.NonEmptyArray(RampWeightPercent)
 	.check(
 		Schema.makeFilter(
 			(steps) => {
-				for (let index = 1; index < steps.length; index += 1) {
-					const previous = steps[index - 1];
-					const current = steps[index];
-					if (previous === undefined || current === undefined) {
-						return false;
-					}
-					if (current <= previous) {
-						return false;
-					}
+				let previous = 0;
+				for (const current of steps) {
+					if (current <= previous) return false;
+					previous = current;
 				}
-				return steps[steps.length - 1] === 100;
+				return previous === 100;
 			},
 			{
 				title: "ProgressiveRampPlan",
 				description:
-					"Strictly increasing ramp percentages between 0 and 100 ending at 100.",
+					"Strictly increasing ramp percentages from 1 through 100 ending at 100.",
 			},
 		),
 	)
 	.pipe(Schema.brand("ProgressiveRampPlan"));
 export type ProgressiveRampPlan = typeof ProgressiveRampPlan.Type;
+
+export function requestedTtl(previousTtlSeconds: TtlSeconds) {
+	return previousTtlSeconds > 30 ? 30 : previousTtlSeconds - 1;
+}
 
 export const TtlObservation = Schema.Struct({
 	previousTtlSeconds: TtlSeconds,
@@ -103,12 +102,12 @@ export const TtlObservation = Schema.Struct({
 export const LoweredTtlEvidence = TtlObservation.check(
 	Schema.makeFilter(
 		(ttl) =>
-			ttl.loweredTtlSeconds < ttl.previousTtlSeconds &&
+			ttl.loweredTtlSeconds === requestedTtl(ttl.previousTtlSeconds) &&
 			ttl.waitedSeconds >= ttl.previousTtlSeconds,
 		{
 			title: "LoweredTtlEvidence",
 			description:
-				"Lowered TTL must be strictly below previous TTL after waiting at least previous TTL seconds.",
+				"The applied TTL must match the requested value after waiting at least the previous TTL.",
 		},
 	),
 ).pipe(Schema.brand("LoweredTtlEvidence"));

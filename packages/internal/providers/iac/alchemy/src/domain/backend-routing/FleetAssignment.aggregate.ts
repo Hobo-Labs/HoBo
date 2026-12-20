@@ -14,6 +14,14 @@ import {
 	UnitFraction,
 } from "./ids.js";
 
+export class FleetCommandStale extends Domain.Rejection("FleetCommandStale", {
+	fleetId: FleetId,
+}) {}
+
+export class FleetCapacityExceeded extends Domain.Rejection(
+	"FleetCapacityExceeded",
+	{ fleetId: FleetId },
+) {}
 export class FleetAlreadyInitialized extends Domain.Rejection(
 	"FleetAlreadyInitialized",
 	{
@@ -146,6 +154,7 @@ export class ProposeBudgetSwitch extends Domain.Command(
 	"ProposeBudgetSwitch",
 	{
 		input: {
+			expectedVersion: EpochNumber,
 			aggregateId: FleetId,
 			target: FleetMemberName,
 			cause: SwitchCause,
@@ -155,6 +164,8 @@ export class ProposeBudgetSwitch extends Domain.Command(
 		},
 		events: [FleetSwitchSealed],
 		rejects: [
+			FleetCommandStale,
+			FleetCapacityExceeded,
 			FleetNotInitialized,
 			FleetSwitchAlreadyInFlight,
 			SwitchTargetMatchesActive,
@@ -172,9 +183,13 @@ export class ProposeBudgetSwitch extends Domain.Command(
 export class CompleteSealedSwitch extends Domain.Command(
 	"CompleteSealedSwitch",
 	{
-		input: { aggregateId: FleetId, completedAtMs: EpochMs },
+		input: {
+			expectedVersion: EpochNumber,
+			aggregateId: FleetId,
+			completedAtMs: EpochMs,
+		},
 		events: [FleetSwitchCompleted],
-		rejects: [NoSwitchInFlight],
+		rejects: [FleetCommandStale, NoSwitchInFlight],
 	},
 	{
 		description:
@@ -185,9 +200,13 @@ export class CompleteSealedSwitch extends Domain.Command(
 export class AbortSealedSwitch extends Domain.Command(
 	"AbortSealedSwitch",
 	{
-		input: { aggregateId: FleetId, reason: NonEmptyReason },
+		input: {
+			expectedVersion: EpochNumber,
+			aggregateId: FleetId,
+			reason: NonEmptyReason,
+		},
 		events: [FleetSwitchAborted],
-		rejects: [NoSwitchInFlight],
+		rejects: [FleetCommandStale, NoSwitchInFlight],
 	},
 	{
 		description:
@@ -199,6 +218,7 @@ export class PromoteFailoverStandby extends Domain.Command(
 	"PromoteFailoverStandby",
 	{
 		input: {
+			expectedVersion: EpochNumber,
 			aggregateId: FleetId,
 			target: FleetMemberName,
 			failingForMs: NonNegativeMs,
@@ -208,6 +228,8 @@ export class PromoteFailoverStandby extends Domain.Command(
 		},
 		events: [FleetFailoverPromoted],
 		rejects: [
+			FleetCommandStale,
+			FleetCapacityExceeded,
 			FleetNotInitialized,
 			FleetSwitchAlreadyInFlight,
 			SwitchTargetMatchesActive,
@@ -293,7 +315,7 @@ export class FleetAssignment extends Domain.Aggregate("FleetAssignment", {
 				}),
 			];
 		},
-		ProposeBudgetSwitch: (state, cmd, { id }) => {
+		ProposeBudgetSwitch: (state, cmd, { id, version }) => {
 			if (state._tag === "Unassigned") {
 				return new FleetNotInitialized({ fleetId: id });
 			}
@@ -303,16 +325,23 @@ export class FleetAssignment extends Domain.Aggregate("FleetAssignment", {
 					target: state.target,
 				});
 			}
+			if (version !== cmd.expectedVersion || cmd.nowMs < state.decidedAtMs) {
+				return new FleetCommandStale({ fleetId: id });
+			}
 			if (!rosterIncludes(state.members, cmd.target)) {
 				return new FleetMemberNotInRoster({ member: cmd.target });
 			}
 			if (cmd.target === state.active) {
 				return new SwitchTargetMatchesActive({ member: cmd.target });
 			}
+			if (version >= 9007199254740991 - 1) {
+				return new FleetCapacityExceeded({ fleetId: id });
+			}
 			if (cmd.cause === "exhaustion") {
+				const switchUtilization = state.marks.switchAt;
 				if (
 					cmd.observedUtilization === null ||
-					cmd.observedUtilization < state.marks.switchAt
+					cmd.observedUtilization < switchUtilization
 				) {
 					return new SwitchUtilizationThresholdNotReached({
 						observedUtilization: cmd.observedUtilization,
@@ -330,6 +359,12 @@ export class FleetAssignment extends Domain.Aggregate("FleetAssignment", {
 						requiredUtilization: state.marks.switchBackBelow,
 					});
 				}
+			}
+			if (
+				cmd.cause === "preference" &&
+				state.marks.minDwellMs > 9007199254740991 - state.decidedAtMs
+			) {
+				return new FleetCapacityExceeded({ fleetId: id });
 			}
 			if (
 				cmd.cause === "preference" &&
@@ -352,9 +387,15 @@ export class FleetAssignment extends Domain.Aggregate("FleetAssignment", {
 				}),
 			];
 		},
-		CompleteSealedSwitch: (state, cmd, { id }) => {
+		CompleteSealedSwitch: (state, cmd, { id, version }) => {
 			if (state._tag !== "SwitchSealed") {
 				return new NoSwitchInFlight({ fleetId: id });
+			}
+			if (
+				version !== cmd.expectedVersion ||
+				cmd.completedAtMs < state.sealedAtMs
+			) {
+				return new FleetCommandStale({ fleetId: id });
 			}
 			return [
 				new FleetSwitchCompleted({
@@ -365,9 +406,12 @@ export class FleetAssignment extends Domain.Aggregate("FleetAssignment", {
 				}),
 			];
 		},
-		AbortSealedSwitch: (state, cmd, { id }) => {
+		AbortSealedSwitch: (state, cmd, { id, version }) => {
 			if (state._tag !== "SwitchSealed") {
 				return new NoSwitchInFlight({ fleetId: id });
+			}
+			if (version !== cmd.expectedVersion) {
+				return new FleetCommandStale({ fleetId: id });
 			}
 			return [
 				new FleetSwitchAborted({
@@ -377,7 +421,7 @@ export class FleetAssignment extends Domain.Aggregate("FleetAssignment", {
 				}),
 			];
 		},
-		PromoteFailoverStandby: (state, cmd, { id }) => {
+		PromoteFailoverStandby: (state, cmd, { id, version }) => {
 			if (state._tag === "Unassigned") {
 				return new FleetNotInitialized({ fleetId: id });
 			}
@@ -387,11 +431,17 @@ export class FleetAssignment extends Domain.Aggregate("FleetAssignment", {
 					target: state.target,
 				});
 			}
+			if (version !== cmd.expectedVersion || cmd.nowMs < state.decidedAtMs) {
+				return new FleetCommandStale({ fleetId: id });
+			}
 			if (!rosterIncludes(state.members, cmd.target)) {
 				return new FleetMemberNotInRoster({ member: cmd.target });
 			}
 			if (cmd.target === state.active) {
 				return new SwitchTargetMatchesActive({ member: cmd.target });
+			}
+			if (version >= 9007199254740991) {
+				return new FleetCapacityExceeded({ fleetId: id });
 			}
 			if (cmd.failingForMs < state.marks.failoverAfterMs) {
 				return new FailoverThresholdNotReached({
@@ -412,14 +462,19 @@ export class FleetAssignment extends Domain.Aggregate("FleetAssignment", {
 		},
 	},
 	evolve: {
-		FleetAssignmentInitialized: (_state, event) => ({
-			_tag: "Active" as const,
-			epoch: event.epoch,
-			active: event.active,
-			members: event.members,
-			marks: event.marks,
-			decidedAtMs: event.decidedAtMs,
-		}),
+		FleetAssignmentInitialized: (state, event) => {
+			if (state._tag !== "Unassigned") {
+				return state;
+			}
+			return {
+				_tag: "Active" as const,
+				epoch: event.epoch,
+				active: event.active,
+				members: event.members,
+				marks: event.marks,
+				decidedAtMs: event.decidedAtMs,
+			};
+		},
 		FleetSwitchSealed: (state, event) => {
 			if (state._tag !== "Active") {
 				return state;

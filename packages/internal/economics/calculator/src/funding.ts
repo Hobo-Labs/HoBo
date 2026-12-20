@@ -29,10 +29,11 @@ type Assets = Map<string, Decimal>;
 export function accrue(assets: Assets, asset: string, value: Decimal) {
 	assets.set(asset, add(assets.get(asset) ?? zero, value));
 }
+function* formatted(assets: Assets) {
+	for (const [id, value] of assets) yield [id, fmt(value)] as const;
+}
 export function amounts(assets: Assets) {
-	return Object.fromEntries(
-		Array.from(assets, ([id, value]) => [id, fmt(value)]),
-	);
+	return Object.fromEntries(formatted(assets));
 }
 function grant(assets: Assets, grants: readonly Grant[], at: number) {
 	for (const g of grants) {
@@ -53,12 +54,27 @@ type Wallet = {
 	}[];
 };
 
-function deficits(needed: Assets, assets: Assets) {
-	return Array.from(needed, ([id, n]) =>
-		fmt(maxDecimal(zero, sub(n, assets.get(id) ?? zero))),
-	).join(",");
+type DeficitNode = Map<string, DeficitNode>;
+function deficitIndex(needed: Assets) {
+	const root: DeficitNode = new Map();
+	return (assets: Assets) => {
+		let node = root;
+		for (const [id, n] of needed) {
+			const key = fmt(maxDecimal(zero, sub(n, assets.get(id) ?? zero)));
+			let child = node.get(key);
+			if (!child) {
+				child = new Map();
+				node.set(key, child);
+			}
+			node = child;
+		}
+		return node;
+	};
 }
-function merge(left: Assets, right: Assets) {
+function merge(
+	left: ReadonlyMap<string, Decimal>,
+	right: ReadonlyMap<string, Decimal>,
+) {
 	const sum = new Map(left);
 	for (const [id, v] of right) accrue(sum, id, v);
 	return sum;
@@ -75,14 +91,19 @@ function validate(bundle: Bundle) {
 	}
 }
 
-export function fund(usage: Assets, offer: ProviderOffer, at: number) {
+export function fund(
+	usage: ReadonlyMap<string, Decimal>,
+	offer: ProviderOffer,
+	at: number,
+) {
 	const balances: Assets = new Map();
 	grant(balances, offer.balances ?? [], at);
 	const needed = new Map(usage);
 	grant(needed, offer.reserves ?? [], at);
-	const funded = deficits(needed, needed);
-	const initial = deficits(needed, balances);
-	let frontier = new Map<string, Wallet>([
+	const deficits = deficitIndex(needed);
+	const funded = deficits(needed);
+	const initial = deficits(balances);
+	let frontier = new Map<DeficitNode, Wallet>([
 		[initial, { cash: zero, assets: balances, purchases: [] }],
 	]);
 	let work = 0;
@@ -132,7 +153,7 @@ export function fund(usage: Assets, offer: ProviderOffer, at: number) {
 			};
 			for (const [key, wallet] of pending) {
 				const assets = merge(wallet.assets, rewards);
-				const state = deficits(needed, assets);
+				const state = deficits(assets);
 				if (state === funded) pending.delete(key);
 				const cost = add(wallet.cash, cash);
 				const best = next.get(state);

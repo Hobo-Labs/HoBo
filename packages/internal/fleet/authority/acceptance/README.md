@@ -24,9 +24,10 @@ trust class and tier are read off the device's own receipt. The world's clock
 is the wall clock plus an offset, so agent loops run on real timers while the
 audit checkpoint interval can be passed.
 
-The world imports the memory plumbing of `@hobo/fleet-core/testing` by path: that
-barrel also loads the conformance suites, which import vitest, and cucumber
-cannot load vitest.
+The world imports the memory plumbing and the fake sandbox driver from the
+`@hobo/fleet-core/testing` entry, a declared dependency, so turbo and impact
+selection see the edge. `pnpm run test:behavior -- --tags @fleet` runs these
+scenarios.
 
 ## O2 integration
 
@@ -37,6 +38,10 @@ and a host where the `S1` self-test passes (D58: the agent provisions gVisor
 root). O2 takes no fallback, so the test never skips: without either it
 fails and says which. `@hobo/fleet-agent` is a devDependency of this
 package, so the drivers come from its package entry point.
+
+While the server runs, `nats.ts` points `HOBO_FLEET_NATS_CA` at its CA through
+`environmentOverlay()` from `@hobo/core/scoped-overlay`, so overlapping
+servers can stop in any order and the variable returns to its original value.
 
 ## O20 soak
 
@@ -50,6 +55,8 @@ three agents and a probe member, submits `oci-command` work every 5 s for
 `authority-1` at 360 s, and writes `fleet-soak.json`. It needs Docker Compose
 with a running daemon and the `:candidate` images (or `HOBO_FLEET_VERSION`);
 without Docker it fails.
+It names both Compose files bound to the option (`--file=<path>`), so a
+path is never read as another flag.
 
 How each figure is measured:
 

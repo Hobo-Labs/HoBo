@@ -113,7 +113,6 @@ async function probe<T>(
 	onSetup: (client: Client, signal: AbortSignal) => Promise<T>,
 	signal = deadline(input.signal),
 ) {
-	let initialized = false;
 	const client = new Client({ name: "hobo-ci-readiness", version: "1" });
 	let http = 0;
 	let session: StreamableHTTPClientTransport | undefined;
@@ -149,10 +148,7 @@ async function probe<T>(
 			transport;
 		await client.connect(connection, { signal });
 		const server = client.getServerVersion()?.name;
-		if (server === "hobo-ci-relay-setup") {
-			initialized = true;
-			return await onSetup(client, signal);
-		}
+		if (server === "hobo-ci-relay-setup") return await onSetup(client, signal);
 		if (server !== "hobo-ci-relay") return report("unexpected-server");
 		if (!input.accountBearer) return report("authentication-required");
 		const { tools } = await client.listTools({}, { signal });
@@ -205,12 +201,23 @@ async function probe<T>(
 			);
 		if (http === 403) return report("forbidden");
 		if (http === 404)
-			return report(initialized ? "setup-session-lost" : "missing-mount");
+			return report(
+				client.getServerVersion()?.name === "hobo-ci-relay-setup"
+					? "setup-session-lost"
+					: "missing-mount",
+			);
 		if (http === 503) return report("unconfigured");
 		return report("unavailable");
 	} finally {
-		if (session?.sessionId)
-			await session.terminateSession().catch(() => undefined);
-		await client.close().catch(() => undefined);
+		await closeProbe(client, session);
 	}
+}
+
+async function closeProbe(
+	client: Client,
+	probeTransport: StreamableHTTPClientTransport | undefined,
+): Promise<void> {
+	if (probeTransport?.sessionId)
+		await Promise.allSettled([probeTransport.terminateSession()]);
+	await Promise.allSettled([client.close()]);
 }

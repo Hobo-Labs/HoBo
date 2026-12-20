@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { it } from "node:test";
 import {
+	RIVET_ENGINE_MUTEX,
 	runWorkspaceQueue,
 	sharedWorkspaceCommands,
 	type TestGraph,
@@ -9,6 +10,8 @@ import {
 } from "../ci/dependent-tests.mts";
 
 const writer = "test/mcp-cold-start.test.ts";
+const ceremony = "test/evals/owner-ceremony-smoke.eval.test.ts";
+const sourceLaunch = "test/evals/agent-sdk-elicitation.eval.test.ts";
 const reader = "test/broker-runtime.test.ts";
 
 it("fences only the CLI slice that rebuilds the source workspace", () => {
@@ -37,6 +40,9 @@ it("fences only the CLI slice that rebuilds the source workspace", () => {
 			selected(files),
 			selected(),
 			selected([reader], [0, 1]),
+			selected([ceremony, reader], [0, 1]),
+			selected([ceremony]),
+			selected([sourceLaunch, reader], [0, 1]),
 		],
 		graph,
 		"1",
@@ -44,7 +50,16 @@ it("fences only the CLI slice that rebuilds the source workspace", () => {
 	assert.ok(shared);
 	assert.deepEqual(
 		shared.tests.map((group) => group.map((command) => command.exclusive)),
-		[[true, false, false], [true, false], [true], [true], [false, false]],
+		[
+			[true, false, false],
+			[true, false],
+			[true],
+			[true],
+			[false, false],
+			[true, false],
+			[true],
+			[true, false],
+		],
 	);
 	for (const command of shared.tests.flat()) {
 		assert.ok(command.args.includes("--only"));
@@ -91,12 +106,43 @@ it("drains parallel readers before each exclusive build and keeps failures", asy
 	}
 });
 
-it("isolates the registered source launcher in CLI shard one without losing readers", () => {
+it("never overlaps two Rivet engine suites while other readers keep running", async () => {
+	const work = ["rivet", "rivet", "plain", "rivet", "plain", "plain"].map(
+		(kind, index) => ({
+			index,
+			...(kind === "rivet" ? { mutex: RIVET_ENGINE_MUTEX } : undefined),
+		}),
+	);
+	let engines = 0,
+		active = 0,
+		peak = 0,
+		enginePeak = 0;
+	const completed: number[] = [];
+	const status = await runWorkspaceQueue(work, 3, async ({ index, mutex }) => {
+		active++;
+		if (mutex) engines++;
+		peak = Math.max(peak, active);
+		enginePeak = Math.max(enginePeak, engines);
+		for (let tick = 0; tick < (mutex ? 3 : 1); tick++)
+			await new Promise<void>((done) => setImmediate(done));
+		if (mutex) engines--;
+		active--;
+		completed.push(index);
+		return index === 3 ? 1 : 0;
+	});
+	assert.equal(enginePeak, 1);
+	assert.equal(peak, 3);
+	assert.deepEqual(completed.sort(), [0, 1, 2, 3, 4, 5]);
+	assert.equal(status, 1);
+});
+
+it("isolates both source launchers in CLI shard one without losing readers", () => {
 	const files = [
 		"test/persistent-local-deployment.test.ts",
 		reader,
 		"test/starter-deployment-end-to-end.test.ts",
 		writer,
+		ceremony,
 	];
 	const slices = [1, 2, 3].map((index) => {
 		const result = spawnSync(
@@ -117,7 +163,7 @@ it("isolates the registered source launcher in CLI shard one without losing read
 		assert.equal(result.status, 0, result.stderr);
 		return files.filter((file) => result.stdout.includes(file));
 	});
-	assert.deepEqual(slices[0], [writer]);
+	assert.deepEqual(slices[0], [writer, ceremony]);
 	assert.ok(slices.every((slice) => slice.length > 0));
 	assert.deepEqual(slices.flat().sort(), files.sort());
 });

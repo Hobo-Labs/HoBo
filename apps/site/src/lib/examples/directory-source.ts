@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { collectUnique } from "@hobo/core/collect-unique";
 import { parseAppDirectory } from "../../_generated/cue/data_models/parse.js";
 import type {
 	AppListing,
@@ -30,6 +31,16 @@ const browser = {
 	prerequisite:
 		"A browser with JavaScript and WebAssembly. No account or hosting fee.",
 	persistent: false,
+} as const;
+
+const trial = {
+	...browser,
+	revision: "3bf31f2e871c50e974499bd2351035111b5267e7",
+} as const;
+const trialCheck = {
+	...checked,
+	revision: "3bf31f2e871c50e974499bd2351035111b5267e7",
+	checked: "2026-12-16",
 } as const;
 
 type Listing = Omit<AppListing, "recipes" | "firstRun"> &
@@ -114,6 +125,75 @@ const listings: readonly Listing[] = [
 				"sha256:c7bffce62954c9dcb66c87c291d664eaaddb62092587b6e236e9f192cbc244ab",
 		},
 	},
+	{
+		...trial,
+		id: "quick-notes",
+		title: "Quick notes",
+		job: "Collect ideas",
+		outcome:
+			"Jot down ideas, search your notes and remove the ones you’re done with.",
+		custody:
+			"Notes stay in this tab. Copy any you want to keep before you reset or reload.",
+		steps: [
+			"Type a short note and press Enter. Repeat to add another.",
+			"Search for a word to narrow the list. Use Remove next to a note to delete it.",
+		],
+		firstRun: {
+			firstTask:
+				"Add “Blue paint” and “Green tiles”. Search for “tiles”, remove that note and clear the search. You should still see “Blue paint”.",
+		},
+		check: {
+			...trialCheck,
+			app: "quick-notes",
+			digest:
+				"sha256:7347b099cf0623e0baf43e739d01ffd72eac6a7999d3cc5961a76e8d6ce72309",
+		},
+	},
+	{
+		...trial,
+		id: "tally",
+		title: "Tally counter",
+		job: "Count items",
+		outcome: "Keep a running total, correct a miscount and start over.",
+		custody: "The total stays in this tab. Reset or reload to clear it.",
+		steps: [
+			"Choose Add one for each item. Use Subtract one to undo an extra count.",
+			"Choose Clear total to start a new count.",
+		],
+		firstRun: {
+			firstTask:
+				"Count three boxes. Subtract one and check that the total is two.",
+		},
+		check: {
+			...trialCheck,
+			app: "tally",
+			digest:
+				"sha256:3d829875effdf87fde9a024e88d8118df1acd8a60d03e75e91f555a82aa7d1f5",
+		},
+	},
+	{
+		...trial,
+		id: "waitlist",
+		title: "Waitlist",
+		job: "Manage a line",
+		outcome: "Queue people in arrival order and see whose turn it is.",
+		custody:
+			"Names stay in this tab. Reset or reload to clear the line. The app doesn’t contact anyone.",
+		steps: [
+			"Type a nickname and press Enter for each person who joins.",
+			"Choose Call next to move the first person out of the line and show their name.",
+		],
+		firstRun: {
+			firstTask:
+				"Add “Ira” and then “Jo”. Call next. Ira should be up now and Jo should be the only person waiting.",
+		},
+		check: {
+			...trialCheck,
+			app: "waitlist",
+			digest:
+				"sha256:a7925f7db715eb85ea59655d336005160128fef7741b81391bf79f02bea3b151",
+		},
+	},
 ];
 
 function hash(input: string) {
@@ -145,9 +225,14 @@ function supportedCheck(
 
 export function directoryFor(examples: readonly ExampleCatalogEntry[]) {
 	const apps: AppListing[] = [];
-	const byId = new Map(examples.map((example) => [example.id, example]));
-	if (byId.size !== examples.length)
+	const collected = collectUnique(
+		examples,
+		(example) => example.id,
+		() => false,
+	);
+	if (collected.kind !== "ok")
 		throw new TypeError("examples.id must be unique");
+	const byId = collected.entries;
 	for (const { check, ...app } of listings) {
 		const example = byId.get(app.id);
 		if (app.mode === "browser" && !example) continue;
@@ -167,7 +252,7 @@ export function directoryFor(examples: readonly ExampleCatalogEntry[]) {
 }
 
 export async function appDirectory() {
-	const examples = await loadExamplesCatalog();
+	const examples = await loadExamplesCatalog(undefined, "directory");
 	return {
 		directory: directoryFor(examples),
 		examples,

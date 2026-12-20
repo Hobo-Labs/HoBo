@@ -28,7 +28,7 @@ function isString(value: JsonValue | undefined): value is string {
 }
 
 function stringField(record: JsonObject, key: string): string {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	if (!isString(value)) throw new Error(`invalid docker image ${key}`);
 	return value;
 }
@@ -127,7 +127,7 @@ const tagsForDeletion =
 		? selectWorkerImageTagsForDeletion(inventoryWithUsage, version)
 		: selectWorkerImagesForDeletion(inventoryWithUsage, currentDepsTag);
 for (const tag of tagsForDeletion) {
-	await exec("docker", ["image", "rm", "--no-prune", tag], {
+	await exec("docker", ["image", "rm", "--no-prune", "--", tag], {
 		timeout: 120_000,
 		maxBuffer: 1024 * 1024,
 	});

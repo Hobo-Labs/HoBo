@@ -1,4 +1,9 @@
 import {
+	type ForecastCharge,
+	forecastCostMicros,
+	forecastUsage,
+} from "@hobo/economics-calculator";
+import {
 	type AssignmentEntry,
 	Health,
 	type NamedObservation,
@@ -12,14 +17,21 @@ import {
 	type FleetFinancialModel,
 	healthReason,
 	memberName,
+	parseFleetFinancialModel,
 } from "./policy.js";
-import type {
-	BillingPeriod,
-	FleetUsageMeasurement,
-	FleetUsageUnit,
+import { safeProjection } from "./projection.js";
+import {
+	type BillingPeriod,
+	FLEET_LEVEL_UNITS,
+	type FleetUsageMeasurement,
+	type FleetUsageUnit,
 } from "./usage.js";
 
-export const FLEET_OFFER_TIERS = ["free", "prepaid", "payg"] as const;
+export const FLEET_OFFER_TIERS = Object.freeze([
+	"free",
+	"prepaid",
+	"payg",
+] as const);
 export type FleetOfferTier = (typeof FLEET_OFFER_TIERS)[number];
 
 // domain-view: the parsed offer, constructible only through parseFleetOffer; the generated FleetOffer in backend_routing_pb.ts is its wire form.
@@ -46,7 +58,7 @@ export function parseFleetOffer(input: FleetOffer): FleetOffer {
 			{ detail: { field: "capMicros" } },
 		);
 	return Object.freeze({
-		model: input.model,
+		model: parseFleetFinancialModel(input.model),
 		tier: input.tier,
 		capMicros: input.capMicros,
 	});
@@ -176,7 +188,7 @@ function project(input: FleetRoutingInput, backend: string): Projection {
 		};
 	let fraction = 0;
 	let fractionUnit: FleetUsageUnit | undefined;
-	let overage = 0;
+	const charges: ForecastCharge[] = [];
 	for (const allowance of offer.model.allowances) {
 		const workload = amount(input.workload, allowance.unit);
 		if (workload === undefined) {
@@ -184,23 +196,29 @@ function project(input: FleetRoutingInput, backend: string): Projection {
 			continue;
 		}
 		const spent = amount(own?.observation.usage, allowance.unit) ?? 0;
-		const projected = spent + (workload / elapsed) * remaining;
 		if (allowance.included === undefined) {
 			unknowns.push(`${allowance.unit}:allowance-unknown`);
 			continue;
 		}
+		const prediction = forecastUsage({
+			elapsedMs: elapsed,
+			remainingMs: remaining,
+			spent,
+			workload,
+			included: allowance.included,
+			level: FLEET_LEVEL_UNITS.includes(allowance.unit),
+			whole: false,
+		});
 		if (allowance.beyond === "metered") {
-			overage +=
-				Math.max(0, projected - allowance.included) *
-				(allowance.meteredMicrosPerUnit ?? 0);
+			charges.push({
+				windowMs: prediction.windowMs,
+				places: prediction.places,
+				excessTime: prediction.excessTime,
+				priceMicros: allowance.meteredMicrosPerUnit ?? 0,
+			});
 			continue;
 		}
-		const share =
-			allowance.included === 0
-				? projected > 0
-					? Number.POSITIVE_INFINITY
-					: 0
-				: projected / allowance.included;
+		const share = prediction.fraction;
 		if (share >= fraction) {
 			fraction = share;
 			fractionUnit = allowance.unit;
@@ -215,7 +233,7 @@ function project(input: FleetRoutingInput, backend: string): Projection {
 		costMicros:
 			fee === undefined || unknowns.length > 0
 				? undefined
-				: Math.ceil(fee + overage),
+				: safeProjection(forecastCostMicros(elapsed, fee, charges)),
 		capMicros: offer.capMicros ?? 0,
 		unknowns,
 	};
@@ -272,7 +290,9 @@ export function routeFleetByBudget(input: FleetRoutingInput): FleetRoute {
 		const hardStop = known && fraction >= 1;
 		const nearStop = known && fraction >= mark;
 		const tooDear =
-			known && (projection.costMicros ?? 0) > projection.capMicros;
+			known &&
+			(projection.costMicros === undefined ||
+				projection.costMicros > projection.capMicros);
 		if (nearStop)
 			reasons.push(
 				`${projection.fractionUnit ?? "allowance"} projected ${percent(fraction)}`,
@@ -284,10 +304,13 @@ export function routeFleetByBudget(input: FleetRoutingInput): FleetRoute {
 				backend,
 				tier: projection.tier,
 				eligible: reachable && known && !nearStop && !tooDear,
-				projectedFraction: projection.fraction,
+				projectedFraction: Number.isFinite(projection.fraction)
+					? projection.fraction
+					: undefined,
 				projectedCostMicros: projection.costMicros,
 				reasons,
 			} satisfies FleetRouteCandidate,
+			known,
 			failoverTarget: reachable && !hardStop && !tooDear,
 			rank: [
 				projection.tier === undefined ? 3 : TIER_RANK[projection.tier],
@@ -308,7 +331,11 @@ export function routeFleetByBudget(input: FleetRoutingInput): FleetRoute {
 			(left, right) =>
 				Number(right.candidate.eligible) - Number(left.candidate.eligible) ||
 				better(left.rank, right.rank) ||
-				(left.candidate.backend < right.candidate.backend ? -1 : 1),
+				(left.candidate.backend < right.candidate.backend
+					? -1
+					: left.candidate.backend > right.candidate.backend
+						? 1
+						: 0),
 		);
 	const candidates = [
 		current.candidate,
@@ -333,7 +360,7 @@ export function routeFleetByBudget(input: FleetRoutingInput): FleetRoute {
 	}
 
 	const best = others.find((entry) => entry.candidate.eligible);
-	const knownActive = current.candidate.projectedFraction !== undefined;
+	const knownActive = current.known;
 	if (knownActive && !current.candidate.eligible) {
 		const signals = current.candidate.reasons.filter(
 			(reason) => reason.includes("projected") || reason === "over-budget-cap",

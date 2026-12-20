@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { createClaimableOperationKeyDeriver } from "@hobo/core";
 import { type JsonValue, parseJsonValue } from "@hobo/core/json";
 import { isJsonObject } from "@hobo/core/json-value";
+import { cueBinary } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import {
 	createInMemoryIdempotencyStore,
@@ -21,25 +22,19 @@ import {
 	stdout,
 } from "./harness.js";
 
-const cue =
-	process.env.HOBO_CUE_BIN ||
-	fileURLToPath(
-		new URL(
-			`../../../../../.tools/cue/v0.18.0/${process.platform === "win32" ? "cue.exe" : "cue"}`,
-			import.meta.url,
-		),
-	);
+const cue = cueBinary();
 const schema = fileURLToPath(
 	new URL("../data-models/provider_prisma_postgres.cue", import.meta.url),
 );
 function wire(value: JsonValue): JsonValue {
 	if (Array.isArray(value)) return value.map(wire);
 	if (isJsonObject(value)) {
-		const result: Record<string, JsonValue> = {};
-		for (const [key, entry] of Object.entries(value))
-			result[key.replace(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`)] =
-				wire(entry);
-		return result;
+		return Object.fromEntries(
+			Object.entries(value).map(([key, entry]) => [
+				key.replace(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`),
+				wire(entry),
+			]),
+		);
 	}
 	return value;
 }

@@ -20,7 +20,7 @@ working directory: they act on the Station's journal and its declared topology.
 | Runner hosts | none | `HOBO_CD_RUNNER_HOST=<agent config.json>` on a runner host: `agent run` registers the runner-host realizer (packages/internal/providers/ci/gh-actions/deploy/runner-fleet/README.md) |
 | Kubernetes fleets | none | `HOBO_CD_KUBE_FLEET=<file.json>`: `{ "ocm": … }` or `{ "karmada": … }` realizer record, optional `clusterProfiles` import (OBSERVE_ONLY Camps) |
 | Service tick | 1 s | `HOBO_CD_TICK_MS` |
-| Credential locators | `owner://NAME` from the owner store session (HoBo MCP `choose_secret_store`), and `github-app://<owner>/<repo>`: an installation token the session mints for that repository from HoBo's GitHub App (`HOBO_CI_GITHUB_APP_ID` and `HOBO_CI_GITHUB_APP_PRIVATE_KEY` in the store's relay folder, written when the owner creates the App with its `ci app create` command); each resolved for one use, never stored; anything else, `env://` locators included, is refused | any `CredentialResolver` |
+| Credential locators | `owner://NAME` from the owner store session (HoBo MCP `choose_secret_store`), and `github-app://<owner>/<repo>`: an installation token the session mints for that repository from HoBo's GitHub App (`HOBO_CI_GITHUB_APP_ID` and `HOBO_CI_GITHUB_APP_PRIVATE_KEY` in the store's relay folder, written when the owner creates the App with its `ci app create` command); each resolved for one use, never stored; anything else, `env://` locators included, is refused. The hosted relay jobs (relay adopt and relay delivery) resolve only the per-job GitHub token their topology names; every other locator there gets the same typed refusal (`OwnerCredentialUnavailable`) | any `CredentialResolver` |
 
 Ports the host did not configure fail closed: RUNBOOK and SUITE hooks refuse,
 a Camp without Station cutover routing offers no traffic capability (a required
@@ -136,7 +136,7 @@ Each subcommand takes exactly the flags its usage line names, plus `--format`,
 | Promotion | `promote`, `status`, `logs`, `rollback`, `reconcile`, `preview create`, `preview list`, `verify show`, `metrics` |
 | Agents | `agent token`, `agent enroll`, `agent approve-key`, `agent accept`, `agent run`, `agent revoke` |
 | Publishers | `publisher define` |
-| Fleet | `campset define`, `campset list`, `camp list`, `camp show`, `camp taint`, `camp untaint`, `camp manage`, `placement define`, `placement decide`, `placement show`, `scores report`, `fanout show`, `fanout halt`, `fanout resume`, `fanout rollback`, `failover list`, `failover approve`, `rebalance` |
+| Fleet | `campset define`, `campset list`, `camp list`, `camp show`, `camp enroll`, `camp taint`, `camp untaint`, `camp manage`, `placement define`, `placement decide`, `placement show`, `scores report`, `fanout show`, `fanout halt`, `fanout resume`, `fanout rollback`, `failover list`, `failover approve`, `rebalance` |
 | Policy | `compliance show`; Rails promote with `promote` and Rail Freight |
 | Hosting | `hosting-status`, `hosting-resume`, `hosting-cancel`, `hosting-resume-mutation` (unchanged) |
 
@@ -331,6 +331,10 @@ through the same gate. An agent principal's rollback is recorded as a proposal.
 reconciler over the Station's MANAGED Camps, `/v1/cd/` (read API for
 operators, delivery feed for enrolled agents), `/healthz` and `/readyz`.
 Agents connect outbound to `/v1/cd/`; the Station never dials an agent (I3).
+On a loopback listener, which has no operator login, every route answers 421
+unless the `Host` header names a loopback address (`127.0.0.1`, `localhost`
+or `[::1]`) with the bound port. A web page that rebinds its own host name to
+127.0.0.1 therefore cannot read releases, plans or readiness.
 
 The mount and the passes are `composeCdHost` (`src/cd-host.ts`), which
 `serve cd` runs behind `node:http` with the service's own tick loop. A
@@ -468,11 +472,12 @@ as commands. Measured on Linux x64: the `hobo` bundle is 36 MB of code and
 545 MB with those packages, of which about 400 MB is `jco`, against 3.0 GB for
 `pnpm --filter @hobo/cli deploy --prod`; its `hobo` runs `new`, `dev --once`
 and `doctor` with no other `node_modules`. The release images
-`hobo-ci-serve` (1.2 GB deployed, 1.8 MB bundled), `hobo-fleet-authority` and
-`hobo-fleet-witness` (86 MB, 0.8 MB) and `hobo-codegen` (155 MB either way,
-nearly all of it the `buf` binary) are staged this way, and so are `hobo-cli`
-and `hobo-mcp` (2.6 GB deployed, 1.6 GB bundled): their stage extracts the
-published SDK tarballs into an overlay, the bundle resolves `@hobo/*` and
+`hobo-fleet-authority` and `hobo-fleet-witness` (86 MB, 0.8 MB),
+`hobo-codegen` (155 MB either way, nearly all of it the `buf` binary) and
+`hobo-ci-serve` (the `hobo` bundle without `hobo-mcp`, 156 MB staged from the
+workspace) are staged this way, and so are `hobo-cli` and `hobo-mcp` (2.6 GB
+deployed, 1.6 GB bundled): their stage extracts the published
+SDK tarballs into an overlay, the bundle resolves `@hobo/*` and
 `@hobo-labs/*` imports from those tarballs (their own bare imports from the
 workspace package each was built from), and the tarballs land in the app's
 `node_modules` with their dependencies and peers, so the SDK stays importable
@@ -703,15 +708,45 @@ too if the Camp may roll back.
 Use the normal deploy promote and reconcile commands with that Camp and
 topology. Check the observation status. A blocked observation can accompany
 a successful reconciliation command. The operator file is read on every
-pass. An enrolled agent also needs the same declared Camp and access to the
-Station's Freight ledger and artifact store. The delivery feed alone does
-not transfer the application files.
+pass. Ordinary application agents need the Station's Freight ledger and
+artifact store. For a remote static installation, register the same Station,
+Junction and Yard on each side. Use the `hobo-application` provider with the
+`hobo.application/v1` product and provider-managed connectivity. The SDK
+delivery's projection digest must equal
+`planIdentity([releaseId, memberKey, reconcilerId, files])`, with each
+`{path, digest, size}` entry in the order declared by the Bindle.
+
+On the member, add `enrollment` alongside `delivery` in its private target
+file. Pin the reviewed `targetId`, `releaseId`, `memberKey`, `reconcilerId`,
+static application `spec`, ordered `files` and exact `yardBinding` from the
+Set. Keep the installation root on this machine. Run the enrolled agent for
+that single managed Camp with the registered Yard and a Station that
+authorizes retained file transfers. Include one entry for each approved
+Freight ID, including the rollback version. All entries for a Camp must
+use the same target, Bindle, enrollment identity and installation directory.
+The agent checks the lease and
+the file grants before activation. Its installed status proves local file
+integrity only. Verify the serving origin separately.
+
+To serve a static Bindle through an approved Yard reverse proxy, set
+`HOBO_CD_MACHINE_ORIGIN_PORT` to a decimal port from 1 to 65535 on that
+enrolled member before starting `hobo deploy agent run`. Leave it unset
+to disable serving. The agent listens on `127.0.0.1` until it stops.
+Configure the proxy to use the loopback Host and port, validate the public
+Origin before forwarding, and send only same-origin requests upstream.
+The agent accepts GET and HEAD for `/`, declared public static assets
+and `/healthz`. It sends the retained bytes without compression and the
+active `X-HoBo-Freight`. Health checks verify the entire installation and
+Yard binding. Removing the active grant stops serving that version.
+Verify the public Yard URL and bytes independently after each switch.
 
 A static site or native executable is installed into a directory named for
 its Freight digest. The host reads `active.json` in the installation root
 and uses `active.entry` and `active.freight`. File installation verifies the
 retained bytes. A web server or launcher must consume the pointer.
-Old versions remain on disk for rollback. Plan disk space accordingly.
+For a static site, the host saves the new active version and its predecessor
+together in `active.json`. A retry after an interrupted switch keeps the
+previous version on disk for rollback. Reserve space for both versions.
 
 To run a service or native executable, add
 `"service":{"name":"shop","port":8010}` inside `delivery`. Install a service
@@ -752,9 +787,13 @@ export const providers = [
 ];
 ```
 
-CD discovers compatible prebuilt products through the server-side
-`@hobo-labs/platform-sdk/providers/prebuilt` catalog. Supply scope on each
-registered Yard or in `native.options`. Conflicting values stop registration.
+CD uses `parseYardDeliveries(station, { providers, deliveries })` from
+`@hobo-labs/platform-sdk/providers/prebuilt` to combine provider discovery
+with any explicit deliveries. Server-side SDK consumers can reuse the same
+registration or call `discoverYardDeliveries(station, providers)` for the
+provider list alone. Supply scope on each registered Yard or in
+`native.options`. Conflicting values stop registration. The CLI checks
+Junction connectivity and Camp eligibility before routing to a product.
 
 | Native product | Scope | Retained application |
 | --- | --- | --- |
@@ -908,8 +947,20 @@ For a progressive rollout export `traffic` entries with `yard`, `id`,
 returns the live Station routing context with the incumbent plan and both
 verified physical backends. Configure an explicit verification suite on
 the pipeline node. Keep the predecessor running until the rollout settles.
-Station must confirm each shift. A manual rollback also checks that the
-stable revision is serving all traffic.
+Station must confirm each shift with one unfiltered rule covering all
+serving backends. Use static weights when splitting traffic. Return the
+actual plan and validation identity on every read. CD reads them again
+after authorization and checkpointing. If the plan, target, policy,
+validation or rollout changes, CD stops before writing. This also applies
+when compensating for a failed health check.
+
+A manual rollback verifies that the active plan belongs to the preceding
+Set before changing traffic. CD records restoration once the healthy
+stable revision serves all traffic. If the provider response is lost,
+restart reconciliation against the same Station journal.
+CD observes the pending route without repeating
+the write. If it remains unresolved, inspect the active plan and provider
+operation before restoring the approved revision.
 
 For reviewed Yard upgrades, register exactly one pipeline node for the
 Bindle and Camp with a canary or blue-green strategy. The review pins
@@ -1022,7 +1073,9 @@ do not publish to public app stores.
 ## Starting an authenticated release host
 
 Run `hobo serve cd` with the non-secret setting `HOBO_CD_RELEASE_HOST=enabled`
-and set `HOBO_TENANT` to the selected tenant. Use a persistent journal, a
+and set `HOBO_TENANT` to the selected tenant. An unset or empty
+`HOBO_TENANT` selects `local`; a blank value, or one with leading or
+trailing spaces, refuses startup. Use a persistent journal, a
 stable `HOBO_HOME` and the owner's configured store. Leave `--simulate`,
 `--yard` and `HOBO_CD_TOPOLOGY` unset. The default listener binds to
 loopback. Set `--host` and `--port` for the HTTPS endpoint. Its host and
@@ -1069,6 +1122,7 @@ Configure at least one of the following before startup.
 * To operate a reviewed destination, set `owner://HOBO_CD_RELEASE_CONTROLLER`
   to a [CdController](data-models/cd_controller.cue) record with either
   one `active` assignment or an ordered `steps` array of 1–32 assignments.
+  For repeated delivery to one Yard, you can also use a [Yard profile](#enroll-a-retained-release).
   Match an adopted release and its binding evidence for each member.
   Supply compatibility and recovery constraints, a current cost quote,
   the approved cutover cohort, and current health evidence. Keep the
@@ -1082,6 +1136,13 @@ Configure at least one of the following before startup.
   plan and cutover again before dispatch. Check the operation for readiness.
   If the original session expires or is revoked, the service stops. After
   renewing authority, submit the still-approved plan with a fresh key.
+
+The CLI binds the SDK reviewed delivery controller to the owner store,
+provider adapters and Yard runtime. An accepted command may still be
+waiting for the worker. Check its operation ID before retrying. If the
+controller rejects a stale generation, inspect the newest reviewed plan
+for the same tenant and application. A newer accepted generation prevents
+an older worker from writing.
 
 Use the first target ID to propose the entire graph. One plan digest binds
 all assignments, their order and their policies. Each step must name an
@@ -1127,14 +1188,25 @@ separate credentials across providers and for cluster inventory.
 
 | Destination | Operation and required evidence |
 | --- | --- |
-| Netlify | Stage a static candidate, or separately approve publication of a retained draft using its exact deployment ID. Set the resource ID to the HTTPS site alias. |
-| Vercel | Promote a staged deployment to its approved production domain. |
+| Netlify | Stage a static candidate, publish a retained draft by ID or restore the previous healthy deployment. Set the resource ID to the HTTPS site alias. |
+| Vercel | Promote a staged deployment to its approved production domain or restore the previous healthy deployment by ID. |
 | Cloudflare Workers | Shift traffic to an existing Worker version with matching bindings. Pin both versions and the current deployment. |
 | AWS Lambda | Shift the alias to an existing published version. Pin the ZIP or image digest, runtime, role, architecture, alias revision and cost. Use a separate owner entry for the scoped AWS credentials. |
 | Kubernetes | Change one Deployment container from a pinned image to a pinned image. Supply the ClusterProfile import record as JSON in `selectionJson`, a distinct owner credential for inventory, and the exact access provider path in `cluster.profileRef`. The server, UID and resource version must match. |
 | TestFlight | Assign an existing App Store Connect build to the selected internal group using an adoption selection. |
 | Google Play | Assign an existing version code to the internal track using a reviewed edit with uploads disabled. Verify the AAB, package name, upload certificate and Play signing certificate. |
 | Desktop feed | Publish signed metadata for a verified installer on the candidate channel. Use a single pinned feed key and an approved local publication directory. |
+
+For a Netlify or Vercel recovery, review one required production step for the
+same target, member and credential. Use the retained healthy release and its
+deployment ID as `revision`. For Netlify also set `deployId` to that ID. Set
+`predecessorId` and `stateVersion` to the current deployment ID. In
+`selectionJson`, encode an object with the two most recent approved operation
+IDs for that target. Set `priorOperationId` to the earlier healthy operation and
+`currentOperationId` to the current one. The controller checks the stored
+receipts, health history and current assignment. Review and approve the recovery
+plan separately, enable the `restore` cohort and use the `recover` action as an
+incident operator. Supply fresh health observations for the restored revision.
 
 For TestFlight, Google Play and desktop feeds, encode the destination
 selection in `selectionJson`. Google Play and desktop feeds also require
@@ -1164,7 +1236,7 @@ is read does not change who may sign it.
 | `oci` | `repository`, SHA-256 `manifest`, `artifactType` and signed content digest | Set `registry` to an HTTPS origin such as `https://registry.example.org`. Omit it for GHCR. For a bearer challenge, the token URL defaults to `/token` on the registry. Set `tokenRealm` to the exact trusted HTTPS URL without a query if different. Only the selected repository's pull scope is accepted. |
 | `git` | `branch`, immutable `commit`, declaration `path` and independent HTTPS artifact `url` | Set `repository` to the smart HTTP v2 URL ending in `.git`. HoBo checks that the ref still matches the pin. Git credentials stay on the Git origin. |
 
-For a private source, add `"access": {"credentialRef": "owner://HOBO_CD_SOURCE_TEAM"}`
+For an authenticated registry, add `"access": {"credentialRef": "owner://HOBO_CD_SOURCE_TEAM"}`
 to its input. Enroll the read-only credential through the owner's store.
 By default HoBo uses bearer authentication. Add a public `username` inside
 `access` to use the stored value as a Basic password. A separate OCI token
@@ -1176,10 +1248,38 @@ For a private GitHub repository, use the installed HoBo GitHub App via
 input. Use the actual installation and repository IDs. GitHub and GHCR
 reject owner credential overrides.
 
-Use canonical HTTPS locations with public DNS addresses, no redirects,
-and no trailing slash on registry bases. Private access here means
-authenticated reads. Hosts resolving to private network addresses are
-excluded. Reinspect and adopt the new candidate after changing a binding.
+Use canonical HTTPS locations with no redirects and no trailing slash on
+registry bases. By default, all DNS answers must be public. To read from a
+private network, enroll the exact HTTPS origin and every permitted private
+address on the individual `input` in the owner-only release file.
+
+```json
+{
+  "kind": "npm",
+  "name": "@team/shop",
+  "version": "1.0.0",
+  "registry": "https://packages.internal:9443/team",
+  "access": { "credentialRef": "owner://HOBO_CD_SOURCE_TEAM" },
+  "privateOrigins": [
+    { "origin": "https://packages.internal:9443", "addresses": ["10.23.4.18", "fd71::5"] }
+  ]
+}
+```
+
+Use the same `privateOrigins` field for `oci`, `git` and direct `https` inputs.
+If an OCI token realm or Git artifact URL uses a second private origin,
+enroll it separately on that input. Git credentials stay on the repository
+requests. GitHub, GHCR and the public npm registry require public routing.
+
+Each entry accepts up to 16 exact RFC 1918 IPv4 or locally assigned IPv6
+addresses (`fd00::/8`, excluding `fd00:ec2::/32`). Omit the default port
+443. A wildcard, CIDR, IP literal in the URL, metadata endpoint, loopback or
+link-local address cannot be enrolled. Arrange DNS, routing and TLS trust
+on the host that reads the package. On every connection HoBo requires all
+DNS answers for an enrolled origin to match its pins and verifies the
+certificate against the original hostname. A public fallback also fails.
+Update the pins before rotating addresses, then inspect and adopt the new
+candidate. The signed digest and release identity stay the same.
 
 ### Reviewed delivery to a Yard
 
@@ -1199,6 +1299,25 @@ owned by the host user, mode `0600`, without links. Keep
 Station, Junctions and prebuilt deliveries as for `hobo deploy`. Keep
 the source and destination Camp grants in the same file.
 
+For an enrolled static machine, use a full controller assignment. In its
+`selectionJson` include `machine` with the accepted member's `reconcilerId`,
+the approved public key's base64url `keyThumbprint` and the exact public
+HTTPS `origin` without a trailing slash. Keep topology and grants digests
+in the selection. Pin the `hobo.application/v1` product on the Station
+grant. The registered Yard must project the release ID, member key,
+reconciler ID and ordered retained file index into its configuration digest.
+Use mirrored files. The Station never sends installation paths to the member.
+
+The agent claims the Camp after the controller releases it. The Station
+serves only authorized file ranges during the approved operation. A Station
+restart requires a fresh signed claim or renewal. The transfer budget covers
+16,384 range requests and 2.5 GiB per Set and enrolled key, including retries.
+The independent server must return the active Freight ID in the
+`x-hobo-freight` header on `GET /healthz` and serve every declared asset at
+its exact path with identity encoding. The Station checks that header before
+and after comparing file hashes. It validates the Yard Trail only after
+the enrolled installation report and both origin checks agree.
+
 As the local host owner, derive the assignment fields from a retained release
 and its member. For example, to inspect the `web` member for a production Camp,
 run the following command against the same tenant and CD store as the host.
@@ -1215,6 +1334,59 @@ controller and workloads unchanged. Use trusted local enrollment without
 `HOBO_STATION` on the host to the returned `target.account`. Keep credential
 selection, policy, cost, approval, and promotion or recovery intent under
 owner control. Repeat inspection after the files or destination Set change.
+
+#### Enroll a retained release
+
+Check the installed shell for enrollment support. If `camp enroll` is unavailable,
+use explicit assignments.
+
+Use one local CD home per single-Camp profile. The host owner can enroll
+a different retained release for the same app and Camp without copying
+assignment fields or changing the grants. For multiple destinations,
+promotion from a source Set or recovery of a deployed Set, use the
+[explicit assignments](#explicit-yard-assignments) below.
+
+1. Check the Station module and its imports. Independently verify the exact
+   SHA-256 digests of the trusted module and grant file before pinning them.
+   Use an absolute, owner-controlled `HOBO_HOME` without links or group
+   or public write access.
+2. In the CD owner store set `HOBO_CD_RELEASE_CONTROLLER` to a
+   [YardProfile](data-models/cd_controller.cue) with `v` set to 1, the
+   `tenant` and a `yard` object. Set `yard.app`, `campId`, `memberKey`,
+   `topologyDigest`, `grantsDigest` and optionally `requireProbe`. Under
+   `yard.policy`, supply the schema's `ReleasePolicy` fields for that step.
+   These include the destination credential reference, dependencies, budget,
+   quote and evidence. Keep them current. A profile is a separate choice
+   from an `active` or `steps` record. The command never rewrites the owner store.
+3. Preview from the same project, tenant and journal as the CD host.
+   Review the proposed release, member, evidence, Station, Junction, Yard,
+   environment, file digests and predecessor Set in the output.
+
+```sh
+hobo deploy camp enroll "$RELEASE_ID" --json
+```
+
+4. Run the exact command in `data.next` after review. It includes
+   `data.reviewDigest` as the last argument. Installation requires
+   `camp.manage` and rechecks the owner profile, release, service bindings,
+   file digests and current Set. If anything changed, preview again.
+   Only the public assignment and one prior assignment are kept in the
+   atomically replaced `$HOBO_HOME/release-yard-enrollment.json` (mode `0600`).
+5. Start or reload the CD host and check readiness. Propose the enrolled
+   release for independent approval and execution. Enrollment grants no
+   access, builds nothing and does not deploy the package.
+
+To undo one enrollment, preview with `hobo deploy camp enroll restore --json`
+and review `data.next` again. The previous release must still qualify under
+the current policy. Undoing the first install leaves no active assignment.
+Stop the host if it has no other configured inputs. A running workload
+continues unchanged. Use the normal recovery review to roll it back.
+
+If a writer stops before the atomic rename, check that no installation is
+running and remove only its stale `release-yard-enrollment.json.next` file
+in the same private directory before previewing again.
+
+#### Explicit Yard assignments
 
 Set `target.account` to the Station, `project` to its Junction,
 `resourceId` to the Yard and `campId` to `yard/camp`. Use the package
@@ -1280,6 +1452,18 @@ approved digest at version 2. These are review versions, distinct from a rollout
 generation. Do not increase a rejected version to bypass a stale plan.
 
 The CLI waits up to 60 seconds for an `execute` or `recover` receipt.
+The authenticated host returns HTTP 202 once it records the approved
+submission and decision in the journal. The service tick applies the first
+change after checking authority and plan freshness again. The receipt's
+`operationId` identifies the first step. Its `evidenceRefs` list the plan,
+each step's operation ID in plan order, then the authorization digest.
+
+Read any of these operations immediately. Before the first tick the operation
+shows `running` and `PENDING` without provider evidence. After a restart the
+service resumes work from the same journal. If a worker loses its result
+after claiming a write, the service holds the operation as `uncertain` after
+the claim expires. Reconcile provider evidence before further writes.
+
 Other operator requests have a 15-second limit. A timeout can follow a
 successful write. On `UNKNOWN_OUTCOME`, check the operation or replay the
 identical request with the original idempotency key before any new write.
@@ -1297,6 +1481,13 @@ plan digest, current state version and resulting operation ID. Each command
 takes a separate value after a flag. The aliases `--subject-id`,
 `--expected-generation`, `plans preview`, `actions` before a verb and
 `--format json` are also accepted.
+
+Hosts with verified proposal inventory require a [read-only preview](README.md#review-a-cd-proposal)
+before submitting a proposal. In the examples below, first replace
+`--idempotency-key KEY --reviewed` on the proposal with `--preview`. Check
+the returned digests and use the response's exact key in place of the
+example key. Agent proposals require this inventory even if the operator
+can submit a proposal without it.
 
 | Step | Actor and expected result |
 | --- | --- |
@@ -1326,6 +1517,21 @@ hobo cd operations show sha256:03ef78c8ee9fd5a78e487df81a5c219d35a027c8dbe23e11a
 ```
 
 ### Staged web revision
+
+To enroll a [staged Vercel source](data-models/fixtures/cd_production_inputs/valid/inputs.json),
+add a candidate with `kind` set to `vercel` in `release-inputs.json`. Set
+`source` to a unique name, `domain` to the project's sole verified production
+domain and `previousDeploymentId` to its current deployment ID or `none` for
+an empty target. Use a read-only `owner://HOBO_CD_SOURCE_*` credential for
+inspection. Keep the promotion credential separate.
+
+Set `releaseJson` to a release with one portable, universal `staged` member.
+Its `revision` pins `provider` to `vercel`, `account` to the team ID, `project`
+to the project ID and `id` to the upstream production deployment ID.
+Inspection and adoption both check the live route and staged deployment.
+Adoption records the provider identity and evidence without copying files
+or moving traffic. Use the recorded member evidence for `sourceEvidence`
+in the reviewed destination.
 
 The `web-stage` connection exposes a deployment already staged for the
 selected Vercel project. Check the account and project before switching
@@ -1408,10 +1614,24 @@ hobo cd operations show sha256:accf2f76a98cd9a0758a5a2f6a6a2d7f1ac8f2c0f0e1e483f
 
 ## Qualifying reviewed delivery across two Yards
 
-Use only a dedicated test Station, a disposable Kubernetes namespace and
-a separate bare-metal engine with zero active revisions. The following
-command makes real changes when an approved operator module is present.
-Keep the module outside the checkout and use an absolute path.
+Use a dedicated test Station, a disposable Kubernetes namespace and
+a separate bare-metal engine with zero active revisions. Keep the approved
+operator module outside the checkout. The module and its topology execute
+as code. Review them and make sure imports and inventory reads have no
+side effects.
+
+Run the read-only preflight first. It checks release files, registrations,
+owner access and both provider identities without starting the controller
+or requesting a deployment. A skipped test means enrollment is missing.
+A failure reports the stage without exposing private diagnostics.
+
+```sh
+HOBO_CD_LIVE_YARD_TRIAL=/absolute/path/to/trial.mjs \
+  pnpm --dir apps/cli exec vitest run --config vitest.live.config.ts test/live-cd-yard.test.ts -t 'qualification preflight' --reporter=verbose
+```
+
+The following command repeats the preflight and **makes real changes**.
+Only run it against the approved isolated targets.
 
 ```sh
 HOBO_CD_LIVE_YARD_TRIAL=/absolute/path/to/trial.mjs \
@@ -1449,11 +1669,40 @@ Configure [reviewed](test/support/cd-reviewed-host.ts) as follows.
   approved change and return its approval digest. For `worker` refresh
   the worker grant after activation. The controller checks each transition.
 
+Set `trial.readers.kubernetes` and `trial.readers.native` according to
+the [reader schema](test/support/yard-readback.ts). Both modes require
+independent, read-only access.
+
+* Supply each API's canonical HTTPS `origin` without a trailing slash.
+  Use different hostnames. Supply a distinct `credentialRef` for each,
+  such as `owner://HOBO_CD_YARD_OBSERVE_KUBE` and
+  `owner://HOBO_CD_YARD_OBSERVE_METAL`. Store JSON containing the exact
+  `origin` and a scoped bearer `token` in each operator owner entry.
+* Pin `identityDigest` to `sha256:` plus the lowercase SHA-256 hex of the
+  raw UTF-8 identity without a newline. For Kubernetes use the namespace
+  UID. The selected binding must declare that exact namespace under
+  `properties.prebuilt.namespace`. Grant GET on it and its Deployments and LIST on
+  ReplicaSets and Pods in that namespace. The reader follows controller
+  UIDs to every ready Pod and checks each running image against the
+  approved manifest or config digest.
+* For the bare-metal Yard pin the Docker engine ID. Use a private,
+  authenticated gateway allowing only GET on `/info` and
+  `/containers/{id-or-name}/json` for trial containers. Keep the engine
+  socket private. The reader checks a running Linux amd64 container,
+  health when configured, the launch image and its actual config digest.
+* Enroll a distinct fixed `servingUrl` for each service. Use canonical
+  HTTPS or loopback HTTP without credentials, queries or fragments.
+  A GET must return HTTP 200 and the exact nonempty UTF-8 marker for the
+  currently selected release, including any newline, within 64 KiB.
+
 Implement `verifySignature`, `inventory` and `inspect` using independent
-provider and publisher evidence. The trial verifies the serving marker,
-operation, physical resource and Trail again after restarting the host.
-The inventory counters must show zero builds, installs and repackages.
-Provide idempotent `teardown` for the isolated resources even on failure.
+provider and publisher evidence. Confirm physical host separation in
+`inventory` even when the two reader identities differ. The trial checks
+the serving marker, operation, resource identity and Trail again after
+restarting the host. The inventory counters must show zero builds,
+installs and repackages. Provide idempotent `teardown` that waits for
+the isolated resources to disappear even on failure. Keep the readers
+available through cleanup so each observed resource can return HTTP 404.
 Keep the redacted receipts in the authorized qualification record.
 
 ## Inspect a signed Expo snapshot

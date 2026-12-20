@@ -454,7 +454,7 @@ describe("turbo-cache action on the box", () => {
 					"/.github/actions/turbo-cache",
 				),
 			);
-		assert.ok(!callers.includes("release-hobo.yml"));
+		assert.ok(callers.includes("release-hobo.yml"));
 		assert.ok(callers.includes("pricing-ci.yml"));
 		for (const name of callers)
 			assert.doesNotMatch(
@@ -462,28 +462,11 @@ describe("turbo-cache action on the box", () => {
 				/turbo-token:|turbo-api:|HOBO_CI_TURBO_API/u,
 				name,
 			);
-		const hoboCi = readFileSync(
-			"scripts/test/fixtures/legacy-hobo-fabric.yml",
-			"utf8",
+		assert.ok(callers.includes("hobo-ci.yml"));
+		assert.doesNotMatch(
+			readFileSync(new URL("hobo-ci.yml", workflowDir), "utf8"),
+			/turbo-token|TURBO_TOKEN/u,
 		);
-		for (const job of ["lanes", "lanes-privileged"]) {
-			const block =
-				hoboCi
-					.split(`\n  ${job}:\n`)[1]
-					?.split(/\n {2}[A-Za-z0-9_-]+:\n/u)[0] ?? "";
-			assert.match(
-				block,
-				/^ {4}uses: \.\/\.github\/workflows\/lane-bucket\.yml$/mu,
-				job,
-			);
-			assert.doesNotMatch(block, /turbo-token|TURBO_TOKEN/u, job);
-		}
-		assert.ok(callers.includes("lane-bucket.yml"));
-		const laneBucket = readFileSync(
-			new URL("lane-bucket.yml", workflowDir),
-			"utf8",
-		);
-		assert.doesNotMatch(laneBucket, /turbo-token|TURBO_TOKEN/u);
 		const laneDir = new URL("../../scripts/ci/lanes/", import.meta.url);
 		for (const name of readdirSync(laneDir).filter((file) =>
 			file.endsWith(".sh"),

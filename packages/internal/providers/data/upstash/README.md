@@ -60,7 +60,8 @@ namespace with old documents or uncertain writes is fresh.
 The supervisor opens `createUpstashBlobJournalTransport` for the independently
 observed R2 account, bucket, namespace and object bound. It uses Node HTTPS with
 certificate verification, no redirects, a total deadline and bounded streaming
-responses. `assertUpstashBlobImmutableJournalWiring` checks the exact transport
+responses; its response header record is built from entries and keeps keys such
+as `__proto__` as data. `assertUpstashBlobImmutableJournalWiring` checks the exact transport
 and callback identities supplied by the supervisor. The supervisor must verify
 the custody and funding authority independently. Each credential mint and R2
 operation needs its own admitted hold, checked once before its I/O and once
@@ -166,6 +167,8 @@ nothing downstream ever sees the value.
   raw native IDs, claim URLs and their occurrences inside input resource refs
   never enter public receipts or facts. Both projections re-scan their output
   and reject a custody locator that republishes a native capability.
+- The credential scan copies every key into a null-prototype record, so
+  material nested under a parsed `__proto__` key is scanned as data.
 
 Tests assert the token appears in no receipt, no fact, no binding, no error
 message, and no fixture.
@@ -374,6 +377,10 @@ blocking claim actions, an empty migration-profile list, and `teardown:
 "expiry-only"` because there is no delete API to call. Neither file has a field
 that could hold the token.
 
+The receipt and teardown schema tests vet real records with the pinned cue
+v0.18.0 that `cueBinary()` from `@hobo/repo-root` resolves (`HOBO_CUE_BIN`,
+then the `.tools` cache, then `PATH`) and fail when it is missing.
+
 ## Event architecture
 
 This package is a strategy leaf: it owns no reducer, no stream, and no store.
@@ -486,7 +493,7 @@ compileUpstashTemporaryRedis(spec): UpstashCompiledPlan
 
 // Control plane
 createUpstashClient(options): UpstashClient        // createDatabase · adoptDatabase · getMetrics
-createInMemoryIdempotencyStore(seed?)
+createInMemoryIdempotencyStore(seed?)          // a seed with two records for one key throws DuplicateKeyConflict
 
 // Driver
 createUpstashTemporaryRedisDriver(options): UpstashTemporaryRedisDriver

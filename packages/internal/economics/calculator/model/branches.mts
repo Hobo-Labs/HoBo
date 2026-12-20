@@ -1,6 +1,8 @@
-import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
+import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
+import { parse } from "./bind.mts";
+import { recordsProof } from "./record.mts";
 import type { Schema } from "./schema.mts";
 import { structure } from "./structure.mts";
 
@@ -39,12 +41,22 @@ function numeric(block: ts.Statement, field: string) {
 	ok(ts.isBlock(block));
 	const first = block.statements[0];
 	ok(first && ts.isVariableStatement(first));
+	strictEqual(first.declarationList.declarations.length, 1);
+	ok(first.declarationList.flags & ts.NodeFlags.Let);
 	const local = first.declarationList.declarations[0];
 	ok(local && /^data\d+$/.test(local.name.getText()));
 	strictEqual(local.initializer?.getText(), `data.${field}`);
 	const name = local.name.getText();
-	const seen = new Set<string>();
-	function predicate(expr: ts.Expression) {
+	const last = block.statements.at(-1);
+	ok(
+		last &&
+			ts.isVariableStatement(last) &&
+			last.declarationList.declarations[0]?.name.getText() === "valid0",
+	);
+	type Scope = Map<string, string>;
+	const nestedScope = (parent: ReadonlyMap<string, string>): Scope =>
+		new Map(parent);
+	function predicate(expr: ts.Expression, scope: Scope) {
 		const term = expr
 			.getText()
 			.replaceAll(new RegExp(`\\b${name}\\b`, "g"), "x");
@@ -54,53 +66,84 @@ function numeric(block: ts.Statement, field: string) {
 			'!(((typeof x == "number") && (!(x % 1) && !isNaN(x))) && (isFinite(x)))'
 		)
 			return "(not (and number (is_int x)))";
-		if (
-			(term.startsWith("errors === ") && seen.has(term.slice(11))) ||
-			(term.startsWith("valid") && seen.has(term))
-		)
-			return "true";
+		function lookup(id: string) {
+			const value = scope.get(id);
+			ok(value, id);
+			return value;
+		}
+		const snapshot = /^errors === (_errs\d+)$/.exec(term)?.[1];
+		if (snapshot) return `(= errors ${lookup(snapshot)})`;
+		if (/^valid\d+$/.test(term)) return lookup(term);
 		const match = /^x (>=|<=|>|<) (\d+) \|\| isNaN\(x\)$/.exec(term);
 		ok(match, term);
 		return `(${match[1]} x ${match[2]})`;
 	}
-	function branch(s: ts.Statement): string {
+	function branch(s: ts.Statement, scope: Scope): string {
 		if (ts.isBlock(s)) {
 			if (s.statements.some(ts.isReturnStatement)) {
 				rejection(s);
 				return "false";
 			}
-			return `(and true ${s.statements.map(branch).join(" ")})`;
+			const nested = nestedScope(scope);
+			return `(and true ${s.statements.map((child) => branch(child, nested)).join(" ")})`;
 		}
 		if (ts.isVariableStatement(s)) {
 			if (s === first) return "true";
+			strictEqual(s.declarationList.declarations.length, 1);
 			for (const d of s.declarationList.declarations) {
 				const id = d.name.getText(),
 					value = d.initializer?.getText();
 				if (/^_errs\d+$/.test(id)) {
 					strictEqual(value, "errors");
-					seen.add(id);
+					ok(s.declarationList.flags & ts.NodeFlags.Const);
+					ok(!scope.has(id));
+					scope.set(id, "errors");
 				} else {
 					const test = /^(_errs\d+) === errors$/.exec(value ?? "");
 					ok(
-						/^valid\d+$/.test(id) && test?.[1] && seen.has(test[1]),
+						/^valid\d+$/.test(id) && test?.[1] && scope.has(test[1]),
 						s.getText(),
 					);
-					seen.add(id);
+					strictEqual(s.declarationList.flags & ts.NodeFlags.BlockScoped, 0);
+					const comparison = `(= ${scope.get(test[1])} errors)`;
+					scope.set(id, comparison);
+					if (s === last) return comparison;
 				}
 			}
 			return "true";
 		}
 		ok(ts.isIfStatement(s), s.getText());
-		return `(ite ${predicate(s.expression)} ${branch(s.thenStatement)} ${s.elseStatement ? branch(s.elseStatement) : "true"})`;
+		return `(ite ${predicate(s.expression, scope)} ${branch(s.thenStatement, nestedScope(scope))} ${s.elseStatement ? branch(s.elseStatement, nestedScope(scope)) : "true"})`;
 	}
-	return branch(block);
+	return branch(block, new Map());
+}
+function guardControls() {
+	for (const body of [
+		"if (data0 > 7 || isNaN(data0)) {var valid1 = _errs1 === errors;} if (valid1) {}",
+		"if (errors === _errs1) {const _errs2 = errors;} if (errors === _errs2) {}",
+		"if (errors === _errs1) {} {const _errs2 = errors;} if (errors === _errs2) {}",
+		"var valid2 = _errs1 === errors;",
+		"var valid0 = _errs1 === errors; var valid2 = _errs1 === errors;",
+	]) {
+		const suffix = body.startsWith("if")
+			? " var valid0 = _errs1 === errors;"
+			: "";
+		const source = parse(
+			`{let data0 = data.amount; const _errs1 = errors; ${body}${suffix}}`,
+		);
+		const block = source.statements[0];
+		ok(block);
+		throws(() => numeric(block, "amount"), body);
+	}
 }
 export function verifyBranches(
 	tree: ts.SourceFile,
 	records: Map<string, RecordConstraints>,
 	inventory: Map<string, Schema>,
 ) {
+	guardControls();
 	const graph = structure(tree, inventory);
+	const acceptance = recordsProof(inventory);
 	const pending = new Set(records.keys());
 	const constraints: string[] = [];
 	let count = 0;
@@ -162,6 +205,7 @@ export function verifyBranches(
 		const [key, record] = entry;
 		pending.delete(key);
 		graph.record(fn, record.title, fields);
+		acceptance.record(record.title, [...fields.keys()], required ?? []);
 		deepStrictEqual((required ?? []).sort(), record.required);
 		for (const [field, spec] of record.ranges) {
 			const block = fields.get(field);
@@ -175,10 +219,11 @@ export function verifyBranches(
 	}
 	strictEqual(pending.size, 0);
 	graph.finish();
+	acceptance.finish();
 	ok(constraints.length);
 	const output = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:45"], {
 		input: [
-			"(declare-const number Bool)(declare-const x Real)",
+			"(declare-const errors Int)(declare-const number Bool)(declare-const x Real)",
 			...constraints,
 		].join("\n"),
 		encoding: "utf8",

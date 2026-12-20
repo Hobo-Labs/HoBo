@@ -182,6 +182,7 @@ describe("replaying the 2026-12-01 hobo-arc incident from recorded GitHub histor
 	const original = readRecording(fixture);
 	const projectedConfig = JSON.parse(original.config);
 	delete projectedConfig.runnerRouting.retiredVariables;
+	projectedConfig.runnerRouting.mergeGroup.minPoolHealth = "healthy";
 	const recording = { ...original, config: JSON.stringify(projectedConfig) };
 	const measured = () => replay(recording, { candidate: selfHostedLadder });
 
@@ -346,5 +347,30 @@ describe("replaying the 2026-12-05 merge-queue batch admitted to one free slot w
 
 	it("measures the same numbers on every replay", async () => {
 		assert.deepEqual(await measured(), await measured());
+	});
+});
+
+describe("a recording that lists one run twice", () => {
+	const [run] = tiny.runs;
+	assert.ok(run);
+	const runsPath = "/repos/Hobo-Labs/HoBo/actions/runs?per_page=100";
+
+	it("accepts an identical repeat of a run", async () => {
+		const reader = projectedReader(
+			{ ...tiny, runs: [run, structuredClone(run)] },
+			Date.parse(at(30)),
+		);
+		assert.ok(await reader(runsPath));
+	});
+
+	it("refuses two different runs with one id", () => {
+		assert.throws(
+			() =>
+				projectedReader(
+					{ ...tiny, runs: [run, { ...run, headSha: "b" }] },
+					Date.parse(at(30)),
+				),
+			{ name: "DuplicateKeyConflict" },
+		);
 	});
 });

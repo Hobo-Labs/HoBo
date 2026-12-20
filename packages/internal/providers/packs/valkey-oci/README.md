@@ -29,7 +29,8 @@ choose them for you.
 - `credentials.ts` — `provisionValkeyAuthCredential`: custody mints the
   `requirepass` value, this package receives a locator.
 - `request.ts` — `parseValkeyDeploymentRequest` / `buildValkeyDeployment`: the
-  parse boundary and the deployment entry point.
+  parse boundary and the deployment entry point. Configuration values accept only
+  the declared keys and are built with `Object.fromEntries`.
 - `deployment.ts` — `buildValkeyContainerSpec`: verified manifest plus parsed
   configuration in, container spec (including the rendered config file) out.
 - `binding.ts` — `buildValkeyBinding`: produces `binding.redis-protocol/v1`.
@@ -250,7 +251,9 @@ Records and contracts live in this package, beside the code they describe:
   carry a credential, the refusal of a rewrite in a snapshot mode, the three-step
   handoff, and the issued binding with its retention metadata.
   `test/contract.test.ts` replays every interaction through the real functions —
-  `test/pact-replay.ts` is the dispatcher, and it mocks nothing.
+  `test/pact-replay.ts` is the dispatcher, and it mocks nothing. Both read pact
+  fields and response members as own properties only, so a field named like an
+  `Object.prototype` member is never matched against an inherited value.
 
 ## Conformance evidence, stated precisely
 

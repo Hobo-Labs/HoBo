@@ -31,12 +31,20 @@
  * placeholder — reachable, apparently healthy, and handing clients an address
  * that resolves to nothing.
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { type JsonValue, parseJsonValue } from "@hobo/core/json";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import {
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	bootstrapDigest,
 	CONVEX_API_PORT,
 	CONVEX_BACKEND_OCI_IMAGE,
 	CONVEX_HTTP_ACTIONS_PORT,
@@ -54,12 +62,59 @@ const ACCOUNT: TemporaryPreviewAccount = {
 	claimUrl: "https://dash.cloudflare.com/claim-preview?claimToken=abc",
 };
 
+const BOOTSTRAP_TOKEN = "bootstrap-token-0001";
+const ADMIN_KEY = "POST /.hobo/admin-key";
+
+const CONVEX_PACT_PATH = fileURLToPath(
+	new URL(
+		"../contracts/provider-cloudflare-convex-backend.pact.json",
+		import.meta.url,
+	),
+);
+const CONVEX_PACT = parsePactDocument(
+	JSON.parse(readFileSync(CONVEX_PACT_PATH, "utf8")),
+	CONVEX_PACT_PATH,
+);
+
 const dirs: string[] = [];
+const worlds: PactWorld[] = [];
 
 afterEach(() => {
 	for (const dir of dirs.splice(0))
 		rmSync(dir, { recursive: true, force: true });
+	for (const finished of worlds.splice(0)) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
 });
+
+function pactWorld(lifecycle?: PactLifecycle): PactWorld {
+	const world = pactBackedTransport(
+		CONVEX_PACT,
+		lifecycle ? { lifecycle } : {},
+	);
+	worlds.push(world);
+	return world;
+}
+
+function answering(selector: string, description: string): PactLifecycle {
+	return {
+		initial: "scenario",
+		created: "scenario",
+		creates: [],
+		answers: { scenario: { [selector]: description } },
+		transitions: {},
+	};
+}
+
+function recording(world: PactWorld) {
+	const seen: string[] = [];
+	const impl: typeof fetch = (url, init) => {
+		seen.push(String(url));
+		return world.fetchImpl(url, init);
+	};
+	return { impl, seen };
+}
 
 function workDir(): string {
 	const dir = mkdtempSync(path.join(tmpdir(), "hobo-cf-convex-"));
@@ -114,31 +169,16 @@ function statusOnly(status: number): Response {
 	return new Response(null, { status });
 }
 
-/** A fetch that answers `/version` and the admin-key bridge, nothing else. */
-function happyFetch(adminKey = "convex-admin-key") {
-	const seen: string[] = [];
-	const impl: typeof fetch = async (url, init) => {
-		const href = String(url);
-		seen.push(href);
-		if (href.endsWith("/version")) return statusOnly(200);
-		if (href.endsWith("/.hobo/admin-key")) {
-			return jsonResponse({ adminKey });
-		}
-		void init;
-		return jsonResponse({ success: true });
-	};
-	return { impl, seen };
-}
-
 async function provisionOk() {
 	const dir = workDir();
 	const { spawn, calls } = recordingSpawn(OK_SPAWN);
-	const fetched = happyFetch();
+	const fetched = recording(pactWorld());
 	const result = await provisionConvexBackendOnCloudflare({
 		workDir: dir,
 		temporaryAccount: ACCOUNT,
 		spawn,
 		fetchImpl: fetched.impl,
+		bootstrapToken: BOOTSTRAP_TOKEN,
 	});
 	return { result, dir, calls, seen: fetched.seen };
 }
@@ -239,12 +279,53 @@ describe("materializeConvexCloudflareBackendScaffold", () => {
 		expect(module).toContain("https://origin.example.workers.dev/http");
 	});
 
-	it("carries the bootstrap token into the wrangler config", async () => {
-		// The token is what authorises the one admin-key mint. Without it in the
-		// deployed config the bridge would reject the provisioner's own call.
+	it("binds only the bootstrap token's digest into the wrangler config", async () => {
+		const config = readFileSync(
+			path.join(await scaffold(), "wrangler.jsonc"),
+			"utf8",
+		);
+		expect(config).toContain(bootstrapDigest("boot-token"));
+		expect(config).not.toContain("boot-token");
+	});
+
+	it("mints an admin key only for the token whose digest the config binds", async () => {
 		const dir = await scaffold();
-		expect(readFileSync(path.join(dir, "wrangler.jsonc"), "utf8")).toContain(
-			"boot-token",
+		const module = readFileSync(path.join(dir, "src", "index.ts"), "utf8");
+		const helper = /async function matchesBootstrapDigest[\s\S]*?\n\}\n/u.exec(
+			module,
+		)?.[0];
+		expect(helper).toBeDefined();
+		const harness = path.join(dir, "bootstrap-digest.mjs");
+		writeFileSync(
+			harness,
+			[
+				'import { timingSafeEqual } from "node:crypto";',
+				"const crypto = {",
+				"  subtle: {",
+				"    digest: (...args) => globalThis.crypto.subtle.digest(...args),",
+				"    timingSafeEqual: (a, b) =>",
+				"      a.byteLength === b.byteLength &&",
+				"      timingSafeEqual(new Uint8Array(a), new Uint8Array(b)),",
+				"  },",
+				"};",
+				`export ${helper}`,
+			].join("\n"),
+		);
+		const { matchesBootstrapDigest } = await import(
+			pathToFileURL(harness).href
+		);
+		const digest = bootstrapDigest("boot-token");
+		expect(await matchesBootstrapDigest("boot-token", digest)).toBe(true);
+		for (const [presented, expected] of [
+			["boot-tokem", digest],
+			["", digest],
+			["boot-token", undefined],
+			["boot-token", "boot-token"],
+			["boot-token", digest.toUpperCase()],
+		])
+			expect(await matchesBootstrapDigest(presented, expected)).toBe(false);
+		expect(module).toContain(
+			"matchesBootstrapDigest(token, env.HOBO_BOOTSTRAP_DIGEST)",
 		);
 	});
 
@@ -428,7 +509,7 @@ describe("the full anonymous provision", () => {
 		const { calls, dir } = await provisionOk();
 		const deploys = calls.filter((call) => call.command === "npx");
 		expect(deploys).toHaveLength(2);
-		expect(deploys[0]?.args).toEqual(["wrangler", "deploy"]);
+		expect(deploys[0]?.args).toEqual(["--yes", "wrangler", "deploy"]);
 		expect(readFileSync(path.join(dir, "src", "index.ts"), "utf8")).toContain(
 			"https://hobo-convex-x.acct.workers.dev",
 		);
@@ -448,10 +529,10 @@ describe("the full anonymous provision", () => {
 		// container is up would fail on a cold start and look like an auth
 		// problem.
 		const { seen } = await provisionOk();
-		const versionAt = seen.findIndex((url) => url.endsWith("/version"));
-		const keyAt = seen.findIndex((url) => url.endsWith("/.hobo/admin-key"));
-		expect(versionAt).toBeGreaterThanOrEqual(0);
-		expect(keyAt).toBeGreaterThan(versionAt);
+		expect(seen).toEqual([
+			"https://hobo-convex-x.acct.workers.dev/version",
+			"https://hobo-convex-x.acct.workers.dev/.hobo/admin-key",
+		]);
 	});
 
 	it("uses the URL wrangler printed rather than asking the API for one", async () => {
@@ -467,47 +548,35 @@ describe("resolving the origin when wrangler printed none", () => {
 	/** Deploy output with no URL, forcing the subdomain-API fallback. */
 	const SILENT_DEPLOY = [{}, { stdout: "Total Upload: 4 KiB\n" }, {}];
 
-	function fetchWithSubdomain(subdomain?: string) {
-		const seen: string[] = [];
-		const impl: typeof fetch = async (url) => {
-			const href = String(url);
-			seen.push(href);
-			if (href.endsWith("/version")) return statusOnly(200);
-			if (href.endsWith("/.hobo/admin-key")) {
-				return jsonResponse({ adminKey: "k" });
-			}
-			return jsonResponse({
-				success: true,
-				result: subdomain === undefined ? {} : { subdomain },
-			});
-		};
-		return { impl, seen };
-	}
-
-	it("asks the API for the account subdomain and builds the origin from it", async () => {
-		const fetched = fetchWithSubdomain("acct");
-		const result = await provisionConvexBackendOnCloudflare({
+	function provisionSilently(fetchImpl: typeof fetch) {
+		return provisionConvexBackendOnCloudflare({
 			workDir: workDir(),
 			workerName: "w1",
 			temporaryAccount: ACCOUNT,
 			spawn: recordingSpawn(SILENT_DEPLOY).spawn,
-			fetchImpl: fetched.impl,
+			fetchImpl,
+			bootstrapToken: BOOTSTRAP_TOKEN,
 		});
+	}
+
+	it("asks the API for the account subdomain and builds the origin from it", async () => {
+		const world = pactWorld();
+		const result = await provisionSilently(world.fetchImpl);
 		expect(result.backendUrl).toBe("https://w1.acct.workers.dev");
+		expect(world.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+			"POST /client/v4/accounts/acct-temporary/workers/scripts/w1/subdomain",
+			"GET /client/v4/accounts/acct-temporary/workers/subdomain",
+			"GET /version",
+			ADMIN_KEY,
+		]);
 	});
 
 	it("enables the subdomain before reading it", async () => {
 		// A freshly created temporary account has workers.dev disabled. Reading
 		// without enabling would return no subdomain and fail a provision that
 		// would otherwise have worked.
-		const fetched = fetchWithSubdomain("acct");
-		await provisionConvexBackendOnCloudflare({
-			workDir: workDir(),
-			workerName: "w1",
-			temporaryAccount: ACCOUNT,
-			spawn: recordingSpawn(SILENT_DEPLOY).spawn,
-			fetchImpl: fetched.impl,
-		});
+		const fetched = recording(pactWorld());
+		await provisionSilently(fetched.impl);
 		const enableAt = fetched.seen.findIndex((url) =>
 			url.includes("/scripts/w1/subdomain"),
 		);
@@ -521,39 +590,28 @@ describe("resolving the origin when wrangler printed none", () => {
 	it("continues when the enable call fails, because it is best-effort", async () => {
 		// `.catch(() => undefined)`. The subdomain is often already enabled, and
 		// a 409 on the enable must not fail a provision whose read then succeeds.
-		const seen: string[] = [];
-		const impl: typeof fetch = async (url) => {
-			const href = String(url);
-			seen.push(href);
-			if (href.includes("/scripts/")) throw new Error("network blip");
-			if (href.endsWith("/version")) return statusOnly(200);
-			if (href.endsWith("/.hobo/admin-key")) {
-				return jsonResponse({ adminKey: "k" });
-			}
-			return jsonResponse({ result: { subdomain: "acct" } });
-		};
-		const result = await provisionConvexBackendOnCloudflare({
-			workDir: workDir(),
-			workerName: "w1",
-			temporaryAccount: ACCOUNT,
-			spawn: recordingSpawn(SILENT_DEPLOY).spawn,
-			fetchImpl: impl,
+		const world = pactWorld();
+		const result = await provisionSilently(async (url, init) => {
+			if (String(url).includes("/scripts/")) throw new Error("network blip");
+			return world.fetchImpl(url, init);
 		});
 		expect(result.backendUrl).toBe("https://w1.acct.workers.dev");
+		expect(world.calls.map((call) => call.path)).not.toContain(
+			"/client/v4/accounts/acct-temporary/workers/scripts/w1/subdomain",
+		);
 	});
 
 	it("refuses when the account reports no subdomain at all", async () => {
 		// Without a subdomain there is no origin, and inventing one would return
 		// a backend URL that resolves to nothing — a provision that reports
 		// success and hands back a dead address.
+		const world = pactWorld();
 		await expect(
-			provisionConvexBackendOnCloudflare({
-				workDir: workDir(),
-				workerName: "w1",
-				temporaryAccount: ACCOUNT,
-				spawn: recordingSpawn(SILENT_DEPLOY).spawn,
-				fetchImpl: fetchWithSubdomain(undefined).impl,
-			}),
+			provisionSilently(async (url, init) =>
+				String(url).endsWith("/workers/subdomain")
+					? jsonResponse({ success: true, result: {} })
+					: world.fetchImpl(url, init),
+			),
 		).rejects.toThrow(/Workers subdomain missing/u);
 	});
 });
@@ -569,16 +627,20 @@ describe("failures carry the claim URL", () => {
 			stdout?: string;
 			stderr?: string;
 		}>,
-		fetchImpl?: typeof fetch,
-		waitForReadyMs = 0,
+		options: {
+			readonly fetchImpl?: typeof fetch;
+			readonly waitForReadyMs?: number;
+			readonly bootstrapToken?: string;
+		} = {},
 	): Promise<ConvexCloudflareContainersError> {
 		try {
 			await provisionConvexBackendOnCloudflare({
 				workDir: workDir(),
 				temporaryAccount: ACCOUNT,
 				spawn: recordingSpawn(results).spawn,
-				fetchImpl: fetchImpl ?? happyFetch().impl,
-				waitForReadyMs,
+				fetchImpl: options.fetchImpl ?? pactWorld().fetchImpl,
+				waitForReadyMs: options.waitForReadyMs ?? 0,
+				bootstrapToken: options.bootstrapToken ?? BOOTSTRAP_TOKEN,
 			});
 		} catch (error) {
 			if (error instanceof ConvexCloudflareContainersError) return error;
@@ -674,23 +736,22 @@ describe("failures carry the claim URL", () => {
 		// The last error is carried into the message. "Did not become ready" on
 		// its own would not distinguish a container that never started from one
 		// answering 503.
-		const impl: typeof fetch = async (url) => {
-			if (String(url).endsWith("/version")) return statusOnly(503);
-			return jsonResponse({ adminKey: "k" });
-		};
-		const error = await failureFrom(OK_SPAWN, impl);
+		const error = await failureFrom(OK_SPAWN, {
+			fetchImpl: async () => statusOnly(503),
+			waitForReadyMs: 1,
+		});
 		expect(error.message).toContain("did not become ready");
+		expect(error.message).toContain("HTTP 503");
 	});
 
 	it("refuses when the admin-key bridge rejects the bootstrap token", async () => {
 		// The status is in the message because a 401 and a 404 mean different
 		// things here: the wrong token versus a worker that never mounted the
 		// bridge route.
-		const impl: typeof fetch = async (url) => {
-			if (String(url).endsWith("/version")) return statusOnly(200);
-			return statusOnly(401);
-		};
-		const error = await failureFrom(OK_SPAWN, impl, 5_000);
+		const error = await failureFrom(OK_SPAWN, {
+			waitForReadyMs: 5_000,
+			bootstrapToken: "bootstrap-token-stale",
+		});
 		expect(error.message).toContain("Failed to mint Convex admin key");
 		expect(error.message).toContain("401");
 	});
@@ -699,12 +760,25 @@ describe("failures carry the claim URL", () => {
 		// A 200 with a missing or empty key would otherwise be returned as the
 		// admin key, and every later `convex deploy` would fail authenticating
 		// with an empty credential.
-		for (const body of [{}, { adminKey: "" }, { adminKey: 42 }]) {
-			const impl: typeof fetch = async (url) => {
-				if (String(url).endsWith("/version")) return statusOnly(200);
-				return jsonResponse(body);
-			};
-			const error = await failureFrom(OK_SPAWN, impl, 5_000);
+		const empty = await failureFrom(OK_SPAWN, {
+			fetchImpl: pactWorld(
+				answering(
+					ADMIN_KEY,
+					"worker mints an empty admin key when the container script prints nothing",
+				),
+			).fetchImpl,
+			waitForReadyMs: 5_000,
+		});
+		expect(empty.message).toContain("returned no adminKey");
+		for (const body of [{}, { adminKey: 42 }]) {
+			const world = pactWorld();
+			const error = await failureFrom(OK_SPAWN, {
+				fetchImpl: async (url, init) =>
+					String(url).endsWith("/.hobo/admin-key")
+						? jsonResponse(body)
+						: world.fetchImpl(url, init),
+				waitForReadyMs: 5_000,
+			});
 			expect(error.message).toContain("returned no adminKey");
 		}
 	});

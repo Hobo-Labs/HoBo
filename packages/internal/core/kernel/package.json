@@ -16,13 +16,45 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./constant-time": {
+			"types": "./dist/constant-time.d.ts",
+			"default": "./dist/constant-time.js"
+		},
 		"./cue": {
 			"types": "./dist/cue.d.ts",
 			"default": "./dist/cue.js"
 		},
+		"./input": {
+			"types": "./dist/input.d.ts",
+			"default": "./dist/input.js"
+		},
+		"./input-schemas": {
+			"types": "./dist/input-schemas.d.ts",
+			"default": "./dist/input-schemas.js"
+		},
+		"./collect-unique": {
+			"types": "./dist/collect-unique.d.ts",
+			"default": "./dist/collect-unique.js"
+		},
+		"./decision": {
+			"types": "./dist/decision.d.ts",
+			"default": "./dist/decision.js"
+		},
+		"./revocation": {
+			"types": "./dist/revocation.d.ts",
+			"default": "./dist/revocation.js"
+		},
 		"./envelope": {
 			"types": "./dist/envelope.d.ts",
 			"default": "./dist/envelope.js"
+		},
+		"./scoped-overlay": {
+			"types": "./dist/scoped-overlay.d.ts",
+			"default": "./dist/scoped-overlay.js"
+		},
+		"./freshness": {
+			"types": "./dist/freshness.d.ts",
+			"default": "./dist/freshness.js"
 		},
 		"./eventstore": {
 			"types": "./dist/ports/eventstore.d.ts",
@@ -36,6 +68,22 @@
 			"types": "./dist/json-value.d.ts",
 			"default": "./dist/json-value.js"
 		},
+		"./fetch-pinned": {
+			"types": "./dist/fetch-pinned.d.ts",
+			"default": "./dist/fetch-pinned.js"
+		},
+		"./measure": {
+			"types": "./dist/measure.d.ts",
+			"default": "./dist/measure.js"
+		},
+		"./reserved-headers": {
+			"types": "./dist/reserved-headers.d.ts",
+			"default": "./dist/reserved-headers.js"
+		},
+		"./loopback": {
+			"types": "./dist/loopback.d.ts",
+			"default": "./dist/loopback.js"
+		},
 		"./job": {
 			"types": "./dist/ports/job.d.ts",
 			"default": "./dist/ports/job.js"
@@ -43,6 +91,10 @@
 		"./sqlite": {
 			"types": "./dist/ports/sqlite.d.ts",
 			"default": "./dist/ports/sqlite.js"
+		},
+		"./source-literals": {
+			"types": "./dist/source-literals.d.ts",
+			"default": "./dist/source-literals.js"
 		},
 		"./notification": {
 			"types": "./dist/ports/notification.d.ts",
@@ -56,9 +108,21 @@
 			"types": "./dist/config-sensitivity.d.ts",
 			"default": "./dist/config-sensitivity.js"
 		},
+		"./contained-path": {
+			"types": "./dist/contained-path.d.ts",
+			"default": "./dist/contained-path.js"
+		},
+		"./untrusted-record": {
+			"types": "./dist/untrusted-record.d.ts",
+			"default": "./dist/untrusted-record.js"
+		},
 		"./total-access": {
 			"types": "./dist/total-access.d.ts",
 			"default": "./dist/total-access.js"
+		},
+		"./hobo-home": {
+			"types": "./dist/hobo-home.d.ts",
+			"default": "./dist/hobo-home.js"
 		},
 		"./delivery-coverage": {
 			"types": "./dist/ports/delivery-coverage.d.ts",
@@ -67,6 +131,14 @@
 		"./iac-program": {
 			"types": "./dist/ports/iac-program.d.ts",
 			"default": "./dist/ports/iac-program.js"
+		},
+		"./order": {
+			"types": "./dist/order.d.ts",
+			"default": "./dist/order.js"
+		},
+		"./order-laws": {
+			"types": "./dist/order-laws.d.ts",
+			"default": "./dist/order-laws.js"
 		},
 		"./provider-mapping": {
 			"types": "./dist/ports/provider-mapping.d.ts",
@@ -78,21 +150,34 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"typecheck": "tsrs -p tsconfig.type-tests.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
-		"test": "pnpm run build && vitest run --config ../../../../vitest.config.ts test/",
+		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
+		"test": "vitest run --config ../../../../vitest.config.ts test/",
 		"test:contract:consumer": "vitest run --config ../../../../vitest.config.ts contracts/consumer",
 		"test:contract:provider": "vitest run --config ../../../../vitest.config.ts contracts/provider"
 	},
 	"devDependencies": {
+		"@cedar-policy/cedar-wasm": "4.15.0",
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@stryker-mutator/core": "^10.1.1",
 		"@stryker-mutator/vitest-runner": "^10.1.1",
 		"@types/node": "^22.15.3",
 		"fast-check": "^4.3.0",
-		"vitest": "^5.1.2"
+		"typescript": "^6.0.3",
+		"vitest": "^5.1.2",
+		"yaml": "2.9.1"
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.17.0"
+	},
+	"peerDependencies": {
+		"fast-check": "^4.3.0"
+	},
+	"peerDependenciesMeta": {
+		"fast-check": {
+			"optional": true
+		}
 	}
 }

@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
+import { compareSequences, sequence } from "@hobo/core/order";
 import { isJsonString } from "@hobo-labs/core/json-value";
 import {
-	parseObservation,
 	parseObservationBatch,
+	parseObservationRow,
 } from "./_generated/cue/mcp_observations/parse.js";
 import type {
-	Observation,
+	ObservationRow,
 	ObservationSource,
 } from "./_generated/cue/mcp_observations/types.js";
 import type {
@@ -30,7 +31,7 @@ type Event = {
 	parent?: string;
 	service: string;
 	durationMs?: number;
-	severity: NonNullable<Observation["severity"]>;
+	severity: NonNullable<ObservationRow["severity"]>;
 };
 export type SignalSearch = (
 	query: Window & { after: number; traceId?: string },
@@ -83,7 +84,7 @@ const applicationMetrics = [
 ];
 const providerMetrics = ["health", "network", "capacity", "routing"];
 
-function verifySummary(name: Summary, row: Observation) {
+function verifySummary(name: Summary, row: ObservationRow) {
 	ensure(!row.traceRef && !row.spanRef && !row.parentRef && !row.severity);
 	if (row.metric && name === "monitoring-provider")
 		ensure(providerMetrics.includes(row.metric));
@@ -108,7 +109,7 @@ function verifySummary(name: Summary, row: Observation) {
 function ref(...parts: (string | number | null)[]) {
 	return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
-function project(event: Event, scope: string, page: string): Observation {
+function project(event: Event, scope: string, page: string): ObservationRow {
 	const { seq, atMs, traceId, spanId, parent, service, durationMs, severity } =
 		event;
 	const traceRef = ref(scope, "trace", traceId);
@@ -153,7 +154,7 @@ function investigate(
 ) {
 	const { fromMs, toMs, tenant, subject, cwd, camp, signal, limit } = request;
 	const scope = ref(tenant, cwd, camp);
-	const rows: Observation[] = [];
+	const rows: ObservationRow[] = [];
 	let after = request.after;
 	for (let i = 0; i < 16; i++) {
 		signal.throwIfAborted();
@@ -172,7 +173,7 @@ function investigate(
 			const { seq, atMs, durationMs, parent } = event;
 			ensure(
 				Number.isSafeInteger(seq) &&
-					seq > after &&
+					compareSequences(sequence(seq), sequence(after)) > 0 &&
 					Number.isSafeInteger(atMs) &&
 					atMs >= fromMs &&
 					atMs <= toMs,
@@ -239,7 +240,7 @@ export function createSignalProjections(
 	function install(
 		source: Summary | Detail,
 		read: SignalReader,
-		verify?: (row: Observation) => void,
+		verify?: (row: ObservationRow) => void,
 	) {
 		projections[source] = async (request) => {
 			ensure(
@@ -263,7 +264,7 @@ export function createSignalProjections(
 			let after = request.after;
 			for (const row of rows) {
 				ensure(
-					row.seq > after &&
+					compareSequences(sequence(row.seq), sequence(after)) > 0 &&
 						row.observedAtMs >= fromMs &&
 						row.observedAtMs <= toMs,
 				);
@@ -374,7 +375,7 @@ export function releaseComparisonReader(options: {
 					),
 			);
 			ensure(unit !== "1" || (baseline <= 1 && candidate <= 1));
-			return parseObservation({
+			return parseObservationRow({
 				seq: index + 1,
 				observedAtMs: atMs,
 				state: "unknown",
@@ -399,6 +400,11 @@ export function releaseComparisonReader(options: {
 				),
 			});
 		});
-		return { rows: rows.filter((row) => row.seq > after), more: false };
+		return {
+			rows: rows.filter(
+				(row) => compareSequences(sequence(row.seq), sequence(after)) > 0,
+			),
+			more: false,
+		};
 	};
 }

@@ -16,6 +16,12 @@ import {
 	parseDecimal,
 } from "@hobo/economics-calculator";
 
+import {
+	isJsonObject,
+	type JsonObject,
+	type JsonValue,
+} from "@hobo/economics-pricing";
+
 export type RoutingObservation = {
 	revision: number;
 	network: Network;
@@ -54,6 +60,34 @@ export type RoutingPorts = {
 	now: () => number;
 	apply: (action: RoutingAction) => Promise<RoutingReceipt>;
 };
+
+function evidenceField(
+	this: JsonObject,
+	key: string,
+	value: JsonValue | undefined,
+) {
+	if (
+		!Object.is(this[key], value) ||
+		Number.isNaN(value) ||
+		value === Infinity ||
+		value === -Infinity
+	)
+		throw new RangeError("transformed routing evidence");
+	if (value === undefined && Array.isArray(this))
+		throw new RangeError("missing routing evidence");
+	if (
+		Array.isArray(value)
+			? Object.keys(value).length !== value.length
+			: isJsonObject(value) && Object.getPrototypeOf(value) !== Object.prototype
+	)
+		throw new RangeError("invalid routing evidence");
+	if (Object.is(value, -0)) {
+		if (!("rawJSON" in JSON) || !(JSON.rawJSON instanceof Function))
+			throw new RangeError("signed zero evidence unavailable");
+		return JSON.rawJSON("-0");
+	}
+	return value;
+}
 
 function parsePricedObservation(
 	observation: RoutingObservation,
@@ -132,22 +166,16 @@ export function routingActor(
 		)
 			return hold("fleet veto");
 		const plan = decision.plan;
-		const evidence = JSON.stringify([
+		const payload: Omit<RoutingAction, "evidence"> = {
 			fleetId,
 			revision,
-			network.now,
-			validUntil,
+			expires: validUntil,
 			currency,
-			network.budgetMicros,
+			network,
 			plan,
-			network.demands.map((d) => [
-				d.id,
-				d.incumbent,
-				d.writer,
-				d.epoch,
-				d.paths.map((p) => [p.id, p.hops, p.epoch]),
-			]),
-		]);
+		};
+		if (fleet) payload.fleet = fleet;
+		const evidence = JSON.stringify(payload, evidenceField);
 		await commit({ ...stamp, kind: "reserve", evidence });
 		if (current(checked) === undefined) {
 			await commit({ kind: "settle", revision, evidence, success: false });
@@ -157,30 +185,22 @@ export function routingActor(
 				decision,
 			} as const;
 		}
-		const action: RoutingAction = {
-			fleetId,
-			revision,
-			evidence,
-			expires: validUntil,
-			currency,
-			network,
-			plan,
-		};
-		if (fleet) action.fleet = fleet;
+		const action: RoutingAction = { ...payload, evidence };
 		const receipt = await ports.apply(structuredClone(action));
+		const outcome = receipt.outcome;
 		if (
 			receipt.revision !== revision ||
 			receipt.evidence !== evidence ||
-			(receipt.outcome !== "applied" &&
-				receipt.outcome !== "refused" &&
-				receipt.outcome !== "submitted")
+			(outcome !== "applied" &&
+				outcome !== "refused" &&
+				outcome !== "submitted")
 		)
 			throw new Error("unmatched routing receipt");
-		if (receipt.outcome === "submitted")
+		if (outcome === "submitted")
 			return { status: "pending", revision, evidence, decision } as const;
-		const success = receipt.outcome === "applied";
+		const success = outcome === "applied";
 		await commit({ kind: "settle", revision, evidence, success });
-		return { status: receipt.outcome, decision } as const;
+		return { status: outcome, decision } as const;
 	}
 	return {
 		receive(input: RoutingObservation) {

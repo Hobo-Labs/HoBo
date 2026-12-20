@@ -3,12 +3,12 @@ import {
 	compareProviders,
 	parseDecimal,
 } from "@hobo/economics-calculator";
-import { parseNetwork } from "./_generated/cue/data_models/parse.js";
 import type {
 	Network,
 	Path,
 	Resource,
 } from "./_generated/cue/data_models/types.js";
+import { parseNetwork } from "./manifest.js";
 
 export function quoteNetwork(network: Network, request: ComparisonRequest) {
 	const n = parseNetwork(network);
@@ -50,26 +50,44 @@ export function pathsBetween(
 		throw new RangeError("invalid path bounds");
 	if (new Set(resources.map((r) => r.id)).size !== resources.length)
 		throw new RangeError("duplicate resource identifier");
-	const pending = [
-		{ node: source, visited: new Set([source]), hops: [] as string[] },
-	];
+	type Pending = {
+		node: string;
+		visited: Set<string>;
+		hops: string[];
+		previous: Pending | undefined;
+	};
+	let pending: Pending | undefined = {
+		node: source,
+		visited: new Set([source]),
+		hops: [],
+		previous: undefined,
+	};
 	const paths: Path[] = [];
 	let work = 0;
-	while (pending.length) {
-		const state = pending.pop();
-		if (!state) break;
+	while (pending) {
+		const state: Pending = pending;
+		pending = state.previous;
 		for (const r of resources) {
 			if (r.from !== state.node || state.visited.has(r.to)) continue;
 			if (++work > limit) throw new RangeError("incomplete path discovery");
-			const hops: [string, ...string[]] = [r.id];
-			hops.unshift(...state.hops);
-			if (r.to === target) paths.push({ id: JSON.stringify(hops), hops });
-			else
-				pending.push({
-					node: r.to,
-					visited: new Set([...state.visited, r.to]),
-					hops,
-				});
+			const [first, ...rest] = state.hops;
+			const hops: [string, ...string[]] =
+				first === undefined ? [r.id] : [first, ...rest, r.id];
+			if (r.to === target) {
+				if (paths.length === 4294967295)
+					throw new RangeError("incomplete path discovery");
+				try {
+					paths.push({ id: JSON.stringify(hops), hops });
+				} catch (error) {
+					if (error instanceof RangeError)
+						throw new RangeError("incomplete path discovery", { cause: error });
+					throw error;
+				}
+			} else {
+				const visited = new Set(state.visited);
+				visited.add(r.to);
+				pending = { node: r.to, visited, hops, previous: pending };
+			}
 		}
 	}
 	return paths;

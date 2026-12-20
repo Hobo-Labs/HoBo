@@ -17,6 +17,7 @@ delivery decision: every decision stays in the module that owns it.
 | `simulate.ts` | The labelled `--simulate` realizer: every observation carries reason `simulated`. |
 | `ci-bridge.ts` | `hoboCiSource` (HOBO_CI subscription, C15) and `hoboSelfDeliverySources` (HoBo's own CI relay and runner fleet). |
 | `errors.ts` | `COMPOSE_FAILURES`: every code with its remediation; `ComposeError`. |
+| `release-upgrade.ts` | `projectReleaseUpgrade`: folds legacy Freight into the release projection, resuming from a checkpoint only when it belongs to the tenant, matches its digest and names each Freight and Camp once. |
 | `engines.ts` | `CdEngineRegistry`: pluggable CD engines (`gitops-publisher` first). |
 
 Engine names match exactly on registration and lookup. Duplicate names are rejected instead of replacing a publisher.
@@ -42,6 +43,33 @@ workflow. Its build definition's external parameters include
 CI must report the declaration and each output together for that run and
 attempt. Distinct origin evidence is attached to the same release when
 the signed outputs and declaration match.
+
+## Run a reviewed application release
+
+Use `createReviewedDelivery(ports)` from `@hobo/cd-core/compose` in a host
+that already has an adopted release. Supply the reviewed assignments as
+`initial`, a fresh owner-authorized `read` function, credential grant and
+signature checks, and an adapter for each enrolled destination. Each
+destination declares one hosted, native or Yard binding. The Yard adapter
+resolves the actual Camp, Freight and predecessor Set and verifies its head.
+Keep raw credentials in the host. Only opaque credential references and
+version digests belong in the input.
+
+Bind the controller once with `delivery.bind({ cd, ctx, store, ...adapters })`.
+Use the same tenant and journal as `composeContinuousDelivery`. Pass the
+returned action ports to the release action service. Use `delivery.cutover`
+to compare the current reader and enable the approved writer cohort.
+A new enrollment requires a new controller instance.
+
+`controller.admit` checks the current subject, quote, approval, eligibility
+and writer gate before claiming the plan generation. It returns the plan,
+operation and decision digests without constructing a provider. The worker
+calls `controller.dispatch` to repeat those checks and advance the graph.
+An admitted plan can resume on the same journal until superseded. Each
+provider must call `delivery.authorizeProvider` with the operation and
+active context before mutation. Native drivers use `delivery.authority`.
+A changed configuration digest, fence, grant, or accepted generation blocks
+the write. Inspect the operation for health and readiness after admission.
 
 ## Wiring order
 

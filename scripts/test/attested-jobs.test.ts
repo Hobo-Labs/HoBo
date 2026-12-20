@@ -42,18 +42,38 @@ const laneJob = (id: string): PlannedJob => {
 	return job;
 };
 
+const LEGACY_WORKFLOWS = new Map([
+	[
+		".github/workflows/hobo-ci.yml",
+		"scripts/test/fixtures/legacy-hobo-fabric.yml",
+	],
+	[
+		".github/workflows/lane-bucket.yml",
+		"scripts/test/fixtures/legacy-lane-bucket.yml",
+	],
+]);
+
+const legacyWorkflow = (path: string): string =>
+	readFileSync(LEGACY_WORKFLOWS.get(path) ?? path, "utf8");
+
 /** The condition that skips a job the route job verified a signed local run for. */
 const skipWhenAttested = (job: string) =>
 	`!(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"${job}"'))`;
 const skipWhenAttestedOnGreenRoute = (job: string) =>
 	`!( needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"${job}"'))`;
 
+const jobNamed = (
+	jobs: Readonly<Record<string, JsonValue>> | undefined,
+	name: string,
+): JsonValue | undefined =>
+	jobs !== undefined && Object.hasOwn(jobs, name) ? jobs[name] : undefined;
+
 const relayedCondition = (
 	jobs: Readonly<Record<string, JsonValue>> | undefined,
 	id: string,
 ): string | undefined =>
-	asText(asObject(jobs?.[`relay-${id}`])?.if) ??
-	asText(asObject(jobs?.[id])?.if);
+	asText(asObject(jobNamed(jobs, `relay-${id}`))?.if) ??
+	asText(asObject(jobNamed(jobs, id))?.if);
 
 describe("the description of the covered jobs", () => {
 	it("describes exactly the covered jobs, the gate's first and in order", () => {
@@ -74,13 +94,9 @@ describe("the description of the covered jobs", () => {
 	for (const job of plan)
 		it(`${job.id} matches its workflow job step for step`, () => {
 			const inWorkflow = workflowJob(
-				readFileSync(
-					job.workflow === ".github/workflows/hobo-ci.yml"
-						? "scripts/test/fixtures/legacy-hobo-fabric.yml"
-						: job.workflow,
-					"utf8",
-				),
+				legacyWorkflow(job.workflow),
 				job.workflowJob ?? job.id,
+				legacyWorkflow,
 			);
 			const {
 				id: _id,
@@ -311,6 +327,29 @@ describe("the description of the covered jobs", () => {
 			);
 		assert.throws(() => parsePlan(JSON.stringify({ jobs: [job, job] })));
 		assert.throws(() => parsePlan("{}"));
+	});
+
+	it("reads a called workflow's inputs as own properties, never Object.prototype members", () => {
+		const caller = [
+			"jobs:",
+			"  check:",
+			"    uses: ./.github/workflows/called.yml",
+			"    with:",
+			"      given: yes",
+		].join("\n");
+		const called = [
+			"on:",
+			"  workflow_call:",
+			"    inputs: {}",
+			"jobs:",
+			"  run:",
+			"    steps:",
+			"      - run: echo ${{ inputs.given }} ${{ inputs.constructor }} ${{ inputs.toString }}",
+		].join("\n");
+		assert.deepEqual(
+			workflowJob(caller, "check", () => called).steps.map((step) => step.run),
+			["echo ${{ 'yes' }} ${{ null }} ${{ null }}"],
+		);
 	});
 });
 

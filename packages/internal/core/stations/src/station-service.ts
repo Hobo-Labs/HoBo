@@ -52,12 +52,14 @@ export function foldStationEvents(
 	events: readonly StationEvent[],
 ): StationState | null {
 	let occupancy: MutableOccupancy | null = null;
-	const rails: Record<string, Rail> = {};
+	const rails = new Map<string, Rail>();
+	const retiredHashes = new Set<string>();
 
 	for (const event of events) {
 		const data = event.data;
 		switch (event.type) {
 			case STATION_EVENTS.Created: {
+				if (occupancy) break;
 				const isolation = data.isolation as StationIsolation;
 				const bootstrapHash = data.bootstrapRailHash as
 					| `sha256:${string}`
@@ -81,7 +83,7 @@ export function foldStationEvents(
 				};
 				if (data.bootstrapRail !== undefined) {
 					const rail = parseRail(data.bootstrapRail);
-					rails[rail.contentHash] = rail;
+					rails.set(rail.contentHash, rail);
 				}
 				break;
 			}
@@ -111,7 +113,23 @@ export function foldStationEvents(
 			case STATION_EVENTS.RailApproved: {
 				const rail = data.rail as Rail | undefined;
 				if (rail?.contentHash) {
-					rails[rail.contentHash] = rail;
+					const existing = rails.get(rail.contentHash);
+					if (existing === undefined) {
+						rails.set(
+							rail.contentHash,
+							retiredHashes.has(rail.contentHash)
+								? Object.freeze({
+										...rail,
+										activationStatus: "retired" as const,
+									})
+								: rail,
+						);
+					} else if (
+						event.type === STATION_EVENTS.RailApproved &&
+						existing.activationStatus === "draft"
+					) {
+						rails.set(rail.contentHash, rail);
+					}
 				}
 				if (occupancy) {
 					occupancy.updatedAt = event.time;
@@ -122,24 +140,29 @@ export function foldStationEvents(
 			case STATION_EVENTS.RailActivated: {
 				const hash = data.contentHash as `sha256:${string}` | undefined;
 				const isBootstrap = data.isBootstrap === true;
+				if (hash !== undefined && retiredHashes.has(hash)) break;
 				if (occupancy && hash) {
 					occupancy.activeRailHash = hash;
 					occupancy.bootstrapActive = isBootstrap;
 					occupancy.updatedAt = event.time;
 					occupancy.seq = event.seq;
 				}
-				if (hash && rails[hash]) {
-					rails[hash] = Object.freeze({
-						...rails[hash],
-						activationStatus: "active" as const,
-					});
+				const activated = hash === undefined ? undefined : rails.get(hash);
+				if (hash && activated) {
+					rails.set(
+						hash,
+						Object.freeze({
+							...activated,
+							activationStatus: "active" as const,
+						}),
+					);
 				}
-				for (const [h, r] of Object.entries(rails)) {
+				for (const [h, r] of rails) {
 					if (h !== hash && r.activationStatus === "active") {
-						rails[h] = Object.freeze({
-							...r,
-							activationStatus: "approved" as const,
-						});
+						rails.set(
+							h,
+							Object.freeze({ ...r, activationStatus: "approved" as const }),
+						);
 					}
 				}
 				break;
@@ -147,14 +170,22 @@ export function foldStationEvents(
 			case STATION_EVENTS.RailDeactivated:
 			case STATION_EVENTS.RailRetired: {
 				const hash = data.contentHash as string | undefined;
-				if (hash && rails[hash]) {
-					rails[hash] = Object.freeze({
-						...rails[hash],
-						activationStatus:
-							event.type === STATION_EVENTS.RailRetired
-								? ("retired" as const)
-								: ("approved" as const),
-					});
+				if (hash && event.type === STATION_EVENTS.RailRetired) {
+					retiredHashes.add(hash);
+				}
+				const target = hash === undefined ? undefined : rails.get(hash);
+				if (hash && target) {
+					rails.set(
+						hash,
+						Object.freeze({
+							...target,
+							activationStatus:
+								event.type === STATION_EVENTS.RailRetired ||
+								retiredHashes.has(hash)
+									? ("retired" as const)
+									: ("approved" as const),
+						}),
+					);
 				}
 				if (occupancy) {
 					occupancy.updatedAt = event.time;
@@ -176,7 +207,7 @@ export function foldStationEvents(
 	if (!occupancy) return null;
 	return Object.freeze({
 		occupancy: freezeOccupancy(occupancy),
-		rails: Object.freeze({ ...rails }),
+		rails: Object.freeze(Object.fromEntries(rails)),
 		events: Object.freeze([...events]),
 	});
 }
@@ -247,6 +278,8 @@ export class StationService {
 			activationStatus: input.activationStatus ?? "draft",
 			now: this.now(),
 		});
+		const existing = this.snapshot()?.rails[rail.contentHash];
+		if (existing !== undefined) return existing;
 		this.append(
 			STATION_EVENTS.RailPublished,
 			asJsonObject({
@@ -255,7 +288,7 @@ export class StationService {
 				railId: rail.id,
 			}),
 		);
-		return rail;
+		return this.snapshot()?.rails[rail.contentHash] ?? rail;
 	}
 
 	approveRail(contentHash: string): void {
@@ -264,6 +297,11 @@ export class StationService {
 		if (!rail) {
 			throw Object.assign(new Error(`rail ${contentHash} not found`), {
 				code: "rail-not-found",
+			});
+		}
+		if (rail.activationStatus === "retired") {
+			throw Object.assign(new Error("cannot approve retired rail"), {
+				code: "rail-retired",
 			});
 		}
 		const approved = Object.freeze({

@@ -23,7 +23,7 @@ Examples:
 Keys / egress: AUTH.md
 Narrative:     docs/development/agent-tooling.md
 At-a-glance:   AGENTS.md
-MCP launchers (fail-closed): scripts/agent-mcp-{serena,headroom,gbrain}.sh
+MCP launchers (fail-closed): scripts/agent/mcp-{serena,headroom,gbrain}.sh
 Verify:        pnpm run doctor  (includes agent-tooling checks)
 EOF
 }
@@ -90,37 +90,7 @@ elif have gh && have tar; then
 elif have cargo; then
   cargo install --git https://github.com/microsoft/tgrep.git --locked tgrep-cli \
     && echo "  installed tgrep via cargo" || echo "  tgrep install FAILED"
-elif have curl && have python3 && have tar; then
-  case "$(uname -s)-$(uname -m)" in
-    Linux-x86_64) TGREP_TARGET="x86_64-unknown-linux-musl" ;;
-    Linux-aarch64|Linux-arm64) TGREP_TARGET="aarch64-unknown-linux-musl" ;;
-    Darwin-x86_64) TGREP_TARGET="x86_64-apple-darwin" ;;
-    Darwin-arm64) TGREP_TARGET="aarch64-apple-darwin" ;;
-    *) TGREP_TARGET="" ;;
-  esac
-  if [ -n "$TGREP_TARGET" ]; then
-    mkdir -p "$HOME/.local/bin" /tmp/tgrep-dl
-    TGREP_URL="$(
-      python3 - "$TGREP_TARGET" <<'PY'
-import json
-import sys
-import urllib.request
-
-needle = sys.argv[1]
-with urllib.request.urlopen("https://api.github.com/repos/microsoft/tgrep/releases/latest", timeout=20) as response:
-    data = json.load(response)
-print(next((asset["browser_download_url"] for asset in data.get("assets", []) if needle in asset.get("name", "") and asset.get("name", "").endswith(".tar.gz")), ""))
-PY
-    )"
-    if [ -n "$TGREP_URL" ]; then
-      curl -fsSL "$TGREP_URL" -o /tmp/tgrep-dl/tgrep.tar.gz \
-        && tar -xzf /tmp/tgrep-dl/tgrep.tar.gz -C "$HOME/.local/bin" \
-        && echo "  installed tgrep release to $HOME/.local/bin" || echo "  tgrep release install FAILED"
-    else echo "  tgrep release not found for $TGREP_TARGET"; fi
-  else
-    echo "  SKIP: unsupported tgrep release platform $(uname -s)-$(uname -m)"
-  fi
-else echo "  SKIP: gh/tar, cargo, or curl/python/tar missing for tgrep"; fi
+else echo "  SKIP: gh/tar or cargo missing for tgrep"; fi
 if have pnpm; then
   pnpm exec ast-grep --version >/dev/null 2>&1 && echo "  ast-grep verified via pnpm" || echo "  ast-grep unavailable; run pnpm install"
 else echo "  SKIP: pnpm missing for ast-grep verification"; fi
@@ -158,10 +128,7 @@ elif have brew; then
 elif have cargo; then
   cargo install --git https://github.com/rtk-ai/rtk \
     && echo "  installed rtk via cargo" || echo "  rtk cargo install FAILED"
-elif have curl; then
-  curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh \
-    && echo "  installed rtk to $HOME/.local/bin" || echo "  rtk install script FAILED"
-else echo "  SKIP: brew, cargo, or curl missing for rtk"; fi
+else echo "  SKIP: brew or cargo missing for rtk"; fi
 
 say "Serena (oraios/serena) -> uv tool + shared MCP wrapper"
 if have serena; then
@@ -237,18 +204,6 @@ if have npx; then
       && echo "  ponytail installed for $ag" || echo "  ponytail FAILED for $ag"
   done
   echo "  Repository engineering skills are already checked in."
-else echo "  SKIP: npx missing"; fi
-
-say "caveman (JuliusBrussee/caveman) -> selected repo rule files"
-if have npx; then
-  CAVEMAN_ARGS=()
-  want_agent claude-code && CAVEMAN_ARGS+=(--only claude)
-  want_agent codex && CAVEMAN_ARGS+=(--only codex)
-  want_agent cursor && CAVEMAN_ARGS+=(--only cursor)
-  if [ "${#CAVEMAN_ARGS[@]}" -gt 0 ]; then
-    NPX -y "github:JuliusBrussee/caveman" "${CAVEMAN_ARGS[@]}" --with-init --no-hooks \
-      && echo "  installed" || echo "  FAILED"
-  else echo "  SKIP: no selected caveman-capable agent"; fi
 else echo "  SKIP: npx missing"; fi
 
 say "Register MCP servers in selected CLIs when present"

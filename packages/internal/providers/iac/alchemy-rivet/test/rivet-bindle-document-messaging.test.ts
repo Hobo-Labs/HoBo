@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import { durableMessagingOperation } from "@hobo/core";
 import {
 	createAtomicDocumentEngine,
@@ -9,6 +10,18 @@ import {
 	parseDatasetSchema,
 	upsertMutation,
 } from "@hobo/data-core";
+import {
+	createIacFinancialServices,
+	type IacFinancialServicesOptions,
+} from "@hobo/economics-broker";
+import { rankIacTargets } from "@hobo/economics-dispatcher";
+import {
+	makeScenario,
+	perUnitCharge,
+	rehashScenario,
+	usage,
+	workload,
+} from "@hobo/economics-pricing/testing";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	createAlchemyIacProvider,
@@ -18,27 +31,13 @@ import {
 	createRivetDocumentActor,
 	createRivetDocumentClient,
 } from "@hobo/runtime-rivet";
+import { createSqliteBusConformanceHost } from "@hobo/runtime-rivet/testing";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { setup } from "rivetkit";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
-import {
-	createIacFinancialServices,
-	type IacFinancialServicesOptions,
-} from "../../../../economics/broker/src/iac-financial-services.js";
-import { rankIacTargets } from "../../../../economics/dispatcher/src/iac-target-routing.js";
-import {
-	makeScenario,
-	perUnitCharge,
-	rehashScenario,
-	usage,
-	workload,
-} from "../../../../economics/pricing/test/fixtures.js";
-import { createSqliteBusConformanceHost } from "../../../runtime/rivet/test/fixtures/durable-topic-bus-conformance.js";
 import {
 	bindRivetBindleMessagingEntrypoint,
 	createRivetBindleMessagingApplication,
@@ -382,7 +381,11 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 					actorId: `${actorName}-id`,
 					actorKey: ["tenant-a"],
 					semanticDigest: storage.semanticDigest,
-					fetch: async () => new Response(null, { status: 503 }),
+					fetch: async () => {
+						throw new Error(
+							"a rejected composition must not dispatch storage requests",
+						);
+					},
 					verifyTransport: () => true,
 				},
 				maxInFlight: 2,
@@ -439,7 +442,11 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 					actorId: `${actorName}-id`,
 					actorKey: ["tenant-a"],
 					semanticDigest: storage.semanticDigest,
-					fetch: async () => new Response(null, { status: 503 }),
+					fetch: async () => {
+						throw new Error(
+							"a rejected composition must not dispatch storage requests",
+						);
+					},
 					verifyTransport: () => true,
 				},
 				maxInFlight: 2,
@@ -479,7 +486,9 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 				const message = await (
 					await options.application(topics, queues)()
 				).json();
-				return Response.json({ ...message, record: found?.id });
+				return Response.json(
+					Object.assign(Object.create(null), message, { record: found?.id }),
+				);
 			},
 		});
 		const registry = setup({

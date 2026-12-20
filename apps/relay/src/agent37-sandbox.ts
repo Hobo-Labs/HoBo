@@ -1,4 +1,18 @@
 import {
+	type EpochMs,
+	epochMs,
+	type PositiveQuantity,
+} from "@hobo/core/measure";
+import {
+	type ProviderIssuedId,
+	providerIssuedId,
+	type RevocationOutcome,
+	requireAccessEnded,
+	revocationUnknown,
+	revoked,
+} from "@hobo/core/revocation";
+import {
+	AGENT37_COST_FACTS,
 	type Agent37Client,
 	Agent37Error,
 	type Agent37ExecResult,
@@ -18,18 +32,18 @@ export type Agent37SandboxPool = {
 	template: string;
 	type: "default" | "vm" | "performance";
 	region?: "us" | "eu" | "ap-south";
-	cpu?: number;
-	memory?: number;
-	disk?: number;
+	cpu?: PositiveQuantity;
+	memory?: PositiveQuantity;
+	disk?: PositiveQuantity;
 	network?: "allow-all" | "deny-all" | { readonly allow: readonly string[] };
-	idleTimeoutSeconds?: number;
+	idleTimeoutSeconds?: PositiveQuantity;
 	label?: string;
 };
 
 export type Agent37SandboxDriverOptions = {
 	client: Agent37Client;
 	pool: Agent37SandboxPool;
-	now?: () => number;
+	now?: () => EpochMs;
 };
 
 const sandboxNamePattern = /^hobo-([a-f0-9-]{36})$/;
@@ -77,15 +91,32 @@ function idleTimeoutSeconds(
 	return Math.min(Math.max(configured ?? seconds, 300), 86_400);
 }
 
+function smallestMemory(pool: Agent37SandboxPool, cpu: number): number {
+	const documented = AGENT37_COST_FACTS.filter(
+		(size) => size.type === pool.type && size.cpu === cpu,
+	).map((size) => size.memoryGb);
+	return documented.length > 0 ? Math.min(...documented) : 4;
+}
+
 function resourcesOf(
 	config: IsolatedSandboxConfiguration,
 	pool: Agent37SandboxPool,
 ) {
+	const cpu = pool.cpu ?? (config.vcpus <= 2 ? 2 : config.vcpus <= 4 ? 4 : 8);
 	return {
-		cpu: pool.cpu ?? (config.vcpus <= 2 ? 2 : config.vcpus <= 4 ? 4 : 8),
-		memory: pool.memory ?? 4,
+		cpu,
+		memory: pool.memory ?? smallestMemory(pool, cpu),
 		disk: pool.disk ?? 20,
 	};
+}
+
+function startOf(instance: Agent37Instance): EpochMs | undefined {
+	if (instance.created_at === undefined) return undefined;
+	try {
+		return epochMs(Date.parse(instance.created_at));
+	} catch {
+		return undefined;
+	}
 }
 
 function metadataOf(pool: Agent37SandboxPool, leaseId: string) {
@@ -126,6 +157,21 @@ function verifyReusableInstance(
 		!sameNetwork(instance, pool)
 	)
 		throw new Error("agent37 instance does not match the requested lease");
+}
+
+async function deleteInstance(
+	client: Agent37Client,
+	id: ProviderIssuedId,
+): Promise<RevocationOutcome> {
+	try {
+		await client.deleteInstance(id);
+		return revoked(id);
+	} catch (error) {
+		if (!(error instanceof Agent37Error)) throw error;
+		return revocationUnknown(
+			`agent37 answered ${error.status ?? "without a status"} deleting ${id}`,
+		);
+	}
 }
 
 async function findInstance(
@@ -226,7 +272,7 @@ export function createAgent37SandboxDriver(
 	options: Agent37SandboxDriverOptions,
 ): IsolatedSandboxDriver {
 	const { client, pool } = options;
-	const now = options.now ?? Date.now;
+	const now = options.now ?? (() => epochMs(Date.now()));
 	const creations = new Map<string, number>();
 
 	return {
@@ -277,7 +323,7 @@ export function createAgent37SandboxDriver(
 			const config: IsolatedSandboxConfiguration = {
 				name,
 				timeoutMs: (pool.idleTimeoutSeconds ?? 300) * 1000,
-				vcpus: pool.cpu ?? 2,
+				vcpus: pool.cpu ?? instance.resources.cpu,
 				plan: "hobby",
 				forwardUrl: "https://ci.example.com/sandbox/egress",
 				allowedDomains: [],
@@ -344,38 +390,30 @@ export function createAgent37SandboxDriver(
 			return { commandId, exitCode: null, terminal: true };
 		},
 		async stop(_name, sessionId) {
-			let instance: Agent37Instance | undefined;
-			try {
-				instance = await client.getInstance(sessionId);
-			} catch (error) {
-				if (!(error instanceof Agent37Error) || error.status !== 404)
-					throw error;
-			}
+			const instance = await client.getInstance(sessionId);
 			const stoppedAt = now();
-			const startedAt = instance?.created_at
-				? Date.parse(instance.created_at)
-				: Number.NaN;
+			const startedAt = startOf(instance);
 			const durationMs =
-				Number.isFinite(startedAt) && startedAt <= stoppedAt
+				startedAt !== undefined && startedAt <= stoppedAt
 					? stoppedAt - startedAt
 					: 0;
-			const vcpus = instance?.resources.cpu ?? pool.cpu ?? 2;
+			const vcpus = instance.resources.cpu ?? pool.cpu ?? 2;
 			const usage: SandboxUsage = {
 				cpuMs: durationMs * vcpus,
 				durationMs,
-				memoryMb: (instance?.resources.memory ?? pool.memory ?? 4) * 1024,
+				memoryMb:
+					(instance.resources.memory ??
+						pool.memory ??
+						smallestMemory(pool, vcpus)) * 1024,
 				vcpus,
 				egressBytes: 0,
 				ingressBytes: 0,
 				creations: creations.get(sessionId) ?? 0,
 				stoppedAt,
 			};
-			try {
-				await client.deleteInstance(sessionId);
-			} catch (error) {
-				if (!(error instanceof Agent37Error) || error.status !== 404)
-					throw error;
-			}
+			requireAccessEnded(
+				await deleteInstance(client, providerIssuedId(instance.id)),
+			);
 			creations.delete(sessionId);
 			return usage;
 		},

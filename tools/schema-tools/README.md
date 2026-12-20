@@ -34,15 +34,21 @@ Packages with multiple independent CUE schemas can place a schema's corpus under
 `fixtures/composition/invalid/`; these records are checked only against
 `#Composition`. Flat `fixtures/{valid,invalid}/` corpora keep their package-wide
 meaning and are still checked against every schema, even when scoped corpora
-exist. Every valid record must pass and every invalid record must fail. Real-CUE
-regressions in `test/cue-schema-scoped-fixtures.test.ts` pin both directions,
-cross-schema mismatches and legacy compatibility.
+exist. Every valid record must pass and every invalid record must fail. An
+invalid record counts as rejected only when CUE reports a constraint violation:
+if the schema lacks the definition derived from its filename, or the record is
+not valid JSON, the record is reported as unchecked. Real-CUE regressions in
+`test/cue-schema-scoped-fixtures.test.ts` pin both directions, cross-schema
+mismatches, unchecked negative controls and legacy compatibility.
 
 ## Parsers generated from CUE
 
 `hobo-codegen` also turns every CUE definition in a package's `data-models/`
 into TypeScript, through [`tools/cue-ts`](../cue-ts/README.md) (a Go module,
-so codegen needs the Go toolchain pinned in `mise.toml`). Output lands in
+so codegen needs the Go toolchain pinned in `mise.toml`, and finds that module
+beside this package, so it runs only inside the HoBo checkout). The tests find
+repository files through [`@hobo/repo-root`](../repo-root), a dev dependency:
+the package boundary check refuses a runtime import of tooling. Output lands in
 `src/_generated/cue/`, one folder per CUE `package` clause:
 
 - `types.ts`: one type per definition (json-schema-to-typescript);
@@ -54,6 +60,11 @@ so codegen needs the Go toolchain pinned in `mise.toml`). Output lands in
   `dependencies` do not list `@hobo/core`, such as the separately published
   `@hobo/economics-pricing`, gets a generated copy of that runtime at
   `src/_generated/cue/cue.ts` and imports it instead;
+- `schema.ts`: only when the package's `package.json` sets
+  `"hobo": { "cueJsonSchema": true }`, the package's JSON Schema as
+  `definitions`, for consumers such as a form or a generative UI library that
+  read JSON Schema rather than TypeScript (its `$defs` are built with
+  `Object.fromEntries`, so a definition named like `__proto__` stays data);
 - `coverage.json`: every definition, and for each unsupported one the
   constructs that block it with `file:line`.
 
@@ -86,7 +97,15 @@ pnpm --filter @hobo/schema-tools run test
 
 Offline failure tests mock `fetch`; they never depend on a real CUE download
 failing on the host. Toolchain selection requires a successful version probe
-with the pinned CUE version.
+with the pinned CUE version. When no CUE is cached or on `PATH`, the release
+archive is downloaded through `fetchPinned` from `@hobo/core/fetch-pinned`
+against the sha256 that `mise.lock` pins for that archive
+(`pinnedCueArchiveDigest`), and an archive `mise.lock` does not pin is refused.
+
+The package tests run codegen against a temporary copy of
+`test/fixtures/codegen-packages`, never the live checkout, so a test in another
+package writing generated files at the same time cannot show up as drift.
+Repository-wide drift is the job of `pnpm run codegen:check`.
 
 ## Parse, don't validate
 

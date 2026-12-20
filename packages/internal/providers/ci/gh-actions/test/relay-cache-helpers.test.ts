@@ -17,7 +17,8 @@ import {
 	createRedisEphemeralState,
 	meterExecutor,
 } from "@hobo/data-kv";
-import { describe, expect, it } from "vitest";
+import fc from "fast-check";
+import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createControlAuthenticator } from "../src/control-auth.js";
 import { createQueuedJobRepair } from "../src/queued-job-repair.js";
@@ -34,6 +35,11 @@ import {
 } from "../src/relay-cache/index.js";
 import { createStatelessAppOnboarding } from "../src/stateless-app-onboarding.js";
 import { createWebhookRepair } from "../src/webhook-repair.js";
+import {
+	loadPackagePact,
+	pactScenario,
+	pactWorlds,
+} from "./support/pact-world.js";
 
 const ENV = "test";
 const APP = "12345";
@@ -366,7 +372,13 @@ describe("sessions and state on the cache", () => {
 		expect(await store.consumeState(sha("state"), sha("other"), c.now())).toBe(
 			undefined,
 		);
-		// A wrong browser consumed it: the state is gone, as in Postgres.
+		expect(
+			await store.consumeState(sha("state"), sha("browser"), c.now()),
+		).toEqual({
+			accountId: "acct",
+			verifier: "verifier",
+			controlToken: "control-token-value",
+		});
 		expect(
 			await store.consumeState(sha("state"), sha("browser"), c.now()),
 		).toBeUndefined();
@@ -550,44 +562,63 @@ describe("sessions and state on the cache", () => {
 });
 
 describe("stateless onboarding routes", () => {
+	const OAUTH = loadPackagePact("github-oauth-session.pact.json");
+	const GITHUB_USERS = {
+		42: "onboarding installation owner",
+		43: "onboarding other user",
+	} as const;
+	type GithubUser = keyof typeof GITHUB_USERS;
+	const worlds = pactWorlds();
+	afterEach(() => worlds.assertHonoured());
 	const ORIGIN = "https://ci.example.test";
 	const control = randomBytes(32).toString("base64url");
 	const invitation = randomBytes(32).toString("base64url");
 
-	function compose(c: ReturnType<typeof cache>) {
+	function compose(
+		c: ReturnType<typeof cache>,
+		installationIds: number[] = [],
+		userId: GithubUser = 42,
+		membership?: { role: string; state: string },
+	) {
 		const authenticate = createControlAuthenticator(
 			JSON.stringify({
 				tokens: [
 					{
 						accountId: "acct",
-						installationIds: [],
+						installationIds,
 						tokenSha256: sha(control),
 						scopes: ["policy:read", "policy:write", "repositories:write"],
 					},
 				],
 			}),
 		);
-		const fetch: typeof globalThis.fetch = async (input) => {
-			const url = input instanceof Request ? input.url : String(input);
-			if (url === "https://github.com/login/oauth/access_token")
-				return Response.json({
-					access_token: "gho_user",
-					token_type: "bearer",
-				});
-			if (url === "https://api.github.com/user")
-				return Response.json({ id: 42 });
-			return new Response(null, { status: 404 });
-		};
+		const world = worlds.open(
+			pactScenario(
+				OAUTH,
+				"onboarding",
+				GITHUB_USERS[userId],
+				...(membership === undefined
+					? []
+					: [`onboarding org ${membership.role} ${membership.state}`]),
+			),
+		);
 		const github = {
 			request: async () => new Response(null, { status: 404 }),
 			async appRequest(path: string) {
 				if (path === "/app") return Response.json({ id: 7, slug: "hobo-ci" });
-				if (path === "/app/installations/10")
+				if (
+					path === "/app/installations/10" ||
+					path === "/repos/owner/repo/installation"
+				)
 					return Response.json({
 						id: 10,
 						app_id: 7,
 						suspended_at: null,
-						account: { id: 42, login: "owner", type: "User" },
+						account: {
+							id: 42,
+							login: "owner",
+							type: membership ? "Organization" : "User",
+						},
 					});
 				return new Response(null, { status: 404 });
 			},
@@ -610,10 +641,10 @@ describe("stateless onboarding routes", () => {
 				controlToken: control,
 			},
 			onVerified: (_account, id) => verified.push(id),
-			fetch,
+			fetch: world.fetchImpl,
 			now: c.now,
 		});
-		return { onboarding, verified };
+		return { onboarding, verified, github };
 	}
 
 	/** The response a route gave; a route that answered nothing fails the test. */
@@ -627,6 +658,284 @@ describe("stateless onboarding routes", () => {
 			.find((entry) => entry.startsWith(`${name}=`))
 			?.split(";")[0]
 			?.slice(name.length + 1) ?? "";
+
+	const existing = "/ci/app-registration/existing?repository=owner%2Frepo";
+	async function openExisting(
+		installationIds: number[] = [],
+		userId: GithubUser = 42,
+		membership?: { role: string; state: string },
+	) {
+		const c = cache();
+		const { onboarding, github, verified } = compose(
+			c,
+			installationIds,
+			userId,
+			membership,
+		);
+		const open = async (path: string, init?: RequestInit) =>
+			answered(await onboarding.handle(new Request(`${ORIGIN}${path}`, init)));
+		const owner = await open("/ci/app-bootstrap/start", {
+			method: "POST",
+			headers: { authorization: `Bearer ${invitation}`, origin: ORIGIN },
+		});
+		const cookie = `__Host-hobo_ci_bootstrap=${cookieOf(owner, "__Host-hobo_ci_bootstrap")}`;
+		const lookup = (session = cookie) =>
+			open(existing, { headers: { cookie: session } });
+		const post = (session: string, review: string, origin = ORIGIN) =>
+			open(existing, {
+				method: "POST",
+				headers: { origin, cookie: session, "x-github-review": review },
+			});
+		async function review(session: string, button: string) {
+			const screen = await lookup(session);
+			expect(screen.status).toBe(200);
+			expect(screen.headers.get("cache-control")).toBe("no-store");
+			const html = await screen.text();
+			expect(html).toContain(button);
+			expect(html).toContain("owner/repo");
+			expect(html).not.toMatch(/<form|<input|installations\/new|gho_user/);
+			expect(html).not.toContain(control);
+			return z
+				.string()
+				.length(66)
+				.parse(/data-review="([\w.-]+)"/.exec(html)?.[1]);
+		}
+		async function authorize(tamper = false) {
+			const challenge = await review(cookie, "Authorize with GitHub");
+			const start = await post(cookie, challenge);
+			expect(start.status).toBe(200);
+			expect((await post(cookie, challenge)).status).toBe(409);
+			const { authorizeUrl } = z
+				.object({ authorizeUrl: z.string().url() })
+				.parse(await start.json());
+			const target = new URL(authorizeUrl);
+			expect(target.origin).toBe("https://github.com");
+			expect(target.pathname).toBe("/login/oauth/authorize");
+			expect(target.searchParams.get("code_challenge_method")).toBe("S256");
+			expect(authorizeUrl).not.toContain("owner");
+			const state = target.searchParams.get("state");
+			const browser = cookieOf(start, "__Host-hobo_ci_oauth");
+			const resume = cookieOf(start, "__Host-hobo_ci_existing");
+			const callback = () =>
+				open(`/ci/app-registration/oauth/callback?state=${state}&code=abc`, {
+					headers: {
+						accept: "text/html",
+						cookie: `__Host-hobo_ci_oauth=${browser}; __Host-hobo_ci_existing=${tamper ? resume.replace("owner/repo", "other/repo") : resume}`,
+					},
+				});
+			const complete = await callback();
+			expect(complete.status).toBe(303);
+			expect(complete.headers.get("location")).toBe(
+				tamper ? "/ci/app-registration/existing" : existing,
+			);
+			expect((await callback()).ok).toBe(false);
+			return `__Host-hobo_ci_session=${cookieOf(complete, "__Host-hobo_ci_session")}`;
+		}
+		return {
+			c,
+			open,
+			lookup,
+			post,
+			review,
+			authorize,
+			cookie,
+			github,
+			verified,
+		};
+	}
+
+	it("requires a trusted cookie and one valid repository before querying GitHub", async () => {
+		const { open, cookie, github, verified } = await openExisting();
+		let calls = 0;
+		github.appRequest = async () => {
+			calls++;
+			return new Response(null, { status: 404 });
+		};
+		const denied = await open(existing);
+		expect(denied.status).toBe(403);
+		expect(denied.headers.get("x-hobo-existing-installation")).toBe("1");
+		expect(
+			(
+				await open(existing, {
+					headers: { authorization: `Bearer ${control}` },
+				})
+			).status,
+		).toBe(403);
+		for (const repo of [
+			"",
+			"owner/..",
+			"owner/./repo",
+			"org!a/b",
+			"x%2Fy&repository=x/y",
+			"owner%2Frepo%0A",
+			"owner/repo?x",
+			"//owner/repo",
+		]) {
+			expect(
+				(
+					await open(`/ci/app-registration/existing?repository=${repo}`, {
+						headers: { cookie },
+					})
+				).status,
+			).toBe(400);
+		}
+		expect(calls).toBe(0);
+		const back = await open(
+			"/ci/app-registration/install-callback?installation_id=10&setup_action=install",
+			{ headers: { accept: "text/html", cookie } },
+		);
+		expect(await back.text()).toContain("cannot confirm installation");
+		expect(verified).toEqual([]);
+	});
+
+	it("does not offer creation, installation or authorization on ambiguous discovery", async () => {
+		const { lookup, github, verified } = await openExisting();
+		const base = {
+			id: 10,
+			app_id: 7,
+			suspended_at: null,
+			account: { id: 42, login: "owner", type: "User" },
+		};
+		const replies = [
+			...[301, 401, 403, 404, 429, 503].map(
+				(status) => new Response(null, { status }),
+			),
+			...[
+				{ app_id: 8 },
+				{ suspended_at: "now" },
+				{ account: { ...base.account, login: "another" } },
+				{ id: 0 },
+				{ id: 1.5 },
+				{ id: "10" },
+				{ id: Number.MAX_SAFE_INTEGER + 1 },
+			].map((values) => Response.json({ ...base, ...values })),
+			new Response("malformed"),
+		];
+		for (const reply of replies) {
+			github.appRequest = async () => reply;
+			const page = await lookup();
+			expect(page.ok).toBe(false);
+			expect(await page.text()).not.toMatch(
+				/<input|installations\/new|Authorize with GitHub|Use existing installation/,
+			);
+		}
+		expect(verified).toEqual([]);
+	});
+
+	it("reuses an already scoped installation without starting OAuth or refreshing the binding", async () => {
+		const { lookup, verified } = await openExisting([10]);
+		const page = await lookup();
+		expect(await page.text()).toContain("GitHub is connected");
+		expect(page.headers.getSetCookie()).toEqual([]);
+		expect(verified).toEqual([]);
+	});
+
+	it("returns to the exact repository, confirms once as an administrator, and reuses the link", async () => {
+		const { lookup, post, review, cookie, authorize, verified } =
+			await openExisting();
+		const before = await review(cookie, "Authorize with GitHub");
+		expect((await post(cookie, before, "https://elsewhere.test")).status).toBe(
+			403,
+		);
+		expect((await post(cookie, "wrong")).status).toBe(409);
+		const session = await authorize();
+		const link = await review(session, "Use existing installation");
+		expect((await post(session, before)).status).toBe(409);
+		expect((await post(session, link, "https://elsewhere.test")).status).toBe(
+			403,
+		);
+		expect(verified).toEqual([]);
+		const attempts = await Promise.all([
+			post(session, link),
+			post(session, link),
+		]);
+		expect(attempts.every((result) => result.ok)).toBe(true);
+		expect((await post(session, link)).status).toBe(200);
+		expect(await (await lookup(cookie)).text()).toContain(
+			"GitHub is connected",
+		);
+		expect(verified).toEqual([10]);
+	});
+
+	it("refuses tampered return paths, expired sessions and non-admin bindings", async () => {
+		const { c, authorize, review, post, verified } = await openExisting([], 43);
+		const session = await authorize(true);
+		const link = await review(session, "Use existing installation");
+		expect((await post(session, link)).status).toBe(403);
+		c.advance(16 * 60_000);
+		expect((await post(session, link)).status).toBe(403);
+		expect(verified).toEqual([]);
+	});
+
+	it("requires current organization administrator membership", async () => {
+		for (const role of ["admin", "member"])
+			for (const state of ["active", "pending"]) {
+				const { authorize, post, review, verified } = await openExisting(
+					[],
+					43,
+					{ role, state },
+				);
+				const session = await authorize();
+				const button = await review(session, "Use existing installation");
+				const result = await post(session, button);
+				const authorized = role === "admin" && state === "active";
+				expect(result.status).toBe(authorized ? 200 : 403);
+				expect(verified).toEqual(authorized ? [10] : []);
+			}
+	});
+
+	it("refuses conflicting owner records before requesting GitHub authorization", async () => {
+		const { lookup, c, verified } = await openExisting();
+		const other = new CacheVerifiedInstallations({
+			state: c.state,
+			environment: ENV,
+			now: c.now,
+		});
+		await other.bindInstallation(7, 10, "another");
+		const refusal = await lookup();
+		expect(refusal.status).toBe(409);
+		expect(await refusal.text()).not.toContain("Authorize with GitHub");
+		expect(verified).toEqual([]);
+	});
+
+	it("rejects identity changes at each GitHub read without losing the session", async () => {
+		const { authorize, review, post, github, verified } = await openExisting();
+		const session = await authorize();
+		const button = await review(session, "Use existing installation");
+		const original = github.appRequest;
+		await fc.assert(
+			fc.asyncProperty(
+				fc.integer({ min: 1, max: 3 }),
+				fc.integer({ min: 50, max: 2_000_000_000 }),
+				fc.constantFrom("id", "app_id", "account", "suspended_at"),
+				async (step, id, field) => {
+					let calls = 0;
+					github.appRequest = async (path) => {
+						if (++calls !== step) return original(path);
+						const actual = {
+							id: 10,
+							app_id: 7,
+							suspended_at: null,
+							account: { id: 42, login: "owner", type: "User" },
+						};
+						const value =
+							field === "account"
+								? { ...actual.account, id }
+								: field === "suspended_at"
+									? "now"
+									: id;
+						return Response.json({ ...actual, [field]: value });
+					};
+					expect((await post(session, button)).ok).toBe(false);
+					expect(verified).toEqual([]);
+				},
+			),
+			{ seed: 84229, numRuns: 64 },
+		);
+		github.appRequest = original;
+		expect((await post(session, button)).status).toBe(200);
+		expect(verified).toEqual([10]);
+	});
 
 	it("redeems the invitation once, opens an owner session, then signs in and verifies an installation", async () => {
 		const c = cache();

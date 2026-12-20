@@ -40,6 +40,10 @@ pnpm --filter @hobo/cloud-aws build
 pnpm --filter @hobo/cloud-aws test
 ```
 
+The declaration, default-Yard and Yard event fold tests run the shared suites from
+`@hobo/testing-conformance/cloud`, a workspace development dependency, so turbo
+builds that package before these tests and impact selection sees the edge.
+
 ### AWS Emulator lane
 
 Install the official [AWS Emulator Linux package](https://docs.aws.amazon.com/emulator/latest/userguide/getting-started-linux.html),
@@ -288,7 +292,9 @@ different suffix — is refused rather than interpolated into a hostname.
   "true"`), never read as "not declared". A member of AWS's JSON answer with
   the wrong type (a `TableStatus` of `5`, say) is the provider's fault. It is
   refused as `RESOLVER_OUTPUT_UNPARSEABLE`, like any answer that cannot be
-  read; an absent or `null` member is absent.
+  read; an absent or `null` member is absent. Both `desired` settings and
+  AWS answers are read as own properties only, so a name such as `toString`
+  or `constructor` is never read from the object prototype.
 - A Secrets Manager secret **scheduled for deletion** (DescribeSecret answers
   `DeletedDate`) still holds its name for its recovery window, and AWS refuses
   CreateSecret, UpdateSecret and a second unforced DeleteSecret for it.
@@ -363,3 +369,39 @@ With `offlineCache` enabled, a rejected list fetch returns the tenant and
 zone's local records. Signing and response read failures propagate. A non-OK
 HTTP response rejects with code `ROUTE53_HTTP_FAILURE` and numeric `status`
 for list, upsert and delete. Response text never determines recovery.
+
+## Route53 TXT values
+
+Route53 accepts a TXT value only as quoted DNS character-strings. The provider
+quotes TXT content, escapes `"` and `\`, and splits content longer than 255
+characters into consecutive strings. Listing reverses this: it decodes XML
+entities, joins the strings, and resolves `\"`, `\\` and octal `\DDD` escapes,
+so a listed TXT record deletes with the exact value Route53 returned.
+
+## Route53 record listing
+
+`list` reads every page of `ListResourceRecordSets`. While a page reports
+`IsTruncated` as `true`, the provider asks for the next page with that page's
+`NextRecordName`, `NextRecordType` and, when present, `NextRecordIdentifier`.
+A truncated page that names no next record, or a cursor Route53 returns twice,
+rejects with code `ROUTE53_UNREADABLE_RESPONSE`, so a partial zone is never
+reported as the whole zone. `remove` looks records up through the same listing,
+so it finds a record that Route53 lists only on a later page.
+
+## Route53 contract
+
+`contracts/provider-aws-route53.pact.json` is a hand-authored pact of the
+Route53 `ListResourceRecordSets` and `ChangeResourceRecordSets` calls the DNS
+provider makes, written from the Amazon Route 53 API Reference. No provider
+has verified this pact. `test/route53.test.ts` replays it through
+`pactBackedTransport`, one provider state per scenario, and fails on any
+unmatched request or fidelity violation: the 403 `AccessDenied` refusal, the
+quoted and split TXT upserts with their exact XML bodies, the delete of a
+listed TXT record, and paging across a truncated zone. Inline doubles remain
+only for what the documented API cannot answer: a response stream that errors,
+a connection that fails, a truncated page that names no next record, and a
+cursor that repeats.
+
+## Ordering
+
+Resolver lists and keys sort with `compareCodeUnits` from `@hobo/core/order`, so their order is the same on every host and locale.

@@ -32,6 +32,7 @@ export async function inspectYard(
 	releaseId: string,
 	memberKey: string,
 	station?: string,
+	trusted?: { topologyDigest: string; grantsDigest: string },
 ) {
 	const { tenant } = ctx;
 	if (
@@ -92,6 +93,12 @@ export async function inspectYard(
 		),
 		grantsDigest: sha256Digest(grants),
 	});
+	if (
+		trusted &&
+		(trusted.topologyDigest !== selection.topologyDigest ||
+			trusted.grantsDigest !== selection.grantsDigest)
+	)
+		return unavailable();
 	const files = yardFiles(home, selection);
 	const loaded = await loadTopologyFiles([files.path], {
 		cwd: home,
@@ -118,7 +125,7 @@ export async function inspectYard(
 		project: route.junction,
 		resourceId: camp.yardId,
 		environment: camp.envType === "production" ? "production" : "candidate",
-	};
+	} as const;
 	if (
 		!checkControllerTarget(target).ok ||
 		[...Object.values(target), tenant, memberKey, version].some(

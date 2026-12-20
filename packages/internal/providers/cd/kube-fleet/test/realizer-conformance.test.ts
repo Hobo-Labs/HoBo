@@ -1,6 +1,7 @@
 // Accept: "The realizers pass the Realizer conformance suite."
 import type { HttpTransport, JsonObject } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	type KubeImageChange,
 	karmadaRealizer,
@@ -8,37 +9,67 @@ import {
 	ocmRealizer,
 } from "../src/index.js";
 import { parseJsonText, stringAt } from "../src/json.js";
-import { FakeKarmada, FakeOcmHub } from "./fake-hub.js";
 import { credentials, ctx, karmadaConfig, ocmConfig } from "./fixtures.js";
-import { describeRealizerConformance } from "./realizer-conformance.js";
+import {
+	type ConformanceStates,
+	describeRealizerConformance,
+} from "./realizer-conformance.js";
+import {
+	loadKubeFleetPact,
+	pactHub,
+	pactReplays,
+} from "./support/pact-world.js";
+
+const replays = pactReplays();
+afterEach(() => replays.assertHonoured());
+
+function conformanceStates(
+	hub: "ocm" | "karmada",
+	settled: string,
+): ConformanceStates {
+	return {
+		pending: `${hub} conformance: nothing applied`,
+		settled: `${hub} conformance: ${settled}`,
+		observedAroundConverge: `${hub} conformance: observed, converged, observed`,
+		neverApplied: `${hub} conformance: observed before any apply`,
+		stamped: `${hub} conformance: nothing applied, fence 42 from rec-9`,
+		fencedAtNine: `${hub} conformance: nothing applied, fence 9`,
+		staleFence:
+			hub === "ocm"
+				? "ocm conformance: applied at fence 9, then a fence 7 pass"
+				: "karmada conformance: bound at fence 9, then a fence 7 pass",
+		unavailable: `${hub}: hub unavailable`,
+		tokenRefused: `${hub}: token refused`,
+	};
+}
 
 describeRealizerConformance("ocmRealizer", () => {
-	const hub = new FakeOcmHub();
+	const hub = pactHub("cd_kube_fleet_ocm", replays);
 	return {
 		hub,
+		states: conformanceStates("ocm", "applied and Available"),
 		realizer: (sink) =>
 			ocmRealizer({
 				config: ocmConfig({ "camp-a": "cluster-a" }),
-				http: hub.transport,
+				http: hub.http,
 				credentials: credentials(),
 				...(sink !== undefined ? { telemetry: sink } : undefined),
 			}),
-		settle: () => hub.agent(),
 	};
 });
 
 describeRealizerConformance("karmadaRealizer", () => {
-	const hub = new FakeKarmada();
+	const hub = pactHub("cd_kube_fleet_karmada", replays);
 	return {
 		hub,
+		states: conformanceStates("karmada", "bound and Healthy"),
 		realizer: (sink) =>
 			karmadaRealizer({
 				config: karmadaConfig({ "camp-a": "member-a" }),
-				http: hub.transport,
+				http: hub.http,
 				credentials: credentials(),
 				...(sink !== undefined ? { telemetry: sink } : undefined),
 			}),
-		settle: () => hub.schedule(),
 	};
 });
 
@@ -83,7 +114,14 @@ function imageFixture() {
 		arch: "amd64",
 		malformed: false,
 		duplicate: false,
+		listItemKind: "typed" as "typed" | "omitted" | "foreign",
 	};
+	const listItemType = (kind: string) =>
+		state.listItemKind === "omitted"
+			? {}
+			: state.listItemKind === "foreign"
+				? { apiVersion: "v1", kind: "Secret" }
+				: { kind };
 	const path = "/apis/apps/v1/namespaces/shop/deployments/web";
 	const deployment = () => ({
 		apiVersion: "apps/v1",
@@ -124,7 +162,7 @@ function imageFixture() {
 	});
 	function pod(uid: string, image: string, actual: string, owner: string) {
 		return {
-			kind: "Pod",
+			...listItemType("Pod"),
 			metadata: {
 				uid,
 				namespace: "shop",
@@ -184,7 +222,7 @@ function imageFixture() {
 			return response({
 				kind: "ReplicaSetList",
 				items: ["old", "current"].map((uid) => ({
-					kind: "ReplicaSet",
+					...listItemType("ReplicaSet"),
 					metadata: {
 						namespace: "shop",
 						uid,
@@ -245,6 +283,143 @@ function imageFixture() {
 	return { state, requests, patches, grants, profiles, realizer };
 }
 
+describe("Deployment image realizer against the hand-authored member-cluster pact", () => {
+	const DEPLOYMENT = "/apis/apps/v1/namespaces/shop/deployments/web";
+	const MEMBER_PACT = loadKubeFleetPact("cd_kube_fleet_member_deployments", [
+		"member cluster cluster-a",
+		"Deployment web runs the previous image",
+		"Deployment web runs the approved image",
+		"Deployment web was restored",
+	]);
+	const READS = {
+		before: { [`GET ${DEPLOYMENT}`]: "read the Deployment before the rollout" },
+		"rolled-out": {
+			[`GET ${DEPLOYMENT}`]: "read the Deployment after the rollout",
+		},
+		restored: {
+			[`GET ${DEPLOYMENT}`]: "read the Deployment after the restore",
+		},
+	};
+	const worlds: PactWorld[] = [];
+	afterEach(() => {
+		for (const finished of worlds.splice(0)) {
+			expect(finished.countUnmatched()).toBe(0);
+			expect(finished.fidelityViolations()).toEqual([]);
+		}
+	});
+	function member(initial: string, afterPatch: string) {
+		const world = pactBackedTransport(MEMBER_PACT, {
+			lifecycle: {
+				initial,
+				created: afterPatch,
+				creates: [],
+				identity: "client-supplied",
+				answers: READS,
+				transitions: { [`PATCH ${DEPLOYMENT}`]: afterPatch },
+			},
+		});
+		worlds.push(world);
+		const grants: string[] = [];
+		const realizer = kubeImageRealizer({
+			tenant: ctx.tenant,
+			http: world.transport,
+			profiles: {
+				async access(campId) {
+					if (campId !== change.campId) throw new Error("unmapped Camp");
+					return {
+						server: change.server,
+						headers: { authorization: "fixture-session" },
+					};
+				},
+			},
+			async authorize(action, request) {
+				grants.push(action);
+				return (
+					request.campId === change.campId &&
+					request.namespace === change.namespace
+				);
+			},
+		});
+		return { world, grants, realizer };
+	}
+	const patches = (world: PactWorld) =>
+		world.calls.filter((call) => call.method === "PATCH");
+
+	it("pins the approved image in the reviewed slot and observes it available", async () => {
+		const { world, grants, realizer } = member("before", "rolled-out");
+		const proposal = await realizer.propose(change, ctx);
+		expect(proposal).toMatchObject({
+			state: "proposed",
+			weightedTraffic: false,
+			patch: [
+				{ op: "test", path: "/metadata/uid", value: change.uid },
+				{ op: "test", path: "/metadata/resourceVersion", value: "10" },
+				{
+					op: "test",
+					path: "/spec/template/spec/containers/1/name",
+					value: "app",
+				},
+				{
+					op: "test",
+					path: "/spec/template/spec/containers/1/image",
+					value: change.previousImage,
+				},
+				{
+					op: "replace",
+					path: "/spec/template/spec/containers/1/image",
+					value: change.image,
+				},
+			],
+		});
+		expect(JSON.stringify(proposal)).not.toContain("fixture-session");
+		expect(patches(world)).toEqual([]);
+		if (proposal.state !== "proposed")
+			throw new Error("Missing scoped proposal");
+		expect(proposal.actions.map((action) => action.operation)).toEqual([
+			"inspect",
+			"deploy",
+			"restore",
+		]);
+		for (const capability of proposal.actions)
+			expect(capability).toMatchObject({
+				type: "oci",
+				unit: "assignments",
+				percentages: [100],
+				arch: "x64",
+				recovery: "restore",
+			});
+		expect(await realizer.apply(proposal.change, ctx)).toEqual({
+			state: "accepted",
+			image: change.image,
+			resourceVersion: "11",
+		});
+		expect(patches(world)).toHaveLength(1);
+		expect(grants).toEqual(["propose", "apply", "apply"]);
+		expect(
+			await realizer.observe({ ...change, resourceVersion: "11" }, ctx),
+		).toMatchObject({
+			state: "available",
+			ready: true,
+			image: change.image,
+			exposure: { state: "complete", numerator: 1, denominator: 1 },
+		});
+	});
+
+	it("restores the previous image only under the version it observed", async () => {
+		const { world, realizer } = member("rolled-out", "restored");
+		await expect(realizer.restore(change, "10", ctx)).rejects.toMatchObject({
+			code: "kube-conflict",
+		});
+		expect(patches(world)).toEqual([]);
+		expect(await realizer.restore(change, "11", ctx)).toMatchObject({
+			state: "accepted",
+			image: change.previousImage,
+			resourceVersion: "12",
+		});
+		expect(patches(world)).toHaveLength(1);
+	});
+});
+
 describe("Deployment image realizer", () => {
 	it("does not resolve a cluster until a scoped operation is authorized", async () => {
 		const { realizer, profiles, requests } = imageFixture();
@@ -270,90 +445,6 @@ describe("Deployment image realizer", () => {
 			code: "kube-name-invalid",
 		});
 		expect(profiles).toEqual([]);
-	});
-
-	it("pins exactly the reviewed slot on one cluster, rechecks grants and restores under a fresh version", async () => {
-		const { realizer, state, requests, patches, profiles, grants } =
-			imageFixture();
-		const proposal = await realizer.propose(change, ctx);
-		const expected = [
-			{ op: "test", path: "/metadata/uid", value: change.uid },
-			{ op: "test", path: "/metadata/resourceVersion", value: "10" },
-			{
-				op: "test",
-				path: "/spec/template/spec/containers/1/name",
-				value: "app",
-			},
-			{
-				op: "test",
-				path: "/spec/template/spec/containers/1/image",
-				value: change.previousImage,
-			},
-			{
-				op: "replace",
-				path: "/spec/template/spec/containers/1/image",
-				value: change.image,
-			},
-		];
-		expect(proposal).toMatchObject({
-			state: "proposed",
-			weightedTraffic: false,
-			patch: expected,
-		});
-		expect(patches).toEqual([]);
-		if (proposal.state !== "proposed")
-			throw new Error("Missing scoped proposal");
-		expect(proposal.actions.map((a) => a.operation)).toEqual([
-			"inspect",
-			"deploy",
-			"restore",
-		]);
-		for (const capability of proposal.actions)
-			expect(capability).toMatchObject({
-				type: "oci",
-				unit: "assignments",
-				percentages: [100],
-				arch: "x64",
-				recovery: "restore",
-			});
-		expect(JSON.stringify(proposal)).not.toContain("fixture-session");
-		expect(await realizer.apply(proposal.change, ctx)).toEqual({
-			state: "accepted",
-			image: change.image,
-			resourceVersion: "11",
-		});
-		expect(requests.filter((entry) => entry.startsWith("PATCH "))).toEqual([
-			"PATCH https://a.example/apis/apps/v1/namespaces/shop/deployments/web",
-		]);
-		expect(new Set(profiles)).toEqual(new Set(["camp-a"]));
-		expect(grants).toEqual(["propose", "apply", "apply"]);
-		expect(state.seenAccess).toBe(true);
-		expect(parseJsonText(patches[0] ?? "")).toEqual(expected);
-		await expect(realizer.restore(change, "10", ctx)).rejects.toMatchObject({
-			code: "kube-conflict",
-		});
-		expect(patches).toHaveLength(1);
-		expect(await realizer.restore(change, "11", ctx)).toMatchObject({
-			state: "accepted",
-			image: change.previousImage,
-			resourceVersion: "12",
-		});
-		expect(parseJsonText(patches[1] ?? "")).toEqual([
-			expected[0],
-			{ op: "test", path: "/metadata/resourceVersion", value: "11" },
-			expected[2],
-			{
-				op: "test",
-				path: "/spec/template/spec/containers/1/image",
-				value: change.image,
-			},
-			{
-				op: "replace",
-				path: "/spec/template/spec/containers/1/image",
-				value: change.previousImage,
-			},
-		]);
-		expect(state.image).toBe(change.previousImage);
 	});
 
 	it.each([
@@ -474,6 +565,23 @@ describe("Deployment image realizer", () => {
 			},
 		});
 		state.malformed = true;
+		await expect(realizer.observe(change, ctx)).rejects.toMatchObject({
+			code: "kube-response-invalid",
+		});
+	});
+
+	it("reads API server lists whose items omit kind and refuses a foreign item kind", async () => {
+		const { state, realizer } = imageFixture();
+		Object.assign(state, {
+			old: true,
+			image: change.image,
+			listItemKind: "omitted",
+		});
+		expect(await realizer.observe(change, ctx)).toMatchObject({
+			state: "accepted",
+			exposure: { state: "partial", numerator: 1, denominator: 2 },
+		});
+		state.listItemKind = "foreign";
 		await expect(realizer.observe(change, ctx)).rejects.toMatchObject({
 			code: "kube-response-invalid",
 		});

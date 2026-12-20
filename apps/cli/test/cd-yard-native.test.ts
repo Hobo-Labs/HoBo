@@ -29,12 +29,12 @@ import {
 } from "@hobo-labs/platform-sdk/providers/kubernetes";
 import { empty } from "effect/Layer";
 import { describe, expect, it } from "vitest";
-import type { YardDelivery, YardRelease } from "../src/cd-yard-contract.js";
-import { discoverYardDeliveries } from "../src/cd-yard-discovery.js";
 import {
+	discoverYardDeliveries,
 	type NativeYardOptions,
 	nativeYardDeliveries,
-} from "../src/cd-yard-native.js";
+} from "../src/cd-yard.js";
+import type { YardDelivery, YardRelease } from "../src/cd-yard-contract.js";
 import { isJsonObject, isJsonString, parseJsonObject } from "../src/json.js";
 
 const artifactDigest = `sha256:${"a".repeat(64)}`;
@@ -209,8 +209,7 @@ describe("native Yard delivery", () => {
 					},
 				},
 			});
-			live = {
-				...input,
+			live = Object.assign(Object.create(null), input, {
 				metadata: {
 					...fields(input.metadata),
 					resourceVersion: "1",
@@ -224,7 +223,7 @@ describe("native Yard delivery", () => {
 					replicas: 1,
 					readyReplicas: 1,
 				},
-			};
+			});
 			return response(live, 201);
 		};
 		const conflicting = deliveryFor({ name: "http", image: "unapproved" });
@@ -777,8 +776,14 @@ it("creates and reuses one verified immutable Lambda revision through the SDK wi
 		count = 2;
 		return response(body);
 	});
+	const descriptor = Buffer.from(ecr);
 	const candidate = {
 		...input,
+		app: {
+			...input.app,
+			entry: descriptor,
+			files: new Map([["image", descriptor]]),
+		},
 		image: ecr,
 		credentials: {
 			async resolve(ref: string) {

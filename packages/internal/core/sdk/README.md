@@ -36,6 +36,9 @@ malformed prices and contradictory `verified-zero` declarations are rejected.
 Unknown and unverified zero prices cannot be used as free offers by the broker.
 Units are limited to 128 UTF-16 code units. Empty units and `unknown`, ignoring
 case and surrounding whitespace, make the price unknown.
+`test/broker-pricing.test.ts` feeds these declarations to `@hobo/economics-broker`
+and checks that unknown and unverified zero prices are not routed as free and
+that an incomplete price reaches the quote authority as unknown.
 
 ## Waiver execution
 
@@ -62,7 +65,8 @@ postconditions, and writes a snapshot after completion.
 Effect arguments follow core `JsonValue`/`JsonObject`, matching the Protobuf
 `args_json` wire field. Authoring parses and independently freezes nested JSON;
 cycles, non-finite numbers, functions and undefined argument values are refused
-before any effect runs. `test/runbook-arguments.test.ts` pins this boundary.
+before any effect runs. The argument record has no prototype, so a parsed
+`__proto__` argument stays data. `test/runbook-arguments.test.ts` pins this boundary.
 
 Completed executions replay without applying fixes again. If an effect started
 but its completion record was lost, retry observes its postcondition first and

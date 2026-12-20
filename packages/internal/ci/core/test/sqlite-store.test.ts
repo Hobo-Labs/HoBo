@@ -1,5 +1,9 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { create } from "@bufbuild/protobuf";
+import { repoPath } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
 import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
@@ -16,13 +20,18 @@ import {
 	isWebhookDeliveryId,
 	MAX_WEBHOOK_ATTEMPTS,
 	MAX_WEBHOOK_BYTES,
+	MAX_WEBHOOKS_PER_INSTALLATION_WINDOW,
 	parseWebhookEnvelope,
+	WEBHOOK_RATE_WINDOW_MS,
 	type WebhookInput,
 	webhookRetryDelayMs,
 } from "../src/webhook-inbox.js";
 
 const NOW = "2026-10-26T12:00:00Z";
 const LATER = "2026-10-26T12:05:00Z";
+const FAR_AHEAD = "2027-12-01T00:00:00Z";
+const FARTHER_AHEAD = "2028-12-01T00:00:00Z";
+const HALF_DAY_MS = 12 * 60 * 60 * 1000;
 const stores: SqliteCiStore[] = [];
 afterEach(() => {
 	for (const store of stores.splice(0)) store.close();
@@ -113,8 +122,14 @@ function job(
 	});
 }
 
-async function configured(config = configuration()) {
-	const store = new SqliteCiStore(":memory:", { providers: githubCiProviders });
+async function configured(
+	config = configuration(),
+	now: () => number = () => Date.parse(LATER),
+) {
+	const store = new SqliteCiStore(":memory:", {
+		providers: githubCiProviders,
+		now,
+	});
 	stores.push(store);
 	await store.configure(config, 0, NOW);
 	const account = (await store.configuration())?.configuration?.accounts[0];
@@ -138,6 +153,51 @@ function delivery(
 	};
 }
 
+type SharedClockStore = { store: SqliteCiStore; now: string };
+
+async function sharedClockStore(): Promise<SharedClockStore> {
+	const host = { now: NOW };
+	const { store } = await configured(configuration(), () =>
+		Date.parse(host.now),
+	);
+	return Object.assign(host, { store });
+}
+
+function acceptAt(
+	host: SharedClockStore,
+	id: string,
+	receivedAt: string,
+): Promise<{ duplicate: boolean }> {
+	host.now = receivedAt;
+	return host.store.acceptWebhook(
+		delivery(id, `{"id":"${id}"}`, { receivedAt }),
+	);
+}
+
+async function acceptAndAck(
+	host: SharedClockStore,
+	id: string,
+	receivedAt: string,
+): Promise<void> {
+	await acceptAt(host, id, receivedAt);
+	const claim = await host.store.claimWebhook(receivedAt, 5000);
+	if (claim?.deliveryId !== id) throw new Error(`no claim for ${id}`);
+	expect(await host.store.ackWebhook(id, claim.token)).toBe(true);
+}
+
+async function steadyTraffic(
+	host: SharedClockStore,
+	from: string,
+	count: number,
+): Promise<string> {
+	let at = from;
+	for (let index = 0; index < count; index += 1) {
+		at = new Date(Date.parse(from) + index * HALF_DAY_MS).toISOString();
+		await acceptAndAck(host, `tick-${index}`, at);
+	}
+	return at;
+}
+
 describe("SqliteCiStore lease journal", () => {
 	it("is ready and holds its configuration, records and policy snapshot", async () => {
 		const { store } = await configured();
@@ -145,9 +205,9 @@ describe("SqliteCiStore lease journal", () => {
 		expect((await store.configuration())?.revision).toBe(1);
 		const policy = JSON.parse(
 			readFileSync(
-				new URL(
-					"../../../providers/ci/gh-actions/data-models/fixtures/ci_provider_rules/valid/desired-policy-agent37.json",
+				repoPath(
 					import.meta.url,
+					"packages/internal/providers/ci/gh-actions/data-models/fixtures/ci_provider_rules/valid/desired-policy-agent37.json",
 				),
 				"utf8",
 			),
@@ -484,6 +544,224 @@ describe("SqliteCiStore webhook inbox", () => {
 		expect(await store.acceptIgnoredWebhook(delivery("d3"))).toEqual({
 			duplicate: false,
 		});
+	});
+
+	it("keeps completed tombstones when one delivery is stamped far ahead", async () => {
+		const { store } = await configured();
+		await store.acceptWebhook(delivery("d1"));
+		const claim = await store.claimWebhook(NOW, 5000);
+		if (!claim) throw new Error("no claim");
+		expect(await store.ackWebhook("d1", claim.token)).toBe(true);
+		await store.acceptWebhook(
+			delivery("d2", '{"id":"d2"}', { receivedAt: "2027-12-01T00:00:00Z" }),
+		);
+		expect(
+			await store.acceptWebhook(
+				delivery("d1", '{"id":"d1"}', { receivedAt: LATER }),
+			),
+		).toEqual({ duplicate: true });
+	});
+
+	it("keeps completed tombstones when several deliveries are stamped far ahead", async () => {
+		const { store } = await configured();
+		await store.acceptWebhook(delivery("d1"));
+		const claim = await store.claimWebhook(NOW, 5000);
+		if (!claim) throw new Error("no claim");
+		expect(await store.ackWebhook("d1", claim.token)).toBe(true);
+		for (const id of ["d2", "d3"])
+			await store.acceptWebhook(
+				delivery(id, `{"id":"${id}"}`, { receivedAt: "2027-12-01T00:00:00Z" }),
+			);
+		expect(
+			await store.acceptWebhook(
+				delivery("d1", '{"id":"d1"}', { receivedAt: LATER }),
+			),
+		).toEqual({ duplicate: true });
+	});
+
+	it("keeps completed tombstones when acknowledged deliveries are stamped far ahead", async () => {
+		const { store } = await configured();
+		const ahead = "2027-12-01T00:00:00Z";
+		await store.acceptWebhook(delivery("d1"));
+		const first = await store.claimWebhook(NOW, 5000);
+		if (!first) throw new Error("no claim");
+		expect(await store.ackWebhook("d1", first.token)).toBe(true);
+		await store.acceptWebhook(
+			delivery("d2", '{"id":"d2"}', { receivedAt: ahead }),
+		);
+		const second = await store.claimWebhook(ahead, 5000);
+		if (second?.deliveryId !== "d2") throw new Error("no claim for d2");
+		expect(await store.ackWebhook("d2", second.token)).toBe(true);
+		await store.acceptWebhook(
+			delivery("d3", '{"id":"d3"}', { receivedAt: ahead }),
+		);
+		expect(
+			await store.acceptWebhook(
+				delivery("d1", '{"id":"d1"}', { receivedAt: LATER }),
+			),
+		).toEqual({ duplicate: true });
+	});
+
+	it("keeps completed tombstones when the shared host clock jumps ahead and the worker acknowledges", async () => {
+		const host = await sharedClockStore();
+		await acceptAndAck(host, "d1", NOW);
+		await acceptAndAck(host, "d2", FAR_AHEAD);
+		await acceptAt(host, "d3", FAR_AHEAD);
+		expect(await acceptAt(host, "d1", LATER)).toEqual({ duplicate: true });
+	});
+
+	it("keeps completed tombstones across successive forward jumps of the shared host clock", async () => {
+		const host = await sharedClockStore();
+		await acceptAndAck(host, "d1", NOW);
+		await acceptAndAck(host, "d2", FAR_AHEAD);
+		await acceptAndAck(host, "d3", FARTHER_AHEAD);
+		await acceptAt(host, "d4", FARTHER_AHEAD);
+		expect(await acceptAt(host, "d1", LATER)).toEqual({ duplicate: true });
+	});
+
+	it("keeps completed tombstones when the shared host clock jumps back", async () => {
+		const host = await sharedClockStore();
+		const behind = "2025-10-26T12:00:00Z";
+		await acceptAndAck(host, "d0", NOW);
+		await acceptAndAck(host, "d1", behind);
+		await acceptAt(host, "d2", behind);
+		expect(await acceptAt(host, "d1", behind)).toEqual({ duplicate: true });
+	});
+
+	it("prunes completed tombstones once time has run past retention", async () => {
+		const host = await sharedClockStore();
+		await acceptAndAck(host, "d1", NOW);
+		const last = await steadyTraffic(host, NOW, 17);
+		expect(await acceptAt(host, "d1", last)).toEqual({ duplicate: false });
+	});
+
+	it("prunes again once a jumped clock has kept running for the retention period", async () => {
+		const host = await sharedClockStore();
+		await acceptAndAck(host, "d1", NOW);
+		const last = await steadyTraffic(host, FAR_AHEAD, 17);
+		expect(await acceptAt(host, "d1", last)).toEqual({ duplicate: false });
+	});
+
+	it("keeps completed tombstones when a delivery is stamped far behind", async () => {
+		const { store } = await configured();
+		const behind = "2025-10-26T12:00:00Z";
+		await store.acceptWebhook(
+			delivery("d1", '{"id":"d1"}', { receivedAt: behind }),
+		);
+		const claim = await store.claimWebhook(LATER, 5000);
+		if (!claim) throw new Error("no claim");
+		expect(await store.ackWebhook("d1", claim.token)).toBe(true);
+		await store.acceptWebhook(
+			delivery("d2", '{"id":"d2"}', { receivedAt: LATER }),
+		);
+		expect(
+			await store.acceptWebhook(
+				delivery("d1", '{"id":"d1"}', { receivedAt: behind }),
+			),
+		).toEqual({ duplicate: true });
+	});
+
+	it("prunes completed tombstones once the store clock is past retention", async () => {
+		let clock = Date.parse(NOW);
+		const { store } = await configured(configuration(), () => clock);
+		await store.acceptWebhook(delivery("d1"));
+		const claim = await store.claimWebhook(NOW, 5000);
+		if (!claim) throw new Error("no claim");
+		expect(await store.ackWebhook("d1", claim.token)).toBe(true);
+		for (let index = 0; index < 17; index += 1) {
+			clock += HALF_DAY_MS;
+			await store.acceptWebhook(delivery(`tick-${index}`));
+		}
+		await store.acceptWebhook(delivery("d2", '{"id":"d2"}'));
+		expect(await store.acceptWebhook(delivery("d1", '{"id":"d1"}'))).toEqual({
+			duplicate: false,
+		});
+	});
+
+	it("keeps tombstones from an inbox created before the store clock column", async () => {
+		const directory = mkdtempSync(join(tmpdir(), "ci-inbox-"));
+		const path = join(directory, "inbox.sqlite");
+		try {
+			const first = delivery("d1", '{"id":"d1"}');
+			const envelope = parseWebhookEnvelope(first);
+			const legacy = new DatabaseSync(path);
+			legacy.exec(`CREATE TABLE webhook_inbox (
+			  seq INTEGER PRIMARY KEY, delivery_id TEXT NOT NULL UNIQUE,
+			  fingerprint TEXT NOT NULL, event TEXT NOT NULL,
+			  installation_id INTEGER NOT NULL, repository_id INTEGER NOT NULL,
+			  raw_body BLOB NOT NULL, received_at TEXT NOT NULL,
+			  body_hash TEXT NOT NULL, received_ms INTEGER NOT NULL,
+			  completed INTEGER NOT NULL DEFAULT 0,
+			  quarantined INTEGER NOT NULL DEFAULT 0,
+			  attempts INTEGER NOT NULL DEFAULT 0, claim_token TEXT,
+			  claim_until INTEGER NOT NULL DEFAULT 0)`);
+			legacy
+				.prepare(
+					"INSERT INTO webhook_inbox(delivery_id,fingerprint,event,installation_id,repository_id,raw_body,received_at,body_hash,received_ms,completed,attempts) VALUES(?,?,?,?,?,x'',?,?,?,1,1)",
+				)
+				.run(
+					first.deliveryId,
+					envelope.fingerprint,
+					first.event,
+					first.installationId,
+					first.repositoryId,
+					"2020-01-01T00:00:00Z",
+					envelope.bodyHash,
+					Date.parse("2020-01-01T00:00:00Z"),
+				);
+			legacy.close();
+			const store = new SqliteCiStore(path, {
+				providers: githubCiProviders,
+				now: () => Date.parse(LATER),
+			});
+			stores.push(store);
+			const reader = new DatabaseSync(path, { readOnly: true });
+			expect(
+				reader
+					.prepare("SELECT kept_ms FROM webhook_inbox WHERE delivery_id='d1'")
+					.get(),
+			).toEqual({ kept_ms: Date.parse(LATER) - WEBHOOK_RATE_WINDOW_MS });
+			reader.close();
+			await store.configure(configuration(), 0, NOW);
+			await store.acceptWebhook(delivery("d2", '{"id":"d2"}'));
+			expect(await store.acceptWebhook(delivery("d1", '{"id":"d1"}'))).toEqual({
+				duplicate: true,
+			});
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+
+	it("refuses a same-body replay of a delivery stamped far behind", async () => {
+		const { store } = await configured();
+		await store.acceptWebhook(
+			delivery("d1", '{"id":"d1"}', { receivedAt: "2025-10-26T12:00:00Z" }),
+		);
+		expect(
+			await store.acceptWebhook(
+				delivery("d9", '{"id":"d1"}', { receivedAt: LATER }),
+			),
+		).toEqual({ duplicate: true });
+		expect(await store.hasWebhook("d9")).toBe(false);
+	});
+
+	it("measures the admission rate window on the store clock", async () => {
+		let clock = Date.parse(NOW);
+		const { store } = await configured(configuration(), () => clock);
+		const ahead = "2027-12-01T00:00:00Z";
+		for (let index = 0; index < MAX_WEBHOOKS_PER_INSTALLATION_WINDOW; index++)
+			await store.acceptIgnoredWebhook(
+				delivery(`w${index}`, `{"id":"w${index}"}`, { receivedAt: ahead }),
+			);
+		await expect(
+			store.acceptWebhook(delivery("d1", '{"id":"d1"}', { receivedAt: NOW })),
+		).rejects.toThrow("webhook admission limit reached");
+		clock += WEBHOOK_RATE_WINDOW_MS + 1;
+		expect(
+			await store.acceptWebhook(
+				delivery("d1", '{"id":"d1"}', { receivedAt: NOW }),
+			),
+		).toEqual({ duplicate: false });
 	});
 
 	it("claims, acknowledges and releases a delivery under its token", async () => {

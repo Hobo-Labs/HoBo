@@ -14,13 +14,14 @@ import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import { freightIdentity } from "@hobo/cd-core/freight";
 import { promotionIdFor, rollbackIdFor } from "@hobo/cd-core/promotion";
 import { machineRunner, whichOnPath } from "@hobo/ci";
+import { yardBindingRowKey } from "@hobo/manifest-bindings";
 import { yard as defineYard } from "@hobo/yards/catalog";
-import { createBoundedFetchTransport } from "@hobo-labs/core";
 import {
 	defineStation,
 	registerProviderYard,
 } from "@hobo-labs/platform-sdk/orchestration";
 import { KUBERNETES_DEPLOYMENT_PRODUCT_ID } from "@hobo-labs/platform-sdk/providers/kubernetes";
+import { projectDeployment } from "@hobo-labs/platform-sdk/providers/prebuilt";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { z } from "zod";
 import {
@@ -42,8 +43,7 @@ import {
 	openCdRuntime,
 } from "../src/cd-runtime.js";
 import { campIdOf, loadTopologyFiles } from "../src/cd-topology.js";
-import { discoverYardDeliveries } from "../src/cd-yard-discovery.js";
-import { projectDeployment } from "../src/cd-yard-kubernetes.js";
+import { discoverYardDeliveries } from "../src/cd-yard.js";
 import { resolveYardBinding, yardArtifact } from "../src/cd-yard-release.js";
 import type { YardRoute } from "../src/cd-yard-routes.js";
 import { trailLabel } from "../src/cd-yard-trail.js";
@@ -53,6 +53,7 @@ import {
 	ownerChannelSignIn,
 } from "../src/owner-store-session.js";
 import { reviewedHost, reviewedTrial } from "./support/cd-reviewed-host.js";
+import { readers, yardReaders } from "./support/yard-readback.js";
 
 const operator = process.env.HOBO_CD_LIVE_YARD_TRIAL;
 const identifier = z.string().min(1);
@@ -102,6 +103,7 @@ const observed = z.object({
 		.optional(),
 });
 const commonTrial = z.object({
+	readers,
 	tenant: identifier,
 	station: identifier,
 	junction: identifier,
@@ -154,8 +156,14 @@ async function signed(
 	const { image, artifactDigest } = yardArtifact(app);
 	if (!image || (await trial.verifySignature(image)) !== true)
 		throw new Error("Missing signed OCI release.");
+	const proof = await imageProof(files);
+	expect(proof.artifactDigest).toBe(artifactDigest);
+	return { app, image, ...proof };
+}
+
+async function imageProof(files: z.infer<typeof imageFiles>) {
 	const bytes = await readFile(files.manifest);
-	expect(sha256Digest(bytes)).toBe(artifactDigest);
+	const artifactDigest = sha256Digest(bytes);
 	const { config } = z
 		.object({ config: z.object({ digest }) })
 		.parse(parseJsonObject(bytes.toString()));
@@ -165,8 +173,6 @@ async function signed(
 	expect(platform.os).toBe("linux");
 	expect(platform.architecture).toBe("amd64");
 	return {
-		app,
-		image,
 		artifactDigest,
 		configDigest: config.digest,
 		markerDigest: files.markerDigest,
@@ -409,6 +415,7 @@ async function command(runtime: CdRuntime, args: string[], flags: JsonObject) {
 }
 
 async function checkServing(
+	observer: ReturnType<typeof yardReaders>,
 	trial: Trial,
 	first: z.infer<typeof inventory>,
 	camp: CampId,
@@ -420,6 +427,10 @@ async function checkServing(
 	expect(evidence.host).toBe(kube ? first.clusterHost : first.engineHost);
 	expect(evidence.physicalId === physicalId).toBe(true);
 	expect(evidence.manifestDigest).toBe(expected.artifactDigest);
+	const readback = kube
+		? await observer.checkKubernetes(physicalId, expected)
+		: await observer.checkNative(physicalId, expected);
+	expect(readback.imageIds).toContain(evidence.imageId);
 	if (kube) {
 		const d = evidence.deployment;
 		if (!d) throw new Error("Deployment readback missing.");
@@ -427,37 +438,20 @@ async function checkServing(
 		expect(d.generation).toBe(d.observedGeneration);
 		expect(d.readyReplicas).toBe(d.replicas);
 		expect(d.updatedReplicas).toBe(d.replicas);
-		expect([expected.artifactDigest, expected.configDigest]).toContain(
-			evidence.imageId,
-		);
-	} else expect(evidence.imageId).toBe(expected.configDigest);
-	const url = new URL(evidence.servingUrl);
-	if (
-		url.username ||
-		url.password ||
-		url.search ||
-		url.hash ||
-		(url.protocol !== "https:" &&
-			!(
-				url.protocol === "http:" &&
-				["127.0.0.1", "[::1]"].includes(url.hostname)
-			))
-	)
-		throw new Error(
-			"A credential-free HTTPS or loopback serving endpoint is required.",
-		);
-	const http = createBoundedFetchTransport({ fetchImpl: globalThis.fetch });
-	const response = await http({
-		method: "GET",
-		url: url.href,
-		headers: { "cache-control": "no-cache" },
-		maxResponseBytes: 65536,
-		timeoutMs: 10_000,
-	});
-	expect(response.status).toBe(200);
-	expect(sha256Digest(Buffer.from(response.body))).toBe(expected.markerDigest);
+		expect(readback).toMatchObject({
+			generation: d.generation,
+			replicas: d.replicas,
+		});
+	} else expect(evidence.deployment).toBeUndefined();
+	const servingUrlHash = await observer.checkMarker(
+		kube ? "kubernetes" : "native",
+		evidence.servingUrl,
+		expected.markerDigest,
+	);
 	return {
 		host: evidence.host,
+		readback,
+		servingUrlHash,
 		imageId: evidence.imageId,
 		markerDigest: expected.markerDigest,
 		generation: evidence.deployment?.generation,
@@ -480,54 +474,154 @@ function redactedTrial(run: (step: (phase: string) => void) => Promise<void>) {
 	};
 }
 
+async function preflight(step: (phase: string) => void) {
+	step(
+		"enrollment (supply an absolute approved HOBO_CD_LIVE_YARD_TRIAL .mjs with two independent readers)",
+	);
+	if (!operator || !isAbsolute(operator) || !operator.endsWith(".mjs"))
+		throw new Error("An absolute approved trial module path is required.");
+	const trial = trialSchema.parse(
+		(await defaultModuleImporter(operator)).trial,
+	);
+	const cwd = dirname(operator);
+	const stage = campIdOf(trial.kubernetes.yard, trial.kubernetes.environment);
+	const live = campIdOf(trial.native.yard, trial.native.environment);
+	expect(trial.kubernetes.yard).not.toBe(trial.native.yard);
+	expect(trial.kubernetes.provider).not.toBe(trial.native.provider);
+	step(
+		"prebuilt inputs (supply distinct Linux amd64 manifest, config and serving marker pairs)",
+	);
+	const a = await imageProof(trial.releases[0]);
+	const b = await imageProof(trial.releases[1]);
+	expect(a.artifactDigest).not.toBe(b.artifactDigest);
+	expect(a.markerDigest).not.toBe(b.markerDigest);
+	step("inventory (empty namespace and separate bare-metal host required)");
+	const snapshot = async () => inventory.parse(await trial.inventory());
+	const first = await snapshot();
+	expect(first.activeRevisions).toBe(0);
+	expect(first.namespace).toBe(trial.kubernetes.namespace);
+	expect(first.clusterHost).not.toBe(first.engineHost);
+	const audit = async () => {
+		const counters = await snapshot();
+		expect(counters.clusterHost).toBe(first.clusterHost);
+		expect(counters.engineHost).toBe(first.engineHost);
+		expect(counters.namespace).toBe(first.namespace);
+		expect(counters.competing).toBe(first.competing);
+		return counters;
+	};
+	step("owner session (sign in to the operator module owner store)");
+	const sessions =
+		"reviewed" in trial
+			? createCdOwnerSessions({ cwd, env: {} })
+			: createOwnerStoreSessions({
+					signIn: ownerChannelSignIn({
+						owner: {
+							async openUrl() {
+								throw new Error("An existing owner session is required.");
+							},
+							async captureSecret() {
+								return undefined;
+							},
+							holds() {
+								return false;
+							},
+						},
+						deps: { runCommand: machineRunner(), which: whichOnPath },
+					}),
+				});
+	onTestFinished(() => sessions.close());
+	expect((await sessions.establish(cwd)).status).toBe("established");
+	step(
+		"registered topology (check both OCI Yard bindings and the connecting Junction)",
+	);
+	const topology = await loadTopologyFiles([trial.topology], {
+		cwd,
+		tenant: trial.tenant,
+		stationId: trial.station,
+	});
+	const registered = (camp: CampId) => {
+		const route = topology.ok && topology.routes?.get(camp);
+		if (!route) throw new Error("Missing registered Yard route.");
+		return route;
+	};
+
+	for (const target of [trial.kubernetes, trial.native]) {
+		const route = registered(campIdOf(target.yard, target.environment));
+		expect(route.junction).toBe(trial.junction);
+		expect(route.yard.name).toBe(target.yard);
+		const binding = route.yard.bindings.find(
+			(row) =>
+				row.productId === target.productId &&
+				yardBindingRowKey(row) === target.binding,
+		);
+		expect(binding).toBeDefined();
+		if (target === trial.kubernetes)
+			expect(binding?.properties.prebuilt).toMatchObject({
+				namespace: trial.kubernetes.namespace,
+			});
+		expect(route.yard.providerId).toBe(target.provider);
+		expect(
+			route.deliveries.some(
+				(delivery) =>
+					delivery.productId === target.productId &&
+					(delivery.bindingKey === undefined ||
+						delivery.bindingKey === target.binding) &&
+					delivery.kinds.includes("oci"),
+			),
+		).toBe(true);
+	}
+	step(
+		"Kubernetes reader (check the scoped owner entry, active namespace and namespace UID pin)",
+	);
+	const observer = yardReaders(
+		trial.readers,
+		trial.kubernetes.namespace,
+		sessions.credentials(cwd),
+	);
+	await observer.checkNamespace();
+	step(
+		"native reader (check the scoped owner entry, Linux amd64 engine and engine ID pin)",
+	);
+	await observer.checkEngine();
+	step("read-only inventory (check for concurrent writers)");
+	expect(await audit()).toEqual(first);
+	return {
+		trial,
+		cwd,
+		stage,
+		live,
+		first,
+		audit,
+		sessions,
+		registered,
+		observer,
+	};
+}
+
+it("runs a read-only mixed-Yard qualification preflight", async ({ skip }) => {
+	if (operator === undefined)
+		return skip(
+			"Set HOBO_CD_LIVE_YARD_TRIAL to an absolute approved .mjs file.",
+		);
+	await redactedTrial(async (step) => {
+		await preflight(step);
+	})();
+}, 60_000);
+
 it.skipIf(operator === undefined)(
 	"promotes signed OCI Freight across isolated Kubernetes and bare-metal Yards and rolls back",
 	redactedTrial(async (step) => {
-		if (!operator || !isAbsolute(operator) || !operator.endsWith(".mjs"))
-			throw new Error("An absolute approved trial module path is required.");
-		const trial = trialSchema.parse(
-			(await defaultModuleImporter(operator)).trial,
-		);
-		const cwd = dirname(operator);
-		const stage = campIdOf(trial.kubernetes.yard, trial.kubernetes.environment);
-		const live = campIdOf(trial.native.yard, trial.native.environment);
-		expect(trial.kubernetes.yard).not.toBe(trial.native.yard);
-		expect(trial.kubernetes.provider).not.toBe(trial.native.provider);
-		const snapshot = async () => inventory.parse(await trial.inventory());
-		const first = await snapshot();
-		expect(first.activeRevisions).toBe(0);
-		expect(first.namespace).toBe(trial.kubernetes.namespace);
-		expect(first.clusterHost).not.toBe(first.engineHost);
-		const audit = async () => {
-			const counters = await snapshot();
-			expect(counters.clusterHost).toBe(first.clusterHost);
-			expect(counters.engineHost).toBe(first.engineHost);
-			expect(counters.namespace).toBe(first.namespace);
-			expect(counters.competing).toBe(first.competing);
-			return counters;
-		};
-		step("owner session");
-		const sessions =
-			"reviewed" in trial
-				? createCdOwnerSessions({ cwd, env: {} })
-				: createOwnerStoreSessions({
-						signIn: ownerChannelSignIn({
-							owner: {
-								async openUrl() {
-									throw new Error("An existing owner session is required.");
-								},
-								async captureSecret() {
-									return undefined;
-								},
-								holds() {
-									return false;
-								},
-							},
-							deps: { runCommand: machineRunner(), which: whichOnPath },
-						}),
-					});
-		onTestFinished(() => sessions.close());
-		expect((await sessions.establish(cwd)).status).toBe("established");
+		const {
+			trial,
+			cwd,
+			stage,
+			live,
+			first,
+			audit,
+			sessions,
+			registered,
+			observer,
+		} = await preflight(step);
 		const scratch = await mkdtemp(join(tmpdir(), "hobo-live-yard-"));
 		onTestFinished(() => rm(scratch, { recursive: true, force: true }));
 		const home = "reviewed" in trial ? trial.reviewed.home : scratch;
@@ -550,6 +644,10 @@ it.skipIf(operator === undefined)(
 					if (providerWorkStarted || host) await trial.teardown();
 				}
 				expect((await audit()).activeRevisions).toBe(0);
+				const removed = await observer.checkRemoved();
+				process.stdout.write(
+					`${JSON.stringify({ phase: "isolated-teardown", removed, activeRevisions: 0 })}\n`,
+				);
 			}),
 			90_000,
 		);
@@ -558,17 +656,6 @@ it.skipIf(operator === undefined)(
 			await host.adopt();
 			expect(await audit()).toEqual(first);
 		}
-		step("registered topology");
-		const topology = await loadTopologyFiles([trial.topology], {
-			cwd,
-			tenant: trial.tenant,
-			stationId: trial.station,
-		});
-		const registered = (camp: CampId) => {
-			const route = topology.ok && topology.routes?.get(camp);
-			if (!route) throw new Error("Missing registered Yard route.");
-			return route;
-		};
 		const open = async (boundary?: ReturnType<typeof guardedConductor>) => {
 			const result = await openCdRuntime({
 				...host?.runtime,
@@ -924,6 +1011,7 @@ it.skipIf(operator === undefined)(
 				deployed.nativeWrites - before.nativeWrites,
 			);
 			const serving = await checkServing(
+				observer,
 				trial,
 				first,
 				camp,
@@ -986,7 +1074,15 @@ it.skipIf(operator === undefined)(
 				],
 			});
 			expect(
-				await checkServing(trial, first, camp, kube, physicalId, expected),
+				await checkServing(
+					observer,
+					trial,
+					first,
+					camp,
+					kube,
+					physicalId,
+					expected,
+				),
 			).toEqual(serving);
 			expect(await audit()).toEqual(deployed);
 			process.stdout.write(

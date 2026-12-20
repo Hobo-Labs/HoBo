@@ -1,8 +1,11 @@
 import type { Host as InMemoryWorkflowHost } from "@alchemy.run/domain/InMemoryWorkflows";
 import type { Delivery } from "@alchemy.run/domain/Platform";
+import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type * as Semaphore from "effect/Semaphore";
 import { Workflow, WorkflowEngine } from "effect/workflow";
 import * as DurableDeferred from "effect/workflow/DurableDeferred";
@@ -11,6 +14,7 @@ import {
 	asText,
 	type SqliteDriver,
 	type SqliteRunResult,
+	type SqliteValue,
 } from "./driver.js";
 
 // public-contract: SQLite DDL for durable domain side tables (outbox, schedules, workflow timers).
@@ -59,6 +63,16 @@ CREATE TABLE IF NOT EXISTS domain_workflow_executions (
 	parent_json TEXT,
 	PRIMARY KEY (model_name, workflow_name, execution_id)
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS domain_workflow_run_address
+ ON domain_workflow_executions (model_name, workflow_name || '/' || execution_id);
+
+CREATE TRIGGER IF NOT EXISTS domain_workflow_schedule_insert
+ AFTER INSERT ON domain_workflow_executions
+ BEGIN
+  INSERT OR IGNORE INTO domain_workflow_pending_runs (model_name, run_key)
+   VALUES (NEW.model_name, NEW.workflow_name || '/' || NEW.execution_id);
+ END;
 
 CREATE TABLE IF NOT EXISTS domain_workflow_activity_journal (
 	model_name TEXT NOT NULL,
@@ -166,6 +180,30 @@ export interface DomainOutbox {
 	count(modelName: string): number;
 }
 
+export function deliverKeepingStaged(
+	deliver: (delivery: Delivery) => Effect.Effect<void>,
+	delivery: Delivery,
+): Effect.Effect<boolean> {
+	return Effect.suspend(() => deliver(delivery)).pipe(
+		Effect.as(true),
+		Effect.catchCause((cause) =>
+			Cause.hasInterruptsOnly(cause)
+				? Effect.failCause(cause)
+				: Effect.logWarning(
+						`delivery to ${delivery.target.kind} ${delivery.target.name} failed after its event committed; the outbox row stays staged for redelivery`,
+						cause,
+					).pipe(Effect.as(false)),
+		),
+	);
+}
+
+function outboxId(value: SqliteValue | undefined) {
+	const id = asNumber(value, "domain_outbox.id");
+	if (!Number.isSafeInteger(id) || id <= 0)
+		throw new DomainPersistenceError("domain_outbox.id", 0);
+	return id;
+}
+
 export function createDomainOutbox(driver: SqliteDriver): DomainOutbox {
 	const insertStmt = driver.prepare(
 		"INSERT INTO domain_outbox (model_name, delivery_json) VALUES (?, ?)",
@@ -173,8 +211,12 @@ export function createDomainOutbox(driver: SqliteDriver): DomainOutbox {
 	const deleteByIdsStmt = driver.prepare(
 		"DELETE FROM domain_outbox WHERE model_name = ? AND id = ?",
 	);
-	const listStmt = driver.prepare(
-		"SELECT id, delivery_json FROM domain_outbox WHERE model_name = ? ORDER BY id ASC LIMIT ?",
+	const draining = new Set<number>();
+	const lastStmt = driver.prepare(
+		"SELECT id FROM domain_outbox WHERE model_name = ? ORDER BY id DESC LIMIT 1",
+	);
+	const nextStmt = driver.prepare(
+		"SELECT id, delivery_json FROM domain_outbox WHERE model_name = ? AND id > ? AND id <= ? ORDER BY id ASC LIMIT 1",
 	);
 	const countStmt = driver.prepare(
 		"SELECT COUNT(*) AS n FROM domain_outbox WHERE model_name = ?",
@@ -195,7 +237,7 @@ export function createDomainOutbox(driver: SqliteDriver): DomainOutbox {
 			for (const delivery of deliveries) {
 				const result = insertStmt.run(modelName, JSON.stringify(delivery));
 				assertSqlitePersisted(result, "domain_outbox.insert");
-				ids.push(asNumber(result.lastInsertRowid, "lastInsertRowid"));
+				ids.push(outboxId(result.lastInsertRowid));
 			}
 			return ids;
 		},
@@ -206,37 +248,37 @@ export function createDomainOutbox(driver: SqliteDriver): DomainOutbox {
 				}
 			});
 		},
-		drainPending(modelName, deliver, inFlightIds) {
+		drainPending(modelName, deliver, inFlightIds = draining) {
 			return Effect.gen(function* () {
-				const maxPasses = 32;
-				for (let pass = 0; pass < maxPasses; pass += 1) {
-					const rows = listStmt.all(modelName, 64);
-					if (rows.length === 0) return;
-					let deliveredInPass = 0;
-					for (const row of rows) {
-						const id = asNumber(row.id, "id");
-						if (inFlightIds?.has(id)) continue;
-						const delivery = decodeDelivery(
-							asText(row.delivery_json, "delivery_json"),
-						);
-						inFlightIds?.add(id);
-						yield* deliver(delivery).pipe(
-							Effect.tap(() =>
-								Effect.sync(() => {
-									deleteByIdsStmt.run(modelName, id);
-								}),
-							),
-							Effect.ensuring(
-								Effect.sync(() => {
-									inFlightIds?.delete(id);
-								}),
-							),
-						);
-						deliveredInPass += 1;
-					}
-					if (deliveredInPass === 0) return;
+				const last = lastStmt.get(modelName);
+				if (!last) return;
+				const through = outboxId(last.id);
+				let cursor = 0;
+				while (cursor < through) {
+					const row = nextStmt.get(modelName, cursor, through);
+					if (!row) return;
+					const id = outboxId(row.id);
+					cursor = id;
+					if (inFlightIds.has(id)) continue;
+					const delivery = decodeDelivery(
+						asText(row.delivery_json, "delivery_json"),
+					);
+					inFlightIds.add(id);
+					yield* deliverKeepingStaged(deliver, delivery).pipe(
+						Effect.tap((delivered) =>
+							delivered
+								? Effect.sync(() => {
+										deleteByIdsStmt.run(modelName, id);
+									})
+								: Effect.void,
+						),
+						Effect.ensuring(
+							Effect.sync(() => {
+								inFlightIds.delete(id);
+							}),
+						),
+					);
 				}
-				throw new DomainPersistenceError("domain_outbox.drain", -1);
 			});
 		},
 		count(modelName) {
@@ -458,7 +500,15 @@ export function createSqliteBackedWorkflowEngine(
 		"DELETE FROM domain_workflow_pending_runs WHERE model_name = ? AND run_key = ?",
 	);
 	const listPendingStmt = driver.prepare(
-		"SELECT run_key FROM domain_workflow_pending_runs WHERE model_name = ?",
+		`SELECT e.execution_id, e.payload_json FROM domain_workflow_executions AS e
+    JOIN domain_workflow_pending_runs AS p ON p.model_name = e.model_name
+      AND p.run_key = (e.workflow_name || '/' || e.execution_id)
+    WHERE e.model_name = ? AND e.workflow_name = ?`,
+	);
+	const loadExecutionStmt = driver.prepare(
+		`SELECT e.payload_json, EXISTS(SELECT 1 FROM domain_workflow_pending_runs p
+ WHERE p.model_name = e.model_name AND p.run_key = (e.workflow_name || '/' || e.execution_id)) AS pending
+ FROM domain_workflow_executions e WHERE e.model_name = ? AND e.workflow_name = ? AND e.execution_id = ?`,
 	);
 	const upsertTimerStmt = driver.prepare(
 		`INSERT OR REPLACE INTO domain_workflow_timers (model_name, timer_key, fire_at, payload_json)
@@ -473,33 +523,45 @@ export function createSqliteBackedWorkflowEngine(
 	const loadTimerStmt = driver.prepare(
 		"SELECT fire_at, payload_json FROM domain_workflow_timers WHERE model_name = ? AND timer_key = ?",
 	);
-	const upsertExecutionStmt = driver.prepare(
-		`INSERT OR REPLACE INTO domain_workflow_executions
+	const insertExecutionStmt = driver.prepare(
+		`INSERT INTO domain_workflow_executions
 			(model_name, workflow_name, execution_id, payload_json, parent_json)
-			VALUES (?, ?, ?, ?, ?)`,
+			VALUES (?, ?, ?, ?, ?) ON CONFLICT(model_name, workflow_name, execution_id) DO NOTHING`,
 	);
 	const loadJournalStmt = driver.prepare(
 		"SELECT exit_json FROM domain_workflow_activity_journal WHERE model_name = ? AND journal_key = ?",
 	);
-	const upsertJournalStmt = driver.prepare(
-		`INSERT OR REPLACE INTO domain_workflow_activity_journal (model_name, journal_key, exit_json)
-			VALUES (?, ?, ?)`,
+	const insertJournalStmt = driver.prepare(
+		`INSERT INTO domain_workflow_activity_journal (model_name, journal_key, exit_json)
+			VALUES (?, ?, ?) ON CONFLICT(model_name, journal_key) DO NOTHING`,
 	);
 
-	const workflowsByTag = new Map<string, Workflow.Any>();
+	function restorePayload(workflow: Workflow.Any, json: string) {
+		const payload: unknown = JSON.parse(json);
+		if (!Schema.is(workflow.payloadSchema)(payload))
+			throw new DomainPersistenceError("domain_workflow_executions.payload", 0);
+		return payload;
+	}
 
+	const resolveRunStmt = driver.prepare(
+		"SELECT workflow_name, execution_id FROM domain_workflow_executions WHERE model_name = ? AND (workflow_name || '/' || execution_id) = ?",
+	);
+	const completed = new Map<string, (id: string) => Effect.Effect<boolean>>();
 	const wrapped: SqliteWorkflowHost = {
 		...host,
 		enqueue: (run, key) =>
 			Effect.gen(function* () {
+				const row = resolveRunStmt.get(modelName, key);
+				if (!row) return;
+				const poll = completed.get(asText(row.workflow_name, "workflow_name"));
+				if (!poll) return;
+				const id = asText(row.execution_id, "execution_id");
+				if (yield* poll(id)) return;
 				insertPendingStmt.run(modelName, key);
-				const wrappedRun = run.pipe(
-					Effect.ensuring(
-						Effect.sync(() => {
-							deletePendingStmt.run(modelName, key);
-						}),
-					),
-				);
+				const wrappedRun = Effect.gen(function* () {
+					yield* run;
+					if (yield* poll(id)) deletePendingStmt.run(modelName, key);
+				});
 				yield* host.enqueue(wrappedRun, key);
 			}),
 		timer: (key, at, fire) =>
@@ -528,39 +590,116 @@ export function createSqliteBackedWorkflowEngine(
 		...inner,
 		register: (workflow, execute) =>
 			Effect.gen(function* () {
-				workflowsByTag.set(workflow._tag, workflow);
-				yield* inner.register(workflow, execute);
+				yield* inner.register(workflow, (input, executionId) =>
+					execute(input, executionId).pipe(
+						Effect.updateService(WorkflowEngine.WorkflowEngine, (current) => ({
+							...current,
+							activityExecute: engine.activityExecute,
+						})),
+					),
+				);
+				const services = yield* Effect.context<
+					| typeof workflow.successSchema.DecodingServices
+					| typeof workflow.errorSchema.DecodingServices
+				>();
+				completed.set(workflow._tag, (id) =>
+					inner.poll(workflow, id).pipe(
+						Effect.provide(services),
+						Effect.map(
+							(status) =>
+								Option.isSome(status) && status.value._tag === "Complete",
+						),
+					),
+				);
+				for (const row of listPendingStmt.all(modelName, workflow._tag)) {
+					const executionId = asText(row.execution_id, "execution_id");
+					const payload = restorePayload(
+						workflow,
+						asText(row.payload_json, "payload_json"),
+					);
+					yield* inner
+						.execute(workflow, { executionId, payload, discard: true })
+						.pipe(Effect.orDie);
+				}
 			}),
 		execute: (workflow, options) =>
 			Effect.gen(function* () {
-				const result = upsertExecutionStmt.run(
+				const active = completed.has(workflow._tag);
+				if (!active && !options.discard)
+					throw new DomainPersistenceError(
+						"domain_workflow_executions.unregistered",
+						0,
+					);
+				const inserted = insertExecutionStmt.run(
 					modelName,
 					workflow._tag,
 					options.executionId,
 					JSON.stringify(options.payload),
 					null,
 				);
-				assertSqlitePersisted(result, "domain_workflow_executions.upsert");
-				return yield* inner.execute(workflow, options);
+				if (!active) return options.executionId;
+				if (inserted.changes === 1)
+					return yield* inner.execute(workflow, options);
+				const row = loadExecutionStmt.get(
+					modelName,
+					workflow._tag,
+					options.executionId,
+				);
+				if (!row)
+					throw new DomainPersistenceError(
+						"domain_workflow_executions.reload",
+						0,
+					);
+				if (options.discard && asNumber(row.pending, "pending") === 0)
+					return options.executionId;
+				const payload = restorePayload(
+					workflow,
+					asText(row.payload_json, "payload_json"),
+				);
+				return yield* inner.execute(workflow, { ...options, payload });
 			}),
 		activityExecute: (activity, attempt) =>
 			Effect.gen(function* () {
 				const instance = yield* WorkflowEngine.WorkflowInstance;
-				const journalKey = `${instance.workflow._tag}/${instance.executionId}/${activity.name}/${attempt}`;
+				if (!Number.isSafeInteger(attempt))
+					throw new DomainPersistenceError(
+						"domain_workflow_activity_journal.attempt",
+						0,
+					);
+				const journalKey = JSON.stringify([
+					instance.workflow._tag,
+					instance.executionId,
+					activity.name,
+					attempt,
+				]);
+				const codec = Schema.toCodecJson(activity.exitSchema);
+				const readExit = (json: string) =>
+					Schema.decodeUnknownEffect(codec)(JSON.parse(json)).pipe(
+						Effect.orDie,
+						Effect.map((exit) => new Workflow.Complete({ exit })),
+					);
 				const row = loadJournalStmt.get(modelName, journalKey);
-				if (row !== undefined) {
-					const encoded = JSON.parse(asText(row.exit_json, "exit_json"));
-					// SAFETY: exit_json is written only by this module from Complete activity exits.
-					const exit = encoded as Exit.Exit<unknown, unknown>;
-					return new Workflow.Complete({ exit });
-				}
+				if (row !== undefined)
+					return yield* readExit(asText(row.exit_json, "exit_json"));
 				const result = yield* inner.activityExecute(activity, attempt);
 				if (result._tag === "Complete") {
-					upsertJournalStmt.run(
+					const encoded = yield* Schema.encodeEffect(codec)(result.exit).pipe(
+						Effect.orDie,
+					);
+					const written = insertJournalStmt.run(
 						modelName,
 						journalKey,
-						JSON.stringify(result.exit),
+						JSON.stringify(encoded),
 					);
+					if (written.changes !== 1) {
+						const winner = loadJournalStmt.get(modelName, journalKey);
+						if (!winner)
+							throw new DomainPersistenceError(
+								"domain_workflow_activity_journal.reload",
+								0,
+							);
+						return yield* readExit(asText(winner.exit_json, "exit_json"));
+					}
 				}
 				return result;
 			}),
@@ -600,16 +739,6 @@ export function createSqliteBackedWorkflowEngine(
 	};
 
 	const resumeDurableSideEffects = Effect.gen(function* () {
-		for (const row of listPendingStmt.all(modelName)) {
-			const runKey = asText(row.run_key, "run_key");
-			const slash = runKey.indexOf("/");
-			if (slash <= 0) continue;
-			const workflowName = runKey.slice(0, slash);
-			const executionId = runKey.slice(slash + 1);
-			const workflow = workflowsByTag.get(workflowName);
-			if (workflow === undefined) continue;
-			yield* engine.resume(workflow, executionId);
-		}
 		for (const row of listTimersStmt.all(modelName)) {
 			const timerKey = asText(row.timer_key, "timer_key");
 			const fireAt = asNumber(row.fire_at, "fire_at");

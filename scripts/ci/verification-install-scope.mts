@@ -2,7 +2,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { readWorkspace, selectBuild } from "../dev/build-workspace.mts";
 import { selectRelevantChecks } from "../dev/relevant-check-policy.ts";
+import { uniqueEntries } from "../lib/input-schemas.mts";
 import {
+	type AffectedLanes,
 	affectedLanes,
 	cliRootFileReader,
 	mainGateScope,
@@ -12,11 +14,12 @@ import {
 	planDependentTests,
 	planUnits,
 	readRepo,
+	shardTestPlan,
 	type TestPlan,
 } from "./dependent-tests.mts";
 import { remainingLanes } from "./workflow.mts";
 
-import { CLI_BUILD_TEST } from "./workspace-test-durations.mts";
+import { buildsCliWorkspace } from "./workspace-test-durations.mts";
 
 const ROOT_CHECKS = new Set([
 	"architecture:guard",
@@ -38,12 +41,158 @@ const ROOT_CHECKS = new Set([
 	"standards:check",
 ]);
 
+const DATA_LIVE_BUILDS = [
+	"@hobo/data-core",
+	"@hobo/data-sqlite",
+	"@hobo/data-node-sqlite",
+	"@hobo/data-postgres",
+	"@hobo/data-mongodb",
+	"@hobo/trails",
+	"@hobo/economics-broker",
+];
+
+const DATA_LIVE_TESTS = DATA_LIVE_BUILDS.filter(
+	(name) => name !== "@hobo/data-node-sqlite",
+);
+
+export function groupShardPlans(
+	plan: TestPlan,
+	lanes: readonly string[],
+	workspaces: Parameters<typeof shardTestPlan>[1],
+	repo: Parameters<typeof shardTestPlan>[6],
+): TestPlan[] {
+	const shards = lanes
+		.map((lane) => /^workspace-tests:(\d+)\/(\d+)$/u.exec(lane))
+		.filter((match) => match !== null)
+		.map((match) => ({ index: Number(match[1]), count: Number(match[2]) }));
+	const count = shards[0]?.count;
+	if (
+		count === undefined ||
+		shards.length >= count ||
+		shards.some((shard) => shard.count !== count)
+	)
+		return [plan];
+	return shards.map(({ index }) =>
+		shardTestPlan(plan, workspaces, index, count, undefined, undefined, repo),
+	);
+}
+
+function shardPlanUnits(plan: TestPlan): string[] {
+	if (plan.mode === "all") throw new Error("a shard plan is always scoped");
+	return [
+		...plan.full,
+		...plan.subsets.keys(),
+		...(plan.vitestShards?.keys() ?? []),
+	];
+}
+
+const AFFECTED_TASKS = [
+	"build",
+	"typecheck",
+	"lint",
+	"test:unit",
+	"test:schema",
+	"test:contract:consumer",
+];
+
+type TurboTasks = Record<string, { dependsOn?: string[] }>;
+
+export function affectedInstallSeeds(
+	lanes: AffectedLanes,
+	workspaces: ReturnType<typeof readWorkspace>,
+	tasksFor: (dir: string) => TurboTasks = packageTurboTasks,
+	rootTasks: TurboTasks = packageTurboTasks("."),
+	scriptsFor: (dir: string) => Record<string, string> = packageScripts,
+): string[] | undefined {
+	if (lanes.mode === "all") return undefined;
+	const byDir = new Map(
+		[
+			...uniqueEntries(
+				workspaces,
+				(workspace) => workspace.dir,
+				(first, second) => first.name === second.name,
+			),
+		].map(([dir, { name }]) => [dir, name]),
+	);
+	const byName = uniqueEntries(
+		workspaces,
+		(workspace) => workspace.name,
+		(first, second) => first.dir === second.dir,
+	);
+	const roots = ["@hobo/ci-dagger"];
+	if (lanes.mode === "filtered")
+		for (const filter of lanes.filters) {
+			const name = byDir.get(filter.replace(/^--filter=\.\//u, ""));
+			if (!name) return undefined;
+			roots.push(name);
+		}
+	const selected = new Set(roots);
+	const prerequisites = (name: string, tasks: readonly string[]) => {
+		const pkg = byName.get(name);
+		if (!pkg) return undefined;
+		const local = tasksFor(pkg.dir);
+		const found: string[] = [];
+		for (const task of tasks)
+			for (const entry of [
+				rootTasks[task],
+				rootTasks[`${name}#${task}`],
+				local[task],
+			])
+				for (const dep of entry?.dependsOn ?? []) {
+					if (!dep.includes("#")) continue;
+					const [workspace, step] = dep.split("#");
+					if (!workspace || !byName.has(workspace) || step !== "build")
+						return undefined;
+					found.push(workspace);
+				}
+		return found;
+	};
+	for (const name of roots) {
+		const found = prerequisites(name, AFFECTED_TASKS);
+		if (!found) return undefined;
+		for (const workspace of found) selected.add(workspace);
+		if (runsSchemaTools(scriptsFor(byName.get(name)?.dir ?? "")))
+			selected.add(SCHEMA_TOOLS);
+	}
+	for (let size = 0; size !== selected.size; ) {
+		size = selected.size;
+		for (const { name } of selectBuild(workspaces, [...selected], true)) {
+			const found = prerequisites(name, ["build"]);
+			if (!found) return undefined;
+			for (const workspace of found) selected.add(workspace);
+		}
+	}
+	return [...selected];
+}
+
+const SCHEMA_TOOLS = "@hobo/schema-tools";
+
+function runsSchemaTools(scripts: Record<string, string>): boolean {
+	return AFFECTED_TASKS.some((task) =>
+		scripts[task]?.includes("tools/schema-tools/"),
+	);
+}
+
+function packageScripts(dir: string): Record<string, string> {
+	const file = `${dir}/package.json`;
+	return existsSync(file)
+		? (JSON.parse(readFileSync(file, "utf8")).scripts ?? {})
+		: {};
+}
+
+function packageTurboTasks(dir: string): TurboTasks {
+	const file = dir === "." ? "turbo.json" : `${dir}/turbo.json`;
+	return existsSync(file)
+		? (JSON.parse(readFileSync(file, "utf8")).tasks ?? {})
+		: {};
+}
+
 export function needsWorkspaceLockfile(plan: TestPlan): boolean {
 	if (plan.mode === "all") return true;
 	const cli = "apps/cli";
 	return (
 		plan.full.includes(cli) ||
-		(plan.subsets.get(cli)?.includes(CLI_BUILD_TEST) ??
+		(plan.subsets.get(cli)?.some(buildsCliWorkspace) ??
 			plan.vitestShards?.has(cli) ??
 			false)
 	);
@@ -85,7 +234,7 @@ export function verificationInstallDirs(
 ): string[] | undefined {
 	const files = execFileSync(
 		"git",
-		["diff", "--name-only", "-z", base, "HEAD"],
+		["diff", "--name-only", "-z", "--end-of-options", base, "HEAD"],
 		{
 			encoding: "utf8",
 		},
@@ -138,8 +287,18 @@ export function verificationInstallDirs(
 					)
 						return undefined;
 					const tests = planDependentTests(files, repo, readRoot);
-					if (needsWorkspaceLockfile(tests)) return undefined;
-					units.push(...planUnits(tests, repo.workspaces));
+					const plans = groupShardPlans(
+						tests,
+						remaining.split(","),
+						repo.workspaces,
+						repo,
+					);
+					if (plans.some(needsWorkspaceLockfile)) return undefined;
+					units.push(
+						...(plans[0] === tests
+							? planUnits(tests, repo.workspaces)
+							: plans.flatMap(shardPlanUnits)),
+					);
 				}
 				for (const dir of units) testsByDir.add(dir);
 				break;
@@ -152,6 +311,27 @@ export function verificationInstallDirs(
 			case "release-integration":
 				seeds.add("@hobo/cli");
 				break;
+			case "data-live": {
+				for (const name of DATA_LIVE_BUILDS) {
+					if (!names.has(name)) return undefined;
+					seeds.add(name);
+				}
+				for (const name of DATA_LIVE_TESTS) {
+					const dir = workspaces.find((entry) => entry.name === name)?.dir;
+					if (!dir) return undefined;
+					testsByDir.add(dir);
+				}
+				break;
+			}
+			case "pr-affected": {
+				const affected = affectedInstallSeeds(
+					affectedLanes(files, undefined, undefined, readRoot),
+					workspaces,
+				);
+				if (!affected) return undefined;
+				for (const name of affected) seeds.add(name);
+				break;
+			}
 			case "pr-gate-validation": {
 				seeds.add("@hobo/cli");
 				seeds.add("@hobo/agent-skills");
@@ -200,7 +380,11 @@ export function workspaceInstallDirs(
 	builds: Iterable<string>,
 	testsByDir: Iterable<string>,
 ): string[] | undefined {
-	const namesByDir = new Map(workspaces.map(({ dir, name }) => [dir, name]));
+	const workspacesByDir = uniqueEntries(
+		workspaces,
+		(workspace) => workspace.dir,
+		(first, second) => first.name === second.name,
+	);
 	const root: {
 		dependencies?: Record<string, string>;
 		devDependencies?: Record<string, string>;
@@ -223,7 +407,7 @@ export function workspaceInstallDirs(
 		seeds.add(build);
 	}
 	for (const dir of testsByDir) {
-		const name = namesByDir.get(dir);
+		const name = workspacesByDir.get(dir)?.name;
 		if (!name) return undefined;
 		seeds.add(name);
 		if (name === "@hobo/site") seeds.add("@hobo/schema-tools");

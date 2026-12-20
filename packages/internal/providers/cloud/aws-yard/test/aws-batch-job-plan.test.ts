@@ -9,6 +9,17 @@ import {
 } from "@alchemy.run/aws/Batch";
 import { Table } from "@alchemy.run/aws/DynamoDB";
 import { Providers } from "@alchemy.run/aws/Providers";
+import { bindle, sessionReplay } from "@hobo/bindles";
+import {
+	createIacFinancialServices,
+	type IacFinancialServicesOptions,
+} from "@hobo/economics-broker";
+import {
+	makeScenario,
+	perUnitCharge,
+	usage,
+	workload,
+} from "@hobo/economics-pricing/testing";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
@@ -22,18 +33,6 @@ import type { ResourceClass, ResourceLike } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
-import {
-	createIacFinancialServices,
-	type IacFinancialServicesOptions,
-} from "../../../../economics/broker/src/iac-financial-services.js";
-import {
-	makeScenario,
-	perUnitCharge,
-	usage,
-	workload,
-} from "../../../../economics/pricing/test/fixtures.js";
 import { withAwsBatchJobs } from "../src/aws-batch-job-mapper.js";
 import { defineAwsBatchJobSource } from "../src/aws-batch-job-source.js";
 import {

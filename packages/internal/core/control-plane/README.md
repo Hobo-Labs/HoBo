@@ -104,6 +104,11 @@ snapshot. The lowest total expected cost wins among complete eligible plans.
 Equal totals retain the first path in local price and definition order.
 The registry and capability checks must be deterministic across replays.
 
+When an intent names a region, Matching drops every capable definition whose
+declared regions exclude it and records the reason. If none is left it returns
+`placement.region-unavailable` instead of writing an unoffered region into the
+plan. A definition that declares no regions is not bound to one.
+
 The search visits at most 128 paths, including rejected branches. If more
 remain, the planner returns `budget.search-incomplete` without a commitment.
 Narrow placement criteria to reduce the search space. This result says
@@ -127,7 +132,8 @@ and eligible classes; an empty class list covers primary usage only. Itemized
 component credits require explicit class eligibility. A component without a credit
 remains payable even when usage is promotional. The planning corpus under
 `contracts/hosting-budget-fixtures` is executed through both the generated runtime
-parser and real CUE (`hosting-budget-schema.test.ts`).
+parser and real CUE (`hosting-budget-schema.test.ts`). The schema tests run the cue
+v0.18.0 that `cueBinary()` from `@hobo/repo-root` resolves, and fail when it is missing.
 
 Quotes require source, currency, account identity, freshness, and a liability end
 inside the funded period. Calendar-month rates require their exact billing duration.
@@ -185,6 +191,12 @@ cross-process races remain the shared authority's responsibility. Provider billi
 and live-cloud behavior require separately configured adapters and acceptance evidence.
 
 ## Reviewing charges after a placement
+
+The estimate-versus-actual form of `reconcileCost` compares each charged line
+with its own estimate through `reconcileEntries` from `@hobo/core/decision`.
+The status is `reconciled` only when every line is within tolerance. Lines
+that diverge both ways are `mixed`, never netted against each other, and an
+amount that cannot be compared is `unverifiable`.
 
 Pass the authorized account’s recorded offer, measured usage, dated charges and
 final statements to `reconcileCost({period, baseline, asOfMs, notifyAboveMinorUnits})`.
@@ -316,6 +328,7 @@ composition, and failure disposition.
    Live mode fails closed without injected IaC/Executor.
 3. **Secret-free status/diff** — references only (`secretRef:` / `valueRef:`); closes
    ServerSideDiff-class leaks. Status after apply returns recorded scrubbed projections.
+   Output keys such as `__proto__` stay data in the secret-free outputs record.
 4. **Progressive composition** via Harness OpenDelivery (flag ramp ± gateway weight ±
    auto-rollback on SLO/Golden). Rollback zeros flag percent, gateway weight, and
    activates kill-switch. Optional residual analysis adapters (Flagger/Argo-shaped HTTP)
@@ -353,6 +366,9 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
 - **Projections** (`src/projections/`) — built on `@hobo/data-cqrs`'s `defineProjection`.
   The **DeploymentView** read store rebuilds from zero; a **snapshot** is only a
   cache, never a source of truth. Emits `projection.*`.
+  The **credential-audit** projection folds `identity.Issued`, `identity.Rotated`
+  and `identity.Revoked` with the token, session and connection families; an SVID
+  revocation lands on the correlation timeline and counts toward `revokeCount`.
 - **Registry** (`src/registry/`) — a catalog **projection** over provider
   `capabilityManifest()` publications (Decision D2), plus the `PlannerRegistry`
   the Planner consults. Manifest installs append `resource.DefinitionRegistered`
@@ -361,7 +377,9 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
   port, or removal of an advertised feature or region, requires a new definition
   alongside the old one. Historical provider registrations replay as before.
   Provider approval still gates matching, and `match.Decided` records the
-  catalog hash after applying compatible revisions.
+  catalog hash after applying compatible revisions. `resourceDefinitionRevisionFacts`
+  accepts two identical prior definitions with one id and throws
+  `DuplicateKeyConflict` when they differ, rather than revising against the last.
 - **Planner** (`src/planner/`) — the pure function
   `plan(bindle, config, registry) → DeploymentPlan` (6 steps): lower manifest IR →
   `ResourceIntent`; collect bind-edge DAG; resolve a Resource Definition per
@@ -376,14 +394,20 @@ Records, messages, data shapes, and objects are defined in protobuf
 (`data-models/cloud.proto`) with CUE constraints (`data-models/cloud.cue`). The
 TypeScript domain types are **parsed derived types** (parse, don't validate): the
 constructors in `src/plan-types.ts` are the only way to build a plan value, so
-downstream code never re-validates a raw record.
+downstream code never re-validates a raw record. The orchestrator, compensation
+and compose review index plan resources with `resourcesByName`, which throws
+`DeploymentPlanError` for two resources with one name instead of keeping the last.
+Merged Yard binding realization parameters are a null-prototype record, so a
+parameter named `__proto__` stays data.
 
 ### Event catalog
 
 `deployment.Requested` · `match.Decided` · `deployment.Planned` ·
 `deployment.PlanRejected` · `provider.Registered` (per-resource subjects like
 `match.Decided:<resource>` are carried in the fact body, since the core envelope
-type pattern forbids a colon in the type string).
+type pattern forbids a colon in the type string). The package entry exports
+`MatchDecidedSchema`, the generated protobuf descriptor of the `match.Decided`
+body, for consumers that encode or decode it.
 
 ## Gates
 
@@ -459,3 +483,7 @@ Use `deliver(service, activate)` to write the service's activation request in th
 This in-process controller reuses the CUE owner-name rule from the release plan. Configuration history and pending work are adapter-local SQLite state. `test/release-settings.test.ts` checks activation, stale review, scoped inheritance, rotation, undo and canary redaction. `node model/check-settings-approval.mts` checks revision exclusion, scope isolation and override precedence against four mutants. Digest collision resistance and the authority's metadata are assumptions.
 
 The release consumer test exercises the complete in-process flow from a reviewed settings change to dispatch, a worker commit, web read, retry and stop. It verifies one route, a revoked reader, retained records and no pending jobs.
+
+## Ordering
+
+Deployment epochs and recovery claims compare event sequences as sequences, and placement review sorts text by UTF-16 code units. Catalog prices are a total order: priced amounts by value, with every unpriced or unparseable cost tied after them.

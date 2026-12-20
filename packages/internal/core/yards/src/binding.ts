@@ -1,3 +1,4 @@
+import { compareKeyTuples, type KeyTuple, keyTuple } from "@hobo/core/order";
 /**
  * Yard binding rows — the Yard's authoring surface for "which provider product
  * (or connectivity implementation) may satisfy this capability profile here"
@@ -200,7 +201,7 @@ function parseProperties(
 	profile: string,
 	value: Readonly<JsonObject> | undefined,
 ): Readonly<JsonObject> {
-	if (value === undefined) return Object.freeze({});
+	if (value === undefined) return canonicalizeProperties({});
 	if (!isPlainObject(value)) {
 		throw new TypeError(
 			`yard binding properties must be an object (profile ${profile})`,
@@ -225,15 +226,10 @@ function duplicateKey(row: YardBinding): string {
 	]);
 }
 
-function compareRows(a: YardBinding, b: YardBinding): number {
-	if (a.profile !== b.profile) return a.profile < b.profile ? -1 : 1;
-	const aProduct = a.productId ?? "";
-	const bProduct = b.productId ?? "";
-	if (aProduct !== bProduct) return aProduct < bProduct ? -1 : 1;
-	const aConnectivity = a.connectivityId ?? "";
-	const bConnectivity = b.connectivityId ?? "";
-	if (aConnectivity !== bConnectivity) {
-		return aConnectivity < bConnectivity ? -1 : 1;
-	}
-	return 0;
+function bindingKey(row: YardBinding): KeyTuple {
+	return keyTuple(row.profile, row.productId ?? "", row.connectivityId ?? "");
+}
+
+export function compareRows(a: YardBinding, b: YardBinding): number {
+	return compareKeyTuples(bindingKey(a), bindingKey(b));
 }

@@ -22,11 +22,16 @@ import {
 } from "./_generated/composition_pb.js";
 import { isJsonObject, isJsonString } from "./json.js";
 import {
+	handLocalControlToken,
+	LOCAL_DEPLOYMENT_WORKER_STDIO,
+} from "./local-control-token.js";
+import {
 	fingerprintLocalDeployment,
 	isLocalDeploymentFingerprint,
 	materializeLocalDeploymentSnapshot,
 } from "./local-deployment-fingerprint.js";
 import { acquireLocalDeploymentLock } from "./local-deployment-lock.js";
+import { outputSelectionRefusal } from "./static-site.js";
 import { typescriptLoaderFile } from "./typescript-loader-file.js";
 
 const RECEIPT_FILE = "local-deployment.json";
@@ -183,6 +188,7 @@ export async function startLocalDeployment(
 		"$typeName" | "$unknown" | "leaseId" | "contentFingerprint"
 	> & {
 		readonly expectedContentFingerprint?: string;
+		readonly staticSite?: boolean;
 		readonly expectedLeaseId?: string | null;
 		readonly localContainerDigest?: string;
 		readonly localContainerSecrets?: Record<string, string>;
@@ -191,6 +197,7 @@ export async function startLocalDeployment(
 	const {
 		expectedContentFingerprint,
 		expectedLeaseId,
+		staticSite,
 		localContainerDigest,
 		localContainerSecrets,
 		...launch
@@ -305,11 +312,11 @@ export async function startLocalDeployment(
 		const child = fork(worker, [], {
 			cwd: executionProjectDir,
 			detached: true,
-			stdio: ["ignore", "ignore", "ignore", "ipc"],
+			stdio: LOCAL_DEPLOYMENT_WORKER_STDIO,
 			execArgv: ["--import", typescriptLoaderFile()],
-			env: { ...process.env, HOBO_LOCAL_CONTROL_TOKEN: token },
 		});
 		try {
+			handLocalControlToken(child, token);
 			const receipt = await new Promise<LocalDeploymentReceipt>(
 				(resolveReady, reject) => {
 					const timer = setTimeout(
@@ -372,6 +379,7 @@ export async function startLocalDeployment(
 						type: "start",
 						launch: toJson(LocalDeploymentLaunchSchema, config),
 						...approval,
+						staticSite,
 						localContainerSecrets,
 					});
 				},
@@ -418,6 +426,8 @@ export function createLocalDeploymentDownCommand(
 		implemented: true,
 		async run(input) {
 			const projectDir = input.context.projectDir ?? input.context.cwd;
+			const selection = outputSelectionRefusal(input.context.cwd, projectDir);
+			if (selection) return selection;
 			const receipt = await readLocalDeployment(projectDir);
 			const deploymentId = deploymentIdFor(projectDir);
 			const recorded = hasHostingCustody(

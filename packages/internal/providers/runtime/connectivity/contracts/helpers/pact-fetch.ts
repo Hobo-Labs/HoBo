@@ -32,13 +32,14 @@ export function createFetchFromProvider(provider: ProviderStub): typeof fetch {
 		// SAFETY: pact request methods are the HTTP verbs the stub already handles.
 		const method = rawMethod as PactRequest["method"];
 
-		let body: JsonValue;
+		const requestHeaders = Object.fromEntries(
+			new Headers(init?.headers ?? requestInput?.headers),
+		);
+
+		let body: JsonValue | undefined;
 		const rawBody = init?.body;
 		if (isJsonString(rawBody) && rawBody.length > 0) {
-			const ct =
-				headerValue(init?.headers, "content-type") ??
-				headerValue(init?.headers, "Content-Type") ??
-				"";
+			const ct = requestHeaders["content-type"] ?? "";
 			if (
 				ct.includes("application/json") ||
 				rawBody.trimStart().startsWith("{")
@@ -59,6 +60,7 @@ export function createFetchFromProvider(provider: ProviderStub): typeof fetch {
 		const request: PactRequest = {
 			method,
 			path,
+			headers: requestHeaders,
 			...(body !== undefined ? { body } : undefined),
 		};
 		const response = await Promise.resolve(provider.handle(request));
@@ -83,24 +85,6 @@ export function createFetchFromProvider(provider: ProviderStub): typeof fetch {
 			headers,
 		});
 	};
-}
-
-function headerValue(
-	headers: HeadersInit | undefined,
-	name: string,
-): string | undefined {
-	if (!headers) return undefined;
-	if (headers instanceof Headers) return headers.get(name) ?? undefined;
-	if (Array.isArray(headers)) {
-		const hit = headers.find(([k]) => k.toLowerCase() === name.toLowerCase());
-		return hit?.[1];
-	}
-	// SAFETY: assertion required at this I/O or test boundary.
-	const rec = headers as Record<string, string>;
-	for (const [k, v] of Object.entries(rec)) {
-		if (k.toLowerCase() === name.toLowerCase()) return v;
-	}
-	return undefined;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	ONE_PASSWORD_VALUE_FIELD,
 	OnePasswordError,
@@ -26,7 +27,9 @@ const ConnectItem = z.object({
 	fields: z.array(ConnectField).optional(),
 });
 const ConnectOverviews = z.array(
-	ConnectItem.pick({ id: true, title: true, vault: true }),
+	ConnectItem.pick({ id: true, title: true, vault: true }).extend({
+		createdAt: z.string().optional(),
+	}),
 );
 
 /** SDK names (`Password`, `Concealed`) as Connect spells them, and back. */
@@ -151,7 +154,18 @@ export function createOnePasswordConnectClient(
 					id: item.id,
 					title: item.title,
 					vaultId: item.vault.id,
+					...(item.createdAt !== undefined
+						? { createdAt: item.createdAt }
+						: undefined),
 				}));
+			},
+			async delete(vaultId, itemId) {
+				await call(
+					"delete secret",
+					z.unknown(),
+					"DELETE",
+					`${vaultPath(vaultId)}/${encodeURIComponent(itemId)}`,
+				);
 			},
 			async get(vaultId, itemId) {
 				return toItem(
@@ -193,14 +207,14 @@ export function createOnePasswordConnectClient(
 					).length !== 1
 				)
 					throw new OnePasswordError("update secret", "invalid-response");
-				const pending = new Map(
-					item.fields.map((field) => [
-						JSON.stringify([field.id, field.sectionId ?? null]),
-						field,
-					]),
+				const fieldsByKey = collectUnique(
+					item.fields,
+					(field) => JSON.stringify([field.id, field.sectionId ?? null]),
+					() => false,
 				);
-				if (pending.size !== item.fields.length)
+				if (fieldsByKey.kind === "conflict")
 					throw new OnePasswordError("update secret", "invalid-response");
+				const pending = new Map(fieldsByKey.entries);
 				let value: string | undefined;
 				for (const field of current.fields) {
 					const key = JSON.stringify([field.id, field.sectionId ?? null]);

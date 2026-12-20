@@ -22,7 +22,7 @@ fails when that count changes without the test.
 | `*.feature` | One scenario per case, one file per area |
 | [`steps/driver.ts`](steps/driver.ts) | `ParityDriver`, the one interface routing steps drive a relay through, and `FakeParityDriver` over the in-memory ports of `@hobo/ci-core/runner-order/testing` and the real `answerRelayJob` |
 | [`steps/parity.steps.ts`](steps/parity.steps.ts) | The step definitions |
-| [`test/features/cucumber.yaml`](test/features/cucumber.yaml) | The suite on its own, without the `@pending` and `@met-differently` scenarios |
+| [`cucumber.yaml`](cucumber.yaml) | The suite on its own, without the `@pending` and `@met-differently` scenarios |
 
 ## Tags
 
@@ -66,6 +66,11 @@ the scorecard, its script, or the CI packages the scenarios drive
 `ci-*` commands of `apps/cli`), so a stale scorecard fails a gate.
 
 No scenario touches a real provider, a paid service or GitHub.
+
+The steps import `@hobo/ci-core` and `@hobo/ci-gh-actions` by package name
+through their exports, which the repository root lists in `devDependencies`. The webhook signer and the bootstrap entry come from `@hobo/ci-gh-actions/webhook-signature` and `@hobo/ci-gh-actions/bootstrap`.
+A module those packages do not export yet, such as the GitHub simulator under
+`test/support/`, is still reached by a relative path.
 
 ## Moving a case to the simulator
 

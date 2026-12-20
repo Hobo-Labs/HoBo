@@ -1,5 +1,12 @@
 import { createSecretKey, randomBytes } from "node:crypto";
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import {
+	mkdtemp,
+	readFile,
+	rm,
+	stat,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,7 +39,7 @@ import {
 	isReleaseTrail,
 	parseReleaseActionRequest,
 } from "@hobo/cd-core/service";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import type { ManagedRelease } from "../src/_generated/cue/controller/types.js";
 import { readApplication } from "../src/cd-application.js";
 import { openProductionController } from "../src/cd-production-controller.js";
@@ -44,7 +51,7 @@ import { type CdRuntime, openCdRuntime } from "../src/cd-runtime.js";
 import { campIdOf } from "../src/cd-topology.js";
 import { readYardTrail } from "../src/cd-yard-trail.js";
 import { createDeployCommand } from "../src/deploy-command.js";
-import { isJsonObject, parseJsonObject } from "../src/json.js";
+import { isJsonObject, isJsonString, parseJsonObject } from "../src/json.js";
 import { runInput } from "./support/cd-fakes.js";
 import { configuration } from "./support/cd-production-controller.js";
 
@@ -246,7 +253,7 @@ it("refuses retained archives with an incomplete service graph or a substituted 
 		).rejects.toThrow("Retained Bindle");
 	}
 });
-it("ships a reviewed Bindle through mixed Yard products and recovers a verified historical Set", async () => {
+async function retainedYard(now: () => number) {
 	const home = await mkdtemp(join(tmpdir(), "review-yard-"));
 	onTestFinished(() => rm(home, { recursive: true, force: true }));
 	const topologyPath = join(home, "release-yard.mjs");
@@ -262,19 +269,17 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 		join(home, "node_modules"),
 		"dir",
 	);
-	let clock = Date.UTC(2026, 10, 1);
 	const options = {
 		home,
 		cwd: home,
 		env: { HOBO_STATION: station },
 		simulate: false,
-		now: () => clock,
+		now,
 		applicationSources: sources,
 	};
 	const initial = await openCdRuntime(options);
 	if (!initial.ok) throw new Error(JSON.stringify(initial.reasons));
-	let runtime = initial.value;
-	onTestFinished(() => runtime.close());
+	const runtime = initial.value;
 	const recorded: Release[] = [];
 	for (const release of releases) recorded.push(await record(runtime, release));
 	const [one, two, three] = recorded;
@@ -301,6 +306,221 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 		})),
 	);
 	await writeFile(grantPath, grants, owned);
+	return {
+		home,
+		topology,
+		topologyPath,
+		grants,
+		grantPath,
+		options,
+		runtime,
+		recorded,
+		one,
+		two,
+		three,
+	};
+}
+
+it("reviews, installs and restores retained Yard assignments without granting or dispatching", async () => {
+	const now = Date.UTC(2026, 10, 1);
+	vi.useFakeTimers({ toFake: ["Date"], now });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+	const {
+		home,
+		topology,
+		topologyPath,
+		grants,
+		grantPath,
+		options,
+		runtime,
+		one,
+		two,
+	} = await retainedYard(() => now);
+	onTestFinished(() => runtime.close());
+	const {
+		tenant: _tenant,
+		memberKey: _key,
+		target: _target,
+		os: _os,
+		arch: _arch,
+		releaseId: _id,
+		sourceEvidence: _proof,
+		predecessorId: _predecessor,
+		revision: _revision,
+		...policy
+	} = configuration(one.id, one.proof, now);
+	policy.credentialRef = "owner://YARD_SITE";
+	const yard = {
+		app,
+		campId: source,
+		memberKey: key,
+		topologyDigest: hash(topology),
+		grantsDigest: hash(grants),
+		policy,
+	};
+	let owner = JSON.stringify({ v: 1, tenant, yard });
+	const credentials = {
+		async resolve(ref: string) {
+			if (ref !== "owner://HOBO_CD_RELEASE_CONTROLLER")
+				throw new Error("Unexpected credential");
+			return { token: owner };
+		},
+	};
+	const deps = {
+		hoboHome: home,
+		env: options.env,
+		credentialsFor: () => credentials,
+	};
+	const command = createDeployCommand(deps);
+	const args = ["camp", "enroll"];
+	const run = (...items: string[]) =>
+		command.run(runInput([...args, ...items], { format: "json" }));
+	const preview = async (id: string) => {
+		const result = await run(id);
+		expect(result).toMatchObject({
+			ok: true,
+			data: {
+				state: "preview",
+				reviewDigest: expect.stringMatching(/^sha256:/u),
+			},
+		});
+		expect(JSON.stringify(result)).not.toMatch(
+			/credential|owner:\/\/|YARD_SITE|node_modules/u,
+		);
+		const digest = result.data?.reviewDigest;
+		if (!isJsonString(digest)) throw new Error("Missing digest");
+		return digest;
+	};
+	const path = join(home, "release-yard-enrollment.json");
+	const read = () => readFile(path, "utf8");
+	const controller = () => openProductionController(home, tenant, credentials);
+	for (const flags of [{ simulate: true }, { yard: "untrusted.mjs" }])
+		expect(await command.run(runInput([...args, one.id], flags))).toMatchObject(
+			{ ok: false, status: "usage" },
+		);
+	expect(
+		await createDeployCommand({ ...deps, remoteOwner: true }).run(
+			runInput([...args, one.id]),
+		),
+	).toMatchObject({ ok: false, status: "usage" });
+	expect(await run("restore")).toMatchObject({ ok: false, status: "refused" });
+	const marker = join(home, "executed");
+	await writeFile(
+		topologyPath,
+		`import {writeFileSync} from "node:fs"; writeFileSync(${JSON.stringify(marker)}, "unexpected");\n${topology}`,
+	);
+	expect(await run(one.id)).toMatchObject({ ok: false, status: "refused" });
+	await expect(stat(marker)).rejects.toMatchObject({ code: "ENOENT" });
+	await writeFile(topologyPath, topology);
+	const first = await preview(one.id);
+	await expect(read()).rejects.toMatchObject({ code: "ENOENT" });
+	expect(await controller()).toBeUndefined();
+	owner = JSON.stringify({
+		v: 1,
+		tenant,
+		yard: { ...yard, policy: { ...policy, generation: 1 } },
+	});
+	expect(await run(one.id, first)).toMatchObject({
+		ok: false,
+		status: "refused",
+	});
+	owner = JSON.stringify({ v: 1, tenant, yard });
+	await writeFile(grantPath, `${grants} `);
+	expect(await run(one.id, first)).toMatchObject({
+		ok: false,
+		status: "refused",
+	});
+	await writeFile(grantPath, grants);
+	expect(await run(one.id, first)).toMatchObject({
+		ok: true,
+		data: {
+			state: "installed",
+			assignment: {
+				releaseId: one.id,
+				target: { account: station, project: "shop-link", resourceId: "north" },
+			},
+		},
+	});
+	const enrolled = await read();
+	expect(enrolled).not.toMatch(/owner:\/\/|secret|policy|credential/iu);
+	expect((await stat(path)).mode & 0o777).toBe(0o600);
+	expect((await controller())?.runtime.yardEnrollment?.station).toBe(station);
+	await writeFile(path, enrolled.replace(one.id, two.id));
+	await expect(controller()).rejects.toThrow();
+	await writeFile(path, enrolled);
+	expect(await run(one.id, first)).toMatchObject({
+		ok: false,
+		status: "refused",
+	});
+	expect(await run(one.id)).toMatchObject({
+		ok: true,
+		data: { state: "unchanged" },
+	});
+	expect(await read()).toBe(enrolled);
+	const clear = await preview("restore");
+	expect(await run("restore", clear)).toMatchObject({
+		ok: true,
+		data: { state: "installed", assignment: null },
+	});
+	expect(await controller()).toBeUndefined();
+	expect(await run(one.id, first)).toMatchObject({
+		ok: false,
+		status: "refused",
+	});
+	expect(await run(one.id, await preview(one.id))).toMatchObject({ ok: true });
+	const second = await preview(two.id);
+	await symlink(path, `${path}.next`);
+	expect(await run(two.id, second)).toMatchObject({
+		ok: false,
+		status: "refused",
+	});
+	expect(parseJsonObject(await read())).toMatchObject({
+		current: { releaseId: one.id },
+	});
+	await rm(`${path}.next`);
+	expect(await run(two.id, second)).toMatchObject({
+		ok: true,
+		data: { previousRelease: one.id, assignment: { releaseId: two.id } },
+	});
+	expect(await run("restore", await preview("restore"))).toMatchObject({
+		ok: true,
+		data: { previousRelease: two.id, assignment: { releaseId: one.id } },
+	});
+	expect(await runtime.cd.desired.current(source)).toBeUndefined();
+	expect(await readFile(grantPath, "utf8")).toBe(grants);
+	owner = JSON.stringify({
+		v: 1,
+		tenant,
+		yard: { ...yard, policy: { ...policy, credentialRef: "owner://OTHER" } },
+	});
+	await expect(controller()).rejects.toThrow();
+	owner = JSON.stringify({
+		v: 1,
+		tenant,
+		active: configuration(one.id, one.proof, now),
+	});
+	expect(await run(two.id)).toMatchObject({ ok: false, status: "refused" });
+	expect((await controller())?.runtime.yardEnrollment).toBeUndefined();
+});
+it("ships a reviewed Bindle through mixed Yard products and recovers a verified historical Set", async () => {
+	let clock = Date.UTC(2026, 10, 1);
+	const {
+		home,
+		topology,
+		topologyPath,
+		grants,
+		grantPath,
+		options,
+		runtime: initialRuntime,
+		recorded,
+		one,
+		two,
+		three,
+	} = await retainedYard(() => clock);
+	let runtime = initialRuntime;
+	onTestFinished(() => runtime.close());
 	const show = createDeployCommand({ hoboHome: home, env: options.env });
 	const args = ["camp", "show", source, one.id, key];
 	const inspected = await show.run(runInput(args, { format: "json" }));
@@ -936,4 +1156,4 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 	);
 	expect(stale.writes).toHaveLength(10);
 	expect((await stale.read())?.setId).toBe(restored.setId);
-}, 90000);
+}, 180_000);

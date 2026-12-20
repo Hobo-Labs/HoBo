@@ -1,7 +1,8 @@
-import { parseComparisonRequest } from "./_generated/cue/data_models/parse.js";
+import type { ParsedComparisonRequest } from "./_generated/cue/data_models/parse.js";
 import type {
 	Adjustment,
 	ComparisonRequest,
+	MeterRate,
 	ProviderOffer,
 } from "./_generated/cue/data_models/types.js";
 import {
@@ -14,6 +15,7 @@ import {
 } from "./decimal.js";
 import { accrue, active, amounts, fund } from "./funding.js";
 import { adjust as applyAdjustment } from "./interpreter.js";
+import { parseComparisonRequest } from "./manifest.js";
 import { amount, incrementalRate } from "./rates.js";
 import { convertUnits } from "./settlement.js";
 
@@ -51,14 +53,17 @@ function adjust(
 }
 
 function estimate(
-	request: ComparisonRequest,
+	request: ParsedComparisonRequest,
 	offer: ProviderOffer,
 	usage: Map<string, Decimal>,
 ) {
 	const state = { id: offer.id, currency: offer.currency };
-	const rates = new Map(offer.rates.map((r) => [r.dimension, r]));
-	if (rates.size !== offer.rates.length)
-		throw new RangeError("duplicate rate dimension");
+	const rates = new Map<string, MeterRate>();
+	for (const rate of offer.rates) {
+		if (rates.has(rate.dimension))
+			throw new RangeError("duplicate rate dimension");
+		rates.set(rate.dimension, rate);
+	}
 	let cash = amount(offer.fixed);
 	const assets = new Map<string, Decimal>();
 	const lines = [];

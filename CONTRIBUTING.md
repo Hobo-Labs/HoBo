@@ -116,7 +116,9 @@ Keep each PR small enough to review, test and revert independently. Give it one
 purpose and change at most one pnpm workspace package, including its tests and
 docs. Split unrelated work even within a package. Include shared files such as
 the root lockfile only when required by that change. Send standalone repository
-tooling or documentation changes in a separate PR.
+tooling or documentation changes in a separate PR. A problem you fix under the
+Boy Scout rule in another package gets its own PR too; stack your branch on it
+when your change needs the fix.
 
 A vertical feature spanning packages **requires a PR stack**, even for one
 issue. For example, introduce a compatible contract in `packages/core` against
@@ -131,6 +133,32 @@ Separate commits on one branch still count together. For an upper layer, set
 `HOBO_ARCHITECTURE_BASE=<parent-branch>` when committing and run
 `pnpm agent:check -- --base=<parent-branch>` before review.
 
+A stack lands as one PR: merge each layer into its parent from the top down,
+then queue the bottom PR. CI then checks each folded layer on its own. The
+commits a layer adds, and any change made while merging it beyond git's
+automatic merge, must stay within one package. The pre-commit hook applies the same rule to a fold merge you
+commit locally: it reads the pending `MERGE_HEAD` as a folded layer, so you
+can commit the merge against the bottom PR's base without overriding
+`HOBO_ARCHITECTURE_BASE`. A layer squash-merged into its parent on GitHub
+lands as one commit with a `(#N)` subject; CI checks that commit as its own
+layer too. A layer that already contains its parent is checked by its net
+diff against that parent, so a stack folded into the bottom PR in one merge
+is still checked layer by layer. That holds when the parent is merged up
+into a layer that already holds folded layers above it: each folded layer
+keeps its own check. When you merge `main` into a stack, resolving
+a file that both `main` and the stack changed counts as its own layer.
+Files git cannot merge on its own are checked one package at a time, together
+with any other change the merge makes inside those packages.
+The hook checks an ordinary commit on the bottom PR of a folded stack the same
+way, layer by layer.
+CI checks the PR merged into `main` with the same layers as the PR itself.
+A layer counts only the files the PR still changes against its base, so the
+commits of a parent layer that was squash-merged into `main` stop counting once
+`main` is merged into the stack.
+A commit whose patch is already on the base, such as the bottom layer after
+its PR was squash-merged into `main`, counts toward no layer, so the rest of
+the stack can keep landing on top of it.
+
 ## Pull request expectations
 
 Use offline checks and fixtures to validate drafts. Advance the draft after
@@ -138,20 +166,36 @@ local review and required checks pass, even when live evidence is pending.
 For a changed channel between deployed components, link the qualification
 issue. Record the observation there after an authorized deployment.
 
-For a reviewed stack, mark the child ready while it still targets the parent.
-After the parent merges, check out the clean, published child and run
-`node scripts/dev/advance-stack.mts PARENT CHILD` with the two PR numbers.
-The preview fetches main and verifies the squash and the unchanged child diff.
-Add `--apply` to merge main locally, run promotion, retarget if necessary and
-push the validated commit once. An overlapping edit, stale head or failed
-check requires local review. The command never force-pushes or queues a PR.
-
-Review and validate locally before marking a draft ready. Land stacks bottom
-up through the squash merge queue. After each merge, verify the change on
-`main`, retarget the next PR to `main`, merge the latest `origin/main` into
-its branch and push. Recheck its diff and tests. CI runs on ready PRs targeting
-`main`. Keep them ready and fix failures on the same branch. Queue each PR
-only after required checks and applicable release jobs pass.
+Mark each layer ready once it is reviewed and passes its local checks; a
+stacked layer keeps targeting its parent. PR CI runs once per stack, on its
+ready top layer, and validates the whole stack against `main`; lower layers
+are validated locally. Do not retarget layers to `main`,
+land them one at a time, or merge `main` into every layer: each of those
+reruns CI on work that cannot land yet. `pnpm run stack:land` lands every
+stack as one unit. It asks GitHub to merge the top ready layer with its
+stack (the asynchronous stacked merge): GitHub merges each layer into the one
+below, marks it merged, and queues the `main`-based PR, which runs CI once
+for the whole unit. It previews by default; add `--apply` to land, `--pr=N`
+for one stack and `--max=N` to cap the layers. A draft layer holds itself and
+everything above it. When a layer is not a descendant of the layer below it,
+`stack:land` lands the layers under it first, and that layer becomes the
+bottom of the remaining stack. Any other refusal stops before queueing and
+names the layer to fix. An open PR that belongs to no stack is reported rather
+than skipped: `orphaned` when the branch under it is neither `main` nor an open
+PR's branch (usually the branch of a layer that already merged, which GitHub
+keeps as the base until it is deleted), and `held` when its stack forks or when
+two open PRs have the branch under it. With
+`--pr=N` on such a PR, `stack:land` lands nothing and exits 1. It merges with merge commits only once both the repository settings and
+the `main` ruleset allow them, and squashes otherwise. When only the `main` ruleset
+requires squashing, it merges each layer into the one below with a merge commit
+itself, top down, and then queues the `main`-based PR alone. GitHub refuses its
+merge endpoint for stacked PRs, so `stack:land` builds that merge commit with git,
+signs it off with your git identity, pushes it to the layer below and waits for
+GitHub to mark the layer merged; a layer whose branch moved past its reviewed head
+is refused. The folded layers stay
+merge commits, so `lint:pr-scope` checks each layer as one package; a squash would
+fold the whole stack into one commit that spans every layer's package. Keep ready PRs ready and fix
+failures on the same branch.
 
 Every PR should include:
 

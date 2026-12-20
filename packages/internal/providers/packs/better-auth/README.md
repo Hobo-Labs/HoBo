@@ -56,6 +56,8 @@ the durable replay shape, including `parsed_config` with database profile,
 email/password, social providers, and organizations flags. Protobuf records live
 in `data-models/pack_better_auth.proto`, constrained by `pack_better_auth.cue`
 (`claims_mapping_version` is `better-auth-claims/v[1-9]+`, bindle names allow `_`).
+`parseBetterAuthBundlePortRefs` reads each port field as an own property only, so
+an inherited member never stands in for a missing port.
 
 ## Commands, events, and durability
 
@@ -91,3 +93,8 @@ Pure planning today; the host still owns the CQRS loop that will surround execut
 
 - `pnpm --filter @hobo/packs-better-auth run build`
 - `pnpm --filter @hobo/packs-better-auth run test`
+
+`test/plan-record-cue.test.ts` vets real plan records against
+`pack_better_auth.cue` and the better-auth contract's CUE with the pinned cue
+from `cueBinary()` in `@hobo/repo-root`, and reaches the contract's
+`data-models` through `repoPath`.

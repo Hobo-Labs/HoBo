@@ -17,6 +17,10 @@ import {
 	isJsonObject,
 	isJsonString,
 } from "@hobo/core/json-value";
+import {
+	type ParsedUnitFraction,
+	parseUnitFraction,
+} from "./_generated/cue/data_models/parse.js";
 
 export interface CloudflareBackendHealthObservation {
 	readonly backendId: string;
@@ -417,9 +421,9 @@ function cloudflareLoadBalancer(
 	rule: RoutingRule,
 	poolIds: readonly string[],
 ) {
-	const weights = normalizedWeights(rule);
+	const shares = cloudflarePoolShares(rule);
 	const poolWeights = Object.fromEntries(
-		poolIds.map((poolId, index) => [poolId, weights[index]]),
+		poolIds.map((poolId, index) => [poolId, shares[index]]),
 	);
 	return {
 		name: plan.intent.service,
@@ -492,7 +496,7 @@ async function resolveOrCreatePools(
 							name: sanitizeName(backend.id),
 							address: origin.address,
 							enabled: true,
-							weight: backend.weight ?? 1,
+							weight: SOLE_ORIGIN_SHARE,
 						},
 					],
 					enabled: true,
@@ -569,11 +573,16 @@ function sanitizeName(value: string): string {
 	return value.replace(/[^A-Za-z0-9_-]+/gu, "-").slice(0, 64);
 }
 
-function normalizedWeights(rule: RoutingRule): number[] {
+const SOLE_ORIGIN_SHARE: ParsedUnitFraction = parseUnitFraction(1);
+
+function cloudflarePoolShares(
+	rule: RoutingRule,
+): readonly ParsedUnitFraction[] {
 	const weights = rule.backends.map(({ weight }) => weight ?? 1);
 	const total = weights.reduce((sum, weight) => sum + weight, 0);
-	if (total === 0) return weights.map(() => 1 / weights.length);
-	return weights.map((weight) => weight / total);
+	return weights.map((weight) =>
+		parseUnitFraction(total === 0 ? 1 / weights.length : weight / total),
+	);
 }
 
 function hasEffectiveMatch(rule: RoutingRule): boolean {
@@ -675,7 +684,11 @@ function sameNumberRecord(
 	const expectedKeys = Object.keys(expected);
 	return (
 		Object.keys(observed).length === expectedKeys.length &&
-		expectedKeys.every((key) => observed[key] === expected[key])
+		expectedKeys.every(
+			(key) =>
+				(Object.hasOwn(observed, key) ? observed[key] : undefined) ===
+				expected[key],
+		)
 	);
 }
 

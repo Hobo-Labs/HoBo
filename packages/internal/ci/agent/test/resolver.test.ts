@@ -5,8 +5,8 @@ import {
 	resolveConflicts,
 } from "../src/resolver.js";
 import type { StructuredMerger } from "../src/structured-merge.js";
-import { type PolicyOverrides, testPolicies } from "./fixtures/config.js";
-import { scriptedEngine, takeBoth } from "./fixtures/engine.js";
+import { type PolicyOverrides, testPolicies } from "../src/testing/config.js";
+import { scriptedEngine, takeBoth } from "../src/testing/engine.js";
 
 const region = (ours: string, theirs: string) =>
 	`<<<<<<< ours\n${ours}||||||| base\nold\n=======\n${theirs}>>>>>>> theirs\n`;
@@ -84,6 +84,7 @@ describe("conflict resolver", () => {
 			[file(".github/workflows/ci.yml", conflicted.merged)],
 			{},
 		],
+		["protected-path", [file(".hobo/ci\n.json", conflicted.merged)], {}],
 		[
 			"protected-path",
 			[file("db/migrations/1.sql", conflicted.merged)],

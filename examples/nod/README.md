@@ -182,7 +182,8 @@ reload the conversation separately as described in step 5.
 [llama.cpp](https://github.com/ggml-org/llama.cpp) serves the
 [Qwen3.5-2B Q4_K_M model](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/tree/f6d5376be1edb4d416d56da11e5397a961aca8ae).
 The [model adapter](src/model-api.mts) exposes the configured context size
-to Nod and forwards streaming replies. The [privacy notice](owner.md)
+to Nod and forwards streaming replies. It copies the llama.cpp catalog into
+null-prototype records, so its fields stay data. The [privacy notice](owner.md)
 explains what stays on the host. See Nod’s
 [license](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/LICENSE)
 and [notices](https://github.com/n8n-io/nod/blob/3ff582d06657b438ef8c2ad2f496290e8f0e4fc5/NOTICE)
@@ -290,6 +291,24 @@ and timings thereafter. Record synthetic test results separately from observed
 pilot results.
 
 
+### Ten-owner pilot report
+
+Use `summarizePilot` in `src/pilot.ts` for a consented cohort independent of
+the comprehension study. Assign one slot (1–10) per owner. Keep the screening
+counts by exclusion reason separately. Record elapsed milliseconds from the
+original approval through retries. Use null for unreached stages. Record the
+time from first visit to approval separately. For a reply that required help,
+use `coached` even if the result was useful. Keep names, prompts, responses
+and credentials out of observations.
+
+Stop immediately on cross-owner exposure, unauthorized spending or unresolved
+data loss. Mark the critical incident and record remediation before resuming.
+The report flags a halt even for a partial cohort. Compare each stage only
+with the same manual baseline, reporting its sample count, median and
+nearest-rank p90. Count independent replies within ten minutes against all
+ten slots. Review reopen, estimate comprehension and cleanup individually.
+The synthetic regression cases in `test/pilot.test.ts` exercise the report.
+
 ### Preview a support report
 
 Run `node examples/nod/src/support-report.mts` to preview a report from
@@ -298,3 +317,21 @@ app revision, the observation time, and the status and reason. Review it
 in the terminal. The command sends nothing, saves nothing and does not
 restart the installation. If you choose to share it, copy the report
 alone. Avoid adding terminal output from other commands.
+
+### Can an agent host this edition for free?
+
+For a zero-dollar deployment, keep managed hosting unavailable until the
+provider supports the complete stack, private access for the intended owner,
+and a verified way to stop before any charge. A temporary URL alone does
+not establish that the owner can use or retain this installation.
+
+| Candidate | What the agent can start | Why this edition cannot use it yet |
+| --- | --- | --- |
+| [Railway trial VM](https://railway.com/free-vm) | Anonymous SSH, 60 minutes of build time and a 24-hour claim window | The 2 vCPU, 2 GB machine falls below the local model recommendation. Before claim, the preview is restricted to the creating IP, which may belong to a remote agent. Free operation after transfer is unverified. |
+| [Cloudflare temporary account](https://developers.cloudflare.com/workers/platform/claim-deployments/) | An agent can publish a Worker and give the owner a private claim link | Worker deployment does not supply the dedicated Linux host, container network and persistent volumes used here. |
+| [DigitalOcean and Hetzner](../../docs/reference/live-provider-matrix.md) | HoBo tests the resource resolvers with simulated transports | Neither has a verified anonymous VM allocation and claim path with a zero-dollar guarantee. |
+
+On a homelab server with capacity already available, the local CPU model
+avoids a hosted inference subscription. Electricity and hardware remain the
+owner's responsibility. Keep the installation on loopback. Never forward a
+claim link in public output or automatically convert a trial to paid hosting.

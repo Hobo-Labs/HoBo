@@ -2,6 +2,8 @@
 
 export type D1JournalName = string
 export type D1JournalDigest = string
+export type DnsId = string
+export type UnitFraction = number
 export type WorkerVersionId = string
 export type WorkerVersionDigest = string
 export type WorkerVersionOperation = string
@@ -14,6 +16,14 @@ D1JournalAssignment?: D1JournalAssignment
 D1JournalSeal?: D1JournalSeal
 D1JournalLog?: D1JournalLog
 D1ImmutableJournal?: D1ImmutableJournal
+DnsId?: DnsId
+DnsInventoryRecord?: DnsInventoryRecord
+DnsPagination?: DnsPagination
+DnsInventoryPage?: DnsInventoryPage
+DnsZone?: DnsZone
+DnsZoneLookup?: DnsZoneLookup
+DnsMutationAck?: DnsMutationAck
+UnitFraction?: UnitFraction
 EquivalenceMapping?: EquivalenceMapping
 CapabilityManifestIndex?: CapabilityManifestIndex
 HelloBindleResource?: HelloBindleResource
@@ -73,6 +83,51 @@ fleetId: D1JournalName
 initializationId: D1JournalName
 member: D1JournalMember
 seal?: D1JournalSeal
+}
+export interface DnsInventoryRecord {
+content: string
+id: DnsId
+name: string
+ttl?: number
+type: string
+[k: string]: unknown | undefined
+}
+export interface DnsPagination {
+count: number
+page: number
+per_page: number
+total_count: number
+total_pages: number
+[k: string]: unknown | undefined
+}
+export interface DnsInventoryPage {
+errors?: []
+result: DnsInventoryRecord[]
+result_info?: DnsPagination
+success: true
+[k: string]: unknown | undefined
+}
+export interface DnsZone {
+id: DnsId
+name?: string
+status?: "active"
+[k: string]: unknown | undefined
+}
+export interface DnsZoneLookup {
+errors?: []
+/**
+ * @minItems 1
+ * @maxItems 1
+ */
+result: [DnsZone]
+result_info?: DnsPagination
+success?: true
+[k: string]: unknown | undefined
+}
+export interface DnsMutationAck {
+errors?: []
+success: true
+[k: string]: unknown | undefined
 }
 export interface EquivalenceMapping {
 class: string

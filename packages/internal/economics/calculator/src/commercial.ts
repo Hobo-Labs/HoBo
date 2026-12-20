@@ -1,4 +1,4 @@
-import { parseCommercialRequest } from "./_generated/cue/data_models/parse.js";
+import type { ParsedCommercialRequest } from "./_generated/cue/data_models/parse.js";
 import type {
 	CommercialPlan,
 	CommercialRequest,
@@ -8,6 +8,7 @@ import { minimize } from "./configuration-search.js";
 import { compareDecimal as cmp } from "./decimal.js";
 import { active } from "./funding.js";
 import { journal } from "./journal.js";
+import { parseCommercialRequest } from "./manifest.js";
 import { observations } from "./measurement.js";
 import type { amount } from "./rates.js";
 import { assess, type ScenarioResult, signed, unitLess } from "./risk.js";
@@ -17,7 +18,26 @@ function distinct(keys: string[]) {
 		throw new RangeError("duplicate commercial identifier");
 }
 
-function validate(request: CommercialRequest) {
+declare const admitted: unique symbol;
+type Objective = CommercialRequest["objective"];
+export type AdmittedCommercialRequest = ParsedCommercialRequest & {
+	readonly [admitted]: true;
+} & (
+		| Required<Pick<CommercialRequest, "budget">>
+		| {
+				budget?: never;
+				breachBps?: never;
+				objective: Exclude<Objective, "breach">;
+		  }
+	) &
+	(
+		| ({ objective: "unit" } & Required<Pick<CommercialRequest, "outcome">>)
+		| { objective: Exclude<Objective, "unit"> }
+	);
+
+function validate(
+	request: ParsedCommercialRequest,
+): asserts request is AdmittedCommercialRequest {
 	distinct(request.scenarios.map((s) => s.id));
 	distinct(request.plans.map((s) => s.id));
 	distinct((request.measurements ?? []).map((m) => m.id));
@@ -41,17 +61,25 @@ function validate(request: CommercialRequest) {
 	if (request.objective === "unit" && !request.outcome)
 		throw new RangeError("unit objective requires an outcome measure");
 	for (const plan of request.plans) {
-		const rules = plan.decisions.flatMap((group) => group.rules);
-		distinct(rules.map((rule) => rule.id));
+		const seen = new Set<string>();
+		for (const group of plan.decisions) {
+			for (const rule of group.rules) {
+				if (seen.has(rule.id))
+					throw new RangeError("duplicate commercial identifier");
+				seen.add(rule.id);
+			}
+		}
 		distinct((plan.tariffs ?? []).map((t) => t.dimension));
-		for (const rule of rules) {
-			active(rule, 0);
-			if (
-				(rule.cycleSeconds === undefined) !==
-					(rule.activeSeconds === undefined) ||
-				(rule.activeSeconds ?? 0) > (rule.cycleSeconds ?? 0)
-			)
-				throw new RangeError("invalid repeating window");
+		for (const group of plan.decisions) {
+			for (const rule of group.rules) {
+				active(rule, 0);
+				if (
+					(rule.cycleSeconds === undefined) !==
+						(rule.activeSeconds === undefined) ||
+					(rule.activeSeconds ?? 0) > (rule.cycleSeconds ?? 0)
+				)
+					throw new RangeError("invalid repeating window");
+			}
 		}
 	}
 }
@@ -85,7 +113,7 @@ function execute(
 	return true;
 }
 
-function independent(plan: CommercialPlan, request: CommercialRequest) {
+function independent(plan: CommercialPlan, request: AdmittedCommercialRequest) {
 	if (
 		request.scenarios.length !== 1 ||
 		request.outcome ||
@@ -128,20 +156,31 @@ function independent(plan: CommercialPlan, request: CommercialRequest) {
 }
 
 function prefixes(paths: ReturnType<typeof observations>[]) {
-	const nodes = new Map<string, number>();
+	const signals = new Map<string | null, Map<number, number>>();
+	let nodeCount = 0;
 	return paths.map((frames) => {
 		let parent = 0;
 		return frames.map((frame) => {
-			const edge = JSON.stringify([parent, frame.signal]);
-			parent = nodes.get(edge) ?? nodes.size + 1;
-			nodes.set(edge, parent);
+			let parents = signals.get(frame.signal);
+			if (!parents) {
+				parents = new Map();
+				signals.set(frame.signal, parents);
+			}
+			const existing = parents.get(parent);
+			if (existing === undefined) {
+				nodeCount = nodeCount + 1;
+				parents.set(parent, nodeCount);
+				parent = nodeCount;
+			} else {
+				parent = existing;
+			}
 			return { ...frame, prefix: parent };
 		});
 	});
 }
 
 function simulate(
-	request: CommercialRequest,
+	request: AdmittedCommercialRequest,
 	plan: CommercialPlan,
 	paths: ReturnType<typeof prefixes>,
 	choose: (count: number) => number,
@@ -178,9 +217,11 @@ function simulate(
 						}
 						return best;
 					}
-					if (optional) available.unshift(-1);
-					if (!available.length) return -2;
-					const selected = available[choose(available.length)] ?? -2;
+					const offset = optional ? 1 : 0;
+					const width = available.length + offset;
+					if (!width) return -2;
+					const position = choose(width) - offset;
+					const selected = position < 0 ? -1 : (available[position] ?? -2);
 					decisions.set(key, selected);
 					return selected;
 				};

@@ -26,6 +26,7 @@ import type { Readable } from "node:stream";
 import { finished } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { createGunzip, createZstdDecompress } from "node:zlib";
+import { resolveInside } from "../../packages/internal/core/kernel/src/contained-path.ts";
 
 import {
 	isArray,
@@ -526,14 +527,19 @@ function applyWhiteout(payload: string, relative: string): boolean {
 	if (base !== ".wh..wh..opq" && !base.startsWith(".wh.")) return false;
 	rejectSymlinkedAncestor(payload, relative);
 	if (base === ".wh..wh..opq") {
-		const target = dir ? join(payload, dir) : payload;
+		const target = dir ? resolveInside(payload, dir) : payload;
 		mkdirSync(target, { recursive: true });
 		for (const name of readdirSync(target)) {
 			rmSync(join(target, name), { recursive: true, force: true });
 		}
 		return true;
 	}
-	removePath(join(payload, dir, base.slice(".wh.".length)));
+	const hidden = base.slice(".wh.".length);
+	const parent = dir ? resolveInside(payload, dir) : resolve(payload);
+	const target = resolveInside(payload, dir ? `${dir}/${hidden}` : hidden);
+	if (target === parent)
+		throw new Error(`deps layer whiteout names its own directory: ${relative}`);
+	removePath(target);
 	return true;
 }
 
@@ -628,8 +634,11 @@ export async function extractDepsTar(
 		for (const link of hardlinks) {
 			rejectSymlinkedAncestor(payloadDir, link.relative);
 			rejectSymlinkedAncestor(payloadDir, link.target);
-			const target = join(payloadDir, link.target);
-			const dest = join(payloadDir, link.relative);
+			const target = resolveInside(payloadDir, link.target);
+			const dest = resolveInside(payloadDir, link.relative, {
+				kind: "hardlink",
+				target: link.target,
+			});
 			removePath(dest);
 			mkdirSync(dirname(dest), { recursive: true });
 			linkSync(target, dest);
@@ -675,7 +684,14 @@ export async function extractDepsTar(
 			member = { kind: "skip", relative: "", link: "", mode };
 			return;
 		}
-		const dest = relative === "" ? payloadDir : join(payloadDir, relative);
+		const dest =
+			relative === ""
+				? payloadDir
+				: resolveInside(
+						payloadDir,
+						relative,
+						flag === "2" ? { kind: "symlink", target: link } : undefined,
+					);
 		if (flag === "5" || relative === "") {
 			rejectSymlinkedAncestor(payloadDir, relative);
 			mkdirSync(dest, { recursive: true });
@@ -854,7 +870,7 @@ function readDescriptors(
 	document: JsonObject,
 	key: "manifests" | "layers",
 ): Descriptor[] {
-	const list = document[key];
+	const list = Object.hasOwn(document, key) ? document[key] : undefined;
 	if (!isArray(list)) return [];
 	const descriptors: Descriptor[] = [];
 	for (const entry of list) {
@@ -1704,14 +1720,14 @@ function defaultDocker(
 	const pullLockPath = join(tmpdir(), "hobo-ci-deps-docker-pull.lock");
 	return {
 		localImage(ref: string): boolean {
-			const result = spawnSync("docker", ["image", "inspect", ref], {
+			const result = spawnSync("docker", ["image", "inspect", "--", ref], {
 				stdio: "ignore",
 				timeout: 30_000,
 			});
 			return result.status === 0;
 		},
 		remoteManifest(ref: string): ManifestProbe {
-			const result = spawnSync("docker", ["manifest", "inspect", ref], {
+			const result = spawnSync("docker", ["manifest", "inspect", "--", ref], {
 				encoding: "utf8",
 				timeout: Math.min(60_000, remaining()),
 				maxBuffer: 4 * 1024 * 1024,
@@ -1732,7 +1748,7 @@ function defaultDocker(
 		login(actor: string, token: string): void {
 			const result = spawnSync(
 				"docker",
-				["login", "ghcr.io", "-u", actor, "--password-stdin"],
+				["login", "ghcr.io", `--username=${actor}`, "--password-stdin"],
 				{
 					input: token,
 					encoding: "utf8",
@@ -1757,13 +1773,13 @@ function defaultDocker(
 			if (!flock.error && flock.status === 0 && flock.stdout.trim()) {
 				result = spawnSync(
 					"flock",
-					["-w", String(waitSec), pullLockPath, "docker", "pull", ref],
+					[`--wait=${waitSec}`, pullLockPath, "docker", "pull", "--", ref],
 					{ stdio: "inherit", timeout: remaining() },
 				);
 			} else {
 				const release = acquireDockerPullLockSync(pullLockPath, deadline);
 				try {
-					result = spawnSync("docker", ["pull", ref], {
+					result = spawnSync("docker", ["pull", "--", ref], {
 						stdio: "inherit",
 						timeout: remaining(),
 					});
@@ -1780,11 +1796,15 @@ function defaultDocker(
 		},
 		copyPayload(ref: string, directory: string): void {
 			const name = `hobo-deps-extract-${process.pid}`;
-			const created = spawnSync("docker", ["create", "--name", name, ref], {
-				encoding: "utf8",
-				timeout: 60_000,
-				maxBuffer: 1024 * 1024,
-			});
+			const created = spawnSync(
+				"docker",
+				["create", `--name=${name}`, "--", ref],
+				{
+					encoding: "utf8",
+					timeout: 60_000,
+					maxBuffer: 1024 * 1024,
+				},
+			);
 			if (created.status !== 0) {
 				throw new Error(
 					`docker create failed: ${oneLine(created.stderr ?? "unknown")}`,
@@ -1795,7 +1815,7 @@ function defaultDocker(
 				mkdirSync(directory, { recursive: true });
 				const copied = spawnSync(
 					"docker",
-					["cp", `${name}:/opt/hobo-deps/.`, directory],
+					["cp", "--", `${name}:/opt/hobo-deps/.`, directory],
 					{ stdio: "inherit", timeout: remaining() },
 				);
 				if (copied.status !== 0) {

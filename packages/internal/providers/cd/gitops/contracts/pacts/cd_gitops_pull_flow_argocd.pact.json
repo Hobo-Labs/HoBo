@@ -1,0 +1,728 @@
+{
+	"consumer": {
+		"name": "HoboCdGitopsPullFlow"
+	},
+	"provider": {
+		"name": "ArgoCdApplicationsApi"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"provenance": "Hand-authored consumer expectations of the Argo CD and Flux pull-flow adapters (src/flow-adapter.ts) driving a pull-request promotion, a direct commit, convergence and rollback, shaped after the Argo CD API documentation (https://argo-cd.readthedocs.io/en/stable/developer-guide/api-docs/, swagger https://github.com/argoproj/argo-cd/blob/master/assets/swagger.json: ApplicationService_Get returns v1alpha1Application, ApplicationService_List returns v1alpha1ApplicationList, ApplicationService_Sync takes applicationApplicationSyncRequest and returns v1alpha1Application with the requested sync operation). Not provider-verified and not captured traffic. Commit, tree and pull request identifiers are synthetic. test/support/pull-flow-world.ts serves this pact through pactBackedTransport."
+	},
+	"interactions": [
+		{
+			"description": "direct PR flow: list the checkout prod applications by selector: checkout-prod-us OutOfSync and Progressing at sha-init-0",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/applications",
+				"query": "selector=app.kubernetes.io%2Fpart-of%3Dcheckout%2Cenv%3Dprod&appNamespace=argocd",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer engine-tok-test"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"items": [
+						{
+							"metadata": {
+								"name": "checkout-prod-us",
+								"namespace": "argocd"
+							},
+							"status": {
+								"sync": {
+									"status": "OutOfSync",
+									"revision": "sha-init-0"
+								},
+								"health": {
+									"status": "Progressing"
+								},
+								"resources": [
+									{
+										"kind": "Deployment",
+										"namespace": "checkout",
+										"name": "checkout-prod-us",
+										"status": "OutOfSync"
+									}
+								]
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "direct PR flow: list the checkout prod applications by selector: checkout-prod-us Synced and Healthy at sha-init-0",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/applications",
+				"query": "selector=app.kubernetes.io%2Fpart-of%3Dcheckout%2Cenv%3Dprod&appNamespace=argocd",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer engine-tok-test"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"items": [
+						{
+							"metadata": {
+								"name": "checkout-prod-us",
+								"namespace": "argocd"
+							},
+							"status": {
+								"sync": {
+									"status": "Synced",
+									"revision": "sha-init-0"
+								},
+								"health": {
+									"status": "Healthy"
+								},
+								"resources": [
+									{
+										"kind": "Deployment",
+										"namespace": "checkout",
+										"name": "checkout-prod-us",
+										"status": "Synced"
+									}
+								]
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "direct PR flow: sync checkout-prod-us to sha-merge-2",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "POST",
+				"path": "/api/v1/applications/checkout-prod-us/sync",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer engine-tok-test",
+					"content-type": "application/json"
+				},
+				"body": {
+					"revision": "sha-merge-2",
+					"prune": true,
+					"dryRun": false,
+					"appNamespace": "argocd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"metadata": {
+						"name": "checkout-prod-us",
+						"namespace": "argocd"
+					},
+					"operation": {
+						"sync": {
+							"revision": "sha-merge-2",
+							"prune": true
+						}
+					},
+					"status": {
+						"sync": {
+							"status": "Synced",
+							"revision": "sha-init-0"
+						},
+						"health": {
+							"status": "Healthy"
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "direct PR flow: list the checkout prod applications by selector: checkout-prod-us Synced and Healthy at sha-merge-2",
+			"providerState": "direct PR flow",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/applications",
+				"query": "selector=app.kubernetes.io%2Fpart-of%3Dcheckout%2Cenv%3Dprod&appNamespace=argocd",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer engine-tok-test"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"items": [
+						{
+							"metadata": {
+								"name": "checkout-prod-us",
+								"namespace": "argocd"
+							},
+							"status": {
+								"sync": {
+									"status": "Synced",
+									"revision": "sha-merge-2"
+								},
+								"health": {
+									"status": "Healthy"
+								},
+								"resources": [
+									{
+										"kind": "Deployment",
+										"namespace": "checkout",
+										"name": "checkout-prod-us",
+										"status": "Synced"
+									}
+								]
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "CdRelease promotion: observe hobo-camp-dev Synced and Healthy at sha-init-0",
+			"providerState": "CdRelease promotion",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/applications/hobo-camp-dev",
+				"query": "appNamespace=argocd",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer engine-tok-test"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"metadata": {
+						"name": "hobo-camp-dev",
+						"namespace": "argocd"
+					},
+					"status": {
+						"sync": {
+							"status": "Synced",
+							"revision": "sha-init-0"
+						},
+						"health": {
+							"status": "Healthy"
+						},
+						"resources": [
+							{
+								"kind": "Deployment",
+								"namespace": "checkout",
+								"name": "hobo-camp-dev",
+								"status": "Synced"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "CdRelease promotion: sync hobo-camp-dev to sha-commit-1",
+			"providerState": "CdRelease promotion",
+			"request": {
+				"method": "POST",
+				"path": "/api/v1/applications/hobo-camp-dev/sync",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer engine-tok-test",
+					"content-type": "application/json"
+				},
+				"body": {
+					"revision": "sha-commit-1",
+					"prune": true,
+					"dryRun": false,
+					"appNamespace": "argocd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"metadata": {
+						"name": "hobo-camp-dev",
+						"namespace": "argocd"
+					},
+					"operation": {
+						"sync": {
+							"revision": "sha-commit-1",
+							"prune": true
+						}
+					},
+					"status": {
+						"sync": {
+							"status": "Synced",
+							"revision": "sha-init-0"
+						},
+						"health": {
+							"status": "Healthy"
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "CdRelease promotion: observe hobo-camp-dev Synced and Healthy at sha-commit-1",
+			"providerState": "CdRelease promotion",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/applications/hobo-camp-dev",
+				"query": "appNamespace=argocd",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer engine-tok-test"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"metadata": {
+						"name": "hobo-camp-dev",
+						"namespace": "argocd"
+					},
+					"status": {
+						"sync": {
+							"status": "Synced",
+							"revision": "sha-commit-1"
+						},
+						"health": {
+							"status": "Healthy"
+						},
+						"resources": [
+							{
+								"kind": "Deployment",
+								"namespace": "checkout",
+								"name": "hobo-camp-dev",
+								"status": "Synced"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "CdRelease promotion: list the checkout prod applications by selector: checkout-prod-us Synced and Healthy at sha-init-0",
+			"providerState": "CdRelease promotion",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/applications",
+				"query": "selector=app.kubernetes.io%2Fpart-of%3Dcheckout%2Cenv%3Dprod&appNamespace=argocd",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer engine-tok-test"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"items": [
+						{
+							"metadata": {
+								"name": "checkout-prod-us",
+								"namespace": "argocd"
+							},
+							"status": {
+								"sync": {
+									"status": "Synced",
+									"revision": "sha-init-0"
+								},
+								"health": {
+									"status": "Healthy"
+								},
+								"resources": [
+									{
+										"kind": "Deployment",
+										"namespace": "checkout",
+										"name": "checkout-prod-us",
+										"status": "Synced"
+									}
+								]
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "CdRelease promotion: sync checkout-prod-us to sha-merge-3",
+			"providerState": "CdRelease promotion",
+			"request": {
+				"method": "POST",
+				"path": "/api/v1/applications/checkout-prod-us/sync",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer engine-tok-test",
+					"content-type": "application/json"
+				},
+				"body": {
+					"revision": "sha-merge-3",
+					"prune": true,
+					"dryRun": false,
+					"appNamespace": "argocd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"metadata": {
+						"name": "checkout-prod-us",
+						"namespace": "argocd"
+					},
+					"operation": {
+						"sync": {
+							"revision": "sha-merge-3",
+							"prune": true
+						}
+					},
+					"status": {
+						"sync": {
+							"status": "Synced",
+							"revision": "sha-init-0"
+						},
+						"health": {
+							"status": "Healthy"
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "CdRelease promotion: list the checkout prod applications by selector: checkout-prod-us Synced and Healthy at sha-merge-3",
+			"providerState": "CdRelease promotion",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/applications",
+				"query": "selector=app.kubernetes.io%2Fpart-of%3Dcheckout%2Cenv%3Dprod&appNamespace=argocd",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer engine-tok-test"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"items": [
+						{
+							"metadata": {
+								"name": "checkout-prod-us",
+								"namespace": "argocd"
+							},
+							"status": {
+								"sync": {
+									"status": "Synced",
+									"revision": "sha-merge-3"
+								},
+								"health": {
+									"status": "Healthy"
+								},
+								"resources": [
+									{
+										"kind": "Deployment",
+										"namespace": "checkout",
+										"name": "checkout-prod-us",
+										"status": "Synced"
+									}
+								]
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: observe checkout-prod-us Synced and Healthy at sha-init-0",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/applications/checkout-prod-us",
+				"query": "appNamespace=argocd",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer engine-tok-test"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"metadata": {
+						"name": "checkout-prod-us",
+						"namespace": "argocd"
+					},
+					"status": {
+						"sync": {
+							"status": "Synced",
+							"revision": "sha-init-0"
+						},
+						"health": {
+							"status": "Healthy"
+						},
+						"resources": [
+							{
+								"kind": "Deployment",
+								"namespace": "checkout",
+								"name": "checkout-prod-us",
+								"status": "Synced"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: sync checkout-prod-us to sha-commit-2",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "POST",
+				"path": "/api/v1/applications/checkout-prod-us/sync",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer engine-tok-test",
+					"content-type": "application/json"
+				},
+				"body": {
+					"revision": "sha-commit-2",
+					"prune": true,
+					"dryRun": false,
+					"appNamespace": "argocd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"metadata": {
+						"name": "checkout-prod-us",
+						"namespace": "argocd"
+					},
+					"operation": {
+						"sync": {
+							"revision": "sha-commit-2",
+							"prune": true
+						}
+					},
+					"status": {
+						"sync": {
+							"status": "Synced",
+							"revision": "sha-init-0"
+						},
+						"health": {
+							"status": "Healthy"
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: observe checkout-prod-us Synced and Healthy at sha-commit-2",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/applications/checkout-prod-us",
+				"query": "appNamespace=argocd",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer engine-tok-test"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"metadata": {
+						"name": "checkout-prod-us",
+						"namespace": "argocd"
+					},
+					"status": {
+						"sync": {
+							"status": "Synced",
+							"revision": "sha-commit-2"
+						},
+						"health": {
+							"status": "Healthy"
+						},
+						"resources": [
+							{
+								"kind": "Deployment",
+								"namespace": "checkout",
+								"name": "checkout-prod-us",
+								"status": "Synced"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: observe checkout-prod-us Synced and Degraded at sha-init-0",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/applications/checkout-prod-us",
+				"query": "appNamespace=argocd",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer engine-tok-test"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"metadata": {
+						"name": "checkout-prod-us",
+						"namespace": "argocd"
+					},
+					"status": {
+						"sync": {
+							"status": "Synced",
+							"revision": "sha-init-0"
+						},
+						"health": {
+							"status": "Degraded"
+						},
+						"resources": [
+							{
+								"kind": "Deployment",
+								"namespace": "checkout",
+								"name": "checkout-prod-us",
+								"status": "Synced"
+							}
+						]
+					}
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: sync checkout-prod-us to sha-commit-3",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "POST",
+				"path": "/api/v1/applications/checkout-prod-us/sync",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer engine-tok-test",
+					"content-type": "application/json"
+				},
+				"body": {
+					"revision": "sha-commit-3",
+					"prune": true,
+					"dryRun": false,
+					"appNamespace": "argocd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"metadata": {
+						"name": "checkout-prod-us",
+						"namespace": "argocd"
+					},
+					"operation": {
+						"sync": {
+							"revision": "sha-commit-3",
+							"prune": true
+						}
+					},
+					"status": {
+						"sync": {
+							"status": "Synced",
+							"revision": "sha-init-0"
+						},
+						"health": {
+							"status": "Degraded"
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "closed PR and degraded rollback: observe checkout-prod-us Synced and Degraded at sha-commit-3",
+			"providerState": "closed PR and degraded rollback",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/applications/checkout-prod-us",
+				"query": "appNamespace=argocd",
+				"headers": {
+					"accept": "application/json",
+					"authorization": "Bearer engine-tok-test"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"metadata": {
+						"name": "checkout-prod-us",
+						"namespace": "argocd"
+					},
+					"status": {
+						"sync": {
+							"status": "Synced",
+							"revision": "sha-commit-3"
+						},
+						"health": {
+							"status": "Degraded"
+						},
+						"resources": [
+							{
+								"kind": "Deployment",
+								"namespace": "checkout",
+								"name": "checkout-prod-us",
+								"status": "Synced"
+							}
+						]
+					}
+				}
+			}
+		}
+	]
+}

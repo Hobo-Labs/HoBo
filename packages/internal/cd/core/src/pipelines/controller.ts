@@ -1,4 +1,5 @@
 import { clone, create, type JsonValue } from "@bufbuild/protobuf";
+import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	AutoPromotion,
 	DepartureAction,
@@ -165,7 +166,7 @@ export function fanoutWithDefaults(node: PipelineNodeRecord): FanoutRecord {
 		out.progressDeadlineMs = BigInt(CD_DEFAULTS.fanoutProgressDeadlineMs);
 	if (out.maxFailures === 0 && out.maxFailuresPercent === 0)
 		out.maxFailuresPercent = CD_DEFAULTS.fanoutMaxFailuresPercent;
-	out.rollbackOnHalt = out.rollbackOnHalt || CD_DEFAULTS.fanoutRollbackOnHalt;
+	out.rollbackOnHalt ??= CD_DEFAULTS.fanoutRollbackOnHalt;
 	return out;
 }
 
@@ -585,7 +586,13 @@ export function createPipelineController(
 		placed: ReadonlyMap<string, PlacedView>,
 		nowMs: number,
 	): Candidate[] {
-		const nodes = new Map(pipeline.nodes.map((n) => [n.name, n]));
+		const collected = collectUnique(
+			pipeline.nodes,
+			(n) => n.name,
+			() => false,
+		);
+		if (collected.kind === "conflict") throw collected.error;
+		const nodes = collected.entries;
 		const out: Candidate[] = [];
 		for (const fact of facts) {
 			const availability = freightAvailability({
@@ -983,7 +990,13 @@ export function createPipelineController(
 		if (!slot) return undefined;
 		const history = promotedFreightByNode.get(key);
 		if (!history) return undefined;
-		const byId = new Map(facts.map((fact) => [fact.freight.freightId, fact]));
+		const collected = collectUnique(
+			facts,
+			(fact) => fact.freight.freightId,
+			() => false,
+		);
+		if (collected.kind === "conflict") throw collected.error;
+		const byId = collected.entries;
 		for (const freightId of [...history.keys()].reverse()) {
 			const fact = byId.get(freightId);
 			if (!fact) return undefined;

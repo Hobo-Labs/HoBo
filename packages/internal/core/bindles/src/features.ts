@@ -80,11 +80,13 @@ export type RolloutDeclaration = Readonly<{
 export function features(
 	defs: Readonly<Record<string, FeatureFlagSpec>>,
 ): FeaturesDeclaration {
-	const featuresMap: Record<string, FeatureFlagSpec> = {};
+	const featureEntries: [string, FeatureFlagSpec][] = [];
 	for (const [key, spec] of Object.entries(defs)) {
 		if (!key) throw new TypeError("feature key required");
-		featuresMap[key] = Object.freeze(parseFeatureSpec(spec));
+		featureEntries.push([key, Object.freeze(parseFeatureSpec(spec))]);
 	}
+	const featuresMap: Record<string, FeatureFlagSpec> =
+		Object.fromEntries(featureEntries);
 	const body = {
 		schemaVersion: BINDLE_FEATURES_SCHEMA,
 		features: featuresMap,
@@ -251,6 +253,8 @@ function stableStringify(value: JsonValue): string {
 		return `[${value.map(stableStringify).join(",")}]`;
 	}
 	const obj = value as JsonObject;
-	const keys = Object.keys(obj).sort();
-	return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k] ?? null)}`).join(",")}}`;
+	const entries = Object.entries(obj).sort(([left], [right]) =>
+		left < right ? -1 : 1,
+	);
+	return `{${entries.map(([k, entry]) => `${JSON.stringify(k)}:${stableStringify(entry ?? null)}`).join(",")}}`;
 }

@@ -1,6 +1,13 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import * as Schema from "effect/Schema";
 import ts from "typescript";
+import {
+	CloudBackendTarget,
+	CloudProviderKind,
+} from "../dist/domain/stations/ids.js";
+import * as View from "../dist/domain/stations/model.js";
+import * as Station from "../dist/domain/stations/TrafficRoute.aggregate.js";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
 const { match, capture } = matcher();
@@ -60,6 +67,8 @@ const emit = translator(
 			"command.incumbent.backendId": "registrationId",
 			"before.challenger.backendId": "challengerId",
 			"after.incumbent.backendId": "activeId",
+			"command.to.backendId": "proposalId",
+			"after.challenger.backendId": "pendingId",
 		}),
 	),
 );
@@ -73,13 +82,18 @@ const check = (input: string) =>
 		input,
 		encoding: "utf8",
 	}).trim();
-strictEqual(check(script), "sat\nsat\nsat\nsat\nsat\nunsat");
+strictEqual(check(script), `${"sat\n".repeat(7)}unsat`);
 for (const [lhs, rhs] of [
 	["registration", "active"],
 	["challenger", "active"],
 	["incumbent", "active"],
 	["pending", "proposal"],
 	["pending", "challenger"],
+	["registrationId", "activeId"],
+	["challengerId", "activeId"],
+	["priorId", "activeId"],
+	["pendingId", "proposalId"],
+	["pendingId", "challengerId"],
 ]) {
 	const expression = `(= ${lhs} ${rhs})`;
 	strictEqual(
@@ -88,3 +102,61 @@ for (const [lhs, rhs] of [
 		expression,
 	);
 }
+
+strictEqual(CloudBackendTarget.fields.provider, CloudProviderKind);
+const optional =
+	Station.ProposeBudgetMigration.fields.expectedIncumbent.schema.members;
+strictEqual(optional.length, 2);
+strictEqual(optional[1], Schema.Undefined);
+const targets = [
+	Station.RegisterTrafficIncumbent.fields.incumbent,
+	Station.ProposeBudgetMigration.fields.to,
+	optional[0],
+	Station.TrafficIncumbentRegistered.fields.incumbent,
+	Station.BudgetMigrationProposed.fields.from,
+	Station.BudgetMigrationProposed.fields.to,
+	Station.CutoverRampAdvanced.fields.to,
+	Station.CutoverCompleted.fields.incumbent,
+	Station.CutoverRolledBack.fields.restored,
+	Station.CutoverReconciliationResolved.fields.incumbent,
+	...[
+		Station.SteadyRouteState,
+		Station.TtlLoweringRouteState,
+		Station.RampingRouteState,
+		Station.RolledBackRouteState,
+		Station.ReconciliationRequiredRouteState,
+		View.SteadyRouteView,
+		View.TtlLoweringRouteView,
+		View.RampingRouteView,
+		View.RolledBackRouteView,
+		View.ReconciliationRequiredRouteView,
+	].map((t) => t.fields.incumbent),
+	...[
+		Station.TtlLoweringRouteState,
+		Station.RampingRouteState,
+		View.TtlLoweringRouteView,
+		View.RampingRouteView,
+	].map((t) => t.fields.challenger),
+];
+for (const field of targets) strictEqual(field, CloudBackendTarget);
+const contract = parse(
+	"export const CloudProviderKind = Schema.NonEmptyString.check(Schema.isTrimmed());",
+).statements[0];
+ok(contract);
+const definition = parse(
+	read("../dist/domain/stations/ids.js"),
+).statements.filter(
+	(n) =>
+		ts.isVariableStatement(n) &&
+		n.declarationList.declarations.some(
+			(d) => d.name.getText() === "CloudProviderKind",
+		),
+);
+strictEqual(definition.length, 1);
+const provider = definition[0];
+ok(provider);
+matcher().match(contract, provider);
+console.log(
+	targets.length,
+	"station fields use the same nonempty trimmed provider refinement checked by origin induction",
+);

@@ -1,7 +1,10 @@
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import { parseComparisonRequest } from "@hobo/economics-calculator";
+import { compile } from "../dist/compile.js";
 import { type Network, parseNetwork, route, simulate } from "../dist/index.js";
+import { project } from "../dist/solver.js";
 import { verify } from "./certify.mts";
 import { micros, verifyPrices } from "./quote.mts";
 
@@ -233,6 +236,72 @@ if (paths[0] === "--trace") {
 			{ ...input, limit: 1, budgetMicros: "0" },
 			{ ...input, now: 1000 },
 		);
+		const denied = { ...input, budgetMicros: "0" };
+		const refused = route(denied);
+		ok(
+			refused.status === "infeasible" ||
+				(refused.status === "unknown" && !("stale" in refused)),
+		);
+		ok(Array.isArray(refused.rejected) && refused.rejected.length > 1);
+		const reversed = refused.rejected.slice().reverse();
+		throws(() => verify(denied, { ...refused, rejected: [] }), {
+			name: "AssertionError",
+		});
+		throws(
+			() =>
+				verify(denied, {
+					...refused,
+					rejected: reversed,
+				}),
+			{ name: "AssertionError" },
+		);
+		const tied: Network = {
+			...input,
+			demands: [
+				{
+					...base,
+					paths: [...base.paths, { ...base.paths[0], id: "duplicate" }],
+				},
+			],
+		};
+		const repeated = route(tied);
+		ok(repeated.status === "optimal");
+		verify(tied, repeated);
+		const alternate = [
+			{ slot: "0", digit: base.paths.length },
+			...repeated.plan.choices.filter((x) => x.slot !== "0"),
+		];
+		const later = project(compile(tied), alternate);
+		ok(repeated.plan.choices.every((x) => x.slot !== "0"));
+		for (const key of [
+			"expectedMicros",
+			"worstLatencyMs",
+			"unavailableBps",
+		] as const)
+			deepStrictEqual(later[key], repeated.plan[key]);
+		throws(
+			() => verify(tied, { ...repeated, plan: later, frontier: [later] }),
+			{ name: "AssertionError" },
+		);
+		const reordered = result.plan.choices.map(({ slot, digit }) => ({
+			digit,
+			slot,
+		}));
+		verify(input, { ...result, plan: { ...result.plan, choices: reordered } });
+		const padded = structuredClone(result);
+		padded.plan.expectedMicros = `0${padded.plan.expectedMicros}`;
+		const matching = padded.frontier.find((f) =>
+			isDeepStrictEqual(f.choices, padded.plan.choices),
+		);
+		ok(matching);
+		matching.expectedMicros = padded.plan.expectedMicros;
+		throws(() => verify(input, padded), { name: "AssertionError" });
+		throws(() => verify(input, Object.assign({}, result, { rejected: [] })), {
+			name: "AssertionError",
+		});
+		throws(() => verify(denied, Object.assign({}, refused, { frontier: [] })), {
+			name: "AssertionError",
+		});
 		const damaged = structuredClone(result);
 		damaged.frontier[0]?.scenarios[0]?.routes.splice(0);
 		throws(() => verify(input, damaged), { name: "AssertionError" });

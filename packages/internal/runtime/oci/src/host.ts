@@ -12,7 +12,11 @@ import {
 	KubectlUnavailableError,
 	type KubernetesClient,
 } from "./kubernetes-client.js";
-import { deploymentManifests, packWasmAsOci } from "./oci-pack.js";
+import {
+	deploymentManifests,
+	packWasmAsOci,
+	sanitizeK8sName,
+} from "./oci-pack.js";
 
 export interface OciContainerDependency {
 	readonly resourceName: string;
@@ -28,12 +32,44 @@ export interface OciRuntimeHostOptions {
 	readonly containerDependencies?: readonly OciContainerDependency[];
 }
 
-function sanitizeK8sName(name: string): string {
-	const cleaned = name
-		.toLowerCase()
-		.replace(/[^a-z0-9-]/g, "-")
-		.replace(/^-+|-+$/g, "");
-	return cleaned.length > 0 ? cleaned.slice(0, 63) : "component";
+function proxyHandler(k8s: KubernetesClient, service: string): FetchHandler {
+	return async (request) => {
+		const url = new URL(request.url);
+		const carriesBody = request.method !== "GET" && request.method !== "HEAD";
+		const proxied = await k8s.httpProxy({
+			service,
+			method: request.method,
+			path: `${url.pathname}${url.search}`,
+			// oxlint-disable-next-line anti-slop-hobo/no-unstripped-header-forward
+			headers: Object.fromEntries(request.headers.entries()),
+			...(carriesBody ? { body: await request.text() } : undefined),
+		});
+		if (proxied.json !== undefined) {
+			return Response.json(proxied.json, {
+				status: proxied.status,
+				headers: proxied.headers,
+			});
+		}
+		return new Response(proxied.text ?? "", {
+			status: proxied.status,
+			headers: proxied.headers,
+		});
+	};
+}
+
+function claimK8sName(
+	claimed: Map<string, string>,
+	resourceName: string,
+): string {
+	const name = sanitizeK8sName(resourceName);
+	const owner = claimed.get(name);
+	if (owner !== undefined) {
+		throw new Error(
+			`runtime-oci: resources '${owner}' and '${resourceName}' both map to Kubernetes name '${name}'; give each resource a distinct name`,
+		);
+	}
+	claimed.set(name, resourceName);
+	return name;
 }
 
 function resolveRuntimeImage(
@@ -145,10 +181,11 @@ export function createOciRuntimeHost(
 			const imageRefs: string[] = [];
 			const closes: Array<() => Promise<void>> = [];
 			const scheduled: string[] = [];
+			const claimedNames = new Map<string, string>();
 
 			try {
 				for (const dep of options.containerDependencies ?? []) {
-					const name = sanitizeK8sName(dep.resourceName);
+					const name = claimK8sName(claimedNames, dep.resourceName);
 					const port = dep.port ?? 8080;
 					const manifests = deploymentManifests({
 						resourceName: dep.resourceName,
@@ -174,25 +211,7 @@ export function createOciRuntimeHost(
 					await k8s.waitReady(name);
 					const pf = await k8s.portForward(name, port);
 					closes.push(pf.close);
-					const invoke: FetchHandler = async (request) => {
-						const url = new URL(request.url);
-						const proxied = await k8s.httpProxy({
-							service: name,
-							method: request.method,
-							path: `${url.pathname}${url.search}`,
-							headers: Object.fromEntries(request.headers.entries()),
-						});
-						if (proxied.json !== undefined) {
-							return Response.json(proxied.json, {
-								status: proxied.status,
-								headers: proxied.headers,
-							});
-						}
-						return new Response(proxied.text ?? "", {
-							status: proxied.status,
-							headers: proxied.headers,
-						});
-					};
+					const invoke = proxyHandler(k8s, name);
 					handlers.set(dep.resourceName, invoke);
 					emit(
 						`hobo: oci dependency container ${dep.resourceName} image=${dep.image} → ${pf.loopbackUrl}`,
@@ -215,7 +234,7 @@ export function createOciRuntimeHost(
 						`hobo: oci packed ${component.resourceName} → ${packed.imageRef}`,
 					);
 
-					const name = sanitizeK8sName(component.resourceName);
+					const name = claimK8sName(claimedNames, component.resourceName);
 					const manifests = deploymentManifests({
 						resourceName: component.resourceName,
 						imageRef: runtimeImage,
@@ -261,25 +280,7 @@ export function createOciRuntimeHost(
 					const pf = await k8s.portForward(name, 8080);
 					closes.push(pf.close);
 
-					const invoke: FetchHandler = async (request) => {
-						const url = new URL(request.url);
-						const proxied = await k8s.httpProxy({
-							service: name,
-							method: request.method,
-							path: `${url.pathname}${url.search}`,
-							headers: Object.fromEntries(request.headers.entries()),
-						});
-						if (proxied.json !== undefined) {
-							return Response.json(proxied.json, {
-								status: proxied.status,
-								headers: proxied.headers,
-							});
-						}
-						return new Response(proxied.text ?? "", {
-							status: proxied.status,
-							headers: proxied.headers,
-						});
-					};
+					const invoke = proxyHandler(k8s, name);
 					handlers.set(component.resourceName, invoke);
 					emit(
 						`hobo: oci scheduled ${component.resourceName} deployment/${name} → ${pf.loopbackUrl}`,

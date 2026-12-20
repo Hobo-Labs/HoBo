@@ -89,6 +89,24 @@ function envelopeRecord(
 function invoke(value: string) {
 	return `if(!(validate901(${value},{}))) {vErrors=vErrors===null?validate901.errors:vErrors.concat(validate901.errors); errors=vErrors.length;}`;
 }
+function positiveAge(key: string) {
+	return `{let data0=data.${key};
+const _errs0=errors;const _errs1=errors;
+${invoke("data0")}
+var valid1=_errs1===errors;
+if(valid1){const _errs2=errors;
+if(errors===_errs2){if((typeof data0=="number")&&(isFinite(data0))){
+if(data0<=0||isNaN(data0)){${fail}}
+}else{${fail}}}
+var valid1=_errs2===errors;}
+var valid0=_errs0===errors;}`;
+}
+function integerLeaf() {
+	return envelope(`if(!(((typeof data=="number")&&(!(data%1)&&!isNaN(data)))&&(isFinite(data)))){${fail}}
+ if(errors===0){if((typeof data=="number")&&(isFinite(data))){
+ if(data>9007199254740991||isNaN(data)){${fail}}else{if(data<0||isNaN(data)){${fail}}}
+ }}`);
+}
 function requiredExpiry(key: string) {
 	return `{
  let data0=data.${key};
@@ -166,6 +184,9 @@ export function structure(tree: ts.SourceFile, schemas: Map<string, Schema>) {
 					edges.push({ to, expected: d.name.getText() });
 				}
 				if (d.initializer && ts.isNewExpression(d.initializer)) {
+					strictEqual(d.initializer.expression.getText(), "RegExp");
+					strictEqual(d.initializer.arguments?.length, 2);
+					ok(!patterns.has(d.name.getText()));
 					const [expression, flags] = d.initializer.arguments ?? [];
 					ok(
 						expression &&
@@ -185,6 +206,17 @@ export function structure(tree: ts.SourceFile, schemas: Map<string, Schema>) {
 		if (text.includes("vErrors.concat(")) {
 			check(f.body, envelope(invoke("data")));
 			aliases.set(name, target(f.body));
+			continue;
+		}
+		if (text.includes("data % 1")) {
+			const integer = schemas.get("MoveInt");
+			ok(
+				integer?.type === "integer" &&
+					integer.maximum === Number.MAX_SAFE_INTEGER &&
+					integer.minimum === 0,
+			);
+			check(f.body, integerLeaf());
+			references.set(name, "MoveInt");
 			continue;
 		}
 		const regex = /!(pattern\d+)\.test\(data\)/.exec(text)?.[1];
@@ -216,7 +248,9 @@ export function structure(tree: ts.SourceFile, schemas: Map<string, Schema>) {
 			ok(value);
 			const ref = value.$ref ?? value.items?.$ref ?? value.allOf?.[0]?.$ref;
 			if (ref) {
-				if (value.allOf) check(block, requiredExpiry(key));
+				if (value.allOf && ref === "#/$defs/MoveInt")
+					check(block, positiveAge(key));
+				else if (value.allOf) check(block, requiredExpiry(key));
 				else if (value.items) check(block, list(key, value.minItems === 1));
 				else
 					check(
@@ -231,6 +265,11 @@ export function structure(tree: ts.SourceFile, schemas: Map<string, Schema>) {
 				check(
 					block,
 					`{const _errs0=errors;if(typeof data.${key}!=="boolean"){${fail}}var valid0=_errs0===errors;}`,
+				);
+			else if (value.const !== undefined)
+				check(
+					block,
+					`{const _errs0=errors;if(${JSON.stringify(value.const)}!==data.${key}){${fail}}var valid0=_errs0===errors;}`,
 				);
 			else if (value.enum) {
 				const condition = value.enum

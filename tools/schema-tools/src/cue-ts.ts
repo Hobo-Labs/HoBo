@@ -184,7 +184,7 @@ export function packageSchema(
 	base: string,
 	definitions: readonly CueDefinition[],
 ): CuePackageSchema {
-	const defs: Record<string, JsonObject> = {};
+	const defs = new Map<string, JsonObject>();
 	const untitled = (value: JsonObject) => {
 		const { title: _title, ...rest } = value;
 		return stable(rest);
@@ -200,7 +200,10 @@ export function packageSchema(
 			$id: _id,
 			...root
 		} = definition.schema ?? {};
-		defs[definition.name] = { ...root, title: toSafeString(definition.name) };
+		defs.set(definition.name, {
+			...root,
+			title: toSafeString(definition.name),
+		});
 		roots.push(definition.name);
 	}
 	const names = new Set(roots.map(toSafeString));
@@ -214,8 +217,8 @@ export function packageSchema(
 		for (const [key, value] of Object.entries(nested)) {
 			if (!isJsonObject(value))
 				throw new Error(`cue-ts emitted a non-object $defs/${key}`);
-			const existing = defs[key];
-			if (!existing) defs[key] = value;
+			const existing = defs.get(key);
+			if (!existing) defs.set(key, value);
 			else if (!roots.includes(key) && untitled(existing) !== untitled(value))
 				throw new Error(
 					`cue-ts lowered $defs/${key} differently for #${definition.name}`,
@@ -234,7 +237,7 @@ export function packageSchema(
 				roots.map((name) => [name, { $ref: `#/$defs/${name}` }]),
 			),
 			additionalProperties: false,
-			$defs: defs,
+			$defs: Object.fromEntries(defs),
 		},
 	};
 }
@@ -314,10 +317,18 @@ export function parserSource(
 	return `${lines.join("\n")}\n`;
 }
 
+export function jsonSchemaSource(
+	pkg: CuePackageSchema,
+	header: string,
+): string {
+	return `${header}export const definitions = ${JSON.stringify(pkg.schema, null, "\t")};\n`;
+}
+
 export async function emitCuePackage(
 	dataModels: string,
 	definitions: readonly CueDefinition[],
 	runtimeImport: string,
+	options: Readonly<{ jsonSchema?: boolean }> = {},
 ): Promise<Map<string, string>> {
 	const files = new Map<string, string>([
 		["coverage.json", coverageSource(definitions)],
@@ -334,6 +345,8 @@ export async function emitCuePackage(
 		files.set(`${folder}/types.ts`, await typesSource(pkg, header));
 		files.set(`${folder}/validate.ts`, validatorSource(pkg, header));
 		files.set(`${folder}/parse.ts`, parserSource(pkg, runtimeImport, header));
+		if (options.jsonSchema)
+			files.set(`${folder}/schema.ts`, jsonSchemaSource(pkg, header));
 	}
 	return files;
 }

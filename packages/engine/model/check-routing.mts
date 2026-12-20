@@ -1,6 +1,9 @@
+import "./budget-scale.mts";
+import type { RoutingReceipt } from "../dist/matching/routing/actor.js";
+import "./fleet-dispatch.mts";
 import "./invoice-dispatch.mts";
 import "./mailbox.mts";
-import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
+import { deepStrictEqual, rejects, strictEqual } from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
 	type RoutingObservation,
@@ -101,7 +104,8 @@ for (const mode of modes)
 						apply: async (a) => {
 							trace.push("apply");
 							strictEqual(a.evidence, evidence);
-							ok(evidence.length);
+							const { evidence: token, ...payload } = a;
+							strictEqual(token, JSON.stringify(payload));
 							strictEqual(a.plan.expectedMicros, "30");
 							if (delivery === "timeout") throw new Error("ambiguous");
 							return {
@@ -154,3 +158,73 @@ console.log(
 	count,
 	"abstract routing signal traces checked against the compiled actor",
 );
+for (const initial of ["applied", "refused"] as const) {
+	const receipt: RoutingReceipt = {
+		revision: input.revision,
+		evidence: "",
+		outcome: initial,
+	};
+	let settled: boolean | undefined;
+	const actor = routingActor("a", "USD", {
+		now: () => 100,
+		journal: () => async (message) => {
+			if (message.kind === "settle") {
+				settled = message.success;
+				receipt.outcome = initial === "applied" ? "refused" : "applied";
+			}
+		},
+		apply: async (action) => {
+			receipt.evidence = action.evidence;
+			return receipt;
+		},
+	});
+	strictEqual((await actor.receive(input)).status, initial);
+	strictEqual(settled, initial === "applied");
+}
+
+const events: number[] = [];
+const queued = routingActor("a", "USD", {
+	now: () => 100,
+	journal: () => async (message) => {
+		if (message.kind !== "reserve") return;
+		events.push(message.revision);
+		if (message.revision === 1) {
+			await new Promise<void>((resolve) => setImmediate(resolve));
+			events.push(-message.revision);
+			throw new Error("first rejected");
+		}
+	},
+	apply: async (action) => ({
+		revision: action.revision,
+		evidence: action.evidence,
+		outcome: "applied",
+	}),
+});
+const results = Promise.allSettled(
+	[1, 2, 3].map((revision) => queued.receive({ ...input, revision })),
+);
+deepStrictEqual(
+	(await results).map((result) =>
+		result.status === "fulfilled" ? result.value.status : result.status,
+	),
+	["rejected", "applied", "applied"],
+);
+deepStrictEqual(events, [1, -1, 2, 3]);
+
+let previousEvidence = "";
+const evidenceActor = routingActor("a", "USD", {
+	now: () => 100,
+	journal: () => async (message) => {
+		if (message.kind === "settle") throw new Error("unexpected settlement");
+	},
+	apply: async (action) => {
+		const evidence = previousEvidence || action.evidence;
+		previousEvidence = action.evidence;
+		return { revision: action.revision, evidence, outcome: "submitted" };
+	},
+});
+strictEqual((await evidenceActor.receive(input)).status, "pending");
+const changed = structuredClone(input);
+changed.network.maxAge++;
+await rejects(evidenceActor.receive(changed), /unmatched routing receipt/);
+console.log("Reused receipt for a different network freshness policy refused");

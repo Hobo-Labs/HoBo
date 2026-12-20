@@ -119,7 +119,7 @@ function parseValues(
 	input: JsonValue | undefined,
 ): ValkeyConfigValues {
 	const raw = asRecord(input, "values");
-	const values: ValkeyConfigValues = {};
+	const values: [keyof ValkeyConfigValues, PackConfigurationInputValue][] = [];
 	for (const [key, value] of Object.entries(raw)) {
 		if (!isJsonString(value) && !isJsonNumber(value) && !isJsonBoolean(value)) {
 			configurationInvalid(
@@ -133,7 +133,7 @@ function parseValues(
 			case "evictionPolicy":
 			case "maxmemoryBytes":
 			case "databases":
-				values[key] = value;
+				values.push([key, value]);
 				break;
 			default:
 				configurationInvalid(
@@ -141,7 +141,7 @@ function parseValues(
 				);
 		}
 	}
-	return values;
+	return Object.fromEntries(values);
 }
 
 function parseVolumeBinding(

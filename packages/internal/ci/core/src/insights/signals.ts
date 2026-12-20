@@ -1,4 +1,4 @@
-import { compareText } from "./order.js";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	type InsightJob,
 	type InsightRun,
@@ -318,7 +318,8 @@ function shortJobFindings(
 			if (runMs === undefined || runMs >= thresholds.shortJobMs) continue;
 			findings.push({
 				key: jobKey(run.workflow, job.name),
-				minutes: Math.max(0, 1 - runMs / MS_PER_MINUTE),
+				minutes:
+					Math.max(1, Math.ceil(runMs / MS_PER_MINUTE)) - runMs / MS_PER_MINUTE,
 			});
 		}
 	}
@@ -381,7 +382,7 @@ function offenderRows(
 		.filter((row) => row.minutes >= thresholds.minRowMinutes)
 		.sort(
 			(left, right) =>
-				right.minutes - left.minutes || compareText(left.key, right.key),
+				right.minutes - left.minutes || compareCodeUnits(left.key, right.key),
 		)
 		.slice(0, Math.max(0, thresholds.maxRows));
 }

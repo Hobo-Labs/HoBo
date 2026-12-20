@@ -206,10 +206,11 @@ export function reviewedYardClient(
 								planId: z.literal(planDigest),
 								operationId: z.literal(id),
 								withdrawn: z.literal(false),
-								state: z.literal("accepted"),
+								state: z.enum(["running", "accepted"]),
 								evidenceDigest: z
 									.string()
-									.refine((value) => !!parseDigest(value)),
+									.refine((value) => !!parseDigest(value))
+									.optional(),
 								desired: z.tuple([step]),
 								bindings: z.array(
 									z.object({ key: z.string(), freightId: z.string() }),
@@ -222,6 +223,13 @@ export function reviewedYardClient(
 							(b) => b.key === memberKey && b.freightId === freightId,
 						)
 					)
+						return unavailable();
+					if (
+						view.state === "running" &&
+						view.desired[0].rolloutStatus === "PENDING"
+					)
+						return false;
+					if (view.state !== "accepted" || !view.evidenceDigest)
 						return unavailable();
 					return view.desired[0].rolloutStatus === "READY";
 				},

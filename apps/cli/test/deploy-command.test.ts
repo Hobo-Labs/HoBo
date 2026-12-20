@@ -67,6 +67,7 @@ const REQUIRED = [
 	"campset list",
 	"camp list",
 	"camp show",
+	"camp enroll",
 	"camp taint",
 	"camp untaint",
 	"camp manage",
@@ -198,6 +199,31 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 		// Every mutating subcommand maps to a governed CdAction (D15).
 		for (const sub of Object.keys(CD_DEPLOY_ACTIONS))
 			expect(CD_DEPLOY_SUBCOMMANDS[sub], sub).toBeDefined();
+	});
+
+	it("rejects malformed or delegated Yard enrollment before opening the host", async () => {
+		const openCd = async () => {
+			throw new Error("Unexpected host open");
+		};
+		const command = createDeployCommand({ openCd, env: {} });
+		for (const parts of [
+			["missing"],
+			["restore", "bad"],
+			["restore", "one", "two"],
+		])
+			expect(
+				await command.run(runInput(["camp", "enroll", ...parts])),
+			).toMatchObject({ status: "usage" });
+		for (const env of [
+			{ HOBO_AGENT_ID: "delegated" },
+			{ HOBO_CD_TOPOLOGY: "untrusted.mjs" },
+			{ HOBO_CD_APPLICATION_TARGETS: "external" },
+		])
+			expect(
+				await createDeployCommand({ openCd, env }).run(
+					runInput(["camp", "enroll", "restore"]),
+				),
+			).toMatchObject({ status: "usage" });
 	});
 
 	it("matches two-word groups before single words", () => {

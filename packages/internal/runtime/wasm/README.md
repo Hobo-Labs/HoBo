@@ -19,19 +19,46 @@ const privateServe = await host.servePrivate({
 ```
 
 For local deployments, `hobo up` sets up hosting automatically. Run
-`hobo doctor` to check Wasmtime availability. Generated guests apply
+`hobo doctor` to check Wasmtime availability. A started sandbox is polled until it answers or a listen deadline fixed at
+start (30 s by default) passes. Generated guests apply
 `x-hobo-bindle-env` and per-key mesh headers to `process.env` before the
 application fetch handler runs.
+Those headers reach the guest only from the bare-metal mesh router, which
+mints them with `mintReservedHeaders` from `@hobo/core/reserved-headers` and
+strips every reserved header a caller sent; `invoke` forwards the router's
+headers unchanged. The guest applies them (`meshEnvFrom` in `src/mesh-env.ts`) only
+when the request authority is a loopback address with a port, so a page that
+reaches the guest's port through DNS rebinding cannot set its environment.
+`test/mesh-env.test.ts` boots a real guest and checks both paths.
+
+Componentized guests are cached under `$HOBO_HOME/sandboxes/<resource>/<digest>`.
+The digest covers the resource name and the guest bytes, not the temporary path
+the guest was bundled to, so an unchanged guest reuses its component.
+`jco componentize` gets its WIT directory and output bound to their options
+(`--wit=<dir>`, `--out=<file>`) and the guest after `--`, and `wasmtime serve`
+gets the component after `--`, so a path starting with `-` is never read as a
+flag.
 
 ## Toolchain resolution
 
 `ensureWasmtimeBinary` resolves in order: explicit `binPath`, `HOBO_WASMTIME_BIN`,
 `$HOBO_HOME/tools/wasmtime`, `PATH`, then downloads the pinned release into
 `$HOBO_HOME/tools` (atomic temp-file + rename, so concurrent ensures never see a
-partial binary). Tests share one warm cache: `test/wasmtime-global-setup.ts`
+partial binary). `WASMTIME_ARCHIVES` pins the sha256 of the release archive for
+each supported platform (`x86_64`/`aarch64` on Linux and macOS). The download goes
+through `fetchPinned` from `@hobo/core/fetch-pinned` and is
+refused before extraction when its digest differs, and on any platform without
+a pin; there, install Wasmtime yourself and set `HOBO_WASMTIME_BIN`.
+`defaultHoboHome(env)` is `resolveHoboHome` from `@hobo/core/hobo-home`.
+Tests share one warm cache: `test/wasmtime-global-setup.ts`
 (vitest `globalSetup` in the root `vitest.config.ts`) pre-installs wasmtime once
-into the default HOBO_HOME and exports `HOBO_WASMTIME_BIN`, so tests using
-throwaway HOBO_HOME dirs don't re-download per test under parallel sweeps.
+into a per-user cache shared by every worktree (the directory `HOBO_TEST_TOOLS_HOME`
+names, else `$XDG_CACHE_HOME/hobo-test-tools` when that is an absolute path, else
+`.cache/hobo-test-tools` under the account's own home directory, read from the account
+record so a run given a throwaway `HOME` still finds it) and exports `HOBO_WASMTIME_BIN`, so tests using
+throwaway HOBO_HOME dirs don't re-download per test under parallel sweeps. A global
+setup runs in vitest's main process, before any per-file home is set, so it never
+installs into the default HoBo home.
 The setup loads the sandbox only when the binary is unset. On a clean checkout,
 other packages can start tests before the sandbox dependencies are built.
 If warm-up fails, tests that use Wasmtime still resolve the binary themselves.
@@ -42,6 +69,11 @@ binaryen closure) is a HoBo plugin. `resolveJcoTool` uses
 plugin is installed and otherwise `@hobo/cli`'s own `@bytecodealliance/jco`
 dependency, and reports which (`source: "plugin" | "package"`). Release images
 that leave the toolchain out read it from the plugin directory.
+
+The vendored `wit/wasi-http` interface is read from this package's own
+`wit/` directory, next to `dist/` or `src/`. Tests that need repository files
+outside the package, such as `examples/hello-bindle`, reach them through
+`repoPath` from `@hobo/repo-root`.
 
 ## Architecture rules
 

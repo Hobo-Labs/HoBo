@@ -14,7 +14,10 @@ export {
 } from "./gateway.js";
 export {
 	createRemoteTransport,
+	isRemotePamKind,
 	mergeRemoteIntoHandle,
+	type RemotePamKind,
+	type RemoteSessionRequest,
 	type RemoteSessionResult,
 	type RemoteTransport,
 } from "./remote-transport.js";
@@ -42,6 +45,7 @@ export {
 	type PamTransportConfig,
 	type PrivilegedAccessGateway,
 	type SessionHandle,
+	type SessionRenewal,
 	type SessionRequest,
 	type SessionTarget,
 	type StationContext,

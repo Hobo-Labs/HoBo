@@ -19,6 +19,7 @@ import {
 	compareCiUsageInstants,
 	type LeaseProgress,
 } from "@hobo/ci-core/store";
+import { accessEnded, requireAccessEnded } from "@hobo/core/revocation";
 import {
 	addFinancialMilliseconds,
 	ceilFinancialMinutes,
@@ -55,7 +56,10 @@ import {
 	type WorkerStorageAdmission,
 } from "./isolated-worker/storage-admission.js";
 import type { WorkerStorageReserve } from "./isolated-worker/storage-job-classes.js";
-import { deregisterGithubRunner } from "./jit-runner-deregister.js";
+import {
+	deregisterGithubRunner,
+	oneJobRunnerOutcome,
+} from "./jit-runner-deregister.js";
 import { decideFleetGhostRecovery } from "./jit-runner-fleet-recovery.js";
 import { fetchGithubRunnerPresence } from "./jit-runner-presence.js";
 import type { JobDurations } from "./job-durations.js";
@@ -70,6 +74,7 @@ import {
 	leaseIdFromBoxRunnerName,
 	runnerCustody,
 } from "./job-runner-custody.js";
+import { compareLeaseCreation } from "./lease-order.js";
 import {
 	leaseOccupiesMergeGroupCap,
 	leaseOccupiesWorkerMemory,
@@ -279,7 +284,7 @@ export class HostedRelay {
 	private readonly mergeGroupCapWaitJobs: Set<string>;
 	private readonly servedRunnerLabels: ServedRunnerLabelCache;
 	private readonly trunkWaits: TrunkWaitCache;
-	private readonly trunkDeferDecisionSig = new Map<string, string>();
+	private readonly trunkDeferDecisionKey = new Map<string, string>();
 	private shardAdmissionHoldLogged = new Set<string>();
 	private readonly unlaunchedReReserveLedger = new Map<
 		string,
@@ -588,7 +593,7 @@ export class HostedRelay {
 		job: Pick<Job, "repository" | "runId" | "id" | "name" | "runAttempt">,
 		decision: ReturnType<typeof evaluateMainTrunkFleetDefer>,
 	): void {
-		const signature = [
+		const decisionKey = [
 			decision.action,
 			decision.holdReason ?? "",
 			decision.waitReason ?? "",
@@ -598,8 +603,8 @@ export class HostedRelay {
 			decision.shardIndex ?? "",
 		].join(":");
 		const key = trunkWaitKey(job);
-		if (this.trunkDeferDecisionSig.get(key) === signature) return;
-		this.trunkDeferDecisionSig.set(key, signature);
+		if (this.trunkDeferDecisionKey.get(key) === decisionKey) return;
+		this.trunkDeferDecisionKey.set(key, decisionKey);
 		const coreLog = {
 			event: "hobo_ci_trunk_fleet_defer_decision" as const,
 			repository: job.repository,
@@ -829,6 +834,23 @@ export class HostedRelay {
 				job.repository,
 				decision.runnerId,
 			);
+			if (!accessEnded(outcome)) {
+				console.error(
+					JSON.stringify({
+						event: "hobo_ci_jit_runner_ghost_binding_unconfirmed",
+						repository: job.repository,
+						runId: job.runId,
+						jobId: job.id,
+						runnerName: decision.runnerName,
+						runnerId: decision.runnerId,
+						leaseId: decision.leaseId,
+						recoveryRole: decision.role,
+						runnerPresence: "offline",
+						reason: outcome.reason,
+					}),
+				);
+				return true;
+			}
 			console.error(
 				JSON.stringify({
 					event: "hobo_ci_jit_runner_ghost_binding_cleared",
@@ -840,7 +862,7 @@ export class HostedRelay {
 					leaseId: decision.leaseId,
 					recoveryRole: decision.role,
 					runnerPresence: "offline",
-					outcome,
+					outcome: outcome.kind,
 				}),
 			);
 			this.options.offlineJitRecovery?.register({
@@ -1397,10 +1419,7 @@ export class HostedRelay {
 					lease.hostRunId === 0 &&
 					general.has(lease.id),
 			)
-			.sort(
-				(a, b) =>
-					b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id),
-			)[0];
+			.sort((a, b) => compareLeaseCreation(b, a))[0];
 		if (!lease) return false;
 		await this.options.store.cancelAndRequeue(
 			lease.id,
@@ -2043,8 +2062,16 @@ export class HostedRelay {
 						this.now(),
 					);
 				}
-			} catch {
-				/* Isolate this account: retain reservation and process other candidates. */
+			} catch (error) {
+				console.error(
+					JSON.stringify({
+						event: "hobo_ci_reserved_dispatch_retained",
+						repository: candidate.repository,
+						jobId: candidate.jobId,
+						leaseId: candidate.id,
+						reason: error instanceof Error ? error.message : String(error),
+					}),
+				);
 			}
 		}
 		for (const key of this.trunkWaits.keys())
@@ -2291,21 +2318,25 @@ export class HostedRelay {
 		)
 			throw new Error("invalid host completion time");
 		const minutes = ceilFinancialMinutes(host.started_at, host.completed_at);
-		if (lease.runnerId !== 0) {
-			const deleted = await this.options.github.request(
-				lease.installationId,
-				`/repos/${lease.repository}/actions/runners/${lease.runnerId}`,
-				"DELETE",
-			);
-			if (deleted.status !== 204 && deleted.status !== 404)
-				throw new Error("runner cleanup not established");
-		}
 		const original = await getJob(
 			this.options.github,
 			lease.installationId,
 			lease.repository,
 			lease.jobId,
 		);
+		if (lease.runnerId !== 0)
+			requireAccessEnded(
+				oneJobRunnerOutcome(
+					await deregisterGithubRunner(
+						this.options.github,
+						lease.installationId,
+						lease.repository,
+						lease.runnerId,
+					),
+					lease.runnerId,
+					original,
+				),
+			);
 		const unmet =
 			original.status === "queued" ? this.queuedDemand(lease) : undefined;
 		await this.options.store.settleObserved(

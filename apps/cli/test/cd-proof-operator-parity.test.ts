@@ -112,6 +112,47 @@ it("matches scoped release reads, decisions, durable receipts and actors across 
 			});
 			try {
 				const c = client(listener.url, cwd);
+				const draft = [
+					"propose",
+					"--app",
+					app,
+					"--subject",
+					world.id,
+					"--target-id",
+					world.targetId,
+					"--expected-version",
+					"3",
+					"--reason",
+					"Review release",
+					"--preview",
+					"--json",
+				];
+				const proposed = world.commands.find((c) => c.verb === "propose");
+				if (!proposed) throw Error("Missing proposal");
+				for (const [actor, key] of [
+					["author", proposed.idempotencyKey],
+					["assistant", world.agentKey],
+				] as const) {
+					c.actAs(actor);
+					const preview = await c.cli(draft);
+					expect(preview.exitCode).toBe(0);
+					expect(JSON.parse(preview.stdout)).toMatchObject({
+						reason: "INSPECTED",
+						preview: {
+							planDigest: world.planDigest,
+							targetId: world.targetId,
+							idempotencyKey: key,
+						},
+					});
+				}
+				expect(world.agentKey).not.toEqual(proposed.idempotencyKey);
+				expect((await c.cli(argv(proposed))).exitCode).not.toBe(0);
+				c.actAs("outsider");
+				const refused = await c.cli(draft);
+				expect(JSON.parse(refused.stdout)).toMatchObject({ reason: "DENIED" });
+				expect(refused.stdout).not.toContain(world.planDigest);
+				expect(world.writes).toHaveLength(0);
+				c.actAs("author");
 				const sdkReads = [
 					() => c.sdk.list(),
 					() => c.sdk.release(world.id),

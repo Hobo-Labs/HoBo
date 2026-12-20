@@ -20,7 +20,9 @@ function validateOrigins(
 	definition: BrokerConnectorDefinition,
 ): void {
 	for (const [setting, host] of Object.entries(definition.httpsOrigins ?? {})) {
-		const value = settings[setting];
+		const value = Object.hasOwn(settings, setting)
+			? settings[setting]
+			: undefined;
 		if (value === undefined) continue;
 		try {
 			const origin = isJsonString(value) ? new URL(value) : undefined;
@@ -85,10 +87,11 @@ export function parseConnectorConfig(
 			"invalid-connector: settings must be a string map",
 		);
 	}
-	const settings: Record<string, string> = {};
-	for (const [key, value] of Object.entries(settingsRaw)) {
-		if (isJsonString(value)) settings[key] = value;
-	}
+	const settings: Record<string, string> = Object.fromEntries(
+		Object.entries(settingsRaw).filter((entry): entry is [string, string] =>
+			isJsonString(entry[1]),
+		),
+	);
 	const missing = definition.requiredSettings.filter(
 		(required) => settings[required] === undefined || settings[required] === "",
 	);

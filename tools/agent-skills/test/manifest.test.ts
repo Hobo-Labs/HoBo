@@ -1,8 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-
+import { repoPath, repoRoot } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -15,11 +14,8 @@ import {
 	SkillParseError,
 } from "../src/index.js";
 
-const REPO_ROOT = path.resolve(
-	path.dirname(fileURLToPath(import.meta.url)),
-	"../../..",
-);
-const REPO_SKILLS_ROOT = path.join(REPO_ROOT, ".agents/skills");
+const REPO_ROOT = repoRoot(import.meta.url);
+const REPO_SKILLS_ROOT = repoPath(import.meta.url, ".agents/skills");
 
 const scratches: string[] = [];
 afterEach(async () => {
@@ -289,6 +285,22 @@ describe("checkSkillsConformance", () => {
 		}
 	});
 
+	it("treats a folder holding only VERIFY.md as a formal check, not a skill", async () => {
+		const root = await scratchTree({
+			ok: "---\nname: ok\ndescription: fine\n---\n",
+			"verify-thing": null,
+			stray: null,
+		});
+		await writeFile(path.join(root, "verify-thing", "VERIFY.md"), "# check\n");
+		const issues = await checkSkillsConformance(root, {
+			strictSkillNames: [],
+		});
+		expect(issues.map((issue) => issue.skill)).toEqual(["stray"]);
+		await rm(path.join(root, "stray"), { recursive: true });
+		const manifest = await loadSkillsManifest(root);
+		expect(manifest.skills.map((s) => s.name)).toEqual(["ok"]);
+	});
+
 	it("reports missing SKILL.md, duplicates, and unparseable frontmatter", async () => {
 		const root = await scratchTree({
 			ok: "---\nname: ok\ndescription: fine\n---\n",
@@ -312,13 +324,13 @@ describe("checkSkillsConformance", () => {
 		scratches.push(scratchRepo);
 		await writeFile(
 			path.join(scratchRepo, "skills-lock.json"),
-			`${JSON.stringify({ version: 1, skills: { caveman: { source: "JuliusBrussee/caveman" } } }, null, 2)}\n`,
+			`${JSON.stringify({ version: 1, skills: { impeccable: { source: "pbakaus/impeccable" } } }, null, 2)}\n`,
 		);
 		const root = await scratchTree({
 			"hobo-setup":
 				"---\nname: hobo-setup\ndescription: d\nlicense: MIT\nmetadata:\n  plugin: hobo\n---\n",
-			caveman:
-				"---\nname: caveman\ndescription: d\nupstream-field: kept\n---\n",
+			impeccable:
+				"---\nname: impeccable\ndescription: d\nupstream-field: kept\n---\n",
 		});
 		const strict = await discoverHoboOwnedSkillNames(root, scratchRepo);
 		expect(strict).toEqual(["hobo-setup"]);
@@ -511,7 +523,7 @@ description: d
 			REPO_SKILLS_ROOT,
 			REPO_ROOT,
 		);
-		for (const vendored of ["caveman", "impeccable", "spriterrific-api"]) {
+		for (const vendored of ["impeccable", "spriterrific-api"]) {
 			expect(owned.includes(vendored)).toBe(false);
 		}
 		expect(owned).toContain("hobo-setup");

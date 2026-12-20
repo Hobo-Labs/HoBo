@@ -5,6 +5,7 @@ import type {
 	RuntimeEnsureContext,
 	RuntimeEnsureResult,
 } from "@hobo/core";
+import { environmentOverlay } from "@hobo/core/scoped-overlay";
 
 export type { CloudNativeHostProvider } from "@hobo/core";
 export type CloudNativeProviderId = string;
@@ -36,11 +37,7 @@ export function createMockCloudNativeProvider(): CloudNativeHostProvider {
 				}
 				handlers.set(component.resourceName, component.handler);
 			}
-			const previous: Record<string, string | undefined> = {};
-			for (const [key, value] of Object.entries(ctx.bindleEnv ?? {})) {
-				previous[key] = process.env[key];
-				process.env[key] = value;
-			}
+			const environment = environmentOverlay().open({ ...ctx.bindleEnv });
 			return {
 				kind: "cloud-native",
 				handlers,
@@ -50,10 +47,7 @@ export function createMockCloudNativeProvider(): CloudNativeHostProvider {
 					details: { provider: "mock" },
 				},
 				close: async () => {
-					for (const [key, value] of Object.entries(previous)) {
-						if (value === undefined) delete process.env[key];
-						else process.env[key] = value;
-					}
+					environment.close();
 				},
 			};
 		},

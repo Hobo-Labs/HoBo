@@ -44,6 +44,11 @@ import {
 	reconcilerEnrollment,
 } from "@hobo/cd-core/agent";
 import { observedDrift } from "@hobo/cd-core/reconcile";
+import {
+	parseSecretSource,
+	readSecretSource,
+	UsageError,
+} from "@hobo/cli-shell";
 import type { CommandResult } from "@hobo/commands";
 import { parseFleetId } from "@hobo/fleet-core";
 import { parseTenantId } from "@hobo-labs/core";
@@ -61,6 +66,7 @@ import {
 	cdUsage,
 	parseCdFormat,
 } from "./cd-render.js";
+import type { runYardEnrollment } from "./cd-yard-enrollment.js";
 import { trailLabel } from "./cd-yard-trail.js";
 import {
 	isJsonNumber,
@@ -75,6 +81,10 @@ const CD_AGENT_VERSION = "1.0.0";
 /** What the subcommands run against. */
 export interface CdDeployHost {
 	readonly cd: ContinuousDelivery;
+	readonly enrollYard?: (
+		request: string,
+		review?: string,
+	) => ReturnType<typeof runYardEnrollment>;
 	readonly inspectYard?: (
 		camp: CampId,
 		releaseId: string,
@@ -109,12 +119,12 @@ type Sub = Readonly<{ usage: string; summary: string; run: Run }>;
 // ── Flag parsing (parse, don't validate) ─────────────────────────────────
 
 function text(flags: JsonObject, name: string): string | undefined {
-	const v = flags[name];
+	const v = Object.hasOwn(flags, name) ? flags[name] : undefined;
 	return isJsonString(v) && v.trim() !== "" ? v.trim() : undefined;
 }
 
 function list(flags: JsonObject, name: string): readonly string[] {
-	const v = flags[name];
+	const v = Object.hasOwn(flags, name) ? flags[name] : undefined;
 	if (Array.isArray(v)) return v.filter(isJsonString).flatMap(splitList);
 	return isJsonString(v) ? splitList(v) : [];
 }
@@ -127,14 +137,14 @@ function splitList(v: string): string[] {
 }
 
 function num(flags: JsonObject, name: string): number | undefined {
-	const v = flags[name];
+	const v = Object.hasOwn(flags, name) ? flags[name] : undefined;
 	if (isJsonNumber(v)) return v;
 	if (isJsonString(v) && /^\d+$/.test(v.trim())) return Number(v.trim());
 	return undefined;
 }
 
 function bool(flags: JsonObject, name: string): boolean {
-	const v = flags[name];
+	const v = Object.hasOwn(flags, name) ? flags[name] : undefined;
 	return v === true || v === "true";
 }
 
@@ -1271,7 +1281,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 		},
 		"agent enroll": {
 			usage:
-				"hobo deploy agent enroll (enrolls as hobo fleet enroll does; refuses --token and --jwk-file)",
+				"hobo deploy agent enroll --token-file <path|-> --authority <origin> --tenant <tenant> --fleet <fleet> --key-dir <dir> (refuses --jwk-file)",
 			summary:
 				"Generate this agent's keys and enroll it; PENDING until both grants (I24); alias of `hobo fleet enroll --token-file`",
 			run: async (host, _args, flags, format) => {
@@ -1312,17 +1322,22 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				const tenant = need(text(flags, "tenant"), "--tenant", usage);
 				const fleet = need(text(flags, "fleet"), "--fleet", usage);
 				const keyDir = need(text(flags, "key-dir"), "--key-dir", usage);
-				const { mkdir, readFile, writeFile } = await import("node:fs/promises");
+				const { mkdir, writeFile } = await import("node:fs/promises");
 				const { join, resolve } = await import("node:path");
 				let token: string;
 				try {
-					token = (await readFile(resolve(host.cwd, tokenFile), "utf8")).trim();
+					token = await readSecretSource(
+						"--token-file",
+						parseSecretSource("--token-file", tokenFile),
+						{ cwd: host.cwd, stdin: process.stdin },
+					);
 				} catch (error) {
+					if (!(error instanceof UsageError)) throw error;
 					return moduleRefusal("agent enroll", format, {
 						code: "token-file-unreadable",
-						message: error instanceof Error ? error.message : String(error),
+						message: error.message,
 						remediation:
-							"Pass --token-file naming the file `agent token` wrote.",
+							"Pass --token-file naming the file `agent token` wrote, or --token-file - and paste the token on standard input.",
 					});
 				}
 				let fleetId: ReturnType<typeof parseFleetId>;
@@ -1551,6 +1566,40 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 					"HOBO_CD_CAMP_LIST",
 					`${camps.length} camp(s)`,
 					{ camps },
+				);
+			},
+		},
+		"camp enroll": {
+			usage: "hobo deploy camp enroll <release-id|restore> [<review-digest>]",
+			summary: "Review, install or restore a local Yard enrollment",
+			run: async (host, args, _flags, format) => {
+				const [request, review] = args;
+				if (
+					!request ||
+					args.length > 2 ||
+					!host.enrollYard ||
+					host.simulated ||
+					host.ctx.principal.kind !== "user" ||
+					host.ctx.principal.delegatedBy
+				)
+					throw new Usage(
+						"Yard enrollment requires the local host owner and a release ID or restore.",
+						CD_DEPLOY_SUBCOMMANDS["camp enroll"]?.usage ?? "",
+					);
+				const result = await host.enrollYard(request, review);
+				if (!result.ok)
+					return moduleRefusal("camp enroll", format, {
+						code: "cd-yard-enrollment-refused",
+						message: "Cannot enroll this Yard.",
+						remediation: result.remediation,
+					});
+				return done(
+					host,
+					"camp enroll",
+					format,
+					"HOBO_CD_YARD_ENROLLMENT",
+					`Yard enrollment ${result.data.state}`,
+					result.data,
 				);
 			},
 		},
@@ -2034,6 +2083,7 @@ export const CD_DEPLOY_ACTIONS: Readonly<Record<string, CdAction>> =
 		"camp taint": "camp.taint",
 		"camp untaint": "camp.untaint",
 		"camp manage": "camp.manage",
+		"camp enroll": "camp.manage",
 		"placement define": "placement.define",
 		"scores report": "placement.scores",
 		"fanout halt": "fanout.halt",
@@ -2059,16 +2109,6 @@ export function matchCdSubcommand(
 	if (one && CD_DEPLOY_SUBCOMMANDS[one])
 		return { name: one, rest: args.slice(1) };
 	return undefined;
-}
-
-/** True when `args` names a CD subcommand (or a CD group such as `freight`). */
-export function isCdSubcommand(args: readonly string[]): boolean {
-	if (matchCdSubcommand(args)) return true;
-	const group = args[0];
-	return (
-		group !== undefined &&
-		Object.keys(CD_DEPLOY_SUBCOMMANDS).some((k) => k.startsWith(`${group} `))
-	);
 }
 
 /** Dispatch one `hobo deploy` CD subcommand against a composed host. */

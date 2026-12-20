@@ -42,7 +42,7 @@ const cacheAction = readFileSync(
 const lanesDir = join(process.cwd(), "scripts/ci/lanes");
 const lanes = loadLanes(lanesDir);
 
-const laneBucket = readFileSync(".github/workflows/lane-bucket.yml", "utf8");
+const validation = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
 
 function job(name: string, text = workflow): string {
 	const lines = text.split("\n");
@@ -406,11 +406,6 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 		}
 		for (const event of ["pull_request", "merge_group"])
 			assert.ok(plannedLanes(event).has("secret-scan"), event);
-		const fabric = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
-		assert.match(
-			fabric,
-			/summary="Result of PR impact gate\. Developer verification runs on demand\."/u,
-		);
 	});
 
 	it("decides from the event's base whether state-machine verification is needed and keeps it on any doubt", () => {
@@ -777,18 +772,6 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 			/bucket: \$\{\{ fromJSON\(needs\.route\.outputs\.lanes-buckets\) \}\}/u,
 		);
 		assert.match(
-			buckets,
-			/^ {4}uses: \.\/\.github\/workflows\/lane-bucket\.yml$/mu,
-		);
-		assert.match(
-			buckets,
-			/^ {6}ci-base: \$\{\{ needs\.route\.outputs\.ci-base \}\}$/mu,
-		);
-		assert.match(
-			job("lane", laneBucket),
-			/^ {6}CI_BASE: \$\{\{ inputs\.ci-base \}\}$/mu,
-		);
-		assert.match(
 			gate,
 			/^ {4}needs: \[relay-pr-gate, route, lanes, lanes-privileged\]$/mu,
 		);
@@ -921,28 +904,12 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 		});
 	});
 
-	it("leaves turbo concurrency to memory-env and gives each merge-group bucket its own save", () => {
+	it("leaves turbo concurrency to memory-env and saves main workspace tests after a prune", () => {
 		assert.doesNotMatch(
 			laneShell("workspace-tests"),
 			/HOBO_TURBO_CONCURRENCY=/u,
 		);
-		const buckets = job("lane", laneBucket);
-		for (const [name, block] of [
-			["lane-bucket.yml lane", buckets],
-			["main_workspace_tests", job("main_workspace_tests")],
-		] as const)
-			assert.match(block, /ci-runner-preflight/u, name);
-		const save = buckets.slice(
-			buckets.indexOf("      - name: Save Turbo cache"),
-		);
-		assert.match(
-			save,
-			/^ {8}if: always\(\) && !inputs\.privileged && steps\.turbo-prune\.outputs\.save != 'false'$/mu,
-		);
-		assert.doesNotMatch(
-			save.split("\n      - ")[0] ?? "",
-			/strategy\.job-index|matrix\./u,
-		);
+		assert.match(job("main_workspace_tests"), /ci-runner-preflight/u);
 		assert.match(
 			job("main_workspace_tests"),
 			/if: always\(\) && steps\.turbo-prune\.outputs\.save != 'false'/u,
@@ -1355,19 +1322,12 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 		);
 	});
 
-	it("prefers same-run lane bucket caches before older entries", () => {
-		const buckets = job("lane", laneBucket);
-		assert.equal(
-			buckets.match(
-				/shared-run: \$\{\{ github\.event_name == 'merge_group' \}\}/gu,
-			)?.length,
-			2,
-		);
-		const save = buckets.slice(
-			buckets.indexOf("      - name: Save Turbo cache"),
-		);
-		assert.match(save, /^ {8}if: always\(\) && !inputs\.privileged && /mu);
-		assert.match(job("lanes-privileged"), /^ {6}privileged: true$/mu);
+	it("prefers same-run validation part caches before older entries", () => {
+		const steps = job("validate", validation);
+		const part =
+			"${{ github.job == 'validate-parts' && format('validate-part-{0}', matrix.part) || '' }}";
+		assert.ok(steps.includes(`          preferred-job: ${part}\n`));
+		assert.ok(steps.includes(`          cache-name: ${part}\n`));
 		assert.match(
 			cacheAction,
 			/github\.run_id.*github\.run_attempt.*inputs\.preferred-job/u,
@@ -1891,11 +1851,7 @@ describe("validation runner loss", () => {
 				],
 			};
 			probe([refused], true);
-			for (const name of [
-				"Main integration",
-				"Validate group 2",
-				"validation-evidence",
-			])
+			for (const name of ["Main integration", "Validate group 2"])
 				probe([{ ...refused, name }], true);
 			probe(
 				[{ ...refused, name: "relay-validate / RelayRunner", steps: [] }],

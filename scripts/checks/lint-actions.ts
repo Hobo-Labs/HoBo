@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
+import { propertyOverlay } from "../../packages/internal/core/kernel/src/scoped-overlay.ts";
 import {
 	asList,
 	asObject,
@@ -12,9 +13,16 @@ import {
 	type JsonValue,
 } from "../ci/attestation.mts";
 import { evaluateExpression, loadPlan } from "../ci/attested-jobs.mts";
+import {
+	type NeedsGraph,
+	needsGraph,
+	optsOutOfPropagation,
+	skippableJobs,
+} from "../ci/job-results.mts";
 import { syncProviderPaths } from "../ci/provider-paths.mts";
 import { verifyPinnedActionSha } from "../lib/verify-action-pins.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
+import { secretArgumentFindings } from "./secret-arguments.mts";
 
 const lintActionsRepoRoot = join(import.meta.dirname, "..", "..");
 const requireFromRepo = createRequire(import.meta.url);
@@ -75,7 +83,6 @@ const allowedEnabled = new Set([
 	vercelEvidenceFile,
 	"hobo-ci.yml",
 	"verification.yml",
-	"lane-bucket.yml",
 	"ci-deps-publish.yml",
 	"examples-e2e.yml",
 	"dev-env-smoke.yml",
@@ -530,7 +537,7 @@ export const REQUIRED_JOB_DRAFT_IF_MESSAGE = `job-level if must be ${CANONICAL_E
 const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 	[
 		"hobo-ci.yml:required-checks",
-		"!cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false))",
+		"always() && needs.validate.outputs.gates-nothing != 'true' && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false))",
 	],
 	[
 		"hobo-ci.yml:lint-cache-seed",
@@ -908,11 +915,8 @@ function relayRequest(job: Record<string, JsonValue>): string {
 		.join(", ");
 }
 
-export const LANE_BUCKET_FILE = "lane-bucket.yml";
-
 const DEPS_LAYER_INLINE_JOBS = new Set([
 	"hobo-ci.yml:main_workspace_tests",
-	`${LANE_BUCKET_FILE}:lane`,
 	...loadPlan().map(
 		(job) => `${basename(job.workflow)}:${job.workflowJob ?? job.id}`,
 	),
@@ -929,22 +933,30 @@ export const LINUX_RELAY_REQUEST = LINUX_RELAY_INPUTS.map(
 export const GITHUB_HOSTED_RELAY_REQUEST = "github: ubuntu-latest";
 
 function relayOnly(file: string): boolean {
-	return ["hobo-ci.yml", LANE_BUCKET_FILE, "merge-queue-reaper.yml"].includes(
-		file,
-	);
+	return ["hobo-ci.yml", "merge-queue-reaper.yml"].includes(file);
 }
 
 const GITHUB_HOSTED_RELAYS = new Set([
 	"provider-ledger.yml:relay-ledger",
 	"hobo-ci.yml:relay-lint-cache-seed",
+	"hobo-ci.yml:relay-validate-docker",
+	"verification.yml:relay-verify-docker",
 	"cd-site.yml:relay-candidate",
 	"cd-site.yml:relay-publish",
 	"release-hobo.yml:relay-release-publish",
-	"release-hobo.yml:relay-release-attest",
+	"release-hobo.yml:relay-release-publish-cli",
 	"release-hobo.yml:relay-release-service-images",
 	"release-hobo.yml:relay-release-npm",
 	"release-hobo.yml:relay-release-tag",
 	"runner-cache-prewarm.yml:relay-hosted-store",
+	"ci-deps-publish.yml:relay-publish",
+	"ci-deps-publish.yml:relay-runner-image",
+	"cloudflare-container.yml:relay-cloudflare-container",
+	"dev-env-smoke.yml:relay-docker-bootstrap",
+	"fleet-enrollment.yml:relay-strict-store",
+	"release-hobo.yml:relay-release-toolchain-image",
+	"release-hobo.yml:relay-release-oci-build-tag",
+	"release-hobo.yml:relay-release-oci-build-cli",
 ]);
 
 function allowedRelayRequest(
@@ -955,11 +967,7 @@ function allowedRelayRequest(
 	const inputs = asObject(job.with);
 	if (
 		file === "hobo-ci.yml" &&
-		[
-			"relay-validate",
-			"relay-validation-evidence",
-			"relay-validate-parts",
-		].includes(id)
+		["relay-validate", "relay-validate-parts"].includes(id)
 	) {
 		const heavy = id === "relay-validate-parts";
 		return (
@@ -986,6 +994,8 @@ function allowedRelayRequest(
 
 const recoveryJobs = new Map<string, string[]>([
 	["ci-health.yml:ci-health", []],
+	["ci-health.yml:merge-flow", []],
+	["ci-health.yml:main-red", []],
 	["merge-queue-reaper.yml:recovery", []],
 	[
 		"hobo-ci.yml:required-checks",
@@ -994,7 +1004,7 @@ const recoveryJobs = new Map<string, string[]>([
 			"validate-direct",
 			"validate-retry",
 			"validate-parts",
-			"validation-evidence",
+			"validate-docker",
 		],
 	],
 	[
@@ -1002,10 +1012,10 @@ const recoveryJobs = new Map<string, string[]>([
 		[
 			"validate",
 			"validate-parts",
-			"validation-evidence",
+			"validate-docker",
 			"relay-validate",
 			"relay-validate-parts",
-			"relay-validation-evidence",
+			"relay-validate-docker",
 		],
 	],
 	["hobo-ci.yml:validate-direct", ["validation-probe", "validate"]],
@@ -1018,6 +1028,7 @@ const recoveryJobs = new Map<string, string[]>([
 			"direct-probe",
 			"relay-validate",
 			"validate",
+			"validate-docker",
 		],
 	],
 ]);
@@ -1048,13 +1059,7 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 			const target = asObject(jobs[targetId]);
 			const permissions = asObject(job.permissions);
 			const dependencies = needsList(target?.needs).filter(
-				(need) =>
-					need !== id &&
-					!(
-						file === "hobo-ci.yml" &&
-						targetId === "validation-evidence" &&
-						need === "validate-parts"
-					),
+				(need) => need !== id,
 			);
 			if (
 				target === undefined ||
@@ -1066,6 +1071,13 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 			)
 				errors.push(
 					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {}, with the permitted runner inputs, and the needs of job ${targetId}`,
+				);
+			if (
+				dependencies.length > 0 &&
+				!/!cancelled\(\)|\balways\(\)/.test(asText(job.if) ?? "")
+			)
+				errors.push(
+					`${file}: ${id} needs [${dependencies.join(", ")}], so its if must start with !cancelled(); without it a skipped ancestor skips ${id} and ${targetId}`,
 				);
 			continue;
 		}
@@ -1093,6 +1105,133 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 	}
 }
 
+function lintSecretArguments(
+	errors: string[],
+	file: string,
+	text: string,
+	kind: "workflow" | "shell",
+): void {
+	for (const finding of secretArgumentFindings(text, kind))
+		errors.push(`${file}:${finding.line}: ${finding.message}`);
+}
+
+function lintRepositoryShellScripts(errors: string[], repoRoot: string): void {
+	const walk = (directory: string): void => {
+		if (!existsSync(directory)) return;
+		for (const name of readdirSync(directory)) {
+			if (name === "node_modules" || name === "fixtures") continue;
+			const path = join(directory, name);
+			if (statSync(path).isDirectory()) {
+				walk(path);
+				continue;
+			}
+			if (!name.endsWith(".sh")) continue;
+			lintSecretArguments(
+				errors,
+				relative(repoRoot, path).replaceAll("\\", "/"),
+				readFileSync(path, "utf8"),
+				"shell",
+			);
+		}
+	};
+	walk(join(repoRoot, "scripts"));
+}
+
+export const REQUIRED_CHECK_GATES: ReadonlySet<string> = new Set([
+	"hobo-ci.yml:required-checks",
+]);
+
+export function skipPropagationFindings(
+	file: string,
+	text: string,
+): readonly string[] {
+	let graph: NeedsGraph;
+	try {
+		graph = needsGraph(text);
+	} catch {
+		return [];
+	}
+	const skippable = skippableJobs(graph);
+	const findings: string[] = [];
+	for (const [id, node] of graph) {
+		const condition = node.condition ?? "";
+		if (REQUIRED_CHECK_GATES.has(`${file}:${id}`)) {
+			const body = JSON.stringify(node.job);
+			const unread = node.needs.filter(
+				(need) => !body.includes(`needs.${need}.result`),
+			);
+			if (!/\balways\s*\(\s*\)/iu.test(condition) || unread.length > 0)
+				findings.push(
+					`${file}: gate ${id} must run if always() and read every needs.<job>.result${unread.length > 0 ? ` (missing ${unread.join(", ")})` : ""}`,
+				);
+			continue;
+		}
+		const skippableNeeds = node.needs.filter((need) => skippable.has(need));
+		if (skippableNeeds.length === 0) continue;
+		if (!optsOutOfPropagation(condition))
+			findings.push(
+				`${file}: ${id} needs ${skippableNeeds.join(", ")}, which can be skipped; its if must use !cancelled() or always() and check each result, or GitHub skips it with them`,
+			);
+		for (const need of skippableNeeds)
+			if (
+				condition.includes(`needs.${need}.outputs.`) &&
+				!condition.includes(`needs.${need}.result`)
+			)
+				findings.push(
+					`${file}: ${id} reads needs.${need}.outputs without needs.${need}.result; a skipped ${need} has empty outputs`,
+				);
+	}
+	return findings;
+}
+
+const PER_ENTRY_KEY =
+	/\bgithub\.(?:ref|sha|run_id|event\.merge_group\.head_(?:sha|ref))\b/u;
+
+function triggers(on: JsonValue | undefined): readonly string[] {
+	const text = asText(on);
+	if (text !== undefined) return [text];
+	const listed = (asList(on) ?? []).flatMap((entry) => asText(entry) ?? []);
+	if (listed.length > 0) return listed;
+	return Object.keys(asObject(on) ?? {});
+}
+
+function concurrencyFinding(
+	file: string,
+	where: string,
+	concurrency: JsonValue | undefined,
+): string | undefined {
+	const settings = asObject(concurrency);
+	if (settings === undefined) return undefined;
+	const cancel = settings["cancel-in-progress"];
+	if (cancel === undefined || cancel === false || asText(cancel) === "false")
+		return undefined;
+	const group = asText(settings.group) ?? "";
+	if (PER_ENTRY_KEY.test(group)) return undefined;
+	return `${file}: ${where} cancels in progress on concurrency group "${group}", which two merge-queue entries can share; key it on github.ref or github.sha, or set cancel-in-progress: false`;
+}
+
+export function mergeGroupConcurrencyFindings(
+	file: string,
+	text: string,
+): readonly string[] {
+	let workflow: JsonValue | undefined;
+	try {
+		workflow = parseDocument(text).toJSON();
+	} catch {
+		return [];
+	}
+	const root = asObject(workflow);
+	if (!triggers(root?.on).includes("merge_group")) return [];
+	const findings = [
+		concurrencyFinding(file, "the workflow", root?.concurrency),
+	];
+	for (const [id, job] of Object.entries(asObject(root?.jobs) ?? {}))
+		findings.push(
+			concurrencyFinding(file, `job ${id}`, asObject(job)?.concurrency),
+		);
+	return findings.filter((finding) => finding !== undefined);
+}
+
 function lintWorkflowYaml(
 	errors: string[],
 	file: string,
@@ -1100,9 +1239,12 @@ function lintWorkflowYaml(
 	requireDisabledJobs: boolean,
 ) {
 	lintWorkflowYamlStrict(errors, file, text);
+	lintSecretArguments(errors, file, text, "workflow");
 	if (!requireDisabledJobs && file !== acceptanceFile)
 		lintRelayRoutes(errors, file, text);
 	if (!requireDisabledJobs) lintPullRequestDraftPolicy(errors, file, text);
+	if (!requireDisabledJobs) errors.push(...skipPropagationFindings(file, text));
+	errors.push(...mergeGroupConcurrencyFindings(file, text));
 	lintRouting(errors, file, text);
 	if (file === providerLedgerFile && !requireDisabledJobs)
 		lintProviderLedgerWorkflow(errors, text);
@@ -1323,6 +1465,7 @@ function lintCompositeActions(errors: string[], githubRoot: string): void {
 			lintPinnedActionRefs(errors, rel, text);
 			lintRouting(errors, rel, text);
 			lintCompositeStepFields(errors, rel, text);
+			lintSecretArguments(errors, rel, text, "workflow");
 		}
 	};
 	walk(actionsRoot);
@@ -1390,6 +1533,7 @@ export async function lintActionsRepository(
 
 	lintCompositeActions(errors, githubRoot);
 	lintTemplates(errors, repoRoot);
+	lintRepositoryShellScripts(errors, repoRoot);
 
 	const verifyTargets: { file: string; text: string }[] = [];
 	for (const file of recognizedFiles) {
@@ -1429,14 +1573,14 @@ export async function lintActionsRepository(
 
 	const stdout: string[] = [];
 	const stderr: string[] = [];
-	const previousLog = console.log;
-	const previousError = console.error;
-	console.log = (...parts: unknown[]) => {
-		stdout.push(parts.map(String).join(" "));
-	};
-	console.error = (...parts: unknown[]) => {
-		stderr.push(parts.map(String).join(" "));
-	};
+	const capture = propertyOverlay(console).open({
+		log: (...parts: unknown[]) => {
+			stdout.push(parts.map(String).join(" "));
+		},
+		error: (...parts: unknown[]) => {
+			stderr.push(parts.map(String).join(" "));
+		},
+	});
 	try {
 		if (errors.length > 0) {
 			for (const error of errors) console.error(`ERR ${error}`);
@@ -1455,8 +1599,7 @@ export async function lintActionsRepository(
 			stderr: stderr.join("\n"),
 		};
 	} finally {
-		console.log = previousLog;
-		console.error = previousError;
+		capture.close();
 	}
 }
 

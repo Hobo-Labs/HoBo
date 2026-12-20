@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 import { contract } from "../src/contract.js";
 import { buildComposedPool } from "./rivet-composed-bundle.mjs";
@@ -15,9 +16,7 @@ it("runs a composed messaging and storage component through Alchemy-selected Riv
 		join(tmpdir(), "hobo-rivet-composed-component-"),
 	);
 	try {
-		const witRoot = fileURLToPath(
-			new URL("../../../packages/internal/runtime/wit/", import.meta.url),
-		);
+		const witRoot = repoPath(import.meta.url, "packages/internal/runtime/wit");
 		const { componentize } = await import("componentize-qjs");
 		const { transpile, writeFiles } = await import(
 			"@bytecodealliance/jco-transpile"
@@ -105,15 +104,7 @@ export async function run() {
 		}>((resolveResult, reject) => {
 			const child = spawn(
 				process.execPath,
-				[
-					"--experimental-wasm-stack-switching",
-					fixture,
-					main,
-					executable,
-					fileURLToPath(
-						import.meta.resolve("@hobo/runtime-core/bindle-storage-component"),
-					),
-				],
+				["--experimental-wasm-stack-switching", fixture, main, executable],
 				{
 					cwd: directory,
 					env: {

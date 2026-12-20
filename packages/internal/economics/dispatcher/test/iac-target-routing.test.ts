@@ -4,14 +4,14 @@ import {
 	targetPricingModel,
 	targetPricingUnavailable,
 } from "@hobo/economics-pricing";
-import { describe, expect, it, vi } from "vitest";
 import {
 	makeScenario,
 	perUnitCharge,
 	rehashScenario,
 	usage,
 	workload,
-} from "../../pricing/test/fixtures.js";
+} from "@hobo/economics-pricing/testing";
+import { describe, expect, it, vi } from "vitest";
 import {
 	executeRankedIacTargets as executeWithAuthority,
 	rankIacTargets,
@@ -1346,4 +1346,35 @@ describe("budget-aware target execution", () => {
 		});
 		expect(extraCalls).toBe(0);
 	}, 60_000);
+});
+
+describe("execution candidate identity", () => {
+	it("refuses a target named twice, identical or not, before running any", async () => {
+		const ranking = rankIacTargets(
+			request([candidate("cheap", "0.25"), candidate("expensive", "1")]),
+		);
+		let runs = 0;
+		const run = async () => {
+			runs++;
+			throw new Error("a duplicate target must not run");
+		};
+		const cheap = { targetId: "cheap", run };
+		for (const candidates of [
+			[cheap, cheap],
+			[cheap, { targetId: "cheap", run: async () => run() }],
+		]) {
+			const result = await executeRankedIacTargets({
+				requestId: "route-1",
+				ranking,
+				candidates,
+			});
+			expect(result).toMatchObject({
+				status: "denied",
+				code: "ROUTING_INPUT_INVALID",
+				budget: { evaluation: "not-evaluated", reservation: "not-created" },
+				attempts: [],
+			});
+		}
+		expect(runs).toBe(0);
+	});
 });

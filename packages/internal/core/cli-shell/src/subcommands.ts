@@ -1,4 +1,6 @@
-export type SubcommandOptionKind = "value" | "switch";
+import type { OptionKind } from "./_generated/cue/clishell/types.js";
+
+export type SubcommandOptionKind = OptionKind;
 
 export type SubcommandOptionValue = string | true;
 
@@ -42,6 +44,7 @@ function table(input: TableInput): VerbSubcommandTable {
 
 const value = (name: string) => [name, "value"] as const;
 const flag = (name: string) => [name, "switch"] as const;
+const secret = (name: string) => [name, "secret"] as const;
 
 export const DEPLOY_SUBCOMMANDS: VerbSubcommandTable = table({
 	strict: true,
@@ -64,8 +67,12 @@ export const DEPLOY_SUBCOMMANDS: VerbSubcommandTable = table({
 		value("to"),
 		value("camp-set"),
 		value("mode"),
-		value("token"),
+		secret("token-file"),
 		value("jwk-file"),
+		value("authority"),
+		value("tenant"),
+		value("fleet"),
+		value("key-dir"),
 		value("feed"),
 		value("reconciler"),
 		value("key-file"),
@@ -120,7 +127,10 @@ export const DEPLOY_SUBCOMMANDS: VerbSubcommandTable = table({
 		["preview list", []],
 		["verify show", []],
 		["agent token", ["camp-set", "camp", "mode", "ttl-ms"]],
-		["agent enroll", ["token", "jwk-file"]],
+		[
+			"agent enroll",
+			["token-file", "jwk-file", "authority", "tenant", "fleet", "key-dir"],
+		],
 		["agent approve-key", []],
 		["agent accept", ["camp"]],
 		["agent run", ["feed", "reconciler", "key-file", "svid-file", "camp"]],
@@ -131,6 +141,7 @@ export const DEPLOY_SUBCOMMANDS: VerbSubcommandTable = table({
 		["campset list", []],
 		["camp list", ["campset"]],
 		["camp show", []],
+		["camp enroll", []],
 		["camp taint", ["key", "value", "effect", "reason"]],
 		["camp untaint", ["key", "effect"]],
 		["camp manage", ["management"]],
@@ -205,12 +216,141 @@ const featureSubcommands = table({
 	defaultSubcommand: "list",
 });
 
+const accessGrant = ["env", "reason", "duration", "subject", "actor"] as const;
+
+const accessSubcommands = table({
+	strict: false,
+	options: [
+		value("env"),
+		value("reason"),
+		value("duration"),
+		value("subject"),
+		value("actor"),
+		value("from"),
+		value("approver"),
+		value("tenant"),
+	],
+	common: ["tenant"],
+	subcommands: [
+		["status", []],
+		["request", [...accessGrant, "from"]],
+		["break-glass", [...accessGrant, "approver"]],
+		["operate", []],
+	],
+	defaultSubcommand: "status",
+});
+
+const connectionSubcommands = table({
+	strict: false,
+	options: [
+		value("tenant"),
+		value("station"),
+		value("alias"),
+		value("scopes"),
+		value("flow"),
+		value("installation-id"),
+		value("provider"),
+		value("status"),
+		value("subject"),
+		value("reason"),
+	],
+	common: ["tenant"],
+	subcommands: [
+		["create", ["station", "alias", "scopes", "flow"]],
+		["authorize", ["scopes", "installation-id"]],
+		["list", ["provider", "status", "subject"]],
+		["get", []],
+		["revoke", ["reason"]],
+		["rotate", []],
+	],
+});
+
+const identitySubcommands = table({
+	strict: false,
+	options: [value("tenant")],
+	common: [],
+	subcommands: [
+		["status", ["tenant"]],
+		["inspect", ["tenant"]],
+	],
+	defaultSubcommand: "status",
+});
+
+const trailsSubcommands = table({
+	strict: false,
+	options: [value("tenant")],
+	common: ["tenant"],
+	subcommands: [
+		["status", []],
+		["plan", []],
+		["inspect", []],
+	],
+	defaultSubcommand: "status",
+});
+
+const replaySubcommands = table({
+	strict: false,
+	options: [value("station"), value("error"), value("trail")],
+	common: ["station"],
+	subcommands: [
+		["list", ["error", "trail"]],
+		["get", []],
+		["open", []],
+		["summarize", []],
+		["retention", []],
+		["doctor", []],
+	],
+	defaultSubcommand: "list",
+});
+
+const stationSubcommands = table({
+	strict: false,
+	options: [value("name"), value("id"), value("tenant"), value("station")],
+	common: [],
+	subcommands: [
+		["init", ["name", "id", "tenant"]],
+		["status", ["station"]],
+		["up", ["station"]],
+		["down", ["station"]],
+		["rails", ["station"]],
+	],
+	defaultSubcommand: "status",
+});
+
+const brokerSubcommands = table({
+	strict: false,
+	options: [value("station")],
+	common: [],
+	subcommands: [
+		["up", ["station"]],
+		["resolve", ["station"]],
+		["config", []],
+		["matrix", []],
+	],
+	defaultSubcommand: "up",
+});
+
+const offerSubcommands = table({
+	strict: false,
+	options: [value("at")],
+	common: ["at"],
+	subcommands: [],
+});
+
 export const VERB_SUBCOMMANDS: ReadonlyMap<string, VerbSubcommandTable> =
 	new Map([
 		["deploy", DEPLOY_SUBCOMMANDS],
 		["feature", featureSubcommands],
 		["incident", INCIDENT_SUBCOMMANDS],
 		["serve", SERVE_SUBCOMMANDS],
+		["access", accessSubcommands],
+		["connection", connectionSubcommands],
+		["identity", identitySubcommands],
+		["trails", trailsSubcommands],
+		["replay", replaySubcommands],
+		["station", stationSubcommands],
+		["broker", brokerSubcommands],
+		["offer", offerSubcommands],
 	]);
 
 export function resolveSubcommand(

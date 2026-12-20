@@ -3,6 +3,7 @@ import { isAbsolute } from "node:path";
 import type { CredentialResolver } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
 import { canonicalJson } from "@hobo/cd-core/boundary";
+import { collectUnique } from "@hobo/core/collect-unique";
 import { z } from "zod";
 import { type JsonValue, parseJsonValue } from "./json.js";
 import { createTrustRootVerifier, SIGNATURE_PREFIX } from "./trust-root.js";
@@ -91,12 +92,25 @@ function keyId(pem: string) {
 }
 
 function members(group: Root) {
-	const keys = new Map<string, string>(
-		group.keys.map((pem) => [keyId(pem), pem]),
+	const collected = collectUnique<string, string>(
+		group.keys,
+		keyId,
+		() => false,
 	);
-	if (keys.size !== group.keys.length || group.threshold > keys.size)
+	if (collected.kind !== "ok" || group.threshold > collected.entries.size)
 		throw new Error("Invalid feed signing threshold.");
-	return keys;
+	return collected.entries;
+}
+
+function approvedKeys(groups: readonly Root[]): ReadonlyMap<string, string> {
+	const approved = collectUnique(
+		groups.flatMap((group) => [...members(group)]),
+		([id]) => id,
+		([, first], [, second]) => first === second,
+	);
+	if (approved.kind === "conflict")
+		throw new Error("Conflicting feed signing keys.");
+	return new Map([...approved.entries.values()]);
 }
 
 export function pinnedRoot(pem: string, policy: z.infer<typeof readerPolicy>) {
@@ -123,7 +137,7 @@ function verifyThreshold(
 	revoked: readonly string[],
 ) {
 	const groups = required.map(members);
-	const all = new Map(groups.flatMap((group) => [...group]));
+	const all = approvedKeys(required);
 	const checked = new Set<string>();
 	for (const proof of proofs) {
 		const pem = all.get(proof.key);
@@ -168,7 +182,7 @@ function transition(current: Root, next: Root, scope: string) {
 	};
 }
 
-export function verifyEnvelope(
+export function verifyFeedEnvelope(
 	data: FeedEnvelope,
 	initial: Root,
 	scope: string,
@@ -196,7 +210,7 @@ export function verifyEnvelope(
 	return { current, roots };
 }
 
-export async function signEnvelope(
+export async function signFeedEnvelope(
 	release: FeedRelease,
 	previous: FeedEnvelope | undefined,
 	initial: Root,
@@ -214,7 +228,7 @@ export async function signEnvelope(
 		allowed: Root[],
 		locators: string[],
 	) {
-		const keys = new Map(allowed.flatMap((group) => [...members(group)]));
+		const keys = approvedKeys(allowed);
 		const values = new Map<string, string>();
 		for (const locator of new Set(locators)) {
 			const { token } = await credentials.resolve(

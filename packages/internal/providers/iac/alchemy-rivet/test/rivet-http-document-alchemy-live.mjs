@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import { createAtomicDocumentEngine } from "@hobo/data-core";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
@@ -15,8 +16,6 @@ import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { createClient } from "rivetkit/client";
-import { bindle } from "../../../../core/bindles/src/bindle.ts";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.ts";
 import { createRivetHttpDocumentMappers } from "../src/rivet-http-document-mapper.ts";
 import {
 	application,
@@ -27,8 +26,8 @@ import {
 import { testStateOwnership } from "./route-fixture.ts";
 import {
 	capturePoolHost,
-	digestPoolSources,
 	preparePoolBundle,
+	trackPoolSources,
 } from "./support/pool-fixture.js";
 import { startFixtureEngine } from "./support/rivet-test-engine.js";
 import { waitForHttpReady } from "./wait-for-http-ready.mts";
@@ -70,16 +69,15 @@ try {
 			.map((name) => join(directory, name)),
 	);
 	const composition = asset("../src/rivet-http-document.ts");
-	const hashSources = () =>
-		digestPoolSources([
-			main,
-			definition,
-			runtime,
-			composition,
-			...core,
-			...dataSources,
-		]);
-	const sourceDigest = hashSources();
+	const trackedSources = trackPoolSources([
+		main,
+		definition,
+		runtime,
+		composition,
+		...core,
+		...dataSources,
+	]);
+	const sourceDigest = trackedSources.digest;
 	const pool = capturePoolHost();
 	const poolHost = pool.host;
 	const source = {
@@ -92,15 +90,16 @@ try {
 			sourceDigest,
 			environmentDigest: documents.semanticDigest,
 			proofRef: "host:source",
-			verify: () => hashSources() === sourceDigest,
+			verify: () => trackedSources.unchanged(),
 		},
 		registry,
 		binding: application.http,
 		verifySource: (claim) =>
-			claim.main === main &&
-			claim.registry === registry &&
-			claim.binding === application.http &&
-			hashSources() === sourceDigest,
+			trackedSources.verifyClaim({
+				main: claim.main === main,
+				registry: claim.registry === registry,
+				binding: claim.binding === application.http,
+			}),
 	};
 	const providers = Layer.effect(
 		Providers,

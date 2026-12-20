@@ -1,6 +1,7 @@
+import { firstHeaderMismatch } from "./headers.js";
 import { isJsonObject, type JsonObject } from "./json.js";
 import type { PactDocument, PactRequest, PactResponse } from "./pact.js";
-import { isRecursiveSubset } from "./subset.js";
+import { matchesPactBody } from "./subset.js";
 
 export interface ProviderStub {
 	readonly name: string;
@@ -45,26 +46,20 @@ export async function verifyPact(
 			continue;
 		}
 
-		if (expected.headers) {
-			let headerFailure: string | undefined;
-			for (const [key, value] of Object.entries(expected.headers)) {
-				const actualValue = actual.headers?.[key];
-				if (actualValue !== value) {
-					headerFailure = `header ${key} expected ${JSON.stringify(value)} but got ${JSON.stringify(actualValue)}`;
-					break;
-				}
-			}
-			if (headerFailure) {
-				failures.push({
-					description: interaction.description,
-					reason: headerFailure,
-				});
-				continue;
-			}
+		const headerMismatch = firstHeaderMismatch(
+			expected.headers,
+			actual.headers,
+		);
+		if (headerMismatch) {
+			failures.push({
+				description: interaction.description,
+				reason: `header ${headerMismatch.name} expected ${JSON.stringify(headerMismatch.expected)} but got ${JSON.stringify(headerMismatch.actual)}`,
+			});
+			continue;
 		}
 
 		if (expected.body !== undefined) {
-			if (!isRecursiveSubset(expected.body, actual.body)) {
+			if (!matchesPactBody(expected.body, actual.body)) {
 				const mismatch = findBodyMismatch(expected.body, actual.body);
 				failures.push({
 					description: interaction.description,
@@ -88,7 +83,7 @@ function findBodyMismatch<Expected, Actual>(
 	actual: Actual,
 	path = "$",
 ): string | undefined {
-	if (isRecursiveSubset(expected, actual, path)) {
+	if (matchesPactBody(expected, actual, path)) {
 		return undefined;
 	}
 
@@ -103,16 +98,11 @@ function findBodyMismatch<Expected, Actual>(
 	const expectedRecord: JsonObject = expected;
 	const actualRecord: JsonObject = actual;
 
-	for (const key of Object.keys(expectedRecord)) {
+	for (const [key, expectedValue] of Object.entries(expectedRecord)) {
 		const childPath = `${path}.${key}`;
-		if (!(key in actualRecord)) {
-			return `body field ${childPath} is missing`;
-		}
-		const nested = findBodyMismatch(
-			expectedRecord[key],
-			actualRecord[key],
-			childPath,
-		);
+		const nested = Object.hasOwn(actualRecord, key)
+			? findBodyMismatch(expectedValue, actualRecord[key], childPath)
+			: `body field ${childPath} is missing`;
 		if (nested) {
 			return nested;
 		}

@@ -1,3 +1,4 @@
+import { collectUnique } from "@hobo/core/collect-unique";
 import type { SecretsPort } from "@hobo/identity-core";
 import {
 	createOnePasswordSecretsPort,
@@ -20,6 +21,7 @@ import {
 	infisicalSecretRef,
 	oidcAuth,
 	ownerAuthFromEnv,
+	type ParsedInfisicalBinding,
 } from "@hobo/secrets-infisical";
 import type { SecretHolder, SecretStoreOption } from "@hobo/ui-connect";
 import {
@@ -87,6 +89,10 @@ export type PreparedStoreWrite<P, T> =
 	| { readonly kind: "write"; readonly value: P };
 
 /** An opened store: the port, and how to name a stored entry without its value. */
+export type StoreSignOut =
+	| Readonly<{ signedOut: true }>
+	| Readonly<{ signedOut: false; code: string }>;
+
 export interface OpenedSecretStore {
 	readonly id: SecretStoreId;
 	readonly port: SecretsPort;
@@ -96,7 +102,11 @@ export interface OpenedSecretStore {
 		prepareReadOnly: () => Promise<PreparedStoreWrite<P, T>>,
 		write: (prepared: P) => Promise<T>,
 	) => Promise<T>;
+	readonly readInfisicalFolder?: (
+		binding: ParsedInfisicalBinding,
+	) => Promise<Readonly<Record<string, string>>>;
 	readonly agentVault?: OwnerAgentVault;
+	readonly signOut?: () => Promise<StoreSignOut>;
 }
 
 export function withPreparedStoreWriteLock<P, T>(
@@ -185,7 +195,7 @@ type Sdk = typeof import("@1password/sdk");
 type SdkClient = {
 	readonly items: Pick<
 		Awaited<ReturnType<Sdk["createClient"]>>["items"],
-		"list" | "get" | "create" | "put"
+		"list" | "get" | "create" | "put" | "delete"
 	>;
 };
 type SdkItem = Awaited<ReturnType<SdkClient["items"]["get"]>>;
@@ -234,6 +244,7 @@ export function sdkPort(sdk: Sdk, client: SdkClient): OnePasswordSdkClient {
 	return {
 		items: {
 			list: (vaultId) => client.items.list(vaultId),
+			delete: (vaultId, itemId) => client.items.delete(vaultId, itemId),
 			get: async (vaultId, itemId) =>
 				toPort(await client.items.get(vaultId, itemId)),
 			create: async (params) =>
@@ -263,14 +274,14 @@ export function sdkPort(sdk: Sdk, client: SdkClient): OnePasswordSdkClient {
 					throw new Error(
 						"1Password item changed or has an invalid password field",
 					);
-				const pending = new Map(
-					item.fields.map((field) => [
-						JSON.stringify([field.id, field.sectionId ?? null]),
-						field,
-					]),
+				const fieldsByKey = collectUnique(
+					item.fields,
+					(field) => JSON.stringify([field.id, field.sectionId ?? null]),
+					() => false,
 				);
-				if (pending.size !== item.fields.length)
+				if (fieldsByKey.kind === "conflict")
 					throw new Error("1Password item has ambiguous fields");
+				const pending = new Map(fieldsByKey.entries);
 				const fields = original.fields.map((field) => {
 					const key = JSON.stringify([field.id, field.sectionId ?? null]);
 					const updated = pending.get(key);
@@ -493,9 +504,21 @@ export async function openSecretStore(
 							? readOnlySecretsPort(createInfisicalSecretsPort({ client }))
 							: createInfisicalSecretsPort({ client }),
 						reference: (name) => infisicalSecretRef(binding, name),
+						async readInfisicalFolder(target) {
+							const entries = await client.forBinding(target).listSecrets();
+							return Object.fromEntries(
+								entries.map((entry) => [entry.secretKey, entry.value]),
+							);
+						},
 						agentVault: {
 							api: client.agentVault(),
 							siteUrl: binding.siteUrl,
+						},
+						async signOut() {
+							const ended = await client.signOut();
+							return ended.signedOut
+								? ended
+								: Object.freeze({ signedOut: false, code: ended.error.code });
 						},
 					},
 				};

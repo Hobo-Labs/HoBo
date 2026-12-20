@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Database } from "@alchemy.run/cloudflare/D1/Database";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import {
 	AtomicDocumentOutcomeUnknown,
 	createAtomicDocumentEngine,
@@ -17,14 +18,12 @@ import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
+import { testStack } from "@hobo/testing-conformance/cloud";
 import * as Bundle from "alchemy/Bundle/Bundle";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import type { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
-import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import {
 	cloudflareBindleMappers,
 	describeCloudflarePrimitiveSupport,

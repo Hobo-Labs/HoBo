@@ -1,4 +1,5 @@
 import type { JsonObject, PositionedEvent, PrincipalRef } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	ReleaseRecordedRecordSchema,
 	ReleaseRecordSchema,
@@ -25,6 +26,7 @@ import {
 	type OperationStatus,
 	releaseOperationId,
 } from "../reconcile/release-operations.js";
+import { acceptedReceipt, followStream } from "./release-continuation.js";
 import { safeText } from "./release-label.js";
 import { releaseTrailProjection } from "./release-trails.js";
 import type { ReleaseReader } from "./release-views.js";
@@ -148,6 +150,13 @@ type StepView = {
 	status?: RolloutStatus;
 };
 type PlanEntry = {
+	submission?: {
+		requestDigest: Digest;
+		operationId: Digest;
+		at: string;
+		version: number;
+		stopped?: string;
+	};
 	steps: Map<string, StepView>;
 	rolloutVersion: number;
 	paused: boolean;
@@ -172,6 +181,10 @@ type OperationEntry = {
 	at: string;
 	requestDigest: Digest;
 	fence: bigint;
+};
+type ProjectedOperation = Omit<OperationEntry, "fence"> & {
+	submitted?: boolean;
+	failure?: string;
 };
 function opState(type: string): OperationStatus | undefined {
 	switch (type) {
@@ -199,22 +212,86 @@ export function releaseProjection(
 	const plans = new Map<string, PlanEntry>();
 	const operations = new Map<string, OperationEntry>();
 	const proposers = new Map<string, ReadonlySet<string>>();
-	function destinations(plan: PlanEntry, subject?: OperationEntry) {
+	const scheduled = new Map<string, JsonObject>();
+	const admitted = new Map<string, PlanEntry>();
+	function operation(id: string): ProjectedOperation | undefined {
+		const actual = operations.get(id);
+		const plan = admitted.get(id);
+		if (!plan?.submission) return actual;
+		const { submission } = plan;
+		const target = plan.desired.find(
+			(t) => plan.steps.get(t.stepId)?.operationId === id,
+		);
+		const step = target && plan.steps.get(target.stepId);
+		if (
+			!target?.operation ||
+			!step ||
+			(actual && actual.requestDigest !== step.configDigest)
+		)
+			return;
+		const done = step.status === "READY" || step.status === "HEALTH_BREACH";
+		const failure =
+			done || !submission.stopped
+				? undefined
+				: submission.stopped === "settled"
+					? "INSUFFICIENT_EVIDENCE"
+					: submission.stopped;
+		const uncertain = failure === "UNKNOWN_OUTCOME";
+		const entry = actual ?? {
+			releaseId: plan.releaseId,
+			planId: plan.planId,
+			stepId: target.stepId,
+			targetId: target.targetId,
+			operationId: step.operationId,
+			action: target.operation,
+			state: "running" as const,
+			at: submission.at,
+			requestDigest: step.configDigest,
+			evidenceDigest: undefined,
+			seq: 0,
+		};
+		return {
+			...entry,
+			submitted: true,
+			seq: entry.seq + submission.version + (failure ? 1 : 0),
+			...(failure
+				? {
+						failure,
+						at: submission.at,
+						state:
+							uncertain || entry.state === "uncertain"
+								? ("uncertain" as const)
+								: entry.state === "running"
+									? ("cancelled" as const)
+									: entry.state,
+					}
+				: undefined),
+		};
+	}
+	function destinations(plan: PlanEntry, subject?: ProjectedOperation) {
 		return plan.desired.map((target) => {
 			const match = plan.steps.get(target.stepId);
 			const step =
 				subject && subject.operationId !== match?.operationId
 					? undefined
 					: match;
+			const current = step && operation(step.operationId);
 			const operationId =
-				step &&
-				operations.get(step.operationId)?.requestDigest === step.configDigest
+				step && current?.requestDigest === step.configDigest
 					? step.operationId
 					: undefined;
 			const terminal =
 				step?.status === "READY" || step?.status === "HEALTH_BREACH";
 			const rolloutStatus =
-				step && plan.paused && !terminal ? "PAUSED" : step?.status;
+				step && plan.paused && !terminal
+					? "PAUSED"
+					: current?.failure
+						? current.state === "uncertain"
+							? "UNKNOWN_OUTCOME"
+							: current.failure === "REVOKED"
+								? "REVOKED"
+								: "POLICY"
+						: (step?.status ?? (current?.submitted ? "PENDING" : undefined));
 			return { ...target, operationId, rolloutStatus };
 		});
 	}
@@ -308,8 +385,75 @@ export function releaseProjection(
 			release.timeline.push(item);
 			return item;
 		}
+		if (type === "release.CommandDecided") {
+			const pending = scheduled.get(streamId);
+			if (!pending) return;
+			scheduled.delete(streamId);
+			const id = digest(pending.planDigest);
+			const plan = id && plans.get(id);
+			const app = plan && releases.get(plan.releaseId)?.app;
+			const receipt = app && acceptedReceipt(event, pending, app);
+			const requestDigest = digest(pending.requestDigest);
+			const operationId = digest(pending.operationId);
+			if (
+				!plan ||
+				(plan.submission && plan.submission.stopped !== "REVOKED") ||
+				!receipt ||
+				receipt.subjectId !== plan.releaseId ||
+				!requestDigest ||
+				!operationId
+			)
+				return;
+			const ids = new Set(receipt.evidenceRefs.slice(1, -1));
+			if (
+				ids.size !== plan.steps.size ||
+				ids.size + 2 !== receipt.evidenceRefs.length ||
+				![...plan.steps.values()].every((step) => ids.has(step.operationId))
+			)
+				return;
+			plan.submission = {
+				requestDigest,
+				operationId,
+				at: event.ts,
+				version: plan.submission ? plan.submission.version + 2 : 1,
+			};
+			for (const key of ids) admitted.set(key, plan);
+			return;
+		}
 		const planId = digest(data.planDigest);
 		if (!planId) return;
+		if (
+			type === "release.ObservationScheduled" ||
+			type === "release.ObservationStopped"
+		) {
+			const plan = plans.get(planId);
+			const release = plan && releases.get(plan.releaseId);
+			if (
+				plan?.review !== "accepted" ||
+				!release ||
+				streamId !== followStream(tenant, release.app) ||
+				data.generation !== plan.generation
+			)
+				return;
+			if (type === "release.ObservationScheduled") {
+				if (
+					(!plan.submission || plan.submission.stopped === "REVOKED") &&
+					digest(data.requestRef) &&
+					digest(data.admission)
+				)
+					scheduled.set(`cd-release-command-${data.requestRef}`, data);
+			} else if (
+				plan.submission &&
+				!plan.submission.stopped &&
+				plan.submission.operationId === data.operationId &&
+				plan.submission.requestDigest === data.requestDigest &&
+				isJsonString(data.reason)
+			) {
+				plan.submission.stopped = data.reason;
+				plan.submission.at = event.ts;
+			}
+			return;
+		}
 		const verb = reviewAction(type);
 		if (verb || type === "release.PlanAccepted") {
 			const id = digest(data.releaseId);
@@ -474,7 +618,7 @@ export function releaseProjection(
 					step.status === "READY" ||
 					step.status === "HEALTH_BREACH" ||
 					startedAt === undefined ||
-					startedAt > reader.ctx.now() ||
+					compareInstants(instant(startedAt), instant(reader.ctx.now())) > 0 ||
 					(step.startedAt !== 0 && startedAt !== step.startedAt) ||
 					(data.targetId !== undefined && data.targetId !== target.targetId) ||
 					(data.operationId !== undefined &&
@@ -573,5 +717,5 @@ export function releaseProjection(
 		releases.get(plan.releaseId)?.timeline.push(item);
 		return item;
 	}
-	return { releases, plans, operations, apply, destinations, trails };
+	return { releases, plans, operation, apply, destinations, trails };
 }

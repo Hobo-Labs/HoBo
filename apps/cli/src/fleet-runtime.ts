@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { readFile, rm, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import {
@@ -13,7 +12,9 @@ import {
 	fromJsonString,
 	toBinary,
 } from "@bufbuild/protobuf";
+import { openInBrowser } from "@hobo/ci";
 import { createGithubActionsWorkRunner } from "@hobo/ci-gh-actions";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import {
 	createEgressProxyFactory,
 	createExternalSignerKeyStore,
@@ -1153,19 +1154,7 @@ export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 						: "Run hobo fleet run to start serving.",
 			};
 		},
-		openUrl(url) {
-			const opener =
-				process.platform === "darwin"
-					? "open"
-					: process.platform === "win32"
-						? "explorer"
-						: "xdg-open";
-			try {
-				spawn(opener, [url], { stdio: "ignore", detached: true })
-					.on("error", () => undefined)
-					.unref();
-			} catch {}
-		},
+		openUrl: openInBrowser,
 		async loopback() {
 			let settle: (value: Readonly<{ state: string; code: string }>) => void =
 				() => undefined;
@@ -1174,19 +1163,21 @@ export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 					settle = done;
 				},
 			);
-			const server = createServer((request, response) => {
-				const url = new URL(request.url ?? "/", "http://127.0.0.1");
-				const state = url.searchParams.get("state") ?? "";
-				const code = url.searchParams.get("code") ?? "";
-				response.writeHead(200, {
-					"content-type": "text/plain; charset=utf-8",
-				});
-				response.end(
-					"Signed in. You can close this window and return to the terminal.\n",
-				);
-				if (url.pathname === "/callback" && state && code)
-					settle({ state, code });
-			});
+			const server = createServer(
+				guardLoopbackRequests((request, response) => {
+					const url = new URL(request.url ?? "/", "http://127.0.0.1");
+					const state = url.searchParams.get("state") ?? "";
+					const code = url.searchParams.get("code") ?? "";
+					response.writeHead(200, {
+						"content-type": "text/plain; charset=utf-8",
+					});
+					response.end(
+						"Signed in. You can close this window and return to the terminal.\n",
+					);
+					if (url.pathname === "/callback" && state && code)
+						settle({ state, code });
+				}),
+			);
 			await new Promise<void>((done) =>
 				server.listen(0, "127.0.0.1", () => done()),
 			);
@@ -1282,13 +1273,13 @@ export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 					? undefined
 					: fromBinary(KeyBundleSchema, member.keyBundle.payload);
 			const rotated = await store.value.rotateOperational();
-			const lifetimeMs =
+			const heldMs =
 				held === undefined
-					? 24 * 3_600_000
-					: Math.max(
-							3_600_000,
-							Date.parse(held.notAfter) - Date.parse(held.issuedAt),
-						);
+					? Number.NaN
+					: Date.parse(held.notAfter) - Date.parse(held.issuedAt);
+			const lifetimeMs = Number.isFinite(heldMs)
+				? Math.max(3_600_000, heldMs)
+				: 24 * 3_600_000;
 			return {
 				ok: true,
 				value: {

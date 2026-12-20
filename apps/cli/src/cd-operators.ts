@@ -105,6 +105,7 @@ export function composeReleaseOperators(
 			"A tenant journal and scoped release cursor key are required.",
 		);
 	const bindings = operators.bind(runtime);
+	const ports = { ...bindings };
 	let closing = false;
 	const active = new Set<Promise<unknown>>();
 	const activeRequests = new WeakSet<AbortSignal>();
@@ -159,7 +160,7 @@ export function composeReleaseOperators(
 		},
 	};
 	const service = createReleaseActionService({
-		...bindings,
+		...ports,
 		controller: {
 			async dispatch(command, context) {
 				const { signal } = context;
@@ -203,11 +204,46 @@ export function composeReleaseOperators(
 				!isDeepStrictEqual(session.principal, context.principal)
 			)
 				return;
+			if (
+				scope.verb === "propose" &&
+				principal.kind === "agent" &&
+				!ports.proposals
+			)
+				return;
 			return bindings.role(principal, scope, context);
 		},
 	});
 	const capacity = operators.capacity ?? createReleaseCapacity();
 	const endpoint = createReleaseActionEndpoint(capacity.wrap(service), now);
+	const preview = createReleaseActionEndpoint(
+		capacity.wrap({
+			async dispatch(request, context) {
+				const result = await service.preview(request, context);
+				const reason = result.ok ? "INSPECTED" : result.reason;
+				return {
+					v: 1,
+					decision: result.ok ? "inspected" : "denied",
+					reason,
+					observedAt: context.now(),
+					remediation: RELEASE_ACTION_REASONS[reason][1],
+					...(result.ok
+						? { app: request.app, subjectId: request.subjectId }
+						: undefined),
+					evidenceRefs: result.ok
+						? [
+								result.command.idempotencyKey,
+								result.context.planDigest,
+								result.context.targetId,
+								result.context.sourceDigest,
+								result.context.policyVersion,
+								result.context.predecessor,
+							]
+						: [],
+				};
+			},
+		}),
+		now,
+	);
 	const actions: CdActionMount = {
 		tenant,
 		now,
@@ -253,36 +289,37 @@ export function composeReleaseOperators(
 				if (closing || activeRequests.has(signal) || !sessions.has(signal))
 					return endpoint.error("UNAUTHENTICATED");
 				activeRequests.add(signal);
-				const running = endpoint
-					.invoke(verb, body, context)
-					.then(async (result) => {
-						if (
-							result.status !== 200 &&
-							result.status !== 202 &&
-							result.status !== 409
-						)
-							return result;
-						const refresh = sessions.get(signal);
-						if (refresh && (await refresh().catch(() => undefined)))
-							return result;
-						if (verb === "inspect-source")
-							return endpoint.error("UNAUTHENTICATED");
-						const [status, remediation] =
-							RELEASE_ACTION_REASONS.UNKNOWN_OUTCOME;
-						const withheld: ReleaseActionResponse = {
-							v: 1,
-							decision: "uncertain",
-							reason: "UNKNOWN_OUTCOME",
-							remediation,
-							observedAt: now(),
-							evidenceRefs: [],
-						};
-						return {
-							status,
-							headers: result.headers,
-							body: new TextEncoder().encode(JSON.stringify(withheld)),
-						};
-					});
+				const running = (
+					verb === "preview-proposal"
+						? preview.invoke("propose", body, context)
+						: endpoint.invoke(verb, body, context)
+				).then(async (result) => {
+					if (
+						result.status !== 200 &&
+						result.status !== 202 &&
+						result.status !== 409
+					)
+						return result;
+					const refresh = sessions.get(signal);
+					if (refresh && (await refresh().catch(() => undefined)))
+						return result;
+					if (verb === "inspect-source" || verb === "preview-proposal")
+						return endpoint.error("UNAUTHENTICATED");
+					const [status, remediation] = RELEASE_ACTION_REASONS.UNKNOWN_OUTCOME;
+					const withheld: ReleaseActionResponse = {
+						v: 1,
+						decision: "uncertain",
+						reason: "UNKNOWN_OUTCOME",
+						remediation,
+						observedAt: now(),
+						evidenceRefs: [],
+					};
+					return {
+						status,
+						headers: result.headers,
+						body: new TextEncoder().encode(JSON.stringify(withheld)),
+					};
+				});
 				active.add(running);
 				try {
 					const result = await running;

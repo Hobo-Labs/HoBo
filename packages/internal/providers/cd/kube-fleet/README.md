@@ -30,7 +30,8 @@ observation), [`src/ocm/`](src/ocm/README.md),
 [`src/cluster-profile/`](src/cluster-profile/README.md),
 [`src/kube/`](src/kube/README.md); records in
 [`data-models/`](data-models/README.md); hub boundaries in
-[`contracts/`](contracts/README.md).
+[`contracts/`](contracts/README.md), whose pacts also answer the
+ClusterProfile inventory and API client unit tests.
 
 ## How it fits HoBo's event architecture
 
@@ -65,7 +66,8 @@ through the JSON guards in `src/json.ts`.
   Kubernetes form (`realizationParameters.manifest`, or a known `productId`
   with `realizationParameters.spec`) refuses the whole Set
   (`kube-object-unrenderable`): a partial apply would converge a Camp to
-  something nobody declared.
+  something nobody declared. Manifest metadata is copied into a
+  null-prototype record, so a key named `__proto__` stays data.
 - **Secrets never travel** (`kube-secret-refused`, I9).
 - **Make before break (OCM).** A new Set is a new ManifestWork; the previous
   work is deleted only after the new one is observed Applied and Available and every workload's WellKnownStatus feedback says ready (fail closed: an omitted ready count is zero, no feedback is `ocm-feedback-missing`).
@@ -137,3 +139,12 @@ live hubs, so `pnpm --filter @hobo/cd-kube-fleet test` leaves it out, and
    `HOBO_KIND_KARMADA_MEMBER`, plus `NODE_EXTRA_CA_CERTS` pointing at the
    clusters' CA bundle.
 4. `pnpm --filter @hobo/cd-kube-fleet test:integration`.
+
+Resource labels are copied from entries, so a label named `__proto__` reaches the rendered object as data.
+
+## Testing
+
+`pnpm --filter @hobo/cd-kube-fleet test` runs the suite. The Vitest config finds
+the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
+through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
+package sits in the workspace.

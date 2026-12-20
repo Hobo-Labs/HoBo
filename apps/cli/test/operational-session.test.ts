@@ -120,6 +120,42 @@ it("rechecks authorization, account and policy on every inference turn", async (
 	await expect(grant.verify(use.account)).rejects.toThrow();
 });
 
+it("denies an unconfigured relay and offers recovery outside the gated commands", async () => {
+	const sessions = createRelayOwnerSessions({
+		now: () => 0,
+		sleep: async () => {},
+		fetch: async () =>
+			Response.json({ error: "not_configured" }, { status: 409 }),
+	});
+	try {
+		expect(
+			await operationalSession({
+				argv: ["fleet", "status"],
+				request: undefined,
+				env: { HOBO_SESSION_MODE: "required" },
+				sessions,
+				present: async () => {
+					throw new Error("Unexpected device approval");
+				},
+				fetch,
+			}),
+		).toBe("denied");
+		const state = sessions.state();
+		expect(state).toMatchObject({
+			status: "failed",
+			error: { code: "HOBO_RELAY_LOGIN_NOT_CONFIGURED" },
+		});
+		if (state.status !== "failed") throw new Error("Expected refusal");
+		const guidance = state.error.remediation.join(" ");
+		expect(guidance).toContain("relay administrator");
+		expect(guidance).toContain("hobo login");
+		expect(guidance).toContain("OIDC");
+		expect(guidance).not.toContain("hobo ci");
+	} finally {
+		sessions.close();
+	}
+});
+
 it.each([
 	["expired_token", true, "relay", 2],
 	["expired_token", false, "denied", 2],

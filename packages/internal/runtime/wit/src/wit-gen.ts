@@ -11,7 +11,7 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
@@ -237,7 +237,7 @@ async function stageWasiServicesWitRoot(): Promise<string> {
 export async function writeGeneratedBindings(
 	options: { outDir?: string } = {},
 ): Promise<string[]> {
-	const outDir = options.outDir ?? GENERATED_ROOT;
+	const outDir = resolve(options.outDir ?? GENERATED_ROOT);
 	await rm(outDir, { recursive: true, force: true });
 
 	const allFiles: string[] = [];
@@ -261,13 +261,13 @@ export async function writeGeneratedBindings(
 			await execFileAsync(
 				process.execPath,
 				[
+					"--",
 					jcoExecutable(),
 					"types",
+					`--world-name=${target.worldName}`,
+					`--out-dir=${targetOut}`,
+					"--",
 					witInput,
-					"--world-name",
-					target.worldName,
-					"--out-dir",
-					targetOut,
 				],
 				{ cwd: PACKAGE_ROOT },
 			);
@@ -354,9 +354,9 @@ async function normalizeGeneratedTree(root: string) {
 			.replace(/\r\n/g, "\n")
 			.replace(/[ \t]+$/gm, "")
 			.replace(/\s+$/u, "");
-		const moduleText = /\b(export|import)\b/.test(normalized)
-			? normalized
-			: `${normalized}\nexport {};`;
-		await writeFile(path, `${moduleText}\n`);
+		const lines = /\b(export|import)\b/.test(normalized)
+			? [normalized]
+			: [normalized, "export {};"];
+		await writeFile(path, [...lines, ""].join("\n"));
 	}
 }

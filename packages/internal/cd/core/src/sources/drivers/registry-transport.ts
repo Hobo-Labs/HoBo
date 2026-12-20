@@ -7,8 +7,10 @@ import {
 	openRegistryHttps,
 	type RegistrySourceTransport,
 } from "./https-transport.js";
+import type { PrivateSourceOrigins } from "./private-origins.js";
 
 type Access = Readonly<{
+	privateOrigins?: PrivateSourceOrigins;
 	authorize(url: URL, method: "GET" | "POST"): Promise<boolean>;
 	encoding: "utf-8" | "latin1";
 	signal?: AbortSignal;
@@ -58,6 +60,10 @@ export function createRegistryTransport(access: Access) {
 			deadline,
 			body,
 			access.transport,
+			access.privateOrigins && {
+				privateOrigins: access.privateOrigins,
+				privateAccessValid: () => access.authorize(new URL(url), method),
+			},
 		);
 		if (!response) return refused();
 		const encoding = response.headers.get("content-encoding");

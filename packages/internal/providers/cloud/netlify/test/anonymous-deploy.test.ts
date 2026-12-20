@@ -14,14 +14,16 @@ const WORK_DIR = prebuiltFixture();
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-	createOneTimeActionStore,
-	type OneTimeActionStore,
+	createOwnedOneTimeActionStore,
+	createOwnerAuthority,
+	type OwnedOneTimeActionStore,
 } from "@hobo/claims";
 import type { SecretRef } from "@hobo/manifest-bindings";
 import { parseSecretRef } from "@hobo/secrets-locators";
 import { describe, expect, it } from "vitest";
 
 import {
+	type AnonymousAuthorityProbe,
 	type AnonymousSiteRecord,
 	assertClaimActionIsNetlify,
 	createInMemoryIdempotencyStore,
@@ -37,6 +39,16 @@ import {
 
 const FIXTURES = join(import.meta.dirname, "fixtures");
 const NOW = Date.UTC(2026, 7, 8, 12, 0, 0);
+const OWNERS = createOwnerAuthority();
+const ownerNamed = (subject: string) =>
+	OWNERS.issue({
+		subject,
+		tenant: "tenant-fake",
+		namespace: "project-fake",
+		scope: [],
+		expiresAt: "2026-08-09T12:00:00.000Z",
+	});
+const OWNER = ownerNamed("owner:fake");
 
 function fixture(name: string): string {
 	return readFileSync(join(FIXTURES, name), "utf8");
@@ -98,18 +110,21 @@ function stubCustody(): StubCustody {
  * proves the bearer value is never recorded.
  */
 type OneTimeActionsHarness = {
-	readonly store: OneTimeActionStore;
+	readonly store: OwnedOneTimeActionStore;
 	readonly puts: { id: string; value: string; expiresAt: number }[];
 };
 
 function oneTimeActions(): OneTimeActionsHarness {
 	const puts: { id: string; value: string; expiresAt: number }[] = [];
-	const inner = createOneTimeActionStore({
-		seal: (plaintext) =>
-			`sealed:${Buffer.from(plaintext, "utf8").toString("base64")}`,
-		open: (sealed) =>
-			Buffer.from(sealed.replace(/^sealed:/u, ""), "base64").toString("utf8"),
-	});
+	const inner = createOwnedOneTimeActionStore(
+		{
+			seal: (plaintext) =>
+				`sealed:${Buffer.from(plaintext, "utf8").toString("base64")}`,
+			open: (sealed) =>
+				Buffer.from(sealed.replace(/^sealed:/u, ""), "base64").toString("utf8"),
+		},
+		{ identity: OWNERS },
+	);
 	return {
 		puts,
 		store: {
@@ -126,7 +141,10 @@ function oneTimeActions(): OneTimeActionsHarness {
 	};
 }
 
-function driverWith(result: DeployCommandResult) {
+function driverWith(
+	result: DeployCommandResult,
+	authorityProbe?: AnonymousAuthorityProbe,
+) {
 	const runner = stubRunner(result);
 	const custody = stubCustody();
 	const actions = oneTimeActions();
@@ -136,13 +154,10 @@ function driverWith(result: DeployCommandResult) {
 		oneTimeActions: actions.store,
 		idempotency: createInMemoryIdempotencyStore(),
 		clock: () => NOW,
-		actionScope: {
-			tenantId: "tenant-fake",
-			projectId: "project-fake",
-			sessionId: "session-fake",
-			audience: "human-owner",
-		},
+		actionOwner: OWNER,
+		actionAudience: "human-owner",
 		env: {},
+		...(authorityProbe !== undefined ? { authorityProbe } : undefined),
 	});
 	return { driver, runner, custody, actions };
 }
@@ -352,6 +367,32 @@ describe("the claim URL goes straight into custody", () => {
 		);
 	});
 
+	it("opens the claim action only for the owner that deployed", async () => {
+		const { driver, actions } = driverWith(successResult());
+		const record = await driver.deploy({
+			deploymentRef: "deployment-1",
+			workDir: WORK_DIR,
+			publishDir: "dist",
+			idempotencyKey: "attempt-1",
+			fencingToken: "fence-1",
+		});
+		await expect(
+			actions.store.redeem({
+				id: record.claimActionId,
+				principal: ownerNamed("owner:other"),
+				audience: "human-owner",
+				now: NOW + 1,
+			}),
+		).rejects.toThrow(/not available/u);
+		const opened = await actions.store.redeem({
+			id: record.claimActionId,
+			principal: OWNER,
+			audience: "human-owner",
+			now: NOW + 2,
+		});
+		expect(opened.value).toContain("app.netlify.com/claim");
+	});
+
 	it("records the pinned CLI spec that produced it", async () => {
 		const record = await deployOnce();
 		expect(record.cliPackageSpec).toBe("netlify-cli@27.1.1");
@@ -385,6 +426,51 @@ describe("ownership cannot be confirmed from CLI output alone", () => {
 		// A driver that defaulted this to `true` would be asserting a
 		// revocation it never performed.
 		expect(record.anonymousAuthorityRevoked).toBe(false);
+	});
+
+	it("does not mark the anonymous authority revoked without a probe", async () => {
+		const { driver, actions } = driverWith(successResult());
+		const record = await driver.deploy({
+			deploymentRef: "deployment-1",
+			workDir: WORK_DIR,
+			publishDir: "dist",
+			idempotencyKey: "attempt-1",
+			fencingToken: "fence-1",
+		});
+
+		await expect(driver.revokeAnonymousAuthority(record)).rejects.toMatchObject(
+			{ code: "BOOTSTRAP_AUTHORITY_REMAINS" },
+		);
+		await expect(
+			actions.store.redeem({
+				id: record.claimActionId,
+				principal: OWNER,
+				audience: "human-owner",
+				now: NOW + 1,
+			}),
+		).rejects.toThrow(/not available/u);
+	});
+
+	it("marks the anonymous authority revoked once the probe finds it unusable", async () => {
+		const { driver } = driverWith(successResult(), {
+			async canStillMutate() {
+				return {
+					usable: false,
+					detail: "the anonymous deploy session is refused",
+					observedAtMs: NOW + 1,
+				};
+			},
+		});
+		const record = await driver.deploy({
+			deploymentRef: "deployment-1",
+			workDir: WORK_DIR,
+			publishDir: "dist",
+			idempotencyKey: "attempt-1",
+			fencingToken: "fence-1",
+		});
+
+		const revoked = await driver.revokeAnonymousAuthority(record);
+		expect(revoked.record.anonymousAuthorityRevoked).toBe(true);
 	});
 
 	it("treats a passed deadline as CLAIM_EXPIRED", async () => {

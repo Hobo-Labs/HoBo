@@ -1,4 +1,7 @@
-import type { GithubActionsClient } from "./github-actions-client.js";
+import type {
+	DispatchedWorkflowRun,
+	GithubActionsClient,
+} from "./github-actions-client.js";
 import {
 	executionHostManifest,
 	GITHUB_RUNNER_PROVIDER_ID,
@@ -31,39 +34,40 @@ export interface GithubRunnerProviderOptions {
 const defaultWait = (ms: number) =>
 	new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-export async function trackDispatchedRun(
+interface TrackedRun {
+	readonly id: number;
+	readonly conclusion: string | null;
+	readonly htmlUrl: string;
+}
+
+export async function trackWorkflowRun(
 	client: GithubActionsClient,
-	workflow: string,
+	dispatched: DispatchedWorkflowRun,
 	tracking: RunTrackingOptions = {},
-): Promise<{ id: number; conclusion: string | null; htmlUrl: string }> {
+): Promise<TrackedRun> {
 	const attempts = tracking.attempts ?? 60;
 	const intervalMs = tracking.intervalMs ?? 5000;
 	const wait = tracking.wait ?? defaultWait;
 
-	let run = await client.findDispatchedRun(workflow);
-	for (let attempt = 0; run === undefined && attempt < attempts; attempt += 1) {
-		await wait(intervalMs);
-		run = await client.findDispatchedRun(workflow);
-	}
-	if (run === undefined) {
-		throw new Error(
-			`runner-github: no workflow_dispatch run appeared for ${workflow}`,
-		);
-	}
+	let run = await client.getRun(dispatched);
 	for (
 		let attempt = 0;
 		run.status !== "completed" && attempt < attempts;
 		attempt += 1
 	) {
 		await wait(intervalMs);
-		run = await client.getRun(run.id);
+		run = await client.getRun(dispatched);
 	}
 	if (run.status !== "completed") {
 		throw new Error(
-			`runner-github: run ${run.id} did not complete within ${attempts} polls`,
+			`runner-github: run ${dispatched.id} did not complete within ${attempts} polls`,
 		);
 	}
-	return { id: run.id, conclusion: run.conclusion, htmlUrl: run.htmlUrl };
+	return {
+		id: dispatched.id,
+		conclusion: run.conclusion,
+		htmlUrl: run.htmlUrl || dispatched.htmlUrl,
+	};
 }
 
 export function createGithubRunnerProvider(
@@ -83,7 +87,7 @@ export function createGithubRunnerProvider(
 			if (job.jobId.length === 0) {
 				throw new Error("runner-github: job.jobId must be a non-empty string");
 			}
-			await options.client.dispatchWorkflow({
+			const dispatched = await options.client.dispatchWorkflowRun({
 				workflow: job.workflow ?? workflow,
 				ref: job.ref ?? ref,
 				inputs: {
@@ -92,9 +96,9 @@ export function createGithubRunnerProvider(
 					...(job.command === undefined ? undefined : { command: job.command }),
 				},
 			});
-			const run = await trackDispatchedRun(
+			const run = await trackWorkflowRun(
 				options.client,
-				job.workflow ?? workflow,
+				dispatched,
 				options.tracking,
 			);
 			const succeeded = run.conclusion === "success";

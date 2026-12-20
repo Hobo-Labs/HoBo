@@ -21,12 +21,14 @@ it("preserves simultaneous deployment bindings and ownership rotation gates", as
 		service: resource,
 	};
 	const state = {
-		schemaVersion: "hobo.cli-authmd/v1",
+		schemaVersion: "hobo.cli-authmd/v2",
 		resource,
 		registrationRef,
 		binding,
 		preClaimScopes: ["deploy:write"],
-		privateKey: "unexchanged-test-key",
+		postClaimScopesOffered: ["deploy:write"],
+		identityAssertion: "unexchanged-test-assertion",
+		assertionExpiresAt: new Date(Date.now() + 60_000).toISOString(),
 		issuedAt: new Date().toISOString(),
 		principal: {
 			registrationRef,

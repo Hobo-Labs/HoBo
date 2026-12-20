@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type {
 	HttpTransport,
 	ResolveRequest,
@@ -5,14 +7,14 @@ import type {
 	TransportResponse,
 } from "@hobo/core";
 import { ResolverError } from "@hobo/core";
+import { type JsonValue, parseJsonObject } from "@hobo/core/json";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
 import {
-	isJsonString,
-	type JsonObject,
-	type JsonValue,
-	parseJsonObject,
-} from "@hobo/core/json";
-import { isJsonObject } from "@hobo/core/json-value";
-import { describe, expect, it } from "vitest";
+	type PactLifecycle,
+	type PactWorld,
+	pactBackedTransport,
+} from "@hobo/testing-core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	VERCEL_BLOB_PRODUCT_ID,
 	VERCEL_EDGE_CONFIG_PRODUCT_ID,
@@ -160,18 +162,128 @@ function edgeConfigRequest(
 	};
 }
 
-type Handler = (request: TransportRequest) => TransportResponse;
+const RESOURCES_PACT_PATH = fileURLToPath(
+	new URL(
+		"../contracts/provider-vercel-project-resources.pact.json",
+		import.meta.url,
+	),
+);
+const RESOURCES_PACT = parsePactDocument(
+	JSON.parse(readFileSync(RESOURCES_PACT_PATH, "utf8")),
+	RESOURCES_PACT_PATH,
+);
 
-function json(status: number, body: JsonValue): TransportResponse {
-	return {
-		status,
-		headers: { "content-type": "application/json" },
-		body: JSON.stringify(body),
-	};
+const PROJECT_BY_NAME = "GET /v9/projects/storefront?teamId=team_hobo";
+const PROJECT_9_BY_ID = "GET /v9/projects/prj_9?teamId=team_hobo";
+
+const PROJECT_LIFECYCLE = {
+	initial: "absent",
+	created: "created",
+	creates: [
+		"POST /v9/projects?teamId=team_hobo",
+		"POST /v11/projects?teamId=team_hobo",
+	],
+	answers: {
+		absent: {
+			[PROJECT_BY_NAME]: "read the project by name before it exists",
+		},
+		forbidden: {
+			[PROJECT_BY_NAME]:
+				"a token without permission is refused when reading the project",
+		},
+		created: {
+			[PROJECT_BY_NAME]: "read the project by name after the plain create",
+		},
+		"created-git": {
+			[PROJECT_BY_NAME]: "read the Git-linked project by name after the create",
+		},
+		unlinked: {
+			[PROJECT_BY_NAME]: "read an unlinked nextjs project by name",
+			[PROJECT_9_BY_ID]: "read an unlinked nextjs project by id",
+		},
+		linked: {
+			[PROJECT_BY_NAME]: "read the linked project by name",
+			[PROJECT_9_BY_ID]: "read the linked project by id",
+		},
+		"linked-concurrently-HoBo": {
+			[PROJECT_BY_NAME]: "read an unlinked nextjs project by name",
+			[PROJECT_9_BY_ID]: "read the linked project by id",
+		},
+		"linked-concurrently-Other": {
+			[PROJECT_BY_NAME]: "read an unlinked nextjs project by name",
+			[PROJECT_9_BY_ID]:
+				"read by id a project someone else linked to Hobo-Labs/Other",
+		},
+		"unlinked-remix": {
+			[PROJECT_BY_NAME]: "read an unlinked remix project by name",
+		},
+		"linked-elsewhere": {
+			[PROJECT_9_BY_ID]:
+				"read by id a remix project linked to another repository",
+		},
+		replaced: {
+			[PROJECT_BY_NAME]: "read by name a project that replaced the created one",
+		},
+		deleted: {
+			[PROJECT_BY_NAME]: "read the project by name before it exists",
+			[PROJECT_9_BY_ID]: "read the project by id after it was deleted",
+		},
+	},
+	transitions: {
+		"POST /v9/projects?teamId=team_hobo": "created",
+		"POST /v11/projects?teamId=team_hobo": "created-git",
+		"POST /v9/projects/prj_9/link?teamId=team_hobo": "linked",
+		"DELETE /v9/projects/prj_9?teamId=team_hobo": "deleted",
+	},
+} as const satisfies PactLifecycle;
+
+type ProjectState = keyof typeof PROJECT_LIFECYCLE.answers;
+
+const EDGE_CONFIG_LIST = "GET /v1/global-config";
+const EDGE_CONFIG_9 = "GET /v1/global-config/ecfg_9";
+
+const EDGE_CONFIG_LIFECYCLE = {
+	initial: "empty",
+	created: "created",
+	creates: ["POST /v1/global-config"],
+	answers: {
+		empty: { [EDGE_CONFIG_LIST]: "list global configs while none exist" },
+		created: { [EDGE_CONFIG_LIST]: "list global configs after creating flags" },
+		present: {
+			[EDGE_CONFIG_LIST]: "list global configs holding flags as ecfg_9",
+			[EDGE_CONFIG_9]: "read the flags global config by id",
+		},
+		renamable: { [EDGE_CONFIG_9]: "read the old_flags global config by id" },
+		deleted: { [EDGE_CONFIG_LIST]: "list global configs while none exist" },
+	},
+	transitions: {
+		"POST /v1/global-config": "created",
+		"DELETE /v1/global-config/ecfg_9": "deleted",
+	},
+} as const satisfies PactLifecycle;
+
+type EdgeConfigState = keyof typeof EDGE_CONFIG_LIFECYCLE.answers;
+
+const worlds: PactWorld[] = [];
+afterEach(() => {
+	for (const finished of worlds.splice(0)) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
+});
+
+function trackedWorld(lifecycle: PactLifecycle): PactWorld {
+	const world = pactBackedTransport(RESOURCES_PACT, { lifecycle });
+	worlds.push(world);
+	return world;
 }
 
-function notFound(): TransportResponse {
-	return json(404, { error: { code: "not_found", message: "not found" } });
+function projectWorld(initial: ProjectState = "absent"): PactWorld {
+	return trackedWorld({ ...PROJECT_LIFECYCLE, initial });
+}
+
+function edgeConfigWorld(initial: EdgeConfigState = "empty"): PactWorld {
+	return trackedWorld({ ...EDGE_CONFIG_LIFECYCLE, initial });
 }
 
 type RecordedTransport = {
@@ -179,126 +291,30 @@ type RecordedTransport = {
 	readonly calls: TransportRequest[];
 };
 
-function recorded(handler: Handler): RecordedTransport {
+function recorded(inner: HttpTransport): RecordedTransport {
 	const calls: TransportRequest[] = [];
 	return {
 		calls,
 		transport: async (request) => {
 			calls.push(request);
-			return handler(request);
+			return inner(request);
 		},
 	};
 }
 
-/** Replies with the same canned response to every call. */
-function always(response: TransportResponse): Handler {
-	return () => response;
+function projects(initial: ProjectState = "absent"): RecordedTransport {
+	return recorded(projectWorld(initial).transport);
 }
 
-/** In-memory stand-in for `/v9/projects`. Never touches the network. */
-function projectApi(seed: readonly JsonObject[] = []): Handler {
-	const store = new Map<string, JsonObject>();
-	for (const entry of seed)
-		store.set(String(entry.id), { accountId: "team_hobo", ...entry });
-	let sequence = store.size;
-	return (request) => {
-		const url = new URL(request.url);
-		const segments = url.pathname.split("/").filter((part) => part.length > 0);
-		const key = segments[2];
-		const body =
-			request.body === undefined ? {} : parseJsonObject(request.body);
-		if (request.method === "POST" && key === undefined) {
-			sequence += 1;
-			const gitRepository = isJsonObject(body.gitRepository)
-				? body.gitRepository
-				: undefined;
-			const repo = isJsonString(gitRepository?.repo)
-				? gitRepository.repo.split("/")
-				: [];
-			const created = {
-				...body,
-				accountId: "team_hobo",
-				id: `prj_${sequence}`,
-				...(repo.length === 2
-					? {
-							link: { type: "github", org: repo[0] ?? "", repo: repo[1] ?? "" },
-						}
-					: undefined),
-			};
-			store.set(created.id, created);
-			return json(200, created);
-		}
-		const target =
-			key === undefined
-				? undefined
-				: [...store.values()].find((entry) => {
-						const idOrName = decodeURIComponent(key);
-						return entry.id === idOrName || entry.name === idOrName;
-					});
-		if (target === undefined) return notFound();
-		if (request.method === "POST" && segments[3] === "link") {
-			if (target.link) return json(409, { error: "already linked" });
-			const repo = isJsonString(body.repo) ? body.repo.split("/") : [];
-			const updated = {
-				...target,
-				link: {
-					type: body.type ?? "",
-					org: repo[0] ?? "",
-					repo: repo[1] ?? "",
-				},
-			};
-			store.set(String(target.id), updated);
-			return json(200, updated);
-		}
-		if (request.method === "GET") return json(200, target);
-		if (request.method === "PATCH") {
-			const updated = { ...target, ...body, id: target.id };
-			store.set(String(target.id), updated);
-			return json(200, updated);
-		}
-		if (request.method === "DELETE") {
-			store.delete(String(target.id));
-			return { status: 204, headers: {}, body: "" };
-		}
-		return json(405, { error: { code: "bad_method", message: "unsupported" } });
-	};
+function edgeConfigs(initial: EdgeConfigState = "empty"): RecordedTransport {
+	return recorded(edgeConfigWorld(initial).transport);
 }
 
-/** In-memory stand-in for the documented Global Config family. */
-function edgeConfigApi(seed: readonly JsonObject[] = []): Handler {
-	const store = new Map<string, JsonObject>();
-	for (const entry of seed) store.set(String(entry.id), { ...entry });
-	let sequence = store.size;
-	return (request) => {
-		const url = new URL(request.url);
-		const segments = url.pathname.split("/").filter((part) => part.length > 0);
-		const key = segments[2];
-		const body =
-			request.body === undefined ? {} : parseJsonObject(request.body);
-		if (key === undefined) {
-			if (request.method === "GET") return json(200, [...store.values()]);
-			sequence += 1;
-			const created = {
-				...body,
-				id: `ecfg_${sequence}`,
-				ownerId: "team_hobo",
-			};
-			store.set(created.id, created);
-			return json(201, created);
-		}
-		const target = store.get(decodeURIComponent(key));
-		if (target === undefined) return notFound();
-		if (request.method === "GET") return json(200, target);
-		if (request.method === "PUT") {
-			const updated = { ...target, ...body, id: target.id };
-			store.set(String(target.id), updated);
-			return json(200, updated);
-		}
-		if (request.method === "DELETE") {
-			store.delete(String(target.id));
-			return { status: 204, headers: {}, body: "" };
-		}
-		return json(405, { error: { code: "bad_method", message: "unsupported" } });
+function json(status: number, body: JsonValue): TransportResponse {
+	return {
+		status,
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify(body),
 	};
 }
 
@@ -361,7 +377,7 @@ describe("vercel resolver registry", () => {
 	});
 
 	it("refuses a request for another product", async () => {
-		const { transport } = recorded(projectApi());
+		const { transport } = projects();
 		expect(
 			await codeOf(() =>
 				resolverFor(VERCEL_PROJECT_PRODUCT_ID).reconcile(
@@ -381,7 +397,7 @@ describe("vercel resolver registry", () => {
 
 describe("vercel.project/v1 resolver", () => {
 	it("creates a Git-linked project and requires adoption for an unpinned retry", async () => {
-		const f = recorded(projectApi());
+		const f = projects();
 		const resolver = resolverFor(VERCEL_PROJECT_PRODUCT_ID, {
 			teamId: "team_hobo",
 		});
@@ -410,16 +426,7 @@ describe("vercel.project/v1 resolver", () => {
 		expect(f.calls.filter((call) => call.method === "POST")).toHaveLength(1);
 	});
 	it("links an existing unlinked project exactly once", async () => {
-		const f = recorded(
-			projectApi([
-				{
-					id: "prj_9",
-					name: "storefront",
-					accountId: "team_hobo",
-					framework: "nextjs",
-				},
-			]),
-		);
+		const f = projects("unlinked");
 		const approvals: unknown[] = [];
 		const r = resolverFor(VERCEL_PROJECT_PRODUCT_ID, {
 			teamId: "team_hobo",
@@ -458,29 +465,11 @@ describe("vercel.project/v1 resolver", () => {
 		]);
 	});
 	it("re-reads the project before linking and refuses a link made concurrently", async () => {
-		for (const repo of ["HoBo", "Other"]) {
-			const inner = projectApi([
-				{
-					id: "prj_9",
-					name: "storefront",
-					accountId: "team_hobo",
-					framework: "nextjs",
-				},
-			]);
-			let gets = 0;
-			const f = recorded((call) => {
-				const result = inner(call);
-				if (call.method !== "GET" || ++gets < 2) return result;
-				// Someone links the project between observation and the link POST.
-				const body = parseJsonObject(result.body);
-				return {
-					...result,
-					body: JSON.stringify({
-						...body,
-						link: { type: "github", org: "Hobo-Labs", repo },
-					}),
-				};
-			});
+		for (const [state, failure] of [
+			["linked-concurrently-HoBo", /linked concurrently/u],
+			["linked-concurrently-Other", /different Git repository/u],
+		] as const) {
+			const f = projects(state);
 			const r = resolverFor(VERCEL_PROJECT_PRODUCT_ID, {
 				teamId: "team_hobo",
 				verifyUnlinkedProject: async () => true,
@@ -492,22 +481,13 @@ describe("vercel.project/v1 resolver", () => {
 					}),
 					f.transport,
 				),
-			).rejects.toThrow(/linked concurrently|different Git repository/u);
+			).rejects.toThrow(failure);
 			expect(f.calls.every((call) => call.method === "GET")).toBe(true);
 		}
 	});
 	it("does not patch or link an unlinked project without exact independent authorization", async () => {
 		for (const proof of [undefined, async () => false]) {
-			const f = recorded(
-				projectApi([
-					{
-						id: "prj_9",
-						name: "storefront",
-						accountId: "team_hobo",
-						framework: "remix",
-					},
-				]),
-			);
+			const f = projects("unlinked-remix");
 			const r = resolverFor(VERCEL_PROJECT_PRODUCT_ID, {
 				teamId: "team_hobo",
 				...(proof ? { verifyUnlinkedProject: proof } : undefined),
@@ -522,16 +502,7 @@ describe("vercel.project/v1 resolver", () => {
 		}
 	});
 	it("rechecks project-link authorization immediately before the native link", async () => {
-		const f = recorded(
-			projectApi([
-				{
-					id: "prj_9",
-					name: "storefront",
-					accountId: "team_hobo",
-					framework: "nextjs",
-				},
-			]),
-		);
+		const f = projects("unlinked");
 		let checks = 0;
 		const r = resolverFor(VERCEL_PROJECT_PRODUCT_ID, {
 			teamId: "team_hobo",
@@ -549,17 +520,7 @@ describe("vercel.project/v1 resolver", () => {
 		expect(f.calls.every((call) => call.method === "GET")).toBe(true);
 	});
 	it("refuses to modify or delete a project linked to a different repository", async () => {
-		const f = recorded(
-			projectApi([
-				{
-					id: "prj_9",
-					name: "storefront",
-					accountId: "team_hobo",
-					framework: "remix",
-					link: { type: "github", org: "Other", repo: "other" },
-				},
-			]),
-		);
+		const f = projects("linked-elsewhere");
 		const r = resolverFor(VERCEL_PROJECT_PRODUCT_ID, {
 			teamId: "team_hobo",
 			verifyProjectDeletion: async () => true,
@@ -585,28 +546,24 @@ describe("vercel.project/v1 resolver", () => {
 		const row = { type: "github", org: "Hobo-Labs", repo: "HoBo" };
 		const input = projectRequest({ desired: { repository: "Hobo-Labs/HoBo" } });
 		const r = resolverFor(VERCEL_PROJECT_PRODUCT_ID, { teamId: "team_hobo" });
-		const linked = recorded(
-			projectApi([
-				{
-					id: "prj_9",
-					name: "storefront",
-					accountId: "team_hobo",
-					framework: "nextjs",
-					link: [row],
-				},
-			]),
+		const linked = recorded(async () =>
+			json(200, {
+				id: "prj_9",
+				name: "storefront",
+				accountId: "team_hobo",
+				framework: "nextjs",
+				link: [row],
+			}),
 		);
 		expect((await r.reconcile(input, linked.transport)).action).toBe("adopt");
-		const ambiguous = recorded(
-			projectApi([
-				{
-					id: "prj_9",
-					name: "storefront",
-					accountId: "team_hobo",
-					framework: "nextjs",
-					link: [row, row],
-				},
-			]),
+		const ambiguous = recorded(async () =>
+			json(200, {
+				id: "prj_9",
+				name: "storefront",
+				accountId: "team_hobo",
+				framework: "nextjs",
+				link: [row, row],
+			}),
 		);
 		await expect(r.reconcile(input, ambiguous.transport)).rejects.toThrow(
 			/different Git repository/u,
@@ -614,10 +571,10 @@ describe("vercel.project/v1 resolver", () => {
 		expect(ambiguous.calls.every((call) => call.method === "GET")).toBe(true);
 	});
 	it("recovers a lost Git project creation response by observing the existing linked project", async () => {
-		const inner = projectApi();
+		const world = projectWorld();
 		let lost = false;
-		const f = recorded((call) => {
-			const result = inner(call);
+		const f = recorded(async (call) => {
+			const result = await world.transport(call);
 			if (call.method === "POST" && !lost) {
 				lost = true;
 				throw new Error("lost response");
@@ -633,7 +590,11 @@ describe("vercel.project/v1 resolver", () => {
 			},
 		});
 		const input = projectRequest({
-			desired: { repository: "Hobo-Labs/HoBo", operationId: "deploy-1" },
+			desired: {
+				repository: "Hobo-Labs/HoBo",
+				rootDirectory: "apps/cli",
+				operationId: "deploy-1",
+			},
 		});
 		await expect(r.reconcile(input, f.transport)).rejects.toThrow();
 		// A lost response leaves the create uncertain: it proves nothing about who
@@ -643,11 +604,11 @@ describe("vercel.project/v1 resolver", () => {
 		expect(f.calls.filter((call) => call.method === "POST")).toHaveLength(1);
 	});
 	it("requires adoption when the readback after acknowledged creation failed", async () => {
-		const inner = projectApi();
+		const world = projectWorld();
 		let created = false;
 		let failed = false;
-		const f = recorded((call) => {
-			const result = inner(call);
+		const f = recorded(async (call) => {
+			const result = await world.transport(call);
 			if (call.method === "POST") created = true;
 			else if (created && !failed) {
 				failed = true;
@@ -664,7 +625,11 @@ describe("vercel.project/v1 resolver", () => {
 			},
 		});
 		const input = projectRequest({
-			desired: { repository: "Hobo-Labs/HoBo", operationId: "deploy-1" },
+			desired: {
+				repository: "Hobo-Labs/HoBo",
+				rootDirectory: "apps/cli",
+				operationId: "deploy-1",
+			},
 		});
 		await expect(r.reconcile(input, f.transport)).rejects.toThrow();
 		// An acknowledgement does not bind the project later found by name.
@@ -673,7 +638,7 @@ describe("vercel.project/v1 resolver", () => {
 		expect(f.calls.filter((call) => call.method === "POST")).toHaveLength(1);
 	});
 	it("treats a same-name project as adoption when this operation's journal never created it", async () => {
-		const f = recorded(projectApi());
+		const f = projects();
 		const input = projectRequest({ desired: { operationId: "deploy-1" } });
 		await resolverFor(VERCEL_PROJECT_PRODUCT_ID, {
 			teamId: "team_hobo",
@@ -697,12 +662,12 @@ describe("vercel.project/v1 resolver", () => {
 		expect(actions).toEqual(["adopt", "adopt"]);
 	});
 	it("requires adoption authority if an acknowledged project is replaced", async () => {
-		const original = projectApi();
-		const replacement = projectApi([
-			{ id: "prj_other", name: "storefront", framework: "nextjs" },
-		]);
+		const original = projectWorld();
+		const replacement = projectWorld("replaced");
 		let replaced = false;
-		const f = recorded((call) => (replaced ? replacement : original)(call));
+		const f = recorded((call) =>
+			(replaced ? replacement : original).transport(call),
+		);
 		const actions: string[] = [];
 		const resolver = resolverFor(VERCEL_PROJECT_PRODUCT_ID, {
 			teamId: "team_hobo",
@@ -730,7 +695,7 @@ describe("vercel.project/v1 resolver", () => {
 			// The fixture default supplies an operation ID; drop it.
 			["team_hobo", { operationId: undefined }],
 		] as const) {
-			const f = recorded(projectApi());
+			const f = projects();
 			const r = vercelResolvers({
 				...options(teamId ? { teamId } : {}),
 				verifyProjectControl: async () => true,
@@ -742,7 +707,7 @@ describe("vercel.project/v1 resolver", () => {
 		}
 	});
 	it("creates a project when none exists", async () => {
-		const { transport, calls } = recorded(projectApi());
+		const { transport, calls } = projects();
 		const outcome = await resolverFor(VERCEL_PROJECT_PRODUCT_ID).reconcile(
 			projectRequest(),
 			transport,
@@ -758,7 +723,7 @@ describe("vercel.project/v1 resolver", () => {
 	});
 
 	it("creates exactly once when reconciled twice", async () => {
-		const { transport, calls } = recorded(projectApi());
+		const { transport, calls } = projects();
 		const resolver = resolverFor(VERCEL_PROJECT_PRODUCT_ID);
 		const first = await resolver.reconcile(projectRequest(), transport);
 		const second = await resolver.reconcile(projectRequest(), transport);
@@ -768,9 +733,7 @@ describe("vercel.project/v1 resolver", () => {
 	});
 
 	it("reports noop when the request already names the resource", async () => {
-		const { transport, calls } = recorded(
-			projectApi([{ id: "prj_9", name: "storefront", framework: "nextjs" }]),
-		);
+		const { transport, calls } = projects("unlinked");
 		const outcome = await resolverFor(VERCEL_PROJECT_PRODUCT_ID).reconcile(
 			projectRequest({
 				ref: {
@@ -788,9 +751,7 @@ describe("vercel.project/v1 resolver", () => {
 	});
 
 	it("applies mutable deltas to an existing project", async () => {
-		const { transport, calls } = recorded(
-			projectApi([{ id: "prj_9", name: "storefront", framework: "remix" }]),
-		);
+		const { transport, calls } = projects("unlinked-remix");
 		const outcome = await resolverFor(VERCEL_PROJECT_PRODUCT_ID).reconcile(
 			projectRequest({
 				desired: { framework: "nextjs", buildCommand: "pnpm build" },
@@ -804,20 +765,18 @@ describe("vercel.project/v1 resolver", () => {
 	});
 
 	it("reads an existing project and reports absence as undefined", async () => {
-		const present = recorded(projectApi([{ id: "prj_9", name: "storefront" }]));
+		const present = projects("unlinked");
 		const resolver = resolverFor(VERCEL_PROJECT_PRODUCT_ID);
 		const found = await resolver.read?.(projectRequest(), present.transport);
 		expect(found?.physicalId).toBe("prj_9");
-		const empty = recorded(projectApi());
+		const empty = projects();
 		expect(
 			await resolver.read?.(projectRequest(), empty.transport),
 		).toBeUndefined();
 	});
 
 	it("deletes, and treats an already-absent project as deleted", async () => {
-		const { transport, calls } = recorded(
-			projectApi([{ id: "prj_9", name: "storefront", accountId: "team_hobo" }]),
-		);
+		const { transport, calls } = projects("unlinked");
 		const approved: unknown[] = [];
 		const resolver = resolverFor(VERCEL_PROJECT_PRODUCT_ID, {
 			teamId: "team_hobo",
@@ -844,9 +803,7 @@ describe("vercel.project/v1 resolver", () => {
 	});
 
 	it("does not delete an existing project selected only by name", async () => {
-		const { transport, calls } = recorded(
-			projectApi([{ id: "prj_9", name: "storefront", accountId: "team_hobo" }]),
-		);
+		const { transport, calls } = projects("unlinked");
 		const resolver = resolverFor(VERCEL_PROJECT_PRODUCT_ID, {
 			teamId: "team_hobo",
 		});
@@ -858,11 +815,7 @@ describe("vercel.project/v1 resolver", () => {
 
 	it("does not delete a pinned project without approval for the exact scope", async () => {
 		for (const proof of [undefined, async () => false]) {
-			const { transport, calls } = recorded(
-				projectApi([
-					{ id: "prj_9", name: "storefront", accountId: "team_hobo" },
-				]),
-			);
+			const { transport, calls } = projects("unlinked");
 			const resolver = resolverFor(VERCEL_PROJECT_PRODUCT_ID, {
 				teamId: "team_hobo",
 				...(proof ? { verifyProjectDeletion: proof } : undefined),
@@ -884,16 +837,7 @@ describe("vercel.project/v1 resolver", () => {
 	});
 
 	it("does not adopt or update a same-name project without independent control evidence", async () => {
-		const { transport, calls } = recorded(
-			projectApi([
-				{
-					id: "prj_9",
-					name: "storefront",
-					accountId: "team_hobo",
-					framework: "remix",
-				},
-			]),
-		);
+		const { transport, calls } = projects("unlinked-remix");
 		const resolver = resolverFor(VERCEL_PROJECT_PRODUCT_ID, {
 			teamId: "team_hobo",
 			verifyProjectControl: null,
@@ -914,16 +858,7 @@ describe("vercel.project/v1 resolver", () => {
 	});
 
 	it("rechecks project control before an update and binds it to the requested intent", async () => {
-		const { transport, calls } = recorded(
-			projectApi([
-				{
-					id: "prj_9",
-					name: "storefront",
-					accountId: "team_hobo",
-					framework: "remix",
-				},
-			]),
-		);
+		const { transport, calls } = projects("unlinked-remix");
 		const approvals: unknown[] = [];
 		const resolver = resolverFor(VERCEL_PROJECT_PRODUCT_ID, {
 			teamId: "team_hobo",
@@ -958,7 +893,7 @@ describe("vercel.project/v1 resolver", () => {
 	});
 
 	it("carries teamId onto every call when the token is team scoped", async () => {
-		const { transport, calls } = recorded(projectApi());
+		const { transport, calls } = projects();
 		await resolverFor(VERCEL_PROJECT_PRODUCT_ID, {
 			teamId: "team_hobo",
 		}).reconcile(projectRequest(), transport);
@@ -968,7 +903,7 @@ describe("vercel.project/v1 resolver", () => {
 	});
 
 	it("never sends the credential anywhere but the authorization header", async () => {
-		const { transport, calls } = recorded(projectApi());
+		const { transport, calls } = projects();
 		await resolverFor(VERCEL_PROJECT_PRODUCT_ID).reconcile(
 			projectRequest(),
 			transport,
@@ -994,7 +929,7 @@ describe("vercel.project/v1 resolver", () => {
 
 describe("vercel.edge-config/v1 resolver", () => {
 	it("creates an edge config when the list has no matching slug", async () => {
-		const { transport, calls } = recorded(edgeConfigApi());
+		const { transport, calls } = edgeConfigs();
 		const outcome = await resolverFor(VERCEL_EDGE_CONFIG_PRODUCT_ID).reconcile(
 			edgeConfigRequest(),
 			transport,
@@ -1006,7 +941,7 @@ describe("vercel.edge-config/v1 resolver", () => {
 	});
 
 	it("creates exactly once when reconciled twice", async () => {
-		const { transport, calls } = recorded(edgeConfigApi());
+		const { transport, calls } = edgeConfigs();
 		const resolver = resolverFor(VERCEL_EDGE_CONFIG_PRODUCT_ID);
 		const first = await resolver.reconcile(edgeConfigRequest(), transport);
 		const second = await resolver.reconcile(edgeConfigRequest(), transport);
@@ -1016,9 +951,7 @@ describe("vercel.edge-config/v1 resolver", () => {
 	});
 
 	it("renames an edge config the request already names", async () => {
-		const { transport, calls } = recorded(
-			edgeConfigApi([{ id: "ecfg_9", slug: "old-flags" }]),
-		);
+		const { transport, calls } = edgeConfigs("renamable");
 		const outcome = await resolverFor(VERCEL_EDGE_CONFIG_PRODUCT_ID).reconcile(
 			edgeConfigRequest({
 				ref: {
@@ -1036,23 +969,19 @@ describe("vercel.edge-config/v1 resolver", () => {
 	});
 
 	it("reads by id and by discovered slug", async () => {
-		const { transport } = recorded(
-			edgeConfigApi([{ id: "ecfg_9", slug: "flags" }]),
-		);
+		const { transport } = edgeConfigs("present");
 		const resolver = resolverFor(VERCEL_EDGE_CONFIG_PRODUCT_ID);
 		expect(
 			(await resolver.read?.(edgeConfigRequest(), transport))?.physicalId,
 		).toBe("ecfg_9");
-		const empty = recorded(edgeConfigApi());
+		const empty = edgeConfigs();
 		expect(
 			await resolver.read?.(edgeConfigRequest(), empty.transport),
 		).toBeUndefined();
 	});
 
 	it("deletes by discovered id and succeeds when nothing is there", async () => {
-		const { transport, calls } = recorded(
-			edgeConfigApi([{ id: "ecfg_9", slug: "flags" }]),
-		);
+		const { transport, calls } = edgeConfigs("present");
 		const resolver = resolverFor(VERCEL_EDGE_CONFIG_PRODUCT_ID);
 		await resolver.delete(edgeConfigRequest(), transport);
 		await resolver.delete(edgeConfigRequest(), transport);
@@ -1065,7 +994,7 @@ describe("vercel.edge-config/v1 resolver", () => {
 	});
 
 	it("treats a 404 on an explicitly named delete as success", async () => {
-		const { transport } = recorded(always(notFound()));
+		const { transport } = edgeConfigs();
 		await expect(
 			resolverFor(VERCEL_EDGE_CONFIG_PRODUCT_ID).delete(
 				edgeConfigRequest({
@@ -1084,16 +1013,7 @@ describe("vercel.edge-config/v1 resolver", () => {
 
 describe("vercel resolver failure modes", () => {
 	it("maps a vercel error body to a redacted provider refusal", async () => {
-		const { transport } = recorded(
-			always(
-				json(403, {
-					error: {
-						code: "forbidden",
-						message: "token sk-live-ABCDEFGH1234 cannot create projects",
-					},
-				}),
-			),
-		);
+		const { transport } = projects("forbidden");
 		const run = () =>
 			resolverFor(VERCEL_PROJECT_PRODUCT_ID).reconcile(
 				projectRequest(),
@@ -1107,9 +1027,10 @@ describe("vercel resolver failure modes", () => {
 	});
 
 	it("maps a non-JSON success body to an unparseable output", async () => {
-		const { transport } = recorded((request) =>
+		const absent = projectWorld();
+		const { transport } = recorded(async (request) =>
 			request.method === "GET"
-				? notFound()
+				? absent.transport(request)
 				: { status: 200, headers: {}, body: "<html>nope</html>" },
 		);
 		expect(
@@ -1123,8 +1044,11 @@ describe("vercel resolver failure modes", () => {
 	});
 
 	it("maps a success body missing a documented field to unparseable", async () => {
-		const { transport } = recorded((request) =>
-			request.method === "GET" ? notFound() : json(200, { name: "storefront" }),
+		const absent = projectWorld();
+		const { transport } = recorded(async (request) =>
+			request.method === "GET"
+				? absent.transport(request)
+				: json(200, { name: "storefront" }),
 		);
 		expect(
 			await codeOf(() =>
@@ -1137,7 +1061,7 @@ describe("vercel resolver failure modes", () => {
 	});
 
 	it("maps a non-array list body to unparseable", async () => {
-		const { transport } = recorded(always(json(200, { edgeConfigs: [] })));
+		const { transport } = recorded(async () => json(200, { edgeConfigs: [] }));
 		expect(
 			await codeOf(() =>
 				resolverFor(VERCEL_EDGE_CONFIG_PRODUCT_ID).reconcile(
@@ -1149,7 +1073,7 @@ describe("vercel resolver failure modes", () => {
 	});
 
 	it("refuses a credentialRef that is not a locator", async () => {
-		const { transport } = recorded(projectApi());
+		const { transport } = projects();
 		expect(
 			await codeOf(() =>
 				resolverFor(VERCEL_PROJECT_PRODUCT_ID).reconcile(
@@ -1161,7 +1085,7 @@ describe("vercel resolver failure modes", () => {
 	});
 
 	it("refuses a locator whose scheme is not a registered custody scheme", async () => {
-		const { transport } = recorded(projectApi());
+		const { transport } = projects();
 		expect(
 			await codeOf(() =>
 				resolverFor(VERCEL_PROJECT_PRODUCT_ID).reconcile(
@@ -1173,7 +1097,7 @@ describe("vercel resolver failure modes", () => {
 	});
 
 	it("refuses when custody cannot answer for the locator", async () => {
-		const { transport } = recorded(projectApi());
+		const { transport } = projects();
 		const rejecting = {
 			resolveCredential: async () => {
 				throw new Error("no such secret");
@@ -1197,7 +1121,7 @@ describe("vercel resolver failure modes", () => {
 	});
 
 	it("refuses when custody returns an empty value", async () => {
-		const { transport } = recorded(projectApi());
+		const { transport } = projects();
 		expect(
 			await codeOf(() =>
 				resolverFor(VERCEL_PROJECT_PRODUCT_ID, {
@@ -1208,7 +1132,7 @@ describe("vercel resolver failure modes", () => {
 	});
 
 	it("refuses a desired setting of the wrong type rather than dropping it", async () => {
-		const { transport } = recorded(projectApi());
+		const { transport } = projects();
 		expect(
 			await codeOf(() =>
 				resolverFor(VERCEL_PROJECT_PRODUCT_ID).reconcile(
@@ -1229,5 +1153,70 @@ describe("vercel resolver failure modes", () => {
 			"/v9/projects",
 			"/v11/projects",
 		]);
+	});
+});
+
+describe("vercel resolvers against the hand-authored pact", () => {
+	it("reports a bearer token the pact does not record as a header mismatch", async () => {
+		const world = pactBackedTransport(RESOURCES_PACT, {
+			lifecycle: PROJECT_LIFECYCLE,
+		});
+		await resolverFor(VERCEL_PROJECT_PRODUCT_ID, {
+			resolveCredential: async () => "unrecorded-token-value",
+		}).read?.(projectRequest(), world.transport);
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([
+			expect.objectContaining({
+				kind: "header-mismatch",
+				method: "GET",
+				path: PROJECT_BY_NAME.slice("GET ".length),
+			}),
+		]);
+	});
+
+	it("reports a create body the pact does not record as a body mismatch", async () => {
+		const world = pactBackedTransport(RESOURCES_PACT, {
+			lifecycle: EDGE_CONFIG_LIFECYCLE,
+		});
+		await expect(
+			resolverFor(VERCEL_EDGE_CONFIG_PRODUCT_ID).reconcile(
+				edgeConfigRequest({
+					ref: {
+						slot: "kv",
+						productId: VERCEL_EDGE_CONFIG_PRODUCT_ID,
+						logicalId: "unrecorded",
+					},
+				}),
+				world.transport,
+			),
+		).rejects.toThrow(ResolverError);
+		expect(world.fidelityViolations()).toEqual([
+			expect.objectContaining({
+				kind: "body-mismatch",
+				method: "POST",
+				path: "/v1/global-config",
+			}),
+		]);
+	});
+
+	it("creates each resource exactly once across a create and an adopting retry", async () => {
+		const project = projectWorld();
+		const projectResolver = resolverFor(VERCEL_PROJECT_PRODUCT_ID);
+		await projectResolver.reconcile(projectRequest(), project.transport);
+		await projectResolver.reconcile(projectRequest(), project.transport);
+		expect(project.countCreates()).toBe(1);
+		expect(project.state()).toBe("created");
+		const edgeConfig = edgeConfigWorld();
+		const edgeConfigResolver = resolverFor(VERCEL_EDGE_CONFIG_PRODUCT_ID);
+		await edgeConfigResolver.reconcile(
+			edgeConfigRequest(),
+			edgeConfig.transport,
+		);
+		await edgeConfigResolver.reconcile(
+			edgeConfigRequest(),
+			edgeConfig.transport,
+		);
+		expect(edgeConfig.countCreates()).toBe(1);
+		expect(edgeConfig.state()).toBe("created");
 	});
 });

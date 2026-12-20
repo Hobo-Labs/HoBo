@@ -1,4 +1,5 @@
 import type { DurableEventStore, EventPosition } from "@hobo/core";
+import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	type FreightManifestRecord,
 	type FreightRecord,
@@ -136,52 +137,75 @@ async function resolveMember(
 		evidenceDigest: proof.evidenceDigest,
 	};
 }
-export async function projectReleaseUpgrade(
-	input: ReleaseUpgradeInput,
-): Promise<Outcome<UpgradeCheckpoint>> {
-	const { resume, tenant } = input;
-	if (
-		resume &&
-		(resume.tenant !== tenant ||
-			resume.schema !== 1 ||
-			compare(resume) !== resume.digest)
-	)
-		return incompatible("Checkpoint does not belong to the active projection");
-	const freight = new Map(resume?.freight.map((m) => [m.id, m]));
-	const camps = new Map(resume?.camps.map((c) => [c.campId, c]));
-	const holds = [...(resume?.holds ?? [])];
-	let historyDigest = resume?.historyDigest ?? hash("hobo.release-upgrade.v1");
-	let position = resume?.position;
-	let seen = position;
-	function snapshot(): UpgradeCheckpoint {
-		const data: UpgradeProjection = {
-			schema: 1,
-			tenant,
-			historyDigest,
-			freight: [...freight.values()],
-			camps: [...camps.values()],
-			holds: [...holds],
-		};
-		const projected = position === undefined ? data : { ...data, position };
-		return { ...projected, digest: compare(projected) };
-	}
+type Fold<M> = {
+	historyDigest: Digest;
+	position?: EventPosition;
+	seen?: EventPosition;
+	freight: Map<string, M>;
+	camps: Map<string, CampHead>;
+	holds: HoldEvent[];
+};
+type Withdrawable = Readonly<{ yanked: boolean; retired: boolean }>;
+type FoldRules<M> = Readonly<{
+	admit(record: FreightRecord): M | Promise<M>;
+	after?: () => Promise<void>;
+}>;
+function startFold<M extends Withdrawable>(
+	resume: UpgradeCheckpoint | undefined,
+	freight: Map<string, M>,
+	camps: ReadonlyMap<string, CampHead> = new Map(),
+): Fold<M> {
+	return {
+		historyDigest: resume?.historyDigest ?? hash("hobo.release-upgrade.v1"),
+		...(resume?.position === undefined
+			? undefined
+			: { position: resume.position, seen: resume.position }),
+		freight,
+		camps: new Map(camps),
+		holds: [...(resume?.holds ?? [])],
+	};
+}
+function snapshot(
+	tenant: string,
+	state: Omit<Fold<unknown>, "freight" | "seen">,
+	freight: readonly LegacyMember[],
+): UpgradeCheckpoint {
+	const data: UpgradeProjection = {
+		schema: 1,
+		tenant,
+		historyDigest: state.historyDigest,
+		freight,
+		camps: [...state.camps.values()],
+		holds: [...state.holds],
+	};
+	const projected =
+		state.position === undefined ? data : { ...data, position: state.position };
+	return { ...projected, digest: compare(projected) };
+}
+async function fold<M extends Withdrawable>(
+	tenant: string,
+	store: ReleaseUpgradeInput["store"],
+	state: Fold<M>,
+	rules: FoldRules<M>,
+): Promise<Outcome<never> | undefined> {
+	const { freight, camps, holds } = state;
 	const options =
-		position === undefined ? { tenant } : { tenant, after: position };
-	for await (const item of input.store.readAll(options)) {
+		state.seen === undefined ? { tenant } : { tenant, after: state.seen };
+	for await (const item of store.readAll(options)) {
 		const { event } = item;
 		if (
 			event.tenant !== tenant ||
-			(seen !== undefined && item.position <= seen)
+			(state.seen !== undefined && item.position <= state.seen)
 		)
 			return incompatible("Non-monotonic or cross-tenant history");
-		seen = item.position;
+		state.seen = item.position;
 		const { type, streamId, seq, v, data } = event;
 		if (
 			type === "telemetry.ReleaseCheckpoint" ||
 			type === "telemetry.ReleaseDuplicateSuppressed"
 		)
 			continue;
-		position = item.position;
+		state.position = item.position;
 		const scope = [
 			"freight.",
 			"set.",
@@ -202,7 +226,7 @@ export async function projectReleaseUpgrade(
 			holds.push({ action, slot, stream: streamId, seq });
 		const value = jsonOf({ type, streamId, seq, v, data, action, slot });
 		if (!value) return incompatible("Unreadable event");
-		historyDigest = hash(historyDigest + canonicalJson(value));
+		state.historyDigest = hash(state.historyDigest + canonicalJson(value));
 		if (type === CD_EVENTS.FreightRecorded) {
 			const record = decode(FreightRecordSchema, data);
 			if (
@@ -212,7 +236,7 @@ export async function projectReleaseUpgrade(
 				freight.has(record.freightId)
 			)
 				return incompatible("Invalid Freight identity");
-			freight.set(record.freightId, await resolveMember(record, input));
+			freight.set(record.freightId, await rules.admit(record));
 		} else if (
 			type === CD_EVENTS.FreightRetired ||
 			type === CD_EVENTS.FreightYanked
@@ -244,9 +268,76 @@ export async function projectReleaseUpgrade(
 				return incompatible("Unreadable active Set");
 			}
 		}
-		if (input.checkpoint) await input.checkpoint(snapshot());
+		await rules.after?.();
 	}
-	return { ok: true, value: snapshot() };
+}
+export async function projectReleaseUpgrade(
+	input: ReleaseUpgradeInput,
+): Promise<Outcome<UpgradeCheckpoint>> {
+	const { resume, tenant } = input;
+	if (
+		resume &&
+		(resume.tenant !== tenant ||
+			resume.schema !== 1 ||
+			compare(resume) !== resume.digest)
+	)
+		return incompatible("Checkpoint does not belong to the active projection");
+	const freight = collectUnique(
+		resume?.freight ?? [],
+		(m) => m.id,
+		() => false,
+	);
+	const camps = collectUnique(
+		resume?.camps ?? [],
+		(c) => c.campId,
+		() => false,
+	);
+	if (freight.kind !== "ok" || camps.kind !== "ok")
+		return incompatible("Checkpoint repeats a Freight or Camp");
+	const state = startFold(resume, new Map(freight.entries), camps.entries);
+	const current = () => snapshot(tenant, state, [...state.freight.values()]);
+	const { checkpoint } = input;
+	const failed = await fold(tenant, input.store, state, {
+		admit: (record) => resolveMember(record, input),
+		...(checkpoint ? { after: () => checkpoint(current()) } : undefined),
+	});
+	return failed ?? { ok: true, value: current() };
+}
+type Recorded = Withdrawable & Readonly<{ record: FreightRecord }>;
+export function createReleaseUpgradeProjector(
+	tenant: string,
+	store: ReleaseUpgradeInput["store"],
+) {
+	const state = startFold<Recorded>(undefined, new Map());
+	let reading: Promise<Outcome<never> | undefined> = Promise.resolve(undefined);
+	async function advance(failed?: Outcome<never>) {
+		return (
+			failed ??
+			fold(tenant, store, state, {
+				admit: (record) => ({ record, yanked: false, retired: false }),
+			})
+		);
+	}
+	return async function project(
+		members: Pick<ReleaseUpgradeInput, "resolve" | "verifyNormalized">,
+	): Promise<Outcome<UpgradeCheckpoint>> {
+		reading = reading.then(advance, () => advance());
+		const failed = await reading;
+		if (failed) return failed;
+		const view = {
+			...state,
+			camps: new Map(state.camps),
+			holds: [...state.holds],
+		};
+		const freight: LegacyMember[] = [];
+		for (const { record, yanked, retired } of [...state.freight.values()])
+			freight.push({
+				...(await resolveMember(record, { tenant, store, ...members })),
+				yanked,
+				retired,
+			});
+		return { ok: true, value: snapshot(tenant, view, freight) };
+	};
 }
 export function selectReleaseReader(
 	state: UpgradeCheckpoint,

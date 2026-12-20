@@ -83,6 +83,10 @@ what a `timestamp` accepts, answers microseconds since the epoch, and answers
 `undefined` for anything else — including an instant with no offset, which
 `Date.parse` would read as local time and so differently on every host.
 
+`decodeRecordKey` rebuilds a key record as own data properties, and the
+conformance kit reads its sample values as own properties only, so a field name
+is never read from or written to `Object.prototype`.
+
 ## The engine SPI
 
 Nine ports. `datasets` and `records` are mandatory; the rest are optional, and
@@ -330,6 +334,9 @@ fits the budget, the rollback posture is at least what was required — and
 survivors are ordered lexicographically: rollback strength, then write freeze,
 then native over hub, then custody points, then cost, then pattern id. Never a
 weighted score.
+`compareMigrationCandidates` is that order, a key tuple compared with
+`compareKeyTuples` from `@hobo/core/order`; object keys in canonical JSON sort
+by `compareCodeUnits`.
 
 There is no silent downgrade. When nothing survives, the decision names a
 reason for every pattern in the catalog.
@@ -452,6 +459,9 @@ are the wire projection of these parsed types, and
 [`data_core.cue`](./data-models/data_core.cue) carries the same invariants.
 `test/cue-constraints.test.ts` vets real parser output against the CUE, so the
 two cannot drift apart unnoticed.
+It runs the pinned cue v0.18.0 that `cueBinary()` from `@hobo/repo-root`
+resolves (`HOBO_CUE_BIN`, then the `.tools` cache, then `PATH`) and fails when
+cue is missing instead of skipping.
 
 ## Event architecture
 

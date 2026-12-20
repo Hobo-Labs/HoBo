@@ -1,6 +1,7 @@
 import {
 	createCipheriv,
 	createDecipheriv,
+	createHmac,
 	randomBytes,
 	timingSafeEqual,
 } from "node:crypto";
@@ -19,14 +20,18 @@ import {
 import { join } from "node:path";
 
 import {
+	authorizeOwnedAction,
 	ClaimError,
 	type OneTimeActionAudit,
+	type OneTimeActionOwner,
 	type OneTimeActionRef,
-	type OneTimeActionStore,
-	type PutOneTimeActionInput,
+	type OwnedOneTimeActionStore,
+	ownerOf,
+	type PutOwnedOneTimeActionInput,
 	type RedeemedOneTimeAction,
-	type RedeemOneTimeActionInput,
+	type RedeemOwnedOneTimeActionInput,
 } from "@hobo/claims";
+import { createOwnerAuthority, type OwnerPrincipal } from "@hobo/identity-core";
 
 import { CLAIM_ACTION_KEY, ownerKeys } from "./owner-key-vault.js";
 
@@ -47,14 +52,14 @@ const KEY_FILE = "claims/action-key";
 const REDEEMED_SUFFIX = ".redeemed";
 const OWNER_ONLY = 0o600;
 const OWNER_ONLY_DIR = 0o700;
+const OWNER_SUBJECT_LABEL = "hobo.claim-owner/v1";
+const OWNER_PRINCIPAL_TTL_MS = 60 * 60 * 1000;
 
 type SealedRecord = {
 	readonly iv: string;
 	readonly tag: string;
 	readonly ciphertext: string;
-	readonly tenantId: string;
-	readonly projectId: string;
-	readonly sessionId: string;
+	readonly owner: OneTimeActionOwner;
 	readonly audience: string;
 	readonly expiresAt: number;
 	readonly singleUse: boolean;
@@ -133,6 +138,28 @@ function constantTimeEquals(left: string, right: string): boolean {
 	return timingSafeEqual(a, b);
 }
 
+export type ClaimOwnerScope = Readonly<{
+	tenant: string;
+	namespace: string;
+	nowMs: number;
+}>;
+
+export type FileOneTimeActionStore = OwnedOneTimeActionStore & {
+	owner(scope: ClaimOwnerScope): OwnerPrincipal;
+};
+
+export function claimOwnerScope(
+	deploymentRef: string,
+	env: Readonly<Record<string, string | undefined>>,
+	nowMs: number,
+): ClaimOwnerScope {
+	return Object.freeze({
+		tenant: env.HOBO_TENANT ?? "default",
+		namespace: `${env.HOBO_PROJECT ?? deploymentRef}/${deploymentRef}`,
+		nowMs,
+	});
+}
+
 export interface FileOneTimeActionStoreOptions {
 	/** HOBO_HOME. Sealed actions live beneath it. */
 	readonly home: string;
@@ -156,7 +183,7 @@ function parseKey(text: string): Buffer {
 
 export function createFileOneTimeActionStore(
 	options: FileOneTimeActionStoreOptions,
-): OneTimeActionStore {
+): FileOneTimeActionStore {
 	const directory = join(options.home, ACTIONS_DIRECTORY);
 	ensureDirectory(directory);
 	const kept = options.key ?? ownerKeys.reveal(CLAIM_ACTION_KEY);
@@ -174,15 +201,33 @@ export function createFileOneTimeActionStore(
 			);
 	}
 	const auditLog: OneTimeActionAudit[] = [];
+	const identity = createOwnerAuthority();
+	const subject = `owner:${createHmac("sha256", key).update(OWNER_SUBJECT_LABEL).digest("hex").slice(0, 32)}`;
 
 	const pathFor = (id: string) => join(directory, `${safeId(id)}.json`);
 
 	return {
-		async put(input: PutOneTimeActionInput): Promise<OneTimeActionRef> {
-			if (input.expiresAt <= 0) {
+		owner(scope: ClaimOwnerScope): OwnerPrincipal {
+			return identity.issue({
+				subject,
+				tenant: scope.tenant,
+				namespace: scope.namespace,
+				scope: [],
+				expiresAt: new Date(scope.nowMs + OWNER_PRINCIPAL_TTL_MS).toISOString(),
+			});
+		},
+
+		async put(input: PutOwnedOneTimeActionInput): Promise<OneTimeActionRef> {
+			if (input.expiresAt <= input.now) {
 				throw new ClaimError(
 					"ONE_TIME_ACTION_EXPIRED",
-					"a one-time action needs a positive expiry",
+					"a one-time action needs an expiry after now",
+				);
+			}
+			if (!identity.isCurrent(input.owner, new Date(input.now).toISOString())) {
+				throw new ClaimError(
+					"ONE_TIME_ACTION_EXPIRED",
+					"a one-time action needs a current owner",
 				);
 			}
 			const iv = randomBytes(12);
@@ -195,9 +240,7 @@ export function createFileOneTimeActionStore(
 				iv: iv.toString("base64"),
 				tag: cipher.getAuthTag().toString("base64"),
 				ciphertext: ciphertext.toString("base64"),
-				tenantId: input.tenantId,
-				projectId: input.projectId,
-				sessionId: input.sessionId,
+				owner: ownerOf(input.owner),
 				audience: input.audience,
 				expiresAt: input.expiresAt,
 				singleUse: input.singleUse,
@@ -216,7 +259,7 @@ export function createFileOneTimeActionStore(
 					// renameSync already removed the temporary name.
 				}
 			}
-			auditLog.push({ id: input.id, outcome: "stored", at: input.expiresAt });
+			auditLog.push({ id: input.id, outcome: "stored", at: input.now });
 			return {
 				id: input.id,
 				audience: input.audience,
@@ -225,7 +268,7 @@ export function createFileOneTimeActionStore(
 		},
 
 		async redeem(
-			input: RedeemOneTimeActionInput,
+			input: RedeemOwnedOneTimeActionInput,
 		): Promise<RedeemedOneTimeAction> {
 			const path = pathFor(input.id);
 			// One denial for every failure mode. Distinguishing "never existed"
@@ -237,8 +280,22 @@ export function createFileOneTimeActionStore(
 					"this one-time action is not redeemable",
 				);
 			};
+			const redeemedRecord = (file: string): SealedRecord =>
+				JSON.parse(readFileSync(file, "utf8"));
+			const verdictFor = (record: SealedRecord) =>
+				record.owner === undefined ||
+				!constantTimeEquals(record.audience, input.audience)
+					? "denied"
+					: authorizeOwnedAction(identity, {
+							owner: record.owner,
+							expiresAt: record.expiresAt,
+							principal: input.principal,
+							now: input.now,
+						});
+			const boundTo = (record: SealedRecord) => verdictFor(record) !== "denied";
 			if (!existsSync(path)) {
-				if (existsSync(`${path}${REDEEMED_SUFFIX}`)) {
+				const redeemed = `${path}${REDEEMED_SUFFIX}`;
+				if (existsSync(redeemed) && boundTo(redeemedRecord(redeemed))) {
 					auditLog.push({ id: input.id, outcome: "replayed", at: input.now });
 					throw new ClaimError(
 						"ONE_TIME_ACTION_REPLAYED",
@@ -249,21 +306,15 @@ export function createFileOneTimeActionStore(
 			}
 			// SAFETY: assertion required at this I/O or test boundary.
 			const record = JSON.parse(readFileSync(path, "utf8")) as SealedRecord;
-			if (record.expiresAt <= input.now) {
+			const verdict = verdictFor(record);
+			if (verdict === "denied") throw deny();
+			if (verdict === "expired") {
 				rmSync(path, { force: true });
 				auditLog.push({ id: input.id, outcome: "expired", at: input.now });
 				throw new ClaimError(
 					"ONE_TIME_ACTION_EXPIRED",
 					"this one-time action expired; request a fresh claim action",
 				);
-			}
-			if (
-				!constantTimeEquals(record.tenantId, input.tenantId) ||
-				!constantTimeEquals(record.projectId, input.projectId) ||
-				!constantTimeEquals(record.sessionId, input.sessionId) ||
-				!constantTimeEquals(record.audience, input.audience)
-			) {
-				throw deny();
 			}
 
 			// A missing or changed key must not consume a still-recoverable action.

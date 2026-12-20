@@ -8,6 +8,30 @@ import { PoolHost } from "@alchemy.run/rivet/Host";
 import { create } from "@bufbuild/protobuf";
 import { bindle, sessionReplay } from "@hobo/bindles";
 import {
+	BudgetLedgerSnapshotSchema,
+	BudgetProviderAccountSchema,
+	createIacFinancialServices,
+	createSqliteBudgetAdmissionAuthority,
+	HostingPolicyProofSchema,
+	hostingQuoteDigest,
+	type IacFinancialServicesOptions,
+	IacTargetLiabilityEvidenceSchema,
+	IacUnpricedPolicyProofSchema,
+	IacUnpricedScopeProofSchema,
+} from "@hobo/economics-broker";
+import {
+	createDirectRoutePort,
+	rankIacTargets,
+} from "@hobo/economics-dispatcher";
+import { createSqliteIacRouteAuthority } from "@hobo/economics-dispatcher/sqlite";
+import {
+	makeScenario,
+	perUnitCharge,
+	rehashScenario,
+	usage,
+	workload,
+} from "@hobo/economics-pricing/testing";
+import {
 	createAlchemyIacProvider,
 	type FinancialPlan,
 	mapBindleToAlchemy,
@@ -20,30 +44,6 @@ import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it, vi } from "vitest";
-import {
-	createIacFinancialServices,
-	type IacFinancialServicesOptions,
-} from "../../../../economics/broker/src/iac-financial-services.js";
-import {
-	BudgetLedgerSnapshotSchema,
-	BudgetProviderAccountSchema,
-	createSqliteBudgetAdmissionAuthority,
-	HostingPolicyProofSchema,
-	hostingQuoteDigest,
-	IacTargetLiabilityEvidenceSchema,
-	IacUnpricedPolicyProofSchema,
-	IacUnpricedScopeProofSchema,
-} from "../../../../economics/broker/src/index.js";
-import { createDirectRoutePort } from "../../../../economics/dispatcher/src/iac-route.js";
-import { createSqliteIacRouteAuthority } from "../../../../economics/dispatcher/src/iac-route-sqlite.js";
-import { rankIacTargets } from "../../../../economics/dispatcher/src/iac-target-routing.js";
-import {
-	makeScenario,
-	perUnitCharge,
-	rehashScenario,
-	usage,
-	workload,
-} from "../../../../economics/pricing/test/fixtures.js";
 import {
 	createRivetWebSocketKvDurableObject,
 	type RivetWebSocketKvBinding,

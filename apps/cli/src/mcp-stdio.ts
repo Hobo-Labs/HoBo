@@ -31,6 +31,7 @@ import {
 	type StoreChoiceApp,
 	type StoreChoiceSupport,
 } from "./mcp-store-choice.js";
+import { toolAnnotations, toolTitle } from "./mcp-tool-annotations.js";
 import { OwnerWriteGuardUnavailableError } from "./owner-write-guard.js";
 
 // The MCP stdio protocol layer for the composed `hobo-mcp` binary.
@@ -395,9 +396,14 @@ export async function handleMcpMessage(
 		};
 	}
 
+	if (!isJsonObject(request))
+		return {
+			jsonrpc: "2.0",
+			id: null,
+			error: { code: -32600, message: "Invalid request" },
+		};
 	if (auth.monitoring) {
 		if (
-			!isJsonObject(request) ||
 			request.jsonrpc !== "2.0" ||
 			!isJsonString(request.method) ||
 			(request.id !== undefined && !REQUEST_ID.safeParse(request.id).success)
@@ -450,8 +456,10 @@ export async function handleMcpMessage(
 					tools: [
 						...server.listTools(auth).map((tool) => ({
 							name: tool.name,
+							title: toolTitle(tool.name),
 							description: `${tool.summary} (role: ${tool.role})`,
 							inputSchema: tool.inputSchema,
+							annotations: toolAnnotations(tool, auth.monitoring !== undefined),
 						})),
 						...(session === undefined
 							? []
@@ -844,8 +852,20 @@ export async function handleMcpMessage(
 					);
 				throw error;
 			}
+			const relayRefusal =
+				ownerUp &&
+				params.name === "ci" &&
+				!result.ok &&
+				result.code.startsWith("HOBO_CI_")
+					? (await import("./ci-relay-preflight.js")).relaySetupRefusal(
+							result.code,
+							isJsonObject(result.output) ? result.output : undefined,
+							formAvailable,
+						)
+					: undefined;
 			const safe = ownerUp
-				? ownerSetupResponse(result, formAvailable, params.name === "ci")
+				? (relayRefusal ??
+					ownerSetupResponse(result, formAvailable, params.name === "ci"))
 				: undefined;
 			return {
 				jsonrpc: "2.0",

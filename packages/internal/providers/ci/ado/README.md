@@ -137,7 +137,7 @@ consistency and plan identity without the producer's manifest anchor.
 ## Live acceptance command
 
 The package can queue and observe one existing pipeline at an exact committed
-source version. Create a local target file containing references, never a token:
+source version. Create a local target file that names the owner-store entry, never a token:
 
 ```json
 {
@@ -146,21 +146,184 @@ source version. Create a local target file containing references, never a token:
   "pipelineId": 7,
   "refName": "refs/heads/main",
   "sourceVersion": "0000000000000000000000000000000000000000",
-  "tokenEnv": "HOBO_ADO_PAT",
-  "authentication": "pat",
-  "timeoutSeconds": 1800
+  "timeoutSeconds": 1800,
+  "credentialRef": "owner://HOBO_ADO_PAT"
 }
 ```
 
-Replace the zero SHA with the commit containing your generated YAML/config/plan
-and set `HOBO_ADO_PAT` through your secret environment. PAT authorization needs
-Build Read & execute and Agent Pools Read plus access to the configured project,
-pipeline and pool. `authentication: "bearer"` supports an already authorized
-bearer token through the same environment reference.
+Replace the zero SHA with the commit containing your generated YAML/config/plan.
+`credentialRef` matches `^owner://[A-Z][A-Z0-9_]{0,63}# HoBo CI Azure DevOps
+
+`@hobo/ci-ado` runs HoBo's portable command checks locally and generates Azure
+DevOps Services YAML for Microsoft's official self-hosted Linux agent. Both jobs
+select your named pool. Azure still manages checkout, logs, status and Pipeline
+Artifacts; checks and artifact verification execute on your machine.
+
+## Local checks and configuration
+
+From the HoBo monorepo root, with Node 24, pnpm, Bash and your check tools installed:
 
 ```sh
-node packages/internal/providers/ci/ado/dist/cli.js live packages/internal/providers/ci/ado/examples/ci.json live-target.json .
+corepack pnpm install --frozen-lockfile
+corepack pnpm exec turbo run build --filter=@hobo/ci-ado --concurrency=100%
+node packages/internal/providers/ci/ado/dist/cli.js run packages/internal/providers/ci/ado/examples/ci.json .
 ```
+
+Local preflight needs no Azure account, agent or token. The commands themselves
+and initial dependency installation may need network access. It creates no ADO
+run, status or upload.
+
+```json
+{
+  "schemaVersion": "hobo.ci.ado/v1",
+  "pool": "hobo-local",
+  "demands": ["Agent.OS -equals Linux"],
+  "pipelinePath": "packages/internal/providers/ci/ado/examples/pipeline.json",
+  "artifactPrefix": "hobo",
+  "environmentRefs": {},
+  "verifyArtifacts": true
+}
+```
+
+Point `pipelinePath` at your portable `@hobo/ci-core` Pipeline JSON. Steps contain
+literal `argv`, optional workspace-relative `cwd`, and explicit `env` values.
+They execute sequentially and stop at the first nonzero exit. Artifact paths
+name regular files inside the workspace; directories and globs are unsupported.
+The runtime bounds output streams and individual artifact files to 1 MiB,
+enforces the command deadline, and confirms process-group shutdown on timeout
+or repeated cancellation signals. Each direct invocation gets a fresh execution
+ID; direct CLI execution has no durable budget or replay journal.
+
+To persist the collected result, pass `--artifacts /existing-parent/fresh-name`.
+The leaf directory must not exist. Successful bundles contain `result.json`
+(metadata and SHA-256 hashes) and `artifacts/<declared-path>`. Files are copied
+from the bytes already collected by the runtime, so later source-file changes
+do not change the published snapshot. Failed or timed-out checks exit nonzero
+and retain a failure report without partial artifact bytes. Cancellation can
+prevent ADO publication; no upload is promised after cancellation.
+
+### Environment references
+
+Keep credentials out of committed plan JSON. `environmentRefs` maps a check
+variable to an explicitly authorized host/ADO variable:
+
+```json
+{ "environmentRefs": { "API_TOKEN": "CHECK_API_TOKEN" } }
+```
+
+Set `CHECK_API_TOKEN` locally, or define it as a secret pipeline variable in ADO.
+The generated YAML maps it only onto the check task. Missing, empty or unresolved
+bindings fail before commands execute. A binding cannot override a step literal
+or HoBo's reserved `HOBO_CI_` metadata. Arbitrary ambient host variables and ADO
+tokens are not inherited by check processes; required secrets must be declared.
+Complete bound values are masked in captured stdout/stderr. This is exact-value
+masking: transformed values and artifact contents remain the command author's
+responsibility. Use trusted code and a dedicated self-hosted agent account.
+
+### Consumer repositories
+
+This is currently a private workspace package, like the other HoBo CI adapters;
+it is not published to the public npm registry. The default bootstrap uses a
+frozen monorepo install and a scoped `@hobo/ci-ado` build. A repository that
+already vendors or distributes the package can override both literal argv lists:
+
+```json
+{
+  "runnerArgv": ["node", "tools/hobo-ci-ado/dist/cli.js"],
+  "bootstrapArgv": ["pnpm", "run", "prepare-hobo-ci"]
+}
+```
+
+Empty lists retain the monorepo defaults. Azure expression tokens are rejected
+in these lists. Bootstrap executes repository code and must install/build the
+chosen runner. Its required package-registry authentication belongs in the
+operator's agent setup; check secret bindings are not passed to bootstrap.
+
+## Run the ADO pipeline on your machine
+
+1. Create a dedicated self-hosted pool named `hobo-local`, or change `pool`.
+   Register Microsoft's Linux agent, keep it online and authorize the pipeline
+   to use the pool. Agent installation and repository connection setup are
+   operator prerequisites. The YAML cleans each agent workspace.
+2. Generate and commit the YAML beside the config and command plan:
+
+   ```sh
+   node packages/internal/providers/ci/ado/dist/cli.js yaml packages/internal/providers/ci/ado/examples/ci.json . > azure-pipelines.yml
+   node packages/internal/providers/ci/ado/dist/cli.js yaml packages/internal/providers/ci/ado/examples/ci.json . --check azure-pipelines.yml
+   ```
+
+3. Create an ADO pipeline pointing to the YAML and queue it manually. Configure
+   triggers or Azure Repos branch build-validation policies explicitly. Generated
+   YAML disables automatic triggers. An offline agent leaves the job queued in
+   its selected pool; there is no Microsoft-hosted fallback.
+
+Generated scripts carry a canonical config/plan digest. Changes to commands,
+timeouts, bindings or artifact declarations require regeneration; stale intent
+fails before check execution. `yaml --check` detects rendering drift, including
+changes to the generator. Producer timeout includes ten minutes beyond the
+command deadline for setup/publication; the verifier has ten minutes for its
+own setup/download. An agent must have the prerequisite tools and adequate disk.
+
+The producer stages a fresh bundle under `Agent.TempDirectory` and publishes it
+with `PublishPipelineArtifact@1`. Names include `System.JobId` and
+`System.JobAttempt`, so job retries do not collide with immutable earlier
+artifacts. Failure reports can publish while the producer remains failed.
+
+By default a second job in the same self-hosted pool uses
+`DownloadPipelineArtifact@2` for the current run. Native output variables carry
+the producer's artifact name and manifest SHA-256 into the consumer. The CLI
+verifies that digest, the config/plan identity, the exact declared file set,
+sizes and each file's SHA-256. The pipeline succeeds only after verification.
+`verifyArtifacts: false` explicitly removes this second job. Hashes protect
+transport consistency; they are not signed attestations against a compromised
+agent or malicious check process. Pipeline retention controls bundle lifetime.
+
+For a downloaded bundle, the equivalent local command is:
+
+```sh
+node packages/internal/providers/ci/ado/dist/cli.js verify /path/to/bundle --config packages/internal/providers/ci/ado/examples/ci.json --expected-plan PLAN_SHA256 --expected-bundle PRODUCER_MANIFEST_SHA256
+```
+
+Both digests are printed by execution or present in the generated/native output.
+Without `--expected-bundle`, standalone verification checks manifest/file
+consistency and plan identity without the producer's manifest anchor.
+
+## Live acceptance command
+
+The package can queue and observe one existing pipeline at an exact committed
+source version. Create a local target file that names the owner-store entry, never a token:
+
+```json
+{
+  "organizationUrl": "https://dev.azure.com/your-organization",
+  "project": "your-project",
+  "pipelineId": 7,
+  "refName": "refs/heads/main",
+  "sourceVersion": "0000000000000000000000000000000000000000",
+  "timeoutSeconds": 1800,
+  "credentialRef": "owner://HOBO_ADO_PAT"
+}
+```
+
+ and names an entry in
+the owner's secret store. `verifyLiveAdoPipeline` takes a `@hobo/cd-core`
+`CredentialResolver` in `options.credentials` and resolves the reference once
+with scope `ci.ado.live` (`ADO_LIVE_CREDENTIAL_SCOPE`), reading the material's
+`token`. Without a resolver, or when resolution fails or returns an empty,
+multi-line or oversized token, it refuses before any request. Nothing reads the
+process environment.
+
+The authorization scheme follows the token's shape
+(`adoAuthorizationHeader`): a compact JWS (`eyJ…` followed by exactly two
+more dot-separated base64url segments, as a Microsoft Entra access token is) is
+sent as `Bearer <token>`; any other value is a personal access token, sent as
+`Basic` with an empty user name. A PAT needs Build Read & execute and Agent
+Pools Read plus access to the configured project, pipeline and pool.
+
+`hobo-ci-ado live <config-path> <target-json> [workspace]` runs the same check
+through `runAdoCli(argv, { credentials })`. The installed binary has no owner
+session, so it refuses `live` and names the reference it would need; a live run
+needs the owner session's resolver injected by its caller.
 
 The command confirms the pool is self-hosted, pins the pipeline revision,
 previews the exact source commit, and refuses hosted/extra jobs or a missing
@@ -168,7 +331,7 @@ plan guard/native verification. It then queues one run and checks source/pool
 provenance, successful producer/consumer jobs and native upload/download/hash
 tasks, and a retained Pipeline Artifact. The JSON result includes the run URL.
 Timeout or interruption cancels a known unfinished run and waits for terminal
-state. Ambiguous run creation is never automatically retried; inspect ADO's run
+state, for at most 15 seconds by default (`cancelMilliseconds`). Ambiguous run creation is never automatically retried; inspect ADO's run
 list before retrying manually. This command requires `verifyArtifacts: true`.
 It does not create pipelines, install agents or infer billing entitlements.
 
@@ -210,6 +373,8 @@ The scheduler integration test imports the offer rules from
 `@hobo/ci-runner-catalog/provider-contracts`. It runs an Azure job against a
 durable reservation, reopens the store, and verifies that replaying completion
 does not run the job a second time.
+The tests load `examples/ci.json` relative to the repository root, which they
+find through `@hobo/repo-root` rather than by counting `..` from the test file.
 The complete REST Pact declares pool discovery, revision lookup, compiled/shortcut
 previews, pinned queueing, polling, timeline, artifacts, cancellation, redirects
 and authorization failures. Tests exercise the shipped client through both an

@@ -1,4 +1,5 @@
 import { generateKeyPairSync } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import {
 	createRelaySetupMcp,
@@ -6,7 +7,10 @@ import {
 	RELAY_SETUP_STATUS_TOOL,
 	RelaySetupWriteError,
 } from "@hobo/ci-gh-actions";
+import { repoPath } from "@hobo/repo-root";
 import { parseInfisicalBinding } from "@hobo/secrets-infisical";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
@@ -24,6 +28,17 @@ import {
 	restorePem,
 } from "../src/relay-setup.js";
 
+const INFISICAL_PACT = parsePactDocument(
+	JSON.parse(
+		readFileSync(
+			repoPath(
+				import.meta.url,
+				"packages/internal/providers/secrets/infisical/contracts/pacts/infisical-api.pact.json",
+			),
+			"utf8",
+		),
+	),
+);
 const ORIGIN = "https://relay.example";
 const MISSING = ["HOBO_CI_CONFIG_JSON", "HOBO_CI_GITHUB_APP_PRIVATE_KEY"];
 const closers: Array<() => Promise<void>> = [];
@@ -231,68 +246,76 @@ describe("what setup mode accepts", () => {
 describe("the setup writer", () => {
 	const binding = parseInfisicalBinding({
 		siteUrl: "https://store.example",
-		projectId: "fixture-project",
+		projectId: "proj-1",
 		environment: "prod",
-		secretPath: "/hobo-ci-relay",
+		secretPath: "/owner-setup",
 	});
-	const CLIENT_SECRET = "one-use-writer-secret-sentinel-3c9d";
-	const VALUE = "config-value-sentinel-81aa";
+	const VALUE = "relay-config-fixture";
 
-	function fakeStore(loginStatus: number) {
-		const calls: Array<{ method: string; path: string; body: string }> = [];
-		const send = vi.fn<typeof fetch>(async (url, init) => {
-			const path = new URL(String(url)).pathname;
-			calls.push({
-				method: init?.method ?? "GET",
-				path,
-				body: String(init?.body ?? ""),
-			});
-			if (path === "/api/v1/auth/universal-auth/login")
-				return loginStatus === 200
-					? Response.json({
-							accessToken: "fixture-access-token-0123456789",
-							expiresIn: 600,
-							accessTokenMaxTTL: 600,
-							tokenType: "Bearer",
-						})
-					: Response.json(
-							{ message: "Invalid credentials" },
-							{ status: loginStatus },
-						);
-			if (path === "/api/v1/auth/token/revoke") return Response.json({});
-			const key = decodeURIComponent(path.slice("/api/v4/secrets/".length));
-			return Response.json({ secret: { secretKey: key, version: 1 } });
-		});
-		return { calls, send };
+	function store() {
+		const world = pactBackedTransport(INFISICAL_PACT);
+		return {
+			world,
+			sent: () => world.calls.map((call) => `${call.method} ${call.path}`),
+		};
+	}
+
+	function expectContract(world: PactWorld) {
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([]);
 	}
 
 	it("signs in once as the writer, writes each entry to the relay's folder and revokes the token", async () => {
-		const { calls, send } = fakeStore(200);
-		await createInfisicalRelaySetupWriter(binding, { fetch: send })(
-			{ clientId: "writer-client", clientSecret: CLIENT_SECRET },
+		const { world, sent } = store();
+		await createInfisicalRelaySetupWriter(binding, { fetch: world.fetchImpl })(
+			{ clientId: "owner-client", clientSecret: "fixture-client-secret" },
 			new Map([["HOBO_CI_CONFIG_JSON", VALUE]]),
 		);
-		expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+		expect(sent()).toEqual([
 			"POST /api/v1/auth/universal-auth/login",
 			"PATCH /api/v4/secrets/HOBO_CI_CONFIG_JSON",
 			"POST /api/v1/auth/token/revoke",
 		]);
-		expect(calls[1]?.body).toContain("/hobo-ci-relay");
+		expectContract(world);
+	});
+
+	it("fails closed when the store does not confirm the writer token revoke", async () => {
+		const { world, sent } = store();
+		const fetchImpl: typeof fetch = async (input, init) => {
+			const recorded = await world.fetchImpl(input, init);
+			return new URL(new Request(input).url).pathname ===
+				"/api/v1/auth/token/revoke"
+				? Response.json({ message: "not found" }, { status: 404 })
+				: recorded;
+		};
+		await expect(
+			createInfisicalRelaySetupWriter(binding, { fetch: fetchImpl })(
+				{ clientId: "owner-client", clientSecret: "fixture-client-secret" },
+				new Map([["HOBO_CI_CONFIG_JSON", VALUE]]),
+			),
+		).rejects.toMatchObject({ code: "revocation-unconfirmed" });
+		expect(sent()).toEqual([
+			"POST /api/v1/auth/universal-auth/login",
+			"PATCH /api/v4/secrets/HOBO_CI_CONFIG_JSON",
+			"POST /api/v1/auth/token/revoke",
+		]);
+		expectContract(world);
 	});
 
 	it("reports a refused writer by code, never by value, and writes nothing", async () => {
-		const { calls, send } = fakeStore(401);
+		const { world, sent } = store();
 		const error = await createInfisicalRelaySetupWriter(binding, {
-			fetch: send,
+			fetch: world.fetchImpl,
 		})(
-			{ clientId: "writer-client", clientSecret: CLIENT_SECRET },
+			{ clientId: "owner-client", clientSecret: "revoked-client-secret" },
 			new Map([["HOBO_CI_CONFIG_JSON", VALUE]]),
 		).catch((caught: Error) => caught);
 		expect(error).toBeInstanceOf(RelaySetupWriteError);
 		expect(error).toMatchObject({ code: "writer-refused" });
 		const rendered = `${error?.message} ${error?.stack} ${JSON.stringify(error)}`;
-		expect(rendered).not.toContain(CLIENT_SECRET);
+		expect(rendered).not.toContain("revoked-client-secret");
 		expect(rendered).not.toContain(VALUE);
-		expect(calls.filter((call) => call.method === "PATCH")).toHaveLength(0);
+		expect(sent()).toEqual(["POST /api/v1/auth/universal-auth/login"]);
+		expectContract(world);
 	});
 });

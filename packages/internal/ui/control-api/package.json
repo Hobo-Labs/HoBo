@@ -20,10 +20,12 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.17.0",
+		"@hobo-labs/platform-sdk": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/management": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/cd-core": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
 		"@types/node": "^22.15.29",
 		"typescript": "^6.0.3",

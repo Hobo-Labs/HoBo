@@ -27,7 +27,7 @@ function ghSignInKind(input: {
 	const host = input.env.GH_HOST?.toLowerCase() || "github.com";
 	const status = spawnSync(
 		"gh",
-		["auth", "status", "--active", "--hostname", host],
+		["auth", "status", "--active", `--hostname=${host}`],
 		{
 			cwd: input.cwd,
 			env: input.env,

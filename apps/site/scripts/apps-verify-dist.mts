@@ -4,7 +4,7 @@ import { chromium, type Page, type Route } from "playwright";
 import { verifyButtons } from "./buttons-verify-dist.mts";
 
 async function verifyBrowserRetry(page: Page, directory: string) {
-	const index = "**/HoBo/examples/index.json";
+	const index = "**/HoBo/apps/trials.json";
 	const refuseOnce = (route: Route) => route.abort();
 	await page.route(index, refuseOnce, { times: 1 });
 	await page.goto(`${directory}hello-world/`);
@@ -85,6 +85,89 @@ async function verifySelfHost(page: Page, directory: string) {
 	);
 }
 
+async function verifyTools(page: Page, base: string) {
+	const frame = page.frameLocator("#trial");
+	const press = (name: string) =>
+		frame.getByRole("button", { name, exact: true }).press("Enter");
+	const add = async (value: string) => {
+		const field = frame.getByRole("textbox");
+		await field.fill(value);
+		await field.press("Enter");
+	};
+	async function start(title: string) {
+		await page.goto(`${base}?trial=yes`);
+		await page.getByRole("form").waitFor();
+		await page.getByRole("link", { name: title, exact: true }).press("Enter");
+		await page.locator("button[aria-controls=trial]:enabled").waitFor();
+		assert.equal(
+			await page.locator("#trial").getAttribute("sandbox"),
+			"allow-scripts",
+		);
+		assert.equal(await page.locator("#trial").getAttribute("src"), null);
+		const launch = page.getByRole("button", { name: `Start ${title}` });
+		await launch.press("Enter");
+		await page.getByText("Running in this tab.").waitFor();
+		return async () => {
+			assert(
+				await frame
+					.locator("html")
+					.evaluate((root) => root.scrollWidth <= window.innerWidth),
+			);
+			const close = page.getByRole("button", { name: "Reset and close" });
+			await close.press("Enter");
+			await launch.press("Enter");
+			await page.getByText("Running in this tab.").waitFor();
+		};
+	}
+
+	const notes = await start("Quick notes");
+	await add("   ");
+	assert.equal(await frame.getByRole("listitem").count(), 0);
+	await add("Blue paint");
+	await add("Green tiles");
+	const search = frame.getByRole("searchbox");
+	await search.fill("TILES");
+	assert.equal(await frame.getByRole("listitem").count(), 1);
+	await press("Remove Green tiles");
+	await frame.getByText("No matching notes.").waitFor();
+	await search.clear();
+	await frame.getByText("Blue paint", { exact: true }).waitFor();
+	await add("<b>sample</b>");
+	assert.equal(await frame.locator("#result b").count(), 0);
+	await frame.getByText("<b>sample</b>", { exact: true }).waitFor();
+	await notes();
+	await frame.getByText("Add your first note above.").waitFor();
+
+	const tally = await start("Tally counter");
+	const minus = frame.getByRole("button", { name: "Subtract one" });
+	assert(await minus.isDisabled());
+	for (let i = 0; i < 3; i++) await press("Add one");
+	await press("Subtract one");
+	await frame.getByText("Total 2", { exact: true }).waitFor();
+	await press("Clear total");
+	assert(await minus.isDisabled());
+	await press("Add one");
+	await tally();
+	await frame.getByText("Total 0", { exact: true }).waitFor();
+
+	const line = await start("Waitlist");
+	const next = frame.getByRole("button", { name: "Call next" });
+	assert(await next.isDisabled());
+	await add("Ira");
+	await add("Jo");
+	await next.press("Enter");
+	await frame.getByText("Now serving Ira").waitFor();
+	assert.deepEqual(await frame.getByRole("listitem").allTextContents(), ["Jo"]);
+	await next.press("Enter");
+	await frame.getByText("Now serving Jo").waitFor();
+	assert(await next.isDisabled());
+	await add("Mina");
+	await line();
+	await frame.getByText("No one is waiting.").waitFor();
+	assert.equal(await frame.getByText(/Now serving/).count(), 0);
+	await page.getByRole("button", { name: "Reset and close" }).press("Enter");
+}
+
 async function verify(page: Page, origin: string) {
 	page.setDefaultTimeout(90000);
 	const unexpected: string[] = [];
@@ -104,21 +187,25 @@ async function verify(page: Page, origin: string) {
 		});
 	});
 	const base = `${origin}/HoBo/apps/`;
-	await page.clock.setFixedTime(new Date("2026-12-14T12:00:00Z"));
+	await page.clock.setFixedTime(new Date("2026-12-16T12:00:00Z"));
 	for (const width of [390, 1440]) {
 		await page.setViewportSize({ width, height: 930 });
-		await page.goto(`${origin}/HoBo/examples/`);
+		await page.goto(`${origin}/HoBo/guide/getting-started/`);
+		await page
+			.getByRole("link", { name: "Prepare your first deployment" })
+			.press("Enter");
+		await page.waitForURL(`${origin}/HoBo/launch/`);
+		await page.locator("#steps li").first().waitFor();
+		await page.getByRole("button", { name: "Compare reports" }).press("Enter");
+		await page.getByText(/Couldn’t match a successful local start/).waitFor();
+		assert.deepEqual(unexpected, []);
+		await page.goto(`${origin}/HoBo/examples/#nod`);
 		const feature = page.getByRole("link", { name: "Explore Nod" });
 		assert.equal(await feature.getAttribute("href"), "/HoBo/apps/nod/");
-		assert(
-			await page.getByRole("button", { name: "Try the list" }).isVisible(),
-		);
-		assert(
-			await page.getByRole("button", { name: "Try Hello World" }).isVisible(),
-		);
-		assert.equal(await page.locator("[data-trial] iframe[src]").count(), 0);
+		assert.equal(await page.locator("[data-trial]").count(), 0);
 		await verifySelfHost(page, base);
 		await verifyBrowserRetry(page, base);
+		await verifyTools(page, base);
 		await page.goto(base);
 		assert.equal(
 			await page.locator("article[data-app]").first().getAttribute("data-app"),
@@ -174,9 +261,19 @@ async function verify(page: Page, origin: string) {
 		);
 		console.log(
 			width,
-			"px · Self-hosting guide, privacy, version, directory, filters, trial and reset passed",
+			"px · Self-hosting guide, filters, privacy, notes, tally, waitlist, tasks and reset passed",
 		);
 	}
+	await page.addInitScript(() => {
+		if (location.pathname.endsWith("/apps/tally/"))
+			Object.defineProperty(globalThis, "WebAssembly", { value: undefined });
+	});
+	await page.goto(`${base}tally/`);
+	await page
+		.getByText(/browser with WebAssembly on a secure connection/)
+		.waitFor();
+	assert(await page.locator("button[aria-controls=trial]").isDisabled());
+	assert.equal(await page.locator("#trial").getAttribute("src"), null);
 	await verifyButtons(page, origin);
 	await page.goto(`${base}hello-world/`);
 	await page.locator("button[aria-controls=trial]:enabled").waitFor();
@@ -202,7 +299,10 @@ async function verify(page: Page, origin: string) {
 			const manifest = await response.json();
 			await route.fulfill({
 				response,
-				json: { ...manifest, sourceDigest: `sha256:${"0".repeat(64)}` },
+				json: Object.fromEntries([
+					...Object.entries(manifest),
+					["sourceDigest", `sha256:${"0".repeat(64)}`],
+				]),
 			});
 		},
 		{ times: 1 },
@@ -213,7 +313,7 @@ async function verify(page: Page, origin: string) {
 	console.log(
 		"Greeting and reset passed. Source drift refused. Temporary tasks stayed in the frame.",
 	);
-	await page.route("**/examples/index.json", (route) =>
+	await page.route("**/apps/trials.json", (route) =>
 		route.fulfill({ json: [] }),
 	);
 	await page.goto(`${base}hello-world/`);

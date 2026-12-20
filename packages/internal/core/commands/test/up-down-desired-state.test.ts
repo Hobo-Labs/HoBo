@@ -22,17 +22,17 @@ import type { JsonObject } from "@hobo/core/json";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import { DELIVERY_REFUSAL, FREIGHT_FILE } from "@hobo/deployment-client";
 import {
+	createFakeDelivery,
+	type FakeDelivery,
+	type FakeKnobs,
+	fakeFreightManifestCodec,
+} from "@hobo/deployment-client/testing/cd-delivery-fakes";
+import {
 	createManualClock,
 	createRuntimeLocalEventStore,
 	type RuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-	createFakeDelivery,
-	type FakeDelivery,
-	type FakeKnobs,
-	fakeFreightManifestCodec,
-} from "../../deployment-client/test/cd-delivery-fakes.js";
 import { deploymentIdFor } from "../src/cloud/manifest.js";
 import {
 	createDownCommand,
@@ -942,6 +942,8 @@ describe("hobo up --anonymous deploy-and-claim", () => {
 			expect(anonymous.data.identity).toBe("user:anonymous");
 			expect(anonymous.data.delivery?.mode).toBe("anonymous");
 			expect(anonymous.data.delivery?.claimHint).toContain("hobo claim");
+			expect(anonymous.data.delivery?.claimHint).toContain("--token-file -");
+			expect(anonymous.data.delivery?.claimHint).not.toMatch(/--token </u);
 			const recorded = fake.calls.find((c) => c.port === "freight.record");
 			expect(recorded?.input).toMatchObject({
 				manifest: { labels: { "hobo.dev/anonymous": "true" } },

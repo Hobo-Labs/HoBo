@@ -77,6 +77,8 @@ GitHub Pages never receives provider credentials.
 
 App definitions use typed component constructors, parsed dynamic modules, explicit Node types, and decorator metadata compatible with exact optional properties.
 
+The app-definition test runs the repository's TypeScript loader, found through `repoPath` from [`@hobo/repo-root`](../../tools/repo-root).
+
 ## Compare network plans locally
 
 From the repository root run the following commands with Node 24 and pnpm.

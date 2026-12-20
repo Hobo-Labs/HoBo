@@ -1,3 +1,4 @@
+import { type OverlayScope, propertyOverlay } from "@hobo/core/scoped-overlay";
 import { afterAll, beforeAll, expect } from "vitest";
 
 const NOT_COUNTED = new Set([
@@ -31,6 +32,7 @@ const original = {
 	clearInterval: globalThis.clearInterval,
 };
 let timers = new Map<NodeJS.Timeout, Tracked>();
+let tracking: OverlayScope<typeof globalThis> | undefined;
 
 function track(
 	kind: Tracked["kind"],
@@ -79,17 +81,16 @@ function install() {
 		clear(timer);
 		original.clearInterval(timer);
 	};
-	globalThis.setTimeout = timeout as typeof setTimeout;
-	globalThis.setInterval = interval as typeof setInterval;
-	globalThis.clearTimeout = clearTimer as typeof clearTimeout;
-	globalThis.clearInterval = clearRepeat as typeof clearInterval;
+	tracking = propertyOverlay(globalThis).open({
+		setTimeout: timeout as typeof setTimeout,
+		setInterval: interval as typeof setInterval,
+		clearTimeout: clearTimer as typeof clearTimeout,
+		clearInterval: clearRepeat as typeof clearInterval,
+	});
 }
 
 function uninstall() {
-	globalThis.setTimeout = original.setTimeout;
-	globalThis.setInterval = original.setInterval;
-	globalThis.clearTimeout = original.clearTimeout;
-	globalThis.clearInterval = original.clearInterval;
+	tracking?.close();
 }
 
 function leftRunning(baseline: Map<string, number>): string[] {

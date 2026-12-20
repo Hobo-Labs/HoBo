@@ -1,3 +1,4 @@
+import "./replay-carry.mts";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { searchConfigurations } from "../dist/index.js";
@@ -88,3 +89,260 @@ for (let left = 1; left <= 3; left++)
 		}
 	}
 console.log(cases, "bounded search refinements verified");
+const tree =
+	emitted.slice(0, emitted.indexOf("(check-sat)")) +
+	readFileSync(new URL("TreeRank.smt2", import.meta.url), "utf8");
+check(tree, "sat\nunsat\nsat\nsat\nsat\nsat\nunsat");
+check(
+	tree.replace("(+ offset left subtree)", "(+ offset left subtree 1)"),
+	"sat\nsat\nsat\nsat\nsat\nsat\nunsat",
+);
+check(
+	tree.replace("(<= cumulative probe)", "(< cumulative probe)"),
+	"sat\nunsat\nsat\nsat\nsat\nsat\nsat",
+);
+console.log(
+	"Irregular configuration tree partition, adjacent leaf ranks and exhaustion checked",
+);
+const partition =
+	tree.slice(0, tree.indexOf("(declare-const left Int)")) +
+	readFileSync(new URL("LeafPartition.smt2", import.meta.url), "utf8");
+check(partition, "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(< scanned index)", "(<= scanned index)"],
+	["(> scanned index)", "(>= scanned index)"],
+	["(= scanned index)", "false"],
+	["(= scanned (+ index 1))", "(= scanned index)"],
+	["childSize next)", "childSize 0)"],
+	["(+ accumulated childSize)", "accumulated"],
+	["(> childSize 0)", "(>= childSize 0)"],
+	["(< (+ index 1) width)", "(<= (+ index 1) width)"],
+] as const) {
+	if (!partition.includes(from)) throw new Error(from);
+	check(
+		partition.slice(0, partition.indexOf("(check-sat)")).replace(from, to) +
+			"(check-sat)",
+		"sat",
+	);
+}
+console.log(
+	"Every child prefix establishes the leaf counts used by the compiled successor and tree rank proofs",
+);
+const [certificate, rootVisit] = readFileSync(
+	new URL("VisitCertificate.smt2", import.meta.url),
+	"utf8",
+)
+	.replace("@open", traversal("open").replace("index", "digit"))
+	.replace("@done", traversal("done"))
+	.replaceAll("@continue", traversal("continue").replace("visits", "counted"))
+	.replace("@successor", traversal("successor").replace("index", "digit"))
+	.split("(reset)");
+if (!certificate || !rootVisit) throw new Error("missing visit obligation");
+const root = rootVisit
+	.replace("@rootEnter", traversal("continue"))
+	.replace("@rootTake", traversal("replace"))
+	.replace("@rootDone", traversal("done"))
+	.replace("@rootLess", traversal("less"));
+check(root, "unsat\nsat\nsat");
+for (const [from, to] of [
+	[traversal("replace"), "false"],
+	[traversal("replace"), "true"],
+	[traversal("done"), "false"],
+	[traversal("continue"), "(< (+ visits 1) limit)"],
+	["(ite take a b)", "b"],
+] as const)
+	check(root.slice(0, root.indexOf("(pop)")).replace(from, to), "sat");
+check(certificate, "sat\nunsat\nsat\nsat\nsat");
+const selection =
+	certificate
+		.slice(0, certificate.indexOf("(check-sat)"))
+		.replace("QF_LIA", "QF_UFLIA") +
+	readFileSync(new URL("ConfigurationWinner.smt2", import.meta.url), "utf8")
+		.replace("@less", traversal("less"))
+		.replace("@replace", traversal("replace"));
+check(selection, "unsat\nunsat\nsat\nsat\nsat\nsat");
+const witnessStart = selection.indexOf(
+	"(push)(assert (and publish seen feasible",
+);
+if (witnessStart < 0) throw new Error("missing configuration witnesses");
+const obligations = selection.slice(0, witnessStart);
+for (const [from, to] of [
+	[traversal("less"), "(<= cost best)"],
+	[traversal("replace"), "(or (not seen) (less a b))"],
+	["(ite replaceWinner visits incumbent)", "visits"],
+	["(ite replaceWinner a savedCost)", "a"],
+	["(ite replaceWinner (payload visits) savedValue)", "savedValue"],
+	["(or seen feasible)", "feasible"],
+	["(and done found)", "found"],
+	["(and done found)", "false"],
+	[traversal("done"), "(<= latest 0)"],
+	["(< counted limit)", "(<= counted limit)"],
+] as const) {
+	check(obligations.replace(from, to), "unsat\nsat");
+}
+console.log(
+	"Search completion returns the earliest minimum and its value and hides every partial winner",
+);
+for (const [term, wrong] of [
+	["(< (+ digit 1) width)", "(<= (+ digit 1) width)"],
+	["(< latest 0)", "(<= latest 0)"],
+	["(- width digit 1)", "(- width digit)"],
+	["(- width (+ digit 1) 1)", "(- width (+ digit 2) 1)"],
+	["(and (not done) (not (< counted limit)))", "(not (< counted limit))"],
+	["(or done (not (< counted limit)))", "(or done (not (<= counted limit)))"],
+] as const)
+	check(
+		certificate.slice(0, certificate.indexOf("(pop)")).replace(term, wrong),
+		"sat\nsat",
+	);
+console.log(
+	"Compiled branch, successor and stop conditions refine visit accounting",
+);
+const failure = readFileSync(
+	new URL("SearchFailure.smt2", import.meta.url),
+	"utf8",
+)
+	.replace("@continue", traversal("continue"))
+	.replaceAll("@done", traversal("done"));
+check(failure, "sat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(< visits limit)", "(<= visits limit)"],
+	["(and run (= firstError attempt))", "(= firstError attempt)"],
+	["(not failed)", "true"],
+	["(+ leaves (- width 1))", "leaves"],
+] as const)
+	check(`${failure.split("(pop)")[0]}(pop)`.replace(from, to), "sat\nsat");
+const pendingProof = readFileSync(
+	new URL("PendingForest.smt2", import.meta.url),
+	"utf8",
+)
+	.replace("@open", traversal("open"))
+	.replace("@done", traversal("done"));
+check(pendingProof, "unsat\nsat\nsat");
+for (const [from, to] of [
+	["(tree 1)", "(tree 0)"],
+	["(< latest 0)", "(<= latest 0)"],
+	["(< (+ index 1) width)", "(<= (+ index 1) width)"],
+	["(+ pending r)", "pending"],
+	["(+ unseen (- right r))", "unseen"],
+	["(+ left before)", "before"],
+	["(+ latest 1)", "(+ latest 2)"],
+] as const)
+	check(
+		pendingProof.split("(query uneven)")[0]?.replace(from, to) ?? "",
+		"sat",
+	);
+console.log(
+	"Every finite configuration tree decomposes into visited leaves, one current leaf and the pending sibling subtrees",
+);
+const accounted = certificate.slice(
+	certificate.indexOf("(define-fun accounted"),
+	certificate.indexOf("(assert (accounted"),
+);
+if (!accounted.includes("(define-fun accounted"))
+	throw new Error("missing visit accounting");
+const descent =
+	pendingProof.slice(0, pendingProof.indexOf("(query bad)")) +
+	readFileSync(new URL("VisitDescent.smt2", import.meta.url), "utf8")
+		.replace("@accounted", accounted)
+		.replace("@continue", traversal("continue"));
+check(descent, "unsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(leafRank total before latest)", "(leafRank total (+ before 1) latest)"],
+	["(leafRank total before latest)", "(leafRank total before (- 1))"],
+	["(walk total (+ before left)", "(walk total before"],
+	["size (+ pending r)", "size pending"],
+	[
+		"(+ pending r) (+ unseen (- right r))\n  (+ depth 1) (carryIndex",
+		"(+ pending r) unseen\n  (+ depth 1) (carryIndex",
+	],
+	["(carryIndex latest depth l (+ l r 1))", "latest"],
+	["(carryIndex latest depth l (+ l r 1))", "depth"],
+	["(remaining total before)", "pending"],
+	["(let ((visits (+ v 1)))", "(let ((visits v))"],
+	["(walk size 0 size 0 0 0 (- 1))", "(walk size 0 size 1 0 0 (- 1))"],
+] as const) {
+	const query = descent.slice(0, descent.indexOf("(query tiedLimit)"));
+	if (!query.includes(from)) throw new Error(from);
+	check(query.replace(from, to), "sat");
+}
+console.log(
+	"Descent through every finite child forest supplies visit accounting, completion and truncation at the exact limit",
+);
+const sparse = readFileSync(new URL("SparsePath.smt2", import.meta.url), "utf8")
+	.replace("@length", traversal("length").replace("depth", "advance"))
+	.replace("@successor", traversal("successor"))
+	.replace("@remove", traversal("remove"))
+	.replace("@short", traversal("short"))
+	.replace("@open", traversal("open"));
+check(sparse, "sat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(>= probe needed)", "(> probe needed)"],
+	["(>= probe needed)", "true"],
+	["(+ advance 1)", "advance"],
+	["(< probe needed)", "(<= probe needed)"],
+	["(+ index 1)", "(+ index 2)"],
+] as const)
+	check(sparse.slice(0, sparse.indexOf("(pop)")).replace(from, to), "sat\nsat");
+console.log(
+	"Sparse path truncation and successor agree with dense enumeration at arbitrary depths",
+);
+
+const commercialCap = readFileSync(
+	new URL("../data-models/calculator.cue", import.meta.url),
+	"utf8",
+).match(
+	/#CommercialRequest:\s*\{(?:[^\n]*\n[ \t]+)*?limit:\s*uint32 & >0 & <=(\d+)\s/,
+)?.[1];
+if (!commercialCap) throw new Error("missing commercial search bound");
+const sweep = readFileSync(new URL("SparseSweep.smt2", import.meta.url), "utf8")
+	.replace("@cap", commercialCap)
+	.replace("@length", traversal("length").replace("depth", "advance"))
+	.replace("@remove", traversal("remove"))
+	.replace("@successor", traversal("successor"))
+	.replace("@continue", traversal("continue"));
+check(sweep, "unsat\nunsat\nunsat\nsat\nsat\nsat");
+for (const [from, to, index] of [
+	["(>= probe needed)", "(> probe needed)", 1],
+	["(and (= key probe) (remove key))", "(remove key)", 1],
+	["(ite (remove key) retained (+ retained 1))", "retained", 1],
+	["(= (= key probe) (= cursor position))", "true", 1],
+	["(<= limit 1000000)", "true", 2],
+	["(< visits limit)", "(<= visits limit)", 2],
+	["(+ index 1)", "(+ index 2)", 2],
+] as const)
+	check(
+		sweep
+			.replace(from, to)
+			.split("(pop)")
+			.slice(0, index + 1)
+			.join("(pop)"),
+		"unsat\n".repeat(index) + "sat",
+	);
+console.log(
+	"Sparse map deletion retains exactly the prefix and stores at most one entry per commercial visit",
+);
+
+const stability = readFileSync(
+	new URL("PrefixStability.smt2", import.meta.url),
+	"utf8",
+)
+	.replace("@length", traversal("length").replace("depth", "advance"))
+	.replace("@short", traversal("short"))
+	.replace("@successor", traversal("successor"))
+	.replace("@remove", traversal("remove"))
+	.replace("@open", traversal("open"));
+check(stability, "unsat" + "\nsat".repeat(5));
+for (const [original, changed] of [
+	["(+ advance 1)", "advance"],
+	["(< probe needed)", "(<= probe needed)"],
+	["(+ index 1)", "(+ index 2)"],
+	["(>= probe needed)", "false"],
+	["(< (+ index 1) width)", "(<= (+ index 1) width)"],
+	["(step fresh digit)", "(step fresh (+ digit 1))"],
+	["(agrees probe prior fresh)", "true"],
+] as const)
+	check(stability.split("(pop)")[0]?.replace(original, changed) ?? "", "sat");
+console.log(
+	"Deterministic prefix replay cannot stop early or select a stale suffix",
+);

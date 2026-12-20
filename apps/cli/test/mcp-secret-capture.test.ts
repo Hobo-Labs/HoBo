@@ -14,9 +14,13 @@ import {
 	createHoboMcpServer,
 	createSecretCaptureApp,
 	SECRET_CAPTURE_SEAL_SOURCE,
+	SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY,
 	secretCaptureSpec,
 } from "@hobo/mcp";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { repoPath } from "@hobo/repo-root";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createComposedHoboCli } from "../src/cli.js";
 import type { JsonObject } from "../src/json.js";
 import {
@@ -36,14 +40,41 @@ import {
 	ownerStoreStandIn,
 } from "./support/owner-store-stand-in.js";
 
-// The relay's secret capture end to end over the hobo-mcp JSON-RPC surface:
-// a host that negotiated MCP Apps, the capture form's own sealing source, the
-// connector against a fake Infisical (fetch-level), and the committed binding
-// in a temporary relay project. Nothing here contacts Infisical.
-
-const WRITER_CLIENT = "writer-client";
-const WRITER_SECRET = `writer-one-use-${randomBytes(12).toString("hex")}`;
-const ACCESS_TOKEN = `fake-at-${randomBytes(12).toString("hex")}`;
+const INFISICAL_PACT = parsePactDocument(
+	JSON.parse(
+		readFileSync(
+			repoPath(
+				import.meta.url,
+				"packages/internal/providers/secrets/infisical/contracts/pacts/infisical-api.pact.json",
+			),
+			"utf8",
+		),
+	),
+);
+const LOGIN_PATH = "/api/v1/auth/universal-auth/login";
+const REVOKE_PATH = "/api/v1/auth/token/revoke";
+const UNCONFIRMED_REVOKE_ANSWERS = [
+	401,
+	403,
+	404,
+	429,
+	500,
+	503,
+	"network",
+	"timeout",
+] as const;
+const UNCONFIRMED_REVOKE_SEQUENCES = [0, 1, 2].flatMap(function sequences(
+	length: number,
+): (typeof UNCONFIRMED_REVOKE_ANSWERS)[number][][] {
+	if (length === 0) return [[]];
+	return sequences(length - 1).flatMap((prefix) =>
+		UNCONFIRMED_REVOKE_ANSWERS.map((answer) => [...prefix, answer]),
+	);
+});
+const WRITER_CLIENT = "owner-client";
+const WRITER_SECRET = "fixture-client-secret";
+const REFUSED_WRITER_SECRET = "revoked-client-secret";
+const ACCESS_TOKEN = "fixture-owner-token";
 
 type Seal = (
 	subtle: SubtleCrypto,
@@ -57,52 +88,31 @@ const hoboSeal = new Function(
 	`return (${SECRET_CAPTURE_SEAL_SOURCE})`,
 )() as Seal;
 
-/** Infisical, as far as the writer session uses it. */
-function fakeInfisical() {
-	let usesLeft = 1;
-	const live = new Set<string>();
+const worlds: PactWorld[] = [];
+
+afterEach(() => {
+	for (const world of worlds.splice(0)) {
+		expect(world.countUnmatched()).toBe(0);
+		expect(world.fidelityViolations()).toEqual([]);
+	}
+});
+
+function secretWriteStub(world: PactWorld) {
 	const stored = new Map<string, string>();
-	const requests: { method: string; path: string; authorized: boolean }[] = [];
 	const json = (status: number, body: JsonObject) =>
 		new Response(JSON.stringify(body), {
 			status,
 			headers: { "content-type": "application/json" },
 		});
-	const fetcher: typeof fetch = async (input, init) => {
-		const url = new URL(String(input));
+	const write = async (url: URL, init: RequestInit | undefined) => {
 		const method = init?.method ?? "GET";
-		const headers = new Headers(init?.headers);
-		const body = init?.body === undefined ? {} : JSON.parse(String(init.body));
-		requests.push({
-			method,
-			path: url.pathname,
-			authorized: headers.has("authorization"),
-		});
-		if (url.pathname === "/api/v1/auth/universal-auth/login") {
-			if (
-				usesLeft <= 0 ||
-				body.clientId !== WRITER_CLIENT ||
-				body.clientSecret !== WRITER_SECRET
-			)
-				return json(401, { statusCode: 401, reqId: "req-1" });
-			usesLeft--;
-			live.add(ACCESS_TOKEN);
-			return json(200, {
-				accessToken: ACCESS_TOKEN,
-				expiresIn: 600,
-				accessTokenMaxTTL: 600,
-				tokenType: "Bearer",
-			});
-		}
-		if (url.pathname === "/api/v1/auth/token/revoke") {
-			live.delete(body.accessToken);
-			return json(200, { message: "Successfully revoked access token" });
-		}
-		const token = headers.get("authorization")?.replace(/^Bearer /u, "");
-		if (token === undefined || !live.has(token))
+		const body = JSON.parse(String(init?.body ?? "{}"));
+		if (
+			new Headers(init?.headers).get("authorization") !==
+				`Bearer ${ACCESS_TOKEN}` ||
+			world.calls.some((call) => call.path === REVOKE_PATH)
+		)
 			return json(401, { statusCode: 401 });
-		if (!url.pathname.startsWith("/api/v4/secrets/") || method === "GET")
-			return json(403, { statusCode: 403 });
 		const name = decodeURIComponent(
 			url.pathname.slice("/api/v4/secrets/".length),
 		);
@@ -111,15 +121,26 @@ function fakeInfisical() {
 			return json(404, { statusCode: 404 });
 		stored.set(key, body.secretValue);
 		return json(200, {
-			secret: {
-				secretKey: name,
-				secretValue: "<hidden>",
-				version: 1,
-				type: "shared",
-			},
+			secret: { secretKey: name, version: 1, type: "shared" },
 		});
 	};
-	return { fetcher, stored, requests, live };
+	return { stored, write };
+}
+
+function pactInfisical() {
+	const world = pactBackedTransport(INFISICAL_PACT);
+	worlds.push(world);
+	const secrets = secretWriteStub(world);
+	const fetcher: typeof fetch = async (input, init) => {
+		const url = new URL(String(input));
+		return url.pathname.startsWith("/api/v4/secrets/") &&
+			(init?.method ?? "GET") !== "GET"
+			? secrets.write(url, init)
+			: world.fetchImpl(input, init);
+	};
+	const calls = (path: string) =>
+		world.calls.filter((call) => call.path === path);
+	return { world, fetcher, stored: secrets.stored, calls };
 }
 
 let projectDir: string;
@@ -165,7 +186,7 @@ const APPS_CLIENT = {
 };
 
 function harness(dir: string) {
-	const infisical = fakeInfisical();
+	const infisical = pactInfisical();
 	const capture = createSecretCaptureApp({
 		specs: RELAY_SECRET_CAPTURE_SPECS,
 		connector: createInfisicalCaptureConnector({
@@ -205,8 +226,15 @@ function harness(dir: string) {
 				nextStep?: string;
 			};
 			isError: boolean;
+			_meta?: Record<string, { formToken: string; key: CapturePublicKey }>;
 		} = JSON.parse(JSON.stringify(response.result ?? null));
 		return result;
+	}
+	function form(result: Awaited<ReturnType<typeof call>>) {
+		const viewOnly = result._meta?.[SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY];
+		if (viewOnly === undefined)
+			throw new Error("an open MCP App capture carries its form in _meta");
+		return { ...result.structuredContent, ...viewOnly };
 	}
 	async function seal(
 		ticket: { ticketId: string; name: string; key: CapturePublicKey },
@@ -221,7 +249,7 @@ function harness(dir: string) {
 		);
 		return { ticketId: ticket.ticketId, ...sealed };
 	}
-	return { infisical, capture, rpc, call, seal, transcript };
+	return { infisical, capture, rpc, call, form, seal, transcript };
 }
 
 describe("hobo-mcp secret capture into Infisical (MCP App channel)", () => {
@@ -263,14 +291,15 @@ describe("hobo-mcp secret capture into Infisical (MCP App channel)", () => {
 		expect(JSON.stringify(writerRequired)).not.toContain("infisical://proj-1");
 		expect(JSON.stringify(writerRequired)).not.toContain("/hobo-ci-relay");
 
-		const writer = (
+		const writer = h.form(
 			await h.call("capture_secret", {
 				name: WRITER_SECRET_NAME,
 				writerClientId: WRITER_CLIENT,
-			})
-		).structuredContent;
+			}),
+		);
 		const authorized = await h.call("submit_secret_value", {
 			ticketId: writer.ticketId,
+			formToken: writer.formToken,
 			sealed: await h.seal(writer, WRITER_SECRET),
 		});
 		expect(authorized.structuredContent).toEqual({
@@ -287,10 +316,10 @@ describe("hobo-mcp secret capture into Infisical (MCP App channel)", () => {
 			["VALKEY_URL", valkey],
 			["TURSO_AUTH_TOKEN", turso],
 		] as const) {
-			const ticket = (await h.call("capture_secret", { name }))
-				.structuredContent;
+			const ticket = h.form(await h.call("capture_secret", { name }));
 			const receipt = await h.call("submit_secret_value", {
 				ticketId: ticket.ticketId,
+				formToken: ticket.formToken,
 				sealed: await h.seal(ticket, value),
 			});
 			expect(receipt.isError).toBe(false);
@@ -302,9 +331,7 @@ describe("hobo-mcp secret capture into Infisical (MCP App channel)", () => {
 			h.infisical.stored.get("proj-1|/hobo-ci-relay|TURSO_AUTH_TOKEN"),
 		).toBe(turso);
 		// One login, spent; the writer credential itself was never written anywhere.
-		expect(
-			h.infisical.requests.filter((r) => r.path.endsWith("/login")).length,
-		).toBe(1);
+		expect(h.infisical.calls(LOGIN_PATH)).toHaveLength(1);
 		expect([...h.infisical.stored.keys()].join()).not.toContain(
 			WRITER_SECRET_NAME,
 		);
@@ -314,11 +341,11 @@ describe("hobo-mcp secret capture into Infisical (MCP App channel)", () => {
 			closedCaptures: 0,
 			writerSession: "ended",
 		});
-		expect(h.infisical.live.size).toBe(0);
-		const revoke = h.infisical.requests.find(
-			(r) => r.path === "/api/v1/auth/token/revoke",
-		);
-		expect(revoke?.authorized).toBe(false);
+		const revokes = h.infisical.calls(REVOKE_PATH);
+		expect(revokes.map((call) => call.body)).toEqual([
+			{ accessToken: ACCESS_TOKEN },
+		]);
+		expect(revokes[0]?.headers).not.toHaveProperty("authorization");
 
 		const transcript = h.transcript.join("\n");
 		for (const secret of [valkey, turso, WRITER_SECRET, ACCESS_TOKEN])
@@ -332,15 +359,16 @@ describe("hobo-mcp secret capture into Infisical (MCP App channel)", () => {
 	it("refuses a wrong writer credential by code, without the value", async () => {
 		const h = harness(projectDir);
 		await h.rpc("initialize", { capabilities: APPS_CLIENT });
-		const wrong = `wrong-writer-${randomBytes(12).toString("hex")}`;
-		const writer = (
+		const wrong = REFUSED_WRITER_SECRET;
+		const writer = h.form(
 			await h.call("capture_secret", {
 				name: WRITER_SECRET_NAME,
 				writerClientId: WRITER_CLIENT,
-			})
-		).structuredContent;
+			}),
+		);
 		const refused = await h.call("submit_secret_value", {
 			ticketId: writer.ticketId,
+			formToken: writer.formToken,
 			sealed: await h.seal(writer, wrong),
 		});
 		expect(refused.isError).toBe(true);
@@ -348,6 +376,8 @@ describe("hobo-mcp secret capture into Infisical (MCP App channel)", () => {
 			code: "SECRET_STORE_WRITER_DENIED",
 		});
 		expect(h.transcript.join("\n")).not.toContain(wrong);
+		expect(h.infisical.calls(LOGIN_PATH)).toHaveLength(1);
+		expect(h.infisical.calls(REVOKE_PATH)).toEqual([]);
 		await h.capture.close();
 	});
 });
@@ -485,7 +515,7 @@ describe("the connector's deploy-credential path", () => {
 	}
 
 	async function authorizeAndStore(dir: string, value: string) {
-		const infisical = fakeInfisical();
+		const infisical = pactInfisical();
 		const connector = createInfisicalCaptureConnector({
 			bindingStore: ownerStoreStandIn(dir),
 			fetch: infisical.fetcher,
@@ -520,7 +550,7 @@ describe("the connector's deploy-credential path", () => {
 			const binding = JSON.parse(readFileSync(file, "utf8"));
 			delete binding.deployProjectId;
 			writeFileSync(file, `${JSON.stringify(binding, null, "\t")}\n`);
-			const infisical = fakeInfisical();
+			const infisical = pactInfisical();
 			const connector = createInfisicalCaptureConnector({
 				bindingStore: ownerStoreStandIn(dir),
 				fetch: infisical.fetcher,
@@ -547,8 +577,65 @@ describe("the connector's deploy-credential path", () => {
 				}),
 			).rejects.toThrow("not-connected");
 			expect(infisical.stored.size).toBe(0);
+			expect(infisical.world.calls).toEqual([]);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it(`keeps a writer session until Infisical confirms its revoke, for all ${UNCONFIRMED_REVOKE_SEQUENCES.length} unconfirmed answer sequences`, async () => {
+		for (const answers of UNCONFIRMED_REVOKE_SEQUENCES) {
+			const dir = attachProjectDir();
+			try {
+				const infisical = pactInfisical();
+				const pending = [...answers];
+				let revokes = 0;
+				const connector = createInfisicalCaptureConnector({
+					bindingStore: ownerStoreStandIn(dir),
+					fetch: async (input, init) => {
+						if (new URL(String(input)).pathname !== REVOKE_PATH)
+							return infisical.fetcher(input, init);
+						revokes++;
+						const answer = pending.shift();
+						if (answer === undefined) return infisical.fetcher(input, init);
+						if (answer === "network") throw new TypeError("fetch failed");
+						if (answer === "timeout")
+							throw new DOMException(
+								"The operation timed out.",
+								"TimeoutError",
+							);
+						return Response.json({ statusCode: answer }, { status: answer });
+					},
+				});
+				const authorize = () =>
+					connector.authorizeWriter({
+						clientId: WRITER_CLIENT,
+						secret: CapturedSecret.parse(
+							secretCaptureSpec({
+								name: WRITER_SECRET_NAME,
+								target: "writer",
+								label: "writer",
+								purpose: "writer",
+								minBytes: 16,
+								maxBytes: 512,
+								charset: "printable-line",
+							}),
+							WRITER_SECRET,
+						),
+					});
+				await authorize();
+				for (const [index] of answers.entries())
+					await expect(
+						index % 2 === 0 ? connector.endWriterSession() : authorize(),
+						JSON.stringify(answers),
+					).rejects.toBeInstanceOf(Error);
+				expect(await connector.endWriterSession()).toBe("ended");
+				expect(await connector.endWriterSession()).toBe("none");
+				expect(infisical.calls(LOGIN_PATH)).toHaveLength(1);
+				expect(revokes, JSON.stringify(answers)).toBe(answers.length + 1);
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
 		}
 	});
 

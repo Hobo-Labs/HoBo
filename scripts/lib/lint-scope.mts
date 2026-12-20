@@ -26,7 +26,12 @@ const VENDORED = ["external", "tools/oxlint/anti-slop"];
 
 const THIRD_PARTY_DATA = ["apps/ci/src/eff-long-wordlist.ts"];
 
-const TEST_CORPORA = ["scripts/test/fixtures/fleet-vocabulary"];
+const TEST_CORPORA = [
+	"scripts/test/fixtures/archive-join",
+	"scripts/test/fixtures/fail-open-decision",
+	"scripts/test/fixtures/fleet-vocabulary",
+	"scripts/test/fixtures/require-process-group-guard",
+];
 
 const BUILD_OUTPUT_DIRECTORIES = [
 	".astro",
@@ -64,31 +69,22 @@ export const NOT_LINTED_GLOBS: readonly string[] = [
 	...NOT_LINTED_FILES.map((file) => `**/${file}`),
 ];
 
-const excludedPaths = new Set(NOT_LINTED_PATHS);
-const excludedDirectories = new Set(NOT_LINTED_DIRECTORIES);
-const excludedExtensions = NOT_LINTED_FILES.filter((pattern) =>
-	pattern.startsWith("*."),
-).map((pattern) => pattern.slice(1));
-const excludedFiles = new Set(
-	NOT_LINTED_FILES.filter((pattern) => !pattern.startsWith("*.")),
+const literal = (text: string): string =>
+	text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+const alternatives = (items: readonly string[]): string =>
+	items.map(literal).join("|");
+const extensions = NOT_LINTED_FILES.filter((file) => file.startsWith("*."));
+const files = NOT_LINTED_FILES.filter((file) => !file.startsWith("*."));
+const NOT_LINTED = new RegExp(
+	[
+		`^(?:${alternatives(NOT_LINTED_PATHS)})/`,
+		`(?:^|/)(?:${alternatives(NOT_LINTED_DIRECTORIES)})/`,
+		`(?:${alternatives(extensions.map((file) => file.slice(1)))})$`,
+		`(?:^|/)(?:${alternatives(files)})$`,
+	].join("|"),
+	"u",
 );
 
 export function isLinted(file: string): boolean {
-	if (excludedExtensions.some((extension) => file.endsWith(extension)))
-		return false;
-	const parts = file.split("/");
-	let directory = "";
-	for (let index = 0; index < parts.length - 1; index += 1) {
-		const part = parts[index] ?? "";
-		directory = index === 0 ? part : `${directory}/${part}`;
-		if (excludedDirectories.has(part) || excludedPaths.has(directory))
-			return false;
-	}
-	let suffix = file;
-	for (;;) {
-		if (excludedFiles.has(suffix)) return false;
-		const slash = suffix.indexOf("/");
-		if (slash === -1) return true;
-		suffix = suffix.slice(slash + 1);
-	}
+	return !NOT_LINTED.test(file);
 }

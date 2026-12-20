@@ -1,6 +1,6 @@
-import type {
-	BuildMachineProvider,
-	GithubActionsClient,
+import {
+	type BuildMachineProvider,
+	createGithubActionsClient,
 } from "@hobo/runners-github";
 import { describe, expect, it } from "vitest";
 
@@ -15,23 +15,15 @@ import { createDepotRunnerProvider } from "../src/runner-provider.js";
 
 function fakeActionsClient() {
 	const calls: string[] = [];
-	const client: GithubActionsClient = {
-		async dispatchWorkflow() {
-			calls.push("dispatchWorkflow");
+	const client = createGithubActionsClient({
+		owner: "hobo-dev",
+		repo: "hobo-jobs",
+		token: async () => "ghs_unused_installation_token",
+		fetch: async (url) => {
+			calls.push(url);
+			throw new Error("no GitHub request is made in these tests");
 		},
-		async findDispatchedRun() {
-			calls.push("findDispatchedRun");
-			return undefined;
-		},
-		async getRun() {
-			calls.push("getRun");
-			throw new Error("no run is tracked in these tests");
-		},
-		async latestContainerDigest() {
-			calls.push("latestContainerDigest");
-			throw new Error("no image is published in these tests");
-		},
-	};
+	});
 	return { client, calls };
 }
 

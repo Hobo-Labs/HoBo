@@ -239,7 +239,7 @@ describe("release topology names", () => {
 			probe({
 				method: "GET",
 				url: "https://api.github.com/repos/Hobo-Labs/HoBo/pages/builds/latest",
-				headers: {},
+				headers: { accept: "*/*", "x-github-api-version": "2020-01-01" },
 				timeoutMs: 5_000,
 				maxResponseBytes: 1_048_576,
 			});
@@ -260,6 +260,7 @@ describe("release topology names", () => {
 		for (const request of seen.slice(0, 5)) {
 			expect(request.headers.authorization).toBe("Bearer release-probe-token");
 			expect(request.headers.accept).toBe("application/vnd.github+json");
+			expect(request.headers["x-github-api-version"]).toBe("2022-11-28");
 			expect(request.maxResponseBytes).toBeLessThan(64 * 1024);
 		}
 		expect(seen[5]?.headers.authorization).toBeUndefined();
@@ -1206,6 +1207,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 	// others restore that build, bound to its digest and revision.
 	const consumers = {
 		"release-publish": "push-release-ghcr-images.mts",
+		"release-publish-cli": "push-release-ghcr-images.mts",
 		"release-npm": "publish-npm-sdk.mts",
 		"release-tag": "promote-stable",
 		"release-github": "promote-stable",
@@ -1267,21 +1269,24 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 				.images.map(({ id }) => id)
 				.sort(),
 		);
-		for (const [producer, inspect, id] of [
+		for (const [producer, inspect, id, publisher] of [
 			[
 				"release-oci-build-tag",
 				"pnpm exec vitest run scripts/test/release-oci-image-contract.test.ts",
 				"${{ matrix.image_id }}",
+				"release-publish",
 			],
 			[
 				"release-oci-build-cli",
 				"pnpm exec vitest run scripts/test/release-oci-image-contract.test.ts",
 				"hobo-cli",
+				"release-publish-cli",
 			],
 			[
-				"release-oci-build-mcp",
+				"release-oci-build-cli",
 				"verify-release-oci-image.mts hobo-mcp",
 				"hobo-mcp",
+				"release-publish-cli",
 			],
 		] as const) {
 			const block = job(producer);
@@ -1303,7 +1308,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 				`release-oci-handoff.mts ${id}`,
 				"Upload verified OCI layout",
 			);
-			expect(relayed("release-publish")).toContain(
+			expect(relayed(publisher)).toContain(
 				`needs.${producer}.result == 'success'`,
 			);
 		}
@@ -1392,23 +1397,20 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		for (const name of [
 			"release-oci-build-tag",
 			"release-oci-build-cli",
-			"release-oci-build-mcp",
+			"release-qualify",
 		] as const) {
 			expect(job(name)).toMatch(/needs: \[[^\]]*\broute\b[^\]]*\]/u);
 			expect(relayed(name)).toMatch(/needs: \[[^\]]*\broute\b[^\]]*\]/u);
 		}
-		for (const name of [
-			"release-oci-build-tag",
-			"release-oci-build-cli",
-			"release-oci-build-mcp",
-			"release-github",
-		] as const) {
+		for (const name of ["release-qualify", "release-github"] as const) {
 			expect(relayed(name)).toMatch(dashboardLinux);
 			expect(job(name)).not.toContain("hobo-trunk");
 		}
 		for (const name of [
+			"release-oci-build-tag",
+			"release-oci-build-cli",
 			"release-publish",
-			"release-attest",
+			"release-publish-cli",
 			"release-service-images",
 			"release-tag",
 		] as const) {
@@ -1499,7 +1501,7 @@ describe("cd-site promotes an attested Pages candidate through Freight", () => {
 			/peaceiris\/actions-gh-pages|git push|secrets\.GITHUB_TOKEN/u,
 		);
 		expect(scheduled).toMatch(
-			/"attestation",\s*"verify"[\s\S]*?"--source-digest",\s*revision[\s\S]*?restoreCliBundle\(\{[\s\S]*?siteTree\(dist\)\.digest !== sealed\.site[\s\S]*?await qualifySiteCandidate/u,
+			/"attestation",\s*"verify"[\s\S]*?`--source-digest=\$\{revision\}`,\s*"--",\s*manifest,[\s\S]*?restoreCliBundle\(\{[\s\S]*?siteTree\(dist\)\.digest !== sealed\.site[\s\S]*?await qualifySiteCandidate/u,
 		);
 	});
 
@@ -1511,5 +1513,25 @@ describe("cd-site promotes an attested Pages candidate through Freight", () => {
 		expect(publish).toContain("    timeout-minutes: 45");
 		expect(publish).toContain("        timeout-minutes: 38");
 		expect(publish).toContain('HOBO_RELEASE_PAGES_WALL_BUDGET_MS: "1080000"');
+	});
+});
+
+describe("releaseSource repository", () => {
+	const env = { HOBO_RELEASE_REVISION: COMMIT };
+
+	it("defaults only a missing repository", () => {
+		expect(releaseSource(env).repository).toBe("Hobo-Labs/HoBo");
+		expect(releaseSource({ ...env, GITHUB_REPOSITORY: "" }).repository).toBe(
+			"Hobo-Labs/HoBo",
+		);
+		expect(
+			releaseSource({ ...env, GITHUB_REPOSITORY: "octo/fork" }).repository,
+		).toBe("octo/fork");
+	});
+
+	it("refuses a blank repository instead of releasing the default one", () => {
+		expect(() => releaseSource({ ...env, GITHUB_REPOSITORY: "  " })).toThrow(
+			/GITHUB_REPOSITORY is invalid/,
+		);
 	});
 });

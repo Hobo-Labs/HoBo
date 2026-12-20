@@ -19,6 +19,8 @@ import {
 	relayIf,
 	relayRunsOn,
 } from "../scripts/checks/lint-actions.ts";
+import { asObject, asText } from "../scripts/ci/attestation.mts";
+import { workflowDocument } from "../scripts/lib/workflow-job-steps.mts";
 
 const template = await readFile(
 	new URL(
@@ -174,15 +176,40 @@ test("Fabric retries interrupted validation without accepting failed checks", as
 	assert.equal(
 		gate,
 		[
-			"${{ needs.validate-retry.result == 'success' || needs.validate-direct.result == 'success' ||",
+			"${{ needs.validate-retry.result == 'success' ||",
+			"(needs.validate-direct.result == 'success' &&",
+			"(needs.validate-direct.outputs.docker-lanes == '' || needs.validate-docker.result == 'success')) ||",
 			"(needs.validate.result == 'success' &&",
+			"(needs.validate.outputs.docker-lanes == '' || needs.validate-docker.result == 'success') &&",
 			"((needs.validate.outputs.local == 'success' && needs.validate.outputs.groups == '') ||",
 			"(needs.validate.outputs.groups != '' && needs.validate-parts.result == 'success' &&",
 			"(github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name != github.repository ||",
-			"(needs.validate.outputs.worker-evidence == 'true' && needs.validation-evidence.result == 'skipped') ||",
-			"needs.validation-evidence.result == 'success')))) }}",
+			"needs.validate.outputs.worker-evidence == 'true' || steps.tested.outcome == 'success')))) }}",
 		].join(" "),
 	);
+});
+
+test("every Fabric job after another states its status condition, so a skipped upstream job never skips it", async () => {
+	const jobs = asObject(
+		workflowDocument(
+			await readFile(
+				new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
+				"utf8",
+			),
+		).jobs,
+	);
+	assert.ok(jobs);
+	const implicit = Object.entries(jobs)
+		.map(([id, job]) => ({ id, job: asObject(job) }))
+		.filter(
+			({ job }) =>
+				job?.needs !== undefined &&
+				!/\b(?:always|cancelled|failure|success)\(\)/u.test(
+					asText(job.if) ?? "",
+				),
+		)
+		.map(({ id }) => id);
+	assert.deepEqual(implicit, []);
 });
 
 test("workflow conditions never read the secrets context", async () => {
@@ -361,7 +388,6 @@ function withBlock(lines: readonly string[]): RegExp {
 test("CI and release jobs use their relay except independent Fabric recovery and reporting", async () => {
 	for (const file of [
 		"hobo-ci.yml",
-		"lane-bucket.yml",
 		"examples-e2e.yml",
 		"dev-env-smoke.yml",
 		"release-hobo.yml",
@@ -424,11 +450,20 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 					[
 						"cd-site.yml:relay-candidate",
 						"cd-site.yml:relay-publish",
+						"hobo-ci.yml:relay-validate-docker",
 						"release-hobo.yml:relay-release-publish",
-						"release-hobo.yml:relay-release-attest",
+						"release-hobo.yml:relay-release-publish-cli",
 						"release-hobo.yml:relay-release-service-images",
 						"release-hobo.yml:relay-release-npm",
 						"release-hobo.yml:relay-release-tag",
+						"ci-deps-publish.yml:relay-publish",
+						"ci-deps-publish.yml:relay-runner-image",
+						"cloudflare-container.yml:relay-cloudflare-container",
+						"dev-env-smoke.yml:relay-docker-bootstrap",
+						"fleet-enrollment.yml:relay-strict-store",
+						"release-hobo.yml:relay-release-toolchain-image",
+						"release-hobo.yml:relay-release-oci-build-tag",
+						"release-hobo.yml:relay-release-oci-build-cli",
 					].includes(at)
 				) {
 					assert.match(block, withBlock(["github: ubuntu-latest"]), at);
@@ -447,7 +482,6 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 					);
 				} else if (
 					[
-						"lane-bucket.yml",
 						"examples-e2e.yml",
 						"dev-env-smoke.yml",
 						"pricing-ci.yml",
@@ -482,13 +516,6 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 				assert.doesNotMatch(block, /^ {4}runs-on:/m, at);
 				continue;
 			}
-			if (
-				/^ {4}uses: \.\/\.github\/workflows\/lane-bucket\.yml$/m.test(block)
-			) {
-				assert.equal(file, "hobo-ci.yml", at);
-				assert.doesNotMatch(block, /^ {4}runs-on:/m, at);
-				continue;
-			}
 			const relay = `relay-${id}`;
 			assert.ok(blocks.has(relay), `${at} has no relay`);
 			const gate = /^ {4}if: .*\balways\(\)/m.test(blocks.get(relay) ?? "");
@@ -500,12 +527,7 @@ test("CI and release jobs use their relay except independent Fabric recovery and
 				),
 				at,
 			);
-			const condition =
-				at === "hobo-ci.yml:validation-evidence"
-					? "${{ !cancelled() && needs.relay-validation-evidence.result == 'success' && needs.validate-parts.result == 'success' }}"
-					: gate
-						? gateRelayIf(relay)
-						: relayIf(relay);
+			const condition = gate ? gateRelayIf(relay) : relayIf(relay);
 			assert.ok(header.includes(`    if: ${condition}`), at);
 			assert.match(
 				block,

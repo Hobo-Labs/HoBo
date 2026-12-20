@@ -1,9 +1,17 @@
+import "./routing-imports.mts";
+import "./view-gap.mts";
+import { keyChecks } from "./routing-key.mts";
+import "./fleet-schemas.mts";
+import "./fleet-replay.mts";
+import "./fleet-policy.mts";
+import "./signal-api.mts";
 import "./journal.mts";
-import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
-import * as Prove from "@alchemy.run/domain/Prove";
+import { deepStrictEqual, ok } from "node:assert/strict";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import { RoutingSignal } from "../dist/domain/backend-routing/RoutingSignal.aggregate.js";
+import { Prove } from "./routing-prover.mts";
+import { checkCommands } from "./routing-report.mts";
 
 const report = await Effect.runPromise(
 	Prove.invariants(RoutingSignal, {
@@ -14,10 +22,8 @@ const report = await Effect.runPromise(
 	}).pipe(Effect.provide(NodeServices.layer)),
 );
 console.log(Prove.render(report));
-strictEqual(report.agreement.uncompared, 0);
-ok(report.agreement.compared > 0);
-deepStrictEqual(report.agreement.differs, []);
-deepStrictEqual(report.unread, []);
+checkCommands(report, ["ReserveRoute", "HoldRoute", "SettleRoute"]);
+deepStrictEqual(report.unread, keyChecks("RoutingSignal"));
 deepStrictEqual(report.unkept, []);
 deepStrictEqual(
 	report.invariants.map((i) => i.name),

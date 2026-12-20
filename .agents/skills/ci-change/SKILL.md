@@ -43,7 +43,63 @@ aim for under three. The 30x goal from the 19m 42s merge-group baseline is
    bounds, and matched end-to-end trials with equivalent checks and outputs.
    A runner label or a file-write microbenchmark cannot establish these facts.
 
-## 1. A new or changed check is a lane, not a job
+## 1. The jobs in `hobo-ci.yml`
+
+Pull requests, merge groups and pushes to `main` run one workflow,
+`hobo-ci.yml` ("HoBo CI Fabric"). Its jobs, in order:
+
+- `relay-validate` picks the runner for `validate` on every run's first
+  attempt. Every ready pull request validates, each layer of a stack included:
+  GitHub's stacked merge requires the gate's checks on every layer, so a layer
+  that skipped CI made the whole stack unlandable.
+
+- `validate` ("Validate planned checks"; "Main integration" on `main`) plans
+  the lanes with `scripts/ci/workflow.mts distribute`. When the plan fits one
+  runner it runs the lanes itself; otherwise it outputs `groups` and
+  `indexes` and runs nothing else. A pull request never splits while a
+  merge-group run is queued or running, so merge groups get the runners.
+- `validate-parts` ("Validate group N") is a matrix over `indexes`, one runner
+  per group, on a 4-CPU relay. Each part uploads `validation-part-N`. Docker
+  lanes are never in a group.
+- `validate-docker` ("Validate Docker lanes") runs the plan's Docker lanes
+  (`validate`'s `docker-lanes` output) after `validate`, on a relay that asks
+  for `github: ubuntu-latest` alone, which no box pool answers. It uploads
+  `validation-part-docker`.
+- `lint-cache-seed` ("Main build cache") runs on pushes to `main` only and
+  publishes the Biome and anti-slop lint cache.
+- Recovery: `validation-probe` runs when a validation job or its relay fails.
+  It retries only when every failure was a runner that never set up or
+  dropped mid-job, and `scripts/ci/validation-fallback.mts` picks an
+  independent provider from `main`'s routing scripts. For a merge group it
+  only picks a pool whose measured health meets
+  `runnerRouting.mergeGroup.minPoolHealth` (committed `healthy`).
+  `validate-direct` ("Validate directly") runs on that provider. When no
+  provider is free or in the tier, or
+  `validate-direct` is interrupted the same way (`direct-probe`),
+  `validate-retry` runs on `ubuntu-latest`. `validate-direct` leaves the
+  Docker lanes out, because the probe may pick a box; when they did not pass
+  in `validate-docker`, `validate-retry` runs the whole plan after it. A
+  manual re-run (attempt 2 or later) skips `relay-validate` and goes straight
+  to `validate-retry`.
+- `required-checks` ("PR impact gate") runs on `ubuntu-latest` for merge
+  groups and ready pull requests. On a same-repository pull request that was
+  split into groups, unless the parts already recorded their evidence
+  (`worker-evidence`), it first downloads every `validation-part-*` artifact,
+  checks the results against the plan and records the tested tree. Doing this
+  in the gate saves a second runner wait after the last group. The gate
+  passes when `validate-retry` succeeded, or `validate-direct` or `validate`
+  did, together with `validate-docker` when the plan has Docker lanes and,
+  for `validate`, every group and that evidence check. It is the only check
+  the `main` ruleset requires; no job posts check runs through the API. It
+  skips when the preflight found the merge group gone
+  (`needs.validate.outputs.gates-nothing`).
+
+`validate`, `validate-parts`, `validate-docker`, `validate-direct` and
+`validate-retry` share one step list (`&validation-steps`), so a step change
+reaches all five. `HOBO_CI_DOCKER` tells each which of the plan's lanes are
+its own.
+
+## 2. A new or changed check is a lane, not a job
 
 Pull-request and merge-group checks run only from `hobo-ci.yml`. Other workflows
 keep push, tag, schedule and dispatch triggers. Read `docs/ci/lanes.md` first.
@@ -64,10 +120,11 @@ keep push, tag, schedule and dispatch triggers. Read `docs/ci/lanes.md` first.
 - A lane whose own work passes 480 s is split into shards, never trimmed and
   never given a longer timeout. Reserve 120 seconds of the 300-second path for setup and reporting.
   Include work before and after validation when budgeting the complete path.
-- A lane needing more than read permissions is marked `privileged` and runs
-  in the one privileged job; do not widen the standard buckets.
-- Required gates use `!cancelled()`, not `always()`. Otherwise a cancelled run
-  leaves its gate queued on a relay label and blocks the concurrency group.
+- Privileged lanes run inside the validation jobs, which hold `actions`,
+  `contents`, `packages` and `pull-requests` read. Do not widen those
+  permissions for one lane.
+- Jobs after a relay use `!cancelled()`, not `always()`. Otherwise a cancelled
+  run leaves the job queued on a relay label and blocks the concurrency group.
 - Select work, do not run everything: scripts tests through
   `scripts/ci/scripts-test-selection.mts`, verify skills through
   `scripts/ci/state-machine-scope.mts`, workspaces through
@@ -77,7 +134,7 @@ keep push, tag, schedule and dispatch triggers. Read `docs/ci/lanes.md` first.
 - Never duplicate a check across workflows. #3588 removed a second copy of the
   release-integration shards on pull requests (five jobs).
 
-## 2. Workflow edits: update the tests that pin them first
+## 3. Workflow edits: update the tests that pin them first
 
 Before touching `.github/workflows/*` or `.github/actions/*`, `git grep` the
 file name under `scripts/test/` and `test/` and run every test that reads it,
@@ -96,6 +153,9 @@ for real ones. Known pins:
   `lint-actions-runner.test.ts`, `draft-pull-request-workflows.test.ts`,
   `merge-group-label-capture.test.ts`, `merge-group-gate.test.ts`,
   `deps-image-scope.test.ts`, `test/actions-policy.test.ts`.
+- `scripts/test/sparse-checkout-closure.test.ts` fails when a job's sparse
+  checkout leaves out a file its `run:` steps import or read; add the path to
+  the job's list rather than pinning the list in a test.
 - `pnpm run actions:lint` checks relay pairs, pinned `uses`, permissions,
   `deps-layer` steps and class labels.
 - `actions-lock.yml` changes need `actions.lock` refreshed.
@@ -103,26 +163,38 @@ for real ones. Known pins:
 `docs:freshness` wants a documentation line beside code. For CI that is usually
 `docs/ci/lanes.md` or `docs/ci/runner-order.md`.
 
-## 3. Runners: describe needs, never providers
+## 4. Runners: describe needs, never providers
 
 - Every job picks its runner through a `relay-<job>` job
   (`relayrunner/actions/.github/workflows/relay.yml`, pinned, `permissions:
   {}`) and `runs-on: needs.relay-<job>.outputs.runner`. Read
   https://relayrunner.dev/docs/get-started/overview before changing a relay.
 - An ordinary job runs with
-  `if: ${{ !cancelled() && needs.relay-X.result == 'success' }}`. A required
-  gate fails closed, because a skipped required check counts as passed:
-  `if: ${{ always() && needs.relay-X.result != 'skipped' }}` and
-  `runs-on: ${{ needs.relay-X.outputs.runner || 'ubuntu-latest' }}`
-  (`pr-gate`, `main_gate_finish`).
-- A merge group runs the merge commit's workflow YAML but the route script from
-  `main`, so a routing fix in the script alone cannot protect the pull request
+  `if: ${{ !cancelled() && needs.relay-X.result == 'success' }}`.
+- A job that needs a job with an `if` (directly or through others) uses
+  `!cancelled()` or `always()`. GitHub otherwise adds `success()`, which is
+  false when any job up its `needs` chain was skipped, so a skipped ancestor
+  would skip it too. Read `needs.X.result` wherever you read
+  `needs.X.outputs`: a skipped or failed job has no outputs. The PR impact gate
+  runs with `always()` for merge groups and reads every `needs.*.result`.
+  `pnpm run actions:lint` enforces all three, and the `SkipPropagation`
+  model in `verify-ci-impact-gate` checks the gate against them.
+- Recovery and gate jobs have no relay, so they still run when the relay
+  providers are stuck. `pnpm run actions:lint` holds each one to its exact
+  `needs` list and runner: `required-checks`, `validation-probe`,
+  `direct-probe` and `validate-retry` run on `ubuntu-latest`, and
+  `validate-direct` runs on `needs.validation-probe.outputs.runner`. Add a new
+  validation job to these `needs` lists and to the gate's `GATE` expression,
+  or the gate passes without it.
+- `validation-probe` reads its routing scripts from `main`, not from the pull
+  request, so a routing fix in those scripts cannot protect the pull request
   that introduces it. Put the guard in the YAML too.
 - A relay asks for `os: linux` with `github: ubuntu-latest` as the fallback.
-  Jobs that need Docker or npm OIDC ask for `github: ubuntu-latest` alone. The
-  merge-queue reaper and stranded-run reroute ask only for
-  `github: ubuntu-latest`, so recovery runs even when the relay providers are
-  stuck.
+  `relay-validate-parts` also asks for `cpus: 4`; `actions:lint` rejects any
+  other inputs on the three validation relays. Relays listed in
+  `GITHUB_HOSTED_RELAYS` in `scripts/checks/lint-actions.ts` (Docker, npm
+  OIDC, releases, `relay-lint-cache-seed`) ask for `github: ubuntu-latest`
+  alone.
 - Never name provider labels (`blacksmith:`, `depot:`, …) in a workflow, and
   never add labels to "fix" capacity. Provider order, spend caps and exclusions
   live in the RelayRunner dashboard. #3654 pinned five providers; once they hit
@@ -131,6 +203,13 @@ for real ones. Known pins:
   runtime emits the class label.
 - Every provider in `.hobo/ci.json` stays enabled and routable, spending only
   prepaid credit. Disabling a provider is a regression.
+- Merge groups have a reliability tier: the engine's merge-group routes give a
+  pool slots only when its health measured from the live queue reaches
+  `runnerRouting.mergeGroup.minPoolHealth` (CUE `#RunnerRouting`), and fall
+  back to GitHub-hosted otherwise. Lower the tier in that file, never by
+  disabling providers; pull requests keep every pool. RelayRunner's first pick
+  for `relay-validate*` follows the dashboard's runner order, so keep unproven
+  providers out of its merge-queue order there.
 - Never delete the routing engine: `route-runner.mts`, `pool-routing.mts`,
   `runner-routing.mts`, `reroute-stranded.mts`, `provider-ledger.mts`,
   `routing-slip-probe.mts`, `routing-replay.mts`, the `verify-ci-pool-routing`
@@ -141,7 +220,7 @@ for real ones. Known pins:
 - Never rely on `schedule` for anything time-critical (GitHub started 2 of 288
   five-minute runs in a day); trigger from `workflow_run` or dispatch.
 
-## 4. Builds, caches and images
+## 5. Builds, caches and images
 
 - Reuse a successful shared build across compatible shards and lanes, including
   one-worker execution. Validate tree, base, trust, runtime and required inputs
@@ -187,7 +266,7 @@ for real ones. Known pins:
 - Release image matrices stay matrices: collapsing them serializes docker
   builds on one disk. Keep focused changes local to one job. For broad changes, account for each additional runner and the time to collect results.
 
-## 5. A run is slow, queued, cancelled or red
+## 6. A run is slow, queued, cancelled or red
 
 Before editing, report the baseline, forecast, assumptions, risks and validation
 method in a table. Separate scheduling and scope counts from latency and cost.
@@ -235,15 +314,18 @@ ones already on `main`.
    it was before #3681.
 3. For a failed job, read the runner name first. `relayrunner-move-*` jobs with
    zero steps are RelayRunner moving a stuck job; `hobo-local-*` is the box's
-   pool. Lane results are in the `lanes-<bucket>` artifacts
-   (`results-*.json`). Reproduce a shard locally with `LANE_SHARD` and
+   pool. A split run's lane results are in the `validation-part-N`
+   artifacts; an unsplit run's are in the validating job's log. When
+   `validation-probe` ran, read which retry job took over before reading
+   logs. Reproduce a shard locally with `LANE_SHARD` and
    `LANE_SHARDS` (zero-based) and `EVENT_NAME=pull_request`, under Node 24
    (`mise exec`), with the cloud proxy's GitHub token variables removed from
    the environment (tests that read them fail on its placeholder value).
 4. Re-run an infrastructure failure once per run attempt, after the run
    completes (a running run answers 403). Never re-run a superseded head's
-   run: it joins the same concurrency group and cancels the current head's. A route that keeps a dead pool needs
-   a full run re-run, not "re-run failed jobs", which reuses the old route.
+   run: it joins the same concurrency group and cancels the current head's.
+   A re-run attempt skips `relay-validate` and validates on `ubuntu-latest`
+   through `validate-retry`.
 5. Cancel stale runs that hold the concurrency slot.
 6. A RelayRunner move runner registers under the shared pool label, so GitHub
    can hand it a sibling job, which then fails with zero steps (#3632: eight
@@ -263,16 +345,25 @@ ones already on `main`.
    run listed as queued may have running jobs, and a job dropped by its runner
    has an empty log, so read the run's zipped logs.
 
-## 6. Landing pull requests
+## 7. Landing pull requests
 
 - Mark a pull request ready as soon as its local review and checks pass; draft
   pull requests run no CI. Never convert a ready pull request back to draft:
   sessions share the owner's account, so it looks like the owner's action and
   stops CI. Treat a draft that you did not create the same way: decide from the
   evidence and mark it ready.
-- `hobo-ci.yml` runs only on pull requests into `main`. A stacked pull request
-  based on another branch gets no CI until it targets `main`, so validate its
-  layer locally and retarget it once the layer below lands.
+- `hobo-ci.yml` runs on every ready pull request, including each layer of a
+  stack, against its own base. Land stacks with
+  `pnpm run stack:land` (preview, then `--apply`): GitHub's stacked merge
+  merges the ready layers downward and queues the `main`-based pull request,
+  so the unit runs CI once. Never retarget layers to `main` or land them
+  one at a time; each layer would rebuild and rerun everything.
+  `stack:land` refuses a stack whose branch tip differs from the head GitHub
+  reports, which happens for a few seconds after a push; run it again once
+  GitHub shows the push (`docs/ci/stack-landing.md`).
+- `main` lands by merge commit so a stack's layers stay ancestors of `main`.
+  `.github/rulesets/main.json` is the intended ruleset; `pnpm run ruleset:check`
+  names any setting on GitHub that differs from it.
 - Fix a red pull request in place on its branch. Never open a replacement pull
   request, and never close one after landing it.
 - Check the draft flag before calling a pull request ready, and verify every
@@ -283,11 +374,16 @@ ones already on `main`.
   current `main`, and the push takes the entry out of the queue.
 - The merge queue drops an entry whose run gets no runner within the ruleset's
   45-minute check timeout (`dequeued`, reason `CI_TIMEOUT`). That is runner
-  starvation, not a failure: re-enable squash auto-merge
-  (`gh api -X PUT repos/{owner}/{repo}/pulls/{n}/ccr/auto_merge -f merge_method=squash`)
-  to queue it again, and change nothing on the branch.
+  starvation, not a failure: queue it again with
+  `pnpm run stack:land -- --apply --pr=<n>` and change nothing on the branch.
 - A push refused with "fetch first" or GH006 means another session moved the
   branch or it is in the merge queue: fetch and re-check, never force.
+- The `Merge flow` job of `ci-health.yml` measures landings, gaps, lead and
+  queue time and open stack depth after each merge-group run, and opens
+  `[ci-health] M1`–`M3` issues (stack not draining, landing stalled, queue
+  dwell) that close themselves once clear; see `docs/ci/health-monitor.md`.
+  Before landing a stack, check its numbers with
+  `node scripts/ci/merge-flow-metrics.mts --dry-run`.
 - Before landing several pull requests, run `git merge-tree` pairwise and
   against `main`, and resolve conflicts on the branches first.
 - Merge `origin/main` into a branch only when it is behind something it needs;
@@ -300,15 +396,19 @@ ones already on `main`.
   `--no-verify` or `HOBO_SKIP_HOOKS`, and never force-push or rebase someone
   else's branch.
 - Land through the Repository-admin bypass whenever the merge queue or the
-  runners are broken, and always for a fix to CI or the queue itself:
-  `gh api -X PUT repos/{owner}/{repo}/pulls/{n}/merge -f merge_method=squash -f sha=<head>`.
+  runners are broken, including the fix that repairs them (AGENTS.md):
+  `gh api -X PUT repos/{owner}/{repo}/pulls/{n}/merge -f merge_method=<method> -f sha=<head>`,
+  with the method the repository allows (`merge` once merge commits are on).
   This is a standing permission; do not ask. Never land a fix through the
   pipeline it repairs. A pull request stuck in the merge queue refuses this
   merge; push a merge commit with parents `origin/main` and its head to `main`
   instead. Then merge `main` into every open pull request.
 - Run `pnpm --filter <pkg> run lint` for every changed package before landing
   directly; the hook runs tests, not every package's lint.
-- Keep working while pull requests run CI: stack the next change on a new
-  branch. Report merges, not CI progress; when nothing merged, say nothing.
+- Keep working while pull requests run CI: start the next change on a new
+  branch from `main`, and stack it only when it needs work that has not
+  landed. Report merges, not CI progress, re-runs or fixes you made. The one
+  other report is a blocker only the owner can clear (a permission, access or
+  approval they hold), said once. Otherwise, when nothing merged, say nothing.
   A wake-up that changes nothing gets no visible reply, but keep watching:
   silence never means unsubscribing from the pull requests.

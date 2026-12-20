@@ -7,7 +7,6 @@
 *.pglite
 .headroom/
 .serena/
-.caveman/
 
 # Node / tooling
 node_modules
@@ -128,6 +127,8 @@ apps/agent-plugin/bin/
 apps/agent-plugin/fixtures/
 apps/agent-plugin/.agent-plugin-build.lock
 apps/agent-plugin/.agent-plugin-nonpublishing.json
+# Claude Desktop extensions (pnpm run desktop-extension:build).
+apps/desktop-extension/dist/
 # fleet:verify run report (CI uploads it as an artifact)
 /fleet-verification.json
 **/deploy/secret-store.binding.json

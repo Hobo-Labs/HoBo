@@ -1,4 +1,5 @@
-import { spawn } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
+import { openInBrowser } from "@hobo/ci";
 import {
 	CiRelayClientError,
 	type createCiRelayClient,
@@ -52,34 +53,6 @@ async function json(response: Response): Promise<JsonValue> {
 	}
 }
 
-/** Open `url` in the browser; the caller also prints it for headless systems. */
-export function openBrowser(url: string): void {
-	const env = Object.fromEntries(
-		Object.entries(process.env).filter(
-			([name]) => !/TOKEN|SECRET|PASSWORD|CREDENTIAL|API_KEY/i.test(name),
-		),
-	);
-	const command =
-		process.platform === "darwin"
-			? "open"
-			: process.platform === "win32"
-				? "rundll32"
-				: "xdg-open";
-	const args =
-		process.platform === "win32" ? ["url.dll,FileProtocolHandler", url] : [url];
-	try {
-		const child = spawn(command, args, {
-			detached: true,
-			stdio: "ignore",
-			env,
-		});
-		child.on("error", () => {});
-		child.unref();
-	} catch {
-		// The URL is also shown to the user for headless systems.
-	}
-}
-
 /**
  * The hosted relay owns manifest conversion and the App vault. The CLI observes
  * its authenticated API and never receives an App key or browser session cookie.
@@ -96,11 +69,9 @@ export async function runGithubCeremony(input: {
 	now?: (() => number) | undefined;
 }): Promise<CommandResult> {
 	const send = input.fetch ?? fetch;
-	const sleep =
-		input.sleep ??
-		((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+	const sleep = input.sleep ?? ((ms: number) => delay(ms));
 	const now = input.now ?? Date.now;
-	const open = input.openBrowser ?? openBrowser;
+	const open = input.openBrowser ?? openInBrowser;
 	const show = (url: string, message: string) => {
 		input.emitProgress(`${message}\n${url}`);
 		open(url);

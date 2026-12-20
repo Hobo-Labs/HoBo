@@ -8,13 +8,66 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
+import { parseArgs } from "node:util";
+import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	type ClaudeCodeOptions,
 	createClaudeCodeFactory,
 	createHarnessRegistry,
 } from "../src/ai-sdk-engine.js";
+import { claudeCodeArguments } from "../src/claude-code.js";
 import { createHarnessEngine } from "../src/harness-engine.js";
+
+const CLAUDE_CODE_OPTIONS = {
+	bare: { type: "boolean" },
+	print: { type: "boolean", short: "p" },
+	tools: { type: "string" },
+	"strict-mcp-config": { type: "boolean" },
+	"no-session-persistence": { type: "boolean" },
+	"disable-slash-commands": { type: "boolean" },
+	"permission-mode": { type: "string" },
+	"max-turns": { type: "string" },
+	"output-format": { type: "string" },
+	model: { type: "string" },
+	"system-prompt": { type: "string" },
+	settings: { type: "string" },
+} as const;
+
+const dataValue = fc.oneof(
+	fc.string(),
+	fc.string().map((value) => `-${value}`),
+	fc.string().map((value) => `--${value}`),
+);
+
+describe("Claude Code argv", () => {
+	it("delivers the model, instructions and settings as single option values", () => {
+		fc.assert(
+			fc.property(
+				dataValue,
+				dataValue,
+				dataValue,
+				(model, instructions, settings) => {
+					const { values, positionals } = parseArgs({
+						args: claudeCodeArguments({ model, instructions, settings }),
+						options: CLAUDE_CODE_OPTIONS,
+						strict: true,
+						allowPositionals: true,
+					});
+					expect(positionals).toEqual([]);
+					expect(values).toMatchObject({
+						model,
+						"system-prompt": instructions,
+						settings,
+						tools: "",
+						bare: true,
+						print: true,
+					});
+				},
+			),
+		);
+	});
+});
 
 describe.skipIf(process.platform === "win32")("native Claude Code", () => {
 	let dir: string;
@@ -36,7 +89,7 @@ describe.skipIf(process.platform === "win32")("native Claude Code", () => {
 	function fixture(changes: Partial<ClaudeCodeOptions> = {}) {
 		const factory = createClaudeCodeFactory({
 			executable: join(dir, "fixture.mjs"),
-			model: "claude-sonnet-4-5-20250929",
+			model: "claude-sonnet-5-5",
 			authorize: async () => true,
 			credential: async () => "fixture-only",
 			maxInputTokens: 20,

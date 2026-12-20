@@ -1,4 +1,3 @@
-import type { JsonObject } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
 import { bindle } from "../src/bindle.js";
 import { env } from "../src/env.js";
@@ -95,6 +94,12 @@ describe("bindle()", () => {
 				}),
 			})),
 		).toThrow(/bindle-provider-selection-forbidden/);
+	});
+
+	it("env() keeps a __proto__ key as config data", () => {
+		const campEnv = env(JSON.parse('{"__proto__":"x","A":"1"}'));
+		expect(Object.keys(campEnv.config)).toEqual(["__proto__", "A"]);
+		expect(Object.getPrototypeOf(campEnv.config)).toBe(Object.prototype);
 	});
 
 	it("env() is injectable camp config attached with .with", () => {
@@ -200,11 +205,10 @@ describe("bindle()", () => {
 		const builderKeyFor = (factory: string): string =>
 			factory.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
 		bindle("catalog-coverage", (b) => {
-			// SAFETY: assertion required at this I/O or test boundary.
-			const builder = b as JsonObject;
+			const methods = new Map(Object.entries(b));
 			for (const row of CATALOG_ROWS) {
 				expect(
-					builder[builderKeyFor(row.factory)] instanceof Function,
+					methods.get(builderKeyFor(row.factory)) instanceof Function,
 					row.factory,
 				).toBe(true);
 			}

@@ -17,6 +17,7 @@ import {
 	parseReadRequest,
 	serviceReason,
 } from "@hobo/cd-core/service";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import type { CdOperatorHost } from "./cd-operators.js";
 import { isJsonString } from "./json.js";
 
@@ -85,7 +86,10 @@ function publicFeed(request: CdOperatorRequest): boolean {
 	return (
 		parsed.ok &&
 		parsed.value.kind === "feed" &&
-		(PUBLIC_FEED_PATHS.has(path) ||
+		((request.method === "POST" &&
+			(request.path === FEED_ROUTES.contentGrant ||
+				request.path === FEED_ROUTES.contentRead)) ||
+			PUBLIC_FEED_PATHS.has(path) ||
 			/^\/v1\/cd\/blobs\/sha256(?::|%3a)[0-9a-f]{1,64}$/iu.test(path))
 	);
 }
@@ -125,6 +129,16 @@ function json(status: number, value: CdHttpStatus): FeedResponse {
 		},
 		body: new TextEncoder().encode(JSON.stringify(value)),
 	};
+}
+
+export function loopbackHostHeader(
+	header: string | undefined,
+	port: number | undefined,
+): boolean {
+	const match = /^(\[::1\]|[^:[\]]+)(?::(\d+))?$/u.exec(header ?? "");
+	if (match === null || port === undefined) return false;
+	const name = match[1] === "[::1]" ? "::1" : (match[1] ?? "");
+	return loopback(name.toLowerCase()) && match[2] === String(port);
 }
 
 export function sanitizedCdHealth(report: HealthReport): HealthReport {
@@ -296,6 +310,14 @@ export async function startCdListener(
 						res,
 						json(400, { ok: false, code: "invalid-path" }),
 					);
+				if (
+					access.kind === "loopback" &&
+					!loopbackHostHeader(req.headers.host, req.socket.localPort)
+				)
+					return await sendCdResponse(
+						res,
+						json(421, { ok: false, code: "misdirected-host" }),
+					);
 				if (path === "/healthz")
 					return await sendCdResponse(res, json(200, { ok: true }));
 				if (path === "/readyz") {
@@ -421,7 +443,7 @@ export async function startCdListener(
 	const server: Server =
 		access.kind === "authenticated"
 			? createHttpsServer(access.tls, handler)
-			: createHttpServer(handler);
+			: createHttpServer(guardLoopbackRequests(handler));
 	let attemptedStart = false;
 	try {
 		await new Promise<void>((resolve, reject) => {

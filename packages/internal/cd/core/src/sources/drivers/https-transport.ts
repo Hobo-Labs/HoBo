@@ -4,6 +4,10 @@ import { request as httpsRequest } from "node:https";
 import { BlockList, isIP } from "node:net";
 import { assertAllowedEndpoint } from "@hobo/core";
 import { SOURCE_HTTP_TIMEOUT_MS } from "../http.js";
+import type {
+	PrivateSourceOrigins,
+	SourceNetworkPolicy,
+} from "./private-origins.js";
 
 export interface HttpsSourceTransport {
 	resolve(host: string, signal: AbortSignal): Promise<readonly string[]>;
@@ -134,16 +138,19 @@ const nativeTransport: RegistrySourceTransport = {
 export function approvedEndpoint(
 	value: string,
 	bases: readonly string[],
+	privateOrigins?: PrivateSourceOrigins,
 ): URL | undefined {
 	try {
 		if (/[?#\\]|%(?:25|2f|2e|5c)|\s/iu.test(value)) return undefined;
 		const target = new URL(value);
+		const enrolled = privateOrigins?.has(target.origin);
 		if (
 			target.href !== value ||
 			!target.hostname.includes(".") ||
 			isIP(target.hostname) ||
-			target.hostname.endsWith(".local") ||
-			target.hostname.endsWith(".internal") ||
+			(!enrolled &&
+				(target.hostname.endsWith(".local") ||
+					target.hostname.endsWith(".internal"))) ||
 			target.hostname.endsWith(".localhost")
 		)
 			return undefined;
@@ -166,6 +173,7 @@ export function approvedEndpoint(
 				continue;
 			return assertAllowedEndpoint(value, {
 				allowedHosts: [base.hostname],
+				...(enrolled && target.port && { allowedPorts: [target.port] }),
 				allowedPathPrefixes: [path],
 				maxTimeoutMs: SOURCE_HTTP_TIMEOUT_MS,
 				maxResponseBytes: 512 * 1024 * 1024,
@@ -183,6 +191,7 @@ async function connect(
 	signal: AbortSignal,
 	transport: HttpsSourceTransport,
 	read: HttpsSourceTransport["get"],
+	policy: SourceNetworkPolicy,
 ): Promise<Response | undefined> {
 	const bounded = AbortSignal.any([
 		signal,
@@ -191,7 +200,15 @@ async function connect(
 	bounded.throwIfAborted();
 	const addresses = await transport.resolve(endpoint.hostname, bounded);
 	const address = addresses[0];
-	if (!address || !addresses.every(publiclyRoutable)) return undefined;
+	if (!address) return undefined;
+	const { privateOrigins } = policy;
+	if (privateOrigins?.has(endpoint.origin)) {
+		if (
+			!addresses.every((ip) => privateOrigins.allows(endpoint.origin, ip)) ||
+			(policy.privateAccessValid && !(await policy.privateAccessValid()))
+		)
+			return undefined;
+	} else if (!addresses.every(publiclyRoutable)) return undefined;
 	bounded.throwIfAborted();
 	const response = await read({
 		url: endpoint.href,
@@ -214,9 +231,15 @@ export function openHttps(
 	headers: Readonly<Record<string, string>>,
 	signal: AbortSignal,
 	transport: HttpsSourceTransport = nativeTransport,
+	policy: SourceNetworkPolicy = {},
 ) {
-	return connect(endpoint, headers, signal, transport, (input) =>
-		transport.get(input),
+	return connect(
+		endpoint,
+		headers,
+		signal,
+		transport,
+		(input) => transport.get(input),
+		policy,
 	);
 }
 
@@ -226,10 +249,17 @@ export function openRegistryHttps(
 	signal: AbortSignal,
 	body: string | undefined,
 	transport: RegistrySourceTransport = nativeTransport,
+	policy: SourceNetworkPolicy = {},
 ) {
 	if (body === undefined)
-		return openHttps(endpoint, headers, signal, transport);
-	return connect(endpoint, headers, signal, transport, (input) =>
-		transport.uploadPack({ ...input, body: Buffer.from(body, "latin1") }),
+		return openHttps(endpoint, headers, signal, transport, policy);
+	return connect(
+		endpoint,
+		headers,
+		signal,
+		transport,
+		(input) =>
+			transport.uploadPack({ ...input, body: Buffer.from(body, "latin1") }),
+		policy,
 	);
 }

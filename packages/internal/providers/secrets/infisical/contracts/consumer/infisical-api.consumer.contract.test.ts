@@ -111,15 +111,18 @@ async function codeOf(promise: Promise<unknown>): Promise<string> {
 function expectRecorded() {
 	for (const { request, matched } of seen) {
 		expect(matched, `${request.method} ${request.path}`).toBe(true);
-		const interaction = pact.interactions.find(
+		const recorded = pact.interactions.some(
 			(candidate) =>
 				candidate.request.method === request.method &&
-				candidate.request.path === request.path,
+				candidate.request.path === request.path &&
+				Object.entries(candidate.request.headers ?? {}).every(
+					([name, value]) => request.headers?.[name] === value,
+				),
 		);
-		for (const [name, value] of Object.entries(
-			interaction?.request.headers ?? {},
-		))
-			expect(request.headers?.[name], `${request.path} ${name}`).toBe(value);
+		expect(
+			recorded,
+			`${request.method} ${request.path} ${JSON.stringify(request.headers)}`,
+		).toBe(true);
 	}
 	seen.length = 0;
 }
@@ -198,8 +201,35 @@ describe("the Infisical API (consumer contract)", () => {
 		expect(seen[1]?.request.headers?.authorization).toBe(
 			"Bearer fixture-owner-token",
 		);
-		expect(seen.every((entry) => entry.matched)).toBe(true);
-		seen.length = 0;
+		expectRecorded();
+	});
+
+	it("writes with the access token Universal Auth issued to an owner's machine", async () => {
+		const c = client("/owner-setup", {
+			method: "universal-auth",
+			clientId: "owner-client",
+			clientSecret: "fixture-client-secret",
+		});
+		expect(
+			await c.putSecret("HOBO_CI_CONFIG_JSON", "relay-config-fixture"),
+		).toEqual({ version: 2 });
+		expect(seen[1]?.request.headers?.authorization).toBe(
+			"Bearer fixture-owner-token",
+		);
+		expectRecorded();
+	});
+
+	it("maps a refused Universal Auth login", async () => {
+		const c = client("/hobo-ci-relay", {
+			method: "universal-auth",
+			clientId: "owner-client",
+			clientSecret: "revoked-client-secret",
+		});
+		expect(await codeOf(c.signIn())).toBe("login-denied");
+		expect(seen.map((entry) => entry.request.path)).toEqual([
+			"/api/v1/auth/universal-auth/login",
+		]);
+		expectRecorded();
 	});
 
 	it("signs in, then revokes the token it obtained, in the body and without a bearer header", async () => {

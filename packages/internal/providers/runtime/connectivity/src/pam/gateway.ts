@@ -5,6 +5,13 @@
  */
 
 import { randomBytes } from "node:crypto";
+import {
+	type ProviderIssuedId,
+	type RevocationOutcome,
+	RevocationUnconfirmedError,
+	requireAccessEnded,
+	revocationUnknown,
+} from "@hobo/core/revocation";
 import type { IsolationClass } from "@hobo/fleet-network";
 import {
 	DEFAULT_ENV_NETWORK_ISOLATION_POLICY_PACK,
@@ -15,6 +22,7 @@ import { isJsonNumber, isJsonString } from "@hobo/fleet-network/json";
 import { createPamAuditSink } from "./audit.js";
 import {
 	createRemoteTransport,
+	isRemotePamKind,
 	mergeRemoteIntoHandle,
 	type RemoteTransport,
 } from "./remote-transport.js";
@@ -59,6 +67,10 @@ export type PrivilegedAccessGatewayHandle = PrivilegedAccessGateway & {
 	handoffSession(sessionId: string): SessionHandle;
 };
 
+function elevatedSubjectSpiffeId(subject: string): string {
+	return subject.startsWith("spiffe://") ? subject : `spiffe://yard/${subject}`;
+}
+
 function parseTarget(
 	target: string | SessionTarget,
 	gatewayClass: IsolationClass,
@@ -86,6 +98,23 @@ function parseTarget(
  * Create a production-capable Privileged Access Gateway.
  * Local secretless path is complete; remote transports are full HTTP clients.
  */
+type RemoteBoundSession = SessionHandle & {
+	readonly remoteId?: ProviderIssuedId;
+};
+
+async function revokeRemote(
+	remote: RemoteTransport,
+	id: ProviderIssuedId,
+): Promise<RevocationOutcome> {
+	try {
+		return await remote.revokeSession(id);
+	} catch (error) {
+		return revocationUnknown(
+			`${remote.kind} revoke of ${id} failed: ${error instanceof Error ? error.message : String(error)}`,
+		);
+	}
+}
+
 export function createPrivilegedAccessGateway(
 	options: CreatePrivilegedAccessGatewayOptions,
 ): PrivilegedAccessGatewayHandle {
@@ -119,15 +148,28 @@ export function createPrivilegedAccessGateway(
 
 	const keys = options.keys ?? createSessionBrokerKeys({ useEs256: false });
 	const now = options.now ?? (() => new Date().toISOString());
-	const sessions = new Map<string, SessionHandle & { remoteId?: string }>();
+	const sessions = new Map<string, RemoteBoundSession>();
 	const targets = new Map<string, SessionTarget>();
+	const grants = new Map<
+		string,
+		Readonly<{ subject: string; ttlSeconds: number }>
+	>();
 	let running = false;
 	let ctx: StationContext | null = null;
 	let remote: RemoteTransport | null = null;
 
 	if (options.transport?.endpoint && options.transport.authToken) {
+		const remoteKind = options.kind;
+		if (!isRemotePamKind(remoteKind)) {
+			throw Object.assign(
+				new Error(
+					`${remoteKind} PAM gateways have no HTTP control-plane transport`,
+				),
+				{ code: "pam-transport-unsupported" },
+			);
+		}
 		remote = createRemoteTransport({
-			kind: options.kind,
+			kind: remoteKind,
 			endpoint: options.transport.endpoint,
 			authToken: options.transport.authToken,
 			...(options.transport.fetchImpl
@@ -136,7 +178,9 @@ export function createPrivilegedAccessGateway(
 		});
 	}
 
-	async function requireElevated(req: SessionRequest): Promise<void> {
+	async function requireElevated(
+		req: Pick<SessionRequest, "subject" | "elevatedToken">,
+	): Promise<void> {
 		const needs =
 			capabilityRequired.has(options.isolationClass) ||
 			options.isolationClass === "production";
@@ -160,6 +204,12 @@ export function createPrivilegedAccessGateway(
 			throw Object.assign(
 				new Error(`elevated capability invalid: ${verified.reason}`),
 				{ code: verified.code },
+			);
+		}
+		if (verified.tokenClaims.sub !== elevatedSubjectSpiffeId(req.subject)) {
+			throw Object.assign(
+				new Error("elevated capability was granted to another subject"),
+				{ code: "elevated-subject-mismatch" },
 			);
 		}
 	}
@@ -202,6 +252,7 @@ export function createPrivilegedAccessGateway(
 				);
 			}
 			sessions.delete(sessionId);
+			grants.delete(sessionId);
 			return session;
 		},
 		registerTarget(target) {
@@ -237,26 +288,34 @@ export function createPrivilegedAccessGateway(
 			});
 		},
 		async stop() {
-			// End all live sessions.
+			const unconfirmed: string[] = [];
 			for (const [id, session] of sessions) {
 				if (remote && session.remoteId) {
-					await remote.revokeSession(session.remoteId).catch(() => {});
+					const outcome = await revokeRemote(remote, session.remoteId);
+					if (outcome.kind === "unknown") {
+						unconfirmed.push(`${id}: ${outcome.reason}`);
+						continue;
+					}
 				}
+				sessions.delete(id);
 				await sink.append({
 					type: "pam.SessionEnded",
 					time: now(),
 					stationId: ctx?.stationId ?? "unknown",
 					tenant: ctx?.tenant ?? "unknown",
 					sessionId: id,
-					subject: session.sessionId,
+					subject: grants.get(id)?.subject ?? "unknown",
 					target: session.targetId,
 					isolationClass: options.isolationClass,
 					kind: options.kind,
 					reason: "gateway-stop",
 					credentialRef: session.credentialRef,
 				});
+				grants.delete(id);
 			}
-			sessions.clear();
+			if (unconfirmed.length > 0) {
+				throw new RevocationUnconfirmedError(unconfirmed.join("; "));
+			}
 			if (ctx) {
 				await sink.append({
 					type: "pam.GatewayStopped",
@@ -346,7 +405,7 @@ export function createPrivilegedAccessGateway(
 				},
 			});
 
-			let handle: SessionHandle & { remoteId?: string } = Object.freeze({
+			let handle: RemoteBoundSession = Object.freeze({
 				sessionId,
 				expiresAt: new Date(Date.parse(now()) + ttl * 1000).toISOString(),
 				credentialRef: minted.credentialRef,
@@ -363,12 +422,7 @@ export function createPrivilegedAccessGateway(
 				const remoteResult = await remote.authorizeSession({
 					subject: req.subject,
 					target: target.id,
-					isolationClass: options.isolationClass,
 					ttlSeconds: ttl,
-					...(req.elevatedToken !== undefined
-						? { elevatedToken: req.elevatedToken }
-						: undefined),
-					...(req.reason !== undefined ? { reason: req.reason } : undefined),
 				});
 				handle = Object.freeze({
 					...mergeRemoteIntoHandle({
@@ -382,6 +436,10 @@ export function createPrivilegedAccessGateway(
 			}
 
 			sessions.set(sessionId, handle);
+			grants.set(
+				sessionId,
+				Object.freeze({ subject: req.subject, ttlSeconds: ttl }),
+			);
 			await sink.append({
 				type: "pam.SessionStarted",
 				time: now(),
@@ -397,20 +455,33 @@ export function createPrivilegedAccessGateway(
 			});
 			return handle;
 		},
-		async renewSession(sessionId, ttlSeconds = 900) {
+		async renewSession(sessionId, renewal) {
 			if (!running || !ctx) {
 				throw Object.assign(new Error("PAM gateway not started"), {
 					code: "pam-not-running",
 				});
 			}
 			const prev = sessions.get(sessionId);
-			if (!prev) {
+			const grant = grants.get(sessionId);
+			if (!prev || !grant) {
 				throw Object.assign(new Error("session not found"), {
 					code: "session-missing",
 				});
 			}
+			if (renewal.subject !== grant.subject) {
+				throw Object.assign(
+					new Error("session was brokered for another subject"),
+					{ code: "session-subject-mismatch" },
+				);
+			}
+			await requireElevated(renewal);
+			const ttlSeconds = Math.min(
+				renewal.ttlSeconds ?? grant.ttlSeconds,
+				grant.ttlSeconds,
+			);
+			const [localToken, ...binding] = prev.sessionToken.split("~");
 			const verified = verifySessionToken({
-				token: prev.sessionToken.split("~")[0] ?? prev.sessionToken,
+				token: localToken ?? prev.sessionToken,
 				keys,
 			});
 			if (!verified.ok) {
@@ -436,7 +507,7 @@ export function createPrivilegedAccessGateway(
 				expiresAt: new Date(
 					Date.parse(now()) + ttlSeconds * 1000,
 				).toISOString(),
-				sessionToken: renewedMint.token,
+				sessionToken: [renewedMint.token, ...binding].join("~"),
 				credentialRef: renewedMint.credentialRef,
 			});
 			sessions.set(sessionId, handle);
@@ -458,9 +529,10 @@ export function createPrivilegedAccessGateway(
 			const prev = sessions.get(sessionId);
 			if (!prev) return;
 			if (remote && prev.remoteId) {
-				await remote.revokeSession(prev.remoteId).catch(() => {});
+				requireAccessEnded(await revokeRemote(remote, prev.remoteId));
 			}
 			sessions.delete(sessionId);
+			grants.delete(sessionId);
 			const verified = verifySessionToken({
 				token: prev.sessionToken.split("~")[0] ?? prev.sessionToken,
 				keys,

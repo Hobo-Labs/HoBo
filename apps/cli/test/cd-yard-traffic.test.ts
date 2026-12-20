@@ -10,6 +10,7 @@ import {
 	RolloutStrategy,
 } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
+import { ROLLOUT_LEDGER } from "@hobo/cd-core/rollout";
 import {
 	allowDecision,
 	parseApplyResult,
@@ -22,9 +23,9 @@ import { type RoutingTopology, synthesizeRoutingPlan } from "@hobo/stations";
 import { defineStation, registerProviderYard } from "@hobo/yards";
 import { yard } from "@hobo/yards/catalog";
 import { empty } from "effect/Layer";
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { packageApplication } from "../src/cd-application.js";
-import * as modules from "../src/cd-delivery-module.js";
+import type { ModuleImporter } from "../src/cd-delivery-module.js";
 import { runCdDeploySubcommand } from "../src/cd-deploy.js";
 import { openCdRuntime } from "../src/cd-runtime.js";
 import { campIdOf } from "../src/cd-topology.js";
@@ -116,6 +117,7 @@ async function setup(mode: "reviewed" | "in-place" | "standard" = "standard") {
 	if (initial.kind !== "plan") throw new Error("No incumbent.");
 	let current = initial.plan;
 	let activeId = current.planId;
+	let delayed: RoutingPlan | undefined;
 	const shifts: number[] = [];
 	const checkpoints: string[] = [];
 	const state = {
@@ -123,7 +125,12 @@ async function setup(mode: "reviewed" | "in-place" | "standard" = "standard") {
 		substitute: false,
 		lostAck: false,
 		stale: false,
+		staleRules: false,
 		race: false,
+		changedValidation: false,
+		changedRollout: false,
+		takeover: false,
+		delayDispatch: false,
 		stuckRollback: false,
 		max: 100,
 	};
@@ -133,8 +140,17 @@ async function setup(mode: "reviewed" | "in-place" | "standard" = "standard") {
 			shifts.push(
 				plan.backends.find((b) => b.id === "revision-2")?.weight ?? 0,
 			);
+			if (state.delayDispatch) {
+				delayed = plan;
+				throw new Error("Unknown dispatch outcome.");
+			}
 			activeId = plan.planId;
 			if (!state.stuckRollback) current = plan;
+			if (state.staleRules)
+				current = {
+					...current,
+					intent: { ...current.intent, rules: initial.plan.intent.rules },
+				};
 			if (state.lostAck) throw new Error("No acknowledgement.");
 			return parseApplyResult({
 				planId: plan.planId,
@@ -176,15 +192,46 @@ async function setup(mode: "reviewed" | "in-place" | "standard" = "standard") {
 				consecutiveFailuresToRollback: 1,
 				offerings: ["lb.weighted"],
 				precondition: {
-					validation: { status: "validated", changeId: candidate.setId },
+					validation: {
+						status: "validated",
+						changeId:
+							state.changedValidation && checkpoints.length
+								? stable.setId
+								: candidate.setId,
+					},
 				},
 				stableBackendId: resolve(stable.physicalIdHash),
 				candidateBackendId: state.substitute
 					? "wrong"
 					: resolve(candidate.physicalIdHash),
-				beforeApply: async (plan) => {
+				beforeApply: async (plan, phase) => {
 					checkpoints.push(plan.planId);
 					if (state.race) activeId = plan.planId;
+					if (state.changedRollout) {
+						const streamId = ROLLOUT_LEDGER.stream(
+							plan.planId.split(":")[0] ?? "",
+						);
+						let expectedSeq = 0;
+						for await (const event of runtime.store.read(streamId))
+							expectedSeq = event.seq;
+						const at = new Date(now).toISOString();
+						await runtime.store.append(
+							streamId,
+							[
+								{
+									type: ROLLOUT_LEDGER.held,
+									data: { reason: { code: "review" }, at },
+								},
+								{ type: ROLLOUT_LEDGER.released, data: { at } },
+							],
+							{ expectedSeq, tenant: tenantId, actor: runtime.ctx.principal },
+						);
+						state.changedRollout = false;
+					}
+					if (state.takeover && phase === "restore") {
+						current = initial.plan;
+						activeId = current.planId;
+					}
 				},
 				healthGate: async ({ backendId, plan }) => ({
 					healthy:
@@ -205,8 +252,7 @@ async function setup(mode: "reviewed" | "in-place" | "standard" = "standard") {
 			};
 		},
 	};
-	const importer = vi.spyOn(modules, "defaultModuleImporter");
-	importer.mockResolvedValue({
+	const importModule: ModuleImporter = async () => ({
 		station: defineStation(stationId, {
 			yards,
 			isolation: { tenant: tenantId },
@@ -234,6 +280,7 @@ async function setup(mode: "reviewed" | "in-place" | "standard" = "standard") {
 				}),
 			},
 			topologyFiles: ["station.ts"],
+			importModule,
 			now: () => now,
 		});
 		if (!result.ok) throw new Error(JSON.stringify(result.reasons));
@@ -254,7 +301,6 @@ async function setup(mode: "reviewed" | "in-place" | "standard" = "standard") {
 		return set;
 	}
 	onTestFinished(async () => {
-		importer.mockRestore();
 		await runtime.close();
 		await rm(home, { recursive: true, force: true });
 	});
@@ -434,6 +480,16 @@ async function setup(mode: "reviewed" | "in-place" | "standard" = "standard") {
 	}
 	return {
 		state,
+		replacePlanOwner() {
+			current = { ...current, planId: initial.plan.planId };
+			activeId = current.planId;
+		},
+		completeDispatch() {
+			if (!delayed) throw new Error("Missing delayed traffic request.");
+			current = delayed;
+			activeId = current.planId;
+			delayed = undefined;
+		},
 		shifts,
 		checkpoints,
 		tick,
@@ -513,13 +569,16 @@ it("does not promote on provider status alone after a missing acknowledgement", 
 	expect(new Set(shifts)).toEqual(new Set([5]));
 });
 
-it("stops on a stale Station route even when the provider reports the requested ID active", async () => {
-	const { state, shifts, tick } = await setup();
-	state.stale = true;
-	await tick();
-	await tick();
-	expect(shifts).toEqual([5]);
-});
+it.each(["stale", "staleRules"] as const)(
+	"stops on %s Station routing even when the provider reports the requested ID active",
+	async (fault) => {
+		const { state, shifts, tick } = await setup();
+		state[fault] = true;
+		await tick();
+		await tick();
+		expect(shifts).toEqual([5]);
+	},
+);
 
 it("blocks rollback if the effective route is still the candidate despite active status", async () => {
 	const { state, shifts, tick, rollback } = await setup();
@@ -530,10 +589,61 @@ it("blocks rollback if the effective route is still the candidate despite active
 	expect(shifts).toEqual([...CD_RAMP_DEFAULTS.canary, 0]);
 });
 
-it("checks that the incumbent is still active after checkpointing and before writing", async () => {
+it("refuses to roll back another owner's active plan over the same physical backends", async () => {
+	const { replacePlanOwner, shifts, tick, rollback, receipts } = await setup();
+	for (let i = 0; i < CD_RAMP_DEFAULTS.canary.length + 1; i++) await tick();
+	expect((await tick())?.state).toBe(PromotionState.PROMOTED);
+	replacePlanOwner();
+	await rollback(ReconcileStatus.BLOCKED);
+	expect(shifts).toEqual(CD_RAMP_DEFAULTS.canary);
+	expect(await receipts()).toEqual([]);
+});
+
+it.each(["race", "changedValidation", "changedRollout"] as const)(
+	"checks the incumbent after checkpointing and refuses %s before writing",
+	async (fault) => {
+		const { state, shifts, checkpoints, tick } = await setup();
+		state[fault] = true;
+		await tick();
+		expect(state.changedRollout).toBe(false);
+		expect(checkpoints).toHaveLength(1);
+		expect(shifts).toEqual([]);
+	},
+);
+
+it("does not compensate over a different active route after a failed health check", async () => {
 	const { state, shifts, checkpoints, tick } = await setup();
-	state.race = true;
+	state.healthy = false;
+	state.takeover = true;
 	await tick();
-	expect(checkpoints).toHaveLength(1);
-	expect(shifts).toEqual([]);
+	expect(checkpoints).toHaveLength(2);
+	expect(shifts).toEqual([5]);
+});
+
+it("observes a pending rollback across a SQLite restart and records only confirmed restoration", async () => {
+	const {
+		state,
+		shifts,
+		tick,
+		restart,
+		rollback,
+		reconcile,
+		receipts,
+		checkpoints,
+		completeDispatch,
+	} = await setup();
+	for (let i = 0; i < CD_RAMP_DEFAULTS.canary.length + 1; i++) await tick();
+	expect((await tick())?.state).toBe(PromotionState.PROMOTED);
+	state.delayDispatch = true;
+	await rollback(ReconcileStatus.BLOCKED);
+	await restart();
+	await reconcile(ReconcileStatus.BLOCKED);
+	expect(await receipts()).toEqual([]);
+	expect(shifts).toEqual([...CD_RAMP_DEFAULTS.canary, 0]);
+	expect(checkpoints).toHaveLength(shifts.length);
+	completeDispatch();
+	await reconcile();
+	await reconcile();
+	expect(await receipts()).toHaveLength(1);
+	expect(shifts).toEqual([...CD_RAMP_DEFAULTS.canary, 0]);
 });

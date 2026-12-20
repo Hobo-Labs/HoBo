@@ -1,5 +1,14 @@
+import { strictEqual } from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { all, any, choose, equal, implies, problem } from "./terms.mts";
-import { covers, tailInterval } from "./verify-commercial.mts";
+import {
+	covers,
+	tailInterval,
+	tailPortion,
+	tailThreshold,
+	tailTotal,
+} from "./verify-commercial.mts";
 import { stageCount } from "./verify-comparison.mts";
 
 const stages = problem();
@@ -100,4 +109,73 @@ frontier.check(
 console.log(
 	stages.prove() + ranks.prove() + frontier.prove(),
 	"symbolic purchase, risk and dominance obligations",
+);
+const piece = tailPortion("cost", "weight", "pivot");
+const sorted = tailInterval("mass", "prefix", "weight");
+const other = tailPortion("second", "width2", "pivot");
+const thresholdProof = readFileSync(
+	new URL("TailThreshold.smt2", import.meta.url),
+	"utf8",
+)
+	.replace(
+		"@swap",
+		all(
+			(["high", "covered", "difference"] as const).map((k) =>
+				equal(
+					`(+ (+ base ${piece[k]}) ${other[k]})`,
+					`(+ (+ base ${other[k]}) ${piece[k]})`,
+				),
+			),
+		),
+	)
+	.replace("@criterion", tailThreshold("strict", "inclusive", "mass"))
+	.replace("@total", tailTotal("pivot", "m", "extra"))
+	.replace("@share", sorted.share)
+	.replace("@crosses", sorted.boundary)
+	.replace("@difference", piece.difference)
+	.replace("@high", piece.high)
+	.replace("@covered", piece.covered);
+const solve = (input: string) =>
+	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+		input,
+		encoding: "utf8",
+	}).trim();
+strictEqual(solve(thresholdProof), "sat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(<= strict mass)", "(< strict mass)"],
+	["(> inclusive mass)", "(>= inclusive mass)"],
+	[piece.high, "weight"],
+	[piece.covered, piece.high],
+	[piece.difference, "0"],
+	["(* pivot m)", "0"],
+] as const)
+	strictEqual(
+		solve(thresholdProof.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Weighted threshold and tail sum agree with sorted risk under arbitrary adjacent swaps and reject six mutations",
+);
+const meterProof = readFileSync(
+	new URL("MeterCertificate.smt2", import.meta.url),
+	"utf8",
+);
+strictEqual(solve(meterProof), "sat\nunsat\nsat\nsat");
+for (const [before, after] of [
+	["(recent (- start 1))", "(>= (select time (- start 1)) (- now span))"],
+	["(and witness (not mismatch))", "(not mismatch)"],
+	["(or priorMismatch (distinct actual expected))", "priorMismatch"],
+	[
+		"(or priorMismatch (distinct actual expected))",
+		"(distinct actual expected)",
+	],
+] as const)
+	strictEqual(
+		solve(meterProof.replace(before, after)).split("\n")[1],
+		"sat",
+		before,
+	);
+console.log(
+	"Independent meter windows and nonvacuous equality proved for arbitrary frames",
 );

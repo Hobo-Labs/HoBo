@@ -93,7 +93,7 @@ function flagString(
 	...names: readonly string[]
 ): string | undefined {
 	for (const name of names) {
-		const candidate = flags[name];
+		const candidate = Object.hasOwn(flags, name) ? flags[name] : undefined;
 		if (isJsonString(candidate) && candidate.length > 0) {
 			return candidate;
 		}
@@ -106,7 +106,7 @@ function flagTrue(
 	...names: readonly string[]
 ): boolean {
 	for (const name of names) {
-		const candidate = flags[name];
+		const candidate = Object.hasOwn(flags, name) ? flags[name] : undefined;
 		if (candidate === true || candidate === "true") {
 			return true;
 		}
@@ -325,19 +325,32 @@ async function runAlchemyAuthLoginLane(
 			...(secondaryDbPath !== undefined ? { secondaryDbPath } : undefined),
 			...(domainDbPath !== undefined ? { domainDbPath } : undefined),
 		});
+		const data = {
+			command: "login",
+			authMethod: "alchemy-revoke",
+			revoked: revoked.revoked,
+			revocation: revoked.outcome.kind,
+			sessionId: revoked.sessionId,
+			workspaceId: revoked.workspaceId,
+			reason: revoked.reason,
+		};
+		if (revoked.outcome.kind === "unknown")
+			return {
+				ok: false,
+				status: "error",
+				code: "HOBO_AUTH_REVOCATION_UNCONFIRMED",
+				message: `Better Auth did not confirm the sign-out of session ${revoked.sessionId} (${revoked.outcome.reason}); the session may still be live.`,
+				remediation: [
+					"Make sure HoBo holds this session's Better Auth cookie and Better Auth is reachable, then run hobo login --revoke again.",
+				],
+				data,
+			};
 		return {
 			ok: true,
 			status: "ok",
 			code: "HOBO_OK",
-			message: `Revoked Better Auth session ${revoked.sessionId} across all boxes.`,
-			data: {
-				command: "login",
-				authMethod: "alchemy-revoke",
-				revoked: revoked.revoked,
-				sessionId: revoked.sessionId,
-				workspaceId: revoked.workspaceId,
-				reason: revoked.reason,
-			},
+			message: `Revoked Better Auth session ${revoked.sessionId} across all boxes: Better Auth confirmed the sign-out.`,
+			data,
 		};
 	} catch (error) {
 		if (error instanceof HoboAlchemyAuthError) {

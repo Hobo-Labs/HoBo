@@ -61,11 +61,11 @@ type PactFile = {
 
 function jsonStringMap(value: JsonValue | undefined) {
 	if (!isJsonObject(value)) return {};
-	const mapped: { [key: string]: string } = {};
-	for (const [key, entry] of Object.entries(value)) {
-		if (isJsonString(entry)) mapped[key] = entry;
-	}
-	return mapped;
+	return Object.fromEntries(
+		Object.entries(value).filter((entry): entry is [string, string] =>
+			isJsonString(entry[1]),
+		),
+	);
 }
 
 function parseInteraction(entry: JsonObject): PactInteraction | undefined {
@@ -217,7 +217,7 @@ function headerOf(request: TransportRequest, name: string): string | undefined {
 
 describe("the pact file itself", () => {
 	it("names this package as the consumer and dates its source", () => {
-		expect(pact.consumer.name).toBe("@hobo/data-upstash");
+		expect(pact.consumer.name).toBe("HoboDataUpstash");
 		expect(pact.metadata.source.url).toBe(UPSTASH_START_REDIS_URL);
 		expect(pact.metadata.source.checkedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
 	});

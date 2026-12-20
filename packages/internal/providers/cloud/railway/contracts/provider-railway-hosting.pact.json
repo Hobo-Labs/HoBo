@@ -9,7 +9,7 @@
     "pactSpecification": {
       "version": "3.0.0"
     },
-    "provenance": "Hand-authored consumer expectations checked against Railway's public API guides and railwayapp/cli src/gql/schema.json; not provider-verified or captured live traffic."
+    "provenance": "Hand-authored consumer expectations checked against Railway's public API guides (https://docs.railway.com/reference/public-api, https://docs.railway.com/guides/public-api) and railwayapp/cli src/gql/schema.json (DeploymentStatus, Deployment.meta, Deployment.url). No provider has verified this pact; it is not captured live traffic."
   },
   "interactions": [
     {
@@ -17,6 +17,10 @@
       "request": {
         "method": "POST",
         "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
         "body": {
           "query": "query hoboProjectToken { projectToken { projectId environmentId } }",
           "variables": {}
@@ -39,6 +43,10 @@
       "request": {
         "method": "POST",
         "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
         "body": {
           "query": "query hoboService($id: String!) { service(id: $id) { id name projectId } }",
           "variables": {
@@ -60,10 +68,14 @@
       }
     },
     {
-      "description": "read exact deployment identity, readiness and stopped instances",
+      "description": "read a running deployment of the pinned commit",
       "request": {
         "method": "POST",
         "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
         "body": {
           "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
           "variables": {
@@ -82,7 +94,10 @@
               "serviceId": "service-one",
               "status": "SUCCESS",
               "deploymentStopped": false,
-              "url": "https://app.up.railway.app/"
+              "url": "https://app.up.railway.app/",
+              "meta": {
+                "commitHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
             }
           }
         }
@@ -93,6 +108,10 @@
       "request": {
         "method": "POST",
         "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
         "body": {
           "query": "mutation hoboDeploy($serviceId: String!, $environmentId: String!, $commitSha: String!) { serviceInstanceDeployV2(serviceId: $serviceId, environmentId: $environmentId, commitSha: $commitSha) }",
           "variables": {
@@ -116,6 +135,10 @@
       "request": {
         "method": "POST",
         "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
         "body": {
           "query": "mutation hoboStop($id: String!) { deploymentStop(id: $id) }",
           "variables": {
@@ -137,6 +160,10 @@
       "request": {
         "method": "POST",
         "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
         "body": {
           "query": "query hoboServiceInstance($serviceId: String!, $environmentId: String!) { serviceInstance(serviceId: $serviceId, environmentId: $environmentId) { id serviceId environmentId latestDeployment { id } } }",
           "variables": {
@@ -154,6 +181,773 @@
               "serviceId": "service-one",
               "environmentId": "environment-one",
               "latestDeployment": null
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read the scope of a token issued for another project",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-foreign-project-token"
+        },
+        "body": {
+          "query": "query hoboProjectToken { projectToken { projectId environmentId } }",
+          "variables": {}
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "projectToken": {
+              "projectId": "project-foreign",
+              "environmentId": "environment-foreign"
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read the pinned deployment after it was stopped",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
+        "body": {
+          "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
+          "variables": {
+            "id": "deployment-one"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "deployment": {
+              "id": "deployment-one",
+              "projectId": "project-one",
+              "environmentId": "environment-one",
+              "serviceId": "service-one",
+              "status": "REMOVED",
+              "deploymentStopped": true,
+              "url": "https://app.up.railway.app/",
+              "meta": {
+                "commitHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read a BUILDING deployment",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
+        "body": {
+          "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
+          "variables": {
+            "id": "deployment-building"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "deployment": {
+              "id": "deployment-building",
+              "projectId": "project-one",
+              "environmentId": "environment-one",
+              "serviceId": "service-one",
+              "status": "BUILDING",
+              "deploymentStopped": false,
+              "url": "https://app.up.railway.app/",
+              "meta": {
+                "commitHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read a DEPLOYING deployment",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
+        "body": {
+          "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
+          "variables": {
+            "id": "deployment-deploying"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "deployment": {
+              "id": "deployment-deploying",
+              "projectId": "project-one",
+              "environmentId": "environment-one",
+              "serviceId": "service-one",
+              "status": "DEPLOYING",
+              "deploymentStopped": false,
+              "url": "https://app.up.railway.app/",
+              "meta": {
+                "commitHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read a QUEUED deployment",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
+        "body": {
+          "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
+          "variables": {
+            "id": "deployment-queued"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "deployment": {
+              "id": "deployment-queued",
+              "projectId": "project-one",
+              "environmentId": "environment-one",
+              "serviceId": "service-one",
+              "status": "QUEUED",
+              "deploymentStopped": false,
+              "url": "https://app.up.railway.app/",
+              "meta": {
+                "commitHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read a WAITING deployment",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
+        "body": {
+          "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
+          "variables": {
+            "id": "deployment-waiting"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "deployment": {
+              "id": "deployment-waiting",
+              "projectId": "project-one",
+              "environmentId": "environment-one",
+              "serviceId": "service-one",
+              "status": "WAITING",
+              "deploymentStopped": false,
+              "url": "https://app.up.railway.app/",
+              "meta": {
+                "commitHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read a SLEEPING deployment",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
+        "body": {
+          "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
+          "variables": {
+            "id": "deployment-sleeping"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "deployment": {
+              "id": "deployment-sleeping",
+              "projectId": "project-one",
+              "environmentId": "environment-one",
+              "serviceId": "service-one",
+              "status": "SLEEPING",
+              "deploymentStopped": false,
+              "url": "https://app.up.railway.app/",
+              "meta": {
+                "commitHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read a INITIALIZING deployment",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
+        "body": {
+          "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
+          "variables": {
+            "id": "deployment-initializing"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "deployment": {
+              "id": "deployment-initializing",
+              "projectId": "project-one",
+              "environmentId": "environment-one",
+              "serviceId": "service-one",
+              "status": "INITIALIZING",
+              "deploymentStopped": false,
+              "url": "https://app.up.railway.app/",
+              "meta": {
+                "commitHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read a NEEDS_APPROVAL deployment",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
+        "body": {
+          "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
+          "variables": {
+            "id": "deployment-needs-approval"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "deployment": {
+              "id": "deployment-needs-approval",
+              "projectId": "project-one",
+              "environmentId": "environment-one",
+              "serviceId": "service-one",
+              "status": "NEEDS_APPROVAL",
+              "deploymentStopped": false,
+              "url": "https://app.up.railway.app/",
+              "meta": {
+                "commitHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read a REMOVING deployment",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
+        "body": {
+          "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
+          "variables": {
+            "id": "deployment-removing"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "deployment": {
+              "id": "deployment-removing",
+              "projectId": "project-one",
+              "environmentId": "environment-one",
+              "serviceId": "service-one",
+              "status": "REMOVING",
+              "deploymentStopped": false,
+              "url": "https://app.up.railway.app/",
+              "meta": {
+                "commitHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read a BUILDING deployment with no running instance",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
+        "body": {
+          "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
+          "variables": {
+            "id": "deployment-building-stopped"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "deployment": {
+              "id": "deployment-building-stopped",
+              "projectId": "project-one",
+              "environmentId": "environment-one",
+              "serviceId": "service-one",
+              "status": "BUILDING",
+              "deploymentStopped": true,
+              "url": "https://app.up.railway.app/",
+              "meta": {
+                "commitHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read a QUEUED deployment with no running instance",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
+        "body": {
+          "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
+          "variables": {
+            "id": "deployment-queued-stopped"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "deployment": {
+              "id": "deployment-queued-stopped",
+              "projectId": "project-one",
+              "environmentId": "environment-one",
+              "serviceId": "service-one",
+              "status": "QUEUED",
+              "deploymentStopped": true,
+              "url": "https://app.up.railway.app/",
+              "meta": {
+                "commitHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read a REMOVING deployment with no running instance",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
+        "body": {
+          "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
+          "variables": {
+            "id": "deployment-removing-stopped"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "deployment": {
+              "id": "deployment-removing-stopped",
+              "projectId": "project-one",
+              "environmentId": "environment-one",
+              "serviceId": "service-one",
+              "status": "REMOVING",
+              "deploymentStopped": true,
+              "url": "https://app.up.railway.app/",
+              "meta": {
+                "commitHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read a INITIALIZING deployment with no running instance",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
+        "body": {
+          "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
+          "variables": {
+            "id": "deployment-initializing-stopped"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "deployment": {
+              "id": "deployment-initializing-stopped",
+              "projectId": "project-one",
+              "environmentId": "environment-one",
+              "serviceId": "service-one",
+              "status": "INITIALIZING",
+              "deploymentStopped": true,
+              "url": "https://app.up.railway.app/",
+              "meta": {
+                "commitHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read a NEEDS_APPROVAL deployment with no running instance",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
+        "body": {
+          "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
+          "variables": {
+            "id": "deployment-needs-approval-stopped"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "deployment": {
+              "id": "deployment-needs-approval-stopped",
+              "projectId": "project-one",
+              "environmentId": "environment-one",
+              "serviceId": "service-one",
+              "status": "NEEDS_APPROVAL",
+              "deploymentStopped": true,
+              "url": "https://app.up.railway.app/",
+              "meta": {
+                "commitHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read a deployment with null metadata",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
+        "body": {
+          "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
+          "variables": {
+            "id": "deployment-null-meta"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "deployment": {
+              "id": "deployment-null-meta",
+              "projectId": "project-one",
+              "environmentId": "environment-one",
+              "serviceId": "service-one",
+              "status": "SUCCESS",
+              "deploymentStopped": false,
+              "url": "https://app.up.railway.app/",
+              "meta": null
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read a deployment with empty metadata",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
+        "body": {
+          "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
+          "variables": {
+            "id": "deployment-empty-meta"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "deployment": {
+              "id": "deployment-empty-meta",
+              "projectId": "project-one",
+              "environmentId": "environment-one",
+              "serviceId": "service-one",
+              "status": "SUCCESS",
+              "deploymentStopped": false,
+              "url": "https://app.up.railway.app/",
+              "meta": {}
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read a deployment of another commit",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
+        "body": {
+          "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
+          "variables": {
+            "id": "deployment-other-commit"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "deployment": {
+              "id": "deployment-other-commit",
+              "projectId": "project-one",
+              "environmentId": "environment-one",
+              "serviceId": "service-one",
+              "status": "SUCCESS",
+              "deploymentStopped": false,
+              "url": "https://app.up.railway.app/",
+              "meta": {
+                "commitHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read a deployment whose history was pruned",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
+        "body": {
+          "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
+          "variables": {
+            "id": "deployment-pruned"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "deployment": null
+          }
+        }
+      }
+    },
+    {
+      "description": "read a successful deployment with no public URL",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
+        "body": {
+          "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
+          "variables": {
+            "id": "deployment-no-url"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "deployment": {
+              "id": "deployment-no-url",
+              "projectId": "project-one",
+              "environmentId": "environment-one",
+              "serviceId": "service-one",
+              "status": "SUCCESS",
+              "deploymentStopped": false,
+              "url": null,
+              "meta": {
+                "commitHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read REMOVED history whose instances still run",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
+        "body": {
+          "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
+          "variables": {
+            "id": "deployment-removed-history"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "deployment": {
+              "id": "deployment-removed-history",
+              "projectId": "project-one",
+              "environmentId": "environment-one",
+              "serviceId": "service-one",
+              "status": "REMOVED",
+              "deploymentStopped": false,
+              "url": "https://app.up.railway.app/",
+              "meta": {
+                "commitHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "read a successful deployment whose instances have stopped",
+      "request": {
+        "method": "POST",
+        "path": "/graphql/v2",
+        "headers": {
+          "content-type": "application/json",
+          "project-access-token": "private-test-project-token"
+        },
+        "body": {
+          "query": "query hoboDeployment($id: String!) { deployment(id: $id) { id projectId environmentId serviceId status deploymentStopped url meta } }",
+          "variables": {
+            "id": "deployment-stopped-instances"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "data": {
+            "deployment": {
+              "id": "deployment-stopped-instances",
+              "projectId": "project-one",
+              "environmentId": "environment-one",
+              "serviceId": "service-one",
+              "status": "SUCCESS",
+              "deploymentStopped": true,
+              "url": "https://app.up.railway.app/",
+              "meta": {
+                "commitHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              }
             }
           }
         }

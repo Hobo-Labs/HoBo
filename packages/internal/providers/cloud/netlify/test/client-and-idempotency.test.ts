@@ -424,8 +424,16 @@ describe("completed Netlify releases", () => {
 		expect(mutations()).toEqual(sent);
 	});
 	it("sends a digest draft and only originally encoded missing assets, then observes immutable and served SHA-256", async () => {
-		const { client, state, uploads, manifests, mutations, grants } =
-			siteFixture();
+		const {
+			client,
+			state,
+			uploads,
+			manifests,
+			mutations,
+			grants,
+			requestedEncodings,
+			servedHeaders,
+		} = siteFixture();
 		expect(await client().inspect()).toEqual({
 			status: "inspected",
 			currentDeployId: "stable",
@@ -465,6 +473,7 @@ describe("completed Netlify releases", () => {
 			).toBe(true);
 		expect((await client().stage(stage)).status).toBe("staged");
 		expect(manifests).toHaveLength(1);
+		servedHeaders.set("Content-Encoding", "Identity");
 		state.lost = true;
 		const published = {
 			status: "published",
@@ -483,6 +492,7 @@ describe("completed Netlify releases", () => {
 			deployId: "stable",
 		});
 		expect(state.current).toBe("stable");
+		expect(requestedEncodings).toEqual(new Set(["identity"]));
 		expect(grants).toContainEqual({
 			files: evidence,
 			deployId: "preview",
@@ -501,6 +511,25 @@ describe("completed Netlify releases", () => {
 			"POST /sites/store/deploys/preview/restore",
 			"POST /sites/store/deploys/stable/restore",
 		]);
+	});
+	it("withholds release evidence when a matching body carries a non-identity encoding", async () => {
+		const { client, state, servedHeaders, mutations } = siteFixture();
+		servedHeaders.set("Content-Encoding", "gzip");
+		const unknown = { status: "unknown" };
+		expect(await client().stage(stage)).toEqual(unknown);
+		const sent = mutations();
+		expect(await client().observeDraft(stage)).toEqual(unknown);
+		expect(await client().publish(publish)).toEqual(unknown);
+		expect(state.current).toBe("stable");
+		state.current = "preview";
+		servedHeaders.set("Content-Encoding", "identity, br");
+		expect(await client().publish(publish)).toEqual(unknown);
+		expect(await client().observe("preview", assets)).toEqual(unknown);
+		expect(await client().restore(restore)).toEqual(unknown);
+		expect(state.current).toBe("preview");
+		state.current = "stable";
+		expect(await client().restore(restore)).toEqual(unknown);
+		expect(mutations()).toEqual(sent);
 	});
 	it.each([
 		{ siteId: "other" },

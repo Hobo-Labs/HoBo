@@ -1,10 +1,11 @@
-import { ok, strictEqual } from "node:assert/strict";
+import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
 import {
 	type CommercialRequest,
 	optimizeCommercialPlan,
 	parseCommercialRequest,
 } from "../dist/index.js";
-import { scenario } from "./scenario.mts";
+import { certifyAdmission } from "./commercial-admission.mts";
+import { certifyMeters, scenario } from "./scenario.mts";
 import {
 	all,
 	any,
@@ -16,6 +17,7 @@ import {
 	type Solver,
 	sum,
 } from "./terms.mts";
+import { replayVisits, searchError, verifyVisits } from "./visits.mts";
 
 type Optimal = Extract<
 	ReturnType<typeof optimizeCommercialPlan>,
@@ -42,23 +44,14 @@ function scores(p: Solver, r: CommercialRequest, d: Distribution) {
 			),
 		),
 	);
-	const ranked = d.map((o, i) => {
-		const above = p.term(
-			sum(
-				d.map((other, j) =>
-					choose(
-						`(${j < i ? ">=" : ">"} ${other.cash} ${o.cash})`,
-						other.weight,
-					),
-				),
-			),
-		);
-		const { share, boundary } = tailInterval(mass, above, o.weight);
-		return {
-			loss: `(* ${share} ${o.cash})`,
-			boundary: choose(boundary, o.cash),
-		};
-	});
+	const percentile = p.fresh("Real");
+	const portions = d.map((o) => tailPortion(o.cash, o.weight, percentile));
+	const strict = p.term(sum(portions.map((x) => x.high)));
+	const inclusive = p.term(sum(portions.map((x) => x.covered)));
+	p.requireTerm(tailThreshold(strict, inclusive, mass));
+	const tail = p.term(
+		tailTotal(percentile, mass, sum(portions.map((x) => x.difference))),
+	);
 	const worst = d
 		.map((o) => o.cash)
 		.reduce((a, b) => p.term(`(larger ${a} ${b})`));
@@ -68,8 +61,8 @@ function scores(p: Solver, r: CommercialRequest, d: Distribution) {
 		breach,
 		units,
 		mass,
-		tail: p.term(sum(ranked.map((x) => x.loss))),
-		percentile: p.term(sum(ranked.map((x) => x.boundary))),
+		tail,
+		percentile,
 		unit: p.term(choose(`(> ${units} 0)`, `(/ ${expected} ${units})`)),
 	};
 }
@@ -86,31 +79,113 @@ export function covers(a: Scores, b: Scores) {
 	);
 }
 
+export function frontierRow(
+	slot: string,
+	index: string,
+	chosen: string,
+	actual: string,
+) {
+	return implies(equal(slot, index), equal(chosen, actual));
+}
+export function earlierPair(left: string, right: string, length: string) {
+	return `(and (<= 0 ${left}) (< ${left} ${right}) (< ${right} ${length}))`;
+}
+function frontierVector(p: Solver, vectors: Scores[], slot: string): Scores {
+	function field(key: keyof Scores) {
+		const chosen = p.fresh("Real");
+		for (const [index, row] of vectors.entries())
+			p.requireTerm(frontierRow(slot, String(index), chosen, row[key]));
+		return chosen;
+	}
+	return {
+		worst: field("worst"),
+		expected: field("expected"),
+		breach: field("breach"),
+		tail: field("tail"),
+		percentile: field("percentile"),
+		units: field("units"),
+		unit: field("unit"),
+		mass: field("mass"),
+	};
+}
+
 export function verifyCommercial(
 	input: CommercialRequest,
-	report = optimizeCommercialPlan(parseCommercialRequest(input)),
+	supplied?: ReturnType<typeof optimizeCommercialPlan>,
+) {
+	return certifyCommercial(input, supplied).checks;
+}
+
+export function certifyCommercial(
+	input: CommercialRequest,
+	supplied?: ReturnType<typeof optimizeCommercialPlan>,
 ) {
 	const r = parseCommercialRequest(input);
+	let actual: ReturnType<typeof optimizeCommercialPlan>;
+	try {
+		actual = optimizeCommercialPlan(r);
+	} catch (error) {
+		if (supplied !== undefined || !(error instanceof Error)) throw error;
+		const detail =
+			error instanceof RangeError && error.cause !== undefined
+				? { detail: error.cause }
+				: {};
+		if (searchError(error, r)) {
+			const admission = certifyAdmission(r);
+			const { visits, checks } = replayVisits(r, error);
+			return {
+				checks: admission + checks + certifyMeters(r).checks,
+				report: {
+					status: "rejected",
+					reason: error.message,
+					...detail,
+					visits,
+				} as const,
+			};
+		}
+		if (!(error instanceof RangeError)) throw error;
+		const checks = certifyAdmission(r, error.message, error.cause);
+		return {
+			checks,
+			report: {
+				status: "rejected",
+				reason: error.message,
+				...detail,
+				visits: 0,
+			} as const,
+		};
+	}
+	const report = supplied ?? actual;
 	ok(
 		Number.isSafeInteger(report.visits) &&
 			report.visits > 0 &&
 			report.visits <= r.limit,
 		"search visits outside declared bounds",
 	);
-	ok(
-		report.status === "optimal" || report.status === "infeasible",
-		"cannot certify an incomplete search",
-	);
+	const meters = certifyMeters(r);
+	const admission = certifyAdmission(r);
+	const replay = verifyVisits(r, report);
+	let checks = admission + replay.checks + meters.checks;
+	strictEqual(actual.visits, report.visits);
+	strictEqual(actual.status, report.status);
+	function certified() {
+		if (supplied !== undefined) deepStrictEqual(supplied, actual);
+		return { checks, report };
+	}
+	if (report.status === "incomplete") return certified();
+	ok(report.status === "optimal" || report.status === "infeasible");
 	if (report.status === "optimal") {
 		strictEqual(report.currency, r.currency);
 		strictEqual(report.comparisons.length, r.plans.length);
 		for (const item of [report.choice, ...report.frontier])
 			ok(r.plans.some((plan) => plan.id === item.plan));
 	}
-	let checks = 0;
+
 	for (const [i, plan] of r.plans.entries()) {
 		const p = problem();
-		const outcomes = r.scenarios.map((s) => scenario(p, r, plan, s));
+		const outcomes = r.scenarios.map((s) =>
+			scenario(p, r, plan, s, meters.readings.get(s)),
+		);
 		const a = scores(p, r, outcomes);
 		p.requireTerm(`(<= ${a.breach} ${decimal(r.breachBps ?? 0)})`);
 		if (r.objective === "unit") p.requireTerm(`(> ${a.units} 0)`);
@@ -130,7 +205,7 @@ export function verifyCommercial(
 				p.check(
 					"ledger and risk witness",
 					all(
-						...item.outcomes.map((o, j) => outcomes[j]?.witness(o) ?? "false"),
+						item.outcomes.map((o, j) => outcomes[j]?.witness(o) ?? "false"),
 						equal(a.worst, decimal(risk.worst)),
 						equal(a.expected, `(* 10000 ${decimal(risk.expected)})`),
 						equal(a.breach, decimal(risk.breachBps)),
@@ -156,6 +231,14 @@ export function verifyCommercial(
 					"unsat",
 				);
 			}
+			if (i < r.plans.findIndex((x) => x.id === report.choice.plan)) {
+				const selected = exact(p, r, report.choice);
+				p.check(
+					"earlier plan ties the selected policy",
+					equal(a[r.objective], selected[r.objective]),
+					"unsat",
+				);
+			}
 			const frontier = report.frontier.map((item) => exact(p, r, item));
 			p.check(
 				"unrepresented policy",
@@ -175,16 +258,28 @@ export function verifyCommercial(
 	if (report.status === "optimal" && report.frontier.length > 1) {
 		const uniqueness = problem();
 		const vectors = report.frontier.map((item) => exact(uniqueness, r, item));
+		const left = uniqueness.fresh("Int"),
+			right = uniqueness.fresh("Int");
+		uniqueness.requireTerm(earlierPair(left, right, String(vectors.length)));
+		const first = frontierVector(uniqueness, vectors, left);
+		const second = frontierVector(uniqueness, vectors, right);
+		uniqueness.check("frontier pair has a witness", "true", "sat");
 		uniqueness.check(
 			"duplicate or dominated vector",
-			any(
-				vectors.flatMap((a, i) => vectors.slice(0, i).map((b) => covers(b, a))),
-			),
+			covers(first, second),
 			"unsat",
 		);
 		checks += uniqueness.prove();
 	}
-	return checks;
+	if (report.status === "optimal") {
+		deepStrictEqual(
+			report.choice,
+			report.comparisons.find((x) => x.plan === report.choice.plan),
+			"choice differs from plan winner",
+		);
+	}
+	replay.confirm(report);
+	return certified();
 }
 
 function exact(p: Solver, r: CommercialRequest, item: Optimal["choice"]) {
@@ -205,4 +300,18 @@ export function tailInterval(mass: string, above: string, weight: string) {
 		share: `(larger 0 (smaller ${weight} (- ${mass} ${above})))`,
 		boundary: `(and (<= ${above} ${mass}) (> (+ ${above} ${weight}) ${mass}))`,
 	};
+}
+export function tailPortion(cost: string, weight: string, pivot: string) {
+	const greater = `(> ${cost} ${pivot})`;
+	return {
+		high: choose(greater, weight),
+		covered: choose(`(>= ${cost} ${pivot})`, weight),
+		difference: choose(greater, `(* ${weight} (- ${cost} ${pivot}))`),
+	};
+}
+export function tailThreshold(strict: string, inclusive: string, mass: string) {
+	return all(`(<= ${strict} ${mass})`, `(> ${inclusive} ${mass})`);
+}
+export function tailTotal(pivot: string, mass: string, extra: string) {
+	return `(+ (* ${pivot} ${mass}) ${extra})`;
 }

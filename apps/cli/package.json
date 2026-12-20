@@ -20,6 +20,14 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./owner-host": {
+			"types": "./dist/owner-host.d.ts",
+			"default": "./dist/owner-host.js"
+		},
+		"./owner-device": {
+			"types": "./dist/owner-device-session.d.ts",
+			"default": "./dist/owner-device-session.js"
+		},
 		"./cd-platform": {
 			"types": "./dist/cd-platform.d.ts",
 			"default": "./dist/cd-platform.js"
@@ -65,6 +73,7 @@
 		"@hobo/ci-core": "workspace:*",
 		"@hobo/ci-gh-actions": "workspace:*",
 		"@hobo/claims": "workspace:*",
+		"@hobo/cli-shell": "workspace:*",
 		"@hobo/commands": "workspace:*",
 		"@hobo/control-plane": "workspace:*",
 		"@hobo/ui-connect": "workspace:*",
@@ -119,6 +128,7 @@
 		"@hobo/runtime-oci": "workspace:*",
 		"@hobo/runtime-wasm": "workspace:*",
 		"@hobo/secrets-claim-adapters": "workspace:*",
+		"@hobo/identity-secret-store-claim": "workspace:*",
 		"@hobo/data-eventstore-postgres": "workspace:*",
 		"@hobo/data-eventstore-sqlite": "workspace:*",
 		"@hobo/manifest-trust": "workspace:*",
@@ -142,6 +152,7 @@
 		"@hobo-labs/engine": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/repo-root": "workspace:*",
 		"drizzle-kit": "0.31.11",
 		"@anthropic-ai/claude-agent-sdk": "0.3.337",
 		"@antithesishq/bombadil": "0.7.10",
@@ -154,6 +165,7 @@
 		"@hobo/runners-agent37": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
 		"@hobo/secrets-bitwarden": "workspace:*",
+		"@hobo/secrets-1password": "workspace:*",
 		"@hobo/testing-core": "workspace:*",
 		"@modelcontextprotocol/client": "2.4.0",
 		"@modelcontextprotocol/ext-apps": "2.0.4",
@@ -163,6 +175,7 @@
 		"fast-check": "^4.3.0",
 		"jsdom": "26.1.0",
 		"pg": "8.22.0",
+		"selfsigned": "^5.5.0",
 		"undici": "7.29.0",
 		"vitest": "^5.1.2",
 		"@hobo/testing-conformance": "workspace:*",

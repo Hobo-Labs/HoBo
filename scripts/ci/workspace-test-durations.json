@@ -1,5 +1,5 @@
 {
-	"_comment": "Seconds per workspace dir for balanced main/PR shards; refresh from ci-trace/turbo profiles on green main. CLI service time sums the four parallel Vitest durations in PR and merge-group runs 49304953485 and 49305850604. Rivet durations use the workspace command timings in merge-group runs 48559060700 and 48569925933.",
+	"_comment": "Seconds per workspace dir for balanced main/PR shards; refresh from ci-trace/turbo profiles on green main. CLI service time sums the four Vitest slice durations (268, 240, 189 and 55 s) in PR run 50422638349; per-file CLI weights come from a 4-core JSON-reporter run scaled to that total. Rivet durations use the workspace command timings in merge-group runs 48559060700 and 48569925933.",
 	"measuredAt": "2026-11-20",
 	"sourceRun": "https://github.com/Hobo-Labs/HoBo/actions/runs/42951579615",
 	"defaultSeconds": 6,
@@ -18,7 +18,7 @@
 	"packages/internal/core/app-build": 35,
 	"packages/internal/core/commands": 63,
 	"packages/internal/core/codegen": 62,
-	"apps/cli": 310,
+	"apps/cli": 761,
 	"packages/internal/providers/iac/alchemy-rivet": 281,
 	"tools/rivet-composition": 104,
 	"packages/internal/providers/runtime/rivet": 191,

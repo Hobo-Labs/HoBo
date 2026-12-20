@@ -19,11 +19,10 @@
  *   evidence on the cache (`worker-health-cache.ts`).
  */
 import { createHash, createPrivateKey } from "node:crypto";
-import { create, fromJsonString } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import {
 	type Configuration,
 	ConfigurationStateSchema,
-	ControlCredentialsSchema,
 	parseConfiguration,
 } from "@hobo/ci-core";
 import {
@@ -46,12 +45,14 @@ import {
 	isRelayMcpOauthPath,
 	RELAY_OWNER_LOGIN_PREFIX,
 	type RelayOwnerAccount,
+	type RelaySetupWriter,
 	relayMcpOauthResourceMetadataUrl,
 	reportRelayFailure,
 } from "@hobo/ci-gh-actions";
 import { githubCiProviders } from "@hobo/ci-gh-actions/provider-contracts";
 import {
 	CacheQueuedJobRepairClaims,
+	CacheRelaySessionFamilies,
 	CacheWebhookRepairClaims,
 	githubRelayDiscovery,
 	parseProxyTokenKey,
@@ -85,6 +86,8 @@ import {
 	type LeaseLifecycleDriver,
 } from "./lifecycle-driver.js";
 import { createOwnerControlDelegation } from "./owner-control.js";
+import { createRelayOwnerSignOut } from "./owner-sign-out.js";
+import { relayOwnerAccount } from "./preflight.js";
 import { createQueueHandoffHandler } from "./queue-forwarding.js";
 import {
 	createLeaseStepScheduler,
@@ -153,6 +156,10 @@ export type StatelessRelayOptions = Readonly<{
 		CacheFleetOptions,
 		"assignmentTtlMs" | "sealWaitMs" | "sleep" | "flushIntervalMs"
 	>;
+	ownerSignOut?: Readonly<{
+		read: () => Promise<Readonly<Record<string, string>>>;
+		write: RelaySetupWriter;
+	}>;
 	github?: GithubAppTransport;
 	identity?: IdentityVerifier;
 	sandboxDrivers?: SandboxDrivers;
@@ -208,24 +215,6 @@ function publicOrigin(value: string): string {
 	)
 		throw new Error("relay public URL must be an HTTPS origin");
 	return url.origin;
-}
-
-export function relayOwnerAccount(
-	controlTokensJson: string,
-	accountId: string,
-): RelayOwnerAccount | undefined {
-	const credentials = fromJsonString(
-		ControlCredentialsSchema,
-		controlTokensJson,
-	).tokens.filter((credential) => credential.accountId === accountId);
-	if (credentials.length === 0) return undefined;
-	return {
-		accountId,
-		installationIds: [
-			...new Set(credentials.flatMap((entry) => entry.installationIds)),
-		],
-		scopes: [...new Set(credentials.flatMap((entry) => entry.scopes))],
-	};
 }
 
 /** A revision for a config document: stable across instances, nonzero, uint32. */
@@ -444,6 +433,15 @@ export async function composeStatelessRelay(
 		fetch: options.fetch ?? fetch,
 		now: nowMs,
 	});
+	const families = new CacheRelaySessionFamilies({
+		state: fleet.state,
+		environment,
+		sessionKey: parseRelaySessionKey(
+			Buffer.from(initial.HOBO_CI_SESSION_KEY, "base64url"),
+		),
+		now: nowMs,
+	});
+	const ownerSignOut = options.ownerSignOut;
 	const ownerLogin = createRelayOwnerLogin({
 		publicOrigin: origin,
 		clientId: initial.HOBO_CI_GITHUB_APP_CLIENT_ID,
@@ -453,6 +451,19 @@ export async function composeStatelessRelay(
 		installationToken: (installationId) =>
 			app.installationToken(installationId),
 		account: async () => (await current()).ownerAccount,
+		families,
+		...(ownerSignOut === undefined
+			? undefined
+			: {
+					signOutEverywhere: createRelayOwnerSignOut({
+						state: fleet.state,
+						environment,
+						read: ownerSignOut.read,
+						write: ownerSignOut.write,
+						invalidate: options.config.invalidate,
+						now: nowMs,
+					}),
+				}),
 		fetch: options.fetch ?? fetch,
 		now: nowMs,
 	});
@@ -834,3 +845,5 @@ export async function composeStatelessRelay(
 		},
 	});
 }
+
+export { relayConfigurationGaps, relayOwnerAccount } from "./preflight.js";

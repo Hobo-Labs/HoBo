@@ -1,0 +1,23 @@
+{
+	"consumer": {
+		"name": "@hobo/iac-alchemy-integration"
+	},
+	"provider": {
+		"name": "@hobo/iac-alchemy"
+	},
+	"interactions": [
+		{
+			"description": "denies apply for an unavailable pricing model before creating a budget reservation",
+			"request": {
+				"pricing": "unavailable"
+			},
+			"response": {
+				"body": {
+					"code": "PRICING_MODEL_UNAVAILABLE",
+					"status": "denied",
+					"reservation": "not-created"
+				}
+			}
+		}
+	]
+}

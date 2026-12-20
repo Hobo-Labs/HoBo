@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { first, must } from "@hobo/core/total-access";
+import { repoPath } from "@hobo/repo-root";
 import {
 	ensureIsolatedWasmToolchain,
 	PINNED_WASMTIME_VERSION,
@@ -18,10 +18,9 @@ import {
 	serveBindleOnLocalYard,
 	serveProjectOnHost,
 } from "../src/index.js";
+import { rawRequest } from "./support/raw-http.js";
 
-const helloBindleDir = fileURLToPath(
-	new URL("../../../examples/hello-bindle", import.meta.url),
-);
+const helloBindleDir = repoPath(import.meta.url, "examples/hello-bindle");
 
 const cleanups: Array<() => void | Promise<void>> = [];
 afterEach(async () => {
@@ -40,6 +39,20 @@ describe("Yard / Camp / component host + hobo-managed sandboxes", () => {
 		expect(probe.componentHosts["cloud-native"]).toContain(
 			"explicitly registered providers",
 		);
+	});
+
+	it("probes for wasmtime under HOBO_HOME/tools, where ensure installs it", async () => {
+		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-probe-"));
+		cleanups.push(() => rm(hoboHome, { recursive: true, force: true }));
+		const env = { HOBO_HOME: hoboHome, HOME: join(hoboHome, "user") };
+		const bin = join(hoboHome, "tools", "wasmtime");
+		await mkdir(join(hoboHome, "tools"));
+		await writeFile(bin, "#!/bin/sh\necho 'wasmtime 99.0.0 (stand-in)'\n", {
+			mode: 0o755,
+		});
+		const found = probeWasmHostInstall({ env });
+		expect(found.wasmtimeCliAvailable).toBe(true);
+		expect(found.notes[0]).toContain(`at ${bin}`);
 	});
 
 	it("local component host: Yard places Camp; only web is public", async () => {
@@ -63,6 +76,22 @@ describe("Yard / Camp / component host + hobo-managed sandboxes", () => {
 		expect(api?.port).toBeNull();
 		expect(api?.url).toBe(`http://hello-bindle.${INTERNAL_ROUTER_HOST}/api`);
 
+		const authority = new URL(serve.primaryUrl).host;
+		expect(
+			await rawRequest(`${serve.primaryUrl}/`, { host: "evil.example" }),
+		).toBe(421);
+		expect(
+			await rawRequest(`${serve.primaryUrl}/`, {
+				host: `rebound.example:${new URL(serve.primaryUrl).port}`,
+			}),
+		).toBe(421);
+		expect(
+			await rawRequest(`${serve.primaryUrl}/`, {
+				host: authority,
+				method: "POST",
+				body: Buffer.alloc(17 * 1024 * 1024),
+			}),
+		).toBe(413);
 		const html = await (await fetch(`${serve.primaryUrl}/?name=Local`)).text();
 		expect(html).toContain("howdy, Local");
 		expect(html).toContain("howdy");

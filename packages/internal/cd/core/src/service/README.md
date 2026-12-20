@@ -171,15 +171,13 @@ governed `POST /v1/cd/actions/propose` operation. An accepted proposal
 only requests review. Approval, execution and recovery keep their
 separate permissions. No write method is added to the GET control API.
 
-Observations must be at most 60 seconds old and have a known exposure
+Observations must be less than 60 seconds old and have a known exposure
 unit and denominator. This path accepts verified content digests with
 identical-byte assurance. Hold provider-only revisions for operator
 review. Refresh a stale preview after any change to the target,
-predecessor, policy, approvals, generation or verification. Without a reader,
-preview refuses the request. Existing hosts without a reader retain
-their prior dispatch behavior and grant checks during migration. Install
-the reader and verify the preview path before enabling agent proposals.
-Do not treat a legacy host as evidence of a governed preview.
+predecessor, policy, approvals, generation or verification. An absent
+proposal reader blocks agent proposals. Ordinary reconciliation and
+non-agent clients without this reader retain the existing command path.
 
 ## Typed failures (`SERVICE_FAILURES`)
 

@@ -2,9 +2,9 @@
 import { href } from "../lib/url";
 import Icon from "./TrailIcon.astro";
 import "../styles/trail.css";
-import application from "../../../../examples/try-site/checkout/application.ts?raw";
-import yard from "../../../../examples/try-site/checkout/aws-yard.ts?raw";
-import station from "../../../../examples/try-site/checkout.station.ts?raw";
+import application from "@hobo/example-try-site/checkout/application.ts?raw";
+import yard from "@hobo/example-try-site/checkout/aws-yard.ts?raw";
+import station from "@hobo/example-try-site/checkout.station.ts?raw";
 import aws from "../assets/aws.svg?raw";
 import beacon from "../assets/beacon.svg?raw";
 import birds from "../assets/birds.svg?raw";
@@ -469,10 +469,12 @@ const stops = [
 				It runs an unrelated npm package. Use <code>pnpm hobo</code> for <code>@hobo/cli</code> in
 				the checkout.
 			</p>
+			<a href={href("/launch/")}>Launch your own app →</a>
 			<a href={href("/guide/getting-started/")}>Read the getting started guide →</a>
 		</div>
 	</dialog>
 	<noscript>
+		<a href={href("/launch/")}>Launch your app</a> ·{" "}
 		<a href={href("/guide/getting-started/")}>Get started</a> ·{" "}
 		<a href={href("/guide/concepts/")}>Core concepts</a> · <a href={href("/examples/")}>Examples</a>
 	</noscript>

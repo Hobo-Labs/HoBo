@@ -20,8 +20,16 @@ WorkerShift?: WorkerShift
 LambdaShift?: LambdaShift
 ClusterImage?: ClusterImage
 SignedNativeProof?: SignedNativeProof
+Quote?: Quote
+HostedRestore?: HostedRestore
 ManagedRelease?: ManagedRelease
 CdController?: CdController
+ReleasePolicy?: ReleasePolicy
+EnrolledMachineYard?: EnrolledMachineYard
+YardProfile?: YardProfile
+YardAssignment?: YardAssignment
+YardRecord?: YardRecord
+MachineEnrollment?: MachineEnrollment
 }
 export interface Dependency {
 compatibilityClosed: boolean
@@ -140,6 +148,16 @@ sourceEvidence: Hash
 tenant: Id
 verifiedAt: Count
 }
+export interface Quote {
+costMinor: Count
+currency: string
+expiresAt: Count
+reservedMinor: Count
+}
+export interface HostedRestore {
+currentOperationId: Hash
+priorOperationId: Hash
+}
 export interface ManagedRelease {
 approvalScope: Id
 arch: ("arm64" | "x64" | "universal")
@@ -178,12 +196,7 @@ originHold?: Hash
 os: ("linux" | "darwin" | "win32" | "ios" | "android" | "portable")
 policyDigest: Hash
 predecessorId: Id
-quote: {
-costMinor: Count
-currency: string
-expiresAt: Count
-reservedMinor: Count
-}
+quote: Quote
 releaseId: Hash
 required?: boolean
 revision: Id
@@ -212,4 +225,119 @@ active?: ManagedRelease
 steps?: [ManagedRelease, ...(ManagedRelease)[]]
 tenant: Id
 v: 1
+}
+export interface ReleasePolicy {
+approvalScope: Id
+capabilityRevision: Id
+ceilingMinor: Count
+costMinor: Count
+credentialRef: Ref
+currency: string
+/**
+ * @minItems 1
+ * @maxItems 128
+ */
+dependencies: [Dependency, ...(Dependency)[]]
+expiresAt: Count
+gate?: Gateway
+generation: Count
+healthSource: Id
+/**
+ * @maxItems 512
+ */
+history?: Observation[]
+mediaType: Id
+observation?: Observation
+observedAt: Count
+policyDigest: Hash
+quote: Quote
+rollbackHeld: boolean
+runtime: Id
+secretVersion: Hash
+stateVersion: Id
+stepId: Id
+windowOpen: boolean
+}
+export interface EnrolledMachineYard {
+keyThumbprint: string
+origin: string
+reconcilerId: string
+}
+export interface YardProfile {
+tenant: Id
+v: 1
+yard: {
+app: Id
+campId: Id
+grantsDigest: Hash
+memberKey: Id
+policy: ReleasePolicy
+requireProbe?: boolean
+topologyDigest: Hash
+}
+}
+export interface YardAssignment {
+arch: ("arm64" | "x64" | "universal")
+kind: ("static" | "service" | "oci" | "worker" | "lambda" | "native")
+memberKey: Id
+os: ("linux" | "darwin" | "win32" | "ios" | "android" | "portable")
+predecessorId: Id
+releaseId: Hash
+revision: Id
+scopeDigest: Hash
+sourceEvidence: Hash
+target: ControllerTarget
+tenant: Id
+}
+export interface YardRecord {
+current?: YardAssignment
+previous?: YardAssignment
+sequence: Count
+v: 1
+}
+export interface MachineEnrollment {
+/**
+ * @minItems 1
+ * @maxItems 254
+ */
+files: [{
+digest: Hash
+path: string
+size: (Count & number)
+}, ...({
+digest: Hash
+path: string
+size: (Count & number)
+})[]]
+memberKey: Id
+reconcilerId: Id
+releaseId: Hash
+spec: {
+arch: ("universal" | "arm64" | "x64")
+bindle: Id
+entry: string
+/**
+ * @minItems 1
+ * @maxItems 254
+ */
+files: [string, ...(string)[]]
+kind: "static"
+platform: ("portable" | "linux" | "darwin" | "win32")
+schemaVersion: "hobo.application/v1"
+version: Id
+}
+targetId: Hash
+yardBinding: {
+artifactDigest: Hash
+binding: string
+configurationDigest: Hash
+freight: Hash
+junction: Id
+kind: "static"
+productId: "hobo.application/v1"
+provider: "hobo-application"
+service: Id
+station: Id
+yard: Id
+}
 }

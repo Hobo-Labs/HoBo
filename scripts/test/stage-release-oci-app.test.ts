@@ -110,7 +110,7 @@ describe("release OCI app staging", () => {
 	it.each([
 		["hobo-cli", "@hobo/cli", "@hobo/cli..."],
 		["hobo-codegen", "@hobo/schema-tools", "@hobo/schema-tools..."],
-		["hobo-ci-serve", "@hobo/ci-gh-actions", "@hobo/ci-gh-actions..."],
+		["hobo-ci-serve", "@hobo/cli", "@hobo/cli..."],
 	])("stages %s as a deployed app", (imageId, packageName, buildFilter) => {
 		expect(
 			Object.entries(RELEASE_OCI_STAGE_SPECS).find(
@@ -137,7 +137,11 @@ describe("release OCI app staging", () => {
 
 	it.each([
 		["hobo-codegen", ["dist/cli.js"], ["@bufbuild/protoc-gen-es"]],
-		["hobo-ci-serve", ["dist/main.js"], undefined],
+		[
+			"hobo-ci-serve",
+			["dist/bin/hobo-launcher.js", "dist/bin/hobo.js"],
+			undefined,
+		],
 		[
 			"hobo-cli",
 			["dist/bin/hobo-launcher.js", "dist/bin/hobo.js", "dist/bin/hobo-mcp.js"],

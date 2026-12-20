@@ -20,7 +20,7 @@
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsrs --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../../scripts/checks/lint.mts --engine=biome --here",
-		"pretest": "pnpm run build",
+		"pretest": "node --experimental-strip-types ../../../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run --config ../../../../../vitest.config.ts"
 	},
 	"dependencies": {
@@ -28,5 +28,11 @@
 		"@hobo/core": "workspace:*",
 		"@hobo/redaction": "workspace:*"
 	},
-	"description": "HoBo DigitalOcean CloudProvider: App Platform/Droplets/Managed Databases/Spaces/Load Balancers behind the agnostic ports."
+	"description": "HoBo DigitalOcean CloudProvider: App Platform/Droplets/Managed Databases/Spaces/Load Balancers behind the agnostic ports.",
+	"devDependencies": {
+		"@hobo/repo-root": "workspace:*",
+		"@hobo/testing-conformance": "workspace:*",
+		"@hobo/testing-contract-harness": "workspace:*",
+		"@hobo/testing-core": "workspace:*"
+	}
 }

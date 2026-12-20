@@ -4,6 +4,7 @@
 // never an edit here.
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
 import type { JsonObject } from "@hobo/core";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import { describe, expect, it, vi } from "vitest";
 import {
 	ArtifactKind,
@@ -36,7 +37,7 @@ import {
 	StaticCredentials,
 	T0,
 	TENANT,
-} from "./support.js";
+} from "../../src/testing/sources/support.js";
 
 const INDEX = "https://downloads.example.com/web/index.json";
 
@@ -342,7 +343,10 @@ async function resolutions(requireProvenance = false) {
 				{
 					id: "index",
 					authenticate(headers, _query, _body, secret) {
-						return secret.token === headers.get("authorization");
+						return constantTimeEqual(
+							secret.token,
+							headers.get("authorization") ?? undefined,
+						);
 					},
 					keys() {
 						return [urlKey(INDEX) ?? ""];

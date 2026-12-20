@@ -1,4 +1,5 @@
 import type { DurableEventStore } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
 import { canonicalJson } from "../freight/canonical.js";
 import { isJsonNumber, isJsonObject, stringAt } from "../freight/json.js";
@@ -92,7 +93,7 @@ const scope = (c: ReleaseCohort) =>
 			canonicalJson([c.tenant, c.app, c.targetId, c.capability]),
 		),
 	);
-const stream = (c: ReleaseCohort) => "cd-release-enable-" + scope(c);
+const stream = (c: ReleaseCohort) => `cd-release-enable-${scope(c)}`;
 const denied = () => new Error("Release capability blocked");
 const off: GateState = Object.freeze({ version: 0, mode: "off", changedAt: 0 });
 const modeOf = (name: string | undefined) => modes.find((m) => m === name);
@@ -188,12 +189,16 @@ export function createReleaseEnablement(d: ReleaseGateDeps) {
 				!parseDigest(proof.proposer) ||
 				proof.proposer === proof.approver ||
 				![proof.approvedAt, proof.expiresAt, at].every(Number.isSafeInteger) ||
-				at >= proof.expiresAt ||
-				proof.approvedAt > at ||
-				proof.approvedAt < state.changedAt ||
+				compareInstants(instant(at), instant(proof.expiresAt)) >= 0 ||
+				compareInstants(instant(proof.approvedAt), instant(at)) > 0 ||
+				compareInstants(instant(proof.approvedAt), instant(state.changedAt)) <
+					0 ||
 				(state.mode === "stopped" &&
 					mode !== "stopped" &&
-					proof.approvedAt <= state.changedAt)
+					compareInstants(
+						instant(proof.approvedAt),
+						instant(state.changedAt),
+					) <= 0)
 			)
 				return blocked();
 			const version = expectedVersion + 1;
@@ -283,8 +288,8 @@ export function createReleaseEnablement(d: ReleaseGateDeps) {
 		if (
 			!hasReviewedIdentity(plan) ||
 			permission.version !== state.version ||
-			now >= permission.expiresAt ||
-			permission.approvedAt > now ||
+			compareInstants(instant(now), instant(permission.expiresAt)) >= 0 ||
+			compareInstants(instant(permission.approvedAt), instant(now)) > 0 ||
 			ctx.signal?.aborted
 		)
 			throw denied();
@@ -298,8 +303,11 @@ export function createReleaseEnablement(d: ReleaseGateDeps) {
 			throw denied();
 		if (
 			action !== "inspect" &&
-			(permission.approvedAt < state.changedAt ||
-				now >= plan.expiresAt ||
+			(compareInstants(
+				instant(permission.approvedAt),
+				instant(state.changedAt),
+			) < 0 ||
+				compareInstants(instant(now), instant(plan.expiresAt)) >= 0 ||
 				(state.mode === "stopped" && permission.approvedAt === state.changedAt))
 		)
 			throw denied();

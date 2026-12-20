@@ -17,12 +17,12 @@ import {
 import { mustGet } from "../total-access.js";
 import type { TenantId } from "./tenant.js";
 
-function stringBagFrom(value: JsonObject) {
-	const bag: { [key: string]: string } = {};
-	for (const [key, entry] of Object.entries(value)) {
-		if (isJsonString(entry)) bag[key] = entry;
-	}
-	return bag;
+function stringBagFrom(value: JsonObject): { [key: string]: string } {
+	return Object.fromEntries(
+		Object.entries(value).filter((entry): entry is [string, string] =>
+			isJsonString(entry[1]),
+		),
+	);
 }
 
 export const MESSAGING_PORT_CONTRACT_VERSION = "hobo.messaging-port/v2";
@@ -670,9 +670,13 @@ export function createInMemoryMessaging(
 				"visibilityTimeoutMs",
 				MessagingParseError,
 			);
+			const nowMs = Date.parse(now());
+			if (!Number.isFinite(nowMs))
+				throw new MessagingDeliveryError(
+					`cannot lease messages from ${physical} against an unparseable clock`,
+				);
 			const log = logs.get(physical) ?? [];
 			const cursor = getGroup(physical, group);
-			const nowMs = Date.parse(now());
 			const out: ConsumedMessage[] = [];
 
 			for (const msg of log) {

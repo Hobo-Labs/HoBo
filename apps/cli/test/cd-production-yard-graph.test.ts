@@ -23,7 +23,6 @@ import {
 	normalizeApplicationRelease,
 } from "@hobo/cd-core/ingest";
 import { planIdentity } from "@hobo/cd-core/promotion";
-import { createReleaseContinuation } from "@hobo/cd-core/service";
 import { beforeEach, expect, it, type TestContext } from "vitest";
 import type { ManagedRelease } from "../src/_generated/cue/controller/types.js";
 import { openProductionController } from "../src/cd-production-controller.js";
@@ -36,7 +35,8 @@ import { campIdOf } from "../src/cd-topology.js";
 import {
 	netlifySite,
 	releaseGates,
-	reviewedActions,
+	reviewedRead,
+	reviewedWorker,
 } from "./support/cd-controller-review.js";
 import { configuration } from "./support/cd-production-controller.js";
 
@@ -336,43 +336,7 @@ async function prepareGraph(context: TestContext) {
 		if (!opened.ok) throw new Error(JSON.stringify(opened.reasons));
 		runtime = opened.value;
 		const bound = controller.bind(runtime);
-		const authority = hash("reviewed executor");
-		const follow = createReleaseContinuation({
-			tenant,
-			app,
-			store: runtime.store,
-			holderId: "host",
-			async restore(digest) {
-				if (digest === authority) return { kind: "user", id: "executor" };
-			},
-			ports: {
-				...bound,
-				async role(actor) {
-					return actor.id === "executor" ? "executor" : undefined;
-				},
-			},
-		});
-		const actions = await reviewedActions(
-			runtime,
-			{
-				...bound,
-				controller: {
-					async dispatch(command, ctx) {
-						const result = await bound.controller.dispatch(command, ctx);
-						if (command.request.verb === "execute" && result.ok) {
-							await follow.record(
-								command,
-								ctx,
-								authority,
-								result.pending === true,
-							);
-						}
-						return result;
-					},
-				},
-			},
-			id,
-		);
+		const actions = await reviewedWorker(runtime, bound, id);
 		const { writes } =
 			await controller.runtime.yardEnrollment.importModule(topologyPath);
 		if (!Array.isArray(writes)) throw new Error("Missing writes");
@@ -380,9 +344,10 @@ async function prepareGraph(context: TestContext) {
 			controller,
 			writes,
 			...actions,
-			tick: () => follow.tick(runtime.ctx),
 		};
 	}
+	const readOperation = (id?: string) =>
+		reviewedRead(runtime, { operationId: id });
 	const start = await restart();
 	const { base, targetId, service, command, controller, writes } = start;
 	const proposal = await service.dispatch(
@@ -430,6 +395,30 @@ async function prepareGraph(context: TestContext) {
 	const submit = await command("execute", "stage", "executor");
 	expect(submit.reason).toBe("ACCEPTED");
 	expect(new Set(submit.evidenceRefs.slice(1, 4)).size).toBe(3);
+	expect(submit.operationId).toBe(submit.evidenceRefs[1]);
+	expect(writes).toHaveLength(0);
+	expect(site.posts).toBe(0);
+	const accepted = await restart();
+	for (const operationId of submit.evidenceRefs.slice(1, 4)) {
+		expect(await readOperation(operationId)).toMatchObject({
+			operationId,
+			state: "running",
+			stateVersion: 1,
+			desired: [{ operationId, rolloutStatus: "PENDING" }],
+			reasons: [],
+		});
+	}
+	expect(await accepted.command("execute", "stage", "executor")).toEqual(
+		submit,
+	);
+	expect(writes).toHaveLength(0);
+	await accepted.tick();
+	expect(await readOperation(submit.operationId)).toMatchObject({
+		state: "accepted",
+		stateVersion: 3,
+		evidenceDigest: expect.any(String),
+		desired: [{ rolloutStatus: "PENDING" }],
+	});
 	expect(writes).toMatchObject([
 		{ physicalId: "north-web", freight: first.freightId },
 	]);
@@ -437,6 +426,7 @@ async function prepareGraph(context: TestContext) {
 	clock += CD_DEFAULTS.verificationWindowMs;
 	return {
 		restart,
+		readOperation,
 		start,
 		submit,
 		writes,
@@ -454,17 +444,26 @@ let graph: Awaited<ReturnType<typeof prepareGraph>>;
 beforeEach(async (context) => {
 	graph = await prepareGraph(context);
 }, 90000);
-it("advances two versioned Yard members and a hosted step after verified dependencies across restarts", async () => {
-	const { restart, start, submit, writes, site, second, south, soak } = graph;
-	const resumed = await restart();
+let resumed: Awaited<ReturnType<typeof graph.restart>>;
+beforeEach(async function resumeAndAdvanceSouth() {
+	const { restart, start, submit, writes, site, second } = graph;
+	resumed = await restart();
 	expect(resumed.planDigest).toBe(start.planDigest);
 	expect(await resumed.command("execute", "stage", "executor")).toEqual(submit);
 	await resumed.tick();
+	expect(await graph.readOperation(submit.operationId)).toMatchObject({
+		state: "accepted",
+		reasons: [],
+		desired: [{ rolloutStatus: "READY" }],
+	});
 	expect(writes).toMatchObject([
 		{},
 		{ physicalId: "south-web", freight: second.freightId },
 	]);
 	expect(site.posts).toBe(0);
+}, 90000);
+it("advances two versioned Yard members and a hosted step after verified dependencies across restarts", async () => {
+	const { submit, writes, site, south, soak } = graph;
 	const clock = soak();
 	await resumed.tick();
 	expect(site.posts).toBe(0);

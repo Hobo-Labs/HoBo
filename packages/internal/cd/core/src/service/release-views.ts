@@ -1,5 +1,6 @@
 import { createHmac, type KeyObject, timingSafeEqual } from "node:crypto";
 import type { DurableEventStore, EventPosition } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import { parseDigest } from "../artifacts/digest.js";
 import type { UpgradeCheckpoint } from "../compose/release-upgrade.js";
 import type { CdContext, Digest, FeedRequest, Outcome } from "../ports.js";
@@ -224,7 +225,8 @@ function observedDetails(
 		observed &&
 		targets.some((t) => t.targetId === observed.targetId) &&
 		Number.isSafeInteger(observed.observedAt) &&
-		observed.observedAt <= reader.ctx.now()
+		compareInstants(instant(observed.observedAt), instant(reader.ctx.now())) <=
+			0
 			? observed
 			: undefined;
 	const counts = target?.exposure;
@@ -241,7 +243,8 @@ function observedDetails(
 		) &&
 		target?.targetId === latest.targetId &&
 		latest.revision === target.revision &&
-		latest.observedAt <= reader.ctx.now();
+		Number.isSafeInteger(latest.observedAt) &&
+		compareInstants(instant(latest.observedAt), instant(reader.ctx.now())) <= 0;
 	const installations = details?.installations;
 	const metrics = installations?.metrics;
 	const installationEvidence =
@@ -378,9 +381,7 @@ export async function releaseView(
 		};
 	}
 	const operation =
-		route.kind === "releaseOperation"
-			? index.operations.get(route.id)
-			: undefined;
+		route.kind === "releaseOperation" ? index.operation(route.id) : undefined;
 	const plan =
 		route.kind === "releasePlan"
 			? index.plans.get(route.id)
@@ -439,7 +440,7 @@ export async function releaseView(
 				)
 		: currentDestinations();
 	const facts = observedDetails(
-		details,
+		operation?.submitted && !operation.evidenceDigest ? undefined : details,
 		subject,
 		reader,
 		desired,
@@ -461,7 +462,8 @@ export async function releaseView(
 	) {
 		facts.health = "unknown";
 	}
-	const review = plan?.review ?? releasePlans.at(-1)?.review;
+	const latest = plan ?? releasePlans.at(-1);
+	const review = latest?.review;
 	if (review === "proposed") {
 		facts.pendingApprovals = 1;
 		facts.nextActions = facts.nextActions.filter(
@@ -469,13 +471,30 @@ export async function releaseView(
 		);
 	} else if (review === "approved" || review === "rejected") {
 		facts.pendingApprovals = 0;
+		const expected = latest?.desired.every(
+			(step) => step.operation === "restore",
+		)
+			? "recover"
+			: "execute";
 		facts.nextActions = facts.nextActions.filter(
-			(action) => review === "approved" && action === "execute",
+			(action) => review === "approved" && !withdrawn && action === expected,
 		);
 		facts.reasons = facts.reasons.filter(
 			(reason) => reason !== "APPROVAL_REQUIRED",
 		);
 	}
+	if (
+		operation?.failure &&
+		REASONS.includes(operation.failure) &&
+		!facts.reasons.includes(operation.failure)
+	)
+		facts.reasons.push(operation.failure);
+	const tracked =
+		operation?.submitted &&
+		desired.some(
+			(item) =>
+				item.rolloutStatus === "READY" || item.rolloutStatus === "PENDING",
+		);
 	const decisionReason = withdrawn
 		? "REVOKED"
 		: review === "rejected"
@@ -484,7 +503,7 @@ export async function releaseView(
 				? "CONFLICT"
 				: (facts.pendingApprovals ?? 0) > 0
 					? "APPROVAL_REQUIRED"
-					: facts.health !== "healthy" && facts.reasons.length === 0
+					: facts.health !== "healthy" && facts.reasons.length === 0 && !tracked
 						? "INSUFFICIENT_EVIDENCE"
 						: undefined;
 	facts.reasons = facts.reasons.filter((reason) => reason !== "window-closed");

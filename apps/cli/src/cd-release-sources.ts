@@ -53,6 +53,7 @@ import {
 	type HttpIndexResolution,
 	type HttpsSelection,
 	type OciSelection,
+	type PrivateSourceOrigins,
 	parseSemver,
 	parseSemverRange,
 	resolveHttpsSelection,
@@ -88,7 +89,11 @@ type RegistryAccess = Readonly<{
 }>;
 
 export type ApplicationSource =
-	| Readonly<{ kind: "https"; selection: HttpsSelection }>
+	| Readonly<{
+			kind: "https";
+			selection: HttpsSelection;
+			privateOrigins?: PrivateSourceOrigins;
+	  }>
 	| Readonly<{
 			kind: "oci";
 			access?: RegistryAccess;
@@ -237,9 +242,6 @@ export function bindApplicationSources(
 	const oci = createOciDriver({ ...client, registrySources });
 	const git = createGitDriver(client);
 	const npm = registrySources.createPackageDriver(client);
-	const https =
-		httpIndexResolution &&
-		createHttpIndexDriver({ ...client, httpIndexResolution });
 	function resolution(): SourceResolutionBindings {
 		return {
 			tenant,
@@ -343,9 +345,17 @@ export function bindApplicationSources(
 			signal.throwIfAborted();
 			switch (request.kind) {
 				case "https":
-					if (!https) return denied();
+					if (!httpIndexResolution) return denied();
 					return await resolveHttpsSelection(
-						https,
+						createHttpIndexDriver({
+							...client,
+							httpIndexResolution: {
+								...httpIndexResolution,
+								...(request.privateOrigins && {
+									privateOrigins: request.privateOrigins,
+								}),
+							},
+						}),
 						request.selection,
 						ctx,
 						bound,

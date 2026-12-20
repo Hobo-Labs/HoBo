@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoRoot } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -223,7 +224,7 @@ describe("every workspace package is classifiable", () => {
 	it("classifies each pnpm workspace package under packages/", async () => {
 		const { readFileSync, readdirSync, statSync } = await import("node:fs");
 		const { join } = await import("node:path");
-		const root = new URL("../../../../..", import.meta.url).pathname;
+		const root = repoRoot(import.meta.url);
 
 		const yaml = readFileSync(join(root, "pnpm-workspace.yaml"), "utf8");
 		const globs = yaml
@@ -1192,5 +1193,47 @@ describe("portable packages delegate provider SDKs", () => {
 		expect(providerSdkOf("@aws-sdk-extra/client-s3")).toBeUndefined();
 		expect(providerSdkOf("cloudflare-worker")).toBeUndefined();
 		expect(providerSdkOf("@vercel/sdk-extra")).toBeUndefined();
+	});
+});
+
+describe("claims binds one-time actions to identity owner principals", () => {
+	const CLAIMS = "packages/internal/core/claims";
+
+	it("@hobo/claims -> @hobo/identity-core is permitted", () => {
+		expect(
+			validateBoundaryImports([
+				parseWorkspaceEdge({
+					from: CLAIMS,
+					to: "packages/internal/identity/core",
+				}),
+			]).errors,
+		).toEqual([]);
+	});
+
+	it.each([
+		"packages/internal/identity/secret-store-claim",
+		"packages/internal/economics/dispatcher",
+		"apps/cli",
+	])("@hobo/claims -> %s is still refused", (to) => {
+		expect(
+			validateBoundaryImports([parseWorkspaceEdge({ from: CLAIMS, to })])
+				.errors,
+		).not.toEqual([]);
+	});
+});
+
+describe("provider adapters reach the pact chaos harness from tests only", () => {
+	it.each([
+		"packages/internal/providers/secrets/infisical",
+		"packages/internal/providers/data/neon",
+	])("%s may depend on @hobo/testing-core only as a dev dependency", (from) => {
+		const to = "packages/internal/testing/core";
+		expect(
+			validateBoundaryImports([parseWorkspaceEdge({ from, to, dev: true })])
+				.errors,
+		).toEqual([]);
+		expect(
+			validateBoundaryImports([parseWorkspaceEdge({ from, to })]).errors,
+		).not.toEqual([]);
 	});
 });

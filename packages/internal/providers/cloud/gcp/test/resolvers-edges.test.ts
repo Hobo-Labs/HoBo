@@ -25,9 +25,6 @@
  * **An unknown outcome is refused, never assumed.** A body this code cannot
  * parse leaves the effect of the call unknown, and both ways of guessing are
  * worse than a typed refusal.
- *
- * Everything runs through an injected fake transport. No network, no
- * credential, no Google project.
  */
 
 import type {
@@ -38,6 +35,7 @@ import type {
 } from "@hobo/core";
 import { parseResolveRequest, type ResolveOutcome } from "@hobo/core";
 import type { JsonObject, JsonValue } from "@hobo/core/json";
+import type { PactWorld } from "@hobo/testing-core";
 import { describe, expect, it } from "vitest";
 import {
 	GCP_CLOUD_RUN_PRODUCT_ID,
@@ -48,6 +46,7 @@ import {
 	gcpResolverRegistry,
 	redactGcpText,
 } from "../src/index.js";
+import { lifecycle, trackGcpWorlds } from "./support/pact-gcp.js";
 
 type Rec = JsonObject;
 type ResolverProbe =
@@ -56,8 +55,8 @@ type ResolverProbe =
 
 const CREDENTIAL_REF = "owner://GOOGLE_OAUTH_ACCESS_TOKEN";
 /** A token-shaped OAuth2 access token. Never expected anywhere but a header. */
-const TOKEN = "ya29.FakeGoogleAccessToken0123456789abcdefghijklmno";
-const PROJECT_ID = "hobo-test-project";
+const TOKEN = "ya29fakeaccesstokenvalue0123456789ABCDEF";
+const PROJECT_ID = "hobo-demo";
 
 function options(
 	overrides: Partial<GcpResolverOptions> = {},
@@ -101,30 +100,73 @@ function request(input: {
 	});
 }
 
-function always(response: TransportResponse): HttpTransport {
-	return async () => response;
+const replay = trackGcpWorlds();
+
+type Answers = Readonly<Record<string, string>>;
+
+function world(
+	before: Answers,
+	afterWrites: Readonly<Record<string, Answers>> = {},
+): PactWorld {
+	const writes = Object.entries(afterWrites);
+	return replay(
+		lifecycle(
+			"before",
+			Object.fromEntries([
+				["before", before],
+				...writes.map(([write, after]) => [write, { ...before, ...after }]),
+			]),
+			Object.fromEntries(writes.map(([write]) => [write, write])),
+		),
+	);
 }
 
-function sequence(...responses: readonly TransportResponse[]): HttpTransport {
-	let index = 0;
-	return async () => {
-		const next = responses[Math.min(index, responses.length - 1)];
-		index += 1;
-		if (next === undefined) throw new Error("the fake ran out of responses");
-		return next;
-	};
+function pact(
+	before: Answers,
+	afterWrites: Readonly<Record<string, Answers>> = {},
+): HttpTransport {
+	return world(before, afterWrites).transport;
 }
 
-function json(status: number, payload: JsonValue): TransportResponse {
-	return {
-		status,
-		headers: { "content-type": "application/json" },
+function answeredWith(
+	transport: HttpTransport,
+	change: (recorded: TransportResponse) => TransportResponse,
+): HttpTransport {
+	return async (sent) => change(await transport(sent));
+}
+
+function withBody(transport: HttpTransport, payload: JsonValue): HttpTransport {
+	return answeredWith(transport, (recorded) => ({
+		...recorded,
 		body: JSON.stringify(payload),
-	};
+	}));
 }
 
-function raw(status: number, body: string): TransportResponse {
-	return { status, headers: {}, body };
+function withRaw(
+	transport: HttpTransport,
+	status: number,
+	body: string,
+): HttpTransport {
+	return answeredWith(transport, () => ({ status, headers: {}, body }));
+}
+
+const TOPIC_PATH = `/v1/projects/${PROJECT_ID}/topics/thing`;
+const READ_TOPIC = `GET ${TOPIC_PATH}`;
+
+function topicIs(description: string): HttpTransport {
+	return pact({ [READ_TOPIC]: description });
+}
+
+function servedAfterThePut(
+	racing: HttpTransport,
+	raced: HttpTransport,
+): HttpTransport {
+	let serving = racing;
+	return async (sent) => {
+		const answering = serving;
+		if (sent.method === "PUT") serving = raced;
+		return answering(sent);
+	};
 }
 
 async function codeOf(run: ResolverProbe): Promise<string> {
@@ -168,7 +210,7 @@ function readTopic(
 describe("redaction", () => {
 	it("scrubs anything token-shaped", () => {
 		expect(redactGcpText(`bearer ${TOKEN} rejected`)).not.toContain(
-			"FakeGoogleAccessToken0123456789",
+			"fakeaccesstokenvalue0123456789",
 		);
 	});
 
@@ -219,7 +261,7 @@ describe("the project scope", () => {
 
 	it("puts the project in the resource name it publishes", async () => {
 		// The resource name is what a binding and an IAM policy both key on.
-		const outcome = await readTopic(always(json(200, { name: "x" })));
+		const outcome = await readTopic(topicIs("topic thing exists"));
 		expect(outcome?.outputs.resourceName).toBe(
 			`projects/${PROJECT_ID}/topics/thing`,
 		);
@@ -261,7 +303,11 @@ describe("the credential boundary", () => {
 	it("refuses an empty credentialRef", async () => {
 		expect(
 			await codeOf(() =>
-				readTopic(always(raw(404, "")), {}, { credentialRef: "   " }),
+				readTopic(
+					topicIs("topic thing is absent"),
+					{},
+					{ credentialRef: "   " },
+				),
 			),
 		).toBe("RESOLVER_CREDENTIAL_MISSING");
 	});
@@ -272,7 +318,11 @@ describe("the credential boundary", () => {
 		// which is what makes the leak invisible without this check.
 		expect(
 			await codeOf(() =>
-				readTopic(always(raw(404, "")), {}, { credentialRef: TOKEN }),
+				readTopic(
+					topicIs("topic thing is absent"),
+					{},
+					{ credentialRef: TOKEN },
+				),
 			),
 		).toBe("RESOLVER_CREDENTIAL_NOT_A_REF");
 	});
@@ -280,7 +330,11 @@ describe("the credential boundary", () => {
 	it("refuses a ref that is not a locator", async () => {
 		expect(
 			await codeOf(() =>
-				readTopic(always(raw(404, "")), {}, { credentialRef: "my token" }),
+				readTopic(
+					topicIs("topic thing is absent"),
+					{},
+					{ credentialRef: "my token" },
+				),
 			),
 		).toBe("RESOLVER_CREDENTIAL_NOT_A_REF");
 	});
@@ -289,20 +343,20 @@ describe("the credential boundary", () => {
 		expect(
 			await messageOf(() =>
 				readTopic(
-					always(raw(404, "")),
+					topicIs("topic thing is absent"),
 					{},
 					{
 						credentialRef: `oops ${TOKEN}`,
 					},
 				),
 			),
-		).not.toContain("FakeGoogleAccessToken0123456789");
+		).not.toContain("fakeaccesstokenvalue0123456789");
 	});
 
 	it("refuses when the host's resolver throws", async () => {
 		expect(
 			await codeOf(() =>
-				readTopic(always(raw(404, "")), {
+				readTopic(topicIs("topic thing is absent"), {
 					resolveCredential: async () => {
 						throw new Error("vault is sealed");
 					},
@@ -314,7 +368,7 @@ describe("the credential boundary", () => {
 	it("quotes the host's reason so the operator can fix it", async () => {
 		expect(
 			await messageOf(() =>
-				readTopic(always(raw(404, "")), {
+				readTopic(topicIs("topic thing is absent"), {
 					resolveCredential: async () => {
 						throw new Error("vault is sealed");
 					},
@@ -326,7 +380,7 @@ describe("the credential boundary", () => {
 	it("survives a host that throws a non-Error", async () => {
 		expect(
 			await codeOf(() =>
-				readTopic(always(raw(404, "")), {
+				readTopic(topicIs("topic thing is absent"), {
 					resolveCredential: async () => {
 						throw "sealed";
 					},
@@ -341,7 +395,7 @@ describe("the credential boundary", () => {
 		// is a reference nobody registered.
 		expect(
 			await codeOf(() =>
-				readTopic(always(raw(404, "")), {
+				readTopic(topicIs("topic thing is absent"), {
 					resolveCredential: async () => "   ",
 				}),
 			),
@@ -357,7 +411,7 @@ describe("routing", () => {
 			await codeOf(() =>
 				resolverFor(GCP_PUBSUB_TOPIC_PRODUCT_ID).read(
 					request({ productId: GCP_CLOUD_STORAGE_PRODUCT_ID }),
-					always(raw(404, "")),
+					topicIs("topic thing is absent"),
 				),
 			),
 		).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
@@ -368,7 +422,7 @@ describe("routing", () => {
 			await messageOf(() =>
 				resolverFor(GCP_PUBSUB_TOPIC_PRODUCT_ID).read(
 					request({ productId: GCP_CLOUD_STORAGE_PRODUCT_ID }),
-					always(raw(404, "")),
+					topicIs("topic thing is absent"),
 				),
 			),
 		).toContain("route the request through the registry");
@@ -383,33 +437,43 @@ describe("reading the body", () => {
 	it("treats an empty success body as an empty record", async () => {
 		// Google answers some calls with no content; treating that as unparseable
 		// would turn a success into a failure.
-		const outcome = await readTopic(always(raw(200, "")));
+		const outcome = await readTopic(
+			withRaw(topicIs("topic thing exists"), 200, ""),
+		);
 		expect(outcome).toBeDefined();
 	});
 
 	it("refuses a success body that is not JSON", async () => {
 		// An HTML error page from a proxy is the usual source. The effect of the
 		// call is unknown, and unknown is refused rather than assumed either way.
-		expect(await codeOf(() => readTopic(always(raw(200, "<html>oops"))))).toBe(
-			"RESOLVER_OUTPUT_UNPARSEABLE",
-		);
+		expect(
+			await codeOf(() =>
+				readTopic(withRaw(topicIs("topic thing exists"), 200, "<html>oops")),
+			),
+		).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
 	});
 
 	it("says the outcome is unknown rather than guessing", async () => {
 		expect(
-			await messageOf(() => readTopic(always(raw(200, "<html>oops")))),
+			await messageOf(() =>
+				readTopic(withRaw(topicIs("topic thing exists"), 200, "<html>oops")),
+			),
 		).toContain("refused rather than assumed");
 	});
 
 	it("refuses JSON that is not an object", async () => {
-		expect(await codeOf(() => readTopic(always(raw(200, "[1,2,3]"))))).toBe(
-			"RESOLVER_OUTPUT_UNPARSEABLE",
-		);
+		expect(
+			await codeOf(() =>
+				readTopic(withRaw(topicIs("topic thing exists"), 200, "[1,2,3]")),
+			),
+		).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
 	});
 
 	it("says the resource cannot be identified", async () => {
 		expect(
-			await messageOf(() => readTopic(always(raw(200, "[1,2,3]")))),
+			await messageOf(() =>
+				readTopic(withRaw(topicIs("topic thing exists"), 200, "[1,2,3]")),
+			),
 		).toContain("cannot be identified");
 	});
 });
@@ -418,19 +482,11 @@ describe("provider refusals", () => {
 	it("quotes Google's status and message", async () => {
 		expect(
 			await messageOf(() =>
-				readTopic(
-					always(
-						json(403, {
-							error: {
-								code: 403,
-								status: "PERMISSION_DENIED",
-								message: "caller lacks pubsub.topics.get",
-							},
-						}),
-					),
-				),
+				readTopic(topicIs("the caller may not read topic thing")),
 			),
-		).toContain("PERMISSION_DENIED: caller lacks pubsub.topics.get");
+		).toContain(
+			"PERMISSION_DENIED: User not authorized to perform this action.",
+		);
 	});
 
 	it("redacts token-shaped text in Google's message", async () => {
@@ -439,40 +495,54 @@ describe("provider refusals", () => {
 		expect(
 			await messageOf(() =>
 				readTopic(
-					always(
-						json(401, { error: { message: `token ${TOKEN} is invalid` } }),
-					),
+					withBody(topicIs("the token reading topic thing is rejected"), {
+						error: { message: `token ${TOKEN} is invalid` },
+					}),
 				),
 			),
-		).not.toContain("FakeGoogleAccessToken0123456789");
+		).not.toContain("fakeaccesstokenvalue0123456789");
 	});
 
 	it("says so plainly when Google sent no detail", async () => {
-		expect(await messageOf(() => readTopic(always(json(500, {}))))).toContain(
-			"no error detail was returned",
-		);
+		expect(
+			await messageOf(() =>
+				readTopic(
+					withBody(topicIs("reading topic thing fails inside Google"), {}),
+				),
+			),
+		).toContain("no error detail was returned");
 	});
 
 	it("falls back to a redacted snippet when the error body is not JSON", async () => {
 		// A proxy's plain-text page still tells the operator something;
 		// discarding it would leave them with only a status code.
 		expect(
-			await messageOf(() => readTopic(always(raw(502, "upstream reset")))),
+			await messageOf(() =>
+				readTopic(
+					withRaw(
+						topicIs("reading topic thing fails inside Google"),
+						502,
+						"upstream reset",
+					),
+				),
+			),
 		).toContain("upstream reset");
 	});
 
 	it("still names the status when the error body is empty", async () => {
-		expect(await messageOf(() => readTopic(always(raw(503, ""))))).toContain(
-			"status 503",
-		);
+		expect(
+			await messageOf(() =>
+				readTopic(withRaw(topicIs("topic thing is unavailable"), 503, "")),
+			),
+		).toContain("status 503");
 	});
 
 	it("carries the typed code, not just a message", async () => {
 		// The lane branches on the code; a stringly-typed failure would collapse
 		// "provider said no" into "something went wrong".
-		expect(await codeOf(() => readTopic(always(raw(503, ""))))).toBe(
-			"RESOLVER_PROVIDER_REJECTED",
-		);
+		expect(
+			await codeOf(() => readTopic(topicIs("topic thing is unavailable"))),
+		).toBe("RESOLVER_PROVIDER_REJECTED");
 	});
 });
 
@@ -480,13 +550,13 @@ describe("adopt versus noop", () => {
 	it("adopts a topic the request did not know about", async () => {
 		// Adopting something unmanaged is a fact an operator should see in the
 		// audit record, not something folded into "nothing happened".
-		const outcome = await readTopic(always(json(200, { name: "x" })));
+		const outcome = await readTopic(topicIs("topic thing exists"));
 		expect(outcome?.action).toBe("adopt");
 	});
 
 	it("reports noop when the caller already named the physical id", async () => {
 		const outcome = await readTopic(
-			always(json(200, { name: "x" })),
+			topicIs("topic thing exists"),
 			{},
 			{ physicalId: `projects/${PROJECT_ID}/topics/thing` },
 		);
@@ -494,14 +564,17 @@ describe("adopt versus noop", () => {
 	});
 
 	it("reports a missing topic as absent", async () => {
-		expect(await readTopic(always(raw(404, "")))).toBeUndefined();
+		expect(await readTopic(topicIs("topic thing is absent"))).toBeUndefined();
 	});
 });
 
 describe("Cloud Run", () => {
 	const location = "us-central1";
-	const IMAGE = "us-docker.pkg.dev/p/r/app:sha256-abc";
-	const operationName = `projects/${PROJECT_ID}/locations/${location}/operations/op-1`;
+	const IMAGE = "us-docker.pkg.dev/hobo-demo/app/thing:v2";
+	const SERVICE_PATH = `/v2/projects/${PROJECT_ID}/locations/${location}/services/thing`;
+	const READ_SERVICE = `GET ${SERVICE_PATH}`;
+	const CREATE_SERVICE = `POST /v2/projects/${PROJECT_ID}/locations/${location}/services?serviceId=thing`;
+	const PATCH_SERVICE = `PATCH ${SERVICE_PATH}?updateMask=template,ingress,annotations`;
 
 	function runRequest(desired: Rec) {
 		return parseResolveRequest({
@@ -525,14 +598,18 @@ describe("Cloud Run", () => {
 	it("refuses a create with no image", async () => {
 		// Cloud Run has nothing to run without one, and guessing an image means
 		// deploying code nobody chose.
-		expect(await codeOf(() => reconcileRun({}, always(raw(404, ""))))).toBe(
-			"RESOLVER_PRODUCT_UNSUPPORTED",
-		);
+		expect(
+			await codeOf(() =>
+				reconcileRun({}, pact({ [READ_SERVICE]: "service thing is absent" })),
+			),
+		).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
 	});
 
 	it("says the image is never guessed", async () => {
 		expect(
-			await messageOf(() => reconcileRun({}, always(raw(404, "")))),
+			await messageOf(() =>
+				reconcileRun({}, pact({ [READ_SERVICE]: "service thing is absent" })),
+			),
 		).toContain("never guessed here");
 	});
 
@@ -541,7 +618,10 @@ describe("Cloud Run", () => {
 		// next lane step would route traffic at nothing.
 		const outcome = await reconcileRun(
 			{ image: IMAGE },
-			sequence(raw(404, ""), json(200, { name: operationName, done: false })),
+			pact({
+				[READ_SERVICE]: "service thing is absent",
+				[CREATE_SERVICE]: "create service thing on v2, still running",
+			}),
 		);
 		expect(outcome.outputs.operationConfirmed).toBe(false);
 		expect(outcome.diagnostics.join(" ")).toContain("NOT confirmed ready");
@@ -550,16 +630,12 @@ describe("Cloud Run", () => {
 	it("confirms a create whose operation reports done", async () => {
 		const outcome = await reconcileRun(
 			{ image: IMAGE },
-			sequence(
-				raw(404, ""),
-				json(200, { name: operationName, done: true }),
-				json(200, {
-					name: `projects/${PROJECT_ID}/locations/${location}/services/thing`,
-					uri: "https://thing-x.run.app",
-					generation: "1",
-					observedGeneration: "1",
-					terminalCondition: { state: "CONDITION_SUCCEEDED" },
-				}),
+			pact(
+				{
+					[READ_SERVICE]: "service thing is absent",
+					[CREATE_SERVICE]: "create service thing on v2, done at once",
+				},
+				{ [CREATE_SERVICE]: { [READ_SERVICE]: "service thing runs v2" } },
 			),
 		);
 		expect(outcome.outputs.operationConfirmed).toBe(true);
@@ -568,11 +644,10 @@ describe("Cloud Run", () => {
 	it("does not invent outputs when the post-create read finds nothing", async () => {
 		const outcome = await reconcileRun(
 			{ image: IMAGE },
-			sequence(
-				raw(404, ""),
-				json(200, { name: operationName, done: true }),
-				raw(404, ""),
-			),
+			pact({
+				[READ_SERVICE]: "service thing is absent",
+				[CREATE_SERVICE]: "create service thing on v2, done at once",
+			}),
 		);
 		expect(outcome.diagnostics.join(" ")).toContain(
 			"rather than with invented ones",
@@ -583,12 +658,7 @@ describe("Cloud Run", () => {
 		// A PATCH that changes nothing still creates a new Cloud Run revision.
 		const outcome = await reconcileRun(
 			{ image: IMAGE },
-			always(
-				json(200, {
-					name: `projects/${PROJECT_ID}/locations/${location}/services/thing`,
-					template: { containers: [{ image: IMAGE }] },
-				}),
-			),
+			pact({ [READ_SERVICE]: "service thing runs v2" }),
 		);
 		expect(outcome.action).toBe("adopt");
 	});
@@ -596,16 +666,12 @@ describe("Cloud Run", () => {
 	it("patches an image that drifted, and says so", async () => {
 		const outcome = await reconcileRun(
 			{ image: IMAGE },
-			sequence(
-				json(200, {
-					name: `projects/${PROJECT_ID}/locations/${location}/services/thing`,
-					template: { containers: [{ image: "old:1" }] },
-				}),
-				json(200, { name: operationName, done: true }),
-				json(200, {
-					name: `projects/${PROJECT_ID}/locations/${location}/services/thing`,
-					template: { containers: [{ image: IMAGE }] },
-				}),
+			pact(
+				{
+					[READ_SERVICE]: "service thing runs v1",
+					[PATCH_SERVICE]: "move service thing to v2",
+				},
+				{ [PATCH_SERVICE]: { [READ_SERVICE]: "service thing runs v2" } },
 			),
 		);
 		expect(outcome.action).toBe("update");
@@ -618,18 +684,16 @@ describe("Cloud Run", () => {
 		// container and take the service down.
 		const outcome = await reconcileRun(
 			{ ingress: "internal" },
-			sequence(
-				json(200, {
-					name: `projects/${PROJECT_ID}/locations/${location}/services/thing`,
-					ingress: "all",
-					template: { containers: [{ image: IMAGE }] },
-				}),
-				json(200, { name: operationName, done: true }),
-				json(200, {
-					name: `projects/${PROJECT_ID}/locations/${location}/services/thing`,
-					ingress: "INGRESS_TRAFFIC_INTERNAL_ONLY",
-					template: { containers: [{ image: IMAGE }] },
-				}),
+			pact(
+				{
+					[READ_SERVICE]: "service thing runs v2",
+					[PATCH_SERVICE]: "restrict service thing to internal traffic",
+				},
+				{
+					[PATCH_SERVICE]: {
+						[READ_SERVICE]: "service thing serves internal traffic only",
+					},
+				},
 			),
 		);
 		expect(outcome.action).toBe("update");
@@ -642,12 +706,10 @@ describe("Cloud Run", () => {
 			await codeOf(() =>
 				reconcileRun(
 					{ ingress: "internal" },
-					always(
-						json(200, {
-							name: `projects/${PROJECT_ID}/locations/${location}/services/thing`,
-							ingress: "all",
-						}),
-					),
+					withBody(pact({ [READ_SERVICE]: "service thing runs v2" }), {
+						name: `projects/${PROJECT_ID}/locations/${location}/services/thing`,
+						ingress: "INGRESS_TRAFFIC_ALL",
+					}),
 				),
 			),
 		).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
@@ -655,14 +717,11 @@ describe("Cloud Run", () => {
 
 	it("says an update is not confirmed while its operation is running", async () => {
 		const outcome = await reconcileRun(
-			{ image: "new:2" },
-			sequence(
-				json(200, {
-					name: `projects/${PROJECT_ID}/locations/${location}/services/thing`,
-					template: { containers: [{ image: IMAGE }] },
-				}),
-				json(200, { name: operationName, done: false }),
-			),
+			{ image: "us-docker.pkg.dev/hobo-demo/app/thing:v3" },
+			pact({
+				[READ_SERVICE]: "service thing runs v2",
+				[PATCH_SERVICE]: "move service thing to v3, still running",
+			}),
 		);
 		expect(outcome.outputs.operationConfirmed).toBe(false);
 	});
@@ -701,7 +760,30 @@ describe("Memorystore, where the operation machinery shows", () => {
 		);
 	}
 
-	const operationName = `projects/${PROJECT_ID}/locations/${location}/operations/op-1`;
+	const operationName = `projects/${PROJECT_ID}/locations/${location}/operations/op-redis-thing`;
+	const READ_INSTANCE = `GET /v1/projects/${PROJECT_ID}/locations/${location}/instances/thing`;
+	const CREATE_INSTANCE = `POST /v1/projects/${PROJECT_ID}/locations/${location}/instances?instanceId=thing`;
+	const ABSENT = { [READ_INSTANCE]: "instance thing is absent" };
+	const STILL_RUNNING = {
+		...ABSENT,
+		[CREATE_INSTANCE]: "create basic instance thing, still running",
+	};
+	const DONE_AT_ONCE = {
+		...ABSENT,
+		[CREATE_INSTANCE]: "create basic instance thing, done at once",
+	};
+	const FAILS_ON_QUOTA = {
+		...ABSENT,
+		[CREATE_INSTANCE]: "create instance thing fails on quota",
+	};
+
+	function failedOperation(error: JsonValue): HttpTransport {
+		return withBody(pact(FAILS_ON_QUOTA), {
+			name: operationName,
+			done: true,
+			error,
+		});
+	}
 
 	it("refuses a request with no location", async () => {
 		// Google's regions span jurisdictions, so a default here is a residency
@@ -718,7 +800,7 @@ describe("Memorystore, where the operation machinery shows", () => {
 						desired: {},
 						credentialRef: CREDENTIAL_REF,
 					}),
-					always(raw(404, "")),
+					pact(ABSENT),
 				),
 			),
 		).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
@@ -729,7 +811,7 @@ describe("Memorystore, where the operation machinery shows", () => {
 		// guarantee: Basic is one node with no failover.
 		expect(
 			await codeOf(() =>
-				reconcileRedis({ tier: "premium", memoryGb: 1 }, always(raw(404, ""))),
+				reconcileRedis({ tier: "premium", memoryGb: 1 }, pact(ABSENT)),
 			),
 		).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
 	});
@@ -737,7 +819,7 @@ describe("Memorystore, where the operation machinery shows", () => {
 	it("names the tiers it accepts", async () => {
 		expect(
 			await messageOf(() =>
-				reconcileRedis({ tier: "premium", memoryGb: 1 }, always(raw(404, ""))),
+				reconcileRedis({ tier: "premium", memoryGb: 1 }, pact(ABSENT)),
 			),
 		).toContain("basic, standard-ha");
 	});
@@ -747,10 +829,7 @@ describe("Memorystore, where the operation machinery shows", () => {
 		// enum itself would guess wrong the first time Google changed the shape.
 		expect(
 			await codeOf(() =>
-				reconcileRedis(
-					{ engineVersion: "7", memoryGb: 1 },
-					always(raw(404, "")),
-				),
+				reconcileRedis({ engineVersion: "7", memoryGb: 1 }, pact(ABSENT)),
 			),
 		).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
 	});
@@ -763,7 +842,7 @@ describe("Memorystore, where the operation machinery shows", () => {
 		// A guessed size is a guessed bill *and* a guessed capacity ceiling, and
 		// the smallest legal value differs by tier, so there is no harmless
 		// default to fall back to.
-		expect(await codeOf(() => reconcileRedis(size, always(raw(404, ""))))).toBe(
+		expect(await codeOf(() => reconcileRedis(size, pact(ABSENT)))).toBe(
 			"RESOLVER_PRODUCT_UNSUPPORTED",
 		);
 	});
@@ -773,11 +852,7 @@ describe("Memorystore, where the operation machinery shows", () => {
 		// next lane step hand a workload a connection string to nothing.
 		const outcome = await reconcileRedis(
 			{ memoryGb: 1, tier: "basic" },
-			sequence(
-				raw(404, ""),
-				json(200, { name: operationName, done: false }),
-				json(200, { name: operationName, done: false }),
-			),
+			pact(STILL_RUNNING),
 		);
 		expect(outcome.outputs.operationConfirmed).toBe(false);
 		expect(outcome.diagnostics.join(" ")).toContain("NOT confirmed ready");
@@ -786,7 +861,7 @@ describe("Memorystore, where the operation machinery shows", () => {
 	it("says how to converge an unconfirmed create", async () => {
 		const outcome = await reconcileRedis(
 			{ memoryGb: 1, tier: "basic" },
-			sequence(raw(404, ""), json(200, { name: operationName, done: false })),
+			pact(STILL_RUNNING),
 		);
 		expect(outcome.diagnostics.join(" ")).toContain(
 			"raise the operationPoll budget",
@@ -796,11 +871,9 @@ describe("Memorystore, where the operation machinery shows", () => {
 	it("confirms a create whose operation reports done", async () => {
 		const outcome = await reconcileRedis(
 			{ memoryGb: 1, tier: "basic" },
-			sequence(
-				raw(404, ""),
-				json(200, { name: operationName, done: true }),
-				json(200, { name: "thing", host: "10.0.0.5", port: 6379 }),
-			),
+			pact(DONE_AT_ONCE, {
+				[CREATE_INSTANCE]: { [READ_INSTANCE]: "instance thing is ready" },
+			}),
 		);
 		expect(outcome.outputs.operationConfirmed).toBe(true);
 		expect(outcome.outputs.host).toBe("10.0.0.5");
@@ -811,11 +884,7 @@ describe("Memorystore, where the operation machinery shows", () => {
 		// invented outputs would be worse than reporting none.
 		const outcome = await reconcileRedis(
 			{ memoryGb: 1, tier: "basic" },
-			sequence(
-				raw(404, ""),
-				json(200, { name: operationName, done: true }),
-				raw(404, ""),
-			),
+			pact(DONE_AT_ONCE),
 		);
 		expect(outcome.outputs).not.toHaveProperty("host");
 		expect(outcome.diagnostics.join(" ")).toContain(
@@ -829,10 +898,12 @@ describe("Memorystore, where the operation machinery shows", () => {
 		// failover that nobody chose.
 		const outcome = await reconcileRedis(
 			{ memoryGb: 1 },
-			sequence(
-				raw(404, ""),
-				json(200, { name: operationName, done: true }),
-				json(200, { name: "thing" }),
+			pact(
+				{
+					...ABSENT,
+					[CREATE_INSTANCE]: "create instance thing with Google's default tier",
+				},
+				{ [CREATE_INSTANCE]: { [READ_INSTANCE]: "instance thing is ready" } },
 			),
 		);
 		expect(outcome.diagnostics.join(" ")).toContain(
@@ -847,10 +918,7 @@ describe("Memorystore, where the operation machinery shows", () => {
 			await codeOf(() =>
 				reconcileRedis(
 					{ memoryGb: 1 },
-					sequence(
-						raw(404, ""),
-						json(200, { name: "not-a-path", done: false }),
-					),
+					withBody(pact(FAILS_ON_QUOTA), { name: "not-a-path", done: false }),
 				),
 			),
 		).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
@@ -859,38 +927,16 @@ describe("Memorystore, where the operation machinery shows", () => {
 	it("refuses an operation that finished with an error", async () => {
 		// A failed operation is a failed create, not a create to report.
 		expect(
-			await codeOf(() =>
-				reconcileRedis(
-					{ memoryGb: 1 },
-					sequence(
-						raw(404, ""),
-						json(200, {
-							name: operationName,
-							done: true,
-							error: { message: "quota exceeded" },
-						}),
-					),
-				),
-			),
+			await codeOf(() => reconcileRedis({ memoryGb: 1 }, pact(FAILS_ON_QUOTA))),
 		).toBe("RESOLVER_PROVIDER_REJECTED");
 	});
 
 	it("quotes the operation's error", async () => {
 		expect(
 			await messageOf(() =>
-				reconcileRedis(
-					{ memoryGb: 1 },
-					sequence(
-						raw(404, ""),
-						json(200, {
-							name: operationName,
-							done: true,
-							error: { message: "quota exceeded" },
-						}),
-					),
-				),
+				reconcileRedis({ memoryGb: 1 }, pact(FAILS_ON_QUOTA)),
 			),
-		).toContain("quota exceeded");
+		).toContain("Quota exceeded for quota metric");
 	});
 
 	it("reads Cloud SQL's errors array as well as the LRO message", async () => {
@@ -900,14 +946,7 @@ describe("Memorystore, where the operation machinery shows", () => {
 			await messageOf(() =>
 				reconcileRedis(
 					{ memoryGb: 1 },
-					sequence(
-						raw(404, ""),
-						json(200, {
-							name: operationName,
-							done: true,
-							error: { errors: [{ message: "bad network" }] },
-						}),
-					),
+					failedOperation({ errors: [{ message: "bad network" }] }),
 				),
 			),
 		).toContain("bad network");
@@ -917,17 +956,7 @@ describe("Memorystore, where the operation machinery shows", () => {
 		// Silence would read as success.
 		expect(
 			await messageOf(() =>
-				reconcileRedis(
-					{ memoryGb: 1 },
-					sequence(
-						raw(404, ""),
-						json(200, {
-							name: operationName,
-							done: true,
-							error: { code: 8 },
-						}),
-					),
-				),
+				reconcileRedis({ memoryGb: 1 }, failedOperation({ code: 8 })),
 			),
 		).toContain("failed with code 8");
 	});
@@ -935,13 +964,7 @@ describe("Memorystore, where the operation machinery shows", () => {
 	it("reports a bare failure when there is neither message nor code", async () => {
 		expect(
 			await messageOf(() =>
-				reconcileRedis(
-					{ memoryGb: 1 },
-					sequence(
-						raw(404, ""),
-						json(200, { name: operationName, done: true, error: {} }),
-					),
-				),
+				reconcileRedis({ memoryGb: 1 }, failedOperation({})),
 			),
 		).toContain("failed without a message");
 	});
@@ -949,18 +972,13 @@ describe("Memorystore, where the operation machinery shows", () => {
 	it("does not poll at all when the budget is zero", async () => {
 		// A caller that wants to fire and check later is making a legitimate
 		// choice; spending a poll anyway would ignore what they asked for.
-		let calls = 0;
+		const created = world(STILL_RUNNING);
 		const outcome = await reconcileRedis(
 			{ memoryGb: 1, tier: "basic" },
-			async () => {
-				calls += 1;
-				return calls === 1
-					? raw(404, "")
-					: json(200, { name: operationName, done: false });
-			},
+			created.transport,
 			{ operationPoll: { attempts: 0 } },
 		);
-		expect(calls).toBe(2);
+		expect(created.calls).toHaveLength(2);
 		expect(outcome.outputs.operationConfirmed).toBe(false);
 	});
 
@@ -968,18 +986,14 @@ describe("Memorystore, where the operation machinery shows", () => {
 		// The pause is injected rather than taken from a timer so a test can
 		// observe it without spending the wall-clock time.
 		const waited: number[] = [];
-		await reconcileRedis(
-			{ memoryGb: 1, tier: "basic" },
-			sequence(raw(404, ""), json(200, { name: operationName, done: false })),
-			{
-				operationPoll: {
-					attempts: 2,
-					beforeAttempt: async (attempt) => {
-						waited.push(attempt);
-					},
+		await reconcileRedis({ memoryGb: 1, tier: "basic" }, pact(STILL_RUNNING), {
+			operationPoll: {
+				attempts: 2,
+				beforeAttempt: async (attempt) => {
+					waited.push(attempt);
 				},
 			},
-		);
+		});
 		expect(waited).toEqual([1, 2]);
 	});
 
@@ -988,7 +1002,7 @@ describe("Memorystore, where the operation machinery shows", () => {
 		// replacing the instance and dropping everything in it.
 		const outcome = await readRedis(
 			{ tier: "standard-ha" },
-			always(json(200, { name: "thing", tier: "BASIC" })),
+			pact({ [READ_INSTANCE]: "instance thing is ready" }),
 		);
 		expect(outcome?.diagnostics.join(" ")).toContain("destroying the cache");
 	});
@@ -996,7 +1010,7 @@ describe("Memorystore, where the operation machinery shows", () => {
 	it("reports location drift", async () => {
 		const outcome = await readRedis(
 			{},
-			always(json(200, { name: "thing", locationId: "europe-west1-b" })),
+			pact({ [READ_INSTANCE]: "instance thing runs in europe-west1-b" }),
 		);
 		expect(outcome?.diagnostics.join(" ")).toContain("cannot move");
 	});
@@ -1006,7 +1020,7 @@ describe("Memorystore, where the operation machinery shows", () => {
 		// be noise on every reconcile of a zonal instance.
 		const outcome = await readRedis(
 			{},
-			always(json(200, { name: "thing", locationId: "us-central1-a" })),
+			pact({ [READ_INSTANCE]: "instance thing is ready" }),
 		);
 		expect(outcome?.diagnostics).toEqual([]);
 	});
@@ -1014,7 +1028,12 @@ describe("Memorystore, where the operation machinery shows", () => {
 	it("omits instance fields Google did not send", async () => {
 		// Publishing `host: undefined` would make a binding believe it has an
 		// address to connect to.
-		const outcome = await readRedis({}, always(json(200, { name: "thing" })));
+		const outcome = await readRedis(
+			{},
+			withBody(pact({ [READ_INSTANCE]: "instance thing is ready" }), {
+				name: `projects/${PROJECT_ID}/locations/${location}/instances/thing`,
+			}),
+		);
 		expect(outcome?.outputs).toEqual({
 			instanceId: "thing",
 			resourceName: `projects/${PROJECT_ID}/locations/${location}/instances/thing`,
@@ -1035,6 +1054,15 @@ describe("Cloud Storage bucket settings", () => {
 		});
 	}
 
+	const READ_BUCKET = "GET /storage/v1/b/thing";
+	const PATCH_BUCKET = "PATCH /storage/v1/b/thing";
+	const BARE = { [READ_BUCKET]: "bucket thing has no optional settings" };
+	const NEARLINE = { [READ_BUCKET]: "bucket thing is nearline in US" };
+
+	function patched(before: Answers, patch: string): HttpTransport {
+		return pact({ ...before, [PATCH_BUCKET]: patch });
+	}
+
 	function reconcileBucket(desired: Rec, transport: HttpTransport) {
 		return resolverFor(GCP_CLOUD_STORAGE_PRODUCT_ID).reconcile(
 			bucketRequest(desired),
@@ -1052,7 +1080,7 @@ describe("Cloud Storage bucket settings", () => {
 	it("creates a bucket that is not there", async () => {
 		const outcome = await reconcileBucket(
 			{ location: "US" },
-			sequence(raw(404, ""), json(200, { name: "thing", location: "US" })),
+			pact({ [READ_BUCKET]: "bucket thing is absent" }),
 		);
 		expect(outcome.action).toBe("create");
 	});
@@ -1063,7 +1091,7 @@ describe("Cloud Storage bucket settings", () => {
 		// send a PATCH on every single reconcile forever.
 		const outcome = await reconcileBucket(
 			{ storageClass: "nearline" },
-			always(json(200, { name: "thing", storageClass: "NEARLINE" })),
+			pact(NEARLINE),
 		);
 		expect(outcome.action).toBe("adopt");
 	});
@@ -1071,10 +1099,7 @@ describe("Cloud Storage bucket settings", () => {
 	it("patches a storage class that really differs", async () => {
 		const outcome = await reconcileBucket(
 			{ storageClass: "coldline" },
-			sequence(
-				json(200, { name: "thing", storageClass: "NEARLINE" }),
-				json(200, { name: "thing", storageClass: "COLDLINE" }),
-			),
+			patched(NEARLINE, "move bucket thing to coldline"),
 		);
 		expect(outcome.action).toBe("update");
 		expect(outcome.diagnostics.join(" ")).toContain("storageClass");
@@ -1083,20 +1108,14 @@ describe("Cloud Storage bucket settings", () => {
 	it("treats an unset versioning block as disabled", async () => {
 		// A bucket that has never had versioning configured is not versioned, so
 		// asking for `false` must not send a PATCH that changes nothing.
-		const outcome = await reconcileBucket(
-			{ versioning: false },
-			always(json(200, { name: "thing" })),
-		);
+		const outcome = await reconcileBucket({ versioning: false }, pact(BARE));
 		expect(outcome.action).toBe("adopt");
 	});
 
 	it("enables versioning on a bucket that has none", async () => {
 		const outcome = await reconcileBucket(
 			{ versioning: true },
-			sequence(
-				json(200, { name: "thing" }),
-				json(200, { name: "thing", versioning: { enabled: true } }),
-			),
+			patched(BARE, "version bucket thing"),
 		);
 		expect(outcome.action).toBe("update");
 	});
@@ -1104,7 +1123,7 @@ describe("Cloud Storage bucket settings", () => {
 	it("treats an unset uniform access block as disabled", async () => {
 		const outcome = await reconcileBucket(
 			{ uniformBucketLevelAccess: false },
-			always(json(200, { name: "thing" })),
+			pact(BARE),
 		);
 		expect(outcome.action).toBe("adopt");
 	});
@@ -1114,13 +1133,7 @@ describe("Cloud Storage bucket settings", () => {
 		// that silently kept them would have two access models at once.
 		const outcome = await reconcileBucket(
 			{ uniformBucketLevelAccess: true },
-			sequence(
-				json(200, { name: "thing" }),
-				json(200, {
-					name: "thing",
-					iamConfiguration: { uniformBucketLevelAccess: { enabled: true } },
-				}),
-			),
+			patched(BARE, "enforce uniform access on bucket thing"),
 		);
 		expect(outcome.action).toBe("update");
 		expect(outcome.outputs.uniformBucketLevelAccess).toBe(true);
@@ -1129,7 +1142,7 @@ describe("Cloud Storage bucket settings", () => {
 	it("maps publicAccessBlocked true to enforced", async () => {
 		const outcome = await reconcileBucket(
 			{ publicAccessBlocked: true },
-			sequence(json(200, { name: "thing" }), json(200, { name: "thing" })),
+			patched(BARE, "prevent public access to bucket thing"),
 		);
 		expect(outcome.action).toBe("update");
 	});
@@ -1140,12 +1153,7 @@ describe("Cloud Storage bucket settings", () => {
 		// nobody asked to lock or unlock one an org policy protects.
 		const outcome = await reconcileBucket(
 			{ publicAccessBlocked: false },
-			always(
-				json(200, {
-					name: "thing",
-					iamConfiguration: { publicAccessPrevention: "inherited" },
-				}),
-			),
+			pact(NEARLINE),
 		);
 		expect(outcome.action).toBe("adopt");
 	});
@@ -1153,10 +1161,7 @@ describe("Cloud Storage bucket settings", () => {
 	it("sends no patch when nothing drifted", async () => {
 		// A PATCH that changes nothing still shows up in an audit log as a
 		// mutation and still costs a request against the quota.
-		const outcome = await reconcileBucket(
-			{},
-			always(json(200, { name: "thing" })),
-		);
+		const outcome = await reconcileBucket({}, pact(BARE));
 		expect(outcome.action).toBe("adopt");
 	});
 
@@ -1166,7 +1171,7 @@ describe("Cloud Storage bucket settings", () => {
 		// order, so two identical deploys read identically.
 		const outcome = await reconcileBucket(
 			{ versioning: true, storageClass: "COLDLINE" },
-			sequence(json(200, { name: "thing" }), json(200, { name: "thing" })),
+			patched(BARE, "move bucket thing to coldline and version it"),
 		);
 		expect(outcome.diagnostics[0]).toBe(
 			"applied bucket settings: storageClass, versioning",
@@ -1176,35 +1181,29 @@ describe("Cloud Storage bucket settings", () => {
 	it("reports location drift rather than replacing the bucket", async () => {
 		// A bucket's location is immutable, so "converging" it would mean
 		// destroying the data in it.
-		const outcome = await readBucket(
-			{ location: "EU" },
-			always(json(200, { name: "thing", location: "US" })),
-		);
+		const outcome = await readBucket({ location: "EU" }, pact(NEARLINE));
 		expect(outcome?.diagnostics.join(" ")).toContain("destroying the data");
 	});
 
 	it("compares locations case-insensitively", async () => {
 		// GCS reports `US`; a manifest saying `us` means the same place, and
 		// reporting drift for it would be noise on every reconcile.
-		const outcome = await readBucket(
-			{ location: "us" },
-			always(json(200, { name: "thing", location: "US" })),
-		);
+		const outcome = await readBucket({ location: "us" }, pact(NEARLINE));
 		expect(outcome?.diagnostics).toEqual([]);
 	});
 
 	it("accepts region as a synonym for location", async () => {
-		const outcome = await readBucket(
-			{ region: "US" },
-			always(json(200, { name: "thing", location: "US" })),
-		);
+		const outcome = await readBucket({ region: "US" }, pact(NEARLINE));
 		expect(outcome?.diagnostics).toEqual([]);
 	});
 
 	it("omits bucket fields the provider did not send", async () => {
 		// Publishing `location: undefined` would make a binding believe it knows
 		// where the data lives.
-		const outcome = await readBucket({}, always(json(200, { name: "thing" })));
+		const outcome = await readBucket(
+			{},
+			withBody(pact(BARE), { name: "thing" }),
+		);
 		expect(outcome?.outputs).toEqual({ bucketName: "thing" });
 	});
 
@@ -1212,7 +1211,7 @@ describe("Cloud Storage bucket settings", () => {
 		await expect(
 			resolverFor(GCP_CLOUD_STORAGE_PRODUCT_ID).delete(
 				bucketRequest({}),
-				always(raw(404, "")),
+				pact({ "DELETE /storage/v1/b/thing": "delete absent bucket thing" }),
 			),
 		).resolves.toBeUndefined();
 	});
@@ -1225,7 +1224,7 @@ describe("Cloud Storage bucket settings", () => {
 			await codeOf(() =>
 				resolverFor(GCP_CLOUD_STORAGE_PRODUCT_ID).delete(
 					bucketRequest({}),
-					always(json(409, { error: { message: "bucket not empty" } })),
+					pact({ "DELETE /storage/v1/b/thing": "bucket thing is not empty" }),
 				),
 			),
 		).toBe("RESOLVER_PROVIDER_REJECTED");
@@ -1243,7 +1242,10 @@ describe("Pub/Sub topic behaviour", () => {
 	it("creates a topic that is not there", async () => {
 		const outcome = await reconcileTopic(
 			{},
-			sequence(raw(404, ""), json(200, { name: "x" })),
+			pact({
+				[READ_TOPIC]: "topic thing is absent",
+				[`PUT ${TOPIC_PATH}`]: "create topic thing",
+			}),
 		);
 		expect(outcome.action).toBe("create");
 	});
@@ -1254,10 +1256,12 @@ describe("Pub/Sub topic behaviour", () => {
 		// rather than presented as an ordinary create.
 		const outcome = await reconcileTopic(
 			{},
-			sequence(
-				raw(404, ""),
-				json(409, { error: { status: "ALREADY_EXISTS" } }),
-				json(200, { name: "x" }),
+			servedAfterThePut(
+				pact({
+					[READ_TOPIC]: "topic thing is absent",
+					[`PUT ${TOPIC_PATH}`]: "topic thing was created by another writer",
+				}),
+				topicIs("topic thing exists"),
 			),
 		);
 		expect(outcome.action).toBe("adopt");
@@ -1272,11 +1276,10 @@ describe("Pub/Sub topic behaviour", () => {
 			await codeOf(() =>
 				reconcileTopic(
 					{},
-					sequence(
-						raw(404, ""),
-						json(409, { error: { status: "ALREADY_EXISTS" } }),
-						raw(404, ""),
-					),
+					pact({
+						[READ_TOPIC]: "topic thing is absent",
+						[`PUT ${TOPIC_PATH}`]: "topic thing was created by another writer",
+					}),
 				),
 			),
 		).toBe("RESOLVER_PROVIDER_REJECTED");
@@ -1285,10 +1288,10 @@ describe("Pub/Sub topic behaviour", () => {
 	it("updates the retention when it differs", async () => {
 		const outcome = await reconcileTopic(
 			{ messageRetentionSeconds: 600 },
-			sequence(
-				json(200, { name: "x", messageRetentionDuration: "300s" }),
-				json(200, { name: "x", messageRetentionDuration: "600s" }),
-			),
+			pact({
+				[READ_TOPIC]: "topic thing keeps messages for 300s",
+				[`PATCH ${TOPIC_PATH}`]: "keep topic thing's messages for 600s",
+			}),
 		);
 		expect(outcome.action).toBe("update");
 		expect(outcome.outputs.messageRetentionDuration).toBe("600s");
@@ -1299,7 +1302,7 @@ describe("Pub/Sub topic behaviour", () => {
 		// mutation and still costs a request against the quota.
 		const outcome = await reconcileTopic(
 			{ messageRetentionSeconds: 600 },
-			always(json(200, { name: "x", messageRetentionDuration: "600s" })),
+			topicIs("topic thing keeps messages for 600s"),
 		);
 		expect(outcome.action).toBe("adopt");
 	});
@@ -1307,7 +1310,7 @@ describe("Pub/Sub topic behaviour", () => {
 	it("leaves retention alone when the request does not name one", async () => {
 		const outcome = await reconcileTopic(
 			{},
-			always(json(200, { name: "x", messageRetentionDuration: "300s" })),
+			topicIs("topic thing keeps messages for 300s"),
 		);
 		expect(outcome.action).toBe("adopt");
 	});
@@ -1318,7 +1321,7 @@ describe("Pub/Sub topic behaviour", () => {
 		// believing their messages are ordered when nothing enforces it.
 		const outcome = await reconcileTopic(
 			{ messageOrdering: true },
-			always(json(200, { name: "x" })),
+			topicIs("topic thing exists"),
 		);
 		expect(outcome.diagnostics.join(" ")).toContain("not applied");
 	});
@@ -1328,7 +1331,7 @@ describe("Pub/Sub topic behaviour", () => {
 		// carry, and guessing one would attach the wrong contract to the topic.
 		const outcome = await reconcileTopic(
 			{ schemaId: "orders-v1" },
-			always(json(200, { name: "x" })),
+			topicIs("topic thing exists"),
 		);
 		expect(outcome.diagnostics.join(" ")).toContain(
 			"guessing one would attach the wrong contract",
@@ -1337,14 +1340,14 @@ describe("Pub/Sub topic behaviour", () => {
 
 	it("says nothing extra for a plain topic", async () => {
 		// A diagnostic on a healthy resource trains operators to ignore them.
-		const outcome = await reconcileTopic({}, always(json(200, { name: "x" })));
+		const outcome = await reconcileTopic({}, topicIs("topic thing exists"));
 		expect(outcome.diagnostics).toEqual([]);
 	});
 
 	it("omits the retention output when the topic has none", async () => {
 		// Publishing `messageRetentionDuration: undefined` would make a binding
 		// believe a retention was configured.
-		const outcome = await readTopic(always(json(200, { name: "x" })));
+		const outcome = await readTopic(topicIs("topic thing exists"));
 		expect(outcome?.outputs).not.toHaveProperty("messageRetentionDuration");
 	});
 
@@ -1352,7 +1355,7 @@ describe("Pub/Sub topic behaviour", () => {
 		await expect(
 			resolverFor(GCP_PUBSUB_TOPIC_PRODUCT_ID).delete(
 				request({ productId: GCP_PUBSUB_TOPIC_PRODUCT_ID }),
-				always(raw(200, "")),
+				pact({ [`DELETE ${TOPIC_PATH}`]: "delete topic thing" }),
 			),
 		).resolves.toBeUndefined();
 	});
@@ -1362,7 +1365,7 @@ describe("Pub/Sub topic behaviour", () => {
 		await expect(
 			resolverFor(GCP_PUBSUB_TOPIC_PRODUCT_ID).delete(
 				request({ productId: GCP_PUBSUB_TOPIC_PRODUCT_ID }),
-				always(raw(404, "")),
+				pact({ [`DELETE ${TOPIC_PATH}`]: "delete absent topic thing" }),
 			),
 		).resolves.toBeUndefined();
 	});
@@ -1374,7 +1377,9 @@ describe("Pub/Sub topic behaviour", () => {
 			await codeOf(() =>
 				resolverFor(GCP_PUBSUB_TOPIC_PRODUCT_ID).delete(
 					request({ productId: GCP_PUBSUB_TOPIC_PRODUCT_ID }),
-					always(json(403, { error: { status: "PERMISSION_DENIED" } })),
+					pact({
+						[`DELETE ${TOPIC_PATH}`]: "the caller may not delete topic thing",
+					}),
 				),
 			),
 		).toBe("RESOLVER_PROVIDER_REJECTED");

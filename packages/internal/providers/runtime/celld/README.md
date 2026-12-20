@@ -11,6 +11,9 @@ This is **not**:
 
 It **is** a Camp runtime adapter: overlay-required, operator port private, CAS bucket (`s3`/`gs`/`r2`), one fleet per trust boundary. Bindles still author `actor()`. Workers/Wrangler is a scored Camp escape.
 
+`parseCelldRuntimeConfig` reads required fields as own properties only, so a
+field such as `constructor` is never satisfied by an inherited member.
+
 ## Live lane
 
 Live baremetal / deploy / Worker-module tests require the pinned `celld`
@@ -44,6 +47,7 @@ variables and `NODE_EXTRA_CA_CERTS` are all in `turbo.json`
 
 `celld deploy` bundles with esbuild. `CELLD_ESBUILD` overrides the path;
 otherwise `test/helpers/toolchain.ts` resolves the native esbuild binary the
-workspace already installs. Neither lookup can turn a live test into a skip.
+workspace already installs, under the repository root that `repoRoot` from
+`@hobo/repo-root` finds. Neither lookup can turn a live test into a skip.
 Baremetal diagnostics bind an ephemeral loopback port rather than assuming the
 default 8080 is free.

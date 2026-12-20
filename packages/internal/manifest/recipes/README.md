@@ -46,6 +46,10 @@ recipe. Historical recipe terms remain available for inspecting prior offers.
   give up, and how a downgrade is detected.
 - `@hobo/cloud-defaults/deployment-recipes` — the shipped recipe terms and template functions. Pass configured Yards to a template and register the resulting recipe with `createRecipeCatalog`.
 
+`pnpm test` uses `vitest.config.ts`, which extends the root config, installs the
+SQLite provider from `test/setup` through `repoPath` from `@hobo/repo-root`, and
+leaves `*.deep.test.ts` to `pnpm test:deep`.
+
 ## The compiler is pure
 
 `compileRecipe` reads no clock, network, environment, or filesystem. `nowMs`,
@@ -53,7 +57,14 @@ the catalog snapshot and its digest, the evidence snapshot, and the policy are
 explicit inputs. Equivalent inputs produce byte-identical output regardless of
 declaration order, registration order, object key order, or object identity —
 asserted in `test/metamorphic.test.ts`, since digest stability is the whole
-value of the offer.
+value of the offer. That test rebuilds inputs with reversed keys into
+null-prototype records, so every key it reorders stays data.
+
+The evidence snapshot holds at most one record per product. The same record
+handed over twice counts once; two different records for one product raise
+`RecipeCompileError` (`INVALID_COMPILE_INPUT`), so the compiler never trusts
+whichever was listed last. The snapshot is collected with `collectUnique`
+from `@hobo/core/collect-unique`, so `@hobo/core` is a runtime dependency.
 
 Selection reuses `selectCapabilityImplementation` from
 `@hobo/manifest-profiles`. This package adds no second matcher, catalog,
@@ -71,6 +82,10 @@ budget, or claim-window limits (`TOO_MANY_CLAIM_ACTIONS`,
 `BOOTSTRAP_POLICY_DENIED`), rests on a product whose evidence is stale, failed,
 or unsigned (`EVIDENCE_STALE`), or weakens a required profile
 (`PROFILE_INCOMPATIBLE`, `REALIZATION_DENIED`).
+
+The operator's `EvidenceVerifier` decides whether a product signature is valid.
+A verifier compares signatures with `constantTimeEqual` from
+`@hobo/core/constant-time`, as the test trust root in `test/fixtures.ts` does.
 
 Preference runs only over recipes that already passed. Fewer trustworthy
 provider and claim boundaries wins: the three-provider polyglot recipe never
@@ -215,3 +230,7 @@ the compiler reads no clock and no ambient state.
   downgrade, and an acceptance invalidated by a changed catalog digest.
   `test/contract.test.ts` verifies this package as the provider by running the
   real compiler against every recorded interaction.
+
+## Ordering
+
+Every sort in this package orders text with `compareCodeUnits` from `@hobo/core/order`, never `localeCompare`, so recipe ranking, offers and compiled topologies come out in the same order on every host.

@@ -2,6 +2,12 @@ import path from "node:path";
 
 import { UsageError } from "./errors.js";
 import {
+	parseSecretSource,
+	refuseSecretOnCommandLine,
+	type SecretSource,
+	STANDARD_INPUT_SECRET_SOURCE,
+} from "./secret-source.js";
+import {
 	acceptedOptions,
 	resolveSubcommand,
 	type SubcommandOptions,
@@ -27,6 +33,8 @@ export interface CliFlags {
 	readonly check: boolean;
 	readonly last: boolean;
 	readonly offline: boolean;
+	readonly assist?: boolean;
+	readonly fix?: boolean;
 	readonly template: string | null;
 	readonly force: boolean;
 	readonly hold: boolean;
@@ -46,7 +54,7 @@ export interface CliFlags {
 	readonly brokerUri: string | null;
 	readonly anonymous: boolean;
 	readonly temporary: boolean;
-	readonly token: string | null;
+	readonly tokenFile?: SecretSource | null;
 	readonly region: string | null;
 	readonly budgetId?: string | null;
 	readonly whatIf?: boolean;
@@ -94,6 +102,8 @@ export function parseArgv(
 		check: false,
 		last: false,
 		offline: false,
+		assist: false,
+		fix: false,
 		template: null,
 		force: false,
 		hold: false,
@@ -113,7 +123,7 @@ export function parseArgv(
 		brokerUri: null,
 		anonymous: false,
 		temporary: false,
-		token: null,
+		tokenFile: null,
 		region: null,
 		budgetId: null,
 		whatIf: false,
@@ -180,7 +190,7 @@ export function parseArgv(
 					index = taken;
 					continue;
 				}
-				if (verbTable.strict && !STRICT_GLOBAL_FLAGS.has(token))
+				if (verbTable.strict && !STRICT_GLOBAL_FLAGS.has(optionName(token)))
 					throw unknownOption(token, verb);
 			}
 			index = parseOption(argv, index, flags, verb);
@@ -215,6 +225,11 @@ export function parseArgv(
 		throw new UsageError(
 			"Use hobo login --logout with only global flags and an optional --home.",
 		);
+	if (flags.offline && (flags.assist || flags.fix)) {
+		throw new UsageError(
+			"hobo doctor --offline cannot be combined with --assist or --fix.",
+		);
+	}
 	if (flags.to && flags.rollback) {
 		throw new UsageError(
 			'--to cannot be combined with --rollback. Use one revision selector for "hobo up".',
@@ -267,7 +282,11 @@ function takeSubcommandOption(
 	const equals = token.indexOf("=");
 	const name = token.slice(2, equals === -1 ? undefined : equals);
 	const kind = verbTable.options.get(name);
-	if (kind === undefined) return undefined;
+	if (kind === undefined) {
+		if (verbTable.options.get(`${name}-file`) === "secret")
+			throw refuseSecretOnCommandLine(`--${name}`, `--${name}-file`);
+		return undefined;
+	}
 	if (kind === "switch") {
 		if (equals !== -1)
 			throw new UsageError(`Option "--${name}" takes no value.`, [
@@ -275,6 +294,16 @@ function takeSubcommandOption(
 			]);
 		into.set(name, true);
 		return index;
+	}
+	if (kind === "secret") {
+		const raw =
+			equals === -1
+				? argv[index + 1] === STANDARD_INPUT_SECRET_SOURCE
+					? STANDARD_INPUT_SECRET_SOURCE
+					: takeValue(argv, index, token)
+				: token.slice(equals + 1);
+		into.set(name, parseSecretSource(`--${name}`, raw));
+		return equals === -1 ? index + 1 : index;
 	}
 	if (equals === -1) {
 		into.set(name, takeValue(argv, index, token));
@@ -309,22 +338,25 @@ function parseOption(
 	flags: MutableParserFlags,
 	verb: string | null,
 ): number {
-	const token = argv[index];
-	if (token === undefined) {
+	const argument = argv[index];
+	if (argument === undefined) {
 		return index;
 	}
 
-	if (token.startsWith("--logout="))
+	if (argument.startsWith("--logout="))
 		throw new UsageError("--logout takes no value.");
-	switch (token) {
+	const name = optionName(argument);
+	if (name !== argument)
+		return parseInlineOption(argv, index, flags, verb, name);
+	switch (argument) {
 		case "--json":
 			flags.json = true;
 			return index;
 		case "--camp":
-			flags.camp = takeValue(argv, index, token);
+			flags.camp = takeValue(argv, index, argument);
 			return index + 1;
 		case "--cwd":
-			flags.cwd = path.resolve(takeValue(argv, index, token));
+			flags.cwd = path.resolve(takeValue(argv, index, argument));
 			return index + 1;
 		case "--verbose":
 			flags.verbose = true;
@@ -337,7 +369,7 @@ function parseOption(
 			flags.help = true;
 			return index;
 		case "--to":
-			flags.to = takeValue(argv, index, token);
+			flags.to = takeValue(argv, index, argument);
 			return index + 1;
 		case "--rollback":
 			flags.rollback = true;
@@ -346,13 +378,13 @@ function parseOption(
 			flags.seed = true;
 			return index;
 		case "--restore":
-			flags.restore = takeValue(argv, index, token);
+			flags.restore = takeValue(argv, index, argument);
 			return index + 1;
 		case "--strategy":
-			flags.strategy = takeValue(argv, index, token);
+			flags.strategy = takeValue(argv, index, argument);
 			return index + 1;
 		case "--target":
-			flags.target = takeValue(argv, index, token);
+			flags.target = takeValue(argv, index, argument);
 			return index + 1;
 		case "--check":
 			flags.check = true;
@@ -362,7 +394,7 @@ function parseOption(
 			return index;
 		case "-t":
 		case "--template":
-			flags.template = takeValue(argv, index, token);
+			flags.template = takeValue(argv, index, argument);
 			return index + 1;
 		case "--force":
 			flags.force = true;
@@ -371,161 +403,206 @@ function parseOption(
 			flags.hold = true;
 			return index;
 		case "--runtime":
-			flags.runtime = takeValue(argv, index, token);
+			flags.runtime = takeValue(argv, index, argument);
 			return index + 1;
-		case "--config":
-		case "--policies":
-		case "--request":
-			if (verb === "broker") {
-				const key =
-					token === "--config"
-						? "config"
-						: token === "--policies"
-							? "policies"
-							: "request";
-				flags[key] = takeValue(argv, index, token);
-				return index + 1;
-			}
-			throw unknownOption(token, verb);
-		case "--init":
-			if (verb === "broker") {
-				flags.init = true;
-				return index;
-			}
-			throw unknownOption(token, verb);
-		case "--offline":
-			if (verb === "doctor") {
-				flags.offline = true;
-				return index;
-			}
-			throw unknownOption(token, verb);
-		case "--once":
-			if (verb === "dev" || verb === "serve") {
-				flags.once = true;
-				return index;
-			}
-			throw unknownOption(token, verb);
-		case "--devenv":
-		case "--no-devenv":
-			if (verb === "dev") {
-				flags.devenv = token === "--devenv";
-				return index;
-			}
-			throw unknownOption(token, verb);
-		case "--devenv-profile":
-			if (verb === "dev") {
-				const profile = takeValue(argv, index, token);
+		case "--token":
+			if (verb === "claim")
+				throw refuseSecretOnCommandLine("--token", "--token-file");
+			throw unknownOption(argument, verb);
+		default:
+			return parseVerbScopedOption(argv, index, flags, verb, argument);
+	}
+}
+
+type ValueOptionKey = {
+	[Key in keyof MutableParserFlags]: MutableParserFlags[Key] extends
+		| string
+		| null
+		? string extends NonNullable<MutableParserFlags[Key]>
+			? Key
+			: never
+		: never;
+}[keyof MutableParserFlags];
+
+type SecretOptionKey = {
+	[Key in keyof MutableParserFlags]: MutableParserFlags[Key] extends SecretSource | null
+		? Key
+		: never;
+}[keyof MutableParserFlags];
+
+type SwitchOptionKey = {
+	[Key in keyof MutableParserFlags]: MutableParserFlags[Key] extends boolean
+		? Key
+		: never;
+}[keyof MutableParserFlags];
+
+type VerbScopedOption =
+	| Readonly<{
+			verbs: readonly string[];
+			key: ValueOptionKey;
+			value: true;
+			validate?: (value: string) => void;
+	  }>
+	| Readonly<{
+			verbs: readonly string[];
+			key: SecretOptionKey;
+			value: "secret";
+	  }>
+	| Readonly<{
+			verbs: readonly string[];
+			key: SwitchOptionKey;
+			value: false;
+			set?: boolean;
+			validate?: (flags: MutableParserFlags) => void;
+	  }>;
+
+const DEV_SERVE = ["dev", "serve"] as const;
+const UP_CLAIM_LOGIN = ["up", "claim", "login"] as const;
+
+const VERB_SCOPED_OPTIONS: ReadonlyMap<string, VerbScopedOption> = new Map<
+	string,
+	VerbScopedOption
+>([
+	["--config", { verbs: ["broker"], key: "config", value: true }],
+	["--policies", { verbs: ["broker"], key: "policies", value: true }],
+	["--request", { verbs: ["broker"], key: "request", value: true }],
+	["--init", { verbs: ["broker"], key: "init", value: false }],
+	["--assist", { verbs: ["doctor"], key: "assist", value: false }],
+	["--fix", { verbs: ["doctor"], key: "fix", value: false }],
+	["--offline", { verbs: ["doctor"], key: "offline", value: false }],
+	["--once", { verbs: DEV_SERVE, key: "once", value: false }],
+	["--devenv", { verbs: ["dev"], key: "devenv", value: false }],
+	["--no-devenv", { verbs: ["dev"], key: "devenv", value: false, set: false }],
+	[
+		"--devenv-profile",
+		{
+			verbs: ["dev"],
+			key: "devenvProfile",
+			value: true,
+			validate: (profile) => {
 				if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/u.test(profile))
 					throw new UsageError("Expected a devenv profile name.");
-				flags.devenvProfile = profile;
-				return index + 1;
-			}
-			throw unknownOption(token, verb);
-		case "--serve":
-			if (verb === "dev") {
-				flags.serve = true;
-				return index;
-			}
-			throw unknownOption(token, verb);
-		case "--region":
-			if (verb === "verify" || verb === "up" || verb === "plan") {
-				flags.region = takeValue(argv, index, token);
-				return index + 1;
-			}
-			throw unknownOption(token, verb);
-		case "--budget":
-		case "--budget-id":
-			if (verb === "up" || verb === "plan" || verb === "down") {
-				flags.budgetId = takeValue(argv, index, token);
-				return index + 1;
-			}
-			throw unknownOption(token, verb);
-		case "--what-if":
-		case "--dry-run":
-		case "--preview":
-			if (verb === "up" || verb === "down") {
-				flags.whatIf = true;
-				return index;
-			}
-			throw unknownOption(token, verb);
-		case "--mode":
-			if (verb === "up" || verb === "plan") {
-				const mode = takeValue(argv, index, token);
+			},
+		},
+	],
+	["--serve", { verbs: ["dev"], key: "serve", value: false }],
+	["--region", { verbs: ["verify", "up", "plan"], key: "region", value: true }],
+	["--budget", { verbs: ["up", "plan", "down"], key: "budgetId", value: true }],
+	[
+		"--budget-id",
+		{ verbs: ["up", "plan", "down"], key: "budgetId", value: true },
+	],
+	["--what-if", { verbs: ["up", "down"], key: "whatIf", value: false }],
+	["--dry-run", { verbs: ["up", "down"], key: "whatIf", value: false }],
+	["--preview", { verbs: ["up", "down"], key: "whatIf", value: false }],
+	[
+		"--mode",
+		{
+			verbs: ["up", "plan"],
+			key: "mode",
+			value: true,
+			validate: (mode) => {
 				if (mode !== "incremental" && mode !== "complete")
 					throw new UsageError('--mode must be "incremental" or "complete".');
-				flags.mode = mode;
-				return index + 1;
-			}
-			throw unknownOption(token, verb);
-		case "--port":
-			if (verb === "dev" || verb === "serve") {
-				flags.port = takeValue(argv, index, token);
-				return index + 1;
-			}
-			throw unknownOption(token, verb);
-		case "--home":
-			if (
-				verb === "doctor" ||
-				verb === "dev" ||
-				verb === "up" ||
-				verb === "claim" ||
-				verb === "login" ||
-				verb === "serve"
-			) {
-				flags.home = takeValue(argv, index, token);
-				return index + 1;
-			}
-			throw unknownOption(token, verb);
-		case "--host":
-			if (verb === "dev" || verb === "serve") {
-				flags.host = takeValue(argv, index, token);
-				return index + 1;
-			}
-			throw unknownOption(token, verb);
-		case "--broker":
-			if (verb === "up" || verb === "claim" || verb === "login") {
-				flags.broker = takeValue(argv, index, token);
-				return index + 1;
-			}
-			throw unknownOption(token, verb);
-		case "--logout":
-			if (verb !== "login") throw unknownOption(token, verb);
-			if (flags.logout) throw new UsageError("Pass --logout only once.");
-			flags.logout = true;
-			return index;
-		case "--relay":
-			if (verb === "login") {
-				flags.relay = takeValue(argv, index, token);
-				return index + 1;
-			}
-			throw unknownOption(token, verb);
-		case "--broker-uri":
-			if (verb === "up" || verb === "claim" || verb === "login") {
-				flags.brokerUri = takeValue(argv, index, token);
-				return index + 1;
-			}
-			throw unknownOption(token, verb);
-		case "--anonymous":
-			if (verb === "up") {
-				flags.anonymous = true;
-				return index;
-			}
-			throw unknownOption(token, verb);
-		case "--temporary":
-			if (verb === "up") {
-				flags.temporary = true;
-				return index;
-			}
-			throw unknownOption(token, verb);
-		case "--token":
-			if (verb === "claim") {
-				flags.token = takeValue(argv, index, token);
-				return index + 1;
-			}
-			throw unknownOption(token, verb);
-		default:
-			throw unknownOption(token, verb);
+			},
+		},
+	],
+	["--port", { verbs: DEV_SERVE, key: "port", value: true }],
+	[
+		"--home",
+		{
+			verbs: [
+				"doctor",
+				"dev",
+				"up",
+				"claim",
+				"login",
+				"serve",
+				"connection",
+				"offer",
+				"broker",
+			],
+			key: "home",
+			value: true,
+		},
+	],
+	["--host", { verbs: DEV_SERVE, key: "host", value: true }],
+	["--broker", { verbs: UP_CLAIM_LOGIN, key: "broker", value: true }],
+	[
+		"--logout",
+		{
+			verbs: ["login"],
+			key: "logout",
+			value: false,
+			validate: (flags) => {
+				if (flags.logout) throw new UsageError("Pass --logout only once.");
+			},
+		},
+	],
+	["--relay", { verbs: ["login"], key: "relay", value: true }],
+	["--broker-uri", { verbs: UP_CLAIM_LOGIN, key: "brokerUri", value: true }],
+	["--anonymous", { verbs: ["up"], key: "anonymous", value: false }],
+	["--temporary", { verbs: ["up"], key: "temporary", value: false }],
+	["--token-file", { verbs: ["claim"], key: "tokenFile", value: "secret" }],
+]);
+
+function parseVerbScopedOption(
+	argv: readonly string[],
+	index: number,
+	flags: MutableParserFlags,
+	verb: string | null,
+	token: string,
+): number {
+	const option = VERB_SCOPED_OPTIONS.get(token);
+	if (option === undefined || verb === null || !option.verbs.includes(verb))
+		throw unknownOption(token, verb);
+	if (option.value === "secret") {
+		const raw =
+			argv[index + 1] === STANDARD_INPUT_SECRET_SOURCE
+				? STANDARD_INPUT_SECRET_SOURCE
+				: takeValue(argv, index, token);
+		flags[option.key] = parseSecretSource(token, raw);
+		return index + 1;
 	}
+	if (option.value) {
+		const value = takeValue(argv, index, token);
+		option.validate?.(value);
+		flags[option.key] = value;
+		return index + 1;
+	}
+	option.validate?.(flags);
+	flags[option.key] = option.set ?? true;
+	return index;
+}
+
+function optionName(token: string): string {
+	const equals = token.startsWith("--") ? token.indexOf("=") : -1;
+	return equals === -1 ? token : token.slice(0, equals);
+}
+
+function parseInlineOption(
+	argv: readonly string[],
+	index: number,
+	flags: MutableParserFlags,
+	verb: string | null,
+	name: string,
+): number {
+	const value = (argv[index] ?? "").slice(name.length + 1);
+	if (value === "")
+		throw new UsageError(`Option "${name}" requires a value.`, [
+			`Provide a value immediately after ${name}=.`,
+		]);
+	const expanded = [
+		...argv.slice(0, index),
+		name,
+		value,
+		...argv.slice(index + 1),
+	];
+	if (parseOption(expanded, index, flags, verb) === index)
+		throw new UsageError(`Option "${name}" takes no value.`, [
+			`Pass ${name} on its own.`,
+		]);
+	return index;
 }
 
 function takeValue(

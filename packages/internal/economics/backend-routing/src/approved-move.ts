@@ -1,5 +1,6 @@
 import { createHash, type KeyObject, verify } from "node:crypto";
 import { create, fromBinary, toBinary, toJson } from "@bufbuild/protobuf";
+import { compareInstants, instant } from "@hobo/core/order";
 import { openSqlite, type SqliteResultRow } from "@hobo/core/sqlite";
 import {
 	ApprovedMoveSchema,
@@ -359,8 +360,8 @@ export function openApprovedGateway(
 			confirm(expiresAtMs: number) {
 				const at = parseMoveInt(clock());
 				if (
-					at < now ||
-					at >= expiresAtMs ||
+					compareInstants(instant(at), instant(now)) < 0 ||
+					compareInstants(instant(at), instant(expiresAtMs)) >= 0 ||
 					(at !== now &&
 						inspect(snapshot, at, route, intent, resolveOnce).decisionDigest !==
 							proposal.decisionDigest)

@@ -10,19 +10,19 @@ import {
 } from "@alchemy.run/rivet";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { instantiateNamedBindleAsync } from "@hobo/runtime-core/bindle-named-component";
+import { renderNamedBindleImports } from "@hobo/runtime-wit/named-bindings";
 import { inMemoryState, Stack } from "alchemy";
 import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { createClient } from "rivetkit/client";
-import { renderNamedBindleImports } from "../../../../runtime/wit/src/named-bindings.ts";
 import { createRivetBindleMessagingMappers } from "../src/rivet-bindle-messaging-mapper.ts";
 import { messagingBudget } from "./support/messaging-budget.js";
 
 import {
 	capturePoolHost,
-	digestPoolSources,
 	preparePoolBundle,
+	trackPoolSources,
 } from "./support/pool-fixture.js";
 import { startFixtureEngine } from "./support/rivet-test-engine.js";
 import { waitForHttpReady } from "./wait-for-http-ready.mts";
@@ -168,25 +168,24 @@ try {
 		"../../../../runtime/core/dist/bindle-resource-grants.js",
 		"../../../../runtime/core/dist/job-wit-host.js",
 	].map((path) => fileURLToPath(new URL(path, import.meta.url)));
-	const hashSources = () =>
-		digestPoolSources([
-			main,
-			definition,
-			runtime,
-			journal,
-			reducer,
-			synchronousResult,
-			topicLog,
-			actorSynchronousResult,
-			queueRuntime,
-			queueHost,
-			localQueueHost,
-			remoteQueueHost,
-			compositionSource,
-			boundedArray,
-			...jobSources,
-		]);
-	const sourceDigest = hashSources();
+	const trackedSources = trackPoolSources([
+		main,
+		definition,
+		runtime,
+		journal,
+		reducer,
+		synchronousResult,
+		topicLog,
+		actorSynchronousResult,
+		queueRuntime,
+		queueHost,
+		localQueueHost,
+		remoteQueueHost,
+		compositionSource,
+		boundedArray,
+		...jobSources,
+	]);
+	const sourceDigest = trackedSources.digest;
 	const pool = capturePoolHost();
 	const poolHost = pool.host;
 	const mappers = createRivetBindleMessagingMappers({
@@ -201,15 +200,16 @@ try {
 				sourceDigest,
 				environmentDigest: bus.semanticDigest,
 				proofRef: "host:source",
-				verify: () => hashSources() === sourceDigest,
+				verify: () => trackedSources.unchanged(),
 			},
 			registry,
 			binding: application.http,
 			verifySource: (claim) =>
-				claim.main === main &&
-				claim.registry === registry &&
-				claim.binding === application.http &&
-				hashSources() === sourceDigest,
+				trackedSources.verifyClaim({
+					main: claim.main === main,
+					registry: claim.registry === registry,
+					binding: claim.binding === application.http,
+				}),
 		},
 		poolDigest: `sha256:${"b".repeat(64)}`,
 		isolationDigest: `sha256:${"c".repeat(64)}`,

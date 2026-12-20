@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
+import { requireNextSequence } from "../view-sequence.js";
 import { FleetAssignment } from "./FleetAssignment.aggregate.js";
 import {
 	EpochMs,
@@ -8,15 +9,19 @@ import {
 	NonEmptyReason,
 } from "./ids.js";
 
-export const UnassignedFleetView = Schema.TaggedStruct("Unassigned", {});
+export const UnassignedFleetView = Schema.TaggedStruct("Unassigned", {
+	sourceVersion: Schema.Int,
+});
 
 export const ActiveFleetView = Schema.TaggedStruct("Active", {
+	sourceVersion: Schema.Int,
 	epoch: EpochNumber,
 	active: FleetMemberName,
 	decidedAtMs: EpochMs,
 });
 
 export const SwitchSealedFleetView = Schema.TaggedStruct("SwitchSealed", {
+	sourceVersion: Schema.Int,
 	epoch: EpochNumber,
 	active: FleetMemberName,
 	target: FleetMemberName,
@@ -34,6 +39,7 @@ export type FleetAssignmentViewState = typeof FleetAssignmentViewState.Type;
 
 const INITIAL_VIEW_STATE: FleetAssignmentViewState = {
 	_tag: "Unassigned",
+	sourceVersion: 0,
 };
 
 export class FleetAssignmentView extends Domain.View("FleetAssignmentView", {
@@ -41,19 +47,29 @@ export class FleetAssignmentView extends Domain.View("FleetAssignmentView", {
 	key: FleetAssignment,
 	state: FleetAssignmentViewState,
 	initial: INITIAL_VIEW_STATE,
+	version: 1,
 	evolve: {
-		FleetAssignmentInitialized: (_state, event) => ({
-			_tag: "Active" as const,
-			epoch: event.epoch,
-			active: event.active,
-			decidedAtMs: event.decidedAtMs,
-		}),
-		FleetSwitchSealed: (state, event) => {
+		FleetAssignmentInitialized: (state, event, { envelope }) => {
+			requireNextSequence(state.sourceVersion, envelope.seq);
+			if (state._tag !== "Unassigned") {
+				return state;
+			}
+			return {
+				_tag: "Active" as const,
+				sourceVersion: envelope.seq,
+				epoch: event.epoch,
+				active: event.active,
+				decidedAtMs: event.decidedAtMs,
+			};
+		},
+		FleetSwitchSealed: (state, event, { envelope }) => {
+			requireNextSequence(state.sourceVersion, envelope.seq);
 			if (state._tag !== "Active") {
 				return state;
 			}
 			return {
 				_tag: "SwitchSealed" as const,
+				sourceVersion: envelope.seq,
 				epoch: state.epoch,
 				active: state.active,
 				target: event.target,
@@ -62,29 +78,45 @@ export class FleetAssignmentView extends Domain.View("FleetAssignmentView", {
 				reason: event.reason,
 			};
 		},
-		FleetSwitchCompleted: (_state, event) => ({
-			_tag: "Active" as const,
-			epoch: event.epoch,
-			active: event.active,
-			decidedAtMs: event.completedAtMs,
-		}),
-		FleetSwitchAborted: (state) => {
+		FleetSwitchCompleted: (state, event, { envelope }) => {
+			requireNextSequence(state.sourceVersion, envelope.seq);
 			if (state._tag !== "SwitchSealed") {
 				return state;
 			}
 			return {
 				_tag: "Active" as const,
+				sourceVersion: envelope.seq,
+				epoch: event.epoch,
+				active: event.active,
+				decidedAtMs: event.completedAtMs,
+			};
+		},
+		FleetSwitchAborted: (state, _event, { envelope }) => {
+			requireNextSequence(state.sourceVersion, envelope.seq);
+			if (state._tag !== "SwitchSealed") {
+				return state;
+			}
+			return {
+				_tag: "Active" as const,
+				sourceVersion: envelope.seq,
 				epoch: state.epoch,
 				active: state.active,
 				decidedAtMs: state.decidedAtMs,
 			};
 		},
-		FleetFailoverPromoted: (_state, event) => ({
-			_tag: "Active" as const,
-			epoch: event.epoch,
-			active: event.active,
-			decidedAtMs: event.promotedAtMs,
-		}),
+		FleetFailoverPromoted: (state, event, { envelope }) => {
+			requireNextSequence(state.sourceVersion, envelope.seq);
+			if (state._tag !== "Active") {
+				return state;
+			}
+			return {
+				_tag: "Active" as const,
+				sourceVersion: envelope.seq,
+				epoch: event.epoch,
+				active: event.active,
+				decidedAtMs: event.promotedAtMs,
+			};
+		},
 	},
 }) {}
 

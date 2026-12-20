@@ -7,7 +7,10 @@
 	"bin": {
 		"hobo-stage-gate": "./dist/cli.js"
 	},
-	"files": ["LICENSE", "dist"],
+	"files": [
+		"LICENSE",
+		"dist"
+	],
 	"exports": {
 		".": {
 			"types": "./dist/index.d.ts",
@@ -17,7 +20,11 @@
 	"publishConfig": {
 		"access": "public"
 	},
+	"dependencies": {
+		"@hobo/core": "workspace:*"
+	},
 	"devDependencies": {
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/runtime-componentize": "workspace:*",
 		"@types/node": "^22.19.11",
 		"vitest": "^5.1.2"

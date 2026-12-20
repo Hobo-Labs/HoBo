@@ -10,15 +10,23 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { readRepo } from "../ci/dependent-tests.mts";
 import { checkpointName } from "../ci/lane-checkpoints.mts";
 import {
+	affectedInstallSeeds,
+	groupShardPlans,
 	needsWorkspaceLockfile,
 	providerInstallDirs,
 	verificationInstallDirs,
 	workspaceInstallDirs,
 } from "../ci/verification-install-scope.mts";
-import { checkpointScope, pluginOnly } from "../ci/workflow.mts";
+import {
+	checkpointScope,
+	pluginOnly,
+	verificationContext,
+} from "../ci/workflow.mts";
 import { readWorkspace } from "../dev/build-workspace.mts";
+import { DuplicateKeyConflict } from "../lib/input-schemas.mts";
 
 test("scopes installation to the selected site test, its codegen tools and dependencies", () => {
 	const root = mkdtempSync(join(tmpdir(), "hobo-ci-install-"));
@@ -361,6 +369,71 @@ test("includes both prepare link markers and Rivet's explicit test builds in a s
 	assert.ok(!selected.has("@hobo/site"));
 });
 
+test("installs only the live data engines and their dependencies for the data-live group", () => {
+	const dirs = verificationInstallDirs(
+		{ planned: ["data-live"] },
+		"HEAD",
+		"pull_request",
+	);
+	assert.ok(dirs);
+	const selected = new Set(
+		readWorkspace(process.cwd())
+			.filter(({ dir }) => dirs.includes(`./${dir}`))
+			.map(({ name }) => name),
+	);
+	for (const name of [
+		"@hobo/data-core",
+		"@hobo/data-sqlite",
+		"@hobo/data-node-sqlite",
+		"@hobo/data-postgres",
+		"@hobo/data-mongodb",
+		"@hobo/trails",
+		"@hobo/economics-broker",
+	])
+		assert.ok(selected.has(name), name);
+	for (const name of ["@hobo/site", "@hobo/cli"])
+		assert.ok(!selected.has(name), name);
+});
+
+test("plans a validation group's install from its own workspace shards", () => {
+	const repo = readRepo("HEAD");
+	const full = repo.workspaces
+		.map(({ dir }) => dir)
+		.filter((dir) => dir.startsWith("packages/internal/data/"));
+	assert.ok(full.length >= 6);
+	const plan = {
+		mode: "scoped",
+		full,
+		subsets: new Map<string, readonly string[]>(),
+		skipped: [],
+	} as const;
+	const all = Array.from({ length: 6 }, (_, i) => `workspace-tests:${i}/6`);
+	assert.deepEqual(groupShardPlans(plan, all, repo.workspaces, repo), [plan]);
+	assert.deepEqual(
+		groupShardPlans(plan, ["pr-affected"], repo.workspaces, repo),
+		[plan],
+	);
+	const covered = new Set<string>();
+	for (let i = 0; i < 3; i++) {
+		const pair = groupShardPlans(
+			plan,
+			[`workspace-tests:${i}/6`, `workspace-tests:${5 - i}/6`],
+			repo.workspaces,
+			repo,
+		);
+		assert.equal(pair.length, 2);
+		for (const shard of pair) {
+			assert.equal(shard.mode, "scoped");
+			if (shard.mode !== "scoped") continue;
+			for (const dir of shard.full) {
+				assert.ok(full.includes(dir), dir);
+				covered.add(dir);
+			}
+		}
+	}
+	assert.deepEqual([...covered].sort(), [...full].sort());
+});
+
 test("includes the hello-bindle fixture when installing for CLI tests", () => {
 	const dirs = workspaceInstallDirs(
 		readWorkspace(process.cwd()),
@@ -455,8 +528,14 @@ test("keeps the installed lockfile complete for the registered MCP launcher", ()
 	);
 	plan.subsets.set(cli, ["test/help.test.ts"]);
 	assert.equal(needsWorkspaceLockfile(plan), false);
-	plan.subsets.get(cli)?.push("test/mcp-cold-start.test.ts");
-	assert.ok(needsWorkspaceLockfile(plan));
+	for (const file of [
+		"test/mcp-cold-start.test.ts",
+		"test/evals/owner-ceremony-smoke.eval.test.ts",
+		"test/evals/agent-sdk-elicitation.eval.test.ts",
+	]) {
+		plan.subsets.set(cli, [file]);
+		assert.ok(needsWorkspaceLockfile(plan));
+	}
 });
 
 test("provider installs cover every lane build filter and exclude unrelated apps", () => {
@@ -483,4 +562,130 @@ test("provider installs cover every lane build filter and exclude unrelated apps
 		);
 	}
 	assert.throws(() => providerInstallDirs("unknown"));
+});
+
+test("scopes the pr-affected install to ci-dagger, affected packages and their cross-package builds", () => {
+	const workspaces = readWorkspace(process.cwd());
+	const dirOf = (name: string) => {
+		const pkg = workspaces.find((entry) => entry.name === name);
+		assert.ok(pkg);
+		return pkg.dir;
+	};
+	const sqlite = dirOf("@hobo/data-sqlite");
+	const tasks = (dir: string) =>
+		dir === sqlite
+			? { "test:unit": { dependsOn: ["@hobo/data-node-sqlite#build"] } }
+			: {};
+	const seeds = affectedInstallSeeds(
+		{ mode: "filtered", filters: [`--filter=./${sqlite}`] },
+		workspaces,
+		tasks,
+		{},
+	);
+	assert.ok(seeds);
+	assert.deepEqual(seeds.slice(0, 2), ["@hobo/ci-dagger", "@hobo/data-sqlite"]);
+	assert.ok(seeds.includes("@hobo/data-node-sqlite"));
+	assert.ok(seeds.length < workspaces.length);
+	assert.deepEqual(
+		affectedInstallSeeds(
+			{ mode: "skip", reason: "docs" },
+			workspaces,
+			tasks,
+			{},
+		),
+		["@hobo/ci-dagger"],
+	);
+	assert.equal(
+		affectedInstallSeeds(
+			{ mode: "all", reason: "root" },
+			workspaces,
+			tasks,
+			{},
+		),
+		undefined,
+	);
+	assert.equal(
+		affectedInstallSeeds(
+			{ mode: "filtered", filters: ["--filter=./not/a/package"] },
+			workspaces,
+			tasks,
+			{},
+		),
+		undefined,
+	);
+	assert.equal(
+		affectedInstallSeeds(
+			{ mode: "filtered", filters: [`--filter=./${sqlite}`] },
+			workspaces,
+			() => ({ lint: { dependsOn: ["@hobo/data-node-sqlite#test"] } }),
+			{},
+		),
+		undefined,
+	);
+});
+
+test("refuses an affected install when two workspaces claim one name", () => {
+	const [first, second] = readWorkspace(process.cwd());
+	assert.ok(first && second);
+	assert.throws(
+		() =>
+			affectedInstallSeeds(
+				{ mode: "skip", reason: "docs" },
+				[first, { ...second, name: first.name }],
+				() => ({}),
+				{},
+			),
+		DuplicateKeyConflict,
+	);
+});
+
+test("plans a pull request against its tested merge's first parent", () => {
+	const saved = { ...process.env };
+	try {
+		Object.assign(process.env, { EVENT_NAME: "pull_request" });
+		assert.deepEqual(verificationContext(), {
+			event: "pull_request",
+			base: execFileSync("git", ["rev-parse", "HEAD^1"], {
+				encoding: "utf8",
+			}).trim(),
+		});
+	} finally {
+		process.env = saved;
+	}
+});
+
+test("installs schema-tools for an affected package whose schema check runs it", () => {
+	const workspaces = readWorkspace(process.cwd());
+	const calculator = workspaces.find(
+		(entry) => entry.name === "@hobo/economics-calculator",
+	);
+	assert.ok(calculator);
+	const lanes = {
+		mode: "filtered" as const,
+		filters: [`--filter=./${calculator.dir}`],
+	};
+	const schemaCheck = {
+		"test:schema":
+			"pnpm --dir ../../../.. exec node tools/schema-tools/src/cli.ts --check",
+	};
+	assert.ok(
+		affectedInstallSeeds(
+			lanes,
+			workspaces,
+			() => ({}),
+			{},
+			(dir) => (dir === calculator.dir ? schemaCheck : {}),
+		)?.includes("@hobo/schema-tools"),
+	);
+	assert.ok(
+		!affectedInstallSeeds(
+			lanes,
+			workspaces,
+			() => ({}),
+			{},
+			() => ({
+				lint: "biome check",
+			}),
+		)?.includes("@hobo/schema-tools"),
+	);
 });

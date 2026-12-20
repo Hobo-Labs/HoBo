@@ -1,6 +1,10 @@
+import { readFileSync } from "node:fs";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
-import { cueArchiveName } from "../src/cue.js";
+import { cueArchiveName, pinnedCueArchiveDigest } from "../src/cue.js";
+
+const MISE_LOCK = readFileSync(repoPath(import.meta.url, "mise.lock"), "utf8");
 
 describe("hosts the download supports", () => {
 	for (const [platform, expected] of [
@@ -45,6 +49,43 @@ describe("hosts the download refuses", () => {
 	it("checks the platform before the architecture", () => {
 		expect(() => cueArchiveName("sunos", "s390x")).toThrow(
 			/unsupported platform/,
+		);
+	});
+});
+
+describe("the pinned archive digest", () => {
+	for (const [platform, cpu] of [
+		["linux", "x64"],
+		["linux", "arm64"],
+		["darwin", "x64"],
+		["darwin", "arm64"],
+		["win32", "x64"],
+	] as const) {
+		it(`comes from mise.lock for ${platform} ${cpu}`, () => {
+			expect(
+				pinnedCueArchiveDigest(MISE_LOCK, cueArchiveName(platform, cpu)),
+			).toMatch(/^[0-9a-f]{64}$/u);
+		});
+	}
+
+	it("refuses an archive mise.lock does not pin", () => {
+		expect(() =>
+			pinnedCueArchiveDigest(MISE_LOCK, cueArchiveName("win32", "arm64")),
+		).toThrow(/pins no sha256/u);
+	});
+
+	it("reads the checksum of the entry whose url names the archive", () => {
+		const lock = [
+			'[tools.cue."platforms.linux-x64"]',
+			`checksum = "sha256:${"a".repeat(64)}"`,
+			'url = "https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_linux_arm64.tar.gz"',
+			"",
+			'[tools.cue."platforms.linux-arm64"]',
+			`checksum = "sha256:${"b".repeat(64)}"`,
+			'url = "https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_linux_amd64.tar.gz"',
+		].join("\n");
+		expect(pinnedCueArchiveDigest(lock, cueArchiveName("linux", "x64"))).toBe(
+			"b".repeat(64),
 		);
 	});
 });

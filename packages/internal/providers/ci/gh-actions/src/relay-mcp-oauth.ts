@@ -23,7 +23,7 @@ import {
 	RelayMcpOauthProtectedResourceSchema,
 	RelayMcpOauthTokenSchema,
 } from "./relay-mcp-oauth-protocol.js";
-import type { RelayOwnerLogin } from "./relay-owner-login.js";
+import type { RelayOwnerGrant, RelayOwnerLogin } from "./relay-owner-login.js";
 import { createRelaySealer } from "./relay-sealing.js";
 
 export type RelayMcpOauth = Readonly<{
@@ -83,6 +83,8 @@ const GITHUB_ID = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const GITHUB_LOGIN = z.string().regex(/^[A-Za-z0-9-]{1,100}$/u);
 const BROWSER_BINDING = z.string().regex(/^[A-Za-z0-9_-]{8}$/u);
 const EXPIRY = z.number().int();
+const SIGNED_IN_AT = z.number().int().nonnegative();
+const GRANT_ID = z.string().regex(/^[A-Za-z0-9_-]{22}$/u);
 
 const ClientPayload = z
 	.object({
@@ -112,15 +114,20 @@ const OwnerFields = {
 	u: GITHUB_ID,
 	l: GITHUB_LOGIN,
 	x: EXPIRY,
+	s: SIGNED_IN_AT,
 };
 const CodePayload = z
 	.object({
 		...OwnerFields,
+		k: GRANT_ID,
 		r: z.string().max(MAX_REDIRECT_URI_LENGTH),
 		h: z.string().regex(S256_CHALLENGE),
 	})
 	.strict();
-const RefreshPayload = z.object(OwnerFields).strict();
+const RefreshPayload = z
+	.object({ ...OwnerFields, f: GRANT_ID, j: GRANT_ID })
+	.strict();
+type SessionOwner = Omit<z.infer<typeof RefreshPayload>, "j" | "x">;
 const GithubUserToken = z.object({
 	access_token: z.string().min(1).max(4096),
 	token_type: z.string().toLowerCase().pipe(z.literal("bearer")),
@@ -140,6 +147,10 @@ const CORS_HEADERS = {
 		"authorization, content-type, mcp-protocol-version",
 	"access-control-max-age": "600",
 } as const;
+
+function grantId(): string {
+	return randomBytes(16).toString("base64url");
+}
 
 function digestOf(value: string): string {
 	return createHash("sha256").update(value).digest("base64url");
@@ -272,7 +283,7 @@ export function createRelayMcpOauth(options: {
 	readonly sealingKey: Uint8Array;
 	readonly ownerLogin: Pick<
 		RelayOwnerLogin,
-		"signIn" | "recheck" | "accountCredential"
+		"signIn" | "recheck" | "admits" | "accountCredential" | "families"
 	>;
 	readonly fetch?: typeof fetch;
 	readonly now?: () => number;
@@ -648,14 +659,21 @@ export function createRelayMcpOauth(options: {
 			);
 		if (signedIn === "not_owner")
 			return refuse("access_denied", "the GitHub user does not own this relay");
+		if (signedIn === "token_not_revoked")
+			return refuse(
+				"server_error",
+				"GitHub did not confirm the sign-in token was revoked",
+			);
 		const authorizationCode = sealer.seal("code", {
 			c: state.c,
 			a: signedIn.accountId,
 			u: signedIn.github.id,
 			l: signedIn.github.login,
+			x: now() + RELAY_MCP_OAUTH_CODE_SECONDS * 1000,
+			s: now(),
+			k: grantId(),
 			r: state.r,
 			h: state.h,
-			x: now() + RELAY_MCP_OAUTH_CODE_SECONDS * 1000,
 		});
 		return backToClient(
 			state.r,
@@ -664,13 +682,39 @@ export function createRelayMcpOauth(options: {
 		);
 	}
 
-	function issueTokens(owner: z.infer<typeof RefreshPayload>): Response {
+	function grantOf(owner: SessionOwner): RelayOwnerGrant {
+		return { accountId: owner.a, signedInAt: owner.s, family: owner.f };
+	}
+
+	function invalidGrant(description: string): Response {
+		return oauthError(400, "invalid_grant", description);
+	}
+
+	async function spendOnce(
+		grant: "code" | "refresh",
+		id: string,
+		expiresAt: number,
+		family: string,
+	): Promise<boolean> {
+		if (
+			(await options.ownerLogin.families.spend(grant, id, expiresAt)) ===
+			"first"
+		)
+			return true;
+		await options.ownerLogin.families.revoke(family);
+		return false;
+	}
+
+	function issueTokens(owner: SessionOwner): Response {
 		const refreshToken = sealer.seal("refresh", {
 			c: owner.c,
 			a: owner.a,
 			u: owner.u,
 			l: owner.l,
 			x: now() + RELAY_MCP_OAUTH_REFRESH_TOKEN_SECONDS * 1000,
+			s: owner.s,
+			f: owner.f,
+			j: grantId(),
 		});
 		return json(
 			200,
@@ -678,7 +722,7 @@ export function createRelayMcpOauth(options: {
 				RelayMcpOauthTokenSchema,
 				create(RelayMcpOauthTokenSchema, {
 					accessToken: options.ownerLogin.accountCredential(
-						owner.a,
+						grantOf(owner),
 						RELAY_MCP_OAUTH_ACCESS_TOKEN_SECONDS,
 					),
 					tokenType: "Bearer",
@@ -689,7 +733,10 @@ export function createRelayMcpOauth(options: {
 		);
 	}
 
-	function redeemCode(form: URLSearchParams, clientDigest: string): Response {
+	async function redeemCode(
+		form: URLSearchParams,
+		clientDigest: string,
+	): Promise<Response> {
 		const code = unsealed(CodePayload, "code", single(form, "code"));
 		if (
 			code === undefined ||
@@ -722,7 +769,19 @@ export function createRelayMcpOauth(options: {
 				"invalid_grant",
 				"the PKCE code_verifier does not match",
 			);
-		return issueTokens(code);
+		const owner: SessionOwner = {
+			c: code.c,
+			a: code.a,
+			u: code.u,
+			l: code.l,
+			s: code.s,
+			f: code.k,
+		};
+		if ((await options.ownerLogin.admits(grantOf(owner))) === undefined)
+			return invalidGrant("the owner signed out of this relay");
+		if (!(await spendOnce("code", code.k, code.x, code.k)))
+			return invalidGrant("the authorization code was already used");
+		return issueTokens(owner);
 	}
 
 	async function refresh(
@@ -744,16 +803,16 @@ export function createRelayMcpOauth(options: {
 				"invalid_grant",
 				"the refresh token is invalid or expired",
 			);
+		if ((await options.ownerLogin.admits(grantOf(previous))) === undefined)
+			return invalidGrant("the session was signed out or revoked");
 		const account = await options.ownerLogin.recheck({
 			accountId: previous.a,
 			github: { id: previous.u, login: previous.l },
 		});
 		if (account === undefined)
-			return oauthError(
-				400,
-				"invalid_grant",
-				"the GitHub user no longer owns this relay",
-			);
+			return invalidGrant("the GitHub user no longer owns this relay");
+		if (!(await spendOnce("refresh", previous.j, previous.x, previous.f)))
+			return invalidGrant("the refresh token was already used");
 		return issueTokens(previous);
 	}
 

@@ -232,9 +232,11 @@ async function buildAndUpload(
 			DEPLOY_TIMEOUT_MS,
 		],
 	];
+	let uploaded: string | undefined;
 	for (const [what, args, timeoutMs] of steps) {
 		input.emit(`vercel ${args[0]}: ${what}`);
 		const result = await input.run(args, { cwd: input.cwd, timeoutMs });
+		if (args[0] === "deploy") uploaded = result.stdout.trim();
 		if (result.code !== 0)
 			return {
 				ok: false,
@@ -245,18 +247,45 @@ async function buildAndUpload(
 				message: `vercel ${args[0]} failed (exit ${result.code}) trying to ${what}:\n${lastLines(result.stderr || result.stdout)}`,
 			};
 	}
-	const staged = await findStagedBuild(
-		input.client,
-		input.project,
-		input.freightId,
-	);
+	if (!uploaded)
+		return {
+			ok: false,
+			code: VERCEL_PREBUILT_REFUSAL.stageFailed,
+			message:
+				"vercel deploy reported success but printed no deployment URL, so the staged build cannot be identified.",
+		};
+	const staged = await findUploadedBuild(input.client, input.project, uploaded);
 	if (staged === undefined)
 		return {
 			ok: false,
 			code: VERCEL_PREBUILT_REFUSAL.stageFailed,
-			message: `vercel deploy reported success, but project ${input.project} lists no production build with ${VERCEL_PREBUILT_META.freight}=${input.freightId}.`,
+			message: `vercel deploy reported ${uploaded}, but project ${input.project} lists no production build at that URL.`,
+		};
+	if (
+		staged.target !== "production" ||
+		staged.meta[VERCEL_PREBUILT_META.freight] !== input.freightId ||
+		staged.meta[VERCEL_PREBUILT_META.sha] !== sha
+	)
+		return {
+			ok: false,
+			code: VERCEL_PREBUILT_REFUSAL.stageFailed,
+			message:
+				"The staged relay build does not match the Vercel upload receipt.",
 		};
 	return { ok: true, deployment: staged };
+}
+
+async function findUploadedBuild(
+	client: VercelClient,
+	project: string,
+	url: string,
+): Promise<VercelProjectDeployment | undefined> {
+	const builds = await client.listProjectDeployments({
+		project,
+		target: "production",
+		limit: 100,
+	});
+	return builds.find((build) => build.url === url);
 }
 
 export async function findStagedBuild(
@@ -283,6 +312,10 @@ export async function findStagedBuild(
 
 export async function promoteStagedBuild(
 	input: Readonly<{
+		authorize?: (
+			projectId: string,
+			deployment: VercelProjectDeployment,
+		) => Promise<void>;
 		client: VercelClient;
 		project: string;
 		freightId: string;
@@ -315,6 +348,7 @@ export async function promoteStagedBuild(
 			message: `The build staged for Freight ${input.freightId} (${staged.id}) is ${staged.readyState ?? "of unknown state"}, not READY: only a ready build is promoted.`,
 		};
 	const read = await input.client.readProject(input.project);
+	await input.authorize?.(read.id, staged);
 	const previous = read.productionDeploymentId;
 	if (previous === staged.id) {
 		input.emit(`production already serves ${staged.id}; nothing to promote`);

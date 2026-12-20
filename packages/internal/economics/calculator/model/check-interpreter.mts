@@ -1,4 +1,10 @@
-import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
+import {
+	AssertionError,
+	deepStrictEqual,
+	ok,
+	strictEqual,
+	throws,
+} from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
@@ -56,12 +62,22 @@ const binary = new Map([
 	["||", "or"],
 	["&&", "and"],
 ]);
-function emit(node: ts.Expression, env: ReadonlyMap<string, string>): string {
-	const visit = (e: ts.Expression) => emit(e, env);
+function emit(
+	node: ts.Expression,
+	env: ReadonlyMap<string, string>,
+	scales: boolean,
+	pending: Set<string>,
+	guardedQuotient = false,
+): string {
+	const visit = (e: ts.Expression) =>
+		emit(e, env, scales, pending, guardedQuotient);
 	const text = node.getText();
 	const atom = env.get(text);
 	if (node.kind === ts.SyntaxKind.FalseKeyword) return "false";
-	if (atom !== undefined) return atom;
+	if (atom !== undefined) {
+		pending.delete(text);
+		return atom;
+	}
 	if (ts.isStringLiteral(node) && operations.includes(node.text))
 		return node.text;
 	if (ts.isParenthesizedExpression(node)) return visit(node.expression);
@@ -106,17 +122,31 @@ function emit(node: ts.Expression, env: ReadonlyMap<string, string>): string {
 			)
 				return `(store ${visit(args[0])} k (present ${visit(val)}))`;
 		}
-		if (text === "decimalFromBigInt(1n)") return "1.0";
+		if (text === "decimalFromBigInt(1n)") return scales ? "0.0" : "1.0";
 		const args = node.arguments.map(visit);
 		const [a, b] = args;
 		if (args.length === 1 && fn.getText() === "negateDecimal")
-			return `(- ${a})`;
+			return scales ? String(a) : `(- ${a})`;
 		if (args.length === 2) {
+			if (scales) {
+				ok(
+					[
+						"addDecimal",
+						"subtractDecimal",
+						"minDecimal",
+						"maxDecimal",
+					].includes(fn.getText()),
+					text,
+				);
+				return `(align ${a} ${b})`;
+			}
 			switch (fn.getText()) {
 				case "multiplyDecimal":
 					return `(* ${a} ${b})`;
-				case "divideDecimal":
+				case "divideDecimal": {
+					ok(guardedQuotient, text);
 					return `(roundedRatio ${a} ${b})`;
+				}
 				case "addDecimal":
 					return `(+ ${a} ${b})`;
 				case "subtractDecimal":
@@ -149,7 +179,7 @@ function emit(node: ts.Expression, env: ReadonlyMap<string, string>): string {
 	}
 	throw new Error(`unsupported expression in executable interpreter: ${text}`);
 }
-function translate(source: string) {
+function translate(source: string, upperBounds = false) {
 	const file = ts.createSourceFile(
 		"interpreter.js",
 		source,
@@ -178,6 +208,7 @@ function translate(source: string) {
 			[ts.SyntaxKind.ExportKeyword],
 		);
 		const name = fn.name.text;
+		const scales = upperBounds && name === "transition";
 		ok(!definitions.has(name));
 		const signature = new Map([
 			["adjust", "gross divide basis deduction hasFloor low hasCap high"],
@@ -192,6 +223,15 @@ function translate(source: string) {
 		]).get(name);
 		strictEqual(fn.parameters.map((p) => p.getText()).join(" "), signature);
 		const body = fn.body.statements;
+		const pending = new Set<string>();
+		if (name === "adjust") {
+			strictEqual(
+				body[0]?.getText(),
+				"const quotient = divide ? divideDecimal(gross, basis) : gross;",
+			);
+			ok(body[1] && ts.isIfStatement(body[1]));
+		}
+
 		const last = body.at(-1);
 		ok(last && ts.isReturnStatement(last) && last.expression);
 		const env = new Map(parts);
@@ -203,7 +243,7 @@ function translate(source: string) {
 		if (name === "adjust" || name === "lower")
 			for (const p of fn.parameters) env.set(p.getText(), p.getText());
 		for (const line of body.slice(0, -1)) {
-			if (name === "adjust" && ts.isIfStatement(line)) {
+			if (name === "adjust" && line === body[1] && ts.isIfStatement(line)) {
 				strictEqual(
 					line.getText().replace(/\s+/g, " "),
 					'if (quotient === undefined) throw new RangeError("undefined quantity ratio");',
@@ -222,15 +262,34 @@ function translate(source: string) {
 			ok(
 				!env.has(key) &&
 					!primitives.includes(key) &&
-					!["s", "i", "Map", "transition", "program"].includes(key),
+					![
+						"s",
+						"i",
+						"Map",
+						"transition",
+						"program",
+						"undefined",
+						"RangeError",
+					].includes(key),
 			);
-			env.set(key, emit(v.initializer, env));
+			env.set(
+				key,
+				emit(
+					v.initializer,
+					env,
+					scales,
+					pending,
+					name === "adjust" && line === body[0],
+				),
+			);
+			pending.add(key);
 		}
 		if (name === "interpret") {
 			strictEqual(body.length, 1);
 			strictEqual(last.expression.getText(), "program.reduce(transition, s)");
 			definitions.set(name, "fold");
-		} else definitions.set(name, emit(last.expression, env));
+		} else definitions.set(name, emit(last.expression, env, scales, pending));
+		deepStrictEqual([...pending], [], name);
 	}
 	strictEqual(definitions.size, 6);
 	return definitions;
@@ -239,12 +298,38 @@ const source = readFileSync(
 	new URL("../dist/interpreter.js", import.meta.url),
 	"utf8",
 );
+for (const [before, after] of [
+	["program.reduce(transition, s)", "program.reduceRight(transition, s)"],
+	["program.reduce(transition, s)", "program.reduce(transition, initial())"],
+	[
+		"return {",
+		"const ignored = addDecimal(DECIMAL_ZERO, divideDecimal(DECIMAL_ZERO, DECIMAL_ZERO)); return {",
+	],
+	["return {", "const a = DECIMAL_ZERO; const b = a; return {"],
+	["total: DECIMAL_ZERO,", "total: divideDecimal(DECIMAL_ZERO, DECIMAL_ZERO),"],
+	[
+		"divide ? divideDecimal(gross, basis) : gross",
+		"divideDecimal(gross, basis)",
+	],
+	[
+		'if (quotient === undefined)\n        throw new RangeError("undefined quantity ratio");',
+		"",
+	],
+] as const) {
+	const mutant = source.replace(before, after);
+	ok(mutant !== source, before);
+	for (const scales of [false, true])
+		throws(() => translate(mutant, scales), AssertionError, before);
+}
 const definitions = translate(source);
 export const adjustmentTerm = definitions.get("adjust");
 ok(adjustmentTerm);
 const step = definitions.get("transition");
 ok(step);
 export const ledgerKernel = `${spec.slice(0, spec.indexOf("(declare-const s State)"))}(define-fun step ((s State)(op Op)(k Key)(n Real)) State ${step})`;
+export const postingKernel = `${spec}
+(define-fun step ((s State)(op Op)(k Key)(n Real)) State ${step})
+(define-fun resolved () Resolved ${definitions.get("lower")})`;
 const commands = [
 	`(push)(assert sourceDomain)(assert (distinct lowered ${definitions.get("lower")}))(check-sat)(pop)`,
 	`(push)(assert sourceDomain)(assert (distinct lowered ${translate(source.replace("multiplyDecimal(size, fx)", "addDecimal(size, fx)")).get("lower")}))(check-sat)(pop)`,
@@ -290,4 +375,70 @@ const output = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:20"], {
 deepStrictEqual(output.trim().split(/\s+/), expected);
 console.log(
 	"compiled interpreter initialization, posting translation, adjustment, transition, settlement and ordered fold verified",
+);
+
+const scaleStep = translate(source, true).get("transition");
+ok(scaleStep);
+const scaleProof =
+	spec.slice(0, spec.indexOf("(declare-const s State)")) +
+	readFileSync(new URL("./LedgerScale.smt2", import.meta.url), "utf8").replace(
+		"@scaleStep",
+		scaleStep,
+	);
+function verifyScale(input: string) {
+	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		encoding: "utf8",
+		input,
+	}).trim();
+}
+strictEqual(verifyScale(scaleProof), "sat\nunsat\nsat\nsat");
+for (const [from, to] of [
+	["(ite (> l r) l r)", "(+ l r)"],
+	["(fits n)", "true"],
+	["(boundedAt s probe)", "true"],
+	["(boundedAt s k)", "true"],
+] as const)
+	strictEqual(
+		verifyScale(scaleProof.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log("Ledger scale induction covers all registers and arbitrary keys");
+strictEqual(definitions.get("interpret"), "fold");
+const initial = definitions.get("initial");
+ok(initial);
+const orderedFold = readFileSync(
+	new URL("./OrderedFold.smt2", import.meta.url),
+	"utf8",
+).replace("@initial", initial);
+function verifyFold(problem: string) {
+	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:20"], {
+		input: postingKernel + "\n" + problem,
+		encoding: "utf8",
+	})
+		.trim()
+		.split("\n");
+}
+deepStrictEqual(verifyFold(orderedFold), [
+	"unsat",
+	"unsat",
+	"sat",
+	"sat",
+	"sat",
+]);
+const foldPrefix = orderedFold.slice(0, orderedFold.indexOf("(push)(assert"));
+for (const [from, to] of [
+	["(< cursor length)", "(<= cursor length)"],
+	["(+ cursor 1)", "(+ cursor 2)"],
+	["(step accumulator", "(step start"],
+	["(select kinds cursor)", "(select kinds (- length cursor 1))"],
+	["(select keys cursor)", "(select keys (+ cursor 1))"],
+	["(select quantities cursor)", "(select quantities 0)"],
+	["cursor)) accumulator", "cursor)) start"],
+] as const) {
+	ok(foldPrefix.includes(from), from);
+	strictEqual(verifyFold(foldPrefix.replace(from, to))[1], "sat", from);
+}
+console.log(
+	"Every dense instruction prefix preserves the complete reference ledger and decreases remaining work until return",
 );

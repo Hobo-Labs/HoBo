@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { NoBindleError } from "@hobo/cli-shell";
 import type {
 	ComponentHostEvent,
 	InterfaceId,
@@ -220,6 +221,52 @@ describe("hobo dev boots a runtime-local Camp offline", () => {
 		});
 	});
 
+	it.each(["abc", "1.5", "65536", "80x", "-1", "8e1"])(
+		"refuses --port %s instead of serving on the default port",
+		async (port) => {
+			await withProject(async (cwd) => {
+				let served = false;
+				const cli = createHoboCli({
+					commands: {
+						dev: createDevCommand({
+							serveProject: async () => {
+								served = true;
+								throw new Error("served");
+							},
+						}),
+					},
+				});
+				const result = await cli.run(["dev", "--json", "--port", port], {
+					cwd,
+				});
+				expect(result.exitCode).not.toBe(0);
+				expect(result.stdout + result.stderr).toMatch(
+					/HOBO_CLI_USAGE|requires a value/u,
+				);
+				expect(served).toBe(false);
+			});
+		},
+	);
+
+	it("passes a valid --port to the dev server and omits a missing one", async () => {
+		await withProject(async (cwd) => {
+			const ports: (number | undefined)[] = [];
+			const cli = createHoboCli({
+				commands: {
+					dev: createDevCommand({
+						serveProject: async (input) => {
+							ports.push(input.port);
+							throw new NoBindleError(cwd);
+						},
+					}),
+				},
+			});
+			await cli.run(["dev", "--json", "--port", "8080"], { cwd });
+			await cli.run(["dev", "--json"], { cwd });
+			expect(ports).toEqual([8080, undefined]);
+		});
+	});
+
 	it("keeps the Yard alive under --serve even when stdio is piped", async () => {
 		await withProject(async (cwd) => {
 			let once: boolean | undefined;
@@ -257,6 +304,30 @@ describe("hobo dev boots a runtime-local Camp offline", () => {
 			expect(closed).toBe(false);
 		});
 	});
+
+	it.each(["abc", "1.5", "65536", "80x"])(
+		"refuses --port %s instead of serving on the default port",
+		async (port) => {
+			await withProject(async (cwd) => {
+				let served = false;
+				const cli = createHoboCli({
+					commands: {
+						dev: createDevCommand({
+							serveProject: async () => {
+								served = true;
+								throw new Error("served");
+							},
+						}),
+					},
+				});
+				const result = await cli.run(["dev", "--json", "--port", port], {
+					cwd,
+				});
+				expect(JSON.parse(result.stdout).code).toBe("HOBO_CLI_USAGE");
+				expect(served).toBe(false);
+			});
+		},
+	);
 
 	it("lets --once win over --serve", async () => {
 		await withProject(async (cwd) => {

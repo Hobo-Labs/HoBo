@@ -1,19 +1,36 @@
-import { parseNetwork } from "./_generated/cue/data_models/parse.js";
+import { compareInstants, instant } from "@hobo/core/order";
 import type {
 	Event,
 	Network,
 	Resource,
 } from "./_generated/cue/data_models/types.js";
-import { Program } from "./program.js";
+import { parseNetwork } from "./manifest.js";
+import { type Predicate, Program, type Register } from "./program.js";
 import { mayPromote } from "./recovery.js";
+import { Tape } from "./tape.js";
 
+export type Check = {
+	term: Predicate;
+	reported: boolean;
+	rule:
+		| {
+				kind: "eligibility" | "latency" | "recovery";
+				event: string;
+				demand: string;
+				path: string;
+		  }
+		| { kind: "capacity"; event: string; resource: string }
+		| { kind: "budget"; scenario: number }
+		| { kind: "availability" };
+};
 function unique(ids: string[]) {
 	if (new Set(ids).size !== ids.length)
 		throw new RangeError("duplicate routing identifier");
 }
 function parseResourceIndex(n: Network) {
-	const resources = new Map(n.resources.map((r) => [r.id, r]));
 	unique(n.resources.map((r) => r.id));
+	const resources = new Map<string, Resource>();
+	for (const r of n.resources) resources.set(r.id, r);
 	unique(n.demands.map((d) => d.id));
 	unique(n.events.map((e) => e.id));
 	if (
@@ -24,7 +41,9 @@ function parseResourceIndex(n: Network) {
 		throw new RangeError(
 			"expected a required baseline and normalized event probabilities",
 		);
-	const domains = new Set(n.resources.flatMap((r) => r.domains));
+	const domains = new Set<string>();
+	for (const r of n.resources)
+		for (const domain of r.domains) domains.add(domain);
 	for (const e of n.events)
 		for (const domain of e.failed ?? [])
 			if (!domains.has(domain)) throw new RangeError("unknown failure domain");
@@ -39,6 +58,7 @@ function parseResourceIndex(n: Network) {
 			throw new RangeError("unknown incumbent");
 		if (d.writer && (!d.quorum || d.epoch === undefined))
 			throw new RangeError("writer requires quorum and prior epoch");
+		const members = new Set(d.paths[0].voters);
 		for (const path of d.paths) {
 			let at = d.source;
 			for (const id of path.hops) {
@@ -53,8 +73,8 @@ function parseResourceIndex(n: Network) {
 				throw new RangeError("writer requires strict majority");
 			if (
 				d.writer &&
-				JSON.stringify([...voters].sort()) !==
-					JSON.stringify([...(d.paths[0].voters ?? [])].sort())
+				(voters.length !== members.size ||
+					voters.some((id) => !members.has(id)))
 			)
 				throw new RangeError("inconsistent writer membership");
 		}
@@ -69,20 +89,31 @@ export function compile(input: Network) {
 	const n = parseNetwork(input),
 		get = parseResourceIndex(n);
 	const p = new Program(),
-		lit = (x: number | boolean | string) => p.literal(x);
-	const checks: { rule: string; term: number }[] = [];
-	const requireRule = (rule: string, term: number) =>
-		checks.push({ rule, term });
-	const reserve = new Map(n.resources.map((r) => [r.id, lit(0)]));
-	const base = new Map<string, number>();
+		lit = <T extends number | boolean | string>(x: T) => p.literal(x);
+	const checks = new Tape<Check>();
+	let valid = lit(1);
+	const requireRule = (rule: Check["rule"], term: Predicate) => {
+		checks.push({ rule, term, reported: false });
+		valid = p.times(valid, term);
+	};
+	const reserve = new Map<string, Register>(
+		n.resources.map((r) => [r.id, lit(0)]),
+	);
+	const base = new Map<string, Register>();
 	const stale = n.resources
-		.filter((r) => r.observedAt > n.now || n.now - r.observedAt > n.maxAge)
+		.filter(
+			(r) =>
+				compareInstants(instant(r.observedAt), instant(n.now)) > 0 ||
+				n.now - r.observedAt > n.maxAge,
+		)
 		.map((r) => r.id);
 	const scenarios = n.events.map((event, index) => {
-		const load = new Map(n.resources.map((r) => [r.id, lit(0)]));
+		const load = new Map<string, Register>(
+			n.resources.map((r) => [r.id, lit(0)]),
+		);
 		const served = event.required ? lit(1) : p.input(2);
-		const moves: number[] = [];
-		const allocations = n.demands.flatMap((d) => {
+		const moves: Register[] = [];
+		const allocations = n.demands.map((d) => {
 			const pick = p.input(d.paths.length);
 			if (!index) base.set(d.id, pick);
 			const initial = base.get(d.id);
@@ -130,22 +161,23 @@ export function compile(input: Network) {
 							hops.every((r) => live(r, event)),
 						));
 				requireRule(
-					`${event.id}/${d.id}/${path.id}: eligibility`,
+					{ kind: "eligibility", event: event.id, demand: d.id, path: path.id },
 					p.within(selected, lit(eligible)),
 				);
-				for (const r of [...hops, ...voters])
-					reserve.set(r.id, p.peak(reserve.get(r.id) ?? lit(0), selected));
+				for (const group of [hops, voters])
+					for (const r of group)
+						reserve.set(r.id, p.peak(reserve.get(r.id) ?? lit(0), selected));
 				for (const r of hops)
 					load.set(
 						r.id,
 						p.plus(load.get(r.id) ?? lit(0), p.times(selected, lit(d.units))),
 					);
-				const recovery = p.sum([
+				const recovery = p.plus(
 					lit(event.detectionMs),
-					...hops.map((r) => lit(r.recoveryMs)),
-				]);
+					p.sum(hops.map((r) => lit(r.recoveryMs))),
+				);
 				requireRule(
-					`${event.id}/${path.id}: recovery`,
+					{ kind: "recovery", event: event.id, demand: d.id, path: path.id },
 					p.within(p.times(selected, recovery), lit(n.rtoMs)),
 				);
 				return {
@@ -161,7 +193,7 @@ export function compile(input: Network) {
 		const charges = n.resources.map((r) => {
 			const units = load.get(r.id) ?? lit(0);
 			requireRule(
-				`${event.id}/${r.id}: capacity`,
+				{ kind: "capacity", event: event.id, resource: r.id },
 				p.within(
 					p.times(units, lit(10000)),
 					p.times(lit(r.capacity), lit(event.capacityBps ?? 10000)),
@@ -169,34 +201,35 @@ export function compile(input: Network) {
 			);
 			return p.times(units, lit(r.unitMicros));
 		});
-		let delay = lit(0);
-		for (const a of allocations) {
-			const pathDelay = p.sum(
-				a.hops.map((r) =>
-					p.plus(
-						lit(r.latencyMs),
-						p.times(load.get(r.id) ?? lit(0), lit(r.queueMsPerUnit ?? 0)),
+		let delay: Register = lit(0);
+		for (const group of allocations)
+			for (const a of group) {
+				const pathDelay = p.sum(
+					a.hops.map((r) =>
+						p.plus(
+							lit(r.latencyMs),
+							p.times(load.get(r.id) ?? lit(0), lit(r.queueMsPerUnit ?? 0)),
+						),
 					),
-				),
-			);
-			const latency = p.all([
-				pathDelay,
-				a.selected,
-				lit(event.latencyBps ?? 10000),
-			]);
-			requireRule(
-				`${event.id}/${a.path}: latency`,
-				p.within(latency, p.times(lit(a.deadline), lit(10000))),
-			);
-			delay = p.peak(delay, latency);
-		}
+				);
+				const latency = p.all([
+					pathDelay,
+					a.selected,
+					lit(event.latencyBps ?? 10000),
+				]);
+				requireRule(
+					{ kind: "latency", event: event.id, demand: a.demand, path: a.path },
+					p.within(latency, p.times(lit(a.deadline), lit(10000))),
+				);
+				delay = p.peak(delay, latency);
+			}
 		return {
 			id: event.id,
 			weight: lit(event.probabilityBps),
 			served,
 			allocations,
 			delay,
-			cash: p.sum([...charges, ...moves]),
+			cash: p.plus(p.sum(charges), p.sum(moves)),
 		};
 	});
 	const fixed = p.sum(
@@ -205,16 +238,25 @@ export function compile(input: Network) {
 		),
 	);
 	const costs = scenarios.map((s) => p.plus(s.cash, fixed));
-	for (const cost of costs)
-		requireRule("scenario budget", p.within(cost, lit(n.budgetMicros)));
+	for (const [scenario, cost] of costs.entries())
+		requireRule(
+			{ kind: "budget", scenario },
+			p.within(cost, lit(n.budgetMicros)),
+		);
 	const risk = p.sum(scenarios.map((s) => p.times(s.weight, p.not(s.served))));
-	requireRule("availability", p.within(risk, lit(10000 - n.availabilityBps)));
-	const latency = scenarios.reduce((v, s) => p.peak(v, s.delay), lit(0));
+	requireRule(
+		{ kind: "availability" },
+		p.within(risk, lit(10000 - n.availabilityBps)),
+	);
+	const latency = scenarios.reduce<Register>(
+		(v, s) => p.peak(v, s.delay),
+		lit(0),
+	);
 	const cost = p.sum(
 		scenarios.map((s) => p.times(s.weight, p.plus(s.cash, fixed))),
 	);
 	const scores = { cost, latency, risk };
-	const valid = p.all(checks.map((c) => c.term));
+
 	return {
 		p,
 		checks,

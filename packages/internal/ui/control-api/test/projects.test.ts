@@ -63,7 +63,7 @@ const facts: OperationalFact[] = [
 		}),
 	),
 ];
-it("serves the project pact, replays health and denies withdrawn, mixed or ambiguous reads and exports", async () => {
+async function requests() {
 	const notify = {
 		send: async () => ({ status: "rejected", code: "capacity" }) as const,
 	};
@@ -80,6 +80,138 @@ it("serves the project pact, replays health and denies withdrawn, mixed or ambig
 			ordinal: i,
 		});
 	const foreign = new IncidentStream({ ...scope, tenant: "other" }, notify);
+	return { stream, foreign };
+}
+
+it("joins a fresh deployment to its authorized project and rechecks grants before releasing logs", async () => {
+	const { stream, foreign } = await requests();
+	const hoboHome = mkdtempSync(join(tmpdir(), "hobo-console-"));
+	let owner = true,
+		allowed = true,
+		withdraw = false,
+		now = 60,
+		reads = 0;
+	let observed = { ...scope, resource: "web" };
+	let revision = "v2";
+	let inventory = facts;
+	let traffic = stream;
+	let afterRead: (() => void) | undefined;
+	const server = await createControlApiServer({
+		hoboHome,
+		operations: {
+			resolve: async (req) =>
+				owner && req.headers.authorization === "owner"
+					? async () => ({
+							status: "observed",
+							scope: observed,
+							fact: {
+								observedAtMs: 10,
+								revision,
+								condition: "health-failed",
+								rollbackRef: "v1",
+								evidenceRef: "probe-1",
+							},
+						})
+					: undefined,
+		},
+		projects: async (req, project) => {
+			if (req.headers.authorization !== "owner" || project !== scope.project)
+				return;
+			reads++;
+			afterRead?.();
+			return {
+				scope,
+				stream: traffic,
+				now,
+				allowed: () => allowed,
+				get facts() {
+					if (withdraw) allowed = false;
+					return inventory;
+				},
+			};
+		},
+	});
+	const consoleRead = (authorization = "owner") =>
+		fetch(`${server.url}/v1/operations`, {
+			method: "POST",
+			headers: {
+				authorization,
+				"content-type": "application/json",
+				accept: "text/html",
+				"x-hobo-tenant": "other",
+			},
+			body: '{"intent":"status"}',
+		});
+	const unavailable = async () => {
+		const response = await consoleRead();
+		expect(response.status).toBe(200);
+		const page = await response.text();
+		expect(page).toContain("Project activity unavailable");
+		expect(page).not.toMatch(/HTTP 503|albums|CANARY|href=/);
+	};
+	try {
+		const denied = await consoleRead("guest");
+		expect(denied.status).toBe(403);
+		expect(reads).toBe(0);
+		const visible = await consoleRead();
+		expect(visible.headers.get("content-security-policy")).toContain(
+			"default-src 'none'",
+		);
+		expect(visible.headers.get("cache-control")).toContain("no-store");
+		const page = await visible.text();
+		expect(page).toContain(
+			'href="/projects/gallery/revisions/v2/services/web"',
+		);
+		expect(page).toContain('href="/projects/gallery/revisions/v1"');
+		expect(page).toContain("Storage · photos");
+		expect(page).toContain("dependency failed");
+		expect(page).toContain("Alert for web");
+		expect(page).toContain("HTTP 503");
+		expect(page).not.toContain("CANARY");
+		for (const change of [
+			{ tenant: "other" },
+			{ environment: "other" },
+			{ project: "other" },
+		]) {
+			observed = { ...scope, resource: "web", ...change };
+			await unavailable();
+		}
+		observed = { ...scope, resource: "web" };
+		revision = "v1";
+		await unavailable();
+		revision = "v2";
+		now = 300010;
+		await unavailable();
+		now = 60;
+		inventory = [release(2, "v2")];
+		await unavailable();
+		inventory = facts;
+		traffic = foreign;
+		await unavailable();
+		traffic = stream;
+		withdraw = true;
+		await unavailable();
+		withdraw = false;
+		allowed = true;
+		afterRead = () => {
+			revision = "v3";
+		};
+		expect((await consoleRead()).status).toBe(409);
+		revision = "v2";
+		afterRead = () => {
+			owner = false;
+		};
+		const revoked = await consoleRead();
+		expect(revoked.status).toBe(403);
+		expect(await revoked.text()).not.toMatch(/HTTP 503|probe-1/);
+	} finally {
+		await server.close();
+		rmSync(hoboHome, { recursive: true, force: true });
+	}
+});
+
+it("serves the project pact, replays health and denies withdrawn, mixed or ambiguous reads and exports", async () => {
+	const { stream, foreign } = await requests();
 	const hoboHome = mkdtempSync(join(tmpdir(), "hobo-project-pact-"));
 	let custom: OperationalFact[] | undefined;
 	let allowed = true,

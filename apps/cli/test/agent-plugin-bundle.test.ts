@@ -3,17 +3,15 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
+import { repoRoot } from "@hobo/repo-root";
 
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { BitwardenClient as ShimmedBitwardenClient } from "../../agent-plugin/src/bitwarden-sdk-napi.mts";
 
-const repoRoot = fileURLToPath(
-	new URL("../../../packages/..", import.meta.url),
-);
-const bundle = path.join(repoRoot, "apps/agent-plugin/bin/hobo-mcp.mjs");
+const repository = repoRoot(import.meta.url);
+const bundle = path.join(repository, "apps/agent-plugin/bin/hobo-mcp.mjs");
 
 const Message = z.object({
 	id: z.union([z.string(), z.number()]).optional(),
@@ -52,7 +50,7 @@ function ensureBundle(): void {
 	}
 	const prepared =
 		Boolean(process.env.TURBO_HASH) &&
-		existsSync(path.join(repoRoot, "apps/cli/dist/bin/hobo-mcp.js"));
+		existsSync(path.join(repository, "apps/cli/dist/bin/hobo-mcp.js"));
 	const build = spawnSync(
 		prepared ? process.execPath : "pnpm",
 		prepared
@@ -63,7 +61,7 @@ function ensureBundle(): void {
 				]
 			: ["run", "agent-plugin:build"],
 		{
-			cwd: repoRoot,
+			cwd: repository,
 			encoding: "utf8",
 			env: buildEnv,
 			timeout: 300_000,
@@ -138,6 +136,29 @@ describe("agent plugin bundle", { timeout: 300_000 }, () => {
 				.object({ tools: z.array(z.object({ name: z.string() })) })
 				.parse((await answerTo(2)).result);
 			expect(tools.tools.map((tool) => tool.name)).toContain("capture_secret");
+			child.stdin.write(
+				`${JSON.stringify({
+					jsonrpc: "2.0",
+					id: 3,
+					method: "tools/call",
+					params: {
+						name: "can-deploy",
+						arguments: { cwd: path.join(repository, "apps", "relay") },
+					},
+				})}\n`,
+			);
+			const refusal = z
+				.object({
+					isError: z.literal(true),
+					content: z.tuple([
+						z.object({ type: z.literal("text"), text: z.string() }),
+					]),
+				})
+				.parse((await answerTo(3)).result);
+			expect(JSON.parse(refusal.content[0].text)).toMatchObject({
+				ok: false,
+				code: "HOBO_CI_SECRET_STORE_SESSION_REQUIRED",
+			});
 			child.stdin.end();
 			expect(await closed).toBe(0);
 		} finally {

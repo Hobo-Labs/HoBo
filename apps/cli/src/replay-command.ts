@@ -1,4 +1,3 @@
-import { homedir } from "node:os";
 import { join } from "node:path";
 import type { CommandModule } from "@hobo/commands";
 import {
@@ -7,6 +6,7 @@ import {
 	type ReplayService,
 } from "@hobo/observability-replay";
 import { must } from "@hobo-labs/core/total-access";
+import { defaultHoboHome } from "./hobo-home.js";
 import { loadHoboProfile } from "./hobo-profile.js";
 import { isJsonString, type JsonObject } from "./json.js";
 
@@ -26,13 +26,6 @@ const SUBCOMMANDS = [
 ] as const;
 type Subcommand = (typeof SUBCOMMANDS)[number];
 
-function defaultHoboHome(env: NodeJS.ProcessEnv = process.env): string {
-	if (isJsonString(env.HOBO_HOME) && env.HOBO_HOME.length > 0) {
-		return env.HOBO_HOME;
-	}
-	return join(homedir(), ".hobo");
-}
-
 function resolveHome(deps: ReplayCommandDeps): string {
 	const env = deps.env ?? process.env;
 	return deps.hoboHome ?? defaultHoboHome(env);
@@ -43,7 +36,7 @@ function resolveStationId(
 	flags: JsonObject,
 	home: string,
 ): string {
-	const flag = flags.station ?? flags.id;
+	const flag = flags.station;
 	if (isJsonString(flag) && flag.length > 0) return flag;
 	const env = deps.env ?? process.env;
 	if (isJsonString(env.HOBO_STATION) && env.HOBO_STATION.length > 0) {
@@ -81,7 +74,7 @@ export function createReplayCommand(
 		run: async ({ args, flags, emitProgress }) => {
 			const env = deps.env ?? process.env;
 			const home = resolveHome(deps);
-			const flagBag = flags as JsonObject;
+			const flagBag = flags.subcommandOptions ?? {};
 			const stationId = resolveStationId(deps, flagBag, home);
 			const sub = (args[0] ?? "list") as string;
 
@@ -125,16 +118,8 @@ export function createReplayCommand(
 			}
 
 			if (sub === "list") {
-				const errorId = isJsonString(flagBag.error)
-					? flagBag.error
-					: isJsonString(flagBag.errorId)
-						? flagBag.errorId
-						: undefined;
-				const trailId = isJsonString(flagBag.trail)
-					? flagBag.trail
-					: isJsonString(flagBag.trailId)
-						? flagBag.trailId
-						: undefined;
+				const errorId = isJsonString(flagBag.error) ? flagBag.error : undefined;
+				const trailId = isJsonString(flagBag.trail) ? flagBag.trail : undefined;
 				const sessions = await service.list({
 					...(errorId !== undefined ? { errorId } : undefined),
 					...(trailId !== undefined ? { trailId } : undefined),

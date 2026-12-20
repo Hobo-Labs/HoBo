@@ -1,14 +1,17 @@
 import "@hobo-labs/platform-sdk/storage/sqlite/install";
-import { join } from "node:path";
-import { applyEgressToProcess } from "@hobo/ci";
+import { join, resolve } from "node:path";
+import { applyEgressToProcess, openInBrowser } from "@hobo/ci";
 import type { parseArgv } from "@hobo/commands/argv";
 import type { HoboCli } from "@hobo/commands/shell";
 import { createCommandShell } from "@hobo/commands/shell";
-import { openBrowser } from "../ci-github-connect.js";
+import {
+	ensureHoboHome,
+	HoboHomeUnavailable,
+	prepareHoboHome,
+} from "@hobo/core/hobo-home";
 import type { DefaultYardRuntimeOptions } from "../compose.js";
-import { workingDirOf } from "../credentials-opensesame.js";
+import { runsAVerb, workingDirOf } from "../credentials-opensesame.js";
 import { launchDevInDevenv } from "../dev-devenv.js";
-import { defaultHoboHome } from "../hobo-home.js";
 import { operationalSession } from "../operational-session.js";
 import { removeOwnedDirsOnSignals } from "../owned-temp-dir.js";
 import { ciUsesYard, loadOwnerKeys } from "../owner-keys.js";
@@ -29,7 +32,7 @@ async function presentRelayConfirmation(confirmation: RelayConfirmation) {
 	process.stderr.write(
 		`hobo: open ${confirmation.verificationUri}, sign in as the owner of HoBo's GitHub App installation, and enter the code ${confirmation.userCode} within ${confirmation.expiresInSeconds} seconds. The pending command will resume automatically.\n`,
 	);
-	if (process.stderr.isTTY) openBrowser(confirmation.verificationUri);
+	if (process.stderr.isTTY) openInBrowser(confirmation.verificationUri);
 }
 
 function relayOwnerSessionFor() {
@@ -57,6 +60,21 @@ function writeResult(result: Awaited<ReturnType<HoboCli["run"]>>): number {
 }
 
 export async function runComposed(
+	argv: readonly string[],
+	args: readonly string[],
+	parsed: ReturnType<typeof parseArgv> | undefined,
+	options: DefaultYardRuntimeOptions,
+): Promise<number> {
+	try {
+		return await runNamingHome(argv, args, parsed, options);
+	} catch (error) {
+		if (!(error instanceof HoboHomeUnavailable)) throw error;
+		process.stderr.write(`hobo: ${error.message}\n`);
+		return 1;
+	}
+}
+
+async function runNamingHome(
 	argv: readonly string[],
 	args: readonly string[],
 	parsed: ReturnType<typeof parseArgv> | undefined,
@@ -91,7 +109,8 @@ export async function runComposed(
 			);
 		else
 			process.stderr.write(
-				`hobo: ${message} (${failure?.code ?? "HOBO_SESSION_REQUIRED"})\n`,
+				`hobo: ${message} (${failure?.code ?? "HOBO_SESSION_REQUIRED"})\n` +
+					(failure?.remediation.map((step) => `${step}\n`).join("") ?? ""),
 			);
 		return 1;
 	}
@@ -160,7 +179,9 @@ export async function runComposed(
 		const { createDoctorCommand } = await import("../doctor-command.js");
 		return writeResult(
 			await createCommandShell({
-				commands: { doctor: createDoctorCommand() },
+				commands: {
+					doctor: createDoctorCommand({ direct: { env: process.env, fetch } }),
+				},
 			}).run(args),
 		);
 	}
@@ -186,8 +207,12 @@ export async function runComposed(
 		import("../cli.js"),
 		import("../compose.js"),
 	]);
+	const home = runsAVerb(args) ? prepareHoboHome(process.env) : undefined;
+	const namedHome = parsed.flags.home;
+	if (home !== undefined && namedHome !== null && namedHome.length > 0)
+		ensureHoboHome(resolve(namedHome));
 	const runtime = createDefaultYardRuntime({
-		dataDir: join(defaultHoboHome(), "runtime"),
+		...(home === undefined ? undefined : { dataDir: join(home, "runtime") }),
 		...options,
 		projectDir: workingDirOf(args, process.cwd()),
 	});

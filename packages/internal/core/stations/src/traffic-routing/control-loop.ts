@@ -9,6 +9,7 @@ import type {
 	TrafficRoutingPort,
 } from "@hobo/core";
 import { parseRoutingPlan, parseRoutingPlanId } from "@hobo/core";
+import { collectUnique } from "@hobo/core/collect-unique";
 import { cloneAsJson, type JsonValue, parseJsonValue } from "@hobo/core/json";
 import {
 	type RoutingControlStateRecord,
@@ -218,6 +219,18 @@ export function createRoutingControlLoop(
 				stability.windowSeconds <= 0))
 	)
 		throw new Error("invalid routing stability policy");
+	const modelledCosts = collectUnique(
+		options.costModel,
+		(model) => model.backendId,
+		(first, second) =>
+			first.listUnitCost === second.listUnitCost &&
+			first.switchingCost === second.switchingCost,
+	);
+	if (modelledCosts.kind === "conflict")
+		throw new Error(
+			`conflicting routing cost models for backend ${modelledCosts.error.key}`,
+		);
+	const modelled = modelledCosts.entries;
 	let observations: RoutingObservations | undefined;
 	let observedPendingPlanId = "";
 	let queue: Promise<void> = Promise.resolve();
@@ -312,12 +325,28 @@ export function createRoutingControlLoop(
 		const nowMs = Date.parse(now);
 		if (!Number.isFinite(nowMs))
 			throw new Error("routing clock must be a valid instant");
-		if (signal.kind === "health") observations = signal.observations;
+		if (signal.kind === "health") {
+			try {
+				applyRoutingObservations(options.topology, signal.observations);
+			} catch (error) {
+				return {
+					action: "denied",
+					reasons: [
+						{
+							code: "health-observations-invalid",
+							message:
+								error instanceof Error
+									? error.message
+									: "invalid routing health observations",
+						},
+					],
+					facts,
+				};
+			}
+			observations = signal.observations;
+		}
 		const topology = applyRoutingObservations(options.topology, observations);
 		const healthy = topology.backends.filter((b) => b.healthy !== false);
-		const modelled = new Map(
-			options.costModel.map((m) => [m.backendId, m] as const),
-		);
 		const candidates = healthy
 			.filter((b) => modelled.has(b.id))
 			.map((b) => ({

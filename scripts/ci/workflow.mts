@@ -6,12 +6,18 @@ import type { Plan } from "./ci-lanes.mts";
 import { turboCacheEmpty } from "./turbo-invoke.mts";
 import {
 	distributionCost,
+	dockerRuns,
 	independentPricingGroups,
+	keepsSplit,
+	partQueueSeconds,
 	receiptBinding,
+	scopeLanes,
 	validateReceipt,
 	validationGroups,
 	validationPart,
 	verifyAssignments,
+	withoutDocker,
+	yieldsToMergeGroups,
 } from "./validation-pool.mts";
 
 function plan(event: string, base: string): Plan {
@@ -40,8 +46,7 @@ function dockerLogin(): void {
 		[
 			"login",
 			"ghcr.io",
-			"-u",
-			process.env.GITHUB_ACTOR ?? "",
+			`--username=${process.env.GITHUB_ACTOR ?? ""}`,
 			"--password-stdin",
 		],
 		{
@@ -83,6 +88,7 @@ export function remainingLanes(
 				"10s",
 				process.execPath,
 				"--no-warnings",
+				"--",
 				fileURLToPath(new URL("./lane-checkpoints.mts", import.meta.url)),
 				"verify",
 				lanes,
@@ -177,6 +183,7 @@ function verifyImpact(base: string, planned: string): boolean {
 			"10s",
 			process.execPath,
 			"--no-warnings",
+			"--",
 			fileURLToPath(new URL("./lane-checkpoints.mts", import.meta.url)),
 			"impact",
 			planned,
@@ -205,29 +212,131 @@ export function checkpointScope(
 		: "";
 }
 
-function distribute(): void {
+async function plannerQueueSeconds(): Promise<number | undefined> {
+	const {
+		GITHUB_TOKEN: token,
+		GITHUB_API_URL: api,
+		GITHUB_REPOSITORY: repository,
+		GITHUB_RUN_ID: run,
+		GITHUB_RUN_ATTEMPT: attempt,
+		RUNNER_NAME: runner,
+	} = process.env;
+	if (!token || !api || !repository || !run || !attempt || !runner)
+		return undefined;
+	try {
+		const response = await fetch(
+			`${api}/repos/${repository}/actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`,
+			{
+				headers: {
+					accept: "application/vnd.github+json",
+					authorization: `Bearer ${token}`,
+				},
+				signal: AbortSignal.timeout(5000),
+			},
+		);
+		if (!response.ok) return undefined;
+		const { jobs } = (await response.json()) as {
+			jobs?: {
+				runner_name?: string;
+				status?: string;
+				created_at?: string;
+				started_at?: string;
+			}[];
+		};
+		const job = jobs?.find(
+			(entry) => entry.runner_name === runner && entry.status === "in_progress",
+		);
+		if (!job?.created_at || !job.started_at) return undefined;
+		const seconds =
+			(Date.parse(job.started_at) - Date.parse(job.created_at)) / 1000;
+		return Number.isFinite(seconds) ? Math.max(0, seconds) : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+export async function activeMergeGroups(): Promise<number | undefined> {
+	const {
+		GITHUB_TOKEN: token,
+		GITHUB_API_URL: api,
+		GITHUB_REPOSITORY: repository,
+	} = process.env;
+	if (!token || !api || !repository) return undefined;
+	try {
+		const [queued, running] = await Promise.all(
+			["queued", "in_progress"].map(async (status) => {
+				const response = await fetch(
+					`${api}/repos/${repository}/actions/runs?event=merge_group&status=${status}&per_page=1`,
+					{
+						headers: {
+							accept: "application/vnd.github+json",
+							authorization: `Bearer ${token}`,
+						},
+						signal: AbortSignal.timeout(5000),
+					},
+				);
+				if (!response.ok) return undefined;
+				const { total_count: count } = (await response.json()) as {
+					total_count?: unknown;
+				};
+				return Number.isInteger(count) ? (count as number) : undefined;
+			}),
+		);
+		return queued === undefined || running === undefined
+			? undefined
+			: queued + running;
+	} catch {
+		return undefined;
+	}
+}
+
+async function distribute(): Promise<void> {
 	const { event, base } = verificationContext();
 	if (process.env.PROVEN_LANE_CHECKPOINT || !process.env.GITHUB_OUTPUT) return;
 	const selected = planVerification(event, base);
-	const groups = validationGroups(selected.planned);
+	const docker = dockerRuns(selected.planned);
+	const shared = withoutDocker(selected.planned);
+	const planned = validationGroups(shared);
+	if (docker.length)
+		appendFileSync(
+			process.env.GITHUB_OUTPUT,
+			`docker-lanes=${JSON.stringify(docker)}\n`,
+		);
 	const workerEvidence = Boolean(
 		event === "pull_request" &&
 			process.env.GITHUB_REPOSITORY &&
 			process.env.PR_HEAD_REPO_FULL_NAME === process.env.GITHUB_REPOSITORY &&
-			independentPricingGroups(groups),
+			independentPricingGroups(planned),
 	);
-	if (workerEvidence)
-		appendFileSync(process.env.GITHUB_OUTPUT, "worker-evidence=true\n");
-	if (groups.length) {
-		const estimate = distributionCost(selected.planned, groups, workerEvidence);
-		console.log(
-			`Fabric distribution forecast: ${groups.length} runners, local=${estimate.local}s distributed=${estimate.distributed}s including setup and reporting`,
+	const [queued, mergeGroups] = planned.length
+		? await Promise.all([
+				plannerQueueSeconds(),
+				event === "pull_request" ? activeMergeGroups() : 0,
+			])
+		: [undefined, 0];
+	const yields = yieldsToMergeGroups(event, mergeGroups);
+	const groups =
+		!yields && keepsSplit(shared, planned, workerEvidence, queued)
+			? planned
+			: [];
+	if (planned.length) {
+		const estimate = distributionCost(
+			shared,
+			planned,
+			workerEvidence,
+			partQueueSeconds(queued ?? 0),
 		);
+		console.log(
+			`Fabric distribution forecast: ${planned.length} runners, planner queue=${queued ?? "unknown"}s local=${estimate.local}s distributed=${estimate.distributed}s including queue, setup and reporting; merge groups queued or running=${mergeGroups ?? "unknown"}; ${groups.length ? "splitting" : yields ? "running on this runner to leave runners for merge groups" : "running on this runner"}`,
+		);
+	}
+	if (workerEvidence && groups.length)
+		appendFileSync(process.env.GITHUB_OUTPUT, "worker-evidence=true\n");
+	if (groups.length)
 		appendFileSync(
 			process.env.GITHUB_OUTPUT,
 			`groups=${JSON.stringify(groups)}\nindexes=${JSON.stringify(groups.map((_, i) => i))}\n`,
 		);
-	}
 }
 
 function verify(): void {
@@ -239,11 +348,17 @@ function verify(): void {
 	const planned = buckets.map((bucket) => bucket.lanes).join(",");
 	const output = process.env.GITHUB_OUTPUT;
 	const workerEvidence = process.env.HOBO_CI_WORKER_EVIDENCE === "true";
-	let lanes = remainingLanes(event, base, planned);
-	const index = process.env.HOBO_CI_PART;
+	const docker = dockerRuns(planned.split(",").filter(Boolean));
+	const dockerOnly = process.env.HOBO_CI_DOCKER === "only";
+	const scoped = scopeLanes(
+		planned.split(",").filter(Boolean),
+		process.env,
+	).join(",");
+	let lanes = remainingLanes(event, base, scoped);
+	const index = dockerOnly ? "docker" : process.env.HOBO_CI_PART;
 	const flags = ["--parallel-workspace", "--stop-on-failure"];
 	let claimed: string[] = [];
-	const group = validationPart(selected.planned, process.env);
+	const group = validationPart(withoutDocker(selected.planned), process.env);
 	if (
 		workerEvidence &&
 		(!group ||
@@ -254,7 +369,10 @@ function verify(): void {
 	)
 		throw new Error("Missing independent PR validation group");
 	if (output)
-		appendFileSync(output, `planned-lanes=${group?.join(",") ?? planned}\n`);
+		appendFileSync(
+			output,
+			`planned-lanes=${group?.join(",") ?? scoped}\n${docker.length ? `docker-lanes=${JSON.stringify(docker)}\n` : ""}`,
+		);
 	if (group) {
 		if (event === "merge_group" && process.env.PROVEN_LANE_CHECKPOINT) {
 			const pending = new Set(lanes.split(","));
@@ -298,7 +416,13 @@ function verify(): void {
 					],
 					{
 						encoding: "utf8",
-						input: execFileSync("git", ["diff", "--name-only", base, "HEAD"]),
+						input: execFileSync("git", [
+							"diff",
+							"--name-only",
+							"--end-of-options",
+							base,
+							"HEAD",
+						]),
 						env: { ...process.env, GITHUB_HEAD_REF: "", GITHUB_BASE_REF: "" },
 					},
 				);
@@ -405,7 +529,7 @@ if (
 			break;
 		}
 		case "distribute":
-			distribute();
+			await distribute();
 			break;
 		case "prepare-merge-group":
 			prepareMergeGroup();

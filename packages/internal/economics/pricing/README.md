@@ -5,6 +5,10 @@ SDK releases expose this workspace through `@hobo-labs/engine/pricing`.
 Pure provider-cost rating for HoBo routing and FinOps. It models provider
 commercial terms only.
 
+## Test fixtures
+
+`@hobo/economics-pricing/testing` exports the quote-scenario fixtures (`makeScenario`, `workload`, `usage`, `perUnitCharge` and the fixed instants and digests) that other packages use in their tests. They import it by package name; `test/fixtures.ts` re-exports it for this package's own tests.
+
 ## Scope
 
 - In scope: offline provider-price rating for routing. External provider quotes
@@ -97,6 +101,9 @@ them. Credit acquisition and remaining/used basis amounts have the same rule.
 Money credit balances, their basis, and acquisition amounts must use the same
 currency. Derived credits cannot carry nonzero economic basis, and credit
 consumption cannot allocate more basis than the recorded amount remaining.
+Each draw on an acquisition-basis credit is priced as the change in the
+cumulative proration of its face value, so the draws that exhaust a credit
+allocate exactly its acquisition amount.
 Unknown or inconsistent basis terms, including nonzero recorded basis on a
 zero-basis credit, are rejected even if no selected charge uses that credit.
 Spend commitment amounts and balances must all use the same currency.
@@ -291,6 +298,11 @@ stable JSON result, including the deterministic quote hash. The quote-boundary
 PACT is a hand-authored consumer expectation; no live provider accuracy is
 claimed.
 
+Tests that read files outside this package, such as the provider pricing
+scorecard and the dispatcher and CI sandbox sources, find them through
+`repoPath` from `@hobo/repo-root`, so they read the same files wherever the
+package sits in the checkout.
+
 ## Architecture boundaries
 
 Parse, don't validate starts at `parseJson` and `parseQuoteScenario`: untrusted
@@ -308,7 +320,7 @@ rating path.
 
 ## Credit-order verification
 
-The [pricing financial-source skill](../../../../.agents/skills/verify-pricing-credit-order/SKILL.md)
+The [pricing financial-source skill](../../../../.agents/skills/verify-pricing-credit-order/)
 checks source admission and the equal-priority credit flow against real code,
 bounded TLA+ models, and abstract balance proofs. The credit model explores 72 states and hides eighteen
 same-state transitions.
@@ -360,7 +372,7 @@ stateDiagram-v2
 
 ## UTC verification
 
-The [pricing time skill](../../../../.agents/skills/verify-pricing-time/SKILL.md)
+The [pricing time skill](../../../../.agents/skills/verify-pricing-time/)
 checks UTC validity, evidence coverage and time ordering. Its model explores
 256 states and hides 64 same-state transitions. Timestamps are limited to
 millisecond precision, so `parseUtc` milliseconds order instants exactly.
@@ -393,7 +405,7 @@ stateDiagram-v2
 
 ## Workload selector verification
 
-The [pricing selector skill](../../../../.agents/skills/verify-pricing-selectors/SKILL.md)
+The [pricing selector skill](../../../../.agents/skills/verify-pricing-selectors/)
 checks per-workload selection, grouped rating and meter binding. Its selector
 model checks 608 states; this constrained projection checks 152 and hides 64
 same-state transitions. A separate binding model checks 64 states.
@@ -428,7 +440,7 @@ stateDiagram-v2
 
 ## Financial completeness verification
 
-The [pricing eligibility skill](../../../../.agents/skills/verify-pricing-eligibility/SKILL.md)
+The [pricing eligibility skill](../../../../.agents/skills/verify-pricing-eligibility/)
 checks the quote and dispatcher gates. Its model explores 62 states and hides
 24 same-state transitions; it assumes the reported completeness is truthful.
 
@@ -529,7 +541,14 @@ Billing sync compares the billed total with the supplied quote for the
 same billing window and currency. The comparison reports unknown when the
 window is partial, no bill arrived, or previously imported charges are
 missing from the comparison. Duplicate and adjustment facts remain
-available separately. Configure `varianceThresholdBps` to set the
+available separately. A provider charge id repeated within one fetch is
+suppressed only when it bills the same agreement, charge, period, category,
+amount and currency; a repeat that differs refuses the sync with
+`DUPLICATE_PROVIDER_CHARGE` rather than keeping whichever row came first. Configure `varianceThresholdBps` to set the
 material variance threshold (1,000 basis points by default) and supply
 `currencyMinorDigits` to compare rounded amounts at the billed currency’s
 precision. A comparison only reports cost and does not change deployment.
+
+## Ordering
+
+Commitment buckets compare action times as instants, and target names sort by UTF-16 code units from `@hobo/core/order`.

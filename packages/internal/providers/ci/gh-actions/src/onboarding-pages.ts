@@ -35,32 +35,6 @@ function page(
 		},
 	);
 }
-const bootstrapScript = `
-const form = document.getElementById('setup');
-const status = document.getElementById('status');
-const tokenField = document.getElementById('bootstrap-token');
-form.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  status.textContent = 'Preparing GitHub App registration…';
-  try {
-    const response = await fetch('/ci/app-bootstrap/start', {
-      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tokenField.value },
-      body: JSON.stringify({ name: form.elements.appName.value })
-    });
-    tokenField.value = '';
-    if (!response.ok) throw new Error('Unable to start registration. Check the operator token and relay configuration.');
-    const result = await response.json();
-    const action = new URL(result.action);
-    if (action.origin !== 'https://github.com' || action.pathname !== '/settings/apps/new') throw new Error('Unexpected GitHub registration address.');
-    const githubForm = document.createElement('form');
-    githubForm.method = 'POST'; githubForm.action = action.href;
-    const manifest = document.createElement('input');
-    manifest.type = 'hidden'; manifest.name = 'manifest'; manifest.value = JSON.stringify(result.manifest);
-    githubForm.append(manifest); document.body.append(githubForm); githubForm.submit();
-  } catch (error) { tokenField.value = ''; status.textContent = error.message || 'Registration could not start.'; }
-});`;
-const deviceFlowSetup =
-	"<p>After GitHub creates the App, enable <strong>Device Flow</strong> in its settings before finishing HoBo setup. This enables user authorization from CLI and headless environments.</p>";
 const accountScript = `
 const connect = document.getElementById('connect');
 const install = document.getElementById('install');
@@ -92,67 +66,6 @@ const phase = new URL(location.href).searchParams.get('status');
 if (phase === 'connected') status.textContent = 'Continue to install the GitHub App.';
 if (phase === 'installed') status.textContent = 'Review your connected installations in HoBo.';
 `;
-export function appBootstrapPage(): Response {
-	return page(
-		"Set up HoBo CI",
-		`<main><h1>Set up HoBo CI</h1><p>Create the HoBo CI GitHub App using the platform operator token.</p>${deviceFlowSetup}<form id="setup" method="post" action="/ci/app-bootstrap/start"><label>App name <input name="appName" value="HoBo CI" required maxlength="100"></label><label>Operator token <input id="bootstrap-token" type="password" required autocomplete="off"></label><button type="submit">Create GitHub App</button></form><p id="status" role="status"></p></main>`,
-		bootstrapScript,
-	);
-}
-
-const ownerBootstrapScript = `
-const form = document.getElementById('setup');
-const status = document.getElementById('status');
-const invitation = location.hash.slice(1);
-form.addEventListener('submit', async (event) => {
-  event.preventDefault(); status.textContent = 'Preparing GitHub App registration…';
-  try {
-    const response = await fetch('/ci/app-bootstrap/start', {
-      method: 'POST', headers: { 'content-type': 'application/json', ...(invitation ? { 'authorization': 'Bearer ' + invitation } : {}) },
-      body: JSON.stringify({ name: form.elements.appName.value })
-    });
-    if (!response.ok) throw new Error('Unable to start registration.');
-    history.replaceState(null, '', location.pathname + location.search);
-    const result = await response.json(); const action = new URL(result.action);
-    if (action.origin !== 'https://github.com' || action.pathname !== '/settings/apps/new') throw new Error('Unexpected GitHub registration address.');
-    const githubForm = document.createElement('form');
-    githubForm.method = 'POST'; githubForm.action = action.href;
-    const manifest = document.createElement('input');
-    manifest.type = 'hidden'; manifest.name = 'manifest'; manifest.value = JSON.stringify(result.manifest);
-    githubForm.append(manifest); document.body.append(githubForm); githubForm.submit();
-  } catch (error) { status.textContent = error.message || 'Registration could not start.'; }
-});`;
-
-/** Public start is safe only when the server validates the converted App owner. */
-export function appOwnerBootstrapPage(): Response {
-	return page(
-		"Set up HoBo CI",
-		`<main><h1>Set up HoBo CI</h1><p>Sign in to GitHub as the HoBo repository owner to create the App.</p>${deviceFlowSetup}<form id="setup" method="post" action="/ci/app-bootstrap/start"><label>App name <input name="appName" value="HoBo CI" required maxlength="100"></label><button type="submit">Create GitHub App</button></form><p id="status" role="status"></p></main>`,
-		ownerBootstrapScript,
-	);
-}
-
-const ownerReauthScript = `
-const form = document.getElementById('reauth');
-const status = document.getElementById('status');
-form.addEventListener('submit', async (event) => {
-  event.preventDefault(); status.textContent = 'Connecting to GitHub…';
-  try {
-    const response = await fetch('/ci/app-bootstrap/reauth/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
-    if (!response.ok) throw new Error('Unable to reconnect to GitHub.');
-    const result = await response.json(); const target = new URL(result.authorizeUrl);
-    if (target.origin !== 'https://github.com' || target.pathname !== '/login/oauth/authorize') throw new Error('Unexpected GitHub authorization address.');
-    location.assign(target.href);
-  } catch (error) { status.textContent = error.message || 'Reconnection could not start.'; }
-});`;
-
-export function appOwnerReauthPage(): Response {
-	return page(
-		"Reconnect GitHub to HoBo CI",
-		`<main><h1>Reconnect GitHub</h1><p>Sign in as the HoBo repository owner to continue.</p><form id="reauth" method="post" action="/ci/app-bootstrap/reauth/start"><button type="submit">Connect GitHub</button></form><p id="status" role="status"></p></main>`,
-		ownerReauthScript,
-	);
-}
 export function appInstallationPage(): Response {
 	return page(
 		"Connect GitHub to HoBo CI",
@@ -202,5 +115,116 @@ export function mcpAuthorizationRefusalPage(reason: string): Response {
 		`<main><h1>Sign-in refused</h1><p>${escapeHtml(reason)}</p><p>Start the connection again from your MCP client.</p></main>`,
 		"",
 		400,
+	);
+}
+
+const existingScript = `
+const next = document.getElementById("continue");
+next?.addEventListener("click", async () => {
+ if (!next.dataset.review) { location.reload(); return; }
+ next.disabled = true;
+ const status = document.getElementById("status");
+ status.textContent = "Checking access…";
+ try {
+  const response = await fetch(location.href, {method:"POST", headers:{"x-github-review":next.dataset.review},redirect:"error"});
+  if (!response.ok) {
+   const message = new DOMParser().parseFromString(await response.text(),"text/html").getElementById("status");
+   if (!message?.textContent) throw new Error();
+   status.textContent = message.textContent;
+   next.removeAttribute("data-review");
+   next.textContent = "Check again";
+   next.disabled = false;
+   return;
+  }
+  if (response.headers.get("content-type")?.startsWith("application/json")) {
+   const result = await response.json();
+   const target = new URL(result.authorizeUrl);
+   if (target.origin !== "https://github.com" || target.pathname !== "/login/oauth/authorize" || target.username || target.password) throw new Error();
+   location.assign(target.href);
+  } else location.reload();
+ } catch {
+  status.textContent = "Could not confirm access. Recheck the repository before continuing.";
+  next.removeAttribute("data-review");
+  next.textContent = "Check again";
+  next.disabled = false;
+ }
+});`;
+
+const existingSteps = {
+	declined: [
+		"Authorization incomplete",
+		"GitHub could not confirm this request. Return to the private preview to check your connection.",
+		"",
+	],
+	conflict: [
+		"Already linked",
+		"This installation is linked to a different relay account. Check the account in the private preview.",
+		"Check again",
+	],
+	admin: [
+		"Administrator access required",
+		"GitHub did not confirm administrator access. Check your organization membership.",
+		"Check again",
+	],
+	unavailable: [
+		"Connection unavailable",
+		"Return to the private preview and check the existing owner connection.",
+		"Check again",
+	],
+	invalid: [
+		"Repository unavailable",
+		"Return to the private preview to check the repository.",
+		"",
+	],
+	unknown: [
+		"Access unconfirmed",
+		"The relay could not verify GitHub access. No new installation has been requested.",
+		"Check again",
+	],
+	changed: [
+		"Access changed",
+		"Check the current installation before continuing.",
+		"Check again",
+	],
+	connected: [
+		"GitHub is connected",
+		"The existing installation is linked. Return to the private preview to continue.",
+		"",
+	],
+	authorize: [
+		"App already installed",
+		"Authorize GitHub to verify you administer this installation.",
+		"Authorize with GitHub",
+	],
+	bind: [
+		"Use this installation",
+		"Link the installation and all repositories it can access to your relay account.",
+		"Use existing installation",
+	],
+	returned: [
+		"Back from GitHub",
+		"Return to the private preview to check repository access. This page cannot confirm installation.",
+		"",
+	],
+} as const;
+
+export function existingInstallationPage(
+	step: keyof typeof existingSteps,
+	status: number,
+	repository = "",
+	review = "",
+) {
+	const [title, description, button] = existingSteps[step];
+	const subject = repository
+		? `<p><strong>${escapeHtml(repository)}</strong></p>`
+		: "";
+	const action = button
+		? `<button type="button" id="continue" data-review="${escapeHtml(review)}">${button}</button>`
+		: "";
+	return page(
+		title,
+		`<main><h1>${title}</h1>${subject}<p id="status" role="status">${description}</p>${action}</main>`,
+		existingScript,
+		status,
 	);
 }

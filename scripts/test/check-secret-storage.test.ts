@@ -219,6 +219,17 @@ describe("secrets:guard patterns", () => {
 		assert.deepEqual(messages([change("notes.md", envRead("NPM_TOKEN"))]), []);
 		assert.equal(isCredentialName("github_token"), false);
 		assert.equal(isCredentialName("ACCESS_KEY"), true);
+		for (const name of [
+			"SAMPLE_KEY_FILE",
+			"SAMPLE_TOKEN_FILE",
+			"SAMPLE_SECRET_FILE",
+			"SAMPLE_CREDENTIALS_FILE",
+			"SAMPLE_PASSWORD_FILE",
+			"SAMPLE_PRIVATE_KEY_FILE",
+		])
+			assert.equal(isCredentialName(name), true, name);
+		for (const name of ["SAMPLE_CONFIG_FILE", "SAMPLE_LOG_FILE"])
+			assert.equal(isCredentialName(name), false, name);
 	});
 
 	it("rejects env:// credential locators anywhere", () => {
@@ -502,6 +513,25 @@ describe("secrets:guard modes", () => {
 		const result = guard(repository, "--worktree");
 		assert.equal(result.status, 1);
 		assert.match(result.stderr, /^\.env:1: adds a secret or credential file/mu);
+	});
+
+	it("skips secret-named files inside gitignored build output", () => {
+		const repository = fixture();
+		write(repository, ".gitignore", ".env\ndist/\n");
+		git(repository, ["add", "."]);
+		git(repository, ["commit", "--quiet", "-m", "ignore build output"]);
+		write(repository, "dist/browser/root.pem", "-----BEGIN CERTIFICATE-----\n");
+		assert.equal(guard(repository, "--worktree").status, 0);
+		write(repository, "dist/.env", "A=1\n");
+		assert.equal(guard(repository, "--worktree").status, 0);
+		write(repository, "app/.env", "A=1\n");
+		const result = guard(repository, "--worktree");
+		assert.equal(result.status, 1);
+		assert.match(
+			result.stderr,
+			/^app\/\.env:1: adds a secret or credential file/mu,
+		);
+		assert.doesNotMatch(result.stderr, /dist\//u);
 	});
 
 	it("does not count a moved file's existing lines as additions", () => {

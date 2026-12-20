@@ -35,7 +35,8 @@ pnpm --filter @hobo/patterns run generate:vscode
 The trainable greeting and yard merge tests link the built `@hobo/runtime-core`,
 `@hobo/camps` and `@hobo/yards` into a rendered project, then type-check and
 run it, so those packages must be built first; `turbo run test` builds them
-through the package's workspace devDependencies.
+through the package's workspace devDependencies. They find the repository's `tsc`,
+`@types` and the Azure provider atoms with `repoPath` from `@hobo/repo-root`.
 
 Programmatic use goes through `loadPatternCatalog`, `searchPatterns`,
 `renderPattern` and `applyPatternPlan`; `hobo new` reaches the CLI starters
@@ -73,6 +74,22 @@ the catalog.
   type. A string, number or boolean is coerced with `String()`, as
   `parseApplicationRequest` does; anything else is refused with
   `param <name> must be a scalar`.
+- `parseParams` checks every value against its parameter kind before it reaches
+  a template. A `typescript_identifier` must be an ASCII identifier that is not
+  a reserved word or a global (`isTypeScriptBindingName` from
+  `@hobo/core/source-literals`). Templates put their own quotes around
+  `typescript_string` values (every atom parameter other than `name`), so a
+  value holding a quote, backslash, backtick, `${`, `*/`, or a control, format
+  or line-separator character is refused; a `json_string` value is escaped
+  for a JSON string instead. `integer`, `boolean`, `package_name`,
+  `profile_id` and `relative_path` values must match their kind, and a starter
+  name with a control or format character is refused as `characters`.
+- `parseParams` and `fillTemplate` read supplied values by own property only,
+  so a parameter or token named `constructor` or `__proto__` resolves to its
+  supplied value or default, never an inherited member.
+- `encodeOntologyVector` refuses a vocabulary that lists one feature twice, and
+  `openPatternIndex` refuses an index file whose `catalog_meta` lists one key
+  twice, instead of keeping the last.
 
 This workspace is internal to HoBo.
 

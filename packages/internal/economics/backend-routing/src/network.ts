@@ -69,10 +69,19 @@ export function admitFleetTransition(
 	if (decision.action !== "switch" && decision.action !== "failover")
 		return false;
 	if (
-		Math.floor(decision.decidedAtMs / 1000) !== n.now ||
+		!Number.isSafeInteger(decision.decidedAtMs) ||
+		decision.decidedAtMs < 0 ||
+		BigInt(decision.decidedAtMs) / 1000n !== BigInt(n.now) ||
 		!decision.target ||
 		!decision.candidates.some(
-			(c) => c.backend === decision.target && c.eligible,
+			(c) =>
+				c.backend === decision.target &&
+				c.eligible === true &&
+				(!("writer" in decision) ||
+					decision.action !== "failover" ||
+					("lagMs" in c &&
+						Number.isSafeInteger(decision.lossWindowMs) &&
+						c.lagMs === decision.lossWindowMs)),
 		)
 	)
 		return false;
@@ -81,12 +90,14 @@ export function admitFleetTransition(
 		return false;
 	if ("writer" in decision) {
 		if (!d.writer || d.epoch !== decision.epoch) return false;
+		const loss = decision.lossWindowMs ?? 0;
+		if (!Number.isSafeInteger(loss) || loss < 0) return false;
 		const path = d.paths.find((p) => p.id === decision.target);
 		if (
 			!path ||
 			path.epoch !== decision.epoch + 1 ||
 			path.lagMs === undefined ||
-			path.lagMs < (decision.lossWindowMs ?? 0)
+			path.lagMs < loss
 		)
 			return false;
 	} else if (d.writer) return false;

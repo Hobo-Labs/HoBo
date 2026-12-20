@@ -9,7 +9,7 @@ import {
 } from "./runtime/browser-station.js";
 
 async function findTrial(id: string, digest: string, signal: AbortSignal) {
-	const response = await fetch(href("/examples/index.json"), {
+	const response = await fetch(href("/apps/trials.json"), {
 		signal,
 		redirect: "error",
 		credentials: "omit",
@@ -38,6 +38,17 @@ export function connectTrial() {
 	const frame = trial?.querySelector("iframe");
 	const message = trial?.querySelector('[role="status"]');
 	if (!trial?.dataset.listing || !button || !frame || !message) return;
+	if (
+		!globalThis.WebAssembly ||
+		!globalThis.crypto?.subtle ||
+		!globalThis.crypto?.randomUUID ||
+		!globalThis.AbortSignal?.timeout
+	) {
+		button.disabled = true;
+		message.textContent =
+			"Use a current browser with WebAssembly on a secure connection to start this trial.";
+		return;
+	}
 	const app = parseAppListing(parseJsonTree(trial.dataset.listing));
 	const sourceDigest = trial.dataset.sourceDigest;
 	const label = button.textContent;
@@ -55,7 +66,8 @@ export function connectTrial() {
 	const sync = () => {
 		const pinned =
 			!location.search || location.search === `?ref=${app.revision}`;
-		const current = pinned && trialAvailable(app, Date.now());
+		const current =
+			pinned && Boolean(sourceDigest) && trialAvailable(app, Date.now());
 		if (!current) {
 			stop();
 			message.textContent = !pinned

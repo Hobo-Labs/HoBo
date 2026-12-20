@@ -202,6 +202,20 @@
 			"why": "finds the bundled relay project at ../relay beside the CI project and imports its deploy/yard.ts by URL, which imports its packages by name"
 		},
 		{
+			"from": "apps/cli/src/owner-device-operations.ts",
+			"needs": [
+				"@hobo/relay#build"
+			],
+			"why": "requires the approved apps/relay checkout to run both deployment preflights before pairing"
+		},
+		{
+			"from": "apps/cli/test/agent-plugin-bundle.test.ts",
+			"needs": [
+				"@hobo/relay#build"
+			],
+			"why": "passes apps/relay as the project for the bundled MCP can-deploy call"
+		},
+		{
 			"from": "apps/cli/test/ci-up-relay.test.ts",
 			"needs": [
 				"@hobo/relay#build",
@@ -217,11 +231,25 @@
 			"why": "copies apps/relay into a fixture at run time"
 		},
 		{
+			"from": "apps/cli/test/owner-service.test.ts",
+			"needs": [
+				"@hobo/relay#build"
+			],
+			"why": "copies apps/relay into a fixture project at run time to pair with the bound relay service"
+		},
+		{
 			"from": "apps/cli/test/cd-listener.test.ts",
 			"needs": [
 				"@hobo/camps#build"
 			],
 			"why": "reaches @hobo/camps at run time through a path it assembles (/v1/cd/feed/../camps)"
+		},
+		{
+			"from": "apps/cli/test/mcp-typescript-bindle.test.ts",
+			"needs": [
+				"@hobo/example-hello-bindle#build"
+			],
+			"why": "passes examples/hello-bindle as the Bindle project cwd to the hobo-mcp plan call at run time"
 		},
 		{
 			"from": "apps/cli/test/evals/owner-ceremony-smoke.eval.test.ts",
@@ -271,18 +299,6 @@
 				"@hobo/runtime-rivet#build"
 			],
 			"why": "loads the document actor and runtime sources through computed paths in the live application fixture"
-		},
-		{
-			"from": "tools/rivet-composition/test/rivet-composed-live.mjs",
-			"needs": [
-				"@hobo/data-core#build",
-				"@hobo/data-sqlite#build",
-				"@hobo/iac-alchemy#build",
-				"@hobo/iac-alchemy-rivet#build",
-				"@hobo/runtime-core#build",
-				"@hobo/runtime-rivet#build"
-			],
-			"why": "loads the document and messaging runtime sources through computed paths in the composed Rivet fixture"
 		},
 		{
 			"from": "packages/internal/providers/iac/alchemy-rivet/test/rivet-document-live.mjs",

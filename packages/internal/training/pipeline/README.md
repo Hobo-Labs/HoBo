@@ -4,7 +4,9 @@ The champion/challenger promotion gate (ADR-0025 / ADR-0125, IMPL-003).
 `aggregateEvalResults` folds graded samples into an `EvalResult`, and
 `evaluatePromotionGate` decides promote-or-refuse through the three-lens gate:
 conformance green, eval thresholds met over enough samples, and policy allows
-the change. `promotionEventNames` maps the decision to the platform's
+the change. `aggregateEvalResults` records how many samples scored each metric
+in `metricSampleCounts`; the gate refuses a floor metric scored on fewer than
+`minSamples` samples even when the total sample count is enough. `promotionEventNames` maps the decision to the platform's
 past-tense event names.
 
 ## Trajectory capture (OTel / OpenInference span emission)
@@ -70,7 +72,8 @@ rejects malformed traceparents, `parseCapturedSpan` rejects unfinished spans,
 pre-epoch or end-before-start timestamps, bad ids, and unknown kinds (all as
 `TrajectoryCaptureParseError`), and `assembleTrajectory` re-parses every span
 record before the result round-trips core's generated `Trajectory` shape via
-`parseTrajectory`.
+`parseTrajectory`. Span attributes are built with `Object.fromEntries`, so an
+attribute named `__proto__` stays data.
 
 ## Position in the event architecture
 

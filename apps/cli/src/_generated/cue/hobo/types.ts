@@ -36,6 +36,7 @@ CdOperatorDigest?: CdOperatorDigest
 CdOperatorRole?: CdOperatorRole
 CdOperatorGrant?: CdOperatorGrant
 CdOperatorHost?: CdOperatorHost
+CdPrivateOrigin?: CdPrivateOrigin
 CdInputPath?: CdInputPath
 CdHttpsInput?: CdHttpsInput
 CdRegistryAccess?: CdRegistryAccess
@@ -45,6 +46,7 @@ CdNpmInput?: CdNpmInput
 CdOciInput?: CdOciInput
 CdSignedInput?: CdSignedInput
 CdInputCandidate?: CdInputCandidate
+CdStagedVercelInput?: CdStagedVercelInput
 CdProductionInputs?: CdProductionInputs
 CdGitInput?: CdGitInput
 CdGithubInput?: CdGithubInput
@@ -117,8 +119,13 @@ origin: string
 tenant: CdOperatorName
 v: 1
 }
+export interface CdPrivateOrigin {
+addresses: string[]
+origin: string
+}
 export interface CdHttpsInput {
 kind: "https"
+privateOrigins?: CdPrivateOrigin[]
 url: string
 }
 export interface CdRegistryAccess {
@@ -133,6 +140,7 @@ export interface CdNpmInput {
 access?: CdRegistryAccess
 kind: "npm"
 name: string
+privateOrigins?: CdPrivateOrigin[]
 registry?: CdRegistryBase
 version: string
 }
@@ -141,6 +149,7 @@ access?: CdRegistryAccess
 artifactType: string
 kind: "oci"
 manifest: string
+privateOrigins?: CdPrivateOrigin[]
 registry?: string
 repository: string
 tokenRealm?: CdRegistryBase
@@ -161,6 +170,7 @@ commit: string
 githubApp?: CdSourceInstallation
 kind: "git"
 path: CdInputPath
+privateOrigins?: CdPrivateOrigin[]
 repository: string
 url: string
 }
@@ -196,9 +206,17 @@ releaseJson: string
 runId: CdInputPath
 source: CdTopologyName
 }
+export interface CdStagedVercelInput {
+credentialRef: string
+domain: string
+kind: "vercel"
+previousDeploymentId: ("none" | string)
+releaseJson: string
+source: CdTopologyName
+}
 export interface CdProductionInputs {
 builderId: string
-candidates: CdInputCandidate[]
+candidates: (CdInputCandidate | CdStagedVercelInput)[]
 copyAllowed: true
 maxAgeMs: number
 mode: "mirror"

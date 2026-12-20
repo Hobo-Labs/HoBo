@@ -36,6 +36,8 @@ canonical manifest hashing (`canonicalManifestHash`, sorted-key sha256), and
 a `WiringManifest`'s env through a caller-supplied `BindingResolverPort` — and
 refuses any camp whose **derived/inferred** provider is not `local`. Not here: no
 deployment, no cloud provider calls, no binding resolver implementation of its own.
+The resolved env is built with `Object.fromEntries`, so a key such as `__proto__`
+stays data.
 
 ## Commands
 
@@ -54,6 +56,8 @@ attachment qualifies that id with the Yard's id. `campToContract(camp)` returns
 the local id, declared environment, labels and requirements used by selection. The protobuf wire format
 and CUE constraints live in `data-models/`. Resolution failures throw
 `BindingResolutionError`, and downstream functions accept parsed `Camp` values.
+Labels and resolver properties are built from their own entries, so keys such
+as `__proto__` and `constructor` stay data.
 
 ## Position in the event architecture
 

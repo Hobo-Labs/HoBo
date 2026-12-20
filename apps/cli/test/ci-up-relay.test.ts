@@ -10,11 +10,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path, { join } from "node:path";
-import { fileURLToPath } from "node:url";
-
 import type { CommandModule, CommandRunInput } from "@hobo/commands";
 import { createTrustedVault } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity-core";
+import { repoRoot } from "@hobo/repo-root";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -33,9 +32,7 @@ import {
 	createDefaultYardRuntime,
 } from "../src/index.js";
 
-const REPOSITORY = path.resolve(
-	fileURLToPath(new URL("../../../", import.meta.url)),
-);
+const REPOSITORY = repoRoot(import.meta.url);
 const CI_PROJECT = path.join(REPOSITORY, "apps", "ci");
 const RELAY = path.join(REPOSITORY, "apps", "relay");
 
@@ -296,7 +293,13 @@ export default bindle("relay", (b) => {
 				schedules: { tick: { schedule: "0 0 * * *", topic: "jobs" } },
 			};
 			writeFileSync(join(project, "vercel.json"), JSON.stringify(config));
-			git("add", "packages/relay");
+			const base = join(repo, "tsconfig.base.json");
+			writeFileSync(base, '{"compilerOptions":{"strict":true}}');
+			writeFileSync(
+				join(project, "tsconfig.json"),
+				'{"extends":"../../tsconfig.base.json"}',
+			);
+			git("add", "packages/relay", "tsconfig.base.json");
 			git(
 				"-c",
 				"user.name=Test",
@@ -310,12 +313,16 @@ export default bindle("relay", (b) => {
 			config.schedules.tick.schedule = "*/5 * * * *";
 			writeFileSync(join(project, "vercel.json"), JSON.stringify(config));
 			writeFileSync(join(project, "deploy", "yard.ts"), "modified yard");
+			writeFileSync(base, '{"compilerOptions":{"strict":false}}');
 			expect(await relayPlatformDrift(project)).toEqual([]);
 			expect(await relayCommitPlatformDrift(project, sha)).toEqual([
 				'vercel.json schedules.tick must be { "schedule": "*/5 * * * *", "topic": "jobs" }',
 			]);
 			const snapshot = await relayCommitSnapshot(project, sha);
 			try {
+				expect(
+					readFileSync(join(snapshot.dir, "../../tsconfig.base.json"), "utf8"),
+				).toBe('{"compilerOptions":{"strict":true}}');
 				expect(
 					readFileSync(join(snapshot.dir, "deploy", "yard.ts"), "utf8"),
 				).toBe("committed yard");

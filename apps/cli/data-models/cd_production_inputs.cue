@@ -1,10 +1,16 @@
 package hobo
 
+#CdPrivateOrigin: {
+	origin:     string
+	addresses!: [...string]
+}
+
 #CdInputPath: =~"^[A-Za-z0-9_.-][A-Za-z0-9_./+-]{0,254}$"
 
 #CdHttpsInput: {
-	kind!: "https"
-	url:   =~"^https://[a-z0-9.-]+/[A-Za-z0-9._~/%+-]+$"
+	privateOrigins?: [...#CdPrivateOrigin]
+	kind!:           "https"
+	url:             =~"^https://[a-z0-9.-]+(:[1-9][0-9]{0,4})?/[A-Za-z0-9._~/%+-]+$"
 }
 
 #CdRegistryAccess: {
@@ -20,21 +26,23 @@ package hobo
 }
 
 #CdNpmInput: {
-	registry?: #CdRegistryBase
-	access?:   #CdRegistryAccess
-	kind!:     "npm"
-	name:      =~"^(@[a-z0-9._-]+/)?[a-z0-9][a-z0-9._-]*$"
-	version:   =~"^[0-9]+[.][0-9]+[.][0-9]+(-[a-zA-Z0-9.-]+)?$"
+	privateOrigins?: [...#CdPrivateOrigin]
+	registry?:       #CdRegistryBase
+	access?:         #CdRegistryAccess
+	kind!:           "npm"
+	name:            =~"^(@[a-z0-9._-]+/)?[a-z0-9][a-z0-9._-]*$"
+	version:         =~"^[0-9]+[.][0-9]+[.][0-9]+(-[a-zA-Z0-9.-]+)?$"
 }
 
 #CdOciInput: {
-	registry?:    =~"^https://[a-z0-9.-]+(:[1-9][0-9]{0,4})?$"
-	tokenRealm?:  #CdRegistryBase
-	access?:      #CdRegistryAccess
-	kind!:        "oci"
-	repository:   =~"^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*$"
-	manifest:     =~"^sha256:[a-f0-9]{64}$"
-	artifactType: =~"^application/[A-Za-z0-9.+_-]+$"
+	privateOrigins?: [...#CdPrivateOrigin]
+	registry?:       =~"^https://[a-z0-9.-]+(:[1-9][0-9]{0,4})?$"
+	tokenRealm?:     #CdRegistryBase
+	access?:         #CdRegistryAccess
+	kind!:           "oci"
+	repository:      =~"^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*$"
+	manifest:        =~"^sha256:[a-f0-9]{64}$"
+	artifactType:    =~"^application/[A-Za-z0-9.+_-]+$"
 }
 
 #CdSignedInput: {
@@ -57,6 +65,15 @@ package hobo
 	outputs!:        [...#CdSignedInput]
 }
 
+#CdStagedVercelInput: {
+	kind!:                "vercel"
+	source:               #CdTopologyName
+	releaseJson:          string
+	credentialRef:        =~"^owner://HOBO_CD_SOURCE_[A-Z0-9_]{1,49}$"
+	domain:               =~"^[a-z0-9][a-z0-9.-]{0,251}[a-z0-9]$"
+	previousDeploymentId: "none" | =~"^dpl_[a-zA-Z0-9_-]{1,128}$"
+}
+
 #CdProductionInputs: {
 	v!:              1
 	tenant:          #CdTopologyName
@@ -69,18 +86,19 @@ package hobo
 	ref:             =~"^refs/(heads|tags)/[A-Za-z0-9_./+-]+$"
 	builderId:       =~"^https://[A-Za-z0-9_./+-]+$"
 	maxAgeMs:        int & >=1000 & <=604800000
-	candidates!:     [...#CdInputCandidate]
+	candidates!:     [...(#CdInputCandidate | #CdStagedVercelInput)]
 }
 
 #CdGitInput: {
-	access?:    #CdRegistryAccess
-	githubApp?: #CdSourceInstallation
-	kind!:      "git"
-	repository: =~"^https://[a-z0-9.-]+(:[1-9][0-9]{0,4})?(/[A-Za-z0-9_.~+-]+)+[.]git$"
-	commit:     =~"^[a-f0-9]{40}([a-f0-9]{24})?$"
-	branch:     #CdInputPath
-	path:       #CdInputPath
-	url:        =~"^https://[a-z0-9.-]+/[A-Za-z0-9._~/%+-]+$"
+	privateOrigins?: [...#CdPrivateOrigin]
+	access?:         #CdRegistryAccess
+	githubApp?:      #CdSourceInstallation
+	kind!:           "git"
+	repository:      =~"^https://[a-z0-9.-]+(:[1-9][0-9]{0,4})?(/[A-Za-z0-9_.~+-]+)+[.]git$"
+	commit:          =~"^[a-f0-9]{40}([a-f0-9]{24})?$"
+	branch:          #CdInputPath
+	path:            #CdInputPath
+	url:             =~"^https://[a-z0-9.-]+(:[1-9][0-9]{0,4})?/[A-Za-z0-9._~/%+-]+$"
 }
 
 #CdGithubInput: {

@@ -24,9 +24,23 @@ Live public probes fail closed: unsigned `GET /apps/appregister` must be HTTP â‰
 Reads are public: the resolver resolves no credential and sends no auth
 header. Registered `environmentParameters` are never copied into outputs. A
 single-component app reports `artifactDigest`; a multi-component app reports
-`componentDigests` only, so an artifact-gated transition fails closed. Outputs
+`componentDigests` only (sorted by component and built with `Object.fromEntries`),
+so an artifact-gated transition fails closed. Outputs
 are constrained by `#FluxAppOutputs` (`data-models/app_resolver.cue`). The PACT
-is `contracts/provider-flux-apps.pact.json`; the fixtures replay it.
+is `contracts/provider-flux-apps.pact.json`. `test/app-resolver.test.ts` drives
+the resolver through `pactBackedTransport` from `@hobo/testing-core`: lifecycle
+states pick the recorded one-instance location, another owner's specification
+and a two-component specification, and every test requires no unmatched request
+and no fidelity violation. Replies the pact cannot hold (a specification of
+another app, one missing its compose, a node listed twice) are substituted only
+after the pact world has matched the request, and the server error comes from a
+`chaosTransport` fault. The CUE checks run the pinned cue v0.18.0 from
+`cueBinary()` in `@hobo/repo-root` (`HOBO_CUE_BIN`, then `.tools`, then `PATH`,
+each version-checked) and fail when it is missing.
+
+`test/app-resolver.test.ts` runs the shared resolver conformance suite from
+`@hobo/testing-conformance/cloud`, a workspace development dependency, so turbo
+builds that package before these tests and impact selection sees the edge.
 
 Live lane (read-only, public API; skipped with a visible reason unless all are
 set): `HOBO_FLUX_LIVE=1`, `FLUX_LIVE_APP_NAME`, `FLUX_LIVE_APP_OWNER`,

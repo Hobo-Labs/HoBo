@@ -4,6 +4,7 @@ import {
 	type JsonObject,
 	toJsonString,
 } from "@bufbuild/protobuf";
+import { assertTotalOrder } from "@hobo/core/order-laws";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
@@ -13,9 +14,11 @@ import {
 	ConnectionSchema,
 	LeaseSchema,
 	OfferSchema,
+	SandboxAllowanceSchema,
 } from "../src/_generated/ci_pb.js";
 import { parseConfiguration } from "../src/config.js";
 import {
+	type CiRoutingCandidateCost,
 	compareCiRoutingCandidates,
 	route,
 	shouldCountLocalUsage,
@@ -874,4 +877,63 @@ it("counts the highest observed spend for a shared provider account", () => {
 		],
 	});
 	expect(route(a, [], now, { providers: githubCiProviders })).toBeUndefined();
+});
+
+const allowanceAmount = fc.constantFrom(0, 1);
+const routingCandidate: fc.Arbitrary<CiRoutingCandidateCost> = fc.record({
+	paidMicros: fc.integer({ min: 0, max: 3 }),
+	freeMinutes: fc.integer({ min: 0, max: 2 }),
+	sandboxReservedAllowance: fc.option(
+		fc
+			.record({
+				cpuVcpuMs: allowanceAmount,
+				memoryMbMs: allowanceAmount,
+				egressBytes: allowanceAmount,
+				creations: allowanceAmount,
+				proxyBytes: allowanceAmount,
+				proxySessions: allowanceAmount,
+				proxyControlCalls: allowanceAmount,
+			})
+			.map((allowance) => create(SandboxAllowanceSchema, allowance)),
+		{ nil: undefined },
+	),
+});
+
+function consumesFreeAllowance(candidate: CiRoutingCandidateCost): boolean {
+	const allowance = candidate.sandboxReservedAllowance;
+	return (
+		candidate.freeMinutes > 0 ||
+		(allowance !== undefined &&
+			[
+				allowance.cpuVcpuMs,
+				allowance.memoryMbMs,
+				allowance.egressBytes,
+				allowance.creations,
+				allowance.proxyBytes,
+				allowance.proxySessions,
+				allowance.proxyControlCalls,
+			].some((value) => value > 0))
+	);
+}
+
+function sameRoutingCost(
+	left: CiRoutingCandidateCost,
+	right: CiRoutingCandidateCost,
+): boolean {
+	return (
+		left.paidMicros === right.paidMicros &&
+		consumesFreeAllowance(left) === consumesFreeAllowance(right)
+	);
+}
+
+describe("compareCiRoutingCandidates", () => {
+	for (const strategy of ["min-cost", "maximize-credits"])
+		it(`is a total order on paid micros and free consumption under ${strategy}`, () => {
+			assertTotalOrder(
+				(left: CiRoutingCandidateCost, right: CiRoutingCandidateCost) =>
+					compareCiRoutingCandidates(left, right, strategy),
+				routingCandidate,
+				{ equals: sameRoutingCost },
+			);
+		});
 });

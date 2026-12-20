@@ -50,7 +50,7 @@ export function partitionByDuration<T>(
 }
 
 export class DurationBasedSequencer extends BaseSequencer {
-	protected exclusiveFile?: string;
+	protected isExclusive?: (file: string) => boolean;
 	protected seconds: Readonly<Record<string, number>> = seconds;
 
 	override async shard(
@@ -62,7 +62,7 @@ export class DurationBasedSequencer extends BaseSequencer {
 		const path = (file: TestSpecification) =>
 			relative(root, file.moduleId).replaceAll("\\", "/");
 		const exclusive = (file: TestSpecification) =>
-			path(file) === this.exclusiveFile;
+			this.isExclusive?.(path(file)) ?? false;
 		if (files.length < shard.count && !files.some(exclusive))
 			return super.shard(files);
 		const parts = partitionByDuration(

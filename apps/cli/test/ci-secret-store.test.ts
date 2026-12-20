@@ -9,17 +9,15 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-
 import { deploymentIdFor } from "@hobo/commands";
 import { collectStream } from "@hobo/control-plane";
+import { repoPath } from "@hobo/repo-root";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
 import {
 	type StubInfisical,
 	startStubInfisical,
-} from "../../../packages/internal/providers/secrets/claim-adapters/test/support/stub-infisical.js";
+} from "@hobo/secrets-claim-adapters/testing/stub-infisical";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	loadSecretStoreBinding,
 	ownerSecretStoreBindingStore,
@@ -231,7 +229,10 @@ describe("provision → claim open → claim finalize → deploy inputs", () => 
 		expect(journal).not.toMatch(PASSWORD_PATTERN);
 		expect(journal).not.toContain("stub-admin-token");
 
-		const ceremony = (subcommand: "open" | "finalize") =>
+		const ceremony = (
+			subcommand: "open" | "finalize",
+			env: Readonly<Record<string, string>> = {},
+		) =>
 			runClaimCeremony({
 				subcommand,
 				args: ["secret-store"],
@@ -240,11 +241,17 @@ describe("provision → claim open → claim finalize → deploy inputs", () => 
 				context: { cwd, projectDir: cwd, identity: null, clients: {} } as never,
 				deps: {
 					runtime,
-					env: {},
+					env,
 					now: () => NOW + 60_000,
 					verifyOwnership: secretStoreOwnershipVerifier({ env: {} }),
 				},
 			});
+		expect(
+			await ceremony("open", { HOBO_TENANT: "another-tenant" }),
+		).toMatchObject({
+			ok: false,
+			message: expect.stringMatching(/not redeemable/u),
+		});
 		// SAFETY: a successful open returns the redeemed action as data.actionUrl.
 		const opened = (await ceremony("open")) as { data: { actionUrl: string } };
 		const signIn = new URL(opened.data.actionUrl);
@@ -262,11 +269,9 @@ describe("provision → claim open → claim finalize → deploy inputs", () => 
 
 	it("reads the binding from the owner's store only, and fails closed without the owner's session", async () => {
 		const cwd = await tempDir("hobo-secret-store-");
-		const fixture = fileURLToPath(
-			new URL(
-				"../../../packages/internal/providers/secrets/claim-adapters/data-models/fixtures/valid/self-hosted-infisical-binding.json",
-				import.meta.url,
-			),
+		const fixture = repoPath(
+			import.meta.url,
+			"packages/internal/providers/secrets/claim-adapters/data-models/fixtures/valid/self-hosted-infisical-binding.json",
 		);
 		await mkdir(path.join(cwd, "deploy"), { recursive: true });
 		await writeFile(

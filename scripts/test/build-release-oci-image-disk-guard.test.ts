@@ -114,7 +114,7 @@ function trackingDocker(
 ) {
 	return (args: readonly string[]): DockerCommandResult => {
 		if (args[0] === "info") return ok(`${DOCKER_ROOT}\n`);
-		if (args[0] === "rmi") images.delete(args[1] ?? "");
+		if (args[0] === "rmi") images.delete(args.at(-1) ?? "");
 		if (
 			args[0] === "builder" &&
 			args[1] === "prune" &&
@@ -1556,8 +1556,8 @@ describe("release OCI disk guard", () => {
 			"release-contract",
 			"release-oci-build-tag",
 			"release-oci-build-cli",
-			"release-oci-build-mcp",
 			"release-publish",
+			"release-publish-cli",
 			"release-service-images",
 		];
 		const runnerEnv =

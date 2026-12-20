@@ -1,6 +1,7 @@
 import { createSecretKey, randomUUID, X509Certificate } from "node:crypto";
 import { isIP } from "node:net";
 import { create } from "@bufbuild/protobuf";
+import type { CdContext } from "@hobo/cd-core";
 import { type CredentialResolver, ReasonRecordSchema } from "@hobo/cd-core";
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import {
@@ -8,6 +9,8 @@ import {
 	parseReadRequest,
 	type ReleaseActionPorts,
 } from "@hobo/cd-core/service";
+import { inputOrDefault, readEnvironment } from "@hobo/core/input";
+import { checkInputText } from "@hobo/core/input-schemas";
 import type { CdOperatorGrant } from "./_generated/cue/hobo/types.js";
 import type { CdOperatorRequest } from "./cd-listener.js";
 import type { CdReleaseOperators } from "./cd-operators.js";
@@ -17,7 +20,10 @@ import {
 	parseProductionGrants,
 	resolveAwsCredential,
 } from "./cd-production-authority.js";
-import type { ProductionController } from "./cd-production-controller.js";
+import type {
+	ProductionController,
+	ProductionProposalInventory,
+} from "./cd-production-controller.js";
 import type { ProductionInputs } from "./cd-production-inputs.js";
 import { releaseWithinBudget } from "./cd-release-capacity.js";
 import { createCdOwnerSessions } from "./cd-release-session.js";
@@ -74,6 +80,7 @@ function bindActions(
 ): Omit<ReleaseActionPorts, "tenant" | "journal"> {
 	const controls = controller?.bind(runtime);
 	return {
+		...(controls?.proposals ? { proposals: controls.proposals } : undefined),
 		async role(actor, scope, ctx) {
 			const grant = ctx.signal && grants.get(ctx.signal);
 			if (
@@ -238,6 +245,14 @@ export async function productionAccess(read: Reader, tenant: string) {
 	};
 	return {
 		origin,
+		async sourceGrant(signal: AbortSignal) {
+			const grant = grants.get(signal);
+			if (!grant || signal.aborted) return;
+			const latest = await authority().catch(() => undefined);
+			if (!latest || latest.origin !== origin || signal.aborted) return;
+			const identity = grantIdentity(grant);
+			return latest.grants.find((g) => grantIdentity(g) === identity);
+		},
 		access: {
 			kind: "authenticated" as const,
 			publicOrigin: origin,
@@ -274,6 +289,7 @@ export async function productionAccess(read: Reader, tenant: string) {
 				createReleaseContinuation({
 					tenant,
 					app: c.app,
+					...(c.transfer && { content: c.transfer.content }),
 					store: runtime.store,
 					holderId: randomUUID(),
 					async restore(identity, signal) {
@@ -299,6 +315,7 @@ export async function productionAccess(read: Reader, tenant: string) {
 							return decision;
 						},
 						controller: {
+							...actions.controller,
 							async dispatch(command, ctx) {
 								const grant = ctx.signal && grants.get(ctx.signal);
 								if (
@@ -324,11 +341,16 @@ export async function productionAccess(read: Reader, tenant: string) {
 						},
 					},
 				});
+			if (follow) c?.transfer?.attach(follow);
 			return {
 				origin,
 				cursorKey,
 				authenticate,
-				...(follow ? { advanceReviewedRelease: follow.tick } : undefined),
+				...(follow && {
+					async advanceReviewedRelease(ctx: CdContext) {
+						if (!c?.transfer?.downloading(ctx.now())) await follow.tick(ctx);
+					},
+				}),
 				...(c?.reprice ? { reprice: c.reprice } : undefined),
 				...(c?.cutover ? { cutover: c.cutover } : undefined),
 				...(c?.details ? { details: c.details } : undefined),
@@ -341,19 +363,12 @@ export async function productionAccess(read: Reader, tenant: string) {
 							async dispatch(command, ctx) {
 								const grant = ctx.signal && grants.get(ctx.signal);
 								if (!grant) return refused("REVOKED");
-								const result = await actions.controller.dispatch(command, ctx);
 								if (
-									result.ok &&
-									(command.request.verb === "execute" ||
-										command.request.verb === "recover")
+									command.request.verb === "execute" ||
+									command.request.verb === "recover"
 								)
-									await follow.record(
-										command,
-										ctx,
-										grantIdentity(grant),
-										result.pending === true,
-									);
-								return result;
+									return follow.submit(command, ctx, grantIdentity(grant));
+								return actions.controller.dispatch(command, ctx);
 							},
 						},
 					};
@@ -363,8 +378,15 @@ export async function productionAccess(read: Reader, tenant: string) {
 	};
 }
 
-export async function serveProductionCd(input: ServeInput) {
+export async function serveProductionCd(
+	input: ServeInput & { proposalInventory?: ProductionProposalInventory },
+) {
 	if (input.simulate || input.topologyFiles?.length) return unavailable();
+	const tenant = inputOrDefault(
+		"HOBO_TENANT",
+		readEnvironment(input.env, "HOBO_TENANT", checkInputText),
+		"local",
+	);
 	const sessions = createCdOwnerSessions(input);
 	try {
 		const { cwd, env, hoboHome } = input;
@@ -378,7 +400,6 @@ export async function serveProductionCd(input: ServeInput) {
 			if (!value || Buffer.byteLength(value) > 1048576) return unavailable();
 			return value;
 		};
-		const tenant = env.HOBO_TENANT?.trim() || "local";
 		const prepare = async () => {
 			const access = await productionAccess(read, tenant);
 			const { openProductionInputs } = await import(
@@ -387,12 +408,20 @@ export async function serveProductionCd(input: ServeInput) {
 			const { openProductionController } = await import(
 				"./cd-production-controller.js"
 			);
-			const inputs = await openProductionInputs(hoboHome, credentials);
+			const inputs = await openProductionInputs(
+				hoboHome,
+				credentials,
+				undefined,
+				{
+					grant: access.sourceGrant,
+				},
+			);
 			if (inputs && inputs.tenant !== tenant) return unavailable();
 			const controller = await openProductionController(
 				hoboHome,
 				tenant,
 				credentials,
+				input.proposalInventory,
 			);
 			if (!inputs && !controller) return unavailable();
 			const allowed = new Set([

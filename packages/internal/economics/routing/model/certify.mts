@@ -1,6 +1,7 @@
-import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
+import { deepStrictEqual, match, ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { compile } from "../dist/compile.js";
+import { compareInstants, instant } from "@hobo/core/order";
+import { type Check, compile } from "../dist/compile.js";
 import type { RoutePlan } from "../dist/index.js";
 import {
 	type Network,
@@ -9,13 +10,15 @@ import {
 	route,
 	summarize,
 } from "../dist/index.js";
-import { interpret } from "../dist/program.js";
+import { evaluate, interpret } from "../dist/program.js";
+import { Tape } from "../dist/tape.js";
 import { verifyNetworkParser } from "./check-parser.mts";
 import { verifySimulation } from "./check-simulation.mts";
 import { verifyCompiler } from "./compiler.mts";
 import { verifyComposition } from "./compose.mts";
 import { verifyExpansion } from "./expansion.mts";
 import { verifyFrontier } from "./frontier.mts";
+import { indexRows } from "./index-rows.mts";
 import { verifyRegisters } from "./induct.mts";
 import { semantics, verifyInstructions } from "./instructions.mts";
 
@@ -25,7 +28,7 @@ const or = (terms: string[]) => `(or false ${terms.join(" ")})`;
 const when = (condition: string, value: string | number) =>
 	`(ite ${condition} ${value} 0)`;
 
-export function verify(input: Network, report = route(input)) {
+export function verify(input: Network, supplied?: ReturnType<typeof route>) {
 	verifyInstructions();
 	verifyRegisters();
 	verifyFrontier();
@@ -35,9 +38,24 @@ export function verify(input: Network, report = route(input)) {
 	verifySimulation();
 	verifyNetworkParser();
 	const n = parseNetwork(input);
+	const report = supplied === undefined ? route(n) : supplied;
+	const checks = certifyReport(n, report);
+	if (supplied !== undefined)
+		deepStrictEqual(
+			supplied,
+			route(n),
+			"routing result differs from executable",
+		);
+	return checks;
+}
+function certifyReport(n: Network, report: ReturnType<typeof route>) {
 	const model = compile(n);
 	const stale = n.resources
-		.filter((r) => r.observedAt > n.now || r.observedAt + n.maxAge < n.now)
+		.filter(
+			(r) =>
+				compareInstants(instant(r.observedAt), instant(n.now)) > 0 ||
+				n.now - r.observedAt > n.maxAge,
+		)
 		.map((r) => r.id);
 	deepStrictEqual(model.stale, stale);
 	if (stale.length) {
@@ -59,11 +77,11 @@ export function verify(input: Network, report = route(input)) {
 		lines.push(`(define-fun ${id} () Int ${expr})`);
 		return id;
 	}
-	let slot = 0;
+	let slot = 0n;
 	let count = 1n,
 		rank = "0";
 	function variable(width: number) {
-		strictEqual(model.p.widths[slot], width);
+		strictEqual(model.p.widths.get(slot), width);
 		const id = `x${slot++}`;
 		lines.push(
 			`(declare-const ${id} Int)(assert (and (>= ${id} 0) (< ${id} ${width})))`,
@@ -73,7 +91,11 @@ export function verify(input: Network, report = route(input)) {
 		return id;
 	}
 	const guard: string[] = [];
-	const active = new Map(n.resources.map((r) => [r.id, [] as string[]]));
+	const active = indexRows(
+		n.resources,
+		(r) => r.id,
+		(): string[] => [],
+	);
 	const baseline = new Map<string, string>();
 	const events = n.events.map((event, k) => {
 		const serve = event.required ? "true" : `(= ${variable(2)} 1)`;
@@ -131,8 +153,10 @@ export function verify(input: Network, report = route(input)) {
 			});
 			return paths;
 		});
-		const load = new Map(
-			n.resources.map((r) => {
+		const load = indexRows(
+			n.resources,
+			(r) => r.id,
+			(r) => {
 				const amount = define(
 					sum(
 						selections.map((s) =>
@@ -149,8 +173,8 @@ export function verify(input: Network, report = route(input)) {
 				guard.push(
 					`(<= ${amount} ${(BigInt(r.capacity) * BigInt(event.capacityBps ?? 10000)) / 10000n})`,
 				);
-				return [r.id, amount];
-			}),
+				return amount;
+			},
 		);
 		const delays = selections.map((s) => {
 			const latency = define(
@@ -196,7 +220,7 @@ export function verify(input: Network, report = route(input)) {
 	const reg = interpret<string>(model.p.code, {
 		literal: String,
 		input: (index, width) => {
-			strictEqual(width, model.p.widths[index]);
+			strictEqual(width, model.p.widths.get(index));
 			return `x${index}`;
 		},
 		plus: apply("plus"),
@@ -213,10 +237,12 @@ export function verify(input: Network, report = route(input)) {
 		const e = events[k];
 		ok(e);
 		strictEqual(s.id, n.events[k]?.id);
-		strictEqual(s.allocations.length, e.selections.length);
+		strictEqual(s.allocations.length, n.demands.length);
+		const rows = s.allocations.flat();
+		strictEqual(rows.length, e.selections.length);
 		return [
 			`(distinct ${reg(s.served)} ${when(e.serve, 1)})`,
-			...s.allocations.flatMap((a, i) => {
+			...rows.flatMap((a, i) => {
 				const p = e.selections[i];
 				ok(p);
 				strictEqual(a.demand, p.demand);
@@ -246,7 +272,49 @@ export function verify(input: Network, report = route(input)) {
 		"unsat",
 	);
 	const complete = count <= BigInt(n.limit);
-	lines.push(`(assert ${and(guard)})(assert (< ${rank} ${n.limit}))`);
+	lines.push(`(assert (< ${rank} ${n.limit}))`);
+	if (!report.plan) {
+		const visits = complete ? Number(count) : n.limit;
+		const width = model.checks.length;
+		const rejected = new Tape<Check["rule"]>();
+		const failures = new Tape<{ c: Check; cursor?: bigint }>();
+		for (const c of model.checks) failures.push({ c });
+		for (let visit = 0; visit < visits && rejected.length < width; visit++) {
+			let remaining = BigInt(visit);
+			const choices = [];
+			for (let i = model.p.widths.length - 1n; i >= 0n; i--) {
+				const radix = model.p.widths.get(i);
+				ok(radix);
+				const digit = Number(remaining % BigInt(radix));
+				if (digit) choices.unshift({ slot: String(i), digit });
+				remaining /= BigInt(radix);
+			}
+			strictEqual(remaining, 0n);
+			const read = evaluate(model.p.code, choices);
+			strictEqual(read(model.valid), 0n);
+			let i = 0n;
+			for (const row of failures) {
+				if (row.cursor === undefined && read(row.c.term) === 0n) {
+					row.cursor = BigInt(visit) * width + i;
+					rejected.push(row.c.rule);
+				}
+				i++;
+			}
+		}
+		deepStrictEqual(report.rejected, rejected.receipt());
+		lines.push("(declare-const position Int)");
+		let index = 0n;
+		for (const { c, cursor } of failures) {
+			const failure = `(and (= ${reg(model.valid)} 0) (= ${reg(c.term)} 0) (= position (+ (* ${rank} ${width}) ${index})))`;
+			if (cursor === undefined) check(failure, "unsat");
+			else {
+				check(and([failure, `(= position ${cursor})`]), "sat");
+				check(and([failure, `(< position ${cursor})`]), "unsat");
+			}
+			index++;
+		}
+	}
+	lines.push(`(assert ${and(guard)})`);
 	if (!report.plan) {
 		strictEqual(report.status, complete ? "infeasible" : "unknown");
 		ok("rejected" in report);
@@ -254,7 +322,7 @@ export function verify(input: Network, report = route(input)) {
 	} else {
 		strictEqual(report.status, complete ? "optimal" : "feasible");
 		function numeric(value: string) {
-			ok(/^\d+(\.\d{1,4})?$/.test(value));
+			match(value, /^(0|[1-9][0-9]*)(\.[0-9]{0,3}[1-9])?$/);
 			const [whole, part = ""] = value.split(".");
 			return BigInt(whole ?? "") * 10000n + BigInt(part.padEnd(4, "0"));
 		}
@@ -268,19 +336,13 @@ export function verify(input: Network, report = route(input)) {
 		}
 		const frontier = report.frontier;
 		ok(frontier);
-		deepStrictEqual(
-			frontier.find(
-				(f) =>
-					JSON.stringify(f.choices) === JSON.stringify(report.plan?.choices),
-			),
-			report.plan,
-		);
 		const seen = new Set<string>();
+		let previous = -1n;
 		const covered = frontier.map((plan) => {
-			strictEqual(plan.choices.length, slot);
 			strictEqual(plan.scenarios.length, events.length);
 			const values = point(plan);
 			const summary = summarize(n, plan);
+			deepStrictEqual(summary.reserved, plan.reserved);
 			strictEqual(summary.availabilityBps, 10000 - plan.unavailableBps);
 			for (const [rank, latency] of [
 				[9500, summary.p95Ms],
@@ -307,10 +369,32 @@ export function verify(input: Network, report = route(input)) {
 			const key = axes.map((a) => values[a]).join("/");
 			ok(!seen.has(key));
 			seen.add(key);
-			const witness = plan.choices.map((v, i) => {
-				ok(Number.isSafeInteger(v));
-				return `(= x${i} ${v})`;
-			});
+			let ordinal = 0n;
+			let cursor = 0;
+			let i = 0n;
+			for (const width of model.p.widths) {
+				const entry = plan.choices[cursor];
+				let v = 0;
+				if (entry?.slot === String(i)) {
+					ok(entry.digit > 0);
+					v = entry.digit;
+					cursor++;
+				}
+				ok(width && Number.isSafeInteger(v) && v >= 0 && v < width);
+				ordinal = ordinal * BigInt(width) + BigInt(v);
+				i++;
+			}
+			strictEqual(cursor, plan.choices.length);
+			ok(ordinal > previous, "frontier must preserve visit order");
+			previous = ordinal;
+			const witness = [`(= ${rank} ${ordinal})`];
+			check(
+				and([
+					`(< ${rank} ${ordinal})`,
+					...axes.map((a) => `(= ${scores[a]} ${values[a]})`),
+				]),
+				"unsat",
+			);
 			for (const a of axes) witness.push(`(= ${scores[a]} ${values[a]})`);
 			deepStrictEqual(
 				plan.reserved,
@@ -325,7 +409,7 @@ export function verify(input: Network, report = route(input)) {
 				ok(s);
 				strictEqual(s.event, n.events[i]?.id);
 				strictEqual(s.routes.length, s.served ? n.demands.length : 0);
-				ok(/^\d+$/.test(s.cashMicros));
+				match(s.cashMicros, /^(0|[1-9][0-9]*)$/);
 				ok(s.served === true || s.served === false);
 				witness.push(
 					`(= ${e.serve} ${s.served})`,
@@ -338,6 +422,7 @@ export function verify(input: Network, report = route(input)) {
 						(x) => x.demand === r.demand && x.path === r.path,
 					);
 					ok(p);
+					ok(Number.isSafeInteger(r.recoveryMs));
 					strictEqual(BigInt(r.recoveryMs), p.recovery);
 					witness.push(p.selected);
 				}
@@ -348,6 +433,14 @@ export function verify(input: Network, report = route(input)) {
 			check(and([...le, or(lt)]), "unsat");
 			return `(not ${or(lt)})`;
 		});
+		const chosen = report.plan;
+		deepStrictEqual(
+			chosen,
+			frontier.find(
+				(plan) => point(plan)[n.objective] === point(chosen)[n.objective],
+			),
+			"first minimum",
+		);
 		check(
 			`(< ${scores[n.objective]} ${point(report.plan)[n.objective]})`,
 			"unsat",
@@ -356,6 +449,7 @@ export function verify(input: Network, report = route(input)) {
 	}
 	const output = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:90"], {
 		input: lines.join("\n"),
+		maxBuffer: Math.max(1048576, 7 * answers.length),
 		encoding: "utf8",
 	});
 	deepStrictEqual(output.trim().split(/\s+/), answers);

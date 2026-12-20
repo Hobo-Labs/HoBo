@@ -102,6 +102,25 @@ function deriveBundleStatus(bundle: ClaimBundle): ClaimBundleStatus {
 	return "pending";
 }
 
+const SETTLED_LIFECYCLES: ReadonlySet<GuestDeploymentState> = new Set([
+	"Expired",
+	"Destroyed",
+	"Compensating",
+]);
+
+const PROVISIONING_LIFECYCLES: ReadonlySet<GuestDeploymentState> = new Set([
+	"Accepted",
+	"Provisioning",
+	"UnclaimedActive",
+]);
+
+const FINISHED_ITEM_STATUSES: ReadonlySet<ClaimItemStatus> = new Set([
+	"completed",
+	"expired",
+	"compensating",
+	"failed",
+]);
+
 function deriveLifecycle(
 	previous: GuestDeploymentState,
 	bundle: ClaimBundle | undefined,
@@ -195,6 +214,7 @@ export function reduce(
 
 	switch (command.kind) {
 		case "CompileDeploymentOffer": {
+			if (state.lifecycle !== "Offered") break;
 			next = { ...state, offerId: command.offerId, lifecycle: "Offered" };
 			emit(events, {
 				type: "DeploymentOfferCompiled",
@@ -222,6 +242,7 @@ export function reduce(
 			break;
 		}
 		case "ReserveGuestLease": {
+			if (SETTLED_LIFECYCLES.has(state.lifecycle)) break;
 			next = { ...state, lease: command.lease };
 			emit(events, {
 				type: "GuestLeaseReserved",
@@ -261,7 +282,9 @@ export function reduce(
 			if (state.appliedIdempotencyKeys.includes(command.idempotencyKey)) break;
 			next = {
 				...state,
-				lifecycle: "UnclaimedActive",
+				lifecycle: PROVISIONING_LIFECYCLES.has(state.lifecycle)
+					? "UnclaimedActive"
+					: state.lifecycle,
 				appliedIdempotencyKeys: [
 					...state.appliedIdempotencyKeys,
 					command.idempotencyKey,
@@ -319,7 +342,7 @@ export function reduce(
 		case "ObserveClaimItem": {
 			const bundle = requireBundle(state);
 			const updated = replaceItem(bundle, command.itemId, (item) => {
-				if (item.status === "completed") return item;
+				if (FINISHED_ITEM_STATUSES.has(item.status)) return item;
 				if (command.observedStatus === "expired") {
 					return { ...item, status: "expired" satisfies ClaimItemStatus };
 				}
@@ -338,6 +361,9 @@ export function reduce(
 		}
 		case "VerifyOwnership": {
 			const bundle = requireBundle(state);
+			const target = bundle.items.find((item) => item.id === command.itemId);
+			if (target !== undefined && FINISHED_ITEM_STATUSES.has(target.status))
+				break;
 			if (!command.verified) {
 				const updated = replaceItem(bundle, command.itemId, (item) => ({
 					...item,
@@ -527,7 +553,8 @@ export function reduce(
 		case "ExpireGuestLease": {
 			if (
 				state.lifecycle === "OwnerControlled" ||
-				state.lifecycle === "OwnerAndAgentControlled"
+				state.lifecycle === "OwnerAndAgentControlled" ||
+				SETTLED_LIFECYCLES.has(state.lifecycle)
 			) {
 				break;
 			}
@@ -547,6 +574,8 @@ export function reduce(
 			break;
 		}
 		case "CompensateFailedClaim": {
+			if (state.lifecycle === "Compensating" || state.lifecycle === "Destroyed")
+				break;
 			next = { ...state, lifecycle: "Compensating" };
 			emit(events, {
 				type: "ClaimCompensationStarted",
@@ -556,6 +585,7 @@ export function reduce(
 			break;
 		}
 		case "DestroyGuestDeployment": {
+			if (state.lifecycle === "Destroyed") break;
 			next = { ...state, lifecycle: "Destroyed" };
 			emit(events, {
 				type: "GuestDeploymentDestroyed",

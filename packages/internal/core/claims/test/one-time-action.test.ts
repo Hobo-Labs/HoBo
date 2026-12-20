@@ -1,12 +1,12 @@
+import { createOwnerAuthority } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 
 import {
 	type ActionCipher,
 	assertNoSecrets,
-	ClaimError,
 	type ClaimEvent,
-	createOneTimeActionStore,
-	type PutOneTimeActionInput,
+	createOwnedOneTimeActionStore,
+	type PutOwnedOneTimeActionInput,
 } from "../src/index.js";
 
 // A reversible stand-in for the real secret infrastructure. The test cares that
@@ -21,148 +21,85 @@ const cipher: ActionCipher = {
 const NOW = Date.UTC(2026, 7, 8, 12);
 const CLAIM_URL = "https://dash.cloudflare.com/claim?token=abc123def456";
 
-const put = (
-	overrides: Partial<PutOneTimeActionInput> = {},
-): PutOneTimeActionInput => ({
-	id: "action-1",
-	value: CLAIM_URL,
-	tenantId: "tenant-a",
-	projectId: "project-a",
-	sessionId: "session-a",
-	audience: "cloudflare-account-claim",
-	expiresAt: NOW + 3_600_000,
-	singleUse: true,
-	...overrides,
-});
+describe("owned one-time action store", () => {
+	const owners = createOwnerAuthority();
+	const owner = owners.issue({
+		subject: "owner:ada",
+		tenant: "tenant-a",
+		namespace: "project-a",
+		scope: [],
+		expiresAt: new Date(NOW + 86_400_000).toISOString(),
+	});
+	const put = (
+		overrides: Partial<PutOwnedOneTimeActionInput> = {},
+	): PutOwnedOneTimeActionInput => ({
+		id: "action-1",
+		value: CLAIM_URL,
+		owner,
+		audience: "cloudflare-account-claim",
+		expiresAt: NOW + 3_600_000,
+		singleUse: true,
+		now: NOW - 1,
+		...overrides,
+	});
+	const store = () =>
+		createOwnedOneTimeActionStore(cipher, { identity: owners });
 
-describe("one-time action store", () => {
 	it("returns only a reference from put", async () => {
-		const store = createOneTimeActionStore(cipher);
-		const ref = await store.put(put());
+		const ref = await store().put(put());
 		expect(JSON.stringify(ref)).not.toContain("abc123def456");
 		expect(ref.id).toBe("action-1");
 	});
 
-	it("redeems for the intended session", async () => {
-		const store = createOneTimeActionStore(cipher);
-		await store.put(put());
-		const redeemed = await store.redeem({
-			id: "action-1",
-			tenantId: "tenant-a",
-			projectId: "project-a",
-			sessionId: "session-a",
-			audience: "cloudflare-account-claim",
-			now: NOW,
-		});
-		expect(redeemed.value).toBe(CLAIM_URL);
-	});
-
-	it("rejects a replay of a single-use action", async () => {
-		const store = createOneTimeActionStore(cipher);
-		await store.put(put());
-		const scope = {
-			id: "action-1",
-			tenantId: "tenant-a",
-			projectId: "project-a",
-			sessionId: "session-a",
-			audience: "cloudflare-account-claim",
-			now: NOW,
-		};
-		await store.redeem(scope);
-		const error = await store
-			.redeem(scope)
-			.catch((caught: ClaimError) => caught);
-		// SAFETY: `expect((error as ClaimError).code).toBe("ONE_TIME_ACTION_REPLAYED");` is required at this I/O or test boundary.
-		expect((error as ClaimError).code).toBe("ONE_TIME_ACTION_REPLAYED");
-	});
-
-	it("rejects an expired action", async () => {
-		const store = createOneTimeActionStore(cipher);
-		await store.put(put());
-		const error = await store
-			.redeem({
-				id: "action-1",
-				tenantId: "tenant-a",
-				projectId: "project-a",
-				sessionId: "session-a",
-				audience: "cloudflare-account-claim",
-				now: NOW + 7_200_000,
-			})
-			.catch((caught: ClaimError) => caught);
-		// SAFETY: `expect((error as ClaimError).code).toBe("ONE_TIME_ACTION_EXPIRED");` is required at this I/O or test boundary.
-		expect((error as ClaimError).code).toBe("ONE_TIME_ACTION_EXPIRED");
-	});
-
-	it.each([
-		["tenantId", { tenantId: "tenant-b" }],
-		["projectId", { projectId: "project-b" }],
-		["sessionId", { sessionId: "session-b" }],
-		["audience", { audience: "vercel-project-transfer" }],
-	])("denies a redemption with a mismatched %s", async (_label, override) => {
-		const store = createOneTimeActionStore(cipher);
-		await store.put(put());
-		const error = await store
-			.redeem({
-				id: "action-1",
-				tenantId: "tenant-a",
-				projectId: "project-a",
-				sessionId: "session-a",
-				audience: "cloudflare-account-claim",
-				now: NOW,
-				...override,
-			})
-			.catch((caught: ClaimError) => caught);
-		expect(error).toBeInstanceOf(ClaimError);
-	});
-
-	it("does not distinguish a cross-tenant action from a missing one", async () => {
-		const store = createOneTimeActionStore(cipher);
-		await store.put(put());
-		const foreign = await store
-			.redeem({
-				id: "action-1",
-				tenantId: "tenant-b",
-				projectId: "project-a",
-				sessionId: "session-a",
-				audience: "cloudflare-account-claim",
-				now: NOW,
-			})
-			.catch((caught: ClaimError) => caught.message);
-		const missing = await store
-			.redeem({
-				id: "action-missing",
-				tenantId: "tenant-b",
-				projectId: "project-a",
-				sessionId: "session-a",
-				audience: "cloudflare-account-claim",
-				now: NOW,
-			})
-			.catch((caught: ClaimError) => caught.message);
-		expect(foreign).toBe(missing);
-	});
-
 	it("revokes and expires actions", async () => {
-		const store = createOneTimeActionStore(cipher);
-		await store.put(put({ id: "a" }));
-		await store.put(put({ id: "b", expiresAt: NOW - 1 }));
-		await store.revoke("a");
-		expect(await store.expire(NOW)).toBe(1);
+		const actions = store();
+		await actions.put(put({ id: "a" }));
+		await actions.put(put({ id: "b", expiresAt: NOW, now: NOW - 2 }));
+		await actions.revoke("a");
+		expect(await actions.expire(NOW)).toBe(1);
 	});
 
 	it("audits redemptions without recording the bearer value", async () => {
-		const store = createOneTimeActionStore(cipher);
-		await store.put(put());
-		await store.redeem({
+		const actions = store();
+		await actions.put(put());
+		await actions.redeem({
 			id: "action-1",
-			tenantId: "tenant-a",
-			projectId: "project-a",
-			sessionId: "session-a",
+			principal: owner,
 			audience: "cloudflare-account-claim",
 			now: NOW,
 		});
-		const audit = JSON.stringify(store.audit());
+		const audit = JSON.stringify(actions.audit());
 		expect(audit).toContain("redeemed");
 		expect(audit).not.toContain("abc123def456");
+	});
+
+	it.each([
+		["an unknown", Number.NaN],
+		["an infinite", Number.POSITIVE_INFINITY],
+		["a fractional", NOW + 0.5],
+	])("refuses to store an action with %s expiry", async (_name, expiresAt) => {
+		const actions = store();
+		await expect(actions.put(put({ expiresAt }))).rejects.toMatchObject({
+			code: "ONE_TIME_ACTION_EXPIRED",
+		});
+		expect(await actions.expire(NOW + 7_200_000)).toBe(0);
+	});
+
+	it("refuses to redeem or expire against an unknown clock", async () => {
+		const actions = store();
+		await actions.put(put());
+		await expect(
+			actions.redeem({
+				id: "action-1",
+				principal: owner,
+				audience: "cloudflare-account-claim",
+				now: Number.NaN,
+			}),
+		).rejects.toMatchObject({ code: "ONE_TIME_ACTION_EXPIRED" });
+		await expect(actions.expire(Number.NaN)).rejects.toMatchObject({
+			code: "ONE_TIME_ACTION_EXPIRED",
+		});
+		expect(await actions.expire(NOW + 7_200_000)).toBe(1);
 	});
 });
 

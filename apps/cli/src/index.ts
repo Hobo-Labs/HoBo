@@ -299,6 +299,7 @@ export {
 	type DerivativeUpcasterStep,
 	type UpcastedEventRecord,
 } from "./derivative-command.js";
+export { codexDoctorHost, type DoctorHost } from "./doctor-assistance.js";
 export {
 	createDoctorCommand,
 	type DoctorCommandDeps,
@@ -486,7 +487,10 @@ export {
 	runDeviceCodeGrant,
 } from "./oidc-device-grant.js";
 export {
+	type ClaimOwnerScope,
+	claimOwnerScope,
 	createFileOneTimeActionStore,
+	type FileOneTimeActionStore,
 	type FileOneTimeActionStoreOptions,
 } from "./one-time-action-store-file.js";
 export {

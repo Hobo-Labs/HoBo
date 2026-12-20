@@ -29,7 +29,12 @@ const sortedEntries = (environment: ServiceEnvironment) =>
 		.filter((entry): entry is [string, string] => entry[1] !== undefined)
 		.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 
+const LINE_BREAKING = /[\p{Cc}\u2028\u2029]/u;
+const NOT_XML_TEXT = /[\p{Cc}\uFFFE\uFFFF]|\p{Surrogate}/u;
+
 function systemdWord(value: string): string {
+	if (LINE_BREAKING.test(value))
+		throw new RangeError("a systemd unit word cannot hold a control character");
 	const escaped = value
 		.replaceAll("\\", "\\\\")
 		.replaceAll('"', '\\"')
@@ -68,6 +73,8 @@ export function renderSystemdUnit(
 }
 
 function xml(value: string): string {
+	if (NOT_XML_TEXT.test(value.replaceAll("\t", "")))
+		throw new RangeError("XML text cannot hold a control character");
 	return value
 		.replaceAll("&", "&amp;")
 		.replaceAll("<", "&lt;")

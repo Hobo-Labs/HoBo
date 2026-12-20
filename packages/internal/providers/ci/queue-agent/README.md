@@ -83,7 +83,7 @@ Add an `agent` block to `.hobo/ci.json` ([example](examples/ci.json)):
   "agent": {
     "mode": "suggest",
     "engines": [
-      { "id": "primary", "kind": "anthropic", "model": "claude-sonnet-4-5", "credential": "env:ANTHROPIC_API_KEY" },
+      { "id": "primary", "kind": "anthropic", "model": "claude-sonnet-5-5", "credential": "env:ANTHROPIC_API_KEY" },
       { "id": "fallback", "kind": "gateway", "model": "openai/gpt-5.1", "credential": "env:AI_GATEWAY_API_KEY" }
     ]
   }
@@ -93,12 +93,16 @@ Add an `agent` block to `.hobo/ci.json` ([example](examples/ci.json)):
 `mode` and at least one engine are required. Everything else has a default.
 
 **Engines** are tried in order; a later one is used only when an earlier one
-fails to answer. They are built on the [Vercel AI SDK](https://ai-sdk.dev)
+fails to answer. An `anthropic` engine on a model that can decline a request by
+policy (Claude Sonnet 5.5, Claude Opus 5.5, Claude Opus 5, Claude Fable 5.1
+and 5.2) asks the API for server-side refusal fallback (`fallbacks:
+"default"`): a decline in a category the API retries is answered by an earlier
+model in the same call, and the journal still records the configured model. They are built on the [Vercel AI SDK](https://ai-sdk.dev)
 (`ai` 7).
 
 | `kind` | `model` | Package loaded |
 | --- | --- | --- |
-| `gateway` | An AI Gateway id such as `anthropic/claude-sonnet-4.5` | `ai` (bundled) |
+| `gateway` | An AI Gateway id such as `anthropic/claude-sonnet-5.5` | `ai` (bundled) |
 | `openai` | An OpenAI model id | `@ai-sdk/openai` |
 | `anthropic` | An Anthropic model id | `@ai-sdk/anthropic` |
 | `google` | A Google model id | `@ai-sdk/google` |
@@ -213,11 +217,11 @@ in a dedicated registry and supply its runner through the engine ports.
 ```ts
 const native = createClaudeCodeFactory({
   executable: approvedClaudeBinary,
-  model: "claude-sonnet-4-5-20250929",
+  model: "claude-sonnet-5-5",
   authorize: signal => grant.check(signal),
   credential: signal => ownerBroker.resolve("owner://ANTHROPIC_API_KEY", signal),
   maxInputTokens: 16000,
-  maxOutputTokens: 2048,
+  maxOutputTokens: 8000,
   timeoutMs: 30000,
 })
 const registry = createHarnessRegistry()
@@ -234,6 +238,10 @@ The callback must check the same account, role, model and billing grant on
 each invocation. Supply an owner-store broker scoped to that grant. Each
 turn uses bare print mode, private temporary home and working directories,
 no tools, and a single-use API key helper over a private Unix socket.
+The model, instructions and settings reach the CLI as `--name=value`
+arguments, so instructions that start with `-` stay one option value.
+The relay names the clone directory by its absolute path and sets
+`remote.origin.url` after `--end-of-options`.
 The runner supplies the key through the helper's output and sends the
 prompt over stdin. It supports no subscription login, continuation, model
 fallback or endpoint override. The host must isolate the executable,
@@ -332,6 +340,13 @@ It reads the relay's usual `HOBO_CI_*` settings. Without
 relay exactly as the relay's own entry does. `HOBO_CI_AGENT_DIR` holds the
 agent's journal (`agent.sqlite`) and one bare clone per repository.
 `HOBO_CI_AGENT_INTERVAL_SECONDS` sets the pass interval (60).
+A host that opened the owner's secret store passes the App private key and
+webhook secret in memory as `startRelayWithAgentFromEnvironment(env, { secrets })`;
+the relay and the agent's GitHub transport both use them, and the entry tests
+start the relay that way, with no key or secret file.
+It starts only as the process's own entry: a bundle that includes this module,
+such as `hobo-mcp`'s, is built with `HOBO_CI_RELEASE_BUILD=1` defined, and
+`runsAsEntry` then never starts the relay.
 
 The agent runs as a second worker beside the relay's tick. It never delays
 job dispatch, one pass runs at a time, and shutdown waits for a pass in
@@ -634,6 +649,8 @@ trailers.
   merge queue gets its own cumulative merge group, so a failure is attributed
   to one entry and ejects it. The agent's part is to notice the ejection,
   never re-add that commit, and batch the entry alone in its plan.
+- **Labelled pull requests are taken oldest first** by the instant they were
+  opened, not by the text of their timestamps.
 - **Speculation is GitHub's.** GitHub builds each entry's merge group on top
   of those ahead and sizes the concurrency. An adaptive window or a
   success-probability ordering, as in Uber's SubmitQueue, would need the
@@ -671,6 +688,7 @@ trailers.
 | `src/daemon-main.ts` | The agent on its own (`./daemon`) |
 | [`data-models/`](../../../ci/agent/data-models/README.md) | Protobuf and CUE for every record |
 | [`contracts/`](contracts/README.md) | Pacts for the GitHub and engine boundaries |
+| `eval/` | The merge-conflict replay eval ([Compare engine settings](#compare-engine-settings)) |
 
 ## How it is verified
 
@@ -678,10 +696,11 @@ trailers.
 | --- | --- |
 | [Core tests](../../../ci/agent/test/) | Queue planning, conflict resolution, verification, journal, signing and Git workspace behavior |
 | [Adapter tests](test/) | Relay and daemon behavior against temporary Git repositories, plus engine configuration and SDK integration |
+| `test/relay.test.ts`, `test/daemon.test.ts` | The relay agent and the daemon over real `git`, with every GitHub GraphQL call replayed through `pactBackedTransport` from `contracts/github-graphql-relay.pact.json`, a hand-authored pact from GitHub's GraphQL documentation and published schema (no provider has verified this pact). Each interaction records the exact query text from `src/github-queue.ts`, its variables and the installation token; the commits are written at a fixed date so their object ids match the ones it records. Each world must end with no unmatched call and no fidelity violation, and a negative control shows a wrong token or repository is reported |
 | `contracts/github-schema.test.ts` | Every GraphQL operation the agent sends, validated against GitHub's published schema (vendored in `contracts/github-schema.graphql.gz`; `pnpm contracts:github-schema` refreshes it) |
 | `contracts/*.consumer.test.ts` | The GitHub GraphQL adapter against its queue Pact, plus the AI SDK prompt and core resolver against the shared resolution engine Pact |
 | `test/ai-sdk-engine.test.ts`, `test/harness-engine.test.ts` | The engines over the AI SDK's mock model and harness |
-| `acceptance/` (`test:live`) | One pass with a real model against real `git`: an OpenAI-compatible server at `HOBO_CI_AGENT_LIVE_BASE_URL` (a local llama.cpp or Ollama server with an open-weights model costs nothing), or else the AI Gateway with `AI_GATEWAY_API_KEY`; `HOBO_CI_AGENT_LIVE_MODEL` picks the model |
+| `acceptance/` (`test:live`) | One pass with a real model against real `git`: an OpenAI-compatible server at `HOBO_CI_AGENT_LIVE_BASE_URL` (a local llama.cpp or Ollama server with an open-weights model, which needs no credential); `HOBO_CI_AGENT_LIVE_MODEL` picks the model. The lane skips without that server and reads no credential from the environment |
 | `test/emulated-github.test.ts` | The daemon and the relay agent, unchanged, against an emulated GitHub: [`emulate`](https://github.com/vercel-labs/emulate)'s GitHub API for the App installation lookup and token minting (the App's JWT is verified), pull requests, labels, comments, check runs with annotations and branch protection; a real git remote the agent fetches from and pushes to, mirrored into the emulator at the same object ids; and every GraphQL operation the agent sends executed against GitHub's published schema (`contracts/github-schema.graphql.gz`) over the emulator's state. It covers enqueueing clean work in label order, resolving a base conflict on the pull request branch, a repair from failing check annotations, enqueueing once the checks pass, required checks set by a ruleset alone, waiting without a repair when checks failed only for infrastructure (a timed-out run and a status `error`), and the `suggest` fallback without required checks. The emulator has no merge queue, timeline events, rulesets or commit statuses, and does not move a pull request's head on a push, so `test/support/emulated-github.ts` keeps those itself, as GitHub would report them through the same schema, and takes a pull request's head from its branch |
 | `acceptance/live-github.live.test.ts` (`test:live`) | One `suggest` pass against a real GitHub repository at `HOBO_CI_AGENT_LIVE_GITHUB_REMOTE`, through git's own credentials, with a local model at `HOBO_CI_AGENT_LIVE_BASE_URL`. It pushes orphan scratch branches under `hobo-agent/live-test/`, lets the agent fetch them from GitHub and resolve their conflict, and reads the agent's merge commit back from `hobo-agent/resolve/…` on GitHub. It opens no pull request, so a queue entry's `refs/pull/<n>/head` is read from the head branch. It deletes the branches it pushed and the agent's result branch when it finishes |
 | `acceptance:live` | One `observe` pass against a real GitHub installation |
@@ -694,16 +713,68 @@ pnpm --filter @hobo/ci-agent-core --filter @hobo/ci-agent test
 ```
 
 The suites need `git` 2.38 or newer. `test` uses no network; `test:live`
-calls the model:
+calls the model. `test/config.test.ts` reads the configuration fixtures in
+`@hobo/ci-agent-core`'s `data-models/`, and the Vitest config its SQLite setup
+file, through `@hobo/repo-root`:
 
 ```sh
-AI_GATEWAY_API_KEY=... pnpm --filter @hobo/ci-agent test:live
 HOBO_CI_AGENT_LIVE_BASE_URL=http://127.0.0.1:8080/v1 HOBO_CI_AGENT_LIVE_MODEL=qwen2.5-coder-3b \
   pnpm --filter @hobo/ci-agent test:live
 ```
 
 With `HOBO_CI_AGENT_LIVE_GITHUB_REMOTE=https://github.com/<owner>/<repo>` as
 well, the same run also makes a pass against that GitHub repository.
+
+## Compare engine settings
+
+`eval/replay-eval.mts` replays 30 real merge conflicts from HoBo's pull
+request branches through `resolveConflicts` and `createAiSdkEngine`, with the
+policy and budget that `.hobo/ci.json` gives, and grades each case against the
+merge its author committed. Use it to compare an engine's model and effort on
+cost per correct resolution before changing `.hobo/ci.json`.
+
+`eval/cases.json` holds only commit identifiers; the runner re-derives each
+conflict with `git merge-tree`. The cases were drawn from pull request merges
+whose parents conflict in text files the agent would send to an engine, whose
+committed result splits back into one text per region, with one case per set
+of conflicted paths and ten from each size third, by a fixed seed. Fetch the
+commits once:
+
+```sh
+git fetch --unshallow origin
+git fetch origin '+refs/pull/*/head:refs/remotes/pr/*'
+```
+
+Each case ends as one of:
+
+| Outcome | Meaning |
+| --- | --- |
+| `correct` | Applied, and every file equals the committed merge, ignoring trailing whitespace |
+| `differs` | Applied, but a file differs; the file is kept under `differs/` for review, since it may be an equivalent resolution |
+| `deferred` | The agent abstained and a person merges it |
+| `error` | The engine call failed; not counted in the rates |
+
+The stub variants cost nothing and set the floor a model has to beat:
+`stub-ours` (always the pull request's side) is correct on 30% of cases and
+`stub-theirs` on 3%. A Claude variant calls the Messages API as the
+account signed in to the Claude Console's `ant` CLI and bills it: one pass is 58 calls, about $1–2 on
+`claude-sonnet-5-5` and at most $4.64 at the 8,000-token output cap. With 30
+cases and two repetitions, differences under about 13 points are noise.
+
+```sh
+pnpm --filter @hobo/ci-agent build
+node --experimental-strip-types eval/replay-eval.mts --variant stub-ours
+node --experimental-strip-types eval/replay-eval.mts \
+  --variant sonnet-medium --model claude-sonnet-5-5 --effort medium --reps 2
+```
+
+Run `ant auth login` once; each request sends the short-lived access token
+from `ant auth print-credentials --access-token`, so no API key is set or
+stored.
+
+Results go to `eval/.tmp/runs/<variant>/`: `results.jsonl` (outcome, tokens,
+thinking tokens, truncated calls and cost per case), `summary.json`, and the
+differing files.
 
 ## Advisory publication
 
@@ -770,3 +841,7 @@ Verify an empty dashboard shows all roles unobserved. Check observe-only mode, a
 Feed ordered, deduplicated role observations for the active window into `pilotDashboard`. Use per-event deltas for writes and prevented duplicates. The resulting view shows latest role state, peak wait for an owner and queue lag, failure categories, write counts and quota use. Missing observations mean unknown health. Investigate transport errors through read-only reconciliation. Escalate missing scope, authorization errors, stalled queues or missing telemetry to the owner and backup before resuming.
 
 On any unauthorized or stale publication, lost protection, unexplained duplicate or boundary breach, set the host pause flag and disable the schedules. Revoke write grants and stop issuing tokens. Drain or cancel outstanding work, preserve the sealed journal and reconcile in-flight effects. Rotate compromised app keys and webhook secrets, verify read-only connectivity, then revoke superseded credentials. Deploy the pinned rollback image with publication disabled and verify the ordinary queue still operates. Retire pilot-only app grants, schedules, temporary checkouts and expired evidence under the approved retention policy. Re-enrollment requires a fresh signed scope.
+
+## Shared test fixtures
+
+The relay, daemon, emulated-GitHub and live-model tests take their agent configuration, scripted resolution engines and real Git repositories from `@hobo/ci-agent-core/testing`.

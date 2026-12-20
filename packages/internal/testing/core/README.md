@@ -98,7 +98,7 @@ If startup fails after opening listeners, the in-process lane closes them before
 reporting the failure. If that cleanup also fails, the harness reports the
 cleanup error and keeps the Bindle fenced until `destroy(bindle)()` successfully
 retries the cleanup.
-The [lifecycle verification skill](../../../../.agents/skills/verify-testing-harness-lifecycle/SKILL.md)
+The [lifecycle verification skill](../../../../.agents/skills/verify-testing-harness-lifecycle/)
 records its tests, bounded state models, assumptions, and verification commands,
 including checks that the exposed cleanup failure retains its retry path.
 
@@ -253,7 +253,7 @@ otherwise duplicate code without testing a service contract.
 | AWS resolvers | `@hobo/cloud-aws` has an opt-in [AWS Emulator lane](../../providers/cloud/aws/README.md#aws-emulator-lane) | Requires the local emulator; supported APIs are limited and a pass does not verify live IAM |
 | Vercel project resolver | `@hobo/cloud-vercel` uses [Vercel Labs' in-process emulator](../../providers/cloud/vercel/README.md#local-vercel-api-emulation) | Covers a project API subset, not deployed execution or all creation paths |
 | Azure ARM resolvers | `@hobo/cloud-azure` tests inject a stateful fake `HttpTransport` | Models selected ARM interactions, not a complete Azure emulator or live provider |
-| External HTTP provider | `@hobo/testing-contract-harness` `createMockProviderFromPact`; `@hobo/testing-core` `pactBackedTransport` for stateful sequences | Hand-authored or unverified Pact expectations are not evidence about the live provider |
+| External HTTP provider | `@hobo/testing-contract-harness` `createMockProviderFromPact`; `@hobo/testing-core` `pactBackedTransport` for stateful sequences; it serves a recorded text body (XML, base64) verbatim with only the recorded headers and a recorded JSON value as `application/json`; `fetchFromTransport` adapts a world to `fetch`, sends a form, binary or blob body as its text with the content type `fetch` would add when the caller set none, and serves a recorded 204, 205 or 304 with no body | Hand-authored or unverified Pact expectations are not evidence about the live provider |
 | Other resource kinds | Provider-specific doubles and external emulators where available | The application harness currently exposes only placeholders for those kinds |
 
 ### Resource catalog coverage
@@ -301,6 +301,12 @@ unsupported calls, capabilities, clocks, failures and fidelity. Add a stateful
 emulator only when sequences matter, and keep its scope narrower than the
 service it imitates. A green fake or local emulator is not live-provider
 verification.
+
+`pactBackedTransport` with a lifecycle names recorded interactions by
+description. A pact that records one description twice with identical content
+is accepted; two different interactions sharing a description are refused with
+`PactLifecycleError`, because a lifecycle answer would otherwise serve
+whichever was recorded last.
 
 The optional schedule driver builds on the local scheduler's `registerJob` and
 `advance` methods:
@@ -431,6 +437,8 @@ outlives the run that earned it.
 
 - `data-models/test_harness.proto` / `.cue` — handle, fidelity report,
   deployed-graph and refusal records, plus the invariants above.
+  `test/fidelity-schema.test.ts` vets fidelity reports with the cue v0.18.0
+  that `cueBinary()` from `@hobo/repo-root` resolves.
 - `contracts/pacts/app-test-harness.pact.json` covers the suite and harness.
   Its Camp cases exercise a missing Yard, an ID-only declaration, a pasted
   credential and an imported Yard that reaches the provisioning gate.

@@ -11,8 +11,10 @@ import {
 import type { DurableMessagingConformanceHarness } from "@hobo/testing-conformance";
 import { build } from "esbuild";
 import { createRivetDurableTopicMetadataGrant } from "../../src/durable-topic-client.js";
-import { signFixtureClaim } from "./durable-topic-bus-conformance.js";
-import type { RivetMessagingConformanceHost } from "./durable-topic-conformance.js";
+import {
+	type RivetMessagingConformanceHost,
+	signFixtureClaim,
+} from "../../src/testing/durable-topic-bus-conformance.js";
 
 let workerFile: string;
 export async function prepareProcessWorker() {

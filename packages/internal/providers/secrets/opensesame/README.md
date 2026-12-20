@@ -79,6 +79,8 @@ surrogate for it may reach. It is a `CredentialBindings` document
 - `env_name` may not be a variable the run depends on (`reserved_env_name`): the proxy and CA variables, `PATH`, `HOME`,
   `SHELL`, `IFS`, and the `NODE_*`, `OPENSESAME_*`, `LD_*`, `DYLD_*` and `HOBO_OPENSESAME_CHILD` names. The parser and the
   CUE share one list.
+- The parser reads each binding field as an own property, so an inherited member such as `constructor` never
+  answers for a missing field.
 
 ## Use
 
@@ -260,6 +262,8 @@ real argv and prints the real lines. It is a model; the **real lane** is what sa
 `tokenLeaked: false` is true by construction against the stand-in, which never reads the dummy that stands for the sealed
 token; only the real lane, which seals it, redeems it at a recording upstream and sweeps for it, is evidence.
 
+
+`test/procs.test.ts` waits until a spawned sleeper shows its own command line before it describes the process: between `fork` and `exec` a child already has a pid and a state but an empty command line.
 ### The real lane, and how to build its kit
 
 `test:real` runs against the real `opensesame`, the surrogate-proxy plugin's **test build**
@@ -303,3 +307,12 @@ and `~1.7 GB` of memory without touching the disk.
 
 `HOBO_REAL_EVIDENCE=<file>` appends one JSON line per case (upstream requests, what the child held, exit status)
 so a run can be saved and attached.
+
+## Ordering
+
+`.env.schema` entries order by variable name through `compareBindingsByEnvName`, which uses `compareCodeUnits` from `@hobo/core/order`.
+
+`childEnvOf` builds the child environment from entries in the caller's order and adds the reduced PATH last.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

@@ -192,6 +192,15 @@ export type VercelScheduleCapacityProof = Readonly<{
 }>;
 
 /** What a host hands the resolvers so they can reach the provider at all. */
+type NativeParent = {
+	readonly providerId: string;
+	readonly providerAccountId: string;
+	readonly parentId: string;
+};
+type ProductionOperation = {
+	readonly operation: Parameters<ResourceMutationJournal["claim"]>[0];
+};
+
 export type VercelResolverOptions = {
 	/**
 	 * Resolve a secret **locator** into its value. Injected because custody is
@@ -232,13 +241,10 @@ export type VercelResolverOptions = {
 	readonly mutationScope?: {
 		readonly persistence: "durable-cas";
 		run<T>(
-			scope: {
-				readonly providerId: string;
-				readonly providerAccountId: string;
-				readonly parentId: string;
-			},
+			scope: NativeParent & Partial<ProductionOperation>,
 			action: () => Promise<T>,
 		): Promise<T>;
+		reconcile?(scope: NativeParent & ProductionOperation): Promise<void>;
 	};
 	readonly artifactTransport?: HttpTransport;
 	readonly maxArtifactBytes?: number;
@@ -584,7 +590,7 @@ function requiredString(
 	key: string,
 	operation: string,
 ): string {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	if (!isJsonString(value) || value.length === 0) {
 		throw unparseable(operation, `the documented ${key} field is missing`);
 	}
@@ -592,7 +598,7 @@ function requiredString(
 }
 
 function optionalString(record: JsonObject, key: string): string | undefined {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonString(value) && value.length > 0 ? value : undefined;
 }
 
@@ -610,7 +616,7 @@ function desiredString(
 	key: string,
 	productId: string,
 ): string | undefined {
-	const value = desired[key];
+	const value = Object.hasOwn(desired, key) ? desired[key] : undefined;
 	if (value === undefined) return undefined;
 	if (!isJsonString(value) || value.length === 0) {
 		throw new ResolverError(
@@ -679,6 +685,15 @@ function assertProduct(request: ResolveRequest, productId: string): void {
 			`this resolver handles ${productId}; the request names ${JSON.stringify(request.ref.productId)}`,
 		);
 	}
+}
+
+function parseProductRequest(
+	request: ResolveRequest,
+	productId: string,
+): ResolveRequest {
+	const parsed = parseResolveRequest(parseJsonObject(JSON.stringify(request)));
+	assertProduct(parsed, productId);
+	return parsed;
 }
 
 /**
@@ -1038,13 +1053,7 @@ function createProjectResolver(
 		productId: VERCEL_PROJECT_PRODUCT_ID,
 
 		async reconcile(request, transport) {
-			// Round-trip so an already-typed `ResolveRequest` can go back through
-			// core's parse boundary, which takes untrusted JSON while the resolver
-			// port hands this method the domain type. Same idiom as `desired` above.
-			const parsed = parseResolveRequest(
-				parseJsonObject(JSON.stringify(request)),
-			);
-			assertProduct(parsed, VERCEL_PROJECT_PRODUCT_ID);
+			const parsed = parseProductRequest(request, VERCEL_PROJECT_PRODUCT_ID);
 			const credential = await resolveCredential(options, parsed.credentialRef);
 			const dispatch = guardedDispatch(transport, options, parsed);
 			const desired = parseProjectDesired(parsed);
@@ -1275,13 +1284,7 @@ function createProjectResolver(
 		},
 
 		async delete(request, transport) {
-			// Round-trip so an already-typed `ResolveRequest` can go back through
-			// core's parse boundary, which takes untrusted JSON while the resolver
-			// port hands this method the domain type. Same idiom as `desired` above.
-			const parsed = parseResolveRequest(
-				parseJsonObject(JSON.stringify(request)),
-			);
-			assertProduct(parsed, VERCEL_PROJECT_PRODUCT_ID);
+			const parsed = parseProductRequest(request, VERCEL_PROJECT_PRODUCT_ID);
 			const target = parsed.ref.physicalId;
 			const operationId = desiredString(
 				parsed.desired,
@@ -1343,13 +1346,7 @@ function createProjectResolver(
 		},
 
 		async read(request, transport) {
-			// Round-trip so an already-typed `ResolveRequest` can go back through
-			// core's parse boundary, which takes untrusted JSON while the resolver
-			// port hands this method the domain type. Same idiom as `desired` above.
-			const parsed = parseResolveRequest(
-				parseJsonObject(JSON.stringify(request)),
-			);
-			assertProduct(parsed, VERCEL_PROJECT_PRODUCT_ID);
+			const parsed = parseProductRequest(request, VERCEL_PROJECT_PRODUCT_ID);
 			const credential = await resolveCredential(options, parsed.credentialRef);
 			const dispatch = guardedDispatch(transport, options, parsed);
 			const known = knownPhysicalId(parsed);
@@ -1528,13 +1525,10 @@ function createEdgeConfigResolver(
 		productId: VERCEL_EDGE_CONFIG_PRODUCT_ID,
 
 		async reconcile(request, transport) {
-			// Round-trip so an already-typed `ResolveRequest` can go back through
-			// core's parse boundary, which takes untrusted JSON while the resolver
-			// port hands this method the domain type. Same idiom as `desired` above.
-			const parsed = parseResolveRequest(
-				parseJsonObject(JSON.stringify(request)),
+			const parsed = parseProductRequest(
+				request,
+				VERCEL_EDGE_CONFIG_PRODUCT_ID,
 			);
-			assertProduct(parsed, VERCEL_EDGE_CONFIG_PRODUCT_ID);
 			const credential = await resolveCredential(options, parsed.credentialRef);
 			const dispatch = guardedDispatch(transport, options, parsed);
 			const slug = parseEdgeConfigSlug(parsed);
@@ -1627,13 +1621,10 @@ function createEdgeConfigResolver(
 		},
 
 		async delete(request, transport) {
-			// Round-trip so an already-typed `ResolveRequest` can go back through
-			// core's parse boundary, which takes untrusted JSON while the resolver
-			// port hands this method the domain type. Same idiom as `desired` above.
-			const parsed = parseResolveRequest(
-				parseJsonObject(JSON.stringify(request)),
+			const parsed = parseProductRequest(
+				request,
+				VERCEL_EDGE_CONFIG_PRODUCT_ID,
 			);
-			assertProduct(parsed, VERCEL_EDGE_CONFIG_PRODUCT_ID);
 			const credential = await resolveCredential(options, parsed.credentialRef);
 			const dispatch = guardedDispatch(transport, options, parsed);
 			const known = knownPhysicalId(parsed);
@@ -1672,13 +1663,10 @@ function createEdgeConfigResolver(
 		},
 
 		async read(request, transport) {
-			// Round-trip so an already-typed `ResolveRequest` can go back through
-			// core's parse boundary, which takes untrusted JSON while the resolver
-			// port hands this method the domain type. Same idiom as `desired` above.
-			const parsed = parseResolveRequest(
-				parseJsonObject(JSON.stringify(request)),
+			const parsed = parseProductRequest(
+				request,
+				VERCEL_EDGE_CONFIG_PRODUCT_ID,
 			);
-			assertProduct(parsed, VERCEL_EDGE_CONFIG_PRODUCT_ID);
 			const credential = await resolveCredential(options, parsed.credentialRef);
 			const dispatch = guardedDispatch(transport, options, parsed);
 			const view = await lookupEdgeConfig(
@@ -1905,6 +1893,11 @@ function blobView(
 	options: VercelResolverOptions,
 ): BlobView {
 	const op = "Blob store observation";
+	if (record.type !== "blob")
+		throw unparseable(
+			op,
+			"store type, identity or owner does not match the selected Vercel account",
+		);
 	const id = requiredString(record, "id", op);
 	const name = requiredString(record, "name", op);
 	const region = requiredString(record, "region", op);
@@ -1914,7 +1907,6 @@ function blobView(
 	);
 	if (
 		!/^store_[A-Za-z0-9]+$/u.test(id) ||
-		record.type !== "blob" ||
 		(access !== "private" && access !== "public") ||
 		!options.teamId ||
 		owners.length === 0 ||
@@ -2198,10 +2190,7 @@ function createBlobResolver(options: VercelResolverOptions): ResourceResolver {
 		productId: VERCEL_BLOB_PRODUCT_ID,
 		directives: ["operationId", "deleteWhenEmpty"],
 		async read(request, transport) {
-			const parsed = parseResolveRequest(
-				parseJsonObject(JSON.stringify(request)),
-			);
-			assertProduct(parsed, VERCEL_BLOB_PRODUCT_ID);
+			const parsed = parseProductRequest(request, VERCEL_BLOB_PRODUCT_ID);
 			const requested = blobDesired(parsed);
 			assertBlobTeam(options, requested);
 			const credential = await resolveCredential(options, parsed.credentialRef);
@@ -2237,10 +2226,7 @@ function createBlobResolver(options: VercelResolverOptions): ResourceResolver {
 				: undefined;
 		},
 		async observeAbsence(request, transport) {
-			const parsed = parseResolveRequest(
-				parseJsonObject(JSON.stringify(request)),
-			);
-			assertProduct(parsed, VERCEL_BLOB_PRODUCT_ID);
+			const parsed = parseProductRequest(request, VERCEL_BLOB_PRODUCT_ID);
 			const requested = blobDesired(parsed);
 			assertBlobTeam(options, requested);
 			if (!options.teamId || !parsed.ref.physicalId)
@@ -2273,10 +2259,7 @@ function createBlobResolver(options: VercelResolverOptions): ResourceResolver {
 			);
 		},
 		async reconcile(request, transport) {
-			const parsed = parseResolveRequest(
-				parseJsonObject(JSON.stringify(request)),
-			);
-			assertProduct(parsed, VERCEL_BLOB_PRODUCT_ID);
+			const parsed = parseProductRequest(request, VERCEL_BLOB_PRODUCT_ID);
 			const requested = blobDesired(parsed);
 			assertBlobTeam(options, requested);
 			const scope = requireBlobScope(options, requested);
@@ -2435,10 +2418,7 @@ function createBlobResolver(options: VercelResolverOptions): ResourceResolver {
 			);
 		},
 		async delete(request, transport) {
-			const parsed = parseResolveRequest(
-				parseJsonObject(JSON.stringify(request)),
-			);
-			assertProduct(parsed, VERCEL_BLOB_PRODUCT_ID);
+			const parsed = parseProductRequest(request, VERCEL_BLOB_PRODUCT_ID);
 			const requested = blobDesired(parsed);
 			assertBlobTeam(options, requested);
 			const scope = requireBlobScope(options, requested);

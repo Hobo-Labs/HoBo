@@ -1,3 +1,6 @@
+import { isDeepStrictEqual } from "node:util";
+import type { JsonObject } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	containsProviderCredential,
 	EMBEDDED_ACCESS_CREDENTIAL,
@@ -5,7 +8,7 @@ import {
 import type { ReleaseRecord } from "../_generated/cd_pb.js";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
 import { canonicalJson } from "../freight/canonical.js";
-import { jsonOf } from "../freight/json.js";
+import { isJsonObject, jsonOf } from "../freight/json.js";
 import { refuse } from "../freight/reasons.js";
 import { parseRelease, releaseId } from "../freight/release.js";
 import {
@@ -84,7 +87,10 @@ const validText = (s: string) =>
 	!EMBEDDED_ACCESS_CREDENTIAL.test(s);
 const validAmount = (n: number) => Number.isSafeInteger(n) && n >= 0;
 export function planIdentity<T>(plan: T) {
-	return hash("hobo.plan.v1\n" + encode(plan));
+	return hash(`hobo.plan.v1\n${encode(plan)}`);
+}
+export function releaseTargetId(target: ReleasePlanAssignment["target"]) {
+	return hash(`hobo.target.v1\n${encode(target)}`);
 }
 export function hasReviewedIdentity(plan: ReviewedPlan) {
 	try {
@@ -207,7 +213,7 @@ export function inspectReleasePlan(
 			].every(validText)
 		)
 			return invalid();
-		const targetId = hash("hobo.target.v1\n" + encode(pinned));
+		const targetId = releaseTargetId(pinned);
 		projectedMinor += costMinor;
 		if (!validAmount(projectedMinor) || projectedMinor > ceilingMinor)
 			return refuse(
@@ -326,7 +332,8 @@ export async function acceptReleasePlan(
 			"No active independent approval for this plan",
 			"Review the frozen plan before dispatch",
 		);
-	if (ctx.now() >= live.value.expiresAt) return stale();
+	if (compareInstants(instant(ctx.now()), instant(live.value.expiresAt)) >= 0)
+		return stale();
 	ctx.signal?.throwIfAborted();
 	const { accepted, generation } = await authority.claim(live.value, ctx);
 	if (!accepted)
@@ -338,14 +345,17 @@ export async function acceptReleasePlan(
 	return live;
 }
 
+export const releaseGenerationStream = (tenant: string, app: string) =>
+	`cd-release-generation-${hash(encode([tenant, app]))}`;
 export function createPlanGeneration(
 	store: Pick<import("@hobo/core").DurableEventStore, "read" | "append">,
 	tenant: string,
 	app: string,
 ) {
-	const stream = "cd-release-generation-" + hash(encode([tenant, app]));
-	async function current() {
+	const stream = releaseGenerationStream(tenant, app);
+	async function head() {
 		let generation = 0;
+		let data: JsonObject | undefined;
 		for await (const event of store.read(stream)) {
 			if (
 				event.tenant !== tenant ||
@@ -355,8 +365,29 @@ export function createPlanGeneration(
 			)
 				throw new Error("Invalid release generation");
 			generation = event.seq;
+			data = isJsonObject(event.data) ? event.data : undefined;
 		}
-		return generation;
+		return { generation, data };
+	}
+	async function current() {
+		return (await head()).generation;
+	}
+	async function accepted(plan: ReviewedPlan) {
+		if (
+			plan.tenant !== tenant ||
+			plan.app !== app ||
+			!hasReviewedIdentity(plan)
+		)
+			return false;
+		const { generation, data } = await head();
+		return (
+			generation === plan.generation + 1 &&
+			!!data &&
+			data.generation === generation &&
+			data.planDigest === plan.planDigest &&
+			data.releaseId === plan.releaseId &&
+			isDeepStrictEqual(data.plan, plan)
+		);
 	}
 	async function claim(plan: ReviewedPlan, ctx: CdContext) {
 		if (
@@ -397,5 +428,5 @@ export function createPlanGeneration(
 			return { accepted: false, generation: observed };
 		}
 	}
-	return { current, claim };
+	return { current, claim, accepted };
 }

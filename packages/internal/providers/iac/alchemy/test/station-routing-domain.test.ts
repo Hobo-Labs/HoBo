@@ -71,12 +71,22 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 		expect(() => decodeTtlSeconds(4)).toThrow();
 		expect(() => decodeRampWeightPercent(-1)).toThrow();
 		expect(() => decodeRampWeightPercent(101)).toThrow();
+		expect(() =>
+			decodeProgressiveRampPlan([decodeRampWeightPercent(0), WEIGHT_100]),
+		).toThrow();
 		expect(() => decodePositiveSwapLimit(0)).toThrow();
 		expect(() => decodeNonNegativeMs(-1)).toThrow();
 		expect(() =>
 			decodeProgressiveRampPlan([WEIGHT_50, WEIGHT_10, WEIGHT_100]),
 		).toThrow();
 		expect(() => decodeProgressiveRampPlan([WEIGHT_10, WEIGHT_50])).toThrow();
+		expect(() =>
+			decodeLoweredTtlEvidence({
+				previousTtlSeconds: TTL_300,
+				loweredTtlSeconds: decodeTtlSeconds(200),
+				waitedSeconds: decodeNonNegativeSeconds(300),
+			}),
+		).toThrow();
 		expect(() =>
 			decodeLoweredTtlEvidence({
 				previousTtlSeconds: TTL_300,
@@ -205,6 +215,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 						to: CHALLENGER_TARGET,
 						reason: budgetReason,
 						proposedAtMs: decodeEpochMs(1_000),
+						swapsInWindow: decodeNonNegativeCount(0),
 						previousTtlSeconds: TTL_300,
 					}),
 				),
@@ -240,6 +251,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 				}),
 				Story.succeed(TrafficRoutingBackend.observeHealth, {
 					healthy: true,
+					observedAtMs: decodeEpochMs(305_000),
 					summary: healthy10,
 				}),
 				Story.call(TrafficRoutingBackend.applyWeight, {
@@ -264,6 +276,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 				}),
 				Story.succeed(TrafficRoutingBackend.observeHealth, {
 					healthy: true,
+					observedAtMs: decodeEpochMs(305_000),
 					summary: healthy50,
 				}),
 				Story.call(TrafficRoutingBackend.applyWeight, {
@@ -288,13 +301,14 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 				}),
 				Story.succeed(TrafficRoutingBackend.observeHealth, {
 					healthy: true,
+					observedAtMs: decodeEpochMs(305_000),
 					summary: healthy100,
 				}),
 				Story.then(
 					route,
 					new CutoverCompleted({
 						incumbent: CHALLENGER_TARGET,
-						completedAtMs: decodeEpochMs(5_000),
+						completedAtMs: decodeEpochMs(305_000),
 						swapsInWindow: decodeNonNegativeCount(1),
 					}),
 				),
@@ -309,14 +323,14 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 						aggregateId: route.id,
 						to: INCUMBENT_TARGET,
 						reason: NonEmptyReason.make("too-soon-flipback"),
-						nowMs: decodeEpochMs(10_000),
+						nowMs: decodeEpochMs(310_000),
 						preconditionsMet: true,
 					}),
 				),
 				Story.rejected(
 					new CutoverCooldownActive({
-						nextAllowedAtMs: decodeEpochMs(65_000),
-						nowMs: decodeEpochMs(10_000),
+						nextAllowedAtMs: decodeEpochMs(365_000),
+						nowMs: decodeEpochMs(310_000),
 					}),
 				),
 				Story.when(
@@ -324,7 +338,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 						aggregateId: route.id,
 						to: INCUMBENT_TARGET,
 						reason: NonEmptyReason.make("past-cooldown-but-at-flip-limit"),
-						nowMs: decodeEpochMs(70_000),
+						nowMs: decodeEpochMs(370_000),
 						preconditionsMet: true,
 					}),
 				),
@@ -392,6 +406,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 						to: INCUMBENT_TARGET,
 						reason: replenishReason,
 						proposedAtMs: decodeEpochMs(1_000),
+						swapsInWindow: decodeNonNegativeCount(0),
 						previousTtlSeconds: TTL_300,
 					}),
 				),
@@ -430,6 +445,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 				}),
 				Story.succeed(TrafficRoutingBackend.observeHealth, {
 					healthy: false,
+					observedAtMs: decodeEpochMs(305_000),
 					summary: canaryFailure,
 				}),
 				Story.call(TrafficRoutingBackend.restoreIncumbent, {
@@ -444,6 +460,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					ttlSeconds: TTL_300,
 				}),
 				Story.succeed(TrafficRoutingBackend.restoreTtl, {
+					restoredAtMs: decodeEpochMs(305_000),
 					appliedTtlSeconds: TTL_300,
 				}),
 				Story.then(
@@ -451,7 +468,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					new CutoverRolledBack({
 						restored: CHALLENGER_TARGET,
 						reason: canaryFailure,
-						rolledBackAtMs: decodeEpochMs(5_000),
+						rolledBackAtMs: decodeEpochMs(305_000),
 						restoredTtlSeconds: TTL_300,
 					}),
 				),
@@ -493,6 +510,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 						to: CHALLENGER_TARGET,
 						reason: shiftReason,
 						proposedAtMs: decodeEpochMs(3_000),
+						swapsInWindow: decodeNonNegativeCount(0),
 						previousTtlSeconds: TTL_300,
 					}),
 				),
@@ -548,7 +566,15 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 		);
 	});
 
-	it("fails closed to ReconciliationRequired when incumbent restoration fails or is unconfirmed during rollback", async () => {
+	it.each([
+		"ttl-not-lowered",
+		"lowered-ttl-mismatch",
+		"weight-mismatch",
+		"restored-ttl-mismatch",
+		"invalid-health-time",
+		"invalid-restore-time",
+		"dns-restore-timeout",
+	])("requires reconciliation on %s", async (failure) => {
 		const routeId = TrafficRouteId.make("route-failed-restore");
 		const route = TrafficRoute.ref(routeId);
 		const policy = {
@@ -558,88 +584,162 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 			maxSwapsPerWindow: decodePositiveSwapLimit(4),
 		};
 		const canaryFailure = NonEmptyReason.make("canary-5xx-burst");
-		const restoreFailure = NonEmptyReason.make("dns-restore-timeout");
+		const restoreFailure = NonEmptyReason.make(failure);
 		const shiftReason = NonEmptyReason.make("budget-shift");
 
-		await Effect.runPromise(
-			story(
-				Story.when(
-					new RegisterTrafficIncumbent({
-						aggregateId: route.id,
-						incumbent: INCUMBENT_TARGET,
-						ttlSeconds: TTL_300,
-						policy,
-					}),
-				),
-				Story.then(
-					route,
-					new TrafficIncumbentRegistered({
-						incumbent: INCUMBENT_TARGET,
-						ttlSeconds: TTL_300,
-						policy,
-					}),
-				),
-				Story.when(
-					new ProposeBudgetMigration({
-						aggregateId: route.id,
-						to: CHALLENGER_TARGET,
-						reason: shiftReason,
-						nowMs: decodeEpochMs(1_000),
-						preconditionsMet: true,
-					}),
-				),
-				Story.then(
-					route,
-					new BudgetMigrationProposed({
-						from: INCUMBENT_TARGET,
-						to: CHALLENGER_TARGET,
-						reason: shiftReason,
-						proposedAtMs: decodeEpochMs(1_000),
-						previousTtlSeconds: TTL_300,
-					}),
-				),
-				Story.call(TrafficRoutingBackend.lowerTtl, {
-					routeId,
-					ttlSeconds: TTL_30,
+		const lower = [
+			Story.when(
+				new RegisterTrafficIncumbent({
+					aggregateId: route.id,
+					incumbent: INCUMBENT_TARGET,
+					ttlSeconds: TTL_300,
+					policy,
+				}),
+			),
+			Story.then(
+				route,
+				new TrafficIncumbentRegistered({
+					incumbent: INCUMBENT_TARGET,
+					ttlSeconds: TTL_300,
+					policy,
+				}),
+			),
+			Story.when(
+				new ProposeBudgetMigration({
+					aggregateId: route.id,
+					to: CHALLENGER_TARGET,
+					reason: shiftReason,
+					nowMs: decodeEpochMs(1_000),
+					preconditionsMet: true,
+				}),
+			),
+			Story.then(
+				route,
+				new BudgetMigrationProposed({
+					from: INCUMBENT_TARGET,
+					to: CHALLENGER_TARGET,
+					reason: shiftReason,
+					proposedAtMs: decodeEpochMs(1_000),
+					swapsInWindow: decodeNonNegativeCount(0),
 					previousTtlSeconds: TTL_300,
 				}),
-				Story.succeed(TrafficRoutingBackend.lowerTtl, {
-					appliedTtlSeconds: TTL_30,
-					waitedSeconds: 300,
-				}),
-				Story.then(route, new CutoverTtlLowered({ ttlSeconds: TTL_30 })),
-				Story.call(TrafficRoutingBackend.applyWeight, {
-					routeId,
+			),
+			Story.call(TrafficRoutingBackend.lowerTtl, {
+				routeId,
+				ttlSeconds: TTL_30,
+				previousTtlSeconds: TTL_300,
+			}),
+		];
+		const apply = [
+			Story.succeed(TrafficRoutingBackend.lowerTtl, {
+				appliedTtlSeconds: TTL_30,
+				waitedSeconds: 300,
+			}),
+			Story.then(route, new CutoverTtlLowered({ ttlSeconds: TTL_30 })),
+			Story.call(TrafficRoutingBackend.applyWeight, {
+				routeId,
+				to: CHALLENGER_TARGET,
+				weightPercent: WEIGHT_10,
+			}),
+		];
+		const probe = [
+			Story.succeed(TrafficRoutingBackend.applyWeight, {
+				appliedWeightPercent: WEIGHT_10,
+			}),
+			Story.then(
+				route,
+				new CutoverRampAdvanced({
+					targetWeightPercent: WEIGHT_10,
 					to: CHALLENGER_TARGET,
-					weightPercent: WEIGHT_10,
 				}),
-				Story.succeed(TrafficRoutingBackend.applyWeight, {
-					appliedWeightPercent: WEIGHT_10,
-				}),
-				Story.then(
-					route,
-					new CutoverRampAdvanced({
-						targetWeightPercent: WEIGHT_10,
-						to: CHALLENGER_TARGET,
-					}),
-				),
-				Story.call(TrafficRoutingBackend.observeHealth, {
-					routeId,
-					to: CHALLENGER_TARGET,
-					weightPercent: WEIGHT_10,
-				}),
-				Story.succeed(TrafficRoutingBackend.observeHealth, {
-					healthy: false,
-					summary: canaryFailure,
-				}),
-				Story.call(TrafficRoutingBackend.restoreIncumbent, {
-					routeId,
-					reason: canaryFailure,
-				}),
-				Story.fail(
-					TrafficRoutingBackend.restoreIncumbent,
-					new RoutingMutationAmbiguous({ reason: restoreFailure }),
-				),
+			),
+			Story.call(TrafficRoutingBackend.observeHealth, {
+				routeId,
+				to: CHALLENGER_TARGET,
+				weightPercent: WEIGHT_10,
+			}),
+		];
+		const restore = [
+			...probe,
+			Story.succeed(TrafficRoutingBackend.observeHealth, {
+				healthy: false,
+				observedAtMs: decodeEpochMs(305_000),
+				summary: canaryFailure,
+			}),
+			Story.call(TrafficRoutingBackend.restoreIncumbent, {
+				routeId,
+				reason: canaryFailure,
+			}),
+		];
+		function evidence() {
+			switch (failure) {
+				case "lowered-ttl-mismatch":
+				case "ttl-not-lowered":
+					return [
+						...lower,
+						Story.succeed(TrafficRoutingBackend.lowerTtl, {
+							appliedTtlSeconds:
+								failure === "lowered-ttl-mismatch"
+									? decodeTtlSeconds(200)
+									: TTL_300,
+							waitedSeconds: 300,
+						}),
+					];
+				case "weight-mismatch":
+					return [
+						...lower,
+						...apply,
+						Story.succeed(TrafficRoutingBackend.applyWeight, {
+							appliedWeightPercent: WEIGHT_50,
+						}),
+					];
+				case "invalid-health-time":
+					return [
+						...lower,
+						...apply,
+						...probe,
+						Story.succeed(TrafficRoutingBackend.observeHealth, {
+							healthy: true,
+							observedAtMs: decodeEpochMs(300_999),
+							summary: canaryFailure,
+						}),
+					];
+				case "invalid-restore-time":
+				case "restored-ttl-mismatch":
+					return [
+						...lower,
+						...apply,
+						...restore,
+						Story.succeed(TrafficRoutingBackend.restoreIncumbent, {
+							restored: true,
+						}),
+						Story.call(TrafficRoutingBackend.restoreTtl, {
+							routeId,
+							ttlSeconds: TTL_300,
+						}),
+						Story.succeed(TrafficRoutingBackend.restoreTtl, {
+							restoredAtMs: decodeEpochMs(
+								failure === "invalid-restore-time" ? 304_999 : 305_000,
+							),
+							appliedTtlSeconds:
+								failure === "invalid-restore-time" ? TTL_300 : TTL_30,
+						}),
+					];
+				default:
+					return [
+						...lower,
+						...apply,
+						...restore,
+						Story.fail(
+							TrafficRoutingBackend.restoreIncumbent,
+							new RoutingMutationAmbiguous({ reason: restoreFailure }),
+						),
+					];
+			}
+		}
+		await Effect.runPromise(
+			story(
+				...evidence(),
 				Story.then(
 					route,
 					new CutoverReconciliationRequired({ reason: restoreFailure }),
@@ -648,6 +748,43 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					_tag: "ReconciliationRequired",
 					reason: restoreFailure,
 				}),
+			),
+		);
+	});
+
+	it("refuses a migration before calling DNS at the minimum TTL", async () => {
+		const route = TrafficRoute.ref(TrafficRouteId.make("route-ttl-floor"));
+		const registration = {
+			incumbent: INCUMBENT_TARGET,
+			ttlSeconds: decodeTtlSeconds(5),
+			policy: {
+				cooldownMs: decodeNonNegativeMs(0),
+				rollbackCooldownMs: decodeNonNegativeMs(0),
+				flipWindowMs: decodeNonNegativeMs(1000),
+				maxSwapsPerWindow: decodePositiveSwapLimit(1),
+			},
+		};
+		await Effect.runPromise(
+			story(
+				Story.when(
+					new RegisterTrafficIncumbent({
+						aggregateId: route.id,
+						...registration,
+					}),
+				),
+				Story.then(route, new TrafficIncumbentRegistered(registration)),
+				Story.when(
+					new ProposeBudgetMigration({
+						aggregateId: route.id,
+						to: CHALLENGER_TARGET,
+						reason: NonEmptyReason.make("ttl-floor"),
+						nowMs: decodeEpochMs(1000),
+						preconditionsMet: true,
+					}),
+				),
+				Story.rejected(
+					new CutoverPreconditionRefused({ reason: "ttl-not-lowered" }),
+				),
 			),
 		);
 	});
@@ -697,6 +834,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 						to: CHALLENGER_TARGET,
 						reason: shiftReason,
 						proposedAtMs: decodeEpochMs(1_000),
+						swapsInWindow: decodeNonNegativeCount(0),
 						previousTtlSeconds: TTL_300,
 					}),
 				),
@@ -732,6 +870,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 				}),
 				Story.succeed(TrafficRoutingBackend.observeHealth, {
 					healthy: true,
+					observedAtMs: decodeEpochMs(305_000),
 					summary: NonEmptyReason.make("ok"),
 				}),
 				Story.call(TrafficRoutingBackend.applyWeight, {
@@ -756,6 +895,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 				}),
 				Story.succeed(TrafficRoutingBackend.observeHealth, {
 					healthy: true,
+					observedAtMs: decodeEpochMs(305_000),
 					summary: NonEmptyReason.make("ok"),
 				}),
 				Story.call(TrafficRoutingBackend.applyWeight, {
@@ -780,13 +920,14 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 				}),
 				Story.succeed(TrafficRoutingBackend.observeHealth, {
 					healthy: true,
+					observedAtMs: decodeEpochMs(305_000),
 					summary: NonEmptyReason.make("ok"),
 				}),
 				Story.then(
 					route,
 					new CutoverCompleted({
 						incumbent: CHALLENGER_TARGET,
-						completedAtMs: decodeEpochMs(5_000),
+						completedAtMs: decodeEpochMs(305_000),
 						swapsInWindow: decodeNonNegativeCount(1),
 					}),
 				),
@@ -795,7 +936,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 						aggregateId: route.id,
 						to: INCUMBENT_TARGET,
 						reason: NonEmptyReason.make("inside-flip-window"),
-						nowMs: decodeEpochMs(5_500),
+						nowMs: decodeEpochMs(305_500),
 						preconditionsMet: true,
 					}),
 				),
@@ -810,7 +951,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 						aggregateId: route.id,
 						to: INCUMBENT_TARGET,
 						reason: NonEmptyReason.make("after-flip-window-decay"),
-						nowMs: decodeEpochMs(6_500),
+						nowMs: decodeEpochMs(306_500),
 						preconditionsMet: true,
 					}),
 				),
@@ -820,8 +961,33 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 						from: CHALLENGER_TARGET,
 						to: INCUMBENT_TARGET,
 						reason: NonEmptyReason.make("after-flip-window-decay"),
-						proposedAtMs: decodeEpochMs(6_500),
+						proposedAtMs: decodeEpochMs(306_500),
+						swapsInWindow: decodeNonNegativeCount(0),
 						previousTtlSeconds: TTL_30,
+					}),
+				),
+				Story.view(TrafficRoutingView, route, {
+					_tag: "TtlLowering",
+					incumbent: CHALLENGER_TARGET,
+					challenger: INCUMBENT_TARGET,
+					ttlSeconds: TTL_30,
+					swapsCompleted: decodeNonNegativeCount(0),
+				}),
+				Story.call(TrafficRoutingBackend.lowerTtl, {
+					routeId,
+					ttlSeconds: decodeTtlSeconds(29),
+					previousTtlSeconds: TTL_30,
+				}),
+				Story.fail(
+					TrafficRoutingBackend.lowerTtl,
+					new RoutingMutationAmbiguous({
+						reason: NonEmptyReason.make("second-proposal-ambiguous"),
+					}),
+				),
+				Story.then(
+					route,
+					new CutoverReconciliationRequired({
+						reason: NonEmptyReason.make("second-proposal-ambiguous"),
 					}),
 				),
 			),
@@ -872,11 +1038,35 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 						to: CHALLENGER_TARGET,
 						reason: NonEmptyReason.make("shift"),
 						proposedAtMs: decodeEpochMs(1_000),
+						swapsInWindow: decodeNonNegativeCount(0),
 						previousTtlSeconds: TTL_300,
 					}),
 				),
 				Story.when(
 					new RollbackTrafficCutover({
+						aggregateId: route.id,
+						expectedVersion: 1,
+						reason: NonEmptyReason.make("older-cutover"),
+						rolledBackAtMs: decodeEpochMs(5000),
+					}),
+				),
+				Story.rejected(
+					new CutoverPreconditionRefused({ reason: "preconditions-failed" }),
+				),
+				Story.when(
+					new RollbackTrafficCutover({
+						expectedVersion: 2,
+						aggregateId: route.id,
+						reason: NonEmptyReason.make("early"),
+						rolledBackAtMs: decodeEpochMs(999),
+					}),
+				),
+				Story.rejected(
+					new CutoverPreconditionRefused({ reason: "preconditions-failed" }),
+				),
+				Story.when(
+					new RollbackTrafficCutover({
+						expectedVersion: 2,
 						aggregateId: route.id,
 						reason: NonEmptyReason.make("canary-failed"),
 						rolledBackAtMs: decodeEpochMs(5_000),
@@ -906,6 +1096,86 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 						nowMs: decodeEpochMs(10_000),
 					}),
 				),
+				Story.when(
+					new FlagCutoverReconciliation({
+						aggregateId: route.id,
+						reason: NonEmptyReason.make("verify-restoration"),
+					}),
+				),
+				Story.then(
+					route,
+					new CutoverReconciliationRequired({
+						reason: NonEmptyReason.make("verify-restoration"),
+					}),
+				),
+				Story.when(
+					new FlagCutoverReconciliation({
+						aggregateId: route.id,
+						reason: NonEmptyReason.make("repeat-verification"),
+					}),
+				),
+				Story.then(
+					route,
+					new CutoverReconciliationRequired({
+						reason: NonEmptyReason.make("repeat-verification"),
+					}),
+				),
+				Story.when(
+					new ResolveTrafficCutoverReconciliation({
+						expectedVersion: 4,
+						aggregateId: route.id,
+						resolvedAtMs: decodeEpochMs(5000),
+					}),
+				),
+				Story.rejected(
+					new CutoverPreconditionRefused({ reason: "preconditions-failed" }),
+				),
+				Story.when(
+					new ResolveTrafficCutoverReconciliation({
+						expectedVersion: 5,
+						aggregateId: route.id,
+						resolvedAtMs: decodeEpochMs(4999),
+					}),
+				),
+				Story.rejected(
+					new CutoverPreconditionRefused({ reason: "preconditions-failed" }),
+				),
+				Story.when(
+					new ResolveTrafficCutoverReconciliation({
+						expectedVersion: 5,
+						aggregateId: route.id,
+						resolvedAtMs: decodeEpochMs(5000),
+					}),
+				),
+				Story.then(
+					route,
+					new CutoverReconciliationResolved({
+						incumbent: INCUMBENT_TARGET,
+						ttlSeconds: TTL_300,
+						policy,
+						resolvedAtMs: decodeEpochMs(5000),
+					}),
+				),
+				Story.view(TrafficRoutingView, route, {
+					_tag: "Steady",
+					lastRollbackAtMs: decodeEpochMs(5000),
+					lastCompletedAtMs: decodeEpochMs(5000),
+				}),
+				Story.when(
+					new ProposeBudgetMigration({
+						aggregateId: route.id,
+						to: CHALLENGER_TARGET,
+						reason: NonEmptyReason.make("too-soon-after-reconciliation"),
+						nowMs: decodeEpochMs(34999),
+						preconditionsMet: true,
+					}),
+				),
+				Story.rejected(
+					new CutoverCooldownActive({
+						nextAllowedAtMs: decodeEpochMs(35000),
+						nowMs: decodeEpochMs(34999),
+					}),
+				),
 				Story.call(TrafficRoutingBackend.lowerTtl, {
 					routeId,
 					ttlSeconds: TTL_30,
@@ -914,6 +1184,16 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 				Story.succeed(TrafficRoutingBackend.lowerTtl, {
 					appliedTtlSeconds: TTL_30,
 					waitedSeconds: 300,
+				}),
+				Story.then(
+					route,
+					new CutoverReconciliationRequired({
+						reason: NonEmptyReason.make("cutover-aborted"),
+					}),
+				),
+				Story.view(TrafficRoutingView, route, {
+					_tag: "ReconciliationRequired",
+					lastRollbackAtMs: decodeEpochMs(5000),
 				}),
 			),
 		);
@@ -985,6 +1265,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 						to: CHALLENGER_TARGET,
 						reason: NonEmptyReason.make("budget-shift"),
 						proposedAtMs: decodeEpochMs(1_000),
+						swapsInWindow: decodeNonNegativeCount(0),
 						previousTtlSeconds: TTL_300,
 					}),
 				),
@@ -1020,6 +1301,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 				}),
 				Story.succeed(TrafficRoutingBackend.observeHealth, {
 					healthy: true,
+					observedAtMs: decodeEpochMs(305_000),
 					summary: NonEmptyReason.make("ok"),
 				}),
 				Story.call(TrafficRoutingBackend.applyWeight, {
@@ -1044,6 +1326,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 				}),
 				Story.succeed(TrafficRoutingBackend.observeHealth, {
 					healthy: true,
+					observedAtMs: decodeEpochMs(305_000),
 					summary: NonEmptyReason.make("ok"),
 				}),
 				Story.call(TrafficRoutingBackend.applyWeight, {
@@ -1068,13 +1351,14 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 				}),
 				Story.succeed(TrafficRoutingBackend.observeHealth, {
 					healthy: true,
+					observedAtMs: decodeEpochMs(305_000),
 					summary: NonEmptyReason.make("ok"),
 				}),
 				Story.then(
 					route,
 					new CutoverCompleted({
 						incumbent: CHALLENGER_TARGET,
-						completedAtMs: decodeEpochMs(5_000),
+						completedAtMs: decodeEpochMs(305_000),
 						swapsInWindow: decodeNonNegativeCount(1),
 					}),
 				),
@@ -1090,8 +1374,9 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 				),
 				Story.when(
 					new ResolveTrafficCutoverReconciliation({
+						expectedVersion: 8,
 						aggregateId: route.id,
-						resolvedAtMs: decodeEpochMs(8_000),
+						resolvedAtMs: decodeEpochMs(308_000),
 					}),
 				),
 				Story.then(
@@ -1100,7 +1385,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 						incumbent: CHALLENGER_TARGET,
 						ttlSeconds: TTL_30,
 						policy,
-						resolvedAtMs: decodeEpochMs(8_000),
+						resolvedAtMs: decodeEpochMs(308_000),
 					}),
 				),
 				Story.when(
@@ -1108,7 +1393,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 						aggregateId: route.id,
 						to: INCUMBENT_TARGET,
 						reason: NonEmptyReason.make("inside-flip-window-after-reconcile"),
-						nowMs: decodeEpochMs(9_000),
+						nowMs: decodeEpochMs(309_000),
 						preconditionsMet: true,
 					}),
 				),
@@ -1122,86 +1407,122 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 		);
 	});
 
-	it("restores DNS TTL when progressive cutover fails after recording TTL lowering", async () => {
-		const routeId = TrafficRouteId.make("route-ttl-compensate");
-		const route = TrafficRoute.ref(routeId);
-		const policy = {
-			cooldownMs: decodeNonNegativeMs(0),
-			rollbackCooldownMs: decodeNonNegativeMs(0),
-			flipWindowMs: decodeNonNegativeMs(86_400_000),
-			maxSwapsPerWindow: decodePositiveSwapLimit(4),
-		};
+	it.each(["before", "after", "intervening"])(
+		"reconciles aborts with %s timing and restores only the current recorded change",
+		async (phase) => {
+			const defect = `cutover-abort-${phase}`;
+			const routeId = TrafficRouteId.make("route-ttl-compensate");
+			const route = TrafficRoute.ref(routeId);
+			const policy = {
+				cooldownMs: decodeNonNegativeMs(0),
+				rollbackCooldownMs: decodeNonNegativeMs(0),
+				flipWindowMs: decodeNonNegativeMs(86_400_000),
+				maxSwapsPerWindow: decodePositiveSwapLimit(4),
+			};
 
-		await Effect.runPromise(
-			story(
-				Story.when(
-					new RegisterTrafficIncumbent({
-						aggregateId: route.id,
-						incumbent: INCUMBENT_TARGET,
-						ttlSeconds: TTL_300,
-						policy,
-					}),
-				),
-				Story.then(
-					route,
-					new TrafficIncumbentRegistered({
-						incumbent: INCUMBENT_TARGET,
-						ttlSeconds: TTL_300,
-						policy,
-					}),
-				),
-				Story.when(
-					new ProposeBudgetMigration({
-						aggregateId: route.id,
-						to: CHALLENGER_TARGET,
-						reason: NonEmptyReason.make("budget-shift"),
-						nowMs: decodeEpochMs(1_000),
-						preconditionsMet: true,
-					}),
-				),
-				Story.then(
-					route,
-					new BudgetMigrationProposed({
-						from: INCUMBENT_TARGET,
-						to: CHALLENGER_TARGET,
-						reason: NonEmptyReason.make("budget-shift"),
-						proposedAtMs: decodeEpochMs(1_000),
+			await Effect.runPromise(
+				story(
+					Story.when(
+						new RegisterTrafficIncumbent({
+							aggregateId: route.id,
+							incumbent: INCUMBENT_TARGET,
+							ttlSeconds: TTL_300,
+							policy,
+						}),
+					),
+					Story.then(
+						route,
+						new TrafficIncumbentRegistered({
+							incumbent: INCUMBENT_TARGET,
+							ttlSeconds: TTL_300,
+							policy,
+						}),
+					),
+					Story.when(
+						new ProposeBudgetMigration({
+							aggregateId: route.id,
+							to: CHALLENGER_TARGET,
+							reason: NonEmptyReason.make("budget-shift"),
+							nowMs: decodeEpochMs(1_000),
+							preconditionsMet: true,
+						}),
+					),
+					Story.then(
+						route,
+						new BudgetMigrationProposed({
+							from: INCUMBENT_TARGET,
+							to: CHALLENGER_TARGET,
+							reason: NonEmptyReason.make("budget-shift"),
+							proposedAtMs: decodeEpochMs(1_000),
+							swapsInWindow: decodeNonNegativeCount(0),
+							previousTtlSeconds: TTL_300,
+						}),
+					),
+					Story.call(TrafficRoutingBackend.lowerTtl, {
+						routeId,
+						ttlSeconds: TTL_30,
 						previousTtlSeconds: TTL_300,
 					}),
+					...(phase === "before"
+						? [Story.die(TrafficRoutingBackend.lowerTtl, defect)]
+						: [
+								Story.succeed(TrafficRoutingBackend.lowerTtl, {
+									appliedTtlSeconds: TTL_30,
+									waitedSeconds: 300,
+								}),
+								Story.then(
+									route,
+									new CutoverTtlLowered({ ttlSeconds: TTL_30 }),
+								),
+								Story.call(TrafficRoutingBackend.applyWeight, {
+									routeId,
+									to: CHALLENGER_TARGET,
+									weightPercent: WEIGHT_10,
+								}),
+								...(phase === "intervening"
+									? [
+											Story.when(
+												new FlagCutoverReconciliation({
+													aggregateId: route.id,
+													reason: NonEmptyReason.make("manual-change"),
+												}),
+											),
+											Story.then(
+												route,
+												new CutoverReconciliationRequired({
+													reason: NonEmptyReason.make("manual-change"),
+												}),
+											),
+										]
+									: []),
+								Story.die(TrafficRoutingBackend.applyWeight, defect),
+							]),
+					Story.then(
+						route,
+						new CutoverReconciliationRequired({
+							reason: NonEmptyReason.make("cutover-aborted"),
+						}),
+					),
+					...(phase !== "after"
+						? []
+						: [
+								Story.call(TrafficRoutingBackend.restoreTtl, {
+									routeId,
+									ttlSeconds: TTL_300,
+								}),
+								Story.succeed(TrafficRoutingBackend.restoreTtl, {
+									restoredAtMs: decodeEpochMs(305_000),
+									appliedTtlSeconds: TTL_300,
+								}),
+							]),
+					Story.saga(ExecuteProgressiveCutover, `0000000000000002/${routeId}`, {
+						_tag: "Died",
+						defect,
+					}),
 				),
-				Story.call(TrafficRoutingBackend.lowerTtl, {
-					routeId,
-					ttlSeconds: TTL_30,
-					previousTtlSeconds: TTL_300,
-				}),
-				Story.succeed(TrafficRoutingBackend.lowerTtl, {
-					appliedTtlSeconds: TTL_30,
-					waitedSeconds: 300,
-				}),
-				Story.then(route, new CutoverTtlLowered({ ttlSeconds: TTL_30 })),
-				Story.call(TrafficRoutingBackend.applyWeight, {
-					routeId,
-					to: CHALLENGER_TARGET,
-					weightPercent: WEIGHT_10,
-				}),
-				Story.die(
-					TrafficRoutingBackend.applyWeight,
-					"saga-abort-after-ttl-recorded",
-				),
-				Story.call(TrafficRoutingBackend.restoreTtl, {
-					routeId,
-					ttlSeconds: TTL_300,
-				}),
-				Story.succeed(TrafficRoutingBackend.restoreTtl, {
-					appliedTtlSeconds: TTL_300,
-				}),
-				Story.saga(ExecuteProgressiveCutover, route, {
-					_tag: "Died",
-					defect: "saga-abort-after-ttl-recorded",
-				}),
-			),
-		);
-	});
+			);
+		},
+	);
 
 	it("clears ReconciliationRequired via ResolveTrafficCutoverReconciliation", async () => {
 		const routeId = TrafficRouteId.make("route-resolve");
@@ -1245,6 +1566,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 				),
 				Story.when(
 					new ResolveTrafficCutoverReconciliation({
+						expectedVersion: 2,
 						aggregateId: route.id,
 						resolvedAtMs: decodeEpochMs(8_000),
 					}),

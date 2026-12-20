@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createSecretKey } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +7,9 @@ import { canonicalJson } from "@hobo/cd-core/boundary";
 import { projectReleaseUpgrade } from "@hobo/cd-core/compose";
 import { planIdentity } from "@hobo/cd-core/promotion";
 import {
+	createCdControlApi,
 	createReleaseActionService,
+	createReleaseContinuation,
 	parseReleaseActionRequest,
 } from "@hobo/cd-core/service";
 import { expect, type TestContext } from "vitest";
@@ -17,6 +19,7 @@ import { openProductionController } from "../../src/cd-production-controller.js"
 import { bindHostedRelease } from "../../src/cd-release-hosts.js";
 import { stageReleaseApplication } from "../../src/cd-release-sources.js";
 import type { CdRuntime } from "../../src/cd-runtime.js";
+import { parseJsonObject } from "../../src/json.js";
 import { configuration } from "./cd-production-controller.js";
 import { published, releaseFixture } from "./cd-release-inputs.js";
 import { servePublishedSources } from "./cd-source-server.js";
@@ -90,7 +93,99 @@ export function netlifySite(files: ReadonlyMap<string, Uint8Array>) {
 		},
 	};
 }
-export async function reviewedActions(
+export async function reviewedRead(
+	runtime: CdRuntime,
+	input:
+		| { operationId: string | undefined }
+		| {
+				planId: string;
+				actor: string;
+				details: ProductionController["details"];
+		  },
+) {
+	const ctx =
+		"actor" in input
+			? {
+					...runtime.ctx,
+					principal: { kind: "user" as const, id: input.actor },
+				}
+			: runtime.ctx;
+	const api = createCdControlApi({
+		cd: runtime.cd,
+		tenant,
+		store: runtime.store,
+		now: runtime.ctx.now,
+		releaseReads: {
+			cursorKey: createSecretKey(Buffer.alloc(32)),
+			...("details" in input && input.details && { details: input.details }),
+			async authenticate() {
+				return { apps: [app], ctx };
+			},
+		},
+	});
+	const page = await api.handle(
+		{
+			method: "GET",
+			headers: {},
+			path:
+				"planId" in input
+					? `/v1/cd/plans/${input.planId}`
+					: `/v1/cd/operations/${input.operationId}`,
+			body: new Uint8Array(),
+		},
+		AbortSignal.timeout(5000),
+	);
+	if (!(page.body instanceof Uint8Array))
+		throw new Error("Missing review response");
+	return parseJsonObject(new TextDecoder().decode(page.body)).value;
+}
+export async function reviewedWorker(
+	runtime: CdRuntime,
+	bound: ReturnType<ProductionController["bind"]>,
+	id: string,
+	operator: "executor" | "responder" = "executor",
+) {
+	const authority = hash(`reviewed ${operator}`);
+	const follow = createReleaseContinuation({
+		tenant,
+		app,
+		store: runtime.store,
+		holderId: "host",
+		async restore(digest) {
+			if (digest === authority) return { kind: "user", id: operator };
+		},
+		ports: {
+			...bound,
+			async role(actor) {
+				if (actor.id === operator)
+					return operator === "executor" ? "executor" : "incident-operator";
+			},
+		},
+	});
+	const actions = await reviewedActions(
+		runtime,
+		{
+			...bound,
+			controller: {
+				...bound.controller,
+				async dispatch(command, ctx) {
+					return command.request.verb === "execute" ||
+						command.request.verb === "recover"
+						? follow.submit(command, ctx, authority)
+						: bound.controller.dispatch(command, ctx);
+				},
+			},
+		},
+		id,
+	);
+
+	return {
+		...actions,
+		service: { dispatch: actions.service.dispatch },
+		tick: () => follow.tick(runtime.ctx),
+	};
+}
+async function reviewedActions(
 	runtime: CdRuntime,
 	bound: ReturnType<ProductionController["bind"]>,
 	id: string,
@@ -102,15 +197,16 @@ export async function reviewedActions(
 		reason: "review staged release",
 		subjectId: id,
 	};
-	const inspect = parseReleaseActionRequest({
+	const lookup = parseReleaseActionRequest({
 		...base,
 		verb: "propose",
 		idempotencyKey: "lookup",
 		expectedVersion: 0,
 		params: { targetId: hash("unselected") },
 	});
-	if (!inspect) throw new Error("Bad request");
-	const subject = await bound.current(inspect, ctx);
+	if (!lookup) throw new Error("Bad request");
+	const inspect = () => bound.current(lookup, ctx);
+	const subject = await inspect();
 	if (!subject) throw new Error("Missing subject");
 	const { targetId, planDigest } = subject;
 	const service = createReleaseActionService({
@@ -122,7 +218,9 @@ export async function reviewedActions(
 				? "proposal-agent"
 				: actor.id === "approver"
 					? "approver"
-					: "executor";
+					: actor.id === "responder"
+						? "incident-operator"
+						: "executor";
 		},
 		sources: {
 			async inspect() {
@@ -135,7 +233,11 @@ export async function reviewedActions(
 			},
 		},
 	});
-	const command = (verb: "approve" | "execute", key: string, actor: string) =>
+	const command = (
+		verb: "approve" | "execute" | "recover",
+		key: string,
+		actor: string,
+	) =>
 		service.dispatch(
 			{
 				...base,
@@ -265,37 +367,54 @@ export async function prepareReview(graph: boolean, context: TestContext) {
 		["executor", "executor"],
 	] as const);
 	const reads: string[] = [];
-	const controller = await openProductionController(home, tenant, {
-		async resolve(ref) {
-			reads.push(ref);
-			if (ref === register)
+	const controller = await openProductionController(
+		home,
+		tenant,
+		{
+			async resolve(ref) {
+				reads.push(ref);
+				if (ref === register)
+					return {
+						token: JSON.stringify({
+							tenant,
+							v: 1,
+							...(graph ? { steps: [active, second] } : { active }),
+						}),
+					};
+				if (ref !== "owner://HOBO_CD_OPERATOR_HOST")
+					throw new Error("Unexpected credential request");
 				return {
 					token: JSON.stringify({
 						tenant,
 						v: 1,
-						...(graph ? { steps: [active, second] } : { active }),
+						audience: "cd-operator",
+						origin: "https://acme.example",
+						grants: [...roles].map(([actor, role]) => ({
+							actor,
+							role,
+							sessionDigest: hash(actor),
+							apps: [app],
+							issuedAt,
+							expiresAt,
+						})),
 					}),
 				};
-			if (ref !== "owner://HOBO_CD_OPERATOR_HOST")
-				throw new Error("Unexpected credential request");
-			return {
-				token: JSON.stringify({
-					tenant,
-					v: 1,
-					audience: "cd-operator",
-					origin: "https://acme.example",
-					grants: [...roles].map(([actor, role]) => ({
-						actor,
-						role,
-						sessionDigest: hash(actor),
-						apps: [app],
-						issuedAt,
-						expiresAt,
-					})),
-				}),
-			};
+			},
 		},
-	});
+		async (subject) => ({
+			tenant,
+			stateVersion: active.stateVersion,
+			promotions: [],
+			observed: {
+				targetId: subject.targetId,
+				revision: active.predecessorId,
+				currentVersion: active.predecessorId,
+				previousVersion: "old",
+				observedAt: issuedAt,
+				exposure: { unit: "requests", numerator: 100, denominator: 100 },
+			},
+		}),
+	);
 	if (!controller) throw new Error("Missing controller");
 	const hosted = controller.runtime.hostedRelease;
 	if (!hosted) throw new Error("Missing provider");
@@ -330,7 +449,7 @@ export async function prepareReview(graph: boolean, context: TestContext) {
 	});
 	const { base, inspect, targetId, planDigest, service, command } =
 		await reviewedActions(runtime, bound, id);
-	const proposed = await service.dispatch(
+	const preview = await service.preview(
 		{
 			...base,
 			verb: "propose",
@@ -340,8 +459,15 @@ export async function prepareReview(graph: boolean, context: TestContext) {
 		},
 		{ ...ctx, principal: { kind: "user", id: "author" } },
 	);
+	if (!preview.ok) throw Error(preview.reason);
+	expect((await inspect())?.version).toBe(0);
+	expect(reads).not.toContain(credentialRef);
+	const proposed = await service.dispatch(preview.command, {
+		...ctx,
+		principal: { kind: "user", id: "author" },
+	});
 	expect(proposed.reason).toBe("ACCEPTED");
-	expect((await bound.current(inspect, ctx))?.version).toBe(1);
+	expect((await inspect())?.version).toBe(1);
 	active.costMinor = 8;
 	expect((await command("approve", "stale", "approver")).reason).toBe(
 		"STALE_PLAN",
@@ -353,7 +479,7 @@ export async function prepareReview(graph: boolean, context: TestContext) {
 	expect((await command("approve", "review", "approver")).reason).toBe(
 		"ACCEPTED",
 	);
-	expect((await bound.current(inspect, ctx))?.version).toBe(2);
+	expect((await inspect())?.version).toBe(2);
 	expect((await command("execute", "unadmitted", "executor")).reason).toBe(
 		"APPROVAL_REQUIRED",
 	);
@@ -394,7 +520,7 @@ export async function prepareReview(graph: boolean, context: TestContext) {
 		cutover,
 		planIdentity({ camps, freight, holds }),
 	);
-	async function dispatchFirst() {
+	async function enableFirst() {
 		await enable(active, targetId);
 		roles.delete("approver");
 		expect((await command("execute", "revoked", "executor")).reason).toBe(
@@ -402,14 +528,21 @@ export async function prepareReview(graph: boolean, context: TestContext) {
 		);
 		expect(site.posts).toBe(0);
 		roles.set("approver", "approver");
+	}
+	async function dispatchFirst() {
 		const result = await command("execute", "dispatch", "executor");
 		expect(result.reason).toBe("ACCEPTED");
+		expect(site.posts).toBe(1);
+		return result;
+	}
+	async function replayFirst(
+		result: Awaited<ReturnType<typeof dispatchFirst>>,
+	) {
 		expect(await command("execute", "dispatch", "executor")).toEqual(result);
 		expect((await command("execute", "advance", "executor")).reason).toBe(
 			"ACCEPTED",
 		);
 		expect(site.posts).toBe(1);
-		return result;
 	}
 
 	async function advance(result: Awaited<ReturnType<typeof dispatchFirst>>) {
@@ -448,7 +581,7 @@ export async function prepareReview(graph: boolean, context: TestContext) {
 
 	const assertStale = async () => {
 		active.sourceEvidence = hash("incorrect");
-		expect(await bound.current(inspect, ctx)).toBeUndefined();
+		expect(await inspect()).toBeUndefined();
 	};
-	return { dispatchFirst, advance, assertStale };
+	return { enableFirst, dispatchFirst, replayFirst, advance, assertStale };
 }

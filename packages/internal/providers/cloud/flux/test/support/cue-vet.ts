@@ -3,15 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-
-const CUE_BIN =
-	process.env.HOBO_CUE_BIN ||
-	fileURLToPath(
-		new URL(
-			`../../../../../../.tools/cue/v0.18.0/${process.platform === "win32" ? "cue.exe" : "cue"}`,
-			import.meta.url,
-		),
-	);
+import { cueBinary } from "@hobo/repo-root";
 
 export function cueVet(
 	cueFile: string,
@@ -23,7 +15,7 @@ export function cueVet(
 		const json = join(directory, "document.json");
 		writeFileSync(json, serializedJson);
 		execFileSync(
-			CUE_BIN,
+			cueBinary(),
 			[
 				"vet",
 				fileURLToPath(new URL(`../../data-models/${cueFile}`, import.meta.url)),

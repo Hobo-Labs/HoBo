@@ -1,10 +1,9 @@
+import { bindle, sessionReplay } from "@hobo/bindles";
 import {
 	BINDLE_BUCKET_WIT_INTERFACE,
 	type BindleBucketAsyncImports,
 	instantiateBindleBucketAsync,
 } from "@hobo/runtime-core/bindle-bucket-host";
-import { bindle } from "../../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../../core/bindles/src/session-replay.js";
 import {
 	bindleCloudflareWorker,
 	cloudflareBindings,

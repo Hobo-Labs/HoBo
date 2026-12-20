@@ -1,6 +1,13 @@
 import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { isPromise } from "node:util/types";
+import type { JsonObject } from "@hobo/core";
+import {
+	compareInstants,
+	compareSequences,
+	instant,
+	sequence,
+} from "@hobo/core/order";
 import {
 	type IncidentStream,
 	type OperationalFact,
@@ -61,7 +68,7 @@ function projectAccess(session: ProjectSession, scope: Project) {
 	};
 }
 
-function html(value: string) {
+export function html(value: string) {
 	return value
 		.replaceAll("&", "&amp;")
 		.replaceAll("<", "&lt;")
@@ -174,6 +181,125 @@ function documentPage(
  </main></body></html>`;
 }
 
+async function currentProject(
+	reader: ProjectReader,
+	req: IncomingMessage,
+	project: string,
+	resolved?: Project,
+) {
+	const session = await reader(req, project);
+	if (!session) return;
+	const scope = projectScope(session.scope);
+	if (scope.project !== project || (resolved && !sameProject(resolved, scope)))
+		return;
+	const allowed = projectAccess(session, scope);
+	if (!allowed(scope)) return;
+	const now = parseProjectTime(session.now);
+	const history: OperationalFact[] = [];
+	let scanned = 0;
+	for (const fact of session.facts) {
+		if (++scanned > 100000) return;
+		if (sameProject(fact, scope)) history.push(fact);
+	}
+	const view = projectOperations(scope, allowed, history, now);
+	if (
+		new Set(view.revisions.map((r) => r.revision)).size !==
+		view.revisions.length
+	)
+		return;
+	return { session, scope, allowed, now, history, view };
+}
+
+export async function projectOverview(
+	reader: ProjectReader,
+	req: IncomingMessage,
+	deployment: JsonObject,
+	fact: JsonObject,
+) {
+	const expected = {
+		tenant: parseProjectName(deployment.tenant),
+		project: parseProjectName(deployment.project),
+		environment: parseProjectName(deployment.environment),
+	};
+	const revision = parseProjectName(fact.revision);
+	const observed = parseProjectTime(fact.observedAtMs);
+	const current = await currentProject(reader, req, expected.project, expected);
+	if (!current) return;
+	const { session, scope, allowed, now, view } = current;
+	if (
+		view.partial ||
+		view.revision !== revision ||
+		observed > now ||
+		now - observed >= 300000 ||
+		!allowed(scope)
+	)
+		return;
+	parseProjectSnapshot(view);
+	const signals = session.stream.read(allowed, 0, revision);
+	parseProjectWindow(signals);
+	const known = new Set(view.services.map((service) => service.id));
+	if (
+		signals.events.some(
+			(event) => event.revision !== revision || !known.has(event.service),
+		) ||
+		signals.alerts.some((alert) => !known.has(alert.service)) ||
+		!allowed(scope)
+	)
+		return;
+	const active = revisionLink(view, revision);
+	const logs = (id: string) => `${active}/services/${encodeURIComponent(id)}`;
+	const services = view.services
+		.slice()
+		.sort((a, b) => Number(b.affected) - Number(a.affected))
+		.slice(0, 8)
+		.map((service) => {
+			const status =
+				service.affected && service.health !== "failed"
+					? "dependency failed"
+					: service.health;
+			const targets = [
+				service.routes.length ? `Routes · ${service.routes.join(", ")}` : "",
+				service.storage.length ? `Storage · ${service.storage.join(", ")}` : "",
+				service.dependencies.length
+					? `Uses · ${service.dependencies.join(", ")}`
+					: "",
+			].filter(Boolean);
+			return `<li><div class="line"><a href="${logs(service.id)}">${html(service.id)}</a><b class="${status === "healthy" ? "good" : "warn"}">${html(status)}</b></div>
+ <small>${html(targets.join(" / ") || "No route or storage recorded")}</small>
+ ${status === "healthy" ? "" : `<p>${html(service.action)}</p>`}</li>`;
+		})
+		.join("");
+	const releases = view.revisions
+		.slice(-4)
+		.reverse()
+		.map(
+			(change) =>
+				`<li class="line"><a href="${revisionLink(view, change.revision)}">${html(change.revision)}</a>${stamp(change.at)}</li>`,
+		)
+		.join("");
+	const events = signals.events
+		.slice(-4)
+		.reverse()
+		.map(
+			(e) =>
+				`<li><div class="line"><a href="${logs(e.service)}">${html(e.service)}</a><b class="${e.status >= 400 ? "warn" : ""}">HTTP ${e.status}</b> ${e.durationMs} ms</div>${stamp(e.at)} <small>· #${e.ordinal}</small></li>`,
+		)
+		.join("");
+	const alert = signals.alerts.at(-1);
+	return () =>
+		allowed(scope)
+			? `<div class="line"><h2>Project activity</h2><a href="${home(view.project)}">Full project history</a></div>
+ <div class="overview">
+ <section><h3>Services</h3><p>${view.services.length} recorded · ${view.services.filter((s) => s.affected).length} affected</p><ul>${services || "<li>No service observations.</li>"}</ul>${view.services.length > 8 ? `<a href="${active}">View all services</a>` : ""}</section>
+ <section><h3>Releases</h3><p>${html(revision)} · ${html(view.releaseState)}</p><ol>${releases}</ol></section>
+ <section><h3>Recent requests</h3><p>${signals.total ? `${signals.failures} server errors in ${signals.total} requests` : "No requests recorded."}</p>
+ ${signals.restarted || signals.gaps.length ? '<p class="warn">Incomplete request window.</p>' : ""}
+ ${alert ? `<p class="warn">Alert for ${html(alert.service)} · delivery ${html(alert.status ?? "unknown")}</p>` : ""}
+ <ol>${events}</ol></section>
+ </div>`
+			: undefined;
+}
+
 export async function handleProject(
 	reader: ProjectReader,
 	req: IncomingMessage,
@@ -230,30 +356,11 @@ export async function handleProject(
 			parseProjectCursor(url.searchParams.get("after") ?? "0"),
 		);
 		if (!Number.isSafeInteger(after)) return deny();
-		const session = await reader(req, project);
-		if (!session) return deny();
-		const scope = projectScope(session.scope);
-		if (
-			scope.project !== project ||
-			(resolved && !sameProject(resolved, scope))
-		)
-			return deny();
-		const allowed = projectAccess(session, scope);
-		if (!allowed(scope)) return deny();
-		const now = parseProjectTime(session.now);
-		const history: OperationalFact[] = [];
-		let scanned = 0;
-		for (const fact of session.facts) {
-			if (++scanned > 100000) return deny();
-			if (sameProject(fact, scope)) history.push(fact);
-		}
+		const current = await currentProject(reader, req, project, resolved);
+		if (!current) return deny();
+		const { session, scope, allowed, now, history } = current;
+		let { view } = current;
 		let archivedAt: number | undefined;
-		let view = projectOperations(scope, allowed, history, now);
-		if (
-			new Set(view.revisions.map((r) => r.revision)).size !==
-			view.revisions.length
-		)
-			return deny();
 		if (revision && revision !== view.revision) {
 			const index = view.revisions.findIndex((r) => r.revision === revision);
 			const selected = view.revisions[index];
@@ -262,9 +369,9 @@ export async function handleProject(
 			let observed = parseProjectTime(selected.at);
 			for (const fact of history) {
 				if (
-					fact.seq >= selected.seq &&
-					fact.seq < following.seq &&
-					fact.at > observed
+					compareSequences(sequence(fact.seq), sequence(selected.seq)) >= 0 &&
+					compareSequences(sequence(fact.seq), sequence(following.seq)) < 0 &&
+					compareInstants(instant(fact.at), instant(observed)) > 0
 				)
 					observed = parseProjectTime(fact.at);
 			}

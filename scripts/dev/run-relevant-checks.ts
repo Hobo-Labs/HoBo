@@ -8,6 +8,11 @@ import {
 	commandForPlatform,
 	withoutPackageManager,
 } from "../lib/env.ts";
+import {
+	checkPositiveInteger,
+	inputOrDefault,
+	readEnvironment,
+} from "../lib/input-schemas.mts";
 import { type JsonValue, runtimeKind } from "../lib/inspectable.ts";
 import {
 	type ChangedFileRecord,
@@ -41,9 +46,15 @@ if (externalWorkspaceTests && (staged || all || finalValidation || !baseArg)) {
 	);
 	process.exit(2);
 }
-const parallelLimit = Math.max(
-	1,
-	Number.parseInt(process.env.HOBO_RELEVANT_CHECK_CONCURRENCY ?? "4", 10) || 4,
+const parallelLimit = inputOrDefault(
+	"HOBO_RELEVANT_CHECK_CONCURRENCY",
+	readEnvironment(
+		process.env,
+		"HOBO_RELEVANT_CHECK_CONCURRENCY",
+		checkPositiveInteger,
+		"number",
+	),
+	4,
 );
 
 function invocationFor(

@@ -6,7 +6,7 @@
 			"description": "list dns records empty",
 			"request": {
 				"method": "GET",
-				"path": "/v4/zones/zone-1/dns_records?type=CNAME&name=web.myapp.hobo.example.com"
+				"path": "/client/v4/zones/zone-1/dns_records?type=CNAME&name=web.myapp.hobo.example.com"
 			},
 			"response": {
 				"status": 200,
@@ -17,7 +17,7 @@
 			"description": "create cname dns record",
 			"request": {
 				"method": "POST",
-				"path": "/v4/zones/zone-1/dns_records",
+				"path": "/client/v4/zones/zone-1/dns_records",
 				"body": {
 					"type": "CNAME",
 					"name": "web.myapp.hobo.example.com",
@@ -33,7 +33,7 @@
 			"description": "update cname dns record",
 			"request": {
 				"method": "PUT",
-				"path": "/v4/zones/zone-1/dns_records/rec1",
+				"path": "/client/v4/zones/zone-1/dns_records/rec1",
 				"body": {
 					"type": "CNAME",
 					"name": "web.myapp.hobo.example.com",
@@ -49,7 +49,7 @@
 			"description": "list all zone records",
 			"request": {
 				"method": "GET",
-				"path": "/v4/zones/zone-1/dns_records?per_page=100"
+				"path": "/client/v4/zones/zone-1/dns_records?per_page=100"
 			},
 			"response": {
 				"status": 200,
@@ -71,11 +71,511 @@
 			"description": "delete dns record",
 			"request": {
 				"method": "DELETE",
-				"path": "/v4/zones/zone-1/dns_records/rec1"
+				"path": "/client/v4/zones/zone-1/dns_records/rec1"
 			},
 			"response": {
 				"status": 200,
 				"body": { "success": true }
+			}
+		},
+		{
+			"description": "resolve an active zone by name",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/zones?name=example.test&status=active",
+				"headers": {
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [
+						{
+							"id": "zone-new",
+							"name": "example.test",
+							"status": "active"
+						}
+					],
+					"result_info": {
+						"page": 1,
+						"per_page": 20,
+						"count": 1,
+						"total_count": 1,
+						"total_pages": 1
+					}
+				}
+			}
+		},
+		{
+			"description": "resolve a zone the token cannot see",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/zones?name=unknown.test&status=active",
+				"headers": {
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [],
+					"result_info": {
+						"page": 1,
+						"per_page": 20,
+						"count": 0,
+						"total_count": 0,
+						"total_pages": 0
+					}
+				}
+			}
+		},
+		{
+			"description": "resolve a zone without permission",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/zones?name=forbidden.test&status=active",
+				"headers": {
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				}
+			},
+			"response": {
+				"status": 403,
+				"body": {
+					"success": false,
+					"errors": [
+						{
+							"code": 9109,
+							"message": "Unauthorized to access requested resource"
+						}
+					],
+					"messages": [],
+					"result": null
+				}
+			}
+		},
+		{
+			"description": "resolve a zone name that carries query syntax",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/zones?name=weird%20zone%26status%3Dinactive&status=active",
+				"headers": {
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [],
+					"result_info": {
+						"page": 1,
+						"per_page": 20,
+						"count": 0,
+						"total_count": 0,
+						"total_pages": 0
+					}
+				}
+			}
+		},
+		{
+			"description": "look up an absent A record",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/zones/zone-new/dns_records?type=A&name=app.example.test",
+				"headers": {
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [],
+					"result_info": {
+						"page": 1,
+						"per_page": 100,
+						"count": 0,
+						"total_count": 0,
+						"total_pages": 0
+					}
+				}
+			}
+		},
+		{
+			"description": "create an A record",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/zones/zone-new/dns_records",
+				"headers": {
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"type": "A",
+					"name": "app.example.test",
+					"content": "203.0.113.10",
+					"proxied": false,
+					"comment": "hobo-managed"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "rec-created",
+						"zone_name": "example.test",
+						"name": "app.example.test",
+						"type": "A",
+						"content": "203.0.113.10",
+						"proxied": false,
+						"ttl": 300,
+						"comment": "hobo-managed",
+						"created_on": "2026-01-01T00:00:00.000000Z",
+						"modified_on": "2026-01-01T00:00:00.000000Z"
+					}
+				}
+			}
+		},
+		{
+			"description": "list a zone with no records",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/zones/zone-new/dns_records?per_page=100",
+				"headers": {
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [],
+					"result_info": {
+						"page": 1,
+						"per_page": 100,
+						"count": 0,
+						"total_count": 0,
+						"total_pages": 0
+					}
+				}
+			}
+		},
+		{
+			"description": "look up an existing A record",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/zones/zone-held/dns_records?type=A&name=app.example.test",
+				"headers": {
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [
+						{
+							"id": "rec-existing",
+							"zone_name": "example.test",
+							"name": "app.example.test",
+							"type": "A",
+							"content": "203.0.113.10",
+							"proxied": false,
+							"ttl": 300,
+							"comment": "hobo-managed",
+							"created_on": "2026-01-01T00:00:00.000000Z",
+							"modified_on": "2026-01-01T00:00:00.000000Z"
+						}
+					],
+					"result_info": {
+						"page": 1,
+						"per_page": 100,
+						"count": 1,
+						"total_count": 1,
+						"total_pages": 1
+					}
+				}
+			}
+		},
+		{
+			"description": "overwrite an existing A record",
+			"request": {
+				"method": "PUT",
+				"path": "/client/v4/zones/zone-held/dns_records/rec-existing",
+				"headers": {
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"type": "A",
+					"name": "app.example.test",
+					"content": "203.0.113.10",
+					"proxied": false,
+					"comment": "hobo-managed"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "rec-existing",
+						"zone_name": "example.test",
+						"name": "app.example.test",
+						"type": "A",
+						"content": "203.0.113.10",
+						"proxied": false,
+						"ttl": 300,
+						"comment": "hobo-managed",
+						"created_on": "2026-01-01T00:00:00.000000Z",
+						"modified_on": "2026-01-01T00:00:00.000000Z"
+					}
+				}
+			}
+		},
+		{
+			"description": "delete an existing A record",
+			"request": {
+				"method": "DELETE",
+				"path": "/client/v4/zones/zone-held/dns_records/rec-existing",
+				"headers": {
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "rec-existing"
+					}
+				}
+			}
+		},
+		{
+			"description": "list a zone holding one record",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/zones/zone-held/dns_records?per_page=100",
+				"headers": {
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [
+						{
+							"id": "rec-existing",
+							"zone_name": "example.test",
+							"name": "app.example.test",
+							"type": "A",
+							"content": "203.0.113.10",
+							"proxied": false,
+							"ttl": 300,
+							"comment": "hobo-managed",
+							"created_on": "2026-01-01T00:00:00.000000Z",
+							"modified_on": "2026-01-01T00:00:00.000000Z"
+						}
+					],
+					"result_info": {
+						"page": 1,
+						"per_page": 100,
+						"count": 1,
+						"total_count": 1,
+						"total_pages": 1
+					}
+				}
+			}
+		},
+		{
+			"description": "look up an absent A record in a zone that refuses the create",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/zones/zone-refusing/dns_records?type=A&name=app.example.test",
+				"headers": {
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [],
+					"result_info": {
+						"page": 1,
+						"per_page": 100,
+						"count": 0,
+						"total_count": 0,
+						"total_pages": 0
+					}
+				}
+			}
+		},
+		{
+			"description": "refuse to create an identical record",
+			"request": {
+				"method": "POST",
+				"path": "/client/v4/zones/zone-refusing/dns_records",
+				"headers": {
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"type": "A",
+					"name": "app.example.test",
+					"content": "203.0.113.10",
+					"proxied": false,
+					"comment": "hobo-managed"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"success": false,
+					"errors": [
+						{
+							"code": 81058,
+							"message": "An identical record already exists."
+						}
+					],
+					"messages": [],
+					"result": null
+				}
+			}
+		},
+		{
+			"description": "look up a record the token may not change",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/zones/zone-locked/dns_records?type=A&name=app.example.test",
+				"headers": {
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": [
+						{
+							"id": "rec-locked",
+							"zone_name": "example.test",
+							"name": "app.example.test",
+							"type": "A",
+							"content": "203.0.113.10",
+							"proxied": false,
+							"ttl": 300,
+							"comment": "hobo-managed",
+							"created_on": "2026-01-01T00:00:00.000000Z",
+							"modified_on": "2026-01-01T00:00:00.000000Z"
+						}
+					],
+					"result_info": {
+						"page": 1,
+						"per_page": 100,
+						"count": 1,
+						"total_count": 1,
+						"total_pages": 1
+					}
+				}
+			}
+		},
+		{
+			"description": "refuse an overwrite with invalid content",
+			"request": {
+				"method": "PUT",
+				"path": "/client/v4/zones/zone-locked/dns_records/rec-locked",
+				"headers": {
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"type": "A",
+					"name": "app.example.test",
+					"content": "203.0.113.10",
+					"proxied": false,
+					"comment": "hobo-managed"
+				}
+			},
+			"response": {
+				"status": 400,
+				"body": {
+					"success": false,
+					"errors": [
+						{
+							"code": 9005,
+							"message": "Content for A record is invalid. Must be a valid IPv4 address"
+						}
+					],
+					"messages": [],
+					"result": null
+				}
+			}
+		},
+		{
+			"description": "refuse a delete without permission",
+			"request": {
+				"method": "DELETE",
+				"path": "/client/v4/zones/zone-locked/dns_records/rec-locked",
+				"headers": {
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				}
+			},
+			"response": {
+				"status": 403,
+				"body": {
+					"success": false,
+					"errors": [
+						{
+							"code": 10000,
+							"message": "Authentication error"
+						}
+					],
+					"messages": [],
+					"result": null
+				}
 			}
 		}
 	],

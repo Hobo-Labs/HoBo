@@ -1,8 +1,8 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { must, mustGet } from "@hobo/core/total-access";
+import { repoPath } from "@hobo/repo-root";
 import {
 	createMockProviderFromPact,
 	loadPactDirectory,
@@ -16,13 +16,13 @@ import {
 	normalizeComponentHostKind,
 	serveProjectOnHost,
 } from "../src/index.js";
+import { rawRequest } from "./support/raw-http.js";
 
-const helloBindleDir = fileURLToPath(
-	new URL("../../../examples/hello-bindle", import.meta.url),
-);
+const helloBindleDir = repoPath(import.meta.url, "examples/hello-bindle");
 
-const ociContractsDir = fileURLToPath(
-	new URL("../../../packages/internal/runtime/oci/contracts", import.meta.url),
+const ociContractsDir = repoPath(
+	import.meta.url,
+	"packages/internal/runtime/oci/contracts",
 );
 
 const cleanups: Array<() => Promise<void>> = [];
@@ -108,6 +108,16 @@ describe("host runtime packages setup", () => {
 			GREETING_PREFIX: "howdy",
 			APP_TITLE: "howdy",
 		});
+		expect(
+			await rawRequest(`${serve.primaryUrl}/`, { host: "evil.example" }),
+		).toBe(421);
+		expect(
+			await rawRequest(`${serve.primaryUrl}/`, {
+				host: new URL(serve.primaryUrl).host,
+				method: "POST",
+				body: Buffer.alloc(17 * 1024 * 1024),
+			}),
+		).toBe(413);
 		const html = await (await fetch(`${serve.primaryUrl}/?name=Host`)).text();
 		expect(html).toContain("howdy, Host");
 		expect(serve.isolation?.isolateBoundary).toMatch(/cloud_native/);

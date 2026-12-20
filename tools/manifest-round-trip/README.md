@@ -19,7 +19,7 @@ import { parseRoundTripReport } from "@hobo/manifest-round-trip";
 |---|---|
 | `data-models/round_trip_report.proto` | The wire record of a decomposition report. |
 | `data-models/round_trip_report.cue` | The constraint set — the closed outcome vocabulary, non-emptiness, and a non-empty check list. |
-| `src/index.ts` | `parseRoundTripReport`, the parse boundary, plus the canonical form and its digest. |
+| `src/index.ts` | `parseRoundTripReport`, the parse boundary, which reads only own fields, plus the canonical form, built on null-prototype objects, and its digest. |
 | `contracts/pacts/selection-candidate-codec.pact.json` | The one boundary the decomposition actually cut, verified by replay. |
 | `test/` | Single-owner identity, upstream parity, the cross-manifest round trip, the `ResourceIntent` question, and the boundary's refusals. |
 
@@ -220,6 +220,10 @@ the path rather than that something threw.
 The four manifest packages, and `@hobo/manifest-profiles` as a
 **devDependency** — the selection gates are what the codec has to keep
 agreeing with, and they are only needed in `test/`.
+
+[`@hobo/repo-root`](../repo-root) is a devDependency too: the tests read the
+manifest packages' source and protobuf files through `repoPath`, so they find
+them wherever this package lives.
 
 Registered in `KNOWN_PACKAGE_PATHS` and deliberately not depended on by
 anything. Classifying a verification package as something others may import

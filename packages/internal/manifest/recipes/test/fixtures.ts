@@ -1,4 +1,6 @@
 import { STANDARD_CONNECTIVITY } from "@hobo/cloud-defaults/connectivity";
+import { constantTimeEqual } from "@hobo/core/constant-time";
+import { compareCodeUnits } from "@hobo/core/order";
 /**
  * Deterministic offline fixtures.
  *
@@ -227,7 +229,7 @@ export function catalogDigestOf(
 					.sort(),
 				producesBindingProfiles: [...candidate.producesBindingProfiles].sort(),
 			}))
-			.sort((a, b) => a.definitionId.localeCompare(b.definitionId)),
+			.sort((a, b) => compareCodeUnits(a.definitionId, b.definitionId)),
 	);
 }
 
@@ -307,7 +309,10 @@ export const EVIDENCE: readonly TrustEvidence[] =
 export const VERIFIER: EvidenceVerifier = {
 	id: "hobo.test-trust-root/v1",
 	verify(request) {
-		return request.signature === `signature/${request.productDefinitionId}`
+		return constantTimeEqual(
+			request.signature,
+			`signature/${request.productDefinitionId}`,
+		)
 			? "valid"
 			: "invalid";
 	},

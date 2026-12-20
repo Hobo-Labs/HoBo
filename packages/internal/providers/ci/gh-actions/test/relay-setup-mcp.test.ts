@@ -183,6 +183,18 @@ describe("relay setup mode MCP", () => {
 		).toMatchObject({ status: "setup", state, action });
 	});
 
+	it("accepts an entry listed twice alike and refuses two different entries with one name", () => {
+		const appId = {
+			name: "HOBO_CI_GITHUB_APP_ID",
+			title: "App id",
+			description: "digits",
+		};
+		expect(() => harness({ entries: [appId, { ...appId }] })).not.toThrow();
+		expect(() =>
+			harness({ entries: [appId, { ...appId, description: "letters" }] }),
+		).toThrow(/share the key HOBO_CI_GITHUB_APP_ID/u);
+	});
+
 	it("serves read-only setup across instances without requiring session affinity", async () => {
 		const report = await diagnoseRelaySetup({
 			origin: ORIGIN,
@@ -201,9 +213,14 @@ describe("relay setup mode MCP", () => {
 			action: "verify-prebuilt-binding",
 		});
 	});
-	it.each([1, 2])(
-		"reconnects at most once after %i invalidated sessions",
-		async (losses) => {
+	it.each([
+		["notifications/initialized", 1],
+		["notifications/initialized", 2],
+		["tools/list", 1],
+		["tools/list", 2],
+	] as const)(
+		"reconnects at most once after session loss at %s (%i failures)",
+		async (method, losses) => {
 			const { setup, writes } = harness({ write: undefined });
 			let reads = 0;
 			const report = await diagnoseRelaySetup({
@@ -212,7 +229,7 @@ describe("relay setup mode MCP", () => {
 					const req = new Request(url, init);
 					if (
 						req.method === "POST" &&
-						(await req.clone().text()).includes("tools/list") &&
+						(await req.clone().text()).includes(method) &&
 						++reads <= losses
 					)
 						return new Response(null, { status: 404 });

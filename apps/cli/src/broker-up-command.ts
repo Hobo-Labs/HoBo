@@ -33,7 +33,12 @@ import {
 	type YardRuntime,
 } from "@hobo/commands";
 import { collectStream, manifestHostingPolicy } from "@hobo/control-plane";
-import { type ComponentHostKind, defaultHoboHome } from "./bare-metal-yard.js";
+import {
+	type ComponentHostKind,
+	DEFAULT_BARE_METAL_YARD_NAME,
+	defaultHoboHome,
+	loadBareMetalYardConfig,
+} from "./bare-metal-yard.js";
 import {
 	type BrokerDiscoveryClient,
 	type BrokerDiscoveryDocument,
@@ -47,12 +52,16 @@ import {
 	type RemoteBrokerClient,
 	RemoteBrokerClientError,
 } from "./broker-remote-client.js";
-import { resolveEmbeddedBindlePlacement } from "./broker-runtime.js";
+import {
+	resolveBindlePlacement,
+	resolveEmbeddedBindlePlacement,
+} from "./broker-runtime.js";
 import { resolveBrokerTarget, wantsAnonymousMode } from "./broker-target.js";
 import {
 	type CredentialPresenter,
 	createCredentialPresenter,
 } from "./credential-presenter.js";
+import { embeddedExecutionYard } from "./embedded-execution-yard.js";
 import { getRuntimeHost } from "./host-registry.js";
 import { isJsonString, type JsonObject } from "./json.js";
 import { resolveLocalContainerSecrets } from "./local-containers.js";
@@ -63,6 +72,13 @@ import {
 	materializeLocalDeploymentSnapshot,
 } from "./local-deployment-fingerprint.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
+import {
+	inspectStaticSite,
+	outputSelectionRefusal,
+	type StaticSite,
+	UnsafeStaticSite,
+} from "./static-site.js";
+import { staticSiteBindle, staticSiteName } from "./static-site-bindle.js";
 import { importTypeScriptModule } from "./typescript-module-import.js";
 import { serveProjectOnLocalYard } from "./wasm-host.js";
 
@@ -151,6 +167,8 @@ export function createBrokerAwareUpCommand(
 					: defaultHoboHome(env);
 
 			try {
+				const selection = outputSelectionRefusal(context.cwd, projectDir);
+				if (selection) return selection;
 				const target = resolveBrokerTarget({
 					flags: {
 						broker: flags.broker,
@@ -161,18 +179,40 @@ export function createBrokerAwareUpCommand(
 					env,
 					hoboHome,
 				});
+				const site = await inspectStaticSite(projectDir);
+				if (
+					site &&
+					(target.kind !== "local" ||
+						(loadBareMetalYardConfig(hoboHome)?.componentHost ?? "local") !==
+							"local")
+				)
+					return {
+						ok: false,
+						status: "refused",
+						code: "HOBO_STATIC_SITE_LOCAL_ONLY",
+						message:
+							"A prebuilt folder requires a local Yard with the local component host.",
+						remediation: [
+							"Use a local broker and Yard, or deliver a pinned package through a registered Yard with `hobo deploy`.",
+						],
+					};
 				let localInputsHash: `sha256:${string}` | undefined;
 				if (target.kind === "local") {
 					try {
 						localInputsHash = await fingerprintLocalDeployment(
 							projectDir,
 							hoboHome,
+							site,
 						);
 					} catch {}
 				}
-				const boundary = await externalBoundaryRefusal(projectDir, "up");
+				const boundary = site
+					? undefined
+					: await externalBoundaryRefusal(projectDir, "up");
 				if (boundary !== undefined) return boundary;
-				const financialManifest = await loadProjectManifest(projectDir);
+				const financialManifest = site
+					? null
+					: await loadProjectManifest(projectDir);
 				const recorded =
 					deps.runtime &&
 					hasHostingCustody(
@@ -205,7 +245,7 @@ export function createBrokerAwareUpCommand(
 					if (!localInputsHash) return false;
 					try {
 						return (
-							(await fingerprintLocalDeployment(projectDir, hoboHome)) ===
+							(await fingerprintLocalDeployment(projectDir, hoboHome, site)) ===
 							localInputsHash
 						);
 					} catch {
@@ -214,10 +254,9 @@ export function createBrokerAwareUpCommand(
 				};
 				const checkFallbackInputs = async () => {
 					if (!(await localInputsCurrent())) return refuseChangedInputs();
-					const currentBoundary = await externalBoundaryRefusal(
-						projectDir,
-						"up",
-					);
+					const currentBoundary = site
+						? undefined
+						: await externalBoundaryRefusal(projectDir, "up");
 					if (currentBoundary !== undefined) return currentBoundary;
 					if (!(await localInputsCurrent())) return refuseChangedInputs();
 					if (budgetRequiredNow()) return refuseBudgetFallback();
@@ -252,7 +291,7 @@ export function createBrokerAwareUpCommand(
 							remediation: ["Run `hobo plan` against the local Yard instead."],
 							data: { command: "up", whatIf: true },
 						};
-					if (yardUp) {
+					if (yardUp && !site) {
 						const planned = await yardUp.run(input);
 						if (planned.code !== "HOBO_CLI_STUB") return planned;
 					}
@@ -260,7 +299,9 @@ export function createBrokerAwareUpCommand(
 					const inputFailure = await checkFallbackInputs();
 					if (inputFailure) return inputFailure;
 					if (flags.mode) return unsupportedMode();
-					const definition = await loadBindleDefinition(projectDir);
+					const definition = site
+						? { name: staticSiteName(projectDir) }
+						: await loadBindleDefinition(projectDir);
 					if (!(await localInputsCurrent())) return refuseChangedInputs();
 					if (budgetRequiredNow()) return refuseBudgetFallback();
 					return definition === null
@@ -275,20 +316,26 @@ export function createBrokerAwareUpCommand(
 								ok: true,
 								status: "ok",
 								code: "HOBO_OK",
-								message: `hobo up --what-if would place bindle ${definition.name} on the local Yard`,
+								message: site
+									? `Would serve ${site.summary.files} files (${site.summary.bytes} bytes) on the local Yard at a loopback URL. Run hobo up with the same --cwd to start.`
+									: `hobo up --what-if would place bindle ${definition.name} on the local Yard`,
 								data: {
 									command: "up",
 									whatIf: true,
 									mode: "local",
 									projectDir,
 									bindle: definition.name,
+									...(site && {
+										staticSite: site.summary,
+										contentFingerprint: localInputsHash,
+									}),
 								},
 							};
 				}
 
 				if (target.kind === "local") {
 					// Event-sourced Yard lane when runtime is wired (claim/inspect).
-					if (yardUp) {
+					if (yardUp && !site) {
 						const yardResult = await yardUp.run(input);
 						// Only fall through when the Yard path is a pure stub (no manifest).
 						if (yardResult.code !== "HOBO_CLI_STUB") {
@@ -307,7 +354,9 @@ export function createBrokerAwareUpCommand(
 					if (inputFailure) return inputFailure;
 					if (flags.mode) return unsupportedMode();
 
-					const definition = await loadBindleDefinition(projectDir);
+					const definition = site
+						? { name: staticSiteName(projectDir) }
+						: await loadBindleDefinition(projectDir);
 					if (!(await localInputsCurrent())) return refuseChangedInputs();
 					if (budgetRequiredNow()) return refuseBudgetFallback();
 					if (definition === null) {
@@ -328,6 +377,7 @@ export function createBrokerAwareUpCommand(
 					return await runLocalUp({
 						projectDir,
 						workloadDigest: localInputsHash,
+						...(site && { site }),
 						inputsCurrent: localInputsCurrent,
 						hoboHome,
 						emitProgress,
@@ -478,11 +528,16 @@ export function createBrokerAwareUpCommand(
 						placed.deploymentId,
 					);
 
-					const claimHint = `hobo claim <account> --broker ${target.uri} --token ${session.claimToken}`;
+					const claimHint = `hobo claim <account> --broker ${target.uri} --token-file -`;
 					emitProgress(
 						`hobo up: temporary deployment ${placed.primaryUrl} — claim before ${session.expiresAt}`,
 					);
-					emitProgress(`hobo up: claim with: ${claimHint}`);
+					emitProgress(
+						`hobo up: claim token (shown once; save it to a file only you can read): ${session.claimToken}`,
+					);
+					emitProgress(
+						`hobo up: claim with: ${claimHint} and paste the claim token on standard input`,
+					);
 
 					return {
 						ok: true,
@@ -585,6 +640,7 @@ export function createBrokerAwareUpCommand(
 					},
 				};
 			} catch (error) {
+				if (error instanceof UnsafeStaticSite) return error.refusal();
 				if (error instanceof CliError) throw error;
 				if (error instanceof RemoteBrokerClientError) {
 					return {
@@ -658,6 +714,7 @@ async function runLocalUp(input: {
 	readonly projectDir: string;
 	readonly hoboHome: string;
 	readonly persistent?: boolean;
+	readonly site?: StaticSite;
 	readonly start: typeof startLocalDeployment;
 	readonly ownerEntries?: ((cwd: string) => OwnerStoreEntries) | undefined;
 	readonly allocatePort: () => Promise<number>;
@@ -682,22 +739,37 @@ async function runLocalUp(input: {
 	} catch {
 		return refuseChangedInputs("copy");
 	}
-	const executionBoundary = await externalBoundaryRefusal(
-		executionProjectDir,
-		"up",
-		{ importModule: importApprovedBindleModule },
-	);
+	const executionBoundary = input.site
+		? undefined
+		: await externalBoundaryRefusal(executionProjectDir, "up", {
+				importModule: importApprovedBindleModule,
+			});
 	if (executionBoundary !== undefined) return executionBoundary;
-	const executionManifest = await loadProjectManifest(executionProjectDir);
+	const executionManifest = input.site
+		? null
+		: await loadProjectManifest(executionProjectDir);
 	if (executionManifest && manifestHostingPolicy(executionManifest).required)
 		return refuseBudgetFallback();
-	const definition = await loadApprovedBindleDefinition(executionProjectDir);
+	const siteBindle = input.site
+		? await staticSiteBindle(
+				projectDir,
+				executionProjectDir,
+				hoboHome,
+				input.workloadDigest,
+			)
+		: undefined;
+	const definition = siteBindle
+		? siteBindle.definition
+		: await loadApprovedBindleDefinition(executionProjectDir);
 	if (definition === null) return refuseChangedInputs("load-approved-bindle");
 	const executionInputsCurrent = async () => {
 		try {
 			return (
-				(await fingerprintLocalDeployment(executionProjectDir, hoboHome)) ===
-				input.workloadDigest
+				(await fingerprintLocalDeployment(
+					executionProjectDir,
+					hoboHome,
+					input.site,
+				)) === input.workloadDigest
 			);
 		} catch {
 			return false;
@@ -706,13 +778,26 @@ async function runLocalUp(input: {
 	if (!(await executionInputsCurrent()))
 		return refuseChangedInputs("approved-copy-before-placement");
 
-	const placement = await resolveEmbeddedBindlePlacement({
+	const placementRequest = {
 		projectDir,
 		definition,
 		hoboHome,
 		workloadDigest: input.workloadDigest,
 		emitProgress,
-	});
+	};
+	const placement = input.site
+		? await resolveBindlePlacement({
+				...placementRequest,
+				yard: embeddedExecutionYard(
+					loadBareMetalYardConfig(hoboHome)?.name ??
+						DEFAULT_BARE_METAL_YARD_NAME,
+					"local",
+					projectDir,
+					hoboHome,
+				),
+				selectionMode: "exact",
+			})
+		: await resolveEmbeddedBindlePlacement(placementRequest);
 	if (placement.outcome === "rejected") {
 		return {
 			ok: false,
@@ -732,6 +817,8 @@ async function runLocalUp(input: {
 		};
 	}
 
+	if (input.site && placement.componentHost !== "local")
+		return refuseChangedInputs("static-site-host");
 	if (placement.workloadDigest !== input.workloadDigest)
 		return refuseChangedInputs("placement-digest");
 	if (!(await executionInputsCurrent()))
@@ -787,6 +874,7 @@ async function runLocalUp(input: {
 			projectDir,
 			hoboHome,
 			expectedContentFingerprint: input.workloadDigest,
+			...(input.site && { staticSite: true }),
 			...(localContainers && {
 				localContainerDigest: localContainers.digest,
 				localContainerSecrets: localContainers.secrets,
@@ -803,7 +891,9 @@ async function runLocalUp(input: {
 			ok: true,
 			status: "deployed",
 			code: "HOBO_OK",
-			message: `hobo up: ${reused ? "reusing" : "running"} ${definition.name} at ${receipt.primaryUrl}`,
+			message: input.site
+				? `${reused ? "Reusing" : "Serving"} ${input.site.summary.files} files at ${receipt.primaryUrl} on local Yard ${placement.yardName} (HTTP ${receipt.probeStatus}). From the same folder run hobo up to refresh or hobo down to stop.`
+				: `hobo up: ${reused ? "reusing" : "running"} ${definition.name} at ${receipt.primaryUrl}`,
 			data: {
 				command: "up",
 				projectDir,
@@ -820,6 +910,11 @@ async function runLocalUp(input: {
 				reused,
 				...(receipt.expiresAt ? { expiresAt: receipt.expiresAt } : undefined),
 				probe: { status: receipt.probeStatus },
+				...(input.site && {
+					staticSite: input.site.summary,
+					contentFingerprint: receipt.contentFingerprint,
+					yardName: placement.yardName,
+				}),
 			},
 		};
 	}
@@ -838,7 +933,12 @@ async function runLocalUp(input: {
 	const exposedEndpoints = serve.exposedEndpoints;
 	const serviceDiscovery = serve.serviceDiscovery;
 	const probe = serve.probe;
-	await serve.close();
+	try {
+		if (siteBindle && !(await siteBindle.check(primaryUrl)))
+			throw new Error("Static site did not serve the approved index.html.");
+	} finally {
+		await serve.close();
+	}
 
 	return {
 		ok: true,
@@ -856,6 +956,10 @@ async function runLocalUp(input: {
 			providerId: placement.providerId,
 			componentHost: placement.componentHost,
 			placements: placement.resolution.receipt?.placements ?? [],
+			...(input.site && {
+				staticSite: input.site.summary,
+				contentFingerprint: input.workloadDigest,
+			}),
 			primaryUrl,
 			exposedEndpoints,
 			serviceDiscovery,

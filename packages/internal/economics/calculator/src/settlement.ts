@@ -25,8 +25,22 @@ export function prorate(
 	acquisition: Decimal,
 	face: Decimal,
 ) {
-	const ratio = divideDecimal(acquisition, face);
-	return ratio && multiplyDecimal(consumed, ratio);
+	return divideDecimal(multiplyDecimal(consumed, acquisition), face);
+}
+
+export function prorateSlice(
+	consumedBefore: Decimal,
+	consumed: Decimal,
+	acquisition: Decimal,
+	face: Decimal,
+) {
+	const through = prorate(
+		addDecimal(consumedBefore, consumed),
+		acquisition,
+		face,
+	);
+	const before = prorate(consumedBefore, acquisition, face);
+	return through && before && subtractDecimal(through, before);
 }
 
 export function settle(
@@ -43,21 +57,21 @@ export function settle(
 		dueNow: difference(line.dueNow, consumed, true),
 	};
 }
-const EXPLICIT_CONVERSIONS = new Map([
-	["GB->byte", "1000000000"],
-	["GiB->byte", "1073741824"],
-	["MB->byte", "1000000"],
-	["MiB->byte", "1048576"],
-	["GB->GiB", "0.931322574615478515625"],
-	["GiB->GB", "1.073741824"],
-	["minute->second", "60"],
-	["hour->second", "3600"],
-	["hour->minute", "60"],
-	["MTok->token", "1000000"],
-	["token->MTok", "0.000001"],
-	["kTok->token", "1000"],
-	["token->kTok", "0.001"],
-]);
+const EXPLICIT_CONVERSIONS = [
+	["GB", "byte", "1000000000"],
+	["GiB", "byte", "1073741824"],
+	["MB", "byte", "1000000"],
+	["MiB", "byte", "1048576"],
+	["GB", "GiB", "0.931322574615478515625"],
+	["GiB", "GB", "1.073741824"],
+	["minute", "second", "60"],
+	["hour", "second", "3600"],
+	["hour", "minute", "60"],
+	["MTok", "token", "1000000"],
+	["token", "MTok", "0.000001"],
+	["kTok", "token", "1000"],
+	["token", "kTok", "0.001"],
+] as const;
 export function convertUnits(value: string, source: string, target: string) {
 	const quantity = parseDecimal(value);
 	if (
@@ -70,7 +84,9 @@ export function convertUnits(value: string, source: string, target: string) {
 		return undefined;
 	if (source === target) return formatDecimal(quantity);
 	const factor = parseDecimal(
-		EXPLICIT_CONVERSIONS.get(`${source}->${target}`) ?? "",
+		EXPLICIT_CONVERSIONS.find(
+			([from, to]) => from === source && to === target,
+		)?.[2] ?? "",
 	);
 	return factor && formatDecimal(multiplyDecimal(quantity, factor));
 }

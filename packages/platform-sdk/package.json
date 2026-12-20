@@ -50,6 +50,10 @@
 			"types": "./dist/providers/prebuilt/index.d.ts",
 			"default": "./dist/providers/prebuilt/index.js"
 		},
+		"./providers/prebuilt/application": {
+			"types": "./dist/providers/prebuilt/application/index.d.ts",
+			"default": "./dist/providers/prebuilt/application/index.js"
+		},
 		"./providers/aws/cryptography-mapper": {
 			"types": "./dist/providers/aws/cryptography-mapper/index.d.ts",
 			"default": "./dist/providers/aws/cryptography-mapper/index.js"
@@ -239,16 +243,25 @@
 		"test": "vitest run --config ../../vitest.config.ts test/"
 	},
 	"dependencies": {
+		"@hobo/bindles": "workspace:*",
+		"@hobo/cd-core": "workspace:*",
 		"@hobo/cloud-aws": "workspace:*",
 		"@hobo/cloud-azure": "workspace:*",
 		"@hobo/cloud-cloudflare": "workspace:*",
 		"@hobo/cloud-gcp": "workspace:*",
 		"@hobo/cloud-kubernetes": "workspace:*",
 		"@hobo/cloud-local": "workspace:*",
+		"@hobo/control-plane": "workspace:*",
+		"@hobo/core": "workspace:*",
+		"@hobo/data-eventstore-sqlite": "workspace:*",
 		"@hobo/data-node-sqlite": "workspace:*",
+		"@hobo/data-sqlite": "workspace:*",
 		"@hobo/iac-alchemy": "workspace:*",
 		"@hobo/iac-alchemy-rivet": "workspace:*",
 		"@hobo/iac-pulumi": "workspace:*",
+		"@hobo/management": "workspace:*",
+		"@hobo/manifest-bindings": "workspace:*",
+		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",
 		"@hobo/runtime-oci": "workspace:*",
 		"@hobo/runtime-rivet": "workspace:*",
@@ -256,13 +269,16 @@
 		"@hobo/sdk": "workspace:*",
 		"@hobo/stations": "workspace:*",
 		"@hobo/testing-conformance": "workspace:*",
+		"@hobo/trails": "workspace:*",
 		"@hobo/yard-aws": "workspace:*",
 		"@hobo/yard-cloudflare": "workspace:*",
 		"@hobo/yard-vercel": "workspace:*",
 		"@hobo/yards": "workspace:*",
+		"effect": "4.2.1",
 		"zod": "^4.1.13"
 	},
 	"devDependencies": {
+		"alchemy": "2.0.0-beta.88",
 		"@types/node": "^22.15.29",
 		"vitest": "^5.1.2"
 	}

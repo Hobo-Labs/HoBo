@@ -69,7 +69,11 @@ export function createHttpIndexDriver(
 		async discover(input, ctx) {
 			const { subscription } = input;
 			const endpoint = policy
-				? approvedEndpoint(subscription.locator, approvedPaths)
+				? approvedEndpoint(
+						subscription.locator,
+						approvedPaths,
+						policy.privateOrigins,
+					)
 				: undefined;
 			if (!safeHttpsUrl(subscription.locator) || (policy && !endpoint))
 				return upstreamInvalid(
@@ -134,7 +138,7 @@ export function createHttpIndexDriver(
 				const size = field(entry, "size");
 				if (
 					policy &&
-					(!approvedEndpoint(url, approvedPaths) ||
+					(!approvedEndpoint(url, approvedPaths, policy.privateOrigins) ||
 						!isNumeric(size) ||
 						!Number.isSafeInteger(size) ||
 						size < 0 ||

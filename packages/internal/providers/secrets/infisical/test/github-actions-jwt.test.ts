@@ -3,7 +3,12 @@ import type { AddressInfo } from "node:net";
 import type { JsonValue } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it } from "vitest";
 import { githubActionsJwtSource, jwtOidcClaimHints } from "../src/index.js";
-import { fakeJwt } from "./support/fake-infisical.js";
+
+function unsignedJwt(subject: string): string {
+	const part = (value: JsonValue) =>
+		Buffer.from(JSON.stringify(value)).toString("base64url");
+	return `${part({ alg: "RS256", typ: "JWT" })}.${part({ sub: subject })}.fixture-signature`;
+}
 
 const closers: (() => void)[] = [];
 afterEach(() => {
@@ -30,7 +35,7 @@ async function tokenService(answer: (url: string, auth: string) => JsonValue) {
 
 describe("githubActionsJwtSource", () => {
 	it("requests the job's token with the runner's bearer and audience", async () => {
-		const jwt = fakeJwt("repo:Hobo-Labs/HoBo:ref:refs/heads/main");
+		const jwt = unsignedJwt("repo:Hobo-Labs/HoBo:ref:refs/heads/main");
 		const service = await tokenService(() => ({ value: jwt }));
 		const source = githubActionsJwtSource({
 			env: {
@@ -66,7 +71,7 @@ describe("githubActionsJwtSource", () => {
 
 describe("jwtOidcClaimHints", () => {
 	it("returns sub and aud without echoing the JWT", () => {
-		const jwt = fakeJwt("repo:Hobo-Labs/HoBo:ref:refs/heads/main");
+		const jwt = unsignedJwt("repo:Hobo-Labs/HoBo:ref:refs/heads/main");
 		expect(jwtOidcClaimHints(jwt)).toEqual({
 			sub: "repo:Hobo-Labs/HoBo:ref:refs/heads/main",
 		});

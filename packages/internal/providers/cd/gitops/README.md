@@ -7,7 +7,7 @@ or a **Flux `Kustomization`**, commits it through a Git host's HTTP API
 only from the engine's own status API.
 
 Vendor vocabulary lives here, outside the neutral `@hobo/cd-core` core (I11). The
-Broker names a publisher target. A `PublisherRegistry` resolves that name to the configured publisher.
+Broker names a publisher target. A `PublisherRegistry` resolves that name to the configured publisher. `createPublisherRegistry` throws `gitops-publisher-duplicate` when two different publishers share one name; the same publisher listed twice is registered once.
 
 ## Layout written to Git
 
@@ -22,9 +22,15 @@ Broker names a publisher target. A `PublisherRegistry` resolves that name to the
 - Bytes are stable: sorted keys, two-space indent, trailing newline, names
   derived from the Camp id only (DNS-1123, hashed when unsafe). Golden files:
   `test/golden/*.golden`.
+- Keys from the resolved set are copied as data into null-prototype objects, so
+  names such as `__proto__` and `constructor` keep their values in the output.
 - Operators bootstrap **one** root app (Argo CD app-of-apps) or root Flux
   `Kustomization` over `<path_prefix>`; HoBo never calls the engine's write
   API (pull, not push).
+- `yaml-scalar` updates write a key or string value as a plain scalar only when
+  it is a simple name; anything else (a colon, `#`, a reserved word, any
+  non-ASCII) is written by `quoteYamlString` from `@hobo/core/source-literals`
+  as a double-quoted scalar, so a key path cannot add structure to the file.
 
 ## Architecture
 
@@ -93,6 +99,31 @@ with Node loading the installed Alchemy modules directly.
   `HoboCdGitopsPublisher`): GitHub, GitLab, Gitea/Forgejo, Bitbucket first
   publish; Argo CD and Flux converged / converging / blocked / missing.
   These are hand-authored consumer pacts, not provider-verified traffic.
+- Pull flow (`test/pull-flow.test.ts`, consumer `HoboCdGitopsPullFlow`):
+  the end-to-end Kargo + Argo CD flows (direct PR lifecycle, CdRelease
+  promotion, closed PR with degraded rollback) are served from
+  `contracts/pacts/cd_gitops_pull_flow_github.pact.json` and
+  `cd_gitops_pull_flow_argocd.pact.json` through `pactBackedTransport`.
+  `test/support/pull-flow-world.ts` names the recorded interaction that
+  answers each read in each `PactLifecycle` state. A move made outside the
+  publisher, such as a human merging or closing the PR or Argo CD reporting
+  `Degraded`, enters a new phase with a fresh pact world. After each test,
+  every world must report no unmatched calls and no fidelity violations.
+  Each recorded `POST /api/v1/applications/{name}/sync` answers with the
+  `v1alpha1Application` that Argo CD's `ApplicationService_Sync` returns:
+  the application's metadata, the requested sync operation and its
+  status before the sync. `triggerArgoSync` reads only the HTTP status;
+  convergence comes from the next observation.
+- Git host and Argo CD selector clients (`test/pull-flow.test.ts`, consumer
+  `HoboCdGitopsPullFlow`): branch creation, pull request open, merge and
+  observation on each host, and Argo CD label-selector observation with sync,
+  are served through `pactBackedTransport` from the hand-authored pacts
+  `cd_gitops_pr_github.pact.json`, `cd_gitops_pr_gitlab.pact.json`,
+  `cd_gitops_pr_gitea.pact.json`, `cd_gitops_pr_bitbucket.pact.json` and
+  `cd_gitops_argocd_selector.pact.json`. Each pact's `metadata.provenance`
+  cites the provider documentation it was written from. No provider has
+  verified these pacts. A call that carries a token the pact does not record
+  is reported as a header-mismatch fidelity violation.
 
 ## Runbook
 
@@ -113,7 +144,14 @@ with Node loading the installed Alchemy modules directly.
 
 In addition to the `PublisherPort`, `@hobo/cd-gitops` implements `@hobo/iac-alchemy/domain/cd`'s `CdDeliveryFlow` external system for EffectTS + Alchemy Domain + Rivet workflows:
 
-- **Direct pull (`gitops-pull`)**: commits rendered documents and/or typed manifest updates (`applyJsonPathUpdate`, `applyYamlScalarUpdate`, `applyKustomizeImageUpdate`) to the stage branch and observes convergence via Argo CD (`observeEngine`, `observeArgoApplicationsBySelector`, optional `triggerArgoSync`) or Flux (`observeEngine`).
+- **Direct pull (`gitops-pull`)**: commits rendered documents and/or typed manifest updates (`applyJsonPathUpdate`, `applyYamlScalarUpdate`, `applyKustomizeImageUpdate`) to the stage branch and observes convergence via Argo CD (`observeEngine`, `observeArgoApplicationsBySelector`, optional `triggerArgoSync`) or Flux (`observeEngine`). `applyJsonPathUpdate` copies each JSON object with `Object.fromEntries`, dropping only the forbidden keyPath segments.
 - **PR-based pull (`gitops-pr-pull`)**: creates a deterministic promotion branch (`createBranch`), commits rendered documents/manifest updates, opens a Pull Request / Merge Request (`openPullRequest`) across GitHub, GitLab, Gitea/Forgejo, or Bitbucket Cloud, observes PR state (`getPullRequest` → `Open` / `Merged` / `Closed`), and observes Argo CD or Flux convergence on the merge commit SHA.
 - **Rollback**: restores the previous revision's files via a direct commit (`gitops-pull`) or rollback PR (`gitops-pr-pull`) when convergence reports `Degraded` or verification fails.
 - **Pluggable routing**: register `createArgoCdPullFlowAdapter` and `createFluxPullFlowAdapter` alongside other flow targets (such as HoBo Agent or Octopus Deploy) in `@hobo/iac-alchemy/host/cd`'s `createCdDeliveryFlowRouterLayer`.
+
+## Testing
+
+`pnpm --filter @hobo/cd-gitops test` runs the suite. The Vitest config finds
+the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
+through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
+package sits in the workspace.

@@ -39,7 +39,7 @@ from `@hobo/stations` against this simple adapter and the built-in profiles.
 |---------|----------------------|----------------|
 | Simple | `inprocess.weighted` | Offline baseline; deterministic static weighted selection |
 | Cloudflare | `lb.lifecycle`, `lb.weighted`, `lb.health`* | Create pools+LB when unmapped; update when mapped; revoke deletes LB |
-| Funnel | `overlay.funnel`, `overlay.funnel.multi` | Multi-backend weighted selection + public Funnel tip (require multi-public opt-in) |
+| Funnel | `overlay.funnel`, `overlay.funnel.multi` | Multi-backend weighted selection + public Funnel tip (require multi-public opt-in); revoke reports `ok: true` only when no Funnel publish ran or the overlay refused it, and `ok: false` once a publish was enabled, unconfirmed or failed midway, since the overlay exposes no Funnel revoke |
 | Vercel | `edge.canary`, `edge.path`, `edge.header` | Rolling Releases + project routes (stage/promote); injectible `fetch`; Pact |
 | Lakebed | `inprocess.weighted`, `driver.route-bind` | Dual layer: in-process multi-backend + optional `lakebed:traffic-route` driver |
 
@@ -258,6 +258,33 @@ shapes and failure handling are in
 
 In the published SDK, the Cloudflare and Vercel ports bundled under `dist/ports/` import their JSON helpers from `@hobo/core/json`; only Lakebed still ships a local `json.js`.
 
+### Hand-authored provider pacts
+
+These pacts are hand-authored from each provider's published API reference.
+No provider has verified these pacts, and none of them is captured traffic.
+
+| Pact | Written from | Replayed by |
+|------|--------------|-------------|
+| `contracts/pacts/cloudflare-dns-api.pact.json` | [DNS records](https://developers.cloudflare.com/api/resources/dns/subresources/records/), [zones](https://developers.cloudflare.com/api/resources/zones/methods/list/), [response envelope](https://developers.cloudflare.com/fundamentals/api/how-to/make-api-calls/) | `test/cloudflare-dns-provider.test.ts`, `test/pure/dns-unreadable-response.test.ts` |
+| `contracts/pacts/route53-dns-api.pact.json` | [ListResourceRecordSets](https://docs.aws.amazon.com/Route53/latest/APIReference/API_ListResourceRecordSets.html) | `test/pure/route53-provider.test.ts`, `test/pure/dns-unreadable-response.test.ts` |
+| `contracts/pacts/opa-policy-api.pact.json` | [OPA Data API](https://www.openpolicyagent.org/docs/latest/rest-api/#data-api) | `test/opa-policy-engine.test.ts` |
+| `contracts/pacts/traffic-routing-cloudflare.pact.json` | [load balancers](https://developers.cloudflare.com/api/resources/load_balancers/), [pools](https://developers.cloudflare.com/api/resources/load_balancers/subresources/pools/), [pool health](https://developers.cloudflare.com/api/resources/load_balancers/subresources/pools/subresources/health/methods/get/) | `test/pure/traffic-routing.test.ts` |
+| `contracts/pacts/traffic-routing-vercel.pact.json` | [rolling releases](https://vercel.com/docs/rest-api/reference/endpoints/rolling-release), [project routes](https://vercel.com/docs/rest-api) | `test/pure/vercel-traffic-routing.test.ts`, `test/pure/traffic-routing-platforms.test.ts`, `test/pure/vercel-unmet-capabilities.test.ts` |
+
+Each test replays its pact through `pactBackedTransport` (`test/support/pact-world.ts`)
+and fails if a request matched no interaction or broke its recorded path,
+headers or body. Outages, rate limits and truncated or malformed bodies come
+from `chaosTransport` faults over the pact. Records in different states are
+recorded under different ids (Cloudflare zones `zone-new`, `zone-held`,
+`zone-refusing`, `zone-locked`; load balancers `lb-weighted`, `lb-drifted`;
+OPA rules under `/v1/data/hobo/authz/<rule>`). Bodies the providers do not
+document stay served by an inline double: a Cloudflare record list whose
+`result` is not an array or is missing, a record without a TTL, a failure
+without an `errors` array, and a `200` load-balancer reply with
+`success: false` that still carries an id. The pool-create pact leaves the
+origin `weight` unrecorded: Cloudflare documents it between 0 and 1, and the
+driver sends the plan's percentage.
+
 ## How to test
 
 ```bash
@@ -265,6 +292,24 @@ pnpm --filter @hobo/core test
 pnpm --filter @hobo/fleet-connectivity test
 pnpm --filter @hobo/cli test   # local yard parity still offline
 ```
+
+The overlay minter tests (`test/minters/minters.test.ts`), the NetBird join
+case of `test/overlay-join-credential.test.ts` and the Stripe provider tests
+(`test/pure/billing-provider.test.ts`) answer from the same pacts the consumer
+contracts use (`test/minters/pacts/tailscale-auth-keys.pact.json`,
+`test/minters/pacts/netbird-setup-keys.pact.json`,
+`contracts/pacts/netbird-management-api.pact.json`,
+`contracts/pacts/stripe-billing-api.pact.json`) through `pactBackedTransport`
+and `fetchFromTransport` from `@hobo/testing-core`. Transport failures inject
+`chaosTransport` faults over that pact world rather than scripting replies.
+After every test, no request may fall outside the pact
+(`countUnmatched() === 0`), every request must honour its recorded path,
+headers and body (`fidelityViolations()` empty) and every scheduled fault
+must have fired. The Stripe tests decode the form-encoded body into the field
+map the pact records before matching. Replies the contracts rule out are
+substituted after the pact world has checked the request: a Tailscale `200`
+without a key, a NetBird `200` setup key without a key, NetBird `401` and `422`
+refusals, and a Stripe `500` whose body is longer than the provider quotes.
 
 | Scenario | Expectation |
 |----------|-------------|
@@ -274,6 +319,32 @@ pnpm --filter @hobo/cli test   # local yard parity still offline
 | DNS `managedBy: none` | Suggest only, no zone write |
 | DNS `managedBy: hobo` + gateway | CNAME upsert + usage event |
 | Cross-tenant policy | Deny + `policy.evaluate` usage event |
+| Secretless lease from another tenant | `mediate` with a different `LeaseHolder` is refused; the lease owner is mediated |
+
+The Route53 provider tests (`test/pure/route53-provider.test.ts`) run against
+`contracts/pacts/route53-dns-api.pact.json`, the same pact the consumer
+contract replays, through `@hobo/testing-core` `pactBackedTransport`. Every
+response the provider reads is a recorded interaction; network errors and
+truncated bodies come from `chaosTransport` faults over that pact. Each test
+fails if a request matched no interaction or broke the recorded contract.
+The pact also records a truncated listing for hosted zone `ZPAGED`: its first
+page answers `IsTruncated` with `NextRecordName` and `NextRecordType`, and the
+provider tests read the second page by that cursor and report the records of
+both pages. Hosted zone `ZTXT` lists TXT record sets as Route53 returns them,
+as quoted character-strings: one string, a 255-character string followed by a
+second one, and one with escaped quotes and a backslash. The provider reports
+each as its unquoted content. These interactions are hand-authored.
+
+The Tailscale and NetBird API client tests (`test/pure/tailscale-api.test.ts`,
+`test/pure/netbird-api.test.ts`) replay
+`contracts/pacts/tailscale-control-api.pact.json` and
+`contracts/pacts/netbird-management-api.pact.json` through
+`pactBackedTransport`, and each test fails if a request matched no interaction
+or broke its recorded path or body. Tailnets in different states are recorded
+as separate tailnets (`fresh`, `shared`, `legacy`, `clamped`). Refusals,
+malformed bodies and older response shapes the contracts do not hold are
+substituted only after the pact world has checked the request; NetBird `500`s
+and unreadable group bodies come from `chaosTransport` faults.
 
 ## Next-step surfaces (landed)
 
@@ -308,6 +379,7 @@ const isolation = createTenantIsolationRegistry({
 });
 isolation.registerTenant(tenantFromSlug("acme", "hard-control-plane"));
 
+// cloudflareApiToken is resolved from owner://CF_API_TOKEN through the owner store session.
 // OPA policy + billing sink
 const billing = createBillingAggregator();
 const policy = createOpaPolicyEngine({ opaUrl: process.env.HOBO_OPA_URL });
@@ -315,8 +387,8 @@ const overlay = createTailscaleOverlay({ policy });
 const dns = createPublicDnsManager({
   config: { managedBy: "hobo", provider: "cloudflare", zone: "example.com" },
   provider: createCloudflareDnsProvider({
-    apiToken: process.env.CF_API_TOKEN!,
-    zoneId: process.env.CF_ZONE_ID,
+    apiToken: cloudflareApiToken,
+    zoneId: "zone-id",
   }),
 });
 const agent = createJunctionAgent({
@@ -351,7 +423,20 @@ const invoice = billing.closePeriod({
 | Tailscale MagicDNS | Control-plane **API** split DNS when the caller passes `apiKey` resolved from the owner's store (`owner://TS_API_KEY`; the environment is not read) + local `--accept-dns` |
 | Netbird | Management HTTP: enroll, peers, DNS nameserver groups |
 | Billing | Durable JSONL ledger + **Stripe PaymentIntent** REST provider |
-| Policy | OPA HTTP → `opa eval` → **rego-lite** JSON documents |
+| Policy | OPA HTTP → `opa eval --data=<module> --stdin-input -- <package>.allow` → **rego-lite** JSON documents; a malformed or unknown `when` predicate or action list is refused, never dropped |
+
+## Rego-lite decisions
+
+`evaluateRegoLite` decides through `decideRegoLite`, which combines rules with
+`conjunction` from `@hobo/core/decision`. A matching deny rule wins over any
+allow rule wherever it sits, a deny rule whose match cannot be decided (an
+untagged environment, for example) keeps the result from allowing, and an
+allow needs at least one allow rule to match or `default: "allow"`. An empty
+action, kind or tag list matches nothing. `parseRegoLiteDocument` throws on a
+malformed or unknown predicate, a non-string or empty list, or a bad
+`default` instead of dropping it. A cross-env grant in
+`renderEnvIsolationTailscaleAcl` lets only nodes holding the grant tag reach
+the target environment.
 
 ## Residual / operational follow-ons
 
@@ -427,4 +512,19 @@ const session = await gw.brokerSession({
   elevatedToken: elev.token,
 });
 // session.sessionToken is short-lived and verifiable; audit drained to Yard sink
+const renewed = await gw.renewSession(session.sessionId, {
+  subject: "user:alice",
+  elevatedToken: elev.token,
+});
 ```
+
+Only the subject that brokered a session can renew it. A production or
+capability-required renewal presents a valid elevated token again. A renewal
+never grants a longer lifetime than the session was brokered with, and a
+remotely authorized session keeps its remote binding in the renewed token.
+
+The Tailscale client builds the split-DNS map from entries, so a domain named `__proto__` stays a map entry.
+
+## Shared test fixtures
+
+The cutover saga test takes `observation` from `@hobo/stations/testing`, a declared dependency, never through a relative path into another package, so turbo and impact selection see the edge.

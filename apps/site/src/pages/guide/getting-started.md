@@ -6,6 +6,12 @@ description: "Try an app in your browser, review what running Nod requires, or b
 
 # Getting started
 
+## Launch a website you already built
+
+[Prepare your first deployment](/HoBo/launch/) from a dedicated public folder, a local checkout or a retained release. After [setting up the CLI](#prerequisites), run `pnpm --silent hobo up --cwd ./dist --what-if --json` from the HoBo checkout with your static output in `./dist`. Check the file count. Remove `--what-if` to start and open `data.primaryUrl` on that computer. Run `pnpm --silent hobo down --cwd ./dist` to stop it.
+
+Include only index.html and public assets. Keep server code, secrets, links and project configuration outside this folder. The site stays local. For delivery to a configured Yard, use a retained release and review the target and cost with the owner.
+
 ## Try an app in your browser
 
 Open the [browser trials](/HoBo/apps/?trial=yes) in a browser with

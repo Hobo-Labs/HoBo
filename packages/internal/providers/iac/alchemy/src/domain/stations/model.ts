@@ -3,16 +3,18 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { RoutingSignal } from "../backend-routing/RoutingSignal.aggregate.js";
+import { requireNextSequence } from "../view-sequence.js";
 import {
 	CloudBackendTarget,
-	decodeEpochMs,
 	decodeNonNegativeCount,
 	decodeProgressiveRampPlan,
 	decodeRampWeightPercent,
 	decodeTtlSeconds,
+	EpochMs,
 	NonEmptyReason,
 	NonNegativeCount,
 	RampWeightPercent,
+	requestedTtl,
 	TtlSeconds,
 } from "./ids.js";
 import {
@@ -21,6 +23,7 @@ import {
 } from "./ProgressiveCutover.saga.js";
 import {
 	BudgetMigrationProposed,
+	staleResolution,
 	TrafficRoute,
 } from "./TrafficRoute.aggregate.js";
 
@@ -29,7 +32,6 @@ const DEFAULT_RAMP_PLAN = decodeProgressiveRampPlan([
 	decodeRampWeightPercent(50),
 	decodeRampWeightPercent(100),
 ]);
-const DEFAULT_LOW_TTL = decodeTtlSeconds(30);
 const ZERO_SWAPS = decodeNonNegativeCount(0);
 const ZERO_WEIGHT = decodeRampWeightPercent(0);
 
@@ -41,44 +43,65 @@ export class StartCutoverPolicy extends Domain.Policy("StartCutoverPolicy", {
 export const StartCutoverPolicyLive = StartCutoverPolicy.toLayer(
 	Effect.gen(function* () {
 		const runCutover = yield* ExecuteProgressiveCutover;
-		return Effect.fn(function* ({ source, event }) {
-			yield* runCutover.start(source, {
-				to: event.to,
-				rampPlan: DEFAULT_RAMP_PLAN,
-				lowTtlSeconds: DEFAULT_LOW_TTL,
-				previousTtlSeconds: event.previousTtlSeconds,
-				completedAtMs: decodeEpochMs(event.proposedAtMs + 4_000),
-			});
+		return Effect.fn(function* ({ source, event, envelope }) {
+			yield* runCutover.start(
+				`${String(envelope.seq).padStart(16, "0")}/${source.id}`,
+				{
+					routeId: source.id,
+					proposalVersion: envelope.seq,
+					to: event.to,
+					rampPlan: DEFAULT_RAMP_PLAN,
+					lowTtlSeconds: decodeTtlSeconds(
+						requestedTtl(event.previousTtlSeconds),
+					),
+					previousTtlSeconds: event.previousTtlSeconds,
+					proposedAtMs: event.proposedAtMs,
+				},
+			);
 		});
 	}),
 );
 
-export const UnregisteredRouteView = Schema.TaggedStruct("Unregistered", {});
+export const UnregisteredRouteView = Schema.TaggedStruct("Unregistered", {
+	sourceVersion: Schema.Int,
+});
 
 export const SteadyRouteView = Schema.TaggedStruct("Steady", {
+	sourceVersion: Schema.Int,
 	incumbent: CloudBackendTarget,
 	ttlSeconds: TtlSeconds,
+	lastCompletedAtMs: Schema.NullOr(EpochMs),
+	lastRollbackAtMs: Schema.NullOr(EpochMs),
 	swapsCompleted: NonNegativeCount,
 });
 
 export const TtlLoweringRouteView = Schema.TaggedStruct("TtlLowering", {
+	sourceVersion: Schema.Int,
 	incumbent: CloudBackendTarget,
 	challenger: CloudBackendTarget,
 	ttlSeconds: TtlSeconds,
+	lastCompletedAtMs: Schema.NullOr(EpochMs),
+	proposedAtMs: EpochMs,
 	swapsCompleted: NonNegativeCount,
 });
 
 export const RampingRouteView = Schema.TaggedStruct("Ramping", {
+	sourceVersion: Schema.Int,
 	incumbent: CloudBackendTarget,
 	challenger: CloudBackendTarget,
 	targetWeightPercent: RampWeightPercent,
 	ttlSeconds: TtlSeconds,
+	lastCompletedAtMs: Schema.NullOr(EpochMs),
+	proposedAtMs: EpochMs,
 	swapsCompleted: NonNegativeCount,
 });
 
 export const RolledBackRouteView = Schema.TaggedStruct("RolledBack", {
+	sourceVersion: Schema.Int,
 	incumbent: CloudBackendTarget,
 	ttlSeconds: TtlSeconds,
+	lastCompletedAtMs: Schema.NullOr(EpochMs),
+	lastRollbackAtMs: Schema.NullOr(EpochMs),
 	swapsCompleted: NonNegativeCount,
 	reason: NonEmptyReason,
 });
@@ -86,7 +109,12 @@ export const RolledBackRouteView = Schema.TaggedStruct("RolledBack", {
 export const ReconciliationRequiredRouteView = Schema.TaggedStruct(
 	"ReconciliationRequired",
 	{
-		incumbent: Schema.NullOr(CloudBackendTarget),
+		sourceVersion: Schema.Int,
+		incumbent: CloudBackendTarget,
+		ttlSeconds: TtlSeconds,
+		lastCompletedAtMs: Schema.NullOr(EpochMs),
+		lastRollbackAtMs: Schema.NullOr(EpochMs),
+		proposedAtMs: Schema.NullOr(EpochMs),
 		swapsCompleted: NonNegativeCount,
 		reason: NonEmptyReason,
 	},
@@ -104,6 +132,7 @@ export type TrafficRoutingViewState = typeof TrafficRoutingViewState.Type;
 
 const INITIAL_VIEW_STATE: TrafficRoutingViewState = {
 	_tag: "Unregistered",
+	sourceVersion: 0,
 };
 
 export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
@@ -111,92 +140,149 @@ export class TrafficRoutingView extends Domain.View("TrafficRoutingView", {
 	key: TrafficRoute,
 	state: TrafficRoutingViewState,
 	initial: INITIAL_VIEW_STATE,
+	version: 1,
 	evolve: {
-		TrafficIncumbentRegistered: (state, event) => ({
-			_tag: "Steady" as const,
-			incumbent: event.incumbent,
-			ttlSeconds: event.ttlSeconds,
-			swapsCompleted:
-				state._tag === "Unregistered" ? ZERO_SWAPS : state.swapsCompleted,
-		}),
-		BudgetMigrationProposed: (state, event) => {
+		TrafficIncumbentRegistered: (state, event, { envelope }) => {
+			requireNextSequence(state.sourceVersion, envelope.seq);
+			if (state._tag !== "Unregistered") {
+				return state;
+			}
+			return {
+				_tag: "Steady" as const,
+				sourceVersion: envelope.seq,
+				incumbent: event.incumbent,
+				ttlSeconds: event.ttlSeconds,
+				lastRollbackAtMs: null,
+				lastCompletedAtMs: null,
+				swapsCompleted: ZERO_SWAPS,
+			};
+		},
+		BudgetMigrationProposed: (state, event, { envelope }) => {
+			requireNextSequence(state.sourceVersion, envelope.seq);
 			if (state._tag !== "Steady" && state._tag !== "RolledBack") {
 				return state;
 			}
 			return {
 				_tag: "TtlLowering" as const,
+				sourceVersion: envelope.seq,
 				incumbent: state.incumbent,
 				challenger: event.to,
 				ttlSeconds: state.ttlSeconds,
-				swapsCompleted: state.swapsCompleted,
+				lastCompletedAtMs: state.lastCompletedAtMs,
+				proposedAtMs: event.proposedAtMs,
+				swapsCompleted: event.swapsInWindow,
 			};
 		},
-		CutoverTtlLowered: (state, event) => {
-			if (state._tag !== "TtlLowering" && state._tag !== "Ramping") {
+		CutoverTtlLowered: (state, event, { envelope }) => {
+			requireNextSequence(state.sourceVersion, envelope.seq);
+			if (state._tag !== "TtlLowering") {
 				return state;
 			}
 			return {
 				_tag: "Ramping" as const,
+				sourceVersion: envelope.seq,
 				incumbent: state.incumbent,
 				challenger: state.challenger,
-				targetWeightPercent:
-					state._tag === "Ramping" ? state.targetWeightPercent : ZERO_WEIGHT,
+				targetWeightPercent: ZERO_WEIGHT,
 				ttlSeconds: event.ttlSeconds,
+				lastCompletedAtMs: state.lastCompletedAtMs,
+				proposedAtMs: state.proposedAtMs,
 				swapsCompleted: state.swapsCompleted,
 			};
 		},
-		CutoverRampAdvanced: (state, event) => {
-			if (state._tag !== "TtlLowering" && state._tag !== "Ramping") {
+		CutoverRampAdvanced: (state, event, { envelope }) => {
+			requireNextSequence(state.sourceVersion, envelope.seq);
+			if (state._tag !== "Ramping") {
 				return state;
 			}
 			return {
 				_tag: "Ramping" as const,
+				sourceVersion: envelope.seq,
 				incumbent: state.incumbent,
 				challenger: state.challenger,
 				targetWeightPercent: event.targetWeightPercent,
 				ttlSeconds: state.ttlSeconds,
+				lastCompletedAtMs: state.lastCompletedAtMs,
+				proposedAtMs: state.proposedAtMs,
 				swapsCompleted: state.swapsCompleted,
 			};
 		},
-		CutoverCompleted: (state, event) => {
+		CutoverCompleted: (state, event, { envelope }) => {
+			requireNextSequence(state.sourceVersion, envelope.seq);
 			if (state._tag !== "Ramping") {
 				return state;
 			}
 			return {
 				_tag: "Steady" as const,
+				sourceVersion: envelope.seq,
 				incumbent: event.incumbent,
 				ttlSeconds: state.ttlSeconds,
+				lastCompletedAtMs: event.completedAtMs,
+				lastRollbackAtMs: null,
 				swapsCompleted: event.swapsInWindow,
 			};
 		},
-		CutoverRolledBack: (state, event) => {
+		CutoverRolledBack: (state, event, { envelope }) => {
+			requireNextSequence(state.sourceVersion, envelope.seq);
 			if (state._tag !== "TtlLowering" && state._tag !== "Ramping") {
 				return state;
 			}
 			return {
 				_tag: "RolledBack" as const,
+				sourceVersion: envelope.seq,
 				incumbent: event.restored,
 				ttlSeconds: event.restoredTtlSeconds,
+				lastCompletedAtMs: state.lastCompletedAtMs,
+				lastRollbackAtMs: event.rolledBackAtMs,
 				swapsCompleted: state.swapsCompleted,
 				reason: event.reason,
 			};
 		},
-		CutoverReconciliationRequired: (state, event) => ({
-			_tag: "ReconciliationRequired" as const,
-			incumbent: state._tag === "Unregistered" ? null : state.incumbent,
-			swapsCompleted:
-				state._tag === "Unregistered" ? ZERO_SWAPS : state.swapsCompleted,
-			reason: event.reason,
-		}),
-		CutoverReconciliationResolved: (state, event) => ({
-			_tag: "Steady" as const,
-			incumbent: event.incumbent,
-			ttlSeconds: event.ttlSeconds,
-			swapsCompleted:
-				state._tag === "ReconciliationRequired"
-					? state.swapsCompleted
-					: ZERO_SWAPS,
-		}),
+		CutoverReconciliationRequired: (state, event, { envelope }) => {
+			requireNextSequence(state.sourceVersion, envelope.seq);
+			if (state._tag === "Unregistered") {
+				return state;
+			}
+			return {
+				_tag: "ReconciliationRequired" as const,
+				sourceVersion: envelope.seq,
+				incumbent: state.incumbent,
+
+				ttlSeconds: state.ttlSeconds,
+				swapsCompleted: state.swapsCompleted,
+				lastCompletedAtMs: state.lastCompletedAtMs,
+				lastRollbackAtMs:
+					state._tag === "Ramping" || state._tag === "TtlLowering"
+						? null
+						: state.lastRollbackAtMs,
+				proposedAtMs:
+					state._tag === "Steady" || state._tag === "RolledBack"
+						? null
+						: state.proposedAtMs,
+
+				reason: event.reason,
+			};
+		},
+		CutoverReconciliationResolved: (state, event, { envelope }) => {
+			requireNextSequence(state.sourceVersion, envelope.seq);
+			if (
+				state._tag !== "ReconciliationRequired" ||
+				staleResolution(state, event.resolvedAtMs)
+			) {
+				return state;
+			}
+			return {
+				_tag: "Steady" as const,
+				sourceVersion: envelope.seq,
+				incumbent: state.incumbent,
+
+				ttlSeconds: state.ttlSeconds,
+				swapsCompleted: state.swapsCompleted,
+
+				lastCompletedAtMs: event.resolvedAtMs,
+				lastRollbackAtMs: state.lastRollbackAtMs,
+			};
+		},
 	},
 }) {}
 

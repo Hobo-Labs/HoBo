@@ -10,12 +10,12 @@ import {
 } from "@hobo/core";
 import type { DispatchFact } from "@hobo/economics-dispatcher";
 import { type RoutingTopology, synthesizeRoutingPlan } from "@hobo/stations";
+import { observation } from "@hobo/stations/testing";
 import {
 	runTrafficShifterConformance,
 	type TrafficShifterLike,
 } from "@hobo/testing-conformance";
 import { describe, expect, it } from "vitest";
-import { observation } from "../../../../core/stations/test/fixtures/cutover-health.js";
 import { RolloutStrategy } from "../../src/_generated/cd_pb.js";
 import { createHarnessRolloutEngine } from "../../src/adapters/harness.js";
 import {
@@ -260,6 +260,27 @@ describe("createCutoverTrafficShifter", () => {
 		});
 	});
 
+	it("refuses a full acknowledgement for a different number of rules", async () => {
+		const { port, shifter, cdctx } = await setup();
+		const original = port.apply.bind(port);
+		port.apply = async (plan) => {
+			await original(plan);
+			return parseApplyResult({
+				planId: plan.planId,
+				provider: port.provider,
+				realized: "full",
+				appliedRules: plan.intent.rules.length + 1,
+				notes: [],
+			});
+		};
+		const result = await shifter.shift(
+			{ campId: camp("prod-a"), plan: stage(5), signal },
+			cdctx,
+		);
+		expect(result.realized).toBe("partial");
+		expect(port.applied).toHaveLength(1);
+	});
+
 	it("satisfies the shared TrafficShifter conformance suite", async () => {
 		const wrap = (shifter: TrafficShifter): TrafficShifterLike<CdContext> => ({
 			offerings: (campId) => shifter.offerings(camp(campId)),
@@ -350,6 +371,63 @@ describe("createCutoverTrafficShifter", () => {
 			active: true,
 			realized: "full",
 		});
+	});
+
+	it.each([5, 100])(
+		"never acknowledges %i percent after the run is cancelled during verification",
+		async (percent) => {
+			const controller = new AbortController();
+			const { port, shifter, cdctx } = await setup({
+				healthGate: (input) => {
+					controller.abort();
+					return observation(input, true, new Date(T0).toISOString());
+				},
+			});
+			const result = await shifter.shift(
+				{ campId: camp("prod-a"), plan: stage(percent), signal },
+				{ ...cdctx, signal: controller.signal },
+			);
+			expect(result).toMatchObject({
+				realized: "partial",
+				notes: ["traffic-shift-cancelled"],
+			});
+			expect(port.applied).toHaveLength(1);
+		},
+	);
+
+	it("allows one provider dispatch across competing shifters and a restart after a lost reply", async () => {
+		const { port, routing, cdctx, checkpoints } = await setup();
+		const store = new MemoryEventStore();
+		const open = () =>
+			createCutoverTrafficShifter({
+				store,
+				routing: async () => routing,
+				now: cdctx.now,
+			});
+		const original = port.apply.bind(port);
+		port.apply = async (plan) => {
+			await original(plan);
+			throw new Error("Lost reply.");
+		};
+		const input = { campId: camp("prod-a"), plan: stage(5), signal };
+		const workers = await Promise.all([
+			open().shift(input, cdctx),
+			open().shift(input, cdctx),
+		]);
+		expect(workers.map((result) => result.realized)).toEqual([
+			"partial",
+			"partial",
+		]);
+		const restarted = open();
+		expect((await restarted.shift(input, cdctx)).realized).toBe("partial");
+		expect(
+			await restarted.status(input.campId, input.plan.planId),
+		).toMatchObject({
+			active: true,
+			realized: "full",
+		});
+		expect(checkpoints).toHaveLength(1);
+		expect(port.applied).toHaveLength(1);
 	});
 
 	it.each([

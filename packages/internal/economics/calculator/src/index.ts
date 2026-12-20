@@ -1,8 +1,3 @@
-export {
-	parseCommercialRequest,
-	parseComparisonRequest,
-	parsePlacementComparison,
-} from "./_generated/cue/data_models/parse.js";
 export type {
 	Adjustment,
 	Bundle,
@@ -13,11 +8,11 @@ export type {
 	Decision,
 	Grant,
 	MarketFrame,
+	MarketSample,
 	MarketScenario,
 	Measurement,
 	MeterRate,
 	MeterUsage,
-	Observation,
 	Posting,
 	Predicate,
 	ProviderOffer,
@@ -33,6 +28,14 @@ export {
 	searchConfigurations,
 } from "./configuration-search.js";
 export * from "./decimal.js";
+export { type JournalReceipt, journalEntries } from "./journal-log.js";
+export {
+	parseCommercialRequest,
+	parseComparisonRequest,
+	parsePlacementComparison,
+	withJsonArrays,
+} from "./manifest.js";
+export { isBillingDay, utcBillingMonth } from "./month.js";
 export {
 	comparePlacementCosts,
 	type PlacementComparison,

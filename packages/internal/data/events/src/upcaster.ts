@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { collectUnique } from "@hobo/core/collect-unique";
 
 export const EVENT_BODY_UPCASTER_GATE_SCHEMA =
 	"hobo.event-body-upcaster-gate/v1";
@@ -218,12 +219,35 @@ export function runCanDeployUpcasterGate(
 	const schemas = [...contract.schemas].sort(
 		(left, right) => left.version - right.version,
 	);
-	const schemasByVersion = new Map(
-		schemas.map((schema) => [schema.version, schema]),
+	const schemaCollection = collectUnique(
+		schemas,
+		(schema) => schema.version,
+		(first, second) => first === second,
 	);
-	const upcastersByFrom = new Map(
-		contract.upcasters.map((upcaster) => [upcaster.from, upcaster]),
+	const upcasterCollection = collectUnique(
+		contract.upcasters,
+		(upcaster) => upcaster.from,
+		(first, second) => first === second,
 	);
+	if (schemaCollection.kind === "conflict")
+		errors.push(
+			`conflicting schemas for ${contract.type}@v${schemaCollection.error.key}`,
+		);
+	if (upcasterCollection.kind === "conflict")
+		errors.push(
+			`conflicting upcasters from ${contract.type}@v${upcasterCollection.error.key}`,
+		);
+	if (
+		schemaCollection.kind === "conflict" ||
+		upcasterCollection.kind === "conflict"
+	)
+		return Object.freeze({
+			ok: false,
+			errors: Object.freeze(errors),
+			replays: Object.freeze(replays),
+		});
+	const schemasByVersion = schemaCollection.entries;
+	const upcastersByFrom = upcasterCollection.entries;
 	const corpus = contract.goldenCorpus ?? [];
 
 	// Coverage: every shipped version has a pinned body.
@@ -239,25 +263,8 @@ export function runCanDeployUpcasterGate(
 		}
 	}
 
-	if (options.baselineCorpus) {
-		const current = new Map(
-			corpus.map((entry) => [corpusKey(entry), entry.bodyDigest]),
-		);
-		for (const baselineEntry of options.baselineCorpus.entries) {
-			const currentDigest = current.get(baselineEntry.key);
-			if (!currentDigest) {
-				errors.push(
-					`append-only corpus deletion detected: ${baselineEntry.key}`,
-				);
-				continue;
-			}
-			if (currentDigest !== baselineEntry.bodyDigest) {
-				errors.push(
-					`append-only corpus digest changed for ${baselineEntry.key}`,
-				);
-			}
-		}
-	}
+	if (options.baselineCorpus)
+		errors.push(...appendOnlyErrors(corpus, options.baselineCorpus));
 
 	for (const schema of schemas) {
 		if (schema.version >= contract.currentVersion) continue;
@@ -333,6 +340,29 @@ export function runCanDeployUpcasterGate(
 		ok: errors.length === 0,
 		errors: Object.freeze(errors),
 		replays: Object.freeze(replays),
+	});
+}
+
+function appendOnlyErrors(
+	corpus: readonly CorpusEntry[],
+	baseline: CorpusBaseline,
+): readonly string[] {
+	const pinned = collectUnique(
+		corpus,
+		corpusKey,
+		(first, second) => first.bodyDigest === second.bodyDigest,
+	);
+	if (pinned.kind === "conflict")
+		return [
+			`golden corpus pins ${pinned.error.key} twice with different bodies`,
+		];
+	return baseline.entries.flatMap((baselineEntry) => {
+		const current = pinned.entries.get(baselineEntry.key);
+		if (current === undefined)
+			return [`append-only corpus deletion detected: ${baselineEntry.key}`];
+		return current.bodyDigest === baselineEntry.bodyDigest
+			? []
+			: [`append-only corpus digest changed for ${baselineEntry.key}`];
 	});
 }
 
@@ -506,7 +536,17 @@ export function encodeEventBody(
 }
 
 export function decodeEventBody(schema: EventBodySchema, bytes: Buffer) {
-	const fieldsByTag = new Map(schema.fields.map((field) => [field.tag, field]));
+	const fields = collectUnique(
+		schema.fields,
+		(field) => field.tag,
+		() => false,
+	);
+	if (fields.kind === "conflict")
+		throw new Error(
+			`${schema.type}@v${schema.version} declares protobuf field tag ${fields.error.key} twice`,
+			{ cause: fields.error },
+		);
+	const fieldsByTag = fields.entries;
 	const decoded: Record<string, EventBodyValue> = {};
 	let offset = 0;
 	while (offset < bytes.length) {

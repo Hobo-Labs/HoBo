@@ -1,4 +1,4 @@
-import { Script } from "node:vm";
+import { compileFunction } from "node:vm";
 import { create, toJson } from "@bufbuild/protobuf";
 import type { JsonObject, JsonValue } from "@hobo/core";
 import { isJsonObject, isJsonString } from "@hobo/core/json";
@@ -298,6 +298,9 @@ type RuntimeSchemaParser = (
 	path: string,
 	definitions: Record<string, JsonValue>,
 ) => JsonValue;
+interface SchemaRuntimeExports {
+	parseValue?: RuntimeSchemaParser;
+}
 let exampleParser: RuntimeSchemaParser | undefined;
 function parserForExamples(): RuntimeSchemaParser {
 	if (exampleParser) return exampleParser;
@@ -307,9 +310,11 @@ function parserForExamples(): RuntimeSchemaParser {
 			target: typescript.ScriptTarget.ES2022,
 		},
 	}).outputText;
-	exampleParser = new Script(
-		`(function(exports) { ${compiled}; return exports.parseValue; })({})`,
-	).runInThisContext() as RuntimeSchemaParser;
+	const runtimeExports: SchemaRuntimeExports = {};
+	compileFunction(compiled, ["exports"])(runtimeExports);
+	if (runtimeExports.parseValue === undefined)
+		throw new Error("the schema runtime did not export parseValue");
+	exampleParser = runtimeExports.parseValue;
 	return exampleParser;
 }
 function exampleVariantValue(
@@ -353,20 +358,17 @@ function exampleVariantValue(
 }
 
 function mergeExampleObjects(left: JsonObject, right: JsonObject): JsonObject {
-	return Object.fromEntries(
-		[...new Set([...Object.keys(left), ...Object.keys(right)])].map((key) => {
-			const before = left[key] ?? null;
-			const after = right[key] ?? null;
-			return [
-				key,
-				Object.hasOwn(right, key)
-					? isJsonObject(before) && isJsonObject(after)
-						? mergeExampleObjects(before, after)
-						: after
-					: before,
-			];
-		}),
-	);
+	const merged = new Map(Object.entries(left));
+	for (const [key, after] of Object.entries(right)) {
+		const before = merged.get(key);
+		merged.set(
+			key,
+			isJsonObject(before) && isJsonObject(after)
+				? mergeExampleObjects(before, after)
+				: after,
+		);
+	}
+	return Object.fromEntries(merged);
 }
 
 export function serializedSchema(schema: CodegenFieldSchema): JsonValue {

@@ -438,6 +438,38 @@ describe("release operator commands", () => {
 		vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
 		try {
 			expect(await run(pending, verified, 2, 0)).toContain("healthy");
+			const queued = {
+				...pending,
+				stepId: "publish",
+				targetId: target,
+				desired: pending.desired.map((step) => ({
+					...step,
+					rolloutStatus: "PENDING",
+				})),
+			};
+			const ready = {
+				...queued,
+				state: "accepted",
+				stateVersion: 3,
+				evidenceDigest: plan,
+				desired: queued.desired.map((step) => ({
+					...step,
+					rolloutStatus: "READY",
+				})),
+			};
+			expect(await run(queued, ready, 2, 0)).toContain("READY");
+			await run(
+				queued,
+				{
+					...ready,
+					desired: ready.desired.map((step) => ({
+						...step,
+						operationId: plan,
+					})),
+				},
+				2,
+				3,
+			);
 			expect(await run(pending, pending, 2, 3)).toContain("running");
 			expect(
 				await run({ ...pending, state: "uncertain" }, verified, 1, 3),

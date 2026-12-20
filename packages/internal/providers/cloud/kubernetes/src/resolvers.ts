@@ -83,6 +83,7 @@ import {
 	type JsonValue,
 	type StringBag,
 } from "@hobo/core/json";
+import { compareCodeUnits } from "@hobo/core/order";
 import { parseDeploymentRecord } from "./api.js";
 import { redactClusterText } from "./errors.js";
 import { PROVIDER_TARGET } from "./options.js";
@@ -155,7 +156,7 @@ export const KUBERNETES_RESOLVED_PRODUCT_IDS: readonly string[] = Object.freeze(
 		KUBERNETES_SECRET_PRODUCT_ID,
 		KUBERNETES_SERVICE_PRODUCT_ID,
 		KUBERNETES_STATEFULSET_PRODUCT_ID,
-	].sort(compareStrings),
+	].sort(compareCodeUnits),
 );
 
 /**
@@ -227,10 +228,6 @@ const OBJECT_NAME_PATTERN =
 // Small shared parsers
 // ---------------------------------------------------------------------------
 
-function compareStrings(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
-}
-
 function isPlainObject<T>(value: T): value is T & JsonObject {
 	if (value === null || !isJsonObject(value) || Array.isArray(value)) {
 		return false;
@@ -240,12 +237,12 @@ function isPlainObject<T>(value: T): value is T & JsonObject {
 }
 
 function optionalString(record: JsonObject, key: string): string | undefined {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isJsonString(value) && value.trim().length > 0 ? value : undefined;
 }
 
 function nestedRecord(record: JsonObject, key: string): JsonObject {
-	const value = record[key];
+	const value = Object.hasOwn(record, key) ? record[key] : undefined;
 	return isPlainObject(value) ? value : {};
 }
 
@@ -256,7 +253,7 @@ function stableJson(value: JsonValue): string {
 	}
 	if (isPlainObject(value)) {
 		return `{${Object.keys(value)
-			.sort(compareStrings)
+			.sort(compareCodeUnits)
 			.map((key) => `${JSON.stringify(key)}:${stableJson(value[key] ?? null)}`)
 			.join(",")}}`;
 	}
@@ -946,7 +943,7 @@ async function secretData(
 /** `{ key: base64(value) }`, which is exactly the apiserver's `data` shape. */
 function encodedData(material: StringBag): StringBag {
 	const out: StringBag = {};
-	for (const key of Object.keys(material).sort(compareStrings)) {
+	for (const key of Object.keys(material).sort(compareCodeUnits)) {
 		out[key] = base64Utf8(material[key] ?? "");
 	}
 	return out;
@@ -972,7 +969,7 @@ function secretOutputs(
 		// and it is right to — a bag that can hold a key called `secret…` is a
 		// bag someone will eventually put a secret in.
 		objectType: optionalString(observed, "type") ?? secretType(context),
-		keys: Object.keys(data).sort(compareStrings),
+		keys: Object.keys(data).sort(compareCodeUnits),
 		/** The locator a `secret-ref` binding projects from. */
 		locator: `k8s://${context.namespace}/${context.name}`,
 	};
@@ -1190,17 +1187,19 @@ export function kubernetesResolvers(
 	options: KubernetesResolverOptions,
 ): readonly ResourceResolver[] {
 	return Object.freeze(
-		[...KUBERNETES_RESOLVED_PRODUCT_IDS].sort(compareStrings).map((productId) =>
-			createResolver(
-				{
-					productId,
-					...(productId === KUBERNETES_SECRET_PRODUCT_ID
-						? SECRET_SPEC
-						: builtInSpec(productId)),
-				},
-				options,
+		[...KUBERNETES_RESOLVED_PRODUCT_IDS]
+			.sort(compareCodeUnits)
+			.map((productId) =>
+				createResolver(
+					{
+						productId,
+						...(productId === KUBERNETES_SECRET_PRODUCT_ID
+							? SECRET_SPEC
+							: builtInSpec(productId)),
+					},
+					options,
+				),
 			),
-		),
 	);
 }
 

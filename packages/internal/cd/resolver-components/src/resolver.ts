@@ -27,6 +27,7 @@ import {
 	type ResolveRequest,
 	type ResourceResolver,
 } from "@hobo/core";
+import { compareCodeUnits } from "@hobo/core/order";
 import { ResolverComponentError } from "./errors.js";
 import {
 	AbiError,
@@ -51,7 +52,6 @@ import {
 import {
 	type ComponentResourceClass,
 	CREDENTIAL_FIELD_PATTERN,
-	compare,
 } from "./manifest.js";
 import type { LoadedResolverComponent } from "./runtime.js";
 
@@ -114,7 +114,9 @@ export function componentResolvers(
 		}
 	}
 	return Object.freeze(
-		resolvers.sort((left, right) => compare(left.productId, right.productId)),
+		resolvers.sort((left, right) =>
+			compareCodeUnits(left.productId, right.productId),
+		),
 	);
 }
 
@@ -287,16 +289,16 @@ export function observation(input: ObservationInput): ResourceObservation {
 	const wanted = [...new Set(input.observeFields)].filter((field) =>
 		declared.has(field),
 	);
-	const attributes: Record<string, string> = {};
+	const attributes: Array<[string, string]> = [];
 	let bytes = 0;
 	for (const [name, value] of [...input.attributes].sort((left, right) =>
-		compare(left[0], right[0]),
+		compareCodeUnits(left[0], right[0]),
 	)) {
 		if (!wanted.includes(name) || CREDENTIAL_FIELD_PATTERN.test(name)) continue;
 		const size = Buffer.byteLength(name) + Buffer.byteLength(value);
 		if (bytes + size > MAX_ATTRIBUTE_BYTES) continue;
 		bytes += size;
-		attributes[name] = value;
+		attributes.push([name, value]);
 	}
 	const retained = input.resourceClass.retainedFields;
 	const drifted = driftedFields(
@@ -312,7 +314,7 @@ export function observation(input: ObservationInput): ResourceObservation {
 		driftKind: drifted.length === 0 ? "" : `modified:${drifted.join(",")}`,
 		kind: input.resourceClass.productId,
 		classification: "",
-		attributes,
+		attributes: Object.fromEntries(attributes),
 		retained: [...retained],
 	});
 }
@@ -328,11 +330,14 @@ export function driftedFields(
 	excluded: ReadonlySet<string>,
 ): readonly string[] {
 	const fields: string[] = [];
-	for (const key of Object.keys(desired).sort(compare)) {
-		if (excluded.has(key) || !Object.hasOwn(observed, key)) continue;
+	const entries = Object.entries(desired).sort(([left], [right]) =>
+		compareCodeUnits(left, right),
+	);
+	const reported = new Map(Object.entries(observed));
+	for (const [key, wanted] of entries) {
+		if (excluded.has(key) || !reported.has(key)) continue;
 		if (
-			canonicalJson(desired[key] ?? null) !==
-			canonicalJson(observed[key] ?? null)
+			canonicalJson(wanted ?? null) !== canonicalJson(reported.get(key) ?? null)
 		)
 			fields.push(key);
 	}

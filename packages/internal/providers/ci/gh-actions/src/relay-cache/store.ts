@@ -80,6 +80,7 @@ import {
 	type EphemeralTtlMs,
 	type EphemeralVersion,
 } from "@hobo/core";
+import { minorUnits } from "@hobo/core/measure";
 import { allocationQuote } from "@hobo/economics-pricing/allocation";
 import {
 	RelayCacheAssignmentSchema,
@@ -101,6 +102,7 @@ import {
 import { leaseIdFromBoxRunnerName } from "../job-runner-custody.js";
 import { githubCiProviders } from "../provider-contracts.js";
 import { shouldAbortIsolatedLease } from "../runner-tiers.js";
+import { compareJournalPositions } from "./event-order.js";
 import {
 	isDeterministicLeaseId,
 	parseRelayJobKey,
@@ -2087,7 +2089,7 @@ export class RelayCacheStore {
 					: 0,
 				[],
 				billedMinutes,
-				lease.priceMicrosPerMinute,
+				minorUnits(lease.priceMicrosPerMinute),
 			);
 			if (!Number.isSafeInteger(quote.paid))
 				throw new Error("unsafe settlement cost");
@@ -3041,9 +3043,7 @@ export class RelayCacheStore {
 						event: entry.event,
 					});
 		}
-		return events
-			.sort((a, b) => a.at.localeCompare(b.at) || a.seq - b.seq)
-			.map((entry) => entry.event);
+		return events.sort(compareJournalPositions).map((entry) => entry.event);
 	}
 
 	observer(): CiObserver {

@@ -36,6 +36,65 @@ await cli.run(["up", "--json"], { cwd: projectDir });
 - `createDefaultDevRuntime(options?)` — the default offline dev runtime.
 - `createDefaultCollectionTarget(projectDir?)` — the default collect target.
 
+## Serve a prebuilt website on a local Yard
+
+If your checkout already has a folder of public files with `index.html`,
+point HoBo at that folder. For example, from the checkout root run
+
+```sh
+hobo up --cwd ./dist
+```
+
+Open the printed loopback URL. HoBo wraps the files in a web Bindle in memory,
+places it through the embedded broker and checks that HTTP GET returns 200
+and the exact bytes of the approved index. Browser scripts stay in the browser.
+HoBo runs no build, installs no application dependencies and publishes nothing
+to a remote broker. Use a local component host. If hosting fails, run
+`hobo doctor --cwd ./dist`.
+
+| To | Run |
+|---|---|
+| Review files offline | `hobo inspect source --cwd ./dist --json` |
+| Check the digest before starting a worker | `hobo up --cwd ./dist --what-if --json` |
+| Recheck the same lease or replace it after files change | `hobo up --cwd ./dist --json` |
+| See the running local deployment, its URL and Camp | `hobo inspect --cwd ./dist --json` |
+| Confirm drift has nothing to compare for a local lease | `hobo drift --cwd ./dist --json` |
+| Stop the local deployment | `hobo down --cwd ./dist` |
+
+Read `data.staticSite` for the entry file, file count and total bytes.
+Preview and deployment report `data.contentFingerprint`. A running deployment
+also returns `data.primaryUrl`, `data.probe.status`, `data.reused`, the lease
+in `data.deploymentId` and the selected Yard, provider, Camp and broker.
+The worker serves a snapshot. Stop it before deleting the folder. Keep its
+private `.hobo` state out of any public upload.
+
+Use a dedicated output folder with a nonempty `index.html`. It can contain
+HTML, CSS, JS, MJS, WASM, SVG, ICO, PNG, JPEG, WebP, AVIF, GIF, WOFF, WOFF2,
+TTF, OTF, web manifests (`.webmanifest`) and a root `robots.txt`. A trailing
+slash requests that directory's `index.html`. The limits are 4,096 entries,
+16 directory levels, 16 MiB per file and 64 MiB total. Keep repository
+metadata, hidden files, links, source maps, source directories, manifests
+such as `package.json` and server configuration outside the folder. Check
+the contents of the assets yourself for secrets.
+
+For an existing trusted Bindle, run `hobo up --what-if` and `hobo up` from
+its project root. For an immutable app package, choose the destination with
+`hobo deploy camp list --yard ./yard.ts` using your trusted operator module.
+Record its Freight with `hobo deploy freight record --file freight.json --yard ./yard.ts` and
+promote that exact version with `hobo deploy promote <freight> --camp <camp>
+--yard ./yard.ts`. The [registered Yard guide](CD.md#delivering-through-registered-yards)
+covers matching the package to an authorized Station, Junction and Yard.
+
+## Command options
+
+`hobo access`, `connection`, `identity`, `trails`, `replay`, `station`,
+`broker` and `offer` read their options from `flags.subcommandOptions`, which
+`@hobo/cli-shell` fills from each verb's subcommand table under the option's
+dashed name, so `--installation-id` arrives as `installation-id`. `--home`
+arrives in `flags.home`. `hobo offer --at` takes epoch milliseconds and refuses
+anything else. `hobo serve --once` and `hobo serve cd --once` bind, report the
+address and return. Each verb's `--help` lists the options it reads.
+
 ## Deployment operations
 
 Use `hobo access operate '{"intent":"diagnose"}' --json` for a deployment
@@ -83,7 +142,22 @@ Composed binaries: `dist/bin/hobo-launcher.js` (product `hobo`, which loads `dis
 `hobo-yard-*` directory under `TMPDIR` that the process owns and removes when it exits,
 an uncaught error included (`src/owned-temp-dir.ts`). The `hobo` binary instead passes a
 persistent data directory under `HOBO_HOME`; `hobo-mcp` and `createComposedHoboCli()`
-use the temporary default. A `dataDir` you pass is yours and is never removed. As entry
+use the temporary default. Every command names the HoBo home by one rule,
+`resolveHoboHome` from `@hobo/core/hobo-home` (`defaultHoboHome` here delegates to it):
+`HOBO_HOME` when it is set and not blank, trimmed and with a leading `~` expanded, else
+`.hobo` under the user's home. A relative `HOBO_HOME` is refused, and a blank one counts
+as unset, so `HOBO_HOME= hobo station init` uses `~/.hobo`. The wasmtime probe looks
+under that home's `tools/`, where `hobo add` installs it. `hobo dev` serves from the same
+resolved home; no CLI source reads `HOBO_HOME` itself (`test/hobo-home-one-rule.test.ts`
+holds that; `src/fleet-home.ts` keeps its own `~/.hobo/fleet` default). The `hobo` binary
+prepares that home before a verb that composes the local Yard runs: it creates it, and a
+directory `--home` names, readable by their owner only (`0700`); a directory that already
+exists keeps the mode it has. `hobo doctor`, `hobo deploy`, `hobo fleet` and the relay
+verbs of `hobo ci` compose no local Yard and create what they store themselves. A home
+it cannot use ends the run with `hobo: cannot use a HoBo home:`, the reason, and what to
+set. `hobo --help`, a usage error and a verb `hobo` does not have (`hobo bogus`) run no
+verb and write nothing to the home, nor to a directory `--home` names; their runtime uses
+the temporary default. A `dataDir` you pass is yours and is never removed. As entry
 points, the binaries also remove owned temporary directories (and the live Pulumi lane's
 workspace) on SIGTERM, SIGHUP, SIGINT or SIGQUIT (`removeOwnedDirsOnSignals`). A host
 that composes this CLI in its own process can opt in to the same removal through that
@@ -95,7 +169,7 @@ exits 0), that handler decides how the process ends, and the directories are rem
 `exit`. The library itself installs no
 signal handler, so a host that embeds it keeps its own signal handling. SIGKILL and a
 crash are out of reach.
-Canonical verb list: **42** verbs in `@hobo/commands` (`packages/internal/core/commands/src/shell/verbs.ts`).
+Canonical verb list: `CANONICAL_VERBS` in `@hobo/cli-shell` (`packages/internal/core/cli-shell/src/verbs.ts`).
 
 ### Owner store session over MCP
 
@@ -107,18 +181,43 @@ through MCP form elicitation or the `ui://hobo/store-choice` MCP App, never thro
 arguments, writes the choice to the owner's locator for the project `cwd`
 (`ownerLocator` in `@hobo/ci`), and signs in with `signInOwnerStore` over the MCP
 owner channel. Opened stores stay in the server's memory, keyed by project and CI/CD
-family. Its `credentials(cwd)` is the `@hobo/cd-core` `CredentialResolver` that `hobo deploy` passes to
+family.
+
+Within the same HoBo MCP session and canonical project, `hobo cd up` and
+CD deployment credential reads automatically reuse a connected CI store,
+including one restored from pairing. A relay login can supply short-lived
+credentials when there is no connected store. If the shared store fails to
+open, deployment stops. Use `choose_secret_store` to connect CI to CD's
+existing sign-in or to choose another store. Each family has its own write
+guard. Bitwarden uses the same project or collection
+and 1Password uses the same vault. Folder-based stores retain the requested
+family's folder. GitHub App reads use the connected CI store and require
+linked access for CD. The second connection lives
+only in memory and ends when the original sign-in is revoked or replaced.
+The owner can select another account or vault through the same tool with
+`reselect: true`. Existing choices take priority. Start the trusted server
+with `hobo-mcp --separate-owner-stores` to require independent selections
+for CI and CD. Embedders set `ownerAccess` to `"separate"`. Delegated CD
+hosts always disable reuse. Tool requests cannot relax host policy.
+
+Its `credentials(cwd)` is the `@hobo/cd-core` `CredentialResolver` that `hobo deploy` passes to
 the CD runtime: `owner://<NAME>` reads the store's CD entry and is the only locator it
 resolves; an `env://<NAME>` locator is refused with a pointer to `choose_secret_store`,
 because the process environment never holds credentials. Hostinger's resolvers receive
 the owner's `HOSTINGER_API_TOKEN` only in their request header. `choose_secret_store` tool results and `ownerSecretsStatus` carry only
 `established`, an optional agent-vault summary, and an optional relay session hint —
-never which third-party vault is selected. `doctor`'s `ownerStoreSession` follows the
-same opaque shape. A host
-without form elicitation or MCP Apps gets `secure-form-unavailable`: nothing is asked
-or saved. Successful sign-ins are sealed on disk beside the owner's
-write guard and restored into the next HoBo MCP, CI, or CD run for the same project
-scope. A `sign-in-needed` result carries only a refusal code, not a vendor-specific
+never which third-party vault is selected. In the CLI, `hobo doctor --json`
+reports the project's CI and CD connections separately under
+`ownerStoreSessions.ci` and `ownerStoreSessions.cd`. Both fields contain only an
+`established` boolean. The legacy `ownerStoreSession` still describes CD alone.
+Doctor reports open connections without opening another one. To use the other
+family, call `choose_secret_store` with that family. HoBo tries eligible access
+first. Doctor suggests `choose_secret_store` only when it can check both
+connections and neither is established. When a new sign-in requires private
+input and the host cannot show a form or MCP App, HoBo returns
+`secure-form-unavailable`. Standard hosts seal the original sign-in beside the
+owner's write guard for later runs in the same scope. Browser pairing keeps
+both connections in memory for the active session. A `sign-in-needed` result carries only a refusal code, not a vendor-specific
 message.
 
 `store_owner_entries` is the optional later step that joins a Hostinger fleet: it fills the store with the provider entries HoBo reads
@@ -130,6 +229,12 @@ declares `tools.listChanged` and sends `notifications/tools/list_changed` after
 `notifications/initialized`, so a host that reconnects to a restarted server lists
 its current tools.
 
+Each verb tool in `tools/list` carries a `title` and MCP `annotations` derived
+from its role (`mcp-tool-annotations.ts`). Read-only, diagnostics, observer
+and observability roles, and every tool of a monitoring server except operator
+controls, declare `readOnlyHint: true`, so hosts can run and cache them without
+a write confirmation. `down` and `erase` declare `destructiveHint: true`.
+
 ## Command session enforcement
 
 The installed `hobo` launcher defaults to `HOBO_SESSION_MODE=required`.
@@ -140,7 +245,9 @@ and broker checks always apply. Servers must enforce their own access rules.
 The binary starts owner sign-in on demand at `https://hobo-ci.vercel.app`.
 `hobo login`, `hobo ci` and `hobo cd` accept an explicit `--relay` HTTPS
 origin. Choose only a relay you trust. Complete GitHub approval in your own
-browser. The link and code appear together on stderr. With `--json`, stdout
+browser. The link and code appear together on stderr; on a terminal the CLI
+also opens the link with `@hobo/ci`'s `openInBrowser`, the same opener the fleet
+sign-in and GitHub App setup use. With `--json`, stdout
 contains the final result. On-demand sign-in replaces an expired code
 once. Denials stop the command immediately. The pending command continues once after
 approval. The relay session and its credentials live in the current process
@@ -149,6 +256,10 @@ Use a configured OIDC issuer and `hobo login` for a reusable profile. Replace
 legacy fixture profiles by signing in again. If discovery or verification
 fails, restore issuer access before retrying. Remove the profile session
 and revoke its token at the issuer to end OIDC access.
+
+If the relay reports `HOBO_RELAY_LOGIN_NOT_CONFIGURED`, the command stops.
+Ask the relay administrator to finish setup. For commands without `--relay`,
+you can use `hobo login` with a separately configured OIDC issuer.
 
 CI never waits for device approval. In required mode use a verified OIDC
 profile or the configured project store with workload identity for CI and
@@ -412,6 +523,9 @@ Local deployment operations use an OS-released SQLite lock, so an interrupted
 or killed CLI cannot leave a permanent lock that blocks subsequent launches.
 An application probe returning a server error rejects deployment and closes
 the worker before a receipt or control token is persisted.
+`up` hands the worker its control token on an inherited pipe (file descriptor
+3), written once and closed by both sides; the token is never in the worker's
+environment, so nothing the worker starts inherits it.
 Auth.md credential lifecycle operations serialize local reads, remote key
 changes, and persistence under the same kind of lock; simultaneous rotations or
 deployment associations cannot overwrite newer credential state.
@@ -426,6 +540,12 @@ refusals; help alone does not establish deployment readiness.
 this package keeps `@hobo/agent-skills` in `devDependencies` for Vitest module
 resolution when the agent-plugin scan helpers run from `@hobo/cli` tests.
 
+Tests reach repository files outside this package through `repoPath` and
+`repoRoot` from `@hobo/repo-root`, never by counting `..` from the test file, and
+run cue through its `cueBinary()`, which checks for the pinned cue v0.18.0 and
+fails with the remedy when it is missing. `@hobo/repo-root` is listed once in
+`devDependencies`.
+
 Remote placement and claim endpoints must remain on the selected broker's
 origin and contain no URL credentials (`HOBO_BROKER_ENDPOINT_UNSAFE`). Anonymous
 session discovery may use a separate HTTPS host, but placement credentials and
@@ -437,13 +557,20 @@ Pulumi adapter or live Pulumi setting takes precedence.
 `identity agent discover|register|status|claim|poll|token|rotate|revoke` exposes
 `@hobo/identity-auth-md` in the composed CLI. An explicitly selected broker can advertise
 its protected resource through `resourceMetadataUrl`; a matching registration
-then authenticates placement through a real `private_key_jwt` token exchange.
-Human login, agent-principal claim, and infrastructure claim remain independent.
-Infrastructure claim gates further agent management on the required key rotation;
-revocation refuses further token exchange and placement. Credentials stay in
-owner-only local files. `test/auth-md-https.test.ts` proves the complete flow over
-self-hosted HTTPS, including scope refusals, replacement-key proof, and revocation.
+then authenticates placement by exchanging its identity assertion through the
+authorization server's jwt-bearer grant. `identity agent claim <resource> <ref> <email>`
+starts the spec's claim ceremony and prints the claim URL and user code;
+`poll` redeems the claim token at the token endpoint. Human login,
+agent-principal claim, and infrastructure claim remain independent.
+Infrastructure claim gates further agent management on a fresh access token;
+revocation revokes the current access token and refuses further token exchange
+and placement. Credentials stay in owner-only local files.
+`test/auth-md-https.test.ts` drives the complete flow over HTTPS against a server
+that answers from the `@hobo/identity-auth-md` pact, including scope refusals,
+rotation and revocation.
+It checks the CLI state records with the pinned cue from `cueBinary()` in `@hobo/repo-root`.
 See [auth.md CLI configuration](../../packages/internal/identity/auth-md/README.md#cli-integration).
+For an auth.md secret store, `hobo claim open secret-store` starts a fresh claim attempt through `@hobo/identity-secret-store-claim`'s `openOwnedClaimAction` and returns the verification URI, the user code and the code's own expiry as `data.action`; `test/claim-ceremony-verbs.test.ts` checks that the code comes from the provider at open time and that a code that has already expired is refused, never shown.
 
 Local launch, receipt, and lifecycle event payloads have executable
 Protobuf/CUE contracts in `data-models/composition.*`. Credential material stays
@@ -484,10 +611,18 @@ control verifies lease and process identity for reuse and shutdown. Temporary
 expiry closes the server and records teardown. No broker or relay account is
 needed. `hobo dev --serve` remains the foreground development loop.
 
+Every plain-HTTP loopback listener the CLI opens (served Bindles, the worker
+control port, the CD listener, fleet pairing and the GitHub App callback)
+answers through `guardLoopbackRequests` from `@hobo/core/loopback`. A request
+whose `Host` is not a loopback name on the listener's port gets 421, and a
+foreign `Origin` gets 403. The GitHub App callback also accepts its tunnel's
+public origin.
+
 Run `hobo dev --devenv --devenv-profile backend` to enter the project's
 `devenv.nix` shell with the declared `backend` profile before starting the
-local loop. Omit the profile to use the base shell. This opt-in requires
-the `devenv` executable on `PATH`. Plain `hobo dev` and `--no-devenv` require
+local loop. Omit the profile to use the base shell. The profile reaches
+devenv bound as `--profile=<name>`, so a name that starts with `-` stays the
+profile. This opt-in requires the `devenv` executable on `PATH`. Plain `hobo dev` and `--no-devenv` require
 no Nix installation. The local Yard still runs the project and reports its
 existing service fidelity.
 
@@ -537,6 +672,16 @@ opening a form, verify that its owner settings remain private; otherwise report
 the missing capability instead of collecting identifiers or values in chat.
 The transcript audit flags known private fields in nested owner-tool inputs and
 results, including API keys and numeric identifiers, without printing their values.
+
+`hobo cd up` creates a missing CD journal member only after claiming it in the
+owner store, so two concurrent runs create one Neon database. Infisical,
+Bitwarden Secrets Manager, a Bitwarden vault and 1Password all offer the claim.
+A store without it refuses with `HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE`.
+
+For a hosted Vercel release interrupted after submission, resume observation
+of the original operation. HoBo checks the saved job identity, current production
+revision and all approved aliases before clearing its project lock. A conflicting
+job, a changed alias or an offline project keeps the release on hold.
 
 For the HoBo.CD Vercel service, stage the production deployment upstream
 without assigning domains. Supply its immutable identity and the current
@@ -702,7 +847,7 @@ point (`createVercelClient` and `createVercelDeployProvider` too) takes a team
 id trimmed, and takes an empty or blank one as none: with none, the deploy and
 any create are in the token's own scope. The resolver plane's project lookups
 and creates carry that `teamId`. A run whose credentials
-come from OpenSesame (`HOBO_CREDENTIALS=opensesame`) keeps them too: the
+come from OpenSesame (`HOBO_MCP_HANDSHAKE=opensesame`) keeps them too: the
 relaunched `hobo` starts from `@hobo/secrets-opensesame`'s allowlisted
 environment, and `VERCEL_TEAM_ID` and `VERCEL_ORG_ID`, team or account ids and
 not credentials, are on that allowlist. The helper's outputs say what happened:
@@ -795,7 +940,10 @@ the Station, Junction and provider Yards in one trusted module. CD resolves each
 service against the destination Camp grant before the first write. Inspect
 `trails` in the JSON deployment logs to follow each service through promotion
 and rollback. Progressive traffic and data handover require their own registered
-Station routing and fenced Trails connections.
+Station routing and fenced Trails connections. An embedder of
+`openCdRuntime` can pass `importModule` to read those modules itself, as the
+Yard tests do instead of replacing the shared default importer; like
+`topology`, it is refused for an enrolled Yard.
 
 **Standalone bundle.** `pnpm run bundle:cli` builds a minified, self-contained
 `hobo` (36 MB of code, 545 MB with the packages that cannot be bundled, against
@@ -867,6 +1015,13 @@ build `apps/relay` (or the chosen `--root-directory`), and Vercel's
 GitHub integration must be able to read the
 repository.
 
+A `--build prebuilt` stage identifies its build by the deployment URL that
+`vercel deploy` prints, then checks that the build carries this Freight and
+commit (`src/vercel-prebuilt.ts`). It never takes the newest build for the
+Freight, which a retry or another runner may have uploaded. An upload that
+prints no URL, or whose build names another Freight or commit, fails with
+`HOBO_CI_DEPLOY_STAGE_FAILED`.
+
 A credential-free binding may omit `deployOidcSubject` or carry the writer's
 protected-environment subject. Any other nonempty subject is malformed and makes the
 workflow gate fatal rather than a credential-free skip.
@@ -893,6 +1048,22 @@ What it deliberately does not do:
 - **Create the project, or reach production, unasked.**
 - **Schedule anything.** The Bindle declares the repair schedule; this verb
   does not create a platform schedule or an external trigger for it.
+
+For the hosted CI relay, run `hobo can-deploy` in the relay Bindle directory
+through the same HoBo MCP session that selected the CI store with
+`choose_secret_store`. This check reads the bound production folder, validates
+the runtime configuration and checks the owner account and public origin.
+Missing and invalid entries are reported by name only. A dry run describes
+the plan without verifying that folder.
+
+Live relay delivery checks the folder before calling Vercel, including when
+staging a preview. If the owner channel supports private forms and authorized
+writes, HoBo requests only the affected entries and a one-use writer sign-in.
+It validates the proposed configuration, writes to the bound folder and reads
+it again before proceeding. Use `hobo ci app create` for a new GitHub App.
+Keep credentials out of chat, command arguments, project files and deployment
+variables. If the store cannot be verified, reconnect in the owner session
+and rerun `hobo can-deploy`.
 
 The dry run prints the plan, and `--json` carries it as `data.plan`: a
 `VercelGitDeploymentPlan` (`data-models/vercel_git_deployment.proto`, generated
@@ -928,7 +1099,7 @@ Requests to https://api.vercel.com:
      always: one deployment, built by Vercel from the commit
 ```
 
-**Credentials from OpenSesame (`HOBO_CREDENTIALS=opensesame`, ADR-0170).**
+**Credentials from OpenSesame (`HOBO_MCP_HANDSHAKE=opensesame`, ADR-0170).**
 The composed `hobo` then relaunches itself once, before composing anything, as
 `opensesame dev --agent --schema <generated> run -- <this invocation>` (through
 [`@hobo/secrets-opensesame`](../../packages/internal/providers/secrets/opensesame/README.md)), reading
@@ -943,7 +1114,7 @@ not brokered. `src/credentials-opensesame.ts`. An invocation that runs no verb
 (`--help`, no verb, an unknown verb or option) needs no credential: it is answered
 without starting OpenSesame, composed with none.
 
-The `hobo` bin is `src/bin/hobo-launcher.ts`: it answers an invocation that names no verb (`hobo`, `--help`, a usage error) with `@hobo/commands` alone, whose output for those is the same, and imports the composed runtime in `src/bin/hobo.ts` only for a verb (and for `hobo fleet`, which parses its own arguments). That runtime registers its TypeScript loader (`src/typescript-loader.ts`, an in-thread `module.registerHooks` loader that strips types with the exact-pinned `oxc-transform`) for TypeScript bindle sources (`src/bindle.ts`) only when the verb is not asking for help; HoBo does not use `tsx`. Child processes that run TypeScript (the local deployment worker, a relaunch from source) get the same loader with `--import`. In the `hobo-cli` image `hobo --help` takes about 0.14 s. The image's bundle names `dist/bin/hobo-launcher.js` as an entry beside `hobo.js` and `hobo-mcp.js`, because the image's `hobo` wrapper starts the launcher; esbuild's code splitting keeps the launcher's `import("./hobo.js")` pointing at the bundled runtime.
+The `hobo` bin is `src/bin/hobo-launcher.ts`: it answers an invocation that names no verb (`hobo`, `--help`, a usage error) with `@hobo/commands` alone, whose output for those is the same, and imports the composed runtime in `src/bin/hobo.ts` only for a verb (and for `hobo fleet`, which parses its own arguments). That runtime registers its TypeScript loader (`src/typescript-loader.ts`, an in-thread `module.registerHooks` loader that strips types with the exact-pinned `oxc-transform`) for TypeScript bindle sources (`src/bindle.ts`) only when the verb is not asking for help; HoBo does not use `tsx`. `hobo-mcp`'s server registers the same loader before it serves, so `dev`, `plan` and `up` load a TypeScript Bindle through MCP as they do from the terminal. Child processes that run TypeScript (the local deployment worker, a relaunch from source) get the same loader with `--import`. In the `hobo-cli` image `hobo --help` takes about 0.14 s. The image's bundle names `dist/bin/hobo-launcher.js` as an entry beside `hobo.js` and `hobo-mcp.js`, because the image's `hobo` wrapper starts the launcher; esbuild's code splitting keeps the launcher's `import("./hobo.js")` pointing at the bundled runtime.
 
 `hobo-mcp` relaunches the same way (its tools run the same verbs), stdin and stdout
 passing through to the relaunched server, but only with `OPENSESAME_STORE_PASSWORD`
@@ -953,6 +1124,25 @@ read the store passphrase from. Without it, it starts nothing and exits 1 with o
 (`createComposedHoboCli`, `createDefaultYardRuntime`, `openBareMetalYard`) never
 relaunch; outside a proxied run they throw the typed `OpenSesameCredentialsError`
 when the runtime is composed.
+
+`test/mcp-cold-start.test.ts` starts `hobo-mcp` through the launcher registered in
+`.cursor/mcp.json`, unchanged, from a fresh top-level Git checkout in a temporary
+directory whose entries link to this repository. The launcher refuses a checkout
+nested under another one ("HoBo MCP cannot select a nested Git checkout."), so the
+test runs the same way from a top-level clone and from a worktree nested in
+another checkout; `test/doctor-agent-tooling.test.ts` at the repository root
+covers that refusal.
+Its entries link to this checkout, so the launcher would run `pnpm install` here
+whenever `node_modules/.pnpm/lock.yaml` differs from `pnpm-lock.yaml`. The test
+checks that the two match before it starts the launcher, and fails instead of
+installing into a checkout other test runs are using.
+`test/live-mcp-fresh-checkout.test.ts` installs a fresh worktree with no
+terminal, so its `pnpm install` passes `--config.confirmModulesPurge=false`:
+without it pnpm aborts on a node_modules purge prompt
+(`ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`).
+When the server exits before it answers, the failure quotes the last 4000
+characters of its stderr, so a CI run names the reason, such as that refusal when
+the runner's temporary directory sits inside a checkout.
 
 The relaunch gets only the Node options that read no environment or code from disk
 (`src/relaunch-node-options.ts`): `node --env-file=.env hobo up` does not re-read
@@ -980,7 +1170,9 @@ Related execution paths:
 
 ## Layering and runtime assembly
 
-`@hobo/cli` sits in the apps layer and composes the packages below it:
+`@hobo/cli` sits in the apps layer and composes the packages below it.
+`e2e/ci.test.ts` imports `@hobo/ci-gh-actions` by package name, never through
+`../` into its files:
 
 ```
 @hobo/cli (apps, L3)
@@ -1025,7 +1217,10 @@ snapshot folding, and answers the CLI's queries. `hobo down` replays the same lo
 to tear resources down in reverse dependency order. Boundary payloads are parsed
 by the `@hobo/commands` yard client and the `@hobo/control-plane` gateway; local launch,
 receipt and lifecycle records are Protobuf/CUE models parsed through generated
-messages.
+messages. Flags, profile fields, plugin exports and other parsed records are read by
+own property only, and records rebuilt from parsed input (CD wire output, the
+Agent37 CI proposal) use null prototypes, so keys such as `__proto__` and
+`constructor` stay data.
 
 ### Local hosting
 
@@ -1037,6 +1232,41 @@ Use `hobo doctor` to inspect local configuration, broker state and runtime
 tools without installing anything. Pass the same `--home <path>` to both
 commands to use a separate HoBo home. Use `hobo down` from the same project to
 stop the deployment.
+
+### Authorized doctor assistance
+
+Plain `hobo doctor` runs the existing checks without invoking a harness.
+Use `--offline` to exclude both assistance and repairs.
+
+* `hobo doctor --fix --json` removes group and other permissions from the
+  selected owner's `profile.json` on POSIX. It verifies the file again after
+  the change. The direct CLI requires a current user profile verified against
+  the configured HTTPS OIDC issuer. It never starts sign-in. Review potential
+  prior disclosure and rotate any exposed credentials separately.
+* `hobo doctor --assist --json` requires a host with an approved runner.
+  The runner receives only a fixed instruction and known finding IDs. It
+  prioritizes one issue within 30 seconds. HoBo supplies the recommendation.
+  The standalone binary has no inference authority by default.
+* Combine the flags to request both operations. The repair is fixed by
+  `--fix`, independent of the selected priority. A refused or malformed
+  answer stops the operation before any change. No repair installs tools,
+  writes deployment settings or executes commands from a model.
+
+Inspect `data.assistance` for initial findings, priority and the repair
+outcome (`verified` or `unchanged`). On `HOBO_DOCTOR_UNAVAILABLE`, check
+permissions and session validity, then rerun plain diagnostics. The host must
+supply an absolute home path and bind the session project to the project
+directory. Grant the `doctor` port on `profile` only for the requested verbs
+(`assist`, `fix`). Advice additionally requires `inference` on the reviewed
+adapter with verb `run`. Agent callers need current delegation for each grant.
+
+For embedded clients inject `doctorHost` into `createComposedHoboCli`.
+Bind each invocation to a trusted session, authority, inference use, current
+eligibility review and a tool-free `HarnessRunner` factory that verifies its
+account against the grant. Keep credentials and callback wiring outside the
+project. For a previously signed-in Codex profile use the same trusted inputs
+with `codexDoctorHost(access, { profile, executable })`. The profile must be
+dedicated and owner-only. An absent or different account stops the request.
 
 ### Runtime hosts
 
@@ -1050,6 +1280,22 @@ root dispatches through `serveProjectOnHost` / `getRuntimeHost`.
 | oci host | WASM packed as OCI, scheduled on Kubernetes through kubectl | `@hobo/runtime-oci` |
 | cloud-native host | local mock and the explicitly registered Cloudflare remote handler | `@hobo/runtime-cloud-native` |
 | mesh env | `x-hobo-env-*` when a Camp injects configuration | Camp mesh |
+
+Records built from entries, such as injected env, service discovery, metadata
+and outputs, keep keys such as `__proto__` as data.
+
+`installInternalRouter` routes private hops by opening `globalThis.fetch` as a
+`propertyOverlay` from `@hobo/core/scoped-overlay`. Routers installed by
+overlapping hosts can be disposed in any order: the most recently installed
+router still open handles requests, and `fetch` is the original once all are
+disposed.
+
+The bare-metal Yard strips every reserved header a client sends (`x-hobo-*`,
+`x-forwarded-*`, `forwarded`, `x-real-ip`; see `@hobo/core/reserved-headers`)
+twice: where its public listener turns the Node request into a `Request`, and
+again on the mesh hop into a private component, which then carries only the
+`x-hobo-env-*` and `x-hobo-bindle-env` headers the router minted from the
+Bindle env.
 
 Bindle dependencies declare the runtime they need:
 
@@ -1080,8 +1326,11 @@ hobo up
 
 Remote brokers are discovered first through `.well-known/hobo-broker`. Anonymous
 and `--temporary` deploys require `supportsAnonymous`. A claim rebinds ownership
-locally (event store) or remotely (`--broker` + `--token`) without
-re-provisioning. Human and agent principals stay distinct: the credential
+locally (event store) or remotely (`--broker` + `--token-file <path|->`) without
+re-provisioning. The claim token is read from a file or standard input, never
+from the command line, so it stays out of shell history and process listings.
+`hobo up --anonymous` prints the token once on its own line and a claim command
+that reads it from standard input. Human and agent principals stay distinct: the credential
 presenter mints ES256 DPoP proofs and audience-bound JWT-SVIDs, verifying each
 before sending it.
 
@@ -1115,6 +1364,8 @@ const { report, yards } = registerLocalSubstrateYards({
   only host access. Discovery itself is **pure over the injected probes**: no
   `process.env`, no `execSync`, no network, no clock, no randomness. Tests
   describe a whole machine as data.
+  The parsed `env` keeps only string values and is built from entries, so
+  a variable named `__proto__` stays data.
 - `discoverLocalSubstrates(probes, { now? })` — frozen report, one finding per
   kind, sorted by kind. Two calls with the same probes are deep-equal.
 - `localSubstrateYards(report, { observations? })` / `registerLocalSubstrateYards`
@@ -1376,6 +1627,16 @@ mutant that starts from the working tree reaches a counterexample after the
 final source check; the execution-copy path below keeps the launched digest
 equal to the digest placement approved.
 
+The copy holds the project's own files. When a `tsconfig*.json` in the project
+extends a file outside it, as a monorepo's shared base does, the copy also
+holds that file and every file it extends in turn, under `.hobo-extends/`, and
+the `extends` paths point there. Those files are part of the digest, so a
+change to a shared base needs a new approval. A base outside the project that
+sets a path option (`baseUrl`, `paths`, `typeRoots`, `rootDir`, `rootDirs`,
+`outDir`, `include`, `files`, `exclude` or `references`) is refused, because
+its paths would change meaning in the copy. A path collected twice with
+different contents or mode stops the copy instead of keeping the later one.
+
 ```mermaid
 stateDiagram-v2
   s0: Local deployment is requested
@@ -1456,7 +1717,7 @@ cleanup. Check ownership and file integrity before retrying.
 
 - **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), runs Better Auth migrations, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
 - **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.
-- **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, fails closed if the Better Auth cookie is absent or `/sign-out` returns non-2xx, and revokes the session in `AuthOnboarding` only after issuer sign-out succeeds so all boxes fail closed; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
+- **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, reports `revoked: true` only when Better Auth names the session for the held cookie and answers `/sign-out` with `200`, and revokes only the recorded session id, never one HoBo derives; without the cookie it returns `HOBO_AUTH_REVOCATION_UNCONFIRMED` with `revocation: "unknown"` at once and records no revoke; for any other answer the issuer retries the sign-out, then the command returns the same code, keeps the cookie, and says the session may still be live; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
 - **Diagnostics (`hobo doctor`):** reports `data.alchemyAuth` readiness (`configured`, `authProvider`, `signingKeyLocator`, `boxId`, `allowCrossBoxReuse`, `sessionExpired`) without exposing secret values.
 - **Toolchain (`hobo doctor`):** in a project with `mise.toml`, `data.toolchain` compares the installed `node`, `pnpm` and `turbo` against their pins in `mise.toml` and the `package.json` `packageManager`/`turbo` entries, and runs `mise doctor` and `pnpm doctor`; each drift or reported problem becomes a remediation line.
 
@@ -1480,6 +1741,43 @@ settings for a staging example. Append `--json` for automation. This command
 runs before account setup, runtime initialization or source execution.
 If detection is incomplete, correct the reported inputs before building.
 
+## Review a CD proposal
+
+Use `hobo cd propose` with `--preview`, the release and target digests,
+the expected version and a reason. The preview requests no approval and
+performs no deployment. For example, with the identifiers from a scoped
+release read, run
+
+```sh
+hobo cd propose --app "$APP" --subject "$RELEASE_ID" --target-id "$TARGET_ID" \
+  --expected-version "$VERSION" --reason "$REASON" --preview --json
+```
+
+Review the returned plan, source, destination, policy and predecessor.
+Then replace `--preview` with `--reviewed --idempotency-key "$KEY"`,
+using the exact `preview.idempotencyKey` from that response. Keep the
+other arguments and identity unchanged. The delegated MCP CD tool uses
+the same arguments and requires the matching Camp and proposal grant.
+An agent must use its own preview key. A stale plan requires a fresh
+read and review. A lost write receipt should be retried with the original
+arguments and key.
+
+The authenticated operator listener accepts a read-only POST to
+`/v1/cd/actions/preview-proposal` with a v1 proposal draft. Its inspected
+receipt lists the derived key, plan, target, source, policy and predecessor
+digests in that order. The preview uses the same request limits and
+session checks as action submission. Bind the controller's
+`proposalInventory` to a verified reader of current tenant, target,
+state version, revision, exposure and promotion digests. Health counts
+alone cannot establish exposure. Without that reader, preview and
+agent proposals fail closed. Human bearer grants remain user-only.
+Delegate an agent through a separately authenticated operator session.
+
+`test/cd-production-graph.test.ts` drives this controller review end to
+end: it prepares the review, dispatches and replays the first target, then
+advances the graph. The case alone takes about 10 s, the default limit, so the review setup
+and the case each allow 30 s, as the replay step already did.
+
 ## Monitoring transports and operator control
 
 A trusted host can pass a restricted `AuthContext` from `@hobo/mcp` to
@@ -1489,6 +1787,31 @@ adapter rejects local operator authority. It supports JSON-RPC POST and
 cursor polling. There is no server-sent event stream. Discovery and
 `hobo://monitoring/` resources reflect the current grant. See
 [the MCP query limits](../mcp/README.md#scoped-monitoring).
+
+`hobo-mcp --monitor <absolute project dir> [--camp <camp>]` serves one
+project read-only under the `sre` monitoring profile. The Camp defaults to
+`local`. It lists `deploy` (status and logs only) and three sources:
+
+| Source | Rows |
+|---|---|
+| `monitoring-health` | One row for the `hobo up` lease in `.hobo/local-deployment.json`: `healthy` while its process runs, `unhealthy` once it stops. No deployment, no row. |
+| `monitoring-releases` | Every deployment record: the Yard deployment from the event log, the current `hobo up` lease (dated by its start time, `healthy` or `unhealthy` like the health row) and up to 200 CD promotions from the HoBo home journal, oldest first. A live deployment is `healthy`. |
+| `monitoring-incidents` | The failed, rolled-back and rejected promotions, and a rejected, rolled-back or blocked Yard deployment. |
+
+Monitoring, `hobo inspect`, `hobo inspect graph` and `hobo drift` read one
+set of deployment records (`src/deployment-records.ts`): the Yard event log,
+the local `hobo up` receipt and the CD promotions. Each reports the live
+records as `data.live` (inspect, graph and drift) or as `healthy` rows, so
+they agree on what is running. Inspect and graph also list every record in
+`data.deployments`, and a source they could not read in `data.unreadable`.
+`test/deployment-records.property.test.ts` drives `hobo up`, a Yard deploy,
+CD promotions and `hobo down` in random order and checks the views agree
+after each step.
+
+A journal that cannot be opened makes the read fail. It never answers as
+an empty page. Other tools are not served, so register this server beside
+the full `hobo-mcp` rather than in place of it. The HoBo Claude app reads
+from it as `hobo-monitor`.
 
 Keep monitoring separate from `createAgentOperator`. A trusted host must
 resolve the latest run, actor grant and independent human decision inside
@@ -1511,3 +1834,218 @@ Pass `operator.reversal(runId)` as the authorization callback to the
 supervised delivery advisor for the exact current Set and predecessor.
 The operator initiates a request only. Verify actual recovery independently
 before closing an incident.
+
+## Pair a browser for relay delivery
+
+A trusted host can import `runOwnerDevice` from `@hobo/cli/owner-device`.
+Supply an owner-only HTTPS `origin` forwarding to an isolated `port`, the
+clean relay checkout’s `apps/relay` directory as `cwd`, and the 40-character
+`revision` on main. The listener binds all interfaces. Block direct access
+to the port and preserve Host and Origin. The host and HTTPS gateway must
+be trusted to serve the browser code. Disable request recording and use a
+dedicated process with isolated HoBo state. Never expose this on a public
+tunnel or use an untrusted checkout.
+
+Deliver the verification URI and user code from `announce` privately to
+the requesting owner. Never log either. Pair within ten minutes and keep
+the same tab open. Reloading it uses a rotating, single-use reconnect
+ticket in sessionStorage. Treat the tab and origin as private. The host
+retains the selected store, scoped vault and pending step in memory. A
+reload replaces the previous transport without extending expiry or
+replaying an answer. No provider credentials, PIN or form values are saved
+in browser storage. If tab storage is disabled, stay on the original page.
+Five incorrect attempts or a lost session require a new
+invocation. Review the revision and targets before selecting the store.
+This pairs HoBo’s MCP forms. Bitwarden still requires its own enrollment
+and device approval. Provisioning can create a project or collection, grant
+machine access and issue a one-day token that survives the session. Never enter a master password or MFA code in HoBo.
+
+The host runs preview and then production with provisioning and the
+existing CI delivery gates. Both use the same in-memory CI owner session.
+Use `report` for status and result codes and `signal` for cancellation.
+The session closes on exit, cancellation or after thirty minutes. Cancellation
+prevents subsequent targets. A target already running may finish. Check the
+delivery journal before retrying.
+
+For an owner-only ChatGPT preview, set `chatgptPreview: true` and send
+the complete `previewUri` from `announce` privately. Treat the link like
+the one-time code. Select **Copy code** to copy it or **Open in browser**
+to fill it in automatically. The standalone page accepts both `#code=…`
+and legacy code fragments. A random `?prefill=` handle lets the new tab
+request the code once from the open preview over a same-origin browser
+channel if navigation drops the fragment. If the browser isolates the
+tabs, paste the code manually. Never put the code in a query parameter.
+Both pages clear the transfer URL from browser history. Only the
+introduction can appear inside ChatGPT. The owner must
+still select **Pair browser** and review the requested operation.
+Do not log, publish or forward these links.
+
+On a private desktop running the owner process, set `localDesktop: true`
+and use exactly `http://127.0.0.1:<port>` with the same unprivileged port.
+This mode binds exclusively to IPv4 loopback. Keep the browser on the same
+machine. Never forward or publish this listener. Both pages refuse framing.
+With both options and an `invite` callback, opening the private desktop
+invitation starts no timer until the owner selects **Start pairing**.
+The same tab then receives the prefilled code. Keep the invitation private
+and disable HTTP header logging.
+The browser treats loopback as a secure context for Web Crypto.
+
+For a standalone browser, pass an optional `invite(url)` callback to
+`runOwnerDevice`. Deliver that private link to the owner outside an iframe.
+Opening it does not issue a code. The first same-origin **Start pairing**
+submission starts the ten-minute window and calls `announce` immediately.
+Deliver the code separately to the owner. Unused invitations expire after
+thirty minutes. Without `invite`, the host announces a code immediately.
+Keep links, codes and form contents out of logs. A paired browser still
+requires deployment consent and a working store session. A `refused` report
+means neither deployment started. Only share the public result code.
+
+Before provider approval, **Back** discards the current form and returns
+to store selection. **Try again** keeps the selected store after a
+correctable sign-in or settings error if it is still offered. Neither step extends the paired
+session or resubmits a deployment. Enter credentials again when prompted.
+For Bitwarden cloud, select a region. Only select self-hosting if you run
+your own server. Confirm Bitwarden organization membership before approval.
+
+The owner host loads the same TypeScript support as the CLI and checks both
+deployment plans before announcing a code. A successful store sign-in belongs
+to the paired HoBo session for that project and CI family. A failed target
+does not discard it. Keep the paired tab open. **Retry** is available only
+for a failure known to precede dispatch. Recheck the pinned checkout and
+store access before resuming just that target. HoBo requires a promoted
+preview and the same Freight in production. An ambiguous response or an
+existing delivery record blocks replay. Reconcile the journal with Vercel
+before another run.
+
+The result screen retains the in-memory connection until **End session**,
+cancellation, revocation, process exit or the original session deadline.
+By default HoBo reuses an existing paired sign-in for this project and CI
+family. For a fresh sign-in, select **Remember this project’s store sign-in
+on this host** during deployment review to allow reuse across restarts.
+Leave it unchecked to keep the connection in memory for this session.
+An unreadable or rejected saved session stops delivery before a new login.
+Set `storePolicy: "ephemeral"` to skip saved pairing lookup for a new process.
+Use
+`storePolicy: "remember"` on a private, trusted host only with the owner's
+permission. The deployment review explains retention. HoBo seals the selected
+provider's settings and approved sign-in together using the existing owner
+sign-in cache. This is scoped to the canonical project directory, CI family
+and current store selection on that host. Use the same private state directory
+when starting a new host. A provider can expire or revoke its own sessions.
+
+When the owner has declined any further login requests, set
+`storePolicy: "reuse-only"`. A missing saved connection stops the host before
+a pairing code is issued. A rejected connection stops delivery without
+prompting for credentials. A valid connection still requires browser pairing
+and deployment approval. Neither approval nor credentials are saved in browser
+storage. Use `hasDeviceStore(cwd)` to check for a readable saved selection
+and `forgetDeviceStore(cwd)` to remove it. Removing the saved selection does
+not revoke a live connection or provider-issued access. A store selected in
+another project or before reselection cannot restore this connection.
+
+For the Bitwarden relay, the private owner dialog checks the existing
+GitHub App before deployment. It reads all five entries from the selected
+project and defaults to reusing valid entries. HoBo can look up the App ID
+from the Yard project and recover the client ID from GitHub. It checks the
+signing key, registration, webhook configuration and installation on the
+approved repository. An App with runner management access requires
+separate confirmation. The OAuth client secret and webhook signing secret
+also need a live OAuth exchange and webhook delivery to prove they work.
+
+The dialog checks relay configuration and policy against the installation.
+It asks before saving changes. New entries use guarded creation. Only the
+signing key, OAuth client secret and webhook secret can be replaced. HoBo
+checks the prior values under its write lock and reads back the full set.
+External Bitwarden writers do not share this lock. Avoid concurrent edits. If recovery stops partway through, retry with the
+same project. HoBo keeps verified entries and requires conflicting values
+to be corrected in Bitwarden. Recovery never registers another GitHub App.
+A working workload reader and Vercel connection are still required to deploy.
+
+### Owner recovery transitions
+
+| State | Event and next action | Safety boundary |
+| --- | --- | --- |
+| Pair | Accept a current invitation and review revision, targets, retention and optional rotation. | Pairing alone grants no deployment approval. |
+| Store | Reuse the scoped connection or choose a store. Retry incorrect inputs in the private form. | An unusable saved connection stays intact. Reuse-only cannot silently switch accounts. |
+| Discover | Resolve missing identifiers against the approved project and origin. Retry unavailable discovery or correct conflicting identities. | Never overwrite identifiers to force a match. |
+| Access | With no usable signing key, authorize on GitHub, then inspect installations and repository visibility. Follow install, permission or suspension guidance and recheck. | A device grant is temporary. Denial and expiry require a fresh request. If device flow is disabled the owner can select signed verification. |
+| Verify | Check signed App identity, configuration and repository installation. Confirm runner privileges separately. | Retry transport failures. A rejected key prompts for a replacement. Repository access alone cannot approve a save. |
+| Repair | Supply only missing, rejected or explicitly selected credentials. Keep previous keys until delivery is verified. | Unsaved values stay in the active operation. Changing a webhook secret affects live traffic immediately. |
+| Persist | Approve the named changes. Read back even after a lost write response. Recheck partial writes and choose whether to reload conflicting changes. | Exact readback permits progress. A retry reuses saved entries. Cancellation cannot undo completed writes. |
+| Configure | Validate relay origin, policy, token digest, installation, workload reader and placement before dispatch. | Correct missing bindings at the owner host. A new vault sign-in cannot establish workload identity. |
+| Deliver | Check the approved checkout and session for each target. Retry only a known pre-dispatch failure on that target. | Preview must be promoted first. Production must report the same Freight. |
+| Reconcile | Inspect the journal after an ambiguous result, rollback or failed grant. | Unknown results and unexpected delivery evidence never authorize replay. |
+| Exit | Cancel, expire or lose access at any step. Reopen the saved store on a new approved request. | Stop further actions. Reconcile any in-flight delivery before retrying. |
+
+The host reports an `OwnerDeviceFailure` with a stable `code` when an
+owner operation cannot proceed. A busy profile permits at most three
+read attempts. Corrupt, expired, or inaccessible saved sign-ins stop the
+operation and leave the record in place. A provider refusal never triggers a
+second sign-in during recovery.
+
+When a pairing response is lost, the browser can retrieve the same encrypted
+reply only while that handshake is unacknowledged. A second identical
+handshake submission requires a transport failure followed by a negative
+lookup. A later interruption uses the current ticket and a fresh browser key
+to check progress without resending the previous form. The ticket rotates
+without extending the session deadline. If delivery is uncertain, check the
+delivery journal. HoBo does not automatically retry that deployment.
+
+### Reuse Bitwarden for Vercel relay delivery
+
+On Linux, install the [persistent owner service](deploy/owner-host/README.md) to keep the private MCP session and reader together across terminal disconnects. The service restores compatible saved access without prompting and checks the completed production receipt before serving configuration.
+
+A trusted, continuously running owner host can use one CI session for
+deployment and runtime reads. Keep the existing private MCP transport and
+mount only the read handler on a stable HTTPS origin. The operator supplies
+the origin and Vercel project metadata through trusted host configuration.
+Never take those values from a tool request.
+
+```ts
+import { composeHoboMcp } from "@hobo/cli/owner-host";
+
+const owner = composeHoboMcp({
+  projectDir: relayDirectory,
+  output: privateTransportOutput,
+  remote: true,
+  bitwardenRelay: {
+    kind: "bitwarden-oidc",
+    endpoint: readerOrigin,
+    vercelTeamId, vercelTeamSlug, vercelProjectId, vercelProjectName,
+    environment: "production",
+  },
+});
+if (!owner.bitwardenRelay) throw new Error("Missing relay reader");
+router.get("/v1/hobo/relay-config", owner.bitwardenRelay);
+```
+
+Pass the original Fetch Request with the canonical public URL. Disable
+caching and request and response logging on this route. Use one process
+for this route and the private MCP server and session. Select Bitwarden
+through the existing owner flow. The host uses that selection for the
+canonical relay project only. A missing binding uses the supplied metadata
+without a vault write. A conflicting Bitwarden entry or an access failure
+blocks delivery. Use separate owner access to isolate CI from CD.
+
+Run the prebuilt preview and promote the same receipt through this session.
+A staged deployment cannot read production configuration. Promotion
+authorizes its ID and verifies the production origin before retiring the
+previous grant. A failed promotion revokes the candidate. For an uncertain
+result inspect the journal and the active Vercel deployment before retrying.
+A replacement preview can supersede a stranded, unauthorized preview.
+
+Call `await owner.close()` when ending the session. This stops runtime
+reads. Expiry, a change of vault or process loss also requires a fresh
+qualification. Keep the reader available throughout production service.
+Transient pairing pages and delegated CD processes cannot host it. See
+[reader requirements](../relay/CONFIG-SERVICE.md#bitwarden-through-an-owner-operated-reader).
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Shared test fixtures
+
+Tests take the synthetic 1Password service-account token from
+`@hobo/ci/testing/onepassword-service-account` and the stub Infisical server
+from `@hobo/secrets-claim-adapters/testing/stub-infisical`, both declared
+dependencies, never through a relative path into another package.

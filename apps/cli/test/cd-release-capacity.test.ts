@@ -161,7 +161,10 @@ describe("release capacity", () => {
 			const tenants = full ? 100 : 4;
 			const retained = full ? 10000 : 40;
 			const clients = full ? 20 : 4;
-			const sessions = new Map<string, ReleaseActionService>();
+			const sessions = new Map<
+				string,
+				Pick<ReleaseActionService, "dispatch">
+			>();
 			const providers: number[] = [];
 			let decisions = 0;
 			let stress = false;

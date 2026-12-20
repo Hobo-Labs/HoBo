@@ -15,26 +15,29 @@ import {
 } from "./decimal.js";
 import { accrue, active, amounts } from "./funding.js";
 import { adjust, initial, interpret, lower, settled } from "./interpreter.js";
+import { append, emptyLog, receipt, records } from "./journal-log.js";
 import { rebateDue, validAt } from "./kernel.js";
 import { bounded, quantize } from "./measurement.js";
 import { amount, incrementalRate } from "./rates.js";
 
 function requireValue(values: Map<string, Decimal>, name: string) {
 	const value = values.get(name);
-	if (!value) throw new RangeError(`unknown value: ${name}`);
+	if (!value) throw new RangeError("unknown value", { cause: name });
 	return value;
 }
 
 export function journal(plan: CommercialPlan, currency: string) {
 	const grants = plan.balances ?? [];
-	const lots = grants.map((grant, index) => ({
+	const opening = grants.map((grant, index) => ({
 		account: grant.asset,
 		starts: grant.starts ?? 0,
 		expires: grant.expires ?? Number.MAX_SAFE_INTEGER,
 		key: String(index),
 	}));
-	if (lots.some((lot) => lot.expires <= lot.starts))
+	if (opening.some((lot) => lot.expires <= lot.starts))
 		throw new RangeError("empty grant window");
+	let lots = emptyLog<(typeof opening)[number]>();
+	for (const lot of opening) lots = append(lots, lot);
 	const tariffs = new Map(
 		(plan.tariffs ?? []).map((rate) => [rate.dimension, rate]),
 	);
@@ -53,7 +56,7 @@ export function journal(plan: CommercialPlan, currency: string) {
 	) {
 		state = interpret(state, [{ kind, key, amount: quantity }]);
 	}
-	const entries: {
+	let entries = emptyLog<{
 		at: number;
 		rule: string;
 		kind: Posting["kind"];
@@ -61,12 +64,12 @@ export function journal(plan: CommercialPlan, currency: string) {
 		amount: string;
 		currency?: string;
 		converted?: string;
-	}[] = [];
+	}>();
 	let at = 0;
 	let meters = new Map<string, Decimal>();
 	function balances() {
 		const assets = new Map<string, Decimal>();
-		for (const lot of lots)
+		for (const lot of records(lots))
 			if (validAt(BigInt(at), BigInt(lot.starts), BigInt(lot.expires)))
 				accrue(assets, lot.account, requireValue(state.lots, lot.key));
 		return assets;
@@ -94,7 +97,7 @@ export function journal(plan: CommercialPlan, currency: string) {
 			case "var":
 				return requireValue(state.variables, key);
 			default:
-				throw new RangeError(`unknown reference ${ref}`);
+				throw new RangeError("unknown reference", { cause: ref });
 		}
 	}
 
@@ -187,7 +190,7 @@ export function journal(plan: CommercialPlan, currency: string) {
 		else if (kind === "credit") {
 			const key = String(lots.length);
 			apply(kind, key, quantity);
-			lots.push({
+			lots = append(lots, {
 				account,
 				starts: at,
 				expires:
@@ -196,7 +199,7 @@ export function journal(plan: CommercialPlan, currency: string) {
 			});
 		} else if (kind === "debit") {
 			apply(kind, account, quantity);
-			for (const lot of lots.slice().sort((a, b) => a.expires - b.expires)) {
+			for (const lot of records(lots, (a, b) => a.expires - b.expires)) {
 				if (settled(state)) break;
 				if (
 					lot.account === account &&
@@ -210,10 +213,14 @@ export function journal(plan: CommercialPlan, currency: string) {
 			apply(kind, account, resolved.units);
 			bounded(state.total);
 			bounded(state.subtotal);
-			entries.push({ ...entry, currency: source, converted: fmt(cash) });
+			entries = append(entries, {
+				...entry,
+				currency: source,
+				converted: fmt(cash),
+			});
 			return true;
 		}
-		entries.push(entry);
+		entries = append(entries, entry);
 		return true;
 	}
 
@@ -241,8 +248,8 @@ export function journal(plan: CommercialPlan, currency: string) {
 		matches,
 		execute(rule: CommercialRule) {
 			const prior = state;
-			const size = lots.length;
-			const length = entries.length;
+			const savedLots = lots;
+			const savedEntries = entries;
 			let committed = false;
 			try {
 				for (const posting of rule.postings ?? [])
@@ -253,8 +260,8 @@ export function journal(plan: CommercialPlan, currency: string) {
 			} finally {
 				if (!committed) {
 					state = prior;
-					lots.length = size;
-					entries.length = length;
+					lots = savedLots;
+					entries = savedEntries;
 				}
 			}
 		},
@@ -271,7 +278,7 @@ export function journal(plan: CommercialPlan, currency: string) {
 				remaining: amounts(balances()),
 				counts: amounts(state.counts),
 				variables: amounts(state.variables),
-				entries: entries.slice(),
+				entries: receipt(entries),
 			};
 		},
 	};
