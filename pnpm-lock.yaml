@@ -2218,6 +2218,12 @@ importers:
         specifier: 0.28.2
         version: 0.28.2
     devDependencies:
+      '@hobo/economics-broker':
+        specifier: workspace:*
+        version: link:../../economics/broker
+      '@hobo/economics-pricing':
+        specifier: workspace:*
+        version: link:../../economics/pricing
       '@hobo/runners-github':
         specifier: workspace:*
         version: link:../../providers/runners/github
