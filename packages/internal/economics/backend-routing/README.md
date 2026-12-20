@@ -282,3 +282,9 @@ The backend-routing proofs import the calculator and routing model helpers
 through their `@hobo/economics-calculator/model/<name>` and
 `@hobo/economics-routing/model/<name>` exports, never by relative path, so the
 declared dependencies carry the edge for turbo and impact selection.
+
+## Model entries
+
+Workspace proofs can import the network admission check through
+`./model/check-admission`. Node runs the `.mts` source with type stripping.
+The model sources are excluded from the published package.

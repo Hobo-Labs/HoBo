@@ -4,6 +4,7 @@ import { noDirectDeploymentRecordReadRule } from "./rules/no-direct-deployment-r
 import { noEnvironmentCredentialRule } from "./rules/no-environment-credential.ts";
 import { noFailOpenDecisionRule } from "./rules/no-fail-open-decision.ts";
 import { noHandleClearedBeforeRevokeRule } from "./rules/no-handle-cleared-before-revoke.ts";
+import { noHandmadeProviderFakeRule } from "./rules/no-handmade-provider-fake.ts";
 import { noInteractivePackageManagerSpawnRule } from "./rules/no-interactive-package-manager-spawn.ts";
 import { noLifoGlobalRestoreRule } from "./rules/no-lifo-global-restore.ts";
 import { noNotFoundAsRevokedRule } from "./rules/no-not-found-as-revoked.ts";
@@ -25,6 +26,7 @@ const antiSlopHoboPlugin = eslintCompatPlugin({
 		"no-environment-credential": noEnvironmentCredentialRule,
 		"no-fail-open-decision": noFailOpenDecisionRule,
 		"no-handle-cleared-before-revoke": noHandleClearedBeforeRevokeRule,
+		"no-handmade-provider-fake": noHandmadeProviderFakeRule,
 		"no-interactive-package-manager-spawn":
 			noInteractivePackageManagerSpawnRule,
 		"no-lifo-global-restore": noLifoGlobalRestoreRule,
