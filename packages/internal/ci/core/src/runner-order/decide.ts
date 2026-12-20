@@ -261,6 +261,7 @@ function skipRecord(
 export function effectiveRelayInputs(
 	order: ParsedRunnerOrder,
 	request: RunnerRouteRequest,
+	hostedLabels?: RouteFacts["hostedLabels"],
 ): RelayInputs {
 	const inputs = relayInputs(runnerOrderCatalog(order), request.inputs);
 	if (request.inputs.length > 0 && inputs.size === 0) return inputs;
@@ -277,6 +278,7 @@ export function effectiveRelayInputs(
 		requested,
 		orderAutoSize(order),
 		request.runId,
+		hostedLabels,
 	);
 }
 
@@ -357,7 +359,7 @@ export function decideRunnerRoute(
 			skipped: [],
 			notInOrder: [],
 		});
-	const inputs = effectiveRelayInputs(order, request);
+	const inputs = effectiveRelayInputs(order, request, facts.hostedLabels);
 	const walked = retryOrder(
 		preferFirst(order, facts.first),
 		facts.retry?.failedStep,
@@ -370,21 +372,7 @@ export function decideRunnerRoute(
 	for (const step of walked.steps) {
 		const key = stepKey(runnerOrderCatalog(order), step);
 		if (!key) throw new Error(`unknown runner step "${step.key}"`);
-		let labels = inputs.get(key);
-		const allowed = facts.hostedLabels?.get(key);
-		if (
-			allowed?.length &&
-			labels?.length === 1 &&
-			!allowed.includes(labels[0] ?? "") &&
-			(request.inputs.length === 0 ||
-				request.inputs.some(
-					(input) =>
-						input.key === key &&
-						input.labels.length === 1 &&
-						input.labels[0] === RUNNER_INPUT_AUTO,
-				))
-		)
-			labels = allowed.slice(0, 1);
+		const labels = inputs.get(key);
 		const result: StepResult = !labels
 			? skip("not_configured")
 			: key === "fleet"
