@@ -41,6 +41,14 @@ pnpm exec node scripts/checks/sdk-contracts.ts
 
 After merging `main` into a branch that changed dependencies, check the lockfile with `pnpm install --frozen-lockfile`. Git's text merge of `pnpm-lock.yaml` can keep a package entry whose peer suffix names versions `main` already replaced; `pnpm install --lockfile-only --fix-lockfile` rewrites those entries.
 
+Run `node --run typecheck:domain-models` after changing Alchemy or GitHub
+Actions CUE and protobuf bindings. The root typecheck also runs this
+no-emit project. Its TypeScript 7.1 compiler starts the local mapper in
+`scripts/checks/model-mapper` with `--runExternalCode` to resolve type-only
+imports against generated TypeScript. Regenerate bindings before checking.
+Use `node --run test:domain-verification` for the compiled checks and
+`node --run bench:domain` for warm prediction timings.
+
 Optional local hook:
 
 ```sh
