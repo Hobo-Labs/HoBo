@@ -64,7 +64,7 @@ import {
 	createFakeSandboxDriver,
 	createMemoryBus,
 	createMemoryEventStore,
-} from "../../core/src/testing/plumbing/index.js";
+} from "@hobo/fleet-core/testing";
 import { assembleAuthority } from "../src/compose/assemble.js";
 import { createPolicyDecisionRecorder } from "../src/identity/decisions.js";
 import { createStaticPrincipalDirectory } from "../src/identity/directory.js";
