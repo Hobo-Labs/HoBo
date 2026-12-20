@@ -104,6 +104,10 @@ function hitsIn(file: string): readonly Hit[] {
  * removed, fails below.
  */
 const ALLOWANCES = {
+	"packages/internal/providers/ci/gh-actions/test/cli-docker-driver.test.ts": {
+		literals: { "/nonexistent-docker-binary": 1 },
+		why: "a docker binary that is never launched: the signal has already aborted, so createDockerRun rejects before spawn (src/isolated-worker/docker-process.ts:54-57)",
+	},
 	"packages/internal/ci/core/test/workspace-backend.test.ts": {
 		literals: { "/nonexistent/hobo-program": 1 },
 		why: 'a program path handed to spawn, which only tries to execute it: the child\'s error event becomes "command could not start" (src/workspace-backend.ts:143-145); nothing writes there',
