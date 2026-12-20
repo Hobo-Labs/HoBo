@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import {
 	chmodSync,
+	existsSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
@@ -86,6 +87,7 @@ describe("isolated-worker-daemon.mts startup imports", {
 			fc.property(
 				fc.string({ maxLength: 12 }).filter((value) => !value.includes("\0")),
 				(setting) => {
+					rmSync(log, { force: true });
 					const result = spawnSync(
 						process.execPath,
 						["--experimental-strip-types", daemon],
@@ -101,6 +103,11 @@ describe("isolated-worker-daemon.mts startup imports", {
 						},
 					);
 					expect(result.status).toBe(1);
+					if (/^[\t\n\f\r ]|[\t\n\f\r ]$/u.test(setting)) {
+						expect(existsSync(log)).toBe(false);
+						expect(result.stderr).toMatch(/HOBO_TURBO_CONCURRENCY is invalid/u);
+						return;
+					}
 					const argv: unknown = JSON.parse(readFileSync(log, "utf8"));
 					expect(argv).toEqual([
 						"exec",
@@ -109,11 +116,11 @@ describe("isolated-worker-daemon.mts startup imports", {
 						"build",
 						"--filter=@hobo/ci-gh-actions",
 						"--output-logs=errors-only",
-						`--concurrency=${setting.trim() || "100%"}`,
+						`--concurrency=${setting || "100%"}`,
 					]);
 				},
 			),
-			{ numRuns: 12 },
+			{ numRuns: 12, examples: [[""], ["! "], ["  "]] },
 		);
 	});
 });
