@@ -27,8 +27,7 @@ import {
 	randomBytes,
 	timingSafeEqual,
 } from "node:crypto";
-import { create, fromBinary, type Message, toBinary } from "@bufbuild/protobuf";
-import type { GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { create, type Message } from "@bufbuild/protobuf";
 import type { EphemeralKey, EphemeralStatePort } from "@hobo/core";
 import {
 	RelayCacheAppStateSchema,
@@ -47,6 +46,7 @@ import type {
 	RelaySessionFamilies,
 	RelaySessionGrantKind,
 } from "../relay-owner-login.js";
+import { type RelayBinary, sessionBinary, stateBinary } from "./binary.js";
 import {
 	decodeRecord,
 	encodeRecord,
@@ -97,7 +97,7 @@ class SessionCrypto {
 			.digest("base64url");
 	}
 	seal<Sealed extends Message>(
-		schema: GenMessage<Sealed>,
+		codec: RelayBinary<Sealed>,
 		value: Sealed,
 		kind: SealedKind,
 	): string {
@@ -105,7 +105,7 @@ class SessionCrypto {
 		const cipher = createCipheriv("aes-256-gcm", this.sealKey, nonce);
 		cipher.setAAD(Buffer.from(kind));
 		const body = Buffer.concat([
-			cipher.update(toBinary(schema, value)),
+			cipher.update(codec.encode(value)),
 			cipher.final(),
 			cipher.getAuthTag(),
 		]);
@@ -120,7 +120,7 @@ class SessionCrypto {
 	}
 	/** The sealed value, or undefined for another key's record or a tampered one. */
 	open<Sealed extends Message>(
-		schema: GenMessage<Sealed>,
+		codec: RelayBinary<Sealed>,
 		stored: string,
 		kind: SealedKind,
 	): Sealed | undefined {
@@ -139,7 +139,7 @@ class SessionCrypto {
 				decipher.update(sealed.ciphertext.subarray(0, -16)),
 				decipher.final(),
 			]);
-			return fromBinary(schema, plain);
+			return codec.decode(plain);
 		} catch {
 			return undefined;
 		}
@@ -227,7 +227,7 @@ export class CacheGithubOAuthSessionStore
 		await this.create(
 			this.key("oauth-state", stateDigest),
 			this.crypto.seal(
-				RelayCacheOAuthStateSchema,
+				stateBinary,
 				create(RelayCacheOAuthStateSchema, {
 					browserDigest: digest(browserDigest),
 					accountId,
@@ -245,11 +245,7 @@ export class CacheGithubOAuthSessionStore
 		const key = this.key("oauth-state", stateDigest);
 		const entry = await this.options.state.get(key);
 		if (!entry) return undefined;
-		const record = this.crypto.open(
-			RelayCacheOAuthStateSchema,
-			entry.value,
-			"oauth-state",
-		);
+		const record = this.crypto.open(stateBinary, entry.value, "oauth-state");
 		if (!record || !sameText(record.browserDigest, digest(browserDigest)))
 			return undefined;
 		if (!(await this.options.state.delete(key, entry.version)))
@@ -275,7 +271,7 @@ export class CacheGithubOAuthSessionStore
 		await this.create(
 			this.key("oauth-session", sessionDigest),
 			this.crypto.seal(
-				RelayCacheOAuthSessionSchema,
+				sessionBinary,
 				create(RelayCacheOAuthSessionSchema, {
 					accountId,
 					githubId,
@@ -294,11 +290,7 @@ export class CacheGithubOAuthSessionStore
 			this.key("oauth-session", sessionDigest),
 		);
 		const record = entry
-			? this.crypto.open(
-					RelayCacheOAuthSessionSchema,
-					entry.value,
-					"oauth-session",
-				)
+			? this.crypto.open(sessionBinary, entry.value, "oauth-session")
 			: undefined;
 		if (!record || record.expiresAtMs <= now) return undefined;
 		return {

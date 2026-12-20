@@ -66,6 +66,9 @@ jobs:
           filter: ${{ github.event_name != 'push' && 'blob:none' || '' }}
           submodules: ${{ github.event_name != 'push' && 'recursive' || 'false' }}
           persist-credentials: false
+      - name: Check relay codec selection
+        if: github.job == 'validate'
+        run: node scripts/checks/relay-codec.mts
       - name: Materialize the complete verification range
         if: github.event_name != 'push'
         shell: bash
