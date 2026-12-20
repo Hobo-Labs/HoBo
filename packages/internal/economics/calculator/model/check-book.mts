@@ -42,7 +42,7 @@ export function journal(plan, currency) {
  for(const lot of opening)lots=append(lots,lot);
  const tariffs = new Map((plan.tariffs ?? []).map((rate) => [rate.dimension, rate]));
     let state = interpret(initial(), grants.map((grant, index) => ({
-        kind: "credit",
+        kind: $openingKind,
         key: String(index),
         amount: amount(grant.amount),
     })));
@@ -145,7 +145,7 @@ export function journal(plan, currency) {
         const entry = { at, rule, account, kind, amount: fmt(quantity) };
         if (kind === "set")
             apply(kind, account, quantity);
-        else if (kind === "credit") {
+        else if (kind === $credit) {
             const key = String(lots.length);
             apply(kind, key, quantity);
             lots=append(lots,{
@@ -165,7 +165,7 @@ export function journal(plan, currency) {
                     apply("consume", lot.key);
             }
             if (!settled(state))
-                return false;
+                return $short;
         }
         else {
             const cash = bounded(resolved.converted);
@@ -173,10 +173,10 @@ export function journal(plan, currency) {
             bounded(state.total);
             bounded(state.subtotal);
             entries=append(entries,{ ...entry, currency: source, converted: fmt(cash), });
-            return true;
+            return $cash;
         }
         entries=append(entries,entry);
-        return true;
+        return $ordinary;
     }
     function eligible(rule) {
         if (!active(rule, at))
@@ -200,13 +200,13 @@ export function journal(plan, currency) {
             const prior = state;
             const savedLots=lots;
             const savedEntries=entries;
-            let committed = false;
+            let committed = $initial;
             try {
                 for (const posting of rule.postings ?? [])
                     if (!post(rule.id, posting))
                         return false;
                 apply("count", rule.id);
-                committed = true;
+                committed = $done;
                 return true;
             }
             finally {
@@ -239,6 +239,23 @@ export function journal(plan, currency) {
 	journalProgram,
 	holes,
 );
+const flowFields = new Map<string, string>();
+for (const name of ["credit", "short", "ordinary", "cash", "initial", "done"]) {
+	const field = holes.get(`$${name}`);
+	ok(field);
+	if (name === "credit") {
+		ok(ts.isStringLiteral(field));
+		strictEqual(field.text, "credit");
+		flowFields.set(name, field.text);
+	} else {
+		ok(
+			field.kind === ts.SyntaxKind.TrueKeyword ||
+				field.kind === ts.SyntaxKind.FalseKeyword,
+		);
+		flowFields.set(name, field.getText());
+	}
+	holes.delete(`$${name}`);
+}
 const bindings = new Map(
 	Object.entries({
 		order: "ord",
@@ -381,6 +398,10 @@ const resolution = read("OperandResolution.smt2").replace(
 		return term;
 	},
 );
+const openingKind = holes.get("$openingKind");
+ok(openingKind && ts.isStringLiteral(openingKind));
+strictEqual(openingKind.text, "credit");
+holes.delete("$openingKind");
 const lines = [...holes].map(([name, node]) => {
 	const int = name === "$sort" || name === "$expiry";
 	const expr = emit(node);
@@ -400,6 +421,53 @@ const check = (text: string) =>
 		encoding: "utf8",
 		input: text,
 	}).trim();
+const keyLaw = read("GrantKey.smt2");
+strictEqual(check(keyLaw), "unsat\nsat\nsat\nsat");
+const keyStep = keyLaw.slice(0, keyLaw.indexOf("(push)(assert"));
+for (const [from, to] of [
+	["(div x 10)", "(div x 9)"],
+	["(mod x 10)", "(mod x 9)"],
+	["(str.++ s (digit x))", "(digit x)"],
+	["(* 10 (parent a))", "(* 9 (parent a))"],
+	["(= (= p q) (= (parent a) (parent b)))", "true"],
+	["(encode q b)", "(encode q a)"],
+] as const) {
+	ok(keyStep.includes(from), from);
+	strictEqual(check(keyStep.replace(from, to)), "sat", from);
+}
+for (const index of [0, 9, 10, 4294967294]) {
+	strictEqual(String(index), String(BigInt(index)));
+	strictEqual(BigInt(String(index)), BigInt(index));
+}
+const unsafe = 1n << 53n;
+strictEqual(Number(unsafe), Number(unsafe + 1n));
+ok(String(unsafe) !== String(unsafe + 1n));
+console.log(
+	"Opening grant indices and arbitrary bigint credit ordinals retain every decimal digit and distinguish distinct keys",
+);
+const openingProof =
+	ledgerKernel + read("OpeningGrants.smt2").replace("@kind", openingKind.text);
+strictEqual(check(openingProof), "unsat\nunsat\nsat\nsat\nsat");
+for (const [from, to, slot] of [
+	["(lots start) 0 probe", "(lots start) 1 probe", 0],
+	["step before credit", "step before debit", 1],
+	["(name cursor) (grant cursor)))", "(name probe) (grant cursor)))", 1],
+	["(name cursor) (grant cursor)))", "(name cursor) 0.0))", 1],
+	["(agrees prior cursor cursor)", "true", 1],
+	["(agrees prior cursor probe)", "true", 1],
+	["(= (ordinal (name cursor)) cursor)", "true", 1],
+	["(lots after) (+ cursor 1)", "(lots after) cursor", 1],
+] as const) {
+	ok(openingProof.includes(from), from);
+	strictEqual(
+		check(openingProof.replace(from, to)).split("\n")[slot],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Opening grants establish separate ledger cells with exact amounts across every prefix",
+);
 strictEqual(check(proof), "sat\nunsat");
 for (const { actual, mutant } of lines)
 	strictEqual(check(proof.replace(actual, mutant)), "sat\nsat", actual);
@@ -425,6 +493,110 @@ for (const [before, after, index] of [
 		"sat",
 		before,
 	);
+const flow =
+	transaction +
+	read("JournalFlow.smt2").replace(
+		/@(credit|short|ordinary|cash|initial|done)/g,
+		(_, name: string) => {
+			const field = flowFields.get(name);
+			ok(field, name);
+			return field;
+		},
+	);
+strictEqual(
+	check(flow),
+	"sat\nunsat\nsat\nunsat\nsat\nsat\nsat\nunsat" + "\nsat".repeat(7),
+);
+for (const [from, to] of [
+	["(ite shortage false", "(ite shortage true"],
+	["(ite countedOK true false)", "reachedCount"],
+	["(ite countedOK true false)", "true"],
+	["(= action credit) lotOK", "(= action debit) lotOK"],
+	["(or (distinct action credit) added)", "true"],
+	["(or (not more) suffixOK)", "true"],
+	["(= action refund)) true true", "(= action refund)) false true"],
+	["(= action refund)) true true", "(= action refund)) true false"],
+	["(- totalPosts (+ posted 1))", "(- totalPosts posted)"],
+] as const) {
+	ok(flow.includes(from), from);
+	strictEqual(check(flow.replace(from, to)).split("\n")[7], "sat", from);
+}
+console.log(
+	"Emitted posting exits and commit flag establish both journal append premises for every prefix",
+);
+const pairProof = read("JournalPair.smt2");
+const premiseStart = pairProof.indexOf("(=> lotAppended isCredit)");
+const premiseEnd = pairProof.indexOf("))\n(push)", premiseStart);
+ok(premiseStart > 0 && premiseEnd > premiseStart);
+const obligations = pairProof.slice(premiseStart, premiseEnd);
+const linked = pairProof
+	.replace("(declare-const posted Int)", "")
+	.replace(
+		obligations,
+		`
+ (= lotAppended added) (= rowAppended wrote) (= isCredit (= action credit))
+ (= interrupted stopped) (= allPosted reachedCount) (= countReturned countedOK)`,
+	)
+	.replace(
+		"(extendsRows oldRows oldLength)",
+		`
+ (= committed flag) ${obligations}
+ (extendsRows oldRows oldLength)`,
+	);
+strictEqual(
+	check(flow + linked),
+	"sat\nunsat\nsat\nunsat\nsat\nsat\nsat\nunsat" +
+		"\nsat".repeat(7) +
+		"\nunsat" +
+		"\nsat".repeat(4),
+);
+const pairStep = pairProof.slice(0, pairProof.indexOf("(push)(assert"));
+strictEqual(
+	check(transaction + pairProof),
+	"sat\nunsat\nsat\nunsat\nsat\nsat\nsat\nunsat" + "\nsat".repeat(4),
+);
+for (const [from, to] of [
+	["(ite rollback original nextLots)", "nextLots"],
+	["(ite rollback oldRows nextRows)", "nextRows"],
+	["(ite rollback checkpoint nextCursor)", "nextCursor"],
+	["(ite rollback oldLength nextLength)", "nextLength"],
+	["(store current cursor item)", "(store current length item)"],
+	["(store rows length rowItem)", "(store rows cursor rowItem)"],
+	["(=> (and rowAppended isCredit) lotAppended)", "true"],
+	["(=> interrupted (not allPosted))", "true"],
+	["(ite lotAppended 1 0)", "(ite rowAppended 1 0)"],
+] as const) {
+	ok(pairStep.includes(from), from);
+	strictEqual(
+		check(transaction + pairStep.replace(from, to)).split("\n")[7],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Independent credit and receipt logs preserve both prefixes and roll back together on interrupted postings and failed counts",
+);
+const freshness = transaction + read("CreditFreshness.smt2");
+strictEqual(
+	check(freshness),
+	"sat\nunsat\nsat\nunsat\nsat\nsat\nsat\nunsat" + "\nsat".repeat(5),
+);
+for (const [from, to] of [
+	["(= key (name cursor))", "true"],
+	["(< selected cursor)", "(<= selected cursor)"],
+	["(= (ordinal (name probe)) probe)", "true"],
+	["(+ cursor 1) cursor", "cursor cursor"],
+	["(ite rollback prior", "(ite rollback working"],
+	["(ite rollback checkpoint cursor)", "cursor"],
+	["(aligned prior checkpoint probe)", "true"],
+	["(aligned working cursor probe)", "true"],
+] as const) {
+	ok(freshness.includes(from), from);
+	strictEqual(check(freshness.replace(from, to)).split("\n")[7], "sat", from);
+}
+console.log(
+	"The next credit key is absent after every ledger step, commit and rollback",
+);
 const eligibility =
 	ledgerKernel +
 	read("RuleEligibility.smt2")
@@ -446,11 +618,18 @@ for (const [from, to] of [
 	["(<= end first)", "(< end first)"],
 ] as const)
 	strictEqual(check(eligibility.replace(from, to)).split("\n")[2], "sat", from);
+const parsedStart = resolution.indexOf("(define-fun parsed ");
+const parsedEnd = resolution.indexOf("(assert (parsed ref scalar tag key))");
+ok(parsedStart >= 0 && parsedEnd > parsedStart);
 const reference = read("Reference.smt2")
+	.replace("@parsed", resolution.slice(parsedStart, parsedEnd))
 	.replace("@literal", emit(literal))
 	.replace("@offset", emit(offset));
 strictEqual(check(reference), "sat\nunsat\nsat\nsat\nsat");
 for (const [from, to] of [
+	['(not (str.contains t ":"))', "true"],
+	['(and (= s t) (= k ""))', "(= s t)"],
+	["(and literal (not separator))", "literal"],
 	["(< colon 0)", "(<= colon 0)"],
 	["(+ colon 1)", "colon"],
 	["(and literal separator)", "separator"],
@@ -1048,14 +1227,18 @@ const recordHelper = termFunctions.statements.find(
 ok(recordHelper);
 bind(
 	parse(`export function recordMatches(values,reported,present=new Map()){
- const keys=new Set([...values.keys(),...present.keys(),...Object.keys(reported),]);
- return all(Array.from(keys,(key)=>{
+ function field(key){
  const exists=present.get(key)??String(values.has(key));
  if(!Object.hasOwn(reported,key))return \`(not \${exists})\`;
  const value=values.get(key);
  if(value===undefined)return "false";
  return all(exists,equal(value,decimal(reported[key]??"")));
- }));
+ }
+ let result="(and true";
+ for(const key of values.keys())result+=" "+field(key);
+ for(const key of present.keys())if(!values.has(key))result+=" "+field(key);
+ for(const key of Object.keys(reported))if(!values.has(key)&&!present.has(key))result+=" "+field(key);
+ return result+")";
 }`),
 	parse(recordHelper.getText()),
 	new Map(),
@@ -1071,16 +1254,47 @@ const recordProof = read("RecordReplay.smt2").replace(
 );
 strictEqual(check(recordProof), `unsat${"\nsat".repeat(6)}`);
 for (const [from, to] of [
-	["(store keys item true)", "keys"],
+	["(and fromPresence (not fromValues))", "fromPresence"],
+	[
+		"(and fromReport (not fromValues) (not fromPresence))",
+		"(and fromReport (not fromValues))",
+	],
+	[
+		"(and fromReport (not fromValues) (not fromPresence))",
+		"(and fromReport (not fromPresence))",
+	],
 	["(ite fromPresence flag fromValues)", "fromValues"],
 	["(or fromValues fromPresence fromReport)", "(or fromPresence fromReport)"],
 	["(or fromValues fromPresence fromReport)", "(or fromValues fromReport)"],
 	["(or fromValues fromPresence fromReport)", "(or fromValues fromPresence)"],
 	["(not existsHere)", "true"],
 	["(= amount reported)", "true"],
-	["(and previous (ite listed", "(and true (ite listed"],
+	["(and previous (=> checkValue", "(and true (=> checkValue"],
 ] as const)
 	strictEqual(check(recordProof.replace(from, to)).split("\n")[0], "sat", from);
 console.log(
-	"Record key union preserves explicit presence, absent values and every extra or missing field",
+	"Three disjoint ledger scans preserve explicit presence, absent values and every extra or missing field",
+);
+
+const conservation = ledgerKernel + read("JournalConservation.smt2");
+strictEqual(check(conservation), "unsat\nunsat" + "\nsat".repeat(6));
+for (const [from, to] of [
+	["(+ spent draw)", "spent"],
+	["(here credit)", "(= op credit)"],
+	["(+ charges (ite (= op charge) n 0.0))", "charges"],
+	["(+ refunds (ite (= op refund) n 0.0))", "refunds"],
+	["(here count)", "(= op count)"],
+	["(and (= op close) (> (total s) budget))", "(> (total s) budget)"],
+	["(ite live (balance result) 0.0)", "(balance result)"],
+	["(ite restore s result)", "result"],
+] as const) {
+	ok(conservation.includes(from));
+	strictEqual(
+		check(conservation.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Emitted ledger steps conserve cash, lot balances, counts and closed-frame budget exposure over arbitrary prefixes",
 );

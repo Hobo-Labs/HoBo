@@ -1,6 +1,6 @@
 import { compareDecimal, parseDecimal } from "@hobo/economics-calculator";
-import { parseNetwork } from "./_generated/cue/data_models/parse.js";
 import type { Network } from "./_generated/cue/data_models/types.js";
+import { parseNetwork } from "./manifest.js";
 import { route } from "./solver.js";
 
 export type RoutePlan = NonNullable<ReturnType<typeof route>["plan"]>;

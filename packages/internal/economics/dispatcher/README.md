@@ -508,3 +508,7 @@ stops execution until reconciliation.
 ## Ordering
 
 Candidate rankings and decision vectors are total orders, identifiers sort by UTF-16 code units from `@hobo/core/order`, and route recovery compares expiry and observation times as instants rather than raw numbers.
+
+## Shared test fixtures
+
+The traffic-routing tests take `observation` from `@hobo/stations/testing` and the pricing fixtures from `@hobo/economics-pricing/testing`, both declared dependencies, never through a relative path into another package, so turbo and impact selection see the edge.
