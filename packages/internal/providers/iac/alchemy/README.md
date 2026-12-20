@@ -844,6 +844,8 @@ bounded `HttpUiMapping` model checks source attestation, disabled replay and one
 requested UI operation for AWS, Rivet and Cloudflare. It assumes the mapper's
 admission predicates and does not prove the implementations or providers.
 
+Its tests import `@hobo/core` and `@hobo/runtime-core` by package name. The adapter boundary keeps `@hobo/bindles` and the economics packages out of its dependencies, so tests still reach those through relative paths.
+
 ## Runner Provider Layers (`@hobo/iac-alchemy/runners`)
 
 `@hobo/iac-alchemy/runners` provides Alchemy v2 `Resource` definitions and `Provider` Layers for HoBo's self-hosted and burst CI runner targets:
@@ -858,7 +860,7 @@ admission predicates and does not prove the implementations or providers.
 ## Environments, Integrations & Test Harness
 
 - `@hobo/iac-alchemy/environments`: registers HoBo's Alchemy v2 `AuthProvider` (`HoboAuthProviderLayer`, `HOBO_AUTH_PROVIDER_NAME = "HoboAuth"`, `HoboAuthCredentialsFromProviderLayer` with `lazyCredentials` caching and fail-closed `NeedsReauth`), builds `OwnerStoreSecretProvider` entries through `createHoboSecretProviders` (unconditionally disabling ambient shell secrets via `Secrets.ProcessEnv({ disabled: true })` and isolating reads with `ConfigProvider.layer`), and validates Alchemy stages (with `isYardStage` from `@hobo/yards`) and profiles with redacted `ProviderDetails`. `owner://` credential parsing comes from `@hobo/secrets-locators/owner-credentials`.
-- `@hobo/iac-alchemy/test-harness`: provides a Vitest-compatible `createAlchemyTestHarness` following Alchemy's `Test.make` one-deploy-per-suite (`beforeAll(deploy)` / `afterAll(destroy)`) and provider-lifecycle session patterns.
+- `@hobo/iac-alchemy/test-harness`: provides a Vitest-compatible `createAlchemyTestHarness` following Alchemy's `Test.make` one-deploy-per-suite (`beforeAll(deploy)` / `afterAll(destroy)`) and provider-lifecycle session patterns. It also exports `isolateAlchemyHome`, a Vitest setup that points `ALCHEMY_HOME` at a temporary directory, and `routeFixture` with `testOperation` and `testStateOwnership` for Yard packages that exercise the IaC route port; `test/route-fixture.ts` and `test/alchemy-home.setup.ts` re-export them for this package's own tests.
 - Integrations that use an Alchemy provider package live with the HoBo package for that vendor, and the core declares none of those providers:
   - `@alchemy.run/better-auth`: [`@hobo/identity-better-auth/alchemy`](../../identity/better-auth/README.md), with `readHoboBetterAuthConfig`.
   - `@alchemy.run/infisical`: [`@hobo/secrets-infisical/alchemy`](../../secrets/infisical/README.md); `@alchemy.run/doppler`: [`@hobo/secrets-doppler`](../../secrets/doppler/README.md).
