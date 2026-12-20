@@ -1,11 +1,11 @@
-import { pathToFileURL } from "node:url";
-import { repoPath } from "@hobo/repo-root";
-import "../../calculator/model/array-shape.mts";
+import "@hobo/economics-calculator/model/array-shape";
 import { ok, throws } from "node:assert/strict";
+import { pathToFileURL } from "node:url";
+import { verifyModules } from "@hobo/economics-calculator/model/modules";
+import { verifyParser } from "@hobo/economics-calculator/model/parser";
+import { verifySchemas } from "@hobo/economics-calculator/model/schema";
+import { repoPath } from "@hobo/repo-root";
 import ts from "typescript";
-import { verifyModules } from "../../calculator/model/modules.mts";
-import { verifyParser } from "../../calculator/model/parser.mts";
-import { verifySchemas } from "../../calculator/model/schema.mts";
 import { bind, parse, read } from "./syntax.mts";
 
 const compiledManifestSource = read("../dist/manifest.js");

@@ -218,6 +218,9 @@ scale for arbitrary coefficients, and the keyed update for a quoted price.
 Unquoted resources retain their original fixed price in quoteNetwork.
 
 Routing and calculator proofs share the syntax matcher in calculator/model/bind.mts.
+The parser, simulation, quote, traversal and syntax checks import calculator
+helpers through `@hobo/economics-calculator/model/<name>` so Turbo and impact
+selection can follow the declared workspace dependency.
 
 ### Simulation and projection
 
