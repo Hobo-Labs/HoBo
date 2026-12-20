@@ -1,8 +1,19 @@
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { isAbsolute, relative, sep } from "node:path";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
+
+function inside(directory: string, file: string) {
+	const path = relative(directory, file);
+	return (
+		!!path && !isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`)
+	);
+}
+strictEqual(inside("package", "package/dist/index.js"), true);
+strictEqual(inside("package", "package-other/dist/index.js"), false);
+strictEqual(inside("package", "package"), false);
 
 function closure(
 	roots: Iterable<string>,
@@ -413,10 +424,27 @@ export function verifyModules(
 			else {
 				const destination = external[target];
 				ok(destination, target);
-				strictEqual(
-					realpathSync(new URL(`node_modules/${target}`, root)),
-					realpathSync(destination),
+				const resolved = execFileSync(
+					process.execPath,
+					[
+						"--experimental-import-meta-resolve",
+						"--input-type=module",
+						"-e",
+						"process.stdout.write(import.meta.resolve(process.argv[1], process.argv[2]))",
+						"--",
+						target,
+						href,
+					],
+					{ encoding: "utf8" },
 				);
+				const actual = realpathSync(new URL(resolved));
+				const expected = realpathSync(destination);
+				if (statSync(expected).isDirectory()) {
+					ok(inside(expected, actual), target);
+				} else {
+					strictEqual(actual, expected);
+					yield destination.href;
+				}
 				linked.add(target);
 			}
 		}

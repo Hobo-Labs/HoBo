@@ -4,8 +4,18 @@ Digest-pinned container images for the Pact Broker lane live in
 [`pinned-container-images.json`](pinned-container-images.json) (shared with
 [`compose.pact.yml`](compose.pact.yml) and
 [`test/pinned-postgres-testcontainers.test.ts`](../test/pinned-postgres-testcontainers.test.ts)).
-Production relay images are built from
-[`../deploy/Dockerfile`](../deploy/Dockerfile) (multi-stage, non-root `1000:1000`).
+Each entry keeps its tag for readers and compose. `parsePinnedImage` hands
+Testcontainers the digest alone (`postgres@sha256:…`): with a tag and a digest,
+dockerode pulls the tag as the repository, the pull fails inside a stream
+Testcontainers does not check, and container create reports `No such image`.
+The Testcontainers suite runs only when `HOBO_DOCKER_LANE=1`, which a Docker
+lane sets; with the variable set and no Docker engine it fails instead of
+skipping. Ordinary workspace shards never start it, even on a runner that has
+Docker.
+Production relays run `hobo ci serve` from the HoBo CLI image, using the
+[`../deploy/`](../deploy/README.md) manifests;
+[`../deploy/Dockerfile`](../deploy/Dockerfile) builds the relay operations image
+(multi-stage, non-root `1000:1000`).
 
 The [local runner Pact Broker lane](LOCAL-RUNNER-PACT.md) adds generated Pact
 consumer contracts, native provider verification, real broker publication and
@@ -61,8 +71,8 @@ outside this contract.
 The hand-authored GitHub REST pacts `github-billing-usage.pact.json`,
 `relay-checks.pact.json`, `app-registration-boundary.pact.json`,
 `github-user-admin.pact.json`, `github-app-verification.pact.json`,
-`github-oauth-session.pact.json` and `github-app-webhook-deliveries.pact.json`
-are replayed through `pactBackedTransport` by the tests the
+`github-oauth-session.pact.json`, `github-relay-owner-sign-in.pact.json` and
+`github-app-webhook-deliveries.pact.json` are replayed through `pactBackedTransport` by the tests the
 [inventory](pact-inventory.md#github-rest-pacts-replayed-through-pactbackedtransport)
 names. No provider has verified these pacts.
 

@@ -1463,13 +1463,14 @@ strictEqual(
 	check(winner),
 	"sat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat\nsat\nsat",
 );
-for (const [from, to] of [
+const planOwnerMutations = [
 	["(< probe planEnd)", "(<= probe planEnd)"],
 	["(<= planStart probe)", "(< planStart probe)"],
 	["plansSeen owner)", "plansSeen (- 1))"],
 	["(< nextOwner plansSeen)", "(<= nextOwner plansSeen)"],
 	["(+ planStart planWidth)", "(+ planStart planWidth 1)"],
-] as const)
+] as const;
+for (const [from, to] of planOwnerMutations)
 	strictEqual(check(winner.replace(from, to)).split("\n")[7], "sat", from);
 for (const [from, to] of [
 	["(and scored (accepts a))", "(accepts a)"],
@@ -1504,7 +1505,14 @@ const leafWinner = [
 		"(leafRank total position latest)",
 	),
 ].join("\n");
-strictEqual(check(leafWinner), `sat\nunsat${"\nsat".repeat(9)}`);
+strictEqual(
+	check(leafWinner),
+	"sat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat\nsat\nsat",
+);
+for (const [from, to] of planOwnerMutations) {
+	ok(leafWinner.includes(from), from);
+	strictEqual(check(leafWinner.replace(from, to)).split("\n")[7], "sat", from);
+}
 for (const [from, to] of [
 	["(leafRank total position latest)", "true"],
 	[
@@ -2507,7 +2515,7 @@ console.log(
 
 const visitImports =
 	parse(`import { deepStrictEqual,ok,strictEqual } from "node:assert/strict";
-import { CueConstraintError } from "../dist/_generated/cue/cue.js";
+import { CueConstraintError } from "@hobo/core/cue";
 import { compareDecimal } from "../dist/decimal.js";
 import type {CommercialPlan,CommercialRequest,optimizeCommercialPlan,} from "../dist/index.js";
 import {journal} from "../dist/journal.js";

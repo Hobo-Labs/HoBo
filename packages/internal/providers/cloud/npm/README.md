@@ -165,9 +165,12 @@ bodies. `test/contract.test.ts` checks that every interaction answers some
 scenario, and replays the pact through `pactBackedTransport` in those
 scenarios, asserting the interactions it serves in order. The CUE lane resolves the pinned `cue` v0.18.0 through `cueBinary()` from
 `@hobo/repo-root` and fails without it. The
-live lane is read-only and skips visibly unless `HOBO_NPM_LIVE_REGISTRY`,
-`HOBO_NPM_LIVE_TOKEN`, `HOBO_NPM_LIVE_PACKAGE`, `HOBO_NPM_LIVE_VERSION`,
-`HOBO_NPM_LIVE_DIST_TAG` and `HOBO_NPM_LIVE_TARBALL` are set. Adding
+live lane is `apps/cli/test/live-npm.test.ts` in `@hobo/cli`, because it
+reads its token as `owner://NPM_TOKEN` through the owner store session and
+never from the environment. It is read-only and skips visibly until HoBo MCP's
+`choose_secret_store` has established that session and
+`HOBO_NPM_LIVE_REGISTRY`, `HOBO_NPM_LIVE_PACKAGE`, `HOBO_NPM_LIVE_VERSION`,
+`HOBO_NPM_LIVE_DIST_TAG` and `HOBO_NPM_LIVE_TARBALL` name the version. Adding
 `HOBO_NPM_LIVE_PROMOTE_TAG=<scratch tag>` (scoped package) opts into one real
 dist-tag move through the unescaped route.
 

@@ -659,6 +659,11 @@ export function createRelayMcpOauth(options: {
 			);
 		if (signedIn === "not_owner")
 			return refuse("access_denied", "the GitHub user does not own this relay");
+		if (signedIn === "token_not_revoked")
+			return refuse(
+				"server_error",
+				"GitHub did not confirm the sign-in token was revoked",
+			);
 		const authorizationCode = sealer.seal("code", {
 			c: state.c,
 			a: signedIn.accountId,

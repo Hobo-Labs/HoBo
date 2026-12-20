@@ -388,12 +388,19 @@ const selection: VercelProductionSelection = {
 	previousDeploymentId: "dpl_old",
 	domains: ["shop.example"],
 };
-function production() {
+function production(rollingRelease: JsonObject | null = null) {
 	const calls: TransportRequest[] = [];
 	const state = {
 		current: "dpl_old",
 		alias: "dpl_old",
 		expectedDomain: "shop.example",
+		domain: {
+			projectId: "prj_owned",
+			gitBranch: null,
+			customEnvironmentId: null,
+		},
+		rollingRelease,
+		currentSubstate: "PROMOTED",
 		autoAssign: false,
 		team: "team_owned",
 		project: "prj_owned",
@@ -407,7 +414,7 @@ function production() {
 		drift: false,
 		canObserve: true,
 		job: null as null | {
-			fromDeploymentId: string;
+			fromDeploymentId: string | null;
 			toDeploymentId: string;
 			type: string;
 			jobStatus: string;
@@ -428,7 +435,7 @@ function production() {
 		if (call.method === "POST") {
 			const toDeploymentId = path.split("/").at(-1) ?? "";
 			state.job = {
-				fromDeploymentId: state.current,
+				fromDeploymentId: state.current === "none" ? null : state.current,
 				toDeploymentId,
 				type: path.includes("/promote/") ? "promote" : "rollback",
 				jobStatus: "pending",
@@ -451,14 +458,23 @@ function production() {
 				targets:
 					state.current === "none"
 						? {}
-						: { production: { id: state.current, readyState: "READY" } },
+						: {
+								production: {
+									id: state.current,
+									readyState: "READY",
+									readySubstate: state.currentSubstate,
+								},
+							},
 				autoAssignCustomDomains: state.autoAssign,
+				rollingRelease: state.rollingRelease,
 				lastAliasRequest: state.job,
 			});
 		}
 		if (path === "/v9/projects/prj_owned/domains")
 			return ok({
-				domains: [{ name: state.expectedDomain, verified: true }],
+				domains: [
+					{ ...state.domain, name: state.expectedDomain, verified: true },
+				],
 				pagination: { next: null },
 			});
 		if (path === "/v4/aliases/shop.example")
@@ -536,9 +552,14 @@ function production() {
 	};
 }
 
+const gradualRelease = {
+	target: "production",
+	stages: [{ targetPercentage: 5 }, { targetPercentage: 100 }],
+};
+
 describe("Vercel production revisions", () => {
 	it("inspects without mutation, observes production aliases after a lost response and restores the prior production ID", async () => {
-		const f = production();
+		const f = production({ target: "production", stages: null });
 		const observed = await f.adapter.inspect(selection);
 		expect(observed).toMatchObject({
 			currentDeploymentId: "dpl_old",
@@ -569,6 +590,7 @@ describe("Vercel production revisions", () => {
 			previousDeploymentId: "dpl_next",
 			deploymentId: "dpl_old",
 		};
+		f.state.rollingRelease = gradualRelease;
 		expect(
 			vercelProductionCapabilities(await f.adapter.inspect(restore)).map(
 				(c) => c.operation,
@@ -658,10 +680,16 @@ describe("Vercel production revisions", () => {
 			null,
 			{ ...job, type: "rollback" },
 			{ ...job, requestedAt: job.requestedAt + 1 },
+			{ ...job, fromRollingReleaseId: "dpl_partial" },
 		]) {
 			f.state.job = replacement;
 			await expect(observe()).rejects.toMatchObject({ code: "CONFLICT" });
 		}
+		f.state.job = { ...job };
+		Reflect.deleteProperty(f.state.job, "jobStatus");
+		await expect(observe()).rejects.toMatchObject({
+			code: "INSUFFICIENT_EVIDENCE",
+		});
 		f.state.job = job;
 		await expect(
 			f.connect().reconcile(selection, "op", "rollback"),
@@ -714,6 +742,15 @@ describe("Vercel production revisions", () => {
 		[{ staged: false }, "WRONG_TARGET"],
 		[{ oldAvailable: false }, "RECOVERY_UNAVAILABLE"],
 		[{ autoAssign: true }, "CONFLICT"],
+		[{ rollingRelease: gradualRelease }, "CONFLICT"],
+		[
+			{ rollingRelease: { target: "production", stages: false } },
+			"INSUFFICIENT_EVIDENCE",
+		],
+		[{ currentSubstate: "ROLLING" }, "CONFLICT"],
+		[{ domain: { projectId: "prj_foreign" } }, "STALE_PLAN"],
+		[{ domain: { gitBranch: "feature" } }, "STALE_PLAN"],
+		[{ domain: { customEnvironmentId: "env_test" } }, "STALE_PLAN"],
 		[{ alias: "dpl_other" }, "STALE_PLAN"],
 		[{ expectedDomain: "drift.example" }, "STALE_PLAN"],
 		[{ current: "dpl_other" }, "STALE_PLAN"],

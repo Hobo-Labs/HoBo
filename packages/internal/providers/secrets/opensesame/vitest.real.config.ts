@@ -1,5 +1,5 @@
 import { defineConfig } from "vitest/config";
-import { capVitestWorkers } from "../../../../../scripts/ci/vitest-max-workers.mts";
+import { capVitestWorkers } from "../../../../../vitest.config.ts";
 
 // The real lane: the real `opensesame`, the plugin's test build, a sealed
 // store, a recording TLS upstream. It needs HOBO_OPENSESAME_KIT (see

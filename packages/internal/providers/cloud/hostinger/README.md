@@ -175,7 +175,9 @@ events. Read stores rebuild from the log, so no snapshot here is load-bearing.
   describe: a 404 for an unknown machine id or an unheld domain's zone read, a
   paginated virtual-machine envelope, a record for a different machine, an
   undocumented machine state, a sparse website record, and provider error text
-  that echoes a token.
+  that echoes a token. In `test/hosting-lifecycle.test.ts` the virtual-machine
+  request still has to match the pact first; only then does the undocumented
+  answer replace the recorded one.
 - `contracts/provider-hostinger-boundary.pact.json` — HoBo's own boundary for
   this package (manifest, realize, resolve, fleet power).
 
@@ -185,3 +187,7 @@ events. Read stores rebuild from the log, so no snapshot here is load-bearing.
 dependency already produced it; a standalone run builds it once through `scripts/dev/ensure-built.mts`.
 The `pretest` hook does not rebuild `dist/` itself, so a CI shard running several workspace tests at
 once never reads half-written declarations.
+
+## Ordering
+
+Resolver lists and keys sort with `compareCodeUnits` from `@hobo/core/order`, so their order is the same on every host and locale.

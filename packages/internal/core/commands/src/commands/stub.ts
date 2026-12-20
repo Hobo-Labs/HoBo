@@ -12,6 +12,7 @@ import {
 } from "@hobo/codegen";
 import type { JsonObject } from "@hobo/core";
 import type { CommandModule } from "../shell/registry.js";
+import { codegenFailure } from "./codegen-failure.js";
 
 export interface StubCommandOptions {
 	readonly engine?: CodegenEngine;
@@ -23,9 +24,9 @@ export function createStubCommand(
 	return {
 		run: async ({ context, flags }) => {
 			const projectRoot = resolve(context.projectDir ?? context.cwd);
-			const engine =
-				options.engine ?? (await selectProjectCodegenEngine(projectRoot));
 			try {
+				const engine =
+					options.engine ?? (await selectProjectCodegenEngine(projectRoot));
 				const result = await runCodegen(
 					{ projectRoot, check: flags.check },
 					{ engine },
@@ -43,18 +44,7 @@ export function createStubCommand(
 					},
 				};
 			} catch (error) {
-				if (error instanceof CodegenError) {
-					return {
-						ok: false,
-						status: "error",
-						code: error.code,
-						message: error.message,
-						remediation: [
-							"Run `hobo stub` (or `hobo codegen`) to rewrite the checked-in src/_generated/ tree, including the trainable stubs.",
-						],
-						data: { command: "stub", detail: error.detail },
-					};
-				}
+				if (error instanceof CodegenError) return codegenFailure("stub", error);
 				throw error;
 			}
 		},

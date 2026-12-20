@@ -1,3 +1,4 @@
+import { epochMs, positiveQuantity } from "@hobo/core/measure";
 import { createAgent37Client } from "@hobo/runners-agent37";
 import {
 	createAgent37FakeServer,
@@ -28,9 +29,9 @@ const pool = {
 	template: "agent37-ubuntu",
 	type: "vm" as const,
 	region: "us" as const,
-	cpu: 2,
-	memory: 4,
-	disk: 20,
+	cpu: positiveQuantity(2),
+	memory: positiveQuantity(4),
+	disk: positiveQuantity(20),
 	network: { allow: ["github.com"] },
 };
 const servers: FakeAgent37Server[] = [];
@@ -66,7 +67,7 @@ async function fixture(
 	const driver = createAgent37SandboxDriver({
 		client,
 		pool,
-		now: () => now + 60_000,
+		now: () => epochMs(now + 60_000),
 	});
 	return { client, driver, fake };
 }
@@ -188,7 +189,7 @@ describe("Agent37 sandbox lifecycle", () => {
 		const { cpu: _cpu, ...sized } = pool;
 		const driver = createAgent37SandboxDriver({
 			client,
-			pool: { ...sized, memory: 8 },
+			pool: { ...sized, memory: positiveQuantity(8) },
 		});
 		await driver.create({ ...configuration, vcpus: 4 });
 		const instance = fake.state.instances[0];

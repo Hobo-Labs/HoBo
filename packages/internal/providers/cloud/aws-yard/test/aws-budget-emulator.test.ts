@@ -52,6 +52,12 @@ import {
 	targetPricingUnavailable,
 } from "@hobo/economics-pricing";
 import {
+	makeScenario,
+	perUnitCharge,
+	usage,
+	workload,
+} from "@hobo/economics-pricing/testing";
+import {
 	type AlchemyBindleMapping,
 	alchemyTarget,
 	createAlchemyIacProvider,
@@ -70,12 +76,6 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-	makeScenario,
-	perUnitCharge,
-	usage,
-	workload,
-} from "../../../../economics/pricing/test/fixtures.js";
 import { awsBindleMappers } from "../src/aws.js";
 import { createAwsKmsCryptography } from "../src/aws-cryptography.js";
 import {

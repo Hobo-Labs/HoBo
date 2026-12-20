@@ -1,10 +1,12 @@
+import { parseArgv } from "@hobo/commands";
 import { createReplayService } from "@hobo/observability-replay";
 import { describe, expect, it } from "vitest";
-import { isJsonObject, type JsonObject } from "../src/json.js";
+import { isJsonObject } from "../src/json.js";
 
 import { createReplayCommand } from "../src/replay-command.js";
 
-function runInput(args: string[], flags: JsonObject = {}) {
+function runInput(argv: string[]) {
+	const { args, flags } = parseArgv(["replay", ...argv]);
 	return {
 		args,
 		flags,
@@ -52,8 +54,12 @@ describe("hobo replay", () => {
 		).toBe(true);
 
 		const byError = await cmd.run(
-			runInput(["list"], { error: "err-99" }) as never,
+			runInput(["list", "--error", "err-99"]) as never,
 		);
+		const byOtherError = await cmd.run(
+			runInput(["list", "--error", "err-1"]) as never,
+		);
+		expect(byOtherError.data?.sessions).toEqual([]);
 		const listedByError = byError.data?.sessions;
 		expect(
 			Array.isArray(listedByError) &&

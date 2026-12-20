@@ -530,9 +530,25 @@ describe("host billing and journal replay", () => {
 		await h.relay.claim(lease.id, "valid");
 		h.api.host.status = "completed";
 		h.clock.now = h.api.host.updated_at;
-		h.api.deleteStatus = 409;
-		await expect(h.relay.reconcile(lease.id, 22)).rejects.toThrow(/cleanup/);
-		expect(h.store.get(lease.id)?.state).toBe("running");
+		for (const status of [409, 404, 422]) {
+			h.api.deleteStatus = status;
+			await expect(h.relay.reconcile(lease.id, 22)).rejects.toMatchObject({
+				code: "revocation-unconfirmed",
+			});
+			expect(h.store.get(lease.id)?.state).toBe("running");
+		}
+	});
+	it("settles after a 404 only when GitHub reports the job completed on the one-job runner", async () => {
+		const h = setup();
+		const lease = await reserve(h);
+		await h.relay.dispatchPending();
+		await h.relay.claim(lease.id, "valid");
+		h.api.host.status = "completed";
+		h.clock.now = h.api.host.updated_at;
+		h.api.deleteStatus = 404;
+		h.api.jobs.set(lease.jobId, { status: "completed", runner_id: 42 });
+		await h.relay.reconcile(lease.id, 22);
+		expect(h.store.get(lease.id)?.state).not.toBe("running");
 	});
 	it("replays projections and recovers interrupted launch intents after restart", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-ci-test-"));

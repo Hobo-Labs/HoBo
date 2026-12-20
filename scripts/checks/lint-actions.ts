@@ -82,7 +82,6 @@ const allowedEnabled = new Set([
 	vercelEvidenceFile,
 	"hobo-ci.yml",
 	"verification.yml",
-	"lane-bucket.yml",
 	"ci-deps-publish.yml",
 	"examples-e2e.yml",
 	"dev-env-smoke.yml",
@@ -537,7 +536,7 @@ export const REQUIRED_JOB_DRAFT_IF_MESSAGE = `job-level if must be ${CANONICAL_E
 const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 	[
 		"hobo-ci.yml:required-checks",
-		"always() && needs.validate.outputs.gates-nothing != 'true' && (needs.validate.result != 'success' || needs.validate.outputs.reported != 'true') && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false))",
+		"always() && needs.validate.outputs.gates-nothing != 'true' && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false))",
 	],
 	[
 		"hobo-ci.yml:lint-cache-seed",
@@ -915,11 +914,8 @@ function relayRequest(job: Record<string, JsonValue>): string {
 		.join(", ");
 }
 
-export const LANE_BUCKET_FILE = "lane-bucket.yml";
-
 const DEPS_LAYER_INLINE_JOBS = new Set([
 	"hobo-ci.yml:main_workspace_tests",
-	`${LANE_BUCKET_FILE}:lane`,
 	...loadPlan().map(
 		(job) => `${basename(job.workflow)}:${job.workflowJob ?? job.id}`,
 	),
@@ -936,15 +932,14 @@ export const LINUX_RELAY_REQUEST = LINUX_RELAY_INPUTS.map(
 export const GITHUB_HOSTED_RELAY_REQUEST = "github: ubuntu-latest";
 
 function relayOnly(file: string): boolean {
-	return ["hobo-ci.yml", LANE_BUCKET_FILE, "merge-queue-reaper.yml"].includes(
-		file,
-	);
+	return ["hobo-ci.yml", "merge-queue-reaper.yml"].includes(file);
 }
 
 const GITHUB_HOSTED_RELAYS = new Set([
 	"provider-ledger.yml:relay-ledger",
 	"hobo-ci.yml:relay-lint-cache-seed",
 	"hobo-ci.yml:relay-validate-docker",
+	"verification.yml:relay-verify-docker",
 	"cd-site.yml:relay-candidate",
 	"cd-site.yml:relay-publish",
 	"release-hobo.yml:relay-release-publish",
