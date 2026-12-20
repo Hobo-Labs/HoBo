@@ -4,6 +4,13 @@ The calculator compares one workload across provider offers. Use decimal strings
 
 The commercial primitives are meters, rate bands, ordered adjustments, grants and bundles. Every noncash settlement names an asset. Bundle schedules issue one or more assets based on the number already purchased. Dated grants are active at the start and inactive at expiry.
 
+Provider and placement estimates consume CUE-parsed requests internally.
+Commercial search additionally requires admission of a common scenario clock,
+normalized probability mass, unique identifiers and consistent windows.
+Breach objectives and breach limits require a budget. Unit objectives require
+an outcome measure. Run `pnpm typecheck` for the negative contracts and
+`pnpm verify` for the executable admission and policy proofs.
+
 ## Compare an application
 
 Import `compareProviders` from `@hobo/economics-calculator` in an ESM browser build. No server, fetch, system clock or Node polyfills are needed. Use `parseComparisonRequest` for JSON. See [the executable request and response](contracts/pacts/compare.pact.json) for a complete input. All rates in the examples are fictitious.
