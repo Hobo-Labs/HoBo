@@ -1,1 +1,1 @@
-export { default } from "../../../iac/alchemy/test/alchemy-home.setup.js";
+export { isolateAlchemyHome as default } from "@hobo/iac-alchemy/test-harness";

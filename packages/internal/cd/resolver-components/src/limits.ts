@@ -1,3 +1,4 @@
+import { compareInstants, instant } from "@hobo/core/order";
 import type { ComponentLimits } from "./manifest.js";
 
 export const FUEL_COSTS = Object.freeze({
@@ -87,7 +88,7 @@ export class CallMeter {
 
 	checkDeadline(): void {
 		this.#rethrow();
-		if (this.#now() > this.deadline)
+		if (compareInstants(instant(this.#now()), instant(this.deadline)) > 0)
 			this.#raise(
 				new LimitTrap(
 					"timeout",

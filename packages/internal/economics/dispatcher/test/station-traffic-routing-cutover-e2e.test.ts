@@ -16,8 +16,8 @@ import {
 	type RoutingTopology,
 	synthesizeRoutingPlan,
 } from "@hobo/stations";
+import { observation } from "@hobo/stations/testing";
 import { afterAll, beforeAll, test } from "vitest";
-import { observation } from "../../../core/stations/test/fixtures/cutover-health.js";
 import { decideCandidateDispatch } from "../src/dispatcher.js";
 import { routingBudget } from "./fixtures/routing-budget.js";
 
