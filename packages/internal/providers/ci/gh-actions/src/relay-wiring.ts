@@ -247,6 +247,11 @@ export function createRelayWiring(options: RelayWiringOptions): RelayWiring {
 					swept: sweep.deleted.length,
 					failedReads: rescue.failedReads + sweep.failedReads,
 				});
+			for (const removal of sweep.unconfirmed)
+				log("hobo_ci_relay_runner_removal_unconfirmed", {
+					runnerName: removal.name,
+					reason: removal.reason,
+				});
 			return { rescue, sweep };
 		})();
 		try {

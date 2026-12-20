@@ -615,7 +615,7 @@ describe("pull request secret scan wiring", () => {
 	it("prefetches the PR range before betterleaks so a reused partial clone cannot scan zero bytes", () => {
 		assert.match(
 			pullRequestSecretScan,
-			/scripts\/ci\/betterleaks-main-scan\.mts[\s\\]+--range "\$\{PR_STACK_BASE:-\$\{PR_BASE_SHA:-\$\{MERGE_GROUP_BASE_SHA:\?missing scan base\}\}\}\.\.\$\(git rev-parse HEAD\)"/u,
+			/scripts\/ci\/betterleaks-main-scan\.mts[\s\\]+--range "\$\{PR_BASE_SHA:-\$\{MERGE_GROUP_BASE_SHA:\?missing scan base\}\}\.\.\$\(git rev-parse HEAD\)"/u,
 		);
 		assert.equal(pullRequestSecretScan.includes("betterleaks git"), false);
 		assert.ok(

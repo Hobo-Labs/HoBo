@@ -231,3 +231,6 @@ target. A successful restore leaves the verified target with its caller.
 Run `pnpm exec vitest run test/retention-boundary.test.ts` in this package
 to check key resolution under contention, cleanup during clock failures,
 and path isolation.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

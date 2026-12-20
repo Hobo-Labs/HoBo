@@ -1490,6 +1490,21 @@ hobo cd operations show sha256:03ef78c8ee9fd5a78e487df81a5c219d35a027c8dbe23e11a
 
 ### Staged web revision
 
+To enroll a [staged Vercel source](data-models/fixtures/cd_production_inputs/valid/inputs.json),
+add a candidate with `kind` set to `vercel` in `release-inputs.json`. Set
+`source` to a unique name, `domain` to the project's sole verified production
+domain and `previousDeploymentId` to its current deployment ID or `none` for
+an empty target. Use a read-only `owner://HOBO_CD_SOURCE_*` credential for
+inspection. Keep the promotion credential separate.
+
+Set `releaseJson` to a release with one portable, universal `staged` member.
+Its `revision` pins `provider` to `vercel`, `account` to the team ID, `project`
+to the project ID and `id` to the upstream production deployment ID.
+Inspection and adoption both check the live route and staged deployment.
+Adoption records the provider identity and evidence without copying files
+or moving traffic. Use the recorded member evidence for `sourceEvidence`
+in the reviewed destination.
+
 The `web-stage` connection exposes a deployment already staged for the
 selected Vercel project. Check the account and project before switching
 the pointer. Expect `provider-revision` assurance and observed deployment
