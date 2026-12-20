@@ -5,15 +5,19 @@ export type NavSection = { label: string; slug: string; groups: string[] };
 
 export const sections: NavSection[] = [
 	{
-		label: "Learn",
+		label: "Docs",
 		slug: "/guide/",
-		groups: ["Guide", "Primitives", "Architecture", "Roles"],
+		groups: [
+			"Guide",
+			"Primitives",
+			"Architecture",
+			"Roles",
+			"Customizations",
+			"CI/CD",
+			"Testing",
+		],
 	},
-	{
-		label: "Apps",
-		slug: "/apps/",
-		groups: ["Examples", "Customizations", "CI/CD", "Testing"],
-	},
+	{ label: "Examples", slug: "/examples/", groups: ["Examples"] },
 	{
 		label: "Operate",
 		slug: "/operations/",
