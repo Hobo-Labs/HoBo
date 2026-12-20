@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createHoboCli } from "@hobo/commands";
+import { createHoboCli, parseArgv } from "@hobo/commands";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { JsonObject } from "../src/json.js";
@@ -338,6 +338,21 @@ describe("holding the process open", () => {
 		process.emit("SIGINT" as never);
 		const result = await running;
 		expect(String(result.data?.url)).toContain("http://");
+	});
+
+	it("binds and returns when the command line asks for --once", async () => {
+		const command = createServeControlCommand({
+			hoboHome: home(),
+			env: {},
+			log: () => {},
+		});
+		const parsed = parseArgv(["serve", "--once", "--port", "0"]);
+		const result = await command.run({
+			args: parsed.args,
+			flags: parsed.flags,
+		} as never);
+		expect(result).toMatchObject({ ok: true });
+		expect(String(result.message)).toContain("bound");
 	});
 });
 
