@@ -1,3 +1,10 @@
+import {
+	createRelaySetupStore,
+	type RelaySetupStore,
+} from "./owner-relay-store.js";
+
+export type { RelaySetupStore } from "./owner-relay-store.js";
+
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import type { CredentialResolver } from "@hobo/cd-core";
@@ -92,6 +99,7 @@ export interface OwnerStoreSessions {
 	status(cwd: string, family?: "ci" | "cd"): OwnerSessionStatus;
 	credentials(cwd: string, family?: "ci" | "cd"): CredentialResolver;
 	entries(cwd: string, family?: "ci" | "cd"): OwnerStoreEntries;
+	relaySetup?(cwd: string): RelaySetupStore;
 	agentVault(cwd: string, family?: "ci" | "cd"): AgentVaultRouter | undefined;
 	close(): Promise<void>;
 }
@@ -556,6 +564,22 @@ export function createOwnerStoreSessions(options: {
 			return agentVault === undefined
 				? { established: true, store: current.label }
 				: { established: true, store: current.label, agentVault };
+		},
+		relaySetup(cwd) {
+			const project = projectOf(cwd);
+			const current = currentFor(project, "ci");
+			if (!current)
+				throw new OwnerCredentialUnavailable(
+					"owner://HOBO_CI_GITHUB_APP_ID",
+					"no-session",
+				);
+			return createRelaySetupStore(current.store, () => {
+				if (currentFor(project, "ci") !== current)
+					throw new OwnerCredentialUnavailable(
+						"owner://HOBO_CI_GITHUB_APP_ID",
+						"no-session",
+					);
+			});
 		},
 		agentVault(cwd, family = "cd") {
 			const project = projectOf(cwd);
