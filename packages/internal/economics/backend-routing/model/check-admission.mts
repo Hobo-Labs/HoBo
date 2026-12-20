@@ -1,3 +1,11 @@
+import "./continuity.mts";
+import "./fleet-inputs.mts";
+import "./billing-month.mts";
+import "./fleet-action.mts";
+import "./fleet-duration.mts";
+import "./fleet-forecast.mts";
+import "./fleet-order.mts";
+import "./meter-lookup.mts";
 import "./move-parser.mts";
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -104,7 +112,7 @@ export function selectBudgetTarget(input) {
     const minSavings = input.minSavingsToSwitchMicros ?? 0;
     requireMicros(minSavings, "minSavingsToSwitchMicros");
     const prices = new Map(input.offers.map((offer) => [offer, netOfferMicros(offer)]));
-    const healthy = input.offers.filter((offer) => offer.healthy);
+    const healthy = input.offers.filter((offer) => $live);
     const scored = healthy
         .map((offer) => {
         const netCostMicros = prices.get(offer);
@@ -120,8 +128,8 @@ export function selectBudgetTarget(input) {
         return ($tie);
     });
     const best = scored[0];
-    if (best === undefined) {
-        if (healthy.length === 0) {
+    if ($noOffers) {
+        if ($noneLive) {
             throw new BudgetRouterError({
                 reason: "no-healthy-offers",
                 message: "No hosting offer is healthy",
@@ -133,7 +141,7 @@ export function selectBudgetTarget(input) {
         });
     }
     const incumbent = input.incumbent !== undefined
-        ? scored.find((entry) => entry.offer.target === input.incumbent)
+        ? scored.find((entry) => $matches)
         : undefined;
     if (incumbent !== undefined &&
         incumbent.offer.target !== best.offer.target &&
@@ -156,7 +164,7 @@ export function selectBudgetTarget(input) {
     };
 }
 function requireMicros(value, field) {
-    if (!Number.isSafeInteger(value) || value < 0)
+    if ($invalidMicros)
         throw new TypeError(\`\${field} must be a non-negative safe integer in micros\`);
 }
 export function netOfferMicros(offer) {
@@ -258,6 +266,32 @@ function emit(n: ts.Node): string {
 	ok(op);
 	return `(${op} ${emit(n.left)} ${emit(n.right)})`;
 }
+const invalid = holes.get("$invalidMicros");
+ok(invalid && ts.isBinaryExpression(invalid));
+holes.delete("$invalidMicros");
+function moneyTerm(node: ts.Node): string {
+	if (ts.isPrefixUnaryExpression(node)) {
+		strictEqual(node.operator, ts.SyntaxKind.ExclamationToken);
+		return `(not ${moneyTerm(node.operand)})`;
+	}
+	if (ts.isCallExpression(node)) {
+		strictEqual(node.getText(), "Number.isSafeInteger(value)");
+		return "safe";
+	}
+	ok(ts.isBinaryExpression(node));
+	if (node.operatorToken.kind === ts.SyntaxKind.LessThanToken) {
+		strictEqual(node.left.getText(), "value");
+		strictEqual(node.right.getText(), "0");
+		return "negative";
+	}
+	const op = node.operatorToken.getText();
+	ok(op === "||" || op === "&&");
+	return `(${op === "||" ? "or" : "and"} ${moneyTerm(node.left)} ${moneyTerm(node.right)})`;
+}
+const moneyProof = read("MoneyAdmission.smt2").replace(
+	"@reject",
+	moneyTerm(invalid),
+);
 const fallback = holes.get("$fallback");
 ok(fallback);
 holes.delete("$fallback");
@@ -273,6 +307,18 @@ holes.delete("$omit");
 holes.delete("$empty");
 names.set('decision.status !== "optimal"', "(not optimal)");
 names.set("path === undefined", "(= routeCount 0)");
+const scanGuards = new Map<string, ts.Node>();
+for (const key of ["live", "matches", "noOffers", "noneLive"]) {
+	const node = holes.get(`$${key}`);
+	ok(node);
+	scanGuards.set(key, node);
+	holes.delete(`$${key}`);
+}
+names.set("offer.healthy", "(select health cursor)");
+names.set("input.incumbent", "incumbent");
+names.set("best === undefined", "(= next missing)");
+names.set("healthy.length === 0", "(not anyLive)");
+ops.set("===", "=");
 const definitions = [...holes].reverse().map(([name, node]) => {
 	const integer = ["$net", "$order", "$tie"].includes(name);
 	const term =
@@ -298,6 +344,23 @@ const run = (input: string) =>
 		input,
 		encoding: "utf8",
 	}).trim();
+strictEqual(run(moneyProof), "unsat\nsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(or (not safe) negative)", "(not safe)"],
+	["(or (not safe) negative)", "negative"],
+	["(or (not safe) negative)", "(and (not safe) negative)"],
+	["(fp.lt x zero)", "(fp.leq x zero)"],
+	["(fp.leq (fp.abs x) limit)", "(fp.lt (fp.abs x) limit)"],
+	["(and integral ", "(and true "],
+	["(bvule power (_ bv1075 11))", "(bvule power (_ bv1076 11))"],
+	["(bvshl fraction places)", "fraction"],
+] as const) {
+	ok(moneyProof.includes(from));
+	strictEqual(run(moneyProof.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Compiled micro amount admission matches nonnegative 53-bit integers across all binary64 encodings",
+);
 strictEqual(run(proof), "sat\nunsat");
 for (const { actual, bad } of definitions)
 	strictEqual(run(proof.replace(actual, bad)), "sat\nsat", actual);
@@ -383,6 +446,33 @@ for (const [from, to] of [
 	["(<= impl_net ceiling)", "(< impl_net ceiling)"],
 ] as const)
 	strictEqual(run(budget.replace(from, to)).split("\n")[1], "sat", from);
+const scanBudget =
+	budget.split("(declare-const a Int)")[0]?.replace("QF_LIA", "QF_AUFLIA") +
+	"\n(declare-const limit Int)\n" +
+	read("BudgetScan.smt2").replace(/@(\w+)/g, (_, key: string) => {
+		const node = scanGuards.get(key);
+		ok(node, key);
+		return emit(node);
+	});
+strictEqual(run(scanBudget), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(ite live witness cursor)", "cursor"],
+	["(< score 0)", "(<= score 0)"],
+	["(< score 0)", "(> score 0)"],
+	["(and present (= (select targets cursor) incumbent))", "true"],
+	["(and (select health cursor) (affordable", "(and true (affordable"],
+	["(<= impl_net ceiling)", "(< impl_net ceiling)"],
+	["(or live (select health cursor))", "(select health cursor)"],
+	["(= next missing)", "(= next 0)"],
+	["(not anyLive)", "anyLive"],
+	["(- rightCredit leftCredit)", "(- leftCredit rightCredit)"],
+] as const) {
+	ok(scanBudget.includes(from), from);
+	strictEqual(run(scanBudget.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Stable budget scoring finds the first optimum and matching incumbent across arbitrary prefixes and distinguishes both empty outcomes",
+);
 const backup = read("BudgetFallback.smt2").replace("@fallback", emit(fallback));
 strictEqual(run(backup), "unsat" + "\nsat".repeat(4));
 for (const [from, to] of [

@@ -5,6 +5,7 @@ import {
 	verifyConvertedGithubApp,
 	verifyStoredGithubApp,
 } from "@hobo/ci-gh-actions";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import {
 	DEFAULT_SECRET_STORES,
 	GITHUB_APP_FORM_ORIGIN,
@@ -99,26 +100,81 @@ export type GithubAppExpectation = Readonly<{
 	fetch?: typeof fetch;
 }>;
 
+async function readAppCredential(store: OpenedSecretStore, key: CredentialKey) {
+	const result = await store.port.access(key);
+	if (result.status === "ok" && result.material) return result.material;
+	if (result.status === "denied" && result.code === "secret-not-found")
+		return undefined;
+	throw new Error("Cannot inspect the existing GitHub connection.");
+}
+
+type ConversionValues = Readonly<Record<CredentialKey, string>>;
+
+async function matchesDeposit(
+	store: OpenedSecretStore,
+	key: CredentialKey,
+	values: ConversionValues,
+) {
+	const saved = await readAppCredential(store, key).catch(() =>
+		readAppCredential(store, key),
+	);
+	if (saved === undefined) return false;
+	if (!constantTimeEqual(saved, values[key]))
+		throw new Error("Conflicting GitHub connection.");
+	return true;
+}
+
+async function depositCredential(
+	store: OpenedSecretStore,
+	key: CredentialKey,
+	values: ConversionValues,
+) {
+	const { port } = store;
+	if (!port.createOnly && (await matchesDeposit(store, key, values))) return;
+	for (let attempt = 1; attempt <= 2; attempt++) {
+		try {
+			if (port.createOnly) await port.createOnly(key, values[key]);
+			else await port.put(key, values[key]);
+		} catch (error) {
+			if (await matchesDeposit(store, key, values)) return;
+			if (port.createOnly && attempt === 1) continue;
+			throw error;
+		}
+		if (await matchesDeposit(store, key, values)) return;
+		break;
+	}
+	throw new Error("Unconfirmed GitHub credential.");
+}
+
+async function depositConversion(
+	store: OpenedSecretStore,
+	values: ConversionValues,
+) {
+	await withStoreWriteLock(store, async () => {
+		const pending: CredentialKey[] = [];
+		for (const key of GITHUB_APP_CREDENTIAL_KEYS) {
+			if (!(await matchesDeposit(store, key, values))) pending.push(key);
+		}
+		for (const key of pending) await depositCredential(store, key, values);
+		for (const key of GITHUB_APP_CREDENTIAL_KEYS) {
+			if (!(await matchesDeposit(store, key, values)))
+				throw new Error("Incomplete GitHub connection.");
+		}
+	});
+}
+
 async function checkedGithubAppCredentials(
 	store: OpenedSecretStore,
 	resolveExpected?: () => Promise<GithubAppExpectation | undefined>,
 ): Promise<ReadonlyMap<CredentialKey, string> | undefined> {
 	const values = new Map<CredentialKey, string>();
 	for (const key of GITHUB_APP_CREDENTIAL_KEYS) {
-		let result: Awaited<ReturnType<typeof store.port.access>>;
 		try {
-			result = await store.port.access(key);
+			const material = await readAppCredential(store, key);
+			if (material !== undefined) values.set(key, material);
 		} catch {
 			throw new Error("Cannot inspect the existing GitHub connection.");
 		}
-		if (
-			result.status === "ok" &&
-			result.material !== undefined &&
-			result.material !== ""
-		)
-			values.set(key, result.material);
-		else if (result.status === "ok" || result.code !== "secret-not-found")
-			throw new Error("Cannot inspect the existing GitHub connection.");
 	}
 	if (values.size === 0) return undefined;
 	if (values.size !== GITHUB_APP_CREDENTIAL_KEYS.length)
@@ -341,11 +397,11 @@ export function createGithubConnectFlow(
 				return failed(
 					"GitHub's manifest conversion failed or could not be read. The App may exist.",
 					[
-						"Check https://github.com/settings/apps, delete an App HoBo did not finish, and run hobo ci up again.",
+						"Check https://github.com/settings/apps and reconcile any existing App before retrying.",
 					],
 				);
 			}
-			const deleteUrl = `https://github.com/settings/apps/${conversion.slug}/advanced`;
+			const reviewUrl = `https://github.com/settings/apps/${conversion.slug}/advanced`;
 			try {
 				await verifyConvertedGithubApp({
 					appId: conversion.id,
@@ -359,7 +415,7 @@ export function createGithubConnectFlow(
 			} catch {
 				return failed(
 					`GitHub App ${conversion.slug} does not match the reviewed configuration; its credentials were discarded.`,
-					[`Delete it at ${deleteUrl}, then run hobo ci up again.`],
+					[`Review the existing App at ${reviewUrl} before retrying.`],
 				);
 			}
 
@@ -370,20 +426,13 @@ export function createGithubConnectFlow(
 				HOBO_CI_GITHUB_APP_CLIENT_ID: conversion.client_id,
 				HOBO_CI_GITHUB_APP_ID: String(conversion.id),
 			} satisfies Readonly<Record<CredentialKey, string>>;
-			const stored: string[] = [];
-			const selectedStore = store;
 			try {
-				await withStoreWriteLock(selectedStore, async () => {
-					for (const key of GITHUB_APP_CREDENTIAL_KEYS) {
-						await selectedStore.port.put(key, values[key]);
-						stored.push(key);
-					}
-				});
+				await depositConversion(store, values);
 			} catch {
 				return failed(
-					`The ${store.id} write failed after ${stored.length} of ${GITHUB_APP_CREDENTIAL_KEYS.length} entries; the rest were discarded.`,
+					`HoBo could not confirm all five credentials for GitHub App ${conversion.slug} in ${store.id}.`,
 					[
-						`Delete the App at ${deleteUrl}, fix access to ${store.id}, and run hobo ci up again.`,
+						"Keep the existing App. Reconcile its credentials in the selected store before retrying. GitHub's one-time code cannot be reused.",
 					],
 				);
 			}

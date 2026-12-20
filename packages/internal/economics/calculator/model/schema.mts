@@ -52,6 +52,10 @@ function emittedRange(schema: Schema): string[] {
 	}
 	return result;
 }
+const safe = `(and (is_int x) (<= 0 x) (<= x ${Number.MAX_SAFE_INTEGER}))`;
+function escapes(source: string, target: string) {
+	return `(push)(assert (or ${source} ${target}))(assert (not ${safe}))(check-sat)(pop)`;
+}
 function range(text: string, schema: Schema) {
 	const [type, ...constraints] = text.split(" & ");
 	ok(type === "int" || type === "uint32", text);
@@ -66,7 +70,8 @@ function range(text: string, schema: Schema) {
 	const target = `(and ${emittedRange(schema).join(" ")})`;
 	return `(push)(assert ${source})(check-sat)(pop)
  (push)(assert (distinct ${source} ${target}))(check-sat)(pop)
- (push)(assert (distinct ${source} (not ${target})))(check-sat)(pop)`;
+ (push)(assert (distinct ${source} (not ${target})))(check-sat)(pop)
+ ${escapes(source, target)}`;
 }
 function scalar(type: string): Schema {
 	if (type === "#Grant & {expires: uint32}")
@@ -182,7 +187,7 @@ export function verifySchemas(
 		ok(schema, name);
 		schemas.delete(name);
 		if (!body.startsWith("{")) {
-			if (body.startsWith("int & ")) proofs.push(range(body, schema));
+			if (/^(int|uint32)\b/.test(body)) proofs.push(range(body, schema));
 			else deepStrictEqual(schema, scalar(body));
 			continue;
 		}
@@ -210,7 +215,16 @@ export function verifySchemas(
 				ok(actual, key);
 				proofs.push(range(type, actual));
 				properties[key] = actual;
-			} else properties[key] = scalar(type);
+			} else {
+				const expected = scalar(type);
+				properties[key] = expected;
+				if (type === "#Grant & {expires: uint32}") {
+					const expires =
+						schema.properties[key]?.allOf?.[1]?.properties?.expires;
+					ok(expires);
+					proofs.push(range("uint32", expires));
+				}
+			}
 		}
 		const expected: Schema = {
 			type: "object",
@@ -223,15 +237,29 @@ export function verifySchemas(
 	strictEqual(schemas.size, 0);
 	verifyBranches(tree, records, inventory);
 	ok(proofs.length);
+	const controls = [
+		"(and (is_int x) (<= 0 x))",
+		"(and (is_int x) (<= x 4294967295))",
+		"(and (<= 0 x) (<= x 1))",
+	].map((term) => escapes(term, term));
+	const fp = readFileSync(
+		new URL("./WireInteger.smt2", import.meta.url),
+		"utf8",
+	).replaceAll("@max", String(Number.MAX_SAFE_INTEGER));
 	const output = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
 		encoding: "utf8",
-		input: ["(declare-const x Real)", ...proofs].join("\n"),
+		input: ["(declare-const x Real)", ...proofs, ...controls, fp].join("\n"),
 	});
-	strictEqual(output.trim(), "sat\nunsat\nsat\n".repeat(proofs.length).trim());
+	strictEqual(
+		output.trim(),
+		"sat\nunsat\nsat\nunsat\n".repeat(proofs.length) +
+			"sat\n".repeat(controls.length) +
+			"unsat\nsat",
+	);
 	console.log(
 		fields,
 		"CUE fields matched embedded schemas,",
 		proofs.length,
-		"range equivalences proved",
+		"range equivalences and binary64 safety proved",
 	);
 }

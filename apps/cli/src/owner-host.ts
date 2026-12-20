@@ -13,3 +13,5 @@ export function composeHoboMcp(
 		bitwardenRelay: createBitwardenRelayHost(options.bitwardenRelay),
 	});
 }
+
+export { startOwnerService } from "./owner-service.js";
