@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file auth_md.proto.
  */
 export const file_auth_md: GenFile = /*@__PURE__*/
-  fileDesc("Cg1hdXRoX21kLnByb3RvEgtob2JvLmF1dGhtZCLMAQofUHJvdGVjdGVkUmVzb3VyY2VNZXRhZGF0YVJlY29yZBIQCghyZXNvdXJjZRgBIAEoCRIdChVhdXRob3JpemF0aW9uX3NlcnZlcnMYAiADKAkSGAoQc2NvcGVzX3N1cHBvcnRlZBgDIAMoCRIgChhiZWFyZXJfbWV0aG9kc19zdXBwb3J0ZWQYBCADKAkSJwofYW5vbnltb3VzX3JlZ2lzdHJhdGlvbl9lbmRwb2ludBgFIAEoCRITCgthdXRoX21kX3VybBgGIAEoCSJ1ChRBdXRoTWREb2N1bWVudFJlY29yZBILCgN1cmwYASABKAkSFwoPZGVjbGFyZWRfc2NvcGVzGAIgAygJEicKH2RlY2xhcmVzX2Fub255bW91c19yZWdpc3RyYXRpb24YAyABKAgSDgoGc2hhMjU2GAQgASgJIm8KG01ldGFkYXRhUHJvc2VDb25mbGljdFJlY29yZBINCgVmaWVsZBgBIAEoCRIWCg5tZXRhZGF0YV92YWx1ZRgCIAEoCRIWCg5kb2N1bWVudF92YWx1ZRgDIAEoCRIRCglhdXRob3JpdHkYBCABKAkidAoUU2Vzc2lvbkJpbmRpbmdSZWNvcmQSEgoKc2Vzc2lvbl9pZBgBIAEoCRIRCgl0ZW5hbnRfaWQYAiABKAkSEgoKcHJvamVjdF9pZBgDIAEoCRIQCghhdWRpZW5jZRgEIAEoCRIPCgdzZXJ2aWNlGAUgASgJIrUCChdBZ2VudFJlZ2lzdHJhdGlvblJlY29yZBIYChByZWdpc3RyYXRpb25fcmVmGAEgASgJEhgKEHByZV9jbGFpbV9zY29wZXMYAiADKAkSHAoUa2V5X21hdGVyaWFsX2xvY2F0b3IYAyABKAkSMgoHYmluZGluZxgEIAEoCzIhLmhvYm8uYXV0aG1kLlNlc3Npb25CaW5kaW5nUmVjb3JkEhEKCWlzc3VlZF9hdBgFIAEoCRISCgpleHBpcmVzX2F0GAYgASgJEjUKBXBoYXNlGAcgASgOMiYuaG9iby5hdXRobWQuQWdlbnRQcmluY2lwYWxQaGFzZVJlY29yZBIZChFyb3RhdGlvbl9lbmRwb2ludBgIIAEoCRIbChNyZXZvY2F0aW9uX2VuZHBvaW50GAkgASgJIqoBChxBZ2VudFByaW5jaXBhbENsYWltUmVmUmVjb3JkEhAKCHByb3RvY29sGAEgASgJEhgKEHJlZ2lzdHJhdGlvbl9yZWYYAiABKAkSGAoQcHJlX2NsYWltX3Njb3BlcxgDIAMoCRIZChFwb3N0X2NsYWltX3Njb3BlcxgEIAMoCRIpCiFyb3RhdGVfYWZ0ZXJfaW5mcmFzdHJ1Y3R1cmVfY2xhaW0YBSABKAgiuAEKF0lkZW50aXR5QXNzZXJ0aW9uUmVjb3JkEhgKEHJlZ2lzdHJhdGlvbl9yZWYYASABKAkSDwoHc3ViamVjdBgCIAEoCRIOCgZpc3N1ZXIYAyABKAkSEAoIYXVkaWVuY2UYBCABKAkSDgoGc2NvcGVzGAUgAygJEhEKCWlzc3VlZF9hdBgGIAEoCRISCgpleHBpcmVzX2F0GAcgASgJEhkKEWFzc2VydGlvbl9sb2NhdG9yGAggASgJIowBChFLZXlSb3RhdGlvblJlY29yZBIYChByZWdpc3RyYXRpb25fcmVmGAEgASgJEhwKFHByZXZpb3VzX2tleV9sb2NhdG9yGAIgASgJEhsKE2N1cnJlbnRfa2V5X2xvY2F0b3IYAyABKAkSEgoKcm90YXRlZF9hdBgEIAEoCRIOCgZyZWFzb24YBSABKAkirwEKGUFnZW50UHJpbmNpcGFsRXZlbnRSZWNvcmQSDAoEdHlwZRgBIAEoCRIYChByZWdpc3RyYXRpb25fcmVmGAIgASgJEhMKC29jY3VycmVkX2F0GAMgASgJEjUKBXBoYXNlGAQgASgOMiYuaG9iby5hdXRobWQuQWdlbnRQcmluY2lwYWxQaGFzZVJlY29yZBIOCgZzY29wZXMYBSADKAkSDgoGZGV0YWlsGAYgASgJIt8BChZBZ2VudEFjY2Vzc1Rva2VuUmVjb3JkEhgKEHJlZ2lzdHJhdGlvbl9yZWYYASABKAkSHAoUYWNjZXNzX3Rva2VuX2xvY2F0b3IYAiABKAkSEgoKdG9rZW5fdHlwZRgDIAEoCRIOCgZzY29wZXMYBCADKAkSMgoHYmluZGluZxgFIAEoCzIhLmhvYm8uYXV0aG1kLlNlc3Npb25CaW5kaW5nUmVjb3JkEhEKCWlzc3VlZF9hdBgGIAEoCRISCgpleHBpcmVzX2F0GAcgASgJEg4KBmlzc3VlchgIIAEoCSKhAgobQ2xhaW1lZEFnZW50UHJpbmNpcGFsUmVjb3JkEhgKEHJlZ2lzdHJhdGlvbl9yZWYYASABKAkSDQoFcGhhc2UYAiABKAkSFQoNaHVtYW5fc3ViamVjdBgDIAEoCRIyCgdiaW5kaW5nGAQgASgLMiEuaG9iby5hdXRobWQuU2Vzc2lvbkJpbmRpbmdSZWNvcmQSGAoQcHJlX2NsYWltX3Njb3BlcxgFIAMoCRIZChFwb3N0X2NsYWltX3Njb3BlcxgGIAMoCRISCgpjbGFpbWVkX2F0GAcgASgJEikKIXJvdGF0ZV9hZnRlcl9pbmZyYXN0cnVjdHVyZV9jbGFpbRgIIAEoCBIaChJyb3RhdGlvbl9zYXRpc2ZpZWQYCSABKAgiygEKFUNsYWltSW5pdGlhdGlvblJlY29yZBIYChByZWdpc3RyYXRpb25fcmVmGAEgASgJEhEKCWNsYWltX3VybBgCIAEoCRIVCg1wb2xsX2VuZHBvaW50GAMgASgJEhIKCmV4cGlyZXNfYXQYBCABKAkSGAoQaW50ZXJ2YWxfc2Vjb25kcxgFIAEoARIjChtyZXF1ZXN0ZWRfcG9zdF9jbGFpbV9zY29wZXMYBiADKAkSGgoScG9sbF90b2tlbl9sb2NhdG9yGAcgASgJIjEKG1Jldm9rZWRBZ2VudFByaW5jaXBhbFJlY29yZBISCgpyZXZva2VkX2F0GAEgASgJIoEFChRDbGlBdXRoTWRTdGF0ZVJlY29yZBIWCg5zY2hlbWFfdmVyc2lvbhgBIAEoCRIQCghyZXNvdXJjZRgCIAEoCRIYChByZWdpc3RyYXRpb25fcmVmGAMgASgJEjIKB2JpbmRpbmcYBCABKAsyIS5ob2JvLmF1dGhtZC5TZXNzaW9uQmluZGluZ1JlY29yZBIYChBwcmVfY2xhaW1fc2NvcGVzGAUgAygJEhwKFGtleV9tYXRlcmlhbF9sb2NhdG9yGAYgASgJEhEKCWlzc3VlZF9hdBgHIAEoCRIXCgpleHBpcmVzX2F0GAggASgJSACIAQESGwoOY2xhaW1fZW5kcG9pbnQYCSABKAlIAYgBARIeChFyb3RhdGlvbl9lbmRwb2ludBgKIAEoCUgCiAEBEiAKE3Jldm9jYXRpb25fZW5kcG9pbnQYCyABKAlIA4gBARI5CgdyZXZva2VkGAwgASgLMiguaG9iby5hdXRobWQuUmV2b2tlZEFnZW50UHJpbmNpcGFsUmVjb3JkEhMKC2RlcGxveW1lbnRzGA0gAygJEhkKEW93bmVkX2RlcGxveW1lbnRzGA4gAygJEjYKCmluaXRpYXRpb24YDyABKAsyIi5ob2JvLmF1dGhtZC5DbGFpbUluaXRpYXRpb25SZWNvcmQSOwoJcHJpbmNpcGFsGBAgASgLMiguaG9iby5hdXRobWQuQ2xhaW1lZEFnZW50UHJpbmNpcGFsUmVjb3JkQg0KC19leHBpcmVzX2F0QhEKD19jbGFpbV9lbmRwb2ludEIUChJfcm90YXRpb25fZW5kcG9pbnRCFgoUX3Jldm9jYXRpb25fZW5kcG9pbnQi1AEKJFN0b3JlZENsaUF1dGhNZENsYWltSW5pdGlhdGlvblJlY29yZBIYChByZWdpc3RyYXRpb25fcmVmGAEgASgJEhEKCWNsYWltX3VybBgCIAEoCRIVCg1wb2xsX2VuZHBvaW50GAMgASgJEhIKCmV4cGlyZXNfYXQYBCABKAkSGAoQaW50ZXJ2YWxfc2Vjb25kcxgFIAEoARIjChtyZXF1ZXN0ZWRfcG9zdF9jbGFpbV9zY29wZXMYBiADKAkSFQoNcG9sbF9tYXRlcmlhbBgHIAEoCSKNBQoaU3RvcmVkQ2xpQXV0aE1kU3RhdGVSZWNvcmQSFgoOc2NoZW1hX3ZlcnNpb24YASABKAkSEAoIcmVzb3VyY2UYAiABKAkSGAoQcmVnaXN0cmF0aW9uX3JlZhgDIAEoCRIyCgdiaW5kaW5nGAQgASgLMiEuaG9iby5hdXRobWQuU2Vzc2lvbkJpbmRpbmdSZWNvcmQSGAoQcHJlX2NsYWltX3Njb3BlcxgFIAMoCRITCgtwcml2YXRlX2tleRgGIAEoCRIRCglpc3N1ZWRfYXQYByABKAkSFwoKZXhwaXJlc19hdBgIIAEoCUgAiAEBEhsKDmNsYWltX2VuZHBvaW50GAkgASgJSAGIAQESHgoRcm90YXRpb25fZW5kcG9pbnQYCiABKAlIAogBARIgChNyZXZvY2F0aW9uX2VuZHBvaW50GAsgASgJSAOIAQESOQoHcmV2b2tlZBgMIAEoCzIoLmhvYm8uYXV0aG1kLlJldm9rZWRBZ2VudFByaW5jaXBhbFJlY29yZBITCgtkZXBsb3ltZW50cxgNIAMoCRIZChFvd25lZF9kZXBsb3ltZW50cxgOIAMoCRJFCgppbml0aWF0aW9uGA8gASgLMjEuaG9iby5hdXRobWQuU3RvcmVkQ2xpQXV0aE1kQ2xhaW1Jbml0aWF0aW9uUmVjb3JkEjsKCXByaW5jaXBhbBgQIAEoCzIoLmhvYm8uYXV0aG1kLkNsYWltZWRBZ2VudFByaW5jaXBhbFJlY29yZEINCgtfZXhwaXJlc19hdEIRCg9fY2xhaW1fZW5kcG9pbnRCFAoSX3JvdGF0aW9uX2VuZHBvaW50QhYKFF9yZXZvY2F0aW9uX2VuZHBvaW50KvwBChlBZ2VudFByaW5jaXBhbFBoYXNlUmVjb3JkEiwKKEFHRU5UX1BSSU5DSVBBTF9QSEFTRV9SRUNPUkRfVU5TUEVDSUZJRUQQABItCilBR0VOVF9QUklOQ0lQQUxfUEhBU0VfUkVDT1JEX1VOUkVHSVNURVJFRBABEioKJkFHRU5UX1BSSU5DSVBBTF9QSEFTRV9SRUNPUkRfUFJFX0NMQUlNEAISLAooQUdFTlRfUFJJTkNJUEFMX1BIQVNFX1JFQ09SRF9IVU1BTl9CT1VORBADEigKJEFHRU5UX1BSSU5DSVBBTF9QSEFTRV9SRUNPUkRfUkVWT0tFRBAEKp0BChdIdW1hblNlc3Npb25QaGFzZVJlY29yZBIqCiZIVU1BTl9TRVNTSU9OX1BIQVNFX1JFQ09SRF9VTlNQRUNJRklFRBAAEigKJEhVTUFOX1NFU1NJT05fUEhBU0VfUkVDT1JEX0FOT05ZTU9VUxABEiwKKEhVTUFOX1NFU1NJT05fUEhBU0VfUkVDT1JEX0FVVEhFTlRJQ0FURUQQAirOAQoZSW5mcmFzdHJ1Y3R1cmVQaGFzZVJlY29yZBIrCidJTkZSQVNUUlVDVFVSRV9QSEFTRV9SRUNPUkRfVU5TUEVDSUZJRUQQABIpCiVJTkZSQVNUUlVDVFVSRV9QSEFTRV9SRUNPUkRfVEVNUE9SQVJZEAESMAosSU5GUkFTVFJVQ1RVUkVfUEhBU0VfUkVDT1JEX09XTkVSX0NPTlRST0xMRUQQAhInCiNJTkZSQVNUUlVDVFVSRV9QSEFTRV9SRUNPUkRfRVhQSVJFRBADYgZwcm90bzM");
+  fileDesc("Cg1hdXRoX21kLnByb3RvEgtob2JvLmF1dGhtZCLfAQofUHJvdGVjdGVkUmVzb3VyY2VNZXRhZGF0YVJlY29yZBIQCghyZXNvdXJjZRgBIAEoCRIdChVhdXRob3JpemF0aW9uX3NlcnZlcnMYAiADKAkSGAoQc2NvcGVzX3N1cHBvcnRlZBgDIAMoCRIgChhiZWFyZXJfbWV0aG9kc19zdXBwb3J0ZWQYBCADKAkSFQoNcmVzb3VyY2VfbmFtZRgHIAEoCUoECAUQBkoECAYQB1IfYW5vbnltb3VzX3JlZ2lzdHJhdGlvbl9lbmRwb2ludFILYXV0aF9tZF91cmwifQoXQWdlbnRBdXRoTWV0YWRhdGFSZWNvcmQSDQoFc2tpbGwYASABKAkSGQoRaWRlbnRpdHlfZW5kcG9pbnQYAiABKAkSFgoOY2xhaW1fZW5kcG9pbnQYAyABKAkSIAoYaWRlbnRpdHlfdHlwZXNfc3VwcG9ydGVkGAQgAygJIsEBCiFBdXRob3JpemF0aW9uU2VydmVyTWV0YWRhdGFSZWNvcmQSDgoGaXNzdWVyGAEgASgJEhYKDnRva2VuX2VuZHBvaW50GAIgASgJEhsKE3Jldm9jYXRpb25fZW5kcG9pbnQYAyABKAkSHQoVZ3JhbnRfdHlwZXNfc3VwcG9ydGVkGAQgAygJEjgKCmFnZW50X2F1dGgYBSABKAsyJC5ob2JvLmF1dGhtZC5BZ2VudEF1dGhNZXRhZGF0YVJlY29yZCJ1ChRBdXRoTWREb2N1bWVudFJlY29yZBILCgN1cmwYASABKAkSFwoPZGVjbGFyZWRfc2NvcGVzGAIgAygJEicKH2RlY2xhcmVzX2Fub255bW91c19yZWdpc3RyYXRpb24YAyABKAgSDgoGc2hhMjU2GAQgASgJIm8KG01ldGFkYXRhUHJvc2VDb25mbGljdFJlY29yZBINCgVmaWVsZBgBIAEoCRIWCg5tZXRhZGF0YV92YWx1ZRgCIAEoCRIWCg5kb2N1bWVudF92YWx1ZRgDIAEoCRIRCglhdXRob3JpdHkYBCABKAkidAoUU2Vzc2lvbkJpbmRpbmdSZWNvcmQSEgoKc2Vzc2lvbl9pZBgBIAEoCRIRCgl0ZW5hbnRfaWQYAiABKAkSEgoKcHJvamVjdF9pZBgDIAEoCRIQCghhdWRpZW5jZRgEIAEoCRIPCgdzZXJ2aWNlGAUgASgJIucDChdBZ2VudFJlZ2lzdHJhdGlvblJlY29yZBIYChByZWdpc3RyYXRpb25fcmVmGAEgASgJEhgKEHByZV9jbGFpbV9zY29wZXMYAiADKAkSMgoHYmluZGluZxgEIAEoCzIhLmhvYm8uYXV0aG1kLlNlc3Npb25CaW5kaW5nUmVjb3JkEhEKCWlzc3VlZF9hdBgFIAEoCRI1CgVwaGFzZRgHIAEoDjImLmhvYm8uYXV0aG1kLkFnZW50UHJpbmNpcGFsUGhhc2VSZWNvcmQSIQoZcG9zdF9jbGFpbV9zY29wZXNfb2ZmZXJlZBgKIAMoCRIiChppZGVudGl0eV9hc3NlcnRpb25fbG9jYXRvchgLIAEoCRIcChRhc3NlcnRpb25fZXhwaXJlc19hdBgMIAEoCRIWCg5jbGFpbV9lbmRwb2ludBgNIAEoCRIbChNjbGFpbV90b2tlbl9sb2NhdG9yGA4gASgJEh4KFmNsYWltX3Rva2VuX2V4cGlyZXNfYXQYDyABKAlKBAgDEARKBAgGEAdKBAgIEAlKBAgJEApSFGtleV9tYXRlcmlhbF9sb2NhdG9yUgpleHBpcmVzX2F0UhFyb3RhdGlvbl9lbmRwb2ludFITcmV2b2NhdGlvbl9lbmRwb2ludCKqAQocQWdlbnRQcmluY2lwYWxDbGFpbVJlZlJlY29yZBIQCghwcm90b2NvbBgBIAEoCRIYChByZWdpc3RyYXRpb25fcmVmGAIgASgJEhgKEHByZV9jbGFpbV9zY29wZXMYAyADKAkSGQoRcG9zdF9jbGFpbV9zY29wZXMYBCADKAkSKQohcm90YXRlX2FmdGVyX2luZnJhc3RydWN0dXJlX2NsYWltGAUgASgIIrgBChdJZGVudGl0eUFzc2VydGlvblJlY29yZBIYChByZWdpc3RyYXRpb25fcmVmGAEgASgJEg8KB3N1YmplY3QYAiABKAkSDgoGaXNzdWVyGAMgASgJEhAKCGF1ZGllbmNlGAQgASgJEg4KBnNjb3BlcxgFIAMoCRIRCglpc3N1ZWRfYXQYBiABKAkSEgoKZXhwaXJlc19hdBgHIAEoCRIZChFhc3NlcnRpb25fbG9jYXRvchgIIAEoCSKmAQoZQWNjZXNzVG9rZW5Sb3RhdGlvblJlY29yZBIYChByZWdpc3RyYXRpb25fcmVmGAEgASgJEiUKHXByZXZpb3VzX2FjY2Vzc190b2tlbl9sb2NhdG9yGAIgASgJEiQKHGN1cnJlbnRfYWNjZXNzX3Rva2VuX2xvY2F0b3IYAyABKAkSEgoKcm90YXRlZF9hdBgEIAEoCRIOCgZyZWFzb24YBSABKAkirwEKGUFnZW50UHJpbmNpcGFsRXZlbnRSZWNvcmQSDAoEdHlwZRgBIAEoCRIYChByZWdpc3RyYXRpb25fcmVmGAIgASgJEhMKC29jY3VycmVkX2F0GAMgASgJEjUKBXBoYXNlGAQgASgOMiYuaG9iby5hdXRobWQuQWdlbnRQcmluY2lwYWxQaGFzZVJlY29yZBIOCgZzY29wZXMYBSADKAkSDgoGZGV0YWlsGAYgASgJIt8BChZBZ2VudEFjY2Vzc1Rva2VuUmVjb3JkEhgKEHJlZ2lzdHJhdGlvbl9yZWYYASABKAkSHAoUYWNjZXNzX3Rva2VuX2xvY2F0b3IYAiABKAkSEgoKdG9rZW5fdHlwZRgDIAEoCRIOCgZzY29wZXMYBCADKAkSMgoHYmluZGluZxgFIAEoCzIhLmhvYm8uYXV0aG1kLlNlc3Npb25CaW5kaW5nUmVjb3JkEhEKCWlzc3VlZF9hdBgGIAEoCRISCgpleHBpcmVzX2F0GAcgASgJEg4KBmlzc3VlchgIIAEoCSKhAgobQ2xhaW1lZEFnZW50UHJpbmNpcGFsUmVjb3JkEhgKEHJlZ2lzdHJhdGlvbl9yZWYYASABKAkSDQoFcGhhc2UYAiABKAkSFQoNaHVtYW5fc3ViamVjdBgDIAEoCRIyCgdiaW5kaW5nGAQgASgLMiEuaG9iby5hdXRobWQuU2Vzc2lvbkJpbmRpbmdSZWNvcmQSGAoQcHJlX2NsYWltX3Njb3BlcxgFIAMoCRIZChFwb3N0X2NsYWltX3Njb3BlcxgGIAMoCRISCgpjbGFpbWVkX2F0GAcgASgJEikKIXJvdGF0ZV9hZnRlcl9pbmZyYXN0cnVjdHVyZV9jbGFpbRgIIAEoCBIaChJyb3RhdGlvbl9zYXRpc2ZpZWQYCSABKAgikwIKFUNsYWltSW5pdGlhdGlvblJlY29yZBIYChByZWdpc3RyYXRpb25fcmVmGAEgASgJEhEKCWNsYWltX3VybBgCIAEoCRISCgpleHBpcmVzX2F0GAQgASgJEhgKEGludGVydmFsX3NlY29uZHMYBSABKAESIwobcmVxdWVzdGVkX3Bvc3RfY2xhaW1fc2NvcGVzGAYgAygJEhkKEWNsYWltX2F0dGVtcHRfcmVmGAggASgJEhUKDWh1bWFuX3N1YmplY3QYCSABKAkSGQoRdXNlcl9jb2RlX2xvY2F0b3IYCiABKAlKBAgDEARKBAgHEAhSDXBvbGxfZW5kcG9pbnRSEnBvbGxfdG9rZW5fbG9jYXRvciIxChtSZXZva2VkQWdlbnRQcmluY2lwYWxSZWNvcmQSEgoKcmV2b2tlZF9hdBgBIAEoCSKMBgoUQ2xpQXV0aE1kU3RhdGVSZWNvcmQSFgoOc2NoZW1hX3ZlcnNpb24YASABKAkSEAoIcmVzb3VyY2UYAiABKAkSGAoQcmVnaXN0cmF0aW9uX3JlZhgDIAEoCRIyCgdiaW5kaW5nGAQgASgLMiEuaG9iby5hdXRobWQuU2Vzc2lvbkJpbmRpbmdSZWNvcmQSGAoQcHJlX2NsYWltX3Njb3BlcxgFIAMoCRIRCglpc3N1ZWRfYXQYByABKAkSGwoOY2xhaW1fZW5kcG9pbnQYCSABKAlIAIgBARI5CgdyZXZva2VkGAwgASgLMiguaG9iby5hdXRobWQuUmV2b2tlZEFnZW50UHJpbmNpcGFsUmVjb3JkEhMKC2RlcGxveW1lbnRzGA0gAygJEhkKEW93bmVkX2RlcGxveW1lbnRzGA4gAygJEjYKCmluaXRpYXRpb24YDyABKAsyIi5ob2JvLmF1dGhtZC5DbGFpbUluaXRpYXRpb25SZWNvcmQSOwoJcHJpbmNpcGFsGBAgASgLMiguaG9iby5hdXRobWQuQ2xhaW1lZEFnZW50UHJpbmNpcGFsUmVjb3JkEiEKGXBvc3RfY2xhaW1fc2NvcGVzX29mZmVyZWQYESADKAkSIgoaaWRlbnRpdHlfYXNzZXJ0aW9uX2xvY2F0b3IYEiABKAkSHAoUYXNzZXJ0aW9uX2V4cGlyZXNfYXQYEyABKAkSIAoTY2xhaW1fdG9rZW5fbG9jYXRvchgUIAEoCUgBiAEBEiMKFmNsYWltX3Rva2VuX2V4cGlyZXNfYXQYFSABKAlIAogBAUIRCg9fY2xhaW1fZW5kcG9pbnRCFgoUX2NsYWltX3Rva2VuX2xvY2F0b3JCGQoXX2NsYWltX3Rva2VuX2V4cGlyZXNfYXRKBAgGEAdKBAgIEAlKBAgKEAtKBAgLEAxSFGtleV9tYXRlcmlhbF9sb2NhdG9yUgpleHBpcmVzX2F0UhFyb3RhdGlvbl9lbmRwb2ludFITcmV2b2NhdGlvbl9lbmRwb2ludCKVAgokU3RvcmVkQ2xpQXV0aE1kQ2xhaW1Jbml0aWF0aW9uUmVjb3JkEhgKEHJlZ2lzdHJhdGlvbl9yZWYYASABKAkSEQoJY2xhaW1fdXJsGAIgASgJEhIKCmV4cGlyZXNfYXQYBCABKAkSGAoQaW50ZXJ2YWxfc2Vjb25kcxgFIAEoARIjChtyZXF1ZXN0ZWRfcG9zdF9jbGFpbV9zY29wZXMYBiADKAkSGQoRY2xhaW1fYXR0ZW1wdF9yZWYYCCABKAkSFQoNaHVtYW5fc3ViamVjdBgJIAEoCRIRCgl1c2VyX2NvZGUYCiABKAlKBAgDEARKBAgHEAhSDXBvbGxfZW5kcG9pbnRSDXBvbGxfbWF0ZXJpYWwigAYKGlN0b3JlZENsaUF1dGhNZFN0YXRlUmVjb3JkEhYKDnNjaGVtYV92ZXJzaW9uGAEgASgJEhAKCHJlc291cmNlGAIgASgJEhgKEHJlZ2lzdHJhdGlvbl9yZWYYAyABKAkSMgoHYmluZGluZxgEIAEoCzIhLmhvYm8uYXV0aG1kLlNlc3Npb25CaW5kaW5nUmVjb3JkEhgKEHByZV9jbGFpbV9zY29wZXMYBSADKAkSEQoJaXNzdWVkX2F0GAcgASgJEhsKDmNsYWltX2VuZHBvaW50GAkgASgJSACIAQESOQoHcmV2b2tlZBgMIAEoCzIoLmhvYm8uYXV0aG1kLlJldm9rZWRBZ2VudFByaW5jaXBhbFJlY29yZBITCgtkZXBsb3ltZW50cxgNIAMoCRIZChFvd25lZF9kZXBsb3ltZW50cxgOIAMoCRJFCgppbml0aWF0aW9uGA8gASgLMjEuaG9iby5hdXRobWQuU3RvcmVkQ2xpQXV0aE1kQ2xhaW1Jbml0aWF0aW9uUmVjb3JkEjsKCXByaW5jaXBhbBgQIAEoCzIoLmhvYm8uYXV0aG1kLkNsYWltZWRBZ2VudFByaW5jaXBhbFJlY29yZBIhChlwb3N0X2NsYWltX3Njb3Blc19vZmZlcmVkGBEgAygJEhoKEmlkZW50aXR5X2Fzc2VydGlvbhgSIAEoCRIcChRhc3NlcnRpb25fZXhwaXJlc19hdBgTIAEoCRIYCgtjbGFpbV90b2tlbhgUIAEoCUgBiAEBEiMKFmNsYWltX3Rva2VuX2V4cGlyZXNfYXQYFSABKAlIAogBAUIRCg9fY2xhaW1fZW5kcG9pbnRCDgoMX2NsYWltX3Rva2VuQhkKF19jbGFpbV90b2tlbl9leHBpcmVzX2F0SgQIBhAHSgQICBAJSgQIChALSgQICxAMUgtwcml2YXRlX2tleVIKZXhwaXJlc19hdFIRcm90YXRpb25fZW5kcG9pbnRSE3Jldm9jYXRpb25fZW5kcG9pbnQq/AEKGUFnZW50UHJpbmNpcGFsUGhhc2VSZWNvcmQSLAooQUdFTlRfUFJJTkNJUEFMX1BIQVNFX1JFQ09SRF9VTlNQRUNJRklFRBAAEi0KKUFHRU5UX1BSSU5DSVBBTF9QSEFTRV9SRUNPUkRfVU5SRUdJU1RFUkVEEAESKgomQUdFTlRfUFJJTkNJUEFMX1BIQVNFX1JFQ09SRF9QUkVfQ0xBSU0QAhIsCihBR0VOVF9QUklOQ0lQQUxfUEhBU0VfUkVDT1JEX0hVTUFOX0JPVU5EEAMSKAokQUdFTlRfUFJJTkNJUEFMX1BIQVNFX1JFQ09SRF9SRVZPS0VEEAQqnQEKF0h1bWFuU2Vzc2lvblBoYXNlUmVjb3JkEioKJkhVTUFOX1NFU1NJT05fUEhBU0VfUkVDT1JEX1VOU1BFQ0lGSUVEEAASKAokSFVNQU5fU0VTU0lPTl9QSEFTRV9SRUNPUkRfQU5PTllNT1VTEAESLAooSFVNQU5fU0VTU0lPTl9QSEFTRV9SRUNPUkRfQVVUSEVOVElDQVRFRBACKs4BChlJbmZyYXN0cnVjdHVyZVBoYXNlUmVjb3JkEisKJ0lORlJBU1RSVUNUVVJFX1BIQVNFX1JFQ09SRF9VTlNQRUNJRklFRBAAEikKJUlORlJBU1RSVUNUVVJFX1BIQVNFX1JFQ09SRF9URU1QT1JBUlkQARIwCixJTkZSQVNUUlVDVFVSRV9QSEFTRV9SRUNPUkRfT1dORVJfQ09OVFJPTExFRBACEicKI0lORlJBU1RSVUNUVVJFX1BIQVNFX1JFQ09SRF9FWFBJUkVEEANiBnByb3RvMw");
 
 /**
  * Machine-authoritative OAuth Protected Resource Metadata
@@ -40,14 +40,9 @@ export type ProtectedResourceMetadataRecord = Message<"hobo.authmd.ProtectedReso
   bearerMethodsSupported: string[];
 
   /**
-   * @generated from field: string anonymous_registration_endpoint = 5;
+   * @generated from field: string resource_name = 7;
    */
-  anonymousRegistrationEndpoint: string;
-
-  /**
-   * @generated from field: string auth_md_url = 6;
-   */
-  authMdUrl: string;
+  resourceName: string;
 };
 
 /**
@@ -56,6 +51,75 @@ export type ProtectedResourceMetadataRecord = Message<"hobo.authmd.ProtectedReso
  */
 export const ProtectedResourceMetadataRecordSchema: GenMessage<ProtectedResourceMetadataRecord> = /*@__PURE__*/
   messageDesc(file_auth_md, 0);
+
+/**
+ * @generated from message hobo.authmd.AgentAuthMetadataRecord
+ */
+export type AgentAuthMetadataRecord = Message<"hobo.authmd.AgentAuthMetadataRecord"> & {
+  /**
+   * @generated from field: string skill = 1;
+   */
+  skill: string;
+
+  /**
+   * @generated from field: string identity_endpoint = 2;
+   */
+  identityEndpoint: string;
+
+  /**
+   * @generated from field: string claim_endpoint = 3;
+   */
+  claimEndpoint: string;
+
+  /**
+   * @generated from field: repeated string identity_types_supported = 4;
+   */
+  identityTypesSupported: string[];
+};
+
+/**
+ * Describes the message hobo.authmd.AgentAuthMetadataRecord.
+ * Use `create(AgentAuthMetadataRecordSchema)` to create a new message.
+ */
+export const AgentAuthMetadataRecordSchema: GenMessage<AgentAuthMetadataRecord> = /*@__PURE__*/
+  messageDesc(file_auth_md, 1);
+
+/**
+ * @generated from message hobo.authmd.AuthorizationServerMetadataRecord
+ */
+export type AuthorizationServerMetadataRecord = Message<"hobo.authmd.AuthorizationServerMetadataRecord"> & {
+  /**
+   * @generated from field: string issuer = 1;
+   */
+  issuer: string;
+
+  /**
+   * @generated from field: string token_endpoint = 2;
+   */
+  tokenEndpoint: string;
+
+  /**
+   * @generated from field: string revocation_endpoint = 3;
+   */
+  revocationEndpoint: string;
+
+  /**
+   * @generated from field: repeated string grant_types_supported = 4;
+   */
+  grantTypesSupported: string[];
+
+  /**
+   * @generated from field: hobo.authmd.AgentAuthMetadataRecord agent_auth = 5;
+   */
+  agentAuth?: AgentAuthMetadataRecord | undefined;
+};
+
+/**
+ * Describes the message hobo.authmd.AuthorizationServerMetadataRecord.
+ * Use `create(AuthorizationServerMetadataRecordSchema)` to create a new message.
+ */
+export const AuthorizationServerMetadataRecordSchema: GenMessage<AuthorizationServerMetadataRecord> = /*@__PURE__*/
+  messageDesc(file_auth_md, 2);
 
 /**
  * The agent-readable companion prose document served at /auth.md. Advisory:
@@ -90,7 +154,7 @@ export type AuthMdDocumentRecord = Message<"hobo.authmd.AuthMdDocumentRecord"> &
  * Use `create(AuthMdDocumentRecordSchema)` to create a new message.
  */
 export const AuthMdDocumentRecordSchema: GenMessage<AuthMdDocumentRecord> = /*@__PURE__*/
-  messageDesc(file_auth_md, 1);
+  messageDesc(file_auth_md, 3);
 
 /**
  * One recorded disagreement between prose and structured metadata.
@@ -126,7 +190,7 @@ export type MetadataProseConflictRecord = Message<"hobo.authmd.MetadataProseConf
  * Use `create(MetadataProseConflictRecordSchema)` to create a new message.
  */
 export const MetadataProseConflictRecordSchema: GenMessage<MetadataProseConflictRecord> = /*@__PURE__*/
-  messageDesc(file_auth_md, 2);
+  messageDesc(file_auth_md, 4);
 
 /**
  * Binding that scopes a pre-claim authorization: session + tenant/project +
@@ -166,12 +230,9 @@ export type SessionBindingRecord = Message<"hobo.authmd.SessionBindingRecord"> &
  * Use `create(SessionBindingRecordSchema)` to create a new message.
  */
 export const SessionBindingRecordSchema: GenMessage<SessionBindingRecord> = /*@__PURE__*/
-  messageDesc(file_auth_md, 3);
+  messageDesc(file_auth_md, 5);
 
 /**
- * An anonymous agent registration. `key_material_locator` is an opaque
- * SecretRef-style locator; the key value never crosses this boundary.
- *
  * @generated from message hobo.authmd.AgentRegistrationRecord
  */
 export type AgentRegistrationRecord = Message<"hobo.authmd.AgentRegistrationRecord"> & {
@@ -186,11 +247,6 @@ export type AgentRegistrationRecord = Message<"hobo.authmd.AgentRegistrationReco
   preClaimScopes: string[];
 
   /**
-   * @generated from field: string key_material_locator = 3;
-   */
-  keyMaterialLocator: string;
-
-  /**
    * @generated from field: hobo.authmd.SessionBindingRecord binding = 4;
    */
   binding?: SessionBindingRecord | undefined;
@@ -201,24 +257,39 @@ export type AgentRegistrationRecord = Message<"hobo.authmd.AgentRegistrationReco
   issuedAt: string;
 
   /**
-   * @generated from field: string expires_at = 6;
-   */
-  expiresAt: string;
-
-  /**
    * @generated from field: hobo.authmd.AgentPrincipalPhaseRecord phase = 7;
    */
   phase: AgentPrincipalPhaseRecord;
 
   /**
-   * @generated from field: string rotation_endpoint = 8;
+   * @generated from field: repeated string post_claim_scopes_offered = 10;
    */
-  rotationEndpoint: string;
+  postClaimScopesOffered: string[];
 
   /**
-   * @generated from field: string revocation_endpoint = 9;
+   * @generated from field: string identity_assertion_locator = 11;
    */
-  revocationEndpoint: string;
+  identityAssertionLocator: string;
+
+  /**
+   * @generated from field: string assertion_expires_at = 12;
+   */
+  assertionExpiresAt: string;
+
+  /**
+   * @generated from field: string claim_endpoint = 13;
+   */
+  claimEndpoint: string;
+
+  /**
+   * @generated from field: string claim_token_locator = 14;
+   */
+  claimTokenLocator: string;
+
+  /**
+   * @generated from field: string claim_token_expires_at = 15;
+   */
+  claimTokenExpiresAt: string;
 };
 
 /**
@@ -226,7 +297,7 @@ export type AgentRegistrationRecord = Message<"hobo.authmd.AgentRegistrationReco
  * Use `create(AgentRegistrationRecordSchema)` to create a new message.
  */
 export const AgentRegistrationRecordSchema: GenMessage<AgentRegistrationRecord> = /*@__PURE__*/
-  messageDesc(file_auth_md, 4);
+  messageDesc(file_auth_md, 6);
 
 /**
  * Pointer used by ClaimBundle integration to reconcile a pre-claim agent with
@@ -268,7 +339,7 @@ export type AgentPrincipalClaimRefRecord = Message<"hobo.authmd.AgentPrincipalCl
  * Use `create(AgentPrincipalClaimRefRecordSchema)` to create a new message.
  */
 export const AgentPrincipalClaimRefRecordSchema: GenMessage<AgentPrincipalClaimRefRecord> = /*@__PURE__*/
-  messageDesc(file_auth_md, 5);
+  messageDesc(file_auth_md, 7);
 
 /**
  * Verified identity assertion, refs only (no assertion string, no signature).
@@ -322,28 +393,26 @@ export type IdentityAssertionRecord = Message<"hobo.authmd.IdentityAssertionReco
  * Use `create(IdentityAssertionRecordSchema)` to create a new message.
  */
 export const IdentityAssertionRecordSchema: GenMessage<IdentityAssertionRecord> = /*@__PURE__*/
-  messageDesc(file_auth_md, 6);
+  messageDesc(file_auth_md, 8);
 
 /**
- * Result of a key/credential rotation. Locators only.
- *
- * @generated from message hobo.authmd.KeyRotationRecord
+ * @generated from message hobo.authmd.AccessTokenRotationRecord
  */
-export type KeyRotationRecord = Message<"hobo.authmd.KeyRotationRecord"> & {
+export type AccessTokenRotationRecord = Message<"hobo.authmd.AccessTokenRotationRecord"> & {
   /**
    * @generated from field: string registration_ref = 1;
    */
   registrationRef: string;
 
   /**
-   * @generated from field: string previous_key_locator = 2;
+   * @generated from field: string previous_access_token_locator = 2;
    */
-  previousKeyLocator: string;
+  previousAccessTokenLocator: string;
 
   /**
-   * @generated from field: string current_key_locator = 3;
+   * @generated from field: string current_access_token_locator = 3;
    */
-  currentKeyLocator: string;
+  currentAccessTokenLocator: string;
 
   /**
    * @generated from field: string rotated_at = 4;
@@ -357,11 +426,11 @@ export type KeyRotationRecord = Message<"hobo.authmd.KeyRotationRecord"> & {
 };
 
 /**
- * Describes the message hobo.authmd.KeyRotationRecord.
- * Use `create(KeyRotationRecordSchema)` to create a new message.
+ * Describes the message hobo.authmd.AccessTokenRotationRecord.
+ * Use `create(AccessTokenRotationRecordSchema)` to create a new message.
  */
-export const KeyRotationRecordSchema: GenMessage<KeyRotationRecord> = /*@__PURE__*/
-  messageDesc(file_auth_md, 7);
+export const AccessTokenRotationRecordSchema: GenMessage<AccessTokenRotationRecord> = /*@__PURE__*/
+  messageDesc(file_auth_md, 9);
 
 /**
  * Event envelope for the authmd.* family appended to the event store.
@@ -405,11 +474,9 @@ export type AgentPrincipalEventRecord = Message<"hobo.authmd.AgentPrincipalEvent
  * Use `create(AgentPrincipalEventRecordSchema)` to create a new message.
  */
 export const AgentPrincipalEventRecordSchema: GenMessage<AgentPrincipalEventRecord> = /*@__PURE__*/
-  messageDesc(file_auth_md, 8);
+  messageDesc(file_auth_md, 10);
 
 /**
- * OAuth client-credentials token receipt. Private key and access token remain in custody.
- *
  * @generated from message hobo.authmd.AgentAccessTokenRecord
  */
 export type AgentAccessTokenRecord = Message<"hobo.authmd.AgentAccessTokenRecord"> & {
@@ -459,7 +526,7 @@ export type AgentAccessTokenRecord = Message<"hobo.authmd.AgentAccessTokenRecord
  * Use `create(AgentAccessTokenRecordSchema)` to create a new message.
  */
 export const AgentAccessTokenRecordSchema: GenMessage<AgentAccessTokenRecord> = /*@__PURE__*/
-  messageDesc(file_auth_md, 9);
+  messageDesc(file_auth_md, 11);
 
 /**
  * Claimed principal persisted by the CLI, independent of infrastructure ownership.
@@ -520,11 +587,9 @@ export type ClaimedAgentPrincipalRecord = Message<"hobo.authmd.ClaimedAgentPrinc
  * Use `create(ClaimedAgentPrincipalRecordSchema)` to create a new message.
  */
 export const ClaimedAgentPrincipalRecordSchema: GenMessage<ClaimedAgentPrincipalRecord> = /*@__PURE__*/
-  messageDesc(file_auth_md, 10);
+  messageDesc(file_auth_md, 12);
 
 /**
- * Public claim-poll receipt. The poll token is held only in private custody.
- *
  * @generated from message hobo.authmd.ClaimInitiationRecord
  */
 export type ClaimInitiationRecord = Message<"hobo.authmd.ClaimInitiationRecord"> & {
@@ -537,11 +602,6 @@ export type ClaimInitiationRecord = Message<"hobo.authmd.ClaimInitiationRecord">
    * @generated from field: string claim_url = 2;
    */
   claimUrl: string;
-
-  /**
-   * @generated from field: string poll_endpoint = 3;
-   */
-  pollEndpoint: string;
 
   /**
    * @generated from field: string expires_at = 4;
@@ -559,9 +619,19 @@ export type ClaimInitiationRecord = Message<"hobo.authmd.ClaimInitiationRecord">
   requestedPostClaimScopes: string[];
 
   /**
-   * @generated from field: string poll_token_locator = 7;
+   * @generated from field: string claim_attempt_ref = 8;
    */
-  pollTokenLocator: string;
+  claimAttemptRef: string;
+
+  /**
+   * @generated from field: string human_subject = 9;
+   */
+  humanSubject: string;
+
+  /**
+   * @generated from field: string user_code_locator = 10;
+   */
+  userCodeLocator: string;
 };
 
 /**
@@ -569,7 +639,7 @@ export type ClaimInitiationRecord = Message<"hobo.authmd.ClaimInitiationRecord">
  * Use `create(ClaimInitiationRecordSchema)` to create a new message.
  */
 export const ClaimInitiationRecordSchema: GenMessage<ClaimInitiationRecord> = /*@__PURE__*/
-  messageDesc(file_auth_md, 11);
+  messageDesc(file_auth_md, 13);
 
 /**
  * @generated from message hobo.authmd.RevokedAgentPrincipalRecord
@@ -586,18 +656,13 @@ export type RevokedAgentPrincipalRecord = Message<"hobo.authmd.RevokedAgentPrinc
  * Use `create(RevokedAgentPrincipalRecordSchema)` to create a new message.
  */
 export const RevokedAgentPrincipalRecordSchema: GenMessage<RevokedAgentPrincipalRecord> = /*@__PURE__*/
-  messageDesc(file_auth_md, 12);
+  messageDesc(file_auth_md, 14);
 
 /**
- * Public refs-only persisted-state projection. This is safe to serialize as a
- * public record: no private key or claim poll token is represented by value.
- *
  * @generated from message hobo.authmd.CliAuthMdStateRecord
  */
 export type CliAuthMdStateRecord = Message<"hobo.authmd.CliAuthMdStateRecord"> & {
   /**
-   * hobo.cli-authmd/v1
-   *
    * @generated from field: string schema_version = 1;
    */
   schemaVersion: string;
@@ -623,34 +688,14 @@ export type CliAuthMdStateRecord = Message<"hobo.authmd.CliAuthMdStateRecord"> &
   preClaimScopes: string[];
 
   /**
-   * @generated from field: string key_material_locator = 6;
-   */
-  keyMaterialLocator: string;
-
-  /**
    * @generated from field: string issued_at = 7;
    */
   issuedAt: string;
 
   /**
-   * @generated from field: optional string expires_at = 8;
-   */
-  expiresAt?: string | undefined;
-
-  /**
    * @generated from field: optional string claim_endpoint = 9;
    */
   claimEndpoint?: string | undefined;
-
-  /**
-   * @generated from field: optional string rotation_endpoint = 10;
-   */
-  rotationEndpoint?: string | undefined;
-
-  /**
-   * @generated from field: optional string revocation_endpoint = 11;
-   */
-  revocationEndpoint?: string | undefined;
 
   /**
    * @generated from field: hobo.authmd.RevokedAgentPrincipalRecord revoked = 12;
@@ -676,6 +721,31 @@ export type CliAuthMdStateRecord = Message<"hobo.authmd.CliAuthMdStateRecord"> &
    * @generated from field: hobo.authmd.ClaimedAgentPrincipalRecord principal = 16;
    */
   principal?: ClaimedAgentPrincipalRecord | undefined;
+
+  /**
+   * @generated from field: repeated string post_claim_scopes_offered = 17;
+   */
+  postClaimScopesOffered: string[];
+
+  /**
+   * @generated from field: string identity_assertion_locator = 18;
+   */
+  identityAssertionLocator: string;
+
+  /**
+   * @generated from field: string assertion_expires_at = 19;
+   */
+  assertionExpiresAt: string;
+
+  /**
+   * @generated from field: optional string claim_token_locator = 20;
+   */
+  claimTokenLocator?: string | undefined;
+
+  /**
+   * @generated from field: optional string claim_token_expires_at = 21;
+   */
+  claimTokenExpiresAt?: string | undefined;
 };
 
 /**
@@ -683,7 +753,7 @@ export type CliAuthMdStateRecord = Message<"hobo.authmd.CliAuthMdStateRecord"> &
  * Use `create(CliAuthMdStateRecordSchema)` to create a new message.
  */
 export const CliAuthMdStateRecordSchema: GenMessage<CliAuthMdStateRecord> = /*@__PURE__*/
-  messageDesc(file_auth_md, 13);
+  messageDesc(file_auth_md, 15);
 
 /**
  * PRIVATE LOCAL CUSTODY ONLY. Never return this record through CLI output,
@@ -703,11 +773,6 @@ export type StoredCliAuthMdClaimInitiationRecord = Message<"hobo.authmd.StoredCl
   claimUrl: string;
 
   /**
-   * @generated from field: string poll_endpoint = 3;
-   */
-  pollEndpoint: string;
-
-  /**
    * @generated from field: string expires_at = 4;
    */
   expiresAt: string;
@@ -723,9 +788,19 @@ export type StoredCliAuthMdClaimInitiationRecord = Message<"hobo.authmd.StoredCl
   requestedPostClaimScopes: string[];
 
   /**
-   * @generated from field: string poll_material = 7;
+   * @generated from field: string claim_attempt_ref = 8;
    */
-  pollMaterial: string;
+  claimAttemptRef: string;
+
+  /**
+   * @generated from field: string human_subject = 9;
+   */
+  humanSubject: string;
+
+  /**
+   * @generated from field: string user_code = 10;
+   */
+  userCode: string;
 };
 
 /**
@@ -733,7 +808,7 @@ export type StoredCliAuthMdClaimInitiationRecord = Message<"hobo.authmd.StoredCl
  * Use `create(StoredCliAuthMdClaimInitiationRecordSchema)` to create a new message.
  */
 export const StoredCliAuthMdClaimInitiationRecordSchema: GenMessage<StoredCliAuthMdClaimInitiationRecord> = /*@__PURE__*/
-  messageDesc(file_auth_md, 14);
+  messageDesc(file_auth_md, 16);
 
 /**
  * PRIVATE LOCAL CUSTODY ONLY. Exact state shape of the owner-only CLI file.
@@ -743,8 +818,6 @@ export const StoredCliAuthMdClaimInitiationRecordSchema: GenMessage<StoredCliAut
  */
 export type StoredCliAuthMdStateRecord = Message<"hobo.authmd.StoredCliAuthMdStateRecord"> & {
   /**
-   * hobo.cli-authmd/v1
-   *
    * @generated from field: string schema_version = 1;
    */
   schemaVersion: string;
@@ -770,34 +843,14 @@ export type StoredCliAuthMdStateRecord = Message<"hobo.authmd.StoredCliAuthMdSta
   preClaimScopes: string[];
 
   /**
-   * @generated from field: string private_key = 6;
-   */
-  privateKey: string;
-
-  /**
    * @generated from field: string issued_at = 7;
    */
   issuedAt: string;
 
   /**
-   * @generated from field: optional string expires_at = 8;
-   */
-  expiresAt?: string | undefined;
-
-  /**
    * @generated from field: optional string claim_endpoint = 9;
    */
   claimEndpoint?: string | undefined;
-
-  /**
-   * @generated from field: optional string rotation_endpoint = 10;
-   */
-  rotationEndpoint?: string | undefined;
-
-  /**
-   * @generated from field: optional string revocation_endpoint = 11;
-   */
-  revocationEndpoint?: string | undefined;
 
   /**
    * @generated from field: hobo.authmd.RevokedAgentPrincipalRecord revoked = 12;
@@ -823,6 +876,31 @@ export type StoredCliAuthMdStateRecord = Message<"hobo.authmd.StoredCliAuthMdSta
    * @generated from field: hobo.authmd.ClaimedAgentPrincipalRecord principal = 16;
    */
   principal?: ClaimedAgentPrincipalRecord | undefined;
+
+  /**
+   * @generated from field: repeated string post_claim_scopes_offered = 17;
+   */
+  postClaimScopesOffered: string[];
+
+  /**
+   * @generated from field: string identity_assertion = 18;
+   */
+  identityAssertion: string;
+
+  /**
+   * @generated from field: string assertion_expires_at = 19;
+   */
+  assertionExpiresAt: string;
+
+  /**
+   * @generated from field: optional string claim_token = 20;
+   */
+  claimToken?: string | undefined;
+
+  /**
+   * @generated from field: optional string claim_token_expires_at = 21;
+   */
+  claimTokenExpiresAt?: string | undefined;
 };
 
 /**
@@ -830,7 +908,7 @@ export type StoredCliAuthMdStateRecord = Message<"hobo.authmd.StoredCliAuthMdSta
  * Use `create(StoredCliAuthMdStateRecordSchema)` to create a new message.
  */
 export const StoredCliAuthMdStateRecordSchema: GenMessage<StoredCliAuthMdStateRecord> = /*@__PURE__*/
-  messageDesc(file_auth_md, 15);
+  messageDesc(file_auth_md, 17);
 
 /**
  * Phase of the agent principal state machine (independent of the human
