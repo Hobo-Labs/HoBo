@@ -17,7 +17,7 @@ test("fast test script is root-only and full quiet unit lane remains explicit", 
 	);
 	assert.equal(
 		packageJson.scripts["lint:slop"],
-		"NODE_COMPILE_CACHE=node_modules/.cache/node-compile-cache node --experimental-strip-types --no-warnings scripts/checks/lint.mts --engine=slop",
+		"node --experimental-strip-types --no-warnings scripts/checks/lint.mts --engine=slop",
 	);
 	assert.equal(
 		packageJson.scripts["lint:slop:changed"],

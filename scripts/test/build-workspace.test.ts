@@ -11,6 +11,7 @@ import {
 	parseArgs,
 	parseBuildScript,
 	planBuild,
+	projectsFor,
 	type ResolvedConfig,
 	readWorkspace,
 	resolveConfig,
@@ -21,7 +22,10 @@ import {
 	withLifecycle,
 	wrapperPath,
 } from "../dev/build-workspace.mts";
-import { readWorkspaceInventory } from "../lib/workspace-packages.mts";
+import {
+	REPO_ROOT,
+	readWorkspaceInventory,
+} from "../lib/workspace-packages.mts";
 
 const ROOT = "/repo";
 const emitting: ResolvedConfig = {
@@ -305,6 +309,26 @@ describe("resolveConfig", () => {
 });
 
 describe("planBuild", () => {
+	it("isolates build records without moving the project away from package types", () => {
+		const prior = process.env.HOBO_BUILD_CACHE_DIR;
+		const cache = join(tmpdir(), "isolated-build");
+		try {
+			process.env.HOBO_BUILD_CACHE_DIR = cache;
+			const [project] = projectsFor(REPO_ROOT, pkg("app"), () => emitting);
+			assert.ok(project);
+			assert.equal(
+				project.wrapper,
+				wrapperPath(REPO_ROOT, "packages/app", "tsconfig.json"),
+			);
+			assert.equal(
+				project.buildInfo,
+				join(cache, "packages/app/tsconfig.tsbuildinfo"),
+			);
+		} finally {
+			if (prior === undefined) delete process.env.HOBO_BUILD_CACHE_DIR;
+			else process.env.HOBO_BUILD_CACHE_DIR = prior;
+		}
+	});
 	const packages = [
 		pkg("core"),
 		pkg(
