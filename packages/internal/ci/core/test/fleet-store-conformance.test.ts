@@ -41,7 +41,7 @@ const OFFER_HASH = "b".repeat(64);
 const QUOTE_HASH = "c".repeat(64);
 const CONTENT_HASH = "d".repeat(64);
 const POSTGRES_IMAGE =
-	"postgres:17-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b";
+	"postgres@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b";
 
 function dockerAvailable(): boolean {
 	if (process.env.HOBO_FUZZ_DOCKER === "0") return false;
