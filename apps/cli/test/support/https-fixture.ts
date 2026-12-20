@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { generate } from "selfsigned";
 
-/** Real HTTPS fixture: a fresh private CA certificate trusted only by its injected transport. */
 export async function createSelfHostedHttpsFixture(handler: RequestListener) {
 	const directory = await mkdtemp(join(tmpdir(), "authmd-https-"));
 	const keyPath = join(directory, "server.key");

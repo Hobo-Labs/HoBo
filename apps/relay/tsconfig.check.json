@@ -1,6 +1,6 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "rootDir": ".", "noEmit": true },
-  "include": ["src", "api", "deploy", "alchemy.run.ts"],
+  "include": ["src", "api", "deploy", "alchemy.run.ts", "test/agent37-sandbox.type-tests.ts"],
   "exclude": []
 }
