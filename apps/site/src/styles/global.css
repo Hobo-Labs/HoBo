@@ -390,7 +390,7 @@ a:hover {
 	animation: boing-sm 0.4s var(--ease) 1;
 }
 
-.site-nav a[aria-current="true"] {
+.site-nav a[aria-current="page"] {
 	color: var(--spark);
 	background: var(--spark-soft);
 }
@@ -457,6 +457,12 @@ a:hover {
 
 	.site-nav.open {
 		display: flex;
+	}
+
+	.site-nav .nav-links {
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
 	}
 }
 
