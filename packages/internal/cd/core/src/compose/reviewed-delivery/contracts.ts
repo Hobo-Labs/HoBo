@@ -1,5 +1,9 @@
 import type { ReleaseActionRequest } from "../../_generated/cue/release_actions/types.js";
 import type { ReleaseDecision, ReleaseDispatch } from "../../authz/release.js";
+import type {
+	ReleaseContentGrant,
+	ReleaseContentRequest,
+} from "../../feed/release-content.js";
 import type { ReleaseLedger } from "../../freight/release-journal.js";
 import type { ReleaseCapability } from "../../placement/release-capability.js";
 import type {
@@ -168,6 +172,16 @@ export type DeliveryActions = Pick<
 	"current" | "authorize" | "providerEvidence" | "decisions" | "proposals"
 > &
 	Readonly<{
+		authorizeContent(
+			command: ReleaseActionIntent,
+			scope: ReleaseContentRequest,
+			ctx: CdContext,
+		): Promise<
+			| (Pick<ReleaseContentGrant, "decision" | "planDigest" | "expiresAt"> &
+					Pick<ReviewedPlan["assignments"][number], "memberKey" | "targetId"> &
+					Pick<OperationRef, "operationId">)
+			| undefined
+		>;
 		controller: ReleaseActionPorts["controller"] & {
 			admit(
 				command: ReleaseActionIntent,

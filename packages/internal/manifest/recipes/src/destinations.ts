@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	type CompileRecipeInput,
 	compileRecipe,
@@ -206,7 +207,7 @@ export function compareDestinations(input: CompareDestinationsInput) {
 		readonly reasons: readonly Refusal[];
 	}[] = [];
 	for (const [id, target] of [...input.destinations].sort(([a], [b]) =>
-		a < b ? -1 : a > b ? 1 : 0,
+		compareCodeUnits(a, b),
 	)) {
 		const { recipe } = target;
 		const result = compiled.get(recipe) ?? compileRecipe({ ...input, recipe });
