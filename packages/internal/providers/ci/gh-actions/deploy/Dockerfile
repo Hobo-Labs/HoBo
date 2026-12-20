@@ -111,7 +111,7 @@ publish(workspaceDirs.get("@hobo/ci-gh-actions"), "/out");
 EOF
 
 FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS runtime
-ENV NODE_ENV=production HOBO_CI_HOST=0.0.0.0 HOBO_CI_PORT=8787 HOBO_CI_DB=/var/lib/hobo-ci/relay.sqlite
+ENV NODE_ENV=production
 RUN command -v flock \
     && mkdir -p /var/lib/hobo-ci/git \
     && chown 1000:1000 /var/lib/hobo-ci /var/lib/hobo-ci/git
@@ -120,8 +120,4 @@ COPY --link --from=build --chown=1000:1000 /out/node_modules /app/node_modules
 COPY --link --from=build --chown=1000:1000 /workspace-deps/ /app/
 COPY --link --from=build --chown=1000:1000 --exclude=node_modules /out /app
 USER 1000:1000
-EXPOSE 8787
-STOPSIGNAL SIGTERM
-HEALTHCHECK --interval=15s --timeout=4s --start-period=15s --retries=3 \
-    CMD node -e 'fetch("http://127.0.0.1:8787/readyz",{signal:AbortSignal.timeout(3000)}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))'
-ENTRYPOINT ["node", "--use-env-proxy", "dist/main.js"]
+ENTRYPOINT ["node", "dist/ops.js"]

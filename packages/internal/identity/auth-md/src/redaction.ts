@@ -24,7 +24,7 @@ import {
 export const REDACTED = "[redacted]";
 
 export type SensitiveKind =
-	| "agent-private-key"
+	| "claim-user-code"
 	| "identity-assertion"
 	| "claim-token"
 	| "access-token";
