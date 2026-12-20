@@ -38,6 +38,13 @@ export { simulate, summarize } from "./simulation.js";
 export { route } from "./solver.js";
 `,
 		{
+			"@hobo/core/cue": new URL(
+				"../node_modules/@hobo/core/dist/cue.js",
+				import.meta.url,
+			),
+			"@hobo/core/order": pathToFileURL(
+				repoPath(import.meta.url, "packages/internal/core/kernel"),
+			),
 			"@hobo/economics-calculator": pathToFileURL(
 				repoPath(import.meta.url, "packages/internal/economics/calculator"),
 			),
