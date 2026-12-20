@@ -1,6 +1,6 @@
 {
-  "supported": 92,
-  "total": 101,
+  "supported": 95,
+  "total": 104,
   "definitions": [
     {
       "name": "Id",
@@ -117,21 +117,33 @@
       "supported": true
     },
     {
-      "name": "YardProfile",
+      "name": "EnrolledMachineYard",
       "file": "cd_controller.cue",
       "line": 209,
       "supported": true
     },
     {
+      "name": "YardProfile",
+      "file": "cd_controller.cue",
+      "line": 215,
+      "supported": true
+    },
+    {
       "name": "YardAssignment",
       "file": "cd_controller.cue",
-      "line": 222,
+      "line": 228,
       "supported": true
     },
     {
       "name": "YardRecord",
       "file": "cd_controller.cue",
-      "line": 235,
+      "line": 241,
+      "supported": true
+    },
+    {
+      "name": "MachineEnrollment",
+      "file": "cd_machine_enrollment.cue",
+      "line": 5,
       "supported": true
     },
     {
@@ -225,33 +237,39 @@
       "supported": true
     },
     {
-      "name": "CdProductionInputs",
+      "name": "CdStagedVercelInput",
       "file": "cd_production_inputs.cue",
       "line": 68,
       "supported": true
     },
     {
+      "name": "CdProductionInputs",
+      "file": "cd_production_inputs.cue",
+      "line": 77,
+      "supported": true
+    },
+    {
       "name": "CdGitInput",
       "file": "cd_production_inputs.cue",
-      "line": 83,
+      "line": 92,
       "supported": true
     },
     {
       "name": "CdGithubInput",
       "file": "cd_production_inputs.cue",
-      "line": 95,
+      "line": 104,
       "supported": true
     },
     {
       "name": "CdBucketInput",
       "file": "cd_production_inputs.cue",
-      "line": 105,
+      "line": 114,
       "supported": true
     },
     {
       "name": "CdJournalInput",
       "file": "cd_production_inputs.cue",
-      "line": 116,
+      "line": 125,
       "supported": true
     },
     {

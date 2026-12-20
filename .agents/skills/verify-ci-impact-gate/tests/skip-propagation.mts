@@ -32,7 +32,6 @@ type Scenario = Readonly<{
 	attempt: 1 | 2;
 	groups: boolean;
 	docker: boolean;
-	reported: boolean;
 	runCancelled: boolean;
 	failed: ReadonlySet<string>;
 	validationProbe: Probe;
@@ -57,7 +56,6 @@ function* scenarios(): Generator<Scenario> {
 			for (const attempt of [1, 2] as const)
 				for (const groups of [false, true])
 					for (const docker of [false, true])
-					for (const reported of groups || docker ? [false] : [false, true])
 					for (const runCancelled of [false, true])
 						for (const failed of subsets(docker ? [...RUNNERS, ...DOCKER] : RUNNERS))
 							for (const validationProbe of [
@@ -73,7 +71,6 @@ function* scenarios(): Generator<Scenario> {
 										attempt,
 										groups,
 										docker,
-										reported,
 										runCancelled,
 										failed: new Set(failed),
 										validationProbe,
@@ -132,8 +129,6 @@ function outcome(scenario: Scenario) {
 					indexes: scenario.groups ? "[0]" : "[]",
 					local: scenario.groups ? "" : "success",
 					"worker-evidence": "true",
-					"stack-base": "",
-					reported: scenario.reported ? "true" : "",
 				},
 			};
 		return { result };
@@ -165,19 +160,6 @@ function gateSound(scenario: Scenario): boolean {
 		return scenario.directProbe === "retryElsewhere" && ran("validate-retry");
 	}
 	return scenario.validationProbe === "retryElsewhere" && ran("validate-retry");
-}
-
-function reportedByValidation(
-	scenario: Scenario,
-	settled: ReadonlyMap<string, Settled>,
-): boolean {
-	const validate = settled.get("validate");
-	return (
-		scenario.reported &&
-		!scenario.groups &&
-		validate?.result === "success" &&
-		settled.get("relay-validate")?.result === "success"
-	);
 }
 
 function gateClosure(graph: NeedsGraph, gate: string): NeedsGraph {
@@ -229,7 +211,7 @@ function check(workflowText: string, gate: string): { patterns: number; mismatch
 		);
 		const verdict = gateVerdict(graph, gate, scenario, settled);
 		const expected =
-			!gateRequired(scenario) || reportedByValidation(scenario, settled)
+			!gateRequired(scenario)
 				? "skipped"
 				: gateSound(scenario)
 					? "pass"
@@ -241,7 +223,7 @@ function check(workflowText: string, gate: string): { patterns: number; mismatch
 
 function describe(mismatch: Mismatch): string {
 	const { scenario } = mismatch;
-	return `${scenario.event} below=${scenario.below} attempt ${scenario.attempt} groups=${scenario.groups} docker=${scenario.docker} reported=${scenario.reported} cancelled=${scenario.runCancelled} failed=[${[...scenario.failed].join(",")}] probes=${scenario.validationProbe}/${scenario.directProbe}: gate ${mismatch.verdict}, GateSound ${mismatch.expected}`;
+	return `${scenario.event} below=${scenario.below} attempt ${scenario.attempt} groups=${scenario.groups} docker=${scenario.docker} cancelled=${scenario.runCancelled} failed=[${[...scenario.failed].join(",")}] probes=${scenario.validationProbe}/${scenario.directProbe}: gate ${mismatch.verdict}, GateSound ${mismatch.expected}`;
 }
 
 const gates = [...REQUIRED_CHECK_GATES].map((entry) => entry.split(":") as [string, string]);

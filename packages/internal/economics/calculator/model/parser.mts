@@ -1,4 +1,4 @@
-import { ok, strictEqual, throws } from "node:assert/strict";
+import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
@@ -407,20 +407,19 @@ export function verifyParserContract(
 		.join("\n");
 	const imports = names.map((name) => `${name} as validate${name}`).join(",");
 	const grammar = parse(
-		`import {cueParser} from "${group === "data_models" ? "../cue.js" : "@hobo/core/cue"}";import {${imports}} from "./validate.js";${wrappers}`,
+		`import {cueParser} from "@hobo/core/cue";import {${imports}} from "./validate.js";${wrappers}`,
 	);
 	bind(grammar, parse(read(`${group}/parse.js`)), new Map());
-	let acceptance: string;
-	if (group === "data_models") acceptance = verifyRuntime(read("cue.js"));
-	else {
-		const core = JSON.parse(
-			read("../../../node_modules/@hobo/core/package.json"),
-		);
-		strictEqual(core.exports["./cue"].default, "./dist/cue.js");
-		acceptance = verifyRuntime(
-			read("../../../node_modules/@hobo/core/dist/cue.js"),
-		);
-	}
+	const core = JSON.parse(
+		read("../../../node_modules/@hobo/core/package.json"),
+	);
+	deepStrictEqual(core.exports["./cue"], {
+		types: "./dist/cue.d.ts",
+		default: "./dist/cue.js",
+	});
+	const acceptance = verifyRuntime(
+		read("../../../node_modules/@hobo/core/dist/cue.js"),
+	);
 	console.log(
 		names.length,
 		"generated parser bindings and validator write sets checked",

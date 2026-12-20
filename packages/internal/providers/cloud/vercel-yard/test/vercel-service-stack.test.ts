@@ -1,16 +1,18 @@
 import { createOwnerStoreSecretProvider } from "@hobo/iac-alchemy/environments";
-import { createAlchemyTestHarness } from "@hobo/iac-alchemy/test-harness";
+import {
+	createAlchemyTestHarness,
+	isolateAlchemyHome,
+} from "@hobo/iac-alchemy/test-harness";
 import * as AlchemySecrets from "alchemy/Secrets";
 import * as Effect from "effect/Effect";
 import { beforeAll, describe, expect, it } from "vitest";
-import setup from "../../../iac/alchemy/test/alchemy-home.setup.js";
 import {
 	declareVercelServiceStack,
 	type VercelCloudApiClient,
 	VercelCloudProviders,
 } from "../src/provider/index.js";
 
-beforeAll(() => setup());
+beforeAll(() => isolateAlchemyHome());
 
 describe("@hobo/yard-vercel/provider native service stack", () => {
 	it("deploys an intentionally unlinked-Git Vercel service stack via Alchemy Test harness and cleans up on destroy", async () => {

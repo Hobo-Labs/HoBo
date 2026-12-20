@@ -71,6 +71,7 @@ import { restoreDeviceStore, saveDeviceStore } from "./owner-device-store.js";
 import { ownerSecretsStatus } from "./owner-secrets-session.js";
 import {
 	createOwnerStoreSessions,
+	type OwnerSessionState,
 	type OwnerSignIn,
 	ownerChannelSignIn,
 	withRelaySession,
@@ -170,7 +171,9 @@ export function composeHoboMcp(options: {
 	/** The owner is not at this machine (a remote dev box). */
 	readonly remote: boolean;
 	readonly ephemeralOwner?: boolean;
-	readonly bitwardenRelay?: ReturnType<typeof createBitwardenRelayHost>;
+	readonly bitwardenRelay?: ReturnType<typeof createBitwardenRelayHost> & {
+		readonly productionOrigin?: string;
+	};
 	/** The device grant's clock (evals pass a virtual one). */
 	readonly clock?: DeviceClock;
 	readonly retrySleep?: (ms: number) => Promise<void>;
@@ -837,11 +840,16 @@ export function composeHoboMcp(options: {
 					resource,
 					values.BITWARDEN_DEVICE_ID,
 					pairedVaults.has(vaultForProject("ci", project)),
+					...(projection?.productionOrigin
+						? [projection.productionOrigin]
+						: []),
 				]),
 			)
 			.digest("hex");
 	};
 	const sessions = createOwnerStoreSessions({
+		reuseCdStore: (cwd): Promise<OwnerSessionState | undefined> =>
+			reuse(cwd, "cd"),
 		...(projection
 			? {
 					pinBitwardenDeployment: async (target, id, phase, read) =>
@@ -857,6 +865,9 @@ export function composeHoboMcp(options: {
 					bitwardenBinding: {
 						cwd: options.projectDir,
 						binding: projection.binding,
+						...(projection.productionOrigin
+							? { productionOrigin: projection.productionOrigin }
+							: undefined),
 					},
 				}
 			: undefined),
@@ -897,6 +908,10 @@ export function composeHoboMcp(options: {
 	});
 	const establishSession = sessions.establish.bind(sessions);
 	sessions.establish = async (cwd, family) => {
+		if ((family ?? "cd") === "cd") {
+			const shared = await reuse(cwd, "cd");
+			if (shared) return shared;
+		}
 		const state = await establishSession(cwd, family);
 		if (
 			state.status === "established" &&
@@ -945,8 +960,12 @@ export function composeHoboMcp(options: {
 		const revision = source.locatorRevision();
 		const before = target.locatorRevision();
 		const previous = await target.read();
-		if (Object.keys(previous).some(isOwnerStoreSetting)) return;
 		const selected = await source.read();
+		if (
+			Object.keys(previous).some(isOwnerStoreSetting) &&
+			(family !== "cd" || !sameOwnerSettings(previous, selected))
+		)
+			return;
 		const check = () => {
 			if (
 				source.locatorRevision() !== revision ||
@@ -1327,11 +1346,6 @@ export async function serveHoboMcp(
 	return 0;
 }
 
-// HOBO_CREDENTIALS=opensesame (ADR-0170): its tools run the same verbs as
-// `hobo`, `up` among them, so it relaunches under OpenSesame as `hobo` does,
-// stdin and stdout passing through to the relaunched server; it needs
-// OPENSESAME_STORE_PASSWORD for that (credentials-opensesame.ts says why). A
-// credential refusal when the server is composed is one `hobo:` line and 1.
 export async function runHoboMcp(): Promise<number> {
 	return wantsOpenSesameRelaunch(process.env)
 		? await relaunchMcpUnderOpenSesame(relaunchInputFor(process))

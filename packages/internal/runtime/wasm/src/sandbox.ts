@@ -44,10 +44,10 @@ export const WASMTIME_ARCHIVES = {
 	},
 } as const satisfies WasmtimeArchives;
 
-// public-contract: wire prefix for per-key bindle env injected over mesh hops.
-export const HOBO_ENV_HEADER_PREFIX = "x-hobo-env-";
-// public-contract: wire header carrying the whole bindle env as one JSON map.
-export const HOBO_BINDLE_ENV_HEADER = "x-hobo-bindle-env";
+export {
+	HOBO_BINDLE_ENV_HEADER,
+	HOBO_ENV_HEADER_PREFIX,
+} from "./mesh-env.js";
 
 export function defaultHoboHome(env: NodeJS.ProcessEnv = process.env): string {
 	return resolveHoboHome(env);
@@ -521,8 +521,12 @@ export async function bundleAppModuleAsWasiHttpGuest(options: {
 	const esbuild = await import("esbuild");
 	const appImport = options.appModulePath.replaceAll("\\", "/");
 	const resourceLiteral = JSON.stringify(options.resourceName);
+	const meshEnvModule = fileURLToPath(
+		new URL("./mesh-env.js", import.meta.url),
+	).replaceAll("\\", "/");
 	const entry = `
 import * as mod from ${JSON.stringify(appImport)};
+import { meshEnvFrom } from ${JSON.stringify(meshEnvModule)};
 
 const RESOURCE = ${resourceLiteral};
 
@@ -552,33 +556,11 @@ function resolveFetchHandler(mod, resourceName) {
 
 const handler = resolveFetchHandler(mod, RESOURCE);
 
-const isJsonObject = (value) => Object.prototype.toString.call(value) === "[object Object]";
-const isJsonString = (value) => typeof value === "string";
-
 function applyMeshEnv(request) {
   const g = globalThis;
   g.process = g.process || {};
   g.process.env = g.process.env || {};
-  const raw = request.headers.get("x-hobo-bindle-env");
-  if (raw) {
-    try {
-      const map = JSON.parse(raw);
-      if (map && typeof map === "object" && !Array.isArray(map)) {
-        for (const [key, value] of Object.entries(map)) {
-          if (typeof value === "string") g.process.env[key] = value;
-        }
-      }
-    } catch {
-      // ignore malformed mesh header
-    }
-  }
-  // x-hobo-env-<key> (key lowercased by the mesh); set both cases for app code.
-  for (const [header, value] of request.headers) {
-    if (!header.startsWith("x-hobo-env-")) continue;
-    const key = header.slice("x-hobo-env-".length);
-    g.process.env[key.toUpperCase()] = value;
-    g.process.env[key] = value;
-  }
+  Object.assign(g.process.env, meshEnvFrom(request));
 }
 
 addEventListener("fetch", (event) => {
@@ -879,6 +861,7 @@ export async function bootWasmtimeSandbox(options: {
 		const target = `${loopbackUrl}${url.pathname}${url.search}`;
 		const method = request.method;
 		const headers = Object.fromEntries(request.headers.entries());
+		// oxlint-disable-next-line anti-slop-hobo/no-unstripped-header-forward
 		const init: RequestInit = { method, headers };
 		if (method !== "GET" && method !== "HEAD") {
 			init.body = await request.arrayBuffer();

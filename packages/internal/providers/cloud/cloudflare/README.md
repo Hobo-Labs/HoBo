@@ -228,7 +228,8 @@ proxy Worker. **No local Docker. No permanent `CLOUDFLARE_API_TOKEN`.**
 
 Uses Temporary Accounts (PoW) → `wrangler deploy` with temp creds (not
 `--temporary`, which races Containers apply). Image is a registry URI —
-Cloudflare pulls it.
+Cloudflare pulls it. Both deploys run `npx --yes wrangler deploy`: the
+child has no terminal, so npx must not ask to install wrangler.
 
 The proxy Worker mints the one admin key only for the provisioner's random
 bootstrap token. `wrangler.jsonc` binds just its SHA-256 digest
@@ -534,3 +535,7 @@ unconfirmed; a local TTL does not prove either.
 ## Browser examples
 
 Temporary Worker uploads can include one binary Wasm module or a binding for a new SQLite Durable Object. Multipart encoding preserves the bytes of the compiled module.
+
+## Ordering
+
+Default Yard binding rows order by the key tuple `(profile, productId)` through `compareCloudflareYardBindingRows`. Resolver lists sort with `compareCodeUnits` from `@hobo/core/order`.
