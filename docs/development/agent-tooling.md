@@ -738,6 +738,8 @@ Use `pnpm run check:changed:build -- --base=<ref>` only when you intentionally n
 
 `standards:check` also refuses a tracked file that downloads something with `curl`, `wget` or `fetch` and then executes, extracts or installs it without a pinned digest (`scripts/checks/pinned-downloads.mts`). TypeScript downloads through `fetchPinned(url, sha256)` from `@hobo/core/fetch-pinned`; shell scripts, Dockerfiles and workflows download to a file and check it with `sha256sum -c` against the pinned digest before using it; piping a download into a shell or archive tool is refused even then. `scripts/test/pinned-downloads.test.ts` runs the rule over the refused and accepted fixtures in `scripts/test/fixtures/pinned-downloads/` and over the tracked tree.
 
+`standards:check` also refuses a tracked `package.json` that lists one dependency twice in the same `dependencies`, `devDependencies`, `optionalDependencies` or `peerDependencies` section (`scripts/checks/duplicate-manifest-keys.mts`). JSON keeps only the last entry and Biome does not lint JSON, so the duplicate is otherwise silent. `scripts/test/duplicate-manifest-keys.test.ts` covers the rule.
+
 - `node --experimental-strip-types scripts/dev/run-script.mts check:relevant:staged` (or `pnpm run check:relevant:staged`) before commit; this is the hook path and should stay fast.
 - `pnpm run agent:check` after committing a focused fix; it compares the latest commit with `HEAD~1`. A planned step that cannot start, such as a `pnpm exec turbo` step with turbo not installed, fails with its reason rather than a stack trace.
 - `pnpm run check:relevant -- --base=origin/main` when intentionally validating the whole branch against the PR base.
