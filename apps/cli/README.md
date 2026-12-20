@@ -1849,6 +1849,10 @@ On a private desktop running the owner process, set `localDesktop: true`
 and use exactly `http://127.0.0.1:<port>` with the same unprivileged port.
 This mode binds exclusively to IPv4 loopback. Keep the browser on the same
 machine. Never forward or publish this listener. Both pages refuse framing.
+With both options and an `invite` callback, opening the private desktop
+invitation starts no timer until the owner selects **Start pairing**.
+The same tab then receives the prefilled code. Keep the invitation private
+and disable HTTP header logging.
 The browser treats loopback as a secure context for Web Crypto.
 
 For a standalone browser, pass an optional `invite(url)` callback to

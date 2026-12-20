@@ -111,7 +111,9 @@ export async function withOwnerDevice<T>(
 			throw new OwnerDeviceFailure("HOBO_OWNER_ANNOUNCEMENT_FAILED");
 		}
 		resolveStart(device);
-		return verificationUri;
+		return local && options.chatgptPreview
+			? verificationUri + "#" + device.code
+			: verificationUri;
 	}
 	const server = createServer(
 		{ requestTimeout: 10000, headersTimeout: 5000 },
@@ -143,7 +145,9 @@ export async function withOwnerDevice<T>(
 							);
 							res
 								.writeHead(200, { "content-type": "text/html; charset=utf-8" })
-								.end(ownerDeviceStartView(nonce));
+								.end(
+									ownerDeviceStartView(nonce, local && options.chatgptPreview),
+								);
 							return;
 						}
 						if (

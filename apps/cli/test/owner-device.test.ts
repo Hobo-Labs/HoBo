@@ -173,12 +173,25 @@ it("restricts desktop pairing to the explicit loopback host", async () => {
 			chatgptPreview: true,
 			localDesktop: true,
 			signal: abort.signal,
-			announce: (notice) => ready.resolve(notice.verificationUri),
+			invite: ready.resolve,
+			announce: vi.fn(),
 		},
 		vi.fn(),
 	);
 	try {
-		const response = await fetch(await ready.promise);
+		const url = await ready.promise;
+		const intro = await fetch(url);
+		expect(await intro.text()).toContain("fill in your one-time code");
+		const start = await fetch(url, {
+			method: "POST",
+			headers: { origin, "content-type": "application/x-www-form-urlencoded" },
+			redirect: "manual",
+		});
+		expect(start.status).toBe(303);
+		const location = start.headers.get("location");
+		if (!location) throw Error();
+		expect(new URL(location).hash).toMatch(/^#[A-F0-9]{10}$/);
+		const response = await fetch(location);
 		expect(response.status).toBe(200);
 		expect(response.headers.get("x-frame-options")).toBe("DENY");
 		await response.text();
