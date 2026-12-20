@@ -84,6 +84,7 @@ export {
 	SyncGhProviderSpend,
 } from "./GhRelayRouter.aggregate.js";
 export {
+	BackoffMs,
 	EpochMs,
 	GH_AUTO_SIZES,
 	GH_DEFAULT_LINT_TOOLS,
@@ -124,6 +125,7 @@ export {
 	PercentLimit,
 	PositiveRunId,
 	PositiveSlots,
+	RetryAttempt,
 } from "./ids.js";
 export {
 	formatGhRunsOn,

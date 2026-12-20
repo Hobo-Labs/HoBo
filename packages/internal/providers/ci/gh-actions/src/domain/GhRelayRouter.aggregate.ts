@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as Schema from "effect/Schema";
 import {
+	BackoffMs,
 	EpochMs,
 	GhAccountId,
 	GhDeliveryId,
@@ -17,11 +18,13 @@ import {
 	GhRunnerOrderConfig,
 	type GhStepCandidate,
 	GhStepKey,
+	MAX_BACKOFF_MS,
 	NonEmptyReason,
 	NonNegativeCents,
 	NonNegativeCount,
 	NonNegativeMinutes,
 	PositiveRunId,
+	RetryAttempt,
 } from "./ids.js";
 import {
 	isGhGithubHostedLabel,
@@ -34,7 +37,6 @@ import {
 const HEALTH_WINDOW_MS = 30 * 60_000;
 const HEALTH_MISS_THRESHOLD = 3;
 const INITIAL_BACKOFF_MS = 5 * 60_000;
-const MAX_BACKOFF_MS = 60 * 60_000;
 const RUNWAY_HOURS = 2;
 
 export class GhRetryLimitReached extends Domain.Rejection(
@@ -119,7 +121,7 @@ export class GhJobAutoRetryRecorded extends Domain.Event(
 		runId: PositiveRunId,
 		jobName: Schema.NonEmptyString,
 		deliveryId: GhDeliveryId,
-		attemptNumber: NonNegativeCount,
+		attemptNumber: RetryAttempt,
 	},
 ) {}
 
@@ -270,7 +272,7 @@ const ProviderHealthEntry = Schema.Struct({
 	provider: GhHostedProviderKey,
 	missTimestamps: Schema.Array(EpochMs),
 	trippedAtMs: Schema.NullOr(EpochMs),
-	backoffMs: NonNegativeCount,
+	backoffMs: BackoffMs,
 	nextTrialAtMs: Schema.NullOr(EpochMs),
 });
 type ProviderHealthEntry = typeof ProviderHealthEntry.Type;
@@ -278,7 +280,7 @@ type ProviderHealthEntry = typeof ProviderHealthEntry.Type;
 const RetryHistoryEntry = Schema.Struct({
 	runId: PositiveRunId,
 	jobName: Schema.NonEmptyString,
-	deliveryIds: Schema.Array(GhDeliveryId),
+	deliveryIds: Schema.NonEmptyArray(GhDeliveryId).check(Schema.isMaxLength(2)),
 });
 
 export const GhRelayRouterState = Schema.Struct({
@@ -292,14 +294,22 @@ export const GhRelayRouterState = Schema.Struct({
 });
 export type GhRelayRouterState = typeof GhRelayRouterState.Type;
 
+export function repositoryKey(repository: GhRepoSlug): string {
+	return `${foldRepository(repository)}`;
+}
+
+export function foldRepository(repository: GhRepoSlug): Lowercase<string> {
+	return repository.toLowerCase() as Lowercase<string>;
+}
+
 function orderFor(
 	state: GhRelayRouterState,
 	repository: GhRepoSlug,
 ): GhRunnerOrderConfig | null {
+	const key = repositoryKey(repository);
 	return (
-		state.orders.find(
-			(entry) => entry.repository.toLowerCase() === repository.toLowerCase(),
-		)?.order ?? null
+		state.orders.find((entry) => repositoryKey(entry.repository) === key)
+			?.order ?? null
 	);
 }
 
@@ -363,22 +373,9 @@ function effectiveCandidates(context: GhJobContext): EffectiveCandidates {
 	};
 }
 
-function machineHasAllLabels(
-	machine: GhMachineSnapshot,
-	requested: readonly GhRunnerLabel[],
-): boolean {
-	const held = new Set(machine.labels.map((label) => label.toLowerCase()));
-	for (const label of requested) {
-		const lower = label.toLowerCase();
-		if (lower === "self-hosted") continue;
-		if (!held.has(lower)) return false;
-	}
-	return true;
-}
-
 function healthStatusOf(
 	entry: ProviderHealthEntry | undefined,
-	nowMs: number,
+	nowMs: EpochMs,
 ): "healthy" | "unhealthy" | "trial" {
 	if (entry === undefined || entry.trippedAtMs === null) return "healthy";
 	if (entry.nextTrialAtMs !== null && nowMs >= entry.nextTrialAtMs) {
@@ -402,6 +399,35 @@ function describeFailure(
 	);
 }
 
+export const relayUniqueOrders = (
+	orders: GhRelayRouterState["orders"],
+): boolean =>
+	new Set(orders.map((entry) => repositoryKey(entry.repository))).size ===
+	orders.length;
+
+export const relayUniqueRetryJobs = (
+	retries: GhRelayRouterState["retries"],
+): boolean => {
+	const jobs = new Map<PositiveRunId, Set<string>>();
+	for (const entry of retries) {
+		const names = jobs.get(entry.runId);
+		if (names === undefined) {
+			jobs.set(entry.runId, new Set([entry.jobName]));
+		} else {
+			if (names.has(entry.jobName)) return false;
+			names.add(entry.jobName);
+		}
+	}
+	return true;
+};
+
+export const relayDistinctDeliveries = (
+	retries: GhRelayRouterState["retries"],
+): boolean =>
+	retries.every(
+		(entry) => new Set(entry.deliveryIds).size === entry.deliveryIds.length,
+	);
+
 export class GhRelayRouter extends Domain.Aggregate("GhRelayRouter", {
 	id: GhAccountId,
 	state: GhRelayRouterState,
@@ -424,6 +450,48 @@ export class GhRelayRouter extends Domain.Aggregate("GhRelayRouter", {
 		RouteGhJob,
 		RequestGhJobAutoRetry,
 	],
+
+	invariants: {
+		uniqueOrders: (state) => relayUniqueOrders(state.orders),
+		uniqueRetryJobs: (state) => relayUniqueRetryJobs(state.retries),
+		distinctDeliveries: (state) => relayDistinctDeliveries(state.retries),
+	},
+	transitions: {
+		retrySequence: ({ command, events, after }) =>
+			command._tag !== "RequestGhJobAutoRetry" ||
+			events.every(
+				(event) =>
+					event._tag !== "GhJobAutoRetryRecorded" ||
+					(event.deliveryId === command.deliveryId &&
+						after.retries.some(
+							(entry) =>
+								entry.runId === command.runId &&
+								entry.jobName === command.jobName &&
+								entry.deliveryIds.length === event.attemptNumber &&
+								entry.deliveryIds.includes(command.deliveryId),
+						)),
+			),
+		machineEligibility: ({ command, events }) =>
+			command._tag !== "RouteGhJob" ||
+			events.every(
+				(event) =>
+					event._tag !== "GhRouteDecisionRecorded" ||
+					event.step !== "machine" ||
+					event.outcome !== "routed" ||
+					(command.context.isPrivate &&
+						!command.context.isFork &&
+						command.machines.some(
+							(machine) =>
+								machine.machineId === event.machineId &&
+								machine.online &&
+								!machine.paused &&
+								machine.ownerCanRead &&
+								(machine.sharing === "anyone" ||
+									machine.ownerId === command.context.actorId) &&
+								machine.busy < machine.slots,
+						)),
+			),
+	},
 	decide: {
 		ConfigureGhRunnerOrder: (_state, cmd) => [
 			new GhRunnerOrderConfigured({
@@ -570,11 +638,37 @@ export class GhRelayRouter extends Domain.Aggregate("GhRelayRouter", {
 						});
 						continue;
 					}
-					const matching = cmd.machines.filter(
-						(machine) =>
-							machine.online && machineHasAllLabels(machine, rawLabels),
-					);
-					if (matching.length === 0) {
+					const requiredLabels = rawLabels
+						.map((label) => label.toLowerCase())
+						.filter((label) => label !== "self-hosted");
+					let matching: GhMachineSnapshot | undefined;
+					let shared: GhMachineSnapshot | undefined;
+					let busyMachine: GhMachineSnapshot | undefined;
+					let free: GhMachineSnapshot | undefined;
+					for (const machine of cmd.machines) {
+						if (
+							!machine.online ||
+							!requiredLabels.every((label) =>
+								machine.labels.some((held) => held.toLowerCase() === label),
+							)
+						)
+							continue;
+						matching ??= machine;
+						if (
+							!machine.ownerCanRead ||
+							(machine.sharing !== "anyone" &&
+								machine.ownerId !== cmd.context.actorId)
+						)
+							continue;
+						shared ??= machine;
+						if (machine.paused) continue;
+						if (machine.busy < machine.slots) {
+							free = machine;
+							break;
+						}
+						busyMachine ??= machine;
+					}
+					if (!matching) {
 						skipped.push({
 							step: "machine",
 							reason: "no_machine",
@@ -582,29 +676,23 @@ export class GhRelayRouter extends Domain.Aggregate("GhRelayRouter", {
 						});
 						continue;
 					}
-					const shared = matching.filter((machine) =>
-						machine.sharing === "anyone"
-							? machine.ownerCanRead
-							: machine.ownerId === cmd.context.actorId && machine.ownerCanRead,
-					);
-					if (shared.length === 0) {
+					if (!shared) {
 						skipped.push({
 							step: "machine",
 							reason: "machine_not_shared",
-							detail: matching[0]?.name ?? "",
+							detail: matching.name,
 						});
 						continue;
 					}
-					const active = shared.filter((machine) => !machine.paused);
-					if (active.length === 0) {
+					if (!free && !busyMachine) {
 						skipped.push({
 							step: "machine",
 							reason: "machine_paused",
-							detail: shared[0]?.name ?? "",
+							detail: shared.name,
 						});
 						continue;
 					}
-					const free = active.find((machine) => machine.busy < machine.slots);
+
 					if (free !== undefined) {
 						return [
 							...trialEvents,
@@ -624,7 +712,7 @@ export class GhRelayRouter extends Domain.Aggregate("GhRelayRouter", {
 							}),
 						];
 					}
-					const busyMachine = active[0];
+
 					if (busyMachine !== undefined) {
 						skipped.push({
 							step: "machine",
@@ -857,25 +945,23 @@ export class GhRelayRouter extends Domain.Aggregate("GhRelayRouter", {
 					runId: cmd.runId,
 					jobName: cmd.jobName,
 					deliveryId: cmd.deliveryId,
-					attemptNumber: NonNegativeCount.make(used + 1),
+					attemptNumber: used === 0 ? 1 : 2,
 				}),
 			];
 		},
 	},
 	evolve: {
 		GhRunnerOrderConfigured: (state, event) => {
+			const key = repositoryKey(event.repository);
 			const exists = state.orders.some(
-				(entry) =>
-					entry.repository.toLowerCase() === event.repository.toLowerCase(),
+				(entry) => repositoryKey(entry.repository) === key,
 			);
 			const next = { repository: event.repository, order: event.order };
 			return {
 				...state,
 				orders: exists
 					? state.orders.map((entry) =>
-							entry.repository.toLowerCase() === event.repository.toLowerCase()
-								? next
-								: entry,
+							repositoryKey(entry.repository) === key ? next : entry,
 						)
 					: [...state.orders, next],
 			};
@@ -918,16 +1004,16 @@ export class GhRelayRouter extends Domain.Aggregate("GhRelayRouter", {
 						: null;
 			const nextBackoff =
 				tripped === null
-					? NonNegativeCount.make(0)
+					? BackoffMs.make(0)
 					: existing?.trippedAtMs !== null &&
 							existing?.trippedAtMs !== undefined
-						? NonNegativeCount.make(
+						? BackoffMs.make(
 								Math.min(
 									MAX_BACKOFF_MS,
 									Math.max(INITIAL_BACKOFF_MS, existing.backoffMs * 2),
 								),
 							)
-						: NonNegativeCount.make(INITIAL_BACKOFF_MS);
+						: BackoffMs.make(INITIAL_BACKOFF_MS);
 			const nextEntry: ProviderHealthEntry = {
 				provider: event.provider,
 				missTimestamps: recent,
@@ -978,7 +1064,7 @@ export class GhRelayRouter extends Domain.Aggregate("GhRelayRouter", {
 						{
 							runId: event.runId,
 							jobName: event.jobName,
-							deliveryIds: [event.deliveryId],
+							deliveryIds: [event.deliveryId] as const,
 						},
 					],
 				};
@@ -989,7 +1075,7 @@ export class GhRelayRouter extends Domain.Aggregate("GhRelayRouter", {
 					entry.runId === event.runId && entry.jobName === event.jobName
 						? {
 								...entry,
-								deliveryIds: [...entry.deliveryIds, event.deliveryId],
+								deliveryIds: [...entry.deliveryIds, event.deliveryId] as const,
 							}
 						: entry,
 				),
@@ -1020,7 +1106,7 @@ export class GhRelayRouter extends Domain.Aggregate("GhRelayRouter", {
 			if (recorded !== undefined) {
 				return {
 					shouldRerun: true,
-					attemptNumber: recorded.attemptNumber,
+					attemptNumber: NonNegativeCount.make(recorded.attemptNumber),
 				};
 			}
 			const existingCount = state.retries.at(-1)?.deliveryIds.length ?? 0;
