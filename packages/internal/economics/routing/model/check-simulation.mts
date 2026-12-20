@@ -137,11 +137,14 @@ export function project(model, choices) {
         reserved: Array.from(model.reserve)
             .filter(([, key]) => $reserved)
             .map(([id]) => id),
-        scenarios: model.scenarios.map((s, i) => ({
+        scenarios: model.scenarios.map((s, i) => {
+            const cost = model.costs[i];
+            if (cost === undefined) throw new RangeError("missing scenario cost");
+            return {
             event: s.id,
             served: $served,
             latencyMs: scaled(s.delay),
-            cashMicros: String(read(model.costs[i] ?? -1n)),
+            cashMicros: String(read(cost)),
             routes: s.allocations.flatMap((group)=>group
                 .filter((a) => $selected)
                 .map((a) => ({
@@ -149,7 +152,8 @@ export function project(model, choices) {
                 path: a.path,
                 recoveryMs: $recovery,
             }))),
-        })),
+        };
+        }),
     };
 }
 `);

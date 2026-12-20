@@ -547,7 +547,8 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 	);
 	ok(bestAt.startsWith("(define-fun bestAt ((n Int)"));
 	const routingPrefix = pareto.split("(check-sat)")[0];
-	ok(routingPrefix?.includes("(minimumAt visits found bestRank rank)"));
+	ok(routingPrefix);
+	ok(routingPrefix.includes("(minimumAt visits found bestRank rank)"));
 	const predicates = routingPrefix.split(/\n(?=\()/);
 	const second = [
 		"feasible",
