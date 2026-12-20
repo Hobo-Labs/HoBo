@@ -1,7 +1,7 @@
 {
   "id": "ci-runner-image",
   "name": "CI runner image (mise oci)",
-  "from": ".github/workflows/verification.yml#verify",
+  "from": ".github/workflows/verification.yml#verify-docker",
   "events": [
     "workflow_dispatch"
   ],

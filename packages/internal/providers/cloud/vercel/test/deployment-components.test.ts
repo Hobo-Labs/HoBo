@@ -3,7 +3,12 @@ import type {
 	ResolveRequest,
 	TransportRequest,
 } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import { isJsonObject } from "@hobo/core/json-value";
+import {
+	parseUntrustedJson,
+	toNullPrototypeJson,
+} from "@hobo/core/untrusted-record";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	createVercelDeploymentComponentResolver,
 	VERCEL_CRON_PRODUCT_ID,
@@ -14,6 +19,12 @@ import {
 	vercelCronMinimumInterval,
 	verifyVercelDeploymentComponent,
 } from "../src/deployment-components.js";
+import {
+	expectPactWorldsHonoured,
+	recordedPactWorld,
+} from "./support/pact-git-and-preflight.js";
+
+afterEach(expectPactWorldsHonoured);
 
 const revision = "0123456789abcdef0123456789abcdef01234567";
 const previewBranch = "hobo-preview";
@@ -118,6 +129,9 @@ function fixture(
 	} = {},
 ) {
 	const calls: TransportRequest[] = [];
+	const vercel = recordedPactWorld();
+	const vercelToken =
+		options.plan === "hobby" ? "tok-preflight-hobby" : "tok-preflight-pro";
 	let previewActive = options.previewActive === true;
 	const journalEntries = new Map<string, string>();
 	const transport: HttpTransport = async (call) => {
@@ -193,15 +207,16 @@ function fixture(
 		if (
 			url.pathname === "/v9/projects/hobo-ci" ||
 			url.pathname === "/v9/projects/prj_123"
-		)
+		) {
+			const recorded = await vercel.transport(call);
+			const project = toNullPrototypeJson(parseUntrustedJson(recorded.body));
+			if (!isJsonObject(project))
+				throw new Error("the pact recorded no project body");
 			return {
-				status: 200,
-				headers: {},
+				...recorded,
 				body: JSON.stringify({
-					id: "prj_123",
-					name: "hobo-ci",
-					accountId: options.wrongProject ? "team_wrong" : "team_123",
-					rootDirectory: "apps/relay",
+					...project,
+					...(options.wrongProject ? { accountId: "team_wrong" } : undefined),
 					...(options.productionTrack
 						? {
 								targets: {
@@ -229,6 +244,8 @@ function fixture(
 						: undefined),
 				}),
 			};
+		}
+		if (url.pathname === "/v2/teams/team_123") return vercel.transport(call);
 		if (url.pathname === "/v9/projects/prj_123/domains")
 			return {
 				status: 200,
@@ -286,15 +303,6 @@ function fixture(
 							],
 				}),
 			};
-		if (url.pathname === "/v2/teams/team_123")
-			return {
-				status: 200,
-				headers: {},
-				body: JSON.stringify({
-					id: "team_123",
-					billing: { plan: options.plan ?? "pro" },
-				}),
-			};
 		if (url.pathname === "/v10/projects/prj_123/env")
 			return {
 				status: 200,
@@ -322,7 +330,7 @@ function fixture(
 		createVercelDeploymentComponentResolver(
 			{
 				teamId: "team_123",
-				resolveCredential: async () => "vercel-token",
+				resolveCredential: async () => vercelToken,
 				...(options.artifact !== undefined
 					? { observeGitArtifact: async () => options.artifact ?? "" }
 					: undefined),
@@ -743,7 +751,7 @@ describe("Vercel deployment-owned component resolver", () => {
 			expect(call.headers?.authorization).toBe(
 				new URL(call.url).hostname === "api.github.com"
 					? "Bearer git-token"
-					: "Bearer vercel-token",
+					: "Bearer tok-preflight-pro",
 			);
 	});
 	it("observes preview without effects, then enables and verifies its exact branch schedule", async () => {

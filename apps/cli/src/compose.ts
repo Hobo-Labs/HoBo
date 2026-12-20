@@ -494,12 +494,6 @@ export function deployEnvironment(
 // it read the env var, so it holds the material and hands the resolvers only a
 // name for it. These locators use the `hobo-token` scheme because that is what
 // `@hobo/bindings`' `parseSecretRef` (which the Vercel resolvers apply) accepts.
-// Under `HOBO_CREDENTIALS=opensesame` (ADR-0170) the material is the run's `osr_`
-// surrogate, not a token: the process was relaunched under OpenSesame's proxied
-// run (credentials-opensesame.ts), `VERCEL_TOKEN` holds what only its proxy can
-// redeem at api.vercel.com, and `fetch` reaches it through `HTTPS_PROXY`
-// (`NODE_USE_ENV_PROXY=1`). Nothing below changes for that; selectIacProvider
-// only refuses to start a lane on anything but a surrogate.
 const CLOUDFLARE_RESOLVER_CREDENTIAL_REF = "hobo-token://cloudflare/api-token";
 const VERCEL_RESOLVER_CREDENTIAL_REF = "hobo-token://vercel/deploy";
 
