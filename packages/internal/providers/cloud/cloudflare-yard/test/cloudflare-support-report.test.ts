@@ -1,13 +1,13 @@
 import { readFileSync } from "node:fs";
+import { CATALOG } from "@hobo/bindles";
 import { expect, it } from "vitest";
-import { CATALOG_ROWS } from "../../../../core/bindles/src/types.js";
 import { describeCloudflarePrimitiveSupport } from "../src/cloudflare.js";
 import { cloudflareNativeR2BindleMappers } from "../src/cloudflare-native-r2.js";
 
 it("only advertises Cloudflare mapper paths that the package exports", () => {
-	const report = describeCloudflarePrimitiveSupport(CATALOG_ROWS);
+	const report = describeCloudflarePrimitiveSupport(CATALOG);
 	expect(report.map(({ kind }) => kind)).toEqual(
-		CATALOG_ROWS.map(({ factory }) => factory),
+		CATALOG.map(({ factory }) => factory),
 	);
 	const manifest = JSON.parse(
 		readFileSync(new URL("../package.json", import.meta.url), "utf8"),
