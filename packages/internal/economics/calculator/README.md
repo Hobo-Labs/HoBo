@@ -4,6 +4,13 @@ The calculator compares one workload across provider offers. Use decimal strings
 
 The commercial primitives are meters, rate bands, ordered adjustments, grants and bundles. Every noncash settlement names an asset. Bundle schedules issue one or more assets based on the number already purchased. Dated grants are active at the start and inactive at expiry.
 
+Provider and placement estimates consume CUE-parsed requests internally.
+Commercial search additionally requires admission of a common scenario clock,
+normalized probability mass, unique identifiers and consistent windows.
+Breach objectives and breach limits require a budget. Unit objectives require
+an outcome measure. Run `pnpm typecheck` for the negative contracts and
+`pnpm verify` for the executable admission and policy proofs.
+
 ## Compare an application
 
 Import `compareProviders` from `@hobo/economics-calculator` in an ESM browser build. No server, fetch, system clock or Node polyfills are needed. Use `parseComparisonRequest` for JSON. See [the executable request and response](contracts/pacts/compare.pact.json) for a complete input. All rates in the examples are fictitious.
@@ -169,7 +176,7 @@ slicing retain their standard ECMAScript meanings.
 
 ## Verification boundary
 
-Run `pnpm build && pnpm verify` with Z3 4.15.4 on PATH. The package owns the search, decimal, rounding, allocation, rate, settlement, window, grant and funding models. Algebraic proofs check satisfiable premises and an unsatisfiable counterexample query. Reachability proofs check that no bad state is reachable. Negative controls must admit counterexamples. The compiled-code comparisons exhaust bounded domains. The proofs assume exact arithmetic, validated inputs, fixed snapshots, deterministic option order and independent bundle counters. They do not prove the JavaScript runtime, floating-point serialization, provider evidence, or that inputs include every charge. The models take `CueConstraintError` from `@hobo/core/cue`, and the comparison replay finds a repeated key by its last index instead of a keyed map.
+Run `pnpm build && pnpm verify` with Z3 4.15.4 on PATH. The package owns the search, decimal, rounding, allocation, rate, settlement, window, grant and funding models. Algebraic proofs check satisfiable premises and an unsatisfiable counterexample query. Reachability proofs check that no bad state is reachable. Negative controls must admit counterexamples. The compiled-code comparisons exhaust bounded domains. The proofs assume exact arithmetic, validated inputs, fixed snapshots, deterministic option order and independent bundle counters. They do not prove the JavaScript runtime, floating-point serialization, provider evidence, or that inputs include every charge. The models take `CueConstraintError` from `@hobo/core/cue`, and the comparison replay finds a repeated key by its last index instead of a keyed map. `pnpm typecheck` covers `model/` as well as `src/`, so a model that imports a module the build no longer emits fails CI without Z3; turbo builds the package before that typecheck.
 
 The same package supplies engine settlement, commitment and credit drawdown, pro-rata acquisition basis, signed deltas, package and band arithmetic, and explicit unit conversions. `prorateSlice(consumedBefore, consumed, acquisition, face)` prices one draw on a credit as the difference of two cumulative prorations, so the draws of a fully consumed credit sum exactly to its acquisition; repeated `prorate` calls round each draw and can exceed it. `token`, `kTok` and `MTok` use decimal multiples. Unknown conversions remain unpriced. Adjustment thresholds use the workload's declared units.
 
@@ -856,6 +863,8 @@ from the solver obligations and depend on the interpretation of those fields.
 
 ## Equal-service placement terms
 
+Both the public placement parser and cost comparison pass through the same array validation as commercial and provider pricing. The compiled bindings reject a parser bypass, including one that would accept sparse arrays or ignore extra array properties.
+
 `PlacementComparison` describes one workload and region at the start of a UTC
 epoch day. Each `PlacementTerms` record carries the source, observation day,
 exclusive validity day, payer and account. Quote each service at the requested
@@ -1034,7 +1043,7 @@ AdjustmentReplay compares the compiled pricing guards and adjustment arithmetic 
 
 FailureReplay binds the offer loop and comparison certificate to the compiled rate lookup, refund and funding guards. It distinguishes unpriced and incomplete offers from errors and relates the first failing offer to the precise prefix rechecked by the certificate. Eight witnesses and nine mutations cover rejection priority and prefix boundaries.
 
-IdentityReplay relates the emitted map and set sizes to the last index of each identifier and the first currency. A duplicate leaves an earlier position pointing to a later occurrence, and extending the request preserves that witness. The rejection checker uses the same last positions for its distinctness formula and no longer sorts a copy of every key list.
+IdentityReplay relates the emitted map and set sizes to the last index of each identifier and the first currency. A duplicate leaves an earlier position pointing to a later occurrence, and extending the request preserves that witness. The rejection checker calls lastIndexOf for each string. On an empty prefix the search misses. The appended key either ends the reverse search immediately or leaves the preceding answer unchanged. For an arbitrary probe the result both bounds every matching index and names a match unless absent. The checker uses those indices in its distinctness formula.
 
 The commercial verifier checks every supplied report against the optimizer before returning an incomplete result. The structural proof binds rejection handling, visit accounting, report comparison and the final winner check. Six mutations exercise those paths. An incomplete report with an extra enumerable symbol now fails verification.
 
@@ -1253,7 +1262,12 @@ ReplayRank orders each commercial simulation by scenario, frame and group. A con
 DecisionDepth composes the replay rank and cache transition to bound every commercial search path. One plan choice precedes at most two choices per decision slot. Cached picks, mandatory loops and independent dispatch contribute none. Even a full optional group including the skip choice has width at most 2^32, with every digit representable. The proof uses integer bounds for path depth and checks nine mutations.
 
 ShortcutSettlement uses the emitted final rule scan in place of the assumption about the prior minimum. Against any viable rival, closing the selected live ledger preserves the isolated cash increment and peak used by the risk proof. A failed or ineligible final rule leaves the incumbent intact. Four witnesses cover that case, a negative winner, a tie and a tight budget. Nine mutations check the comparison, ledger relation and settlement.
-
 ## Ordering
 
 Decimal comparison is a total order by value: the same amount at different scales compares equal, and every other pair has a fixed order.
+
+FundingContinuation derives the terminal replay condition from the emitted purchase limits, work checks and grant validation. Each successful iteration consumes work and advances the purchase history. The next iteration checks the remaining deficit rows and bundle cap. Spending exactly the work allowance is legal, and any further pending row triggers the next cutoff. The pending count follows from the same kept and removed row transitions used by FundingWork. Five witnesses and twelve mutations check the boundary.
+
+The shared syntax matcher rejects malformed source and templates before comparing their trees. Binding.smt2 checks node kind, leaf text, ordered child traversal and capture ownership. Adjacent child ranges compose only when their names are disjoint from each other and from earlier captures. The checker compares the executing matcher with an independent syntax pattern using the TypeScript printer. The TypeScript parser, printer and node API are trusted tools.
+
+PostingOperand.smt2 instantiates the reference replay proof at each of the eight valuation and exchange reads in the compiled posting order. A missing operand causes rejection at its own site exactly when supplied and reached. Earlier failures retain priority. A successful reached read returns the same value in the journal and certificate.

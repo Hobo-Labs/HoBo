@@ -14,11 +14,11 @@ import {
 	T0,
 	TENANT,
 } from "@hobo/cd-core/testing/artifacts";
-import { describe, expect, it } from "vitest";
 import {
 	type HttpInteraction,
 	pactTransport,
-} from "../../../../cd/core/test/artifacts/http-pact.js";
+} from "@hobo/cd-core/testing/http-pact";
+import { describe, expect, it } from "vitest";
 import { artifactRegistryVerifiers } from "../src/artifacts/index.js";
 import registryPact from "./artifacts.registries.pact.json" with {
 	type: "json",

@@ -231,6 +231,12 @@ See [acceptance evidence](acceptance/README.md).
 Unit tests that alter a parsed record build the altered copy from a typed
 protobuf value or a null-prototype object, never from a spread of `JSON.parse` output.
 
+The test setup overrides process-global state only through
+`@hobo/core/scoped-overlay`: `tmpfs-tmpdir.ts` and the NATS support harness open
+`TMPDIR` and `HOBO_FLEET_NATS_CA` with `environmentOverlay()`, and
+`no-leaked-handles.ts` opens its tracking timers on `globalThis` with
+`propertyOverlay`, so overlapping scopes can close in any order.
+
 The CLI Docker driver starts every `docker` call through one process port
 (`createDockerRun`), which puts the call in its own process group. A timeout,
 an oversized output or the driver's `signal` aborting kills that whole group, so
@@ -256,6 +262,11 @@ must first discover its definition on the default branch; it can then be dispatc
 for a selected branch. Its artifact records the actual self-hosted runner name,
 repository, ref and checked-out SHA. Match its `hobo-<lease UUID>` runner to the
 account lease API's actual job attribution to inspect routing and settlement.
+
+`contracts/backend-swap.consumer.test.ts` runs one pipeline on the Actions,
+Cloudflare and Dagger backends. It takes the Cloudflare native context from
+`@hobo/ci-cf/testing` and the local Dagger engine from `@hobo/ci-dagger/testing`,
+both declared dependencies, never through a relative path into their tests.
 
 ## Follow HoBo platform budgets
 

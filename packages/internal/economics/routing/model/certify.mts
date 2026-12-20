@@ -275,7 +275,7 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 	lines.push(`(assert (< ${rank} ${n.limit}))`);
 	if (!report.plan) {
 		const visits = complete ? Number(count) : n.limit;
-		const width = BigInt(model.checks.length);
+		const width = model.checks.length;
 		const rejected = new Tape<Check["rule"]>();
 		const failures = new Tape<{ c: Check; cursor?: bigint }>();
 		for (const c of model.checks) failures.push({ c });

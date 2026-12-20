@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { duplicateFixRefusals, parseRedIssues } from "../ci/main-red.mts";
 
 export type Pull = Readonly<{
 	number: number;
@@ -28,6 +29,7 @@ export type Gh = Readonly<{
 	branchTip(branch: string): string;
 	landStack(top: Pull, method?: MergeMethod): LandResult;
 	settle(top: Pull, request: string): LandResult;
+	duplicateFix?(planned: Plan): string[];
 }>;
 
 export type LandResult = Readonly<{
@@ -247,6 +249,8 @@ function landOne(
 	method: MergeMethod,
 	maxLayers: number | undefined,
 ): string[] {
+	const duplicate = gh.duplicateFix?.(first) ?? [];
+	if (duplicate.length > 0) return duplicate;
 	const report: string[] = [];
 	let planned: Plan | undefined = first;
 	for (let segment = 0; planned && segment < 1000; segment++) {
@@ -384,6 +388,31 @@ export function github(run: Run, repo: string): Gh {
 			);
 		},
 		branchTip: tip,
+		duplicateFix(planned) {
+			const issues = parseRedIssues(
+				JSON.parse(
+					api(`repos/${repo}/issues?labels=ci-health&state=open&per_page=100`),
+				),
+			);
+			if (issues.every((issue) => issue.files.length === 0)) return [];
+			const files = (pull: number) =>
+				api(
+					`repos/${repo}/pulls/${pull}/files?per_page=100`,
+					"--jq",
+					".[].filename",
+				)
+					.split("\n")
+					.filter(Boolean);
+			const landing = [planned.bottom, ...planned.ready];
+			const changed = landing.flatMap((pull) => files(pull.number));
+			const red = new Set(issues.flatMap((issue) => issue.files));
+			if (!changed.some((file) => red.has(file))) return [];
+			const numbers = new Set(landing.map((pull) => pull.number));
+			const others = this.pulls()
+				.filter((pull) => !pull.draft && !numbers.has(pull.number))
+				.map((pull) => ({ number: pull.number, files: files(pull.number) }));
+			return duplicateFixRefusals(top(planned).number, changed, issues, others);
+		},
 		mergeLayer(layer) {
 			try {
 				if (tip(layer.branch) !== layer.head)

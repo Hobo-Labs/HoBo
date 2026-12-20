@@ -1280,6 +1280,12 @@ root dispatches through `serveProjectOnHost` / `getRuntimeHost`.
 Records built from entries, such as injected env, service discovery, metadata
 and outputs, keep keys such as `__proto__` as data.
 
+`installInternalRouter` routes private hops by opening `globalThis.fetch` as a
+`propertyOverlay` from `@hobo/core/scoped-overlay`. Routers installed by
+overlapping hosts can be disposed in any order: the most recently installed
+router still open handles requests, and `fetch` is the original once all are
+disposed.
+
 The bare-metal Yard strips every reserved header a client sends (`x-hobo-*`,
 `x-forwarded-*`, `forwarded`, `x-real-ip`; see `@hobo/core/reserved-headers`)
 twice: where its public listener turns the Node request into a `Request`, and
@@ -2014,3 +2020,10 @@ Transient pairing pages and delegated CD processes cannot host it. See
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Shared test fixtures
+
+Tests take the synthetic 1Password service-account token from
+`@hobo/ci/testing/onepassword-service-account` and the stub Infisical server
+from `@hobo/secrets-claim-adapters/testing/stub-infisical`, both declared
+dependencies, never through a relative path into another package.
