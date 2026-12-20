@@ -1,4 +1,12 @@
 import {
+	alreadyGone,
+	type ProviderIssuedId,
+	providerIssuedId,
+	type RevocationOutcome,
+	revocationFromStatus,
+	revocationUnknown,
+} from "@hobo/core/revocation";
+import {
 	isJsonNumber,
 	isJsonString,
 	type JsonObject,
@@ -14,7 +22,7 @@ export function isRemotePamKind(kind: PamKind): kind is RemotePamKind {
 }
 
 export type RemoteSessionResult = Readonly<{
-	remoteSessionId: string;
+	remoteSessionId: ProviderIssuedId;
 	authorization: string;
 	expiresAt: string;
 }>;
@@ -29,11 +37,12 @@ export type RemoteTransport = {
 	readonly kind: RemotePamKind;
 	readonly endpoint: string;
 	authorizeSession(input: RemoteSessionRequest): Promise<RemoteSessionResult>;
-	revokeSession(remoteSessionId: string): Promise<void>;
+	revokeSession(remoteSessionId: ProviderIssuedId): Promise<RevocationOutcome>;
 };
 
 const JUMPSERVER_INPUT_ACCOUNT = "@INPUT";
 const JUMPSERVER_CONNECT_METHOD = "web_cli";
+const BOUNDARY_ENDED_STATUSES = new Set(["canceling", "terminated"]);
 
 type RemoteResponse = Readonly<{
 	status: number;
@@ -100,9 +109,6 @@ export function createRemoteTransport(input: {
 			...(body !== undefined ? { body: JSON.stringify(body) } : undefined),
 		});
 		const text = await res.text().catch(() => "");
-		if (!res.ok && res.status !== 404) {
-			throw remoteError(kind, `${method} ${path}`, res.status, text);
-		}
 		return { status: res.status, text, json: parseJsonObject(text) };
 	}
 
@@ -111,8 +117,8 @@ export function createRemoteTransport(input: {
 		body: JsonObject,
 	): Promise<JsonObject> {
 		const res = await call("POST", path, body);
-		if (res.status === 404) {
-			throw remoteError(kind, `POST ${path}`, 404, res.text);
+		if (res.status < 200 || res.status >= 300) {
+			throw remoteError(kind, `POST ${path}`, res.status, res.text);
 		}
 		return res.json;
 	}
@@ -142,7 +148,9 @@ export function createRemoteTransport(input: {
 			{},
 		);
 		return {
-			remoteSessionId: requiredString(kind, what, json, "session_id"),
+			remoteSessionId: providerIssuedId(
+				requiredString(kind, what, json, "session_id"),
+			),
 			authorization: requiredString(kind, what, json, "authorization_token"),
 			expiresAt: statedExpiry(json, "expiration", req.ttlSeconds),
 		};
@@ -162,31 +170,42 @@ export function createRemoteTransport(input: {
 			},
 		);
 		return {
-			remoteSessionId: requiredString(kind, what, json, "id"),
+			remoteSessionId: providerIssuedId(requiredString(kind, what, json, "id")),
 			authorization: requiredString(kind, what, json, "value"),
 			expiresAt: statedExpiry(json, "date_expired", req.ttlSeconds),
 		};
 	}
 
-	async function revokeBoundary(remoteSessionId: string): Promise<void> {
-		const path = `/v1/sessions/${encodeURIComponent(remoteSessionId)}`;
+	async function revokeBoundary(
+		id: ProviderIssuedId,
+	): Promise<RevocationOutcome> {
+		const path = `/v1/sessions/${encodeURIComponent(id)}`;
 		const session = await call("GET", path);
-		if (session.status === 404) return;
-		const version = session.json.version;
-		if (!isJsonNumber(version)) {
-			throw Object.assign(
-				new Error(`pam remote boundary GET ${path} answered without version`),
-				{ code: "pam-remote-error", status: session.status },
+		if (session.status !== 200) {
+			return revocationUnknown(
+				`boundary GET ${path} answered ${session.status}; documented success is 200`,
 			);
 		}
-		await call("POST", `${path}:cancel`, { version });
+		const status = ownField(session.json, "status");
+		if (isJsonString(status) && BOUNDARY_ENDED_STATUSES.has(status)) {
+			return alreadyGone(id, `boundary session status ${status}`);
+		}
+		const version = ownField(session.json, "version");
+		if (!isJsonNumber(version)) {
+			return revocationUnknown(`boundary GET ${path} answered without version`);
+		}
+		const cancelled = await call("POST", `${path}:cancel`, { version });
+		return revocationFromStatus(id, cancelled.status, [200]);
 	}
 
-	async function revokeJumpServer(remoteSessionId: string): Promise<void> {
-		await call(
+	async function revokeJumpServer(
+		id: ProviderIssuedId,
+	): Promise<RevocationOutcome> {
+		const expired = await call(
 			"PATCH",
-			`/api/v1/authentication/connection-token/${encodeURIComponent(remoteSessionId)}/expire/`,
+			`/api/v1/authentication/connection-token/${encodeURIComponent(id)}/expire/`,
 		);
+		return revocationFromStatus(id, expired.status, [204]);
 	}
 
 	return {

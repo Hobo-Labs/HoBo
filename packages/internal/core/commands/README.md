@@ -346,3 +346,6 @@ The command passes settings through the app-loader CUE parser and uses the
 existing CLI result contract. It does not add a wire verb or a remote PACT.
 Only allowlisted settings are supported. The source pin covers detected
 build inputs. Folder reviews withhold the build request until a trusted builder verifies and pins the full source revision.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

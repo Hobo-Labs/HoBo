@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import { canonicalJson, type JsonObject } from "@hobo/core";
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	AuditCheckpointsSchema,
 	AuditEntriesSchema,
@@ -367,7 +368,12 @@ export async function restoreArchive(
 	);
 	if (!loaded.ok) return loaded;
 	const store = await deps.store();
-	if (deps.bus.registry.trust().sequence < archivedRecord.sequence)
+	if (
+		compareSequences(
+			sequence(deps.bus.registry.trust().sequence),
+			sequence(archivedRecord.sequence),
+		) < 0
+	)
 		await deps.bus.publisher.putTrust(archivedTrust);
 	const audit = await restoreAudit(deps, entries, checkpoints);
 	if (!audit.ok) return audit;

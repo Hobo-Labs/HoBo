@@ -1,6 +1,6 @@
 {
-  "supported": 5,
-  "total": 8,
+  "supported": 8,
+  "total": 11,
   "definitions": [
     {
       "name": "Kind",
@@ -68,6 +68,24 @@
           "via": "#SecretStoreOffer"
         }
       ]
+    },
+    {
+      "name": "VerificationUri",
+      "file": "secret_store_claim.cue",
+      "line": 50,
+      "supported": true
+    },
+    {
+      "name": "UserCode",
+      "file": "secret_store_claim.cue",
+      "line": 52,
+      "supported": true
+    },
+    {
+      "name": "ClaimAction",
+      "file": "secret_store_claim.cue",
+      "line": 54,
+      "supported": true
     }
   ]
 }
