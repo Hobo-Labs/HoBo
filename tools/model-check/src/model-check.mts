@@ -4,8 +4,10 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { nativeChecker, verifiedResult } from "./native.mts";
 
 export interface ModelChecker {
+	readonly measured?: string;
 	readonly command: string;
 	readonly prefix: readonly string[];
 	readonly dropped: ReadonlySet<string>;
@@ -124,7 +126,7 @@ function runOne(
 		stdout: result.stdout ?? "",
 		stderr: result.stderr ?? "",
 		error: result.error,
-		checker: checker.prefix.join(" "),
+		checker: checker.prefix.join(" ") || checker.command,
 	};
 }
 
@@ -138,7 +140,7 @@ function runChain(
 		let result: ModelCheckResult | undefined;
 		for (const checker of checkers) {
 			result = runOne(checker, args, options, scratch);
-			if (!declined(result)) return result;
+			if (!declined(result)) return verifiedResult(result, checker.measured);
 		}
 		if (!result) throw new Error("no model checker is configured");
 		return result;
@@ -188,7 +190,11 @@ export function runModelCheck(
 ): ModelCheckResult {
 	checkTimeout(options.timeoutMs);
 	const mode = options.mode ?? process.env.HOBO_MODEL_CHECKER ?? "default";
-	const checkers = options.checkers ?? defaultCheckers();
+	const native =
+		options.checkers || mode === "tlc"
+			? undefined
+			: nativeChecker(args, options.cwd);
+	const checkers = options.checkers ?? (native ? [native] : defaultCheckers());
 	if (mode === "default") return runChain(checkers, args, options);
 	const javaTmp = mkdtempSync(join(tmpdir(), "hobo-tlc-"));
 	try {
@@ -221,7 +227,10 @@ export function runModelCheckAsync(
 	)
 		return Promise.resolve().then(() => runModelCheck(args, options));
 	checkTimeout(options.timeoutMs);
-	const checkers = options.checkers ?? defaultCheckers();
+	const native = options.checkers
+		? undefined
+		: nativeChecker(args, options.cwd);
+	const checkers = options.checkers ?? (native ? [native] : defaultCheckers());
 	const scratch = mkdtempSync(join(tmpdir(), "hobo-model-check-"));
 	const once = (checker: ModelChecker): Promise<ModelCheckResult> =>
 		new Promise((done) => {
@@ -246,7 +255,7 @@ export function runModelCheckAsync(
 					stdout: Buffer.concat(out).toString("utf8"),
 					stderr: Buffer.concat(err).toString("utf8"),
 					error: failure,
-					checker: checker.prefix.join(" "),
+					checker: checker.prefix.join(" ") || checker.command,
 				}),
 			);
 		});
@@ -255,7 +264,7 @@ export function runModelCheckAsync(
 			let result: ModelCheckResult | undefined;
 			for (const checker of checkers) {
 				result = await once(checker);
-				if (!declined(result)) return result;
+				if (!declined(result)) return verifiedResult(result, checker.measured);
 			}
 			if (!result) throw new Error("no model checker is configured");
 			return result;
