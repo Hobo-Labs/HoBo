@@ -211,26 +211,20 @@ data will transfer.
 
 ## Try an app in your browser
 
-On `/examples/`, choose **Try Hello World** or **Try the list**. Each button opens a
-separate sandboxed browser station with the same digest-verified WebAssembly
-guest used by the deployment console. Enter a name or task, then press Enter.
-Press Space on a task to change its status without moving keyboard focus.
-Reset the app or reload the page to
-clear its memory. Retry stays in the browser even when a runtime asset is
-missing. Trials leave saved stations and cloud destinations untouched.
+On `/examples/`, every example runs through one shared control. The intro links
+open **Hello World** and **Nod** in that control rather than in separate frames.
+Choose **This browser** for Hello World or the to-do list to run the
+digest-verified WebAssembly guest in this tab without an account. Nod is a
+reference entry that links to its app page, because it runs on a computer you
+control.
 
 Open **Developer console** to inspect the station pool,
-source and live preview. The trial and advanced console use the same catalog,
+source and live preview. The control and the console use the same catalog,
 placement policy and WIT invoke contract. Run `pnpm -C apps/site examples:verify-dist`
-after building to exercise the static artifact. The check drives both apps by
-keyboard with browser storage blocked, retries a missing WebAssembly download
-and verifies that resetting the list preserves the separate greeting.
-Opening **GitHub & keys** and closing it with Escape preserves both browser
-trials and returns keyboard focus to the button.
-The trial requires a unique catalog entry for the selected app. Unit tests
-exercise all 256 combinations of identity, placement and policy guards across
-the two supported trials. The page and the manifest must reference the same guest
-source digest. If they differ, rebuild the site and its browser runtime together.
+after building to exercise the static artifact. The check follows both intro
+links into the control and confirms that leaving Nod restores the previous
+example. The page and the manifest must reference the same guest source digest.
+If they differ, rebuild the site and its browser runtime together.
 
 Run `pnpm -C apps/site typecheck` for TypeScript and Astro. Run
 `pnpm -C apps/site test` to check generated Protobuf definitions, vet
@@ -597,7 +591,7 @@ Pages freshness checks compare changes since the deployed commit against the sit
 
 ## App directory
 
-The first published listing in `src/lib/examples/directory-source.ts` supplies the featured application on `/HoBo/examples/` and the first result on `/HoBo/apps/`. The shared app page renders each guide’s first task and any disclosures. The directory JSON excludes this presentation copy. Self-hosted listings link to the pinned upstream revision for reference. Keep deployment actions unavailable until the application Bindle has been verified through `hobo up`. The static page cannot start a server, open an installation from a query parameter or verify a hosting offer.
+The first published listing in `src/lib/examples/directory-source.ts` supplies the first result on `/HoBo/apps/`. Nod also appears as a reference entry in the `/HoBo/examples/` control. The shared app page renders each guide’s first task and any disclosures. The directory JSON excludes this presentation copy. Self-hosted listings link to the pinned upstream revision for reference. Keep deployment actions unavailable until the application Bindle has been verified through `hobo up`. The static page cannot start a server, open an installation from a query parameter or verify a hosting offer.
 
 The app directory CUE schema constrains repository paths to a single owner and project. The catalog supplies the reviewed repository and commit for each handoff. Run `pnpm -C apps/site codegen:check` for schema drift and `pnpm -C apps/site test` for the directory and review rules. Use `apps:verify-dist` to check disclosures, keyboard navigation, version links and network isolation. Check each application’s deployment independently.
 

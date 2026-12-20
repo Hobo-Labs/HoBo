@@ -10,6 +10,7 @@
 (define-fun agrees ((m Int)(v Int)(f Int)(w Int)(ok Bool)
  (c Int)(r Int)(p Int)(a Int)) Bool
  (and (<= 0 m) (<= m 10000) (<= 0 f) (<= f m) (>= v 0) (>= w 0)
+ (=> ok (<= c (* budget m)))
  (= c (+ v (* fixed m))) (= r f) (= p w) (= a (flag ok))))
 (define-fun empty () Bool (agrees 0 0 0 0 true 0 0 0 1))
 (push)(assert (not empty))(check-sat)(pop)

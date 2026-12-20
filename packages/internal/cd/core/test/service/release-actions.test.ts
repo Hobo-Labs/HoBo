@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { parseDigest } from "../../src/artifacts/digest.js";
+import type { ReleaseContentRequest } from "../../src/feed/release-content.js";
 import { createPlanGeneration } from "../../src/promotion/release-plan.js";
 import { releaseOperationId } from "../../src/reconcile/release-operations.js";
 import {
@@ -689,8 +691,13 @@ describe("reviewed release submission", () => {
 			current: async () => subject,
 			controller: { ...h.ports.controller, admit },
 		};
-		function controller(holderId = "worker", valid = true) {
+		function controller(
+			holderId = "worker",
+			valid = true,
+			content?: Parameters<typeof createReleaseContinuation>[0]["content"],
+		) {
 			return createReleaseContinuation({
+				...(content && { content }),
 				tenant,
 				app,
 				store,
@@ -782,6 +789,89 @@ describe("reviewed release submission", () => {
 			expect(await submit().dispatch(input, issuer)).toEqual(receipt);
 		},
 	);
+	it("restores only the accepted issuer for agent reads and discards a grant if work advances", async () => {
+		const q = await queued();
+		const releaseId = parseDigest(q.subject.subjectId);
+		if (!releaseId) throw new Error("Missing release");
+		const agent = {
+			...q.ctx,
+			principal: { kind: "agent" as const, id: "device" },
+		};
+		const scope: ReleaseContentRequest = {
+			tenant: q.ctx.tenant,
+			releaseId,
+			reconcilerId: agent.principal.id,
+			campId: "west",
+			setId: "set_west0001",
+			freightId: digestOf("freight"),
+			keyThumbprint: digestOf("key"),
+			path: "index.html",
+			size: 5,
+			digest: digestOf("member"),
+			offset: 0,
+			length: 5,
+		};
+		let advance = false;
+		const content = vi.fn<
+			NonNullable<Parameters<typeof createReleaseContinuation>[0]["content"]>
+		>(async (command, selection, ctx) => {
+			expect(ctx.principal).toEqual(q.issuer.principal);
+			expect(selection).toEqual(scope);
+			if (advance) await q.controller().tick(q.ctx);
+			return {
+				planDigest: command.subject.planDigest,
+				decision: {
+					allowed: true,
+					reason: "AUTHORIZED",
+					decisionId: evidenceDigest,
+				},
+				expiresAt: command.subject.expiresAt,
+				files: [selection],
+				retention: { digests: [selection.digest] },
+			};
+		});
+		const worker = q.controller("reader", true, content);
+		q.store.beforeAppend = async (_, events) => {
+			if (events[0]?.type === "release.CommandDecided")
+				expect(await worker.authorizeContent(scope, agent)).toBeUndefined();
+		};
+		expect((await q.submit().dispatch(q.input, q.issuer)).reason).toBe(
+			"ACCEPTED",
+		);
+		const count = q.store.log.length;
+		expect(await worker.authorizeContent(scope, q.issuer)).toBeUndefined();
+		for (const changed of [
+			{ tenant: "other" },
+			{ reconcilerId: "other" },
+			{ releaseId: digestOf("other") },
+		])
+			expect(
+				await worker.authorizeContent({ ...scope, ...changed }, agent),
+			).toBeUndefined();
+		expect(
+			await q
+				.controller("revoked", false, content)
+				.authorizeContent(scope, agent),
+		).toBeUndefined();
+		const { role, authorize } = q.ports;
+		q.ports.role = async () => "reader";
+		expect(await worker.authorizeContent(scope, agent)).toBeUndefined();
+		q.ports.role = role;
+		q.ports.authorize = async () => ({ allowed: false, reason: "REVOKED" });
+		expect(await worker.authorizeContent(scope, agent)).toBeUndefined();
+		q.ports.authorize = authorize;
+		expect(content).not.toHaveBeenCalled();
+		expect(await worker.authorizeContent(scope, agent)).toMatchObject({
+			planDigest: q.subject.planDigest,
+		});
+		expect(q.store.log).toHaveLength(count);
+		expect(q.h.calls).toEqual([]);
+		advance = true;
+		expect(await worker.authorizeContent(scope, agent)).toBeUndefined();
+		expect(await worker.authorizeContent(scope, agent)).toBeUndefined();
+		expect(content).toHaveBeenCalledTimes(2);
+		expect(q.h.calls).toEqual(["dispatch"]);
+	});
 	it("does not dispatch a journaled proposal without its committed acceptance", async () => {
 		const q = await queued();
 		q.store.beforeAppend = async (_, events) => {

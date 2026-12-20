@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { decimalTextContext } from "../../calculator/model/check-decimal.mts";
+import { verifyCertificateScope } from "./certificate-scope.mts";
 import { verifyCompiler } from "./compiler.mts";
 import { verifyInstructions } from "./instructions.mts";
 import { bind, parse } from "./syntax.mts";
@@ -17,7 +18,7 @@ export function verifySimulation() {
 	const holes = new Map<string, ts.Node>();
 	bind(
 		parse(`import { compareDecimal, parseDecimal } from "@hobo/economics-calculator";
-import { parseNetwork } from "./_generated/cue/data_models/parse.js";
+import { parseNetwork } from "./manifest.js";
 import { route } from "./solver.js";
 export function summarize(input, plan) {
     const network = parseNetwork(input);
@@ -57,8 +58,8 @@ export function summarize(input, plan) {
     }
     return {
         expectedMicros: plan.expectedMicros,
-        p95Ms: percentile(9500),
-        p99Ms: percentile(9900),
+        p95Ms: percentile($p95),
+        p99Ms: percentile($p99),
         worstServedMs: plan.worstLatencyMs,
         availabilityBps: $uptime,
         reserved: plan.reserved.slice(),
@@ -218,6 +219,16 @@ export function project(model, choices) {
 		return value === "-1" ? "(- 1)" : value;
 	}
 	const comparator = `(ite missingX (ite missingY ${comparisonArm("bothMissing")} ${comparisonArm("leftMissing")}) (ite missingY ${comparisonArm("rightMissing")} ${comparisonArm("compareLatency")}))`;
+	function summaryRank(key: string) {
+		const node = holes.get(key);
+		ok(
+			node && ts.isNumericLiteral(node) && /^[1-9][0-9]*$/.test(node.getText()),
+		);
+		holes.delete(key);
+		return node.getText();
+	}
+	const p95 = summaryRank("$p95"),
+		p99 = summaryRank("$p99");
 	const definitions = [...holes].map(([id, n]) => {
 		const expr = values.get(n.getText());
 		ok(expr, n.getText());
@@ -397,6 +408,44 @@ export function project(model, choices) {
 		["(ite (le y z outageY outageZ) weight 0)", "weight", 3],
 	] as const)
 		strictEqual(run(latency.replace(from, to)).split("\n")[index], "sat", from);
+	{
+		const template = read("OutageRank.smt2");
+		const bindings = new Map(
+			Object.entries({
+				risk: compile("risk"),
+				served: project("served"),
+				display: project("risk"),
+				uptime: project("uptime"),
+				admission: compile("availability"),
+				rank: project("rank"),
+				p95,
+				p99,
+			}),
+		);
+		function render(name?: string, change?: string) {
+			return template.replace(/@(\w+)/g, (_, key: string) => {
+				const term = key === name ? change : bindings.get(key);
+				ok(term, key);
+				return term;
+			});
+		}
+		strictEqual(run(render()), "unsat\nunsat\nsat\nsat\nsat\nsat");
+		for (const [key, change, slot] of [
+			["risk", "weight", 0],
+			["served", "true", 0],
+			["display", "0", 1],
+			["uptime", "risk", 1],
+			["admission", "1", 1],
+			["rank", "(> mass rank)", 1],
+			["p95", "9501", 1],
+			["p99", "9899", 1],
+		] as const)
+			strictEqual(run(render(key, change)).split("\n")[slot], "sat", key);
+		console.log(
+			"Served probability and reported availability agree at both latency outage cutoffs",
+		);
+	}
+	verifyCertificateScope(run);
 
 	const rankSource = read("BaselineRank.smt2");
 	const rankProof = rankSource.replace(
@@ -531,6 +580,30 @@ return checks;
 	console.log(
 		"Backward certificate scans recover forward dwell state and locks for every snapshot prefix",
 	);
+	{
+		const addition = project("expiry");
+		const guard = project("overflow");
+		strictEqual(addition, "(+ now dwell)");
+		ok(guard.includes(addition));
+		const fp = read("DwellBinary.smt2")
+			.replace("@guard", guard.replace(addition, "rounded"))
+			.replace("@expiry", "rounded");
+		strictEqual(run(fp), "unsat\nsat\nunsat\nsat\nsat\nsat");
+		for (const [from, to, index] of [
+			["(bvule n #x0020000000000000)", "(bvule n #x0020000000000001)", 0],
+			["(> rounded 4294967295)", "(>= rounded 4294967295)", 2],
+			["(> rounded 4294967295)", "(> rounded 4294967296)", 2],
+			["expiry () Real rounded", "expiry () Real (to_real now)", 2],
+			["exact (+ upper 1)", "exact upper", 2],
+			["(<= (distance exact rounded) (distance exact candidate))", "true", 2],
+		] as const) {
+			ok(fp.includes(from), from);
+			strictEqual(run(fp.replace(from, to)).split("\n")[index], "sat", from);
+		}
+		console.log(
+			"Binary64 rounding preserves dwell rejection and every accepted deadline",
+		);
+	}
 	verified = Object.freeze({ baselineRank, baselineProjection });
 	return verified;
 }

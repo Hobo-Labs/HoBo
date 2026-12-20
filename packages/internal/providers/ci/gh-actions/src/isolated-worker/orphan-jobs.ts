@@ -1,5 +1,7 @@
 import type { Lease } from "@hobo/ci-core";
+import { accessEnded } from "@hobo/core/revocation";
 import { type GithubTransport, getJob, getRun } from "../github.js";
+import { deregisterGithubRunner } from "../jit-runner-deregister.js";
 
 export type OrphanJobCandidate = Readonly<{
 	repository: string;
@@ -28,7 +30,7 @@ export type OrphanJobLog = (
 type TrackedOrphanJob = Omit<OrphanJobCandidate, "runId"> & {
 	runId: number;
 	confirmed: boolean;
-	runnerDeleteAttempted: boolean;
+	runnerRemoved: boolean;
 	runForceCancelled: boolean;
 };
 
@@ -112,25 +114,26 @@ export function createOrphanJobTracker(options: {
 		candidates.set(key, {
 			...candidate,
 			confirmed: false,
-			runnerDeleteAttempted: false,
+			runnerRemoved: false,
 			runForceCancelled: false,
 		});
 		options.log?.("hobo_ci_orphan_job_detected", candidateFields(candidate));
 	}
 
 	async function release(candidate: TrackedOrphanJob): Promise<void> {
-		if (!candidate.runnerDeleteAttempted) {
-			const response = await options.github.request(
+		if (!candidate.runnerRemoved) {
+			const outcome = await deregisterGithubRunner(
+				options.github,
 				candidate.installationId,
-				`/repos/${candidate.repository}/actions/runners/${candidate.runnerId}`,
-				"DELETE",
+				candidate.repository,
+				candidate.runnerId,
 			);
+			candidate.runnerRemoved = accessEnded(outcome);
 			options.log?.("hobo_ci_orphan_runner_delete", {
 				...candidateFields(candidate),
-				status: response.status,
+				outcome: outcome.kind,
+				unconfirmed: accessEnded(outcome) ? "" : outcome.reason,
 			});
-			if (![204, 404, 422].includes(response.status)) return;
-			candidate.runnerDeleteAttempted = true;
 		}
 		if (!candidate.runForceCancelled) {
 			const response = await options.github.request(

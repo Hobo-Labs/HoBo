@@ -89,7 +89,7 @@ decision time, writer epoch, lag bound and optimal baseline destination.
 It also checks health conjunction, net cost, budget, tie order and the
 incumbent savings threshold. Each translated expression has a failing
 control. This assumes a valid fleet decision, trusted candidate evidence,
-safe integer prices and a matching network snapshot. It does not certify
+and a matching network snapshot. It does not certify
 that an external provider fenced a writer.
 
 ## Gates
@@ -164,6 +164,30 @@ OfferProjection joins the emitted adapter guards and net price with the routing 
 FleetWitness tracks the earliest matching index through the compiled candidate scan. At every nonempty prefix, admission implies that the same row supplies the requested backend, eligibility and, for fenced failover, the reported lag. An empty scan blocks admission. Four witnesses include zero lag, duplicate matches and two incompatible rows whose evidence cannot be combined. Eight mutations break the cursor, field bindings or admission link.
 
 FleetProjection encodes an absent witness by the prefix length. The base and step preserve this encoding. The selected row projects into the emitted candidate predicate, which succeeds exactly when the prefix has a witness. Five mutations challenge the projected fields and first-match invariant.
+
+Both sort callbacks returned positive for a row compared with itself. This violates comparator consistency even for a single valid backend. The compiled comparator checks now bind both ranking expressions, including the final name comparison. Z3 checks exact subtraction signs for finite binary64 inputs and proves the ordering and first eligible choice over arbitrary resolved keys. Equal rows preserve their input order under the standard stable sort contract.
+
+Both fleet policies use calculator forecasts for usage, headroom and total monthly charges. A storage level is measured once. A rate scales by the elapsed and remaining periods. The writer budget receives whole units, while loss-tolerant routing retains partial units until the invoice rounds up. A known cost greater than every valid cap is unaffordable. The host callback receives only complete, safe integer quantities and charges. A forecast outside its numeric range gives unknown feasibility and an explicit reason. Exhaustion times stay exact throughout ranking, with unlimited duration ahead of every finite duration. The optional exhaustsInMs field is omitted when the time is unknown, unlimited or larger than a safe integer. Exact headroom admits a standby at 28 ms when the horizon is 25 ms and the factor is 1.12. Compiled projection guards partition missing facts, hard stops and metered units. The first exhaustion time and last maximum share survive every allowance prefix.
+
+The compiled writer and loss-tolerant policies are checked against separate action tables. A planned switch needs a healthy, feasible choice and enough dwell. Emergency failover waits for the failure threshold and uses the first eligible standby in the policy order. The loss-tolerant fallback cannot cross a known hard limit or budget cap. Missing observations, equal thresholds and overflows are explicit cases.
+
+Billing periods use the calculator UTC calendar for every nonnegative safe integer millisecond, including instants after the JavaScript Date limit. The start is inclusive and the end is exclusive. The admission proof checks that the backend forwards the original instant and preserves the frozen unit list.
+
+Each parsed fleet offer validates and copies the nested financial model before ranking. Later changes to the input cannot change a parsed price. FleetInputs.smt2 checks unique allowance units, explicit prices exactly for metered allowances, headroom and hysteresis against the compiled guards. Nine mutations must produce counterexamples.
+
+An on-failure plan keeps a healthy writer even when the dwell interval has elapsed. Scheduled backups need confirmed placement. Snapshot schedules must meet the recovery point and the copy interval. A local monthly ceiling still applies when the host approves a route. Continuity.smt2 checks admission, single-failure quorum and budget decisions against the compiled code. CopyCadence.smt2 checks binary64 halving on every safe nonnegative millisecond value.
+
+Offer admission checks primitive strings before applying the backend, plan and source grammars. Observation dates must pass the calculator calendar. The allowance prefix proof starts from an empty set, rejects a repeated unit and preserves an earlier rejection. A valid list contains at most eight units.
+
+MeterLookup.smt2 proves both compiled meter searches select the first matching reading. It covers absent and empty lists, repeated units, a zero first reading, and the largest array index. Ten mutations check the selection, presence and level rules.
+
+A known zero allowance with positive projected demand blocks placement. The candidate omits the nonfinite projected fraction while retaining the stop reason. Zero demand on a zero allowance remains a known zero. The prefix proofs track the last equal peak and the first equal exhaustion time.
+
+Emergency routing searches for an eligible standby first, then for a reachable fallback within the hard limits. FleetOrder.smt2 proves both searches return their earliest match in stable score order. Since every eligible standby also passes the fallback guard, the searches agree whenever an eligible standby exists.
+
+MoneyAdmission.smt2 checks the compiled micro amount guard for every binary64 value. It compares the JavaScript safe integer and sign checks with the independent exponent and fraction constraints of a nonnegative 53-bit integer. Both zero encodings pass. Subnormal values, fractions, infinities, NaN and the first unsafe integer fail. The guard runs on the budget, switching threshold, monthly prices and remaining credits before scoring.
+
+BudgetScan.smt2 characterizes the first entry of the stable score order for every offer prefix, both globally and restricted to the incumbent target. It binds the compiled health, affordability and identity filters and separates a lack of healthy offers from a budget shortfall. The argument assumes dense input arrays with stable offer fields and ECMAScript stable sorting.
 
 The network package owns the CUE and Protobuf boundary and manual Z3 proof.
 The network Pact checks offer identity and the two zone-loss contingencies.

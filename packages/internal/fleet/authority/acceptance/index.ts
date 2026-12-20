@@ -62,6 +62,7 @@ export {
 	signEnvelope,
 	sponsoredMemberId,
 } from "@hobo/fleet-core/keys";
+export { createFakeSandboxDriver } from "@hobo/fleet-core/testing";
 export { authoriseSession, frameStream } from "@hobo/fleet-core/transport";
 export {
 	checkClaim,
@@ -69,7 +70,6 @@ export {
 	requiredSandbox,
 	workDigest,
 } from "@hobo/fleet-core/work";
-export { createFakeSandboxDriver } from "../../core/src/testing/plumbing/index.js";
 export * from "./claims.js";
 export * from "./flows.js";
 export { createOneActiveWorld, type OneActiveWorld } from "./one-active.js";
