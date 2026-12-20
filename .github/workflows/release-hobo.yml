@@ -166,6 +166,13 @@ jobs:
             --since-last-release \
             --to "$GITHUB_SHA" \
             --github-output "$GITHUB_OUTPUT"
+      - name: Fetch version gate workspace pins
+        if: github.event_name == 'schedule' && steps.scope.outputs.run == 'true'
+        run: pnpm run pins:fetch ts-autocode
+      - uses: $/.github/actions/deps-layer
+        if: github.event_name == 'schedule' && steps.scope.outputs.run == 'true'
+        with:
+          mode: release
       - name: Prepare nbgv dotnet (release mise)
         timeout-minutes: 5
         if: >-

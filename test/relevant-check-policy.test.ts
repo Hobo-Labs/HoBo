@@ -1416,6 +1416,36 @@ test("backend-routing and root tsconfig edits select Effect/Alchemy gates", () =
 	}
 });
 
+const isPackageBoundaries = (check: Check) =>
+	check.command === "pnpm" &&
+	check.args[0] === "run" &&
+	check.args[1] === "lint:boundaries";
+
+test("workspace imports, manifests and the boundary checker select lint:boundaries", () => {
+	for (const file of [
+		"packages/internal/providers/runtime/rivet/package.json",
+		"packages/internal/providers/runtime/rivet/test/bindle-topic-runtime.test.ts",
+		"apps/cli/src/index.ts",
+		"tools/repo-root/src/index.mts",
+		"scripts/checks/package-boundaries.mts",
+		"scripts/lib/package-boundaries-scan.mts",
+	]) {
+		assert.ok(
+			plan([file]).checks.some(isPackageBoundaries),
+			`lint:boundaries for ${file}`,
+		);
+	}
+	for (const file of [
+		"docs/index.md",
+		"packages/internal/core/kernel/README.md",
+	]) {
+		assert.ok(
+			!plan([file]).checks.some(isPackageBoundaries),
+			`no lint:boundaries for ${file}`,
+		);
+	}
+});
+
 test("UI discovery manifest changes select the visual-token gate", () => {
 	for (const file of [
 		"packages/internal/ui/connect/package.json",

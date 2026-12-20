@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { NETLIFY_ANONYMOUS_STATIC_SITE_DEFINITION_ID } from "@hobo/cloud-netlify";
+import { parseArgv } from "@hobo/commands";
 import { computeEvidenceDigest } from "@hobo/manifest-trust";
 import { afterEach, describe, expect, it } from "vitest";
 import { FIRST_PARTY_DEFINITIONS } from "../src/first-party-catalog.js";
@@ -153,7 +154,11 @@ function runOffer(projectDir: string, home: string) {
 	return createOfferCommand({ runtime: emptyRuntime, now: () => NOW }).run({
 		args: [RECIPE_ID],
 		// SAFETY: assertion required at this I/O or test boundary.
-		flags: { home, cwd: projectDir, at: NOW } as never,
+		flags: {
+			home,
+			cwd: projectDir,
+			subcommandOptions: { at: String(NOW) },
+		} as never,
 		context: context(projectDir),
 	} as never);
 }
@@ -263,11 +268,21 @@ describe("hobo offer against the shipped catalog", () => {
 
 		const command = createOfferCommand({
 			runtime: emptyRuntime,
-			now: () => NOW + 60 * DAY,
+			now: () => NOW,
 		});
+		const parsed = parseArgv([
+			"offer",
+			RECIPE_ID,
+			"--at",
+			String(NOW + 60 * DAY),
+			"--home",
+			home,
+			"--cwd",
+			projectDir,
+		]);
 		const input = {
-			args: [RECIPE_ID],
-			flags: { home, cwd: projectDir, at: NOW + 60 * DAY },
+			args: parsed.args,
+			flags: parsed.flags,
 			context: context(projectDir),
 		};
 		// SAFETY: test fixture matches the CLI command runner contract.
@@ -278,5 +293,15 @@ describe("hobo offer against the shipped catalog", () => {
 		expect(result.remediation).toEqual(
 			expect.arrayContaining([expect.stringMatching(/evidence expired at/u)]),
 		);
+	});
+
+	it("refuses an --at that is not epoch milliseconds", async () => {
+		const parsed = parseArgv(["offer", RECIPE_ID, "--at", "tomorrow"]);
+		const result = await createOfferCommand({ runtime: emptyRuntime }).run({
+			args: parsed.args,
+			flags: parsed.flags,
+			context: context(await projectWithStaticSite()),
+		} as never);
+		expect(result).toMatchObject({ ok: false, code: "HOBO_OFFER_USAGE" });
 	});
 });
