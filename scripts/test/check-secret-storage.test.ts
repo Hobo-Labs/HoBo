@@ -219,6 +219,17 @@ describe("secrets:guard patterns", () => {
 		assert.deepEqual(messages([change("notes.md", envRead("NPM_TOKEN"))]), []);
 		assert.equal(isCredentialName("github_token"), false);
 		assert.equal(isCredentialName("ACCESS_KEY"), true);
+		for (const name of [
+			"SAMPLE_KEY_FILE",
+			"SAMPLE_TOKEN_FILE",
+			"SAMPLE_SECRET_FILE",
+			"SAMPLE_CREDENTIALS_FILE",
+			"SAMPLE_PASSWORD_FILE",
+			"SAMPLE_PRIVATE_KEY_FILE",
+		])
+			assert.equal(isCredentialName(name), true, name);
+		for (const name of ["SAMPLE_CONFIG_FILE", "SAMPLE_LOG_FILE"])
+			assert.equal(isCredentialName(name), false, name);
 	});
 
 	it("rejects env:// credential locators anywhere", () => {

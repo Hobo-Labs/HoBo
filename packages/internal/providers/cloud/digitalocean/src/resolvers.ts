@@ -94,6 +94,7 @@ import {
 	isJsonObject,
 	isJsonString,
 } from "@hobo/core/json-value";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	createProviderRedactor,
 	LONG_TOKEN_RUN_PROFILE,
@@ -215,7 +216,7 @@ export const DIGITALOCEAN_RESOLVED_PRODUCT_IDS: readonly string[] =
 			DIGITALOCEAN_APP_WORKER_PRODUCT_ID,
 			DIGITALOCEAN_APP_JOB_PRODUCT_ID,
 			DIGITALOCEAN_FUNCTIONS_PRODUCT_ID,
-		].sort(compareStrings),
+		].sort(compareCodeUnits),
 	);
 
 /**
@@ -322,10 +323,6 @@ export function redactDigitalOceanText(text: string, limit = 400): string {
 // Small shared parsers
 // ---------------------------------------------------------------------------
 
-function compareStrings(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
-}
-
 function optionalString(
 	record: JsonObject | undefined,
 	key: string,
@@ -389,7 +386,7 @@ function markerTags(context: DigitalOceanResolverContext): string[] {
 			result.push(`${prefix}${value}`);
 		}
 	}
-	return result.sort(compareStrings);
+	return result.sort(compareCodeUnits);
 }
 
 function observedTagMarkers(record: JsonObject): JsonObject {
@@ -1592,7 +1589,7 @@ function stableJson(value: JsonValue | undefined): string {
 	}
 	if (isJsonObject(value)) {
 		return `{${Object.keys(value)
-			.sort(compareStrings)
+			.sort(compareCodeUnits)
 			.map((key) => `${JSON.stringify(key)}:${stableJson(value[key])}`)
 			.join(",")}}`;
 	}
@@ -2149,7 +2146,7 @@ function specWithComponent(
 		replacement === undefined
 			? others
 			: [...others, replacement].sort((left, right) =>
-					compareStrings(
+					compareCodeUnits(
 						optionalString(left, "name") ?? "",
 						optionalString(right, "name") ?? "",
 					),
@@ -2958,7 +2955,7 @@ export function digitaloceanResolvers(
 	];
 	return Object.freeze(
 		[...specs]
-			.sort((left, right) => compareStrings(left.productId, right.productId))
+			.sort((left, right) => compareCodeUnits(left.productId, right.productId))
 			.map((spec) => createResolver(spec, options)),
 	);
 }

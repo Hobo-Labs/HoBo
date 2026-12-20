@@ -183,9 +183,13 @@ arguments, writes the choice to the owner's locator for the project `cwd`
 owner channel. Opened stores stay in the server's memory, keyed by project and CI/CD
 family.
 
-By default, call `choose_secret_store` for the other family in the same
-project to reuse the current provider sign-in. HoBo opens that family's
-store with its own write guard. Bitwarden uses the same project or collection
+Within the same HoBo MCP session and canonical project, `hobo cd up` and
+CD deployment credential reads automatically reuse a connected CI store,
+including one restored from pairing. A relay login can supply short-lived
+credentials when there is no connected store. If the shared store fails to
+open, deployment stops. Use `choose_secret_store` to connect CI to CD's
+existing sign-in or to choose another store. Each family has its own write
+guard. Bitwarden uses the same project or collection
 and 1Password uses the same vault. Folder-based stores retain the requested
 family's folder. GitHub App reads use the connected CI store and require
 linked access for CD. The second connection lives
@@ -562,6 +566,7 @@ that answers from the `@hobo/identity-auth-md` pact, including scope refusals,
 rotation and revocation.
 It checks the CLI state records with the pinned cue from `cueBinary()` in `@hobo/repo-root`.
 See [auth.md CLI configuration](../../packages/internal/identity/auth-md/README.md#cli-integration).
+For an auth.md secret store, `hobo claim open secret-store` starts a fresh claim attempt through `@hobo/identity-secret-store-claim`'s `openOwnedClaimAction` and returns the verification URI, the user code and the code's own expiry as `data.action`; `test/claim-ceremony-verbs.test.ts` checks that the code comes from the provider at open time and that a code that has already expired is refused, never shown.
 
 Local launch, receipt, and lifecycle event payloads have executable
 Protobuf/CUE contracts in `data-models/composition.*`. Credential material stays
@@ -1127,6 +1132,10 @@ Its entries link to this checkout, so the launcher would run `pnpm install` here
 whenever `node_modules/.pnpm/lock.yaml` differs from `pnpm-lock.yaml`. The test
 checks that the two match before it starts the launcher, and fails instead of
 installing into a checkout other test runs are using.
+`test/live-mcp-fresh-checkout.test.ts` installs a fresh worktree with no
+terminal, so its `pnpm install` passes `--config.confirmModulesPurge=false`:
+without it pnpm aborts on a node_modules purge prompt
+(`ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`).
 When the server exits before it answers, the failure quotes the last 4000
 characters of its stderr, so a CI run names the reason, such as that refusal when
 the runner's temporary directory sits inside a checkout.
@@ -1850,9 +1859,14 @@ delivery journal before retrying.
 
 For an owner-only ChatGPT preview, set `chatgptPreview: true` and send
 the complete `previewUri` from `announce` privately. Treat the link like
-the one-time code. The preview displays the code and opens a standalone
-tab with it filled in. Both pages remove their fragment from browser
-history. Only the introduction can appear inside ChatGPT. The owner must
+the one-time code. Select **Copy code** to copy it or **Open in browser**
+to fill it in automatically. The standalone page accepts both `#code=…`
+and legacy code fragments. A random `?prefill=` handle lets the new tab
+request the code once from the open preview over a same-origin browser
+channel if navigation drops the fragment. If the browser isolates the
+tabs, paste the code manually. Never put the code in a query parameter.
+Both pages clear the transfer URL from browser history. Only the
+introduction can appear inside ChatGPT. The owner must
 still select **Pair browser** and review the requested operation.
 Do not log, publish or forward these links.
 
