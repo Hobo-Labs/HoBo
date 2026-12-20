@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { toJsonString } from "@bufbuild/protobuf";
+import { repoPath } from "@hobo/repo-root";
 import { LocalRunReceiptSchema } from "../src/_generated/readiness_pb.js";
 import { localParams } from "../src/local-config.js";
 import {
@@ -18,8 +19,9 @@ import {
 	runLocal,
 } from "../src/local-runtime.js";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TYPESCRIPT_LOADER = repoPath(
+	import.meta.url,
+	"scripts/lib/ts-loader.mts",
 );
 
 async function main(): Promise<void> {

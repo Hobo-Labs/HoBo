@@ -8,6 +8,14 @@ import { Providers } from "@alchemy.run/aws/Providers";
 import { Bucket } from "@alchemy.run/aws/S3";
 import { Secret } from "@alchemy.run/aws/SecretsManager";
 import { create } from "@bufbuild/protobuf";
+import { bindle, sessionReplay } from "@hobo/bindles";
+import {
+	BudgetLedgerSnapshotSchema,
+	BudgetProviderAccountSchema,
+	createIacFinancialServices,
+	createSqliteBudgetAdmissionAuthority,
+} from "@hobo/economics-broker";
+import { rankIacTargets } from "@hobo/economics-dispatcher";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
@@ -20,15 +28,6 @@ import type { ResourceClass, ResourceLike } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
-import {
-	BudgetLedgerSnapshotSchema,
-	BudgetProviderAccountSchema,
-} from "../../../../economics/broker/src/_generated/yard_placement_pb.js";
-import { createSqliteBudgetAdmissionAuthority } from "../../../../economics/broker/src/budget-sqlite.js";
-import { createIacFinancialServices } from "../../../../economics/broker/src/iac-financial-services.js";
-import { rankIacTargets } from "../../../../economics/dispatcher/src/iac-target-routing.js";
 import {
 	makeScenario,
 	perUnitCharge,
