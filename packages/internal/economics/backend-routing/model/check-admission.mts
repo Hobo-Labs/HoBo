@@ -11,9 +11,9 @@ import "./move-parser.mts";
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { bind, parse } from "@hobo/economics-calculator/model/bind";
+import { verifySimulation } from "@hobo/economics-routing/model/check-simulation";
 import ts from "typescript";
-import { bind, parse } from "../../calculator/model/bind.mts";
-import { verifySimulation } from "../../routing/model/check-simulation.mts";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");

@@ -92,9 +92,11 @@ It verifies fleet admission against a matching incumbent, eligible target,
 decision time, writer epoch, lag bound and optimal baseline destination.
 It also checks health conjunction, net cost, budget, tie order and the
 incumbent savings threshold. Each translated expression has a failing
-control. This assumes a valid fleet decision, trusted candidate evidence,
-and a matching network snapshot. It does not certify
-that an external provider fenced a writer.
+control. The budget selector grammar checks the emitted rejection of
+conflicting offers. `BudgetUnique.smt2` proves the scan sees each distinct
+target once. The model assumes a valid fleet decision, trusted candidate
+evidence and a matching network snapshot. It does not certify that an
+external provider fenced a writer.
 
 ## Gates
 
@@ -251,6 +253,10 @@ minimum savings and authorization with Z3 and eight unsafe mutations.
 The model assumes authentic observations, signature verification and
 serialized writes. It does not prove external health checks or network
 availability.
+The translator reads `compareInstants(instant(a), instant(b)) <op> 0` as
+`a <op> b`, because `compareInstants` orders finite milliseconds
+numerically. The selection grammar matches the deduplicated offer scan and
+the fallback that skips the selected target.
 
 A switch or undo at revision 4294967295 now fails during review before it can request a signature for an event outside the journal schema. Decisions without a transition still work. After building, run node model/check-approved-move.mts to verify the emitted capacity guard, last legal revision and three rejected mutations. All 74 package tests passed with the workspace SQLite setup.
 
@@ -269,3 +275,10 @@ The compiled budget comparator orders by net cost and then by remaining credit. 
 ## Ordering
 
 An approved move is confirmed only when the clock reading, compared as an instant, is not before the proposal and is before the expiry.
+
+## Model imports
+
+The backend-routing proofs import the calculator and routing model helpers
+through their `@hobo/economics-calculator/model/<name>` and
+`@hobo/economics-routing/model/<name>` exports, never by relative path, so the
+declared dependencies carry the edge for turbo and impact selection.
