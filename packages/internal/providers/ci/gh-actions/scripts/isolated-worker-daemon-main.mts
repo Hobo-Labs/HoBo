@@ -152,6 +152,15 @@ function required(name: string): string {
 	return value;
 }
 
+const OWNER_STORE_HOST =
+	"run it with hobo ci serve --with-worker, which opens the owner's secret store";
+
+function missingWebhookSecret(): never {
+	throw new Error(
+		`push admission takes the webhook secret only from the worker's host: ${OWNER_STORE_HOST}`,
+	);
+}
+
 function inodeReserve(name: string, fallback: number): number {
 	const value = process.env[name];
 	if (value === undefined) return fallback;
@@ -181,11 +190,6 @@ function storageLeases(leases: readonly Lease[]) {
 		sandboxName: lease.sandboxName,
 		jobId: String(lease.actualJobId > 0 ? lease.actualJobId : lease.jobId),
 	}));
-}
-
-function secretOrFile(name: string): string {
-	const file = process.env[`${name}_FILE`];
-	return file ? readFileSync(file, "utf8").trimEnd() : required(name);
 }
 
 // Off unless OTEL_EXPORTER_OTLP_ENDPOINT (or the traces-specific variable) or
@@ -318,11 +322,11 @@ const appId = required("HOBO_CI_GITHUB_APP_ID");
 // A supervising host (hobo ci serve --with-worker) hands the key and the
 // webhook secret over on an inherited pipe, not the environment or a file.
 const handed = readHandedWorkerSecrets(process.env);
-const privateKey =
-	handed?.githubAppPrivateKey ??
-	(process.env.HOBO_CI_GITHUB_APP_KEY_FILE
-		? readFileSync(process.env.HOBO_CI_GITHUB_APP_KEY_FILE, "utf8")
-		: secretOrFile("HOBO_CI_GITHUB_APP_PRIVATE_KEY"));
+if (handed === undefined)
+	throw new Error(
+		`the worker takes its GitHub App key only from its host: ${OWNER_STORE_HOST}`,
+	);
+const privateKey = handed.githubAppPrivateKey;
 const localConfiguration = process.env.HOBO_CI_CONFIG
 	? readFileSync(process.env.HOBO_CI_CONFIG, "utf8")
 	: process.env.HOBO_CI_CONFIG_JSON;
@@ -338,10 +342,10 @@ const publicOrigin =
 		: required("HOBO_CI_PUBLIC_URL");
 // The secret only authenticates pushed webhooks; pull mode never verifies one.
 const webhookSecret =
-	handed?.webhookSecret ??
+	handed.webhookSecret ??
 	(plan.admission === "pull"
 		? randomBytes(32).toString("hex")
-		: readFileSync(required("HOBO_CI_WEBHOOK_SECRET_FILE"), "utf8").trimEnd());
+		: missingWebhookSecret());
 // Slots bound container count only. Memory admission also requires active + reserved
 // requests (including a warm container) to fit the host/cgroup budget, and reserves
 // the heavy class for trunk. While a trunk lease is active, prCapWithTrunk limits
@@ -508,7 +512,9 @@ try {
 	mkdirSync(dirname(plan.store.path), { recursive: true, mode: 0o700 });
 	const sqlite = new SqliteCiStore(
 		plan.store.path,
-		budgetAdapter ? { sharedBudget: budgetAdapter.hooks } : {},
+		budgetAdapter
+			? { providers: githubCiProviders, sharedBudget: budgetAdapter.hooks }
+			: { providers: githubCiProviders },
 	);
 	store = sqlite;
 	closeStore = async () => sqlite.close();

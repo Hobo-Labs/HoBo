@@ -617,6 +617,11 @@ export async function runCiSecretStore(
 					"SECRET_STORE_NO_OFFER",
 					"No auth.md store was discovered.",
 				);
+			const ownerEmail = text(input.values, "owner-email");
+			if (ownerEmail === undefined)
+				return usage(
+					"An auth.md store needs --owner-email: the address of the person who claims the store's agent.",
+				);
 			bundle = (
 				await provisionAuthMdStore({
 					port: { fetchImpl: send },
@@ -629,6 +634,7 @@ export async function runCiSecretStore(
 						service: resource,
 					}),
 					requestedScopes: discovery.effectiveScopes,
+					email: ownerEmail,
 					deploymentRef,
 					store,
 					owner,
