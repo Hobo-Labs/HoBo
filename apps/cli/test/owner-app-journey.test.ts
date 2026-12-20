@@ -303,3 +303,23 @@ it("keeps the signed route after GitHub rejects the first key", async () => {
 	]);
 	expect(j.log.filter((x) => x === "write")).toHaveLength(1);
 });
+it("turns a thrown network error into an explicit choice without replaying the request", async () => {
+	const j = journey(0);
+	const request = vi.fn(async () => {
+		throw new Error("private transport detail");
+	});
+	j.checks.access = (client, repo, signal, display, options) =>
+		checkOwnerAppAccess(client, repo, signal, display, { ...options, request });
+	await j.run(undefined, async (method, p) => {
+		expect(JSON.stringify(p)).not.toContain("private transport detail");
+		if (isJsonObject(p.recovery) && p.recovery.alternative === "signed") {
+			expect(p.recovery.submit).toBe("Request new code");
+			expect(p.recovery.autocheck).toBe(false);
+			expect(j.written).toHaveLength(0);
+			return { action: "accept", content: { ownerAccessMethod: "signed" } };
+		}
+		return j.request(method, p);
+	});
+	expect(request).toHaveBeenCalledOnce();
+	expect(j.written).toHaveLength(5);
+});

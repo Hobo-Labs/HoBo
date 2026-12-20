@@ -146,7 +146,10 @@ try {
 	handoff.witness("NoRecoveredRotation");
 
 	const access = model("OwnerAppAccess");
- assert.equal(Number(access.config.match(/^CONSTANT Limit = (\d+)$/mu)?.[1]),OWNER_INSTALLATION_CHECKS);
+	assert.equal(
+		Number(access.config.match(/^CONSTANT Limit = (\d+)$/mu)?.[1]),
+		OWNER_INSTALLATION_CHECKS,
+	);
 	access.mutate(
 		"AutomaticRenewal",
 		"ExplicitRetry",

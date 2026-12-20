@@ -56,13 +56,15 @@ export async function confirmOwnerAccess(
 		const choice = await form(
 			exhausted
 				? `${step.message} The previous access check ended. Request a new code or verify with a signing key.`
-				: step.message,
+				: result === "expired"
+					? "Your store is still connected. Request a new code or verify with a signing key."
+					: step.message,
 			{},
 			{
 				...step.recovery,
 				autocheck: false,
 				alternative: "signed",
-				submit: exhausted ? "Request new code" : step.recovery.submit,
+				submit: "Request new code",
 			},
 		);
 		if (choice.ownerAccessMethod === "signed") return "signed" as const;
