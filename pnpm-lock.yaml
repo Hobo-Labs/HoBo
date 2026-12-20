@@ -2587,6 +2587,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
+      '@hobo/economics-calculator':
+        specifier: workspace:*
+        version: link:../calculator
       '@hobo/economics-routing':
         specifier: workspace:*
         version: link:../routing

@@ -287,6 +287,7 @@ export {
 	type SecretStoreDeps,
 	type SecretStoreId,
 	type SecretStoreOpening,
+	type StoreSignOut,
 	withPreparedStoreWriteLock,
 	withStoreWriteLock,
 } from "./secret-stores.js";

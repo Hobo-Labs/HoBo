@@ -1812,3 +1812,7 @@ connections. It cannot establish correctness of provider observations.
 ## Ordering
 
 Identifiers sort by UTF-16 code units from `@hobo/core/order`, Yard candidates have a total order that ends with the Yard id, and journal reservation ledger sequences are compared as sequences, not raw numbers. Financial timestamps compare by instant across offsets and fraction precision.
+
+## Shared test fixtures
+
+The IaC admission, Postgres and unpriced-financial tests take their pricing fixtures from `@hobo/economics-pricing/testing`, a declared dependency, never through a relative path into another package, so turbo and impact selection see the edge.
