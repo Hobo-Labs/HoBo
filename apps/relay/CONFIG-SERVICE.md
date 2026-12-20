@@ -39,7 +39,7 @@ its own approval. A preview must never inherit the production grant.
 A sleeping reader can signal a completed restart with HTTP 503 and
 `HoBo-Reader: resumed` after its socket is accepting requests and the
 startup second has passed. The relay then requests a fresh proof once
-within the original ten-second fetch budget. A denial, redirect or
+within a shared 25-second fetch budget. A denial, redirect or
 ordinary outage does not trigger this retry. The new proof still needs
 the approved deployment and a valid owner grant.
 

@@ -107,6 +107,9 @@ describe("Bitwarden workload configuration", () => {
 		});
 		expect(await source.read()).toEqual(entries);
 		expect(fetcher).toHaveBeenCalledTimes(2);
+		const deadline = fetcher.mock.calls[0]?.[1]?.signal;
+		expect(deadline).toBeInstanceOf(AbortSignal);
+		expect(fetcher.mock.calls[1]?.[1]?.signal).toBe(deadline);
 		const tokens = fetcher.mock.calls.map(([, init]) =>
 			new Headers(init?.headers).get("authorization"),
 		);

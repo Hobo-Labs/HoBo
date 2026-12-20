@@ -39,7 +39,7 @@ export function bitwardenSource(
 		kind: "bitwarden-oidc" as const,
 		async read() {
 			const mint = options.workloadJwt ?? getVercelOidcToken;
-			const signal = AbortSignal.timeout(10000);
+			const signal = AbortSignal.timeout(25_000);
 			const request = async () => {
 				if (signal.aborted) throw new ProjectionError(false);
 				const jwt = await mint({
