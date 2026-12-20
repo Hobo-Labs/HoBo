@@ -49,10 +49,15 @@ describe("any store that publishes auth.md", () => {
 	});
 
 	it("is unavailable when nothing answers", async () => {
+		const { port, matched, unmatched } = authMdService([]);
 		const probe = await probeAuthMdStore({
-			port: { fetchImpl: async () => new Response("", { status: 404 }) },
+			port,
 			resource: AUTH_MD_RESOURCE,
 		});
+		expect(matched).toEqual([]);
+		expect(unmatched).toContain(
+			`GET ${AUTH_MD_RESOURCE}/.well-known/oauth-protected-resource`,
+		);
 		expect(probe.evidence.available).toBe(false);
 		expect(probe.evidence.detail).toMatch(/^no usable auth\.md metadata/u);
 	});
