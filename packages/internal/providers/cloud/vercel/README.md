@@ -432,12 +432,9 @@ setting is a deployment that does not match what was asked for.
   its own synthetic bearer token, and a `PactLifecycle` sequences the project
   and deployment reads from absent to created to deleted.
   `test/git-function-resolver.test.ts`, `test/sandbox-host-resolver.test.ts`,
-  `test/deployment-preflight.test.ts`, `test/production-boundary.test.ts` and
-  `test/deployment-components.test.ts` drive the real code through
-  `pactBackedTransport` and require every request to match a recorded
-  interaction. The deployment-component tests read the project and team on the
-  Hobby and Pro scenarios; a production track, a native alias or a foreign
-  account is layered onto the recorded project only after the request matched. The Sandbox list is sent to
+  `test/deployment-preflight.test.ts` and `test/production-boundary.test.ts`
+  drive the real code through `pactBackedTransport` and require every request
+  to match a recorded interaction. The Sandbox list is sent to
   `vercel.com/api/v2/sandboxes`, the host the driver uses for the documented
   `GET /v2/sandboxes`. Inline doubles remain only for responses the documented
   API cannot produce: a lost deployment response, an incomplete deployment
@@ -451,6 +448,20 @@ setting is a deployment that does not match what was asked for.
   and token revocation, including the 404 that stays unconfirmed.
   `test/boundary.contract.test.ts` replays it through the real functions, so an
   interaction nobody exercises is a test failure rather than documentation.
+- `contracts/provider-vercel-deployment-components.pact.json` — hand-authored
+  consumer expectations for the calls the deployment-owned component resolver
+  makes: the project by name and by id (plain, promoted to production, and with
+  a preview branch alias), the deployment, its function builds, the team plan,
+  production domains and aliases, environment variable metadata, and the
+  schedules API (read, enable, disable). `test/deployment-components.test.ts`
+  drives the real resolver through `pactBackedTransport`, with a lifecycle that
+  moves each schedule between inactive and active on its recorded enable and
+  disable calls, and requires every request to match a recorded interaction.
+  No provider has verified this pact.
+- `contracts/provider-github-repository-contents.pact.json` — hand-authored
+  consumer expectations for the raw GitHub content reads (`vercel.json` and
+  the function entries at the pinned revision) the same resolver makes. No
+  provider has verified this pact.
 - `contracts/provider-vercel-management-api.pact.json` — a hand-authored
   consumer contract, written from Vercel's documented REST reference (the
   source URLs and the date they were read are in its `metadata`), for the
@@ -771,3 +782,7 @@ does not extract or validate the archive and returns 501 for its application
 paths. A test can call `setSyntheticResponses` to supply explicitly synthetic
 responses, such as health endpoints, for a staged archive deployment; those
 responses are test fixtures, not evidence of an extracted or built application.
+
+## Ordering
+
+A stored claim action refuses a deadline that is not after `issuedAt`, compared as instants with `compareInstants` from `@hobo/core/order`.

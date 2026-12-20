@@ -6,5 +6,7 @@ Inventory: [`pact-inventory.md`](./pact-inventory.md).
 
 ```sh
 pnpm --filter @hobo/secrets-1password test:contract:consumer
-pnpm --filter @hobo/secrets-1password test:contract:provider
 ```
+
+The port's unit tests (`../test/secrets-port.test.ts`) replay the same pact
+through `pactBackedTransport`.

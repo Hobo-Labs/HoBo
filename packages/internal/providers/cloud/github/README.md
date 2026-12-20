@@ -224,9 +224,13 @@ the contract; the release asset tests replay
 release assets" describes. The pact's git object ids are the ones
 `git hash-object` and `git mktree` give for the fixture files. The CUE lane resolves the pinned `cue`
 v0.18.0 through `cueBinary()` from `@hobo/repo-root` and fails without it.
-The live lane is read-only and skips visibly unless
-`HOBO_GITHUB_PAGES_LIVE_OWNER`, `HOBO_GITHUB_PAGES_LIVE_REPO`,
-`HOBO_GITHUB_PAGES_LIVE_BRANCH` and `HOBO_GITHUB_PAGES_LIVE_TOKEN` are set.
+The live lane is `apps/cli/test/live-github-pages.test.ts` in `@hobo/cli`: it
+reads with an installation token of HoBo's GitHub App, minted through the
+owner's CI store session (`github-app://<owner>/<repo>`), never with a token
+from the environment. It is read-only and skips visibly until HoBo MCP's
+`choose_secret_store` has established that session and
+`HOBO_GITHUB_PAGES_LIVE_OWNER`, `HOBO_GITHUB_PAGES_LIVE_REPO` and
+`HOBO_GITHUB_PAGES_LIVE_BRANCH` name the site.
 
 ## Runbook
 

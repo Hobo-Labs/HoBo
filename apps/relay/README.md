@@ -990,7 +990,10 @@ table is in [`@hobo/ci-gh-actions`](../../packages/internal/providers/ci/gh-acti
   `HOBO_CI_INVITATION_EXPIRES_AT`) once (a consumed marker in the cache until
   it expires) and sets a ten-minute `__Host-hobo_ci_bootstrap` cookie that
   stands for `HOBO_CI_ONBOARDING_CONTROL_TOKEN` on the same-origin owner
-  routes and the OAuth start. Every other `/ci/app-bootstrap/` route answers
+  routes and the OAuth start. The owner-control rewrite (`src/owner-control.ts`) keeps the
+  request's other headers when it adds that bearer, `X-Forwarded-Proto`
+  included, because the same relay handles the rewritten request and its
+  `trustProxy` check reads it. Every other `/ci/app-bootstrap/` route answers
   410: `hobo ci` creates the App. `hobo ci` rotates the invitation after use.
 - **Sandbox meters.** The proxy VM counts what it reserved and the quota calls
   it made, and answers `GET /internal/meter` to the lease's derived token.

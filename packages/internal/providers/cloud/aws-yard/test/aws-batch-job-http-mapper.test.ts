@@ -5,13 +5,13 @@ import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
+import { testStack } from "@hobo/testing-conformance/cloud";
 import { AlchemyContext } from "alchemy/AlchemyContext";
 import * as Output from "alchemy/Output";
 import { StackContext } from "alchemy/StackContext";
 import { Stage } from "alchemy/Stage";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
-import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import {
 	awsBatchJobMappers,
 	withAwsBatchJobs,

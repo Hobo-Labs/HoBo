@@ -8,6 +8,7 @@ import {
 import { type CommandResult, loadBindleDefinition } from "@hobo/commands";
 import {
 	acceptRelaySetupValue,
+	type BitwardenBinding,
 	createInfisicalRelaySetupWriter,
 	parseBitwardenBinding,
 	parseBundledStoreCoordinates,
@@ -74,6 +75,9 @@ const GapResponse = z.object({
 	}),
 });
 
+export const MISSING_RUNTIME_BINDING =
+	"The relay has no runtime configuration binding. For Bitwarden, reconnect this project to its persistent owner host with the Vercel workload identity binding. Otherwise use hobo ci secret-store connect.";
+
 export function relaySetupRefusal(
 	code: string,
 	output: JsonObject | undefined,
@@ -126,6 +130,11 @@ export function relaySetupRefusal(
 					"Check the production origin and runtime projection in the relay Yard.",
 			};
 		case "HOBO_CI_SECRET_STORE_NOT_CONNECTED":
+			return {
+				...refused,
+				action: "connect-projection",
+				message: MISSING_RUNTIME_BINDING,
+			};
 		case "HOBO_CI_SECRET_STORE_BINDING_INVALID":
 		case "HOBO_CI_SECRET_STORE_SESSION_REQUIRED":
 		case "HOBO_CI_RELAY_CONFIG_UNVERIFIED":
@@ -232,6 +241,47 @@ async function complete(
 		: undefined;
 }
 
+function matchesBitwardenPlacement(
+	placement: RelayPlacement,
+	binding: BitwardenBinding,
+) {
+	return (
+		binding.environment === "production" &&
+		placement.bindings.some(
+			(row) =>
+				row.selected &&
+				row.profile === capability.secretRef.runtimeProjection &&
+				row.productId === "bitwarden.secrets-manager/v1" &&
+				row.connectivityId === "vercel.oidc-projection/v1",
+		) &&
+		binding.vercelProjectName === placement.project &&
+		!placement.settings.has("HOBO_CI_CONFIG_SERVICE")
+	);
+}
+
+export async function bitwardenProductionOrigin(
+	cwd: string,
+	binding: BitwardenBinding,
+) {
+	const { loadRelayYard, loadRelayJoinedYards, resolveRelayPlacement } =
+		await import("./ci-relay-yard.js");
+	const yard = await loadRelayYard(cwd);
+	if (!yard) return;
+	const placement = resolveRelayPlacement(
+		yard,
+		"production",
+		await loadRelayJoinedYards(cwd, yard, "bitwardenRelayJunction"),
+	);
+	const origin = placement.productionOrigin;
+	if (
+		!matchesBitwardenPlacement(placement, binding) ||
+		!origin ||
+		acceptRelaySetupValue("HOBO_CI_PUBLIC_URL", origin) !== origin
+	)
+		throw Error("Invalid Bitwarden production placement");
+	return origin;
+}
+
 export async function relayPreflight(
 	input: RelayPreflight,
 ): Promise<CommandResult | undefined> {
@@ -253,23 +303,12 @@ export async function relayPreflight(
 	if (!text)
 		return reject(
 			"HOBO_CI_SECRET_STORE_NOT_CONNECTED",
-			"Connect the relay binding through hobo ci secret-store connect in the owner's private session.",
+			MISSING_RUNTIME_BINDING,
 		);
 	try {
 		const binding = parseBitwardenBinding(text);
 		if (binding) {
-			if (
-				binding.environment !== "production" ||
-				!placement.bindings.some(
-					(row) =>
-						row.selected &&
-						row.profile === capability.secretRef.runtimeProjection &&
-						row.productId === "bitwarden.secrets-manager/v1" &&
-						row.connectivityId === "vercel.oidc-projection/v1",
-				) ||
-				binding.vercelProjectName !== placement.project ||
-				placement.settings.has("HOBO_CI_CONFIG_SERVICE")
-			)
+			if (!matchesBitwardenPlacement(placement, binding))
 				return reject(
 					"HOBO_CI_RELAY_PLACEMENT_INVALID",
 					"The Bitwarden projection requires the bound production project without a configuration override.",

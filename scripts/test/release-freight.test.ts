@@ -239,7 +239,7 @@ describe("release topology names", () => {
 			probe({
 				method: "GET",
 				url: "https://api.github.com/repos/Hobo-Labs/HoBo/pages/builds/latest",
-				headers: {},
+				headers: { accept: "*/*", "x-github-api-version": "2020-01-01" },
 				timeoutMs: 5_000,
 				maxResponseBytes: 1_048_576,
 			});
@@ -260,6 +260,7 @@ describe("release topology names", () => {
 		for (const request of seen.slice(0, 5)) {
 			expect(request.headers.authorization).toBe("Bearer release-probe-token");
 			expect(request.headers.accept).toBe("application/vnd.github+json");
+			expect(request.headers["x-github-api-version"]).toBe("2022-11-28");
 			expect(request.maxResponseBytes).toBeLessThan(64 * 1024);
 		}
 		expect(seen[5]?.headers.authorization).toBeUndefined();

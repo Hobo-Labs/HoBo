@@ -3,3 +3,14 @@
 Tests that load `examples/hello-bindle` require the Hono adapter's built output.
 The `@hobo/cli#build` Turbo task builds `@hobo/bindles-hono` before HoBo so
 the fixture can load it after a HoBo build.
+
+`cd-journal-provisioners.test.ts` runs two machines against one owner store
+for each store that offers a create-only claim. The Bitwarden Secrets Manager
+and 1Password stores are in-memory clients defined in that file, so they stay
+when an adapter package replaces its own stand-in with its pact. The Infisical
+case serves the adapter from `test/support/infisical-claim-store.ts`, an
+in-process store of the v4 secrets the claim creates and reads (OIDC login, a
+create that answers 400 when the secret exists, reads by name and the names
+list). The claim's records carry the current time, so the
+`@hobo/secrets-infisical` pact, which records exact request bodies, cannot
+replay them.

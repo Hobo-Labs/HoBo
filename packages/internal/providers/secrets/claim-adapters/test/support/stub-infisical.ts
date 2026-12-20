@@ -8,9 +8,16 @@
 
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { JsonValue } from "@bufbuild/protobuf";
 
 /** The request fields the stub reads; Infisical's JSON names. */
+type StubJson =
+	| string
+	| number
+	| boolean
+	| null
+	| readonly StubJson[]
+	| { readonly [key: string]: StubJson | undefined };
+
 export type StubBody = {
 	readonly email?: string;
 	readonly organization?: string;
@@ -68,7 +75,7 @@ export async function startStubInfisical(): Promise<StubInfisical> {
 		const raw = await bodyOf(request);
 		bodies.push(raw);
 		const body: StubBody = raw ? JSON.parse(raw) : {};
-		const send = (status: number, payload: JsonValue) => {
+		const send = (status: number, payload: StubJson) => {
 			response.writeHead(status, { "content-type": "application/json" });
 			response.end(JSON.stringify(payload));
 		};

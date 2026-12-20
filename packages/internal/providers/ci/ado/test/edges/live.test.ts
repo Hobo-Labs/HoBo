@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { toJsonString } from "@bufbuild/protobuf";
 import { repoRoot } from "@hobo/repo-root";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	adoOwnerCredentials,
 	adoPrelude,
@@ -254,6 +254,25 @@ describe("Azure authentication and transport edges", () => {
 				},
 			),
 		).resolves.toMatchObject({ runId: 42 });
+	});
+	it("does not use an environment PAT without owner credentials", async () => {
+		const f = await fixture([]);
+		vi.stubEnv("ADO_TEST_PAT", "fixture-pat");
+		try {
+			await expect(
+				verifyLiveAdoPipeline(
+					parseAdoLiveTarget(JSON.stringify(adoTarget)),
+					f.project,
+					f.pipeline,
+					{ fetch: f.broker.fetch },
+				),
+			).rejects.toThrow(
+				/^live Azure authentication is not configured: owner:\/\/ADO_TEST_PAT$/,
+			);
+			expect(f.broker.served).toEqual([]);
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 	it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
 		"rejects non-finite polling interval %# without issuing requests",

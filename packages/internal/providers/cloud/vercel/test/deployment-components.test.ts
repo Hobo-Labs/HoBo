@@ -1,13 +1,12 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type {
 	HttpTransport,
 	ResolveRequest,
 	TransportRequest,
 } from "@hobo/core";
-import { isJsonObject } from "@hobo/core/json-value";
-import {
-	parseUntrustedJson,
-	toNullPrototypeJson,
-} from "@hobo/core/untrusted-record";
+import { parsePactDocument } from "@hobo/testing-contract-harness";
+import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	createVercelDeploymentComponentResolver,
@@ -19,12 +18,6 @@ import {
 	vercelCronMinimumInterval,
 	verifyVercelDeploymentComponent,
 } from "../src/deployment-components.js";
-import {
-	expectPactWorldsHonoured,
-	recordedPactWorld,
-} from "./support/pact-git-and-preflight.js";
-
-afterEach(expectPactWorldsHonoured);
 
 const revision = "0123456789abcdef0123456789abcdef01234567";
 const previewBranch = "hobo-preview";
@@ -99,6 +92,60 @@ function request(
 	};
 }
 
+const COMPONENT_PACT_PATH = fileURLToPath(
+	new URL(
+		"../contracts/provider-vercel-deployment-components.pact.json",
+		import.meta.url,
+	),
+);
+const COMPONENT_PACT = parsePactDocument(
+	JSON.parse(readFileSync(COMPONENT_PACT_PATH, "utf8")),
+	COMPONENT_PACT_PATH,
+);
+const CONTENTS_PACT_PATH = fileURLToPath(
+	new URL(
+		"../contracts/provider-github-repository-contents.pact.json",
+		import.meta.url,
+	),
+);
+const CONTENTS_PACT = parsePactDocument(
+	JSON.parse(readFileSync(CONTENTS_PACT_PATH, "utf8")),
+	CONTENTS_PACT_PATH,
+);
+
+const PROJECT_BY_NAME = "GET /v9/projects/hobo-ci?teamId=team_123";
+const PROJECT_BY_ID = "GET /v9/projects/prj_123?teamId=team_123";
+const DEPLOYMENT = "GET /v13/deployments/dpl_123?teamId=team_123";
+const BUILDS = "GET /v11/deployments/dpl_123/builds?teamId=team_123";
+const TEAM = "GET /v2/teams/team_123?teamId=team_123";
+const PRODUCTION_ALIAS =
+	"GET /v4/aliases/hobo-ci.example.com?teamId=team_123&projectId=prj_123";
+const CRON_ENV =
+	"GET /v10/projects/prj_123/env?teamId=team_123&decrypt=false&target=production";
+const SCHEDULE_QUERY = "namespace=default&teamId=team_123&projectId=prj_123";
+const SCHEDULE_QUERIES = [
+	SCHEDULE_QUERY,
+	`${SCHEDULE_QUERY}&branch=${previewBranch}`,
+] as const;
+const SCHEDULE_NAMES = ["repair", "hobo-cd-tick"] as const;
+const scheduleSelector = (
+	method: "GET" | "POST",
+	name: string,
+	query: string,
+	action = "",
+) => `${method} /v1/schedules/${name}${action}?${query}`;
+const scheduleLabel = (name: string, query: string) =>
+	`${query === SCHEDULE_QUERY ? "production" : "preview branch"} ${name === "repair" ? "queue" : "function"} schedule ${name}`;
+const PRODUCTION_REPAIR = scheduleSelector("GET", "repair", SCHEDULE_QUERY);
+
+const worlds: PactWorld[] = [];
+afterEach(() => {
+	for (const finished of worlds.splice(0)) {
+		expect(finished.countUnmatched()).toBe(0);
+		expect(finished.fidelityViolations()).toEqual([]);
+	}
+});
+
 function fixture(
 	options: {
 		plan?: string;
@@ -125,202 +172,99 @@ function fixture(
 		queueDrained?: boolean;
 		queueFenced?: boolean;
 		gitToken?: boolean;
-		configuration?: object;
+		vercelToken?: string;
+		audited?: boolean;
 	} = {},
 ) {
+	const steady: Record<string, string> = {};
+	if (options.wrongProject)
+		steady[PROJECT_BY_NAME] =
+			"read a project of the same name owned by another team";
+	if (options.productionTrack)
+		steady[PROJECT_BY_ID] =
+			"read the component project with dpl_123 promoted to production";
+	if (options.nativeTrack)
+		steady[PROJECT_BY_ID] =
+			"read the component project whose preview branch alias holds dpl_123";
+	if (options.foreignAlias)
+		steady[PROJECT_BY_ID] =
+			"read the component project whose preview branch alias holds another deployment";
+	if (options.preview)
+		steady[DEPLOYMENT] = "read the preview component deployment";
+	if (options.wrongRevision)
+		steady[DEPLOYMENT] =
+			"read a component deployment built from another revision";
+	if (options.missingDeployment)
+		steady[DEPLOYMENT] = "read a component deployment that is gone";
+	if (options.missingBuild)
+		steady[BUILDS] = "list a component deployment without function builds";
+	if (options.plan === "hobby")
+		steady[TEAM] = "read the team on the hobby plan";
+	if (options.foreignProductionAlias)
+		steady[PRODUCTION_ALIAS] =
+			"read the production domain alias holding another deployment";
+	if (options.missingCronSecret)
+		steady[CRON_ENV] =
+			"list production environment variable metadata without CRON_SECRET";
+	const productionRepair = options.missingProductionSchedule
+		? "read a production queue schedule that was never deployed"
+		: options.wrongSchedule
+			? "read a production queue schedule declared with another cron"
+			: options.wrongJitter
+				? "read a production queue schedule declared with another jitter"
+				: options.omitJitter
+					? "read an active production queue schedule that leaves jitter to its default"
+					: undefined;
+	const scheduleAnswers = (state: "active" | "inactive") => {
+		const answers = { ...steady };
+		for (const name of SCHEDULE_NAMES)
+			for (const query of SCHEDULE_QUERIES)
+				answers[scheduleSelector("GET", name, query)] =
+					`read the ${state} ${scheduleLabel(name, query)}`;
+		if (productionRepair) answers[PRODUCTION_REPAIR] = productionRepair;
+		return answers;
+	};
+	const transitions: Record<string, string> = {};
+	for (const name of SCHEDULE_NAMES)
+		for (const query of SCHEDULE_QUERIES) {
+			if (name === "repair" && query === SCHEDULE_QUERY) continue;
+			transitions[scheduleSelector("POST", name, query, "/enable")] = "active";
+			if (query !== SCHEDULE_QUERY)
+				transitions[scheduleSelector("POST", name, query, "/disable")] =
+					"inactive";
+		}
+	const vercel = pactBackedTransport(COMPONENT_PACT, {
+		lifecycle: {
+			initial: options.previewActive ? "active" : "inactive",
+			created: "active",
+			creates: [],
+			identity: "client-supplied",
+			answers: {
+				inactive: scheduleAnswers("inactive"),
+				active: scheduleAnswers("active"),
+			},
+			transitions,
+		},
+	});
+	const contents = pactBackedTransport(CONTENTS_PACT);
+	if (options.audited !== false) worlds.push(vercel, contents);
 	const calls: TransportRequest[] = [];
-	const vercel = recordedPactWorld();
-	const vercelToken =
-		options.plan === "hobby" ? "tok-preflight-hobby" : "tok-preflight-pro";
-	let previewActive = options.previewActive === true;
-	const journalEntries = new Map<string, string>();
 	const transport: HttpTransport = async (call) => {
 		calls.push(call);
 		const url = new URL(call.url);
-		if (url.hostname === "vercel-schedules.com") {
-			const name = url.pathname.split("/")[3];
-			const privateTarget = name === "hobo-cd-tick";
-			if (options.missingProductionSchedule && !options.preview)
-				return { status: 404, headers: {}, body: "{}" };
-			if (url.pathname.endsWith("/disable") && call.method === "POST") {
-				previewActive = false;
-				return { status: 200, headers: {}, body: "{}" };
-			}
-			if (url.pathname.endsWith("/enable") && call.method === "POST") {
-				previewActive = true;
-				if (options.lostEnable) throw new Error("lost after commit");
-				return { status: 200, headers: {}, body: "{}" };
-			}
-			return {
-				status: 200,
-				headers: {},
-				body: JSON.stringify({
-					ownerId: "team_123",
-					projectId: "prj_123",
-					name,
-					namespace: "default",
-					source: "static",
-					timezone: "UTC",
-					...(options.omitJitter
-						? undefined
-						: {
-								jitter: options.wrongJitter
-									? 10
-									: options.plan === "hobby"
-										? 15
-										: 1,
-							}),
-					expression: {
-						type: "cron",
-						cron: options.wrongSchedule
-							? "0 0 * * *"
-							: privateTarget
-								? "* * * * *"
-								: "*/15 * * * *",
-					},
-					target: privateTarget
-						? { type: "function", function: "api/cd-tick" }
-						: { type: "queue", topic: "hobo-ci" },
-					state: previewActive ? "active" : "inactive",
-					updatedAt: 123,
-				}),
-			};
-		}
-		if (url.hostname === "api.github.com") {
-			if (url.pathname.endsWith("/vercel.json"))
-				return {
-					status: 200,
-					headers: {},
-					body: JSON.stringify(options.configuration ?? configuration),
-				};
-			if (
-				url.pathname.endsWith("/api/queue.ts") ||
-				url.pathname.endsWith("/api/cd.js") ||
-				url.pathname.endsWith("/api/cd-tick.js")
-			)
-				return {
-					status: 200,
-					headers: {},
-					body: "export default function handler() {}",
-				};
-		}
+		const response = await (url.hostname === "api.github.com"
+			? contents
+			: vercel
+		).transport(call);
 		if (
-			url.pathname === "/v9/projects/hobo-ci" ||
-			url.pathname === "/v9/projects/prj_123"
-		) {
-			const recorded = await vercel.transport(call);
-			const project = toNullPrototypeJson(parseUntrustedJson(recorded.body));
-			if (!isJsonObject(project))
-				throw new Error("the pact recorded no project body");
-			return {
-				...recorded,
-				body: JSON.stringify({
-					...project,
-					...(options.wrongProject ? { accountId: "team_wrong" } : undefined),
-					...(options.productionTrack
-						? {
-								targets: {
-									production: {
-										id: "dpl_123",
-										readyState: "READY",
-										readySubstate: "PROMOTED",
-									},
-								},
-							}
-						: undefined),
-					...(options.nativeTrack || options.foreignAlias
-						? {
-								alias: [
-									{
-										gitBranch: previewBranch,
-										environment: "preview",
-										redirect: null,
-										deployment: {
-											id: options.foreignAlias ? "dpl_foreign" : "dpl_123",
-										},
-									},
-								],
-							}
-						: undefined),
-				}),
-			};
-		}
-		if (url.pathname === "/v2/teams/team_123") return vercel.transport(call);
-		if (url.pathname === "/v9/projects/prj_123/domains")
-			return {
-				status: 200,
-				headers: {},
-				body: JSON.stringify({
-					domains: [{ name: "hobo-ci.example.com" }],
-					pagination: { next: null },
-				}),
-			};
-		if (url.pathname === "/v4/aliases/hobo-ci.example.com")
-			return {
-				status: 200,
-				headers: {},
-				body: JSON.stringify({
-					alias: "hobo-ci.example.com",
-					projectId: "prj_123",
-					deploymentId: options.foreignProductionAlias
-						? "dpl_other"
-						: "dpl_123",
-				}),
-			};
-		if (url.pathname === "/v13/deployments/dpl_123") {
-			if (options.missingDeployment)
-				return { status: 404, headers: {}, body: "{}" };
-			return {
-				status: 200,
-				headers: {},
-				body: JSON.stringify({
-					id: "dpl_123",
-					projectId: "prj_123",
-					team: { id: "team_123" },
-					target: options.preview ? null : "production",
-					readyState: "READY",
-					url: "hobo-ci-123.vercel.app",
-					meta: {
-						githubCommitSha: options.wrongRevision ? "f".repeat(40) : revision,
-						githubCommitRef: previewBranch,
-						githubOrg: "Hobo-Labs",
-						githubRepo: "HoBo",
-					},
-				}),
-			};
-		}
-		if (url.pathname === "/v11/deployments/dpl_123/builds")
-			return {
-				status: 200,
-				headers: {},
-				body: JSON.stringify({
-					builds: options.missingBuild
-						? []
-						: [
-								{ entrypoint: "api/queue.ts", output: [{ type: "lambda" }] },
-								{ entrypoint: "api/cd.js", output: [{ type: "lambda" }] },
-								{ entrypoint: "api/cd-tick.js", output: [{ type: "lambda" }] },
-							],
-				}),
-			};
-		if (url.pathname === "/v10/projects/prj_123/env")
-			return {
-				status: 200,
-				headers: {},
-				body: JSON.stringify({
-					envs: options.missingCronSecret
-						? []
-						: [
-								{
-									key: "CRON_SECRET",
-									type: "sensitive",
-									target: ["production"],
-								},
-							],
-				}),
-			};
-		return { status: 404, headers: {}, body: "{}" };
+			options.lostEnable &&
+			call.method === "POST" &&
+			url.pathname.endsWith("/enable")
+		)
+			throw new Error("lost after commit");
+		return response;
 	};
+	const journalEntries = new Map<string, string>();
 	const resolver = (
 		product:
 			| typeof VERCEL_QUEUE_PRODUCT_ID
@@ -330,7 +274,7 @@ function fixture(
 		createVercelDeploymentComponentResolver(
 			{
 				teamId: "team_123",
-				resolveCredential: async () => vercelToken,
+				resolveCredential: async () => options.vercelToken ?? "vercel-token",
 				...(options.artifact !== undefined
 					? { observeGitArtifact: async () => options.artifact ?? "" }
 					: undefined),
@@ -360,7 +304,7 @@ function fixture(
 			},
 			product,
 		);
-	return { calls, transport, resolver };
+	return { calls, transport, resolver, vercel, contents };
 }
 
 describe("Vercel deployment component configuration", () => {
@@ -751,7 +695,7 @@ describe("Vercel deployment-owned component resolver", () => {
 			expect(call.headers?.authorization).toBe(
 				new URL(call.url).hostname === "api.github.com"
 					? "Bearer git-token"
-					: "Bearer tok-preflight-pro",
+					: "Bearer vercel-token",
 			);
 	});
 	it("observes preview without effects, then enables and verifies its exact branch schedule", async () => {
@@ -864,5 +808,19 @@ describe("Vercel deployment-owned component resolver", () => {
 		expect(
 			f.calls.find((call) => new URL(call.url).pathname.endsWith("/env"))?.url,
 		).toContain("decrypt=false");
+	});
+	it("reports a Vercel read sent with a credential the contract does not record", async () => {
+		const f = fixture({ vercelToken: "other-token", audited: false });
+		await f
+			.resolver(VERCEL_QUEUE_PRODUCT_ID)
+			.reconcile(request(VERCEL_QUEUE_PRODUCT_ID, queue), f.transport);
+		expect(f.vercel.countUnmatched()).toBe(0);
+		expect(f.vercel.fidelityViolations().length).toBeGreaterThan(0);
+		expect(
+			f.vercel
+				.fidelityViolations()
+				.every((violation) => violation.kind === "header-mismatch"),
+		).toBe(true);
+		expect(f.contents.fidelityViolations()).toEqual([]);
 	});
 });
