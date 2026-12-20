@@ -320,39 +320,140 @@ for (const [from, to] of [
 console.log(
 	"Per-backend pending usage and one outstanding write conserve all accepted statement counts",
 );
+const timing = read("UsageDecision.smt2");
+strictEqual(solve(timing), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(not safe)", "false"],
+	["(< decision sample)", "(< decision opening)"],
+	["(>= decision closing)", "(> decision closing)"],
+	["(< decision sample)", "(<= decision sample)"],
+] as const)
+	strictEqual(solve(timing.replace(from, to)).split("\n")[0], "sat", from);
 function reconciliation(source: string) {
-	const statements: ts.Statement[] = [];
-	function visit(node: ts.Node) {
-		if (ts.isStatement(node)) statements.push(node);
-		ts.forEachChild(node, visit);
-	}
-	visit(parse(source));
+	const candidates = parse(source).statements.filter(
+		(node) =>
+			ts.isFunctionDeclaration(node) && node.name?.text === "reconcileFleet",
+	);
+	strictEqual(candidates.length, 1);
+	const entry = candidates[0];
+	ok(entry && ts.isFunctionDeclaration(entry) && entry.body);
+	const statements = entry.body.statements;
+	let previous = -1;
 	for (const expectedCall of [
 		"const billingInstant = now();",
 		"const period = billingPeriod(billingInstant);",
 		"const meter = options.meter ?? createUsageMeter();",
-		'usage.push({unit: "operations", used: await meter.readOperations(backend, layout, period.id),});',
+		`const observeAll = async () => {
+        const writer = byId(writerAt.active);
+        const probes = new Map(await Promise.all(backends.map(async (backend) => [
+            backend.id,
+            backend === writer
+                ? await probeWriter(backend, options)
+                : await probe(backend, now),
+        ])));
+        const healthy = (backend) => probes.get(backend.id)?.health === Health.REACHABLE;
+        if (writer !== undefined && healthy(writer) && !writerAt.sealed)
+            for (const backend of backends) {
+                if (backend === writer || !healthy(backend))
+                    continue;
+                copied.set(backend.id, await copy(writerAt, writer, backend));
+            }
+        const seen = await Promise.all(backends.map(async (backend) => {
+            const probed = probes.get(backend.id);
+            const usage = [];
+            let lagMs;
+            let everCopied = false;
+            if (healthy(backend))
+                try {
+                    usage.push({
+                        unit: "operations",
+                        used: await meter.readOperations(backend, layout, period.id),
+                    });
+                    usage.push({
+                        unit: "storage-bytes",
+                        used: await measureStorageBytes(backend),
+                    });
+                    if (backend !== writer) {
+                        const watermark = await readWatermark(backend, layout);
+                        everCopied = watermark !== undefined;
+                        lagMs =
+                            watermark === undefined
+                                ? undefined
+                                : standbyLagMs(watermark, now());
+                    }
+                }
+                catch {
+                    usage.length = 0;
+                }
+            const result = copied.get(backend.id);
+            return [
+                backend.id,
+                postgresObservation({
+                    health: probed?.health ?? Health.UNKNOWN,
+                    probeLatencyMs: probed?.latencyMs,
+                    failingForMs: probed?.failingForMs ?? 0,
+                    ready: backend === writer ||
+                        (result === undefined
+                            ? everCopied
+                            : result.refusal !== "schema-mismatch"),
+                    lagMs: backend === writer ? 0 : lagMs,
+                    usage,
+                }),
+            ];
+        }));
+        return new Map(seen);
+    };`,
+		`const loop = createOneActiveFleet({
+          fleet, registry, register,
+          async observe(member){
+           observed ??= observeAll();
+           const name = memberNameIn(member, fleetId);
+           return (await observed).get(name ?? "") ?? unknownObservation();
+          },
+          async chooseAction(input) {
+           if (!Number.isSafeInteger(input.nowMs) || input.nowMs < billingInstant || input.nowMs >= period.endsAtMs)
+            return { action: "hold", reasons: ["stale-billing-period"] };
+           decision = decideFleet({
+            assignment: input.assignment, observations: input.observations,
+            models: options.models, policy: options.policy, period,
+            checkBudget: options.checkBudget, nowMs: input.nowMs,
+           });
+           options.log({kind: "decision",decision});
+           return actionOf(decision);
+          },
+          async scheduleActivation(epoch){sealedEpoch = epoch;},
+          decidedBy: options.decidedBy, sealWaitMs: options.leaseMs + options.graceMs,
+          viewTtlMs: 0, refusedTtlMs: 0, now,
+          log: (event, fields) => options.log({kind: "log", event, fields}),
+        });`,
+		"const tick = await loop.tick();",
 		"await options.meter?.flush(backends.filter((backend) => observations.find((entry) => entry.name === backend.id)?.observation.health === Health.REACHABLE), layout, billingInstant);",
 	]) {
 		const pattern = parse(expectedCall).statements[0];
 		ok(pattern);
 		const prefix = expectedCall.split(/[=(]/u)[0];
 		ok(prefix);
-		const matches = statements.filter(
-			(s) =>
-				s.getText().startsWith(prefix) &&
-				(!expectedCall.startsWith("usage.push") ||
-					s.getText().includes('"operations"')),
+		const matches = statements.filter((node) =>
+			node.getText().startsWith(prefix),
 		);
 		strictEqual(matches.length, 1, expectedCall);
 		const actual = matches[0];
 		ok(actual);
+		const index = statements.indexOf(actual);
+		ok(index > previous);
+		previous = index;
 		bind(pattern, actual, new Map());
 	}
 }
 const fleet = read("../dist/fleet/reconcile.js");
 reconciliation(fleet);
 for (const [from, to] of [
+	["usage.length = 0;", "usage.length = 1;"],
+	["await options.meter?.flush", "if(false) await options.meter?.flush"],
+	["await meter.readOperations", "0 + await meter.readOperations"],
+	["input.nowMs >= period.endsAtMs", "input.nowMs > period.endsAtMs"],
+	["input.nowMs < billingInstant", "false"],
+	["nowMs: input.nowMs,", "nowMs: now(),"],
 	["billingPeriod(billingInstant)", "billingPeriod(now())"],
 	["layout, billingInstant);", "layout, now());"],
 	["options.meter ?? createUsageMeter()", "createUsageMeter()"],
