@@ -15,6 +15,7 @@
 		"./model/array-shape": "./model/array-shape.mts",
 		"./model/bind": "./model/bind.mts",
 		"./model/check-decimal": "./model/check-decimal.mts",
+		"./model/check-parser": "./model/check-parser.mts",
 		"./model/check-wallet": "./model/check-wallet.mts",
 		"./model/language": "./model/language.mts",
 		"./model/modules": "./model/modules.mts",
