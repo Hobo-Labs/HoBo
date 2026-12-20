@@ -240,7 +240,7 @@ describe("SPEC remote GitHub App: created from the owner's own browser", () => {
 		expect(ci.names()).not.toContain("HOBO_CI_GITHUB_APP_ID");
 	});
 
-	it("an App that does not match the reviewed configuration is discarded, with a way out", async () => {
+	it("an unverified App requires owner review before another registration", async () => {
 		const ci = await remoteCi({ ownerId: 9999 });
 		await ci.run();
 		const state = ci.locator.now().HOBO_CI_GITHUB_APP_STATE ?? "";
@@ -248,9 +248,13 @@ describe("SPEC remote GitHub App: created from the owner's own browser", () => {
 		const turn = await ci.run();
 		expect(turn.ready).toBe(false);
 		expect(turn.lines.join("\n")).toMatch(
-			/Delete it at https:\/\/github\.com/u,
+			/Review the existing App at https:\/\/github\.com/u,
 		);
-		expect(readOwnerTurn(false, turn.lines).kind).toBe("act");
+		expect(readOwnerTurn(false, turn.lines)).toEqual({
+			kind: "act",
+			action: { kind: "wait-for-owner" },
+		});
+		expect(turn.lines.join("\n")).not.toMatch(/Delete it|new link/u);
 		expect(ci.names()).not.toContain("HOBO_CI_GITHUB_APP_PRIVATE_KEY");
 	});
 
