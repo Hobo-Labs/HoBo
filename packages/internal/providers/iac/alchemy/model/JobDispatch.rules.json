@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "rules": {
+    "JobDispatch": {
+      "queueBeforeBinding": {
+        "kind": "transition",
+        "source": "({ before, after }) => after._tag !== \"Bound\" || ((before._tag === \"Queued\" || before._tag === \"Bound\") && after.stationId === before.stationId && after.deadlineSeconds === before.deadlineSeconds)"
+      },
+      "completeBoundSlot": {
+        "kind": "transition",
+        "source": "({ before, after }) => after._tag !== \"Completed\" || ((before._tag === \"Bound\" || before._tag === \"Completed\") && after.stationId === before.stationId && after.slotId === before.slotId && after.poolId === before.poolId)"
+      },
+      "terminalJobsDoNotRestart": {
+        "kind": "transition",
+        "source": "({ before, after, events }) => (before._tag !== \"Completed\" && before._tag !== \"Failed\" && before._tag !== \"Expired\") || (events.length === 0 && before._tag === after._tag)"
+      }
+    }
+  }
+}

@@ -197,7 +197,7 @@ export const CdFreightState = Schema.Union([
 		reason: NonEmptyReason,
 		yankedAtMs: EpochMs,
 	}),
-]);
+]).pipe(Schema.toTaggedUnion("_tag"));
 export type CdFreightState = typeof CdFreightState.Type;
 
 export class CdFreight extends Domain.Aggregate("CdFreight", {
@@ -212,6 +212,31 @@ export class CdFreight extends Domain.Aggregate("CdFreight", {
 		ApproveFreightForStage,
 		YankFreight,
 	],
+
+	transitions: {
+		warehouseBound: ({ before, after }) =>
+			before._tag === "Unrecorded" ||
+			(after._tag !== "Unrecorded" && before.warehouseId === after.warehouseId),
+		yankIsFinal: ({ before, after, command }) =>
+			before._tag !== "Yanked" &&
+			(after._tag !== "Yanked" ||
+				(before._tag === "Active" &&
+					command._tag === "YankFreight" &&
+					after.reason === command.reason)),
+		qualificationHistory: ({ before, after, command }) =>
+			before._tag !== "Active" ||
+			after._tag !== "Active" ||
+			after.qualifications.length ===
+				before.qualifications.length +
+					(command._tag === "RecordFreightQualification" &&
+					!before.qualifications.some(
+						(entry) =>
+							entry.stageId === command.stageId &&
+							entry.deliveryRunId === command.deliveryRunId,
+					)
+						? 1
+						: 0),
+	},
 	decide: {
 		RecordFreight: (state, cmd) => {
 			if (state._tag !== "Unrecorded") {

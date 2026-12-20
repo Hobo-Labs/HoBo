@@ -98,6 +98,11 @@ export const PositiveCount = Schema.Int.check(
 ).pipe(Schema.brand("PositiveCount"));
 export type PositiveCount = typeof PositiveCount.Type;
 
+export const SoakMs = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(
+	Schema.brand("SoakMs"),
+);
+export type SoakMs = typeof SoakMs.Type;
+
 export const EpochMs = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(
 	Schema.brand("EpochMs"),
 );
