@@ -127,6 +127,14 @@ async function runNamingHome(
 		);
 	}
 	const subcommand = parsed.args[0] ?? "";
+	if (verb === "can-deploy" && subcommand === "runner") {
+		const { createCanDeployCommand } = await import("../can-deploy-command.js");
+		return writeResult(
+			await createCommandShell({
+				commands: { "can-deploy": createCanDeployCommand() },
+			}).run(args),
+		);
+	}
 	if (!help && verb === "dev" && parsed.flags.devenv)
 		return launchDevInDevenv(
 			parsed.cwd,

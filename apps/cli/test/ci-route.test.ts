@@ -1,8 +1,11 @@
+import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createHoboCli } from "@hobo/commands";
 import { afterEach, describe, expect, it } from "vitest";
+import { createCanDeployCommand } from "../src/can-deploy-command.js";
 import { createCiCommand } from "../src/ci-command.js";
 import { runCiRoute } from "../src/ci-route.js";
 
@@ -27,6 +30,7 @@ async function repository(
 		await writeFile(join(root, "facts.json"), files.facts);
 	const cli = createHoboCli({
 		commands: {
+			"can-deploy": createCanDeployCommand(),
 			ci: createCiCommand({
 				env: {},
 				git: async (args) => {
@@ -77,6 +81,53 @@ describe("hobo ci route", () => {
 			"machine: no connected machine has those labels (self-hosted)",
 		);
 		expect(envelope.message).toContain("No --facts given");
+	});
+
+	it("routes Jog by declared size and falls through on malformed sizes and forks", async () => {
+		const { route } = await repository({
+			project: order("jog", "github"),
+			facts: JSON.stringify({
+				repositoryAccess: ["jog", "jog-4vcpu"].map((label) => ({
+					provider: "jog",
+					label,
+					repository: "acme/app",
+					visibility: "private",
+					ownerType: "user",
+					enabled: true,
+					installed: true,
+					repositorySelected: true,
+					previouslyPublic: false,
+					creditsAvailable: true,
+					sizeAvailable: true,
+					observedAt: new Date().toISOString(),
+				})),
+			}),
+		});
+		const choose = (label: string, ...flags: string[]) =>
+			route(
+				"--jog",
+				label,
+				"--github",
+				"ubuntu-24.04",
+				"--facts",
+				"facts.json",
+				...flags,
+			);
+		expect((await choose("auto")).envelope.data.decision).toMatchObject({
+			outcome: "routed",
+			step: "jog",
+			runner: "jog",
+		});
+		expect((await choose("jog-4vcpu")).envelope.data.decision).toMatchObject({
+			step: "jog",
+			runner: "jog-4vcpu",
+		});
+		expect((await choose("jog-3vcpu")).envelope.data.decision.step).toBe(
+			"github",
+		);
+		expect((await choose("jog", "--fork")).envelope.data.decision.step).toBe(
+			"github",
+		);
 	});
 
 	it("walks the committed order and shows its limits", async () => {
@@ -331,5 +382,246 @@ describe("hobo ci route", () => {
 		const { cli, root } = await repository();
 		const help = await cli.run(["ci"], { cwd: root });
 		expect(help.stdout).toContain("hobo ci route");
+	});
+});
+describe("can-deploy runner", () => {
+	it("runs the installed preflight without a writable Yard or a Bindle", async () => {
+		const { root } = await repository({ facts: JSON.stringify({ request }) });
+		const launcher = fileURLToPath(
+			new URL("../dist/bin/hobo-launcher.js", import.meta.url),
+		);
+		const result = spawnSync(
+			process.execPath,
+			[launcher, "can-deploy", "runner", "facts.json", "--json"],
+			{
+				cwd: root,
+				env: {
+					...process.env,
+					HOBO_HOME: join(root, "facts.json", "unavailable"),
+				},
+				encoding: "utf8",
+				timeout: 30000,
+			},
+		);
+		expect(result.status).not.toBe(0);
+		expect(result.stdout, result.stderr).toContain("HOBO_CI_RUNNER_UNKNOWN");
+		expect(JSON.parse(result.stdout).data.reasons).toContain("evidence.scope");
+	}, 35000);
+	const request = {
+		provider: "jog",
+		label: "jog-4vcpu",
+		repository: "acme/app",
+		event: "merge_group",
+		visibility: "public",
+		fork: false,
+		runId: "94",
+		attempt: 1,
+	};
+	const row = {
+		provider: "jog",
+		label: "jog-4vcpu",
+		repository: "ACME/App",
+		ownerType: "organization",
+		visibility: "public",
+		installed: true,
+		enabled: true,
+		repositorySelected: true,
+		creditsAvailable: true,
+		sizeAvailable: true,
+		waitlisted: false,
+		runnerGroup: { allowPublic: true, repositories: "all", workflows: "all" },
+		run: {
+			event: "merge_group",
+			runId: "94",
+			attempt: 1,
+			actor: "write",
+			triggeringActor: "admin",
+		},
+	};
+	it("requires a job for scoped machines in route and admission checks", async () => {
+		const { root, cli, route } = await repository({
+			project: JSON.stringify({ jobs: { build: { machine: { vcpus: 8 } } } }),
+			facts: JSON.stringify({
+				request,
+				repositoryAccess: [{ ...row, observedAt: new Date().toISOString() }],
+			}),
+		});
+		const preview = await route(
+			"--public",
+			"--event",
+			"merge_group",
+			"--facts",
+			"facts.json",
+		);
+		expect(preview.exitCode).not.toBe(0);
+		expect(preview.envelope.message).toContain("job name");
+		const checked = await cli.run(
+			["can-deploy", "runner", "facts.json", "--json"],
+			{ cwd: root },
+		);
+		expect(checked.exitCode).not.toBe(0);
+		expect(checked.stdout).toContain("job name");
+	});
+
+	it("resolves one Bindle manifest for route and can-deploy with no runner order", async () => {
+		const workflow = ".github/workflows/ci.yml";
+		const labels = { vcpus: "4", memoryGb: "16", arch: "x64", os: "linux" };
+		const { root, cli, route } = await repository({
+			project: JSON.stringify({
+				definitions: { machines: { standard: { requirements: { labels } } } },
+				workflows: {
+					[workflow]: {
+						jobs: {
+							build: { machine: { $ref: "#/definitions/machines/standard" } },
+						},
+					},
+					".github/workflows/mobile.yml": {
+						jobs: { build: { machine: { arch: "arm64" } } },
+					},
+				},
+			}),
+			facts: JSON.stringify({
+				request,
+				workflow,
+				job: "build",
+				repositoryAccess: [{ ...row, observedAt: new Date().toISOString() }],
+			}),
+		});
+		const args = [
+			"--public",
+			"--event",
+			"merge_group",
+			"--facts",
+			"facts.json",
+		];
+		const preview = await route(...args);
+		expect(preview.envelope.data.decision).toMatchObject({
+			step: "jog",
+			runner: "jog-4vcpu",
+		});
+		expect(preview.envelope.data.machineManifest.requirements.labels).toEqual(
+			labels,
+		);
+		const checked = await cli.run(
+			["can-deploy", "runner", "facts.json", "--json"],
+			{ cwd: root },
+		);
+		expect(checked.exitCode, checked.stdout).toBe(0);
+		expect(JSON.parse(checked.stdout).data.machineManifest).toEqual(
+			preview.envelope.data.machineManifest,
+		);
+		expect(
+			(await route(...args, "--workflow", ".github/workflows/mobile.yml"))
+				.exitCode,
+		).not.toBe(0);
+	});
+	const project = JSON.stringify({
+		runnerOrder: {
+			steps: [{ key: "jog" }, { key: "github" }],
+			machine: { vcpus: 4, memoryGb: 16 },
+		},
+	});
+	it.each([
+		[{}, "allowed"],
+		[{ repositorySelected: false }, "denied"],
+		[{ repository: "acme/other" }, "unknown"],
+		[{ waitlisted: true }, "denied"],
+		[{ creditsAvailable: false }, "denied"],
+		[{ runnerGroup: { ...row.runnerGroup, allowPublic: false } }, "denied"],
+	] as const)("aligns preflight and route for %j", async (patch, expected) => {
+		const facts = JSON.stringify({
+			request,
+			repositoryAccess: [
+				{ ...row, observedAt: new Date().toISOString(), ...patch },
+			],
+		});
+		const { root, cli, route } = await repository({ project, facts });
+		const result = await cli.run(
+			["can-deploy", "runner", "facts.json", "--json"],
+			{ cwd: root },
+		);
+		const envelope = JSON.parse(result.stdout);
+		expect(envelope.data?.outcome, result.stdout).toBe(expected);
+		expect(result.exitCode === 0).toBe(expected === "allowed");
+		const preview = await route(
+			"--public",
+			"--event",
+			"merge_group",
+			"--facts",
+			"facts.json",
+		);
+		expect(preview.envelope.data.decision.step).toBe(
+			expected === "allowed" ? "jog" : "github",
+		);
+		if (expected !== "allowed")
+			expect(preview.envelope.data.decision.skipped[0].detail).toContain(
+				envelope.data.reasons[0],
+			);
+	});
+	it("will not let a project or global toggle grant service", async () => {
+		const { route } = await repository({
+			project,
+			facts: JSON.stringify({ publicOptIn: ["jog"] }),
+		});
+		expect(
+			(await route("--public", "--facts", "facts.json")).envelope.data.decision
+				.step,
+		).toBe("github");
+	});
+	it("fails closed on invalid snapshots and misspelled subcommands", async () => {
+		const { root, cli } = await repository({
+			facts: JSON.stringify({
+				request,
+				repositoryAccess: [{ ...row, secret: "never echo" }],
+			}),
+		});
+		for (const args of [
+			["runner", "facts.json"],
+			["runners", "facts.json"],
+			["runner", "absent.json"],
+		]) {
+			const result = await cli.run(["can-deploy", ...args, "--json"], {
+				cwd: root,
+			});
+			expect(result.exitCode).not.toBe(0);
+			expect(result.stdout).not.toContain("never echo");
+		}
+	});
+	it("selects an unknown label for a probe and uses the learned capacity on the next walk", async () => {
+		const { route, root } = await repository({
+			project: JSON.stringify({
+				runnerOrder: {
+					steps: [{ key: "fleet" }, { key: "github" }],
+					jobMachines: { build: { vcpus: 8, unknown: "probe" } },
+				},
+			}),
+			facts: JSON.stringify({
+				fleet: { enabled: true, taking: true, isolated: true },
+			}),
+		});
+		const run = () => route("--facts", "facts.json", "--job", "build");
+		const first = await run();
+		expect(first.envelope.data.decision.skipped[0]).toMatchObject({
+			key: "fleet",
+			reason: "machine_probe",
+			detail: "hobo",
+		});
+		expect(first.exitCode).not.toBe(0);
+		await writeFile(
+			join(root, "facts.json"),
+			JSON.stringify({
+				fleet: { enabled: true, taking: true, isolated: true },
+				machineInventory: [
+					{
+						repository: "acme/app",
+						provider: "fleet",
+						label: "hobo",
+						observedAt: new Date().toISOString(),
+						capacity: { vcpus: 8, memoryGb: 32, arch: "x64", os: "linux" },
+					},
+				],
+			}),
+		);
+		expect((await run()).envelope.data.decision.step).toBe("fleet");
 	});
 });

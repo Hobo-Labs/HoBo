@@ -1,0 +1,185 @@
+{
+  "consumer": {
+    "name": "HoboCiVerifyRunner"
+  },
+  "provider": {
+    "name": "GitHubActionsRest"
+  },
+  "metadata": {
+    "pactSpecification": {
+      "version": "3.0.0"
+    },
+    "evidence": "Consumer expectations for a simulated completed bridge run."
+  },
+  "interactions": [
+    {
+      "description": "Resolve the repository",
+      "request": {
+        "method": "GET",
+        "path": "repos/example/project"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "full_name": "example/project",
+          "id": 19
+        }
+      }
+    },
+    {
+      "description": "Verify runner visibility",
+      "request": {
+        "method": "GET",
+        "path": "repos/example/project/actions/runners"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "total_count": 0,
+          "runners": []
+        }
+      }
+    },
+    {
+      "description": "Read the original workflow attempt",
+      "request": {
+        "method": "GET",
+        "path": "repos/example/project/actions/runs/100/attempts/2"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": "completed",
+          "conclusion": "success",
+          "id": 100,
+          "run_attempt": 2,
+          "event": "push",
+          "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "head_branch": "main",
+          "path": ".github/workflows/ci.yml",
+          "display_title": "CI",
+          "run_started_at": "2026-12-18T10:00:01Z",
+          "updated_at": "2026-12-18T10:00:30Z",
+          "actor": {
+            "id": 27
+          },
+          "repository": {
+            "id": 19,
+            "private": true
+          },
+          "head_repository": {
+            "id": 19
+          }
+        }
+      }
+    },
+    {
+      "description": "Read the assigned job",
+      "request": {
+        "method": "GET",
+        "path": "repos/example/project/actions/jobs/205"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": "completed",
+          "conclusion": "success",
+          "id": 205,
+          "name": "tests",
+          "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "run_id": 100,
+          "run_attempt": 2,
+          "runner_name": "hobo-c1db29f5-3618-48a7-a243-e24afbbddcce",
+          "runner_id": 510,
+          "labels": [
+            "hobo@jog/jog-4vcpu"
+          ],
+          "steps": [
+            {
+              "status": "completed",
+              "conclusion": "success",
+              "name": "Run tests"
+            }
+          ],
+          "started_at": "2026-12-18T10:00:10Z",
+          "completed_at": "2026-12-18T10:00:24Z"
+        }
+      }
+    },
+    {
+      "description": "Read the provider host workflow",
+      "request": {
+        "method": "GET",
+        "path": "repos/example/project/actions/runs/101"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": "completed",
+          "conclusion": "success",
+          "id": 101,
+          "run_attempt": 1,
+          "event": "workflow_dispatch",
+          "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "head_branch": "main",
+          "path": ".github/workflows/bridge.yml",
+          "display_title": "HoBo lease c1db29f5-3618-48a7-a243-e24afbbddcce",
+          "run_started_at": "2026-12-18T10:00:01Z",
+          "updated_at": "2026-12-18T10:00:30Z",
+          "actor": {
+            "id": 32
+          },
+          "repository": {
+            "id": 19,
+            "private": true
+          },
+          "head_repository": {
+            "id": 19
+          }
+        }
+      }
+    },
+    {
+      "description": "Confirm the host job graph",
+      "request": {
+        "method": "GET",
+        "path": "repos/example/project/actions/runs/101/attempts/1/jobs?per_page=100"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "total_count": 1,
+          "jobs": [
+            {
+              "status": "completed",
+              "conclusion": "success",
+              "id": 210,
+              "name": "host",
+              "head_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "run_id": 101,
+              "run_attempt": 1,
+              "labels": [
+                "jog-4vcpu"
+              ],
+              "started_at": "2026-12-18T10:00:07Z",
+              "completed_at": "2026-12-18T10:00:27Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "description": "Confirm the runner is absent",
+      "request": {
+        "method": "GET",
+        "path": "repos/example/project/actions/runners/510"
+      },
+      "response": {
+        "status": 404,
+        "body": {
+          "message": "Not Found"
+        }
+      }
+    }
+  ]
+}

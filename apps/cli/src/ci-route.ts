@@ -6,10 +6,15 @@ import {
 	describeDecision,
 	describeSkip,
 	MACHINE_SHARING,
+	MachineObservationSchema,
+	machineForJob,
+	machineManifest,
 	NO_ROUTE_FACTS,
 	type ParsedRunnerOrder,
 	type RouteFacts,
 	RUNNER_RETRY_TARGETS,
+	RunnerAccessObservationsSchema,
+	RunnerAccessRequestSchema,
 	RunnerOrderSchema,
 	RunnerRouteDecisionSchema,
 	type RunnerRouteRequest,
@@ -23,13 +28,13 @@ import {
 } from "@hobo/ci-gh-actions/runner-order-catalog";
 import type { CommandResult } from "@hobo/commands";
 import { z } from "zod";
+import { configuredAccess, MAX_FACTS_BYTES } from "./ci-runner-access.js";
 
 export type CiRouteOptions = Readonly<
 	Record<string, string | boolean | readonly string[] | undefined>
 >;
 
 const PROJECT_FILE = join(".hobo", "ci.json");
-const MAX_FACTS_BYTES = 256 * 1024;
 
 const stepKey = z.enum(RUNNER_STEP_KEYS);
 const hosted = z.enum(HOSTED_RUNNER_PROVIDERS);
@@ -76,6 +81,11 @@ const FactsSchema = z
 			.optional(),
 		spendUsd: z.partialRecord(hosted, z.number().min(0)).optional(),
 		unhealthy: z.array(z.string().min(1).max(300)).max(1000).optional(),
+		job: z.string().min(1).max(200).optional(),
+		workflow: z.string().min(1).max(300).optional(),
+		machineInventory: z.array(MachineObservationSchema).max(256).optional(),
+		request: RunnerAccessRequestSchema.optional(),
+		repositoryAccess: RunnerAccessObservationsSchema.optional(),
 		publicOptIn: z.array(hosted).optional(),
 		first: stepKey.optional(),
 		retry: z
@@ -200,7 +210,7 @@ export async function runCiRoute(input: {
 	for (const name of ["public", "fork"] as const)
 		if (options[name] !== undefined && options[name] !== true)
 			return usage(`--${name} does not take a value.`);
-	for (const name of ["event", "facts"])
+	for (const name of ["event", "facts", "workflow", "job"])
 		if (!z.string().optional().safeParse(options[name]).success)
 			return usage(`--${name} takes a text value.`);
 	for (const key of RUNNER_STEP_KEYS) {
@@ -228,18 +238,6 @@ export async function runCiRoute(input: {
 			],
 		};
 	}
-	const committed = parseCiRunnerOrder(project ?? "{}");
-	if (committed.source === "invalid")
-		return {
-			ok: false,
-			status: "invalid",
-			code: "HOBO_CI_RUNNER_ORDER_INVALID",
-			message: `runnerOrder in ${PROJECT_FILE} cannot be used: ${committed.problem}.`,
-			remediation: [
-				`Fix runnerOrder in ${PROJECT_FILE}, or remove it to use the default order.`,
-			],
-		};
-
 	const inputs = RUNNER_STEP_KEYS.flatMap((key) => {
 		const labels = routeLabels(options, key);
 		return labels.length > 0 ? [{ key, labels: [...labels] }] : [];
@@ -249,6 +247,10 @@ export async function runCiRoute(input: {
 		return usage("--event takes a GitHub event name such as pull_request.");
 
 	let facts = NO_ROUTE_FACTS;
+	let job = text(options, "job");
+	let workflow = text(options, "workflow");
+	let runId = 1n;
+	let runAttempt = 1;
 	const factsPath = text(options, "facts");
 	if (factsPath !== undefined) {
 		let raw: string | undefined;
@@ -258,7 +260,7 @@ export async function runCiRoute(input: {
 			return usage(`--facts: cannot read ${factsPath}.`);
 		}
 		if (raw === undefined) return usage(`--facts: cannot read ${factsPath}.`);
-		if (raw.length > MAX_FACTS_BYTES)
+		if (Buffer.byteLength(raw) > MAX_FACTS_BYTES)
 			return usage(`--facts: ${factsPath} is too large.`);
 		let parsed: ReturnType<typeof FactsSchema.safeParse>;
 		try {
@@ -273,16 +275,80 @@ export async function runCiRoute(input: {
 			);
 		}
 		facts = routeFacts(parsed.data);
+		if (job && parsed.data.job && job !== parsed.data.job)
+			return usage("The facts and --job must name the same job.");
+		job ??= parsed.data.job;
+		if (workflow && parsed.data.workflow && workflow !== parsed.data.workflow)
+			return usage("The facts and --workflow must name the same workflow.");
+		workflow ??= parsed.data.workflow;
+		if (parsed.data.machineInventory)
+			facts = {
+				...facts,
+				machineInventory: {
+					nowMs: Date.now(),
+					observations: parsed.data.machineInventory,
+				},
+			};
+		const scope = parsed.data.request;
+		if (
+			scope &&
+			(scope.repository.toLowerCase() !== input.repository?.toLowerCase() ||
+				scope.event !== event ||
+				scope.fork !== (options.fork === true) ||
+				scope.visibility !== (options.public === true ? "public" : "private"))
+		)
+			return usage(
+				"Match the facts request to this repository, visibility, fork status and event.",
+			);
+		if (scope?.runId && scope.attempt) {
+			runId = BigInt(scope.runId);
+			runAttempt = scope.attempt;
+		}
+		if (parsed.data.repositoryAccess || scope) {
+			if (!input.repository)
+				return usage(
+					"Supply --repo owner/repository to check repository access.",
+				);
+			try {
+				const observations = configuredAccess(
+					project ?? "{}",
+					parsed.data.repositoryAccess ?? [],
+				);
+				facts = {
+					...facts,
+					repositoryAccess: {
+						observations: observations.map((row) =>
+							scope?.runId ? row : { ...row, run: undefined },
+						),
+						nowMs: Date.now(),
+					},
+				};
+			} catch {
+				return usage("Check the integrations in .hobo/ci.json.");
+			}
+		}
 	}
+
+	const committed = parseCiRunnerOrder(project ?? "{}", workflow, job ?? "");
+	if (committed.source === "invalid")
+		return {
+			ok: false,
+			status: "invalid",
+			code: "HOBO_CI_RUNNER_ORDER_INVALID",
+			message: `Runner configuration in ${PROJECT_FILE} cannot be used: ${committed.problem}.`,
+			remediation: [
+				`Check the runner order and machine declarations in ${PROJECT_FILE}.`,
+			],
+		};
 
 	const request = create(RunnerRouteRequestSchema, {
 		repository: input.repository ?? "local/repository",
 		private: options.public !== true,
 		fork: options.fork === true,
 		event,
-		runId: 1n,
-		runAttempt: 1,
-		job: "relay",
+		runId,
+		runAttempt,
+		job: job ?? "relay",
 		inputs,
 	});
 	const decision = decideRunnerRoute(committed.order, request, facts);
@@ -334,13 +400,17 @@ export async function runCiRoute(input: {
 			"No --facts given: the fleet and machines are treated as absent, and no limit is measured.",
 		);
 
-	const data = {
+	const requestedMachine = machineForJob(committed.order, request.job);
+	const route = {
 		source: committed.source,
 		order: toJson(RunnerOrderSchema, committed.order),
 		request: toJson(RunnerRouteRequestSchema, request),
 		decision: toJson(RunnerRouteDecisionSchema, decision),
 		receipt,
 	};
+	const data = requestedMachine
+		? { ...route, machineManifest: machineManifest(requestedMachine) }
+		: route;
 	if (decision.outcome === "none")
 		return {
 			ok: false,

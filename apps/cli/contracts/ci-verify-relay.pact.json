@@ -1,0 +1,93 @@
+{
+  "consumer": {
+    "name": "HoboCiVerifyRunner"
+  },
+  "provider": {
+    "name": "HoboCiAccountControlApi"
+  },
+  "metadata": {
+    "pactSpecification": {
+      "version": "3.0.0"
+    },
+    "evidence": "Consumer expectations for a simulated completed bridge run."
+  },
+  "interactions": [
+    {
+      "description": "Read the settled lease",
+      "request": {
+        "method": "GET",
+        "path": "/ci/accounts/self/leases/c1db29f5-3618-48a7-a243-e24afbbddcce"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "c1db29f5-3618-48a7-a243-e24afbbddcce",
+          "accountId": "demo",
+          "repository": "example/project",
+          "repositoryId": 19,
+          "installationId": 42,
+          "provider": "jog",
+          "providerAccountId": "runner-account",
+          "runsOn": "jog-4vcpu",
+          "offerId": "small",
+          "runnerId": 510,
+          "runnerName": "hobo-c1db29f5-3618-48a7-a243-e24afbbddcce",
+          "requestedLabel": "hobo@jog/jog-4vcpu",
+          "jobId": 205,
+          "originalRunId": 100,
+          "runAttempt": 2,
+          "hostRunId": 101,
+          "state": "completed",
+          "createdAt": "2026-12-18T10:00:04Z",
+          "settledAt": "2026-12-18T10:00:32Z",
+          "billedMinutes": 1
+        }
+      }
+    },
+    {
+      "description": "Read the repository and payer bindings",
+      "request": {
+        "method": "GET",
+        "path": "/ci/accounts/self/policy"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "revision": 3,
+          "account": {
+            "id": "demo",
+            "offers": [
+              {
+                "id": "small",
+                "provider": "jog",
+                "providerAccountId": "runner-account",
+                "runsOn": "jog-4vcpu",
+                "enabled": true,
+                "backend": "gh-actions",
+                "bridgeAcknowledged": true
+              }
+            ]
+          },
+          "connections": [
+            {
+              "accountId": "demo",
+              "repository": "example/project",
+              "repositoryId": 19,
+              "installationId": 42,
+              "bridgeWorkflow": "bridge.yml",
+              "bridgeSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "dispatcherActorId": 32,
+              "allowedRefs": [
+                "refs/heads/main"
+              ],
+              "allowedEvents": [
+                "push"
+              ],
+              "trustedRepositoryAcknowledged": true
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

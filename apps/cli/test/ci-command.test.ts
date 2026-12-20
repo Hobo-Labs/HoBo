@@ -13,6 +13,8 @@ import {
 } from "@hobo/fleet-core";
 import { afterEach, describe, expect, it } from "vitest";
 import pact from "../contracts/ci-cli.pact.json";
+import githubProof from "../contracts/ci-verify-github.pact.json";
+import relayProof from "../contracts/ci-verify-relay.pact.json";
 import {
 	CI_ACCOUNT_TOKEN_REF,
 	type CiFleetStatus,
@@ -20,6 +22,13 @@ import {
 	createCiCommand,
 } from "../src/ci-command.js";
 import { OwnerCredentialUnavailable } from "../src/owner-store-session.js";
+import {
+	FAKE_INSTALLATION_TOKEN,
+	githubRestFetch,
+	installationCredentials,
+	routeGithub,
+	withInstallation,
+} from "./support/github-app-fake.js";
 import { ownerStoreEntries } from "./support/owner-store-stand-in.js";
 
 const FLEET_VIEWS: CiFleetStatus = async () => ({
@@ -914,5 +923,200 @@ describe("hobo ci setup", () => {
 			"GET api.github.com/repos/Hobo-Labs/HoBo",
 			"GET api.github.com/repos/Hobo-Labs/HoBo/actions/oidc/customization/sub",
 		]);
+	});
+});
+
+describe("hobo ci verify-runner", () => {
+	const leaseId = "c1db29f5-3618-48a7-a243-e24afbbddcce";
+	type Evidence =
+		| (typeof relayProof.interactions)[number]["response"]["body"]
+		| (typeof githubProof.interactions)[number]["response"]["body"];
+	const verify = [leaseId, "--relay", "https://relay.example"];
+	async function check(
+		change: (path: string, body: Evidence) => Response | undefined = () =>
+			undefined,
+		args = verify,
+	) {
+		const app = installationCredentials();
+		const paths: string[] = [];
+		const github = githubRestFetch(({ path, method, redirect }) => {
+			const interaction = githubProof.interactions.find(
+				(x) => x.request.path === path,
+			);
+			if (
+				!interaction ||
+				method !== interaction.request.method ||
+				redirect !== "error"
+			)
+				throw new Error("Unexpected GitHub request");
+			const { body, status } = interaction.response;
+			return change(path, body) ?? Response.json(body, { status });
+		});
+		const { cli, home } = await fixture({
+			account: withInstallation(
+				ownerAccount(() => "cli-test-token"),
+				app,
+			),
+			fetch: routeGithub(github.fetch, async (url, init) => {
+				const request = new Request(url, init);
+				const interaction = relayProof.interactions.find(
+					(x) => request.url === `https://relay.example${x.request.path}`,
+				);
+				if (
+					!interaction ||
+					request.method !== interaction.request.method ||
+					request.redirect !== "error" ||
+					request.headers.get("authorization") !== "Bearer cli-test-token"
+				)
+					throw new Error("Unexpected relay request");
+				paths.push(interaction.request.path);
+				return (
+					change(interaction.request.path, interaction.response.body) ??
+					Response.json(interaction.response.body)
+				);
+			}),
+		});
+		const result = await cli.run(["ci", "verify-runner", ...args, "--json"], {
+			cwd: home,
+		});
+		for (const value of [
+			FAKE_INSTALLATION_TOKEN,
+			"cli-test-token",
+			"private detail",
+		])
+			expect(result.stdout + result.stderr).not.toContain(value);
+		return { result, paths, github, app };
+	}
+	it("binds a Jog pin to both workflow attempts, one JIT runner and its removal", async () => {
+		const { result, paths, github, app } = await check();
+		expect(result.exitCode, result.stdout + result.stderr).toBe(0);
+		expect(JSON.parse(result.stdout).data).toMatchObject({
+			liveWorkflowExecutionProven: true,
+			provider: "jog",
+			jobId: 205,
+			hostRunId: 101,
+			runAttempt: 2,
+			runnerId: 510,
+			runnerRemoved: true,
+			leaseId,
+		});
+		expect(paths).toEqual(relayProof.interactions.map((x) => x.request.path));
+		expect(github.paths()).toEqual(
+			githubProof.interactions.map((x) => x.request.path),
+		);
+		expect(app.asked).toHaveLength(1);
+	});
+	it("verifies a bare hobo manifest only on its granted target", async () => {
+		const { result } = await check((path, body) => {
+			if (path.endsWith(`/leases/${leaseId}`))
+				return Response.json(
+					Object.assign({}, body, {
+						requestedLabel: "hobo",
+						machine: { vcpus: 4 },
+						runnerGrant: {
+							targets: [
+								JSON.stringify([
+									"small",
+									"jog",
+									"runner-account",
+									"gh-actions",
+									"jog-4vcpu",
+									null,
+									null,
+								]),
+							],
+							expiresAt: "2026-12-18T10:10:00Z",
+						},
+					}),
+				);
+			if (path.endsWith("/jobs/205"))
+				return Response.json(Object.assign({}, body, { labels: ["hobo"] }));
+			return undefined;
+		});
+		expect(result.exitCode, result.stdout + result.stderr).toBe(0);
+		expect(JSON.parse(result.stdout).data).toMatchObject({
+			liveWorkflowExecutionProven: true,
+			requestedLabel: "hobo",
+			provider: "jog",
+		});
+	});
+	it("keeps permission checks separate from proof of work", async () => {
+		const { result, paths, github } = await check(undefined, [
+			"--permissions-only",
+			"--relay",
+			"https://relay.example",
+		]);
+		expect(result.exitCode, result.stdout + result.stderr).toBe(0);
+		expect(JSON.parse(result.stdout).data.liveWorkflowExecutionProven).toBe(
+			false,
+		);
+		expect(paths).toEqual([]);
+		expect(github.paths()).toHaveLength(2);
+	});
+	it.each([
+		[`/leases/${leaseId}`, { state: "claimed" }],
+		[`/leases/${leaseId}`, { actualJobId: 999 }],
+		[`/leases/${leaseId}`, { providerAccountId: "other" }],
+		[`/leases/${leaseId}`, { settledAt: "2026-12-18T10:00:20Z" }],
+		[`/leases/${leaseId}`, { machine: { vcpus: 4 } }],
+		["/attempts/2", { run_attempt: 1 }],
+		[
+			"/actions/runners",
+			{ total_count: 1, runners: [{ id: 510, name: "still-live" }] },
+		],
+		["/jobs/205", { runner_id: 99 }],
+		["/jobs/205", { runner_name: "other" }],
+		["/jobs/205", { labels: ["hobo@blacksmith"] }],
+		[
+			"/jobs/205",
+			{
+				steps: [
+					{ name: "Set up job", status: "completed", conclusion: "success" },
+				],
+			},
+		],
+		["/jobs/205", { conclusion: "failure" }],
+		["/runs/101", { head_sha: "a".repeat(40) }],
+		["/runs/101", { display_title: "HoBo lease other" }],
+		["/runs/101", { conclusion: "cancelled" }],
+		["/attempts/1/jobs?per_page=100", { total_count: 2 }],
+	] as const)(
+		"refuses mismatched evidence from %s %j",
+		async (suffix, fields) => {
+			const { result } = await check((path, body) =>
+				path.endsWith(suffix)
+					? Response.json(Object.assign({}, body, fields))
+					: undefined,
+			);
+			expect(result.exitCode).not.toBe(0);
+			expect(JSON.parse(result.stdout).code).toBe("HOBO_CI_RUNNER_UNVERIFIED");
+		},
+	);
+	it.each([200, 401, 403, 429, 503])(
+		"does not interpret runner status %s as removal",
+		async (status) => {
+			const { result } = await check((path) =>
+				path.endsWith("/runners/510")
+					? Response.json({ message: "private detail" }, { status })
+					: undefined,
+			);
+			expect(result.exitCode).not.toBe(0);
+			expect(JSON.parse(result.stdout).code).toBe("HOBO_CI_RUNNER_UNVERIFIED");
+		},
+	);
+	it("requires the owner's App installation and an explicit trusted relay", async () => {
+		const { cli, home, requests } = await fixture({ account: "no-session" });
+		for (const args of [
+			["--permissions-only"],
+			verify,
+			[leaseId, "--relay", "http://example.com"],
+			[...verify, "--permissions-only"],
+		]) {
+			const result = await cli.run(["ci", "verify-runner", ...args, "--json"], {
+				cwd: home,
+			});
+			expect(result.exitCode).not.toBe(0);
+		}
+		expect(requests).toEqual([]);
 	});
 });
