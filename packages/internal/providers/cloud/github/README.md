@@ -222,7 +222,10 @@ and each test ends by asserting that no request went unmatched and none broke
 the contract; the release asset tests replay
 `contracts/provider-github-releases.pact.json` the same way, as "Reading
 release assets" describes. The pact's git object ids are the ones
-`git hash-object` and `git mktree` give for the fixture files. The CUE lane resolves the pinned `cue`
+`git hash-object` and `git mktree` give for the fixture files. The static-site
+Freight fixtures (`siteFreight`, `SITE_V1`, `SITE_V2`, `RELEASE_SITE`,
+`SITE_DEPLOY` and `digestOf`) are the `@hobo/cloud-github/testing` entry, so
+another package's tests import them by name; the test world re-exports them. The CUE lane resolves the pinned `cue`
 v0.18.0 through `cueBinary()` from `@hobo/repo-root` and fails without it.
 The live lane is `apps/cli/test/live-github-pages.test.ts` in `@hobo/cli`: it
 reads with an installation token of HoBo's GitHub App, minted through the

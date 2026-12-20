@@ -22,7 +22,8 @@ runs it in the `runtime` suite of `.github/workflows/pricing-ci.yml`, and
   startup or logs `AddrInUse` is stopped and started again on fresh ports, up
   to three times.
 - `test/alchemy-home.setup.ts`: points `ALCHEMY_HOME` at a temporary profile
-  for the test run.
+  for the test run through `environmentOverlay()` from
+  `@hobo/core/scoped-overlay`.
 - `test/rivet-composed-live.test.ts`: a matrix of `web` and `ui` applications
   with queue, topic, key-value, data and bucket bindings switched on and off.
 - `test/rivet-composed-live.mjs`: the child each case runs. It plans the

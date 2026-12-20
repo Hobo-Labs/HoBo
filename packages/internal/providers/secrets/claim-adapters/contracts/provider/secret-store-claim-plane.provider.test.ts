@@ -14,12 +14,12 @@ import {
 	relayStoreLayout,
 	verifySelfHostedInfisicalClaim,
 } from "../../src/index.js";
-import { RELAY_GITHUB_SUBJECT } from "../../test/support/github-subject.js";
-import { ownedCustody } from "../../test/support/owned-custody.js";
 import {
 	type StubInfisical,
 	startStubInfisical,
-} from "../../test/support/stub-infisical.js";
+} from "../../src/testing/stub-infisical.js";
+import { RELAY_GITHUB_SUBJECT } from "../../test/support/github-subject.js";
+import { ownedCustody } from "../../test/support/owned-custody.js";
 
 const contractsDir = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),

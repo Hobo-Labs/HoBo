@@ -13,6 +13,7 @@ import {
 	ResolverError,
 	type TransportRequest,
 } from "@hobo/core";
+import { describeResolverConformance } from "@hobo/testing-conformance/cloud";
 import {
 	type PactDocument,
 	parsePactDocument,
@@ -23,7 +24,6 @@ import {
 	pactBackedTransport,
 } from "@hobo/testing-core";
 import { afterEach, describe, expect, it } from "vitest";
-import { describeResolverConformance } from "../../../../testing/conformance/test/resolver-conformance.js";
 import {
 	BROWSER_WASM_GUEST_PRODUCT_ID,
 	BROWSER_WASM_HOSTING_COVERAGE,

@@ -146,6 +146,10 @@ Fully offline.
 pnpm --filter @hobo/cloud-webernetes test
 ```
 
+`test/pod-resolver.test.ts` runs the shared resolver conformance suite from
+`@hobo/testing-conformance/cloud`, a workspace development dependency, so turbo
+builds that package before these tests and impact selection sees the edge.
+
 Gates protecting this package: TypeScript (`strict`,
 `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`), two consumer-driven
 contracts — `contracts/provider-webernetes-yard-boundary.pact.json` replayed
