@@ -170,7 +170,10 @@ recording `fetch`, because a pact body is text and cannot carry those bytes.
 
 The suites cover:
 
-- the shared resolver conformance kit;
+- the shared resolver conformance kit, which `test/contract.test.ts` imports from
+  `@hobo/testing-conformance/cloud`, a workspace development dependency, so
+  turbo builds that package before these tests and impact selection sees the
+  edge;
 - CUE vetting with the pinned `cue` v0.18.0 from `cueBinary()` in
   `@hobo/repo-root`, which fails when it is missing;
 - the I14 coverage document and the traffic profile.
