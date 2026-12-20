@@ -31,6 +31,7 @@ export class RoutingMutationAmbiguous extends Domain.Rejection(
 	},
 ) {}
 
+/** @effect-expect-leaking RuntimeContext */
 export class TrafficRoutingBackend extends Domain.ExternalSystem(
 	"TrafficRoutingBackend",
 	{

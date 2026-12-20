@@ -2567,3 +2567,19 @@ or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`
 and `@hobo/ci-gh-actions/webhook-signature` exports `signWebhookBody` and
 `verifyWebhookSignature`, so other packages and the root tests import them by
 name instead of through `../` paths into `src/`.
+
+## Relay OAuth serialization
+
+Use only the [protobufjs/light adapter](src/relay-cache/binary.ts) for OAuth
+state and session binary records. Keep the sealed envelope in Protobuf-ES
+ProtoJSON. Run the comparison from the repository root with
+`node --import ./scripts/lib/ts-loader.mts packages/internal/providers/ci/gh-actions/test/bench-relay.mts`.
+Each median covers eight samples of 10,000 operations in alternating order
+after two warmups. The wrapper measures JSON and byte conversion with synthetic
+records and excludes encryption and cache access.
+
+Replace a codec only when a compatible candidate consistently wins with all
+required conversions included. Check old and new readers, defaults, unknown
+fields and malformed input with `test/relay-binary.test.ts`. Migrate all users
+of that workload, remove the previous implementation and update
+`scripts/checks/relay-codec.mts` in the same change.

@@ -1393,10 +1393,16 @@ const isDomainBoundaries = (check: Check) =>
 	check.args[0] === "run" &&
 	check.args[1] === "lint:domain-boundaries";
 
-test("backend-routing and root tsconfig edits select Effect/Alchemy gates", () => {
+test("Effect diagnostics follow workspace dependencies and root configs", () => {
+	assert.ok(
+		!plan([
+			"packages/internal/economics/backend-routing/src/index.ts",
+		]).checks.some(isEffectTypecheck),
+	);
 	for (const file of [
-		"packages/internal/economics/backend-routing/src/domain/Routing.model.ts",
-		"packages/internal/economics/backend-routing/test/backend-routing-domain.test.ts",
+		"packages/internal/providers/iac/alchemy/src/domain/backend-routing/Routing.model.ts",
+		"packages/internal/providers/identity/better-auth/test/alchemy-config.test.ts",
+		"packages/internal/providers/runtime/effect-cluster/package.json",
 		"tsconfig.base.json",
 		"tsconfig.json",
 	]) {

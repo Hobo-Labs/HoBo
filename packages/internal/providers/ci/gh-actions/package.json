@@ -170,6 +170,7 @@
 		"@hobo/data-eventstore-sqlite": "workspace:*",
 		"@modelcontextprotocol/sdk": "1.30.0",
 		"effect": "4.2.1",
+		"protobufjs": "8.8.1",
 		"yaml": "2.9.0",
 		"zod": "^4.1.13",
 		"@hobo/secrets-locators": "workspace:*",
