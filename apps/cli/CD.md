@@ -708,9 +708,25 @@ too if the Camp may roll back.
 Use the normal deploy promote and reconcile commands with that Camp and
 topology. Check the observation status. A blocked observation can accompany
 a successful reconciliation command. The operator file is read on every
-pass. An enrolled agent also needs the same declared Camp and access to the
-Station's Freight ledger and artifact store. The delivery feed alone does
-not transfer the application files.
+pass. Ordinary application agents need the Station's Freight ledger and
+artifact store. For a remote static installation, register the same Station,
+Junction and Yard on each side. Use the `hobo-application` provider with the
+`hobo.application/v1` product and provider-managed connectivity. The SDK
+delivery's projection digest must equal
+`planIdentity([releaseId, memberKey, reconcilerId, files])`, with each
+`{path, digest, size}` entry in the order declared by the Bindle.
+
+On the member, add `enrollment` alongside `delivery` in its private target
+file. Pin the reviewed `targetId`, `releaseId`, `memberKey`, `reconcilerId`,
+static application `spec`, ordered `files` and exact `yardBinding` from the
+Set. Keep the installation root on this machine. Run the enrolled agent for
+that single managed Camp with the registered Yard and a Station that
+authorizes retained file transfers. Include one entry for each approved
+Freight ID, including the rollback version. All entries for a Camp must
+use the same target, Bindle, enrollment identity and installation directory.
+The agent checks the lease and
+the file grants before activation. Its installed status proves local file
+integrity only. Verify the serving origin separately.
 
 A static site or native executable is installed into a directory named for
 its Freight digest. The host reads `active.json` in the installation root

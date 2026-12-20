@@ -19,6 +19,7 @@ import type { RecoveryCandidate } from "@hobo/cd-core/rollout";
 import {
 	APPLICATION_PORT,
 	APPLICATION_PROVIDER,
+	type ApplicationBundle,
 	type ApplicationSpec,
 	validateApplication,
 } from "./cd-application.js";
@@ -61,6 +62,11 @@ export type MachineAgentHost = Readonly<{
 		freight: string,
 		ctx: CdContext,
 	): Promise<RecoveryCandidate | undefined>;
+	verifyApplication?(
+		app: ApplicationBundle,
+		input: RealizeInput,
+		ctx: CdContext,
+	): Promise<void>;
 	services?: MachineServices;
 	checkpoint?: MachineAuthority["checkpoint"];
 }>;
@@ -154,6 +160,7 @@ export async function reconcileMachine(
 	const current = async () => {
 		signal.throwIfAborted();
 		if (!(await permitted())) return false;
+		if (!write && host.verifyApplication) return !signal.aborted;
 		const deadline = await fileGrantDeadline(transport, selection, ctx, signal);
 		return (
 			deadline !== undefined &&
@@ -220,10 +227,12 @@ export async function reconcileMachine(
 	}
 	const entry = files.get(spec.entry);
 	if (!entry) throw new Error("Missing machine entry.");
+	const app = { spec, files, entry };
+	await host.verifyApplication?.(app, input, ctx);
 	const installed = await installMachine(
 		target,
 		{
-			app: { spec, files, entry },
+			app,
 			owner,
 			freight,
 			fence: input.fence,

@@ -4,6 +4,11 @@ import {
 	type MachineAgentHost,
 	machineAgentRealizer,
 } from "./cd-machine-agent.js";
+import {
+	bindMachineEnrollment,
+	machineEnrollment,
+	runMachineMember,
+} from "./cd-machine-enrollment.js";
 import type { YardDriver, YardEnrollment } from "./cd-production-yard.js";
 import { checkYardCapacity } from "./cd-yard-selection.js";
 
@@ -216,10 +221,14 @@ import {
 
 export { CD_SVID_SIGNING_KEY } from "./cd-svid-issuer.js";
 
-type EnrolledMachine = Readonly<{
-	host: MachineAgentHost;
-	store: ComposedContinuousDelivery["scope"]["artifacts"];
-}>;
+type EnrolledMachine = Readonly<
+	{
+		store: ComposedContinuousDelivery["scope"]["artifacts"];
+	} & (
+		| { host: MachineAgentHost }
+		| { enrollment: NonNullable<Awaited<ReturnType<typeof machineEnrollment>>> }
+	)
+>;
 
 export type CdRuntimeOptions = Readonly<{
 	yardEnrollment?: YardEnrollment;
@@ -1152,10 +1161,35 @@ async function openComposedCdRuntime(
 								});
 					if (!chosen.ok) return chosen;
 					const realizer = chosen.value;
+					let machine: EnrolledMachine | undefined;
+					if (!config.simulate && onApplication) {
+						if (options.machineAgent)
+							machine = { host: options.machineAgent, store: cd.artifacts };
+						else if (applicationFile && !enrollment) {
+							try {
+								const member = await machineEnrollment(
+									applicationFile,
+									config.tenant,
+									typeof flags.reconciler === "string"
+										? flags.reconciler.trim()
+										: "",
+									agentCamps,
+									catalogCamps,
+									declared.routes,
+								);
+								if (member)
+									machine = { enrollment: member, store: cd.artifacts };
+							} catch {
+								return refusal(
+									"catalog-binding-invalid",
+									"Enrolled machine unavailable.",
+									"Check the private assignment, managed Camp and registered Yard.",
+								);
+							}
+						}
+					}
 					return runAgentProcess({
-						...(!config.simulate && onApplication && options.machineAgent
-							? { machine: { host: options.machineAgent, store: cd.artifacts } }
-							: undefined),
+						...(machine ? { machine } : undefined),
 						flags,
 						cwd: options.cwd,
 						realizer,
@@ -2131,7 +2165,13 @@ export function agentReconciler(
 		credential: input.credential,
 		now: input.now,
 	});
-	return defaultCdFactories.createCampReconciler({
+	const machine = input.machine;
+	const member =
+		machine &&
+		("enrollment" in machine
+			? bindMachineEnrollment(machine.enrollment, transport)
+			: { host: machine.host, transport });
+	const reconciler = defaultCdFactories.createCampReconciler({
 		diagnostics: releaseDiagnostics,
 		store: input.store,
 		tenant: input.tenant,
@@ -2140,10 +2180,11 @@ export function agentReconciler(
 		mode: ReconcilerMode.AGENT,
 		campIds: input.campIds,
 		holderId: `agent:${input.reconcilerId}`,
-		transport,
-		realizer: input.machine
-			? machineAgentRealizer(input.machine.host, transport, input.machine.store)
-			: input.realizer,
+		transport: member?.transport ?? transport,
+		realizer:
+			member && machine
+				? machineAgentRealizer(member.host, transport, machine.store)
+				: input.realizer,
 		drift: createDriftPolicy(),
 		telemetry: input.telemetryEndpoint
 			? defaultCdFactories.createTelemetrySink({
@@ -2151,6 +2192,12 @@ export function agentReconciler(
 					endpoint: input.telemetryEndpoint,
 				})
 			: DISABLED_TELEMETRY,
+	});
+	if (!machine || !("enrollment" in machine)) return reconciler;
+	return Object.freeze({
+		...reconciler,
+		run: (signal: AbortSignal) =>
+			runMachineMember(reconciler, machine.enrollment, input.now, signal),
 	});
 }
 
