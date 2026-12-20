@@ -65,6 +65,44 @@ export type MachineAgentHost = Readonly<{
 	checkpoint?: MachineAuthority["checkpoint"];
 }>;
 
+const GRANT_BATCH_SIZE = 8;
+
+async function fileGrantDeadline(
+	transport: ReleaseContentTransport,
+	selection: ReleaseSelection,
+	ctx: CdContext,
+	signal: AbortSignal,
+) {
+	const { campId, setId, releaseId, files } = selection;
+	let expiresAt = Number.POSITIVE_INFINITY;
+	for (let offset = 0; offset < files.length; offset += GRANT_BATCH_SIZE) {
+		signal.throwIfAborted();
+		const proofs = await Promise.all(
+			files
+				.slice(offset, offset + GRANT_BATCH_SIZE)
+				.map(({ path, size, digest }) =>
+					transport.requestRange({
+						tenant: ctx.tenant,
+						campId,
+						setId,
+						releaseId,
+						path,
+						size,
+						digest,
+						offset: 0,
+						length: Math.min(size, 1),
+					}),
+				),
+		);
+		for (const proof of proofs) {
+			if (!proof.ok || !Number.isSafeInteger(proof.value.expiresAt)) return;
+			expiresAt = Math.min(expiresAt, proof.value.expiresAt);
+		}
+		if (expiresAt <= ctx.now()) return;
+	}
+	return expiresAt;
+}
+
 export async function reconcileMachine(
 	host: MachineAgentHost,
 	transport: ReleaseContentTransport,
@@ -81,9 +119,9 @@ export async function reconcileMachine(
 	const target = machineTarget.parse(assignment.target);
 	const spec = validateApplication(assignment.spec);
 	const resource = resolved.plan.resources[0];
-	const first = selection.files[0];
+	const paths = new Set(selection.files.map((file) => file.path));
 	if (
-		!first ||
+		!paths.size ||
 		!resource ||
 		spec.requirement ||
 		spec.migrationId ||
@@ -107,26 +145,22 @@ export async function reconcileMachine(
 		(resource.productId !== undefined &&
 			resource.productId !== APPLICATION_PORT) ||
 		selection.files.length !== spec.files.length ||
-		selection.files.some((f) => !spec.files.includes(f.path))
+		spec.files.some((path) => !paths.has(path))
 	)
 		throw new Error("Unbound machine release.");
+	const permitted = async () =>
+		(await host.holds(assignment, input, ctx)) &&
+		(!target.service || (await host.serviceAllowed(assignment, ctx)));
 	const current = async () => {
 		signal.throwIfAborted();
-		if (
-			!(await host.holds(assignment, input, ctx)) ||
-			(target.service && !(await host.serviceAllowed(assignment, ctx)))
-		)
-			return false;
-		const proof = await transport.requestRange({
-			tenant: ctx.tenant,
-			campId,
-			setId: desired.setId,
-			releaseId: selection.releaseId,
-			...first,
-			offset: 0,
-			length: Math.min(first.size, 1),
-		});
-		return proof.ok && proof.value.expiresAt > ctx.now();
+		if (!(await permitted())) return false;
+		const deadline = await fileGrantDeadline(transport, selection, ctx, signal);
+		return (
+			deadline !== undefined &&
+			(await permitted()) &&
+			!signal.aborted &&
+			deadline > ctx.now()
+		);
 	};
 	if (!(await current()))
 		throw new Error("Machine lease or enrollment expired.");

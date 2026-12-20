@@ -69,6 +69,9 @@ async function fixture() {
 		permitted: true,
 		holds: true,
 		enrolled: true,
+		assetAllowed: true,
+		revokeDuringGrant: false,
+		withAsset: false,
 		approved: true,
 		wrongHost: false,
 		yardOnly: false,
@@ -122,8 +125,14 @@ async function fixture() {
 		},
 	};
 	const transport: ReleaseContentTransport = {
-		async requestRange() {
-			if (!state.enrolled) return { ok: false, reasons: [] };
+		async requestRange(range) {
+			if (range.path === "pack.wasm" && state.revokeDuringGrant)
+				state.holds = false;
+			if (
+				!state.enrolled ||
+				(range.path === "pack.wasm" && !state.assetAllowed)
+			)
+				return { ok: false, reasons: [] };
 			return {
 				ok: true,
 				value: { capability: "a".repeat(64), expiresAt: 6000 },
@@ -204,6 +213,13 @@ async function fixture() {
 			digest: sha256Digest(bytes),
 		};
 		source.set(file.digest, bytes);
+		const files = [file];
+		if (state.withAsset) {
+			const asset = Buffer.from([0, 255, 128]);
+			const hash = sha256Digest(asset);
+			source.set(hash, asset);
+			files.push({ path: "pack.wasm", size: asset.length, digest: hash });
+		}
 		const host: MachineAgentHost = {
 			async review() {
 				return {
@@ -222,7 +238,7 @@ async function fixture() {
 						campId,
 						setId: desired.setId,
 						releaseId: digest(`release-${version}`),
-						files: [file],
+						files,
 					},
 					spec: {
 						schemaVersion: APPLICATION_PORT,
@@ -237,7 +253,7 @@ async function fixture() {
 							: "portable",
 						arch: "universal",
 						entry: file.path,
-						files: [file.path],
+						files: files.map((item) => item.path),
 					},
 				};
 			},
@@ -428,6 +444,31 @@ describe("enrolled machine activation", () => {
 		});
 		expect(f.changes).toEqual([]);
 		expect(f.probes).toEqual([]);
+	});
+	it("stops before staging if a secondary grant outlives the machine lease", async () => {
+		const f = await fixture();
+		f.state.static = true;
+		f.state.withAsset = true;
+		f.state.revokeDuringGrant = true;
+		expect((await f.run(1)).status).toBe(blocked);
+		expect(f.state.reads).toBe(0);
+		expect(f.state.writes).toBe(0);
+		expect(f.changes).toEqual([]);
+	});
+	it("requires a current grant for cached secondary assets before restoring a static release", async () => {
+		const f = await fixture();
+		f.state.static = true;
+		f.state.withAsset = true;
+		expect((await f.run(1)).status).toBe(ready);
+		expect((await f.run(2)).status).toBe(ready);
+		const saved = await readFile(f.path);
+		f.state.assetAllowed = false;
+		expect((await f.run(1, false, 3)).status).toBe(blocked);
+		expect(await readFile(f.path)).toEqual(saved);
+		f.state.assetAllowed = true;
+		expect((await f.run(1, false, 4)).status).toBe(ready);
+		expect((await f.active()).active?.freight).toBe(freight(1));
+		expect([f.state.reads, f.state.writes]).toEqual([3, 3]);
 	});
 	it("retains the static predecessor across an interrupted switch and restores it without restaging", async () => {
 		const f = await fixture();
