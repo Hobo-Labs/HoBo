@@ -112,6 +112,7 @@
     "@hobo/economics-calculator#typecheck": { "dependsOn": ["^build", "build"], "outputs": [] },
     "@hobo/control-plane-integration#test": { "dependsOn": ["^build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/packages/internal/core/control-plane/contracts/**", "$TURBO_ROOT$/packages/internal/core/control-plane/test/fixtures/**", "$TURBO_ROOT$/packages/internal/core/control-plane/data-models/cloud.cue"], "outputs": [] },
     "@hobo/provider-planning#test": { "dependsOn": ["^build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts"], "outputs": [] },
+    "@hobo/iac-alchemy-integration#test": { "dependsOn": ["^build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/packages/internal/providers/iac/alchemy-contracts/data-models/fixtures/hosted_primitive_props/**"], "outputs": [] },
     "@hobo/service-emulators#test": { "dependsOn": ["^build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts"], "outputs": [] },
     "@hobo/provider-conformance#test": { "dependsOn": ["^build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/packages/internal/providers/runtime/connectivity/contracts/pacts/**"], "outputs": [] },
     "@hobo/economics-broker#test": { "dependsOn": ["build", "@hobo/control-plane#build", "@hobo/data-node-sqlite#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
