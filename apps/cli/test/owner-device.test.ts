@@ -25,6 +25,8 @@ import {
 	hasDeviceStore,
 	runOwnerDevice,
 } from "../src/owner-device-session.js";
+import { ownerApp, ownerChecks, ownerTarget } from "./fixtures/owner-app.js";
+import { relaySettings } from "./fixtures/owner-relay-settings.js";
 import { supportsOwnerGuard } from "./support/owner-guard-support.js";
 
 function client(server: ReturnType<typeof createOwnerDevice>) {
@@ -212,6 +214,11 @@ it.skipIf(!supportsOwnerGuard())(
 		vi.stubEnv("XDG_STATE_HOME", cwd);
 		vi.stubEnv("XDG_CONFIG_HOME", cwd);
 		const port = createMemorySecretsPort({ id: "fixture" });
+		for (const [name, value] of Object.entries({
+			...ownerApp,
+			...relaySettings(ownerTarget.origin),
+		}))
+			await port.put(name, value);
 		const mcp = composeHoboMcp({
 			output: new PassThrough(),
 			projectDir: cwd,
@@ -251,6 +258,8 @@ it.skipIf(!supportsOwnerGuard())(
 					revision,
 					vi.fn(),
 					async () => {},
+					undefined,
+					ownerChecks,
 				),
 			).rejects.toThrow();
 			expect(calls).not.toHaveBeenCalled();
@@ -302,6 +311,8 @@ it.skipIf(!supportsOwnerGuard())(
 					revision,
 					vi.fn(),
 					async () => {},
+					undefined,
+					ownerChecks,
 				),
 			).rejects.toThrow("Owner operation failed.");
 			expect(calls).toHaveBeenCalledOnce();
@@ -334,9 +345,11 @@ it.skipIf(!supportsOwnerGuard())(
 				revision,
 				vi.fn(),
 				check,
+				undefined,
+				ownerChecks,
 			);
 			expect(approve).toHaveBeenCalledOnce();
-			expect(check).toHaveBeenCalledTimes(2);
+			expect(check).toHaveBeenCalledTimes(3);
 			expect(calls.mock.calls.map((call) => call[1])).toEqual(
 				["preview", "production"].map((target) => ({
 					cwd,
@@ -368,6 +381,8 @@ it.skipIf(!supportsOwnerGuard())(
 						if (status === "completed") controller.abort();
 					},
 					check,
+					undefined,
+					ownerChecks,
 				),
 			).rejects.toThrow();
 			expect(calls).toHaveBeenCalledOnce();
@@ -465,6 +480,15 @@ async function checkInvitation(chatgptPreview: boolean) {
 		expect(page.body).not.toContain(notice.userCode);
 		expect(page.headers["x-frame-options"]).toBe("DENY");
 		const preview = await get("/");
+		const standalone = new URL(notice.verificationUri).pathname;
+		const transfer = standalone + "?prefill=" + crypto.randomUUID();
+		expect((await get(transfer)).status).toBe(chatgptPreview ? 200 : 403);
+		for (const path of [
+			standalone + "?code=invalid",
+			standalone + "?prefill=invalid",
+			transfer + "&duplicate=1",
+		])
+			expect((await get(path)).status).toBe(403);
 		if (chatgptPreview) {
 			expect(notice.previewUri).toBe(
 				origin +
@@ -718,6 +742,12 @@ it.skipIf(!supportsOwnerGuard())(
 		vi.stubEnv("XDG_STATE_HOME", cwd);
 		vi.stubEnv("XDG_CONFIG_HOME", cwd);
 		const port = createMemorySecretsPort({ id: "fixture" });
+		for (const [name, value] of Object.entries({
+			...ownerApp,
+			...relaySettings(ownerTarget.origin),
+		}))
+			if (name !== "HOBO_CI_GITHUB_APP_CLIENT_SECRET")
+				await port.put(name, value);
 		const secret = "synthetic-stored-test-session";
 		let opens = 0;
 		let revoked = false;
@@ -742,6 +772,7 @@ it.skipIf(!supportsOwnerGuard())(
 							opened: {
 								id: "bitwarden",
 								port,
+								withWriteLock: async (operation) => operation(),
 								reference: (name) => `owner://${name}`,
 							},
 							infisicalFolder: undefined,
@@ -757,6 +788,20 @@ it.skipIf(!supportsOwnerGuard())(
 			const schema = params.requestedSchema;
 			if (!isJsonObject(schema) || !isJsonObject(schema.properties))
 				throw Error("No schema");
+			if (params.ownerApp === true) {
+				if (schema.properties.save)
+					return { action: "accept", content: { save: true } };
+				expect(Object.keys(schema.properties)).toEqual([
+					"HOBO_CI_GITHUB_APP_CLIENT_SECRET",
+				]);
+				return {
+					action: "accept",
+					content: {
+						HOBO_CI_GITHUB_APP_CLIENT_SECRET:
+							ownerApp.HOBO_CI_GITHUB_APP_CLIENT_SECRET,
+					},
+				};
+			}
 			if (schema.properties.approved && schema.properties.rememberStore) {
 				expect(schema.required).toEqual(["approved"]);
 				return {
@@ -793,6 +838,7 @@ it.skipIf(!supportsOwnerGuard())(
 					vi.fn(),
 					async () => {},
 					policy,
+					ownerChecks,
 				);
 				expect(calls).toHaveBeenCalledTimes(2);
 				expect(mcp.sessions.status(cwd, "ci").established).toBe(true);
@@ -818,7 +864,16 @@ it.skipIf(!supportsOwnerGuard())(
 				content: { approved: true, rememberStore: true },
 			});
 			await run("ephemeral");
-			expect(request).toHaveBeenCalledTimes(3);
+			expect(request).toHaveBeenCalledTimes(5);
+			expect(
+				await port.access("HOBO_CI_GITHUB_APP_CLIENT_SECRET"),
+			).toMatchObject({
+				status: "ok",
+				material: ownerApp.HOBO_CI_GITHUB_APP_CLIENT_SECRET,
+			});
+			expect(JSON.stringify(request.mock.calls)).not.toContain(
+				ownerApp.HOBO_CI_GITHUB_APP_CLIENT_SECRET,
+			);
 			expect(request.mock.calls[0]?.[1].requestedSchema).not.toHaveProperty(
 				"properties.rememberStore",
 			);

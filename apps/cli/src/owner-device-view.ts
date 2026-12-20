@@ -97,7 +97,7 @@ function render(prompt,stage,deadline){
  $('heading').textContent='Confirm in HoBo';
  const schema=prompt.params.requestedSchema;
  const review=!!schema.properties.approved;
- $('heading').textContent=prompt.params.retry?'Check your store':review?'Review deployment':schema.properties.store?'Choose your store':schema.properties.BWS_SERVER?'Choose your Bitwarden region':'Confirm in HoBo';
+ $('heading').textContent=prompt.params.ownerApp?'Verify GitHub App':prompt.params.ownerRelay?'Restore relay settings':prompt.params.retry?'Check your store':review?'Review deployment':schema.properties.store?'Choose your store':schema.properties.BWS_SERVER?'Choose your Bitwarden region':'Confirm in HoBo';
  $('scope').hidden=!review;
  note.textContent='Your answers are encrypted for the waiting HoBo process. Never enter a master password or MFA code here.'+(review?' Bitwarden setup may grant machine access and issue a one-day token. Cancelling prevents the next target. A running deployment may finish.':'');
  for(const [name,spec] of Object.entries(schema.properties)){
@@ -222,12 +222,27 @@ form.onsubmit=async event=>{
  }
  fields.replaceChildren();submit.hidden=true;back.hidden=true;cycle()
 };
-if(${prefill}&&location.hash){
- const value=location.hash.slice(1);
+if(${prefill}&&(location.hash||location.search)){
+ const fragment=location.hash,handle=new URLSearchParams(location.search).get('prefill');
  history.replaceState(null,'',location.pathname);
- if(isSecureContext&&!saved()&&Date.now()<expiry&&/^[A-F0-9]{10}$/.test(value)){
-  form.elements.pin.value=value;
-  $('message').textContent='Check the code against your private preview, then select Pair browser.';
+ const input=form.elements.pin;
+ function fill(value){
+  if(isSecureContext&&!saved()&&!waiting&&!stopped&&!key&&input.isConnected&&!input.value&&Date.now()<expiry&&typeof value==='string'&&/^[A-F0-9]{10}$/.test(value)){
+   input.value=value;
+   $('message').textContent='Check the code against your private preview, then select Pair browser.';
+  }
+ }
+ if(fragment)fill(/^#(?:code=)?([A-F0-9]{10})$/.exec(fragment)?.[1]);
+ else if(isSecureContext&&handle&&!saved()&&Date.now()<expiry){
+  try{
+   const channel=new BroadcastChannel('hobo.owner.'+fingerprint+'.'+handle);
+   const close=()=>channel.close();
+   channel.onmessage=event=>{fill(event.data);close()};
+   input.addEventListener('input',close,{once:true});
+   window.addEventListener('pagehide',close,{once:true});
+   setTimeout(close,3000);
+   channel.postMessage('ready')
+  }catch{}
  }
 }
 if(!fingerprint||!isSecureContext)end('Use the complete private link from HoBo.');

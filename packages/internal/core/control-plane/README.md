@@ -405,7 +405,9 @@ parameter named `__proto__` stays data.
 `deployment.Requested` · `match.Decided` · `deployment.Planned` ·
 `deployment.PlanRejected` · `provider.Registered` (per-resource subjects like
 `match.Decided:<resource>` are carried in the fact body, since the core envelope
-type pattern forbids a colon in the type string).
+type pattern forbids a colon in the type string). The package entry exports
+`MatchDecidedSchema`, the generated protobuf descriptor of the `match.Decided`
+body, for consumers that encode or decode it.
 
 ## Gates
 

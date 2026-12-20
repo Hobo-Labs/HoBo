@@ -12,6 +12,8 @@ import {
 	CHOOSE_SECRET_STORE_TOOL,
 	type ClientRequest,
 } from "./mcp-store-choice.js";
+import { recoverOwnerApp } from "./owner-app-recovery.js";
+import { lookupOwnerApp, verifyOwnerApp } from "./owner-app-verify.js";
 import {
 	deliverPaired,
 	preflightRelay,
@@ -29,6 +31,10 @@ import {
 	type DeviceStorePolicy,
 	hasDeviceStore,
 } from "./owner-device-store.js";
+import {
+	ownerRelayTarget,
+	recoverRelaySettings,
+} from "./owner-relay-settings.js";
 import { checkoutHeadOf } from "./vercel-prebuilt.js";
 
 export type { DeviceNotice } from "./owner-device-host.js";
@@ -57,6 +63,11 @@ async function verifyCheckout(cwd: string, revision: string) {
 
 type Family = "ci";
 type Invocation = { cwd: string; family: Family };
+const relayChecks = {
+	target: ownerRelayTarget,
+	lookup: lookupOwnerApp,
+	verify: verifyOwnerApp,
+};
 export async function runPairedOperations(
 	server: ReturnType<typeof composeHoboMcp>,
 	scope: Invocation,
@@ -66,6 +77,7 @@ export async function runPairedOperations(
 	report: (status: Status, code?: string) => void,
 	check: () => Promise<void>,
 	storePolicy?: DeviceStorePolicy,
+	checks = relayChecks,
 ) {
 	if (!/^[0-9a-f]{40}$/.test(revision))
 		throw new OwnerDeviceFailure("HOBO_OWNER_REVISION_INVALID");
@@ -97,6 +109,8 @@ export async function runPairedOperations(
 	const approved = {
 		type: "boolean",
 		title: "Deploy preview and then production if preview qualifies",
+		description:
+			"If Bitwarden is missing GitHub App or relay credentials, HoBo will ask privately and request approval before saving them.",
 	};
 	const rememberStore = {
 		type: "boolean",
@@ -212,6 +226,51 @@ export async function runPairedOperations(
 	}
 	checkOwnerSignal(signal);
 	report("connected");
+	if (server.sessions.status(scope.cwd, scope.family).store === "Bitwarden") {
+		const setup = server.sessions.relaySetup?.(scope.cwd);
+		if (!setup) throw new OwnerDeviceFailure("HOBO_OWNER_PREFLIGHT_FAILED");
+		for (;;) {
+			checkOwnerSignal(signal);
+			try {
+				await check();
+				const target = await checks.target(scope.cwd);
+				const verified = await recoverOwnerApp(
+					setup,
+					request,
+					signal,
+					target,
+					checks,
+				);
+				await recoverRelaySettings(
+					setup,
+					request,
+					signal,
+					target.origin,
+					verified.installationId,
+				);
+				for (const [name, value] of verified.entries)
+					if ((await setup.read(name)) !== value)
+						throw new OwnerDeviceFailure("HOBO_OWNER_PREFLIGHT_FAILED");
+				break;
+			} catch (error) {
+				checkOwnerSignal(signal);
+				if (
+					error instanceof OwnerDeviceFailure &&
+					error.code === "HOBO_OWNER_CANCELLED"
+				)
+					throw error;
+				report("paused", "HOBO_OWNER_PREFLIGHT_FAILED");
+				const retry = await request("elicitation/create", {
+					mode: "form",
+					message:
+						"Check the approved checkout, saved GitHub App credentials and relay settings in Bitwarden. Continue to read the store again. No deployment has started.",
+					requestedSchema: { type: "object", properties: {} },
+				});
+				if (!isJsonObject(retry) || retry.action !== "accept")
+					throw new OwnerDeviceFailure("HOBO_OWNER_CANCELLED");
+			}
+		}
+	}
 	return deliverPaired(
 		request,
 		signal,
@@ -243,13 +302,40 @@ export async function runPairedOperations(
 	);
 }
 
-export async function runOwnerDevice(
-	options: Omit<DeviceOptions, "scope"> & {
-		cwd: string;
-		revision: string;
-		storePolicy?: DeviceStorePolicy;
-		report?: (status: Status, code?: string) => void;
-	},
+type OwnerDeviceOptions = Omit<DeviceOptions, "scope"> & {
+	cwd: string;
+	revision: string;
+	storePolicy?: DeviceStorePolicy;
+	report?: (status: Status, code?: string) => void;
+};
+
+export function runOwnerDevice(options: OwnerDeviceOptions) {
+	return runDevice(options);
+}
+
+export type HostedPairing = Omit<OwnerDeviceOptions, "cwd" | "storePolicy">;
+
+export async function runHostedOwnerDevice(
+	host: ReturnType<typeof composeHoboMcp>,
+	projectDir: string,
+	options: HostedPairing,
+) {
+	const status = host.sessions.status(projectDir, "ci");
+	if (
+		!host.bitwardenRelay ||
+		!status.established ||
+		status.store !== "Bitwarden"
+	)
+		throw new OwnerDeviceFailure("HOBO_OWNER_REUSE_UNAVAILABLE");
+	return runDevice(
+		{ ...options, cwd: projectDir, storePolicy: "reuse-only" },
+		host,
+	);
+}
+
+async function runDevice(
+	options: OwnerDeviceOptions,
+	host?: ReturnType<typeof composeHoboMcp>,
 ) {
 	const signal = options.signal ?? new AbortController().signal;
 	checkOwnerSignal(signal);
@@ -266,7 +352,7 @@ export async function runOwnerDevice(
 		!["ephemeral", "remember", "reuse-only"].includes(options.storePolicy)
 	)
 		throw new OwnerDeviceFailure("HOBO_OWNER_POLICY_INVALID");
-	if (options.storePolicy !== "ephemeral") {
+	if (!host && options.storePolicy !== "ephemeral") {
 		let available = false;
 		try {
 			available = await readOwnerSession(() => hasDeviceStore(cwd), signal);
@@ -286,7 +372,13 @@ export async function runOwnerDevice(
 	}
 	if (!/^[0-9a-f]{40}$/.test(revision))
 		throw new OwnerDeviceFailure("HOBO_OWNER_REVISION_INVALID");
-	const check = () => verifyCheckout(cwd, revision);
+	if (host && cwd !== options.cwd)
+		throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
+	const check = async () => {
+		if (host && realpathSync(cwd) !== cwd)
+			throw new OwnerDeviceFailure("HOBO_OWNER_CHECKOUT_CHANGED");
+		await verifyCheckout(cwd, revision);
+	};
 	try {
 		await check();
 		checkOwnerSignal(signal);
@@ -313,12 +405,14 @@ export async function runOwnerDevice(
 					done();
 				},
 			});
-			const mcp = composeHoboMcp({
-				output,
-				projectDir: cwd,
-				remote: true,
-				ephemeralOwner: true,
-			});
+			const mcp =
+				host ??
+				composeHoboMcp({
+					output,
+					projectDir: cwd,
+					remote: true,
+					ephemeralOwner: true,
+				});
 			try {
 				const outcomes = await runPairedOperations(
 					mcp,
@@ -342,7 +436,7 @@ export async function runOwnerDevice(
 				});
 				return outcomes;
 			} finally {
-				await mcp.close();
+				if (!host) await mcp.close();
 				output.destroy();
 			}
 		},
