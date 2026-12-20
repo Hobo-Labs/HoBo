@@ -213,6 +213,9 @@ Routing and calculator proofs share the syntax matcher in calculator/model/bind.
 The routing proofs import every calculator model helper through its
 `@hobo/economics-calculator/model/<name>` export, never by relative path, so
 the declared dependency carries the edge for turbo and impact selection.
+`verifyNetworkParser` links `@hobo/core/cue` to the verified CUE runtime and
+treats `@hobo/core/order` as trusted host code, matching the compiler proof
+that binds `compareInstants` as a primitive comparison.
 
 ### Simulation and projection
 
