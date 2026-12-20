@@ -85,13 +85,25 @@ export async function runPairedOperations(
 	};
 	server.session.request = request;
 	checkOwnerSignal(signal);
-	if (storePolicy === undefined) {
+	const automatic = storePolicy === undefined;
+	if (automatic) {
 		storePolicy =
 			server.sessions.status(scope.cwd, scope.family).established ||
 			(await readOwnerSession(() => hasDeviceStore(scope.cwd), signal))
 				? "reuse-only"
 				: "ephemeral";
 	}
+	const offerRetention = automatic && storePolicy === "ephemeral";
+	const approved = {
+		type: "boolean",
+		title: "Deploy preview and then production if preview qualifies",
+	};
+	const rememberStore = {
+		type: "boolean",
+		title: "Remember this project’s store sign-in on this host",
+		description:
+			"Use only on a private, trusted host. Access lasts until you forget it or the provider expires or revokes it.",
+	};
 	const consent = await request("elicitation/create", {
 		mode: "form",
 		message:
@@ -102,12 +114,7 @@ export async function runPairedOperations(
 					: "Review the relay targets and revision above.",
 		requestedSchema: {
 			type: "object",
-			properties: {
-				approved: {
-					type: "boolean",
-					title: "Deploy preview and then production if preview qualifies",
-				},
-			},
+			properties: offerRetention ? { approved, rememberStore } : { approved },
 			required: ["approved"],
 		},
 	});
@@ -119,6 +126,8 @@ export async function runPairedOperations(
 		consent.content.approved !== true
 	)
 		throw new OwnerDeviceFailure("HOBO_OWNER_CONSENT_DECLINED");
+	if (offerRetention && consent.content.rememberStore === true)
+		storePolicy = "remember";
 	if (
 		storePolicy !== "ephemeral" &&
 		!server.sessions.status(scope.cwd, scope.family).established

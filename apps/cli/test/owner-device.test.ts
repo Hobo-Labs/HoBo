@@ -658,6 +658,13 @@ it.skipIf(!supportsOwnerGuard())(
 			const schema = params.requestedSchema;
 			if (!isJsonObject(schema) || !isJsonObject(schema.properties))
 				throw Error("No schema");
+			if (schema.properties.approved && schema.properties.rememberStore) {
+				expect(schema.required).toEqual(["approved"]);
+				return {
+					action: "accept",
+					content: { approved: true, rememberStore: true },
+				};
+			}
 			if (schema.properties.approved)
 				return { action: "accept", content: { approved: true } };
 			if (schema.properties.store)
@@ -737,6 +744,15 @@ it.skipIf(!supportsOwnerGuard())(
 				}),
 			).rejects.toThrow("No reusable sign-in");
 			expect(announce).not.toHaveBeenCalled();
+			revoked = false;
+			opens = 0;
+			request.mockClear();
+			await run();
+			expect(hasDeviceStore(cwd)).toBe(true);
+			expect(request).toHaveBeenCalledTimes(3);
+			request.mockClear();
+			await run();
+			expect(request).toHaveBeenCalledOnce();
 		} finally {
 			vi.unstubAllEnvs();
 			await rm(cwd, { recursive: true, force: true });
