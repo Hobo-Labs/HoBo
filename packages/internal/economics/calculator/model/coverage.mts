@@ -25,7 +25,7 @@ const evidence = {
 		unique: "Aggregate",
 		count: "Aggregate",
 		percentile: "Metering",
-		latest: "Window",
+		latest: "LatestBatch",
 	},
 	"Measurement.rounding": rounding,
 	"Valuation.rounding": rounding,

@@ -206,6 +206,12 @@ import "list"
 	gate?:              #Gateway
 	observation?:       #Observation
 }
+#EnrolledMachineYard: {
+	reconcilerId:  =~"^[A-Za-z0-9][A-Za-z0-9_./@:+-]{0,255}$"
+	keyThumbprint: =~"^[a-zA-Z0-9_-]{43}$"
+	origin:        =~"^https://[a-z0-9][a-z0-9.-]{0,251}[a-z0-9]$"
+}
+
 #YardProfile: {
 	v!:     1
 	tenant: #Id

@@ -152,6 +152,118 @@ describe("createGithubConnectFlow", () => {
 		expect(github.calls).toEqual(PACT_CALLS);
 	});
 
+	async function finishConversion(
+		store: OpenedSecretStore,
+		beforeCallback?: () => Promise<void>,
+	) {
+		const github = fakeGithub();
+		const flow = createGithubConnectFlow({
+			relayUrl: RELAY,
+			owner: { kind: "User", login: "octo", id: OWNER_ID },
+			callbackUrl: () => "http://127.0.0.1:1/s/t/callback",
+			openStore: opened(store),
+			fetch: github.fetch,
+			randomState: () => "state-1",
+		});
+		const chosen = await flow.onAction(
+			"connect.chooseStore",
+			{ store: store.id },
+			flow.initial,
+		);
+		const started = await flow.onAction("connect.start", {}, chosen.step);
+		await beforeCallback?.();
+		const done = await flow.onCallback?.(
+			new URLSearchParams({ code: "one-time-code", state: "state-1" }),
+			started.step,
+		);
+		expect(github.calls).toEqual(PACT_CALLS);
+		return { step: done?.step, outcome: flow.outcome() };
+	}
+
+	it("reconciles a lost acknowledgement without repeating a write or spending another code", async () => {
+		const store = memoryStore();
+		const writes: string[] = [];
+		let lostRead = false;
+		const { accessVersion, listVersions, id, kind } = store.port;
+		const result = await finishConversion({
+			...store,
+			port: {
+				async access(name) {
+					if (!lostRead && writes.includes(name)) {
+						lostRead = true;
+						throw Error("read interrupted");
+					}
+					return store.port.access(name);
+				},
+				accessVersion,
+				listVersions,
+				id,
+				kind,
+				async put(key, value) {
+					writes.push(key);
+					const saved = await store.port.put(key, value);
+					if (key === "HOBO_CI_WEBHOOK_SECRET") throw Error("lost reply");
+					return saved;
+				},
+			},
+		});
+		expect(result.outcome).toBe("created");
+		expect(writes).toEqual(GITHUB_APP_CREDENTIAL_KEYS);
+		expect(lostRead).toBe(true);
+	});
+
+	it("resumes an interrupted atomic create from the first missing credential", async () => {
+		const store = memoryStore();
+		let attempts = 0;
+		const result = await finishConversion({
+			...store,
+			port: {
+				...store.port,
+				async createOnly(key, value) {
+					if (key === "HOBO_CI_GITHUB_APP_CLIENT_ID" && ++attempts === 1)
+						throw Error("unavailable");
+					if (!store.port.createOnly) throw Error();
+					return store.port.createOnly(key, value);
+				},
+			},
+		});
+		expect(result.outcome).toBe("created");
+		expect(attempts).toBe(2);
+		expect(store.names()).toEqual(GITHUB_APP_CREDENTIAL_KEYS);
+	});
+
+	it("refuses a different App deposited during consent before writing any credentials", async () => {
+		const store = memoryStore();
+		const result = await finishConversion(store, async () => {
+			await store.port.put("HOBO_CI_GITHUB_APP_ID", "888");
+		});
+		expect(result.step?.kind).toBe("failed");
+		expect(result.outcome).toBeUndefined();
+		expect(store.names()).toEqual(["HOBO_CI_GITHUB_APP_ID"]);
+	});
+
+	it("refuses a silently changed credential after the final write without disclosing it", async () => {
+		const store = memoryStore();
+		const result = await finishConversion({
+			...store,
+			port: {
+				...store.port,
+				async access(key) {
+					const saved = await store.port.access(key);
+					if (
+						key === "HOBO_CI_WEBHOOK_SECRET" &&
+						store.names().includes("HOBO_CI_GITHUB_APP_ID")
+					)
+						return { ...saved, material: "different-secret" };
+					return saved;
+				},
+			},
+		});
+		expect(result.step?.kind).toBe("failed");
+		expect(result.outcome).toBeUndefined();
+		expect(JSON.stringify(result)).not.toContain("different-secret");
+	});
+
 	it("reuses a stored App only after checking its live identity and webhook", async () => {
 		const store = memoryStore();
 		await seedConnection(store);
