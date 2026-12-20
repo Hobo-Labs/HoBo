@@ -65,7 +65,7 @@ export async function runPairedOperations(
 	revision: string,
 	report: (status: Status, code?: string) => void,
 	check: () => Promise<void>,
-	storePolicy: DeviceStorePolicy = "ephemeral",
+	storePolicy?: DeviceStorePolicy,
 ) {
 	if (!/^[0-9a-f]{40}$/.test(revision))
 		throw new OwnerDeviceFailure("HOBO_OWNER_REVISION_INVALID");
@@ -85,6 +85,13 @@ export async function runPairedOperations(
 	};
 	server.session.request = request;
 	checkOwnerSignal(signal);
+	if (storePolicy === undefined) {
+		storePolicy =
+			server.sessions.status(scope.cwd, scope.family).established ||
+			(await readOwnerSession(() => hasDeviceStore(scope.cwd), signal))
+				? "reuse-only"
+				: "ephemeral";
+	}
 	const consent = await request("elicitation/create", {
 		mode: "form",
 		message:
@@ -250,10 +257,7 @@ export async function runOwnerDevice(
 		!["ephemeral", "remember", "reuse-only"].includes(options.storePolicy)
 	)
 		throw new OwnerDeviceFailure("HOBO_OWNER_POLICY_INVALID");
-	if (
-		options.storePolicy === "remember" ||
-		options.storePolicy === "reuse-only"
-	) {
+	if (options.storePolicy !== "ephemeral") {
 		let available = false;
 		try {
 			available = await readOwnerSession(() => hasDeviceStore(cwd), signal);
