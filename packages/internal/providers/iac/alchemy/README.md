@@ -352,6 +352,15 @@ that the declarations match; it does not mean the subjects are priced or that a
 budget was evaluated. Provider plan inspection uses this check for every native
 binding and adds verified separate subjects to the financial plan. Hosts must not
 treat coverage as financial admission.
+Run `node model/binding-inventory.mts` after building to check the compiled
+inventory guards. Each observed owner and binding pair consumes one matching
+declaration. A declaration left over at the end rejects the inventory. The
+proof tracks an arbitrary key across the remaining map and the matched list,
+checks the separate subject limit and requires synchronous approval before
+returning coverage. Fingerprints must be strings before pattern matching.
+The proof relies on standard JavaScript collection and string semantics and
+on the host for the truth of its attestations.
+
 The `BindingFinancialCoverage` model uses two binding identities and abstracts
 host verification and quote availability; it does not prove the TypeScript or
 the host's pricing claims. `BindingFinancialRecheck` separately models bounded
