@@ -14,8 +14,8 @@ import { isAbsolute, join } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-export const JACTIONLINT_VERSION = "2.7.2";
-export const JACTIONLINT_ARGS: readonly string[] = [
+export const ARBITRE_VERSION = "3.0.0";
+export const ARBITRE_ARGS: readonly string[] = [
 	"--oneline",
 	"--no-online",
 	"--shellcheck=",
@@ -23,60 +23,58 @@ export const JACTIONLINT_ARGS: readonly string[] = [
 ];
 const DOWNLOAD_TIMEOUT_MS = 120_000;
 
-export type JactionlintArchive = Readonly<{ name: string; sha256: string }>;
-export type JactionlintArchives = Readonly<Record<string, JactionlintArchive>>;
+export type ArbitreArchive = Readonly<{ name: string; sha256: string }>;
+export type ArbitreArchives = Readonly<Record<string, ArbitreArchive>>;
 
-export const JACTIONLINT_ARCHIVES = {
+export const ARBITRE_ARCHIVES = {
 	"linux-x64": {
-		name: `jactionlint_${JACTIONLINT_VERSION}_linux_amd64.tar.gz`,
-		sha256: "6b5a37621126f35ff232f1f05fe1967e737e54365f1e76dd57a6016df1dd55fa",
+		name: `arbitre_${ARBITRE_VERSION}_linux_amd64.tar.gz`,
+		sha256: "044b6c032ca208eb68f1a0d2f811ccf212d9cc1b7579ea1b850db130bf358a6d",
 	},
 	"linux-arm64": {
-		name: `jactionlint_${JACTIONLINT_VERSION}_linux_arm64.tar.gz`,
-		sha256: "f12a21e1cee09c399eb74be4f949c046efe8a4662af872e2ef95e432611eaf0f",
+		name: `arbitre_${ARBITRE_VERSION}_linux_arm64.tar.gz`,
+		sha256: "3102ab2308012ea3c82e2ed8b7c6209be533cae444a3f49b730e9649ba96bcac",
 	},
 	"darwin-x64": {
-		name: `jactionlint_${JACTIONLINT_VERSION}_darwin_amd64.tar.gz`,
-		sha256: "2e9052986882cdb738c82835ad55ae1f960099efc8c455d8bb659e6a53565742",
+		name: `arbitre_${ARBITRE_VERSION}_darwin_amd64.tar.gz`,
+		sha256: "da470b4cea091cf1d85599a2fbb8449c1072d8fa296f5fead57a79618b248bf2",
 	},
 	"darwin-arm64": {
-		name: `jactionlint_${JACTIONLINT_VERSION}_darwin_arm64.tar.gz`,
-		sha256: "f7bc3de68558806d455a986b453a5c8a00181320199aff81e1888b2baddb6f08",
+		name: `arbitre_${ARBITRE_VERSION}_darwin_arm64.tar.gz`,
+		sha256: "85994f7c5d89817c2c06e95d809def4ef98ca921c59270331ff27552e21608f6",
 	},
-} as const satisfies JactionlintArchives;
+} as const satisfies ArbitreArchives;
 
 export type FetchBytes = (url: string) => Promise<Uint8Array>;
 
-export type EnsureJactionlint = Readonly<{
+export type EnsureArbitre = Readonly<{
 	target: string;
 	cacheRoot: string;
 	fetchBytes: FetchBytes;
-	archives?: JactionlintArchives;
+	archives?: ArbitreArchives;
 	releaseUrl?: string;
 }>;
 
-export function jactionlintCacheRoot(
-	env: NodeJS.ProcessEnv = process.env,
-): string {
+export function arbitreCacheRoot(env: NodeJS.ProcessEnv = process.env): string {
 	const xdg = env.XDG_CACHE_HOME;
 	const base =
 		xdg !== undefined && isAbsolute(xdg)
 			? xdg
 			: join(env.HOME ?? homedir(), ".cache");
-	return join(base, "hobo-jactionlint");
+	return join(base, "hobo-arbitre");
 }
 
-export function jactionlintArchiveFor(
+export function arbitreArchiveFor(
 	target: string,
-	archives: JactionlintArchives = JACTIONLINT_ARCHIVES,
-): JactionlintArchive {
+	archives: ArbitreArchives = ARBITRE_ARCHIVES,
+): ArbitreArchive {
 	const archive = Object.hasOwn(archives, target)
 		? archives[target]
 		: undefined;
 	if (archive === undefined) {
 		const supported = Object.keys(archives).sort().join(", ");
 		throw new Error(
-			`jactionlint ${JACTIONLINT_VERSION} is not pinned for ${target}; supported: ${supported}`,
+			`arbitre ${ARBITRE_VERSION} is not pinned for ${target}; supported: ${supported}`,
 		);
 	}
 	return archive;
@@ -86,16 +84,16 @@ export function sha256Of(bytes: Uint8Array): string {
 	return createHash("sha256").update(bytes).digest("hex");
 }
 
-export async function ensureJactionlint({
+export async function ensureArbitre({
 	target,
 	cacheRoot,
 	fetchBytes,
-	archives = JACTIONLINT_ARCHIVES,
-	releaseUrl = `https://github.com/jdx/jactionlint/releases/download/v${JACTIONLINT_VERSION}`,
-}: EnsureJactionlint): Promise<string> {
-	const archive = jactionlintArchiveFor(target, archives);
+	archives = ARBITRE_ARCHIVES,
+	releaseUrl = `https://github.com/jdx/arbitre/releases/download/v${ARBITRE_VERSION}`,
+}: EnsureArbitre): Promise<string> {
+	const archive = arbitreArchiveFor(target, archives);
 	const home = join(cacheRoot, archive.sha256);
-	const binary = join(home, "jactionlint");
+	const binary = join(home, "arbitre");
 	if (existsSync(binary)) return binary;
 
 	const bytes = await fetchBytes(`${releaseUrl}/${archive.name}`);
@@ -113,15 +111,15 @@ export async function ensureJactionlint({
 		writeFileSync(tarball, bytes);
 		const unpacked = spawnSync(
 			"tar",
-			["-xzf", tarball, "-C", staging, "jactionlint"],
+			["-xzf", tarball, "-C", staging, "arbitre"],
 			{ encoding: "utf8" },
 		);
 		if (unpacked.status !== 0) {
 			throw new Error(
-				`could not unpack jactionlint from ${archive.name}: ${unpacked.stderr.trim()}`,
+				`could not unpack arbitre from ${archive.name}: ${unpacked.stderr.trim()}`,
 			);
 		}
-		chmodSync(join(staging, "jactionlint"), 0o755);
+		chmodSync(join(staging, "arbitre"), 0o755);
 		rmSync(tarball);
 		if (!existsSync(binary)) renameSync(staging, home);
 	} finally {
@@ -141,25 +139,21 @@ async function downloadBytes(url: string): Promise<Uint8Array> {
 }
 
 async function main(): Promise<void> {
-	const binary = await ensureJactionlint({
+	const binary = await ensureArbitre({
 		target: `${process.platform}-${process.arch}`,
-		cacheRoot: jactionlintCacheRoot(),
+		cacheRoot: arbitreCacheRoot(),
 		fetchBytes: downloadBytes,
 	});
-	const run = spawnSync(
-		binary,
-		[...JACTIONLINT_ARGS, ...process.argv.slice(2)],
-		{
-			stdio: "inherit",
-		},
-	);
+	const run = spawnSync(binary, [...ARBITRE_ARGS, ...process.argv.slice(2)], {
+		stdio: "inherit",
+	});
 	if (run.error !== undefined) throw run.error;
 	process.exit(run.status ?? 1);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 	main().catch((error: Error) => {
-		console.error(`jactionlint: ${error.message}`);
+		console.error(`arbitre: ${error.message}`);
 		process.exit(1);
 	});
 }
