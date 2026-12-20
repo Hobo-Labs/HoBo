@@ -2014,3 +2014,10 @@ Transient pairing pages and delegated CD processes cannot host it. See
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Shared test fixtures
+
+Tests take the synthetic 1Password service-account token from
+`@hobo/ci/testing/onepassword-service-account` and the stub Infisical server
+from `@hobo/secrets-claim-adapters/testing/stub-infisical`, both declared
+dependencies, never through a relative path into another package.
