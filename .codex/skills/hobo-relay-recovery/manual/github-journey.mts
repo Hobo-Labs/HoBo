@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import type { GithubDiscovery } from "../scripts/github-discovery.mts";
 import { githubRepo } from "../scripts/github-journey.mts";
 import { production } from "../scripts/observe.mts";
 import { appKeys } from "../scripts/managed.mts";
@@ -384,4 +385,67 @@ test("past App activity prevents a duplicate even if the saved store is empty", 
 		assert(!(await flow.confirm()));
 	}
 	assert.equal(state.conversions, 0);
+});
+
+test("existing App evidence survives restart without granting permission, even with partial records", async () => {
+	await using work = await mkdtempDisposable(
+		join(tmpdir(), "github-observed-"),
+	);
+	const app = { slug: "hobo-ci", id: "45", clientId: "Iv1.45" };
+	let observed: GithubDiscovery = {
+		state: "installed",
+		code: "GITHUB_INSTALLED",
+		app,
+		installationId: "99",
+	};
+	const { open, port, state } = fixture(
+		join(work.path, "receipt"),
+		async () => observed,
+	);
+	for (const available of [false, true]) {
+		state.available = available;
+		for (const step of [
+			"check",
+			"review",
+			"create",
+			"install",
+			"authorize",
+		] as const) {
+			const current = open(true);
+			assert.equal(await current.inspect(step), undefined);
+			assert.equal(current.get().observed, app.slug);
+			assert.equal(current.get().action, "check");
+			assert.equal(await current.confirm(), false);
+			for (const key of appKeys)
+				assert.equal(current.verifiedField(key), undefined);
+		}
+	}
+	for (const [issue, phase] of [
+		["suspended", "suspended"],
+		["needs-access", "limited"],
+	] as const) {
+		observed = {
+			...observed,
+			state: issue,
+			code: issue === "suspended" ? "GITHUB_SUSPENDED" : "GITHUB_NEEDS_ACCESS",
+		};
+		const current = open();
+		await current.inspect("review");
+		assert.equal(current.get().phase, phase);
+		assert.equal(current.get().action, "check");
+		assert.equal(await current.inspect("create"), undefined);
+		assert.equal(await current.confirm(), false);
+	}
+	observed = { ...observed, state: "installed", code: "GITHUB_INSTALLED" };
+	await port.put("HOBO_CI_GITHUB_APP_ID", app.id);
+	const resumed = open(true);
+	assert.equal(await resumed.confirm(), false);
+	assert.equal(resumed.get().observed, app.slug);
+	await port.put("HOBO_CI_GITHUB_APP_CLIENT_ID", "Iv1.unrelated");
+	assert.equal(await resumed.confirm(), false);
+	assert.equal(resumed.get().phase, "partial");
+	assert.equal(resumed.get().observed, undefined);
+	assert.equal(state.conversions, 0);
+	assert.equal(state.probes, 0);
+	assert.equal(port.names().length, 2);
 });
