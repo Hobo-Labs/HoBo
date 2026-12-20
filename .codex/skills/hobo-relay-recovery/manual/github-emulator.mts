@@ -12,6 +12,8 @@ import { createGithubAppTransport } from "../../../../packages/internal/provider
 import { parseRelaySessionKey } from "../../../../packages/internal/providers/ci/gh-actions/dist/relay-cache/index.js";
 import { createStatelessAppOnboarding } from "../../../../packages/internal/providers/ci/gh-actions/dist/stateless-app-onboarding.js";
 import { discoverGithub } from "../scripts/github-discovery.mts";
+import { inventory } from "../scripts/github-inventory.mts";
+import { production } from "../scripts/observe.mts";
 
 const origin = "https://relay.example.test";
 const login = "custom-maintainer";
@@ -25,13 +27,14 @@ const secret = () => randomBytes(32).toString("base64url");
 const digest = (value: string) =>
 	createHash("sha256").update(value).digest("hex");
 
-async function github(t: TestContext) {
+async function github(t: TestContext, slug = "custom-relay", viewer?: string) {
 	const clientSecret = secret();
 	const service = await createEmulator({
 		service: "github",
 		port: 0,
 		hostname: "127.0.0.1",
 		seed: {
+			tokens: viewer ? { [viewer]: { login, scopes: ["repo"] } } : undefined,
 			github: {
 				users: [{ login }, { login: "visitor" }],
 				repos: [repository, excluded].map((full) => ({
@@ -50,7 +53,7 @@ async function github(t: TestContext) {
 				apps: [
 					{
 						app_id: appId,
-						slug: "custom-relay",
+						slug,
 						name: "Relay",
 						permissions: {
 							metadata: "read",
@@ -445,4 +448,68 @@ test("only the installed repository's App token can resolve the external writer 
 		calls.filter((x) => x.startsWith("POST")),
 		["POST /app/installations/" + installation + "/access_tokens"],
 	);
+});
+
+test("default discovery respects the emulator’s private repository selection without a grant", async (t) => {
+	const viewer = secret();
+	const {
+		transport,
+		calls,
+		send: emulator,
+	} = await github(t, "hobo-ci", viewer);
+	const repositoryData = (path: string) =>
+		emulator("https://api.github.com" + path, {
+			headers: { authorization: "Bearer " + viewer },
+		});
+	const read = async (path: string) => {
+		const response = await transport.appRequest(path);
+		assert.equal(response.status, 200);
+		return response.json();
+	};
+	const app = await read("/app");
+	const entry = await read("/app/installations/" + installation);
+	const repositories: unknown[] = [];
+	for (const name of [repository, excluded]) {
+		const response = await transport.appRequest(
+			"/repos/" + name + "/installation",
+		);
+		if (response.status === 404) continue;
+		assert.equal((await response.json()).id, entry.id);
+		repositories.push(await (await repositoryData("/repos/" + name)).json());
+	}
+	assert.equal(repositories.length, 1);
+	const send: typeof fetch = async (input, init) => {
+		const request = new Request(input, init);
+		assert.equal(request.method, "GET");
+		assert(!request.headers.has("authorization"));
+		const path = new URL(request.url).pathname;
+		if (path === "/apps/hobo-ci")
+			return Response.json({
+				...app,
+				owner: entry.account,
+				external_url: production,
+				client_id: clientId,
+			});
+		if (path === "/user/installations")
+			return Response.json({
+				total_count: 1,
+				installations: [{ ...entry, target_id: entry.account.id }],
+			});
+		if (path === "/user/installations/" + installation + "/repositories")
+			return Response.json({ total_count: repositories.length, repositories });
+		return repositoryData(path);
+	};
+	for (const [repo, state] of [
+		[repository, "installed"],
+		[excluded, "needs-access"],
+	] as const) {
+		const result = await inventory(
+			{ repo },
+			new AbortController().signal,
+			send,
+		);
+		assert.equal(result.state, state, result.code);
+		assert.equal(result.installationId, String(installation));
+	}
+	assert(calls.every((call) => call.startsWith("GET ")));
 });

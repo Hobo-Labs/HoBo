@@ -5,6 +5,8 @@ import { admissionProof } from "./eligibility.mts";
 import { semantics } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
 
+const compiledCompileSource = read("../dist/compile.js");
+
 let verified:
 	| (() => {
 			declarations: string;
@@ -180,7 +182,7 @@ const latency = $latency;
     };
 }
 `),
-		parse(read("../dist/compile.js")),
+		parse(compiledCompileSource),
 		holes,
 	);
 	const registers = new Map(

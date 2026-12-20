@@ -1,8 +1,8 @@
 {
   "mode": "observe",
   "engines": [
-    { "id": "primary", "kind": "gateway", "model": "anthropic/claude-sonnet-5.5", "credential": "env:AI_GATEWAY_API_KEY" },
-    { "id": "fallback", "kind": "openai-compatible", "model": "qwen3-coder", "baseUrl": "https://models.internal.example/v1", "credential": "github-secret:MODEL_TOKEN" }
+    { "id": "primary", "kind": "gateway", "model": "anthropic/claude-sonnet-5.5", "credential": "owner://AI_GATEWAY_API_KEY" },
+    { "id": "fallback", "kind": "openai-compatible", "model": "qwen3-coder", "baseUrl": "https://models.internal.example/v1", "credential": "owner://MODEL_TOKEN" }
   ],
   "queue": { "maxDepth": 20, "maxBatchSize": 4, "maxWaitMinutes": 120, "priorityLabels": ["hotfix", "release"] },
   "resolution": { "protectedPaths": ["pnpm-lock.yaml", "**/migrations/**"], "maxConflictedFiles": 5, "maxConflictRegions": 20, "maxFileBytes": 262144, "minConfidence": 0.8, "contextLines": 12 },

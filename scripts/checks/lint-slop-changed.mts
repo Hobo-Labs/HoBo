@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
 import process from "node:process";
 
 import { reachRemedy } from "../lib/base-ref.ts";
@@ -10,7 +9,8 @@ import {
 	runEngine,
 	workingTreeContentIds,
 } from "../lib/lint-cache.mts";
-import { slopEngine } from "../lib/lint-engines.mts";
+import { PACT_FILE, PROVIDER_TEST, slopEngine } from "../lib/lint-engines.mts";
+import { dependencyIndex, dependents } from "../lib/lint-graph.mts";
 
 const LINTABLE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
 
@@ -30,7 +30,7 @@ function changedFiles(staged: boolean, base: string): string[] {
 		"--name-status",
 		"--find-renames",
 		"-l0",
-		"--diff-filter=ACMR",
+		"--diff-filter=ACMRD",
 	];
 	const listed = staged
 		? git([...diffArgs, "--cached"])
@@ -46,8 +46,15 @@ function changedFiles(staged: boolean, base: string): string[] {
 	return listed
 		.split(/\r?\n/)
 		.map((line) => line.split("\t"))
-		.filter(([status]) => status !== undefined && status !== "R100")
-		.map((fields) => fields.at(-1))
+		.flatMap(([status, ...paths]) => {
+			if (status === "R100")
+				return paths.filter(
+					(file, position) =>
+						position === 0 || PACT_FILE.test(file) || PROVIDER_TEST.test(file),
+				);
+			if (status?.startsWith("R")) return paths;
+			return [paths.at(-1)];
+		})
 		.filter((file): file is string => Boolean(file));
 }
 
@@ -72,17 +79,28 @@ function oxlintBinary(): string {
 	}
 }
 
-const files = changedFiles(staged, base)
-	.filter((file) => LINTABLE.test(file))
-	.filter((file) => existsSync(file));
-
-if (files.length === 0) {
+function nothingToLint(): never {
 	console.log("ok  lint:slop:changed — no changed lintable files.");
 	process.exit(0);
 }
 
+const touched = changedFiles(staged, base);
+if (!touched.some((file) => LINTABLE.test(file) || PACT_FILE.test(file)))
+	nothingToLint();
 const root = process.cwd();
 const contentIds = await workingTreeContentIds(root);
+const cacheDir = process.env.HOBO_LINT_CACHE_DIR ?? defaultLintCacheDir(root);
+const index = dependencyIndex(root, contentIds, cacheDir);
+const affected = touched.some((file) => PACT_FILE.test(file))
+	? contentIds.keys()
+	: dependents(index.graph(), touched);
+const candidates = new Set(touched);
+for (const file of affected) if (PROVIDER_TEST.test(file)) candidates.add(file);
+const files = [...candidates].filter(
+	(file) => LINTABLE.test(file) && contentIds.has(file),
+);
+if (files.length === 0) nothingToLint();
+
 const run = await runEngine(
 	{
 		...slopEngine([oxlintBinary()], [...contentIds.keys()]),
@@ -92,8 +110,8 @@ const run = await runEngine(
 	{
 		root,
 		candidates: files,
-		contentIds,
-		cacheDir: process.env.HOBO_LINT_CACHE_DIR ?? defaultLintCacheDir(root),
+		contentIds: index.keys,
+		cacheDir,
 		prune: false,
 	},
 );

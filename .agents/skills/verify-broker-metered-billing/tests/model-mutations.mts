@@ -2,7 +2,7 @@ import {copyFileSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:f
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {runModelCheck} from '../../../../scripts/lib/model-check.mts';
+import {runModelCheck} from "@hobo/model-check";
 const model=fileURLToPath(new URL('../models/MeteredBudget.tla',import.meta.url));
 const config=fileURLToPath(new URL('../models/MeteredBudget.cfg',import.meta.url));
 const original=readFileSync(model,'utf8');

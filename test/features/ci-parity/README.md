@@ -67,6 +67,11 @@ the scorecard, its script, or the CI packages the scenarios drive
 
 No scenario touches a real provider, a paid service or GitHub.
 
+The steps import `@hobo/ci-core` and `@hobo/ci-gh-actions` by package name
+through their exports, which the repository root lists in `devDependencies`. The webhook signer and the bootstrap entry come from `@hobo/ci-gh-actions/webhook-signature` and `@hobo/ci-gh-actions/bootstrap`.
+A module those packages do not export yet, such as the GitHub simulator under
+`test/support/`, is still reached by a relative path.
+
 ## Moving a case to the simulator
 
 When the GitHub simulator lands, a driver over it implements `ParityDriver`

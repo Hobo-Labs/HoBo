@@ -2,7 +2,7 @@ import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runModelCheck } from '../../../../scripts/lib/model-check.mts';
+import { runModelCheck } from "@hobo/model-check";
 
 const GUARDS = ['CapAtSource', 'CascadeShortening', 'EvictWhenFull', 'RefuseFutureStamps'] as const;
 const BROKEN_BY: ReadonlyArray<readonly [(typeof GUARDS)[number], string]> = [

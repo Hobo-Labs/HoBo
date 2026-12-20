@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
 	assertModelCheckExited,
 	runBoundedModelCheck,
-} from "../../../../scripts/lib/model-check.mts";
+} from "@hobo/model-check";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../models");
 const model = readFileSync(join(root, "RivetMixedPool.tla"), "utf8");

@@ -9,15 +9,11 @@ import {
 	cloudEventsReceiver,
 	createFreightSources,
 	createSubscriptionDrivers,
-	webhookSecretRef,
-} from "@hobo/cd-core/sources";
-import { registrySources } from "@hobo/cd-package-registries/sources";
-import { describe, expect, it } from "vitest";
-import {
 	encode,
 	isRecord,
 	isText,
-} from "../../../../cd/core/src/sources/json.js";
+	webhookSecretRef,
+} from "@hobo/cd-core/sources";
 import {
 	asLedger,
 	clock,
@@ -29,7 +25,9 @@ import {
 	StaticCredentials,
 	type SubscriptionInit,
 	TENANT,
-} from "../../../../cd/core/test/sources/support.js";
+} from "@hobo/cd-core/testing/sources";
+import { registrySources } from "@hobo/cd-package-registries/sources";
+import { describe, expect, it } from "vitest";
 import { webhookReceivers } from "../src/receivers.js";
 import webhooksPact from "./sources.webhooks.pact.json" with { type: "json" };
 

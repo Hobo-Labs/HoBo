@@ -1,0 +1,30 @@
+{
+	"name": "@hobo/iac-alchemy-integration",
+	"version": "0.0.1",
+	"private": true,
+	"license": "MIT",
+	"type": "module",
+	"devDependencies": {
+		"@bufbuild/protobuf": "2.17.0",
+		"@effect/platform-node": "4.2.1",
+		"@hobo/bindles": "workspace:*",
+		"@hobo/core": "workspace:*",
+		"@hobo/economics-broker": "workspace:*",
+		"@hobo/economics-dispatcher": "workspace:*",
+		"@hobo/economics-pricing": "workspace:*",
+		"@hobo/iac-alchemy": "workspace:*",
+		"@hobo/iac-alchemy-contracts": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
+		"@hobo/runtime-core": "workspace:*",
+		"@types/node": "^24.13.2",
+		"alchemy": "2.0.0-beta.88",
+		"effect": "4.2.1",
+		"vitest": "^5.1.2"
+	},
+	"scripts": {
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts && tsrs --noEmit -p tsconfig.json",
+		"test": "vitest run",
+		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here"
+	}
+}
