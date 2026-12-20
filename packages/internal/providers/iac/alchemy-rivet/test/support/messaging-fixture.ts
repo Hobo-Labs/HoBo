@@ -10,7 +10,7 @@ import {
 	createRivetDurableTopicBusActor,
 	createRivetDurableTopicMetadataGrant,
 } from "@hobo/runtime-rivet";
-import type { createSqliteBusConformanceHost } from "../../../../runtime/rivet/test/fixtures/durable-topic-bus-conformance.js";
+import type { createSqliteBusConformanceHost } from "@hobo/runtime-rivet/testing";
 import type { createRivetBindleMessagingApplication } from "../../src/rivet-bindle-messaging.js";
 
 export async function messagingFixture(

@@ -12,7 +12,7 @@ import {
 	PACKAGE_FIXTURES,
 	tarball,
 	tarballBody,
-} from "./package-fixtures.js";
+} from "../../src/testing/sources/package-fixtures.js";
 import {
 	clock,
 	context,
@@ -24,7 +24,7 @@ import {
 	StaticCredentials,
 	type SubscriptionInit,
 	signal,
-} from "./support.js";
+} from "../../src/testing/sources/support.js";
 
 function sub(ecosystem: string, locator: string, extra: SubscriptionInit = {}) {
 	return create(SubscriptionRecordSchema, {

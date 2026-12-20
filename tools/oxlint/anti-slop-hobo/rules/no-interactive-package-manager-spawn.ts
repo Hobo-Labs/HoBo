@@ -18,6 +18,7 @@ const LAUNCHER_CALLEES = new Set([
 	"spawnSync",
 ]);
 const PURGE_FLAG = "--config.confirmModulesPurge=false";
+const PURGE_FLAGS = new Set([PURGE_FLAG]);
 const PNPM_MODULE_COMMANDS = new Set([
 	"add",
 	"dedupe",
@@ -59,7 +60,8 @@ function unwrap(node: ESTree.Node): ESTree.Node {
 	while (
 		current.type === "TSAsExpression" ||
 		current.type === "TSSatisfiesExpression" ||
-		current.type === "TSNonNullExpression"
+		current.type === "TSNonNullExpression" ||
+		current.type === "ParenthesizedExpression"
 	) {
 		current = current.expression;
 	}
@@ -90,7 +92,11 @@ function constInit(
 		return null;
 	seen.add(variable);
 	const definition = variable.defs[0]?.node;
-	if (definition?.type !== "VariableDeclarator" || !definition.init)
+	if (
+		definition?.type !== "VariableDeclarator" ||
+		definition.id.type !== "Identifier" ||
+		!definition.init
+	)
 		return null;
 	const declaration = definition.parent;
 	return declaration?.type === "VariableDeclaration" &&
@@ -141,13 +147,17 @@ function commandManager(
 	return text === null ? null : packageManager(text);
 }
 
-function isObjectFreeze(node: ESTree.CallExpression): boolean {
+function isObjectFreeze(
+	sourceCode: SourceCode,
+	node: ESTree.CallExpression,
+): boolean {
 	const callee = node.callee;
 	return (
 		callee.type === "MemberExpression" &&
 		!callee.computed &&
 		callee.object.type === "Identifier" &&
 		callee.object.name === "Object" &&
+		!resolveVariable(sourceCode, callee.object)?.defs.length &&
 		callee.property.type === "Identifier" &&
 		callee.property.name === "freeze"
 	);
@@ -159,7 +169,10 @@ function argvOf(
 	seen: Set<Variable>,
 ): Argument[] | null {
 	const expression = unwrap(node);
-	if (expression.type === "CallExpression" && isObjectFreeze(expression)) {
+	if (
+		expression.type === "CallExpression" &&
+		isObjectFreeze(sourceCode, expression)
+	) {
 		const [frozen] = expression.arguments;
 		return frozen === undefined || frozen.type === "SpreadElement"
 			? null
@@ -171,7 +184,7 @@ function argvOf(
 			if (element === null) argv.push(UNKNOWN);
 			else if (element.type === "SpreadElement")
 				argv.push(...(argvOf(sourceCode, element.argument, seen) ?? [UNKNOWN]));
-			else argv.push(stringValue(sourceCode, element, seen) ?? UNKNOWN);
+			else argv.push(stringValue(sourceCode, element, new Set()) ?? UNKNOWN);
 		}
 		return argv;
 	}
@@ -206,7 +219,7 @@ function firstPositional(
 	for (let index = from; index < argv.length; index += 1) {
 		const argument = argv[index];
 		if (argument === UNKNOWN) return null;
-		if (argument === undefined || argument === "--") return argv.length;
+		if (argument === undefined || argument === "--") return index;
 		if (!argument.startsWith("-")) return index;
 		if (valueOptions.has(argument)) index += 1;
 	}
@@ -222,6 +235,7 @@ function carries(
 	let unknown = false;
 	for (let index = from; index < to; index += 1) {
 		const argument = argv[index];
+		if (argument === "--") break;
 		if (argument === UNKNOWN) unknown = true;
 		else if (argument !== undefined && flags.has(argument)) return true;
 	}
@@ -233,14 +247,14 @@ function pnpmRequirement(argv: readonly Argument[]): Requirement | null {
 	if (position === null) return null;
 	const subcommand = word(argv[position]);
 	if (subcommand === null || !PNPM_MODULE_COMMANDS.has(subcommand)) return null;
-	if (carries(argv, 0, argv.length, new Set([PURGE_FLAG])) !== false)
-		return null;
+	if (carries(argv, 0, argv.length, PURGE_FLAGS) !== false) return null;
 	return { command: `pnpm ${subcommand}`, flag: PURGE_FLAG };
 }
 
 function npxRequirement(argv: readonly Argument[]): Requirement | null {
 	const position = firstPositional(argv, 0, NPX_VALUE_OPTIONS);
 	if (position === null || position === argv.length) return null;
+	if (argv[position] === "--" && position + 1 === argv.length) return null;
 	return carries(argv, 0, position, YES_OR_NO_FLAGS) === false
 		? { command: "npx", flag: "--yes" }
 		: null;
@@ -273,13 +287,34 @@ function requirement(
 	return npmRequirement(argv);
 }
 
-function calleeName(callee: ESTree.Node): string | null {
-	if (callee.type === "Identifier") return callee.name;
+function calleeName(
+	sourceCode: SourceCode,
+	callee: ESTree.Node,
+): string | null {
+	if (callee.type === "Identifier") {
+		const definition = resolveVariable(sourceCode, callee)?.defs[0];
+		if (definition?.type !== "ImportBinding") return callee.name;
+		if (
+			definition.parent?.type !== "ImportDeclaration" ||
+			!["child_process", "node:child_process"].includes(
+				definition.parent.source.value,
+			) ||
+			definition.node.type !== "ImportSpecifier"
+		)
+			return null;
+		const imported = definition.node.imported;
+		return imported.type === "Identifier" ? imported.name : imported.value;
+	}
 	if (
 		callee.type === "MemberExpression" &&
 		!callee.computed &&
 		callee.property.type === "Identifier"
 	) {
+		if (callee.property.name === "exec") {
+			const owner = unwrap(callee.object);
+			const value = constInit(sourceCode, owner, new Set()) ?? owner;
+			if (value.type === "Literal" && "regex" in value) return null;
+		}
 		return callee.property.name;
 	}
 	return null;
@@ -300,6 +335,11 @@ function descriptorLaunch(
 	let manager: PackageManager | null = null;
 	let argv: Argument[] | null = null;
 	for (const property of expression.properties) {
+		if (property.type === "SpreadElement") {
+			manager = null;
+			argv = null;
+			continue;
+		}
 		const key = propertyKey(property);
 		if (key === null || property.type !== "Property") continue;
 		if (COMMAND_KEYS.has(key))
@@ -314,20 +354,23 @@ function launch(
 	sourceCode: SourceCode,
 	node: ESTree.CallExpression | ESTree.NewExpression,
 ): Requirement | null {
-	const argumentsList = node.arguments.filter(
-		(argument) => argument.type !== "SpreadElement",
-	);
-	for (const [commandIndex, command] of argumentsList.entries()) {
+	const argumentsList = node.arguments;
+	if (argumentsList.length === 0) return null;
+	const paired = argumentsList.length > 1 ? argumentsList : [];
+	for (const [commandIndex, command] of paired.entries()) {
+		if (command.type === "SpreadElement") continue;
 		const manager = commandManager(sourceCode, command);
 		if (manager === null) continue;
-		for (const [index, argument] of argumentsList.entries()) {
-			if (index === commandIndex) continue;
+		for (const index of [commandIndex + 1, commandIndex - 1]) {
+			const argument = argumentsList[index];
+			if (argument === undefined || argument.type === "SpreadElement") continue;
 			const argv = argvOf(sourceCode, argument, new Set());
-			if (argv !== null) return requirement(manager, argv);
+			if (argv === null) continue;
+			const found = requirement(manager, argv);
+			if (found !== null) return found;
 		}
-		return null;
 	}
-	const name = calleeName(node.callee);
+	const name = calleeName(sourceCode, node.callee);
 	if (name !== null && LAUNCHER_CALLEES.has(name)) {
 		for (const argument of argumentsList) {
 			const found = descriptorLaunch(sourceCode, argument);

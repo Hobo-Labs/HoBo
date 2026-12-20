@@ -3358,7 +3358,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 			change.subsets["apps/cli"]?.includes("test/cd-placement.test.ts"),
 		);
 		assert.ok(
-			change.subsets["packages/internal/providers/iac/alchemy"]?.includes(
+			change.subsets["tools/iac-alchemy-integration"]?.includes(
 				"test/existing-connection.test.ts",
 			),
 		);
@@ -3387,6 +3387,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 	const merging = [
 		"tools/fuzz",
 		"tools/control-plane-integration",
+		"tools/iac-alchemy-integration",
 		"tools/provider-conformance",
 		"tools/provider-planning",
 		"tools/service-emulators",

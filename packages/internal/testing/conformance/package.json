@@ -20,6 +20,10 @@
 			"types": "./dist/suites/runtime-port/index.d.ts",
 			"default": "./dist/suites/runtime-port/index.js"
 		},
+		"./runtime-authoring": {
+			"types": "./dist/suites/runtime-authoring/index.d.ts",
+			"default": "./dist/suites/runtime-authoring/index.js"
+		},
 		"./component-host": {
 			"types": "./dist/suites/component-host/index.d.ts",
 			"default": "./dist/suites/component-host/index.js"

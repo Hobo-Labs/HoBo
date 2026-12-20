@@ -17,16 +17,20 @@ const FINDING =
 let scratch = "";
 let config = "";
 
-function findings(file: string): string[] {
+function findings(file: "accept.ts" | "reject.ts"): string[] {
 	const result = spawnSync(
 		join(root, "node_modules", ".bin", "oxlint"),
 		["-c", config, "--format=unix", "--threads=1", `${fixtures}/${file}`],
 		{ cwd: root, encoding: "utf8" },
 	);
-	assert.notEqual(result.status, null, result.stderr);
+	assert.equal(result.error, undefined);
+	assert.equal(result.status, file === "reject.ts" ? 1 : 0, result.stderr);
 	return result.stdout.split("\n").flatMap((line) => {
-		const [, at, command, flag] = FINDING.exec(line) ?? [];
-		return at === undefined ? [] : [`${at} ${command} ${flag}`];
+		if (!line.startsWith(fixtures)) return [];
+		const finding = FINDING.exec(line);
+		assert.ok(finding, line);
+		const [, at, command, flag] = finding;
+		return [`${at} ${command} ${flag}`];
 	});
 }
 
@@ -62,6 +66,11 @@ describe(RULE, () => {
 			"26:2 npm init --yes",
 			"27:2 pnpm rebuild --config.confirmModulesPurge=false",
 			"28:2 npx --yes",
+			"29:2 pnpm install --config.confirmModulesPurge=false",
+			"30:2 npm exec --yes",
+			"31:2 npx --yes",
+			"32:2 npx --yes",
+			"34:2 pnpm add --config.confirmModulesPurge=false",
 		]);
 	});
 

@@ -14,6 +14,7 @@ import {
 	ResolverError,
 } from "@hobo/core";
 import { isJsonObject, type JsonObject, type JsonValue } from "@hobo/core/json";
+import { describeResolverConformance } from "@hobo/testing-conformance/cloud";
 import {
 	type PactDocument,
 	parsePactDocument,
@@ -27,7 +28,6 @@ import {
 	pactBackedTransport,
 } from "@hobo/testing-core";
 import { afterEach, describe, expect, it } from "vitest";
-import { describeResolverConformance } from "../../../../testing/conformance/test/resolver-conformance.js";
 import {
 	FLUX_API_ORIGIN,
 	FLUX_APP_PRODUCT_ID,

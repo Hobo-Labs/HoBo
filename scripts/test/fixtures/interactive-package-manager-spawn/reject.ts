@@ -1,4 +1,4 @@
-import { exec, execFileSync, spawn, spawnSync } from "node:child_process";
+import { exec, execSync as shell, execFileSync, spawn, spawnSync } from "node:child_process";
 
 declare const build: (
 	root: string,
@@ -26,4 +26,10 @@ export async function prepare(root: string): Promise<void> {
 	spawn("npm", ["init", "vite@latest"]);
 	exec("pnpm rebuild esbuild");
 	launcher.spawn({ command: "npx", args: ["wrangler", "deploy"] });
+	spawn("pnpm", ["install", "--", "--config.confirmModulesPurge=false"]);
+	spawn("npm", ["exec", "--", "create-thing", "--yes"]);
+	spawn("npx", ["--", "wrangler", "--no"]);
+	shell("npx wrangler deploy");
+	const dependency = "left-pad";
+	spawnSync("pnpm", ["add", dependency, dependency]);
 }

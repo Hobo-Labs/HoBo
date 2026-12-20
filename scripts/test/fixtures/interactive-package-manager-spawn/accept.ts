@@ -35,4 +35,17 @@ export async function prepare(root: string, args: string[]): Promise<void> {
 	exec("pnpm rebuild --config.confirmModulesPurge=false esbuild");
 	exec("pnpm run lint");
 	launcher.spawn({ command: "npx", args: ["--yes", "wrangler", "deploy"] });
+	spawn("npm", ["exec", "--yes", "--", "create-thing"]);
+	spawn("npx", ["--no", "--", "wrangler"]);
+	/pnpm/u.exec("pnpm install");
+	const pattern = /npx/u;
+	pattern.exec("npx wrangler");
+}
+
+declare const record: (name: string, path: string, actions: string[]) => void;
+record("pnpm", "history", ["install"]);
+
+export function readArgs(): void {
+	const Object = { freeze: (input: string[]) => [...nonInteractive(input)] };
+	spawnSync("pnpm", Object.freeze(["install"]));
 }
