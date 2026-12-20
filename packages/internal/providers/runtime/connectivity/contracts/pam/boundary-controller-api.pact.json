@@ -110,7 +110,29 @@
 			}
 		},
 		{
-			"description": "read a session that no longer exists",
+			"description": "read a session that already terminated",
+			"request": {
+				"method": "GET",
+				"path": "/v1/sessions/s_1234567891",
+				"headers": { "authorization": "Bearer at_1234567890_pam" }
+			},
+			"response": {
+				"status": 200,
+				"headers": { "content-type": "application/json" },
+				"body": {
+					"id": "s_1234567891",
+					"target_id": "ttcp_1234567890",
+					"scope_id": "p_1234567890",
+					"version": 4,
+					"type": "tcp",
+					"expiration_time": "2030-01-01T08:00:00Z",
+					"status": "terminated",
+					"termination_reason": "canceled"
+				}
+			}
+		},
+		{
+			"description": "read a session id the controller does not know",
 			"request": {
 				"method": "GET",
 				"path": "/v1/sessions/s_0000000404",

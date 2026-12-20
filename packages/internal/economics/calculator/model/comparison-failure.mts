@@ -48,13 +48,11 @@ export function verifyComparisonFailure(
 		}
 	}
 	function unique(keys: string[], message: string) {
-		const ids = new Map(keys.map((key, i) => [key, i]));
+		const ids = keys.map((key) => keys.lastIndexOf(key));
 		guard(
 			message,
-			keys.some((key, i) => ids.get(key) !== i),
-			keys.length < 2
-				? "false"
-				: `(not (distinct ${keys.map((k) => ids.get(k)).join(" ")}))`,
+			ids.some((id, i) => id !== i),
+			keys.length < 2 ? "false" : `(not (distinct ${ids.join(" ")}))`,
 		);
 	}
 	function adjustments(steps: Adjustment[] = [], value = DECIMAL_ZERO) {

@@ -1,6 +1,7 @@
 import { create, toBinary } from "@bufbuild/protobuf";
 import type { TenantId } from "@hobo/core";
 import { parseTenantId } from "@hobo/core";
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	type AuditEntry,
 	AuditEntrySchema,
@@ -116,7 +117,11 @@ export function memoryAuditLog() {
 			pair();
 		},
 		async entries(from, to) {
-			return entries.filter((e) => e.sequence >= from && e.sequence <= to);
+			return entries.filter(
+				(e) =>
+					compareSequences(sequence(e.sequence), sequence(from)) >= 0 &&
+					compareSequences(sequence(e.sequence), sequence(to)) <= 0,
+			);
 		},
 		onWitnessed: (handler) => witnessed.subscribe(handler),
 		onCheckpoint: (handler) => checkpoints.subscribe(handler),

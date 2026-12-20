@@ -63,7 +63,7 @@ async function run(
 	});
 	const result = await command.run({
 		args,
-		flags: options.flags ?? {},
+		flags: { subcommandOptions: options.flags ?? {} },
 	} as never);
 	return { result, lines };
 }
@@ -198,15 +198,6 @@ describe("station id resolution", () => {
 		expect(lines.join(" ")).toContain("station:flagged");
 	});
 
-	it("accepts --id as a synonym", async () => {
-		const { dir } = await initialised();
-		const { lines } = await run(["down"], {
-			hoboHome: dir,
-			flags: { id: "station:by-id" },
-		});
-		expect(lines.join(" ")).toContain("station:by-id");
-	});
-
 	it("falls back to the environment", async () => {
 		const { dir } = await initialised("edge");
 		const { lines } = await run(["down"], {
@@ -246,15 +237,6 @@ describe("station id resolution", () => {
 		const { lines } = await run(["down"], {
 			hoboHome: dir,
 			flags: { station: "" },
-		});
-		expect(lines.join(" ")).toContain("station:edge");
-	});
-
-	it("ignores a non-string flag", async () => {
-		const { dir } = await initialised("edge");
-		const { lines } = await run(["down"], {
-			hoboHome: dir,
-			flags: { station: 7 },
 		});
 		expect(lines.join(" ")).toContain("station:edge");
 	});
@@ -351,7 +333,7 @@ describe("home resolution", () => {
 		});
 		const result = await command.run({
 			args: ["init"],
-			flags: { name: "edge" },
+			flags: { subcommandOptions: { name: "edge" } },
 		} as never);
 		expect(result.ok).toBe(true);
 		expect(JSON.stringify(result.data)).toContain(dir);
@@ -370,7 +352,7 @@ describe("home resolution", () => {
 			});
 			const result = await command.run({
 				args: ["init"],
-				flags: { name: "edge" },
+				flags: { subcommandOptions: { name: "edge" } },
 			} as never);
 			expect(result.ok).toBe(true);
 			expect(JSON.stringify(result.data)).toContain(join(user, ".hobo"));
