@@ -1445,5 +1445,5 @@ forged `Response` objects, redirects, uncommitted statuses and malformed
 receipts.
 
 Its tests import shared fixtures through package exports
-(${EXPORTS:-`@hobo/testing-conformance/cloud`, `@hobo/economics-pricing/testing`}), never
+(`@hobo/economics-pricing/testing`), never
 through `../` paths into another package.
