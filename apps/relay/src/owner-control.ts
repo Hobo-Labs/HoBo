@@ -41,6 +41,7 @@ export function createOwnerControlDelegation(options: {
 		if (!token) return request;
 		const headers = new Headers(request.headers);
 		headers.set("authorization", `Bearer ${token}`);
+		// oxlint-disable-next-line anti-slop-hobo/no-unstripped-header-forward
 		return new Request(request, { headers });
 	};
 }

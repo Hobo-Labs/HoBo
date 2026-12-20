@@ -7,8 +7,10 @@ import {
 	type RelayJobMessage,
 	type RelayJobsConfig,
 } from "@hobo/ci-core";
+import { accessEnded, type RevocationOutcome } from "@hobo/core/revocation";
 import { z } from "zod";
 import type { GithubTransport } from "../github.js";
+import { deleteGithubRunner } from "../jit-runner-deregister.js";
 import { parseJitConfig } from "../runner-protocol/jit-config.js";
 import type {
 	ParsedJitConfig,
@@ -113,8 +115,14 @@ export type RelayRescueSummary = Readonly<{
 	failedReads: number;
 }>;
 
+export type RelayUnconfirmedRemoval = Readonly<{
+	name: string;
+	reason: string;
+}>;
+
 export type RelaySweepSummary = Readonly<{
 	deleted: readonly string[];
+	unconfirmed: readonly RelayUnconfirmedRemoval[];
 	failedReads: number;
 }>;
 
@@ -254,6 +262,7 @@ class Answerer {
 	private readonly inFlight = new Set<number>();
 	private readonly done = new Set<number>();
 	private readonly holding = new Set<string>();
+	private readonly unconfirmedRemovals = new Map<string, string>();
 	private readonly offlineSince = new Map<string, number>();
 	private readonly now: () => number;
 	private readonly readJit: (
@@ -478,9 +487,9 @@ class Answerer {
 			return { answered: answered(message, answer), original };
 		} finally {
 			await session?.close().catch(() => undefined);
-			await this.deleteRunner(job.installationId, runner).catch(
-				() => undefined,
-			);
+			const removal = await this.deleteRunner(job.installationId, runner);
+			if (!accessEnded(removal))
+				this.unconfirmedRemovals.set(runner.name, removal.reason);
 			this.holding.delete(runner.name);
 		}
 	}
@@ -531,17 +540,16 @@ class Answerer {
 		return { kind: "answer" };
 	}
 
-	private async deleteRunner(
+	private deleteRunner(
 		installationId: number,
 		runner: Readonly<{ id: number; scope: string }>,
-	): Promise<boolean> {
-		const response = await this.options.github.request(
+	): Promise<RevocationOutcome> {
+		return deleteGithubRunner(
+			this.options.github,
 			installationId,
-			`${runner.scope}/actions/runners/${runner.id}`,
-			"DELETE",
+			runner.scope,
+			runner.id,
 		);
-		await response.body?.cancel();
-		return response.ok || response.status === 404;
 	}
 
 	async webhook(request: Request): Promise<Response> {
@@ -690,8 +698,13 @@ class Answerer {
 		connections: readonly RelayConnection[],
 	): Promise<RelaySweepSummary> {
 		const deleted: string[] = [];
+		const carried = new Map(this.unconfirmedRemovals);
+		const unconfirmed = new Map(carried);
 		let failedReads = 0;
-		if (!this.on) return { deleted, failedReads };
+		if (!this.on) {
+			this.forgetReported(carried);
+			return { deleted, unconfirmed: [], failedReads };
+		}
 		const scopes = new Map<string, RelayConnection[]>();
 		for (const connection of connections)
 			for (const scope of [
@@ -723,18 +736,30 @@ class Answerer {
 					!this.staleOffline(key, runner)
 				)
 					continue;
-				this.offlineSince.delete(key);
-				if (
-					await this.deleteRunner(first.installationId, {
-						id: runner.id,
-						scope,
-					}).catch(() => false)
-				)
+				const removal = await this.deleteRunner(first.installationId, {
+					id: runner.id,
+					scope,
+				});
+				if (accessEnded(removal)) {
+					this.offlineSince.delete(key);
 					deleted.push(runner.name);
+					unconfirmed.delete(runner.name);
+				} else unconfirmed.set(runner.name, removal.reason);
 			}
 		}
 		if (this.offlineSince.size > REMEMBERED_JOBS) this.offlineSince.clear();
-		return { deleted, failedReads };
+		this.forgetReported(carried);
+		return {
+			deleted,
+			unconfirmed: [...unconfirmed].map(([name, reason]) => ({ name, reason })),
+			failedReads,
+		};
+	}
+
+	private forgetReported(reported: ReadonlyMap<string, string>): void {
+		for (const [name, reason] of reported)
+			if (this.unconfirmedRemovals.get(name) === reason)
+				this.unconfirmedRemovals.delete(name);
 	}
 
 	private staleOffline(
