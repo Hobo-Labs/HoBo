@@ -240,6 +240,12 @@ A driver whose signal has already aborted refuses to start; that test names a
 `docker` binary under the temporary directory, never a made-up path at the
 filesystem root.
 
+The isolated worker daemon passes `HOBO_TURBO_CONCURRENCY` to turbo as one
+`--concurrency=` option, `100%` when it is unset or empty, and refuses a value
+that starts or ends with whitespace before it starts pnpm. Its property test
+deletes the fake pnpm's argv log before each run, so a refused value cannot pass
+on the argv an earlier run left.
+
 Tests and `scripts/pact-broker.ts` reach repository files (the committed
 `.hobo/ci.json`, `@hobo/ci-core` fixtures, `scripts/lib/ts-loader.mts`, the
 shared Vitest setup) through `@hobo/repo-root`, by their path from the
