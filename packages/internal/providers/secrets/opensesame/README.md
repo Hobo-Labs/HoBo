@@ -262,6 +262,8 @@ real argv and prints the real lines. It is a model; the **real lane** is what sa
 `tokenLeaked: false` is true by construction against the stand-in, which never reads the dummy that stands for the sealed
 token; only the real lane, which seals it, redeems it at a recording upstream and sweeps for it, is evidence.
 
+
+`test/procs.test.ts` waits until a spawned sleeper shows its own command line before it describes the process: between `fork` and `exec` a child already has a pid and a state but an empty command line.
 ### The real lane, and how to build its kit
 
 `test:real` runs against the real `opensesame`, the surrogate-proxy plugin's **test build**
