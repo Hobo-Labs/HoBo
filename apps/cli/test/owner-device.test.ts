@@ -465,6 +465,15 @@ async function checkInvitation(chatgptPreview: boolean) {
 		expect(page.body).not.toContain(notice.userCode);
 		expect(page.headers["x-frame-options"]).toBe("DENY");
 		const preview = await get("/");
+		const standalone = new URL(notice.verificationUri).pathname;
+		const transfer = standalone + "?prefill=" + crypto.randomUUID();
+		expect((await get(transfer)).status).toBe(chatgptPreview ? 200 : 403);
+		for (const path of [
+			standalone + "?code=invalid",
+			standalone + "?prefill=invalid",
+			transfer + "&duplicate=1",
+		])
+			expect((await get(path)).status).toBe(403);
 		if (chatgptPreview) {
 			expect(notice.previewUri).toBe(
 				origin +

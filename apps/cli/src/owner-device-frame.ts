@@ -73,7 +73,7 @@ export function ownerDevicePreview(
 			"Open your private session",
 			`<p id="hint">Open the complete private preview link from HoBo.</p>
 <section hidden><label for="pair-code">Pairing code</label><output id="pair-code"></output><time></time>
-<div class="hobo-actions"><a target="_blank" rel="noopener noreferrer">Open in browser</a></div></section>`,
+<div class="hobo-actions"><a target="_blank" rel="noopener noreferrer">Open in browser</a><button type="button">Copy code</button></div><p role="status" id="copy-status"></p></section>`,
 			"Keep this link and code private. Pair only a session you requested. Review deployment and store access in the new tab.",
 		) +
 		`<script nonce="${nonce}">
@@ -85,12 +85,38 @@ if(match&&isSecureContext)crypto.subtle.digest('SHA-256',new TextEncoder().encod
  if(digest!==${JSON.stringify(fingerprintDigest)})return;
  const panel=document.querySelector('section'),hint=document.getElementById('hint'),code=document.querySelector('output'),link=document.querySelector('a');
  code.textContent=match[2];
- link.href='/'+match[1]+'#'+match[2];
+ const button=panel.querySelector('button'),status=document.getElementById('copy-status');
+ const alive=()=>Date.now()<${expires};
+ button.onclick=async()=>{
+  if(!alive())return;
+  let copied=false;
+  try{await navigator.clipboard.writeText(code.textContent);copied=true}
+  catch{
+   if(!alive())return;
+   const selection=window.getSelection();
+   selection?.selectAllChildren(code);
+   try{copied=document.execCommand('copy')}catch{}
+   if(copied)selection?.removeAllRanges()
+  }
+  status.textContent=copied?'Copied':'Select the code and copy it manually.'
+ };
+ link.href='/'+match[1]+'#code='+match[2];
+ let channel;
+ try{
+  const handle=crypto.randomUUID();
+  channel=new BroadcastChannel('hobo.owner.'+match[1]+'.'+handle);
+  channel.onmessage=event=>{
+   if(event.data==='ready'&&alive()){channel.postMessage(match[2]);channel.close()}
+  };
+  link.search='?prefill='+handle;
+  window.addEventListener('pagehide',()=>channel.close(),{once:true})
+ }catch{}
+ link.onclick=event=>{if(!alive())event.preventDefault()};
  hint.textContent='Your code will be filled in. Select Pair browser in the new tab to continue.';
  panel.hidden=false;
  function tick(){
   const left=Math.ceil((${expires}-Date.now())/1000);
-  if(left<=0){panel.remove();hint.textContent='Pairing expired. Request a fresh link from HoBo.';return}
+  if(left<=0){channel?.close();panel.remove();hint.textContent='Pairing expired. Request a fresh link from HoBo.';return}
   document.querySelector('time').textContent='Expires in '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
   setTimeout(tick,1000)
  }

@@ -186,7 +186,16 @@ export async function withOwnerDevice<T>(
 								);
 							return;
 						}
-						if (req.method === "GET" && req.url === `/${device.fingerprint}`) {
+						const path = `/${device.fingerprint}`;
+						if (
+							req.method === "GET" &&
+							(req.url === path ||
+								(options.chatgptPreview &&
+									req.url?.startsWith(path) &&
+									/^\?prefill=[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
+										req.url.slice(path.length),
+									)))
+						) {
 							res
 								.writeHead(200, { "content-type": "text/html; charset=utf-8" })
 								.end(

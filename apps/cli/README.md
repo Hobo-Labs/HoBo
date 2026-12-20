@@ -1854,9 +1854,14 @@ delivery journal before retrying.
 
 For an owner-only ChatGPT preview, set `chatgptPreview: true` and send
 the complete `previewUri` from `announce` privately. Treat the link like
-the one-time code. The preview displays the code and opens a standalone
-tab with it filled in. Both pages remove their fragment from browser
-history. Only the introduction can appear inside ChatGPT. The owner must
+the one-time code. Select **Copy code** to copy it or **Open in browser**
+to fill it in automatically. The standalone page accepts both `#code=…`
+and legacy code fragments. A random `?prefill=` handle lets the new tab
+request the code once from the open preview over a same-origin browser
+channel if navigation drops the fragment. If the browser isolates the
+tabs, paste the code manually. Never put the code in a query parameter.
+Both pages clear the transfer URL from browser history. Only the
+introduction can appear inside ChatGPT. The owner must
 still select **Pair browser** and review the requested operation.
 Do not log, publish or forward these links.
 
