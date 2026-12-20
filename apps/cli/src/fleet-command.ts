@@ -2,7 +2,6 @@ import { createHash, randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
 import {
 	create,
-	fromBinary,
 	fromJsonString,
 	type JsonValue,
 	toJson,
@@ -14,6 +13,7 @@ import {
 	UsageError,
 } from "@hobo/cli-shell";
 import type { CommandModule } from "@hobo/commands";
+import { fromBinary } from "@hobo/core/protobuf";
 import type { RotatableKey } from "@hobo/fleet-authority";
 import {
 	type AuditCheckpoints,
