@@ -1,13 +1,13 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import ts from "typescript";
-import { verifyCompiler } from "../../internal/economics/routing/model/compiler.mts";
+import { verifyCompiler } from "@hobo/economics-routing/model/compiler";
 import {
 	staleGate,
 	verifyFrontier,
-} from "../../internal/economics/routing/model/frontier.mts";
-import { bind, parse } from "../../internal/economics/routing/model/syntax.mts";
+} from "@hobo/economics-routing/model/frontier";
+import { bind, parse } from "@hobo/economics-routing/model/syntax";
+import ts from "typescript";
 
 const holes = new Map<string, ts.Node>();
 const read = (path: string) =>

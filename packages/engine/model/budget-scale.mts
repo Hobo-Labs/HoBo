@@ -2,12 +2,14 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { compareDecimal, parseDecimal } from "@hobo/economics-calculator";
+import { decimalTextContext } from "@hobo/economics-calculator/model/check-decimal";
+import { bind, parse } from "@hobo/economics-routing/model/syntax";
 import ts from "typescript";
-import * as compiledDecimal from "../../internal/economics/calculator/dist/decimal.js";
-import { decimalTextContext } from "../../internal/economics/calculator/model/check-decimal.mts";
-import { bind, parse } from "../../internal/economics/routing/model/syntax.mts";
 import { observationContexts } from "./mailbox.mts";
 
+const compiledDecimal = await import(
+	new URL("decimal.js", import.meta.resolve("@hobo/economics-calculator")).href
+);
 strictEqual(parseDecimal, compiledDecimal.parseDecimal);
 strictEqual(compareDecimal, compiledDecimal.compareDecimal);
 const read = (path: string) =>

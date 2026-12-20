@@ -1,16 +1,16 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { repoPath } from "@hobo/repo-root";
-import { decimalExit } from "../../internal/economics/calculator/model/check-decimal.mts";
+import { decimalExit } from "@hobo/economics-calculator/model/check-decimal";
 import {
 	invoiceKernel,
 	offerContext,
-} from "../../internal/economics/calculator/model/check-wallet.mts";
-import { verifyCompiler } from "../../internal/economics/routing/model/compiler.mts";
-import { eventRanking } from "../../internal/economics/routing/model/compose.mts";
-import { verifyQuote } from "../../internal/economics/routing/model/expansion.mts";
-import { verifyFrontier } from "../../internal/economics/routing/model/frontier.mts";
+} from "@hobo/economics-calculator/model/check-wallet";
+import { verifyCompiler } from "@hobo/economics-routing/model/compiler";
+import { eventRanking } from "@hobo/economics-routing/model/compose";
+import { verifyQuote } from "@hobo/economics-routing/model/expansion";
+import { verifyFrontier } from "@hobo/economics-routing/model/frontier";
+import { repoPath } from "@hobo/repo-root";
 import {
 	dispatchContext,
 	observationContexts,
@@ -146,7 +146,7 @@ const parserCase = [
 	entryFacts,
 	readFileSync(new URL("ParserIntake.smt2", import.meta.url), "utf8"),
 ].join("\n");
-strictEqual(check(parserCase), "unsat" + "\nsat".repeat(7));
+strictEqual(check(parserCase), "unsat" + "\nsat".repeat(9));
 for (const [from, to] of [
 	[
 		"networkReturns badNetworkJson validNetworkSchema",
@@ -163,6 +163,14 @@ for (const [from, to] of [
 	[
 		"pricingReturns badPricingJson validPricingSchema",
 		"pricingReturns badPricingJson true",
+	],
+	[
+		"(arrayExit badNetworkShape (networkReturns",
+		"(arrayExit false (networkReturns",
+	],
+	[
+		"(arrayExit badPricingShape (pricingReturns",
+		"(arrayExit false (pricingReturns",
 	],
 	["(= entered routed)", "(= entered quoted)"],
 	["(and entered (not reject))", "(not reject)"],

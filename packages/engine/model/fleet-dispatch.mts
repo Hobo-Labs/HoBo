@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import {
 	admissionContext,
 	fleetProjection,
-} from "../../internal/economics/backend-routing/model/check-admission.mts";
+} from "@hobo/economics-backend-routing/model/check-admission";
 import { dispatchContext } from "./mailbox.mts";
 
 ok(admissionContext);

@@ -1,13 +1,14 @@
+import "@hobo/economics-calculator/model/check-parser";
 import { strictEqual } from "node:assert/strict";
 import { parseNetwork } from "@hobo/economics-backend-routing/network";
-import { parseComparisonRequest } from "@hobo/economics-calculator";
-import { parseComparisonRequest as generatedPricing } from "../../internal/economics/calculator/dist/_generated/cue/data_models/parse.js";
-import { verifyParserContract } from "../../internal/economics/calculator/model/parser.mts";
-import { verifySchemas } from "../../internal/economics/calculator/model/schema.mts";
-import { parseNetwork as generatedNetwork } from "../../internal/economics/routing/dist/_generated/cue/data_models/parse.js";
+import { arrayExit } from "@hobo/economics-calculator/model/array-shape";
+import { verifyParserContract } from "@hobo/economics-calculator/model/parser";
+import { verifySchemas } from "@hobo/economics-calculator/model/schema";
+import { parseNetwork as routingNetwork } from "@hobo/economics-routing";
+import { verifyNetworkParser } from "@hobo/economics-routing/model/check-parser";
 
-strictEqual(parseNetwork, generatedNetwork);
-strictEqual(parseComparisonRequest, generatedPricing);
+strictEqual(parseNetwork, routingNetwork);
+verifyNetworkParser();
 function contract(pkg: "routing" | "calculator", name: string, entry: string) {
 	const root = new URL(
 		`../../internal/economics/${pkg}/dist/_generated/cue/`,
@@ -20,10 +21,13 @@ function contract(pkg: "routing" | "calculator", name: string, entry: string) {
 export const intakeParsers = [
 	contract("routing", "Network", "networkReturns"),
 	contract("calculator", "ComparisonRequest", "pricingReturns"),
+	arrayExit,
+	"(declare-const badNetworkShape Bool)",
+	"(declare-const badPricingShape Bool)",
 	"(declare-const badNetworkJson Bool)",
 	"(declare-const validNetworkSchema Bool)",
 	"(declare-const badPricingJson Bool)",
 	"(declare-const validPricingSchema Bool)",
-	"(define-fun networkParsed () Bool (networkReturns badNetworkJson validNetworkSchema))",
-	"(define-fun pricingParsed () Bool (pricingReturns badPricingJson validPricingSchema))",
+	"(define-fun networkParsed () Bool (arrayExit badNetworkShape (networkReturns badNetworkJson validNetworkSchema)))",
+	"(define-fun pricingParsed () Bool (arrayExit badPricingShape (pricingReturns badPricingJson validPricingSchema)))",
 ].join("\n");
