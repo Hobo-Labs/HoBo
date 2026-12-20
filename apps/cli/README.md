@@ -1923,7 +1923,11 @@ By default HoBo reuses an existing paired sign-in for this project and CI
 family. For a fresh sign-in, select **Remember this project’s store sign-in
 on this host** during deployment review to allow reuse across restarts.
 Leave it unchecked to keep the connection in memory for this session.
-An unreadable or rejected saved session stops delivery before a new login.
+When a saved session read fails transiently, the owner host tries up to
+three times, including at startup. It discards partial results between
+attempts. Expiry, a changed selection or provider rejection stops recovery.
+The retry covers only the saved selection read. It cannot repeat a provider
+sign-in, approval or deployment.
 Set `storePolicy: "ephemeral"` to skip saved pairing lookup for a new process.
 Use
 `storePolicy: "remember"` on a private, trusted host only with the owner's
