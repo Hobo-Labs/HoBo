@@ -1,6 +1,10 @@
 import { OWNER_READ_ATTEMPTS } from "./owner-device-failure.js";
 import { deviceFrame } from "./owner-device-frame.js";
-export function ownerDeviceView(nonce: string, expiresAt: number) {
+export function ownerDeviceView(
+	nonce: string,
+	expiresAt: number,
+	prefill = false,
+) {
 	return (
 		deviceFrame(
 			nonce,
@@ -110,7 +114,7 @@ function render(prompt,stage,deadline){
    input.value=spec.default||'';
   }else if(spec.type==='boolean'){input.type='checkbox'}
   else{input.type='password';input.autocomplete='off';input.spellcheck=false;input.maxLength=spec.maxLength||16384;input.minLength=spec.minLength||0}
-  input.required=schema.required?.includes(name)||input.type==='checkbox';
+  input.required=schema.required?.includes(name)||(input.type==='checkbox'&&!(review&&name==='rememberStore'));
   if(spec.description){const note=document.createElement('small');note.textContent=spec.description;label.append(note)}
   if(name==='BITWARDEN_SERVER_URL'){
    const toggle=document.createElement('input'),option=document.createElement('label');
@@ -218,6 +222,14 @@ form.onsubmit=async event=>{
  }
  fields.replaceChildren();submit.hidden=true;back.hidden=true;cycle()
 };
+if(${prefill}&&location.hash){
+ const value=location.hash.slice(1);
+ history.replaceState(null,'',location.pathname);
+ if(isSecureContext&&!saved()&&Date.now()<expiry&&/^[A-F0-9]{10}$/.test(value)){
+  form.elements.pin.value=value;
+  $('message').textContent='Check the code against your private preview, then select Pair browser.';
+ }
+}
 if(!fingerprint||!isSecureContext)end('Use the complete private link from HoBo.');
 else if(saved()){
  resuming=true;fields.replaceChildren();submit.hidden=true;

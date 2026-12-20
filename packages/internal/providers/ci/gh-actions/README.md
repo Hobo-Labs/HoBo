@@ -228,10 +228,14 @@ See [acceptance evidence](acceptance/README.md).
 Unit tests that alter a parsed record build the altered copy from a typed
 protobuf value or a null-prototype object, never from a spread of `JSON.parse` output.
 
-The CLI Docker driver's argv property test runs a real fake `docker` script, so
-it launches 17 processes in each of its 25 runs. It has a 120-second budget of
-its own; under a loaded CI shard those launches outran the package's 10-second
-default.
+The CLI Docker driver starts every `docker` call through one process port
+(`createDockerRun`), which puts the call in its own process group. A timeout,
+an oversized output or the driver's `signal` aborting kills that whole group, so
+no child the call started outlives it. The argv property test passes the driver
+an in-process `run` port and records each call's argv without launching a
+process; one smoke test still hands option-shaped values to a real fake `docker`
+script, and an abort test checks that the script's own child is gone. All three
+run within the package's 10-second default.
 
 Tests and `scripts/pact-broker.ts` reach repository files (the committed
 `.hobo/ci.json`, `@hobo/ci-core` fixtures, `scripts/lib/ts-loader.mts`, the

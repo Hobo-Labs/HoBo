@@ -23,6 +23,13 @@ import {
 } from "@hobo/economics-dispatcher";
 import { createSqliteIacRouteAuthority } from "@hobo/economics-dispatcher/sqlite";
 import {
+	makeScenario,
+	perUnitCharge,
+	rehashScenario,
+	usage,
+	workload,
+} from "@hobo/economics-pricing/testing";
+import {
 	alchemyTarget,
 	createAlchemyIacProvider,
 	mapBindleToAlchemy,
@@ -36,13 +43,6 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { build } from "esbuild";
 import { expect, it } from "vitest";
-import {
-	makeScenario,
-	perUnitCharge,
-	rehashScenario,
-	usage,
-	workload,
-} from "../../../../economics/pricing/test/fixtures.js";
 import { cloudflareBindleMappers } from "../src/cloudflare.js";
 import { application } from "./fixtures/cloudflare-external-worker.js";
 import { includedBindingCoverage } from "./included-binding-coverage.js";

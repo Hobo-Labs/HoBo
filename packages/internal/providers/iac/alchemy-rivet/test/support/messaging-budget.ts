@@ -16,17 +16,17 @@ import {
 } from "@hobo/economics-dispatcher";
 import { createSqliteIacRouteAuthority } from "@hobo/economics-dispatcher/sqlite";
 import {
-	alchemyTarget,
-	createAlchemyIacProvider,
-} from "@hobo/iac-alchemy/provider";
-import * as Alchemist from "alchemy/Alchemist";
-import {
 	makeScenario,
 	perUnitCharge,
 	rehashScenario,
 	usage,
 	workload,
-} from "../../../../../economics/pricing/test/fixtures.js";
+} from "@hobo/economics-pricing/testing";
+import {
+	alchemyTarget,
+	createAlchemyIacProvider,
+} from "@hobo/iac-alchemy/provider";
+import * as Alchemist from "alchemy/Alchemist";
 
 import { testStateOwnership } from "../route-fixture.js";
 

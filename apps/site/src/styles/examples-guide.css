@@ -32,40 +32,8 @@
 	margin: 0.75rem auto 0;
 	text-wrap: balance;
 }
-.quick-trials {
-	display: flex;
-	justify-content: center;
-	flex-wrap: wrap;
-	gap: 0.75rem;
-	max-width: 57rem;
-	margin: 0.75rem auto 0;
-}
-.quick-trials article {
-	min-width: 0;
-}
-.quick-trials article:has(iframe:not([hidden])),
-.quick-trials article:has([role="status"]:not(:empty)) {
-	flex: 1 1 min(100%, 22rem);
-}
-.quick-trials .btn {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.45rem;
-	font-size: 1rem;
-	padding: 0.5rem 0.85rem;
-	min-height: 2.75rem;
-}
-.quick-trials [role="status"]:not(:empty) {
-	color: var(--text-mute);
-	font-size: 0.95rem;
-	margin-block: 0.55rem;
-}
-.quick-trials iframe {
-	width: 100%;
-	height: 19rem;
-	border: 2px solid var(--ink);
-	border-radius: var(--radius);
-	background: var(--bg-raised);
+.guide-reference {
+	margin: 0 var(--inset) 1.5rem;
 }
 .guide-layout {
 	max-width: 57rem;
@@ -730,7 +698,7 @@
 	text-decoration: underline;
 	text-underline-offset: 3px;
 }
-.guide :is(.guide-fields, .guide-more, .guide-output) a {
+.guide :is(.guide-intro, .guide-fields, .guide-more, .guide-output) a {
 	color: var(--ink);
 	text-decoration: underline;
 	text-underline-offset: 0.18em;

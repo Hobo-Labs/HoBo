@@ -602,6 +602,7 @@ label {
 [data-slot="reply-subcommands"] button {
 	min-height: 2.25rem;
 	padding: 0.125rem 0.5rem;
+	text-align: start;
 	font-size: 0.9rem;
 	box-shadow: none;
 	border-width: 2px;
