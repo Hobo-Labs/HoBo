@@ -220,6 +220,14 @@ the fleet; independent failure domains are not proven. A reported policy
 shortfall does not prevent the fleet from serving, and the absence of a
 shortfall does not establish current replication or backup health.
 
+## Resource names
+
+`src/resources.ts` holds the Bindle's resource names (`CD_RESOURCES`) and the
+tick's schedule (`CD_TICK_SCHEDULE`). The Bindle declaration is loaded by the
+Bindle loader and not compiled, so these names live in a compiled module and
+are exported from `@hobo/cd`. Other packages, such as the Vercel CD provider
+that checks its cron against the tick, import them by package name.
+
 ## Architecture rules (AGENTS.md)
 
 - **PACT**: `contracts/pacts/vercel-integration.pact.json` (exchange,

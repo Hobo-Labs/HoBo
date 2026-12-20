@@ -16,6 +16,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/local-engine.d.ts",
+      "default": "./dist/testing/local-engine.js"
     }
   },
   "scripts": {

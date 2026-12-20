@@ -25,7 +25,10 @@ import {
 } from "../../src/sources/drivers/git-pack.js";
 import type { GitReleaseBindings } from "../../src/sources/drivers/git-release.js";
 import { MemoryEventStore, T0, TENANT } from "../../src/testing/artifacts.js";
-import { gitExchanges, gitFixture } from "./git-fixtures.js";
+import {
+	gitExchanges,
+	gitFixture,
+} from "../../src/testing/sources/git-fixtures.js";
 import {
 	clock,
 	context,
@@ -33,7 +36,7 @@ import {
 	FixtureTransport,
 	type SubscriptionInit,
 	signal,
-} from "./support.js";
+} from "../../src/testing/sources/support.js";
 
 const { base, commits } = gitFixture;
 
