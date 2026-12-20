@@ -1428,6 +1428,12 @@ perform budget admission.
 
 `test/live-fixture.ts` isolates each child process, caps its output and stops its process group on timeout or exit. `test/support/rivet-test-engine.ts` reserves loopback ports, starts the engine with local storage and bounds shutdown. Each scenario still supplies its loader, environment, resource assertions, success marker and domain-specific cleanup. The live suites run locally and exercise actual engine processes.
 
+## Test profile
+
+`test/alchemy-home.setup.ts` points `ALCHEMY_HOME` at a temporary profile for
+each test file through `environmentOverlay()` from `@hobo/core/scoped-overlay`,
+and removes the profile when the file ends.
+
 ## Actor HTTP contracts
 
 The key-value and queue clients reach their actors through RivetKit's
@@ -1457,3 +1463,11 @@ Its tests import shared fixtures through package exports
 through `../` paths into another package.
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Shared test fixtures
+
+The namespace and schedule-messaging live lanes take their pricing scenarios from `@hobo/economics-pricing/testing`, a declared dependency, never through a relative path into another package, so turbo and impact selection see the edge.
+
+The messaging and topic bus suites take `createSqliteBusConformanceHost` from `@hobo/runtime-rivet/testing` the same way.
+
+The capability and support-report tests read the Bindle catalog as `CATALOG` from `@hobo/bindles`, a declared dependency.

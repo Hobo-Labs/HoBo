@@ -1,4 +1,4 @@
-import type { CommercialRequest } from "./_generated/cue/data_models/types.js";
+import type { ParsedCommercialRequest } from "./_generated/cue/data_models/parse.js";
 import {
 	addDecimal as add,
 	compareDecimal as cmp,
@@ -34,7 +34,10 @@ function weight(value: Decimal, bps: number) {
 	return mul(value, integer(BigInt(bps)));
 }
 
-export function assess(request: CommercialRequest, outcomes: ScenarioResult[]) {
+export function assess(
+	request: ParsedCommercialRequest,
+	outcomes: ScenarioResult[],
+) {
 	const costs = outcomes
 		.map((o) => ({ ...o, cost: signed(o.cash) }))
 		.sort((a, b) => cmp(b.cost, a.cost));

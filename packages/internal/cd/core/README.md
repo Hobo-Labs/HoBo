@@ -40,7 +40,7 @@ typed failures and a **Runbook** section; `konsistent` enforces the README).
 |---|---|---|
 | `@hobo/cd-core/freight` | `src/freight/` | Freight ledger, aliases, qualification, approval, retention (D2, D18) |
 | `@hobo/cd-core/ingest` | `src/ingest/` | OIDC trusted publishing and attestation ingest (D3) |
-| `@hobo/cd-core/sources` | `src/sources/` | Pull discovery: OCI, Git smart-HTTP, packages, HTTP index, HoBo CI, HoBo Rail (D3, I15) |
+| `@hobo/cd-core/sources` | `src/sources/` | Pull discovery: OCI, Git smart-HTTP, packages, HTTP index, HoBo CI, HoBo Rail (D3, I15); also the JSON helpers `encode`, `field`, `isRecord`, `isText`, `list`, `parseJson` and `text` |
 | `@hobo/cd-core/artifacts` | `src/artifacts/` | Content-addressed artifact store and blob retention (D18) |
 | `@hobo/cd-core/provenance` | `src/provenance/` | in-toto/SLSA via `@hobo/registry`, Sigstore bundles (D3) |
 | `@hobo/cd-core/sets` | `src/sets/` | Deployment Sets, Deltas, desired-state fold (D2, D5) |
@@ -63,6 +63,11 @@ typed failures and a **Runbook** section; `konsistent` enforces the README).
 | `@hobo/cd-core/posture` | `src/posture/` | Policy bindings, shadow decisions, posture service (D24, D25, I22, I23) |
 | `@hobo/cd-core/compose` | `src/compose/` | Composition used by `@hobo/cli` |
 | `@hobo/cd-core/testing` | `src/testing/` | Reusable in-process doubles for CD boundaries |
+| `@hobo/cd-core/testing/artifacts` | `src/testing/artifacts.ts` | Artifact-store test doubles: event store, telemetry, transport, credentials |
+| `@hobo/cd-core/testing/artifact-store-suite` | `src/testing/artifact-store-suite.ts` | Shared Vitest suite every `ArtifactStore` backend runs |
+| `@hobo/cd-core/testing/http-pact` | `src/testing/http-pact.ts` | `HttpTransport` that answers from recorded pact interactions |
+| `@hobo/cd-core/testing/sources` | `src/testing/sources/` | Freight-source doubles and recorded OCI, Git and package-registry fixtures |
+| `@hobo/cd-core/testing/verification` | `src/testing/verification.ts` | Verification doubles and spec builders |
 
 `src/adapters/` is a flat folder of single-file adapters onto other HoBo
 packages, each owned with the module that uses it: `planning`, `gatekeeper`,
@@ -111,6 +116,27 @@ Each sink is isolated; `events` returns copies and `clear()` resets its history.
 Pass a `delivery` result to exercise failure handling. This double does not
 persist dead letters or simulate webhook transport, retries, or a notification
 provider.
+
+### Shared test helpers
+
+Provider packages import CD test helpers by package name:
+
+| Entry | Main symbols |
+| --- | --- |
+| `@hobo/cd-core/testing/artifact-store-suite` | `artifactStoreTests`, `collect`, `rejection`, `META`, type `Harness` |
+| `@hobo/cd-core/testing/http-pact` | `pactTransport`, type `HttpInteraction` |
+| `@hobo/cd-core/testing/sources` | `MemoryEventStore`, `FixtureTransport`, `StaticCredentials`, `FakeAuthorizer`, `FakeLedger`, `asLedger`, `FakeProvenance`, `RecordingTelemetry`, `railReader`, `clock`, `context`, `digestOf`, `json`, `TENANT`, types `Exchange`, `SourceInit`, `SubscriptionInit`; fixtures `gitFixture`, `gitExchanges`, `OCI_FIXTURES`, `DIGESTS`, `COMMIT_B`, `PACKAGE_FIXTURES` |
+| `@hobo/cd-core/testing/verification` | `MemoryEventStore`, `ScriptedTransport`, `MapCredentials`, `RecordingVerifyPort`, `RecordingTelemetry`, `camp`, `fid`, `clock`, `context`, `json`, `query`, `thresholdSpec`, `comparisonSpec`, `MINUTE`, `T0`, `TENANT`, type `QueryInit` |
+
+`camp` and `fid` refuse an empty id. The artifact-store suite compares
+errors with the `ArtifactStoreError` of the build it is loaded from, so a
+backend that throws the published class imports the suite by package name.
+
+The Git fixture `src/testing/sources/git.json` is recorded by
+`test/sources/fixtures/generate-git.ts`. The files that held these helpers
+under `test/sources/`, `test/verification/fakes.ts` and
+`test/artifacts/{http-pact,backend-suite}.ts` now re-export the new modules
+for importers that still use those paths.
 
 Event corpus bodies built from entries keep keys such as `__proto__` as data.
 
@@ -234,3 +260,7 @@ text, so fractional seconds and offsets sort correctly.
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Shared test fixtures
+
+The rollout traffic test takes `observation` from `@hobo/stations/testing`, a declared dependency, never through a relative path into another package, so turbo and impact selection see the edge.

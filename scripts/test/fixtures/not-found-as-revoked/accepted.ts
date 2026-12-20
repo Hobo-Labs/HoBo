@@ -1,9 +1,15 @@
-import {
-	providerIssuedId,
-	type RevocationOutcome,
-	revocationFromStatus,
-	revocationUnknown,
-} from "@hobo/core/revocation";
+declare const issuedId: unique symbol;
+type ProviderIssuedId = string & { readonly [issuedId]: true };
+type RevocationOutcome =
+	| Readonly<{ kind: "revoked"; id: ProviderIssuedId }>
+	| Readonly<{ kind: "unknown"; reason: string }>;
+declare function providerIssuedId(value: string): ProviderIssuedId;
+declare function revocationUnknown(reason: string): RevocationOutcome;
+declare function revocationFromStatus(
+	id: ProviderIssuedId,
+	status: number,
+	success: readonly (200 | 201 | 202 | 204)[],
+): RevocationOutcome;
 
 export async function revokeSession(id: string): Promise<RevocationOutcome> {
 	const issued = providerIssuedId(id);
@@ -32,4 +38,8 @@ export async function closeArchive(close: () => Promise<void>): Promise<void> {
 
 export async function readBody(reader: ReadableStreamDefaultReader) {
 	await reader.cancel().catch(() => undefined);
+}
+
+export function invalidateSession(status: number): void {
+	if (!(status !== 410)) throw new Error("session status is unknown");
 }

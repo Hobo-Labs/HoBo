@@ -11,6 +11,10 @@ contract.
 pnpm --filter @hobo/cloud-kubernetes test
 ```
 
+The declaration, default-Yard and Yard event fold tests run the shared suites from
+`@hobo/testing-conformance/cloud`, a workspace development dependency, so turbo
+builds that package before these tests and impact selection sees the edge.
+
 ## Two lanes to a cluster
 
 This package has two paths, and the difference matters:

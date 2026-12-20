@@ -1,5 +1,5 @@
 import { OWNER_READ_ATTEMPTS } from "./owner-device-failure.js";
-import { deviceFrame } from "./owner-device-frame.js";
+import { deviceFrame, OWNER_RECOVERY_VIEW } from "./owner-device-frame.js";
 export function ownerDeviceView(
 	nonce: string,
 	expiresAt: number,
@@ -65,16 +65,17 @@ function refusal(code){
  $('heading').textContent='Store sign-in incomplete';
  note.hidden=false;note.textContent=code;
 }
+${OWNER_RECOVERY_VIEW}
 function end(text){
  remember(null);
  const success=text==='Completed';
  card.dataset.tone=success?'success':text==='Cancelled'?'':'error';
  $('scope').hidden=true;note.hidden=true;
- stopped=true;key=null;outgoing=null;fields.replaceChildren();form.hidden=true;$('heading').textContent=success?'Session complete':text==='Cancelled'?'Pairing cancelled':'Session ended';$('message').textContent=success?'Preview and production finished. You can close this tab.':text==='Stopped'?'HoBo stopped before completion. Check the deployment status before retrying.':text;
+ stopped=true;key=null;outgoing=null;clearActions();form.hidden=true;$('heading').textContent=success?'Session complete':text==='Cancelled'?'Pairing cancelled':'Session ended';$('message').textContent=success?'Preview and production finished. You can close this tab.':text==='Stopped'?'HoBo stopped before completion. Check the deployment status before retrying.':text;
 }
 function render(prompt,stage,deadline){
  if(id&&id===prompt?.id)return;
- fields.replaceChildren();id=prompt?.id;submit.hidden=!prompt;back.hidden=!prompt?.params.canGoBack;
+ clearActions();id=prompt?.id;cancel.textContent='Cancel';cancel.hidden=false;submit.hidden=!prompt;back.hidden=!prompt?.params.canGoBack;
  $('message').textContent=prompt?prompt.params.message:stage;
  if(prompt?.params.paused||prompt?.params.finished){
   const {finished,retry,target,code}=prompt.params;
@@ -84,6 +85,7 @@ function render(prompt,stage,deadline){
   note.textContent='Owner session connected until '+new Date(deadline).toLocaleTimeString()+'. Keep this tab open.'+(code?' Result code · '+code:'');
   submit.textContent=retry?'Retry '+target:'End session';
   submit.disabled=false;cancel.hidden=!retry;cancel.textContent='End session';
+  showRecovery(prompt.params);
   return
  }
  if(!prompt){
@@ -97,9 +99,11 @@ function render(prompt,stage,deadline){
  $('heading').textContent='Confirm in HoBo';
  const schema=prompt.params.requestedSchema;
  const review=!!schema.properties.approved;
- $('heading').textContent=prompt.params.retry?'Check your store':review?'Review deployment':schema.properties.store?'Choose your store':schema.properties.BWS_SERVER?'Choose your Bitwarden region':'Confirm in HoBo';
+ submit.textContent=prompt.params.retry?'Try again':'Continue';
+ $('heading').textContent=prompt.params.ownerApp?'Verify GitHub App':prompt.params.ownerRelay?'Restore relay settings':prompt.params.retry?'Check your store':review?'Review deployment':schema.properties.store?'Choose your store':schema.properties.BWS_SERVER?'Choose your Bitwarden region':'Confirm in HoBo';
  $('scope').hidden=!review;
  note.textContent='Your answers are encrypted for the waiting HoBo process. Never enter a master password or MFA code here.'+(review?' Bitwarden setup may grant machine access and issue a one-day token. Cancelling prevents the next target. A running deployment may finish.':'');
+ showRecovery(prompt.params,Object.keys(schema.properties).length===0);
  for(const [name,spec] of Object.entries(schema.properties)){
   const label=document.createElement('label');label.textContent=spec.title||name;fields.append(label);
   if(name==='link'){
@@ -131,8 +135,9 @@ function render(prompt,stage,deadline){
    }
   }
   if(input.type==='checkbox')label.prepend(input);else label.append(input);
+  if(name==='HOBO_CI_GITHUB_APP_PRIVATE_KEY')attachKeyPicker(input);
  }
- submit.textContent=prompt.params.retry?'Try again':'Continue';submit.disabled=false;(fields.querySelector('input,select,a')||submit).focus();
+ submit.disabled=false;(fields.querySelector('input,select,button,a')||submit).focus();
 }
 const attempts=${OWNER_READ_ATTEMPTS};
 async function exchange(packet){
@@ -177,7 +182,7 @@ async function cycle(){
  if(stopped)return;
  if(message.cancel||outgoing?.cancel)return end('The connection closed during cancellation. Verify the operation status before retrying.');
  if(saved()&&error.message==='offline'){
-  fields.replaceChildren();submit.hidden=true;back.hidden=true;id=null;
+  clearActions();submit.hidden=true;back.hidden=true;id=null;
   $('heading').textContent='Connection interrupted';
   if(!resuming&&seq>0&&resumeCount<attempts-1){
    resumeCount++;
@@ -202,11 +207,11 @@ async function cycle(){
 }
 back.onclick=()=>{
  if(back.hidden||stopped||!id||submit.disabled)return;
- back.hidden=true;submit.hidden=true;fields.replaceChildren();
+ back.hidden=true;submit.hidden=true;clearActions();
  $('message').textContent='Returning to store selection…';
  outgoing={answer:{id,action:'decline',content:{}}};cycle()
 };
-cancel.onclick=()=>{if(!key)return end('Cancelled');outgoing={cancel:true};fields.replaceChildren();form.hidden=true;$('message').textContent='Cancelling…';cycle()};
+cancel.onclick=()=>{if(!key)return end('Cancelled');outgoing={cancel:true};clearActions();form.hidden=true;$('message').textContent='Cancelling…';cycle()};
 form.onsubmit=async event=>{
  event.preventDefault();if(stopped||submit.disabled||submit.hidden)return;submit.disabled=true;$('error').textContent='';
  if(!key){
@@ -217,10 +222,10 @@ form.onsubmit=async event=>{
   outgoing={code};$('heading').textContent='Connecting';
  }else{
   const content=Object.create(null);
-  for(const input of fields.querySelectorAll('input,select'))if(input.name&&!input.disabled&&input.value)content[input.name]=input.type==='checkbox'?input.checked:input.value;
+  for(const input of fields.querySelectorAll('input,select'))if(input.name&&!input.disabled&&input.value)content[input.name]=input.type==='checkbox'?input.checked:pemValues.get(input)??input.value;
   outgoing={answer:{id,action:'accept',content}};
  }
- fields.replaceChildren();submit.hidden=true;back.hidden=true;cycle()
+ clearActions();submit.hidden=true;back.hidden=true;cycle()
 };
 if(${prefill}&&(location.hash||location.search)){
  const fragment=location.hash,handle=new URLSearchParams(location.search).get('prefill');
@@ -247,7 +252,7 @@ if(${prefill}&&(location.hash||location.search)){
 }
 if(!fingerprint||!isSecureContext)end('Use the complete private link from HoBo.');
 else if(saved()){
- resuming=true;fields.replaceChildren();submit.hidden=true;
+ resuming=true;clearActions();submit.hidden=true;
  $('heading').textContent='Reconnecting';
  $('message').textContent='Checking your existing HoBo session…';
  start().then(()=>{if(!stopped){outgoing={resume:saved()};cycle()}}).catch(()=>end('Unable to reconnect securely.'));

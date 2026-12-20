@@ -67,17 +67,22 @@ function isNotFoundLiteral(node: ESTree.Node): boolean {
 
 type Comparison = "equal" | "unequal";
 
-function notFoundComparisons(node: ESTree.Node, found: Comparison[]): void {
+function notFoundComparisons(
+	node: ESTree.Node,
+	found: Comparison[],
+	negated = false,
+): void {
 	if (node.type === "LogicalExpression") {
-		notFoundComparisons(node.left, found);
-		notFoundComparisons(node.right, found);
+		notFoundComparisons(node.left, found, negated);
+		notFoundComparisons(node.right, found, negated);
 	} else if (node.type === "UnaryExpression" && node.operator === "!") {
-		notFoundComparisons(node.argument, found);
+		notFoundComparisons(node.argument, found, !negated);
 	} else if (node.type === "BinaryExpression") {
 		if (!isNotFoundLiteral(node.left) && !isNotFoundLiteral(node.right)) return;
-		if (node.operator === "===" || node.operator === "==") found.push("equal");
+		if (node.operator === "===" || node.operator === "==")
+			found.push(negated ? "unequal" : "equal");
 		if (node.operator === "!==" || node.operator === "!=")
-			found.push("unequal");
+			found.push(negated ? "equal" : "unequal");
 	}
 }
 

@@ -55,10 +55,21 @@ function clearedTarget(statement: ESTree.ExpressionStatement): ESTree.Node {
 	return expression;
 }
 
-function namesIdentifier(text: string, identifier: string): boolean {
-	return new RegExp(
-		`(?<![\\w$.])${identifier.replaceAll("$", "\\$")}(?![\\w$])`,
-	).test(text);
+function readsHandle(
+	node: ESTree.Node,
+	handle: string,
+	text: (part: ESTree.Node) => string,
+): boolean {
+	if (isFunction(node)) return false;
+	if (node.type === "Identifier") return node.name === handle;
+	if (node.type === "MemberExpression") {
+		if (text(node) === handle) return true;
+		return (
+			readsHandle(node.object, handle, text) ||
+			(node.computed && readsHandle(node.property, handle, text))
+		);
+	}
+	return childNodes(node).some((child) => readsHandle(child, handle, text));
 }
 
 function copiesOf(
@@ -72,7 +83,7 @@ function copiesOf(
 					declarator.id.type === "Identifier" &&
 					declarator.init !== null &&
 					declarator.init !== undefined &&
-					text(declarator.init).includes(handle)
+					readsHandle(declarator.init, handle, text)
 						? [declarator.id.name]
 						: [],
 				)
@@ -105,21 +116,28 @@ function childNodes(node: ESTree.Node): ESTree.Node[] {
 	return children;
 }
 
-function awaitsRevocation(node: ESTree.Node, anyAwait: boolean): boolean {
+function awaitsRevocation(
+	node: ESTree.Node,
+	anyAwait: boolean,
+	usesHandle: (argument: ESTree.Node) => boolean,
+): boolean {
 	if (isFunction(node)) return false;
 	if (node.type === "AwaitExpression") {
-		if (anyAwait) return true;
+		if (anyAwait && usesHandle(node.argument)) return true;
 		const argument =
 			node.argument.type === "ChainExpression"
 				? node.argument.expression
 				: node.argument;
 		if (
 			argument.type === "CallExpression" &&
-			namesRevocation(calleeName(argument.callee) ?? "")
+			namesRevocation(calleeName(argument.callee) ?? "") &&
+			usesHandle(argument)
 		)
 			return true;
 	}
-	return childNodes(node).some((child) => awaitsRevocation(child, anyAwait));
+	return childNodes(node).some((child) =>
+		awaitsRevocation(child, anyAwait, usesHandle),
+	);
 }
 
 export const noHandleClearedBeforeRevokeRule = defineRule({
@@ -165,36 +183,42 @@ export const noHandleClearedBeforeRevokeRule = defineRule({
 					const handle = text(clearedTarget(statement));
 					const earlier = node.body.slice(0, index);
 					const readBefore = earlier.some((statement) =>
-						text(statement).includes(handle),
+						readsHandle(statement, handle, text),
 					);
 					const copies = copiesOf(earlier, handle, text);
 					const usesHandle = (later: ESTree.Node) =>
-						text(later).includes(handle) ||
-						copies.some((copy) => namesIdentifier(text(later), copy));
+						(anyAwait && readBefore) ||
+						readsHandle(later, handle, text) ||
+						copies.some((copy) => readsHandle(later, copy, text));
 					if (
 						node.body
 							.slice(index + 1)
-							.some(
-								(later) =>
-									awaitsRevocation(later, anyAwait) &&
-									((anyAwait && readBefore) || usesHandle(later)),
-							)
+							.some((later) => awaitsRevocation(later, anyAwait, usesHandle))
 					)
 						context.report({ node: statement, messageId: "beforeRevoke" });
 				});
 			},
 			TryStatement(node) {
 				if (revoking.length === 0 || !node.finalizer) return;
-				if (!awaitsRevocation(node.block, inRevocation())) return;
-				const attempted = context.sourceCode.getText(node.block);
-				for (const statement of node.finalizer.body)
-					if (
-						clearsHandle(statement) &&
-						attempted.includes(
-							context.sourceCode.getText(clearedTarget(statement)),
-						)
-					)
+				const text = (part: ESTree.Node) => context.sourceCode.getText(part);
+				const earlier =
+					node.parent?.type === "BlockStatement"
+						? node.parent.body.slice(0, node.parent.body.indexOf(node))
+						: [];
+				for (const statement of node.finalizer.body) {
+					if (!clearsHandle(statement)) continue;
+					const handle = text(clearedTarget(statement));
+					const copies = copiesOf(
+						[...earlier, ...node.block.body],
+						handle,
+						text,
+					);
+					const usesHandle = (argument: ESTree.Node) =>
+						readsHandle(argument, handle, text) ||
+						copies.some((copy) => readsHandle(argument, copy, text));
+					if (awaitsRevocation(node.block, inRevocation(), usesHandle))
 						context.report({ node: statement, messageId: "inFinally" });
+				}
 			},
 		};
 	},

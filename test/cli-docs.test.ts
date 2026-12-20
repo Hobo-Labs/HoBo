@@ -3,8 +3,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { CANONICAL_VERBS } from "@hobo/cli-shell/verbs";
 import { test } from "vitest";
-import { CANONICAL_VERBS } from "../packages/internal/core/cli-shell/src/verbs.js";
 
 import {
 	checkCliDocs,

@@ -33,3 +33,8 @@ export async function expireToken(id: string): Promise<void> {
 }
 
 declare function revokeUpstream(id: string): Promise<void>;
+
+export function invalidateSession(status: number): boolean {
+	if (!(status !== 410)) return true;
+	return status === 204;
+}

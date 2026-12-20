@@ -45,7 +45,10 @@ running; a fleet ghost binding logs
 recovery, so the next tick tries again; an isolated worker logs
 `hobo_ci_jit_runner_deregister_unconfirmed` instead of
 `hobo_ci_jit_runner_deregistered`; orphan recovery logs the outcome and
-retries the delete on later passes while it force-cancels the run. A reserved
+retries the delete on later passes while it force-cancels the run, then
+re-runs its failed jobs for `pull_request`, `push` and `merge_group` runs; a
+merge group GitHub refuses to re-run has left the queue, and the log says to
+re-queue the pull request. A reserved
 candidate whose dispatch throws is retained and logged as
 `hobo_ci_reserved_dispatch_retained`. Owner sign-in revokes the GitHub user
 token through `DELETE /applications/{client_id}/token` and, unless GitHub
@@ -228,6 +231,12 @@ See [acceptance evidence](acceptance/README.md).
 Unit tests that alter a parsed record build the altered copy from a typed
 protobuf value or a null-prototype object, never from a spread of `JSON.parse` output.
 
+The test setup overrides process-global state only through
+`@hobo/core/scoped-overlay`: `tmpfs-tmpdir.ts` and the NATS support harness open
+`TMPDIR` and `HOBO_FLEET_NATS_CA` with `environmentOverlay()`, and
+`no-leaked-handles.ts` opens its tracking timers on `globalThis` with
+`propertyOverlay`, so overlapping scopes can close in any order.
+
 The CLI Docker driver starts every `docker` call through one process port
 (`createDockerRun`), which puts the call in its own process group. A timeout,
 an oversized output or the driver's `signal` aborting kills that whole group, so
@@ -253,6 +262,11 @@ must first discover its definition on the default branch; it can then be dispatc
 for a selected branch. Its artifact records the actual self-hosted runner name,
 repository, ref and checked-out SHA. Match its `hobo-<lease UUID>` runner to the
 account lease API's actual job attribution to inspect routing and settlement.
+
+`contracts/backend-swap.consumer.test.ts` runs one pipeline on the Actions,
+Cloudflare and Dagger backends. It takes the Cloudflare native context from
+`@hobo/ci-cf/testing` and the local Dagger engine from `@hobo/ci-dagger/testing`,
+both declared dependencies, never through a relative path into their tests.
 
 ## Follow HoBo platform budgets
 
@@ -2548,3 +2562,8 @@ and on 404 verify the host mounted /mcp. A timeout is inconclusive.
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+`@hobo/ci-gh-actions/bootstrap` exports the pinned runner version and digests,
+and `@hobo/ci-gh-actions/webhook-signature` exports `signWebhookBody` and
+`verifyWebhookSignature`, so other packages and the root tests import them by
+name instead of through `../` paths into `src/`.

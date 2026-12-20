@@ -5,7 +5,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { InferenceUse, SessionRequest } from "@hobo/identity-core";
 import { expect, it } from "vitest";
-import { inferenceGrant } from "../src/operational-session.js";
+import {
+	inferenceGrant,
+	operationalSession,
+} from "../src/operational-session.js";
+import { createRelayOwnerSessions } from "../src/relay-owner-session.js";
 
 it("gates effects, keeps help available and resumes through the default relay in the binary", () => {
 	const home = mkdtempSync(join(tmpdir(), "hobo-session-"));
@@ -16,7 +20,9 @@ it("gates effects, keeps help available and resumes through the default relay in
 				[
 					"--import",
 					new URL("./support/verified-relay.mjs", import.meta.url).href,
-					fileURLToPath(new URL("../dist/bin/hobo.js", import.meta.url)),
+					fileURLToPath(
+						new URL("../dist/bin/hobo-launcher.js", import.meta.url),
+					),
 					...argv,
 				],
 				{
@@ -25,7 +31,6 @@ it("gates effects, keeps help available and resumes through the default relay in
 						PATH: process.env.PATH,
 						HOME: home,
 						HOBO_HOME: home,
-						HOBO_SESSION_MODE: "required",
 						CI: ci ? "true" : "false",
 					},
 					encoding: "utf8",
@@ -33,6 +38,11 @@ it("gates effects, keeps help available and resumes through the default relay in
 				},
 			);
 		expect(run(true, "ci", "--help").status).toBe(0);
+		expect(run(true, "--help").status).toBe(0);
+		expect(run(true, "login", "--help").status).toBe(0);
+		expect(JSON.parse(run(true, "fleet", "status", "--json").stdout).code).toBe(
+			"HOBO_SESSION_REQUIRED",
+		);
 		const denied = run(true, "new", "app", "--json");
 		expect(denied.status).toBe(1);
 		expect(JSON.parse(denied.stdout)).toMatchObject({
@@ -109,3 +119,84 @@ it("rechecks authorization, account and policy on every inference turn", async (
 	revoked = true;
 	await expect(grant.verify(use.account)).rejects.toThrow();
 });
+
+it("denies an unconfigured relay and offers recovery outside the gated commands", async () => {
+	const sessions = createRelayOwnerSessions({
+		now: () => 0,
+		sleep: async () => {},
+		fetch: async () =>
+			Response.json({ error: "not_configured" }, { status: 409 }),
+	});
+	try {
+		expect(
+			await operationalSession({
+				argv: ["fleet", "status"],
+				request: undefined,
+				env: { HOBO_SESSION_MODE: "required" },
+				sessions,
+				present: async () => {
+					throw new Error("Unexpected device approval");
+				},
+				fetch,
+			}),
+		).toBe("denied");
+		const state = sessions.state();
+		expect(state).toMatchObject({
+			status: "failed",
+			error: { code: "HOBO_RELAY_LOGIN_NOT_CONFIGURED" },
+		});
+		if (state.status !== "failed") throw new Error("Expected refusal");
+		const guidance = state.error.remediation.join(" ");
+		expect(guidance).toContain("relay administrator");
+		expect(guidance).toContain("hobo login");
+		expect(guidance).toContain("OIDC");
+		expect(guidance).not.toContain("hobo ci");
+	} finally {
+		sessions.close();
+	}
+});
+
+it.each([
+	["expired_token", true, "relay", 2],
+	["expired_token", false, "denied", 2],
+	["access_denied", true, "denied", 1],
+] as const)(
+	"handles %s with subsequent approval %s",
+	async (error, approve, expected, count) => {
+		const codes: string[] = [];
+		const sessions = createRelayOwnerSessions({
+			now: () => 0,
+			sleep: async () => {},
+			fetch: async (url) => {
+				if (String(url).endsWith("/device"))
+					return Response.json({
+						verification_uri: "https://github.com/login/device",
+						user_code: `CODE-${codes.length}`,
+						device_code: "D".repeat(52),
+						expires_in: 600,
+						interval: 1,
+					});
+				if (approve && codes.length === 2)
+					return Response.json({
+						session_token: "S".repeat(52),
+						expires_in: 300,
+					});
+				return Response.json({ error }, { status: 400 });
+			},
+		});
+		expect(
+			await operationalSession({
+				argv: ["fleet", "status"],
+				request: undefined,
+				env: { HOBO_SESSION_MODE: "required" },
+				sessions,
+				present: async ({ userCode }) => {
+					codes.push(userCode);
+				},
+				fetch,
+			}),
+		).toBe(expected);
+		expect(codes).toEqual(["CODE-0", "CODE-1"].slice(0, count));
+		sessions.close();
+	},
+);

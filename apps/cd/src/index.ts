@@ -57,6 +57,7 @@ export {
 	prepareVercelConnection,
 } from "./prepare.js";
 export { cdProjectDir } from "./project.js";
+export { CD_RESOURCES, CD_TICK_SCHEDULE } from "./resources.js";
 export {
 	createVercelConnectFlow,
 	VERCEL_CLIENT_SECRET_KEY,

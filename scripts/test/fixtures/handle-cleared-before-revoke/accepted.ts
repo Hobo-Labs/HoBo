@@ -65,3 +65,8 @@ export async function shutdown(): Promise<void> {
 	for (const id of [...unconfirmed]) await revokeSession(id);
 	await park(current);
 }
+
+export async function clearAndClose(sessionId: string): Promise<void> {
+	session = undefined;
+	await revokeSession(sessionId);
+}

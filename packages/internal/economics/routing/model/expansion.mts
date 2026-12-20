@@ -1,7 +1,9 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import type ts from "typescript";
+import ts from "typescript";
 import { bind, parse, read } from "./syntax.mts";
+
+const compiledNetworkSource = read("../dist/network.js");
 
 let verified:
 	| Readonly<{ quoteFactors: readonly bigint[]; quoteContext: string }>
@@ -14,7 +16,7 @@ export function verifyQuote() {
 	const holes = new Map<string, ts.Node>();
 	bind(
 		parse(`import { compareProviders, parseDecimal, } from "@hobo/economics-calculator";
-import { parseNetwork } from "./_generated/cue/data_models/parse.js";
+import { parseNetwork } from "./manifest.js";
 export function quoteNetwork(network, request) {
 const n=parseNetwork(network);const charges=new Map();
 for(const item of compareProviders(request)){
@@ -49,7 +51,7 @@ pending={node:r.to,visited,hops,previous:pending};
 }
 return paths;
 }`),
-		parse(read("../dist/network.js")),
+		parse(compiledNetworkSource),
 		holes,
 	);
 	function expr(id: string) {
@@ -226,6 +228,115 @@ return paths;
 	const executableQuote = quoteAdmission.split("; For scale")[0];
 	ok(executableQuote);
 	ok(executableQuote?.includes("(define-fun result"));
+	const replayModule = parse(read("quote.mts"));
+	function replayFunction(name: string) {
+		const fn = replayModule.statements.find(
+			(n) => ts.isFunctionDeclaration(n) && n.name?.text === name,
+		);
+		ok(fn && ts.isFunctionDeclaration(fn) && fn.body);
+		return fn;
+	}
+	const fractionPattern = parse(String.raw`function fraction(s:string){
+ok(/^\d+(\.\d+)?$/.test(s));
+const [whole,part=""]=s.split(".");
+ok(whole);
+const factor=$factor;
+const numerator=BigInt(whole+part)*factor;
+const scale=10n**BigInt(part.length);
+return {numerator,scale};
+}`).statements[0];
+	ok(fractionPattern);
+	const replayScale = new Map<string, ts.Node>();
+	bind(fractionPattern, replayFunction("fraction"), replayScale);
+	strictEqual(replayScale.get("$factor")?.getText(), String(factors[0]) + "n");
+	const priceLoop = replayFunction("certifyPrices").body?.statements.find(
+		ts.isForOfStatement,
+	);
+	const loopPattern = parse(
+		[
+			"for(const price of certificate.report){",
+			'if(!network.resources.some((r)=>r.id===price.id))return reject("unbound price");',
+			'if(price.status!=="estimated")return reject(`uncertified price: ${price.status}`);',
+			"strictEqual(price.currency,currency);",
+			'const precision="fixed price requires exact nonnegative micros";',
+			'if(price.cash.startsWith("-"))return reject(precision);',
+			"const {numerator,scale}=fraction(price.cash);",
+			"if(numerator%scale!==0n)return reject(precision);",
+			"charges.set(price.id,String(numerator/scale));",
+			"}",
+		].join("\n"),
+	).statements[0];
+	ok(loopPattern && priceLoop);
+	bind(loopPattern, priceLoop, new Map());
+	const resourcePattern = parse(
+		[
+			"for(const [index,resource] of network.resources.entries()){",
+			"const cash=charges.get(resource.id);ok(cash);",
+			"if(cash.length>$width){",
+			'const rejection={name:"CueConstraintError",definition:"Network",message:new RegExp(`^#Network: /resources/${index}/fixedMicros `),};',
+			"throws(()=>quoteNetwork(input.network,request),rejection);",
+			"return {pricing,rejection};",
+			"}resource.fixedMicros=cash;",
+			"}",
+		].join("\n"),
+	).statements[0];
+	const resourceLoop = replayFunction("certifyPrices").body?.statements.filter(
+		ts.isForOfStatement,
+	)[1];
+	ok(resourcePattern && resourceLoop);
+	const resourceTerms = new Map<string, ts.Node>();
+	bind(resourcePattern, resourceLoop, resourceTerms);
+	const widthGuard = resourceTerms.get("$width");
+	ok(widthGuard && ts.isNumericLiteral(widthGuard));
+	const places = Number(width) + 1;
+	let lower = String(10n ** BigInt(places));
+	for (let n = places; n > 0; n--)
+		lower = `(ite (= n ${n}) ${10n ** BigInt(n - 1)} ${lower})`;
+	const wireProof = read("QuoteWire.smt2")
+		.replace("@limit", String(10n ** BigInt(places)))
+		.replace("@lower", lower)
+		.replaceAll("@width", String(places))
+		.replace("@guard", widthGuard.text);
+	strictEqual(check(wireProof), "unsat\nsat\nsat\nsat\nunsat\nsat\nsat");
+	for (const [from, to, i] of [
+		["(> digits", "(>= digits", 0],
+		["(>= value limit)", "(> value limit)", 0],
+		["(* value 10)", "(* value 11)", 0],
+		["(and (= first (- 1)) tooWide)", "tooWide", 4],
+		["cursor first))", "(+ cursor 1) first))", 4],
+		["(= probe cursor)", "(< probe cursor)", 4],
+	] as const)
+		strictEqual(check(wireProof.replace(from, to)).split("\n")[i], "sat", from);
+	console.log(
+		"Canonical decimal width and the earliest rejected resource agree through every quote prefix",
+	);
+	const microFactor = factors[0];
+	ok(microFactor);
+	const precisionProof =
+		executableQuote +
+		read("QuotePrecision.smt2")
+			.replace(
+				"@units",
+				atScale((_, s) => `(* q ${10 ** s})`),
+			)
+			.replace("@factor", String(microFactor));
+	strictEqual(check(precisionProof), "unsat\nsat\nsat\nsat\nunsat\nsat\nsat");
+	for (const [from, to, index] of [
+		["(distinct r 0)", "false", 0],
+		["(or negative", "(or false", 0],
+		["(* 10000000 candidate)", "(* 1000000 candidate)", 0],
+		["(= q micros)", "(= q coefficient)", 0],
+		["(* n 10)", "(* n 9)", 4],
+		["(* d 10)", "(* d 9)", 4],
+	] as const)
+		strictEqual(
+			check(precisionProof.replace(from, to)).split("\n")[index],
+			"sat",
+			from,
+		);
+	console.log(
+		"Quote replay preserves integer micros and exactness through arbitrary decimal padding",
+	);
 	const fold = executableQuote + read("QuoteFold.smt2");
 	strictEqual(check(fold), "sat\nunsat\nsat\nsat");
 	for (const [from, to] of [

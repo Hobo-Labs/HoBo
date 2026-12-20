@@ -26,6 +26,11 @@ out of the queue when GitHub handled it before the entry existed. On
 `a18022b718` carried the tree of `5740a32158` merged onto `main` and lacked the
 pushed fix.
 
+Before anything else, `stack:land` reads the open `main red:` issues
+([CI health monitor](health-monitor.md#main-red)). When the stack changes a
+file a red test lives in and another open pull request already changes it,
+it queues nothing and names that pull request.
+
 Before each request, `stack:land` fetches every layer it would land
 (`git fetch <repo> refs/heads/<branch>`) and compares the branch tip with the
 head GitHub reports. When one differs it sends nothing for that stack and

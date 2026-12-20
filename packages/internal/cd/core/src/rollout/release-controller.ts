@@ -32,6 +32,8 @@ import {
 	type ReleaseHealthPolicy,
 } from "../verification/release-health.js";
 
+export class AppliedYardLeaseHeld extends Error {}
+
 type Step = ReviewedPlan["assignments"][number];
 export type ReleaseStepPolicy = Readonly<{
 	required: boolean;
@@ -361,7 +363,18 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 					if (prior?.status === "READY" && !d.provider(step).reconcile)
 						return prior.status;
 					if (!(await safe()) || !intact()) return "POLICY";
-					const lease = await d.lease(step, ctx);
+					let lease: ReconcilerLease;
+					try {
+						lease = await d.lease(step, ctx);
+					} catch (error) {
+						if (
+							error instanceof AppliedYardLeaseHeld &&
+							prior?.status === "PENDING" &&
+							step.target.provider === "yard"
+						)
+							return "PENDING";
+						throw error;
+					}
 					if (lease.campId !== step.target.campId) return "REVOKED";
 					const request = {
 						plan,

@@ -4,9 +4,12 @@ import { noDirectDeploymentRecordReadRule } from "./rules/no-direct-deployment-r
 import { noEnvironmentCredentialRule } from "./rules/no-environment-credential.ts";
 import { noFailOpenDecisionRule } from "./rules/no-fail-open-decision.ts";
 import { noHandleClearedBeforeRevokeRule } from "./rules/no-handle-cleared-before-revoke.ts";
+import { noLifoGlobalRestoreRule } from "./rules/no-lifo-global-restore.ts";
 import { noNotFoundAsRevokedRule } from "./rules/no-not-found-as-revoked.ts";
+import { noProviderDoubleWithoutPactRule } from "./rules/no-provider-double-without-pact.ts";
 import { noRawMcpHandshakeNameRule } from "./rules/no-raw-mcp-handshake-name.ts";
 import { noRecencyCorrelatedResultRule } from "./rules/no-recency-correlated-result.ts";
+import { noTaggedDigestImageRule } from "./rules/no-tagged-digest-image.ts";
 import { noUnboundedModuleCacheRule } from "./rules/no-unbounded-module-cache.ts";
 import { noUnguardedFreshnessRule } from "./rules/no-unguarded-freshness.ts";
 import { noUnstrippedHeaderForwardRule } from "./rules/no-unstripped-header-forward.ts";
@@ -21,9 +24,12 @@ const antiSlopHoboPlugin = eslintCompatPlugin({
 		"no-environment-credential": noEnvironmentCredentialRule,
 		"no-fail-open-decision": noFailOpenDecisionRule,
 		"no-handle-cleared-before-revoke": noHandleClearedBeforeRevokeRule,
+		"no-lifo-global-restore": noLifoGlobalRestoreRule,
 		"no-not-found-as-revoked": noNotFoundAsRevokedRule,
 		"no-raw-mcp-handshake-name": noRawMcpHandshakeNameRule,
 		"no-recency-correlated-result": noRecencyCorrelatedResultRule,
+		"no-provider-double-without-pact": noProviderDoubleWithoutPactRule,
+		"no-tagged-digest-image": noTaggedDigestImageRule,
 		"no-unbounded-module-cache": noUnboundedModuleCacheRule,
 		"no-unguarded-freshness": noUnguardedFreshnessRule,
 		"require-loopback-guard": requireLoopbackGuardRule,

@@ -13,13 +13,13 @@ import {
 	createRivetDurableTopicBusActor,
 	createRivetDurableTopicMetadataGrant,
 } from "@hobo/runtime-rivet";
+import { createSqliteBusConformanceHost } from "@hobo/runtime-rivet/testing";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { setup } from "rivetkit";
 import { expect, it } from "vitest";
-import { createSqliteBusConformanceHost } from "../../../runtime/rivet/test/fixtures/durable-topic-bus-conformance.js";
 import {
 	bindRivetBindleTopicEntrypoint,
 	createRivetBindleTopicBusApplication,

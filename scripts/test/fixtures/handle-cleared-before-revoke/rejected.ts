@@ -40,3 +40,12 @@ export class Writer {
 		}
 	}
 }
+
+export async function closeCurrent(): Promise<void> {
+	const current = session;
+	try {
+		await current?.runtime.revoke();
+	} finally {
+		session = undefined;
+	}
+}

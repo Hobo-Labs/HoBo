@@ -229,6 +229,7 @@ export default defineConfig({
 				},
 			],
 			rules: {
+				"anti-slop-hobo/no-tagged-digest-image": "error",
 				"anti-slop-hobo/require-process-group-guard": "error",
 			},
 		},
@@ -260,6 +261,52 @@ export default defineConfig({
 			files: ["apps/mcp/src/handshake.ts"],
 			rules: {
 				"anti-slop-hobo/no-raw-mcp-handshake-name": "off",
+			},
+		},
+		{
+			files: [
+				"packages/internal/providers/**/test/**/*.test.*",
+				"packages/internal/providers/**/test/**/support/**",
+			],
+			jsPlugins: [
+				{
+					name: "anti-slop-hobo",
+					specifier: "./tools/oxlint/anti-slop-hobo/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-hobo/no-provider-double-without-pact": "error",
+			},
+		},
+		{
+			files: [
+				"packages/**",
+				"apps/**",
+				"tools/**",
+				"scripts/**",
+				"test/**",
+				"examples/**",
+			],
+			jsPlugins: [
+				{
+					name: "anti-slop-hobo",
+					specifier: "./tools/oxlint/anti-slop-hobo/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-hobo/no-lifo-global-restore": "error",
+			},
+		},
+		{
+			files: [
+				"**/*.test.ts",
+				"**/*.test.mts",
+				"**/*.test.tsx",
+				"**/*.spec.ts",
+				"scripts/test/fixtures/anti-slop-hobo/**",
+			],
+			rules: {
+				"anti-slop-hobo/no-lifo-global-restore": "off",
 			},
 		},
 	],

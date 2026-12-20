@@ -23,7 +23,7 @@ const configDirectory = mkdtempSync(
 );
 after(() => rmSync(configDirectory, { recursive: true, force: true }));
 
-function lintFixtures(): readonly string[] {
+function lintFixture(file: "accepted.ts" | "rejected.ts"): readonly string[] {
 	const config = join(configDirectory, "oxlint.json");
 	writeFileSync(
 		config,
@@ -40,37 +40,34 @@ function lintFixtures(): readonly string[] {
 	);
 	const result = spawnSync(
 		join(root, "node_modules/.bin/oxlint"),
-		["-c", config, "--threads=1", "-f", "json", "."],
+		["-c", config, "--threads=1", "-f", "json", file],
 		{ cwd: fixtures, encoding: "utf8" },
 	);
 	assert.equal(result.error, undefined);
+	assert.equal(result.status, file === "rejected.ts" ? 1 : 0, result.stderr);
 	const report: { readonly diagnostics: readonly OxlintDiagnostic[] } =
 		JSON.parse(result.stdout);
 	return report.diagnostics
-		.filter((diagnostic) => diagnostic.code === RULE)
-		.map(
-			(diagnostic) =>
-				`${diagnostic.filename}:${diagnostic.labels[0]?.span.line}`,
-		)
+		.map((diagnostic) => {
+			assert.equal(diagnostic.code, RULE);
+			assert.equal(diagnostic.filename, file);
+			return `${diagnostic.filename}:${diagnostic.labels[0]?.span.line}`;
+		})
 		.sort();
 }
 
 describe("anti-slop-hobo/no-handle-cleared-before-revoke", () => {
-	const findings = lintFixtures();
-
 	it("rejects a handle cleared before its revoke, after it in a revoke, from a map and in a finally", () => {
-		assert.deepEqual(findings, [
+		assert.deepEqual(lintFixture("rejected.ts"), [
 			"rejected.ts:15",
 			"rejected.ts:21",
 			"rejected.ts:28",
 			"rejected.ts:39",
+			"rejected.ts:49",
 		]);
 	});
 
 	it("accepts a handle cleared after its revoke confirms and unrelated clears", () => {
-		assert.deepEqual(
-			findings.filter((finding) => finding.startsWith("accepted.ts")),
-			[],
-		);
+		assert.deepEqual(lintFixture("accepted.ts"), []);
 	});
 });
