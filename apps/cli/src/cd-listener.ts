@@ -86,7 +86,10 @@ function publicFeed(request: CdOperatorRequest): boolean {
 	return (
 		parsed.ok &&
 		parsed.value.kind === "feed" &&
-		(PUBLIC_FEED_PATHS.has(path) ||
+		((request.method === "POST" &&
+			(request.path === FEED_ROUTES.contentGrant ||
+				request.path === FEED_ROUTES.contentRead)) ||
+			PUBLIC_FEED_PATHS.has(path) ||
 			/^\/v1\/cd\/blobs\/sha256(?::|%3a)[0-9a-f]{1,64}$/iu.test(path))
 	);
 }
