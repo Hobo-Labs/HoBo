@@ -41,6 +41,7 @@ const Message = z.object({
 	id: z.union([z.string(), z.number()]).optional(),
 	result: z.record(z.string(), z.json()).optional(),
 });
+const InstalledModules = z.object({ storeDir: z.string() });
 
 // Loading the full server under a loaded test run takes a while: a budget
 // for the test, not a wait in the product.
@@ -91,6 +92,14 @@ describe("SPEC hobo-mcp cold start", { timeout: 120_000 }, () => {
 				cwd: launchDirectory,
 				stdio: ["pipe", "pipe", "pipe"],
 				env: {
+					npm_config_store_dir: InstalledModules.parse(
+						JSON.parse(
+							readFileSync(
+								path.join(root, "node_modules/.modules.yaml"),
+								"utf8",
+							),
+						),
+					).storeDir,
 					PATH: process.env.PATH ?? "",
 					HOBO_HOME: stateDir,
 					XDG_CONFIG_HOME: path.join(stateDir, "config"),
@@ -104,7 +113,10 @@ describe("SPEC hobo-mcp cold start", { timeout: 120_000 }, () => {
 		);
 		started.push(child);
 		child.stdin.on("error", () => {});
-		child.stderr.resume();
+		let launcherStderr = "";
+		child.stderr.on("data", (chunk: Buffer) => {
+			launcherStderr = (launcherStderr + chunk.toString()).slice(-4000);
+		});
 		const seen: z.infer<typeof Message>[] = [];
 		const waiters: (() => void)[] = [];
 		createInterface({ input: child.stdout }).on("line", (line) => {
@@ -125,7 +137,7 @@ describe("SPEC hobo-mcp cold start", { timeout: 120_000 }, () => {
 					new Promise<void>((resolve) => waiters.push(resolve)),
 					closed.then((code) => {
 						throw new Error(
-							`The registered MCP server exited with status ${code}.`,
+							`The registered MCP server exited with status ${code}: ${launcherStderr.trim() || "it wrote nothing to stderr"}`,
 						);
 					}),
 				]);

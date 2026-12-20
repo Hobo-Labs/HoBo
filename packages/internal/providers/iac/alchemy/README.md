@@ -844,6 +844,8 @@ bounded `HttpUiMapping` model checks source attestation, disabled replay and one
 requested UI operation for AWS, Rivet and Cloudflare. It assumes the mapper's
 admission predicates and does not prove the implementations or providers.
 
+Its tests import `@hobo/core` and `@hobo/runtime-core` by package name. The adapter boundary keeps `@hobo/bindles` and the economics packages out of its dependencies, so tests still reach those through relative paths.
+
 ## Runner Provider Layers (`@hobo/iac-alchemy/runners`)
 
 `@hobo/iac-alchemy/runners` provides Alchemy v2 `Resource` definitions and `Provider` Layers for HoBo's self-hosted and burst CI runner targets:
@@ -858,7 +860,7 @@ admission predicates and does not prove the implementations or providers.
 ## Environments, Integrations & Test Harness
 
 - `@hobo/iac-alchemy/environments`: registers HoBo's Alchemy v2 `AuthProvider` (`HoboAuthProviderLayer`, `HOBO_AUTH_PROVIDER_NAME = "HoboAuth"`, `HoboAuthCredentialsFromProviderLayer` with `lazyCredentials` caching and fail-closed `NeedsReauth`), builds `OwnerStoreSecretProvider` entries through `createHoboSecretProviders` (unconditionally disabling ambient shell secrets via `Secrets.ProcessEnv({ disabled: true })` and isolating reads with `ConfigProvider.layer`), and validates Alchemy stages (with `isYardStage` from `@hobo/yards`) and profiles with redacted `ProviderDetails`. `owner://` credential parsing comes from `@hobo/secrets-locators/owner-credentials`.
-- `@hobo/iac-alchemy/test-harness`: provides a Vitest-compatible `createAlchemyTestHarness` following Alchemy's `Test.make` one-deploy-per-suite (`beforeAll(deploy)` / `afterAll(destroy)`) and provider-lifecycle session patterns.
+- `@hobo/iac-alchemy/test-harness`: provides a Vitest-compatible `createAlchemyTestHarness` following Alchemy's `Test.make` one-deploy-per-suite (`beforeAll(deploy)` / `afterAll(destroy)`) and provider-lifecycle session patterns. It also exports `isolateAlchemyHome`, a Vitest setup that points `ALCHEMY_HOME` at a temporary directory, and `routeFixture` with `testOperation` and `testStateOwnership` for Yard packages that exercise the IaC route port; `test/route-fixture.ts` and `test/alchemy-home.setup.ts` re-export them for this package's own tests.
 - Integrations that use an Alchemy provider package live with the HoBo package for that vendor, and the core declares none of those providers:
   - `@alchemy.run/better-auth`: [`@hobo/identity-better-auth/alchemy`](../../identity/better-auth/README.md), with `readHoboBetterAuthConfig`.
   - `@alchemy.run/infisical`: [`@hobo/secrets-infisical/alchemy`](../../secrets/infisical/README.md); `@alchemy.run/doppler`: [`@hobo/secrets-doppler`](../../secrets/doppler/README.md).
@@ -884,7 +886,15 @@ Import the onboarding model from `@hobo/iac-alchemy/domain/identity`. `AuthWorks
 `BetterAuthIssuerPort.revokeSessionHandle`. Only `{ revoked: true }` ends it
 (`requireAccessEnded` from `@hobo/core/revocation`); an `IssuerSessionInvalid`
 refusal or `{ revoked: false }` fails the run, which retries with exponential
-backoff from one second and then falls to the platform's redelivery.
+backoff from one second, at most five attempts, and then falls to the platform's
+redelivery. `RevokeAuthSession` itself succeeds once `AuthSessionRevoked`
+commits; the issuer outcome is not part of its result.
+
+The SQLite host (`createSqliteDomainPlatform`) delivers a committed event to its
+views and policies before the command returns. A delivery that fails after its
+event committed leaves the command's result as committed, logs a warning naming
+the target with the failure's cause, and keeps its `domain_outbox` row, which the
+next boot drain delivers again (`test/sqlite-domain-platform.test.ts`).
 
 Import `createAuthOnboardingSqliteLayer` from `@hobo/iac-alchemy/host/identity/sqlite` for durable local state. The `/host/identity` entry point also supplies the in-memory host and the signed session middleware; the Rivet host is `@hobo/iac-alchemy-rivet/host/identity`. Existing onboarding stores use the same event and saga identifiers.
 
@@ -1250,3 +1260,6 @@ ActivityAttempt checks the installed Effect activity dispatcher and all 23 emitt
 ActivityKey translates the four emitted JSON array elements in order and checks the declared SQLite primary key, safe integer guard and query bindings. Two stored addresses match exactly when the model, workflow, execution, activity and attempt agree. Publication preserves unrelated entries in that model. This uses the standard JSON round trip for arrays of strings and safe integers, numeric equality of signed zero, and binary SQLite equality for stored model names and JSON text.
 
 `createOwnerStoreConfigLayer` builds its config record from entries, so later stage values replace earlier ones in place and every key, `__proto__` included, stays data.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

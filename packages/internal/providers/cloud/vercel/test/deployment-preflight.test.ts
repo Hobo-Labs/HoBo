@@ -152,11 +152,10 @@ function fixture(
 				body: "export default function handler() {}",
 			};
 		}
-		if (options.malformedLink && url.pathname === "/v9/projects/hobo-ci") {
-			calls.push(call);
-			return malformedLinkProject;
-		}
-		return vercel.transport(call);
+		const recorded = await vercel.transport(call);
+		return options.malformedLink && url.pathname === "/v9/projects/hobo-ci"
+			? malformedLinkProject
+			: recorded;
 	};
 	return {
 		calls,

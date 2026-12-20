@@ -17,6 +17,12 @@ import {
 } from "@hobo/economics-broker";
 import { rankIacTargets } from "@hobo/economics-dispatcher";
 import {
+	makeScenario,
+	perUnitCharge,
+	usage,
+	workload,
+} from "@hobo/economics-pricing/testing";
+import {
 	alchemyTarget,
 	createAlchemyIacProvider,
 	mapBindleToAlchemy,
@@ -28,12 +34,6 @@ import type { ResourceClass, ResourceLike } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
-import {
-	makeScenario,
-	perUnitCharge,
-	usage,
-	workload,
-} from "../../../../economics/pricing/test/fixtures.js";
 import {
 	awsHttpBindleMappers,
 	awsWebFunctionSource,

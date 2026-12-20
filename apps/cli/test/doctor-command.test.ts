@@ -148,7 +148,7 @@ describe("createDoctorCommand", () => {
 		const home = mkdtempSync(join(tmpdir(), "hobo-doctor-ambient-"));
 		try {
 			vi.stubEnv("HOBO_HOME", home);
-			vi.stubEnv("HOBO_CREDENTIALS", undefined);
+			vi.stubEnv("HOBO_MCP_HANDSHAKE", undefined);
 			vi.stubEnv("HOBO_OPENSESAME_CHILD", undefined);
 			vi.stubEnv("CLOUDFLARE_API_TOKEN", undefined);
 			vi.stubEnv("VERCEL_TOKEN", "ambient-test-token");

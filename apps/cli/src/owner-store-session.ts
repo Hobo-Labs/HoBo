@@ -86,6 +86,7 @@ export function publicReason(message: string): string {
 }
 
 export interface OwnerStoreSessions {
+	reuseCdStore?(cwd: string): Promise<OwnerSessionState | undefined>;
 	establish(cwd: string, family?: "ci" | "cd"): Promise<OwnerSessionState>;
 	invalidate?(cwd: string, family?: "ci" | "cd"): void;
 	status(cwd: string, family?: "ci" | "cd"): OwnerSessionStatus;
@@ -328,12 +329,28 @@ function keepForNextSignIn(
 	} catch {}
 }
 
+async function reuseForCredential(
+	reuse: NonNullable<OwnerStoreSessions["reuseCdStore"]>,
+	project: string,
+	ref: string,
+) {
+	if (parseGithubAppInstallationRef(ref) === undefined) entryOf(ref);
+	const state = await reuse(project).catch(() => {
+		throw new OwnerCredentialUnavailable(ref, "no-session");
+	});
+	if (state && state.status !== "established")
+		throw new OwnerCredentialUnavailable(ref, "no-session");
+	return state !== undefined;
+}
+
 export function createOwnerStoreSessions(options: {
 	readonly signIn: OwnerSignIn;
+	readonly reuseCdStore?: OwnerStoreSessions["reuseCdStore"];
 	readonly pinBitwardenDeployment?: PinBitwardenDeployment;
 	readonly bitwardenBinding?: Readonly<{
 		cwd: string;
 		binding: BitwardenBinding;
+		productionOrigin?: string;
 	}>;
 	readonly relayFolder?: OwnerRelayFolder;
 	readonly useCiStore?: (cwd: string, family: "ci" | "cd") => boolean;
@@ -345,6 +362,7 @@ export function createOwnerStoreSessions(options: {
 }): OwnerStoreSessions {
 	const held = new Map<string, Held>();
 	const closing = new Set<Promise<void>>();
+	const unconfirmedBrokers = new Set<AgentVaultBroker>();
 	const revisions = new Map<string, number>();
 	let closed = false;
 	const projectOf = (cwd: string) => {
@@ -359,13 +377,17 @@ export function createOwnerStoreSessions(options: {
 		? projectOf(options.bitwardenBinding.cwd)
 		: undefined;
 	const hostBinding = JSON.stringify(options.bitwardenBinding?.binding);
+	const productionOrigin = options.bitwardenBinding?.productionOrigin;
 	const keyOf = (project: string, family: "ci" | "cd") =>
 		`${family}\0${project}`;
 	const drop = (key: string) => {
 		const current = held.get(key);
 		current?.vault.clear();
 		held.delete(key);
-		const ending = current?.broker?.close().catch(() => undefined);
+		const broker = current?.broker;
+		const ending = broker?.close().catch(() => {
+			unconfirmedBrokers.add(broker);
+		});
 		if (ending !== undefined) {
 			closing.add(ending);
 			void ending.finally(() => closing.delete(ending));
@@ -391,6 +413,7 @@ export function createOwnerStoreSessions(options: {
 				})
 			: undefined;
 	return {
+		...(options.reuseCdStore && { reuseCdStore: options.reuseCdStore }),
 		async establish(cwd, family = "cd") {
 			const project = projectOf(cwd);
 			const key = keyOf(project, family);
@@ -541,6 +564,12 @@ export function createOwnerStoreSessions(options: {
 				async resolve(ref, scope) {
 					const repository = parseGithubAppInstallationRef(ref);
 					const name = repository === undefined ? entryOf(ref) : undefined;
+					if (
+						family === "cd" &&
+						options.reuseCdStore &&
+						!held.has(keyOf(project, family))
+					)
+						await reuseForCredential(options.reuseCdStore, project, ref);
 					const current = currentFor(project, family);
 					if (current === undefined)
 						throw new OwnerCredentialUnavailable(ref, "no-session");
@@ -649,6 +678,15 @@ export function createOwnerStoreSessions(options: {
 					);
 				}
 				assertCurrent();
+				if (productionOrigin) {
+					if (
+						expected &&
+						values.HOBO_CI_PUBLIC_URL !== undefined &&
+						values.HOBO_CI_PUBLIC_URL !== productionOrigin
+					)
+						throw new OwnerCredentialUnavailable(ref, "no-session");
+					values.HOBO_CI_PUBLIC_URL ??= productionOrigin;
+				}
 				return Object.freeze(values);
 			};
 
@@ -753,6 +791,20 @@ export function createOwnerStoreSessions(options: {
 			closed = true;
 			for (const key of held.keys()) drop(key);
 			await Promise.all(closing);
+			const failures: unknown[] = [];
+			for (const broker of [...unconfirmedBrokers])
+				try {
+					await broker.close();
+					unconfirmedBrokers.delete(broker);
+				} catch (error) {
+					failures.push(error);
+				}
+			if (failures.length === 1) throw failures[0];
+			if (failures.length > 1)
+				throw new AggregateError(
+					failures,
+					"the owner store session did not confirm every Agent Vault revoke",
+				);
 		},
 	};
 }
@@ -790,9 +842,15 @@ export function withRelaySession(
 			return {
 				async resolve(ref, scope) {
 					const held = relay.held();
-					return held === undefined || sessions.status(cwd, family).established
-						? store.resolve(ref, scope)
-						: held.credentials.resolve(ref, scope);
+					if (held === undefined || sessions.status(cwd, family).established)
+						return store.resolve(ref, scope);
+					if (
+						(family ?? "cd") === "cd" &&
+						sessions.reuseCdStore &&
+						(await reuseForCredential(sessions.reuseCdStore, cwd, ref))
+					)
+						return store.resolve(ref, scope);
+					return held.credentials.resolve(ref, scope);
 				},
 			};
 		},
