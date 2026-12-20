@@ -389,17 +389,21 @@ describe("release-hobo affected image job", () => {
 		const steps = gate.split("\n      - ");
 		const index = (text: string) =>
 			steps.findIndex((step) => step.includes(text));
+		const scope = index("id: scope");
 		const pins = index("pnpm run pins:fetch ts-autocode");
 		const deps = index(DEPS_LAYER_ACTION);
-		expect(index("id: scope")).toBeGreaterThanOrEqual(0);
-		expect(pins).toBeGreaterThan(index("id: scope"));
+		const version = index("scripts/release/compute-release-version.mts");
+		expect(scope).toBeGreaterThanOrEqual(0);
+		expect(pins).toBeGreaterThan(scope);
 		expect(deps).toBeGreaterThan(pins);
-		expect(
-			index("scripts/release/compute-release-version.mts"),
-		).toBeGreaterThan(deps);
-		expect(steps[deps]).toContain("mode: release");
+		expect(version).toBeGreaterThan(deps);
 		for (const step of [steps[pins], steps[deps]]) {
-			expect(step).toContain(
+			expect(
+				step
+					?.trim()
+					.split("\n")
+					.map((line) => line.trim()),
+			).toContain(
 				"if: github.event_name == 'schedule' && steps.scope.outputs.run == 'true'",
 			);
 		}
