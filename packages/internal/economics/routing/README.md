@@ -139,6 +139,14 @@ ExactMicros.smt2 checks the audit conversion against aligned decimal budgets at 
 
 ### Register induction
 
+Run `pnpm typecheck` to check the proof drivers and negative type cases.
+The compiler distinguishes register addresses from raw integers. Only
+binary choices, binary literals, comparisons and binary products can
+supply predicates for negation and rule admission. Z3 checks that these
+operations preserve the zero-or-one invariant, including the empty
+product. Register ownership and prefix order still rely on the builder
+and its append-only proof.
+
 The manual proof admits the emitted program builder and interpreter only
 when their syntax trees match the append-only register machine. Operator
 names, operands and fold seeds come from that tree. Instruction meanings
@@ -210,9 +218,9 @@ scale for arbitrary coefficients, and the keyed update for a quoted price.
 Unquoted resources retain their original fixed price in quoteNetwork.
 
 Routing and calculator proofs share the syntax matcher in calculator/model/bind.mts.
-The routing proofs import every calculator model helper through its
-`@hobo/economics-calculator/model/<name>` export, never by relative path, so
-the declared dependency carries the edge for turbo and impact selection.
+The parser, simulation, quote, traversal and syntax checks import calculator
+helpers through `@hobo/economics-calculator/model/<name>` so Turbo and impact
+selection can follow the declared workspace dependency.
 
 ### Simulation and projection
 
@@ -460,6 +468,8 @@ The eligibility translator previously erased any BigInt call, including a conver
 
 QuotePrecision binds fraction and price replay to the emitted quote guards. It checks that every accepted normalized coefficient has the same integer micro value, that a normalized finer scale has a nonzero remainder, and that appending a decimal zero preserves quotient and exactness. Negative prices are rejected before division.
 
+ResourceRows.smt2 checks that the compiled index builder keeps each resource at its original position, preserves unrelated rows and stops at the first duplicate key.
+
 QuoteWire checks the canonical decimal width against the Micros schema and tracks the earliest oversized resource through an arbitrary scan. It uses the bound charge for each resource independently of provider iteration order. The existing generated parser and quote key proofs supply traversal and coverage.
 
 CertificateScope checks the emitted order of unrestricted model comparison, rank cutoff, rejection evidence and feasible policy queries. The mixed radix induction proves that the cutoff includes exactly the visited prefix even when the running count saturates above the work limit. The routing batch reuses the calculator answer proof.
@@ -505,7 +515,8 @@ Congestion uses the emitted charge, capacity, hop, latency and deadline expressi
 CongestionEvent connects the emitted resource charge to the scenario bill, weighted score and hard cap. Holding other charges fixed, the extra bill is the added load times the resource rate. The score increases by that amount times the event weight. Prior validity is lost exactly when the extra charge exceeds the remaining budget of a previously accepted event, even for a zero weight. Six mutations check the links and boundary.
 
 LoadLimit computes the maximum additional integer load on one shared resource for a fixed feasible route and event, keeping other loads and costs fixed. It proves that every increase up to and including the bound passes capacity, deadline and hard budget checks and every larger increase fails. A zero marginal cost or delay contributes no limit. Eight mutations check the compiled gates, boundary rounding and zero slopes.
-
 ## Ordering
 
-A resource is stale when its observation instant is after `now` or older than `maxAge`; the instant comparison is bound into the compiled model proof.
+The compiler and certificate both reject future observations and compare `now - observedAt` with `maxAge`. An observation exactly `maxAge` old remains fresh. The compiled model proof checks the instant comparison.
+
+ExpressionTranslation.smt2 checks each operation in the kernel, promotion and search expression translator on arbitrary integer or Boolean child values. Each emitted expression can reference only its own function parameters. The shared syntax checker rejects malformed compiler output and certificate sources. The proof uses the TypeScript syntax API, SMT integer arithmetic and JavaScript bigint and Boolean semantics.

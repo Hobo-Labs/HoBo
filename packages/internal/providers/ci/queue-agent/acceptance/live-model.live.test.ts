@@ -2,11 +2,11 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createCiAgent } from "@hobo/ci-agent-core/agent";
 import { createMemoryJournal } from "@hobo/ci-agent-core/journal";
 import { observeQueue } from "@hobo/ci-agent-core/planner";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	createRepositories,
 	type Repositories,
-} from "../../../../ci/agent/test/fixtures/repository.js";
+} from "@hobo/ci-agent-core/testing";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createAiSdkEngine } from "../src/ai-sdk-engine.js";
 import { parseAgentConfig } from "../src/config.js";
 

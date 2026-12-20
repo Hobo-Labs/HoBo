@@ -1,6 +1,7 @@
 import {
 	parseCommercialRequest as commercial,
 	parseComparisonRequest as comparison,
+	parsePlacementComparison as placement,
 } from "./_generated/cue/data_models/parse.js";
 
 export function withJsonArrays<Input, Output>(
@@ -30,3 +31,4 @@ export function withJsonArrays<Input, Output>(
 
 export const parseCommercialRequest = withJsonArrays(commercial);
 export const parseComparisonRequest = withJsonArrays(comparison);
+export const parsePlacementComparison = withJsonArrays(placement);

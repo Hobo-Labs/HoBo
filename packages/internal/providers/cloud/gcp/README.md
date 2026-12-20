@@ -36,6 +36,11 @@ pnpm --filter @hobo/cloud-gcp build
 pnpm --filter @hobo/cloud-gcp test
 ```
 
+The declaration, default-Yard, shared redaction and Yard event fold tests run the
+shared suites from `@hobo/testing-conformance/cloud`, a workspace development
+dependency, so turbo builds that package before these tests and impact
+selection sees the edge.
+
 ## Default Yard catalog (what GCP *can* allocate)
 
 `gcpYardSpec()` and `GCP_DEFAULT_BINDINGS` (`src/default-yard.ts`) declare the

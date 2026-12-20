@@ -1,7 +1,11 @@
 import { generateKeyPairSync, verify } from "node:crypto";
 import { createGithubAppManifest } from "@hobo/ci-gh-actions";
 import { expect, it } from "vitest";
-import { lookupOwnerApp, verifyOwnerApp } from "../src/owner-app-verify.js";
+import {
+	diagnoseOwnerApp,
+	lookupOwnerApp,
+	verifyOwnerApp,
+} from "../src/owner-app-verify.js";
 
 const target = { repository: "acme/project", origin: "https://ci.example.com" };
 const signal = new AbortController().signal;
@@ -26,7 +30,7 @@ const registration = {
 	slug: "example-app",
 	client_id: "IvTest",
 	external_url: target.origin,
-	owner: { id: 90, type: "User" },
+	owner: { id: 90, type: "User", login: "maintainer" },
 	events: manifest.defaultEvents,
 	permissions: manifest.defaultPermissions,
 };
@@ -85,7 +89,12 @@ it("discovers public identifiers only for the selected slug and origin", async (
 	const { request, routes } = fixture();
 	expect(
 		await lookupOwnerApp("example-app", signal, target.origin, request),
-	).toEqual({ appId: "777", clientId: "IvTest" });
+	).toEqual({
+		appId: "777",
+		clientId: "IvTest",
+		ownerLogin: "maintainer",
+		ownerType: "User",
+	});
 	expect(
 		await lookupOwnerApp(
 			"example-app",
@@ -177,4 +186,151 @@ it("rejects suspension and avoids sending a request for cancelled or malformed i
 		),
 	).toBeUndefined();
 	expect(routes).toHaveLength(2);
+});
+
+const repoPath = "/repos/acme/project/installation";
+function routesWith(routes: Record<string, () => Response>) {
+	const base = fixture();
+	const visited: string[] = [];
+	const request: typeof fetch = async (url, init) => {
+		const path = new URL(String(url)).pathname;
+		visited.push(path);
+		const route = routes[path];
+		if (!route) return base.request(url, init);
+		if (path === "/users/acme") expect(init?.headers).toBeUndefined();
+		else
+			expect(
+				new Headers(init?.headers).get("authorization")?.startsWith("Bearer "),
+			).toBe(true);
+		return route();
+	};
+	return { request, visited };
+}
+
+it.each([
+	["/app", 401, "key"],
+	["/app", 403, "authorize"],
+	["/app", 429, "transient"],
+	["/app/hook/config", 404, "configuration"],
+	["/app/hook/config", 503, "transient"],
+	[repoPath, 403, "authorize"],
+	[repoPath, 502, "transient"],
+] as const)("classifies %s status %i as %s", async (path, status, problem) => {
+	const { request } = routesWith({
+		[path]: () => new Response("private", { status }),
+	});
+	expect(await diagnoseOwnerApp(credentials, signal, target, request)).toEqual({
+		problem,
+	});
+});
+
+it("never proposes rotation on transient failures or failed identity checks", async () => {
+	for (const [problem, reply] of [
+		[
+			"transient",
+			() =>
+				new Response(null, {
+					status: 403,
+					headers: { "x-ratelimit-remaining": "0" },
+				}),
+		],
+		[
+			"transient",
+			() => {
+				throw Error("provider details");
+			},
+		],
+		[
+			"authorize",
+			() =>
+				Response.json(registration, {
+					headers: { "x-github-sso": "required" },
+				}),
+		],
+		["identity", () => Response.json({ ...registration, id: 222 })],
+		["configuration", () => Response.json({ ...registration, events: [] })],
+		["unknown", () => Response.json({})],
+	] as const) {
+		const { request } = routesWith({ "/app": reply });
+		expect(
+			await diagnoseOwnerApp(credentials, signal, target, request),
+		).toEqual({ problem });
+	}
+});
+it.each(["Organization", "User"])(
+	"distinguishes a missing %s installation from denied repository access",
+	async (type) => {
+		const account = { ...installed.account, type };
+		const row = { ...installed, account, target_type: type };
+		const path =
+			type === "Organization"
+				? "/orgs/acme/installation"
+				: "/users/acme/installation";
+		for (const [problem, result] of [
+			["install", () => new Response(null, { status: 404 })],
+			["authorize", () => Response.json(row)],
+			[
+				"suspended",
+				() => Response.json({ ...row, suspended_at: "2026-01-01" }),
+			],
+			["identity", () => Response.json({ ...row, app_id: 1 })],
+			["transient", () => new Response(null, { status: 503 })],
+		] as const) {
+			const { request, visited } = routesWith({
+				[repoPath]: () => new Response(null, { status: 404 }),
+				"/users/acme": () => Response.json(account),
+				[path]: result,
+			});
+			expect(
+				await diagnoseOwnerApp(credentials, signal, target, request),
+			).toEqual({ problem });
+			expect(visited).toEqual([
+				"/app",
+				"/app/hook/config",
+				repoPath,
+				"/users/acme",
+				path,
+			]);
+		}
+	},
+);
+it("does not misclassify account lookup failure or cancellation as missing installation", async () => {
+	const { request } = routesWith({
+		[repoPath]: () => new Response(null, { status: 404 }),
+		"/users/acme": () => new Response(null, { status: 404 }),
+	});
+	expect(await diagnoseOwnerApp(credentials, signal, target, request)).toEqual({
+		problem: "unknown",
+	});
+	const controller = new AbortController();
+	const { request: cancel, visited } = routesWith({
+		[repoPath]: () => {
+			controller.abort();
+			return new Response(null, { status: 404 });
+		},
+	});
+	await expect(
+		diagnoseOwnerApp(credentials, controller.signal, target, cancel),
+	).rejects.toMatchObject({ name: "AbortError" });
+	expect(visited.at(-1)).toBe(repoPath);
+});
+it("requires the configured App slug and complete unsuspended access", async () => {
+	expect(
+		await diagnoseOwnerApp(
+			credentials,
+			signal,
+			{ ...target, project: "other" },
+			fixture().request,
+		),
+	).toEqual({ problem: "identity" });
+	for (const [problem, row] of [
+		["authorize", { ...installed, permissions: {} }],
+		["suspended", { ...installed, suspended_at: "2026-01-01" }],
+		["identity", { ...installed, target_type: "User" }],
+	] as const) {
+		const { request } = routesWith({ [repoPath]: () => Response.json(row) });
+		expect(
+			await diagnoseOwnerApp(credentials, signal, target, request),
+		).toEqual({ problem });
+	}
 });

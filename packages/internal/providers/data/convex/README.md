@@ -257,6 +257,11 @@ The resolver tests vet its outputs and the coverage document with the pinned cue
 v0.18.0 that `cueBinary()` from `@hobo/repo-root` resolves (`HOBO_CUE_BIN`, then
 the `.tools` cache, then `PATH`) and fail when it is missing.
 
+`test/cloud-deployment-resolver.test.ts` runs the shared resolver conformance
+suite from `@hobo/testing-conformance/cloud`, a workspace development
+dependency, so turbo builds that package before these tests and impact
+selection sees the edge.
+
 The read-only live lane is `apps/cli/test/live-convex.test.ts` (`pnpm --filter
 @hobo/cli test:live`). It reads the team access token from the owner store
 session as `owner://CONVEX_TEAM_ACCESS_TOKEN`, so it lives with the owner store

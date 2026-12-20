@@ -50,7 +50,7 @@ async function provisionAnonymousStation(input: {
 	if (input.targetId === "cloudflare") {
 		try {
 			const { provisionTemporaryEnvironmentStation } = await import(
-				"../../../packages/internal/providers/cloud/cloudflare/src/temporary-station.ts"
+				"@hobo/cloud-cloudflare"
 			);
 			for (const key of [
 				"CLOUDFLARE_API_TOKEN",
