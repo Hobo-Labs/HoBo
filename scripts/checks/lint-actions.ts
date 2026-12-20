@@ -994,6 +994,7 @@ function allowedRelayRequest(
 const recoveryJobs = new Map<string, string[]>([
 	["ci-health.yml:ci-health", []],
 	["ci-health.yml:merge-flow", []],
+	["ci-health.yml:main-red", []],
 	["merge-queue-reaper.yml:recovery", []],
 	[
 		"hobo-ci.yml:required-checks",

@@ -91,6 +91,27 @@ assigned to `CI_HEALTH_ASSIGNEE` (an `env` in the workflow file); if GitHub refu
 opened unassigned. When an open issue already carries that signal's prefix it comments there instead. It never
 closes an issue: close it once the cause is fixed. The run exits 1 on any breach, 0 when clear.
 
+## Main red
+
+The `Main red` job runs after every HoBo CI Fabric run on a push to `main`
+(`scripts/ci/main-red.mts`). For each job that failed, it reads the job log,
+names each failing vitest or node:test test with its repository file, and
+opens one issue titled `main red: <check>`, labelled `ci-health`. A later
+red run of the same check rewrites that issue's body rather than opening
+another. A green run comments on every open `main red:` issue and closes it.
+The body ends with the failing files in a `main-red-files:` marker.
+
+`pnpm run stack:land` reads those markers before it queues anything. When the
+stack it would land changes a red file that another open, ready pull request
+also changes, it refuses with `main is red on <file> (#<issue> …) and #<n>
+already changes it; land that fix instead`, so a second fix for the same red
+test does not join the queue. Four pull requests once fixed one red test on
+`main` at the same time; one of them broke every merge group it joined.
+The pre-tool hook does not make this check: it would need a GitHub read on
+every tool call. `scripts/test/main-red.test.ts` replays a fixture red run
+(`scripts/test/fixtures/main-red/red-run.txt`) through the issue and the
+refusal.
+
 ## Merge flow
 
 The `Merge flow` job in the same workflow measures how fast work reaches `main`, so a stack that stops
