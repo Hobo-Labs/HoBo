@@ -116,6 +116,7 @@
  (=> (>= first 0) (and (= first prefix) (<= 0 first index))))))
 (check-sat)
 (pop)
+(push)(assert (and seen (= outcome 1) (= first index)))(check-sat)(pop)
 (push)(assert (and (= outcome 1) (= line 1)))(check-sat)(pop)
 (push)(assert (and (= outcome 2) badStep))(check-sat)(pop)
 (push)(assert (and (= outcome 3) (= funding 3)))(check-sat)(pop)

@@ -183,9 +183,13 @@ arguments, writes the choice to the owner's locator for the project `cwd`
 owner channel. Opened stores stay in the server's memory, keyed by project and CI/CD
 family.
 
-By default, call `choose_secret_store` for the other family in the same
-project to reuse the current provider sign-in. HoBo opens that family's
-store with its own write guard. Bitwarden uses the same project or collection
+Within the same HoBo MCP session and canonical project, `hobo cd up` and
+CD deployment credential reads automatically reuse a connected CI store,
+including one restored from pairing. A relay login can supply short-lived
+credentials when there is no connected store. If the shared store fails to
+open, deployment stops. Use `choose_secret_store` to connect CI to CD's
+existing sign-in or to choose another store. Each family has its own write
+guard. Bitwarden uses the same project or collection
 and 1Password uses the same vault. Folder-based stores retain the requested
 family's folder. GitHub App reads use the connected CI store and require
 linked access for CD. The second connection lives
@@ -562,6 +566,7 @@ that answers from the `@hobo/identity-auth-md` pact, including scope refusals,
 rotation and revocation.
 It checks the CLI state records with the pinned cue from `cueBinary()` in `@hobo/repo-root`.
 See [auth.md CLI configuration](../../packages/internal/identity/auth-md/README.md#cli-integration).
+For an auth.md secret store, `hobo claim open secret-store` starts a fresh claim attempt through `@hobo/identity-secret-store-claim`'s `openOwnedClaimAction` and returns the verification URI, the user code and the code's own expiry as `data.action`; `test/claim-ceremony-verbs.test.ts` checks that the code comes from the provider at open time and that a code that has already expired is refused, never shown.
 
 Local launch, receipt, and lifecycle event payloads have executable
 Protobuf/CUE contracts in `data-models/composition.*`. Credential material stays

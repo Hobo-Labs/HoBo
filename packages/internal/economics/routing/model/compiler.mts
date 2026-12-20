@@ -279,21 +279,19 @@ const latency = $latency;
 	function clock(node: ts.Node): string {
 		const name = times.get(node.getText());
 		if (name) return name;
-		if (node.getText() === "0") return "0";
+		if (ts.isNumericLiteral(node) && node.getText() === "0") return "0";
 		if (ts.isCallExpression(node)) {
-			const n = node;
-			const [a] = n.arguments;
-			ok(a);
-			const op = n.expression.getText();
+			const op = node.expression.getText();
 			if (op === "instant") {
-				deepStrictEqual(n.arguments.length, 1);
-				return clock(a);
+				deepStrictEqual(node.arguments.length, 1);
+				const [value] = node.arguments;
+				ok(value);
+				return clock(value);
 			}
-			if (op === "compareInstants") {
-				const [left, right] = n.arguments.map(clock);
-				deepStrictEqual(n.arguments.length, 2);
-				return `(ite (< ${left} ${right}) (- 1) (ite (> ${left} ${right}) 1 0))`;
-			}
+			ok(op === "compareInstants", node.getText());
+			deepStrictEqual(node.arguments.length, 2);
+			const [left, right] = node.arguments.map(clock);
+			return `(ite (< ${left} ${right}) (- 1) (ite (> ${left} ${right}) 1 0))`;
 		}
 		ok(ts.isBinaryExpression(node), node.getText());
 		const op = new Map([
