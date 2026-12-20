@@ -1,3 +1,4 @@
+import "./budget-unique.mts";
 import "./continuity.mts";
 import "./fleet-inputs.mts";
 import "./billing-month.mts";
@@ -98,7 +99,8 @@ export function admitFleetTransition(network, decision) {
 	holes,
 );
 bind(
-	parse(`export class BudgetRouterError extends Error {
+	parse(`import { collectUnique } from "@hobo/core/collect-unique";
+export class BudgetRouterError extends Error {
     _tag = "BudgetRouterError";
     reason;
     constructor(input) {
@@ -111,15 +113,16 @@ export function selectBudgetTarget(input) {
     requireMicros(input.budgetCeilingMicros, "budgetCeilingMicros");
     const minSavings = input.minSavingsToSwitchMicros ?? 0;
     requireMicros(minSavings, "minSavingsToSwitchMicros");
-    const prices = new Map(input.offers.map((offer) => [offer, netOfferMicros(offer)]));
-    const healthy = input.offers.filter((offer) => $live);
+    const offers = collectUnique(input.offers.map((offer) => ({
+        offer,
+        netCostMicros: netOfferMicros(offer),
+    })), (entry) => entry.offer.target, (first, second) => first.offer === second.offer);
+    if (offers.kind === "conflict")
+        throw new TypeError("budget offers must declare each target once", {
+            cause: offers.error,
+        });
+    const healthy = [...offers.entries.values()].filter((entry) => $live);
     const scored = healthy
-        .map((offer) => {
-        const netCostMicros = prices.get(offer);
-        if (netCostMicros === undefined)
-            throw new RangeError("unpriced offer");
-        return { offer, netCostMicros };
-    })
         .filter((entry) => $eligible)
         .sort((left, right) => {
         if (left.netCostMicros !== right.netCostMicros) {
@@ -314,7 +317,7 @@ for (const key of ["live", "matches", "noOffers", "noneLive"]) {
 	scanGuards.set(key, node);
 	holes.delete(`$${key}`);
 }
-names.set("offer.healthy", "(select health cursor)");
+names.set("entry.offer.healthy", "(select health cursor)");
 names.set("input.incumbent", "incumbent");
 names.set("best === undefined", "(= next missing)");
 names.set("healthy.length === 0", "(not anyLive)");
