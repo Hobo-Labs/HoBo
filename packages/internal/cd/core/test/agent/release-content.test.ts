@@ -1,3 +1,4 @@
+import { parseMemberId } from "@hobo/fleet-core";
 import { describe, expect, it } from "vitest";
 import {
 	createHttpTransport,
@@ -106,12 +107,13 @@ async function fixture() {
 		offset: 0,
 		length: RELEASE_CHUNK_BYTES,
 	};
-	const transport = (remote = agent) =>
+	const transport = (remote = agent, credential?: () => Promise<string>) =>
 		createHttpTransport({
 			baseUrl: BASE_URL,
 			reconcilerId: remote.reconcilerId,
 			privateJwk: remote.device.signPrivateJwk,
 			svid: remote.svid,
+			credential,
 			now: station.clock.now,
 			http: async (req) => {
 				const response = await station.http(req);
@@ -147,6 +149,52 @@ async function fixture() {
 }
 
 describe("enrolled release transfer", () => {
+	it("shares only an overlapping Fleet refresh and signs each range request separately", async () => {
+		const { agent, station, transport, request } = await fixture();
+		const memberId = parseMemberId(agent.reconcilerId);
+		let generation = 1;
+		let refreshes = 0;
+		let offline = false;
+		const client = transport(agent, async () => {
+			refreshes++;
+			if (offline) throw new Error("Fleet unavailable");
+			const svid = await station.fleet.credentials(
+				agent.device,
+				memberId,
+				generation,
+			);
+			generation++;
+			return svid;
+		});
+		const range = { ...request, length: 1 };
+		const grants = await Promise.all(
+			Array.from({ length: 8 }, () => client.requestRange(range)),
+		);
+		const member = await station.fleet.fleet.assertMemberActive(memberId);
+		const proofs = station.exchanges
+			.filter(({ request }) => request.url.endsWith(FEED_ROUTES.contentGrant))
+			.map(({ request }) => request.headers.dpop);
+		expect({
+			refreshes,
+			member: member.ok ? "active" : member.error.code,
+			issued: grants.filter((grant) => grant.ok).length,
+			proofs: new Set(proofs).size,
+		}).toEqual({ refreshes: 1, member: "active", issued: 8, proofs: 8 });
+		const grant = grants[0];
+		if (!grant?.ok) throw new Error("expected release capability");
+		offline = true;
+		expect(await client.readRange(range, grant.value)).toMatchObject({
+			ok: false,
+			reasons: [{ code: "svid-required" }],
+		});
+		offline = false;
+		expect(await client.readRange(range, grant.value)).toEqual({
+			ok: true,
+			value: Uint8Array.of(0),
+		});
+		expect(refreshes).toBe(3);
+	});
+
 	it("resumes ten dropped replies at the last verified offset and stages exactly one selected blob", async () => {
 		const f = await fixture();
 		expect(f.local.blobs.size).toBe(0);
