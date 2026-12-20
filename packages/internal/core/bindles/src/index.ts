@@ -196,6 +196,8 @@ export type {
 	BindleDefinition,
 	BindleDependency,
 	BindleEdge,
+	BindleEntrypoint,
+	BindleFetchHandler,
 	BindleRequirements,
 	BindleResource,
 	BindleResourceRecord,

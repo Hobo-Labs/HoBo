@@ -112,7 +112,7 @@ function typeRoots(from: string): string[] {
 }
 
 function runTsrs(project: string): Promise<{ ok: boolean; output: string }> {
-	const bin = join(
+	const bin = resolve(
 		dirname(require.resolve("tsrs/package.json")),
 		"bin",
 		"tsrs",
@@ -120,7 +120,7 @@ function runTsrs(project: string): Promise<{ ok: boolean; output: string }> {
 	return new Promise((done) => {
 		execFile(
 			process.execPath,
-			[bin, "-p", project, "--pretty", "false"],
+			[bin, "-p", resolve(project), "--pretty", "false"],
 			{ maxBuffer: 16 * 1024 * 1024 },
 			(error, stdout, stderr) =>
 				done({ ok: error === null, output: `${stdout}${stderr}`.trim() }),

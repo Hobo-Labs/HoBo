@@ -46,6 +46,10 @@ recipe. Historical recipe terms remain available for inspecting prior offers.
   give up, and how a downgrade is detected.
 - `@hobo/cloud-defaults/deployment-recipes` — the shipped recipe terms and template functions. Pass configured Yards to a template and register the resulting recipe with `createRecipeCatalog`.
 
+`pnpm test` uses `vitest.config.ts`, which extends the root config, installs the
+SQLite provider from `test/setup` through `repoPath` from `@hobo/repo-root`, and
+leaves `*.deep.test.ts` to `pnpm test:deep`.
+
 ## The compiler is pure
 
 `compileRecipe` reads no clock, network, environment, or filesystem. `nowMs`,
@@ -226,3 +230,7 @@ the compiler reads no clock and no ambient state.
   downgrade, and an acceptance invalidated by a changed catalog digest.
   `test/contract.test.ts` verifies this package as the provider by running the
   real compiler against every recorded interaction.
+
+## Ordering
+
+Every sort in this package orders text with `compareCodeUnits` from `@hobo/core/order`, never `localeCompare`, so recipe ranking, offers and compiled topologies come out in the same order on every host.

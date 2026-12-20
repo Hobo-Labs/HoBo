@@ -1,5 +1,6 @@
 import type { DurableEventStore } from "@hobo/core";
 import { collectUnique } from "@hobo/core/collect-unique";
+import { compareInstants, instant } from "@hobo/core/order";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
 import type { ReleaseDispatch } from "../authz/release.js";
 import { canonicalJson } from "../freight/canonical.js";
@@ -30,6 +31,8 @@ import {
 	type ReleaseHealthObservation,
 	type ReleaseHealthPolicy,
 } from "../verification/release-health.js";
+
+export class AppliedYardLeaseHeld extends Error {}
 
 type Step = ReviewedPlan["assignments"][number];
 export type ReleaseStepPolicy = Readonly<{
@@ -311,7 +314,7 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 		if (
 			!order ||
 			plan.projectedMinor > plan.ceilingMinor ||
-			plan.expiresAt <= ctx.now()
+			compareInstants(instant(plan.expiresAt), instant(ctx.now())) <= 0
 		)
 			return invalid();
 		try {
@@ -322,7 +325,7 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 			const active = async () => {
 				if (
 					ctx.signal?.aborted ||
-					ctx.now() >= plan.expiresAt ||
+					compareInstants(instant(ctx.now()), instant(plan.expiresAt)) >= 0 ||
 					!(await d.current(plan, ctx))
 				)
 					return false;
@@ -360,7 +363,18 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 					if (prior?.status === "READY" && !d.provider(step).reconcile)
 						return prior.status;
 					if (!(await safe()) || !intact()) return "POLICY";
-					const lease = await d.lease(step, ctx);
+					let lease: ReconcilerLease;
+					try {
+						lease = await d.lease(step, ctx);
+					} catch (error) {
+						if (
+							error instanceof AppliedYardLeaseHeld &&
+							prior?.status === "PENDING" &&
+							step.target.provider === "yard"
+						)
+							return "PENDING";
+						throw error;
+					}
 					if (lease.campId !== step.target.campId) return "REVOKED";
 					const request = {
 						plan,

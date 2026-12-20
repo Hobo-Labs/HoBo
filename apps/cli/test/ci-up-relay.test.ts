@@ -10,11 +10,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path, { join } from "node:path";
-import { fileURLToPath } from "node:url";
-
 import type { CommandModule, CommandRunInput } from "@hobo/commands";
 import { createTrustedVault } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity-core";
+import { repoRoot } from "@hobo/repo-root";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -33,9 +32,7 @@ import {
 	createDefaultYardRuntime,
 } from "../src/index.js";
 
-const REPOSITORY = path.resolve(
-	fileURLToPath(new URL("../../../", import.meta.url)),
-);
+const REPOSITORY = repoRoot(import.meta.url);
 const CI_PROJECT = path.join(REPOSITORY, "apps", "ci");
 const RELAY = path.join(REPOSITORY, "apps", "relay");
 

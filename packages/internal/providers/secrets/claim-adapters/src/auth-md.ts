@@ -1,34 +1,25 @@
-/**
- * The generic offer: any store that publishes auth.md and advertises
- * anonymous agent registration in its protected-resource metadata. The agent
- * registers through `@hobo/auth-md`, starts the human claim, and seals the
- * claim URL into the HoBo claim bundle; the owner opens it with
- * `hobo claim open secret-store` and approves on the store's own page.
- *
- * Metadata beats prose: availability is `anonymousRegistrationSupported`,
- * computed from the metadata record, never from what `/auth.md` says.
- *
- * Designed, not built: how the relay reads such a store at run time. The
- * store must also accept the relay's workload identity (its Vercel OIDC
- * token); auth.md describes agent registration, not workload federation, so
- * no store HoBo can discover today says how. The offer's `runtimeBinding`
- * is therefore "designed", and selection passes it over unless asked.
- */
-
 import { create } from "@bufbuild/protobuf";
 import type { ClaimBundle } from "@hobo/claims";
 import {
 	type AgentRegistration,
 	type AuthMdDiscovery,
+	createSensitive,
+	discloseSensitive,
 	discoverAuthMd,
 	type HttpPort,
 	initiateHumanClaim,
 	isAuthMdError,
+	materialHandle,
+	parseHttpsUrl,
+	parseInstant,
+	parseRegistrationRef,
+	parseScopes,
 	registerAnonymousAgent,
 	type Scope,
 	type SessionBinding,
 } from "@hobo/identity-auth-md";
 import {
+	type ClaimActionOpener,
 	type ParsedSecretStoreEvidence,
 	parseSecretStoreEvidence,
 	SECRET_STORE_CLAIM_ITEM,
@@ -37,8 +28,14 @@ import {
 	secretStoreBundleId,
 	secretStoreClaimBundle,
 	secretStoreClaimItem,
+	secretStoreError,
 } from "@hobo/identity-secret-store-claim";
+import {
+	checkAuthMdSealedClaim,
+	type ParsedAuthMdSealedClaim,
+} from "./_generated/cue/secret_store_claim/parse.js";
 import { type ClaimActionCustody, sealCustodyAction } from "./claim-custody.js";
+import { claimClock, claimInstant } from "./claim-time.js";
 
 // public-contract: the claim item's provider id; `hobo claim open` redeems with it.
 export const AUTH_MD_PROVIDER_ID = "auth-md";
@@ -100,14 +97,13 @@ export async function provisionAuthMdStore(
 		readonly discovery: AuthMdDiscovery;
 		readonly binding: SessionBinding;
 		readonly requestedScopes: readonly Scope[];
+		readonly email: string;
 		readonly deploymentRef: string;
 		readonly now: Date;
 	} & ClaimActionCustody,
 ): Promise<Readonly<{ registration: AgentRegistration; bundle: ClaimBundle }>> {
-	const nowMs = input.now.getTime();
+	const nowMs = claimClock(input.now);
 	let registration: AgentRegistration;
-	let claimUrl: string;
-	let deadlineMs: number;
 	try {
 		registration = await registerAnonymousAgent({
 			port: input.port,
@@ -116,31 +112,39 @@ export async function provisionAuthMdStore(
 			requestedScopes: input.requestedScopes,
 			now: () => input.now,
 		});
-		const initiation = await initiateHumanClaim({
-			port: input.port,
-			registration,
-			requestedPostClaimScopes: input.requestedScopes,
-			now: () => input.now,
-		});
-		claimUrl = initiation.claimUrl;
-		deadlineMs = Date.parse(initiation.expiresAt);
 	} catch (error) {
 		throw new SecretStoreError(
 			"SECRET_STORE_PROVIDER_FAILED",
 			isAuthMdError(error)
-				? `auth.md registration or claim failed (${error.code})`
-				: "auth.md registration or claim failed",
+				? `auth.md registration failed (${error.code})`
+				: "auth.md registration failed",
 		);
 	}
+	const claim = registration.claim;
+	if (claim === undefined)
+		throw new SecretStoreError(
+			"SECRET_STORE_PROVIDER_FAILED",
+			"auth.md registration carried no claim_url and claim_token",
+		);
+	const sealed = sealedClaim(
+		checkAuthMdSealedClaim({
+			registrationRef: registration.registrationRef,
+			claimUrl: claim.claimEndpoint,
+			claimToken: discloseSensitive(claim.claimToken),
+			claimTokenExpiresAt: claim.expiresAt,
+			email: input.email,
+			postClaimScopes: [...input.requestedScopes],
+		}),
+	);
+	const deadlineMs = claimInstant(Date.parse(claim.expiresAt));
 	const bundleId = secretStoreBundleId(input.deploymentRef, nowMs);
-	// HoBo treats the claim URL as bearer material even where auth.md calls it
-	// safe to show: it is sealed, and opened once by the owner.
 	const action = await sealCustodyAction(input, {
 		id: `${bundleId}.owner`,
 		audience: AUTH_MD_PROVIDER_ID,
-		value: claimUrl,
+		value: JSON.stringify(sealed),
 		expiresAtMs: deadlineMs,
 		nowMs,
+		singleUse: false,
 	});
 	return Object.freeze({
 		registration,
@@ -157,11 +161,64 @@ export async function provisionAuthMdStore(
 					oneTimeActionRef: action,
 					deadlineMs,
 					credentials: "rotated",
-					// auth.md forces rotation after the human claims the work.
 					creatorAuthorityAfterClaim: "reauthorization-required",
 					verificationRef: `authmd-registration:${registration.registrationRef}`,
 				}),
 			],
 		}),
 	});
+}
+
+function sealedClaim(
+	checked: ReturnType<typeof checkAuthMdSealedClaim>,
+): ParsedAuthMdSealedClaim {
+	if (checked.ok) return checked.value;
+	return secretStoreError(
+		"SECRET_STORE_INVALID",
+		`the sealed auth.md claim failed #AuthMdSealedClaim at ${checked.violations
+			.map((violation) => violation.path || "/")
+			.join(", ")}`,
+	);
+}
+
+export function authMdClaimActionOpener(port: HttpPort): ClaimActionOpener {
+	return async ({ sealedValue, nowMs }) => {
+		const sealed = sealedClaim(checkAuthMdSealedClaim(JSON.parse(sealedValue)));
+		try {
+			const registrationRef = parseRegistrationRef(sealed.registrationRef);
+			const expiresAt = parseInstant(sealed.claimTokenExpiresAt);
+			const scopes = parseScopes(sealed.postClaimScopes);
+			const initiation = await initiateHumanClaim({
+				port,
+				registration: {
+					registrationRef,
+					postClaimScopesOffered: scopes,
+					claim: {
+						claimEndpoint: parseHttpsUrl(sealed.claimUrl),
+						claimToken: createSensitive(
+							"claim-token",
+							sealed.claimToken,
+							materialHandle(registrationRef, expiresAt, sealed.claimToken),
+						),
+						expiresAt,
+					},
+				},
+				email: sealed.email,
+				requestedPostClaimScopes: scopes,
+				now: () => new Date(nowMs),
+			});
+			return {
+				verificationUri: initiation.claimUrl,
+				userCode: discloseSensitive(initiation.userCode),
+				expiresAtMs: Date.parse(initiation.expiresAt),
+			};
+		} catch (error) {
+			throw new SecretStoreError(
+				"SECRET_STORE_PROVIDER_FAILED",
+				isAuthMdError(error)
+					? `auth.md claim initiation failed (${error.code})`
+					: "auth.md claim initiation failed",
+			);
+		}
+	};
 }

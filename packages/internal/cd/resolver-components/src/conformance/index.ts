@@ -19,6 +19,7 @@ import type {
 	ResolveRequest,
 	TransportRequest,
 } from "@hobo/core";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	type ConformanceCheckRecord,
 	ConformanceCheckRecordSchema,
@@ -26,7 +27,6 @@ import {
 	ConformanceReportRecordSchema,
 } from "../_generated/resolver_components_pb.js";
 import { ResolverComponentError } from "../errors.js";
-import { compare } from "../manifest.js";
 import { componentResolvers, isComponentResolver } from "../resolver.js";
 import type { LoadedResolverComponent } from "../runtime.js";
 import { createSecretScanner } from "../secrets.js";
@@ -314,6 +314,6 @@ export function failedChecks(
 		report.checks
 			.filter((entry) => !entry.passed)
 			.map((entry) => entry.id)
-			.sort(compare),
+			.sort(compareCodeUnits),
 	);
 }

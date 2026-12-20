@@ -1,5 +1,5 @@
+import { compareCodeUnits } from "@hobo/core/order";
 import type { MinutesUsage } from "../runner-order/limits.js";
-import { compareText } from "./order.js";
 import {
 	type InsightJob,
 	type InsightRun,
@@ -234,9 +234,9 @@ export function usageReport(
 				right.billedMinutes +
 					right.keptMinutes -
 					(left.billedMinutes + left.keptMinutes) ||
-				compareText(left.runner, right.runner),
+				compareCodeUnits(left.runner, right.runner),
 		);
-	const days = [...byDay.keys()].sort(compareText);
+	const days = [...byDay.keys()].sort(compareCodeUnits);
 	return {
 		rate,
 		...totals(all, rate),

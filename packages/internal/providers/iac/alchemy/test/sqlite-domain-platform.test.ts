@@ -4,8 +4,10 @@ import { join } from "node:path";
 import * as Domain from "@alchemy.run/domain";
 import { memoryKeys } from "@alchemy.run/domain/KeyStore";
 import { RuntimeContext } from "alchemy/RuntimeContext";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { afterEach, describe, expect, it } from "vitest";
@@ -493,6 +495,106 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 			expect(Number(remaining?.n)).toBe(0);
 		} finally {
 			driver.close();
+		}
+	});
+	it("keeps a command committed when its policy fails, logs the cause, and redelivers the staged row on the next boot", async () => {
+		class AuditIncrementPolicy extends Domain.Policy("AuditIncrementPolicy", {
+			from: CounterAggregate,
+			on: [Incremented],
+		}) {}
+
+		class AuditedDomain extends Domain.Model("AuditedDomain", {
+			aggregates: [CounterAggregate],
+			views: [CounterSummaryView],
+			policies: [AuditIncrementPolicy],
+		}) {}
+
+		const audited: number[] = [];
+		const failingAudit = AuditIncrementPolicy.toLayer(
+			Effect.succeed(
+				Effect.fn(function* () {
+					yield* Effect.die(new Error("audit sink unavailable"));
+				}),
+			),
+		);
+		const recordingAudit = AuditIncrementPolicy.toLayer(
+			Effect.succeed(({ event }) =>
+				Effect.sync(() => {
+					audited.push(event.delta);
+				}),
+			),
+		);
+		const logged: string[] = [];
+		const capture = Logger.layer([
+			Logger.make((options) => {
+				logged.push(
+					`${options.logLevel} ${String(options.message)} ${Cause.pretty(options.cause)}`,
+				);
+			}),
+		]);
+
+		const dir = mkdtempSync(join(tmpdir(), "hobo-sqlite-domain-policy-fail-"));
+		tempDirs.push(dir);
+		const dbPath = join(dir, "audited.sqlite");
+		const counterId = CounterId.make("counter-policy-fail-1");
+		const stagedRows = (driver: ReturnType<typeof createNodeSqliteDriver>) =>
+			Number(
+				driver
+					.prepare(
+						"SELECT COUNT(*) AS n FROM domain_outbox WHERE model_name = ?",
+					)
+					.get("AuditedDomain")?.n,
+			);
+
+		const firstBoot = createNodeSqliteDriver({ path: dbPath });
+		try {
+			const layer = AuditedDomain.layer(failingAudit).pipe(
+				Layer.provide(createSqliteDomainPlatform(firstBoot)),
+			);
+			const snapshot = await Effect.runPromise(
+				Effect.gen(function* () {
+					const counters = yield* CounterAggregate;
+					const views = yield* CounterSummaryView;
+					yield* counters.send(
+						new IncrementCounter({ aggregateId: counterId, delta: 5 }),
+						{ commandId: "cmd-policy-fail-1" },
+					);
+					return Option.getOrThrow(
+						yield* views.get(CounterAggregate.ref(counterId)),
+					);
+				}).pipe(Effect.provide(Layer.merge(layer, capture))),
+			);
+			expect(snapshot).toEqual({ total: 5, updates: 1 });
+			expect(stagedRows(firstBoot)).toBe(1);
+			expect(
+				logged.some(
+					(line) =>
+						line.includes("AuditIncrementPolicy") &&
+						line.includes("audit sink unavailable"),
+				),
+			).toBe(true);
+		} finally {
+			firstBoot.close();
+		}
+
+		const secondBoot = createNodeSqliteDriver({ path: dbPath });
+		try {
+			const layer = AuditedDomain.layer(recordingAudit).pipe(
+				Layer.provide(createSqliteDomainPlatform(secondBoot)),
+			);
+			await Effect.runPromise(
+				Effect.gen(function* () {
+					const counters = yield* CounterAggregate;
+					yield* counters.send(
+						new IncrementCounter({ aggregateId: counterId, delta: 0 }),
+						{ commandId: "cmd-policy-fail-touch" },
+					);
+				}).pipe(Effect.provide(layer)),
+			);
+			expect(audited).toEqual([5, 0]);
+			expect(stagedRows(secondBoot)).toBe(0);
+		} finally {
+			secondBoot.close();
 		}
 	});
 });

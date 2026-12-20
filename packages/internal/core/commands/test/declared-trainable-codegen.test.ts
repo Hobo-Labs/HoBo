@@ -15,6 +15,7 @@ import {
 	writeFixtureProject,
 } from "@hobo/codegen";
 import { serializeTrainingArtifactProgram } from "@hobo/core";
+import { repoPath } from "@hobo/repo-root";
 import {
 	applyTrainingArtifact,
 	generateDeclaredRegistrations,
@@ -213,7 +214,12 @@ describe("ambient @trainable classes in hobo stub", { timeout: 60_000 }, () => {
 
 	afterEach(async () => {
 		resetTrainables();
-		await rm(projectRoot, { recursive: true, force: true });
+		await rm(projectRoot, {
+			recursive: true,
+			force: true,
+			maxRetries: 10,
+			retryDelay: 200,
+		});
 	});
 
 	it("writes defineGrounding registrations from @hobo/runtime-core and re-exports them", async () => {
@@ -257,9 +263,7 @@ describe("ambient @trainable classes in hobo stub", { timeout: 60_000 }, () => {
 
 	it("compiles with declaration emit under the repository's base tsconfig", async () => {
 		await runCodegen({ projectRoot, check: false });
-		const base = fileURLToPath(
-			new URL("../../../../../tsconfig.base.json", import.meta.url),
-		);
+		const base = repoPath(import.meta.url, "tsconfig.base.json");
 		const config = ts.readConfigFile(base, ts.sys.readFile);
 		const { options, errors } = ts.convertCompilerOptionsFromJson(
 			config.config?.compilerOptions,

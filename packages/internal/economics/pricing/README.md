@@ -5,6 +5,10 @@ SDK releases expose this workspace through `@hobo-labs/engine/pricing`.
 Pure provider-cost rating for HoBo routing and FinOps. It models provider
 commercial terms only.
 
+## Test fixtures
+
+`@hobo/economics-pricing/testing` exports the quote-scenario fixtures (`makeScenario`, `workload`, `usage`, `perUnitCharge` and the fixed instants and digests) that other packages use in their tests. They import it by package name; `test/fixtures.ts` re-exports it for this package's own tests.
+
 ## Scope
 
 - In scope: offline provider-price rating for routing. External provider quotes
@@ -294,6 +298,11 @@ stable JSON result, including the deterministic quote hash. The quote-boundary
 PACT is a hand-authored consumer expectation; no live provider accuracy is
 claimed.
 
+Tests that read files outside this package, such as the provider pricing
+scorecard and the dispatcher and CI sandbox sources, find them through
+`repoPath` from `@hobo/repo-root`, so they read the same files wherever the
+package sits in the checkout.
+
 ## Architecture boundaries
 
 Parse, don't validate starts at `parseJson` and `parseQuoteScenario`: untrusted
@@ -539,3 +548,7 @@ amount and currency; a repeat that differs refuses the sync with
 material variance threshold (1,000 basis points by default) and supply
 `currencyMinorDigits` to compare rounded amounts at the billed currency’s
 precision. A comparison only reports cost and does not change deployment.
+
+## Ordering
+
+Commitment buckets compare action times as instants, and target names sort by UTF-16 code units from `@hobo/core/order`.

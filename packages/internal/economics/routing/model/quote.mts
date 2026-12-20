@@ -4,7 +4,7 @@ import {
 	type ComparisonRequest,
 	parseComparisonRequest,
 } from "@hobo/economics-calculator";
-import { certifyComparison } from "../../calculator/model/verify-comparison.mts";
+import { certifyComparison } from "@hobo/economics-calculator/model/verify-comparison";
 import {
 	type Network,
 	parseNetwork,

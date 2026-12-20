@@ -6,6 +6,8 @@ Configure AWS as a HoBo deployment target. Import `Yard`, supply its HTTP entryp
 
 [Configured AWS Yard](../../../../../examples/try-site/checkout/aws-yard.ts)
 
+Its tests import other workspace packages by name, never through `../` into their files. They read the primitive catalog from the public `CATALOG` export of `@hobo/bindles` and the `BindleEntrypoint` and `BindleFetchHandler` types from its root entry, so turbo and impact selection see that edge.
+
 ## Alchemy AWS mappings and runtime adapters
 
 This package owns the AWS Alchemy mappers and runtime adapters that HoBo Yards use. Import them from the subpaths below; `@hobo/yard-aws/mappers` composes the default infrastructure mappers.
@@ -188,6 +190,8 @@ and network limits. The bounded `AwsHttpIngress` model covers dispatch,
 timeout and ingress slot retention with abstract body units. It treats the
 application call as complete when its response promise settles and assumes the
 parser, transport, timer, cancellation and application behave as modeled.
+The ingress tests dispatch to a source built by `defineAwsHttpSource` from a
+Bindle web entrypoint, the same source the listener serves.
 Streaming responses, connectors and session replay are not supported.
 The bounded `AwsHttpBindings` model checks request retirement, grant
 revalidation and timed-out capacity. It assumes host verification and transport
@@ -199,7 +203,10 @@ runs the mapped AWS resources and budget-routing scenarios against both the
 Vercel Labs AWS emulator and the official AWS Emulator. The runner verifies the pinned package
 before starting Docker. On hosted pushes Actions caches the archive and the
 runner verifies it again on every hit. Seven mapper suites run while the
-isolated containers start. The remaining suites use the live endpoints.
+isolated containers start. The remaining suites use the live endpoints. The component
+scenarios load the repository TypeScript loader and the WIT toolchain through
+`repoPath()` from `@hobo/repo-root`, so they do not depend on where the
+package sits in the tree.
 Supplying Vitest arguments keeps one invocation with the complete file list.
 By default the executable is staged in a temporary volume mounted read-only.
 An existing copy of the same package may be supplied with
@@ -674,3 +681,19 @@ admission, while the bounded model checks selection and accounting under its
 stated assumptions.
 The pricing-model lane runs that model and its mutation and witness checks
 through the shared bounded model checker.
+
+Its tests import shared fixtures through package exports
+(`@hobo/testing-conformance/cloud`, `@hobo/economics-pricing/testing`), never
+through `../` paths into another package.
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Test profile
+
+`test/alchemy-home.setup.ts` points `ALCHEMY_HOME` at a temporary profile for
+each test file through `environmentOverlay()` from `@hobo/core/scoped-overlay`,
+and removes the profile when the file ends.
+
+## Shared test fixtures
+
+`test/route-fixture.ts` re-exports `routeFixture`, `testOperation` and `testStateOwnership` from `@hobo/iac-alchemy/test-harness`, a declared dependency, so turbo builds it first and impact selection sees the edge.

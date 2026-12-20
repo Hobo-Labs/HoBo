@@ -17,8 +17,13 @@ Build tests exercise manifest parsing, container output, the componentizer
 contract and the real WebAssembly build. The real toolchain passes process
 streams to Wizer, so Vitest uses its fork pool for this workspace. The test
 calls `runBuild` directly and verifies the bytes and digest on disk.
+The componentizer contract test finds the shared hello-bindle fixture with
+`repoPath` from `@hobo/repo-root`.
 
 A build first recovers pending writes. A missing required TypeScript imprint
 manifest is sufficient evidence of drift. When the manifest exists the engine
 regenerates and compares the outputs. Custom engines always use the full
 comparison. The CLI's `codegen --check` retains the complete drift report.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

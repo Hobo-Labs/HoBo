@@ -1,4 +1,4 @@
-import type { OwnerStore } from "@hobo/ci";
+import type { OwnerStore, StoreSignOut } from "@hobo/ci";
 import {
 	HOSTINGER_WEB_HOSTING_PRODUCT_ID,
 	hostingerResolverRegistry,
@@ -20,6 +20,7 @@ import {
 	createOwnerStoreSessions,
 	OwnerCredentialUnavailable,
 	type OwnerSignIn,
+	OwnerStoreSignOutUnconfirmed,
 	ownerChannelSignIn,
 	withRelaySession,
 } from "../src/owner-store-session.js";
@@ -33,6 +34,7 @@ function ownerStoreFor(input: {
 	readonly chosen: boolean;
 	readonly id?: OwnerStore["id"];
 	readonly port?: SecretsPort;
+	readonly signOut?: () => Promise<StoreSignOut>;
 }): OwnerStore {
 	const id = input.id ?? "infisical";
 	return {
@@ -48,6 +50,9 @@ function ownerStoreFor(input: {
 						port: input.port,
 						reference: (name) =>
 							`infisical://${PRIVATE_PROJECT}/prod/hobo-cd/${name}`,
+						...(input.signOut === undefined
+							? undefined
+							: { signOut: input.signOut }),
 					},
 		infisicalFolder: undefined,
 		unopened: undefined,
@@ -86,14 +91,17 @@ describe("owner store session", () => {
 		const config = { HOBO_CI_PUBLIC_URL: "https://hobo-ci.vercel.app" };
 		const text = JSON.stringify(bitwarden);
 		const port = await storeHolding({
-			...config,
 			VERCEL_TOKEN: STORE_SIGN_IN,
 		});
 		let getConfig: () => Promise<Readonly<Record<string, string>>> =
 			async () => ({});
 		const sessions = createOwnerStoreSessions({
 			signIn: signedIn(ownerStoreFor({ chosen: true, id: "bitwarden", port })),
-			bitwardenBinding: { cwd: CWD, binding: bitwarden },
+			bitwardenBinding: {
+				cwd: CWD,
+				binding: bitwarden,
+				productionOrigin: config.HOBO_CI_PUBLIC_URL,
+			},
 			async pinBitwardenDeployment(_binding, _id, _phase, read) {
 				getConfig = read;
 			},
@@ -108,7 +116,16 @@ describe("owner store session", () => {
 		expect((await port.access(SECRET_STORE_BINDING_ENTRY)).status).toBe(
 			"denied",
 		);
+		expect(await entries.readBitwardenRelay?.()).toEqual(config);
+		expect((await port.access("HOBO_CI_PUBLIC_URL")).status).toBe("denied");
 		await entries.pinBitwardenDeployment?.(bitwarden, "dpl_staged", "stage");
+		expect(await getConfig()).toEqual(config);
+		await port.put("HOBO_CI_PUBLIC_URL", "https://other.example.test");
+		expect(await entries.readBitwardenRelay?.()).toEqual({
+			HOBO_CI_PUBLIC_URL: "https://other.example.test",
+		});
+		await expect(getConfig()).rejects.toThrow(OwnerCredentialUnavailable);
+		await port.put("HOBO_CI_PUBLIC_URL", config.HOBO_CI_PUBLIC_URL);
 		expect(await getConfig()).toEqual(config);
 		await port.put(
 			SECRET_STORE_BINDING_ENTRY,
@@ -306,6 +323,35 @@ describe("owner store session", () => {
 		expect(await pending).toMatchObject({ code: "HOBO_OWNER_SESSION_CHANGED" });
 		expect(sessions.status(CWD)).toEqual({ established: false });
 		await sessions.close();
+	});
+
+	it("revokes a dropped session's store token and reports one Infisical has not confirmed at close", async () => {
+		const answers: StoreSignOut[] = [
+			{ signedOut: false, code: "forbidden" },
+			{ signedOut: false, code: "forbidden" },
+		];
+		let signOuts = 0;
+		const sessions = createOwnerStoreSessions({
+			signIn: signedIn(
+				ownerStoreFor({
+					chosen: true,
+					port: await storeHolding({}),
+					async signOut() {
+						signOuts++;
+						return answers.shift() ?? { signedOut: true };
+					},
+				}),
+			),
+		});
+		await sessions.establish(CWD, "ci");
+		sessions.invalidate?.(CWD, "ci");
+		await expect(sessions.close()).rejects.toEqual(
+			new OwnerStoreSignOutUnconfirmed(["forbidden"]),
+		);
+		await sessions.close();
+		expect(signOuts).toBe(3);
+		await sessions.close();
+		expect(signOuts).toBe(3);
 	});
 
 	it("does not return a credential after its family session is invalidated", async () => {

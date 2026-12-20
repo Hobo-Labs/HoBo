@@ -491,8 +491,14 @@ describe("CI deps workflow contract", () => {
 	const bucketJob = jobBlock(
 		elevated(laneDefinition) ? "lanes-privileged" : "lanes",
 	);
-	const laneBucket = read(".github/workflows/lane-bucket.yml");
-	const laneJob = laneBucket.slice(laneBucket.indexOf("\n  lane:\n") + 1);
+	const verification = read(".github/workflows/verification.yml");
+	const verifyJob = verification.slice(
+		verification.indexOf("\n  verify:\n") + 1,
+	);
+	const workflowScript = read("scripts/ci/workflow.mts");
+	const verifyManual = workflowScript.slice(
+		workflowScript.indexOf("function verifyManual(): void {"),
+	);
 	const planStart = workflow.indexOf("  main-gate-plan:");
 	const plan = workflow.slice(
 		planStart,
@@ -522,7 +528,8 @@ describe("CI deps workflow contract", () => {
 			packages: "read",
 		});
 		includes(bucketJob, "      packages: read\n");
-		includes(laneJob, "      GHCR_TOKEN: ${{ github.token }}\n");
+		includes(verifyJob, "      packages: read\n");
+		includes(verifyJob, "          GHCR_TOKEN: ${{ github.token }}\n");
 		includes(build, 'export GITHUB_TOKEN="${GITHUB_TOKEN:-${GHCR_TOKEN:-}}"');
 	});
 
@@ -563,10 +570,10 @@ describe("CI deps workflow contract", () => {
 		assert.ok(buildStep > resolveImage);
 		assert.ok(!lane.includes("docker login"));
 		assert.equal(laneDefinition.needs.docker, true);
-		const login = laneJob.indexOf(
-			'      - name: Log in to GHCR for image lanes\n        if: inputs.docker\n        run: printf \'%s\' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin\n',
-		);
-		const runLanes = laneJob.indexOf("      - name: Run lanes\n");
+		includes(verifyJob, "          GITHUB_TOKEN: ${{ github.token }}\n");
+		includes(workflowScript, 'input: process.env.GITHUB_TOKEN ?? "",');
+		const login = verifyManual.indexOf("dockerLogin();");
+		const runLanes = verifyManual.indexOf("runLanes(");
 		assert.ok(login > -1);
 		assert.ok(runLanes > login);
 	});
@@ -583,10 +590,10 @@ describe("CI deps workflow contract", () => {
 			github: "ubuntu-latest",
 		});
 		assert.ok(!bucketJob.includes("relay-github:"));
-		includes(laneJob, `    runs-on: ${relayRunsOn("relay-lane")}\n`);
+		includes(verifyJob, `    runs-on: ${relayRunsOn("relay-verify")}\n`);
 		assert.ok(!workflow.includes("box_runner"));
 		assert.ok(!workflow.includes("ROUTE_DOCKER_RUNNER"));
-		for (const block of [bucketJob, laneJob])
+		for (const block of [bucketJob, verifyJob])
 			assert.ok(!block.includes("needs.route.outputs.tier"));
 		assert.ok(!lane.includes("ROUTE_TIER"));
 		assert.ok(!lane.includes("vars."));

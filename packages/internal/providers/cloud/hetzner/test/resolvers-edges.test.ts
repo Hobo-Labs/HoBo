@@ -21,15 +21,13 @@
  * happened" would let a create that actually succeeded be retried into a
  * duplicate; treating it as success would report a resource that may not exist.
  * Both are worse than a typed refusal.
- *
- * Everything is driven through an injected fake transport. No network, no
- * credential, no Hetzner project.
  */
 
 import type {
 	HttpTransport,
 	ResolveRequest,
 	ResourceResolver,
+	TransportRequest,
 	TransportResponse,
 } from "@hobo/core";
 import { parseResolveRequest, ResolverError } from "@hobo/core";
@@ -45,6 +43,12 @@ import {
 	hetznerResolverRegistry,
 	redactHetznerText,
 } from "../src/index.js";
+import {
+	HETZNER_API_PACT,
+	lifecycle,
+	OBJECT_STORAGE_PACT,
+	trackHetznerWorlds,
+} from "./support/pact-hetzner.js";
 
 type Rec = JsonObject;
 
@@ -100,32 +104,86 @@ function request(input: {
 	});
 }
 
-/** A transport that answers every call with the same canned response. */
-function always(response: TransportResponse): HttpTransport {
-	return async () => response;
+const replay = trackHetznerWorlds();
+
+type Answers = Readonly<Record<string, string>>;
+
+function scenario(
+	before: Answers,
+	afterWrites: Readonly<Record<string, Answers>>,
+) {
+	const writes = Object.entries(afterWrites);
+	return lifecycle(
+		"before",
+		Object.fromEntries([
+			["before", before],
+			...writes.map(([write, after]) => [write, { ...before, ...after }]),
+		]),
+		Object.fromEntries(writes.map(([write]) => [write, write])),
+	);
 }
 
-/** A transport that answers each call from a queue, in order. */
-function sequence(...responses: readonly TransportResponse[]): HttpTransport {
-	let index = 0;
-	return async () => {
-		const next = responses[Math.min(index, responses.length - 1)];
-		index += 1;
-		if (next === undefined) throw new Error("the fake ran out of responses");
-		return next;
+function api(
+	before: Answers,
+	afterWrites: Readonly<Record<string, Answers>> = {},
+): HttpTransport {
+	return replay(HETZNER_API_PACT, scenario(before, afterWrites)).transport;
+}
+
+function bucket(before: Answers): HttpTransport {
+	return replay(OBJECT_STORAGE_PACT, scenario(before, {})).transport;
+}
+
+const SERVER_LIST = "GET /v1/servers?name=thing";
+const LB_LIST = "GET /v1/load_balancers?name=thing";
+const VOLUME_LIST = "GET /v1/volumes?name=thing";
+const BOX_LIST = "GET /v1/storage_boxes?name=thing";
+const BUCKET_HEAD = "HEAD /thing";
+const BUCKET_PUT = "PUT /thing";
+const BUCKET_DELETE = "DELETE /thing";
+
+function servers(description: string): HttpTransport {
+	return api({ [SERVER_LIST]: description });
+}
+
+function selectorOf(sent: TransportRequest): string {
+	const url = new URL(sent.url);
+	return `${sent.method} ${url.pathname}${url.search}`;
+}
+
+function answeredWith(
+	transport: HttpTransport,
+	selector: string,
+	change: (recorded: TransportResponse) => TransportResponse,
+): HttpTransport {
+	return async (sent) => {
+		const recorded = await transport(sent);
+		return selectorOf(sent) === selector ? change(recorded) : recorded;
 	};
 }
 
-function json(status: number, payload: JsonValue): TransportResponse {
-	return {
-		status,
-		headers: { "content-type": "application/json" },
+function withBody(
+	transport: HttpTransport,
+	selector: string,
+	payload: JsonValue,
+): HttpTransport {
+	return answeredWith(transport, selector, (recorded) => ({
+		...recorded,
 		body: JSON.stringify(payload),
-	};
+	}));
 }
 
-function raw(status: number, body: string): TransportResponse {
-	return { status, headers: {}, body };
+function withRaw(
+	transport: HttpTransport,
+	selector: string,
+	status: number,
+	body: string,
+): HttpTransport {
+	return answeredWith(transport, selector, () => ({
+		status,
+		headers: {},
+		body,
+	}));
 }
 
 async function codeOf<T>(run: () => Promise<T>): Promise<string> {
@@ -194,7 +252,7 @@ describe("the credential boundary", () => {
 						productId: HETZNER_CLOUD_SERVER_PRODUCT_ID,
 						credentialRef: "   ",
 					}),
-					always(json(200, { servers: [] })),
+					servers("no server is named thing"),
 				),
 			),
 		).toBe("RESOLVER_CREDENTIAL_MISSING");
@@ -212,7 +270,7 @@ describe("the credential boundary", () => {
 						productId: HETZNER_CLOUD_SERVER_PRODUCT_ID,
 						credentialRef: TOKEN,
 					}),
-					always(json(200, { servers: [] })),
+					servers("no server is named thing"),
 				),
 			),
 		).toBe("RESOLVER_CREDENTIAL_NOT_A_REF");
@@ -231,7 +289,7 @@ describe("the credential boundary", () => {
 					productId: HETZNER_CLOUD_SERVER_PRODUCT_ID,
 					credentialRef: TOKEN,
 				}),
-				always(json(200, { servers: [] })),
+				servers("no server is named thing"),
 			),
 		);
 		expect(message).toContain("never the material itself");
@@ -245,7 +303,7 @@ describe("the credential boundary", () => {
 						productId: HETZNER_CLOUD_SERVER_PRODUCT_ID,
 						credentialRef: "just-a-name",
 					}),
-					always(json(200, { servers: [] })),
+					servers("no server is named thing"),
 				),
 			),
 		).toBe("RESOLVER_CREDENTIAL_NOT_A_REF");
@@ -263,7 +321,7 @@ describe("the credential boundary", () => {
 					productId: HETZNER_CLOUD_SERVER_PRODUCT_ID,
 					credentialRef: leaky,
 				}),
-				always(json(200, { servers: [] })),
+				servers("no server is named thing"),
 			),
 		);
 		expect(message).not.toContain("abcdefghij0123456789ABCDEFGHIJ");
@@ -279,7 +337,7 @@ describe("the credential boundary", () => {
 					},
 				}).read(
 					request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-					always(json(200, { servers: [] })),
+					servers("no server is named thing"),
 				),
 			),
 		).toBe("RESOLVER_CREDENTIAL_MISSING");
@@ -294,7 +352,7 @@ describe("the credential boundary", () => {
 					},
 				}).read(
 					request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-					always(json(200, { servers: [] })),
+					servers("no server is named thing"),
 				),
 			),
 		).toContain("vault is sealed");
@@ -311,7 +369,7 @@ describe("the credential boundary", () => {
 					},
 				}).read(
 					request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-					always(json(200, { servers: [] })),
+					servers("no server is named thing"),
 				),
 			),
 		).toBe("RESOLVER_CREDENTIAL_MISSING");
@@ -327,7 +385,7 @@ describe("the credential boundary", () => {
 					resolveCredential: async () => "   ",
 				}).read(
 					request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-					always(json(200, { servers: [] })),
+					servers("no server is named thing"),
 				),
 			),
 		).toBe("RESOLVER_CREDENTIAL_MISSING");
@@ -356,7 +414,7 @@ describe("the object storage credential boundary", () => {
 					resolveObjectStorageCredential: undefined,
 				}).read(
 					request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
-					always(raw(404, "")),
+					bucket({ [BUCKET_HEAD]: "bucket thing is absent" }),
 				),
 			),
 		).toBe("RESOLVER_CREDENTIAL_MISSING");
@@ -371,7 +429,7 @@ describe("the object storage credential boundary", () => {
 						desired,
 						credentialRef: "  ",
 					}),
-					always(raw(404, "")),
+					bucket({ [BUCKET_HEAD]: "bucket thing is absent" }),
 				),
 			),
 		).toBe("RESOLVER_CREDENTIAL_MISSING");
@@ -386,7 +444,7 @@ describe("the object storage credential boundary", () => {
 						desired,
 						credentialRef: TOKEN,
 					}),
-					always(raw(404, "")),
+					bucket({ [BUCKET_HEAD]: "bucket thing is absent" }),
 				),
 			),
 		).toBe("RESOLVER_CREDENTIAL_NOT_A_REF");
@@ -401,7 +459,7 @@ describe("the object storage credential boundary", () => {
 						desired,
 						credentialRef: "bucket-keys",
 					}),
-					always(raw(404, "")),
+					bucket({ [BUCKET_HEAD]: "bucket thing is absent" }),
 				),
 			),
 		).toBe("RESOLVER_CREDENTIAL_NOT_A_REF");
@@ -416,7 +474,7 @@ describe("the object storage credential boundary", () => {
 					},
 				}).read(
 					request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
-					always(raw(404, "")),
+					bucket({ [BUCKET_HEAD]: "bucket thing is absent" }),
 				),
 			),
 		).toContain("no such secret");
@@ -436,7 +494,7 @@ describe("the object storage credential boundary", () => {
 					resolveObjectStorageCredential: async () => pair as never,
 				}).read(
 					request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
-					always(raw(404, "")),
+					bucket({ [BUCKET_HEAD]: "bucket thing is absent" }),
 				),
 			),
 		).toBe("RESOLVER_CREDENTIAL_MISSING");
@@ -450,7 +508,7 @@ describe("the object storage credential boundary", () => {
 					resolveObjectStorageCredential: async () => undefined as never,
 				}).read(
 					request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
-					always(raw(404, "")),
+					bucket({ [BUCKET_HEAD]: "bucket thing is absent" }),
 				),
 			),
 		).toBe("RESOLVER_CREDENTIAL_MISSING");
@@ -466,7 +524,7 @@ describe("the signing clock", () => {
 				productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID,
 				desired: { location: "fsn1" },
 			}),
-			always(raw(404, "")),
+			bucket({ [BUCKET_HEAD]: "bucket thing is absent" }),
 		);
 		expect(outcome).toBeUndefined();
 	});
@@ -479,7 +537,7 @@ describe("the signing clock", () => {
 				productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID,
 				desired: { location: "fsn1" },
 			}),
-			always(raw(404, "")),
+			bucket({ [BUCKET_HEAD]: "bucket thing is absent" }),
 		);
 		expect(outcome).toBeUndefined();
 	});
@@ -497,7 +555,7 @@ describe("the signing clock", () => {
 						productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID,
 						desired: { location: "fsn1" },
 					}),
-					always(raw(404, "")),
+					bucket({ [BUCKET_HEAD]: "bucket thing is absent" }),
 				),
 			),
 		).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
@@ -513,7 +571,7 @@ describe("the signing clock", () => {
 						productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID,
 						desired: { location: "fsn1" },
 					}),
-					always(raw(404, "")),
+					bucket({ [BUCKET_HEAD]: "bucket thing is absent" }),
 				),
 			),
 		).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
@@ -526,7 +584,7 @@ describe("the signing clock", () => {
 			nowMs: undefined,
 		}).read(
 			request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-			always(json(200, { servers: [] })),
+			servers("no server is named thing"),
 		);
 		expect(outcome).toBeUndefined();
 	});
@@ -540,7 +598,7 @@ describe("routing", () => {
 			await codeOf(() =>
 				resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 					request({ productId: HETZNER_VOLUME_PRODUCT_ID }),
-					always(json(200, { servers: [] })),
+					servers("no server is named thing"),
 				),
 			),
 		).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
@@ -551,7 +609,7 @@ describe("routing", () => {
 			await messageOf(() =>
 				resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 					request({ productId: HETZNER_VOLUME_PRODUCT_ID }),
-					always(json(200, { servers: [] })),
+					servers("no server is named thing"),
 				),
 			),
 		).toContain("route the request through the registry");
@@ -566,7 +624,9 @@ describe("reading the collection", () => {
 			await codeOf(() =>
 				resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 					request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-					always(json(200, { unexpected: "shape" })),
+					withBody(servers("no server is named thing"), SERVER_LIST, {
+						unexpected: "shape",
+					}),
 				),
 			),
 		).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
@@ -577,7 +637,9 @@ describe("reading the collection", () => {
 			await messageOf(() =>
 				resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 					request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-					always(json(200, { unexpected: "shape" })),
+					withBody(servers("no server is named thing"), SERVER_LIST, {
+						unexpected: "shape",
+					}),
 				),
 			),
 		).toContain("risk duplicating an existing resource");
@@ -591,14 +653,12 @@ describe("reading the collection", () => {
 			await codeOf(() =>
 				resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 					request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-					always(
-						json(200, {
-							servers: [
-								{ id: 1, name: "thing" },
-								{ id: 2, name: "thing" },
-							],
-						}),
-					),
+					withBody(servers("server thing is running in fsn1"), SERVER_LIST, {
+						servers: [
+							{ id: 1, name: "thing" },
+							{ id: 2, name: "thing" },
+						],
+					}),
 				),
 			),
 		).toBe("RESOLVER_PROVIDER_REJECTED");
@@ -608,7 +668,9 @@ describe("reading the collection", () => {
 		await expect(
 			resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 				request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-				always(json(200, { servers: [null, "thing", 7] })),
+				withBody(servers("server thing is running in fsn1"), SERVER_LIST, {
+					servers: [null, "thing", 7],
+				}),
 			),
 		).rejects.toThrow(/incomplete collection/u);
 	});
@@ -618,7 +680,9 @@ describe("reading the collection", () => {
 		// server-side match from being adopted as an exact one.
 		const outcome = await resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 			request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-			always(json(200, { servers: [{ id: 1, name: "thing-2" }] })),
+			withBody(servers("server thing is running in fsn1"), SERVER_LIST, {
+				servers: [{ id: 1, name: "thing-2" }],
+			}),
 		);
 		expect(outcome).toBeUndefined();
 	});
@@ -631,9 +695,11 @@ describe("reading the body", () => {
 		await expect(
 			resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).delete(
 				request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-				sequence(
-					json(200, { servers: [{ id: 5, name: "thing" }] }),
-					raw(204, ""),
+				withRaw(
+					servers("server thing is running in fsn1"),
+					"DELETE /v1/servers/16",
+					204,
+					"",
 				),
 			),
 		).resolves.toBeUndefined();
@@ -646,7 +712,12 @@ describe("reading the body", () => {
 			await codeOf(() =>
 				resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 					request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-					always(raw(200, "<html>gateway timeout</html>")),
+					withRaw(
+						servers("server thing is running in fsn1"),
+						SERVER_LIST,
+						200,
+						"<html>gateway timeout</html>",
+					),
 				),
 			),
 		).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
@@ -657,7 +728,12 @@ describe("reading the body", () => {
 			await messageOf(() =>
 				resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 					request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-					always(raw(200, "<html>gateway timeout</html>")),
+					withRaw(
+						servers("server thing is running in fsn1"),
+						SERVER_LIST,
+						200,
+						"<html>gateway timeout</html>",
+					),
 				),
 			),
 		).toContain("refused rather than assumed");
@@ -668,7 +744,12 @@ describe("reading the body", () => {
 			await codeOf(() =>
 				resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 					request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-					always(raw(200, "[1,2,3]")),
+					withRaw(
+						servers("server thing is running in fsn1"),
+						SERVER_LIST,
+						200,
+						"[1,2,3]",
+					),
 				),
 			),
 		).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
@@ -681,7 +762,9 @@ describe("reading the body", () => {
 			await codeOf(() =>
 				resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 					request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-					always(json(200, { servers: [{ name: "thing" }] })),
+					withBody(servers("server thing is running in fsn1"), SERVER_LIST, {
+						servers: [{ name: "thing" }],
+					}),
 				),
 			),
 		).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
@@ -692,7 +775,9 @@ describe("reading the body", () => {
 		// not break every resolver in this package.
 		const outcome = await resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 			request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-			always(json(200, { servers: [{ id: "srv-1", name: "thing" }] })),
+			withBody(servers("server thing is running in fsn1"), SERVER_LIST, {
+				servers: [{ id: "srv-1", name: "thing" }],
+			}),
 		);
 		expect(outcome?.physicalId).toBe("srv-1");
 	});
@@ -702,7 +787,9 @@ describe("reading the body", () => {
 			await codeOf(() =>
 				resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 					request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-					always(json(200, { servers: [{ id: 1.5, name: "thing" }] })),
+					withBody(servers("server thing is running in fsn1"), SERVER_LIST, {
+						servers: [{ id: 1.5, name: "thing" }],
+					}),
 				),
 			),
 		).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
@@ -715,14 +802,10 @@ describe("provider refusals", () => {
 			await messageOf(() =>
 				resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 					request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-					always(
-						json(422, {
-							error: { code: "invalid_input", message: "bad location" },
-						}),
-					),
+					servers("listing servers named thing is refused as invalid input"),
 				),
 			),
-		).toContain("invalid_input: bad location");
+		).toContain("invalid_input: invalid input in field 'name'");
 	});
 
 	it("redacts anything token-shaped in the provider's message", async () => {
@@ -732,10 +815,12 @@ describe("provider refusals", () => {
 			await messageOf(() =>
 				resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 					request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-					always(
-						json(401, {
+					withBody(
+						servers("the token listing servers named thing is rejected"),
+						SERVER_LIST,
+						{
 							error: { code: "unauthorized", message: `token ${TOKEN} denied` },
-						}),
+						},
 					),
 				),
 			),
@@ -747,7 +832,11 @@ describe("provider refusals", () => {
 			await messageOf(() =>
 				resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 					request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-					always(json(500, {})),
+					withBody(
+						servers("listing servers named thing fails inside Hetzner"),
+						SERVER_LIST,
+						{},
+					),
 				),
 			),
 		).toContain("no error detail was returned");
@@ -760,7 +849,12 @@ describe("provider refusals", () => {
 			await messageOf(() =>
 				resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 					request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-					always(raw(502, "upstream connect error")),
+					withRaw(
+						servers("listing servers named thing meets maintenance"),
+						SERVER_LIST,
+						502,
+						"upstream connect error",
+					),
 				),
 			),
 		).toContain("upstream connect error");
@@ -771,7 +865,12 @@ describe("provider refusals", () => {
 			await messageOf(() =>
 				resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 					request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-					always(raw(503, "")),
+					withRaw(
+						servers("listing servers named thing meets maintenance"),
+						SERVER_LIST,
+						503,
+						"",
+					),
 				),
 			),
 		).toContain("status 503");
@@ -784,7 +883,12 @@ describe("provider refusals", () => {
 			await codeOf(() =>
 				resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 					request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-					always(raw(503, "")),
+					withRaw(
+						servers("listing servers named thing meets maintenance"),
+						SERVER_LIST,
+						503,
+						"",
+					),
 				),
 			),
 		).toBe("RESOLVER_PROVIDER_REJECTED");
@@ -799,11 +903,11 @@ describe("naming and placement", () => {
 			request({
 				productId: HETZNER_CLOUD_SERVER_PRODUCT_ID,
 				logicalId: "logical",
-				desired: { name: "explicit" },
+				desired: { name: "thing" },
 			}),
-			always(json(200, { servers: [{ id: 3, name: "explicit" }] })),
+			servers("server thing is running in fsn1"),
 		);
-		expect(outcome?.outputs.name).toBe("explicit");
+		expect(outcome?.outputs.name).toBe("thing");
 	});
 
 	it("refuses a create with no location", async () => {
@@ -817,7 +921,7 @@ describe("naming and placement", () => {
 						productId: HETZNER_CLOUD_SERVER_PRODUCT_ID,
 						desired: { serverType: "cx22", image: "ubuntu-24.04" },
 					}),
-					always(json(200, { servers: [] })),
+					servers("no server is named thing"),
 				),
 			),
 		).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
@@ -833,10 +937,7 @@ describe("naming and placement", () => {
 				productId: HETZNER_CLOUD_SERVER_PRODUCT_ID,
 				desired: { serverType: "cx22", image: "ubuntu-24.04", region: "fsn1" },
 			}),
-			sequence(
-				json(200, { servers: [] }),
-				json(201, { server: { id: 9, name: "thing" } }),
-			),
+			servers("no server is named thing"),
 		);
 		expect(outcome.action).toBe("create");
 	});
@@ -856,7 +957,7 @@ describe("naming and placement", () => {
 				await codeOf(() =>
 					resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).reconcile(
 						request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID, desired }),
-						always(json(200, { servers: [] })),
+						servers("no server is named thing"),
 					),
 				),
 			).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
@@ -870,7 +971,7 @@ describe("adopt versus noop", () => {
 		// audit record, not something folded into "nothing happened".
 		const outcome = await resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 			request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-			always(json(200, { servers: [{ id: 11, name: "thing" }] })),
+			servers("server thing is running in fsn1"),
 		);
 		expect(outcome?.action).toBe("adopt");
 	});
@@ -879,9 +980,9 @@ describe("adopt versus noop", () => {
 		const outcome = await resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 			request({
 				productId: HETZNER_CLOUD_SERVER_PRODUCT_ID,
-				physicalId: "11",
+				physicalId: "16",
 			}),
-			always(json(200, { server: { id: 11, name: "thing" } })),
+			api({ "GET /v1/servers/16": "server 16 is running" }),
 		);
 		expect(outcome?.action).toBe("noop");
 	});
@@ -910,7 +1011,9 @@ describe("outputs from a sparse record", () => {
 		// has an address.
 		const outcome = await resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 			request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-			always(json(200, { servers: [{ id: 12, name: "thing" }] })),
+			withBody(servers("server thing is running in fsn1"), SERVER_LIST, {
+				servers: [{ id: 12, name: "thing" }],
+			}),
 		);
 		expect(outcome?.outputs).toEqual({
 			name: "thing",
@@ -922,28 +1025,12 @@ describe("outputs from a sparse record", () => {
 	it("publishes every server field when Hetzner sends them", async () => {
 		const outcome = await resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 			request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-			always(
-				json(200, {
-					servers: [
-						{
-							id: 12,
-							name: "thing",
-							status: "running",
-							server_type: { name: "cx22" },
-							datacenter: { location: { name: "fsn1" } },
-							public_net: {
-								ipv4: { ip: "203.0.113.1" },
-								ipv6: { ip: "2001:db8::1" },
-							},
-						},
-					],
-				}),
-			),
+			servers("server thing is running in fsn1"),
 		);
 		expect(outcome?.outputs).toMatchObject({
 			status: "running",
-			ipv4: "203.0.113.1",
-			ipv6: "2001:db8::1",
+			ipv4: "203.0.113.16",
+			ipv6: "2001:db8::/64",
 			serverType: "cx22",
 			location: "fsn1",
 		});
@@ -952,7 +1039,11 @@ describe("outputs from a sparse record", () => {
 	it("omits load balancer fields Hetzner did not send", async () => {
 		const outcome = await resolverFor(HETZNER_LOAD_BALANCER_PRODUCT_ID).read(
 			request({ productId: HETZNER_LOAD_BALANCER_PRODUCT_ID }),
-			always(json(200, { load_balancers: [{ id: 13, name: "thing" }] })),
+			withBody(
+				api({ [LB_LIST]: "load balancer thing uses round robin" }),
+				LB_LIST,
+				{ load_balancers: [{ id: 13, name: "thing" }] },
+			),
 		);
 		expect(outcome?.outputs).toEqual({
 			name: "thing",
@@ -964,7 +1055,11 @@ describe("outputs from a sparse record", () => {
 	it("omits volume fields Hetzner did not send", async () => {
 		const outcome = await resolverFor(HETZNER_VOLUME_PRODUCT_ID).read(
 			request({ productId: HETZNER_VOLUME_PRODUCT_ID }),
-			always(json(200, { volumes: [{ id: 14, name: "thing" }] })),
+			withBody(
+				api({ [VOLUME_LIST]: "volume thing holds 10 GB in fsn1" }),
+				VOLUME_LIST,
+				{ volumes: [{ id: 14, name: "thing" }] },
+			),
 		);
 		expect(outcome?.outputs).toEqual({
 			name: "thing",
@@ -978,25 +1073,12 @@ describe("outputs from a sparse record", () => {
 		// binding would be guessing at a provider convention.
 		const outcome = await resolverFor(HETZNER_VOLUME_PRODUCT_ID).read(
 			request({ productId: HETZNER_VOLUME_PRODUCT_ID }),
-			always(
-				json(200, {
-					volumes: [
-						{
-							id: 14,
-							name: "thing",
-							status: "available",
-							size: 10,
-							location: { name: "fsn1" },
-							linux_device: "/dev/disk/by-id/scsi-0HC_Volume_14",
-						},
-					],
-				}),
-			),
+			api({ [VOLUME_LIST]: "volume thing holds 10 GB in fsn1" }),
 		);
 		expect(outcome?.outputs).toMatchObject({
 			sizeGb: 10,
 			location: "fsn1",
-			linuxDevice: "/dev/disk/by-id/scsi-0HC_Volume_14",
+			linuxDevice: "/dev/disk/by-id/scsi-0HC_Volume_22",
 		});
 	});
 
@@ -1006,7 +1088,11 @@ describe("outputs from a sparse record", () => {
 		// be a schema change rather than a missing value.
 		const outcome = await resolverFor(HETZNER_STORAGE_BOX_PRODUCT_ID).read(
 			request({ productId: HETZNER_STORAGE_BOX_PRODUCT_ID }),
-			always(json(200, { storage_boxes: [{ id: 15, name: "thing" }] })),
+			withBody(
+				api({ [BOX_LIST]: "storage box thing is active as bx11" }),
+				BOX_LIST,
+				{ storage_boxes: [{ id: 15, name: "thing" }] },
+			),
 		);
 		expect(outcome?.outputs).toEqual({
 			name: "thing",
@@ -1020,21 +1106,7 @@ describe("outputs from a sparse record", () => {
 		// A binding should not have to reconstruct a hostname from the record.
 		const outcome = await resolverFor(HETZNER_STORAGE_BOX_PRODUCT_ID).read(
 			request({ productId: HETZNER_STORAGE_BOX_PRODUCT_ID }),
-			always(
-				json(200, {
-					storage_boxes: [
-						{
-							id: 15,
-							name: "thing",
-							status: "active",
-							username: "u1",
-							server: "u1.your-storagebox.de",
-							storage_box_type: { name: "bx11" },
-							location: { name: "fsn1" },
-						},
-					],
-				}),
-			),
+			api({ [BOX_LIST]: "storage box thing is active as bx11" }),
 		);
 		expect(outcome?.outputs).toMatchObject({
 			sftpEndpoint: "sftp://u1.your-storagebox.de",
@@ -1048,10 +1120,12 @@ describe("outputs from a sparse record", () => {
 		// report the type as absent for half the responses.
 		const outcome = await resolverFor(HETZNER_STORAGE_BOX_PRODUCT_ID).read(
 			request({ productId: HETZNER_STORAGE_BOX_PRODUCT_ID }),
-			always(
-				json(200, {
+			withBody(
+				api({ [BOX_LIST]: "storage box thing is active as bx11" }),
+				BOX_LIST,
+				{
 					storage_boxes: [{ id: 15, name: "thing", storage_box_type: "bx11" }],
-				}),
+				},
 			),
 		);
 		expect(outcome?.outputs.storageBoxType).toBe("bx11");
@@ -1060,10 +1134,12 @@ describe("outputs from a sparse record", () => {
 	it("ignores a type reference that is neither a string nor an object", async () => {
 		const outcome = await resolverFor(HETZNER_STORAGE_BOX_PRODUCT_ID).read(
 			request({ productId: HETZNER_STORAGE_BOX_PRODUCT_ID }),
-			always(
-				json(200, {
+			withBody(
+				api({ [BOX_LIST]: "storage box thing is active as bx11" }),
+				BOX_LIST,
+				{
 					storage_boxes: [{ id: 15, name: "thing", storage_box_type: 7 }],
-				}),
+				},
 			),
 		);
 		expect(outcome?.outputs.storageBoxType).toBeUndefined();
@@ -1077,11 +1153,7 @@ describe("diagnostics", () => {
 		// has no SSH daemon yet.
 		const outcome = await resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
 			request({ productId: HETZNER_CLOUD_SERVER_PRODUCT_ID }),
-			always(
-				json(200, {
-					servers: [{ id: 16, name: "thing", status: "initializing" }],
-				}),
-			),
+			servers("server thing is initializing in fsn1"),
 		);
 		expect(outcome?.diagnostics.join(" ")).toContain("not running");
 	});
@@ -1094,18 +1166,7 @@ describe("diagnostics", () => {
 				productId: HETZNER_CLOUD_SERVER_PRODUCT_ID,
 				desired: { location: "ash" },
 			}),
-			always(
-				json(200, {
-					servers: [
-						{
-							id: 16,
-							name: "thing",
-							status: "running",
-							datacenter: { location: { name: "fsn1" } },
-						},
-					],
-				}),
-			),
+			servers("server thing is running in fsn1"),
 		);
 		expect(outcome?.diagnostics.join(" ")).toContain("cannot be moved");
 	});
@@ -1116,18 +1177,7 @@ describe("diagnostics", () => {
 				productId: HETZNER_CLOUD_SERVER_PRODUCT_ID,
 				desired: { serverType: "cx32" },
 			}),
-			always(
-				json(200, {
-					servers: [
-						{
-							id: 16,
-							name: "thing",
-							status: "running",
-							server_type: { name: "cx22" },
-						},
-					],
-				}),
-			),
+			servers("server thing is running in fsn1"),
 		);
 		expect(outcome?.diagnostics.join(" ")).toContain("rescaling requires");
 	});
@@ -1139,19 +1189,7 @@ describe("diagnostics", () => {
 				productId: HETZNER_CLOUD_SERVER_PRODUCT_ID,
 				desired: { location: "fsn1", serverType: "cx22" },
 			}),
-			always(
-				json(200, {
-					servers: [
-						{
-							id: 16,
-							name: "thing",
-							status: "running",
-							server_type: { name: "cx22" },
-							datacenter: { location: { name: "fsn1" } },
-						},
-					],
-				}),
-			),
+			servers("server thing is running in fsn1"),
 		);
 		expect(outcome?.diagnostics).toEqual([]);
 	});
@@ -1163,7 +1201,7 @@ describe("diagnostics", () => {
 				productId: HETZNER_VOLUME_PRODUCT_ID,
 				desired: { sizeGb: 10 },
 			}),
-			always(json(200, { volumes: [{ id: 17, name: "thing", size: 50 }] })),
+			api({ [VOLUME_LIST]: "volume thing holds 50 GB in fsn1" }),
 		);
 		expect(outcome?.diagnostics.join(" ")).toContain("only grow");
 	});
@@ -1174,11 +1212,7 @@ describe("diagnostics", () => {
 				productId: HETZNER_VOLUME_PRODUCT_ID,
 				desired: { location: "ash" },
 			}),
-			always(
-				json(200, {
-					volumes: [{ id: 17, name: "thing", location: { name: "fsn1" } }],
-				}),
-			),
+			api({ [VOLUME_LIST]: "volume thing holds 10 GB in fsn1" }),
 		);
 		expect(outcome?.diagnostics.join(" ")).toContain("immutable");
 	});
@@ -1186,11 +1220,7 @@ describe("diagnostics", () => {
 	it("reports a storage box that is still initializing", async () => {
 		const outcome = await resolverFor(HETZNER_STORAGE_BOX_PRODUCT_ID).read(
 			request({ productId: HETZNER_STORAGE_BOX_PRODUCT_ID }),
-			always(
-				json(200, {
-					storage_boxes: [{ id: 18, name: "thing", status: "initializing" }],
-				}),
-			),
+			api({ [BOX_LIST]: "storage box thing is still initializing" }),
 		);
 		expect(outcome?.diagnostics.join(" ")).toContain("not mountable");
 	});
@@ -1200,11 +1230,7 @@ describe("diagnostics", () => {
 		// transient error would send an operator hunting through code.
 		const outcome = await resolverFor(HETZNER_STORAGE_BOX_PRODUCT_ID).read(
 			request({ productId: HETZNER_STORAGE_BOX_PRODUCT_ID }),
-			always(
-				json(200, {
-					storage_boxes: [{ id: 18, name: "thing", status: "locked" }],
-				}),
-			),
+			api({ [BOX_LIST]: "storage box thing is locked" }),
 		);
 		expect(outcome?.diagnostics.join(" ")).toContain(
 			"no code change here can fix",
@@ -1214,59 +1240,100 @@ describe("diagnostics", () => {
 
 describe("delete races", () => {
 	it.each([
-		["server", HETZNER_CLOUD_SERVER_PRODUCT_ID, "servers"],
-		["load balancer", HETZNER_LOAD_BALANCER_PRODUCT_ID, "load_balancers"],
-		["volume", HETZNER_VOLUME_PRODUCT_ID, "volumes"],
-		["storage box", HETZNER_STORAGE_BOX_PRODUCT_ID, "storage_boxes"],
+		[
+			"server",
+			HETZNER_CLOUD_SERVER_PRODUCT_ID,
+			SERVER_LIST,
+			"server thing is running in fsn1",
+			"DELETE /v1/servers/16",
+			"server 16 is already deleted",
+		],
+		[
+			"load balancer",
+			HETZNER_LOAD_BALANCER_PRODUCT_ID,
+			LB_LIST,
+			"load balancer thing uses round robin",
+			"DELETE /v1/load_balancers/21",
+			"load balancer 21 is already deleted",
+		],
+		[
+			"volume",
+			HETZNER_VOLUME_PRODUCT_ID,
+			VOLUME_LIST,
+			"volume thing holds 10 GB in fsn1",
+			"DELETE /v1/volumes/22",
+			"volume 22 is already deleted",
+		],
+		[
+			"storage box",
+			HETZNER_STORAGE_BOX_PRODUCT_ID,
+			BOX_LIST,
+			"storage box thing is active as bx11",
+			"DELETE /v1/storage_boxes/24",
+			"storage box 24 is already deleted",
+		],
 	])(
 		"treats a 404 on the %s delete as already gone",
-		async (_label, productId, listKey) => {
+		async (_label, productId, list, listed, remove, gone) => {
 			// Two reconciles racing is normal. The second one finds the resource in
 			// the list, deletes it, and gets a 404 — which is the goal state, not a
 			// failure to be retried or escalated.
 			await expect(
 				resolverFor(productId).delete(
 					request({ productId }),
-					sequence(
-						json(200, { [listKey]: [{ id: 19, name: "thing" }] }),
-						raw(404, ""),
-					),
+					api({ [list]: listed, [remove]: gone }),
 				),
 			).resolves.toBeUndefined();
 		},
 	);
 
 	it.each([
-		["server", HETZNER_CLOUD_SERVER_PRODUCT_ID, "servers"],
-		["load balancer", HETZNER_LOAD_BALANCER_PRODUCT_ID, "load_balancers"],
-		["volume", HETZNER_VOLUME_PRODUCT_ID, "volumes"],
-		["storage box", HETZNER_STORAGE_BOX_PRODUCT_ID, "storage_boxes"],
+		[
+			"server",
+			HETZNER_CLOUD_SERVER_PRODUCT_ID,
+			SERVER_LIST,
+			"no server is named thing",
+		],
+		[
+			"load balancer",
+			HETZNER_LOAD_BALANCER_PRODUCT_ID,
+			LB_LIST,
+			"no load balancer is named thing",
+		],
+		[
+			"volume",
+			HETZNER_VOLUME_PRODUCT_ID,
+			VOLUME_LIST,
+			"no volume is named thing",
+		],
+		[
+			"storage box",
+			HETZNER_STORAGE_BOX_PRODUCT_ID,
+			BOX_LIST,
+			"no storage box is named thing",
+		],
 	])(
 		"deletes nothing when no %s carries the name",
-		async (_label, productId, listKey) => {
+		async (_label, productId, list, none) => {
 			await expect(
 				resolverFor(productId).delete(
 					request({ productId }),
-					always(json(200, { [listKey]: [] })),
+					api({ [list]: none }),
 				),
 			).resolves.toBeUndefined();
 		},
 	);
 
 	it("still refuses a delete the provider rejected for another reason", async () => {
-		// 404 is absence; 409 is "this resource is attached to something". Folding
-		// the second into the first would report a successful teardown that left
-		// the resource running and billing.
 		expect(
 			await codeOf(() =>
 				resolverFor(HETZNER_VOLUME_PRODUCT_ID).delete(
 					request({ productId: HETZNER_VOLUME_PRODUCT_ID }),
-					sequence(
-						json(200, { volumes: [{ id: 20, name: "thing" }] }),
-						json(409, {
-							error: { code: "resource_in_use", message: "still attached" },
-						}),
-					),
+					api({
+						[VOLUME_LIST]: "volume thing holds 10 GB in fsn1",
+						"DELETE /v1/volumes/22":
+							"deleting volume 22 is refused while it is locked",
+					}),
 				),
 			),
 		).toBe("RESOLVER_PROVIDER_REJECTED");
@@ -1285,14 +1352,13 @@ describe("update paths", () => {
 				productId: HETZNER_LOAD_BALANCER_PRODUCT_ID,
 				desired: { algorithm: "least_connections" },
 			}),
-			sequence(
-				json(200, {
-					load_balancers: [
-						{ id: 21, name: "thing", algorithm: { type: "round_robin" } },
-					],
-				}),
-				json(201, { action: { id: 99, status: "success" } }),
-				json(200, { load_balancers: [] }),
+			api(
+				{ [LB_LIST]: "load balancer thing uses round robin" },
+				{
+					"POST /v1/load_balancers/21/actions/change_algorithm": {
+						[LB_LIST]: "no load balancer is named thing",
+					},
+				},
 			),
 		);
 		expect(outcome.action).toBe("update");
@@ -1309,13 +1375,7 @@ describe("update paths", () => {
 				productId: HETZNER_LOAD_BALANCER_PRODUCT_ID,
 				desired: { algorithm: "round_robin" },
 			}),
-			always(
-				json(200, {
-					load_balancers: [
-						{ id: 21, name: "thing", algorithm: { type: "round_robin" } },
-					],
-				}),
-			),
+			api({ [LB_LIST]: "load balancer thing uses round robin" }),
 		);
 		expect(outcome.action).toBe("adopt");
 	});
@@ -1325,13 +1385,7 @@ describe("update paths", () => {
 			HETZNER_LOAD_BALANCER_PRODUCT_ID,
 		).reconcile(
 			request({ productId: HETZNER_LOAD_BALANCER_PRODUCT_ID }),
-			always(
-				json(200, {
-					load_balancers: [
-						{ id: 21, name: "thing", algorithm: { type: "round_robin" } },
-					],
-				}),
-			),
+			api({ [LB_LIST]: "load balancer thing uses round robin" }),
 		);
 		expect(outcome.action).toBe("adopt");
 	});
@@ -1344,7 +1398,7 @@ describe("update paths", () => {
 				productId: HETZNER_VOLUME_PRODUCT_ID,
 				desired: { sizeGb: 10 },
 			}),
-			always(json(200, { volumes: [{ id: 22, name: "thing", size: 50 }] })),
+			api({ [VOLUME_LIST]: "volume thing holds 50 GB in fsn1" }),
 		);
 		expect(outcome.action).toBe("adopt");
 	});
@@ -1358,10 +1412,13 @@ describe("update paths", () => {
 				productId: HETZNER_VOLUME_PRODUCT_ID,
 				desired: { sizeGb: 50 },
 			}),
-			sequence(
-				json(200, { volumes: [{ id: 22, name: "thing", size: 10 }] }),
-				json(201, { action: { id: 98, status: "success" } }),
-				json(200, { volumes: [{ id: 22, name: "thing", size: 50 }] }),
+			api(
+				{ [VOLUME_LIST]: "volume thing holds 10 GB in fsn1" },
+				{
+					"POST /v1/volumes/22/actions/resize": {
+						[VOLUME_LIST]: "volume thing holds 50 GB in fsn1",
+					},
+				},
 			),
 		);
 		expect(outcome.diagnostics.join(" ")).toContain("filesystem extended");
@@ -1375,7 +1432,7 @@ describe("update paths", () => {
 						productId: HETZNER_VOLUME_PRODUCT_ID,
 						desired: { location: "fsn1" },
 					}),
-					always(json(200, { volumes: [] })),
+					api({ [VOLUME_LIST]: "no volume is named thing" }),
 				),
 			),
 		).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
@@ -1397,13 +1454,7 @@ describe("asynchronous actions", () => {
 					location: "fsn1",
 				},
 			}),
-			sequence(
-				json(200, { servers: [] }),
-				json(201, {
-					server: { id: 23, name: "thing" },
-					action: { id: 900, status: "running" },
-				}),
-			),
+			servers("no server is named thing"),
 		);
 		expect(outcome.diagnostics.join(" ")).toContain("accepted, not confirmed");
 	});
@@ -1420,13 +1471,10 @@ describe("asynchronous actions", () => {
 					location: "fsn1",
 				},
 			}),
-			sequence(
-				json(200, { servers: [] }),
-				json(201, {
-					server: { id: 23, name: "thing", status: "running" },
-					action: { id: 900, status: "success" },
-				}),
-			),
+			withBody(servers("no server is named thing"), "POST /v1/servers", {
+				server: { id: 23, name: "thing", status: "running" },
+				action: { id: 900, status: "success" },
+			}),
 		);
 		expect(outcome.diagnostics).toEqual([]);
 	});
@@ -1443,13 +1491,7 @@ describe("asynchronous actions", () => {
 					location: "fsn1",
 				},
 			}),
-			sequence(
-				json(200, { servers: [] }),
-				json(201, {
-					server: { id: 23, name: "thing" },
-					action: { id: 900, status: "running" },
-				}),
-			),
+			servers("no server is named thing"),
 		);
 		expect(outcome.outputs.actionId).toBe(900);
 	});
@@ -1468,10 +1510,9 @@ describe("asynchronous actions", () => {
 					location: "fsn1",
 				},
 			}),
-			sequence(
-				json(200, { servers: [] }),
-				json(201, { server: { id: 23, name: "thing", status: "running" } }),
-			),
+			withBody(servers("no server is named thing"), "POST /v1/servers", {
+				server: { id: 23, name: "thing", status: "running" },
+			}),
 		);
 		expect(outcome.outputs).not.toHaveProperty("actionId");
 	});
@@ -1489,7 +1530,7 @@ describe("the storage box password", () => {
 						productId: HETZNER_STORAGE_BOX_PRODUCT_ID,
 						desired: { storageBoxType: "bx11", location: "fsn1" },
 					}),
-					always(json(200, { storage_boxes: [] })),
+					api({ [BOX_LIST]: "no storage box is named thing" }),
 				),
 			),
 		).toBe("RESOLVER_CREDENTIAL_MISSING");
@@ -1507,7 +1548,7 @@ describe("the storage box password", () => {
 						productId: HETZNER_STORAGE_BOX_PRODUCT_ID,
 						desired: { storageBoxType: "bx11", location: "fsn1" },
 					}),
-					always(json(200, { storage_boxes: [] })),
+					api({ [BOX_LIST]: "no storage box is named thing" }),
 				),
 			),
 		).toBe("RESOLVER_CREDENTIAL_MISSING");
@@ -1525,13 +1566,7 @@ describe("the storage box password", () => {
 				productId: HETZNER_STORAGE_BOX_PRODUCT_ID,
 				desired: { storageBoxType: "bx11", location: "fsn1" },
 			}),
-			sequence(
-				json(200, { storage_boxes: [] }),
-				json(201, {
-					storage_box: { id: 24, name: "thing", status: "active" },
-					action: { id: 97, status: "success" },
-				}),
-			),
+			api({ [BOX_LIST]: "no storage box is named thing" }),
 		);
 		expect(JSON.stringify(outcome)).not.toContain(password);
 	});
@@ -1542,13 +1577,7 @@ describe("the storage box password", () => {
 				productId: HETZNER_STORAGE_BOX_PRODUCT_ID,
 				desired: { storageBoxType: "bx11", location: "fsn1" },
 			}),
-			sequence(
-				json(200, { storage_boxes: [] }),
-				json(201, {
-					storage_box: { id: 24, name: "thing", status: "active" },
-					action: { id: 97, status: "success" },
-				}),
-			),
+			api({ [BOX_LIST]: "no storage box is named thing" }),
 		);
 		expect(outcome.diagnostics.join(" ")).toContain("reset_password");
 	});
@@ -1562,12 +1591,17 @@ describe("the storage box password", () => {
 				productId: HETZNER_STORAGE_BOX_PRODUCT_ID,
 				desired: { storageBoxType: "bx11", location: "fsn1" },
 			}),
-			sequence(
-				json(200, { storage_boxes: [] }),
-				json(201, { action: { id: 97, status: "success" } }),
-				json(200, {
-					storage_boxes: [{ id: 24, name: "thing", status: "active" }],
-				}),
+			withBody(
+				api(
+					{ [BOX_LIST]: "no storage box is named thing" },
+					{
+						"POST /v1/storage_boxes": {
+							[BOX_LIST]: "storage box thing is active as bx11",
+						},
+					},
+				),
+				"POST /v1/storage_boxes",
+				{ action: { id: 97, status: "success" } },
 			),
 		);
 		expect(outcome.physicalId).toBe("24");
@@ -1581,7 +1615,7 @@ describe("object storage", () => {
 		expect(
 			await resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).read(
 				request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
-				always(raw(404, "")),
+				bucket({ [BUCKET_HEAD]: "bucket thing is absent" }),
 			),
 		).toBeUndefined();
 	});
@@ -1591,7 +1625,7 @@ describe("object storage", () => {
 			await codeOf(() =>
 				resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).read(
 					request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
-					always(raw(403, "")),
+					bucket({ [BUCKET_HEAD]: "the key may not read bucket thing" }),
 				),
 			),
 		).toBe("RESOLVER_PROVIDER_REJECTED");
@@ -1600,7 +1634,7 @@ describe("object storage", () => {
 	it("adopts an existing bucket", async () => {
 		const outcome = await resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).read(
 			request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
-			always(raw(200, "")),
+			bucket({ [BUCKET_HEAD]: "bucket thing exists" }),
 		);
 		expect(outcome?.action).toBe("adopt");
 	});
@@ -1608,7 +1642,7 @@ describe("object storage", () => {
 	it("derives the bucket endpoints from the name and location", async () => {
 		const outcome = await resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).read(
 			request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
-			always(raw(200, "")),
+			bucket({ [BUCKET_HEAD]: "bucket thing exists" }),
 		);
 		expect(outcome?.outputs).toMatchObject({
 			endpoint: "https://thing.fsn1.your-objectstorage.com",
@@ -1621,7 +1655,9 @@ describe("object storage", () => {
 			await codeOf(() =>
 				resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).reconcile(
 					request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
-					always(raw(500, "")),
+					bucket({
+						[BUCKET_HEAD]: "checking bucket thing fails inside the service",
+					}),
 				),
 			),
 		).toBe("RESOLVER_PROVIDER_REJECTED");
@@ -1635,10 +1671,75 @@ describe("object storage", () => {
 			await messageOf(() =>
 				resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).reconcile(
 					request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
-					sequence(raw(404, ""), raw(409, "")),
+					bucket({
+						[BUCKET_HEAD]: "bucket thing is absent",
+						[BUCKET_PUT]: "bucket name thing belongs to another account",
+					}),
 				),
 			),
 		).toContain("somebody else's bucket");
+	});
+
+	it("adopts a bucket a concurrent reconcile created after the existence check", async () => {
+		const outcome = await resolverFor(
+			HETZNER_OBJECT_STORAGE_PRODUCT_ID,
+		).reconcile(
+			request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
+			bucket({
+				[BUCKET_HEAD]: "bucket thing is absent",
+				[BUCKET_PUT]: "bucket thing already belongs to this account",
+			}),
+		);
+		expect(outcome.action).toBe("adopt");
+		expect(outcome.outputs).toMatchObject({
+			bucketName: "thing",
+			endpoint: "https://thing.fsn1.your-objectstorage.com",
+		});
+		expect(outcome.diagnostics.join(" ")).toContain("BucketAlreadyOwnedByYou");
+	});
+
+	it("refuses a create conflict whose S3 code claims no owner", async () => {
+		expect(
+			await messageOf(() =>
+				resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).reconcile(
+					request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
+					bucket({
+						[BUCKET_HEAD]: "bucket thing is absent",
+						[BUCKET_PUT]:
+							"creating bucket thing conflicts with an operation in progress",
+					}),
+				),
+			),
+		).toContain("the error code OperationAborted");
+	});
+
+	it.each([
+		["an empty body", ""],
+		["a body that is not S3 Error XML", "conflict"],
+		[
+			"an Error with no Code",
+			'<?xml version="1.0" encoding="UTF-8"?><Error><Message>Conflict</Message></Error>',
+		],
+		[
+			"an owned code outside the Error element",
+			"<Note><Code>BucketAlreadyOwnedByYou</Code></Note>",
+		],
+	])("refuses a create conflict with %s", async (_answer, body) => {
+		const refusal = await messageOf(() =>
+			resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).reconcile(
+				request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
+				withRaw(
+					bucket({
+						[BUCKET_HEAD]: "bucket thing is absent",
+						[BUCKET_PUT]: "bucket thing already belongs to this account",
+					}),
+					BUCKET_PUT,
+					409,
+					body,
+				),
+			),
+		);
+		expect(refusal).toContain("no readable error code");
 	});
 
 	it("refuses a create the provider rejected for another reason", async () => {
@@ -1646,7 +1747,10 @@ describe("object storage", () => {
 			await codeOf(() =>
 				resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).reconcile(
 					request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
-					sequence(raw(404, ""), raw(403, "")),
+					bucket({
+						[BUCKET_HEAD]: "bucket thing is absent",
+						[BUCKET_PUT]: "the key may not create bucket thing",
+					}),
 				),
 			),
 		).toBe("RESOLVER_PROVIDER_REJECTED");
@@ -1659,7 +1763,10 @@ describe("object storage", () => {
 			HETZNER_OBJECT_STORAGE_PRODUCT_ID,
 		).reconcile(
 			request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
-			sequence(raw(404, ""), raw(200, "")),
+			bucket({
+				[BUCKET_HEAD]: "bucket thing is absent",
+				[BUCKET_PUT]: "create bucket thing",
+			}),
 		);
 		expect(outcome.diagnostics.join(" ")).toContain("sets no ACL");
 	});
@@ -1668,7 +1775,7 @@ describe("object storage", () => {
 		await expect(
 			resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).delete(
 				request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
-				always(raw(404, "")),
+				bucket({ [BUCKET_DELETE]: "bucket thing is already deleted" }),
 			),
 		).resolves.toBeUndefined();
 	});
@@ -1680,7 +1787,9 @@ describe("object storage", () => {
 			await messageOf(() =>
 				resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).delete(
 					request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
-					always(raw(409, "")),
+					bucket({
+						[BUCKET_DELETE]: "delete bucket thing while it holds objects",
+					}),
 				),
 			),
 		).toContain("unbounded data loss dressed as cleanup");
@@ -1691,7 +1800,7 @@ describe("object storage", () => {
 			await codeOf(() =>
 				resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).delete(
 					request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
-					always(raw(403, "")),
+					bucket({ [BUCKET_DELETE]: "the key may not delete bucket thing" }),
 				),
 			),
 		).toBe("RESOLVER_PROVIDER_REJECTED");
@@ -1701,7 +1810,7 @@ describe("object storage", () => {
 		await expect(
 			resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).delete(
 				request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID, desired }),
-				always(raw(204, "")),
+				bucket({ [BUCKET_DELETE]: "delete bucket thing" }),
 			),
 		).resolves.toBeUndefined();
 	});
@@ -1713,7 +1822,7 @@ describe("object storage", () => {
 			await codeOf(() =>
 				resolverFor(HETZNER_OBJECT_STORAGE_PRODUCT_ID).delete(
 					request({ productId: HETZNER_OBJECT_STORAGE_PRODUCT_ID }),
-					always(raw(204, "")),
+					bucket({ [BUCKET_DELETE]: "delete bucket thing" }),
 				),
 			),
 		).toBe("RESOLVER_PRODUCT_UNSUPPORTED");

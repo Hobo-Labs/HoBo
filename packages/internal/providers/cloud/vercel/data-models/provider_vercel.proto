@@ -120,8 +120,6 @@ message SponsoredClaimReport {
   string failure_code = 6;
 }
 
-// Every token that existed before the claim, invalidated. A token that is
-// already gone counts as revoked.
 message SponsorAuthorityRevocationRecord {
   string evidence_ref = 1;
   repeated string revoked_token_ids = 2;

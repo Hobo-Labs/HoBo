@@ -3,7 +3,31 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import { create } from "@bufbuild/protobuf";
+import { bindle, CATALOG, sessionReplay } from "@hobo/bindles";
 import { DURABLE_QUEUE_MAX_LIMITS, type DurableQueue } from "@hobo/core";
+import {
+	BudgetLedgerSnapshotSchema,
+	createIacFinancialServices,
+	createSqliteBudgetAdmissionAuthority,
+	HostingPolicyProofSchema,
+	hostingQuoteDigest,
+	type IacFinancialServicesOptions,
+	IacTargetLiabilityEvidenceSchema,
+	IacUnpricedPolicyProofSchema,
+	IacUnpricedScopeProofSchema,
+} from "@hobo/economics-broker";
+import {
+	createDirectRoutePort,
+	rankIacTargets,
+} from "@hobo/economics-dispatcher";
+import { createSqliteIacRouteAuthority } from "@hobo/economics-dispatcher/sqlite";
+import {
+	makeScenario,
+	perUnitCharge,
+	rehashScenario,
+	usage,
+	workload,
+} from "@hobo/economics-pricing/testing";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { createAlchemyIacProvider } from "@hobo/iac-alchemy/provider";
 import { createDurableQueueWitHost } from "@hobo/runtime-core/durable-queue-host";
@@ -15,32 +39,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { expect, test } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import { CATALOG } from "../../../../core/bindles/src/catalog.js";
-import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
-import {
-	BudgetLedgerSnapshotSchema,
-	HostingPolicyProofSchema,
-	IacTargetLiabilityEvidenceSchema,
-	IacUnpricedPolicyProofSchema,
-	IacUnpricedScopeProofSchema,
-} from "../../../../economics/broker/src/_generated/yard_placement_pb.js";
-import { hostingQuoteDigest } from "../../../../economics/broker/src/budget-authority.js";
-import { createSqliteBudgetAdmissionAuthority } from "../../../../economics/broker/src/budget-sqlite.js";
-import {
-	createIacFinancialServices,
-	type IacFinancialServicesOptions,
-} from "../../../../economics/broker/src/iac-financial-services.js";
-import { createDirectRoutePort } from "../../../../economics/dispatcher/src/iac-route.js";
-import { createSqliteIacRouteAuthority } from "../../../../economics/dispatcher/src/iac-route-sqlite.js";
-import { rankIacTargets } from "../../../../economics/dispatcher/src/iac-target-routing.js";
-import {
-	makeScenario,
-	perUnitCharge,
-	rehashScenario,
-	usage,
-	workload,
-} from "../../../../economics/pricing/test/fixtures.js";
 import { describeRivetPrimitiveSupport } from "../src/rivet-catalog.js";
 import { createRivetHttpWitQueueApplication } from "../src/rivet-http-wit-queue.js";
 import { createRivetHttpWitQueueMappers } from "../src/rivet-http-wit-queue-mapper.js";
@@ -273,7 +271,7 @@ test.each(["unpriced-denied", "priced", "unpriced-authorized"] as const)(
 			Object.assign(financialOptions, {
 				unpriced: {
 					authorize: (
-						input: import("../../../../economics/broker/src/iac-unpriced.js").IacUnpricedAuthorizationInput,
+						input: import("@hobo/economics-broker").IacUnpricedAuthorizationInput,
 					) => ({
 						gate: { effect: "allow" as const, reasons: [], events: [] },
 						proof: create(IacUnpricedPolicyProofSchema, {

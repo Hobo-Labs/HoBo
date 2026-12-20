@@ -112,7 +112,7 @@
 			}
 		},
 		{
-			"description": "revoking a token that is already gone is success: a token that no longer exists cannot be used, and treating it as an error is how revocation gets retried forever",
+			"description": "revoke a token id the sponsoring credential cannot see",
 			"request": {
 				"method": "DELETE",
 				"path": "/v3/user/tokens/token-already-revoked",

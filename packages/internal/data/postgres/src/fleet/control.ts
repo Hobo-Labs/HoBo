@@ -78,5 +78,9 @@ export async function ensureFleetControlTables(
 			updated_at timestamptz NOT NULL,
 			PRIMARY KEY (period, unit)
 		)`);
+		await session.query(`CREATE TABLE IF NOT EXISTS ${layout.usageTable}_cursors (
+			meter uuid PRIMARY KEY,
+			revision numeric NOT NULL CHECK (revision > 0)
+		)`);
 	});
 }

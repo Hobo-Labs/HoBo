@@ -2,7 +2,7 @@ import * as sdk from "@1password/sdk";
 import { createTrustedVault } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import { onePasswordStoreAuth, openSecretStore } from "../src/secret-stores.js";
-import { ONE_PASSWORD_TEST_TOKEN } from "./support/onepassword-service-account.js";
+import { ONE_PASSWORD_TEST_TOKEN } from "../src/testing/onepassword-service-account.js";
 
 const VAULT = "a".repeat(26);
 const TOKEN = ONE_PASSWORD_TEST_TOKEN;

@@ -42,6 +42,20 @@ const laneJob = (id: string): PlannedJob => {
 	return job;
 };
 
+const LEGACY_WORKFLOWS = new Map([
+	[
+		".github/workflows/hobo-ci.yml",
+		"scripts/test/fixtures/legacy-hobo-fabric.yml",
+	],
+	[
+		".github/workflows/lane-bucket.yml",
+		"scripts/test/fixtures/legacy-lane-bucket.yml",
+	],
+]);
+
+const legacyWorkflow = (path: string): string =>
+	readFileSync(LEGACY_WORKFLOWS.get(path) ?? path, "utf8");
+
 /** The condition that skips a job the route job verified a signed local run for. */
 const skipWhenAttested = (job: string) =>
 	`!(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"${job}"'))`;
@@ -80,13 +94,9 @@ describe("the description of the covered jobs", () => {
 	for (const job of plan)
 		it(`${job.id} matches its workflow job step for step`, () => {
 			const inWorkflow = workflowJob(
-				readFileSync(
-					job.workflow === ".github/workflows/hobo-ci.yml"
-						? "scripts/test/fixtures/legacy-hobo-fabric.yml"
-						: job.workflow,
-					"utf8",
-				),
+				legacyWorkflow(job.workflow),
 				job.workflowJob ?? job.id,
+				legacyWorkflow,
 			);
 			const {
 				id: _id,

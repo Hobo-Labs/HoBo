@@ -182,25 +182,20 @@ export function createInfisicalCaptureConnector(options: {
 
 	async function end(): Promise<"ended" | "none"> {
 		const held = session;
-		session = undefined;
 		if (held === undefined) return "none";
 		try {
-			// One token serves both clients; revoking either ends it.
 			await held.runtime.revoke();
 		} catch (error) {
 			throw new SecretStoreConnectorError(
 				error instanceof InfisicalError ? error.code : "unavailable",
 			);
 		}
+		if (session === held) session = undefined;
 		return "ended";
 	}
 
-	function live(): Session | undefined {
-		if (session !== undefined && now() >= session.expiresAtMs) {
-			// Lapsed: end it now; a failed revoke still drops it here, and the
-			// token's own TTL ends it at Infisical.
-			end().catch(() => undefined);
-		}
+	async function live(): Promise<Session | undefined> {
+		if (session !== undefined && now() >= session.expiresAtMs) await end();
 		return session;
 	}
 
@@ -216,7 +211,7 @@ export function createInfisicalCaptureConnector(options: {
 			return {
 				connected: true,
 				storeRef: OWNER_STORE_FOLDER_REF,
-				writable: live() !== undefined,
+				writable: session !== undefined && now() < session.expiresAtMs,
 				writerSpec: WRITER_SECRET_NAME,
 			};
 		},
@@ -224,7 +219,7 @@ export function createInfisicalCaptureConnector(options: {
 			const found = await binding();
 			if ("reason" in found)
 				throw new SecretStoreConnectorError("not-connected");
-			await end().catch(() => undefined);
+			await end();
 			const store = found.binding;
 			try {
 				const runtime = createInfisicalClient({
@@ -268,7 +263,7 @@ export function createInfisicalCaptureConnector(options: {
 			}
 		},
 		async store(target, secret) {
-			const held = live();
+			const held = await live();
 			if (held === undefined)
 				throw new SecretStoreConnectorError("writer-session-ended");
 			const client = target === "deploy" ? held.deploy : held.runtime;

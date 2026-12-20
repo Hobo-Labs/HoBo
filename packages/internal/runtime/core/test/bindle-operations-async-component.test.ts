@@ -5,11 +5,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 
 const execute = promisify(execFile);
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const witRoot = join(root, "..", "wit");
+const witRoot = repoPath(import.meta.url, "packages/internal/runtime/wit");
 const requireFromWit = createRequire(join(witRoot, "package.json"));
 const componentize = requireFromWit.resolve("componentize-qjs");
 const transpile = requireFromWit.resolve("@bytecodealliance/jco-transpile");
@@ -91,9 +92,7 @@ console.log('operations-component-ok');
 			[
 				"--experimental-wasm-stack-switching",
 				"--import",
-				fileURLToPath(
-					new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
-				),
+				repoPath(import.meta.url, "scripts/lib/ts-loader.mts"),
 				driver,
 			],
 			{ cwd: root, timeout: 60_000, maxBuffer: 2_000_000 },

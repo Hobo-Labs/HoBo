@@ -6,6 +6,16 @@ import {
 } from "@hobo/claims";
 import type { CliContext, CommandResult, YardRuntime } from "@hobo/commands";
 import { deploymentIdFor } from "@hobo/commands";
+import { epochMs } from "@hobo/core/measure";
+import {
+	type ClaimActionOpener,
+	openOwnedClaimAction,
+	SecretStoreError,
+} from "@hobo/identity-secret-store-claim";
+import {
+	AUTH_MD_PROVIDER_ID,
+	authMdClaimActionOpener,
+} from "@hobo/secrets-claim-adapters";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import {
 	applyClaimCommand,
@@ -41,7 +51,21 @@ export interface ClaimCeremonyInput {
 		readonly now?: () => number;
 		readonly bundle?: ClaimBundle;
 		readonly verifyOwnership?: ClaimOwnershipVerifier;
+		readonly fetchImpl?: typeof fetch;
+		readonly claimActionOpeners?: Readonly<Record<string, ClaimActionOpener>>;
 	};
+}
+
+function claimActionOpeners(
+	deps: ClaimCeremonyInput["deps"],
+): Readonly<Record<string, ClaimActionOpener>> {
+	return (
+		deps.claimActionOpeners ?? {
+			[AUTH_MD_PROVIDER_ID]: authMdClaimActionOpener({
+				fetchImpl: deps.fetchImpl ?? fetch,
+			}),
+		}
+	);
 }
 
 export type ClaimOwnershipVerifier = (input: {
@@ -198,12 +222,51 @@ export async function runClaimCeremony(
 			}
 
 			const store = createFileOneTimeActionStore({ home });
-			const redeemed = await store.redeem({
-				id: item.oneTimeActionRef,
-				principal: store.owner(claimOwnerScope(deploymentRef, env, nowMs)),
-				audience: item.providerId,
-				now: nowMs,
-			});
+			const principal = store.owner(claimOwnerScope(deploymentRef, env, nowMs));
+			const opener = claimActionOpeners(input.deps)[item.providerId];
+			let presented: CommandResult["data"];
+			if (opener === undefined) {
+				const redeemed = await store.redeem({
+					id: item.oneTimeActionRef,
+					principal,
+					audience: item.providerId,
+					now: nowMs,
+				});
+				presented = { actionUrl: redeemed.value };
+			} else {
+				try {
+					const action = await openOwnedClaimAction({
+						store,
+						principal,
+						id: item.oneTimeActionRef,
+						audience: item.providerId,
+						nowMs: epochMs(nowMs),
+						opener,
+					});
+					presented = {
+						action: {
+							verificationUri: action.verificationUri,
+							userCode: action.userCode,
+							expiresAt: action.expiresAtMs,
+						},
+					};
+				} catch (error) {
+					if (!(error instanceof SecretStoreError)) throw error;
+					return {
+						ok: false,
+						status:
+							error.code === "SECRET_STORE_CLAIM_EXPIRED"
+								? "expired"
+								: "claim_failed",
+						code: error.code,
+						message: `hobo claim open: ${error.message}.`,
+						remediation: [
+							"Run `hobo claim open ${itemId}` again for a new code.",
+						],
+						data: { command: "claim", subcommand: "open", itemId },
+					};
+				}
+			}
 
 			// Observation only. A provider's redirect says a human went to the
 			// page; it does not say ownership moved, and treating it as proof is
@@ -227,7 +290,7 @@ export async function runClaimCeremony(
 					providerId: item.providerId,
 					// The bearer URL is returned to the caller once and never
 					// persisted; the durable record holds only the action ref.
-					actionUrl: redeemed.value,
+					...presented,
 					deadline: item.deadline ?? null,
 					lifecycle: observed.state.lifecycle,
 				},

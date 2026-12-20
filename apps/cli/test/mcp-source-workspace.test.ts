@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import {
 	prepareSourceWorkspace,
 	SOURCE_WORKSPACE_BUILD_ARGS,
@@ -7,10 +7,11 @@ import {
 	sourceWorkspaceRoot,
 	type WorkspaceBuild,
 } from "@hobo/mcp/source-workspace";
+import { repoPath, repoRoot } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-const REPO = fileURLToPath(new URL("../../../", import.meta.url));
+const REPO = repoRoot(import.meta.url);
 const SOURCE_ENTRY = new URL("../src/bin/hobo-mcp.ts", import.meta.url).href;
 const BUILT_ENTRY = new URL("../dist/bin/hobo-mcp.js", import.meta.url).href;
 
@@ -28,7 +29,7 @@ function recordingBuild(code: number) {
 
 describe("hobo-mcp from a source checkout builds what @hobo/cli imports first", () => {
 	it("finds the workspace root of the source entry point", () => {
-		expect(sourceWorkspaceRoot(SOURCE_ENTRY)).toBe(REPO.replace(/\/$/u, ""));
+		expect(sourceWorkspaceRoot(SOURCE_ENTRY)).toBe(REPO);
 	});
 
 	it("leaves a built install alone", async () => {
@@ -50,9 +51,7 @@ describe("hobo-mcp from a source checkout builds what @hobo/cli imports first", 
 			build,
 			() => true,
 		);
-		expect(calls).toEqual([
-			{ root: REPO.replace(/\/$/u, ""), args: SOURCE_WORKSPACE_BUILD_ARGS },
-		]);
+		expect(calls).toEqual([{ root: REPO, args: SOURCE_WORKSPACE_BUILD_ARGS }]);
 		expect(SOURCE_WORKSPACE_BUILD_ARGS).toContain("--filter=@hobo/cli^...");
 	});
 
@@ -64,7 +63,7 @@ describe("hobo-mcp from a source checkout builds what @hobo/cli imports first", 
 			build,
 			() => false,
 		);
-		const root = REPO.replace(/\/$/u, "");
+		const root = REPO;
 		expect(calls).toEqual([
 			{ root, args: SOURCE_WORKSPACE_INSTALL_ARGS, command: "pnpm" },
 			{ root, args: SOURCE_WORKSPACE_BUILD_ARGS },
@@ -112,7 +111,14 @@ describe("hobo-mcp from a source checkout builds what @hobo/cli imports first", 
 	it("Claude Code waits long enough for a cold build before it lists the tools", () => {
 		const settings = z
 			.object({ env: z.object({ MCP_TIMEOUT: z.string() }) })
-			.parse(JSON.parse(readFileSync(`${REPO}.claude/settings.json`, "utf8")));
+			.parse(
+				JSON.parse(
+					readFileSync(
+						repoPath(import.meta.url, ".claude/settings.json"),
+						"utf8",
+					),
+				),
+			);
 		expect(Number(settings.env.MCP_TIMEOUT)).toBeGreaterThanOrEqual(600_000);
 	});
 
@@ -123,12 +129,17 @@ describe("hobo-mcp from a source checkout builds what @hobo/cli imports first", 
 					hobo: z.object({ command: z.string(), args: z.array(z.string()) }),
 				}),
 			})
-			.parse(JSON.parse(readFileSync(`${REPO}.mcp.json`, "utf8")));
+			.parse(
+				JSON.parse(
+					readFileSync(repoPath(import.meta.url, ".mcp.json"), "utf8"),
+				),
+			);
 		expect(config.mcpServers.hobo.args.join(" ")).toContain(
 			"apps/cli/src/bin/hobo-mcp.ts",
 		);
-		expect(pathToFileURL(`${REPO}apps/cli/src/bin/hobo-mcp.ts`).href).toBe(
-			SOURCE_ENTRY,
-		);
+		expect(
+			pathToFileURL(repoPath(import.meta.url, "apps/cli/src/bin/hobo-mcp.ts"))
+				.href,
+		).toBe(SOURCE_ENTRY);
 	});
 });

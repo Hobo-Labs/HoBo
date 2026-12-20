@@ -11,13 +11,13 @@ if (repository.status !== 0 || !repository.stdout.trim()) {
 	process.exitCode = 2;
 } else {
 	const root = repository.stdout.trim();
-	const sourceModes = ["--worktree"];
+	const sourceModes = ["worktree"];
 	const main = spawnSync(
 		"git",
 		["rev-parse", "--verify", "origin/main^{commit}"],
 		{ cwd: root, stdio: "ignore" },
 	);
-	if (main.status === 0) sourceModes.push("--base=origin/main");
+	if (main.status === 0) sourceModes.push("base=origin/main");
 	const guards = [
 		{
 			script: "../checks/source-policy.mts",
@@ -30,7 +30,7 @@ if (repository.status !== 0 || !repository.stdout.trim()) {
 			script: "../checks/secret-storage.mts",
 			loader: ["--experimental-strip-types"],
 			heading: "Secret policy: agents never store secrets.\n",
-			modes: ["--worktree"],
+			modes: ["worktree"],
 		},
 	];
 	for (const guard of guards) {
@@ -40,7 +40,7 @@ if (repository.status !== 0 || !repository.stdout.trim()) {
 				[
 					...guard.loader,
 					fileURLToPath(new URL(guard.script, import.meta.url)),
-					mode,
+					`--${mode}`,
 				],
 				{
 					cwd: root,

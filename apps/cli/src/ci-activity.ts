@@ -200,12 +200,7 @@ export async function selectRelay(
 		}
 	}
 	if (origin === undefined) return undefined;
-	const environmentTokenFile = context.env.HOBO_CI_ACCOUNT_TOKEN_FILE;
-	const tokenFile =
-		options.tokenFile ??
-		(environmentTokenFile
-			? relayTokenSource(environmentTokenFile, "HOBO_CI_ACCOUNT_TOKEN_FILE")
-			: undefined);
+	const tokenFile = options.tokenFile;
 	let token = "";
 	if (tokenFile) {
 		try {
@@ -222,7 +217,7 @@ export async function selectRelay(
 				status: "authentication-required",
 				code: "HOBO_CI_AUTH_REQUIRED",
 				message:
-					"The CI account token file could not be read. Check the path given by --token-file or HOBO_CI_ACCOUNT_TOKEN_FILE, or pass --token-file - and paste the token on standard input.",
+					"The CI account token file could not be read. Check the path given by --token-file, or pass --token-file - and paste the token on standard input.",
 			});
 		}
 	} else token = await storedAccountToken(context.credentials);

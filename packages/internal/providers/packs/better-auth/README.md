@@ -93,3 +93,8 @@ Pure planning today; the host still owns the CQRS loop that will surround execut
 
 - `pnpm --filter @hobo/packs-better-auth run build`
 - `pnpm --filter @hobo/packs-better-auth run test`
+
+`test/plan-record-cue.test.ts` vets real plan records against
+`pack_better_auth.cue` and the better-auth contract's CUE with the pinned cue
+from `cueBinary()` in `@hobo/repo-root`, and reaches the contract's
+`data-models` through `repoPath`.
