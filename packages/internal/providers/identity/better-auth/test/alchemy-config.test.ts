@@ -42,6 +42,31 @@ describe("@hobo/identity-better-auth/alchemy configuration", () => {
 		}
 	});
 	it.each([
+		"HOBO_AUTH_GITHUB_APP_CLIENT_ID",
+		"HOBO_AUTH_GITHUB_APP_CLIENT_SECRET",
+	])(
+		"defaults to the normalized base origin and ignores partial OAuth settings with only %s",
+		async (key) => {
+			const provider = ConfigProvider.fromUnknown({
+				HOBO_AUTH_SECRET: "synthetic-signing-secret-32-bytes-min!",
+				HOBO_AUTH_BASE_URL: "https://auth.hobo.test/",
+				HOBO_AUTH_TRUSTED_ORIGINS: " , ",
+				[key]: "synthetic",
+			});
+			const config = await Effect.runPromise(
+				Effect.provideService(
+					readHoboBetterAuthConfig,
+					ConfigProvider.ConfigProvider,
+					provider,
+				),
+			);
+			expect(config.trustedOrigins).toEqual(["https://auth.hobo.test"]);
+			expect(config.basePath).toBe("/api/auth");
+			expect(Option.isNone(config.githubAppOAuth)).toBe(true);
+		},
+	);
+
+	it.each([
 		{ HOBO_AUTH_BASE_URL: "http://auth.hobo.test" },
 		{ HOBO_AUTH_BASE_URL: "https://auth.hobo.test/login" },
 		{ HOBO_AUTH_TRUSTED_ORIGINS: "https://*.hobo.test" },

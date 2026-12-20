@@ -22,6 +22,7 @@ export class GhSandboxFailed extends Domain.Rejection("GhSandboxFailed", {
 	reason: NonEmptyReason,
 }) {}
 
+/** @effect-expect-leaking RuntimeContext */
 export class GhRunnerProtocol extends Domain.ExternalSystem(
 	"GhRunnerProtocol",
 	{

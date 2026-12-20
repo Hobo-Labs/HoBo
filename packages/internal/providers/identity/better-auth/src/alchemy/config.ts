@@ -38,49 +38,48 @@ function readHttpOrigin(raw: string, field: string, allowLoopback: boolean) {
 	);
 }
 
+const requiredConfig = Effect.all({
+	signingSecret: Config.Redacted("HOBO_AUTH_SECRET"),
+	configuredBaseUrl: Config.String("HOBO_AUTH_BASE_URL"),
+});
+
+const originConfig = Effect.all({
+	basePath: Config.String("HOBO_AUTH_BASE_PATH").pipe(
+		Config.withDefault("/api/auth"),
+	),
+	trustedRaw: Config.option(Config.String("HOBO_AUTH_TRUSTED_ORIGINS")),
+});
+
+const githubConfig = Effect.all({
+	clientId: Config.option(Config.String("HOBO_AUTH_GITHUB_APP_CLIENT_ID")),
+	clientSecret: Config.option(
+		Config.Redacted("HOBO_AUTH_GITHUB_APP_CLIENT_SECRET"),
+	),
+});
+
 export const readHoboBetterAuthConfig: Effect.Effect<
 	HoboBetterAuthResolvedConfig,
 	Config.ConfigError
 > = Effect.gen(function* () {
-	const signingSecret = yield* Config.Redacted("HOBO_AUTH_SECRET");
-	const configuredBaseUrl = yield* Config.String("HOBO_AUTH_BASE_URL");
+	const { signingSecret, configuredBaseUrl } = yield* requiredConfig;
 	const baseUrl = yield* readHttpOrigin(
 		configuredBaseUrl,
 		"HOBO_AUTH_BASE_URL",
 		true,
 	);
-	const basePath = yield* Config.String("HOBO_AUTH_BASE_PATH").pipe(
-		Config.withDefault("/api/auth"),
-	);
-	const trustedRaw = yield* Config.option(
-		Config.String("HOBO_AUTH_TRUSTED_ORIGINS"),
-	);
+	const { basePath, trustedRaw } = yield* originConfig;
 	const entries = Option.getOrElse(trustedRaw, () => "")
 		.split(",")
 		.map((entry) => entry.trim())
 		.filter((entry) => entry.length > 0);
-	const trustedOrigins = yield* Effect.forEach(
-		entries.length > 0 ? entries : [baseUrl],
-		(entry) =>
-			readHttpOrigin(
-				entry,
-				"HOBO_AUTH_TRUSTED_ORIGINS",
-				baseUrl.startsWith("http://"),
-			),
-	);
-	const githubClientId = yield* Config.option(
-		Config.String("HOBO_AUTH_GITHUB_APP_CLIENT_ID"),
-	);
-	const githubClientSecret = yield* Config.option(
-		Config.Redacted("HOBO_AUTH_GITHUB_APP_CLIENT_SECRET"),
-	);
-	const githubAppOAuth =
-		Option.isSome(githubClientId) && Option.isSome(githubClientSecret)
-			? Option.some({
-					clientId: githubClientId.value,
-					clientSecret: githubClientSecret.value,
-				})
-			: Option.none();
+	const allowLoopback = baseUrl.startsWith("http://");
+	const trustedOrigins =
+		entries.length === 0
+			? [baseUrl]
+			: yield* Effect.forEach(entries, (entry) =>
+					readHttpOrigin(entry, "HOBO_AUTH_TRUSTED_ORIGINS", allowLoopback),
+				);
+	const githubAppOAuth = Option.all(yield* githubConfig);
 	return {
 		signingSecret,
 		baseUrl,

@@ -27,6 +27,7 @@ import type * as Stack from "alchemy/Stack";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import type * as Layer from "effect/Layer";
+import * as Result from "effect/Result";
 import type { ResourceScope, Target } from "./_generated/alchemy_iac_pb.js";
 import type {
 	DeclaredBindingCoverage,
@@ -2209,69 +2210,75 @@ export function createAlchemyIacProvider<
 					};
 				if (deadlineExpired(deadline))
 					return { ok: false as const, error: deadlineError(deadline) };
-				try {
-					const inspected = inspectSafely(plan);
-					const ownerVerified = yield* Effect.promise(() =>
-						verifyStateOwnership(stableProgram, "plan", deadline),
-					);
-					if (deadlineExpired(deadline))
-						return { ok: false as const, error: deadlineError(deadline) };
-					if (!ownerVerified)
-						return {
-							ok: false as const,
-							error: new AlchemyIacError(
-								"STATE_SCOPE_UNVERIFIED",
-								"state ownership changed during planning",
-							),
-						};
+				const inspection = Result.try(() => inspectSafely(plan));
+				if (Result.isFailure(inspection))
+					return { ok: false as const, error: inspection.failure };
+				const inspected = inspection.success;
+				const ownerVerified = yield* Effect.promise(() =>
+					verifyStateOwnership(stableProgram, "plan", deadline),
+				);
+				if (deadlineExpired(deadline))
+					return { ok: false as const, error: deadlineError(deadline) };
+				if (!ownerVerified)
+					return {
+						ok: false as const,
+						error: new AlchemyIacError(
+							"STATE_SCOPE_UNVERIFIED",
+							"state ownership changed during planning",
+						),
+					};
+				const ownershipDigest = Result.try(() => {
 					verifyCompositeEnvironment(
 						composite,
 						target,
 						"plan",
 						stableProgram.action === "destroy" ? "destroy" : "deploy",
 					);
-					if (deadlineExpired(deadline))
-						return { ok: false as const, error: deadlineError(deadline) };
-					if (inspectSafely(plan).digest !== inspected.digest)
-						return {
-							ok: false as const,
-							error: new AlchemyIacError(
-								"PLAN_CHANGED",
-								"the plan changed during ownership verification",
-							),
-						};
-					const stateVerified = yield* verifyStateWithinDeadline(
-						plan,
-						deadline,
-					);
-					if (deadlineExpired(deadline))
-						return { ok: false as const, error: deadlineError(deadline) };
-					if (!stateVerified)
-						return {
-							ok: false as const,
-							error: new AlchemyIacError(
-								"STATE_IDENTITY_UNVERIFIED",
-								"persisted Alchemy state changed during planning",
-							),
-						};
-					if (
-						reinspectSafely(plan, inspected.bindingCoverage) !==
-						inspected.digest
-					)
-						return {
-							ok: false as const,
-							error: new AlchemyIacError(
-								"PLAN_CHANGED",
-								"the plan changed during ownership verification",
-							),
-						};
+
+					return deadlineExpired(deadline)
+						? undefined
+						: inspectSafely(plan).digest;
+				});
+				if (Result.isFailure(ownershipDigest))
+					return { ok: false as const, error: ownershipDigest.failure };
+				if (ownershipDigest.success === undefined)
+					return { ok: false as const, error: deadlineError(deadline) };
+				if (ownershipDigest.success !== inspected.digest)
 					return {
-						ok: true as const,
-						inspected,
+						ok: false as const,
+						error: new AlchemyIacError(
+							"PLAN_CHANGED",
+							"the plan changed during ownership verification",
+						),
 					};
-				} catch (error) {
-					return { ok: false as const, error };
-				}
+				const stateVerified = yield* verifyStateWithinDeadline(plan, deadline);
+				if (deadlineExpired(deadline))
+					return { ok: false as const, error: deadlineError(deadline) };
+				if (!stateVerified)
+					return {
+						ok: false as const,
+						error: new AlchemyIacError(
+							"STATE_IDENTITY_UNVERIFIED",
+							"persisted Alchemy state changed during planning",
+						),
+					};
+				const finalDigest = Result.try(() =>
+					reinspectSafely(plan, inspected.bindingCoverage),
+				);
+				if (Result.isFailure(finalDigest))
+					return { ok: false as const, error: finalDigest.failure };
+				if (finalDigest.success !== inspected.digest)
+					return {
+						ok: false as const,
+						error: new AlchemyIacError(
+							"PLAN_CHANGED",
+							"the plan changed during ownership verification",
+						),
+					};
+				return {
+					ok: true as const,
+					inspected,
+				};
 			}),
 			deadline,
 			"plan",
@@ -2469,12 +2476,10 @@ export function createAlchemyIacProvider<
 						};
 					if (deadlineExpired(deadline))
 						return { error: deadlineError(deadline) };
-					let inspected: ReturnType<typeof inspectAlchemyPlan>;
-					try {
-						inspected = inspectSafely(plan);
-					} catch (error) {
-						return { error };
-					}
+					const inspection = Result.try(() => inspectSafely(plan));
+					if (Result.isFailure(inspection))
+						return { error: inspection.failure };
+					const inspected = inspection.success;
 					if (deadlineExpired(deadline))
 						return { error: deadlineError(deadline) };
 					const admittedPlanDigest = scopedPlanDigest(
@@ -2824,26 +2829,34 @@ export function createAlchemyIacProvider<
 							admission,
 						);
 					}
-					try {
+					const verifyApplyEnvironment = () =>
 						verifyCompositeEnvironment(
 							composite,
 							target,
 							"apply",
 							program.action === "destroy" ? "destroy" : "deploy",
 						);
-						if (deadlineExpired(deadline))
-							return { error: deadlineError(deadline) };
-						if (inspectSafely(plan).digest !== inspected.digest) {
-							return yield* retainUncertain(
-								"PLAN_CHANGED_AFTER_ADMISSION",
-								"plan changed after admission; the reservation is retained",
-								undefined,
-							);
-						}
-					} catch {
+					const readAuthorizedDigest = () =>
+						Result.try(() => {
+							verifyApplyEnvironment();
+							return deadlineExpired(deadline)
+								? undefined
+								: inspectSafely(plan).digest;
+						});
+					const admissionDigest = readAuthorizedDigest();
+					if (Result.isFailure(admissionDigest)) {
 						return yield* retainUncertain(
 							"PLAN_UNINSPECTABLE_AFTER_ADMISSION",
 							"plan cannot be checked after admission; the reservation is retained",
+							undefined,
+						);
+					}
+					if (admissionDigest.success === undefined)
+						return { error: deadlineError(deadline) };
+					if (admissionDigest.success !== inspected.digest) {
+						return yield* retainUncertain(
+							"PLAN_CHANGED_AFTER_ADMISSION",
+							"plan changed after admission; the reservation is retained",
 							undefined,
 						);
 					}
@@ -2859,26 +2872,20 @@ export function createAlchemyIacProvider<
 							admission,
 						);
 					}
-					try {
-						verifyCompositeEnvironment(
-							composite,
-							target,
-							"apply",
-							program.action === "destroy" ? "destroy" : "deploy",
-						);
-						if (deadlineExpired(deadline))
-							return { error: deadlineError(deadline) };
-						if (inspectSafely(plan).digest !== inspected.digest) {
-							return yield* retainUncertain(
-								"PLAN_CHANGED_AFTER_ADMISSION",
-								"the plan changed during ownership verification; the reservation is retained",
-								admission,
-							);
-						}
-					} catch {
+					const ownershipDigest = readAuthorizedDigest();
+					if (Result.isFailure(ownershipDigest)) {
 						return yield* retainUncertain(
 							"PLAN_UNINSPECTABLE_AFTER_ADMISSION",
 							"host authorization changed during ownership verification; the reservation is retained",
+							admission,
+						);
+					}
+					if (ownershipDigest.success === undefined)
+						return { error: deadlineError(deadline) };
+					if (ownershipDigest.success !== inspected.digest) {
+						return yield* retainUncertain(
+							"PLAN_CHANGED_AFTER_ADMISSION",
+							"the plan changed during ownership verification; the reservation is retained",
 							admission,
 						);
 					}
@@ -2894,21 +2901,20 @@ export function createAlchemyIacProvider<
 					}
 					if (deadlineExpired(deadline))
 						return { error: deadlineError(deadline) };
-					try {
-						if (
-							reinspectSafely(plan, inspected.bindingCoverage) !==
-							inspected.digest
-						) {
-							return yield* retainUncertain(
-								"PLAN_CHANGED_AFTER_ADMISSION",
-								"the plan changed during the final state scan; the reservation is retained",
-								admission,
-							);
-						}
-					} catch {
+					const finalDigest = Result.try(() =>
+						reinspectSafely(plan, inspected.bindingCoverage),
+					);
+					if (Result.isFailure(finalDigest)) {
 						return yield* retainUncertain(
 							"PLAN_UNINSPECTABLE_AFTER_ADMISSION",
 							"the plan cannot be checked after the final state scan; the reservation is retained",
+							admission,
+						);
+					}
+					if (finalDigest.success !== inspected.digest) {
+						return yield* retainUncertain(
+							"PLAN_CHANGED_AFTER_ADMISSION",
+							"the plan changed during the final state scan; the reservation is retained",
 							admission,
 						);
 					}
@@ -2944,20 +2950,12 @@ export function createAlchemyIacProvider<
 							admission,
 						);
 					}
-					let authorizationVerified = false;
-					try {
-						verifyCompositeEnvironment(
-							composite,
-							target,
-							"apply",
-							program.action === "destroy" ? "destroy" : "deploy",
-						);
-						if (deadlineExpired(deadline))
-							return { error: deadlineError(deadline) };
-						authorizationVerified = inspected.revalidateSources();
-					} catch {
-						authorizationVerified = false;
-					}
+					const authorization = Result.try(() => {
+						verifyApplyEnvironment();
+						return !deadlineExpired(deadline) && inspected.revalidateSources();
+					});
+					const authorizationVerified =
+						Result.isSuccess(authorization) && authorization.success;
 					if (deadlineExpired(deadline))
 						return { error: deadlineError(deadline) };
 					if (!authorizationVerified) {

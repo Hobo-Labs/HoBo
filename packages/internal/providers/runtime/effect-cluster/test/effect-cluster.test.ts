@@ -3,8 +3,8 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
 import {
-	createHoboClusterProviders,
 	describeFleetClusterTopology,
+	hoboClusterProviders,
 	resolveClusterDatabaseBinding,
 } from "../src/index.js";
 import { createAlchemyTestHarness } from "./support/alchemy-harness.js";
@@ -19,7 +19,7 @@ describe("@hobo/runtime-effect-cluster (@alchemy.run/effect-cluster)", () => {
 		);
 
 		const harness = createAlchemyTestHarness({
-			providers: createHoboClusterProviders(),
+			providers: hoboClusterProviders,
 			stage: "staging",
 			secrets: [AlchemySecrets.ProcessEnv({ disabled: true }), ownerSecrets],
 		});
