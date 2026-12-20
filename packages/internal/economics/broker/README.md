@@ -1114,6 +1114,11 @@ live in `data-models/budget.cue`. The message Pact is hand-authored offline port
 evidence, not provider-verified billing evidence. Regression tests exercise the
 real SQLite adapter, competing connections, crash/reopen, policy changes,
 protected reserves, free-allocation exhaustion and quote selection.
+The package root exports the schemas of the budget records a caller builds or
+checks (`BudgetReservationSchema`, `BudgetSettlementEvidenceSchema`,
+`BudgetFenceSettlementGuardSchema`, `EntitlementClaimSchema`,
+`IacTargetAdmissionDecisionSchema`), so other packages never import
+`src/_generated` by path.
 
 ## Budget signals and metered preflight
 
