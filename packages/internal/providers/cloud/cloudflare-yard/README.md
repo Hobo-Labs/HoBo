@@ -6,6 +6,8 @@ Configure Cloudflare as a HoBo deployment target. Import `Yard`, supply its Work
 
 [Configured Cloudflare Yard](../../../../../examples/try-site/checkout/cloudflare-yard.ts)
 
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Alchemy Cloudflare mappings and Worker runtime
 
 This package owns the Cloudflare Alchemy mappers and Worker runtime that HoBo Yards use. `@hobo/yard-cloudflare/mappers` provides `cloudflareBindleMappers`; `@hobo/yard-cloudflare/runtime`, `/kv` and `/r2` provide the Worker runtime and the opt-in storage adapters.
@@ -118,7 +120,10 @@ Cloudflare Worker runtime modules import only the dependency-free
 pull in the deploy-time Alchemy adapter. Tests that run the emitted adapters in
 a fresh Node realm import this package's `dist/`. Package tests let Node load the
 installed Alchemy modules directly. The workerd tests load
-`worker-boundary` from the built `@hobo/iac-alchemy` package.
+`worker-boundary` from the built `@hobo/iac-alchemy` package. The component tests
+find the WIT toolchain (`packages/internal/runtime/wit`) and, for the storage
+proxy, the `@hobo/iac-alchemy` boundary sources through `repoPath()` from
+`@hobo/repo-root`.
 The root `package.json` overrides the `workerd` that `miniflare` and `wrangler`
 would pin to the one `@alchemy.run/cloudflare` resolves, so the miniflare tests
 run on the same workerd build as Alchemy and the install keeps one copy.
@@ -290,3 +295,6 @@ The sharded pricing CI lane runs the D1 queue, document, topic partition, schedu
 The container emulator test uses a test-only Durable Object host to start the mapped image and route its mapped private ports through workerd. It requires Docker and a host kernel supporting the Cloudflare proxy container's network rules; this fixture does not implement production application binding.
 
 The bounded `ContainerPorts` model checks that a mapping preserves two named endpoints and rejects empty, public, or duplicate port selections; it is an abstraction, not a proof of Cloudflare or the implementation.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

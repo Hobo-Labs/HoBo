@@ -59,7 +59,12 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   `indexes` and runs nothing else. A pull request never splits while a
   merge-group run is queued or running, so merge groups get the runners.
 - `validate-parts` ("Validate group N") is a matrix over `indexes`, one runner
-  per group, on a 4-CPU relay. Each part uploads `validation-part-N`.
+  per group, on a 4-CPU relay. Each part uploads `validation-part-N`. Docker
+  lanes are never in a group.
+- `validate-docker` ("Validate Docker lanes") runs the plan's Docker lanes
+  (`validate`'s `docker-lanes` output) after `validate`, on a relay that asks
+  for `github: ubuntu-latest` alone, which no box pool answers. It uploads
+  `validation-part-docker`.
 - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only and
   publishes the Biome and anti-slop lint cache.
 - Recovery: `validation-probe` runs when a validation job or its relay fails.
@@ -71,7 +76,9 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   `validate-direct` ("Validate directly") runs on that provider. When no
   provider is free or in the tier, or
   `validate-direct` is interrupted the same way (`direct-probe`),
-  `validate-retry` runs on `ubuntu-latest`. A
+  `validate-retry` runs on `ubuntu-latest`. `validate-direct` leaves the
+  Docker lanes out, because the probe may pick a box; when they did not pass
+  in `validate-docker`, `validate-retry` runs the whole plan after it. A
   manual re-run (attempt 2 or later) skips `relay-validate` and goes straight
   to `validate-retry`.
 - `required-checks` ("PR impact gate") runs on `ubuntu-latest` for merge
@@ -80,20 +87,24 @@ Pull requests, merge groups and pushes to `main` run one workflow,
   (`worker-evidence`), it first downloads every `validation-part-*` artifact,
   checks the results against the plan and records the tested tree. Doing this
   in the gate saves a second runner wait after the last group. The gate
-  passes when `validate-retry` or `validate-direct` succeeded, or `validate`
-  did, together with every group and that evidence check. It posts that
+  passes when `validate-retry` succeeded, or `validate-direct` or `validate`
+  did, together with `validate-docker` when the plan has Docker lanes and,
+  for `validate`, every group and that evidence check. It posts that
   result under the five legacy required check names.
-- When `validate` runs the whole plan itself and passes, its last step
+- When `validate` runs the whole plan itself, with no Docker lanes, and passes, its last step
   (`id: gate`, `continue-on-error`) posts success under `PR impact gate` and
   the five legacy names for merge groups and same-repository PRs, then sets
   the `reported` output. `required-checks` then skips
   (`needs.validate.outputs.reported != 'true'`), so a passing focused run
   needs no second runner; a failed post leaves `reported` unset and the gate
-  job still runs. Both jobs share the `&report-gate` script. Only `validate`
+  job still runs. It also skips when the preflight found the merge group gone
+  (`needs.validate.outputs.gates-nothing`). Both jobs share the `&report-gate` script. Only `validate`
   has `checks: write`; the other validation jobs use `&validation-permissions`.
 
-`validate`, `validate-parts`, `validate-direct` and `validate-retry` share one
-step list (`&validation-steps`), so a step change reaches all four.
+`validate`, `validate-parts`, `validate-docker`, `validate-direct` and
+`validate-retry` share one step list (`&validation-steps`), so a step change
+reaches all five. `HOBO_CI_DOCKER` tells each which of the plan's lanes are
+its own.
 
 ## 2. A new or changed check is a lane, not a job
 
@@ -149,6 +160,9 @@ for real ones. Known pins:
   `lint-actions-runner.test.ts`, `draft-pull-request-workflows.test.ts`,
   `merge-group-label-capture.test.ts`, `merge-group-gate.test.ts`,
   `deps-image-scope.test.ts`, `test/actions-policy.test.ts`.
+- `scripts/test/sparse-checkout-closure.test.ts` fails when a job's sparse
+  checkout leaves out a file its `run:` steps import or read; add the path to
+  the job's list rather than pinning the list in a test.
 - `pnpm run actions:lint` checks relay pairs, pinned `uses`, permissions,
   `deps-layer` steps and class labels.
 - `actions-lock.yml` changes need `actions.lock` refreshed.
@@ -354,6 +368,9 @@ ones already on `main`.
   merges the ready layers downward and queues the `main`-based pull request,
   so the unit runs CI once. Never retarget layers to `main` or land them
   one at a time; each layer would rebuild and rerun everything.
+  `stack:land` refuses a stack whose branch tip differs from the head GitHub
+  reports, which happens for a few seconds after a push; run it again once
+  GitHub shows the push (`docs/ci/stack-landing.md`).
 - `main` lands by merge commit so a stack's layers stay ancestors of `main`.
   `.github/rulesets/main.json` is the intended ruleset; `pnpm run ruleset:check`
   names any setting on GitHub that differs from it.

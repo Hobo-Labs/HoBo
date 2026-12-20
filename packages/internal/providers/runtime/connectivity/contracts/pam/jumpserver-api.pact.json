@@ -1,0 +1,85 @@
+{
+	"consumer": { "name": "HoboConnectivity" },
+	"provider": { "name": "JumpServerApi" },
+	"interactions": [
+		{
+			"description": "create a connection token for a manually entered account",
+			"request": {
+				"method": "POST",
+				"path": "/api/v1/authentication/connection-token/",
+				"headers": {
+					"authorization": "Bearer 00000000-0000-4000-8000-0000000000aa",
+					"content-type": "application/json"
+				},
+				"body": {
+					"asset": "00000000-0000-4000-8000-000000000001",
+					"account": "@INPUT",
+					"input_username": "alice",
+					"connect_method": "web_cli"
+				}
+			},
+			"response": {
+				"status": 201,
+				"headers": { "content-type": "application/json" },
+				"body": {
+					"id": "00000000-0000-4000-8000-0000000000c1",
+					"value": "jumpserver-connection-token-value",
+					"user": "00000000-0000-4000-8000-0000000000b1",
+					"asset": "00000000-0000-4000-8000-000000000001",
+					"account": "@INPUT",
+					"input_username": "alice",
+					"input_secret_type": "password",
+					"connect_method": "web_cli",
+					"connect_options": {},
+					"protocol": "ssh",
+					"is_active": true,
+					"is_reusable": false,
+					"from_ticket": null,
+					"from_ticket_info": null,
+					"date_expired": "2030/01/01 08:05:00 +0800",
+					"date_created": "2030/01/01 08:00:00 +0800",
+					"date_updated": "2030/01/01 08:00:00 +0800",
+					"created_by": "alice",
+					"updated_by": "alice",
+					"org_id": "00000000-0000-0000-0000-000000000002",
+					"org_name": "Default",
+					"face_monitor_token": null,
+					"remote_addr": "203.0.113.10",
+					"expire_time": 300,
+					"user_display": "alice(alice)",
+					"asset_display": "db-prod(192.0.2.20)"
+				}
+			}
+		},
+		{
+			"description": "expire a live connection token",
+			"request": {
+				"method": "PATCH",
+				"path": "/api/v1/authentication/connection-token/00000000-0000-4000-8000-0000000000c1/expire/",
+				"headers": {
+					"authorization": "Bearer 00000000-0000-4000-8000-0000000000aa"
+				}
+			},
+			"response": { "status": 204 }
+		},
+		{
+			"description": "expire a connection token id the server does not know",
+			"request": {
+				"method": "PATCH",
+				"path": "/api/v1/authentication/connection-token/00000000-0000-4000-8000-000000000404/expire/",
+				"headers": {
+					"authorization": "Bearer 00000000-0000-4000-8000-0000000000aa"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": { "content-type": "application/json" },
+				"body": { "detail": "ConnectionToken object does not exist.", "code": "object_does_not_exist" }
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": { "version": "3.0.0" },
+		"source": "Hand-authored from the JumpServer REST API: authentication at https://docs.fit2cloud.com/jumpserver/dev/rest_api, and the connection-token endpoints served at /api/docs/ by JumpServer v4.10.22 (apps/authentication/api/connection_token.py, apps/authentication/serializers/connection_token.py, apps/common/drf/exc_handlers.py, apps/jumpserver/settings/libs.py DATETIME_FORMAT). No provider has verified this pact."
+	}
+}

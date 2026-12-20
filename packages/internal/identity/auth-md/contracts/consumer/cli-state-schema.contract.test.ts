@@ -3,16 +3,15 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fromJson, toJson } from "@bufbuild/protobuf";
+import { cueBinary } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
-import { cueBinary } from "../../../../../../tools/stage-gate/test/helpers/cue-binary.js";
 import {
 	CliAuthMdStateRecordSchema,
 	StoredCliAuthMdStateRecordSchema,
 } from "../../src/_generated/auth_md_pb.js";
 
 const contracts = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const root = resolve(contracts, "../../../../..");
-const cue = cueBinary(process.env, root);
+const cue = cueBinary();
 
 for (const [boundary, definition] of [
 	["public", "#CliAuthMdStateRecord"],
@@ -65,7 +64,10 @@ describe("generated CLI auth.md state wire boundary", () => {
 		expect(toJson(CliAuthMdStateRecordSchema, record)).toEqual(fixture);
 		const injected = JSON.parse(
 			readFileSync(
-				join(contracts, "fixtures/public/invalid/private-key-in-public.json"),
+				join(
+					contracts,
+					"fixtures/public/invalid/identity-assertion-in-public.json",
+				),
 				"utf8",
 			),
 		);

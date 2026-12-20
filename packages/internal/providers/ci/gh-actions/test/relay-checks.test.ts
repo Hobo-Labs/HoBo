@@ -4,7 +4,7 @@ import {
 	RelayJobMessageSchema,
 	type RelayJobStep,
 } from "@hobo/ci-core";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { GH_DEFAULT_LINT_TOOLS, GH_LINT_TOOLS } from "../src/domain/ids.js";
 import type { GithubTransport } from "../src/github.js";
 import {
@@ -45,6 +45,7 @@ import {
 	SimulatedRunnerService,
 	simulatorTransport,
 } from "./support/github-simulator/index.js";
+import { loadPackagePact, pactWorlds } from "./support/pact-world.js";
 
 const REPO = "octo/app";
 const TITLE_STEP = "hobo-labs/hobo/checks/pr-title@v1";
@@ -103,42 +104,24 @@ function fakeSource(
 	};
 }
 
-const CODELOAD =
-	"https://codeload.github.com/octo/app/legacy.tar.gz/sha?token=short";
+const CHECKS = loadPackagePact("relay-checks.pact.json");
+const worlds = pactWorlds();
 
-type ArchiveCall = Readonly<{
-	url: string;
-	redirect: RequestRedirect | undefined;
-	authorization: string | null;
-}>;
+afterEach(() => worlds.assertHonoured());
 
-function codeloadArchive(
-	bytes: Uint8Array,
-	calls: ArchiveCall[] = [],
-	location: string = CODELOAD,
-): RelayArchiveAccess {
+function recordedArchive(): RelayArchiveAccess {
 	return {
 		installationToken: async (id) => `installation-${id}`,
-		fetch: async (input, init) => {
-			const url = String(input);
-			calls.push({
-				url,
-				redirect: init?.redirect,
-				authorization: new Headers(init?.headers).get("authorization"),
-			});
-			if (url.startsWith("https://api.github.com/repos/"))
-				return new Response(null, { status: 302, headers: { location } });
-			if (url === location)
-				return new Response(
-					new ReadableStream<Uint8Array>({
-						start(controller) {
-							controller.enqueue(bytes.slice(0, 1));
-							controller.enqueue(bytes.slice(1));
-							controller.close();
-						},
-					}),
-				);
-			return new Response(null, { status: 404 });
+		fetch: worlds.open(CHECKS).fetchImpl,
+	};
+}
+
+function redirectedTo(location: string, asked: string[]): RelayArchiveAccess {
+	return {
+		installationToken: async (id) => `installation-${id}`,
+		fetch: async (input) => {
+			asked.push(String(input));
+			return new Response(null, { status: 302, headers: { location } });
 		},
 	};
 }
@@ -760,6 +743,7 @@ describe("createRelayChecks", () => {
 
 describe("GithubRelayCheckSource", () => {
 	const SHA = "b".repeat(40);
+	const RECORDED_SHA = "0123456789abcdef0123456789abcdef01234567";
 	const target = create(RelayJobMessageSchema, {
 		...message([step(TITLE_STEP)], "pull_request_target"),
 		workflowRef: `${REPO}/.github/workflows/checks.yml@refs/heads/main`,
@@ -815,7 +799,7 @@ describe("GithubRelayCheckSource", () => {
 				requests,
 			),
 			async () => 1,
-			codeloadArchive(new Uint8Array()),
+			recordedArchive(),
 		);
 		expect(await source.pullRequest(target)).toEqual({
 			number: 9,
@@ -840,29 +824,35 @@ describe("GithubRelayCheckSource", () => {
 				[],
 			),
 			async () => 1,
-			codeloadArchive(new Uint8Array()),
+			recordedArchive(),
 		);
 		expect(await source.pullRequest(target)).toBeUndefined();
 	});
 
 	it("follows GitHub's archive redirect to codeload, without the installation token", async () => {
-		const calls: ArchiveCall[] = [];
+		const world = worlds.open(CHECKS);
+		const redirects: (RequestRedirect | undefined)[] = [];
 		const source = new GithubRelayCheckSource(
-			runTransport({ head_sha: SHA }, [], []),
+			runTransport({ head_sha: RECORDED_SHA }, [], []),
 			async () => 1,
-			codeloadArchive(new Uint8Array([31, 139, 8]), calls),
-		);
-		expect(await source.archive(target, SHA)).toEqual(
-			new Uint8Array([31, 139, 8]),
-		);
-		expect(calls).toEqual([
 			{
-				url: `https://api.github.com/repos/${REPO}/tarball/${SHA}`,
-				redirect: "manual",
-				authorization: "Bearer installation-1",
+				installationToken: async (id) => `installation-${id}`,
+				fetch: (input, init) => {
+					redirects.push(init?.redirect);
+					return world.fetchImpl(input, init);
+				},
 			},
-			{ url: CODELOAD, redirect: "error", authorization: null },
+		);
+		expect(
+			new TextDecoder().decode(await source.archive(target, RECORDED_SHA)),
+		).toBe("gzipped tarball");
+		expect(
+			world.calls.map((call) => [call.path, call.headers?.authorization]),
+		).toEqual([
+			[`/repos/${REPO}/tarball/${RECORDED_SHA}`, "Bearer installation-1"],
+			[`/${REPO}/legacy.tar.gz/${RECORDED_SHA}?token=SHORTLIVED`, undefined],
 		]);
+		expect(redirects).toEqual(["manual", "error"]);
 	});
 
 	it("refuses an archive redirect anywhere but https codeload", async () => {
@@ -871,16 +861,16 @@ describe("GithubRelayCheckSource", () => {
 			"https://evil.example/octo/app.tar.gz",
 			"https://codeload.github.com:8443/octo/app.tar.gz",
 		]) {
-			const calls: ArchiveCall[] = [];
+			const asked: string[] = [];
 			const source = new GithubRelayCheckSource(
 				runTransport({ head_sha: SHA }, [], []),
 				async () => 1,
-				codeloadArchive(new Uint8Array([1]), calls, location),
+				redirectedTo(location, asked),
 			);
 			await expect(source.archive(target, SHA)).rejects.toThrow(
 				"somewhere other than https://codeload.github.com",
 			);
-			expect(calls).toHaveLength(1);
+			expect(asked).toHaveLength(1);
 		}
 	});
 
@@ -997,7 +987,7 @@ function relayWithChecks(
 			source: new GithubRelayCheckSource(
 				transport,
 				async () => 1,
-				codeloadArchive(new Uint8Array([31, 139])),
+				recordedArchive(),
 			),
 			sandbox,
 			completed: async (event) => {

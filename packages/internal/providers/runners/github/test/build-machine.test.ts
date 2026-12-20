@@ -19,7 +19,9 @@ const pact = JSON.parse(
 		"utf8",
 	),
 );
-const RECORDED_DIGEST = pact.interactions[3].response.body[0].name;
+const RECORDED_VERSIONS = pact.interactions[3];
+const RECORDED_DIGEST = RECORDED_VERSIONS.response.body[1].name;
+const NEWER_UNRELATED_DIGEST = RECORDED_VERSIONS.response.body[0].name;
 
 function mockTransport() {
 	const urls: string[] = [];
@@ -44,7 +46,7 @@ function mockTransport() {
 				ok: true,
 				status: 200,
 				text: async () => "",
-				json: async () => [{ name: RECORDED_DIGEST }],
+				json: async () => RECORDED_VERSIONS.response.body,
 			};
 		}
 		return {
@@ -92,11 +94,12 @@ describe("GitHub BuildMachineProvider (hobo:build-machine, replay lane)", () => 
 		);
 		assert.ok(
 			urls.some((url) =>
-				url.includes(
-					pact.interactions[3].request.path.replace("/versions", ""),
+				url.endsWith(
+					`${RECORDED_VERSIONS.request.path}?${RECORDED_VERSIONS.request.query}`,
 				),
 			),
 		);
+		assert.notEqual(image.digest, NEWER_UNRELATED_DIGEST);
 	});
 
 	it("throws the typed credit.exhausted failure BEFORE any dispatch when the budget cannot cover the build", async () => {
@@ -123,6 +126,25 @@ describe("GitHub BuildMachineProvider (hobo:build-machine, replay lane)", () => 
 		await assert.rejects(
 			provider.execute({ buildId: "checkout-api", estimatedUnits: 3 }),
 			(error: { code?: string }) => error.code === CREDIT_EXHAUSTED,
+		);
+	});
+
+	it("refuses an ImageRef when no package version carries the dispatched run tag", async () => {
+		const transport: GithubFetch = async (url) => ({
+			ok: true,
+			status: 200,
+			text: async () => "",
+			json: async () =>
+				url.includes("/dispatches")
+					? { workflow_run_id: 9 }
+					: url.includes("/packages/container/")
+						? RECORDED_VERSIONS.response.body
+						: { id: 9, status: "completed", conclusion: "success" },
+		});
+
+		await assert.rejects(
+			machine(transport).execute({ buildId: "checkout-api" }),
+			/no version tagged run-9/,
 		);
 	});
 

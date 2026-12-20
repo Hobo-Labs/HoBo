@@ -13,6 +13,7 @@ import {
 	packByMeasuredTime,
 	partQueueSeconds,
 	passedWorkspaceSuites,
+	scopeLanes,
 	validateReceipt,
 	validateWorker,
 	validationGroups,
@@ -68,9 +69,11 @@ describe("HoBo CI Fabric concurrency", () => {
 			"validate-direct",
 			"validate-retry",
 			"validate-parts",
+			"validate-docker",
 		]);
 		const condition = String(asObject(evidence?.env)?.HOBO_CI_EVIDENCE);
 		for (const clause of [
+			/needs\.validate\.outputs\.docker-lanes == '' \|\| needs\.validate-docker\.result == 'success'/u,
 			/needs\.validate\.outputs\.groups != ''/u,
 			/needs\.validate\.outputs\.worker-evidence != 'true'/u,
 			/needs\.validate-parts\.result == 'success'/u,
@@ -294,7 +297,7 @@ describe("Broad verification", () => {
 		);
 		assert.match(
 			source,
-			/!yields && keepsSplit\(selected\.planned, planned, workerEvidence, queued\)/,
+			/!yields && keepsSplit\(shared, planned, workerEvidence, queued\)/,
 		);
 	});
 	it("counts queued and running merge groups and reports an unreadable queue as unknown", async () => {
@@ -316,7 +319,7 @@ describe("Broad verification", () => {
 		};
 		try {
 			Object.assign(process.env, {
-				GH_TOKEN: "token",
+				GITHUB_TOKEN: "token",
 				GITHUB_API_URL: "https://api.example",
 				GITHUB_REPOSITORY: "owner/repo",
 			});
@@ -476,6 +479,38 @@ describe("Broad verification", () => {
 			["data-live"],
 			["pr-affected"],
 		]);
+	});
+	it("gives the Docker job exactly the planned Docker lanes and every other job the rest", () => {
+		const planned = [
+			"pr-affected",
+			"data-live",
+			"aws-emulator",
+			"pricing-gate:0/2",
+		];
+		const docker = ["data-live", "aws-emulator"];
+		const only = {
+			HOBO_CI_DOCKER: "only",
+			HOBO_CI_DOCKER_LANES: JSON.stringify(docker),
+		};
+		assert.deepEqual(scopeLanes(planned, only), docker);
+		assert.deepEqual(scopeLanes(planned, { HOBO_CI_DOCKER: "exclude" }), [
+			"pr-affected",
+			"pricing-gate:0/2",
+		]);
+		assert.deepEqual(scopeLanes(planned, { HOBO_CI_DOCKER: "all" }), planned);
+		for (const lanes of ["", "[]", '["data-live"]', '{"data-live":1}'])
+			assert.throws(() =>
+				scopeLanes(planned, { ...only, HOBO_CI_DOCKER_LANES: lanes }),
+			);
+		assert.throws(() => scopeLanes(["pr-affected"], only));
+		assert.throws(
+			() =>
+				scopeLanes(planned, {
+					...only,
+					HOBO_CI_DOCKER_LANES: ` ${JSON.stringify(docker)} `,
+				}),
+			/HOBO_CI_DOCKER_LANES is invalid/u,
+		);
 	});
 	it("uses the same verified partition for install and execution, including group zero", () => {
 		const planned = [...shards, "pr-affected"];

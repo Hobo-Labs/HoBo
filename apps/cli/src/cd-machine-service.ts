@@ -43,8 +43,7 @@ export const systemServices = {
 					"-NoProfile",
 					"-Command",
 					"Get-Service",
-					"-Name",
-					name,
+					`-Name:${name}`,
 					"-ErrorAction",
 					"Stop",
 				],
@@ -57,7 +56,7 @@ export const systemServices = {
 	async change(name: string, action: "stop" | "restart") {
 		const options = { timeout: 30000, windowsHide: true, maxBuffer: 65536 };
 		if (process.platform === "linux") {
-			await run("/usr/bin/systemctl", ["--user", action, "--", name], options);
+			await run("/usr/bin/systemctl", ["--user", "--", action, name], options);
 		} else if (process.platform === "darwin") {
 			const target = `gui/${process.getuid?.()}/${name}`;
 			await run(
@@ -77,8 +76,7 @@ export const systemServices = {
 					"-NoProfile",
 					"-Command",
 					script,
-					"-Name",
-					name,
+					`-Name:${name}`,
 					"-ErrorAction",
 					"Stop",
 				],

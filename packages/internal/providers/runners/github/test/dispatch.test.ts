@@ -4,6 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { cueBinary } from "@hobo/repo-root";
+import fc from "fast-check";
 import { describe, it } from "vitest";
 
 import {
@@ -50,13 +52,12 @@ function githubRunner() {
 		client: createGithubActionsClient({
 			owner: "hobo-dev",
 			repo: "hobo-jobs",
-			token: async () => "unused-in-selection",
-			fetch: async () => ({
-				ok: true,
-				status: 200,
-				text: async () => "",
-				json: async () => ({}),
-			}),
+			token: async () => {
+				throw new Error("selecting an execution host needs no token");
+			},
+			fetch: async () => {
+				throw new Error("selecting an execution host sends no request");
+			},
 		}),
 	});
 }
@@ -89,17 +90,73 @@ describe("Dispatcher cost routing over registered execution hosts (ADR-0071)", (
 			/unsupported objective/,
 		);
 	});
+	it("ranks by total cost and picks the same host whatever order the hosts registered in", () => {
+		const host = fc.record({
+			id: fc.string({ minLength: 1, maxLength: 6 }),
+			freeHeadroom: fc.nat({ max: 40 }),
+			marginalUnitCost: fc.integer({ min: 0, max: 20 }).map((n) => n / 1000),
+		});
+		fc.assert(
+			fc.property(
+				fc
+					.uniqueArray(host, {
+						minLength: 1,
+						maxLength: 6,
+						selector: (entry) => entry.id,
+					})
+					.chain((hosts) =>
+						fc.tuple(
+							fc.constant(hosts),
+							fc.shuffledSubarray(hosts, { minLength: hosts.length }),
+						),
+					),
+				fc.integer({ min: 1, max: 60 }),
+				([hosts, reordered], units) => {
+					const balances = Object.fromEntries(
+						hosts.map((entry) => [
+							entry.id,
+							{
+								[SKU]: {
+									freeHeadroom: entry.freeHeadroom,
+									marginalUnitCost: entry.marginalUnitCost,
+								},
+							},
+						]),
+					);
+					const decide = (order: typeof hosts) =>
+						selectExecutionHost(
+							{
+								category: "runner",
+								dispatchId: "property",
+								units,
+								ledgerView: ledger(balances),
+							},
+							createExecutionHostRegistry(
+								order.map((entry) => fixtureSibling(entry.id, "0")),
+							),
+						);
+					const decision = decide(hosts);
+					const totals = decision.candidates.map(
+						(candidate) => candidate.totalCost,
+					);
+					assert.deepEqual(
+						totals,
+						[...totals].sort((left, right) => left - right),
+					);
+					assert.equal(decision.candidates[0]?.totalCost, Math.min(...totals));
+					assert.deepEqual(decide(reordered).candidates, decision.candidates);
+				},
+			),
+		);
+	});
+
 	it("the dispatch wire requires a current objective and at least one candidate", () => {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-runner-dispatch-"));
 		const file = join(directory, "decision.json");
 		const schema = fileURLToPath(
 			new URL("../data-models/runner_github.cue", import.meta.url),
 		);
-		const cue =
-			process.env.HOBO_CUE_BIN ??
-			fileURLToPath(
-				new URL("../../../../../../.tools/cue/v0.18.0/cue", import.meta.url),
-			);
+		const cue = cueBinary();
 		const candidate = {
 			provider: GITHUB_RUNNER_PROVIDER_ID,
 			effectiveMarginalCost: "0.0060",

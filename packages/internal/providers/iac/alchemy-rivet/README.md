@@ -93,6 +93,8 @@ snapshots and DurableObject mapping. Each adapter keeps its own application
 registry and compiles its own operations. A verified application for one
 storage kind cannot authorize the other kind. The shared SQLite fixture exercises both directions of this rejection alongside each adapter’s operation checks.
 
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## HTTP application with key-value storage
 
 One application can bind one named asynchronous key-value dependency to a
@@ -408,7 +410,7 @@ ephemeral range, because a port the kernel has just handed out and released can
 be handed to another process before the engine binds it. It returns an engine only
 after that engine's own log reports its guard listener and the authenticated
 namespace list answers. An engine that exits during startup or reports an address
-in use is stopped and started again on fresh ports, up to three times.
+in use is stopped and started again on fresh ports, up to five attempts.
 
 The Rivet HTTP application binding also accepts UI kits as HTTP entrypoints; UI
 `render` and `drive` operations remain unsupported.
@@ -1425,3 +1427,30 @@ perform budget admission.
 ## Local Rivet scenarios
 
 `test/live-fixture.ts` isolates each child process, caps its output and stops its process group on timeout or exit. `test/support/rivet-test-engine.ts` reserves loopback ports, starts the engine with local storage and bounds shutdown. Each scenario still supplies its loader, environment, resource assertions, success marker and domain-specific cleanup. The live suites run locally and exercise actual engine processes.
+
+## Actor HTTP contracts
+
+The key-value and queue clients reach their actors through RivetKit's
+[low-level HTTP request handler](https://www.rivet.dev/docs/actors/request-handler):
+the client sends `POST /<operation>` and the actor's `onRequest` handler
+answers. Two hand-authored pacts record that boundary from the actors' own
+route handlers:
+
+- `contracts/pacts/rivet-async-kv-actor-http.pact.json`: the routes of
+  `createRivetAsyncKvActor`, with request ids pinned to one synthetic UUID so
+  each fingerprint is fixed.
+- `contracts/pacts/rivet-queue-actor-http.pact.json`: the routes of
+  `createRivetQueueActor` for a queue named `jobs`, with synthetic message and
+  lease ids.
+
+No provider has verified these pacts. `contracts/provider/*.provider.test.ts`
+replays each recorded request against the in-repo actor and requires the
+recorded status, headers and body. Client tests replay the pacts through
+`pactBackedTransport` (`test/support/pact-actor-world.ts`) and require every
+call to match a recorded interaction. Inline transport doubles remain only for
+replies an actor cannot produce: hanging or late responses, poisoned streams,
+forged `Response` objects, redirects, uncommitted statuses and malformed
+receipts.
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

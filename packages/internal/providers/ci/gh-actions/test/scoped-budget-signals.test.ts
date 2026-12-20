@@ -12,9 +12,9 @@ import {
 	parseCiPolicy,
 } from "@hobo/ci-core";
 import { LeaseStore } from "@hobo/ci-core/store";
+import { foldBudgetSignals } from "@hobo/economics-broker";
 import { afterEach, expect, it } from "vitest";
 import { z } from "zod";
-import { foldBudgetSignals } from "../../../../economics/broker/src/budget-signals.js";
 import { createCiRelayClient } from "../src/client.js";
 import {
 	applyCiEnvironmentPolicy,

@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { runTraceId as jobRunTraceId } from "../../../../../../scripts/ci/ci-trace.mts";
 import type { GithubTransport } from "../src/github.js";
 import { createOrphanJobTracker } from "../src/isolated-worker/orphan-jobs.js";
@@ -15,6 +15,12 @@ import {
 	runTraceId,
 	traceGithubTransport,
 } from "../src/relay-trace.js";
+import { loadPackagePact, pactWorlds } from "./support/pact-world.js";
+
+const COLLECTOR = loadPackagePact("otlp-http-traces.pact.json");
+const worlds = pactWorlds();
+
+afterEach(() => worlds.assertHonoured());
 
 type ExportedSpan = Readonly<{
 	traceId: string;
@@ -443,10 +449,11 @@ describe("sinks", () => {
 	});
 
 	it("posts OTLP/JSON to the endpoint with the configured headers", async () => {
+		const collector = worlds.open(COLLECTOR);
 		const requests: { url: string; init: RequestInit | undefined }[] = [];
 		const send: typeof fetch = async (input, init) => {
 			requests.push({ url: `${input}`, init });
-			return new Response(null, { status: 200 });
+			return collector.fetchImpl(input, init);
 		};
 		const base = relayTraceSinkFromEnv(
 			{
@@ -478,6 +485,21 @@ describe("sinks", () => {
 		);
 		// Credentials and the query are for the request, not for the log line.
 		expect(specific.targets.endpoint).toBe("https://traces.example/ingest");
+	});
+
+	it("is caught exporting to a path the collector contract does not record", async () => {
+		const collector = pactWorlds().open(COLLECTOR);
+		const { sink } = relayTraceSinkFromEnv(
+			{
+				OTEL_EXPORTER_OTLP_ENDPOINT: "https://otel.example/base/",
+				OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "https://otel.example/traces",
+			},
+			collector.fetchImpl,
+		);
+		await expect(sink?.('{"resourceSpans":[]}')).rejects.toThrow(
+			"trace export failed",
+		);
+		expect(collector.countUnmatched()).toBe(1);
 	});
 
 	it("fails the export when the endpoint refuses, and still writes the file", async () => {

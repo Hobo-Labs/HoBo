@@ -23,11 +23,12 @@ const { getEnginePath } = rivetRequire(
 const LOWEST_FIXTURE_PORT = 10_000;
 const LINUX_DEFAULT_FIRST_EPHEMERAL_PORT = 32_768;
 const PORT_SEARCH_LIMIT = 1_000;
-const ENGINE_START_ATTEMPTS = 3;
+const ENGINE_START_ATTEMPTS = 5;
 const ENGINE_READY_TIMEOUT_MS = 30_000;
 const ENGINE_STOP_GRACE_MS = 5_000;
 const ENGINE_LOG_LIMIT = 12_000;
 const ENGINE_PORT_COUNT = 3;
+const PORT_COLLISION = /AddrInUse|Address in use/;
 
 class EnginePortCollision extends Error {}
 
@@ -161,7 +162,7 @@ async function waitUntilEngineOwnsItsPorts(
 	const listening = `HTTP server listening on ${new URL(engine.endpoint).host}`;
 	const deadline = Date.now() + ENGINE_READY_TIMEOUT_MS;
 	while (Date.now() < deadline) {
-		if (!engineIsRunning(engine.child) || engine.log().includes("AddrInUse"))
+		if (!engineIsRunning(engine.child) || PORT_COLLISION.test(engine.log()))
 			throw new EnginePortCollision(engine.log());
 		const status = await namespacesStatus(engine.endpoint, token);
 		if (
@@ -196,7 +197,10 @@ async function launchEngine(
 			JSON.stringify(engineConfig(token, ports, directory)),
 		);
 		const [file, args] = command(configFile);
-		const child = spawn(file, args, { stdio: ["ignore", "pipe", "pipe"] });
+		const child = spawn(file, args, {
+			stdio: ["ignore", "pipe", "pipe"],
+			env: { ...process.env, RUST_LOG: "info" },
+		});
 		const exited = once(child, "exit");
 		let engineLog = "";
 		for (const stream of [child.stdout, child.stderr]) {

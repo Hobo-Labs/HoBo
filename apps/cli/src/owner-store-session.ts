@@ -345,6 +345,7 @@ export function createOwnerStoreSessions(options: {
 }): OwnerStoreSessions {
 	const held = new Map<string, Held>();
 	const closing = new Set<Promise<void>>();
+	const unconfirmedBrokers = new Set<AgentVaultBroker>();
 	const revisions = new Map<string, number>();
 	let closed = false;
 	const projectOf = (cwd: string) => {
@@ -365,7 +366,10 @@ export function createOwnerStoreSessions(options: {
 		const current = held.get(key);
 		current?.vault.clear();
 		held.delete(key);
-		const ending = current?.broker?.close().catch(() => undefined);
+		const broker = current?.broker;
+		const ending = broker?.close().catch(() => {
+			unconfirmedBrokers.add(broker);
+		});
 		if (ending !== undefined) {
 			closing.add(ending);
 			void ending.finally(() => closing.delete(ending));
@@ -753,6 +757,20 @@ export function createOwnerStoreSessions(options: {
 			closed = true;
 			for (const key of held.keys()) drop(key);
 			await Promise.all(closing);
+			const failures: unknown[] = [];
+			for (const broker of [...unconfirmedBrokers])
+				try {
+					await broker.close();
+					unconfirmedBrokers.delete(broker);
+				} catch (error) {
+					failures.push(error);
+				}
+			if (failures.length === 1) throw failures[0];
+			if (failures.length > 1)
+				throw new AggregateError(
+					failures,
+					"the owner store session did not confirm every Agent Vault revoke",
+				);
 		},
 	};
 }
