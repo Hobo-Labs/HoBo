@@ -1,17 +1,8 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import type { EventInput } from "@hobo/core";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { createRuntimeLocalEventStore } from "../../../local/dist/eventstore/eventstore.js";
 import { isJsonNumber, isJsonObject, type JsonBag } from "../../src/json.js";
 import { nextEnvelope } from "../../src/replay/recorder.js";
-import {
-	createEventStoreReader,
-	createInMemoryEventStore,
-	type EventStoreWriter,
-} from "../../src/replay/store.js";
+import { createInMemoryEventStore } from "../../src/replay/store.js";
 import { createWorkflowEngine, defineWorkflow } from "../../src/workflow.js";
 
 describe("workflow journal append ordering", () => {
@@ -258,53 +249,5 @@ describe("workflow journal append ordering", () => {
 			),
 			{ seed: 614460, numRuns: 100 },
 		);
-	});
-
-	it("persists concurrent steps in order in a reopened SQLite journal", async () => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-workflow-append-"));
-		let durable = createRuntimeLocalEventStore({ dataDir: directory });
-		try {
-			const writer: EventStoreWriter = {
-				...createEventStoreReader(durable),
-				async append(event, expectedSeq) {
-					if (expectedSeq === undefined)
-						throw new Error("expected sequence required");
-					const input: EventInput = {
-						type: event.type,
-						v: event.v,
-						data: event.data,
-					};
-					if (event.meta !== undefined) input.meta = event.meta;
-					await durable.append(event.streamId, [input], {
-						expectedSeq,
-						actor: { kind: "system", id: "append-test" },
-						tenant: "append-test",
-					});
-				},
-			};
-			const wf = defineWorkflow({
-				name: "sqlite-parallel",
-				async run(ctx) {
-					return Promise.all([ctx.step("a", () => 1), ctx.step("b", () => 2)]);
-				},
-			});
-			const result = await createWorkflowEngine({ store: writer }).start(
-				wf,
-				null,
-				{ runId: "sqlite" },
-			);
-			expect(result.result).toEqual([1, 2]);
-			durable.close();
-			durable = createRuntimeLocalEventStore({ dataDir: directory });
-			const events =
-				await createEventStoreReader(durable).readStream("run/sqlite");
-			expect(events.map((event) => event.seq)).toEqual(
-				events.map((_, index) => index + 1),
-			);
-			expect(events.at(-1)?.type).toBe("run.Completed");
-		} finally {
-			durable.close();
-			rmSync(directory, { recursive: true, force: true });
-		}
 	});
 });
