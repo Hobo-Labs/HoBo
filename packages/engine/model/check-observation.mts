@@ -1,5 +1,6 @@
 import { deepStrictEqual, ok, rejects, strictEqual } from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import type { JsonValue } from "@hobo/economics-pricing";
 import { route } from "@hobo/economics-routing";
 import { verify } from "@hobo/economics-routing/model/certify";
 import { certifyNetwork } from "@hobo/economics-routing/model/quote";
@@ -151,6 +152,11 @@ async function certify(
 		const action = attempts[0];
 		ok(action);
 		strictEqual(action.evidence, reserved);
+		const replay: Omit<RoutingAction, "evidence"> = JSON.parse(action.evidence);
+		deepStrictEqual(
+			replay.network.resources.map((r) => r.latencyMs),
+			action.network.resources.map((r) => r.latencyMs),
+		);
 		strictEqual(action.revision, input.revision);
 		strictEqual(action.currency, currency);
 		strictEqual(action.fleetId, "audit");
@@ -160,15 +166,22 @@ async function certify(
 			input.expires,
 		);
 		strictEqual(action.expires, expires);
-		const expected = JSON.stringify({
-			fleetId: "audit",
-			revision: input.revision,
-			expires,
-			currency,
-			network,
-			plan: result.decision.plan,
-			fleet: input.fleet,
-		});
+		const expected = JSON.stringify(
+			{
+				fleetId: "audit",
+				revision: input.revision,
+				expires,
+				currency,
+				network,
+				plan: result.decision.plan,
+				fleet: input.fleet,
+			},
+			(_, value: JsonValue | undefined) => {
+				if (!Object.is(value, -0)) return value;
+				ok("rawJSON" in JSON && JSON.rawJSON instanceof Function);
+				return JSON.rawJSON("-0");
+			},
+		);
 		strictEqual(reserved, expected);
 		deepStrictEqual(action.network, network);
 		deepStrictEqual(action.plan, result.decision.plan);
@@ -213,6 +226,13 @@ if (file) {
 		"optimal",
 		"held",
 		"expired",
+	]);
+	const signed = structuredClone(sample);
+	signed.network.resources[0].latencyMs = -0;
+	deepStrictEqual(await certify(signed, "USD", 100), [
+		"optimal",
+		"applied",
+		undefined,
 	]);
 	const huge = `1${"0".repeat(34)}`;
 	const changes: ((input: RoutingObservation) => void)[] = [

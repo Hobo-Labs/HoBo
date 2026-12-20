@@ -11,7 +11,10 @@ import {
 	lsRefsRequest,
 } from "../../../src/sources/drivers/git.js";
 
-const here = dirname(fileURLToPath(import.meta.url));
+const output = join(
+	dirname(fileURLToPath(import.meta.url)),
+	"../../../src/testing/sources/git.json",
+);
 const repo = mkdtempSync(join(tmpdir(), "hobo-cd-git-fixture-"));
 const BASE = "https://git.example.com/acme/web.git";
 
@@ -133,7 +136,7 @@ record("t3", [
 ]);
 
 writeFileSync(
-	join(here, "git.json"),
+	output,
 	`${JSON.stringify({ base: BASE, commits, sets }, null, "\t")}\n`,
 );
-process.stdout.write(`wrote ${join(here, "git.json")}\n`);
+process.stdout.write(`wrote ${output}\n`);

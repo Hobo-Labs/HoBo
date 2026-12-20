@@ -6,16 +6,16 @@ import {
 } from "../../src/_generated/cd_pb.js";
 import { CD_DEFAULTS } from "../../src/events.js";
 import {
-	parseVerificationSpec,
-	parseVerificationSpecJson,
-} from "../../src/verification/spec.js";
-import {
 	bodyObject,
 	comparisonSpec,
 	MINUTE,
 	query,
 	thresholdSpec,
-} from "./fakes.js";
+} from "../../src/testing/verification.js";
+import {
+	parseVerificationSpec,
+	parseVerificationSpecJson,
+} from "../../src/verification/spec.js";
 
 const codes = (outcome: ReturnType<typeof parseVerificationSpec>) =>
 	outcome.ok ? [] : outcome.reasons.map((r) => r.code);

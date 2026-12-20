@@ -3,8 +3,9 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 import { runLiveFixture, sourceLoader } from "./live-fixture.js";
 
@@ -13,9 +14,7 @@ it("runs the Rivet HTTP application bound to a durable queue", {
 }, async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-http-"));
 	try {
-		const witRoot = fileURLToPath(
-			new URL("../../../../runtime/wit/", import.meta.url),
-		);
+		const witRoot = repoPath(import.meta.url, "packages/internal/runtime/wit");
 		const fromWit = createRequire(join(witRoot, "package.json"));
 		const wit = await readFile(
 			join(witRoot, "wit/deps/hobo-queue/hobo-queue.wit"),

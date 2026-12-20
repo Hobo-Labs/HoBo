@@ -1,4 +1,4 @@
-import { ok, strictEqual } from "node:assert/strict";
+import { ok, strictEqual, throws } from "node:assert/strict";
 import ts from "typescript";
 export const parse = (body: string) =>
 	ts.createSourceFile(
@@ -90,10 +90,13 @@ function instantOperands(
 		call.expression.getText() !== "compareInstants"
 	)
 		return undefined;
+	ok(!call.questionDotToken);
+	ok(["<", "<=", ">", ">=", "===", "!=="].includes(n.operatorToken.getText()));
 	strictEqual(n.right.getText(), "0");
 	const operands = call.arguments.map((argument) => {
 		ok(
 			ts.isCallExpression(argument) &&
+				!argument.questionDotToken &&
 				argument.expression.getText() === "instant" &&
 				argument.arguments.length === 1,
 			argument.getText(),
@@ -141,6 +144,20 @@ export function translate(vars: Record<string, string>) {
 			`(and true ${Array.from(intermediate, (x) => `(<= (- 9007199254740991) ${x} 9007199254740991)`).join(" ")})`,
 	});
 }
+const translateClock = translate({ now: "now", at: "at" });
+for (const source of [
+	"compareInstants(instant(now), instant(at)) + 0",
+	"compareInstants(instant(now), instant(at)) && 0",
+	"compareInstants?.(instant(now), instant(at)) < 0",
+	"compareInstants(instant?.(now), instant(at)) < 0",
+]) {
+	const [statement] = parse(source).statements;
+	ok(statement && ts.isExpressionStatement(statement));
+	throws(() => translateClock(statement.expression), {
+		name: "AssertionError",
+	});
+}
+
 export function solve(source: string, expected: string) {
 	strictEqual(
 		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {

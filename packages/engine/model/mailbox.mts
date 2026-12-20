@@ -20,6 +20,10 @@ function evidenceField(key,value){
  if($transformed)throw new RangeError("transformed routing evidence");
  if($missingSlot)throw new RangeError("missing routing evidence");
  if($array ? $irregular : $exotic)throw new RangeError("invalid routing evidence");
+ if(Object.is(value,-0)){
+  if(!("rawJSON" in JSON)||!(JSON.rawJSON instanceof Function))throw new RangeError("signed zero evidence unavailable");
+  return JSON.rawJSON("-0");
+ }
  return value;
 }
 function parsePricedObservation(observation, currency) {
@@ -98,10 +102,10 @@ const success=$success;
     }
     return {
         receive(input) {
-            const signal = structuredClone(input);
-            const result = $predecessor.then(() => processObservation(signal));
+            const signal = $clone;
+            const result = $predecessor.then(() => processObservation($argument));
             tail = $completion.then($successReaction, $failureReaction);
-            return result;
+            return $promise;
         },
     };
 }
@@ -209,12 +213,31 @@ for (const [from, to] of [
 	["positive) negative", "positive) false"],
 	["(distinct keys size)", "false"],
 	["(and (or (= tag 5) (= tag 7)) (= tag 7))", "false"],
-	["(=> (= tag 6) (= gaps 0))", "true"],
+	["(=> (= tag 6) (slotsPass gaps))", "true"],
 	["(and prefixValid childValid)", "prefixValid"],
 ] as const)
 	strictEqual(check(fieldsProof.replace(from, to)).split("\n")[1], "sat", from);
 console.log(
 	"Evidence fields preserve finite JSON data and reject lossy serialization",
+);
+const arrayProof =
+	fieldsProof.split("(check-sat)")[0] + read("EvidenceSlots.smt2");
+strictEqual(check(arrayProof), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(ite occupied valueTag 0)", "valueTag"],
+	["(slotMissing readTag true)", "(slotMissing readTag false)"],
+	["(and previousPass (not", "(and true (not"],
+	["(ite occupied 0 1)", "0"],
+	["(+ keys (ite occupied 1 0))", "(+ keys 1)"],
+	["(or (not occupied) valuePass)", "true"],
+	["(not (slotMissing 0 true))", "true"],
+	["(= keysAfter lengthAfter)", "true"],
+] as const) {
+	ok(arrayProof.includes(from), from);
+	strictEqual(check(arrayProof.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Array evidence checks every index even when extra properties mask missing slots",
 );
 const treeProof = [
 	fieldsProof
@@ -222,7 +245,7 @@ const treeProof = [
 		?.replace("(set-logic QF_LIA)", "(set-logic ALL)"),
 	read("EvidenceTree.smt2"),
 ].join("\n");
-strictEqual(check(treeProof), `sat\nunsat${"\nsat".repeat(5)}`);
+strictEqual(check(treeProof), `sat\nunsat${"\nsat".repeat(7)}`);
 for (const [original, replacement] of [
 	["(or slot (distinct tag 0))", "true"],
 	["(distinct tag 0)", "(> tag 1)"],
@@ -230,7 +253,10 @@ for (const [original, replacement] of [
 	["(store decoded key roundTrip)", "(store decoded key jsonNull)"],
 	["(+ count (ite emitted 1 0))", "(+ count 1)"],
 	["(and (>= tag 5) childValid)", "false"],
-	["(and local (<= tag 4))", "false"],
+	["(and local (<= tag 3))", "false"],
+	["(and negativeZero rawAvailable)", "false"],
+	["(and negativeZero rawAvailable)", "rawAvailable"],
+	["(or (not negativeZero) rawAvailable)", "true"],
 	["(and (= tag 0) slot)", "false"],
 	["(and prefixValid childValid)", "prefixValid"],
 ] as const)
@@ -250,10 +276,91 @@ const schema = read(
 );
 const maxFraction = schema.match(/^#Amount:.*\{1,(\d+)\}/m)?.[1];
 ok(maxFraction);
+const observationPredicates = new Map<string, string>();
 const gatesTemplate = read("Observation.smt2").replace(
 	/@(invalid|time|different|missing)\b/g,
-	(_, key: string) => emit(observationField(key)),
+	(_, key: string) => {
+		const predicate = emit(observationField(key));
+		observationPredicates.set(key, predicate);
+		return predicate;
+	},
 );
+const currencyScan = read("CurrencyScan.smt2").replace(
+	"@currency",
+	gatesTemplate.slice(
+		gatesTemplate.indexOf("(define-fun mismatch"),
+		gatesTemplate.indexOf("(define-fun aligned"),
+	),
+);
+strictEqual(check(currencyScan), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(select values cursor)", "(select values 0)"],
+	["(distinct current currency)", "false"],
+	["(ite prefixMismatch first", "(ite prefixMismatch cursor"],
+	["(ite prefixMismatch visits", "(ite prefixMismatch (+ visits 1)"],
+	["(ite mismatch cursor", "(ite mismatch 0"],
+	["(and allPriorMatch", "(and true"],
+] as const)
+	strictEqual(
+		check(currencyScan.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+console.log(
+	"Currency admission stops at the first mismatch across all offer prefixes",
+);
+function observationPrefix(path: string, name: string, source: string) {
+	const fn = parse(read(path)).statements.find(
+		(n) => ts.isFunctionDeclaration(n) && n.name?.text === name,
+	);
+	ok(fn && ts.isFunctionDeclaration(fn) && fn.body);
+	for (const [index, pattern] of parse(source).statements.entries()) {
+		const node = fn.body.statements[index];
+		ok(node);
+		bind(pattern, node, new Map());
+	}
+}
+observationPrefix(
+	"check-observation.mts",
+	"certify",
+	`
+const certificate=Number.isSafeInteger(input.revision)&&input.revision>0&&Number.isSafeInteger(input.expires)
+ ?certifyNetwork(input,currency)
+ :{pricing:0,rejection:{name:"RangeError",message:"invalid routing revision or expiration",},};`,
+);
+observationPrefix(
+	"../../internal/economics/routing/model/quote.mts",
+	"certifyPrices",
+	`
+let network:Network;let request:ComparisonRequest;
+try{
+ network=structuredClone(parseNetwork(input.network));
+ request=parseComparisonRequest(input.pricing);
+}catch(error){
+ if(!(error instanceof TypeError)||error.name!=="CueConstraintError"||!("definition" in error))throw error;
+ return {pricing:0,rejection:{name:error.name,definition:error.definition,message:error.message,},};
+}
+const invalid=(message:string)=>({pricing:0,rejection:{name:"RangeError",message}}) as const;
+if(request.at!==network.now||request.offers.some((o)=>o.currency!==currency))
+ return invalid("inconsistent quote time or currency");
+if(request.budget!==undefined){
+ const {numerator,scale}=fraction(request.budget);
+ if(numerator!==BigInt(network.budgetMicros)*scale)return invalid("inconsistent budget");
+}
+if(request.offers.length!==network.resources.length)return invalid("price every reservation");
+const certificate=certifyComparison(request);`,
+);
+const verdictTemplate = read("ObservationVerdict.smt2");
+const expandVerdict = (template: string) =>
+	template.replace(/@(invalid|time|missing)\b/g, (_, key: string) => {
+		const predicate = observationPredicates.get(key);
+		ok(predicate);
+		return predicate;
+	});
+const examples = Array.from(
+	{ length: 8 },
+	(_, n) => `(push)(assert (= runtime ${n}))(check-sat)(pop)`,
+).join("\n");
 export const observationContexts: string[] = [];
 for (let places = 0; places <= Number(maxFraction); places++) {
 	const align = Math.max(places, scale);
@@ -264,6 +371,31 @@ for (let places = 0; places <= Number(maxFraction); places++) {
 	strictEqual(check(problem), "sat\nunsat\nsat\nsat\nsat");
 	const prefix = problem.split("(check-sat)")[0];
 	ok(prefix);
+	const verdict = (template: string) =>
+		prefix +
+		expandVerdict(template).replace("@decimal", String(10n ** BigInt(places)));
+	strictEqual(
+		check(verdict(verdictTemplate) + examples),
+		"unsat" + "\nsat".repeat(8),
+		String(places),
+	);
+	if (places === scale) {
+		for (const [from, to] of [
+			["(ite networkError 2", "(ite pricingError 2"],
+			["(ite pricingError 3", "(ite pricingError 4"],
+			["(or @time mismatch)", "mismatch"],
+			["(compare aligned cap)", "0"],
+			["(ite @missing 6", "(ite @missing 5"],
+			["(ite quoteError 7", "(ite quoteError 0"],
+			["(ite @invalid 1", "(ite @invalid 2"],
+		] as const) {
+			strictEqual(
+				check(verdict(verdictTemplate.replace(from, to))),
+				"sat",
+				from,
+			);
+		}
+	}
 	const symbols = new Set(
 		Array.from(
 			prefix.matchAll(/\((?:declare-const|define-fun) (\w+)/g),
@@ -288,7 +420,7 @@ for (let places = 0; places <= Number(maxFraction); places++) {
 	}
 }
 console.log(
-	"Observation guards preserve quote time, currency, cardinality and decimal budget",
+	"Observation admission and first failure agree at every decimal budget scale",
 );
 const expression = holes.get("$expiry");
 ok(expression);
@@ -312,8 +444,19 @@ const gate = staleGate();
 const expiry = read("ResourceExpiry.smt2")
 	.replace("; compiled", `${shorten}\n${invalid}`)
 	.replace("@gate", gate)
-	.replace("@premise", premise);
-strictEqual(check(expiry), "unsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat");
+	.replaceAll("@premise", premise);
+strictEqual(
+	check(expiry),
+	"unsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat",
+);
+for (const [from, to] of [
+	["(until next)", "(until until)"],
+	["(staleInput stale)", "(staleInput staleInput)"],
+	["(<= 1 length 4294967295)", "(<= 1 length 4294967294)"],
+	["(< second next)", "(<= second next)"],
+	["(<= (- second probeTime) maxAge)", "(< (- second probeTime) maxAge)"],
+] as const)
+	strictEqual(check(expiry.replaceAll(from, to)).split("\n")[8], "sat", from);
 for (const [from, to] of [
 	[gate, "(> emitted 1)"],
 	["(+ count 1) count)", "count count)"],
@@ -388,6 +531,57 @@ for (const [from, to] of [
 	strictEqual(check(queue.replace(from, to)).split("\n")[2], "sat", from);
 console.log(
 	"Sequential admission, rejection recovery and decreasing work to each queued position proved",
+);
+const queueEnd = queue.indexOf("(declare-const waiting");
+ok(queueEnd > 0);
+const cloneExpression = observationField("clone").getText();
+const callbackValue = observationField("argument").getText();
+const returnedPromise = observationField("promise").getText();
+ok(cloneExpression === "structuredClone(input)" || cloneExpression === "input");
+ok(callbackValue === "signal" || callbackValue === "input");
+ok(returnedPromise === "result" || returnedPromise === "tail");
+const queuePayload =
+	queue.slice(0, queueEnd).replace("QF_LIA", "QF_AUFLIA") +
+	read("QueuePayload.smt2")
+		.replace("@clone", cloneExpression === "input" ? "callerNow" : "snapshot")
+		.replace(
+			"@argument",
+			callbackValue === "signal" ? "(select closures index)" : "callerNow",
+		)
+		.replace(
+			"@promise",
+			returnedPromise === "result" ? "allocated" : "received",
+		);
+const priorAnswers = "unsat\nsat\nunsat\nunsat" + "\nsat".repeat(4);
+strictEqual(check(queuePayload), priorAnswers + "\nunsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	[
+		"(store closures allocated snapshot)",
+		"(store closures allocated callerNow)",
+	],
+	["(store closures allocated snapshot)", "(store closures received snapshot)"],
+	[
+		"(store promises allocated allocated)",
+		"(store promises allocated received)",
+	],
+	["argument () Int (select closures index)", "argument () Int callerNow"],
+	[
+		"argument () Int (select closures index)",
+		"argument () Int (select closures received)",
+	],
+	["(=> failedClone (= event 0))", "true"],
+	["delivered () Int (+ finished 1)", "delivered () Int received"],
+	["(- index 1)", "0"],
+] as const) {
+	ok(queuePayload.includes(from), from);
+	strictEqual(
+		check(queuePayload.replace(from, to)).split("\n")[8],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Every successful enqueue owns its cloned observation and its own completion promise",
 );
 const fields = observationField("payload");
 ok(ts.isObjectLiteralExpression(fields));
@@ -531,6 +725,38 @@ for (const claim of [
 		"sat",
 		claim,
 	);
+const writerGuard = holes.get("$writer");
+ok(writerGuard && ts.isBinaryExpression(writerGuard));
+const demandScan = writerGuard.left;
+ok(ts.isCallExpression(demandScan));
+const [writerPredicate] = demandScan.arguments;
+ok(writerPredicate && ts.isArrowFunction(writerPredicate));
+strictEqual(writerPredicate.body.getText(), "d.writer");
+const routingSchema = read(
+	"../../internal/economics/routing/data-models/routing.cue",
+);
+ok(/^#Key:\s+string & !=""$/m.test(routingSchema));
+ok(/^\s*writer\?:\s+#Key$/m.test(routingSchema));
+ok(/^\s*demands:\s+\[#Demand, \.\.\.#Demand\]$/m.test(routingSchema));
+const writerProof =
+	gates + read("WriterScan.smt2").replace("@truthy", "(> currentLength 0)");
+strictEqual(check(writerProof), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(> currentLength 0)", "(> currentLength 1)"],
+	["(and (= priorWriter (- 1)) truthy)", "truthy"],
+	["(distinct located (- 1))", "(= located 0)"],
+	["(= demandCount 1)", "(>= demandCount 1)"],
+	["(or reject stale writerBlock veto)", "(or reject stale veto)"],
+	["(or reject stale writerBlock veto)", "(or reject stale writerBlock)"],
+	["(and reserve accepted)", "accepted"],
+	["(or (= currentLength (- 1)) (> currentLength 0))", "true"],
+] as const) {
+	ok(writerProof.includes(from), from);
+	strictEqual(check(writerProof.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Any writer in a demand prefix requires a single fenced and admitted destination before dispatch",
+);
 const combined = [
 	verifyFrontier(),
 	gates.replace("(set-logic ALL)", "").replaceAll(/\bvalid\b/g, "clockValid"),
@@ -552,6 +778,39 @@ for (const [from, to] of [
 }
 console.log(
 	"Solver and actor composition excludes suboptimal, stale and incomplete dispatch",
+);
+const previousPlan = read(
+	"../../internal/economics/routing/model/BudgetRoute.smt2",
+).split("(push)")[0];
+ok(previousPlan?.includes("(possible currentBudget)"));
+const budgetDispatch = [
+	dispatchContext,
+	previousPlan,
+	read("BudgetDispatch.smt2"),
+].join("\n");
+strictEqual(check(budgetDispatch), "unsat" + "\nsat".repeat(7));
+for (const [from, to] of [
+	["(= answer successCode)", "found"],
+	["(and (not staleInput) (= answer successCode))", "(= answer successCode)"],
+	["(and reserved (not expired))", "reserved"],
+	["(and reserve accepted)", "reserve"],
+	["(and ready accepted fresh committed", "(and ready accepted fresh"],
+	["(or reject stale writerBlock veto)", "(or reject stale veto)"],
+	[
+		"(<= 0 previousBudget currentBudget)",
+		"(<= 0 currentBudget previousBudget)",
+	],
+	["(and found (le f rival) (<= (value chosen) (value f)))", "found"],
+] as const) {
+	ok(budgetDispatch.includes(from), from);
+	strictEqual(
+		check(budgetDispatch.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"A retained feasible rank under a relaxed cap gives the exact actor reservation, dispatch and application gates",
 );
 const journalTrace = [
 	gates,
@@ -680,11 +939,50 @@ const payloadContext = projectionSource
 	.replaceAll(/\bexpires\b/g, "payloadExpiry")
 	.replaceAll(/\bfleet\b/g, "fleetData")
 	.replaceAll(/\breserved\b/g, "actionPayload");
+const selectors = new Map(
+	Object.entries({
+		fleetId: "scope",
+		revisionNumber: "payloadRevision",
+		validUntil: "payloadExpiry",
+		currencyId: "currency",
+		quoted: "network",
+		winner: "plan",
+	}),
+);
+let writes = "vacant";
+for (const [key, term] of projection) {
+	if (key === "present" || key === "fleet") continue;
+	const selector = selectors.get(term);
+	ok(selector, term);
+	writes = `(store ${writes} k_${key} (included (${selector} p)))`;
+}
+const ticketFields = read("TicketFields.smt2").replace("@writes", writes);
+const identity = [
+	"(set-logic ALL)",
+	payloadContext,
+	ticketFields,
+	read("TicketIdentity.smt2"),
+].join("\n");
+strictEqual(check(identity), "unsat" + "\nsat".repeat(4));
+for (const key of projection.keys()) {
+	if (key === "present") continue;
+	const readKey = `(select m k_${key})`;
+	ok(identity.includes(readKey));
+	strictEqual(
+		check(identity.replace(readKey, "omitted")).split("\n")[0],
+		"sat",
+		key,
+	);
+}
+console.log(
+	"Named ticket fields recover the emitted payload and distinguish all different actions",
+);
 const snapshotStart = snapshot.indexOf("(check-sat)");
 ok(snapshotStart > 0);
 const delivery = [
 	snapshot.slice(0, snapshotStart),
 	payloadContext,
+	ticketFields,
 	read("DelayPayload.smt2"),
 ].join("\n");
 strictEqual(check(delivery), "unsat" + "\nsat".repeat(5));
@@ -692,7 +990,7 @@ for (const [from, to] of [
 	["(= revisionNumber revision)", "true"],
 	["(= validUntil until)", "true"],
 	["(= supplied fleet)", "true"],
-	["(= (decoded evidence) actionPayload)", "true"],
+	["(= (ticketFields evidence) (encoded actionPayload))", "true"],
 	["(= p (decoded ticket))", "true"],
 	["(ite schedule actionPayload suspended)", "actionPayload"],
 	["(ite schedule evidence savedEvidence)", "evidence"],
@@ -713,6 +1011,33 @@ const payloadStart = delivery.indexOf(
 	delivery.indexOf("(define-fun pendingUntil"),
 );
 ok(payloadStart > 0);
+const pathRetention =
+	delivery.slice(0, payloadStart) + read("PathRetention.smt2");
+strictEqual(check(pathRetention), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(ite schedule quoted originalNetwork)", "quoted"],
+	["(ite schedule winner originalPlan)", "winner"],
+	["(ite schedule actionPayload suspended)", "actionPayload"],
+	["(ite schedule evidence savedEvidence)", "evidence"],
+	["(= (ticketFields evidence) (encoded actionPayload))", "true"],
+	["(content (select m k_network))", "(content (select m k_plan))"],
+	["(content (select m k_plan))", "(content (select m k_network))"],
+	[
+		"(pathAt (network suspended) (plan suspended))",
+		"(pathAt quoted (plan suspended))",
+	],
+	[
+		"(pathAt (network suspended) (plan suspended))",
+		"(pathAt (network suspended) winner)",
+	],
+] as const) {
+	const step = pathRetention.slice(0, pathRetention.indexOf("(check-sat)"));
+	ok(step.includes(from), from);
+	strictEqual(check(step.replace(from, to) + "(check-sat)"), "sat", from);
+}
+console.log(
+	"A suspended route retains the original path selection even after a later observation reorders its paths",
+);
 const ownership = delivery.slice(0, payloadStart) + read("DelayOwnership.smt2");
 strictEqual(check(ownership), "unsat\nunsat" + "\nsat".repeat(6));
 for (const [from, to] of [
@@ -837,6 +1162,57 @@ ok(
 	encodingPrefix.includes("(define-fun nextMap") &&
 		encodingPrefix.startsWith("(set-logic ALL)"),
 );
+const encodingBody = read("JournalEncoding.smt2");
+const siblings = encodingBody.match(
+	/\(define-fun siblingsValid \(\) Bool (.+)\)/,
+)?.[1];
+const step = encodingBody.match(
+	/\(define-fun nextInvalid \(\) Int\s+(.+)\)/,
+)?.[1];
+ok(siblings && step);
+const slotStep = read("EvidenceSlots.smt2").split("(push)")[0];
+ok(slotStep?.includes("(define-fun keysAfter"));
+const slotPrefix =
+	`
+(declare-const priorSize Int)
+(declare-const priorGaps Int)
+(assert (<= 0 priorGaps priorSize))
+(define-fun priorKeys () Int (+ (- priorSize priorGaps) extra))
+` +
+	slotStep.replace(
+		/\b(size|gaps|keys)\b/g,
+		(name) => "prior" + name.charAt(0).toUpperCase() + name.slice(1),
+	);
+const nested =
+	encodingPrefix +
+	slotPrefix +
+	read("EvidenceForest.smt2")
+		.replace("@siblings", siblings)
+		.replace("@step", step);
+strictEqual(check(nested), "sat\nunsat" + "\nsat".repeat(8));
+for (const [from, to] of [
+	["(ite legalChild (- 1) fieldIndex)", "(- 1)"],
+	["(= firstInvalid (- 1))", "true"],
+	["(+ start prefixLength 1)", "(+ start prefixLength)"],
+	["(+ prefixLength 1 childFirst)", "childFirst"],
+	["(and prefixValid legalChild)", "legalChild"],
+	["(and prefixValid childValid)", "prefixValid"],
+	["(=> negativeZero rawAvailable)", "true"],
+	["(= childValid passed)", "true"],
+	["(= gaps holesAfter)", "true"],
+	["(+ priorKeys (ite occupied 1 0))", "(+ priorKeys 1)"],
+	["(slotMissing readTag true)", "false"],
+	["(and previousPass (not", "(and true (not"],
+	["(ite occupied valueTag 0)", "valueTag"],
+	["(and (>= tag 5) childValid)", "false"],
+] as const) {
+	ok(nested.includes(from), from);
+	strictEqual(check(nested.replace(from, to)).split("\n")[1], "sat", from);
+}
+console.log(
+	"Nested evidence and preorder journal replay agree on the first failing field across arbitrary forests",
+);
+
 const encodingTrace = [
 	issueStep,
 	encodingPrefix
@@ -844,20 +1220,27 @@ const encodingTrace = [
 		.replace(/\baccepted\b/g, "fieldAccepted"),
 	read("JournalEncoding.smt2"),
 ].join("\n");
-strictEqual(check(encodingTrace), `sat\nunsat${"\nsat".repeat(5)}`);
+strictEqual(check(encodingTrace), `sat\nunsat${"\nsat".repeat(10)}`);
 for (const [from, to] of [
+	["(ite legalChild (- 1) fieldIndex)", "(- 1)"],
+	["(ite legalChild (- 1) fieldIndex)", "fieldIndex"],
+	["fieldIndex) firstInvalid)", "fieldIndex) fieldIndex)"],
+	["(firstFailure firstInvalid fieldIndex)", "true"],
+	["(= firstInvalid (- 1))", "(<= firstInvalid 0)"],
+	["(and expected (=> negativeZero rawAvailable))", "expected"],
 	[
-		"(and runtimeWritesJson siblingsValid fieldAccepted)",
-		"(and siblingsValid fieldAccepted)",
+		"(and runtimeWritesJson siblingsValid legalChild)",
+		"(and siblingsValid legalChild)",
 	],
 	[
-		"(and runtimeWritesJson siblingsValid fieldAccepted)",
-		"(and runtimeWritesJson fieldAccepted)",
+		"(and runtimeWritesJson siblingsValid legalChild)",
+		"(and runtimeWritesJson legalChild)",
 	],
 	[
-		"(and runtimeWritesJson siblingsValid fieldAccepted)",
+		"(and runtimeWritesJson siblingsValid legalChild)",
 		"(and runtimeWritesJson siblingsValid)",
 	],
+	["siblingsValid legalChild", "siblingsValid fieldAccepted"],
 	["(and (not held) encodable)", "(not held)"],
 	["(store decoded key roundTrip)", "(store decoded probe roundTrip)"],
 	["(or slot (distinct tag 0))", "true"],
@@ -929,8 +1312,83 @@ console.log(
 );
 const handoffPrefix = actorHandoff.split("(push)")[0];
 ok(handoffPrefix?.includes("(define-fun canStartNext"));
+const ownershipStart = queuePayload.indexOf("(declare-const snapshots");
+const ownershipEnd = queuePayload.indexOf("(assert (and (owned probe)");
+ok(ownershipStart > 0 && ownershipEnd > ownershipStart);
+const queueOwnership = queuePayload
+	.slice(ownershipStart, ownershipEnd)
+	.replace("(step received enqueue)", "(queueStep received enqueue)");
+const replies = handoffPrefix + queueOwnership + read("QueueReplies.smt2");
+strictEqual(check(replies), "unsat" + "\nsat".repeat(6));
+for (const [from, to] of [
+	["(select promises started)", "received"],
+	["(store history destination reply)", "(store history queueReleased reply)"],
+	["(ite rejected faultReply", "(ite false faultReply"],
+	["(= answer successAck) appliedReply", "(= answer successAck) refusedReply"],
+	["(= answer awaiting) pendingReply", "(= answer awaiting) holdReply"],
+	["(and called confirmed committed)", "(and called confirmed)"],
+	[
+		"(and called returned matchesRevision matchesEvidence (= result 3))",
+		"(and called returned matchesRevision (= result 3))",
+	],
+	["(and normal resolved)", "resolved"],
+	["(ite rejected true true)", "(ite rejected false true)"],
+] as const) {
+	ok(replies.includes(from), from);
+	strictEqual(check(replies.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Actor replies settle only their originating promise and preserve the completed prefix",
+);
 const balanceTrace = handoffPrefix + read("ActorBalance.smt2");
-strictEqual(check(balanceTrace), `unsat${"\nsat".repeat(6)}`);
+const replyContext = replies.split("(push)")[0];
+const effectsStart = balanceTrace.indexOf("(declare-const holds Int)");
+const effectsEnd = balanceTrace.indexOf("(assert (balanced prior");
+ok(replyContext?.includes("(define-fun replies "));
+ok(effectsStart >= 0 && effectsEnd > effectsStart);
+const effects =
+	replyContext +
+	balanceTrace.slice(effectsStart, effectsEnd) +
+	read("QueueEffects.smt2");
+strictEqual(check(effects), `unsat${"\nsat".repeat(10)}`);
+for (const [from, to] of [
+	["(ite (= delivered appliedReply) 3 1)", "3"],
+	["(ite success 3 1)", "1"],
+	["(select replies started)", "(select history started)"],
+	["(+ dispatches (unit called))", "(+ dispatches (unit grantWrite))"],
+	["(unit (and didFail called))", "(unit didFail)"],
+	["(unit (and didFail (not called)))", "0"],
+	["(unit (= delivered pendingReply))", "0"],
+	[
+		"(and settleAttempt deliverLast)",
+		"(and settleAttempt deliverLast acknowledgeLast)",
+	],
+] as const) {
+	ok(effects.includes(from));
+	strictEqual(check(effects.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Every completed mailbox prefix accounts for exactly the provider calls behind its replies, including rejected promises",
+);
+strictEqual(
+	check(balanceTrace),
+	`unsat${"\nsat".repeat(6)}\nunsat${"\nsat".repeat(5)}`,
+);
+for (const [from, to] of [
+	["(unit lostGrant)", "0"],
+	["(unit lateFault)", "0"],
+	["(unit agedGrant)", "0"],
+	["(unit cloneFault)", "0"],
+	["(unit called)", "(unit dispatch)"],
+	["(unit called)", "(* 2 (unit called))"],
+] as const) {
+	ok(balanceTrace.includes(from));
+	strictEqual(
+		check(balanceTrace.replace(from, to)).split("\n")[7],
+		"sat",
+		from,
+	);
+}
 for (const [from, to] of [
 	["(and sentInitial held wrote)", "(and sentInitial held accepted)"],
 	["(and sentInitial issued)", "(and sentInitial issued acknowledgeFirst)"],
@@ -1109,4 +1567,247 @@ for (const [from, to, index] of [
 	);
 console.log(
 	"Fixed-clock audit agrees with both actor reads at every fresh resource prefix",
+);
+
+const interruption = read("ActorInterrupt.smt2");
+const guardsStart = interruption.indexOf("(define-fun lateFault");
+const guardsEnd = interruption.indexOf("(define-fun settleAttempt");
+ok(guardsStart > 0 && guardsEnd > guardsStart);
+const delayedFaults = interruption
+	.slice(guardsStart, guardsEnd)
+	.replaceAll(/\bsecondRead\b/g, "resume")
+	.replaceAll(/\bexpired\b/g, "delayedExpiry")
+	.replaceAll(/\bcalled\b/g, "invoke");
+const beforeBalance =
+	savedContext +
+	consistency +
+	tally +
+	read("DelayBalance.smt2").split("(push)")[0];
+ok(beforeBalance.includes("(define-fun moreCloses"));
+const delayFaultProof =
+	beforeBalance.replace(
+		"(define-fun invoke () Bool (and resume (delayedValid validNow savedFirst now)))",
+		`(declare-const clockTwo Bool)
+ (declare-const copied Bool)
+ (define-fun delayedExpiry () Bool (not (delayedValid validNow savedFirst now)))
+ ${delayedFaults}`,
+	) + read("DelayFaults.smt2");
+strictEqual(check(delayFaultProof), "unsat\nunsat" + "\nsat".repeat(6));
+for (const [from, to] of [
+	[
+		"(and resume clockTwo (not delayedExpiry) copied)",
+		"(and resume clockTwo (not delayedExpiry))",
+	],
+	["(and resume (not clockTwo))", "(not clockTwo)"],
+	["(and resume clockTwo delayedExpiry)", "(and resume delayedExpiry)"],
+	["(not copied)", "true"],
+	["(count cloneFault)", "0"],
+	["(count lateFault)", "0"],
+	["(count lapsed)", "0"],
+	["(count invoke)", "(count resume)"],
+	["(and waiting release)", "release"],
+	["(and resume (not invoke))", "(and resume delayedExpiry)"],
+] as const) {
+	ok(delayFaultProof.includes(from), from);
+	strictEqual(
+		check(delayFaultProof.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Delayed grants account separately for interrupted clock reads, expired checks, failed action copies and actual provider calls",
+);
+
+const totals = read("DelayTotals.smt2");
+const delayTotals = delayFaultProof + totals;
+const conservation =
+	"unsat\nunsat" + "\nsat".repeat(6) + "\nunsat" + "\nsat".repeat(5);
+strictEqual(check(delayTotals), conservation + "\nunsat\nsat\nsat\nsat");
+for (const [a, b] of [
+	["lateFault", "cloneFault"],
+	["lapsed", "lateFault"],
+	["noAck", "cloneFault"],
+	["invoke", "lapsed"],
+] as const) {
+	const swapped = totals
+		.replace(`(count ${a})`, "@counter")
+		.replace(`(count ${b})`, `(count ${a})`)
+		.replace("@counter", `(count ${b})`);
+	const answers = check(delayFaultProof + swapped).split("\n");
+	strictEqual(answers[8], a === "invoke" ? "sat" : "unsat", a);
+	strictEqual(answers[14], "sat", a);
+}
+for (const [from, to] of [
+	["(count enqueue)", "(count schedule)"],
+	["(count noAck)", "0"],
+	["(count lapsed)", "0"],
+	["(count cloneFault)", "0"],
+	["(count lateFault)", "0"],
+	["(count invoke)", "(count resume)"],
+	["(count resume)", "0"],
+] as const) {
+	const mutated = totals.replace(from, to);
+	strictEqual(check(delayFaultProof + mutated).split("\n")[8], "sat", from);
+}
+console.log(
+	"Suspended grants and provider outcomes account for every reservation across overlapping revisions",
+);
+const expiryStart = delayFaultProof.indexOf("(declare-const clocks Int)");
+const expiryEnd = delayFaultProof.indexOf(
+	"(push)",
+	delayFaultProof.indexOf(
+		"(stopped abandoned clocks copies lapses)",
+		expiryStart,
+	),
+);
+ok(expiryStart > 0 && expiryEnd > expiryStart);
+const expiryProof =
+	delayFaultProof.slice(0, expiryEnd) + read("DelayExpiry.smt2");
+strictEqual(check(expiryProof), "unsat\nunsat\nunsat" + "\nsat".repeat(6));
+for (const [from, to] of [
+	["(preserved prior waiting savedFirst savedUntil savedEvidence)", "true"],
+	["(ite schedule evidence savedEvidence)", "savedEvidence"],
+	["(and queued flush)", "flush"],
+	["(and send delivered)", "send"],
+	["tracked 0 savedToken false", "tracked 0 savedToken true"],
+	["tracked 0 savedToken false", "(rev next) 0 (token next) false"],
+	["(and closed replied)", "replied"],
+	["(ite lapsed savedEvidence savedToken)", "savedToken"],
+	["(or lapsed (and queued (not send)))", "lapsed"],
+	["(+ attempts (count send))", "(+ attempts (count closed))"],
+] as const) {
+	ok(expiryProof.includes(from), from);
+	strictEqual(check(expiryProof.replace(from, to)).split("\n")[2], "sat", from);
+}
+console.log(
+	"Delayed expiry settlement consumes one attempt and cannot overwrite a competing close or newer reservation",
+);
+
+const responseEnd = expiryProof.indexOf(
+	"(push)",
+	expiryProof.indexOf("(assert (outstanding prior"),
+);
+ok(responseEnd > expiryEnd);
+const delayedReceipts =
+	expiryProof.slice(0, responseEnd) + read("DelayReceipt.smt2");
+strictEqual(
+	check(delayedReceipts),
+	"unsat\nunsat\nunsat\nunsat" + "\nsat".repeat(7),
+);
+for (const [from, to] of [
+	["(ite finalReceipt reportedOutcome finalCode)", "reportedOutcome"],
+	["(and inFlight response)", "response"],
+	[
+		"(and arrived returned (not mismatch) (not submitted))",
+		"(and arrived returned (not submitted))",
+	],
+	["(ite finalReceipt success acceptedByProvider)", "success"],
+	["(ite invoke savedEvidence actionToken)", "actionToken"],
+	["(and settling flush)", "flush"],
+	["(and won replied)", "replied"],
+	["(advance last false false tracked", "(advance last false false (rev last)"],
+	["(and attemptClose delivered)", "attemptClose"],
+	["(count attemptClose)", "(count won)"],
+	["(count arrived)", "(count finalReceipt)"],
+	["(and inFlight (not arrived))", "inFlight"],
+] as const) {
+	ok(delayedReceipts.includes(from), from);
+	strictEqual(
+		check(delayedReceipts.replace(from, to)).split("\n")[3],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Delayed provider receipts preserve evidence, settle at most once and never acknowledge a superseded action",
+);
+
+const outcomeCut = delayedReceipts.indexOf(
+	"(push)",
+	delayedReceipts.indexOf("(assert (lifecycle prior"),
+);
+ok(outcomeCut > responseEnd);
+const outcomes =
+	delayedReceipts.slice(0, outcomeCut) + read("DelayOutcome.smt2");
+const witnesses = Array.from(
+	{ length: 10 },
+	(_, i) =>
+		`(push)(assert (and (= verdict 0) (= newVerdict ${i + 1})))(check-sat)(pop)`,
+).join("\n");
+strictEqual(
+	check(outcomes + witnesses),
+	"unsat\n".repeat(5) + "sat\n".repeat(9) + "sat",
+);
+for (const [from, to] of [
+	["(and granted (not acknowledgeFirst))", "granted"],
+	["(and arrived (not returned))", "arrived"],
+	["(and arrived returned mismatch)", "false"],
+	["(ite invalid 5", "(ite invalid 4"],
+	["(ite submitReceipt 6", "(ite submitReceipt 0"],
+	["(or send attemptClose)", "attemptClose"],
+	["(and localAck acceptedByProvider)", "localAck"],
+	["(ite declinedAck 10 verdict)", "(ite declinedAck 10 0)"],
+	["(ite heldReply 8", "(ite heldReply 9"],
+	["(+ expireN sentN)", "sentN"],
+	["(and won replied)", "replied"],
+] as const) {
+	ok(outcomes.includes(from), from);
+	strictEqual(check(outcomes.replace(from, to)).split("\n")[4], "sat", from);
+}
+console.log(
+	"Each delayed grant retains exactly one live state or immutable actor outcome across all subsequent writes",
+);
+
+const counterLaw = read("QueueEffects.smt2");
+const countStart = counterLaw.indexOf("(define-fun counts ");
+const countEnd = counterLaw.indexOf("(assert (counts ");
+ok(countStart >= 0 && countEnd > countStart);
+const delayedEffects = read("DelayEffects.smt2").replace(
+	"@counts",
+	counterLaw.slice(countStart, countEnd),
+);
+strictEqual(
+	check(outcomes + delayedEffects),
+	"unsat\n".repeat(6) + "sat\nsat\nsat\nsat",
+);
+for (const [from, to] of [
+	["(and (= v 7) (= sent 1))", "(= v 7)"],
+	["(count (invokedVerdict v sent))", "0"],
+	["(count flight)", "0"],
+	["(count due)", "0"],
+	["(count (or (<= 1 v 3) (and (= v 7) (= sent 0))))", "(count (<= 1 v 3))"],
+] as const) {
+	ok(delayedEffects.includes(from));
+	strictEqual(
+		check(outcomes + delayedEffects.replace(from, to)).split("\n")[5],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Overlapping revisions preserve provider call accounting even when expiry and settlement lose identical acknowledgements",
+);
+const originPrefix = delayedReceipts.slice(0, outcomeCut);
+ok(savedContext && delivery.startsWith(savedContext));
+const origin =
+	originPrefix +
+	delivery.slice(savedContext.length, payloadStart) +
+	read("DelayOrigin.smt2");
+strictEqual(check(origin), "unsat\n".repeat(4) + "sat\n".repeat(4) + "sat");
+for (const [from, to] of [
+	["(ite invoke suspended sentPayload)", "sentPayload"],
+	["(ite invoke saved sentSnapshot)", "saved"],
+	["(ite invoke now sentAt)", "now"],
+	["(ite invoke savedEvidence actionToken)", "actionToken"],
+	["(= p (decoded ticket))", "true"],
+	["(= e (issuedEvidence s))", "true"],
+	["(and won replied)", "replied"],
+	["(and attemptClose delivered)", "attemptClose"],
+] as const) {
+	ok(origin.includes(from), from);
+	strictEqual(check(origin.replace(from, to)).split("\n")[3], "sat", from);
+}
+console.log(
+	"Delayed actor replies retain the original quoted payload, optimum and invocation-time freshness",
 );
