@@ -6,14 +6,17 @@ import type { Plan } from "./ci-lanes.mts";
 import { turboCacheEmpty } from "./turbo-invoke.mts";
 import {
 	distributionCost,
+	dockerRuns,
 	independentPricingGroups,
 	keepsSplit,
 	partQueueSeconds,
 	receiptBinding,
+	scopeLanes,
 	validateReceipt,
 	validationGroups,
 	validationPart,
 	verifyAssignments,
+	withoutDocker,
 	yieldsToMergeGroups,
 } from "./validation-pool.mts";
 
@@ -292,7 +295,14 @@ async function distribute(): Promise<void> {
 	const { event, base } = verificationContext();
 	if (process.env.PROVEN_LANE_CHECKPOINT || !process.env.GITHUB_OUTPUT) return;
 	const selected = planVerification(event, base);
-	const planned = validationGroups(selected.planned);
+	const docker = dockerRuns(selected.planned);
+	const shared = withoutDocker(selected.planned);
+	const planned = validationGroups(shared);
+	if (docker.length)
+		appendFileSync(
+			process.env.GITHUB_OUTPUT,
+			`docker-lanes=${JSON.stringify(docker)}\n`,
+		);
 	const workerEvidence = Boolean(
 		event === "pull_request" &&
 			process.env.GITHUB_REPOSITORY &&
@@ -307,12 +317,12 @@ async function distribute(): Promise<void> {
 		: [undefined, 0];
 	const yields = yieldsToMergeGroups(event, mergeGroups);
 	const groups =
-		!yields && keepsSplit(selected.planned, planned, workerEvidence, queued)
+		!yields && keepsSplit(shared, planned, workerEvidence, queued)
 			? planned
 			: [];
 	if (planned.length) {
 		const estimate = distributionCost(
-			selected.planned,
+			shared,
 			planned,
 			workerEvidence,
 			partQueueSeconds(queued ?? 0),
@@ -339,11 +349,17 @@ function verify(): void {
 	const planned = buckets.map((bucket) => bucket.lanes).join(",");
 	const output = process.env.GITHUB_OUTPUT;
 	const workerEvidence = process.env.HOBO_CI_WORKER_EVIDENCE === "true";
-	let lanes = remainingLanes(event, base, planned);
-	const index = process.env.HOBO_CI_PART;
+	const docker = dockerRuns(planned.split(",").filter(Boolean));
+	const dockerOnly = process.env.HOBO_CI_DOCKER === "only";
+	const scoped = scopeLanes(
+		planned.split(",").filter(Boolean),
+		process.env,
+	).join(",");
+	let lanes = remainingLanes(event, base, scoped);
+	const index = dockerOnly ? "docker" : process.env.HOBO_CI_PART;
 	const flags = ["--parallel-workspace", "--stop-on-failure"];
 	let claimed: string[] = [];
-	const group = validationPart(selected.planned, process.env);
+	const group = validationPart(withoutDocker(selected.planned), process.env);
 	if (
 		workerEvidence &&
 		(!group ||
@@ -354,7 +370,10 @@ function verify(): void {
 	)
 		throw new Error("Missing independent PR validation group");
 	if (output)
-		appendFileSync(output, `planned-lanes=${group?.join(",") ?? planned}\n`);
+		appendFileSync(
+			output,
+			`planned-lanes=${group?.join(",") ?? scoped}\n${docker.length ? `docker-lanes=${JSON.stringify(docker)}\n` : ""}`,
+		);
 	if (group) {
 		if (event === "merge_group" && process.env.PROVEN_LANE_CHECKPOINT) {
 			const pending = new Set(lanes.split(","));

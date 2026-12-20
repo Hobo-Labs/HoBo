@@ -35,6 +35,7 @@ export default defineConfig({
 		"unicorn/no-new-array": "error",
 		"unicorn/no-unnecessary-await": "error",
 		"unicorn/prefer-string-starts-ends-with": "error",
+		"anti-slop/no-argv-option-injection": "error",
 		"anti-slop/no-chained-type-assertions": "error",
 		"anti-slop/no-conditional-empty-object-spread": "error",
 		"anti-slop/no-direct-token-verify": "error",
@@ -124,6 +125,7 @@ export default defineConfig({
 				"**/*.type-tests.ts",
 			],
 			rules: {
+				"anti-slop/no-argv-option-injection": "off",
 				"anti-slop/no-secret-argv": "off",
 			},
 		},
@@ -192,6 +194,18 @@ export default defineConfig({
 			],
 			rules: {
 				"anti-slop-hobo/no-direct-deployment-record-read": "off",
+			},
+		},
+		{
+			files: ["**"],
+			jsPlugins: [
+				{
+					name: "anti-slop-hobo",
+					specifier: "./tools/oxlint/anti-slop-hobo/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-hobo/require-process-group-guard": "error",
 			},
 		},
 	],
