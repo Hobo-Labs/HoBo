@@ -1,15 +1,11 @@
-import { describe, expect, it } from "vitest";
-import {
-	createInfisicalClient,
-	oidcAuth,
-	parseInfisicalBinding,
-} from "../src/index.js";
-import { createFakeInfisical, fakeJwt } from "./support/fake-infisical.js";
+import type { HttpTransport, TransportRequest } from "@hobo/core";
+import type { PactDocument } from "@hobo/testing-contract-harness";
+import { beforeAll, describe, expect, it } from "vitest";
+import { createInfisicalClient, parseInfisicalBinding } from "../src/index.js";
+import { loadInfisicalPact, pactReplays } from "./support/pact-world.js";
 
-const IDENTITY = "11111111-2222-4333-8444-555555555555";
-const JWT = fakeJwt("owner:acme:project:hobo-ci:environment:production");
-const SITE = "https://infisical.fake.invalid";
 const REVOKE_PATH = "/api/v1/auth/token/revoke";
+const OWNER_TOKEN = "fixture-owner-token";
 
 const UNCONFIRMED = [
 	401,
@@ -32,90 +28,96 @@ function sequences(length: number): Unconfirmed[][] {
 
 const CASES = [0, 1, 2, 3].flatMap(sequences);
 
-async function revokeUntilConfirmed(answers: readonly Unconfirmed[]) {
-	const fake = createFakeInfisical();
-	fake.identities.push({
-		kind: "oidc",
-		identityId: IDENTITY,
-		jwt: JWT,
-		access: "read",
-	});
+function isRevoke(request: Readonly<{ url: string }>): boolean {
+	return new URL(request.url).pathname === REVOKE_PATH;
+}
+
+function answeringRevokes(
+	answers: readonly Unconfirmed[],
+	presented: unknown[],
+): (inner: HttpTransport) => HttpTransport {
 	const pending = [...answers];
-	const presented: unknown[] = [];
-	const send: typeof fetch = async (resource, init) => {
-		const url = new URL(String(resource));
-		const body =
-			init?.body === undefined ? undefined : JSON.parse(String(init.body));
-		if (url.pathname === REVOKE_PATH) {
-			presented.push(body?.accessToken);
-			const answer = pending.shift();
-			if (answer === "network") throw new TypeError("fetch failed");
-			if (answer === "timeout")
-				throw new DOMException("The operation timed out.", "TimeoutError");
-			if (answer !== undefined)
-				return Response.json(
-					{ statusCode: answer, message: "refused" },
-					{ status: answer },
-				);
-		}
-		const headers: Record<string, string> = {};
-		new Headers(init?.headers).forEach((value, name) => {
-			headers[name] = value;
-		});
-		const answer = fake.handle({
-			method: init?.method ?? "GET",
-			path: `${url.pathname}${url.search}`,
-			headers,
-			body,
-		});
-		return new Response(
-			answer.body === undefined ? null : JSON.stringify(answer.body),
-			{
-				status: answer.status,
-				headers: answer.headers,
-			},
+	return (inner) => async (request: TransportRequest) => {
+		if (!isRevoke(request)) return inner(request);
+		presented.push(
+			request.body === undefined
+				? undefined
+				: JSON.parse(request.body).accessToken,
 		);
+		const answer = pending.shift();
+		if (answer === undefined) return inner(request);
+		if (answer === "network") throw new TypeError("fetch failed");
+		if (answer === "timeout")
+			throw new DOMException("The operation timed out.", "TimeoutError");
+		return {
+			status: answer,
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ statusCode: answer, message: "refused" }),
+		};
 	};
-	const runtime = createInfisicalClient({
-		binding: parseInfisicalBinding({
-			siteUrl: SITE,
-			projectId: "proj-1",
-			environment: "prod",
-			secretPath: "/hobo-ci-relay",
-		}),
-		auth: oidcAuth({ identityId: IDENTITY, jwt: async () => JWT }),
-		fetch: send,
-		now: () => 1_000_000,
-		sleep: async () => undefined,
-		retry: { attempts: 1 },
-	});
-	await runtime.signIn();
-	const [token] = fake.issuedTokens;
-	let calls = 0;
-	for (;;) {
-		calls++;
-		expect(calls).toBeLessThanOrEqual(answers.length + 1);
-		try {
-			await runtime.revoke();
-			break;
-		} catch {
-			expect(fake.revokedTokens).toEqual([]);
-		}
-	}
-	const sentBeforeSettled = presented.length;
-	await runtime.revoke();
-	return { token, presented, sentBeforeSettled, fake };
 }
 
 describe("an Infisical token revoke that the server has not confirmed", () => {
+	let apiPact: PactDocument;
+	const replays = pactReplays(() => apiPact);
+
+	beforeAll(async () => {
+		apiPact = await loadInfisicalPact("InfisicalApi");
+	});
+
+	async function revokeUntilConfirmed(answers: readonly Unconfirmed[]) {
+		const presented: unknown[] = [];
+		const replay = replays.open({ wrap: answeringRevokes(answers, presented) });
+		const confirmedRevokes = () =>
+			replay.world.calls.filter((call) => call.path === REVOKE_PATH).length;
+		const runtime = createInfisicalClient({
+			binding: parseInfisicalBinding({
+				siteUrl: "https://infisical.example.test",
+				projectId: "proj-1",
+				environment: "prod",
+				secretPath: "/hobo-ci-relay",
+			}),
+			auth: {
+				method: "universal-auth",
+				clientId: "owner-client",
+				clientSecret: "fixture-client-secret",
+			},
+			fetch: replay.fetch,
+			now: () => 1_000_000,
+			sleep: async () => undefined,
+			retry: { attempts: 1 },
+		});
+		await runtime.signIn();
+		let calls = 0;
+		for (;;) {
+			calls++;
+			expect(calls).toBeLessThanOrEqual(answers.length + 1);
+			try {
+				await runtime.revoke();
+				break;
+			} catch {
+				expect(confirmedRevokes()).toBe(0);
+			}
+		}
+		const sentBeforeSettled = presented.length;
+		await runtime.revoke();
+		const settled = {
+			presented,
+			sentBeforeSettled,
+			confirmed: confirmedRevokes(),
+		};
+		replays.assertHonoured();
+		return settled;
+	}
+
 	it(`keeps and re-sends the token until a 200, for all ${CASES.length} answer sequences`, async () => {
 		for (const answers of CASES) {
-			const { token, presented, sentBeforeSettled, fake } =
+			const { presented, sentBeforeSettled, confirmed } =
 				await revokeUntilConfirmed(answers);
 			expect(presented, JSON.stringify(answers)).toEqual(
-				Array(answers.length + 1).fill(token),
+				Array(answers.length + 1).fill(OWNER_TOKEN),
 			);
-			expect(fake.revokedTokens, JSON.stringify(answers)).toEqual([token]);
+			expect(confirmed, JSON.stringify(answers)).toBe(1);
 			expect(presented, JSON.stringify(answers)).toHaveLength(
 				sentBeforeSettled,
 			);

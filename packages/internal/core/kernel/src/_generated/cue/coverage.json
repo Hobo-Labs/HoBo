@@ -1,6 +1,6 @@
 {
-  "supported": 170,
-  "total": 200,
+  "supported": 171,
+  "total": 201,
   "definitions": [
     {
       "name": "BudgetPolicyIdentifier",
@@ -1108,6 +1108,12 @@
       "name": "QueueEventRecord",
       "file": "queue_port.cue",
       "line": 25,
+      "supported": true
+    },
+    {
+      "name": "ReservedHeaderName",
+      "file": "reserved_header.cue",
+      "line": 3,
       "supported": true
     },
     {

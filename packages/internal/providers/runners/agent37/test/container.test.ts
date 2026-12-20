@@ -6,9 +6,7 @@ import {
 
 describe("Agent37 fake container startup", () => {
 	it("pins the testcontainer image by digest", () => {
-		expect(PINNED_FAKE_AGENT37_IMAGE).toMatch(
-			/^node:24-alpine@sha256:[a-f0-9]{64}$/u,
-		);
+		expect(PINNED_FAKE_AGENT37_IMAGE).toMatch(/^node@sha256:[a-f0-9]{64}$/u);
 	});
 
 	it("requires explicit opt-in for an in-process fallback", async () => {

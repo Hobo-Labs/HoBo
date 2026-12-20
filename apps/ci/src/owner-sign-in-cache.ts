@@ -313,14 +313,22 @@ export function noFollow(): number {
 	return flag.data;
 }
 
-function readOnlyTempMask(directory: string, marker: string): boolean {
-	if (process.platform !== "linux" || directory !== "/tmp") return false;
+function readOnlySandboxMask(directory: string, marker: string): boolean {
+	if (
+		process.platform !== "linux" ||
+		(directory !== "/tmp" && directory !== "/workspace")
+	)
+		return false;
 	const root = lstatSync(directory);
+	const mode = root.mode & 0o7777;
+	const trustedRoot =
+		directory === "/workspace"
+			? mode === 0o755 && root.uid === process.getuid?.()
+			: mode === 0o1777 && (root.uid === 0 || root.uid === lstatSync("/").uid);
 	const mask = lstatSync(marker);
 	if (
 		!root.isDirectory() ||
-		(root.uid !== 0 && root.uid !== lstatSync("/").uid) ||
-		(root.mode & 0o7777) !== 0o1777 ||
+		!trustedRoot ||
 		!mask.isDirectory() ||
 		(mask.mode & 0o7777) !== 0o555 ||
 		mask.uid !== process.getuid?.() ||
@@ -356,7 +364,7 @@ function hasGitMetadata(directory: string): boolean {
 	const marker = path.join(directory, ".git");
 	if (
 		lstatSync(marker, { throwIfNoEntry: false }) &&
-		!readOnlyTempMask(directory, marker)
+		!readOnlySandboxMask(directory, marker)
 	)
 		return true;
 	return ["HEAD", "objects", "refs"].every(

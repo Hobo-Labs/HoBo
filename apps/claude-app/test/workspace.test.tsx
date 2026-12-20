@@ -240,6 +240,9 @@ it("shows how to connect, not empty cards, when the monitor serves nothing", () 
 	expect(
 		screen.getByRole("heading", { name: "Connect HoBo Monitor" }),
 	).toBeTruthy();
+	expect(
+		screen.getByText(/has not been granted the hobo-monitor server/),
+	).toBeTruthy();
 	expect(screen.queryByRole("article")).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Check again" }));
 	expect(onRetry).toHaveBeenCalledTimes(1);
