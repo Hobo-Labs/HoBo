@@ -520,3 +520,16 @@ LoadLimit computes the maximum additional integer load on one shared resource fo
 The compiler and certificate both reject future observations and compare `now - observedAt` with `maxAge`. An observation exactly `maxAge` old remains fresh. The compiled model proof checks the instant comparison.
 
 ExpressionTranslation.smt2 checks each operation in the kernel, promotion and search expression translator on arbitrary integer or Boolean child values. Each emitted expression can reference only its own function parameters. The shared syntax checker rejects malformed compiler output and certificate sources. The proof uses the TypeScript syntax API, SMT integer arithmetic and JavaScript bigint and Boolean semantics.
+
+## Model entries
+
+The backend-routing and engine proofs reuse this package's model helpers
+through package exports. Turbo and impact selection can follow the declared
+workspace dependency.
+`./model/certify`, `./model/check-parser`, `./model/check-simulation`,
+`./model/compiler`, `./model/compose`, `./model/expansion`, `./model/frontier`,
+`./model/quote` and `./model/syntax` resolve to the `.mts` sources, which Node
+runs with type stripping.
+
+The parser proof checks the CUE runtime and verifies the compiled clock
+comparisons in `@hobo/core/order` against `dist/order.js`.

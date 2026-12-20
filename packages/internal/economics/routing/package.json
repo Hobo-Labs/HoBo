@@ -11,7 +11,16 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./model/certify": "./model/certify.mts",
+    "./model/check-parser": "./model/check-parser.mts",
+    "./model/check-simulation": "./model/check-simulation.mts",
+    "./model/compiler": "./model/compiler.mts",
+    "./model/compose": "./model/compose.mts",
+    "./model/expansion": "./model/expansion.mts",
+    "./model/frontier": "./model/frontier.mts",
+    "./model/quote": "./model/quote.mts",
+    "./model/syntax": "./model/syntax.mts"
   },
   "scripts": {
     "codegen": "pnpm --dir ../../../.. exec node --import ./scripts/lib/ts-loader.mts tools/schema-tools/src/cli.ts --packages-root packages --filter packages/internal/economics/routing",
