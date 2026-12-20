@@ -886,7 +886,15 @@ Import the onboarding model from `@hobo/iac-alchemy/domain/identity`. `AuthWorks
 `BetterAuthIssuerPort.revokeSessionHandle`. Only `{ revoked: true }` ends it
 (`requireAccessEnded` from `@hobo/core/revocation`); an `IssuerSessionInvalid`
 refusal or `{ revoked: false }` fails the run, which retries with exponential
-backoff from one second and then falls to the platform's redelivery.
+backoff from one second, at most five attempts, and then falls to the platform's
+redelivery. `RevokeAuthSession` itself succeeds once `AuthSessionRevoked`
+commits; the issuer outcome is not part of its result.
+
+The SQLite host (`createSqliteDomainPlatform`) delivers a committed event to its
+views and policies before the command returns. A delivery that fails after its
+event committed leaves the command's result as committed, logs a warning naming
+the target with the failure's cause, and keeps its `domain_outbox` row, which the
+next boot drain delivers again (`test/sqlite-domain-platform.test.ts`).
 
 Import `createAuthOnboardingSqliteLayer` from `@hobo/iac-alchemy/host/identity/sqlite` for durable local state. The `/host/identity` entry point also supplies the in-memory host and the signed session middleware; the Rivet host is `@hobo/iac-alchemy-rivet/host/identity`. Existing onboarding stores use the same event and saga identifiers.
 
