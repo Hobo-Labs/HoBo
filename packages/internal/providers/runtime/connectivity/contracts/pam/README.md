@@ -39,12 +39,18 @@ for the provider-issued id the authorization returned. The gateway's
 the outcome is `unknown`; `stop` ends every confirmed session, keeps the rest
 and throws the same error. `test/pam-revocation.model.test.ts` runs
 `fc.commands` over grant, revoke, a hidden session and a failed cancel. Each
-grant gets its own replay of `boundary-controller-api.pact.json` whose
+grant gets its own replay of `boundary-controller-api.pact.json` and a distinct
+synthetic session ID. Requests route by that ID and substitute the pact's
+recorded example only while replaying; response IDs are translated back. The
 lifecycle serves the terminated read once the cancel succeeds; a hidden
 session is answered by the recorded 404, and a failed cancel by the recorded
 cancel rewritten to a 500. It checks that no session leaves the gateway while
 its replay still serves an active session; its negative control is a caller
-that forgets a session after swallowing its revoke.
+that forgets a session after swallowing its revoke. Further negative controls
+misroute a revoke to another granted session or an unknown provider ID;
+unexpected routes fail the model even when the gateway retains the session.
+The active and terminated states are controlled by the replay, not observed
+from a real Boundary controller; the model does not verify provider behavior.
 
 Each test replays these pacts through `pactBackedTransport` and fails if a
 request matched no interaction or broke its recorded path, headers or body.

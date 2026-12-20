@@ -47,9 +47,13 @@ const HIDDEN: PactLifecycle = {
 };
 
 const opened: PactWorld[] = [];
+const unexpectedRoutes: string[] = [];
 
 afterEach(() => {
-	for (const world of opened.splice(0)) {
+	const routes = unexpectedRoutes.splice(0);
+	const worlds = opened.splice(0);
+	expect(routes).toEqual([]);
+	for (const world of worlds) {
 		expect(world.countUnmatched()).toBe(0);
 		expect(world.fidelityViolations()).toEqual([]);
 	}
@@ -61,51 +65,83 @@ function world(lifecycle?: PactLifecycle): PactWorld {
 	return replay;
 }
 
-type RemoteSession = { readonly live: PactWorld; hidden?: PactWorld };
+type RemoteSession = {
+	readonly id: string;
+	readonly live: PactWorld;
+	hidden?: PactWorld;
+};
 
 function createBoundaryReplay() {
 	const sessions = new Map<string, RemoteSession>();
-	let granting: PactWorld | undefined;
-	let focused: RemoteSession | undefined;
+	const remotes = new Map<string, RemoteSession>();
+	let granting: RemoteSession | undefined;
+	let nextId = 0;
 	let failNextCancel = false;
-	const answeredBy = (pathname: string): PactWorld => {
-		if (pathname.endsWith(":authorize-session") && granting) return granting;
-		if (focused) return focused.hidden ?? focused.live;
-		throw new Error(`no Boundary session is in focus for ${pathname}`);
+	const responseFor = async (
+		response: Response,
+		id: string,
+	): Promise<Response> => {
+		const body = (await response.text())
+			.replaceAll("s_1234567890", id)
+			.replaceAll("s_1234567891", id);
+		return new Response(body, {
+			status: response.status,
+			headers: response.headers,
+		});
 	};
 	const fetchImpl: typeof fetch = async (input, init) => {
-		const { pathname } = new URL(String(input));
-		if (failNextCancel && pathname.endsWith(":cancel")) {
+		let url: URL;
+		try {
+			url = new URL(String(input));
+		} catch (error) {
+			unexpectedRoutes.push(`invalid URL: ${String(input)}`);
+			throw error;
+		}
+		if (url.pathname.endsWith(":authorize-session") && granting) {
+			return responseFor(
+				await granting.live.fetchImpl(input, init),
+				granting.id,
+			);
+		}
+		const match = /^\/v1\/sessions\/(s_\d{10})(:cancel)?$/u.exec(url.pathname);
+		const id = match?.[1];
+		const session = id ? remotes.get(id) : undefined;
+		if (!id || !session) {
+			unexpectedRoutes.push(`${init?.method ?? "GET"} ${url.pathname}`);
+			throw new Error(`unknown Boundary session: ${url.pathname}`);
+		}
+		url.pathname = `/v1/sessions/s_1234567890${match?.[2] ?? ""}`;
+		if (failNextCancel && match?.[2]) {
 			failNextCancel = false;
-			const recorded = await world().fetchImpl(input, init);
+			const recorded = await world().fetchImpl(url, init);
 			return new Response(await recorded.text(), {
 				status: 500,
 				headers: recorded.headers,
 			});
 		}
-		return answeredBy(pathname).fetchImpl(input, init);
+		return responseFor(
+			await (session.hidden ?? session.live).fetchImpl(url, init),
+			id,
+		);
 	};
 	return {
 		fetchImpl,
 		async granting<T>(grant: () => Promise<T>) {
-			granting = world(LIVE);
-			const live = granting;
+			nextId += 1;
+			granting = {
+				id: `s_${String(nextId).padStart(10, "0")}`,
+				live: world(LIVE),
+			};
+			const remote = granting;
 			try {
-				return { result: await grant(), live };
+				return { result: await grant(), remote };
 			} finally {
 				granting = undefined;
 			}
 		},
-		bind(sessionId: string, live: PactWorld) {
-			sessions.set(sessionId, { live });
-		},
-		async focus<T>(sessionId: string, act: () => Promise<T>) {
-			focused = sessions.get(sessionId);
-			try {
-				return await act();
-			} finally {
-				focused = undefined;
-			}
+		bind(sessionId: string, remote: RemoteSession) {
+			sessions.set(sessionId, remote);
+			remotes.set(remote.id, remote);
 		},
 		isLive: (sessionId: string) =>
 			sessions.get(sessionId)?.live.state() === "active",
@@ -137,6 +173,7 @@ type Model = {
 };
 
 function assertNoSilentAccess(model: Model, real: Real) {
+	expect(unexpectedRoutes).toEqual([]);
 	const listed = new Set(real.listed());
 	for (const sessionId of model.issued) {
 		if (!listed.has(sessionId))
@@ -156,7 +193,7 @@ class Grant implements fc.AsyncCommand<Model, Real> {
 			evidence: { kind: "lower-env-authn", ref: "x" },
 			issuer: ISSUER,
 		});
-		const { result: session, live } = await real.provider.granting(() =>
+		const { result: session, remote } = await real.provider.granting(() =>
 			real.gateway.brokerSession({
 				subject: "user:alice",
 				target: TARGET,
@@ -164,7 +201,7 @@ class Grant implements fc.AsyncCommand<Model, Real> {
 				elevatedToken: elevated.token,
 			}),
 		);
-		real.provider.bind(session.sessionId, live);
+		real.provider.bind(session.sessionId, remote);
 		model.granted.push(session.sessionId);
 		model.issued.push(session.sessionId);
 		assertNoSilentAccess(model, real);
@@ -181,14 +218,12 @@ class Revoke implements fc.AsyncCommand<Model, Real> {
 	}
 	async run(model: Model, real: Real) {
 		const sessionId = model.granted[this.pick % model.granted.length] ?? "";
-		await real.provider
-			.focus(sessionId, () => real.end(sessionId))
-			.then(
-				() => undefined,
-				(error: RevocationUnconfirmedError) => {
-					expect(error).toBeInstanceOf(RevocationUnconfirmedError);
-				},
-			);
+		await real.end(sessionId).then(
+			() => undefined,
+			(error: RevocationUnconfirmedError) => {
+				expect(error).toBeInstanceOf(RevocationUnconfirmedError);
+			},
+		);
 		if (!real.listed().includes(sessionId))
 			model.granted.splice(model.granted.indexOf(sessionId), 1);
 		assertNoSilentAccess(model, real);
@@ -234,7 +269,10 @@ const commands = fc.commands([
 
 type CallerOf = (gateway: PrivilegedAccessGatewayHandle) => Caller;
 
-async function startReal(callerOf: CallerOf): Promise<Real> {
+async function startReal(
+	callerOf: CallerOf,
+	rewrite: (url: string) => string = (url) => url,
+): Promise<Real> {
 	const provider = createBoundaryReplay();
 	const gateway = createBoundaryPamGateway({
 		isolationClass: "staging",
@@ -242,7 +280,8 @@ async function startReal(callerOf: CallerOf): Promise<Real> {
 		transport: {
 			endpoint: "https://boundary.example.test",
 			authToken: "at_1234567890_pam",
-			fetchImpl: provider.fetchImpl,
+			fetchImpl: (input, init) =>
+				provider.fetchImpl(rewrite(String(input)), init),
 		},
 	});
 	await gateway.start({
@@ -268,6 +307,62 @@ function property(callerOf: CallerOf) {
 }
 
 describe("PAM grant, revoke and check", () => {
+	it("revokes only the selected one of two provider sessions", async () => {
+		const real = await startReal((gateway) => ({
+			end: (id) => gateway.endSession(id),
+			listed: () => listedBy(gateway),
+		}));
+		const model: Model = { granted: [], issued: [] };
+		await new Grant().run(model, real);
+		await new Grant().run(model, real);
+		const [first, second] = model.issued;
+		if (!first || !second) throw new Error("two grants are required");
+		await new Revoke(0).run(model, real);
+		expect(real.provider.isLive(first)).toBe(false);
+		expect(real.provider.isLive(second)).toBe(true);
+		expect(real.listed()).not.toContain(first);
+		expect(real.listed()).toContain(second);
+	});
+
+	it("detects a revoke sent to another granted provider session", async () => {
+		const real = await startReal(
+			(gateway) => ({
+				end: (id) => gateway.endSession(id),
+				listed: () => listedBy(gateway),
+			}),
+			(url) => url.replace("s_0000000001", "s_0000000002"),
+		);
+		const model: Model = { granted: [], issued: [] };
+		await new Grant().run(model, real);
+		await new Grant().run(model, real);
+		const [first, second] = model.issued;
+		if (!first || !second) throw new Error("two grants are required");
+		await expect(new Revoke(0).run(model, real)).rejects.toThrow();
+		expect(real.provider.isLive(first)).toBe(true);
+		expect(real.provider.isLive(second)).toBe(false);
+		expect(real.listed()).not.toContain(first);
+	});
+
+	it("detects a revoke sent to an unknown provider session", async () => {
+		const real = await startReal(
+			(gateway) => ({
+				end: (id) => gateway.endSession(id),
+				listed: () => listedBy(gateway),
+			}),
+			(url) => url.replace("s_0000000001", "s_9999999999"),
+		);
+		const model: Model = { granted: [], issued: [] };
+		await new Grant().run(model, real);
+		const first = model.issued[0];
+		if (!first) throw new Error("a grant is required");
+		await expect(new Revoke(0).run(model, real)).rejects.toThrow();
+		expect(unexpectedRoutes.splice(0)).toEqual([
+			"GET /v1/sessions/s_9999999999",
+		]);
+		expect(real.provider.isLive(first)).toBe(true);
+		expect(real.listed()).toContain(first);
+	});
+
 	it("never drops a session whose remote access is still live", async () => {
 		await fc.assert(
 			property((gateway) => ({
