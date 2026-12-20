@@ -1126,6 +1126,9 @@ Its entries link to this checkout, so the launcher would run `pnpm install` here
 whenever `node_modules/.pnpm/lock.yaml` differs from `pnpm-lock.yaml`. The test
 checks that the two match before it starts the launcher, and fails instead of
 installing into a checkout other test runs are using.
+When the server exits before it answers, the failure quotes the last 4000
+characters of its stderr, so a CI run names the reason, such as that refusal when
+the runner's temporary directory sits inside a checkout.
 
 The relaunch gets only the Node options that read no environment or code from disk
 (`src/relaunch-node-options.ts`): `node --env-file=.env hobo up` does not re-read
@@ -1946,3 +1949,6 @@ reads. Expiry, a change of vault or process loss also requires a fresh
 qualification. Keep the reader available throughout production service.
 Transient pairing pages and delegated CD processes cannot host it. See
 [reader requirements](../relay/CONFIG-SERVICE.md#bitwarden-through-an-owner-operated-reader).
+
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
