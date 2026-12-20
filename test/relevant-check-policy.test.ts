@@ -1446,6 +1446,64 @@ test("workspace imports, manifests and the boundary checker select lint:boundari
 	}
 });
 
+const isTestWorkspaceDeps = (check: Check) =>
+	check.command === "pnpm" &&
+	check.args[0] === "run" &&
+	check.args[1] === "lint:test-deps";
+
+test("the files of #6281 select lint:test-deps, which owner-service.test.ts failed", () => {
+	const files = [
+		"apps/cli/deploy/owner-host/README.md",
+		"apps/cli/src/ci-relay-deploy.ts",
+		"apps/cli/src/ci-relay-preflight.ts",
+		"apps/cli/src/mcp-serve.ts",
+		"apps/cli/src/owner-device-delivery.ts",
+		"apps/cli/src/owner-device-operations.ts",
+		"apps/cli/src/owner-host.ts",
+		"apps/cli/src/owner-service.ts",
+		"apps/cli/src/owner-store-session.ts",
+		"apps/cli/test/ci-relay-prebuilt.test.ts",
+		"apps/cli/test/owner-host-resume.test.ts",
+		"apps/cli/test/owner-service.test.ts",
+		"apps/cli/test/owner-store-session.test.ts",
+	];
+	assert.ok(plan(files).checks.some(isTestWorkspaceDeps));
+	assert.ok(plan(files, { staged: true }).checks.some(isTestWorkspaceDeps));
+});
+
+test("test sources, manifests, the reach registry and the checker select lint:test-deps", () => {
+	for (const file of [
+		"apps/cli/test/owner-service.test.ts",
+		"apps/cli/test/support/relay-project.ts",
+		"packages/internal/runtime/core/test/websocket-wit-component.test.ts",
+		"tools/provider-conformance/test/chaos-conformance.test.ts",
+		"examples/hello-bindle/test/hello.test.ts",
+		"packages/internal/core/kernel/vitest.config.ts",
+		"apps/cli/package.json",
+		"apps/cli/src/owner-device-operations.ts",
+		"scripts/checks/test-deps-runtime-reaches.json",
+		"scripts/checks/test-workspace-deps.mts",
+		"scripts/checks/test-workspace-deps-cached.mts",
+		"scripts/lib/test-runtime-reaches.mts",
+		"scripts/lib/test-import-specifiers.mts",
+	]) {
+		assert.ok(
+			plan([file]).checks.some(isTestWorkspaceDeps),
+			`lint:test-deps for ${file}`,
+		);
+	}
+	for (const file of [
+		"docs/index.md",
+		"apps/cli/README.md",
+		"test/cli-docs.test.ts",
+	]) {
+		assert.ok(
+			!plan([file]).checks.some(isTestWorkspaceDeps),
+			`no lint:test-deps for ${file}`,
+		);
+	}
+});
+
 test("UI discovery manifest changes select the visual-token gate", () => {
 	for (const file of [
 		"packages/internal/ui/connect/package.json",
