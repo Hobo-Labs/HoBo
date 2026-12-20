@@ -13,7 +13,15 @@ import {
 	relayRouteRequest as routeRequest,
 } from "@hobo/ci-core/runner-order";
 
+import { githubMachineTypes } from "./machine-catalog.js";
+
+export { githubMachineTypes };
+
+import { JOG_LABEL, runnerAccessPolicies } from "./access-policies.js";
+
+export { JOG_LABEL, runnerAccessPolicies };
 export const HOSTED_RUNNER_PROVIDERS = [
+	"jog",
 	"blacksmith",
 	"depot",
 	"namespace",
@@ -46,13 +54,34 @@ export function isHostedRunnerProvider(
 
 const OBSERVED_AT = "2026-11-16";
 
+export function jogLabel(vcpus: number) {
+	return vcpus === 2 ? "jog" : `jog-${vcpus}vcpu`;
+}
+
 export const RUNNER_PROVIDER_CATALOG: ReadonlyMap<
 	HostedRunnerProvider,
 	RunnerProviderEntry
 > = new Map<HostedRunnerProvider, RunnerProviderEntry>([
 	[
+		"jog",
+		{
+			accessPolicy: runnerAccessPolicies.jog,
+			displayName: "Jog (UseJog)",
+			labelPrefixes: ["jog-"],
+			acceptsLabel: (label) => JOG_LABEL.test(label),
+			sizes: [2, 4, 8, 16, 32].map((vcpus) => ({
+				vcpus,
+				label: jogLabel(vcpus),
+			})),
+			publicRepositories: "opt-in",
+			source: "https://usejog.com/docs/runners/",
+			observedAt: "2026-12-14",
+		},
+	],
+	[
 		"blacksmith",
 		{
+			accessPolicy: runnerAccessPolicies.blacksmith,
 			displayName: "Blacksmith",
 			labelPrefixes: ["blacksmith-"],
 			sizes: [2, 4, 8, 16, 32].map((vcpus) => ({
@@ -67,6 +96,7 @@ export const RUNNER_PROVIDER_CATALOG: ReadonlyMap<
 	[
 		"depot",
 		{
+			accessPolicy: runnerAccessPolicies.depot,
 			displayName: "Depot",
 			labelPrefixes: ["depot-"],
 			sizes: [2, 4, 8, 16, 32, 64].map((vcpus) => ({
@@ -82,6 +112,7 @@ export const RUNNER_PROVIDER_CATALOG: ReadonlyMap<
 	[
 		"namespace",
 		{
+			accessPolicy: runnerAccessPolicies.namespace,
 			displayName: "Namespace",
 			labelPrefixes: ["nscloud-", "namespace-profile-"],
 			sizes: [2, 4, 8, 16, 32].map((vcpus) => ({
@@ -97,20 +128,22 @@ export const RUNNER_PROVIDER_CATALOG: ReadonlyMap<
 	[
 		"warpbuild",
 		{
+			accessPolicy: runnerAccessPolicies.warpbuild,
 			displayName: "WarpBuild",
 			labelPrefixes: ["warp-"],
 			sizes: [2, 4, 8, 16, 32].map((vcpus) => ({
 				vcpus,
 				label: `warp-ubuntu-2404-x64-${vcpus}x`,
 			})),
-			publicRepositories: "unstated",
-			source: "https://www.warpbuild.com/docs/ci/cloud-runners",
-			observedAt: OBSERVED_AT,
+			publicRepositories: "opt-in",
+			source: "https://www.warpbuild.com/docs/ci/public-repos",
+			observedAt: "2026-12-14",
 		},
 	],
 	[
 		"ubicloud",
 		{
+			accessPolicy: runnerAccessPolicies.ubicloud,
 			displayName: "Ubicloud",
 			labelPrefixes: ["ubicloud-"],
 			sizes: [2, 4, 8, 16, 30].map((vcpus) => ({
@@ -125,6 +158,7 @@ export const RUNNER_PROVIDER_CATALOG: ReadonlyMap<
 	[
 		"boat",
 		{
+			accessPolicy: runnerAccessPolicies.boat,
 			displayName: "Boat",
 			labelPrefixes: ["boat-"],
 
@@ -137,6 +171,7 @@ export const RUNNER_PROVIDER_CATALOG: ReadonlyMap<
 	[
 		"runs-on",
 		{
+			accessPolicy: runnerAccessPolicies["runs-on"],
 			displayName: "RunsOn",
 			labelPrefixes: ["runs-on=", "runs-on/"],
 			sizes: [2, 4, 8, 16, 32, 48, 64].map((vcpus) => ({
@@ -189,6 +224,7 @@ export function machineLabels(
 export const githubRunnerCatalog: RunnerStepCatalog = {
 	machineLabels: [ANY_MACHINE_LABEL],
 	hosted: RUNNER_PROVIDER_CATALOG,
+	machineTypes: githubMachineTypes,
 	minutes: {
 		key: "github",
 		acceptsLabel: isGithubHostedLabel,

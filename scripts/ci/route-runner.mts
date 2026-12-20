@@ -5,6 +5,9 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { authorizeObservedPools } from "../../packages/internal/ci/core/src/pool-authorization.ts";
+import { evaluateRunnerAccess } from "../../packages/internal/ci/core/src/runner-access.ts";
+import type { RunnerAccessObservation } from "../../packages/internal/ci/core/src/runner-access-schema.ts";
+import { runnerAccessPolicies } from "../../packages/internal/providers/ci/runner-catalog/src/access-policies.ts";
 import {
 	choosePool,
 	classifyPoolHealth,
@@ -1114,7 +1117,7 @@ export type SpendBasis = "prepaid-wallet" | "prepaid-host" | "metered";
 
 export type ExternalProviderSpend = Readonly<{
 	basis: SpendBasis;
-	publicRepositories: boolean;
+	publicRepositories: boolean | "scoped";
 	tier: RouteTier;
 }>;
 
@@ -1126,7 +1129,11 @@ export const EXTERNAL_PROVIDER_SPEND = {
 		tier: "agent37",
 	},
 	arc: { basis: "prepaid-host", publicRepositories: true, tier: "external" },
-	jog: { basis: "prepaid-wallet", publicRepositories: false, tier: "external" },
+	jog: {
+		basis: "prepaid-wallet",
+		publicRepositories: "scoped",
+		tier: "external",
+	},
 	boat: { basis: "prepaid-wallet", publicRepositories: true, tier: "boat" },
 	blacksmith: { basis: "metered", publicRepositories: true, tier: "external" },
 	depot: { basis: "metered", publicRepositories: true, tier: "external" },
@@ -1146,7 +1153,7 @@ export type ExternalCandidate = Readonly<{
 	label: string;
 	tier: RouteTier;
 	basis: SpendBasis;
-	publicRepositories: boolean;
+	publicRepositories: boolean | "scoped";
 	concurrency?: number | undefined;
 	includedMinutesPerMonth?: number | undefined;
 	sharedLabels?: readonly string[] | undefined;
@@ -1271,6 +1278,14 @@ function candidatesFrom(
 	return candidates;
 }
 
+export type RepositoryAccessInput = Readonly<{
+	repository: string;
+	event: string;
+	runId: string;
+	attempt: number;
+	fork: boolean;
+	observations: readonly RunnerAccessObservation[];
+}>;
 export type PrepaidObservation = Readonly<{
 	minutesRemaining: number;
 	observedAtMs: number;
@@ -1288,6 +1303,7 @@ export type PrepaidRefusal =
 	| "observer-failed"
 	| "exhausted"
 	| "stale"
+	| "provider-access"
 	| "public-repository";
 
 export type PrepaidVerdict =
@@ -1302,10 +1318,40 @@ export async function prepaidVerdict(
 	candidate: ExternalCandidate,
 	input: Readonly<{
 		observe?: PrepaidObserver | undefined;
+		access?: RepositoryAccessInput | undefined;
 		now: () => number;
 		publicRepository: boolean;
 	}>,
 ): Promise<PrepaidVerdict> {
+	const access = input.access;
+	if (candidate.publicRepositories === "scoped" && !access)
+		return {
+			eligible: false,
+			why: input.publicRepository ? "public-repository" : "provider-access",
+		};
+	if (access) {
+		const policy = Object.entries(runnerAccessPolicies).find(
+			([key]) => key === candidate.provider,
+		)?.[1];
+		if (
+			policy &&
+			!evaluateRunnerAccess(
+				policy,
+				{
+					repository: access.repository,
+					provider: candidate.provider,
+					label: candidate.label,
+					visibility: input.publicRepository ? "public" : "private",
+					event: access.event,
+					fork: access.fork,
+					runId: access.runId,
+					attempt: access.attempt,
+				},
+				{ observations: access.observations, nowMs: input.now() },
+			).allowed
+		)
+			return { eligible: false, why: "provider-access" };
+	}
 	if (input.publicRepository && !candidate.publicRepositories)
 		return { eligible: false, why: "public-repository" };
 	if (candidate.basis === "prepaid-host")
@@ -1579,6 +1625,7 @@ function registeredIdleSlots(
 }
 
 export type SelfHostedPoolsInput = Readonly<{
+	access?: RepositoryAccessInput | undefined;
 	read: QueueReader;
 	repository: string;
 	ownRunId: number;
@@ -1907,6 +1954,7 @@ export async function observeSelfHostedPools(
 			continue;
 		}
 		const prepaidInput = {
+			access: input.access,
 			observe: input.observePrepaid,
 			now: input.now,
 			publicRepository: input.publicRepository,
@@ -2017,6 +2065,7 @@ export async function observeSelfHostedPools(
 }
 
 export async function divertSaturatedPrBatch(input: {
+	access?: RepositoryAccessInput | undefined;
 	read: QueueReader;
 	repository: string;
 	ownRunId: number;
@@ -2191,6 +2240,7 @@ export async function divertSaturatedPrBatch(input: {
 				candidates: input.candidates ?? [],
 				limits: input.limits,
 				publicRepository: input.publicRepository ?? true,
+				access: input.access,
 				observePrepaid: input.observePrepaid,
 				runId: input.runId,
 				admitOnDemand: true,
@@ -2766,6 +2816,7 @@ export async function main(
 		/** A trusted host may install the real durable full-run claim verifier. */
 		verifyPrBatchCapacity?: PrBatchCapacityVerifier | undefined;
 		observeAgent37Pool?: Agent37PoolObserver;
+		repositoryAccess?: readonly RunnerAccessObservation[];
 		observePrepaid?: PrepaidObserver | undefined;
 	}> = {},
 ): Promise<RouteDecision> {
@@ -2802,6 +2853,16 @@ export async function main(
 		throw new Error(
 			"merge-group fork or unknown pull-request provenance cannot use trusted routing",
 		);
+	const access = io.repositoryAccess
+		? {
+				repository: env.GITHUB_REPOSITORY ?? "",
+				event,
+				runId: env.GITHUB_RUN_ID ?? "",
+				attempt: Number(env.GITHUB_RUN_ATTEMPT),
+				fork: routeClass(event, eventPayload) === "fork",
+				observations: io.repositoryAccess,
+			}
+		: undefined;
 	if (mode === "local" && routeClass(event, eventPayload) === "fork")
 		throw new Error("a local runner pin cannot admit a fork pull request");
 	const publish = (decision: RouteDecision, environment: NodeJS.ProcessEnv) =>
@@ -2996,6 +3057,7 @@ export async function main(
 						ownRunId,
 					}).catch(() => undefined);
 					const diversion = await divertSaturatedPrBatch({
+						access,
 						read: probeRead,
 						repository,
 						ownRunId,
@@ -3217,6 +3279,7 @@ export async function main(
 		let ladder: RouteDecision | undefined;
 		try {
 			ladder = await selfHostedLadder({
+				access,
 				read: requireRead(),
 				repository,
 				ownRunId,

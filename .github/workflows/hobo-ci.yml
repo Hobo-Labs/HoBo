@@ -499,6 +499,8 @@ jobs:
           sparse-checkout: |
             .hobo/ci.json
             packages/internal/ci/core/src/pool-authorization.ts
+            packages/internal/ci/core/src/runner-access.ts
+            packages/internal/providers/ci/runner-catalog/src/access-policies.ts
             scripts/ci/pool-routing.mts
             scripts/ci/route-runner.mts
             scripts/ci/runner-routing.mts

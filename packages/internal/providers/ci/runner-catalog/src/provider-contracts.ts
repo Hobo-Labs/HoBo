@@ -3,10 +3,18 @@ import type {
 	CiProviderContract,
 	Offer,
 } from "@hobo/ci-core";
+import {
+	isGithubHostedLabel,
+	isProviderLabel,
+	JOG_LABEL,
+	runnerProviderOfLabel,
+} from "./runner-order.js";
 import { shouldAbortIsolatedLease } from "./runner-tiers.js";
 
 const labelPattern = /^[A-Za-z0-9_.-]{1,100}$/;
 const providers = new Set([
+	"jog",
+	"custom",
 	"github",
 	"blacksmith",
 	"depot",
@@ -111,7 +119,94 @@ function providerKindFieldsAllowed(provider: CiPolicyProvider): boolean {
 		: provider.location === "";
 }
 
+const GENERIC = new Set([
+	"self-hosted",
+	"linux",
+	"windows",
+	"macos",
+	"x64",
+	"arm64",
+	"arm",
+	"auto",
+	"relayrunner",
+]);
+export const customLabel = (label: string) =>
+	/^[a-z0-9][a-z0-9_.-]{0,79}$/u.test(label) &&
+	!GENERIC.has(label) &&
+	!label.startsWith("hobo") &&
+	!label.startsWith("jog-") &&
+	!runnerProviderOfLabel(label);
+
+function validBridgeTarget(provider: string, label: string) {
+	switch (provider) {
+		case "jog":
+			return JOG_LABEL.test(label);
+		case "custom":
+			return customLabel(label);
+		case "github":
+			return isGithubHostedLabel(label);
+		case "blacksmith":
+		case "depot":
+		case "warpbuild":
+			return isProviderLabel(provider, label);
+		default:
+			return false;
+	}
+}
+
+export function bridgeRequest(labels: readonly string[]) {
+	if (labels.length !== 1) return undefined;
+	const label = labels[0]?.toLowerCase() ?? "";
+	const match =
+		/^hobo@(jog|usejog|blacksmith|depot|warpbuild|github|custom)(?:\/([a-z0-9][a-z0-9_.-]{0,79}))?$/u.exec(
+			label,
+		);
+	if (!match?.[1] || label.length > 100) return undefined;
+	const provider = match[1] === "usejog" ? "jog" : match[1];
+	const target = match[2];
+	if (target ? !validBridgeTarget(provider, target) : provider === "custom")
+		return undefined;
+	return { label, provider, target };
+}
+
+function matchesBridge(
+	offer: Offer,
+	labels: readonly string[] = [],
+	machineRequested = false,
+) {
+	if (offer.backend !== "gh-actions") return false;
+	if (!labels.some((label) => label.toLowerCase().startsWith("hobo@")))
+		return (
+			(offer.provider !== "custom" ||
+				(machineRequested &&
+					labels.length === 1 &&
+					labels[0]?.toLowerCase() === "hobo" &&
+					customLabel(offer.runsOn))) &&
+			!(offer.provider === "jog" && offer.runsOn.startsWith("jog-max"))
+		);
+	const request = bridgeRequest(labels);
+	return (
+		request?.provider === offer.provider &&
+		validBridgeTarget(offer.provider, offer.runsOn) &&
+		(request.target !== undefined
+			? request.target === offer.runsOn
+			: !offer.runsOn.startsWith("jog-max"))
+	);
+}
+
+function validOfferTarget(kind: string, runsOn: string) {
+	return (
+		(kind !== "jog" && kind !== "custom") || validBridgeTarget(kind, runsOn)
+	);
+}
+
 function validateOffer(offer: Offer): void {
+	if (
+		!validOfferTarget(offer.provider, offer.runsOn) ||
+		((offer.provider === "jog" || offer.provider === "custom") &&
+			offer.backend !== "gh-actions")
+	)
+		throw new Error("invalid GitHub Actions provider host label");
 	if (
 		![
 			"gh-actions",
@@ -191,13 +286,14 @@ function runnerContract(kind: string): CiProviderContract {
 	return {
 		retireIsolated: kind === "hobo-box-worker",
 		settlement: kind === "vercel" ? "native" : "minutes",
-		workflowBridge: (offer) => offer.backend === "gh-actions",
+		workflowBridge: matchesBridge,
 		isolated: isIsolatedCiOffer,
 		abortIsolated: (offer) => shouldAbortIsolatedLease(kind, offer),
 		validateOffer,
 		acceptsPolicy(provider) {
 			return (
 				provider.settings === undefined &&
+				validOfferTarget(kind, provider.runsOn) &&
 				!(
 					provider.kind === "github" &&
 					provider.runsOn.trim().toLowerCase() === "ubuntu-latest"

@@ -43,6 +43,8 @@ jobs:
             scripts/ci/route-runner.mts
             scripts/ci/pool-routing.mts
             packages/internal/ci/core/src/pool-authorization.ts
+            packages/internal/ci/core/src/runner-access.ts
+            packages/internal/providers/ci/runner-catalog/src/access-policies.ts
             scripts/ci/routing-slip-probe.mts
             scripts/ci/runner-routing.mts
             scripts/ci/pool-routing.mts

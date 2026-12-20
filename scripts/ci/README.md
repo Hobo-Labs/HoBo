@@ -238,10 +238,16 @@ Tests: `scripts/test/jactionlint.test.ts`.
 
 ## Routing
 
-`route-runner.mts` is the route job of the six routed workflows. It runs on a
-GitHub-hosted runner with nothing installed and imports no package source, only
-`runner-routing.mts` and the committed `runnerRouting` in `.hobo/ci.json`. It
-reads the routing slip at `refs/hobo/routing-slip` with `contents: read`
+`route-runner.mts` runs without a dependency install. Its sparse checkout
+includes the CI core pool authorization and runner access checks, the runner
+catalog's provider policies, the routing scripts and `.hobo/ci.json`.
+A trusted host supplies repository observations through `repositoryAccess`.
+Jog needs fresh evidence for the repository, label and event, including
+public access through the runner group when the repository is public.
+Without that evidence the router skips Jog even when prepaid minutes remain.
+Use `hobo can-deploy runner <facts.json>` to see which checks need attention.
+
+The router reads the routing slip at `refs/hobo/routing-slip` with `contents: read`
 (ADR-0181) and picks among every registered fleet pool as equals by measured
 free slots and health (`pickEqualCapacityPool`). A `route: boat` request or pin
 is treated as `auto`. When no healthy fleet pool has capacity it uses
