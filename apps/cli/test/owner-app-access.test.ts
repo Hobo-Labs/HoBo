@@ -87,7 +87,11 @@ it.each([
 	["access_denied", "denied"],
 	["expired_token", "expired"],
 	["device_flow_disabled", "unsupported"],
-	["incorrect_device_code", "transient"],
+	["incorrect_device_code", "expired"],
+	["incorrect_client_credentials", "configuration"],
+	["redirect_uri_mismatch", "configuration"],
+	["unsupported_grant_type", "configuration"],
+	["invalid_grant_type", "configuration"],
 ])("reports %s without using a rejected grant", async (error, status) => {
 	const { run, requests } = ceremony([
 		Response.json(device),
@@ -95,6 +99,9 @@ it.each([
 	]);
 	expect(await run()).toBe(status);
 	expect(requests).toHaveLength(2);
+	const init = ceremony([Response.json({ error }, { status: 400 })]);
+	expect(await init.run()).toBe(status);
+	expect(init.shown).toEqual([]);
 });
 it("distinguishes an absent installation from missing repository authorization", async () => {
 	const probe = (...responses: Response[]) =>
@@ -126,6 +133,14 @@ it("distinguishes an absent installation from missing repository authorization",
 			new Response(null, { status: 403, headers: { "retry-after": "60" } }),
 		),
 	).toBe("transient");
+	expect(
+		await probe(
+			new Response(null, {
+				status: 403,
+				headers: { "x-github-sso": "required" },
+			}),
+		),
+	).toBe("authorize");
 	expect(await probe(new Response(null, { status: 503 }))).toBe("transient");
 	expect(await probe(Response.json({ ...installed, installations: [] }))).toBe(
 		"transient",

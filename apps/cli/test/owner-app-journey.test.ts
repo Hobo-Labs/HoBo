@@ -236,6 +236,19 @@ it.each(["init", "poll"])(
 		expect(j.log.filter((x) => x === "write")).toHaveLength(1);
 	},
 );
+it("rechecks the App identity after a configuration correction before starting a new grant", async () => {
+	const j = journey(0);
+	const lookup = vi.fn(ownerChecks.lookup);
+	j.checks.lookup = lookup;
+	j.checks.access = vi
+		.fn()
+		.mockResolvedValueOnce("configuration")
+		.mockResolvedValue("authorized");
+	await j.run();
+	expect(lookup).toHaveBeenCalledTimes(2);
+	expect(j.checks.access).toHaveBeenCalledTimes(2);
+	expect(j.written).toHaveLength(5);
+});
 it("requests a device grant again only after the owner reports enabling it", async () => {
 	const j = journey(0);
 	j.checks.access = vi
@@ -250,7 +263,14 @@ it("requests a device grant again only after the owner reports enabling it", asy
 	expect(j.checks.access).toHaveBeenCalledTimes(2);
 	expect(j.written).toHaveLength(5);
 });
-it.each(["expired", "transient", "install", "authorize", "suspended"])(
+it.each([
+	"configuration",
+	"expired",
+	"transient",
+	"install",
+	"authorize",
+	"suspended",
+])(
 	"offers signed verification after %s without automatic renewal",
 	async (reason) => {
 		const j = journey(0);

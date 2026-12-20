@@ -14,9 +14,28 @@ export type OwnerAppAccess =
 	| "suspended"
 	| "denied"
 	| "expired"
+	| "configuration"
 	| "unsupported"
 	| "transient";
 
+function deviceFailure(error: string): OwnerAppAccess {
+	switch (error) {
+		case "device_flow_disabled":
+			return "unsupported";
+		case "access_denied":
+			return "denied";
+		case "expired_token":
+		case "incorrect_device_code":
+			return "expired";
+		case "incorrect_client_credentials":
+		case "redirect_uri_mismatch":
+		case "invalid_grant_type":
+		case "unsupported_grant_type":
+			return "configuration";
+		default:
+			return "transient";
+	}
+}
 const grant = z.object({
 	device_code: z.string().min(1).max(1024),
 	user_code: z.string().regex(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/u),
@@ -91,8 +110,9 @@ async function installationAccess(
 			!response.headers.has("retry-after")
 		)
 			return "authorize";
-		if (response.status !== 200 || response.headers.has("x-github-sso"))
-			return "transient";
+		if (response.headers.has("x-github-sso") && response.status === 200)
+			return "authorize";
+		if (response.status !== 200) return "transient";
 		const body = await json(response, 2_097_152);
 		if (path === "/user/installations") {
 			const result = installations.parse(body);
@@ -175,8 +195,9 @@ export async function checkOwnerAppAccess(
 		const started = now();
 		const init = await post("device/code", {});
 		const payload = await json(init);
-		if (refusal.safeParse(payload).data?.error === "device_flow_disabled")
-			return "unsupported";
+		const refused = refusal.safeParse(payload).data;
+		if (refused && [200, 400, 401, 403].includes(init.status))
+			return deviceFailure(refused.error);
 		if (init.status !== 200) return "transient";
 		const code = grant.parse(payload);
 		const deadline = started + code.expires_in * 1000;
@@ -195,25 +216,17 @@ export async function checkOwnerAppAccess(
 			const body = await json(response);
 			checkOwnerSignal(signal);
 			if (now() >= deadline) return "expired";
-			if (response.status !== 200 && response.status !== 400)
-				return "transient";
+			if (![200, 400, 401, 403].includes(response.status)) return "transient";
 			const error = refusal.safeParse(body).data;
 			if (error) {
-				switch (error.error) {
-					case "authorization_pending":
-						continue;
-					case "slow_down":
+				if (response.status === 200 || response.status === 400) {
+					if (error.error === "authorization_pending") continue;
+					if (error.error === "slow_down") {
 						interval = Math.max(interval + 5000, (error.interval ?? 0) * 1000);
 						continue;
-					case "access_denied":
-						return "denied";
-					case "expired_token":
-						return "expired";
-					case "device_flow_disabled":
-						return "unsupported";
-					default:
-						return "transient";
+					}
 				}
+				return deviceFailure(error.error);
 			}
 			if (response.status !== 200) return "transient";
 			const token = approval.parse(body);
