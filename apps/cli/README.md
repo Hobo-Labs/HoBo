@@ -1107,6 +1107,10 @@ nested under another one ("HoBo MCP cannot select a nested Git checkout."), so t
 test runs the same way from a top-level clone and from a worktree nested in
 another checkout; `test/doctor-agent-tooling.test.ts` at the repository root
 covers that refusal.
+Its entries link to this checkout, so the launcher would run `pnpm install` here
+whenever `node_modules/.pnpm/lock.yaml` differs from `pnpm-lock.yaml`. The test
+checks that the two match before it starts the launcher, and fails instead of
+installing into a checkout other test runs are using.
 
 The relaunch gets only the Node options that read no environment or code from disk
 (`src/relaunch-node-options.ts`): `node --env-file=.env hobo up` does not re-read
@@ -1134,7 +1138,9 @@ Related execution paths:
 
 ## Layering and runtime assembly
 
-`@hobo/cli` sits in the apps layer and composes the packages below it:
+`@hobo/cli` sits in the apps layer and composes the packages below it.
+`e2e/ci.test.ts` imports `@hobo/ci-gh-actions` by package name, never through
+`../` into its files:
 
 ```
 @hobo/cli (apps, L3)

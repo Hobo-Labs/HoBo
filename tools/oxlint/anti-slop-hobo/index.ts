@@ -7,6 +7,7 @@ import { noUnboundedModuleCacheRule } from "./rules/no-unbounded-module-cache.ts
 import { noUnguardedFreshnessRule } from "./rules/no-unguarded-freshness.ts";
 import { noUnstrippedHeaderForwardRule } from "./rules/no-unstripped-header-forward.ts";
 import { requireLoopbackGuardRule } from "./rules/require-loopback-guard.ts";
+import { requireProcessGroupGuardRule } from "./rules/require-process-group-guard.ts";
 
 const antiSlopHoboPlugin = eslintCompatPlugin({
 	meta: { name: "anti-slop-hobo" },
@@ -18,6 +19,7 @@ const antiSlopHoboPlugin = eslintCompatPlugin({
 		"no-unguarded-freshness": noUnguardedFreshnessRule,
 		"require-loopback-guard": requireLoopbackGuardRule,
 		"no-unstripped-header-forward": noUnstrippedHeaderForwardRule,
+		"require-process-group-guard": requireProcessGroupGuardRule,
 	},
 });
 

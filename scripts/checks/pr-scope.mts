@@ -114,6 +114,7 @@ export function checkPrScope(
 				"--write-tree",
 				"--name-only",
 				"--no-messages",
+				"--end-of-options",
 				first,
 				second,
 			],
@@ -206,6 +207,11 @@ export function checkPrScope(
 			.filter(Boolean);
 	}
 	type Layer = { tip: string; from: string; paths: Set<string> };
+	function landedOnBase(commit: string) {
+		if (base === undefined) return false;
+		const [mark] = git("cherry", base, commit, `${commit}^`).split(" ");
+		return mark === "-";
+	}
 	function foldedLayers(tip: string, floor: readonly string[]): Layer[] {
 		const layers: Layer[] = [];
 		const own = { tip, from: floor[0] ?? tip, paths: new Set<string>() };
@@ -223,9 +229,18 @@ export function checkPrScope(
 			.filter(Boolean);
 		const lower: string[] = [];
 		let folded = false;
-		for (const line of history) {
+		const holdsFold = (lines: readonly string[]) =>
+			lines.some((line) => {
+				const [, first = "", ...others] = line.split(" ");
+				return others.some(
+					(other) =>
+						!isAncestor(other, [...floor, first]) && isAncestor(first, [other]),
+				);
+			});
+		for (const [index, line] of history.entries()) {
 			const [commit = "", first = "", ...others] = line.split(" ");
 			if (lower.length && isAncestor(commit, lower)) break;
+			if (!others.length && landedOnBase(commit)) continue;
 			const [incoming] = others;
 			const [resolved, paths] =
 				incoming && others.length === 1
@@ -257,7 +272,8 @@ export function checkPrScope(
 				} else if (
 					!folded &&
 					floor.length > 1 &&
-					!isAncestor(other, floor.slice(0, 1))
+					!isAncestor(other, floor.slice(0, 1)) &&
+					!holdsFold(history.slice(index + 1))
 				) {
 					own.paths = new Set(namesBetween(other, tip));
 					return counted ? layers : [...layers, ...foldedLayers(other, floor)];

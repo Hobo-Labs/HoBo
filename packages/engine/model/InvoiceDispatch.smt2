@@ -1,7 +1,6 @@
 (declare-const fixedPrice Real)
 (declare-const lineSum Real)
 (declare-const lastDelta Real)
-(declare-const fundingCost Real)
 (declare-const cashLine Bool)
 (declare-const adjustmentStart Bool)
 (declare-const adjustmentEnd Bool)
@@ -60,8 +59,10 @@
 (declare-const remainingChecks Bool)
 (define-fun lines () Real (+ fixedPrice lineSum))
 (define-fun subtotal () Real (ite cashLine (appendCash lines lastDelta) lines))
+(define-fun fundingCost () Real (ite offer_receipt offer_receiptCash 0.0))
+(define-fun fundingEvidence () Real (ite offer_replayReceipt offer_evidenceCash 0.0))
 (define-fun initialPrice () Real (fundedTotal subtotal fundingCost))
-(define-fun initialReference () Real (+ fixedPrice lineSum (ite cashLine lastDelta 0.0) fundingCost))
+(define-fun initialReference () Real (+ fixedPrice lineSum (ite cashLine lastDelta 0.0) fundingEvidence))
 (define-fun inputPrice () Real (ite adjustmentStart initialPrice previousPrice))
 (define-fun inputReference () Real (ite adjustmentStart initialReference previousReference))
 (define-fun price () Real (ite adjustmentEnd inputPrice
@@ -70,14 +71,23 @@
 (define-fun net () Real (- (* factor inputReference) deduction))
 (define-fun referencePrice () Real (ite enabled
  (ite (< net low) low (ite (and capPresent (> net high)) high net)) inputReference))
-(assert (and (>= fixedPrice 0) (>= fundingCost 0) (>= factor 0) (>= deduction 0) (>= low 0)
+(assert (and (>= fixedPrice 0) (>= factor 0) (>= deduction 0) (>= low 0)
  (=> capPresent (<= low high)) (< start end) (= previousPrice previousReference)))
 (push)
-(assert (distinct price referencePrice))
+(assert (or (distinct price referencePrice) (distinct fundingCost fundingEvidence)
+ (< fundingCost 0) (and issued (or (not offer_replayReceipt) (distinct fundingCost offer_evidenceCash)))))
 (check-sat)
 (pop)
+(declare-const emittedCash Int)
+(declare-const readDigits Int)
+(declare-const readSign Int)
 (assert (and (>= otherFixed 0) (>= otherCharges 0) (>= consumedUnits 0) (>= unitPrice 0) (>= ceilingMicros 0)
- (=> quote_parsed (= (* price @decimal) coefficient))))
+ (=> quote_estimated (and
+  (= price (/ (to_real emittedCash) @decimal))
+  (or (= @places 0) (distinct (mod emittedCash 10) 0))
+  (decimalExit emittedCash @places readDigits readSign quote_scale)
+  quote_parsed
+  (= coefficient (ite (= readSign 1) readDigits (- readDigits)))))))
 ; projected
 (define-fun referenceBill () Real (+ otherFixed otherCharges (* consumedUnits unitPrice)
  (ite resourceUsed (* referencePrice 1000000.0) 0.0)))
@@ -85,6 +95,8 @@
 (assert (= (select valid bestRank) (distinct validity 0)))
 (push)
 (assert (and issued (or
+ (distinct quote_scale @places)
+ (distinct coefficient emittedCash)
  (distinct (to_real micros) (* referencePrice 1000000.0))
  (distinct (to_real invoice) referenceBill)
  (> referenceBill ceilingMicros)
@@ -95,7 +107,8 @@
 (pop)
 (push)
 (assert (and issued adjustmentStart adjustmentEnd resourceUsed (> coefficient 0)
- (< lastDelta 0) cashLine (= invoice ceilingMicros)))
+ (< lastDelta 0) offer_priorReceipt offer_paidRow offer_writeReceipt
+ (> fundingCost 0) cashLine (= invoice ceilingMicros)))
 (check-sat)
 (pop)
 (push)
@@ -111,10 +124,12 @@
 (push)
 ; compiled observation
 (assert (and (= wire_micros ceilingMicros) (= wire_seenAt observed)
+ (= offer_bundle_at wire_quoteTime) (= offer_offerCount wire_offers)
  (= wire_bill invoice) (= observationPassed wire_accepted)))
 (push)
 (assert (and issued (not (and networkParsed pricingParsed wire_expected
- (= wire_quoteTime observed)
+ (= wire_quoteTime observed) (= offer_credit_at observed) (= offer_offerCount wire_resources)
+ offer_usable offer_replayReceipt
  (= (to_real wire_bill) referenceBill)
  (=> wire_hasBudget (<= (* wire_bill @places) (* wire_amount 1000000)))))))
 (check-sat)

@@ -4,7 +4,8 @@
 (declare-const expires Int)
 (declare-const maxAge Int)
 (declare-const until Int)
-(declare-const staleInput Bool)
+(declare-const count Int)
+(define-fun staleInput () Bool (> count 0))
 (declare-const probe Int)
 (declare-const witness Int)
 (declare-const size Int)
@@ -18,7 +19,8 @@
 ; compiled
 (define-fun cutoff () Int (shorten expires probeTime))
 (define-fun next () Int (shorten until (stamp size)))
-(define-fun stale () Bool (or staleInput (invalid (stamp size))))
+(define-fun emitted () Int (ite (invalid (stamp size)) (+ count 1) count))
+(define-fun stale () Bool @gate)
 (define-fun active ((limit Int)(n Int)(allGood Bool)(j Int)) Bool
  (and (<= limit expires)
  (=> (and (<= 0 j) (< j n)) (and (<= limit (lower j)) (=> allGood (fresh j))))))
@@ -27,7 +29,7 @@
 (define-fun firstBad ((bad Bool)(n Int)(j Int)) Bool
  (=> bad (and (<= 0 j) (< j n) (not (fresh j)))))
 (declare-const offender Int)
-(assert (and (>= size 0) (<= 0 maxAge) (<= maxAge 4294967295)
+(assert (and (<= 0 count size 4294967294) (<= 0 maxAge) (<= maxAge 4294967295)
  (<= 0 observed) (<= observed 4294967295) (sample size)))
 (push)
 (assert (not (and (active expires 0 true probe) (reached expires 0 witness)
@@ -39,6 +41,9 @@
 (check-sat)
 (push)
 (assert (not (and
+ (<= 0 emitted (+ size 1) 4294967295)
+ (= stale (> emitted 0))
+ (= stale (or staleInput (invalid (stamp size))))
  (= (invalid (stamp size)) (not (fresh size)))
  (active next (+ size 1) (not stale) probe)
  (reached next (+ size 1) (ite (< next until) size witness))
@@ -53,3 +58,5 @@
 (push)(assert (and (not stale) (< next until) (= probe size)))(check-sat)(pop)
 (push)(assert (and (not staleInput) stale (> (stamp size) observed)))(check-sat)(pop)
 (push)(assert (and (not staleInput) stale (= (- observed (stamp size)) (+ maxAge 1))))(check-sat)(pop)
+(push)(assert (and (= count 4294967294) (= emitted 4294967295) stale))(check-sat)(pop)
+(push)(assert (and staleInput (fresh size) stale (= probe offender)))(check-sat)(pop)

@@ -448,6 +448,20 @@ setting is a deployment that does not match what was asked for.
   and token revocation, including the 404 that stays unconfirmed.
   `test/boundary.contract.test.ts` replays it through the real functions, so an
   interaction nobody exercises is a test failure rather than documentation.
+- `contracts/provider-vercel-management-api.pact.json` — a hand-authored
+  consumer contract, written from Vercel's documented REST reference (the
+  source URLs and the date they were read are in its `metadata`), for the
+  management calls of `src/management-api.ts` (transfer request, project
+  ownership read, token revocation) and `src/deployment-client.ts` (production
+  target read, promote, rollback, deployment listing). No provider has verified
+  this pact. `test/management-api.test.ts` and `test/vercel-promote.test.ts`
+  drive the production code through `pactBackedTransport`, with a
+  `PactLifecycle` sequencing the production read-back before and after a
+  promotion, and every world must end with no unmatched call and no fidelity
+  violation. The responses no documented endpoint produces stay inline doubles
+  in those tests: the status-mapping table (418, 503 and the other statuses
+  served with one body), a project body missing `id`, a deployment listing with
+  id-less, non-object or non-string-meta entries, and a `__proto__` meta key.
 - `contracts/provider-vercel-emulator-projects.pact.json` — a hand-authored
   consumer contract, written from Vercel's documented REST API, for the project
   calls the project resolver makes (find by id or name, update, delete, create)
