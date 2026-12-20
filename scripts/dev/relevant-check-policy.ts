@@ -157,6 +157,13 @@ const SIGNED_LOCAL_RUN_GUARDED = new Set([
 	...SIGNED_LOCAL_RUN_TESTS,
 ]);
 
+export const REPO_SCAN_VITEST_TESTS = ["test/fixture-paths-at-root.test.ts"];
+
+export const REPO_SCAN_NODE_TESTS = [
+	"scripts/test/lint-scope.test.ts",
+	"test/run-tests-node-test-exclusion.test.ts",
+];
+
 export const RUNNER_SPEND_TESTS = [
 	"scripts/test/runner-integrations-enabled.test.ts",
 	"scripts/test/pr-batch-route.test.ts",
@@ -925,6 +932,27 @@ export function selectRelevantChecks(
 					],
 			reason:
 				"root scripts/tests must stay type-clean after building workspace dependencies",
+		});
+	}
+
+	if (files.length > 0) {
+		if (
+			!checks.some(
+				(check) =>
+					check.command === "pnpm" && check.args.join(" ") === "run test:root",
+			)
+		)
+			checks.push({
+				command: "pnpm",
+				args: ["exec", "vitest", "run", ...REPO_SCAN_VITEST_TESTS],
+				reason:
+					"repository-wide guard tests scan every tracked file, so any change can break them",
+			});
+		checks.push({
+			command: "node",
+			args: ["--test", ...REPO_SCAN_NODE_TESTS],
+			reason:
+				"repository-wide guard tests scan every tracked file, so any change can break them",
 		});
 	}
 
