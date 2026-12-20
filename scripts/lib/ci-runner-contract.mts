@@ -620,19 +620,24 @@ export function evaluateCiRunnerContract(
 	if (live) checks.push(checkHeadlessShell(run));
 
 	const cue = runMiseToolVersion(run, root, "cue");
-	if (cue.ok && !cue.out.includes("0.18.1")) {
-		checks.push({
-			ok: false,
-			name: "cue-version",
-			detail: `expected cue 0.18.1, got: ${cue.out}`,
-		});
-	} else if (cue.ok) {
-		checks.push({
-			ok: true,
-			name: "cue-version",
-			detail: cue.out.split("\n")[0] ?? "",
-		});
-	}
+	const lock = readFileSync(join(root, MISE_LOCK), "utf8");
+	const version = lockedMiseToolVersion(lock, "cue");
+	const firstLine = cue.out.split(/\r?\n/u)[0]?.trim() ?? "";
+	const matches =
+		version !== undefined &&
+		(firstLine === `cue version v${version}` ||
+			firstLine === `cue version ${version}`);
+	checks.push({
+		ok: cue.ok && matches,
+		name: "cue-version",
+		detail: !cue.ok
+			? commandFailure(cue, "mise exec -- cue version")
+			: version === undefined
+				? `missing cue version in ${MISE_LOCK}`
+				: matches
+					? firstLine
+					: `expected cue ${version}, got: ${firstLine || "(empty)"}`,
+	});
 
 	if (
 		process.env.HOBO_CI_RUNNER === "1" ||
