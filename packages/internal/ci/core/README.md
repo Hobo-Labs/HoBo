@@ -1160,3 +1160,7 @@ claims and retry admission. The model assumes a partition of previous outcomes,
 atomic control-record claims, distinct keys and verified run identities.
 The scheduler tests exercise real failed, active, uncertain and successful
 leases through the SQLite store.
+
+## Shared test fixtures
+
+The routing test and the budget-routing consumer contract import `foldBudgetSignals` from `@hobo/economics-broker`, a declared dependency, so turbo builds it first and impact selection sees the edge.
