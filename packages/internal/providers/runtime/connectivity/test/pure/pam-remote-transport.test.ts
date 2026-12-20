@@ -1,5 +1,6 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { providerIssuedId } from "@hobo/core/revocation";
 import type { JsonObject } from "@hobo/fleet-network/json";
 import {
 	loadPactDirectory,
@@ -21,9 +22,16 @@ const PAM_PACTS = join(
 const BOUNDARY_TOKEN = "at_1234567890_pam";
 const JUMPSERVER_TOKEN = "00000000-0000-4000-8000-0000000000aa";
 const BOUNDARY_TARGET = "ttcp_1234567890";
-const BOUNDARY_SESSION = "s_1234567890";
+const BOUNDARY_SESSION = providerIssuedId("s_1234567890");
+const BOUNDARY_TERMINATED = providerIssuedId("s_1234567891");
+const BOUNDARY_UNKNOWN = providerIssuedId("s_0000000404");
 const JUMPSERVER_ASSET = "00000000-0000-4000-8000-000000000001";
-const JUMPSERVER_TOKEN_ID = "00000000-0000-4000-8000-0000000000c1";
+const JUMPSERVER_TOKEN_ID = providerIssuedId(
+	"00000000-0000-4000-8000-0000000000c1",
+);
+const JUMPSERVER_UNKNOWN_ID = providerIssuedId(
+	"00000000-0000-4000-8000-000000000404",
+);
 
 type Rewrite = (served: Response) => Response | Promise<Response>;
 
@@ -263,7 +271,10 @@ describe("Boundary", () => {
 
 	it("cancels a session at the version it reads first", async () => {
 		const t = remote("boundary");
-		await t.api.revokeSession(BOUNDARY_SESSION);
+		expect(await t.api.revokeSession(BOUNDARY_SESSION)).toEqual({
+			kind: "revoked",
+			id: BOUNDARY_SESSION,
+		});
 		expect(t.world.calls.map((c) => `${c.method} ${c.path}`)).toEqual([
 			`GET /v1/sessions/${BOUNDARY_SESSION}`,
 			`POST /v1/sessions/${BOUNDARY_SESSION}:cancel`,
@@ -271,28 +282,40 @@ describe("Boundary", () => {
 		expect(t.world.calls[1]?.body).toEqual({ version: 2 });
 	});
 
-	it("treats a session that no longer exists as revoked", async () => {
+	it("confirms a session the controller reports terminated without cancelling it", async () => {
 		const t = remote("boundary");
-		await expect(t.api.revokeSession("s_0000000404")).resolves.toBeUndefined();
+		expect(await t.api.revokeSession(BOUNDARY_TERMINATED)).toEqual({
+			kind: "already-gone",
+			id: BOUNDARY_TERMINATED,
+			evidence: "boundary session status terminated",
+		});
 		expect(t.world.calls).toHaveLength(1);
 	});
 
-	it("refuses to cancel a session whose version it could not read", async () => {
+	it("leaves a session id the controller does not know unconfirmed", async () => {
+		const t = remote("boundary");
+		expect(await t.api.revokeSession(BOUNDARY_UNKNOWN)).toEqual({
+			kind: "unknown",
+			reason: `boundary GET /v1/sessions/${BOUNDARY_UNKNOWN} answered 404; documented success is 200`,
+		});
+		expect(t.world.calls).toHaveLength(1);
+	});
+
+	it("leaves a session whose version it could not read unconfirmed", async () => {
 		const t = remote("boundary", { rewrites: { 1: without("version") } });
-		await expect(t.api.revokeSession(BOUNDARY_SESSION)).rejects.toThrow(
-			/without version/u,
-		);
+		expect(await t.api.revokeSession(BOUNDARY_SESSION)).toMatchObject({
+			kind: "unknown",
+			reason: expect.stringMatching(/without version/u),
+		});
 		expect(t.world.calls).toHaveLength(1);
 	});
 
-	it("raises a failed cancel, since the session may still be live", async () => {
+	it("leaves a failed cancel unconfirmed, since the session may still be live", async () => {
 		const t = remote("boundary", { rewrites: { 2: replaced(500, "boom") } });
-		await expect(t.api.revokeSession(BOUNDARY_SESSION)).rejects.toThrow(
-			expect.objectContaining({
-				code: "pam-remote-error",
-				message: expect.stringMatching(/POST .*:cancel failed \(500\)/u),
-			}),
-		);
+		expect(await t.api.revokeSession(BOUNDARY_SESSION)).toEqual({
+			kind: "unknown",
+			reason: `provider answered 500 for ${BOUNDARY_SESSION}; documented success is 200`,
+		});
 	});
 });
 
@@ -337,33 +360,32 @@ describe("JumpServer", () => {
 
 	it("revokes by expiring the token, trailing slash and all", async () => {
 		const t = remote("jumpserver");
-		await expect(
-			t.api.revokeSession(JUMPSERVER_TOKEN_ID),
-		).resolves.toBeUndefined();
+		expect(await t.api.revokeSession(JUMPSERVER_TOKEN_ID)).toEqual({
+			kind: "revoked",
+			id: JUMPSERVER_TOKEN_ID,
+		});
 		expect(t.world.calls[0]).toMatchObject({
 			method: "PATCH",
 			path: `/api/v1/authentication/connection-token/${JUMPSERVER_TOKEN_ID}/expire/`,
 		});
 	});
 
-	it("treats an already expired token as revoked", async () => {
+	it("leaves a token id the server does not know unconfirmed", async () => {
 		const t = remote("jumpserver");
-		await expect(
-			t.api.revokeSession("00000000-0000-4000-8000-000000000404"),
-		).resolves.toBeUndefined();
+		expect(await t.api.revokeSession(JUMPSERVER_UNKNOWN_ID)).toEqual({
+			kind: "unknown",
+			reason: `provider answered 404 for ${JUMPSERVER_UNKNOWN_ID}; documented success is 204`,
+		});
 	});
 
-	it("raises any other revocation failure with the shared code", async () => {
+	it("leaves any other expiry answer unconfirmed", async () => {
 		const t = remote("jumpserver", { rewrites: { 1: replaced(500, "boom") } });
-		await expect(t.api.revokeSession(JUMPSERVER_TOKEN_ID)).rejects.toThrow(
-			expect.objectContaining({
-				code: "pam-remote-error",
-				message: expect.stringMatching(/PATCH .* failed \(500\)/u),
-			}),
-		);
+		expect(await t.api.revokeSession(JUMPSERVER_TOKEN_ID)).toMatchObject({
+			kind: "unknown",
+		});
 	});
 
-	it("still fails usefully when the failure body cannot be read", async () => {
+	it("leaves an expiry whose answer body cannot be read unconfirmed", async () => {
 		const unreadable: Rewrite = () =>
 			new Response(
 				new ReadableStream({
@@ -374,9 +396,10 @@ describe("JumpServer", () => {
 				{ status: 502 },
 			);
 		const t = remote("jumpserver", { rewrites: { 1: unreadable } });
-		await expect(t.api.revokeSession(JUMPSERVER_TOKEN_ID)).rejects.toThrow(
-			/502/u,
-		);
+		expect(await t.api.revokeSession(JUMPSERVER_TOKEN_ID)).toMatchObject({
+			kind: "unknown",
+			reason: expect.stringMatching(/502/u),
+		});
 	});
 });
 

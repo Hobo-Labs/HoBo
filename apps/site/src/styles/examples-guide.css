@@ -975,6 +975,35 @@
 	padding: 0.7rem 1rem;
 	font-weight: bold;
 }
+.guide button.publish-action {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.6rem;
+	text-align: start;
+	background: var(--ink);
+	color: var(--bg);
+	box-shadow: var(--surface-shadow);
+}
+.guide .publish-text {
+	display: grid;
+}
+.guide .publish-action small {
+	font-weight: normal;
+	font-size: 0.78rem;
+	opacity: 0.85;
+}
+.guide button.publish-action:hover {
+	background: var(--ink);
+	transform: translate(-1px, -1px);
+}
+.guide .publish-action:active {
+	transform: translate(2px, 2px);
+	box-shadow: none;
+}
+.guide .publish-action:focus-visible {
+	outline: 3px solid var(--accent);
+	outline-offset: 3px;
+}
 .guide-action:has(.next-action:not([hidden])) {
 	flex-wrap: wrap;
 }
@@ -1436,8 +1465,12 @@ html:has(.guide) {
 		padding: 0.4rem;
 		font-size: 0.94rem;
 	}
-	.guide [data-publish-next] span {
+	.guide .publish-label > span,
+	.guide .publish-action small {
 		display: none;
+	}
+	.guide .publish-action {
+		justify-content: center;
 	}
 }
 

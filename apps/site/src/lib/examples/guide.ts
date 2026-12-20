@@ -67,10 +67,10 @@ export async function startGuide() {
 	const targets = () =>
 		story.querySelectorAll<HTMLElement>("button[data-target]");
 	const target = (name: string) =>
-		story.querySelector<HTMLElement>("[data-target=" + name + "]");
+		story.querySelector<HTMLElement>(`[data-target=${name}]`);
 	const publishState = consent("include-state");
 	function consent(name: string) {
-		return guideElement<HTMLInputElement>(root, "[name=" + name + "]");
+		return guideElement<HTMLInputElement>(root, `[name=${name}]`);
 	}
 
 	const copies = deployments(get("[data-copies]"));
@@ -149,7 +149,7 @@ export async function startGuide() {
 			el.setAttribute("data-routed", "");
 			const path = el
 				.closest(".route-map")
-				?.querySelector("[data-path='" + i + "']");
+				?.querySelector(`[data-path='${i}']`);
 			if (!path) return;
 			path.setAttribute("data-traced", "");
 			path.parentElement?.append(path);
@@ -201,7 +201,7 @@ export async function startGuide() {
 		if (app)
 			targets().forEach((button, i) => {
 				story
-					.querySelector('[data-path="' + i + '"]')
+					.querySelector(`[data-path="${i}"]`)
 					?.toggleAttribute("data-selected", pressed(button));
 			});
 		publishNext.hidden =
@@ -218,7 +218,7 @@ export async function startGuide() {
 					" evening)"
 				: "Start with my packed items";
 		get("[data-connect-heading]").textContent = app
-			? "Authorize " + selected().map(name).join(" and ")
+			? `Authorize ${selected().map(name).join(" and ")}`
 			: "Connect your service";
 		const consentRequired = needs.length > 0 && !blocked();
 		const relay = hosted() && copies.find(kind, "cloudflare");
@@ -240,7 +240,7 @@ export async function startGuide() {
 		function handoff() {
 			const hash = new URLSearchParams();
 			if (seed && consent("carry").checked) hash.set("start", seed.join(","));
-			address.hash = kind + (hash.size ? "?" + hash : "");
+			address.hash = kind + (hash.size ? `?${hash}` : "");
 			live.href = address.href;
 		}
 		consent("carry").onchange = handoff;
@@ -269,11 +269,11 @@ export async function startGuide() {
 				" without signing in"
 			: "Set up a private relay without signing in";
 		for (const id of clouds)
-			get("[data-terms=" + id + "]").hidden = !needs.includes(id);
+			get(`[data-terms=${id}]`).hidden = !needs.includes(id);
 		get("[data-ci-help]").hidden = kind !== "ci";
 		if (!connected || edge)
 			guideElement<HTMLAnchorElement>(root, "[data-workflow]").href =
-				base + "hobo-example.yml";
+				`${base}hobo-example.yml`;
 		ai.settings();
 		const candidate = kind === "sandbox" ? boxes.update() : "";
 		for (const field of story.querySelectorAll<HTMLInputElement>(
@@ -374,7 +374,7 @@ export async function startGuide() {
 		} else status("ready", "", hint);
 	}
 	function showStory(id: string) {
-		story = get("[data-story=" + id + "]");
+		story = get(`[data-story=${id}]`);
 		for (const tool of root.querySelectorAll<HTMLElement>("[data-tools]"))
 			tool.hidden = tool.dataset.tools !== id;
 		for (const pick of root.querySelectorAll<HTMLElement>("[data-pick]"))
@@ -401,7 +401,7 @@ export async function startGuide() {
 				history.replaceState(
 					null,
 					"",
-					location.pathname + location.search + "#" + id,
+					`${location.pathname + location.search}#${id}`,
 				);
 		}
 
@@ -447,7 +447,7 @@ export async function startGuide() {
 				status(
 					"checking",
 					"1 of 3 · Request temporary access",
-					"Authorizing and uploading on " + name(provider) + "…",
+					`Authorizing and uploading on ${name(provider)}…`,
 				);
 				let copy = await copies.publish(
 					workload,
@@ -460,7 +460,7 @@ export async function startGuide() {
 					status(
 						"routing",
 						"2 of 3 · Check the deployment",
-						"Waiting for " + name(provider) + " to serve your copy…",
+						`Waiting for ${name(provider)} to serve your copy…`,
 					);
 					copy = await copies.verify(copy.id);
 				}
@@ -474,7 +474,7 @@ export async function startGuide() {
 				errors.push(
 					error instanceof Error
 						? error.message
-						: "Couldn’t deploy on " + name(provider) + ".",
+						: `Couldn’t deploy on ${name(provider)}.`,
 				);
 			} finally {
 				consent(provider).checked = false;
@@ -503,7 +503,7 @@ export async function startGuide() {
 			}
 			if (!chosen() || !local.has(kind))
 				throw new Error("Choose an available destination.");
-			const panel = get("[data-app=" + kind + "]");
+			const panel = get(`[data-app=${kind}]`);
 			story.append(preview);
 			panel.hidden = preview.hidden = false;
 			publishNext.hidden = story.dataset.copyRule === "private";
@@ -529,7 +529,7 @@ export async function startGuide() {
 						? "Enter a name to try your greeting."
 						: session.durable
 							? "Your tasks stay here after you close the app."
-							: "Temporary list. Publish a copy before leaving this page.",
+							: "Temporary list. Publish it to the web to keep it.",
 				];
 			}
 			const current = kind;
@@ -597,7 +597,7 @@ export async function startGuide() {
 		history.replaceState(
 			null,
 			"",
-			location.pathname + location.search + "#" + requested,
+			`${location.pathname + location.search}#${requested}`,
 		);
 	}
 	for (const section of root.querySelectorAll<HTMLElement>(
@@ -635,7 +635,7 @@ export async function startGuide() {
 		}
 		for (const provider of clouds) {
 			const button = section.querySelector<HTMLElement>(
-				"[data-target=" + provider + "]",
+				`[data-target=${provider}]`,
 			);
 			if (
 				button &&
@@ -672,7 +672,7 @@ export async function startGuide() {
 	layout.setAttribute("aria-busy", "false");
 	function openExample(id: string) {
 		if (!choices.has(id) || id === story.dataset.story) return;
-		history.pushState(null, "", location.pathname + "#" + id);
+		history.pushState(null, "", `${location.pathname}#${id}`);
 		if (isApp(story.dataset.story) && isApp(id)) {
 			const selectedTargets = new Set(
 				Array.from(targets())
@@ -680,7 +680,7 @@ export async function startGuide() {
 					.map((el) => el.dataset.target),
 			);
 			for (const dest of get(
-				"[data-story=" + id + "]",
+				`[data-story=${id}]`,
 			).querySelectorAll<HTMLElement>("[data-target]"))
 				press(dest, selectedTargets.has(dest.dataset.target));
 		}
@@ -712,7 +712,7 @@ export async function startGuide() {
 					: kind === "sandbox"
 						? boxes.routing()
 						: appRules(story);
-		const scope = get("[data-pick=" + kind + "] strong").textContent ?? "";
+		const scope = get(`[data-pick=${kind}] strong`).textContent ?? "";
 		settingsDialog.open(scope, config, () => {
 			ci.invalidate();
 			for (const id of clouds) consent(id).checked = false;
