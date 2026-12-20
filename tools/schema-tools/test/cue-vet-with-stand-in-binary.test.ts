@@ -128,6 +128,35 @@ describe("finding the CUE binary", () => {
 		await expect(ensureCueBinary(tempDir())).rejects.toThrow();
 	});
 
+	for (const [scenario, version, code] of [
+		["wrong version", "v0.9.0", 0],
+		["failed probe", CUE_VERSION, 1],
+		["valid probe", CUE_VERSION, 0],
+	] as const) {
+		it(`checks the cached CUE binary without replacing it: ${scenario}`, async () => {
+			const root = tempDir();
+			process.env.PATH = root;
+			const bin = join(root, ".tools", "cue", CUE_VERSION, "cue");
+			mkdirSync(dirname(bin), { recursive: true });
+			writeFileSync(
+				bin,
+				`#!/bin/sh\necho 'cue version ${version}'\nexit ${code}\n`,
+				{
+					mode: 0o755,
+				},
+			);
+			const before = await readFileStat(bin);
+			if (code === 0 && version === CUE_VERSION)
+				expect(await ensureCueBinary(root)).toBe(bin);
+			else
+				await expect(ensureCueBinary(root)).rejects.toThrow(
+					"failed its version check",
+				);
+			expect(await readFileStat(bin)).toEqual(before);
+			expect(fetch).not.toHaveBeenCalled();
+		});
+	}
+
 	it("never silently returns an unusable binary", async () => {
 		process.env.PATH = dirname(process.execPath);
 		await expect(ensureCueBinary(tempDir())).rejects.toThrow();

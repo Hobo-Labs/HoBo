@@ -282,20 +282,7 @@ const Ref = z
 	.describe("A branch, tag or commit; the default branch when absent.");
 const InputText = z.string().max(500);
 const RelayInputs = z
-	.strictObject({
-		fleet: InputText.optional(),
-		machine: InputText.optional(),
-		github: InputText.optional(),
-		blacksmith: InputText.optional(),
-		depot: InputText.optional(),
-		namespace: InputText.optional(),
-		warpbuild: InputText.optional(),
-		ubicloud: InputText.optional(),
-		boat: InputText.optional(),
-		"runs-on": InputText.optional(),
-		size: InputText.optional(),
-		first: InputText.optional(),
-	})
+	.partialRecord(z.enum(RELAY_JOB_INPUTS), InputText)
 	.describe(
 		"The relay job's `with:` inputs: labels per runner type (fleet, machine, github or a provider), and optionally size and first.",
 	);

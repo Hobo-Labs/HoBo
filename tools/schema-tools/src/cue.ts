@@ -115,7 +115,12 @@ export function pinnedCueArchiveDigest(
 
 async function downloadCue(repoRoot: string): Promise<string> {
 	const target = cachedCuePath(repoRoot);
-	if (existsSync(target)) return target;
+	if (existsSync(target)) {
+		if (await pathCueMatches(target)) return target;
+		throw new Error(
+			`Cached CUE at ${target} failed its version check. Expected ${CUE_VERSION}. Run mise install to put the pinned version on PATH.`,
+		);
+	}
 
 	const os = cuePlatform();
 	const archive = cueArchiveName();
@@ -161,8 +166,6 @@ async function downloadCue(repoRoot: string): Promise<string> {
 export async function ensureCueBinary(repoRoot: string): Promise<string> {
 	const pathCue = "cue";
 	if (await pathCueMatches(pathCue)) return pathCue;
-	const cached = cachedCuePath(repoRoot);
-	if (await pathCueMatches(cached)) return cached;
 	return downloadCue(repoRoot);
 }
 

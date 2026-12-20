@@ -16,8 +16,9 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { create, fromBinary, toJsonString } from "@bufbuild/protobuf";
+import { create, toJsonString } from "@bufbuild/protobuf";
 import { type JsonObject, parseTenantId } from "@hobo/core";
+import { fromBinary } from "@hobo/core/protobuf";
 import { createEgressProxyFactory, sandboxDrivers } from "@hobo/fleet-agent";
 import {
 	type AgentDeps,

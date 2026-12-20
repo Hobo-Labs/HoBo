@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import { OptimisticSequenceConflictError } from "@hobo/core";
 import { compareSequences, sequence } from "@hobo/core/order";
+import { fromBinary, toBinary } from "@hobo/core/protobuf";
 import {
 	type AuthorityBus,
 	type Clock,

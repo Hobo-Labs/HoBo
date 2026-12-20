@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { clone } from "@bufbuild/protobuf";
 import { OfferSchema } from "@hobo/ci-core";
 import { LeaseStore } from "@hobo/ci-core/store";
+import { runnerLabelForSize } from "@hobo/ci-runner-catalog/runner-order";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	harness,
@@ -70,7 +71,7 @@ it.each(["github", "blacksmith", "depot", "warpbuild", "kubernetes"])(
 		offer.provider = provider;
 		// A stored policy names the bridge backend for a Kubernetes host.
 		if (provider === "kubernetes") offer.backend = "gh-actions";
-		offer.runsOn = `${provider}-host`;
+		offer.runsOn = runnerLabelForSize(provider, 2, 22) ?? `${provider}-host`;
 		h.api.hostLabel = offer.runsOn;
 		const lease = await reserve(h);
 		await h.relay.dispatchPending();

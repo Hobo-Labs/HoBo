@@ -18,7 +18,7 @@ import "list"
 #RunnerRetryPolicy: {enabled?: bool, runner: "any" | "same" | "other", max: 1 | 2}
 
 #RunnerOrder: {
-	steps:          [#RunnerOrderStep, ...#RunnerOrderStep] & list.MaxItems(16)
+	steps:          [#RunnerOrderStep, ...#RunnerOrderStep] & list.MaxItems(32)
 	skipUnhealthy?: bool
 	retry?:         #RunnerRetryPolicy
 	autoSizeVcpus?: 2 | 4 | 8 | 16 | 32
@@ -35,7 +35,7 @@ import "list"
 	runId:              int & >0
 	runAttempt:         int & >=1 & <=1000
 	job:                string & =~"^[A-Za-z_][A-Za-z0-9_-]{0,99}$"
-	inputs?:            [...#RunnerRelayInput] & list.MaxItems(16)
+	inputs?:            [...#RunnerRelayInput] & list.MaxItems(32)
 	actorId?:           string & =~"^[0-9]{1,20}$"
 	triggeringActorId?: string & =~"^[0-9]{1,20}$"
 	workflowRef?:       string & !=""

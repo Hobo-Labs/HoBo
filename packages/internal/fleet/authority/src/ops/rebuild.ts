@@ -1,5 +1,6 @@
-import { create, fromJson, toBinary } from "@bufbuild/protobuf";
+import { create, fromJson } from "@bufbuild/protobuf";
 import type { JsonValue } from "@hobo/core";
+import { toBinary } from "@hobo/core/protobuf";
 import {
 	FLEET_RECORD_CONTEXT,
 	type FleetEventStore,

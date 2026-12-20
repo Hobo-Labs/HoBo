@@ -41,6 +41,7 @@ import {
 } from "./policy.js";
 import type { CiProviderRegistry } from "./provider-contract.js";
 import { ACTIVE_STATES, route } from "./routing.js";
+import { accountForRepository } from "./runner-settings.js";
 import type { CiSharedBudgetHooks } from "./shared-budget.js";
 import {
 	ciLeasePolicyMeasurements,
@@ -259,16 +260,26 @@ export class SqliteCiStore {
 	policySnapshot(): Promise<{
 		state: ConfigurationState | undefined;
 		policies: { accountId: string; bodyJson: string }[];
+		runnerSettings: { accountId: string; bodyJson: string }[];
 	}> {
 		return this.read(() => {
 			const state = this.leases.configuration();
 			const policies = [];
+			const runnerSettings = [];
 			for (const account of state?.configuration?.accounts ?? []) {
+				const settings = this.leases.controlRecord(
+					`ci-integrations:${account.id}`,
+				);
+				if (settings)
+					runnerSettings.push({
+						accountId: account.id,
+						bodyJson: settings.bodyJson,
+					});
 				const record = this.leases.controlRecord(`ci-policy:${account.id}`);
 				if (record)
 					policies.push({ accountId: account.id, bodyJson: record.bodyJson });
 			}
-			return { state, policies };
+			return { state, policies, runnerSettings };
 		});
 	}
 	configure(
@@ -452,12 +463,17 @@ export class SqliteCiStore {
 			);
 			if (!current) throw new Error("account revoked");
 			const desired = this.leases.controlRecord(`ci-policy:${current.id}`);
-			const effective = desired
+			const policyAccount = desired
 				? effectiveCiAccount(
 						current,
 						parseCiPolicy(desired.bodyJson, this.options.providers),
 					)
 				: current;
+			const effective = accountForRepository(
+				policyAccount,
+				this.leases.controlRecord(`ci-integrations:${current.id}`)?.bodyJson,
+				job.repository,
+			);
 			if (ciBudgetPolicy(effective) && !this.options.sharedBudget)
 				return undefined;
 			const history = this.leases.queueHistory(job, at, effective);

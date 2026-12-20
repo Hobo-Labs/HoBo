@@ -70,6 +70,10 @@ function account(values: Snapshot) {
 				bridgeAcknowledged: true,
 				id: values.offer ?? "offer",
 				provider: values.provider ?? "github",
+				runsOn:
+					values.provider === "blacksmith"
+						? "blacksmith-2vcpu-ubuntu-2404"
+						: original.runsOn,
 				providerAccountId: values.native ?? values.account ?? "account",
 				budgetMicros: 100,
 				spentMicros: values.nativeSpend ?? 5,
@@ -635,6 +639,8 @@ oracleProperty({
 					? target
 					: account({
 							account: "worker",
+							provider:
+								h.payer === "another provider" ? "blacksmith" : "github",
 							native: h.payer === "another provider" ? "account" : "other",
 							unscoped: true,
 						});
@@ -643,7 +649,7 @@ oracleProperty({
 			worker.maxRuntimeMinutes = 1;
 			worker.startupMinutes = 1;
 			offer.priceMicrosPerMinute = 1;
-			if (h.payer === "another provider") offer.provider = "blacksmith";
+
 			const config = create(ConfigurationSchema, {
 				accounts: h.payer === "same" ? [target] : [target, worker],
 			});

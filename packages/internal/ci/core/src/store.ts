@@ -69,6 +69,7 @@ import {
 } from "./policy.js";
 import { ciPayerId } from "./provider-account.js";
 import type { CiProviderRegistry } from "./provider-contract.js";
+import { accountForRepository } from "./runner-settings.js";
 import {
 	type CiSharedBudgetHooks,
 	ciExecutionDigest,
@@ -1339,13 +1340,18 @@ export class LeaseStore {
 				current = owner;
 			}
 			const desired = this.controlRecord(`ci-policy:${current.id}`);
-			const effective = desired
+			const policyAccount = desired
 				? effectiveCiAccount(
 						current,
 						parseCiPolicy(desired.bodyJson, this.options.providers),
 					)
 				: current;
 
+			const effective = accountForRepository(
+				policyAccount,
+				this.controlRecord(`ci-integrations:${current.id}`)?.bodyJson,
+				job.repository,
+			);
 			const authority = ciBudgetPolicy(effective)
 				? this.options.sharedBudget
 				: null;
@@ -1552,12 +1558,19 @@ export class LeaseStore {
 				"durable policy revoked lease execution: repository binding changed",
 			);
 		const desired = this.controlRecord(`ci-policy:${account.id}`);
-		const effective = desired
+		const policyAccount = desired
 			? effectiveCiAccount(
 					account,
 					parseCiPolicy(desired.bodyJson, this.options.providers),
 				)
 			: account;
+		const effective = lease.pipelineId
+			? policyAccount
+			: accountForRepository(
+					policyAccount,
+					this.controlRecord(`ci-integrations:${account.id}`)?.bodyJson,
+					lease.repository,
+				);
 		const identity = ciBudgetIdentity(effective, at);
 		if (
 			identity.budgetTenantId !== lease.budgetTenantId ||
