@@ -514,8 +514,7 @@ A resource is stale when its observation instant is after `now` or older than `m
 
 The backend-routing and engine proofs reuse this package's model helpers
 through package exports, so turbo and impact selection see the edge:
-`./model/certify`, `./model/check-simulation`, `./model/compiler`,
-`./model/compose`, `./model/expansion`, `./model/frontier`, `./model/quote`
-and `./model/syntax` resolve to the `.mts` sources, which Node runs with type
-stripping. `./generated/parse` exposes the CUE-generated parsers that the
-engine proofs compare against the package root.
+`./model/certify`, `./model/check-parser`, `./model/check-simulation`,
+`./model/compiler`, `./model/compose`, `./model/expansion`, `./model/frontier`,
+`./model/quote` and `./model/syntax` resolve to the `.mts` sources, which Node
+runs with type stripping.

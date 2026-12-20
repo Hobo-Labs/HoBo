@@ -12,11 +12,8 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./generated/parse": {
-      "types": "./dist/_generated/cue/data_models/parse.d.ts",
-      "default": "./dist/_generated/cue/data_models/parse.js"
-    },
     "./model/certify": "./model/certify.mts",
+    "./model/check-parser": "./model/check-parser.mts",
     "./model/check-simulation": "./model/check-simulation.mts",
     "./model/compiler": "./model/compiler.mts",
     "./model/compose": "./model/compose.mts",
