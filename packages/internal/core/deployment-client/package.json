@@ -13,6 +13,14 @@
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
+		},
+		"./testing/cd-delivery-fakes": {
+			"types": "./dist/testing/cd-delivery-fakes.d.ts",
+			"default": "./dist/testing/cd-delivery-fakes.js"
+		},
+		"./testing/hosting-fixture": {
+			"types": "./dist/testing/hosting-fixture.d.ts",
+			"default": "./dist/testing/hosting-fixture.js"
 		}
 	},
 	"dependencies": {

@@ -1,7 +1,7 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import type ts from "typescript";
+import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 import {
 	decimalMachine,
@@ -124,6 +124,47 @@ const language = holes.get("$language"),
 	forbidden = holes.get("$forbidden");
 ok(language && forbidden);
 verifyLanguage(language.getText(), forbidden.getText());
+const literal = read("DecimalLiteral.smt2").replace(
+	/@(base|plus|minus)/g,
+	(_, id: string) => {
+		const node = holes.get("$" + id);
+		ok(node);
+		const raw = node.getText();
+		ok(/^-?[0-9]+n$/.test(raw));
+		return raw.slice(0, -1).replace(/^-([0-9]+)$/, "(- $1)");
+	},
+);
+strictEqual(check(literal), "unsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(ite point denominator 10)", "(ite point denominator 1)"],
+	["(ite point fraction 0)", "0"],
+	["(ite negative (- proofDigits) proofDigits)", "proofDigits"],
+	["(=> negative (> magnitude 0))", "true"],
+] as const)
+	strictEqual(check(literal.replace(from, to)).split("\n")[4], "sat", from);
+for (const [from, to] of [
+	["(* digits 10)", "(* digits 9)"],
+	["(* fraction 10)", "fraction"],
+	["(* integer 10)", "integer"],
+	["(* denominator 10)", "denominator"],
+	["(=> point fractional)", "true"],
+] as const)
+	strictEqual(check(literal.replace(from, to)).split("\n")[0], "sat", from);
+const emitter = parse(read("terms.mts")).statements.find(
+	(node) => ts.isFunctionDeclaration(node) && node.name?.text === "decimal",
+);
+const pattern = parse(`export function decimal(value: string | number) {
+ const text = String(value);
+ if (!$number.test(text) || $minusZero.test(text))
+  throw new Error("nondecimal proof operand");
+ const magnitude = text.replace(/^-/, "") + (text.includes(".") ? "" : ".0");
+ return text.startsWith("-") ? \`(- \${magnitude})\` : magnitude;
+}`).statements[0];
+ok(emitter && pattern);
+const guards = new Map<string, ts.Node>();
+bind(pattern, emitter, guards);
+strictEqual(guards.get("$number")?.getText(), language.getText());
+strictEqual(guards.get("$minusZero")?.getText(), forbidden.getText());
 const amountPattern = read("../data-models/calculator.cue").match(
 	/^#Amount:\s*string & =~(".*")$/m,
 )?.[1];
@@ -177,6 +218,37 @@ for (const definition of definitions) {
 }
 console.log(
 	"Decimal normalization, scale alignment, product and division exponent laws proved",
+);
+const precision = holes.get("$precision")?.getText();
+ok(precision && precision === "18");
+const ratioScale = read("RatioScale.smt2").replace(
+	"@factor",
+	String(10n ** BigInt(precision)) + ".0",
+);
+strictEqual(check(ratioScale), "unsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(* left rPower factor)", "(* left lPower factor)"],
+	["(* right lPower)", "(* right rPower)"],
+	["(ite division 1000000000000000000.0 1.0)", "1.0"],
+	["(distinct right 0)", "true"],
+	["(> right 0)", "(distinct right 0)"],
+] as const)
+	strictEqual(check(ratioScale.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Both compiled roundRatio calls preserve the exact scaled decimal ratio",
+);
+const remainder = proof.split("(check-sat)")[0] + read("SignedRemainder.smt2");
+strictEqual(check(remainder), "unsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(- (div (- c) d))", "(div c d)"],
+	["(= rem 0)", "(<= rem 0)"],
+	["(trunc divisor)", "(trunc (+ 1 divisor))"],
+	["(ite (= c 0) 0", "(ite (= c 0) l"],
+	["(ite take (- l step) l)", "l"],
+] as const)
+	strictEqual(check(remainder.replace(from, to)).split("\n")[0], "sat", from);
+console.log(
+	"Signed bigint remainder and Euclidean divisibility agree on every normalization step",
 );
 const textProof =
 	proof.slice(0, proof.indexOf("(check-sat)")).replace("QF_NIA", "ALL") +
@@ -263,4 +335,77 @@ for (const [from, to] of [
 	strictEqual(check(acceptance.replace(from, to)).split("\n")[0], "sat", from);
 console.log(
 	"Every emitted decimal reaches an accepting parser state after its last digit",
+);
+
+const repetition = read("RepeatBounds.smt2");
+strictEqual(check(repetition), "unsat" + "\nsat".repeat(4));
+for (const [from, to] of [
+	["(>= cursor minimum)", "(> cursor minimum)"],
+	["(>= cursor minimum)", "true"],
+	["(- length 1)", "length"],
+	["(or take skip)", "take"],
+	["(+ cursor 1)", "(+ cursor 2)"],
+	["(- maximum minimum)", "maximum"],
+] as const) {
+	ok(repetition.includes(from), from);
+	strictEqual(check(repetition.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"Required and optional wire transitions accept exactly the declared repetition interval",
+);
+
+const automaton = parse(
+	ts.transpileModule(read("language.mts"), {
+		compilerOptions: {
+			target: ts.ScriptTarget.ESNext,
+			module: ts.ModuleKind.ESNext,
+		},
+	}).outputText,
+);
+const machine = automaton.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "machine",
+);
+ok(machine && ts.isFunctionDeclaration(machine) && machine.body);
+const traversal = machine.body.statements.find(
+	(n) => ts.isFunctionDeclaration(n) && n.name?.text === "closure",
+);
+const expectedTraversal = parse(`function closure(initial){
+const result=new Set(initial);
+for(const from of result)
+ for(const e of edges[from]??[])
+  if($empty) result.add(e.to);
+return [...result].sort((a,b)=>a-b);
+}`).statements[0];
+ok(traversal && expectedTraversal);
+const edgeFields = new Map<string, ts.Node>();
+bind(expectedTraversal, traversal, edgeFields);
+const empty = edgeFields.get("$empty")?.getText();
+ok(empty === "!e.symbol" || empty === "e.symbol");
+const reachability = read("EpsilonClosure.smt2").replace(
+	"@empty",
+	empty === "!e.symbol" ? "epsilon" : "(not epsilon)",
+);
+strictEqual(check(reachability), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(and edge epsilon (not", "(and edge (not epsilon) (not"],
+	["(store ranks target (+ size 1))", "(store ranks source (+ size 1))"],
+	["(not (included ranks target))", "true"],
+	["(+ size (ite add 1 0))", "size"],
+	["(ite finish (+ cursor 1) cursor)", "(+ cursor 1)"],
+	["(ite finish 0 (+ offset 1))", "0"],
+	["(<= cursor size)", "(< cursor size)"],
+	[
+		"(=> (and edge epsilon (select closed source)) (select closed target))",
+		"true",
+	],
+] as const) {
+	ok(reachability.includes(from), from);
+	strictEqual(
+		check(reachability.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Insertion ordered traversal computes the least epsilon closure of every seed set",
 );

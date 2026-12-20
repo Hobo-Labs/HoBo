@@ -452,7 +452,7 @@ Message: composed when the command runs.
 
 What to do:
 
-- Run again.
+- Verify the selected store and existing App before retrying setup.
 
 ### HOBO_CI_APP_HANDOFF_FAILED
 
@@ -518,7 +518,7 @@ Message: composed when the command runs.
 
 What to do:
 
-- Run again: HoBo gives you a new link.
+- Check the existing GitHub App and saved credentials before starting another registration.
 
 ### HOBO_CI_APP_TIMEOUT
 
