@@ -75,6 +75,13 @@ export const PercentLimit = Schema.Int.check(
 ).pipe(Schema.brand("PercentLimit"));
 export type PercentLimit = typeof PercentLimit.Type;
 
+export const MAX_BACKOFF_MS = 60 * 60_000;
+export const BackoffMs = Schema.Int.check(
+	Schema.isGreaterThanOrEqualTo(0),
+	Schema.isLessThanOrEqualTo(MAX_BACKOFF_MS),
+).pipe(Schema.brand("GhBackoffMs"));
+export type BackoffMs = typeof BackoffMs.Type;
+
 export const EpochMs = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(
 	Schema.brand("EpochMs"),
 );
@@ -181,10 +188,13 @@ export const GhRouteStepConfig = Schema.Struct({
 });
 export type GhRouteStepConfig = typeof GhRouteStepConfig.Type;
 
+export const RetryAttempt = Schema.Literals([1, 2]);
+export type RetryAttempt = typeof RetryAttempt.Type;
+
 export const GhRetryPolicyConfig = Schema.Struct({
 	enabled: Schema.Boolean,
 	target: GhRetryTarget,
-	maxRetries: Schema.Literals([1, 2]),
+	maxRetries: RetryAttempt,
 });
 export type GhRetryPolicyConfig = typeof GhRetryPolicyConfig.Type;
 
