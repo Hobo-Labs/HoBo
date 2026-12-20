@@ -15,7 +15,7 @@ import { decimalBounds, precisionPredicate } from "./precision.mts";
 
 export function decimal(value: string | number) {
 	const text = String(value);
-	if (!/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(text))
+	if (!/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(text) || /^-0(\.0+)?$/.test(text))
 		throw new Error("nondecimal proof operand");
 	const magnitude = text.replace(/^-/, "") + (text.includes(".") ? "" : ".0");
 	return text.startsWith("-") ? `(- ${magnitude})` : magnitude;
@@ -162,7 +162,7 @@ export function problem() {
 	const names = new Map<string, { id: string; low: number; high: number }>();
 	const answers: string[] = [];
 	const labels: string[] = [];
-	let serial = 0;
+	let serial = 0n;
 	function fresh(sort: string) {
 		const id = `v${serial++}`;
 		lines.push(`(declare-const ${id} ${sort})`);
@@ -248,20 +248,20 @@ export function recordMatches(
 	reported: Record<string, string>,
 	present: Map<string, string> = new Map(),
 ) {
-	const keys = new Set([
-		...values.keys(),
-		...present.keys(),
-		...Object.keys(reported),
-	]);
-	return all(
-		Array.from(keys, (key) => {
-			const exists = present.get(key) ?? String(values.has(key));
-			if (!Object.hasOwn(reported, key)) return `(not ${exists})`;
-			const value = values.get(key);
-			if (value === undefined) return "false";
-			return all(exists, equal(value, decimal(reported[key] ?? "")));
-		}),
-	);
+	function field(key: string) {
+		const exists = present.get(key) ?? String(values.has(key));
+		if (!Object.hasOwn(reported, key)) return `(not ${exists})`;
+		const value = values.get(key);
+		if (value === undefined) return "false";
+		return all(exists, equal(value, decimal(reported[key] ?? "")));
+	}
+	let result = "(and true";
+	for (const key of values.keys()) result += " " + field(key);
+	for (const key of present.keys())
+		if (!values.has(key)) result += " " + field(key);
+	for (const key of Object.keys(reported))
+		if (!values.has(key) && !present.has(key)) result += " " + field(key);
+	return result + ")";
 }
 
 export function precedes(

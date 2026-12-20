@@ -52,6 +52,7 @@ export {
 	type InfisicalPlanLeaseScope,
 	type InfisicalPlanObservation,
 	type InfisicalRetryPolicy,
+	type InfisicalSignOut,
 } from "./client.js";
 export { InfisicalError, type InfisicalErrorCode } from "./errors.js";
 export { infisicalSecretRef, parseInfisicalSecretRef } from "./secret-ref.js";

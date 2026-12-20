@@ -207,6 +207,19 @@ its environment is absent. Status is recorded here only when a lane has run.
 A proxied run whose plugin is missing or off exits 0 with a placeholder; the adapter reports that as `placeholders_only`, never as a pass.
 Verified means the adapter against the real OpenSesame binary on Linux — not against `api.vercel.com`.
 
+### Environment credential read exceptions
+
+`anti-slop-hobo/no-environment-credential` checks every TypeScript and JavaScript file in the tree. `oxlint.config.ts` turns it off for these exact files and no others:
+
+| File | Why | Target |
+|---|---|---|
+| `examples/ci-runner-balancing/src/bin/host-runner.ts` | Matrix exception: the host runner reads its registration token from the process environment | A GitHub App installation token minted on the box |
+| `examples/ci-runner-balancing/src/bin/rebalance.ts` | Matrix exception: the rebalancer reads its admin token from the process environment | A GitHub App installation token minted on the box |
+| `packages/internal/providers/secrets/opensesame/test/fixtures/fake-opensesame.mts` | Test fake: it reports whether the store password reached the child, which is the behaviour under test | Stays a test fake |
+| `packages/internal/providers/secrets/opensesame/test/real/child-fetch.mts` | Test fake: it sends the `osr_` surrogate the child receives to the recording upstream | Stays a test fake |
+
+`packages/internal/manifest/provider/src/generate.ts` needs no exception: its environment reads are generated output inside a template string, which the rule does not parse as code.
+
 ## Operator takeaway
 
 1. **Offline dogfood:** hello-bindle + self-host-yard + self-host-station — no cloud account.  

@@ -12,8 +12,8 @@ import {
 	ROUTING_LOOP_EVENTS,
 	type RoutingTopology,
 } from "@hobo/stations";
+import { observation } from "@hobo/stations/testing";
 import { test } from "vitest";
-import { observation } from "../../../core/stations/test/fixtures/cutover-health.js";
 import { decideCandidateDispatch } from "../src/dispatcher.js";
 import { routingBudget } from "./fixtures/routing-budget.js";
 

@@ -2548,3 +2548,8 @@ and on 404 verify the host mounted /mcp. A timeout is inconclusive.
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+`@hobo/ci-gh-actions/bootstrap` exports the pinned runner version and digests,
+and `@hobo/ci-gh-actions/webhook-signature` exports `signWebhookBody` and
+`verifyWebhookSignature`, so other packages and the root tests import them by
+name instead of through `../` paths into `src/`.
