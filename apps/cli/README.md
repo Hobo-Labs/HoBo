@@ -1127,6 +1127,10 @@ Its entries link to this checkout, so the launcher would run `pnpm install` here
 whenever `node_modules/.pnpm/lock.yaml` differs from `pnpm-lock.yaml`. The test
 checks that the two match before it starts the launcher, and fails instead of
 installing into a checkout other test runs are using.
+`test/live-mcp-fresh-checkout.test.ts` installs a fresh worktree with no
+terminal, so its `pnpm install` passes `--config.confirmModulesPurge=false`:
+without it pnpm aborts on a node_modules purge prompt
+(`ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`).
 When the server exits before it answers, the failure quotes the last 4000
 characters of its stderr, so a CI run names the reason, such as that refusal when
 the runner's temporary directory sits inside a checkout.
