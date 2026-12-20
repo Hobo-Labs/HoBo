@@ -1,3 +1,4 @@
+import type { EpochMs } from "@hobo/core/measure";
 import { compareCodeUnits, compareInstants, compareSemver, parseInstant, semver } from "@hobo/core/order";
 
 interface Lease {
@@ -32,4 +33,11 @@ export function byHolder(leases: Lease[]): Lease[] {
 
 export function deadlineReached(deadline: Date, now: Date): boolean {
 	return now >= deadline;
+}
+
+declare function startOf(): EpochMs | undefined;
+
+export function elapsed(stoppedAt: EpochMs): number {
+	const startedAt = startOf();
+	return startedAt !== undefined && startedAt <= stoppedAt ? stoppedAt - startedAt : 0;
 }

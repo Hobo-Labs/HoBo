@@ -31,6 +31,8 @@ The runner also removes representative guards in temporary model copies and
 requires the checker to find counterexamples. The pricing CI workflow runs the
 same checks when either model or its runner changes.
 
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Hosting budget admission
 
 `admitIacTarget` applies the same durable authority to a provider-neutral IaC
@@ -357,6 +359,12 @@ JSON form and run the validator generated from that CUE
 Refusals are `CueConstraintError`s that name the protobuf field path. The
 TypeScript keeps only what CUE cannot state: residency tag semantics, duplicate
 resource IDs and labels, canonical property text, sorted lists and the digest.
+
+The tests vet receipts against these schemas with the pinned cue v0.18.0 that
+`cueBinary()` from `@hobo/repo-root` resolves (`HOBO_CUE_BIN`, then the
+`.tools` cache, then `PATH`) and fail when it is missing. They reach the
+TypeScript loader and the pricing corpus through `repoPath`, so they read the
+same files wherever the package sits in the checkout.
 
 Exact Yard or Camp selection requires a nonblank ID, and supplied IDs,
 environment types and requirement entries must be nonblank. A request must name

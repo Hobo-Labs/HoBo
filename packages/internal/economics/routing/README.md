@@ -14,6 +14,9 @@ instructions and compares each with its SMT definition on arbitrary
 integers. A transition model checks majority intersection, monotonic
 fencing epochs, lag and dwell under a successful restore. It assumes
 the underlying store enforces fencing and membership.
+The parser proof checks that this package links the checkout's
+`@hobo/economics-calculator`, which it finds through `repoPath` from
+`@hobo/repo-root`.
 
 Call `route(network)` with a parsed Network. The executable Pact under
 `contracts/pacts` shows the full wire format. Each demand is indivisible.
@@ -421,6 +424,16 @@ BaselineProjection uses the emitted baseline rejection guard, path choice and pr
 DwellReplay binds the trace verifier and instantiates the emitted baseline choice at the last path of an arbitrary demand group. For any later scan state, reading one more snapshot and then its prefix recovers the same path and start time as the forward update. Empty histories, reset boundaries, skipped decisions, repeated assignments and external locks are covered.
 
 AdmissionReplay binds the independent network rejection scan to the nine emitted admission predicates. Prefix induction checks repeated identifiers, remaining probability, and the first failure. Integer majority by division agrees with the compiled doubled threshold even at the largest odd and even voter counts. The proof checks the nonempty identifier and positive quorum schema constraints.
+
+DenseMinimum uses the slot order and membership preserved by FrontierOrder to prove the emitted array reduction satisfies minimumAt for every surviving rank. The empty prefix has no winner. A first entry initializes the accumulator and subsequent ties retain the earlier search rank, including across gaps. At exhaustion the same minimum premise used by Pareto and Reduction follows. Five witnesses and eight mutations check membership, initialization, ties and exhaustion.
+
+DenseBlocker checks the emitted dominance predicate at each surviving array slot. Before each callback all earlier slots lack a covering member. A hit supplies the first such member and proves the sparse scan result immediately even when later matches exist. A miss decreases the remaining length. Exhaustion excludes every covering member, including on an empty frontier. Five witnesses and eight mutations check the two exits, order, membership and prefix coverage.
+
+SparseLookup relates the first matching choice in each appended prefix to the digit array used by the interpreter. A prior hit cannot recur, a new match carries the exact digit and every miss uses the default extracted from the emitted evaluator. Standard native bigint decimal conversion has a left inverse on nonnegative slots. Five witnesses and eight mutations cover earlier matches, omitted zeros, future positions, maximum digits and slots past the safe integer limit.
+
+InputWidths tracks both directions between each input instruction and its search slot. The reverse index exists only in the proof. Intervening literals and binary instructions leave prior pairs intact. Each input appends its exact width to both tapes, bounded by the binary service choice or a nonempty path array. Four witnesses and seven mutations exercise interleaving, the maximum array length and bigint addresses.
+
+StaleResources combines the emitted timestamp predicate and early return guard. Each filter step retains earlier positions, appends exactly future or expired observations and maps each retained position to its resource identifier in order. Search starts exactly when every admitted observation is fresh. Four witnesses and seven mutations include inclusive expiry, future observations, prior failures and the maximum resource count.
 
 ## Ordering
 

@@ -1,0 +1,152 @@
+{
+	"consumer": {"name":"HoboDigitalOceanResolvers"},
+	"provider": {"name":"DigitalOceanFunctions"},
+	"interactions": [
+		{
+			"description": "functions namespace prod holds no greet action: read the prod namespace",
+			"request": {
+				"method": "GET",
+				"path": "/v2/functions/namespaces/cccccccc-dddd-eeee-ffff-000000000000",
+				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+			},
+			"response": {
+				"status": 200,
+				"headers": {"content-type":"application/json"},
+				"body": {
+					"namespace": {
+						"api_host": "https://faas-nyc1-2ef2e6cc.doserverless.co",
+						"namespace": "fn-cccccccc-dddd-eeee-ffff-000000000000",
+						"created_at": "2026-08-01T09:00:00Z",
+						"updated_at": "2026-08-01T09:00:00Z",
+						"label": "prod",
+						"region": "nyc1",
+						"uuid": "cccccccc-dddd-eeee-ffff-000000000000",
+						"key": "d1zcd455h01mqjfs4s2eaewyejehi5f2uj4etqq3h7cera8iwkub"
+					}
+				}
+			}
+		},
+		{
+			"description": "functions namespace prod holds no greet action: read the greet action, which does not exist",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/namespaces/fn-cccccccc-dddd-eeee-ffff-000000000000/actions/greet?code=true",
+				"headers": {
+					"authorization": "Basic Y2NjY2NjY2MtZGRkZC1lZWVlLWZmZmYtMDAwMDAwMDAwMDAwOmQxemNkNDU1aDAxbXFqZnM0czJlYWV3eWVqZWhpNWYydWo0ZXRxcTNoN2NlcmE4aXdrdWI=",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {"content-type":"application/json"},
+				"body": {"error":"The requested resource does not exist.","code":"4b2a0ab8c1b1e6f3a1d9c2e7"}
+			}
+		},
+		{
+			"description": "functions namespace prod holds no greet action: write the greet action",
+			"request": {
+				"method": "PUT",
+				"path": "/api/v1/namespaces/fn-cccccccc-dddd-eeee-ffff-000000000000/actions/greet?overwrite=true",
+				"headers": {
+					"authorization": "Basic Y2NjY2NjY2MtZGRkZC1lZWVlLWZmZmYtMDAwMDAwMDAwMDAwOmQxemNkNDU1aDAxbXFqZnM0czJlYWV3eWVqZWhpNWYydWo0ZXRxcTNoN2NlcmE4aXdrdWI=",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {"name":"greet","exec":{"kind":"nodejs:default"}}
+			},
+			"response": {
+				"status": 200,
+				"headers": {"content-type":"application/json"},
+				"body": {
+					"namespace": "fn-cccccccc-dddd-eeee-ffff-000000000000",
+					"name": "greet",
+					"version": "0.0.1",
+					"publish": false,
+					"updated": 1755600000000,
+					"exec": {"kind":"nodejs:default","code":"function main(){return{body:'hi'}}","binary":false},
+					"limits": {"timeout":3000,"memory":256},
+					"parameters": [],
+					"annotations": [{"key":"web-export","value":true},{"key":"exec","value":"nodejs:20"},{"key":"provide-api-key","value":false}]
+				}
+			}
+		},
+		{
+			"description": "functions namespace prod holds no greet action: read the greet action after it was written",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/namespaces/fn-cccccccc-dddd-eeee-ffff-000000000000/actions/greet?code=true",
+				"headers": {
+					"authorization": "Basic Y2NjY2NjY2MtZGRkZC1lZWVlLWZmZmYtMDAwMDAwMDAwMDAwOmQxemNkNDU1aDAxbXFqZnM0czJlYWV3eWVqZWhpNWYydWo0ZXRxcTNoN2NlcmE4aXdrdWI=",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {"content-type":"application/json"},
+				"body": {
+					"namespace": "fn-cccccccc-dddd-eeee-ffff-000000000000",
+					"name": "greet",
+					"version": "0.0.1",
+					"publish": false,
+					"updated": 1755600000000,
+					"exec": {"kind":"nodejs:default","code":"function main(){return{body:'hi'}}","binary":false},
+					"limits": {"timeout":3000,"memory":256},
+					"parameters": [],
+					"annotations": [{"key":"web-export","value":true},{"key":"exec","value":"nodejs:20"},{"key":"provide-api-key","value":false}]
+				}
+			}
+		},
+		{
+			"description": "functions namespace prod holds no greet action: delete the greet action",
+			"request": {
+				"method": "DELETE",
+				"path": "/api/v1/namespaces/fn-cccccccc-dddd-eeee-ffff-000000000000/actions/greet",
+				"headers": {
+					"authorization": "Basic Y2NjY2NjY2MtZGRkZC1lZWVlLWZmZmYtMDAwMDAwMDAwMDAwOmQxemNkNDU1aDAxbXFqZnM0czJlYWV3eWVqZWhpNWYydWo0ZXRxcTNoN2NlcmE4aXdrdWI=",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {"content-type":"application/json"},
+				"body": {
+					"namespace": "fn-cccccccc-dddd-eeee-ffff-000000000000",
+					"name": "greet",
+					"version": "0.0.1",
+					"publish": false,
+					"updated": 1755600000000,
+					"exec": {"kind":"nodejs:default","code":"function main(){return{body:'hi'}}","binary":false},
+					"limits": {"timeout":3000,"memory":256},
+					"parameters": [],
+					"annotations": [{"key":"web-export","value":true},{"key":"exec","value":"nodejs:20"},{"key":"provide-api-key","value":false}]
+				}
+			}
+		},
+		{
+			"description": "functions namespace prod holds no greet action: delete the greet action, which does not exist",
+			"request": {
+				"method": "DELETE",
+				"path": "/api/v1/namespaces/fn-cccccccc-dddd-eeee-ffff-000000000000/actions/greet",
+				"headers": {
+					"authorization": "Basic Y2NjY2NjY2MtZGRkZC1lZWVlLWZmZmYtMDAwMDAwMDAwMDAwOmQxemNkNDU1aDAxbXFqZnM0czJlYWV3eWVqZWhpNWYydWo0ZXRxcTNoN2NlcmE4aXdrdWI=",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {"content-type":"application/json"},
+				"body": {"error":"The requested resource does not exist.","code":"4b2a0ab8c1b1e6f3a1d9c2e7"}
+			}
+		},
+		{
+			"description": "functions namespace is missing: read the namespace",
+			"request": {
+				"method": "GET",
+				"path": "/v2/functions/namespaces/cccccccc-dddd-eeee-ffff-000000000000",
+				"headers": {"authorization":"Bearer dop_v1_fakepersonalaccesstoken0123456789abcdef","accept":"application/json"}
+			},
+			"response": {"status":404,"headers":{"content-type":"application/json"},"body":{"id":"not_found","message":"namespace not found"}}
+		}
+	],
+	"metadata": {"pactSpecification":{"version":"3.0.0"}}
+}

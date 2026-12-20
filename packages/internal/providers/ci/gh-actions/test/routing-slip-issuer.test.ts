@@ -1,8 +1,8 @@
-import { generateKeyPairSync } from "node:crypto";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { createVerify, generateKeyPairSync } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { repoRoot } from "@hobo/repo-root";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
@@ -27,14 +27,44 @@ import {
 	ROUTING_SLIP_LIFETIME_MS,
 } from "../src/routing-slip.js";
 import { runnerRoutingLabels } from "../src/runner-routing.js";
+import {
+	loadPackagePact,
+	pactWorlds,
+	requestLine,
+} from "./support/pact-world.js";
 
 const REPOSITORY = "Hobo-Labs/HoBo";
-const root = fileURLToPath(new URL("../../../../../..", import.meta.url));
-const POLICY = readBoxRoutingPolicy(root).policy;
+const POLICY = readBoxRoutingPolicy(repoRoot(import.meta.url)).policy;
 const LABELS = runnerRoutingLabels(POLICY);
 const NOW = Date.parse("2026-11-13T16:00:00.000Z");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const none: ReadonlySet<string> = new Set();
+const GITHUB_APP = loadPackagePact("github-app-boundary.pact.json");
+const GITHUB_APP_FIXTURES = z
+	.object({
+		metadata: z.object({
+			consumerFixtures: z.object({
+				appId: z.string(),
+				installationId: z.number().int(),
+				nowMilliseconds: z.number(),
+				appJwtClaims: z.object({
+					iat: z.number(),
+					exp: z.number(),
+					iss: z.string(),
+				}),
+			}),
+		}),
+	})
+	.parse(
+		JSON.parse(
+			readFileSync(
+				new URL("../contracts/github-app-boundary.pact.json", import.meta.url),
+				"utf8",
+			),
+		),
+	).metadata.consumerFixtures;
+const RECORDED_APP_AUTHORIZATION = "Bearer signed.app.jwt";
+const worlds = pactWorlds();
 type Json = z.infer<ReturnType<typeof z.json>>;
 const CommitBody = z.object({ message: z.string() });
 const messageOf = (call: { body: Json } | undefined) =>
@@ -359,39 +389,58 @@ describe("the issuer (ADR-0181, decisions 1-2)", () => {
 	);
 
 	it("cancels a pending ref update during token acquisition without cancelling the shared token", async () => {
-		const { privateKey } = generateKeyPairSync("rsa", {
+		const { privateKey, publicKey } = generateKeyPairSync("rsa", {
 			modulusLength: 2048,
 			privateKeyEncoding: { type: "pkcs1", format: "pem" },
 			publicKeyEncoding: { type: "spki", format: "pem" },
 		});
-		const token = Promise.withResolvers<Response>();
-		const methods: string[] = [];
+		const world = worlds.open(GITHUB_APP);
+		const tokenExchange = Promise.withResolvers<void>();
+		const appJwts: string[] = [];
 		const transport = createGithubAppTransport({
-			appId: "7",
+			appId: GITHUB_APP_FIXTURES.appId,
 			privateKey,
-			fetch: async (_url, init) => {
-				methods.push(init?.method ?? "GET");
-				return token.promise;
+			now: () => GITHUB_APP_FIXTURES.nowMilliseconds,
+			fetch: async (url, init) => {
+				const headers = new Headers(init?.headers);
+				appJwts.push(headers.get("Authorization")?.slice(7) ?? "");
+				headers.set("Authorization", RECORDED_APP_AUTHORIZATION);
+				await tokenExchange.promise;
+				return world.fetchImpl(url, { ...init, headers });
 			},
 		});
 		const trace = createRelayTrace({ sink: async () => {}, resource: {} });
 		const github = traceGithubTransport(withGithubReadCache(transport), trace);
+		const installationId = GITHUB_APP_FIXTURES.installationId;
 		try {
 			const pass = new AbortController();
 			const move = github.request(
-				7,
+				installationId,
 				"/repos/Hobo-Labs/HoBo/git/refs/hobo/routing-slip",
 				"PATCH",
 				"{}",
 				undefined,
 				pass.signal,
 			);
-			const shared = transport.installationToken(7);
+			const shared = transport.installationToken(installationId);
 			pass.abort();
-			token.resolve(Response.json({ token: "fixture" }));
+			tokenExchange.resolve();
 			await expect(move).rejects.toMatchObject({ name: "AbortError" });
-			await expect(shared).resolves.toBe("fixture");
-			expect(methods).toEqual(["POST"]);
+			await expect(shared).resolves.toBe("ghs_consumer_fixture_only");
+			expect(world.calls.map(requestLine)).toEqual([
+				`POST /app/installations/${installationId}/access_tokens`,
+			]);
+			expect(appJwts).toHaveLength(1);
+			const [header, payload, signature] = (appJwts[0] ?? "").split(".");
+			expect(
+				JSON.parse(Buffer.from(payload ?? "", "base64url").toString()),
+			).toEqual(GITHUB_APP_FIXTURES.appJwtClaims);
+			expect(
+				createVerify("RSA-SHA256")
+					.update(`${header}.${payload}`)
+					.verify(publicKey, signature ?? "", "base64url"),
+			).toBe(true);
+			worlds.assertHonoured();
 		} finally {
 			await trace.close();
 		}

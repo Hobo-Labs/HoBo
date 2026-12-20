@@ -39,6 +39,11 @@ export type ConnectionStatus =
 	| "revoked"
 	| "expired";
 
+export type ConnectionHealthStatus = Extract<
+	ConnectionStatus,
+	"needs-reauth" | "expired"
+>;
+
 export type ConnectionPrincipalRef = Readonly<{
 	kind: "user" | "agent" | "service" | "system";
 	id: string;
@@ -199,7 +204,7 @@ export function createConnectionTokenIssuedEvent(input: {
 export function createConnectionHealthChangedEvent(input: {
 	connectionId: string;
 	tenant: string;
-	status: ConnectionStatus;
+	status: ConnectionHealthStatus;
 	reason?: string;
 	seq?: number;
 	time?: string;

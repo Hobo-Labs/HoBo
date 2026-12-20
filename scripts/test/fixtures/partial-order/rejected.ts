@@ -30,3 +30,13 @@ export function byHolder(leases: Lease[]): Lease[] {
 export function compareLeases(left: Lease, right: Lease): boolean {
 	return left.holder < right.holder;
 }
+
+import type { EpochMs as InstantMs } from "@hobo/core/measure";
+
+export function defaultTimeSort(values: InstantMs[]): InstantMs[] {
+	return values.sort();
+}
+
+export function textTime<EpochMs extends string>(startedAt: EpochMs, stoppedAt: EpochMs): boolean {
+	return startedAt <= stoppedAt;
+}

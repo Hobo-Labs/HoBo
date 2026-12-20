@@ -4,6 +4,7 @@
  */
 
 import { createHash, randomUUID } from "node:crypto";
+import { compareSequences, sequence } from "@hobo/core/order";
 import { mustGet } from "@hobo/core/total-access";
 import {
 	CONNECTION_EVENTS,
@@ -665,12 +666,10 @@ export class ConnectionService {
 		}
 
 		if (!existing) return;
+		if (existing.status === "revoked") return;
 		if (
-			existing.status === "revoked" &&
-			(event.type === CONNECTION_EVENTS.Authorized ||
-				event.type === CONNECTION_EVENTS.HealthChanged ||
-				event.type === CONNECTION_EVENTS.NeedsReauth ||
-				event.type === CONNECTION_EVENTS.Rotated)
+			event.type !== CONNECTION_EVENTS.Revoked &&
+			compareSequences(sequence(event.seq), sequence(existing.seq)) <= 0
 		)
 			return;
 
@@ -705,8 +704,8 @@ export class ConnectionService {
 			event.type === CONNECTION_EVENTS.HealthChanged ||
 			event.type === CONNECTION_EVENTS.NeedsReauth
 		) {
-			// SAFETY: assertion to `ta.status as ConnectionStatus; thi` is required at this boundary.
-			const status = event.data.status as ConnectionStatus;
+			const status = event.data.status;
+			if (status !== "needs-reauth" && status !== "expired") return;
 			this.byId.set(
 				id,
 				Object.freeze({
@@ -747,7 +746,7 @@ export class ConnectionService {
 					...existing,
 					status: "revoked",
 					updatedAt: time,
-					seq: event.seq,
+					seq: Math.max(existing.seq, event.seq),
 				}),
 			);
 			return;

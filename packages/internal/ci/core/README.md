@@ -617,9 +617,6 @@ when their required timestamps are missing and are clamped at zero when clocks
 are out of order. A completed billed job is charged in whole minutes with a
 one-minute minimum. Runner labels are trimmed and sorted without regard to case
 before reports group them.
-Report rows and keys are ordered by UTF-16 code units, never by locale. Usage
-instants, fleet delivery expiries and observation sequences compare by value,
-not by text.
 
 ## Persistent platform policy
 
@@ -739,7 +736,11 @@ group and waits for runnable members to exit. It refuses to confirm shutdown if
 that cannot be established within the deadline; on Linux, unreaped zombies do
 not count as runnable processes. The Linux check reads at most 32 kernel process
 records before yielding to the event loop. A process disappearing during the
-scan is harmless. Other read failures prevent shutdown confirmation.
+scan is harmless. Other read failures prevent shutdown confirmation. The check
+refuses a group id below 2, because kill(2) reads 0 as the caller's own process
+group and -1 as every process it may signal. The group id is a branded
+`GroupLeaderPid` that only `parseGroupLeaderPid` produces from the spawned
+command's pid.
 
 ## Runner routing
 

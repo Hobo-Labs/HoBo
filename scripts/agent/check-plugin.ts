@@ -1601,10 +1601,14 @@ function trustedGithubHeadSha(
 	const headSha = raw?.trim();
 	if (headSha === undefined || headSha.length === 0) return undefined;
 	if (!/^[0-9a-f]{40,64}$/iu.test(headSha)) return undefined;
-	const verified = spawnSync("git", ["cat-file", "-e", `${headSha}^{commit}`], {
-		cwd: repoRoot,
-		encoding: "utf8",
-	});
+	const verified = spawnSync(
+		"git",
+		["cat-file", "-e", "--end-of-options", `${headSha}^{commit}`],
+		{
+			cwd: repoRoot,
+			encoding: "utf8",
+		},
+	);
 	if (verified.status !== 0) return undefined;
 	return headSha.toLowerCase();
 }
@@ -1615,7 +1619,7 @@ function gitResolvedCommit(
 ): string | undefined {
 	const result = spawnSync(
 		"git",
-		["rev-parse", "--verify", `${revision}^{commit}`],
+		["rev-parse", "--verify", "--end-of-options", `${revision}^{commit}`],
 		{
 			cwd: repoRoot,
 			encoding: "utf8",
@@ -1829,7 +1833,11 @@ function fileAt(
 	revision: string | undefined,
 	file: string,
 ): string | undefined {
-	return gitStdout(repoRoot, ["show", `${revision ?? ""}:${file}`]);
+	return gitStdout(repoRoot, [
+		"show",
+		"--end-of-options",
+		`${revision ?? ""}:${file}`,
+	]);
 }
 
 function agentToolingSectionChanged(
@@ -1883,7 +1891,7 @@ function isAncestorRevision(
 ): boolean {
 	const result = spawnSync(
 		"git",
-		["merge-base", "--is-ancestor", ancestor, descendant],
+		["merge-base", "--is-ancestor", "--end-of-options", ancestor, descendant],
 		{ cwd: repoRoot },
 	);
 	return result.error === undefined && result.status === 0;

@@ -124,7 +124,8 @@ verify the served artifact. Explicit non-sensitive `userData` can bootstrap a se
 
 Static catalog prices are marked `pricingStatus: "estimate"`; production budgets
 require current account-scoped bounds. The lifecycle regression suite and actual
-`#CostFact` CUE fixtures protect these identity, state and financial boundaries.
+`#CostFact` CUE fixtures protect these identity, state and financial boundaries. `test/hosting-price-schema.test.ts` vets them with the pinned cue v0.18.0 from
+`cueBinary()` in `@hobo/repo-root` and fails when it is missing.
 
 Hetzner's collections accept an exact `?name=` filter, so "does my resource
 already exist" is one bounded call rather than a paged scan — a nicer property
@@ -170,12 +171,32 @@ load-bearing.
 | `hetzner.volume/v1` | `GET/POST/DELETE /v1/volumes`, `POST …/actions/resize` |
 | `hetzner.object-storage/v1` | `HEAD/PUT/DELETE /{bucket}` on `<location>.your-objectstorage.com` (SigV4) |
 
+A bucket reconcile checks `HEAD /{bucket}` and creates the bucket only on a
+404. When the create answers 409, the resolver reads the `<Code>` of S3's Error
+XML once and acts on it:
+
+| S3 code | Meaning | Result |
+|---|---|---|
+| `BucketAlreadyOwnedByYou` | another reconcile created the bucket after the check | the bucket is adopted |
+| `BucketAlreadyExists` | another account holds the name | `RESOLVER_PROVIDER_REJECTED` |
+| any other code, or none | unknown | `RESOLVER_PROVIDER_REJECTED` |
+
 ## Tests
 
 `pnpm --filter @hobo/cloud-hetzner test` runs against the built `dist/`. Under turbo the `build`
 dependency already produced it; a standalone run builds it once through `scripts/dev/ensure-built.mts`.
 The `pretest` hook does not rebuild `dist/` itself, so a CI shard running several workspace tests at
 once never reads half-written declarations.
+
+`test/hosting-lifecycle.test.ts` drives the server resolver through `pactBackedTransport` over
+`contracts/provider-hetzner-cloud-servers.pact.json`, a hand-authored pact written from the
+[Hetzner Cloud API reference](https://docs.hetzner.cloud/reference/cloud#servers) for
+`GET /v1/servers?name=`, `GET`/`PUT`/`DELETE /v1/servers/{id}` and `POST /v1/servers`, with
+synthetic ids and a synthetic token. No provider has verified this pact. Each world must end
+with no unmatched call and no fidelity violation. A recorded `PUT` of the server's labels moves
+the world to the relabelled read, and the two responses the documented API never sends (a list
+holding `null` and a pinned read answering another id) replace only the body of a call that
+first matched the pact.
 
 ## Ordering
 

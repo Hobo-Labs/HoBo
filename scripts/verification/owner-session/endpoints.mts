@@ -24,6 +24,7 @@ import {
 	OwnerDeviceFailure,
 } from "../../../apps/cli/dist/owner-device-failure.js";
 import { ownerDeviceView } from "../../../apps/cli/dist/owner-device-view.js";
+import { guardLoopbackRequests } from "../../../packages/internal/core/kernel/src/loopback.ts";
 
 type Device = ReturnType<typeof createOwnerDevice>;
 type Dispatch = Parameters<typeof deliverPaired>[5];
@@ -34,12 +35,14 @@ async function localhost(
 	handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>,
 ) {
 	let failure: Error | undefined;
-	const server = createServer((req, res) => {
-		void handler(req, res).catch((error: Error) => {
-			failure = error;
-			res.destroy();
-		});
-	});
+	const server = createServer(
+		guardLoopbackRequests((req, res) => {
+			void handler(req, res).catch((error: Error) => {
+				failure = error;
+				res.destroy();
+			});
+		}),
+	);
 	server.listen(0, loopback);
 	await once(server, "listening");
 	const address = server.address();

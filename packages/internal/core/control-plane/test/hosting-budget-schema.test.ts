@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fromBinary, fromJson, toBinary } from "@bufbuild/protobuf";
+import { cueBinary } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { HostingPlanningInputSchema } from "../src/_generated/hosting_planning_pb.js";
 import { createHostingPlanningPass } from "../src/planner/hosting-budget.js";
@@ -40,7 +41,7 @@ function parse(name: string) {
 }
 
 function vetInput(input: string) {
-	const cue = process.env.HOBO_CUE_BIN ?? "cue";
+	const cue = cueBinary();
 	const directory = mkdtempSync(join(tmpdir(), "hobo-cue-"));
 	const inputPath = join(directory, "input.json");
 	writeFileSync(inputPath, input);

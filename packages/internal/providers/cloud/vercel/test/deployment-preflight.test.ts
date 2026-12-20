@@ -1,10 +1,45 @@
-import type { HttpTransport, TransportRequest } from "@hobo/core";
-import { describe, expect, it } from "vitest";
+import type { HttpTransport, TransportResponse } from "@hobo/core";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	preflightVercelGitDeployment,
 	type VercelDeploymentPreflightInput,
 } from "../src/deployment-preflight.js";
 import type { VercelResolverOptions } from "../src/resolvers.js";
+import {
+	discardPactWorld,
+	expectPactWorldsHonoured,
+	recordedPactWorld,
+} from "./support/pact-git-and-preflight.js";
+
+afterEach(expectPactWorldsHonoured);
+
+function vercelToken(options: {
+	wrongLink?: boolean;
+	missingLink?: boolean;
+	missingProject?: boolean;
+	wrongSettings?: boolean;
+	plan?: string;
+}): string {
+	if (options.wrongLink) return "tok-preflight-other-repo";
+	if (options.missingLink) return "tok-preflight-unlinked";
+	if (options.missingProject) return "tok-preflight-no-project";
+	if (options.wrongSettings) return "tok-preflight-other-settings";
+	if (options.plan === "pro") return "tok-preflight-pro";
+	return "tok-preflight-hobby";
+}
+
+const malformedLinkProject: TransportResponse = {
+	status: 200,
+	headers: {},
+	body: JSON.stringify({
+		id: "prj_123",
+		name: "hobo-ci",
+		accountId: "team_123",
+		rootDirectory: "apps/relay",
+		buildCommand: "pnpm build",
+		link: "not-a-link",
+	}),
+};
 
 const sha = "0123456789abcdef0123456789abcdef01234567";
 const input: VercelDeploymentPreflightInput = {
@@ -46,12 +81,14 @@ function fixture(
 		wrongBranch?: boolean;
 	} = {},
 ) {
-	const calls: TransportRequest[] = [];
+	const vercel = recordedPactWorld();
+	const token = vercelToken(options);
+	const calls = vercel.calls;
 	const scopes: unknown[] = [];
 	const transport: HttpTransport = async (call) => {
-		calls.push(call);
 		const url = new URL(call.url);
 		if (url.hostname === "api.github.com") {
+			calls.push(call);
 			if (options.sourceError) throw new Error("private-token-must-not-leak");
 			if (url.pathname.includes("/git/commits/"))
 				return {
@@ -115,48 +152,20 @@ function fixture(
 				body: "export default function handler() {}",
 			};
 		}
-		if (url.pathname === "/v9/projects/hobo-ci") {
-			if (options.missingProject)
-				return { status: 404, headers: {}, body: "{}" };
-			return {
-				status: 200,
-				headers: {},
-				body: JSON.stringify({
-					id: "prj_123",
-					name: "hobo-ci",
-					accountId: "team_123",
-					rootDirectory: options.wrongSettings ? "wrong" : "apps/relay",
-					buildCommand: "pnpm build",
-					link: options.malformedLink
-						? "not-a-link"
-						: options.missingLink
-							? null
-							: {
-									type: "github",
-									org: "Hobo-Labs",
-									repo: options.wrongLink ? "Other" : "HoBo",
-								},
-				}),
-			};
-		}
-		if (url.pathname === "/v2/teams/team_123")
-			return {
-				status: 200,
-				headers: {},
-				body: JSON.stringify({
-					id: "team_123",
-					billing: { plan: options.plan ?? "hobby" },
-				}),
-			};
-		return { status: 404, headers: {}, body: "{}" };
+		const recorded = await vercel.transport(call);
+		return options.malformedLink && url.pathname === "/v9/projects/hobo-ci"
+			? malformedLinkProject
+			: recorded;
 	};
 	return {
 		calls,
 		scopes,
 		transport,
+		token,
+		world: vercel.world,
 		options: {
 			teamId: "team_123",
-			resolveCredential: async () => "vercel-token",
+			resolveCredential: async () => token,
 			...(options.gitAuth
 				? {
 						resolveGitCredential: async (
@@ -385,7 +394,7 @@ describe("Vercel read-only deployment preflight", () => {
 			expect(call.headers?.authorization).toBe(
 				new URL(call.url).hostname === "api.github.com"
 					? "Bearer github-token"
-					: "Bearer vercel-token",
+					: `Bearer ${f.token}`,
 			);
 	});
 	it("redacts upstream failures instead of returning source credentials", async () => {
@@ -397,5 +406,25 @@ describe("Vercel read-only deployment preflight", () => {
 				f.transport,
 			),
 		).rejects.toThrow(/^GitHub preflight read failed$/u);
+	});
+	it("reports a Vercel read without the recorded accept header as a fidelity violation", async () => {
+		const f = fixture();
+		discardPactWorld(f.world);
+		const stripped: HttpTransport = async (call) =>
+			f.transport(
+				new URL(call.url).hostname === "api.vercel.com"
+					? {
+							...call,
+							headers: { authorization: call.headers?.authorization ?? "" },
+						}
+					: call,
+			);
+		await preflightVercelGitDeployment(input, f.options, stripped);
+		expect(
+			f.world.fidelityViolations().map(({ kind, path }) => ({ kind, path })),
+		).toEqual([
+			{ kind: "header-mismatch", path: "/v9/projects/hobo-ci?teamId=team_123" },
+			{ kind: "header-mismatch", path: "/v2/teams/team_123?teamId=team_123" },
+		]);
 	});
 });

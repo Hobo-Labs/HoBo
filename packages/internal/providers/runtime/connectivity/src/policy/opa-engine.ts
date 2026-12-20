@@ -165,11 +165,10 @@ function evalViaOpaCli(
 		opts.bin,
 		[
 			"eval",
-			"-f",
-			"json",
-			"-d",
-			opts.modulePath,
-			"-I",
+			"--format=json",
+			`--data=${opts.modulePath}`,
+			"--stdin-input",
+			"--",
 			`${opts.packagePath}.allow`,
 		],
 		{

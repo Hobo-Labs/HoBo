@@ -1025,10 +1025,15 @@ export function ghCliHttp(): Http {
 		raw: () => Promise.reject(new Error("gh api transport reads no raw URLs")),
 		async github(path, request) {
 			count += 1;
-			const args = ["api", "-X", request?.method ?? "GET", path.slice(1)];
 			const child = execFileAsync(
 				"gh",
-				request ? [...args, "--input", "-"] : args,
+				[
+					"api",
+					`--method=${request?.method ?? "GET"}`,
+					...(request ? ["--input=-"] : []),
+					"--",
+					path.slice(1),
+				],
 				{
 					encoding: "utf8",
 					maxBuffer: 64 * 1024 * 1024,

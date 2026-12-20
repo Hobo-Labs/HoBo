@@ -1,0 +1,2656 @@
+{
+	"consumer": {
+		"name": "HoboCloudVercelGitAndPreflight"
+	},
+	"provider": {
+		"name": "VercelGitAndPreflightApi"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"boundary": {
+			"description": "Hand-authored consumer expectations for the Vercel REST reads and writes behind the supervised Git function resolver, the Sandbox host preflight, the read-only Git deployment preflight and the project and Global Config boundary defenses. Each scenario is keyed by its own synthetic bearer token. No provider has verified this pact.",
+			"allowedHosts": [
+				"api.vercel.com",
+				"vercel.com"
+			],
+			"documentation": [
+				"https://vercel.com/docs/rest-api/projects/find-a-project-by-id-or-name",
+				"https://vercel.com/docs/rest-api/projects/create-a-new-project",
+				"https://vercel.com/docs/rest-api/deployments/list-deployments",
+				"https://vercel.com/docs/rest-api/deployments/create-a-new-deployment",
+				"https://vercel.com/docs/rest-api/deployments/get-a-deployment-by-id-or-url",
+				"https://vercel.com/docs/rest-api/deployments/delete-a-deployment",
+				"https://vercel.com/docs/rest-api/teams/get-a-team",
+				"https://vercel.com/docs/rest-api/sandboxes/list-sandboxes",
+				"https://vercel.com/docs/global-config/vercel-api"
+			]
+		}
+	},
+	"interactions": [
+		{
+			"description": "production: read the project by name",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-cd?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-production",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_owned",
+					"name": "hobo-cd",
+					"accountId": "team_owned",
+					"framework": null,
+					"rootDirectory": "apps/cli",
+					"buildCommand": "pnpm build",
+					"installCommand": null,
+					"nodeVersion": "22.x",
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "production: list the project deployments before any exists",
+			"request": {
+				"method": "GET",
+				"path": "/v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-production",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"deployments": [],
+					"pagination": {
+						"count": 0,
+						"next": null,
+						"prev": null
+					}
+				}
+			}
+		},
+		{
+			"description": "production: list the project deployments after the create",
+			"request": {
+				"method": "GET",
+				"path": "/v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-production",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"deployments": [
+						{
+							"uid": "dpl_owned",
+							"name": "hobo-cd",
+							"url": "cd-immutable.vercel.app",
+							"projectId": "prj_owned",
+							"created": 1767225600000,
+							"state": "READY",
+							"readyState": "READY",
+							"type": "LAMBDAS",
+							"source": "git",
+							"target": "production",
+							"meta": {
+								"hoboOperation": "sha256:dcfac1d551091864ffd7daa468f4583de1a2578e099ca50fe4d65bd4e9448a83",
+								"githubCommitSha": "0123456789abcdef0123456789abcdef01234567",
+								"githubOrg": "Hobo-Labs",
+								"githubRepo": "HoBo"
+							}
+						}
+					],
+					"pagination": {
+						"count": 1,
+						"next": null,
+						"prev": null
+					}
+				}
+			}
+		},
+		{
+			"description": "production: create the Git deployment",
+			"request": {
+				"method": "POST",
+				"path": "/v13/deployments?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-production",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "hobo-cd",
+					"project": "prj_owned",
+					"projectSettings": {
+						"rootDirectory": "apps/cli",
+						"buildCommand": "pnpm build",
+						"framework": null,
+						"sourceFilesOutsideRootDirectory": true
+					},
+					"gitSource": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"ref": "0123456789abcdef0123456789abcdef01234567",
+						"sha": "0123456789abcdef0123456789abcdef01234567"
+					},
+					"target": "production",
+					"autoAssignCustomDomains": false,
+					"meta": {
+						"hoboOperation": "sha256:dcfac1d551091864ffd7daa468f4583de1a2578e099ca50fe4d65bd4e9448a83"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "dpl_owned",
+					"name": "hobo-cd",
+					"url": "cd-immutable.vercel.app",
+					"projectId": "prj_owned",
+					"target": "production",
+					"readyState": "QUEUED",
+					"status": "QUEUED",
+					"createdAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "production: read the deployment with Git repository info",
+			"request": {
+				"method": "GET",
+				"path": "/v13/deployments/dpl_owned?withGitRepoInfo=true&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-production",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "dpl_owned",
+					"name": "hobo-cd",
+					"url": "cd-immutable.vercel.app",
+					"projectId": "prj_owned",
+					"team": {
+						"id": "team_owned",
+						"name": "HoBo Owned",
+						"slug": "hobo-owned"
+					},
+					"target": "production",
+					"readyState": "READY",
+					"status": "READY",
+					"createdAt": 1767225600000,
+					"ready": 1767225660000,
+					"source": "git",
+					"gitSource": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"ref": "0123456789abcdef0123456789abcdef01234567",
+						"sha": "0123456789abcdef0123456789abcdef01234567"
+					},
+					"meta": {
+						"hoboOperation": "sha256:dcfac1d551091864ffd7daa468f4583de1a2578e099ca50fe4d65bd4e9448a83",
+						"githubCommitSha": "0123456789abcdef0123456789abcdef01234567",
+						"githubOrg": "Hobo-Labs",
+						"githubRepo": "HoBo"
+					}
+				}
+			}
+		},
+		{
+			"description": "production: read the deployment after it is gone",
+			"request": {
+				"method": "GET",
+				"path": "/v13/deployments/dpl_owned?withGitRepoInfo=true&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-production",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "The deployment could not be found."
+					}
+				}
+			}
+		},
+		{
+			"description": "production: delete the deployment",
+			"request": {
+				"method": "DELETE",
+				"path": "/v13/deployments/dpl_owned?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-production",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"uid": "dpl_owned",
+					"state": "DELETED"
+				}
+			}
+		},
+		{
+			"description": "pinned project: read the project by name",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-cd?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-pinned",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_owned",
+					"name": "hobo-cd",
+					"accountId": "team_owned",
+					"framework": null,
+					"rootDirectory": "apps/cli",
+					"buildCommand": "pnpm build",
+					"installCommand": null,
+					"nodeVersion": "22.x",
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "pinned project: list the project deployments before any exists",
+			"request": {
+				"method": "GET",
+				"path": "/v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-pinned",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"deployments": [],
+					"pagination": {
+						"count": 0,
+						"next": null,
+						"prev": null
+					}
+				}
+			}
+		},
+		{
+			"description": "pinned project: list the project deployments after the create",
+			"request": {
+				"method": "GET",
+				"path": "/v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-pinned",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"deployments": [
+						{
+							"uid": "dpl_owned",
+							"name": "hobo-cd",
+							"url": "cd-immutable.vercel.app",
+							"projectId": "prj_owned",
+							"created": 1767225600000,
+							"state": "READY",
+							"readyState": "READY",
+							"type": "LAMBDAS",
+							"source": "git",
+							"target": "production",
+							"meta": {
+								"hoboOperation": "sha256:72eb0f77c02b6c3d2ad2d11d5bc8b26d874347c839773a6fd6010b4aeabeb369",
+								"githubCommitSha": "0123456789abcdef0123456789abcdef01234567",
+								"githubOrg": "Hobo-Labs",
+								"githubRepo": "HoBo"
+							}
+						}
+					],
+					"pagination": {
+						"count": 1,
+						"next": null,
+						"prev": null
+					}
+				}
+			}
+		},
+		{
+			"description": "pinned project: create the Git deployment",
+			"request": {
+				"method": "POST",
+				"path": "/v13/deployments?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-pinned",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "hobo-cd",
+					"project": "prj_owned",
+					"projectSettings": {
+						"rootDirectory": "apps/cli",
+						"buildCommand": "pnpm build",
+						"framework": null,
+						"sourceFilesOutsideRootDirectory": true
+					},
+					"gitSource": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"ref": "0123456789abcdef0123456789abcdef01234567",
+						"sha": "0123456789abcdef0123456789abcdef01234567"
+					},
+					"target": "production",
+					"autoAssignCustomDomains": false,
+					"meta": {
+						"hoboOperation": "sha256:72eb0f77c02b6c3d2ad2d11d5bc8b26d874347c839773a6fd6010b4aeabeb369"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "dpl_owned",
+					"name": "hobo-cd",
+					"url": "cd-immutable.vercel.app",
+					"projectId": "prj_owned",
+					"target": "production",
+					"readyState": "QUEUED",
+					"status": "QUEUED",
+					"createdAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "pinned project: read the deployment with Git repository info",
+			"request": {
+				"method": "GET",
+				"path": "/v13/deployments/dpl_owned?withGitRepoInfo=true&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-pinned",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "dpl_owned",
+					"name": "hobo-cd",
+					"url": "cd-immutable.vercel.app",
+					"projectId": "prj_owned",
+					"team": {
+						"id": "team_owned",
+						"name": "HoBo Owned",
+						"slug": "hobo-owned"
+					},
+					"target": "production",
+					"readyState": "READY",
+					"status": "READY",
+					"createdAt": 1767225600000,
+					"ready": 1767225660000,
+					"source": "git",
+					"gitSource": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"ref": "0123456789abcdef0123456789abcdef01234567",
+						"sha": "0123456789abcdef0123456789abcdef01234567"
+					},
+					"meta": {
+						"hoboOperation": "sha256:72eb0f77c02b6c3d2ad2d11d5bc8b26d874347c839773a6fd6010b4aeabeb369",
+						"githubCommitSha": "0123456789abcdef0123456789abcdef01234567",
+						"githubOrg": "Hobo-Labs",
+						"githubRepo": "HoBo"
+					}
+				}
+			}
+		},
+		{
+			"description": "pinned project: read the deployment after it is gone",
+			"request": {
+				"method": "GET",
+				"path": "/v13/deployments/dpl_owned?withGitRepoInfo=true&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-pinned",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "The deployment could not be found."
+					}
+				}
+			}
+		},
+		{
+			"description": "pinned project: delete the deployment",
+			"request": {
+				"method": "DELETE",
+				"path": "/v13/deployments/dpl_owned?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-pinned",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"uid": "dpl_owned",
+					"state": "DELETED"
+				}
+			}
+		},
+		{
+			"description": "pinned environment blob: read the project by name",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-cd?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-env-blob",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_owned",
+					"name": "hobo-cd",
+					"accountId": "team_owned",
+					"framework": null,
+					"rootDirectory": "apps/cli",
+					"buildCommand": "pnpm build",
+					"installCommand": null,
+					"nodeVersion": "22.x",
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "pinned environment blob: list the project deployments before any exists",
+			"request": {
+				"method": "GET",
+				"path": "/v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-env-blob",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"deployments": [],
+					"pagination": {
+						"count": 0,
+						"next": null,
+						"prev": null
+					}
+				}
+			}
+		},
+		{
+			"description": "pinned environment blob: create the Git deployment",
+			"request": {
+				"method": "POST",
+				"path": "/v13/deployments?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-env-blob",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "hobo-cd",
+					"project": "prj_owned",
+					"projectSettings": {
+						"rootDirectory": "apps/cli",
+						"buildCommand": "pnpm build",
+						"framework": null,
+						"sourceFilesOutsideRootDirectory": true
+					},
+					"gitSource": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"ref": "0123456789abcdef0123456789abcdef01234567",
+						"sha": "0123456789abcdef0123456789abcdef01234567"
+					},
+					"target": "production",
+					"autoAssignCustomDomains": false,
+					"env": {
+						"HOBO_CI_CACHE_MEMBERS": "[\"blob\"]"
+					},
+					"meta": {
+						"hoboOperation": "sha256:0d0ce0e21b0aa82e571028babc918041b89b90ef9d29d1bfe839c8a46859cd1d"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "dpl_owned",
+					"name": "hobo-cd",
+					"url": "cd-immutable.vercel.app",
+					"projectId": "prj_owned",
+					"target": "production",
+					"readyState": "QUEUED",
+					"status": "QUEUED",
+					"createdAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "pinned environment blob: read the deployment with Git repository info",
+			"request": {
+				"method": "GET",
+				"path": "/v13/deployments/dpl_owned?withGitRepoInfo=true&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-env-blob",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "dpl_owned",
+					"name": "hobo-cd",
+					"url": "cd-immutable.vercel.app",
+					"projectId": "prj_owned",
+					"team": {
+						"id": "team_owned",
+						"name": "HoBo Owned",
+						"slug": "hobo-owned"
+					},
+					"target": "production",
+					"readyState": "READY",
+					"status": "READY",
+					"createdAt": 1767225600000,
+					"ready": 1767225660000,
+					"source": "git",
+					"gitSource": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"ref": "0123456789abcdef0123456789abcdef01234567",
+						"sha": "0123456789abcdef0123456789abcdef01234567"
+					},
+					"meta": {
+						"hoboOperation": "sha256:0d0ce0e21b0aa82e571028babc918041b89b90ef9d29d1bfe839c8a46859cd1d",
+						"githubCommitSha": "0123456789abcdef0123456789abcdef01234567",
+						"githubOrg": "Hobo-Labs",
+						"githubRepo": "HoBo"
+					}
+				}
+			}
+		},
+		{
+			"description": "pinned environment blob and turso: read the project by name",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-cd?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-env-turso",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_owned",
+					"name": "hobo-cd",
+					"accountId": "team_owned",
+					"framework": null,
+					"rootDirectory": "apps/cli",
+					"buildCommand": "pnpm build",
+					"installCommand": null,
+					"nodeVersion": "22.x",
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "pinned environment blob and turso: list the project deployments before any exists",
+			"request": {
+				"method": "GET",
+				"path": "/v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-env-turso",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"deployments": [],
+					"pagination": {
+						"count": 0,
+						"next": null,
+						"prev": null
+					}
+				}
+			}
+		},
+		{
+			"description": "pinned environment blob and turso: create the Git deployment",
+			"request": {
+				"method": "POST",
+				"path": "/v13/deployments?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-env-turso",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "hobo-cd",
+					"project": "prj_owned",
+					"projectSettings": {
+						"rootDirectory": "apps/cli",
+						"buildCommand": "pnpm build",
+						"framework": null,
+						"sourceFilesOutsideRootDirectory": true
+					},
+					"gitSource": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"ref": "0123456789abcdef0123456789abcdef01234567",
+						"sha": "0123456789abcdef0123456789abcdef01234567"
+					},
+					"target": "production",
+					"autoAssignCustomDomains": false,
+					"env": {
+						"HOBO_CI_CACHE_MEMBERS": "[\"blob\",\"turso\"]"
+					},
+					"meta": {
+						"hoboOperation": "sha256:b7c002152ebf39d19a45910dd780ead8771ab6bd7499c802235d27a7d67c7a27"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "dpl_owned",
+					"name": "hobo-cd",
+					"url": "cd-immutable.vercel.app",
+					"projectId": "prj_owned",
+					"target": "production",
+					"readyState": "QUEUED",
+					"status": "QUEUED",
+					"createdAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "pinned environment blob and turso: read the deployment with Git repository info",
+			"request": {
+				"method": "GET",
+				"path": "/v13/deployments/dpl_owned?withGitRepoInfo=true&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-env-turso",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "dpl_owned",
+					"name": "hobo-cd",
+					"url": "cd-immutable.vercel.app",
+					"projectId": "prj_owned",
+					"team": {
+						"id": "team_owned",
+						"name": "HoBo Owned",
+						"slug": "hobo-owned"
+					},
+					"target": "production",
+					"readyState": "READY",
+					"status": "READY",
+					"createdAt": 1767225600000,
+					"ready": 1767225660000,
+					"source": "git",
+					"gitSource": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"ref": "0123456789abcdef0123456789abcdef01234567",
+						"sha": "0123456789abcdef0123456789abcdef01234567"
+					},
+					"meta": {
+						"hoboOperation": "sha256:b7c002152ebf39d19a45910dd780ead8771ab6bd7499c802235d27a7d67c7a27",
+						"githubCommitSha": "0123456789abcdef0123456789abcdef01234567",
+						"githubOrg": "Hobo-Labs",
+						"githubRepo": "HoBo"
+					}
+				}
+			}
+		},
+		{
+			"description": "preview: read the project by name",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-cd?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-preview",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_owned",
+					"name": "hobo-cd",
+					"accountId": "team_owned",
+					"framework": null,
+					"rootDirectory": "apps/cli",
+					"buildCommand": "pnpm build",
+					"installCommand": null,
+					"nodeVersion": "22.x",
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "preview: list the project deployments before any exists",
+			"request": {
+				"method": "GET",
+				"path": "/v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-preview",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"deployments": [],
+					"pagination": {
+						"count": 0,
+						"next": null,
+						"prev": null
+					}
+				}
+			}
+		},
+		{
+			"description": "preview: list the project deployments after the create",
+			"request": {
+				"method": "GET",
+				"path": "/v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-preview",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"deployments": [
+						{
+							"uid": "dpl_owned",
+							"name": "hobo-cd",
+							"url": "cd-immutable.vercel.app",
+							"projectId": "prj_owned",
+							"created": 1767225600000,
+							"state": "READY",
+							"readyState": "READY",
+							"type": "LAMBDAS",
+							"source": "git",
+							"target": null,
+							"meta": {
+								"hoboOperation": "sha256:a35a292d734c29f55e13cd28caf334219b7d1e1b70f8c3c6c6423471846d5a67",
+								"githubCommitSha": "0123456789abcdef0123456789abcdef01234567",
+								"githubOrg": "Hobo-Labs",
+								"githubRepo": "HoBo",
+								"githubCommitRef": "hobo-preview"
+							}
+						}
+					],
+					"pagination": {
+						"count": 1,
+						"next": null,
+						"prev": null
+					}
+				}
+			}
+		},
+		{
+			"description": "preview: create the Git deployment",
+			"request": {
+				"method": "POST",
+				"path": "/v13/deployments?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-preview",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "hobo-cd",
+					"project": "prj_owned",
+					"projectSettings": {
+						"rootDirectory": "apps/cli",
+						"buildCommand": "pnpm build",
+						"framework": null,
+						"sourceFilesOutsideRootDirectory": true
+					},
+					"gitSource": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"ref": "hobo-preview",
+						"sha": "0123456789abcdef0123456789abcdef01234567"
+					},
+					"autoAssignCustomDomains": false,
+					"meta": {
+						"hoboOperation": "sha256:a35a292d734c29f55e13cd28caf334219b7d1e1b70f8c3c6c6423471846d5a67"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "dpl_owned",
+					"name": "hobo-cd",
+					"url": "cd-immutable.vercel.app",
+					"projectId": "prj_owned",
+					"target": null,
+					"readyState": "QUEUED",
+					"status": "QUEUED",
+					"createdAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "preview: read the deployment with Git repository info",
+			"request": {
+				"method": "GET",
+				"path": "/v13/deployments/dpl_owned?withGitRepoInfo=true&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-preview",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "dpl_owned",
+					"name": "hobo-cd",
+					"url": "cd-immutable.vercel.app",
+					"projectId": "prj_owned",
+					"team": {
+						"id": "team_owned",
+						"name": "HoBo Owned",
+						"slug": "hobo-owned"
+					},
+					"target": null,
+					"readyState": "READY",
+					"status": "READY",
+					"createdAt": 1767225600000,
+					"ready": 1767225660000,
+					"source": "git",
+					"gitSource": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"ref": "hobo-preview",
+						"sha": "0123456789abcdef0123456789abcdef01234567"
+					},
+					"meta": {
+						"hoboOperation": "sha256:a35a292d734c29f55e13cd28caf334219b7d1e1b70f8c3c6c6423471846d5a67",
+						"githubCommitSha": "0123456789abcdef0123456789abcdef01234567",
+						"githubCommitRef": "hobo-preview",
+						"githubOrg": "Hobo-Labs",
+						"githubRepo": "HoBo"
+					}
+				}
+			}
+		},
+		{
+			"description": "preview answered by a production deployment: read the project by name",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-cd?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-preview-mismatch",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_owned",
+					"name": "hobo-cd",
+					"accountId": "team_owned",
+					"framework": null,
+					"rootDirectory": "apps/cli",
+					"buildCommand": "pnpm build",
+					"installCommand": null,
+					"nodeVersion": "22.x",
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "preview answered by a production deployment: list the project deployments before any exists",
+			"request": {
+				"method": "GET",
+				"path": "/v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-preview-mismatch",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"deployments": [],
+					"pagination": {
+						"count": 0,
+						"next": null,
+						"prev": null
+					}
+				}
+			}
+		},
+		{
+			"description": "preview answered by a production deployment: create the Git deployment",
+			"request": {
+				"method": "POST",
+				"path": "/v13/deployments?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-preview-mismatch",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "hobo-cd",
+					"project": "prj_owned",
+					"projectSettings": {
+						"rootDirectory": "apps/cli",
+						"buildCommand": "pnpm build",
+						"framework": null,
+						"sourceFilesOutsideRootDirectory": true
+					},
+					"gitSource": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"ref": "hobo-preview",
+						"sha": "0123456789abcdef0123456789abcdef01234567"
+					},
+					"autoAssignCustomDomains": false,
+					"meta": {
+						"hoboOperation": "sha256:a35a292d734c29f55e13cd28caf334219b7d1e1b70f8c3c6c6423471846d5a67"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "dpl_owned",
+					"name": "hobo-cd",
+					"url": "cd-immutable.vercel.app",
+					"projectId": "prj_owned",
+					"target": null,
+					"readyState": "QUEUED",
+					"status": "QUEUED",
+					"createdAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "preview answered by a production deployment: read the deployment with Git repository info",
+			"request": {
+				"method": "GET",
+				"path": "/v13/deployments/dpl_owned?withGitRepoInfo=true&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-preview-mismatch",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "dpl_owned",
+					"name": "hobo-cd",
+					"url": "cd-immutable.vercel.app",
+					"projectId": "prj_owned",
+					"team": {
+						"id": "team_owned",
+						"name": "HoBo Owned",
+						"slug": "hobo-owned"
+					},
+					"target": "production",
+					"readyState": "READY",
+					"status": "READY",
+					"createdAt": 1767225600000,
+					"ready": 1767225660000,
+					"source": "git",
+					"gitSource": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"ref": "0123456789abcdef0123456789abcdef01234567",
+						"sha": "0123456789abcdef0123456789abcdef01234567"
+					},
+					"meta": {
+						"hoboOperation": "sha256:a35a292d734c29f55e13cd28caf334219b7d1e1b70f8c3c6c6423471846d5a67",
+						"githubCommitSha": "0123456789abcdef0123456789abcdef01234567",
+						"githubOrg": "Hobo-Labs",
+						"githubRepo": "HoBo"
+					}
+				}
+			}
+		},
+		{
+			"description": "deployment built from another commit: read the project by name",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-cd?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-other-commit",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_owned",
+					"name": "hobo-cd",
+					"accountId": "team_owned",
+					"framework": null,
+					"rootDirectory": "apps/cli",
+					"buildCommand": "pnpm build",
+					"installCommand": null,
+					"nodeVersion": "22.x",
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "deployment built from another commit: list the project deployments before any exists",
+			"request": {
+				"method": "GET",
+				"path": "/v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-other-commit",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"deployments": [],
+					"pagination": {
+						"count": 0,
+						"next": null,
+						"prev": null
+					}
+				}
+			}
+		},
+		{
+			"description": "deployment built from another commit: create the Git deployment",
+			"request": {
+				"method": "POST",
+				"path": "/v13/deployments?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-other-commit",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "hobo-cd",
+					"project": "prj_owned",
+					"projectSettings": {
+						"rootDirectory": "apps/cli",
+						"buildCommand": "pnpm build",
+						"framework": null,
+						"sourceFilesOutsideRootDirectory": true
+					},
+					"gitSource": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"ref": "0123456789abcdef0123456789abcdef01234567",
+						"sha": "0123456789abcdef0123456789abcdef01234567"
+					},
+					"target": "production",
+					"autoAssignCustomDomains": false,
+					"meta": {
+						"hoboOperation": "sha256:dcfac1d551091864ffd7daa468f4583de1a2578e099ca50fe4d65bd4e9448a83"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "dpl_owned",
+					"name": "hobo-cd",
+					"url": "cd-immutable.vercel.app",
+					"projectId": "prj_owned",
+					"target": "production",
+					"readyState": "QUEUED",
+					"status": "QUEUED",
+					"createdAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "deployment built from another commit: read the deployment with Git repository info",
+			"request": {
+				"method": "GET",
+				"path": "/v13/deployments/dpl_owned?withGitRepoInfo=true&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-other-commit",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "dpl_owned",
+					"name": "hobo-cd",
+					"url": "cd-immutable.vercel.app",
+					"projectId": "prj_owned",
+					"team": {
+						"id": "team_owned",
+						"name": "HoBo Owned",
+						"slug": "hobo-owned"
+					},
+					"target": "production",
+					"readyState": "READY",
+					"status": "READY",
+					"createdAt": 1767225600000,
+					"ready": 1767225660000,
+					"source": "git",
+					"gitSource": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"ref": "0123456789abcdef0123456789abcdef01234567",
+						"sha": "0123456789abcdef0123456789abcdef01234567"
+					},
+					"meta": {
+						"hoboOperation": "sha256:dcfac1d551091864ffd7daa468f4583de1a2578e099ca50fe4d65bd4e9448a83",
+						"githubCommitSha": "ffffffffffffffffffffffffffffffffffffffff",
+						"githubOrg": "Hobo-Labs",
+						"githubRepo": "HoBo"
+					}
+				}
+			}
+		},
+		{
+			"description": "new project: read the project before it exists",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-cd?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-new-project",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "Project not found."
+					}
+				}
+			}
+		},
+		{
+			"description": "new project: read the project after the create",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-cd?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-new-project",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_owned",
+					"name": "hobo-cd",
+					"accountId": "team_owned",
+					"framework": null,
+					"rootDirectory": "apps/cli",
+					"buildCommand": "pnpm build",
+					"installCommand": null,
+					"nodeVersion": "22.x",
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "new project: create the project",
+			"request": {
+				"method": "POST",
+				"path": "/v9/projects?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-new-project",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "hobo-cd",
+					"rootDirectory": "apps/cli",
+					"buildCommand": "pnpm build"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_owned",
+					"name": "hobo-cd",
+					"accountId": "team_owned",
+					"framework": null,
+					"rootDirectory": "apps/cli",
+					"buildCommand": "pnpm build",
+					"installCommand": null,
+					"nodeVersion": "22.x",
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "new project: list the project deployments before any exists",
+			"request": {
+				"method": "GET",
+				"path": "/v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-new-project",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"deployments": [],
+					"pagination": {
+						"count": 0,
+						"next": null,
+						"prev": null
+					}
+				}
+			}
+		},
+		{
+			"description": "new project: list the project deployments after the create",
+			"request": {
+				"method": "GET",
+				"path": "/v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-new-project",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"deployments": [
+						{
+							"uid": "dpl_owned",
+							"name": "hobo-cd",
+							"url": "cd-immutable.vercel.app",
+							"projectId": "prj_owned",
+							"created": 1767225600000,
+							"state": "READY",
+							"readyState": "READY",
+							"type": "LAMBDAS",
+							"source": "git",
+							"target": "production",
+							"meta": {
+								"hoboOperation": "sha256:dcfac1d551091864ffd7daa468f4583de1a2578e099ca50fe4d65bd4e9448a83",
+								"githubCommitSha": "0123456789abcdef0123456789abcdef01234567",
+								"githubOrg": "Hobo-Labs",
+								"githubRepo": "HoBo"
+							}
+						}
+					],
+					"pagination": {
+						"count": 1,
+						"next": null,
+						"prev": null
+					}
+				}
+			}
+		},
+		{
+			"description": "new project: create the Git deployment",
+			"request": {
+				"method": "POST",
+				"path": "/v13/deployments?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-new-project",
+					"accept": "application/json",
+					"content-type": "application/json"
+				},
+				"body": {
+					"name": "hobo-cd",
+					"project": "prj_owned",
+					"projectSettings": {
+						"rootDirectory": "apps/cli",
+						"buildCommand": "pnpm build",
+						"framework": null,
+						"sourceFilesOutsideRootDirectory": true
+					},
+					"gitSource": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"ref": "0123456789abcdef0123456789abcdef01234567",
+						"sha": "0123456789abcdef0123456789abcdef01234567"
+					},
+					"target": "production",
+					"autoAssignCustomDomains": false,
+					"meta": {
+						"hoboOperation": "sha256:dcfac1d551091864ffd7daa468f4583de1a2578e099ca50fe4d65bd4e9448a83"
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "dpl_owned",
+					"name": "hobo-cd",
+					"url": "cd-immutable.vercel.app",
+					"projectId": "prj_owned",
+					"target": "production",
+					"readyState": "QUEUED",
+					"status": "QUEUED",
+					"createdAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "new project: read the deployment with Git repository info",
+			"request": {
+				"method": "GET",
+				"path": "/v13/deployments/dpl_owned?withGitRepoInfo=true&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-new-project",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "dpl_owned",
+					"name": "hobo-cd",
+					"url": "cd-immutable.vercel.app",
+					"projectId": "prj_owned",
+					"team": {
+						"id": "team_owned",
+						"name": "HoBo Owned",
+						"slug": "hobo-owned"
+					},
+					"target": "production",
+					"readyState": "READY",
+					"status": "READY",
+					"createdAt": 1767225600000,
+					"ready": 1767225660000,
+					"source": "git",
+					"gitSource": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"ref": "0123456789abcdef0123456789abcdef01234567",
+						"sha": "0123456789abcdef0123456789abcdef01234567"
+					},
+					"meta": {
+						"hoboOperation": "sha256:dcfac1d551091864ffd7daa468f4583de1a2578e099ca50fe4d65bd4e9448a83",
+						"githubCommitSha": "0123456789abcdef0123456789abcdef01234567",
+						"githubOrg": "Hobo-Labs",
+						"githubRepo": "HoBo"
+					}
+				}
+			}
+		},
+		{
+			"description": "foreign team: read a project owned by another team",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-cd?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-foreign-team",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_owned",
+					"name": "hobo-cd",
+					"accountId": "team_foreign",
+					"framework": null,
+					"rootDirectory": "apps/cli",
+					"buildCommand": "pnpm build",
+					"installCommand": null,
+					"nodeVersion": "22.x",
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "foreign settings: read a project with other build settings",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-cd?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-foreign-settings",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_owned",
+					"name": "hobo-cd",
+					"accountId": "team_owned",
+					"framework": "nextjs",
+					"rootDirectory": "apps/site",
+					"buildCommand": "next build",
+					"installCommand": null,
+					"nodeVersion": "22.x",
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "foreign settings: list the project deployments",
+			"request": {
+				"method": "GET",
+				"path": "/v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-foreign-settings",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"deployments": [],
+					"pagination": {
+						"count": 0,
+						"next": null,
+						"prev": null
+					}
+				}
+			}
+		},
+		{
+			"description": "source built by Git: read the project",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-cd?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-source-built",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_owned",
+					"name": "hobo-cd",
+					"accountId": "team_owned",
+					"framework": null,
+					"rootDirectory": "apps/cli",
+					"buildCommand": "pnpm build",
+					"installCommand": null,
+					"nodeVersion": "22.x",
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "source built by Git: read a deployment without the HoBo operation marker",
+			"request": {
+				"method": "GET",
+				"path": "/v13/deployments/dpl_owned?withGitRepoInfo=true&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-source-built",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "dpl_owned",
+					"name": "hobo-cd",
+					"url": "cd-immutable.vercel.app",
+					"projectId": "prj_owned",
+					"team": {
+						"id": "team_owned",
+						"name": "HoBo Owned",
+						"slug": "hobo-owned"
+					},
+					"target": "production",
+					"readyState": "READY",
+					"status": "READY",
+					"createdAt": 1767225600000,
+					"ready": 1767225660000,
+					"source": "git",
+					"gitSource": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"ref": "0123456789abcdef0123456789abcdef01234567",
+						"sha": "0123456789abcdef0123456789abcdef01234567"
+					},
+					"meta": {
+						"githubCommitSha": "0123456789abcdef0123456789abcdef01234567",
+						"githubOrg": "Hobo-Labs",
+						"githubRepo": "HoBo"
+					}
+				}
+			}
+		},
+		{
+			"description": "inventory denied: read the project",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-cd?teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-inventory-denied",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_owned",
+					"name": "hobo-cd",
+					"accountId": "team_owned",
+					"framework": null,
+					"rootDirectory": "apps/cli",
+					"buildCommand": "pnpm build",
+					"installCommand": null,
+					"nodeVersion": "22.x",
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "inventory denied: read the deployment after it is gone",
+			"request": {
+				"method": "GET",
+				"path": "/v13/deployments/dpl_owned?withGitRepoInfo=true&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-inventory-denied",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "The deployment could not be found."
+					}
+				}
+			}
+		},
+		{
+			"description": "inventory denied: list deployments without permission",
+			"request": {
+				"method": "GET",
+				"path": "/v7/deployments?projectId=prj_owned&limit=100&teamId=team_owned",
+				"headers": {
+					"authorization": "Bearer tok-git-inventory-denied",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 403,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "forbidden",
+						"message": "You don't have permission to list the deployment."
+					}
+				}
+			}
+		},
+		{
+			"description": "sandbox project linked to the repository: read the project",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer tok-sandbox-linked",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_123",
+					"name": "hobo-runner",
+					"accountId": "team_123",
+					"framework": null,
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000,
+					"link": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"repoId": 123456789,
+						"productionBranch": "main",
+						"createdAt": 1767225600000,
+						"updatedAt": 1767225600000,
+						"deployHooks": []
+					}
+				}
+			}
+		},
+		{
+			"description": "sandbox project linked to the repository: list the project sandboxes",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/sandboxes?teamId=team_123&project=prj_123&limit=1",
+				"headers": {
+					"authorization": "Bearer tok-sandbox-linked",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"pagination": {
+						"count": 0,
+						"next": null
+					},
+					"sandboxes": []
+				}
+			}
+		},
+		{
+			"description": "sandbox project without a Git link: read the project",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer tok-sandbox-unlinked",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_123",
+					"name": "hobo-runner",
+					"accountId": "team_123",
+					"framework": null,
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000,
+					"link": null
+				}
+			}
+		},
+		{
+			"description": "sandbox project without a Git link: list the project sandboxes",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/sandboxes?teamId=team_123&project=prj_123&limit=1",
+				"headers": {
+					"authorization": "Bearer tok-sandbox-unlinked",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"pagination": {
+						"count": 0,
+						"next": null
+					},
+					"sandboxes": []
+				}
+			}
+		},
+		{
+			"description": "sandbox project owned by another team: read the project",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer tok-sandbox-foreign-team",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_123",
+					"name": "hobo-runner",
+					"accountId": "team_other",
+					"framework": null,
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "sandbox project owned by another team: list the project sandboxes",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/sandboxes?teamId=team_123&project=prj_123&limit=1",
+				"headers": {
+					"authorization": "Bearer tok-sandbox-foreign-team",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"pagination": {
+						"count": 0,
+						"next": null
+					},
+					"sandboxes": []
+				}
+			}
+		},
+		{
+			"description": "sandbox project linked to another repository: read the project",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer tok-sandbox-other-repo",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_123",
+					"name": "hobo-runner",
+					"accountId": "team_123",
+					"framework": null,
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000,
+					"link": {
+						"type": "github",
+						"org": "other",
+						"repo": "HoBo",
+						"repoId": 123456789,
+						"productionBranch": "main",
+						"createdAt": 1767225600000,
+						"updatedAt": 1767225600000,
+						"deployHooks": []
+					}
+				}
+			}
+		},
+		{
+			"description": "sandbox project linked to another repository: list the project sandboxes",
+			"request": {
+				"method": "GET",
+				"path": "/api/v2/sandboxes?teamId=team_123&project=prj_123&limit=1",
+				"headers": {
+					"authorization": "Bearer tok-sandbox-other-repo",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"pagination": {
+						"count": 0,
+						"next": null
+					},
+					"sandboxes": []
+				}
+			}
+		},
+		{
+			"description": "preflight on Hobby: read the project",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-ci?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer tok-preflight-hobby",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_123",
+					"name": "hobo-ci",
+					"accountId": "team_123",
+					"framework": null,
+					"rootDirectory": "apps/relay",
+					"buildCommand": "pnpm build",
+					"installCommand": null,
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000,
+					"link": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"repoId": 123456789,
+						"productionBranch": "main",
+						"createdAt": 1767225600000,
+						"updatedAt": 1767225600000,
+						"deployHooks": []
+					}
+				}
+			}
+		},
+		{
+			"description": "preflight on Hobby: read the project by id",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer tok-preflight-hobby",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_123",
+					"name": "hobo-ci",
+					"accountId": "team_123",
+					"framework": null,
+					"rootDirectory": "apps/relay",
+					"buildCommand": "pnpm build",
+					"installCommand": null,
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000,
+					"link": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"repoId": 123456789,
+						"productionBranch": "main",
+						"createdAt": 1767225600000,
+						"updatedAt": 1767225600000,
+						"deployHooks": []
+					}
+				}
+			}
+		},
+		{
+			"description": "preflight on Hobby: read the team",
+			"request": {
+				"method": "GET",
+				"path": "/v2/teams/team_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer tok-preflight-hobby",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "team_123",
+					"slug": "hobo-labs",
+					"name": "HoBo Labs",
+					"createdAt": 1767225600000,
+					"billing": {
+						"plan": "hobby",
+						"period": null,
+						"status": "active"
+					}
+				}
+			}
+		},
+		{
+			"description": "preflight on Pro: read the project",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-ci?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer tok-preflight-pro",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_123",
+					"name": "hobo-ci",
+					"accountId": "team_123",
+					"framework": null,
+					"rootDirectory": "apps/relay",
+					"buildCommand": "pnpm build",
+					"installCommand": null,
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000,
+					"link": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"repoId": 123456789,
+						"productionBranch": "main",
+						"createdAt": 1767225600000,
+						"updatedAt": 1767225600000,
+						"deployHooks": []
+					}
+				}
+			}
+		},
+		{
+			"description": "preflight on Pro: read the project by id",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer tok-preflight-pro",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_123",
+					"name": "hobo-ci",
+					"accountId": "team_123",
+					"framework": null,
+					"rootDirectory": "apps/relay",
+					"buildCommand": "pnpm build",
+					"installCommand": null,
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000,
+					"link": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"repoId": 123456789,
+						"productionBranch": "main",
+						"createdAt": 1767225600000,
+						"updatedAt": 1767225600000,
+						"deployHooks": []
+					}
+				}
+			}
+		},
+		{
+			"description": "preflight on Pro: read the team",
+			"request": {
+				"method": "GET",
+				"path": "/v2/teams/team_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer tok-preflight-pro",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "team_123",
+					"slug": "hobo-labs",
+					"name": "HoBo Labs",
+					"createdAt": 1767225600000,
+					"billing": {
+						"plan": "pro",
+						"period": null,
+						"status": "active"
+					}
+				}
+			}
+		},
+		{
+			"description": "preflight with a project linked to another repository: read the project",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-ci?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer tok-preflight-other-repo",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_123",
+					"name": "hobo-ci",
+					"accountId": "team_123",
+					"framework": null,
+					"rootDirectory": "apps/relay",
+					"buildCommand": "pnpm build",
+					"installCommand": null,
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000,
+					"link": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "Other",
+						"repoId": 123456789,
+						"productionBranch": "main",
+						"createdAt": 1767225600000,
+						"updatedAt": 1767225600000,
+						"deployHooks": []
+					}
+				}
+			}
+		},
+		{
+			"description": "preflight with a project linked to another repository: read the team",
+			"request": {
+				"method": "GET",
+				"path": "/v2/teams/team_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer tok-preflight-other-repo",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "team_123",
+					"slug": "hobo-labs",
+					"name": "HoBo Labs",
+					"createdAt": 1767225600000,
+					"billing": {
+						"plan": "hobby",
+						"period": null,
+						"status": "active"
+					}
+				}
+			}
+		},
+		{
+			"description": "preflight with a project without a Git link: read the project",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-ci?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer tok-preflight-unlinked",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_123",
+					"name": "hobo-ci",
+					"accountId": "team_123",
+					"framework": null,
+					"rootDirectory": "apps/relay",
+					"buildCommand": "pnpm build",
+					"installCommand": null,
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000,
+					"link": null
+				}
+			}
+		},
+		{
+			"description": "preflight with a project without a Git link: read the team",
+			"request": {
+				"method": "GET",
+				"path": "/v2/teams/team_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer tok-preflight-unlinked",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "team_123",
+					"slug": "hobo-labs",
+					"name": "HoBo Labs",
+					"createdAt": 1767225600000,
+					"billing": {
+						"plan": "hobby",
+						"period": null,
+						"status": "active"
+					}
+				}
+			}
+		},
+		{
+			"description": "preflight with other project settings: read the project",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-ci?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer tok-preflight-other-settings",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_123",
+					"name": "hobo-ci",
+					"accountId": "team_123",
+					"framework": null,
+					"rootDirectory": "wrong",
+					"buildCommand": "pnpm build",
+					"installCommand": null,
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000,
+					"link": {
+						"type": "github",
+						"org": "Hobo-Labs",
+						"repo": "HoBo",
+						"repoId": 123456789,
+						"productionBranch": "main",
+						"createdAt": 1767225600000,
+						"updatedAt": 1767225600000,
+						"deployHooks": []
+					}
+				}
+			}
+		},
+		{
+			"description": "preflight with other project settings: read the team",
+			"request": {
+				"method": "GET",
+				"path": "/v2/teams/team_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer tok-preflight-other-settings",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "team_123",
+					"slug": "hobo-labs",
+					"name": "HoBo Labs",
+					"createdAt": 1767225600000,
+					"billing": {
+						"plan": "hobby",
+						"period": null,
+						"status": "active"
+					}
+				}
+			}
+		},
+		{
+			"description": "preflight before the project exists: read the project",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/hobo-ci?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer tok-preflight-no-project",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "Project not found."
+					}
+				}
+			}
+		},
+		{
+			"description": "preflight before the project exists: read the team",
+			"request": {
+				"method": "GET",
+				"path": "/v2/teams/team_123?teamId=team_123",
+				"headers": {
+					"authorization": "Bearer tok-preflight-no-project",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "team_123",
+					"slug": "hobo-labs",
+					"name": "HoBo Labs",
+					"createdAt": 1767225600000,
+					"billing": {
+						"plan": "hobby",
+						"period": null,
+						"status": "active"
+					}
+				}
+			}
+		},
+		{
+			"description": "boundary: read a pinned project that answers with another project",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_expected?teamId=team_expected",
+				"headers": {
+					"authorization": "Bearer tok-boundary-foreign-project",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_foreign",
+					"name": "example",
+					"accountId": "team_expected",
+					"framework": null,
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "boundary: read a pinned project owned by another team",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/prj_expected?teamId=team_expected",
+				"headers": {
+					"authorization": "Bearer tok-boundary-foreign-team",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": "prj_expected",
+					"name": "example",
+					"accountId": "team_foreign",
+					"framework": null,
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000
+				}
+			}
+		},
+		{
+			"description": "boundary: read a project by name before it exists",
+			"request": {
+				"method": "GET",
+				"path": "/v9/projects/example?teamId=team_expected",
+				"headers": {
+					"authorization": "Bearer tok-boundary-no-project",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "Project not found."
+					}
+				}
+			}
+		},
+		{
+			"description": "boundary: read a pinned Global Config that answers with another config",
+			"request": {
+				"method": "GET",
+				"path": "/v1/global-config/ecfg_owned?teamId=team_expected",
+				"headers": {
+					"authorization": "Bearer tok-boundary-edge-foreign-id",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000,
+					"slug": "flags",
+					"id": "ecfg_foreign",
+					"digest": "abc123efg456hij789",
+					"sizeInBytes": 2,
+					"itemCount": 0,
+					"ownerId": "team_expected"
+				}
+			}
+		},
+		{
+			"description": "boundary: read a pinned Global Config owned by another team",
+			"request": {
+				"method": "GET",
+				"path": "/v1/global-config/ecfg_owned?teamId=team_expected",
+				"headers": {
+					"authorization": "Bearer tok-boundary-edge-foreign-team",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"createdAt": 1767225600000,
+					"updatedAt": 1767225600000,
+					"slug": "flags",
+					"id": "ecfg_owned",
+					"digest": "abc123efg456hij789",
+					"sizeInBytes": 2,
+					"itemCount": 0,
+					"ownerId": "team_foreign"
+				}
+			}
+		},
+		{
+			"description": "boundary: read a pinned Global Config that is gone",
+			"request": {
+				"method": "GET",
+				"path": "/v1/global-config/ecfg_owned?teamId=team_expected",
+				"headers": {
+					"authorization": "Bearer tok-boundary-edge-gone",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 404,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"error": {
+						"code": "not_found",
+						"message": "The Edge Config was not found."
+					}
+				}
+			}
+		},
+		{
+			"description": "boundary: list Global Configs with two sharing a slug",
+			"request": {
+				"method": "GET",
+				"path": "/v1/global-config?teamId=team_expected",
+				"headers": {
+					"authorization": "Bearer tok-boundary-edge-ambiguous",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": [
+					{
+						"createdAt": 1767225600000,
+						"updatedAt": 1767225600000,
+						"slug": "flags",
+						"id": "ecfg_1",
+						"digest": "abc123efg456hij789",
+						"sizeInBytes": 2,
+						"itemCount": 0,
+						"ownerId": "team_expected"
+					},
+					{
+						"createdAt": 1767225600000,
+						"updatedAt": 1767225600000,
+						"slug": "flags",
+						"id": "ecfg_2",
+						"digest": "abc123efg456hij789",
+						"sizeInBytes": 2,
+						"itemCount": 0,
+						"ownerId": "team_expected"
+					}
+				]
+			}
+		}
+	]
+}

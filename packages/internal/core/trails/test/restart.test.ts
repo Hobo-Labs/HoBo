@@ -9,8 +9,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { withSqliteLease } from "@hobo/data-sqlite";
+import { repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 import {
 	controllerUpdateDigest,
@@ -20,14 +21,16 @@ import { scheduledBackups } from "../src/recovery/snapshot.js";
 import { UPGRADE_DRY_RUN_FIXTURES } from "../src/upgrade-preflight.js";
 
 function interrupt(mode: string, root: string) {
-	const top = new URL("../../../../../", import.meta.url);
 	const child = spawnSync(
 		process.execPath,
 		[
 			"--import",
-			new URL("scripts/lib/ts-loader.mts", top).href,
+			pathToFileURL(repoPath(import.meta.url, "scripts/lib/ts-loader.mts"))
+				.href,
 			"--import",
-			new URL("test/setup/install-sqlite-provider.ts", top).href,
+			pathToFileURL(
+				repoPath(import.meta.url, "test/setup/install-sqlite-provider.ts"),
+			).href,
 			fileURLToPath(
 				new URL("./support/recovery-interrupt.mts", import.meta.url),
 			),

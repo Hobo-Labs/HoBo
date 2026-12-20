@@ -42,6 +42,12 @@ stations routing control loop).
   `await Effect.runPromise(story())`, executable `Story.make` BDD specs, and the
   core `BudgetRouting` ceiling/overrun verification.
 
+Running `vitest` from this directory uses `vitest.config.ts`, which extends the
+root config and installs the SQLite provider from `test/setup`, found through
+`repoPath` from `@hobo/repo-root`.
+
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Quoted dispatch
 
 `decideQuotedDispatch` and `@hobo/economics-dispatcher/quoted` use schema

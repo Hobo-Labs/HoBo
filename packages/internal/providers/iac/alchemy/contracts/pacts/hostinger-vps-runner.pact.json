@@ -1,0 +1,113 @@
+{
+	"consumer": {
+		"name": "HoboIacAlchemyRunners"
+	},
+	"provider": {
+		"name": "HostingerVpsApi"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"provenance": "Hand-authored consumer contract for the Hostinger VPS power routes the Alchemy runner provider calls. No provider has verified this pact. Machine ids, action ids and bearer values are synthetic.",
+		"sources": [
+			"https://developers.hostinger.com/ (VPS virtual machine: Start virtual machine, Stop virtual machine; VPS.V1.Action.ActionResource, Common.Response.ErrorResponse)",
+			"https://developers.hostinger.com/openapi/openapi.json"
+		]
+	},
+	"interactions": [
+		{
+			"description": "start the Stack-managed runner machine",
+			"request": {
+				"method": "POST",
+				"path": "/api/vps/v1/virtual-machines/42001/start",
+				"headers": {
+					"authorization": "Bearer ephemeral-hostinger-credential-value",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": 8123712,
+					"name": "start",
+					"state": "sent",
+					"created_at": "2026-01-01T00:00:00Z",
+					"updated_at": "2026-01-01T00:00:05Z"
+				}
+			}
+		},
+		{
+			"description": "start the backend's runner machine",
+			"request": {
+				"method": "POST",
+				"path": "/api/vps/v1/virtual-machines/77001/start",
+				"headers": {
+					"authorization": "Bearer hostinger-key",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": 8123777,
+					"name": "start",
+					"state": "sent",
+					"created_at": "2026-01-01T00:00:00Z",
+					"updated_at": "2026-01-01T00:00:05Z"
+				}
+			}
+		},
+		{
+			"description": "start the shared runner machine",
+			"request": {
+				"method": "POST",
+				"path": "/api/vps/v1/virtual-machines/88001/start",
+				"headers": {
+					"authorization": "Bearer hostinger-key",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"id": 8123788,
+					"name": "start",
+					"state": "success",
+					"created_at": "2026-01-01T00:00:00Z",
+					"updated_at": "2026-01-01T00:00:05Z"
+				}
+			}
+		},
+		{
+			"description": "stop the shared runner machine while Hostinger fails",
+			"request": {
+				"method": "POST",
+				"path": "/api/vps/v1/virtual-machines/88001/stop",
+				"headers": {
+					"authorization": "Bearer hostinger-key",
+					"accept": "application/json"
+				}
+			},
+			"response": {
+				"status": 500,
+				"headers": {
+					"content-type": "application/json"
+				},
+				"body": {
+					"message": "Error message",
+					"correlation_id": "00000000-0000-4000-8000-000000000088"
+				}
+			}
+		}
+	]
+}

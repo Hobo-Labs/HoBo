@@ -180,6 +180,21 @@ function resolveVariable(sourceCode: SourceCode, identifier: ESTree.IdentifierRe
 	return null;
 }
 
+function isEpochMilliseconds(sourceCode: SourceCode, type: ESTree.TSTypeReference): boolean {
+	if (type.typeName.type !== "Identifier") return false;
+	const variable = resolveVariable(sourceCode, type.typeName);
+	if (variable?.defs.length !== 1) return false;
+	const [binding] = variable.defs;
+	return (
+		binding?.type === "ImportBinding" &&
+		binding.parent?.type === "ImportDeclaration" &&
+		binding.parent.source.value === "@hobo/core/measure" &&
+		binding.node.type === "ImportSpecifier" &&
+		binding.node.imported.type === "Identifier" &&
+		binding.node.imported.name === "EpochMs"
+	);
+}
+
 function unwrapType(type: TypeNode): TypeNode {
 	let current = type;
 	while (
@@ -298,6 +313,7 @@ export class ValueKinds {
 					const name = typeName(node);
 					if (name === null) return "unknown";
 					if (name === "Date") return "date";
+					if (isEpochMilliseconds(this.#sourceCode, node)) return "number";
 					if (RECORD_TYPES.has(name)) return "record";
 					if (this.#types.interfaces.has(name)) return "record";
 					return "unknown";

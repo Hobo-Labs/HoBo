@@ -12,6 +12,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./testing": {
+			"types": "./dist/testing.d.ts",
+			"default": "./dist/testing.js"
+		},
 		"./sync": {
 			"types": "./dist/sync/index.d.ts",
 			"default": "./dist/sync/index.js"
@@ -38,6 +42,7 @@
 		"@hobo/economics-calculator": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/repo-root": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^22.15.29",
 		"fast-check": "^4.9.0",

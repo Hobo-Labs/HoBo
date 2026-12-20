@@ -85,6 +85,16 @@ promote that exact version with `hobo deploy promote <freight> --camp <camp>
 --yard ./yard.ts`. The [registered Yard guide](CD.md#delivering-through-registered-yards)
 covers matching the package to an authorized Station, Junction and Yard.
 
+## Command options
+
+`hobo access`, `connection`, `identity`, `trails`, `replay`, `station`,
+`broker` and `offer` read their options from `flags.subcommandOptions`, which
+`@hobo/cli-shell` fills from each verb's subcommand table under the option's
+dashed name, so `--installation-id` arrives as `installation-id`. `--home`
+arrives in `flags.home`. `hobo offer --at` takes epoch milliseconds and refuses
+anything else. `hobo serve --once` and `hobo serve cd --once` bind, report the
+address and return. Each verb's `--help` lists the options it reads.
+
 ## Deployment operations
 
 Use `hobo access operate '{"intent":"diagnose"}' --json` for a deployment
@@ -232,7 +242,9 @@ setting alone cannot secure a server against clients that it does not manage.
 The binary starts owner sign-in on demand at `https://hobo-ci.vercel.app`.
 `hobo login`, `hobo ci` and `hobo cd` accept an explicit `--relay` HTTPS
 origin. Choose only a relay you trust. Complete GitHub approval in your own
-browser. The link and code appear together on stderr. With `--json`, stdout
+browser. The link and code appear together on stderr; on a terminal the CLI
+also opens the link with `@hobo/ci`'s `openInBrowser`, the same opener the fleet
+sign-in and GitHub App setup use. With `--json`, stdout
 contains the final result. The pending command continues once after
 approval. The relay session and its credentials live in the current process
 and end on close or expiry. A separate invocation will need its own approval.
@@ -503,6 +515,9 @@ Local deployment operations use an OS-released SQLite lock, so an interrupted
 or killed CLI cannot leave a permanent lock that blocks subsequent launches.
 An application probe returning a server error rejects deployment and closes
 the worker before a receipt or control token is persisted.
+`up` hands the worker its control token on an inherited pipe (file descriptor
+3), written once and closed by both sides; the token is never in the worker's
+environment, so nothing the worker starts inherits it.
 Auth.md credential lifecycle operations serialize local reads, remote key
 changes, and persistence under the same kind of lock; simultaneous rotations or
 deployment associations cannot overwrite newer credential state.
@@ -517,6 +532,11 @@ refusals; help alone does not establish deployment readiness.
 this package keeps `@hobo/agent-skills` in `devDependencies` for Vitest module
 resolution when the agent-plugin scan helpers run from `@hobo/cli` tests.
 
+Tests reach repository files outside this package through `repoPath` and
+`repoRoot` from `@hobo/repo-root`, never by counting `..` from the test file, and
+run cue through its `cueBinary()`, which checks for the pinned cue v0.18.0 and
+fails with the remedy when it is missing.
+
 Remote placement and claim endpoints must remain on the selected broker's
 origin and contain no URL credentials (`HOBO_BROKER_ENDPOINT_UNSAFE`). Anonymous
 session discovery may use a separate HTTPS host, but placement credentials and
@@ -528,12 +548,18 @@ Pulumi adapter or live Pulumi setting takes precedence.
 `identity agent discover|register|status|claim|poll|token|rotate|revoke` exposes
 `@hobo/identity-auth-md` in the composed CLI. An explicitly selected broker can advertise
 its protected resource through `resourceMetadataUrl`; a matching registration
-then authenticates placement through a real `private_key_jwt` token exchange.
-Human login, agent-principal claim, and infrastructure claim remain independent.
-Infrastructure claim gates further agent management on the required key rotation;
-revocation refuses further token exchange and placement. Credentials stay in
-owner-only local files. `test/auth-md-https.test.ts` proves the complete flow over
-self-hosted HTTPS, including scope refusals, replacement-key proof, and revocation.
+then authenticates placement by exchanging its identity assertion through the
+authorization server's jwt-bearer grant. `identity agent claim <resource> <ref> <email>`
+starts the spec's claim ceremony and prints the claim URL and user code;
+`poll` redeems the claim token at the token endpoint. Human login,
+agent-principal claim, and infrastructure claim remain independent.
+Infrastructure claim gates further agent management on a fresh access token;
+revocation revokes the current access token and refuses further token exchange
+and placement. Credentials stay in owner-only local files.
+`test/auth-md-https.test.ts` drives the complete flow over HTTPS against a server
+that answers from the `@hobo/identity-auth-md` pact, including scope refusals,
+rotation and revocation.
+It checks the CLI state records with the pinned cue from `cueBinary()` in `@hobo/repo-root`.
 See [auth.md CLI configuration](../../packages/internal/identity/auth-md/README.md#cli-integration).
 
 Local launch, receipt, and lifecycle event payloads have executable
@@ -584,8 +610,9 @@ public origin.
 
 Run `hobo dev --devenv --devenv-profile backend` to enter the project's
 `devenv.nix` shell with the declared `backend` profile before starting the
-local loop. Omit the profile to use the base shell. This opt-in requires
-the `devenv` executable on `PATH`. Plain `hobo dev` and `--no-devenv` require
+local loop. Omit the profile to use the base shell. The profile reaches
+devenv bound as `--profile=<name>`, so a name that starts with `-` stays the
+profile. This opt-in requires the `devenv` executable on `PATH`. Plain `hobo dev` and `--no-devenv` require
 no Nix installation. The local Yard still runs the project and reports its
 existing service fidelity.
 
@@ -810,7 +837,7 @@ point (`createVercelClient` and `createVercelDeployProvider` too) takes a team
 id trimmed, and takes an empty or blank one as none: with none, the deploy and
 any create are in the token's own scope. The resolver plane's project lookups
 and creates carry that `teamId`. A run whose credentials
-come from OpenSesame (`HOBO_CREDENTIALS=opensesame`) keeps them too: the
+come from OpenSesame (`HOBO_MCP_HANDSHAKE=opensesame`) keeps them too: the
 relaunched `hobo` starts from `@hobo/secrets-opensesame`'s allowlisted
 environment, and `VERCEL_TEAM_ID` and `VERCEL_ORG_ID`, team or account ids and
 not credentials, are on that allowlist. The helper's outputs say what happened:
@@ -978,6 +1005,13 @@ build `apps/relay` (or the chosen `--root-directory`), and Vercel's
 GitHub integration must be able to read the
 repository.
 
+A `--build prebuilt` stage identifies its build by the deployment URL that
+`vercel deploy` prints, then checks that the build carries this Freight and
+commit (`src/vercel-prebuilt.ts`). It never takes the newest build for the
+Freight, which a retry or another runner may have uploaded. An upload that
+prints no URL, or whose build names another Freight or commit, fails with
+`HOBO_CI_DEPLOY_STAGE_FAILED`.
+
 A credential-free binding may omit `deployOidcSubject` or carry the writer's
 protected-environment subject. Any other nonempty subject is malformed and makes the
 workflow gate fatal rather than a credential-free skip.
@@ -1055,7 +1089,7 @@ Requests to https://api.vercel.com:
      always: one deployment, built by Vercel from the commit
 ```
 
-**Credentials from OpenSesame (`HOBO_CREDENTIALS=opensesame`, ADR-0170).**
+**Credentials from OpenSesame (`HOBO_MCP_HANDSHAKE=opensesame`, ADR-0170).**
 The composed `hobo` then relaunches itself once, before composing anything, as
 `opensesame dev --agent --schema <generated> run -- <this invocation>` (through
 [`@hobo/secrets-opensesame`](../../packages/internal/providers/secrets/opensesame/README.md)), reading
@@ -1088,6 +1122,10 @@ nested under another one ("HoBo MCP cannot select a nested Git checkout."), so t
 test runs the same way from a top-level clone and from a worktree nested in
 another checkout; `test/doctor-agent-tooling.test.ts` at the repository root
 covers that refusal.
+Its entries link to this checkout, so the launcher would run `pnpm install` here
+whenever `node_modules/.pnpm/lock.yaml` differs from `pnpm-lock.yaml`. The test
+checks that the two match before it starts the launcher, and fails instead of
+installing into a checkout other test runs are using.
 
 The relaunch gets only the Node options that read no environment or code from disk
 (`src/relaunch-node-options.ts`): `node --env-file=.env hobo up` does not re-read
@@ -1115,7 +1153,9 @@ Related execution paths:
 
 ## Layering and runtime assembly
 
-`@hobo/cli` sits in the apps layer and composes the packages below it:
+`@hobo/cli` sits in the apps layer and composes the packages below it.
+`e2e/ci.test.ts` imports `@hobo/ci-gh-actions` by package name, never through
+`../` into its files:
 
 ```
 @hobo/cli (apps, L3)
@@ -1647,7 +1687,7 @@ cleanup. Check ownership and file integrity before retrying.
 
 - **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), runs Better Auth migrations, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
 - **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.
-- **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, fails closed if the Better Auth cookie is absent or `/sign-out` returns non-2xx, and revokes the session in `AuthOnboarding` only after issuer sign-out succeeds so all boxes fail closed; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
+- **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, reports `revoked: true` only when Better Auth names the session for the held cookie and answers `/sign-out` with `200`, and revokes only the recorded session id, never one HoBo derives; without the cookie it returns `HOBO_AUTH_REVOCATION_UNCONFIRMED` with `revocation: "unknown"` at once and records no revoke; for any other answer the issuer retries the sign-out, then the command returns the same code, keeps the cookie, and says the session may still be live; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
 - **Diagnostics (`hobo doctor`):** reports `data.alchemyAuth` readiness (`configured`, `authProvider`, `signingKeyLocator`, `boxId`, `allowCrossBoxReuse`, `sessionExpired`) without exposing secret values.
 - **Toolchain (`hobo doctor`):** in a project with `mise.toml`, `data.toolchain` compares the installed `node`, `pnpm` and `turbo` against their pins in `mise.toml` and the `package.json` `packageManager`/`turbo` entries, and runs `mise doctor` and `pnpm doctor`; each drift or reported problem becomes a remediation line.
 
@@ -1725,8 +1765,18 @@ project read-only under the `sre` monitoring profile. The Camp defaults to
 | Source | Rows |
 |---|---|
 | `monitoring-health` | One row for the `hobo up` lease in `.hobo/local-deployment.json`: `healthy` while its process runs, `unhealthy` once it stops. No deployment, no row. |
-| `monitoring-releases` | Up to 200 CD promotions from the HoBo home journal and the current `hobo up` lease (dated by its start time, `healthy` or `unhealthy` like the health row), oldest first. |
-| `monitoring-incidents` | The failed, rolled-back and rejected promotions among them. |
+| `monitoring-releases` | Every deployment record: the Yard deployment from the event log, the current `hobo up` lease (dated by its start time, `healthy` or `unhealthy` like the health row) and up to 200 CD promotions from the HoBo home journal, oldest first. A live deployment is `healthy`. |
+| `monitoring-incidents` | The failed, rolled-back and rejected promotions, and a rejected, rolled-back or blocked Yard deployment. |
+
+Monitoring, `hobo inspect`, `hobo inspect graph` and `hobo drift` read one
+set of deployment records (`src/deployment-records.ts`): the Yard event log,
+the local `hobo up` receipt and the CD promotions. Each reports the live
+records as `data.live` (inspect, graph and drift) or as `healthy` rows, so
+they agree on what is running. Inspect and graph also list every record in
+`data.deployments`, and a source they could not read in `data.unreadable`.
+`test/deployment-records.property.test.ts` drives `hobo up`, a Yard deploy,
+CD promotions and `hobo down` in random order and checks the views agree
+after each step.
 
 A journal that cannot be opened makes the read fail. It never answers as
 an empty page. Other tools are not served, so register this server beside

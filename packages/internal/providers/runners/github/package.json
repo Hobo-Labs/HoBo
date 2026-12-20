@@ -18,7 +18,7 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"typecheck": "tsrs --noEmit -p tsconfig.json && tsrs -p tsconfig.type-tests.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run --config ../../../../../vitest.config.ts"
@@ -27,5 +27,8 @@
 		"@hobo/core": "workspace:*",
 		"@hobo/secrets-locators": "workspace:*"
 	},
-	"description": "HoBo GitHub Actions execution-host adapter: real RunnerProvider (hobo:runner) + BuildMachineProvider (hobo:build-machine) with Dispatcher cost routing over declared free-minute facts (HOBO-718, ADR-0071)."
+	"description": "HoBo GitHub Actions execution-host adapter: real RunnerProvider (hobo:runner) + BuildMachineProvider (hobo:build-machine) with Dispatcher cost routing over declared free-minute facts (HOBO-718, ADR-0071).",
+	"devDependencies": {
+		"@hobo/repo-root": "workspace:*"
+	}
 }

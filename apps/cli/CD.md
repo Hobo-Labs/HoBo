@@ -20,7 +20,7 @@ working directory: they act on the Station's journal and its declared topology.
 | Runner hosts | none | `HOBO_CD_RUNNER_HOST=<agent config.json>` on a runner host: `agent run` registers the runner-host realizer (packages/internal/providers/ci/gh-actions/deploy/runner-fleet/README.md) |
 | Kubernetes fleets | none | `HOBO_CD_KUBE_FLEET=<file.json>`: `{ "ocm": … }` or `{ "karmada": … }` realizer record, optional `clusterProfiles` import (OBSERVE_ONLY Camps) |
 | Service tick | 1 s | `HOBO_CD_TICK_MS` |
-| Credential locators | `owner://NAME` from the owner store session (HoBo MCP `choose_secret_store`), and `github-app://<owner>/<repo>`: an installation token the session mints for that repository from HoBo's GitHub App (`HOBO_CI_GITHUB_APP_ID` and `HOBO_CI_GITHUB_APP_PRIVATE_KEY` in the store's relay folder, written when the owner creates the App with its `ci app create` command); each resolved for one use, never stored; anything else, `env://` locators included, is refused | any `CredentialResolver` |
+| Credential locators | `owner://NAME` from the owner store session (HoBo MCP `choose_secret_store`), and `github-app://<owner>/<repo>`: an installation token the session mints for that repository from HoBo's GitHub App (`HOBO_CI_GITHUB_APP_ID` and `HOBO_CI_GITHUB_APP_PRIVATE_KEY` in the store's relay folder, written when the owner creates the App with its `ci app create` command); each resolved for one use, never stored; anything else, `env://` locators included, is refused. The hosted relay jobs (relay adopt and relay delivery) resolve only the per-job GitHub token their topology names; every other locator there gets the same typed refusal (`OwnerCredentialUnavailable`) | any `CredentialResolver` |
 
 Ports the host did not configure fail closed: RUNBOOK and SUITE hooks refuse,
 a Camp without Station cutover routing offers no traffic capability (a required
@@ -476,11 +476,12 @@ as commands. Measured on Linux x64: the `hobo` bundle is 36 MB of code and
 545 MB with those packages, of which about 400 MB is `jco`, against 3.0 GB for
 `pnpm --filter @hobo/cli deploy --prod`; its `hobo` runs `new`, `dev --once`
 and `doctor` with no other `node_modules`. The release images
-`hobo-ci-serve` (1.2 GB deployed, 1.8 MB bundled), `hobo-fleet-authority` and
-`hobo-fleet-witness` (86 MB, 0.8 MB) and `hobo-codegen` (155 MB either way,
-nearly all of it the `buf` binary) are staged this way, and so are `hobo-cli`
-and `hobo-mcp` (2.6 GB deployed, 1.6 GB bundled): their stage extracts the
-published SDK tarballs into an overlay, the bundle resolves `@hobo/*` and
+`hobo-fleet-authority` and `hobo-fleet-witness` (86 MB, 0.8 MB),
+`hobo-codegen` (155 MB either way, nearly all of it the `buf` binary) and
+`hobo-ci-serve` (the `hobo` bundle without `hobo-mcp`, 156 MB staged from the
+workspace) are staged this way, and so are `hobo-cli` and `hobo-mcp` (2.6 GB
+deployed, 1.6 GB bundled): their stage extracts the published
+SDK tarballs into an overlay, the bundle resolves `@hobo/*` and
 `@hobo-labs/*` imports from those tarballs (their own bare imports from the
 workspace package each was built from), and the tarballs land in the app's
 `node_modules` with their dependencies and peers, so the SDK stays importable

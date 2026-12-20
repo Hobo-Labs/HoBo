@@ -1,0 +1,313 @@
+{
+	"consumer": {
+		"name": "HoboCdGitopsPullFlow"
+	},
+	"provider": {
+		"name": "ArgoCdApplicationsApi"
+	},
+	"metadata": {
+		"pactSpecification": {
+			"version": "3.0.0"
+		},
+		"provenance": "Hand-authored from the Argo CD API documentation (https://argo-cd.readthedocs.io/en/stable/developer-guide/api-docs/, swagger https://github.com/argoproj/argo-cd/blob/master/assets/swagger.json: ApplicationService_List returns v1alpha1ApplicationList, ApplicationService_Sync takes applicationApplicationSyncRequest and returns v1alpha1Application). No provider has verified this pact. Identifiers are synthetic."
+	},
+	"interactions": [
+		{
+			"description": "list the checkout prod applications by selector: none match",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/applications",
+				"query": "selector=app.kubernetes.io%2Fpart-of%3Dcheckout%2Cenv%3Dprod&appNamespace=argocd",
+				"headers": {
+					"authorization": "Bearer argo-tok"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"metadata": {
+						"resourceVersion": "4242"
+					},
+					"items": []
+				}
+			}
+		},
+		{
+			"description": "list the checkout prod applications by selector: checkout-us converged, checkout-eu OutOfSync and Progressing",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/applications",
+				"query": "selector=app.kubernetes.io%2Fpart-of%3Dcheckout%2Cenv%3Dprod&appNamespace=argocd",
+				"headers": {
+					"authorization": "Bearer argo-tok"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"metadata": {
+						"resourceVersion": "4242"
+					},
+					"items": [
+						{
+							"metadata": {
+								"name": "checkout-us",
+								"namespace": "argocd",
+								"labels": {
+									"app.kubernetes.io/part-of": "checkout",
+									"env": "prod"
+								}
+							},
+							"spec": {
+								"project": "default",
+								"destination": {
+									"server": "https://kubernetes.default.svc",
+									"namespace": "prod"
+								}
+							},
+							"status": {
+								"sync": {
+									"status": "Synced",
+									"revision": "sha-rev-9"
+								},
+								"health": {
+									"status": "Healthy"
+								},
+								"resources": [
+									{
+										"kind": "Deployment",
+										"namespace": "prod",
+										"name": "checkout-us",
+										"status": "Synced"
+									}
+								]
+							}
+						},
+						{
+							"metadata": {
+								"name": "checkout-eu",
+								"namespace": "argocd",
+								"labels": {
+									"app.kubernetes.io/part-of": "checkout",
+									"env": "prod"
+								}
+							},
+							"spec": {
+								"project": "default",
+								"destination": {
+									"server": "https://kubernetes.default.svc",
+									"namespace": "prod"
+								}
+							},
+							"status": {
+								"sync": {
+									"status": "OutOfSync",
+									"revision": "sha-rev-8"
+								},
+								"health": {
+									"status": "Progressing"
+								},
+								"resources": [
+									{
+										"kind": "Deployment",
+										"namespace": "prod",
+										"name": "checkout-eu",
+										"status": "OutOfSync"
+									}
+								]
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "list the checkout prod applications by selector: both Synced and Healthy at sha-rev-9",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/applications",
+				"query": "selector=app.kubernetes.io%2Fpart-of%3Dcheckout%2Cenv%3Dprod&appNamespace=argocd",
+				"headers": {
+					"authorization": "Bearer argo-tok"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"metadata": {
+						"resourceVersion": "4242"
+					},
+					"items": [
+						{
+							"metadata": {
+								"name": "checkout-us",
+								"namespace": "argocd",
+								"labels": {
+									"app.kubernetes.io/part-of": "checkout",
+									"env": "prod"
+								}
+							},
+							"spec": {
+								"project": "default",
+								"destination": {
+									"server": "https://kubernetes.default.svc",
+									"namespace": "prod"
+								}
+							},
+							"status": {
+								"sync": {
+									"status": "Synced",
+									"revision": "sha-rev-9"
+								},
+								"health": {
+									"status": "Healthy"
+								},
+								"resources": [
+									{
+										"kind": "Deployment",
+										"namespace": "prod",
+										"name": "checkout-us",
+										"status": "Synced"
+									}
+								]
+							}
+						},
+						{
+							"metadata": {
+								"name": "checkout-eu",
+								"namespace": "argocd",
+								"labels": {
+									"app.kubernetes.io/part-of": "checkout",
+									"env": "prod"
+								}
+							},
+							"spec": {
+								"project": "default",
+								"destination": {
+									"server": "https://kubernetes.default.svc",
+									"namespace": "prod"
+								}
+							},
+							"status": {
+								"sync": {
+									"status": "Synced",
+									"revision": "sha-rev-9"
+								},
+								"health": {
+									"status": "Healthy"
+								},
+								"resources": [
+									{
+										"kind": "Deployment",
+										"namespace": "prod",
+										"name": "checkout-eu",
+										"status": "Synced"
+									}
+								]
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "list the checkout prod applications by selector: checkout-us Degraded",
+			"request": {
+				"method": "GET",
+				"path": "/api/v1/applications",
+				"query": "selector=app.kubernetes.io%2Fpart-of%3Dcheckout%2Cenv%3Dprod&appNamespace=argocd",
+				"headers": {
+					"authorization": "Bearer argo-tok"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"metadata": {
+						"resourceVersion": "4242"
+					},
+					"items": [
+						{
+							"metadata": {
+								"name": "checkout-us",
+								"namespace": "argocd",
+								"labels": {
+									"app.kubernetes.io/part-of": "checkout",
+									"env": "prod"
+								}
+							},
+							"spec": {
+								"project": "default",
+								"destination": {
+									"server": "https://kubernetes.default.svc",
+									"namespace": "prod"
+								}
+							},
+							"status": {
+								"sync": {
+									"status": "Synced",
+									"revision": "sha-rev-9"
+								},
+								"health": {
+									"status": "Degraded"
+								}
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "sync checkout-eu to sha-rev-9",
+			"request": {
+				"method": "POST",
+				"path": "/api/v1/applications/checkout-eu/sync",
+				"headers": {
+					"authorization": "Bearer argo-tok",
+					"content-type": "application/json"
+				},
+				"body": {
+					"revision": "sha-rev-9",
+					"prune": true,
+					"dryRun": false,
+					"appNamespace": "argocd"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"metadata": {
+						"name": "checkout-eu",
+						"namespace": "argocd",
+						"labels": {
+							"app.kubernetes.io/part-of": "checkout",
+							"env": "prod"
+						}
+					},
+					"spec": {
+						"project": "default",
+						"destination": {
+							"server": "https://kubernetes.default.svc",
+							"namespace": "prod"
+						}
+					},
+					"status": {
+						"sync": {
+							"status": "OutOfSync",
+							"revision": "sha-rev-8"
+						},
+						"health": {
+							"status": "Progressing"
+						}
+					},
+					"operation": {
+						"sync": {
+							"revision": "sha-rev-9",
+							"prune": true
+						}
+					}
+				}
+			}
+		}
+	]
+}

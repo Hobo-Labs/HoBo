@@ -57,7 +57,10 @@ function flaggedLines(fixture: string): readonly number[] {
 
 describe(RULE, () => {
 	it("rejects every partial order in the negative-control fixture", () => {
-		assert.deepEqual(flaggedLines("rejected.ts"), [7, 11, 15, 19, 23, 27, 30]);
+		assert.deepEqual(
+			flaggedLines("rejected.ts"),
+			[7, 11, 15, 19, 23, 27, 30, 37, 41],
+		);
 	});
 
 	it("accepts total orders, string sorts and numeric units", () => {

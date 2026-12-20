@@ -10,6 +10,7 @@ import {
 	postingKernel,
 } from "./check-interpreter.mts";
 import { kernelTerms } from "./check-kernel.mts";
+import { verifyChoiceDomain } from "./choice-memo.mts";
 import { firstFailure } from "./commercial-admission.mts";
 import { precisionPredicate, removeBlock } from "./precision.mts";
 import {
@@ -495,7 +496,7 @@ export function optimizeCommercialPlan(input) {
         if (!value)
             return undefined;
         const previous = comparisons.get(plan.id);
-        if (!previous || less(value, previous))
+        if ($planGuard)
             comparisons.set(plan.id, value);
         if (!frontier.some((other) => dominates(other, value))) {
             frontier = frontier.filter((other) => !dominates(value, other));
@@ -758,6 +759,14 @@ const admission = read("CommercialAdmission.smt2").replace(
 		return emit(node);
 	},
 );
+const rowGuard = holes.get("$planGuard");
+ok(rowGuard);
+holes.delete("$planGuard");
+atoms.set("previous", "hasRow");
+atoms.set("less(value, previous)", "(less a savedRow)");
+const rowTerm = emit(rowGuard);
+atoms.delete("previous");
+atoms.delete("less(value, previous)");
 const duplicateRule = holes.get("$duplicateRule");
 ok(duplicateRule);
 holes.delete("$duplicateRule");
@@ -1213,6 +1222,56 @@ const scoredOrder =
 			.replaceAll(/\bunit\b/g, "(= objective 5)")
 			.replaceAll(/\bunits\b/g, "(units s)"),
 	);
+const stepPrefix = separable.split("(push)")[0];
+const stepInvariant = separable.match(/^\(assert \(and priorBetter .*$/m)?.[0];
+ok(stepPrefix && stepInvariant);
+const requestGuard = admission.match(
+	/^\(define-fun requestOk \(\) Bool (.*)\)$/m,
+)?.[1];
+ok(requestGuard);
+const shortcutGuard = requestGuard
+	.replaceAll(/\bunit\b/g, "(= objective 5)")
+	.replaceAll(/\bbreach\b/g, "(= objective 4)")
+	.replaceAll(/\bhasBudget\b/g, "budgeted");
+const shortcutRisk = [
+	stepPrefix.replace("(declare-const mass Real)", ""),
+	scoredOrder
+		.replace("(set-logic ALL)", "")
+		.replace(/^\(define-fun compare .*$/m, "")
+		.replaceAll(/\bvalue\b/g, "metric"),
+	read("ShortcutRisk.smt2")
+		.replace("@prior", stepInvariant)
+		.replace("@request", shortcutGuard)
+		.replace("@share", share)
+		.replace(/@(\w+)/g, (_, name: string) => riskTerm(name)),
+].join("\n");
+
+strictEqual(check(shortcutRisk), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(<= (peak original) (peak other))", "true"],
+	["(<= baseline rival)", "true"],
+	["(or (not found)", "(or found"],
+	["(single selected)", "(single competing)"],
+	["(* x share)", "x"],
+	["(ite (and budgeted", "(ite (and true"],
+	["prob 0) 0)))", "0 prob) 0)))"],
+	["(not outcome) scored", "true scored"],
+	["(= objective 5) (not outcome)", "false (not outcome)"],
+	[
+		"(define-fun firstTick () Bool " + riskTerm("percentile") + ")",
+		"(define-fun firstTick () Bool false)",
+	],
+] as const) {
+	ok(shortcutRisk.includes(from), from);
+	strictEqual(
+		check(shortcutRisk.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Independent frame selection dominates every competing single-scenario risk vector and preserves feasibility",
+);
 const winner = [
 	scoredOrder,
 	successor
@@ -1272,6 +1331,34 @@ for (const [from, to] of [
 	["(> factor 0)", "true"],
 ] as const)
 	strictEqual(check(scaledOrder.replace(from, to)).split("\n")[1], "sat", from);
+const exactComparison = scaledOrder.match(
+	/\(define-fun better \(\) Bool\s+(.+)\)/,
+)?.[1];
+ok(exactComparison);
+const strictOrder = exactComparison
+	.replace("(/ x (ite unit u denominator))", "incoming")
+	.replace("(/ y (ite unit v denominator))", "held");
+const printedOrder =
+	arithmetic + read("DisplayOrder.smt2").replace("@strict", strictOrder);
+strictEqual(check(printedOrder), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(< incoming held)", "(<= incoming held)"],
+	["(< incoming held)", "(< (printed incoming) (printed held))"],
+	["(ceil (- x 0.5))", "(ceil x)"],
+	["(floor (+ x 0.5))", "(floor x)"],
+	["(ite wins incoming held)", "held"],
+	["(* x 1000000000000000000.0)", "(* x 100000000000000000.0)"],
+] as const) {
+	ok(printedOrder.includes(from), from);
+	strictEqual(
+		check(printedOrder.replace(from, to)).split("\n")[0],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Exact score order survives display rounding and printed ties differ by less than one display unit",
+);
 const scaling = `(set-logic QF_LIA)
 (declare-const scale Int)
 (define-fun exponent () Int ${riskTerm("precision")})
@@ -1719,6 +1806,7 @@ for (const [separator, suffix, line] of [
 console.log(
 	"Runtime and verifier policy keys distinguish every prefix, decision and quantity slot",
 );
+verifyChoiceDomain();
 const encodedIndex =
 	indexProof.slice(0, indexProof.indexOf("(check-sat)")) +
 	read("HistoryEncoding.smt2").replace(
@@ -1762,8 +1850,9 @@ console.log(
 	"Signal-first history agrees with the parent-first verifier on every edge",
 );
 const commercialFrontier = scoredOrder + read("CommercialFrontier.smt2");
+const frontierAnswers = check(commercialFrontier);
 strictEqual(
-	check(commercialFrontier),
+	frontierAnswers,
 	"sat\nunsat\nsat\nsat\nsat\nunsat\nsat\nsat\nsat\nsat\nsat",
 );
 for (const [from, to] of [
@@ -2112,7 +2201,7 @@ console.log(
 
 const visitImports =
 	parse(`import { deepStrictEqual,ok,strictEqual } from "node:assert/strict";
-import { CueConstraintError } from "../dist/_generated/cue/cue.js";
+import { CueConstraintError } from "@hobo/core/cue";
 import { compareDecimal } from "../dist/decimal.js";
 import type {CommercialPlan,CommercialRequest,optimizeCommercialPlan,} from "../dist/index.js";
 import {journal} from "../dist/journal.js";
@@ -2377,6 +2466,30 @@ for (const [field, type] of [
 }
 const limit = requestSchema.match(/limit:\s*uint32 & >0 & <=([0-9]+)/)?.[1];
 ok(limit);
+const scanProof =
+	commercialFrontier + read("FrontierScan.smt2").replaceAll("@limit", limit);
+const scanIndex = frontierAnswers.split("\n").length;
+strictEqual(check(scanProof), frontierAnswers + "\nunsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(or existsHit laterHit)", "existsHit"],
+	["(or existsHit laterHit)", "laterHit"],
+	["(=> (not insert) (= k n))", "true"],
+	["(+ following laterKept)", "following"],
+	["(+ following offset)", "(+ survivorCount offset)"],
+	["(+ retained (ite insert 1 0))", "(+ retained 1)"],
+	["(< visitsBefore 1000000)", "true"],
+	["(ite keep 1 0)", "(ite keep 0 1)"],
+] as const) {
+	ok(scanProof.includes(from), from);
+	strictEqual(
+		check(scanProof.replace(from, to)).split("\n")[scanIndex],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"A hit at any frontier position blocks insertion and every survivor retains its relative order within the visit bound",
+);
 const lookups = new Map<string, string>([
 	["choose(request.plans.length)", "digit"],
 	["i", "row"],
@@ -2541,6 +2654,91 @@ for (const [from, to] of [
 	);
 console.log(
 	"First feasible optimal receipt is retained globally and within every plan, including signed unit ties",
+);
+const planPrefix = winner.split("(check-sat)")[0];
+ok(planPrefix);
+ok(planPrefix.includes("(define-fun report"));
+const frontierUpdates = commercialFrontier
+	.slice(
+		commercialFrontier.indexOf("(define-fun insert"),
+		commercialFrontier.indexOf("(define-fun replacement"),
+	)
+	.replace("(covers a b)", "(covers a c)");
+ok(frontierUpdates.includes("(define-fun keep"));
+const frontierWinner =
+	planPrefix + read("FrontierWinner.smt2").replace("@updates", frontierUpdates);
+strictEqual(check(frontierWinner), "unsat\nsat\nunsat" + "\nsat".repeat(5));
+for (const [from, to, step] of [
+	["(covers c a)))", "(covers a c)))", 0],
+	["(and feasible (not blocked))", "feasible", 2],
+	["(and feasible (not blocked))", "(not blocked)", 2],
+	["(not (covers a c))", "(covers a c)", 2],
+	["(or replaceWinner (not keep))", "replaceWinner", 2],
+	["(or replaceWinner (not keep))", "(not keep)", 2],
+	["(ite useNew a c)", "c", 2],
+	["(ite useNew position probe)", "probe", 2],
+	["(=> blocked (and seen (not replaceWinner)))", "true", 2],
+	["(=> (and seen feasible (covers c a)) blocked)", "true", 2],
+] as const) {
+	ok(frontierWinner.includes(from), from);
+	strictEqual(
+		check(frontierWinner.replace(from, to)).split("\n")[step],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Every optimal choice has a surviving Pareto representative with identical objective value",
+);
+const helpers = replayChoice.slice(
+	replayChoice.indexOf("(define-fun numerator"),
+	replayChoice.indexOf("(define-fun better"),
+);
+ok(helpers.includes("(define-fun weight"));
+const replayRow = emit(improvement).replaceAll(/\bb\b/g, "savedRow");
+const rowDefinition =
+	"(define-fun change () Bool (and feasible sameKey " + rowTerm + "))";
+const replayDefinition =
+	"(define-fun certifyRow () Bool (and sameKey feasible (or (not hasRow) " +
+	replayRow +
+	")))";
+const agree = [
+	scoredOrder,
+	helpers,
+	"(declare-const savedRow Score)(declare-const hasRow Bool)(declare-const sameKey Bool)",
+	"(assert (=> hasRow (eligibleScore savedRow)))",
+	rowDefinition,
+	replayDefinition,
+	"(assert (distinct change certifyRow))(check-sat)",
+].join("\n");
+strictEqual(check(agree), "unsat");
+for (const [from, to] of [
+	["(weight savedRow)", "(weight a)"],
+	["(not hasRow)", "false"],
+	["(less a savedRow)", "(not (less savedRow a))"],
+] as const) {
+	ok(agree.includes(from));
+	strictEqual(check(agree.replace(from, to)), "sat", from);
+}
+const planScript =
+	planPrefix + read("ComparisonWinner.smt2").replace("@row", rowDefinition);
+strictEqual(check(planScript), "unsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(and feasible sameKey", "(and true sameKey"],
+	["(and feasible sameKey", "(and feasible true"],
+	["(less a savedRow)", "(not (less savedRow a))"],
+	["(not hasRow)", "false"],
+	["(ite change a savedRow)", "savedRow"],
+	["(ite change position savedRank)", "position"],
+	["(ite replaceWinner planKey globalPlan)", "globalPlan"],
+	["(leads best at scoreAt rankAt)", "true"],
+	["(= rankAt at)", "true"],
+] as const) {
+	ok(planScript.includes(from), from);
+	strictEqual(check(planScript.replace(from, to)).split("\n")[0], "sat", from);
+}
+console.log(
+	"The first global optimum has the identical per-plan comparison row at every commercial visit",
 );
 const gridDeclaration = parse("const clock=r.scenarios[0].frames;")
 	.statements[0];

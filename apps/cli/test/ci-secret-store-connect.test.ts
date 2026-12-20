@@ -78,6 +78,7 @@ const IMMUTABLE_SUB =
 const LEGACY_SUB = "repo:Hobo-Labs/HoBo:ref:refs/heads/main";
 const GITHUB_TOKEN = "synthetic-installation-token";
 const OWNER_TOKEN = "synthetic-infisical-owner-token";
+const ownerHandOff = async () => ({ ok: true as const, session: OWNER_TOKEN });
 
 /** GitHub's REST API for the relay repository (the shapes of the pact in @hobo/secret-store-claim). */
 /** GitHub's JSON for the subject template (snake_case, as GitHub sends it). */
@@ -315,14 +316,10 @@ describe("hobo ci secret-store connect, re-run against an existing store", () =>
 		await runCiSecretStore(input("connect", IDS, {}, github().fetch));
 		const infisical = withInfisicalPatch(github().fetch);
 		// The re-run needs no ids: it repairs the binding already committed.
-		const result = await runCiSecretStore(
-			input(
-				"connect",
-				{ repo: "Hobo-Labs/HoBo" },
-				{ INFISICAL_TOKEN: OWNER_TOKEN },
-				infisical.fetch,
-			),
-		);
+		const result = await runCiSecretStore({
+			...input("connect", { repo: "Hobo-Labs/HoBo" }, {}, infisical.fetch),
+			ownerInfisicalSession: ownerHandOff,
+		});
 		expect(result).toMatchObject({
 			ok: true,
 			code: "HOBO_CI_SECRET_STORE_CONNECTED",
@@ -375,14 +372,15 @@ describe("hobo ci secret-store connect, re-run against an existing store", () =>
 	it("keeps the binding and fails typed when Infisical refuses the update", async () => {
 		await runCiSecretStore(input("connect", IDS, {}, github().fetch));
 		const before = readFileSync(path.join(cwd, OWNER_STORE_BINDING), "utf8");
-		const result = await runCiSecretStore(
-			input(
+		const result = await runCiSecretStore({
+			...input(
 				"connect",
 				{ ...IDS, "deploy-identity-id": "other-identity", yes: true },
-				{ INFISICAL_TOKEN: OWNER_TOKEN },
+				{},
 				withInfisicalPatch(github().fetch).fetch,
 			),
-		);
+			ownerInfisicalSession: ownerHandOff,
+		});
 		expect(result).toMatchObject({
 			ok: false,
 			code: "SECRET_STORE_PROVIDER_FAILED",
@@ -523,8 +521,8 @@ describe("hobo ci secret-store connect, a credential-free binding", () => {
 	it("records the reader and both identities' repaired trust on the binding", async () => {
 		credentialFreeBinding();
 		const infisical = withInfisicalPatch(github().fetch);
-		const result = await runCiSecretStore(
-			input(
+		const result = await runCiSecretStore({
+			...input(
 				"connect",
 				{
 					repo: "Hobo-Labs/HoBo",
@@ -532,10 +530,11 @@ describe("hobo ci secret-store connect, a credential-free binding", () => {
 					"deploy-credential-identity-id": "deploy-credential-identity",
 					yes: true,
 				},
-				{ INFISICAL_TOKEN: OWNER_TOKEN },
+				{},
 				infisical.fetch,
 			),
-		);
+			ownerInfisicalSession: ownerHandOff,
+		});
 		expect(result).toMatchObject({
 			ok: true,
 			code: "HOBO_CI_SECRET_STORE_CONNECTED",
@@ -650,6 +649,7 @@ describe("hobo ci secret-store verify", () => {
 		writerIsolationStatus?: number,
 		relayIsolationStatus?: number,
 		probeAnswers: Readonly<Partial<Record<Probe, number | "network">>> = {},
+		revokeStatus = 200,
 	) {
 		const seen: string[] = [];
 		const logins: string[] = [];
@@ -715,7 +715,9 @@ describe("hobo ci secret-store verify", () => {
 				revocations.push(
 					JSON.parse(String(init?.body ?? "{}")).accessToken ?? "",
 				);
-				return Response.json({ message: "revoked" });
+				return revokeStatus === 200
+					? Response.json({ message: "revoked" })
+					: Response.json({ reqId: "req-revoke" }, { status: revokeStatus });
 			}
 			if (
 				method !== "GET" &&
@@ -1010,6 +1012,43 @@ describe("hobo ci secret-store verify", () => {
 			),
 		).toEqual([]);
 		const serialized = JSON.stringify(result);
+		for (const token of [...fake.revocations, "synthetic-deploy-token-0123"])
+			expect(serialized).not.toContain(token);
+	});
+
+	it("fails a passing identity when Infisical answers its token revoke with 404", async () => {
+		await runCiSecretStore(input("connect", IDS, {}, github().fetch));
+		const fake = infisical(
+			200,
+			["VERCEL_TOKEN"],
+			undefined,
+			true,
+			403,
+			"viewer",
+			false,
+			false,
+			200,
+			undefined,
+			undefined,
+			{},
+			404,
+		);
+		const result = await runCiSecretStore(
+			input("verify", {}, { ...actions, VERCEL_OIDC_TOKEN: JWT }, fake.fetch),
+		);
+		expect(result.ok).toBe(false);
+		expect(result.data).toMatchObject({
+			checks: [
+				{ identity: "hobo-ci-deploy-reader", result: "fail" },
+				{ identity: "hobo-ci-writer", result: "fail" },
+				{ identity: "hobo-ci-relay", result: "fail" },
+			],
+		});
+		const serialized = JSON.stringify(result);
+		expect(serialized).toContain("was refused the relay folder /hobo-ci-relay");
+		expect(serialized).toContain(
+			"Infisical did not confirm the revoke of the access token this check signed in with (infisical not-found (HTTP 404))",
+		);
 		for (const token of [...fake.revocations, "synthetic-deploy-token-0123"])
 			expect(serialized).not.toContain(token);
 	});
