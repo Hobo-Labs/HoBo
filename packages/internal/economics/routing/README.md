@@ -509,3 +509,13 @@ LoadLimit computes the maximum additional integer load on one shared resource fo
 ## Ordering
 
 A resource is stale when its observation instant is after `now` or older than `maxAge`; the instant comparison is bound into the compiled model proof.
+
+## Model entries
+
+The backend-routing and engine proofs reuse this package's model helpers
+through package exports, so turbo and impact selection see the edge:
+`./model/certify`, `./model/check-simulation`, `./model/compiler`,
+`./model/compose`, `./model/expansion`, `./model/frontier`, `./model/quote`
+and `./model/syntax` resolve to the `.mts` sources, which Node runs with type
+stripping. `./generated/parse` exposes the CUE-generated parsers that the
+engine proofs compare against the package root.
