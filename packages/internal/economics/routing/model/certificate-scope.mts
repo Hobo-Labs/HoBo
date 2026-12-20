@@ -40,7 +40,7 @@ function verifyBatch(text: string) {
 	);
 	compare(body.slice(0, 12), [
 		"const model=compile(n);",
-		"const stale=n.resources.filter((r)=>compareInstants(instant(r.observedAt),instant(n.now))>0||compareInstants(instant(r.observedAt+n.maxAge),instant(n.now))<0).map((r)=>r.id);",
+		"const stale=n.resources.filter((r)=>compareInstants(instant(r.observedAt),instant(n.now))>0||n.now-r.observedAt>n.maxAge).map((r)=>r.id);",
 		"deepStrictEqual(model.stale,stale);",
 		'if(stale.length){deepStrictEqual(report,{status:"unknown",stale});return 0;}',
 		'const lines=["(set-logic QF_NIA)","(define-fun max2 ((x Int)(y Int)) Int (ite (< x y) y x))",];',

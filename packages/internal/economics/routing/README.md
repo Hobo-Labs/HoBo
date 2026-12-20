@@ -514,6 +514,6 @@ CongestionEvent connects the emitted resource charge to the scenario bill, weigh
 LoadLimit computes the maximum additional integer load on one shared resource for a fixed feasible route and event, keeping other loads and costs fixed. It proves that every increase up to and including the bound passes capacity, deadline and hard budget checks and every larger increase fails. A zero marginal cost or delay contributes no limit. Eight mutations check the compiled gates, boundary rounding and zero slopes.
 ## Ordering
 
-A resource is stale when its observation instant is after `now` or older than `maxAge`; the instant comparison is bound into the compiled model proof.
+The compiler and certificate both reject future observations and compare `now - observedAt` with `maxAge`. An observation exactly `maxAge` old remains fresh. The compiled model proof checks the instant comparison.
 
 ExpressionTranslation.smt2 checks each operation in the kernel, promotion and search expression translator on arbitrary integer or Boolean child values. Each emitted expression can reference only its own function parameters. The shared syntax checker rejects malformed compiler output and certificate sources. The proof uses the TypeScript syntax API, SMT integer arithmetic and JavaScript bigint and Boolean semantics.
