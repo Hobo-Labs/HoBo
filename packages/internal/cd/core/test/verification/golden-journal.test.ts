@@ -10,11 +10,6 @@ import {
 } from "../../src/_generated/cd_pb.js";
 import { CD_STREAMS } from "../../src/events.js";
 import {
-	createVerificationEngine,
-	foldVerification,
-	replayVerification,
-} from "../../src/verification/index.js";
-import {
 	camp,
 	clock,
 	comparisonSpec,
@@ -31,7 +26,12 @@ import {
 	T0,
 	TENANT,
 	thresholdSpec,
-} from "./fakes.js";
+} from "../../src/testing/verification.js";
+import {
+	createVerificationEngine,
+	foldVerification,
+	replayVerification,
+} from "../../src/verification/index.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const corpusPath = resolve(here, "golden/verification-journal.json");

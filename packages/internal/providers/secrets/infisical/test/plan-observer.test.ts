@@ -52,6 +52,7 @@ type Operation = InfisicalPlanAttempt["operation"];
 
 function operationOf(url: URL): Operation {
 	if (url.pathname.endsWith("/login")) return "login";
+	if (url.pathname.endsWith("/token/revoke")) return "revoke";
 	return url.pathname.includes("/projects/") ? "read-project" : "read-plan";
 }
 
@@ -59,7 +60,7 @@ function fixture(
 	options: {
 		state?: "enrolled" | "foreign-project" | "slugless-plan";
 		offContractPlan?: JsonValue;
-		deny?: Operation;
+		deny?: readonly Operation[];
 		expireBeforeSend?: Operation;
 		jwts?: readonly string[];
 	} = {},
@@ -80,6 +81,7 @@ function fixture(
 	const requests: Operation[] = [];
 	const jwts = [...(options.jwts ?? [])];
 	let leaseValid = true;
+	const deny = [...(options.deny ?? [])];
 	const send: typeof fetch = async (input, init) => {
 		const operation = operationOf(new URL(String(input)));
 		requests.push(operation);
@@ -107,7 +109,7 @@ function fixture(
 		async reserveAttempt(attempt) {
 			expect(attempt.scope).toEqual(expectedScope);
 			events.push(`reserve:${attempt.operation}`);
-			if (attempt.operation === options.deny)
+			if (deny.includes(attempt.operation))
 				throw new Error("budget token must stay secret");
 			return async () => {
 				events.push(`claim:${attempt.operation}`);
@@ -115,7 +117,7 @@ function fixture(
 			};
 		},
 	});
-	return { observer, events, requests, world };
+	return { observer, events, requests, world, deny };
 }
 
 describe("Infisical organization plan observation", () => {
@@ -140,30 +142,35 @@ describe("Infisical organization plan observation", () => {
 			"reserve:read-plan",
 			"claim:read-plan",
 			"send:read-plan",
+			"reserve:revoke",
+			"claim:revoke",
+			"send:revoke",
 		]);
 		expect(f.world.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
 			"POST /api/v1/auth/oidc-auth/login",
 			PROJECT_READ,
 			PLAN_READ,
+			"POST /api/v1/auth/token/revoke",
 		]);
 	});
 
 	it("rejects a foreign project account without requesting its plan", async () => {
 		const f = fixture({ state: "foreign-project" });
 		await expect(f.observer.observe()).rejects.toThrow("invalid-response");
-		expect(f.requests).toEqual(["login", "read-project"]);
+		expect(f.requests).toEqual(["login", "read-project", "revoke"]);
 	});
 
 	it("does not send after a reservation is denied or the scoped lease expires", async () => {
-		const denied = fixture({ deny: "read-plan" });
+		const denied = fixture({ deny: ["read-plan"] });
 		await expect(denied.observer.observe()).rejects.toThrow(
 			"budget-unavailable",
 		);
-		expect(denied.requests).toEqual(["login", "read-project"]);
+		expect(denied.requests).toEqual(["login", "read-project", "revoke"]);
 		const expired = fixture({ expireBeforeSend: "read-project" });
-		await expect(expired.observer.observe()).rejects.toThrow(
-			"lease-unverified",
-		);
+		await expect(expired.observer.observe()).rejects.toMatchObject({
+			message: "access token not revoked",
+			errors: [{ code: "lease-unverified" }, { code: "lease-unverified" }],
+		});
 		expect(expired.requests).toEqual(["login"]);
 	});
 
@@ -176,9 +183,10 @@ describe("Infisical organization plan observation", () => {
 			"login",
 			"read-project",
 			"read-plan",
+			"revoke",
 		]);
 		expect(f.events.filter((event) => event.startsWith("claim:"))).toHaveLength(
-			5,
+			6,
 		);
 		expect(
 			f.world.calls.map((call) => call.headers?.authorization ?? "login"),
@@ -188,6 +196,22 @@ describe("Infisical organization plan observation", () => {
 			"login",
 			"Bearer fixture-plan-access-token",
 			"Bearer fixture-plan-access-token",
+			"login",
+		]);
+	});
+
+	it("keeps its access token while the revoke is unfunded and revokes it on the next observation", async () => {
+		const f = fixture({ deny: ["revoke"] });
+		await expect(f.observer.observe()).rejects.toThrow("budget-unavailable");
+		f.deny.length = 0;
+		await f.observer.observe();
+		expect(f.requests).toEqual([
+			"login",
+			"read-project",
+			"read-plan",
+			"read-project",
+			"read-plan",
+			"revoke",
 		]);
 	});
 

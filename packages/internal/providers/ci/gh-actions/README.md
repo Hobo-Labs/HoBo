@@ -45,7 +45,10 @@ running; a fleet ghost binding logs
 recovery, so the next tick tries again; an isolated worker logs
 `hobo_ci_jit_runner_deregister_unconfirmed` instead of
 `hobo_ci_jit_runner_deregistered`; orphan recovery logs the outcome and
-retries the delete on later passes while it force-cancels the run. A reserved
+retries the delete on later passes while it force-cancels the run, then
+re-runs its failed jobs for `pull_request`, `push` and `merge_group` runs; a
+merge group GitHub refuses to re-run has left the queue, and the log says to
+re-queue the pull request. A reserved
 candidate whose dispatch throws is retained and logged as
 `hobo_ci_reserved_dispatch_retained`. Owner sign-in revokes the GitHub user
 token through `DELETE /applications/{client_id}/token` and, unless GitHub
@@ -2554,3 +2557,8 @@ and on 404 verify the host mounted /mcp. A timeout is inconclusive.
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+`@hobo/ci-gh-actions/bootstrap` exports the pinned runner version and digests,
+and `@hobo/ci-gh-actions/webhook-signature` exports `signWebhookBody` and
+`verifyWebhookSignature`, so other packages and the root tests import them by
+name instead of through `../` paths into `src/`.

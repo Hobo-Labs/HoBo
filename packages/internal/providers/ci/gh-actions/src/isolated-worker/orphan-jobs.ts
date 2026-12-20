@@ -155,15 +155,16 @@ export function createOrphanJobTracker(options: {
 			candidate.runId,
 		);
 		if (run.status !== "completed") return;
-		if (run.event !== "pull_request" && run.event !== "push") {
+		if (
+			run.event !== "pull_request" &&
+			run.event !== "push" &&
+			run.event !== "merge_group"
+		) {
 			options.log?.("hobo_ci_orphan_run_rerun_skipped", {
 				...candidateFields(candidate),
 				runAttempt: run.run_attempt,
 				event: run.event,
-				message:
-					run.event === "merge_group"
-						? "pull request needs re-queueing"
-						: "event is not rerun automatically",
+				message: "event is not rerun automatically",
 			});
 			candidates.delete(candidateKey(candidate));
 			retire(candidate);
@@ -180,6 +181,21 @@ export function createOrphanJobTracker(options: {
 			status: response.status,
 		});
 		if (response.status === 201) {
+			candidates.delete(candidateKey(candidate));
+			retire(candidate);
+			return;
+		}
+		if (
+			run.event === "merge_group" &&
+			response.status >= 400 &&
+			response.status < 500
+		) {
+			options.log?.("hobo_ci_orphan_run_rerun_skipped", {
+				...candidateFields(candidate),
+				runAttempt: run.run_attempt,
+				event: run.event,
+				message: "the merge group left the queue; re-queue the pull request",
+			});
 			candidates.delete(candidateKey(candidate));
 			retire(candidate);
 		}

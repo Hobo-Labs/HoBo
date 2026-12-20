@@ -37,7 +37,7 @@ import {
 	StaticCredentials,
 	T0,
 	TENANT,
-} from "./support.js";
+} from "../../src/testing/sources/support.js";
 
 const INDEX = "https://downloads.example.com/web/index.json";
 

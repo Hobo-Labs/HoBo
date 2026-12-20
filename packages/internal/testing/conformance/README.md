@@ -36,6 +36,8 @@ Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
   `@hobo/runtime-local` lives in
   `test/runtime-local-eventstore.conformance.test.ts` (dev-only edge to the adapter),
   which finds the adapter's crash fixture with `repoPath` from `@hobo/repo-root`.
+  `createStore` is a `CreateRuntimeLocalEventStore`, which returns a
+  `RuntimeLocalEventStoreLike`; both types are exported for other harnesses.
 - `runDurableMessagingConformance(createHarness)` — bounded checks for group
   isolation, retry receipts, competing leases, expiry-driven DLQ, compaction,
   audit retention and tenant isolation. The factory receives the case name so

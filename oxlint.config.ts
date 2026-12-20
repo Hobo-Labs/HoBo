@@ -262,6 +262,21 @@ export default defineConfig({
 		},
 		{
 			files: [
+				"packages/internal/providers/**/test/**/*.test.*",
+				"packages/internal/providers/**/test/**/support/**",
+			],
+			jsPlugins: [
+				{
+					name: "anti-slop-hobo",
+					specifier: "./tools/oxlint/anti-slop-hobo/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-hobo/no-provider-double-without-pact": "error",
+			},
+		},
+		{
+			files: [
 				"packages/**",
 				"apps/**",
 				"tools/**",

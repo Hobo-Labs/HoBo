@@ -155,6 +155,8 @@ Component entrypoint factories may return a framework-neutral
 `(Request) => Response | Promise<Response>` handler or an object with that
 `fetch` signature, alongside the existing JSON/handler-object forms. This
 matches what local component hosts accept; no framework types enter Bindles.
+`@hobo/bindles` exports both shapes as the `BindleFetchHandler` and
+`BindleEntrypoint` types, so Yards and their tests can name them.
 The `hello-bindle` Hono example and `multi-cloud-shop` function-handler example
 are checked with their own `typecheck` scripts as well as runtime tests.
 This adjusts the TypeScript behavior surface, not the manifest Protobuf/CUE
