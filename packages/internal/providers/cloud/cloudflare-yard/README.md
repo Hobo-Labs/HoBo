@@ -299,3 +299,5 @@ The bounded `ContainerPorts` model checks that a mapping preserves two named end
 Its tests import shared fixtures through package exports
 (`@hobo/testing-conformance/cloud`, `@hobo/economics-pricing/testing`), never
 through `../` paths into another package.
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

@@ -565,6 +565,49 @@ describe("the connector's deploy-credential path", () => {
 		}
 	});
 
+	it("reports a writer session revoke Infisical answers with 404 and refuses the next writer over it", async () => {
+		const dir = attachProjectDir();
+		try {
+			const infisical = pactInfisical();
+			const revokeAttempts: number[] = [];
+			const connector = createInfisicalCaptureConnector({
+				bindingStore: ownerStoreStandIn(dir),
+				fetch: async (input, init) => {
+					if (new URL(String(input)).pathname !== REVOKE_PATH)
+						return infisical.fetcher(input, init);
+					revokeAttempts.push(404);
+					return Response.json({ statusCode: 404 }, { status: 404 });
+				},
+			});
+			const writerSecret = () =>
+				CapturedSecret.parse(
+					secretCaptureSpec({
+						name: WRITER_SECRET_NAME,
+						target: "writer",
+						label: "writer",
+						purpose: "writer",
+						minBytes: 16,
+						maxBytes: 512,
+						charset: "printable-line",
+					}),
+					WRITER_SECRET,
+				);
+			const authorize = () =>
+				connector.authorizeWriter({
+					clientId: WRITER_CLIENT,
+					secret: writerSecret(),
+				});
+			await authorize();
+			await expect(connector.endWriterSession()).rejects.toThrow("not-found");
+			await authorize();
+			await expect(authorize()).rejects.toThrow("not-found");
+			expect(infisical.calls(LOGIN_PATH)).toHaveLength(2);
+			expect(revokeAttempts).toEqual([404, 404]);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("writes a deploy-target value to the deploy project's root, never the relay's project", async () => {
 		const dir = attachProjectDir();
 		try {
