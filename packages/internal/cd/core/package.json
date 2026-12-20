@@ -120,9 +120,25 @@
       "types": "./dist/compose/index.d.ts",
       "default": "./dist/compose/index.js"
     },
+    "./testing/artifact-store-suite": {
+      "types": "./dist/testing/artifact-store-suite.d.ts",
+      "default": "./dist/testing/artifact-store-suite.js"
+    },
     "./testing/artifacts": {
       "types": "./dist/testing/artifacts.d.ts",
       "default": "./dist/testing/artifacts.js"
+    },
+    "./testing/http-pact": {
+      "types": "./dist/testing/http-pact.d.ts",
+      "default": "./dist/testing/http-pact.js"
+    },
+    "./testing/sources": {
+      "types": "./dist/testing/sources/index.d.ts",
+      "default": "./dist/testing/sources/index.js"
+    },
+    "./testing/verification": {
+      "types": "./dist/testing/verification.d.ts",
+      "default": "./dist/testing/verification.js"
     },
     "./testing": {
       "types": "./dist/testing/index.d.ts",

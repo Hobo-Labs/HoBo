@@ -23,7 +23,7 @@ import {
 	signal,
 	T0,
 	TENANT,
-} from "../sources/support.js";
+} from "../../src/testing/sources/support.js";
 import { get, json } from "./harness.js";
 import { releaseWorld } from "./release-world.js";
 
