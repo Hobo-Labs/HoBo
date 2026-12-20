@@ -1,7 +1,7 @@
 import { ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { bind, parse } from "../../calculator/model/bind.mts";
+import { bind, parse } from "@hobo/economics-calculator/model/bind";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");

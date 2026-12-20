@@ -151,6 +151,8 @@ the same interface as `kv.wit("settings")`. A component runtime must connect
 that host through an async-capable execution path.
 The live Rivet composition test also runs a verified component with key-value,
 bucket, queue and topic hosts together against the mapped actor resources.
+The live tests reach the WIT package, the repository TypeScript loader and the
+SQLite provider setup through `repoPath` from `@hobo/repo-root`.
 
 The supplied `host` owns source, transport, storage, pool and authorization
 attestations. The scoped store enforces the declared operations and reports
@@ -1469,3 +1471,5 @@ or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`
 The namespace and schedule-messaging live lanes take their pricing scenarios from `@hobo/economics-pricing/testing`, a declared dependency, never through a relative path into another package, so turbo and impact selection see the edge.
 
 The messaging and topic bus suites take `createSqliteBusConformanceHost` from `@hobo/runtime-rivet/testing` the same way.
+
+The capability and support-report tests read the Bindle catalog as `CATALOG` from `@hobo/bindles`, a declared dependency.

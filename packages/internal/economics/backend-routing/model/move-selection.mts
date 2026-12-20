@@ -29,13 +29,10 @@ const rank = capture(
  requireMicros(input.budgetCeilingMicros,"budgetCeilingMicros");
  const minSavings=input.minSavingsToSwitchMicros??0;
  requireMicros(minSavings,"minSavingsToSwitchMicros");
- const prices=new Map(input.offers.map((offer)=>[offer,netOfferMicros(offer)]));
- const healthy=input.offers.filter((offer)=>offer.healthy);
- const scored=healthy.map((offer)=>{
- const netCostMicros=prices.get(offer);
- if(netCostMicros===undefined)throw new RangeError("unpriced offer");
- return {offer,netCostMicros};
- }).filter((entry)=>entry.netCostMicros<=input.budgetCeilingMicros)
+ const offers=collectUnique(input.offers.map((offer)=>({offer,netCostMicros:netOfferMicros(offer),})),(entry)=>entry.offer.target,(first,second)=>first.offer===second.offer);
+ if(offers.kind==="conflict")throw new TypeError("budget offers must declare each target once",{cause:offers.error,});
+ const healthy=[...offers.entries.values()].filter((entry)=>entry.offer.healthy);
+ const scored=healthy.filter((entry)=>entry.netCostMicros<=input.budgetCeilingMicros)
  .sort((left,right)=>{
  if(left.netCostMicros!==right.netCostMicros){return $price;}
  return ($credit);
@@ -49,7 +46,7 @@ const rank = capture(
  if(incumbent!==undefined&&incumbent.offer.target!==best.offer.target&&$keep){
  return {selected:incumbent.offer,fallback:best.offer,netCostMicros:incumbent.netCostMicros,reason:"incumbent-held-hysteresis",};
  }
- const fallback=scored[1];
+ const fallback=scored.find((entry)=>entry.offer.target!==best.offer.target);
  return {selected:best.offer,fallback:fallback?.offer,netCostMicros:best.netCostMicros,reason:best.offer.remainingCreditsMicros>0?"credits-preferred":"lowest-cost-within-budget",};
 }
 function requireMicros(value,field){
@@ -61,7 +58,7 @@ export function netOfferMicros(offer){
  requireMicros(offer.remainingCreditsMicros,"remainingCreditsMicros");
  return $net;
 }`,
-	budget.statements.slice(1),
+	budget.statements.slice(2),
 );
 const lift = translate({
 	"observed.stateful": "stateful",
