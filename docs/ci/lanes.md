@@ -443,7 +443,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   non-Turbo lanes concurrently, starting with the longest estimates, and `turbo: true` lanes one at
   a time in plan order. Fabric builds release integration dependencies once and lets Vitest schedule
   both integration projects within the runner's worker budget. Each lane gets private `LANE_TMP`
-  and `LANE_ARTIFACTS`; `pricing-models` uses `scripts/lib/model-check.mts` with a separate temporary
+  and `LANE_ARTIFACTS`; `pricing-models` uses `@hobo/model-check` with a separate temporary
   directory for each checker. Exit 78 means "not needed for this diff". The runner sets its
   exit status and lets Node flush standard output, so a long failing lane's whole log reaches the
   job log instead of being cut off at the pipe buffer; `scripts/test/ci-lanes-output.test.ts`

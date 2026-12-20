@@ -1608,3 +1608,6 @@ a closed and reopened durable store, are suites in
 own ports; `@hobo/runtime-local` runs them against its in-memory actor host and
 SQLite store. This package's tests do not import `@hobo/runtime-local`, which
 depends on this package through `@hobo/testing-conformance`.
+
+The model checks under `model/` import their runner from `@hobo/model-check`
+by package name, not from the repository's `scripts/` through `../`.

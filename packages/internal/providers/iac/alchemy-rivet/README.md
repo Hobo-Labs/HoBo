@@ -1460,6 +1460,8 @@ replies an actor cannot produce: hanging or late responses, poisoned streams,
 forged `Response` objects, redirects, uncommitted statuses and malformed
 receipts.
 
+The model checks under `model/` import their runner from `@hobo/model-check`
+by package name, not from the repository's `scripts/` through `../`.
 Its tests import shared fixtures through package exports
 (`@hobo/economics-pricing/testing`), never
 through `../` paths into another package.

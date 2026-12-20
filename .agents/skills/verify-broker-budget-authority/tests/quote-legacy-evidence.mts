@@ -2,7 +2,7 @@ import {copyFileSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {runModelCheck} from '../../../../scripts/lib/model-check.mts';
+import {runModelCheck} from "@hobo/model-check";
 const model=fileURLToPath(new URL('../models/BrokerQuoteAuthorization.tla',import.meta.url));
 const scratch=mkdtempSync(path.join(os.tmpdir(),'hobo-pricing-legacy-'));
 try {

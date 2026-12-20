@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after, describe, it } from "node:test";
 import {
 	assertModelCheckExited,
 	checkerArgs,
@@ -13,13 +14,10 @@ import {
 	runModelCheckAsync,
 	sameVerdict,
 	verdict,
-} from "../lib/model-check.mts";
-import { testRunner } from "./support/test-runner.ts";
-
-const { afterAll, describe, it } = await testRunner();
+} from "../src/model-check.mts";
 
 const cwd = mkdtempSync(join(tmpdir(), "hobo-model-check-test-"));
-afterAll(() => rmSync(cwd, { recursive: true, force: true }));
+after(() => rmSync(cwd, { recursive: true, force: true }));
 
 function fake(script: string): ModelChecker {
 	return {

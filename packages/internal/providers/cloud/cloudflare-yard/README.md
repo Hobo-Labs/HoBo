@@ -296,6 +296,8 @@ The container emulator test uses a test-only Durable Object host to start the ma
 
 The bounded `ContainerPorts` model checks that a mapping preserves two named endpoints and rejects empty, public, or duplicate port selections; it is an abstraction, not a proof of Cloudflare or the implementation.
 
+The model checks under `model/` import their runner from `@hobo/model-check`
+by package name, not from the repository's `scripts/` through `../`.
 Its tests import shared fixtures through package exports
 (`@hobo/testing-conformance/cloud`, `@hobo/economics-pricing/testing`), never
 through `../` paths into another package.

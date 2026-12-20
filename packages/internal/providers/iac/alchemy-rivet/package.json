@@ -206,6 +206,7 @@
 		"@hobo/economics-broker": "workspace:*",
 		"@hobo/economics-dispatcher": "workspace:*",
 		"@hobo/economics-pricing": "workspace:*",
+		"@hobo/model-check": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@hobo/runtime-wit": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",

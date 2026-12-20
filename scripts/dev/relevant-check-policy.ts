@@ -23,7 +23,7 @@ const SKILL_TYPECHECK_INPUTS = new Set([
 	"packages/internal/core/commands/vitest.config.ts",
 	"vitest.core.config.ts",
 	"scripts/ci/vitest-max-workers.mts",
-	"scripts/lib/model-check.mts",
+	"tools/model-check/src/model-check.mts",
 ]);
 
 export type Check = {
