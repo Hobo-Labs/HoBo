@@ -17,7 +17,6 @@ import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import { AWSEnvironment } from "@alchemy.run/aws/Environment";
 import { NodeHttpClient } from "@effect/platform-node";
 import { bindle, sessionReplay } from "@hobo/bindles";
-import { compareKeyTuples, keyTuple } from "@hobo/core/order";
 import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
@@ -42,6 +41,7 @@ import {
 	describeAwsVitePrimitiveSupport,
 } from "../src/aws-vite.js";
 import { emulatorConnection } from "./local-fixture.js";
+import { resourceKeys } from "./resource-keys.js";
 
 function fixture() {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-aws-vite-"));
@@ -121,11 +121,7 @@ describe("AWS Alchemy Vite mapping", () => {
 			);
 			expect(mapped.primary.web?.Type).toBe("Website.Server");
 			expect(Object.keys(f.stack.bindings)).toEqual(["web/Bucket"]);
-			expect(
-				mapped.resources
-					.map((r) => keyTuple(r.FQN, r.Type))
-					.sort(compareKeyTuples),
-			).toEqual([
+			expect(resourceKeys(mapped.resources)).toEqual([
 				["web/Bucket", "AWS.S3.Bucket"],
 				["web/Build", "Website.Server"],
 				["web/Distribution", "AWS.CloudFront.Distribution"],
