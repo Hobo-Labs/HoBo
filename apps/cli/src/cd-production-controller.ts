@@ -21,6 +21,7 @@ import {
 import type { ManagedRelease } from "./_generated/cue/controller/types.js";
 import { appleBuildTarget } from "./cd-apple-build-adoption.js";
 import { desktopTarget } from "./cd-desktop.js";
+import { machineTransfer } from "./cd-machine-transfer.js";
 import {
 	nativeConfigurationDigest,
 	reviewNativeDestination,
@@ -61,6 +62,7 @@ export type ProductionController = Pick<
 > &
 	Readonly<{
 		app: string;
+		transfer?: ReturnType<typeof machineTransfer>;
 		runtime: Pick<
 			CdRuntimeOptions,
 			| "yardEnrollment"
@@ -403,6 +405,11 @@ export async function openProductionController(
 		return unavailable();
 	const enrollment = yards.length ? enrollYard(home, yards) : undefined;
 	await enrollment?.verify();
+	const machines = yards.flatMap((input) => {
+		const { machine } = yardDestination(input).yard;
+		return machine ? [{ input, machine }] : [];
+	});
+	const transfer = machines.length ? machineTransfer(machines) : undefined;
 	const refs = new Set(initialRows.map((row) => row.credentialRef));
 	if (
 		targets.some(
@@ -597,6 +604,7 @@ export async function openProductionController(
 	const { authority: ports, running, current, select, report } = delivery;
 	const runtime: ProductionController["runtime"] = {
 		...(enrollment && { yardEnrollment: enrollment }),
+		...(transfer && { releaseContent: transfer.authority }),
 		...(hasNative
 			? {
 					...(desktop
@@ -836,11 +844,14 @@ export async function openProductionController(
 			return unavailable();
 		host = instance;
 
-		return delivery.bind(instance);
+		const controls = delivery.bind(instance);
+		transfer?.bind(instance, controls);
+		return controls;
 	}
 	return {
 		app,
 		runtime,
+		...(transfer && { transfer }),
 		bind,
 		credentialRefs: [
 			...new Set(
