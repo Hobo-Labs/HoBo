@@ -431,7 +431,7 @@ describe("createDriftCommand", () => {
 
 	it("ignores ambient cloud credentials when choosing the drift backend", async () => {
 		vi.stubEnv("HOBO_PULUMI_LIVE", undefined);
-		vi.stubEnv("HOBO_CREDENTIALS", undefined);
+		vi.stubEnv("HOBO_MCP_HANDSHAKE", undefined);
 		vi.stubEnv("HOBO_OPENSESAME_CHILD", undefined);
 		vi.stubEnv("VERCEL_TOKEN", undefined);
 		vi.stubEnv("CLOUDFLARE_API_TOKEN", "ambient-test-token");
