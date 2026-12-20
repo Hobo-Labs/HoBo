@@ -81,6 +81,29 @@ const operators = new Map(
 		"+": "+",
 	}),
 );
+function instantOperands(
+	n: ts.BinaryExpression,
+): readonly [ts.Expression, ts.Expression] | undefined {
+	const call = n.left;
+	if (
+		!ts.isCallExpression(call) ||
+		call.expression.getText() !== "compareInstants"
+	)
+		return undefined;
+	strictEqual(n.right.getText(), "0");
+	const operands = call.arguments.map((argument) => {
+		ok(
+			ts.isCallExpression(argument) &&
+				argument.expression.getText() === "instant" &&
+				argument.arguments.length === 1,
+			argument.getText(),
+		);
+		return argument.arguments[0];
+	});
+	const [left, right] = operands;
+	ok(operands.length === 2 && left && right);
+	return [left, right];
+}
 export function translate(vars: Record<string, string>) {
 	const names = new Map(Object.entries(vars));
 	const intermediate = new Set<string>();
@@ -107,6 +130,8 @@ export function translate(vars: Record<string, string>) {
 		ok(ts.isBinaryExpression(n), n.getText());
 		const op = operators.get(n.operatorToken.getText());
 		ok(op);
+		const instants = instantOperands(n);
+		if (instants) return `(${op} ${lift(instants[0])} ${lift(instants[1])})`;
 		const term = `(${op} ${lift(n.left)} ${lift(n.right)})`;
 		if (op === "+" || op === "-") intermediate.add(term);
 		return term;

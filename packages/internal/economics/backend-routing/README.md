@@ -249,6 +249,10 @@ minimum savings and authorization with Z3 and eight unsafe mutations.
 The model assumes authentic observations, signature verification and
 serialized writes. It does not prove external health checks or network
 availability.
+The translator reads `compareInstants(instant(a), instant(b)) <op> 0` as
+`a <op> b`, because `compareInstants` orders finite milliseconds
+numerically. The selection grammar matches the deduplicated offer scan and
+the fallback that skips the selected target.
 
 A switch or undo at revision 4294967295 now fails during review before it can request a signature for an event outside the journal schema. Decisions without a transition still work. After building, run node model/check-approved-move.mts to verify the emitted capacity guard, last legal revision and three rejected mutations. All 74 package tests passed with the workspace SQLite setup.
 
