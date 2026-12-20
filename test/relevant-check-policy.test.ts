@@ -1481,6 +1481,12 @@ test("test sources, manifests, the reach registry and the checker select lint:te
 		"packages/internal/core/kernel/vitest.config.ts",
 		"apps/cli/package.json",
 		"apps/cli/src/owner-device-operations.ts",
+		"apps/cli/turbo.json",
+		"apps/cli/tsconfig.build.json",
+		"pnpm-workspace.yaml",
+		"turbo.json",
+		"tsconfig.json",
+		"external/ts-autocode",
 		"scripts/checks/test-deps-runtime-reaches.json",
 		"scripts/checks/test-workspace-deps.mts",
 		"scripts/checks/test-workspace-deps-cached.mts",
@@ -1533,4 +1539,36 @@ test("leaves formatting and the plugin check to the CI lane that already ran the
 	assert.ok(
 		!covered.some((c) => c.args.join(" ") === "run agent-plugin:check"),
 	);
+});
+
+const PR_6264_FILES = [
+	"packages/internal/providers/ci/gh-actions/README.md",
+	"packages/internal/providers/ci/gh-actions/src/isolated-worker/cli-docker-driver.ts",
+	"packages/internal/providers/ci/gh-actions/src/isolated-worker/docker-process.ts",
+	"packages/internal/providers/ci/gh-actions/test/cli-docker-driver.test.ts",
+];
+
+const scanVitest = "exec vitest run test/fixture-paths-at-root.test.ts";
+const scanNode =
+	"--test scripts/test/lint-scope.test.ts test/run-tests-node-test-exclusion.test.ts";
+
+test("runs the repository-wide guard tests for #6264's package-only diff, which broke one unseen", () => {
+	for (const promotion of [false, true]) {
+		const commands = plan(PR_6264_FILES, {
+			promotion,
+			workspacePackageExists: () => true,
+		}).checks.map((check) => check.args.join(" "));
+		assert.ok(commands.includes(scanVitest), `promotion=${promotion}`);
+		assert.ok(commands.includes(scanNode), `promotion=${promotion}`);
+		assert.ok(!commands.includes("run test:root"), `promotion=${promotion}`);
+	}
+});
+
+test("leaves the vitest guard to test:root when root tests already run", () => {
+	const commands = plan(["test/doc-links.test.ts"]).checks.map((check) =>
+		check.args.join(" "),
+	);
+	assert.ok(commands.includes("run test:root"));
+	assert.ok(!commands.includes(scanVitest));
+	assert.ok(commands.includes(scanNode));
 });

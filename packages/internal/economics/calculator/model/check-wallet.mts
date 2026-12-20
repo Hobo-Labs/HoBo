@@ -896,6 +896,24 @@ const mapProof = (body: string) =>
 		input: ["(set-logic ALL)", ...lines.slice(1), body].join("\n"),
 		encoding: "utf8",
 	}).trim();
+const scan = read("RefundScan.smt2").replace("@refund", refundGuard);
+strictEqual(mapProof(scan), expected + "sat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(store totals key impl_credit)", "(store totals key value)"],
+	["(ite settledCash totals", "(ite false totals"],
+	["(or foundRefund ", "(or false "],
+	[refundGuard, "(<= amount 0)"],
+	["(minimum low (select posted target))", "low"],
+	["(store totals key impl_credit)", "(store totals target impl_credit)"],
+] as const)
+	strictEqual(
+		mapProof(scan.replace(from, to)).slice(expected.length).split("\n")[1],
+		"sat",
+		from,
+	);
+console.log(
+	"Final asset signs determine refund rejection across posting and scan prefixes",
+);
 const orderedReceipts =
 	dictionary.slice(0, dictionary.indexOf("(check-sat)")) +
 	projectRow(read("FundingOrder.smt2"));
@@ -958,24 +976,6 @@ for (const [from, to] of [
 }
 console.log(
 	"Equal funding costs retain the first receipt and its asset map at every visited deficit key",
-);
-const scan = read("RefundScan.smt2").replace("@refund", refundGuard);
-strictEqual(mapProof(scan), expected + "sat\nunsat\nsat\nsat\nsat");
-for (const [from, to] of [
-	["(store totals key impl_credit)", "(store totals key value)"],
-	["(ite settledCash totals", "(ite false totals"],
-	["(or foundRefund ", "(or false "],
-	[refundGuard, "(<= amount 0)"],
-	["(minimum low (select posted target))", "low"],
-	["(store totals key impl_credit)", "(store totals target impl_credit)"],
-] as const)
-	strictEqual(
-		mapProof(scan.replace(from, to)).slice(expected.length).split("\n")[1],
-		"sat",
-		from,
-	);
-console.log(
-	"Final asset signs determine refund rejection across posting and scan prefixes",
 );
 strictEqual(
 	mapProof(dictionary),
@@ -2257,6 +2257,54 @@ const failureReplay = read("FailureReplay.smt2")
 		ok(term, name);
 		return term;
 	});
+const exitBoundary = failureReplay.indexOf("(assert (not advancePurchase))");
+ok(exitBoundary > 0);
+const countStart = workModel.indexOf("(define-fun kept ");
+const countEnd = workModel.indexOf("(define-fun afterSize ");
+ok(countStart > 0 && countEnd > countStart);
+const continuation =
+	failureReplay.slice(0, exitBoundary) +
+	read("FundingContinuation.smt2").replace(
+		"@counts",
+		workModel.slice(countStart, countEnd),
+	);
+strictEqual(verifyFold(continuation), "sat\nunsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(and running (not stop) (not invalidBundle))", "(and running (not stop))"],
+	[
+		"(and running (not stop) (not invalidBundle))",
+		"(and running (not invalidBundle))",
+	],
+	[
+		"(and running (not stop) (not invalidBundle))",
+		"(and (not stop) (not invalidBundle))",
+	],
+	["(- pending deleted)", "pending"],
+	["(ite finished 1 0)", "(ite finished 0 1)"],
+	["(ite finished 0 1)", "1"],
+	["(ite running nextRemoved 0)", "0"],
+	[
+		"nextWork () Int (+ work pending rewards)",
+		"nextWork () Int (+ work pending)",
+	],
+	[
+		"nextWork () Int (+ work pending rewards)",
+		"nextWork () Int (+ work rewards)",
+	],
+	["nextCount () Int (+ count 1)", "nextCount () Int count"],
+	["(<= nextCount impl_limit)", "(< nextCount impl_limit)"],
+	["(> nextPending 0)", "(>= nextPending 0)"],
+] as const) {
+	ok(continuation.includes(from), from);
+	strictEqual(
+		verifyFold(continuation.replace(from, to)).split("\n")[1],
+		"sat",
+		from,
+	);
+}
+console.log(
+	"Only valid purchases continue, consuming work and advancing history before the next funding guard",
+);
 export const offerContext = scopeDefinitions(failureReplay, "offer");
 strictEqual(
 	verifyFold(offerContext + "(assert offer_estimated)(check-sat)"),
@@ -2264,7 +2312,6 @@ strictEqual(
 );
 strictEqual(verifyFold(failureReplay), `sat\nunsat${"\nsat".repeat(35)}`);
 for (const [from, to] of [
-	["(ite seen 1 (ite (= line 2)", "(ite false 1 (ite (= line 2)"],
 	["(= probe 1)", "false"],
 	["(<= 1 bundle_compiled 4)", "(<= 1 bundle_compiled 3)"],
 	["(= workExit 3)", "true"],
@@ -2305,7 +2352,8 @@ for (const [from, to] of [
 	],
 	["(>= stopped 0)", "false"],
 	["(+ index 1) index) stopped", "(+ index 1) (+ index 1)) stopped"],
-	["(ite (< sizeAfter (+ length 1)) 1", "(ite false 1"],
+	["(< sizeAfter (+ length 1))", "false"],
+	["(ite seen 1 (ite (= line 2)", "(ite false 1 (ite (= line 2)"],
 ] as const)
 	strictEqual(
 		verifyFold(failureReplay.replace(from, to)).split("\n")[1],
@@ -2335,10 +2383,11 @@ const identityReplay = read("IdentityReplay.smt2").replace(
 		return term;
 	},
 );
-strictEqual(verifyFold(identityReplay), `sat\nunsat${"\nsat".repeat(5)}`);
+strictEqual(verifyFold(identityReplay), `sat\nunsat${"\nsat".repeat(8)}`);
 for (const [from, to] of [
-	["(= (or bad seen) duplicate)", "(= bad duplicate)"],
-	["(= (or bad seen) duplicate)", "(= seen duplicate)"],
+	["(ite (= incoming needle) length prior)", "prior"],
+	["(ite (= incoming needle) length prior)", "length"],
+	["(ite (= probe length) incoming probeKey)", "probeKey"],
 	["(ite (= x incoming) length old)", "old"],
 	["(ite (= x incoming) length old)", "length"],
 	["(distinct (write key old) index)", "(< (write key old) index)"],

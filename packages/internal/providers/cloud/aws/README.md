@@ -40,6 +40,10 @@ pnpm --filter @hobo/cloud-aws build
 pnpm --filter @hobo/cloud-aws test
 ```
 
+The declaration, default-Yard and Yard event fold tests run the shared suites from
+`@hobo/testing-conformance/cloud`, a workspace development dependency, so turbo
+builds that package before these tests and impact selection sees the edge.
+
 ### AWS Emulator lane
 
 Install the official [AWS Emulator Linux package](https://docs.aws.amazon.com/emulator/latest/userguide/getting-started-linux.html),

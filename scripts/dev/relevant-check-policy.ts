@@ -2,6 +2,10 @@ import { existsSync, readFileSync } from "node:fs";
 
 import { isGlobalEffectInput } from "../checks/effect-tsgo.mts";
 import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
+import {
+	REPO_SCAN_NODE_TESTS,
+	REPO_SCAN_VITEST_TESTS,
+} from "../lib/repo-scan-tests.ts";
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
 import {
 	readWorkspaceGlobs,
@@ -423,7 +427,8 @@ export function selectRelevantChecks(
 
 	const testWorkspaceDepsChanged = touchedAny([
 		/^(?:packages|apps|tools|examples)\/.*\.(?:[cm]?[jt]sx?)$/u,
-		/^(?:packages|apps|tools|examples)\/.*package\.json$/u,
+		/^(?:packages|apps|tools|examples|external)\/.*\/(?:package|turbo|tsconfig(?:\.[^/]+)?)\.json$/u,
+		/^(?:pnpm-workspace\.yaml|turbo\.json|tsconfig(?:\.[^/]+)?\.json|external\/ts-autocode)$/u,
 		/^scripts\/checks\/test-deps-runtime-reaches\.json$/u,
 		/^scripts\/checks\/test-workspace-deps(?:-cached)?\.mts$/u,
 		/^scripts\/lib\/(?:test-runtime-reaches|test-import-specifiers)\.mts$/u,
@@ -941,6 +946,27 @@ export function selectRelevantChecks(
 					],
 			reason:
 				"root scripts/tests must stay type-clean after building workspace dependencies",
+		});
+	}
+
+	if (files.length > 0) {
+		if (
+			!checks.some(
+				(check) =>
+					check.command === "pnpm" && check.args.join(" ") === "run test:root",
+			)
+		)
+			checks.push({
+				command: "pnpm",
+				args: ["exec", "vitest", "run", ...REPO_SCAN_VITEST_TESTS],
+				reason:
+					"repository-wide guard tests scan every tracked file, so any change can break them",
+			});
+		checks.push({
+			command: "node",
+			args: ["--test", ...REPO_SCAN_NODE_TESTS],
+			reason:
+				"repository-wide guard tests scan every tracked file, so any change can break them",
 		});
 	}
 

@@ -15,7 +15,7 @@ const fields = Array.from(
 		return { name, type };
 	},
 );
-strictEqual(fields.length, 24);
+strictEqual(fields.length, 28);
 function apply(bind: (name: string) => string) {
 	return (
 		definition +
@@ -24,9 +24,42 @@ function apply(bind: (name: string) => string) {
 		"))\n"
 	);
 }
-export const enginePrice = apply((name) =>
-	name === "unitFactor" ? "@places" : name,
-);
+export function scoreBinding(prefix: string, price: string, trigger: string) {
+	const rows = [
+		["winnerFeasible", "(feasible bestRank exact)"],
+		["rivalFeasible", "(feasible rank exact)"],
+		["selectedCost", "(cash chosen)"],
+		["selectedPeak", "(delay chosen)"],
+		["selectedRisk", "(risk chosen)"],
+		["rivalCost", "(cash rival)"],
+		["rivalPeak", "(delay rival)"],
+		["rivalRisk", "(risk rival)"],
+	] as const;
+	const equalities = rows.map(
+		([name, term]) =>
+			"(= " +
+			price +
+			name +
+			" " +
+			term.replace(/\w+/g, (id) => prefix + id) +
+			")",
+	);
+	if (price || prefix)
+		equalities.push("(= " + price + "objective " + prefix + "objective)");
+	return "(=> " + trigger + " (and " + equalities.join(" ") + "))";
+}
+function engineContract(trigger: string) {
+	return (
+		apply((name) =>
+			name === "called" ? trigger : name === "unitFactor" ? "@places" : name,
+		) +
+		"(define-fun boundScore () Bool " +
+		scoreBinding("", "", trigger) +
+		")\n"
+	);
+}
+export const enginePrice = engineContract("called");
+export const reservationPrice = engineContract("attemptedReservation");
 export function stationPrice() {
 	const shared = new Set(["called", "revision", "observed"]);
 	return (

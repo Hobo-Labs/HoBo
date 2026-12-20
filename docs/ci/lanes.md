@@ -35,9 +35,7 @@ Scoped installs for CLI tests also include the `hello-bindle` example and
 tests copy the Bindle or load the Yard source. The `hobo-mcp` TypeScript
 Bindle test reaches the same example only through a path it assembles, so it
 declares `@hobo/example-hello-bindle#build` in
-`scripts/checks/test-deps-runtime-reaches.json` for `lint:test-deps`. The
-CLI owner-service test declares `@hobo/relay#build` the same way, because it
-copies the relay's declarations from a path it assembles.
+`scripts/checks/test-deps-runtime-reaches.json` for `lint:test-deps`.
 `lint:test-deps` fails on an entry whose file no longer reaches another
 package, so remove the entry in the change that removes the reach. The composed
 Rivet fixture has no entry: it fences the bundle it deploys rather than workspace
