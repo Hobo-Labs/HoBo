@@ -1,4 +1,3 @@
-import { bindle } from "@hobo/bindles";
 import { durableMessagingOperation } from "@hobo/core";
 import {
 	createDurableMessagingLifecycle,
@@ -16,10 +15,24 @@ it("uses the generic named topic client with the durable SQLite actor", async ()
 		const options = await fixture.open("tenant-a");
 		const port = createRivetDurableTopicClient(options);
 		const op = (nonce: string) => durableMessagingOperation(10_000, nonce);
-		const definition = bindle("shop", (b) => {
-			const orders = b.topic().allow("publish", "subscribe");
-			return { orders, web: b.web().dependsOn(orders) };
-		});
+		const definition = {
+			name: "shop",
+			resources: {
+				orders: {
+					kind: "topic",
+					name: "orders",
+					declaredAllow: ["publish", "subscribe"],
+					dependsOn: [],
+				},
+				web: {
+					kind: "web",
+					name: "web",
+					declaredAllow: [],
+					dependsOn: ["topic"],
+				},
+			},
+			edges: [{ from: "web", to: "orders" }],
+		};
 		const metadata = createDurableMessagingPortMetadataGrant({
 			port,
 			limits: options.binding.limits,
