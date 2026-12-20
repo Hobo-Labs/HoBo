@@ -1,7 +1,7 @@
 ---
 type: CI Runbook
 title: "CI health monitor: loud fallbacks"
-description: "What the CI health monitor reads every two hours, the six signals it raises (H1, H2, H3, H6, H8, H11), the merge-flow signals (M1, M2, M3) measured after merge-group runs, their windows and request budgets, their issues, and what to do when one opens."
+description: "What the CI health monitor reads every two hours, the six signals it raises (H1, H2, H3, H6, H8, H11), the merge-flow signals (M1 to M4) measured after merge-group runs, their windows and request budgets, their issues, and what to do when one opens."
 tags: [hobo, ci, relay, routing, fleet, monitoring, merge-queue]
 ---
 
@@ -118,6 +118,7 @@ environment.
 | Landing gaps | Minutes between consecutive landings plus the open gap since the last one: median, p90, and the count and total of gaps over `slowGapMinutes` (30) |
 | Lead time | `ready_for_review` (the first one; the opening time for a pull request never in draft) to merged, median and p90 |
 | Merge-queue time | The last `added_to_merge_queue` before the merge to merged, median and p90 |
+| Queue entries without a run | The M4 entries: queued, built past by a later entry, and still without a `merge_group` run |
 | Queue removals | `removed_from_merge_queue` events: `merged` (the pull request landed on `main` within two minutes), `folded` (merged into a stack branch instead), `evicted` (removed by the queue without a merge: a failed or timed-out group) and `dequeued` (removed by a person). REST carries no reason field, so these classes are inferred from the actor and the merge time. |
 | Open stacks | Open pull requests chained by head and base branch. A stack's bottom targets `main` or a branch with no open pull request; its layers are the longest chain, and its oldest layer is the oldest ready (non-draft) pull request in it |
 | Wasted CI | Workflow runs in the window, how many ran for pull requests whose base is not `main` (stack layers), and cancelled and skipped runs by triggering event |
@@ -127,6 +128,7 @@ environment.
 | **M1** stack not draining | The deepest open stack has more than `maxStackLayers` (20) layers, or a stack of two or more layers has a ready layer open more than `maxStackAgeHours` (6) | Land the stack as one unit (the `gh-stack` skill): merge the layers top-down into their bases, then queue the bottom pull request once |
 | **M2** landing stalled | Nothing landed for more than `maxLandingGapMinutes` (60) while a ready pull request opened more than that long ago targets `main` | The merge queue page and the newest `merge_group` Fabric run: an evicted group, a runner shortage or auto-merge left off |
 | **M3** queue dwell | Merge-queue time p90 above `maxQueueDwellP90Minutes` (60) | The slowest jobs of recent `merge_group` runs and the evictions in the evidence |
+| **M4** merge queue stuck | Either of two states. First, an open pull request whose last `added_to_merge_queue` is more than `maxRunlessEntryMinutes` (20) old and not followed by a removal has no `merge_group` run on a `gh-readonly-queue/…/pr-<n>-…` branch since then, while a pull request queued after it has one, so the queue built past it. Without that later run the entry is waiting for a build slot and is not reported | Close the pull request to take it out of the merge queue: turning auto-merge off leaves it queued, and REST has no dequeue call. Then reopen it and queue it again with `pnpm run stack:land -- --apply --pr=<n>`. On 2026-12-20 #6316, queued at 05:43Z, got no run while #6317 behind it ran green at 05:51Z. Second, nothing has landed on `main` for more than `maxQueueStallMinutes` (30) while a queued entry has a green `merge_group` run: the evidence names the oldest queued entry as the likely blocker, while main sat at the 05:57Z landing. The stuck head was #6289, the oldest entry without a run: toggling its auto-merge changed nothing, and closing it moved `main` within 90 s |
 
 The thresholds live as data in `merge_flow.cue`, constrained by `#MergeFlowThresholds` in the same file.
 The workflow installs the cue release pinned in `mise.lock` (checksum checked) and the script reads
