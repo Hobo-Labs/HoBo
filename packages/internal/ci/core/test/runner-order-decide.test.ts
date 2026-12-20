@@ -441,7 +441,7 @@ describe("decideRunnerRoute", () => {
 		]);
 	});
 
-	it("keeps providers off public repositories unless allowed or opted in", () => {
+	it("requires repository-specific public permission despite provider-wide opt-ins", () => {
 		const hosted = order(
 			{ key: "depot" },
 			{ key: "namespace" },
@@ -461,13 +461,14 @@ describe("decideRunnerRoute", () => {
 				facts({ publicOptIn }),
 			);
 		const closed = ask(new Set());
-		expect(closed.step).toBe("blacksmith");
+		expect(closed.outcome).toBe("none");
 		expect(reasons(closed)).toEqual([
-			"depot:public_repository",
-			"namespace:public_repository",
+			"depot:provider_access",
+			"namespace:provider_access",
+			"blacksmith:provider_access",
 		]);
-		expect(ask(new Set(["depot"])).step).toBe("depot");
-		expect(ask(new Set(["namespace"])).step).toBe("namespace");
+		expect(ask(new Set(["depot"])).outcome).toBe("none");
+		expect(ask(new Set(["namespace"])).outcome).toBe("none");
 	});
 
 	it("keeps hosted providers away from forks", () => {

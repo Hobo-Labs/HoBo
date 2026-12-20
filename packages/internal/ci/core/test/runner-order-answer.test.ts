@@ -8,6 +8,7 @@ import {
 import { RelayJobAnswerSchema } from "../src/_generated/relay_job_pb.js";
 import {
 	type AnswerRelayJobDeps,
+	MachineDiscovery,
 	NO_ROUTE_FACTS,
 	type RelayChecks,
 	type RouteFacts,
@@ -22,7 +23,27 @@ const NOW = 1_763_337_600_000;
 
 function setup(
 	orderJson: string | undefined,
-	facts: RouteFacts = NO_ROUTE_FACTS,
+	facts: RouteFacts = {
+		...NO_ROUTE_FACTS,
+		repositoryAccess: {
+			nowMs: NOW,
+			observations: ["depot", "blacksmith"].map((provider) => ({
+				provider,
+				label:
+					provider === "depot"
+						? "depot-ubuntu-24.04"
+						: "blacksmith-4vcpu-ubuntu-2404",
+				repository: "octo/app",
+				visibility: "private",
+				ownerType: "organization",
+				installed: true,
+				enabled: true,
+				repositorySelected: true,
+				observedAt: new Date(NOW).toISOString(),
+				runnerGroup: { repositories: "all", workflows: "all" },
+			})),
+		},
+	},
 	checks: RelayChecks | undefined = undefined,
 ) {
 	const order = new InMemoryRunnerOrderSource(
@@ -299,4 +320,37 @@ describe("workflowGitRef", () => {
 		expect(workflowGitRef("")).toBeUndefined();
 		expect(workflowGitRef("octo/app/.github/workflows/ci.yml")).toBeUndefined();
 	});
+});
+it("uses a bounded capacity probe before returning the runner and reuses its result", async () => {
+	const { deps } = setup(
+		JSON.stringify({
+			steps: [{ key: "fleet" }, { key: "github" }],
+			machine: { vcpus: 8, unknown: "probe" },
+		}),
+		{
+			...NO_ROUTE_FACTS,
+			fleet: { enabled: true, taking: true, isolated: true },
+		},
+	);
+	let probes = 0;
+	const discovery = new MachineDiscovery(async () => {
+		probes++;
+		return { os: "linux", arch: "x64", vcpus: 8, memoryGb: 16 };
+	});
+	for (const jobId of ["first", "second"]) {
+		const result = await answerRelayJob(
+			testRelayJobMessage({
+				jobId,
+				inputs: [
+					["fleet", "hobo"],
+					["github", "auto"],
+				],
+			}),
+			{ ...deps, discovery },
+		);
+		expect(outputs(result).get("runner"), outputs(result).get("reason")).toBe(
+			"hobo",
+		);
+	}
+	expect(probes).toBe(1);
 });

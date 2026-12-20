@@ -17,7 +17,20 @@ import "list"
 
 #RunnerRetryPolicy: {enabled?: bool, runner: "any" | "same" | "other", max: 1 | 2}
 
+#RunnerMachineRequirement: {
+	vcpus?:    int & >=1 & <=1024
+	memoryGb?: int & >=1 & <=16384
+	arch?:     "x64" | "arm64"
+	os?:       "linux" | "macos" | "windows"
+	unknown?:  "probe" | "skip"
+	if vcpus == _|_ && memoryGb == _|_ && arch == _|_ && os == _|_ {
+		_|_
+	}
+}
+
 #RunnerOrder: {
+	machine?:       #RunnerMachineRequirement
+	jobMachines?:   {[string & !=""]: #RunnerMachineRequirement}
 	steps:          [#RunnerOrderStep, ...#RunnerOrderStep] & list.MaxItems(16)
 	skipUnhealthy?: bool
 	retry?:         #RunnerRetryPolicy
@@ -41,7 +54,7 @@ import "list"
 	workflowRef?:       string & !=""
 }
 
-#RunnerSkipReason: "not_configured" | "public_repository" | "fork_pull_request" | "needs_isolation" | "no_size" | "too_many_labels" | "not_provider_label" | "minutes_limit" | "minutes_runway" | "spend_limit" | "provider_unhealthy" | "fleet_off" | "fleet_full" | "no_machine" | "machine_paused" | "machine_not_shared" | "machine_full"
+#RunnerSkipReason: "not_configured" | "provider_access" | "machine_mismatch" | "machine_unknown" | "machine_probe" | "public_repository" | "fork_pull_request" | "needs_isolation" | "no_size" | "too_many_labels" | "not_provider_label" | "minutes_limit" | "minutes_runway" | "spend_limit" | "provider_unhealthy" | "fleet_off" | "fleet_full" | "no_machine" | "machine_paused" | "machine_not_shared" | "machine_full"
 
 #RunnerRouteSkip: {key: #RunnerStepKey, reason: #RunnerSkipReason, detail?: string}
 

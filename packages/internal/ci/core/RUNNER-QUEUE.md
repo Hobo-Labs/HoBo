@@ -562,19 +562,9 @@ Without them, a box job's Turbo local cache is **`hobo-turbo-cache`** inside the
 
 1. **`curl --fail https://<relay-origin>/readyz`** — relay healthy (local: `hobo ci serve` then `curl --fail http://127.0.0.1:8787/readyz` when using default local `relayOrigin`).
 2. **GitHub → App → Recent deliveries** — `workflow_job` **queued** events succeed when you re-run a stuck workflow.
-3. **Manual JIT smoke** (does not need checkout):
+3. **Manual JIT smoke**. Dispatch the reviewed `hobo-ci-acceptance.yml` through the GitHub App with `jit_only=true`. Check for a `hobo-` runner name in job details.
 
-   ```sh
-   gh workflow run hobo-ci-acceptance.yml --repo Hobo-Labs/HoBo -f jit_only=true
-   ```
-
-   Run should leave **`queued`** within ~1–2 minutes if dispatch works; watch runner name **`hobo-…`** in job details.
-
-4. **Live relay acceptance** (admin token, local clone):
-
-   ```sh
-   node --import ./scripts/lib/ts-loader.mts packages/internal/providers/ci/gh-actions/scripts/acceptance.ts --live-verify --repository Hobo-Labs/HoBo
-   ```
+4. **Trusted private bridge**. Use [the execution verifier](../../../../apps/cli/CI.md#verify-a-completed-bridge-run) after both the original job and provider host finish. Isolated jobs have separate session and usage evidence.
 
 ## Follow a job from an agent (MCP)
 

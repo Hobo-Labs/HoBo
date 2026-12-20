@@ -215,6 +215,23 @@ describe("LedgerSpendReader (R08)", () => {
 						]),
 					),
 					facts: new InMemoryRouteFactsSource(() => ({
+						repositoryAccess: {
+							nowMs: NOW,
+							observations: [
+								{
+									provider: "depot",
+									label: "depot-ubuntu-24.04",
+									repository: "octo/app",
+									visibility: "private",
+									ownerType: "organization",
+									installed: true,
+									enabled: true,
+									repositorySelected: true,
+									observedAt: new Date(NOW).toISOString(),
+									runnerGroup: { repositories: "all", workflows: "all" },
+								},
+							],
+						},
 						...NO_ROUTE_FACTS,
 						spendUsd,
 					})),

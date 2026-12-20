@@ -1,6 +1,14 @@
 syntax = "proto3";
 package hobo.ci;
 
+message RunnerMachineRequirement {
+  optional uint32 vcpus = 1;
+  optional uint32 memory_gb = 2;
+  optional string arch = 3;
+  optional string os = 4;
+  optional string unknown = 5;
+}
+
 message RunnerOrderStep {
   string key = 1;
   uint32 minutes_limit_percent = 2;
@@ -29,6 +37,8 @@ message RunnerOrder {
   RunnerRetryPolicy retry = 3;
   // vCPUs an `auto` relay input asks for. Zero means the default size.
   uint32 auto_size_vcpus = 4;
+  RunnerMachineRequirement machine = 5;
+  map<string, RunnerMachineRequirement> job_machines = 6;
 }
 
 // What a relay job allows for one step: the labels it would ask that step for.

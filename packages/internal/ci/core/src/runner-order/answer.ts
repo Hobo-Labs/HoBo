@@ -16,6 +16,7 @@ import {
 	type RunnerRouteRequest,
 } from "../_generated/runner_route_pb.js";
 import { decideRunnerRoute, describeDecision } from "./decide.js";
+import type { MachineDiscovery } from "./machine-spec.js";
 import {
 	defineRunnerOrder,
 	type ParsedRunnerOrder,
@@ -52,6 +53,7 @@ export type AnswerRelayJobDeps = Readonly<{
 	order: RunnerOrderSource;
 	catalog: RunnerStepCatalog;
 	facts: RouteFactsSource;
+	discovery?: MachineDiscovery;
 	journal: RouteJournal;
 	nowMs: number;
 	mode: RelayMode;
@@ -208,14 +210,56 @@ async function decide(
 	const lookup = await deps.order.order(
 		message.repository,
 		workflowGitRef(message.workflowRef),
+		message.workflowRef,
+		request.job,
 	);
 	if (lookup.problem !== "") return refusal(lookup.problem);
 	const choices = jobChoices(runnerOrderCatalog(lookup.order), message);
 	if (!choices.ok) return refusal(choices.problem);
 	const facts = await deps.facts.facts(request, deps.nowMs);
-	return decideRunnerRoute(sized(lookup.order, choices.size), request, {
+	const order = sized(lookup.order, choices.size);
+	const input = {
 		...facts,
+		machineInventory: {
+			observations: facts.machineInventory?.observations ?? [],
+			nowMs: deps.nowMs,
+		},
+		repositoryAccess: {
+			observations: facts.repositoryAccess?.observations ?? [],
+			nowMs: deps.nowMs,
+		},
 		first: choices.first ?? facts.first,
+	};
+	const initial = decideRunnerRoute(order, request, input);
+	if (!deps.discovery) return initial;
+	const targets = initial.skipped
+		.filter((step) => step.reason === "machine_probe")
+		.map((step) => ({
+			repository: request.repository,
+			provider: step.key,
+			label: step.detail,
+		}));
+	if (!targets.length) return initial;
+	const measured = await deps.discovery.discover(targets, deps.nowMs);
+	if (!measured.length) return initial;
+	return decideRunnerRoute(order, request, {
+		...input,
+		machineInventory: {
+			nowMs: deps.nowMs,
+			observations: [
+				...measured,
+				...input.machineInventory.observations.filter(
+					(row) =>
+						!measured.some(
+							(observed) =>
+								row.provider === observed.provider &&
+								row.label.toLowerCase() === observed.label.toLowerCase() &&
+								row.repository.toLowerCase() ===
+									observed.repository.toLowerCase(),
+						),
+				),
+			],
+		},
 	});
 }
 

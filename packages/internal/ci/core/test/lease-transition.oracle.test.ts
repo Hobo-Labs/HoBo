@@ -36,8 +36,19 @@ const start = "2026-10-30T12:00:00Z";
 const later = "2026-10-30T12:00:06Z";
 const until = "2026-10-30T14:00:00Z";
 const law = "execution progress preserves the approved reservation";
-const histories = (["phase only", "stale phase"] as const).flatMap((edit) =>
-	[false, true].map((sandbox) => ({ sandbox, edit })),
+const histories = [
+	undefined,
+	11,
+	10,
+	0,
+	-1,
+	10.5,
+	Number.MAX_SAFE_INTEGER,
+	Number.MAX_SAFE_INTEGER + 1,
+].flatMap((targetRun) =>
+	(["phase only", "stale phase"] as const).flatMap((edit) =>
+		[false, true].map((sandbox) => ({ sandbox, edit, targetRun })),
+	),
 );
 
 function fundedAccount(sandbox: boolean) {
@@ -88,6 +99,7 @@ oracleProperty({
 	id: "ci-lease-transition-contract",
 	owns: [
 		"src/store.ts#leaseFinancialIdentity",
+		"src/store.ts#LeaseStore.repinRun",
 		"src/store.ts#LeaseStore.transition",
 	],
 	law: {
@@ -99,10 +111,18 @@ oracleProperty({
 			"A real local SQLite reservation on GitHub or Vercel, advanced by a phase-only progress callback. Financial edits on that callback do not compile (test/lease-progress.type-tests.ts).",
 	},
 	histories,
-	label: ({ sandbox, edit }) => `${sandbox ? "Sandbox" : "GitHub"}: ${edit}`,
-	model({ edit }) {
+	label: ({ sandbox, edit, targetRun }) =>
+		`${sandbox ? "Sandbox" : "GitHub"}: ${edit}, target ${targetRun ?? "unchanged"}`,
+	model({ edit, targetRun }) {
 		const allowed = edit === "phase only";
+		const moved =
+			targetRun !== undefined &&
+			Number.isSafeInteger(targetRun) &&
+			targetRun > 0 &&
+			targetRun !== 10;
 		return {
+			repinned: Number(moved),
+			run: moved ? targetRun : 10,
 			outcome: allowed ? "applied" : "stale",
 			events: Number(allowed),
 			returned: true,
@@ -110,7 +130,7 @@ oracleProperty({
 			replayed: true,
 		};
 	},
-	async driver({ sandbox, edit }, observe) {
+	async driver({ sandbox, edit, targetRun }, observe) {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-transition-"));
 		const path = join(directory, "leases.sqlite");
 		const adapter = new SqliteCiStore(path, { providers: oracleProviders });
@@ -139,6 +159,18 @@ oracleProperty({
 			if (!held || (sandbox && held.sandboxReservedAllowance?.creations !== 1))
 				throw new Error("fixture did not reserve approved resources");
 			const expected = clone(LeaseSchema, held);
+			if (targetRun !== undefined) {
+				try {
+					store.repinRun(held.id, 10, targetRun, start);
+					expected.originalRunId = targetRun;
+				} catch (error) {
+					if (
+						!(error instanceof Error) ||
+						error.message !== "run re-pin needs another positive run"
+					)
+						throw error;
+				}
+			}
 			if (edit === "phase only") {
 				expected.state = "dispatching";
 				expected.dispatchingAt = later;
@@ -159,6 +191,9 @@ oracleProperty({
 			const immediate = matches(store.get(held.id));
 			store.rebuild();
 			observe("transition", {
+				repinned: store.events().filter((e) => e.type === "ci.RunRepinned")
+					.length,
+				run: store.get(held.id)?.originalRunId,
 				outcome,
 				events: store.events().filter((e) => e.type === event).length,
 				returned:
