@@ -303,3 +303,7 @@ results at one time require a new reading. A Yard resource must have a
 provisioned lifecycle. A delayed or unsigned notice cannot supersede a
 newer signed one. Cursor resume returns only new request samples and the
 current delivery state for alerts in the retained window.
+
+## Ordering
+
+Incident probes and advisories compare their observation times as instants.

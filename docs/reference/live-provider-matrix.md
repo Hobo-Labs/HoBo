@@ -169,11 +169,16 @@ observation at 50% and verify that traffic returns to the incumbent within
 60 seconds. The report records where the fault was injected and how long
 the observed return took. The flag requires the loopback provider.
 
+The Vercel and Cloudflare lanes read their tokens from the owner store
+session (run HoBo MCP's `choose_secret_store` first), never from the
+environment. Their other gates are plain settings in the environment. A
+missing token or setting stops the run with exit 2; nothing is stubbed.
+
 | Lane | Binding | Gate | Status |
 |---|---|---|---|
 | `--provider=simple` | Loopback backends + routing proxy | none | **Green** — archived run: 100% probe success across a budget-driven 10→50→100 swap |
-| `--provider=vercel` | Rolling Release canary between two mapped deployments | `VERCEL_TOKEN`, `VERCEL_PROJECT`, `VERCEL_DEPLOYMENT_A/B`, `HOBO_STAGING_PROBE_URL` | Cred-gated; fails closed (exit 2) without env |
-| `--provider=cloudflare` | LB pools + health checks on a staging zone | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_ACCOUNT_ID`, `HOBO_STAGING_BACKEND_A/B`, `HOBO_STAGING_PROBE_URL` | Cred-gated; fails closed (exit 2) without env |
+| `--provider=vercel` | Rolling Release canary between two mapped deployments | `owner://VERCEL_TOKEN`; settings `VERCEL_PROJECT`, `VERCEL_DEPLOYMENT_A/B`, `HOBO_STAGING_PROBE_URL` | Cred-gated; fails closed (exit 2) without the owner session or a setting |
+| `--provider=cloudflare` | LB pools + health checks on a staging zone | `owner://CLOUDFLARE_API_TOKEN`; settings `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_ACCOUNT_ID`, `HOBO_STAGING_BACKEND_A/B`, `HOBO_STAGING_PROBE_URL` | Cred-gated; fails closed (exit 2) without the owner session or a setting |
 
 Success requires `reapplied` **and** zero failed probe samples; any probe
 failure exits non-zero and the archived evidence names the failing samples.
@@ -194,8 +199,9 @@ its environment is absent. Status is recorded here only when a lane has run.
 
 | Source | Providers | Status |
 |---|---|---|
-| Process environment (`VERCEL_TOKEN`, `CLOUDFLARE_API_TOKEN`) | Vercel, Cloudflare | Default; the process holds the credential |
-| `@hobo/secrets-opensesame` — run under `opensesame dev --agent run`, hold an `osr_` surrogate | **Vercel** | **Real-lane verified, locally**: `test:real` against the real `opensesame`, the plugin's test build and a recording TLS upstream (needs `HOBO_OPENSESAME_KIT`, fails rather than skips; no public test-build asset). The composed `hobo` uses it with `HOBO_CREDENTIALS=opensesame` (relaunches itself under OpenSesame; refuses a placeholder with `OPENSESAME_PLACEHOLDERS_ONLY`), shown against the stand-in binary, and against the real `opensesame` without the plugin (placeholder refused, SIGTERM 143); surrogate delivery from the composed `hobo` not yet run |
+| Owner store session (`owner://VERCEL_TOKEN`, read through HoBo MCP's `choose_secret_store` session) | Vercel | Default; HoBo reads the token from the owner's store and never from the process environment. A plain `VERCEL_TOKEN` or `CLOUDFLARE_API_TOKEN` in the environment is dropped before composition (`deployEnvironment`); only an OpenSesame `osr_` surrogate is kept |
+| `@hobo/secrets-opensesame` — run under `opensesame dev --agent run`, hold an `osr_` surrogate | **Vercel** | **Real-lane verified, locally**: `test:real` against the real `opensesame`, the plugin's test build and a recording TLS upstream (needs `HOBO_OPENSESAME_KIT`, fails rather than skips; no public test-build asset). The composed `hobo` uses it with `HOBO_MCP_HANDSHAKE=opensesame` (relaunches itself under OpenSesame; refuses a placeholder with `OPENSESAME_PLACEHOLDERS_ONLY`), shown against the stand-in binary, and against the real `opensesame` without the plugin (placeholder refused, SIGTERM 143); surrogate delivery from the composed `hobo` not yet run |
+| Owner store session: `owner://<NAME>` through a `@hobo/cd-core` `CredentialResolver` | Azure DevOps live pipeline verification (`@hobo/ci-ado`, target `credentialRef`) | **Built, not run live**: offline against the Pact broker with an injected resolver; no environment fallback, and the `hobo-ci-ado live` binary refuses without an injected resolver. A live run needs the owner session |
 | `@hobo/secrets-opensesame` | AWS | **Refused** (`provider_not_brokered`): SigV4 signs in process from a live key, and OpenSesame's STS mint does not exist yet |
 
 A proxied run whose plugin is missing or off exits 0 with a placeholder; the adapter reports that as `placeholders_only`, never as a pass.

@@ -1,6 +1,7 @@
 // The pure posture evaluator (ADR-0182 D25). Same rules and observation in,
 // same findings out, in any input order. No clock, RNG, network or model:
 // the Station-side posture service in @hobo/cd calls this; agents never do.
+
 import {
 	allowed,
 	conjunction,
@@ -9,13 +10,14 @@ import {
 	undetermined,
 	type Verdict,
 } from "@hobo/core/decision";
+import { compareSemver } from "@hobo/core/order";
 import type {
 	PostureClause,
 	PosturePack,
 	PostureRule,
 	RemediationMode,
 } from "./rules.js";
-import { compareSemver } from "./semver.js";
+import { parseSemver } from "./semver.js";
 
 // public-contract: posture finding and compliance states.
 export const POSTURE_STATES = Object.freeze([
@@ -100,8 +102,11 @@ export function evaluateClause(
 		case "neq":
 			return observed !== clause.value;
 		case "semver-gte": {
-			const order = compareSemver(observed, clause.value);
-			return order === undefined ? undefined : order >= 0;
+			const observedVersion = parseSemver(observed);
+			const floor = parseSemver(clause.value);
+			if (observedVersion === undefined || floor === undefined)
+				return undefined;
+			return compareSemver(observedVersion, floor) >= 0;
 		}
 		case "lt":
 		case "lte":

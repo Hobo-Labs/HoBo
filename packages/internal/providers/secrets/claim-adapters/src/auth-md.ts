@@ -1,20 +1,3 @@
-/**
- * The generic offer: any store that publishes auth.md and advertises
- * anonymous agent registration in its protected-resource metadata. The agent
- * registers through `@hobo/auth-md`, starts the human claim, and seals the
- * claim URL into the HoBo claim bundle; the owner opens it with
- * `hobo claim open secret-store` and approves on the store's own page.
- *
- * Metadata beats prose: availability is `anonymousRegistrationSupported`,
- * computed from the metadata record, never from what `/auth.md` says.
- *
- * Designed, not built: how the relay reads such a store at run time. The
- * store must also accept the relay's workload identity (its Vercel OIDC
- * token); auth.md describes agent registration, not workload federation, so
- * no store HoBo can discover today says how. The offer's `runtimeBinding`
- * is therefore "designed", and selection passes it over unless asked.
- */
-
 import { create } from "@bufbuild/protobuf";
 import type { ClaimBundle } from "@hobo/claims";
 import { type EpochMs, epochMsFromUtc } from "@hobo/core/measure";
@@ -102,6 +85,7 @@ export async function provisionAuthMdStore(
 		readonly discovery: AuthMdDiscovery;
 		readonly binding: SessionBinding;
 		readonly requestedScopes: readonly Scope[];
+		readonly email: string;
 		readonly deploymentRef: string;
 		readonly now: Date;
 	} & ClaimActionCustody,
@@ -121,6 +105,7 @@ export async function provisionAuthMdStore(
 		const initiation = await initiateHumanClaim({
 			port: input.port,
 			registration,
+			email: input.email,
 			requestedPostClaimScopes: input.requestedScopes,
 			now: () => input.now,
 		});

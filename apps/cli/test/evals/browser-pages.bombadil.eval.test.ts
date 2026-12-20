@@ -11,9 +11,9 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-
 import { PathEscapeError, resolveInside } from "@hobo/core/contained-path";
 import { renderSecretCaptureHtml } from "@hobo/mcp";
+import { repoPath } from "@hobo/repo-root";
 import { chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -35,7 +35,7 @@ import { createInfisicalCaptureConnector } from "../../src/mcp-secret-capture.js
 const here = path.dirname(fileURLToPath(import.meta.url));
 const packageDir = path.resolve(here, "../..");
 const specs = path.join(packageDir, "test/bombadil");
-const site = path.resolve(packageDir, "../site/public");
+const site = repoPath(import.meta.url, "apps/site/public");
 const bombadilCli = path.join(
 	packageDir,
 	"node_modules/@antithesishq/bombadil/bin/bombadil.js",
@@ -190,7 +190,7 @@ it("distinguishes an interrupted frame query from a page violation", () => {
 		}),
 	).toBe(false);
 	expect(
-		interrupted({ ...timeout, said: timeout.said + "unexpected failure" }),
+		interrupted({ ...timeout, said: `${timeout.said}unexpected failure` }),
 	).toBe(false);
 	expect(
 		interrupted({

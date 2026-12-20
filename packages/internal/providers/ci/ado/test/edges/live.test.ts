@@ -3,6 +3,7 @@ import { toJsonString } from "@bufbuild/protobuf";
 import { repoRoot } from "@hobo/repo-root";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	adoOwnerCredentials,
 	adoPrelude,
 	adoSuccess,
 	adoTarget,
@@ -10,6 +11,7 @@ import {
 } from "../../contracts/fixtures/pact-broker.js";
 import { AdoProjectSchema } from "../../src/_generated/project_pb.js";
 import {
+	adoAuthorizationHeader,
 	loadAdoProject,
 	parseAdoLiveTarget,
 	parseAdoProject,
@@ -41,7 +43,7 @@ async function fixture(sequence: readonly string[]) {
 				pipeline,
 				{
 					fetch: broker.fetch,
-					hostEnvironment: { ADO_TEST_PAT: "fixture-pat" },
+					credentials: adoOwnerCredentials().credentials,
 					pollMilliseconds: 1,
 					...options,
 				},
@@ -74,7 +76,7 @@ describe("Azure admission edge states", () => {
 				f.pipeline,
 				{
 					fetch: f.broker.fetch,
-					hostEnvironment: { ADO_TEST_PAT: "fixture-pat" },
+					credentials: adoOwnerCredentials().credentials,
 				},
 			),
 		).rejects.toThrow(/pinned pipeline revision/);
@@ -236,11 +238,25 @@ describe("Azure execution and shutdown edge states", () => {
 describe("Azure authentication and transport edges", () => {
 	// The only case that waits out the real one-second default poll, so it is the
 	// one a stalled runner fails: it took 10.7 s in merge-group run 43318507956.
-	it("supports the real process environment and default polling interval", {
+	it("supports the default polling interval", {
 		// A timeout given here overrides the config's, so keep HOBO_TEST_TIMEOUT able to raise it.
 		timeout: Math.max(60_000, Number(process.env.HOBO_TEST_TIMEOUT) || 0),
 	}, async () => {
 		const f = await fixture(adoSuccess);
+		await expect(
+			verifyLiveAdoPipeline(
+				parseAdoLiveTarget(JSON.stringify(adoTarget)),
+				f.project,
+				f.pipeline,
+				{
+					fetch: f.broker.fetch,
+					credentials: adoOwnerCredentials().credentials,
+				},
+			),
+		).resolves.toMatchObject({ runId: 42 });
+	});
+	it("does not use an environment PAT without owner credentials", async () => {
+		const f = await fixture([]);
 		vi.stubEnv("ADO_TEST_PAT", "fixture-pat");
 		try {
 			await expect(
@@ -250,7 +266,10 @@ describe("Azure authentication and transport edges", () => {
 					f.pipeline,
 					{ fetch: f.broker.fetch },
 				),
-			).resolves.toMatchObject({ runId: 42 });
+			).rejects.toThrow(
+				/^live Azure authentication is not configured: owner:\/\/ADO_TEST_PAT$/,
+			);
+			expect(f.broker.served).toEqual([]);
 		} finally {
 			vi.unstubAllEnvs();
 		}
@@ -265,29 +284,46 @@ describe("Azure authentication and transport edges", () => {
 		},
 	);
 	it.each([
-		undefined,
-		"",
-		"$(ADO_TEST_PAT)",
-		"bad\rvalue",
-		"bad\nvalue",
-		"bad\0value",
-		"x".repeat(16385),
-	])("refuses invalid credential %# before network effects", async (token) => {
+		{},
+		{ token: "" },
+		{ password: "fixture-pat" },
+		{ token: "bad\rvalue" },
+		{ token: "bad\nvalue" },
+		{ token: "bad\0value" },
+		{ token: "x".repeat(16385) },
+	])(
+		"refuses invalid owner credential material %# before network effects",
+		async (material) => {
+			const f = await fixture([]);
+			await expect(
+				f.run({ credentials: adoOwnerCredentials(material).credentials }),
+			).rejects.toThrow(/authentication is not configured/);
+		},
+	);
+	it("refuses a resolver failure without echoing its message", async () => {
 		const f = await fixture([]);
-		const host: NodeJS.ProcessEnv = {};
-		if (token !== undefined) host.ADO_TEST_PAT = token;
-		await expect(f.run({ hostEnvironment: host })).rejects.toThrow(
-			/authentication is not configured/,
+		const credentials = {
+			resolve: async () => {
+				throw new Error("store spilled fixture-pat");
+			},
+		};
+		await expect(f.run({ credentials })).rejects.toThrow(
+			/^live Azure authentication is not configured: owner:\/\/ADO_TEST_PAT$/,
 		);
 	});
-	it("refuses a credential inherited through the environment prototype", async () => {
-		const f = await fixture([]);
-		const host: NodeJS.ProcessEnv = {};
-		Object.setPrototypeOf(host, { ADO_TEST_PAT: "fixture-pat" });
-		await expect(f.run({ hostEnvironment: host })).rejects.toThrow(
-			/authentication is not configured/,
-		);
-	});
+	it.each([
+		["fixture-pat", "Basic OmZpeHR1cmUtcGF0"],
+		["eyJ.a.b", "Bearer eyJ.a.b"],
+		["eyJ.a", "Basic OmV5Si5h"],
+		["eyJ.a.b.c", "Basic OmV5Si5hLmIuYw=="],
+		["xeyJ.a.b", "Basic OnhleUouYS5i"],
+		["eyJ.a.b=", "Basic OmV5Si5hLmI9"],
+	])(
+		"chooses the Azure scheme for credential %s by its shape",
+		(token, header) => {
+			expect(adoAuthorizationHeader(token)).toBe(header);
+		},
+	);
 	it("uses bearer authorization from its recorded Pact", async () => {
 		const f = await fixture(["bearer pool authorization"]);
 		const stopped = new AbortController();
@@ -297,11 +333,15 @@ describe("Azure authentication and transport edges", () => {
 			return response;
 		};
 		await expect(
-			f.run(
-				{ fetch: transport, signal: stopped.signal },
-				{ authentication: "bearer" },
-			),
+			f.run({
+				fetch: transport,
+				signal: stopped.signal,
+				credentials: adoOwnerCredentials({
+					token: "eyJhbGciOiJub25lIn0.eyJzdWIiOiJmaXh0dXJlIn0.Zml4dHVyZQ",
+				}).credentials,
+			}),
 		).rejects.toThrow();
+		expect(f.broker.served).toEqual(["bearer pool authorization"]);
 	});
 	it("does not issue requests after a pre-aborted signal", async () => {
 		const f = await fixture([]);

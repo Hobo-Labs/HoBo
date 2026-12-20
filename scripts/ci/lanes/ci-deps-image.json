@@ -1,7 +1,7 @@
 {
   "id": "ci-deps-image",
   "name": "CI deps layer (pnpm)",
-  "from": ".github/workflows/verification.yml#verify",
+  "from": ".github/workflows/verification.yml#verify-docker",
   "events": [
     "workflow_dispatch"
   ],

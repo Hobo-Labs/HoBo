@@ -55,7 +55,7 @@ describe("require-loopback-guard", () => {
 		assert.deepEqual(findings("guarded.ts"), []);
 	});
 
-	it("is enabled for every package and app outside tests", () => {
+	it("is enabled for every package, app and repository script outside tests", () => {
 		const overrides = oxlintConfig.overrides ?? [];
 		const enabledAt = overrides.findIndex(
 			(override) => override.rules?.[RULE] === "error",
@@ -63,7 +63,11 @@ describe("require-loopback-guard", () => {
 		const disabledAt = overrides.findIndex(
 			(override) => override.rules?.[RULE] === "off",
 		);
-		assert.deepEqual(overrides[enabledAt]?.files, ["packages/**", "apps/**"]);
+		assert.deepEqual(overrides[enabledAt]?.files, [
+			"packages/**",
+			"apps/**",
+			"scripts/**",
+		]);
 		assert.ok(overrides[disabledAt]?.files.includes("**/test/**"));
 		assert.ok(enabledAt >= 0 && enabledAt < disabledAt);
 	});

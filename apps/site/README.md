@@ -8,6 +8,8 @@ Release verification probes the latest GitHub Pages build and succeeds only when
 it is built for the current `gh-pages` head, so a stale live site cannot qualify
 a new release.
 Astro prerenders the documentation. The homepage adds the Ridgeline walk and a local routing simulation.
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Hosting Examples
 
 GitHub Pages serves the picker, browser runtimes and GitHub App callback. The
@@ -148,7 +150,10 @@ Temporary/agent station stamps (zero permanent API tokens) under `astro
 dev`: Cloudflare `/api/cf-temp`, Lakebed `/api/lakebed-temp`,
 Netlify `/api/provider-temp/netlify`
 (`netlify deploy --allow-anonymous`), local yards `/api/provider-temp/:id`
-→ same-origin `/api/anon/host/*`. Replay mocks:
+→ same-origin `/api/anon/host/*`. The anonymous hosts never read a key from
+the process environment; Clawdship sends one only when its caller passes the
+`apiKey` it resolved from `owner://CLAWDSHIP_API_KEY` through the owner store
+session. Replay mocks:
 `HOBO_LAKEBED_TEMP_MOCK=1 HOBO_NETLIFY_TEMP_MOCK=1`.
 Temp APIs advertise `apiVersion: hobo-temp-v2` — kill stale `:4321` processes
 if Deploy returns HTML. The Astro dev middleware adds the

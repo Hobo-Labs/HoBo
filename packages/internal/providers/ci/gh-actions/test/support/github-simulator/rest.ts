@@ -455,7 +455,13 @@ function routeGit(
 		const parsed = parseBody(TreeBody, body);
 		if (!parsed) return failed(422, "Invalid tree info");
 		const sha = state.createTree(JSON.stringify(parsed.tree));
-		return Response.json({ sha, tree: parsed.tree }, { status: 201 });
+		return Response.json(
+			{
+				sha,
+				tree: parsed.tree.map(({ path, mode, type }) => ({ path, mode, type })),
+			},
+			{ status: 201 },
+		);
 	}
 	if (method === "POST" && rest === "commits") {
 		const parsed = parseBody(CommitBody, body);

@@ -3,7 +3,11 @@ import { mkdirSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 
 import { afterAll, describe, expect, it } from "vitest";
-import { scanGroup } from "../src/process-group.js";
+import {
+	type GroupLeaderPid,
+	parseGroupLeaderPid,
+	scanGroup,
+} from "../src/process-group.js";
 import { GROUP, procTables, zombie } from "./helpers/proc-table.js";
 
 const tables = procTables();
@@ -92,7 +96,7 @@ describe("scanGroup", () => {
 				],
 				{ detached: true, stdio: ["ignore", "pipe", "ignore"] },
 			);
-			const pgid = leader.pid ?? 0;
+			const pgid = parseGroupLeaderPid(leader.pid);
 			try {
 				const zombiePid = await new Promise<string>((done) => {
 					let output = "";
@@ -118,7 +122,7 @@ describe("scanGroup", () => {
 	);
 });
 
-function killGroup(pgid: number): void {
+function killGroup(pgid: GroupLeaderPid): void {
 	try {
 		process.kill(-pgid, "SIGKILL");
 	} catch (cause) {
