@@ -10,7 +10,7 @@ export function ownerDeviceView(
 			nonce,
 			"Pair this browser",
 			`<p id="scope"></p>
-<p id="message" role="status">Enter the 10-character code from your HoBo conversation. Keep this tab open while you sign in.</p>
+<p id="message" role="status">Enter the 10-character code from your private HoBo invitation. Keep this tab open while you sign in.</p>
 <form autocomplete="off"><div id="fields"><label>Pairing code<input required autofocus name="pin" maxlength="12" spellcheck="false" autocapitalize="characters" autocomplete="one-time-code" aria-describedby="remaining error"></label><time id="remaining"></time></div><p role="alert" id="error"></p><div class="hobo-actions"><button>Pair browser</button><button type="button" id="back" hidden>Back</button><button type="button" id="cancel">Cancel</button></div></form>`,
 			"Only pair a request you started. Never enter a master password, recovery phrase or MFA code here.",
 		) +
@@ -234,7 +234,7 @@ if(${prefill}&&(location.hash||location.search)){
  function fill(value){
   if(isSecureContext&&!saved()&&!waiting&&!stopped&&!key&&input.isConnected&&!input.value&&Date.now()<expiry&&typeof value==='string'&&/^[A-F0-9]{10}$/.test(value)){
    input.value=value;
-   $('message').textContent='Check the code against your private preview, then select Pair browser.';
+   $('message').textContent='Confirm you requested this pairing, then select Pair browser.';
   }
  }
  if(fragment)fill(/^#(?:code=)?([A-F0-9]{10})$/.exec(fragment)?.[1]);

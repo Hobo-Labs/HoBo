@@ -27,6 +27,7 @@ export type DeviceOptions = {
 	origin: string;
 	port: number;
 	scope: string;
+	privatePreview?: boolean;
 	chatgptPreview?: boolean;
 	localDesktop?: boolean;
 	invite?: (url: string) => void;
@@ -55,6 +56,9 @@ export async function withOwnerDevice<T>(
 	const site = URL.parse(options.origin);
 	const origin = site?.origin;
 	const local = options.localDesktop === true;
+	const privatePreview = options.privatePreview === true;
+	const embedded = !local && !privatePreview && options.chatgptPreview === true;
+	const preview = privatePreview || options.chatgptPreview === true;
 	const validTransport = local
 		? Number.isInteger(options.port) &&
 			options.port >= 1024 &&
@@ -63,6 +67,8 @@ export async function withOwnerDevice<T>(
 	if (
 		!site ||
 		!validTransport ||
+		(!embedded &&
+			/(?:^|\.|--)preview\.chatgpt\.site\.?$/u.test(site.hostname)) ||
 		`${site.origin}/` !== site.href ||
 		site.username ||
 		site.password
@@ -102,7 +108,7 @@ export async function withOwnerDevice<T>(
 				userCode: device.code,
 				expiresAt: device.expires,
 			};
-			if (options.chatgptPreview)
+			if (preview)
 				notice.previewUri =
 					origin + "/#" + device.fingerprint + "." + device.code;
 			options.announce(notice);
@@ -111,7 +117,7 @@ export async function withOwnerDevice<T>(
 			throw new OwnerDeviceFailure("HOBO_OWNER_ANNOUNCEMENT_FAILED");
 		}
 		resolveStart(device);
-		return local && options.chatgptPreview
+		return local && preview
 			? verificationUri + "#" + device.code
 			: verificationUri;
 	}
@@ -145,9 +151,7 @@ export async function withOwnerDevice<T>(
 							);
 							res
 								.writeHead(200, { "content-type": "text/html; charset=utf-8" })
-								.end(
-									ownerDeviceStartView(nonce, local && options.chatgptPreview),
-								);
+								.end(ownerDeviceStartView(nonce, local && preview));
 							return;
 						}
 						if (
@@ -163,15 +167,15 @@ export async function withOwnerDevice<T>(
 					const device = active;
 					if (req.headers.host === site.host && device?.active()) {
 						if (
-							options.chatgptPreview &&
+							preview &&
 							req.method === "GET" &&
 							req.url === "/" &&
 							Date.now() < device.expires
 						) {
-							res.removeHeader("x-frame-options");
+							if (embedded) res.removeHeader("x-frame-options");
 							res.setHeader(
 								"content-security-policy",
-								`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; frame-ancestors ${local ? "'none'" : "https://chatgpt.com"}; form-action 'none'; base-uri 'none'`,
+								`default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; frame-ancestors ${embedded ? "https://chatgpt.com" : "'none'"}; form-action 'none'; base-uri 'none'`,
 							);
 							res
 								.writeHead(200, { "content-type": "text/html; charset=utf-8" })
@@ -190,7 +194,7 @@ export async function withOwnerDevice<T>(
 						if (
 							req.method === "GET" &&
 							(req.url === path ||
-								(options.chatgptPreview &&
+								(preview &&
 									req.url?.startsWith(path) &&
 									/^\?prefill=[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
 										req.url.slice(path.length),
@@ -198,13 +202,7 @@ export async function withOwnerDevice<T>(
 						) {
 							res
 								.writeHead(200, { "content-type": "text/html; charset=utf-8" })
-								.end(
-									ownerDeviceView(
-										nonce,
-										device.expires,
-										options.chatgptPreview,
-									),
-								);
+								.end(ownerDeviceView(nonce, device.expires, preview));
 							return;
 						}
 						if (

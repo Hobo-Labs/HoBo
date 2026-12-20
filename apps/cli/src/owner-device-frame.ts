@@ -62,7 +62,7 @@ export function ownerDeviceStartView(nonce: string, prefill = false) {
 		deviceFrame(
 			nonce,
 			"Connect your browser",
-			`<p>${prefill ? "Start pairing to fill in your one-time code on this desktop. Select Pair browser within 10 minutes to review the deployment." : "Start when you have this tab and your HoBo conversation open. You’ll have 10 minutes to enter the code sent in chat."}</p>
+			`<p>${prefill ? "Start pairing to fill in your one-time code on this desktop. Select Pair browser within 10 minutes to review the deployment." : "Start when you can access your private HoBo invitation. You’ll have 10 minutes to enter the code from HoBo."}</p>
 <form method="post"><div class="hobo-actions"><button>Start pairing</button></div></form>`,
 			"Pairing connects this browser only. You’ll review the deployment before signing in.",
 		) +

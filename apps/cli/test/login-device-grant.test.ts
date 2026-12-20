@@ -61,6 +61,7 @@ function jsonResponse(status: number, body: JsonValue): Response {
 }
 
 interface FakeIssuerOptions {
+	readonly expectedClient?: string;
 	/** Scripted token-endpoint responses, consumed one per poll. */
 	readonly tokenResponses: readonly Response[];
 	readonly discoveryOverride?: JsonObject | "unreachable";
@@ -74,6 +75,10 @@ function createFakeIssuerFetch(options: FakeIssuerOptions) {
 	const fetchImpl = (async (input: JsonValue, init?: { body?: unknown }) => {
 		const url = String(input);
 		requests.push(url);
+		if (url === `${ISSUER}/device` || url === `${ISSUER}/token`)
+			expect(new URLSearchParams(String(init?.body)).get("client_id")).toBe(
+				options.expectedClient ?? "hobo-cli",
+			);
 		if (url === `${ISSUER}/.well-known/openid-configuration`) {
 			if (options.discoveryOverride === "unreachable") {
 				throw new Error("ECONNREFUSED");
@@ -88,7 +93,6 @@ function createFakeIssuerFetch(options: FakeIssuerOptions) {
 			);
 		}
 		if (url === `${ISSUER}/device`) {
-			expect(String(init?.body)).toContain("client_id=hobo-cli");
 			return jsonResponse(200, {
 				device_code: "dev-1",
 				user_code: "ABCD-1234",
@@ -145,13 +149,13 @@ function seams() {
 	};
 }
 
-function runInput() {
+function runInput(args: string[] = [], relay?: string) {
 	// SAFETY: assertion required at this I/O or test boundary.
 	return {
-		args: [],
+		args,
 		verb: "login",
 		context: { cwd, projectDir: cwd },
-		flags: { home, cwd },
+		flags: { home, cwd, relay },
 		emitProgress: (message: string) => progress.push(message),
 	} as never;
 }
@@ -268,5 +272,104 @@ describe("hobo login — device-code grant (issuer configured)", () => {
 		const result = await command.run(runInput());
 		expect(result.ok).toBe(false);
 		expect(result.code).toBe("HOBO_OIDC_NO_FETCH");
+	});
+});
+
+describe("named identity providers", () => {
+	const providers = ["google", "github", "claude", "chatgpt"];
+	const clients = JSON.stringify(
+		Object.fromEntries(providers.map((name) => [name, `public-${name}`])),
+	);
+	const env = { HOBO_OIDC_ISSUER: ISSUER, HOBO_OIDC_PROVIDER_CLIENTS: clients };
+	it.each(providers)(
+		"selects only the %s client and preserves the HoBo audience",
+		async (name) => {
+			const jwt = await issuer.signJwtSvid(svidClaims());
+			const { fetchImpl, requests } = createFakeIssuerFetch({
+				expectedClient: `public-${name}`,
+				tokenResponses: [jsonResponse(200, { access_token: jwt })],
+			});
+			const command = createBrokerAwareLoginCommand({
+				env,
+				fetchImpl,
+				persist: false,
+				...seams(),
+			});
+			const result = await command.run(runInput([name]));
+			expect(result).toMatchObject({
+				ok: true,
+				data: { provider: name, issuer: ISSUER, authMethod: "device-code" },
+			});
+			expect(requests).toHaveLength(4);
+			expect(JSON.stringify(result)).not.toContain(jwt);
+		},
+	);
+	it("presents configured choices without issuing a grant or replacing the profile", async () => {
+		const { fetchImpl, requests } = createFakeIssuerFetch({
+			tokenResponses: [],
+		});
+		const command = createBrokerAwareLoginCommand({
+			env,
+			fetchImpl,
+			...seams(),
+		});
+		expect(await command.run(runInput(["providers"]))).toMatchObject({
+			ok: true,
+			data: { providers },
+		});
+		expect(await command.run(runInput())).toMatchObject({
+			ok: false,
+			code: "HOBO_LOGIN_PROVIDER_REQUIRED",
+			data: { providers },
+		});
+		for (const args of [
+			["unknown"],
+			["github", "google"],
+			["https://unknown.invalid"],
+			["constructor"],
+		])
+			expect(await command.run(runInput(args))).toMatchObject({
+				ok: false,
+				code: "HOBO_LOGIN_PROVIDER_UNAVAILABLE",
+			});
+		expect(
+			await command.run(runInput(["github"], "https://example.com")),
+		).toMatchObject({ ok: false, code: "HOBO_LOGIN_PROVIDER_CONFLICT" });
+		expect(requests).toEqual([]);
+		expect(existsSync(path.join(home, "profile.json"))).toBe(false);
+	});
+	it.each([
+		"{}",
+		"null",
+		"invalid",
+		'{"github":"duplicate","google":"duplicate"}',
+		'{"github":"bad value"}',
+	])(
+		"rejects invalid client settings without fixture fallback",
+		async (raw) => {
+			const command = createBrokerAwareLoginCommand({
+				env: { ...env, HOBO_OIDC_PROVIDER_CLIENTS: raw },
+			});
+			expect(await command.run(runInput())).toMatchObject({
+				ok: false,
+				code: "HOBO_LOGIN_PROVIDER_CONFIG_INVALID",
+			});
+		},
+	);
+	it("never silently substitutes another provider on denial", async () => {
+		const { fetchImpl, requests } = createFakeIssuerFetch({
+			expectedClient: "public-google",
+			tokenResponses: [jsonResponse(400, { error: "access_denied" })],
+		});
+		const command = createBrokerAwareLoginCommand({
+			env,
+			fetchImpl,
+			...seams(),
+		});
+		expect(await command.run(runInput(["google"]))).toMatchObject({
+			ok: false,
+			code: "HOBO_OIDC_ACCESS_DENIED",
+		});
+		expect(requests).toHaveLength(3);
 	});
 });

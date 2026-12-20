@@ -242,6 +242,25 @@ Unrecognized modes fail closed. Internal runtime entry points for offline
 tests and embedded callers must opt in explicitly. Deployment authorization
 and broker checks always apply. Servers must enforce their own access rules.
 
+### Choose a sign-in provider
+
+With a federated issuer, run `hobo login providers` to list the configured choices or
+`hobo login providers --json` to read `data.providers`. Use a listed name, for
+example `hobo login google` or `hobo login github`. With named providers configured,
+bare `hobo login` lists the choices and waits for an explicit selection in a new
+invocation. A denial ends that attempt. HoBo never switches identity providers
+after a failed login.
+
+Operators configure the HTTPS `HOBO_OIDC_ISSUER`, a shared `HOBO_OIDC_AUDIENCE`
+and `HOBO_OIDC_PROVIDER_CLIENTS`, a JSON object mapping each lowercase name to a
+distinct public device client ID. For example, `{"google":"web-google","github":"web-github"}`
+requires two registered clients. The issuer must enforce the named upstream for
+each client and issue HoBo-compatible identity claims for the same audience.
+Only advertise `chatgpt`, `claude` or another name when the issuer actually supports
+that route. Never put secrets or inference credentials in this map. Selecting an
+identity does not choose an inference harness or confer GitHub App permissions.
+Omit the map to retain the single-issuer or relay flow.
+
 The binary starts owner sign-in on demand at `https://hobo-ci.vercel.app`.
 `hobo login`, `hobo ci` and `hobo cd` accept an explicit `--relay` HTTPS
 origin. Choose only a relay you trust. Complete GitHub approval in your own
@@ -1866,6 +1885,12 @@ Use `report` for status and result codes and `signal` for cancellation.
 The session closes on exit, cancellation or after thirty minutes. Cancellation
 prevents subsequent targets. A target already running may finish. Check the
 delivery journal before retrying.
+
+For standalone pairing on the trusted owner HTTPS origin, set `privatePreview: true`.
+Deliver the private `previewUri` directly to the owner. The page supports code
+copy and prefill and refuses framing. This mode also works in local desktop mode.
+A ChatGPT-hosted preview requires its own gateway login and explicit opt-in.
+Keep it disabled when the owner wants independent sign-in.
 
 For an owner-only ChatGPT preview, set `chatgptPreview: true` and send
 the complete `previewUri` from `announce` privately. Treat the link like
