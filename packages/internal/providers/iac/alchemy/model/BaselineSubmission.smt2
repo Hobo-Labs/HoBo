@@ -18,7 +18,7 @@
 (assert (not (and
  actor_minimumPlan (= actor_visits (* route_width stride))
  (= winningIndex route_pick) (= plannedPath winningPath)
- served (select paths winningPath) (= routes 1) (= requested assigned) (= plannedPath route_picked)
+ served (existsPath winningPath) (= routes 1) (= requested assigned) (= plannedPath route_picked)
  (= propose eligibleCall)
  (=> accepted (and (= destination (lookupTarget winningPath))
    (distinct priorPath route_picked) (distinct current (lookupTarget route_picked))))

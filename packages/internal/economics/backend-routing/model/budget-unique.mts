@@ -1,10 +1,23 @@
 import { ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import ts from "typescript";
 import { bind, parse } from "../../calculator/model/bind.mts";
 
-const helper = `export function collectUnique(items, key, equivalent) {
+const read = (file: string) =>
+	readFileSync(new URL(file, import.meta.url), "utf8");
+const core = JSON.parse(read("../node_modules/@hobo/core/package.json"));
+strictEqual(
+	core.exports["./collect-unique"].default,
+	"./dist/collect-unique.js",
+);
+const helper = `export class DuplicateKeyConflict extends Error {
+ key; first; second;
+ constructor(key,first,second){
+ super($message);
+ this.name="DuplicateKeyConflict";this.key=key;this.first=first;this.second=second;
+ }
+}
+export function collectUnique(items, key, equivalent) {
     const firstByKey = new Map();
     const duplicateKeys = new Set();
     for (const item of items) {
@@ -33,34 +46,18 @@ const helper = `export function collectUnique(items, key, equivalent) {
             duplicateKeys: [...duplicateKeys],
         };
 }`;
-const emitted = readFileSync(
-	new URL("../../../core/kernel/dist/collect-unique.js", import.meta.url),
-	"utf8",
-);
-function functionNode(text: string): ts.FunctionDeclaration {
-	const declaration = parse(text).statements.find(
-		(node) =>
-			ts.isFunctionDeclaration(node) && node.name?.text === "collectUnique",
-	);
-	ok(declaration && ts.isFunctionDeclaration(declaration));
-	return declaration;
-}
-const expected = functionNode(helper);
-bind(expected, functionNode(emitted), new Map());
+const emitted = read("../node_modules/@hobo/core/dist/collect-unique.js");
+const expected = parse(helper);
+bind(expected, parse(emitted), new Map());
 for (const [from, to] of [
 	["recorded === undefined", "recorded !== undefined"],
 	["!equivalent(first, item)", "equivalent(first, item)"],
 	["firstByKey.set(itemKey, [item])", "firstByKey.set(itemKey, [undefined])"],
 ] as const) {
 	ok(emitted.includes(from), from);
-	throws(() =>
-		bind(expected, functionNode(emitted.replace(from, to)), new Map()),
-	);
+	throws(() => bind(expected, parse(emitted.replace(from, to)), new Map()));
 }
-const proof = readFileSync(
-	new URL("BudgetUnique.smt2", import.meta.url),
-	"utf8",
-);
+const proof = read("BudgetFirstPosition.smt2");
 const run = (input: string) =>
 	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
 		input,

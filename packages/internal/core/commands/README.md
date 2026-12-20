@@ -353,3 +353,7 @@ build inputs. Folder reviews withhold the build request until a trusted builder 
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Shared test fixtures
+
+The build, delivery-boundary, desired-state and hosting-budget tests import `createFakeDelivery` from `@hobo/deployment-client/testing/cd-delivery-fakes` and `hostingFixture` from `@hobo/deployment-client/testing/hosting-fixture`, a declared dependency, so turbo builds it first and impact selection sees the edge.

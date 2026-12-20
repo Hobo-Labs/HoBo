@@ -13,13 +13,10 @@ afterEach(() => {
 	for (const pid of sleepers.splice(0)) {
 		try {
 			process.kill(pid, "SIGKILL");
-		} catch {
-			// Already gone.
-		}
+		} catch {}
 	}
 });
 
-/** A process that does nothing for a minute, and its pid. */
 function sleeper(): number {
 	const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], {
 		stdio: "ignore",
@@ -70,7 +67,7 @@ describe("a recorded pid is a process, not a number", () => {
 
 	it("says what a surviving process is, for a failure message", async () => {
 		const pid = sleeper();
-		await until(() => identify(pid) !== undefined);
+		await until(() => describeProc(identify(pid)).includes("setTimeout"));
 		const id = identify(pid);
 		expect(describeProc(id)).toMatch(
 			new RegExp(

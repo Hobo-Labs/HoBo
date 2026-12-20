@@ -12,6 +12,8 @@ A conditional create protects each digest from concurrent writers. Uploads over 
 
 `test/store.test.ts` runs the shared cd-core store suite and the backend fault cases against the same pact. Those interactions are signed with temporary credentials (a session token): conditional create, an existing blob, a blob tampered with at rest and its replacement, deletion, a refused put, the start, first part and abort of a multipart upload, and a listing over three pages. `test/store-pact.ts` sequences them with a `PactLifecycle`, starts a fresh world in the tampered state when the suite corrupts a blob, and injects the connection reset and the failed part with `chaosTransport`. The release source reader tests replay the pinned version read, its refused (`AccessDenied`), deleted (`NoSuchVersion`) and redirected (`PermanentRedirect`) answers through a `PactLifecycle`, and the unversioned index reads. A bucket owner the pact does not record is reported as a `header-mismatch` fidelity violation. Responses S3 does not document stay inline: a truncated or looping listing, a listing with keys outside the prefix, a 302 or 206 answer, a drifting version id, an aborted stream and a mismatched content length. Each test requires no unmatched request and no fidelity violation, and the file requires every recorded request to be sent.
 
+`test/store.test.ts` runs the shared artifact store suite from `@hobo/cd-core/testing/artifact-store-suite`, a declared dependency, never through a relative path into another package.
+
 ## Operations
 
 | Symptom | Code | Action |
