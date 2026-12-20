@@ -16,7 +16,7 @@ import { dirname, extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse as parseAstro } from "@astrojs/compiler/sync";
 import type { Node as AstroNode } from "@astrojs/compiler/types";
-import ts from "typescript";
+import ts from "typescript-legacy";
 import {
 	type CommentDialect,
 	lexComments,

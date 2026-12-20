@@ -1,94 +1,123 @@
-import { createRequire } from "node:module";
-
-import type TS from "typescript";
-
-let ts: typeof TS;
+import * as ts from "tsrs/ast";
+import {
+	isArrayLiteralExpression,
+	isAsExpression,
+	isAwaitExpression,
+	isBinaryExpression,
+	isBindingElement,
+	isCallExpression,
+	isExportDeclaration,
+	isExternalModuleReference,
+	isForInStatement,
+	isForOfStatement,
+	isIdentifier,
+	isImportDeclaration,
+	isImportEqualsDeclaration,
+	isImportSpecifier,
+	isImportTypeNode,
+	isLiteralTypeNode,
+	isMetaProperty,
+	isNamedExports,
+	isNamedImports,
+	isNamespaceImport,
+	isNewExpression,
+	isNonNullExpression,
+	isParameterDeclaration,
+	isParenthesizedExpression,
+	isPropertyAccessExpression,
+	isSatisfiesExpression,
+	isSpreadElement,
+	isStringLiteralLikeNode,
+	isTemplateExpression,
+	isTypeOnlyImportDeclaration,
+	isVariableDeclaration,
+} from "tsrs/ast/is";
+import { API } from "tsrs/sync";
 
 export interface ImportSpecifier {
 	readonly specifier: string;
+
 	readonly typeOnly: boolean;
 }
 
 const VI_LOADERS = new Set(["mock", "doMock", "importActual", "importMock"]);
 
-function literal(node: TS.Node | undefined): string | undefined {
-	if (
-		node !== undefined &&
-		(ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
-	)
-		return node.text;
+function literal(node: ts.Node | undefined): string | undefined {
+	if (node !== undefined && isStringLiteralLikeNode(node)) return node.text;
 	return undefined;
 }
 
-function scriptKind(fileName: string): TS.ScriptKind {
+function scriptKind(fileName: string): ts.ScriptKind {
 	if (fileName.endsWith(".tsx")) return ts.ScriptKind.TSX;
 	if (fileName.endsWith(".jsx")) return ts.ScriptKind.JSX;
 	if (/\.[cm]?js$/u.test(fileName)) return ts.ScriptKind.JS;
 	return ts.ScriptKind.TS;
 }
 
-function isCreateRequire(node: TS.Expression): boolean {
-	if (!ts.isCallExpression(node)) return false;
+function isCreateRequire(node: ts.Expression): boolean {
+	if (!isCallExpression(node)) return false;
 	const callee = node.expression;
 	return (
-		(ts.isIdentifier(callee) && callee.text === "createRequire") ||
-		(ts.isPropertyAccessExpression(callee) &&
-			callee.name.text === "createRequire")
+		(isIdentifier(callee) && callee.text === "createRequire") ||
+		(isPropertyAccessExpression(callee) && callee.name.text === "createRequire")
 	);
 }
 
 interface LoaderNames {
 	readonly requires: Set<string>;
+
 	readonly vis: Set<string>;
+
 	readonly processes: Set<string>;
+
 	readonly aliases: Set<string>;
 }
 
 const CHILD_PROCESS = new Set(["child_process", "node:child_process"]);
 
-function unwrap(node: TS.Expression): TS.Expression {
+function unwrap(node: ts.Expression): ts.Expression {
 	let inner = node;
 	while (
-		ts.isParenthesizedExpression(inner) ||
-		ts.isAwaitExpression(inner) ||
-		ts.isAsExpression(inner) ||
-		ts.isSatisfiesExpression(inner) ||
-		ts.isNonNullExpression(inner)
+		isParenthesizedExpression(inner) ||
+		isAwaitExpression(inner) ||
+		isAsExpression(inner) ||
+		isSatisfiesExpression(inner) ||
+		isNonNullExpression(inner)
 	)
 		inner = inner.expression;
 	return inner;
 }
 
-function isChildProcess(node: TS.Expression, names: LoaderNames): boolean {
+function isChildProcess(node: ts.Expression, names: LoaderNames): boolean {
 	const inner = unwrap(node);
-	if (ts.isIdentifier(inner)) return names.processes.has(inner.text);
-	if (!ts.isCallExpression(inner)) return false;
+	if (isIdentifier(inner)) return names.processes.has(inner.text);
+	if (!isCallExpression(inner)) return false;
 	const callee = inner.expression;
 	return (
 		(callee.kind === ts.SyntaxKind.ImportKeyword ||
-			(ts.isIdentifier(callee) && names.requires.has(callee.text))) &&
+			(isIdentifier(callee) && names.requires.has(callee.text))) &&
 		CHILD_PROCESS.has(literal(inner.arguments[0]) ?? "")
 	);
 }
 
-function isLoader(node: TS.Expression, names: LoaderNames): boolean {
+function isLoader(node: ts.Expression, names: LoaderNames): boolean {
 	const inner = unwrap(node);
-	if (ts.isIdentifier(inner))
+	if (isIdentifier(inner))
 		return COMPUTED_LOADERS.has(inner.text) || names.aliases.has(inner.text);
-	if (ts.isPropertyAccessExpression(inner)) {
+	if (isPropertyAccessExpression(inner)) {
 		const method = inner.name.text;
 		return (
 			COMPUTED_LOADERS.has(method) &&
 			(method !== "exec" || isChildProcess(inner.expression, names))
 		);
 	}
-	return ts.isCallExpression(inner) && isPromisified(inner, names);
+	return isCallExpression(inner) && isPromisified(inner, names);
 }
 
-function isPromisified(node: TS.CallExpression, names: LoaderNames): boolean {
+function isPromisified(node: ts.CallExpression, names: LoaderNames): boolean {
 	const callee = node.expression;
 	const first = node.arguments[0];
-	if (ts.isPropertyAccessExpression(callee) && callee.name.text === "bind")
+	if (isPropertyAccessExpression(callee) && callee.name.text === "bind")
 		return isLoader(callee.expression, names);
 	return (
 		calleeName(callee) === "promisify" &&
@@ -106,61 +135,68 @@ function boundCount(names: LoaderNames): number {
 	);
 }
 
-function loaderNames(file: TS.SourceFile): LoaderNames {
+function loaderNames(file: ts.SourceFile): LoaderNames {
 	const names: LoaderNames = {
 		requires: new Set(["require"]),
 		vis: new Set(["vi"]),
 		processes: new Set(),
 		aliases: new Set(),
 	};
-	const bind = (name: string, value: TS.Expression) => {
+	const bind = (name: string, value: ts.Expression) => {
 		if (isCreateRequire(value)) names.requires.add(name);
 		if (isChildProcess(value, names)) names.processes.add(name);
 		if (isLoader(value, names)) names.aliases.add(name);
 	};
-	const visit = (node: TS.Node): void => {
+	const visit = (node: ts.Node): void => {
 		if (
-			ts.isVariableDeclaration(node) &&
-			ts.isIdentifier(node.name) &&
+			isVariableDeclaration(node) &&
+			isIdentifier(node.name) &&
 			node.initializer !== undefined
 		)
 			bind(node.name.text, node.initializer);
 		else if (
-			ts.isBinaryExpression(node) &&
+			isBinaryExpression(node) &&
 			node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-			ts.isIdentifier(node.left)
+			isIdentifier(node.left)
 		)
 			bind(node.left.text, node.right);
 		else if (
-			ts.isImportEqualsDeclaration(node) &&
-			ts.isExternalModuleReference(node.moduleReference) &&
+			isImportEqualsDeclaration(node) &&
+			isExternalModuleReference(node.moduleReference) &&
 			CHILD_PROCESS.has(literal(node.moduleReference.expression) ?? "")
 		)
 			names.processes.add(node.name.text);
 		else if (
-			ts.isImportDeclaration(node) &&
+			isImportDeclaration(node) &&
 			CHILD_PROCESS.has(literal(node.moduleSpecifier) ?? "")
 		) {
 			const clause = node.importClause;
 			const bindings = clause?.namedBindings;
 			if (clause?.name !== undefined) names.processes.add(clause.name.text);
-			if (bindings !== undefined && ts.isNamespaceImport(bindings))
+			if (bindings !== undefined && isNamespaceImport(bindings))
 				names.processes.add(bindings.name.text);
-		} else if (ts.isImportSpecifier(node)) {
+		} else if (isImportSpecifier(node)) {
+			const declaration = node.parent.parent.parent;
 			const imported = (node.propertyName ?? node.name).text;
 			if (
 				imported === "vi" &&
-				literal(node.parent.parent.parent.moduleSpecifier) === "vitest"
+				isImportDeclaration(declaration) &&
+				literal(declaration.moduleSpecifier) === "vitest"
 			)
 				names.vis.add(node.name.text);
 			if (COMPUTED_LOADERS.has(imported)) names.aliases.add(node.name.text);
-		} else if (ts.isBindingElement(node) && ts.isIdentifier(node.name)) {
+		} else if (
+			isBindingElement(node) &&
+			node.name !== undefined &&
+			isIdentifier(node.name)
+		) {
 			const property = node.propertyName ?? node.name;
-			if (ts.isIdentifier(property) && COMPUTED_LOADERS.has(property.text))
+			if (isIdentifier(property) && COMPUTED_LOADERS.has(property.text))
 				names.aliases.add(node.name.text);
 		}
-		ts.forEachChild(node, visit);
+		node.forEachChild(visit);
 	};
+
 	let before = -1;
 	while (before !== boundCount(names)) {
 		before = boundCount(names);
@@ -169,59 +205,54 @@ function loaderNames(file: TS.SourceFile): LoaderNames {
 	return names;
 }
 
-function importClauseIsTypeOnly(clause: TS.ImportClause | undefined): boolean {
+function importClauseIsTypeOnly(clause: ts.ImportClause | undefined): boolean {
 	if (clause === undefined) return false;
-	if (clause.isTypeOnly) return true;
+	if (isTypeOnlyImportDeclaration(clause)) return true;
 	const bindings = clause.namedBindings;
 	return (
 		clause.name === undefined &&
 		bindings !== undefined &&
-		ts.isNamedImports(bindings) &&
+		isNamedImports(bindings) &&
 		bindings.elements.length > 0 &&
 		bindings.elements.every((element) => element.isTypeOnly)
 	);
 }
 
-function exportIsTypeOnly(node: TS.ExportDeclaration): boolean {
+function exportIsTypeOnly(node: ts.ExportDeclaration): boolean {
 	if (node.isTypeOnly) return true;
 	const clause = node.exportClause;
 	return (
 		clause !== undefined &&
-		ts.isNamedExports(clause) &&
+		isNamedExports(clause) &&
 		clause.elements.length > 0 &&
 		clause.elements.every((element) => element.isTypeOnly)
 	);
 }
 
 function calledSpecifier(
-	node: TS.CallExpression,
-	names: LoaderNames,
+	node: ts.CallExpression,
+	{ requires, vis }: LoaderNames,
 ): string | undefined {
-	const { requires, vis } = names;
 	const callee = node.expression;
 	const first = literal(node.arguments[0]);
 	if (first === undefined) return undefined;
 	if (callee.kind === ts.SyntaxKind.ImportKeyword) return first;
-	if (ts.isIdentifier(callee))
+	if (isIdentifier(callee))
 		return requires.has(callee.text) ? first : undefined;
 	if (isCreateRequire(callee)) return first;
-	if (!ts.isPropertyAccessExpression(callee)) return undefined;
+	if (!isPropertyAccessExpression(callee)) return undefined;
 	const owner = callee.expression;
 	const method = callee.name.text;
-	if (
-		method === "resolve" &&
-		ts.isIdentifier(owner) &&
-		requires.has(owner.text)
-	)
+	if (method === "resolve" && isIdentifier(owner) && requires.has(owner.text))
 		return first;
 	if (method === "resolve" && isCreateRequire(owner)) return first;
 	if (
 		method === "resolve" &&
-		ts.isMetaProperty(owner) &&
+		isMetaProperty(owner) &&
 		owner.keywordToken === ts.SyntaxKind.ImportKeyword
 	)
 		return first;
-	if (ts.isIdentifier(owner) && vis.has(owner.text) && VI_LOADERS.has(method))
+	if (isIdentifier(owner) && vis.has(owner.text) && VI_LOADERS.has(method))
 		return first;
 	return undefined;
 }
@@ -244,7 +275,9 @@ export function isTemporaryPath(text: string): boolean {
 
 export interface ModuleFacts {
 	readonly imports: ImportSpecifier[];
+
 	readonly paths: string[];
+
 	readonly loadsComputed: boolean;
 }
 
@@ -264,19 +297,18 @@ const COMPUTED_LOADERS = new Set([
 ]);
 const PATH_BUILDERS = new Set(["join", "resolve", "repoPath"]);
 
-function calleeName(node: TS.Expression): string | undefined {
-	if (ts.isIdentifier(node)) return node.text;
-	if (ts.isPropertyAccessExpression(node)) return node.name.text;
+function calleeName(node: ts.Expression): string | undefined {
+	if (isIdentifier(node)) return node.text;
+	if (isPropertyAccessExpression(node)) return node.name.text;
 	return undefined;
 }
 
 function templateText(
-	node: TS.Node,
-	part: (expression: TS.Expression) => string = () => COMPUTED,
+	node: ts.Node,
+	part: (expression: ts.Expression) => string = () => COMPUTED,
 ): string | undefined {
-	if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
-		return node.text;
-	if (ts.isTemplateExpression(node))
+	if (isStringLiteralLikeNode(node)) return node.text;
+	if (isTemplateExpression(node))
 		return [
 			node.head.text,
 			...node.templateSpans.map(
@@ -287,6 +319,7 @@ function templateText(
 }
 
 const TEMPORARY_MAKERS = new Set(["mkdtemp", "mkdtempSync"]);
+
 const ROOT_KEEPING = new Set([
 	"join",
 	"resolve",
@@ -295,12 +328,12 @@ const ROOT_KEEPING = new Set([
 	"realpathSync",
 ]);
 
-function isTemporary(node: TS.Expression, names: ReadonlySet<string>): boolean {
+function isTemporary(node: ts.Expression, names: ReadonlySet<string>): boolean {
 	const inner = unwrap(node);
-	if (ts.isIdentifier(inner)) return names.has(inner.text);
+	if (isIdentifier(inner)) return names.has(inner.text);
 	const text = literal(inner);
 	if (text !== undefined) return isTemporaryPath(text);
-	if (ts.isTemplateExpression(inner)) {
+	if (isTemplateExpression(inner)) {
 		const first = inner.templateSpans[0];
 		const rest = inner.templateSpans.map((span) => span.literal.text);
 		if ([inner.head.text, ...rest].some(climbs)) return false;
@@ -317,15 +350,14 @@ function isTemporary(node: TS.Expression, names: ReadonlySet<string>): boolean {
 			isTemporary(head, names)
 		);
 	}
-	if (!ts.isCallExpression(inner)) return false;
+	if (!isCallExpression(inner)) return false;
 	const name = calleeName(inner.expression);
 	if (name === undefined) return false;
 	if (name === "tmpdir") return true;
 	const [first, ...rest] = inner.arguments;
+
 	const under =
-		first !== undefined &&
-		!ts.isSpreadElement(first) &&
-		isTemporary(first, names);
+		first !== undefined && !isSpreadElement(first) && isTemporary(first, names);
 	if (TEMPORARY_MAKERS.has(name)) return under;
 	return (
 		ROOT_KEEPING.has(name) &&
@@ -334,30 +366,31 @@ function isTemporary(node: TS.Expression, names: ReadonlySet<string>): boolean {
 	);
 }
 
-function temporaryNames(file: TS.SourceFile): Set<string> {
-	const bindings = new Map<string, (TS.Expression | undefined)[]>();
-	const bind = (name: string, value: TS.Expression | undefined) => {
+function temporaryNames(file: ts.SourceFile): Set<string> {
+	const bindings = new Map<string, (ts.Expression | undefined)[]>();
+	const bind = (name: string, value: ts.Expression | undefined) => {
 		bindings.set(name, [...(bindings.get(name) ?? []), value]);
 	};
-	const visit = (node: TS.Node): void => {
-		if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
+	const visit = (node: ts.Node): void => {
+		if (isVariableDeclaration(node) && isIdentifier(node.name)) {
 			const statement = node.parent.parent;
 			if (node.initializer !== undefined)
 				bind(node.name.text, node.initializer);
-			else if (ts.isForOfStatement(statement) || ts.isForInStatement(statement))
+			else if (isForOfStatement(statement) || isForInStatement(statement))
 				bind(node.name.text, undefined);
 		} else if (
-			(ts.isParameter(node) || ts.isBindingElement(node)) &&
-			ts.isIdentifier(node.name)
+			(isParameterDeclaration(node) || isBindingElement(node)) &&
+			node.name !== undefined &&
+			isIdentifier(node.name)
 		)
 			bind(node.name.text, undefined);
 		else if (
-			ts.isBinaryExpression(node) &&
+			isBinaryExpression(node) &&
 			node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-			ts.isIdentifier(node.left)
+			isIdentifier(node.left)
 		)
 			bind(node.left.text, node.right);
-		ts.forEachChild(node, visit);
+		node.forEachChild(visit);
 	};
 	visit(file);
 	const names = new Set<string>();
@@ -377,72 +410,79 @@ function temporaryNames(file: TS.SourceFile): Set<string> {
 	return names;
 }
 
-const isPlus = (node: TS.Node): node is TS.BinaryExpression =>
-	ts.isBinaryExpression(node) &&
+const isPlus = (node: ts.Node): node is ts.BinaryExpression =>
+	isBinaryExpression(node) &&
 	node.operatorToken.kind === ts.SyntaxKind.PlusToken;
 
-function operands(node: TS.Expression): TS.Expression[] {
+function operands(node: ts.Expression): ts.Expression[] {
 	let inner = node;
-	while (ts.isParenthesizedExpression(inner)) inner = inner.expression;
+	while (isParenthesizedExpression(inner)) inner = inner.expression;
 	return isPlus(inner)
 		? [...operands(inner.left), ...operands(inner.right)]
 		: [inner];
 }
 
-function insidePlus(node: TS.Node): boolean {
+function insidePlus(node: ts.Node): boolean {
 	let parent = node.parent;
-	while (ts.isParenthesizedExpression(parent)) parent = parent.parent;
+	while (isParenthesizedExpression(parent)) parent = parent.parent;
 	return isPlus(parent);
 }
 
 function arrayBindings(
-	file: TS.SourceFile,
-): Map<string, TS.ArrayLiteralExpression> {
-	const arrays = new Map<string, TS.ArrayLiteralExpression>();
-	const visit = (node: TS.Node): void => {
+	file: ts.SourceFile,
+): Map<string, ts.ArrayLiteralExpression> {
+	const arrays = new Map<string, ts.ArrayLiteralExpression>();
+	const visit = (node: ts.Node): void => {
 		if (
-			ts.isVariableDeclaration(node) &&
-			ts.isIdentifier(node.name) &&
+			isVariableDeclaration(node) &&
+			isIdentifier(node.name) &&
 			node.initializer !== undefined &&
-			ts.isArrayLiteralExpression(node.initializer)
+			isArrayLiteralExpression(node.initializer)
 		)
 			arrays.set(node.name.text, node.initializer);
-		ts.forEachChild(node, visit);
+		node.forEachChild(visit);
 	};
 	visit(file);
 	return arrays;
 }
 
+let parser: API | undefined;
+function parse(source: string, fileName: string) {
+	if (!parser) {
+		parser = new API();
+		process.once("exit", () => parser?.close());
+	}
+	return parser.createSourceFile(fileName, source, {
+		scriptKind: scriptKind(fileName),
+	});
+}
+
 export function readModule(source: string, fileName: string): ModuleFacts {
-	ts ??= createRequire(import.meta.url)("typescript");
-	const file = ts.createSourceFile(
-		fileName,
-		source,
-		ts.ScriptTarget.Latest,
-		true,
-		scriptKind(fileName),
-	);
+	using lease = parse(source, fileName);
+	const file = lease.sourceFile;
 	const loaders = loaderNames(file);
 	const arrays = arrayBindings(file);
 	const temporary = temporaryNames(file);
-	const part = (expression: TS.Expression) =>
+
+	const part = (expression: ts.Expression) =>
 		isTemporary(expression, temporary) ? TEMPORARY : COMPUTED;
-	const inTemporaryPath = (node: TS.Node) => {
+
+	const inTemporaryPath = (node: ts.Node) => {
 		const parent = node.parent;
-		const first = ts.isCallExpression(parent) ? parent.arguments[0] : undefined;
+		const first = isCallExpression(parent) ? parent.arguments[0] : undefined;
 		if (
-			ts.isCallExpression(parent) &&
+			isCallExpression(parent) &&
 			ROOT_KEEPING.has(calleeName(parent.expression) ?? "") &&
 			first !== undefined &&
 			first !== node &&
-			!ts.isSpreadElement(first) &&
+			!isSpreadElement(first) &&
 			isTemporary(first, temporary)
 		)
 			return true;
-		let chain: TS.Node | undefined;
+		let chain: ts.Node | undefined;
 		for (
 			let up = node.parent;
-			ts.isParenthesizedExpression(up) || isPlus(up);
+			isParenthesizedExpression(up) || isPlus(up);
 			up = up.parent
 		)
 			if (isPlus(up)) chain = up;
@@ -452,52 +492,42 @@ export function readModule(source: string, fileName: string): ModuleFacts {
 			throw new Error("a + expression must have at least one operand");
 		return head !== node && isTemporary(head, temporary);
 	};
-	const piece = (expression: TS.Expression) => {
+
+	const piece = (expression: ts.Expression) => {
 		const text = templateText(expression, part);
 		return { text: text ?? part(expression), literal: text !== undefined };
 	};
-	const segments = (args: readonly TS.Expression[]) =>
+
+	const segments = (args: readonly ts.Expression[]) =>
 		args.flatMap((argument) => {
-			if (!ts.isSpreadElement(argument)) return [piece(argument)];
+			if (!isSpreadElement(argument)) return [piece(argument)];
 			const spread = argument.expression;
-			const array = ts.isArrayLiteralExpression(spread)
+			const array = isArrayLiteralExpression(spread)
 				? spread
-				: ts.isIdentifier(spread)
+				: isIdentifier(spread)
 					? arrays.get(spread.text)
 					: undefined;
 			return array === undefined
 				? [{ text: COMPUTED, literal: false }]
 				: array.elements.map((element) =>
-						ts.isSpreadElement(element)
+						isSpreadElement(element)
 							? { text: COMPUTED, literal: false }
 							: piece(element),
 					);
 		});
 	const imports: ImportSpecifier[] = [];
 	const paths: string[] = [];
-	const specifiers = new Set<TS.Node>();
+	const specifiers = new Set<ts.Node>();
 	let loadsComputed = false;
-	const add = (node: TS.Node | undefined, typeOnly: boolean) => {
+	const add = (node: ts.Node | undefined, typeOnly: boolean) => {
 		const specifier = literal(node);
 		if (node === undefined || specifier === undefined) return;
 		specifiers.add(node);
 		imports.push({ specifier, typeOnly });
 	};
-	const visit = (node: TS.Node): void => {
-		if (ts.isImportDeclaration(node))
-			add(node.moduleSpecifier, importClauseIsTypeOnly(node.importClause));
-		else if (ts.isExportDeclaration(node))
-			add(node.moduleSpecifier, exportIsTypeOnly(node));
-		else if (
-			ts.isImportEqualsDeclaration(node) &&
-			ts.isExternalModuleReference(node.moduleReference)
-		)
-			add(node.moduleReference.expression, node.isTypeOnly);
-		else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument))
-			add(node.argument.literal, true);
-		else if (ts.isCallExpression(node)) {
-			if (calledSpecifier(node, loaders) !== undefined)
-				add(node.arguments[0], false);
+	const visit = (node: ts.Node): void => {
+		readImport(node, loaders, add);
+		if (isCallExpression(node)) {
 			const name = calleeName(node.expression);
 			const loader =
 				isLoader(node.expression, loaders) || isPromisified(node, loaders);
@@ -508,7 +538,7 @@ export function readModule(source: string, fileName: string): ModuleFacts {
 				loader ||
 				(computedArgument &&
 					(node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-						(ts.isIdentifier(node.expression) &&
+						(isIdentifier(node.expression) &&
 							loaders.requires.has(node.expression.text))))
 			)
 				loadsComputed = true;
@@ -519,7 +549,7 @@ export function readModule(source: string, fileName: string): ModuleFacts {
 			if (parts.length > 1 && parts.some((item) => item.literal))
 				paths.push(parts.map((item) => item.text).join("/"));
 		} else if (
-			ts.isNewExpression(node) &&
+			isNewExpression(node) &&
 			calleeName(node.expression) === "Worker"
 		)
 			loadsComputed = true;
@@ -531,15 +561,51 @@ export function readModule(source: string, fileName: string): ModuleFacts {
 			const text = templateText(node, part);
 			if (text !== undefined && !inTemporaryPath(node)) paths.push(text);
 		}
-		ts.forEachChild(node, visit);
+		node.forEachChild(visit);
 	};
 	visit(file);
 	return { imports, paths, loadsComputed };
+}
+
+function readImport(
+	node: ts.Node,
+	loaders: LoaderNames,
+	add: (node: ts.Node | undefined, typeOnly: boolean) => void,
+): void {
+	if (isImportDeclaration(node))
+		add(node.moduleSpecifier, importClauseIsTypeOnly(node.importClause));
+	else if (isExportDeclaration(node))
+		add(node.moduleSpecifier, exportIsTypeOnly(node));
+	else if (
+		isImportEqualsDeclaration(node) &&
+		isExternalModuleReference(node.moduleReference)
+	)
+		add(node.moduleReference.expression, node.isTypeOnly);
+	else if (isImportTypeNode(node) && isLiteralTypeNode(node.argument))
+		add(node.argument.literal, true);
+	else if (
+		isCallExpression(node) &&
+		calledSpecifier(node, loaders) !== undefined
+	)
+		add(node.arguments[0], false);
 }
 
 export function importSpecifiersOf(
 	source: string,
 	fileName: string,
 ): ImportSpecifier[] {
-	return readModule(source, fileName).imports;
+	using lease = parse(source, fileName);
+	const file = lease.sourceFile;
+	const loaders = loaderNames(file);
+	const imports: ImportSpecifier[] = [];
+	const add = (node: ts.Node | undefined, typeOnly: boolean) => {
+		const specifier = literal(node);
+		if (specifier !== undefined) imports.push({ specifier, typeOnly });
+	};
+	const visit = (node: ts.Node): void => {
+		readImport(node, loaders, add);
+		node.forEachChild(visit);
+	};
+	visit(file);
+	return imports;
 }

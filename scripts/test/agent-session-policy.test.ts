@@ -420,6 +420,10 @@ describe("refusing broad full-repo test sweeps by default", () => {
 describe("refusing toolchains HoBo replaced", () => {
 	it("refuses running TypeScript through tsx and Cloudflare through wrangler", () => {
 		for (const [command, banned] of [
+			["tsc --noEmit", "tsc"],
+			["pnpm exec tsc -p tsconfig.json", "tsc"],
+			["node node_modules/typescript/bin/tsc --build", "tsc"],
+			["npx tsx@latest a.ts", "tsx"],
 			["tsx scripts/ci/route-runner.mts", "tsx"],
 			["npx tsx scripts/ci/route-runner.mts", "tsx"],
 			["pnpm --filter @hobo/cli exec tsx src/main.ts", "tsx"],
@@ -447,6 +451,7 @@ describe("refusing toolchains HoBo replaced", () => {
 	it("allows native type stripping, searches, .tsx files and heredoc text", () => {
 		for (const command of [
 			"node --experimental-strip-types --test scripts/test/a.test.ts",
+			"pnpm exec tsrs -p tsconfig.json",
 			"rg -- '--import tsx' package.json",
 			"grep -E 'jsx|tsx|wrangler' docs/a.md",
 			'git log --grep="a|tsx"',

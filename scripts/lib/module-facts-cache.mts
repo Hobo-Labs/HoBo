@@ -15,7 +15,7 @@ function fingerprintOf(root: string): string {
 	const hash = createHash("sha256");
 	for (const input of [
 		"scripts/lib/test-import-specifiers.mts",
-		"node_modules/typescript/package.json",
+		"node_modules/tsrs/package.json",
 	]) {
 		hash.update(input);
 		hash.update("\0");

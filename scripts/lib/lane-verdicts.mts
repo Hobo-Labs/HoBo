@@ -30,7 +30,8 @@ export interface LaneVerdict<T> {
 	readonly passed: (verdict: T) => boolean;
 }
 
-const TYPESCRIPT = "node_modules/typescript/package.json";
+const TYPESCRIPT = "node_modules/typescript-legacy/package.json";
+const TSRS = "node_modules/tsrs/package.json";
 
 export function oraclesVerdict(args: readonly string[]): LaneVerdict<Rendered> {
 	return {
@@ -52,7 +53,7 @@ export function testDepsVerdict(
 ): LaneVerdict<Rendered> {
 	return {
 		name: "test-deps",
-		extraInputs: [TYPESCRIPT],
+		extraInputs: [TYPESCRIPT, TSRS],
 		keyParts: [...args, ci ?? ""],
 		schema: Rendered,
 		passed: (verdict) => verdict.exitCode === 0,
@@ -69,7 +70,7 @@ export const docsVerdict: LaneVerdict<Rendered> = {
 
 export const domainBoundariesVerdict: LaneVerdict<ScannedDomainReport> = {
 	name: "domain-boundaries",
-	extraInputs: [TYPESCRIPT],
+	extraInputs: [TYPESCRIPT, TSRS],
 	keyParts: [],
 	schema: DomainBoundaryReport,
 	passed: (report) => report.violations.length === 0,
@@ -77,7 +78,7 @@ export const domainBoundariesVerdict: LaneVerdict<ScannedDomainReport> = {
 
 export const packageBoundariesVerdict: LaneVerdict<BoundaryVerdict> = {
 	name: "package-boundaries",
-	extraInputs: [],
+	extraInputs: [TSRS],
 	keyParts: [],
 	schema: BoundaryVerdict,
 	passed: (verdict) => verdict.errors.length === 0,
