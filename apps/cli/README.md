@@ -1941,7 +1941,7 @@ another project or before reselection cannot restore this connection.
 
 For the Bitwarden relay, the private owner dialog checks the existing
 GitHub App before deployment. It reads all five entries from the selected
-project and asks only for missing material. HoBo can look up the App ID
+project and defaults to reusing valid entries. HoBo can look up the App ID
 from the Yard project and recover the client ID from GitHub. It checks the
 signing key, registration, webhook configuration and installation on the
 approved repository. An App with runner management access requires
@@ -1949,11 +1949,29 @@ separate confirmation. The OAuth client secret and webhook signing secret
 also need a live OAuth exchange and webhook delivery to prove they work.
 
 The dialog checks relay configuration and policy against the installation.
-It asks before saving missing entries. HoBo uses guarded create-only writes
-and reads each value back. If recovery stops partway through, retry with the
+It asks before saving changes. New entries use guarded creation. Only the
+signing key, OAuth client secret and webhook secret can be replaced. HoBo
+checks the prior values under its write lock and reads back the full set.
+External Bitwarden writers do not share this lock. Avoid concurrent edits. If recovery stops partway through, retry with the
 same project. HoBo keeps verified entries and requires conflicting values
 to be corrected in Bitwarden. Recovery never registers another GitHub App.
 A working workload reader and Vercel connection are still required to deploy.
+
+### Owner recovery transitions
+
+| State | Event and next action | Safety boundary |
+| --- | --- | --- |
+| Pair | Accept a current invitation and review revision, targets, retention and optional rotation. | Pairing alone grants no deployment approval. |
+| Store | Reuse the scoped connection or choose a store. Retry incorrect inputs in the private form. | An unusable saved connection stays intact. Reuse-only cannot silently switch accounts. |
+| Discover | Resolve missing identifiers against the approved project and origin. Retry unavailable discovery or correct conflicting identities. | Never overwrite identifiers to force a match. |
+| Access | With no usable signing key, authorize on GitHub, then inspect installations and repository visibility. Follow install, permission or suspension guidance and recheck. | A device grant is temporary. Denial and expiry require a fresh request. If device flow is disabled the owner can select signed verification. |
+| Verify | Check signed App identity, configuration and repository installation. Confirm runner privileges separately. | Retry transport failures. A rejected key prompts for a replacement. Repository access alone cannot approve a save. |
+| Repair | Supply only missing, rejected or explicitly selected credentials. Keep previous keys until delivery is verified. | Unsaved values stay in the active operation. Changing a webhook secret affects live traffic immediately. |
+| Persist | Approve the named changes. Read back even after a lost write response. Recheck partial writes and choose whether to reload conflicting changes. | Exact readback permits progress. A retry reuses saved entries. Cancellation cannot undo completed writes. |
+| Configure | Validate relay origin, policy, token digest, installation, workload reader and placement before dispatch. | Correct missing bindings at the owner host. A new vault sign-in cannot establish workload identity. |
+| Deliver | Check the approved checkout and session for each target. Retry only a known pre-dispatch failure on that target. | Preview must be promoted first. Production must report the same Freight. |
+| Reconcile | Inspect the journal after an ambiguous result, rollback or failed grant. | Unknown results and unexpected delivery evidence never authorize replay. |
+| Exit | Cancel, expire or lose access at any step. Reopen the saved store on a new approved request. | Stop further actions. Reconcile any in-flight delivery before retrying. |
 
 The host reports an `OwnerDeviceFailure` with a stable `code` when an
 owner operation cannot proceed. A busy profile permits at most three
