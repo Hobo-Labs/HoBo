@@ -334,6 +334,7 @@ export function createOwnerStoreSessions(options: {
 	readonly bitwardenBinding?: Readonly<{
 		cwd: string;
 		binding: BitwardenBinding;
+		productionOrigin?: string;
 	}>;
 	readonly relayFolder?: OwnerRelayFolder;
 	readonly useCiStore?: (cwd: string, family: "ci" | "cd") => boolean;
@@ -360,6 +361,7 @@ export function createOwnerStoreSessions(options: {
 		? projectOf(options.bitwardenBinding.cwd)
 		: undefined;
 	const hostBinding = JSON.stringify(options.bitwardenBinding?.binding);
+	const productionOrigin = options.bitwardenBinding?.productionOrigin;
 	const keyOf = (project: string, family: "ci" | "cd") =>
 		`${family}\0${project}`;
 	const drop = (key: string) => {
@@ -653,6 +655,15 @@ export function createOwnerStoreSessions(options: {
 					);
 				}
 				assertCurrent();
+				if (productionOrigin) {
+					if (
+						expected &&
+						values.HOBO_CI_PUBLIC_URL !== undefined &&
+						values.HOBO_CI_PUBLIC_URL !== productionOrigin
+					)
+						throw new OwnerCredentialUnavailable(ref, "no-session");
+					values.HOBO_CI_PUBLIC_URL ??= productionOrigin;
+				}
 				return Object.freeze(values);
 			};
 
