@@ -68,7 +68,14 @@ export function gitMergeTree(cwd: string): MergeTree {
 	return (base, head) => {
 		const result = spawnSync(
 			"git",
-			["merge-tree", "--write-tree", "--no-messages", base, head],
+			[
+				"merge-tree",
+				"--write-tree",
+				"--no-messages",
+				"--end-of-options",
+				base,
+				head,
+			],
 			{ cwd, encoding: "utf8" },
 		);
 		const tree = result.stdout.split("\n")[0]?.trim() ?? "";
@@ -81,9 +88,13 @@ export function gitMergeTree(cwd: string): MergeTree {
 }
 
 function ensureCommit(cwd: string, sha: string): void {
-	const present = spawnSync("git", ["cat-file", "-e", `${sha}^{commit}`], {
-		cwd,
-	});
+	const present = spawnSync(
+		"git",
+		["cat-file", "-e", "--end-of-options", `${sha}^{commit}`],
+		{
+			cwd,
+		},
+	);
 	if (present.status !== 0)
 		git(cwd, ["fetch", "--no-tags", "--quiet", "origin", sha]);
 }

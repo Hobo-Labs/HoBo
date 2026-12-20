@@ -944,6 +944,8 @@ function relayOnly(file: string): boolean {
 const GITHUB_HOSTED_RELAYS = new Set([
 	"provider-ledger.yml:relay-ledger",
 	"hobo-ci.yml:relay-lint-cache-seed",
+	"hobo-ci.yml:relay-validate-docker",
+	"verification.yml:relay-verify-docker",
 	"cd-site.yml:relay-candidate",
 	"cd-site.yml:relay-publish",
 	"release-hobo.yml:relay-release-publish",
@@ -1001,11 +1003,24 @@ const recoveryJobs = new Map<string, string[]>([
 	["merge-queue-reaper.yml:recovery", []],
 	[
 		"hobo-ci.yml:required-checks",
-		["validate", "validate-direct", "validate-retry", "validate-parts"],
+		[
+			"validate",
+			"validate-direct",
+			"validate-retry",
+			"validate-parts",
+			"validate-docker",
+		],
 	],
 	[
 		"hobo-ci.yml:validation-probe",
-		["validate", "validate-parts", "relay-validate", "relay-validate-parts"],
+		[
+			"validate",
+			"validate-parts",
+			"validate-docker",
+			"relay-validate",
+			"relay-validate-parts",
+			"relay-validate-docker",
+		],
 	],
 	["hobo-ci.yml:validate-direct", ["validation-probe", "validate"]],
 	["hobo-ci.yml:direct-probe", ["validate-direct"]],
@@ -1017,6 +1032,7 @@ const recoveryJobs = new Map<string, string[]>([
 			"direct-probe",
 			"relay-validate",
 			"validate",
+			"validate-docker",
 		],
 	],
 ]);
