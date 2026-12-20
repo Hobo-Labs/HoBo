@@ -827,8 +827,6 @@ Build-script security is configured through `allowBuilds` in `pnpm-workspace.yam
 
 Tests that create Git repositories must clear inherited `GIT_*` variables before supplying fixture-specific overrides. Variables such as `GIT_DIR`, `GIT_INDEX_FILE`, and `GIT_CONFIG` can direct `git init` or `git config` at an unrelated repository or configuration file. Git exports repository-location variables to hooks, so the merge-group test exercises these inherited values.
 
-[`test/fixture-paths-at-root.test.ts`](../../test/fixture-paths-at-root.test.ts) rejects a made-up path at the filesystem root (`/nonexistent/...`, `/nowhere`) in any test source unless `ALLOWANCES` lists it with the source line that shows nothing writes there, and it also fails on an allowance whose literal the file no longer holds: when a test moves to a temporary directory, delete its entry in the same change.
-
 The runner does not write batch logs for passing tests. Failed batches keep a bounded output tail in memory; normal runs persist that failure tail to the isolated batch directory, while `--quiet` or `--no-artifacts` keep it off disk and print it only on failure. Use `pnpm run test:fast` for a quiet, no-artifact root smoke lane. Use `pnpm run test:unit:quiet` for the legacy root/draft unit graph with turbo output limited to errors.
 
 ### Fast docs linting
