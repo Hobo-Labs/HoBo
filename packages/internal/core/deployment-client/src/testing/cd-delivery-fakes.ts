@@ -1,13 +1,3 @@
-// In-process fakes of the frozen @hobo/cd ports `hobo up`/`down`/`build`
-// consume (code against frozen ports, write your own fakes).
-//
-// They are deliberately faithful where the CLI depends on behavior: the
-// ledger is idempotent per content id, promotions are idempotent per key and
-// write Sets to the Camp spec stream, the reconciler converges through the
-// real @hobo/cloud orchestrator and reports to the Camp status stream. Every
-// event lands on the runtime's journal with the frozen CD_EVENTS names, so a
-// test can assert the journal order `freight.Recorded` -> `set.Created` ->
-// `deployment.Converged`. The real modules replace them at merge (WP18).
 import { createHash } from "node:crypto";
 import {
 	create,
@@ -72,7 +62,7 @@ import {
 } from "@hobo/control-plane";
 import type { EventEnvelope, EventStore, PrincipalRef } from "@hobo/core";
 import type { JsonValue } from "@hobo/core/json";
-import { campIdOf } from "../src/index.js";
+import { campIdOf } from "../index.js";
 
 export type DeliverySlice = Pick<
 	ContinuousDelivery,
@@ -108,7 +98,15 @@ function isDigest(value: string): value is Digest {
 	return /^sha256:[0-9a-f]{64}$/.test(value);
 }
 
-function setOf(event: EventEnvelope): SetRecord {
+type SetCreatedEvent = EventEnvelope & {
+	readonly type: typeof CD_EVENTS.SetCreated;
+};
+
+function isSetCreated(event: EventEnvelope): event is SetCreatedEvent {
+	return event.type === CD_EVENTS.SetCreated;
+}
+
+function setOf(event: SetCreatedEvent): SetRecord {
 	// SAFETY: set.Created bodies are written by writeSet as SetRecord JSON.
 	return fromJson(SetRecordSchema, event.data as ProtoJson);
 }
@@ -272,12 +270,12 @@ export function createFakeDelivery(input: {
 		},
 	};
 
-	async function sets(campId: string): Promise<SetRecord[]> {
+	async function setProjection(campId: string): Promise<SetRecord[]> {
 		const events = await collectStream(store, CD_STREAMS.campSpec(campId));
-		return events.filter((e) => e.type === CD_EVENTS.SetCreated).map(setOf);
+		return events.filter(isSetCreated).map(setOf);
 	}
 
-	async function observations(
+	async function observationProjection(
 		campId: string,
 	): Promise<ReconcileObservationRecord[]> {
 		const events = await collectStream(store, CD_STREAMS.campStatus(campId));
@@ -299,22 +297,22 @@ export function createFakeDelivery(input: {
 
 	const desired: DeliverySlice["desired"] = {
 		async current(campId) {
-			return (await sets(campId)).at(-1);
+			return (await setProjection(campId)).at(-1);
 		},
 		async get(setId) {
 			for (const id of campIds) {
-				const found = (await sets(id)).find((s) => s.setId === setId);
+				const found = (await setProjection(id)).find((s) => s.setId === setId);
 				if (found) return found;
 			}
 			return undefined;
 		},
 		async history(campId, limit) {
-			const all = (await sets(campId)).reverse();
+			const all = (await setProjection(campId)).reverse();
 			return limit === undefined ? all : all.slice(0, limit);
 		},
 		resolved: resolvedOf,
 		async status(campId) {
-			return (await observations(campId)).at(-1);
+			return (await observationProjection(campId)).at(-1);
 		},
 		changes() {
 			throw new Error("not used by the CLI");
@@ -333,7 +331,7 @@ export function createFakeDelivery(input: {
 		const blob = new TextEncoder().encode(JSON.stringify(resolved));
 		const digest = sha(blob);
 		blobs.set(digest, blob);
-		const previous = (await sets(campId)).at(-1);
+		const previous = (await setProjection(campId)).at(-1);
 		const set = create(SetRecordSchema, {
 			schemaVersion: SET_SCHEMA,
 			setId: `set-${sha(`${campId}|${digest}|${previous?.setId ?? ""}`).slice(7, 19)}`,
@@ -530,7 +528,7 @@ export function createFakeDelivery(input: {
 			const promotionId = promotionIdFor(`rollback|${request.idempotencyKey}`);
 			const existing = promotions.get(promotionId);
 			if (existing) return { ok: true, value: existing };
-			const history = await sets(request.campId);
+			const history = await setProjection(request.campId);
 			const current = history.at(-1);
 			const target = history.find((s) => s.setId === current?.predecessorSetId);
 			if (!current || !target)
@@ -629,9 +627,9 @@ export function createFakeDelivery(input: {
 		reconcilerId: string,
 		ctx: CdContext,
 	): Promise<ReconcileObservationRecord> {
-		const history = await sets(campId);
+		const history = await setProjection(campId);
 		const desiredSet = history.at(-1);
-		const last = (await observations(campId)).at(-1);
+		const last = (await observationProjection(campId)).at(-1);
 		const observation = (
 			status: ReconcileStatus,
 			resources: readonly string[],

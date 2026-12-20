@@ -20,7 +20,7 @@ import {
 	createManualClock,
 	createRuntimeLocalEventStore,
 } from "@hobo/runtime-local";
-import type { YardRuntime, YardSession } from "../../src/index.js";
+import type { YardRuntime, YardSession } from "../index.js";
 
 export const manifest = parseManifest({
 	schema: "hobo.manifest/v1",
