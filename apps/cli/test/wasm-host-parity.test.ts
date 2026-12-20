@@ -2,8 +2,8 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { first, must } from "@hobo/core/total-access";
+import { repoPath } from "@hobo/repo-root";
 import {
 	ensureIsolatedWasmToolchain,
 	PINNED_WASMTIME_VERSION,
@@ -20,9 +20,7 @@ import {
 } from "../src/index.js";
 import { rawRequest } from "./support/raw-http.js";
 
-const helloBindleDir = fileURLToPath(
-	new URL("../../../examples/hello-bindle", import.meta.url),
-);
+const helloBindleDir = repoPath(import.meta.url, "examples/hello-bindle");
 
 const cleanups: Array<() => void | Promise<void>> = [];
 afterEach(async () => {

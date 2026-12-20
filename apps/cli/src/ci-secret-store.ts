@@ -10,8 +10,6 @@
 //   Cloudflare's Terms of Service and Privacy Policy;
 // - infisical-self-hosted: `--fleet-host <origin>`, a fresh Infisical the
 //   Yard placed on a compute fleet host;
-// - infisical-cloud-attach: INFISICAL_TOKEN in the environment, from the
-//   owner's own `infisical login`.
 //
 // HONEST SCOPE: exercised against local stand-ins only.
 
@@ -28,8 +26,6 @@ import type { CommandResult, YardRuntime } from "@hobo/commands";
 import { deploymentIdFor } from "@hobo/commands";
 import { parseSessionBinding } from "@hobo/identity-auth-md";
 import {
-	attachInfisicalCloud,
-	claimScopeFor,
 	DEFAULT_SECRET_STORE_OFFERS,
 	formatSecretStoreBinding,
 	type ParsedSecretStoreBinding,
@@ -62,7 +58,10 @@ import {
 } from "./ci-secret-store-github.js";
 import { applyClaimCommand, rebuildClaimState } from "./claim-plane.js";
 import { isJsonString } from "./json.js";
-import { createFileOneTimeActionStore } from "./one-time-action-store-file.js";
+import {
+	claimOwnerScope,
+	createFileOneTimeActionStore,
+} from "./one-time-action-store-file.js";
 import {
 	OwnerCredentialUnavailable,
 	type OwnerStoreEntries,
@@ -511,7 +510,9 @@ export async function runCiSecretStore(
 	const deploymentRef = deploymentIdFor(input.cwd);
 	const home = text(input.values, "home") ?? defaultHoboHome({ ...input.env });
 	const store = createFileOneTimeActionStore({ home });
-	const scope = claimScopeFor(deploymentRef, input.env);
+	const owner = store.owner(
+		claimOwnerScope(deploymentRef, input.env, now.getTime()),
+	);
 	const send = input.fetch ?? fetch;
 	try {
 		let bundle: ClaimBundle | undefined;
@@ -561,7 +562,7 @@ export async function runCiSecretStore(
 					layout: await layoutOf(),
 					deploymentRef,
 					store,
-					scope,
+					owner,
 					now,
 					fetch: send,
 					...(input.allowLoopback === true
@@ -570,12 +571,7 @@ export async function runCiSecretStore(
 				});
 				bundle = result.bundle;
 				binding = result.binding;
-			} else if (
-				!isJsonString(input.env.INFISICAL_TOKEN) ||
-				input.env.INFISICAL_TOKEN === ""
-			) {
-				// No token: the default path. The owner creates the project and the
-				// two OIDC Auth identities in the dashboard; connect records the ids.
+			} else {
 				return {
 					ok: true,
 					status: "planned",
@@ -589,20 +585,6 @@ export async function runCiSecretStore(
 						claimSteps: [...claimSteps(kind, input.cwd)],
 					},
 				};
-			} else {
-				binding = await attachInfisicalCloud({
-					...(input.env.INFISICAL_SITE_URL
-						? { siteUrl: input.env.INFISICAL_SITE_URL }
-						: undefined),
-					ownerAccessToken: input.env.INFISICAL_TOKEN ?? "",
-					layout: await layoutOf(),
-					deploymentRef,
-					now,
-					fetch: send,
-					...(input.allowLoopback === true
-						? { allowLoopback: true }
-						: undefined),
-				});
 			}
 		} else if (kind === "cloudflare-temporary") {
 			const answer = await input.prompt(
@@ -623,7 +605,7 @@ export async function runCiSecretStore(
 						: undefined,
 					deploymentRef,
 					store,
-					scope,
+					owner,
 					now,
 				})
 			).bundle;
@@ -635,21 +617,27 @@ export async function runCiSecretStore(
 					"SECRET_STORE_NO_OFFER",
 					"No auth.md store was discovered.",
 				);
+			const ownerEmail = text(input.values, "owner-email");
+			if (ownerEmail === undefined)
+				return usage(
+					"An auth.md store needs --owner-email: the address of the person who claims the store's agent.",
+				);
 			bundle = (
 				await provisionAuthMdStore({
 					port: { fetchImpl: send },
 					discovery,
 					binding: parseSessionBinding({
 						sessionId: deploymentRef,
-						tenantId: scope.tenantId,
-						projectId: scope.projectId,
+						tenantId: owner.authority.tenant,
+						projectId: input.env.HOBO_PROJECT ?? deploymentRef,
 						audience: resource,
 						service: resource,
 					}),
 					requestedScopes: discovery.effectiveScopes,
+					email: ownerEmail,
 					deploymentRef,
 					store,
-					scope,
+					owner,
 					now,
 				})
 			).bundle;
@@ -732,12 +720,13 @@ export function secretStoreOwnershipVerifier(deps: {
 				`no provider verifier is built for ${input.item.providerId} claims yet`,
 			);
 		const deploymentRef = input.deploymentRef ?? "";
+		const store = createFileOneTimeActionStore({
+			home: input.home ?? defaultHoboHome({ ...deps.env }),
+		});
 		return verifySelfHostedInfisicalClaim({
 			item: input.item,
-			store: createFileOneTimeActionStore({
-				home: input.home ?? defaultHoboHome({ ...deps.env }),
-			}),
-			scope: claimScopeFor(deploymentRef, deps.env),
+			store,
+			owner: store.owner(claimOwnerScope(deploymentRef, deps.env, input.nowMs)),
 			nowMs: input.nowMs,
 			...(deps.fetch !== undefined ? { fetch: deps.fetch } : undefined),
 		});

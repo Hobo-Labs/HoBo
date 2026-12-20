@@ -1,7 +1,6 @@
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
@@ -23,6 +22,7 @@ import {
 import type { EventEnvelope } from "@hobo/core";
 import { emit } from "@hobo/core";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
+import { repoPath } from "@hobo/repo-root";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
@@ -48,11 +48,9 @@ function freshStore(): RuntimeLocalEventStore {
 function loadPlan(): DeploymentPlan {
 	return JSON.parse(
 		readFileSync(
-			fileURLToPath(
-				new URL(
-					"../../../packages/internal/core/control-plane/test/fixtures/multi-cloud-shop-plan.json",
-					import.meta.url,
-				),
+			repoPath(
+				import.meta.url,
+				"packages/internal/core/control-plane/test/fixtures/multi-cloud-shop-plan.json",
 			),
 			"utf8",
 		),

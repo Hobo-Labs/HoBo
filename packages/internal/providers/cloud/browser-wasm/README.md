@@ -85,9 +85,9 @@ artifact digest equals its manifest digest, shared memory implying a
 cross-origin-isolated host, `released` requiring both halves of the teardown).
 The parsed types above are the executable view of that pair.
 `test/guest-resolver.test.ts` vets parsed records against that CUE file with
-the pinned `cue` v0.18.0: `HOBO_CUE_BIN` when set, else `.tools/cue/v0.18.0`
-above the package, else the `cue` on `PATH` when it reports v0.18.0 (as
-`mise install` provides).
+the pinned `cue` v0.18.0 from `cueBinary()` in `@hobo/repo-root`:
+`HOBO_CUE_BIN` when set, else `.tools/cue/v0.18.0` at the repository root, else
+the `cue` on `PATH`, each checked to report v0.18.0 (as `mise install` provides).
 
 ## Why the asset guard is this package's own
 
@@ -197,8 +197,13 @@ and persistence. It never mutates the origin, never fetches or runs a
 component and never resolves a credential. The host page itself is delivered
 by whatever provider serves that origin; until it publishes the guest the
 outcome is `pending`, not failed. `delete` succeeds only once the origin stops
-publishing the guest. The boundary is the existing host-origin pact; the
-resolver tests replay its recorded interactions.
+publishing the guest. The boundary is the existing host-origin pact:
+`test/guest-resolver.test.ts` drives the resolver through
+`pactBackedTransport` from `@hobo/testing-core`, with lifecycle states that pick
+the unpublished manifest or the private-mode context, and requires no unmatched
+request and no fidelity violation. The one reply the pact cannot hold, a
+manifest of another schema, is substituted only after the pact world has
+matched the request.
 
 `BROWSER_WASM_HOSTING_COVERAGE` (`data-models/hosting_coverage.{proto,cue}`)
 refuses `browser-wasm.kv/v1` and `browser-wasm.queue/v1` with remediation, and

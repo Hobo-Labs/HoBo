@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFile, execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -627,7 +627,7 @@ export function exportThresholds(
 ): Thresholds {
 	const text = execFileSync(
 		cueBinary,
-		["export", cueFile, "-e", "thresholds", "--out", "json"],
+		["export", resolve(cueFile), "-e", "thresholds", "--out", "json"],
 		{ encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
 	);
 	return parseThresholds(parseJson(text));
@@ -1025,10 +1025,15 @@ export function ghCliHttp(): Http {
 		raw: () => Promise.reject(new Error("gh api transport reads no raw URLs")),
 		async github(path, request) {
 			count += 1;
-			const args = ["api", "-X", request?.method ?? "GET", path.slice(1)];
 			const child = execFileAsync(
 				"gh",
-				request ? [...args, "--input", "-"] : args,
+				[
+					"api",
+					`--method=${request?.method ?? "GET"}`,
+					...(request ? ["--input=-"] : []),
+					"--",
+					path.slice(1),
+				],
 				{
 					encoding: "utf8",
 					maxBuffer: 64 * 1024 * 1024,

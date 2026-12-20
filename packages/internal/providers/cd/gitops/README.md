@@ -99,6 +99,31 @@ with Node loading the installed Alchemy modules directly.
   `HoboCdGitopsPublisher`): GitHub, GitLab, Gitea/Forgejo, Bitbucket first
   publish; Argo CD and Flux converged / converging / blocked / missing.
   These are hand-authored consumer pacts, not provider-verified traffic.
+- Pull flow (`test/pull-flow.test.ts`, consumer `HoboCdGitopsPullFlow`):
+  the end-to-end Kargo + Argo CD flows (direct PR lifecycle, CdRelease
+  promotion, closed PR with degraded rollback) are served from
+  `contracts/pacts/cd_gitops_pull_flow_github.pact.json` and
+  `cd_gitops_pull_flow_argocd.pact.json` through `pactBackedTransport`.
+  `test/support/pull-flow-world.ts` names the recorded interaction that
+  answers each read in each `PactLifecycle` state. A move made outside the
+  publisher, such as a human merging or closing the PR or Argo CD reporting
+  `Degraded`, enters a new phase with a fresh pact world. After each test,
+  every world must report no unmatched calls and no fidelity violations.
+  Each recorded `POST /api/v1/applications/{name}/sync` answers with the
+  `v1alpha1Application` that Argo CD's `ApplicationService_Sync` returns:
+  the application's metadata, the requested sync operation and its
+  status before the sync. `triggerArgoSync` reads only the HTTP status;
+  convergence comes from the next observation.
+- Git host and Argo CD selector clients (`test/pull-flow.test.ts`, consumer
+  `HoboCdGitopsPullFlow`): branch creation, pull request open, merge and
+  observation on each host, and Argo CD label-selector observation with sync,
+  are served through `pactBackedTransport` from the hand-authored pacts
+  `cd_gitops_pr_github.pact.json`, `cd_gitops_pr_gitlab.pact.json`,
+  `cd_gitops_pr_gitea.pact.json`, `cd_gitops_pr_bitbucket.pact.json` and
+  `cd_gitops_argocd_selector.pact.json`. Each pact's `metadata.provenance`
+  cites the provider documentation it was written from. No provider has
+  verified these pacts. A call that carries a token the pact does not record
+  is reported as a header-mismatch fidelity violation.
 
 ## Runbook
 
@@ -123,3 +148,10 @@ In addition to the `PublisherPort`, `@hobo/cd-gitops` implements `@hobo/iac-alch
 - **PR-based pull (`gitops-pr-pull`)**: creates a deterministic promotion branch (`createBranch`), commits rendered documents/manifest updates, opens a Pull Request / Merge Request (`openPullRequest`) across GitHub, GitLab, Gitea/Forgejo, or Bitbucket Cloud, observes PR state (`getPullRequest` → `Open` / `Merged` / `Closed`), and observes Argo CD or Flux convergence on the merge commit SHA.
 - **Rollback**: restores the previous revision's files via a direct commit (`gitops-pull`) or rollback PR (`gitops-pr-pull`) when convergence reports `Degraded` or verification fails.
 - **Pluggable routing**: register `createArgoCdPullFlowAdapter` and `createFluxPullFlowAdapter` alongside other flow targets (such as HoBo Agent or Octopus Deploy) in `@hobo/iac-alchemy/host/cd`'s `createCdDeliveryFlowRouterLayer`.
+
+## Testing
+
+`pnpm --filter @hobo/cd-gitops test` runs the suite. The Vitest config finds
+the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
+through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
+package sits in the workspace.

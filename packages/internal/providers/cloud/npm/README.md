@@ -144,17 +144,27 @@ the registry routing probes above did not perform a successful write.
   the registry itself is the only state this package reads, so recovery needs
   no snapshot.
 - **Contracts and data models.** `contracts/provider-npm-registry.pact.json`
-  (consumer `HoBoCdReconciler`, provider `NpmCompatibleRegistry`) is verified
-  by `test/contract.test.ts` in both directions; `data-models/provider_npm.proto`
-  and `provider_npm.cue` are vetted against real reconcile records by
+  (consumer `HoBoCdReconciler`, provider `NpmCompatibleRegistry`) is served to
+  every test by `test/support/world.ts` and checked by
+  `test/contract.test.ts`; `data-models/provider_npm.proto` and
+  `provider_npm.cue` are vetted against real reconcile records by
   `test/surface.test.ts`.
 
 ## Tests
 
-`pnpm --filter @hobo/cloud-npm test` runs offline against a recorded npm
-registry world (`test/support/world.ts`) and real `npm pack` fixtures
-(`test/fixtures/*.tgz`). The CUE lane needs the pinned `cue` binary
-(`.tools/cue/v0.18.0` or `HOBO_CUE_BIN`) and skips visibly without it. The
+`pnpm --filter @hobo/cloud-npm test` runs offline against the npm registry
+pact and real `npm pack` fixtures (`test/fixtures/*.tgz`).
+`test/support/world.ts` serves the pact through `pactBackedTransport` from
+`@hobo/testing-core`; each named scenario is a `PactLifecycle` that picks which
+recorded interaction answers each request as publishes, dist-tag moves and
+deprecations land. A lost or connection-reset reply comes from
+`chaosTransport`, and a reply the pact cannot hold replaces the recorded one
+only after the pact has matched the request. Every test asserts that no
+request went unmatched and that no request broke the recorded headers or
+bodies. `test/contract.test.ts` checks that every interaction answers some
+scenario, and replays the pact through `pactBackedTransport` in those
+scenarios, asserting the interactions it serves in order. The CUE lane resolves the pinned `cue` v0.18.0 through `cueBinary()` from
+`@hobo/repo-root` and fails without it. The
 live lane is read-only and skips visibly unless `HOBO_NPM_LIVE_REGISTRY`,
 `HOBO_NPM_LIVE_TOKEN`, `HOBO_NPM_LIVE_PACKAGE`, `HOBO_NPM_LIVE_VERSION`,
 `HOBO_NPM_LIVE_DIST_TAG` and `HOBO_NPM_LIVE_TARBALL` are set. Adding
@@ -171,7 +181,6 @@ dist-tag move through the unescaped route.
 | `RESOLVER_PROVIDER_REJECTED` "is not observable … HTTP 403" | The registry refused the publish and does not hold our bytes. | Check the credential's publish rights and the package's scope/owner; for GitHub Packages the scope must be the owning org or user. |
 | `RESOLVER_CREDENTIAL_MISSING` | The credentialRef resolved to nothing usable, or the registry answered 401/403 to a read. | Re-issue the token behind the credentialRef in the credential resolver. |
 | `NpmOtpRequiredError` "demands a one-time password (2FA)" | The token's account enforces 2FA on writes (`www-authenticate: OTP`). | Bind an npm automation token or a granular access token with bypass-2FA; on npmjs prefer OIDC trusted publishing. Re-issuing the same token kind does not help. |
-| `RESOLVER_PRODUCT_UNSUPPORTED` "trusted publishing of the scoped package" | npmjs routes the OIDC exchange only for the `%2f`-escaped name, which the transport guard refuses. | Use token auth for scoped packages. |
 | "npm OIDC token exchange returned HTTP 4xx" | npm has no trusted publisher matching this CI identity, or the package does not exist yet. | Configure a trusted publisher for the package on npmjs.com (repository, workflow, environment). Publish the first version with a token. |
 | "is not in the artifact store" / "do not hash to the Freight digest" | The tarball or bundle blob is missing or corrupt. | Re-put the build output into the artifact store and re-record the Freight; nothing was published. |
 | "does not attest … with this tarball's sha512" | The provenance bundle belongs to other bytes. | Attach the bundle generated for this exact tarball. |

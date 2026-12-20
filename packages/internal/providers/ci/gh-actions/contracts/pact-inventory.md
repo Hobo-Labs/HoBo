@@ -27,6 +27,13 @@ fixture installation token. Both credentialed requests assert the pinned
 `2026-03-10` API version, headers, paths, methods, exact body bytes, redirect
 policy, and timeout signal. Every interaction must execute.
 
+`../test/routing-slip-issuer.test.ts` holds the recorded installation-token
+exchange pending through `pactBackedTransport` to check that cancelling a ref
+update leaves the shared token intact, and
+`../test/project-config.test.ts` reads and writes the account policy by
+replaying `control-plane-boundary.pact.json` (revision 1, then 2); both require
+no unmatched call and no fidelity violation.
+
 | Boundary | Expectations exercised | Evidence |
 | --- | --- | --- |
 | App authentication | Signed JWT exchange, installation token, 401, empty-token refusal | Mocked consumer test |
@@ -57,6 +64,32 @@ external API access is required.
 Official references: [App installation tokens](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app),
 [workflow dispatch](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event),
 and [repository JIT runner configuration](https://docs.github.com/en/rest/actions/self-hosted-runners#create-configuration-for-a-just-in-time-runner-for-a-repository).
+
+## GitHub REST pacts replayed through `pactBackedTransport`
+
+These pacts are hand-authored from GitHub's REST and OAuth documentation. No
+provider has verified these pacts. The tests named here drive the shipped code
+through `pactBackedTransport` (`../test/support/pact-world.ts`) and require
+every world to end with no unmatched call and no fidelity violation; each has a
+negative control that an unrecorded request is reported.
+
+| Pact | Recorded interactions | Replayed by |
+| --- | --- | --- |
+| `github-billing-usage.pact.json` | [Plans](https://docs.github.com/en/rest/orgs/orgs#get-an-organization) and [billing usage](https://docs.github.com/en/rest/billing/enhanced-billing) for an organization under, at and without a published plan limit, a user, a locked organization and an unknown account | `github-billing-usage.consumer.test.ts`, `../test/billing-usage.test.ts` |
+| `relay-checks.pact.json` | The commit [archive](https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-tar) 302 and its codeload download, for a fixed commit and for the relay-mode lint run's commit | `relay-checks.consumer.test.ts`, `../test/relay-checks.test.ts` |
+| `app-registration-boundary.pact.json` | [Manifest conversion](https://docs.github.com/en/rest/apps/apps#create-a-github-app-from-a-manifest) for the pinned owner, another user and an organization, and the installation read | `app-registration.consumer.test.ts`, `../test/app-registration.test.ts` |
+| `github-user-admin.pact.json` | [The signed-in user](https://docs.github.com/en/rest/users/users#get-the-authenticated-user) and [their organization membership](https://docs.github.com/en/rest/orgs/members#get-an-organization-membership-for-the-authenticated-user), as owner, as another user and as a member who is not an admin | `github-user-admin.consumer.test.ts`, `../test/app-registration-http.test.ts` |
+| `github-app-verification.pact.json` | [The authenticated App](https://docs.github.com/en/rest/apps/apps#get-the-authenticated-app) and its [webhook configuration](https://docs.github.com/en/rest/apps/webhooks#get-a-webhook-configuration-for-an-app), as reviewed and in each drift the verifier refuses, and a refused JWT; a test replays only the App and webhook state it names | `../test/github-app-manifest-validation.test.ts` |
+| `github-oauth-session.pact.json` | The [OAuth code exchange](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#2-users-are-redirected-back-to-your-site-by-github) for three codes and the user it identifies; the `onboarding` states add the stateless onboarding App's exchange, its installation owner, another user and that user's admin or member, active or pending membership | `../test/github-oauth-session.test.ts`, `../test/relay-cache-helpers.test.ts` |
+| `github-relay-owner-sign-in.pact.json` | The relay owner's [Device Flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow) (device code, Device Flow off, and a poll that is pending, granted, slowed down, denied or expired), the MCP sign-in's web flow exchange, [the signed-in user](https://docs.github.com/en/rest/users/users#get-the-authenticated-user) as owner or stranger, the owner's [organization membership](https://docs.github.com/en/rest/orgs/members#get-organization-membership-for-a-user) as admin or member, and [deleting the user token](https://docs.github.com/en/rest/apps/oauth-applications#delete-an-app-token); a lifecycle answers a pending poll and then the granted one | `../test/relay-owner-login.test.ts`, `../test/relay-mcp-oauth.test.ts` |
+| `github-app-webhook-deliveries.pact.json` | [App webhook deliveries](https://docs.github.com/en/rest/apps/webhooks#list-deliveries-for-an-app-webhook) pages and [redelivery](https://docs.github.com/en/rest/apps/webhooks#redeliver-a-delivery-for-an-app-webhook), one scenario per description prefix | `../test/webhook-repair.test.ts` |
+
+Inline doubles stay only for answers GitHub does not document: delivery lists
+with malformed, null or string IDs, a body that is not JSON, a pagination link
+to another host, an archive redirect to another host, a manifest conversion with
+no owner, and transport failures. The GitHub OIDC verifier's JWKS stays inline
+too: it carries a key generated for each run, and a recorded key would need its
+private half committed.
 
 Relay HTTP provider boundary: `relay-boundary.pact.json` is exercised by
 `relay.provider.test.ts` over real loopback HTTP with simulated GitHub/identity
@@ -115,8 +148,11 @@ long poll that offers a job and one that returns nothing, the acknowledgement,
 acquiring the job from the run service, completing it with a conclusion,
 outputs and annotations, and deleting the session.
 `../test/runner-protocol-pact.test.ts` drives `GithubRunnerServiceClient`
-through every interaction in order and checks the client assertion's
-signature with the JIT configuration's key. The relay-mode flag is off by
+through every interaction in order over `pactBackedTransport` from
+`@hobo/testing-core`, which checks each request's path, query, headers and
+body against the pact; a lifecycle answers the second long poll with the
+recorded empty one. The test checks the client assertion's signature with the
+JIT configuration's key before the recorded placeholder stands in for it. The relay-mode flag is off by
 default; no runner service traffic, provider verification or live GitHub call
 is claimed.
 
@@ -129,6 +165,18 @@ no run history, which names the command that reads GitHub instead.
 `read-api.consumer.test.ts` drives `ReadApiClient` through every interaction
 and `read-api.provider.test.ts` answers every interaction from `createReadApi`
 over a fixture store.
+
+Telemetry sink boundaries: `cloudevents-http-sink.pact.json` holds a
+hand-authored consumer expectation of a CloudEvents receiver taking a batch in
+the HTTP binding's batched content mode
+(`application/cloudevents-batch+json`), and `otlp-http-traces.pact.json` one
+of an OTLP/HTTP collector taking an OTLP/JSON trace export at `/v1/traces`
+under its base endpoint. `../test/cloud-events.test.ts` and
+`../test/relay-trace.test.ts` replay them through `pactBackedTransport`, and a
+negative control in each shows an unrecorded token or path is reported. A
+refused delivery (HTTP 500 or 503) stays an inline double, because neither
+specification defines a receiver's failure body. No receiver or collector has
+verified these pacts.
 
 MCP insight boundary: `mcp-insights.pact.json` holds hand-authored consumer
 expectations of the eight read-only insight tools: their list, the committed
@@ -146,7 +194,13 @@ signed-in user, the repository, its runners and runner groups, the organization'
 runners, and adding or removing the adoption label on a repository or
 organization runner. `github-runner-labels.consumer.test.ts` drives
 `listAdoptableRunners`, `adoptRunner` and `releaseRunner` through every
-interaction with an injected Fetch. No provider verification or live GitHub
+interaction of its two provider states with an injected Fetch. The other
+states (a public or user-owned repository, an organization the token cannot
+administer, no admitting runner group, an offline runner, a runner at the
+label limit or without an architecture label, and adoption labels on the
+wrong runner) serve `../test/runner-adoption.test.ts`, which drives the same
+functions over `pactBackedTransport` with a lifecycle per test and asserts
+that no request goes unmatched or breaks the contract. No provider verification or live GitHub
 call is claimed.
 
 Actions minutes boundary: `github-billing-usage.pact.json` holds hand-authored
@@ -169,8 +223,10 @@ GitHub call is claimed.
 Provider usage boundaries: `depot-usage.pact.json`,
 `namespace-usage.pact.json` and `warpbuild-usage.pact.json` hold hand-authored
 consumer expectations of each vendor's documented usage API: one month's usage
-and one refused credential each. `provider-usage.consumer.test.ts` drives
-`DepotUsageReader`, `NamespaceUsageReader` and `WarpbuildUsageReader` against
-a fake that answers only what the pacts declare
-(`../test/support/provider-usage-pact.ts`). No vendor verification or paid API
+and one refused credential each, and for Depot a month with no usage and an
+internal error. `provider-usage.consumer.test.ts` drives
+`DepotUsageReader`, `NamespaceUsageReader` and `WarpbuildUsageReader` through
+`pactBackedTransport` (`../test/support/provider-usage-pact.ts`), requiring
+no unmatched call and no fidelity violation. No provider has verified these
+pacts. No vendor verification or paid API
 call is claimed; a failing reader falls back to the ledger.

@@ -20,6 +20,7 @@ import {
 	IAC_PROGRAM_KIND,
 	type IacProgramDocument,
 } from "@hobo/core";
+import { repoPath } from "@hobo/repo-root";
 import { SURROGATE_PATTERN } from "@hobo/secrets-opensesame";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -44,18 +45,9 @@ import {
 } from "../src/credentials-opensesame.js";
 import { isJsonObject, isJsonString, parseJsonValue } from "../src/json.js";
 
-// HOBO_CREDENTIALS=opensesame (ADR-0170): the composed hobo relaunches itself
-// once under `opensesame dev --agent run` and exits as the run did, and
-// selectIacProvider refuses anything but a surrogate. OpenSesame is played by
-// @hobo/adapter-opensesame's stand-in, the one its real lane holds to the real
-// binary (scenario per FAKE_OPENSESAME_SCENARIO); the command it runs is
-// fixtures/opensesame-child.mts, which records the environment it was given.
-
-const FAKE_OPENSESAME = fileURLToPath(
-	new URL(
-		"../../../packages/internal/providers/secrets/opensesame/test/fixtures/fake-opensesame.mts",
-		import.meta.url,
-	),
+const FAKE_OPENSESAME = repoPath(
+	import.meta.url,
+	"packages/internal/providers/secrets/opensesame/test/fixtures/fake-opensesame.mts",
 );
 const CHILD = fileURLToPath(
 	new URL("./fixtures/opensesame-child.mts", import.meta.url),
@@ -154,7 +146,7 @@ async function relaunch(
 		env: {
 			PATH: fixturePath(),
 			NODE_NO_WARNINGS: "1",
-			HOBO_CREDENTIALS: "opensesame",
+			HOBO_MCP_HANDSHAKE: "opensesame",
 			FAKE_OPENSESAME_RECORD: record,
 			FAKE_OPENSESAME_SCENARIO: scenario,
 			...env,
@@ -195,7 +187,7 @@ function countingFetch() {
 	return { fetch, calls: () => calls };
 }
 
-describe.runIf(CAN_TRUST_PATH)("HOBO_CREDENTIALS=opensesame relaunch", () => {
+describe.runIf(CAN_TRUST_PATH)("HOBO_MCP_HANDSHAKE=opensesame relaunch", () => {
 	it(
 		"relaunches once and not twice",
 		async () => {
@@ -220,7 +212,7 @@ describe.runIf(CAN_TRUST_PATH)("HOBO_CREDENTIALS=opensesame relaunch", () => {
 			]);
 			const child = first.childEnv;
 			expect(child.HOBO_OPENSESAME_CHILD).toBe("1");
-			expect(child.HOBO_CREDENTIALS).toBe("opensesame");
+			expect(child.HOBO_MCP_HANDSHAKE).toBe("opensesame");
 			expect(child.NODE_USE_ENV_PROXY).toBe("1");
 			expect(child.VERCEL_TOKEN).toMatch(SURROGATE);
 			// The child composes instead of relaunching, and its surrogate passes the guard.
@@ -261,7 +253,7 @@ describe.runIf(CAN_TRUST_PATH)("HOBO_CREDENTIALS=opensesame relaunch", () => {
 						env: {
 							PATH: fixturePath(),
 							NODE_NO_WARNINGS: "1",
-							HOBO_CREDENTIALS: "opensesame",
+							HOBO_MCP_HANDSHAKE: "opensesame",
 							FAKE_OPENSESAME_SCENARIO: "surrogate-delivered",
 						},
 						cwd: () => elsewhere,
@@ -305,7 +297,7 @@ describe.runIf(CAN_TRUST_PATH)("HOBO_CREDENTIALS=opensesame relaunch", () => {
 			const env = {
 				PATH: fixturePath(),
 				NODE_NO_WARNINGS: "1",
-				HOBO_CREDENTIALS: "opensesame",
+				HOBO_MCP_HANDSHAKE: "opensesame",
 				FAKE_OPENSESAME_RECORD: record,
 				FAKE_OPENSESAME_SCENARIO: "surrogate-delivered",
 			};
@@ -374,10 +366,10 @@ describe.runIf(CAN_TRUST_PATH)("HOBO_CREDENTIALS=opensesame relaunch", () => {
 		RUN_TIMEOUT_MS,
 	);
 
-	it("relaunches only when HOBO_CREDENTIALS is opensesame", () => {
+	it("relaunches only when HOBO_MCP_HANDSHAKE is opensesame", () => {
 		expect(wantsOpenSesameRelaunch({})).toBe(false);
-		expect(wantsOpenSesameRelaunch({ HOBO_CREDENTIALS: "env" })).toBe(false);
-		expect(wantsOpenSesameRelaunch({ HOBO_CREDENTIALS: "opensesame" })).toBe(
+		expect(wantsOpenSesameRelaunch({ HOBO_MCP_HANDSHAKE: "env" })).toBe(false);
+		expect(wantsOpenSesameRelaunch({ HOBO_MCP_HANDSHAKE: "opensesame" })).toBe(
 			true,
 		);
 	});
@@ -448,7 +440,7 @@ describe.runIf(CAN_TRUST_PATH)("HOBO_CREDENTIALS=opensesame relaunch", () => {
 	);
 });
 
-describe("selectIacProvider under HOBO_CREDENTIALS=opensesame", () => {
+describe("selectIacProvider under HOBO_MCP_HANDSHAKE=opensesame", () => {
 	const placeholder = "ostest_0123456789abcdef";
 	const plainToken = "vtok_plain_token_exported_by_hand";
 
@@ -460,7 +452,7 @@ describe("selectIacProvider under HOBO_CREDENTIALS=opensesame", () => {
 				selectIacProvider({
 					...selectionDeps,
 					env: {
-						HOBO_CREDENTIALS: "opensesame",
+						HOBO_MCP_HANDSHAKE: "opensesame",
 						VERCEL_TOKEN,
 					},
 					vercelFetch: fetch,
@@ -513,7 +505,7 @@ describe("selectIacProvider under HOBO_CREDENTIALS=opensesame", () => {
 		).not.toThrow();
 	});
 
-	it("a proxied run's command refuses a placeholder even without HOBO_CREDENTIALS", () => {
+	it("a proxied run's command refuses a placeholder even without HOBO_MCP_HANDSHAKE", () => {
 		const { fetch, calls } = countingFetch();
 		expect(() =>
 			selectIacProvider({
@@ -535,7 +527,7 @@ describe("selectIacProvider under HOBO_CREDENTIALS=opensesame", () => {
 		};
 		for (const marker of [
 			{ HOBO_OPENSESAME_CHILD: "1" },
-			{ HOBO_CREDENTIALS: "opensesame" },
+			{ HOBO_MCP_HANDSHAKE: "opensesame" },
 		]) {
 			let calls = 0;
 			let refusal: unknown;
@@ -596,7 +588,7 @@ describe("selectIacProvider under HOBO_CREDENTIALS=opensesame", () => {
 		};
 		for (const marker of [
 			{ HOBO_OPENSESAME_CHILD: "1" },
-			{ HOBO_CREDENTIALS: "opensesame" },
+			{ HOBO_MCP_HANDSHAKE: "opensesame" },
 		]) {
 			const env = { ...marker, VERCEL_TOKEN: surrogate, ...live };
 			for (const select of [
@@ -627,7 +619,7 @@ describe("selectIacProvider under HOBO_CREDENTIALS=opensesame", () => {
 		const provider = selectIacProvider({
 			...selectionDeps,
 			env: {
-				HOBO_CREDENTIALS: "opensesame",
+				HOBO_MCP_HANDSHAKE: "opensesame",
 				VERCEL_TOKEN: `osr_${"0123456789abcdef".repeat(2)}`,
 			},
 			vercelFetch: countingFetch().fetch,
@@ -635,9 +627,9 @@ describe("selectIacProvider under HOBO_CREDENTIALS=opensesame", () => {
 		expect(provider.id).toMatch(/^resolver-backed:/u);
 	});
 
-	it("selectIacProvider is unchanged when HOBO_CREDENTIALS is unset", () => {
+	it("selectIacProvider is unchanged when HOBO_MCP_HANDSHAKE is unset", () => {
 		const { fetch } = countingFetch();
-		for (const env of [{}, { HOBO_CREDENTIALS: "env" }]) {
+		for (const env of [{}, { HOBO_MCP_HANDSHAKE: "env" }]) {
 			expect(
 				selectIacProvider({
 					...selectionDeps,
@@ -654,7 +646,7 @@ describe("selectIacProvider under HOBO_CREDENTIALS=opensesame", () => {
 
 describe("the composed hobo under a placeholder", () => {
 	const env = {
-		HOBO_CREDENTIALS: "opensesame",
+		HOBO_MCP_HANDSHAKE: "opensesame",
 		VERCEL_TOKEN: "ostest_0123456789abcdef",
 	};
 
@@ -709,7 +701,7 @@ describe("the composed hobo under a placeholder", () => {
 	});
 });
 
-describe("an invocation that runs no verb, under HOBO_CREDENTIALS=opensesame", () => {
+describe("an invocation that runs no verb, under HOBO_MCP_HANDSHAKE=opensesame", () => {
 	// [arguments, whether they run a verb]
 	const cases: ReadonlyArray<readonly [readonly string[], boolean]> = [
 		[[], false],
@@ -745,7 +737,6 @@ describe("an invocation that runs no verb, under HOBO_CREDENTIALS=opensesame", (
 	it("is composed with no credential and an IaC lane that refuses every call", async () => {
 		const options = withoutCredentials();
 		expect(options.env).toEqual({});
-		// Composing it does not meet the surrogate guard, which HOBO_CREDENTIALS alone would.
 		const runtime = createDefaultYardRuntime({
 			dataDir: join(work, "yard"),
 			...options,

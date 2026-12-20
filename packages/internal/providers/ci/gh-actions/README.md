@@ -27,6 +27,8 @@ claims a single-use JIT configuration with GitHub OIDC and starts the official
 Actions runner. GitHub assigns an original queued job to that runner. The
 original workflow, checkout, job token, logs and artifacts stay in GitHub Actions.
 
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## Runner teardown correlation
 
 When GitHub returns several jobs associated with a runner, correlation selects
@@ -202,6 +204,12 @@ See [acceptance evidence](acceptance/README.md).
 Unit tests that alter a parsed record build the altered copy from a typed
 protobuf value or a null-prototype object, never from a spread of `JSON.parse` output.
 
+Tests and `scripts/pact-broker.ts` reach repository files (the committed
+`.hobo/ci.json`, `@hobo/ci-core` fixtures, `scripts/lib/ts-loader.mts`, the
+shared Vitest setup) through `@hobo/repo-root`, by their path from the
+repository root. The daemon import test starts the daemon from the repository
+root.
+
 The local GitHub/provider boundary is simulated; the host commands really execute.
 A local pass does not establish that GitHub assigned a real job or that a vendor
 provisioned a machine. This branch also contains the manual GitHub workflow
@@ -257,7 +265,7 @@ backends. Nothing else differs between them:
 | Vercel | `composeStatelessRelay` in [`@hobo/relay`](../../../../../apps/relay/README.md#the-stateless-relay) | `RelayCacheStore` on the cache fleet | Vercel Queue messages (intake, lease steps) and a 15-minute schedule | Vercel Sandbox |
 | Box worker daemon | `scripts/isolated-worker-daemon-main.mts` (no HTTP; admission by polling) | `SqliteCiStore` | Its own loop | Isolated containers |
 
-The worker imports the installed runner catalog when it reads the committed CI policy. Its self-update check watches that catalog and the Station, Yard, Camp, identity-core and secret-locator packages in its runtime dependency graph. It also watches the pinned ts-autocode commit and initializes submodules in the new worktree before the frozen install so pnpm can link its workspace dependencies. Relay-mode configuration reads the browser-safe runner-order entry point.
+The worker imports the installed runner catalog when it reads the committed CI policy. Its self-update check watches that catalog and the Station, Yard, Camp, identity-core and secret-locator packages in its runtime dependency graph. It also watches the pinned ts-autocode commit and initializes submodules in the new worktree before the frozen install so pnpm can link its workspace dependencies. Relay-mode configuration reads the browser-safe runner-order entry point. The check also watches every repository file the daemon entry imports, including the root input-schema library under `scripts/lib`; a test follows those imports from the entry and fails on any it does not watch.
 
 With pull admission, `hobo ci serve` feeds the Node service's inbox from
 `createGithubJobPoller` (`src/isolated-worker/github-job-poller.ts`), the same
@@ -302,7 +310,7 @@ What a host can turn on, and who does:
 
 | Option | Node service | Vercel |
 | --- | --- | --- |
-| `ingressForwardSecret` (`X-Hobo-Ingress-Forward` intake) | `HOBO_CI_INGRESS_FORWARD_SECRET_FILE` | not configured |
+| `ingressForwardSecret` (`X-Hobo-Ingress-Forward` intake) | `HOBO_CI_INGRESS_FORWARD_SECRET` in the owner's secret store, read by `hobo ci serve` | not configured |
 | `trustProxy` (refuse a plain-HTTP forward) | `HOBO_CI_TRUST_PROXY=1` | not configured |
 | `stubEngines` (health of engines it does not serve) | `HOBO_CI_STUB_ENGINES` | none |
 | `isolatedHost` (Sandbox runner; also lets a desired policy name a Sandbox provider) | none | Vercel Sandbox |
@@ -483,6 +491,10 @@ transaction that makes it (`ci.JobQueued`, `ci.LeaseReserved`,
 store, read with the store's cursor (`eventsSince`, see
 [`@hobo/ci-core`](../../../ci/core/README.md#event-cursor)); it is not a second bus, and it
 replays from any cursor because the journal is the source.
+
+Events from several accounts are merged by the instant they happened, then by
+journal sequence, and leases are listed newest first by creation instant, not
+by the text of their timestamps.
 
 **`wait_for_events` on every host.** Call it with the `cursor` of your last
 result. The relay polls its own journal once a second inside the call and
@@ -689,8 +701,9 @@ accepted only if its family was signed in at or after the owner account's
 sign-in time, never the token's own issue time, so a sign-in started before a
 sign-out cannot outlive it by redeeming or refreshing. Losing ownership still
 ends every refresh at the next recheck. The documents are `relay_mcp_oauth.proto` with
-`relay_mcp_oauth.cue`; `test/relay-mcp-oauth.test.ts` runs the whole flow with
-a fake GitHub through to an MCP request, and
+`relay_mcp_oauth.cue`; `test/relay-mcp-oauth.test.ts` runs the whole flow
+through to an MCP request, with GitHub answered from
+`contracts/github-relay-owner-sign-in.pact.json` over `pactBackedTransport`, and
 `contracts/github-org-admin-recheck.pact.json` pins the membership read.
 GitHub accepts the callback only if the App lists `<origin>/oauth/callback`
 among its callback URLs: the manifest HoBo prefills lists it, and an App
@@ -779,16 +792,22 @@ Process-spawning restore tests use a 15-second Vitest deadline for slow local
 filesystems and parallel package runs; database and child-process locks retain
 their own shorter timeouts.
 
-Configure these bindings; secret values stay in the hosting platform's secret
-files or secret manager:
+The Node service starts only under a host that opened the owner's secret store
+and hands the relay its App private key and webhook secret in memory: `hobo ci
+serve`, or another host that holds such a session and passes
+`startRelayFromEnvironment(env, { secrets })`. Without `secrets` it refuses to
+start with an error that names `hobo ci serve`, and it reads no key or secret
+file and no secret environment variable. The worker daemon
+(`scripts/isolated-worker-daemon.mts`) likewise takes its App key, and in push
+admission its webhook secret, only over the descriptor `HOBO_CI_WORKER_SECRETS_FD`
+names, which `hobo ci serve --with-worker` writes. The non-secret bindings the
+host sets are:
 
 | Binding | Purpose |
 | --- | --- |
 | `HOBO_CI_PUBLIC_URL` | Public HTTPS origin; TLS terminates at the reverse proxy |
 | `HOBO_CI_DB` | Persistent database path, including its adjacent lock file |
 | `HOBO_CI_GITHUB_APP_ID` | Shared HoBo GitHub App ID |
-| `HOBO_CI_GITHUB_APP_KEY_FILE` | RSA App private key file |
-| `HOBO_CI_WEBHOOK_SECRET_FILE` | File containing the GitHub webhook secret |
 | `HOBO_CI_CONTROL_TOKENS_FILE` | Account/installation authority and bearer-token hashes |
 | `HOBO_CI_CONFIG` | Optional initial policy seed; persisted configuration wins after first start |
 | `HOBO_CI_HOST`, `HOBO_CI_PORT` | Listen address; defaults to `127.0.0.1:8787` |
@@ -825,8 +844,8 @@ The GitHub App needs Actions, Administration, Contents, Workflows and Pull reque
 write access, plus Metadata read. Subscribe to `workflow_job` and `workflow_run`.
 The Vercel host supplies the OAuth callbacks described below, on its cache; the
 Node service (`hobo ci serve`, the container image) does not serve them and
-takes an existing App's ID, key and webhook secret from its `HOBO_CI_*`
-bindings instead. The App itself is created with `hobo ci`. Customer repository setup is handled by the
+takes an existing App's ID, key and webhook secret from the owner's secret
+store through `hobo ci serve` instead. The App itself is created with `hobo ci`. Customer repository setup is handled by the
 account APIs below.
 
 For an existing App reviewed for organization runner management, pass
@@ -1508,8 +1527,11 @@ same table as the fleet board (`deploy/runner-fleet/README.md`).
 (`deploy/runner-fleet/agent.runner-host.json.example`); `hobo` imports it from
 the light `@hobo/ci-gh-actions/runner-host` entry, which also carries the
 fleet's Rail (`runnerFleetRail`) and `createCliDockerDriver`, whose `pull`
-(`docker pull <ref>`, option-shaped references refused) completes the
-container port.
+(`docker pull -- <ref>`, option-shaped references refused) completes the
+container port. Every container id, name and image the driver passes to
+`docker` follows `--`, and `--name`, `--user` and `--env` values are bound
+with `=`, so a value that starts with `-` is never read as a flag. The
+controller supervisor starts a release as `node -- <entry> ...args`.
 
 **Job ports from the worker's data directory.** The agent and the box worker
 are separate processes; they meet in the directory of the worker's journal
@@ -1981,7 +2003,8 @@ gauntlet case M10).
 The only writes are the two labels calls. Nothing is installed on the
 machine and no registration token is asked for. The calls are pinned by
 [`contracts/github-runner-labels.pact.json`](contracts/github-runner-labels.pact.json),
-hand-authored from GitHub's REST reference and executed by its consumer test;
+hand-authored from GitHub's REST reference and executed by its consumer test
+and, over `pactBackedTransport`, by `test/runner-adoption.test.ts`;
 no provider verification or live run has been recorded, so the channel is
 built, not proven. A CLI for these operations is not yet included.
 
@@ -2205,8 +2228,10 @@ and day each was read.
   whose reading is over three hours old, falls back to the ledger.
 
 `contracts/depot-usage.pact.json`, `namespace-usage.pact.json` and
-`warpbuild-usage.pact.json` hold one reading and one refused token each;
-`contracts/provider-usage.consumer.test.ts` drives each reader through them.
+`warpbuild-usage.pact.json` hold one reading and one refused token each,
+and Depot's also an empty month and an internal error. They are hand-authored;
+no provider has verified these pacts. `contracts/provider-usage.consumer.test.ts`
+drives each reader through them over `pactBackedTransport`.
 No reader has called a vendor and the relay does not construct the spend
 reader yet: built, not proven.
 

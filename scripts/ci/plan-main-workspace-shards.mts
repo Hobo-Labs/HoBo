@@ -151,16 +151,21 @@ async function main(): Promise<void> {
 	}
 	if (
 		base &&
-		spawnSync("git", ["cat-file", "-e", `${base}^{commit}`]).status !== 0
+		spawnSync("git", ["cat-file", "-e", "--end-of-options", `${base}^{commit}`])
+			.status !== 0
 	) {
 		base = "";
 	}
 	let scope = "repo-wide";
 	let tests = "all";
 	if (base) {
-		const changed = spawnSync("git", ["diff", "--name-only", base, "HEAD"], {
-			encoding: "utf8",
-		}).stdout;
+		const changed = spawnSync(
+			"git",
+			["diff", "--name-only", "--end-of-options", base, "HEAD"],
+			{
+				encoding: "utf8",
+			},
+		).stdout;
 		const changedPaths = changed.split("\n");
 		const readRootFile = cliRootFileReader(base);
 		const gateScope = mainGateScope(changedPaths, undefined, readRootFile);
@@ -170,9 +175,13 @@ async function main(): Promise<void> {
 	const repo = readRepo();
 	const input =
 		tests === "affected" && base
-			? spawnSync("git", ["diff", "--name-only", base, "HEAD"], {
-					encoding: "utf8",
-				}).stdout
+			? spawnSync(
+					"git",
+					["diff", "--name-only", "--end-of-options", base, "HEAD"],
+					{
+						encoding: "utf8",
+					},
+				).stdout
 			: "";
 	if (base) process.env.TURBO_SCM_BASE = base;
 	const plan =

@@ -145,11 +145,18 @@ aws-emulator:
 - A relay that `needs` another job starts its `if` with `!cancelled()` and
   checks the result of each job it needs. Without a status function GitHub
   adds `success()`, which skips the relay, and the job behind it, whenever any
-  job upstream was skipped. A skipped `stack-top` once stopped every split
-  validation this way. `pnpm run actions:lint` rejects a relay with `needs`
+  job upstream was skipped. A skipped stack-position job once stopped every
+  split validation this way. `pnpm run actions:lint` rejects a relay with `needs`
   whose `if` lacks the guard.
 - HoBo CI Fabric, its lane buckets, merge-queue recovery and most other workflows
-  ask the relay for `os: linux`. RelayRunner picks the runner from the
+  ask the relay for `os: linux`. A box pool may answer that request, so the
+  Fabric's Docker lanes never run on `validate` or `validate-parts`: they run
+  in `validate-docker`, whose relay asks for `github: ubuntu-latest` alone
+  (see `docs/ci/lanes.md`). Recovery keeps them hosted too: `validate-direct`
+  runs on the probe's runner and leaves them out, and `validate-retry` runs
+  them on `ubuntu-latest` when `validate-docker` did not succeed. The manual
+  Docker lanes in `verification.yml` still ask `relay-verify` for
+  `os: linux`. RelayRunner picks the runner from the
   **runner order on the RelayRunner dashboard** for this repository (ADR-0183);
   `.hobo/ci.json` remains the in-repo contract for the routing engine and
   replay tests, not the live order source.

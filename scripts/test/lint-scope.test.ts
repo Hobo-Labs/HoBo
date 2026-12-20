@@ -6,6 +6,7 @@ import { join, matchesGlob, resolve } from "node:path";
 import { describe, it } from "node:test";
 
 import oxlintConfig from "../../oxlint.config.ts";
+import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import {
 	biomeBinary,
 	biomeEngine,
@@ -24,6 +25,7 @@ const root = resolve(import.meta.dirname, "../..");
 const tracked = execFileSync("git", ["ls-files"], {
 	cwd: root,
 	encoding: "utf8",
+	maxBuffer: GIT_OUTPUT_MAX_BUFFER,
 })
 	.split("\n")
 	.filter((file) => file !== "");

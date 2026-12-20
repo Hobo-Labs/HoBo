@@ -21,6 +21,7 @@ import {
 	secretStoreLocatorPath,
 	whichOnPath,
 } from "@hobo/ci";
+import { deploymentIdFor } from "@hobo/commands";
 import { createHoboMcpServer, type ObservationProjections } from "@hobo/mcp";
 import { fileSettingsStore } from "@hobo/ui-connect";
 import { createTrustedVault } from "@hobo-labs/core";
@@ -36,8 +37,7 @@ import {
 	reportingCredentialRefusals,
 	wantsOpenSesameRelaunch,
 } from "./credentials-opensesame.js";
-import { defaultHoboHome } from "./hobo-home.js";
-import { readLocalDeployment } from "./local-deployment.js";
+import type { DeploymentRecords } from "./deployment-records.js";
 import {
 	createLocalObservationProjections,
 	localMonitoringAuth,
@@ -180,7 +180,7 @@ export function composeHoboMcp(options: {
 	readonly delegatedCd?: CdMcpDelegation;
 	readonly agentVault?: AgentVaultProxyDeps;
 	readonly relayLogin?: Partial<RelayLoginDeps> & { readonly waitMs?: number };
-	readonly projections?: ObservationProjections;
+	readonly monitor?: MonitorTarget;
 }) {
 	if (options.bitwardenRelay && (options.ephemeralOwner || options.delegatedCd))
 		throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
@@ -1058,7 +1058,11 @@ export function composeHoboMcp(options: {
 	});
 	const server = createHoboMcpServer({
 		isStagedCdSelection,
-		...(options.projections ? { projections: options.projections } : undefined),
+		...(options.monitor
+			? {
+					projections: localProjections(options.monitor, cli.deploymentRecords),
+				}
+			: undefined),
 		...(options.operations
 			? { resolveOperations: operationBinding(options.operations) }
 			: undefined),
@@ -1263,36 +1267,15 @@ export function composeHoboMcp(options: {
 	};
 }
 
-function processAlive(pid: number): boolean {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch (error) {
-		return error instanceof Error && "code" in error && error.code === "EPERM";
-	}
-}
-
-function localProjections(target: MonitorTarget): ObservationProjections {
+function localProjections(
+	target: MonitorTarget,
+	records: DeploymentRecords,
+): ObservationProjections {
 	return createLocalObservationProjections({
 		projectDir: target.cwd,
+		deploymentId: deploymentIdFor(target.cwd),
 		now: Date.now,
-		deployment: () => readLocalDeployment(target.cwd),
-		alive: processAlive,
-		async promotions() {
-			const { openDefaultCdHost } = await import("./deploy-command.js");
-			const opened = await openDefaultCdHost({
-				simulate: false,
-				cwd: target.cwd,
-				env: process.env,
-				home: defaultHoboHome(process.env),
-			});
-			if (!opened.ok) throw new Error("The CD journal could not be opened");
-			try {
-				return await opened.value.host.cd.promotions.list({ limit: 200 });
-			} finally {
-				await opened.value.close();
-			}
-		},
+		records,
 	});
 }
 
@@ -1324,7 +1307,7 @@ export async function serveHoboMcp(
 			process.env,
 		),
 		remote: true,
-		...(monitor ? { projections: localProjections(monitor) } : undefined),
+		...(monitor ? { monitor } : undefined),
 	});
 	try {
 		await serveMcpStdio({
@@ -1344,11 +1327,6 @@ export async function serveHoboMcp(
 	return 0;
 }
 
-// HOBO_CREDENTIALS=opensesame (ADR-0170): its tools run the same verbs as
-// `hobo`, `up` among them, so it relaunches under OpenSesame as `hobo` does,
-// stdin and stdout passing through to the relaunched server; it needs
-// OPENSESAME_STORE_PASSWORD for that (credentials-opensesame.ts says why). A
-// credential refusal when the server is composed is one `hobo:` line and 1.
 export async function runHoboMcp(): Promise<number> {
 	return wantsOpenSesameRelaunch(process.env)
 		? await relaunchMcpUnderOpenSesame(relaunchInputFor(process))

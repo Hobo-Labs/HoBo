@@ -7,6 +7,22 @@ import {
 import { join } from "node:path";
 import { Namespace, NamespaceProvider, Providers } from "@alchemy.run/rivet";
 import { create } from "@bufbuild/protobuf";
+import {
+	BudgetLedgerSnapshotSchema,
+	BudgetProviderAccountSchema,
+	createIacFinancialServices,
+	createSqliteBudgetAdmissionAuthority,
+	HostingPolicyProofSchema,
+	hostingQuoteDigest,
+	IacTargetLiabilityEvidenceSchema,
+	IacUnpricedPolicyProofSchema,
+	IacUnpricedScopeProofSchema,
+} from "@hobo/economics-broker";
+import {
+	createDirectRoutePort,
+	rankIacTargets,
+} from "@hobo/economics-dispatcher";
+import { createSqliteIacRouteAuthority } from "@hobo/economics-dispatcher/sqlite";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	alchemyTarget,
@@ -20,20 +36,6 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import {
-	BudgetLedgerSnapshotSchema,
-	BudgetProviderAccountSchema,
-	HostingPolicyProofSchema,
-	IacTargetLiabilityEvidenceSchema,
-	IacUnpricedPolicyProofSchema,
-	IacUnpricedScopeProofSchema,
-} from "../../../../economics/broker/src/_generated/yard_placement_pb.ts";
-import { hostingQuoteDigest } from "../../../../economics/broker/src/budget-authority.ts";
-import { createSqliteBudgetAdmissionAuthority } from "../../../../economics/broker/src/budget-sqlite.ts";
-import { createIacFinancialServices } from "../../../../economics/broker/src/iac-financial-services.ts";
-import { createDirectRoutePort } from "../../../../economics/dispatcher/src/iac-route.ts";
-import { createSqliteIacRouteAuthority } from "../../../../economics/dispatcher/src/iac-route-sqlite.ts";
-import { rankIacTargets } from "../../../../economics/dispatcher/src/iac-target-routing.ts";
 import {
 	cloneScenario,
 	makeScenario,
