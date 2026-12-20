@@ -35,6 +35,12 @@ export { comparePlacementCosts, } from "./placement-costs.js";
 export { bandCost, packageCost } from "./rates.js";
 export * from "./settlement.js";
 `,
+	{
+		"@hobo/core/cue": new URL(
+			"../node_modules/@hobo/core/dist/cue.js",
+			import.meta.url,
+		),
+	},
 );
 for (const pattern of [
 	"^[a-z0-9][a-z0-9_-]{0,62}$",

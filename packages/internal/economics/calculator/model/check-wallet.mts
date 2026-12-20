@@ -2262,8 +2262,9 @@ strictEqual(
 	verifyFold(offerContext + "(assert offer_estimated)(check-sat)"),
 	"sat",
 );
-strictEqual(verifyFold(failureReplay), `sat\nunsat${"\nsat".repeat(34)}`);
+strictEqual(verifyFold(failureReplay), `sat\nunsat${"\nsat".repeat(35)}`);
 for (const [from, to] of [
+	["(ite seen 1 (ite (= line 2)", "(ite false 1 (ite (= line 2)"],
 	["(= probe 1)", "false"],
 	["(<= 1 bundle_compiled 4)", "(<= 1 bundle_compiled 3)"],
 	["(= workExit 3)", "true"],
@@ -2304,7 +2305,7 @@ for (const [from, to] of [
 	],
 	["(>= stopped 0)", "false"],
 	["(+ index 1) index) stopped", "(+ index 1) (+ index 1)) stopped"],
-	["(< sizeAfter (+ length 1))", "false"],
+	["(ite (< sizeAfter (+ length 1)) 1", "(ite false 1"],
 ] as const)
 	strictEqual(
 		verifyFold(failureReplay.replace(from, to)).split("\n")[1],
@@ -2320,8 +2321,8 @@ const uniqueGuard = failureVerifier.body.statements.find(
 ok(uniqueGuard);
 bind(
 	parse(`function unique(keys,message){
-const ids=new Map(keys.map((key,i)=>[key,i]));
-guard(message,keys.some((key,i)=>ids.get(key)!==i),keys.length<2?"false":\`(not (distinct \${keys.map((k)=>ids.get(k)).join(" ")}))\`);
+const ids=keys.map((key)=>keys.lastIndexOf(key));
+guard(message,ids.some((id,i)=>id!==i),keys.length<2?"false":\`(not (distinct \${ids.join(" ")}))\`);
 }`),
 	parse(uniqueGuard.getText()),
 	new Map(),
@@ -2336,6 +2337,8 @@ const identityReplay = read("IdentityReplay.smt2").replace(
 );
 strictEqual(verifyFold(identityReplay), `sat\nunsat${"\nsat".repeat(5)}`);
 for (const [from, to] of [
+	["(= (or bad seen) duplicate)", "(= bad duplicate)"],
+	["(= (or bad seen) duplicate)", "(= seen duplicate)"],
 	["(ite (= x incoming) length old)", "old"],
 	["(ite (= x incoming) length old)", "length"],
 	["(distinct (write key old) index)", "(< (write key old) index)"],
