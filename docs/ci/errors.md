@@ -62,7 +62,7 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_CONNECTION_NEEDS_OWNER`](#hobo_ci_connection_needs_owner) | `apps/ci/src/prepare.ts` |
 | [`HOBO_CI_CONNECTION_UNCONFIRMED`](#hobo_ci_connection_unconfirmed) | `apps/cli/src/ci-command.ts` |
 | [`HOBO_CI_CONNECT_CEREMONY`](#hobo_ci_connect_ceremony) | `apps/cli/src/ci-connect.ts` |
-| [`HOBO_CI_DEPLOYED`](#hobo_ci_deployed) | `apps/cli/src/ci-relay-deploy.ts` |
+| [`HOBO_CI_DEPLOYED`](#hobo_ci_deployed) | `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/owner-device-delivery.ts` |
 | [`HOBO_CI_DEPLOY_AUTH_REQUIRED`](#hobo_ci_deploy_auth_required) | `apps/cli/src/ci-relay-deploy-credential.ts`, `apps/cli/src/ci-relay-managed.ts` |
 | [`HOBO_CI_DEPLOY_BINDING_CONFLICT`](#hobo_ci_deploy_binding_conflict) | `apps/cli/src/ci-relay-yard.ts` |
 | [`HOBO_CI_DEPLOY_BINDING_MALFORMED`](#hobo_ci_deploy_binding_malformed) | `apps/cli/src/ci-relay-yard.ts` |
@@ -693,7 +693,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOYED
 
-Returned from `apps/cli/src/ci-relay-deploy.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/owner-device-delivery.ts`.
 
 Message:
 
@@ -2540,11 +2540,7 @@ Your secret store holds no relay binding: connect the store first (hobo ci secre
 ```
 
 ```text
-Camp {placement.camp} reads the relay's configuration from the owner's secret store, and that store holds no relay binding yet: connect it first (hobo ci secret-store connect through the owner hand-off).
-```
-
-```text
-Connect the relay binding through hobo ci secret-store connect in the owner's private session.
+The relay has no runtime configuration binding. For Bitwarden, reconnect this project to its persistent owner host with the Vercel workload identity binding. Otherwise use hobo ci secret-store connect.
 ```
 
 ```text

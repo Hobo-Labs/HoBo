@@ -11,7 +11,6 @@ import {
 } from "../lib/repo-scan-tests.ts";
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
 import {
-	REPO_ROOT,
 	readWorkspaceGlobs,
 	workspaceSlotFor,
 } from "../lib/workspace-packages.mts";
@@ -448,7 +447,7 @@ export function selectRelevantChecks(
 
 	const effectAlchemyChanged =
 		files.some(isGlobalEffectInput) ||
-		effectTsgoTargetsForPackageDirs(REPO_ROOT, [
+		effectTsgoTargetsForPackageDirs(process.cwd(), [
 			...new Set(
 				files
 					.filter((file) =>

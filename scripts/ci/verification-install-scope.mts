@@ -4,6 +4,10 @@ import { readWorkspace, selectBuild } from "../dev/build-workspace.mts";
 import { selectRelevantChecks } from "../dev/relevant-check-policy.ts";
 import { uniqueEntries } from "../lib/input-schemas.mts";
 import {
+	REPO_SCAN_NODE_TESTS,
+	REPO_SCAN_VITEST_TESTS,
+} from "../lib/repo-scan-tests.ts";
+import {
 	type AffectedLanes,
 	affectedLanes,
 	cliRootFileReader,
@@ -30,6 +34,8 @@ const ROOT_CHECKS = new Set([
 	"konsistent",
 	"licenses:check",
 	"lint:all",
+	"lint:boundaries",
+	"lint:test-deps",
 	"lint:code",
 	"lint:docs:changed",
 	"lint:shell:changed",
@@ -347,6 +353,15 @@ export function verificationInstallDirs(
 					formatCoveredExternally: event === "pull_request",
 				});
 				for (const { command, args, installWorkspaces } of checks) {
+					if (
+						(command === "node" &&
+							args.join(" ") ===
+								["--test", ...REPO_SCAN_NODE_TESTS].join(" ")) ||
+						(command === "pnpm" &&
+							args.join(" ") ===
+								["exec", "vitest", "run", ...REPO_SCAN_VITEST_TESTS].join(" "))
+					)
+						continue;
 					if (command !== "pnpm") return undefined;
 					if (args[0] === "run" && ROOT_CHECKS.has(args[1] ?? "")) continue;
 					if (

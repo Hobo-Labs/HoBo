@@ -180,8 +180,8 @@ export function bundleDistributions(
 				let target: string;
 				if (spec.startsWith(".")) {
 					const ref = join(dirname(path), spec).replace(
-						"apps/cd/src/continuity.js",
-						"apps/cd/dist/continuity.js",
+						/^apps\/cd\/src\/(continuity|resources)\.js$/u,
+						"apps/cd/dist/$1.js",
 					);
 					target = local(
 						out,

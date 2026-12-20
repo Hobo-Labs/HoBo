@@ -764,14 +764,13 @@ describe("main-gate scope", () => {
 	});
 
 	it("a scoped turbo run leaves an unrelated package out", () => {
+		const lanes = affectedLanes([
+			"packages/internal/providers/ci/dagger/src/index.ts",
+		]);
+		assert.equal(lanes.mode, "filtered");
 		const plan = execFileSync(
 			"node_modules/.bin/turbo",
-			[
-				"run",
-				"test",
-				"--filter=...{./packages/internal/providers/ci/dagger}",
-				"--dry=json",
-			],
+			["run", "test", ...lanes.filters, "--dry=json"],
 			{
 				encoding: "utf8",
 				maxBuffer: 16 * 1024 * 1024,

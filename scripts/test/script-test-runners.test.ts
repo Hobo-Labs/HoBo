@@ -188,7 +188,10 @@ test("fixture ${index}", async () => {
 			"node scripts/dev/run-tests.ts --category=scripts",
 		);
 		const runner = readFileSync(join(root, "scripts/dev/run-tests.ts"), "utf8");
-		assert.match(runner, /scripts: \["scripts\/test\/\*\.test\.ts"\]/u);
+		assert.match(
+			runner,
+			/scripts: \[":\(glob\)scripts\/test\/\*\.test\.ts"\]/u,
+		);
 		assert.match(runner, /file\.startsWith\("scripts\/test\/"\)/u);
 	});
 
