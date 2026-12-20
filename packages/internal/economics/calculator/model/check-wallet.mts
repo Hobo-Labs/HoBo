@@ -2368,8 +2368,8 @@ const uniqueGuard = failureVerifier.body.statements.find(
 ok(uniqueGuard);
 bind(
 	parse(`function unique(keys,message){
-const ids=new Map(keys.map((key,i)=>[key,i]));
-guard(message,keys.some((key,i)=>ids.get(key)!==i),keys.length<2?"false":\`(not (distinct \${keys.map((k)=>ids.get(k)).join(" ")}))\`);
+const ids=keys.map((key)=>keys.lastIndexOf(key));
+guard(message,ids.some((id,i)=>id!==i),keys.length<2?"false":\`(not (distinct \${ids.join(" ")}))\`);
 }`),
 	parse(uniqueGuard.getText()),
 	new Map(),
@@ -2382,8 +2382,11 @@ const identityReplay = read("IdentityReplay.smt2").replace(
 		return term;
 	},
 );
-strictEqual(verifyFold(identityReplay), `sat\nunsat${"\nsat".repeat(5)}`);
+strictEqual(verifyFold(identityReplay), `sat\nunsat${"\nsat".repeat(8)}`);
 for (const [from, to] of [
+	["(ite (= incoming needle) length prior)", "prior"],
+	["(ite (= incoming needle) length prior)", "length"],
+	["(ite (= probe length) incoming probeKey)", "probeKey"],
 	["(ite (= x incoming) length old)", "old"],
 	["(ite (= x incoming) length old)", "length"],
 	["(distinct (write key old) index)", "(< (write key old) index)"],
