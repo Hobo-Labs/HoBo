@@ -27,6 +27,7 @@ import {
 } from "../src/mcp-owner-channel.js";
 import { composeHoboMcp } from "../src/mcp-serve.js";
 import { STORE_CHOICE_TICKET_NOTIFICATION } from "../src/mcp-store-choice.js";
+import { withRelaySession } from "../src/owner-store-session.js";
 import { ownerWriteGuard } from "../src/owner-write-guard.js";
 import { typescriptLoaderFile } from "../src/typescript-loader-file.js";
 import { supportsOwnerGuard } from "./support/owner-guard-support.js";
@@ -1609,6 +1610,11 @@ describe("owner access across delivery families", () => {
 				const project = await mkdtemp(join(tmpdir(), "hobo-owner-reuse-"));
 				vi.stubEnv("XDG_CONFIG_HOME", project);
 				const target = source === "ci" ? "cd" : "ci";
+				if (source === "ci" && policy === "split")
+					await fileSettingsStore(secretStoreLocatorPath(project)).write({
+						HOBO_SECRET_STORE: "bitwarden",
+						BWS_SERVER: "us",
+					});
 				const port = createMemorySecretsPort({ id: "bitwarden" });
 				const opened: string[] = [];
 				let replacing = false;
@@ -1616,6 +1622,7 @@ describe("owner access across delivery families", () => {
 					output: new PassThrough(),
 					projectDir: project,
 					remote: true,
+					ephemeralOwner: source === "ci" && policy !== "split",
 					...(policy === "separate" && { ownerAccess: policy }),
 					ownerSignIn: async ({ family, vault }) => {
 						opened.push(family ?? "missing");
@@ -1679,6 +1686,39 @@ describe("owner access across delivery families", () => {
 					await mkdir(other);
 					await choose(target, false, other);
 					expect(mcp.sessions.status(other, target).established).toBe(false);
+					if (source === "ci") {
+						const credentials = mcp.sessions.credentials(project);
+						await port.put("HOBO_CD_VERCEL_TOKEN", "synthetic-deploy");
+						const resolve = () =>
+							credentials.resolve("owner://HOBO_CD_VERCEL_TOKEN", "test");
+						if (policy === "separate") {
+							await expect(resolve()).rejects.toMatchObject({
+								reason: "no-session",
+							});
+						} else if (policy === "reuse") {
+							const routed = withRelaySession(mcp.sessions, {
+								held: () => ({
+									expiresAt: Date.now() + 60000,
+									credentials: {
+										resolve: async () => ({ token: "relay-only" }),
+									},
+								}),
+								now: Date.now,
+							});
+							const [deployment, session, routedDeployment] = await Promise.all(
+								[
+									resolve(),
+									mcp.sessions.establish(project, "cd"),
+									routed
+										.credentials(project)
+										.resolve("owner://HOBO_CD_VERCEL_TOKEN", "test"),
+								],
+							);
+							expect(routedDeployment.token).toBe("synthetic-deploy");
+							expect(deployment.token).toBe("synthetic-deploy");
+							expect(session.status).toBe("established");
+						}
+					}
 					const result = await Promise.all([choose(target), choose(target)]);
 					expect(JSON.stringify(result)).not.toContain("fixture");
 					expect(mcp.sessions.status(project, target).established).toBe(

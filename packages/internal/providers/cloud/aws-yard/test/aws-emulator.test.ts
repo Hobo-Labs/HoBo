@@ -55,6 +55,7 @@ import {
 import { createDurableQueueWitHost } from "@hobo/runtime-core/durable-queue-host";
 import { runDurableTopicJournalWithStore } from "@hobo/runtime-core/durable-topic-journal";
 import { reduceDurableTopic } from "@hobo/runtime-core/durable-topic-reducer";
+import { testStack } from "@hobo/testing-conformance/cloud";
 import { AlchemyContext } from "alchemy/AlchemyContext";
 import * as Provider from "alchemy/Provider";
 import { noopSession } from "alchemy/Report";
@@ -67,7 +68,6 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { describe, expect, it } from "vitest";
-import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import { awsBindleMappers } from "../src/aws.js";
 import { createAwsKmsCryptography } from "../src/aws-cryptography.js";
 import {

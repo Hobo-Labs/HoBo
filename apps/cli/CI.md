@@ -402,6 +402,13 @@ HoBo revokes the session even when closing its route fails, and keeps each
 session whose revoke was not confirmed: every later close sends its revoke
 again until Infisical confirms it.
 
+When an owner store session ends (it is replaced, invalidated or closed), HoBo
+then signs out of the store: the Infisical access token a workload-identity
+sign-in obtained is revoked and kept until Infisical confirms. Closing the
+sessions sends each unconfirmed revoke again and rejects with
+`OwnerStoreSignOutUnconfirmed`, naming the error codes, while any stays
+unconfirmed. A token the owner handed over is never revoked.
+
 Results name the route only as service and hosts: `data.credentialSource` is
 `{kind: "agent-vault", service, hosts}` (or `{kind: "owner-store"}`), and
 `doctor`'s `ownerStoreSession.agentVault` reports the project name, its
@@ -776,6 +783,13 @@ prints the owner's next steps; it never prints a claim link, a password or a
 token. The attach offer for an Infisical Cloud organization the owner already
 has is planned in the dashboard: the owner creates the projects and identities
 there and `connect` records their ids. No token is read from the environment.
+
+For an auth.md store, `hobo claim open secret-store` starts a fresh claim
+attempt each time it runs and prints the `verification_uri`, the `user_code`
+and the code's own expiry (`data.action` in `--json`). An expired code is
+never shown: run `hobo claim open` again for a new one, any time before the
+claim token expires (the item's deadline).
+
 `hobo claim finalize secret-store` for a self-hosted store deletes HoBo's
 bootstrap identity and passes only when Infisical refuses its token.
 Agents drive this through the [`hobo-deploy`](../../.claude/skills/hobo-deploy/SKILL.md) skill.
@@ -914,7 +928,7 @@ form's own `submit_secret_value` (listed only to MCP Apps hosts, with
 `visibility: ["app"]`, and sent with the form token the capture result gives
 the view in `_meta`). A writer session revoke that Infisical does not
 confirm fails `end_secret_capture`, the next writer authorization, or a write
-after the session lapses with the revoke's code, instead of being dropped. `HOBO_SECRET_STORE_PROJECT` names the relay project
+after the session lapses with the revoke's code. The session is kept until Infisical confirms the revoke, so each of those calls retries it. `HOBO_SECRET_STORE_PROJECT` names the relay project
 when `hobo-mcp` does not start in the HoBo checkout; `HOBO_MCP_TOOLS` can
 leave the capture tools out of scope. Details:
 [`@hobo/mcp`](../../apps/mcp/README.md#secret-capture-mcp-app).
@@ -957,6 +971,13 @@ type `discard`); without one, up to five times with backoff. If it cannot
 succeed, the command says which entries were stored, discards the rest, and
 tells you to delete the App (`https://github.com/settings/apps/<slug>/advanced`)
 and run it again. The same applies when the converted App fails verification.
+
+Each retry, and the end of the command whatever its outcome, revokes the
+Infisical access token the command logged in for (`hobo ci app deposit` does
+the same at its end). A revoke Infisical does not confirm keeps the token for
+the next attempt; when the last one is not confirmed, the result says so and
+names the error, and the token stays valid until it expires. A token given in
+`INFISICAL_TOKEN` is the owner's and is never revoked.
 
 Owner setup (projects, identities, roles) is in
 [the relay's config service](../../apps/relay/CONFIG-SERVICE.md). Tested with

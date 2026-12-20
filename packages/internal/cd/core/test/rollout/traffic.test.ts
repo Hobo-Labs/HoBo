@@ -10,12 +10,12 @@ import {
 } from "@hobo/core";
 import type { DispatchFact } from "@hobo/economics-dispatcher";
 import { type RoutingTopology, synthesizeRoutingPlan } from "@hobo/stations";
+import { observation } from "@hobo/stations/testing";
 import {
 	runTrafficShifterConformance,
 	type TrafficShifterLike,
 } from "@hobo/testing-conformance";
 import { describe, expect, it } from "vitest";
-import { observation } from "../../../../core/stations/test/fixtures/cutover-health.js";
 import { RolloutStrategy } from "../../src/_generated/cd_pb.js";
 import { createHarnessRolloutEngine } from "../../src/adapters/harness.js";
 import {

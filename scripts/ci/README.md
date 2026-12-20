@@ -33,6 +33,9 @@ HoBo’s self-hosted runner image provides the pinned shell under
 Package tests that load another workspace package through a computed path must
 declare that edge in `scripts/checks/test-deps-runtime-reaches.json` so Fabric's
 `check-test-workspace-deps` gate schedules the right builds.
+A fixture that stops reaching another package must lose its entry: the gate
+fails on a stale one. `tools/rivet-composition/test/rivet-composed-live.mjs`
+has none, because it deploys its own bundle rather than workspace `dist/`.
 `owner-ceremony-smoke`, the bundled agent plugin test and owner-device preflight
 all name `apps/relay` at run time.
 The owner ceremony starts `hobo-mcp` without the runner's
@@ -68,6 +71,13 @@ than passed, and `scripts/test/check-test-workspace-deps.test.ts` holds the
 repository to none.
 The dependent-test planner adds `--passWithNoTests` to subset and shard runs
 only when the package's Vitest script does not already declare it.
+A relative import that leaves its package is a selection edge in both states:
+while the target resolves, the planner walks into it like any other file; once
+the change deletes or moves it, the planner selects every test that still
+imports the old path, even in a package that declares no dependency on the
+target's owner. `scripts/test/dependent-tests.test.ts` replays #5926, which
+deleted `tools/stage-gate/test/helpers/cue-binary.ts` without selecting its
+importers in `apps/cli` and `@hobo/codegen`.
 
 ## Draft pull request CI (Nov 2026)
 

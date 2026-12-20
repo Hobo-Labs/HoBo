@@ -20,6 +20,7 @@ import { compareInstants, instant } from "@hobo/core/order";
 import {
 	APPLICATION_PORT,
 	APPLICATION_PROVIDER,
+	type ApplicationBundle,
 	type ApplicationSpec,
 	validateApplication,
 } from "./cd-application.js";
@@ -31,7 +32,11 @@ import {
 	machineTarget,
 	systemServices,
 } from "./cd-machine.js";
-import { checkMachineCapacity, readState } from "./cd-machine-files.js";
+import {
+	checkMachineCapacity,
+	machineOwner,
+	readState,
+} from "./cd-machine-files.js";
 import type { MachineServices } from "./cd-machine-service.js";
 
 export type MachineAssignment = Readonly<{
@@ -62,9 +67,52 @@ export type MachineAgentHost = Readonly<{
 		freight: string,
 		ctx: CdContext,
 	): Promise<RecoveryCandidate | undefined>;
+	verifyApplication?(
+		app: ApplicationBundle,
+		input: RealizeInput,
+		ctx: CdContext,
+	): Promise<void>;
 	services?: MachineServices;
 	checkpoint?: MachineAuthority["checkpoint"];
 }>;
+
+const GRANT_BATCH_SIZE = 8;
+
+async function fileGrantDeadline(
+	transport: ReleaseContentTransport,
+	selection: ReleaseSelection,
+	ctx: CdContext,
+	signal: AbortSignal,
+) {
+	const { campId, setId, releaseId, files } = selection;
+	let expiresAt = Number.POSITIVE_INFINITY;
+	for (let offset = 0; offset < files.length; offset += GRANT_BATCH_SIZE) {
+		signal.throwIfAborted();
+		const proofs = await Promise.all(
+			files
+				.slice(offset, offset + GRANT_BATCH_SIZE)
+				.map(({ path, size, digest }) =>
+					transport.requestRange({
+						tenant: ctx.tenant,
+						campId,
+						setId,
+						releaseId,
+						path,
+						size,
+						digest,
+						offset: 0,
+						length: Math.min(size, 1),
+					}),
+				),
+		);
+		for (const proof of proofs) {
+			if (!proof.ok || !Number.isSafeInteger(proof.value.expiresAt)) return;
+			expiresAt = Math.min(expiresAt, proof.value.expiresAt);
+		}
+		if (compareInstants(instant(expiresAt), instant(ctx.now())) <= 0) return;
+	}
+	return expiresAt;
+}
 
 export async function reconcileMachine(
 	host: MachineAgentHost,
@@ -82,9 +130,9 @@ export async function reconcileMachine(
 	const target = machineTarget.parse(assignment.target);
 	const spec = validateApplication(assignment.spec);
 	const resource = resolved.plan.resources[0];
-	const first = selection.files[0];
+	const paths = new Set(selection.files.map((file) => file.path));
 	if (
-		!first ||
+		!paths.size ||
 		!resource ||
 		spec.requirement ||
 		spec.migrationId ||
@@ -108,33 +156,28 @@ export async function reconcileMachine(
 		(resource.productId !== undefined &&
 			resource.productId !== APPLICATION_PORT) ||
 		selection.files.length !== spec.files.length ||
-		selection.files.some((f) => !spec.files.includes(f.path))
+		spec.files.some((path) => !paths.has(path))
 	)
 		throw new Error("Unbound machine release.");
+	const permitted = async () =>
+		(await host.holds(assignment, input, ctx)) &&
+		(!target.service || (await host.serviceAllowed(assignment, ctx)));
 	const current = async () => {
 		signal.throwIfAborted();
-		if (
-			!(await host.holds(assignment, input, ctx)) ||
-			(target.service && !(await host.serviceAllowed(assignment, ctx)))
-		)
-			return false;
-		const proof = await transport.requestRange({
-			tenant: ctx.tenant,
-			campId,
-			setId: desired.setId,
-			releaseId: selection.releaseId,
-			...first,
-			offset: 0,
-			length: Math.min(first.size, 1),
-		});
+		if (!(await permitted())) return false;
+		if (!write && host.verifyApplication) return !signal.aborted;
+		const deadline = await fileGrantDeadline(transport, selection, ctx, signal);
 		return (
-			proof.ok &&
-			compareInstants(instant(proof.value.expiresAt), instant(ctx.now())) > 0
+			deadline !== undefined &&
+			(await permitted()) &&
+			!signal.aborted &&
+			(deadline === Number.POSITIVE_INFINITY ||
+				compareInstants(instant(deadline), instant(ctx.now())) > 0)
 		);
 	};
 	if (!(await current()))
 		throw new Error("Machine lease or enrollment expired.");
-	const owner = JSON.stringify([ctx.tenant, campId, spec.bindle]);
+	const owner = machineOwner(ctx.tenant, campId, spec.bindle);
 	const services = host.services ?? systemServices;
 	await checkMachine(
 		target,
@@ -153,6 +196,8 @@ export async function reconcileMachine(
 		else if (bytes.length !== file.size || sha256Digest(bytes) !== file.digest)
 			throw new Error("Invalid cached machine content.");
 	}
+	if (!write && missing.length)
+		return { installed: false, serving: false, freight };
 	const cachedPredecessor =
 		spec.kind === "static" &&
 		previous.predecessor?.freight === freight &&
@@ -188,10 +233,12 @@ export async function reconcileMachine(
 	}
 	const entry = files.get(spec.entry);
 	if (!entry) throw new Error("Missing machine entry.");
+	const app = { spec, files, entry };
+	await host.verifyApplication?.(app, input, ctx);
 	const installed = await installMachine(
 		target,
 		{
-			app: { spec, files, entry },
+			app,
 			owner,
 			freight,
 			fence: input.fence,

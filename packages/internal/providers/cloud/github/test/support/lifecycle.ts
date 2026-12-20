@@ -15,6 +15,8 @@ import {
 	memoryStore,
 	OIDC,
 	options,
+	RELEASE_COMMIT_MESSAGE,
+	RELEASE_SITE,
 	request,
 	SITE_DEPLOY,
 	SITE_V1,
@@ -28,17 +30,20 @@ export interface Exchange {
 
 export async function recordLifecycle(): Promise<Exchange[]> {
 	const seen: Exchange[] = [];
-	const record =
-		(world: ReturnType<typeof githubWorld>): HttpTransport =>
-		async (entry) => {
+	const worlds = new Set<ReturnType<typeof githubWorld>>();
+	const record = (world: ReturnType<typeof githubWorld>): HttpTransport => {
+		worlds.add(world);
+		return async (entry) => {
 			const response = await world.transport(entry);
 			seen.push({ request: entry, response });
 			return response;
 		};
+	};
 	const store = memoryStore(
 		...SITE_V1.blobs,
 		...SITE_V2.blobs,
 		...SITE_DEPLOY.blobs,
+		...RELEASE_SITE.blobs,
 	);
 	const resolver = (overrides: Partial<GithubPagesResolverOptions> = {}) => {
 		const found = githubResolverRegistry(options(store, overrides)).get(
@@ -60,6 +65,23 @@ export async function recordLifecycle(): Promise<Exchange[]> {
 	);
 	await resolver().delete(request(), record(branch));
 
+	const release = githubWorld();
+	await resolver().reconcile(
+		request({
+			artifactDigest: RELEASE_SITE.digest,
+			commitMessage: RELEASE_COMMIT_MESSAGE,
+		}),
+		record(release),
+	);
+	release.finishBuild();
+	await resolver().reconcile(
+		request({
+			artifactDigest: RELEASE_SITE.digest,
+			commitMessage: RELEASE_COMMIT_MESSAGE,
+		}),
+		record(release),
+	);
+
 	const docs = githubWorld({ sourceBranch: "main", sourcePath: "/docs" });
 	await resolver().reconcile(
 		request({ branch: "main", path: "/docs" }),
@@ -71,7 +93,6 @@ export async function recordLifecycle(): Promise<Exchange[]> {
 	);
 
 	const deployment = githubWorld({ buildType: "workflow" });
-	deployment.artifacts.set(42, { digest: ARTIFACT_DIGEST, expired: false });
 	const deploymentRequest = request({
 		publishMode: "pages-deployment",
 		branch: undefined,
@@ -87,6 +108,11 @@ export async function recordLifecycle(): Promise<Exchange[]> {
 	);
 	deployment.setDeploymentStatus(created.outputs.pagesBuildVersion, "succeed");
 	await deployer.reconcile(deploymentRequest, record(deployment));
+	const minted = githubWorld({
+		buildType: "workflow",
+		deploymentIds: "minted",
+	});
+	await deployer.reconcile(deploymentRequest, record(minted));
 
 	const refused = async (run: () => Promise<ResolveOutcome>) => {
 		try {
@@ -113,7 +139,19 @@ export async function recordLifecycle(): Promise<Exchange[]> {
 	await refused(() => resolver().reconcile(request(), record(throttled)));
 	const readOnly = githubWorld({ writable: false });
 	await refused(() => resolver().reconcile(request(), record(readOnly)));
+	const lost = githubWorld();
+	lost.faults.lostBefore = "/git/blobs";
+	await refused(() =>
+		resolver().reconcile(
+			request({
+				artifactDigest: RELEASE_SITE.digest,
+				commitMessage: RELEASE_COMMIT_MESSAGE,
+			}),
+			record(lost),
+		),
+	);
 	const raced = githubWorld();
+	worlds.add(raced);
 	await resolver().reconcile(request(), raced.transport);
 	raced.faults.racingWriter = true;
 	await refused(() =>
@@ -122,5 +160,6 @@ export async function recordLifecycle(): Promise<Exchange[]> {
 			record(raced),
 		),
 	);
+	for (const world of worlds) world.assertPactHonoured();
 	return seen;
 }
