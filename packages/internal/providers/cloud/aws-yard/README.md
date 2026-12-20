@@ -6,7 +6,7 @@ Configure AWS as a HoBo deployment target. Import `Yard`, supply its HTTP entryp
 
 [Configured AWS Yard](../../../../../examples/try-site/checkout/aws-yard.ts)
 
-Its tests import other workspace packages by name, never through `../` into their files.
+Its tests import other workspace packages by name, never through `../` into their files. They read the primitive catalog from the public `CATALOG` export of `@hobo/bindles` and the `BindleEntrypoint` and `BindleFetchHandler` types from its root entry, so turbo and impact selection see that edge.
 
 ## Alchemy AWS mappings and runtime adapters
 
