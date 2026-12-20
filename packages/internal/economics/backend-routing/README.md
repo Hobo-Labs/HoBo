@@ -278,3 +278,9 @@ The backend-routing proofs import the calculator and routing model helpers
 through their `@hobo/economics-calculator/model/<name>` and
 `@hobo/economics-routing/model/<name>` exports, never by relative path, so the
 declared dependencies carry the edge for turbo and impact selection.
+
+## Model entries
+
+The engine proofs reuse the network admission check through the
+`./model/check-admission` export, which resolves to the `.mts` source that Node
+runs with type stripping, so turbo and impact selection see the edge.
