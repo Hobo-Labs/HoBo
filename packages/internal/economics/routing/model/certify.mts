@@ -54,7 +54,7 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 		.filter(
 			(r) =>
 				compareInstants(instant(r.observedAt), instant(n.now)) > 0 ||
-				compareInstants(instant(r.observedAt + n.maxAge), instant(n.now)) < 0,
+				n.now - r.observedAt > n.maxAge,
 		)
 		.map((r) => r.id);
 	deepStrictEqual(model.stale, stale);
@@ -275,7 +275,7 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 	lines.push(`(assert (< ${rank} ${n.limit}))`);
 	if (!report.plan) {
 		const visits = complete ? Number(count) : n.limit;
-		const width = BigInt(model.checks.length);
+		const width = model.checks.length;
 		const rejected = new Tape<Check["rule"]>();
 		const failures = new Tape<{ c: Check; cursor?: bigint }>();
 		for (const c of model.checks) failures.push({ c });

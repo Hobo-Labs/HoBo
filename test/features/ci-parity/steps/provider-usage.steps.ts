@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import type { DataTable } from "@cucumber/cucumber";
 import { Before, Given, Then, When } from "@cucumber/cucumber";
-import type { HostedRunnerProvider } from "../../../../packages/internal/ci/core/src/runner-order/providers.js";
-import { monthStartMs } from "../../../../packages/internal/ci/core/src/runner-order/spend.js";
-import { InMemorySpendReader } from "../../../../packages/internal/ci/core/src/runner-order/testing.js";
+import type { HostedRunnerProvider } from "@hobo/ci-core";
+import { monthStartMs } from "@hobo/ci-core";
+import { InMemorySpendReader } from "@hobo/ci-core/runner-order/testing";
 import {
 	DepotUsageReader,
 	NamespaceUsageReader,
@@ -18,8 +18,8 @@ import {
 	SyncedSpendReader,
 	type UsageSyncProvider,
 	WarpbuildUsageReader,
-} from "../../../../packages/internal/providers/ci/gh-actions/src/provider-usage/index.js";
-import { isHostedRunnerProvider } from "../../../../packages/internal/providers/ci/gh-actions/src/runner-order-catalog.js";
+} from "@hobo/ci-gh-actions/provider-usage";
+import { isHostedRunnerProvider } from "@hobo/ci-gh-actions/runner-order-catalog";
 import {
 	USAGE_PACT_ORIGINS,
 	type UsagePactFake,
