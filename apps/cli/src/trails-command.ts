@@ -50,7 +50,11 @@ export function createTrailsCommand(
 				};
 			}
 
-			const tenant = resolveTenant(hoboHome, flags as JsonObject, env);
+			const tenant = resolveTenant(
+				hoboHome,
+				flags.subcommandOptions ?? {},
+				env,
+			);
 			const target = resolveTarget(flags as JsonObject, env);
 			const fixtures =
 				deps.fixtures ??

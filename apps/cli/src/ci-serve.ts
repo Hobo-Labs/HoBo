@@ -18,7 +18,7 @@ import {
 	workloadOidcOf,
 } from "@hobo/ci";
 import type { AgentEnginePorts } from "@hobo/ci-agent/ai-sdk";
-import { ConfigurationSchema } from "@hobo/ci-core";
+import { ConfigurationSchema, parseConfiguration } from "@hobo/ci-core";
 import {
 	type CiJobAdmission,
 	type CiWorkerStore,
@@ -41,6 +41,7 @@ import {
 	workerSecretsPayload,
 } from "@hobo/ci-gh-actions/cli-serve";
 import { parseCiAgentBlock } from "@hobo/ci-gh-actions/project-config";
+import { githubCiProviders } from "@hobo/ci-gh-actions/provider-contracts";
 import type { CommandResult } from "@hobo/commands";
 import { resolveSettings } from "@hobo/ui-connect";
 import { createTrustedVault, type TrustedVault } from "@hobo-labs/core";
@@ -593,6 +594,71 @@ export function refuseEnvironmentCredentials(env: NodeJS.ProcessEnv): void {
 		);
 }
 
+const BOX_CONFIGURATION_VARIABLES = ["HOBO_CI_CONFIG", "HOBO_CI_CONFIG_JSON"];
+
+function parseBoxConfiguration(variable: string, json: string) {
+	try {
+		return parseConfiguration(json, githubCiProviders);
+	} catch (error) {
+		const unknownKey =
+			error instanceof Error
+				? /key "([A-Za-z0-9_]{1,80})" is unknown/u.exec(error.message)?.[1]
+				: undefined;
+		throw new Error(
+			unknownKey === undefined
+				? `${variable} is not a CI configuration of accounts and connections; hobo ci serve reads every credential from your secret store.`
+				: `${variable} carries "${unknownKey}", which a CI configuration of accounts and connections does not hold; keep credentials in your secret store and remove it.`,
+		);
+	}
+}
+
+export async function ciServeConfiguration(
+	env: NodeJS.ProcessEnv,
+	stateDir: string,
+): Promise<string> {
+	const named = BOX_CONFIGURATION_VARIABLES.filter(
+		(variable) => env[variable] !== undefined,
+	);
+	if (named.length > 1)
+		throw new Error(
+			"Set HOBO_CI_CONFIG or HOBO_CI_CONFIG_JSON for hobo ci serve, not both.",
+		);
+	const seedConfig = join(stateDir, "config.json");
+	if (env.HOBO_CI_CONFIG !== undefined) {
+		parseBoxConfiguration(
+			"HOBO_CI_CONFIG",
+			await readFile(env.HOBO_CI_CONFIG, "utf8"),
+		);
+		return env.HOBO_CI_CONFIG;
+	}
+	if (env.HOBO_CI_CONFIG_JSON !== undefined) {
+		await writeFile(
+			seedConfig,
+			toJsonString(
+				ConfigurationSchema,
+				parseBoxConfiguration("HOBO_CI_CONFIG_JSON", env.HOBO_CI_CONFIG_JSON),
+			),
+			{ mode: 0o600 },
+		);
+		return seedConfig;
+	}
+	if (
+		!(await access(seedConfig, constants.R_OK).then(
+			() => true,
+			() => false,
+		))
+	)
+		await writeFile(
+			seedConfig,
+			toJsonString(
+				ConfigurationSchema,
+				create(ConfigurationSchema, { accounts: [], connections: [] }),
+			),
+			{ mode: 0o600 },
+		);
+	return seedConfig;
+}
+
 function readSecret(vault: TrustedVault, name: string): string {
 	const value = vault.reveal(name);
 	if (!value) throw new Error(`missing ${name} in your secret store`);
@@ -837,23 +903,9 @@ export async function startCiServe(input: {
 			vault,
 		);
 		const dbPath = input.options.db ?? join(stateDir, "relay.sqlite");
-		const seedConfig = join(stateDir, "config.json");
-		if (
-			!(await access(seedConfig, constants.R_OK).then(
-				() => true,
-				() => false,
-			))
-		) {
-			await writeFile(
-				seedConfig,
-				toJsonString(
-					ConfigurationSchema,
-					create(ConfigurationSchema, { accounts: [], connections: [] }),
-				),
-				{ mode: 0o600 },
-			);
-		}
+		const ciConfiguration = await ciServeConfiguration(input.env, stateDir);
 		const relayEnv: NodeJS.ProcessEnv = { ...input.env };
+		delete relayEnv.HOBO_CI_CONFIG_JSON;
 		relayEnv.HOBO_CI_PUBLIC_URL = plan.publicOrigin;
 		relayEnv.HOBO_CI_HOST = plan.host;
 		relayEnv.HOBO_CI_PORT = String(plan.port);
@@ -878,7 +930,7 @@ export async function startCiServe(input: {
 		};
 		if (plan.trustProxy) relayEnv.HOBO_CI_TRUST_PROXY = "1";
 		relayEnv.HOBO_CI_DB = dbPath;
-		relayEnv.HOBO_CI_CONFIG = seedConfig;
+		relayEnv.HOBO_CI_CONFIG = ciConfiguration;
 		const relayJobs = parseRelayJobs(await readFile(plan.configPath, "utf8"));
 		delete relayEnv.HOBO_CI_RELAY_JOBS_ANSWER;
 		delete relayEnv.HOBO_CI_RELAY_JOBS_LABEL;

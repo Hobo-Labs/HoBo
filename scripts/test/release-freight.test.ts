@@ -1401,16 +1401,13 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 			expect(job(name)).toMatch(/needs: \[[^\]]*\broute\b[^\]]*\]/u);
 			expect(relayed(name)).toMatch(/needs: \[[^\]]*\broute\b[^\]]*\]/u);
 		}
-		for (const name of [
-			"release-oci-build-tag",
-			"release-oci-build-cli",
-			"release-qualify",
-			"release-github",
-		] as const) {
+		for (const name of ["release-qualify", "release-github"] as const) {
 			expect(relayed(name)).toMatch(dashboardLinux);
 			expect(job(name)).not.toContain("hobo-trunk");
 		}
 		for (const name of [
+			"release-oci-build-tag",
+			"release-oci-build-cli",
 			"release-publish",
 			"release-publish-cli",
 			"release-service-images",

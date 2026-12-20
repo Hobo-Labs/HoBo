@@ -22,12 +22,19 @@ import {
 	parseRelaySessionKey,
 } from "../src/relay-cache/index.js";
 import { SECRET } from "./fixtures.js";
+import {
+	loadPackagePact,
+	pactScenario,
+	pactWorlds,
+	replayingFetch,
+} from "./support/pact-world.js";
 
 const ORIGIN = "https://relay.example";
 const RESOURCE = `${ORIGIN}/mcp`;
 const USER_TOKEN = "ghu_owner_user_token_never_leaves_the_relay";
 const INSTALLATION_TOKEN = "ghs_installation_token_for_org";
 const GITHUB_CODE = "github-web-flow-code";
+const GITHUB_ACCESS_TOKEN = "https://github.com/login/oauth/access_token";
 const LOOPBACK = "http://127.0.0.1:43117/callback";
 
 const account: RelayOwnerAccount = {
@@ -35,13 +42,6 @@ const account: RelayOwnerAccount = {
 	installationIds: [10],
 	scopes: ["policy:read", "operations:write"],
 	sessionsIssuedBeforeMs: 0,
-};
-
-type Github = {
-	user: { id: number; login: string };
-	orgRole: "admin" | "member";
-	exchanged: URLSearchParams[];
-	revoked: number;
 };
 
 const Registered = z.object({
@@ -77,9 +77,12 @@ function tamper(sealed: string): string {
 	return `${sealed.slice(0, middle)}${swapped}${sealed.slice(middle + 1)}`;
 }
 
+const SIGN_IN = loadPackagePact("github-relay-owner-sign-in.pact.json");
+const worlds = pactWorlds();
 const closers: Array<() => Promise<void>> = [];
 afterEach(async () => {
 	for (const close of closers.splice(0).reverse()) await close();
+	worlds.assertHonoured();
 });
 
 function stand(options: { account?: RelayOwnerAccount | undefined } = {}) {
@@ -93,49 +96,13 @@ function stand(options: { account?: RelayOwnerAccount | undefined } = {}) {
 		sessionKey: parseRelaySessionKey(randomBytes(32)),
 		now: () => now,
 	});
-	const github: Github = {
-		user: { id: 42, login: "owner" },
-		orgRole: "admin",
-		exchanged: [],
-		revoked: 0,
-	};
-	const fetch = async (
-		input: string | URL | Request,
-		init?: RequestInit,
-	): Promise<Response> => {
-		const url = new URL(String(input));
-		const authorization = new Headers(init?.headers).get("authorization");
-		if (url.href === "https://github.com/login/oauth/access_token") {
-			const body = new URLSearchParams(String(init?.body ?? ""));
-			github.exchanged.push(body);
-			return body.get("code") === GITHUB_CODE &&
-				body.get("client_secret") === "client-secret"
-				? Response.json({ access_token: USER_TOKEN, token_type: "bearer" })
-				: Response.json({ error: "bad_verification_code" });
-		}
-		if (url.href === "https://api.github.com/user")
-			return authorization === `Bearer ${USER_TOKEN}`
-				? Response.json(github.user)
-				: new Response(null, { status: 401 });
-		if (url.href === "https://api.github.com/user/memberships/orgs/Org")
-			return Response.json({ role: github.orgRole, state: "active" });
-		if (
-			url.href ===
-			`https://api.github.com/orgs/Org/memberships/${github.user.login}`
-		)
-			return authorization === `Bearer ${INSTALLATION_TOKEN}`
-				? Response.json({
-						role: github.orgRole,
-						state: "active",
-						user: { id: github.user.id },
-					})
-				: new Response(null, { status: 401 });
-		if (url.pathname === "/applications/Iv1.relay/token") {
-			github.revoked++;
-			return new Response(null, { status: 204 });
-		}
-		return new Response(null, { status: 404 });
-	};
+	const open = (role: "admin" | "member") =>
+		worlds.open(
+			pactScenario(SIGN_IN, "web flow", "owner", `org ${role}`, "revocation"),
+		);
+	let world = open("admin");
+	const replayed = replayingFetch(() => world);
+	const fetch = replayed.fetch;
 	const sealingKey = randomBytes(32);
 	const ownerLogin = createRelayOwnerLogin({
 		publicOrigin: ORIGIN,
@@ -316,7 +283,15 @@ function stand(options: { account?: RelayOwnerAccount | undefined } = {}) {
 	}
 
 	return {
-		github,
+		exchanged: () =>
+			replayed.calls
+				.filter((call) => call.url.href === GITHUB_ACCESS_TOKEN)
+				.map((call) => new URLSearchParams(call.body)),
+		revoked: () =>
+			replayed.calls.filter((call) => call.method === "DELETE").length,
+		demote: () => {
+			world = open("member");
+		},
 		ownerLogin,
 		handle,
 		register,
@@ -713,10 +688,10 @@ describe("relay MCP OAuth sign-in", () => {
 		expect(`${redirect.origin}${redirect.pathname}`).toBe(LOOPBACK);
 		expect(redirect.searchParams.get("state")).toBe("client-state");
 		expect(redirect.searchParams.get("iss")).toBe(ORIGIN);
-		expect(relay.github.exchanged[0]?.get("redirect_uri")).toBe(
+		expect(relay.exchanged()[0]?.get("redirect_uri")).toBe(
 			`${ORIGIN}/oauth/callback`,
 		);
-		expect(relay.github.revoked).toBe(1);
+		expect(relay.revoked()).toBe(1);
 		const exchanged = await relay.token({
 			grant_type: "authorization_code",
 			code: redirect.searchParams.get("code") ?? "",
@@ -745,7 +720,7 @@ describe("relay MCP OAuth sign-in", () => {
 
 	it("refuses a GitHub user who does not own the relay's installation", async () => {
 		const relay = stand();
-		relay.github.orgRole = "member";
+		relay.demote();
 		const client = await relay.register();
 		const redirect = await relay.authorize(client.client_id, pkce().challenge);
 		expect(redirect.searchParams.get("error")).toBe("access_denied");
@@ -768,7 +743,7 @@ describe("relay MCP OAuth sign-in", () => {
 			"__Host-hobo-mcp-oauth-AAAAAAAA=someone-else",
 		);
 		expect(redirect.searchParams.get("error")).toBe("access_denied");
-		expect(relay.github.exchanged).toHaveLength(0);
+		expect(relay.exchanged()).toHaveLength(0);
 	});
 
 	it("renders a tampered state as an error page", async () => {
@@ -988,7 +963,7 @@ describe("relay MCP OAuth refresh", () => {
 	it("ends the session when the GitHub user is no longer an owner", async () => {
 		const relay = stand();
 		const { client, tokens } = await signedIn(relay);
-		relay.github.orgRole = "member";
+		relay.demote();
 		const refreshed = await relay.token({
 			grant_type: "refresh_token",
 			refresh_token: tokens.refresh_token,

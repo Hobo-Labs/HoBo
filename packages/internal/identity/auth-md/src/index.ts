@@ -23,6 +23,7 @@ export {
 export {
 	type AgentPrincipalClaimRef,
 	assertBindingMatches,
+	type ClaimableRegistration,
 	type ClaimedAgentPrincipal,
 	type ClaimInitiation,
 	type ClaimPollResult,

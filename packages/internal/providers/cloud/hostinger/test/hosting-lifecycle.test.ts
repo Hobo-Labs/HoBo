@@ -42,6 +42,17 @@ const json = (status: number, value: JsonValue): TransportResponse => ({
 	body: JSON.stringify(value),
 });
 
+function answeringAfterThePact(
+	states: readonly string[],
+	answer: (path: string) => TransportResponse,
+): HttpTransport {
+	const api = hostingerApiWorld(states);
+	return async (call) => {
+		await api.transport(call);
+		return answer(new URL(call.url).pathname);
+	};
+}
+
 describe("purchased hosting identity and readiness", () => {
 	it("does not substitute an incomplete paginated list for authoritative absence", async () => {
 		const unpinned = parseResolveRequest({
@@ -52,13 +63,14 @@ describe("purchased hosting identity and readiness", () => {
 				logicalId: "api-1",
 			},
 		});
-		const transport: HttpTransport = async () =>
+		const transport = answeringAfterThePact(["vps empty"], () =>
 			json(200, {
 				data: [],
 				links: {
 					next: "https://developers.hostinger.com/api/vps/v1/virtual-machines?page=2",
 				},
-			});
+			}),
+		);
 		await expect(resolver.read?.(unpinned, transport)).rejects.toThrow(
 			/partial listing/i,
 		);
@@ -93,23 +105,25 @@ describe("purchased hosting identity and readiness", () => {
 		]);
 	});
 	it("does not adopt a replacement name after a pinned VPS disappears", async () => {
-		const transport: HttpTransport = async (call) =>
-			new URL(call.url).pathname.endsWith("/12345")
+		const transport = answeringAfterThePact(["vps api-1 running"], (path) =>
+			path.endsWith("/12345")
 				? json(404, {})
-				: json(200, [{ id: 18, hostname: "api-1", state: "running" }]);
+				: json(200, [{ id: 18, hostname: "api-1", state: "running" }]),
+		);
 		expect(await resolver.read?.(request, transport)).toBeUndefined();
 		await expect(resolver.reconcile(request, transport)).rejects.toThrow(
 			/physical|pinned/i,
 		);
 	});
 	it("rejects the wrong resource on an exact-ID response", async () => {
-		const transport: HttpTransport = async () =>
+		const transport = answeringAfterThePact(["vps api-1 running"], () =>
 			json(200, {
 				id: 18,
 				hostname: "api-1",
 				state: "running",
 				data: [{ id: 18, hostname: "api-1", state: "running" }],
-			});
+			}),
+		);
 		await expect(resolver.read?.(request, transport)).rejects.toThrow(
 			/identity|physical/i,
 		);
@@ -128,8 +142,9 @@ describe("purchased hosting identity and readiness", () => {
 		},
 	);
 	it("does not confirm a state Hostinger does not document", async () => {
-		const transport: HttpTransport = async () =>
-			json(200, { id: 12345, hostname: "api-1", state: "unknown" });
+		const transport = answeringAfterThePact(["vps api-1 running"], () =>
+			json(200, { id: 12345, hostname: "api-1", state: "unknown" }),
+		);
 		const result = await resolver.read?.(request, transport);
 		expect(result?.outputs.ready).toBe(false);
 		expect(result?.outputs.operationConfirmed).toBe(false);
