@@ -1,3 +1,4 @@
+import { compareCodeUnits, compareSequences, sequence } from "@hobo/core/order";
 import { propertyOverlay } from "@hobo/core/scoped-overlay";
 import { must } from "@hobo/core/total-access";
 import {
@@ -374,8 +375,8 @@ export function testRuntime(
 					replayOrder: [...events]
 						.sort(
 							(left, right) =>
-								left.streamId.localeCompare(right.streamId) ||
-								left.seq - right.seq,
+								compareCodeUnits(left.streamId, right.streamId) ||
+								compareSequences(sequence(left.seq), sequence(right.seq)),
 						)
 						.map((event) => `${event.streamId}:${event.seq}:${event.type}`),
 				});

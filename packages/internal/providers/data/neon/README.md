@@ -324,6 +324,9 @@ request matched no interaction or broke its recorded path, headers or body.
 Hostile answers (a changed quota, a foreign owner, a missing organization
 field, another host or an extra connection parameter in the URI, a dropped
 create response) are edits of the recorded responses made in the test.
+The concurrent-create test holds the second attempt's journal claim until the
+first attempt has claimed, because the pact records only the first attempt's
+project name; the resolver refuses whichever attempt claims second.
 
 ```bash
 pnpm --filter @hobo/data-neon run build

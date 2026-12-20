@@ -150,7 +150,7 @@ describe("createImportCommand", () => {
 
 	it("discovers the shared estate despite an ambient Vercel credential", async () => {
 		vi.stubEnv("HOBO_PULUMI_LIVE", undefined);
-		vi.stubEnv("HOBO_CREDENTIALS", undefined);
+		vi.stubEnv("HOBO_MCP_HANDSHAKE", undefined);
 		vi.stubEnv("HOBO_OPENSESAME_CHILD", undefined);
 		vi.stubEnv("CLOUDFLARE_API_TOKEN", undefined);
 		vi.stubEnv("VERCEL_TOKEN", "ambient-test-token");

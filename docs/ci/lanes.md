@@ -134,7 +134,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   checkout of the tested merge so it can avoid a second repository download.
   The planner still packs lanes into buckets, which the jobs below run in
   order. The reusable `lane-bucket.yml` workflow is no longer called by any
-  workflow; only its tests and `actions:lint` read it.
+  workflow; only its tests and `actions:lint` read it. Its `lane` job's
+  checks now run as lanes or `hobo-ci.yml` steps: the offline sibling-pin
+  check (`bootstrap-siblings.mts --status --offline`) is the `pins-status`
+  lane, selected when `tools/pins/siblings.json`, `.gitmodules`, a gitlink or
+  the pins scripts change. `scripts/test/pins-wiring.test.ts` lists the seven
+  repository programs that job ran and fails when one is no longer run by `hobo-ci.yml`, its
+  composite actions, `ci:verify` or a pull request lane.
   Release integration follows the runner fleet's delivery module and hosts file
   through the two CLI loaders used by the release candidates. Missing fixtures,
   new computed imports and other entry points keep the conservative fallback.
@@ -146,6 +152,23 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     group on a 4-CPU relay. Each worker uploads `validation-part-N`. Its relay
     runs whenever `validate` succeeds with groups, even when another job up
     its `needs` chain was skipped.
+  - `validate-docker` ("Validate Docker lanes") runs the plan's Docker lanes
+    (`needs.docker`). `validate` and `validate-parts` ask the relay for
+    `os: linux`, which the box's Docker-less just-in-time pool can answer, so
+    `distribute` takes the Docker lanes out of the plan before the cost
+    split and writes them to `validate`'s `docker-lanes` output. The split
+    and its rule that a pull request never splits while a merge group is
+    queued see only the other lanes. `relay-validate-docker` runs when
+    `docker-lanes` is not empty and asks for `github: ubuntu-latest` alone,
+    which only GitHub-hosted runners answer. The job reuses the validation
+    steps with `HOBO_CI_DOCKER=only` (`scopeLanes` in
+    `scripts/ci/validation-pool.mts`), refuses to run when its Docker lanes
+    differ from the planner's, and uploads `validation-part-docker`, which
+    the gate checks with the split's receipts. It starts after `validate`
+    finishes, so in a plan that does not split the Docker lanes run after
+    the other lanes rather than beside them.
+    `scripts/test/local-pool-docker-jobs.test.ts` derives each Docker lane's
+    jobs and relay request from `hobo-ci.yml` and the planner.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
   - `required-checks` is `PR impact gate`. When `validate` passed a focused
@@ -166,6 +189,31 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
 
   The four validation jobs share one step list, so a step change reaches all
   of them.
+
+  On a merge group, every validation job except `validate-parts` first runs
+  `scripts/ci/merge-group-head.mts` (step `group-head`), right after checkout
+  and before preflight, the verified-tree lookup and the install. It reads
+  the pull request number from the `gh-readonly-queue/main/pr-<n>-<sha>` ref,
+  reads that pull request's current `head.sha` from REST
+  `repos/{owner}/{repo}/pulls/<n>` with the job's `GITHUB_TOKEN`
+  (`pull-requests: read`, which the validation jobs already hold), and
+  fails unless the group's tree equals
+  `git merge-tree --write-tree <group base> <current head>`. The failure names
+  the current head and the stale PR-side commit: the second parent of a
+  merge-commit group, or, for a squash-style group with only the base as
+  parent, every commit among the last 20 first-parent ancestors of the
+  current head that merges to the group's tree. Merge commits from `main`
+  often merge to the same tree, so a squash-style failure can name several.
+  This catches a group GitHub built from a head older than the pull request's
+  latest push, as merge group `a18022b718` was for #5792 (built from
+  `5740a32158` one second after `f5dd19bfe2` was pushed), on every enqueue
+  path: the UI, auto-merge and `stack:land`. Each queue entry has its own
+  merge group whose base already contains the entries ahead of it, so the
+  ref names one pull request and the check compares that one; the entries
+  ahead are checked by their own groups. It is a workflow step rather than a
+  lane because lanes run inside `ci:verify` after preflight and the install,
+  and a split plan runs them only on a second runner. The check cannot see a
+  pull request record that still lags when the job reads it.
 - **Fabric** routes the `Validate planned checks` job through RelayRunner.
   The job checks out full history, plans lanes from the tested tree, and runs focused plans
   in that checkout. Only the planner looks up queue evidence. When the work left
@@ -197,6 +245,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   split still saves 20 seconds. Across 36 split runs on 2026-12-17 the slowest
   group waited 2–863 seconds, and this forecast missed by a median of 126
   seconds. If the planner cannot read its wait, it keeps the split.
+  Both reads use the step's per-job `GITHUB_TOKEN` and nothing else.
   A pull-request planner first counts queued and running merge-group runs
   (`actions/runs?event=merge_group`). While any exist, or the count cannot be
   read, it runs the plan itself and leaves `validate-parts` empty, so a pull
@@ -313,7 +362,14 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   another provider. Its self-hosted sparse checkout lists every module the
   prewarm entry loads at runtime, including the kernel CUE validators behind
   the workspace build's input schemas; `scripts/test/prewarm-runner-store.test.ts`
-  imports the entry from only those paths. An unmounted worker copies complete packages up to 1 MiB
+  imports the entry from only those paths.
+  Every job that checks out a sparse file list or cone is held to the files its
+  `run:` steps execute: `scripts/checks/sparse-checkout-closure.mts` follows each
+  invoked script's relative imports (dynamic ones too, type-only ones not), the
+  files it reads beside itself and, for an entry script, the files it reads from
+  the working directory, and fails when the checkout leaves one out.
+  `scripts/test/sparse-checkout-closure.test.ts` runs it over every workflow and
+  over a negative-control fixture. An unmounted worker copies complete packages up to 1 MiB
   from an isolated fetch of the lockfile and its local patches. A repeat
   manual dispatch on main exercises the saved store. A miss or restore failure
   leaves the frozen install in place. Prewarm runs on main also request a
@@ -404,7 +460,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   in `.hobo/ci.json` (committed `healthy`, so a quiet, degraded or merely
   ledger-vouched provider is skipped). Pull requests keep every provider. If
   capacity is unknown, no provider qualifies or the direct worker fails to
-  start, GitHub runs the same validation steps on Ubuntu. Full workflow reruns use GitHub directly.
+  start, GitHub runs the same validation steps on Ubuntu. The direct attempt
+  leaves the Docker lanes out, since the provider it picks may be a box
+  without Docker; when they did not pass in `validate-docker`, GitHub runs the
+  whole plan on Ubuntu after the direct attempt. Full workflow reruns use GitHub directly.
   The queue reaper and CI health monitor run independently on GitHub.
   The reporting job also runs on GitHub, uses no repository code, and mirrors
   the gate under `CI runner image (mise oci)`, `CI fabric contract guard`,
@@ -654,7 +713,7 @@ The signed-artifact contract also runs for affected pull requests and merge
 groups; the OCI release workflow creates provenance and SBOM attestations.
 `test/actions-policy.test.ts` checks that pull-request and merge-group validation
 assert the CI fabric contract against the checked-out workflows and lanes.
-The manual suite also runs the guard package tests and jactionlint.
+The manual suite also runs the guard package tests and arbitre.
 Verified evidence can satisfy a repeated check when its inputs still match.
 The cold developer loop, CI and release harness tests, runner-image and
 dependency-image verification, simulations, formal models, and mutation sweeps
@@ -666,7 +725,8 @@ The reporting job posts the five alias contexts with the same conclusion as
 no longer run as their own jobs.
 Use [HoBo manual verification](../../.github/workflows/verification.yml)
 on `main` to dispatch an individual suite. The workflow reads the lane's tool
-and dependency requirements before setup. The CI fabric contract and its private workspace tests run on demand. Site, CLI, and Relay typechecks are
+and dependency requirements before setup. A suite whose lane needs Docker runs
+in `verify-docker` on a GitHub-hosted relay; the others run in `verify`. The CI fabric contract and its private workspace tests run on demand. Site, CLI, and Relay typechecks are
 also available there, or locally as `mise run site:typecheck`,
 `mise run cli:typecheck`, and `mise run relay:typecheck`. The project task
 files under `.mise/tasks/` delegate to Turbo and the package scripts. Mise
@@ -723,7 +783,9 @@ A single main advance confined to an existing AWS, Cloudflare or GitOps
 provider README or Vitest config can preserve the affected-check result for
 the same file types in a different provider. Both diffs must be regular
 file modifications. In a temporary Git index, undoing the advance must
-reconstruct the exact tested tree. The receipt must match the original
+reconstruct the exact tested tree. Its Git commands set
+`GIT_NO_LAZY_FETCH=1` instead of passing `--no-lazy-fetch`, so a Git older
+than 2.44, which rejects the option, still runs them. The receipt must match the original
 base, tested commit, runtime and policy. The queue still validates the
 plugin and reruns every planned workspace and integration lane.
 Content-only edits to the provider setup and cache actions or the provider

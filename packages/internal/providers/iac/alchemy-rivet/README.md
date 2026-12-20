@@ -93,6 +93,8 @@ snapshots and DurableObject mapping. Each adapter keeps its own application
 registry and compiles its own operations. A verified application for one
 storage kind cannot authorize the other kind. The shared SQLite fixture exercises both directions of this rejection alongside each adapter’s operation checks.
 
+Its tests import other workspace packages by name, never through `../` into their files.
+
 ## HTTP application with key-value storage
 
 One application can bind one named asynchronous key-value dependency to a

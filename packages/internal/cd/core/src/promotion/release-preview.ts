@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import { compareInstants, instant } from "@hobo/core/order";
 import { parseOwnerCredentialLocator } from "@hobo/secrets-locators/owner-credentials";
 import { PreviewEnvironmentRecordSchema } from "../_generated/cd_pb.js";
 import { digestHex, parseDigest } from "../artifacts/digest.js";
@@ -258,7 +259,7 @@ export function createReleasePreviews(d: CdBase, host: ReleasePreviewHost) {
 			!step ||
 			!releaseId ||
 			plan.tenant !== tenant ||
-			ctx.now() >= plan.expiresAt ||
+			compareInstants(instant(ctx.now()), instant(plan.expiresAt)) >= 0 ||
 			step.operation !== action ||
 			step.target.campId !== head.sourceCampId ||
 			step.target.environment !== "preview" ||
@@ -319,7 +320,8 @@ export function createReleasePreviews(d: CdBase, host: ReleasePreviewHost) {
 				return (
 					!!current &&
 					(creating
-						? current.state === "opening" && c.now() < current.expiresAt
+						? current.state === "opening" &&
+							compareInstants(instant(c.now()), instant(current.expiresAt)) < 0
 						: current.state === "closing") &&
 					(await host.dispatch({ ...authorization, action: decision }, c))
 				);
@@ -468,7 +470,7 @@ export function createReleasePreviews(d: CdBase, host: ReleasePreviewHost) {
 						prior.targetId === step.targetId &&
 						prior.memberKey === step.memberKey &&
 						prior.releaseId === releaseId &&
-						prior.expiresAt > ctx.now() &&
+						compareInstants(instant(prior.expiresAt), instant(ctx.now())) > 0 &&
 						(prior.state === "opening" || prior.state === "ready")
 						? prior
 						: undefined;
@@ -543,7 +545,7 @@ export function createReleasePreviews(d: CdBase, host: ReleasePreviewHost) {
 				if (!p || p.state === "closed" || p.state === "closing")
 					return undefined;
 				if (
-					p.expiresAt <= ctx.now() ||
+					compareInstants(instant(p.expiresAt), instant(ctx.now())) <= 0 ||
 					all.some(
 						(row) =>
 							row.state === "ready" &&
@@ -577,7 +579,7 @@ export function createReleasePreviews(d: CdBase, host: ReleasePreviewHost) {
 			const latest = await find(id);
 			if (
 				latest?.state !== "ready" ||
-				latest.expiresAt <= ctx.now() ||
+				compareInstants(instant(latest.expiresAt), instant(ctx.now())) <= 0 ||
 				!(await host.dispatch(
 					{ ...approval.authorization, action: "execute" },
 					ctx,
@@ -598,7 +600,7 @@ export function createReleasePreviews(d: CdBase, host: ReleasePreviewHost) {
 			if (lease.state === "closed") continue;
 			const retiring =
 				lease.state === "closing" ||
-				lease.expiresAt <= ctx.now() ||
+				compareInstants(instant(lease.expiresAt), instant(ctx.now())) <= 0 ||
 				all.some(
 					(p) =>
 						p.state === "ready" &&

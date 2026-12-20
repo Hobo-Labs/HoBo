@@ -105,8 +105,7 @@ can supply non-sensitive bootstrap code for a Droplet; it must not contain crede
 Published rates carry `pricingStatus: "estimate"`; a static free-tier declaration is
 not a tenant balance or a verified zero bill. Production admission uses fresh, bounded
 quotes and the shared authority. `test/hosting-lifecycle.test.ts` and the actual
-`#CostFact` CUE corpus exercise identity, asynchronous state, markers and price evidence. `test/hosting-price-schema.test.ts` vets the corpus with the pinned cue v0.18.0
-from `cueBinary()` in `@hobo/repo-root` and fails when it is missing.
+`#CostFact` CUE corpus exercise identity, asynchronous state, markers and price evidence.
 
 DigitalOcean's v2 collections are keyed by a server-assigned id, not by the
 name the caller chose, so "does my resource already exist" is a *listing*
@@ -186,3 +185,42 @@ has been deployed onto these products from this repository. See
 dependency already produced it; a standalone run builds it once through `scripts/dev/ensure-built.mts`.
 The `pretest` hook does not rebuild `dist/` itself, so a CI shard running several workspace tests at
 once never reads half-written declarations.
+
+## Contracts
+
+- `contracts/provider-digitalocean-boundary.pact.json` — the HoBo-internal
+  resolver boundary (manifest publish, realize, resolve).
+- `contracts/provider-digitalocean-api.pact.json` — hand-authored consumer
+  expectations for the DigitalOcean API v2 calls the resolvers make on
+  `/v2/databases`, `/v2/droplets`, `/v2/load_balancers`, `/v2/apps`,
+  `/v2/volumes` and `/v2/kubernetes/clusters`, written from the
+  [DigitalOcean API reference](https://docs.digitalocean.com/reference/api/digitalocean/)
+  and its [OpenAPI specification](https://github.com/digitalocean/openapi).
+- `contracts/provider-digitalocean-functions.pact.json` — hand-authored
+  expectations for the Functions namespace lookup
+  (`GET /v2/functions/namespaces/{id}`) and the namespace host's
+  [OpenWhisk actions API](https://github.com/apache/openwhisk/blob/master/docs/rest_api.md).
+- `contracts/provider-digitalocean-spaces.pact.json` — hand-authored
+  expectations for the Spaces bucket calls (`HEAD`, `PUT`, `DELETE /{bucket}`),
+  written from the [Spaces S3 compatibility reference](https://docs.digitalocean.com/reference/api/spaces/).
+
+No provider has verified these pacts. Each interaction description starts with
+the account state it belongs to (`databases absent: …`), and
+`test/support/pact-world.ts` builds a `pactBackedTransport` world from one
+state's interactions, with a `PactLifecycle` where a read answers differently
+after a write. `hosting-lifecycle.test.ts`, `resolvers.test.ts` and
+`resolvers-volumes-clusters.test.ts` drive the resolvers through those worlds
+and assert after every test that no call went unmatched and none broke the
+recorded headers or bodies. Inline doubles remain only for answers the
+documented API cannot give: a page holding `null`, an exact-ID read naming
+another droplet, a droplet status outside the documented set, and a namespace
+record whose `api_host` is not a Functions host.
+
+`resolvers-edges.test.ts` drives the shared wrapper the same way. The API pact
+records DigitalOcean's documented `401`, `429` and `500` error bodies with
+their rate-limit headers, a second droplet page that holds a duplicate name, and
+a `404` on every product's delete. In that file an inline change rewrites
+only the body or status of a recorded answer after the request has matched,
+for faults DigitalOcean does not document: a page without its list array, a
+record without a usable id, a non-JSON or empty error body from a proxy, and a
+record carrying only an id and a name.

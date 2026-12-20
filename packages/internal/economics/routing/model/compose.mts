@@ -2,7 +2,7 @@ import { ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { verifyCompiler } from "./compiler.mts";
 import { verifyExpansion } from "./expansion.mts";
-import { verifyFrontier } from "./frontier.mts";
+import { staleGate, verifyFrontier } from "./frontier.mts";
 import { read } from "./syntax.mts";
 
 let verified: ((rows?: string) => string) | undefined;
@@ -363,6 +363,25 @@ export function verifyComposition() {
 		strictEqual(run(projection.replace(from, to)).split("\n")[0], "sat", from);
 	console.log(
 		"An arbitrary event can be isolated across every subsequent event without changing feasibility or any objective",
+	);
+	const freshness =
+		declarations +
+		read("StaleResources.smt2")
+			.replace("@stale", term("stale"))
+			.replace("@gate", staleGate());
+	strictEqual(run(freshness), "unsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(distinct emitted 0)", "(> emitted 1)"],
+		["(ite stale (+ count 1) count)", "(+ count 1)"],
+		["(store filtered count processed)", "(store filtered count count)"],
+		["(<= observed now)", "true"],
+		["(<= now (+ observed age))", "(< now (+ observed age))"],
+		["(= allFresh (= count 0))", "true"],
+		["(< (select filtered (- probe 1)) processed)", "true"],
+	] as const)
+		strictEqual(run(freshness.replace(from, to)).split("\n")[0], "sat", from);
+	console.log(
+		"The ordered stale resource receipt blocks search exactly on future or expired observations",
 	);
 	verified = eventRanking;
 	return verified;
