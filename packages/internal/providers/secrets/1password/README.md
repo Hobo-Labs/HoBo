@@ -26,7 +26,11 @@ The official SDK (`@1password/sdk`) is not a dependency. A composition that
 has it passes `await createClient({ auth, integrationName, integrationVersion })`;
 its `items` (`list`, `get`, `create`, `put`, `delete`) satisfies
 `OnePasswordSdkClient` (`src/sdk-port.ts`). A client without `delete` gets a
-port without `createOnly`. Tests pass an in-memory stand-in.
+port without `createOnly`. Tests pass a client whose every call is answered
+by the pact (`test/support/pact-world.ts`): each call is sent to a
+`pactBackedTransport` world as `POST /sdk/items.<call>`, a `PactLifecycle`
+orders the recorded answers for create, update and racing claims, and each
+test checks that every call matched a recorded interaction.
 
 ## Create-only claims
 
@@ -46,6 +50,6 @@ item stays in the vault but is never read.
 - **Parse, don't validate**: `parseOnePasswordBinding` makes the only
   `ParsedOnePasswordBinding`.
 - **PACT**: [`contracts/`](contracts/README.md), the SDK boundary as recorded
-  calls; provider-verified against the stand-in.
+  calls. Consumer-only: no stand-in or SDK verifies it.
 - **Redaction**: `OnePasswordError` names an operation and a code, never the
   SDK's message (which may quote input) or a value.

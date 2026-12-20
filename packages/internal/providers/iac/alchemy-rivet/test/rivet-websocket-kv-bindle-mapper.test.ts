@@ -25,6 +25,13 @@ import {
 } from "@hobo/economics-dispatcher";
 import { createSqliteIacRouteAuthority } from "@hobo/economics-dispatcher/sqlite";
 import {
+	makeScenario,
+	perUnitCharge,
+	rehashScenario,
+	usage,
+	workload,
+} from "@hobo/economics-pricing/testing";
+import {
 	createAlchemyIacProvider,
 	type FinancialPlan,
 	mapBindleToAlchemy,
@@ -37,13 +44,6 @@ import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it, vi } from "vitest";
-import {
-	makeScenario,
-	perUnitCharge,
-	rehashScenario,
-	usage,
-	workload,
-} from "../../../../economics/pricing/test/fixtures.js";
 import {
 	createRivetWebSocketKvDurableObject,
 	type RivetWebSocketKvBinding,

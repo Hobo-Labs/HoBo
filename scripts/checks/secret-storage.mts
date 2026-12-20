@@ -125,7 +125,7 @@ const REGISTRY_AUTH =
 const PRIVATE_KEY_BLOCK = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/u;
 
 const CREDENTIAL_NAME =
-	/(?:^|_)(?:TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|KEY|PAT)$|(?:^|_)CREDENTIALS?(?:_|$)|^(?:INFISICAL|BWS|OP_SERVICE_ACCOUNT|OP_CONNECT)_/u;
+	/(?:^|_)(?:TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|KEY|PAT)(?:_FILE)?$|(?:^|_)CREDENTIALS?(?:_|$)|^(?:INFISICAL|BWS|OP_SERVICE_ACCOUNT|OP_CONNECT)_/u;
 const ENV_MEMBER_READ =
 	/\b(?:process\.env|import\.meta\.env|Bun\.env|env)\s*(?:\?\.)?\s*(?:\.\s*([A-Za-z_][A-Za-z0-9_]*)|\[\s*['"`]([^'"`]+)['"`]\s*\])/gu;
 const ENV_CALL_READ =

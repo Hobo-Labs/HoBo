@@ -1,6 +1,7 @@
-import { deepStrictEqual, ok } from "node:assert/strict";
+import { deepStrictEqual, ok, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import ts from "typescript";
+import { verifyFrontier } from "./frontier.mts";
 import { verifyPromotion } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
 
@@ -51,13 +52,36 @@ const atoms = new Map(
 const ops = new Map([
 	["&&", "and"],
 	["||", "or"],
-	["||", "or"],
 	[">=", ">="],
 	["*", "*"],
 	["<=", "<="],
 	["!==", "distinct"],
 	[">", ">"],
 ]);
+const integerArguments = [
+	"votes",
+	"voters.length",
+	"path.epoch??0",
+	"d.epoch??0",
+	"path.lagMs??-1",
+	"n.rpoMs",
+	"n.now",
+	"path.id===d.incumbent?0:(d.lockedUntil??0)",
+];
+function promotionInput(arg: ts.Expression, position: number) {
+	const source = integerArguments[position];
+	if (!source) return emit(arg);
+	ok(
+		ts.isCallExpression(arg) &&
+			!arg.questionDotToken &&
+			arg.expression.getText() === "BigInt",
+		arg.getText(),
+	);
+	const [value] = arg.arguments;
+	ok(value && arg.arguments.length === 1);
+	deepStrictEqual(value.getText().replaceAll(/\s+/g, ""), source);
+	return emit(value);
+}
 function emit(n: ts.Node): string {
 	const atom = atoms.get(n.getText().replaceAll(/\s+/g, ""));
 	if (atom) return atom;
@@ -75,17 +99,11 @@ function emit(n: ts.Node): string {
 	if (ts.isConditionalExpression(n))
 		return `(ite ${[n.condition, n.whenTrue, n.whenFalse].map(emit).join(" ")})`;
 	ok(ts.isCallExpression(n) && !n.questionDotToken, n.getText());
-	if (
-		n.expression.getText() === "BigInt" &&
-		n.arguments.length === 1 &&
-		n.arguments[0]
-	)
-		return emit(n.arguments[0]);
 	deepStrictEqual(n.expression.getText(), "mayPromote");
 	const promotion = verifyPromotion();
 	deepStrictEqual(n.arguments.length, promotion.parameters.length);
 	const bindings = n.arguments.map(
-		(arg, i) => `(${promotion.parameters[i]} ${emit(arg)})`,
+		(arg, i) => `(${promotion.parameters[i]} ${promotionInput(arg, i)})`,
 	);
 	return `(let (${bindings.join(" ")}) ${promotion.definition})`;
 }
@@ -94,6 +112,33 @@ export function admissionProof(
 	admission: string | undefined,
 ) {
 	ok(admission);
+	const actual = holes.get("$eligible");
+	ok(actual);
+	const source = actual.getText().replaceAll(/\s+/g, "");
+	function translateGuard(text: string) {
+		const statement = parse(text).statements[0];
+		ok(statement && ts.isExpressionStatement(statement));
+		return emit(statement.expression);
+	}
+	deepStrictEqual(translateGuard(source), emit(actual));
+	for (const argument of integerArguments) {
+		const call = "BigInt(" + argument + ")";
+		ok(source.includes(call), call);
+		throws(
+			() => translateGuard(source.replace(call, argument)),
+			{ name: "AssertionError" },
+			call,
+		);
+	}
+	for (const value of ["d.writer", "path.fenced===true", "old", "votes"]) {
+		ok(source.includes(value), value);
+		throws(
+			() => translateGuard(source.replace(value, "BigInt(" + value + ")")),
+			{ name: "AssertionError" },
+			value,
+		);
+	}
+
 	let script = read("Eligibility.smt2").replace("@admit", admission);
 	for (const name of ["live", "locked", "eligible"]) {
 		const node = holes.get(`$${name}`);
@@ -323,6 +368,112 @@ return expected;
 	console.log(
 		"Compiled path eligibility, incumbent locks and writer promotion compose with admission",
 	);
+	for (const tag of ["#Path", "#Demand"]) {
+		const fields = schema.split(tag + ": {")[1]?.split("}")[0];
+		ok(fields && /^\s*epoch\?:\s+uint32$/m.test(fields));
+	}
+	const epochProof =
+		script.slice(0, script.indexOf("(push)")) + read("WriterEpoch.smt2");
+	deepStrictEqual(run(epochProof), "unsat\nsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(> epoch oldEpoch)", "(>= epoch oldEpoch)"],
+		["(fenced fenced)", "(fenced true)"],
+		["(lag lag)", "(lag 0)"],
+		["(and proposed applied)", "applied"],
+		["(ite advance epoch oldEpoch)", "epoch"],
+		["(+ commits 1)", "(+ commits 2)"],
+		["(<= epoch limit)", "true"],
+		["(<= initial historical oldEpoch)", "true"],
+	] as const) {
+		ok(epochProof.includes(from), from);
+		deepStrictEqual(
+			run(epochProof.replace(from, to)).split("\n")[0],
+			"sat",
+			from,
+		);
+	}
+	console.log(
+		"Applied writer epochs exclude earlier promotions and exhaust the finite epoch domain without wraparound",
+	);
+	const before = script.slice(0, script.indexOf("(push)"));
+	const failover =
+		before +
+		read("Failover.smt2").replace(/@(\w+)/g, (_, key: string) => {
+			const line = before
+				.split("\n")
+				.find((x) => x.startsWith("(define-fun " + key + " () Bool "));
+			ok(line, key);
+			return line.slice(("(define-fun " + key + " () Bool ").length, -1);
+		});
+	deepStrictEqual(run(failover), "unsat" + "\nsat".repeat(5));
+	for (const [from, to] of [
+		["(=> intersects moreFailures)", "true"],
+		["(or moreFailures failed alsoFailed)", "(or moreFailures alsoFailed)"],
+		["(=> incumbentSurvives incumbentAlive)", "true"],
+		["(=> survives operational)", "true"],
+		["(<= 0 remaining votes)", "(>= remaining 0)"],
+		[
+			"(after survives incumbentSurvives remaining)",
+			"(after survives incumbentSurvives votes)",
+		],
+		["(not incumbentSurvives)", "true"],
+		["(or writer (not secondary))", "true"],
+		["(and fenced (> epoch oldEpoch)", "(and true (> epoch oldEpoch)"],
+		["(and fenced (> epoch oldEpoch)", "(and fenced (>= epoch oldEpoch)"],
+		["(<= 0 lag rpo)", "true"],
+	] as const) {
+		const index = failover.lastIndexOf(from);
+		ok(index >= 0, from);
+		deepStrictEqual(
+			run(
+				failover.slice(0, index) + to + failover.slice(index + from.length),
+			).split("\n")[0],
+			"sat",
+			from,
+		);
+	}
+	console.log(
+		"Additional failures admit a new path exactly when a lock is released and the surviving path remains safe",
+	);
+	const outageContext = failover
+		.slice(0, failover.indexOf("(push)"))
+		.replace("(set-logic QF_LIA)", "")
+		.replaceAll(/\bchosen\b/g, "selectedBit")
+		.replaceAll(/\bnext\b/g, "newAllowed");
+	const afterAdmission = admission
+		.replaceAll("chosen", "selectedBit")
+		.replaceAll("eligible", "(ite newAllowed 1 0)");
+	const loss =
+		verifyFrontier() +
+		"\n" +
+		outageContext +
+		read("FailureOptimum.smt2").replace(
+			"@afterAdmission",
+			"(= " + afterAdmission + " 1)",
+		);
+	deepStrictEqual(run(loss), "unsat\nunsat" + "\nsat".repeat(5));
+	for (const [from, to, query] of [
+		["(=> afterPrefix beforePrefix)", "true", 0],
+		["(not released)", "true", 0],
+		[
+			"afterPrefix afterAdmission otherRules",
+			"afterPrefix afterAdmission true",
+			0,
+		],
+		["(= selectedBit 0) newAllowed", "false newAllowed", 0],
+		["(select valid rank) beforePlan", "(select valid rank) false", 1],
+		["(< rank exact)", "(<= rank exact)", 1],
+		["(< rank visits) (and found", "(<= rank visits) (and found", 1],
+		["(value chosen) (value rival)", "(value rival) (value chosen)", 1],
+	] as const) {
+		const mutated = loss.replace(from, to);
+		ok(mutated !== loss, from);
+		deepStrictEqual(run(mutated).split("\n")[query], "sat", from);
+	}
+	console.log(
+		"Surviving configurations cannot improve a complete optimum without lock release",
+	);
+
 	const baseline = guards[cases.findIndex(([name]) => name === "baseline")];
 	ok(baseline);
 	return baseline;

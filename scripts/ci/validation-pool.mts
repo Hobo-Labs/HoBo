@@ -1,7 +1,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { uniqueEntries } from "../lib/input-schemas.mts";
+import {
+	checkInputText,
+	inputOrDefault,
+	readEnvironment,
+	uniqueEntries,
+} from "../lib/input-schemas.mts";
 
 import { isArray, isString, type Json } from "../lib/pins-json.ts";
 import {
@@ -239,7 +244,7 @@ export function scopeLanes(
 	switch (env.HOBO_CI_DOCKER) {
 		case "only": {
 			const docker = dockerRuns(planned);
-			const expected: unknown = JSON.parse(env.HOBO_CI_DOCKER_LANES || "[]");
+			const expected: unknown = JSON.parse(plannedDockerLanes(env));
 			if (
 				!docker.length ||
 				!Array.isArray(expected) ||
@@ -385,12 +390,20 @@ export function receiptBinding() {
 	);
 }
 
+function plannedDockerLanes(env: NodeJS.ProcessEnv): string {
+	return inputOrDefault(
+		"HOBO_CI_DOCKER_LANES",
+		readEnvironment(env, "HOBO_CI_DOCKER_LANES", checkInputText),
+		"[]",
+	);
+}
+
 if (
 	process.argv[1] &&
 	import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
 	const groups: string[][] = JSON.parse(process.env.HOBO_CI_GROUPS ?? "[]");
-	const docker: string[] = JSON.parse(process.env.HOBO_CI_DOCKER_LANES || "[]");
+	const docker: string[] = JSON.parse(plannedDockerLanes(process.env));
 	const dir = process.argv[2];
 	if (!dir || !groups.length) throw new Error("Missing validation groups");
 	const parts: [string, readonly string[]][] = [

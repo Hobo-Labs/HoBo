@@ -392,3 +392,8 @@ The client uses the runtime topic codec for bounded fields and deliveries. Rivet
 ## Durable topic actor HTTP contract
 
 `contracts/durable-topic-actor-http.pact.json` is a hand-authored pact between `HoboRivetDurableTopicClient` and the HoBo-authored durable topic actor. The client reaches the actor through RivetKit's low-level `handle.fetch`, which the actor serves from `onRequest` ([request handler](https://www.rivet.dev/docs/actors/request-handler)), so the routes and bodies come from the actor's own handlers in this package. No provider has verified this pact. `test/durable-topic-actor-http.provider.test.ts` replays each interaction against the in-repo actor over in-memory SQLite, and `test/durable-topic-client.test.ts` drives the client through `pactBackedTransport`, asserting no unmatched requests and no fidelity violations, with a negative control for an unrecorded proof header.
+
+Its tests import other packages through their exports
+(`@hobo/runtime-core/durable-messaging-host`), never through `../` paths.
+Its Vitest configs import the shared settings from the root `vitest.config.ts`
+or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

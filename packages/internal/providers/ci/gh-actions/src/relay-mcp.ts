@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { JsonValue } from "@bufbuild/protobuf";
+import { stripReservedHeaders } from "@hobo/core/reserved-headers";
 import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -809,7 +810,7 @@ export function createRelayMcp(options: RelayMcpOptions): RelayMcp {
 			}
 			// The credential has done its work; no tool or resource is handed it.
 			// The body has been read: the transport is given what it parsed to.
-			const headers = new Headers(request.headers);
+			const headers = stripReservedHeaders(request.headers);
 			headers.delete("authorization");
 			const framed = new Request(request.url, {
 				method: request.method,

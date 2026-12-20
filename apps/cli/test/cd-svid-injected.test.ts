@@ -14,17 +14,24 @@ import {
 	prepareCdIssuer,
 } from "@hobo/cd";
 import {
+	ArtifactKind,
 	CampManagement,
 	CampSetRecordSchema,
 	type CdContext,
+	DeltaRecordSchema,
 	ReconcilerMode,
+	SetOrigin,
 } from "@hobo/cd-core";
 import {
 	agentKeyFromJwk,
 	generateReconcilerKeys,
 	inProcessDeliveryFleet,
 	reconcilerEnrollment,
+	releaseContentTransport,
 } from "@hobo/cd-core/agent";
+import { sha256Digest } from "@hobo/cd-core/artifacts";
+import { parseEnvelope } from "@hobo/cd-core/feed";
+import { diffResolvedSets } from "@hobo/cd-core/sets";
 import { parseTenantId } from "@hobo/core";
 import {
 	ApprovalMode,
@@ -43,6 +50,7 @@ import { startCdServer } from "../src/cd-serve.js";
 import { openCdStore } from "../src/cd-store.js";
 import { injectedCdSvidIssuer } from "../src/cd-svid-issuer.js";
 import { campIdOf, staticTopologyReader } from "../src/cd-topology.js";
+import { runnerHostResolvedSet } from "./fixtures/runner-host-fake.js";
 
 const origin = "https://cd.fixture.invalid";
 const fixtureFleetOrigin = "https://authority.fleet.test";
@@ -138,6 +146,7 @@ async function response(
 	cert: string,
 	path: string,
 	authorized = false,
+	post?: { headers: Record<string, string>; body: string },
 ) {
 	return await new Promise<{ status: number; body: string }>(
 		(resolve, reject) => {
@@ -147,7 +156,10 @@ async function response(
 					port,
 					path,
 					ca: cert,
-					headers: authorized ? { "x-fixture-operator": "allow" } : {},
+					method: post ? "POST" : "GET",
+					headers:
+						post?.headers ??
+						(authorized ? { "x-fixture-operator": "allow" } : {}),
 				},
 				(res) => {
 					const chunks: Buffer[] = [];
@@ -162,7 +174,7 @@ async function response(
 				},
 			);
 			req.on("error", reject);
-			req.end();
+			req.end(post?.body);
 		},
 	);
 }
@@ -573,6 +585,15 @@ describe("injected CD SVID issuer", () => {
 		const readSecret = vi.fn(async () => undefined);
 		const fleet = await fixtureDeliveryFleet();
 		const campId = campIdOf("fixture", "prod");
+		const payload = Uint8Array.of(0, 255, 128);
+		const file = {
+			path: "pack.wasm",
+			size: payload.length,
+			digest: sha256Digest(payload),
+		};
+		const releaseId = sha256Digest(Buffer.from("fixture-release"));
+		const freightId = sha256Digest(Buffer.from("fixture-freight"));
+		const consume = vi.fn(async () => true);
 		const topology = staticTopologyReader([
 			{
 				campId,
@@ -596,6 +617,29 @@ describe("injected CD SVID issuer", () => {
 				readSecret,
 				topology: [topology],
 				fleet,
+				releaseContent: {
+					async authorize(scope, ctx) {
+						if (
+							scope.reconcilerId !== ctx.principal.id ||
+							scope.campId !== campId ||
+							scope.releaseId !== releaseId ||
+							scope.freightId !== freightId
+						)
+							return;
+						return {
+							decision: {
+								allowed: true,
+								reason: "AUTHORIZED",
+								decisionId: sha256Digest(Buffer.from("fixture-decision")),
+							},
+							retention: { digests: [file.digest] },
+							planDigest: sha256Digest(Buffer.from("fixture-plan")),
+							expiresAt: ctx.now() + 60_000,
+							files: [file],
+						};
+					},
+					consume,
+				},
 			});
 		const access = {
 			kind: "authenticated" as const,
@@ -721,6 +765,85 @@ describe("injected CD SVID issuer", () => {
 						Buffer.from(svid.split(".")[0] ?? "", "base64url").toString(),
 					),
 				).toMatchObject({ alg: "RS256", kid: expectedKey });
+				const { cd, config } = first.value;
+				const tenant = config.tenant;
+				const ops = operator("fixture-a");
+				await cd.artifacts.put(
+					payload,
+					{
+						name: file.path,
+						kind: ArtifactKind.PACKAGE,
+						mediaType: "application/wasm",
+					},
+					ops,
+				);
+				const resolved = runnerHostResolvedSet({ campId, tenant });
+				const deltaId = "fixture-content";
+				const delta = await cd.desired.open(
+					create(DeltaRecordSchema, {
+						deltaId,
+						campId,
+						freightId,
+						intent: "promote",
+						changes: diffResolvedSets(undefined, resolved),
+					}),
+					ops,
+				);
+				if (!delta.ok) throw new Error(delta.reasons[0]?.message);
+				const applied = await cd.desired.apply(
+					{
+						deltaId,
+						gateDecisionId: "fixture-gate",
+						resolved,
+						origin: SetOrigin.PROMOTION,
+					},
+					ops,
+				);
+				if (!applied.ok) throw new Error(applied.reasons[0]?.message);
+				const transport = releaseContentTransport(
+					async (method, path, body) => {
+						const dpop = await mintDpopProof(
+							agentSign.signer,
+							agentSign.publicJwk,
+							{
+								htm: method,
+								htu: origin + path,
+								nowMs: Date.now(),
+								accessToken: svid,
+							},
+						);
+						const reply = await response(server.port, tls.cert, path, false, {
+							headers: {
+								authorization: `DPoP ${svid}`,
+								dpop,
+								"content-type": "application/json",
+							},
+							body: JSON.stringify(body),
+						});
+						if (reply.status !== 200)
+							expect(reply).toEqual({ status: 404, body: "" });
+						return parseEnvelope(reply.body);
+					},
+				);
+				const range = {
+					tenant,
+					campId,
+					setId: applied.value.setId,
+					releaseId,
+					...file,
+					offset: 0,
+					length: payload.length,
+				};
+				const proof = await transport.requestRange(range);
+				if (!proof.ok) throw new Error(proof.reasons[0]?.message);
+				expect(await transport.readRange(range, proof.value)).toEqual({
+					ok: true,
+					value: payload,
+				});
+				expect(
+					(await transport.readRange({ ...range, length: 1 }, proof.value)).ok,
+				).toBe(false);
+				expect(consume).toHaveBeenCalledOnce();
 			} finally {
 				await server.close();
 			}
