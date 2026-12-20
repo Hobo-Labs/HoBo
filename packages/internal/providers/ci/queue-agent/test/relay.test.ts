@@ -8,13 +8,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { testConfig } from "../../../../ci/agent/test/fixtures/config.js";
-import { takeBoth } from "../../../../ci/agent/test/fixtures/engine.js";
 import {
 	createRepositories,
 	type Repositories,
-} from "../../../../ci/agent/test/fixtures/repository.js";
+	takeBoth,
+	testConfig,
+} from "@hobo/ci-agent-core/testing";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	COMMENT_MUTATION,
 	createGithubGraphql,

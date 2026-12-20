@@ -115,6 +115,7 @@
 		"@hobo/economics-broker": "workspace:*",
 		"@hobo/economics-dispatcher": "workspace:*",
 		"@hobo/economics-pricing": "workspace:*",
+		"@hobo/model-check": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@hobo/testing-conformance": "workspace:*",
 		"@types/node": "^24.13.2",

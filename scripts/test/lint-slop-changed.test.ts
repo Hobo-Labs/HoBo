@@ -181,3 +181,34 @@ describe("lint:slop:changed with moved files", () => {
 		assert.match(result.stdout, /no changed lintable files/u);
 	});
 });
+
+it("rechecks a cached provider suite when its helper changes or its pact disappears", () => {
+	const dir = stagedRepo('#!/bin/sh\necho "$*" >> calls.log\n');
+	chmodSync(join(dir, "node_modules", ".bin", "oxlint"), 0o755);
+	const provider = "packages/internal/providers/example/widgets";
+	const suite = `${provider}/test/suite.test.ts`;
+	const helper = `${provider}/test/helper.ts`;
+	const pact = `${provider}/widgets.pact.json`;
+	mkdirSync(join(dir, provider, "test"), { recursive: true });
+	writeFileSync(join(dir, suite), 'import "./helper.js";\n');
+	writeFileSync(
+		join(dir, helper),
+		'export const helper = "pactBackedTransport";\n',
+	);
+	writeFileSync(join(dir, pact), "{}\n");
+	git(dir, ["add", provider]);
+	const calls = () => {
+		const result = runLane(dir, "--staged");
+		assert.equal(result.status, 0, result.stderr);
+		return readFileSync(join(dir, "calls.log"), "utf8").split(suite).length - 1;
+	};
+	assert.equal(calls(), 1);
+	assert.equal(calls(), 1);
+	git(dir, ["commit", "--quiet", "-m", "base"]);
+	writeFileSync(join(dir, helper), 'export const helper = "fake";\n');
+	git(dir, ["add", helper]);
+	assert.equal(calls(), 2);
+	git(dir, ["commit", "--quiet", "-m", "changed helper"]);
+	git(dir, ["rm", pact]);
+	assert.equal(calls(), 3);
+});

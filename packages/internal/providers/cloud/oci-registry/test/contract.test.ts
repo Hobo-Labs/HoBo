@@ -10,8 +10,8 @@ import {
 	parseTrafficRoutingProviderProfile,
 	type ResolveRequest,
 } from "@hobo/core";
+import { describeResolverConformance } from "@hobo/testing-conformance/cloud";
 import { describe, expect, it } from "vitest";
-import { describeResolverConformance } from "../../../../testing/conformance/test/resolver-conformance.js";
 import {
 	OCI_REGISTRY_HOSTING_COVERAGE,
 	OCI_REGISTRY_IMAGE_PRODUCT_ID,

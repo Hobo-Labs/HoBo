@@ -4,19 +4,19 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { repoPath } from "@hobo/repo-root";
 import { expect } from "vitest";
 
 export const sourceLoader = createRequire(import.meta.url).resolve(
 	"@hobo/testing-contract-harness/ts-source-loader",
 );
-export const scriptLoader = fileURLToPath(
-	new URL("../../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+export const scriptLoader = repoPath(
+	import.meta.url,
+	"scripts/lib/ts-loader.mts",
 );
-export const sqliteSetup = fileURLToPath(
-	new URL(
-		"../../../../../../test/setup/install-sqlite-provider.ts",
-		import.meta.url,
-	),
+export const sqliteSetup = repoPath(
+	import.meta.url,
+	"test/setup/install-sqlite-provider.ts",
 );
 export const limitedThreads = {
 	TOKIO_WORKER_THREADS: "2",

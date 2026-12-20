@@ -320,3 +320,6 @@ returns control to the event loop.
 Use `withSqliteLease(path, run)` for exclusive recovery work on one host. Configure a filesystem SQLite provider and a dedicated absolute path ending in `.lease.sqlite` below an existing private canonical directory. All participants must use the same file on a local filesystem with working SQLite locks. Never replace the file, remove it while in use, share it with an application database, or use network storage.
 
 The adapter obtains an immediate transaction without waiting and holds the connection until the asynchronous operation settles. Competing calls fail before their callbacks run. A process exit releases the OS lock. The transaction rolls back only on the dedicated lease database. It never rolls back external effects. Finish all writes before returning and use durable operation IDs and receipts to recover interrupted work. The package typecheck and `test/lease.test.ts` exercise contention, unrelated keys, refusal of aliases and exception handling.
+
+The model checks under `model/` import their runner from `@hobo/model-check`
+by package name, not from the repository's `scripts/` through `../`.

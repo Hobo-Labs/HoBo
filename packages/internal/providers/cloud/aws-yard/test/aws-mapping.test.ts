@@ -6,7 +6,7 @@ import { Bucket } from "@alchemy.run/aws/S3";
 import { Secret } from "@alchemy.run/aws/SecretsManager";
 import { Topic } from "@alchemy.run/aws/SNS";
 import { Queue } from "@alchemy.run/aws/SQS";
-import { bindle, sessionReplay } from "@hobo/bindles";
+import { bindle, CATALOG, sessionReplay } from "@hobo/bindles";
 import {
 	describeAlchemyPrimitiveSupport,
 	mapBindleToAlchemy,
@@ -15,7 +15,6 @@ import { testStack } from "@hobo/testing-conformance/cloud";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
-import { CATALOG_ROWS } from "../../../../core/bindles/src/types.js";
 import {
 	ATOMIC_QUEUE_MAX_BYTES,
 	ATOMIC_QUEUE_MAX_EVENTS,
@@ -71,7 +70,7 @@ describe("AWS Alchemy infrastructure mappings", () => {
 			billingMode: "PAY_PER_REQUEST",
 		});
 		expect(
-			describeAwsPrimitiveSupport(CATALOG_ROWS, mappers).find(
+			describeAwsPrimitiveSupport(CATALOG, mappers).find(
 				(row) => row.kind === "data",
 			),
 		).toMatchObject({
@@ -156,7 +155,7 @@ describe("AWS Alchemy infrastructure mappings", () => {
 			keyUsage: "ENCRYPT_DECRYPT",
 			keySpec: "SYMMETRIC_DEFAULT",
 		});
-		const support = describeAlchemyPrimitiveSupport(CATALOG_ROWS, mappers).find(
+		const support = describeAlchemyPrimitiveSupport(CATALOG, mappers).find(
 			(entry) => entry.kind === "crypto",
 		);
 		expect(support).toMatchObject({
@@ -204,7 +203,7 @@ describe("AWS Alchemy infrastructure mappings", () => {
 		);
 		expect(mapped.primary.alerts?.Type).toBe(Topic.Type);
 		expect(mapped.primary.alerts?.FQN).toBe("alerts");
-		const report = describeAlchemyPrimitiveSupport(CATALOG_ROWS, mappers);
+		const report = describeAlchemyPrimitiveSupport(CATALOG, mappers);
 		expect(report.find((entry) => entry.kind === "notify")).toMatchObject({
 			supportedOperations: ["send"],
 			status: "partial",
@@ -269,7 +268,7 @@ describe("AWS Alchemy infrastructure mappings", () => {
 		]);
 	});
 	it("reports infrastructure-only support and rejects runtime claims", () => {
-		const report = describeAwsPrimitiveSupport(CATALOG_ROWS);
+		const report = describeAwsPrimitiveSupport(CATALOG);
 		for (const kind of [
 			"kv",
 			"bucket",
@@ -352,7 +351,7 @@ describe("AWS Alchemy infrastructure mappings", () => {
 			["notify", "notification-mapper"],
 			["crypto", "cryptography-mapper"],
 		] as const;
-		const report = describeAwsPrimitiveSupport(CATALOG_ROWS);
+		const report = describeAwsPrimitiveSupport(CATALOG);
 		for (const [kind, path] of cases) {
 			const row = report.find((item) => item.kind === kind);
 			expect(row?.status).toBe("partial");
@@ -365,7 +364,7 @@ describe("AWS Alchemy infrastructure mappings", () => {
 	});
 	it("reports the operations of the selected composed AWS mappers", () => {
 		const selected = awsS3BindleMappers(awsDynamoKvBindleMappers());
-		const report = describeAwsPrimitiveSupport(CATALOG_ROWS, selected);
+		const report = describeAwsPrimitiveSupport(CATALOG, selected);
 		expect(report.find((entry) => entry.kind === "kv")).toMatchObject({
 			status: "partial",
 			resourceTypes: ["AWS.DynamoDB.Table"],
@@ -490,7 +489,7 @@ describe("explicit versioned AWS secret choice", () => {
 		const mappers = awsVersionedSecretBindleMappers(
 			awsS3BindleMappers(awsDynamoKvBindleMappers()),
 		);
-		const report = describeAlchemyPrimitiveSupport(CATALOG_ROWS, mappers).find(
+		const report = describeAlchemyPrimitiveSupport(CATALOG, mappers).find(
 			(row) => row.kind === "secret",
 		);
 		expect(report).toMatchObject({

@@ -171,9 +171,10 @@ When `.hobo/ci.json` has an `agent` block, `hobo ci serve` also starts the
 [CI agent](../../packages/internal/providers/ci/queue-agent/README.md) beside the relay: it plans the merge queue
 and resolves merge conflicts with the configured model, in the mode the block
 sets (`observe` writes nothing to GitHub). The agent keeps its journal and
-clones under `<HOBO_HOME>/ci/serve/agent`, and reads each model credential
-from this process's environment by the name the block references; a name that
-is not set stops the serve. **`--no-agent`** serves without it. The agent is a
+clones under `<HOBO_HOME>/ci/serve/agent`, and reads each credential the
+block references (`owner://NAME`) from the owner's secret store, the same
+store the relay's App credentials come from; an entry the store does not hold
+stops the serve. **`--no-agent`** serves without it. The agent is a
 separate package, `@hobo/ci-agent`, loaded only when a block is present; a
 `hobo` install without it refuses to serve such a project unless `--no-agent`
 is passed.

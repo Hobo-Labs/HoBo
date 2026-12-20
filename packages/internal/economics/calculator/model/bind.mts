@@ -1,13 +1,19 @@
 import { ok, strictEqual } from "node:assert/strict";
 import ts from "typescript";
-export const parse = (body: string) =>
-	ts.createSourceFile(
-		"program.js",
+export const parse = (body: string) => {
+	const file = ts.createSourceFile(
+		"program.mts",
 		body,
 		ts.ScriptTarget.ES2022,
 		true,
-		ts.ScriptKind.JS,
+		ts.ScriptKind.TS,
 	);
+	ok("parseDiagnostics" in file);
+	const diagnostics = file.parseDiagnostics;
+	ok(Array.isArray(diagnostics));
+	strictEqual(diagnostics.length, 0, "invalid proof source syntax");
+	return file;
+};
 export function bind(
 	grammar: ts.Node,
 	implementation: ts.Node,

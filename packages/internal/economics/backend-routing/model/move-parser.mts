@@ -1,9 +1,9 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { bind, parse } from "@hobo/economics-calculator/model/bind";
+import { verifyParser } from "@hobo/economics-calculator/model/parser";
+import { verifySchemas } from "@hobo/economics-calculator/model/schema";
 import ts from "typescript";
-import { bind, parse } from "../../calculator/model/bind.mts";
-import { verifyParser } from "../../calculator/model/parser.mts";
-import { verifySchemas } from "../../calculator/model/schema.mts";
 
 const file = (path: string) => new URL(path, import.meta.url);
 ok(existsSync(file("../data-models/approved_move.cue")));

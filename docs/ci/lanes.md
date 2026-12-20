@@ -443,7 +443,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   non-Turbo lanes concurrently, starting with the longest estimates, and `turbo: true` lanes one at
   a time in plan order. Fabric builds release integration dependencies once and lets Vitest schedule
   both integration projects within the runner's worker budget. Each lane gets private `LANE_TMP`
-  and `LANE_ARTIFACTS`; `pricing-models` uses `scripts/lib/model-check.mts` with a separate temporary
+  and `LANE_ARTIFACTS`; `pricing-models` uses `@hobo/model-check` with a separate temporary
   directory for each checker. Exit 78 means "not needed for this diff". The runner sets its
   exit status and lets Node flush standard output, so a long failing lane's whole log reaches the
   job log instead of being cut off at the pipe buffer; `scripts/test/ci-lanes-output.test.ts`
@@ -570,9 +570,9 @@ image publisher, its permissions, and its relay and cache policies.
 Changes to the publisher still select the provider tests that read its deployment
 files. Editing the image build script also selects the full provider suite.
 
-The private workspaces `tools/control-plane-integration`, `tools/provider-planning`,
-`tools/provider-conformance` and `tools/service-emulators` declare test dependencies
-separately. Only the service emulator needs the GitHub relay and its Alchemy build.
+The private workspaces `tools/control-plane-integration`, `tools/iac-alchemy-integration`,
+`tools/provider-planning`, `tools/provider-conformance` and `tools/service-emulators`
+declare test dependencies separately. Only the service emulator needs the GitHub relay and its Alchemy build.
 Single-provider client tests belong in the provider package. CLI tests own
 command behavior, process boundaries and CLI integration.
 The CLI topology integration tests reuse Node bytecode across subprocesses

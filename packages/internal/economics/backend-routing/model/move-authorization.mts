@@ -87,13 +87,13 @@ export function openApprovedGateway(path,options){
  close(){db.close();},
  };
 }`,
-	tree.statements.slice(10),
+	tree.statements.slice(11),
 );
 capture(
 	`export function moveAuthorization(event,expiresAtMs){
 return Buffer.from(JSON.stringify(["hobo.route-approval/v1",event.workload,event.gatewayDigest,event.revision,event.previous,event.previousDigest,event.target,event.targetDigest,event.cause,parseMoveDigest(event.decisionDigest),parseMoveInt(expiresAtMs),]));
 }`,
-	tree.statements.slice(8, 9),
+	tree.statements.slice(9, 10),
 );
 const lift = translate({
 	"route.revision": "version",

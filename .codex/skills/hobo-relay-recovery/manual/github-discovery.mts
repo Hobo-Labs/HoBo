@@ -7,6 +7,8 @@ import {
 	discoverGithub,
 	type GithubDiscoveryOptions,
 } from "../scripts/github-discovery.mts";
+import { inventory as inspectInventory } from "../scripts/github-inventory.mts";
+import type { GithubTarget } from "../scripts/github-target.mts";
 
 const pact = JSON.parse(
 	readFileSync(
@@ -302,7 +304,7 @@ test("unavailable authority and incomplete inventories cannot prove absence", as
 });
 
 test("private inventory uses existing read access and excludes the hosting connector", async () => {
-	const { inventory: check } = await import("../scripts/github-inventory.mts");
+	const privateApp = "private-application";
 	const connector = {
 		...installation,
 		app_slug: "chatgpt-codex-connector",
@@ -328,33 +330,39 @@ test("private inventory uses existing read access and excludes the hosting conne
 				list([
 					outsider,
 					connector,
-					{ ...installation, repository_selection: "selected" },
+					{
+						...installation,
+						app_slug: privateApp,
+						repository_selection: "selected",
+					},
 				]),
 			);
 		if (request.pathname === "/user/installations/5/repositories")
 			return Response.json({ total_count: 1, repositories: [target] });
 		throw new Error("Unexpected call");
 	};
-	const state = await check({ repo }, base.signal, send);
+	const state = await inspectInventory({ repo }, base.signal, send);
 	assert.equal(state.state, "unconfigured");
 	assert.deepEqual(
 		state.candidates?.map((item) => item.slug),
-		[trusted.slug],
+		[privateApp],
 	);
 	assert.equal(state.complete, false);
 	assert.deepEqual(calls, [
+		"/apps/hobo-ci",
 		"/repos/" + repo,
 		"/orgs/Widget/installations",
 		"/user/installations",
 		"/user/installations/5/repositories",
-		"/apps/hobo-ci",
 	]);
 	assert.equal(
-		(await check({ repo, slug: trusted.slug }, base.signal, send)).state,
+		(await inspectInventory({ repo, slug: privateApp }, base.signal, send))
+			.state,
 		"installed",
 	);
 	assert.equal(
-		(await check({ repo, slug: "unobserved" }, base.signal, send)).state,
+		(await inspectInventory({ repo, slug: "unobserved" }, base.signal, send))
+			.state,
 		"unknown",
 	);
 	const count = calls.length;
@@ -365,14 +373,13 @@ test("private inventory uses existing read access and excludes the hosting conne
 		"other/path",
 	])
 		assert.equal(
-			(await check({ repo, slug }, base.signal, send)).state,
+			(await inspectInventory({ repo, slug }, base.signal, send)).state,
 			"unknown",
 		);
 	assert.equal(calls.length, count);
 });
 
 test("repository history is evidence of past activity only for an exact bot, relay and repository", async () => {
-	const { inventory: check } = await import("../scripts/github-inventory.mts");
 	const record = {
 		id: 1,
 		slug: "example",
@@ -398,7 +405,7 @@ test("repository history is evidence of past activity only for an exact bot, rel
 		],
 		[{ ...record, slug: "another" }, pull, false],
 	] as const) {
-		const result = await check(
+		const result = await inspectInventory(
 			{ repo, slug: "example" },
 			base.signal,
 			async (url) => {
@@ -417,4 +424,206 @@ test("repository history is evidence of past activity only for an exact bot, rel
 		assert.equal(result.state, "unknown");
 		assert.equal(result.installationId, undefined);
 	}
+});
+
+const registration = {
+	id: 854,
+	slug: "hobo-ci",
+	client_id: "Iv1.example",
+	external_url: "https://hobo-ci.vercel.app/",
+	owner: { login: "Maintainer", id: 32, type: "User" },
+};
+const current = {
+	...installation,
+	app_id: registration.id,
+	app_slug: registration.slug,
+	repository_selection: "selected",
+};
+const selected = "/user/installations/5/repositories?per_page=100&page=1";
+const viewer = "/user/installations?per_page=100&page=1";
+const unrelated = { ...current, id: 65, app_id: 15, app_slug: "another-app" };
+const active = {
+	"/apps/hobo-ci": registration,
+	["/repos/" + repo]: target,
+	[org]: list([unrelated, current]),
+	[selected]: { total_count: 1, repositories: [target] },
+};
+async function observe(
+	routes: Record<string, unknown>,
+	options: Omit<GithubTarget, "repo"> = {},
+	signal = base.signal,
+) {
+	const calls: string[] = [];
+	const result = await inspectInventory(
+		{ repo, ...options },
+		signal,
+		async (url, init) => {
+			const request = new Request(url, init);
+			const address = new URL(request.url);
+			const path = address.pathname + address.search;
+			calls.push(request.method + " " + path);
+			assert.equal(address.origin, "https://api.github.com");
+			assert.equal(request.headers.has("authorization"), false);
+			const data = routes[path];
+			if (!data) return new Response(null, { status: 403 });
+			return data instanceof Response ? data : Response.json(data);
+		},
+	);
+	return { result, calls };
+}
+test("default discovery identifies only the registered relay and skips unrelated private selections", async () => {
+	for (const fallback of [false, true]) {
+		const routes = fallback
+			? {
+					...active,
+					[org]: undefined,
+					[viewer]: list([outsider, unrelated, current]),
+				}
+			: active;
+		const { result, calls } = await observe(routes);
+		assert.equal(result.state, "installed");
+		assert.equal(result.complete, !fallback);
+		assert.deepEqual(result.app, {
+			id: String(registration.id),
+			slug: registration.slug,
+			clientId: registration.client_id,
+		});
+		assert.equal(result.installationId, "5");
+		assert.deepEqual(calls, [
+			"GET /apps/hobo-ci",
+			"GET /repos/" + repo,
+			"GET " + org,
+			...(fallback ? ["GET " + viewer] : []),
+			"GET " + selected,
+		]);
+	}
+});
+
+test("only a consistent registration and current repository grant can identify the default App", async () => {
+	const app = "/apps/hobo-ci";
+	const foreign = { ...registration, external_url: "https://other.invalid" };
+	const suspended = { ...current, suspended_at: "2026-01-01" };
+	const duplicate = { ...target, id: target.id + 1 };
+	const empty = { total_count: 0, repositories: [] };
+	const partial = { total_count: 2, repositories: [target] };
+	const renamed = { total_count: 1, repositories: [duplicate] };
+	const throttled = new Response(null, { status: 429 });
+	for (const [path, value, code] of [
+		[app, foreign, "GITHUB_INVALID_RESPONSE"],
+		[app, { ...registration, slug: "another-app" }, "GITHUB_IDENTITY_MISMATCH"],
+		[app, undefined, "GITHUB_DENIED"],
+		[app, throttled, "GITHUB_RATE_LIMITED"],
+		[org, undefined, "GITHUB_DENIED"],
+		[org, list([current, current]), "GITHUB_INCOMPLETE"],
+		[org, { total_count: 2, installations: [current] }, "GITHUB_INCOMPLETE"],
+		[org, list([suspended]), "GITHUB_SUSPENDED"],
+		[selected, undefined, "GITHUB_DENIED"],
+		[selected, empty, "GITHUB_NEEDS_ACCESS"],
+		[selected, partial, "GITHUB_INCOMPLETE"],
+		[selected, renamed, "GITHUB_IDENTITY_MISMATCH"],
+	] as const) {
+		const { result } = await observe({ ...active, [path]: value });
+		assert.equal(result.code, code);
+		assert.notEqual(result.state, "installed");
+		assert.equal(result.complete, false);
+	}
+	const withoutClient = await observe({
+		...active,
+		"/apps/hobo-ci": { ...registration, client_id: undefined },
+	});
+	assert.equal(withoutClient.result.state, "installed");
+	assert.equal(withoutClient.result.app?.clientId, undefined);
+	const abort = new AbortController();
+	abort.abort();
+	const cancelled = await observe(active, {}, abort.signal);
+	assert.equal(cancelled.result.code, "GITHUB_CANCELLED");
+	assert.deepEqual(cancelled.calls, []);
+	await fc.assert(
+		fc.asyncProperty(
+			fc.integer({ min: 1, max: 1000000 }),
+			fc.constantFrom("app_id", "app_slug", "client_id", "target_id"),
+			async (offset, field) => {
+				const change =
+					field === "app_id"
+						? current.app_id + offset
+						: field === "target_id"
+							? current.target_id + offset
+							: "unrelated-" + offset;
+				const { result, calls } = await observe({
+					...active,
+					[org]: list([{ ...current, [field]: change }]),
+				});
+				assert.equal(result.code, "GITHUB_IDENTITY_MISMATCH");
+				assert.equal(result.installationId, undefined);
+				assert(!calls.includes("GET " + selected));
+			},
+		),
+		{ seed: 27101, numRuns: 100 },
+	);
+});
+
+test("a custom App can have a different owner from the repository", async () => {
+	const slug = "independent";
+	const custom = {
+		...active,
+		["/apps/" + slug]: { ...registration, slug },
+		[org]: list([
+			{ ...current, app_slug: slug, client_id: registration.client_id },
+		]),
+	};
+	const choice = { slug, appOwner: "maintainer" };
+	const { result, calls } = await observe(custom, choice);
+	assert.equal(result.state, "installed");
+	assert.equal(result.app?.slug, slug);
+	assert(!calls.includes("GET /apps/hobo-ci"));
+	for (const target of [
+		{ ...choice, appOwner: "widget" },
+		{ ...choice, organizationRunners: true as const },
+	]) {
+		const refusal = await observe(custom, target);
+		assert.equal(refusal.result.code, "GITHUB_IDENTITY_MISMATCH");
+		assert.deepEqual(refusal.calls, ["GET /apps/" + slug]);
+	}
+	const invisible = new Response(null, { status: 404 });
+	assert.equal(
+		(
+			await observe(
+				{ ...active, "/apps/hobo-ci": invisible },
+				{ slug: "hobo-ci" },
+			)
+		).result.code,
+		"GITHUB_NOT_VISIBLE",
+	);
+});
+
+test("restricted visibility retains verified history and alternatives without selecting an App", async () => {
+	const search =
+		"/search/issues?per_page=1&q=" +
+		encodeURIComponent("repo:" + repo + " is:pr author:app/hobo-ci");
+	const { result, calls } = await observe({
+		...active,
+		[org]: undefined,
+		[viewer]: list([{ ...unrelated, repository_selection: "all" }]),
+		[search]: {
+			incomplete_results: false,
+			items: [
+				{
+					number: 42,
+					repository_url: "https://api.github.com/repos/" + repo,
+					user: { login: "hobo-ci[bot]", type: "Bot" },
+					pull_request: {},
+				},
+			],
+		},
+	});
+	assert.equal(result.state, "unconfigured");
+	assert.equal(result.complete, false);
+	assert.equal(result.installationId, undefined);
+	assert.equal(result.app, undefined);
+	assert.equal(result.previous?.number, 42);
+	assert.deepEqual(
+		result.candidates?.map((item) => item.slug),
+		[unrelated.app_slug],
+	);
+	assert.equal(calls.filter((path) => path.startsWith("GET /apps/")).length, 1);
 });

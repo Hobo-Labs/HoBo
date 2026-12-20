@@ -3,11 +3,11 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitRepositoryEnvironment } from "@hobo/ci-agent-core/git";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	createRepositories,
 	type Repositories,
-} from "../../../../ci/agent/test/fixtures/repository.js";
+} from "@hobo/ci-agent-core/testing";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { startAgentDaemonFromEnvironment } from "../src/daemon-main.js";
 import {
 	commitAtRecordedDates,
