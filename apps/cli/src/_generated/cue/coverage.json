@@ -1,6 +1,6 @@
 {
-  "supported": 92,
-  "total": 101,
+  "supported": 93,
+  "total": 102,
   "definitions": [
     {
       "name": "Id",
@@ -117,21 +117,27 @@
       "supported": true
     },
     {
-      "name": "YardProfile",
+      "name": "EnrolledMachineYard",
       "file": "cd_controller.cue",
       "line": 209,
       "supported": true
     },
     {
+      "name": "YardProfile",
+      "file": "cd_controller.cue",
+      "line": 215,
+      "supported": true
+    },
+    {
       "name": "YardAssignment",
       "file": "cd_controller.cue",
-      "line": 222,
+      "line": 228,
       "supported": true
     },
     {
       "name": "YardRecord",
       "file": "cd_controller.cue",
-      "line": 235,
+      "line": 241,
       "supported": true
     },
     {
