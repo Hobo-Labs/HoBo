@@ -177,7 +177,7 @@ export function createServeControlCommand(
 				`hobo serve control: ${server.url} (HOBO_HOME=${hoboHome}) yard=/v1/yard/snapshot stream=/v1/yard/stream`,
 			);
 
-			if (deps.once) {
+			if (deps.once ?? f.once === true) {
 				await server.close();
 				return {
 					ok: true,
@@ -241,7 +241,7 @@ async function serveCd(
 			remediation: [...started.remediation],
 			data: { target: "cd", simulated: simulate },
 		};
-	if (deps.once) {
+	if (deps.once ?? f.once === true) {
 		await started.close();
 		return {
 			ok: true,

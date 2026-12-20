@@ -39,7 +39,7 @@ describe.skipIf(process.platform === "win32")("hobo dev devenv opt-in", () => {
 				...process.env,
 				PATH: bin,
 				HOBO_HOME: join(project, "hobo"),
-				HOBO_CREDENTIALS: "",
+				HOBO_MCP_HANDSHAKE: "",
 			},
 		};
 	}

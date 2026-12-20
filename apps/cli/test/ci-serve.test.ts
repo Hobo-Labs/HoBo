@@ -26,6 +26,7 @@ import { createMemorySecretsPort } from "@hobo/identity-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
+	ciServeConfiguration,
 	ciWorkerEnvironment,
 	codexAgentHost,
 	resolveCiServePlan,
@@ -1031,8 +1032,132 @@ describe("hobo ci serve with the owner's secret store", () => {
 	});
 });
 
+function boxConfiguration() {
+	return {
+		accounts: [
+			{
+				id: "local-dev",
+				maxRuntimeMinutes: 30,
+				startupMinutes: 5,
+				offers: [
+					{
+						id: "box",
+						provider: "github",
+						providerAccountId: "box-github-account",
+						runsOn: "ubuntu-24.04",
+						priceMicrosPerMinute: 10000,
+						concurrency: 1,
+						observedAt: "2000-01-01T00:00:00Z",
+						validUntil: "2000-01-02T00:00:00Z",
+						sourceUrl: "https://example.invalid/usage",
+						backend: "gh-actions",
+					},
+				],
+			},
+		],
+		connections: [
+			{
+				accountId: "local-dev",
+				repository: "example/project",
+				repositoryId: 100,
+				installationId: 1,
+				bridgeWorkflow: "hobo-ci-host.yml",
+				bridgeSha: "0000000000000000000000000000000000000000",
+				dispatcherActorId: 1,
+				runnerGroupId: 1,
+				allowedEvents: ["push", "workflow_dispatch"],
+				allowedRefs: ["refs/heads/main"],
+				trustedRepositoryAcknowledged: true,
+				bridgeRef: "hobo-ci-v1",
+			},
+		],
+	};
+}
+
+describe("hobo ci serve box configuration", () => {
+	async function stateDir() {
+		const directory = await mkdtemp(join(tmpdir(), "hobo-ci-serve-state-"));
+		directories.push(directory);
+		return directory;
+	}
+
+	it("seeds an empty configuration when the box names none", async () => {
+		const directory = await stateDir();
+		const path = await ciServeConfiguration({}, directory);
+		expect(JSON.parse(await readFile(path, "utf8"))).toEqual({});
+	});
+
+	it("keeps the box's inline configuration as the file the relay and worker read", async () => {
+		const directory = await stateDir();
+		const path = await ciServeConfiguration(
+			{ HOBO_CI_CONFIG_JSON: JSON.stringify(boxConfiguration()) },
+			directory,
+		);
+		expect(JSON.parse(await readFile(path, "utf8"))).toEqual(
+			boxConfiguration(),
+		);
+	});
+
+	const held = "box-held-credential-value";
+	const configuration = boxConfiguration();
+	const [account] = configuration.accounts;
+	const [connection] = configuration.connections;
+	it.each([
+		["token", { ...configuration, accounts: [{ ...account, token: held }] }],
+		[
+			"privateKey",
+			{ ...configuration, connections: [{ ...connection, privateKey: held }] },
+		],
+		["webhookSecret", { ...configuration, webhookSecret: held }],
+	])("refuses a %s field", async (field, carrying) => {
+		const refusal = ciServeConfiguration(
+			{ HOBO_CI_CONFIG_JSON: JSON.stringify(carrying) },
+			await stateDir(),
+		);
+		await expect(refusal).rejects.toThrow(
+			new RegExp(`HOBO_CI_CONFIG_JSON carries "${field}"`, "u"),
+		);
+		await expect(refusal).rejects.not.toThrow(new RegExp(held, "u"));
+	});
+
+	it("names no value when a field holds the wrong shape", async () => {
+		const configuration = boxConfiguration();
+		const refusal = ciServeConfiguration(
+			{
+				HOBO_CI_CONFIG_JSON: JSON.stringify({
+					...configuration,
+					accounts: [
+						{ ...configuration.accounts[0], budgetMicros: "box-held-value" },
+					],
+				}),
+			},
+			await stateDir(),
+		);
+		await expect(refusal).rejects.toThrow(
+			/HOBO_CI_CONFIG_JSON is not a CI configuration/u,
+		);
+		await expect(refusal).rejects.not.toThrow(/box-held-value/u);
+	});
+
+	it("refuses both configuration variables at once", async () => {
+		const directory = await stateDir();
+		await expect(
+			ciServeConfiguration(
+				{
+					HOBO_CI_CONFIG: join(directory, "config.json"),
+					HOBO_CI_CONFIG_JSON: "{}",
+				},
+				directory,
+			),
+		).rejects.toThrow(/not both/u);
+	});
+});
+
 describe("hobo ci serve --with-worker", () => {
-	async function serveWithWorker(workerSource: string) {
+	async function serveWithWorker(
+		workerSource: string,
+		boxEnv: NodeJS.ProcessEnv = {},
+	) {
 		const cwd = await projectRoot();
 		const home = await mkdtemp(join(tmpdir(), "hobo-ci-serve-worker-"));
 		directories.push(home);
@@ -1068,6 +1193,7 @@ describe("hobo ci serve --with-worker", () => {
 						...githubOwnerEnv,
 						WORKER_REPORT: report,
 						HOBO_CI_WORKER_START_TIMEOUT_MS: "20000",
+						...boxEnv,
 					},
 					git,
 					fetch: fakeAppFetch(),
@@ -1113,6 +1239,51 @@ setInterval(() => {}, 1000);
 		} finally {
 			await handle.stop();
 		}
+	});
+
+	it("hands the box's accounts and connections to the relay and the worker", async () => {
+		const box = await mkdtemp(join(tmpdir(), "hobo-ci-serve-box-"));
+		directories.push(box);
+		const boxConfig = join(box, "config.json");
+		await writeFile(boxConfig, JSON.stringify(boxConfiguration()));
+		const { report, start } = await serveWithWorker(
+			`
+import { readFileSync, writeFileSync } from "node:fs";
+writeFileSync(process.env.WORKER_REPORT, JSON.stringify({
+	path: process.env.HOBO_CI_CONFIG,
+	configuration: JSON.parse(readFileSync(process.env.HOBO_CI_CONFIG, "utf8")),
+}));
+console.error(JSON.stringify({ event: "hobo_ci_isolated_worker_started" }));
+setInterval(() => {}, 1000);
+`,
+			{ HOBO_CI_CONFIG: boxConfig },
+		);
+		const handle = await start();
+		try {
+			expect(JSON.parse(await readFile(report, "utf8"))).toEqual({
+				path: boxConfig,
+				configuration: boxConfiguration(),
+			});
+		} finally {
+			await handle.stop();
+		}
+	});
+
+	it("refuses a box configuration that carries a credential, naming the field and not its value", async () => {
+		const configuration = boxConfiguration();
+		const { start } = await serveWithWorker("process.exit(9);\n", {
+			HOBO_CI_CONFIG_JSON: JSON.stringify({
+				...configuration,
+				accounts: [
+					{ ...configuration.accounts[0], token: "box-held-token-value" },
+				],
+			}),
+		});
+		const refused = start();
+		await expect(refused).rejects.toThrow(
+			/HOBO_CI_CONFIG_JSON carries "token".*secret store/u,
+		);
+		await expect(refused).rejects.not.toThrow(/box-held-token-value/u);
 	});
 
 	it("does not report serving when the worker exits before it starts", async () => {
