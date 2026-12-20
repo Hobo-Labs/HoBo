@@ -21,6 +21,13 @@ import {
 	rankIacTargets,
 } from "@hobo/economics-dispatcher";
 import { createSqliteIacRouteAuthority } from "@hobo/economics-dispatcher/sqlite";
+import {
+	makeScenario,
+	perUnitCharge,
+	rehashScenario,
+	usage,
+	workload,
+} from "@hobo/economics-pricing/testing";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { createAlchemyIacProvider } from "@hobo/iac-alchemy/provider";
 import { createDurableQueueWitHost } from "@hobo/runtime-core/durable-queue-host";
@@ -32,13 +39,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { expect, test } from "vitest";
-import {
-	makeScenario,
-	perUnitCharge,
-	rehashScenario,
-	usage,
-	workload,
-} from "../../../../economics/pricing/test/fixtures.js";
 import { describeRivetPrimitiveSupport } from "../src/rivet-catalog.js";
 import { createRivetHttpWitQueueApplication } from "../src/rivet-http-wit-queue.js";
 import { createRivetHttpWitQueueMappers } from "../src/rivet-http-wit-queue-mapper.js";

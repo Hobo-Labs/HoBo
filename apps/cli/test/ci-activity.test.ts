@@ -447,10 +447,11 @@ describe("hobo ci activity", () => {
 	});
 
 	it("reports a token file it cannot read as a missing credential without naming it", async () => {
-		const result = await run(api(), ["--json"], {
-			HOBO_CI_RELAY_URL: FAKE_RELAY_ORIGIN,
-			HOBO_CI_ACCOUNT_TOKEN_FILE: join(tmpdir(), "hobo-ci-no-such-token"),
-		});
+		const result = await run(
+			api(),
+			["--json", "--token-file", join(tmpdir(), "hobo-ci-no-such-token")],
+			{ HOBO_CI_RELAY_URL: FAKE_RELAY_ORIGIN },
+		);
 		expect(result.exitCode).not.toBe(0);
 		const envelope = JSON.parse(result.stdout);
 		expect(envelope.code).toBe("HOBO_CI_AUTH_REQUIRED");

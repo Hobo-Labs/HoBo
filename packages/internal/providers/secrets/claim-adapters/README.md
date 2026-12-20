@@ -31,10 +31,15 @@ with its reason.
   read and format.
 - `claim.ts`: the claim bundle (`@hobo/claims`), one-time action sealing
   bound to the owner principal `hobo claim open` redeems with.
-- `auth-md.ts`: `probeAuthMdStore`, `provisionAuthMdStore`. Provisioning takes
-  the email of the human who claims the agent and seals the claim attempt's
-  `verification_uri`; its tests answer from the `@hobo/identity-auth-md` pact
-  (`test/support/auth-md-service.ts`).
+- `auth-md.ts`: `probeAuthMdStore`, `provisionAuthMdStore`,
+  `authMdClaimActionOpener`. Provisioning registers the agent and seals the
+  claim grant (`#AuthMdSealedClaim`: claim URL, claim token and its expiry,
+  the claiming human's email and the post-claim scopes) in a reusable owned
+  action that lasts until the claim token expires. Each `hobo claim open`
+  passes it to `authMdClaimActionOpener`, which starts a fresh
+  `/agent/identity/claim` attempt and returns its `verification_uri`,
+  `user_code` and the code's own expiry. Its tests answer from the
+  `@hobo/identity-auth-md` pact (`test/support/auth-md-service.ts`).
 - `cloudflare.ts`: `provisionCloudflareTemporaryStore`.
 - `infisical.ts`: `relayStoreLayout`, `provisionSelfHostedInfisical`,
   `verifySelfHostedInfisicalClaim`, `attachInfisicalCloud`,

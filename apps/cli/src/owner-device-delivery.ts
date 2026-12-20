@@ -40,7 +40,7 @@ const beforeDispatch = new Map([
 	],
 	[
 		"HOBO_CI_SECRET_STORE_NOT_CONNECTED",
-		"Your store is connected. The relay has no runtime configuration binding. Signing in again will not create it.",
+		"Your store is connected. The relay has no runtime configuration binding. For Bitwarden, reconnect this project to the persistent owner host with its Vercel workload identity binding.",
 	],
 	[
 		"HOBO_CI_SECRET_STORE_BINDING_INVALID",

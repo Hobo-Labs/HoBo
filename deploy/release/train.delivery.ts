@@ -1,11 +1,21 @@
 /** public-contract: HoBo release train delivery-as-code. */
+
+import {
+	checkInputText,
+	inputOrDefault,
+	readEnvironment,
+} from "../../scripts/lib/input-schemas.mts";
 import {
 	PAGES_RELEASE_PROBE_INTERVAL_MS,
 	PAGES_RELEASE_VERIFICATION_PROGRESS_MS,
 	PAGES_RELEASE_VERIFICATION_WINDOW_MS,
 } from "./pages-timing.ts";
 
-const repository = process.env.GITHUB_REPOSITORY?.trim() || "Hobo-Labs/HoBo";
+const repository = inputOrDefault(
+	"GITHUB_REPOSITORY",
+	readEnvironment(process.env, "GITHUB_REPOSITORY", checkInputText),
+	"Hobo-Labs/HoBo",
+);
 
 const RELEASE_YARD = "hobo-release";
 const RELEASE_FAMILIES = ["npm", "oci", "pages"] as const;

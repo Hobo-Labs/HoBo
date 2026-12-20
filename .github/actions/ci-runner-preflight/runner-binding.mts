@@ -88,15 +88,16 @@ export async function runnerBinding(
 	const runner = env.RUNNER_NAME ?? "";
 	const repository = env.GITHUB_REPOSITORY ?? "";
 	const runId = env.GITHUB_RUN_ID ?? "";
-	const attempt = env.GITHUB_RUN_ATTEMPT || "1";
+	const attempt = env.GITHUB_RUN_ATTEMPT ?? "1";
 	if (
 		!runner ||
 		!/^[\w.-]+\/[\w.-]+$/u.test(repository) ||
-		!/^\d+$/u.test(runId)
+		!/^\d+$/u.test(runId) ||
+		!/^[1-9]\d*$/u.test(attempt)
 	)
 		return {
 			kind: "unknown",
-			reason: "the runner name, repository or run id is unset",
+			reason: "the runner name, repository, run id or run attempt is unset",
 		};
 	const api = (env.GITHUB_API_URL ?? "https://api.github.com").replace(
 		/\/+$/u,

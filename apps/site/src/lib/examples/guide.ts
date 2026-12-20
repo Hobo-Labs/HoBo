@@ -47,6 +47,7 @@ export async function startGuide() {
 	let temporaryTasks: Task[] = [];
 	const tasks = transfer(root, base, () => temporaryTasks);
 	const choices = new Set(local);
+	choices.add("nod");
 	choices.add("gateway");
 	choices.add("sandbox");
 	if (!local.has("gateway"))
@@ -336,6 +337,18 @@ export async function startGuide() {
 		label.textContent = next[0] ?? "";
 		return next[1] ?? "";
 	}
+	function showReference() {
+		for (const selector of [
+			"[data-prompt]",
+			".guide-action",
+			"[data-consent]",
+			"[data-connect]",
+			"[data-copies]",
+			"[data-ci-help]",
+		])
+			get(selector).hidden = true;
+		status("ready", "", "");
+	}
 	function reset() {
 		ai.gateway.reset();
 		revoke?.();
@@ -349,6 +362,7 @@ export async function startGuide() {
 			item.removeAttribute("data-routed");
 			item.removeAttribute("data-traced");
 		}
+		if (story.hasAttribute("data-reference")) return showReference();
 		const hint = actions();
 		const published = selected().filter(
 			(id) => copies.find(kind, id)?.verified,
@@ -358,6 +372,16 @@ export async function startGuide() {
 			get(".guide-action").hidden = true;
 			status("done", "", "");
 		} else status("ready", "", hint);
+	}
+	function showStory(id: string) {
+		story = get(`[data-story=${id}]`);
+		for (const tool of root.querySelectorAll<HTMLElement>("[data-tools]"))
+			tool.hidden = tool.dataset.tools !== id;
+		for (const pick of root.querySelectorAll<HTMLElement>("[data-pick]"))
+			if (pick.dataset.pick === id) pick.setAttribute("aria-current", "true");
+			else pick.removeAttribute("aria-current");
+		for (const section of root.querySelectorAll<HTMLElement>("[data-story]"))
+			section.hidden = section !== story;
 	}
 	async function select(id: string) {
 		settingsDialog.close();
@@ -381,23 +405,21 @@ export async function startGuide() {
 				);
 		}
 
+		if (id === "nod") {
+			showStory(id);
+			reset();
+			return;
+		}
 		if (!isApp(id) && id !== "ci" && id !== "gateway" && id !== "sandbox")
 			return;
+		showStory(id);
 		if (kind !== id) {
 			for (const field of ["carry", "include-state", "include-tasks"])
 				consent(field).checked = false;
 			consent("task-file").value = "";
 		}
 		kind = id;
-		story = get(`[data-story=${id}]`);
-		for (const tool of root.querySelectorAll<HTMLElement>("[data-tools]"))
-			tool.hidden = tool.dataset.tools !== id;
 		if (isApp(kind)) enforceAppRules(story);
-		for (const pick of root.querySelectorAll<HTMLElement>("[data-pick]"))
-			if (pick.dataset.pick === id) pick.setAttribute("aria-current", "true");
-			else pick.removeAttribute("aria-current");
-		for (const section of root.querySelectorAll<HTMLElement>("[data-story]"))
-			section.hidden = section !== story;
 		clearKeys();
 		for (const provider of clouds) consent(provider).checked = false;
 		ci.invalidate();
@@ -649,9 +671,9 @@ export async function startGuide() {
 	layout.inert = false;
 	layout.setAttribute("aria-busy", "false");
 	function openExample(id: string) {
-		if (!choices.has(id) || id === kind) return;
+		if (!choices.has(id) || id === story.dataset.story) return;
 		history.pushState(null, "", `${location.pathname}#${id}`);
-		if (isApp(kind) && isApp(id)) {
+		if (isApp(story.dataset.story) && isApp(id)) {
 			const selectedTargets = new Set(
 				Array.from(targets())
 					.filter(pressed)
@@ -674,7 +696,7 @@ export async function startGuide() {
 		if (run.getAttribute("aria-busy") === "true") return;
 		const id = location.hash.slice(1) || "todo";
 		if (
-			id !== kind &&
+			id !== story.dataset.story &&
 			(choices.has(id) || (id !== "console" && !document.getElementById(id)))
 		)
 			void select(id);
