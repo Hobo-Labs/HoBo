@@ -1,0 +1,1380 @@
+{
+	"GhMachinePool": {
+		"invariants": [
+			"uniqueMachines",
+			"uniqueSlots"
+		],
+		"transitions": [
+			"admittedSlot",
+			"releaseSlot"
+		],
+		"commands": [
+			{
+				"command": "ConnectGhMachine",
+				"paths": 426,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.machines was tried with up to 2 items, command.labels was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "VerifyGhMachineAdvert",
+				"paths": 73,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.machines was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "PauseGhMachine",
+				"paths": 73,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.machines was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "ResumeGhMachine",
+				"paths": 73,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.machines was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "RemoveGhMachine",
+				"paths": 52,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.machines was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "AcquireGhMachineSlot",
+				"paths": 220,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.machines was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "ReleaseGhMachineSlot",
+				"paths": 73,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.machines was tried with up to 2 items"
+				]
+			}
+		],
+		"compared": 712,
+		"uncompared": 0,
+		"unread": [],
+		"unkept": [],
+		"assumptions": [
+			"whole numbers are exact: a number stays within ±2^53, and a bigint has no limit",
+			"a duration an input holds is a whole number of milliseconds",
+			"code between two waits takes no time: a time limit never stops a computation that does not wait",
+			"an event or rejection whose fields fail its schema crashes the command, and nothing is committed",
+			"isGhGithubHostedLabel is a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows"
+		]
+	},
+	"GhRelayJob": {
+		"invariants": [],
+		"transitions": [
+			"claimQueuedJob",
+			"claimBeforeAnswer",
+			"terminalAnswer"
+		],
+		"commands": [
+			{
+				"command": "QueueGhRelayJob",
+				"paths": 13,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"command.context.checkSteps was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "ClaimGhRelayJob",
+				"paths": 10,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "RecordGhRelayRouted",
+				"paths": 28,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "RecordGhRelayWaiting",
+				"paths": 28,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "RecordGhCheckCompleted",
+				"paths": 10,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "FailGhRelayJob",
+				"paths": 9,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "ExpireGhRelayJob",
+				"paths": 9,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			}
+		],
+		"compared": 18,
+		"uncompared": 89,
+		"unread": [
+			"state.context.repository: a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$",
+			"QueueGhRelayJob.context.repository: a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$"
+		],
+		"unkept": [
+			"QueueGhRelayJob writes state.context.repository, which has to be a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$: the prover does not read that check, so it is not proved kept",
+			"RecordGhRelayRouted writes state.context.repository, which has to be a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$: the prover does not read that check, so it is not proved kept",
+			"RecordGhRelayWaiting writes state.context.repository, which has to be a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$: the prover does not read that check, so it is not proved kept",
+			"RecordGhCheckCompleted writes state.context.repository, which has to be a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$: the prover does not read that check, so it is not proved kept",
+			"FailGhRelayJob writes state.context.repository, which has to be a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$: the prover does not read that check, so it is not proved kept",
+			"ExpireGhRelayJob writes state.context.repository, which has to be a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$: the prover does not read that check, so it is not proved kept"
+		],
+		"assumptions": [
+			"whole numbers are exact: a number stays within ±2^53, and a bigint has no limit",
+			"a duration an input holds is a whole number of milliseconds",
+			"code between two waits takes no time: a time limit never stops a computation that does not wait",
+			"an event or rejection whose fields fail its schema crashes the command, and nothing is committed"
+		]
+	},
+	"GhRelayRouter": {
+		"invariants": [
+			"uniqueOrders",
+			"uniqueRetryJobs",
+			"distinctDeliveries"
+		],
+		"transitions": [
+			"retrySequence",
+			"machineEligibility"
+		],
+		"commands": [
+			{
+				"command": "ConfigureGhRunnerOrder",
+				"paths": 7,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.orders was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "SyncGhMinutesUsage",
+				"paths": 4,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "SyncGhProviderSpend",
+				"paths": 798,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.providerSpend was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "RecordGhProviderMiss",
+				"paths": 1673,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.providerHealth was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "ClearGhProviderHealth",
+				"paths": 399,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.providerHealth was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "RouteGhJob",
+				"paths": 4097,
+				"accepted": true,
+				"results": "NotTranslated",
+				"limits": [
+					"reads .ok of what parseGhRunsOn returned, which the prover does not look inside: parseGhRunsOn calls trim on a string an input holds, in a way the prover does not translate"
+				]
+			},
+			{
+				"command": "RequestGhJobAutoRetry",
+				"paths": 425,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.retries was tried with up to 2 items, state.orders was tried with up to 2 items"
+				]
+			}
+		],
+		"compared": 772,
+		"uncompared": 4245,
+		"unread": [
+			"state.orders[n].repository: a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$",
+			"ConfigureGhRunnerOrder.repository: a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$",
+			"RouteGhJob.context.repository: a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$",
+			"RequestGhJobAutoRetry.repository: a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$"
+		],
+		"unkept": [],
+		"assumptions": [
+			"whole numbers are exact: a number stays within ±2^53, and a bigint has no limit",
+			"a duration an input holds is a whole number of milliseconds",
+			"code between two waits takes no time: a time limit never stops a computation that does not wait",
+			"an event or rejection whose fields fail its schema crashes the command, and nothing is committed",
+			"relayDistinctDeliveries, relayUniqueRetryJobs, foldRepository are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows",
+			"relayDistinctDeliveries, relayUniqueOrders, relayUniqueRetryJobs are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows",
+			"relayDistinctDeliveries, relayUniqueOrders, relayUniqueRetryJobs, foldRepository, parseGhRunsOn are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows",
+			"relayUniqueOrders, foldRepository are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows"
+		],
+		"groups": [
+			{
+				"commands": [
+					"ConfigureGhRunnerOrder"
+				],
+				"compared": 0,
+				"uncompared": 4,
+				"assumptions": [
+					"relayDistinctDeliveries, relayUniqueRetryJobs, foldRepository are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows"
+				]
+			},
+			{
+				"commands": [
+					"SyncGhMinutesUsage",
+					"SyncGhProviderSpend",
+					"RecordGhProviderMiss",
+					"ClearGhProviderHealth"
+				],
+				"compared": 772,
+				"uncompared": 0,
+				"assumptions": [
+					"relayDistinctDeliveries, relayUniqueOrders, relayUniqueRetryJobs are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows"
+				]
+			},
+			{
+				"commands": [
+					"RouteGhJob"
+				],
+				"compared": 0,
+				"uncompared": 4093,
+				"assumptions": [
+					"relayDistinctDeliveries, relayUniqueOrders, relayUniqueRetryJobs, foldRepository, parseGhRunsOn are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows"
+				]
+			},
+			{
+				"commands": [
+					"RequestGhJobAutoRetry"
+				],
+				"compared": 0,
+				"uncompared": 148,
+				"assumptions": [
+					"relayUniqueOrders, foldRepository are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows"
+				]
+			}
+		]
+	},
+	"FleetAssignment": {
+		"invariants": [
+			"rosteredMembers"
+		],
+		"transitions": [
+			"epochTracksHandoff",
+			"sealedTarget"
+		],
+		"commands": [
+			{
+				"command": "InitializeFleetAssignment",
+				"paths": 17,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"command.members was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "ProposeBudgetSwitch",
+				"paths": 29,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.members was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "CompleteSealedSwitch",
+				"paths": 15,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.members was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "AbortSealedSwitch",
+				"paths": 14,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.members was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "PromoteFailoverStandby",
+				"paths": 23,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.members was tried with up to 2 items"
+				]
+			}
+		],
+		"compared": 2,
+		"uncompared": 51,
+		"unread": [
+			"state.active: a string matching the RegExp ^[a-z0-9][a-z0-9_-]{0,62}$",
+			"state.marks: a check written by hand",
+			"InitializeFleetAssignment.aggregateId: a string matching the RegExp ^[^\\uD800-\\uDFFF]+$",
+			"InitializeFleetAssignment.active: a string matching the RegExp ^[a-z0-9][a-z0-9_-]{0,62}$",
+			"InitializeFleetAssignment.members[n]: a string matching the RegExp ^[a-z0-9][a-z0-9_-]{0,62}$",
+			"InitializeFleetAssignment.marks: a check written by hand",
+			"ProposeBudgetSwitch.aggregateId: a string matching the RegExp ^[^\\uD800-\\uDFFF]+$",
+			"ProposeBudgetSwitch.target: a string matching the RegExp ^[a-z0-9][a-z0-9_-]{0,62}$",
+			"CompleteSealedSwitch.aggregateId: a string matching the RegExp ^[^\\uD800-\\uDFFF]+$",
+			"AbortSealedSwitch.aggregateId: a string matching the RegExp ^[^\\uD800-\\uDFFF]+$",
+			"PromoteFailoverStandby.aggregateId: a string matching the RegExp ^[^\\uD800-\\uDFFF]+$",
+			"PromoteFailoverStandby.target: a string matching the RegExp ^[a-z0-9][a-z0-9_-]{0,62}$"
+		],
+		"unkept": [
+			"InitializeFleetAssignment writes state.active, which has to be a string matching the RegExp ^[a-z0-9][a-z0-9_-]{0,62}$: the prover does not read that check, so it is not proved kept",
+			"InitializeFleetAssignment writes state.marks, which has to be a check written by hand: the prover does not read that check, so it is not proved kept",
+			"CompleteSealedSwitch writes state.active, which has to be a string matching the RegExp ^[a-z0-9][a-z0-9_-]{0,62}$: the prover does not read that check, so it is not proved kept",
+			"PromoteFailoverStandby writes state.active, which has to be a string matching the RegExp ^[a-z0-9][a-z0-9_-]{0,62}$: the prover does not read that check, so it is not proved kept"
+		],
+		"assumptions": [
+			"whole numbers are exact: a number stays within ±2^53, and a bigint has no limit",
+			"a duration an input holds is a whole number of milliseconds",
+			"code between two waits takes no time: a time limit never stops a computation that does not wait",
+			"an event or rejection whose fields fail its schema crashes the command, and nothing is committed"
+		]
+	},
+	"BudgetAccount": {
+		"invariants": [
+			"nonnegativeAmounts",
+			"holdBalance",
+			"withinCeiling",
+			"uniqueHolds"
+		],
+		"transitions": [
+			"settledSpend",
+			"expireOnlyDue"
+		],
+		"commands": [
+			{
+				"command": "ConfigureBudgetAccount",
+				"paths": 27,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.holds was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "ReserveBudgetHold",
+				"paths": 45,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.holds was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "SettleBudgetHold",
+				"paths": 37,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.holds was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "ReleaseBudgetHold",
+				"paths": 31,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.holds was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "ResolveBudgetHold",
+				"paths": 22,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.holds was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "ExpireBudgetHolds",
+				"paths": 44,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.holds was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "MarkBudgetHoldUncertain",
+				"paths": 22,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.holds was tried with up to 2 items"
+				]
+			}
+		],
+		"compared": 144,
+		"uncompared": 0,
+		"unread": [],
+		"unkept": [],
+		"assumptions": [
+			"whole numbers are exact: a number stays within ±2^53, and a bigint has no limit",
+			"a duration an input holds is a whole number of milliseconds",
+			"code between two waits takes no time: a time limit never stops a computation that does not wait",
+			"an event or rejection whose fields fail its schema crashes the command, and nothing is committed"
+		]
+	},
+	"CdDeliveryRun": {
+		"invariants": [
+			"verificationEvidence"
+		],
+		"transitions": [
+			"terminalRun",
+			"verifiedRevision",
+			"retainTarget"
+		],
+		"commands": [
+			{
+				"command": "StartDeliveryRun",
+				"paths": 30,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "ApproveDeliveryRun",
+				"paths": 296,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "RecordDeliveryRevisionCommitted",
+				"paths": 296,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "RecordDeliveryPullRequestOpened",
+				"paths": 296,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "RecordDeliveryPullRequestMerged",
+				"paths": 296,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "RecordDeliveryConvergence",
+				"paths": 296,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "RecordDeliveryVerification",
+				"paths": 416,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "CompleteDeliveryRun",
+				"paths": 296,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "RollbackDeliveryRun",
+				"paths": 456,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "FailDeliveryRun",
+				"paths": 296,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			}
+		],
+		"compared": 24,
+		"uncompared": 2940,
+		"unread": [
+			"state.freightDigest: a string matching the RegExp ^sha256:.+$",
+			"state.flowTarget: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"state.prUrl: a string matching the RegExp ^https:\\/\\/.+$",
+			"StartDeliveryRun.freightDigest: a string matching the RegExp ^sha256:.+$",
+			"StartDeliveryRun.flowTarget: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"RecordDeliveryPullRequestOpened.prUrl: a string matching the RegExp ^https:\\/\\/.+$"
+		],
+		"unkept": [
+			"StartDeliveryRun writes state.freightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"StartDeliveryRun writes state.flowTarget, which has to be a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$: the prover does not read that check, so it is not proved kept",
+			"RecordDeliveryPullRequestOpened writes state.prUrl, which has to be a string matching the RegExp ^https:\\/\\/.+$: the prover does not read that check, so it is not proved kept",
+			"RecordDeliveryPullRequestMerged writes state.prUrl, which has to be a string matching the RegExp ^https:\\/\\/.+$: the prover does not read that check, so it is not proved kept",
+			"FailDeliveryRun writes state.freightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"FailDeliveryRun writes state.flowTarget, which has to be a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$: the prover does not read that check, so it is not proved kept",
+			"FailDeliveryRun writes state.prUrl, which has to be a string matching the RegExp ^https:\\/\\/.+$: the prover does not read that check, so it is not proved kept"
+		],
+		"assumptions": [
+			"whole numbers are exact: a number stays within ±2^53, and a bigint has no limit",
+			"a duration an input holds is a whole number of milliseconds",
+			"code between two waits takes no time: a time limit never stops a computation that does not wait",
+			"an event or rejection whose fields fail its schema crashes the command, and nothing is committed"
+		]
+	},
+	"CdFanout": {
+		"invariants": [
+			"outcomesWithinWave",
+			"failureBudget",
+			"completeWave"
+		],
+		"transitions": [
+			"startOnce",
+			"oneOutcome"
+		],
+		"commands": [
+			{
+				"command": "StartCdFanout",
+				"paths": 84,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"command.campIds was tried with up to 3 items"
+				]
+			},
+			{
+				"command": "RecordFanoutCampOutcome",
+				"paths": 150,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.succeededCamps was tried with up to 2 items, state.failedCamps was tried with up to 2 items, state.campIds was tried with up to 3 items"
+				]
+			}
+		],
+		"compared": 1,
+		"uncompared": 123,
+		"unread": [
+			"state.freightDigest: a string matching the RegExp ^sha256:.+$",
+			"state.campIds: a check written by hand",
+			"StartCdFanout.freightDigest: a string matching the RegExp ^sha256:.+$",
+			"StartCdFanout.campIds: a check written by hand"
+		],
+		"unkept": [
+			"StartCdFanout writes state.freightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"StartCdFanout writes state.campIds, which has to be a check written by hand: the prover does not read that check, so it is not proved kept"
+		],
+		"assumptions": [
+			"whole numbers are exact: a number stays within ±2^53, and a bigint has no limit",
+			"a duration an input holds is a whole number of milliseconds",
+			"code between two waits takes no time: a time limit never stops a computation that does not wait",
+			"an event or rejection whose fields fail its schema crashes the command, and nothing is committed"
+		]
+	},
+	"CdFreight": {
+		"invariants": [],
+		"transitions": [
+			"warehouseBound",
+			"yankIsFinal",
+			"qualificationHistory"
+		],
+		"commands": [
+			{
+				"command": "RecordFreight",
+				"paths": 5,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"command.artifacts was tried with up to 3 items"
+				]
+			},
+			{
+				"command": "SetFreightAlias",
+				"paths": 6,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.qualifications was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "RecordFreightQualification",
+				"paths": 13,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.qualifications was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "ApproveFreightForStage",
+				"paths": 12,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.approvals was tried with up to 2 items, state.qualifications was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "YankFreight",
+				"paths": 3,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			}
+		],
+		"compared": 0,
+		"uncompared": 39,
+		"unread": [
+			"state.alias: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"state.artifacts[0].digest: a string matching the RegExp ^sha256:.+$",
+			"RecordFreight.aggregateId: a string matching the RegExp ^sha256:.+$",
+			"RecordFreight.alias: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"RecordFreight.artifacts[0].digest: a string matching the RegExp ^sha256:.+$",
+			"SetFreightAlias.aggregateId: a string matching the RegExp ^sha256:.+$",
+			"SetFreightAlias.alias: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"RecordFreightQualification.aggregateId: a string matching the RegExp ^sha256:.+$",
+			"ApproveFreightForStage.aggregateId: a string matching the RegExp ^sha256:.+$",
+			"YankFreight.aggregateId: a string matching the RegExp ^sha256:.+$"
+		],
+		"unkept": [
+			"RecordFreight writes state.alias, which has to be a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$: the prover does not read that check, so it is not proved kept",
+			"SetFreightAlias writes state.alias, which has to be a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$: the prover does not read that check, so it is not proved kept"
+		],
+		"assumptions": [
+			"whole numbers are exact: a number stays within ±2^53, and a bigint has no limit",
+			"a duration an input holds is a whole number of milliseconds",
+			"code between two waits takes no time: a time limit never stops a computation that does not wait",
+			"an event or rejection whose fields fail its schema crashes the command, and nothing is committed"
+		]
+	},
+	"CdPromotion": {
+		"invariants": [
+			"failureTarget"
+		],
+		"transitions": [
+			"terminalPromotion",
+			"verifiedRealization",
+			"retainTarget"
+		],
+		"commands": [
+			{
+				"command": "RequestCdPromotion",
+				"paths": 12,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "ApproveCdPromotion",
+				"paths": 22,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "RecordCdRealization",
+				"paths": 22,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "RecordCdVerification",
+				"paths": 24,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "CompleteCdPromotion",
+				"paths": 22,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "RollbackCdPromotion",
+				"paths": 22,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "FailCdPromotion",
+				"paths": 22,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			}
+		],
+		"compared": 30,
+		"uncompared": 102,
+		"unread": [
+			"state.freightDigest: a string matching the RegExp ^sha256:.+$",
+			"RequestCdPromotion.freightDigest: a string matching the RegExp ^sha256:.+$"
+		],
+		"unkept": [
+			"RequestCdPromotion writes state.freightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"FailCdPromotion writes state.freightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept"
+		],
+		"assumptions": [
+			"whole numbers are exact: a number stays within ±2^53, and a bigint has no limit",
+			"a duration an input holds is a whole number of milliseconds",
+			"code between two waits takes no time: a time limit never stops a computation that does not wait",
+			"an event or rejection whose fields fail its schema crashes the command, and nothing is committed"
+		]
+	},
+	"CdStage": {
+		"invariants": [
+			"verifiedFreight"
+		],
+		"transitions": [
+			"verifyActiveRun",
+			"completeActiveRun"
+		],
+		"commands": [
+			{
+				"command": "ConfigureCdStage",
+				"paths": 4097,
+				"accepted": true,
+				"results": "Unknown",
+				"limits": [
+					"ConfigureCdStage has more than 4096 paths"
+				]
+			},
+			{
+				"command": "RequestStagePromotion",
+				"paths": 4097,
+				"accepted": true,
+				"results": "Unknown",
+				"limits": [
+					"RequestStagePromotion has more than 4096 paths"
+				]
+			},
+			{
+				"command": "MarkStageVerifying",
+				"paths": 137,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "CompleteStagePromotion",
+				"paths": 4097,
+				"accepted": true,
+				"results": "Unknown",
+				"limits": [
+					"CompleteStagePromotion has more than 4096 paths"
+				]
+			},
+			{
+				"command": "FailStagePromotion",
+				"paths": 3337,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "ReverifyStageFreight",
+				"paths": 18,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "AbortStageVerification",
+				"paths": 821,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			}
+		],
+		"compared": 5,
+		"uncompared": 16570,
+		"unread": [
+			"state.config.upstreamStages: a check written by hand",
+			"state.config.flowTarget: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"state.config.originSlots[n].slotId: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"state.currentFreightDigest: a string matching the RegExp ^sha256:.+$",
+			"ConfigureCdStage.config.upstreamStages: a check written by hand",
+			"ConfigureCdStage.config.flowTarget: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"ConfigureCdStage.config.originSlots[n].slotId: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"RequestStagePromotion.freightDigest: a string matching the RegExp ^sha256:.+$",
+			"RequestStagePromotion.originSlot: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$"
+		],
+		"unkept": [
+			"ConfigureCdStage writes state.config.upstreamStages, which has to be a check written by hand: the prover does not read that check, so it is not proved kept",
+			"ConfigureCdStage writes state.config.flowTarget, which has to be a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$: the prover does not read that check, so it is not proved kept",
+			"ConfigureCdStage writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"RequestStagePromotion writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"MarkStageVerifying writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"CompleteStagePromotion writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"FailStagePromotion writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"ReverifyStageFreight writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"AbortStageVerification writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept"
+		],
+		"assumptions": [
+			"whole numbers are exact: a number stays within ±2^53, and a bigint has no limit",
+			"a duration an input holds is a whole number of milliseconds",
+			"code between two waits takes no time: a time limit never stops a computation that does not wait",
+			"an event or rejection whose fields fail its schema crashes the command, and nothing is committed"
+		]
+	},
+	"StationFleet": {
+		"invariants": [
+			"uniqueSlots",
+			"uniquePools",
+			"uniquePayers",
+			"fundedReservations",
+			"uniqueJobs",
+			"payerBalance",
+			"poolOccupancy"
+		],
+		"transitions": [
+			"slotSequence",
+			"reservationWithinBudget"
+		],
+		"commands": [
+			{
+				"command": "ConfigureStationBudget",
+				"paths": 3,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "RegisterRunnerPool",
+				"paths": 115,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.pools was tried with up to 2 items, state.reservations was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "SetRunnerPoolHealth",
+				"paths": 139,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.pools was tried with up to 2 items, state.reservations was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "ReserveBalancedSlot",
+				"paths": 4097,
+				"accepted": true,
+				"results": "Unknown",
+				"limits": [
+					"ReserveBalancedSlot has more than 4096 paths"
+				]
+			},
+			{
+				"command": "ReleaseBalancedSlot",
+				"paths": 4097,
+				"accepted": true,
+				"results": "Unknown",
+				"limits": [
+					"ReleaseBalancedSlot has more than 4096 paths"
+				]
+			}
+		],
+		"compared": 360,
+		"uncompared": 0,
+		"unread": [],
+		"unkept": [],
+		"assumptions": [
+			"whole numbers are exact: a number stays within ±2^53, and a bigint has no limit",
+			"a duration an input holds is a whole number of milliseconds",
+			"code between two waits takes no time: a time limit never stops a computation that does not wait",
+			"an event or rejection whose fields fail its schema crashes the command, and nothing is committed",
+			"fleetFundedReservations, fleetPayerBalance, fleetPoolOccupancy, fleetUniqueJobs, fleetUniquePayers, fleetUniquePools, fleetUniqueSlots are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows",
+			"fleetFundedReservations, fleetPayerBalance, fleetUniqueJobs, fleetUniquePayers, fleetUniqueSlots are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows",
+			"compareCandidates is a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows"
+		],
+		"groups": [
+			{
+				"commands": [
+					"ConfigureStationBudget"
+				],
+				"compared": 2,
+				"uncompared": 0,
+				"assumptions": [
+					"fleetFundedReservations, fleetPayerBalance, fleetPoolOccupancy, fleetUniqueJobs, fleetUniquePayers, fleetUniquePools, fleetUniqueSlots are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows"
+				]
+			},
+			{
+				"commands": [
+					"RegisterRunnerPool",
+					"SetRunnerPoolHealth"
+				],
+				"compared": 24,
+				"uncompared": 0,
+				"assumptions": [
+					"fleetFundedReservations, fleetPayerBalance, fleetUniqueJobs, fleetUniquePayers, fleetUniqueSlots are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows"
+				]
+			},
+			{
+				"commands": [
+					"ReserveBalancedSlot",
+					"ReleaseBalancedSlot"
+				],
+				"compared": 334,
+				"uncompared": 0,
+				"assumptions": [
+					"compareCandidates is a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows"
+				]
+			}
+		]
+	},
+	"DispatchAccount": {
+		"invariants": [
+			"activeHolds",
+			"uniqueReservations"
+		],
+		"transitions": [
+			"spendNeverDecreases",
+			"preserveHistory"
+		],
+		"commands": [
+			{
+				"command": "ConfigureDispatchAccount",
+				"paths": 150,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.reservations was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "ReserveDispatch",
+				"paths": 562,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.reservations was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "StartReservation",
+				"paths": 212,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.reservations was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "ReleaseReservation",
+				"paths": 212,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.reservations was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "ConfirmReservation",
+				"paths": 557,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.reservations was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "ExpirePendingReservations",
+				"paths": 123,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.reservations was tried with up to 2 items"
+				]
+			},
+			{
+				"command": "ClearDispatchOverrun",
+				"paths": 164,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.reservations was tried with up to 2 items"
+				]
+			}
+		],
+		"compared": 0,
+		"uncompared": 1637,
+		"unread": [
+			"state.reservations[n].hold: a check written by hand",
+			"ConfigureDispatchAccount.aggregateId: a string matching the RegExp ^(?:runner|build-machine|traffic-backend):.+$",
+			"ReserveDispatch.aggregateId: a string matching the RegExp ^(?:runner|build-machine|traffic-backend):.+$",
+			"StartReservation.aggregateId: a string matching the RegExp ^(?:runner|build-machine|traffic-backend):.+$",
+			"ReleaseReservation.aggregateId: a string matching the RegExp ^(?:runner|build-machine|traffic-backend):.+$",
+			"ConfirmReservation.aggregateId: a string matching the RegExp ^(?:runner|build-machine|traffic-backend):.+$",
+			"ExpirePendingReservations.aggregateId: a string matching the RegExp ^(?:runner|build-machine|traffic-backend):.+$",
+			"ClearDispatchOverrun.aggregateId: a string matching the RegExp ^(?:runner|build-machine|traffic-backend):.+$"
+		],
+		"unkept": [],
+		"assumptions": [
+			"whole numbers are exact: a number stays within ±2^53, and a bigint has no limit",
+			"a duration an input holds is a whole number of milliseconds",
+			"code between two waits takes no time: a time limit never stops a computation that does not wait",
+			"an event or rejection whose fields fail its schema crashes the command, and nothing is committed"
+		]
+	},
+	"AuthSession": {
+		"invariants": [
+			"originObserved"
+		],
+		"transitions": [
+			"sessionOwner",
+			"revocationFinal",
+			"resumeCount"
+		],
+		"commands": [
+			{
+				"command": "EstablishAuthSession",
+				"paths": 7,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.observedBoxes was tried with up to 3 items"
+				]
+			},
+			{
+				"command": "ResumeAuthSession",
+				"paths": 44,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.observedBoxes was tried with up to 3 items"
+				]
+			},
+			{
+				"command": "RefreshAuthSession",
+				"paths": 32,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.observedBoxes was tried with up to 3 items"
+				]
+			},
+			{
+				"command": "RevokeAuthSession",
+				"paths": 14,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.observedBoxes was tried with up to 3 items"
+				]
+			}
+		],
+		"compared": 1,
+		"uncompared": 96,
+		"unread": [
+			"state.issuerOrigin: a string matching the RegExp ^https?:\\/\\/[^\\s/$.?#].[^\\s]*$",
+			"state.handleDigest: a string matching the RegExp ^sha256:[a-f0-9]{16,64}$",
+			"state.signingKeyFingerprint: a string matching the RegExp ^sha256:[a-f0-9]{16,64}$",
+			"state.originBoxId: a string matching the RegExp ^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+			"state.observedBoxes: a check written by hand",
+			"EstablishAuthSession.issuerOrigin: a string matching the RegExp ^https?:\\/\\/[^\\s/$.?#].[^\\s]*$",
+			"EstablishAuthSession.handleDigest: a string matching the RegExp ^sha256:[a-f0-9]{16,64}$",
+			"EstablishAuthSession.signingKeyFingerprint: a string matching the RegExp ^sha256:[a-f0-9]{16,64}$",
+			"EstablishAuthSession.boxId: a string matching the RegExp ^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+			"ResumeAuthSession.boxId: a string matching the RegExp ^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+			"ResumeAuthSession.signingKeyFingerprint: a string matching the RegExp ^sha256:[a-f0-9]{16,64}$",
+			"RefreshAuthSession.boxId: a string matching the RegExp ^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+			"RefreshAuthSession.nextHandleDigest: a string matching the RegExp ^sha256:[a-f0-9]{16,64}$",
+			"RefreshAuthSession.signingKeyFingerprint: a string matching the RegExp ^sha256:[a-f0-9]{16,64}$"
+		],
+		"unkept": [
+			"EstablishAuthSession writes state.issuerOrigin, which has to be a string matching the RegExp ^https?:\\/\\/[^\\s/$.?#].[^\\s]*$: the prover does not read that check, so it is not proved kept",
+			"EstablishAuthSession writes state.handleDigest, which has to be a string matching the RegExp ^sha256:[a-f0-9]{16,64}$: the prover does not read that check, so it is not proved kept",
+			"EstablishAuthSession writes state.signingKeyFingerprint, which has to be a string matching the RegExp ^sha256:[a-f0-9]{16,64}$: the prover does not read that check, so it is not proved kept",
+			"EstablishAuthSession writes state.originBoxId, which has to be a string matching the RegExp ^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$: the prover does not read that check, so it is not proved kept",
+			"EstablishAuthSession writes state.observedBoxes, which has to be a check written by hand: the prover does not read that check, so it is not proved kept",
+			"ResumeAuthSession writes state.observedBoxes, which has to be a check written by hand: the prover does not read that check, so it is not proved kept",
+			"RefreshAuthSession writes state.handleDigest, which has to be a string matching the RegExp ^sha256:[a-f0-9]{16,64}$: the prover does not read that check, so it is not proved kept",
+			"RevokeAuthSession writes state.signingKeyFingerprint, which has to be a string matching the RegExp ^sha256:[a-f0-9]{16,64}$: the prover does not read that check, so it is not proved kept",
+			"RevokeAuthSession writes state.originBoxId, which has to be a string matching the RegExp ^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$: the prover does not read that check, so it is not proved kept",
+			"RevokeAuthSession writes state.observedBoxes, which has to be a check written by hand: the prover does not read that check, so it is not proved kept"
+		],
+		"assumptions": [
+			"whole numbers are exact: a number stays within ±2^53, and a bigint has no limit",
+			"a duration an input holds is a whole number of milliseconds",
+			"code between two waits takes no time: a time limit never stops a computation that does not wait",
+			"an event or rejection whose fields fail its schema crashes the command, and nothing is committed"
+		]
+	},
+	"AuthWorkspace": {
+		"invariants": [
+			"hasAuthorizedBox"
+		],
+		"transitions": [
+			"retainOwnerAndBoxes",
+			"bootstrapBeforeReady",
+			"rotationRequiresBootstrap"
+		],
+		"commands": [
+			{
+				"command": "BeginOnboarding",
+				"paths": 15,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.authorizedBoxes was tried with up to 3 items"
+				]
+			},
+			{
+				"command": "ConfigureBetterAuthIssuer",
+				"paths": 121,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.authorizedBoxes was tried with up to 3 items"
+				]
+			},
+			{
+				"command": "CompleteIssuerBootstrap",
+				"paths": 22,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.authorizedBoxes was tried with up to 3 items"
+				]
+			},
+			{
+				"command": "FailIssuerBootstrap",
+				"paths": 22,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.authorizedBoxes was tried with up to 3 items"
+				]
+			},
+			{
+				"command": "AuthorizeBox",
+				"paths": 28,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.authorizedBoxes was tried with up to 3 items"
+				]
+			},
+			{
+				"command": "RotateSigningKey",
+				"paths": 40,
+				"accepted": true,
+				"results": "Bounded",
+				"limits": [
+					"state.authorizedBoxes was tried with up to 3 items"
+				]
+			}
+		],
+		"compared": 2,
+		"uncompared": 246,
+		"unread": [
+			"state.profileName: a string matching the RegExp ^[a-z0-9][a-z0-9._-]{0,63}$",
+			"state.stage: a string matching the RegExp ^[a-z0-9][a-z0-9._-]{0,63}$",
+			"state.vaultProvider: a string with no leading or trailing whitespace",
+			"state.signingKeyLocator: a string matching the RegExp ^owner:\\/\\/[A-Z][A-Z0-9_]{1,127}$",
+			"state.authorizedBoxes: a check written by hand",
+			"state.authorizedBoxes[n]: a string matching the RegExp ^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+			"state.issuerOrigin: a string matching the RegExp ^https?:\\/\\/[^\\s/$.?#].[^\\s]*$",
+			"state.basePath: a string matching the RegExp ^\\/[a-zA-Z0-9/_-]*$",
+			"state.signingKeyFingerprint: a string matching the RegExp ^sha256:[a-f0-9]{16,64}$",
+			"BeginOnboarding.profileName: a string matching the RegExp ^[a-z0-9][a-z0-9._-]{0,63}$",
+			"BeginOnboarding.stage: a string matching the RegExp ^[a-z0-9][a-z0-9._-]{0,63}$",
+			"BeginOnboarding.vaultProvider: a string with no leading or trailing whitespace",
+			"BeginOnboarding.signingKeyLocator: a string matching the RegExp ^owner:\\/\\/[A-Z][A-Z0-9_]{1,127}$",
+			"BeginOnboarding.initialBoxId: a string matching the RegExp ^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+			"ConfigureBetterAuthIssuer.issuerOrigin: a string matching the RegExp ^https?:\\/\\/[^\\s/$.?#].[^\\s]*$",
+			"ConfigureBetterAuthIssuer.basePath: a string matching the RegExp ^\\/[a-zA-Z0-9/_-]*$",
+			"CompleteIssuerBootstrap.signingKeyFingerprint: a string matching the RegExp ^sha256:[a-f0-9]{16,64}$",
+			"AuthorizeBox.boxId: a string matching the RegExp ^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
+			"RotateSigningKey.nextSigningKeyLocator: a string matching the RegExp ^owner:\\/\\/[A-Z][A-Z0-9_]{1,127}$"
+		],
+		"unkept": [
+			"BeginOnboarding writes state.profileName, which has to be a string matching the RegExp ^[a-z0-9][a-z0-9._-]{0,63}$: the prover does not read that check, so it is not proved kept",
+			"BeginOnboarding writes state.stage, which has to be a string matching the RegExp ^[a-z0-9][a-z0-9._-]{0,63}$: the prover does not read that check, so it is not proved kept",
+			"BeginOnboarding writes state.vaultProvider, which has to be a string with no leading or trailing whitespace: the prover does not read that check, so it is not proved kept",
+			"BeginOnboarding writes state.signingKeyLocator, which has to be a string matching the RegExp ^owner:\\/\\/[A-Z][A-Z0-9_]{1,127}$: the prover does not read that check, so it is not proved kept",
+			"BeginOnboarding writes state.authorizedBoxes, which has to be a check written by hand: the prover does not read that check, so it is not proved kept",
+			"BeginOnboarding writes state.authorizedBoxes[n], which has to be a string matching the RegExp ^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$: the prover does not read that check, so it is not proved kept",
+			"ConfigureBetterAuthIssuer writes state.issuerOrigin, which has to be a string matching the RegExp ^https?:\\/\\/[^\\s/$.?#].[^\\s]*$: the prover does not read that check, so it is not proved kept",
+			"ConfigureBetterAuthIssuer writes state.basePath, which has to be a string matching the RegExp ^\\/[a-zA-Z0-9/_-]*$: the prover does not read that check, so it is not proved kept",
+			"ConfigureBetterAuthIssuer writes state.signingKeyFingerprint, which has to be a string matching the RegExp ^sha256:[a-f0-9]{16,64}$: the prover does not read that check, so it is not proved kept",
+			"CompleteIssuerBootstrap writes state.signingKeyFingerprint, which has to be a string matching the RegExp ^sha256:[a-f0-9]{16,64}$: the prover does not read that check, so it is not proved kept",
+			"AuthorizeBox writes state.authorizedBoxes, which has to be a check written by hand: the prover does not read that check, so it is not proved kept",
+			"AuthorizeBox writes state.authorizedBoxes[n], which has to be a string matching the RegExp ^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$: the prover does not read that check, so it is not proved kept",
+			"RotateSigningKey writes state.signingKeyLocator, which has to be a string matching the RegExp ^owner:\\/\\/[A-Z][A-Z0-9_]{1,127}$: the prover does not read that check, so it is not proved kept",
+			"RotateSigningKey writes state.signingKeyFingerprint, which has to be a string matching the RegExp ^sha256:[a-f0-9]{16,64}$: the prover does not read that check, so it is not proved kept"
+		],
+		"assumptions": [
+			"whole numbers are exact: a number stays within ±2^53, and a bigint has no limit",
+			"a duration an input holds is a whole number of milliseconds",
+			"code between two waits takes no time: a time limit never stops a computation that does not wait",
+			"an event or rejection whose fields fail its schema crashes the command, and nothing is committed"
+		]
+	},
+	"TrafficRoute": {
+		"invariants": [
+			"swapCapacity"
+		],
+		"transitions": [
+			"challengerOrigin",
+			"providerOrigin",
+			"loweredBeforeRamp",
+			"increasingTraffic",
+			"proposalClock",
+			"resolutionClock",
+			"completedRamp",
+			"rollback",
+			"migrationBinding"
+		],
+		"commands": [
+			{
+				"command": "RegisterTrafficIncumbent",
+				"paths": 6,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "ProposeBudgetMigration",
+				"paths": 940,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "RecordTtlLowered",
+				"paths": 29,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "RecordRampStep",
+				"paths": 22,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "CompleteTrafficCutover",
+				"paths": 22,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "RollbackTrafficCutover",
+				"paths": 26,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "FlagCutoverReconciliation",
+				"paths": 46,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			},
+			{
+				"command": "ResolveTrafficCutoverReconciliation",
+				"paths": 40,
+				"accepted": true,
+				"results": "Proved",
+				"limits": []
+			}
+		],
+		"compared": 447,
+		"uncompared": 0,
+		"unread": [
+			"state.incumbent.provider: a string with no leading or trailing whitespace",
+			"RegisterTrafficIncumbent.aggregateId: a string matching the RegExp ^[^\\uD800-\\uDFFF]+$",
+			"RegisterTrafficIncumbent.incumbent.provider: a string with no leading or trailing whitespace",
+			"ProposeBudgetMigration.aggregateId: a string matching the RegExp ^[^\\uD800-\\uDFFF]+$",
+			"ProposeBudgetMigration.to.provider: a string with no leading or trailing whitespace",
+			"ProposeBudgetMigration.expectedIncumbent.provider: a string with no leading or trailing whitespace",
+			"RecordTtlLowered.aggregateId: a string matching the RegExp ^[^\\uD800-\\uDFFF]+$",
+			"RecordRampStep.aggregateId: a string matching the RegExp ^[^\\uD800-\\uDFFF]+$",
+			"CompleteTrafficCutover.aggregateId: a string matching the RegExp ^[^\\uD800-\\uDFFF]+$",
+			"RollbackTrafficCutover.aggregateId: a string matching the RegExp ^[^\\uD800-\\uDFFF]+$",
+			"FlagCutoverReconciliation.aggregateId: a string matching the RegExp ^[^\\uD800-\\uDFFF]+$",
+			"ResolveTrafficCutoverReconciliation.aggregateId: a string matching the RegExp ^[^\\uD800-\\uDFFF]+$"
+		],
+		"unkept": [
+			"RegisterTrafficIncumbent writes state.incumbent.provider, which has to be a string with no leading or trailing whitespace: the prover does not read that check, so it is not proved kept",
+			"CompleteTrafficCutover writes state.incumbent.provider, which has to be a string with no leading or trailing whitespace: the prover does not read that check, so it is not proved kept"
+		],
+		"assumptions": [
+			"whole numbers are exact: a number stays within ±2^53, and a bigint has no limit",
+			"a duration an input holds is a whole number of milliseconds",
+			"code between two waits takes no time: a time limit never stops a computation that does not wait",
+			"an event or rejection whose fields fail its schema crashes the command, and nothing is committed"
+		]
+	}
+}
