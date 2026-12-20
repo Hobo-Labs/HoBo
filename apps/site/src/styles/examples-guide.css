@@ -32,9 +32,6 @@
 	margin: 0.75rem auto 0;
 	text-wrap: balance;
 }
-.guide-reference {
-	margin: 0 var(--inset) 1.5rem;
-}
 .guide-layout {
 	max-width: 57rem;
 	margin-inline: auto;
@@ -869,6 +866,21 @@
 	margin-top: 0.6rem;
 }
 
+.guide .nod-claim code {
+	display: block;
+	margin-top: 0.6rem;
+	font-size: 0.95rem;
+	user-select: all;
+}
+.guide .nod-frame {
+	display: block;
+	width: 100%;
+	height: min(78vh, 46rem);
+	margin-top: 1rem;
+	border: 1.5px solid var(--border-strong);
+	border-radius: var(--radius);
+	background: var(--bg);
+}
 .guide .guide-output p {
 	font-size: 0.95rem;
 	margin-top: 0.6rem;

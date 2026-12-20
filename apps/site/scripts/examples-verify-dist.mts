@@ -117,7 +117,8 @@ async function verifyExampleLinks(browser: Browser, width: number) {
 			(await nod
 				.getByRole("link", { name: "Explore Nod" })
 				.getAttribute("href")) === "/HoBo/apps/nod/" &&
-			(await page.locator("[data-run]").isHidden()) &&
+			(await page.locator("[data-run]").textContent())?.includes("Run Nod") ===
+				true &&
 			(await page.locator("[data-prompt]").isHidden()),
 	);
 	await page.goBack();

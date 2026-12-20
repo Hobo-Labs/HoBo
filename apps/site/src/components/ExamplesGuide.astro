@@ -144,7 +144,7 @@ const companion =
 		<h1 id="guide-title">See HoBo in action</h1>
 		<p>
 			Pick an example to run. <a href="#hello">Hello World</a> runs in this tab without an account.{" "}
-			<a href="#nod">Nod</a> runs on a computer you control.
+			<a href="#nod">Nod</a> runs on a Linux machine inside this tab.
 		</p>
 		<button type="button" data-open-connections aria-haspopup="dialog" disabled>
 			<Icon name="settings" size={17} /><span>GitHub &amp; keys</span>
@@ -345,16 +345,20 @@ const companion =
 						);
 					})
 				}
-				<section data-story="nod" data-reference hidden aria-labelledby="title-nod">
+				<section data-story="nod" hidden aria-labelledby="title-nod">
 					<header>
 						<h2 tabindex="-1" id="title-nod">{nod.job} with {nod.title}</h2>
 						<p>{nod.outcome}</p>
-						<p>{nod.prerequisite}</p>
-						<p>{nod.custody}</p>
+						<p>
+							HoBo installs Nod, its database and a small model on a Linux machine inside this tab. Use a desktop
+							browser with about 4 GB of free memory.
+						</p>
+						<p>
+							This browser profile keeps your chats. The model runs in the tab, so messages stay on this device.
+							Nod has no internet access here, so app connections and web search are off.
+						</p>
+						<p><a href={href(`/apps/${nod.id}/`)}>Explore {nod.title} and how to host it yourself</a></p>
 					</header>
-					<div class="guide-reference">
-						<a class="btn btn-primary" href={href(`/apps/${nod.id}/`)}>Explore {nod.title}</a>
-					</div>
 				</section>
 				<AppPreview />
 				<div class="guide-fields consent" data-consent hidden>

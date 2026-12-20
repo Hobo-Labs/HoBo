@@ -8,8 +8,8 @@
 		"webUi": true
 	},
 	"scripts": {
-		"dev": "node scripts/browser-assets.mts && astro dev",
-		"prebuild": "pnpm run generate:recipe-terms && node scripts/browser-assets.mts",
+		"dev": "node scripts/browser-assets.mts && node scripts/nod-assets.mts && astro dev",
+		"prebuild": "pnpm run generate:recipe-terms && node scripts/browser-assets.mts && node scripts/nod-assets.mts",
 		"build": "astro build && node --import ../../scripts/lib/ts-loader.mts scripts/package-examples.mts",
 		"codegen": "pnpm --dir ../.. exec node --import ./scripts/lib/ts-loader.mts tools/schema-tools/src/cli.ts --packages-root . --filter apps/site",
 		"codegen:check": "pnpm --dir ../.. exec node --import ./scripts/lib/ts-loader.mts tools/schema-tools/src/cli.ts --check --packages-root . --filter apps/site",

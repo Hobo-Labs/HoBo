@@ -1,6 +1,7 @@
 import { appRules, enforceAppRules } from "./application-rules.js";
 import { availableExamples } from "./browser/available.js";
 import { runLinux } from "./browser/linux.js";
+import { nodPanel } from "./browser/nod/panel.js";
 import { openPreview } from "./browser/preview.js";
 import type { Task } from "./browser/tasks.js";
 import { transfer } from "./browser/transfer.js";
@@ -43,6 +44,7 @@ export async function startGuide() {
 	const preview = get("[data-preview]");
 	const base = root.dataset.base ?? "";
 	if (!base) throw new Error("Missing examples URL.");
+	const nod = nodPanel(output, base);
 	const { result: local, storage } = await availableExamples(base);
 	let temporaryTasks: Task[] = [];
 	const tasks = transfer(root, base, () => temporaryTasks);
@@ -84,7 +86,7 @@ export async function startGuide() {
 	const slot = get("[data-setup-slot]");
 	const localCheck = get("[data-check-code]");
 	localCheck.hidden = !local.has("sandbox");
-	let kind: Workload | "ci" = "todo";
+	let kind: Workload | "ci" | "nod" = "todo";
 	let story = get("[data-story=todo]");
 	let connected = false;
 	const edge = root.hasAttribute("data-edge");
@@ -194,7 +196,39 @@ export async function startGuide() {
 			error instanceof Error ? error.message : "Please try again.",
 		);
 	}
+	function nodActions() {
+		for (const selector of [
+			"[data-prompt]",
+			"[data-consent]",
+			"[data-connect]",
+			"[data-copies]",
+			"[data-ci-help]",
+			"[data-import-state]",
+			"[data-import-tasks]",
+			"[data-take-tasks]",
+			"[data-carry]",
+		])
+			get(selector).hidden = true;
+		publishNext.hidden = true;
+		get(".guide-action").hidden = false;
+		run.hidden = false;
+		run.disabled = false;
+		label.textContent = nod.running() ? "Stop Nod" : "Run Nod";
+		return nod.running()
+			? ""
+			: "Installs Nod, its database and a small model in this browser. First run downloads about 300 MB.";
+	}
+	async function stopNod() {
+		busy(true);
+		try {
+			await nod.stop();
+		} finally {
+			busy(false);
+			reset();
+		}
+	}
 	function actions() {
+		if (kind === "nod") return nodActions();
 		const needs = missing();
 		const app = isApp(kind),
 			waiting = !chosen();
@@ -337,19 +371,8 @@ export async function startGuide() {
 		label.textContent = next[0] ?? "";
 		return next[1] ?? "";
 	}
-	function showReference() {
-		for (const selector of [
-			"[data-prompt]",
-			".guide-action",
-			"[data-consent]",
-			"[data-connect]",
-			"[data-copies]",
-			"[data-ci-help]",
-		])
-			get(selector).hidden = true;
-		status("ready", "", "");
-	}
 	function reset() {
+		if (kind === "nod" && nod.running()) return void nodActions();
 		ai.gateway.reset();
 		revoke?.();
 		revoke = undefined;
@@ -362,7 +385,6 @@ export async function startGuide() {
 			item.removeAttribute("data-routed");
 			item.removeAttribute("data-traced");
 		}
-		if (story.hasAttribute("data-reference")) return showReference();
 		const hint = actions();
 		const published = selected().filter(
 			(id) => copies.find(kind, id)?.verified,
@@ -405,8 +427,10 @@ export async function startGuide() {
 				);
 		}
 
+		if (id !== "nod" && nod.running()) await nod.stop();
 		if (id === "nod") {
 			showStory(id);
+			kind = id;
 			reset();
 			return;
 		}
@@ -490,6 +514,8 @@ export async function startGuide() {
 	}
 	async function execute() {
 		if (kind === "ci") return ci.run();
+		if (kind === "nod")
+			return nod.start((title, detail) => status("routing", title, detail));
 		if (isApp(kind)) {
 			if (selected().length) {
 				const providers = missing();
@@ -791,6 +817,7 @@ export async function startGuide() {
 		}
 	};
 	run.addEventListener("click", async () => {
+		if (kind === "nod" && nod.running()) return stopNod();
 		if (kind === "sandbox") {
 			const candidate = boxes.update();
 			if (!candidate)
