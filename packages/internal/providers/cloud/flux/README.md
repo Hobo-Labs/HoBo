@@ -38,6 +38,10 @@ after the pact world has matched the request, and the server error comes from a
 `cueBinary()` in `@hobo/repo-root` (`HOBO_CUE_BIN`, then `.tools`, then `PATH`,
 each version-checked) and fail when it is missing.
 
+`test/app-resolver.test.ts` runs the shared resolver conformance suite from
+`@hobo/testing-conformance/cloud`, a workspace development dependency, so turbo
+builds that package before these tests and impact selection sees the edge.
+
 Live lane (read-only, public API; skipped with a visible reason unless all are
 set): `HOBO_FLUX_LIVE=1`, `FLUX_LIVE_APP_NAME`, `FLUX_LIVE_APP_OWNER`,
 `FLUX_LIVE_COMPONENT`, `FLUX_LIVE_IMAGE`.

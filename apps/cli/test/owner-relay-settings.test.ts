@@ -23,7 +23,7 @@ function fixture() {
 			origin,
 			id,
 		);
-	return { entries, request, deposit, run };
+	return { entries, request, deposit, run, store };
 }
 it("reopens a complete verified account without prompting or writing", async () => {
 	const { request, deposit, run } = fixture();
@@ -121,4 +121,24 @@ it("reconciles an interrupted write and keeps the remaining values for retry", a
 	expect(deposit).toHaveBeenCalledTimes(2);
 	expect(request.mock.calls[1]?.[1].message).not.toContain("Production origin");
 	expect(entries.get("HOBO_CI_BOOTSTRAP_ACCOUNT_ID")).toBe("hobo-labs");
+});
+it("rechecks an unavailable readback without replaying an approved relay write", async () => {
+	const { store, entries, request, deposit, run } = fixture();
+	entries.delete("HOBO_CI_PUBLIC_URL");
+	request
+		.mockResolvedValueOnce(approval)
+		.mockResolvedValueOnce({ action: "accept", content: {} });
+	const read = store.read;
+	deposit.mockImplementationOnce(async () => {
+		entries.set("HOBO_CI_PUBLIC_URL", origin);
+		store.read = async () => {
+			store.read = read;
+			throw new Error("temporary");
+		};
+	});
+	await run();
+	expect(deposit).toHaveBeenCalledOnce();
+	expect(request.mock.calls[1]?.[1].recovery).toMatchObject({
+		submit: "Retry read",
+	});
 });

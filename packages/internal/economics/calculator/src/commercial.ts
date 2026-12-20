@@ -1,3 +1,4 @@
+import type { ParsedCommercialRequest } from "./_generated/cue/data_models/parse.js";
 import type {
 	CommercialPlan,
 	CommercialRequest,
@@ -17,7 +18,26 @@ function distinct(keys: string[]) {
 		throw new RangeError("duplicate commercial identifier");
 }
 
-function validate(request: CommercialRequest) {
+declare const admitted: unique symbol;
+type Objective = CommercialRequest["objective"];
+export type AdmittedCommercialRequest = ParsedCommercialRequest & {
+	readonly [admitted]: true;
+} & (
+		| Required<Pick<CommercialRequest, "budget">>
+		| {
+				budget?: never;
+				breachBps?: never;
+				objective: Exclude<Objective, "breach">;
+		  }
+	) &
+	(
+		| ({ objective: "unit" } & Required<Pick<CommercialRequest, "outcome">>)
+		| { objective: Exclude<Objective, "unit"> }
+	);
+
+function validate(
+	request: ParsedCommercialRequest,
+): asserts request is AdmittedCommercialRequest {
 	distinct(request.scenarios.map((s) => s.id));
 	distinct(request.plans.map((s) => s.id));
 	distinct((request.measurements ?? []).map((m) => m.id));
@@ -93,7 +113,7 @@ function execute(
 	return true;
 }
 
-function independent(plan: CommercialPlan, request: CommercialRequest) {
+function independent(plan: CommercialPlan, request: AdmittedCommercialRequest) {
 	if (
 		request.scenarios.length !== 1 ||
 		request.outcome ||
@@ -160,7 +180,7 @@ function prefixes(paths: ReturnType<typeof observations>[]) {
 }
 
 function simulate(
-	request: CommercialRequest,
+	request: AdmittedCommercialRequest,
 	plan: CommercialPlan,
 	paths: ReturnType<typeof prefixes>,
 	choose: (count: number) => number,

@@ -1,0 +1,233 @@
+import { isJsonObject, type JsonObject } from "./json.js";
+import type { ClientRequest } from "./mcp-store-choice.js";
+import type { OwnerAppAccess } from "./owner-app-access.js";
+import type { diagnoseOwnerApp } from "./owner-app-verify.js";
+import {
+	checkOwnerSignal,
+	OwnerDeviceFailure,
+} from "./owner-device-failure.js";
+
+type Diagnosis = Awaited<ReturnType<typeof diagnoseOwnerApp>>;
+export type AppProblem = Extract<Diagnosis, { problem: string }>["problem"];
+type Prompt = {
+	heading: string;
+	submit: string;
+	links: { label: string; href: string }[];
+	autocheck?: boolean;
+	code?: string;
+};
+type PromptOptions = { recovery?: Prompt };
+export type AppForm = (
+	message: string,
+	properties: JsonObject,
+	recovery?: Prompt,
+) => Promise<JsonObject>;
+export function ownerAppForm(
+	request: ClientRequest,
+	signal: AbortSignal,
+): AppForm {
+	return async (message, properties, recovery) => {
+		checkOwnerSignal(signal);
+		const details: PromptOptions = {};
+		if (recovery) details.recovery = recovery;
+		const reply = await request("elicitation/create", {
+			mode: "form",
+			ownerApp: true,
+			message,
+			...details,
+			requestedSchema: {
+				type: "object",
+				properties,
+				required: Object.keys(properties),
+				additionalProperties: false,
+			},
+		});
+		checkOwnerSignal(signal);
+		if (
+			!isJsonObject(reply) ||
+			reply.action !== "accept" ||
+			!isJsonObject(reply.content) ||
+			Object.keys(reply.content).some(
+				(name) => !Object.hasOwn(properties, name),
+			)
+		)
+			throw new OwnerDeviceFailure("HOBO_OWNER_CANCELLED");
+		return reply.content;
+	};
+}
+export type AppHint = {
+	appId: string;
+	clientId: string;
+	ownerLogin?: string;
+	ownerType?: string;
+};
+const segment = /^[A-Za-z0-9][A-Za-z0-9-]{0,99}$/u;
+export function githubActions(
+	project: string,
+	repository: string,
+	hint?: AppHint,
+) {
+	const org = repository.split("/")[0];
+	const slug = segment.test(project) ? project : undefined;
+	const owner = hint?.ownerLogin;
+	const settings =
+		owner && segment.test(owner) && hint?.ownerType === "Organization"
+			? `/organizations/${owner}/settings/apps`
+			: "/settings/apps";
+	const link = (label: string, path: string) => ({
+		label,
+		href: `https://github.com${path}`,
+	});
+	const manage = link(
+		"Open GitHub App settings",
+		slug && hint ? `${settings}/${slug}` : "/settings/apps",
+	);
+	const install = slug
+		? [link("Install GitHub App", `/apps/${slug}/installations/new`)]
+		: [];
+	const permissions = [
+		...(org && segment.test(org)
+			? [
+					link(
+						"Review repository access",
+						`/organizations/${org}/settings/installations`,
+					),
+				]
+			: []),
+		link("Manage installations", "/settings/installations"),
+	];
+	return {
+		manage,
+		install,
+		permissions,
+		device: link("Authorize on GitHub", "/login/device"),
+	};
+}
+type Actions = ReturnType<typeof githubActions>;
+type Failure = AppProblem | Exclude<OwnerAppAccess, "authorized">;
+export function appRecoveryStep(
+	state: Failure,
+	actions: Actions,
+	repo: string,
+) {
+	const { manage, install, permissions } = actions;
+	const step = (
+		heading: string,
+		message: string,
+		links: Prompt["links"],
+		submit = "Check again",
+		autocheck = false,
+	) => ({ message, recovery: { heading, submit, links, autocheck } });
+	switch (state) {
+		case "install":
+			return step(
+				"Install the GitHub App",
+				"Choose the account that owns " +
+					repo +
+					" and include that repository. If approval is pending, return after an administrator accepts.",
+				install,
+				"Check installation",
+				true,
+			);
+		case "authorize":
+			return step(
+				"Grant repository access",
+				"Select " +
+					repo +
+					" and accept any pending permissions. Use a GitHub account with access to the repository.",
+				permissions,
+				"Check access",
+				true,
+			);
+		case "suspended":
+			return step(
+				"Resume the installation",
+				"Ask the account that suspended the installation to restore it, then check access again.",
+				permissions,
+				"Check installation",
+				true,
+			);
+		case "configuration":
+			return step(
+				"Review GitHub App settings",
+				"Check the App permissions, callback and webhook configuration before continuing.",
+				[manage],
+				"Verify settings",
+				true,
+			);
+		case "identity":
+			return step(
+				"Check the GitHub App identity",
+				"The App and the approved relay or installation do not match. Verify the selected project and App before continuing.",
+				[manage],
+			);
+		case "key":
+			return step(
+				"Replace the signing key",
+				"GitHub rejected the signing key. Generate a new key in Private keys and keep the previous key until the new deployment is verified.",
+				[manage],
+				"Verify replacement",
+			);
+		case "unsupported":
+			return step(
+				"Enable device authorization",
+				"Enable Device Flow in the App settings, save and retry. If device authorization is unavailable, verify installation using the App signing key.",
+				[manage],
+				"Continue",
+			);
+		case "denied":
+			return step(
+				"Authorization declined",
+				"GitHub did not grant access. Start a new request when ready, or cancel without changing the store.",
+				[],
+				"Request access",
+			);
+		case "expired":
+			return step(
+				"GitHub code expired",
+				"Your store is still connected. Request a new code to continue.",
+				[],
+				"Get new code",
+			);
+		case "transient":
+			return step(
+				"GitHub is temporarily unavailable",
+				"Wait for GitHub to respond or the rate limit to reset. Your entries are preserved.",
+				[],
+				"Retry check",
+			);
+		case "unknown":
+			return step(
+				"Check GitHub access",
+				"HoBo could not confirm the GitHub App. Retry the check or correct an entry.",
+				[manage],
+			);
+	}
+}
+
+export const signingKey = "HOBO_CI_GITHUB_APP_PRIVATE_KEY";
+export const appId = "HOBO_CI_GITHUB_APP_ID";
+export const clientId = "HOBO_CI_GITHUB_APP_CLIENT_ID";
+export const secrets = [
+	signingKey,
+	"HOBO_CI_WEBHOOK_SECRET",
+	"HOBO_CI_GITHUB_APP_CLIENT_SECRET",
+];
+export function nextAppStep(
+	values: ReadonlyMap<string, string>,
+	hint: AppHint | undefined,
+	authorization: "unchecked" | "authorized" | "signed",
+	checkAccess: boolean,
+) {
+	if (
+		hint &&
+		((values.has(appId) && values.get(appId) !== hint.appId) ||
+			(values.has(clientId) && values.get(clientId) !== hint.clientId))
+	)
+		return "identity";
+	if (!values.has(appId)) return "discover";
+	if (!values.has(signingKey) && checkAccess && authorization === "unchecked")
+		return "access";
+	if (!values.has(signingKey)) return "recover";
+	return "verify";
+}
