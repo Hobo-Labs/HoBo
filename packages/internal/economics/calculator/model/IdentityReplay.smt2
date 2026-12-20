@@ -36,9 +36,29 @@
  (and (<= 0 a length) (<= 0 b length) (= (= x y) (= a b))))
 (define-fun control ((index Int)(key Int)(old Int)) Bool
  (= (distinct (write key old) index) (or (distinct old index) (= key incoming))))
+(declare-const needle Int)
+(declare-const prior Int)
+(declare-const probe Int)
+(declare-const probeKey Int)
+(define-fun reverseSearch () Int (ite (= incoming needle) length prior))
+(define-fun upper ((n Int)(last Int)(at Int)(value Int)) Bool
+ (=> (and (<= 0 at) (< at n) (= value needle)) (<= at last)))
+(define-fun atProbe () Int (ite (= probe length) incoming probeKey))
+(define-fun step () Bool
+ (=> (and (<= (- 1) prior) (< prior length)
+          (upper length prior probe probeKey)
+          (=> (and (>= prior 0) (= probe prior)) (= probeKey needle)))
+     (and (= reverseSearch (write needle prior))
+          (<= (- 1) reverseSearch length)
+          (upper (+ length 1) reverseSearch probe atProbe)
+          (=> (and (>= reverseSearch 0) (= probe reverseSearch)) (= atProbe needle))
+          (=> (and (<= 0 probe length) (= atProbe needle))
+              (= (distinct probe reverseSearch) (< probe reverseSearch))))))
 (check-sat)
 (push)
 (assert (not (and
+ (upper 0 (- 1) probe probeKey)
+ step
  (= (or bad @rates) duplicate) (= @offers duplicate) (= @usage duplicate)
  (= @currencies different)
  (= duplicate (< sizeAfter (+ length 1)))
@@ -65,3 +85,6 @@
 (push)(assert (and (= length 0) (not duplicate)))(check-sat)(pop)
 (push)(assert (and (not mismatch) different (not duplicate)))(check-sat)(pop)
 (push)(assert (and (= length 4294967294) (pair left right lastLeft lastRight) (distinct left right) (= right incoming)))(check-sat)(pop)
+(push)(assert (and (= length 0) (= prior (- 1)) (= incoming needle) (= reverseSearch 0)))(check-sat)(pop)
+(push)(assert (and (<= 0 probe) (< probe prior length) (= probeKey needle) (distinct incoming needle) (= reverseSearch prior)))(check-sat)(pop)
+(push)(assert (and (= length 4294967294) (= prior 0) (= incoming needle) (= reverseSearch length)))(check-sat)(pop)

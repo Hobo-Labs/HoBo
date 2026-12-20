@@ -4,6 +4,11 @@ Tests that load `examples/hello-bindle` require the Hono adapter's built output.
 The `@hobo/cli#build` Turbo task builds `@hobo/bindles-hono` before HoBo so
 the fixture can load it after a HoBo build.
 
+`ts-bindle-loader.test.ts` covers the loader on a scaffolded project. The
+hello-bindle manifest itself is pinned by the example's own
+`examples/hello-bindle/test/bindle.test.ts`, so no CLI test imports the example
+by path.
+
 `cd-journal-provisioners.test.ts` runs two machines against one owner store
 for each store that offers a create-only claim. The Bitwarden Secrets Manager
 and 1Password stores are in-memory clients defined in that file, so they stay
@@ -14,3 +19,7 @@ create that answers 400 when the secret exists, reads by name and the names
 list). The claim's records carry the current time, so the
 `@hobo/secrets-infisical` pact, which records exact request bodies, cannot
 replay them.
+
+`ci-relay-yard.test.ts` and the `fixtures/relay-yards/other-provider` Yard take
+the relay's existing connections from the `@hobo/relay/deploy/connections`
+entry, a declared dependency, never through a relative path into `apps/relay`.

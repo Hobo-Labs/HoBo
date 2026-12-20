@@ -81,6 +81,11 @@ function evidenceField(
 			: isJsonObject(value) && Object.getPrototypeOf(value) !== Object.prototype
 	)
 		throw new RangeError("invalid routing evidence");
+	if (Object.is(value, -0)) {
+		if (!("rawJSON" in JSON) || !(JSON.rawJSON instanceof Function))
+			throw new RangeError("signed zero evidence unavailable");
+		return JSON.rawJSON("-0");
+	}
 	return value;
 }
 

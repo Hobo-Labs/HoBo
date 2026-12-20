@@ -2,6 +2,10 @@
 
 `selectBudgetTarget` selects a healthy offer from the Yards supplied by the Station and returns that same offer, including its target object and endpoint. It subtracts the remaining credits from the monthly estimate and compares the net cost with the cap, all in integer micros. Equal cost and credits follow the Station’s declared order. An offer listed twice is considered once; two different offers for one target object throw a `TypeError` whose `cause` is the `DuplicateKeyConflict`. Pass an incumbent target object to retain it until the minimum savings threshold is met. The selector runs synchronously. Catch `BudgetRouterError` and inspect its `reason`. `no-healthy-offers` means every endpoint is unavailable or the Station has no offers, and `budget-exhausted` means every healthy offer exceeds the cap.
 
+`BudgetUnique.smt2` checks the shared collector by induction over offers. The first occurrence fixes each target’s rank, repeats keep it, and a conflicting offer identifies the original and the conflicting values. The rank and insertion sequence remain inverse at every prefix, so the budget scan sees every distinct target exactly once.
+
+`BudgetFirstPosition.smt2` tracks the original input position of one target, including when earlier offers repeat. The admission check rejects mutations that replace the first position, ignore a conflict or reject a repeated handle. It also checks the emitted collector against changes to its lookup, comparison and storage.
+
 Fallback uses the same target object identity as incumbent selection. It returns the highest-ranked healthy, affordable offer with a different target, or `undefined` when there is none. Distinct handles can still share an endpoint or a failure domain. `BudgetFallback.smt2` checks the first distinct rank, including repeated offers and retention of the incumbent.
 
 Cost-based choosing for a one-active fleet: whether to keep the active member,
@@ -88,9 +92,11 @@ It verifies fleet admission against a matching incumbent, eligible target,
 decision time, writer epoch, lag bound and optimal baseline destination.
 It also checks health conjunction, net cost, budget, tie order and the
 incumbent savings threshold. Each translated expression has a failing
-control. This assumes a valid fleet decision, trusted candidate evidence,
-and a matching network snapshot. It does not certify
-that an external provider fenced a writer.
+control. The budget selector grammar checks the emitted rejection of
+conflicting offers. `BudgetUnique.smt2` proves the scan sees each distinct
+target once. The model assumes a valid fleet decision, trusted candidate
+evidence and a matching network snapshot. It does not certify that an
+external provider fenced a writer.
 
 ## Gates
 
@@ -247,6 +253,10 @@ minimum savings and authorization with Z3 and eight unsafe mutations.
 The model assumes authentic observations, signature verification and
 serialized writes. It does not prove external health checks or network
 availability.
+The translator reads `compareInstants(instant(a), instant(b)) <op> 0` as
+`a <op> b`, because `compareInstants` orders finite milliseconds
+numerically. The selection grammar matches the deduplicated offer scan and
+the fallback that skips the selected target.
 
 A switch or undo at revision 4294967295 now fails during review before it can request a signature for an event outside the journal schema. Decisions without a transition still work. After building, run node model/check-approved-move.mts to verify the emitted capacity guard, last legal revision and three rejected mutations. All 74 package tests passed with the workspace SQLite setup.
 
@@ -265,3 +275,10 @@ The compiled budget comparator orders by net cost and then by remaining credit. 
 ## Ordering
 
 An approved move is confirmed only when the clock reading, compared as an instant, is not before the proposal and is before the expiry.
+
+## Model imports
+
+The backend-routing proofs import the calculator and routing model helpers
+through their `@hobo/economics-calculator/model/<name>` and
+`@hobo/economics-routing/model/<name>` exports, never by relative path, so the
+declared dependencies carry the edge for turbo and impact selection.

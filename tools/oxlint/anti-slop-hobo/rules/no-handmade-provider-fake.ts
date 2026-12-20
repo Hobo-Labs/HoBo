@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 import { defineRule, type ESTree } from "@oxlint/plugins";
@@ -88,7 +88,8 @@ function interactionPaths(document: PactFile | null): string[] {
 	const interactions = document?.interactions;
 	if (!Array.isArray(interactions)) return [];
 	return interactions.flatMap((interaction: PactInteraction | null) => {
-		const requestPath = interaction?.request?.path;
+		if (interaction === null) return [];
+		const requestPath = interaction.request?.path;
 		if (requestPath === undefined || matchesPathByRule(interaction)) return [];
 		return [String(requestPath)];
 	});
@@ -142,7 +143,7 @@ function importsPactWorld(importer: string, specifier: string): boolean {
 	if (known !== undefined) return known;
 	const found = importCandidates(target).some(
 		(candidate) =>
-			existsSync(candidate) &&
+			statSync(candidate, { throwIfNoEntry: false })?.isFile() &&
 			NAMES_PACT_WORLD_FACTORY.test(readFileSync(candidate, "utf8")),
 	);
 	pactBackedModules.set(target, found);
@@ -195,10 +196,7 @@ function templateText(node: ESTree.TemplateLiteral): string {
 		.join(PLACEHOLDER);
 }
 
-type FunctionNode =
-	| ESTree.ArrowFunctionExpression
-	| ESTree.FunctionExpression
-	| ESTree.FunctionDeclaration;
+type FunctionNode = ESTree.ArrowFunctionExpression | ESTree.Function;
 
 const FETCH_PROPERTIES = new Set([
 	"fetch",
@@ -315,7 +313,11 @@ export const noHandmadeProviderFakeRule = defineRule({
 		let named = new Map<ESTree.Node, string>();
 		let standIns: FunctionNode[] = [];
 		const enclosingClassPath = (fake: FunctionNode): string | undefined => {
-			for (const ancestor of context.sourceCode.getAncestors(fake))
+			for (
+				let ancestor: ESTree.Node | null = fake.parent;
+				ancestor !== null && ancestor !== undefined;
+				ancestor = ancestor.parent
+			)
 				if (ancestor.type === "ClassBody") return named.get(ancestor);
 			return undefined;
 		};
@@ -323,7 +325,11 @@ export const noHandmadeProviderFakeRule = defineRule({
 		let pacts: readonly Segments[] = [];
 		const remember = (node: ESTree.Node, value: string): void => {
 			if (!namesPactPath(value, pacts)) return;
-			for (const ancestor of context.sourceCode.getAncestors(node))
+			for (
+				let ancestor = node.parent;
+				ancestor !== null && ancestor !== undefined;
+				ancestor = ancestor.parent
+			)
 				if (
 					(isFunction(ancestor) || ancestor.type === "ClassBody") &&
 					!named.has(ancestor)

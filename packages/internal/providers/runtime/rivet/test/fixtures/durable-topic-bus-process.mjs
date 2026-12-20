@@ -1,5 +1,6 @@
 /* oxlint-disable anti-slop/no-runtime-typeof -- SAFETY: this test worker checks its IPC request identifier before dispatch. */
-import { createSqliteBusConformanceHostWithStorage } from "./durable-topic-bus-conformance.ts";
+import "../../../../../../../test/setup/install-sqlite-provider.ts";
+import { createSqliteBusConformanceHostWithStorage } from "../../src/testing/durable-topic-bus-conformance.ts";
 
 const [directory, rawClock] = process.argv.slice(2);
 const clock = Number(rawClock);

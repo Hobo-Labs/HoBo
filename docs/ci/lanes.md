@@ -570,9 +570,9 @@ image publisher, its permissions, and its relay and cache policies.
 Changes to the publisher still select the provider tests that read its deployment
 files. Editing the image build script also selects the full provider suite.
 
-The private workspaces `tools/control-plane-integration`, `tools/provider-planning`,
-`tools/provider-conformance` and `tools/service-emulators` declare test dependencies
-separately. Only the service emulator needs the GitHub relay and its Alchemy build.
+The private workspaces `tools/control-plane-integration`, `tools/iac-alchemy-integration`,
+`tools/provider-planning`, `tools/provider-conformance` and `tools/service-emulators`
+declare test dependencies separately. Only the service emulator needs the GitHub relay and its Alchemy build.
 Single-provider client tests belong in the provider package. CLI tests own
 command behavior, process boundaries and CLI integration.
 The CLI topology integration tests reuse Node bytecode across subprocesses
