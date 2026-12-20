@@ -1260,3 +1260,7 @@ ShortcutSettlement uses the emitted final rule scan in place of the assumption a
 Decimal comparison is a total order by value: the same amount at different scales compares equal, and every other pair has a fixed order.
 
 FundingContinuation derives the terminal replay condition from the emitted purchase limits, work checks and grant validation. Each successful iteration consumes work and advances the purchase history. The next iteration checks the remaining deficit rows and bundle cap. Spending exactly the work allowance is legal, and any further pending row triggers the next cutoff. The pending count follows from the same kept and removed row transitions used by FundingWork. Five witnesses and twelve mutations check the boundary.
+
+The shared syntax matcher rejects malformed source and templates before comparing their trees. Binding.smt2 checks node kind, leaf text, ordered child traversal and capture ownership. Adjacent child ranges compose only when their names are disjoint from each other and from earlier captures. The checker compares the executing matcher with an independent syntax pattern using the TypeScript printer. The TypeScript parser, printer and node API are trusted tools.
+
+PostingOperand.smt2 instantiates the reference replay proof at each of the eight valuation and exchange reads in the compiled posting order. A missing operand causes rejection at its own site exactly when supplied and reached. Earlier failures retain priority. A successful reached read returns the same value in the journal and certificate.
