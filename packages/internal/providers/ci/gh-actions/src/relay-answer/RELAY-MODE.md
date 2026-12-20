@@ -98,6 +98,14 @@ the node's own runners are never swept, so this removes only runners a node
 left when it died or when its delete failed. Their fixed names would
 otherwise fence their jobs for good.
 
+A runner counts as deleted only when GitHub answers its `DELETE` with the
+documented 204. Any other answer, a 404 included (GitHub already removes a
+one-job runner after its job, and also answers 404 for a missing permission or
+the wrong installation), and a failed request leave the removal unconfirmed.
+`sweep` lists those in `unconfirmed` (runner name and reason), both its own
+and those left by answered jobs since the last sweep, and never in `deleted`;
+relay wiring logs each as `hobo_ci_relay_runner_removal_unconfirmed`.
+
 ## Facts
 
 `StoreRouteFacts` is the facts source the runner-order walk can use on a node.
