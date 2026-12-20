@@ -159,6 +159,76 @@ describe("in-memory executor: _id order and ranges", () => {
 		);
 	});
 
+	test("numeric ids share a lookup and duplicate-key check across BSON types", async () => {
+		const executor = createMemoryMongoExecutor();
+		const one = { $numberInt: "1" };
+		const long = { $numberLong: "1" };
+		await put(executor, { _id: one });
+		const found = await executor.find({
+			collection: "c",
+			select: { kind: "ids", ids: [long] },
+		});
+		assert.deepEqual(found.documents, [{ _id: one }]);
+		await assert.rejects(
+			executor.bulkWrite({
+				collection: "c",
+				operations: [{ kind: "insert", document: { _id: long } }],
+			}),
+			{ code: 11000 },
+		);
+	});
+
+	test("compound ids preserve field order and exact nested values", async () => {
+		const executor = createMemoryMongoExecutor();
+		const stored = {
+			t: "a",
+			k: [{ $numberLong: "9007199254740993" }, { $numberDouble: "0.5" }],
+		};
+		const k = [
+			{ $numberDecimal: "9007199254740993.0" },
+			{ $numberDecimal: "0.50" },
+		];
+		const reversed = { k, t: "a" };
+		const rounded = {
+			t: "a",
+			k: [{ $numberDouble: "9007199254740992.0" }, { $numberDouble: "0.5" }],
+		};
+		await put(executor, { _id: stored }, { _id: reversed }, { _id: rounded });
+		const result = await executor.bulkWrite({
+			collection: "c",
+			operations: [{ kind: "delete", id: { t: "a", k } }],
+		});
+		assert.equal(result.deleted, 1);
+		assert.deepEqual(await all(executor), [
+			{ _id: rounded },
+			{ _id: reversed },
+		]);
+	});
+
+	test("point requests deduplicate and sort before applying the limit", async () => {
+		const executor = createMemoryMongoExecutor();
+		await put(executor, { _id: "c" }, { _id: "b" }, { _id: "a" });
+		const found = await executor.find({
+			collection: "c",
+			select: { kind: "ids", ids: ["c", "a", "a", "b"] },
+			limit: 2,
+		});
+		assert.deepEqual(found.documents, [{ _id: "a" }, { _id: "b" }]);
+	});
+
+	test("binary ids sort by length, subtype and unsigned bytes", async () => {
+		const executor = createMemoryMongoExecutor();
+		const low = { $binary: { base64: "AA==", subType: "00" } };
+		const high = { $binary: { base64: "/w==", subType: "00" } };
+		const custom = { $binary: { base64: "AA==", subType: "80" } };
+		const longer = { $binary: { base64: "AAA=", subType: "00" } };
+		await put(executor, ...[longer, custom, high, low].map((_id) => ({ _id })));
+		assert.deepEqual(
+			(await all(executor)).map((document) => document._id),
+			[low, high, custom, longer],
+		);
+	});
+
 	test("deleteRange removes exactly the range", async () => {
 		const executor = createMemoryMongoExecutor();
 		await put(
@@ -652,7 +722,10 @@ const leaves: fc.Arbitrary<Ordered> = fc.oneof(
 		.tuple(fc.base64String({ maxLength: 8 }), fc.constantFrom("00", "04"))
 		.map(([base64, subType]) => {
 			const value = { $binary: { base64, subType } };
-			return { value, key: `binary:${JSON.stringify(value)}` };
+			return {
+				value,
+				key: `binary:${subType}:${Buffer.from(base64, "base64").toString("hex")}`,
+			};
 		}),
 	fc.constant<Ordered>({ value: MONGO_MIN_KEY, key: "minKey" }),
 	fc.constant<Ordered>({ value: MONGO_MAX_KEY, key: "maxKey" }),

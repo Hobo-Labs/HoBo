@@ -287,6 +287,19 @@ export function compareMongoValues(
 		}
 		return leftKeys.length - rightKeys.length;
 	}
+	if (leftType === "binData") {
+		const a = binaryOf(left);
+		const b = binaryOf(right);
+		if (a !== undefined && b !== undefined) {
+			const leftBytes = Buffer.from(a.base64, "base64");
+			const rightBytes = Buffer.from(b.base64, "base64");
+			return (
+				leftBytes.length - rightBytes.length ||
+				compareUtf8Bytes(a.subType, b.subType) ||
+				Buffer.compare(leftBytes, rightBytes)
+			);
+		}
+	}
 	if (TYPE_RANK[leftType] === TYPE_RANK.int || leftType === "date") {
 		return compareExactNumbers(
 			leftType === "date" ? exactDateOf(left) : exactNumberOf(left),
@@ -300,9 +313,24 @@ function exactDateOf(value: MongoValue): ExactNumber {
 	return isJsonObject(value) ? exactNumberOf(value.$date ?? null) : EXACT_NAN;
 }
 
+function numericIdentity(value: ExactNumber): string {
+	if (value.rank !== NUMERIC_RANK.finite) return String(value.rank);
+	let { coefficient, exponent } = value;
+	if (coefficient === 0n) return "0e0";
+	while (coefficient % 10n === 0n) {
+		coefficient /= 10n;
+		exponent += 1;
+	}
+	return `${coefficient}e${exponent}`;
+}
+
 /** Identity of an `_id`: field order is significant, as it is in BSON. */
 function slotOf(id: MongoValue): string {
-	return JSON.stringify(id);
+	return JSON.stringify(id, (_key, value: MongoValue) =>
+		TYPE_RANK[mongoTypeOf(value)] === TYPE_RANK.int
+			? { $numeric: numericIdentity(exactNumberOf(value)) }
+			: value,
+	);
 }
 
 const RULE_KEYWORDS = new Set([
@@ -584,10 +612,12 @@ export function createMemoryMongoExecutor(): MemoryMongoExecutor {
 		): MongoDocument[] => {
 			const matches =
 				selector.kind === "ids"
-					? selector.ids.flatMap((id) => {
-							const found = lookup(name, slotOf(stored(id)));
-							return found === undefined ? [] : [found];
-						})
+					? [...new Set(selector.ids.map((id) => slotOf(stored(id))))].flatMap(
+							(slot) => {
+								const found = lookup(name, slot);
+								return found === undefined ? [] : [found];
+							},
+						)
 					: [...view(name).values()].filter((document) =>
 							inRange(
 								document._id ?? null,
