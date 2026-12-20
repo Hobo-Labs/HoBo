@@ -224,3 +224,7 @@ The native provider contract fixture deliberately restores original tracked file
 before every local runner call. Tests prove the outer checkout is overwritten while
 the private source retains both tracked-file mutations and deletions. Each session
 call still executes only its requested step; future steps are not eagerly batched.
+
+## Test fixtures
+
+`@hobo/ci-cf/testing` exports `NativeContext`, a `CiContext` that runs each native runner request as a real process group in a workspace and records requests, roots and terminations, and `verifyNativeConfig`, which checks a request against the installed SDK's own configuration resolver. `test/fixtures/native-context.ts` re-exports `NativeContext` for tests in other packages that still import it by relative path.
