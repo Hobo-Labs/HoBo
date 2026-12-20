@@ -195,6 +195,13 @@
 			"why": "loads the relay's bindle and delivery declarations by URL and exercises the Vercel deployment pact"
 		},
 		{
+			"from": "apps/cli/test/owner-service.test.ts",
+			"needs": [
+				"@hobo/relay#build"
+			],
+			"why": "copies the apps/relay declarations into a scratch project for the owner service's single-pairing deployment"
+		},
+		{
 			"from": "apps/cli/src/ci-up-relay.ts",
 			"needs": [
 				"@hobo/relay#build"
