@@ -9,7 +9,6 @@ import {
 	targetPricingModel,
 	targetPricingUnavailable,
 } from "@hobo/economics-pricing";
-import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	commitmentState,
 	creditState,
@@ -19,7 +18,8 @@ import {
 	rehashScenario,
 	usage,
 	workload,
-} from "../../pricing/test/fixtures.js";
+} from "@hobo/economics-pricing/testing";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	admitIacTarget,
 	BudgetEntitlementSchema,

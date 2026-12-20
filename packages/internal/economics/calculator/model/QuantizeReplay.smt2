@@ -1,0 +1,21 @@
+(declare-const amount Real)
+(declare-const factor Real)
+(declare-const present Bool)
+(declare-const selected Int)
+(assert (and (> factor 0) (<= 0 selected 3) (=> (not present) (= selected 0))))
+(define-fun x () Real (/ amount factor))
+(define-fun mode () Int (ite (= selected 0) 0 (- selected 1)))
+(define-fun reference () Int @reference)
+(define-fun replay () Real
+ (ite present
+  (ite (= selected 0) @default
+   (ite (= selected 1) @ceil (ite (= selected 2) @floor @nearest)))
+  @plain))
+(define-fun expected () Real (ite present (* (to_real reference) factor) amount))
+(push)(assert (distinct replay expected))(check-sat)(pop)
+(push)(assert (and (not present) (< amount 0)))(check-sat)(pop)
+(push)(assert (and present (= selected 0) (= amount 0.1) (= factor 0.25) (= replay 0.25)))(check-sat)(pop)
+(push)(assert (and present (= selected 1) (= amount (- 0.1)) (= factor 0.25) (= replay 0)))(check-sat)(pop)
+(push)(assert (and present (= selected 2) (= amount (- 0.1)) (= factor 0.25) (= replay (- 0.25))))(check-sat)(pop)
+(push)(assert (and present (= selected 3) (= amount (- 0.125)) (= factor 0.25) (= replay (- 0.25))))(check-sat)(pop)
+(push)(assert (and present (= selected 3) (= amount 0.125) (= factor 0.25) (= replay 0.25)))(check-sat)(pop)
