@@ -124,7 +124,7 @@ const PRODUCTION_CHECKS = [
 	{
 		code: "missing-contracts-pact",
 		message:
-			"Keep executable PACT consumer/provider evidence (*.pact.json with consumer, provider, interactions) under the package-local contracts/ folder.",
+			"Add a *.pact.test.ts under contracts/ or test/contracts/ that exercises the consumer and verifies the provider.",
 		passes: (evidence) => evidence.hasContractsPact,
 	},
 ];
@@ -352,13 +352,14 @@ async function collectEvidence(root, packageRoot) {
 		const normalized = normalizePath(file);
 		const ext = path.extname(file).toLowerCase();
 
+		const inContracts = normalized.startsWith("contracts/");
 		if (
-			/\.pact\.json$/i.test(normalized) ||
-			/(^|\/)pacts?\//i.test(normalized)
+			/\.pact\.json$/iu.test(normalized) &&
+			(!hasPactContract || (inContracts && !hasContractsPact)) &&
+			(await isPactContract(path.join(absolutePackageRoot, file)))
 		) {
-			hasPactContract =
-				hasPactContract ||
-				(await isPactContract(path.join(absolutePackageRoot, file)));
+			hasPactContract = true;
+			hasContractsPact ||= inContracts;
 		}
 		if (ext === ".proto") {
 			hasProtobufDefinition = true;
@@ -382,15 +383,6 @@ async function collectEvidence(root, packageRoot) {
 			}
 		}
 		if (
-			normalized.startsWith("contracts/") &&
-			normalized.toLowerCase().endsWith(".pact.json")
-		) {
-			hasContractsPact =
-				hasContractsPact ||
-				(await isPactContract(path.join(absolutePackageRoot, file)));
-		}
-
-		if (
 			SOURCE_EXTENSIONS.has(ext) &&
 			!/(^|\/)_generated(\/|$)/.test(normalized)
 		) {
@@ -398,6 +390,14 @@ async function collectEvidence(root, packageRoot) {
 				path.join(absolutePackageRoot, file),
 				"utf8",
 			);
+			if (
+				!hasContractsPact &&
+				/^(?:test\/)?contracts\/.+\.pact\.test\.ts$/u.test(normalized) &&
+				isExecutablePactTest(contents)
+			) {
+				hasPactContract = true;
+				hasContractsPact = true;
+			}
 			if (!TEST_SOURCE_PATH.test(normalized)) {
 				const isScript = SCRIPT_EXTENSIONS.has(ext);
 				const tokens = isScript
@@ -762,9 +762,20 @@ function escapeRegExp(value) {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-async function isPactContract(file) {
-	if (!/\.pact\.json$/i.test(file)) return false;
+function isExecutablePactTest(contents) {
+	const tokens = scriptTokens(contents, ".ts").join(" ");
+	return (
+		contents.includes("@pact-foundation/pact") &&
+		/\bnew Pact(?:V[34])? \(/u.test(tokens) &&
+		tokens.includes(". executeTest (") &&
+		((tokens.includes("new MessageProviderPact (") &&
+			tokens.includes(". verify (")) ||
+			(tokens.includes("new Verifier (") &&
+				tokens.includes(". verifyProvider (")))
+	);
+}
 
+async function isPactContract(file) {
 	try {
 		const pact = JSON.parse(await readFile(file, "utf8"));
 		return Boolean(
@@ -897,6 +908,30 @@ async function main() {
 	const args = new Set(process.argv.slice(2));
 	const files = unique([...changedFiles(args), ...trackedForeignLockfiles()]);
 	const result = await checkArchitectureGuardrails({ files });
+	const base =
+		[...args]
+			.find((arg) => arg.startsWith("--base="))
+			?.slice("--base=".length) ?? process.env.HOBO_ARCHITECTURE_BASE;
+	if (base && !args.has("--all") && !args.has("--staged")) {
+		const added = git([
+			"diff",
+			"--no-renames",
+			"--name-only",
+			"-z",
+			"--diff-filter=A",
+			`${base}...HEAD`,
+			"--",
+			":(icase)*.pact.json",
+		]);
+		for (const file of added.split("\0").filter(Boolean)) {
+			result.problems.push({
+				code: "static-pact",
+				packageRoot: file,
+				message:
+					"Commit executable consumer and provider tests instead of a new static Pact file.",
+			});
+		}
+	}
 
 	if (result.problems.length > 0) {
 		console.error(formatProblems(result.problems));

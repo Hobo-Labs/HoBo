@@ -10,7 +10,6 @@ import { testRelayJobMessage } from "@hobo/ci-runner-catalog/runner-order-testin
 import { expect, it } from "vitest";
 import base from "../../../.hobo/ci.json" with { type: "json" };
 import hobo from "../../../.hobo/hobo.json" with { type: "json" };
-import pact from "../contracts/defaults.pact.json" with { type: "json" };
 import { integrations } from "../src/configure.js";
 import { runnerOrder } from "../src/index.js";
 
@@ -22,9 +21,6 @@ const project = JSON.stringify({
 const parsedOrder = parseCiRunnerOrder(project);
 
 it("reads the Station defaults through the project and runner order schemas", () => {
-	expect({ runnerOrder, integrations }).toEqual(
-		pact.interactions[0]?.contents.content,
-	);
 	expect(() =>
 		parseCiProjectConfig(project, undefined, hobo.relay.origin),
 	).not.toThrow();

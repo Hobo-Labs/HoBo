@@ -396,6 +396,9 @@ importers:
         specifier: workspace:*
         version: link:../../packages/internal/providers/ci/runner-catalog
     devDependencies:
+      '@pact-foundation/pact':
+        specifier: 17.1.5
+        version: 17.1.5
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
