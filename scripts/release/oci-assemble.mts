@@ -1502,6 +1502,16 @@ export type AssembledImage = Readonly<{
 	layers: readonly BuiltLayer[];
 }>;
 
+function rejectOverlappingFiles(entries: readonly TarEntry[]): void {
+	const paths = new Map<string, TarEntry["type"]>();
+	for (const { path, type } of entries) {
+		const prior = paths.get(path);
+		if (prior !== undefined && (prior !== "dir" || type !== "dir"))
+			throw new UnsupportedDockerfile(`overlapping file at ${path}`);
+		paths.set(path, type);
+	}
+}
+
 function splitHardlinkSafeLayers(
 	entries: readonly TarEntry[],
 ): readonly (readonly TarEntry[])[] {
@@ -1572,6 +1582,7 @@ export async function assembleOciImage(
 	});
 	const layers: BuiltLayer[] = [];
 	try {
+		rejectOverlappingFiles(entries);
 		for (const group of splitHardlinkSafeLayers(entries)) {
 			const reused = reusedStageLayer(group, stageLayers);
 			if (reused === undefined) {

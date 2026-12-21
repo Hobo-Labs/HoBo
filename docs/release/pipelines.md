@@ -9,7 +9,7 @@ tags: [hobo, release, ci, npm, oci, mise]
 
 Three release pipelines ship independently: **ts-autocode**, **HoBo SDK**, and **HoBo CLI + PWA**. A release in one pipeline neither triggers nor requires a release in another. Versioning, tags, and release approval follow each pipeline's own cadence.
 
-The native OCI assembler caches `app/node_modules` separately from application files. An app-only edit can reuse the compressed dependency layer. When a hard link crosses that boundary, the assembler keeps a single layer so extraction preserves the link. Publication reads each shared blob once per batch of verified images.
+The native OCI assembler caches `app/node_modules` separately from application files. An app-only edit can reuse the compressed dependency layer. When a hard link crosses that boundary, the assembler keeps a single layer so extraction preserves the link. If two COPY instructions write the same file path, the release uses Docker to avoid duplicate tar entries. Directories can still merge. Publication reads each shared blob once per batch of verified images.
 
 Each release image gate exports its tested candidate as an OCI layout. The publication job downloads that layout, rehashes the complete blob closure, checks image identity, revision, and version from each runnable image configuration, and publishes that same digest only after the release gates pass. `scripts/test/push-release-ghcr-images.test.ts` covers valid layouts, multi-platform layouts, missing labels, altered identities, corrupted blobs, and conflicting registry digests. The TypeScript test suite protects the handoff; Protobuf, CUE, and PACT do not model the OCI artifact transport.
 

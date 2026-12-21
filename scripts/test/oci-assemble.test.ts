@@ -371,6 +371,25 @@ describe("oci-assemble", () => {
 		expect((await assemble(ctx, base, cache)).image.layers).toHaveLength(1);
 	});
 
+	it("merges directories but defers overlapping files to Docker", async () => {
+		const ctx = context();
+		const base = baseLayout();
+		const cache = scratch();
+		const overlay = join(ctx, "overlay", "node_modules");
+		mkdirSync(overlay, { recursive: true });
+		writeFileSync(join(ctx, ".dockerignore"), "");
+		writeFileSync(
+			join(ctx, "Dockerfile"),
+			"FROM base\nWORKDIR /app\nCOPY app /app\nCOPY overlay /app\n",
+		);
+		writeFileSync(join(overlay, "pkg.js"), "first");
+		expect((await assemble(ctx, base, cache)).image.layers).toHaveLength(2);
+		writeFileSync(join(ctx, "overlay", "main.js"), "second");
+		await expect(assemble(ctx, base, cache)).rejects.toBeInstanceOf(
+			UnsupportedDockerfile,
+		);
+	});
+
 	it("is deterministic, reuses a cached layer, and rebuilds when a file changes", async () => {
 		const ctx = context();
 		const base = baseLayout();
