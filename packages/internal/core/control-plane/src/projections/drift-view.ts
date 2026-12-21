@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 import type {
 	DeploymentViewRow,
 	ResourceLifecycle,
@@ -103,7 +104,7 @@ export function computeDrift(row: DeploymentViewRow): DriftReport {
 		}
 	}
 
-	findings.sort((a, b) => a.resource.localeCompare(b.resource));
+	findings.sort((a, b) => compareCodeUnits(a.resource, b.resource));
 
 	const status: DriftStatus =
 		findings.length > 0 ? "out-of-sync" : inFlight ? "converging" : "in-sync";

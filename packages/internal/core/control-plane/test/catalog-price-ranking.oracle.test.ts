@@ -90,7 +90,7 @@ function candidate(name: string): Example {
 
 function rows(h: Scenario) {
 	return h.entries.map((name, index) => ({
-		id: `p${index}`,
+		id: index === 0 ? "p-0" : `p_${index}`,
 		evidence: candidate(name),
 	}));
 }
@@ -175,7 +175,7 @@ oracleProperty({
 		const sorted = [...input].sort(
 			(left, right) =>
 				(left.evidence.order ?? 10) - (right.evidence.order ?? 10) ||
-				left.id.localeCompare(right.id),
+				(left.id < right.id ? -1 : left.id > right.id ? 1 : 0),
 		);
 		const ranked = h.objective === "min-cost" && !!sorted.length;
 		return {
@@ -246,7 +246,7 @@ oracleProperty({
 			const decision = result.ok ? result.decisions[0] : undefined;
 			observe("catalog", {
 				quality: [...definitions]
-					.sort((a, b) => a.id.localeCompare(b.id))
+					.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 					.map(definitionPriceQuality),
 				ranking: decision?.ranking.map((row) => row.definitionId) ?? [],
 				tie: decision?.tie ?? false,

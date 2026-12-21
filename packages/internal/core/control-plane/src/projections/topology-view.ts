@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "@hobo/core/order";
 import { defineProjection, type Projection } from "@hobo/data-cqrs";
 
 import { CLOUD_EVENTS } from "../events.js";
@@ -58,7 +59,7 @@ function upsertNode(row: TopologyViewRow, node: TopologyNode): void {
 			existing.reconciliationEventId = node.reconciliationEventId;
 		return;
 	}
-	row.nodes = [...row.nodes, node].sort((a, b) => a.id.localeCompare(b.id));
+	row.nodes = [...row.nodes, node].sort((a, b) => compareCodeUnits(a.id, b.id));
 }
 
 function upsertEdge(row: TopologyViewRow, edge: TopologyEdge): void {
@@ -68,9 +69,9 @@ function upsertEdge(row: TopologyViewRow, edge: TopologyEdge): void {
 	if (exists) return;
 	row.edges = [...row.edges, edge].sort(
 		(a, b) =>
-			a.from.localeCompare(b.from) ||
-			a.to.localeCompare(b.to) ||
-			a.kind.localeCompare(b.kind),
+			compareCodeUnits(a.from, b.from) ||
+			compareCodeUnits(a.to, b.to) ||
+			compareCodeUnits(a.kind, b.kind),
 	);
 }
 
