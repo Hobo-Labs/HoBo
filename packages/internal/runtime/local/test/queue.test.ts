@@ -6,7 +6,10 @@ import {
 } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 
-import { createRuntimeLocalQueueClock } from "../src/replay.js";
+import {
+	createRuntimeLocalQueueClock,
+	replayClockTrace,
+} from "../src/replay.js";
 
 describe("createRuntimeLocalQueueClock queue", () => {
 	it("dedups duplicate enqueues by idempotency key before handling", async () => {
@@ -150,5 +153,34 @@ describe("createRuntimeLocalQueueClock queue", () => {
 		expect(() =>
 			runtime.queue.complete("msg-missing" as never, "lease-1" as never),
 		).toThrow(QueueLeaseLostError);
+	});
+});
+
+it("recovers an in-flight handler after lease expiry without running its cleanup", async () => {
+	const runtime = createRuntimeLocalQueueClock({ seed: "in-flight" });
+	const queue = parseQueueName("jobs");
+	const job = await runtime.queue.enqueue(
+		queue,
+		{},
+		{ idempotencyKey: parseIdempotencyKey("job") },
+	);
+	let snapshot = runtime.snapshot();
+	await runtime.queue.handle(
+		queue,
+		async () => {
+			snapshot = runtime.snapshot();
+		},
+		{ visibilityTimeoutMs: 10 },
+	);
+	const restored = createRuntimeLocalQueueClock({ snapshot });
+	restored.clock.advance(9);
+	expect(restored.queue.dequeue(queue)).toEqual([]);
+	restored.clock.advance(1);
+	expect(restored.queue.dequeue(queue)).toMatchObject([
+		{ messageId: job.messageId, deliveryAttempt: 2 },
+	]);
+	expect(replayClockTrace(restored.clock.trace())).toMatchObject({
+		seed: "in-flight",
+		fireOrder: [],
 	});
 });
