@@ -33,7 +33,7 @@ it.each([
 		const { componentize } = await import(
 			pathToFileURL(requireFromWit.resolve("componentize-qjs")).href
 		);
-		const { transpile, writeFiles } = await import(
+		const { transpileBytes, writeFiles } = await import(
 			pathToFileURL(requireFromWit.resolve("@bytecodealliance/jco-transpile"))
 				.href
 		);
@@ -83,10 +83,10 @@ export async function run() {
 				jsSource: guest,
 				world: "bridge-test",
 				stubWasi: true,
+				optSize: true,
 			});
-			const binary = join(directory, "probe.wasm");
-			await writeFile(binary, built.component);
-			const compiled = await transpile(binary, {
+
+			const compiled = await transpileBytes(built.component, {
 				name: "probe",
 				instantiation: "async",
 				asyncMode: "jspi",
