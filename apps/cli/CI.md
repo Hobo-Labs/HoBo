@@ -646,7 +646,7 @@ other providers and arbitrary workflow dependencies require their own acceptance
 ## Runner provider integrations (`hobo ci connect <provider>`)
 
 `hobo ci connect` without a provider sets up the HoBo relay (alias of `enable`).
-For shared runner settings, open the relay's [provider dashboard](../ci/platform/README.md#configure-runners-across-sessions)
+For shared runner settings, open the relay's [provider dashboard](../ci-platform/README.md#configure-runners-across-sessions)
 at `/ci/providers` or use the CLI.
 
 ```sh
@@ -677,14 +677,14 @@ hobo ci connect boat --org Hobo-Labs --launch           # runs `boat ci connect`
 
 The other hosted providers use `github-app`. Run `hobo ci connect namespace --dry-run`
 with any hosted key from `hobo ci --help` to see its installation URL and default
-label. The [CI platform](../ci/platform/README.md) generates the account policy
+label. The [CI platform](../ci-platform/README.md) generates the account policy
 for all 24 providers. On a hosted relay, select repositories, allow the
 desired visibility, enable routing and copy the GitHub Actions workflow from
 `/ci/providers`. The provider bills the build directly. No bridge offer is
 required for this workflow. Run `hobo ci route --hosted --repo owner/name
 --relay https://ci.example.com` to preview against GitHub repository metadata.
 The optional `--platform` defaults to `linux-x64`. Existing `runs-on: hobo`
-jobs continue through isolated routing. See the [provider eligibility table](../ci/platform/README.md#repository-eligibility-and-provider-settings).
+jobs continue through isolated routing. See the [provider eligibility table](../ci-platform/README.md#repository-eligibility-and-provider-settings).
 
 Secrets never pass through HoBo:
 
