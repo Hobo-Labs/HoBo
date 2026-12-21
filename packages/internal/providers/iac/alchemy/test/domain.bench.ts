@@ -10,6 +10,7 @@ import {
 	type CdStageState,
 } from "../src/domain/cd/CdStage.aggregate.js";
 import {
+	ReleaseBalancedSlot,
 	ReserveBalancedSlot,
 	StationFleet,
 	StationFleetState,
@@ -61,6 +62,44 @@ for (const size of [8, 128]) {
 	test(`reserve from ${size} pools`, async ({ bench }) => {
 		const measurement = await bench(`reserve from ${size} pools`, () => {
 			run();
+		}).run();
+		console.log(measurement.name, measurement.latency.p50 * 1000, "µs median");
+	});
+	let busy = fleet;
+	for (let i = 0; i < size; i++) {
+		const job = Schema.decodeSync(ReserveBalancedSlot)({
+			...reserve,
+			jobId: `job-${i}`,
+		});
+		const next = StationFleet.predict(busy, job, { now });
+		if (next._tag !== "Accepted")
+			throw new Error("Reservation fixture rejected");
+		busy = next.state;
+	}
+	const last = busy.reservations.at(-1);
+	if (!last || busy.reservations.length !== size)
+		throw new Error("Wrong reservation count");
+	const release = Schema.decodeSync(ReleaseBalancedSlot)({
+		_tag: "ReleaseBalancedSlot",
+		aggregateId: reserve.aggregateId,
+		slotId: last.slotId,
+		settledMicros: last.reservedMicros + 1,
+	});
+	const settle = () => StationFleet.predict(busy, release, { now });
+	const settled = settle();
+	if (
+		settled._tag !== "Accepted" ||
+		settled.events[0]?._tag !== "BalancedSlotReleased" ||
+		settled.state.reservations.length !== size - 1 ||
+		settled.state.exposureMicros !== busy.exposureMicros + 1 ||
+		settled.state.payerExposure[0]?.exposureMicros !==
+			settled.state.exposureMicros
+	)
+		throw new Error("Incorrect settlement");
+	const label = `release last of ${size} reservations`;
+	test(label, async ({ bench }) => {
+		const measurement = await bench(label, () => {
+			settle();
 		}).run();
 		console.log(measurement.name, measurement.latency.p50 * 1000, "µs median");
 	});

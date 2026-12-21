@@ -9,6 +9,7 @@
 	},
 	"include": [
 		"model/check-aggregate-proofs.mts",
+		"model/benchmark-induction.mts",
 		"model/check-domain-frames.mts",
 		"model/check-rivet-http-kv.mts",
 		"model/check-rivet-http-queue.mts"
