@@ -86,21 +86,18 @@ export async function replayRun<S, A>(
 
 	let state = Function.prototype.call.call(initialState, workflow, input);
 
+	const deterministic = createDeterministicContext({
+		seed,
+		mode: "replay",
+		eventKey: `${streamId}:orchestration`,
+	});
+	const hooks = events.filter((event) => event.type === "run.HookResumed");
+	let nextHook = 0;
 	const ctx: WorkflowReplayContext = {
 		runId,
 		seed,
-		now: () =>
-			createDeterministicContext({
-				seed,
-				mode: "replay",
-				eventKey: `${streamId}:orchestration`,
-			}).now(),
-		random: (label = "workflow") =>
-			createDeterministicContext({
-				seed,
-				mode: "replay",
-				eventKey: `${streamId}:orchestration:${label}`,
-			}).random(label),
+		now: deterministic.now,
+		random: deterministic.random,
 		async step<T>(name: string, _fn: () => Promise<T> | T): Promise<T> {
 			const command = tree[treeCursor];
 			if (command?.kind !== "step" || command.name !== name) {
@@ -146,7 +143,7 @@ export async function replayRun<S, A>(
 			return command.seq;
 		},
 		resumeHook<T>(_payload: T) {
-			const resumed = events.find((event) => event.type === "run.HookResumed");
+			const resumed = hooks[nextHook++];
 			if (!resumed) {
 				throw new Error("missing run.HookResumed");
 			}

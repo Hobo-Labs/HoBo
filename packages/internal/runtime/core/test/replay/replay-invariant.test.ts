@@ -122,3 +122,50 @@ describe("replay invariant fixtures", () => {
 		expect(isJsonNumber(live.sample)).toBe(true);
 	});
 });
+it("serializes due handlers by deadline and replays timers scheduled by later handlers", async () => {
+	const runtime = testRuntime();
+	const run = await runtime.start(
+		defineWorkflow("chain", {
+			initialState: () => "",
+			onStart(ctx, state) {
+				ctx.sleep(5, { label: "b" });
+				ctx.sleep(2, { label: "a" });
+				return state;
+			},
+			async onTimer(ctx, state, timer) {
+				await Promise.resolve();
+				if (timer.label === "a") ctx.sleep(1, { label: "c" });
+				return state + timer.label;
+			},
+		}),
+		{},
+	);
+	await runtime.clock.advance(5);
+	await runtime.clock.advance(1);
+	expect(await runtime.state(run)).toBe("abc");
+	expect(await runtime.replay(run)).toBe("abc");
+	await expect(runtime.clock.advance(-1)).rejects.toThrow();
+});
+
+it("detects transient drift after an await and restores ambient sources", async () => {
+	const runtime = testRuntime();
+	const run = await runtime.start(
+		defineWorkflow("transient", {
+			initialState: () => 0,
+			async onStart() {
+				await Promise.resolve();
+				return Date.now();
+			},
+			onHook() {
+				return 0;
+			},
+		}),
+		{},
+	);
+	await runtime.resumeHook(run, null);
+	const now = Date.now;
+	const random = Math.random;
+	await expect(runtime.replay(run)).rejects.toThrow(ReplayDivergenceError);
+	expect(Date.now).toBe(now);
+	expect(Math.random).toBe(random);
+});
