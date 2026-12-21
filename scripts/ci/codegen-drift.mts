@@ -23,7 +23,6 @@ import type {
 } from "../../tools/schema-tools/src/types.ts";
 
 type HashSink = { update(data: string | Buffer): void };
-type SharedChunks = readonly (string | Buffer)[];
 
 async function hashTree(
 	hash: HashSink,
@@ -83,9 +82,10 @@ function requiredMatch(
 	return value;
 }
 
-async function sharedInputChunks(root: string): Promise<SharedChunks> {
-	const chunks: (string | Buffer)[] = [];
-	const hash: HashSink = { update: (data) => chunks.push(data) };
+async function sharedInputDigest(root: string): Promise<Buffer> {
+	const hash = createHash("sha256");
+	await hashTree(hash, root, join(root, "tools/cue-ts"));
+	await hashTree(hash, root, join(root, "tools/schema-tools/package.json"));
 	await hashTree(hash, root, join(root, "tools/schema-tools/src"));
 	await hashTree(hash, root, join(root, "buf.gen.yaml"));
 	await hashTree(
@@ -109,20 +109,21 @@ async function sharedInputChunks(root: string): Promise<SharedChunks> {
 		),
 	];
 	for (const version of versions) hash.update(`version\0${version}\0`);
-	return chunks;
+	hash.update(lockfile.join("\n"));
+	return hash.digest();
 }
 
 export async function hashCodegenInputs(
 	root: string,
 	pkg: DataModelPackage,
-	shared: () => Promise<SharedChunks> = () => sharedInputChunks(root),
+	shared?: Buffer,
 ): Promise<string> {
 	const hash = createHash("sha256");
 	hash.update(`package\0${pkg.name}\0`);
 	await hashTree(hash, root, pkg.dataModelsDir);
 	await hashTree(hash, root, pkg.generatedDir);
 	await hashTree(hash, root, join(pkg.packageDir, "package.json"));
-	for (const chunk of await shared()) hash.update(chunk);
+	hash.update(shared ?? (await sharedInputDigest(root)));
 	return hash.digest("hex");
 }
 
@@ -206,22 +207,14 @@ export async function runAffectedCodegen(
 		options.cacheDir,
 	);
 	const log = options.log ?? console.log;
-	let preflight: Promise<void> | undefined;
-	const checkPackage =
-		options.checkPackage ??
-		(async (pkg: DataModelPackage) => {
-			preflight ??= preflightBuf(parseCodegenArgv(["--check"], root));
-			await preflight;
-			return checkCodegen(
-				parseCodegenArgv(["--check", "--filter", pkg.packageDir], root),
-			);
-		});
+	const invocation = parseCodegenArgv(["--check"], root);
+	if (!options.checkPackage) await preflightBuf(invocation);
 	const checked: string[] = [];
 	const skipped: string[] = [];
 	let status: CodegenStatus = "CLEAN";
-	let sharedChunks: Promise<SharedChunks> | undefined;
-	const shared = () => (sharedChunks ??= sharedInputChunks(root));
+	const shared = await sharedInputDigest(root);
 
+	const misses: { pkg: DataModelPackage; hash: string }[] = [];
 	for (const pkg of packages) {
 		const hash = await hashCodegenInputs(root, pkg, shared);
 		if (await hasCleanStamp(cacheDir, pkg, hash)) {
@@ -231,19 +224,35 @@ export async function runAffectedCodegen(
 		}
 
 		checked.push(pkg.name);
-		const report = await checkPackage(pkg);
-		log(`codegen: ${pkg.name} MISS ${report.status} ${report.durationMs}ms`);
+		misses.push({ pkg, hash });
+	}
+
+	function record(report: CodegenReport, name: string) {
+		log(`codegen: ${name} MISS ${report.status} ${report.durationMs}ms`);
 		for (const entry of report.drift) log(`drift: ${entry.kind} ${entry.path}`);
-		for (const violation of report.cueViolations) {
+		for (const violation of report.cueViolations)
 			log(
 				`cue: ${violation.package}/${violation.constraint}: ${violation.message}`,
 			);
-		}
-		if (report.status === "CLEAN") {
-			await writeCleanStamp(cacheDir, pkg, hash);
-		} else {
-			if (report.status === "ERROR" || status === "CLEAN")
-				status = report.status;
+		if (report.status === "ERROR" || status === "CLEAN") status = report.status;
+	}
+
+	if (!options.checkPackage && misses.length === packages.length) {
+		const report = await checkCodegen(invocation);
+		record(report, "all");
+		if (report.status === "CLEAN")
+			await Promise.all(
+				misses.map(({ pkg, hash }) => writeCleanStamp(cacheDir, pkg, hash)),
+			);
+	} else {
+		for (const { pkg, hash } of misses) {
+			const report = options.checkPackage
+				? await options.checkPackage(pkg)
+				: await checkCodegen(
+						parseCodegenArgv(["--check", "--filter", pkg.packageDir], root),
+					);
+			record(report, pkg.name);
+			if (report.status === "CLEAN") await writeCleanStamp(cacheDir, pkg, hash);
 		}
 	}
 

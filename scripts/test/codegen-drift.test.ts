@@ -45,6 +45,7 @@ function workspace(): string {
 		);
 	}
 	write(root, "buf.gen.yaml", "version: v2\n");
+	write(root, "tools/cue-ts/main.go", "package main\n");
 	write(root, "tools/schema-tools/src/codegen.ts", "export {};\n");
 	write(root, "packages/internal/core/kernel/src/cue.ts", "export {};\n");
 	write(
@@ -120,6 +121,7 @@ describe("codegen drift input hashes", () => {
 		}
 
 		for (const [path, from, to] of [
+			["tools/cue-ts/main.go", "package main", "package changed"],
 			["buf.gen.yaml", "version: v2", "version: v2\n# changed"],
 			[
 				"tools/schema-tools/src/codegen.ts",
@@ -184,6 +186,33 @@ describe("affected codegen checks", () => {
 		rmSync(cacheDir, { recursive: true, force: true });
 		assert.deepEqual((await run()).checked, ["alpha", "beta"]);
 		assert.equal(calls.length, 6);
+	});
+
+	it("checks only edited outputs and reuses the original result after a revert", async () => {
+		const root = workspace();
+		const env = { HOBO_CODEGEN_CACHE_DIR: join(root, "isolated") };
+		const run = () =>
+			runAffectedCodegen({
+				repoRoot: root,
+				env,
+				checkPackage: async () => ({
+					status: "CLEAN",
+					drift: [],
+					cueViolations: [],
+					durationMs: 1,
+				}),
+				log: () => {},
+			});
+		assert.deepEqual((await run()).checked, ["alpha", "beta"]);
+		const path = "packages/alpha/src/_generated/model_pb.ts";
+		write(root, path, "edited");
+		assert.deepEqual((await run()).checked, ["alpha"]);
+		write(root, path, "alpha\n");
+		assert.deepEqual((await run()).skipped, ["alpha", "beta"]);
+		write(root, "buf.gen.yaml", "version: v2\n# changed");
+		assert.deepEqual((await run()).checked, ["alpha", "beta"]);
+		env.HOBO_CODEGEN_CACHE_DIR = join(root, "fresh");
+		assert.deepEqual((await run()).checked, ["alpha", "beta"]);
 	});
 
 	it("reports drift and stamps only packages whose check is CLEAN", async () => {

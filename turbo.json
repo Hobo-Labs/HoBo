@@ -187,6 +187,10 @@
       "env": ["GITHUB_ACTIONS"],
       "dependsOn": ["//#test:unit:dependencies"],
       "inputs": [
+        "!**/node_modules/**",
+        "!**/dist/**",
+        "!**/.turbo/**",
+        "!**/.astro/**",
         "package.json",
         "vitest.config.ts",
         "packages/internal/runtime/wasm/test/wasmtime-global-setup.ts",
@@ -218,6 +222,10 @@
       "env": ["GITHUB_ACTIONS"],
       "dependsOn": ["//#test:unit:dependencies"],
       "inputs": [
+        "!**/node_modules/**",
+        "!**/dist/**",
+        "!**/.turbo/**",
+        "!**/.astro/**",
         "package.json",
         "vitest.config.ts",
         "packages/internal/runtime/wasm/test/wasmtime-global-setup.ts",
@@ -251,6 +259,10 @@
       "env": ["GITHUB_ACTIONS"],
       "dependsOn": ["//#test:unit:dependencies"],
       "inputs": [
+        "!**/node_modules/**",
+        "!**/dist/**",
+        "!**/.turbo/**",
+        "!**/.astro/**",
         "package.json",
         "vitest.config.ts",
         "packages/internal/runtime/wasm/test/wasmtime-global-setup.ts",
@@ -293,6 +305,10 @@
       "env": ["GITHUB_ACTIONS"],
       "dependsOn": ["//#test:unit:dependencies"],
       "inputs": [
+        "!**/node_modules/**",
+        "!**/dist/**",
+        "!**/.turbo/**",
+        "!**/.astro/**",
         "package.json",
         "vitest.config.ts",
         "packages/internal/runtime/wasm/test/wasmtime-global-setup.ts",

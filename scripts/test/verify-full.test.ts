@@ -15,6 +15,20 @@ import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { verificationEnv } from "../dev/verify-full.mts";
 
+it("keeps generated files out of the root unit cache while tracking test sources", () => {
+	const config = JSON.parse(
+		readFileSync(new URL("../../turbo.json", import.meta.url), "utf8"),
+	);
+	for (let index = 0; index < 4; index++) {
+		const inputs: string[] = config.tasks[`//#test:unit:root:${index}`].inputs;
+		for (const directory of ["dist", "node_modules", ".astro", ".turbo"])
+			assert.ok(inputs.includes(`!**/${directory}/**`));
+		for (const input of ["vitest.config.ts", "package.json"])
+			assert.ok(inputs.includes(input));
+		assert.ok(inputs.includes("test/setup/**") || inputs.includes("test/**"));
+	}
+});
+
 it("keeps runner caches stable across steps and honors the caller's paths", () => {
 	const root = resolve("workspace");
 	const warm = verificationEnv(root, {});

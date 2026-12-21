@@ -70,6 +70,15 @@ processes share a Node compile cache only within that verification. On constrain
 workers, set `HOBO_TEST_TIMEOUT` in milliseconds to raise the ten-minute install
 limit. Allow time for packaging and the subsequent consumer checks as well.
 
+Root verification uses `node --run` to launch each script in order. Root unit
+tasks ignore installed dependencies, build output, Astro state and Turbo logs.
+Their inputs still include workspace sources, shared test setup and fixtures.
+
+`pnpm run test:schema` checks every model package against the same clean stamps
+as `pnpm run codegen:check:affected`. An empty cache runs the full generator.
+Subsequent checks revalidate changed inputs and generated files. For an
+independent regeneration check, run `pnpm run codegen:check`.
+
 Use `pnpm run verify:full` for full verification with the existing caches.
 To measure end-to-end reuse, run `pnpm run verify:full --benchmark`. It times two
 complete invocations, including the install check. The first starts with empty
