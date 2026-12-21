@@ -282,6 +282,7 @@ export function verifySubmission(decisions: string, targets: string) {
 	);
 	const scores = scoreBinding("actor_", "price_", "actor_called");
 	const priced = [
+		"(set-option :smt.phase_selection 0)",
 		context,
 		stationPrice(),
 		read("StationPrice.smt2").replace("@scoreBinding", scores),
