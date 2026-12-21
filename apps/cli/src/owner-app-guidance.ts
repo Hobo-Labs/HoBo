@@ -51,6 +51,21 @@ export async function confirmOwnerAccess(
 			await form(step.message, {}, step.recovery);
 			continue;
 		}
+		if (result === "configuration") {
+			const answer = await form(
+				"GitHub rejected the App configuration. Check the client ID and Device Flow setting for this App. After saving, recheck the App or verify with its signing key.",
+				{},
+				{
+					...step.recovery,
+					autocheck: false,
+					alternative: "signed",
+					submit: "Recheck App settings",
+				},
+			);
+			return answer.ownerAccessMethod === "signed"
+				? ("signed" as const)
+				: ("rediscover" as const);
+		}
 		const exhausted =
 			result === "install" || result === "authorize" || result === "suspended";
 		const choice = await form(

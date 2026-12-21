@@ -12,16 +12,15 @@ import {
 	resolveAutoInputs as resolveInputs,
 	relayRouteRequest as routeRequest,
 } from "@hobo/ci-core/runner-order";
+import {
+	HOSTED_RUNNER_PROVIDERS,
+	providerAccess,
+	RELAYRUNNER_OBSERVED_AT,
+	RELAYRUNNER_SOURCE,
+} from "./relayrunner.js";
 
-export const HOSTED_RUNNER_PROVIDERS = [
-	"blacksmith",
-	"depot",
-	"namespace",
-	"warpbuild",
-	"ubicloud",
-	"boat",
-	"runs-on",
-] as const;
+export { providerAccess } from "./relayrunner.js";
+export { HOSTED_RUNNER_PROVIDERS };
 export type HostedRunnerProvider = (typeof HOSTED_RUNNER_PROVIDERS)[number];
 
 export const RUNNER_STEP_KEYS = [
@@ -45,6 +44,31 @@ export function isHostedRunnerProvider(
 }
 
 const OBSERVED_AT = "2026-11-16";
+
+function hostedRunner(
+	key: HostedRunnerProvider,
+	displayName: string,
+	sizes: RunnerProviderEntry["sizes"],
+): [HostedRunnerProvider, RunnerProviderEntry] {
+	return [
+		key,
+		{
+			displayName,
+			labelPrefixes: [`${key}-`],
+			sizes,
+			publicRepositories: providerAccess[key][1] === "private" ? "no" : "yes",
+			source: RELAYRUNNER_SOURCE,
+			observedAt: RELAYRUNNER_OBSERVED_AT,
+		},
+	];
+}
+
+function runnerSizes(
+	label: (vcpus: number) => string,
+	sizes = [2, 4, 8, 16],
+): RunnerProviderEntry["sizes"] {
+	return sizes.map((vcpus) => ({ vcpus, label: label(vcpus) }));
+}
 
 export const RUNNER_PROVIDER_CATALOG: ReadonlyMap<
 	HostedRunnerProvider,
@@ -148,6 +172,87 @@ export const RUNNER_PROVIDER_CATALOG: ReadonlyMap<
 			observedAt: OBSERVED_AT,
 		},
 	],
+	hostedRunner(
+		"starsling",
+		"StarSling",
+		runnerSizes((n) => `starsling-ubuntu-24.04-${n}`),
+	),
+	hostedRunner(
+		"monkci",
+		"Monk CI",
+		runnerSizes((n) => `monkci-ubuntu-24.04-${n}`, [2, 4, 8, 16, 32]),
+	),
+	hostedRunner("runloft", "Runloft", [
+		{ vcpus: 2, label: "runloft-ubuntu-24.04" },
+		{ vcpus: 4, label: "runloft-ubuntu-24.04-4cpu" },
+	]),
+	hostedRunner("latchkey", "Latchkey", [
+		{ vcpus: 2, label: "latchkey-small" },
+		{ vcpus: 4, label: "latchkey-medium" },
+		{ vcpus: 8, label: "latchkey-large" },
+		{ vcpus: 16, label: "latchkey-xlarge" },
+	]),
+	hostedRunner(
+		"berrybox",
+		"BerryBox",
+		runnerSizes((n) => `berrybox-${n}vcpu-ubuntu-2404`),
+	),
+	hostedRunner("celesto", "Celesto", [{ vcpus: 2, label: "celesto-standard" }]),
+	hostedRunner("instabox", "InstaBox", [
+		{ vcpus: 4, label: "instabox-medium" },
+		{ vcpus: 8, label: "instabox-large" },
+		{ vcpus: 16, label: "instabox-xlarge" },
+		{ vcpus: 32, label: "instabox-2xlarge" },
+	]),
+	hostedRunner("lizard", "Lizard", [
+		{ vcpus: 2, label: "lizard-small-ubuntu-2404" },
+		{ vcpus: 4, label: "lizard-medium-ubuntu-2404" },
+		{ vcpus: 8, label: "lizard-large-ubuntu-2404" },
+		{ vcpus: 16, label: "lizard-big-ubuntu-2404" },
+	]),
+	hostedRunner(
+		"groundbox",
+		"Groundbox",
+		runnerSizes((n) => `groundbox-${n}vcpu-ubuntu-2404`),
+	),
+	hostedRunner(
+		"checklane",
+		"Checklane",
+		runnerSizes((n) => `checklane-${n}vcpu-ubuntu-2404`),
+	),
+	hostedRunner(
+		"avrea",
+		"Avrea",
+		runnerSizes((n) => `avrea-ubuntu-24.04-${n}-vcpu`, [2, 4, 8, 16, 32]),
+	),
+	hostedRunner("luxor", "Luxor", [
+		{ vcpus: 2, label: "luxor-ubuntu-small-2c-4g" },
+		{ vcpus: 4, label: "luxor-ubuntu-medium-4c-8g" },
+		{ vcpus: 8, label: "luxor-ubuntu-large-8c-16g" },
+		{ vcpus: 16, label: "luxor-ubuntu-large-plus-16c-32g" },
+	]),
+	hostedRunner(
+		"flamewill",
+		"FlameWill",
+		runnerSizes((n) => `flamewill-${n}vcpu-${n * 4}gb-ubuntu-2404`),
+	),
+	hostedRunner("homemade", "Homemade", [
+		{ vcpus: 2, label: "homemade-tiny" },
+		{ vcpus: 4, label: "homemade-small" },
+		{ vcpus: 8, label: "homemade-medium" },
+		{ vcpus: 16, label: "homemade-large" },
+	]),
+	hostedRunner(
+		"jog",
+		"Jog",
+		runnerSizes((n) => `jog-${n}vcpu`, [2, 4, 8, 16, 32]),
+	),
+	hostedRunner("heaven", "Heaven", [
+		{ vcpus: 2, label: "heaven-small" },
+		{ vcpus: 4, label: "heaven-medium" },
+		{ vcpus: 8, label: "heaven-large" },
+	]),
+	hostedRunner("tuist", "Tuist", [{ vcpus: 2, label: "tuist-linux" }]),
 ]);
 
 export const GITHUB_HOSTED_SIZES: readonly Readonly<{

@@ -1,6 +1,7 @@
 import { createHash, type KeyObject, verify } from "node:crypto";
-import { create, fromBinary, toBinary, toJson } from "@bufbuild/protobuf";
+import { create, toJson } from "@bufbuild/protobuf";
 import { compareInstants, instant } from "@hobo/core/order";
+import { fromBinary, toBinary } from "@hobo/core/protobuf";
 import { openSqlite, type SqliteResultRow } from "@hobo/core/sqlite";
 import {
 	ApprovedMoveSchema,

@@ -201,6 +201,12 @@ export async function recoverOwnerApp(
 				form,
 				dependencies.access,
 			);
+			if (decision === "rediscover") {
+				hint = undefined;
+				pending.delete(appId);
+				authorization = "unchecked";
+				continue;
+			}
 			disabled = decision === "disabled";
 			authorization = decision === "authorized" ? "authorized" : "signed";
 			continue;

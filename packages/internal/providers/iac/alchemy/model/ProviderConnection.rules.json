@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "rules": {
+    "ProviderConnection": {
+      "boundExactlyWhenInitialized": {
+        "kind": "invariant",
+        "source": "(state) => state.status === \"uninitialized\"\n            ? state.providerId === null && state.stationId === null && state.scopeRef === null\n            : state.providerId !== null && state.stationId !== null && state.scopeRef !== null"
+      },
+      "reasonOnlyOnRevocation": {
+        "kind": "invariant",
+        "source": "(state) => (state.status === \"revoked\") === (state.revocationReason !== null)"
+      },
+      "immutableBinding": {
+        "kind": "transition",
+        "source": "({ before, after }) => before.status === \"uninitialized\" ||\n            (after.providerId === before.providerId &&\n                after.stationId === before.stationId &&\n                after.scopeRef === before.scopeRef)"
+      },
+      "authorization": {
+        "kind": "transition",
+        "source": "({ before, command, after, events }) => command._tag !== \"AuthorizeProviderConnection\" ||\n            (before.status !== \"revoked\" &&\n                after.status === \"authorized\" &&\n                after.providerId === command.providerId &&\n                after.stationId === command.stationId &&\n                after.scopeRef === command.scopeRef &&\n                events.length === (before.status === \"authorized\" ? 0 : 1))"
+      },
+      "revocation": {
+        "kind": "transition",
+        "source": "({ before, command, after }) => command._tag !== \"RevokeProviderConnection\" ||\n            (before.status === \"authorized\" &&\n                after.status === \"revoked\" &&\n                after.revocationReason === command.reason)"
+      }
+    }
+  }
+}

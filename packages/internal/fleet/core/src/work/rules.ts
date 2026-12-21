@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import { fromBinary } from "@bufbuild/protobuf";
 import {
 	evaluateResidency,
 	parseDataClassification,
 	parseJurisdictionId,
 } from "@hobo/core";
+import { fromBinary } from "@hobo/core/protobuf";
 import {
 	DeviceClass,
 	type FleetPolicy,

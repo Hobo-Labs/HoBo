@@ -212,6 +212,8 @@ try {
 		"NoExhaustedFallback",
 		"NoExpiredFallback",
 		"NoTransientFallback",
+		"NoConfigurationFallback",
+		"NoRefreshedLookup",
 	])
 		access.witness(invariant);
 

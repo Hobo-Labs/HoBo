@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { create, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
+import { toBinary } from "@hobo/core/protobuf";
 import {
 	SessionCloseSchema,
 	type SessionGrant,

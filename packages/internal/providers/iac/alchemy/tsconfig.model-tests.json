@@ -8,6 +8,8 @@
 		"allowImportingTsExtensions": true
 	},
 	"include": [
+		"model/check-aggregate-proofs.mts",
+		"model/check-domain-frames.mts",
 		"model/check-rivet-http-kv.mts",
 		"model/check-rivet-http-queue.mts"
 	]

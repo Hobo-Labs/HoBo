@@ -97,7 +97,7 @@ before continuing. If the host cannot open its state lock, restore access
 to that same profile before concluding the session expired. Never discard
 a saved selection to recover a GitHub or Vercel error.
 
-Use the private owner deployment wizard for this path. Verify the App slug
+Run the private owner deployment wizard for this path. A standalone access probe only returns a diagnosis. It cannot render recovery controls. Keep the wizard alive during GitHub setup and return to the pending step in the same owner session. Never require enabling Device Flow as a prerequisite for signing-key recovery. Verify the App slug
 and production origin against the approved Yard before opening any GitHub
 action. Keep the existing registration. The App creation hand-off below
 applies only to new registrations.
@@ -107,6 +107,8 @@ applies only to new registrations.
 | Signing key available | Verify the signed App identity, installation and repository permissions. Reuse verified entries. |
 | Signing key missing or rejected | Check GitHub access in the wizard. Open the verified App settings for recovery after checking the installation. |
 | GitHub returns `device_flow_disabled` | No code exists. Offer **Open GitHub App settings** for the verified owner and App. The App owner can check **Enable Device Flow** and save. Retry through the same wizard. If device flow is unavailable, offer signed verification in the private form. |
+| GitHub rejects the client, redirect or grant configuration | Use **Open GitHub App settings**. **Recheck App settings** repeats discovery and identity validation before requesting a new code. Offer signed verification in the same form. |
+| Expired or incorrect device code | Offer a new code or signed verification. Never retry an old code or renew without an owner action. |
 | Device request issued | Show the user code and **Authorize on GitHub** in the private wizard. Keep the poller alive through provider selection and MFA. Honor slow-down and expiry. Never relay the device secret, callback, grant or token. |
 | Installation missing, suspended or incomplete | Offer the matching installation, resume or permission action and recheck the approved repository. A device grant alone cannot prove signing authority. |
 | Access denied, expired or temporarily unavailable | Respect denial. Offer a fresh request on expiry. Retry a transient check without replacing credentials. |

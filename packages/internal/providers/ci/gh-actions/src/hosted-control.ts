@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import {
 	clone,
 	create,
-	fromBinary,
 	fromJsonString,
 	toJsonString,
 } from "@bufbuild/protobuf";
@@ -31,6 +30,7 @@ import {
 	SandboxPricingSchema,
 	SnapshotSchema,
 } from "@hobo/ci-core";
+import { fromBinary } from "@hobo/core/protobuf";
 import {
 	compareFinancialTime,
 	validFinancialTime,

@@ -6,6 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 const root = process.env.HOBO_BOOTSTRAP_VERIFY_ROOT ?? process.cwd();
+const sjqVersion = readFileSync(path.join(root, '.github/action-pins.env'), 'utf8').match(/^sjq-version=(\S+)$/mu)?.[1];
+assert.ok(sjqVersion, 'sjq version pin');
 const writeExecutable = (file: string, text: string) => writeFileSync(file, text, { mode: 0o755 });
 
 for (const override of [false, true]) for (const existing of [false, true]) for (const system of [false, true]) for (const custom of [false, true]) {
@@ -19,11 +21,12 @@ for (const override of [false, true]) for (const existing of [false, true]) for 
     const target = override ? path.join(dir, 'selected', custom ? 'custom-mise' : 'mise') : path.join(home, '.local/bin/mise');
     mkdirSync(tools);
     mkdirSync(home);
-    for (const name of ['bash', 'sh', 'dirname', 'mkdir', 'cat', 'chmod', 'mktemp', 'sha256sum', 'rm']) {
+    for (const name of ['bash', 'sh', 'dirname', 'mkdir', 'cat', 'chmod', 'mktemp', 'sha256sum', 'rm', 'tr']) {
       const command = [`/usr/bin/${name}`, `/bin/${name}`].find(existsSync);
       assert.ok(command, `missing test command ${name}`);
       writeExecutable(path.join(tools, name), `#!/bin/sh\nexec "${command}" "$@"\n`);
     }
+    writeExecutable(path.join(tools, 'sjq'), `#!/bin/sh\nprintf 'sjq ${sjqVersion} (fixture)\\n'\n`);
     writeExecutable(path.join(tools, 'curl'), '#!/bin/sh\nwhile [ "$1" != "-o" ]; do shift; done\ncat "$HOBO_BOOTSTRAP_INSTALLER" > "$2"\n');
     const fake = '#!/bin/sh\nprintf "%s|%s\\n" "$0" "$*" >> "$HOBO_BOOTSTRAP_LOG"\n';
     if (system) writeExecutable(path.join(tools, 'mise'), fake);
@@ -60,7 +63,7 @@ for (const override of [false, true]) for (const existing of [false, true]) for 
     const installNeeded = !existing && (override || !system);
     assert.equal(existsSync(installs) ? readFileSync(installs, 'utf8') : '', installNeeded ? 'installed\n' : '');
     const selected = !override && !existing && system ? path.join(tools, 'mise') : target;
-    const expected = [`${selected}|trust ${path.join(root, 'mise.toml')}`, `${selected}|install`, `${selected}|activate bash`];
+    const expected = [`${selected}|trust ${path.join(root, 'mise.toml')}`, `${selected}|install --locked`, `${selected}|activate bash`];
     assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), [...expected, ...expected]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }

@@ -3,14 +3,16 @@ import type {
 	CiProviderContract,
 	Offer,
 } from "@hobo/ci-core";
+import { hostedRunnerAdapters } from "./hosted-runners.js";
+
+export { bridgeRunnerLabel, hostedRunnerAdapters } from "./hosted-runners.js";
+
 import { shouldAbortIsolatedLease } from "./runner-tiers.js";
 
 const labelPattern = /^[A-Za-z0-9_.-]{1,100}$/;
 const providers = new Set([
 	"github",
-	"blacksmith",
-	"depot",
-	"warpbuild",
+	...hostedRunnerAdapters.keys(),
 	"kubernetes",
 	"hobo-box-worker",
 	"local",
@@ -188,16 +190,29 @@ function isIsolatedCiOffer(offer: Offer | undefined): boolean {
 }
 
 function runnerContract(kind: string): CiProviderContract {
-	return {
+	const adapter = hostedRunnerAdapters.get(kind);
+	const contract: CiProviderContract = {
 		retireIsolated: kind === "hobo-box-worker",
 		settlement: kind === "vercel" ? "native" : "minutes",
 		workflowBridge: (offer) => offer.backend === "gh-actions",
 		isolated: isIsolatedCiOffer,
 		abortIsolated: (offer) => shouldAbortIsolatedLease(kind, offer),
-		validateOffer,
+		validateOffer(offer) {
+			validateOffer(offer);
+			if (
+				adapter &&
+				(offer.provider !== kind ||
+					offer.backend !== "gh-actions" ||
+					!adapter.labelPattern.test(offer.runsOn))
+			)
+				throw new Error(`Invalid ${kind} workflow bridge offer`);
+		},
 		acceptsPolicy(provider) {
 			return (
 				provider.settings === undefined &&
+				(!adapter ||
+					(provider.kind === kind &&
+						adapter.labelPattern.test(provider.runsOn))) &&
 				!(
 					provider.kind === "github" &&
 					provider.runsOn.trim().toLowerCase() === "ubuntu-latest"
@@ -207,6 +222,9 @@ function runnerContract(kind: string): CiProviderContract {
 			);
 		},
 	};
+	return adapter
+		? { ...contract, architecture: adapter.architecture }
+		: contract;
 }
 
 export const githubCiProviders: ReadonlyMap<string, CiProviderContract> =

@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import { readFile, rename, writeFile } from "node:fs/promises";
-import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import { canonicalJson, type JsonObject } from "@hobo/core";
 import { compareSequences, sequence } from "@hobo/core/order";
+import { fromBinary, toBinary } from "@hobo/core/protobuf";
 import {
 	AuditCheckpointsSchema,
 	AuditEntriesSchema,

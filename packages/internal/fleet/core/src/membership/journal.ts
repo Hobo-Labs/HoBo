@@ -1,5 +1,6 @@
-import { create, fromBinary, fromJson, toJson } from "@bufbuild/protobuf";
+import { create, fromJson, toJson } from "@bufbuild/protobuf";
 import type { EventEnvelope, EventInput, JsonObject } from "@hobo/core";
+import { fromBinary } from "@hobo/core/protobuf";
 import {
 	type BootstrapTokenRecord,
 	BootstrapTokenRecordSchema,

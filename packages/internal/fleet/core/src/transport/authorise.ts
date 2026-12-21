@@ -1,4 +1,4 @@
-import { fromBinary } from "@bufbuild/protobuf";
+import { fromBinary } from "@hobo/core/protobuf";
 import {
 	KeyBundleSchema,
 	KeyPurpose,

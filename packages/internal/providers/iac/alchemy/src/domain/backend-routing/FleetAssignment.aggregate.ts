@@ -294,6 +294,28 @@ export class FleetAssignment extends Domain.Aggregate("FleetAssignment", {
 		AbortSealedSwitch,
 		PromoteFailoverStandby,
 	],
+
+	invariants: {
+		rosteredMembers: (state) =>
+			state._tag === "Unassigned" ||
+			(state.members.includes(state.active) &&
+				(state._tag !== "SwitchSealed" ||
+					(state.target !== state.active &&
+						state.members.includes(state.target)))),
+	},
+	transitions: {
+		epochTracksHandoff: ({ before, after }) =>
+			before._tag === "Unassigned"
+				? after._tag === "Active" && after.epoch === 1
+				: after._tag !== "Unassigned" &&
+					after.epoch ===
+						before.epoch + (before.active === after.active ? 0 : 1),
+		sealedTarget: ({ before, command, after }) =>
+			command._tag !== "CompleteSealedSwitch" ||
+			(before._tag === "SwitchSealed" &&
+				after._tag === "Active" &&
+				after.active === before.target),
+	},
 	decide: {
 		InitializeFleetAssignment: (state, cmd) => {
 			if (state._tag !== "Unassigned") {

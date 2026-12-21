@@ -13,6 +13,10 @@ import {
 	NonEmptyReason,
 } from "./ids.js";
 
+const RouteSkips = Schema.Array(GhRouteSkip);
+const UnorderedSteps = Schema.Array(GhStepKey);
+const CheckAnnotations = Schema.Array(NonEmptyReason);
+
 export class GhJobNotQueued extends Domain.Rejection("GhJobNotQueued", {
 	currentState: GhRelayJobStatusTag,
 }) {}
@@ -42,29 +46,29 @@ export class GhRelayJobRouted extends Domain.Event("GhRelayJobRouted", {
 	step: GhStepKey,
 	runnerLabel: GhRunnerLabel,
 	machineId: Schema.NullOr(GhMachineId),
-	skipped: Schema.Array(GhRouteSkip),
-	notInOrder: Schema.Array(GhStepKey),
+	skipped: RouteSkips,
+	notInOrder: UnorderedSteps,
 }) {}
 
 export class GhRelayJobWaiting extends Domain.Event("GhRelayJobWaiting", {
 	step: GhStepKey,
 	runnerLabel: GhRunnerLabel,
 	machineId: Schema.NullOr(GhMachineId),
-	skipped: Schema.Array(GhRouteSkip),
+	skipped: RouteSkips,
 }) {}
 
 export class GhRelayCheckCompleted extends Domain.Event(
 	"GhRelayCheckCompleted",
 	{
 		passed: Schema.Boolean,
-		annotations: Schema.Array(NonEmptyReason),
+		annotations: CheckAnnotations,
 		summary: NonEmptyReason,
 	},
 ) {}
 
 export class GhRelayJobFailed extends Domain.Event("GhRelayJobFailed", {
 	reason: NonEmptyReason,
-	annotations: Schema.Array(NonEmptyReason),
+	annotations: CheckAnnotations,
 }) {}
 
 export class GhRelayJobExpired extends Domain.Event("GhRelayJobExpired", {
@@ -104,8 +108,8 @@ export class RecordGhRelayRouted extends Domain.Command(
 			step: GhStepKey,
 			runnerLabel: GhRunnerLabel,
 			machineId: Schema.NullOr(GhMachineId),
-			skipped: Schema.Array(GhRouteSkip),
-			notInOrder: Schema.Array(GhStepKey),
+			skipped: RouteSkips,
+			notInOrder: UnorderedSteps,
 		},
 		events: [GhRelayJobRouted],
 		rejects: [GhJobNotClaimed],
@@ -123,7 +127,7 @@ export class RecordGhRelayWaiting extends Domain.Command(
 			step: GhStepKey,
 			runnerLabel: GhRunnerLabel,
 			machineId: Schema.NullOr(GhMachineId),
-			skipped: Schema.Array(GhRouteSkip),
+			skipped: RouteSkips,
 		},
 		events: [GhRelayJobWaiting],
 		rejects: [GhJobNotClaimed],
@@ -140,7 +144,7 @@ export class RecordGhCheckCompleted extends Domain.Command(
 		input: {
 			aggregateId: GhRelayJobId,
 			passed: Schema.Boolean,
-			annotations: Schema.Array(NonEmptyReason),
+			annotations: CheckAnnotations,
 			summary: NonEmptyReason,
 		},
 		events: [GhRelayCheckCompleted],
@@ -158,7 +162,7 @@ export class FailGhRelayJob extends Domain.Command(
 		input: {
 			aggregateId: GhRelayJobId,
 			reason: NonEmptyReason,
-			annotations: Schema.Array(NonEmptyReason),
+			annotations: CheckAnnotations,
 		},
 		events: [GhRelayJobFailed],
 		rejects: [],
@@ -196,8 +200,8 @@ export const GhRelayJobState = Schema.Union([
 		step: GhStepKey,
 		runnerLabel: GhRunnerLabel,
 		machineId: Schema.NullOr(GhMachineId),
-		skipped: Schema.Array(GhRouteSkip),
-		notInOrder: Schema.Array(GhStepKey),
+		skipped: RouteSkips,
+		notInOrder: UnorderedSteps,
 	}),
 	Schema.TaggedStruct("Waiting", {
 		accountId: GhAccountId,
@@ -205,28 +209,28 @@ export const GhRelayJobState = Schema.Union([
 		step: GhStepKey,
 		runnerLabel: GhRunnerLabel,
 		machineId: Schema.NullOr(GhMachineId),
-		skipped: Schema.Array(GhRouteSkip),
+		skipped: RouteSkips,
 	}),
 	Schema.TaggedStruct("CheckPassed", {
 		accountId: GhAccountId,
 		repository: GhRepoSlug,
 		summary: NonEmptyReason,
-		annotations: Schema.Array(NonEmptyReason),
+		annotations: CheckAnnotations,
 	}),
 	Schema.TaggedStruct("CheckFailed", {
 		accountId: GhAccountId,
 		repository: GhRepoSlug,
 		summary: NonEmptyReason,
-		annotations: Schema.Array(NonEmptyReason),
+		annotations: CheckAnnotations,
 	}),
 	Schema.TaggedStruct("RouteFailed", {
 		reason: NonEmptyReason,
-		annotations: Schema.Array(NonEmptyReason),
+		annotations: CheckAnnotations,
 	}),
 	Schema.TaggedStruct("Expired", {
 		reason: NonEmptyReason,
 	}),
-]);
+]).pipe(Schema.toTaggedUnion("_tag"));
 export type GhRelayJobState = typeof GhRelayJobState.Type;
 
 export class GhRelayJob extends Domain.Aggregate("GhRelayJob", {
@@ -243,6 +247,29 @@ export class GhRelayJob extends Domain.Aggregate("GhRelayJob", {
 		FailGhRelayJob,
 		ExpireGhRelayJob,
 	],
+
+	transitions: {
+		claimQueuedJob: ({ before, after, command }) =>
+			after._tag !== "Claimed" ||
+			before._tag === "Claimed" ||
+			(before._tag === "Queued" &&
+				command._tag === "ClaimGhRelayJob" &&
+				after.nodeId === command.nodeId),
+		claimBeforeAnswer: ({ before, after }) =>
+			(after._tag !== "Routed" &&
+				after._tag !== "Waiting" &&
+				after._tag !== "CheckPassed" &&
+				after._tag !== "CheckFailed") ||
+			before._tag === after._tag ||
+			(before._tag === "Claimed" &&
+				after.accountId === before.context.accountId &&
+				after.repository === before.context.repository),
+		terminalAnswer: ({ before, after, events }) =>
+			before._tag === "Unobserved" ||
+			before._tag === "Queued" ||
+			before._tag === "Claimed" ||
+			(after._tag === before._tag && events.length === 0),
+	},
 	decide: {
 		QueueGhRelayJob: (state, cmd) => {
 			if (state._tag !== "Unobserved") return [];

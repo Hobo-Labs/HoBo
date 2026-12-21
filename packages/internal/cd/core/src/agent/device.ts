@@ -1,6 +1,7 @@
 import { generateKeyPairSync, type KeyObject } from "node:crypto";
-import { create, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import type { JsonObject, TenantId } from "@hobo/core";
+import { toBinary } from "@hobo/core/protobuf";
 import {
 	DeviceClass,
 	type EnrollmentRequest,

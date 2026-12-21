@@ -560,8 +560,9 @@ export const CdStageStatusState = Schema.Union([
 		slots: Schema.Array(OriginSlotStatus),
 		pending: Schema.NullOr(QueuedStagePromotion),
 	}),
-]);
+]).pipe(Schema.toTaggedUnion("_tag"));
 export type CdStageStatusState = typeof CdStageStatusState.Type;
+const hasActiveRun = CdStageStatusState.isAnyOf(["Promoting", "Verifying"]);
 
 export class CdStageStatusView extends Domain.View("CdStageStatusView", {
 	from: [CdStage],
@@ -599,7 +600,7 @@ export class CdStageStatusView extends Domain.View("CdStageStatusView", {
 						pending: null,
 					},
 		StagePromotionQueued: (state, event) =>
-			state._tag === "Promoting" || state._tag === "Verifying"
+			hasActiveRun(state)
 				? {
 						...state,
 						pending: {
@@ -628,7 +629,7 @@ export class CdStageStatusView extends Domain.View("CdStageStatusView", {
 					}
 				: state,
 		StagePromotionCompleted: (state, event) =>
-			state._tag === "Promoting" || state._tag === "Verifying"
+			hasActiveRun(state)
 				? {
 						_tag: "Idle" as const,
 						config: state.config,
@@ -669,7 +670,7 @@ export class CdStageStatusView extends Domain.View("CdStageStatusView", {
 						})),
 					},
 		StagePromotionFailed: (state) =>
-			state._tag === "Promoting" || state._tag === "Verifying"
+			hasActiveRun(state)
 				? {
 						_tag: "Idle" as const,
 						config: state.config,

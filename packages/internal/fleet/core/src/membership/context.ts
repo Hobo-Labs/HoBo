@@ -1,4 +1,4 @@
-import { create, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import {
 	type EventInput,
 	type EventPosition,
@@ -7,6 +7,7 @@ import {
 	type PolicyDecision,
 	type PrincipalRef,
 } from "@hobo/core";
+import { toBinary } from "@hobo/core/protobuf";
 import {
 	type FleetRecord,
 	type MemberRecord,
