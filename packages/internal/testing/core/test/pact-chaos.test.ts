@@ -141,3 +141,67 @@ describe("fetchFromTransport request bodies", () => {
 		);
 	});
 });
+
+it("keeps declaration order and body precedence within a replay route", async () => {
+	const write = {
+		method: "POST",
+		path: "/records",
+		headers: { "X-Mode": "write" },
+	};
+	const world = pactBackedTransport(
+		parsePactDocument({
+			...pact,
+			interactions: [
+				{
+					description: "other verb",
+					request: { method: "GET", path: "/records" },
+					response: { status: 204 },
+				},
+				...[undefined, 1, 2, 2].map((value, index) => ({
+					description: `write ${index}`,
+					request: value === undefined ? write : { ...write, body: { value } },
+					response: { status: 200 + index },
+				})),
+			],
+		}),
+	);
+	const send = async (value: number, mode = "write") =>
+		world.transport({
+			method: "POST",
+			url: "https://provider.example.test/records",
+			headers: { "x-mode": mode },
+			body: JSON.stringify({ value, extra: true }),
+			timeoutMs: 1000,
+			maxResponseBytes: 4096,
+		});
+	expect((await send(2)).status).toBe(202);
+	expect((await send(3)).status).toBe(201);
+	expect((await send(1, "read")).status).toBe(200);
+	expect(
+		world.fidelityViolations().map(({ kind, callIndex }) => [kind, callIndex]),
+	).toEqual([
+		["body-mismatch", 1],
+		["header-mismatch", 2],
+	]);
+});
+
+it("checks the method and query even for a single interaction", async () => {
+	const world = pactBackedTransport({
+		...pact,
+		interactions: pact.interactions.slice(0, 1),
+	});
+	for (const [method, path] of [
+		["HEAD", "/bucket?list-type=2"],
+		["GET", "/bucket"],
+	] as const) {
+		const response = await world.transport({
+			method,
+			url: `https://provider.example.test${path}`,
+			headers: {},
+			timeoutMs: 1000,
+			maxResponseBytes: 4096,
+		});
+		expect(response.status).toBe(404);
+	}
+	expect(world.countUnmatched()).toBe(2);
+});
