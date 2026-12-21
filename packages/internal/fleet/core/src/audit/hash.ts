@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { create, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import { canonicalJson, type EventEnvelope, type JsonValue } from "@hobo/core";
+import { toBinary } from "@hobo/core/protobuf";
 import {
 	type AuditCheckpoint,
 	AuditCheckpointSchema,

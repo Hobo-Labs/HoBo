@@ -1,10 +1,4 @@
-import {
-	create,
-	fromBinary,
-	fromJson,
-	type Message,
-	toJson,
-} from "@bufbuild/protobuf";
+import { create, fromJson, type Message, toJson } from "@bufbuild/protobuf";
 import type { GenMessage } from "@bufbuild/protobuf/codegenv2";
 import {
 	createUsageEvent,
@@ -16,6 +10,7 @@ import {
 	type PrincipalRef,
 	type UsageEventType,
 } from "@hobo/core";
+import { fromBinary } from "@hobo/core/protobuf";
 import {
 	ClaimSchema,
 	ReceiptStatus,
