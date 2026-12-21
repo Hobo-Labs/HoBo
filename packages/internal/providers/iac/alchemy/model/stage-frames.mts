@@ -10,6 +10,7 @@ import {
 	writes,
 } from "./domain-frames.mts";
 import {
+	matcher,
 	parse,
 	read,
 	replayConstant,
@@ -176,6 +177,45 @@ visit(complete.body, (n) => {
 	}
 });
 const source = parse(read("../dist/domain/cd/CdStage.aggregate.js"));
+const { match, capture } = matcher();
+for (const expected of parse(`
+function defaultSlotConfigFrom(config){
+return {
+slotId: DEFAULT_ORIGIN_SLOT,warehouseId:config.warehouseId,upstreamStages:config.upstreamStages,
+availabilityStrategy:config.availabilityStrategy,quorumCount:config.quorumCount,
+requiredSoakMs:config.requiredSoakMs,autoPromotion:config.autoPromotion,
+};
+}
+export function effectiveOriginSlots(config){
+if(config.originSlots!==undefined&&config.originSlots.length>0){return config.originSlots;}
+return [defaultSlotConfigFrom(config)];
+}
+function syncSlotsForConfig(config,existing){
+const byId=new Map();
+for(const slot of existing){byId.set(slot.slotId,slot);}
+return effectiveOriginSlots(config).map((slotConfig)=>syncSlotForConfig(slotConfig,byId.get(slotConfig.slotId)));
+}`).statements) {
+	ok(ts.isFunctionDeclaration(expected));
+	const fn = source.statements.find(
+		(s) => ts.isFunctionDeclaration(s) && s.name?.text === expected.name?.text,
+	);
+	ok(fn);
+	match(expected, fn);
+}
+strictEqual(capture.size, 0);
+const configured = returned(stage.evolve.CdStageConfigured);
+ok(ts.isConditionalExpression(configured));
+for (const [result, previous] of [
+	[configured.whenTrue, "[]"],
+	[configured.whenFalse, "state.slots"],
+] as const) {
+	const fields = writes(result);
+	strictEqual(fields.get("config"), "event.config");
+	strictEqual(
+		fields.get("slots"),
+		`syncSlotsForConfig(event.config, ${previous})`,
+	);
+}
 const active = source.statements
 	.flatMap((s) =>
 		ts.isVariableStatement(s) ? [...s.declarationList.declarations] : [],

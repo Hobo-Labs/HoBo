@@ -1021,6 +1021,65 @@ can include gaps. `Bounded` applies only to the indicated list sizes.
 and paths without valid replay inputs are recorded separately. The dedicated
 routing checks below additionally verify the fleet and station implementations.
 
+### Composing command proofs
+
+Five commands exceed the 4,096-path limit in Alchemy beta.88. The relay
+parser also calls string operations the interpreter does not translate.
+For these six commands the checker additionally requires every step in
+[the induction report](model/induction-coverage.json) to pass. Run just
+these proofs with `node model/command-induction.mts` after building both
+providers. Pass `StationFleet`, `CdStage` or `GhRelayRouter` to select one.
+
+For these three aggregates the default run reuses whole-command results
+only when the [diagnostic receipt](model/diagnostic-receipts.json) matches.
+Each receipt covers the emitted aggregate and its local imports, the order
+helpers, runtime platform and Node version, package lock, prover, parser,
+Z3 and Effect code, direct checker and recorded results. The checker prints
+each reuse. The compiled source checks, Z3 accounting check and component
+proofs always run. All other aggregates still run their direct proofs.
+
+Use `node model/check-aggregate-proofs.mts --fresh StationFleet` to force
+a fresh diagnostic. A mismatch also runs the full diagnostic. Refresh a
+receipt only from the key printed by a successful fresh run after reviewing
+the results. A receipt preserves the recorded limitations, including unknown
+outcomes. The fingerprint follows relative and workspace imports transitively.
+
+The checker reads the emitted modules and creates temporary Alchemy aggregates
+beside them. It uses the original initial state, predicates and transitions. Each step must have an accepted path. The report pins each step's
+events, rules, path count, bounds, replay counts and solver assumptions.
+
+- **StationFleet.** Split each reducer by the fields its rules read. Release
+  uses the compiled decision including the missing-slot case. Reservation
+  considers arbitrary admitted costs and pools. The source checks require the
+  duplicate check, pool loop, ceiling guard and exact event construction.
+  Slot freshness relies on reachable histories. The initial list is empty,
+  each ID embeds the advancing decimal sequence before the pool suffix and
+  releases only remove entries. Z3 checks that the new sequence exceeds every
+  previously issued sequence. Imported snapshots must satisfy that premise.
+- **CdStage.** Check each declared event for arbitrary schema inputs.
+  Configuration checks one arbitrary slot against an optional prior status.
+  The source check verifies the lookup and map applying that same function.
+  Completion checks the decision through its first event. The remaining events
+  preserve the completed freight, verification flag and time. The trace suite
+  exercises a three-slot reconfiguration after supersession and completion.
+- **GhRelayRouter.** Check provider trials and recorded decisions separately.
+  The machine case uses the privacy, access, availability and capacity guards
+  extracted from the compiled loop. Ignoring label matching admits more
+  candidates. This proves the eligibility rule under those guards without
+  claiming that the runs-on parser or candidate ordering is correct.
+  For provider spend, misses, health resets and trials, the checker widens
+  provider fields to nonempty strings in the proof module. This lets Alchemy
+  reason about equality without enumerating the provider catalog. A source
+  check requires the handlers to copy or compare provider IDs. The original
+  schemas and handlers also run against every provider and every pair of
+  providers for trials. The production schemas retain the catalog restriction.
+
+The 17 steps have five unbounded and twelve bounded results. A bounded step
+uses up to two elements per listed input collection. Some paths have no
+schema-valid replay witness. Keep the direct command results separate from
+these conditional results when reporting coverage. Neither the additional
+proofs nor the trace fixtures establish unbounded whole-command verification.
+
 The CD release suite covers all 32 combinations of three ordered camp
 outcomes and failure budgets from zero through three. It uses valid freight
 digests because beta.88's explorer generates strings outside the digest schema.

@@ -6,7 +6,22 @@ import * as Prove from "@alchemy.run/domain/Prove";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 
-const expected = new Map(
+import { diagnosticKey } from "./diagnostic-inputs.mts";
+
+import { withProviderKeys } from "./provider-keys.mts";
+
+const args = process.argv.slice(2);
+const receipts = new Map(
+	Object.entries(
+		JSON.parse(
+			readFileSync(
+				new URL("./diagnostic-receipts.json", import.meta.url),
+				"utf8",
+			),
+		),
+	),
+);
+const expected = new Map<string, ReturnType<typeof review>>(
 	Object.entries(
 		JSON.parse(
 			readFileSync(
@@ -95,39 +110,69 @@ async function check(name: string) {
 		[],
 		name,
 	);
+	const key = diagnosticKey(name, source, JSON.stringify(expected.get(name)));
+	if (key && !args.includes("--fresh") && key === receipts.get(name)) {
+		const { checkInduction } = await import("./command-induction.mts");
+		const stored = expected.get(name);
+		ok(stored, name);
+		console.log(
+			name,
+			"Reusing verified whole-command diagnostics",
+			key,
+			stored.commands,
+		);
+		await checkInduction(name, unresolved(stored.commands));
+		return;
+	}
 	const results: ReturnType<typeof review>[] = [];
 	for (const { tags, opaque } of plan) {
-		const selected = commands.filter((c) => tags.includes(c.tag));
-		const scoped: Aggregate.Any =
-			plan.length === 1
-				? aggregate
-				: Object.create(aggregate, {
-						definition: {
-							value: { ...aggregate.definition, commands: selected },
-						},
-					});
-		const predicates = [...opaque].sort().map((key) => {
-			const fn = library[key];
-			ok(fn instanceof Function, key);
-			return fn;
-		});
-		const report: Prove.Report = await Effect.runPromise(
-			Prove.report(scoped, { source, suggest: false, opaque: predicates }).pipe(
-				Effect.provide(NodeServices.layer),
-			),
-		);
-		const emitted = new Set(
-			selected.flatMap((c) => c.events.map((e) => e.tag)),
-		);
-		deepStrictEqual(
-			report.outside,
-			events.map((e) => e.tag).filter((tag) => !emitted.has(tag)),
-		);
-		const result = review(scoped, report);
-		if (plan.length === 1) console.log(Prove.render(report));
-		else
-			console.log(name, result.commands, report.assumptions, report.agreement);
-		results.push(result);
+		async function group(file: URL) {
+			const module = await import(file.href);
+			const target: Aggregate.Any = module[name];
+			const selected = target.definition.commands.filter((c) =>
+				tags.includes(c.tag),
+			);
+			const scoped: Aggregate.Any =
+				plan.length === 1
+					? aggregate
+					: Object.create(target, {
+							definition: {
+								value: { ...target.definition, commands: selected },
+							},
+						});
+			const predicates = [...opaque].sort().map((key) => {
+				const fn = module[key];
+				ok(fn instanceof Function, key);
+				return fn;
+			});
+			const report: Prove.Report = await Effect.runPromise(
+				Prove.report(scoped, {
+					source: file,
+					suggest: false,
+					opaque: predicates,
+				}).pipe(Effect.provide(NodeServices.layer)),
+			);
+			const emitted = new Set(
+				selected.flatMap((c) => c.events.map((e) => e.tag)),
+			);
+			deepStrictEqual(
+				report.outside,
+				events.map((e) => e.tag).filter((tag) => !emitted.has(tag)),
+			);
+			const result = review(scoped, report);
+			if (plan.length === 1) console.log(Prove.render(report));
+			else
+				console.log(
+					name,
+					result.commands,
+					report.assumptions,
+					report.agreement,
+				);
+			results.push(result);
+		}
+		if (tags.includes("RecordGhProviderMiss"))
+			await withProviderKeys(source, group);
+		else await group(source);
 	}
 	const first = results[0];
 	ok(first);
@@ -153,6 +198,19 @@ async function check(name: string) {
 					})),
 				};
 	deepStrictEqual(combined, expected.get(name), name);
+	if (key) console.log(name, "Verified whole-command diagnostics", key);
+	const pending = unresolved(combined.commands);
+	if (pending.length) {
+		const { checkInduction } = await import("./command-induction.mts");
+		await checkInduction(name, pending);
+	}
+}
+function unresolved(commands: ReturnType<typeof review>["commands"]) {
+	return commands
+		.filter((c) =>
+			[c.results].flat().some((v) => v === "Unknown" || v === "NotTranslated"),
+		)
+		.map((c) => c.command);
 }
 function review(aggregate: Aggregate.Any, report: Prove.Report) {
 	const definition = aggregate.definition;
@@ -218,6 +276,6 @@ function review(aggregate: Aggregate.Any, report: Prove.Report) {
 		assumptions: report.assumptions,
 	};
 }
-const selected = process.argv.slice(2);
+const selected = args.filter((arg) => arg !== "--fresh");
 for (const name of selected.length ? selected : sources.keys())
 	await check(name);

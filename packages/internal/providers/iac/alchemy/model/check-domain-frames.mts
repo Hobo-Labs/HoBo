@@ -44,7 +44,8 @@ replayExpression(
 );
 const reserve = arrow(fleet.decide.ReserveBalancedSlot);
 ok(ts.isBlock(reserve.body));
-const [lookup, duplicate, , , , , loop] = reserve.body.statements;
+const [lookup, duplicate, , , chosen, , loop] = reserve.body.statements;
+strictEqual(chosen?.getText(), "let chosen;");
 ok(lookup && ts.isVariableStatement(lookup));
 const found = lookup.declarationList.declarations[0];
 ok(found?.initializer && found.name.getText() === "duplicate");
@@ -78,6 +79,7 @@ replayExpression(
 	guard.expression,
 	"state.ceilingMicros!==null&&state.exposureMicros+costMicros>state.ceilingMicros",
 );
+export const budgetGuard = guard.expression.getText();
 const skip = guard.thenStatement.statements.at(-1);
 ok(skip && ts.isContinueStatement(skip) && !skip.label);
 const candidate = steps.at(-2);

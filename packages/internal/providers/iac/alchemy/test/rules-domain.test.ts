@@ -1,4 +1,5 @@
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vitest";
 import { FleetAssignment } from "../src/domain/backend-routing/FleetAssignment.aggregate.js";
@@ -760,4 +761,104 @@ it("excludes duplicate fleet keys and underfunded reservations from induction", 
 		expect(rules?.payerBalance?.(underfunded)).toBe(true);
 		expect(rules?.fundedReservations?.(underfunded)).toBe(false);
 	}
+});
+
+it("keeps the completed freight across supersession, a manual hold and slot reconfiguration", () => {
+	const [configure, request, verify, complete] = stagePromotion(
+		stageId,
+		deliveryRunId,
+		freightDigest,
+		appliedRevision,
+	);
+	const origin = (slotId: string) =>
+		({
+			slotId,
+			warehouseId: "warehouse",
+			upstreamStages: [],
+			availabilityStrategy: "direct",
+			quorumCount: null,
+			requiredSoakMs: 0,
+			autoPromotion: "newest",
+		}) as const;
+	const slots = ["blue", "green", "red"].map(origin);
+	const config = { ...configure.config, originSlots: slots };
+	const run = { ...request, originSlot: "blue", isLatestCandidate: false };
+	const queued = {
+		...request,
+		originSlot: "green",
+		freightDigest: "sha256:queued",
+		deliveryRunId: "queued",
+	};
+	const replacement = {
+		...queued,
+		freightDigest: "sha256:replacement",
+		deliveryRunId: "replacement",
+	};
+	let state = CdStage.definition.initial;
+	const tags: string[][] = [];
+	const decode = Schema.decodeUnknownSync(
+		Schema.Union(CdStage.definition.commands),
+	);
+	const isEvent = Schema.is(Schema.Union(CdStage.definition.events));
+	for (const input of [
+		{ ...configure, config },
+		run,
+		verify,
+		queued,
+		replacement,
+		complete,
+		{
+			...configure,
+			config: {
+				...config,
+				originSlots: [
+					origin("green"),
+					{ ...origin("blue"), autoPromotion: "manual" },
+					origin("orange"),
+				],
+			},
+		},
+	] as const) {
+		const command = decode(input);
+		const result = CdStage.predict(state, command, {
+			now: DateTime.makeUnsafe(1000),
+		});
+		if (result._tag !== "Accepted") throw new Error(result._tag);
+		const { state: after, events } = result;
+		expect(Schema.is(CdStage.definition.state)(after)).toBe(true);
+		for (const check of Object.values(CdStage.definition.invariants ?? {}))
+			expect(check(after)).toBe(true);
+		for (const check of Object.values(CdStage.definition.transitions ?? {}))
+			expect(check({ before: state, after, events, command })).toBe(true);
+		expect(events.every(isEvent)).toBe(true);
+		tags.push(events.map((e) => e._tag));
+		state = after;
+	}
+	expect(tags.slice(-3)).toEqual([
+		["StagePromotionSuperseded", "StagePromotionQueued"],
+		[
+			"StagePromotionCompleted",
+			"StageAutoPromotionHoldSet",
+			"StagePromotionStarted",
+		],
+		["CdStageConfigured", "StageAutoPromotionHoldCleared"],
+	]);
+	expect(state).toMatchObject({
+		_tag: "Promoting",
+		activeRunId: "replacement",
+		activeFreightDigest: replacement.freightDigest,
+		currentVerified: true,
+		currentFreightDigest: freightDigest,
+		lastVerifiedAtMs: 50,
+		slots: [
+			{ slotId: "green" },
+			{
+				slotId: "blue",
+				currentFreightDigest: freightDigest,
+				autoPromotionHeld: false,
+				heldFreightDigest: null,
+			},
+			{ slotId: "orange", currentFreightDigest: null },
+		],
+	});
 });
