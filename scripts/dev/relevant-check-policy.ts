@@ -70,7 +70,13 @@ export function workspaceFor(file: string) {
 	return workspaceSlotFor(file, WORKSPACE_GLOBS);
 }
 
-const STATIC_PACT = /\.pact\.json"?$/iu;
+const STATIC_PACT = /\.pact\.json$/iu;
+
+function policyPath(file: string) {
+	const unquoted =
+		file.startsWith('"') && file.endsWith('"') ? file.slice(1, -1) : file;
+	return unquoted.replaceAll("\\", "/");
+}
 
 function workspaceTestRelevant(file: string) {
 	const normalized = file.replaceAll("\\", "/");
@@ -192,10 +198,9 @@ function guardsSignedLocalRuns(file: string): boolean {
 export function selectRelevantChecks(
 	options: RelevantCheckPolicyOptions,
 ): RelevantCheckPolicy {
-	const files = options.files.map((file) => file.replaceAll("\\", "/"));
-	const workspaceTestFiles = (options.workspaceTestFiles ?? options.files).map(
-		(file) => file.replaceAll("\\", "/"),
-	);
+	const files = options.files.map(policyPath);
+	const workspaceTestFiles =
+		options.workspaceTestFiles?.map(policyPath) ?? files;
 	const staged = Boolean(options.staged);
 	const includeBuild = Boolean(options.includeBuild);
 	const includeBroadSweeps = Boolean(options.includeBroadSweeps || options.all);

@@ -912,14 +912,15 @@ async function main() {
 		[...args]
 			.find((arg) => arg.startsWith("--base="))
 			?.slice("--base=".length) ?? process.env.HOBO_ARCHITECTURE_BASE;
-	if (base && !args.has("--all") && !args.has("--staged")) {
+	const staged = args.has("--staged");
+	if (!args.has("--all") && (staged || base)) {
 		const added = git([
 			"diff",
 			"--no-renames",
 			"--name-only",
 			"-z",
 			"--diff-filter=A",
-			`${base}...HEAD`,
+			...(staged ? ["--cached"] : [`${base}...HEAD`]),
 			"--",
 			":(icase)*.pact.json",
 		]);

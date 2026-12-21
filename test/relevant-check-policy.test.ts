@@ -1597,3 +1597,15 @@ test("leaves the vitest guard to test:root when root tests already run", () => {
 	assert.ok(!commands.includes(scanVitest));
 	assert.ok(commands.includes(scanNode));
 });
+
+test("Git-quoted staged Pact additions keep their workspace tests and guard", () => {
+	const { checks, workspaces } = plan(
+		['"packages/internal/economics/broker/contracts/Caf\\303\\251.PACT.JSON"'],
+		{ staged: true },
+	);
+	assert.ok(
+		checks.some((check) => check.args.includes("architecture:guard:staged")),
+	);
+	assert.deepEqual(workspaces, ["packages/internal/economics/broker"]);
+	assert.ok(checks.some(isSelectedTests));
+});
