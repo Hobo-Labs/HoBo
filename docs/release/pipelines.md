@@ -9,6 +9,8 @@ tags: [hobo, release, ci, npm, oci, mise]
 
 Three release pipelines ship independently: **ts-autocode**, **HoBo SDK**, and **HoBo CLI + PWA**. A release in one pipeline neither triggers nor requires a release in another. Versioning, tags, and release approval follow each pipeline's own cadence.
 
+For metadata-only images such as MCP, the native assembler links the parent blobs and writes just the updated config, manifest and index. It skips the directory scan and adds no filesystem layer.
+
 The native OCI assembler caches third-party `node_modules` trees separately at any install root. Each directly installed `@hobo` or `@hobo-labs` package keeps its nested dependencies. Packages inside the pnpm virtual store share the third-party layer. Editing a bundled library invalidates the bundle that contains it.
 
 The assembler also separates SDK tarballs from their manifest, each plugin’s payload and dependency tree from other plugins, and standalone WebAssembly and Astro assets from site pages. The first 20 individual package, plugin, plugin dependency or tarball groups get separate layers. Further payloads share one overflow layer. Together with dependencies, WebAssembly, site archives, Astro assets and application files this adds at most 26 layers per image. When a hard link crosses a layer boundary, the assembler keeps a single layer so extraction preserves the link. If two COPY instructions write the same file path, the release uses Docker to avoid duplicate tar entries. Directories can still merge. Publication reads each shared blob once per batch of verified images.

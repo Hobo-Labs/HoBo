@@ -1640,24 +1640,29 @@ export async function assembleOciImage(
 		stages.set(op.from, image.tree);
 		for (const [digest, blob] of image.layers) stageLayers.set(digest, blob);
 	}
-	const entries = layerEntries(plan, {
-		baseDirs: await baseDirectories(
-			options.baseLayout,
-			base.manifest,
-			options.cache,
-		),
-		baseUser: (base.config.config?.User as string | undefined) ?? "",
-		contextDir: options.contextDir,
-		ignore: parseDockerignore(
-			dockerignoreText(options.dockerfile, options.contextDir),
-		),
-		stages,
-		epoch,
-	});
+	const filesystem = plan.ops.some(
+		(op) => op.kind === "copy" || op.kind === "workdir" || op.kind === "mkdir",
+	);
+	const entries = filesystem
+		? layerEntries(plan, {
+				baseDirs: await baseDirectories(
+					options.baseLayout,
+					base.manifest,
+					options.cache,
+				),
+				baseUser: (base.config.config?.User as string | undefined) ?? "",
+				contextDir: options.contextDir,
+				ignore: parseDockerignore(
+					dockerignoreText(options.dockerfile, options.contextDir),
+				),
+				stages,
+				epoch,
+			})
+		: [];
 	const layers: BuiltLayer[] = [];
 	try {
 		rejectOverlappingFiles(entries);
-		const groups = splitHardlinkSafeLayers(entries);
+		const groups = filesystem ? splitHardlinkSafeLayers(entries) : [];
 		const parallelSite =
 			stageLayers.size === 0 &&
 			groups.length <= 4 &&

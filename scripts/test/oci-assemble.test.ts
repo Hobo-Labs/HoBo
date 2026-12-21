@@ -466,6 +466,23 @@ describe("oci-assemble", () => {
 		expect(edit.image.layers.at(-1)).not.toEqual(cold.image.layers.at(-1));
 	});
 
+	it("inherits the CLI filesystem without scanning or appending an empty MCP layer", async () => {
+		const ctx = context();
+		const cli = await assemble(ctx, baseLayout());
+		const cache = scratch();
+		writeFileSync(
+			join(ctx, "Dockerfile"),
+			'FROM cli\nLABEL revision=next\nVOLUME ["/data"]\nENTRYPOINT ["hobo-mcp"]\n',
+		);
+		const mcp = await assemble(ctx, cli.outDir, cache);
+		expect(mcp.config.config.Entrypoint).toEqual(["hobo-mcp"]);
+		expect(mcp.config.config.Labels.revision).toBe("next");
+		expect(mcp.config.rootfs).toEqual(cli.config.rootfs);
+		expect(mcp.manifest.layers).toEqual(cli.manifest.layers);
+		expect(mcp.image.layers).toEqual([]);
+		expect(readdirSync(cache)).toEqual([]);
+	});
+
 	it("stores SDK tarballs across gzip members and reuses them across metadata changes", async () => {
 		const ctx = scratch();
 		const base = baseLayout();
