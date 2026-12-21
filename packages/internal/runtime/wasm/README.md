@@ -61,6 +61,18 @@ Bundling passes bytes directly to the cache without an intermediate file.
 gets the component after `--`, so a path starting with `-` is never read as a
 flag.
 
+## Constant HTTP responses
+
+For a standalone private module that only returns a fixed string from
+`new Response("…")`, the packaged compiler can emit a WASI HTTP component
+directly. It constructs the response through the vendored proxy world, with
+UTF-8 byte length and a plain-text content type. The component uses one
+64 KiB memory page and accepts bodies up to 32 KiB. The cache digest includes
+the generated WebAssembly text. Code that uses request data, mesh variables,
+custom response options or other module logic stays on the JavaScript path.
+Prebuilt components, explicit guest scripts and external compilers keep
+their existing behavior.
+
 ## Toolchain resolution
 
 `ensureWasmtimeBinary` resolves in order: explicit `binPath`, `HOBO_WASMTIME_BIN`,

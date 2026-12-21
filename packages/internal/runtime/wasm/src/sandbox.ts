@@ -26,6 +26,11 @@ import { fileURLToPath } from "node:url";
 import { fetchPinned, PinnedFetchError } from "@hobo/core/fetch-pinned";
 import { ensureHoboHome, resolveHoboHome } from "@hobo/core/hobo-home";
 import { isJsonString } from "./json.js";
+import {
+	compileResponse,
+	literalResponse,
+	responseModule,
+} from "./literal-response.js";
 
 export type FetchHandler = (input: Request) => Response | Promise<Response>;
 
@@ -670,6 +675,7 @@ const builds = new Map<
 async function buildComponent(
 	options: GuestOptions,
 	guestBytes: Uint8Array,
+	nativeModule?: string,
 ): Promise<ComponentizeResult> {
 	const emit = options.emitProgress ?? (() => {});
 	const hoboHome = options.hoboHome ?? defaultHoboHome();
@@ -688,6 +694,8 @@ async function buildComponent(
 				.digest(),
 		);
 	}
+	if (nativeModule !== undefined)
+		inputs.update(JSON.stringify(["native-response", nativeModule]));
 	const hash = inputs.update(guestBytes).digest("hex");
 	const workDir =
 		options.workDir ??
@@ -738,32 +746,36 @@ async function buildComponent(
 			emit(
 				`hobo: componentizing private ${options.resourceName} → wasi:http/proxy .wasm`,
 			);
-			const args = [
-				"--",
-				jco,
-				"componentize",
-				`--wit=${witDir}`,
-				...flags,
-				`--out=${output}`,
-				"--",
-				input,
-			];
-			await new Promise<void>((resolve, reject) => {
-				execFile(
-					process.execPath,
-					args,
-					{ encoding: "utf8", timeout: 180_000 },
-					(error, stdout, stderr) => {
-						if (error)
-							reject(
-								new Error(
-									`jco componentize failed for ${options.resourceName}: ${stderr || stdout || error.message}`,
-								),
-							);
-						else resolve();
-					},
-				);
-			});
+			if (nativeModule !== undefined) {
+				writeFileSync(output, await compileResponse(nativeModule, witDir));
+			} else {
+				const args = [
+					"--",
+					jco,
+					"componentize",
+					`--wit=${witDir}`,
+					...flags,
+					`--out=${output}`,
+					"--",
+					input,
+				];
+				await new Promise<void>((resolve, reject) => {
+					execFile(
+						process.execPath,
+						args,
+						{ encoding: "utf8", timeout: 180_000 },
+						(error, stdout, stderr) => {
+							if (error)
+								reject(
+									new Error(
+										`jco componentize failed for ${options.resourceName}: ${stderr || stdout || error.message}`,
+									),
+								);
+							else resolve();
+						},
+					);
+				});
+			}
 			if (!existsSync(output) || statSync(output).size === 0)
 				throw new Error(`jco componentize produced no wasm at ${wasmPath}`);
 			const stamp = componentStamp(hash, output, options.workDir !== undefined);
@@ -822,6 +834,23 @@ export async function preparePrivateWasmComponent(options: {
 	}
 
 	if (resolved.appModulePath !== null) {
+		const jco =
+			options.jcoBin ??
+			resolveJcoTool(options.hoboHome ?? defaultHoboHome()).binPath;
+		if (jco === packagedJcoBin()) {
+			const body = await literalResponse(resolved.appModulePath);
+			if (body !== undefined) {
+				const guest = Buffer.from(
+					`addEventListener("fetch", event => event.respondWith(new Response(${JSON.stringify(body)})));\n`,
+				);
+				return buildComponent(
+					{ ...options, jcoBin: jco },
+					guest,
+					responseModule(body),
+				);
+			}
+		}
+
 		emit(
 			`hobo: bundling ${resolved.appModulePath} → wasi:http guest for private ${options.resourceName}`,
 		);
