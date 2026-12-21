@@ -138,6 +138,10 @@ for i in "${!models[@]}"; do
 done
 if (( ${#commands[@]} == 0 )); then exit 0; fi
 
+if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_EVENT_NAME:-}" == workflow_dispatch && "$(uname -s)-$(uname -m)" == Linux-x86_64 ]]; then
+  bash tools/model-check/install-native.sh
+fi
+
 processors="$(nproc)"
 workers="${HOBO_PRICING_MODEL_WORKERS:-$(( (processors + SHARD_TOTAL - 1) / SHARD_TOTAL ))}"
 if [[ ! "$workers" =~ ^[1-9][0-9]?$ ]]; then exit 2; fi

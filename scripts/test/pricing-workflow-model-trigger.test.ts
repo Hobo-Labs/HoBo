@@ -471,6 +471,12 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	const pushPatterns = asList(push.paths)?.map(asText);
 	assert.ok(pushPatterns?.every((pattern) => pattern !== undefined));
 	const manualModels = pricingLane("pricing-models").paths;
+	for (const input of [
+		"tools/model-check/src/native.mts",
+		"tools/model-check/src/measured-models.tsv",
+		"tools/model-check/install-native.sh",
+	])
+		assert.ok(matchesAny(input, manualModels), input);
 	const productPatterns = [
 		pushPatterns as string[],
 		pricingLane("pricing-gate").paths,

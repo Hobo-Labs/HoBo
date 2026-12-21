@@ -14,6 +14,10 @@ selected=()
 read -r -a selected < "$skills_file"
 if [[ "${selected[0]:-all}" == all ]]; then selected=(); fi
 
+if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_EVENT_NAME:-}" == workflow_dispatch && "$(uname -s)-$(uname -m)" == Linux-x86_64 ]]; then
+  bash tools/model-check/install-native.sh
+fi
+
 HOBO_Z3="$(mise which z3)"
 export HOBO_Z3
 "$HOBO_Z3" --version
