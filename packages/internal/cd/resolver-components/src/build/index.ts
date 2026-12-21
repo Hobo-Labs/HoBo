@@ -1,12 +1,3 @@
-// The componentize build recipe for resolver components.
-//
-//   1. Author a guest against `@hobo/resolver-components/guest` and the WIT
-//      world in `wit/resolver.wit` (`hobo:resolver/resolver-component`).
-//   2. `componentizeResolver` turns the guest source into component bytes:
-//   3. `buildResolverComponent` stamps the bytes' digest into the manifest,
-//      parses it, and returns the registry bundle manifest to sign.
-//   4. The publisher signs the registry manifest digest with its identity
-//      issuer (`codeVersion.digest`), and ships the bundle.
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { canonicalJson } from "@hobo/core";
@@ -108,7 +99,7 @@ export async function componentizeResolverReal(
 		sourceRoot: input.sourceRoot,
 		sourceDateEpoch: input.sourceDateEpoch,
 	});
-	return result.component.bytes;
+	return Uint8Array.from(result.component.bytes);
 }
 
 export interface BuiltResolverComponent {
