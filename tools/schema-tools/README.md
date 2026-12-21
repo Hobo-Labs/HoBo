@@ -26,6 +26,13 @@ bindings. Use the repository CUE version for validation and the Go integration.
 If the cached CUE executable fails its version check, validation stops and
 the cache stays intact. Run `mise install` and put the pinned CUE on PATH.
 
+Source checkouts reuse up to four stripped cue-ts executables per platform
+and architecture in `tools/schema-tools/node_modules/.cache/hobo-cue-ts/`.
+The helper sources select an output slot so switching back to a recent
+revision can skip linking. Go checks the build ID on every new codegen
+process, including when two revisions share a slot. Repository commits do
+not stamp this local helper. Release bundles still use their shipped binary.
+
 A replacement must consistently beat the incumbent on the same repository
 inputs with warmups, alternating order, repeated medians and all conversions
 included. Verify generated source parity, invalid input diagnostics, wire
