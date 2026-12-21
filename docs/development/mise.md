@@ -103,6 +103,7 @@ Then run `pnpm run install:check` and Turbo tasks. **Remove** redundant `actions
 
 ## Devcontainer
 
+- The devcontainer builds mise independently of apt packages. Cursor shares one installation in `/usr/local/bin` between root and node. Both images accept an optional `proxy_ca` build secret for installer downloads.
 - **Image** — install mise from the versioned installer (`https://mise.jdx.dev/v<version>/install.sh`, checked with `sha256sum -c` against a pinned digest) in [`.devcontainer/Dockerfile`](../../.devcontainer/Dockerfile) (or the [devcontainers-extra mise feature](https://github.com/devcontainers-extra/features/tree/main/src/mise)).
 - **postCreate** — [`scripts/dev/bootstrap.sh`](../../scripts/dev/bootstrap.sh) then `pnpm install` and agent common layer.
 - **Dotfiles** — point `dotfiles.repository` at `Hobo-Labs/dotfiles` when published, or rely on `scripts/dev/bootstrap.sh` cloning the seed URL.

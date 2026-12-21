@@ -1288,9 +1288,13 @@ function layerCompression(entries: readonly TarEntry[]): 0 | 1 | 4 {
 	return packed ? 0 : 4;
 }
 
-function statKey(entries: readonly TarEntry[], level: number): string {
+function statKey(
+	entries: readonly TarEntry[],
+	level: number,
+	memberBytes: number,
+): string {
 	const hash = createHash("sha256");
-	hash.update(`gzip:${GZIP_MEMBER_BYTES}:${GZIP_OPTIONS.memLevel}:${level}\0`);
+	hash.update(`gzip:${memberBytes}:${GZIP_OPTIONS.memLevel}:${level}\0`);
 	for (const entry of entries) {
 		hash.update(
 			`${entry.path}\0${entry.type}\0${entry.mode}\0${entry.owner.uid}:${entry.owner.gid}\0${entry.mtime}\0${entry.size}\0${entry.linkname ?? ""}\0${entry.identity ?? ""}\n`,
@@ -1306,6 +1310,7 @@ const gzipAsync = promisify(gzip);
 class LayerWriter {
 	readonly #fd: number;
 	readonly #level: number;
+	readonly #memberBytes: number;
 	readonly #diff = createHash("sha256");
 	readonly #gz = createHash("sha256");
 	readonly #inFlight: Promise<Buffer>[] = [];
@@ -1315,7 +1320,8 @@ class LayerWriter {
 	size = 0;
 	written = 0;
 
-	constructor(path: string, level: number) {
+	constructor(path: string, level: number, memberBytes: number) {
+		this.#memberBytes = memberBytes;
 		this.#level = level;
 		this.#fd = openSync(path, "w");
 	}
@@ -1324,8 +1330,8 @@ class LayerWriter {
 		this.#diff.update(chunk);
 		this.written += chunk.length;
 		let rest = chunk;
-		while (this.#pendingBytes + rest.length >= GZIP_MEMBER_BYTES) {
-			const take = GZIP_MEMBER_BYTES - this.#pendingBytes;
+		while (this.#pendingBytes + rest.length >= this.#memberBytes) {
+			const take = this.#memberBytes - this.#pendingBytes;
 			this.#pending.push(rest.subarray(0, take));
 			rest = rest.subarray(take);
 			await this.#flushMember();
@@ -1410,6 +1416,7 @@ export function reusedStageLayer(
 }
 
 async function buildLayer(
+	memberBytes: number,
 	index: number,
 	entries: readonly TarEntry[],
 	layout: string,
@@ -1418,7 +1425,7 @@ async function buildLayer(
 ): Promise<BuiltLayer> {
 	const level = layerCompression(entries);
 	const key = cache
-		? join(cache.dir, `${statKey(entries, level)}.json`)
+		? join(cache.dir, `${statKey(entries, level, memberBytes)}.json`)
 		: undefined;
 	if (key && existsSync(key)) {
 		const hit = readJson<BuiltLayer>(key);
@@ -1430,7 +1437,7 @@ async function buildLayer(
 	}
 	const stageTars = new Map<string, number>();
 	const partial = join(layout, `layer.partial-${process.pid}-${index}`);
-	const writer = new LayerWriter(partial, level);
+	const writer = new LayerWriter(partial, level, memberBytes);
 	const recorded: TarEntry[] = [];
 	try {
 		for (const entry of entries) {
@@ -1670,7 +1677,14 @@ export async function assembleOciImage(
 			entries.reduce((total, entry) => total + entry.size, 0) <=
 				64 * 1024 * 1024;
 		const build = (group: readonly TarEntry[], index: number) =>
-			buildLayer(index, group, options.outDir, options.cache, stageLayers);
+			buildLayer(
+				parallelSite ? 2 * 1024 * 1024 : GZIP_MEMBER_BYTES,
+				index,
+				group,
+				options.outDir,
+				options.cache,
+				stageLayers,
+			);
 		if (parallelSite) {
 			const results = await Promise.allSettled(groups.map(build));
 			for (const result of results) {

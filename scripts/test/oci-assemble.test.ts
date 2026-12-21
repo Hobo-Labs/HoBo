@@ -446,11 +446,23 @@ describe("oci-assemble", () => {
 			"index.html",
 			"app.wasm",
 			"runtime.tar.xz",
-			"examples.zip",
 		])
 			writeFileSync(join(dist, path), Buffer.alloc(1024 * 64));
+		const archive = Buffer.alloc(3 * 1024 * 1024, 42);
+		writeFileSync(join(dist, "examples.zip"), archive);
 		const cold = await assemble(ctx, base, cache);
 		expect(cold.image.layers).toHaveLength(4);
+		const packed = cold.image.layers.find(
+			(layer) => layer.size > archive.length,
+		);
+		if (!packed) throw new Error("Missing site archive layer");
+		const bytes = readFileSync(
+			join(cold.outDir, "blobs", "sha256", packed.digest.slice(7)),
+		);
+		expect(sha256(bytes)).toBe(packed.digest);
+		const tar = gunzipSync(bytes);
+		expect(sha256(tar)).toBe(packed.diffId);
+		expect(tar.includes(archive)).toBe(true);
 		expect(cold.config.rootfs.diff_ids.slice(-4)).toEqual(
 			cold.image.layers.map((l) => l.diffId),
 		);
