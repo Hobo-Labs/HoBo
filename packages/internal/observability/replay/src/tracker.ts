@@ -9,6 +9,7 @@
  * - Gzip/deflate optional; never block paint
  * - Tracker surface code kept < ~15KB gzipped beyond rrweb core
  */
+import { withErrorLink } from "./correlation.js";
 import { createReplayEvent, REPLAY_EVENTS } from "./events.js";
 import type { JsonObject } from "./json.js";
 import {
@@ -243,18 +244,24 @@ export function createTracker(options: TrackerOptions): TrackerHandle {
 			}
 		},
 		linkError(errorId: string, controlPlaneEventId?: string) {
-			writes = writes.then(async () => {
-				correlation = Object.freeze({
-					...correlation,
-					errorId,
-					...(controlPlaneEventId !== undefined && { controlPlaneEventId }),
-				});
+			const prior = writes;
+			const linked = prior.then(async () => {
 				const cur = await options.index.get(sessionId);
+				const before = correlation;
+				const next = withErrorLink(before, errorId, controlPlaneEventId);
 				if (cur) {
-					await options.index.upsert(Object.freeze({ ...cur, correlation }));
+					await options.index.upsert(
+						Object.freeze({ ...cur, correlation: next }),
+					);
 				}
+				correlation =
+					correlation === before
+						? next
+						: withErrorLink(correlation, errorId, controlPlaneEventId);
 			});
-			return writes.then(() => {
+			writes = linked.catch(() => prior);
+			void writes.catch(observeFailure);
+			return linked.then(() => {
 				emitMeta(REPLAY_EVENTS.ErrorLinked, {
 					errorId,
 					...(controlPlaneEventId !== undefined && { controlPlaneEventId }),
