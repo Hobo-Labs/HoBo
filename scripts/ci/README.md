@@ -143,8 +143,9 @@ savings.
 
 When the lockfile changes on main, [Runner cache prewarm](../../.github/workflows/runner-cache-prewarm.yml)
 fetches dependencies into the shared pnpm store. Self-hosted runners check out
-only the listed files. If you add an import to the installer or CI policy,
-run `pnpm exec vitest run scripts/test/prewarm-runner-store.test.ts` to verify
+only the listed files, including `scripts/lib/build-cache.mts` imported by the
+workspace build. After changing an import in the installer or CI policy,
+run `node --test scripts/test/prewarm-runner-store.test.ts` to verify
 that the entry point still loads from that checkout.
 
 The gate uses a mounted pnpm store and a verified dependency layer on
