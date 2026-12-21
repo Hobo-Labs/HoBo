@@ -2,6 +2,8 @@
 
 SDK releases expose this workspace through `@hobo-labs/engine/matching/broker`.
 
+Budget journal replay clones each supplied event once. The authority keeps that private snapshot and its reservations. Reads and lookups return separate copies.
+
 The finite TLA+ models in `model/IacBudget.tla`,
 `../dispatcher/model/IacRouting.tla`, and `../../core/control-plane/model/IacTransitions.tla`
 check admission, fencing, recovery, transition ordering and disclosure

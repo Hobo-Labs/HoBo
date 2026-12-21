@@ -1245,11 +1245,11 @@ export function createBudgetAdmissionAuthority(options: {
 			}
 		}
 		rememberFinancialHistory(event.snapshot);
-		current = clone(BudgetLedgerSnapshotSchema, event.snapshot);
+		current = event.snapshot;
 		reservations = new Map(
 			event.reservations.map((reservation) => [
 				reservation.reservationId,
-				clone(BudgetReservationSchema, reservation),
+				reservation,
 			]),
 		);
 		replayed.set(current.seq, digest);
