@@ -158,7 +158,7 @@ export function loadAssembledImage(
 	image: Readonly<{
 		digest: string;
 		config: string;
-		layer: { digest: string };
+		layers: readonly { digest: string }[];
 	}>,
 	driverStatus = dockerText([
 		"info",
@@ -173,9 +173,11 @@ export function loadAssembledImage(
 			.split("\n")
 			.includes("driver-type io.containerd.snapshotter.v1");
 	if (legacy && loadDockerArchive(dir, ref, image.config, load)) return true;
-	const ownBlobs = [image.digest, image.config, image.layer.digest].map(
-		(digest) => `blobs/${digest.replace(":", "/")}`,
-	);
+	const ownBlobs = [
+		image.digest,
+		image.config,
+		...image.layers.map((layer) => layer.digest),
+	].map((digest) => `blobs/${digest.replace(":", "/")}`);
 	return (
 		load(dir, ["index.json", "oci-layout", ...ownBlobs], ref, image.digest) ||
 		load(dir, ["."], ref, image.digest) ||
