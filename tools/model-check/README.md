@@ -53,7 +53,7 @@ Java TLC. A successful Rust run must reproduce the recorded generated and
 distinct counts and finish with an empty queue. Mutations must still report
 the named invariant violation. Changes to either input invalidate selection.
 
-Run `bash tools/model-check/compare.sh` to compare all skill models or pass
+Run `bash tools/model-check/compare.sh` to compare all tracked model and config pairs or pass
 specific .tla files. Use a quiet host. The script copies each pair to a fresh
 directory, runs the original CLI and Rust executable serially, and emits a
 candidate row only for equal completed searches with at least a twofold
@@ -68,3 +68,36 @@ Linux x86-64. Rows with only a digest and a mutation name identify negative
 controls checked separately against the original engine and Java TLC. Their
 inputs are the renamed module and its mutated configuration. A zero exit on
 one of these rows is always an error.
+
+## Selecting proof engines
+
+The manual GitHub Actions pricing and state-machine lanes install the pinned
+tools on Linux x86-64 after selecting work. Local verification uses the same
+cache. A cold installation needs access to the release archives. A download
+or digest failure stops installation. The state-machine lane still requires
+the pinned Z3 for mixed workloads and reference checks.
+
+The shared TypeScript proof driver uses
+[measured batches](../../scripts/checks/measured-proofs.tsv) on Linux x86-64.
+Columns are the batch digest, engine and benchmarking entry point.
+[proofBatchKey](../../scripts/checks/proof-engine.mts) hashes the ordered list
+of module basenames, source hashes, mutation environments, expectations and
+failure predicates. Paths are independent of the checkout. Changed modules
+and unlisted batches use the original Z3 tactic. Remeasure after changing the
+shared SMT emitter or an imported helper since these are outside the key.
+Explicit linear integer callers can still select Yices. Without its verified
+binary the driver uses pinned Z3. Incremental Z3 changes only the final
+default query and preserves bounded tactics, model requests and scope resets.
+
+Before adding a row, record the commands sent through the backend passed to
+`runProofs` with pinned Z3. Compare the original and incremental transcripts
+in separate processes. For linear integer workloads also run Yices with
+model production enabled and logic QF_LIA. Compare every sat and unsat answer
+and require the original proof and mutation verdicts through the real driver.
+Include startup and binary verification costs when selecting the faster tool.
+The [provider replay](../../.agents/skills/verify-ci-provider-routing/VERIFY.md)
+shows the solver commands. A different satisfying assignment can be valid.
+
+The selection tables contain measurements only. Every execution still runs
+the proof. No service, storage or wire contract changes, so Protobuf, CUE
+and Pact gates do not apply to this internal TypeScript dispatch.

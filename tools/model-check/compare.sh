@@ -10,7 +10,12 @@ printf '%s  %s\n' b320cf6f806ccbdd82d4819b239f9146b7f7c7c8cda57da574699d2628cdd6
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 if (( $# == 0 )); then
- set -- .agents/skills/verify-*/models/*.tla
+ mapfile -t candidates < <(git ls-files '*.tla')
+ set --
+ for candidate in "${candidates[@]}"; do
+  if [[ -f "${candidate%.tla}.cfg" ]]; then set -- "$@" "$candidate"; fi
+ done
+ if (( $# == 0 )); then echo 'No tracked model pairs found' >&2; exit 1; fi
 fi
 
 measure() {

@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { measuredProofEngine, type ProofEngine } from "./proof-engine.mts";
 import { type Backend, type RunOutput, runProof } from "./smt.mts";
 
 export const Z3_VERSION = "4.15.4";
@@ -33,7 +34,7 @@ export function z3Binary(env: NodeJS.ProcessEnv = process.env): string {
 
 class SolverProcess implements Backend {
 	private readonly marker: string;
-	private readonly yices: boolean;
+	private readonly incremental: boolean;
 	private readonly child: ChildProcessWithoutNullStreams;
 	private buffer = "";
 	private failure?: Error;
@@ -44,8 +45,9 @@ class SolverProcess implements Backend {
 		  }
 		| undefined;
 
-	constructor(binary: string, yices = false) {
-		this.yices = yices;
+	constructor(binary: string, engine: ProofEngine = "default") {
+		const yices = engine === "yices";
+		this.incremental = engine !== "default";
 		this.marker = yices ? `"${DONE}"\n` : `${DONE}\n`;
 		this.child = spawn(binary, yices ? ["--incremental"] : ["-in", "-smt2"], {
 			stdio: "pipe",
@@ -87,8 +89,8 @@ class SolverProcess implements Backend {
 		if (this.failure) return Promise.reject(this.failure);
 		return new Promise((resolve, reject) => {
 			this.waiting = { resolve, reject };
-			const query = this.yices
-				? commands.replaceAll("(check-sat-using default)", "(check-sat)")
+			const query = this.incremental
+				? commands.replace(/\(check-sat-using default\)$/u, "(check-sat)")
 				: commands;
 			this.child.stdin.write(`${query}\n(echo "${DONE}")\n`);
 			this.drain();
@@ -107,8 +109,11 @@ class SolverProcess implements Backend {
 }
 
 export class Z3Process extends SolverProcess {
-	constructor(binary = z3Binary()) {
-		super(binary);
+	constructor(
+		binary = z3Binary(),
+		engine: Exclude<ProofEngine, "yices"> = "default",
+	) {
+		super(binary, engine);
 	}
 }
 
@@ -130,7 +135,7 @@ export async function linearIntegerSolver(): Promise<Backend> {
 		"70f6d5fa389678f893cc107de1559a4fc08f9e228934e4104f3eb314c237f143"
 	)
 		throw new Error("Unexpected Yices 2.8.0 binary");
-	const solver = new SolverProcess(binary, true);
+	const solver = new SolverProcess(binary, "yices");
 	try {
 		await solver.run("(set-option :produce-models true)\n(set-logic QF_LIA)");
 		return solver;
@@ -140,8 +145,11 @@ export async function linearIntegerSolver(): Promise<Backend> {
 	}
 }
 
-export async function pinnedZ3(binary?: string): Promise<Z3Process> {
-	const z3 = new Z3Process(binary);
+export async function pinnedZ3(
+	binary?: string,
+	engine: Exclude<ProofEngine, "yices"> = "default",
+): Promise<Z3Process> {
+	const z3 = new Z3Process(binary, engine);
 	let version: string;
 	try {
 		version = await z3.version();
@@ -209,8 +217,12 @@ export async function checkProofs(
 	const env = Object.fromEntries(
 		Object.entries(process.env).filter(([key]) => !unset.has(key)),
 	);
+	const engine =
+		options.logic === "QF_LIA" ? "yices" : measuredProofEngine(runs);
 	const solver =
-		options.logic === "QF_LIA" ? await linearIntegerSolver() : await pinnedZ3();
+		engine === "yices"
+			? await linearIntegerSolver()
+			: await pinnedZ3(undefined, engine);
 	try {
 		const results = await runProofs(runs, env, solver);
 		let passed = true;
