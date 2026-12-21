@@ -116,7 +116,7 @@ const COMMON_REQUIREMENTS = [
  * (`vercel.marketplace/v1`). Nothing here is external: a service another
  * vendor runs has a Yard of its own below, joined by `junction`.
  */
-const RELAY_YARD = VercelYard({
+const RELAY_YARD: ReturnType<typeof VercelYard> = VercelYard({
 	name: "hobo-ci-relay",
 	regions: ["iad1"],
 	properties: {

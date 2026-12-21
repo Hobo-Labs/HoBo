@@ -127,6 +127,23 @@ describe("tsx runner guard", () => {
 				encoding: "utf8",
 			});
 			assert.equal(clean.status, 0, clean.stderr);
+			write(
+				"apps/demo/package.json",
+				JSON.stringify({
+					scripts: { build: "pnpm exec tsc -p tsconfig.json" },
+				}),
+			);
+			git("add", ".");
+			write(
+				"apps/demo/package.json",
+				JSON.stringify({ scripts: { build: "tsrs -p tsconfig.json" } }),
+			);
+			const legacy = spawnSync(process.execPath, [STANDARDS, "--staged"], {
+				cwd: repo,
+				encoding: "utf8",
+			});
+			assert.equal(legacy.status, 1);
+			assert.match(legacy.stderr, /use tsrs/u);
 			write("docs/run.md", "Run `npx tsx scripts/a.ts`.\n");
 			git("add", ".");
 			const dirty = spawnSync(process.execPath, [STANDARDS, "--staged"], {

@@ -1,5 +1,8 @@
+import { PROVIDER_SETTINGS_PATH } from "@hobo/ci-gh-actions";
+import { createMemoryBlobSdk } from "@hobo/data-vercel-blob";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { providerSettingsBlob } from "../src/provider-settings.js";
 import { relayOwnerAccount } from "../src/stateless-composition.js";
 import { ORIGIN, openStatelessRelay } from "./stateless-harness.js";
 
@@ -28,6 +31,11 @@ async function post(
 describe("the stateless relay's owner sign-in", () => {
 	it("signs the owner in and serves the account API to the 15-minute account credential", async () => {
 		const h = await openStatelessRelay({
+			providerSettings: providerSettingsBlob(
+				"store_test",
+				ORIGIN,
+				createMemoryBlobSdk(),
+			),
 			githubFor: async (request) => {
 				const url = new URL(request.url);
 				if (url.href === "https://github.com/login/device/code")
@@ -53,6 +61,39 @@ describe("the stateless relay's owner sign-in", () => {
 					return new Response(null, { status: 204 });
 				return undefined;
 			},
+		});
+		const browser = (path: string, body: { device_code?: string }) =>
+			h.relay.handle(
+				new Request(ORIGIN + path, {
+					method: "POST",
+					headers: {
+						"content-type": "application/json",
+						"x-hobo-owner-control": "1",
+						origin: ORIGIN,
+					},
+					body: JSON.stringify(body),
+				}),
+			);
+		const flow = await (await browser("/ci/providers/login", {})).json();
+		expect(flow.user_code).toBe("ABCD-EFGH");
+		const signed = await browser("/ci/providers/token", {
+			device_code: flow.device_code,
+		});
+		expect(signed.status).toBe(204);
+		const cookie = signed.headers.get("set-cookie")?.split(";")[0] ?? "";
+		const settings = await h.relay.handle(
+			new Request(ORIGIN + PROVIDER_SETTINGS_PATH, {
+				headers: {
+					cookie,
+					"sec-fetch-site": "same-origin",
+					"x-hobo-owner-control": "1",
+				},
+			}),
+		);
+		expect(settings.status).toBe(200);
+		expect(await settings.json()).toMatchObject({
+			integrations: [],
+			canWrite: true,
 		});
 		const device = Sealed.parse(
 			await (await post(h.relay, "/owner-login/device", {})).json(),

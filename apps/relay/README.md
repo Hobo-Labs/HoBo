@@ -170,6 +170,9 @@ it, and the package's build (`tsconfig.json`) leaves it out, so what Vercel
 compiles and bundles for the relay is unchanged and needs neither
 `@hobo/bindles` nor its requirement builders at run time; `tsconfig.check.json`
 type-checks it.
+The cache and Yard use the return types of their public factories. This keeps
+the type checker from naming dependencies through another package’s private
+installation paths.
 
 `test/relay-bindle.test.ts` ties the declaration to the relay so it cannot
 drift: each queue topic and its consumer file equal `vercel.json`'s queue
@@ -1414,6 +1417,7 @@ bootstrap from `@hobo/ci-gh-actions`. Builds, type checks and tests generate
 reviewed sources. `test/relay-assets.test.ts` compares the embedded strings
 with the source bytes, and `scripts/generate-assets.mts --check` checks the
 generated module before the package tests run.
+The relay uses tsrs for both type checking and emission.
 Turbo hashes the root `biome.json` for the relay build because its ignore
 settings determine whether Biome formats the generated module. To check the
 cache inputs, run `pnpm exec turbo run build --filter=@hobo/relay --dry=json`
@@ -1483,3 +1487,27 @@ own `GITHUB_TOKEN`; nothing on this relay is asked. Operating the fleet itself i
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Hosted runner settings
+
+Open `/ci/providers` at the configured HTTPS origin. Complete owner login,
+install the chosen runner service, and grant it the intended repositories.
+Use the dashboard to select the repository IDs, platform labels, public
+visibility policy and routing priority. The owner session can expire or sign
+out without losing these settings.
+
+The stateless service uses its private Vercel Blob binding (`BLOB_STORE_ID`).
+The storage key includes both the relay origin and the owner account. A save
+archives the previous settings and conditionally updates the current version.
+Each save has a unique ID so the relay can confirm a retried write after a
+lost reply, even when another session submits identical settings. Reload on
+a version conflict. A fresh routing request reads the current
+version directly. The hosted service requires this binding for durable
+settings. Keep provider credentials in the owner store.
+
+Copy the dashboard workflow into the repository once. It authenticates the
+route job to `POST /ci/providers/route` with a GitHub Actions OIDC token.
+The relay verifies the installation, active run and repository before
+returning a label for the dependent job. This path needs no bridge offers.
+It can consume GitHub and vendor minutes. Review billing and repository
+permissions with the vendor before enabling it.

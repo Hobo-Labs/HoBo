@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -159,5 +159,14 @@ describe("module facts cache", () => {
 			["y"],
 		);
 		assert.equal(parsed, 2);
+		second.save();
+		const compiler = join(root, "node_modules", "tsrs");
+		mkdirSync(compiler, { recursive: true });
+		writeFileSync(
+			join(compiler, "package.json"),
+			JSON.stringify({ version: "7.1.0" }),
+		);
+		read(moduleFactsCache(root, directory), 'import "y";\n');
+		assert.equal(parsed, 3);
 	});
 });

@@ -23,6 +23,32 @@ Out of scope for now:
 - Adding provider credentials, static secrets, or live cloud dependencies to default tests.
 - Adding design or planning documents, deferred tasks, or explanatory code comments.
 
+## Deterministic replay
+
+For the same code revision, ordered inputs, seed and initial state, replay must
+reproduce observable results and durable state. This rule follows
+[Trigger.dev’s lessons from deterministic simulation](https://trigger.dev/blog/deterministic-firecracker-vms).
+
+- Capture time, identifiers and external results at the live boundary. Pass them
+  into folds, projections, planners and simulators. Use a monotonic virtual clock
+  for elapsed time and the recorded seed for test choices. Keep real credentials,
+  nonces and production entropy on secure sources.
+- Give equal-priority work a stable tie-breaker. Use the protocol’s ordering or
+  `compareCodeUnits` from `@hobo/core/order` for machine keys. Reserve locale
+  collation for human-facing presentation. Preserve versioned digest formats.
+- Repeat a bounded case with the same seed and inputs. Compare intermediate
+  state at equivalent prefixes and check final results separately across
+  alternative interleavings. Report the failing seed and first divergent step.
+- When changing durability, interrupt a specific side effect before cleanup,
+  restore into a fresh instance, and check for lost, duplicated or stranded work.
+  Include a deliberately broken case that the checker must reject.
+
+`pnpm source:guard -- --staged` checks added JavaScript and TypeScript lines in
+replay, planner, projection, fold, reducer, canonical ordering, clock and
+reference-store paths for direct ambient calls and locale comparisons. Review
+aliases, external I/O and scheduling behavior separately. The check cannot
+prove replay equivalence.
+
 ## Required local checks
 
 Use Node.js ≥ 22.6 (CI is 24; `setup` and `pins:*` need `--experimental-strip-types`) and the repo `packageManager` (`pnpm@10.33.4`). Clone with submodules — a GitHub zip without `external/ts-autocode` is incomplete; `pnpm run pins:fetch` completes a clone made without them, `pnpm run pins:status` checks the checkout against its pin offline, and `pnpm run pins:bump ts-autocode <ref>` moves the pin (commit the gitlink it stages with the change that needs it).
@@ -91,6 +117,19 @@ build or, as in CI, the headless shell. Its eight explorations run side by side
 under the headless shell, which denies clipboard access, it found that the
 hand-off page's Copy button left a rejected promise unhandled; Copy now selects
 the code instead when the clipboard refuses.
+
+### TypeScript commands
+
+Run `pnpm run typecheck:root` for root checks and `pnpm run build:packages` for
+workspace emission. Both use tsrs. The import scanner uses its native AST guards
+and releases each parsed source after traversal. A compiler version change
+invalidates saved module facts. Scripts that still need the JavaScript compiler
+API import `typescript-legacy` explicitly. TypeScript 7.1.2 is available as
+`typescript-native`. Keep the default `typescript` dependency at 6.0.3 until
+typescript-eslint and workspace consumers support the native API.
+
+`pnpm run test:scripts` builds the example site’s dependencies
+before the production WIT integration imports the browser and deployment providers.
 
 ## Documentation rule
 

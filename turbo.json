@@ -115,6 +115,7 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/scripts/ci/vitest-max-workers.mts", "$TURBO_ROOT$/test/setup/**", "$TURBO_ROOT$/packages/internal/runtime/wasm/test/wasmtime-global-setup.ts"],
       "outputs": []
     },
+    "@hobo/ci-platform#test": { "dependsOn": ["build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.hobo/ci.json", "$TURBO_ROOT$/.hobo/hobo.json", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/scripts/ci/vitest-max-workers.mts", "$TURBO_ROOT$/test/setup/**", "$TURBO_ROOT$/packages/internal/runtime/wasm/test/wasmtime-global-setup.ts"], "outputs": [] },
     "@hobo/manifest-round-trip#test": { "dependsOn": ["build", "@hobo/manifest-profiles#build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/control-plane-integration/test/{planner,gateway,placement}.test.ts", "$TURBO_ROOT$/packages/internal/manifest/plan/test/round-trip.test.ts", "$TURBO_ROOT$/packages/internal/core/control-plane/test/fixtures/**", "$TURBO_ROOT$/packages/internal/manifest/profiles/test/selection.cases.jsonl", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/scripts/ci/vitest-max-workers.mts", "$TURBO_ROOT$/test/setup/**", "$TURBO_ROOT$/packages/internal/runtime/wasm/test/wasmtime-global-setup.ts"], "outputs": [] },
     "@hobo/manifest-declaration#test": { "dependsOn": ["build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/control-plane-integration/test/{placement,registry,control-plane-boundaries}.test.ts", "$TURBO_ROOT$/packages/internal/core/control-plane/test/fixtures/hello-bindle.manifest.json", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/scripts/ci/vitest-max-workers.mts", "$TURBO_ROOT$/test/setup/**", "$TURBO_ROOT$/packages/internal/runtime/wasm/test/wasmtime-global-setup.ts"], "outputs": [] },
     "@hobo/economics-calculator#typecheck": { "dependsOn": ["^build", "build"], "outputs": [] },
@@ -317,6 +318,7 @@
     },
     "//#test:unit:dependencies": {
       "dependsOn": [
+        "@hobo/cli-shell#build",
         "@hobo/cloud-config#build",
         "@hobo/testing-contract-harness#build",
         "@hobo/identity-auth-md#build",
