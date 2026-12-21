@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { runHostProcess, runnerEnvironment } from "../src/bootstrap.js";
 
 it("passes a minimal host environment without outer GitHub context or credentials", () => {
@@ -155,24 +155,46 @@ async function withTermIgnoringGroup(
 	}
 }
 
-it.each(["timeout", "success"])(
-	"waits for TERM-ignoring descendants after parent %s",
-	(outcome) =>
-		withTermIgnoringGroup(async (marker, directory) => {
+async function waitForDescendant(marker: string): Promise<void> {
+	const deadline = performance.now() + 15000;
+	while (!existsSync(marker) && performance.now() < deadline) await sleep(10);
+}
+
+it("waits for TERM-ignoring descendants after parent timeout", () =>
+	withTermIgnoringGroup(async (marker, directory) => {
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		try {
 			const operation = runHostProcess(
 				process.execPath,
-				["-e", TERM_HONOURING_PARENT, marker, outcome],
+				["-e", TERM_HONOURING_PARENT, marker, "timeout"],
 				directory,
 				runnerEnvironment(process.env),
-				outcome === "timeout" ? 1000 : 15000,
+				1000,
 				undefined,
 				TEST_SHUTDOWN,
 			);
-			if (outcome === "timeout")
-				await expect(operation).rejects.toThrow(/timed out/);
-			else await operation;
-		}),
-);
+			const settled = expect(operation).rejects.toThrow(/timed out/);
+			await waitForDescendant(marker);
+			vi.setTimerTickMode("interval");
+			vi.advanceTimersByTime(1000);
+			await settled;
+		} finally {
+			vi.useRealTimers();
+		}
+	}));
+
+it("waits for TERM-ignoring descendants after parent success", () =>
+	withTermIgnoringGroup((marker, directory) =>
+		runHostProcess(
+			process.execPath,
+			["-e", TERM_HONOURING_PARENT, marker, "success"],
+			directory,
+			runnerEnvironment(process.env),
+			15000,
+			undefined,
+			TEST_SHUTDOWN,
+		),
+	));
 
 it("confirms the killed group even when the event loop stalls across SIGKILL", () =>
 	withTermIgnoringGroup(async (marker, directory) => {
@@ -187,7 +209,7 @@ it("confirms the killed group even when the event loop stalls across SIGKILL", (
 			TEST_SHUTDOWN,
 		);
 		const settled = expect(operation).rejects.toThrow(/timed out/);
-		while (!existsSync(marker)) await sleep(10);
+		await waitForDescendant(marker);
 		cancel.abort(new Error("cancelled"));
 		// A CPU-starved or paused host: no timer runs until both the SIGKILL and
 		// the confirmation window have expired, so they come due in one turn.
