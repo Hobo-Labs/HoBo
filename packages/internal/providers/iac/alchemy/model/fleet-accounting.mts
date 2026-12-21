@@ -7,6 +7,12 @@ import { matcher, parse, read, translator } from "./routing-syntax.mts";
 const source = parse(read("../dist/domain/ci/StationFleet.aggregate.js"));
 const { match, capture } = matcher();
 for (const pattern of parse(`
+function isNonNegativeMicros(value){return (Number.isInteger(value)&&value>=0&&value<=Number.MAX_SAFE_INTEGER);}
+function indexPayers(entries){
+ const index=new Map();
+ for(const entry of entries)if(!index.has(entry.payer))index.set(entry.payer,entry.exposureMicros);
+ return index;
+}
 function toNonNegativeMicros(value){return NonNegativeMicros.make(Math.max(0,value));}
 function toNonNegativeCount(value){return NonNegativeCount.make(Math.max(0,value));}
 function updatePayerExposure(entries,payer,deltaMicros){

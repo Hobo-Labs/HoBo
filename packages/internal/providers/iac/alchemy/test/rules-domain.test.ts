@@ -11,7 +11,11 @@ import { CdFreight } from "../src/domain/cd/CdFreight.aggregate.js";
 import { CdPromotion } from "../src/domain/cd/CdPromotion.aggregate.js";
 import { CdStage } from "../src/domain/cd/CdStage.aggregate.js";
 import { JobDispatch } from "../src/domain/ci/JobDispatch.aggregate.js";
-import { StationFleet } from "../src/domain/ci/StationFleet.aggregate.js";
+import {
+	ReserveBalancedSlot,
+	StationFleet,
+	StationFleetState,
+} from "../src/domain/ci/StationFleet.aggregate.js";
 import { DispatchAccount } from "../src/domain/dispatcher/DispatchAccount.aggregate.js";
 import { AuthSession } from "../src/domain/identity/AuthSession.aggregate.js";
 import { AuthWorkspace } from "../src/domain/identity/AuthWorkspace.aggregate.js";
@@ -861,4 +865,81 @@ it("keeps the completed freight across supersession, a manual hold and slot reco
 			{ slotId: "orange", currentFreightDigest: null },
 		],
 	});
+});
+
+function pricedFleet(size: number, price: number, limit: number | null) {
+	return Schema.decodeSync(StationFleetState)({
+		...StationFleet.definition.initial,
+		exposureMicros: size - 1,
+		payerExposure: Array.from({ length: size }, (_, i) => ({
+			payer: `payer-${i}`,
+			exposureMicros: i === size - 1 ? 0 : 1,
+		})),
+		pools: Array.from({ length: size }, (_, i) => ({
+			poolId: `pool-${i}`,
+			tier: "local",
+			role: "primary",
+			runnerLabel: "linux",
+			concurrency: 1,
+			activeJobs: 0,
+			costPerMinuteMicros: price,
+			payer: `payer-${i}`,
+			payerBudgetMicros: limit,
+			isolated: false,
+			docker: true,
+			publicRepositories: false,
+			health: "healthy",
+			enabled: true,
+		})),
+	});
+}
+function reservePriced(
+	state: StationFleetState,
+	minutes: number,
+	excludedPoolIds: string[] = [],
+) {
+	return StationFleet.predict(
+		state,
+		Schema.decodeSync(ReserveBalancedSlot)({
+			_tag: "ReserveBalancedSlot",
+			aggregateId: "station",
+			jobId: "job",
+			excludedPoolIds,
+			requirements: {
+				minutes,
+				needsDocker: true,
+				isolationRequired: false,
+				publicRepository: false,
+			},
+		}),
+		{ now: DateTime.makeUnsafe(1000) },
+	);
+}
+it.each([31, 32, 128])(
+	"honors exact payer limits and exclusions with %i payers",
+	(size) => {
+		const fleet = pricedFleet(size, 3, 15);
+		const accepted = reservePriced(fleet, 5);
+		expect(accepted._tag).toBe("Accepted");
+		if (accepted._tag !== "Accepted") throw new Error("Expected a reservation");
+		expect(accepted.events[0]).toMatchObject({
+			poolId: `pool-${size - 1}`,
+			reservedMicros: 15,
+		});
+		expect(accepted.state.exposureMicros).toBe(size - 1 + 15);
+		expect(reservePriced(fleet, 5, [`pool-${size - 1}`])._tag).toBe("Rejected");
+		expect(reservePriced(pricedFleet(size, 3, null), 5)._tag).toBe("Accepted");
+	},
+);
+it("checks reservation costs at the safe integer boundary", () => {
+	const state = pricedFleet(1, Number.MAX_SAFE_INTEGER, null);
+	expect(reservePriced(state, 1)._tag).toBe("Accepted");
+	for (const rate of [2 ** 52, Number.MAX_SAFE_INTEGER])
+		expect(reservePriced(pricedFleet(1, rate, 0), 2)).toMatchObject({
+			_tag: "Rejected",
+			rejection: {
+				_tag: "NoEligibleRunnerPool",
+				reasons: ["pool-0:cost-overflow"],
+			},
+		});
 });

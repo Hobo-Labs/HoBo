@@ -65,6 +65,46 @@ for (const size of [8, 128]) {
 		}).run();
 		console.log(measurement.name, measurement.latency.p50 * 1000, "µs median");
 	});
+	if (size === 128) {
+		for (const budget of [null, 1000]) {
+			const priced = Schema.decodeSync(StationFleetState)({
+				...fleet,
+				exposureMicros: size,
+				payerExposure: fleet.pools.map(({ poolId }) => ({
+					payer: poolId,
+					exposureMicros: 1,
+				})),
+				pools: fleet.pools.map((pool) => ({
+					...pool,
+					payer: pool.poolId,
+					payerBudgetMicros: budget,
+				})),
+			});
+			const select = () => StationFleet.predict(priced, reserve, { now });
+			const selected = select();
+			if (
+				selected._tag !== "Accepted" ||
+				selected.events[0]?.reservedMicros !== 0 ||
+				selected.events[0]?.payer !==
+					priced.pools.find((pool) => pool.costPerMinuteMicros === 0)?.payer
+			)
+				throw new Error("Wrong priced pool");
+			const name =
+				budget === null
+					? "reserve with 128 payers"
+					: "reserve with 128 budgeted payers";
+			test(name, async ({ bench }) => {
+				const measurement = await bench(name, () => {
+					select();
+				}).run();
+				console.log(
+					measurement.name,
+					measurement.latency.p50 * 1000,
+					"µs median",
+				);
+			});
+		}
+	}
 	let busy = fleet;
 	for (let i = 0; i < size; i++) {
 		const job = Schema.decodeSync(ReserveBalancedSlot)({

@@ -1056,6 +1056,10 @@ a fresh diagnostic. A mismatch also runs the full diagnostic. Refresh a
 receipt only from the key printed by a successful fresh run after reviewing
 the results. A receipt preserves the recorded limitations, including unknown
 outcomes. The fingerprint follows relative and workspace imports transitively.
+It keeps the lockfile settings, patches, package records, snapshots and the
+dependency lists for the root, checker and imported workspaces. A change
+only to another workspace's dependency list leaves the receipt valid.
+If the checker cannot identify those sections, it hashes the whole lockfile.
 
 The checker reads the emitted modules and creates temporary Alchemy aggregates
 beside them. It uses the original initial state, predicates and transitions. Each step must have an accepted path. The report pins each step's
@@ -1102,6 +1106,12 @@ They measure local decisions and event folding, excluding storage and network
 time. Fixtures check the chosen resource, remaining balance or verified revision
 before timing. Fleet settlement releases the last of 8 or 128 reservations
 created through real commands and checks station and payer exposure.
+The 128-payer benchmarks run with and without payer budgets. The selector
+indexes exposure on demand when both the pool and payer lists reach 32
+entries. Smaller fleets scan the payer list only for budgeted candidates.
+If minutes times the pool rate exceeds the safe integer range, the station
+rejects the command with `NoEligibleRunnerPool` and the pool's `cost-overflow`
+reason. This replaces the schema exception and leaves the fleet unchanged.
 The stage benchmark uses the same promotion sequence as the
 trace suite and times each command against its own prior state.
 

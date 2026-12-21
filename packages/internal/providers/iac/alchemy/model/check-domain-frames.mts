@@ -44,8 +44,9 @@ replayExpression(
 );
 const reserve = arrow(fleet.decide.ReserveBalancedSlot);
 ok(ts.isBlock(reserve.body));
-const [lookup, duplicate, , , chosen, , loop] = reserve.body.statements;
+const [lookup, duplicate, , , chosen, , payers, loop] = reserve.body.statements;
 strictEqual(chosen?.getText(), "let chosen;");
+strictEqual(payers?.getText(), "let payers;");
 ok(lookup && ts.isVariableStatement(lookup));
 const found = lookup.declarationList.declarations[0];
 ok(found?.initializer && found.name.getText() === "duplicate");
@@ -78,6 +79,27 @@ ok(guard && ts.isIfStatement(guard) && ts.isBlock(guard.thenStatement));
 replayExpression(
 	guard.expression,
 	"state.ceilingMicros!==null&&state.exposureMicros+costMicros>state.ceilingMicros",
+);
+const product = steps[steps.indexOf(guard) - 2];
+ok(product && ts.isVariableStatement(product));
+const cost = product.declarationList.declarations[0];
+ok(cost?.initializer && cost.name.getText() === "costMicros");
+replayExpression(
+	cost.initializer,
+	"cmd.requirements.minutes*pool.costPerMinuteMicros",
+);
+const validCost = steps[steps.indexOf(guard) - 1];
+ok(
+	validCost &&
+		ts.isIfStatement(validCost) &&
+		ts.isBlock(validCost.thenStatement),
+);
+replayExpression(validCost.expression, "!isNonNegativeMicros(costMicros)");
+const refusal = validCost.thenStatement.statements[0];
+ok(refusal && ts.isReturnStatement(refusal) && refusal.expression);
+replayExpression(
+	refusal.expression,
+	"new NoEligibleRunnerPool({reasons:[NonEmptyReason.make(`${pool.poolId}:cost-overflow`)],})",
 );
 export const budgetGuard = guard.expression.getText();
 const skip = guard.thenStatement.statements.at(-1);
