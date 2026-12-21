@@ -93,7 +93,7 @@ function verifyBatch(text: string) {
 	]);
 	compare(body.slice(-5, -4), ["lines.push(`(assert ${and(guard)})`);"]);
 	compare(body.slice(-3), [
-		'const output=execFileSync(process.env.HOBO_Z3??"z3",["-in","-T:90"],{',
+		"const output=solveSmt(90,{",
 		'input:lines.join("\\n"),maxBuffer:Math.max(1048576,7*answers.length),encoding:"utf8",});',
 		"deepStrictEqual(output.trim().split(/\\s+/),answers);return answers.length;",
 	]);
