@@ -1267,7 +1267,17 @@ export type LayerCache = Readonly<{ dir: string }>;
 const GZIP_MEMBER_BYTES = 4 * 1024 * 1024;
 const GZIP_OPTIONS = { memLevel: 9, chunkSize: 256 * 1024 } as const;
 
-function layerCompression(entries: readonly TarEntry[]): 0 | 4 {
+export function layerCompression(
+	entries: readonly Pick<TarEntry, "type" | "path" | "size">[],
+): 0 | 2 | 4 {
+	if (
+		entries[0]?.path.startsWith("plugins/") &&
+		entries.every((entry) =>
+			/^plugins\/[^/]+\/node_modules(?:\/|$)/u.test(entry.path),
+		) &&
+		entries.reduce((bytes, entry) => bytes + entry.size, 0) > 128 * 1024 * 1024
+	)
+		return 2;
 	let packed = false;
 	for (const entry of entries) {
 		if (entry.type !== "file") continue;
