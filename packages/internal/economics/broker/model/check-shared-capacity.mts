@@ -1,12 +1,12 @@
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { solveSmt } from "@hobo/model-check/smt";
 
 const proof = readFileSync(
 	new URL("SharedCapacity.smt2", import.meta.url),
 	"utf8",
 );
 function check(input: string, expected: string) {
-	const result = execFileSync("z3", ["-in", "-T:15"], {
+	const result = solveSmt(15, {
 		encoding: "utf8",
 		input,
 	}).trim();
