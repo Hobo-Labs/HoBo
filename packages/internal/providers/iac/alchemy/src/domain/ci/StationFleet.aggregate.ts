@@ -573,6 +573,13 @@ export class StationFleet extends Domain.Aggregate("StationFleet", {
 				return new NoEligibleRunnerPool({ reasons });
 			}
 
+			if (!isNonNegativeMicros(state.exposureMicros + chosen.costMicros)) {
+				return new NoEligibleRunnerPool({
+					reasons: [
+						NonEmptyReason.make(`${chosen.pool.poolId}:exposure-overflow`),
+					],
+				});
+			}
 			const slotId = SlotId.make(
 				`slot-${state.nextSlotSeq + 1}-${chosen.pool.poolId}`,
 			);
