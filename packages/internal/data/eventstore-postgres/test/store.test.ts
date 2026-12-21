@@ -1,4 +1,4 @@
-import type { EventEnvelope } from "@hobo/core";
+import { EVENTSTORE_LIMITS, type EventEnvelope } from "@hobo/core";
 import { expect, it } from "vitest";
 import { eventIdFor } from "../src/index.js";
 import {
@@ -10,6 +10,21 @@ import {
 	manualClock,
 	OPTS,
 } from "./support/live.js";
+
+async function countInserts(name: string) {
+	const schema = `"${name}"`;
+	await adminQuery(`
+				CREATE TABLE ${schema}.writes (n integer);
+				CREATE FUNCTION ${schema}.count_rows() RETURNS trigger LANGUAGE plpgsql AS $$
+				BEGIN
+					INSERT INTO ${schema}.writes SELECT count(*) FROM inserted;
+					RETURN NULL;
+				END $$;
+				CREATE TRIGGER count_rows AFTER INSERT ON ${schema}.events
+				REFERENCING NEW TABLE AS inserted FOR EACH STATEMENT EXECUTE FUNCTION ${schema}.count_rows();
+			`);
+	return schema;
+}
 
 describeLive(
 	"PostgreSQL DurableEventStore: append, read, fence, effects",
@@ -45,6 +60,59 @@ describeLive(
 				["order:a", 2],
 				["order:b", 1],
 			]);
+		});
+
+		it("writes a full small-payload batch in one statement and preserves bound values", async () => {
+			const store = liveStore();
+			await store.ready();
+			const schema = await countInserts(store.schema);
+			const events = Array.from(
+				{ length: EVENTSTORE_LIMITS.maxBatchEvents },
+				(_, n) => ({
+					type: "order.Created",
+					data: { n, label: "O'Brien $1 ☃" },
+					meta: { idempotencyKey: `key-${n}` },
+				}),
+			);
+			const result = await store.append("batch", events, {
+				...OPTS,
+				expectedSeq: 0,
+			});
+			expect(await adminQuery(`SELECT n FROM ${schema}.writes`)).toEqual([
+				{ n: events.length },
+			]);
+			expect(await collect(store.read("batch"))).toEqual(result.appended);
+		});
+
+		it("rolls back earlier chunks and their positions when a later insert fails", async () => {
+			const store = liveStore();
+			await store.ready();
+			const schema = await countInserts(store.schema);
+			const large = {
+				type: "order.Created",
+				data: { text: "x".repeat(800_000) },
+			};
+			const opts = { ...OPTS, expectedSeq: 0 };
+			await expect(
+				store.append(
+					"chunks",
+					[large, large, large, { type: "order.Failed", v: 2 ** 31, data: {} }],
+					opts,
+				),
+			).rejects.toMatchObject({ code: "22003" });
+			expect(await collect(store.readAll())).toEqual([]);
+			const result = await store.append(
+				"chunks",
+				[large, large, large, { type: "order.Completed", data: {} }],
+				opts,
+			);
+			expect(result.lastPosition).toBe(4n);
+			expect(
+				await adminQuery(`SELECT n FROM ${schema}.writes ORDER BY n`),
+			).toEqual([{ n: 1 }, { n: 3 }]);
+			expect(
+				(await collect(store.read("chunks"))).map((event) => event.seq),
+			).toEqual([1, 2, 3, 4]);
 		});
 
 		it("rejects a stale expectedSeq and writes nothing", async () => {
