@@ -35,17 +35,14 @@ export async function run() {
   const denied = await evaluateBoolean(request);
   return [evaluated.tag, evaluated.val.value, evaluated.val.variant, evaluated.val.revision === undefined, fallback.tag, fallback.val.value, denied.tag, denied.val].join(':');
 }`;
-		const binaryPath = join(dir, "probe.wasm");
 		const builder = join(dir, "build.mjs");
 		const out = join(dir, "compiled");
 		await writeFile(
 			builder,
 			`import { componentize } from ${JSON.stringify(pathToFileURL(componentize).href)};
-import { transpile, writeFiles } from ${JSON.stringify(pathToFileURL(jcoTranspile).href)};
-import { writeFile } from 'node:fs/promises';
-const built = await componentize({ witPath: ${JSON.stringify(witPath)}, jsSource: ${JSON.stringify(guest)}, world: 'flag-probe', stubWasi: true });
-await writeFile(${JSON.stringify(binaryPath)}, built.component);
-const output = await transpile(${JSON.stringify(binaryPath)}, { name: 'probe', instantiation: 'async', asyncMode: 'jspi', asyncImports: [${JSON.stringify(`${flagInterface}#evaluate-boolean`)}], asyncExports: ['run'], wasiShim: false });
+import { transpileBytes, writeFiles } from ${JSON.stringify(pathToFileURL(jcoTranspile).href)};
+const built = await componentize({ witPath: ${JSON.stringify(witPath)}, jsSource: ${JSON.stringify(guest)}, world: 'flag-probe', stubWasi: true, optSize: true });
+const output = await transpileBytes(built.component, { name: 'probe', instantiation: 'async', asyncMode: 'jspi', asyncImports: [${JSON.stringify(`${flagInterface}#evaluate-boolean`)}], asyncExports: ['run'], wasiShim: false });
 await writeFiles(output.files, { baseDir: ${JSON.stringify(out)} });
 `,
 		);

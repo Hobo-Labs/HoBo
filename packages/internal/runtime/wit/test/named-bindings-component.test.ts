@@ -32,6 +32,7 @@ it("compiles the canonical named interfaces for every supported kind", async () 
 			jsSource: source,
 			world: "probe",
 			stubWasi: true,
+			optSize: true,
 		});
 		expect(built.component.byteLength).toBeGreaterThan(0);
 	} finally {
