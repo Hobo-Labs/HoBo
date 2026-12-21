@@ -16,6 +16,7 @@ import {
 	verdict,
 } from "../src/model-check.mts";
 import { measuredModel, verifiedResult } from "../src/native.mts";
+import { checkedSmtOutput } from "../src/smt.mts";
 
 const cwd = mkdtempSync(join(tmpdir(), "hobo-model-check-test-"));
 after(() => rmSync(cwd, { recursive: true, force: true }));
@@ -289,4 +290,24 @@ describe("native model selection", () => {
 			12,
 		);
 	});
+});
+
+it("requires the full ordered SMT verdicts including every negative control", () => {
+	for (const engine of ["yices", "cvc5"] as const) {
+		const output = "unsat\nsat\n";
+		assert.equal(checkedSmtOutput(output, engine, "us"), output);
+		for (const actual of [
+			"",
+			"sat",
+			"unsat",
+			"sat\nunsat",
+			"unsat\nunknown",
+			"unsat\nsat\nsat",
+			"unsat\nsat\n(error)",
+		])
+			assert.throws(
+				() => checkedSmtOutput(actual, engine, "us"),
+				/SMT verdicts/u,
+			);
+	}
 });

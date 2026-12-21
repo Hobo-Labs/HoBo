@@ -139,7 +139,7 @@ done
 if (( ${#commands[@]} == 0 )); then exit 0; fi
 
 if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_EVENT_NAME:-}" == workflow_dispatch && "$(uname -s)-$(uname -m)" == Linux-x86_64 ]]; then
-  bash tools/model-check/install-native.sh
+  bash tools/model-check/install-native.sh --verification-lane
 fi
 
 processors="$(nproc)"

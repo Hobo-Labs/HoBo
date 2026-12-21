@@ -101,3 +101,32 @@ shows the solver commands. A different satisfying assignment can be valid.
 The selection tables contain measurements only. Every execution still runs
 the proof. No service, storage or wire contract changes, so Protobuf, CUE
 and Pact gates do not apply to this internal TypeScript dispatch.
+
+## Standalone SMT-LIB
+
+Package model scripts can use `solveSmt` from `@hobo/model-check/smt` for
+synchronous UTF-8 solver input. The first argument is the existing Z3
+deadline in seconds or `undefined`. The second contains `input`,
+`encoding: "utf8"` and optional Node timeout and output limits.
+
+On Linux x86-64, `bash tools/model-check/install-native.sh` also installs
+[cvc5 1.5.0](https://github.com/cvc5/cvc5/releases/tag/cvc5-1.5.0) using
+`unzip`. The two manual model lanes use `--verification-lane` to avoid
+fetching this archive for workloads that need only tlc-rs and Yices.
+
+Each row of [measured-smt.tsv](src/measured-smt.tsv) records the SHA-256 of
+the complete original UTF-8 input, selected engine and expected sequence
+of sat (`s`) and unsat (`u`) answers. Every call launches a solver. A new
+input or missing native tool runs the original Z3 command. The first use
+of each installed binary verifies its digest. A change in file identity,
+size or change time requires another check. Wrong digests, process errors,
+missing answers, unknown or changed verdicts fail the check.
+
+For new measurements capture the exact generated input including mutations.
+Run Z3 with `-in`, Yices with `--incremental` or cvc5 with
+`--incremental --lang=smt2`. For Yices only, expand empty push and pop
+counts to one. Exclude quoted strings, model requests and custom tactics.
+Require identical complete answers and improvements in wall and CPU time
+before recording the input. Recheck through the package caller with an
+empty XDG cache and a populated cache in separate processes. Keep formatting
+and decimal conversions intact because the digest includes whitespace.
