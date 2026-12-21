@@ -2594,6 +2594,9 @@ importers:
       '@hobo/data-sqlite':
         specifier: workspace:*
         version: link:../sqlite
+      '@hobo/model-check':
+        specifier: workspace:*
+        version: link:../../../../tools/model-check
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../tools/repo-root
