@@ -34,6 +34,7 @@ describe("browser WIT runtime cache", () => {
 				jco: "1.24.3",
 				componentizeJs: "0.21.0",
 				esbuild: "0.25.0",
+				quickjsWasi: "3.6.2",
 			};
 			await Promise.all(
 				Object.entries(assets).map(([name, bytes]) =>
