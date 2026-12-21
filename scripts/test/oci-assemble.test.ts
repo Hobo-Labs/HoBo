@@ -448,13 +448,11 @@ describe("oci-assemble", () => {
 			"runtime.tar.xz",
 		])
 			writeFileSync(join(dist, path), Buffer.alloc(1024 * 64));
-		const archive = Buffer.alloc(3 * 1024 * 1024, 42);
+		const archive = Buffer.alloc(5 * 1024 * 1024, 42);
 		writeFileSync(join(dist, "examples.zip"), archive);
 		const cold = await assemble(ctx, base, cache);
 		expect(cold.image.layers).toHaveLength(4);
-		const packed = cold.image.layers.find(
-			(layer) => layer.size > archive.length,
-		);
+		const packed = cold.image.layers.find((layer) => layer.size > 4096);
 		if (!packed) throw new Error("Missing site archive layer");
 		const bytes = readFileSync(
 			join(cold.outDir, "blobs", "sha256", packed.digest.slice(7)),
@@ -466,9 +464,7 @@ describe("oci-assemble", () => {
 		expect(cold.config.rootfs.diff_ids.slice(-4)).toEqual(
 			cold.image.layers.map((l) => l.diffId),
 		);
-		expect(cold.image.layers.filter((l) => l.size > 128 * 1024)).toHaveLength(
-			1,
-		);
+		expect(packed.size).toBeLessThan(128 * 1024);
 		expect((await assemble(ctx, base, cache)).image).toEqual(cold.image);
 		writeFileSync(join(dist, "index.html"), "updated");
 		const edit = await assemble(ctx, base, cache);
