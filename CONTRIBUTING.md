@@ -73,6 +73,9 @@ and releases each parsed source after traversal. A compiler version change
 invalidates saved module facts. Scripts that still need the JavaScript compiler
 API import `typescript-legacy` explicitly.
 
+`pnpm run test:scripts` builds the example site’s dependencies
+before the production WIT integration imports the browser and deployment providers.
+
 ## Documentation rule
 
 Docs must move with code. If you touch code, tests, scripts, workflows, package metadata, hooks, or agent tooling, update the closest relevant documentation in the same pull request.
