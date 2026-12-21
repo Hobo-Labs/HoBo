@@ -76,14 +76,14 @@ export function campSite(id: string, cloud: boolean, seed: number[]) {
 		`const buttons=[...document.querySelectorAll("button")]
  const ctx=document.querySelector("canvas").getContext("2d")
  let mask=${validate(seed[0] ?? 0, 7)}
+ ${cloud ? "" : `const renderer=WebAssembly.instantiate(Uint8Array.from(atob("${campBinary().toString("base64")}"),c=>c.charCodeAt(0)))`}
  const render=async mask=>{
  ${
 		cloud
 			? `const r=await fetch("/frame/"+mask)
  if(!r.ok)throw Error()
  return new Uint8ClampedArray(await r.arrayBuffer())`
-			: `const bytes=Uint8Array.from(atob("${campBinary().toString("base64")}"),c=>c.charCodeAt(0))
- const {instance}=await WebAssembly.instantiate(bytes)
+			: `const {instance}=await renderer
  const {render,memory}=instance.exports
  return new Uint8ClampedArray(memory.buffer,render(mask),320*150*4)`
  }
