@@ -130,3 +130,9 @@ Require identical complete answers and improvements in wall and CPU time
 before recording the input. Recheck through the package caller with an
 empty XDG cache and a populated cache in separate processes. Keep formatting
 and decimal conversions intact because the digest includes whitespace.
+
+Include indirect callers when benchmarking. For example, run the four
+control-plane release policy checks as well as their shared helper.
+Exercise the original and mutated inputs, then compare complete script
+times in both orders. Keep one-shot file checks on Z3 when loading the
+dispatcher and verifying a second binary costs more than the solver saves.
