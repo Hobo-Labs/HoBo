@@ -1603,6 +1603,9 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.17.0
         version: 2.17.0
+      '@bytecodealliance/jco-transpile':
+        specifier: 0.25.0
+        version: 0.25.0
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../core
@@ -1615,6 +1618,12 @@ importers:
       '@hobo/runtime-componentize':
         specifier: workspace:*
         version: link:../../runtime/componentize
+      componentize-qjs:
+        specifier: 0.6.2
+        version: 0.6.2
+      es-module-lexer:
+        specifier: 3.0.5
+        version: 3.0.5
     devDependencies:
       '@hobo/identity-core':
         specifier: workspace:*
