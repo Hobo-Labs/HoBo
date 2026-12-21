@@ -943,3 +943,23 @@ it("checks reservation costs at the safe integer boundary", () => {
 			},
 		});
 });
+
+it("rejects overflow of existing exposure before emitting a reservation", () => {
+	const limit = Number.MAX_SAFE_INTEGER;
+	const state = pricedFleet(2, limit, null);
+	const result = reservePriced(state, 1);
+	expect(result).toMatchObject({
+		_tag: "Rejected",
+		rejection: {
+			_tag: "NoEligibleRunnerPool",
+			reasons: ["pool-0:exposure-overflow"],
+		},
+	});
+	expect(state.exposureMicros).toBe(1);
+	expect(state.reservations).toHaveLength(0);
+	const exact = reservePriced(pricedFleet(2, limit - 1, null), 1);
+	expect(exact).toMatchObject({
+		_tag: "Accepted",
+		state: { exposureMicros: limit },
+	});
+});

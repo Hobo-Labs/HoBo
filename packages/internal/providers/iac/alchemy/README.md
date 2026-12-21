@@ -1111,7 +1111,10 @@ indexes exposure on demand when both the pool and payer lists reach 32
 entries. Smaller fleets scan the payer list only for budgeted candidates.
 If minutes times the pool rate exceeds the safe integer range, the station
 rejects the command with `NoEligibleRunnerPool` and the pool's `cost-overflow`
-reason. This replaces the schema exception and leaves the fleet unchanged.
+reason. The station also rejects a selected reservation with
+`exposure-overflow` if adding its cost to current exposure would exceed the
+safe integer limit. Both rejections leave the fleet unchanged. A total
+exactly at the limit remains valid.
 The stage benchmark uses the same promotion sequence as the
 trace suite and times each command against its own prior state.
 
