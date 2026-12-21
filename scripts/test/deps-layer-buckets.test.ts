@@ -120,13 +120,47 @@ describe("deps layer bucket partition", () => {
 });
 
 describe("deps Dockerfile generation", () => {
+	it("round trips the tar filter and rejects invalid frames", () => {
+		const codec = join(root, "scripts/ci/deps-layer-buckets.mts");
+		const payload = Buffer.alloc(256 * 1024, 42);
+		const run = (input: Buffer, ...args: string[]) =>
+			execFileSync(process.execPath, [codec, "zstd", ...args], {
+				input,
+				stdio: ["pipe", "pipe", "pipe"],
+			});
+		const compressed = run(payload);
+		assert.ok(compressed.length < payload.length);
+		assert.deepEqual(run(compressed, "-d"), payload);
+		assert.throws(() => run(Buffer.from("not a zstd frame"), "-d"));
+	});
+	it("rejects a truncated archive during extraction", {
+		skip: process.platform !== "linux",
+	}, () => {
+		const filter = "node scripts/ci/deps-layer-buckets.mts zstd";
+		const archive = execFileSync(
+			"tar",
+			["-I", filter, "-cf", "-", "package.json"],
+			{ cwd: root },
+		);
+		const extract = (input: Buffer) =>
+			execFileSync("tar", ["-I", filter, "-xOf", "-", "package.json"], {
+				cwd: root,
+				input,
+				stdio: ["pipe", "pipe", "pipe"],
+			});
+		assert.deepEqual(
+			extract(archive),
+			readFileSync(join(root, "package.json")),
+		);
+		assert.throws(() => extract(archive.subarray(0, 5)));
+	});
 	it("matches the generator and has 64 bucket layers plus one residual layer", () => {
 		const dockerfile = readFileSync(
 			join(root, DEPS_LAYER_DOCKERFILE_PATH),
 			"utf8",
 		);
 		assert.equal(syncDepsLayerDockerfile(dockerfile), dockerfile);
-		assert.equal(dockerfile.match(/^COPY --link --from=install/gm)?.length, 64);
+		assert.equal(dockerfile.match(/target=\/bucket\.zst/g)?.length, 64);
 		assert.equal(
 			dockerfile.match(
 				/^COPY --from=install --chown=1000:1000 \/opt\/hobo-deps\/ \/opt\/hobo-deps\/$/gm,
@@ -136,7 +170,7 @@ describe("deps Dockerfile generation", () => {
 		for (let bucket = 0; bucket < DEPS_LAYER_BUCKET_COUNT; bucket += 1)
 			assert.ok(
 				dockerfile.includes(
-					`/opt/hobo-deps-buckets/${String(bucket).padStart(2, "0")}/`,
+					`/opt/hobo-deps-buckets/${String(bucket).padStart(2, "0")}.zst`,
 				),
 			);
 	});
