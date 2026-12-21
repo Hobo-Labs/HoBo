@@ -160,3 +160,10 @@ default timestamp on capture. Built-in stores accept the recorder's chunk
 time. The tracker drains writes in order and reports write failures from
 `flush()` and `stop()`. Supply the recorded `at` and `seq` to reproduce
 meter events, including multiple events in one millisecond.
+
+Error links, chunk writes and the final session update run in call order.
+An error linked after `stop()` begins updates the ended session in the
+index. The record returned by `stop()` remains a snapshot at completion.
+If an ErrorLinked or Ended listener throws, the corresponding call rejects
+but later writes can proceed. A failed chunk write still rejects subsequent
+links and prevents the tracker from reporting a completed session.
