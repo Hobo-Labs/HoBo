@@ -13,6 +13,7 @@ import {
 	buildBrowserWitStationHtml,
 	createBrowserWitStationHost,
 	parseBrowserRuntimeManifest,
+	waitForStation,
 } from "./browser-station.js";
 import {
 	type BrowserStationInvokeRequest,
@@ -528,16 +529,59 @@ describe("createBrowserWitStationHost", () => {
 			const html = await (await readBlob(host.url)).text();
 			expect(html).toContain('"wasmAssets":null');
 			expect(html).not.toContain("AGFzbQEAAAA=");
-			expect(host.frameAssets?.map((asset) => asset.name)).toEqual(
-				Object.keys(assets),
-			);
+			const verified = await host.frameAssets;
+			if (!verified || verified instanceof Error)
+				throw new Error("Expected verified frame assets");
+			expect(verified.map((asset) => asset.name)).toEqual(Object.keys(assets));
 			for (const [name, bytes] of Object.entries(assets)) {
-				const blob = host.frameAssets?.find(
-					(asset) => asset.name === name,
-				)?.blob;
+				const blob = verified.find((asset) => asset.name === name)?.blob;
 				expect(blob?.type).toBe("application/wasm");
 				expect(await blob?.arrayBuffer()).toEqual(bytes.buffer);
 			}
+		} finally {
+			host.revoke();
+		}
+	});
+
+	it("starts the frame while Wasm is pending and rejects a late digest failure", async () => {
+		stubRuntimeHost({
+			"station.js": new TextEncoder().encode("export {};"),
+			"station.core.wasm": new Uint8Array([0, 97, 115, 109]),
+		});
+		const fetchAsset = globalThis.fetch;
+		const pending = Promise.withResolvers<Response>();
+		vi.stubGlobal("fetch", (url: URL) =>
+			url.pathname.endsWith(".wasm") ? pending.promise : fetchAsset(url),
+		);
+		const timer = vi.fn();
+		vi.stubGlobal(
+			"window",
+			Object.assign(new EventTarget(), {
+				setTimeout: timer,
+				clearTimeout: vi.fn(),
+			}),
+		);
+		const stationId = "station:browser:test";
+		const host = await createBrowserWitStationHost(
+			{
+				assetBaseUrl: "/HoBo/examples/runtime",
+				exampleId: "hello-counter",
+				title: "Hello Counter",
+				ui: "counter",
+				stationId,
+				targetLabel: "Browser WASM",
+				runtime: counterRuntime,
+			},
+			"frame",
+		);
+		try {
+			const frame = { src: "", contentWindow: null };
+			const ready = waitForStation(frame, stationId, host);
+			expect(frame.src).toBe(host.url);
+			expect(timer).not.toHaveBeenCalled();
+			pending.resolve(new Response(new Uint8Array([9])));
+			await expect(ready).rejects.toThrow("digest mismatch: station.core.wasm");
+			expect(timer).not.toHaveBeenCalled();
 		} finally {
 			host.revoke();
 		}

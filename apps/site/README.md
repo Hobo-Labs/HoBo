@@ -215,11 +215,12 @@ digest-verified WebAssembly guest in this tab without an account. Nod is a
 reference entry that links to its app page, because it runs on a computer you
 control.
 
-The browser downloads the JavaScript entry and Wasm files in parallel and checks
-each digest before creating the preview. Directory trials and in-page app
-launches send verified Wasm blobs directly to the sandboxed frame through a
-dedicated message port. The developer console embeds the verified bytes in its
-preview so the **Open** link also works in a separate tab.
+The browser downloads the JavaScript entry and Wasm files in parallel. Directory
+trials and in-page app launches start the sandboxed frame once the entry passes
+its digest check. The frame receives Wasm blobs through a dedicated message port
+only after every Wasm digest matches. The 20-second startup timer begins after
+verification so it excludes download time. The developer console embeds the
+verified bytes in its preview so the **Open** link also works in a separate tab.
 
 Open **Developer console** to inspect the station pool,
 source and live preview. The control and the console use the same catalog,
@@ -560,6 +561,10 @@ Notes:
   with no runner assigned), not payload size — and a failed branch build
   keeps the previous deployment live. `HOBO_PAGES_STRIP_WIT=1` restores the
   strip as an escape hatch.
+- The browser station WIT world exports a synchronous `invoke` function. Its
+  build disables HTTP and fetch events in ComponentizeJS and uses JCO's
+  synchronous call path. Revisit those options if the world gains asynchronous
+  or HTTP imports.
 - The deployed runtime is `station.js`, `station.core.wasm`, and
   `manifest.json` only. The page never loaded the componentized
   `station.component.wasm`; it fetched the 12 MB file just to check its

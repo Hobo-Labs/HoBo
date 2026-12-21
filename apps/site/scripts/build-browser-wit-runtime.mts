@@ -62,6 +62,7 @@ interface JcoModule {
 			name: string;
 			nodejsCompat: boolean;
 			tlaCompat: boolean;
+			perfSyncFastPath: boolean;
 			minify: boolean;
 		},
 	): Promise<{ files: Record<string, Uint8Array> }>;
@@ -193,7 +194,7 @@ export async function buildBrowserWitRuntime(
 				sourcePath: hostSourcePath,
 				witWorld: inlineWit,
 				worldName: "browser-station",
-				disableFeatures: ["random", "clocks", "stdio", "http"],
+				disableFeatures: ["random", "clocks", "stdio", "http", "fetch-event"],
 			});
 		const componentDigest = sha256(built.component);
 		process.stderr.write("browser-wit: transpiling component for browser\n");
@@ -201,6 +202,7 @@ export async function buildBrowserWitRuntime(
 			name: "station",
 			nodejsCompat: false,
 			tlaCompat: true,
+			perfSyncFastPath: true,
 			minify: true,
 		});
 
