@@ -216,9 +216,10 @@ reference entry that links to its app page, because it runs on a computer you
 control.
 
 The browser downloads the JavaScript entry and Wasm files in parallel and checks
-each digest before creating the preview. The preview embeds the verified bytes
-so it can also open in its own tab. Browsers with native Uint8Array base64
-methods use them for both encoding and decoding.
+each digest before creating the preview. Directory trials and in-page app
+launches send verified Wasm blobs directly to the sandboxed frame through a
+dedicated message port. The developer console embeds the verified bytes in its
+preview so the **Open** link also works in a separate tab.
 
 Open **Developer console** to inspect the station pool,
 source and live preview. The control and the console use the same catalog,

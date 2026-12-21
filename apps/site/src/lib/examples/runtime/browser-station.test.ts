@@ -502,6 +502,47 @@ describe("createBrowserWitStationHost", () => {
 		expect(host.evidence.componentDigest).toBe(`sha256:${"a".repeat(64)}`);
 	});
 
+	it("keeps verified Wasm out of the frame document and preserves each asset name and bytes", async () => {
+		const readBlob = globalThis.fetch;
+		const assets = {
+			"station.core.wasm": new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]),
+			"station.core2.wasm": new Uint8Array([0, 128, 255]),
+		};
+		stubRuntimeHost({
+			"station.js": new TextEncoder().encode("export {};"),
+			...assets,
+		});
+		const host = await createBrowserWitStationHost(
+			{
+				assetBaseUrl: "/HoBo/examples/runtime",
+				exampleId: "hello-counter",
+				title: "Hello Counter",
+				ui: "counter",
+				stationId: "station:browser:test",
+				targetLabel: "Browser WASM",
+				runtime: counterRuntime,
+			},
+			"frame",
+		);
+		try {
+			const html = await (await readBlob(host.url)).text();
+			expect(html).toContain('"wasmAssets":null');
+			expect(html).not.toContain("AGFzbQEAAAA=");
+			expect(host.frameAssets?.map((asset) => asset.name)).toEqual(
+				Object.keys(assets),
+			);
+			for (const [name, bytes] of Object.entries(assets)) {
+				const blob = host.frameAssets?.find(
+					(asset) => asset.name === name,
+				)?.blob;
+				expect(blob?.type).toBe("application/wasm");
+				expect(await blob?.arrayBuffer()).toEqual(bytes.buffer);
+			}
+		} finally {
+			host.revoke();
+		}
+	});
+
 	it.each(["station.js", "station.core.wasm"])(
 		"rejects a digest mismatch for %s",
 		async (name) => {
