@@ -1,5 +1,5 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 import { ttlFloor } from "./station-domains.mts";
@@ -304,7 +304,7 @@ strictEqual(patterns.size, 11);
 declarations(source, false);
 strictEqual(patterns.size, 0);
 const check = (script: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:20"], {
+	solveSmt(20, {
 		encoding: "utf8",
 		input: script,
 	}).trim();

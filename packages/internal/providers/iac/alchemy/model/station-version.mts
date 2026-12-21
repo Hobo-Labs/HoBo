@@ -1,6 +1,6 @@
+import { solveSmt } from "@hobo/model-check/smt";
 import "./stream-version.mts";
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 import { rampPrefix } from "./station-ramp.mts";
@@ -163,7 +163,7 @@ export function appendContext(command: string) {
 		.replace("@flag", flagFull);
 }
 function run(body: string) {
-	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
+	return solveSmt(10, {
 		input: body,
 		encoding: "utf8",
 	}).trim();
