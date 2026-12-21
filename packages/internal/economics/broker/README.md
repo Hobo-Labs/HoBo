@@ -1825,3 +1825,7 @@ Identifiers sort by UTF-16 code units from `@hobo/core/order`, Yard candidates h
 ## Shared test fixtures
 
 The IaC admission, Postgres and unpriced-financial tests take their pricing fixtures from `@hobo/economics-pricing/testing`, a declared dependency, never through a relative path into another package, so turbo and impact selection see the edge.
+
+## SMT verification
+
+The `model/check-shared-capacity.mts` proof uses [measured SMT dispatch](../../../../tools/model-check/README.md#standalone-smt-lib). Run `bash tools/model-check/install-native.sh` from the repository root to enable pinned native solvers on Linux x64. Keep Z3 installed for new or changed obligations and for machines without those binaries.
