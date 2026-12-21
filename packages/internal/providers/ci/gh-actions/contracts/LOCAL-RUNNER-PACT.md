@@ -30,7 +30,10 @@ against the same loopback broker and compare median wall time.
 
 ## Broker workflow
 
-For the full broker workflow, install the pinned act binary first.
+The Compose catalog pins [Pact Broker 2.125.0](https://hub.docker.com/r/pactfoundation/pact-broker/tags?name=3.3.1-pactbroker2.125.0) by digest. When updating it, change both the catalog and Compose file, then verify the exact version pair and the negative cases against a fresh local database.
+
+For the full broker workflow, install act v0.2.89 at `.tools/ci/act` or pass
+`--act /absolute/path/to/act` to `test:pact:broker`.
 
 ```sh
 pnpm --filter @hobo/ci-gh-actions pact:up
