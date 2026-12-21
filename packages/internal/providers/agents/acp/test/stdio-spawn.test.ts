@@ -100,10 +100,15 @@ async function waitForExit(pid: number, deadlineMs = 5_000): Promise<boolean> {
  * resolves against the child's own cwd, so the file landing in the workspace
  * root is itself the evidence that the spawn chdir'd there.
  */
-function reportingAgent(name: string, expression: string): string[] {
+function atomicReportingAgent(name: string, expression: string): string[] {
+	const target = JSON.stringify(name);
 	return [
 		"-e",
-		`require("node:fs").writeFileSync(${JSON.stringify(name)}, ${expression});process.stdin.resume()`,
+		`const fs = require("node:fs");
+		const target = ${target};
+		fs.writeFileSync(target + ".tmp", ${expression});
+		fs.renameSync(target + ".tmp", target);
+		process.stdin.resume();`,
 	];
 }
 
@@ -209,14 +214,19 @@ describe("spawning an agent over stdio", () => {
 		const root = workspace();
 		const handle = await connectAcpAgentOverStdio({
 			command: process.execPath,
-			args: reportingAgent("pid.txt", "String(process.pid)"),
+			args: atomicReportingAgent("pid.txt", "String(process.pid)"),
 			sandbox: posture(root),
 			client: recordingClient().client,
 		});
-		const pid = Number(await waitForFile(join(root, "pid.txt")));
-		expect(isAlive(pid)).toBe(true);
-
-		handle.dispose();
+		let pid: number;
+		try {
+			pid = Number(await waitForFile(join(root, "pid.txt")));
+			expect(Number.isSafeInteger(pid)).toBe(true);
+			expect(pid).toBeGreaterThan(0);
+			expect(isAlive(pid)).toBe(true);
+		} finally {
+			handle.dispose();
+		}
 		expect(await waitForExit(pid)).toBe(true);
 	});
 
@@ -307,7 +317,7 @@ describe("where the agent runs", () => {
 		const root = workspace();
 		const handle = await connectAcpAgentOverStdio({
 			command: process.execPath,
-			args: reportingAgent("cwd.txt", "process.cwd()"),
+			args: atomicReportingAgent("cwd.txt", "process.cwd()"),
 			sandbox: posture(root),
 			client: recordingClient().client,
 		});
@@ -334,7 +344,7 @@ describe("the environment the spawn actually hands the child", () => {
 		try {
 			const handle = await connectAcpAgentOverStdio({
 				command: process.execPath,
-				args: reportingAgent("env.json", "JSON.stringify(process.env)"),
+				args: atomicReportingAgent("env.json", "JSON.stringify(process.env)"),
 				sandbox: posture(root, ["HOBO_ACP_TEST_ALLOWED"]),
 				client: recordingClient().client,
 			});
