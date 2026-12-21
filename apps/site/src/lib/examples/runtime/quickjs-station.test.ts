@@ -3,12 +3,12 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 import {
 	buildQuickJsStation,
 	type ComponentTools,
 } from "../../../../scripts/quickjs-station.mjs";
+import { examplesWorkspaceRoot } from "../yard-deploy-source.js";
 import {
 	type BrowserStationInvokeRequest,
 	type BrowserStationInvokeResponse,
@@ -31,8 +31,9 @@ interface Compiler extends ComponentTools {
 }
 
 it("runs the station ABI in isolated QuickJS instances and rejects WIT drift", async () => {
+	const workspace = examplesWorkspaceRoot();
 	const require = createRequire(
-		repoPath(import.meta.url, "packages/internal/runtime/wasm/package.json"),
+		path.join(workspace, "packages/internal/runtime/wasm/package.json"),
 	);
 	const jco: Compiler = await import(
 		pathToFileURL(require.resolve("@bytecodealliance/jco")).href
@@ -41,7 +42,7 @@ it("runs the station ABI in isolated QuickJS instances and rejects WIT drift", a
 	try {
 		const sourcePath = path.join(root, "guest.js");
 		const witWorld = await readFile(
-			repoPath(import.meta.url, "examples/browser-runtime/wit/station.wit"),
+			path.join(workspace, "examples/browser-runtime/wit/station.wit"),
 			"utf8",
 		);
 		const source = buildBrowserStationGuestSource([
