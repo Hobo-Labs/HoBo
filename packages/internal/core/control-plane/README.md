@@ -498,3 +498,7 @@ by package name, not from the repository's `scripts/` through `../`.
 ## Ordering
 
 Deployment epochs and recovery claims compare event sequences as sequences, and placement review sorts text by UTF-16 code units. Catalog prices are a total order: priced amounts by value, with every unpriced or unparseable cost tied after them.
+
+## SMT verification
+
+The `model/check-placement-review.mts` proof uses [measured SMT dispatch](../../../../tools/model-check/README.md#standalone-smt-lib). Run `bash tools/model-check/install-native.sh` from the repository root to enable pinned native solvers on Linux x64. Keep Z3 installed for new or changed obligations and for machines without those binaries.
