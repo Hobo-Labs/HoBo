@@ -75,9 +75,12 @@ export function verifyRouteTraversal(sparse: string) {
 	const start = sparse.indexOf("(declare-const");
 	const end = sparse.indexOf("(assert");
 	strictEqual(start > 0 && end > start, true);
-	const projection = read("RankProjection.smt2")
-		.replace("@operations", verifyInstructions().join("\n"))
-		.replace("@sparse", sparse.slice(start, end));
+	const projection = [
+		"(set-option :smt.relevancy 0)",
+		read("RankProjection.smt2")
+			.replace("@operations", verifyInstructions().join("\n"))
+			.replace("@sparse", sparse.slice(start, end)),
+	].join("\n");
 	strictEqual(check(projection), "sat\nunsat\nsat\nsat\nsat");
 	for (const [from, to] of [
 		["(> digit 0)", "(> digit 1)"],
@@ -93,8 +96,8 @@ export function verifyRouteTraversal(sparse: string) {
 		["(< slot following)", "(<= slot following)"],
 	] as const)
 		strictEqual(
-			check(projection.replace(from, to)).split("\n")[1],
-			"sat",
+			check(projection.replace(from, to)),
+			"sat\nsat\nsat\nsat\nsat",
 			from,
 		);
 	console.log(
