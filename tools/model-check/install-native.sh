@@ -15,7 +15,11 @@ install_tool() {
  if [[ -f "$cache/$target" ]] && printf '%s  %s\n' "$digest" "$cache/$target" | sha256sum -c --status; then return; fi
  curl --proto '=https' --proto-redir '=https' --max-time 120 --retry 2 -fsSL "$url" -o "$scratch/archive"
  printf '%s  %s\n' "$archive" "$scratch/archive" | sha256sum -c --status
- tar -xOz -f "$scratch/archive" "$member" >"$scratch/tool"
+ if [[ "$url" == *.zip ]]; then
+  unzip -p "$scratch/archive" "$member" >"$scratch/tool"
+ else
+  tar -xOz -f "$scratch/archive" "$member" >"$scratch/tool"
+ fi
  printf '%s  %s\n' "$digest" "$scratch/tool" | sha256sum -c --status
  chmod 755 "$scratch/tool"
  mv "$scratch/tool" "$cache/$target"
@@ -31,3 +35,9 @@ install_tool \
  10bf60dd8f96ac357aa168049697bed526a9bf5904906a8d79087ae150a4b2ef \
  yices-2.8.0/bin/yices-smt2 \
  70f6d5fa389678f893cc107de1559a4fc08f9e228934e4104f3eb314c237f143 yices-smt2-2.8.0
+if [[ "${1:-}" == --verification-lane ]]; then exit 0; fi
+install_tool \
+ https://github.com/cvc5/cvc5/releases/download/cvc5-1.5.0/cvc5-Linux-x86_64-static.zip \
+ 1627d6a1debbb64d1f7ae3659233d8e14e1ac53db22c1f4e5663da8972ddd6a6 \
+ cvc5-Linux-x86_64-static/bin/cvc5 \
+ f8ddc08a292b0d21ff0ec68371c742c14abe09df3a118ba913ec7e47459b602c cvc5-1.5.0
