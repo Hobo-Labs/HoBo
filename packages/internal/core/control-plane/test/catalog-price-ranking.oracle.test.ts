@@ -284,7 +284,7 @@ oracleProperty({
 			corrupt: (trace) =>
 				trace.map((row) => ({
 					...row,
-					value: { ranking: ["p0", "p1", "p2"] },
+					value: { ...Object(row.value), ranking: ["p-0", "p_2", "p_1"] },
 				})),
 		},
 	],
