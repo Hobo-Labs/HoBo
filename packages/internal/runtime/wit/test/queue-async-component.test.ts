@@ -37,18 +37,15 @@ export async function run() {
   const expired = await dequeue({ operation: expiredOperation, maxMessages: 1, visibilityTimeoutMs: 100n });
   return capabilities.tag + ':' + capabilities.val.batchSize + ':' + unknown.tag + ':' + replay.tag + ':' + replay.val.messageId + ':' + expired.tag + ':' + expired.val.id;
 }`;
-		const binaryPath = join(dir, "probe.wasm");
 		const builder = join(dir, "build.mjs");
 		const out = join(dir, "compiled");
 		await writeFile(
 			builder,
 			`import { componentize } from ${JSON.stringify(pathToFileURL(componentize).href)};
-import { transpile, writeFiles } from ${JSON.stringify(pathToFileURL(jcoTranspile).href)};
-import { writeFile } from 'node:fs/promises';
-const built = await componentize({ witPath: ${JSON.stringify(witPath)}, jsSource: ${JSON.stringify(guest)}, world: 'queue-probe', stubWasi: true });
-await writeFile(${JSON.stringify(binaryPath)}, built.component);
+import { transpileBytes, writeFiles } from ${JSON.stringify(pathToFileURL(jcoTranspile).href)};
+const built = await componentize({ witPath: ${JSON.stringify(witPath)}, jsSource: ${JSON.stringify(guest)}, world: 'queue-probe', stubWasi: true, optSize: true });
 const operations = ['limits', 'enqueue', 'dequeue', 'complete', 'extend-lease', 'release'];
-const output = await transpile(${JSON.stringify(binaryPath)}, { name: 'probe', instantiation: 'async', asyncMode: 'jspi', asyncImports: operations.map((operation) => ${JSON.stringify(queueInterface)} + '#' + operation), asyncExports: ['run'], wasiShim: false });
+const output = await transpileBytes(built.component, { name: 'probe', instantiation: 'async', asyncMode: 'jspi', asyncImports: operations.map((operation) => ${JSON.stringify(queueInterface)} + '#' + operation), asyncExports: ['run'], wasiShim: false });
 await writeFiles(output.files, { baseDir: ${JSON.stringify(out)} });
 `,
 		);
