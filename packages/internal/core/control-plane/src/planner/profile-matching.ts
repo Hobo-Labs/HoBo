@@ -1,6 +1,7 @@
 import type { BindleRequirements } from "@hobo/bindles";
 import type { JsonObject, JsonValue } from "@hobo/core";
 import type { JsonBag } from "@hobo/core/json";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	BINDING_UNAVAILABLE_REMEDIATION,
 	type BindingResolvedEvent,
@@ -170,7 +171,7 @@ export function validateYardBindingOwnership(
 			continue;
 		}
 		for (const definition of [...matches].sort((a, b) =>
-			a.id.localeCompare(b.id),
+			compareCodeUnits(a.id, b.id),
 		)) {
 			if (definition.providerId !== yard.providerId)
 				rejections.push({
@@ -185,8 +186,8 @@ export function validateYardBindingOwnership(
 	}
 	return rejections.sort(
 		(a, b) =>
-			a.profile.localeCompare(b.profile) ||
-			a.rejection.definitionId.localeCompare(b.rejection.definitionId),
+			compareCodeUnits(a.profile, b.profile) ||
+			compareCodeUnits(a.rejection.definitionId, b.rejection.definitionId),
 	);
 }
 
@@ -231,7 +232,7 @@ function resolveYardBindingGate(
 		const matches = byProduct.get(productId);
 		if (matches === undefined || matches.length === 0) continue;
 		for (const definition of [...matches].sort((a, b) =>
-			a.id.localeCompare(b.id),
+			compareCodeUnits(a.id, b.id),
 		)) {
 			if (definition.providerId !== yard.providerId) continue;
 			admitted.add(definition.id);
@@ -312,7 +313,7 @@ function realizationFor(
 ): "native" | "pack" | "bridge" {
 	const implementations = [
 		...(definition.semantics?.implementsProfiles ?? []),
-	].sort((a, b) => a.profileId.localeCompare(b.profileId));
+	].sort((a, b) => compareCodeUnits(a.profileId, b.profileId));
 	for (const required of [...requiredProfileIds].sort()) {
 		for (const implementation of implementations) {
 			if (registry.satisfies(implementation.profileId, required)) {
@@ -338,8 +339,8 @@ function sortRejections(
 ): readonly ProfileMatchRejectionRecord[] {
 	return [...records].sort(
 		(a, b) =>
-			a.definitionId.localeCompare(b.definitionId) ||
-			a.code.localeCompare(b.code),
+			compareCodeUnits(a.definitionId, b.definitionId) ||
+			compareCodeUnits(a.code, b.code),
 	);
 }
 
@@ -353,8 +354,8 @@ function unavailableFact(
 		(a, b) =>
 			UNAVAILABLE_CODE_PRECEDENCE.indexOf(a.rejection.code) -
 				UNAVAILABLE_CODE_PRECEDENCE.indexOf(b.rejection.code) ||
-			a.profile.localeCompare(b.profile) ||
-			a.rejection.definitionId.localeCompare(b.rejection.definitionId),
+			compareCodeUnits(a.profile, b.profile) ||
+			compareCodeUnits(a.rejection.definitionId, b.rejection.definitionId),
 	);
 	const first = ranked[0];
 	const code: BindingUnavailableCode =

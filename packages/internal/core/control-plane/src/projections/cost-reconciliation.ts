@@ -4,6 +4,7 @@ import {
 	type ReconciliationEntry,
 	reconcileEntries,
 } from "@hobo/core/decision";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	type PlacementReview,
 	reviewPlacementCosts,
@@ -240,7 +241,7 @@ export function reconcileCost(
 		});
 	}
 
-	findings.sort((a, b) => a.resource.localeCompare(b.resource));
+	findings.sort((a, b) => compareCodeUnits(a.resource, b.resource));
 
 	const varianceMinorUnits =
 		actualMinorUnits - (estimatedMinorUnits - unrealizedMinorUnits);

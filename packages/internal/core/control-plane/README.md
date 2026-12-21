@@ -6,6 +6,14 @@ A coherent vertical: a **Deploy command** becomes past-tense **events**, the pur
 **Planner** resolves them to a content-addressed `DeploymentPlan` DAG, and a
 **materialized view** (projection) reconstructs deployment state from the log.
 
+## Stable identifier ordering
+
+Catalog and profile matches break ties by UTF-16 code unit order. The same
+ordering applies to plan resources, desired state, pending operations and
+projection rows. For example, `p-0` precedes `p_1` regardless of host locale
+or registration order. This can change a previously tied provider selection.
+Hosting budget evidence retains its existing commitment format.
+
 ## Persistent local volumes
 
 Use `openVolumeStore(absolutePath, authorizedTenant)` from `@hobo/control-plane/recovery` for an operator-owned SQLite blob partition on a private disk. Install the filesystem provider at the composition root. Use the authenticated tenant and a trusted local path. Keep the partition outside the replaceable workload directory. SQLite serializes owner changes and data access on a single machine. Do not place it on network storage.
