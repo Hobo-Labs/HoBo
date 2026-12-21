@@ -135,6 +135,15 @@ function boundCount(names: LoaderNames): number {
 	);
 }
 
+function visitCodeChildren(
+	node: ts.Node,
+	visit: (child: ts.Node) => void,
+): void {
+	node.forEachChild((child) => {
+		if ((child.flags & ts.NodeFlags.JSDoc) === 0) visit(child);
+	});
+}
+
 function loaderNames(file: ts.SourceFile): LoaderNames {
 	const names: LoaderNames = {
 		requires: new Set(["require"]),
@@ -194,7 +203,7 @@ function loaderNames(file: ts.SourceFile): LoaderNames {
 			if (isIdentifier(property) && COMPUTED_LOADERS.has(property.text))
 				names.aliases.add(node.name.text);
 		}
-		node.forEachChild(visit);
+		visitCodeChildren(node, visit);
 	};
 
 	let before = -1;
@@ -390,7 +399,7 @@ function temporaryNames(file: ts.SourceFile): Set<string> {
 			isIdentifier(node.left)
 		)
 			bind(node.left.text, node.right);
-		node.forEachChild(visit);
+		visitCodeChildren(node, visit);
 	};
 	visit(file);
 	const names = new Set<string>();
@@ -440,7 +449,7 @@ function arrayBindings(
 			isArrayLiteralExpression(node.initializer)
 		)
 			arrays.set(node.name.text, node.initializer);
-		node.forEachChild(visit);
+		visitCodeChildren(node, visit);
 	};
 	visit(file);
 	return arrays;
@@ -572,7 +581,7 @@ function moduleFacts(file: ts.SourceFile): ModuleFacts {
 			const text = templateText(node, part);
 			if (text !== undefined && !inTemporaryPath(node)) paths.push(text);
 		}
-		node.forEachChild(visit);
+		visitCodeChildren(node, visit);
 	};
 	visit(file);
 	return { imports, paths, loadsComputed };
@@ -617,7 +626,7 @@ function importsOf(file: ts.SourceFile): ImportSpecifier[] {
 	};
 	const visit = (node: ts.Node): void => {
 		readImport(node, loaders, add);
-		node.forEachChild(visit);
+		visitCodeChildren(node, visit);
 	};
 	visit(file);
 	return imports;
