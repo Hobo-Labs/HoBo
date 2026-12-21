@@ -13,6 +13,7 @@ import {
 } from "./componentize.js";
 
 const COMPONENTIZE_JS_SPECIFIER = "@bytecodealliance/componentize-js";
+const QUICKJS_SPECIFIER = "componentize-qjs";
 const REAL_CONTRACT_SCHEMA = "hobo.componentize.real/v1";
 const DEFAULT_ENTRY = "src/service.ts";
 const DEFAULT_WORLD_NAME = "hello-bindle";
@@ -230,9 +231,9 @@ async function runRealComponentize(
 
 		const defaultHealth =
 			!options.componentizeImpl && !options.importModule && !options.wit;
-		const quickJs =
+		const quickJs: typeof import("componentize-qjs") | undefined =
 			defaultHealth && LITERAL_HEALTH.test(componentSource)
-				? await import("componentize-qjs").catch(() => undefined)
+				? await import(QUICKJS_SPECIFIER).catch(() => undefined)
 				: undefined;
 		if (quickJs) {
 			const output = await quickJs.componentize({
