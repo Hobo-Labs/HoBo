@@ -1,3 +1,5 @@
+import { HOSTED_RUNNER_PROVIDERS } from "@hobo/ci-gh-actions/runner-order-catalog";
+
 export const CI_HELP = `HoBo CI
 
 Usage:
@@ -9,7 +11,7 @@ Usage:
   hobo ci connect github           Register, authorize and install the GitHub App
   hobo ci connect agent37          Preview or configure a disabled Agent37 pool
                                    [--environment <name>] [--pool-settings <file>] [--dry-run]
-  hobo ci connect <provider>       Add a runner integration: blacksmith, depot, jog (usejog), boat
+  hobo ci connect <provider>       Connect a hosted runner from the route options below (usejog aliases jog)
   hobo ci app create               Create the hosted relay's GitHub App; credentials go straight to the secrets manager
                                    (--via-workflow: the deploy workflow converts the code over GitHub OIDC)
   hobo ci app deposit              In that workflow: convert HOBO_APP_MANIFEST_CODE and store the credentials
@@ -22,6 +24,7 @@ Usage:
                                    (see init options)
   hobo ci signals                  Where recent runs lost time or money: waits, flaky and short jobs, extra runs
   hobo ci diagnose [run]           Why a run's jobs failed, and whether a re-run is likely to help
+  hobo ci route --hosted [--platform <platform>]   Preview direct provider routing using GitHub repository metadata
   hobo ci route                    Answer one relay job against the runner order and show the walk
                                    (see route options)
   hobo ci machine status [<id>]    Connected machines: online, paused, busy slots, sharing
@@ -31,6 +34,7 @@ Usage:
   hobo ci machine connect --repo <owner/name>
                                    Run jobs routed to this computer, each in a fresh container; Ctrl-C drains
   hobo ci status                  Inspect the relay connection
+  hobo ci providers [--relay <origin>] [--pair <code>]   List saved connections or pair the provider page
   hobo ci provider-health          Hosted runner types the relay stopped routing to; clear <provider> <label> lets one through
   hobo ci activity                 Each relay job from the relay's journal: where it ran and why (--since, --runner, --outcome)
   hobo ci usage                    Billed minutes, short jobs, minutes kept off GitHub and the included minutes left (--source github)
@@ -162,9 +166,9 @@ Init options (hobo ci init; reads and edits .github/workflows, commits nothing):
   --fleet-label <label>         The label to write (default: hobo)
   --include-secret-jobs         Also move jobs that use secrets, an environment or an OIDC token
 
-Route options (hobo ci route; reads runnerOrder in .hobo/ci.json, contacts nothing):
+Route options (hobo ci route; reads runnerOrder in .hobo/ci.json, --relay applies saved provider settings):
   --fleet, --machine, --github <label>   The label the job would ask that runner type for
-  --blacksmith, --depot, --namespace, --warpbuild, --ubicloud, --boat, --runs-on <label>
+  ${HOSTED_RUNNER_PROVIDERS.map((key) => `--${key}`).join(", ")} <label>
                                 A hosted provider's label; "auto" asks for the order's size
                                 (no runner-type flag at all: any type, at that size)
   --public                      The repository is public (machines never take it)

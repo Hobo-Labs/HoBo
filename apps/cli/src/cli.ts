@@ -400,6 +400,9 @@ export function createComposedHoboCli(
 		},
 		...(ownerSession !== undefined
 			? {
+					get providerRelayOrigin() {
+						return options.relaySessions?.held()?.origin;
+					},
 					ownerCredentials: (cwd: string) =>
 						ownerSession.credentials(cwd, "ci"),
 					fleetAgentVault: (cwd: string) => ownerSession.agentVault(cwd, "ci"),
