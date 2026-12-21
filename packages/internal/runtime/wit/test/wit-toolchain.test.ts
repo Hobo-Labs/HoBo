@@ -90,9 +90,29 @@ describe("toolchain lock verification", () => {
 		const lock = await loadToolchainLock(LOCK_PATH);
 		const verification = await verifyVendoredWit(lock, PACKAGE_ROOT);
 		expect(verification.verified).toBe(lock.witDeps.length);
+		expect(verification.pins).toEqual(lock.witDeps);
 		expect(
 			verification.pins.every((pin) => pin.sha256.startsWith("sha256:")),
 		).toBe(true);
+	});
+
+	it("checks every pin sharing a source and reports the first failure in lock order", async () => {
+		const lock = await loadToolchainLock(LOCK_PATH);
+		const [first, second] = lock.witDeps.filter(
+			(pin) => pin.packageName === "runtime",
+		);
+		if (!first || !second) throw new Error("Expected two runtime pins");
+		const drifted = {
+			...lock,
+			witDeps: [
+				first,
+				{ ...second, sha256: `sha256:${"0".repeat(64)}` },
+				{ ...first, path: "missing.wit" },
+			],
+		};
+		await expect(
+			verifyVendoredWit(drifted, PACKAGE_ROOT),
+		).rejects.toMatchObject({ code: "wit.digest_mismatch", pinId: second.id });
 	});
 
 	it("fails closed on digest mismatch naming the pin", async () => {

@@ -85,6 +85,18 @@ node --run roundtrip   # compare the SDK world with a real component
 node --run test
 ```
 
+Named imports share the parsed lock and one verified interface body per kind
+within a render. Each new render rereads its inputs. Vendored verification
+reads and hashes each distinct path once per call. It checks batches of up
+to 16 pins, retaining lock order for both the result and the first failure.
+Every pin still has its own surface and digest checks.
+
+From this directory, run
+`node --import ../../../../scripts/lib/ts-loader.mts bench/wit-inputs.ts`
+to measure one, eight and 64 imports plus full vendored verification.
+The benchmark reports the median of 21 samples after two warm-ups and
+compares batched imports with individually rendered imports.
+
 The named-bindings integrity test runs generated drivers through the repository
 TypeScript loader, which it finds with `repoPath` from `@hobo/repo-root`.
 
