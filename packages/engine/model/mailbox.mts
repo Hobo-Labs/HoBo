@@ -1,5 +1,4 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { verifyCompiler } from "@hobo/economics-routing/model/compiler";
 import {
@@ -7,6 +6,7 @@ import {
 	verifyFrontier,
 } from "@hobo/economics-routing/model/frontier";
 import { bind, parse } from "@hobo/economics-routing/model/syntax";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 
 const holes = new Map<string, ts.Node>();
@@ -641,7 +641,7 @@ const definitions = [...holes].map(([id, node]) => {
 	return `(define-fun ${id === "$writer" ? "writerBlock" : id.slice(1)} ${args} Bool ${emit(node)})`;
 });
 function check(script: string) {
-	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
+	return solveSmt(60, {
 		input: script,
 		encoding: "utf8",
 	}).trim();

@@ -1506,6 +1506,9 @@ importers:
       '@hobo/economics-routing':
         specifier: workspace:*
         version: link:../internal/economics/routing
+      '@hobo/model-check':
+        specifier: workspace:*
+        version: link:../../tools/model-check
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../tools/repo-root

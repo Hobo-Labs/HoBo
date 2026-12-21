@@ -1,10 +1,10 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import {
 	admissionContext,
 	fleetProjection,
 } from "@hobo/economics-backend-routing/model/check-admission";
+import { solveSmt } from "@hobo/model-check/smt";
 import { dispatchContext } from "./mailbox.mts";
 
 ok(admissionContext);
@@ -23,7 +23,7 @@ const proof = [
 	readFileSync(new URL("FleetDispatch.smt2", import.meta.url), "utf8"),
 ].join("\n");
 const verify = (body: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:45"], {
+	solveSmt(45, {
 		input: body,
 		encoding: "utf8",
 	}).trim();

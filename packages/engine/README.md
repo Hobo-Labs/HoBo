@@ -333,3 +333,7 @@ DelayTotals also subtracts any tracked revision from the global outcome counters
 QueueEffects counts the provider calls made by a serialized mailbox through each completed reply prefix. Each call yields an applied, refused or pending reply, or a rejected promise after dispatch. Holds and errors before dispatch add no calls. A lost settlement acknowledgement can hide either a durable application or a refusal. The proof distinguishes both states from a still-pending reservation. Other writers' calls are excluded from the mailbox count.
 
 DelayEffects reuses the mailbox count relation for a tracked revision across arbitrary interfering writes. A call is in flight, awaiting settlement or attributed to its final reply. If the acknowledgement is lost, the actor's send history still distinguishes an expired reservation from a provider call, even after a newer revision replaces the journal entry.
+
+## SMT verification
+
+The `model/budget-scale.mts` proof uses [measured SMT dispatch](../../tools/model-check/README.md#standalone-smt-lib). Run `bash tools/model-check/install-native.sh` from the repository root to enable pinned native solvers on Linux x64. Keep Z3 installed for new or changed obligations and for machines without those binaries.
