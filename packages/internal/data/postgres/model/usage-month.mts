@@ -2,6 +2,7 @@ import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { FLEET_USAGE_UNITS } from "@hobo/economics-backend-routing";
+import { solveSmt } from "@hobo/model-check/smt";
 import "../../../economics/backend-routing/model/billing-month.mts";
 
 const contract = "data-models/postgres_fleet";
@@ -24,7 +25,7 @@ const proof = readFileSync(new URL("UsageMonth.smt2", import.meta.url), "utf8")
 	.replace("@high", high)
 	.replace("@maximum", maximum);
 const check = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+	solveSmt(30, {
 		input,
 		encoding: "utf8",
 	}).trim();
