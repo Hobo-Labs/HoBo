@@ -19,6 +19,7 @@ import {
 } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
@@ -249,7 +250,14 @@ type Package = z.infer<typeof packageSchema>;
 type RegistryPackage = { manifest: Package; root?: string; archive?: Buffer };
 type RegistryIndex = Map<string, Map<string, RegistryPackage>>;
 
-const SDK_CONSUMER_INSTALL_TIMEOUT_MS = 600_000;
+export function sdkInstallTimeout(env: NodeJS.ProcessEnv): number {
+	const floor = Number(env.HOBO_TEST_TIMEOUT);
+	return Number.isSafeInteger(floor) &&
+		floor > 600_000 &&
+		floor <= 2_147_483_647
+		? floor
+		: 600_000;
+}
 
 function addPackage(index: RegistryIndex, entry: RegistryPackage): void {
 	const versions =
@@ -384,7 +392,10 @@ async function packOfflineBatch(
 			],
 			{
 				cwd: dir,
-				env: isolatedProcessEnv(),
+				env: {
+					...isolatedProcessEnv(),
+					NODE_COMPILE_CACHE: join(packDir, "node-compile-cache"),
+				},
 				maxBuffer: roots.length * 4 * 1024 * 1024,
 			},
 		);
@@ -451,7 +462,7 @@ export async function registry(
 		if (pack) return withSlot(() => pack(root, packDir, cacheDir));
 		if (!batch || batch.roots.length >= 8) {
 			const roots: string[] = [];
-			const result = Promise.resolve().then(() => {
+			const result = setImmediate().then(() => {
 				if (batch?.roots === roots) batch = undefined;
 				return withSlot(() => packOfflineBatch(roots, packDir, cacheDir));
 			});
@@ -752,7 +763,7 @@ export async function verifyCliSdkArtifacts(
 					cwd: consumer,
 					env,
 					maxBuffer: 16 * 1024 * 1024,
-					timeout: SDK_CONSUMER_INSTALL_TIMEOUT_MS,
+					timeout: sdkInstallTimeout(process.env),
 				},
 			);
 			await exec("npm", ["ls", "--all", "--json", ...npm], {

@@ -8,6 +8,10 @@ Use `agentConfigBoundary` to register the integration’s supported engines, cre
 
 The journal counts spend and recent events by the instant they happened, so timestamps with different precision or offsets compare correctly.
 
+SQLite indexes the timestamp for spend and repository event windows. Existing journals build both indexes on first open. Reads still return events in append order.
+
+After building `@hobo/ci-agent-core` and `@hobo/data-node-sqlite`, run `node --import ../../providers/data/node-sqlite/dist/install.js test/support/bench-windows.ts` here. It appends 20,000 events to a disposable journal and reports total append milliseconds, read p50 and p95 milliseconds (50 samples after five warmups), and closed file bytes.
+
 ## Advisory review
 
 Pass the complete added lines for a pinned base and head to `reviewChanges` after policy filtering, redaction and excluding generated files. Supply a tool-free `ReviewRunner` with `REVIEW_INSTRUCTIONS` and cancel on head changes. Review never approves, merges or publishes. Recheck the head before displaying a result. Incomplete or ambiguous inputs, unverified citations and invalid answers cause abstention.

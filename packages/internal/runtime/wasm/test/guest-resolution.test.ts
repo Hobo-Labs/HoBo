@@ -230,6 +230,49 @@ describe("componentizing a private guest", () => {
 		expect(jco.runs()).toBe(1);
 	});
 
+	it("restores a changed cached source without recompiling the guest", async () => {
+		const jco = countingJco();
+		const source = "export default 1;";
+		const options = {
+			resourceName: "api",
+			guestSourcePath: stagedGuest(source),
+			workDir: mkdtempSync(join(tmpdir(), "hobo-fixed-work-")),
+			jcoBin: jco.bin,
+		};
+		const first = await componentizePrivateGuest(options);
+		writeFileSync(first.guestSourcePath, "export default 2;");
+		const hit = await componentizePrivateGuest(options);
+		expect(readFileSync(hit.guestSourcePath, "utf8")).toBe(source);
+		expect(jco.runs()).toBe(1);
+	});
+
+	it("invalidates a fixed work directory when the guest or compiler changes", async () => {
+		const jco = countingJco();
+		const guestSourcePath = stagedGuest("export default 1;");
+		const options = {
+			resourceName: "api",
+			guestSourcePath,
+			workDir: mkdtempSync(join(tmpdir(), "hobo-fixed-work-")),
+			jcoBin: jco.bin,
+		};
+		await componentizePrivateGuest(options);
+		await componentizePrivateGuest(options);
+		expect(jco.runs()).toBe(1);
+		writeFileSync(guestSourcePath, "export default 2;");
+		await componentizePrivateGuest(options);
+		expect(jco.runs()).toBe(2);
+		writeFileSync(jco.bin, `${readFileSync(jco.bin, "utf8")}\n`);
+		await componentizePrivateGuest(options);
+		expect(jco.runs()).toBe(3);
+		writeFileSync(join(options.workDir, "guest.wasm"), "");
+		await componentizePrivateGuest(options);
+		expect(jco.runs()).toBe(4);
+		writeFileSync(jco.bin, "");
+		await expect(componentizePrivateGuest(options)).rejects.toThrow(
+			"produced no wasm",
+		);
+		expect(existsSync(join(options.workDir, ".componentize-ok"))).toBe(false);
+	});
 	it("componentizes again when the guest bytes change", async () => {
 		const hoboHome = mkdtempSync(join(tmpdir(), "hobo-wasm-home-"));
 		const jco = countingJco();

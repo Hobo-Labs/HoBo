@@ -17,7 +17,7 @@ test("fast test script is root-only and full quiet unit lane remains explicit", 
 	);
 	assert.equal(
 		packageJson.scripts["lint:slop"],
-		"NODE_COMPILE_CACHE=node_modules/.cache/node-compile-cache node --experimental-strip-types --no-warnings scripts/checks/lint.mts --engine=slop",
+		"node --experimental-strip-types --no-warnings scripts/checks/lint.mts --engine=slop",
 	);
 	assert.equal(
 		packageJson.scripts["lint:slop:changed"],
@@ -26,5 +26,13 @@ test("fast test script is root-only and full quiet unit lane remains explicit", 
 	assert.equal(
 		packageJson.scripts.typecheck,
 		'turbo run typecheck --filter "./packages/**" --filter "./apps/*" --filter "./tools/*" --concurrency=100%',
+	);
+});
+
+test("root tests build the CLI verbs imported by the docs suite", () => {
+	const { scripts } = JSON.parse(readFileSync("package.json", "utf8"));
+	assert.match(
+		scripts["test:root"].split("&&")[0],
+		/--filter=@hobo\/cli-shell(?:\s|$)/u,
 	);
 });

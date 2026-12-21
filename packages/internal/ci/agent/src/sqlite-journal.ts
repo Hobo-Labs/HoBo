@@ -31,19 +31,41 @@ export function createSqliteJournal(
 		);
 		CREATE INDEX IF NOT EXISTS agent_events_key ON agent_events (key, position);
 		CREATE INDEX IF NOT EXISTS agent_events_latest ON agent_events (repository, type, position);
+		CREATE INDEX IF NOT EXISTS agent_events_token_window ON agent_events (unixepoch(at, 'subsec'), tokens);
+		CREATE INDEX IF NOT EXISTS agent_events_recent ON agent_events (repository, type, unixepoch(at, 'subsec'));
 	`);
+	const placeholders = SETTLING_EVENT_TYPES.map(() => "?").join(", ");
+	const insert =
+		db.prepare(`INSERT OR IGNORE INTO agent_events (id, type, at, repository, key, tokens, body)
+				 VALUES (?, ?, ?, ?, ?, ?, ?)`);
+	const byKey = db.prepare("SELECT 1 FROM agent_events WHERE key = ? LIMIT 1");
+	const settlement = db.prepare(
+		`SELECT body FROM agent_events WHERE key = ? AND type IN (${placeholders}) ORDER BY position LIMIT 1`,
+	);
+	const spend = db.prepare(
+		"SELECT SUM(tokens) AS tokens FROM agent_events WHERE unixepoch(at, 'subsec') >= unixepoch(?, 'subsec')",
+	);
+	const latest = db.prepare(
+		"SELECT body FROM agent_events WHERE repository = ? AND type = ? ORDER BY position DESC LIMIT 1",
+	);
+	const checked = db.prepare(
+		"SELECT body FROM agent_events WHERE key = ? ORDER BY position DESC LIMIT 1",
+	);
+	const windowEvents = db.prepare(
+		"SELECT body FROM agent_events WHERE repository = ? AND type = ? AND unixepoch(at, 'subsec') >= unixepoch(?, 'subsec') ORDER BY position",
+	);
+	const allEvents = db.prepare(
+		"SELECT body FROM agent_events ORDER BY position",
+	);
 	const decode = (row: ReturnType<typeof Row.parse>): AgentEvent =>
 		fromJsonString(AgentEventSchema, row.body);
-	const one = (sql: string, ...values: (string | number)[]) => {
-		const row = db.prepare(sql).get(...values);
+	const one = (statement: typeof latest, ...values: (string | number)[]) => {
+		const row = statement.get(...values);
 		return row === undefined ? undefined : decode(Row.parse(row));
 	};
 	return {
 		async append(event) {
-			db.prepare(
-				`INSERT OR IGNORE INTO agent_events (id, type, at, repository, key, tokens, body)
-				 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			).run(
+			insert.run(
 				event.id,
 				event.type,
 				event.at,
@@ -54,55 +76,28 @@ export function createSqliteJournal(
 			);
 		},
 		async has(key) {
-			return (
-				key !== "" &&
-				db
-					.prepare("SELECT 1 FROM agent_events WHERE key = ? LIMIT 1")
-					.get(key) !== undefined
-			);
+			return key !== "" && byKey.get(key) !== undefined;
 		},
 		async settled(key) {
-			const placeholders = SETTLING_EVENT_TYPES.map(() => "?").join(", ");
-			return one(
-				`SELECT body FROM agent_events WHERE key = ? AND type IN (${placeholders}) ORDER BY position LIMIT 1`,
-				key,
-				...SETTLING_EVENT_TYPES,
-			)?.resolution;
+			return one(settlement, key, ...SETTLING_EVENT_TYPES)?.resolution;
 		},
 		async tokensSince(since) {
-			const row = db
-				.prepare(
-					"SELECT SUM(tokens) AS tokens FROM agent_events WHERE unixepoch(at, 'subsec') >= unixepoch(?, 'subsec')",
-				)
-				.get(since);
+			const row = spend.get(since);
 			return Total.parse(row).tokens ?? 0;
 		},
 		async latest(repository, type) {
-			return one(
-				"SELECT body FROM agent_events WHERE repository = ? AND type = ? ORDER BY position DESC LIMIT 1",
-				repository,
-				type,
-			);
+			return one(latest, repository, type);
 		},
 		async latestChecked(resolutionKey) {
-			return one(
-				"SELECT body FROM agent_events WHERE key = ? ORDER BY position DESC LIMIT 1",
-				checkedKey(resolutionKey),
-			);
+			return one(checked, checkedKey(resolutionKey));
 		},
 		async recent(repository, type, since) {
-			return db
-				.prepare(
-					"SELECT body FROM agent_events WHERE repository = ? AND type = ? AND unixepoch(at, 'subsec') >= unixepoch(?, 'subsec') ORDER BY position",
-				)
+			return windowEvents
 				.all(repository, type, since)
 				.map((row) => decode(Row.parse(row)));
 		},
 		async events() {
-			return db
-				.prepare("SELECT body FROM agent_events ORDER BY position")
-				.all()
-				.map((row) => decode(Row.parse(row)));
+			return allEvents.all().map((row) => decode(Row.parse(row)));
 		},
 		close() {
 			db.close();

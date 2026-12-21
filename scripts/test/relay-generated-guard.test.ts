@@ -100,3 +100,9 @@ it("keeps Pact JS and Rust artifacts out of Git under ordinary filenames", () =>
 		0,
 	);
 });
+
+it("rejects new static Pact files without requiring generator metadata", () => {
+	for (const path of ["contracts/defaults.pact.json", "test/Café.PACT.JSON"]) {
+		assert.equal(runGuard([path], "{}"), 1);
+	}
+});
