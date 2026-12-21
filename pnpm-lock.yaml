@@ -6388,7 +6388,13 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
+      componentize-qjs:
+        specifier: 0.6.2
+        version: 0.6.2
     devDependencies:
+      '@bytecodealliance/jco-transpile':
+        specifier: 0.25.0
+        version: 0.25.0
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5

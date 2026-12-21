@@ -23,6 +23,8 @@ world hello-bindle {
   export health: func() -> string;
 }
 `;
+const LITERAL_HEALTH =
+	/^\s*export\s+function\s+health\s*\(\s*\)\s*\{\s*return[ \t]+(?:"[^"\\\r\n]*"|'[^'\\\r\n]*')\s*;?\s*\}\s*;?\s*$/u;
 const DISABLED_FEATURES = Object.freeze([
 	"random",
 	"clocks",
@@ -43,7 +45,7 @@ export class ComponentizeToolchainError extends Error {
 		);
 		this.name = "ComponentizeToolchainError";
 		this.remediation =
-			`Install the pinned toolchain (pnpm add -D ${COMPONENTIZE_JS_SPECIFIER}@${PINNED_TOOLCHAIN.componentizeJs}) ` +
+			`Install the pinned toolchain (${COMPONENTIZE_JS_SPECIFIER}@${PINNED_TOOLCHAIN.componentizeJs}) ` +
 			"or drop the real-lane request to use the synthetic contract-shaped floor (componentizeHelloBindle).";
 	}
 }
@@ -216,26 +218,49 @@ async function runRealComponentize(
 
 	const workspace = await mkdtemp(join(tmpdir(), "hobo-real-componentize-"));
 	let bytes: Uint8Array;
+	let engine: string | undefined;
 	try {
-		const jsEntryPath = join(workspace, "src/service.js");
-		await mkdir(dirname(jsEntryPath), { recursive: true });
 		const componentSource = /\.(?:[cm]?ts)$/u.test(entry)
 			? stripTypeScriptTypes(source, { mode: "transform" })
 			: source;
-		await writeFile(jsEntryPath, componentSource, "utf8");
 
 		const witPath = join(workspace, "wit");
 		await mkdir(witPath, { recursive: true });
 		await writeFile(join(witPath, "world.wit"), wit.source, "utf8");
 
-		const output = await impl(jsEntryPath, {
-			witPath,
-			witSource: wit.source,
-			worldName: wit.worldName,
-			disableFeatures: DISABLED_FEATURES,
-			env: { SOURCE_DATE_EPOCH: epochSeconds },
-		});
-		bytes = parseComponentBytes(output);
+		const defaultHealth =
+			!options.componentizeImpl && !options.importModule && !options.wit;
+		const quickJs =
+			defaultHealth && LITERAL_HEALTH.test(componentSource)
+				? await import("componentize-qjs").catch(() => undefined)
+				: undefined;
+		if (quickJs) {
+			const output = await quickJs.componentize({
+				witPath,
+				world: wit.worldName,
+				jsSource: componentSource,
+				sync: true,
+				optSize: true,
+				stubWasi: true,
+			});
+			bytes = parseComponentBytes(output);
+			validateRealWasmComponent(bytes);
+			engine = "componentize-qjs@0.6.2";
+		} else {
+			const jsEntryPath = join(workspace, "src/service.js");
+			await mkdir(dirname(jsEntryPath), { recursive: true });
+			await writeFile(jsEntryPath, componentSource, "utf8");
+			const output = await impl(jsEntryPath, {
+				witPath,
+				witSource: wit.source,
+				worldName: wit.worldName,
+				disableFeatures: !defaultHealth
+					? DISABLED_FEATURES
+					: [...DISABLED_FEATURES, "fetch-event"],
+				env: { SOURCE_DATE_EPOCH: epochSeconds },
+			});
+			bytes = parseComponentBytes(output);
+		}
 	} finally {
 		await rm(workspace, { recursive: true, force: true });
 	}
@@ -248,6 +273,7 @@ async function runRealComponentize(
 		entry,
 		sourceDigest: sha256Text(source),
 		toolchain: PINNED_TOOLCHAIN,
+		engine,
 	});
 
 	const component: WasmComponentArtifact = {
