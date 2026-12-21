@@ -317,6 +317,7 @@ const automationChanges = run("git", [
 	"*/package.json",
 	".githooks/*",
 	".github/workflows/*.yml",
+	".github/workflows/*.yaml",
 	"scripts/*.sh",
 ]);
 let automationFile = "";
@@ -324,7 +325,7 @@ for (const line of automationChanges.split("\n")) {
 	if (line.startsWith("+++ b/")) automationFile = line.slice(6);
 	else if (
 		line.startsWith("+") &&
-		/(?:^|[\s="';&|(/])tsc(?:\.cmd|\.exe|@[\w.^~-]+)?(?=$|[\s"';&|)])/u.test(
+		/(?:^|[\s="';&|(/])tsc(?:\.cmd|\.exe|\.js|@[\w.^~-]+)?(?=$|[\s"';&|)])/u.test(
 			line.slice(1),
 		)
 	)

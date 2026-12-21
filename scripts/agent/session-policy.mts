@@ -562,6 +562,7 @@ function executedTool(tokens: readonly string[]): string | undefined {
 				!RUNNER_VALUE_FLAGS.has(args[index - 1]?.toLowerCase() ?? ""),
 		);
 		const verb = args[verbIndex]?.toLowerCase() ?? "";
+		if ((first === "pnpm" || first === "yarn") && bannedTool(verb)) return verb;
 		if (PACKAGE_EXEC_VERBS.has(verb))
 			return firstPositional(args.slice(verbIndex + 1));
 		return undefined;
@@ -581,7 +582,9 @@ function bannedToolIn(statement: string): ToolchainBan | undefined {
 		rest
 			.slice(1)
 			.some((arg) =>
-				/(?:^|\/)typescript\/(?:bin|lib)\/tsc(?:\.js)?$/u.test(arg),
+				/(?:^|\/)typescript(?:-legacy|-native)?\/(?:bin|lib)\/tsc(?:\.js)?$/u.test(
+					arg,
+				),
 			)
 	)
 		return "tsc";

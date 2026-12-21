@@ -447,19 +447,30 @@ function arrayBindings(
 }
 
 let parser: API | undefined;
-function parse(source: string, fileName: string) {
+function withSourceFile<T>(
+	source: string,
+	fileName: string,
+	visit: (file: ts.SourceFile) => T,
+): T {
 	if (!parser) {
 		parser = new API();
 		process.once("exit", () => parser?.close());
 	}
-	return parser.createSourceFile(fileName, source, {
+	const lease = parser.createSourceFile(fileName, source, {
 		scriptKind: scriptKind(fileName),
 	});
+	try {
+		return visit(lease.sourceFile);
+	} finally {
+		lease.dispose();
+	}
 }
 
 export function readModule(source: string, fileName: string): ModuleFacts {
-	using lease = parse(source, fileName);
-	const file = lease.sourceFile;
+	return withSourceFile(source, fileName, moduleFacts);
+}
+
+function moduleFacts(file: ts.SourceFile): ModuleFacts {
 	const loaders = loaderNames(file);
 	const arrays = arrayBindings(file);
 	const temporary = temporaryNames(file);
@@ -594,8 +605,10 @@ export function importSpecifiersOf(
 	source: string,
 	fileName: string,
 ): ImportSpecifier[] {
-	using lease = parse(source, fileName);
-	const file = lease.sourceFile;
+	return withSourceFile(source, fileName, importsOf);
+}
+
+function importsOf(file: ts.SourceFile): ImportSpecifier[] {
 	const loaders = loaderNames(file);
 	const imports: ImportSpecifier[] = [];
 	const add = (node: ts.Node | undefined, typeOnly: boolean) => {

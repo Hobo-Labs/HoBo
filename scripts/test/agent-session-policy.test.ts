@@ -421,6 +421,11 @@ describe("refusing toolchains HoBo replaced", () => {
 	it("refuses running TypeScript through tsx and Cloudflare through wrangler", () => {
 		for (const [command, banned] of [
 			["tsc --noEmit", "tsc"],
+			["pnpm tsc --noEmit", "tsc"],
+			["yarn tsc --build", "tsc"],
+			["node node_modules/typescript-legacy/bin/tsc", "tsc"],
+			["node node_modules/typescript-native/bin/tsc", "tsc"],
+			["node node_modules/typescript/lib/tsc.js", "tsc"],
 			["pnpm exec tsc -p tsconfig.json", "tsc"],
 			["node node_modules/typescript/bin/tsc --build", "tsc"],
 			["npx tsx@latest a.ts", "tsx"],
