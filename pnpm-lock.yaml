@@ -2757,9 +2757,9 @@ importers:
         specifier: workspace:*
         version: link:../../core/kernel
     devDependencies:
-      '@hobo/core':
+      '@hobo/model-check':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../../../tools/model-check
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5

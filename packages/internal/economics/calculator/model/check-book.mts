@@ -1,6 +1,6 @@
+import { solveSmt } from "@hobo/model-check/smt";
 import "./journal-blocks.mts";
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
@@ -417,7 +417,7 @@ const proof = read("Atomic.smt2").replace(
 	lines.map((l) => l.actual).join("\n"),
 );
 const check = (text: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+	solveSmt(30, {
 		encoding: "utf8",
 		input: text,
 	}).trim();

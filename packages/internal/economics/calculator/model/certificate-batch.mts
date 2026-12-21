@@ -1,6 +1,6 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { bind } from "./bind.mts";
 
@@ -78,7 +78,7 @@ const proof = read("CertificateBatch.smt2")
 	.replace("@commercialCode", code("$commercialCode"))
 	.replace("@comparisonCode", code("$comparisonCode"));
 const check = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
+	solveSmt(10, {
 		input,
 		encoding: "utf8",
 	}).trim();

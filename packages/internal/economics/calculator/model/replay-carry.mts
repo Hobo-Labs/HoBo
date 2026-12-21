@@ -1,6 +1,6 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { bind } from "./bind.mts";
 import { traversal } from "./traversal.mts";
@@ -105,7 +105,7 @@ const script = read("ReplayCarry.smt2")
 		op === "===" ? "(= (+ index 1) width)" : "(distinct (+ index 1) width)",
 	);
 const run = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+	solveSmt(15, {
 		input,
 		encoding: "utf8",
 	}).trim();

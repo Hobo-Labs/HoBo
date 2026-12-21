@@ -1,6 +1,6 @@
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 import { diagnosticChecker } from "./diagnostics.mts";
@@ -644,7 +644,7 @@ export function cueParser(definition, validate) {
 	const source = readFileSync(new URL("Parser.smt2", import.meta.url), "utf8");
 	const proof = source.replace("; predicates", substitutions.join("\n"));
 	const run = (input: string) =>
-		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		solveSmt(30, {
 			encoding: "utf8",
 			input,
 		}).trim();

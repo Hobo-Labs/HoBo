@@ -1,5 +1,5 @@
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { parse } from "./bind.mts";
 import { recordsProof } from "./record.mts";
@@ -221,7 +221,7 @@ export function verifyBranches(
 	graph.finish();
 	acceptance.finish();
 	ok(constraints.length);
-	const output = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:45"], {
+	const output = solveSmt(45, {
 		input: [
 			"(declare-const errors Int)(declare-const number Bool)(declare-const x Real)",
 			...constraints,

@@ -1,5 +1,5 @@
 import { strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import type {
 	Adjustment,
 	Bundle,
@@ -198,15 +198,11 @@ export function problem() {
 	}
 	function prove() {
 		if (answers.length === 0) return 0;
-		const output = execFileSync(
-			process.env.HOBO_Z3 ?? "z3",
-			["-in", "-T:120"],
-			{
-				input: lines.join("\n"),
-				encoding: "utf8",
-				maxBuffer: Math.max(1048576, 7 * answers.length),
-			},
-		)
+		const output = solveSmt(120, {
+			input: lines.join("\n"),
+			encoding: "utf8",
+			maxBuffer: Math.max(1048576, 7 * answers.length),
+		})
 			.trim()
 			.split(/\s+/);
 		for (const [i, expected] of answers.entries())

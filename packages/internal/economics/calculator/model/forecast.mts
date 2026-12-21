@@ -1,6 +1,6 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 export const forecastPattern = `function nonnegative(value) {
  if(!Number.isSafeInteger(value)||value<0)throw new RangeError("unsafe forecast input");
@@ -119,7 +119,7 @@ export function forecast(holes: Map<string, ts.Node>) {
 	strictEqual(terms.size, 14);
 	for (const key of terms.keys()) holes.delete(key);
 	const solve = (input: string) =>
-		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+		solveSmt(15, {
 			input,
 			encoding: "utf8",
 		})

@@ -1,6 +1,6 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 import { normalizationConstant } from "./check-decimal.mts";
@@ -928,7 +928,7 @@ const script = lines
 	.replace("@interval", withinRank("less", "through", "(* rank size)"))
 	.replace("; rank", `(define-fun index () Int ${emit(index)})`);
 const check = (body: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:45"], {
+	solveSmt(45, {
 		encoding: "utf8",
 		input: body,
 	}).trim();

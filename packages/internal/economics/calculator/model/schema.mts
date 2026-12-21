@@ -1,6 +1,6 @@
 import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { parse } from "./bind.mts";
 import { type RecordConstraints, verifyBranches } from "./branches.mts";
@@ -246,7 +246,7 @@ export function verifySchemas(
 		new URL("./WireInteger.smt2", import.meta.url),
 		"utf8",
 	).replaceAll("@max", String(Number.MAX_SAFE_INTEGER));
-	const output = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
+	const output = solveSmt(60, {
 		encoding: "utf8",
 		input: ["(declare-const x Real)", ...proofs, ...controls, fp].join("\n"),
 	});
