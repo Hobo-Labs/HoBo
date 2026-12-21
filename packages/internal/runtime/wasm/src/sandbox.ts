@@ -674,7 +674,10 @@ function buildComponent(
 		existsSync(marker) &&
 		readFileSync(marker, "utf8") === componentStamp(hash, wasmPath)
 	) {
-		if (!existsSync(guestSourcePath))
+		if (
+			!existsSync(guestSourcePath) ||
+			!readFileSync(guestSourcePath).equals(guestBytes)
+		)
 			writeFileSync(guestSourcePath, guestBytes);
 		emit(`hobo: reusing componentized ${options.resourceName} at ${wasmPath}`);
 		return {

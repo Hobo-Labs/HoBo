@@ -230,6 +230,22 @@ describe("componentizing a private guest", () => {
 		expect(jco.runs()).toBe(1);
 	});
 
+	it("restores a changed cached source without recompiling the guest", async () => {
+		const jco = countingJco();
+		const source = "export default 1;";
+		const options = {
+			resourceName: "api",
+			guestSourcePath: stagedGuest(source),
+			workDir: mkdtempSync(join(tmpdir(), "hobo-fixed-work-")),
+			jcoBin: jco.bin,
+		};
+		const first = await componentizePrivateGuest(options);
+		writeFileSync(first.guestSourcePath, "export default 2;");
+		const hit = await componentizePrivateGuest(options);
+		expect(readFileSync(hit.guestSourcePath, "utf8")).toBe(source);
+		expect(jco.runs()).toBe(1);
+	});
+
 	it("invalidates a fixed work directory when the guest or compiler changes", async () => {
 		const jco = countingJco();
 		const guestSourcePath = stagedGuest("export default 1;");
