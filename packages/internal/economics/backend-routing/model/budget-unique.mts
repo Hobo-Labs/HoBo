@@ -1,7 +1,7 @@
 import { ok, strictEqual, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { bind, parse } from "@hobo/economics-calculator/model/bind";
+import { solveSmt } from "@hobo/model-check/smt";
 
 const read = (file: string) =>
 	readFileSync(new URL(file, import.meta.url), "utf8");
@@ -59,7 +59,7 @@ for (const [from, to] of [
 }
 const proof = read("BudgetFirstPosition.smt2");
 const run = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+	solveSmt(30, {
 		input,
 		encoding: "utf8",
 	}).trim();

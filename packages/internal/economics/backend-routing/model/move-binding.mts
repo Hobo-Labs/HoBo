@@ -1,4 +1,5 @@
 import { ok, strictEqual, throws } from "node:assert/strict";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 export const parse = (body: string) =>
 	ts.createSourceFile(
@@ -31,7 +32,6 @@ export function bind(
 	}
 }
 
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 export const tree = parse(
 	readFileSync(new URL("../dist/approved-move.js", import.meta.url), "utf8"),
@@ -160,7 +160,7 @@ for (const source of [
 
 export function solve(source: string, expected: string) {
 	strictEqual(
-		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+		solveSmt(15, {
 			input: source,
 			encoding: "utf8",
 		}).trim(),
