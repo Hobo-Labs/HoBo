@@ -93,6 +93,7 @@ it("keeps Pact JS and Rust artifacts out of Git under ordinary filenames", () =>
 			metadata: { [marker]: { version: "1" } },
 		});
 		assert.equal(runGuard(["contracts/Consumer-Provider.json"], generated), 1);
+		assert.equal(runGuard(["contracts/Café.json"], generated), 1);
 	}
 	assert.equal(
 		runGuard(["contracts/source.json"], JSON.stringify({ examples: [] })),

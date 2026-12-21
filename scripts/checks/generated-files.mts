@@ -5,16 +5,17 @@ import { isSchemaToolsOutput } from "./generated-output-paths.mts";
 
 const staged = spawnSync(
 	"git",
-	["diff", "--cached", "--name-only", "--diff-filter=ACMR"],
+	["diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"],
 	{ encoding: "utf8", maxBuffer: GIT_OUTPUT_MAX_BUFFER },
 );
 if (staged.status !== 0) process.exit(staged.status ?? 1);
-const files = staged.stdout.split(/\r?\n/).filter(Boolean);
+const files = staged.stdout.split("\0").filter(Boolean);
 const stagedJson = files.filter((file) => file.endsWith(".json"));
 if (stagedJson.length) {
 	const pactOutputs = spawnSync(
 		"git",
 		[
+			"--literal-pathspecs",
 			"grep",
 			"--cached",
 			"-l",
