@@ -2,10 +2,13 @@ import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
 	chmodSync,
+	closeSync,
 	existsSync,
 	mkdirSync,
+	openSync,
 	readdirSync,
 	readFileSync,
+	readSync,
 	renameSync,
 	rmSync,
 	statSync,
@@ -630,12 +633,28 @@ export async function componentizePrivateGuest(
 	return buildComponent(options, readFileSync(options.guestSourcePath));
 }
 
-function componentStamp(hash: string, wasmPath: string) {
+function componentDigest(path: string): string {
+	const digest = createHash("sha256");
+	const chunk = Buffer.alloc(64 * 1024);
+	const fd = openSync(path, "r");
+	try {
+		for (;;) {
+			const count = readSync(fd, chunk);
+			if (count === 0) return digest.digest("hex");
+			digest.update(chunk.subarray(0, count));
+		}
+	} finally {
+		closeSync(fd);
+	}
+}
+
+function componentStamp(hash: string, wasmPath: string, fixed: boolean) {
 	const stat = statSync(wasmPath, { bigint: true });
 	return JSON.stringify({
 		hash,
 		size: String(stat.size),
 		mtimeNs: String(stat.mtimeNs),
+		digest: fixed ? componentDigest(wasmPath) : undefined,
 	});
 }
 
@@ -672,7 +691,8 @@ function buildComponent(
 	if (
 		existsSync(wasmPath) &&
 		existsSync(marker) &&
-		readFileSync(marker, "utf8") === componentStamp(hash, wasmPath)
+		readFileSync(marker, "utf8") ===
+			componentStamp(hash, wasmPath, options.workDir !== undefined)
 	) {
 		if (
 			!existsSync(guestSourcePath) ||
@@ -689,9 +709,11 @@ function buildComponent(
 	}
 
 	rmSync(marker, { force: true });
-	writeFileSync(guestSourcePath, guestBytes);
-	const output = join(workDir, `guest-${randomUUID()}.wasm`);
+	const id = randomUUID();
+	const input = join(workDir, `guest-${id}.mjs`);
+	const output = join(workDir, `guest-${id}.wasm`);
 	try {
+		writeFileSync(input, guestBytes);
 		emit(
 			`hobo: componentizing private ${options.resourceName} → wasi:http/proxy .wasm`,
 		);
@@ -703,7 +725,7 @@ function buildComponent(
 			...flags,
 			`--out=${output}`,
 			"--",
-			guestSourcePath,
+			input,
 		];
 		const result = spawnSync(process.execPath, args, {
 			encoding: "utf8",
@@ -717,9 +739,21 @@ function buildComponent(
 		}
 		if (!existsSync(output) || statSync(output).size === 0)
 			throw new Error(`jco componentize produced no wasm at ${wasmPath}`);
+		const stamp = componentStamp(hash, output, options.workDir !== undefined);
+		renameSync(input, guestSourcePath);
 		renameSync(output, wasmPath);
-		writeFileSync(marker, componentStamp(hash, wasmPath), "utf8");
+		if (
+			options.workDir !== undefined &&
+			(!readFileSync(guestSourcePath).equals(guestBytes) ||
+				componentStamp(hash, wasmPath, true) !== stamp)
+		) {
+			throw new Error(
+				"concurrent componentization changed the fixed work directory",
+			);
+		}
+		writeFileSync(marker, stamp, "utf8");
 	} finally {
+		rmSync(input, { force: true });
 		rmSync(output, { force: true });
 	}
 	emit(`hobo: wrote ${wasmPath}`);
