@@ -1,7 +1,7 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { bind, parse } from "@hobo/economics-calculator/model/bind";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 
 const read = (file: string) =>
@@ -61,7 +61,7 @@ const input = read("FleetDuration.smt2").replace(
 );
 strictEqual(holes.size, 0);
 const solve = (body: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+	solveSmt(30, {
 		input: body,
 		encoding: "utf8",
 	}).trim();

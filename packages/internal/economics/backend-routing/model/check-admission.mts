@@ -1,3 +1,4 @@
+import { solveSmt } from "@hobo/model-check/smt";
 import "./budget-unique.mts";
 import "./continuity.mts";
 import "./fleet-inputs.mts";
@@ -9,7 +10,6 @@ import "./fleet-order.mts";
 import "./meter-lookup.mts";
 import "./move-parser.mts";
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { bind, parse } from "@hobo/economics-calculator/model/bind";
 import { verifySimulation } from "@hobo/economics-routing/model/check-simulation";
@@ -343,7 +343,7 @@ export const admissionContext = proof.split("(define-fun preferred")[0];
 ok(admissionContext);
 ok(admissionContext.includes("(define-fun admission"));
 const run = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+	solveSmt(30, {
 		input,
 		encoding: "utf8",
 	}).trim();

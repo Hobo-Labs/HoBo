@@ -1,10 +1,10 @@
+import { solveSmt } from "@hobo/model-check/smt";
 import "./move-journal.mts";
 import "./move-evidence.mts";
 import "./move-authorization.mts";
 import "./move-selection.mts";
 import "./move-eligibility.mts";
 import "./approval-capacity.mts";
-import { execFileSync } from "node:child_process";
 
 const model = `(set-logic QF_LIA)
 (declare-const before Int)
@@ -60,7 +60,7 @@ const model = `(set-logic QF_LIA)
 (pop)
 `;
 function check(input: string, expected: string) {
-	const output = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+	const output = solveSmt(15, {
 		encoding: "utf8",
 		input,
 	}).trim();

@@ -2653,6 +2653,9 @@ importers:
       '@hobo/data-kv':
         specifier: workspace:*
         version: link:../../data/kv
+      '@hobo/model-check':
+        specifier: workspace:*
+        version: link:../../../../tools/model-check
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5

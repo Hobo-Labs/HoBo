@@ -1,6 +1,6 @@
 import { ok, strictEqual, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 
 const read = (path: string) =>
@@ -58,7 +58,7 @@ function prove(relation: string, limit: string, increment: string) {
  (distinct proposed (and selected (< revision 4294967295)))
  (and proposed (or (not (<= 1 next 4294967295)) (not (= next (+ revision 1)))))))
  (check-sat)`;
-	const result = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+	const result = solveSmt(15, {
 		input,
 		encoding: "utf8",
 	});
