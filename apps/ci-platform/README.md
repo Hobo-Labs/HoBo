@@ -12,6 +12,12 @@ node apps/ci-platform/dist/cli.js
 pnpm --filter @hobo/ci-platform test
 ```
 
+The [Station contract test](test/contracts/defaults.pact.test.ts) compares the
+exported runner order and integrations with the defaults that GitHub Actions
+expects. Generate Pact files during the test and keep them out of Git. A
+change to a `*.pact.json` file anywhere in the repository selects the
+architecture guard, including changes under docs.
+
 ## Configure runners across sessions
 
 Open `/ci/providers` on your relay, or list your saved integrations and the

@@ -70,6 +70,8 @@ export function workspaceFor(file: string) {
 	return workspaceSlotFor(file, WORKSPACE_GLOBS);
 }
 
+const STATIC_PACT = /\.pact\.json"?$/iu;
+
 function workspaceTestRelevant(file: string) {
 	const normalized = file.replaceAll("\\", "/");
 	const workspace = workspaceFor(normalized);
@@ -84,7 +86,8 @@ function workspaceTestRelevant(file: string) {
 		/^(package|tsconfig(?:\.[^.]+)?)\.json$/u.test(relative) ||
 		/^(?:vitest|vite)\.config\.[cm]?[jt]s$/u.test(relative) ||
 		/^(pnpm-lock\.yaml|turbo\.json)$/u.test(relative) ||
-		/\.(?:proto|cue|pact\.json)$/u.test(relative)
+		/\.(?:proto|cue)$/u.test(relative) ||
+		STATIC_PACT.test(relative)
 	);
 }
 
@@ -268,10 +271,11 @@ export function selectRelevantChecks(
 		touchedAny([/(^|\/)_generated\//u, /(^|\/)buf(\.gen)?\.yaml$/u]) ||
 		files.some((file) => /\.(?:proto|cue)$/u.test(file) && !workspaceFor(file));
 	const schemaChanged = rootSchemaChanged || workspaceSchemaChanged;
-	const pactChanged = touchedAny([/(^|\/)pacts\//u, /\.pact\.json$/u]);
+	const staticPactChanged = touchedAny([STATIC_PACT]);
+	const pactChanged = staticPactChanged || touchedAny([/(^|\/)pacts\//u]);
 	const rootPactChanged = files.some(
 		(file) =>
-			(/(^|\/)pacts\//u.test(file) || file.endsWith(".pact.json")) &&
+			(/(^|\/)pacts\//u.test(file) || STATIC_PACT.test(file)) &&
 			!workspaceFor(file),
 	);
 	const uiChanged =
@@ -366,6 +370,8 @@ export function selectRelevantChecks(
 			args: ["run", "case:check"],
 			reason: "Windows case-collision preflight for tracked paths",
 		});
+	}
+	if (sourceChanged || automationChanged || staticPactChanged) {
 		checks.push({
 			command: "pnpm",
 			args: [
@@ -374,7 +380,8 @@ export function selectRelevantChecks(
 				"--",
 				`--base=${options.base}`,
 			],
-			reason: "architecture-sensitive source or automation changed",
+			reason:
+				"architecture-sensitive source, automation or static Pact changed",
 		});
 	}
 
