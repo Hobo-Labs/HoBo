@@ -1611,3 +1611,18 @@ depends on this package through `@hobo/testing-conformance`.
 
 The model checks under `model/` import their runner from `@hobo/model-check`
 by package name, not from the repository's `scripts/` through `../`.
+
+## Reproducing a replay failure
+
+Following [Trigger.dev’s deterministic testing work](https://trigger.dev/blog/deterministic-firecracker-vms),
+`assertReplayEqualsLive` checks each upcast event and normalized state under
+different ambient clock and random values. It repeats the original order before
+checking the final state in canonical order. Different interleavings can have
+different intermediate states. The first mismatched checkpoint identifies the
+event to inspect. Hashing every state costs time proportional to the sum of
+their sizes, so keep generated histories bounded.
+
+In `testRuntime`, advance virtual time explicitly. Due handlers run serially in
+deadline order within a run. Timers they create wait for the next advance.
+Replay compares emitted data, timer and hook records, and handler checkpoints.
+The virtual clock measures logical progress only.
