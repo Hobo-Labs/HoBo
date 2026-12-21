@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -16,7 +22,7 @@ import {
 	verdict,
 } from "../src/model-check.mts";
 import { measuredModel, verifiedResult } from "../src/native.mts";
-import { checkedSmtOutput } from "../src/smt.mts";
+import { checkedSmtOutput, solveSmt } from "../src/smt.mts";
 
 const cwd = mkdtempSync(join(tmpdir(), "hobo-model-check-test-"));
 after(() => rmSync(cwd, { recursive: true, force: true }));
@@ -293,7 +299,7 @@ describe("native model selection", () => {
 });
 
 it("requires the full ordered SMT verdicts including every negative control", () => {
-	for (const engine of ["yices", "cvc5"] as const) {
+	for (const engine of ["yices", "cvc5", "z3"] as const) {
 		const output = "unsat\nsat\n";
 		assert.equal(checkedSmtOutput(output, engine, "us"), output);
 		for (const actual of [
@@ -309,5 +315,34 @@ it("requires the full ordered SMT verdicts including every negative control", ()
 				() => checkedSmtOutput(actual, engine, "us"),
 				/SMT verdicts/u,
 			);
+	}
+});
+
+it("checks measured SMT verdicts when Z3 replaces a missing native solver", () => {
+	if (process.platform !== "linux" || process.arch !== "x64") return;
+	const input = readFileSync(
+		new URL(
+			"../../../packages/internal/core/management/model/host-lease.smt2",
+			import.meta.url,
+		),
+		"utf8",
+	);
+	const solver = join(cwd, "invalid-z3");
+	writeFileSync(solver, '#!/bin/sh\ncat >/dev/null\necho "$@"\n', {
+		mode: 0o700,
+	});
+	const env = process.env;
+	try {
+		process.env = { ...env, XDG_CACHE_HOME: cwd, HOBO_Z3: solver };
+		assert.equal(
+			solveSmt(2, { input: `${input} `, encoding: "utf8" }),
+			"-in -T:2\n",
+		);
+		assert.throws(
+			() => solveSmt(2, { input, encoding: "utf8" }),
+			/Unexpected z3 SMT verdicts/u,
+		);
+	} finally {
+		process.env = env;
 	}
 });

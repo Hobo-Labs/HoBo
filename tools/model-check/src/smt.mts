@@ -68,7 +68,7 @@ function executable(engine: Engine) {
 
 export function checkedSmtOutput(
 	result: string,
-	engine: Engine,
+	engine: Engine | "z3",
 	verdicts: string,
 ): string {
 	const answers = result.trim().split(/\s+/u);
@@ -92,11 +92,10 @@ export function solveSmt(
 	},
 ): string {
 	const { input } = options;
+	let match: Measurement | undefined;
 	if (process.platform === "linux" && process.arch === "x64") {
 		measured ??= measurements();
-		const match = measured.get(
-			createHash("sha256").update(input).digest("hex"),
-		);
+		match = measured.get(createHash("sha256").update(input).digest("hex"));
 		if (match) {
 			const { engine, verdicts } = match;
 			const file = executable(engine);
@@ -118,9 +117,10 @@ export function solveSmt(
 			}
 		}
 	}
-	return execFileSync(
+	const result = execFileSync(
 		process.env.HOBO_Z3 ?? "z3",
 		seconds === undefined ? ["-in"] : ["-in", `-T:${seconds}`],
 		options,
 	);
+	return match ? checkedSmtOutput(result, "z3", match.verdicts) : result;
 }

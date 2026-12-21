@@ -121,6 +121,8 @@ input or missing native tool runs the original Z3 command. The first use
 of each installed binary verifies its digest. A change in file identity,
 size or change time requires another check. Wrong digests, process errors,
 missing answers, unknown or changed verdicts fail the check.
+On Linux x86-64, a measured input must also return the recorded answers
+when Z3 replaces a missing native solver. Callers check new inputs.
 
 For new measurements capture the exact generated input including mutations.
 Run Z3 with `-in`, Yices with `--incremental` or cvc5 with
