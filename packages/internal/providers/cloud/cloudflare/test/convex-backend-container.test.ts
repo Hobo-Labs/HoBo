@@ -42,7 +42,7 @@ import {
 	type PactWorld,
 	pactBackedTransport,
 } from "@hobo/testing-core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	bootstrapDigest,
 	CONVEX_API_PORT,
@@ -736,12 +736,24 @@ describe("failures carry the claim URL", () => {
 		// The last error is carried into the message. "Did not become ready" on
 		// its own would not distinguish a container that never started from one
 		// answering 503.
-		const error = await failureFrom(OK_SPAWN, {
-			fetchImpl: async () => statusOnly(503),
-			waitForReadyMs: 1,
-		});
-		expect(error.message).toContain("did not become ready");
-		expect(error.message).toContain("HTTP 503");
+		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+		try {
+			vi.setTimerTickMode("nextTimerAsync");
+			const probes: string[] = [];
+			const error = await failureFrom(OK_SPAWN, {
+				fetchImpl: async (url) => {
+					probes.push(String(url));
+					return statusOnly(503);
+				},
+				waitForReadyMs: 1,
+			});
+			expect(probes).toHaveLength(1);
+			expect(probes[0]).toBe("https://hobo-convex-x.acct.workers.dev/version");
+			expect(error.message).toContain("did not become ready");
+			expect(error.message).toContain("HTTP 503");
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("refuses when the admin-key bridge rejects the bootstrap token", async () => {

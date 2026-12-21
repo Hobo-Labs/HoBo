@@ -1,5 +1,5 @@
-import { fromBinary, toBinary } from "@bufbuild/protobuf";
 import type { JsonObject, JsonValue } from "@hobo/core";
+import { fromBinary, toBinary } from "@hobo/core/protobuf";
 import {
 	type AgentState,
 	type SignedEnvelope,

@@ -1,5 +1,5 @@
 import { generateKeyPairSync, sign as signBytes } from "node:crypto";
-import { create, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import {
 	allowDecision,
 	createMeteringBus,
@@ -9,6 +9,7 @@ import {
 	parseTenantId,
 	type TenantId,
 } from "@hobo/core";
+import { toBinary } from "@hobo/core/protobuf";
 import {
 	type AgentDeps,
 	ApprovalMode,

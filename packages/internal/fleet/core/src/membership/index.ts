@@ -1,4 +1,5 @@
-import { create, fromBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
+import { fromBinary } from "@hobo/core/protobuf";
 import {
 	AuditCheckpointSchema,
 	AuditCheckpointsSchema,

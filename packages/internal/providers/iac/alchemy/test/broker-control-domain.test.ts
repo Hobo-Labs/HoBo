@@ -1,6 +1,7 @@
 import { Story } from "@alchemy.run/domain/Story";
 import * as Effect from "effect/Effect";
-import { describe, it } from "vitest";
+import * as Schema from "effect/Schema";
+import { describe, expect, it } from "vitest";
 import {
 	AuthorizeProviderConnection,
 	BrokerControl,
@@ -455,6 +456,36 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 				),
 			),
 		);
+	});
+
+	it("rejects inconsistent provider connection snapshots", () => {
+		const isConnection = Schema.is(ProviderConnection.definition.state);
+		const authorized = {
+			status: "authorized",
+			providerId: "provider",
+			stationId: "station",
+			scopeRef: "scope",
+			revocationReason: null,
+		};
+		expect(isConnection(ProviderConnection.definition.initial)).toBe(true);
+		expect(isConnection(authorized)).toBe(true);
+		expect(isConnection({ ...authorized, status: "uninitialized" })).toBe(
+			false,
+		);
+		expect(isConnection({ ...authorized, providerId: null })).toBe(false);
+		expect(isConnection({ ...authorized, stationId: null })).toBe(false);
+		expect(isConnection({ ...authorized, scopeRef: null })).toBe(false);
+		expect(isConnection({ ...authorized, revocationReason: "expired" })).toBe(
+			false,
+		);
+		expect(isConnection({ ...authorized, status: "revoked" })).toBe(false);
+		expect(
+			isConnection({
+				...authorized,
+				status: "revoked",
+				revocationReason: "expired",
+			}),
+		).toBe(true);
 	});
 
 	it("enforces irreversible provider connection revocation", async () => {

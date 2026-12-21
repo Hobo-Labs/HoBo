@@ -1,3 +1,4 @@
+import { HOSTED_RUNNER_PROVIDERS } from "@hobo/ci-runner-catalog/runner-order";
 import * as Schema from "effect/Schema";
 
 export const GhAccountId = Schema.NonEmptyString.pipe(
@@ -75,20 +76,19 @@ export const PercentLimit = Schema.Int.check(
 ).pipe(Schema.brand("PercentLimit"));
 export type PercentLimit = typeof PercentLimit.Type;
 
+export const MAX_BACKOFF_MS = 60 * 60_000;
+export const BackoffMs = Schema.Int.check(
+	Schema.isGreaterThanOrEqualTo(0),
+	Schema.isLessThanOrEqualTo(MAX_BACKOFF_MS),
+).pipe(Schema.brand("GhBackoffMs"));
+export type BackoffMs = typeof BackoffMs.Type;
+
 export const EpochMs = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(
 	Schema.brand("EpochMs"),
 );
 export type EpochMs = typeof EpochMs.Type;
 
-export const GH_HOSTED_PROVIDERS = [
-	"blacksmith",
-	"depot",
-	"namespace",
-	"warpbuild",
-	"ubicloud",
-	"boat",
-	"runs-on",
-] as const;
+export const GH_HOSTED_PROVIDERS = HOSTED_RUNNER_PROVIDERS;
 
 export const GhHostedProviderKey = Schema.Literals(GH_HOSTED_PROVIDERS);
 export type GhHostedProviderKey = typeof GhHostedProviderKey.Type;
@@ -181,10 +181,13 @@ export const GhRouteStepConfig = Schema.Struct({
 });
 export type GhRouteStepConfig = typeof GhRouteStepConfig.Type;
 
+export const RetryAttempt = Schema.Literals([1, 2]);
+export type RetryAttempt = typeof RetryAttempt.Type;
+
 export const GhRetryPolicyConfig = Schema.Struct({
 	enabled: Schema.Boolean,
 	target: GhRetryTarget,
-	maxRetries: Schema.Literals([1, 2]),
+	maxRetries: RetryAttempt,
 });
 export type GhRetryPolicyConfig = typeof GhRetryPolicyConfig.Type;
 

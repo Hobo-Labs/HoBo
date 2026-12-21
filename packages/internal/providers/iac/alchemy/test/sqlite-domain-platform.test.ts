@@ -585,7 +585,7 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 		const failingAudit = AuditIncrementPolicy.toLayer(
 			Effect.succeed(
 				Effect.fn(function* () {
-					yield* Effect.die(new Error("audit sink unavailable"));
+					return yield* Effect.die(new Error("audit sink unavailable"));
 				}),
 			),
 		);

@@ -79,6 +79,7 @@ export function runnerLabelForSize(
 	key: RunnerStepKey,
 	vcpus: number,
 	runId: number | bigint,
+	allowed?: readonly string[],
 ): string | undefined {
 	const sizes =
 		key === catalog.minutes?.key
@@ -86,6 +87,12 @@ export function runnerLabelForSize(
 			: key === "fleet" || key === "machine"
 				? []
 				: (catalog.hosted.get(key)?.sizes ?? []);
-	const fit = sizes.find((size) => size.vcpus >= vcpus);
-	return fit?.label.replace("{run}", String(runId));
+	let fit: { vcpus: number; label: string } | undefined;
+	for (const size of sizes) {
+		if (size.vcpus < vcpus || (fit && size.vcpus >= fit.vcpus)) continue;
+		const label = size.label.replace("{run}", String(runId));
+		if (allowed === undefined || allowed.includes(label))
+			fit = { vcpus: size.vcpus, label };
+	}
+	return fit?.label;
 }

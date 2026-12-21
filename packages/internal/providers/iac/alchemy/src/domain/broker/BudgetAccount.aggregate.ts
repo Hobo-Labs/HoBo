@@ -302,6 +302,37 @@ export class BudgetAccount extends Domain.Aggregate("BudgetAccount", {
 		ExpireBudgetHolds,
 		MarkBudgetHoldUncertain,
 	],
+
+	invariants: {
+		nonnegativeAmounts: (state) =>
+			state.settledMicros >= 0 &&
+			state.holds.every((hold) => hold.amountMicros >= 0),
+		holdBalance: (state) =>
+			state.heldMicros ===
+			state.holds.reduce((sum, hold) => sum + hold.amountMicros, 0),
+		withinCeiling: (state) =>
+			state.ceilingMicros === null
+				? state.holds.length === 0 && state.settledMicros === 0
+				: state.heldMicros + state.settledMicros <= state.ceilingMicros,
+		uniqueHolds: (state) =>
+			new Set(state.holds.map((hold) => hold.holdId)).size ===
+			state.holds.length,
+	},
+	transitions: {
+		settledSpend: ({ before, command, after }) =>
+			after.settledMicros ===
+			before.settledMicros +
+				(command._tag === "SettleBudgetHold" ? command.settledMicros : 0),
+		expireOnlyDue: ({ before, command, after }) => {
+			if (command._tag !== "ExpireBudgetHolds") return true;
+			const retained = new Set(after.holds.map((hold) => hold.holdId));
+			return before.holds.every(
+				(hold) =>
+					retained.has(hold.holdId) ===
+					(hold.expiresAtMs === null || hold.expiresAtMs > command.nowMs),
+			);
+		},
+	},
 	decide: {
 		ConfigureBudgetAccount: (state, cmd) => {
 			if (cmd.ceilingMicros < 0) {
@@ -472,22 +503,21 @@ export class BudgetAccount extends Domain.Aggregate("BudgetAccount", {
 			if (state.ceilingMicros === null) {
 				return new BudgetAccountNotConfigured({ accountId: id });
 			}
-			const due = state.holds.filter(
-				(item) => item.expiresAtMs !== null && item.expiresAtMs <= cmd.nowMs,
-			);
-			const [first, ...rest] = due;
-			if (first === undefined) {
-				return [];
-			}
+			let expiredHoldIds: [BudgetHoldId, ...BudgetHoldId[]] | undefined;
 			let releasedMicros = 0;
-			for (const entry of due) {
+			for (const entry of state.holds) {
+				if (entry.expiresAtMs === null || entry.expiresAtMs > cmd.nowMs)
+					continue;
+				if (expiredHoldIds) expiredHoldIds.push(entry.holdId);
+				else expiredHoldIds = [entry.holdId];
 				releasedMicros += entry.amountMicros;
 			}
+			if (!expiredHoldIds) return [];
 			const nextHeldMicros = Math.max(0, state.heldMicros - releasedMicros);
 			const nextExposure = state.settledMicros + nextHeldMicros;
 			const expired = new BudgetHoldsExpired({
 				nowMs: cmd.nowMs,
-				expiredHoldIds: [first.holdId, ...rest.map((entry) => entry.holdId)],
+				expiredHoldIds,
 				releasedMicros,
 			});
 			if (
@@ -555,15 +585,15 @@ export class BudgetAccount extends Domain.Aggregate("BudgetAccount", {
 		BudgetHoldsExpired: (state, event) => {
 			const expired = new Set(event.expiredHoldIds);
 			let releasedMicros = 0;
-			for (const entry of state.holds) {
-				if (expired.has(entry.holdId)) {
-					releasedMicros += entry.amountMicros;
-				}
-			}
+			const holds = state.holds.filter((entry) => {
+				if (!expired.has(entry.holdId)) return true;
+				releasedMicros += entry.amountMicros;
+				return false;
+			});
 			return {
 				...state,
 				heldMicros: Math.max(0, state.heldMicros - releasedMicros),
-				holds: state.holds.filter((item) => !expired.has(item.holdId)),
+				holds,
 			};
 		},
 		BudgetHoldSettled: (state, event) => ({

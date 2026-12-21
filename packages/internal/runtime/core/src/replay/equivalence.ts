@@ -21,7 +21,7 @@ import {
 } from "../workflow-identity.js";
 import { isNonEmptyPrimitiveString } from "../workflow-value.js";
 import { createDeterministicContext } from "./context.js";
-import { ReplayDivergenceError } from "./divergence.js";
+import { digest, ReplayDivergenceError } from "./divergence.js";
 import type {
 	EventEnvelope,
 	FoldFn,
@@ -80,7 +80,12 @@ export function assertReplayEqualsLive<S>({
 		compareCanonicalEventOrder(left, right),
 	);
 
+	const normalizeState = normalize ?? stableValue;
+	const checkpoints: string[] = [];
 	const liveState = runFold({
+		checkpoint: (state, lifted) => {
+			checkpoints.push(digest([lifted, normalizeState(cloneAsJson(state))]));
+		},
 		events: eventSlice,
 		fold,
 		initialState,
@@ -91,8 +96,8 @@ export function assertReplayEqualsLive<S>({
 		ambientRandom: 0.111111111,
 	});
 
-	const replayState = runFold({
-		events: replayEvents,
+	const replayInput: RunFoldInput<S> = {
+		events: eventSlice,
 		fold,
 		initialState,
 		upcast,
@@ -100,9 +105,30 @@ export function assertReplayEqualsLive<S>({
 		mode: "replay",
 		ambientNow: 2_000_000_000_000,
 		ambientRandom: 0.999999999,
+	};
+	const repeated = runFold({
+		...replayInput,
+		checkpoint(state, lifted, index) {
+			const actual = digest([lifted, normalizeState(cloneAsJson(state))]);
+			if (actual !== checkpoints[index]) {
+				const order = eventSlice.map(eventKey);
+				throw new ReplayDivergenceError({
+					runId,
+					liveState: checkpoints[index],
+					replayState: actual,
+					liveOrder: order,
+					replayOrder: order,
+					firstDivergentEventKey: must(order[index]),
+				});
+			}
+		},
 	});
+	const replayState = replayEvents.every(
+		(event, index) => event === eventSlice[index],
+	)
+		? repeated
+		: runFold({ ...replayInput, events: replayEvents });
 
-	const normalizeState = normalize ?? stableValue;
 	const normalizedLive = normalizeState(cloneAsJson(liveState));
 	const normalizedReplay = normalizeState(cloneAsJson(replayState));
 
@@ -121,7 +147,7 @@ export function assertReplayEqualsLive<S>({
 	return Object.freeze({
 		runId,
 		seqVector: toSeqVectorEntries(capturedTarget),
-		readSetHash: hashReadSet(capturedEvents),
+		readSetHash: hashReadSet(eventSlice),
 		stateDigest: crypto
 			.createHash("sha256")
 			.update(stableStringify(normalizedReplay))
@@ -140,6 +166,7 @@ export interface RunFoldInput<S> {
 	mode: ReplayMode;
 	ambientNow: number;
 	ambientRandom: number;
+	checkpoint?: (state: S, lifted: EventEnvelope, index: number) => void;
 }
 
 export function runFold<S>({
@@ -151,20 +178,23 @@ export function runFold<S>({
 	mode,
 	ambientNow,
 	ambientRandom,
+	checkpoint,
 }: RunFoldInput<S>): S {
 	return withAmbientNondeterminism(
 		{ now: ambientNow, random: ambientRandom },
 		() => {
 			let state = clone(initialState);
 
-			for (const event of events) {
+			for (const [index, event] of events.entries()) {
 				const context = createDeterministicContext({
 					seed,
 					mode,
 					eventKey: eventKey(event),
 				});
 				const lifted = upcast(clone(event), context);
+				const snapshot = checkpoint ? clone(lifted) : lifted;
 				state = fold(state, lifted, context);
+				checkpoint?.(state, snapshot, index);
 			}
 
 			return state;

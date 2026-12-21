@@ -12,9 +12,9 @@ import {
 	FreightAlias,
 	FreightDigest,
 	NonEmptyReason,
-	NonNegativeCount,
 	RealizationRef,
 	RevisionRef,
+	SoakMs,
 	StageId,
 	UniqueStageList,
 	WarehouseId,
@@ -799,7 +799,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 		const prodRun = DeliveryRunId.make("run-prod-1");
 		const flowTarget = DeliveryFlowTarget.make("argo-cd");
 		const t0 = EpochMs.make(1_700_000_000_000);
-		const soakMs = NonNegativeCount.make(60_000);
+		const soakMs = SoakMs.make(60_000);
 
 		const result = await Effect.runPromise(
 			Effect.gen(function* () {
@@ -829,7 +829,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 						upstreamStages: UniqueStageList.make([]),
 						availabilityStrategy: "direct",
 						quorumCount: null,
-						requiredSoakMs: NonNegativeCount.make(0),
+						requiredSoakMs: SoakMs.make(0),
 						autoPromotion: "newest",
 						deliveryFlow: "gitops-pull",
 						flowTarget,
@@ -1042,7 +1042,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 						upstreamStages: UniqueStageList.make([]),
 						availabilityStrategy: "direct",
 						quorumCount: null,
-						requiredSoakMs: NonNegativeCount.make(0),
+						requiredSoakMs: SoakMs.make(0),
 						autoPromotion: "manual",
 						deliveryFlow: "gitops-pr-pull",
 						flowTarget: DeliveryFlowTarget.make("argo-cd-pr"),
@@ -1074,7 +1074,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 						upstreamStages: UniqueStageList.make([]),
 						availabilityStrategy: "direct",
 						quorumCount: null,
-						requiredSoakMs: NonNegativeCount.make(0),
+						requiredSoakMs: SoakMs.make(0),
 						autoPromotion: "manual",
 						deliveryFlow: "gitops-pull",
 						flowTarget: DeliveryFlowTarget.make("argo-cd-direct"),
@@ -1236,7 +1236,7 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 						upstreamStages: UniqueStageList.make([]),
 						availabilityStrategy: "direct",
 						quorumCount: null,
-						requiredSoakMs: NonNegativeCount.make(0),
+						requiredSoakMs: SoakMs.make(0),
 						autoPromotion: "manual",
 						deliveryFlow: "release-orchestrator",
 						flowTarget: DeliveryFlowTarget.make("octopus-deploy"),

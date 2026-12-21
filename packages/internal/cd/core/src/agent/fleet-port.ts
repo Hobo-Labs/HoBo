@@ -1,6 +1,6 @@
 import { createPrivateKey, type KeyObject, sign } from "node:crypto";
-import { fromBinary } from "@bufbuild/protobuf";
 import type { JsonObject, TenantId } from "@hobo/core";
+import { fromBinary } from "@hobo/core/protobuf";
 import {
 	type EnrollmentAuthority,
 	type FleetFailure,

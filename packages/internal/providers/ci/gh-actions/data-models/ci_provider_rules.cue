@@ -5,7 +5,7 @@ import "list"
 #InstalledOffer: {
 	providerAccountId: string & !=""
 	runsOn:            string & =~"^[A-Za-z0-9_.-]{1,100}$"
-	provider:          "github" | "blacksmith" | "depot" | "warpbuild" | "kubernetes" | "hobo-box-worker" | "local" | "dagger" | "cloudflare" | "vercel" | "azure-devops" | "agent37"
+	provider:          "github" | #HostedRunnerProvider | "kubernetes" | "hobo-box-worker" | "local" | "dagger" | "cloudflare" | "vercel" | "azure-devops" | "agent37"
 	backend?:          "" | "gh-actions" | "dagger" | "cf" | "sandbox" | "ado" | "isolated-container"
 	if backend != _|_ {
 		if backend == "ado" {provider: "azure-devops"}
@@ -30,7 +30,7 @@ import "list"
 }
 
 #InstalledProvider: {
-	kind:          "github" | "blacksmith" | "depot" | "warpbuild" | "kubernetes" | "hobo-box-worker" | "local" | "vercel" | "azure-devops" | "dagger" | "cloudflare" | "agent37"
+	kind:          "github" | #HostedRunnerProvider | "kubernetes" | "hobo-box-worker" | "local" | "vercel" | "azure-devops" | "dagger" | "cloudflare" | "agent37"
 	connectionRef: string & !=""
 	runsOn:        string & =~"^[A-Za-z0-9_.-]{1,100}$"
 	enabled?:      bool
@@ -88,7 +88,7 @@ import "list"
 }
 #CiPolicyDaggerEngine: {name: string & =~"^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"}
 
-#HostedRunnerProvider: "blacksmith" | "depot" | "namespace" | "warpbuild" | "ubicloud" | "boat" | "runs-on"
+#HostedRunnerProvider: "blacksmith" | "depot" | "namespace" | "warpbuild" | "ubicloud" | "boat" | "runs-on" | "starsling" | "monkci" | "runloft" | "latchkey" | "berrybox" | "celesto" | "instabox" | "lizard" | "groundbox" | "checklane" | "avrea" | "luxor" | "flamewill" | "homemade" | "jog" | "heaven" | "tuist"
 #RunnerStepKey:        "fleet" | "machine" | "github" | #HostedRunnerProvider
 #RunnerOrderStep:      {key: "fleet" | "machine"} | {key: "github", minutesLimitPercent?: int & >=1 & <=100} | {key: #HostedRunnerProvider, spendLimitUsd?: int & >=1 & <=100000}
 #CiProviderRules: *#Onboarding | #InstalledOffer & {accounts?: _|_, providers?: _|_, steps?: _|_, ...} | {

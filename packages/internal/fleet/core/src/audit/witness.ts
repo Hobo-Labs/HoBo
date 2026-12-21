@@ -1,5 +1,5 @@
-import { fromBinary } from "@bufbuild/protobuf";
 import { compareSequences, sequence } from "@hobo/core/order";
+import { fromBinary } from "@hobo/core/protobuf";
 import {
 	AuditCheckpointSchema,
 	type AuditEntry,

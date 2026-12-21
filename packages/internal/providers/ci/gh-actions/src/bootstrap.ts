@@ -243,8 +243,8 @@ export async function claimRunnerJit(
 }
 export async function bootstrap(): Promise<void> {
 	const started = Date.now();
-	if (process.platform !== "linux" || process.arch !== "x64")
-		throw new Error("initial bridge supports Linux x64 only");
+	if (process.platform !== "linux" || !["x64", "arm64"].includes(process.arch))
+		throw new Error("bridge supports Linux x64 and arm64 only");
 	const relay = new URL(required("HOBO_CI_RELAY_URL"));
 	if (
 		relay.protocol !== "https:" ||
@@ -262,12 +262,13 @@ export async function bootstrap(): Promise<void> {
 		throw new Error("invalid host timeout");
 	const work = await mkdtemp(join(tmpdir(), "hobo-ci-runner-"));
 	try {
-		const archiveResponse = await fetch(RUNNER_URL, {
+		const download = runnerDownloadFor(process.arch);
+		const archiveResponse = await fetch(download.url, {
 			signal: AbortSignal.timeout(120000),
 		});
 		if (!archiveResponse.ok) throw new Error("runner download failed");
 		const archive = Buffer.from(await archiveResponse.arrayBuffer());
-		if (createHash("sha256").update(archive).digest("hex") !== RUNNER_SHA256)
+		if (createHash("sha256").update(archive).digest("hex") !== download.sha256)
 			throw new Error("runner archive checksum mismatch");
 		await writeFile(join(work, "runner.tar.gz"), archive, { mode: 0o600 });
 		await runHostProcess(

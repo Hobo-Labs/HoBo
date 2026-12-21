@@ -221,10 +221,10 @@ pnpm --filter @hobo/ci-gh-actions test:acceptance --local --act /tmp/hobo-ci-too
 
 This is a connected test of signed HTTP intake, durable reservations, dispatch,
 RS256 OIDC/JWKS, JIT authorization, the shipped host process launcher, actual act
-workflow execution, signed completion, runner cleanup and settlement. Six
-original jobs consume four providers' free allocations, select the cheapest paid
-provider and exercise provider-budget fallback. The exhausted account launches
-no seventh job. Reopening and replaying the database preserves billing and results.
+workflow execution, signed completion, runner cleanup and settlement. The 27
+original jobs consume the free allocations of all 24 hosted adapters and GitHub,
+select the cheapest paid provider and exercise provider-budget fallback. The
+exhausted account refuses the next job. Reopening and replaying the database preserves billing and results.
 Missing JIT authorization, provider mismatch and skipped execution fail the test.
 See [acceptance evidence](acceptance/README.md).
 
@@ -1429,6 +1429,9 @@ The isolated box daemon requires a valid `runnerRouting` block in the checkoutâ€
 | Blacksmith | Account-connected Blacksmith Linux x64 label |
 | Depot | Account-connected Depot Linux x64 label |
 | WarpBuild | Account-connected WarpBuild Linux x64 label |
+| Namespace, Ubicloud, Boat, StarSling, Monk CI, Runloft, Latchkey, BerryBox, Celesto, InstaBox, Lizard, Groundbox, Checklane, Avrea, Luxor, Homemade, Jog, Heaven, Tuist | Account-connected Linux x64 label from the [CI platform](../../../../../apps/ci-platform/README.md) |
+| RunsOn | Linux x64 host with the GitHub host workflow run ID |
+| FlameWill | Account-connected Linux arm64 label in an arm64 pool |
 | Kubernetes | Operator-owned isolated, disposable Linux x64 host runner label |
 
 These are implementations of the reviewed companion-workflow/JIT host protocol.

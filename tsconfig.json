@@ -8,5 +8,5 @@
     "types": ["node"]
   },
   "include": ["scripts/**/*", "test/**/*"],
-	"exclude": ["scripts/ci/**", "scripts/release/**", "test/output/**", "test/features/**", "scripts/test/fixtures/fail-open-decision/**"]
+	"exclude": ["scripts/checks/model-mapper/contracts.mts", "scripts/ci/**", "scripts/release/**", "test/output/**", "test/features/**", "scripts/test/fixtures/fail-open-decision/**"]
 }

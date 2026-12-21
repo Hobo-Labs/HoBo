@@ -65,13 +65,30 @@ export class RevokeProviderConnection extends Domain.Command(
 	{ description: "Permanently revoke an authorized provider connection." },
 ) {}
 
-const ProviderConnectionState = Schema.Struct({
-	status: ConnectionLifecycleState,
-	providerId: Schema.NullOr(Schema.String),
-	stationId: Schema.NullOr(Schema.String),
-	scopeRef: Schema.NullOr(Schema.String),
-	revocationReason: Schema.NullOr(Schema.String),
-});
+const binding = {
+	providerId: Schema.String,
+	stationId: Schema.String,
+	scopeRef: Schema.String,
+};
+const ProviderConnectionState = Schema.Union([
+	Schema.Struct({
+		status: Schema.Literal("uninitialized"),
+		providerId: Schema.Null,
+		stationId: Schema.Null,
+		scopeRef: Schema.Null,
+		revocationReason: Schema.Null,
+	}),
+	Schema.Struct({
+		status: Schema.Literal("authorized"),
+		...binding,
+		revocationReason: Schema.Null,
+	}),
+	Schema.Struct({
+		status: Schema.Literal("revoked"),
+		...binding,
+		revocationReason: Schema.String,
+	}),
+]);
 
 export class ProviderConnection extends Domain.Aggregate("ProviderConnection", {
 	id: ProviderConnectionId,
@@ -85,11 +102,43 @@ export class ProviderConnection extends Domain.Aggregate("ProviderConnection", {
 	},
 	keyOf: (command) => command.aggregateId,
 	commands: [AuthorizeProviderConnection, RevokeProviderConnection],
+	invariants: {
+		boundExactlyWhenInitialized: (state) =>
+			state.status === "uninitialized"
+				? state.providerId === null &&
+					state.stationId === null &&
+					state.scopeRef === null
+				: state.providerId !== null &&
+					state.stationId !== null &&
+					state.scopeRef !== null,
+		reasonOnlyOnRevocation: (state) =>
+			(state.status === "revoked") === (state.revocationReason !== null),
+	},
+	transitions: {
+		immutableBinding: ({ before, after }) =>
+			before.status === "uninitialized" ||
+			(after.providerId === before.providerId &&
+				after.stationId === before.stationId &&
+				after.scopeRef === before.scopeRef),
+		authorization: ({ before, command, after, events }) =>
+			command._tag !== "AuthorizeProviderConnection" ||
+			(before.status !== "revoked" &&
+				after.status === "authorized" &&
+				after.providerId === command.providerId &&
+				after.stationId === command.stationId &&
+				after.scopeRef === command.scopeRef &&
+				events.length === (before.status === "authorized" ? 0 : 1)),
+		revocation: ({ before, command, after }) =>
+			command._tag !== "RevokeProviderConnection" ||
+			(before.status === "authorized" &&
+				after.status === "revoked" &&
+				after.revocationReason === command.reason),
+	},
 	decide: {
 		AuthorizeProviderConnection: (state, cmd) => {
 			if (state.status === "revoked") {
 				return new ConnectionAlreadyRevoked({
-					providerId: state.providerId ?? cmd.providerId,
+					providerId: state.providerId,
 				});
 			}
 			if (state.status === "authorized") {
@@ -101,7 +150,7 @@ export class ProviderConnection extends Domain.Aggregate("ProviderConnection", {
 					return [];
 				}
 				return new ConnectionRebindRefused({
-					providerId: state.providerId ?? cmd.providerId,
+					providerId: state.providerId,
 				});
 			}
 			return [
@@ -115,7 +164,7 @@ export class ProviderConnection extends Domain.Aggregate("ProviderConnection", {
 		RevokeProviderConnection: (state, cmd) => {
 			if (state.status === "revoked") {
 				return new ConnectionAlreadyRevoked({
-					providerId: state.providerId ?? "unknown",
+					providerId: state.providerId,
 				});
 			}
 			if (state.status !== "authorized") {
@@ -123,24 +172,27 @@ export class ProviderConnection extends Domain.Aggregate("ProviderConnection", {
 			}
 			return [
 				new ProviderConnectionRevoked({
-					providerId: state.providerId ?? "unknown",
+					providerId: state.providerId,
 					reason: cmd.reason,
 				}),
 			];
 		},
 	},
 	evolve: {
-		ProviderConnectionAuthorized: (state, event) => ({
-			...state,
+		ProviderConnectionAuthorized: (_, event) => ({
+			revocationReason: null,
 			status: "authorized" as const,
 			providerId: event.providerId,
 			stationId: event.stationId,
 			scopeRef: event.scopeRef,
 		}),
-		ProviderConnectionRevoked: (state, event) => ({
-			...state,
-			status: "revoked" as const,
-			revocationReason: event.reason,
-		}),
+		ProviderConnectionRevoked: (state, event) =>
+			state.status !== "authorized"
+				? state
+				: {
+						...state,
+						status: "revoked" as const,
+						revocationReason: event.reason,
+					},
 	},
 }) {}

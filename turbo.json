@@ -73,6 +73,11 @@
       ],
       "outputs": ["dist/**"]
     },
+    "@hobo/relay#build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/biome.json"],
+      "outputs": ["dist/**", "src/_generated-assets/relay-assets.ts"]
+    },
     "@hobo/ci-guard#build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
     "@hobo/cli#build": {
       "dependsOn": ["^build", "@hobo/bindles-hono#build"],
@@ -174,7 +179,7 @@
         "@hobo/secrets-1password#build",
         "@hobo/cd-core#build"
       ],
-      "inputs": ["tsconfig.json", "tsconfig.base.json", "scripts/**", "test/**"],
+      "inputs": ["tsconfig.json", "tsconfig.base.json", "tsconfig.domain-models.json", "scripts/**", "test/**"],
       "outputs": []
     },
     "//#test:unit:root:0": {

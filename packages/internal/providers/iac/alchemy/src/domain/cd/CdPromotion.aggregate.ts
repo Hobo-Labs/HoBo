@@ -224,7 +224,7 @@ export const CdPromotionState = Schema.Union([
 		realizationRef: Schema.NullOr(RealizationRef),
 		reason: NonEmptyReason,
 	}),
-]);
+]).pipe(Schema.toTaggedUnion("_tag"));
 export type CdPromotionState = typeof CdPromotionState.Type;
 
 function phaseOf(state: CdPromotionState): CdPromotionPhase {
@@ -248,13 +248,11 @@ function phaseOf(state: CdPromotionState): CdPromotionPhase {
 	}
 }
 
-function isFinalState(state: CdPromotionState): boolean {
-	return (
-		state._tag === "Completed" ||
-		state._tag === "RolledBack" ||
-		state._tag === "Failed"
-	);
-}
+const isFinalState = CdPromotionState.isAnyOf([
+	"Completed",
+	"RolledBack",
+	"Failed",
+]);
 
 export class CdPromotion extends Domain.Aggregate("CdPromotion", {
 	id: CdPromotionId,
@@ -270,6 +268,27 @@ export class CdPromotion extends Domain.Aggregate("CdPromotion", {
 		RollbackCdPromotion,
 		FailCdPromotion,
 	],
+
+	invariants: {
+		failureTarget: (state) =>
+			state._tag !== "Failed" ||
+			(state.campId === null) === (state.freightDigest === null),
+	},
+	transitions: {
+		terminalPromotion: ({ before, after, events }) =>
+			!isFinalState(before) ||
+			(events.length === 0 && after._tag === before._tag),
+		verifiedRealization: ({ before, after }) =>
+			after._tag !== "Completed" ||
+			before._tag === "Completed" ||
+			(before._tag === "Verified" &&
+				after.realizationRef === before.realizationRef),
+		retainTarget: ({ before, after }) =>
+			before._tag === "Idle" ||
+			(after._tag !== "Idle" &&
+				after.campId === before.campId &&
+				after.freightDigest === before.freightDigest),
+	},
 	decide: {
 		RequestCdPromotion: (state, cmd) => {
 			if (state._tag !== "Idle") {

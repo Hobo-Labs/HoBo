@@ -18,7 +18,6 @@ export function configuredRunnerLabels(
 ) {
 	const owner = repository.split("/")[0]?.toLowerCase();
 	const labels = new Map<string, string[]>();
-	for (const key of settings.disconnected) labels.set(key, []);
 	for (const entry of settings.integrations) {
 		const list = labels.get(entry.provider) ?? [];
 		if (
@@ -28,6 +27,7 @@ export function configuredRunnerLabels(
 			list.push(...entry.runsOn);
 		labels.set(entry.provider, list);
 	}
+	for (const key of settings.disconnected) labels.set(key, []);
 	return labels;
 }
 

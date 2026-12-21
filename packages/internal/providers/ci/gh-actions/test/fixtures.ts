@@ -172,6 +172,7 @@ export class ContractApi implements GithubAppTransport {
 	leaseId = "";
 	strictLeaseId = true;
 	hostLabel = "blacksmith-2vcpu-ubuntu-2404";
+	dispatchLabel?: string;
 	violations: string[] = [];
 	private equal(actual: string, expected: string): void {
 		if (actual !== expected) {
@@ -240,7 +241,7 @@ export class ContractApi implements GithubAppTransport {
 					ref: "hobo-ci-v1",
 					inputs: {
 						lease_id: this.leaseId,
-						runs_on: this.hostLabel,
+						runs_on: this.dispatchLabel ?? this.hostLabel,
 						timeout_minutes: "10",
 					},
 				}),

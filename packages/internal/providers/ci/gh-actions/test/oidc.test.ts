@@ -7,7 +7,11 @@ import {
 import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { createGithubOidcVerifier, type GithubClaims } from "../src/oidc.js";
+import {
+	createGithubOidcVerifier,
+	createRouteIdentity,
+	type GithubClaims,
+} from "../src/oidc.js";
 
 const NOW = Date.parse("2026-10-26T12:00:00Z");
 const SECONDS = NOW / 1000;
@@ -137,6 +141,7 @@ function verifier(keys: Keys = "the test key", fault?: Response) {
 	};
 	return {
 		identity: createGithubOidcVerifier(AUDIENCE, send, () => NOW),
+		routeIdentity: createRouteIdentity(AUDIENCE, send, () => NOW),
 		requests,
 	};
 }
@@ -153,6 +158,21 @@ describe("GitHub OIDC cryptographic verification", () => {
 		expect(v.requests).toHaveLength(1);
 	});
 
+	it("accepts a signed push only with the dedicated workflow audience", async () => {
+		const claims = {
+			...validClaims,
+			sha: "a".repeat(40),
+			event_name: "push",
+			aud: `${AUDIENCE}/ci/providers/route`,
+		};
+		await expect(
+			verifier().routeIdentity.verify(token(JSON.stringify(claims))),
+		).resolves.toMatchObject(claims);
+		await expect(verifier().routeIdentity.verify(token())).rejects.toThrow();
+		await expect(
+			verifier().identity.verify(token(JSON.stringify(claims))),
+		).rejects.toThrow();
+	});
 	it("rejects an altered signature", async () => {
 		const original = token();
 		const separator = original.lastIndexOf(".");

@@ -87,14 +87,25 @@ export function withLifecycle(
 	};
 	const verify = scripts["build:verify-generated"];
 	if (!verifyGenerated || verify === undefined) return build;
-	const checks = inlineScripts(verify, scripts);
+	const local = scripts["build:generate-local"];
+	const prepare = local === undefined ? [] : inlineScripts(local, scripts);
+	const stepsToVerify = inlineScripts(verify, scripts);
+	const checks = stepsToVerify.slice(prepare.length);
 	if (
 		build.configs.length === 0 ||
+		!prepare.every(
+			(step, index) =>
+				step === build.pre[index] && step === stepsToVerify[index],
+		) ||
 		checks.length !== build.pre.length ||
 		!build.pre.every((step, index) => `${step} --check` === checks[index])
 	)
 		throw new Error("generated-file checks must cover every precompile step");
-	return { pre: [], configs: build.configs, post: [...checks, ...build.post] };
+	return {
+		pre: prepare,
+		configs: build.configs,
+		post: [...checks, ...build.post],
+	};
 }
 
 export type WorkspacePackage = Readonly<{
