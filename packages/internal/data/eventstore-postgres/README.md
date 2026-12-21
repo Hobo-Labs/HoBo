@@ -281,3 +281,25 @@ ORDER BY entry;
 **Backups / restore.** Use ordinary `pg_dump`/PITR of the schema. After a
 restore to an earlier point, running consumers see `CHECKPOINT_REGRESSION` or
 `STALE_FENCE` and must re-claim. That is the intended fail-closed behaviour.
+
+## Write batches and selective reads
+
+The journal groups fresh events into parameterized inserts in the existing
+transaction. It flushes a group after binding at least 2 MiB of string
+values. The crossing row stays in that group. Statement triggers fire per
+group. An error rolls back every group and the position allocation.
+
+For a workload that frequently pages by a rare lane, inspect a representative
+read with `EXPLAIN (ANALYZE, BUFFERS)`. If the position scan discards many
+rows, [the optional lane index](ops/lane-index.sql) can reduce that work.
+It adds storage and write cost for each non-null lane. Common lanes may see
+little benefit. To install once outside a transaction, use a direct psql
+connection and replace the example schema with the configured store schema.
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -v store_schema=hobo_eventstore -f ops/lane-index.sql
+```
+
+Check for an invalid index if the build fails. To undo a successful build
+in the example schema, run `DROP INDEX CONCURRENTLY hobo_eventstore.events_lane_position;`
+outside a transaction. This option leaves the migration ledger unchanged.
