@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { ProviderSettingsStore } from "@hobo/ci-gh-actions";
 import {
 	classifyBlobWriteError,
@@ -9,6 +9,7 @@ import { z } from "zod";
 
 const Snapshot = z
 	.object({
+		writeId: z.uuid().optional(),
 		settings: z.string(),
 		previous: z
 			.string()
@@ -92,8 +93,13 @@ export function providerSettingsBlob(
 				previous = digest(current.raw);
 				await archive(`${key}.${previous}`, current.raw);
 			}
+			const raw = JSON.stringify({
+				writeId: randomUUID(),
+				settings: body,
+				previous,
+			});
 			try {
-				await sdk.put(key, JSON.stringify({ settings: body, previous }), {
+				await sdk.put(key, raw, {
 					...options,
 					...(version === undefined
 						? { allowOverwrite: false }
@@ -102,7 +108,7 @@ export function providerSettingsBlob(
 				return true;
 			} catch (error) {
 				if (error instanceof Error && classifyBlobWriteError(error))
-					return false;
+					return (await load(key))?.raw === raw;
 				throw error;
 			}
 		},

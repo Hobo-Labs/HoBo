@@ -100,3 +100,28 @@ it("replays only committed snapshots across concurrent edits and repeated settin
 	for await (const state of first.history("owner")) snapshots.push(state);
 	expect(snapshots).toEqual([initial, winner, initial]);
 });
+
+it.each([false, true])(
+	"acknowledges exactly one identical save per version with lost replies %s",
+	async (loseReply) => {
+		const sdk = createMemoryBlobSdk({
+			loseReplyWhen: (method) => loseReply && method === "put",
+		});
+		const first = providerSettingsBlob("store_test", ORIGIN, sdk);
+		const second = providerSettingsBlob("store_test", ORIGIN, sdk);
+		const body = JSON.stringify({ integrations: [], disconnected: [] });
+		const race = (version?: string) =>
+			Promise.all([
+				first.write("owner", body, version),
+				second.write("owner", body, version),
+			]);
+		expect((await race()).filter(Boolean)).toHaveLength(1);
+		const saved = await first.read("owner");
+		expect(saved?.body).toBe(body);
+		expect((await race(saved?.version)).filter(Boolean)).toHaveLength(1);
+		expect(await second.write("owner", body, saved?.version)).toBe(false);
+		const snapshots: string[] = [];
+		for await (const state of second.history("owner")) snapshots.push(state);
+		expect(snapshots).toEqual([body, body]);
+	},
+);

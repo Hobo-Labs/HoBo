@@ -1495,7 +1495,9 @@ out without losing these settings.
 The stateless service uses its private Vercel Blob binding (`BLOB_STORE_ID`).
 The storage key includes both the relay origin and the owner account. A save
 archives the previous settings and conditionally updates the current version.
-Reload on a version conflict. A fresh routing request reads the current
+Each save has a unique ID so the relay can confirm a retried write after a
+lost reply, even when another session submits identical settings. Reload on
+a version conflict. A fresh routing request reads the current
 version directly. The hosted service requires this binding for durable
 settings. Keep provider credentials in the owner store.
 
