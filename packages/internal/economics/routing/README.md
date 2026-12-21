@@ -533,3 +533,7 @@ runs with type stripping.
 
 The parser proof checks the CUE runtime and verifies the compiled clock
 comparisons in `@hobo/core/order` against `dist/order.js`.
+
+## SMT verification
+
+The `model/certify.mts` proof uses [measured SMT dispatch](../../../../tools/model-check/README.md#standalone-smt-lib). Run `bash tools/model-check/install-native.sh` from the repository root to enable pinned native solvers on Linux x64. Keep Z3 installed for new or changed obligations and for machines without those binaries.

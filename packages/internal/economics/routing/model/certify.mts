@@ -1,6 +1,6 @@
 import { deepStrictEqual, match, ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { compareInstants, instant } from "@hobo/core/order";
+import { solveSmt } from "@hobo/model-check/smt";
 import { type Check, compile } from "../dist/compile.js";
 import type { RoutePlan } from "../dist/index.js";
 import {
@@ -447,7 +447,7 @@ function certifyReport(n: Network, report: ReturnType<typeof route>) {
 		);
 		check(`(not ${or(covered)})`, "unsat");
 	}
-	const output = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:90"], {
+	const output = solveSmt(90, {
 		input: lines.join("\n"),
 		maxBuffer: Math.max(1048576, 7 * answers.length),
 		encoding: "utf8",

@@ -1,6 +1,6 @@
 import { strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { traversal } from "@hobo/economics-calculator/model/traversal";
+import { solveSmt } from "@hobo/model-check/smt";
 import { verifyInstructions } from "./instructions.mts";
 import { read } from "./syntax.mts";
 
@@ -11,7 +11,7 @@ export function verifyRouteTraversal(sparse: string) {
 			traversal(name),
 		);
 	function check(input: string) {
-		return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		return solveSmt(30, {
 			input,
 			encoding: "utf8",
 		}).trim();
