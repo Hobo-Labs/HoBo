@@ -265,6 +265,67 @@ describe("native model selection", () => {
 		assert.equal(measuredModel(args, cwd), undefined);
 		assert.equal(measuredModel(["-simulate", ...args], cwd), undefined);
 	});
+	it("selects only the measured counterexample input and flag combination", () => {
+		const root = new URL(
+			"../../../.agents/skills/verify-broker-catalog-ordering/models/",
+			import.meta.url,
+		);
+		const name = "CatalogOrdering.tla";
+		const cfg = readFileSync(new URL("CatalogOrdering.cfg", root), "utf8")
+			.replace("CheckPrice = TRUE", "CheckPrice = FALSE")
+			.replace(/INVARIANTS .+/u, "INVARIANT OnlyValidPrices");
+		writeFileSync(join(cwd, name), readFileSync(new URL(name, root)));
+		writeFileSync(join(cwd, "Mutant.cfg"), cfg);
+		const args = ["-workers", "1", "-config", "Mutant.cfg", name];
+		assert.equal(measuredModel(args, cwd)?.split("\t")[3], "OnlyValidPrices");
+		for (const extra of [
+			["-metadir", "states"],
+			["-simulate", "1"],
+			["-fp", "0", "-metadir", "states"],
+		])
+			assert.equal(
+				measuredModel([...args.slice(0, 2), ...extra, ...args.slice(2)], cwd),
+				undefined,
+			);
+		writeFileSync(join(cwd, "Mutant.cfg"), cfg + "\n");
+		assert.equal(measuredModel(args, cwd), undefined);
+	});
+	it("requires a normal violation exit and exactly the recorded invariant", async () => {
+		const measured = "digest\tExample\tinvariant\tSafe\t7";
+		const checker = { ...violate, measured };
+		const result = runModelCheck([], { cwd, checkers: [checker] });
+		assert.equal(result.status, 12);
+		const initial = {
+			...result,
+			stdout: "Error: Invariant Safe is violated by the initial state:\n",
+		};
+		assert.equal(verifiedResult(initial, measured), initial);
+		assert.equal(
+			(await runModelCheckAsync([], { cwd, checkers: [checker] })).status,
+			12,
+		);
+		for (const patch of [
+			{ status: 0 },
+			{ status: 1 },
+			{ status: null, signal: "SIGKILL" as const },
+			{ error: new Error("timeout") },
+			{ stdout: "" },
+			{ stdout: result.stdout.repeat(2) },
+			{ stdout: result.stdout.replace("Safe", "Unsafe") },
+			{ stdout: result.stdout + "Error: Invariant Other is violated.\n" },
+		])
+			assert.throws(
+				() => verifiedResult({ ...result, ...patch }, measured),
+				/unexpected tlc-rs counterexample/u,
+			);
+		await assert.rejects(
+			runModelCheckAsync([], {
+				cwd,
+				checkers: [{ ...checker, measured: measured.replace("Safe", "Other") }],
+			}),
+			/expected Other/u,
+		);
+	});
 	it("requires both counts, completion and an empty queue for a native pass", () => {
 		const result = {
 			checker: "native",
