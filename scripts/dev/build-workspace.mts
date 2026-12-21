@@ -9,6 +9,7 @@ import {
 import { availableParallelism } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { CACHE_DIR, wrapperDirectory } from "../lib/build-cache.mts";
 import { uniqueEntries } from "../lib/input-schemas.mts";
 import {
 	REPO_ROOT,
@@ -16,7 +17,7 @@ import {
 } from "../lib/workspace-packages.mts";
 
 export const BUILD_ROOTS = ["packages/", "apps/", "tools/"] as const;
-export const CACHE_DIR = join("node_modules", ".cache", "hobo-build");
+export { CACHE_DIR };
 
 const COMPILE = /^(?:tsc|tsgo|tsrs) -p (\S+)$/u;
 
@@ -245,7 +246,8 @@ export type Project = Readonly<{
 }>;
 
 export function wrapperPath(root: string, dir: string, config: string): string {
-	return join(root, dir, CACHE_DIR, config);
+	const cache = root === REPO_ROOT && process.env.HOBO_BUILD_CACHE_DIR;
+	return join(root, dir, cache ? wrapperDirectory(cache) : CACHE_DIR, config);
 }
 
 export function projectsFor(
@@ -340,7 +342,7 @@ export function planBuild(
 			);
 		});
 	}
-	const solutionPath = join(root, CACHE_DIR, "tsconfig.solution.json");
+	const solutionPath = wrapperPath(root, "", "tsconfig.solution.json");
 	return {
 		packages,
 		projects,
