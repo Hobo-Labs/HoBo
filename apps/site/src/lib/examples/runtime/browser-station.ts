@@ -6,12 +6,14 @@ import type { BrowserRuntimeDescriptor } from "./guest-source.js";
 
 export { parseBrowserRuntimeManifest } from "../runtime-manifest.js";
 
+interface FrameAsset {
+	readonly name: string;
+	readonly blob: Blob;
+}
+
 export interface BrowserWitStationHost {
 	readonly url: string;
-	readonly frameAssets?: readonly {
-		readonly name: string;
-		readonly blob: Blob;
-	}[];
+	readonly frameAssets?: Promise<readonly FrameAsset[] | Error>;
 	readonly evidence: Pick<
 		BrowserRuntimeManifest,
 		"componentDigest" | "witWorld" | "toolchain"
@@ -76,31 +78,36 @@ export async function createBrowserWitStationHost(
 	)
 		throw new Error("Browser trial source changed");
 	const wasmNames = manifest.assets.filter((name) => name.endsWith(".wasm"));
+	const entry = fetchVerifiedAsset(manifest.entryModule, manifest, manifestUrl);
+	const wasm = Promise.all(
+		wasmNames.map(async (name) => {
+			const bytes = await fetchVerifiedAsset(name, manifest, manifestUrl);
+			return { name, bytes };
+		}),
+	);
+	async function prepareFrameAssets(): Promise<readonly FrameAsset[] | Error> {
+		try {
+			return (await wasm).map(({ name, bytes }) => ({
+				name,
+				blob: new Blob([bytes], { type: "application/wasm" }),
+			}));
+		} catch (error) {
+			return error instanceof Error ? error : new Error(String(error));
+		}
+	}
+	const frameAssets = mode === "frame" ? prepareFrameAssets() : undefined;
 	const [entryBytes, wasmAssets] = await Promise.all([
-		fetchVerifiedAsset(manifest.entryModule, manifest, manifestUrl),
-		Promise.all(
-			wasmNames.map(async (name) => {
-				const bytes = await fetchVerifiedAsset(name, manifest, manifestUrl);
-				return { name, bytes };
-			}),
-		),
+		entry,
+		frameAssets ? null : wasm,
 	]);
-	const frameAssets =
-		mode === "frame"
-			? wasmAssets.map(({ name, bytes }) => ({
-					name,
-					blob: new Blob([bytes], { type: "application/wasm" }),
-				}))
-			: undefined;
 	const html = buildBrowserWitStationHtml({
 		...input,
 		entryModuleSource: new TextDecoder().decode(entryBytes),
-		wasmAssets: frameAssets
-			? null
-			: wasmAssets.map(({ name, bytes }) => ({
-					name,
-					base64: encodeBase64(bytes),
-				})),
+		wasmAssets:
+			wasmAssets?.map(({ name, bytes }) => ({
+				name,
+				base64: encodeBase64(bytes),
+			})) ?? null,
 		manifest,
 	});
 	const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
@@ -579,15 +586,27 @@ function hex(bytes: Uint8Array): string {
 }
 
 export function waitForStation(
-	frame: HTMLIFrameElement,
+	frame: Pick<HTMLIFrameElement, "contentWindow" | "src">,
 	stationId: string,
 	host: BrowserWitStationHost,
 ): Promise<void> {
 	return new Promise((resolve, reject) => {
-		const timeout = window.setTimeout(
-			() => done(new Error(`station bootstrap timed out: ${stationId}`)),
-			20_000,
-		);
+		let timeout: number | undefined;
+		let finished = false;
+		let delivered = !host.frameAssets;
+		function startTimer() {
+			timeout = window.setTimeout(
+				() => done(new Error(`station bootstrap timed out: ${stationId}`)),
+				20_000,
+			);
+		}
+		if (host.frameAssets) {
+			void host.frameAssets.then((assets) => {
+				if (finished) return;
+				if (assets instanceof Error) done(assets);
+				else startTimer();
+			});
+		} else startTimer();
 		const receive = (event: MessageEvent) => {
 			if (
 				event.source !== frame.contentWindow ||
@@ -598,17 +617,28 @@ export function waitForStation(
 			}
 			const port = event.ports[0];
 			if (event.data.status === "assets" && host.frameAssets && port) {
-				port.postMessage(host.frameAssets);
-				port.close();
+				void host.frameAssets.then((assets) => {
+					try {
+						if (!finished && !delivered && !(assets instanceof Error)) {
+							port.postMessage(assets);
+							delivered = true;
+						}
+					} catch (error) {
+						done(error instanceof Error ? error : new Error(String(error)));
+					} finally {
+						port.close();
+					}
+				});
 				return;
 			}
 			done(
-				event.data.status === "ready"
+				event.data.status === "ready" && delivered
 					? undefined
 					: new Error(event.data.message ?? `station failed: ${stationId}`),
 			);
 		};
 		function done(error?: Error) {
+			finished = true;
 			window.clearTimeout(timeout);
 			window.removeEventListener("message", receive);
 			if (error) reject(error);
