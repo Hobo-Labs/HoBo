@@ -1,7 +1,7 @@
+import { solveSmt } from "@hobo/model-check/smt";
 import { verifyRoster } from "./fleet-roster.mts";
 import "./fleet-capacity.mts";
 import { ok, strictEqual, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
@@ -153,7 +153,7 @@ for (const file of ["ids", "FleetAssignment.aggregate"])
 	visit(parse(read(`../dist/domain/backend-routing/${file}.js`)));
 ok(required.size === 0 && !proof.includes("@"));
 const solve = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+	solveSmt(15, {
 		input,
 		encoding: "utf8",
 	}).trim();

@@ -1,8 +1,8 @@
+import { solveSmt } from "@hobo/model-check/smt";
 import "./station-run.mts";
 import "./station-activities.mts";
 import "./station-activity-names.mts";
 import { ok, strictEqual, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read } from "./routing-syntax.mts";
 
@@ -83,7 +83,7 @@ ok(width && ts.isNumericLiteral(width));
 const digits = Number(width.text);
 strictEqual(digits, 16);
 function run(key: string, places = digits) {
-	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+	return solveSmt(15, {
 		encoding: "utf8",
 		input: read("SagaKey.smt2")
 			.replace("@key", key)
@@ -130,7 +130,7 @@ const top = bounds[0];
 ok(top);
 const proof = read("SagaDigits.smt2");
 const solve = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+	solveSmt(15, {
 		input,
 		encoding: "utf8",
 	}).trim();

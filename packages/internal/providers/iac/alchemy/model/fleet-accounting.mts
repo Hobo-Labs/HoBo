@@ -1,5 +1,5 @@
 import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import type { Handler } from "./domain-frames.mts";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
@@ -104,7 +104,7 @@ export function checkAccounting(evolve: Readonly<Record<string, Handler>>) {
  (= ${release} (+ (- balance cost) settled))
  (>= ${release} (- held cost)) (= ${total} (+ other ${release})) (>= ${total} 0))))
  (check-sat)`;
-	const result = execFileSync("z3", ["-in", "-T:10"], {
+	const result = solveSmt(10, {
 		input: query,
 		encoding: "utf8",
 	});

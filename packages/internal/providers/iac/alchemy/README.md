@@ -1529,3 +1529,7 @@ StationPrice now checks the funding, objective and weighted budget at every acto
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## SMT verification
+
+The `model/backfill-pass.mts` proof uses [measured SMT dispatch](../../../../../tools/model-check/README.md#standalone-smt-lib). Run `bash tools/model-check/install-native.sh` from the repository root to enable pinned native solvers on Linux x64. Keep Z3 installed for new or changed obligations and for machines without those binaries.

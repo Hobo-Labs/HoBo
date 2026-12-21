@@ -1,6 +1,6 @@
+import { solveSmt } from "@hobo/model-check/smt";
 import "./stream-version.mts";
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
@@ -175,7 +175,7 @@ const emit = translator(
 );
 let script = read("FleetCapacity.smt2");
 const solve = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+	solveSmt(15, {
 		input,
 		encoding: "utf8",
 	}).trim();

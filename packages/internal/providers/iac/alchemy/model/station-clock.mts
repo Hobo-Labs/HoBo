@@ -1,5 +1,5 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { parse, read, translator } from "./routing-syntax.mts";
 
@@ -129,7 +129,7 @@ const script = read("StationClock.smt2").replace(
 	},
 );
 function run(text: string) {
-	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in"], {
+	return solveSmt(undefined, {
 		input: text,
 		encoding: "utf8",
 	}).trim();

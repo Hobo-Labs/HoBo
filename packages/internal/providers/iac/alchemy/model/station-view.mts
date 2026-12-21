@@ -1,5 +1,5 @@
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import {
 	parse,
@@ -343,7 +343,7 @@ const header = [
 	"(assert (and (>= phase 0) (< phase 6)))",
 ].join("\n");
 function check(predicate: string) {
-	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:20"], {
+	return solveSmt(20, {
 		input: `${header}\n(assert ${predicate})(check-sat)`,
 		encoding: "utf8",
 	}).trim();
@@ -622,7 +622,7 @@ console.log(
 
 function verifyTtlHistory(floor: string, target: string, blocked: string) {
 	const run = (input: string) =>
-		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:12"], {
+		solveSmt(12, {
 			input,
 			encoding: "utf8",
 		}).trim();

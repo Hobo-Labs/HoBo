@@ -1,5 +1,5 @@
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { FleetAssignmentView } from "../dist/domain/backend-routing/model.js";
 import { TrafficRoutingView } from "../dist/domain/stations/model.js";
@@ -40,7 +40,7 @@ function invoke(root: ts.Node, fn: string) {
 	return one(root, ts.isCallExpression, (n) => n.expression.getText() === fn);
 }
 const run = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
+	solveSmt(10, {
 		input,
 		encoding: "utf8",
 	}).trim();

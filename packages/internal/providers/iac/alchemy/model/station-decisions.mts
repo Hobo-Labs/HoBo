@@ -1,5 +1,5 @@
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 import { verifySubmission } from "./station-port.mts";
@@ -214,7 +214,7 @@ collect(emitted);
 strictEqual(commands.size, 0);
 deepStrictEqual(outputs, new Set(patterns.keys()));
 const run = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:20"], {
+	solveSmt(20, {
 		input,
 		encoding: "utf8",
 	}).trim();

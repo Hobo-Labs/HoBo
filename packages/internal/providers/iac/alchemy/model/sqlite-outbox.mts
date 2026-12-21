@@ -1,11 +1,10 @@
 import { ok, strictEqual, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { matcher, parse, read } from "./routing-syntax.mts";
 
 const program = parse(`export function deliverKeepingStaged(deliver,delivery){
- return $delivery.pipe(Effect.as(true),Effect.catchCause((cause)=>Cause.hasInterruptsOnly(cause)
- ? Effect.failCause(cause) : Effect.logWarning($warning,cause).pipe(Effect.as(false))));
+ return $delivery.pipe(Effect.as(true),Effect.catchCauseIf((cause)=>!Cause.hasInterruptsOnly(cause),(cause)=>Effect.logWarning($warning,cause).pipe(Effect.as(false))));
 }
 function outboxId(value) {
  const id=asNumber(value,"domain_outbox.id");
@@ -104,7 +103,7 @@ function translate(source: string) {
 }
 const source = read("../dist/host/sqlite/domain-platform-durable.js");
 const solve = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:25"], {
+	solveSmt(25, {
 		input,
 		encoding: "utf8",
 	}).trim();
@@ -124,6 +123,7 @@ for (const [from, to] of [
 	);
 }
 for (const [from, to] of [
+	["!Cause.hasInterruptsOnly(cause)", "Cause.hasInterruptsOnly(cause)"],
 	["ORDER BY id ASC", "ORDER BY id DESC"],
 	["inFlightIds.has(id)", "false"],
 	["deleteByIdsStmt.run(modelName, id);", "deleteByIdsStmt.run(modelName, 0);"],
