@@ -85,7 +85,9 @@ independent regeneration check, run `pnpm run codegen:check`.
 Full verification reuses the site build and schema tests through Turbo.
 It also caches the root contract, behavior and parity suites together after
 the workspace build and unit checks succeed. Package contract tasks retain
-their own cache entries. Run `pnpm run test:contract`, `pnpm run test:behavior`
+their own cache entries. The runner prewarm workflow imports the workspace
+builder from a sparse checkout. Include any new builder imports in its
+checkout list. Run `pnpm run test:contract`, `pnpm run test:behavior`
 or `pnpm run ci:parity-scorecard:check` for a fresh root suite.
 
 The full architecture scan hashes each package's file list and evidence,
