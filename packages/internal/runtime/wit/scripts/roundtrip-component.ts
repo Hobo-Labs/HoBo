@@ -1,63 +1,37 @@
-/* oxlint-disable anti-slop/no-unknown-parameters */
-import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
+import {
+	componentEmbed,
+	componentNew,
+	componentWit,
+} from "@bytecodealliance/jco-transpile/wasm-tools";
 import {
 	extractWitContract,
 	loadToolchainLock,
 	verifyVendoredWit,
 } from "../src/index.js";
-import { jcoExecutable, stageHoboSdkWitRoot } from "../src/wit-gen.js";
+import { stageHoboSdkWitRoot } from "../src/wit-gen.js";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const exec = promisify(execFile);
+
 export async function verifyComponentWorld(): Promise<{
-	imports: number;
-	exports: number;
+	imports: string[];
+	exports: string[];
 }> {
 	const lock = await loadToolchainLock(join(root, "wit-lock.json"));
 	await verifyVendoredWit(lock, root);
 	const source = await readFile(join(root, "wit", "hobo-sdk.wit"), "utf8");
 	const declared = extractWitContract(source);
-	const scratch = await mkdtemp(
-		join(tmpdir(), "hobo-wit-component-roundtrip-"),
-	);
-	let staged: string | undefined;
+	const staged = await stageHoboSdkWitRoot();
 	try {
-		staged = await stageHoboSdkWitRoot();
-		const core = join(scratch, "dummy.core.wasm");
-		const component = join(scratch, "dummy.component.wasm");
-		await exec(
-			process.execPath,
-			[
-				"--",
-				jcoExecutable(),
-				"embed",
-				"--dummy",
-				`--wit=${staged}`,
-				"--world-name=sdk",
-				`--output=${core}`,
-			],
-			{ cwd: root },
-		);
-		await exec(
-			process.execPath,
-			["--", jcoExecutable(), "new", `--output=${component}`, "--", core],
-			{
-				cwd: root,
-			},
-		);
-		const output = await exec(
-			process.execPath,
-			["--", jcoExecutable(), "wit", "--", component],
-			{
-				cwd: root,
-			},
-		);
-		const extracted = extractWitContract(output.stdout);
+		const core = await componentEmbed({
+			dummy: true,
+			witPath: process.platform === "win32" ? `//?/${staged}` : staged,
+			world: "sdk",
+		});
+		const component = await componentNew(core);
+		const extracted = extractWitContract(await componentWit(component));
 		const expectedImports = [...declared.imports].sort();
 		const actualImports = [...extracted.imports].sort();
 		const expectedExports = [...declared.exports].sort();
@@ -71,8 +45,7 @@ export async function verifyComponentWorld(): Promise<{
 			);
 		return { imports: actualImports, exports: actualExports };
 	} finally {
-		if (staged) await rm(staged, { recursive: true, force: true });
-		await rm(scratch, { recursive: true, force: true });
+		await rm(staged, { recursive: true, force: true });
 	}
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -82,9 +55,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 				`component world matches (${result.imports.length} imports, ${result.exports.length} exports)`,
 			),
 		)
-		.catch((error: unknown) => {
+		.catch((error: Error) => {
 			console.error(error);
 			process.exitCode = 1;
 		});
 }
-/* oxlint-enable anti-slop/no-unknown-parameters */
