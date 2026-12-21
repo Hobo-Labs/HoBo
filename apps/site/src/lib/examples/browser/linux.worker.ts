@@ -1,6 +1,8 @@
 import { createKernel } from "unkernel/web";
 
-async function run() {
+import { bootAssets } from "./kernel.js";
+
+async function payload() {
 	const response = await fetch("./busybox.tgz");
 	if (!response.ok) throw new Error("Could not download the container.");
 	const layer = new Uint8Array(await response.arrayBuffer());
@@ -12,8 +14,14 @@ async function run() {
 		hex !== "61debed77f7e72fe616a3e1979fb25c09fd55c1ef465ff2e3dfb0d7a9d52e96b"
 	)
 		throw new Error("The container image could not be verified.");
+	return layer;
+}
+
+async function run() {
+	const [module, layer] = await bootAssets(payload());
 	const start = performance.now();
 	const machine = await createKernel({
+		kernel: module,
 		memoryMiB: 128,
 		aslr: true,
 		mounts: { "/mnt/oci": { "layer.tgz": layer } },
