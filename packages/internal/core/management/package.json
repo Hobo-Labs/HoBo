@@ -30,6 +30,7 @@
 		"@hobo/stations": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/model-check": "workspace:*",
 		"@types/node": "^22.15.29",
 		"fast-check": "^4.9.0",
 		"typescript": "^6.0.3",
