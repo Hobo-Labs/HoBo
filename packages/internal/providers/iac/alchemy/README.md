@@ -937,6 +937,104 @@ Station runner candidates are ordered by role,
 utilization, cost, priority and then pool ID in UTF-16 code units, never by
 locale.
 
+### Checking domain rules
+
+Run `node --run test:domain-rules` from this package to compile the domain
+and prove the provider connection and CI job dispatch rules with Alchemy
+Domain beta.88. The verifier checks every command against its implementation
+and requires all eight rules to stay proved. Review changes to the two
+`model/*.rules.json` locks alongside their aggregates. Verification runs
+offline, outside command handlers.
+
+The domain suites use `verifyDomainTrace` to decode one instance's commands,
+predict each step, advance the stream version by the number of events,
+and check state schemas, invariants and transition rules. A no-op leaves
+the version unchanged. Stories exercise rejections, views and saga reactions.
+These checks cover the specified histories. Only the solver checks establish
+properties for unbounded command sequences.
+
+Run `node --run test:domain-verification` from the repository root for the
+15 additional aggregates. Install the Z3 CLI on `PATH`. Turbo builds both
+providers and their dependencies. Node launches the checks directly.
+
+Run `node --run typecheck:domain-models` from the root for the static
+contracts. This also runs before domain verification. TypeScript 7.1
+uses `--runExternalCode` to start the local mapper in
+`scripts/checks/model-mapper` for the Alchemy and GitHub Actions
+`data-models` directories only. Imports are type-only. Top-level protobuf
+messages and enums refer to generated TypeScript, as do supported CUE
+definitions in the generator coverage manifest. Regenerate the bindings
+after schema edits. The mapper checks names and the selected payload
+contracts, and relies on the generators for field semantics.
+The contracts also check relay literals, retry attempts and distinct
+types for epoch timestamps, soak durations and retry backoff delays.
+
+After building, `node model/check-domain-frames.mts` checks the following
+properties against the emitted JavaScript.
+
+- Relay accounting and health updates preserve orders and retries. The
+  checker matches order replacement and retry insertion to their key tests.
+  A unique run and job pair makes the duplicate delivery check apply to
+  every updated entry. A routed machine must come from the eligible loop.
+- CD configuration starts unverified or preserves verification. Completion
+  checks the active run, emits its freight first and preserves that freight
+  through hold updates and a pending promotion.
+- Fleet registration preserves occupancy or adds an empty pool. Reservations
+  use successive sequence numbers from zero. Release events use the matched
+  reservation. Z3 checks the compiled sequence, occupancy and exposure
+  arithmetic with arbitrary nonnegative integers. The selected payer covers
+  its holds before the step. Other payers contribute an unchanged sum.
+  Both reserve and release premises must be satisfiable.
+
+These checks assume immutable typed inputs, pure helpers, exact integers
+and declared events. Structural checks reject unfamiliar syntax and need
+review when handlers change. They do not prove schema closure, arbitrary
+JavaScript behavior or optimality of the selected candidate.
+
+The trace phase explores
+every ordering of the decoded fixture commands, including repetitions, to
+depth six or the length of the original trace, whichever is greater. Each
+search uses one aggregate ID, its fixture context and a clock determined by
+the event version. It merges equal state/version pairs at their shortest
+depth. A rejection commits nothing. Each declared command must have an
+accepted witness. Every accepted step checks emitted events, state and all
+registered rules. These bounds cover the chosen inputs only.
+
+The final phase runs Alchemy Prove on the same emitted JavaScript modules
+that supply the aggregate classes. After building, run
+`node model/check-aggregate-proofs.mts BudgetAccount` here to inspect one.
+Fleet and relay commands run in groups with the original handlers and
+all rules. Alchemy treats selected predicates on unchanged collections
+as opaque pure functions. This assumes equal inputs give equal results.
+The frame checks pin the predicate bodies and inputs. Commands that change
+a collection must establish its rules on the updated contents. The checker
+requires every command exactly once and accounts for each group's events.
+Review `model/aggregate-coverage.json` when changing commands or rules.
+The StationFleet predicates use the `station` prefix. For example, the
+`uniqueSlots` rule delegates to `stationUniqueSlots` on the reservation list.
+A single result applies to the state schema and every rule. Mixed results
+list the schema first, then the named invariants and transitions in order.
+The checker rejects counterexamples, crashes, replay disagreements, missing
+rules and changes in coverage or solver assumptions. A matching baseline
+can include gaps. `Bounded` applies only to the indicated list sizes.
+`Unknown` and `NotTranslated` establish no proof. Unread schema refinements
+and paths without valid replay inputs are recorded separately. The dedicated
+routing checks below additionally verify the fleet and station implementations.
+
+The CD release suite covers all 32 combinations of three ordered camp
+outcomes and failure budgets from zero through three. It uses valid freight
+digests because beta.88's explorer generates strings outside the digest schema.
+
+Run the warm prediction benchmarks from the repository root with one worker.
+They measure local decisions and event folding, excluding storage and network
+time. Fixtures check the chosen resource, remaining balance or verified revision
+before timing. The stage benchmark uses the same promotion sequence as the
+trace suite and times each command against its own prior state.
+
+```sh
+node --run bench:domain
+```
+
 ## Cross-package integration tests
 
 Suites that run this package together with packages it may not depend on

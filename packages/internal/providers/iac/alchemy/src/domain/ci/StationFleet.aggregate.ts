@@ -319,21 +319,22 @@ export function compareCandidates(
 	return compareCodeUnits(left.pool.poolId, right.pool.poolId);
 }
 
-export const fleetUniqueSlots = (
+export const stationUniqueSlots = (
 	reservations: StationFleetState["reservations"],
 ): boolean =>
 	new Set(reservations.map((item) => item.slotId)).size === reservations.length;
 
-export const fleetUniquePools = (pools: StationFleetState["pools"]): boolean =>
-	new Set(pools.map((pool) => pool.poolId)).size === pools.length;
+export const stationUniquePools = (
+	pools: StationFleetState["pools"],
+): boolean => new Set(pools.map((pool) => pool.poolId)).size === pools.length;
 
-export const fleetUniquePayers = (
+export const stationUniquePayers = (
 	payerExposure: StationFleetState["payerExposure"],
 ): boolean =>
 	new Set(payerExposure.map((entry) => entry.payer)).size ===
 	payerExposure.length;
 
-export const fleetFundedReservations = (
+export const stationFundedReservations = (
 	payerExposure: StationFleetState["payerExposure"],
 	reservations: StationFleetState["reservations"],
 ): boolean => {
@@ -348,19 +349,19 @@ export const fleetFundedReservations = (
 	return true;
 };
 
-export const fleetUniqueJobs = (
+export const stationUniqueJobs = (
 	reservations: StationFleetState["reservations"],
 ): boolean =>
 	new Set(reservations.map((item) => item.jobId)).size === reservations.length;
 
-export const fleetPayerBalance = (
+export const stationPayerBalance = (
 	exposureMicros: StationFleetState["exposureMicros"],
 	payerExposure: StationFleetState["payerExposure"],
 ): boolean =>
 	exposureMicros ===
 	payerExposure.reduce((sum, entry) => sum + entry.exposureMicros, 0);
 
-export const fleetPoolOccupancy = (
+export const stationPoolOccupancy = (
 	reservations: StationFleetState["reservations"],
 	pools: StationFleetState["pools"],
 ): boolean => {
@@ -395,16 +396,16 @@ export class StationFleet extends Domain.Aggregate("StationFleet", {
 	],
 
 	invariants: {
-		uniqueSlots: (state) => fleetUniqueSlots(state.reservations),
-		uniquePools: (state) => fleetUniquePools(state.pools),
-		uniquePayers: (state) => fleetUniquePayers(state.payerExposure),
+		uniqueSlots: (state) => stationUniqueSlots(state.reservations),
+		uniquePools: (state) => stationUniquePools(state.pools),
+		uniquePayers: (state) => stationUniquePayers(state.payerExposure),
 		fundedReservations: (state) =>
-			fleetFundedReservations(state.payerExposure, state.reservations),
-		uniqueJobs: (state) => fleetUniqueJobs(state.reservations),
+			stationFundedReservations(state.payerExposure, state.reservations),
+		uniqueJobs: (state) => stationUniqueJobs(state.reservations),
 		payerBalance: (state) =>
-			fleetPayerBalance(state.exposureMicros, state.payerExposure),
+			stationPayerBalance(state.exposureMicros, state.payerExposure),
 		poolOccupancy: (state) =>
-			fleetPoolOccupancy(state.reservations, state.pools),
+			stationPoolOccupancy(state.reservations, state.pools),
 	},
 	transitions: {
 		slotSequence: ({ before, command, after }) =>
