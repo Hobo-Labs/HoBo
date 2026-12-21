@@ -76,7 +76,10 @@ Their inputs still include workspace sources, shared test setup and fixtures.
 
 `pnpm run test:schema` checks every model package against the same clean stamps
 as `pnpm run codegen:check:affected`. An empty cache runs the full generator.
-Subsequent checks revalidate changed inputs and generated files. For an
+Changes to the CUE, Go or Node version pins invalidate all clean stamps.
+Subsequent checks revalidate changed inputs and generated files. A symbolic
+link in a model or generated tree disables reuse for that package. A link in
+the shared generator sources disables reuse for every package. For an
 independent regeneration check, run `pnpm run codegen:check`.
 
 Use `pnpm run verify:full` for full verification with the existing caches.

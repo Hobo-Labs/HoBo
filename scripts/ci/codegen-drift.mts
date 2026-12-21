@@ -1,13 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
-import {
-	mkdir,
-	readdir,
-	readFile,
-	rename,
-	stat,
-	writeFile,
-} from "node:fs/promises";
+import { type Dirent, lstatSync } from "node:fs";
+import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -27,30 +20,28 @@ type HashSink = { update(data: string | Buffer): void };
 async function hashTree(
 	hash: HashSink,
 	root: string,
-	directory: string,
-): Promise<void> {
-	if (!existsSync(directory)) return;
-	if ((await stat(directory)).isFile()) {
-		hash.update(relative(root, directory).replaceAll("\\", "/"));
+	path: string,
+	entry: Pick<Dirent, "isFile" | "isDirectory"> | undefined = lstatSync(path, {
+		throwIfNoEntry: false,
+	}),
+): Promise<boolean> {
+	if (!entry) return true;
+	if (entry.isFile()) {
+		hash.update(relative(root, path).replaceAll("\\", "/"));
 		hash.update("\0");
-		hash.update(await readFile(directory));
+		hash.update(await readFile(path));
 		hash.update("\0");
-		return;
+		return true;
 	}
-	const entries = await readdir(directory, { withFileTypes: true });
-	for (const entry of entries.sort((left, right) =>
+	if (!entry.isDirectory()) return false;
+	const entries = await readdir(path, { withFileTypes: true });
+	for (const child of entries.sort((left, right) =>
 		left.name.localeCompare(right.name),
 	)) {
-		const path = join(directory, entry.name);
-		if (entry.isDirectory()) {
-			await hashTree(hash, root, path);
-		} else if (entry.isFile()) {
-			hash.update(relative(root, path).replaceAll("\\", "/"));
-			hash.update("\0");
-			hash.update(await readFile(path));
-			hash.update("\0");
-		}
+		if (!(await hashTree(hash, root, join(path, child.name), child)))
+			return false;
 	}
+	return true;
 }
 
 function resolvedVersion(lines: readonly string[], dependency: string): string {
@@ -82,17 +73,17 @@ function requiredMatch(
 	return value;
 }
 
-async function sharedInputDigest(root: string): Promise<Buffer> {
+async function sharedInputDigest(root: string): Promise<Buffer | undefined> {
 	const hash = createHash("sha256");
-	await hashTree(hash, root, join(root, "tools/cue-ts"));
-	await hashTree(hash, root, join(root, "tools/schema-tools/package.json"));
-	await hashTree(hash, root, join(root, "tools/schema-tools/src"));
-	await hashTree(hash, root, join(root, "buf.gen.yaml"));
-	await hashTree(
-		hash,
-		root,
-		join(root, "packages/internal/core/kernel/src/cue.ts"),
-	);
+	for (const path of [
+		"tools/cue-ts",
+		"tools/schema-tools/package.json",
+		"tools/schema-tools/src",
+		"buf.gen.yaml",
+		"packages/internal/core/kernel/src/cue.ts",
+	]) {
+		if (!(await hashTree(hash, root, join(root, path)))) return undefined;
+	}
 	const lockfile = (await readFile(join(root, "pnpm-lock.yaml"), "utf8"))
 		.replaceAll("\r\n", "\n")
 		.split("\n");
@@ -101,6 +92,19 @@ async function sharedInputDigest(root: string): Promise<Buffer> {
 	const versions = [
 		resolvedVersion(lockfile, "protoc"),
 		resolvedVersion(lockfile, "@bufbuild/protoc-gen-es"),
+		process.version,
+		requiredMatch(miseToml, /^node = "([^"]+)"$/mu, "mise.toml Node"),
+		requiredMatch(
+			miseLock,
+			/^\[\[tools\.node\]\]\nversion = "([^"]+)"$/mu,
+			"mise.lock Node",
+		),
+		requiredMatch(miseToml, /^go = "([^"]+)"$/mu, "mise.toml Go"),
+		requiredMatch(
+			miseLock,
+			/^\[\[tools\.go\]\]\nversion = "([^"]+)"$/mu,
+			"mise.lock Go",
+		),
 		requiredMatch(miseToml, /^cue = "([^"]+)"$/mu, "mise.toml CUE"),
 		requiredMatch(
 			miseLock,
@@ -117,13 +121,19 @@ export async function hashCodegenInputs(
 	root: string,
 	pkg: DataModelPackage,
 	shared?: Buffer,
-): Promise<string> {
+): Promise<string | undefined> {
 	const hash = createHash("sha256");
 	hash.update(`package\0${pkg.name}\0`);
-	await hashTree(hash, root, pkg.dataModelsDir);
-	await hashTree(hash, root, pkg.generatedDir);
-	await hashTree(hash, root, join(pkg.packageDir, "package.json"));
-	hash.update(shared ?? (await sharedInputDigest(root)));
+	for (const path of [
+		pkg.dataModelsDir,
+		pkg.generatedDir,
+		join(pkg.packageDir, "package.json"),
+	]) {
+		if (!(await hashTree(hash, root, path))) return undefined;
+	}
+	const digest = shared ?? (await sharedInputDigest(root));
+	if (!digest) return undefined;
+	hash.update(digest);
 	return hash.digest("hex");
 }
 
@@ -214,10 +224,10 @@ export async function runAffectedCodegen(
 	let status: CodegenStatus = "CLEAN";
 	const shared = await sharedInputDigest(root);
 
-	const misses: { pkg: DataModelPackage; hash: string }[] = [];
+	const misses: { pkg: DataModelPackage; hash: string | undefined }[] = [];
 	for (const pkg of packages) {
-		const hash = await hashCodegenInputs(root, pkg, shared);
-		if (await hasCleanStamp(cacheDir, pkg, hash)) {
+		const hash = shared && (await hashCodegenInputs(root, pkg, shared));
+		if (hash && (await hasCleanStamp(cacheDir, pkg, hash))) {
 			skipped.push(pkg.name);
 			log(`codegen: ${pkg.name} HIT ${hash.slice(0, 12)}`);
 			continue;
@@ -242,7 +252,9 @@ export async function runAffectedCodegen(
 		record(report, "all");
 		if (report.status === "CLEAN")
 			await Promise.all(
-				misses.map(({ pkg, hash }) => writeCleanStamp(cacheDir, pkg, hash)),
+				misses.map(
+					({ pkg, hash }) => hash && writeCleanStamp(cacheDir, pkg, hash),
+				),
 			);
 	} else {
 		for (const { pkg, hash } of misses) {
@@ -252,7 +264,8 @@ export async function runAffectedCodegen(
 						parseCodegenArgv(["--check", "--filter", pkg.packageDir], root),
 					);
 			record(report, pkg.name);
-			if (report.status === "CLEAN") await writeCleanStamp(cacheDir, pkg, hash);
+			if (hash && report.status === "CLEAN")
+				await writeCleanStamp(cacheDir, pkg, hash);
 		}
 	}
 
