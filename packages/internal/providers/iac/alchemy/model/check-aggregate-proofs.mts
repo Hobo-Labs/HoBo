@@ -1,6 +1,11 @@
 import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { globSync, readFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { basename } from "node:path";
+import { text } from "node:stream/consumers";
+import { fileURLToPath } from "node:url";
 import type * as Aggregate from "@alchemy.run/domain/Aggregate";
 import * as Prove from "@alchemy.run/domain/Prove";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -157,7 +162,7 @@ async function direct(name: string) {
 				return fn;
 			});
 			const report: Prove.Report = await Effect.runPromise(
-				(key ? freshProver : Prove)
+				freshProver
 					.report(scoped, {
 						source: file,
 						suggest: false,
@@ -284,6 +289,40 @@ function review(aggregate: Aggregate.Any, report: Prove.Report) {
 		assumptions: report.assumptions,
 	};
 }
+async function runGroup(names: string[]) {
+	const child = spawn(
+		process.execPath,
+		[fileURLToPath(import.meta.url), "--fresh", ...names],
+		{
+			stdio: ["ignore", "pipe", "inherit"],
+			env: { ...process.env, HOBO_PROOF_WORKERS: "1" },
+		},
+	);
+	const [[code], output] = await Promise.all([
+		once(child, "close"),
+		text(child.stdout),
+	]);
+	process.stdout.write(output);
+	strictEqual(code, 0, names.join(", "));
+}
 const selected = args.filter((arg) => arg !== "--fresh");
-for (const name of selected.length ? selected : sources.keys())
-	await check(name);
+if (
+	!selected.length &&
+	args.includes("--fresh") &&
+	availableParallelism() >= 4 &&
+	process.env.HOBO_PROOF_WORKERS === undefined
+) {
+	const fleet = ["StationFleet"];
+	const stages = ["CdStage", "GhRelayRouter"];
+	const other = [...sources.keys()].filter(
+		(name) => !fleet.includes(name) && !stages.includes(name),
+	);
+	const batches = [fleet, stages, other].filter((batch) => batch.length);
+	deepStrictEqual(batches.flat().sort(), [...sources.keys()].sort());
+	const results = await Promise.allSettled(batches.map(runGroup));
+	for (const result of results)
+		if (result.status === "rejected") throw result.reason;
+} else {
+	for (const name of selected.length ? selected : sources.keys())
+		await check(name);
+}
