@@ -26,6 +26,7 @@ export function verificationEnv(
 		if (result.TMPDIR) result.TMPDIR = resolve(root, result.TMPDIR);
 		result.TURBO_CACHE = "local:rw";
 		result.TURBO_CACHE_DIR = join(cache, "turbo");
+		result.HOBO_INSTALL_CACHE_DIR = join(cache, "install");
 		result.HOBO_LINT_CACHE_DIR = join(cache, "lint");
 		result.HOBO_LINT_SEED = "0";
 		result.HOBO_BUILD_CACHE_DIR = join(cache, "build");

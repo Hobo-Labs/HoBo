@@ -51,7 +51,7 @@
 		"fetch:pr-base": "node scripts/ci/fetch-pr-base.ts",
 		"generated:guard": "node scripts/checks/generated-files.mts",
 		"hobo": "node scripts/dev/cli.ts",
-		"install:check": "pnpm install --frozen-lockfile --config.confirmModulesPurge=false",
+		"install:check": "node scripts/dev/install-check.mts",
 		"konsistent": "konsistent",
 		"licenses:check": "node --import ./scripts/lib/ts-loader.mts scripts/checks/licenses.ts",
 		"lint": "pnpm run lint:docs",
