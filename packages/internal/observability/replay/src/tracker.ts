@@ -253,16 +253,17 @@ export function createTracker(options: TrackerOptions): TrackerHandle {
 				if (cur) {
 					await options.index.upsert(Object.freeze({ ...cur, correlation }));
 				}
+			});
+			return writes.then(() => {
 				emitMeta(REPLAY_EVENTS.ErrorLinked, {
 					errorId,
 					...(controlPlaneEventId !== undefined && { controlPlaneEventId }),
 				});
 			});
-			return writes;
 		},
 		stop() {
 			if (stopResult) return stopResult;
-			stopResult = (async () => {
+			const finalWrite = (async () => {
 				stopped = true;
 				stopEngine?.();
 				if (timer) clearInterval(timer);
@@ -281,14 +282,17 @@ export function createTracker(options: TrackerOptions): TrackerHandle {
 					...(cur?.summary !== undefined && { summary: cur.summary }),
 				});
 				await options.index.upsert(ended);
+				return ended;
+			})();
+			writes = finalWrite.then(observeFailure);
+			void writes.catch(observeFailure);
+			stopResult = finalWrite.then((ended) => {
 				emitMeta(REPLAY_EVENTS.Ended, {
 					chunkCount: ended.chunkCount,
 					totalBytes: ended.totalBytes,
 				});
 				return ended;
-			})();
-			writes = stopResult.then(observeFailure);
-			void writes.catch(observeFailure);
+			});
 			return stopResult;
 		},
 	});

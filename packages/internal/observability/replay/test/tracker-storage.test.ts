@@ -330,3 +330,62 @@ it("serializes error links on both sides of the final session write", async () =
 		"replay.ErrorLinked",
 	]);
 });
+
+it.each(["replay.ErrorLinked", "replay.Ended"])(
+	"isolates a throwing %s listener from later index writes",
+	async (type) => {
+		const { index, blobs } = createMemoryDualFixtures();
+		let fail = true;
+		const tracker = createTracker({
+			correlation: buildCorrelation({ stationId: "station:local" }),
+			store: blobs,
+			index,
+			flushIntervalMs: 0,
+			onEvent(event) {
+				if (event.type === type && fail) {
+					fail = false;
+					throw new Error("listener failed");
+				}
+			},
+		});
+		const results = await Promise.allSettled([
+			tracker.linkError("before"),
+			tracker.stop(),
+			tracker.linkError("after"),
+		]);
+		expect(results.map((result) => result.status)).toEqual(
+			type === "replay.ErrorLinked"
+				? ["rejected", "fulfilled", "fulfilled"]
+				: ["fulfilled", "rejected", "fulfilled"],
+		);
+		expect(await index.get(tracker.sessionId)).toMatchObject({
+			status: "ended",
+			correlation: { errorId: "after" },
+		});
+	},
+);
+
+it("keeps chunk storage failures visible through error links and stop", async () => {
+	const { index, blobs } = createMemoryDualFixtures();
+	const tracker = createTracker({
+		correlation: buildCorrelation({ stationId: "station:local" }),
+		store: {
+			...blobs,
+			async put() {
+				throw new Error("chunk failed");
+			},
+		},
+		index,
+		flushIntervalMs: 0,
+		engine: createFixtureRecordEngine([
+			{ type: 3, timestamp: 1, data: { source: 5 } },
+		]),
+	});
+	await expect(tracker.flush()).rejects.toThrow("chunk failed");
+	await expect(tracker.linkError("later")).rejects.toThrow("chunk failed");
+	await expect(tracker.stop()).rejects.toThrow("chunk failed");
+	expect(await index.get(tracker.sessionId)).toMatchObject({
+		status: "recording",
+		chunkCount: 0,
+	});
+});
