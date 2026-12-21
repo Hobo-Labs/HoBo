@@ -16,7 +16,12 @@ export function verificationEnv(
 	const cache = isolated
 		? resolve(root, isolated)
 		: join(root, "node_modules", ".cache");
-	const result = { ...env };
+	const result: NodeJS.ProcessEnv = {
+		...env,
+		HOBO_VERIFY_RUNTIME: [process.platform, process.arch, process.version].join(
+			"-",
+		),
+	};
 	if (isolated) {
 		if (result.TMPDIR) result.TMPDIR = resolve(root, result.TMPDIR);
 		result.TURBO_CACHE = "local:rw";

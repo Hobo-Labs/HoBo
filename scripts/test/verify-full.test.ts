@@ -59,6 +59,10 @@ it("reuses one isolated local cache per tool in both benchmark phases", () => {
 	};
 	const cold = verificationEnv(root, original, dir);
 	assert.equal(cold.TURBO_CACHE, "local:rw");
+	assert.equal(
+		cold.HOBO_VERIFY_RUNTIME,
+		[process.platform, process.arch, process.version].join("-"),
+	);
 	assert.equal(original.TURBO_CACHE, "remote:rw");
 	assert.equal(cold.TURBO_CACHE_DIR, join(dir, "turbo"));
 	assert.equal(cold.HOBO_BUILD_CACHE_DIR, join(dir, "build"));

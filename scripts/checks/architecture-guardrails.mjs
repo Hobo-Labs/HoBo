@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript-legacy";
@@ -189,6 +190,7 @@ export function foreignLockfileProblems(files) {
 export async function checkArchitectureGuardrails({
 	root = process.cwd(),
 	files,
+	cacheDir,
 } = {}) {
 	const normalizedFiles = unique((files ?? []).map(normalizePath));
 	const candidateRoots = implementationPackageRoots(normalizedFiles).filter(
@@ -207,10 +209,25 @@ export async function checkArchitectureGuardrails({
 		packageRoot,
 	});
 
+	const cache = cacheDir ? await packageCache(cacheDir, baseline) : undefined;
 	for (const packageRoot of candidateRoots) {
-		const evidence = await collectEvidence(root, packageRoot);
+		const inventory = await packageFiles(root, packageRoot);
+		const snapshot = cache?.snapshot(root, packageRoot, inventory);
+		const digest = snapshot?.digest;
+		if (cache?.clean.has(digest)) {
+			packageRoots.push(packageRoot);
+			cache.next.add(digest);
+			continue;
+		}
+		const evidence = await collectEvidence(
+			root,
+			packageRoot,
+			inventory,
+			snapshot?.sources,
+		);
 		if (evidence.isDependencyOnlyTool) continue;
 		packageRoots.push(packageRoot);
+		if (cache) cache.next.add(digest);
 		for (const check of checksFor(packageRoot)) {
 			const passes = check.passes(evidence);
 			if (passes && isBaselined(check.code, packageRoot)) {
@@ -254,6 +271,7 @@ export async function checkArchitectureGuardrails({
 		}
 	}
 
+	if (cache && problems.length === 0) await cache.save();
 	return { packageRoots, problems };
 }
 
@@ -322,19 +340,70 @@ export function implementationPackageRoots(files) {
 	return unique(roots);
 }
 
-async function collectEvidence(root, packageRoot) {
+async function packageCache(directory, baseline) {
+	const file = path.join(directory, "architecture.clean");
+	const clean = new Set(
+		(await readFile(file, "utf8").catch(() => "")).split("\n"),
+	);
+	const next = new Set();
+	const seed = createHash("sha256")
+		.update(readFileSync(currentFile))
+		.update(JSON.stringify([process.version, ts.version, baseline]));
+	return {
+		clean,
+		next,
+		snapshot(root, packageRoot, files) {
+			const sources = new Map();
+			const hash = seed.copy().update(JSON.stringify([packageRoot, files]));
+			for (const name of files) {
+				const ext = path.extname(name).toLowerCase();
+				if (
+					name !== "package.json" &&
+					!SOURCE_EXTENSIONS.has(ext) &&
+					!/\.pact\.json$/iu.test(name)
+				)
+					continue;
+				const bytes = readFileSync(path.join(root, packageRoot, name));
+				sources.set(name, bytes);
+				hash.update(String(bytes.length)).update(":").update(bytes);
+			}
+			return { digest: hash.digest("hex"), sources };
+		},
+		async save() {
+			if (next.size === clean.size && [...next].every((key) => clean.has(key)))
+				return;
+			const temporary = `${file}.${process.pid}.tmp`;
+			try {
+				await mkdir(directory, { recursive: true });
+				await writeFile(temporary, [...next].join("\n"));
+				await rename(temporary, file);
+			} catch (error) {
+				console.warn("Cannot save architecture results", error.message);
+			}
+		},
+	};
+}
+
+async function packageFiles(root, packageRoot) {
 	const absolutePackageRoot = path.join(root, ...packageRoot.split("/"));
-	const files = existsSync(absolutePackageRoot)
+	return existsSync(absolutePackageRoot)
 		? await listFiles(absolutePackageRoot, absolutePackageRoot)
 		: [];
+}
+
+async function collectEvidence(root, packageRoot, inventory, sources) {
+	const absolutePackageRoot = path.join(root, ...packageRoot.split("/"));
+	const files = inventory ?? (await packageFiles(root, packageRoot));
+	const read = (file) =>
+		(
+			sources?.get(file) ?? readFileSync(path.join(absolutePackageRoot, file))
+		).toString("utf8");
 	const isDependencyOnlyTool =
 		packageRoot.startsWith("tools/") &&
 		files
 			.filter((file) => !DOC_ONLY_EXTENSIONS.has(path.extname(file)))
 			.join() === "package.json" &&
-		isDependencyOnlyToolManifest(
-			await readFile(path.join(absolutePackageRoot, "package.json"), "utf8"),
-		);
+		isDependencyOnlyToolManifest(read("package.json"));
 	const sourceTokens = [];
 	const dataModelNames = [];
 	const typeScriptSources = [];
@@ -356,23 +425,19 @@ async function collectEvidence(root, packageRoot) {
 		if (
 			/\.pact\.json$/iu.test(normalized) &&
 			(!hasPactContract || (inContracts && !hasContractsPact)) &&
-			(await isPactContract(path.join(absolutePackageRoot, file)))
+			isPactContract(read(file))
 		) {
 			hasPactContract = true;
 			hasContractsPact ||= inContracts;
 		}
 		if (ext === ".proto") {
 			hasProtobufDefinition = true;
-			for (const typeName of protoTypeNames(
-				await readFile(path.join(absolutePackageRoot, file), "utf8"),
-			)) {
+			for (const typeName of protoTypeNames(read(file))) {
 				protoTypes.add(typeName);
 			}
 		}
 		if (ext === ".cue") {
-			cueTexts.push(
-				await readFile(path.join(absolutePackageRoot, file), "utf8"),
-			);
+			cueTexts.push(read(file));
 		}
 		if (ext === ".proto" || ext === ".cue") {
 			if (normalized.startsWith("data-models/")) {
@@ -386,10 +451,7 @@ async function collectEvidence(root, packageRoot) {
 			SOURCE_EXTENSIONS.has(ext) &&
 			!/(^|\/)_generated(\/|$)/.test(normalized)
 		) {
-			const contents = await readFile(
-				path.join(absolutePackageRoot, file),
-				"utf8",
-			);
+			const contents = read(file);
 			if (
 				!hasContractsPact &&
 				/^(?:test\/)?contracts\/.+\.pact\.test\.ts$/u.test(normalized) &&
@@ -775,9 +837,9 @@ function isExecutablePactTest(contents) {
 	);
 }
 
-async function isPactContract(file) {
+function isPactContract(contents) {
 	try {
-		const pact = JSON.parse(await readFile(file, "utf8"));
+		const pact = JSON.parse(contents);
 		return Boolean(
 			pact.consumer && pact.provider && Array.isArray(pact.interactions),
 		);
@@ -907,7 +969,12 @@ function trackedForeignLockfiles() {
 async function main() {
 	const args = new Set(process.argv.slice(2));
 	const files = unique([...changedFiles(args), ...trackedForeignLockfiles()]);
-	const result = await checkArchitectureGuardrails({ files });
+	const cacheDir =
+		args.has("--all") && !args.has("--no-cache")
+			? (process.env.HOBO_LINT_CACHE_DIR ??
+				path.resolve("node_modules/.cache/hobo-lint"))
+			: undefined;
+	const result = await checkArchitectureGuardrails({ files, cacheDir });
 	const base =
 		[...args]
 			.find((arg) => arg.startsWith("--base="))

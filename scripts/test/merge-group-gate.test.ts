@@ -1314,7 +1314,9 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 		const build = script.indexOf(
 			"turbo run build --filter=@hobo/core --filter=@hobo/data-cqrs",
 		);
-		const bindles = script.indexOf("--filter @hobo/bindles run test:schema");
+		const bindles = script.indexOf(
+			"turbo run test:schema --filter=@hobo/bindles --filter=@hobo/stage-gate",
+		);
 		assert.ok(build >= 0, "test:schema does not build core/data first");
 		assert.ok(
 			bindles > build,

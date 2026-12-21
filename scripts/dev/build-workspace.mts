@@ -9,7 +9,9 @@ import {
 import { availableParallelism } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { resolveTurboInvoke } from "../ci/turbo-invoke.mts";
 import { CACHE_DIR, wrapperDirectory } from "../lib/build-cache.mts";
+import { commandForPlatform } from "../lib/env.ts";
 import { uniqueEntries } from "../lib/input-schemas.mts";
 import {
 	REPO_ROOT,
@@ -527,6 +529,7 @@ export async function buildWorkspace(
 		builders?: number;
 		clean?: boolean;
 		noCheck?: boolean;
+		turboStandalone?: boolean;
 		verifyGenerated?: boolean;
 	}> = {},
 ): Promise<void> {
@@ -588,6 +591,23 @@ export async function buildWorkspace(
 	await Promise.all([
 		main,
 		...pipeline.standalone.map(async (pkg) => {
+			if (
+				options.turboStandalone &&
+				!options.clean &&
+				!options.verifyGenerated &&
+				process.env.HOBO_BROWSER_WIT_FORCE_COMPONENTIZE !== "1"
+			) {
+				await main;
+				const { command, prefix } = resolveTurboInvoke(process.env, root);
+				const build = commandForPlatform(command, [
+					...prefix,
+					"run",
+					"build",
+					`--filter=${pkg.name}`,
+				]);
+				await run(build.command, build.args, root, root);
+				return;
+			}
 			const cwd = join(root, pkg.dir);
 			await runSteps(pkg.steps.pre, cwd, root);
 			if (pipeline.waitsForMain.has(pkg.name)) await main;
@@ -598,6 +618,7 @@ export async function buildWorkspace(
 
 type BuildArguments = {
 	packages: string[];
+	turboStandalone?: boolean;
 	clean: boolean;
 	noCheck: boolean;
 	verifyGenerated?: boolean;
@@ -606,6 +627,7 @@ type BuildArguments = {
 
 export function parseArgs(argv: readonly string[]): BuildArguments {
 	const packages: string[] = [];
+	let turboStandalone = false;
 	let clean = false;
 	let noCheck = false;
 	let verifyGenerated = false;
@@ -613,7 +635,8 @@ export function parseArgs(argv: readonly string[]): BuildArguments {
 	for (let index = 0; index < argv.length; index++) {
 		const arg = argv[index];
 		if (arg === "--") continue;
-		if (arg === "--clean") clean = true;
+		if (arg === "--turbo-standalone") turboStandalone = true;
+		else if (arg === "--clean") clean = true;
 		else if (arg === "--no-check") noCheck = true;
 		else if (arg === "--verify-generated") verifyGenerated = true;
 		else if (arg === "--filter" || arg === "--package") {
@@ -627,6 +650,7 @@ export function parseArgs(argv: readonly string[]): BuildArguments {
 		} else throw new Error(`unknown argument ${arg}`);
 	}
 	const options: BuildArguments = { packages, clean, noCheck };
+	if (turboStandalone) options.turboStandalone = true;
 	if (verifyGenerated) options.verifyGenerated = true;
 	if (builders !== undefined) options.builders = builders;
 	return options;

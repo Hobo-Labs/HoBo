@@ -353,6 +353,44 @@ test("architecture guard skips baselined gaps and rejects baseline entries that 
 
 const demoSourcePath = "packages/family/demo-contract/src/demo.ts";
 
+test("cached architecture checks recheck changed sources, added files and baselines", async () => {
+	await withFixture(async (root) => {
+		await writeCompliantDraftModels(root);
+		await write(root, demoSourcePath, architectureEvidenceSource);
+		const options = {
+			root,
+			files: [demoSourcePath],
+			cacheDir: path.join(root, "cache"),
+		};
+		const check = () => checkArchitectureGuardrails(options);
+		const clean = await check();
+		assert.deepEqual(clean.problems, []);
+		assert.deepEqual(await check(), clean);
+		await write(root, demoSourcePath, rawInputWithEventStoreSource);
+		const failed = await check();
+		assert.ok(failed.problems.length);
+		assert.deepEqual(await check(), failed);
+		await write(root, demoSourcePath, architectureEvidenceSource);
+		assert.deepEqual(await check(), clean);
+		const misplaced = "packages/family/demo-contract/src/new.proto";
+		await write(root, misplaced, "message New {}");
+		assert.ok((await check()).problems.length);
+		await rm(path.join(root, misplaced));
+		await write(
+			root,
+			"scripts/checks/architecture-guardrails-baseline.json",
+			JSON.stringify({
+				"missing-event-architecture": ["packages/family/demo-contract"],
+			}),
+		);
+		assert.ok(
+			(await check()).problems.some(
+				(problem) => problem.code === "stale-guardrail-baseline",
+			),
+		);
+	});
+});
+
 async function problemCodesFor(source, extraFiles = {}) {
 	return withFixture(async (root) => {
 		await writeCompliantDraftModels(root);

@@ -82,6 +82,17 @@ link in a model or generated tree disables reuse for that package. A link in
 the shared generator sources disables reuse for every package. For an
 independent regeneration check, run `pnpm run codegen:check`.
 
+Full verification reuses the site build and schema tests through Turbo.
+It also caches the root contract, behavior and parity suites together after
+the workspace build and unit checks succeed. Package contract tasks retain
+their own cache entries. Run `pnpm run test:contract`, `pnpm run test:behavior`
+or `pnpm run ci:parity-scorecard:check` for a fresh root suite.
+
+The full architecture scan hashes each package's file list and evidence,
+the guard implementation, baseline and runtime. Only a successful scan
+updates the cache. Run `node scripts/checks/architecture-guardrails.mjs --all --no-cache`
+for an independent scan.
+
 Use `pnpm run verify:full` for full verification with the existing caches.
 To measure end-to-end reuse, run `pnpm run verify:full --benchmark`. It times two
 complete invocations, including the install check. The first starts with empty
