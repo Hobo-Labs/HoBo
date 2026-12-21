@@ -16,7 +16,10 @@ import {
 	checkTestWorkspaceDeps,
 	scanTestWorkspaceDeps,
 } from "../checks/test-workspace-deps.mts";
-import { importSpecifiersOf } from "../lib/test-import-specifiers.mts";
+import {
+	importSpecifiersOf,
+	readModule,
+} from "../lib/test-import-specifiers.mts";
 import { catalogValues } from "../lib/turbo-task-graph.mts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -136,6 +139,19 @@ const SPAWN = 'import { spawn } from "node:child_process";\n';
 const JOIN = 'import { join } from "node:path";\n';
 
 describe("importSpecifiersOf", () => {
+	it("keeps successive scans of the same file independent after releasing its AST", () => {
+		const file = "reused.test.ts";
+		const initial = readModule('import type { A } from "first";', file);
+		const changed = 'import { vi as mock } from "vitest"; mock.mock("second");';
+		const imports = importSpecifiersOf(changed, file);
+		assert.deepEqual(imports, [
+			{ specifier: "vitest", typeOnly: false },
+			{ specifier: "second", typeOnly: false },
+		]);
+		assert.deepEqual(readModule(changed, file).imports, imports);
+		assert.deepEqual(initial.imports, [{ specifier: "first", typeOnly: true }]);
+	});
+
 	it("reads every literal way a file names a module", () => {
 		const source = [
 			'import { a } from "@s/static";',

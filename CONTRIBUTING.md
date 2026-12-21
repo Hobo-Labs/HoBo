@@ -71,7 +71,9 @@ Run `pnpm run typecheck:root` for root checks and `pnpm run build:packages` for
 workspace emission. Both use tsrs. The import scanner uses its native AST guards
 and releases each parsed source after traversal. A compiler version change
 invalidates saved module facts. Scripts that still need the JavaScript compiler
-API import `typescript-legacy` explicitly.
+API import `typescript-legacy` explicitly. TypeScript 7.1.2 is available as
+`typescript-native`. Keep the default `typescript` dependency at 6.0.3 until
+typescript-eslint and workspace consumers support the native API.
 
 ## Documentation rule
 
