@@ -71,6 +71,9 @@ the bad case:
   are all real — a static host answering a missing `.wasm` with its
   single-page-app document, bytes that do not match the digest, and a core
   module with a perfectly correct digest.
+- `createWebCryptoDigest` passes the exact byte range of a fixed ArrayBuffer
+  directly to Web Crypto, which snapshots the input. Shared and resizable
+  buffers are copied into fixed storage before hashing.
 - `parseHostFault` reads the origin's own error envelope, so a `GUEST_NOT_FOUND`
   is distinguishable from a transport failure.
 

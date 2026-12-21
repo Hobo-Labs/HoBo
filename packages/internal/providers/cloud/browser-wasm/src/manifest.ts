@@ -112,7 +112,13 @@ export function createWebCryptoDigest(
 	subtle: SubtleCrypto = globalThis.crypto.subtle,
 ): DigestPort {
 	return async (bytes) => {
-		const buffer = await subtle.digest("SHA-256", bytes.slice());
+		const backing = bytes.buffer;
+		const input =
+			backing instanceof ArrayBuffer &&
+			!("resizable" in backing && backing.resizable)
+				? new Uint8Array(backing, bytes.byteOffset, bytes.byteLength)
+				: new Uint8Array(bytes);
+		const buffer = await subtle.digest("SHA-256", input);
 		const hex = Array.from(new Uint8Array(buffer))
 			.map((byte) => byte.toString(16).padStart(2, "0"))
 			.join("");
