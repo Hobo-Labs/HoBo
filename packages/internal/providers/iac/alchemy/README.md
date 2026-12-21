@@ -1043,12 +1043,22 @@ each run in a separate Node process and checks the output against the
 single-worker run. It includes startup and frame checks in elapsed time.
 Use the direct checker below to measure whole-command diagnostics separately.
 
+Run `node model/check-aggregate-proofs.mts --fresh` to verify all 15
+aggregates without using diagnostic receipts. With at least four available
+CPUs the checker runs StationFleet, the CdStage and GhRelayRouter pair,
+and the other aggregates in three separate processes. Each process uses
+one induction worker when needed. The checker verifies the partition,
+prints each group's output together and requires all three to succeed.
+Naming aggregates or setting `HOBO_PROOF_WORKERS` keeps the direct reports
+sequential. Set it to 1 to benchmark with one induction worker.
+
 For StationFleet, CdStage and GhRelayRouter, the checker runs the recorded
 induction plan alongside the whole-command check. Both must pass. It checks
 the current command results against the complete recorded report, including
 every unresolved command, before accepting a fresh run.
 
-Within each report the [solver adapter](model/fresh-solver.mts) groups
+All 15 direct reports and all induction steps use the same
+[solver adapter](model/fresh-solver.mts). Within each report it groups
 assertions connected by shared constants or functions. Ground assertions
 are checked too. One unsatisfiable group rules out the path. Satisfiable
 groups over disjoint symbols can be combined because they use fixed
@@ -1064,14 +1074,19 @@ model values, including exact fractions. The adapter restores their original
 positions and requests a whole model for function application reads.
 The command limits, replay checks and coverage files remain in force.
 
-For these three aggregates the default run reuses whole-command results
+For StationFleet, CdStage and GhRelayRouter the default run reuses results
 only when the [diagnostic receipt](model/diagnostic-receipts.json) matches.
 Each receipt covers the emitted aggregate and its local imports, the order
 helpers, runtime platform and Node version, package lock, prover, parser,
 Z3 and Effect code, native Z3 version, solver adapter, direct checker and
-recorded results. The checker prints
-each reuse. The compiled source checks, Z3 accounting check and component
+recorded results. The checker prints each reuse. The compiled source checks, Z3 accounting check and component
 proofs always run. All other aggregates still run their direct proofs.
+
+The GhRelayJob report tracks the hosted provider catalog. Expanding from
+7 to 24 providers added two paths per new provider to each of
+RecordGhRelayRouted and RecordGhRelayWaiting. Both commands remain proved.
+All 18 previous comparisons are required. The additional 68 paths could
+not be replayed and count toward the 157 uncompared paths.
 
 Use `node model/check-aggregate-proofs.mts --fresh StationFleet` to force
 a fresh diagnostic. A mismatch also runs the full diagnostic. Refresh a

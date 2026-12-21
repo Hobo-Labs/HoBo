@@ -111,14 +111,14 @@
 			},
 			{
 				"command": "RecordGhRelayRouted",
-				"paths": 28,
+				"paths": 62,
 				"accepted": true,
 				"results": "Proved",
 				"limits": []
 			},
 			{
 				"command": "RecordGhRelayWaiting",
-				"paths": 28,
+				"paths": 62,
 				"accepted": true,
 				"results": "Proved",
 				"limits": []
@@ -146,7 +146,7 @@
 			}
 		],
 		"compared": 18,
-		"uncompared": 89,
+		"uncompared": 157,
 		"unread": [
 			"state.context.repository: a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$",
 			"QueueGhRelayJob.context.repository: a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$"
