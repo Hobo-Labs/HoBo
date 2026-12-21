@@ -24,6 +24,7 @@ import { assemblyFromDockerBuild } from "../release/build-release-oci-image.mts"
 import {
 	assembleOciImage,
 	ignored,
+	layerCompression,
 	parseDockerignore,
 	planDockerfile,
 	readBaseImage,
@@ -432,6 +433,26 @@ describe("oci-assemble", () => {
 			"a.js",
 		])
 			expect(ignored(rules, path), path).toBe(false);
+	});
+
+	it("limits faster compression to large plugin dependency trees", () => {
+		const file = {
+			type: "file",
+			path: "plugins/wasm/node_modules/sdk/tool",
+			size: 64 * 1024 * 1024,
+		} as const;
+		const second = { ...file, path: `${file.path}2` };
+		expect(layerCompression([file, second])).toBe(4);
+		const larger = { ...second, size: second.size + 1 };
+		expect(layerCompression([file, larger])).toBe(2);
+		for (const path of [
+			"plugins/wasm/data",
+			"plugins/wasm/node_modules2/data",
+			"site/dist/tool.wasm",
+			"app/node_modules/sdk/tool",
+		]) {
+			expect(layerCompression([file, { ...larger, path }])).toBe(4);
+		}
 	});
 
 	it("reuses site archives and WebAssembly after a page edit in manifest order", async () => {
