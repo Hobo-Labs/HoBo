@@ -34,6 +34,7 @@ export const EXTERNAL = [
 	"react-devtools-core",
 	"@bitwarden/sdk-napi*",
 	"*.node",
+	"json-schema-to-typescript",
 	"esbuild",
 	"oxc-transform",
 ];
