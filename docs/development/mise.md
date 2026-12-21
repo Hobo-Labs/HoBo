@@ -166,3 +166,15 @@ bash scripts/dev/bootstrap.sh
 - [mise bootstrap / dotfiles](https://mise.jdx.dev/mise/bootstrap.html)
 
 CI smoke: `.github/workflows/dev-env-smoke.yml` runs on `hobo` runners (docker-out-of-docker), so its clean-container job checks out submodules and tar-streams the checkout into `node:24-bookworm` instead of bind-mounting it. It runs `ci-runner-preflight` first, so a host whose docker data root is low on space is pruned before the container's install fills it. The preflight's `actions/cache` pin is listed for this workflow in `.github/workflows/actions.lock`.
+
+## Reuse the locked tools with Nix on Linux
+
+On a Linux host with mise, Nix, Bash and `flock`, run `scripts/dev/nix-tools.sh pnpm run build` from the root. To use the same tools throughout a terminal session, activate the profile once from the repository root.
+
+```bash
+tools=$(scripts/dev/nix-tools.sh) && export PATH="$tools:$PATH"
+```
+
+The first run installs the locked tools with mise and imports their installation directories into the local Nix store. Use a trusted checkout and standard, unmodified mise installations. Store contents are readable by other users. The binaries still depend on compatible host libraries. This optional profile supplies executables only. Keep the usual bootstrap for shell settings, workspace dependencies and other development services.
+
+Rerun the activation command after switching branches or changing pins. Unchanged profiles skip installation and import. A changed tool lock or sidecar invalidates that tool's store reference. The profile works from any workspace and preserves the command's working directory. Profiles and their garbage collection roots live under `${XDG_CACHE_HOME:-$HOME/.cache}/hobo/nix-tools`. Removing this directory releases those roots and requires a fresh activation.
