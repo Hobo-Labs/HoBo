@@ -10,6 +10,31 @@ const staged = spawnSync(
 );
 if (staged.status !== 0) process.exit(staged.status ?? 1);
 const files = staged.stdout.split(/\r?\n/).filter(Boolean);
+const stagedJson = files.filter((file) => file.endsWith(".json"));
+if (stagedJson.length) {
+	const pactOutputs = spawnSync(
+		"git",
+		[
+			"grep",
+			"--cached",
+			"-l",
+			"-E",
+			'"(pact-js|pactRust)"[[:space:]]*:',
+			"--",
+			...stagedJson,
+		],
+		{ encoding: "utf8", maxBuffer: GIT_OUTPUT_MAX_BUFFER },
+	);
+	if (pactOutputs.error) throw pactOutputs.error;
+	if (pactOutputs.status !== 1) {
+		console.error(
+			"Keep generated Pact output outside Git. Commit consumer tests and publish passing contracts to the broker.",
+			pactOutputs.stdout,
+			pactOutputs.stderr,
+		);
+		process.exit(1);
+	}
+}
 const generated = files.filter((file) =>
 	/(^|\/)(generated|_generated(?:-assets)?|src\/gen)(\/|$)/.test(file),
 );

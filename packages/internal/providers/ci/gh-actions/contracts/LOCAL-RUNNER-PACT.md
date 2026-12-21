@@ -3,14 +3,34 @@
 The local runner itself is gone: a developer machine is an enrolled
 `PERSONAL` fleet executor running `hobo fleet run`. What remains here is the
 relay's own local contract (`HoboCiLocalWorkflowAcceptance` →
-`HoboCiLocalRelay`). The lane uses Pact JS 17.1.4, its native Pact mock server/verifier,
+`HoboCiLocalRelay`). The lane uses Pact JS 17.1.5 with Pact Core 20.2.1, its native Pact mock server/verifier,
 and a real PostgreSQL-backed Pact Broker. Consumer tests generate the artifacts;
 the owning provider's actual HTTP handler verifies them. Legacy hand-authored
 contracts elsewhere in this folder keep their existing coverage and are not
 implicitly broker-verified by this lane.
 
-From the monorepo root, after the ordinary workspace install/build and pinned
-act installation:
+## Generated contracts
+
+Run `pnpm --filter @hobo/ci-gh-actions test:pact` after the workspace build.
+The [consumer test](https://docs.pact.io/implementation_guides/javascript/docs/consumer)
+generates the contract in a fresh temporary directory and deletes it after
+[provider verification](https://docs.pact.io/implementation_guides/javascript/docs/provider).
+The harness checks all state setups and admission teardowns as well as HTTP responses.
+
+Keep generated JSON out of Git. Commit test code and deterministic example inputs.
+The staged guard detects Pact JS and Rust metadata even in ordinary JSON filenames.
+The relay publisher requires the expected participants, Pact JS metadata and
+nonempty interactions. Existing hand-authored fixtures remain local replay inputs.
+See [why Pact files are generated](https://docs.pact.io/faq#why-are-the-pacts-generated-and-not-static)
+and [how to share them](https://docs.pact.io/getting_started/sharing_pacts).
+
+The deployment gate queries the broker without loading the native verifier or
+the relay test harness. To benchmark startup, time five fresh gate processes
+against the same loopback broker and compare median wall time.
+
+## Broker workflow
+
+For the full broker workflow, install the pinned act binary first.
 
 ```sh
 pnpm --filter @hobo/ci-gh-actions pact:up
@@ -47,10 +67,6 @@ be replaced with a different contract; publish the new source version instead.
 | Valid JIT, disabled/expired/revoked authority, wrong host, repeated/completed claim | Same | Shipped `claimRunnerJit` consumer and actual relay HTTP verification |
 | Repository/attempt/SHA/workflow identity mismatch, completed host, revoked original workflow | Same | Separate negative JIT provider states |
 | Invalid identity, unknown lease, malformed/unsigned/bad-signature webhook, API outage, health and unknown route | Same | Status, response body and no-store headers verified |
-| Repository visibility/rename/authentication/permissions, missing repository | `HoboCiLocalController` → `GitHubActionsRest` | Shipped GitHub CLI adapter against Pact's mock HTTP server |
-| JIT success/refusal/422/503/missing credential/malformed response | Same | Exact API version, method, path, JSON body and parser behavior |
-| Cleanup 204/404/403/503 | Same | Confirmed removal, idempotency and retained failure semantics |
-| Missing auth/trust, idempotent starts, stop, damaged state, cancellation, pending/uncertain registration and cleanup retry | Native lifecycle prerequisites | Existing real subprocess/socket/process-group tests must pass before publication |
 | Matrix/needs/outputs/artifacts/continued failures and provider swapping | Actual act corpus prerequisite | All 12 corpus scenarios run, including both routing objectives and a budget refusal that launches no jobs |
 | Two local jobs, capacity withdrawal, zero settlement and durable restart/replay | Connected acceptance prerequisite | Shipped relay/outbox/OIDC/JIT/host path with strict local remote fixtures |
 | Missing JIT, wrong provider and skipped original job | Acceptance fault prerequisites | All three executions must fail |

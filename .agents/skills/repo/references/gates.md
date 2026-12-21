@@ -17,6 +17,14 @@ Failed validation is not a completion state. Fix the failure or report the block
 3. Affected repo checks.
 4. Final required gates.
 
+## CI relay Pact checks
+
+Run `pnpm --filter @hobo/ci-gh-actions test:pact` with loopback access.
+Keep [generated Pact files](https://docs.pact.io/faq#why-are-the-pacts-generated-and-not-static)
+out of Git. Run `pnpm run generated:guard` after staging. Share passing output
+through the [broker](https://docs.pact.io/getting_started/sharing_pacts).
+Local fixture replay alone cannot establish provider compatibility.
+
 ## Common Commands
 
 - Single-file / package tests: `pnpm --filter <pkg> exec vitest run <file>`, `pnpm --filter <pkg> test`, `node --test scripts/test/<file>.test.ts`

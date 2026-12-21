@@ -8,13 +8,7 @@ import { parseArgs, promisify } from "node:util";
 import { repoPath, repoRoot } from "@hobo/repo-root";
 import type { VerifierOptions } from "@pact-foundation/pact";
 import { z } from "zod";
-import {
-	consumer,
-	generateLocalRunnerPact,
-	provider,
-	scenarios,
-	verifyLocalRunnerPact,
-} from "../contracts/local-runner-pact.js";
+import { consumer, provider } from "../contracts/relay-participants.js";
 
 const TYPESCRIPT_LOADER = repoPath(
 	import.meta.url,
@@ -38,7 +32,7 @@ const matrixResult = z.object({
 const contractIdentity = z.object({
 	consumer: z.object({ name: z.string() }),
 	provider: z.object({ name: z.string() }),
-	interactions: z.array(z.json()),
+	interactions: z.array(z.json()).min(1),
 });
 
 export function pactBrokerClient(address: string, token?: string) {
@@ -92,7 +86,7 @@ export function pactBrokerClient(address: string, token?: string) {
 		for (const [name, version] of [
 			[pair.consumer, consumerVersion],
 			[pair.provider, providerVersion],
-		]) {
+		] as const) {
 			query.append("q[][pacticipant]", name);
 			query.append("q[][version]", version);
 		}
@@ -105,21 +99,24 @@ export function pactBrokerClient(address: string, token?: string) {
 		async publish(file: string, version: string, branch: string) {
 			versionName.parse(version);
 			const artifact = await readFile(file, "utf8");
-			const identity = z
-				.object({
-					consumer: z.object({ name: z.string() }),
-					provider: z.object({ name: z.string() }),
+			const generated = contractIdentity
+				.extend({
+					consumer: z.object({ name: z.literal(consumer) }),
+					provider: z.object({ name: z.literal(provider) }),
+					metadata: z.object({
+						"pact-js": z.object({ version: z.string().min(1) }),
+					}),
 				})
 				.parse(JSON.parse(artifact));
-			const c = encodeURIComponent(identity.consumer.name);
-			const p = encodeURIComponent(identity.provider.name);
+			const c = encodeURIComponent(generated.consumer.name);
+			const p = encodeURIComponent(generated.provider.name);
 			const v = encodeURIComponent(version);
 			const path = `/pacts/provider/${p}/consumer/${c}/version/${v}`;
 			const existing = await send(path, "GET", undefined, true);
 			if (existing.status !== 404)
 				assert.deepEqual(
 					contractIdentity.parse(await existing.json()),
-					contractIdentity.parse(JSON.parse(artifact)),
+					contractIdentity.parse(generated),
 					"Published consumer contract versions are immutable; use the new source version",
 				);
 			await send(path, "PUT", artifact);
@@ -183,6 +180,9 @@ async function main() {
 			providerVersionBranch: values.branch,
 			publishVerificationResult: true,
 		};
+		const { verifyLocalRunnerPact } = await import(
+			"../contracts/local-runner-pact.js"
+		);
 		await verifyLocalRunnerPact(options, values.fault);
 		return;
 	}
@@ -323,11 +323,14 @@ async function main() {
 				join(directory, fault),
 			]),
 		);
+	const { generateLocalRunnerPact, scenarios } = await import(
+		"../contracts/local-runner-pact.js"
+	);
 	const file = await generateLocalRunnerPact(directory);
 	const pactUrl = await broker.publish(file, version, values.branch);
-	const changed = contractIdentity.parse(
-		JSON.parse(await readFile(file, "utf8")),
-	);
+	const changed = contractIdentity
+		.loose()
+		.parse(JSON.parse(await readFile(file, "utf8")));
 	changed.interactions.push({
 		description: "forbidden replacement of a published version",
 	});
