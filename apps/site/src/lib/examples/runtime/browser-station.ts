@@ -70,21 +70,16 @@ export async function createBrowserWitStationHost(
 		manifest.sourceDigest !== input.expectedSourceDigest
 	)
 		throw new Error("Browser trial source changed");
-	const entryBytes = await fetchVerifiedAsset(
-		manifest.entryModule,
-		manifest,
-		manifestUrl,
-	);
 	const wasmNames = manifest.assets.filter((name) => name.endsWith(".wasm"));
-	const wasmAssets = await Promise.all(
-		wasmNames.map(async (name) => {
-			const bytes = await fetchVerifiedAsset(name, manifest, manifestUrl);
-			return {
-				name,
-				base64: encodeBase64(bytes),
-			};
-		}),
-	);
+	const [entryBytes, wasmAssets] = await Promise.all([
+		fetchVerifiedAsset(manifest.entryModule, manifest, manifestUrl),
+		Promise.all(
+			wasmNames.map(async (name) => {
+				const bytes = await fetchVerifiedAsset(name, manifest, manifestUrl);
+				return { name, base64: encodeBase64(bytes) };
+			}),
+		),
+	]);
 	const html = buildBrowserWitStationHtml({
 		...input,
 		entryModuleSource: new TextDecoder().decode(entryBytes),
@@ -185,6 +180,13 @@ export function buildBrowserWitStationHtml(
     document.querySelector("#station").textContent = config.stationId;
     document.querySelector("#proof").textContent = "verified WIT runtime · component provenance " + config.componentDigest;
 
+    function decodeBase64(value) {
+      if (Uint8Array.fromBase64) return Uint8Array.fromBase64(value);
+      const binary = atob(value);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return bytes;
+    }
     function route(action) {
       return config.runtime.routes.find((candidate) => candidate.action === action);
     }
@@ -415,9 +417,7 @@ export function buildBrowserWitStationHtml(
 	      const objectUrls = [];
 	      let moduleSource = config.entryModuleSource;
 	      for (const asset of config.wasmAssets) {
-	        const binary = atob(asset.base64);
-	        const bytes = new Uint8Array(binary.length);
-	        for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+	        const bytes = decodeBase64(asset.base64);
 	        const assetUrl = URL.createObjectURL(new Blob([bytes], { type: "application/wasm" }));
 	        objectUrls.push(assetUrl);
 	        moduleSource = moduleSource.replaceAll("./" + asset.name, assetUrl);
@@ -511,6 +511,7 @@ function escapeHtml(value: string): string {
 }
 
 function encodeBase64(bytes: Uint8Array): string {
+	if (bytes.toBase64) return bytes.toBase64();
 	const chunks: string[] = [];
 	for (let offset = 0; offset < bytes.length; offset += 0x8000) {
 		chunks.push(
