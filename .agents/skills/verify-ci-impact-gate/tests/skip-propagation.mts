@@ -12,9 +12,9 @@ import {
 	needsGraph,
 	needsLookup,
 	type Settled,
-	settleRun,
+	prepareRun,
 } from "../../../../scripts/ci/job-results.mts";
-import { evaluateExpression, truthy } from "../../../../scripts/ci/attested-jobs.mts";
+import { prepareExpression, truthy } from "../../../../scripts/ci/attested-jobs.mts";
 
 const repo = fileURLToPath(new URL("../../../../", import.meta.url));
 const workflows = join(repo, ".github/workflows");
@@ -168,18 +168,12 @@ function gateClosure(graph: NeedsGraph, gate: string): NeedsGraph {
 }
 
 function gateVerdict(
-	graph: NeedsGraph,
+	evaluate: ReturnType<typeof prepareExpression>,
 	gate: string,
 	scenario: Scenario,
 	settled: ReadonlyMap<string, Settled>,
 ): "skipped" | "pass" | "fail" {
 	if (settled.get(gate)?.result === "skipped") return "skipped";
-	const step = (graph.get(gate)?.job.steps as readonly Record<string, ExprValue>[]).find(
-		(entry) => (entry.env as Record<string, ExprValue> | undefined)?.GATE !== undefined,
-	);
-	const source = String((step?.env as Record<string, ExprValue>).GATE)
-		.trim()
-		.replace(/^\$\{\{([\s\S]*)\}\}$/u, "$1");
 	const evidence =
 		settled.get("validate-parts")?.result === "success" &&
 		(!scenario.docker || settled.get("validate-docker")?.result === "success")
@@ -188,17 +182,25 @@ function gateVerdict(
 	const lookup = needsLookup(settled, (path) =>
 		path === "steps.tested.outcome" ? evidence : context(scenario)(path),
 	);
-	return truthy(evaluateExpression(source, lookup)) ? "pass" : "fail";
+	return truthy(evaluate(lookup)) ? "pass" : "fail";
 }
 
 type Mismatch = Readonly<{ scenario: Scenario; verdict: string; expected: string }>;
 
 function check(workflowText: string, gate: string): { patterns: number; mismatches: Mismatch[] } {
 	const graph = gateClosure(needsGraph(workflowText), gate);
+	const step = (graph.get(gate)?.job.steps as readonly Record<string, ExprValue>[]).find(
+		(entry) => (entry.env as Record<string, ExprValue> | undefined)?.GATE !== undefined,
+	);
+	const source = String((step?.env as Record<string, ExprValue>).GATE)
+		.trim()
+		.replace(/^\$\{\{([\s\S]*)\}\}$/u, "$1");
+	const evaluate = prepareExpression(source);
+	const settle = prepareRun(graph);
 	const patterns = new Set<string>();
 	const mismatches: Mismatch[] = [];
 	for (const scenario of scenarios()) {
-		const settled = settleRun(graph, {
+		const settled = settle({
 			runCancelled: scenario.runCancelled,
 			context: context(scenario),
 			outcome: outcome(scenario),
@@ -209,7 +211,7 @@ function check(workflowText: string, gate: string): { patterns: number; mismatch
 				.map(([id]) => id)
 				.join(","),
 		);
-		const verdict = gateVerdict(graph, gate, scenario, settled);
+		const verdict = gateVerdict(evaluate, gate, scenario, settled);
 		const expected =
 			!gateRequired(scenario)
 				? "skipped"
