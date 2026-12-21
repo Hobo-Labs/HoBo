@@ -26,7 +26,7 @@ it("runs a verified async queue component against D1 in workerd", async () => {
 	const { componentize } = await import(
 		pathToFileURL(fromWit.resolve("componentize-qjs")).href
 	);
-	const { transpile, writeFiles } = await import(
+	const { transpileBytes, writeFiles } = await import(
 		pathToFileURL(fromWit.resolve("@bytecodealliance/jco-transpile")).href
 	);
 	const directory = await mkdtemp(join(tmpdir(), "hobo-d1-queue-component-"));
@@ -91,10 +91,10 @@ export async function run() {
 			jsSource: guest,
 			world: "bridge-test",
 			stubWasi: true,
+			optSize: true,
 		});
-		const binary = join(directory, "probe.wasm");
-		await writeFile(binary, built.component);
-		const compiled = await transpile(binary, {
+
+		const compiled = await transpileBytes(built.component, {
 			name: "probe",
 			instantiation: "async",
 			asyncMode: "jspi",
