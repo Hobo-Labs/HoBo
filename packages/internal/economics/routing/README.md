@@ -492,6 +492,8 @@ Network parsing, quoting, compilation and simulation share the verified calculat
 
 RankProjection recovers an arbitrary choice by dividing the final rank by the product of subsequent widths and taking the remainder at the chosen width. The initial suffix has width one. Each emitted append extends the suffix and keeps its offset in range. The same digit selects the same path identifier even when a zero choice was omitted or the suffix product exceeds the safe integer range. This result assumes a fixed ordered sequence of widths and path identifiers for the search.
 
+The traversal check disables Z3 relevancy filtering for RankProjection only. It checks all five answers for the original projection and for each mutation. The original must reject a counterexample to rank recovery. Each mutation must admit one and preserve the four satisfiable examples.
+
 DemandSlots checks the slot assigned by the compiler for each demand. Each earlier optional event contributes one service input, and an optional current event places its own service input before its demands. The input register and the search tape use the same path count, and later writes preserve the baseline widths even when a slot exceeds the safe integer range.
 
 OutageRank connects the compiled risk and availability rules to both ranks in summarize. Served mass and outage mass partition each event prefix. On a complete distribution, LatencyRank then gives an outage at p95 exactly above 500 unavailable basis points and at p99 exactly above 100. Equality still gives a served latency. These statements apply to plans projected from the same admitted network.
