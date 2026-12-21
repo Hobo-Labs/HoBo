@@ -567,7 +567,9 @@ Notes:
   random bytes. Use synchronous JavaScript and JSON data in catalog handlers.
   Browser APIs such as `fetch` are unavailable inside the guest.
 - `scripts/quickjs-station.wat.in` adapts the five UTF-8 request fields to
-  QuickJS. It frees the request buffers after copying each field and releases
+  QuickJS. Keep the engine as the first core module. The builder inserts the
+  original engine bytes there and preserves the custom license section. This
+  avoids printing the engine as text and parsing it again. The adapter frees the request buffers after copying each field and releases
   the returned string in the canonical ABI post-return hook. The build compares
   the component's WIT with a reference generated from
   `examples/browser-runtime/wit/station.wit`. Update both together if the
