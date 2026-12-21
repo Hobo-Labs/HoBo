@@ -164,3 +164,17 @@ it("identifies transient state drift even when a later event resets the fold", (
 		}),
 	);
 });
+
+it("checks upcast drift before the fold can overwrite the lifted event", () => {
+	expect(() =>
+		assertReplayEqualsLive({
+			events: [event("a", 1, "tick", {})],
+			initialState: 0,
+			upcast: (current) => ({ ...current, data: { at: Date.now() } }),
+			fold(state, current) {
+				current.data = null;
+				return state;
+			},
+		}),
+	).toThrow(ReplayDivergenceError);
+});

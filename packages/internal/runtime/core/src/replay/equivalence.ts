@@ -192,8 +192,9 @@ export function runFold<S>({
 					eventKey: eventKey(event),
 				});
 				const lifted = upcast(clone(event), context);
+				const snapshot = checkpoint ? clone(lifted) : lifted;
 				state = fold(state, lifted, context);
-				checkpoint?.(state, lifted, index);
+				checkpoint?.(state, snapshot, index);
 			}
 
 			return state;

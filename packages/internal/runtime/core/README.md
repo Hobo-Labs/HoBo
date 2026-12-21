@@ -1616,7 +1616,8 @@ by package name, not from the repository's `scripts/` through `../`.
 
 Following [Trigger.dev’s deterministic testing work](https://trigger.dev/blog/deterministic-firecracker-vms),
 `assertReplayEqualsLive` checks each upcast event and normalized state under
-different ambient clock and random values. It repeats the original order before
+different ambient clock and random values. It snapshots the upcast event before
+the fold can modify it. It repeats the original order before
 checking the final state in canonical order. Different interleavings can have
 different intermediate states. The first mismatched checkpoint identifies the
 event to inspect. Hashing every state costs time proportional to the sum of
