@@ -1,5 +1,8 @@
 import { ok, strictEqual } from "node:assert/strict";
+import { once } from "node:events";
 import { readFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
+import { Worker } from "node:worker_threads";
 import { decimalExit } from "@hobo/economics-calculator/model/check-decimal";
 import {
 	invoiceKernel,
@@ -11,6 +14,7 @@ import { verifyQuote } from "@hobo/economics-routing/model/expansion";
 import { verifyFrontier } from "@hobo/economics-routing/model/frontier";
 import { solveSmt } from "@hobo/model-check/smt";
 import { repoPath } from "@hobo/repo-root";
+import type { PrecisionBatch } from "./invoice-worker.mts";
 import {
 	dispatchContext,
 	observationContexts,
@@ -176,6 +180,7 @@ for (const [from, to] of [
 console.log(
 	"Array guards, generated parser exits and semantic admission precede each signal effect",
 );
+const precisionBatches: PrecisionBatch[] = [];
 const invoiceScripts: string[] = [];
 for (const scale of quoteFactors.keys()) {
 	const script = [
@@ -189,7 +194,7 @@ for (const scale of quoteFactors.keys()) {
 	].join("\n");
 	invoiceScripts.push(script);
 	strictEqual(check(script), "unsat\nunsat\nsat\nsat\nsat", String(scale));
-	checkPrecisions(script, joins, scale, "unsat\nunsat\nsat\nsat\nsat");
+	queuePrecisions(script, joins, scale, "unsat\nunsat\nsat\nsat\nsat");
 	if (scale === 6) {
 		const sample = joins.at(-1);
 		ok(sample);
@@ -228,6 +233,7 @@ for (const scale of quoteFactors.keys()) {
 		}
 	}
 }
+await verifyPrecisionBatches();
 console.log(
 	joins.length * quoteFactors.length,
 	"invoice and observation scale pairs proved through dispatch",
@@ -372,7 +378,7 @@ function simplifyQuery(script: string) {
 		"(check-sat-using (then (using-params simplify :som true) solve-eqs smt))",
 	);
 }
-function checkPrecisions(
+function queuePrecisions(
 	prefix: string,
 	links: readonly string[],
 	scale: number,
@@ -382,13 +388,43 @@ function checkPrecisions(
 	const batchSize = 6;
 	for (let offset = 0; offset < links.length; offset += batchSize) {
 		const batch = links.slice(offset, offset + batchSize);
-		const script = simplifyQuery([prefix, ...batch].join("\n"));
-		strictEqual(
-			check(script),
-			`${prefixResults}${"\nunsat\nsat".repeat(batch.length)}`,
-			`invoice scale ${scale}, observation scales ${offset}–${offset + batch.length - 1}`,
-		);
+		precisionBatches.push({
+			input: simplifyQuery([prefix, ...batch].join("\n")),
+			expected: `${prefixResults}${"\nunsat\nsat".repeat(batch.length)}`,
+			label: `invoice scale ${scale}, observation scales ${offset}–${offset + batch.length - 1}`,
+		});
 	}
+}
+async function verifyPrecisionBatches() {
+	const limit = Number(process.env.HOBO_PROOF_WORKERS ?? 4);
+	ok(
+		Number.isSafeInteger(limit) && limit > 0,
+		"HOBO_PROOF_WORKERS must be a positive integer",
+	);
+	ok(precisionBatches.length > 0);
+	const count = Math.min(
+		precisionBatches.length,
+		availableParallelism(),
+		limit,
+		4,
+	);
+	const jobs = precisionBatches.splice(0);
+	await Promise.all(
+		Array.from({ length: count }, async (_, index) => {
+			const batches = jobs.filter((_, i) => i % count === index);
+			const worker = new Worker(
+				new URL("./invoice-worker.mts", import.meta.url),
+				{ workerData: batches },
+			);
+			let completed = 0;
+			worker.once("message", (n: number) => {
+				completed = n;
+			});
+			const [code] = await once(worker, "exit");
+			strictEqual(code, 0);
+			strictEqual(completed, batches.length);
+		}),
+	);
 }
 const charged = readFileSync(
 	new URL("ObservationSettlement.smt2", import.meta.url),
@@ -409,6 +445,15 @@ const bill = readFileSync(
 	"utf8",
 );
 function checkPriceMutations(context: string, last: string) {
+	function checkMutation(broken: string) {
+		const input = [context, broken]
+			.join("\n")
+			.replaceAll(
+				"(check-sat)",
+				"(check-sat-using (then (using-params simplify :som true) solve-eqs simplify smt))",
+			);
+		return check(input).split("\n")[1];
+	}
 	const split = last.indexOf("(define-fun boundScore");
 	ok(split > 0);
 	for (const field of [
@@ -427,11 +472,7 @@ function checkPriceMutations(context: string, last: string) {
 		const broken =
 			last.slice(0, split) +
 			binding.replace(target, "(distinct " + field + " ");
-		strictEqual(
-			check(simplifyQuery([context, broken].join("\n"))).split("\n")[1],
-			"sat",
-			field,
-		);
+		strictEqual(checkMutation(broken), "sat", field);
 	}
 	for (const [from, to] of [
 		["(= wire_quoteTime observed)", "(distinct wire_quoteTime observed)"],
@@ -465,11 +506,7 @@ function checkPriceMutations(context: string, last: string) {
 		ok(lemma.includes(from));
 		const broken: string =
 			last.slice(0, start) + lemma.replace(from, to) + last.slice(end);
-		strictEqual(
-			check(simplifyQuery([context, broken].join("\n"))).split("\n")[1],
-			"sat",
-			from,
-		);
+		strictEqual(checkMutation(broken), "sat", from);
 	}
 }
 const billLinks = wireLinks.map((link, places) => {
@@ -486,7 +523,7 @@ for (const [scale, script] of invoiceScripts.entries()) {
 	const account = script.split("(define-fun validity")[0];
 	ok(account?.includes("(define-fun referenceBill"));
 	const prefix = [account, rows, eventContext, entryFacts].join("\n");
-	checkPrecisions(prefix, billLinks, scale);
+	queuePrecisions(prefix, billLinks, scale);
 	if (scale === 6) {
 		const last = billLinks.at(-1);
 		ok(last);
@@ -536,6 +573,7 @@ for (const [scale, script] of invoiceScripts.entries()) {
 		}
 	}
 }
+await verifyPrecisionBatches();
 console.log(
 	invoiceScripts.length * billLinks.length,
 	"precision pairs preserve exact funding and the event optimum before reservation acknowledgement",
@@ -552,7 +590,7 @@ for (const [scale, script] of invoiceScripts.entries()) {
 		settlementContext,
 		settlementResult.slice(0, start),
 	].join("\n");
-	checkPrecisions(handoff, wireLinks, scale);
+	queuePrecisions(handoff, wireLinks, scale);
 
 	if (scale === 6) {
 		const last = wireLinks.at(-1);
@@ -626,6 +664,7 @@ for (const [scale, script] of invoiceScripts.entries()) {
 			);
 	}
 }
+await verifyPrecisionBatches();
 console.log(
 	invoiceScripts.length * wireLinks.length,
 	"budget and quote precision pairs preserve observation identity and price through acknowledged settlements",
