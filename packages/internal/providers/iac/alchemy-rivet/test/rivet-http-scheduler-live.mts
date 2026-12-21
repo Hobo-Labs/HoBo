@@ -33,7 +33,7 @@ const requireFromWit = createRequire(join(witRoot, "package.json"));
 const { componentize } = await import(
 	pathToFileURL(requireFromWit.resolve("componentize-qjs")).href
 );
-const { transpile, writeFiles } = await import(
+const { transpileBytes, writeFiles } = await import(
 	pathToFileURL(requireFromWit.resolve("@bytecodealliance/jco-transpile")).href
 );
 const witSource = await readFile(
@@ -55,11 +55,12 @@ const built = await componentize({
 	jsSource: guest,
 	world: "bridge-test",
 	stubWasi: true,
+	optSize: true,
 });
-const binary = join(process.cwd(), "scheduler-probe.wasm");
+
 const compiledDir = join(process.cwd(), "scheduler-component");
-await writeFile(binary, built.component);
-const compiled = await transpile(binary, {
+
+const compiled = await transpileBytes(built.component, {
 	name: "probe",
 	instantiation: "async",
 	asyncMode: "jspi",
