@@ -1,6 +1,4 @@
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import {
 	cp,
 	mkdir,
@@ -13,30 +11,10 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
-
-const execFileAsync = promisify(execFile);
 
 const PACKAGE_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 export const WIT_ROOT = join(PACKAGE_ROOT, "wit");
 export const GENERATED_ROOT = join(PACKAGE_ROOT, "src", "generated");
-
-let cachedJcoPath: string | undefined;
-
-export function jcoExecutable(): string {
-	if (cachedJcoPath !== undefined) return cachedJcoPath;
-	const jcoPackage = join(
-		PACKAGE_ROOT,
-		"node_modules",
-		"@bytecodealliance",
-		"jco",
-	);
-	const manifest = JSON.parse(
-		readFileSync(join(jcoPackage, "package.json"), "utf8"),
-	) as { bin: { jco: string } };
-	cachedJcoPath = join(jcoPackage, manifest.bin.jco);
-	return cachedJcoPath;
-}
 
 const HOBO_DEP_DIRS = [
 	"hobo-runtime",
@@ -196,7 +174,7 @@ export const GENERATION_TARGETS = [
 export function digestSource(source: string | Buffer): string {
 	const bytes = Buffer.isBuffer(source)
 		? source
-		: Buffer.from(source.replace(/\r\n/g, "\n"), "utf8");
+		: source.replace(/\r\n/g, "\n");
 	return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 }
 
@@ -219,34 +197,34 @@ export async function stageHoboSdkWitRoot(): Promise<string> {
 
 async function stageWasiServicesWitRoot(): Promise<string> {
 	const root = await mkdtemp(join(tmpdir(), "hobo-wit-services-"));
-	await writeFile(
-		join(root, "local-services.wit"),
-		`package hobo:test-services@0.1.0;\nworld local-services {\n  import wasi:keyvalue/store@0.2.0;\n  import wasi:blobstore/blobstore@0.2.0;\n}\n`,
-	);
-	for (const [name, source] of [
-		["keyvalue", "wasi-keyvalue-store.wit"],
-		["blobstore", "wasi-blobstore-blobstore.wit"],
-	] as const) {
-		const dir = join(root, "deps", name);
-		await mkdir(dir, { recursive: true });
-		await cp(join(WIT_ROOT, "deps", source), join(dir, source));
+	try {
+		await writeFile(
+			join(root, "local-services.wit"),
+			`package hobo:test-services@0.1.0;\nworld local-services {\n  import wasi:keyvalue/store@0.2.0;\n  import wasi:blobstore/blobstore@0.2.0;\n}\n`,
+		);
+		for (const [name, source] of [
+			["keyvalue", "wasi-keyvalue-store.wit"],
+			["blobstore", "wasi-blobstore-blobstore.wit"],
+		] as const) {
+			const dir = join(root, "deps", name);
+			await mkdir(dir, { recursive: true });
+			await cp(join(WIT_ROOT, "deps", source), join(dir, source));
+		}
+		return root;
+	} catch (error) {
+		await rm(root, { recursive: true, force: true });
+		throw error;
 	}
-	return root;
 }
 
-export async function writeGeneratedBindings(
-	options: { outDir?: string } = {},
-): Promise<string[]> {
-	const outDir = resolve(options.outDir ?? GENERATED_ROOT);
-	await rm(outDir, { recursive: true, force: true });
-
-	const allFiles: string[] = [];
+async function generateDeclarations() {
+	const { types } = await import("@bytecodealliance/jco");
+	const files = new Map<string, string>();
 	let stagedRoot: string | undefined;
 	let stagedWasiRoot: string | undefined;
 
 	try {
 		for (const target of GENERATION_TARGETS) {
-			const targetOut = join(outDir, target.outSubdir);
 			let witInput: string;
 			if ("stagedHoboOnly" in target && target.stagedHoboOnly) {
 				stagedRoot ??= await stageHoboSdkWitRoot();
@@ -258,23 +236,12 @@ export async function writeGeneratedBindings(
 				witInput = join(PACKAGE_ROOT, target.witPath);
 			}
 
-			await execFileAsync(
-				process.execPath,
-				[
-					"--",
-					jcoExecutable(),
-					"types",
-					`--world-name=${target.worldName}`,
-					`--out-dir=${targetOut}`,
-					"--",
-					witInput,
-				],
-				{ cwd: PACKAGE_ROOT },
-			);
-			await normalizeGeneratedTree(targetOut);
-			for (const fileName of await listDeclarationFiles(targetOut)) {
-				allFiles.push(
-					relative(outDir, join(targetOut, fileName)).replace(/\\/g, "/"),
+			const outputs = await types(witInput, { worldName: target.worldName });
+			for (const [name, bytes] of Object.entries(outputs)) {
+				const path = `${target.outSubdir}/${name}`;
+				files.set(
+					path,
+					normalizeDeclaration(Buffer.from(bytes).toString("utf8")),
 				);
 			}
 		}
@@ -287,46 +254,50 @@ export async function writeGeneratedBindings(
 		}
 	}
 
-	return allFiles.sort();
+	return files;
+}
+
+export async function writeGeneratedBindings(
+	options: { outDir?: string } = {},
+): Promise<string[]> {
+	const outDir = resolve(options.outDir ?? GENERATED_ROOT);
+	const files = await generateDeclarations();
+	await rm(outDir, { recursive: true, force: true });
+	const dirs = new Set(
+		[...files.keys()].map((name) => dirname(join(outDir, name))),
+	);
+	await Promise.all([...dirs].map((dir) => mkdir(dir, { recursive: true })));
+	await Promise.all(
+		[...files].map(([name, source]) => writeFile(join(outDir, name), source)),
+	);
+	return [...files.keys()].sort();
 }
 
 export async function assertGeneratedMatches(
 	options: { generatedRoot?: string } = {},
 ): Promise<{ checked: number }> {
 	const generatedRoot = options.generatedRoot ?? GENERATED_ROOT;
-	const tempDir = await mkdtemp(join(tmpdir(), "hobo-wit-jco-"));
-
-	try {
-		const expectedFileNames = await writeGeneratedBindings({ outDir: tempDir });
-		const actualFileNames = await listDeclarationFiles(
-			generatedRoot,
-			generatedRoot,
+	const files = await generateDeclarations();
+	const expectedFileNames = [...files.keys()].sort();
+	const actualFileNames = await listDeclarationFiles(generatedRoot);
+	if (actualFileNames.join("\n") !== expectedFileNames.join("\n")) {
+		throw new Error(
+			`wit_toolchain.generated_file_drift: expected ${expectedFileNames.join(",")}, got ${actualFileNames.join(",")}`,
 		);
-
-		if (actualFileNames.join("\n") !== expectedFileNames.join("\n")) {
-			throw new Error(
-				`wit_toolchain.generated_file_drift: expected ${expectedFileNames.join(",")}, got ${actualFileNames.join(",")}`,
-			);
-		}
-
-		for (const fileName of expectedFileNames) {
-			const expected = await readFile(join(tempDir, fileName), "utf8");
-			const actual = await readFile(join(generatedRoot, fileName), "utf8");
-			if (actual !== expected) {
-				throw new Error(`wit_toolchain.generated_content_drift: ${fileName}`);
-			}
-		}
-
-		return { checked: expectedFileNames.length };
-	} finally {
-		await rm(tempDir, { recursive: true, force: true });
 	}
+
+	for (const fileName of expectedFileNames) {
+		const expected = files.get(fileName);
+		const actual = await readFile(join(generatedRoot, fileName), "utf8");
+		if (actual !== expected) {
+			throw new Error(`wit_toolchain.generated_content_drift: ${fileName}`);
+		}
+	}
+
+	return { checked: files.size };
 }
 
-async function listDeclarationFiles(
-	root: string,
-	relativeRoot = root,
-): Promise<string[]> {
+async function listDeclarationFiles(root: string): Promise<string[]> {
 	const files: string[] = [];
 
 	async function visit(directory: string) {
@@ -337,7 +308,7 @@ async function listDeclarationFiles(
 				continue;
 			}
 			if (entry.name.endsWith(".d.ts")) {
-				files.push(relative(relativeRoot, path).replace(/\\/g, "/"));
+				files.push(relative(root, path).replace(/\\/g, "/"));
 			}
 		}
 	}
@@ -346,17 +317,13 @@ async function listDeclarationFiles(
 	return files.sort();
 }
 
-async function normalizeGeneratedTree(root: string) {
-	for (const fileName of await listDeclarationFiles(root)) {
-		const path = join(root, fileName);
-		const text = await readFile(path, "utf8");
-		const normalized = text
-			.replace(/\r\n/g, "\n")
-			.replace(/[ \t]+$/gm, "")
-			.replace(/\s+$/u, "");
-		const lines = /\b(export|import)\b/.test(normalized)
-			? [normalized]
-			: [normalized, "export {};"];
-		await writeFile(path, [...lines, ""].join("\n"));
-	}
+function normalizeDeclaration(text: string) {
+	const normalized = text
+		.replace(/\r\n/g, "\n")
+		.replace(/[ \t]+$/gm, "")
+		.replace(/\s+$/u, "");
+	const moduleText = /\b(export|import)\b/.test(normalized)
+		? normalized
+		: `${normalized}\nexport {};`;
+	return `${moduleText}\n`;
 }

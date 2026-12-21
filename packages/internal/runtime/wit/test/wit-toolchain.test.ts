@@ -2,7 +2,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import pact from "../contracts/pacts/wit-contract-registry.pact.json";
+import pact from "../contracts/pacts/wit-contract-registry.pact.json" with {
+	type: "json",
+};
 import {
 	buildComponentManifest,
 	extractComponentSurface,
@@ -28,6 +30,7 @@ describe("@hobo/runtime-wit contract registry pact", () => {
 	it("fetch lock interaction matches pinned interface list response", async () => {
 		const lock = await loadToolchainLock(LOCK_PATH);
 		const interaction = pact.interactions[0];
+		if (!interaction) throw new Error("Missing lock interaction");
 		expect(interaction.response.body.schema).toBe(lock.schema);
 		expect(interaction.response.body.package).toBe(lock.package);
 		expect(lock.witDeps.length).toBeGreaterThan(0);
@@ -105,7 +108,7 @@ describe("toolchain lock verification", () => {
 			verifyVendoredWit(drifted, PACKAGE_ROOT),
 		).rejects.toMatchObject({
 			code: "wit.digest_mismatch",
-			pinId: drifted.witDeps[0].id,
+			pinId: drifted.witDeps[0]?.id,
 		});
 	});
 
