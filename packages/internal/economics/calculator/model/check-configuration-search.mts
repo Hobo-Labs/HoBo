@@ -1,5 +1,5 @@
+import { solveSmt } from "@hobo/model-check/smt";
 import "./replay-carry.mts";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { searchConfigurations } from "../dist/index.js";
 import { traversal } from "./traversal.mts";
@@ -9,7 +9,7 @@ const proof = readFileSync(
 	"utf8",
 ).replace("(< cost best)", traversal("less"));
 function check(program: string, expected: string) {
-	const output = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in"], {
+	const output = solveSmt(undefined, {
 		input: program,
 		encoding: "utf8",
 	}).trim();

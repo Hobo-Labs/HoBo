@@ -1,6 +1,6 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 
@@ -119,7 +119,7 @@ ok(
 );
 strictEqual(terms.size, 6);
 const solve = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:12"], {
+	solveSmt(12, {
 		input,
 		encoding: "utf8",
 	}).trim();
