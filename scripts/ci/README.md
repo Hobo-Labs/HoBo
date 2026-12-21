@@ -139,7 +139,12 @@ verification skills as a warm runner. An unresolved input still selects the
 full suite. The gate passes one planned skill list to every shard.
 The [impact-gate verification skill](../../.agents/skills/verify-ci-impact-gate/VERIFY.md)
 checks proof reuse, coverage, sharding, and the conditions for elapsed-time
-savings.
+savings. Its workflow simulator prepares the job order, dependencies and
+expression tokens once per workflow. Each scenario evaluates the actual
+conditions with its own context, job results and outputs. The model mutations
+use isolated directories and respect `FORMAL_MODEL_JOBS` (default 2).
+Run `FORMAL_MODEL_JOBS=1 bash scripts/checks/state-machine.sh .agents/skills/verify-ci-impact-gate`
+to reproduce a failure serially.
 
 When the lockfile changes on main, [Runner cache prewarm](../../.github/workflows/runner-cache-prewarm.yml)
 fetches dependencies into the shared pnpm store. Self-hosted runners check out

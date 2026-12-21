@@ -99,6 +99,10 @@ A plan with Docker lanes runs them in `validate-docker` on a GitHub-hosted
 runner, and the gate passes only when that job succeeded too. The gate is a
 job on every ready pull request, including each layer of a stack, and on every
 merge group; nothing posts its result through the API.
+The mutation runner uses up to `FORMAL_MODEL_JOBS` workers per model
+(two by default). Each case has its own directory and state files.
+Set the limit to one for serial execution. All workers settle before cleanup.
+
 Six mutations must fail: the split relay without a status function (the bug
 that failed every merge group on 2026-12-17), the gate without a status
 function, the gate with `!cancelled()` instead of `always()` for merge groups,
@@ -107,7 +111,9 @@ and the gate ignoring the plan, the groups or the Docker lanes.
 `tests/skip-propagation.mts` parses the gate job of every workflow in
 `REQUIRED_CHECK_GATES` (`scripts/checks/lint-actions.ts`), builds its `needs`
 graph and settles it with `scripts/ci/job-results.mts`, which evaluates each
-real `if` with GitHub's status-function semantics. It enumerates events, stack
+real `if` with GitHub's status-function semantics. Only job order, ancestors
+and expression tokens are prepared once per workflow. Every scenario gets
+new job results, context and status values. It enumerates events, stack
 position, attempts, groups, Docker lanes, run cancellation, each lane's result and both
 recovery probes, and compares the gate's own `GATE` expression with GateSound in
 every case. The copy of `hobo-ci.yml` from before the fix in
