@@ -180,7 +180,9 @@ function checkMeasurements() {
 			.split(`const ${direction}WithProtobufJs = new Set([`)[1]
 			?.split("]);")[0];
 		if (!list) throw new Error(`Missing codec registry for ${direction}`);
-		for (const [, name] of list.matchAll(/"([^"]+)"/gu)) {
+		for (const entry of list.trim().replace(/,$/u, "").split(",")) {
+			const name = /^"([A-Za-z_][\w.]*)"$/u.exec(entry.trim())?.[1];
+			if (!name) throw new Error(`Invalid codec registry for ${direction}`);
 			if (!expected.delete(`${direction} ${name}`))
 				throw new Error(
 					`No consistent protobufjs win for ${direction} ${name}`,

@@ -4,6 +4,7 @@ import {
 	copyFileSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -65,6 +66,17 @@ test("schema policy covers nested projects, imports, aliases and benchmark evide
 		"npm:pbf@4",
 	])
 		assert.match(check("", { other: spec }).stderr, /unapproved schema tool/u);
+	const registry = join(cwd, "packages/internal/core/kernel/src/protobuf.ts");
+	const original = readFileSync(registry, "utf8");
+	const winner = '"hobo.fleet.WorkReceipt",';
+	for (const replacement of [
+		`// ${winner}`,
+		`${winner} 'hobo.fleet.SessionClose',`,
+	]) {
+		writeFileSync(registry, original.replace(winner, replacement));
+		assert.match(check("").stderr, /codec registry|protobufjs win/u);
+	}
+	writeFileSync(registry, original);
 	writeFileSync(join(cwd, "scripts/checks/schema-codecs.tsv"), "header\n");
 	assert.match(check("").stderr, /consistent protobufjs win/u);
 });
