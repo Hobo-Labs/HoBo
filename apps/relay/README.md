@@ -170,6 +170,9 @@ it, and the package's build (`tsconfig.json`) leaves it out, so what Vercel
 compiles and bundles for the relay is unchanged and needs neither
 `@hobo/bindles` nor its requirement builders at run time; `tsconfig.check.json`
 type-checks it.
+The cache and Yard use the return types of their public factories. This keeps
+the type checker from naming dependencies through another package’s private
+installation paths.
 
 `test/relay-bindle.test.ts` ties the declaration to the relay so it cannot
 drift: each queue topic and its consumer file equal `vercel.json`'s queue
