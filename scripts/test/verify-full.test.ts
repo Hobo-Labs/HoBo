@@ -13,6 +13,7 @@ import { constants, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { runChecks } from "../dev/verify-checks.mts";
 import { verificationEnv } from "../dev/verify-full.mts";
 
 it("keeps generated files out of the root unit cache while tracking test sources", () => {
@@ -153,3 +154,41 @@ import(${JSON.stringify(wrappers)}).then(({wrapperDirectory}) => {
 		});
 	}
 }
+
+it("runs independent checks once, bounded by the pool size", async () => {
+	const names = ["one", "two", "three", "four"];
+	const started: string[] = [];
+	let active = 0;
+	let peak = 0;
+	const code = await runChecks(
+		names,
+		async (name) => {
+			started.push(name);
+			peak = Math.max(peak, ++active);
+			await Promise.resolve();
+			active--;
+			return 0;
+		},
+		2,
+	);
+	assert.equal(code, 0);
+	assert.equal(peak, 2);
+	assert.deepEqual(started, names);
+});
+
+it("drains active checks on failure without scheduling more", async () => {
+	const events: string[] = [];
+	const code = await runChecks(
+		["bad", "slow", "later"],
+		async (name) => {
+			events.push(name);
+			if (name === "bad") return 17;
+			await Promise.resolve();
+			events.push("done");
+			return 0;
+		},
+		2,
+	);
+	assert.equal(code, 17);
+	assert.deepEqual(events, ["bad", "slow", "done"]);
+});

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -366,6 +366,11 @@ test("cached architecture checks recheck changed sources, added files and baseli
 		const clean = await check();
 		assert.deepEqual(clean.problems, []);
 		assert.deepEqual(await check(), clean);
+		const receipt = path.join(options.cacheDir, "architecture.clean");
+		const beforeLog = await readFile(receipt, "utf8");
+		await write(root, "packages/family/demo-contract/.turbo/test.log", "ok");
+		assert.deepEqual(await check(), clean);
+		assert.equal(await readFile(receipt, "utf8"), beforeLog);
 		await write(root, demoSourcePath, rawInputWithEventStoreSource);
 		const failed = await check();
 		assert.ok(failed.problems.length);
