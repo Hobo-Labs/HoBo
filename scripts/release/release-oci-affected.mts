@@ -46,6 +46,7 @@ const RELEASE_BUILD_INPUTS = [
 ] as const;
 
 const EXTRA_INPUTS = new Map<string, readonly string[]>([
+	["hobo-codegen", ["tools/cue-ts/"]],
 	[
 		"hobo-sdk",
 		[

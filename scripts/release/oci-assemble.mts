@@ -1259,8 +1259,23 @@ function linkOrCopy(from: string, to: string): void {
 
 export type LayerCache = Readonly<{ dir: string }>;
 
-function statKey(entries: readonly TarEntry[]): string {
+const GZIP_MEMBER_BYTES = 4 * 1024 * 1024;
+const GZIP_OPTIONS = { memLevel: 9, chunkSize: 256 * 1024 } as const;
+
+function layerCompression(entries: readonly TarEntry[]): 0 | 4 {
+	let packed = false;
+	for (const entry of entries) {
+		if (entry.type !== "file") continue;
+		if (entry.path.startsWith("sdk/artifacts/") && entry.path.endsWith(".tgz"))
+			packed = true;
+		else if (entry.path !== "sdk/artifacts/MANIFEST.json") return 4;
+	}
+	return packed ? 0 : 4;
+}
+
+function statKey(entries: readonly TarEntry[], level: number): string {
 	const hash = createHash("sha256");
+	hash.update(`gzip:${GZIP_MEMBER_BYTES}:${GZIP_OPTIONS.memLevel}:${level}\0`);
 	for (const entry of entries) {
 		hash.update(
 			`${entry.path}\0${entry.type}\0${entry.mode}\0${entry.owner.uid}:${entry.owner.gid}\0${entry.mtime}\0${entry.size}\0${entry.linkname ?? ""}\0${entry.identity ?? ""}\n`,
@@ -1272,20 +1287,21 @@ function statKey(entries: readonly TarEntry[]): string {
 type BuiltLayer = Readonly<{ digest: string; diffId: string; size: number }>;
 
 const gzipAsync = promisify(gzip);
-const GZIP_MEMBER_BYTES = 4 * 1024 * 1024;
 
 class LayerWriter {
 	readonly #fd: number;
+	readonly #level: number;
 	readonly #diff = createHash("sha256");
 	readonly #gz = createHash("sha256");
 	readonly #inFlight: Promise<Buffer>[] = [];
-	readonly #limit = Math.max(2, availableParallelism());
+	readonly #limit = Math.min(5, availableParallelism() + 1);
 	#pending: Buffer[] = [];
 	#pendingBytes = 0;
 	size = 0;
 	written = 0;
 
-	constructor(path: string) {
+	constructor(path: string, level: number) {
+		this.#level = level;
 		this.#fd = openSync(path, "w");
 	}
 
@@ -1309,7 +1325,9 @@ class LayerWriter {
 		const member = Buffer.concat(this.#pending);
 		this.#pending = [];
 		this.#pendingBytes = 0;
-		this.#inFlight.push(gzipAsync(member, { level: 6 }));
+		this.#inFlight.push(
+			gzipAsync(member, { ...GZIP_OPTIONS, level: this.#level }),
+		);
 		while (this.#inFlight.length >= this.#limit) await this.#drainOne();
 	}
 
@@ -1382,7 +1400,10 @@ async function buildLayer(
 	cache: LayerCache | undefined,
 	stageLayers: ReadonlyMap<string, StageLayer>,
 ): Promise<BuiltLayer> {
-	const key = cache ? join(cache.dir, `${statKey(entries)}.json`) : undefined;
+	const level = layerCompression(entries);
+	const key = cache
+		? join(cache.dir, `${statKey(entries, level)}.json`)
+		: undefined;
 	if (key && existsSync(key)) {
 		const hit = readJson<BuiltLayer>(key);
 		const cached = blobPath(cache?.dir ?? "", hit.digest);
@@ -1393,7 +1414,7 @@ async function buildLayer(
 	}
 	const stageTars = new Map<string, number>();
 	const partial = join(layout, `layer.partial-${process.pid}`);
-	const writer = new LayerWriter(partial);
+	const writer = new LayerWriter(partial, level);
 	const recorded: TarEntry[] = [];
 	try {
 		for (const entry of entries) {

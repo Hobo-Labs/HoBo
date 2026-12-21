@@ -17,8 +17,14 @@ import { fetchPinned } from "@hobo/core/fetch-pinned";
 import { isJsonNumber } from "./json.js";
 import type { CueVetResult, CueViolation, DataModelPackage } from "./types.js";
 
+const stagedPin = new URL("../mise.toml", import.meta.url);
 const pin = /^cue = "(\d+\.\d+\.\d+)"$/mu.exec(
-	readFileSync(new URL("../../../mise.toml", import.meta.url), "utf8"),
+	readFileSync(
+		existsSync(stagedPin)
+			? stagedPin
+			: new URL("../../../mise.toml", import.meta.url),
+		"utf8",
+	),
 )?.[1];
 if (!pin) throw new Error("Missing exact cue version in mise.toml");
 const CUE_VERSION = `v${pin}`;
