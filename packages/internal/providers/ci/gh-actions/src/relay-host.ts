@@ -16,6 +16,7 @@ import {
 	type VerifiedWebhook,
 } from "./http-handler.js";
 import type { IdentityVerifier } from "./oidc.js";
+import { providerPairing } from "./provider-pairing.js";
 import { createRelayMcp, isRelayMcpPath } from "./relay-mcp.js";
 import type { RelayMcpStore } from "./relay-mcp-server.js";
 import {
@@ -103,14 +104,17 @@ export function createRelayHost(options: {
 			now,
 		});
 	};
+	const pair = providerPairing(options.publicOrigin, options.authenticate);
 	const runtime = createHostedRelayRuntime({
 		enqueueReviewedWorkflow: options.enqueueReviewedWorkflow,
 		store,
 		github,
 		identity,
 		webhookSecret,
-		control: async (request) =>
-			createHostedControlPlane({
+		control: async (request) => {
+			const paired = await pair(request);
+			if (paired instanceof Response) return paired;
+			return createHostedControlPlane({
 				relay: await relay(),
 				store,
 				github,
@@ -118,7 +122,8 @@ export function createRelayHost(options: {
 				publicOrigin: options.publicOrigin,
 				assets: options.assets,
 				// This host's operator owns its provider inventory.
-			})(request),
+			})(paired);
+		},
 		onLeaseFailure: (leaseId) =>
 			log({ level: "error", event: "worker.lease_failed", leaseId }),
 		now,

@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { HOSTED_RUNNER_PROVIDERS } from "@hobo/ci-runner-catalog/runner-order";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
@@ -16,9 +17,7 @@ import { ciProjectJsonSchema } from "../src/project-schema.js";
 const KINDS = [
 	"local",
 	"github",
-	"blacksmith",
-	"depot",
-	"warpbuild",
+	...HOSTED_RUNNER_PROVIDERS,
 	"kubernetes",
 	"hobo-box-worker",
 	"vercel",
@@ -124,10 +123,12 @@ describe("shipped provider schema", () => {
 		expect(JSON.stringify(schema)).not.toContain("KubernetesScaleSet");
 	});
 
-	it("is a oneOf of nine closed kind-specific shapes", () => {
+	it("is a oneOf of closed provider shapes", () => {
 		const schema = ciProjectProvidersJsonSchema();
 		const provider = schema.$defs?.Provider;
-		expect(provider?.oneOf).toHaveLength(KINDS.length);
+		expect(provider?.oneOf).toHaveLength(
+			KINDS.length - HOSTED_RUNNER_PROVIDERS.length + 1,
+		);
 		for (const entry of provider?.oneOf ?? []) {
 			const name = String(entry.$ref).replace("#/$defs/", "");
 			expect(schema.$defs?.[name]).toMatchObject({

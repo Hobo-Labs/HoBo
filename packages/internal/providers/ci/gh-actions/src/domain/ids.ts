@@ -1,3 +1,4 @@
+import { HOSTED_RUNNER_PROVIDERS } from "@hobo/ci-runner-catalog/runner-order";
 import * as Schema from "effect/Schema";
 
 export const GhAccountId = Schema.NonEmptyString.pipe(
@@ -87,15 +88,7 @@ export const EpochMs = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).pipe(
 );
 export type EpochMs = typeof EpochMs.Type;
 
-export const GH_HOSTED_PROVIDERS = [
-	"blacksmith",
-	"depot",
-	"namespace",
-	"warpbuild",
-	"ubicloud",
-	"boat",
-	"runs-on",
-] as const;
+export const GH_HOSTED_PROVIDERS = HOSTED_RUNNER_PROVIDERS;
 
 export const GhHostedProviderKey = Schema.Literals(GH_HOSTED_PROVIDERS);
 export type GhHostedProviderKey = typeof GhHostedProviderKey.Type;

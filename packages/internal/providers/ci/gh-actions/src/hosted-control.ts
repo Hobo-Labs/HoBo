@@ -79,6 +79,14 @@ import {
 	prepareOnboarding,
 } from "./onboarding.js";
 import { githubCiProviders } from "./provider-contracts.js";
+import { RoutingRepository, selectProvider } from "./provider-routing.js";
+import {
+	observedRunnerLabels,
+	PROVIDER_SETTINGS_PATH,
+	type ProviderSettingsStore,
+	parseProviderSettings,
+	updateProviderSettings,
+} from "./provider-settings.js";
 
 /** What the account control plane needs from a store beyond the relay's own port. */
 export interface HostedControlStore extends HostedRelayStore {
@@ -312,6 +320,7 @@ export function createHostedControlPlane(options: {
 		deploymentId: string | null;
 	};
 	fleet?: RelayFleet | undefined;
+	providerSettings?: ProviderSettingsStore | undefined;
 	/**
 	 * The relay reads its configuration from a config service and never
 	 * writes it (the hosted relay, ADR-0179): every `isConfigWriteRoute`
@@ -401,6 +410,155 @@ export function createHostedControlPlane(options: {
 								: "policy:write";
 			if (!principal.scopes.includes(required))
 				throw new ControlError(403, "account scope required");
+			if (path === PROVIDER_SETTINGS_PATH) {
+				if (!principal.scopes.includes("policy:read"))
+					throw new ControlError(403, "account read scope required");
+				if (request.method !== "GET" && request.method !== "PUT")
+					throw new ControlError(405, "method not allowed");
+				const { accountId } = principal;
+				const current = await state();
+				const config = current.configuration;
+				const account = config?.accounts.find((item) => item.id === accountId);
+				if (!config || !account)
+					throw new ControlError(404, "account not found");
+				const connections = config.connections.filter(
+					(connection) =>
+						connection.accountId === accountId &&
+						principal.installationIds.includes(connection.installationId),
+				);
+				const repositoryId = url.searchParams.get("repositoryId");
+				if (request.method === "GET" && repositoryId !== null) {
+					const connection = connections.find(
+						(entry) => String(entry.repositoryId) === repositoryId,
+					);
+					if (!connection)
+						throw new ControlError(404, "repository not connected");
+					return response(
+						200,
+						JSON.stringify(
+							await observedRunnerLabels(
+								options.github,
+								connection,
+								url.searchParams.get("provider"),
+							),
+						),
+					);
+				}
+				const remote = options.providerSettings;
+				if (options.readOnlyConfig && !remote)
+					throw new ControlError(
+						503,
+						"durable provider settings storage is not connected",
+					);
+				const key = `ci-integrations:${accountId}`;
+				const saved = remote ? await remote.read(accountId) : undefined;
+				const local = remote ? undefined : await store.controlRecord(key);
+				if (local && local.accountId !== accountId)
+					throw new ControlError(403, "account mismatch");
+				const settings = parseProviderSettings(saved?.body ?? local?.bodyJson);
+				const preview = url.searchParams.get("preview");
+				if (preview !== null && request.method === "GET") {
+					const connection = connections.find(
+						(c) => c.repository.toLowerCase() === preview.toLowerCase(),
+					);
+					if (!connection || !remote)
+						throw new ControlError(404, "hosted repository not connected");
+					const result = await options.github.request(
+						connection.installationId,
+						`/repos/${connection.repository}`,
+					);
+					if (!result.ok) {
+						await result.body?.cancel();
+						throw new ControlError(502, "GitHub repository unavailable");
+					}
+					const target = RoutingRepository.safeParse(await result.json());
+					if (!target.success || target.data.id !== connection.repositoryId)
+						throw new ControlError(403, "repository mismatch");
+					const decision = selectProvider(
+						settings,
+						{ id: 1, repository: target.data },
+						connection.repository,
+						url.searchParams,
+					);
+					return response(
+						200,
+						JSON.stringify({
+							repository: connection.repository,
+							private: target.data.private,
+							ownerType: target.data.owner.type,
+							decision: decision ?? null,
+						}),
+					);
+				}
+				const version = remote ? (saved?.version ?? null) : current.revision;
+				const etag = JSON.stringify(
+					Buffer.from(
+						JSON.stringify([options.publicOrigin, accountId, version]),
+					).toString("base64url"),
+				);
+				if (request.method === "GET") {
+					const result = response(
+						200,
+						JSON.stringify({
+							accountId,
+							directRouting: !!remote,
+							...settings,
+							canWrite: principal.scopes.includes("policy:write"),
+							repositories: connections.map(({ repositoryId, repository }) => ({
+								repositoryId,
+								repository,
+							})),
+							offers: account.offers
+								.filter((offer) => offer.backend === "gh-actions")
+								.map(({ provider, runsOn, enabled, bridgeAcknowledged }) => ({
+									provider,
+									runsOn,
+									enabled:
+										enabled &&
+										bridgeAcknowledged &&
+										!relay.options.denyUnisolated,
+								})),
+						}),
+					);
+					result.headers.set("etag", etag);
+					return result;
+				}
+				if (!request.headers.has("if-match"))
+					throw new ControlError(428, "If-Match required");
+				if (request.headers.get("if-match") !== etag)
+					throw new ControlError(409, "settings changed");
+				if (
+					request.headers.get("content-type")?.split(";")[0]?.trim() !==
+					"application/json"
+				)
+					throw new ControlError(415, "JSON required");
+				const next = updateProviderSettings(settings, await readBody(request));
+				for (const policy of next.routing) {
+					const prior = settings.routing.find((item) => item.id === policy.id);
+					if (JSON.stringify(prior) === JSON.stringify(policy)) continue;
+					if (
+						!remote ||
+						policy.repositoryIds.some(
+							(id) => !connections.some((c) => c.repositoryId === id),
+						)
+					)
+						throw new ControlError(403, "repository not connected");
+				}
+				const body = JSON.stringify(next);
+				if (remote) {
+					if (!(await remote.write(accountId, body, saved?.version)))
+						throw new ControlError(409, "settings changed");
+				} else
+					await store.configureWithRecord(
+						config,
+						current.revision,
+						relay.now(),
+						key,
+						accountId,
+						body,
+					);
+				return response(200, JSON.stringify(next));
+			}
 			// account credential that may read (`policy:read`) may see it. The
 			if (path === RELAY_FLEET_MEMBERS_PATH) {
 				if (request.method !== "GET")

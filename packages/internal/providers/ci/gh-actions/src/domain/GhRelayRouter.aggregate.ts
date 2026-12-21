@@ -1,4 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
+import { RUNNER_PROVIDER_CATALOG } from "@hobo/ci-runner-catalog/runner-order";
 import * as Schema from "effect/Schema";
 import {
 	BackoffMs,
@@ -796,6 +797,17 @@ export class GhRelayRouter extends Domain.Aggregate("GhRelayRouter", {
 
 				if (isGhHostedProviderKey(step.key)) {
 					const provider = step.key;
+					if (
+						!cmd.context.isPrivate &&
+						RUNNER_PROVIDER_CATALOG.get(provider)?.publicRepositories === "no"
+					) {
+						skipped.push({
+							step: provider,
+							reason: "public_repository",
+							detail: "",
+						});
+						continue;
+					}
 					const raw = rawLabels[0];
 					if (rawLabels.length !== 1 || raw === undefined) {
 						skipped.push({

@@ -1,4 +1,5 @@
 import {
+	MAX_RUNNER_ORDER_STEPS,
 	type ParsedRunnerOrder,
 	RUNNER_AUTO_SIZES,
 	RUNNER_RETRY_TARGETS,
@@ -6,9 +7,9 @@ import {
 import {
 	DEFAULT_RUNNER_ORDER,
 	parseRunnerOrder,
+	RUNNER_STEP_KEYS,
 } from "@hobo/ci-runner-catalog/runner-order";
 import { z } from "zod";
-import { RUNNER_STEP_KEYS } from "./project-runner-keys.js";
 
 const whole = (min: number, max: number) => z.number().int().min(min).max(max);
 
@@ -36,7 +37,7 @@ export const RunnerOrderDocumentSchema = z
 					.strict(),
 			)
 			.min(1)
-			.max(16),
+			.max(MAX_RUNNER_ORDER_STEPS),
 
 		skipUnhealthy: z.boolean().optional(),
 		retry: z

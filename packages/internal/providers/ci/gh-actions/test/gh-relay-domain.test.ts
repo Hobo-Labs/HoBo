@@ -1948,6 +1948,10 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 		);
 		expect(isGhProviderLabel("boat", "boat")).toBe(true);
 		expect(isGhProviderLabel("boat", "boat-impostor")).toBe(false);
+		expect(isGhProviderLabel("jog", "jog-4vcpu")).toBe(true);
+		expect(isGhProviderLabel("jog", "jog-4vcpu-impostor")).toBe(false);
+		expect(isGhProviderLabel("tuist", "tuist-macos")).toBe(true);
+		expect(isGhProviderLabel("tuist", "jog-4vcpu")).toBe(false);
 	});
 
 	it("replies on idempotent acquire with the holding machine runs-on label", () => {

@@ -1,3 +1,4 @@
+import { HOSTED_RUNNER_PROVIDERS } from "@hobo/ci-runner-catalog/runner-order";
 import {
 	PRIVATE_KEY_PATTERN,
 	type RedactionPattern,
@@ -6,13 +7,9 @@ import {
 	SIGNED_JWT_PATTERN,
 } from "@hobo/redaction";
 import { z } from "zod";
+import { hostedRunnerAdapters } from "./provider-contracts.js";
 
-export const RUNNER_INTEGRATION_PROVIDERS = [
-	"blacksmith",
-	"depot",
-	"jog",
-	"boat",
-] as const;
+export const RUNNER_INTEGRATION_PROVIDERS = HOSTED_RUNNER_PROVIDERS;
 export type RunnerIntegrationProvider =
 	(typeof RUNNER_INTEGRATION_PROVIDERS)[number];
 export const RUNNER_INTEGRATION_AUTH_METHODS = [
@@ -41,12 +38,128 @@ export interface RunnerProviderProfile {
 	readonly notes: string;
 }
 
+function runnerAdapter(provider: RunnerIntegrationProvider) {
+	const adapter = hostedRunnerAdapters.get(provider);
+	if (!adapter) throw new Error(`Missing runner adapter for ${provider}`);
+	return adapter;
+}
+
+function githubAppProfile(
+	provider: RunnerIntegrationProvider,
+	docsUrl: string,
+	ceremonyUrl = docsUrl,
+): RunnerProviderProfile {
+	const adapter = runnerAdapter(provider);
+	return {
+		provider,
+		displayName: adapter.displayName,
+		authMethods: ["github-app"],
+		labelPattern: adapter.labelPattern,
+		exampleLabel: adapter.defaultLabel,
+		ceremonyUrl,
+		docsUrl,
+		notes: "Install the provider's GitHub App for the target repository.",
+	};
+}
+
 export const RUNNER_PROVIDER_PROFILES = {
+	namespace: githubAppProfile(
+		"namespace",
+		"https://namespace.so/docs",
+		"https://cloud.namespace.so",
+	),
+	warpbuild: githubAppProfile(
+		"warpbuild",
+		"https://docs.warpbuild.com",
+		"https://app.warpbuild.com",
+	),
+	ubicloud: githubAppProfile("ubicloud", "https://console.ubicloud.com"),
+	"runs-on": githubAppProfile("runs-on", "https://runs-on.com/docs/"),
+	starsling: githubAppProfile(
+		"starsling",
+		"https://docs.starsling.dev",
+		"https://runners.starsling.dev",
+	),
+	monkci: githubAppProfile(
+		"monkci",
+		"https://monkci.com/docs",
+		"https://app.monkci.com",
+	),
+	runloft: githubAppProfile(
+		"runloft",
+		"https://runloft.dev/docs/",
+		"https://runloft.dev/app/",
+	),
+	latchkey: githubAppProfile(
+		"latchkey",
+		"https://latchkey.dev/documentation",
+		"https://latchkey.dev/sign-in",
+	),
+	berrybox: githubAppProfile(
+		"berrybox",
+		"https://docs.berrybox.io",
+		"https://berrybox.io/login",
+	),
+	celesto: githubAppProfile(
+		"celesto",
+		"https://celesto.ai/docs/ci",
+		"https://celesto.ai/dashboard",
+	),
+	instabox: githubAppProfile(
+		"instabox",
+		"https://instabox.sh/docs/use-cases/ci",
+		"https://instabox.sh",
+	),
+	lizard: githubAppProfile(
+		"lizard",
+		"https://lizard.build/ci",
+		"https://lizard.build",
+	),
+	groundbox: githubAppProfile(
+		"groundbox",
+		"https://groundbox.dev/docs/ci",
+		"https://app.groundbox.dev",
+	),
+	checklane: githubAppProfile(
+		"checklane",
+		"https://checklane.sh/docs",
+		"https://checklane.sh",
+	),
+	avrea: githubAppProfile(
+		"avrea",
+		"https://docs.avrea.com/runners/",
+		"https://console.avrea.com",
+	),
+	luxor: githubAppProfile(
+		"luxor",
+		"https://luxor.ai/docs/runners/quickstart",
+		"https://luxor.ai",
+	),
+	flamewill: githubAppProfile(
+		"flamewill",
+		"https://flamewill.com/docs/",
+		"https://flamewill.com",
+	),
+	homemade: githubAppProfile(
+		"homemade",
+		"https://docs.homemade.dev/ci-runners",
+		"https://homemade.dev",
+	),
+	heaven: githubAppProfile(
+		"heaven",
+		"https://heaven.dev/docs/github-actions-runners",
+		"https://heaven.dev",
+	),
+	tuist: githubAppProfile(
+		"tuist",
+		"https://tuist.dev/en/docs/guides/features/runners/ci-providers/github-actions",
+		"https://tuist.dev",
+	),
 	blacksmith: {
 		provider: "blacksmith",
 		displayName: "Blacksmith",
 		authMethods: ["github-app"],
-		labelPattern: /^blacksmith(-[a-z0-9]+)*$/,
+		labelPattern: runnerAdapter("blacksmith").labelPattern,
 		exampleLabel: "blacksmith-2vcpu-ubuntu-2404",
 		ceremonyUrl: "https://app.blacksmith.sh",
 		docsUrl: "https://docs.blacksmith.sh/blacksmith-administration/github-app",
@@ -57,7 +170,7 @@ export const RUNNER_PROVIDER_PROFILES = {
 		provider: "depot",
 		displayName: "Depot",
 		authMethods: ["github-app", "oidc", "secret-ref"],
-		labelPattern: /^depot-[a-z0-9.-]+$/,
+		labelPattern: runnerAdapter("depot").labelPattern,
 		exampleLabel: "depot-ubuntu-24.04",
 		ceremonyUrl: "https://depot.dev/orgs",
 		ceremonyCommand: ["depot", "login"],
@@ -70,7 +183,7 @@ export const RUNNER_PROVIDER_PROFILES = {
 		provider: "jog",
 		displayName: "Jog (usejog)",
 		authMethods: ["github-app"],
-		labelPattern: /^jog(-[a-z0-9]+)*$/,
+		labelPattern: runnerAdapter("jog").labelPattern,
 		exampleLabel: "jog",
 		ceremonyUrl: "https://usejog.com",
 		docsUrl: "https://usejog.com/docs/runners/",
@@ -81,7 +194,7 @@ export const RUNNER_PROVIDER_PROFILES = {
 		provider: "boat",
 		displayName: "Boat",
 		authMethods: ["device", "secret-ref"],
-		labelPattern: /^boat(-(small|large|xlarge))?$/,
+		labelPattern: runnerAdapter("boat").labelPattern,
 		exampleLabel: "boat",
 		ceremonyUrl: "https://docs.boat.dev/ci",
 		ceremonyCommand: ["boat", "ci", "connect"],
@@ -237,7 +350,7 @@ export type RunnerIntegration = z.infer<typeof RunnerIntegrationSchema>;
 
 export const RunnerIntegrationsSchema = z
 	.array(RunnerIntegrationSchema)
-	.max(16)
+	.max(100)
 	.superRefine((entries, ctx) => {
 		const ids = new Set<string>();
 		entries.forEach((entry, index) => {
@@ -360,3 +473,52 @@ export function buildRunnerIntegration(
 		);
 	return parsed.data;
 }
+
+export const providerSetupSteps = {
+	blacksmith:
+		"Install Blacksmith on your GitHub organization, grant repository access and enable the Ubuntu runner size in Blacksmith.",
+	depot:
+		"Connect a GitHub organization in Depot. Enable public repositories in Depot before opting in here. For builds with OIDC, add a project trust relationship for this repository and grant id-token write permission.",
+	namespace:
+		"Connect the GitHub organization in Namespace and create a Linux x64 runner profile or select a sized nscloud label.",
+	warpbuild:
+		"Install WarpBuild for the organization and allow the repository to use the selected x64 Ubuntu image.",
+	ubicloud:
+		"Select a Ubicloud project, connect its GitHub runners and choose a standard Linux runner size available in that project.",
+	boat: "Run boat ci connect and approve the Boat CI app for the organization. Check that the plan supports your runner size.",
+	"runs-on":
+		"Deploy RunsOn in your AWS account and install its GitHub App. Select a Linux x64 runner type. HoBo inserts the workflow run ID at dispatch.",
+	starsling:
+		"Connect the repository in StarSling and choose an Ubuntu image. Specify the CPU count explicitly for a two-core runner.",
+	monkci:
+		"Enable the repository in Monk CI. Choose a sized Ubuntu 24.04 label to avoid requesting the largest runner.",
+	runloft:
+		"Install Runloft for the repository. Use runloft-ubuntu-24.04 for 2 CPUs or runloft-ubuntu-24.04-4cpu for 4 CPUs.",
+	latchkey:
+		"Authorize the repository in Latchkey and check its spend limit. Jobs wait when the limit is reached.",
+	berrybox:
+		"Connect a private repository and enable each selected size in BerryBox team settings. Fund the maximum job duration.",
+	celesto:
+		"Authorize the repository in Celesto. Use celesto-standard on the trial or fund a larger sandbox.",
+	instabox:
+		"Connect GitHub to InstaBox and enable Linux sandboxes. Select instabox-medium for the free plan. Add -snapshot- followed by a saved snapshot name to a Linux label for a prebuilt toolchain.",
+	lizard:
+		"Install the Lizard GitHub App for your organization or Lizard Personal Runners for a personal repository. The big size requires a paid plan.",
+	groundbox:
+		"Enable GitHub Actions in Groundbox. Choose a fixed CPU size for predictable usage and the Ubuntu suffix to pin 24.04.",
+	checklane:
+		"Connect your organization in Checklane. Pick a fixed CPU count and use the Ubuntu suffix for 24.04.",
+	avrea:
+		"Enable Avrea runners for the repository and choose the x64 Ubuntu CPU and memory configuration.",
+	luxor:
+		"Connect GitHub to Luxor and select an Ubuntu runner within the plan's CPU limit.",
+	flamewill:
+		"Install FlameWill for the organization, fund the prepaid balance and select an arm64 pool. Only Linux Arm jobs can use it.",
+	homemade:
+		"Connect GitHub to Homemade and choose nano or tiny on Hobby. Check concurrency before selecting larger runners.",
+	jog: "Install Jog for a private repository, add prepaid credits and select the standard or Max runner label.",
+	heaven:
+		"Open GitHub Actions in a funded Heaven project, authorize Heaven CI, select a private repository you administer and approve spending. Copy the size label from Connected repositories.",
+	tuist:
+		"Install the GitHub App from the Tuist organization's Integrations tab. Link a Tuist project to the repository and select tuist-linux.",
+} satisfies Record<RunnerIntegrationProvider, string>;

@@ -30,7 +30,7 @@ const pool = z
 	.object({
 		label: z.literal("hobo"),
 		os: z.literal("linux"),
-		architecture: z.literal("x64"),
+		architecture: z.enum(["x64", "arm64"]),
 	})
 	.strict()
 	.meta({ id: "Pool" });

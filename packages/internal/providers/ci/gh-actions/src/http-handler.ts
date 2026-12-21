@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { failureRoute, reportRelayFailure } from "./failure-log.js";
 import { verifyIngressForward } from "./ingress-forward.js";
+import { providerPage } from "./provider-page.js";
 import { verifyWebhookSignature } from "./webhook-signature.js";
 
 /** An authenticated transport envelope; the application owns durable admission. */
@@ -170,6 +171,8 @@ export function createRelayHandler(options: {
 				: mounted === "/healthz" || mounted === "/readyz"
 					? mounted
 					: `${RELAY_CI_PREFIX}${mounted}`;
+		if (path === "/ci/providers" && request.method === "GET")
+			return providerPage();
 		if (path === RELAY_CI_START_FENCE_PATH) {
 			if (request.method !== "POST") return json(405, { ok: false });
 			if (!options.application.startFence) return json(503, { ok: false });
@@ -284,7 +287,8 @@ export function createRelayHandler(options: {
 			}
 		}
 		if (
-			(path.startsWith(`${RELAY_CI_PREFIX}/app-registration/`) ||
+			(path.startsWith("/ci/providers/") ||
+				path.startsWith(`${RELAY_CI_PREFIX}/app-registration/`) ||
 				path.startsWith(`${RELAY_CI_PREFIX}/accounts/self/`) ||
 				path === `${RELAY_CI_PREFIX}/fleet/members`) &&
 			!/%2f|%5c/i.test(path)

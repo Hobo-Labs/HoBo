@@ -1,5 +1,4 @@
 # Install once alongside .hobo-ci/bootstrap.ts, then pin this commit in HoBo.
-# This workflow only supports trusted private repositories and Linux x64 hosts.
 name: HoBo CI host
 run-name: HoBo lease ${{ inputs.lease_id }}
 on:
@@ -19,7 +18,7 @@ permissions:
   id-token: write
 jobs:
   host:
-    runs-on: ${{ inputs.runs_on }}
+    runs-on: ${{ startsWith(inputs.runs_on, 'runs-on=') && format(inputs.runs_on, github.run_id) || inputs.runs_on }}
     timeout-minutes: ${{ fromJSON(inputs.timeout_minutes) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

@@ -5,7 +5,7 @@ Feature: HoBo CI hosted providers
   builds it.
 
   @parity @P01 @t1
-  Scenario: P01 Seven hosted providers are routable by label, and a label must be the provider's own
+  Scenario: P01 All 24 hosted providers are routable by label, and a label must be the provider's own
     Then the hosted providers a runner order can name are:
       | provider  |
       | blacksmith |
@@ -14,7 +14,24 @@ Feature: HoBo CI hosted providers
       | warpbuild |
       | ubicloud  |
       | boat      |
-      | runs-on   |
+      | runs-on    |
+      | starsling  |
+      | monkci     |
+      | runloft    |
+      | latchkey   |
+      | berrybox   |
+      | celesto    |
+      | instabox   |
+      | lizard     |
+      | groundbox  |
+      | checklane  |
+      | avrea      |
+      | luxor      |
+      | flamewill  |
+      | homemade   |
+      | jog        |
+      | heaven     |
+      | tuist      |
     Given the runner order of "octo/app" is "depot, github"
     And a relay job for "octo/app" names these runner types:
       | type   | labels       |
