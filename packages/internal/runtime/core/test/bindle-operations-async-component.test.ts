@@ -50,11 +50,11 @@ export async function run() {
 		await writeFile(
 			builder,
 			`import { componentize } from ${JSON.stringify(pathToFileURL(componentize).href)};
-import { transpile, writeFiles } from ${JSON.stringify(pathToFileURL(transpile).href)};
+import { transpileBytes, writeFiles } from ${JSON.stringify(pathToFileURL(transpile).href)};
 import { writeFile } from 'node:fs/promises';
-const built = await componentize({witPath:${JSON.stringify(directory)},jsSource:${JSON.stringify(guest)},world:'probe',stubWasi:true});
+const built = await componentize({witPath:${JSON.stringify(directory)},jsSource:${JSON.stringify(guest)},world:'probe',stubWasi:true,optSize:true});
 await writeFile(${JSON.stringify(binary)},built.component);
-const result = await transpile(${JSON.stringify(binary)},{name:'probe',instantiation:'async',asyncMode:'jspi',asyncImports:[${JSON.stringify(`${job}#submit`)},${JSON.stringify(`${notification}#send`)},${JSON.stringify(`${scheduler}#every`)}],asyncExports:['run'],wasiShim:false});
+const result = await transpileBytes(built.component,{name:'probe',instantiation:'async',asyncMode:'jspi',asyncImports:[${JSON.stringify(`${job}#submit`)},${JSON.stringify(`${notification}#send`)},${JSON.stringify(`${scheduler}#every`)}],asyncExports:['run'],wasiShim:false});
 await writeFiles(result.files,{baseDir:${JSON.stringify(output)}});
 `,
 		);
