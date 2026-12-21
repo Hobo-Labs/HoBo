@@ -460,12 +460,22 @@ describe("createBrowserWitStationHost", () => {
 		return requested;
 	}
 
-	it("loads only the transpiled entry module and core wasm, never the source component", async () => {
+	it("loads only the entry module and core wasm in parallel and embeds verified bytes", async () => {
+		const readBlob = globalThis.fetch;
 		const requested = stubRuntimeHost({
 			"station.js": new TextEncoder().encode(
 				"export const $init = Promise.resolve();",
 			),
 			"station.core.wasm": new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]),
+		});
+
+		const fetchAsset = globalThis.fetch;
+		vi.stubGlobal("fetch", async (url: URL) => {
+			const response = await fetchAsset(url);
+			if (url.pathname.endsWith("station.js")) {
+				expect(requested).toContain("station.core.wasm");
+			}
+			return response;
 		});
 
 		const host = await createBrowserWitStationHost({
@@ -477,7 +487,12 @@ describe("createBrowserWitStationHost", () => {
 			targetLabel: "Browser WASM",
 			runtime: counterRuntime,
 		});
-		host.revoke();
+		try {
+			const html = await (await readBlob(host.url)).text();
+			expect(html).toContain('"base64":"AGFzbQEAAAA="');
+		} finally {
+			host.revoke();
+		}
 
 		expect(requested.sort()).toEqual([
 			"manifest.json",
@@ -487,32 +502,35 @@ describe("createBrowserWitStationHost", () => {
 		expect(host.evidence.componentDigest).toBe(`sha256:${"a".repeat(64)}`);
 	});
 
-	it("rejects a core wasm whose bytes do not match the manifest digest", async () => {
-		stubRuntimeHost({
-			"station.js": new TextEncoder().encode(
-				"export const $init = Promise.resolve();",
-			),
-			"station.core.wasm": new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]),
-		});
-		const realFetch = globalThis.fetch;
-		vi.stubGlobal("fetch", async (url: URL) =>
-			url.pathname.endsWith("station.core.wasm")
-				? new Response(new Uint8Array([9]))
-				: realFetch(url),
-		);
+	it.each(["station.js", "station.core.wasm"])(
+		"rejects a digest mismatch for %s",
+		async (name) => {
+			stubRuntimeHost({
+				"station.js": new TextEncoder().encode(
+					"export const $init = Promise.resolve();",
+				),
+				"station.core.wasm": new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]),
+			});
+			const realFetch = globalThis.fetch;
+			vi.stubGlobal("fetch", async (url: URL) =>
+				url.pathname.endsWith(name)
+					? new Response(new Uint8Array([9]))
+					: realFetch(url),
+			);
 
-		await expect(
-			createBrowserWitStationHost({
-				assetBaseUrl: "/HoBo/examples/runtime",
-				exampleId: "hello-counter",
-				title: "Hello Counter",
-				ui: "counter",
-				stationId: "station:browser:test",
-				targetLabel: "Browser WASM",
-				runtime: counterRuntime,
-			}),
-		).rejects.toThrow(/digest mismatch: station.core.wasm/);
-	});
+			await expect(
+				createBrowserWitStationHost({
+					assetBaseUrl: "/HoBo/examples/runtime",
+					exampleId: "hello-counter",
+					title: "Hello Counter",
+					ui: "counter",
+					stationId: "station:browser:test",
+					targetLabel: "Browser WASM",
+					runtime: counterRuntime,
+				}),
+			).rejects.toThrow(`digest mismatch: ${name}`);
+		},
+	);
 });
 
 describe("browserWitRuntimeAvailable", () => {

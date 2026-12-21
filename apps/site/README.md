@@ -215,6 +215,11 @@ digest-verified WebAssembly guest in this tab without an account. Nod is a
 reference entry that links to its app page, because it runs on a computer you
 control.
 
+The browser downloads the JavaScript entry and Wasm files in parallel and checks
+each digest before creating the preview. The preview embeds the verified bytes
+so it can also open in its own tab. Browsers with native Uint8Array base64
+methods use them for both encoding and decoding.
+
 Open **Developer console** to inspect the station pool,
 source and live preview. The control and the console use the same catalog,
 placement policy and WIT invoke contract. Run `pnpm -C apps/site examples:verify-dist`
