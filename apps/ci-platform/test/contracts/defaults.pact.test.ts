@@ -53,6 +53,7 @@ const defaults = {
 };
 
 it("verifies the Station defaults consumed by GitHub Actions", async () => {
+	expect({ runnerOrder, integrations }).toEqual(defaults);
 	const dir = await mkdtemp(join(tmpdir(), "station-pact-"));
 	try {
 		const provider = "@hobo/ci-platform";

@@ -396,6 +396,25 @@ test("package Pact changes stay on workspace tests instead of selecting global c
 	assert.equal(checks.some(isSelectedTests), true);
 });
 
+test("hosted checks guard static Pact additions outside source directories", () => {
+	for (const file of [
+		"station.pact.json",
+		"docs/example.PACT.JSON",
+		'"docs/Caf\\303\\251.pact.json"',
+	]) {
+		const { checks } = plan([file], {
+			promotion: true,
+			workspaceTestsCoveredExternally: true,
+		});
+		assert.deepEqual(checks.find(architectureGuardCheck)?.args, [
+			"run",
+			"architecture:guard",
+			"--",
+			"--base=origin/main",
+		]);
+	}
+});
+
 test("shared Pact changes do not select global contract sweeps by default", () => {
 	const { checks } = plan(["tests/pacts/runtime-provider.pact.json"]);
 
