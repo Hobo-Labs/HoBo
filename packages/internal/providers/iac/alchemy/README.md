@@ -1043,11 +1043,33 @@ each run in a separate Node process and checks the output against the
 single-worker run. It includes startup and frame checks in elapsed time.
 Use the direct checker below to measure whole-command diagnostics separately.
 
+For StationFleet, CdStage and GhRelayRouter, the checker runs the recorded
+induction plan alongside the whole-command check. Both must pass. It checks
+the current command results against the complete recorded report, including
+every unresolved command, before accepting a fresh run.
+
+Within each report the [solver adapter](model/fresh-solver.mts) groups
+assertions connected by shared constants or functions. Ground assertions
+are checked too. One unsatisfiable group rules out the path. Satisfiable
+groups over disjoint symbols can be combined because they use fixed
+Boolean, integer, real and string domains and total operations. The
+[partitioner](model/proof-components.mts) sends unsupported terms, including
+division, to Alchemy unchanged. It retains exact results for repeated groups
+only within that solver instance. Starting a fresh run starts with empty maps.
+
+Use the repository's pinned Z3 executable on PATH or set HOBO_Z3.
+Native Z3 checks feasibility in isolated scopes. A timeout, unknown result
+or protocol failure sends the complete query to Alchemy. Alchemy reads
+model values, including exact fractions. The adapter restores their original
+positions and requests a whole model for function application reads.
+The command limits, replay checks and coverage files remain in force.
+
 For these three aggregates the default run reuses whole-command results
 only when the [diagnostic receipt](model/diagnostic-receipts.json) matches.
 Each receipt covers the emitted aggregate and its local imports, the order
 helpers, runtime platform and Node version, package lock, prover, parser,
-Z3 and Effect code, direct checker and recorded results. The checker prints
+Z3 and Effect code, native Z3 version, solver adapter, direct checker and
+recorded results. The checker prints
 each reuse. The compiled source checks, Z3 accounting check and component
 proofs always run. All other aggregates still run their direct proofs.
 

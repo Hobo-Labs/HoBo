@@ -5,8 +5,8 @@ import type * as Aggregate from "@alchemy.run/domain/Aggregate";
 import * as Prove from "@alchemy.run/domain/Prove";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
-
 import { diagnosticKey } from "./diagnostic-inputs.mts";
+import { freshProver } from "./fresh-prover.mts";
 
 import { withProviderKeys } from "./provider-keys.mts";
 
@@ -91,6 +91,19 @@ const groups = new Map<string, readonly Group[]>(
 	}),
 );
 async function check(name: string) {
+	const stored = expected.get(name);
+	ok(stored, name);
+	const pending = unresolved(stored.commands);
+	if (!pending.length) return direct(name);
+	const { checkInduction } = await import("./command-induction.mts");
+	const results = await Promise.allSettled([
+		direct(name),
+		checkInduction(name, pending),
+	]);
+	for (const result of results)
+		if (result.status === "rejected") throw result.reason;
+}
+async function direct(name: string) {
 	const source = sources.get(name);
 	ok(source, name);
 	const library = await import(source.href);
@@ -112,7 +125,6 @@ async function check(name: string) {
 	);
 	const key = diagnosticKey(name, source, JSON.stringify(expected.get(name)));
 	if (key && !args.includes("--fresh") && key === receipts.get(name)) {
-		const { checkInduction } = await import("./command-induction.mts");
 		const stored = expected.get(name);
 		ok(stored, name);
 		console.log(
@@ -121,7 +133,6 @@ async function check(name: string) {
 			key,
 			stored.commands,
 		);
-		await checkInduction(name, unresolved(stored.commands));
 		return;
 	}
 	const results: ReturnType<typeof review>[] = [];
@@ -146,11 +157,13 @@ async function check(name: string) {
 				return fn;
 			});
 			const report: Prove.Report = await Effect.runPromise(
-				Prove.report(scoped, {
-					source: file,
-					suggest: false,
-					opaque: predicates,
-				}).pipe(Effect.provide(NodeServices.layer)),
+				(key ? freshProver : Prove)
+					.report(scoped, {
+						source: file,
+						suggest: false,
+						opaque: predicates,
+					})
+					.pipe(Effect.provide(NodeServices.layer)),
 			);
 			const emitted = new Set(
 				selected.flatMap((c) => c.events.map((e) => e.tag)),
@@ -199,11 +212,6 @@ async function check(name: string) {
 				};
 	deepStrictEqual(combined, expected.get(name), name);
 	if (key) console.log(name, "Verified whole-command diagnostics", key);
-	const pending = unresolved(combined.commands);
-	if (pending.length) {
-		const { checkInduction } = await import("./command-induction.mts");
-		await checkInduction(name, pending);
-	}
 }
 function unresolved(commands: ReturnType<typeof review>["commands"]) {
 	return commands

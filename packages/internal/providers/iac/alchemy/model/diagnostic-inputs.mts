@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { globSync, readFileSync } from "node:fs";
 import { createRequire, findPackageJSON } from "node:module";
@@ -73,6 +74,9 @@ function runtime() {
 		new URL("./check-aggregate-proofs.mts", import.meta.url),
 		new URL(import.meta.url),
 		new URL("./provider-keys.mts", import.meta.url),
+		new URL("./fresh-solver.mts", import.meta.url),
+		new URL("./proof-components.mts", import.meta.url),
+		new URL("./fresh-prover.mts", import.meta.url),
 	];
 	for (const entry of [
 		fileURLToPath(import.meta.resolve("@alchemy.run/domain/Prove")),
@@ -89,7 +93,10 @@ function runtime() {
 		].sort())
 			files.push(join(cwd, file));
 	}
-	return digest(files);
+	return createHash("sha256")
+		.update(digest(files))
+		.update(execFileSync(process.env.HOBO_Z3 ?? "z3", ["-version"]))
+		.digest("hex");
 }
 let dependencies: string | undefined;
 export function diagnosticKey(name: string, source: URL, coverage: string) {
