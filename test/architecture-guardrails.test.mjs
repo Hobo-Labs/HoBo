@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { test } from "vitest";
 
@@ -710,4 +712,32 @@ test("contract tests must exercise the consumer and verify the provider", async 
 			);
 		}
 	});
+});
+
+test("staged guard rejects added static Pacts only after staging", async () => {
+	const root = await mkdtemp(path.join(tmpdir(), "pact-index-"));
+	const guard = fileURLToPath(
+		new URL("../scripts/checks/architecture-guardrails.mjs", import.meta.url),
+	);
+	const env = { PATH: process.env.PATH, GIT_NO_LAZY_FETCH: "1" };
+	const run = () =>
+		spawnSync(process.execPath, [guard, "--staged"], {
+			cwd: root,
+			env,
+			encoding: "utf8",
+		});
+	try {
+		execFileSync("git", ["-C", root, "init", "-q"], { env });
+		const file = "docs/Café.PACT.JSON";
+		await write(root, file, "{}");
+		const before = run();
+		assert.equal(before.status, 0, before.stderr);
+		execFileSync("git", ["-C", root, "add", "--", file], { env });
+		const staged = run();
+		assert.equal(staged.status, 1, staged.stderr);
+		assert.match(staged.stderr, /static-pact/u);
+		assert.ok(staged.stderr.includes(file));
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
 });

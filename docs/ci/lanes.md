@@ -400,6 +400,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   closure in one pass with the workspace compiler driver before validating the relay's
   generated sources, bundling and validating the plugin. The Vercel deployment CLI
   is installed separately by the full workspace install.
+  The architecture guard rejects new static `*.pact.json` files in the Git index
+  during pre-commit and in the branch diff during promotion. Unstaged files
+  stay outside the staged check. Keep executable Pact tests in the owning package.
   The architecture guard classifies private manifests under `tools/` that declare
   only development dependencies as tooling when the workspace contains no code.
   The pinned version toolchain is prepared alongside that build and must pass before
