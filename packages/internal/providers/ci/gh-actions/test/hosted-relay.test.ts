@@ -13,6 +13,10 @@ import {
 	type HostedInboxStore,
 } from "../src/hosted-runtime.js";
 import type { WorkerStorageLease } from "../src/isolated-worker/storage-admission.js";
+import {
+	buildRunnerIntegration,
+	RUNNER_INTEGRATION_PROVIDERS,
+} from "../src/runner-integrations.js";
 import { commonBudget } from "./fixtures/common-budget.js";
 import { harness, job, NOW, queued, SECRET, signed } from "./fixtures.js";
 
@@ -124,7 +128,7 @@ afterEach(() => {
 		expect(h.api.violations).toEqual([]);
 	}
 });
-async function reserve(h: ReturnType<typeof setup>) {
+async function reserve(h: ReturnType<typeof harness>) {
 	const request = signed(queued());
 	const result = await h.relay.webhook(
 		request.body,
@@ -754,6 +758,62 @@ it("refuses an already-dispatched bridge claim before JIT registration when exec
 	);
 	expect(h.api.registrations).toBe(0);
 });
+it("rejects a RunsOn host label bound to a different run before registration", async () => {
+	const h = harness();
+	fixtures.push(h);
+	const offer = h.configuration.accounts[0]?.offers[0];
+	if (!offer) throw new Error("missing offer");
+	offer.provider = "runs-on";
+	offer.runsOn = "runs-on-2cpu-linux-x64";
+	h.api.dispatchLabel = "runs-on={0}/runner=2cpu-linux-x64";
+	h.api.hostLabel = "runs-on=23/runner=2cpu-linux-x64";
+	const lease = await reserve(h);
+	await h.relay.dispatchPending();
+	await expect(h.relay.claim(lease.id, "valid")).rejects.toThrow(
+		"unexpected provider host",
+	);
+	expect(h.api.registrations).toBe(0);
+});
+
+it.each(RUNNER_INTEGRATION_PROVIDERS)(
+	"dispatches a %s offer, claims its host and settles its lease",
+	async (provider) => {
+		const h = harness();
+		fixtures.push(h);
+		const offer = h.configuration.accounts[0]?.offers[0];
+		const label = buildRunnerIntegration(provider).runsOn[0];
+		if (!offer || !label) throw new Error("missing fixture");
+		offer.id = provider;
+		offer.provider = provider;
+		offer.providerAccountId = `account-${provider}`;
+		offer.runsOn = label;
+		h.api.hostLabel = label;
+		if (provider === "runs-on") {
+			h.api.dispatchLabel = "runs-on={0}/runner=2cpu-linux-x64";
+			h.api.hostLabel = "runs-on=22/runner=2cpu-linux-x64";
+		}
+		const lease = await reserve(h);
+		expect(lease.provider).toBe(provider);
+		await h.relay.dispatchPending();
+		expect(h.api.dispatches).toBe(1);
+		expect(h.store.get(lease.id)?.state).toBe("dispatched");
+		expect(await h.relay.claim(lease.id, "valid")).toMatchObject({
+			encodedJitConfig: "c2VjcmV0",
+		});
+		h.api.host.status = "completed";
+		h.clock.now = h.api.host.updated_at;
+		h.api.jobStatus = "completed";
+		await h.relay.reconcile(lease.id, 22);
+		expect(h.store.get(lease.id)).toMatchObject({
+			state: "completed",
+			runnerId: 42,
+			billedMinutes: 1,
+		});
+		expect(h.api.registrations).toBe(1);
+		expect(h.api.deletes).toBe(1);
+	},
+);
+
 it("runs a durable async reservation through provider dispatch, JIT and settlement", async () => {
 	const h = setup();
 	const lease = await reserve(h);

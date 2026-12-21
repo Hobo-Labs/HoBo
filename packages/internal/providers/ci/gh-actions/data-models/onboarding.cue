@@ -52,11 +52,12 @@ import "list"
 }
 #RunnerIntegration: {
 	id:            string & =~"^[A-Za-z][A-Za-z0-9_-]{0,63}$"
-	provider:      "blacksmith" | "depot" | "jog" | "boat"
+	provider:      #HostedRunnerProvider
 	enabled?:      bool
 	organization?: string & =~"^[A-Za-z0-9][A-Za-z0-9-]{0,38}$"
 	runsOn:        [string & =~"^[a-z0-9][a-z0-9.-]{0,63}$", ...string & =~"^[a-z0-9][a-z0-9.-]{0,63}$"]
 	auth:          #RunnerIntegrationAuth
+	if provider != "boat" && provider != "depot" {auth: method: "github-app"}
 	if provider == "blacksmith" {auth: method: "github-app", runsOn: [...=~"^blacksmith(-[a-z0-9]+)*$"]}
 	if provider == "jog" {auth: method: "github-app", runsOn: [...=~"^jog(-[a-z0-9]+)*$"]}
 	if provider == "depot" {auth: method: "github-app" | "oidc" | "secret-ref", runsOn: [...=~"^depot-[a-z0-9.-]+$"]}

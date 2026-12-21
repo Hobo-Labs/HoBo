@@ -73,7 +73,7 @@ Each row is one HoBo CI capability with the bar it has to meet ([runner order](r
 
 | Case | Capability | HoBo's bar | Tier | State | Package |
 | --- | --- | --- | --- | --- | --- |
-| P01 | Seven hosted providers are routable by label, and a label must be the provider's own | Seven hosted providers are routable by label, and a label must be the provider's own | T1 | pass | done |
+| P01 | All 24 hosted providers are routable by label, and a label must be the provider's own | All 24 hosted providers are routable by label, and a label must be the provider's own | T1 | pass | done |
 | P02 | Real usage is synced from Depot, Namespace and WarpBuild | Same three, read-only tokens | T2 | pass | 23 |
 | P03 | Reports recognise a provider from its labels | Reports recognise a provider from its labels | T1 | pass | done |
 | P04 | List prices are dated and per size | Financial models with a source and a date for every routable provider | T1 | pass | 08 |
