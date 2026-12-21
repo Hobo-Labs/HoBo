@@ -475,26 +475,31 @@ function syncSlotsForConfig(
 	for (const slot of existing) {
 		byId.set(slot.slotId, slot);
 	}
-	return effectiveOriginSlots(config).map((slotConfig) => {
-		const prev = byId.get(slotConfig.slotId);
-		if (prev === undefined) {
-			return {
-				slotId: slotConfig.slotId,
-				currentFreightDigest: null,
-				autoPromotionHeld: false,
-				heldFreightDigest: null,
-				lastVerifiedAtMs: null,
-			};
-		}
-		if (slotConfig.autoPromotion === "manual" && prev.autoPromotionHeld) {
-			return {
-				...prev,
-				autoPromotionHeld: false,
-				heldFreightDigest: null,
-			};
-		}
-		return prev;
-	});
+	return effectiveOriginSlots(config).map((slotConfig) =>
+		syncSlotForConfig(slotConfig, byId.get(slotConfig.slotId)),
+	);
+}
+function syncSlotForConfig(
+	slotConfig: OriginSlotConfig,
+	prev: OriginSlotStatus | undefined,
+): OriginSlotStatus {
+	if (prev === undefined) {
+		return {
+			slotId: slotConfig.slotId,
+			currentFreightDigest: null,
+			autoPromotionHeld: false,
+			heldFreightDigest: null,
+			lastVerifiedAtMs: null,
+		};
+	}
+	if (slotConfig.autoPromotion === "manual" && prev.autoPromotionHeld) {
+		return {
+			...prev,
+			autoPromotionHeld: false,
+			heldFreightDigest: null,
+		};
+	}
+	return prev;
 }
 
 type SlotUpdate =

@@ -195,7 +195,7 @@
 			},
 			{
 				"command": "SyncGhProviderSpend",
-				"paths": 798,
+				"paths": 14,
 				"accepted": true,
 				"results": "Bounded",
 				"limits": [
@@ -204,7 +204,7 @@
 			},
 			{
 				"command": "RecordGhProviderMiss",
-				"paths": 1673,
+				"paths": 59,
 				"accepted": true,
 				"results": "Bounded",
 				"limits": [
@@ -213,7 +213,7 @@
 			},
 			{
 				"command": "ClearGhProviderHealth",
-				"paths": 399,
+				"paths": 7,
 				"accepted": true,
 				"results": "Bounded",
 				"limits": [
@@ -239,7 +239,7 @@
 				]
 			}
 		],
-		"compared": 772,
+		"compared": 84,
 		"uncompared": 4245,
 		"unread": [
 			"state.orders[n].repository: a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$",
@@ -276,7 +276,7 @@
 					"RecordGhProviderMiss",
 					"ClearGhProviderHealth"
 				],
-				"compared": 772,
+				"compared": 84,
 				"uncompared": 0,
 				"assumptions": [
 					"relayDistinctDeliveries, relayUniqueOrders, relayUniqueRetryJobs are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows"

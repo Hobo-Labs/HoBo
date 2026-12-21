@@ -74,6 +74,7 @@ export function checkAccounting(evolve: Readonly<Record<string, Handler>>) {
 	const variables = [
 		"total",
 		"seq",
+		"priorSlot",
 		"balance",
 		"other",
 		"held",
@@ -86,10 +87,11 @@ export function checkAccounting(evolve: Readonly<Record<string, Handler>>) {
  ${variables.map((v) => `(declare-const ${v} Int)(assert (>= ${v} 0))`).join("\n")}
  (assert (= total (+ balance other)))
  (assert (>= balance held))
+ (assert (<= priorSlot seq))
  (push)
  (check-sat)
  (assert (not (and
- (= ${term("seq")} (+ seq 1)) (= ${term("inc")} (+ active 1))
+ (> ${term("seq")} priorSlot) (= ${term("seq")} (+ seq 1)) (= ${term("inc")} (+ active 1))
  (=> (<= (+ total cost) ceiling) (<= ${term("added")} ceiling))
  (= ${charge} cost) (= ${add} (+ balance cost))
  (= ${term("added")} (+ other ${add})) (>= ${add} (+ held cost)))))

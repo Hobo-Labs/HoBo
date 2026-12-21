@@ -11,8 +11,15 @@ import {
 	visit,
 	writes,
 } from "./domain-frames.mts";
+import { verifyProviderKeys } from "./provider-keys.mts";
 import { parse, read, replayExpression } from "./routing-syntax.mts";
 
+await verifyProviderKeys(
+	new URL(
+		"../../../ci/gh-actions/dist/domain/GhRelayRouter.aggregate.js",
+		import.meta.url,
+	),
+);
 const implementation = await import(
 	new URL(
 		"../../../ci/gh-actions/dist/domain/GhRelayRouter.aggregate.js",
@@ -118,7 +125,7 @@ const runsOn = await import(
 	new URL("../../../ci/gh-actions/dist/domain/runs-on.js", import.meta.url).href
 );
 strictEqual(runsOn.isGhHostedProviderKey("machine"), false);
-let witnesses = 0;
+const machineGuards: string[] = [];
 visit(route, (n) => {
 	if (
 		!ts.isNewExpression(n) ||
@@ -162,6 +169,7 @@ visit(route, (n) => {
 	] as const) {
 		ok(guard && ts.isIfStatement(guard) && ts.isBlock(guard.thenStatement));
 		replayExpression(guard.expression, condition);
+		machineGuards.push(guard.expression.getText());
 		const end = guard.thenStatement.statements.at(-1);
 		ok(end && ts.isContinueStatement(end) && !end.label);
 	}
@@ -213,9 +221,29 @@ visit(route, (n) => {
 			item.parent.getText(),
 		);
 	});
-	witnesses++;
+	machineGuards.push(
+		online.expression.left.getText(),
+		access.expression.getText(),
+		paused.expression.getText(),
+		available.expression.getText(),
+	);
 });
-strictEqual(witnesses, 1);
+strictEqual(machineGuards.length, 6);
+const [privateRepository, fork, offline, denied, paused, available] =
+	machineGuards;
+export const routeWitness = `
+if(cmd.step==="machine"&&cmd.outcome==="routed"){
+ if(${privateRepository}||${fork})return [];
+ let found=false;
+ for(const machine of cmd.machines){
+ if(machine.machineId!==cmd.machineId)continue;
+ if(${offline})continue;
+ if(${denied})continue;
+ if(${paused})continue;
+ if(${available}){found=true;break;}
+ }
+ if(!found)return [];
+}`;
 replayExpression(
 	arrow(router.transitions.machineEligibility),
 	`({command,events})=>command._tag!=="RouteGhJob"||
