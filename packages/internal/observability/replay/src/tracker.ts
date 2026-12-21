@@ -100,7 +100,6 @@ export type TrackerHandle = Readonly<{
 	stop: () => Promise<SessionRecord | undefined>;
 	/** Force flush of buffered events. */
 	flush: () => Promise<void>;
-	/** Link an error id mid-session. */
 	linkError: (errorId: string, controlPlaneEventId?: string) => Promise<void>;
 	/** Record Harness flag exposure. */
 	noteFlagExposure: (flagKey: string) => void;
@@ -243,24 +242,27 @@ export function createTracker(options: TrackerOptions): TrackerHandle {
 				});
 			}
 		},
-		async linkError(errorId: string, controlPlaneEventId?: string) {
-			correlation = Object.freeze({
-				...correlation,
-				errorId,
-				...(controlPlaneEventId !== undefined && { controlPlaneEventId }),
+		linkError(errorId: string, controlPlaneEventId?: string) {
+			writes = writes.then(async () => {
+				correlation = Object.freeze({
+					...correlation,
+					errorId,
+					...(controlPlaneEventId !== undefined && { controlPlaneEventId }),
+				});
+				const cur = await options.index.get(sessionId);
+				if (cur) {
+					await options.index.upsert(Object.freeze({ ...cur, correlation }));
+				}
+				emitMeta(REPLAY_EVENTS.ErrorLinked, {
+					errorId,
+					...(controlPlaneEventId !== undefined && { controlPlaneEventId }),
+				});
 			});
-			await writes;
-			const cur = await options.index.get(sessionId);
-			if (cur) {
-				await options.index.upsert(Object.freeze({ ...cur, correlation }));
-			}
-			emitMeta(REPLAY_EVENTS.ErrorLinked, {
-				errorId,
-				...(controlPlaneEventId !== undefined && { controlPlaneEventId }),
-			});
+			return writes;
 		},
 		stop() {
-			stopResult ??= (async () => {
+			if (stopResult) return stopResult;
+			stopResult = (async () => {
 				stopped = true;
 				stopEngine?.();
 				if (timer) clearInterval(timer);
@@ -285,6 +287,8 @@ export function createTracker(options: TrackerOptions): TrackerHandle {
 				});
 				return ended;
 			})();
+			writes = stopResult.then(observeFailure);
+			void writes.catch(observeFailure);
 			return stopResult;
 		},
 	});

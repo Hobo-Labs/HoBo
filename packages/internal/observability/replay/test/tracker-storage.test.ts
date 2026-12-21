@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 
 import { describe, expect, it } from "vitest";
 import { buildCorrelation } from "../src/correlation.js";
@@ -284,4 +285,48 @@ it("drains automatic writes in order before concurrent stops publish the final s
 			(c) => c.createdAt,
 		),
 	).toEqual(["2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z"]);
+});
+
+it("serializes error links on both sides of the final session write", async () => {
+	const { index, blobs } = createMemoryDualFixtures();
+	const lifecycle: string[] = [];
+	let firstRead = true;
+	const tracker = createTracker({
+		correlation: buildCorrelation({ stationId: "station:local" }),
+		store: blobs,
+		index: {
+			...index,
+			async get(id) {
+				const snapshot = await index.get(id);
+				if (firstRead) {
+					firstRead = false;
+					await setImmediate();
+				}
+				return snapshot;
+			},
+		},
+		flushIntervalMs: 0,
+		engine: createFixtureRecordEngine([
+			{ type: 3, timestamp: 1, data: { source: 5 } },
+		]),
+		onEvent: (event) => lifecycle.push(event.type),
+	});
+	const [, ended] = await Promise.all([
+		tracker.linkError("before"),
+		tracker.stop(),
+		tracker.linkError("after"),
+	]);
+	expect(ended?.correlation.errorId).toBe("before");
+	expect(ended?.chunkCount).toBe(1);
+	expect(await index.get(tracker.sessionId)).toEqual({
+		...ended,
+		correlation: { ...ended?.correlation, errorId: "after" },
+	});
+	expect(lifecycle).toEqual([
+		"replay.Started",
+		"replay.ErrorLinked",
+		"replay.ChunkIngested",
+		"replay.Ended",
+		"replay.ErrorLinked",
+	]);
 });
