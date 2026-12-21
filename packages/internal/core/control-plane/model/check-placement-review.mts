@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 
 const proof = `(set-logic QF_LIA)
 (declare-const allocated Int)
@@ -41,7 +41,7 @@ const proof = `(set-logic QF_LIA)
 (pop)
 `;
 function check(program: string, expected: string) {
-	const actual = execFileSync("z3", ["-in", "-T:15"], {
+	const actual = solveSmt(15, {
 		encoding: "utf8",
 		input: program,
 	}).trim();

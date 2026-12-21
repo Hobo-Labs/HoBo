@@ -1,12 +1,12 @@
 import { strict as assert } from "node:assert";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 
 export function proveReleasePolicy(
 	source: string,
 	mutations: readonly [string, string, number][],
 ) {
 	const run = (model: string) =>
-		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-smt2"], {
+		solveSmt(undefined, {
 			input: model,
 			encoding: "utf8",
 			timeout: 30000,
