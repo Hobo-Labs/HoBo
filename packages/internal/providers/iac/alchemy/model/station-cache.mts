@@ -86,10 +86,14 @@ for (const [folder, extension] of [
 }
 const proof = read("ActivityCache.smt2");
 const run = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
-		input,
-		encoding: "utf8",
-	}).trim();
+	execFileSync(
+		process.env.HOBO_Z3 ?? "z3",
+		["-in", "-T:15", "smt.phase_selection=0"],
+		{
+			input,
+			encoding: "utf8",
+		},
+	).trim();
 strictEqual(run(proof), "unsat\nunsat\nsat\nsat\nunsat\nsat\nsat\nsat");
 for (const [from, to] of [
 	["(not hit) complete", "complete"],

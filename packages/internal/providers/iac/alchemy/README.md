@@ -1255,6 +1255,13 @@ It checks the child exit status and requires the model's key constraints
 before accepting the aggregate report. Set `HOBO_PROOF_WORKERS=1` to run
 both stages serially in one process. The routing signal check stays serial.
 
+Both routing checks use the same solver as the other aggregate proofs.
+They reuse answers to independent constraints only within the current
+report. Each check still compares every command path and rejects any
+uncompared, unordered or differing path.
+The station price and activity cache checks ask Z3 to try false first
+when branching. This setting applies to the original and mutated inputs.
+
 Station replay checks the TTL history after initializing the reducer tables.
 A proposed cutover must fit the full TTL interval in the safe timestamp range.
 The endpoint proof follows the selected path ID through its row to the final
