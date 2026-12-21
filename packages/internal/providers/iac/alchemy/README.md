@@ -1234,6 +1234,12 @@ routing Pact exercises the network and pricing payloads. The proof covers
 target provenance, admission, TTL evidence, monotonic ramps, completion
 and rollback. Schema decoding still enforces provider string trimming.
 
+On machines with at least two available CPUs, the migration checker runs
+the station models in one child process while Alchemy proves the aggregate.
+It checks the child exit status and requires the model's key constraints
+before accepting the aggregate report. Set `HOBO_PROOF_WORKERS=1` to run
+both stages serially in one process. The routing signal check stays serial.
+
 Station replay checks the TTL history after initializing the reducer tables.
 A proposed cutover must fit the full TTL interval in the safe timestamp range.
 The endpoint proof follows the selected path ID through its row to the final

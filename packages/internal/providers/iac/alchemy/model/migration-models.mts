@@ -1,0 +1,24 @@
+import "./binding-inventory.mts";
+import "./sqlite-outbox.mts";
+import "./station-inputs.mts";
+import "./routing-imports.mts";
+import "./sqlite-activity.mts";
+import "./sqlite-restart.mts";
+import "./view-gap.mts";
+import { keyChecks } from "./routing-key.mts";
+import "./station-decisions.mts";
+import "./station-rollback.mts";
+import "./station-version.mts";
+import "./station-key.mts";
+import "./station-abort.mts";
+import "./station-ramp.mts";
+import "./station-clock.mts";
+import "./station-receipts.mts";
+import "./station-activities.mts";
+import "./station-view.mts";
+import "./station-arithmetic.mts";
+import "./provider.mts";
+import "./station-port.mts";
+
+export const keys = keyChecks("TrafficRoute");
+if (import.meta.main) process.send?.(keys);
