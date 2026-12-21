@@ -18,7 +18,7 @@ it("runs a composed messaging and storage component through Alchemy-selected Riv
 	try {
 		const witRoot = repoPath(import.meta.url, "packages/internal/runtime/wit");
 		const { componentize } = await import("componentize-qjs");
-		const { transpile, writeFiles } = await import(
+		const { transpileBytes, writeFiles } = await import(
 			"@bytecodealliance/jco-transpile"
 		);
 		for (const name of [
@@ -68,12 +68,13 @@ export async function run() {
 			jsSource: guest,
 			world: "bridge-test",
 			stubWasi: true,
+			optSize: true,
 		});
 		const compiled = join(directory, "compiled");
 		await mkdir(compiled);
-		const binary = join(compiled, "component.wasm");
-		await writeFile(binary, built.component);
-		const output = await transpile(binary, {
+		await writeFile(join(compiled, "component.wasm"), built.component);
+
+		const output = await transpileBytes(built.component, {
 			name: "probe",
 			instantiation: "async",
 			asyncMode: "jspi",
