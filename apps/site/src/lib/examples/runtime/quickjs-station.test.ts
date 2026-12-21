@@ -7,6 +7,8 @@ import { expect, it } from "vitest";
 import {
 	buildQuickJsStation,
 	type ComponentTools,
+	enginePath,
+	noticesPath,
 } from "../../../../scripts/quickjs-station.mjs";
 import { examplesWorkspaceRoot } from "../yard-deploy-source.js";
 import {
@@ -70,6 +72,19 @@ it("runs the station ABI in isolated QuickJS instances and rejects WIT drift", a
 			instantiation: "async",
 			perfSyncFastPath: true,
 		});
+		const engine = await readFile(enginePath);
+		const emitted = Object.values(files).find((file) =>
+			engine.equals(file.subarray(0, engine.length)),
+		);
+		if (!emitted) throw new Error("Missing original QuickJS module");
+		const licenses = WebAssembly.Module.customSections(
+			await WebAssembly.compile(emitted),
+			"license",
+		);
+		expect(licenses).toHaveLength(1);
+		expect(Buffer.from(licenses[0] ?? new ArrayBuffer(0))).toEqual(
+			await readFile(noticesPath),
+		);
 		const bindings: {
 			instantiate(
 				load: (name: string) => Promise<WebAssembly.Module>,

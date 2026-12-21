@@ -1,4 +1,9 @@
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import {
+	type ChildProcess,
+	execFile,
+	spawn,
+	spawnSync,
+} from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
 	chmodSync,
@@ -14,14 +19,18 @@ import {
 	statSync,
 	writeFileSync,
 } from "node:fs";
-import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fetchPinned, PinnedFetchError } from "@hobo/core/fetch-pinned";
 import { ensureHoboHome, resolveHoboHome } from "@hobo/core/hobo-home";
 import { isJsonString } from "./json.js";
+import {
+	compileResponse,
+	literalResponse,
+	responseModule,
+} from "./literal-response.js";
 
 export type FetchHandler = (input: Request) => Response | Promise<Response>;
 
@@ -658,10 +667,16 @@ function componentStamp(hash: string, wasmPath: string, fixed: boolean) {
 	});
 }
 
-function buildComponent(
+const builds = new Map<
+	string,
+	{ hash: string; result: Promise<ComponentizeResult> }
+>();
+
+async function buildComponent(
 	options: GuestOptions,
 	guestBytes: Uint8Array,
-): ComponentizeResult {
+	nativeModule?: string,
+): Promise<ComponentizeResult> {
 	const emit = options.emitProgress ?? (() => {});
 	const hoboHome = options.hoboHome ?? defaultHoboHome();
 	const jco = options.jcoBin ?? resolveJcoTool(hoboHome).binPath;
@@ -679,6 +694,8 @@ function buildComponent(
 				.digest(),
 		);
 	}
+	if (nativeModule !== undefined)
+		inputs.update(JSON.stringify(["native-response", nativeModule]));
 	const hash = inputs.update(guestBytes).digest("hex");
 	const workDir =
 		options.workDir ??
@@ -688,18 +705,97 @@ function buildComponent(
 	const guestSourcePath = join(workDir, "guest.mjs");
 	const wasmPath = join(workDir, "guest.wasm");
 	const marker = join(workDir, ".componentize-ok");
-	if (
-		existsSync(wasmPath) &&
-		existsSync(marker) &&
-		readFileSync(marker, "utf8") ===
-			componentStamp(hash, wasmPath, options.workDir !== undefined)
-	) {
+	const key = resolve(workDir);
+	const pending = builds.get(key);
+	if (pending?.hash === hash) return pending.result;
+	const result = (pending?.result ?? Promise.resolve()).then(compile, compile);
+	builds.set(key, { hash, result });
+	try {
+		return await result;
+	} finally {
+		if (builds.get(key)?.result === result) builds.delete(key);
+	}
+	async function compile() {
 		if (
-			!existsSync(guestSourcePath) ||
-			!readFileSync(guestSourcePath).equals(guestBytes)
-		)
-			writeFileSync(guestSourcePath, guestBytes);
-		emit(`hobo: reusing componentized ${options.resourceName} at ${wasmPath}`);
+			existsSync(wasmPath) &&
+			existsSync(marker) &&
+			readFileSync(marker, "utf8") ===
+				componentStamp(hash, wasmPath, options.workDir !== undefined)
+		) {
+			if (
+				!existsSync(guestSourcePath) ||
+				!readFileSync(guestSourcePath).equals(guestBytes)
+			)
+				writeFileSync(guestSourcePath, guestBytes);
+			emit(
+				`hobo: reusing componentized ${options.resourceName} at ${wasmPath}`,
+			);
+			return {
+				wasmPath,
+				guestSourcePath,
+				workDir,
+				resourceName: options.resourceName,
+			};
+		}
+		rmSync(marker, { force: true });
+		const id = randomUUID();
+		const input = join(workDir, `guest-${id}.mjs`);
+		const output = join(workDir, `guest-${id}.wasm`);
+		try {
+			writeFileSync(input, guestBytes);
+			emit(
+				`hobo: componentizing private ${options.resourceName} → wasi:http/proxy .wasm`,
+			);
+			if (nativeModule !== undefined) {
+				writeFileSync(output, await compileResponse(nativeModule, witDir));
+			} else {
+				const args = [
+					"--",
+					jco,
+					"componentize",
+					`--wit=${witDir}`,
+					...flags,
+					`--out=${output}`,
+					"--",
+					input,
+				];
+				await new Promise<void>((resolve, reject) => {
+					execFile(
+						process.execPath,
+						args,
+						{ encoding: "utf8", timeout: 180_000 },
+						(error, stdout, stderr) => {
+							if (error)
+								reject(
+									new Error(
+										`jco componentize failed for ${options.resourceName}: ${stderr || stdout || error.message}`,
+									),
+								);
+							else resolve();
+						},
+					);
+				});
+			}
+			if (!existsSync(output) || statSync(output).size === 0)
+				throw new Error(`jco componentize produced no wasm at ${wasmPath}`);
+			const stamp = componentStamp(hash, output, options.workDir !== undefined);
+			renameSync(input, guestSourcePath);
+			renameSync(output, wasmPath);
+			if (
+				options.workDir !== undefined &&
+				(!readFileSync(guestSourcePath).equals(guestBytes) ||
+					componentStamp(hash, wasmPath, true) !== stamp)
+			) {
+				throw new Error(
+					"concurrent componentization changed the fixed work directory",
+				);
+			}
+			writeFileSync(marker, stamp, "utf8");
+		} finally {
+			rmSync(input, { force: true });
+			rmSync(output, { force: true });
+		}
+		emit(`hobo: wrote ${wasmPath}`);
 		return {
 			wasmPath,
 			guestSourcePath,
@@ -707,62 +803,6 @@ function buildComponent(
 			resourceName: options.resourceName,
 		};
 	}
-
-	rmSync(marker, { force: true });
-	const id = randomUUID();
-	const input = join(workDir, `guest-${id}.mjs`);
-	const output = join(workDir, `guest-${id}.wasm`);
-	try {
-		writeFileSync(input, guestBytes);
-		emit(
-			`hobo: componentizing private ${options.resourceName} → wasi:http/proxy .wasm`,
-		);
-		const args = [
-			"--",
-			jco,
-			"componentize",
-			`--wit=${witDir}`,
-			...flags,
-			`--out=${output}`,
-			"--",
-			input,
-		];
-		const result = spawnSync(process.execPath, args, {
-			encoding: "utf8",
-			timeout: 180_000,
-			env: process.env,
-		});
-		if (result.status !== 0) {
-			throw new Error(
-				`jco componentize failed for ${options.resourceName}: ${result.stderr || result.stdout}`,
-			);
-		}
-		if (!existsSync(output) || statSync(output).size === 0)
-			throw new Error(`jco componentize produced no wasm at ${wasmPath}`);
-		const stamp = componentStamp(hash, output, options.workDir !== undefined);
-		renameSync(input, guestSourcePath);
-		renameSync(output, wasmPath);
-		if (
-			options.workDir !== undefined &&
-			(!readFileSync(guestSourcePath).equals(guestBytes) ||
-				componentStamp(hash, wasmPath, true) !== stamp)
-		) {
-			throw new Error(
-				"concurrent componentization changed the fixed work directory",
-			);
-		}
-		writeFileSync(marker, stamp, "utf8");
-	} finally {
-		rmSync(input, { force: true });
-		rmSync(output, { force: true });
-	}
-	emit(`hobo: wrote ${wasmPath}`);
-	return {
-		wasmPath,
-		guestSourcePath,
-		workDir,
-		resourceName: options.resourceName,
-	};
 }
 
 export async function preparePrivateWasmComponent(options: {
@@ -794,6 +834,23 @@ export async function preparePrivateWasmComponent(options: {
 	}
 
 	if (resolved.appModulePath !== null) {
+		const jco =
+			options.jcoBin ??
+			resolveJcoTool(options.hoboHome ?? defaultHoboHome()).binPath;
+		if (jco === packagedJcoBin()) {
+			const body = await literalResponse(resolved.appModulePath);
+			if (body !== undefined) {
+				const guest = Buffer.from(
+					`addEventListener("fetch", event => event.respondWith(new Response(${JSON.stringify(body)})));\n`,
+				);
+				return buildComponent(
+					{ ...options, jcoBin: jco },
+					guest,
+					responseModule(body),
+				);
+			}
+		}
+
 		emit(
 			`hobo: bundling ${resolved.appModulePath} → wasi:http guest for private ${options.resourceName}`,
 		);
@@ -818,47 +875,52 @@ export async function preparePrivateWasmComponent(options: {
 	);
 }
 
-async function freeLoopbackPort(): Promise<number> {
+function listenPort(child: ChildProcess, requested: number): Promise<number> {
 	return new Promise((resolve, reject) => {
-		const server = createServer();
-		server.listen(0, "127.0.0.1", () => {
-			const addr = server.address();
-			if (addr === null || isJsonString(addr)) {
-				server.close();
-				reject(new Error("failed to allocate loopback port"));
-				return;
-			}
-			const port = addr.port;
-			server.close((error) => {
-				if (error) reject(error);
-				else resolve(port);
-			});
-		});
-		server.once("error", reject);
+		let diagnostics = "";
+		const timer = setTimeout(
+			() =>
+				finish(
+					new Error(
+						"wasmtime serve did not report a loopback listener in time",
+					),
+				),
+			30_000,
+		);
+		function finish(result: Error | number) {
+			clearTimeout(timer);
+			child.off("error", finish);
+			child.off("close", exited);
+			child.stderr?.off("data", read);
+			child.stdout?.off("data", read);
+			if (result instanceof Error) reject(result);
+			else resolve(result);
+		}
+		function exited() {
+			finish(
+				new Error(
+					diagnostics.trim() ||
+						`wasmtime exited before listen (code ${child.exitCode})`,
+				),
+			);
+		}
+		function read(chunk: Buffer) {
+			diagnostics = (diagnostics + chunk.toString("utf8")).slice(-16384);
+			const match =
+				/(?:^|\n)Serving HTTP on http:\/\/127\.0\.0\.1:(\d+)\//u.exec(
+					diagnostics,
+				);
+			if (!match) return;
+			const port = Number(match[1]);
+			if (port > 0 && port <= 65535 && (requested === 0 || requested === port))
+				finish(port);
+			else finish(new Error("unexpected wasmtime listener port"));
+		}
+		child.once("error", finish);
+		child.once("close", exited);
+		child.stderr?.on("data", read);
+		child.stdout?.on("data", read);
 	});
-}
-
-async function waitForListen(
-	port: number,
-	child: ChildProcess,
-	timeoutMs = 30_000,
-): Promise<void> {
-	const deadline = Date.now() + timeoutMs;
-	while (Date.now() < deadline) {
-		if (child.exitCode !== null) {
-			throw new Error(`wasmtime exited before listen (code ${child.exitCode})`);
-		}
-		try {
-			const response = await fetch(`http://127.0.0.1:${port}/`, {
-				signal: AbortSignal.timeout(500),
-			});
-			void response.arrayBuffer().catch(() => {});
-			return;
-		} catch {
-			await new Promise((r) => setTimeout(r, 100));
-		}
-	}
-	throw new Error(`wasmtime serve did not listen on 127.0.0.1:${port} in time`);
 }
 
 export async function bootWasmtimeSandbox(options: {
@@ -866,12 +928,12 @@ export async function bootWasmtimeSandbox(options: {
 	readonly wasmPath: string;
 	readonly wasmtimeBin: string;
 	readonly port?: number;
+	readonly compiler?: "cranelift" | "winch";
 	readonly emitProgress?: (message: string) => void;
 }): Promise<WasmtimeSandbox> {
 	const emit = options.emitProgress ?? (() => {});
-	const port = options.port ?? (await freeLoopbackPort());
-	const addr = `127.0.0.1:${port}`;
-	const loopbackUrl = `http://${addr}`;
+	const requested = options.port ?? 0;
+	const addr = `127.0.0.1:${requested}`;
 
 	const args = [
 		"serve",
@@ -881,12 +943,13 @@ export async function bootWasmtimeSandbox(options: {
 		"-Sallow-ip-name-lookup=n",
 		"-Stcp=n",
 		"-Sudp=n",
+		...(options.compiler === "winch" ? ["-Ccompiler=winch"] : []),
 		"--",
 		options.wasmPath,
 	];
 
 	emit(
-		`hobo: spawning wasmtime sandbox for private ${options.resourceName} on ${loopbackUrl}`,
+		`hobo: spawning wasmtime sandbox for private ${options.resourceName} on ${addr}`,
 	);
 
 	const child = spawn(options.wasmtimeBin, args, {
@@ -894,24 +957,18 @@ export async function bootWasmtimeSandbox(options: {
 		env: process.env,
 	});
 
-	let stderr = "";
-	child.stderr?.on("data", (chunk: Buffer) => {
-		stderr += chunk.toString("utf8");
-	});
-	child.stdout?.on("data", (chunk: Buffer) => {
-		stderr += chunk.toString("utf8");
-	});
-
+	let port: number;
 	try {
-		await waitForListen(port, child);
+		port = await listenPort(child, requested);
 	} catch (error) {
 		child.kill("SIGTERM");
-		const detail = stderr.trim() || String(error);
 		throw new Error(
-			`wasmtime sandbox failed for ${options.resourceName}: ${detail}`,
+			`wasmtime sandbox failed for ${options.resourceName}: ${error instanceof Error ? error.message : String(error)}`,
 		);
 	}
-
+	child.stdout?.resume();
+	child.stderr?.resume();
+	const loopbackUrl = `http://127.0.0.1:${port}`;
 	const pid = child.pid ?? 0;
 	emit(
 		`hobo: wasmtime sandbox ready pid=${pid} component=${options.resourceName}`,
@@ -934,7 +991,7 @@ export async function bootWasmtimeSandbox(options: {
 	const terminate = async () => {
 		if (terminated) return;
 		terminated = true;
-		if (child.exitCode !== null) return;
+		if (child.exitCode !== null || child.signalCode !== null) return;
 		child.kill("SIGTERM");
 		await new Promise<void>((resolve) => {
 			const timer = setTimeout(() => {

@@ -24,6 +24,7 @@ import { assemblyFromDockerBuild } from "../release/build-release-oci-image.mts"
 import {
 	assembleOciImage,
 	ignored,
+	layerCompression,
 	parseDockerignore,
 	planDockerfile,
 	readBaseImage,
@@ -434,6 +435,26 @@ describe("oci-assemble", () => {
 			expect(ignored(rules, path), path).toBe(false);
 	});
 
+	it("limits faster compression to large plugin dependency trees", () => {
+		const file = {
+			type: "file",
+			path: "plugins/wasm/node_modules/sdk/tool",
+			size: 64 * 1024 * 1024,
+		} as const;
+		const second = { ...file, path: `${file.path}2` };
+		expect(layerCompression([file, second])).toBe(4);
+		const larger = { ...second, size: second.size + 1 };
+		expect(layerCompression([file, larger])).toBe(2);
+		for (const path of [
+			"plugins/wasm/data",
+			"plugins/wasm/node_modules2/data",
+			"site/dist/tool.wasm",
+			"app/node_modules/sdk/tool",
+		]) {
+			expect(layerCompression([file, { ...larger, path }])).toBe(4);
+		}
+	});
+
 	it("reuses site archives and WebAssembly after a page edit in manifest order", async () => {
 		const ctx = scratch();
 		const base = baseLayout();
@@ -448,13 +469,11 @@ describe("oci-assemble", () => {
 			"runtime.tar.xz",
 		])
 			writeFileSync(join(dist, path), Buffer.alloc(1024 * 64));
-		const archive = Buffer.alloc(3 * 1024 * 1024, 42);
+		const archive = Buffer.alloc(5 * 1024 * 1024, 42);
 		writeFileSync(join(dist, "examples.zip"), archive);
 		const cold = await assemble(ctx, base, cache);
 		expect(cold.image.layers).toHaveLength(4);
-		const packed = cold.image.layers.find(
-			(layer) => layer.size > archive.length,
-		);
+		const packed = cold.image.layers.find((layer) => layer.size > 4096);
 		if (!packed) throw new Error("Missing site archive layer");
 		const bytes = readFileSync(
 			join(cold.outDir, "blobs", "sha256", packed.digest.slice(7)),
@@ -466,9 +485,7 @@ describe("oci-assemble", () => {
 		expect(cold.config.rootfs.diff_ids.slice(-4)).toEqual(
 			cold.image.layers.map((l) => l.diffId),
 		);
-		expect(cold.image.layers.filter((l) => l.size > 128 * 1024)).toHaveLength(
-			1,
-		);
+		expect(packed.size).toBeLessThan(128 * 1024);
 		expect((await assemble(ctx, base, cache)).image).toEqual(cold.image);
 		writeFileSync(join(dist, "index.html"), "updated");
 		const edit = await assemble(ctx, base, cache);

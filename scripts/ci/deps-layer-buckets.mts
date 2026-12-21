@@ -7,7 +7,9 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { pipeline } from "node:stream/promises";
 import { pathToFileURL } from "node:url";
+import { createZstdCompress, createZstdDecompress } from "node:zlib";
 
 export const DEPS_LAYER_BUCKET_COUNT = 64;
 export const DEPS_LAYER_DOCKERFILE_PATH =
@@ -50,10 +52,11 @@ export function partitionDepsLayerEntries(
 export function renderDepsLayerBucketCopies(): string {
 	const lines = [begin];
 	for (let bucket = 0; bucket < DEPS_LAYER_BUCKET_COUNT; bucket += 1) {
+		const archive = String(bucket).padStart(2, "0");
 		lines.push(
-			"COPY --link --from=install --chown=1000:1000 \\",
-			`  /opt/hobo-deps-buckets/${String(bucket).padStart(2, "0")}/ \\`,
-			"  /opt/hobo-deps/",
+			"RUN --network=none --mount=type=bind,source=scripts/ci/deps-layer-buckets.mts,target=/codec.mts \\",
+			`  --mount=type=bind,from=install,source=/opt/hobo-deps-buckets/${archive}.zst,target=/bucket.zst \\`,
+			'  tar -I "node /codec.mts zstd" -xf /bucket.zst -C /opt/hobo-deps .',
 		);
 	}
 	lines.push(end);
@@ -102,8 +105,14 @@ export function partitionDirectory(
 	}
 }
 
-function main(args: readonly string[]): void {
+async function main(args: readonly string[]): Promise<void> {
 	const [command, ...rest] = args;
+	if (command === "zstd") {
+		const stream =
+			rest[0] === "-d" ? createZstdDecompress() : createZstdCompress();
+		await pipeline(process.stdin, stream, process.stdout);
+		return;
+	}
 	if (command === "partition") {
 		if (rest.length !== 2 || !rest[0] || !rest[1])
 			throw new Error("usage: partition <deps-root> <bucket-root>");
@@ -132,7 +141,7 @@ if (
 	import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
 	try {
-		main(process.argv.slice(2));
+		await main(process.argv.slice(2));
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : String(error));
 		process.exitCode = 1;

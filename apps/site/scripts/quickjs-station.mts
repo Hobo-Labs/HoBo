@@ -12,7 +12,6 @@ export const noticesPath = new URL(
 );
 
 export interface ComponentTools {
-	print(bytes: Uint8Array): Promise<string>;
 	parse(text: string): Promise<Uint8Array>;
 	componentEmbed(options: {
 		witSource: string;
@@ -25,6 +24,46 @@ export interface ComponentTools {
 
 function watBytes(bytes: Buffer) {
 	return bytes.toString("hex").replace(/../g, "\\$&");
+}
+
+const coreHeader = Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]);
+const componentWithCore = Buffer.from([0, 97, 115, 109, 13, 0, 1, 0, 1]);
+
+function insertEngine(shell: Uint8Array, engine: Buffer) {
+	const prefix = componentWithCore.length;
+	if (
+		!componentWithCore.equals(shell.subarray(0, prefix)) ||
+		!coreHeader.equals(engine.subarray(0, coreHeader.length))
+	)
+		throw new Error("Expected a leading core module and a QuickJS binary");
+	let offset = prefix;
+	let size = 0;
+	for (let shift = 0; ; shift += 7) {
+		const byte = shell[offset++];
+		if (byte === undefined || shift > 28)
+			throw new Error("Invalid engine section length");
+		size += (byte & 127) * 2 ** shift;
+		if (byte < 128) break;
+	}
+	if (
+		size < coreHeader.length ||
+		offset + size > shell.length ||
+		!coreHeader.equals(shell.subarray(offset, offset + coreHeader.length))
+	)
+		throw new Error("Invalid engine module");
+	const length = [];
+	let remaining = size + engine.length - coreHeader.length;
+	while (remaining >= 128) {
+		length.push((remaining & 127) | 128);
+		remaining >>>= 7;
+	}
+	length.push(remaining);
+	return Buffer.concat([
+		componentWithCore,
+		Buffer.from(length),
+		engine,
+		shell.subarray(offset + coreHeader.length),
+	]);
 }
 
 export async function buildQuickJsStation(
@@ -51,19 +90,14 @@ export async function buildQuickJsStation(
 			return [status, response];
 		};
 	})()`);
-	const core = (await jco.print(engine)).trim();
-	if (!core.startsWith("(module") || !core.endsWith(")")) {
-		throw new Error("Expected a QuickJS core module");
-	}
 	const intrinsics = Intrinsics.ALL & ~Intrinsics.PERFORMANCE;
 	const wat = template
 		.replace("INTRINSICS", String(intrinsics))
 		.replace("SOURCE", watBytes(program))
 		.replaceAll("PADDED", String(program.length + 1))
 		.replaceAll("LENGTH", String(program.length))
-		.replace("NOTICES", watBytes(notices))
-		.replace("ENGINE", () => core.slice("(module".length, -1));
-	const component = await jco.parse(wat);
+		.replace("NOTICES", watBytes(notices));
+	const component = insertEngine(await jco.parse(wat), engine);
 	const reference = await jco.componentNew(
 		await jco.componentEmbed({
 			witSource: input.witWorld,

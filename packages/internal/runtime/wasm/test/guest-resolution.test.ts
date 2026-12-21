@@ -233,6 +233,40 @@ describe("componentizing a private guest", () => {
 		expect(jco.runs()).toBe(1);
 	});
 
+	it("shares concurrent builds and evicts failed jobs before retry", async () => {
+		const workDir = mkdtempSync(join(tmpdir(), "hobo-same-guest-"));
+		const jco = countingJco();
+		try {
+			const options = {
+				workDir,
+				resourceName: "api",
+				guestSourcePath: stagedGuest("export default 1;"),
+				jcoBin: jco.bin,
+			};
+			const [a, b] = await Promise.all([
+				componentizePrivateGuest(options),
+				componentizePrivateGuest(options),
+			]);
+			expect(a).toEqual(b);
+			expect(jco.runs()).toBe(1);
+			const original = readFileSync(jco.bin);
+			writeFileSync(jco.bin, "process.exit(1)");
+			const results = await Promise.allSettled([
+				componentizePrivateGuest(options),
+				componentizePrivateGuest(options),
+			]);
+			expect(results.map((result) => result.status)).toEqual([
+				"rejected",
+				"rejected",
+			]);
+			writeFileSync(jco.bin, original);
+			await componentizePrivateGuest(options);
+			expect(jco.runs()).toBe(2);
+		} finally {
+			rmSync(workDir, { recursive: true, force: true });
+		}
+	});
+
 	it("restores a changed cached source without recompiling the guest", async () => {
 		const jco = countingJco();
 		const source = "export default 1;";

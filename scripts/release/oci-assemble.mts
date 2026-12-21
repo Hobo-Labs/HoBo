@@ -1267,21 +1267,21 @@ export type LayerCache = Readonly<{ dir: string }>;
 const GZIP_MEMBER_BYTES = 4 * 1024 * 1024;
 const GZIP_OPTIONS = { memLevel: 9, chunkSize: 256 * 1024 } as const;
 
-function layerCompression(entries: readonly TarEntry[]): 0 | 1 | 4 {
+export function layerCompression(
+	entries: readonly Pick<TarEntry, "type" | "path" | "size">[],
+): 0 | 2 | 4 {
 	if (
-		entries.length &&
-		entries.every(
-			(e) => e.path.startsWith("site/dist/") && e.path.endsWith(".wasm"),
-		)
+		entries[0]?.path.startsWith("plugins/") &&
+		entries.every((entry) =>
+			/^plugins\/[^/]+\/node_modules(?:\/|$)/u.test(entry.path),
+		) &&
+		entries.reduce((bytes, entry) => bytes + entry.size, 0) > 128 * 1024 * 1024
 	)
-		return 1;
+		return 2;
 	let packed = false;
 	for (const entry of entries) {
 		if (entry.type !== "file") continue;
-		if (
-			siteArchive(entry.path) ||
-			(entry.path.startsWith("sdk/artifacts/") && entry.path.endsWith(".tgz"))
-		)
+		if (entry.path.startsWith("sdk/artifacts/") && entry.path.endsWith(".tgz"))
 			packed = true;
 		else if (entry.path !== "sdk/artifacts/MANIFEST.json") return 4;
 	}
@@ -1678,7 +1678,9 @@ export async function assembleOciImage(
 				64 * 1024 * 1024;
 		const build = (group: readonly TarEntry[], index: number) =>
 			buildLayer(
-				parallelSite ? 2 * 1024 * 1024 : GZIP_MEMBER_BYTES,
+				group[0]?.path.startsWith("plugins/")
+					? 2 * 1024 * 1024
+					: GZIP_MEMBER_BYTES,
 				index,
 				group,
 				options.outDir,

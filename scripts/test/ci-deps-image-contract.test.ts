@@ -60,14 +60,17 @@ function includes(text: string, expected: string): void {
 }
 
 describe("CI deps image build contract", () => {
-	it("reuses the host store and stages only node_modules outside the work dir", () => {
+	it("reuses a compressed fetch layer and installs offline from the verified store", () => {
 		includes(dockerfile, "FROM ${TOOLCHAIN_IMAGE} AS fetch");
-		const cacheMount =
-			"--mount=type=cache,id=hobo-pnpm-store,target=/pnpm-store,uid=1000,gid=1000";
-		assert.equal(dockerfile.split(cacheMount).length, 3);
-		includes(dockerfile, "pnpm fetch --frozen-lockfile");
+		includes(dockerfile, "pnpm fetch --frozen-lockfile --ignore-scripts");
 		includes(dockerfile, "FROM fetch AS install");
-		includes(dockerfile, `RUN --network=none ${cacheMount}`);
+		const [fetch, install] = dockerfile.split("FROM fetch AS install");
+		assert.ok(fetch && install);
+		includes(fetch, "npm_config_package_import_method=hardlink");
+		includes(fetch, "-cf /opt/hobo-deps-buckets/store.zst");
+		includes(fetch, "rm -rf node_modules /pnpm-store/*");
+		includes(install, "-xf /opt/hobo-deps-buckets/store.zst -C /pnpm-store");
+		assert.ok(!dockerfile.includes("type=cache"));
 		includes(
 			dockerfile,
 			"pnpm install --frozen-lockfile --offline --ignore-scripts",
@@ -86,8 +89,8 @@ describe("CI deps image build contract", () => {
 		assert.ok(!dockerfile.split("AS final")[1]?.includes("RUN pnpm fetch"));
 	});
 
-	it("partitions the store in the install RUN into reproducible linked layers and a residual layer", () => {
-		assert.equal(dockerfile.match(/^RUN --network=none/gm)?.length, 1);
+	it("partitions the store in the install RUN into reproducible compressed buckets and a residual layer", () => {
+		assert.equal(dockerfile.match(/^RUN --network=none/gm)?.length, 65);
 		const installRun = dockerfile.slice(
 			dockerfile.indexOf("RUN --network=none"),
 			dockerfile.indexOf("FROM ${TOOLCHAIN_IMAGE} AS final"),
@@ -109,12 +112,13 @@ describe("CI deps image build contract", () => {
 		assert.ok(partition > move);
 		assert.ok(touch > partition);
 		assert.equal(
-			dockerfile.match(/^COPY --link --from=install --chown=1000:1000/gm)
-				?.length,
+			dockerfile.match(
+				/from=install,source=\/opt\/hobo-deps-buckets\/\d{2}\.zst/g,
+			)?.length,
 			64,
 		);
-		includes(dockerfile, "/opt/hobo-deps-buckets/00/");
-		includes(dockerfile, "/opt/hobo-deps-buckets/63/");
+		includes(dockerfile, "/opt/hobo-deps-buckets/00.zst");
+		includes(dockerfile, "/opt/hobo-deps-buckets/63.zst");
 		includes(
 			dockerfile,
 			"COPY --from=install --chown=1000:1000 /opt/hobo-deps/ /opt/hobo-deps/",
@@ -161,12 +165,14 @@ describe("CI deps image build contract", () => {
 		const copy = final.indexOf(
 			"COPY --from=install --chown=1000:1000 /opt/hobo-deps/ /opt/hobo-deps/",
 		);
+		const key = final.indexOf("ARG DEPS_KEY");
+		assert.ok(key > copy);
 		const chown = final.indexOf(
-			"RUN chown 1000:1000 /opt/hobo-deps /opt/hobo-deps/node_modules /opt/hobo-deps/node_modules/.pnpm",
+			"chown 1000:1000 /opt/hobo-deps/.hobo-ci-deps-key /opt/hobo-deps /opt/hobo-deps/node_modules /opt/hobo-deps/node_modules/.pnpm",
 		);
 		assert.ok(ownership > -1);
 		assert.ok(copy > ownership);
-		assert.ok(chown > copy);
+		assert.ok(chown > key);
 		assert.ok(!final.includes("_hobo_work"));
 		assert.ok(!final.includes("WORKDIR"));
 		includes(final.slice(0, ownership), "USER root");
@@ -178,11 +184,6 @@ describe("CI deps image build contract", () => {
 		includes(dockerfile, "ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}");
 		includes(dockerfile, "ENV npm_config_store_dir=/pnpm-store");
 		includes(dockerfile, "npm_config_package_import_method=copy");
-		const install = dockerfile.slice(
-			dockerfile.indexOf("FROM fetch AS install"),
-			dockerfile.indexOf("FROM ${TOOLCHAIN_IMAGE} AS final"),
-		);
-		includes(install, "npm_config_package_import_method=hardlink");
 		includes(dockerfile, "/opt/hobo-deps/.hobo-ci-deps-key");
 		assert.ok(!dockerfile.includes("remote.origin.url"));
 		includes(build, "epoch=0");

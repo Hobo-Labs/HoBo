@@ -1,6 +1,8 @@
 import { createKernel, domCodeToLinux } from "unkernel/web";
 
-async function open() {
+import { bootAssets } from "./kernel.js";
+
+async function payload() {
 	const response = await fetch("../native/pack-arm64");
 	const app = await response.arrayBuffer();
 	const hash = await crypto.subtle.digest("SHA-256", app);
@@ -11,7 +13,13 @@ async function open() {
 		"483e87bb1893418cfe4d5f4f117d6da56341d6e44aa812c17783be327e53050f"
 	)
 		throw new Error("The native app could not be verified.");
+	return app;
+}
+
+async function open() {
+	const [module, app] = await bootAssets(payload());
 	const vm = await createKernel({
+		kernel: module,
 		memoryMiB: 128,
 		display: { width: 320, height: 150 },
 		aslr: true,

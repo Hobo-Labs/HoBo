@@ -19,8 +19,18 @@ const privateServe = await host.servePrivate({
 ```
 
 For local deployments, `hobo up` sets up hosting automatically. Run
-`hobo doctor` to check Wasmtime availability. A started sandbox is polled until it answers or a listen deadline fixed at
-start (30 s by default) passes. Generated guests apply
+`hobo doctor` to check Wasmtime availability. The host gives Wasmtime a loopback address with port zero and reads the
+assigned port from its startup message with a 30-second deadline. Startup
+does not invoke the guest. Dependencies start before private components,
+in batches of two. Handler order follows declaration order. A failed batch
+closes every sandbox that started.
+
+The default compiler remains Cranelift. On supported machines,
+`createWasmRuntimeHost({ compiler: "winch" })` trades execution speed and
+Wasm feature coverage for faster cold compilation. Winch can reject modules
+that use tail calls. Both compilers retain the same network restrictions.
+
+Generated guests apply
 `x-hobo-bindle-env` and per-key mesh headers to `process.env` before the
 application fetch handler runs.
 Those headers reach the guest only from the bare-metal mesh router, which
@@ -40,6 +50,8 @@ A fixed work directory also checks the SHA-256 digest of the component
 to detect replacements with identical size and modification time.
 A cache hit restores a missing or changed `guest.mjs` from the requested
 source bytes without running the compiler again.
+Concurrent requests for the same build share a compiler process. Distinct
+builds targeting one directory run in sequence within the host process.
 Each cache miss uses private source and output paths so overlapping builds
 cannot compile each other’s input. The published paths in a fixed work
 directory are shared. Use separate directories to retain both outputs.
@@ -48,6 +60,18 @@ Bundling passes bytes directly to the cache without an intermediate file.
 (`--wit=<dir>`, `--out=<file>`) and the guest after `--`, and `wasmtime serve`
 gets the component after `--`, so a path starting with `-` is never read as a
 flag.
+
+## Constant HTTP responses
+
+For a standalone private module that only returns a fixed string from
+`new Response("…")`, the packaged compiler can emit a WASI HTTP component
+directly. It constructs the response through the vendored proxy world, with
+UTF-8 byte length and a plain-text content type. The component uses one
+64 KiB memory page and accepts bodies up to 32 KiB. The cache digest includes
+the generated WebAssembly text. Code that uses request data, mesh variables,
+custom response options or other module logic stays on the JavaScript path.
+Prebuilt components, explicit guest scripts and external compilers keep
+their existing behavior.
 
 ## Toolchain resolution
 

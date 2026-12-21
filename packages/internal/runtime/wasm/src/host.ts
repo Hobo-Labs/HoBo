@@ -22,6 +22,7 @@ export interface WasmDependencySpec {
 }
 
 export interface WasmRuntimeHostOptions {
+	readonly compiler?: "cranelift" | "winch";
 	readonly wasmDependencies?: readonly WasmDependencySpec[];
 }
 
@@ -67,55 +68,67 @@ export function createWasmRuntimeHost(
 				string,
 				(input: Request) => Response | Promise<Response>
 			>();
-			try {
-				for (const dep of options.wasmDependencies ?? []) {
-					const wasmPath = resolveWasmSource(ctx.projectDir, dep.source);
-					if (!existsSync(wasmPath)) {
-						throw new Error(
-							`wasm dependency '${dep.resourceName}' source not found: ${wasmPath}`,
-						);
-					}
-					const sandbox = await bootWasmtimeSandbox({
-						resourceName: dep.resourceName,
-						wasmPath,
-						wasmtimeBin: toolchain.wasmtime.binPath,
-						emitProgress: emit,
-					});
-					sandboxes.push(sandbox);
-					handlers.set(dep.resourceName, sandbox.invoke);
-					emit(
-						`hobo: wasm dependency ${dep.resourceName} from ${wasmPath} (pid=${sandbox.pid})`,
+			const dependencies = (options.wasmDependencies ?? []).map((dep) => {
+				const wasmPath = resolveWasmSource(ctx.projectDir, dep.source);
+				if (!existsSync(wasmPath))
+					throw new Error(
+						`wasm dependency '${dep.resourceName}' source not found: ${wasmPath}`,
 					);
-				}
-
-				for (const component of ctx.privateComponents) {
-					const wasmPath =
-						component.wasmPath ??
-						(
-							await preparePrivateWasmComponent({
-								projectDir: component.projectDir,
-								resourceName: component.resourceName,
-								jcoBin: toolchain.jco.binPath,
-								hoboHome: ctx.hoboHome,
-								...(component.modulePath !== undefined
-									? { modulePath: component.modulePath }
-									: undefined),
-								emitProgress: emit,
-							})
-						).wasmPath;
-					const sandbox = await bootWasmtimeSandbox({
-						resourceName: component.resourceName,
-						wasmPath,
-						wasmtimeBin: toolchain.wasmtime.binPath,
-						emitProgress: emit,
-					});
-					sandboxes.push(sandbox);
-					handlers.set(component.resourceName, sandbox.invoke);
+				return {
+					resourceName: dep.resourceName,
+					wasmPath,
+					projectDir: ctx.projectDir,
+				};
+			});
+			const start = async (
+				component: ServePrivateContext["privateComponents"][number],
+			) => {
+				const wasmPath =
+					component.wasmPath ??
+					(
+						await preparePrivateWasmComponent({
+							projectDir: component.projectDir,
+							resourceName: component.resourceName,
+							jcoBin: toolchain.jco.binPath,
+							hoboHome: ctx.hoboHome,
+							...(component.modulePath !== undefined
+								? { modulePath: component.modulePath }
+								: undefined),
+							emitProgress: emit,
+						})
+					).wasmPath;
+				return bootWasmtimeSandbox({
+					resourceName: component.resourceName,
+					wasmPath,
+					wasmtimeBin: toolchain.wasmtime.binPath,
+					...(options.compiler ? { compiler: options.compiler } : undefined),
+					emitProgress: emit,
+				});
+			};
+			try {
+				for (const group of [dependencies, ctx.privateComponents]) {
+					for (let index = 0; index < group.length; index += 2) {
+						const settled = await Promise.allSettled(
+							group.slice(index, index + 2).map(start),
+						);
+						for (const item of settled)
+							if (item.status === "fulfilled") sandboxes.push(item.value);
+						for (const item of settled) {
+							if (item.status === "rejected") throw item.reason;
+							const sandbox = item.value;
+							handlers.set(sandbox.resourceName, sandbox.invoke);
+							if (group === dependencies)
+								emit(
+									`hobo: wasm dependency ${sandbox.resourceName} from ${sandbox.wasmPath} (pid=${sandbox.pid})`,
+								);
+						}
+					}
 				}
 			} catch (error) {
 				await Promise.all(sandboxes.map((s) => s.terminate()));
 				throw error;
 			}
+
 			return {
 				kind: "wasm",
 				handlers,
