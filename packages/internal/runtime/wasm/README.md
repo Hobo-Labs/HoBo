@@ -115,6 +115,10 @@ Parse, don't validate: WIT/component inputs cross one parser boundary at the
 Wasm host and become derived types (parsed component refs, capability grants);
 the host never passes raw descriptor DTOs into the runtime core.
 
+The literal-response compiler loads `@bytecodealliance/jco` on demand. Keep the
+package name in the import expression so CI can trace the dependency from the
+shared test setup without scheduling unrelated jobs.
+
 ## Guest environment regression gate
 
 The generated WASI entry parses the `x-hobo-bindle-env` JSON object with

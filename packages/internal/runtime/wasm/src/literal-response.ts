@@ -85,9 +85,8 @@ export function responseModule(text: string) {
     (call $check)))`;
 }
 
-const JCO = "@bytecodealliance/jco";
 export async function compileResponse(wat: string, witPath: string) {
-	const jco: typeof import("@bytecodealliance/jco") = await import(JCO);
+	const jco = await import("@bytecodealliance/jco");
 	const binary = await jco.parse(wat);
 	return jco.componentNew(
 		await jco.componentEmbed({ binary, witPath, world: "proxy" }),
