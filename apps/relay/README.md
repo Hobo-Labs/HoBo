@@ -1414,6 +1414,10 @@ bootstrap from `@hobo/ci-gh-actions`. Builds, type checks and tests generate
 reviewed sources. `test/relay-assets.test.ts` compares the embedded strings
 with the source bytes, and `scripts/generate-assets.mts --check` checks the
 generated module before the package tests run.
+Turbo hashes the root `biome.json` for the relay build because its ignore
+settings determine whether Biome formats the generated module. To check the
+cache inputs, run `pnpm exec turbo run build --filter=@hobo/relay --dry=json`
+and look for `../../biome.json` in the relay build inputs.
 The batch release build runs `build:generate-local` before compilation. This
 step must be the same prefix of both `build` and `build:verify-generated`.
 Every generator still has a matching `--check` step after compilation.
