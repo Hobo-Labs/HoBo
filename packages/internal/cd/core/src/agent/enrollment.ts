@@ -3,7 +3,6 @@
 import { randomBytes } from "node:crypto";
 import {
 	create,
-	fromBinary,
 	fromJson,
 	type JsonValue as PbJsonValue,
 	toJson,
@@ -15,6 +14,7 @@ import {
 	type JsonObject,
 	type PrincipalRef,
 } from "@hobo/core";
+import { fromBinary } from "@hobo/core/protobuf";
 import {
 	type CredentialResponse,
 	CredentialResponseSchema,
