@@ -43,8 +43,12 @@ and [Yices 2.8.0](https://github.com/SRI-CSL/yices2/releases/tag/yices-2.8.0)
 release archives, checks their SHA-256 digests, and installs only the verified
 executables into the user cache. Normal verification makes no network request
 for either executable. A missing tool leaves its original engine in place.
-A mismatched executable fails the check. To run the original engines for a
-comparison, point XDG_CACHE_HOME at a fresh empty directory.
+A mismatched executable fails the check. The launcher checks the binary
+digest on first use and again when the path, device, inode, size or change
+time differs. It reads the measurement table once per process. Every
+invocation reads the current model and config and runs a fresh checker. To
+run the original engines for comparison, point XDG_CACHE_HOME at a fresh
+empty directory.
 
 The CLI and both library entry points select tlc-rs only for measured inputs
 and supported single-worker flags. Explicit checker lists and Java TLC mode
@@ -62,12 +66,25 @@ per command is configurable with MODEL_BENCH_SECONDS. Inspect failures and
 compare end-to-end timings through the Node launcher before accepting rows.
 
 In src/measured-models.tsv the columns are SHA-256 of source, NUL and config,
-model path, generated and distinct states, then wall and CPU milliseconds for
-the original CLI and the Rust binary. The timings are screening samples on
-Linux x86-64. Rows with only a digest and a mutation name identify negative
-controls checked separately against the original engine and Java TLC. Their
-inputs are the renamed module and its mutated configuration. A zero exit on
-one of these rows is always an error.
+model or generating script path, generated and distinct states, then wall
+and CPU milliseconds for the original CLI and the Rust binary. The timings
+are screening samples on Linux x86-64. Positive models support the same
+single-worker invocation with or without a metadata directory, and the
+original final liveness check with fingerprint zero and a metadata directory.
+
+For negative controls the columns are the same digest, module name,
+the literal `invariant`, expected invariant name and argument count.
+All use `-workers 1` and `-config <config> <source>` (five arguments).
+The seven-argument form adds `-metadir <dir>` before the config. The
+nine-argument form also adds `-fp 0` before the metadata directory. A different argument pattern uses the
+ordinary checker. The native process must exit normally with status 12
+and report exactly one violation of the recorded invariant.
+
+For each new mutation replay the generated source and configuration with
+the ordinary checker, pinned Java TLC and tlc-rs. Require the same violation
+and status on all three. Compare wall and CPU times for both candidate and
+original processes. Keep only cases at least twice as fast on both measures.
+Rerun the caller to check any state traces it consumes.
 
 ## Selecting proof engines
 
