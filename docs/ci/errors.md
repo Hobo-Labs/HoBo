@@ -23,7 +23,7 @@ Agents reach this page through the `hobo-ci` skill (`.claude/skills/hobo-ci/`, m
 `.agents/skills/`), beside `hobo-ci-route-jobs` and `hobo-ci-insights`. The one-page setup guide
 for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../apps/site/public/ci/setup.md).
 
-183 codes.
+185 codes.
 
 | Code | Returned from |
 | --- | --- |
@@ -161,10 +161,12 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_MCP_RUN_NOT_FOUND`](#hobo_ci_mcp_run_not_found) | `packages/internal/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
 | [`HOBO_CI_MCP_SCOPE_REQUIRED`](#hobo_ci_mcp_scope_required) | `packages/internal/providers/ci/gh-actions/src/relay-mcp-insights.ts` |
 | [`HOBO_CI_NOT_STORED_HERE`](#hobo_ci_not_stored_here) | `apps/cli/src/ci-activity.ts`, `apps/cli/src/ci-usage.ts` |
-| [`HOBO_CI_NO_RUNNER`](#hobo_ci_no_runner) | `apps/cli/src/ci-route.ts` |
+| [`HOBO_CI_NO_RUNNER`](#hobo_ci_no_runner) | `apps/cli/src/ci-command.ts`, `apps/cli/src/ci-route.ts` |
 | [`HOBO_CI_NO_WORKFLOWS`](#hobo_ci_no_workflows) | `apps/cli/src/ci-init.ts` |
 | [`HOBO_CI_OPERATION_TIMEOUT`](#hobo_ci_operation_timeout) | `apps/cli/src/ci-insights.ts`, `apps/cli/src/ci-runs.ts`, `apps/cli/src/ci-usage.ts` |
 | [`HOBO_CI_OWNER_CHOICE_CHANGED`](#hobo_ci_owner_choice_changed) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_PROVIDER_SAVE`](#hobo_ci_provider_save) | `apps/cli/src/ci-connect.ts` |
+| [`HOBO_CI_PROVIDER_SESSION`](#hobo_ci_provider_session) | `apps/cli/src/ci-command.ts` |
 | [`HOBO_CI_RELAY_CONFIG_INCOMPLETE`](#hobo_ci_relay_config_incomplete) | `apps/cli/src/ci-relay-preflight.ts` |
 | [`HOBO_CI_RELAY_CONFIG_UNVERIFIED`](#hobo_ci_relay_config_unverified) | `apps/cli/src/ci-relay-preflight.ts` |
 | [`HOBO_CI_RELAY_CONFIG_WRITE_UNVERIFIED`](#hobo_ci_relay_config_write_unverified) | `apps/cli/src/ci-relay-preflight.ts` |
@@ -2159,9 +2161,13 @@ What to do:
 
 ### HOBO_CI_NO_RUNNER
 
-Returned from `apps/cli/src/ci-route.ts`.
+Returned from `apps/cli/src/ci-command.ts`, `apps/cli/src/ci-route.ts`.
 
-Message: composed when the command runs.
+Message:
+
+```text
+No eligible hosted provider. Check repository permissions, platform and public access in /ci/providers. Restricted Boat users require an active workflow.
+```
 
 What to do:
 
@@ -2208,6 +2214,38 @@ The owner changed the selected store while this operation was running.
 What to do:
 
 - Run hobo ci up again for the selected store.
+
+### HOBO_CI_PROVIDER_SAVE
+
+Returned from `apps/cli/src/ci-connect.ts`.
+
+Message:
+
+```text
+Could not confirm the relay update. Check account write access and reload the provider settings before retrying.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_PROVIDER_SESSION
+
+Returned from `apps/cli/src/ci-command.ts`.
+
+Messages:
+
+```text
+Could not preview hosted routing. Check the relay session and repository connection.
+```
+
+```text
+Could not load runner settings from the selected relay.
+```
+
+```text
+Could not access runner providers. Check the relay session, account scope and pairing code.
+```
+
+What to do: follow the message.
 
 ### HOBO_CI_RELAY_CONFIG_INCOMPLETE
 

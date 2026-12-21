@@ -23,6 +23,7 @@ import {
 	CiRelayClientError,
 	createCiRelayClient,
 } from "@hobo/ci-gh-actions/client";
+import { HOSTED_RUNNER_PROVIDERS } from "@hobo/ci-gh-actions/runner-order-catalog";
 import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
 import type { CommandModule, CommandResult, YardRuntime } from "@hobo/commands";
 import type { Outcome } from "@hobo/fleet-core";
@@ -78,7 +79,7 @@ import { ciRepositoryFromRemote, validRepository } from "./ci-repository.js";
 export { ciRepositoryFromRemote };
 
 import { CiSetupUsage } from "./ci-command-errors.js";
-import { boundedText } from "./ci-serve.js";
+import { boundedText, ownerStoreOpener } from "./ci-serve.js";
 
 class CiLinkSaveError extends Error {}
 
@@ -286,6 +287,7 @@ export function parseCiArgs(args: readonly string[]) {
 		allowPositionals: true,
 		strict: true,
 		options: {
+			pair: { type: "string" },
 			relay: { type: "string" },
 			config: { type: "string" },
 			"pool-settings": { type: "string" },
@@ -364,12 +366,13 @@ export function parseCiArgs(args: readonly string[]) {
 			fleet: { type: "string" },
 			machine: { type: "string" },
 			github: { type: "string" },
-			blacksmith: { type: "string" },
-			depot: { type: "string" },
-			namespace: { type: "string" },
-			warpbuild: { type: "string" },
-			ubicloud: { type: "string" },
-			boat: { type: "string" },
+			...Object.fromEntries(
+				HOSTED_RUNNER_PROVIDERS.filter((key) => key !== "runs-on").map(
+					(key) => [key, { type: "string" } as const],
+				),
+			),
+			hosted: { type: "boolean" },
+			platform: { type: "string" },
 			public: { type: "boolean" },
 			fork: { type: "boolean" },
 			event: { type: "string" },
@@ -466,6 +469,7 @@ function bindingStoreFor(
 export const BUILT_IN_CI_COMMANDS = [
 	"enable",
 	"connect",
+	"providers",
 	"status",
 	"list",
 	"ls",
@@ -532,6 +536,7 @@ export function createCiCommand(
 		runtime?: YardRuntime;
 		serve?: typeof runCiServe;
 		agentHost?: import("./ci-serve.js").CiAgentHost;
+		providerRelayOrigin?: string | undefined;
 		ownerCredentials?: (cwd: string) => CredentialResolver;
 		fleetAgentVault?: (cwd: string) => AgentVaultRouter | undefined;
 		ownerEntries?: (cwd: string) => OwnerStoreEntries;
@@ -634,11 +639,114 @@ export function createCiCommand(
 					fetch: deps.fetch ?? fetch,
 				});
 			}
+			if (
+				(values.hosted || values.platform !== undefined) &&
+				(command !== "route" || !values.hosted)
+			)
+				return usage("Use hobo ci route --hosted [--platform <platform>].");
+			if (values.pair !== undefined && command !== "providers")
+				return usage("--pair applies only to hobo ci providers");
+			const providerEnv = deps.env ?? process.env;
+			const providerOrigin =
+				values.relay ??
+				deps.providerRelayOrigin ??
+				providerEnv.HOBO_CI_RELAY_URL;
+			function providerClient(value: string) {
+				const origin = parseSavedRelayOrigin(value);
+				if (deps.providerRelayOrigin && origin !== deps.providerRelayOrigin)
+					throw new CiSetupUsage(
+						"Select the relay of the authenticated session.",
+					);
+				return {
+					origin,
+					client: createCiRelayClient({
+						origin,
+						allowInsecureLoopback: true,
+						fetch: deps.fetch ?? fetch,
+						accountToken: async () => {
+							if (deps.ownerCredentials)
+								return (
+									(await ciAccountToken(deps.ownerCredentials(flags.cwd))) ?? ""
+								);
+							const store = await ownerStoreOpener(providerEnv, flags.cwd)();
+							const result = await store?.port.access("HOBO_CI_ACCOUNT_TOKEN");
+							return result?.status === "ok" ? (result.material ?? "") : "";
+						},
+					}),
+				};
+			}
 			if (command === "route") {
 				if (positionals.length !== 1)
 					return usage("hobo ci route takes no positional arguments.");
 				const local = await localRepository(deps, flags.cwd, values);
+				if (values.hosted) {
+					if (
+						!providerOrigin ||
+						!local.repository ||
+						Object.keys(values).some(
+							(k) => !["relay", "repo", "hosted", "platform"].includes(k),
+						)
+					)
+						return usage(
+							"Use hobo ci route --hosted --relay <origin> --repo <owner/name> [--platform <platform>].",
+						);
+					const platform = values.platform ?? "linux-x64";
+					if (
+						![
+							"linux-x64",
+							"linux-arm64",
+							"windows-x64",
+							"macos-arm64",
+						].includes(platform)
+					)
+						return usage(
+							"Choose linux-x64, linux-arm64, windows-x64 or macos-arm64.",
+						);
+					try {
+						const result = await providerClient(
+							providerOrigin,
+						).client.previewHosted(local.repository, platform);
+						const data = { mode: "hosted-preview", ...result };
+						if (!result.decision)
+							return {
+								ok: false,
+								status: "no-runner",
+								code: "HOBO_CI_NO_RUNNER",
+								message:
+									"No eligible hosted provider. Check repository permissions, platform and public access in /ci/providers. Restricted Boat users require an active workflow.",
+								data,
+							};
+						return {
+							message: `${result.repository} · ${result.private ? "private" : "public"} · ${result.decision.provider} → ${result.decision.runner} (preview, run ID 1)`,
+							data,
+						};
+					} catch {
+						return {
+							ok: false,
+							status: "error",
+							code: "HOBO_CI_PROVIDER_SESSION",
+							message:
+								"Could not preview hosted routing. Check the relay session and repository connection.",
+						};
+					}
+				}
+				let settings: Parameters<typeof runCiRoute>[0]["settings"];
+				if (providerOrigin) {
+					try {
+						settings =
+							await providerClient(providerOrigin).client.providerSettings();
+					} catch {
+						return {
+							ok: false,
+							status: "error",
+							code: "HOBO_CI_PROVIDER_SESSION",
+							message:
+								"Could not load runner settings from the selected relay.",
+						};
+					}
+				}
 				return runCiRoute({
+					settings,
 					cwd: local.root,
 					repository: local.repository,
 					options: values,
@@ -953,6 +1061,54 @@ export function createCiCommand(
 					emitProgress,
 				});
 			}
+			if (command === "providers") {
+				if (
+					positionals.length !== 1 ||
+					!providerOrigin ||
+					Object.keys(values).some((k) => !["pair", "relay"].includes(k))
+				)
+					return usage(
+						"Use hobo ci providers --relay <origin> [--pair <code>].",
+					);
+				try {
+					const { origin, client } = providerClient(providerOrigin);
+					if (values.pair) {
+						await client.pairProviders(values.pair);
+						return {
+							message:
+								"Browser paired for 15 minutes. Return to the provider page.",
+						};
+					}
+					const result = await client.providerSettings();
+					const url = `${origin}/ci/providers`;
+					return {
+						message: [
+							url,
+							...result.integrations.map(
+								(item) =>
+									item.id +
+									" · " +
+									item.provider +
+									" · " +
+									(item.enabled ? "enabled" : "paused"),
+							),
+						].join("\n"),
+						data: {
+							accountId: result.accountId,
+							integrations: result.integrations,
+							url,
+						},
+					};
+				} catch {
+					return {
+						ok: false,
+						status: "error",
+						code: "HOBO_CI_PROVIDER_SESSION",
+						message:
+							"Could not access runner providers. Check the relay session, account scope and pairing code.",
+					};
+				}
+			}
 			const integrationKeys = [
 				"pool-settings",
 				"auth",
@@ -967,7 +1123,7 @@ export function createCiCommand(
 			if (command === "connect" && positionals.length >= 2) {
 				if (positionals.length !== 2)
 					return usage(
-						"hobo ci connect takes one provider: github, blacksmith, depot, jog, boat or agent37.",
+						`hobo ci connect takes one provider: github, ${HOSTED_RUNNER_PROVIDERS.join(", ")} or agent37.`,
 					);
 				const agent37 = positionals[1]?.toLowerCase() === "agent37";
 				const allowed = new Set(
@@ -975,6 +1131,7 @@ export function createCiCommand(
 						? ["config", "environment", "pool-settings", "dry-run"]
 						: [
 								...integrationKeys.filter((key) => key !== "pool-settings"),
+								"relay",
 								"config",
 							],
 				);
@@ -1009,7 +1166,23 @@ export function createCiCommand(
 						entries: dryRun ? undefined : deps.ownerEntries?.(flags.cwd),
 					});
 				}
+				if (values.relay && values.config)
+					return usage(
+						"Choose --relay for account settings or --config for a local file.",
+					);
+				let target: ReturnType<typeof providerClient> | undefined;
+				try {
+					target =
+						providerOrigin && !values.config
+							? providerClient(providerOrigin)
+							: undefined;
+				} catch {
+					return usage("Select a valid authenticated relay origin.");
+				}
 				return runCiConnect({
+					relay: target
+						? { origin: target.origin, save: target.client.saveIntegration }
+						: undefined,
 					cwd: root,
 					provider: positionals[1] ?? "",
 					values,

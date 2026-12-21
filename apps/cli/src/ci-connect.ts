@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { parseCiRunnerIntegrations } from "@hobo/ci-gh-actions/project-config";
 import {
 	buildRunnerIntegration,
+	providerSetupSteps,
 	RUNNER_INTEGRATION_AUTH_METHODS,
 	RUNNER_INTEGRATION_PROVIDERS,
 	RUNNER_PROVIDER_PROFILES,
@@ -43,6 +44,12 @@ export type CiConnectRunner = (
 
 export interface CiConnectOptions {
 	readonly cwd: string;
+	readonly relay?:
+		| {
+				origin: string;
+				save: (entry: RunnerIntegration) => Promise<RunnerIntegration>;
+		  }
+		| undefined;
 	readonly provider: string;
 	readonly values: Readonly<{
 		auth?: ConnectValue;
@@ -106,7 +113,9 @@ function nextSteps(entry: RunnerIntegration): string[] {
 		case "github-app":
 			return [
 				`Sign in to ${profile.displayName} with GitHub and install its GitHub App${org}: ${profile.ceremonyUrl} (organization owner).`,
-				`Then use runs-on: ${entry.runsOn[0]} in workflows. Docs: ${profile.docsUrl}`,
+				entry.provider === "runs-on"
+					? `Use ${entry.runsOn[0]} in the HoBo host policy. The bridge supplies the GitHub run ID. Docs: ${profile.docsUrl}`
+					: `Then use runs-on: ${entry.runsOn[0]} in workflows. Docs: ${profile.docsUrl}`,
 			];
 		case "oidc":
 			return [
@@ -186,37 +195,57 @@ export async function runCiConnect(
 			),
 		);
 	}
-	const path = resolve(
-		options.cwd,
-		flagText(options.values.config) ?? ".hobo/ci.json",
-	);
-	let document: JsonObject = {};
-	let existing: readonly RunnerIntegration[] = [];
-	let source: string | undefined;
-	try {
-		source = await readFile(path, "utf8");
-	} catch (error) {
-		if (!(error instanceof Error) || !isMissingFile(error))
-			return invalidConfig();
-	}
-	if (source !== undefined) {
-		try {
-			existing = parseCiRunnerIntegrations(source);
-		} catch {
-			return invalidConfig();
-		}
-		document = parseJsonObject(source);
-	}
-	const integrations = [
-		...existing.filter((item) => item.id !== entry.id),
-		entry,
-	];
-	const next = { ...document, integrations: cloneAsJson(integrations) };
-	const text = `${JSON.stringify(next, null, 2)}\n`;
-	parseCiRunnerIntegrations(text);
-	const steps = nextSteps(entry);
 	const dryRun = options.values["dry-run"] === true;
-	if (!dryRun) await writeCiConnectConfig(path, text);
+	let path: string;
+	if (options.relay) {
+		path = `${options.relay.origin}/ci/providers`;
+		if (!dryRun) {
+			try {
+				entry = await options.relay.save(entry);
+			} catch {
+				return {
+					ok: false,
+					status: "error",
+					code: "HOBO_CI_PROVIDER_SAVE",
+					message:
+						"Could not confirm the relay update. Check account write access and reload the provider settings before retrying.",
+				};
+			}
+		}
+	} else {
+		path = resolve(
+			options.cwd,
+			flagText(options.values.config) ?? ".hobo/ci.json",
+		);
+		let document: JsonObject = {};
+		let existing: readonly RunnerIntegration[] = [];
+		let source: string | undefined;
+		try {
+			source = await readFile(path, "utf8");
+		} catch (error) {
+			if (!(error instanceof Error) || !isMissingFile(error))
+				return invalidConfig();
+		}
+		if (source !== undefined) {
+			try {
+				existing = parseCiRunnerIntegrations(source);
+			} catch {
+				return invalidConfig();
+			}
+			document = parseJsonObject(source);
+		}
+		const integrations = [
+			...existing.filter((item) => item.id !== entry.id),
+			entry,
+		];
+		const next = { ...document, integrations: cloneAsJson(integrations) };
+		const text = `${JSON.stringify(next, null, 2)}\n`;
+		parseCiRunnerIntegrations(text);
+		if (!dryRun) await writeCiConnectConfig(path, text);
+	}
+	const steps = [providerSetupSteps[provider], ...nextSteps(entry)];
+	if (options.relay && !entry.enabled)
+		steps.push("Complete setup and enable routing on the provider page.");
 	let ceremony: string | undefined;
 	const profile: RunnerProviderProfile = RUNNER_PROVIDER_PROFILES[provider];
 	if (

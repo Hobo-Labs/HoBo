@@ -721,7 +721,7 @@ export function agentOwnerCredentials(
 }
 
 /** The owner's store, opened without a page: the committed locator and a non-interactive sign-in. */
-function ownerStoreOpener(
+export function ownerStoreOpener(
 	env: NodeJS.ProcessEnv,
 	cwd: string,
 ): () => Promise<OpenedSecretStore | undefined> {
@@ -1161,7 +1161,7 @@ export async function runCiServe(input: {
 		const handle = await startCiServe(input);
 		try {
 			input.emitProgress?.(
-				`HoBo CI relay listening on ${handle.origin} (bind ${handle.plan.host}:${handle.plan.port}, ${handle.plan.admission} admission, environment ${handle.plan.environmentName}).`,
+				`HoBo CI relay listening on ${handle.origin} (bind ${handle.plan.host}:${handle.plan.port}, ${handle.plan.admission} admission, environment ${handle.plan.environmentName}). Provider settings at ${handle.origin}/ci/providers.`,
 			);
 		} catch (error) {
 			try {
