@@ -97,6 +97,36 @@ describe("parseBuildScript", () => {
 		);
 	});
 
+	it("prepares local outputs before compiling and verifies every output afterward", () => {
+		const build = parseBuildScript(
+			"node local.mts && node tracked.mts && tsrs -p tsconfig.json",
+		);
+		const scripts = {
+			"build:generate-local": "node local.mts",
+			"build:verify-generated":
+				"pnpm run build:generate-local && node local.mts --check && node tracked.mts --check",
+		};
+		assert.deepEqual(withLifecycle(build, scripts, true), {
+			pre: ["node local.mts"],
+			configs: ["tsconfig.json"],
+			post: ["node local.mts --check", "node tracked.mts --check"],
+		});
+		for (const broken of [
+			{ "build:generate-local": "node other.mts" },
+			{
+				"build:verify-generated": "node local.mts && node tracked.mts --check",
+			},
+			{
+				"build:verify-generated":
+					"node other.mts && node local.mts --check && node tracked.mts --check",
+			},
+		]) {
+			assert.throws(
+				() => withLifecycle(build, { ...scripts, ...broken }, true),
+				/must cover every precompile step/u,
+			);
+		}
+	});
 	it("accepts a checked-in generator sequence only when every step is verified in order", () => {
 		fc.assert(
 			fc.property(
