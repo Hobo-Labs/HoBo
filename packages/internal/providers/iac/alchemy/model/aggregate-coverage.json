@@ -145,8 +145,8 @@
 				"limits": []
 			}
 		],
-		"compared": 18,
-		"uncompared": 157,
+		"compared": 175,
+		"uncompared": 0,
 		"unread": [
 			"state.context.repository: a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$",
 			"QueueGhRelayJob.context.repository: a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$"
@@ -239,8 +239,8 @@
 				]
 			}
 		],
-		"compared": 84,
-		"uncompared": 4245,
+		"compared": 223,
+		"uncompared": 4106,
 		"unread": [
 			"state.orders[n].repository: a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$",
 			"ConfigureGhRunnerOrder.repository: a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$",
@@ -263,8 +263,8 @@
 				"commands": [
 					"ConfigureGhRunnerOrder"
 				],
-				"compared": 0,
-				"uncompared": 4,
+				"compared": 2,
+				"uncompared": 2,
 				"assumptions": [
 					"relayDistinctDeliveries, relayUniqueRetryJobs, foldRepository are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows"
 				]
@@ -296,8 +296,8 @@
 				"commands": [
 					"RequestGhJobAutoRetry"
 				],
-				"compared": 0,
-				"uncompared": 148,
+				"compared": 137,
+				"uncompared": 11,
 				"assumptions": [
 					"relayUniqueOrders, foldRepository are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows"
 				]

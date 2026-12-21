@@ -21,7 +21,7 @@ function component(): Component {
 }
 const builtin =
 	/^(?:[0-9]+(?:\.[0-9]+)?|true|false|and|or|not|ite|distinct|=>|[+*=-]|[<>]=?|to_int|to_real|is_int|str\.(?:len|suffixof|prefixof|contains)|str\.\+\+)$/;
-function references(assertion: string) {
+export function references(assertion: string) {
 	const names = new Set<string>();
 	let depth = 0;
 	for (const [token] of assertion.matchAll(
