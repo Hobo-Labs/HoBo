@@ -1069,8 +1069,10 @@ only within that solver instance. Starting a fresh run starts with empty maps.
 
 Use the repository's pinned Z3 executable on PATH or set HOBO_Z3.
 Native Z3 checks feasibility in isolated scopes. A timeout, unknown result
-or protocol failure sends the complete query to Alchemy. Function application
-reads use one native Z3 model for the complete query. The adapter checks
+or protocol failure sends the component to Alchemy with the same witness
+selection. If that result is unknown, Alchemy checks the complete query.
+Function application reads use one native Z3 model for the complete query.
+The adapter checks
 each returned term against the requested position and uses Alchemy’s
 parser and exact fractions. Missing, unsupported or reordered reads fall
 back to Alchemy’s original solver.

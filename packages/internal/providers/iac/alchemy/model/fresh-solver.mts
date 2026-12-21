@@ -181,8 +181,7 @@ export const solver = Effect.gen(function* () {
 				if (result === "unsat") answer = { _tag: "Unsat" };
 				else if (result === "sat" && !indexes.length)
 					answer = { _tag: "Sat", values: [], fractions: [] };
-				else if (result === "sat") answer = yield* readModel(original, part);
-				else return yield* original.check(query);
+				else answer = yield* readModel(original, part);
 				if (answer._tag === "Unknown") return yield* original.check(query);
 				if (answers.size >= 16384) answers.clear();
 				answers.set(key, answer);
