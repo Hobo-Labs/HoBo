@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	dockerArchiveManifest,
@@ -338,6 +339,42 @@ describe("oci-assemble", () => {
 			"drwxr-xr-x 1000/1000 app/dist/test/",
 			"-rw-r--r-- 1000/1000 app/main.js",
 		]);
+	});
+
+	it("stores SDK tarballs across gzip members and compresses mixed layers", async () => {
+		const ctx = scratch();
+		const base = baseLayout();
+		const cache = scratch();
+		const artifacts = join(ctx, "artifacts");
+		mkdirSync(artifacts);
+		writeFileSync(
+			join(ctx, "Dockerfile"),
+			"FROM base\nCOPY artifacts /sdk/artifacts\n",
+		);
+		const packed = gzipSync(Buffer.alloc(5 * 1024 * 1024), { level: 0 });
+		writeFileSync(join(artifacts, "package.tgz"), packed);
+		writeFileSync(join(artifacts, "MANIFEST.json"), "{}");
+		const sdk = await assemble(ctx, base, cache);
+		const layer = sdk.image.layers[0];
+		expect(layer?.size).toBeGreaterThan(packed.length);
+		const bytes = readFileSync(
+			join(
+				sdk.outDir,
+				"blobs",
+				"sha256",
+				sdk.manifest.layers.at(-1).digest.slice(7),
+			),
+		);
+		expect(sha256(bytes)).toBe(layer?.digest);
+		const tar = gunzipSync(bytes);
+		expect(sha256(tar)).toBe(layer?.diffId);
+		expect(tar.includes(packed)).toBe(true);
+		expect((await assemble(ctx, base, cache)).image.digest).toBe(
+			sdk.image.digest,
+		);
+		writeFileSync(join(artifacts, "other.txt"), "additional payload");
+		const mixed = await assemble(ctx, base, cache);
+		expect(mixed.image.layers[0]?.size).toBeLessThan(packed.length);
 	});
 
 	it("invalidates only the changed app or dependency layer and preserves cross-layer hard links", async () => {
