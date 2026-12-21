@@ -36,9 +36,13 @@ The digest covers the resource, guest bytes, compiler entry and version,
 componentization flags and vendored WIT files. A fixed work directory uses
 the same digest in its completion marker. Reuse also checks the output size
 and modification time. These metadata checks assume a trusted local cache.
+A fixed work directory also checks the SHA-256 digest of the component
+to detect replacements with identical size and modification time.
 A cache hit restores a missing or changed `guest.mjs` from the requested
 source bytes without running the compiler again.
-A miss compiles to a fresh path before replacing the previous component.
+Each cache miss uses private source and output paths so overlapping builds
+cannot compile each other’s input. The published paths in a fixed work
+directory are shared. Use separate directories to retain both outputs.
 Bundling passes bytes directly to the cache without an intermediate file.
 `jco componentize` gets its WIT directory and output bound to their options
 (`--wit=<dir>`, `--out=<file>`) and the guest after `--`, and `wasmtime serve`
