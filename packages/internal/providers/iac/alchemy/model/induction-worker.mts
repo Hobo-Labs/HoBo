@@ -3,10 +3,9 @@ import { randomUUID } from "node:crypto";
 import { unlinkSync, writeFileSync } from "node:fs";
 import { parentPort, workerData } from "node:worker_threads";
 import type * as Aggregate from "@alchemy.run/domain/Aggregate";
-import * as Prove from "@alchemy.run/domain/Prove";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
-import { freshProver } from "./fresh-prover.mts";
+import { Prove } from "./routing-prover.mts";
 
 export type ProofInput = {
 	path: string;
@@ -30,16 +29,14 @@ async function prove({
 		const library = await import(source.href);
 		const cls: Aggregate.Any = library[name];
 		const report = await Effect.runPromise(
-			freshProver
-				.report(cls, {
-					source,
-					suggest: false,
-					opaque: opaque.map((k) => {
-						ok(library[k] instanceof Function, k);
-						return library[k];
-					}),
-				})
-				.pipe(Effect.provide(NodeServices.layer)),
+			Prove.report(cls, {
+				source,
+				suggest: false,
+				opaque: opaque.map((k) => {
+					ok(library[k] instanceof Function, k);
+					return library[k];
+				}),
+			}).pipe(Effect.provide(NodeServices.layer)),
 		);
 		strictEqual(report.initial, true);
 		deepStrictEqual(report.agreement.differs, []);

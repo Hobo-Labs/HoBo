@@ -1069,9 +1069,11 @@ only within that solver instance. Starting a fresh run starts with empty maps.
 
 Use the repository's pinned Z3 executable on PATH or set HOBO_Z3.
 Native Z3 checks feasibility in isolated scopes. A timeout, unknown result
-or protocol failure sends the complete query to Alchemy. Alchemy reads
-model values, including exact fractions. The adapter restores their original
-positions and requests a whole model for function application reads.
+or protocol failure sends the complete query to Alchemy. Function application
+reads use one native Z3 model for the complete query. The adapter checks
+each returned term against the requested position and uses Alchemy’s
+parser and exact fractions. Missing, unsupported or reordered reads fall
+back to Alchemy’s original solver.
 The command limits, replay checks and coverage files remain in force.
 
 For StationFleet, CdStage and GhRelayRouter the default run reuses results
@@ -1085,8 +1087,21 @@ proofs always run. All other aggregates still run their direct proofs.
 The GhRelayJob report tracks the hosted provider catalog. Expanding from
 7 to 24 providers added two paths per new provider to each of
 RecordGhRelayRouted and RecordGhRelayWaiting. Both commands remain proved.
-All 18 previous comparisons are required. The additional 68 paths could
-not be replayed and count toward the 157 uncompared paths.
+The report requires all 175 paths to replay against the compiled handlers,
+including the 68 paths added by the catalog expansion.
+
+Alchemy does not translate the repository slug pattern into SMT. An empty
+string satisfies a free SMT string but fails the actual repository schema.
+When a requested repository string is the only declaration in a component
+with no assertions, the adapter asks for a valid example (`owner/repo`).
+It uses that answer only if satisfiable. The original query remains the
+fallback, and any constrained component keeps its original assertions.
+The real schemas, events, rejections and resulting states are still checked.
+This improves replay coverage without proving the pattern itself.
+
+Induction uses the routing prover's full comparison limit so the second
+RouteGhJob induction step checks all 481 paths. Direct router reports
+remain separate and still record paths without a runnable witness.
 
 Use `node model/check-aggregate-proofs.mts --fresh StationFleet` to force
 a fresh diagnostic. A mismatch also runs the full diagnostic. Refresh a

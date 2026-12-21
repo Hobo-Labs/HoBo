@@ -106,11 +106,56 @@ it("leaves unsupported terms and unresolved symbols with the original solver", (
 	).toBeUndefined();
 });
 
-it("reassembles exact model reads and rejects contradictions without leaking across queries", async () => {
+it("preserves exact model reads and only supplies a repository witness for free strings", async () => {
 	await Effect.runPromise(
 		Effect.scoped(
 			Effect.gen(function* () {
 				const { check } = yield* solver;
+				const call = "(|cost| (+ |x| 1))";
+				const reads = {
+					declarations: [
+						"(declare-const |x| Int)",
+						"(declare-fun |cost| (Int) Int)",
+					],
+					assertions: ["(= |x| 2)", "(= (|cost| 3) 9)"],
+					values: [call, "|x|", call],
+				};
+				expect(yield* check(reads)).toMatchObject({
+					_tag: "Sat",
+					values: [9, 2, 9],
+					fractions: [
+						{ numerator: 9n, denominator: 1n },
+						{ numerator: 2n, denominator: 1n },
+						{ numerator: 9n, denominator: 1n },
+					],
+				});
+				expect(
+					yield* check({
+						...reads,
+						assertions: [...reads.assertions, "(= (|cost| 3) 10)"],
+					}),
+				).toEqual({ _tag: "Unsat" });
+				const slug = "|state.context.repository|";
+				const repo = {
+					declarations: [`(declare-const ${slug} String)`],
+					values: [slug],
+				};
+				expect(yield* check({ ...repo, assertions: [] })).toMatchObject({
+					_tag: "Sat",
+					values: ["owner/repo"],
+				});
+				const empty = `(= ${slug} "")`;
+				expect(yield* check({ ...repo, assertions: [empty] })).toMatchObject({
+					_tag: "Sat",
+					values: [""],
+				});
+				expect(
+					yield* check({
+						...repo,
+						assertions: [empty, `(= ${slug} "other/repo")`],
+					}),
+				).toEqual({ _tag: "Unsat" });
+
 				const query = {
 					declarations,
 					assertions: ["(= |x| 3)", "(= |z| 4)"],

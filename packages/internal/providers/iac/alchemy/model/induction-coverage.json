@@ -245,8 +245,8 @@
 				"bounds": [
 					"command.machines was tried with up to 2 items"
 				],
-				"compared": 0,
-				"uncompared": 481
+				"compared": 481,
+				"uncompared": 0
 			}
 		]
 	},
