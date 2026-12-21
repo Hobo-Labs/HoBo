@@ -34,7 +34,7 @@ const requireFromWit = createRequire(join(witRoot, "package.json"));
 const { componentize } = await import(
 	pathToFileURL(requireFromWit.resolve("componentize-qjs")).href
 );
-const { transpile, writeFiles } = await import(
+const { transpileBytes, writeFiles } = await import(
 	pathToFileURL(requireFromWit.resolve("@bytecodealliance/jco-transpile")).href
 );
 
@@ -61,11 +61,12 @@ export async function run() {
 		jsSource: source,
 		world: "app",
 		stubWasi: true,
+		optSize: true,
 	});
-	const binary = join(process.cwd(), "named-jobs.wasm");
+
 	const output = join(process.cwd(), "named-jobs-component");
-	await writeFile(binary, built.component);
-	const compiled = await transpile(binary, {
+
+	const compiled = await transpileBytes(built.component, {
 		name: "jobs",
 		instantiation: "async",
 		asyncMode: "jspi",
