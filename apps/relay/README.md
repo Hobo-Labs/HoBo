@@ -1488,6 +1488,12 @@ own `GITHUB_TOKEN`; nothing on this relay is asked. Operating the fleet itself i
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
 
+Vitest shares modules across ordinary Relay tests. Files that import the Relay
+entry point or reset the module registry belong in the isolated project in
+`vitest.config.ts`. The queue binding logger, for example, reports only once
+per instance. Check file-order independence with
+`vitest run --sequence.shuffle.files --sequence.seed=6521`.
+
 ## Hosted runner settings
 
 Open `/ci/providers` at the configured HTTPS origin. Complete owner login,
