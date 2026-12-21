@@ -170,6 +170,9 @@ it, and the package's build (`tsconfig.json`) leaves it out, so what Vercel
 compiles and bundles for the relay is unchanged and needs neither
 `@hobo/bindles` nor its requirement builders at run time; `tsconfig.check.json`
 type-checks it.
+The cache and Yard use the return types of their public factories. This keeps
+the type checker from naming dependencies through another package’s private
+installation paths.
 
 `test/relay-bindle.test.ts` ties the declaration to the relay so it cannot
 drift: each queue topic and its consumer file equal `vercel.json`'s queue
@@ -1414,6 +1417,7 @@ bootstrap from `@hobo/ci-gh-actions`. Builds, type checks and tests generate
 reviewed sources. `test/relay-assets.test.ts` compares the embedded strings
 with the source bytes, and `scripts/generate-assets.mts --check` checks the
 generated module before the package tests run.
+The relay uses tsrs for both type checking and emission.
 Turbo hashes the root `biome.json` for the relay build because its ignore
 settings determine whether Biome formats the generated module. To check the
 cache inputs, run `pnpm exec turbo run build --filter=@hobo/relay --dry=json`

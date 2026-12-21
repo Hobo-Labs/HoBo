@@ -310,6 +310,7 @@
     },
     "//#test:unit:dependencies": {
       "dependsOn": [
+        "@hobo/cli-shell#build",
         "@hobo/cloud-config#build",
         "@hobo/testing-contract-harness#build",
         "@hobo/identity-auth-md#build",

@@ -73,6 +73,19 @@ under the headless shell, which denies clipboard access, it found that the
 hand-off page's Copy button left a rejected promise unhandled; Copy now selects
 the code instead when the clipboard refuses.
 
+### TypeScript commands
+
+Run `pnpm run typecheck:root` for root checks and `pnpm run build:packages` for
+workspace emission. Both use tsrs. The import scanner uses its native AST guards
+and releases each parsed source after traversal. A compiler version change
+invalidates saved module facts. Scripts that still need the JavaScript compiler
+API import `typescript-legacy` explicitly. TypeScript 7.1.2 is available as
+`typescript-native`. Keep the default `typescript` dependency at 6.0.3 until
+typescript-eslint and workspace consumers support the native API.
+
+`pnpm run test:scripts` builds the example site’s dependencies
+before the production WIT integration imports the browser and deployment providers.
+
 ## Documentation rule
 
 Docs must move with code. If you touch code, tests, scripts, workflows, package metadata, hooks, or agent tooling, update the closest relevant documentation in the same pull request.
