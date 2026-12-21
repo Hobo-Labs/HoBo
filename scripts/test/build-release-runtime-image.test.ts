@@ -72,9 +72,23 @@ describe("release runtime image", () => {
 		expect(dockerfile).toMatch(
 			/^FROM docker\.io\/library\/busybox:[\d.]+-musl@sha256:[0-9a-f]{64} AS static-busybox$/mu,
 		);
-		expect(releaseBaseImageTag(inputs, "carrier")).toBe(
-			`${releaseRuntimeImageTag(inputs)}-carrier`,
-		);
+		const tag = releaseBaseImageTag(inputs, "carrier");
+		expect(tag).toMatch(/^hobo-runtime:[0-9a-f]{16}-carrier$/u);
+		expect(
+			releaseBaseImageTag(
+				{ ...inputs, nodeVersion: "v26", stripped: false },
+				"carrier",
+			),
+		).toBe(tag);
+		for (const change of [
+			{ arch: "arm64" },
+			{ dockerfile: "FROM busybox" },
+			{ etcFiles: {} },
+		]) {
+			expect(releaseBaseImageTag({ ...inputs, ...change }, "carrier")).not.toBe(
+				tag,
+			);
+		}
 		expect(releaseBaseImageTag(inputs, "runtime")).toBe(
 			releaseRuntimeImageTag(inputs),
 		);
@@ -83,5 +97,8 @@ describe("release runtime image", () => {
 		expect(releaseImageBase("hobo-cli")).toBe("runtime");
 		expect(releaseImageBase("hobo-site")).toBe("carrier");
 		expect(releaseImageBase("hobo-codegen")).toBe("runtime");
+		expect(releaseImageBase("hobo-fleet-relay")).toBe("carrier");
+		expect(releaseImageBase("hobo-fleet-authority")).toBe("runtime");
+		expect(releaseImageBase("hobo-fleet-witness")).toBe("runtime");
 	});
 });

@@ -194,6 +194,7 @@ export const RELEASE_OCI_STAGE_SPECS = {
 } satisfies Record<string, ReleaseOciStageSpec>;
 
 export function releaseImageBase(imageId: string): ReleaseBase {
+	if (imageId === "hobo-fleet-relay") return "carrier";
 	const kind = Object.entries(RELEASE_OCI_STAGE_SPECS).find(
 		([id]) => id === imageId,
 	)?.[1].kind;
