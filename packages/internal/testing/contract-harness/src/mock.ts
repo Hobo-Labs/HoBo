@@ -23,24 +23,15 @@ function findMatchingInteraction(
 	pact: PactDocument,
 	request: PactRequest,
 ): PactDocument["interactions"][number] | undefined {
-	const candidates = pact.interactions.filter((interaction) =>
-		requestMatchesInteraction(request, interaction.request),
-	);
-
-	if (candidates.length === 0) {
-		return undefined;
+	let fallback: PactDocument["interactions"][number] | undefined;
+	for (const interaction of pact.interactions) {
+		if (fallback && interaction.request.body === undefined) continue;
+		if (!requestMatchesInteraction(request, interaction.request)) continue;
+		if (request.body === undefined || interaction.request.body !== undefined)
+			return interaction;
+		fallback = interaction;
 	}
-
-	if (request.body !== undefined) {
-		const withDeclaredBody = candidates.filter(
-			(interaction) => interaction.request.body !== undefined,
-		);
-		if (withDeclaredBody.length > 0) {
-			return withDeclaredBody[0];
-		}
-	}
-
-	return candidates[0];
+	return fallback;
 }
 
 function requestMatchesInteraction(
