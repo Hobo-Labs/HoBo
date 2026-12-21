@@ -139,6 +139,23 @@ const SPAWN = 'import { spawn } from "node:child_process";\n';
 const JOIN = 'import { join } from "node:path";\n';
 
 describe("importSpecifiersOf", () => {
+	it("ignores JSDoc imports and paths but keeps executable JavaScript", () => {
+		const source = [
+			'/** @type {import("doc-only").Widget | "doc-path"} */',
+			'const widget = require("actual");',
+			'const path = "runtime-path";',
+		].join("\n");
+		const imports = [{ specifier: "actual", typeOnly: false }];
+		for (const file of ["a.js", "a.cjs", "a.mjs", "a.jsx"]) {
+			assert.deepEqual(importSpecifiersOf(source, file), imports, file);
+			assert.deepEqual(
+				readModule(source, file),
+				{ imports, paths: ["runtime-path"], loadsComputed: false },
+				file,
+			);
+		}
+	});
+
 	it("keeps successive scans of the same file independent after releasing its AST", () => {
 		const file = "reused.test.ts";
 		const initial = readModule('import type { A } from "first";', file);

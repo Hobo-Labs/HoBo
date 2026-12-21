@@ -422,6 +422,8 @@ describe("refusing toolchains HoBo replaced", () => {
 		for (const [command, banned] of [
 			["tsc --noEmit", "tsc"],
 			["pnpm tsc --noEmit", "tsc"],
+			["pnpm -w tsc --noEmit", "tsc"],
+			["pnpm -w exec tsc --build", "tsc"],
 			["yarn tsc --build", "tsc"],
 			["node node_modules/typescript-legacy/bin/tsc", "tsc"],
 			["node node_modules/typescript-native/bin/tsc", "tsc"],
@@ -457,6 +459,8 @@ describe("refusing toolchains HoBo replaced", () => {
 		for (const command of [
 			"node --experimental-strip-types --test scripts/test/a.test.ts",
 			"pnpm exec tsrs -p tsconfig.json",
+			"pnpm -w tsrs -p tsconfig.json",
+			"npm -w tsc run build",
 			"rg -- '--import tsx' package.json",
 			"grep -E 'jsx|tsx|wrangler' docs/a.md",
 			'git log --grep="a|tsx"',

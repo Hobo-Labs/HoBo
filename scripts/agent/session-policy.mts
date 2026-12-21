@@ -556,11 +556,12 @@ function executedTool(tokens: readonly string[]): string | undefined {
 			?.toLowerCase();
 	if (PACKAGE_EXECUTORS.has(first)) return firstPositional(args);
 	if (PACKAGE_RUNNERS.has(first)) {
-		const verbIndex = args.findIndex(
-			(token, index) =>
-				!token.startsWith("-") &&
-				!RUNNER_VALUE_FLAGS.has(args[index - 1]?.toLowerCase() ?? ""),
-		);
+		const verbIndex = args.findIndex((token, index) => {
+			if (token.startsWith("-")) return false;
+			const previous = args[index - 1] ?? "";
+			if (first === "pnpm" && previous === "-w") return true;
+			return !RUNNER_VALUE_FLAGS.has(previous.toLowerCase());
+		});
 		const verb = args[verbIndex]?.toLowerCase() ?? "";
 		if ((first === "pnpm" || first === "yarn") && bannedTool(verb)) return verb;
 		if (PACKAGE_EXEC_VERBS.has(verb))
