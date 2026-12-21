@@ -1,5 +1,4 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { decimalExit } from "@hobo/economics-calculator/model/check-decimal";
 import {
@@ -10,6 +9,7 @@ import { verifyCompiler } from "@hobo/economics-routing/model/compiler";
 import { eventRanking } from "@hobo/economics-routing/model/compose";
 import { verifyQuote } from "@hobo/economics-routing/model/expansion";
 import { verifyFrontier } from "@hobo/economics-routing/model/frontier";
+import { solveSmt } from "@hobo/model-check/smt";
 import { repoPath } from "@hobo/repo-root";
 import {
 	dispatchContext,
@@ -31,7 +31,7 @@ const source = readFileSync(
 	"utf8",
 );
 const check = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+	solveSmt(30, {
 		input,
 		encoding: "utf8",
 	}).trim();
