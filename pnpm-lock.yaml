@@ -1127,6 +1127,9 @@ importers:
       fflate:
         specifier: 0.8.3
         version: 0.8.3
+      quickjs-wasi:
+        specifier: 3.6.2
+        version: 3.6.2
       rehype-autolink-headings:
         specifier: ^7.1.0
         version: 7.1.0

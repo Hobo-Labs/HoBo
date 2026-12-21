@@ -561,18 +561,23 @@ Notes:
   with no runner assigned), not payload size — and a failed branch build
   keeps the previous deployment live. `HOBO_PAGES_STRIP_WIT=1` restores the
   strip as an escape hatch.
-- The browser station WIT world exports a synchronous `invoke` function. Its
-  build disables HTTP and fetch events in ComponentizeJS and uses JCO's
-  synchronous call path. Revisit those options if the world gains asynchronous
-  or HTTP imports.
-- The deployed runtime is `station.js`, `station.core.wasm`, and
-  `manifest.json` only. The page never loaded the componentized
-  `station.component.wasm`; it fetched the 12 MB file just to check its
-  digest. The build now records that digest as `componentDigest` in the
-  manifest and leaves the file out, which took `dist/` from 35 MB to 23 MB.
-  Running `wasm-opt -Oz` on `station.core.wasm` saved 3.8% of the raw bytes,
-  made the gzipped size slightly larger, and added 90 s to the build, so the
-  runtime build does not run it.
+- The browser station runs the catalog guest in QuickJS-NG via `quickjs-wasi`.
+  Each component instance owns its runtime and state. The station exposes a
+  synchronous `invoke` and has no host functions for network, files, timers or
+  random bytes. Use synchronous JavaScript and JSON data in catalog handlers.
+  Browser APIs such as `fetch` are unavailable inside the guest.
+- `scripts/quickjs-station.wat.in` adapts the five UTF-8 request fields to
+  QuickJS. It frees the request buffers after copying each field and releases
+  the returned string in the canonical ABI post-return hook. The build compares
+  the component's WIT with a reference generated from
+  `examples/browser-runtime/wit/station.wit`. Update both together if the
+  contract changes. When upgrading QuickJS, verify its C exports and refresh
+  `public/quickjs-licenses.txt`, which is also embedded in the engine.
+- JCO embeds the small adapter in `station.js`. The deployed runtime also
+  contains `station.core.wasm` and `manifest.json`. The manifest records the
+  component digest and `quickjsWasi` version. The existing `componentizeJs`
+  field records the release toolchain version for older clients. The browser
+  downloads only the transpiled assets and verifies their individual digests.
 - **`pnpm --filter @hobo/site run examples:verify-dist`** serves `dist/` over
   plain static HTTP and drives the console end-to-end in a real browser
   (request paths resolve inside `dist/` through `resolveInside` from
