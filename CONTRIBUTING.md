@@ -108,6 +108,10 @@ multiple site builds room to coexist with cached typechecks. CI's separate
 cache pruning policy is unchanged.
 
 Use `pnpm run verify:full` for full verification with the existing caches.
+Within the static and policy stages, up to three independent checks run at
+once. Each stage prints individual timings and waits for active checks before
+returning a failure. Install, schema verification, typecheck, build and test
+stages stay ordered.
 To measure end-to-end reuse, run `pnpm run verify:full --benchmark`. It times two
 complete invocations, including the install check. The first starts with empty
 local install-check, Turbo, incremental workspace build, lint, code generation, Node, Bun and

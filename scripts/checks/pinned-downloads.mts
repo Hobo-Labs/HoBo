@@ -177,8 +177,13 @@ export function trackedPinnedDownloadFindings(
 			"-z",
 			"-l",
 			"-I",
-			"-E",
-			"(^|[^A-Za-z0-9_.-])(curl|wget|fetch)([^A-Za-z0-9_.-]|$)",
+			"-F",
+			"-e",
+			"curl",
+			"-e",
+			"wget",
+			"-e",
+			"fetch",
 		],
 		{ encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
 	);
@@ -193,7 +198,8 @@ export function trackedPinnedDownloadFindings(
 		} catch {
 			continue;
 		}
-		findings.push(...pinnedDownloadFindings(file, text));
+		if (/(^|[^A-Za-z0-9_.-])(curl|wget|fetch)([^A-Za-z0-9_.-]|$)/u.test(text))
+			findings.push(...pinnedDownloadFindings(file, text));
 	}
 	return findings;
 }

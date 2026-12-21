@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript-legacy";
@@ -211,7 +211,7 @@ export async function checkArchitectureGuardrails({
 
 	const cache = cacheDir ? await packageCache(cacheDir, baseline) : undefined;
 	for (const packageRoot of candidateRoots) {
-		const inventory = await packageFiles(root, packageRoot);
+		const inventory = packageFiles(root, packageRoot);
 		const snapshot = cache?.snapshot(root, packageRoot, inventory);
 		const digest = snapshot?.digest;
 		if (cache?.clean.has(digest)) {
@@ -354,8 +354,17 @@ async function packageCache(directory, baseline) {
 		next,
 		snapshot(root, packageRoot, files) {
 			const sources = new Map();
-			const hash = seed.copy().update(JSON.stringify([packageRoot, files]));
-			for (const name of files) {
+			const evidenceFiles = packageRoot.startsWith("tools/")
+				? files
+				: files.filter(
+						(name) =>
+							isImplementationFile(name) ||
+							SOURCE_EXTENSIONS.has(path.extname(name).toLowerCase()),
+					);
+			const hash = seed
+				.copy()
+				.update(JSON.stringify([packageRoot, evidenceFiles]));
+			for (const name of evidenceFiles) {
 				const ext = path.extname(name).toLowerCase();
 				if (
 					name !== "package.json" &&
@@ -384,16 +393,16 @@ async function packageCache(directory, baseline) {
 	};
 }
 
-async function packageFiles(root, packageRoot) {
+function packageFiles(root, packageRoot) {
 	const absolutePackageRoot = path.join(root, ...packageRoot.split("/"));
 	return existsSync(absolutePackageRoot)
-		? await listFiles(absolutePackageRoot, absolutePackageRoot)
+		? listFiles(absolutePackageRoot, absolutePackageRoot)
 		: [];
 }
 
 async function collectEvidence(root, packageRoot, inventory, sources) {
 	const absolutePackageRoot = path.join(root, ...packageRoot.split("/"));
-	const files = inventory ?? (await packageFiles(root, packageRoot));
+	const files = inventory ?? packageFiles(root, packageRoot);
 	const read = (file) =>
 		(
 			sources?.get(file) ?? readFileSync(path.join(absolutePackageRoot, file))
@@ -848,8 +857,8 @@ function isPactContract(contents) {
 	}
 }
 
-async function listFiles(base, current) {
-	const entries = await readdir(current, { withFileTypes: true });
+function listFiles(base, current) {
+	const entries = readdirSync(current, { withFileTypes: true });
 	const files = [];
 
 	for (const entry of entries) {
@@ -857,7 +866,7 @@ async function listFiles(base, current) {
 
 		const absolute = path.join(current, entry.name);
 		if (entry.isDirectory()) {
-			files.push(...(await listFiles(base, absolute)));
+			files.push(...listFiles(base, absolute));
 		} else if (entry.isFile()) {
 			files.push(path.relative(base, absolute));
 		}
