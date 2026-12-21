@@ -39,6 +39,11 @@ pnpm run docs:freshness
 pnpm exec node scripts/checks/sdk-contracts.ts
 ```
 
+The SDK deploy integration always installs into a fresh consumer. Offline pack
+processes share a Node compile cache only within that verification. On constrained
+workers, set `HOBO_TEST_TIMEOUT` in milliseconds to raise the ten-minute install
+limit. Allow time for packaging and the subsequent consumer checks as well.
+
 Use `pnpm run verify:full` for full verification with the existing caches.
 To measure end-to-end reuse, run `pnpm run verify:full --benchmark`. It times two
 complete invocations, including the install check. The first starts with empty
