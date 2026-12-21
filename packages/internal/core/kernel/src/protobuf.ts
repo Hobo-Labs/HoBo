@@ -29,8 +29,10 @@ const readWithProtobufJs = new Set([
 	"hobo.fleet.SignedEnvelope",
 	"hobo.fleet.TrustRecord",
 	"hobo.fleet.WitnessedEnvelope",
+	"hobo.fleet.WorkLogChunk",
 	"hobo.fleet.WorkOffer",
 	"hobo.fleet.WorkOrder",
+	"hobo.fleet.WorkReceipt",
 ]);
 const writeWithProtobufJs = new Set([
 	"hobo.runtime.agent.v1.AgentDecision",
