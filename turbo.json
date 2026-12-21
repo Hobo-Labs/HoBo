@@ -72,6 +72,7 @@
     },
     "@hobo/relay#build": {
       "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/biome.json"],
       "outputs": ["dist/**", "src/_generated-assets/relay-assets.ts"]
     },
     "@hobo/ci-guard#build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
