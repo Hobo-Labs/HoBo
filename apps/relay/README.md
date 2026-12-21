@@ -1414,6 +1414,9 @@ bootstrap from `@hobo/ci-gh-actions`. Builds, type checks and tests generate
 reviewed sources. `test/relay-assets.test.ts` compares the embedded strings
 with the source bytes, and `scripts/generate-assets.mts --check` checks the
 generated module before the package tests run.
+The relay uses tsrs for both type checking and emission. Its exported Yard
+and cache types reference the public factories so declaration files need no
+paths into the providers’ private dependencies.
 Turbo hashes the root `biome.json` for the relay build because its ignore
 settings determine whether Biome formats the generated module. To check the
 cache inputs, run `pnpm exec turbo run build --filter=@hobo/relay --dry=json`
