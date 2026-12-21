@@ -1533,22 +1533,45 @@ function rejectOverlappingFiles(entries: readonly TarEntry[]): void {
 	}
 }
 
+function layerGroup(path: string): string {
+	const modules = /(?:^|\/)node_modules(?:\/|$)/u.exec(path);
+	if (modules) {
+		const child = path.slice(modules.index + modules[0].length);
+		const workspace = /^(@hobo(?:-labs)?\/[^/]+)/u.exec(child);
+		return workspace?.[1] ?? "dependencies";
+	}
+	if (path.startsWith("plugins/")) return path.split("/", 2).join("/");
+	if (path.startsWith("sdk/artifacts/") && path.endsWith(".tgz")) return path;
+	if (path.endsWith(".wasm")) return "wasm";
+	if (path === "site/dist/_astro" || path.startsWith("site/dist/_astro/"))
+		return "assets";
+	return "application";
+}
+
 function splitHardlinkSafeLayers(
 	entries: readonly TarEntry[],
 ): readonly (readonly TarEntry[])[] {
-	const dependency = (path: string) =>
-		/(?:^|\/)app\/node_modules(?:\/|$)/u.test(path);
-	const dependencies: TarEntry[] = [];
-	const application: TarEntry[] = [];
+	const groups = new Map<string, TarEntry[]>();
+	const shared = new Set(["dependencies", "assets", "wasm", "application"]);
+	let individualCount = 0;
 	for (const entry of entries) {
-		const inDeps = dependency(entry.path);
-		if (entry.type === "link" && inDeps !== dependency(entry.linkname ?? ""))
+		let key = layerGroup(entry.path);
+		if (entry.type === "link" && key !== layerGroup(entry.linkname ?? ""))
 			return [entries];
-		(inDeps ? dependencies : application).push(entry);
+		if (!shared.has(key) && !groups.has(key)) {
+			if (individualCount < 20) individualCount++;
+			else key = "overflow";
+		}
+		const group = groups.get(key);
+		if (group) group.push(entry);
+		else groups.set(key, [entry]);
 	}
-	return dependencies.length && application.length
-		? [dependencies, application]
-		: [entries];
+	if (groups.size <= 1) return [entries];
+	const application = groups.get("application");
+	groups.delete("application");
+	const ordered = [...groups.values()];
+	if (application) ordered.push(application);
+	return ordered;
 }
 
 export async function assembleOciImage(

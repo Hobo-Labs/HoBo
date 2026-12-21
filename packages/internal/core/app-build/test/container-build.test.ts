@@ -168,8 +168,10 @@ describe("executable container artifact boundary", () => {
 						fallbackReason: "declared-runtime: container",
 					}),
 				).rejects.toMatchObject({ code: "HOBO_BUILD_COMPONENTIZE_FAILED" });
-				expect(await readFile(marker, "utf8")).toContain(
-					"SOURCE_DATE_EPOCH=1767225600",
+				const args = await readFile(marker, "utf8");
+				expect(args).toContain("SOURCE_DATE_EPOCH=1767225600");
+				expect(args).toContain(
+					"compression=gzip,compression-level=4,force-compression=true,rewrite-timestamp=true",
 				);
 			}
 		} finally {
