@@ -12,7 +12,7 @@ import { from as copyFrom } from "pg-copy-streams";
 import postgres from "postgres";
 import { DataTypes, Sequelize } from "sequelize";
 import { DataSource } from "typeorm";
-import { createPostgresEventStore } from "../../../packages/internal/data/eventstore-postgres/dist/index.js";
+import { createPostgresEventStore } from "../../dist/index.js";
 
 const url = process.env.HOBO_TEST_POSTGRES_URL;
 if (!url)

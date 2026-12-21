@@ -8,7 +8,7 @@ import {
 	createPostgresEventStore,
 	type PgPoolLike,
 	type PgRow,
-} from "../../../packages/internal/data/eventstore-postgres/dist/index.js";
+} from "../../dist/index.js";
 
 const url = process.env.HOBO_TEST_POSTGRES_URL;
 if (!url) throw Error("Set HOBO_TEST_POSTGRES_URL to a disposable database");

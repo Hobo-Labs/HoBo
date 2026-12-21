@@ -13,6 +13,7 @@ npm install --prefix . --no-save --package-lock=false \
   prisma@6.19.0 @prisma/client@6.19.0 @prisma/adapter-pg@6.19.0 \
   @types/pg@8.15.5 @types/pg-copy-streams@1.2.5
 ./node_modules/.bin/prisma generate --schema schema.prisma
+../../../../../../node_modules/.bin/tsc --ignoreConfig --noEmit --skipLibCheck --target esnext --module nodenext --strict --noUncheckedIndexedAccess --types node compare.mts full.mts
 node compare.mts --smoke
 node full.mts --smoke
 node compare.mts
