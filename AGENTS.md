@@ -576,10 +576,11 @@ annotate the export with a type its package can name.
 Builds emit no source maps (`"sourceMap": false` in `tsconfig.base.json`):
 the emitted JavaScript keeps the source's names and line structure, and the
 release images already dropped `*.map`. That took the workspace's `dist/`
-trees from 113 MB to 87 MB. `turbo.json` evicts local cache entries older than
-seven days and keeps the local cache under 100 MB (`cacheMaxAge`,
-`cacheMaxSize`); a full `turbo run build` of every package caches 30 MB, where
-the unbounded local cache had grown to 329 MB. CI keeps pruning its restored
+trees from 113 MB to 87 MB. Turbo limits the local cache to 512 MB with
+a seven-day expiry (`cacheMaxSize` and `cacheMaxAge` in `turbo.json`).
+Four site variants and a repeat typecheck used 285 MiB in the retention
+benchmark. The old 100 MB limit evicted 283 of 378 unchanged tasks.
+CI keeps pruning its restored
 cache with `scripts/ci/turbo-cache-prune.mts`.
 
 ### One build graph, not two

@@ -65,6 +65,7 @@ it("reuses one isolated local cache per tool in both benchmark phases", () => {
 	);
 	assert.equal(original.TURBO_CACHE, "remote:rw");
 	assert.equal(cold.TURBO_CACHE_DIR, join(dir, "turbo"));
+	assert.equal(cold.HOBO_INSTALL_CACHE_DIR, join(dir, "install"));
 	assert.equal(cold.HOBO_BUILD_CACHE_DIR, join(dir, "build"));
 	assert.equal(cold.HOBO_LINT_CACHE_DIR, join(dir, "lint"));
 	assert.equal(cold.HOBO_LINT_SEED, "0");
