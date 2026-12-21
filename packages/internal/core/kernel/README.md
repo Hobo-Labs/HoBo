@@ -627,3 +627,7 @@ with production conversions included. Replace the selection in the same
 change as the benchmark evidence. Test default values, nested records,
 unknowns and invalid inputs before switching. The protobufjs adapter builds
 its field table once per descriptor and requires runtime code generation.
+
+Recorder reads use the same registry even when the schema arrives through
+a generic helper. WorkReceipt and WorkLogChunk select protobufjs.
+SessionClose keeps Protobuf-ES for exact uint64 values at lower cost.
