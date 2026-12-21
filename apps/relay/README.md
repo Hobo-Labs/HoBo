@@ -1414,6 +1414,9 @@ bootstrap from `@hobo/ci-gh-actions`. Builds, type checks and tests generate
 reviewed sources. `test/relay-assets.test.ts` compares the embedded strings
 with the source bytes, and `scripts/generate-assets.mts --check` checks the
 generated module before the package tests run.
+The batch release build runs `build:generate-local` before compilation. This
+step must be the same prefix of both `build` and `build:verify-generated`.
+Every generator still has a matching `--check` step after compilation.
 The generator, that test and the other tests reading files outside this app
 find them through `repoPath` and `repoRoot` from
 [`@hobo/repo-root`](../../tools/repo-root), so they hold wherever the app lives.
