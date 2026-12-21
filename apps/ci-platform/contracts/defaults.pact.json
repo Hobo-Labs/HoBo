@@ -1,0 +1,376 @@
+{
+	"consumer": {
+		"name": "@hobo/ci-gh-actions"
+	},
+	"provider": {
+		"name": "@hobo/ci-platform"
+	},
+	"interactions": [
+		{
+			"type": "Asynchronous/Messages",
+			"description": "Default runner order and hosted integrations",
+			"contents": {
+				"contentType": "application/json",
+				"encoded": false,
+				"content": {
+					"runnerOrder": {
+						"steps": [
+							{
+								"key": "fleet"
+							},
+							{
+								"key": "machine"
+							},
+							{
+								"key": "github"
+							},
+							{
+								"key": "blacksmith"
+							},
+							{
+								"key": "depot"
+							},
+							{
+								"key": "namespace"
+							},
+							{
+								"key": "warpbuild"
+							},
+							{
+								"key": "ubicloud"
+							},
+							{
+								"key": "boat"
+							},
+							{
+								"key": "runs-on"
+							},
+							{
+								"key": "starsling"
+							},
+							{
+								"key": "monkci"
+							},
+							{
+								"key": "runloft"
+							},
+							{
+								"key": "latchkey"
+							},
+							{
+								"key": "berrybox"
+							},
+							{
+								"key": "celesto"
+							},
+							{
+								"key": "instabox"
+							},
+							{
+								"key": "lizard"
+							},
+							{
+								"key": "groundbox"
+							},
+							{
+								"key": "checklane"
+							},
+							{
+								"key": "avrea"
+							},
+							{
+								"key": "luxor"
+							},
+							{
+								"key": "flamewill"
+							},
+							{
+								"key": "homemade"
+							},
+							{
+								"key": "jog"
+							},
+							{
+								"key": "heaven"
+							},
+							{
+								"key": "tuist"
+							}
+						]
+					},
+					"integrations": [
+						{
+							"id": "blacksmith",
+							"provider": "blacksmith",
+							"runsOn": [
+								"blacksmith-2vcpu-ubuntu-2404"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "depot",
+							"provider": "depot",
+							"runsOn": [
+								"depot-ubuntu-24.04"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "namespace",
+							"provider": "namespace",
+							"runsOn": [
+								"nscloud-ubuntu-24.04-amd64-2x4"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "warpbuild",
+							"provider": "warpbuild",
+							"runsOn": [
+								"warp-ubuntu-2404-x64-2x"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "ubicloud",
+							"provider": "ubicloud",
+							"runsOn": [
+								"ubicloud-standard-2"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "boat",
+							"provider": "boat",
+							"runsOn": [
+								"boat"
+							],
+							"auth": {
+								"method": "device"
+							},
+							"enabled": true
+						},
+						{
+							"id": "runs-on",
+							"provider": "runs-on",
+							"runsOn": [
+								"runs-on-2cpu-linux-x64"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "starsling",
+							"provider": "starsling",
+							"runsOn": [
+								"starsling-ubuntu-24.04-2"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "monkci",
+							"provider": "monkci",
+							"runsOn": [
+								"monkci-ubuntu-24.04-2"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "runloft",
+							"provider": "runloft",
+							"runsOn": [
+								"runloft-ubuntu-24.04"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "latchkey",
+							"provider": "latchkey",
+							"runsOn": [
+								"latchkey-small"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "berrybox",
+							"provider": "berrybox",
+							"runsOn": [
+								"berrybox-2vcpu-ubuntu-2404"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "celesto",
+							"provider": "celesto",
+							"runsOn": [
+								"celesto-standard"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "instabox",
+							"provider": "instabox",
+							"runsOn": [
+								"instabox-medium"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "lizard",
+							"provider": "lizard",
+							"runsOn": [
+								"lizard-small-ubuntu-2404"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "groundbox",
+							"provider": "groundbox",
+							"runsOn": [
+								"groundbox-2vcpu-ubuntu-2404"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "checklane",
+							"provider": "checklane",
+							"runsOn": [
+								"checklane-2vcpu-ubuntu-2404"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "avrea",
+							"provider": "avrea",
+							"runsOn": [
+								"avrea-ubuntu-24.04-2-vcpu"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "luxor",
+							"provider": "luxor",
+							"runsOn": [
+								"luxor-ubuntu-small-2c-4g"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "flamewill",
+							"provider": "flamewill",
+							"runsOn": [
+								"flamewill-2vcpu-8gb-ubuntu-2404"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "homemade",
+							"provider": "homemade",
+							"runsOn": [
+								"homemade-tiny"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "jog",
+							"provider": "jog",
+							"runsOn": [
+								"jog"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "heaven",
+							"provider": "heaven",
+							"runsOn": [
+								"heaven-small"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						},
+						{
+							"id": "tuist",
+							"provider": "tuist",
+							"runsOn": [
+								"tuist-linux"
+							],
+							"auth": {
+								"method": "github-app"
+							},
+							"enabled": true
+						}
+					]
+				}
+			}
+		}
+	],
+	"metadata": {
+		"pactSpecification": {
+			"version": "4.0"
+		}
+	}
+}
