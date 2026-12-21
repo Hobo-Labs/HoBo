@@ -153,6 +153,29 @@
     "test:schema": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/scripts/ci/vitest-max-workers.mts", "$TURBO_ROOT$/test/setup/**", "$TURBO_ROOT$/packages/internal/runtime/wasm/test/wasmtime-global-setup.ts"], "outputs": [] },
     "test:contract:consumer": { "dependsOn": ["^build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/scripts/ci/vitest-max-workers.mts", "$TURBO_ROOT$/test/setup/**", "$TURBO_ROOT$/packages/internal/runtime/wasm/test/wasmtime-global-setup.ts"], "outputs": ["pacts/**"] },
     "test:contract:provider": { "dependsOn": ["build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/scripts/ci/vitest-max-workers.mts", "$TURBO_ROOT$/test/setup/**", "$TURBO_ROOT$/packages/internal/runtime/wasm/test/wasmtime-global-setup.ts"], "outputs": [] },
+    "@hobo/site#build": {
+      "dependsOn": ["^build"],
+      "env": ["PUBLIC_*", "NODE_ENV", "SOURCE_DATE_EPOCH", "HOBO_BROWSER_WIT_*", "HOBO_RELEASE_CHECKOUT_REF", "HOBO_VERIFY_RUNTIME", "GITHUB_SHA"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/LICENSE", "$TURBO_ROOT$/scripts/lib/ts-loader.mts", "$TURBO_ROOT$/docs/**", "$TURBO_ROOT$/examples/browser-runtime/wit/**", "$TURBO_ROOT$/scripts/lib/browser-wit-*.mts", "$TURBO_ROOT$/pnpm-lock.yaml", "$TURBO_ROOT$/mise.lock"],
+      "outputs": ["dist/**", "public/examples/browser/**", "src/lib/examples/recipe-terms.json", "public/examples/runtime/**"]
+    },
+    "@hobo/bindles#test:schema": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/scripts/ci/vitest-max-workers.mts", "$TURBO_ROOT$/test/setup/**", "$TURBO_ROOT$/packages/internal/runtime/wasm/test/wasmtime-global-setup.ts", "$TURBO_ROOT$/mise.toml", "$TURBO_ROOT$/mise.lock", "$TURBO_ROOT$/pnpm-lock.yaml"],
+      "outputs": [],
+      "dependsOn": ["build", "@hobo/core#build", "@hobo/data-cqrs#build"],
+      "env": ["CI", "GITHUB_ACTIONS", "HOBO_VERIFY_RUNTIME", "HOBO_CUE_BIN"]
+    },
+    "@hobo/stage-gate#test:schema": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/scripts/ci/vitest-max-workers.mts", "$TURBO_ROOT$/test/setup/**", "$TURBO_ROOT$/packages/internal/runtime/wasm/test/wasmtime-global-setup.ts", "$TURBO_ROOT$/mise.toml", "$TURBO_ROOT$/mise.lock", "$TURBO_ROOT$/pnpm-lock.yaml"],
+      "outputs": [],
+      "dependsOn": ["@hobo/core#build", "@hobo/data-cqrs#build"],
+      "env": ["CI", "GITHUB_ACTIONS", "HOBO_VERIFY_RUNTIME", "HOBO_CUE_BIN"]
+    },
+    "//#verify:root-tests": {
+      "env": ["CI", "GITHUB_ACTIONS", "HOBO_*", "NODE_ENV", "NODE_OPTIONS", "TZ", "LANG"],
+      "inputs": ["$TURBO_DEFAULT$", "pnpm-lock.yaml", "package.json", "vitest.config.ts", "test/**", "scripts/**", "docs/**", "packages/**", "apps/**", "tools/**", "examples/**", "!**/node_modules/**", "!**/dist/**", "!**/.turbo/**", "!**/.astro/**", "!**/coverage/**", "!apps/site/public/examples/browser/**"],
+      "outputs": []
+    },
     "//#typecheck:root": {
       "dependsOn": [
         "@hobo/ci#build",
