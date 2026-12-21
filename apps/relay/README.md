@@ -1487,3 +1487,27 @@ own `GITHUB_TOKEN`; nothing on this relay is asked. Operating the fleet itself i
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Hosted runner settings
+
+Open `/ci/providers` at the configured HTTPS origin. Complete owner login,
+install the chosen runner service, and grant it the intended repositories.
+Use the dashboard to select the repository IDs, platform labels, public
+visibility policy and routing priority. The owner session can expire or sign
+out without losing these settings.
+
+The stateless service uses its private Vercel Blob binding (`BLOB_STORE_ID`).
+The storage key includes both the relay origin and the owner account. A save
+archives the previous settings and conditionally updates the current version.
+Each save has a unique ID so the relay can confirm a retried write after a
+lost reply, even when another session submits identical settings. Reload on
+a version conflict. A fresh routing request reads the current
+version directly. The hosted service requires this binding for durable
+settings. Keep provider credentials in the owner store.
+
+Copy the dashboard workflow into the repository once. It authenticates the
+route job to `POST /ci/providers/route` with a GitHub Actions OIDC token.
+The relay verifies the installation, active run and repository before
+returning a label for the dependent job. This path needs no bridge offers.
+It can consume GitHub and vendor minutes. Review billing and repository
+permissions with the vendor before enabling it.

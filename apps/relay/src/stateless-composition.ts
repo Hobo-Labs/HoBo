@@ -37,6 +37,7 @@ import {
 	createRelayMcp,
 	createRelayMcpOauth,
 	createRelayOwnerLogin,
+	createRouteIdentity,
 	createStatelessAppOnboarding,
 	createWebhookRepair,
 	type GithubAppTransport,
@@ -46,8 +47,11 @@ import {
 	RELAY_OWNER_LOGIN_PREFIX,
 	type RelayOwnerAccount,
 	type RelaySetupWriter,
+	ROUTE_PATH,
+	type RouteIdentity,
 	relayMcpOauthResourceMetadataUrl,
 	reportRelayFailure,
+	routeProvider,
 } from "@hobo/ci-gh-actions";
 import { githubCiProviders } from "@hobo/ci-gh-actions/provider-contracts";
 import {
@@ -88,6 +92,8 @@ import {
 import { createOwnerControlDelegation } from "./owner-control.js";
 import { createRelayOwnerSignOut } from "./owner-sign-out.js";
 import { relayOwnerAccount } from "./preflight.js";
+import { providerLogin } from "./provider-login.js";
+import { providerSettingsBlob } from "./provider-settings.js";
 import { createQueueHandoffHandler } from "./queue-forwarding.js";
 import {
 	createLeaseStepScheduler,
@@ -151,6 +157,9 @@ export type StatelessRelayOptions = Readonly<{
 	send: RelayQueueSend;
 	/** Tests inject the cache backends, GitHub, OIDC and Sandbox stand-ins. */
 	cacheBackends?: readonly OpenedCacheBackend[];
+	providerSettings?:
+		| import("@hobo/ci-gh-actions").ProviderSettingsStore
+		| undefined;
 	/** Tests shorten the fleet's clocks and waits. */
 	cacheFleet?: Pick<
 		CacheFleetOptions,
@@ -162,6 +171,7 @@ export type StatelessRelayOptions = Readonly<{
 	}>;
 	github?: GithubAppTransport;
 	identity?: IdentityVerifier;
+	routeIdentity?: RouteIdentity | undefined;
 	sandboxDrivers?: SandboxDrivers;
 	fetch?: typeof fetch;
 	now?: () => string;
@@ -396,6 +406,7 @@ export async function composeStatelessRelay(
 		...(options.fetch !== undefined ? { fetch: options.fetch } : undefined),
 	});
 	const github = options.github ?? app;
+	const routeIdentity = options.routeIdentity ?? createRouteIdentity(origin);
 	const identity = options.identity ?? createGithubOidcVerifier(origin);
 	const nowMs = () => Date.parse(now());
 
@@ -479,6 +490,11 @@ export async function composeStatelessRelay(
 	const authenticate: ControlAuthenticator = async (header) =>
 		(await ownerLogin.authenticate(header)) ??
 		(await onboarding.authenticate(header));
+	const signInProviders = providerLogin(origin, ownerLogin);
+	const blobId = bindingEnv.env.BLOB_STORE_ID;
+	const providerSettings =
+		options.providerSettings ??
+		(blobId ? providerSettingsBlob(blobId, origin) : undefined);
 	const delegateOwnerControl = createOwnerControlDelegation({
 		publicOrigin: origin,
 		resolve: onboarding.trustedBootstrapControl,
@@ -541,7 +557,17 @@ export async function composeStatelessRelay(
 		});
 	};
 	const control = async (request: Request) => {
-		const onboarded = await onboarding.handle(request);
+		if (new URL(request.url).pathname === ROUTE_PATH)
+			return routeProvider(
+				request,
+				routeIdentity,
+				github,
+				providerSettings,
+				async () => (await store.configuration())?.configuration,
+			);
+		const signed = await signInProviders(request);
+		if (signed instanceof Response) return signed;
+		const onboarded = await onboarding.handle(signed);
 		if (onboarded) return onboarded;
 		return createHostedControlPlane({
 			relay: await relay(),
@@ -552,8 +578,9 @@ export async function composeStatelessRelay(
 			assets: { workflow, bootstrap },
 			runtimeDiagnostic: () =>
 				runtimeDiagnostic({ deploymentId: env.VERCEL_DEPLOYMENT_ID, sandbox }),
+			providerSettings,
 			readOnlyConfig: { configService: options.configService },
-		})(await delegateOwnerControl(request));
+		})(await delegateOwnerControl(signed));
 	};
 	const runtime = createHostedRelayRuntime({
 		store,

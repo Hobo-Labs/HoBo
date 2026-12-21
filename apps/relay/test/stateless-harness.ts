@@ -199,6 +199,14 @@ export type StatelessHarness = Awaited<ReturnType<typeof openStatelessRelay>>;
 export async function openStatelessRelay(
 	options: {
 		failCache?: () => boolean;
+		routeIdentity?: import("@hobo/ci-gh-actions").RouteIdentity;
+		providerRun?: {
+			repository: object;
+			actor?: object;
+			triggering_actor?: object;
+			head_repository?: object;
+		};
+		providerSettings?: import("@hobo/ci-gh-actions").ProviderSettingsStore;
 		githubFor?: (request: Request) => Promise<Response | undefined>;
 	} = {},
 ) {
@@ -280,6 +288,8 @@ export async function openStatelessRelay(
 		async request(_installationId, path, method = "GET", body) {
 			github.requests.push(`${method} ${path}`);
 			const base = `/repos/${REPOSITORY}/actions`;
+			if (options.providerRun && path === `/repos/${REPOSITORY}`)
+				return Response.json(options.providerRun.repository);
 			if (method === "GET" && path === `${base}/runs/${RUN_ID}`)
 				return Response.json({
 					id: RUN_ID,
@@ -297,6 +307,7 @@ export async function openStatelessRelay(
 					actor: { id: 1 },
 					repository: { id: 101, private: false },
 					head_repository: { id: 101 },
+					...options.providerRun,
 				});
 			const job = /^\/repos\/Org\/Repo\/actions\/jobs\/(\d+)$/u.exec(path);
 			if (method === "GET" && job?.[1]) {
@@ -522,6 +533,8 @@ export async function openStatelessRelay(
 		configService: "env",
 		send,
 		cacheBackends: [backend],
+		routeIdentity: options.routeIdentity,
+		providerSettings: options.providerSettings,
 		github: transport,
 		identity: {
 			verify: async () => {
