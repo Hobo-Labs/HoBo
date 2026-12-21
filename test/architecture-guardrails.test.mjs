@@ -689,3 +689,25 @@ test("architecture guard rejects nested npm/yarn/pnpm lockfiles anywhere in the 
 		);
 	});
 });
+
+test("contract tests must exercise the consumer and verify the provider", async () => {
+	await withFixture(async (root) => {
+		const file =
+			"packages/family/demo-contract/test/contracts/demo.pact.test.ts";
+		const consumer =
+			'import { Pact, Verifier } from "@pact-foundation/pact"; new Pact(options).executeTest(consume);';
+		const provider = "new Verifier(options).verifyProvider();";
+		for (const [source, expected] of [
+			[consumer, false],
+			[`${consumer} // ${provider}`, false],
+			[consumer + provider, true],
+		]) {
+			await write(root, file, source);
+			const result = await checkArchitectureGuardrails({ root, files: [file] });
+			assert.equal(
+				result.problems.every((problem) => !problem.code.includes("pact")),
+				expected,
+			);
+		}
+	});
+});
