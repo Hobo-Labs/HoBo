@@ -209,7 +209,7 @@ export const buildContainerImage: ContainerBuildFn = async (input) => {
 	const scratch = await mkdtemp(join(tmpdir(), "hobo-container-build-"));
 	try {
 		const archive = join(scratch, "image.tar");
-		const output = `type=oci,dest=${archive},compression=gzip,force-compression=true,rewrite-timestamp=true`;
+		const output = `type=oci,dest=${archive},compression=gzip,compression-level=4,force-compression=true,rewrite-timestamp=true`;
 		const args =
 			tool === "docker"
 				? [

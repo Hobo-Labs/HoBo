@@ -15,7 +15,7 @@ package lives.
 |---|---|
 | `repoRoot(from)` | The directory holding `pnpm-workspace.yaml`, walking up from `from` (a file URL such as `import.meta.url`, a file path, or a directory). Throws when there is none. |
 | `repoPath(from, ...segments)` | `join(repoRoot(from), ...segments)`. |
-| `cueBinary(env?, root?)` | The pinned cue (`CUE_VERSION`): `HOBO_CUE_BIN` when set, else `.tools/cue/<version>/cue` under the root, else `cue` on `PATH`. Each candidate must print `cue version v0.18.0`; anything else throws with the remedy, never a silent default. |
+| `cueBinary(env?, root?)` | The pinned cue (`CUE_VERSION`): `HOBO_CUE_BIN` when set, else `.tools/cue/<version>/cue` under the root, else `cue` on `PATH`. Each candidate must print `cue version v0.18.1`; anything else throws with the remedy, never a silent default. |
 | `WORKSPACE_MARKER`, `CUE_VERSION` | The marker file and the pinned cue version. |
 
 ```ts

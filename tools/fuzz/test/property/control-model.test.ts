@@ -129,9 +129,9 @@ describe("control-plane reference model", () => {
 								world.capabilities.get(command.capabilityId)?.verbs ?? [];
 							expect(attenuationOk(before, after).ok).toBe(true);
 						}
-					}
-					for (const verdict of checkInvariants(world)) {
-						expect(verdict.ok, verdict.message).toBe(true);
+						for (const verdict of checkInvariants(world)) {
+							expect(verdict.ok, verdict.message).toBe(true);
+						}
 					}
 				},
 			),
@@ -364,4 +364,19 @@ describe("snapshot clock stability", () => {
 		);
 		expect(world.serialize()).toBe(before);
 	});
+});
+
+it("detects omitted retries and retained snapshots even when visible resources agree", () => {
+	const world = new ControlModel();
+	world.createBindle("tenant-a", "bindle-1", "h1");
+	world.apply("tenant-a", "bindle-1", "k1");
+	const beforeRetry = world.events;
+	world.apply("tenant-a", "bindle-1", "k1");
+	expect(world.replay(beforeRetry)).toBe(world.fingerprint());
+	expect(world.matchesReplay(beforeRetry)).toBe(false);
+	const beforeSnapshot = world.events;
+	world.snapshot();
+	expect(world.replay(beforeSnapshot)).toBe(world.fingerprint());
+	expect(world.matchesReplay(beforeSnapshot)).toBe(false);
+	expect(world.matchesReplay()).toBe(true);
 });

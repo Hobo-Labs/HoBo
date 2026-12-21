@@ -1,0 +1,26 @@
+{
+	"name": "@hobo/ci-platform",
+	"version": "0.0.1",
+	"private": true,
+	"license": "MIT",
+	"description": "Default runner capabilities and routing order for HoBo CI.",
+	"type": "module",
+	"scripts": {
+		"build": "tsrs -p tsconfig.json",
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
+		"start": "node dist/cli.js",
+		"test": "vitest run test/"
+	},
+	"dependencies": {
+		"@hobo-labs/platform-sdk": "workspace:*",
+		"@hobo/ci-core": "workspace:*",
+		"@hobo/ci-gh-actions": "workspace:*",
+		"@hobo/ci-runner-catalog": "workspace:*"
+	},
+	"devDependencies": {
+		"@pact-foundation/pact": "17.1.5",
+		"@types/node": "^22.15.29",
+		"vitest": "^5.1.2"
+	}
+}

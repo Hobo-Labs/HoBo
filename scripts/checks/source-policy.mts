@@ -16,7 +16,7 @@ import { dirname, extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse as parseAstro } from "@astrojs/compiler/sync";
 import type { Node as AstroNode } from "@astrojs/compiler/types";
-import ts from "typescript";
+import ts from "typescript-legacy";
 import {
 	type CommentDialect,
 	lexComments,
@@ -79,6 +79,8 @@ const GENERATED_OR_VENDOR =
 	/^(?:external\/|tools\/oxlint\/anti-slop\/|apps\/cli\/wit\/wasi-http\/|packages\/internal\/runtime\/wasm\/wit\/wasi-http\/|packages\/internal\/runtime\/wit\/src\/generated\/.*\.d\.ts$)|(?:^|\/)(?:_generated|_generated-assets|dist|node_modules|vendor)\/|(?:^|\/)wit\/deps\//u;
 const DIRECTIVE =
 	/^(?:\/\/go:[A-Za-z][A-Za-z0-9_]*\b|\/\/(?:line|export|extern)\s|\/\/ (?:#cgo|\+build)\s|(?:\/\/\/\s*|\/\/\s*|\/\*+!?\s*(?:\*\s*)?|#\s*|--\s*|<!--\s*)(?:@ts-(?:check|nocheck|ignore|expect-error)\b|@(?:jsx|jsxFrag|jsxImportSource|jsxRuntime|vitest-environment|generated)\b|(?:eslint|oxlint|biome|prettier|stylelint)-(?:disable|enable|ignore)\b|(?:istanbul|c8|v8)\s+ignore\b|(?:shellcheck|yamllint|yaml-language-server|actionlint|zizmor|renovate)\b|(?:pyright|ruff|fmt|type|pragma):|buf:(?:lint|breaking):|atlas:(?:nolint|lint|txmode|delimiter|assert)\b|cue:generate\b|noqa\b|[#@]__(?:PURE|NO_SIDE_EFFECTS)__|[#@]\s*sourceMappingURL=|<reference\b|@license\b|SPDX-License-Identifier:|copyright\b|domain-view:|parallel-type-allowed:))/iu;
+const EFFECT_REQUIREMENT_DIRECTIVE =
+	/^\/\*\*\s*@effect-expect-leaking\s+[A-Za-z_$][\w$]*\s*\*\/$/u;
 const VITE_DIRECTIVE = /^\/\*\s*@vite-ignore\s*\*\/$/u;
 const DEFERRED = /\b(?:TODO|FIXME|HACK|XXX|TBD)\b/iu;
 const TYPESCRIPT_MARKER =
@@ -572,7 +574,10 @@ export function commentViolations(
 				BARE_TYPESCRIPT_MARKER.test(comment.text)) &&
 			(!ARCHITECTURE_MARKER.test(comment.text) ||
 				BARE_ARCHITECTURE_MARKER.test(comment.text)) &&
-			(DIRECTIVE.test(comment.text) || VITE_DIRECTIVE.test(comment.text))
+			(DIRECTIVE.test(comment.text) ||
+				VITE_DIRECTIVE.test(comment.text) ||
+				(file.endsWith(".ts") &&
+					EFFECT_REQUIREMENT_DIRECTIVE.test(comment.text)))
 		)
 			return [];
 		return [
@@ -639,6 +644,72 @@ function movedWithoutNewContent(
 ): boolean {
 	const source = renamed.get(file);
 	return source !== undefined && removalOrRelocationRelink(args, source, file);
+}
+
+const REPRODUCIBLE_SOURCE =
+	/^(?:packages|apps|tools)\/.+\/src\/(?:.*\/)?(?:replay|planner|projections?|folds?|reducers?|canonical|order|queue-clock|queue-clock-store|reference-store|clock)(?:\/|\.[cm]?[jt]sx?$)/u;
+
+const AMBIENT_CALLS = new Set([
+	"Date.now",
+	"Math.random",
+	"performance.now",
+	"crypto.randomUUID",
+	"crypto.getRandomValues",
+	"process.hrtime",
+	"process.hrtime.bigint",
+]);
+
+function ambientInput(node: ts.Node): string | undefined {
+	if (
+		ts.isNewExpression(node) &&
+		ts.isIdentifier(node.expression) &&
+		node.expression.text === "Date" &&
+		!node.arguments?.length
+	)
+		return "new Date";
+	if (!ts.isCallExpression(node)) return;
+	const target = node.expression;
+	if (ts.isIdentifier(target) && target.text === "Date") return "Date()";
+	if (!ts.isPropertyAccessExpression(target)) return;
+	if (target.name.text === "localeCompare") return "localeCompare";
+	const name = target
+		.getText()
+		.replace(/\s+/gu, "")
+		.replace(/^globalThis\./u, "");
+	if (AMBIENT_CALLS.has(name)) return name;
+}
+
+function replayViolations(
+	file: string,
+	text: string,
+	added: Set<number>,
+	parents: readonly Set<number>[],
+): Violation[] {
+	if (!REPRODUCIBLE_SOURCE.test(file) || !CODE_EXTENSIONS.has(extname(file)))
+		return [];
+	const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+	const violations: Violation[] = [];
+	function visit(node: ts.Node): void {
+		const input = ambientInput(node);
+		if (input) {
+			const first =
+				source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+			const last = source.getLineAndCharacterOfPosition(node.end).line + 1;
+			for (let line = first; line <= last; line++) {
+				if (added.has(line) && parents.every((lines) => lines.has(line))) {
+					violations.push({
+						file,
+						line,
+						message: `${input} in reproducible code. Supply recorded inputs or use compareCodeUnits. See CONTRIBUTING.md#deterministic-replay.`,
+					});
+					break;
+				}
+			}
+		}
+		ts.forEachChild(node, visit);
+	}
+	visit(source);
+	return violations;
 }
 
 export function checkSourcePolicy(mode: Mode): Violation[] {
@@ -719,6 +790,7 @@ export function checkSourcePolicy(mode: Mode): Violation[] {
 			);
 		});
 		violations.push(...commentViolations(file, text, added, parentAdditions));
+		violations.push(...replayViolations(file, text, added, parentAdditions));
 	}
 	return violations;
 }
@@ -737,7 +809,7 @@ function main(args: string[]): number {
 				`${violation.file}:${violation.line}: ${violation.message}`,
 			);
 		if (violations.length > 0) return 1;
-		console.log("source:guard: no new comment or planning-document violations");
+		console.log("source:guard: no new source policy violations");
 		return 0;
 	} catch (error) {
 		console.error(

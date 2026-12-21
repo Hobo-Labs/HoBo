@@ -48,11 +48,11 @@ export async function run() { return (await queueLimits()).tag + ':' + (await to
 		await writeFile(
 			builder,
 			`import { componentize } from ${JSON.stringify(pathToFileURL(componentize).href)};
-import { transpile, writeFiles } from ${JSON.stringify(pathToFileURL(jcoTranspile).href)};
+import { transpileBytes, writeFiles } from ${JSON.stringify(pathToFileURL(jcoTranspile).href)};
 import { writeFile } from 'node:fs/promises';
-const built = await componentize({ witPath:${JSON.stringify(directory)}, jsSource:${JSON.stringify(guest)}, world:'bridge-test', stubWasi:true });
+const built = await componentize({ witPath:${JSON.stringify(directory)}, jsSource:${JSON.stringify(guest)}, world:'bridge-test', stubWasi:true,optSize:true });
 await writeFile(${JSON.stringify(binary)}, built.component);
-const result = await transpile(${JSON.stringify(binary)}, { name:'probe', instantiation:'async', asyncMode:'jspi', asyncImports:[${JSON.stringify(`${queue}#limits`)},${JSON.stringify(`${topic}#limits`)}], asyncExports:['run'], wasiShim:false });
+const result = await transpileBytes(built.component, { name:'probe', instantiation:'async', asyncMode:'jspi', asyncImports:[${JSON.stringify(`${queue}#limits`)},${JSON.stringify(`${topic}#limits`)}], asyncExports:['run'], wasiShim:false });
 await writeFiles(result.files, {baseDir:${JSON.stringify(output)}});`,
 		);
 		await execute(process.execPath, [builder], {

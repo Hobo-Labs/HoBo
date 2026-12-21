@@ -616,3 +616,18 @@ The Yard event fold maps provider-specific signal names, identifier fallbacks an
 
 The model checks under `model/` import their runner from `@hobo/model-check`
 by package name, not from the repository's `scripts/` through `../`.
+
+## Binary protobuf
+
+Use `@hobo/core/protobuf` for binary application messages. Keep generated
+types, construction and JSON conversion in Protobuf-ES. Each fully qualified
+message and direction has one implementation. New messages use Protobuf-ES
+until a compatible adapter consistently beats it on CPU and elapsed time
+with production conversions included. Replace the selection in the same
+change as the benchmark evidence. Test default values, nested records,
+unknowns and invalid inputs before switching. The protobufjs adapter builds
+its field table once per descriptor and requires runtime code generation.
+
+Recorder reads use the same registry even when the schema arrives through
+a generic helper. WorkReceipt and WorkLogChunk select protobufjs.
+SessionClose keeps Protobuf-ES for exact uint64 values at lower cost.

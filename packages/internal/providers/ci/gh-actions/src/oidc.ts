@@ -38,6 +38,13 @@ const Claims = z.object({
 	workflow_ref: z.string(),
 	event_name: z.literal("workflow_dispatch"),
 });
+const RouteClaims = Claims.extend({
+	event_name: z.enum(["push", "workflow_dispatch", "pull_request"]),
+	sha: z.string().regex(/^[a-f0-9]{40}$/),
+});
+export type RouteIdentity = {
+	verify(token: string): Promise<z.infer<typeof RouteClaims>>;
+};
 export type GithubClaims = z.infer<typeof Claims>;
 export interface IdentityVerifier {
 	verify(token: string): Promise<GithubClaims>;
@@ -56,8 +63,23 @@ export function createGithubOidcVerifier(
 	send: typeof fetch = fetch,
 	now: () => number = Date.now,
 ): IdentityVerifier {
+	return verifier(Claims, audience, send, now);
+}
+export function createRouteIdentity(
+	origin: string,
+	send: typeof fetch = fetch,
+	now: () => number = Date.now,
+): RouteIdentity {
+	return verifier(RouteClaims, `${origin}/ci/providers/route`, send, now);
+}
+function verifier<T extends Pick<GithubClaims, "aud" | "exp" | "nbf" | "iat">>(
+	schema: z.ZodType<T>,
+	audience: string,
+	send: typeof fetch,
+	now: () => number,
+) {
 	return {
-		async verify(token) {
+		async verify(token: string): Promise<T> {
 			if (token.length > 16000) throw new Error("invalid identity");
 			const parts = token.split(".");
 			const [headerText, bodyText, signature] = parts;
@@ -83,7 +105,7 @@ export function createGithubOidcVerifier(
 			);
 			if (!verified.ok)
 				throw new Error(refusalOf(verified.error.detail?.reason));
-			const claims = Claims.parse(verified.value.payload);
+			const claims = schema.parse(verified.value.payload);
 			const seconds = Math.floor(now() / 1000);
 			if (
 				claims.aud !== audience ||

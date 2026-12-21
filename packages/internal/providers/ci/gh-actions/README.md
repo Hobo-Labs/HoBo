@@ -221,10 +221,10 @@ pnpm --filter @hobo/ci-gh-actions test:acceptance --local --act /tmp/hobo-ci-too
 
 This is a connected test of signed HTTP intake, durable reservations, dispatch,
 RS256 OIDC/JWKS, JIT authorization, the shipped host process launcher, actual act
-workflow execution, signed completion, runner cleanup and settlement. Six
-original jobs consume four providers' free allocations, select the cheapest paid
-provider and exercise provider-budget fallback. The exhausted account launches
-no seventh job. Reopening and replaying the database preserves billing and results.
+workflow execution, signed completion, runner cleanup and settlement. The 27
+original jobs consume the free allocations of all 24 hosted adapters and GitHub,
+select the cheapest paid provider and exercise provider-budget fallback. The
+exhausted account refuses the next job. Reopening and replaying the database preserves billing and results.
 Missing JIT authorization, provider mismatch and skipped execution fail the test.
 See [acceptance evidence](acceptance/README.md).
 
@@ -1429,6 +1429,9 @@ The isolated box daemon requires a valid `runnerRouting` block in the checkoutâ€
 | Blacksmith | Account-connected Blacksmith Linux x64 label |
 | Depot | Account-connected Depot Linux x64 label |
 | WarpBuild | Account-connected WarpBuild Linux x64 label |
+| Namespace, Ubicloud, Boat, StarSling, Monk CI, Runloft, Latchkey, BerryBox, Celesto, InstaBox, Lizard, Groundbox, Checklane, Avrea, Luxor, Homemade, Jog, Heaven, Tuist | Account-connected Linux x64 label from the [CI platform](../../../../../apps/ci-platform/README.md) |
+| RunsOn | Linux x64 host with the GitHub host workflow run ID |
+| FlameWill | Account-connected Linux arm64 label in an arm64 pool |
 | Kubernetes | Operator-owned isolated, disposable Linux x64 host runner label |
 
 These are implementations of the reviewed companion-workflow/JIT host protocol.
@@ -2567,3 +2570,19 @@ or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`
 and `@hobo/ci-gh-actions/webhook-signature` exports `signWebhookBody` and
 `verifyWebhookSignature`, so other packages and the root tests import them by
 name instead of through `../` paths into `src/`.
+
+## Relay OAuth serialization
+
+Use only the [protobufjs/light adapter](src/relay-cache/binary.ts) for OAuth
+state and session binary records. Keep the sealed envelope in Protobuf-ES
+ProtoJSON. Run the comparison from the repository root with
+`node --import ./scripts/lib/ts-loader.mts packages/internal/providers/ci/gh-actions/test/bench-relay.mts`.
+Each median covers eight samples of 10,000 operations in alternating order
+after two warmups. The wrapper measures JSON and byte conversion with synthetic
+records and excludes encryption and cache access.
+
+Replace a codec only when a compatible candidate consistently wins with all
+required conversions included. Check old and new readers, defaults, unknown
+fields and malformed input with `test/relay-binary.test.ts`. Migrate all users
+of that workload, remove the previous implementation and update
+`scripts/checks/relay-codec.mts` in the same change.

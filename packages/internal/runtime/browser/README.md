@@ -68,3 +68,7 @@ available (the runtime fails closed otherwise).
 ## Browser examples
 
 The browser actor adapter replays its journal on startup. A stored revision keeps a stale tab from overwriting a newer write.
+
+## Storage contract
+
+Run `pnpm --filter @hobo/runtime-browser run test:contract:provider` to check append, replay and persistence status against the browser storage Pact in transient mode.

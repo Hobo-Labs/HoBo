@@ -1,6 +1,6 @@
 import { ok, strictEqual, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { parse } from "./syntax.mts";
 
@@ -25,7 +25,7 @@ export const semantics = Object.freeze({
 	equal: "(ite (distinct a b) 0 1)",
 });
 function run(program: string) {
-	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
+	return solveSmt(60, {
 		input: program,
 		encoding: "utf8",
 	}).trim();

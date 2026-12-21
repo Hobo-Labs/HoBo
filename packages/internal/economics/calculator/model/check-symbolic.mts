@@ -1,6 +1,6 @@
 import { strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { solveSmt } from "@hobo/model-check/smt";
 import { all, any, choose, equal, implies, problem } from "./terms.mts";
 import {
 	covers,
@@ -136,7 +136,7 @@ const thresholdProof = readFileSync(
 	.replace("@high", piece.high)
 	.replace("@covered", piece.covered);
 const solve = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+	solveSmt(15, {
 		input,
 		encoding: "utf8",
 	}).trim();

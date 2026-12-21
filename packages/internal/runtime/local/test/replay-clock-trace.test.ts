@@ -209,3 +209,20 @@ describe("the queue/clock handle", () => {
 		expect(live.clock.now()).toEqual(expect.any(String));
 	});
 });
+
+it("checks pending schedules, advance bounds and a single clock origin even without fires", () => {
+	const trace = recorded(({ clock }) => {
+		clock.sleep(RUN, 20, { idempotencyKey: "pending" });
+		clock.advance(1);
+	});
+	for (const changed of [
+		trace.map((e) =>
+			e.type === "timer.scheduled" ? { ...e, fireAtMs: e.fireAtMs + 1 } : e,
+		),
+		trace.map((e) =>
+			e.type === "clock.advanced" ? { ...e, toMs: e.toMs + 1 } : e,
+		),
+		[...trace, ...trace.slice(0, 1)],
+	])
+		expect(() => replayClockTrace(changed)).toThrow(NondeterministicClockError);
+});

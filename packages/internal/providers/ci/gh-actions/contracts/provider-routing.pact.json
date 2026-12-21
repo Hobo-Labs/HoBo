@@ -1,0 +1,60 @@
+{
+  "consumer": {
+    "name": "HoBoHostedWorkflow"
+  },
+  "provider": {
+    "name": "HoboCiRelay"
+  },
+  "metadata": {
+    "pactSpecification": {
+      "version": "3.0.0"
+    },
+    "evidence": "Hand-authored expectations for POST /ci/providers/route from provider-workflow.ts."
+  },
+  "interactions": [
+    {
+      "description": "dispatch to a configured runner",
+      "providerState": "matching policy",
+      "request": {
+        "method": "POST",
+        "path": "/ci/providers/route",
+        "query": "platform=linux-x64&provider=depot&label=depot-ubuntu-24.04",
+        "headers": {
+          "authorization": "Bearer workflow"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "provider": "depot",
+          "platform": "linux-x64",
+          "runner": "depot-ubuntu-24.04"
+        }
+      }
+    },
+    {
+      "description": "reject a job without an eligible runner",
+      "providerState": "no matching policy",
+      "request": {
+        "method": "POST",
+        "path": "/ci/providers/route",
+        "query": "platform=linux-x64&provider=depot&label=depot-ubuntu-24.04",
+        "headers": {
+          "authorization": "Bearer workflow"
+        }
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "no eligible configured provider"
+        }
+      }
+    }
+  ]
+}

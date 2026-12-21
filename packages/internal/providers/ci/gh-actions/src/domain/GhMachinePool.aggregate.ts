@@ -286,6 +286,44 @@ export class GhMachinePool extends Domain.Aggregate("GhMachinePool", {
 		AcquireGhMachineSlot,
 		ReleaseGhMachineSlot,
 	],
+
+	invariants: {
+		uniqueMachines: (state) =>
+			new Set(state.machines.map((machine) => machine.machineId)).size ===
+			state.machines.length,
+		uniqueSlots: (state) =>
+			state.machines.every(
+				(machine) =>
+					new Set(machine.activeJobIds).size === machine.activeJobIds.length,
+			),
+	},
+	transitions: {
+		admittedSlot: ({ before, command, after }) =>
+			command._tag !== "AcquireGhMachineSlot" ||
+			(before.machines.some(
+				(machine) =>
+					machine.machineId === command.machineId &&
+					(machine.activeJobIds.includes(command.jobId) ||
+						(machine.online &&
+							!machine.paused &&
+							machine.activeJobIds.length < machine.slots &&
+							command.ownerCanRead &&
+							(machine.sharing === "anyone" ||
+								command.actorId === machine.ownerId))),
+			) &&
+				after.machines.some(
+					(machine) =>
+						machine.machineId === command.machineId &&
+						machine.activeJobIds.includes(command.jobId),
+				)),
+		releaseSlot: ({ after, command }) =>
+			command._tag !== "ReleaseGhMachineSlot" ||
+			!after.machines.some(
+				(machine) =>
+					machine.machineId === command.machineId &&
+					machine.activeJobIds.includes(command.jobId),
+			),
+	},
 	decide: {
 		ConnectGhMachine: (state, cmd) => {
 			const hosted = [cmd.runsOnLabel, ...cmd.labels].find(

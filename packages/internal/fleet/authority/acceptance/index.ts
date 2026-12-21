@@ -1,4 +1,5 @@
-export { create, fromBinary, toBinary } from "@bufbuild/protobuf";
+export { create } from "@bufbuild/protobuf";
+export { fromBinary, toBinary } from "@hobo/core/protobuf";
 export {
 	ApprovalMode,
 	AuditCheckpointSchema,

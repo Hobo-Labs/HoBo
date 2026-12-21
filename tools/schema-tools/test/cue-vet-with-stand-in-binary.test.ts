@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { CUE_VERSION } from "@hobo/repo-root";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -48,7 +49,7 @@ function fakeCueOnPath(body: string): string {
 		[
 			"#!/usr/bin/env node",
 			"const argv = process.argv.slice(2);",
-			'if (argv[0] === "version") { process.stdout.write("cue version v0.18.0\\n"); process.exit(0); }',
+			`if (argv[0] === "version") { process.stdout.write("cue version ${CUE_VERSION}\\n"); process.exit(0); }`,
 			body,
 		].join("\n"),
 		{ mode: 0o755 },
@@ -99,7 +100,7 @@ describe("finding the CUE binary", () => {
 			bin,
 			[
 				"#!/usr/bin/env node",
-				'process.stdout.write("cue version v0.18.0\\n");',
+				`process.stdout.write("cue version ${CUE_VERSION}\\n");`,
 				"process.exit(1);",
 			].join("\n"),
 			{ mode: 0o755 },
@@ -126,6 +127,35 @@ describe("finding the CUE binary", () => {
 		process.env.PATH = `${dir}:${dirname(process.execPath)}`;
 		await expect(ensureCueBinary(tempDir())).rejects.toThrow();
 	});
+
+	for (const [scenario, version, code] of [
+		["wrong version", "v0.9.0", 0],
+		["failed probe", CUE_VERSION, 1],
+		["valid probe", CUE_VERSION, 0],
+	] as const) {
+		it(`checks the cached CUE binary without replacing it: ${scenario}`, async () => {
+			const root = tempDir();
+			process.env.PATH = root;
+			const bin = join(root, ".tools", "cue", CUE_VERSION, "cue");
+			mkdirSync(dirname(bin), { recursive: true });
+			writeFileSync(
+				bin,
+				`#!/bin/sh\necho 'cue version ${version}'\nexit ${code}\n`,
+				{
+					mode: 0o755,
+				},
+			);
+			const before = await readFileStat(bin);
+			if (code === 0 && version === CUE_VERSION)
+				expect(await ensureCueBinary(root)).toBe(bin);
+			else
+				await expect(ensureCueBinary(root)).rejects.toThrow(
+					"failed its version check",
+				);
+			expect(await readFileStat(bin)).toEqual(before);
+			expect(fetch).not.toHaveBeenCalled();
+		});
+	}
 
 	it("never silently returns an unusable binary", async () => {
 		process.env.PATH = dirname(process.execPath);

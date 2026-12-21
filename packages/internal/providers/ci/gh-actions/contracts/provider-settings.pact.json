@@ -1,0 +1,121 @@
+{
+  "consumer": {
+    "name": "HoboCiRelayClient"
+  },
+  "provider": {
+    "name": "HoboCiRelay"
+  },
+  "metadata": {
+    "pactSpecification": {
+      "version": "3.0.0"
+    },
+    "evidence": "Hand-authored conditional save contract for /ci/accounts/self/runner-integrations."
+  },
+  "interactions": [
+    {
+      "description": "read the account settings and revision",
+      "request": {
+        "method": "GET",
+        "path": "/ci/accounts/self/runner-integrations",
+        "headers": {
+          "authorization": "Bearer admin"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "etag": "\"revision\""
+        },
+        "body": {
+          "accountId": "account-a",
+          "integrations": [],
+          "disconnected": [],
+          "routing": []
+        }
+      }
+    },
+    {
+      "description": "save a paused Tuist integration",
+      "request": {
+        "method": "PUT",
+        "path": "/ci/accounts/self/runner-integrations",
+        "headers": {
+          "authorization": "Bearer admin",
+          "if-match": "\"revision\"",
+          "content-type": "application/json"
+        },
+        "body": {
+          "integration": {
+            "id": "tuist",
+            "provider": "tuist",
+            "runsOn": [
+              "tuist-linux"
+            ],
+            "auth": {
+              "method": "github-app"
+            },
+            "enabled": false
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "integrations": [
+            {
+              "id": "tuist",
+              "provider": "tuist",
+              "runsOn": [
+                "tuist-linux"
+              ],
+              "auth": {
+                "method": "github-app"
+              },
+              "enabled": false
+            }
+          ],
+          "disconnected": [],
+          "routing": []
+        }
+      }
+    },
+    {
+      "description": "refuse an edit after another writer committed",
+      "request": {
+        "method": "PUT",
+        "path": "/ci/accounts/self/runner-integrations",
+        "headers": {
+          "authorization": "Bearer admin",
+          "if-match": "\"revision\"",
+          "content-type": "application/json"
+        },
+        "body": {
+          "integration": {
+            "id": "tuist",
+            "provider": "tuist",
+            "runsOn": [
+              "tuist-linux"
+            ],
+            "auth": {
+              "method": "github-app"
+            },
+            "enabled": false
+          }
+        }
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "error": "settings changed"
+        }
+      }
+    }
+  ]
+}

@@ -182,9 +182,6 @@ importers:
       postcss:
         specifier: ^8.5.16
         version: 8.5.34
-      protobufjs:
-        specifier: ^7.6.4
-        version: 7.6.4
       react:
         specifier: ^19.2.8
         version: 19.2.8
@@ -201,14 +198,20 @@ importers:
         specifier: 0.5.0
         version: 0.5.0
       tsrs:
-        specifier: 7.1.0-rc.1
-        version: 7.1.0-rc.1
+        specifier: 7.1.0
+        version: 7.1.0
       turbo:
         specifier: 2.11.10
         version: 2.11.10
       typescript:
-        specifier: ^6.0.3
+        specifier: 6.0.3
         version: 6.0.3
+      typescript-legacy:
+        specifier: npm:typescript@6.0.3
+        version: typescript@6.0.3
+      typescript-native:
+        specifier: npm:typescript@7.1.2
+        version: typescript@7.1.2
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -377,6 +380,31 @@ importers:
       '@bitwarden/sdk-napi':
         specifier: 1.0.0
         version: 1.0.0
+
+  apps/ci-platform:
+    dependencies:
+      '@hobo-labs/platform-sdk':
+        specifier: workspace:*
+        version: link:../../packages/platform-sdk
+      '@hobo/ci-core':
+        specifier: workspace:*
+        version: link:../../packages/internal/ci/core
+      '@hobo/ci-gh-actions':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/ci/gh-actions
+      '@hobo/ci-runner-catalog':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/ci/runner-catalog
+    devDependencies:
+      '@pact-foundation/pact':
+        specifier: 17.1.5
+        version: 17.1.5
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
 
   apps/claude-app:
     dependencies:
@@ -1099,6 +1127,9 @@ importers:
       fflate:
         specifier: 0.8.3
         version: 0.8.3
+      quickjs-wasi:
+        specifier: 3.6.2
+        version: 3.6.2
       rehype-autolink-headings:
         specifier: ^7.1.0
         version: 7.1.0
@@ -1419,8 +1450,8 @@ importers:
         specifier: ^1.9.1
         version: 1.9.1
       effect:
-        specifier: ^3.21.4
-        version: 3.22.0
+        specifier: 4.2.1
+        version: 4.2.1
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -1478,6 +1509,9 @@ importers:
       '@hobo/economics-routing':
         specifier: workspace:*
         version: link:../internal/economics/routing
+      '@hobo/model-check':
+        specifier: workspace:*
+        version: link:../../tools/model-check
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../tools/repo-root
@@ -1569,6 +1603,9 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.17.0
         version: 2.17.0
+      '@bytecodealliance/jco-transpile':
+        specifier: 0.25.0
+        version: 0.25.0
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../core
@@ -1581,6 +1618,12 @@ importers:
       '@hobo/runtime-componentize':
         specifier: workspace:*
         version: link:../../runtime/componentize
+      componentize-qjs:
+        specifier: 0.6.2
+        version: 0.6.2
+      es-module-lexer:
+        specifier: 3.0.5
+        version: 3.0.5
     devDependencies:
       '@hobo/identity-core':
         specifier: workspace:*
@@ -2077,6 +2120,9 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.17.0
         version: 2.17.0
+      protobufjs:
+        specifier: 8.8.1
+        version: 8.8.1
     devDependencies:
       '@cedar-policy/cedar-wasm':
         specifier: 4.15.0
@@ -2133,6 +2179,9 @@ importers:
         specifier: workspace:*
         version: link:../stations
     devDependencies:
+      '@hobo/model-check':
+        specifier: workspace:*
+        version: link:../../../../tools/model-check
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -2563,6 +2612,9 @@ importers:
       '@hobo/data-sqlite':
         specifier: workspace:*
         version: link:../sqlite
+      '@hobo/model-check':
+        specifier: workspace:*
+        version: link:../../../../tools/model-check
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../tools/repo-root
@@ -2622,6 +2674,9 @@ importers:
       '@hobo/data-kv':
         specifier: workspace:*
         version: link:../../data/kv
+      '@hobo/model-check':
+        specifier: workspace:*
+        version: link:../../../../tools/model-check
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -2714,9 +2769,9 @@ importers:
         specifier: workspace:*
         version: link:../../core/kernel
     devDependencies:
-      '@hobo/core':
+      '@hobo/model-check':
         specifier: workspace:*
-        version: link:../../core/kernel
+        version: link:../../../../tools/model-check
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -2813,6 +2868,9 @@ importers:
         specifier: workspace:*
         version: link:../calculator
     devDependencies:
+      '@hobo/model-check':
+        specifier: workspace:*
+        version: link:../../../../tools/model-check
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../tools/repo-root
@@ -3924,6 +3982,9 @@ importers:
       effect:
         specifier: 4.2.1
         version: 4.2.1
+      protobufjs:
+        specifier: 8.8.1
+        version: 8.8.1
       yaml:
         specifier: 2.9.1
         version: 2.9.1
@@ -3965,8 +4026,8 @@ importers:
         specifier: workspace:*
         version: link:../../../testing/core
       '@pact-foundation/pact':
-        specifier: 17.1.4
-        version: 17.1.4
+        specifier: 17.1.5
+        version: 17.1.5
       '@types/pg':
         specifier: 8.23.1
         version: 8.23.1
@@ -6336,7 +6397,13 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
+      componentize-qjs:
+        specifier: 0.6.2
+        version: 0.6.2
     devDependencies:
+      '@bytecodealliance/jco-transpile':
+        specifier: 0.25.0
+        version: 0.25.0
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -6942,8 +7009,8 @@ importers:
   tools/effect-tsgo:
     devDependencies:
       '@effect/tsgo':
-        specifier: ^0.78.0
-        version: 0.78.0
+        specifier: ^0.79.0
+        version: 0.79.0
 
   tools/fuzz:
     dependencies:
@@ -7247,9 +7314,9 @@ importers:
 
   tools/schema-tools:
     dependencies:
-      '@bufbuild/buf':
-        specifier: 1.76.0
-        version: 1.76.0
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
       '@bufbuild/protoc-gen-es':
         specifier: 2.17.0
         version: 2.17.0(@bufbuild/protobuf@2.17.0)
@@ -7262,10 +7329,13 @@ importers:
       json-schema-to-typescript:
         specifier: 16.0.0
         version: 16.0.0
+      protoc:
+        specifier: 37.0.0
+        version: 37.0.0
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
     devDependencies:
-      '@bufbuild/protobuf':
-        specifier: 2.17.0
-        version: 2.17.0
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../repo-root
@@ -8670,53 +8740,6 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@bufbuild/buf-darwin-arm64@1.76.0':
-    resolution: {integrity: sha512-brlBzF0pMqwyMFsp53X5Csyn/rJgbbj68rmhwxPtRQYR4JAgI4brVw8B2a1L+jxj/433e4xQSCIpw+cWEE7n6w==}
-    engines: {node: '>=12'}
-    cpu: [arm64]
-    os: [darwin]
-
-  '@bufbuild/buf-darwin-x64@1.76.0':
-    resolution: {integrity: sha512-ydyskIrzjo+hnqzC/nLobqKMlJH18mWpZB959CPHKm6jrnBkKqDuEVnz1/S5uv930MX/eawCr6KXqeLD57n1Mg==}
-    engines: {node: '>=12'}
-    cpu: [x64]
-    os: [darwin]
-
-  '@bufbuild/buf-linux-aarch64@1.76.0':
-    resolution: {integrity: sha512-G+Qz/+fKdRAEW04Fgnh8sgam8yx1vQ3D50B0KL5yXP/nAwo19oBqHQGeZFbW+POlEpG0P9EMJ76Nt1Kwfu53Mw==}
-    engines: {node: '>=12'}
-    cpu: [arm64]
-    os: [linux]
-
-  '@bufbuild/buf-linux-armv7@1.76.0':
-    resolution: {integrity: sha512-9y5ny80CN7nPNd7e3Mgj9xqmGhXVtZ4Qjvf+/bgdbA/k/cWU56xHYNIp5t88qABTxupk1hdanwtIr75VCBxPnw==}
-    engines: {node: '>=12'}
-    cpu: [arm]
-    os: [linux]
-
-  '@bufbuild/buf-linux-x64@1.76.0':
-    resolution: {integrity: sha512-fXwFYldq++xZKn1tLOsHF8cq3OXecSCraaWnhJm8D7GJ6f85kZ6ibBuepA80tRb8bMZfyCBH+p3aSWHz5hOIwQ==}
-    engines: {node: '>=12'}
-    cpu: [x64]
-    os: [linux]
-
-  '@bufbuild/buf-win32-arm64@1.76.0':
-    resolution: {integrity: sha512-dKe/3wtEZ8njRgLgsHBEMgEaWN0Vc9N7bGC25MiT8R9bzpYEUKwMK2wz8lljCUdcHoPPOa+2ZnOB5XsG6/qczQ==}
-    engines: {node: '>=12'}
-    cpu: [arm64]
-    os: [win32]
-
-  '@bufbuild/buf-win32-x64@1.76.0':
-    resolution: {integrity: sha512-3VWgn8EkGaTOCMNo7eA/ZbHT4bRIDYbL0pAwdeUlv4gACu+eGLPMmoJZoBonWBQ7E529O/YtFZhXmzlNlrElTw==}
-    engines: {node: '>=12'}
-    cpu: [x64]
-    os: [win32]
-
-  '@bufbuild/buf@1.76.0':
-    resolution: {integrity: sha512-h0t2WASkOIRXFTBNbNYN1wCf9pTaaTjcm+0UC9HBSQ+5WizVFAb8BOHDX01Hh3q2EDtpX5TjZ9ENERU1N9btIg==}
-    engines: {node: '>=12'}
-    hasBin: true
-
   '@bufbuild/protobuf@2.17.0':
     resolution: {integrity: sha512-hcPkSz6D7MiTU/5VBBhK+kxaYDoOdQ6yJRFJ3kS8Nydp+VZXfg1vrpABKPNod8bXMufsVCmiUJVIKFzCzta4uw==}
 
@@ -9392,43 +9415,43 @@ packages:
     peerDependencies:
       effect: ^4.2.1
 
-  '@effect/tsgo-darwin-arm64@0.78.0':
-    resolution: {integrity: sha512-hsyULCq2S5DM6FGiEKFkqFBzHlLctmejfoI+BgSKIlUwkcWTx56E1J0wzxmD1SA9JfVYVeJh+LpM6UnBGUiU/A==}
+  '@effect/tsgo-darwin-arm64@0.79.0':
+    resolution: {integrity: sha512-8g36Kk9yACuKv4NX6+sZzjv3OdPRkmsE7WFkjZl6K3Y9Rh78AQ6QzoSto3qntpWM7502RbZ2aeGyy88e2ZOhZw==}
     cpu: [arm64]
     os: [darwin]
 
-  '@effect/tsgo-darwin-x64@0.78.0':
-    resolution: {integrity: sha512-GN+iL/DV5Y9kWaVcV16SxgF+rR2ghxBbXN1vBetm8sulIx/9ES+rFaK/0Ot58IkYM1FRw7ySdlfACIL2/bGyQA==}
+  '@effect/tsgo-darwin-x64@0.79.0':
+    resolution: {integrity: sha512-DLoBI76Hk8+BK/V7rp+rAsx2p7HW5aQhTiWQK5eib73IYOzNjlNNlK/kQBSBXEtSr53nv7ObcUTuOpZIT7UuWg==}
     cpu: [x64]
     os: [darwin]
 
-  '@effect/tsgo-linux-arm64@0.78.0':
-    resolution: {integrity: sha512-+li742yJIryPvsPoo9my/RGmbB4eDmIzJVqbZVFTHdkuu4HFwxZEa43j/QpjG0m2PvwVQDkOB3VgZxJUDr+n1w==}
+  '@effect/tsgo-linux-arm64@0.79.0':
+    resolution: {integrity: sha512-m0bMIocyDvzofpUtHA27fIV9lz7vjKueb1MNU1PoQOf0Zvm4wdUhiAqo0wRsYMgLnZRwhySn+tEkpan3MzGZhg==}
     cpu: [arm64]
     os: [linux]
 
-  '@effect/tsgo-linux-arm@0.78.0':
-    resolution: {integrity: sha512-9QfBQJFfCb7EFDV+hk3ifW4MzTJA1chiu1eB2/fXTAx9fbpKo5SLW6pqRQyGBdelspqdlnU2B+olASBqVSaCHQ==}
+  '@effect/tsgo-linux-arm@0.79.0':
+    resolution: {integrity: sha512-a8KtJXcswIYpGLJUK4GvBkmXgZV9qDIvSyCSvzHpxCkuzjCEvUfZAVt8h/vQO9EXaHcPG/8/I9s5jz8PkTN+WQ==}
     cpu: [arm]
     os: [linux]
 
-  '@effect/tsgo-linux-x64@0.78.0':
-    resolution: {integrity: sha512-KUZuy8wkP7+dWmZDt352kS+OkBDXSvFFkA8LkzvyXZ+Gr1FW5CgmC4try+qlQqLE7gL+ALBIS/FLYMZO079x3g==}
+  '@effect/tsgo-linux-x64@0.79.0':
+    resolution: {integrity: sha512-gzbCDoTibVHeJwSwgigaK0rwcMnxG13l1o0detpJfZ+82rXRr1qZAPvvXrMJI6AruD2MUUX7YBRDxJ+Lo1JPPA==}
     cpu: [x64]
     os: [linux]
 
-  '@effect/tsgo-win32-arm64@0.78.0':
-    resolution: {integrity: sha512-Tx72eHZeZyUbb7VAWXBCAfjEWlWs/ElliUmAeCXFCzsh6GmbfNQyKmshAAD73lcy9JSLx4enf3RqIUWDP5LyFA==}
+  '@effect/tsgo-win32-arm64@0.79.0':
+    resolution: {integrity: sha512-ClfSLKFAHUxcx6QwrVxLXxN7BU+Yp9v+X0Enjps9PKHYOZDvVlKKAa2/Wtehlsj9xP95byIEZrc0TmRK+ldACg==}
     cpu: [arm64]
     os: [win32]
 
-  '@effect/tsgo-win32-x64@0.78.0':
-    resolution: {integrity: sha512-DHK6Howbhu+x6y8S6NA6mPah7bKCoNwfSoYVazQfLH/qwE8XGB6P4Xyupax8gR3MYjitM1+lkrGwtCW7cqJEzw==}
+  '@effect/tsgo-win32-x64@0.79.0':
+    resolution: {integrity: sha512-ks/2YurLlS4YiSizksaiqEcEoGzsBTMzubnfIFA0ezZZzEmltncgPRXdUU7mOOGRD3ohCcpKA86xkMaX+0qQDg==}
     cpu: [x64]
     os: [win32]
 
-  '@effect/tsgo@0.78.0':
-    resolution: {integrity: sha512-GuUyBmwZoyxvcdW7QRQWM0d1PJ4+UXQfwA3+E69J1TTP1MWS4/cfCD20B+i39l9J6wiDRX8JLOQJMQ2NmN1fug==}
+  '@effect/tsgo@0.79.0':
+    resolution: {integrity: sha512-+9FsYe09SKjfN1SGisNFQpmg8D2pR/n/hVpswrS0NSP8ehJMKMG215/JyBYFPGQsLyYjm48u4FPuY4m3IrnXcg==}
     hasBin: true
 
   '@electric-sql/pglite-socket@0.1.3':
@@ -12451,53 +12474,53 @@ packages:
     resolution: {integrity: sha512-yOZ4Fq7szYty3KwAYADr66WhT27kwK41U26WgV08pWkp27WZFtdjuwJSzzgp5bTmSQe/q9DA1MU0W+j+KbXtZw==}
     engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
 
-  '@pact-foundation/pact-core-darwin-arm64@20.2.0':
-    resolution: {integrity: sha512-oKSS6QCbxNhTV4v/Tpt70zsPU5UN60VsdHR1JvVCjJ1YyxB3INElIYzBeywYPzR1C1An1Sfx1KONCPeFykhfmA==}
+  '@pact-foundation/pact-core-darwin-arm64@20.2.1':
+    resolution: {integrity: sha512-Q71mMUVuReCUGN8Rsrkr5aI+6Z+7AN1pBaSByo7g6f738RWyLoRq+55lBHsF5Upg6qE/UZBvfmhBFvriVK3ndg==}
     cpu: [arm64]
     os: [darwin]
 
-  '@pact-foundation/pact-core-darwin-x64@20.2.0':
-    resolution: {integrity: sha512-E1dgxZ+Y1o04Rq1dthHNv1Xwc41TNWpmEWuerrgh9sFMkzPf5KoczKw3brvdSyuHZPXb0uOeDtTU35wPfy8eGw==}
+  '@pact-foundation/pact-core-darwin-x64@20.2.1':
+    resolution: {integrity: sha512-UE4WG3nT44p2j++A/iTTcgs3N7Tp6aaktca1s5l6p+tmdiKRqkMWL7fIiieqmpo6vcI0Cb+PgglKLWyVWR+aNA==}
     cpu: [x64]
     os: [darwin]
 
-  '@pact-foundation/pact-core-linux-arm64-glibc@20.2.0':
-    resolution: {integrity: sha512-TrTe+8Q68B08mAvWWITEXkMQDRkLRtu0yJO+E/db5iZK8hubigfFzTJaGamMeu1UbBvUf3LUv0lF/uxc3YY5Eg==}
+  '@pact-foundation/pact-core-linux-arm64-glibc@20.2.1':
+    resolution: {integrity: sha512-rI2G6kHonPgzBtvEJ59pAYHHC2Ym2flXIGMWFxxRG0HB7zmg9JcXx4E8jbcYsEIaZX9TrBfGBkNIg2dAuI4DCw==}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@pact-foundation/pact-core-linux-arm64-musl@20.2.0':
-    resolution: {integrity: sha512-AyhQcZH0QsNUPcBHRAGpbsf0okEk5LiUtTdtOHAratTNLGuImI/EQfFmozcrmC9Zqi3A4MjiYta/SrB1axUKeQ==}
+  '@pact-foundation/pact-core-linux-arm64-musl@20.2.1':
+    resolution: {integrity: sha512-VpnZTPHyS8OUjTI2HlvdCC/2F4lGGA4NZhqMeWjxJw3/Jz+2e6pfnG1znRGCDHkzV/GcPtPfhNHtuTh5uEbWog==}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  '@pact-foundation/pact-core-linux-x64-glibc@20.2.0':
-    resolution: {integrity: sha512-sj2gGwCkq1QPIXrXW7jaGKAmn5eJIAgNURKAVqE9z2+uEZWqIni/Bp2Jh6xt4L+nyHOZ5F/pZ/J1FxKf//ilEw==}
+  '@pact-foundation/pact-core-linux-x64-glibc@20.2.1':
+    resolution: {integrity: sha512-/BelAFIiUNSTmyyY1KwdnRb4UcL6I7UqCFolY5psVtUjGPUrY+UF9LgpknnbpmtlWey3zsF6XFTKcavKjhtntw==}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@pact-foundation/pact-core-linux-x64-musl@20.2.0':
-    resolution: {integrity: sha512-aMKWEAuLOHEwbifSUyrQCIBUOId5sIVjOoxIajAsRD7YCAV0uT2Ztu68zEPFUbdIUB56NIl5aNjXZxDqO8Ccfw==}
+  '@pact-foundation/pact-core-linux-x64-musl@20.2.1':
+    resolution: {integrity: sha512-oP2auTRMymv5fb0KQe5XNADwYBQfA5E/vP+sUSbUEcScPadlXOj+u4Z8vZUKVuEGjW3v/UeTetMkZ5xLMkSiMw==}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  '@pact-foundation/pact-core-windows-x64@20.2.0':
-    resolution: {integrity: sha512-CPDQdUxy+bLZ2pni4wU2DBpHq3GjNP49moh9qoJJ6HZBQFdR68yRStOB5xatjZneGZdicSG3EXfxdVoxTn3YYA==}
+  '@pact-foundation/pact-core-windows-x64@20.2.1':
+    resolution: {integrity: sha512-tvdXiZdTZAqwzLkNAWai1r0inIxxh9eZZTJhyFnX5sNqKkPvgTu2gU7wWSPvKpcXOiO1Np5Jzdi9r3wNxVBUOg==}
     cpu: [x64]
     os: [win32]
 
-  '@pact-foundation/pact-core@20.2.0':
-    resolution: {integrity: sha512-AKPJomBRHmQ8ilOkCaT2ZpvL2j/GM9CeE3K81w57zy3gwOnN6ZdMyw38ddqIHudTgS6eNQLqBKLbrRsOOKwwtg==}
+  '@pact-foundation/pact-core@20.2.1':
+    resolution: {integrity: sha512-NkHXlc89ypXdGQaDssJDCcIMuEjdVXdE8LjcyQMtH1guF7Na+bmJD1cQVEE/9Ck7aiWaRMTb7oZG0ueauglDng==}
     engines: {node: '>=22'}
     cpu: [x64, ia32, arm64]
     os: [darwin, linux, win32]
 
-  '@pact-foundation/pact@17.1.4':
-    resolution: {integrity: sha512-HrMX+QA/B2Afto6yuQDeMDtTHLv2wtiqdmCIcodlzIlnYrCUg9HT1tFlOtFkjKZ3gsnnc52eeb+9Nm7IZGCW/w==}
+  '@pact-foundation/pact@17.1.5':
+    resolution: {integrity: sha512-hv5e+ygIX0hmFVdylXkJ3MGhBOgnPgK/qeAGlhyvmaknNWyYW4A74X0ZGop69/cTiZYv2h/gMvbtdve54ptrBg==}
     engines: {node: '>=22'}
 
   '@peculiar/asn1-cms@2.11.1':
@@ -13252,9 +13275,6 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@scarf/scarf@1.4.0':
-    resolution: {integrity: sha512-xxeapPiUXdZAE3che6f3xogoJPeZgig6omHEy1rIY5WVsB3H2BHNnZH+gHG6x91SCWyQCzWGsuL2Hh3ClO5/qQ==}
-
   '@sec-ant/readable-stream@0.4.1':
     resolution: {integrity: sha512-831qok9r2t8AlxLko40y2ebgSDhenenCatLVeW/uBtnHPyhHOvG0C7TvfgecV+wHzIm5KUICgzmVpWS+IMEAeg==}
 
@@ -13520,10 +13540,22 @@ packages:
   '@ts-morph/common@0.11.1':
     resolution: {integrity: sha512-7hWZS0NRpEsNV8vWJzg7FEz6V8MaLNeJOmwmghqUXTpzk16V1LLZhdo+4QvE/+zv4cVci0OviuJFnqhEfoV3+g==}
 
+  '@tsrs/darwin-arm64@7.1.0':
+    resolution: {integrity: sha512-n+Wyajwi6dKXjlyUS7Qh3LVUbJTgUEi1y6C+/s0hMt+zzq/E5F0gtqC8WhUHbxhJeYFR7XFD3TzZVO/hC6n3Qg==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [darwin]
+
   '@tsrs/darwin-arm64@7.1.0-rc.1':
     resolution: {integrity: sha512-gJ/897Ua83wKmqt0Lw/z4H5rPG7UaxPUG5W8aeKj5cMjHZooBhCjF+16OxU8D+AdAsOOjeOpMZVTQF9PRfAMFA==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
+    os: [darwin]
+
+  '@tsrs/darwin-x64@7.1.0':
+    resolution: {integrity: sha512-wN2Rc18yxrbfIg6GEultdmr7pGNlQYFUElk/5vpqJ0lhfjgb0oUhKHlucjLkDlhP85KoNuU6ZhSBTAyi5qQB4g==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
     os: [darwin]
 
   '@tsrs/darwin-x64@7.1.0-rc.1':
@@ -13532,12 +13564,26 @@ packages:
     cpu: [x64]
     os: [darwin]
 
+  '@tsrs/linux-arm64-gnu@7.1.0':
+    resolution: {integrity: sha512-/Ej76GLto1RIHJsQIKnkCqis0aIVi6BK0Y5WE+ZOAXCTlHiOOZFoQJP4BelIF5hM3wcO430xw/SkemjiuILPJw==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
   '@tsrs/linux-arm64-gnu@7.1.0-rc.1':
     resolution: {integrity: sha512-4yMdpgtRKTOaHecLLZYdZGbPw6kVIA9almzUwUHg/CMbwW2x2u7epmAH9ECSKdic8Bi7Vq58OZejLZFc+dVr4g==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
+
+  '@tsrs/linux-arm64-musl@7.1.0':
+    resolution: {integrity: sha512-ZK48+7ARSUJUQyEXZIPZb0lEYJa8sBkKOMzQybIxZg64yjFTvGomKb66n8dOJ+lywCm74J7SpJ3YxeZ5JTdqxA==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
 
   '@tsrs/linux-arm64-musl@7.1.0-rc.1':
     resolution: {integrity: sha512-DtI6gDqzBqhE5DgF1I7R1mzf4PH7mMbITs/sNrEFr+BrEjNYl6T2K+mBb+C6SfakCOlh0s6GeAW2L+1E69jjjg==}
@@ -13546,12 +13592,26 @@ packages:
     os: [linux]
     libc: [musl]
 
+  '@tsrs/linux-x64-gnu@7.1.0':
+    resolution: {integrity: sha512-V7kG7ZCcySzxBL5pGMbUhJjCkKvWqWLsnLijMHaaXMxTRl233RS2uezDWQEQPfn+fBtPSXDMCDmifLVh9G0Tvg==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
   '@tsrs/linux-x64-gnu@7.1.0-rc.1':
     resolution: {integrity: sha512-3vSK1dH9VhHanVctgcc1p46SxWTa9flmCNUlTnSVJ/BV4yCKbJnZzAPE82lwlCcHd/ClvrV+vseQCefEzCyi5w==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
+
+  '@tsrs/linux-x64-musl@7.1.0':
+    resolution: {integrity: sha512-dWMDccdQ+/IRiwZ11dveCcTPSxAD+p97y8cYwa8gzolhITRUonSZeiHSZV5mTaCZ80yimL3BWWPjnAyMctFTrA==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
 
   '@tsrs/linux-x64-musl@7.1.0-rc.1':
     resolution: {integrity: sha512-q/bo8MvfB63RXHeE/T9S8Q+5vwIpoupeUmIZnx7nzDm7M0Z+IsFfehxVq6cF9/FvHi+YIdooZXodnmOjPegw+w==}
@@ -13560,10 +13620,22 @@ packages:
     os: [linux]
     libc: [musl]
 
+  '@tsrs/win32-arm64@7.1.0':
+    resolution: {integrity: sha512-FNWE/8OiAMT/319tn12G2hPGETL9oVcJcK7E6KZg2JcQIntRaqrlhWgcSB3TRlYNN2WVqcTZPzKT3LCF/qfYPg==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [win32]
+
   '@tsrs/win32-arm64@7.1.0-rc.1':
     resolution: {integrity: sha512-cHQvsXByxRLii+isWc1wIWbrE4fTqcZuimrjFyCywBPVSRLq3coyUCONbSWsVTKNx0gOqtZbwClnf6iMFrANqg==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
+    os: [win32]
+
+  '@tsrs/win32-x64@7.1.0':
+    resolution: {integrity: sha512-t8CVwCVu05ytGwcYdUv488VlPK/bOIiyO/6M/HCXVrW6vB/g8Yu2V82tpiqDzrOwb3C3BcCkEHTcIUFJfvgnKQ==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
     os: [win32]
 
   '@tsrs/win32-x64@7.1.0-rc.1':
@@ -13809,8 +13881,26 @@ packages:
     cpu: [ppc64]
     os: [aix]
 
+  '@typescript/typescript-aix-ppc64@7.1.2':
+    resolution: {integrity: sha512-YsNgZa+GznqU44qLeZgixR7cwSCJO9WHuI0bf7CtPV8Z1knfzy5kIU/I+P5b4BLtNNLyz6OAbDHLzCFN+jJLpg==}
+    engines: {node: '>=16.20.0'}
+    cpu: [ppc64]
+    os: [aix]
+
+  '@typescript/typescript-android-arm64@7.1.2':
+    resolution: {integrity: sha512-n2PyVOnlJtU4vqVxi2U3DknIcKjuGwGgXBiOjo3UOmF2isK3a14iZGTeNBjUZSGcmaU2t8OBuEXOtq3oPv5Iqw==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [android]
+
   '@typescript/typescript-darwin-arm64@7.0.2':
     resolution: {integrity: sha512-gowzar9MwS/aRWp6f3a4KUqzRjAZjOsmGNCM6LcTgXum+dBfgsBVMN+AgvOCCbguXyick6LJhpBszxMebJ8syA==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@typescript/typescript-darwin-arm64@7.1.2':
+    resolution: {integrity: sha512-ROVgh8dtipoZEPF/9iT0KXjmSYYqEvJkE0lZ04hCOXuJM7aaZk/cqorkjTTxTg5flNNmgTkinIMKLso7xsqQAA==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [darwin]
@@ -13821,8 +13911,20 @@ packages:
     cpu: [x64]
     os: [darwin]
 
+  '@typescript/typescript-darwin-x64@7.1.2':
+    resolution: {integrity: sha512-M6lYqP/RRk/R7qhC1/1w529Ta9j+xPmPC07VVqJffPRDcSeV6gapFu3z6kpjv8pt5D3ukjjonG7OZ+6laa4A9Q==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [darwin]
+
   '@typescript/typescript-freebsd-arm64@7.0.2':
     resolution: {integrity: sha512-W5NH4y/J0plIIS5b2xvTEkU7JFxyqdMAOgf+Ilhl0vHQXKO5dZoxd+C/jEtq56c4F3wk71RB4BMRQ2XdI+bwYQ==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [freebsd]
+
+  '@typescript/typescript-freebsd-arm64@7.1.2':
+    resolution: {integrity: sha512-HwXqnoIqGZw5Tqkg6rErOfs2LSsvQDJ1+QwoPVVVlS5UI9mUIc0/h+yAO6guvSn4gg9RqfcvxP2kcIIV4CxGGw==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [freebsd]
@@ -13833,8 +13935,20 @@ packages:
     cpu: [x64]
     os: [freebsd]
 
+  '@typescript/typescript-freebsd-x64@7.1.2':
+    resolution: {integrity: sha512-rrb0b6dPAgqvLCu6/dz7+urwmnikpWlbo7f75GjZTL1yZzM0KTiDH3o+2uKorWW0U2+EoUHnzDxMKKWOFXB/0A==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [freebsd]
+
   '@typescript/typescript-linux-arm64@7.0.2':
     resolution: {integrity: sha512-Qh4eU4/y3yDjnfjjyPYihMj5/ODIlmt+Bzu17OI+fiSRDW57QmU5SiN63exPRNJPKUzcc1INa1NXdrJ+MqHjUQ==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [linux]
+
+  '@typescript/typescript-linux-arm64@7.1.2':
+    resolution: {integrity: sha512-zq0kYEeJC23DfgGqh8muxOJEAhNxbWpsHpjz1iSex7sO7mX5tGZsLPmIGQO7IkJPQYNLxSQRX4FHpvH094uT1w==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [linux]
@@ -13845,8 +13959,20 @@ packages:
     cpu: [arm]
     os: [linux]
 
+  '@typescript/typescript-linux-arm@7.1.2':
+    resolution: {integrity: sha512-FyanH4+/SarhqHEKDgTEObfKxoIWAlyMCwU37gAoZY9S3Fz6IOttqXQzL4QWac2hGZglbLw8RWyNiDcU9gGO0Q==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm]
+    os: [linux]
+
   '@typescript/typescript-linux-loong64@7.0.2':
     resolution: {integrity: sha512-uEHck9i8hoAzXPiYRib1O7miOnz23SxIeVl6F4LXox+qov1K35jHcEW6VHKvZI+pyvl7fZEP4MCU5LYvIq1GuQ==}
+    engines: {node: '>=16.20.0'}
+    cpu: [loong64]
+    os: [linux]
+
+  '@typescript/typescript-linux-loong64@7.1.2':
+    resolution: {integrity: sha512-0KSGwfqibTsLMvWZ7Y7jqZNeGYLpi8ckcbW9Ucm9/nuyIrbo305TcQcpDw0Cr+Mq5+LNnCLyYBjAsqtOb9q13w==}
     engines: {node: '>=16.20.0'}
     cpu: [loong64]
     os: [linux]
@@ -13857,8 +13983,20 @@ packages:
     cpu: [mips64el]
     os: [linux]
 
+  '@typescript/typescript-linux-mips64el@7.1.2':
+    resolution: {integrity: sha512-XOOBsphHfdsTli6N7YE7NjkEVimdEABnlM1uebgI7nkmPJfJNjWcx9+y90UnKL/vY6w84XriVtClZySTb4VUTQ==}
+    engines: {node: '>=16.20.0'}
+    cpu: [mips64el]
+    os: [linux]
+
   '@typescript/typescript-linux-ppc64@7.0.2':
     resolution: {integrity: sha512-DORx5b3sd/4S7eayxm4FQv+A7CrkUIGRaHiwI8oiHTAI1fAPWhF4J0vAlkC8biAlHSVVwxMQ3tjZ2/DVbnQiiA==}
+    engines: {node: '>=16.20.0'}
+    cpu: [ppc64]
+    os: [linux]
+
+  '@typescript/typescript-linux-ppc64@7.1.2':
+    resolution: {integrity: sha512-39qp4v0NxL4XMmTpFks6IMSgsDmJnXKXCF7X/QQav3saRdETDIqd2CVN+z3zr/h9xywlwSt3/d+Wf7lmcn3Yow==}
     engines: {node: '>=16.20.0'}
     cpu: [ppc64]
     os: [linux]
@@ -13869,8 +14007,20 @@ packages:
     cpu: [riscv64]
     os: [linux]
 
+  '@typescript/typescript-linux-riscv64@7.1.2':
+    resolution: {integrity: sha512-DLoZiLLG20x0PijSJ6dNzxrrzyTNRSzxg5tJQitP1kUp7noNuaZgVR2LGBnv0/wZQzvTNJZZ1JY5Accsu5GLXQ==}
+    engines: {node: '>=16.20.0'}
+    cpu: [riscv64]
+    os: [linux]
+
   '@typescript/typescript-linux-s390x@7.0.2':
     resolution: {integrity: sha512-IkwJc3L7yhytWd/ewjyxNDfOmswCm9GWMJT/ue/dU4aZNbwZeYAetq42VyLmsmSjvoX7z74X6ZaYCtzAr0EuGw==}
+    engines: {node: '>=16.20.0'}
+    cpu: [s390x]
+    os: [linux]
+
+  '@typescript/typescript-linux-s390x@7.1.2':
+    resolution: {integrity: sha512-QM2qw0r6ipAknjGP+MAudLz8A6AWOy+Omy0MI7sFGRfP4XqcHOStZLS4IQa24wyfB6IilEo0jBnEcBpmIcRwyQ==}
     engines: {node: '>=16.20.0'}
     cpu: [s390x]
     os: [linux]
@@ -13881,8 +14031,20 @@ packages:
     cpu: [x64]
     os: [linux]
 
+  '@typescript/typescript-linux-x64@7.1.2':
+    resolution: {integrity: sha512-LSv/JtN5OWFCbptROBUlqgGaYF1f7oF8jDCvrZiGIUQJZZEfCWI6QPVzV3L/o8at0PavPSzrjVhfUPdpJvg0cg==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [linux]
+
   '@typescript/typescript-netbsd-arm64@7.0.2':
     resolution: {integrity: sha512-+polYF4MF04aPpO5FTkHran9yUQDSXqy5GiSDKpsll5jy3l3+g9QLhpf39T+ePtefhXLOGrLl0QIjkQP6VnelA==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [netbsd]
+
+  '@typescript/typescript-netbsd-arm64@7.1.2':
+    resolution: {integrity: sha512-SIdelBM3Ez7gnKRKX7E+G3amRZxOfFOXNBG1+ctQ2o1WwXu1xv9vFUJZMNtEphmAA+X/kn1qMICra3Ere6xnBw==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [netbsd]
@@ -13893,8 +14055,20 @@ packages:
     cpu: [x64]
     os: [netbsd]
 
+  '@typescript/typescript-netbsd-x64@7.1.2':
+    resolution: {integrity: sha512-2ARc0RcV2C4ZMk5IGY2F7CwxQG109haDqKhW/ipjcqwcpirBA6Hsco80Fd1BEmEsEZZxRCNRsOTYDmry4hmvjg==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [netbsd]
+
   '@typescript/typescript-openbsd-arm64@7.0.2':
     resolution: {integrity: sha512-APT8+ClYnuYm1u9+kgGXoMj2VzWzcymwh2gNSQVySHfkRDGOTVkoWLjCmOQSaO+PoqQ57B0flRp9SA+7GnnkzQ==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [openbsd]
+
+  '@typescript/typescript-openbsd-arm64@7.1.2':
+    resolution: {integrity: sha512-7jGJg4ONS55EDZ1XM9NjAh8KMzs12d8Z5D9fNmXZCENUV9w9DsbTi6+tuJkZz+duv/2qwG4DN/uAjl/Hjld/mw==}
     engines: {node: '>=16.20.0'}
     cpu: [arm64]
     os: [openbsd]
@@ -13905,8 +14079,20 @@ packages:
     cpu: [x64]
     os: [openbsd]
 
+  '@typescript/typescript-openbsd-x64@7.1.2':
+    resolution: {integrity: sha512-9eVxgWWbFYKitj1QdWooGuGtkRi9/G0voRkavzDSofnCeKk66fGTRnpl77JoeQvrQURQu2NdbE6W+1giO6Mpnw==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [openbsd]
+
   '@typescript/typescript-sunos-x64@7.0.2':
     resolution: {integrity: sha512-dLJDGaLZ1D4HPQn62u1n8mBDkJREwMsAkCdkwd4Ieqw+x3TUyTsqY0YiBCtE6H6OzzgGk3iuZ3vFWRS+E8/d1g==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [sunos]
+
+  '@typescript/typescript-sunos-x64@7.1.2':
+    resolution: {integrity: sha512-o38jupUDH8Q+JE1i8CKZU4Qo54LTmpwXec0zajQ9L/hxSR/C/9NRYWa1oTM5KOBIAiPKThx5zCWNs0UNEfIeLg==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [sunos]
@@ -13917,8 +14103,20 @@ packages:
     cpu: [arm64]
     os: [win32]
 
+  '@typescript/typescript-win32-arm64@7.1.2':
+    resolution: {integrity: sha512-rX04yghyJ/j+MHeTZ4tF+UEGxJd5ou3vN8/MhEP1HyiGwxDx+di6AWv7jfQppBW5L31d9eIraIgkI64SDwYiFA==}
+    engines: {node: '>=16.20.0'}
+    cpu: [arm64]
+    os: [win32]
+
   '@typescript/typescript-win32-x64@7.0.2':
     resolution: {integrity: sha512-0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g==}
+    engines: {node: '>=16.20.0'}
+    cpu: [x64]
+    os: [win32]
+
+  '@typescript/typescript-win32-x64@7.1.2':
+    resolution: {integrity: sha512-SNVdGaIOq1Ju3DwgbFp6ZgO3mLjR2Glav8VZkTVcfl3yrVVnU5XXKHLHzSNuuQzh/eB72A/+ekqeJ3vr8ofvgQ==}
     engines: {node: '>=16.20.0'}
     cpu: [x64]
     os: [win32]
@@ -15257,9 +15455,9 @@ packages:
   domutils@3.2.2:
     resolution: {integrity: sha512-6kZKyUajlDuqlHKVX1w7gyslj9MPIXzIFiz/rGu35uC1wMi+kMhQwGhl4lt9unC9Vb9INnY9Z3/ZA3+FhASLaw==}
 
-  drange@1.1.1:
-    resolution: {integrity: sha512-pYxfDYpued//QpnLIm4Avk7rsNtAtQkUES2cwAYSvD/wd2pKD71gN2Ebj3e7klzXwjocvE8c5vx/1fxwpqmSxA==}
-    engines: {node: '>=4'}
+  drange@2.1.2:
+    resolution: {integrity: sha512-Wmc9B+oLozQd9d+4rktgK2Dhvzm08+qcEMYfmAx+eof3U4YYHcAA3B3vlEZRxrempZ1F2Hg1cnrYOYhv6oSZqg==}
+    engines: {node: '>=20'}
 
   drizzle-kit@0.31.11:
     resolution: {integrity: sha512-YCYqxTLIB2OCqf6w9/Vef13baBVbwQIPcbT4Y56AfO6B9ajZhDhD8Jkveg/hJvT/iuMloKD/IYYkyMMNhr7Kqg==}
@@ -15547,9 +15745,6 @@ packages:
 
   ee-first@1.1.1:
     resolution: {integrity: sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==}
-
-  effect@3.22.0:
-    resolution: {integrity: sha512-jhYFe0zTlIRqYFrKTS+6luhmS/Tm0f+JLo0K9KUxvtFab1SUGEszQi2ehOP6QzAZvy831lDmTwwzvVDZSPNz3g==}
 
   effect@4.2.1:
     resolution: {integrity: sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw==}
@@ -15844,10 +16039,6 @@ packages:
 
   extendable-error@0.1.7:
     resolution: {integrity: sha512-UOiS2in6/Q0FK0R0q6UY9vYpQ21mr/Qn1KOnte7vsACuNJf514WvCCUHSRCPcgjPT2bAhNIJdlE6bVap1GKmeg==}
-
-  fast-check@3.23.2:
-    resolution: {integrity: sha512-h5+1OzzfCC3Ef7VbtKdcv7zsstUQwUDlYpUTvjeUsJAssPgLn7QzbboPtL5ro04Mq0rPOsMzl7q5hIbRs2wD1A==}
-    engines: {node: '>=8.0.0'}
 
   fast-check@4.9.0:
     resolution: {integrity: sha512-7ms6T7SybUev/PQITciI0yLM2pOSFy5zpG8Ty7tQofcVaQUvrMXp6CBwqF6fThLCLOrfBtuHAtwq6Yu4XPCllg==}
@@ -18119,6 +18310,15 @@ packages:
     resolution: {integrity: sha512-jx6+sE9h/UryaCZhsJWbJtTEy47yXoGNYI4z8ZaRncM0zBKeRqjO2JEcOUYwrYGb1WLhXM1FfMzW3annvFv0rw==}
     engines: {node: '>=12.0.0'}
 
+  protobufjs@8.8.1:
+    resolution: {integrity: sha512-d9e9179bjXSJdpJ3+R9fP8hzXsnKLyxTjHLG1dUzje8a27pPyXCe6PrcRtgx2rjoM3IZzHd2vAs+6J/BsO1k7Q==}
+    engines: {node: '>=12.0.0'}
+
+  protoc@37.0.0:
+    resolution: {integrity: sha512-VUzS1Q6DtSFQhTXL3OnUD8dANbNtEJ70qs6FAQ3F0ANfnBoG12TCaO6M18S8kv4a7G+9MRd/U/EUjl+AHe6L1A==}
+    engines: {node: '>=20.0.0'}
+    hasBin: true
+
   proxy-addr@2.0.7:
     resolution: {integrity: sha512-llQsMLSUDUPT44jdrU/O37qlnifitDP+ZwrmmZcoSKyLKvtZxpyV0n2/bD/N4tBAAZ/gJEdZU7KMraoK1+XYAg==}
     engines: {node: '>= 0.10'}
@@ -18142,9 +18342,6 @@ packages:
   punycode@2.3.1:
     resolution: {integrity: sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==}
     engines: {node: '>=6'}
-
-  pure-rand@6.1.0:
-    resolution: {integrity: sha512-bVWawvoZoBYpp6yIoQtQXHZjmz35RSVHnUOTefl8Vcjr8snTPY1wnpSPMWekcFwbxI6gtmT7rSYPFvz71ldiOA==}
 
   pure-rand@8.4.2:
     resolution: {integrity: sha512-vvuOGgcuPJAirlHvuQw1TrOiw7ptaIXXmIbNuiNOY6lNGJJH49PQ1Kj4nd783nPdQhQdicgOjVI2yI/9BD6/Ng==}
@@ -18190,12 +18387,9 @@ packages:
   radix3@1.1.2:
     resolution: {integrity: sha512-b484I/7b8rDEdSDKckSSBA8knMpcdsXudlE/LNL639wFoHKwLbEkQFZHWEYwDC0wa0FKUcCY+GAF73Z7wxNVFA==}
 
-  ramda@0.32.0:
-    resolution: {integrity: sha512-GQWAHhxhxWBWA8oIBr1XahFVjQ9Fic6MK9ikijfd4TZHfE2+urfk+irVlR5VOn48uwMgM+loRRBJd6Yjsbc0zQ==}
-
-  randexp@0.5.3:
-    resolution: {integrity: sha512-U+5l2KrcMNOUPYvazA3h5ekF80FHTUG+87SEAmHZmolh1M+i/WyTCxVzmi+tidIa1tM4BSe8g2Y/D3loWDjj+w==}
-    engines: {node: '>=4'}
+  randexp@0.7.0:
+    resolution: {integrity: sha512-jMFphGN7ZferYYGXRfULcL9civvbSoy98V/cAMfdWJ841PyIA8o535NKZGIiTPfIcu8v8hlENLUgYLlgoGBE2Q==}
+    engines: {node: '>=20'}
 
   range-parser@1.3.0:
     resolution: {integrity: sha512-hek2mFQpPuI4E1BBKrSto+BU3e3x4xuarsbiwr3+lf7p44juvFMV0XFWQAP3xUyqXA4RrXLIoaSUGbSt056ZMw==}
@@ -18437,13 +18631,13 @@ packages:
   responselike@2.0.1:
     resolution: {integrity: sha512-4gl03wn3hj1HP3yzgdI7d3lCkF95F21Pz4BPGvKHinyQzALR5CapwC8yIi0Rh58DEMQ/SguC03wFj2k0M/mHhw==}
 
-  ret@0.2.2:
-    resolution: {integrity: sha512-M0b3YWQs7R3Z917WRQy1HHA7Ba7D8hvZg6UE5mLykJxQVE2ju0IXbGlaHPPlkY+WN7wFP+wUMXmBFA0aV6vYGQ==}
-    engines: {node: '>=4'}
-
   ret@0.5.1:
     resolution: {integrity: sha512-Z/nyvABwcRnRD2mMP7Kz6G1dFZZqX1mNErOnxF42OCQKE07b9k9hK9SQxHL3LFEZUdzQaLM4dId1E/E6Vm4WhA==}
     engines: {node: '>=10'}
+
+  ret@0.7.0:
+    resolution: {integrity: sha512-obKsEk96AhpwA4y3VXNMjY0bq5UukMECyKfz4u1wWwskiCa5Z1ruSqAXU0VfylTAgwBJ9UUs9ojoBc3kjLGVQg==}
+    engines: {node: '>=20'}
 
   retext-latin@4.0.0:
     resolution: {integrity: sha512-hv9woG7Fy0M9IlRQloq/N6atV82NxLGveq+3H2WOi79dtIYWN8OaxogDm77f8YnVXJL2VD3bbqowu5E3EMhBYA==}
@@ -19094,6 +19288,11 @@ packages:
   tslib@2.8.1:
     resolution: {integrity: sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==}
 
+  tsrs@7.1.0:
+    resolution: {integrity: sha512-6jCusprYTL125HEU/mbIkbNgGSz7WUCS5Hc6hWdRMffyNhJLOp/C0g83wl6To6woL+zIc7PKpHbMWSkQU+1DFA==}
+    engines: {node: '>=16.20.0'}
+    hasBin: true
+
   tsrs@7.1.0-rc.1:
     resolution: {integrity: sha512-WZeipgB6Gz/F4OdmjTDUdmotxKAhK8jgLrVOtxF+vY8EpSwItCi1VAjNJ5uISmh6pJkQovK08iJpSU1BZk012Q==}
     engines: {node: '>=16.20.0'}
@@ -19194,6 +19393,11 @@ packages:
 
   typescript@7.0.2:
     resolution: {integrity: sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA==}
+    engines: {node: '>=16.20.0'}
+    hasBin: true
+
+  typescript@7.1.2:
+    resolution: {integrity: sha512-cdQgy9zeZD9/O33DgeCRmRCC2Krndfwy28I/iE3smiIe94nXIxVHOHTWDa/uVFOXVjsUlc6IWAgtn7cGAVIEog==}
     engines: {node: '>=16.20.0'}
     hasBin: true
 
@@ -21630,37 +21834,6 @@ snapshots:
   '@bruits/satteri-win32-x64-msvc@0.11.7':
     optional: true
 
-  '@bufbuild/buf-darwin-arm64@1.76.0':
-    optional: true
-
-  '@bufbuild/buf-darwin-x64@1.76.0':
-    optional: true
-
-  '@bufbuild/buf-linux-aarch64@1.76.0':
-    optional: true
-
-  '@bufbuild/buf-linux-armv7@1.76.0':
-    optional: true
-
-  '@bufbuild/buf-linux-x64@1.76.0':
-    optional: true
-
-  '@bufbuild/buf-win32-arm64@1.76.0':
-    optional: true
-
-  '@bufbuild/buf-win32-x64@1.76.0':
-    optional: true
-
-  '@bufbuild/buf@1.76.0':
-    optionalDependencies:
-      '@bufbuild/buf-darwin-arm64': 1.76.0
-      '@bufbuild/buf-darwin-x64': 1.76.0
-      '@bufbuild/buf-linux-aarch64': 1.76.0
-      '@bufbuild/buf-linux-armv7': 1.76.0
-      '@bufbuild/buf-linux-x64': 1.76.0
-      '@bufbuild/buf-win32-arm64': 1.76.0
-      '@bufbuild/buf-win32-x64': 1.76.0
-
   '@bufbuild/protobuf@2.17.0': {}
 
   '@bufbuild/protoc-gen-es@2.17.0(@bufbuild/protobuf@2.17.0)':
@@ -22625,36 +22798,36 @@ snapshots:
     dependencies:
       effect: 4.2.1
 
-  '@effect/tsgo-darwin-arm64@0.78.0':
+  '@effect/tsgo-darwin-arm64@0.79.0':
     optional: true
 
-  '@effect/tsgo-darwin-x64@0.78.0':
+  '@effect/tsgo-darwin-x64@0.79.0':
     optional: true
 
-  '@effect/tsgo-linux-arm64@0.78.0':
+  '@effect/tsgo-linux-arm64@0.79.0':
     optional: true
 
-  '@effect/tsgo-linux-arm@0.78.0':
+  '@effect/tsgo-linux-arm@0.79.0':
     optional: true
 
-  '@effect/tsgo-linux-x64@0.78.0':
+  '@effect/tsgo-linux-x64@0.79.0':
     optional: true
 
-  '@effect/tsgo-win32-arm64@0.78.0':
+  '@effect/tsgo-win32-arm64@0.79.0':
     optional: true
 
-  '@effect/tsgo-win32-x64@0.78.0':
+  '@effect/tsgo-win32-x64@0.79.0':
     optional: true
 
-  '@effect/tsgo@0.78.0':
+  '@effect/tsgo@0.79.0':
     optionalDependencies:
-      '@effect/tsgo-darwin-arm64': 0.78.0
-      '@effect/tsgo-darwin-x64': 0.78.0
-      '@effect/tsgo-linux-arm': 0.78.0
-      '@effect/tsgo-linux-arm64': 0.78.0
-      '@effect/tsgo-linux-x64': 0.78.0
-      '@effect/tsgo-win32-arm64': 0.78.0
-      '@effect/tsgo-win32-x64': 0.78.0
+      '@effect/tsgo-darwin-arm64': 0.79.0
+      '@effect/tsgo-darwin-x64': 0.79.0
+      '@effect/tsgo-linux-arm': 0.79.0
+      '@effect/tsgo-linux-arm64': 0.79.0
+      '@effect/tsgo-linux-x64': 0.79.0
+      '@effect/tsgo-win32-arm64': 0.79.0
+      '@effect/tsgo-win32-x64': 0.79.0
 
   '@electric-sql/pglite-socket@0.1.3(@electric-sql/pglite@0.4.3)':
     dependencies:
@@ -25089,28 +25262,28 @@ snapshots:
 
   '@oxlint/plugins@1.98.0': {}
 
-  '@pact-foundation/pact-core-darwin-arm64@20.2.0':
+  '@pact-foundation/pact-core-darwin-arm64@20.2.1':
     optional: true
 
-  '@pact-foundation/pact-core-darwin-x64@20.2.0':
+  '@pact-foundation/pact-core-darwin-x64@20.2.1':
     optional: true
 
-  '@pact-foundation/pact-core-linux-arm64-glibc@20.2.0':
+  '@pact-foundation/pact-core-linux-arm64-glibc@20.2.1':
     optional: true
 
-  '@pact-foundation/pact-core-linux-arm64-musl@20.2.0':
+  '@pact-foundation/pact-core-linux-arm64-musl@20.2.1':
     optional: true
 
-  '@pact-foundation/pact-core-linux-x64-glibc@20.2.0':
+  '@pact-foundation/pact-core-linux-x64-glibc@20.2.1':
     optional: true
 
-  '@pact-foundation/pact-core-linux-x64-musl@20.2.0':
+  '@pact-foundation/pact-core-linux-x64-musl@20.2.1':
     optional: true
 
-  '@pact-foundation/pact-core-windows-x64@20.2.0':
+  '@pact-foundation/pact-core-windows-x64@20.2.1':
     optional: true
 
-  '@pact-foundation/pact-core@20.2.0':
+  '@pact-foundation/pact-core@20.2.1':
     dependencies:
       check-types: 11.2.3
       detect-libc: 2.1.2
@@ -25119,20 +25292,18 @@ snapshots:
       pino-pretty: 13.2.0
       underscore: 1.13.8
     optionalDependencies:
-      '@pact-foundation/pact-core-darwin-arm64': 20.2.0
-      '@pact-foundation/pact-core-darwin-x64': 20.2.0
-      '@pact-foundation/pact-core-linux-arm64-glibc': 20.2.0
-      '@pact-foundation/pact-core-linux-arm64-musl': 20.2.0
-      '@pact-foundation/pact-core-linux-x64-glibc': 20.2.0
-      '@pact-foundation/pact-core-linux-x64-musl': 20.2.0
-      '@pact-foundation/pact-core-windows-x64': 20.2.0
+      '@pact-foundation/pact-core-darwin-arm64': 20.2.1
+      '@pact-foundation/pact-core-darwin-x64': 20.2.1
+      '@pact-foundation/pact-core-linux-arm64-glibc': 20.2.1
+      '@pact-foundation/pact-core-linux-arm64-musl': 20.2.1
+      '@pact-foundation/pact-core-linux-x64-glibc': 20.2.1
+      '@pact-foundation/pact-core-linux-x64-musl': 20.2.1
+      '@pact-foundation/pact-core-windows-x64': 20.2.1
 
-  '@pact-foundation/pact@17.1.4':
+  '@pact-foundation/pact@17.1.5':
     dependencies:
-      '@pact-foundation/pact-core': 20.2.0
-      '@scarf/scarf': 1.4.0
+      '@pact-foundation/pact-core': 20.2.1
       axios: 1.18.0
-      body-parser: 2.3.0
       chalk: 4.1.2
       express: 5.2.1
       graphql: 16.14.2
@@ -25141,8 +25312,7 @@ snapshots:
       https-proxy-agent: 7.0.6
       js-base64: 3.9.5
       lodash: 4.18.1
-      ramda: 0.32.0
-      randexp: 0.5.3
+      randexp: 0.7.0
       router: 2.2.0
       stack-utils: 2.0.6
     transitivePeerDependencies:
@@ -25723,8 +25893,6 @@ snapshots:
   '@rollup/rollup-win32-x64-msvc@4.62.2':
     optional: true
 
-  '@scarf/scarf@1.4.0': {}
-
   '@sec-ant/readable-stream@0.4.1': {}
 
   '@shikijs/core@4.6.0':
@@ -26039,25 +26207,49 @@ snapshots:
       mkdirp: 1.0.4
       path-browserify: 1.0.1
 
+  '@tsrs/darwin-arm64@7.1.0':
+    optional: true
+
   '@tsrs/darwin-arm64@7.1.0-rc.1':
+    optional: true
+
+  '@tsrs/darwin-x64@7.1.0':
     optional: true
 
   '@tsrs/darwin-x64@7.1.0-rc.1':
     optional: true
 
+  '@tsrs/linux-arm64-gnu@7.1.0':
+    optional: true
+
   '@tsrs/linux-arm64-gnu@7.1.0-rc.1':
+    optional: true
+
+  '@tsrs/linux-arm64-musl@7.1.0':
     optional: true
 
   '@tsrs/linux-arm64-musl@7.1.0-rc.1':
     optional: true
 
+  '@tsrs/linux-x64-gnu@7.1.0':
+    optional: true
+
   '@tsrs/linux-x64-gnu@7.1.0-rc.1':
+    optional: true
+
+  '@tsrs/linux-x64-musl@7.1.0':
     optional: true
 
   '@tsrs/linux-x64-musl@7.1.0-rc.1':
     optional: true
 
+  '@tsrs/win32-arm64@7.1.0':
+    optional: true
+
   '@tsrs/win32-arm64@7.1.0-rc.1':
+    optional: true
+
+  '@tsrs/win32-x64@7.1.0':
     optional: true
 
   '@tsrs/win32-x64@7.1.0-rc.1':
@@ -26316,61 +26508,124 @@ snapshots:
   '@typescript/typescript-aix-ppc64@7.0.2':
     optional: true
 
+  '@typescript/typescript-aix-ppc64@7.1.2':
+    optional: true
+
+  '@typescript/typescript-android-arm64@7.1.2':
+    optional: true
+
   '@typescript/typescript-darwin-arm64@7.0.2':
+    optional: true
+
+  '@typescript/typescript-darwin-arm64@7.1.2':
     optional: true
 
   '@typescript/typescript-darwin-x64@7.0.2':
     optional: true
 
+  '@typescript/typescript-darwin-x64@7.1.2':
+    optional: true
+
   '@typescript/typescript-freebsd-arm64@7.0.2':
+    optional: true
+
+  '@typescript/typescript-freebsd-arm64@7.1.2':
     optional: true
 
   '@typescript/typescript-freebsd-x64@7.0.2':
     optional: true
 
+  '@typescript/typescript-freebsd-x64@7.1.2':
+    optional: true
+
   '@typescript/typescript-linux-arm64@7.0.2':
+    optional: true
+
+  '@typescript/typescript-linux-arm64@7.1.2':
     optional: true
 
   '@typescript/typescript-linux-arm@7.0.2':
     optional: true
 
+  '@typescript/typescript-linux-arm@7.1.2':
+    optional: true
+
   '@typescript/typescript-linux-loong64@7.0.2':
+    optional: true
+
+  '@typescript/typescript-linux-loong64@7.1.2':
     optional: true
 
   '@typescript/typescript-linux-mips64el@7.0.2':
     optional: true
 
+  '@typescript/typescript-linux-mips64el@7.1.2':
+    optional: true
+
   '@typescript/typescript-linux-ppc64@7.0.2':
+    optional: true
+
+  '@typescript/typescript-linux-ppc64@7.1.2':
     optional: true
 
   '@typescript/typescript-linux-riscv64@7.0.2':
     optional: true
 
+  '@typescript/typescript-linux-riscv64@7.1.2':
+    optional: true
+
   '@typescript/typescript-linux-s390x@7.0.2':
+    optional: true
+
+  '@typescript/typescript-linux-s390x@7.1.2':
     optional: true
 
   '@typescript/typescript-linux-x64@7.0.2':
     optional: true
 
+  '@typescript/typescript-linux-x64@7.1.2':
+    optional: true
+
   '@typescript/typescript-netbsd-arm64@7.0.2':
+    optional: true
+
+  '@typescript/typescript-netbsd-arm64@7.1.2':
     optional: true
 
   '@typescript/typescript-netbsd-x64@7.0.2':
     optional: true
 
+  '@typescript/typescript-netbsd-x64@7.1.2':
+    optional: true
+
   '@typescript/typescript-openbsd-arm64@7.0.2':
+    optional: true
+
+  '@typescript/typescript-openbsd-arm64@7.1.2':
     optional: true
 
   '@typescript/typescript-openbsd-x64@7.0.2':
     optional: true
 
+  '@typescript/typescript-openbsd-x64@7.1.2':
+    optional: true
+
   '@typescript/typescript-sunos-x64@7.0.2':
+    optional: true
+
+  '@typescript/typescript-sunos-x64@7.1.2':
     optional: true
 
   '@typescript/typescript-win32-arm64@7.0.2':
     optional: true
 
+  '@typescript/typescript-win32-arm64@7.1.2':
+    optional: true
+
   '@typescript/typescript-win32-x64@7.0.2':
+    optional: true
+
+  '@typescript/typescript-win32-x64@7.1.2':
     optional: true
 
   '@typescript/typescript6@6.0.2':
@@ -28016,7 +28271,7 @@ snapshots:
       domelementtype: 2.3.0
       domhandler: 5.0.3
 
-  drange@1.1.1: {}
+  drange@2.1.2: {}
 
   drizzle-kit@0.31.11:
     dependencies:
@@ -28128,11 +28383,6 @@ snapshots:
       time-span: 4.0.0
 
   ee-first@1.1.1: {}
-
-  effect@3.22.0:
-    dependencies:
-      '@standard-schema/spec': 1.1.0
-      fast-check: 3.23.2
 
   effect@4.2.1: {}
 
@@ -28558,10 +28808,6 @@ snapshots:
   extend@3.0.2: {}
 
   extendable-error@0.1.7: {}
-
-  fast-check@3.23.2:
-    dependencies:
-      pure-rand: 6.1.0
 
   fast-check@4.9.0:
     dependencies:
@@ -31321,6 +31567,12 @@ snapshots:
       long: 5.3.2
     optional: true
 
+  protobufjs@8.8.1:
+    dependencies:
+      long: 5.3.2
+
+  protoc@37.0.0: {}
+
   proxy-addr@2.0.7:
     dependencies:
       forwarded: 0.2.0
@@ -31336,8 +31588,6 @@ snapshots:
       once: 1.4.0
 
   punycode@2.3.1: {}
-
-  pure-rand@6.1.0: {}
 
   pure-rand@8.4.2: {}
 
@@ -31380,12 +31630,10 @@ snapshots:
 
   radix3@1.1.2: {}
 
-  ramda@0.32.0: {}
-
-  randexp@0.5.3:
+  randexp@0.7.0:
     dependencies:
-      drange: 1.1.1
-      ret: 0.2.2
+      drange: 2.1.2
+      ret: 0.7.0
 
   range-parser@1.3.0: {}
 
@@ -31715,9 +31963,9 @@ snapshots:
     dependencies:
       lowercase-keys: 2.0.0
 
-  ret@0.2.2: {}
-
   ret@0.5.1: {}
+
+  ret@0.7.0: {}
 
   retext-latin@4.0.0:
     dependencies:
@@ -32740,6 +32988,17 @@ snapshots:
 
   tslib@2.8.1: {}
 
+  tsrs@7.1.0:
+    optionalDependencies:
+      '@tsrs/darwin-arm64': 7.1.0
+      '@tsrs/darwin-x64': 7.1.0
+      '@tsrs/linux-arm64-gnu': 7.1.0
+      '@tsrs/linux-arm64-musl': 7.1.0
+      '@tsrs/linux-x64-gnu': 7.1.0
+      '@tsrs/linux-x64-musl': 7.1.0
+      '@tsrs/win32-arm64': 7.1.0
+      '@tsrs/win32-x64': 7.1.0
+
   tsrs@7.1.0-rc.1:
     optionalDependencies:
       '@tsrs/darwin-arm64': 7.1.0-rc.1
@@ -32872,6 +33131,30 @@ snapshots:
       '@typescript/typescript-sunos-x64': 7.0.2
       '@typescript/typescript-win32-arm64': 7.0.2
       '@typescript/typescript-win32-x64': 7.0.2
+
+  typescript@7.1.2:
+    optionalDependencies:
+      '@typescript/typescript-aix-ppc64': 7.1.2
+      '@typescript/typescript-android-arm64': 7.1.2
+      '@typescript/typescript-darwin-arm64': 7.1.2
+      '@typescript/typescript-darwin-x64': 7.1.2
+      '@typescript/typescript-freebsd-arm64': 7.1.2
+      '@typescript/typescript-freebsd-x64': 7.1.2
+      '@typescript/typescript-linux-arm': 7.1.2
+      '@typescript/typescript-linux-arm64': 7.1.2
+      '@typescript/typescript-linux-loong64': 7.1.2
+      '@typescript/typescript-linux-mips64el': 7.1.2
+      '@typescript/typescript-linux-ppc64': 7.1.2
+      '@typescript/typescript-linux-riscv64': 7.1.2
+      '@typescript/typescript-linux-s390x': 7.1.2
+      '@typescript/typescript-linux-x64': 7.1.2
+      '@typescript/typescript-netbsd-arm64': 7.1.2
+      '@typescript/typescript-netbsd-x64': 7.1.2
+      '@typescript/typescript-openbsd-arm64': 7.1.2
+      '@typescript/typescript-openbsd-x64': 7.1.2
+      '@typescript/typescript-sunos-x64': 7.1.2
+      '@typescript/typescript-win32-arm64': 7.1.2
+      '@typescript/typescript-win32-x64': 7.1.2
 
   ufo@1.6.4: {}
 

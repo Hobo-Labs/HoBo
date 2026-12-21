@@ -77,6 +77,14 @@ not certify external provider behavior.
 `node model/invoice-dispatch.mts` proves invoices through dispatch; it reads the
 routing quote keys from `@hobo/economics-routing`'s model through `repoPath` from
 `@hobo/repo-root`, so it runs from a checkout.
+The invoice proof splits each precision grid into independent batches of up
+to six observation scales. It waits for every batch in a grid before
+reporting success. Each worker checks the complete ordered solver output,
+including the satisfiable witnesses. The default limit is four workers or
+the available CPU count, whichever is smaller. Set `HOBO_PROOF_WORKERS=1`
+to run the batches serially alongside other proofs. The price mutations
+run separately with an extra simplification step after equation solving.
+
 The engine proofs import the calculator, routing and backend-routing model
 helpers through their `@hobo/economics-*/model/<name>` exports and the built
 modules through the package roots, never by relative path, so the declared
@@ -333,3 +341,7 @@ DelayTotals also subtracts any tracked revision from the global outcome counters
 QueueEffects counts the provider calls made by a serialized mailbox through each completed reply prefix. Each call yields an applied, refused or pending reply, or a rejected promise after dispatch. Holds and errors before dispatch add no calls. A lost settlement acknowledgement can hide either a durable application or a refusal. The proof distinguishes both states from a still-pending reservation. Other writers' calls are excluded from the mailbox count.
 
 DelayEffects reuses the mailbox count relation for a tracked revision across arbitrary interfering writes. A call is in flight, awaiting settlement or attributed to its final reply. If the acknowledgement is lost, the actor's send history still distinguishes an expired reservation from a provider call, even after a newer revision replaces the journal entry.
+
+## SMT verification
+
+The `model/budget-scale.mts` proof uses [measured SMT dispatch](../../tools/model-check/README.md#standalone-smt-lib). Run `bash tools/model-check/install-native.sh` from the repository root to enable pinned native solvers on Linux x64. Keep Z3 installed for new or changed obligations and for machines without those binaries.

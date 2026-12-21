@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { describe, it } from "node:test";
 
-import ts from "typescript";
+import ts from "typescript-legacy";
 import { PINS_FILE, parsePins } from "../lib/pins.ts";
 import { readWorkspaceGlobs } from "../lib/workspace-packages.mts";
 

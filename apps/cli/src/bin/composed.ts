@@ -164,6 +164,7 @@ async function runNamingHome(
 					ci: createCiCommand(
 						relayOwnerSession !== undefined
 							? {
+									providerRelayOrigin: relaySessions.held()?.origin,
 									ownerCredentials: relayOwnerSession.credentials,
 									ownerEntries: relayOwnerSession.entries,
 								}

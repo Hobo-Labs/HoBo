@@ -415,49 +415,48 @@ export function createMemorySecondaryStorageLayer(options?: {
 	};
 
 	const service: SecondaryStorageService = {
-		get: (key) =>
-			Effect.gen(function* () {
-				yield* guardAvailable("get");
-				const entry = readLive(key);
-				return entry === undefined ? null : entry.value;
-			}),
-		set: (key, value, ttlSeconds) =>
-			Effect.gen(function* () {
-				yield* guardAvailable("set");
-				const expiresAtMs =
-					ttlSeconds !== undefined ? now() + ttlSeconds * 1000 : null;
-				entries.set(key, { value, expiresAtMs });
-			}),
-		delete: (key) =>
-			Effect.gen(function* () {
-				yield* guardAvailable("delete");
-				entries.delete(key);
-			}),
-		getAndDelete: (key) =>
-			Effect.gen(function* () {
-				yield* guardAvailable("getAndDelete");
-				const entry = readLive(key);
-				if (entry === undefined) return null;
-				entries.delete(key);
-				return entry.value;
-			}),
-		increment: (key, ttlSeconds) =>
-			Effect.gen(function* () {
-				yield* guardAvailable("increment");
-				const current = readLive(key);
-				if (current === undefined) {
-					const expiresAtMs = now() + ttlSeconds * 1000;
-					entries.set(key, { value: "1", expiresAtMs });
-					return 1;
-				}
-				const parsed = Number.parseInt(current.value, 10);
-				const next = (Number.isNaN(parsed) ? 0 : parsed) + 1;
-				entries.set(key, {
-					value: String(next),
-					expiresAtMs: current.expiresAtMs,
-				});
-				return next;
-			}),
+		get: Effect.fnUntraced(function* (key: string) {
+			yield* guardAvailable("get");
+			const entry = readLive(key);
+			return entry === undefined ? null : entry.value;
+		}),
+		set: Effect.fnUntraced(function* (
+			key: string,
+			value: string,
+			ttlSeconds?: number,
+		) {
+			yield* guardAvailable("set");
+			const expiresAtMs =
+				ttlSeconds !== undefined ? now() + ttlSeconds * 1000 : null;
+			entries.set(key, { value, expiresAtMs });
+		}),
+		delete: Effect.fnUntraced(function* (key: string) {
+			yield* guardAvailable("delete");
+			entries.delete(key);
+		}),
+		getAndDelete: Effect.fnUntraced(function* (key: string) {
+			yield* guardAvailable("getAndDelete");
+			const entry = readLive(key);
+			if (entry === undefined) return null;
+			entries.delete(key);
+			return entry.value;
+		}),
+		increment: Effect.fnUntraced(function* (key: string, ttlSeconds: number) {
+			yield* guardAvailable("increment");
+			const current = readLive(key);
+			if (current === undefined) {
+				const expiresAtMs = now() + ttlSeconds * 1000;
+				entries.set(key, { value: "1", expiresAtMs });
+				return 1;
+			}
+			const parsed = Number.parseInt(current.value, 10);
+			const next = (Number.isNaN(parsed) ? 0 : parsed) + 1;
+			entries.set(key, {
+				value: String(next),
+				expiresAtMs: current.expiresAtMs,
+			});
+			return next;
+		}),
 	};
 
 	return {

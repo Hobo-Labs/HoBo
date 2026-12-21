@@ -1,41 +1,53 @@
-import "./binding-inventory.mts";
-import "./sqlite-outbox.mts";
-import "./station-inputs.mts";
-import "./routing-imports.mts";
-import "./sqlite-activity.mts";
-import "./sqlite-restart.mts";
-import "./view-gap.mts";
-import { keyChecks } from "./routing-key.mts";
-import "./station-decisions.mts";
-import "./station-rollback.mts";
-import "./sqlite-activity.mts";
-import "./sqlite-restart.mts";
-import "./station-version.mts";
-import "./station-key.mts";
-import "./station-abort.mts";
-import "./station-ramp.mts";
-import "./station-clock.mts";
-import "./station-receipts.mts";
-import "./station-activities.mts";
-import "./station-view.mts";
-import "./station-arithmetic.mts";
-import "./provider.mts";
-import "./station-port.mts";
-import { ok } from "node:assert/strict";
+import { ok, strictEqual } from "node:assert/strict";
+import { fork } from "node:child_process";
+import { once } from "node:events";
+import { availableParallelism } from "node:os";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import { TrafficRoute } from "../dist/domain/stations/TrafficRoute.aggregate.js";
 import { Prove } from "./routing-prover.mts";
 import { checkCommands } from "./routing-report.mts";
 
-const report = await Effect.runPromise(
-	Prove.invariants(TrafficRoute, {
-		source: new URL(
-			"../dist/domain/stations/TrafficRoute.aggregate.js",
-			import.meta.url,
-		),
-	}).pipe(Effect.provide(NodeServices.layer)),
-);
+function proveRoute() {
+	return Effect.runPromise(
+		Prove.invariants(TrafficRoute, {
+			source: new URL(
+				"../dist/domain/stations/TrafficRoute.aggregate.js",
+				import.meta.url,
+			),
+		}).pipe(Effect.provide(NodeServices.layer)),
+	);
+}
+
+async function checkMigration() {
+	const limit = Number(process.env.HOBO_PROOF_WORKERS ?? 2);
+	ok(
+		Number.isSafeInteger(limit) && limit > 0,
+		"HOBO_PROOF_WORKERS must be a positive integer",
+	);
+	if (limit === 1 || availableParallelism() === 1) {
+		const { keys } = await import("./migration-models.mts");
+		return { keys, report: await proveRoute() };
+	}
+	const child = fork(new URL("./migration-models.mts", import.meta.url));
+	let keys: string[] | undefined;
+	child.once("message", (fields: string[]) => {
+		keys = fields;
+	});
+	try {
+		const [[code], report] = await Promise.all([
+			once(child, "close"),
+			proveRoute(),
+		]);
+		strictEqual(code, 0, "Migration model checks failed");
+		ok(keys, "Migration model checks returned no key constraints");
+		return { keys, report };
+	} finally {
+		if (child.exitCode === null && child.signalCode === null) child.kill();
+	}
+}
+
+const { keys, report } = await checkMigration();
 console.log(Prove.render(report));
 checkCommands(report, [
 	"RegisterTrafficIncumbent",
@@ -76,7 +88,6 @@ const writes = new Set(
 			`${command} writes state.incumbent.provider, which has to be ${trim}: the prover does not read that check, so it is not proved kept`,
 	),
 );
-const keys = keyChecks("TrafficRoute");
 for (const key of keys) admitted.add(key);
 for (const condition of report.unread)
 	ok(admitted.delete(condition), condition);

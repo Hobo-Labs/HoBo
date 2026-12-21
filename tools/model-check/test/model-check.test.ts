@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -15,6 +21,8 @@ import {
 	sameVerdict,
 	verdict,
 } from "../src/model-check.mts";
+import { measuredModel, verifiedResult } from "../src/native.mts";
+import { checkedSmtOutput, solveSmt } from "../src/smt.mts";
 
 const cwd = mkdtempSync(join(tmpdir(), "hobo-model-check-test-"));
 after(() => rmSync(cwd, { recursive: true, force: true }));
@@ -238,4 +246,103 @@ describe("bounded model checks", () => {
 		assert.throws(() => bounded("", 0), RangeError);
 		assert.throws(() => bounded("", 1.5), RangeError);
 	});
+});
+
+describe("native model selection", () => {
+	it("leaves new specifications, missing configs and custom flags on the ordinary path", () => {
+		const args = [
+			"-workers",
+			"1",
+			"-metadir",
+			"states",
+			"-config",
+			"Example.cfg",
+			"Example.tla",
+		];
+		writeFileSync(join(cwd, "Example.tla"), "---- MODULE Example ----\n====\n");
+		assert.equal(measuredModel(args, cwd), undefined);
+		writeFileSync(join(cwd, "Example.cfg"), "SPECIFICATION Spec\n");
+		assert.equal(measuredModel(args, cwd), undefined);
+		assert.equal(measuredModel(["-simulate", ...args], cwd), undefined);
+	});
+	it("requires both counts, completion and an empty queue for a native pass", () => {
+		const result = {
+			checker: "native",
+			signal: null,
+			status: 0,
+			stderr: "",
+			stdout:
+				"Model checking completed. No error has been found.\n4 states generated, 3 distinct states found, 0 states left on queue.\n",
+		};
+		const row = "digest\tExample\t4\t3";
+		assert.equal(verifiedResult(result, row), result);
+		for (const stdout of [
+			"",
+			result.stdout.replace("4 states", "3 states"),
+			result.stdout.replace("3 distinct", "2 distinct"),
+			result.stdout.replace("0 states", "1 states"),
+		]) {
+			assert.throws(
+				() => verifiedResult({ ...result, stdout }, row),
+				/unexpected tlc-rs/u,
+			);
+		}
+		assert.throws(
+			() => verifiedResult(result, "digest\tmutant"),
+			/unexpected tlc-rs/u,
+		);
+		assert.equal(
+			verifiedResult({ ...result, status: 12 }, "digest\tmutant").status,
+			12,
+		);
+	});
+});
+
+it("requires the full ordered SMT verdicts including every negative control", () => {
+	for (const engine of ["yices", "cvc5", "z3"] as const) {
+		const output = "unsat\nsat\n";
+		assert.equal(checkedSmtOutput(output, engine, "us"), output);
+		for (const actual of [
+			"",
+			"sat",
+			"unsat",
+			"sat\nunsat",
+			"unsat\nunknown",
+			"unsat\nsat\nsat",
+			"unsat\nsat\n(error)",
+		])
+			assert.throws(
+				() => checkedSmtOutput(actual, engine, "us"),
+				/SMT verdicts/u,
+			);
+	}
+});
+
+it("checks measured SMT verdicts when Z3 replaces a missing native solver", () => {
+	if (process.platform !== "linux" || process.arch !== "x64") return;
+	const input = readFileSync(
+		new URL(
+			"../../../packages/internal/core/management/model/host-lease.smt2",
+			import.meta.url,
+		),
+		"utf8",
+	);
+	const solver = join(cwd, "invalid-z3");
+	writeFileSync(solver, '#!/bin/sh\ncat >/dev/null\necho "$@"\n', {
+		mode: 0o700,
+	});
+	const env = process.env;
+	try {
+		process.env = { ...env, XDG_CACHE_HOME: cwd, HOBO_Z3: solver };
+		assert.equal(
+			solveSmt(2, { input: `${input} `, encoding: "utf8" }),
+			"-in -T:2\n",
+		);
+		assert.throws(
+			() => solveSmt(2, { input, encoding: "utf8" }),
+			/Unexpected z3 SMT verdicts/u,
+		);
+	} finally {
+		process.env = env;
+	}
 });

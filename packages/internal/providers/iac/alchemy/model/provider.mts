@@ -1,5 +1,5 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import * as Schema from "effect/Schema";
 import ts from "typescript";
 import {
@@ -78,7 +78,7 @@ for (const [id, node] of capture) {
 	script = script.replace(`@${id.slice(1)}`, emit(node));
 }
 const check = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+	solveSmt(30, {
 		input,
 		encoding: "utf8",
 	}).trim();

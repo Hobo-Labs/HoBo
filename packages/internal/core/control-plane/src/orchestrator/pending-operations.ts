@@ -1,5 +1,6 @@
 import type { EventEnvelope } from "@hobo/core";
 import { isJsonObject, isJsonString } from "@hobo/core/json";
+import { compareCodeUnits } from "@hobo/core/order";
 import { CLOUD_EVENTS } from "../events.js";
 import { resourcesByName } from "../plan-resources.js";
 import type { DeploymentPlan, ResourcePlan } from "../plan-types.js";
@@ -118,7 +119,7 @@ export async function pendingOrchestrationBarriers(
 		if (reason !== undefined)
 			output.push({ resourceId: previous.resourceId, operation, reason });
 	}
-	return output.sort((a, b) => a.resourceId.localeCompare(b.resourceId));
+	return output.sort((a, b) => compareCodeUnits(a.resourceId, b.resourceId));
 }
 
 export function pendingCompensationBarriers(
@@ -152,5 +153,5 @@ export function pendingCompensationBarriers(
 		if (reason !== undefined)
 			output.push({ resourceId: previous.resourceId, operation, reason });
 	}
-	return output.sort((a, b) => a.resourceId.localeCompare(b.resourceId));
+	return output.sort((a, b) => compareCodeUnits(a.resourceId, b.resourceId));
 }

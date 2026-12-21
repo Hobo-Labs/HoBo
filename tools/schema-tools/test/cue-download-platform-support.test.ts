@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { repoPath } from "@hobo/repo-root";
+import { CUE_VERSION, repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 import { cueArchiveName, pinnedCueArchiveDigest } from "../src/cue.js";
@@ -14,7 +14,7 @@ describe("hosts the download supports", () => {
 	] as const) {
 		it(`accepts ${platform}`, () => {
 			expect(cueArchiveName(platform, "x64")).toBe(
-				`cue_v0.18.0_${expected}_amd64.${platform === "win32" ? "zip" : "tar.gz"}`,
+				`cue_${CUE_VERSION}_${expected}_amd64.${platform === "win32" ? "zip" : "tar.gz"}`,
 			);
 		});
 	}
@@ -25,7 +25,7 @@ describe("hosts the download supports", () => {
 	] as const) {
 		it(`accepts ${arch}`, () => {
 			expect(cueArchiveName("linux", arch)).toBe(
-				`cue_v0.18.0_linux_${expected}.tar.gz`,
+				`cue_${CUE_VERSION}_linux_${expected}.tar.gz`,
 			);
 		});
 	}
@@ -78,11 +78,11 @@ describe("the pinned archive digest", () => {
 		const lock = [
 			'[tools.cue."platforms.linux-x64"]',
 			`checksum = "sha256:${"a".repeat(64)}"`,
-			'url = "https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_linux_arm64.tar.gz"',
+			`url = "https://github.com/cue-lang/cue/releases/download/${CUE_VERSION}/cue_${CUE_VERSION}_linux_arm64.tar.gz"`,
 			"",
 			'[tools.cue."platforms.linux-arm64"]',
 			`checksum = "sha256:${"b".repeat(64)}"`,
-			'url = "https://github.com/cue-lang/cue/releases/download/v0.18.0/cue_v0.18.0_linux_amd64.tar.gz"',
+			`url = "https://github.com/cue-lang/cue/releases/download/${CUE_VERSION}/cue_${CUE_VERSION}_linux_amd64.tar.gz"`,
 		].join("\n");
 		expect(pinnedCueArchiveDigest(lock, cueArchiveName("linux", "x64"))).toBe(
 			"b".repeat(64),

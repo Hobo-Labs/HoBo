@@ -10,8 +10,9 @@ import { capture, solve, tree } from "./move-binding.mts";
 
 capture(
 	`import { createHash,verify } from "node:crypto";
-import { create, fromBinary, toBinary, toJson } from "@bufbuild/protobuf";
+import { create, toJson } from "@bufbuild/protobuf";
 import { compareInstants, instant } from "@hobo/core/order";
+import { fromBinary, toBinary } from "@hobo/core/protobuf";
 import { openSqlite } from "@hobo/core/sqlite";
 import { ApprovedMoveSchema, MoveSnapshotSchema, } from "./_generated/approved_move_pb.js";
 import { parseApprovedMove,parseMoveDigest,parseMoveId,parseMoveInt,parseMoveSnapshot, } from "./_generated/cue/approved_move/parse.js";
@@ -22,7 +23,7 @@ export function routeEndpointDigest(url){
  if(endpoint.username||endpoint.password||endpoint.hash||endpoint.search||(endpoint.protocol!=="https:"&&!(endpoint.protocol==="http:"&&endpoint.hostname==="127.0.0.1")))throw new Error("Route expects a public HTTPS address");
  return hash(endpoint.href);
 }`,
-	tree.statements.slice(0, 9),
+	tree.statements.slice(0, 10),
 );
 export function transitionFields(statements: readonly ts.Statement[]) {
 	return capture(
@@ -97,7 +98,7 @@ for (const schema of [
 }
 const payload = capture(
 	"export function moveAuthorization(event,expiresAtMs){return Buffer.from(JSON.stringify($payload));}",
-	tree.statements.slice(9, 10),
+	tree.statements.slice(10, 11),
 )("payload");
 ok(ts.isArrayLiteralExpression(payload));
 const signed = payload.elements.slice(1).map((node) => {

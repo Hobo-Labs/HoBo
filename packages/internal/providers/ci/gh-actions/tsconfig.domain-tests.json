@@ -8,6 +8,7 @@
   },
   "include": [
     "src/**/*.ts",
+    "test/relay.bench.ts",
     "test/gh-relay-domain.test.ts",
     "test/gh-relay-host.test.ts",
     "test/support/rivet-test-engine.ts"

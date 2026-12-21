@@ -11,7 +11,8 @@
 		"data-models"
 	],
 	"exports": {
-		".": "./src/model-check.mts"
+		".": "./src/model-check.mts",
+		"./smt": "./src/smt.mts"
 	},
 	"scripts": {
 		"typecheck": "tsrs --noEmit -p tsconfig.json",

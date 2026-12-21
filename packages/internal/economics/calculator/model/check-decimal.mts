@@ -1,6 +1,6 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 import {
@@ -193,7 +193,7 @@ const definitions = [...holes].map(([id, node]) => {
 	return `(define-fun ${id.slice(1)} () Int ${expr})`;
 });
 function check(script: string) {
-	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+	return solveSmt(30, {
 		encoding: "utf8",
 		input: script,
 	}).trim();

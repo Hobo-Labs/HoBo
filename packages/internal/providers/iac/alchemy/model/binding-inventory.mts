@@ -1,5 +1,5 @@
 import { ok, strictEqual, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
 const grammar =
@@ -190,7 +190,7 @@ function lower(js: string) {
 }
 const js = read("../dist/binding-financial-inventory.js");
 const solve = (s: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+	solveSmt(15, {
 		input: lower(s),
 		encoding: "utf8",
 	}).trim();

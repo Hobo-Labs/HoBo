@@ -1,9 +1,9 @@
+import { solveSmt } from "@hobo/model-check/smt";
 import { verifyUriBlocks } from "./uri-blocks.mts";
 import "./rivet-gate.mts";
 import "./input-gate.mts";
 import "./backfill-page.mts";
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { FleetId } from "../dist/domain/backend-routing/ids.js";
 import { RoutingSignal } from "../dist/domain/backend-routing/RoutingSignal.aggregate.js";
@@ -15,7 +15,7 @@ import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
 const script = read("RoutingKey.smt2");
 const prove = (first: number, last: number) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
+	solveSmt(10, {
 		input: script
 			.replace("@first", String(first))
 			.replace("@last", String(last)),
@@ -173,7 +173,7 @@ function verifyBackfill(path: string) {
 		.replace("@scanner", namespace(scanner))
 		.replace("@feed", namespace(feed));
 	function check(input: string) {
-		return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
+		return solveSmt(10, {
 			input,
 			encoding: "utf8",
 		}).trim();
@@ -297,7 +297,7 @@ after=rows[$row]${typed ? "!" : ""}[0];
 		},
 	);
 	const check = (input: string) =>
-		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
+		solveSmt(10, {
 			input,
 			encoding: "utf8",
 		}).trim();
@@ -532,7 +532,7 @@ return fresh;
 		},
 	);
 	const check = (input: string) =>
-		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
+		solveSmt(10, {
 			input,
 			encoding: "utf8",
 		}).trim();

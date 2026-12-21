@@ -82,22 +82,25 @@ export async function launchApp(
 		if (!list.durable) await list.save(temporary);
 	}
 	const restored = list?.value ?? [];
-	const host = await createBrowserWitStationHost({
-		assetBaseUrl: base + "runtime",
-		restored,
-		exampleId: app.example.id,
-		title: app.example.title,
-		ui: app.example.ui,
-		stationId,
-		targetLabel: "This browser",
-		runtime: app.example.runtime,
-	});
+	const host = await createBrowserWitStationHost(
+		{
+			assetBaseUrl: `${base}runtime`,
+			restored,
+			exampleId: app.example.id,
+			title: app.example.title,
+			ui: app.example.ui,
+			stationId,
+			targetLabel: "This browser",
+			runtime: app.example.runtime,
+		},
+		"frame",
+	);
 	const frame = document.createElement("iframe");
 	frame.title = app.example.title;
 	frame.sandbox.add("allow-scripts");
 	preview.append(frame);
 	try {
-		await waitForStation(frame, stationId, host.url);
+		await waitForStation(frame, stationId, host);
 		preview.hidden = false;
 	} catch {
 		host.revoke();

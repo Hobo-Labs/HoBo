@@ -263,4 +263,9 @@ or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`
 
 ## Shared test fixtures
 
+Vitest reuses loaded modules within each CD core worker. Tests that modify
+process state or module singletons must restore them before the next file runs.
+Run `vitest run --sequence.shuffle.files --sequence.seed=6511` from this
+package to check for file-order dependencies.
+
 The rollout traffic test takes `observation` from `@hobo/stations/testing`, a declared dependency, never through a relative path into another package, so turbo and impact selection see the edge.

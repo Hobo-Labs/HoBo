@@ -156,6 +156,10 @@ export function normalizeStore(
 ): QueueClockStore {
 	if (options.snapshot) {
 		const snapshot = cloneStore(options.snapshot);
+		for (const queue of Object.values(snapshot.queues ?? {})) {
+			for (const message of queue.messages) message.processing = false;
+		}
+		for (const entry of snapshot.trace ?? []) deepFreeze(entry);
 		if (options.seed !== undefined && options.seed !== snapshot.seed) {
 			throw new NondeterministicClockError(
 				`snapshot seed mismatch: expected ${snapshot.seed}, got ${options.seed}`,

@@ -1,6 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 
-import { isGlobalEffectInput } from "../checks/effect-tsgo.mts";
+import {
+	effectTsgoTargetsForPackageDirs,
+	isGlobalEffectInput,
+} from "../checks/effect-tsgo.mts";
 import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 import {
 	REPO_SCAN_NODE_TESTS,
@@ -67,6 +70,14 @@ export function workspaceFor(file: string) {
 	return workspaceSlotFor(file, WORKSPACE_GLOBS);
 }
 
+const STATIC_PACT = /\.pact\.json$/iu;
+
+function policyPath(file: string) {
+	const unquoted =
+		file.startsWith('"') && file.endsWith('"') ? file.slice(1, -1) : file;
+	return unquoted.replaceAll("\\", "/");
+}
+
 function workspaceTestRelevant(file: string) {
 	const normalized = file.replaceAll("\\", "/");
 	const workspace = workspaceFor(normalized);
@@ -81,7 +92,8 @@ function workspaceTestRelevant(file: string) {
 		/^(package|tsconfig(?:\.[^.]+)?)\.json$/u.test(relative) ||
 		/^(?:vitest|vite)\.config\.[cm]?[jt]s$/u.test(relative) ||
 		/^(pnpm-lock\.yaml|turbo\.json)$/u.test(relative) ||
-		/\.(?:proto|cue|pact\.json)$/u.test(relative)
+		/\.(?:proto|cue)$/u.test(relative) ||
+		STATIC_PACT.test(relative)
 	);
 }
 
@@ -186,10 +198,9 @@ function guardsSignedLocalRuns(file: string): boolean {
 export function selectRelevantChecks(
 	options: RelevantCheckPolicyOptions,
 ): RelevantCheckPolicy {
-	const files = options.files.map((file) => file.replaceAll("\\", "/"));
-	const workspaceTestFiles = (options.workspaceTestFiles ?? options.files).map(
-		(file) => file.replaceAll("\\", "/"),
-	);
+	const files = options.files.map(policyPath);
+	const workspaceTestFiles =
+		options.workspaceTestFiles?.map(policyPath) ?? files;
 	const staged = Boolean(options.staged);
 	const includeBuild = Boolean(options.includeBuild);
 	const includeBroadSweeps = Boolean(options.includeBroadSweeps || options.all);
@@ -265,10 +276,11 @@ export function selectRelevantChecks(
 		touchedAny([/(^|\/)_generated\//u, /(^|\/)buf(\.gen)?\.yaml$/u]) ||
 		files.some((file) => /\.(?:proto|cue)$/u.test(file) && !workspaceFor(file));
 	const schemaChanged = rootSchemaChanged || workspaceSchemaChanged;
-	const pactChanged = touchedAny([/(^|\/)pacts\//u, /\.pact\.json$/u]);
+	const staticPactChanged = touchedAny([STATIC_PACT]);
+	const pactChanged = staticPactChanged || touchedAny([/(^|\/)pacts\//u]);
 	const rootPactChanged = files.some(
 		(file) =>
-			(/(^|\/)pacts\//u.test(file) || file.endsWith(".pact.json")) &&
+			(/(^|\/)pacts\//u.test(file) || STATIC_PACT.test(file)) &&
 			!workspaceFor(file),
 	);
 	const uiChanged =
@@ -363,6 +375,8 @@ export function selectRelevantChecks(
 			args: ["run", "case:check"],
 			reason: "Windows case-collision preflight for tracked paths",
 		});
+	}
+	if (sourceChanged || automationChanged || staticPactChanged) {
 		checks.push({
 			command: "pnpm",
 			args: [
@@ -371,7 +385,8 @@ export function selectRelevantChecks(
 				"--",
 				`--base=${options.base}`,
 			],
-			reason: "architecture-sensitive source or automation changed",
+			reason:
+				"architecture-sensitive source, automation or static Pact changed",
 		});
 	}
 
@@ -443,13 +458,17 @@ export function selectRelevantChecks(
 	}
 
 	const effectAlchemyChanged =
-		files.some(
-			(file) =>
-				PACKAGE_TYPESCRIPT.test(file) &&
-				/^packages\/internal\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|providers\/ci\/gh-actions|economics\/dispatcher|core\/stations)\//u.test(
-					file,
-				),
-		) || files.some(isGlobalEffectInput);
+		files.some(isGlobalEffectInput) ||
+		effectTsgoTargetsForPackageDirs(process.cwd(), [
+			...new Set(
+				files
+					.filter((file) =>
+						/(?:\.[cm]?tsx?|\/(?:package|tsconfig)\.json)$/u.test(file),
+					)
+					.map(workspaceFor)
+					.filter((dir): dir is string => dir !== undefined),
+			),
+		]).length > 0;
 	if (effectAlchemyChanged) {
 		checks.push({
 			command: "pnpm",

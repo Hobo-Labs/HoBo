@@ -2,11 +2,16 @@ import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
 	chmodSync,
+	closeSync,
 	existsSync,
 	mkdirSync,
+	openSync,
+	readdirSync,
 	readFileSync,
+	readSync,
 	renameSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
@@ -518,6 +523,16 @@ export async function bundleAppModuleAsWasiHttpGuest(options: {
 	readonly appModulePath: string;
 	readonly outPath: string;
 }): Promise<void> {
+	const bytes = await bundleGuest(options);
+	mkdirSync(dirname(options.outPath), { recursive: true });
+	writeFileSync(options.outPath, bytes);
+}
+
+async function bundleGuest(options: {
+	readonly projectDir: string;
+	readonly resourceName: string;
+	readonly appModulePath: string;
+}) {
 	const esbuild = await import("esbuild");
 	const appImport = options.appModulePath.replaceAll("\\", "/");
 	const resourceLiteral = JSON.stringify(options.resourceName);
@@ -597,41 +612,93 @@ addEventListener("fetch", (event) => {
 			`esbuild produced no output for private resource ${options.resourceName}`,
 		);
 	}
-	mkdirSync(dirname(options.outPath), { recursive: true });
-	writeFileSync(options.outPath, file.text, "utf8");
+	return file.contents;
 }
 
-export async function componentizePrivateGuest(options: {
+type GuestOptions = {
 	readonly resourceName: string;
-	readonly guestSourcePath: string;
 	readonly workDir?: string;
 	readonly hoboHome?: string;
 	readonly jcoBin?: string;
 	readonly emitProgress?: (message: string) => void;
-}): Promise<ComponentizeResult> {
-	const emit = options.emitProgress ?? (() => {});
+};
+export async function componentizePrivateGuest(
+	options: GuestOptions & { readonly guestSourcePath: string },
+): Promise<ComponentizeResult> {
 	if (!existsSync(options.guestSourcePath)) {
 		throw new Error(
 			`private wasm guest not found: ${options.guestSourcePath} (resource ${options.resourceName})`,
 		);
 	}
-	const guestBytes = readFileSync(options.guestSourcePath);
+	return buildComponent(options, readFileSync(options.guestSourcePath));
+}
+
+function componentDigest(path: string): string {
+	const digest = createHash("sha256");
+	const chunk = Buffer.alloc(64 * 1024);
+	const fd = openSync(path, "r");
+	try {
+		for (;;) {
+			const count = readSync(fd, chunk);
+			if (count === 0) return digest.digest("hex");
+			digest.update(chunk.subarray(0, count));
+		}
+	} finally {
+		closeSync(fd);
+	}
+}
+
+function componentStamp(hash: string, wasmPath: string, fixed: boolean) {
+	const stat = statSync(wasmPath, { bigint: true });
+	return JSON.stringify({
+		hash,
+		size: String(stat.size),
+		mtimeNs: String(stat.mtimeNs),
+		digest: fixed ? componentDigest(wasmPath) : undefined,
+	});
+}
+
+function buildComponent(
+	options: GuestOptions,
+	guestBytes: Uint8Array,
+): ComponentizeResult {
+	const emit = options.emitProgress ?? (() => {});
 	const hoboHome = options.hoboHome ?? defaultHoboHome();
-	const hash = createHash("sha256")
-		.update(options.resourceName)
-		.update("\0")
-		.update(guestBytes)
-		.digest("hex")
-		.slice(0, 16);
+	const jco = options.jcoBin ?? resolveJcoTool(hoboHome).binPath;
+	const witDir = wasiHttpWitDir();
+	const flags = ["--world-name=proxy", "--disable=stdio"];
+	const inputs = createHash("sha256")
+		.update(JSON.stringify([options.resourceName, jco, jcoVersion(jco), flags]))
+		.update(createHash("sha256").update(readFileSync(jco)).digest());
+	for (const path of readdirSync(witDir, { recursive: true, encoding: "utf8" })
+		.filter((name) => name.endsWith(".wit"))
+		.sort()) {
+		inputs.update(JSON.stringify(path)).update(
+			createHash("sha256")
+				.update(readFileSync(join(witDir, path)))
+				.digest(),
+		);
+	}
+	const hash = inputs.update(guestBytes).digest("hex");
 	const workDir =
-		options.workDir ?? join(hoboHome, "sandboxes", options.resourceName, hash);
+		options.workDir ??
+		join(hoboHome, "sandboxes", options.resourceName, hash.slice(0, 16));
 	mkdirSync(workDir, { recursive: true });
 
 	const guestSourcePath = join(workDir, "guest.mjs");
 	const wasmPath = join(workDir, "guest.wasm");
-	writeFileSync(guestSourcePath, guestBytes);
-
-	if (existsSync(wasmPath) && existsSync(join(workDir, ".componentize-ok"))) {
+	const marker = join(workDir, ".componentize-ok");
+	if (
+		existsSync(wasmPath) &&
+		existsSync(marker) &&
+		readFileSync(marker, "utf8") ===
+			componentStamp(hash, wasmPath, options.workDir !== undefined)
+	) {
+		if (
+			!existsSync(guestSourcePath) ||
+			!readFileSync(guestSourcePath).equals(guestBytes)
+		)
+			writeFileSync(guestSourcePath, guestBytes);
 		emit(`hobo: reusing componentized ${options.resourceName} at ${wasmPath}`);
 		return {
 			wasmPath,
@@ -641,38 +708,54 @@ export async function componentizePrivateGuest(options: {
 		};
 	}
 
-	const jco =
-		options.jcoBin ??
-		resolveJcoTool(options.hoboHome ?? defaultHoboHome()).binPath;
-	const witDir = wasiHttpWitDir();
-	emit(
-		`hobo: componentizing private ${options.resourceName} → wasi:http/proxy .wasm`,
-	);
-	const args = [
-		"--",
-		jco,
-		"componentize",
-		`--wit=${witDir}`,
-		"--world-name=proxy",
-		`--out=${wasmPath}`,
-		"--disable=stdio",
-		"--",
-		guestSourcePath,
-	];
-	const result = spawnSync(process.execPath, args, {
-		encoding: "utf8",
-		timeout: 180_000,
-		env: process.env,
-	});
-	if (result.status !== 0) {
-		throw new Error(
-			`jco componentize failed for ${options.resourceName}: ${result.stderr || result.stdout}`,
+	rmSync(marker, { force: true });
+	const id = randomUUID();
+	const input = join(workDir, `guest-${id}.mjs`);
+	const output = join(workDir, `guest-${id}.wasm`);
+	try {
+		writeFileSync(input, guestBytes);
+		emit(
+			`hobo: componentizing private ${options.resourceName} → wasi:http/proxy .wasm`,
 		);
+		const args = [
+			"--",
+			jco,
+			"componentize",
+			`--wit=${witDir}`,
+			...flags,
+			`--out=${output}`,
+			"--",
+			input,
+		];
+		const result = spawnSync(process.execPath, args, {
+			encoding: "utf8",
+			timeout: 180_000,
+			env: process.env,
+		});
+		if (result.status !== 0) {
+			throw new Error(
+				`jco componentize failed for ${options.resourceName}: ${result.stderr || result.stdout}`,
+			);
+		}
+		if (!existsSync(output) || statSync(output).size === 0)
+			throw new Error(`jco componentize produced no wasm at ${wasmPath}`);
+		const stamp = componentStamp(hash, output, options.workDir !== undefined);
+		renameSync(input, guestSourcePath);
+		renameSync(output, wasmPath);
+		if (
+			options.workDir !== undefined &&
+			(!readFileSync(guestSourcePath).equals(guestBytes) ||
+				componentStamp(hash, wasmPath, true) !== stamp)
+		) {
+			throw new Error(
+				"concurrent componentization changed the fixed work directory",
+			);
+		}
+		writeFileSync(marker, stamp, "utf8");
+	} finally {
+		rmSync(input, { force: true });
+		rmSync(output, { force: true });
 	}
-	if (!existsSync(wasmPath)) {
-		throw new Error(`jco componentize produced no wasm at ${wasmPath}`);
-	}
-	writeFileSync(join(workDir, ".componentize-ok"), `${Date.now()}\n`, "utf8");
 	emit(`hobo: wrote ${wasmPath}`);
 	return {
 		wasmPath,
@@ -710,51 +793,29 @@ export async function preparePrivateWasmComponent(options: {
 		};
 	}
 
-	const stagingDir = join(
-		tmpdir(),
-		`hobo-wasm-stage-${process.pid}-${randomUUID()}`,
-	);
-	mkdirSync(stagingDir, { recursive: true });
-	const bundledGuest = join(stagingDir, "guest.mjs");
-
-	try {
-		if (resolved.appModulePath !== null) {
-			emit(
-				`hobo: bundling ${resolved.appModulePath} → wasi:http guest for private ${options.resourceName}`,
-			);
-			await bundleAppModuleAsWasiHttpGuest({
-				projectDir: options.projectDir,
-				resourceName: options.resourceName,
-				appModulePath: resolved.appModulePath,
-				outPath: bundledGuest,
-			});
-		} else if (resolved.guestSourcePath !== null) {
-			emit(
-				`hobo: using explicit wasm guest ${resolved.guestSourcePath} for ${options.resourceName}`,
-			);
-			writeFileSync(bundledGuest, readFileSync(resolved.guestSourcePath));
-		} else {
-			throw new Error(
-				`wasm: no source for private resource '${options.resourceName}' in ${options.projectDir}. ` +
-					`Add src/${options.resourceName}.ts exporting app|default|handler|fetch ` +
-					`(function or { fetch }), or ${join("dist", "wasm", `${options.resourceName}.wasm`)}.`,
-			);
-		}
-
-		return await componentizePrivateGuest({
-			resourceName: options.resourceName,
-			guestSourcePath: bundledGuest,
-			...(options.hoboHome !== undefined
-				? { hoboHome: options.hoboHome }
-				: undefined),
-			...(options.jcoBin !== undefined
-				? { jcoBin: options.jcoBin }
-				: undefined),
-			emitProgress: emit,
-		});
-	} finally {
-		rmSync(stagingDir, { recursive: true, force: true });
+	if (resolved.appModulePath !== null) {
+		emit(
+			`hobo: bundling ${resolved.appModulePath} → wasi:http guest for private ${options.resourceName}`,
+		);
+		return buildComponent(
+			options,
+			await bundleGuest({ ...options, appModulePath: resolved.appModulePath }),
+		);
 	}
+	if (resolved.guestSourcePath !== null) {
+		emit(
+			`hobo: using explicit wasm guest ${resolved.guestSourcePath} for ${options.resourceName}`,
+		);
+		return componentizePrivateGuest({
+			...options,
+			guestSourcePath: resolved.guestSourcePath,
+		});
+	}
+	throw new Error(
+		`wasm: no source for private resource '${options.resourceName}' in ${options.projectDir}. ` +
+			`Add src/${options.resourceName}.ts exporting app|default|handler|fetch ` +
+			`(function or { fetch }), or ${join("dist", "wasm", `${options.resourceName}.wasm`)}.`,
+	);
 }
 
 async function freeLoopbackPort(): Promise<number> {

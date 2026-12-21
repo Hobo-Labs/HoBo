@@ -6,6 +6,7 @@ ARG TURBO_VERSION=2.11.10
 ENV CI=1 TURBO_TELEMETRY_DISABLED=1
 WORKDIR /build
 RUN --mount=type=secret,id=proxy_ca \
+    --mount=type=cache,id=hobo-ci-relay-npm,target=/root/.npm \
     if [ -f /run/secrets/proxy_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/proxy_ca; fi; \
     npm install --global "pnpm@${PNPM_VERSION}" "turbo@${TURBO_VERSION}" --ignore-scripts
 
@@ -60,9 +61,20 @@ walk("/out/node_modules");
 console.log(`hardlinked ${Math.round(linkedBytes / 2 ** 20)} MiB of identical files`);
 EOF
 COPY tsconfig.base.json ./
-COPY --from=prune /prune/full/ ./
+COPY external/ts-autocode/tsconfig.json ./external/ts-autocode/tsconfig.json
+COPY --from=prune --exclude=packages/internal/providers/ci/gh-actions/src /prune/full/ ./
 RUN --mount=type=cache,id=hobo-ci-relay-turbo,target=/turbo-cache \
-    pnpm exec turbo run build --filter=@hobo/ci-gh-actions --cache-dir=/turbo-cache
+    pnpm exec turbo run build --filter=@hobo/ci-gh-actions --dry=json > /tmp/relay-plan.json \
+    && node --input-type=module <<'EOF'
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+const plan = JSON.parse(readFileSync("/tmp/relay-plan.json", "utf8"));
+const relay = plan.tasks.find(task => task.taskId === "@hobo/ci-gh-actions#build");
+if (!relay?.dependencies?.length) throw new Error("Missing relay build dependencies");
+execFileSync("pnpm", ["exec", "turbo", "run", ...relay.dependencies, "--cache-dir=/turbo-cache"], { stdio: "inherit" });
+EOF
+COPY --from=prune /prune/full/packages/internal/providers/ci/gh-actions/src/ ./packages/internal/providers/ci/gh-actions/src/
+RUN pnpm --filter @hobo/ci-gh-actions run build
 RUN node --input-type=module <<'EOF'
 import { cpSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

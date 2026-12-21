@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
+import { fromBinary, toBinary } from "@hobo/core/protobuf";
 import {
 	type Claim,
 	ClaimSchema,

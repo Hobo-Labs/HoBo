@@ -1,5 +1,5 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import {
 	dispatchContext,
 	settlementContext,
@@ -104,7 +104,7 @@ const definitions = [...capture]
 	.join("\n");
 const script = read("StationPort.smt2").replace("; compiled", definitions);
 const check = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+	solveSmt(30, {
 		input,
 		encoding: "utf8",
 	}).trim();
@@ -282,6 +282,7 @@ export function verifySubmission(decisions: string, targets: string) {
 	);
 	const scores = scoreBinding("actor_", "price_", "actor_called");
 	const priced = [
+		"(set-option :smt.phase_selection 0)",
 		context,
 		stationPrice(),
 		read("StationPrice.smt2").replace("@scoreBinding", scores),

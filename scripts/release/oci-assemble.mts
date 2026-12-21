@@ -443,7 +443,11 @@ function tarData(entry: TarEntry, stageTars: StageTars): Buffer[] {
 	return entry.source === undefined ? [] : padded(readFileSync(entry.source));
 }
 
-type IgnoreRule = Readonly<{ negate: boolean; pattern: RegExp }>;
+type IgnoreRule = Readonly<{
+	negate: boolean;
+	requiredText: string;
+	pattern: RegExp;
+}>;
 
 export function parseDockerignore(text: string): IgnoreRule[] {
 	const rules: IgnoreRule[] = [];
@@ -465,7 +469,14 @@ export function parseDockerignore(text: string): IgnoreRule[] {
 			else if (char === "?") source += "[^/]";
 			else source += char.replace(/[.+^${}()|[\]\\]/gu, "\\$&");
 		}
-		rules.push({ negate, pattern: new RegExp(`^${source}$`, "u") });
+		const requiredText = line
+			.split(/\*\*\/|[?*]/u)
+			.reduce((a, b) => (a.length >= b.length ? a : b), "");
+		rules.push({
+			negate,
+			requiredText,
+			pattern: new RegExp(`^${source}$`, "u"),
+		});
 	}
 	return rules;
 }
@@ -480,35 +491,29 @@ export function matchedRules(
 	);
 }
 
-function excludedBy(
-	rules: readonly IgnoreRule[],
-	matched: readonly boolean[],
-): boolean {
-	for (let index = rules.length - 1; index >= 0; index--) {
-		if (matched[index]) return !rules[index]?.negate;
-	}
-	return false;
-}
-
-function ancestorsMatched(
+function lastMatchingRule(
 	rules: readonly IgnoreRule[],
 	path: string,
-): boolean[] {
-	let matched: boolean[] = [];
-	const parts = path.split("/");
-	for (let depth = 1; depth <= parts.length; depth++) {
-		matched = matchedRules(rules, parts.slice(0, depth).join("/"), matched);
+	inherited: number,
+): number {
+	for (let i = rules.length - 1; i > inherited; i--) {
+		const rule = rules[i];
+		if (rule && path.includes(rule.requiredText) && rule.pattern.test(path))
+			return i;
 	}
-	return matched;
+	return inherited;
+}
+
+function ancestorsMatched(rules: readonly IgnoreRule[], path: string): number {
+	let match = -1;
+	const parts = path.split("/");
+	for (let depth = 1; depth <= parts.length; depth++)
+		match = lastMatchingRule(rules, parts.slice(0, depth).join("/"), match);
+	return match;
 }
 
 export function ignored(rules: readonly IgnoreRule[], path: string): boolean {
-	let matched: boolean[] = [];
-	const parts = path.split("/");
-	for (let depth = 1; depth <= parts.length; depth++) {
-		matched = matchedRules(rules, parts.slice(0, depth).join("/"), matched);
-	}
-	return excludedBy(rules, matched);
+	return rules[ancestorsMatched(rules, path)]?.negate === false;
 }
 
 type WalkContext = Readonly<{
@@ -523,14 +528,14 @@ function walk(
 	dest: string,
 	relativePath: string | undefined,
 	context: WalkContext,
-	inherited: readonly boolean[],
+	inherited: number,
 ): boolean {
 	const { owner, out, inodes, rules } = context;
 	const matched =
 		relativePath !== undefined && relativePath !== "" && rules.length > 0
-			? matchedRules(rules, relativePath, inherited)
+			? lastMatchingRule(rules, relativePath, inherited)
 			: inherited;
-	const skip = relativePath !== undefined && excludedBy(rules, matched);
+	const skip = relativePath !== undefined && rules[matched]?.negate === false;
 	const stat = lstatSync(source);
 	const base = {
 		path: dest,
@@ -545,12 +550,12 @@ function walk(
 		let kept = !skip;
 		for (const name of readdirSync(source).sort()) {
 			const child =
-				relativePath === undefined
+				relativePath === undefined || rules.length === 0
 					? undefined
 					: relativePath === ""
 						? name
 						: `${relativePath}/${name}`;
-			if (walk(join(source, name), `${dest}/${name}`, child, context, matched))
+			if (walk(`${source}/${name}`, `${dest}/${name}`, child, context, matched))
 				kept = true;
 		}
 		if (!kept) out.splice(at, 1);
@@ -744,7 +749,7 @@ export function layerEntries(
 					dest,
 					start,
 					{ owner, out: entries, inodes, rules: inputs.ignore },
-					parent === "." ? [] : ancestorsMatched(inputs.ignore, parent),
+					parent === "." ? -1 : ancestorsMatched(inputs.ignore, parent),
 				);
 			}
 			if (merge) {
@@ -1126,7 +1131,7 @@ export function applyConfig(
 	base: ImageConfig,
 	plan: AssemblyPlan,
 	labels: ReadonlyMap<string, string>,
-	diffId: string,
+	diffIds: readonly string[],
 	created: string,
 ): ImageConfig {
 	const config: ContainerConfig = { ...base.config };
@@ -1173,15 +1178,15 @@ export function applyConfig(
 		config,
 		rootfs: {
 			type: "layers",
-			diff_ids: [...(base.rootfs?.diff_ids ?? []), diffId],
+			diff_ids: [...(base.rootfs?.diff_ids ?? []), ...diffIds],
 		},
 		history: [
 			...(base.history ?? []),
-			{
+			...diffIds.map(() => ({
 				created,
 				created_by: "hobo oci-assemble",
 				comment: "release app layer",
-			},
+			})),
 		],
 	};
 }
@@ -1259,8 +1264,37 @@ function linkOrCopy(from: string, to: string): void {
 
 export type LayerCache = Readonly<{ dir: string }>;
 
-function statKey(entries: readonly TarEntry[]): string {
+const GZIP_MEMBER_BYTES = 4 * 1024 * 1024;
+const GZIP_OPTIONS = { memLevel: 9, chunkSize: 256 * 1024 } as const;
+
+function layerCompression(entries: readonly TarEntry[]): 0 | 1 | 4 {
+	if (
+		entries.length &&
+		entries.every(
+			(e) => e.path.startsWith("site/dist/") && e.path.endsWith(".wasm"),
+		)
+	)
+		return 1;
+	let packed = false;
+	for (const entry of entries) {
+		if (entry.type !== "file") continue;
+		if (
+			siteArchive(entry.path) ||
+			(entry.path.startsWith("sdk/artifacts/") && entry.path.endsWith(".tgz"))
+		)
+			packed = true;
+		else if (entry.path !== "sdk/artifacts/MANIFEST.json") return 4;
+	}
+	return packed ? 0 : 4;
+}
+
+function statKey(
+	entries: readonly TarEntry[],
+	level: number,
+	memberBytes: number,
+): string {
 	const hash = createHash("sha256");
+	hash.update(`gzip:${memberBytes}:${GZIP_OPTIONS.memLevel}:${level}\0`);
 	for (const entry of entries) {
 		hash.update(
 			`${entry.path}\0${entry.type}\0${entry.mode}\0${entry.owner.uid}:${entry.owner.gid}\0${entry.mtime}\0${entry.size}\0${entry.linkname ?? ""}\0${entry.identity ?? ""}\n`,
@@ -1272,20 +1306,23 @@ function statKey(entries: readonly TarEntry[]): string {
 type BuiltLayer = Readonly<{ digest: string; diffId: string; size: number }>;
 
 const gzipAsync = promisify(gzip);
-const GZIP_MEMBER_BYTES = 4 * 1024 * 1024;
 
 class LayerWriter {
 	readonly #fd: number;
+	readonly #level: number;
+	readonly #memberBytes: number;
 	readonly #diff = createHash("sha256");
 	readonly #gz = createHash("sha256");
 	readonly #inFlight: Promise<Buffer>[] = [];
-	readonly #limit = Math.max(2, availableParallelism());
+	readonly #limit = Math.min(5, availableParallelism() + 1);
 	#pending: Buffer[] = [];
 	#pendingBytes = 0;
 	size = 0;
 	written = 0;
 
-	constructor(path: string) {
+	constructor(path: string, level: number, memberBytes: number) {
+		this.#memberBytes = memberBytes;
+		this.#level = level;
 		this.#fd = openSync(path, "w");
 	}
 
@@ -1293,8 +1330,8 @@ class LayerWriter {
 		this.#diff.update(chunk);
 		this.written += chunk.length;
 		let rest = chunk;
-		while (this.#pendingBytes + rest.length >= GZIP_MEMBER_BYTES) {
-			const take = GZIP_MEMBER_BYTES - this.#pendingBytes;
+		while (this.#pendingBytes + rest.length >= this.#memberBytes) {
+			const take = this.#memberBytes - this.#pendingBytes;
 			this.#pending.push(rest.subarray(0, take));
 			rest = rest.subarray(take);
 			await this.#flushMember();
@@ -1309,7 +1346,9 @@ class LayerWriter {
 		const member = Buffer.concat(this.#pending);
 		this.#pending = [];
 		this.#pendingBytes = 0;
-		this.#inFlight.push(gzipAsync(member, { level: 6 }));
+		this.#inFlight.push(
+			gzipAsync(member, { ...GZIP_OPTIONS, level: this.#level }),
+		);
 		while (this.#inFlight.length >= this.#limit) await this.#drainOne();
 	}
 
@@ -1377,12 +1416,17 @@ export function reusedStageLayer(
 }
 
 async function buildLayer(
+	memberBytes: number,
+	index: number,
 	entries: readonly TarEntry[],
 	layout: string,
 	cache: LayerCache | undefined,
 	stageLayers: ReadonlyMap<string, StageLayer>,
 ): Promise<BuiltLayer> {
-	const key = cache ? join(cache.dir, `${statKey(entries)}.json`) : undefined;
+	const level = layerCompression(entries);
+	const key = cache
+		? join(cache.dir, `${statKey(entries, level, memberBytes)}.json`)
+		: undefined;
 	if (key && existsSync(key)) {
 		const hit = readJson<BuiltLayer>(key);
 		const cached = blobPath(cache?.dir ?? "", hit.digest);
@@ -1392,8 +1436,8 @@ async function buildLayer(
 		}
 	}
 	const stageTars = new Map<string, number>();
-	const partial = join(layout, `layer.partial-${process.pid}`);
-	const writer = new LayerWriter(partial);
+	const partial = join(layout, `layer.partial-${process.pid}-${index}`);
+	const writer = new LayerWriter(partial, level, memberBytes);
 	const recorded: TarEntry[] = [];
 	try {
 		for (const entry of entries) {
@@ -1499,8 +1543,73 @@ export type AssembledImage = Readonly<{
 	digest: string;
 	size: number;
 	config: string;
-	layer: BuiltLayer;
+	layers: readonly BuiltLayer[];
 }>;
+
+function rejectOverlappingFiles(entries: readonly TarEntry[]): void {
+	const paths = new Map<string, TarEntry["type"]>();
+	for (const { path, type } of entries) {
+		const prior = paths.get(path);
+		if (prior !== undefined && (prior !== "dir" || type !== "dir"))
+			throw new UnsupportedDockerfile(`overlapping file at ${path}`);
+		paths.set(path, type);
+	}
+}
+
+function siteArchive(path: string): boolean {
+	return (
+		path.startsWith("site/dist/") &&
+		(path.endsWith(".zip") || path.endsWith(".xz"))
+	);
+}
+
+function layerGroup(path: string): string {
+	const modules =
+		/(?:^|\/)node_modules(?:\/(@hobo(?:-labs)?\/[^/]+)|\/|$)/u.exec(path);
+	if (path.startsWith("plugins/")) {
+		const plugin = path.split("/", 2).join("/");
+		return modules ? `${plugin}/node_modules` : plugin;
+	}
+	if (modules) return modules[1] ?? "dependencies";
+	if (siteArchive(path)) return "archives";
+	if (path.startsWith("sdk/artifacts/") && path.endsWith(".tgz")) return path;
+	if (path.endsWith(".wasm")) return "wasm";
+	if (path === "site/dist/_astro" || path.startsWith("site/dist/_astro/"))
+		return "assets";
+	return "application";
+}
+
+function splitHardlinkSafeLayers(
+	entries: readonly TarEntry[],
+): readonly (readonly TarEntry[])[] {
+	const groups = new Map<string, TarEntry[]>();
+	const shared = new Set([
+		"dependencies",
+		"assets",
+		"wasm",
+		"application",
+		"archives",
+	]);
+	let individualCount = 0;
+	for (const entry of entries) {
+		let key = layerGroup(entry.path);
+		if (entry.type === "link" && key !== layerGroup(entry.linkname ?? ""))
+			return [entries];
+		if (!shared.has(key) && !groups.has(key)) {
+			if (individualCount < 20) individualCount++;
+			else key = "overflow";
+		}
+		const group = groups.get(key);
+		if (group) group.push(entry);
+		else groups.set(key, [entry]);
+	}
+	if (groups.size <= 1) return [entries];
+	const application = groups.get("application");
+	groups.delete("application");
+	const ordered = [...groups.values()];
+	if (application) ordered.push(application);
+	return ordered;
+}
 
 export async function assembleOciImage(
 	options: AssembleOptions,
@@ -1538,37 +1647,64 @@ export async function assembleOciImage(
 		stages.set(op.from, image.tree);
 		for (const [digest, blob] of image.layers) stageLayers.set(digest, blob);
 	}
-	const entries = layerEntries(plan, {
-		baseDirs: await baseDirectories(
-			options.baseLayout,
-			base.manifest,
-			options.cache,
-		),
-		baseUser: (base.config.config?.User as string | undefined) ?? "",
-		contextDir: options.contextDir,
-		ignore: parseDockerignore(
-			dockerignoreText(options.dockerfile, options.contextDir),
-		),
-		stages,
-		epoch,
-	});
-	let layer: BuiltLayer;
+	const filesystem = plan.ops.some(
+		(op) => op.kind === "copy" || op.kind === "workdir" || op.kind === "mkdir",
+	);
+	const entries = filesystem
+		? layerEntries(plan, {
+				baseDirs: await baseDirectories(
+					options.baseLayout,
+					base.manifest,
+					options.cache,
+				),
+				baseUser: (base.config.config?.User as string | undefined) ?? "",
+				contextDir: options.contextDir,
+				ignore: parseDockerignore(
+					dockerignoreText(options.dockerfile, options.contextDir),
+				),
+				stages,
+				epoch,
+			})
+		: [];
+	const layers: BuiltLayer[] = [];
 	try {
-		const reused = reusedStageLayer(entries, stageLayers);
-		if (reused === undefined)
-			layer = await buildLayer(
-				entries,
+		rejectOverlappingFiles(entries);
+		const groups = filesystem ? splitHardlinkSafeLayers(entries) : [];
+		const parallelSite =
+			stageLayers.size === 0 &&
+			groups.length <= 4 &&
+			entries.some((entry) => entry.path.startsWith("site/dist/")) &&
+			entries.reduce((total, entry) => total + entry.size, 0) <=
+				64 * 1024 * 1024;
+		const build = (group: readonly TarEntry[], index: number) =>
+			buildLayer(
+				parallelSite ? 2 * 1024 * 1024 : GZIP_MEMBER_BYTES,
+				index,
+				group,
 				options.outDir,
 				options.cache,
 				stageLayers,
 			);
-		else {
-			linkOrCopy(reused.blob, blobPath(options.outDir, reused.digest));
-			layer = {
-				digest: reused.digest,
-				diffId: reused.diffId,
-				size: reused.size,
-			};
+		if (parallelSite) {
+			const results = await Promise.allSettled(groups.map(build));
+			for (const result of results) {
+				if (result.status === "rejected") throw result.reason;
+				layers.push(result.value);
+			}
+		} else {
+			for (const group of groups) {
+				const reused = reusedStageLayer(group, stageLayers);
+				if (reused === undefined)
+					layers.push(await build(group, layers.length));
+				else {
+					linkOrCopy(reused.blob, blobPath(options.outDir, reused.digest));
+					layers.push({
+						digest: reused.digest,
+						diffId: reused.diffId,
+						size: reused.size,
+					});
+				}
+			}
 		}
 	} finally {
 		for (const stage of stageLayers.values())
@@ -1578,7 +1714,7 @@ export async function assembleOciImage(
 		base.config,
 		plan,
 		options.labels,
-		layer.diffId,
+		layers.map((layer) => layer.diffId),
 		created,
 	);
 	const configBlob = writeBlob(options.outDir, JSON.stringify(config));
@@ -1592,11 +1728,11 @@ export async function assembleOciImage(
 		},
 		layers: [
 			...base.manifest.layers,
-			{
+			...layers.map((layer) => ({
 				mediaType: GZIP_TAR_LAYER,
 				digest: layer.digest,
 				size: layer.size,
-			},
+			})),
 		],
 	};
 	const manifestBlob = writeBlob(options.outDir, JSON.stringify(manifest));
@@ -1630,6 +1766,6 @@ export async function assembleOciImage(
 		digest: manifestBlob.digest,
 		size: manifestBlob.size,
 		config: configBlob.digest,
-		layer,
+		layers,
 	};
 }

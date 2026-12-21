@@ -1,6 +1,6 @@
 import { ok, strictEqual, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 
@@ -55,7 +55,7 @@ const proof = source
 	)
 	.replace("@progress@", "(and prefix (distinct i mismatch))");
 const solve = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
+	solveSmt(10, {
 		input,
 		encoding: "utf8",
 	}).trim();

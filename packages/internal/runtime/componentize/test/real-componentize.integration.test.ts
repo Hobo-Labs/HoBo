@@ -1,6 +1,8 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { transpileBytes, writeFiles } from "@bytecodealliance/jco-transpile";
 import { afterAll, describe, expect, it } from "vitest";
 
 import {
@@ -14,6 +16,25 @@ const INTEGRATION_TIMEOUT = 300_000;
 
 const real = await createRealComponentize();
 const tempRoots: string[] = [];
+
+async function callHealth(bytes: Uint8Array, root: string) {
+	const { files, imports } = await transpileBytes(bytes, {
+		name: "guest",
+		instantiation: "async",
+		wasiShim: false,
+	});
+	expect(imports).toEqual([]);
+	await writeFiles(files, { baseDir: root });
+	const { instantiate } = await import(
+		pathToFileURL(join(root, "guest.js")).href
+	);
+	const guest = await instantiate(
+		async (name: string) =>
+			WebAssembly.compile(await readFile(join(root, name))),
+		{},
+	);
+	return guest.health();
+}
 
 afterAll(async () => {
 	for (const root of tempRoots) {
@@ -46,6 +67,8 @@ describe.skipIf(!real.available)(
 					sourceDateEpoch: SOURCE_DATE_EPOCH,
 				});
 				const bytes = result.component.bytes;
+				expect(result.component.metadata).toContain("componentize-qjs@0.6.2");
+				expect(await callHealth(bytes, sourceRoot)).toBe("hello-bindle:ok");
 
 				expect(Array.from(bytes.subarray(0, 4))).toEqual([
 					0x00, 0x61, 0x73, 0x6d,
@@ -61,6 +84,26 @@ describe.skipIf(!real.available)(
 				expect(result.component.digest).toMatch(/^sha256:[a-f0-9]{64}$/);
 				expect(result.oci.manifest.layers[0]?.digest).toBe(
 					result.component.digest,
+				);
+			},
+			INTEGRATION_TIMEOUT,
+		);
+
+		it(
+			"keeps computed health exports on the import-free StarlingMonkey path",
+			async () => {
+				const sourceRoot = await writeSourceRoot();
+				await writeFile(
+					join(sourceRoot, "src/service.ts"),
+					'const prefix = "service"; export function health() { return prefix + ":ok"; }',
+				);
+				const { component } = await real.componentize({
+					sourceRoot,
+					sourceDateEpoch: SOURCE_DATE_EPOCH,
+				});
+				expect(component.metadata).not.toContain("componentize-qjs");
+				expect(await callHealth(component.bytes, sourceRoot)).toBe(
+					"service:ok",
 				);
 			},
 			INTEGRATION_TIMEOUT,

@@ -1,4 +1,5 @@
-import { clone, create, fromBinary, toBinary } from "@bufbuild/protobuf";
+import { clone, create } from "@bufbuild/protobuf";
+import { fromBinary, toBinary } from "@hobo/core/protobuf";
 import {
 	ClaimSchema,
 	DeviceClass,

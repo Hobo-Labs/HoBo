@@ -142,8 +142,9 @@ export const RELEASE_OCI_STAGE_SPECS = {
 		],
 		toolBinaries: ["cue"],
 		drop: [
-			"@bufbuild/buf-linux-x64/bin/protoc-gen-buf-breaking",
-			"@bufbuild/buf-linux-x64/bin/protoc-gen-buf-lint",
+			"protoc/bin/protoc-osx-aarch_64",
+			"protoc/bin/protoc-osx-x86_64",
+			"protoc/bin/protoc-win64.exe",
 		],
 		stub: ["typescript", "@typescript/vfs"],
 	},
@@ -615,6 +616,23 @@ export function deployPackage(
 	if (spec.stub?.length) stubPackages(appDir, spec.stub);
 	if (spec.toolBinaries?.length)
 		stageToolBinaries(root, appDir, spec.toolBinaries);
+	if (spec.packageName === "@hobo/schema-tools") {
+		const cuePin = /^cue = "\d+\.\d+\.\d+"$/mu.exec(
+			readFileSync(join(root, "mise.toml"), "utf8"),
+		)?.[0];
+		if (!cuePin) throw new Error("Missing exact cue version in mise.toml");
+		writeFileSync(join(appDir, "mise.toml"), `[tools]\n${cuePin}\n`);
+		const helper = resolve(appDir, "bin", "cue-ts");
+		run(join(root, "tools/cue-ts"), pinnedToolBinary(root, "go"), [
+			"build",
+			"-trimpath",
+			"-ldflags=-s -w",
+			"-o",
+			helper,
+			".",
+		]);
+		chmodSync(helper, 0o755);
+	}
 	if (spec.wrappers?.length) {
 		const binDir = join(appDir, "bin");
 		mkdirSync(binDir, { recursive: true });

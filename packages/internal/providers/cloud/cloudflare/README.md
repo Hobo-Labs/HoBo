@@ -298,7 +298,9 @@ dependency on that adapter. `@hobo/iac-pulumi` is imported **only** from
   (Cloudflare's documented API) and the backend Worker's `/version` and
   `/.hobo/admin-key` routes (the Worker module `src/convex-backend-container.ts`
   generates), replayed by `test/convex-backend-container.test.ts`. No provider
-  has verified this pact.
+  has verified this pact. A separate readiness test advances a controlled
+  clock after one `/version` probe returns HTTP 503. The timeout error must
+  retain that status even on a busy worker.
 - `contracts/provider-cloudflare-load-balancing.pact.json` — hand-authored
   consumer expectations for pool and load-balancer creation, written from
   Cloudflare's documented Load Balancing API, with origin weights and pool

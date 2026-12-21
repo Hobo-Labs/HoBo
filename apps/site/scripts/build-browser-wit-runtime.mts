@@ -39,6 +39,14 @@ import {
 	parseBrowserRuntimeManifest,
 } from "../src/lib/examples/runtime-manifest.js";
 
+import {
+	adapterPath,
+	buildQuickJsStation,
+	type ComponentTools,
+	enginePath,
+	noticesPath,
+} from "./quickjs-station.mts";
+
 const SITE_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const REPO_ROOT = repoRoot(import.meta.url);
 const WIT_DIR = repoPath(import.meta.url, "examples/browser-runtime/wit");
@@ -55,13 +63,15 @@ interface ToolchainModule {
 	}): Promise<{ component: Uint8Array }>;
 }
 
-interface JcoModule {
+interface JcoModule extends ComponentTools {
 	transpile(
 		component: Uint8Array,
 		options: {
 			name: string;
 			nodejsCompat: boolean;
 			tlaCompat: boolean;
+			perfSyncFastPath: boolean;
+			base64Cutoff: number;
 			minify: boolean;
 		},
 	): Promise<{ files: Record<string, Uint8Array> }>;
@@ -175,7 +185,7 @@ export async function buildBrowserWitRuntime(
 				hostWitPath,
 			},
 		);
-		process.stderr.write("browser-wit: componentizing real guest\n");
+		process.stderr.write("browser-wit: componentizing QuickJS guest\n");
 		await writeFile(
 			browserWitComponentizeProofPath(REPO_ROOT),
 			`${JSON.stringify({
@@ -186,21 +196,18 @@ export async function buildBrowserWitRuntime(
 			})}\n`,
 			"utf8",
 		);
-		const cacheHome = process.env.XDG_CACHE_HOME;
-		const built: { component: Uint8Array } =
-			await toolchain.componentize.componentize({
-				env: cacheHome ? { XDG_CACHE_HOME: cacheHome } : undefined,
-				sourcePath: hostSourcePath,
-				witWorld: inlineWit,
-				worldName: "browser-station",
-				disableFeatures: ["random", "clocks", "stdio", "http"],
-			});
-		const componentDigest = sha256(built.component);
+		const component = await buildQuickJsStation(toolchain.jco, {
+			sourcePath: hostSourcePath,
+			witWorld: inlineWit,
+		});
+		const componentDigest = sha256(component);
 		process.stderr.write("browser-wit: transpiling component for browser\n");
-		const transpiled = await toolchain.jco.transpile(built.component, {
+		const transpiled = await toolchain.jco.transpile(component, {
 			name: "station",
 			nodejsCompat: false,
 			tlaCompat: true,
+			perfSyncFastPath: true,
+			base64Cutoff: 8192,
 			minify: true,
 		});
 
@@ -377,6 +384,9 @@ async function resolveToolchain(): Promise<{
 			jco: componentizeToolchain.versions.jco,
 			componentizeJs: componentizeToolchain.versions.componentizeJs,
 			esbuild: esbuildManifest,
+			quickjsWasi: await readPackageVersion(
+				createRequire(import.meta.url).resolve("quickjs-wasi/package.json"),
+			),
 		},
 	};
 }
@@ -398,6 +408,12 @@ async function calculateBuildDigest(
 				sourceDigest,
 				toolchain,
 				witDigests,
+				engineDigest: sha256(await readFile(enginePath)),
+				adapterDigest: sha256(await readFile(adapterPath)),
+				noticesDigest: sha256(await readFile(noticesPath)),
+				guestBuilderDigest: sha256(
+					await readFile(new URL("./quickjs-station.mts", import.meta.url)),
+				),
 				buildScriptDigest: sha256(
 					await readFile(fileURLToPath(import.meta.url)),
 				),

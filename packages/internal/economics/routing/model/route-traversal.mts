@@ -1,6 +1,6 @@
 import { strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { traversal } from "@hobo/economics-calculator/model/traversal";
+import { solveSmt } from "@hobo/model-check/smt";
 import { verifyInstructions } from "./instructions.mts";
 import { read } from "./syntax.mts";
 
@@ -11,7 +11,7 @@ export function verifyRouteTraversal(sparse: string) {
 			traversal(name),
 		);
 	function check(input: string) {
-		return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		return solveSmt(30, {
 			input,
 			encoding: "utf8",
 		}).trim();
@@ -75,9 +75,12 @@ export function verifyRouteTraversal(sparse: string) {
 	const start = sparse.indexOf("(declare-const");
 	const end = sparse.indexOf("(assert");
 	strictEqual(start > 0 && end > start, true);
-	const projection = read("RankProjection.smt2")
-		.replace("@operations", verifyInstructions().join("\n"))
-		.replace("@sparse", sparse.slice(start, end));
+	const projection = [
+		"(set-option :smt.relevancy 0)",
+		read("RankProjection.smt2")
+			.replace("@operations", verifyInstructions().join("\n"))
+			.replace("@sparse", sparse.slice(start, end)),
+	].join("\n");
 	strictEqual(check(projection), "sat\nunsat\nsat\nsat\nsat");
 	for (const [from, to] of [
 		["(> digit 0)", "(> digit 1)"],
@@ -93,8 +96,8 @@ export function verifyRouteTraversal(sparse: string) {
 		["(< slot following)", "(<= slot following)"],
 	] as const)
 		strictEqual(
-			check(projection.replace(from, to)).split("\n")[1],
-			"sat",
+			check(projection.replace(from, to)),
+			"sat\nsat\nsat\nsat\nsat",
 			from,
 		);
 	console.log(

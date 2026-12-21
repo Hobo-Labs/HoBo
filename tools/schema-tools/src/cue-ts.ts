@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -88,6 +89,8 @@ let build: Promise<string> | undefined;
 
 export function buildCueTs(): Promise<string> {
 	build ??= (async () => {
+		const bundled = fileURLToPath(new URL("../bin/cue-ts", import.meta.url));
+		if (existsSync(bundled)) return bundled;
 		const out = join(
 			await mkdtemp(join(tmpdir(), "hobo-cue-ts-")),
 			process.platform === "win32" ? "cue-ts.exe" : "cue-ts",

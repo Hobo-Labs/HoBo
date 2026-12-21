@@ -1,10 +1,10 @@
+import { solveSmt } from "@hobo/model-check/smt";
 import "./month.mts";
 import "./certificate-batch.mts";
 import "./check-parser.mts";
 import "./check-units.mts";
 import "./check-wallet.mts";
 import { deepStrictEqual, equal, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { minorUnits } from "@hobo/core/measure";
 import {
@@ -30,7 +30,7 @@ import "./placement-units.mts";
 
 function prove(source: string, expected: string) {
 	equal(
-		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+		solveSmt(15, {
 			input: source,
 			encoding: "utf8",
 		}).trim(),

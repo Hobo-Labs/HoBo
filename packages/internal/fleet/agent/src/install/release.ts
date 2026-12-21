@@ -1,6 +1,7 @@
 import { createHash, type KeyObject, verify } from "node:crypto";
 import { isAbsolute, join } from "node:path";
-import { create, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
+import { toBinary } from "@hobo/core/protobuf";
 import { parseWorkerRelease } from "../_generated/cue/data_models/parse.js";
 import type { WorkerRelease } from "../_generated/cue/data_models/types.js";
 import { WorkerReleaseSchema } from "../_generated/worker_release_pb.js";

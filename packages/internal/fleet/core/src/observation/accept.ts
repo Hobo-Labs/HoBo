@@ -1,5 +1,5 @@
-import { fromBinary, toBinary } from "@bufbuild/protobuf";
 import { isFresh } from "@hobo/core/freshness";
+import { fromBinary, toBinary } from "@hobo/core/protobuf";
 import {
 	type KeyBundle,
 	KeyBundleSchema,

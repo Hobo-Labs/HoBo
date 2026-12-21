@@ -38,6 +38,7 @@ export class VerificationGateFailed extends Domain.Rejection(
 	},
 ) {}
 
+/** @effect-expect-leaking RuntimeContext */
 export class CdCampRealizer extends Domain.ExternalSystem("CdCampRealizer", {
 	realizeCamp: {
 		args: {

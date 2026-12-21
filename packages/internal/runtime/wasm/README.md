@@ -32,8 +32,18 @@ reaches the guest's port through DNS rebinding cannot set its environment.
 `test/mesh-env.test.ts` boots a real guest and checks both paths.
 
 Componentized guests are cached under `$HOBO_HOME/sandboxes/<resource>/<digest>`.
-The digest covers the resource name and the guest bytes, not the temporary path
-the guest was bundled to, so an unchanged guest reuses its component.
+The digest covers the resource, guest bytes, compiler entry and version,
+componentization flags and vendored WIT files. A fixed work directory uses
+the same digest in its completion marker. Reuse also checks the output size
+and modification time. These metadata checks assume a trusted local cache.
+A fixed work directory also checks the SHA-256 digest of the component
+to detect replacements with identical size and modification time.
+A cache hit restores a missing or changed `guest.mjs` from the requested
+source bytes without running the compiler again.
+Each cache miss uses private source and output paths so overlapping builds
+cannot compile each other’s input. The published paths in a fixed work
+directory are shared. Use separate directories to retain both outputs.
+Bundling passes bytes directly to the cache without an intermediate file.
 `jco componentize` gets its WIT directory and output bound to their options
 (`--wit=<dir>`, `--out=<file>`) and the guest after `--`, and `wasmtime serve`
 gets the component after `--`, so a path starting with `-` is never read as a

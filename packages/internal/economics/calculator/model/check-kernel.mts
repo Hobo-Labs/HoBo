@@ -1,7 +1,7 @@
+import { solveSmt } from "@hobo/model-check/smt";
 import "./check-binding.mts";
 import "./check-decimal.mts";
 import { strictEqual, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 
@@ -221,7 +221,7 @@ for (const { name, parameters: formals, statement } of declarations(source)) {
  ${obligation(body)}
  ${obligation(mutant)}`;
 	strictEqual(
-		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+		solveSmt(15, {
 			input,
 			encoding: "utf8",
 		}).trim(),

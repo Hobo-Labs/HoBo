@@ -1,4 +1,5 @@
 import { Story } from "@alchemy.run/domain/Story";
+import { verifyDomainTrace } from "@hobo/iac-alchemy/test-harness";
 import { RuntimeContext } from "alchemy/RuntimeContext";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -9,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
 	AcquireGhMachineSlot,
 	AnswerGhRelayJob,
+	BackoffMs,
 	ClearGhProviderHealth,
 	ConnectGhMachine,
 	EpochMs,
@@ -78,6 +80,7 @@ import {
 	RemoveGhMachine,
 	RequestGhJobAutoRetry,
 	ResumeGhMachine,
+	RetryAttempt,
 	RouteGhJob,
 	SyncGhMinutesUsage,
 	SyncGhProviderSpend,
@@ -256,6 +259,305 @@ describe("@hobo/ci-gh-actions/domain RelayRunner runs-on syntax", () => {
 });
 
 describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
+	it("reports the first relevant machine at each stage of relay selection", () => {
+		const machine = {
+			name: "offline",
+			machineId: "offline",
+			runsOnLabel: "hobo-machine-local",
+			labels: ["Linux"],
+			slots: 1,
+			busy: 0,
+			online: false,
+			paused: false,
+			sharing: "only_me",
+			ownerId: ACTOR_OWNER,
+			ownerCanRead: true,
+			isolatedContainer: false,
+			adopted: false,
+		} as const;
+		const machines = [
+			machine,
+			{
+				...machine,
+				online: true,
+				name: "private",
+				machineId: "private",
+				ownerCanRead: false,
+			},
+			{
+				...machine,
+				online: true,
+				name: "paused",
+				machineId: "paused",
+				paused: true,
+			},
+			{ ...machine, online: true, name: "busy", machineId: "busy", busy: 1 },
+			{ ...machine, online: true, name: "free", machineId: "free" },
+			{ ...machine, online: true, name: "second", machineId: "second" },
+		];
+		const state = {
+			...GhRelayRouter.definition.initial,
+			orders: [{ repository: REPO, order: defaultOrderEvent().order }],
+		};
+		const context = jobContext({
+			runsOn: [GhRunnerLabel.make("hobo/machine=linux")],
+		});
+		for (const [count, reason, detail] of [
+			[1, "no_machine", "linux"],
+			[2, "machine_not_shared", "private"],
+			[3, "machine_paused", "paused"],
+			[4, "machine_full", "busy"],
+			[6, null, "free"],
+		] as const) {
+			const command = Schema.decodeSync(RouteGhJob)({
+				_tag: "RouteGhJob",
+				aggregateId: ACCOUNT,
+				jobId: "routing",
+				context,
+				machines: machines.slice(0, count),
+				fleet: null,
+			});
+			const result = GhRelayRouter.predict(state, command, {
+				now: PREDICT_NOW,
+			});
+			if (result._tag !== "Accepted") throw new Error(result._tag);
+			const decision = result.events.find(
+				(event) => event._tag === "GhRouteDecisionRecorded",
+			);
+			if (reason === null)
+				expect(decision).toMatchObject({
+					outcome: "routed",
+					machineId: detail,
+				});
+			else
+				expect(decision?.skipped[0]).toMatchObject({
+					step: "machine",
+					reason,
+					detail,
+				});
+		}
+	});
+	it("limits retry attempts and backoff at the schema boundary", () => {
+		const attempt = Schema.is(RetryAttempt);
+		expect([0, 1, 1.5, 2, 3].map((n) => attempt(n))).toEqual([
+			false,
+			true,
+			false,
+			true,
+			false,
+		]);
+		const backoff = Schema.is(BackoffMs);
+		expect([-1, 0, 1.5, 3_600_000, 3_600_001].map((n) => backoff(n))).toEqual([
+			false,
+			true,
+			false,
+			true,
+			false,
+		]);
+	});
+
+	it("checks machine slot ownership, routing and terminal answers across retries", () => {
+		const aggregateId = ACCOUNT;
+		const jobId = GhRelayJobId.make("job-rule");
+		const machineId = GhMachineId.make("m-test");
+		const runsOnLabel = GhRunnerLabel.make("hobo-machine-m-test");
+		const machine = {
+			machineId,
+			name: "studio",
+			runsOnLabel,
+			labels: ["self-hosted"],
+			slots: 1,
+			sharing: "only_me",
+			ownerId: ACTOR_OWNER,
+			isolatedContainer: false,
+			adopted: false,
+		} as const;
+		const acquire = {
+			_tag: "AcquireGhMachineSlot",
+			aggregateId,
+			jobId,
+			machineId,
+			actorId: ACTOR_OWNER,
+			ownerCanRead: true,
+		} as const;
+		const release = {
+			_tag: "ReleaseGhMachineSlot",
+			aggregateId,
+			jobId,
+			machineId,
+		} as const;
+		const pool = verifyDomainTrace(
+			GhMachinePool.definition,
+			(s, c, o) => GhMachinePool.predict(s, c, o),
+			[
+				{
+					_tag: "ConnectGhMachine",
+					aggregateId,
+					...machine,
+					advertKeyId: "key-v1",
+					nowMs: T0,
+				},
+				acquire,
+				acquire,
+				release,
+				release,
+			],
+			[
+				{
+					_tag: "VerifyGhMachineAdvert",
+					aggregateId,
+					machineId,
+					advertKeyId: "key-v1",
+					nowMs: T0,
+				},
+				{ _tag: "PauseGhMachine", aggregateId, machineId },
+				{ _tag: "ResumeGhMachine", aggregateId, machineId },
+				{ _tag: "RemoveGhMachine", aggregateId, machineId },
+			],
+		);
+		expect(pool.machines[0]?.activeJobIds).toEqual([]);
+
+		const context = jobContext({
+			runsOn: [GhRunnerLabel.make("hobo/machine=self-hosted")],
+		});
+		const order = {
+			steps: [
+				{ key: "machine", minutesLimitPercent: null, spendLimitCents: null },
+			],
+			skipUnhealthy: true,
+			autoSizeVcpus: 2,
+			retry: { enabled: true, target: "other", maxRetries: 1 },
+		} as const;
+		const configure = {
+			_tag: "ConfigureGhRunnerOrder",
+			aggregateId,
+			repository: REPO,
+			order,
+		} as const;
+		const retry = {
+			_tag: "RequestGhJobAutoRetry",
+			aggregateId,
+			repository: REPO,
+			runId: context.runId,
+			jobName: context.jobName,
+			deliveryId: "delivery",
+		} as const;
+		const router = verifyDomainTrace(
+			GhRelayRouter.definition,
+			(s, c, o) => GhRelayRouter.predict(s, c, o),
+			[
+				configure,
+				{
+					...configure,
+					repository: REPO.toUpperCase(),
+					order: { ...order, retry: { ...order.retry, maxRetries: 2 } },
+				},
+				{
+					_tag: "RouteGhJob",
+					aggregateId,
+					jobId,
+					context,
+					machines: [
+						{
+							...machine,
+							busy: 0,
+							paused: false,
+							online: true,
+							ownerCanRead: true,
+						},
+					],
+					fleet: null,
+				},
+				retry,
+				retry,
+				{ ...retry, deliveryId: "second-delivery" },
+			],
+			[
+				{ ...retry, jobName: `${retry.jobName}-other` },
+				{
+					_tag: "SyncGhMinutesUsage",
+					aggregateId,
+					usedMinutes: 10,
+					includedMinutes: 100,
+					burnPerHour: 1,
+				},
+				{
+					_tag: "SyncGhProviderSpend",
+					aggregateId,
+					provider: "depot",
+					spentCents: 25,
+				},
+				{
+					_tag: "RecordGhProviderMiss",
+					aggregateId,
+					provider: "depot",
+					atMs: T0,
+				},
+				{ _tag: "ClearGhProviderHealth", aggregateId, provider: "depot" },
+			],
+		);
+		expect(router.orders).toHaveLength(1);
+		const validRouter = Schema.is(GhRelayRouter.definition.state);
+		expect(validRouter(router)).toBe(true);
+		for (const deliveryIds of [[], ["one", "two", "three"]]) {
+			expect(
+				validRouter({
+					...router,
+					retries: [{ ...router.retries[0], deliveryIds }],
+				}),
+			).toBe(false);
+		}
+		expect(router.retries[0]?.deliveryIds).toEqual([
+			"delivery",
+			"second-delivery",
+		]);
+
+		const answer = {
+			_tag: "RecordGhRelayRouted",
+			aggregateId: jobId,
+			step: "machine",
+			runnerLabel: runsOnLabel,
+			machineId,
+			skipped: [],
+			notInOrder: [],
+		} as const;
+		const job = verifyDomainTrace(
+			GhRelayJob.definition,
+			(s, c, o) => GhRelayJob.predict(s, c, o),
+			[
+				{ _tag: "QueueGhRelayJob", aggregateId: jobId, context },
+				{ _tag: "ClaimGhRelayJob", aggregateId: jobId, nodeId: NODE_ID },
+				answer,
+				answer,
+			],
+			[
+				{
+					_tag: "RecordGhRelayWaiting",
+					aggregateId: jobId,
+					step: "machine",
+					runnerLabel: runsOnLabel,
+					machineId,
+					skipped: [],
+				},
+				{
+					_tag: "RecordGhCheckCompleted",
+					aggregateId: jobId,
+					passed: true,
+					annotations: [],
+					summary: "ok",
+				},
+				{
+					_tag: "FailGhRelayJob",
+					aggregateId: jobId,
+					reason: "timeout",
+					annotations: [],
+				},
+				{ _tag: "ExpireGhRelayJob", aggregateId: jobId, reason: "timeout" },
+			],
+		);
+		expect(job).toMatchObject({ _tag: "Routed", machineId });
+	});
+
 	it("builds the complete model layer and validates its definitions", async () => {
 		await Effect.runPromise(story());
 
@@ -1102,7 +1404,7 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 						runId: PositiveRunId.make(77),
 						jobName: "test",
 						deliveryId: GhDeliveryId.make("del-1"),
-						attemptNumber: NonNegativeCount.make(1),
+						attemptNumber: 1,
 					}),
 				),
 				Story.when(
@@ -1130,7 +1432,7 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 						runId: PositiveRunId.make(77),
 						jobName: "test",
 						deliveryId: GhDeliveryId.make("del-2"),
-						attemptNumber: NonNegativeCount.make(2),
+						attemptNumber: 2,
 					}),
 				),
 				Story.when(
@@ -1646,6 +1948,10 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 		);
 		expect(isGhProviderLabel("boat", "boat")).toBe(true);
 		expect(isGhProviderLabel("boat", "boat-impostor")).toBe(false);
+		expect(isGhProviderLabel("jog", "jog-4vcpu")).toBe(true);
+		expect(isGhProviderLabel("jog", "jog-4vcpu-impostor")).toBe(false);
+		expect(isGhProviderLabel("tuist", "tuist-macos")).toBe(true);
+		expect(isGhProviderLabel("tuist", "jog-4vcpu")).toBe(false);
 	});
 
 	it("replies on idempotent acquire with the holding machine runs-on label", () => {

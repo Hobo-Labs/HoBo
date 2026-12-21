@@ -576,3 +576,27 @@ await writeGeneratedTree(root, [
 		});
 	});
 });
+
+it("hashes extra Wasm and invalid UTF-8 as bytes while normalizing extra text", async () => {
+	await fixture(async (root) => {
+		const wasm = Buffer.from([0, 97, 115, 109, 13, 10]);
+		const invalid = Buffer.from([0xff, 13, 10]);
+		await writeFile(join(root, "generated/service.wasm"), wasm);
+		await writeFile(join(root, "generated/invalid"), invalid);
+		await writeFile(join(root, "generated/keep.ts"), "hello\r\n");
+		const drift = await compareGeneratedTree(root, [], ["generated"]);
+		expect(drift).toMatchObject(
+			(
+				[
+					["invalid", invalid],
+					["keep.ts", Buffer.from("hello\n")],
+					["service.wasm", wasm],
+				] as const
+			).map(([file, bytes]) => ({
+				path: `generated/${file}`,
+				status: "extra",
+				actualDigest: `sha256:${createHash("sha256").update(bytes).digest("hex")}`,
+			})),
+		);
+	});
+});

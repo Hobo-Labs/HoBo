@@ -231,7 +231,7 @@ export const AuthWorkspaceState = Schema.Union([
 		authorizedBoxes: UniqueBoxList,
 		reason: NonEmptyReason,
 	}),
-]);
+]).pipe(Schema.toTaggedUnion("_tag"));
 export type AuthWorkspaceState = typeof AuthWorkspaceState.Type;
 
 export class AuthWorkspace extends Domain.Aggregate(
@@ -249,6 +249,28 @@ export class AuthWorkspace extends Domain.Aggregate(
 			AuthorizeBox,
 			RotateSigningKey,
 		],
+
+		invariants: {
+			hasAuthorizedBox: (state) =>
+				state._tag === "Uninitialized" || state.authorizedBoxes.length > 0,
+		},
+		transitions: {
+			retainOwnerAndBoxes: ({ before, after }) =>
+				before._tag === "Uninitialized" ||
+				(after._tag !== "Uninitialized" &&
+					before.ownerPrincipalId === after.ownerPrincipalId &&
+					before.authorizedBoxes.every((box) =>
+						after.authorizedBoxes.includes(box),
+					)),
+			bootstrapBeforeReady: ({ before, after, command }) =>
+				after._tag !== "Ready" ||
+				before._tag === "Ready" ||
+				(before._tag === "ProvisioningIssuer" &&
+					command._tag === "CompleteIssuerBootstrap"),
+			rotationRequiresBootstrap: ({ command, after }) =>
+				command._tag !== "RotateSigningKey" ||
+				after._tag === "ProvisioningIssuer",
+		},
 		decide: {
 			BeginOnboarding: Effect.fn(function* (state, cmd) {
 				if (state._tag !== "Uninitialized") {

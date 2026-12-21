@@ -207,6 +207,23 @@ describe("source policy", () => {
 		);
 	});
 
+	it("allows only bare Effect requirement annotations in TypeScript", () => {
+		const text = [
+			"/** @effect-expect-leaking RuntimeContext */",
+			"/** @effect-expect-leaking */",
+			"/** @effect-expect-leaking RuntimeContext explanation */",
+			"/** @effect-expect-leakingX RuntimeContext */",
+			"/** @effect-expect-leaking TODO */",
+		].join("\n");
+		assert.deepEqual(
+			commentViolations("x.ts", text, new Set([1, 2, 3, 4, 5])).map(
+				(item) => item.line,
+			),
+			[2, 3, 4, 5],
+		);
+		assert.equal(commentViolations("x.js", text, new Set([1])).length, 1);
+	});
+
 	it("accepts Vite dynamic import directives without exempting deferred work or lookalikes", () => {
 		const text = [
 			"export const loaded = import(/* @vite-ignore */ modulePath);",
@@ -1272,5 +1289,69 @@ f: /* TODO: remove block */`;
 		);
 		assert.equal(guard(repo, `--base=${base}`).status, 1);
 		assert.equal(guard(repo, "--base=no-such-base").status, 2);
+	});
+});
+
+describe("reproducible computation", () => {
+	it("rejects ambient reads and host collation in staged replay and planning code", () => {
+		const repo = fixture();
+		write(
+			repo,
+			"packages/internal/runtime/core/src/replay/new.ts",
+			[
+				"const time = Date.now();",
+				"const stamp = new Date();",
+				"const random = Math.random();",
+				"const id = crypto.randomUUID();",
+				"const ticks = performance.now();",
+			].join("\n"),
+		);
+		write(
+			repo,
+			"packages/internal/core/control-plane/src/planner/choose.ts",
+			"const order = a\n.localeCompare(b);",
+		);
+		git(repo, "add", ".");
+		const result = guard(repo, "--staged");
+		assert.equal(result.status, 1);
+		for (const source of [
+			"Date.now",
+			"new Date",
+			"Math.random",
+			"crypto.randomUUID",
+			"performance.now",
+			"localeCompare",
+		])
+			assert.ok(result.stderr.includes(source), result.stderr);
+	});
+	it("allows supplied inputs, explicit conversions, live boundaries, and unchanged lines", () => {
+		const repo = fixture();
+		const file = "packages/a/src/folds.ts";
+		write(repo, file, "const old = Date.now();\n");
+		git(repo, "add", ".");
+		git(
+			repo,
+			"-c",
+			"user.name=fixture",
+			"-c",
+			"user.email=fixture@example.invalid",
+			"commit",
+			"-qm",
+			"prior",
+		);
+		write(
+			repo,
+			file,
+			'const old = Date.now();\nconst at = new Date(clock.now());\nconst sample = context.random();\nconst example = "Math.random()";\n',
+		);
+		write(
+			repo,
+			"packages/a/src/transport.ts",
+			"const nonce = crypto.randomUUID();",
+		);
+		write(repo, "packages/a/test/replay/test.ts", "const poison = Date.now();");
+		git(repo, "add", ".");
+		const result = guard(repo, "--staged");
+		assert.equal(result.status, 0, result.stderr);
 	});
 });

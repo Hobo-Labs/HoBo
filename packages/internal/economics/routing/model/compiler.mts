@@ -1,5 +1,5 @@
 import { deepStrictEqual, ok, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { admissionProof } from "./eligibility.mts";
 import { semantics } from "./instructions.mts";
@@ -445,7 +445,7 @@ const latency = $latency;
 		"term_recover",
 	])
 		checkHops(prefix.replace(term, `(+ 1 ${term})`), "unsat", "sat");
-	const result = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
+	const result = solveSmt(60, {
 		encoding: "utf8",
 		input: lines.join("\n"),
 	});
@@ -454,7 +454,7 @@ const latency = $latency;
 	ok(selection);
 	const grouped = read("GroupedFolds.smt2").replace("@selected", selection);
 	function checkGroups(input: string) {
-		return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		return solveSmt(30, {
 			input,
 			encoding: "utf8",
 		}).trim();

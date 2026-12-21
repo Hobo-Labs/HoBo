@@ -1,5 +1,5 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 import { activityTransition } from "./sqlite-activity.mts";
@@ -293,7 +293,7 @@ function script(fault?: string) {
 	});
 }
 function run(body: string) {
-	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:20"], {
+	return solveSmt(20, {
 		input: body,
 		encoding: "utf8",
 	}).trim();

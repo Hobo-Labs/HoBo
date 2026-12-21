@@ -6,6 +6,7 @@ import {
 	parseBudgetPolicy,
 } from "@hobo/core";
 import type { JsonBag } from "@hobo/core/json";
+import { compareCodeUnits } from "@hobo/core/order";
 import { searchConfigurations } from "@hobo/economics-pricing";
 import type {
 	CapabilityProfileRegistry,
@@ -463,7 +464,7 @@ function planConfiguration(
 
 	const deploymentPlan: DeploymentPlan = {
 		schema: DEPLOYMENT_PLAN_SCHEMA,
-		resources: resources.sort((a, b) => a.name.localeCompare(b.name)),
+		resources: resources.sort((a, b) => compareCodeUnits(a.name, b.name)),
 		dependencyOrder: order,
 		objective,
 	};

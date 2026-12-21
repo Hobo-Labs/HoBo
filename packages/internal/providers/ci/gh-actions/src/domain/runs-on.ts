@@ -1,4 +1,8 @@
 import {
+	RUNNER_PROVIDER_CATALOG,
+	runnerLabelForSize,
+} from "@hobo/ci-runner-catalog/runner-order";
+import {
 	GH_AUTO_SIZES,
 	GH_HOSTED_PROVIDERS,
 	GH_STEP_KEYS,
@@ -37,22 +41,6 @@ const RUNS_ON_PROVIDER_LABEL = /^runs-on=\d+\/runner=\d+cpu-linux-x64$/u;
 
 const RUNNER_LABEL_FORBIDDEN = /[/,=]/u;
 
-const PROVIDER_AUTO_LABELS = {
-	blacksmith: (vcpus: GhAutoSize) => `blacksmith-${vcpus}vcpu-ubuntu-2404`,
-	depot: (vcpus: GhAutoSize) =>
-		vcpus === 2 ? "depot-ubuntu-24.04" : `depot-ubuntu-24.04-${vcpus}`,
-	namespace: (vcpus: GhAutoSize) =>
-		`nscloud-ubuntu-24.04-amd64-${vcpus}x${vcpus * 2}`,
-	warpbuild: (vcpus: GhAutoSize) => `warp-ubuntu-2404-x64-${vcpus}x`,
-	ubicloud: (vcpus: GhAutoSize) =>
-		vcpus === 32 ? "ubicloud-standard-30" : `ubicloud-standard-${vcpus}`,
-	boat: () => "boat",
-	"runs-on": (vcpus: GhAutoSize, runId: number) =>
-		`runs-on=${runId}/runner=${vcpus}cpu-linux-x64`,
-} satisfies Readonly<
-	Record<GhHostedProviderKey, (vcpus: GhAutoSize, runId: number) => string>
->;
-
 export function isGhHostedProviderKey(
 	key: GhStepKey,
 ): key is GhHostedProviderKey {
@@ -84,17 +72,44 @@ export function isGhRunnerLabelToken(raw: string): boolean {
 	return !RUNNER_LABEL_FORBIDDEN.test(trimmed);
 }
 
+const EXPLICIT_PROVIDER_LABELS = {
+	namespace: /^namespace-profile-[a-z0-9_.-]+$/u,
+	warpbuild: /^warp-ubuntu-latest-x64-(2|4|8|16|32)x$/u,
+	ubicloud: /^ubicloud$/u,
+	starsling: /^starsling-ubuntu-(22|24)\.04(-[0-9]+)?$/u,
+	monkci: /^monkci-ubuntu-latest$/u,
+	runloft: /^runloft-[a-z0-9_.-]+$/u,
+	celesto: /^celesto(-[a-z0-9_.-]+)?$/u,
+	instabox: /^instabox-(small|macos(-large)?)$/u,
+	groundbox:
+		/^groundbox(-(arm|macos|windows|windows-(2|4|8|16)vcpu|flex-[a-z0-9_.-]+|(2|4|8|16)vcpu(-arm)?(-ubuntu-2404)?))?$/u,
+	checklane: /^checklane(-(2|4|8|16)vcpu)?$/u,
+	avrea:
+		/^avrea-((ubuntu-24\.04(-arm)?|windows-2025)-[0-9]+-vcpu(-[0-9]+gb)?|macos-26-8-vcpu)$/u,
+	luxor: /^luxor-macos-26-[a-z0-9-]+$/u,
+	homemade: /^homemade-nano$/u,
+	jog: /^jog(-max(-(2|4|8|16|32)vcpu)?)?$/u,
+	tuist: /^tuist-[a-z0-9_.-]+$/u,
+} satisfies Partial<Record<GhHostedProviderKey, RegExp>>;
+
 export function isGhProviderLabel(
 	provider: GhHostedProviderKey,
 	label: string,
 ): boolean {
 	const lower = label.trim().toLowerCase();
 	if (provider === "runs-on") return RUNS_ON_PROVIDER_LABEL.test(lower);
-	for (const size of GH_AUTO_SIZES) {
-		const known = resolveGhAutoLabel(provider, size, 1);
-		if (known !== undefined && known.toLowerCase() === lower) return true;
-	}
-	return false;
+	if (
+		provider in EXPLICIT_PROVIDER_LABELS &&
+		Object.entries(EXPLICIT_PROVIDER_LABELS).some(
+			([key, pattern]) => key === provider && pattern.test(lower),
+		)
+	)
+		return true;
+	return (
+		RUNNER_PROVIDER_CATALOG.get(provider)?.sizes.some(
+			(size) => size.label === lower,
+		) ?? false
+	);
 }
 
 export function resolveGhAutoLabel(
@@ -104,7 +119,12 @@ export function resolveGhAutoLabel(
 ): GhRunnerLabel | undefined {
 	if (step === "github") return GhRunnerLabel.make("ubuntu-24.04");
 	if (step === "fleet" || step === "machine") return undefined;
-	return GhRunnerLabel.make(PROVIDER_AUTO_LABELS[step](vcpus, runId));
+	const label = runnerLabelForSize(step, vcpus, runId);
+	if (label) return GhRunnerLabel.make(label);
+	if (step === "boat") return GhRunnerLabel.make("boat");
+	if (step === "ubicloud" && vcpus === 32)
+		return GhRunnerLabel.make("ubicloud-standard-30");
+	return undefined;
 }
 
 export type ParsedGhRunsOn =

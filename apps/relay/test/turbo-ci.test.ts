@@ -223,13 +223,27 @@ it("selects affected CI roots before emitting qualified selectors", async () => 
 	).rejects.toThrow("Turbo planning failed");
 }, 20_000);
 
-it("returns a successful empty plan when no task is opted in", async () => {
+async function untaggedFixture() {
 	const options = await fixture();
 	await json(options.cwd, "turbo.json", { tasks: { build: {} } });
 	for (const name of ["app", "lib", "unrelated"])
 		await rm(join(options.cwd, `packages/${name}/turbo.json`));
-	expect((await planTurboCi(options)).runArgs).toEqual([]);
+	return options;
+}
+
+it("plans no tasks when no task is opted in", async () => {
+	const plan = await planTurboCi(await untaggedFixture());
+	expect(plan.taskIds).toEqual([]);
+	expect(plan.runArgs).toEqual([]);
+});
+
+it("succeeds without building when no task is opted in", async () => {
+	const options = await untaggedFixture();
 	expect(await runTurboCi(options)).toBe(0);
+	for (const name of ["app", "lib", "unrelated"])
+		expect(existsSync(join(options.cwd, "packages", name, "built.txt"))).toBe(
+			false,
+		);
 });
 
 it.each([false, true])(

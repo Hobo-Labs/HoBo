@@ -31,13 +31,14 @@ calls `decideRunnerRoute(order, request, facts)`.
 | `fleet` | The HoBo isolated fleet: a one-job runner in a fresh container or sandbox | The fleet label (`hobo`, `hobo-trunk`) |
 | `machine` | A connected workstation, or a self-hosted runner registered before HoBo was | The machine's own label |
 | `github` | GitHub-hosted runners | A recognised GitHub-hosted label such as `ubuntu-24.04`; `self-hosted` and arbitrary labels are refused on every path, including public repositories and forks |
-| `blacksmith`, `depot`, `namespace`, `warpbuild`, `ubicloud`, `boat`, `runs-on` | That provider's runners, brought by the provider's own GitHub App | One of the provider's labels |
+| `blacksmith`, `depot`, `namespace`, `warpbuild`, `ubicloud`, `boat`, `runs-on`, `starsling`, `monkci`, `runloft`, `latchkey`, `berrybox`, `celesto`, `instabox`, `lizard`, `groundbox`, `checklane`, `avrea`, `luxor`, `flamewill`, `homemade`, `jog`, `heaven`, `tuist` | That provider's runners, brought by the provider's own GitHub App | One of the provider's labels |
 
 Each step appears once. `github` may appear twice, once with a minutes limit
 and once without, so "GitHub while under 80% of the included minutes, then
 machines, then GitHub regardless" is one order.
 
-The default order is `fleet`, `machine`, `github`.
+Without a committed order, the default is `fleet`, `machine`, `github`.
+[HoBo’s CI Station](../../../../apps/ci-platform/README.md) appends all 24 hosted providers to those three steps. An order can contain up to 32 steps.
 
 ```json
 {
@@ -62,15 +63,24 @@ under `notInOrder`.
 
 An input is a label, or `auto`. `auto` asks for the order's size
 (`autoSizeVcpus`, 2 when unset) and becomes the provider's smallest machine
-at or above it. A provider with no machine that large is omitted from the
-resolved inputs. A relay with no inputs at all means every runner type with
+at or above it. When an account restricts hosted labels, only permitted
+catalog sizes qualify, regardless of the order of the account's labels.
+A provider with no qualifying size is omitted from the resolved inputs.
+The first nonempty input for a provider wins. An explicit label outside
+the account's list skips that provider, even if a later input says `auto`.
+
+Disconnecting a provider disables all its labels, including those in saved
+integrations. Paused integrations and those for another organization do not
+contribute labels.
+
+A relay with no inputs at all means every runner type with
 a machine at that size; calling `resolveAutoInputs` directly with an empty
 map returns an empty map.
 
-The label families are in `RUNNER_PROVIDER_CATALOG`, each with the vendor
-page it was read from and the day it was read. They are Linux x64 on the
-vendor's current Ubuntu image; anything else is named by writing the label
-out. No `auto` label is ever `ubuntu-latest`.
+The label families in `RUNNER_PROVIDER_CATALOG` include a source and observation date.
+Automatic sizing uses Linux x64 except for FlameWill, which runs Linux Arm only.
+Name an explicit label for other operating systems or custom profiles.
+No `auto` label is ever `ubuntu-latest`.
 
 ## The walk
 
@@ -79,7 +89,7 @@ Steps are tried top to bottom. A step is passed over, with a reason, when:
 | Reason | Meaning |
 | --- | --- |
 | `not_configured` | The relay did not name this runner type, or `auto` had no label at the requested size |
-| `public_repository` | A machine never takes a public repository's job; a hosted provider takes one only when its catalog stance is `yes` or the owner has explicitly opted it in |
+| `public_repository` | A machine never takes a public repository's job; a hosted provider takes one only when its catalog stance is `yes` or the owner has explicitly opted it in where permitted. BerryBox and Jog always skip public repositories |
 | `fork_pull_request` | A machine or hosted provider never takes a run whose head is a fork |
 | `needs_isolation` | The repository is public or the run comes from a fork, and the fleet is not set up to isolate such jobs |
 | `no_size` | An unresolved `auto` label reached a step |

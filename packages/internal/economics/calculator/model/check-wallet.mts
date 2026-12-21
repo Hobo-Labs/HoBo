@@ -1,6 +1,6 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 import { adjustmentTerm } from "./check-interpreter.mts";
@@ -610,7 +610,7 @@ const pairProof = read("OfferCollision.smt2").replace(
 	offerIdentity,
 );
 const pairCheck = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+	solveSmt(15, {
 		input,
 		encoding: "utf8",
 	}).trim();
@@ -657,7 +657,7 @@ for (const [name, witnesses] of [
 				ok(term, key);
 				return invert === key ? `(not ${term})` : term;
 			});
-		return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
+		return solveSmt(10, {
 			input: body,
 			encoding: "utf8",
 		}).trim();
@@ -701,7 +701,7 @@ strictEqual(holes.size, 0);
 const laws = read("Wallet.smt2");
 const expected = "unsat\nsat\n".repeat(Object.keys(spec).length);
 function run(body: string) {
-	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:40"], {
+	return solveSmt(40, {
 		input: `${lines.join("\n")}\n${body}`,
 		encoding: "utf8",
 	}).trim();
@@ -786,7 +786,7 @@ export const invoiceKernel = `
 (define-fun priceFits ((total Real)(ceiling Real)) Bool ${invoiceTerm("budget")})`;
 const fold = `${invoiceKernel}\n${read("InvoiceFold.smt2")}`;
 function verifyFold(script: string) {
-	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+	return solveSmt(30, {
 		input: script,
 		encoding: "utf8",
 	}).trim();
@@ -808,7 +808,7 @@ console.log(
 	"Invoice prefix, funding handoff and ordered adjustment fold proved",
 );
 function keys(script: string) {
-	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
+	return solveSmt(10, {
 		input: script,
 		encoding: "utf8",
 	}).trim();
@@ -892,7 +892,7 @@ const dictionary = read("FundingMap.smt2")
 	.replace("; replace", update)
 	.replace("@membership", membership);
 const mapProof = (body: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:40"], {
+	solveSmt(40, {
 		input: ["(set-logic ALL)", ...lines.slice(1), body].join("\n"),
 		encoding: "utf8",
 	}).trim();
@@ -1174,7 +1174,7 @@ function commonFields(node: ts.Node) {
 commonFields(estimateRow.body);
 const offerFailure = read("OfferFailure.smt2");
 const checkOffer = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+	solveSmt(15, {
 		input,
 		encoding: "utf8",
 	}).trim();

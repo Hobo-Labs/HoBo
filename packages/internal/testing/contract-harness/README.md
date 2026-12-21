@@ -4,18 +4,18 @@ Production PACT consumer/provider harness for HoBo service boundaries (`HOBO-582
 
 Zero runtime dependencies — consumed by other packages only as a `devDependency`.
 
-## Per-package `contracts/` convention
+## Generated contracts and local replay
 
-Every package that owns service boundaries keeps:
+For new owned service boundaries, write a consumer and provider test under
+`test/contracts/<name>.pact.test.ts`. Follow the [Pact JS consumer guide](https://docs.pact.io/implementation_guides/javascript/docs/consumer)
+and [provider guide](https://docs.pact.io/implementation_guides/javascript/docs/provider).
+Keep generated contracts outside Git and [share them through the broker](https://docs.pact.io/getting_started/sharing_pacts).
 
-```text
-contracts/
-  pact-inventory.md
-  pacts/<boundary>.pact.json
-  consumer/<boundary>.contract.test.ts
-  provider/<boundary>.provider.test.ts
-  provider/fixtures/*.ts
-```
+This harness also supports legacy replay fixtures under `contracts/pacts/`.
+Keep their coverage during migration. Local mock responses alone do not
+establish provider compatibility. For matching method, path and headers,
+the first matching declared body wins. If none matches, replay returns the
+first bodyless candidate or a 404 when no fallback exists.
 
 Inventory table columns: Boundary | Consumer | Provider | Protocol | Pact file/test | Provider verification | Mock used | Status.
 
@@ -45,6 +45,17 @@ package-graph cycle with `@hobo/core`'s dev-time PACT usage of this harness).
 ```bash
 pnpm exec turbo run build test --filter ./packages/internal/testing/contract-harness
 ```
+
+To benchmark the built mock, run these commands from this directory on Node 24.
+
+```bash
+pnpm run build
+node test/benchmarks/mock.mts
+```
+
+Each workload includes provider creation and 16,000 requests. The benchmark
+checks the selected responses and reports the minimum, median and nearest-rank P95 of 15 runs after three
+warmups. It covers one interaction, distinct routes and shared routes.
 
 ## Data models
 

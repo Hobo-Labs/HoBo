@@ -46,11 +46,11 @@ export async function run() {
 		await writeFile(
 			builder,
 			`import { componentize } from ${JSON.stringify(pathToFileURL(fromWit.resolve("componentize-qjs")).href)};
-import { transpile, writeFiles } from ${JSON.stringify(pathToFileURL(fromWit.resolve("@bytecodealliance/jco-transpile")).href)};
+import { transpileBytes, writeFiles } from ${JSON.stringify(pathToFileURL(fromWit.resolve("@bytecodealliance/jco-transpile")).href)};
 import { writeFile } from 'node:fs/promises';
-const built = await componentize({ witPath: ${JSON.stringify(witPath)}, jsSource: ${JSON.stringify(guest)}, world: 'bridge-test', stubWasi: true });
+const built = await componentize({ witPath: ${JSON.stringify(witPath)}, jsSource: ${JSON.stringify(guest)}, world: 'bridge-test', stubWasi: true, optSize: true });
 await writeFile(${JSON.stringify(binary)}, built.component);
-const output = await transpile(${JSON.stringify(binary)}, { name: 'probe', instantiation: 'async', asyncMode: 'jspi', asyncImports: ['read','write','delete'].map((name) => 'hobo:blobstore/store@0.1.0#' + name), asyncExports: ['run'], wasiShim: false });
+const output = await transpileBytes(built.component, { name: 'probe', instantiation: 'async', asyncMode: 'jspi', asyncImports: ['read','write','delete'].map((name) => 'hobo:blobstore/store@0.1.0#' + name), asyncExports: ['run'], wasiShim: false });
 await writeFiles(output.files, { baseDir: ${JSON.stringify(compiled)} });`,
 		);
 		await promisify(execFile)(process.execPath, [builder], {

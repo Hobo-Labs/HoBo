@@ -396,6 +396,25 @@ test("package Pact changes stay on workspace tests instead of selecting global c
 	assert.equal(checks.some(isSelectedTests), true);
 });
 
+test("hosted checks guard static Pact additions outside source directories", () => {
+	for (const file of [
+		"station.pact.json",
+		"docs/example.PACT.JSON",
+		'"docs/Caf\\303\\251.pact.json"',
+	]) {
+		const { checks } = plan([file], {
+			promotion: true,
+			workspaceTestsCoveredExternally: true,
+		});
+		assert.deepEqual(checks.find(architectureGuardCheck)?.args, [
+			"run",
+			"architecture:guard",
+			"--",
+			"--base=origin/main",
+		]);
+	}
+});
+
 test("shared Pact changes do not select global contract sweeps by default", () => {
 	const { checks } = plan(["tests/pacts/runtime-provider.pact.json"]);
 
@@ -1393,10 +1412,16 @@ const isDomainBoundaries = (check: Check) =>
 	check.args[0] === "run" &&
 	check.args[1] === "lint:domain-boundaries";
 
-test("backend-routing and root tsconfig edits select Effect/Alchemy gates", () => {
+test("Effect diagnostics follow workspace dependencies and root configs", () => {
+	assert.ok(
+		!plan([
+			"packages/internal/economics/backend-routing/src/index.ts",
+		]).checks.some(isEffectTypecheck),
+	);
 	for (const file of [
-		"packages/internal/economics/backend-routing/src/domain/Routing.model.ts",
-		"packages/internal/economics/backend-routing/test/backend-routing-domain.test.ts",
+		"packages/internal/providers/iac/alchemy/src/domain/backend-routing/Routing.model.ts",
+		"packages/internal/providers/identity/better-auth/test/alchemy-config.test.ts",
+		"packages/internal/providers/runtime/effect-cluster/package.json",
 		"tsconfig.base.json",
 		"tsconfig.json",
 	]) {
@@ -1571,4 +1596,16 @@ test("leaves the vitest guard to test:root when root tests already run", () => {
 	assert.ok(commands.includes("run test:root"));
 	assert.ok(!commands.includes(scanVitest));
 	assert.ok(commands.includes(scanNode));
+});
+
+test("Git-quoted staged Pact additions keep their workspace tests and guard", () => {
+	const { checks, workspaces } = plan(
+		['"packages/internal/economics/broker/contracts/Caf\\303\\251.PACT.JSON"'],
+		{ staged: true },
+	);
+	assert.ok(
+		checks.some((check) => check.args.includes("architecture:guard:staged")),
+	);
+	assert.deepEqual(workspaces, ["packages/internal/economics/broker"]);
+	assert.ok(checks.some(isSelectedTests));
 });

@@ -415,6 +415,21 @@ describe("release OCI app staging", () => {
 		});
 	});
 
+	it("drops only non-Linux protoc binaries from the codegen image", () => {
+		const requireTool = createRequire(
+			join(root, "tools/schema-tools/package.json"),
+		);
+		const assets = z
+			.array(z.object({ platform: z.string(), executable: z.string() }))
+			.parse(requireTool("protoc/assets.json"));
+		const excluded = assets
+			.filter((asset) => asset.platform !== "linux")
+			.map((asset) => `protoc/bin/${asset.executable}`);
+		expect([...RELEASE_OCI_STAGE_SPECS["hobo-codegen"].drop].sort()).toEqual(
+			excluded.sort(),
+		);
+	});
+
 	it("stages SDK tarballs, site output, and the MCP dependency marker", () => {
 		expect(RELEASE_OCI_STAGE_SPECS["hobo-sdk"]).toEqual({
 			kind: "sdk",

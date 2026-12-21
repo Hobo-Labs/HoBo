@@ -188,7 +188,7 @@ export const AuthSessionState = Schema.Union([
 		revokedAtMs: EpochMs,
 		reason: NonEmptyReason,
 	}),
-]);
+]).pipe(Schema.toTaggedUnion("_tag"));
 export type AuthSessionState = typeof AuthSessionState.Type;
 
 export class AuthSession extends Domain.Aggregate(
@@ -204,6 +204,32 @@ export class AuthSession extends Domain.Aggregate(
 			RefreshAuthSession,
 			RevokeAuthSession,
 		],
+
+		invariants: {
+			originObserved: (state) =>
+				state._tag !== "Active" ||
+				state.observedBoxes.includes(state.originBoxId),
+		},
+		transitions: {
+			sessionOwner: ({ before, after }) =>
+				before._tag === "Empty" ||
+				(after._tag !== "Empty" &&
+					before.workspaceId === after.workspaceId &&
+					before.principalId === after.principalId &&
+					before.issuerOrigin === after.issuerOrigin),
+			revocationFinal: ({ before, after, command }) =>
+				before._tag !== "Revoked" &&
+				(command._tag !== "RevokeAuthSession" ||
+					(before._tag === "Active" &&
+						after._tag === "Revoked" &&
+						after.handleDigest === before.handleDigest)),
+			resumeCount: ({ before, after, command }) =>
+				command._tag !== "ResumeAuthSession" ||
+				(before._tag === "Active" &&
+					after._tag === "Active" &&
+					after.resumeCount === before.resumeCount + 1 &&
+					after.observedBoxes.includes(command.boxId)),
+		},
 		decide: {
 			EstablishAuthSession: Effect.fn(function* (state, cmd, { now }) {
 				if (state._tag !== "Empty") {

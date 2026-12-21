@@ -1,0 +1,24 @@
+{
+	"extends": "./tsconfig.base.json",
+	"compilerOptions": {
+		"noEmit": true,
+		"rootDir": ".",
+		"types": [
+			"node"
+		]
+	},
+	"contentMappers": [
+		{
+			"package": "./scripts/checks/model-mapper",
+			"include": [
+				"packages/internal/providers/iac/alchemy/data-models/*",
+				"packages/internal/providers/ci/gh-actions/data-models/*"
+			]
+		}
+	],
+	"include": [
+		"scripts/checks/model-mapper/*.mts",
+		"packages/internal/providers/iac/alchemy/data-models/*",
+		"packages/internal/providers/ci/gh-actions/data-models/*"
+	]
+}

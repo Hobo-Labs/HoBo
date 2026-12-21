@@ -1,6 +1,6 @@
 import { ok, strictEqual, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { bind, parse } from "../../../economics/calculator/model/bind.mts";
 
@@ -8,7 +8,7 @@ const read = (name: string) =>
 	readFileSync(new URL(name, import.meta.url), "utf8");
 const model = read("UsageCounter.smt2");
 const solve = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+	solveSmt(30, {
 		input,
 		encoding: "utf8",
 	}).trim();

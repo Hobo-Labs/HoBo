@@ -1,10 +1,10 @@
 import { ok, strictEqual } from "node:assert/strict";
+import { solveSmt } from "@hobo/model-check/smt";
 import type ts from "typescript";
 import { bind, parse } from "./bind.mts";
 
 export { parse };
 
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 export const program = parse(
 	readFileSync(new URL("../dist/placement-costs.js", import.meta.url), "utf8"),
@@ -32,7 +32,7 @@ export function theorem(name: string, bindings: Record<string, string>) {
 		source = source.replaceAll(mark, value);
 	}
 	const run = (input: string) =>
-		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+		solveSmt(15, {
 			input,
 			encoding: "utf8",
 		}).trim();

@@ -79,6 +79,7 @@ import {
 	int8,
 	type PgClientLike,
 	type PgListenerLike,
+	type PgParam,
 	type PgPoolLike,
 	type PgRow,
 	text,
@@ -191,6 +192,13 @@ export interface PostgresEventStore extends DurableEventStore {
 	end(): Promise<void>;
 }
 
+const EVENT_TUPLES = Array.from(
+	{ length: EVENTSTORE_LIMITS.maxBatchEvents },
+	(_, row) =>
+		`(${Array.from({ length: 18 }, (_, col) => `$${row * 18 + col + 1}`).join(", ")})`,
+);
+const INSERT_TARGET_BYTES = 2 * 1024 * 1024;
+
 const MAX_TX_ATTEMPTS = 3;
 const READ_PAGE = EVENTSTORE_LIMITS.maxReadPage;
 
@@ -253,6 +261,12 @@ export function createPostgresEventStore(
 			"invalid-config",
 			"protected actor stream prefixes must be nonempty and bounded",
 		);
+	const insertEvents = `INSERT INTO ${s}.events (
+           global_position, stream_id, seq, id, type, v, ts, actor, tenant, project,
+           causation_id, correlation_id, lane, payload_codec, data, metadata_codec,
+           meta, idempotency_key
+         ) VALUES`;
+	const insertOne = `${insertEvents} ${EVENT_TUPLES[0]}`;
 	const metrics = createStoreMetrics(
 		options.telemetry,
 		() => {
@@ -1064,6 +1078,9 @@ SELECT EXISTS (
 		const firstAllocated = lastAllocated - BigInt(toWrite.length) + 1n;
 
 		const appended: EventEnvelope[] = [];
+		let params: PgParam[] = [];
+		let rows = 0;
+		let bytes = 0;
 		for (const [index, input] of toWrite.entries()) {
 			const position = firstAllocated + BigInt(index);
 			const envelope = envelopeFor(
@@ -1074,34 +1091,45 @@ SELECT EXISTS (
 				position,
 				now,
 			);
-			await client.query(
-				`INSERT INTO ${s}.events (
-           global_position, stream_id, seq, id, type, v, ts, actor, tenant, project,
-           causation_id, correlation_id, lane, payload_codec, data, metadata_codec,
-           meta, idempotency_key
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
-				[
-					position.toString(),
-					streamId,
-					envelope.seq,
-					envelope.id,
-					envelope.type,
-					envelope.v,
-					envelope.ts,
-					JSON.stringify(envelope.actor),
-					envelope.tenant,
-					envelope.project ?? null,
-					envelope.causationId ?? null,
-					envelope.correlationId ?? null,
-					envelope.lane ?? null,
-					JSON_CODEC,
-					JSON.stringify(envelope.data),
-					JSON_CODEC,
-					JSON.stringify(envelope.meta ?? {}),
-					input.idempotencyKey ?? null,
-				],
-			);
+			const row = [
+				position.toString(),
+				streamId,
+				envelope.seq,
+				envelope.id,
+				envelope.type,
+				envelope.v,
+				envelope.ts,
+				JSON.stringify(envelope.actor),
+				envelope.tenant,
+				envelope.project ?? null,
+				envelope.causationId ?? null,
+				envelope.correlationId ?? null,
+				envelope.lane ?? null,
+				JSON_CODEC,
+				JSON.stringify(envelope.data),
+				JSON_CODEC,
+				JSON.stringify(envelope.meta ?? {}),
+				input.idempotencyKey ?? null,
+			];
 			appended.push(envelope);
+			if (toWrite.length === 1) {
+				await client.query(insertOne, row);
+				continue;
+			}
+			for (const value of row) {
+				if (isJsonString(value)) bytes += Buffer.byteLength(value);
+			}
+			params.push(...row);
+			rows++;
+			if (bytes >= INSERT_TARGET_BYTES || index + 1 === toWrite.length) {
+				await client.query(
+					`${insertEvents} ${EVENT_TUPLES.slice(0, rows).join(", ")}`,
+					params,
+				);
+				params = [];
+				rows = 0;
+				bytes = 0;
+			}
 		}
 		if (toWrite.length > 0 || epoch !== ownerEpoch) {
 			await client.query(

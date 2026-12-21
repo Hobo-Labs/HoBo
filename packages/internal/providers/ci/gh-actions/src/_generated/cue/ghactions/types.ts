@@ -2,7 +2,7 @@
 
 export type CiPolicyAgent37NetworkHostname = string
 export type CiPolicyAgent37NetworkWildcard = string
-export type HostedRunnerProvider = ("blacksmith" | "depot" | "namespace" | "warpbuild" | "ubicloud" | "boat" | "runs-on")
+export type HostedRunnerProvider = ("blacksmith" | "depot" | "namespace" | "warpbuild" | "ubicloud" | "boat" | "runs-on" | "starsling" | "monkci" | "runloft" | "latchkey" | "berrybox" | "celesto" | "instabox" | "lizard" | "groundbox" | "checklane" | "avrea" | "luxor" | "flamewill" | "homemade" | "jog" | "heaven" | "tuist")
 export type RunnerStepKey = ("fleet" | "machine" | "github" | HostedRunnerProvider)
 export type MachineId = string
 export type MachineTime = number

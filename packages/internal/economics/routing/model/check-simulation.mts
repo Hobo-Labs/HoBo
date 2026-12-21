@@ -1,7 +1,7 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { decimalTextContext } from "@hobo/economics-calculator/model/check-decimal";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { verifyCertificateScope } from "./certificate-scope.mts";
 import { verifyCompiler } from "./compiler.mts";
@@ -258,7 +258,7 @@ export function project(model, choices) {
 		definitions.map((x) => x.actual).join("\n"),
 	);
 	const run = (input: string) =>
-		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		solveSmt(30, {
 			input,
 			encoding: "utf8",
 		}).trim();

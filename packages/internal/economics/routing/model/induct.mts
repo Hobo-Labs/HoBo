@@ -1,5 +1,5 @@
 import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { semantics } from "./instructions.mts";
 import { bind, parse, read } from "./syntax.mts";
@@ -146,14 +146,14 @@ return BigInt(x);
 		"(and (bit constant) (bit inputDigit))",
 		apply(prop("all"), "constant", "inputDigit"),
 	);
-	const output = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
+	const output = solveSmt(60, {
 		input: lines.join("\n"),
 		encoding: "utf8",
 	});
 	deepStrictEqual(output.trim().split(/\s+/), answers);
 	const sparse = read("SparseDigits.smt2").replace("@stored", "(> digit 0)");
 	function checkSparse(input: string) {
-		return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		return solveSmt(30, {
 			input,
 			encoding: "utf8",
 		}).trim();

@@ -1,5 +1,5 @@
 import { deepStrictEqual, ok } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { semantics, verifyInstructions } from "./instructions.mts";
 import { verifyRouteTraversal } from "./route-traversal.mts";
@@ -119,7 +119,7 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 		.replace("; operations", lines[0] ?? "")
 		.replace("; selection", lines[1] ?? "");
 	const run = (body: string) =>
-		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
+		solveSmt(60, {
 			input: body,
 			encoding: "utf8",
 		}).trim();
@@ -225,7 +225,7 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 	);
 	verifyRouteTraversal(sparse);
 	function checkSparse(input: string) {
-		return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		return solveSmt(30, {
 			input,
 			encoding: "utf8",
 		}).trim();

@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { accessSync, constants, statfsSync } from "node:fs";
 import { availableParallelism, freemem } from "node:os";
-import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
+import { fromBinary, toBinary } from "@hobo/core/protobuf";
 import type { SqliteConnection } from "@hobo/core/sqlite";
 import {
 	type ParsedHostLease,

@@ -336,7 +336,7 @@ export function guardAlchemyState(
 				return Effect.fail(failure());
 			return state.get({ ...scope, fqn }).pipe(
 				Effect.flatMap((row) => {
-					if (row === undefined) return Effect.succeed(undefined);
+					if (row === undefined) return Effect.undefined;
 					const captured = snapshotStateIdentity(row, fqn);
 					if (captured === undefined) return Effect.fail(failure());
 					// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: the snapshot preserves the stored typed row's data fields and copies its identity.
@@ -402,15 +402,12 @@ export function guardAlchemyState(
 				: Effect.fail(failure()),
 		getOutput: (request) =>
 			scopedRequest(request, scope)
-				? state
-						.getOutput(scope)
-						.pipe(
-							Effect.flatMap((output) =>
-								isLegacyOutputState(output)
-									? Effect.fail(failure())
-									: Effect.succeed(output),
-							),
-						)
+				? state.getOutput(scope).pipe(
+						Effect.filterOrFail(
+							(output) => !isLegacyOutputState(output),
+							() => failure(),
+						),
+					)
 				: Effect.fail(failure()),
 		setOutput: (request) => {
 			const value = stateProperty(request, "value");

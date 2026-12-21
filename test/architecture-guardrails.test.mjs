@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { test } from "vitest";
 
@@ -351,6 +353,44 @@ test("architecture guard skips baselined gaps and rejects baseline entries that 
 
 const demoSourcePath = "packages/family/demo-contract/src/demo.ts";
 
+test("cached architecture checks recheck changed sources, added files and baselines", async () => {
+	await withFixture(async (root) => {
+		await writeCompliantDraftModels(root);
+		await write(root, demoSourcePath, architectureEvidenceSource);
+		const options = {
+			root,
+			files: [demoSourcePath],
+			cacheDir: path.join(root, "cache"),
+		};
+		const check = () => checkArchitectureGuardrails(options);
+		const clean = await check();
+		assert.deepEqual(clean.problems, []);
+		assert.deepEqual(await check(), clean);
+		await write(root, demoSourcePath, rawInputWithEventStoreSource);
+		const failed = await check();
+		assert.ok(failed.problems.length);
+		assert.deepEqual(await check(), failed);
+		await write(root, demoSourcePath, architectureEvidenceSource);
+		assert.deepEqual(await check(), clean);
+		const misplaced = "packages/family/demo-contract/src/new.proto";
+		await write(root, misplaced, "message New {}");
+		assert.ok((await check()).problems.length);
+		await rm(path.join(root, misplaced));
+		await write(
+			root,
+			"scripts/checks/architecture-guardrails-baseline.json",
+			JSON.stringify({
+				"missing-event-architecture": ["packages/family/demo-contract"],
+			}),
+		);
+		assert.ok(
+			(await check()).problems.some(
+				(problem) => problem.code === "stale-guardrail-baseline",
+			),
+		);
+	});
+});
+
 async function problemCodesFor(source, extraFiles = {}) {
 	return withFixture(async (root) => {
 		await writeCompliantDraftModels(root);
@@ -688,4 +728,54 @@ test("architecture guard rejects nested npm/yarn/pnpm lockfiles anywhere in the 
 			],
 		);
 	});
+});
+
+test("contract tests must exercise the consumer and verify the provider", async () => {
+	await withFixture(async (root) => {
+		const file =
+			"packages/family/demo-contract/test/contracts/demo.pact.test.ts";
+		const consumer =
+			'import { Pact, Verifier } from "@pact-foundation/pact"; new Pact(options).executeTest(consume);';
+		const provider = "new Verifier(options).verifyProvider();";
+		for (const [source, expected] of [
+			[consumer, false],
+			[`${consumer} // ${provider}`, false],
+			[consumer + provider, true],
+		]) {
+			await write(root, file, source);
+			const result = await checkArchitectureGuardrails({ root, files: [file] });
+			assert.equal(
+				result.problems.every((problem) => !problem.code.includes("pact")),
+				expected,
+			);
+		}
+	});
+});
+
+test("staged guard rejects added static Pacts only after staging", async () => {
+	const root = await mkdtemp(path.join(tmpdir(), "pact-index-"));
+	const guard = fileURLToPath(
+		new URL("../scripts/checks/architecture-guardrails.mjs", import.meta.url),
+	);
+	const env = { PATH: process.env.PATH, GIT_NO_LAZY_FETCH: "1" };
+	const run = () =>
+		spawnSync(process.execPath, [guard, "--staged"], {
+			cwd: root,
+			env,
+			encoding: "utf8",
+		});
+	try {
+		execFileSync("git", ["-C", root, "init", "-q"], { env });
+		const file = "docs/Café.PACT.JSON";
+		await write(root, file, "{}");
+		const before = run();
+		assert.equal(before.status, 0, before.stderr);
+		execFileSync("git", ["-C", root, "add", "--", file], { env });
+		const staged = run();
+		assert.equal(staged.status, 1, staged.stderr);
+		assert.match(staged.stderr, /static-pact/u);
+		assert.ok(staged.stderr.includes(file));
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
 });

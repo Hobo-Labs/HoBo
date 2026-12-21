@@ -100,6 +100,7 @@ export function createAlchemyTestHarness<Providers extends AnyProvider>(
 	};
 }
 export { isolateAlchemyHome } from "./alchemy-home.js";
+export { verifyDomainTrace } from "./domain-rules.js";
 export {
 	routeFixture,
 	testOperation,

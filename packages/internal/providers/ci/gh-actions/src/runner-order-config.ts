@@ -1,4 +1,5 @@
 import {
+	MAX_RUNNER_ORDER_STEPS,
 	type ParsedRunnerOrder,
 	RUNNER_AUTO_SIZES,
 	RUNNER_RETRY_TARGETS,
@@ -36,7 +37,7 @@ export const RunnerOrderDocumentSchema = z
 					.strict(),
 			)
 			.min(1)
-			.max(16),
+			.max(MAX_RUNNER_ORDER_STEPS),
 
 		skipUnhealthy: z.boolean().optional(),
 		retry: z

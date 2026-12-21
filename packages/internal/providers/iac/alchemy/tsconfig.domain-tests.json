@@ -22,6 +22,8 @@
 		"src/host/sqlite",
 		"src/host/ci",
 		"src/host/identity",
+		"test/rules-domain.test.ts",
+		"test/domain.bench.ts",
 		"test/backend-routing-domain.test.ts",
 		"test/broker-control-domain.test.ts",
 		"test/dispatch-routing-domain.test.ts",

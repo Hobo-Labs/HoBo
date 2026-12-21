@@ -23,6 +23,32 @@ Out of scope for now:
 - Adding provider credentials, static secrets, or live cloud dependencies to default tests.
 - Adding design or planning documents, deferred tasks, or explanatory code comments.
 
+## Deterministic replay
+
+For the same code revision, ordered inputs, seed and initial state, replay must
+reproduce observable results and durable state. This rule follows
+[Trigger.dev’s lessons from deterministic simulation](https://trigger.dev/blog/deterministic-firecracker-vms).
+
+- Capture time, identifiers and external results at the live boundary. Pass them
+  into folds, projections, planners and simulators. Use a monotonic virtual clock
+  for elapsed time and the recorded seed for test choices. Keep real credentials,
+  nonces and production entropy on secure sources.
+- Give equal-priority work a stable tie-breaker. Use the protocol’s ordering or
+  `compareCodeUnits` from `@hobo/core/order` for machine keys. Reserve locale
+  collation for human-facing presentation. Preserve versioned digest formats.
+- Repeat a bounded case with the same seed and inputs. Compare intermediate
+  state at equivalent prefixes and check final results separately across
+  alternative interleavings. Report the failing seed and first divergent step.
+- When changing durability, interrupt a specific side effect before cleanup,
+  restore into a fresh instance, and check for lost, duplicated or stranded work.
+  Include a deliberately broken case that the checker must reject.
+
+`pnpm source:guard -- --staged` checks added JavaScript and TypeScript lines in
+replay, planner, projection, fold, reducer, canonical ordering, clock and
+reference-store paths for direct ambient calls and locale comparisons. Review
+aliases, external I/O and scheduling behavior separately. The check cannot
+prove replay equivalence.
+
 ## Required local checks
 
 Use Node.js ≥ 22.6 (CI is 24; `setup` and `pins:*` need `--experimental-strip-types`) and the repo `packageManager` (`pnpm@10.33.4`). Clone with submodules — a GitHub zip without `external/ts-autocode` is incomplete; `pnpm run pins:fetch` completes a clone made without them, `pnpm run pins:status` checks the checkout against its pin offline, and `pnpm run pins:bump ts-autocode <ref>` moves the pin (commit the gitlink it stages with the change that needs it).
@@ -39,7 +65,59 @@ pnpm run docs:freshness
 pnpm exec node scripts/checks/sdk-contracts.ts
 ```
 
+The SDK deploy integration always installs into a fresh consumer. Offline pack
+processes share a Node compile cache only within that verification. On constrained
+workers, set `HOBO_TEST_TIMEOUT` in milliseconds to raise the ten-minute install
+limit. Allow time for packaging and the subsequent consumer checks as well.
+
+Root verification uses `node --run` to launch each script in order. Root unit
+tasks ignore installed dependencies, build output, Astro state and Turbo logs.
+Their inputs still include workspace sources, shared test setup and fixtures.
+
+`pnpm run test:schema` checks every model package against the same clean stamps
+as `pnpm run codegen:check:affected`. An empty cache runs the full generator.
+Changes to the CUE, Go or Node version pins invalidate all clean stamps.
+Subsequent checks revalidate changed inputs and generated files. A symbolic
+link in a model or generated tree disables reuse for that package. A link in
+the shared generator sources disables reuse for every package. For an
+independent regeneration check, run `pnpm run codegen:check`.
+
+Full verification reuses the site build and schema tests through Turbo.
+It also caches the root contract, behavior and parity suites together after
+the workspace build and unit checks succeed. Package contract tasks retain
+their own cache entries. The runner prewarm workflow imports the workspace
+builder from a sparse checkout. Include any new builder imports in its
+checkout list. Run `pnpm run test:contract`, `pnpm run test:behavior`
+or `pnpm run ci:parity-scorecard:check` for a fresh root suite.
+
+The full architecture scan hashes each package's file list and evidence,
+the guard implementation, baseline and runtime. Only a successful scan
+updates the cache. Run `node scripts/checks/architecture-guardrails.mjs --all --no-cache`
+for an independent scan.
+
+Use `pnpm run verify:full` for full verification with the existing caches.
+To measure end-to-end reuse, run `pnpm run verify:full --benchmark`. It times two
+complete invocations, including the install check. The first starts with empty
+local Turbo, incremental workspace build, lint, code generation, Node, Bun and
+Vitest module caches. The second reuses those same directories. A failed phase
+stops the benchmark. Use `--cold` to run only the first phase. Both modes leave
+the normal caches alone and keep installed dependencies, package downloads,
+existing build outputs and the OS page cache available.
+During a benchmark the linter skips remote seed downloads. Workspace build
+records move to the benchmark cache. Each run keeps its TypeScript project
+files in a separate directory under each package’s `node_modules/.cache` so the
+compiler still finds the package types. Both phases share these files. The
+command removes its own directories on completion or failure.
+
 After merging `main` into a branch that changed dependencies, check the lockfile with `pnpm install --frozen-lockfile`. Git's text merge of `pnpm-lock.yaml` can keep a package entry whose peer suffix names versions `main` already replaced; `pnpm install --lockfile-only --fix-lockfile` rewrites those entries.
+
+Run `node --run typecheck:domain-models` after changing Alchemy or GitHub
+Actions CUE and protobuf bindings. The root typecheck also runs this
+no-emit project. Its TypeScript 7.1 compiler starts the local mapper in
+`scripts/checks/model-mapper` with `--runExternalCode` to resolve type-only
+imports against generated TypeScript. Regenerate bindings before checking.
+Use `node --run test:domain-verification` for the compiled checks and
+`node --run bench:domain` for warm prediction timings.
 
 Optional local hook:
 
@@ -64,6 +142,19 @@ build or, as in CI, the headless shell. Its eight explorations run side by side
 under the headless shell, which denies clipboard access, it found that the
 hand-off page's Copy button left a rejected promise unhandled; Copy now selects
 the code instead when the clipboard refuses.
+
+### TypeScript commands
+
+Run `pnpm run typecheck:root` for root checks and `pnpm run build:packages` for
+workspace emission. Both use tsrs. The import scanner uses its native AST guards
+and releases each parsed source after traversal. A compiler version change
+invalidates saved module facts. Scripts that still need the JavaScript compiler
+API import `typescript-legacy` explicitly. TypeScript 7.1.2 is available as
+`typescript-native`. Keep the default `typescript` dependency at 6.0.3 until
+typescript-eslint and workspace consumers support the native API.
+
+`pnpm run test:scripts` builds the example site’s dependencies
+before the production WIT integration imports the browser and deployment providers.
 
 ## Documentation rule
 
