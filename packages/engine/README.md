@@ -77,6 +77,14 @@ not certify external provider behavior.
 `node model/invoice-dispatch.mts` proves invoices through dispatch; it reads the
 routing quote keys from `@hobo/economics-routing`'s model through `repoPath` from
 `@hobo/repo-root`, so it runs from a checkout.
+The invoice proof splits each precision grid into independent batches of up
+to six observation scales. It waits for every batch in a grid before
+reporting success. Each worker checks the complete ordered solver output,
+including the satisfiable witnesses. The default limit is four workers or
+the available CPU count, whichever is smaller. Set `HOBO_PROOF_WORKERS=1`
+to run the batches serially alongside other proofs. The price mutations
+run separately with an extra simplification step after equation solving.
+
 The engine proofs import the calculator, routing and backend-routing model
 helpers through their `@hobo/economics-*/model/<name>` exports and the built
 modules through the package roots, never by relative path, so the declared
