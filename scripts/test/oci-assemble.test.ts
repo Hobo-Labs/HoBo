@@ -340,6 +340,56 @@ describe("oci-assemble", () => {
 		]);
 	});
 
+	it("invalidates only the changed app or dependency layer and preserves cross-layer hard links", async () => {
+		const ctx = context();
+		const base = baseLayout();
+		const cache = scratch();
+		const modules = join(ctx, "app", "node_modules");
+		mkdirSync(modules);
+		const pkg = join(modules, "pkg.js");
+		writeFileSync(pkg, "v1");
+		const first = await assemble(ctx, base, cache);
+		expect(first.image.layers).toHaveLength(2);
+		expect(first.config.rootfs.diff_ids.slice(-2)).toEqual(
+			first.image.layers.map((layer) => layer.diffId),
+		);
+		expect(
+			first.manifest.layers.slice(-2).map((layer: BlobRef) => layer.digest),
+		).toEqual(first.image.layers.map((layer) => layer.digest));
+		expect((await assemble(ctx, base, cache)).image.digest).toBe(
+			first.image.digest,
+		);
+		writeFileSync(join(ctx, "app", "main.js"), "changed");
+		const edit = await assemble(ctx, base, cache);
+		expect(edit.image.layers[0]).toEqual(first.image.layers[0]);
+		expect(edit.image.layers[1]).not.toEqual(first.image.layers[1]);
+		writeFileSync(pkg, "v2");
+		const updated = await assemble(ctx, base, cache);
+		expect(updated.image.layers[0]).not.toEqual(edit.image.layers[0]);
+		expect(updated.image.layers[1]).toEqual(edit.image.layers[1]);
+		linkSync(pkg, join(ctx, "app", "linked.js"));
+		expect((await assemble(ctx, base, cache)).image.layers).toHaveLength(1);
+	});
+
+	it("merges directories but defers overlapping files to Docker", async () => {
+		const ctx = context();
+		const base = baseLayout();
+		const cache = scratch();
+		const overlay = join(ctx, "overlay", "node_modules");
+		mkdirSync(overlay, { recursive: true });
+		writeFileSync(join(ctx, ".dockerignore"), "");
+		writeFileSync(
+			join(ctx, "Dockerfile"),
+			"FROM base\nWORKDIR /app\nCOPY app /app\nCOPY overlay /app\n",
+		);
+		writeFileSync(join(overlay, "pkg.js"), "first");
+		expect((await assemble(ctx, base, cache)).image.layers).toHaveLength(2);
+		writeFileSync(join(ctx, "overlay", "main.js"), "second");
+		await expect(assemble(ctx, base, cache)).rejects.toBeInstanceOf(
+			UnsupportedDockerfile,
+		);
+	});
+
 	it("is deterministic, reuses a cached layer, and rebuilds when a file changes", async () => {
 		const ctx = context();
 		const base = baseLayout();
@@ -357,7 +407,9 @@ describe("oci-assemble", () => {
 			new Date(1_000_000_000),
 		);
 		const third = await assemble(ctx, base, cache);
-		expect(third.image.layer.diffId).not.toBe(first.image.layer.diffId);
+		expect(third.image.layers[0]?.diffId).not.toBe(
+			first.image.layers[0]?.diffId,
+		);
 	});
 
 	it("hands Dockerfiles it cannot reproduce back to docker build", async () => {
@@ -459,7 +511,7 @@ describe("oci-assemble", () => {
 			'FROM cli AS cli\nFROM base\nUSER root\nCOPY --from=cli --chown=1000:1000 /app /app\nENTRYPOINT ["mcp"]\n',
 		);
 		const copied = await assemble(mcp, base, cache, () => cli.outDir);
-		expect(copied.image.layer).toEqual(cli.image.layer);
+		expect(copied.image.layers).toEqual(cli.image.layers);
 		expect(copied.image.digest).not.toBe(cli.image.digest);
 		expect(copied.config.config.Entrypoint).toEqual(["mcp"]);
 		const changed = context();
@@ -468,7 +520,9 @@ describe("oci-assemble", () => {
 			"FROM cli AS cli\nFROM base\nUSER root\nCOPY --from=cli --chown=1000:1001 /app /app\n",
 		);
 		const rebuilt = await assemble(changed, base, cache, () => cli.outDir);
-		expect(rebuilt.image.layer.digest).not.toBe(cli.image.layer.digest);
+		expect(rebuilt.image.layers[0]?.digest).not.toBe(
+			cli.image.layers[0]?.digest,
+		);
 		expect(rebuilt.listing).toMatch(/1000\/1001 .* app\/main\.js/u);
 	});
 

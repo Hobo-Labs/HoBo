@@ -1126,7 +1126,7 @@ export function applyConfig(
 	base: ImageConfig,
 	plan: AssemblyPlan,
 	labels: ReadonlyMap<string, string>,
-	diffId: string,
+	diffIds: readonly string[],
 	created: string,
 ): ImageConfig {
 	const config: ContainerConfig = { ...base.config };
@@ -1173,15 +1173,15 @@ export function applyConfig(
 		config,
 		rootfs: {
 			type: "layers",
-			diff_ids: [...(base.rootfs?.diff_ids ?? []), diffId],
+			diff_ids: [...(base.rootfs?.diff_ids ?? []), ...diffIds],
 		},
 		history: [
 			...(base.history ?? []),
-			{
+			...diffIds.map(() => ({
 				created,
 				created_by: "hobo oci-assemble",
 				comment: "release app layer",
-			},
+			})),
 		],
 	};
 }
@@ -1499,8 +1499,36 @@ export type AssembledImage = Readonly<{
 	digest: string;
 	size: number;
 	config: string;
-	layer: BuiltLayer;
+	layers: readonly BuiltLayer[];
 }>;
+
+function rejectOverlappingFiles(entries: readonly TarEntry[]): void {
+	const paths = new Map<string, TarEntry["type"]>();
+	for (const { path, type } of entries) {
+		const prior = paths.get(path);
+		if (prior !== undefined && (prior !== "dir" || type !== "dir"))
+			throw new UnsupportedDockerfile(`overlapping file at ${path}`);
+		paths.set(path, type);
+	}
+}
+
+function splitHardlinkSafeLayers(
+	entries: readonly TarEntry[],
+): readonly (readonly TarEntry[])[] {
+	const dependency = (path: string) =>
+		/(?:^|\/)app\/node_modules(?:\/|$)/u.test(path);
+	const dependencies: TarEntry[] = [];
+	const application: TarEntry[] = [];
+	for (const entry of entries) {
+		const inDeps = dependency(entry.path);
+		if (entry.type === "link" && inDeps !== dependency(entry.linkname ?? ""))
+			return [entries];
+		(inDeps ? dependencies : application).push(entry);
+	}
+	return dependencies.length && application.length
+		? [dependencies, application]
+		: [entries];
+}
 
 export async function assembleOciImage(
 	options: AssembleOptions,
@@ -1552,23 +1580,23 @@ export async function assembleOciImage(
 		stages,
 		epoch,
 	});
-	let layer: BuiltLayer;
+	const layers: BuiltLayer[] = [];
 	try {
-		const reused = reusedStageLayer(entries, stageLayers);
-		if (reused === undefined)
-			layer = await buildLayer(
-				entries,
-				options.outDir,
-				options.cache,
-				stageLayers,
-			);
-		else {
-			linkOrCopy(reused.blob, blobPath(options.outDir, reused.digest));
-			layer = {
-				digest: reused.digest,
-				diffId: reused.diffId,
-				size: reused.size,
-			};
+		rejectOverlappingFiles(entries);
+		for (const group of splitHardlinkSafeLayers(entries)) {
+			const reused = reusedStageLayer(group, stageLayers);
+			if (reused === undefined) {
+				layers.push(
+					await buildLayer(group, options.outDir, options.cache, stageLayers),
+				);
+			} else {
+				linkOrCopy(reused.blob, blobPath(options.outDir, reused.digest));
+				layers.push({
+					digest: reused.digest,
+					diffId: reused.diffId,
+					size: reused.size,
+				});
+			}
 		}
 	} finally {
 		for (const stage of stageLayers.values())
@@ -1578,7 +1606,7 @@ export async function assembleOciImage(
 		base.config,
 		plan,
 		options.labels,
-		layer.diffId,
+		layers.map((layer) => layer.diffId),
 		created,
 	);
 	const configBlob = writeBlob(options.outDir, JSON.stringify(config));
@@ -1592,11 +1620,11 @@ export async function assembleOciImage(
 		},
 		layers: [
 			...base.manifest.layers,
-			{
+			...layers.map((layer) => ({
 				mediaType: GZIP_TAR_LAYER,
 				digest: layer.digest,
 				size: layer.size,
-			},
+			})),
 		],
 	};
 	const manifestBlob = writeBlob(options.outDir, JSON.stringify(manifest));
@@ -1630,6 +1658,6 @@ export async function assembleOciImage(
 		digest: manifestBlob.digest,
 		size: manifestBlob.size,
 		config: configBlob.digest,
-		layer,
+		layers,
 	};
 }
