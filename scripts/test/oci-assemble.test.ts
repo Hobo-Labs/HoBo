@@ -341,7 +341,72 @@ describe("oci-assemble", () => {
 		]);
 	});
 
-	it("stores SDK tarballs across gzip members and compresses mixed layers", async () => {
+	it.each([
+		[
+			"/srv/tools",
+			[
+				"node_modules/vendor/index.js",
+				"node_modules/@hobo/internal/index.js",
+				"node_modules/@hobo-labs/sdk/index.js",
+				"main.js",
+			],
+		],
+		[
+			"/plugins",
+			["wasm/node_modules/vendor/index.js", "wasm/index.js", "secret/index.js"],
+		],
+		["/site/dist", ["_astro/script.js", "examples/worker.wasm", "index.html"]],
+		["/sdk/artifacts", ["one.tgz", "two.tgz", "MANIFEST.json"]],
+	] as const)("isolates edits under %s", async (dest, paths) => {
+		const ctx = scratch();
+		const base = baseLayout();
+		const cache = scratch();
+		writeFileSync(join(ctx, "Dockerfile"), `FROM base\nCOPY payload ${dest}\n`);
+		for (const path of paths) {
+			const file = join(ctx, "payload", path);
+			mkdirSync(join(file, ".."), { recursive: true });
+			writeFileSync(file, "initial");
+		}
+		let previous = (await assemble(ctx, base, cache)).image;
+		expect(previous.layers.length).toBeGreaterThanOrEqual(paths.length);
+		const changed = new Set<number>();
+		for (const path of paths) {
+			writeFileSync(join(ctx, "payload", path), "updated payload");
+			const next = (await assemble(ctx, base, cache)).image;
+			const edits = next.layers.flatMap((layer, i) =>
+				layer.digest === previous.layers[i]?.digest ? [] : [i],
+			);
+			expect(edits).toHaveLength(1);
+			for (const index of edits) changed.add(index);
+			previous = next;
+		}
+		expect(changed.size).toBe(paths.length);
+	});
+
+	it("bounds package layers and preserves hard links between packages", async () => {
+		const ctx = context();
+		const base = baseLayout();
+		const cache = scratch();
+		const scope = join(ctx, "app/node_modules/@hobo");
+		for (let i = 0; i < 40; i++) {
+			const dir = join(scope, String(i));
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(join(dir, "index.js"), String(i));
+		}
+		const first = await assemble(ctx, base, cache);
+		expect(first.image.layers).toHaveLength(23);
+		writeFileSync(join(scope, "39/index.js"), "changed");
+		const edit = await assemble(ctx, base, cache);
+		expect(
+			edit.image.layers.filter(
+				(layer, i) => layer.digest !== first.image.layers[i]?.digest,
+			),
+		).toHaveLength(1);
+		linkSync(join(scope, "0/index.js"), join(scope, "1/linked.js"));
+		expect((await assemble(ctx, base, cache)).image.layers).toHaveLength(1);
+	});
+
+	it("stores SDK tarballs across gzip members and reuses them across metadata changes", async () => {
 		const ctx = scratch();
 		const base = baseLayout();
 		const cache = scratch();
@@ -362,7 +427,7 @@ describe("oci-assemble", () => {
 				sdk.outDir,
 				"blobs",
 				"sha256",
-				sdk.manifest.layers.at(-1).digest.slice(7),
+				sdk.manifest.layers.at(-2).digest.slice(7),
 			),
 		);
 		expect(sha256(bytes)).toBe(layer?.digest);
@@ -374,7 +439,8 @@ describe("oci-assemble", () => {
 		);
 		writeFileSync(join(artifacts, "other.txt"), "additional payload");
 		const mixed = await assemble(ctx, base, cache);
-		expect(mixed.image.layers[0]?.size).toBeLessThan(packed.length);
+		expect(mixed.image.layers[0]).toEqual(layer);
+		expect(mixed.image.layers[1]).not.toEqual(sdk.image.layers[1]);
 	});
 
 	it("invalidates only the changed app or dependency layer and preserves cross-layer hard links", async () => {
