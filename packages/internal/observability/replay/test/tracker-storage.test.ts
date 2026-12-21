@@ -249,3 +249,39 @@ describe("tracker + dual fixtures", () => {
 		expect(pack.playwrightRefs).toContain("trace.zip");
 	});
 });
+
+it("drains automatic writes in order before concurrent stops publish the final session", async () => {
+	const fixtures = createMemoryDualFixtures();
+	const lifecycle: string[] = [];
+	const tracker = createTracker({
+		correlation: buildCorrelation({ stationId: "station:local" }),
+		index: fixtures.index,
+		store: {
+			...fixtures.blobs,
+			async put(...args) {
+				await Promise.resolve();
+				return fixtures.blobs.put(...args);
+			},
+		},
+		batchSize: 1,
+		now: () => "2026-01-01T00:00:00.000Z",
+		engine: createFixtureRecordEngine(
+			[1, 2].map((timestamp) => ({ type: 3, timestamp, data: { source: 5 } })),
+		),
+		onEvent: (event) => lifecycle.push(event.type),
+	});
+	const results = await Promise.all([tracker.stop(), tracker.stop()]);
+	expect(results[0]?.chunkCount).toBe(2);
+	expect(results[1]).toEqual(results[0]);
+	expect(lifecycle).toEqual([
+		"replay.Started",
+		"replay.ChunkIngested",
+		"replay.ChunkIngested",
+		"replay.Ended",
+	]);
+	expect(
+		(await fixtures.index.listChunks(tracker.sessionId)).map(
+			(c) => c.createdAt,
+		),
+	).toEqual(["2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z"]);
+});

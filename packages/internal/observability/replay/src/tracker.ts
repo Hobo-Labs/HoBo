@@ -113,10 +113,12 @@ export type TrackerHandle = Readonly<{
 export function createTracker(options: TrackerOptions): TrackerHandle {
 	const decision = evaluateRecordingPolicy(options.policy ?? {});
 	const privacy = decision.privacy;
+	const now = options.now ?? (() => new Date().toISOString());
+	const startedAt = now();
 	const sessionId =
 		options.sessionId ??
-		`sess-${options.correlation.stationId.replace(/[^a-z0-9]+/gi, "-")}-${Date.now().toString(36)}`;
-	const now = options.now ?? (() => new Date().toISOString());
+		`sess-${options.correlation.stationId.replace(/[^a-z0-9]+/gi, "-")}-${Date.parse(startedAt).toString(36)}`;
+
 	let seq = 0;
 	let eventSeq = 0;
 	const buffer: RrwebEvent[] = [];
@@ -150,7 +152,7 @@ export function createTracker(options: TrackerOptions): TrackerHandle {
 			schemaVersion: REPLAY_SCHEMA_VERSION,
 			id: sessionId,
 			status,
-			startedAt: extra?.startedAt ?? now(),
+			startedAt: extra?.startedAt ?? startedAt,
 			...(extra?.endedAt !== undefined && { endedAt: extra.endedAt }),
 			correlation,
 			privacy,
@@ -160,23 +162,6 @@ export function createTracker(options: TrackerOptions): TrackerHandle {
 		});
 		await options.index.upsert(record);
 		return record;
-	};
-
-	const flush = async () => {
-		if (!decision.enabled || buffer.length === 0) {
-			buffer.length = 0;
-			return;
-		}
-		const batch = maskRrwebEvents(buffer.splice(0, buffer.length), privacy);
-		const serialized = JSON.stringify(batch);
-		assertNoSensitivePlaintext(serialized);
-		const chunk = await options.store.put(sessionId, seq++, batch);
-		await options.index.appendChunkMeta(sessionId, chunk);
-		emitMeta(REPLAY_EVENTS.ChunkIngested, {
-			blobRef: chunk.blobRef,
-			bytes: chunk.byteSize,
-			chunkSeq: chunk.seq,
-		});
 	};
 
 	if (!decision.enabled) {
@@ -195,13 +180,30 @@ export function createTracker(options: TrackerOptions): TrackerHandle {
 		});
 	}
 
-	const startedAt = now();
 	// Synchronous lifecycle start so dual-fixture proofs stay deterministic.
 	emitMeta(REPLAY_EVENTS.Started, {
 		isolationClass: correlation.isolationClass,
 		tenant: correlation.tenant,
 	});
-	void persistSession("recording", { startedAt });
+	let writes = persistSession("recording", { startedAt }).then(() => {});
+	let stopResult: Promise<SessionRecord> | undefined;
+	const flush = () => {
+		if (buffer.length === 0) return writes;
+		const batch = maskRrwebEvents(buffer.splice(0, buffer.length), privacy);
+		writes = writes.then(async () => {
+			assertNoSensitivePlaintext(JSON.stringify(batch));
+			const chunk = await options.store.put(sessionId, seq++, batch, now());
+			await options.index.appendChunkMeta(sessionId, chunk);
+			emitMeta(REPLAY_EVENTS.ChunkIngested, {
+				blobRef: chunk.blobRef,
+				bytes: chunk.byteSize,
+				chunkSeq: chunk.seq,
+			});
+		});
+		return writes;
+	};
+	const observeFailure = () => undefined;
+	void writes.catch(observeFailure);
 
 	const engine = options.engine ?? createFixtureRecordEngine();
 	stopEngine = engine.start({
@@ -210,14 +212,14 @@ export function createTracker(options: TrackerOptions): TrackerHandle {
 			if (stopped || !decision.enabled) return;
 			buffer.push(event);
 			if (buffer.length >= batchSize) {
-				void flush();
+				void flush().catch(observeFailure);
 			}
 		},
 	});
 
-	if ("setInterval" in globalThis) {
+	if (flushIntervalMs > 0 && "setInterval" in globalThis) {
 		timer = setInterval(() => {
-			void flush();
+			void flush().catch(observeFailure);
 		}, flushIntervalMs);
 		// Don't keep process alive solely for flush timer in Node tests.
 		const handle: { unref?: () => void } = Object(timer);
@@ -247,6 +249,7 @@ export function createTracker(options: TrackerOptions): TrackerHandle {
 				errorId,
 				...(controlPlaneEventId !== undefined && { controlPlaneEventId }),
 			});
+			await writes;
 			const cur = await options.index.get(sessionId);
 			if (cur) {
 				await options.index.upsert(Object.freeze({ ...cur, correlation }));
@@ -256,33 +259,33 @@ export function createTracker(options: TrackerOptions): TrackerHandle {
 				...(controlPlaneEventId !== undefined && { controlPlaneEventId }),
 			});
 		},
-		async stop() {
-			if (stopped) {
-				return options.index.get(sessionId);
-			}
-			stopped = true;
-			stopEngine?.();
-			if (timer) clearInterval(timer);
-			await flush();
-			const cur = await options.index.get(sessionId);
-			const ended: SessionRecord = Object.freeze({
-				schemaVersion: REPLAY_SCHEMA_VERSION,
-				id: sessionId,
-				status: "ended" as const,
-				startedAt: cur?.startedAt ?? now(),
-				endedAt: now(),
-				correlation,
-				privacy,
-				chunkCount: cur?.chunkCount ?? 0,
-				totalBytes: cur?.totalBytes ?? 0,
-				...(cur?.summary !== undefined && { summary: cur.summary }),
-			});
-			await options.index.upsert(ended);
-			emitMeta(REPLAY_EVENTS.Ended, {
-				chunkCount: ended.chunkCount,
-				totalBytes: ended.totalBytes,
-			});
-			return ended;
+		stop() {
+			stopResult ??= (async () => {
+				stopped = true;
+				stopEngine?.();
+				if (timer) clearInterval(timer);
+				await flush();
+				const cur = await options.index.get(sessionId);
+				const ended: SessionRecord = Object.freeze({
+					schemaVersion: REPLAY_SCHEMA_VERSION,
+					id: sessionId,
+					status: "ended" as const,
+					startedAt: cur?.startedAt ?? startedAt,
+					endedAt: now(),
+					correlation,
+					privacy,
+					chunkCount: cur?.chunkCount ?? 0,
+					totalBytes: cur?.totalBytes ?? 0,
+					...(cur?.summary !== undefined && { summary: cur.summary }),
+				});
+				await options.index.upsert(ended);
+				emitMeta(REPLAY_EVENTS.Ended, {
+					chunkCount: ended.chunkCount,
+					totalBytes: ended.totalBytes,
+				});
+				return ended;
+			})();
+			return stopResult;
 		},
 	});
 }

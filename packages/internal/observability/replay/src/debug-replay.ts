@@ -154,12 +154,13 @@ export function createDebugReplayRecorder(input: {
 		...(input.env !== undefined && { env: input.env }),
 	});
 	const now = input.now ?? (() => new Date().toISOString());
+	const startedAt = now();
 	const sessionId =
 		input.sessionId ??
-		`debug-${input.correlation.stationId.replace(/[^a-z0-9]+/gi, "-")}-${Date.now().toString(36)}`;
+		`debug-${input.correlation.stationId.replace(/[^a-z0-9]+/gi, "-")}-${Date.parse(startedAt).toString(36)}`;
 	const batchSize = Math.max(1, Math.floor(input.batchSize ?? 50));
 	const privacy = defaultPrivacyPolicy();
-	const startedAt = now();
+
 	let eventSequence = 0;
 	let itemSequence = 0;
 	let chunkSequence = 0;
@@ -169,7 +170,7 @@ export function createDebugReplayRecorder(input: {
 	let stopped = false;
 	let failure: unknown;
 	let stopResult: Promise<DebugReplayRecording | undefined> | undefined;
-	const buffer: DebugReplayRecordInput[] = [];
+	const buffer: (DebugReplayRecordInput & { timestamp: number })[] = [];
 	const chunks: RecordingChunk[] = [];
 
 	const emit = (type: ReplayEvent["type"], data: JsonObject) => {
@@ -255,7 +256,7 @@ export function createDebugReplayRecorder(input: {
 						const envelope = createDebugTrackEnvelope({
 							...entry,
 							sequence: itemSequence++,
-							timestamp: entry.timestamp ?? Date.now(),
+							timestamp: entry.timestamp,
 							level,
 						});
 						return envelope ? [envelope] : [];
@@ -263,7 +264,7 @@ export function createDebugReplayRecorder(input: {
 				);
 				if (batch.length === 0) return;
 				const seq = chunkSequence++;
-				const chunk = await input.store.put(sessionId, seq, batch);
+				const chunk = await input.store.put(sessionId, seq, batch, now());
 				await input.index.appendChunkMeta(sessionId, chunk);
 				chunks.push(chunk);
 				emit(REPLAY_EVENTS.ChunkIngested, {
@@ -292,7 +293,10 @@ export function createDebugReplayRecorder(input: {
 		bufferedCount: () => buffer.length,
 		record(entry) {
 			if (stopped) return false;
-			buffer.push(entry);
+			buffer.push({
+				...entry,
+				timestamp: entry.timestamp ?? Date.parse(now()),
+			});
 			if (buffer.length >= batchSize) queueBuffered();
 			return true;
 		},
