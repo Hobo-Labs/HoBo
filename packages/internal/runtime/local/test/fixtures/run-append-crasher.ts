@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { sqliteProviderInstallModule } from "@hobo/core/sqlite";
@@ -11,44 +11,29 @@ const APPEND_CRASHER_SCRIPT = fileURLToPath(
 	new URL("./append-crasher.mts", import.meta.url),
 );
 
-const ACKED_BEFORE_KILL = 3;
-
-export function runAppendCrasher(dataDir: string): Promise<number[]> {
-	return new Promise((resolve, reject) => {
-		const child = spawn(
-			process.execPath,
-			[
-				"--experimental-transform-types",
-				"--import",
-				TS_SOURCE_LOADER,
-				"--import",
-				sqliteProviderInstallModule(),
-				APPEND_CRASHER_SCRIPT,
-				dataDir,
-			],
-			{
-				stdio: ["ignore", "pipe", "inherit"],
-			},
+export function runAppendCrasher(dataDir: string, partialRows: 1 | 2): void {
+	const result = spawnSync(
+		process.execPath,
+		[
+			"--experimental-transform-types",
+			"--import",
+			TS_SOURCE_LOADER,
+			"--import",
+			sqliteProviderInstallModule(),
+			APPEND_CRASHER_SCRIPT,
+			dataDir,
+			String(partialRows),
+		],
+		{ encoding: "utf8", timeout: 15000, killSignal: "SIGKILL" },
+	);
+	if (result.error) throw result.error;
+	if (
+		result.signal !== "SIGKILL" ||
+		result.stdout !==
+			`ACKED seq=3\nACKED seq=6\nACKED seq=9\nCRASH rows=${partialRows}\n`
+	) {
+		throw new Error(
+			`append crash probe missed its target (${result.status}, ${result.signal}): ${result.stdout} ${result.stderr}`,
 		);
-		const acked: number[] = [];
-		let buffer = "";
-
-		child.stdout.on("data", (chunk: Buffer) => {
-			buffer += chunk.toString("utf8");
-			const lines = buffer.split("\n");
-			buffer = lines.pop() ?? "";
-			for (const line of lines) {
-				const match = /^ACKED seq=(\d+)$/.exec(line.trim());
-				if (match) {
-					acked.push(Number(match[1]));
-					if (acked.length >= ACKED_BEFORE_KILL) {
-						child.kill("SIGKILL");
-					}
-				}
-			}
-		});
-
-		child.on("error", reject);
-		child.on("close", () => resolve(acked));
-	});
+	}
 }

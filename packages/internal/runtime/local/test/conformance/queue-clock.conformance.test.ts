@@ -1,4 +1,4 @@
-import { parseRunId } from "@hobo/core";
+import { parseRunId, parseScheduleId } from "@hobo/core";
 import { runQueueClockConformance } from "@hobo/testing-conformance";
 import { describe, expect, it } from "vitest";
 import {
@@ -81,5 +81,36 @@ describe("@hobo/runtime-local Queue + Clock conformance", () => {
 		expect(
 			assertMutatedFireFactRejects(runtime.clock.trace(), replayClockTrace),
 		).toBe(true);
+	});
+});
+
+it("matches uninterrupted clock state across every restart and tied deadline", () => {
+	const options = { seed: "seeded", startInstant: "2026-06-26T00:00:00.000Z" };
+	const live = createRuntimeLocalQueueClock(options);
+	let restored = createRuntimeLocalQueueClock(options);
+	for (const { clock } of [live, restored]) {
+		clock.sleep(parseRunId("slow"), 30, { idempotencyKey: "slow" });
+		clock.sleep(parseRunId("fast"), 10, { idempotencyKey: "fast" });
+		clock.cron(parseScheduleId("pulse"), { everyMs: 15 });
+	}
+	for (const delta of [9, 1, 0, 5, 15]) {
+		restored = createRuntimeLocalQueueClock({ snapshot: restored.snapshot() });
+		expect(restored.snapshot()).toStrictEqual(live.snapshot());
+		expect(restored.clock.advance(delta)).toStrictEqual(
+			live.clock.advance(delta),
+		);
+		expect(restored.snapshot()).toStrictEqual(live.snapshot());
+	}
+	expect(
+		replayClockTrace(restored.clock.trace(), { seed: options.seed }),
+	).toMatchObject({
+		seed: options.seed,
+		finalNow: "2026-06-26T00:00:00.030Z",
+		fireOrder: [
+			"timer:timer-2",
+			"cron:pulse:1",
+			"cron:pulse:2",
+			"timer:timer-1",
+		],
 	});
 });

@@ -27,34 +27,18 @@ describe("@hobo/runtime-local EventStore conformance", () => {
 				dataDirFactory: conformanceDataDir,
 				removeDataDir: (dir) => rmSync(dir, { recursive: true, force: true }),
 				crashProbe: async (createStore, dataDir) => {
-					const acked = await runAppendCrasher(dataDir);
+					runAppendCrasher(dataDir, 2);
 					const store = createStore({ dataDir, clock: createManualClock() });
 					try {
 						const events = await collectStream(store, "durability:crash");
-						if (acked.length < 3) {
-							return false;
-						}
-						for (const seq of acked) {
-							if (!events.some((event) => event.seq === seq)) {
-								return false;
-							}
-						}
-						const groups = new Map<string, number>();
-						for (const event of events) {
-							if (!event.correlationId) {
-								continue;
-							}
-							groups.set(
-								event.correlationId,
-								(groups.get(event.correlationId) ?? 0) + 1,
-							);
-						}
-						for (const count of groups.values()) {
-							if (count !== 0 && count !== 3) {
-								return false;
-							}
-						}
-						return events.every((event, index) => event.seq === index + 1);
+						return (
+							events.length === 9 &&
+							events.every(
+								(event, index) =>
+									event.seq === index + 1 &&
+									event.correlationId === `batch-${Math.floor(index / 3)}`,
+							)
+						);
 					} finally {
 						store.close();
 					}

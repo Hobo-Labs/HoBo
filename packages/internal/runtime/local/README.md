@@ -171,3 +171,15 @@ The crash recovery test starts a child process with the SQLite installer.
 The test build explicitly builds `@hobo/data-node-sqlite` so the child can
 load it from a clean checkout. Applications select the provider through
 the runtime configuration.
+
+## Crash and replay checks
+
+Clock replay verifies every clock, timer and cron entry, including pending
+timers. Queue events share the log and are checked separately. On restore the
+queue keeps the lease deadline and clears the lost worker’s processing flag.
+
+The SQLite durability and conformance tests kill a child process after one
+and two inserts respectively in the fourth three-event transaction. The
+parent requires three acknowledgements, evidence that the target was reached,
+and SIGKILL. Reopening must return exactly the nine committed events.
+The fault injection lives entirely in the test driver.

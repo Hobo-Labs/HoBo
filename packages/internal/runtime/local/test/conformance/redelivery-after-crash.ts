@@ -24,14 +24,18 @@ export async function runRedeliveryAfterCrash(
 		{ idempotencyKey: key },
 	);
 
-	await runtime.queue
-		.handle(queue, async (message) => {
+	let snapshot: ReturnType<typeof runtime.snapshot> = null;
+	await runtime.queue.handle(
+		queue,
+		async (message) => {
 			recordEffect(message.idempotencyKey);
-			throw new Error("crash before complete");
-		})
-		.catch(ignoreWorkerCrashBeforeComplete);
-
-	const restored = createRuntime({ snapshot: runtime.snapshot() });
+			snapshot = runtime.snapshot();
+		},
+		{ visibilityTimeoutMs: 10 },
+	);
+	if (snapshot === null) throw new Error("handler never reached crash window");
+	const restored = createRuntime({ snapshot });
+	restored.clock.advance(10);
 	const redelivery = await restored.queue.handle(queue, async (message) => {
 		recordEffect(message.idempotencyKey);
 	});
@@ -42,5 +46,3 @@ export async function runRedeliveryAfterCrash(
 		messageId: enqueued.messageId,
 	};
 }
-
-function ignoreWorkerCrashBeforeComplete(): void {}

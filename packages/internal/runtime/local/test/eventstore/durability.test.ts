@@ -99,37 +99,29 @@ describe("runtime-local EventStore durability", () => {
 
 	it("crashMidAppendAtomicity survives SIGKILL with whole batches only", async () => {
 		const dataDir = mkdtempSync(join(tmpdir(), "hobo-es-crash-"));
-		const acked = await runAppendCrasher(dataDir);
-		const store = createRuntimeLocalEventStore({
-			dataDir,
-			clock: createManualClock(),
-		});
-		const events = await collectStream(store, "durability:crash");
-
-		expect(acked.length).toBeGreaterThanOrEqual(3);
-		for (const seq of acked) {
-			expect(events.some((event) => event.seq === seq)).toBe(true);
-		}
-
-		const groups = new Map<string, number>();
-		for (const event of events) {
-			if (!event.correlationId) {
-				continue;
+		try {
+			runAppendCrasher(dataDir, 1);
+			const store = createRuntimeLocalEventStore({
+				dataDir,
+				clock: createManualClock(),
+			});
+			try {
+				const events = await collectStream(store, "durability:crash");
+				expect(events).toHaveLength(9);
+				for (const [index, event] of events.entries()) {
+					const batch = Math.floor(index / 3);
+					expect(event).toMatchObject({
+						seq: index + 1,
+						correlationId: `batch-${batch}`,
+						data: { batch, step: (index % 3) + 1 },
+					});
+				}
+			} finally {
+				store.close();
 			}
-			groups.set(
-				event.correlationId,
-				(groups.get(event.correlationId) ?? 0) + 1,
-			);
+		} finally {
+			rmSync(dataDir, { recursive: true, force: true });
 		}
-		for (const count of groups.values()) {
-			expect([0, 3]).toContain(count);
-		}
-
-		expect(events.map((event) => event.seq)).toEqual(
-			[...events.keys()].map((index) => index + 1),
-		);
-		store.close();
-		rmSync(dataDir, { recursive: true, force: true });
 	}, 30_000);
 });
 
