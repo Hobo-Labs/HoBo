@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { globSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { createRequire, findPackageJSON } from "node:module";
+import { dirname, join, relative, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import ts from "typescript";
 
@@ -32,9 +32,44 @@ function digest(files: Iterable<string | URL>) {
 	}
 	return hash.digest("hex");
 }
+const root = fileURLToPath(new URL("../../../../../../", import.meta.url));
+const lock = readFileSync(join(root, "pnpm-lock.yaml"), "utf8");
+export function proofLock(text: string, importers: Set<string>) {
+	const header = "\nimporters:\n\n";
+	const start = text.indexOf(header);
+	const end = text.indexOf("\npackages:\n");
+	if (start < 0 || end <= start) return text;
+	const sections = text
+		.slice(start + header.length, end)
+		.trimEnd()
+		.split(/\n(?= {2}\S)/);
+	const seen = new Set<string>();
+	const kept = [];
+	for (const section of sections) {
+		const key = /^ {2}([a-zA-Z0-9_./-]+):(?: \{\})?\n/.exec(
+			`${section}\n`,
+		)?.[1];
+		if (!key || seen.has(key) || /\n\S/.test(section)) return text;
+		seen.add(key);
+		if (importers.has(key)) kept.push(section.trimEnd());
+	}
+	return [...importers].some((name) => !seen.has(name))
+		? text
+		: [text.slice(0, start), ...kept, text.slice(end)].join("\n");
+}
+function lockDigest(files: Set<string>) {
+	const workspaces = new Set(["."]);
+	for (const source of [fileURLToPath(import.meta.url), ...files]) {
+		const manifest = findPackageJSON(pathToFileURL(source));
+		if (!manifest) throw new Error(`Missing workspace manifest for ${source}`);
+		workspaces.add(
+			relative(root, dirname(manifest)).split(sep).join("/") || ".",
+		);
+	}
+	return createHash("sha256").update(proofLock(lock, workspaces)).digest("hex");
+}
 function runtime() {
 	const files: (URL | string)[] = [
-		new URL("../../../../../../pnpm-lock.yaml", import.meta.url),
 		new URL("./check-aggregate-proofs.mts", import.meta.url),
 		new URL(import.meta.url),
 		new URL("./provider-keys.mts", import.meta.url),
@@ -60,7 +95,8 @@ let dependencies: string | undefined;
 export function diagnosticKey(name: string, source: URL, coverage: string) {
 	if (!inputs.has(name)) return;
 	dependencies ??= runtime();
-	const code = digest(localSources(source));
+	const sources = localSources(source);
+	const code = digest(sources);
 	return createHash("sha256")
 		.update(
 			JSON.stringify([
@@ -68,6 +104,7 @@ export function diagnosticKey(name: string, source: URL, coverage: string) {
 				process.platform,
 				process.arch,
 				dependencies,
+				lockDigest(sources),
 				name,
 				code,
 				coverage,

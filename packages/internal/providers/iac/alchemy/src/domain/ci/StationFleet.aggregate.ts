@@ -249,6 +249,19 @@ function toNonNegativeCount(value: number): NonNegativeCount {
 	return NonNegativeCount.make(Math.max(0, value));
 }
 
+function isNonNegativeMicros(value: number): value is NonNegativeMicros {
+	return (
+		Number.isInteger(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER
+	);
+}
+
+function indexPayers(entries: StationFleetState["payerExposure"]) {
+	const index = new Map<PayerId, NonNegativeMicros>();
+	for (const entry of entries)
+		if (!index.has(entry.payer)) index.set(entry.payer, entry.exposureMicros);
+	return index;
+}
+
 function payerExposureFor(
 	state: StationFleetState,
 	payer: PayerId,
@@ -457,7 +470,10 @@ export class StationFleet extends Domain.Aggregate("StationFleet", {
 				});
 			}
 
-			const excluded = new Set(cmd.excludedPoolIds);
+			const excluded =
+				cmd.excludedPoolIds.length === 0
+					? undefined
+					: new Set(cmd.excludedPoolIds);
 			const reasons: NonEmptyReason[] = [];
 			let chosen: PoolCandidate | undefined;
 			let budgetBlocked:
@@ -468,8 +484,9 @@ export class StationFleet extends Domain.Aggregate("StationFleet", {
 				  }
 				| undefined;
 
+			let payers: Map<PayerId, NonNegativeMicros> | undefined;
 			for (const pool of state.pools) {
-				if (excluded.has(pool.poolId)) {
+				if (excluded?.has(pool.poolId)) {
 					reasons.push(NonEmptyReason.make(`${pool.poolId}:excluded`));
 					continue;
 				}
@@ -498,9 +515,12 @@ export class StationFleet extends Domain.Aggregate("StationFleet", {
 					continue;
 				}
 
-				const costMicros = NonNegativeMicros.make(
-					cmd.requirements.minutes * pool.costPerMinuteMicros,
-				);
+				const costMicros = cmd.requirements.minutes * pool.costPerMinuteMicros;
+				if (!isNonNegativeMicros(costMicros)) {
+					return new NoEligibleRunnerPool({
+						reasons: [NonEmptyReason.make(`${pool.poolId}:cost-overflow`)],
+					});
+				}
 				if (
 					state.ceilingMicros !== null &&
 					state.exposureMicros + costMicros > state.ceilingMicros
@@ -513,18 +533,26 @@ export class StationFleet extends Domain.Aggregate("StationFleet", {
 					reasons.push(NonEmptyReason.make(`${pool.poolId}:station-budget`));
 					continue;
 				}
-				const currentPayerExposure = payerExposureFor(state, pool.payer);
-				if (
-					pool.payerBudgetMicros !== null &&
-					currentPayerExposure + costMicros > pool.payerBudgetMicros
-				) {
-					budgetBlocked = {
-						exposureMicros: currentPayerExposure,
-						requestedMicros: costMicros,
-						ceilingMicros: pool.payerBudgetMicros,
-					};
-					reasons.push(NonEmptyReason.make(`${pool.poolId}:payer-budget`));
-					continue;
+				if (pool.payerBudgetMicros !== null) {
+					if (
+						payers === undefined &&
+						state.pools.length >= 32 &&
+						state.payerExposure.length >= 32
+					)
+						payers = indexPayers(state.payerExposure);
+					const currentPayerExposure =
+						payers === undefined
+							? payerExposureFor(state, pool.payer)
+							: (payers.get(pool.payer) ?? ZERO_MICROS);
+					if (currentPayerExposure + costMicros > pool.payerBudgetMicros) {
+						budgetBlocked = {
+							exposureMicros: currentPayerExposure,
+							requestedMicros: costMicros,
+							ceilingMicros: pool.payerBudgetMicros,
+						};
+						reasons.push(NonEmptyReason.make(`${pool.poolId}:payer-budget`));
+						continue;
+					}
 				}
 				const candidate = { pool, costMicros };
 				if (
