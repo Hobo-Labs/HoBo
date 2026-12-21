@@ -90,3 +90,11 @@ destroy, and replay. Oracles include:
 - rollback metadata is read-only, and the replay baseline is internal
 - interrupt after destroy does not revive a resource
 - apply after destroy recreates instead of leaving a destroyed hole
+
+## Checking control-model replay
+
+The lifecycle property checks each command prefix with `matchesReplay()`.
+It compares serialized state, the last rollback target and retained snapshots.
+A missing retry can leave the visible resource fingerprint unchanged while
+altering the apply count. Reproduce failures with fast-check’s seed and
+shrink path on the same generator revision.
