@@ -16,9 +16,16 @@ import {
 	checkDependencyProtocols,
 	packOfflineDependency,
 	registry,
+	sdkInstallTimeout,
 	verifyCliProvenance,
 	verifyCliSdkArtifacts,
 } from "../release/verify-cli-sdk-artifacts.mts";
+
+test("SDK installs honor a longer test deadline without disabling the default bound", () => {
+	for (const value of [undefined, "", "Infinity", "120000", "2147483648"])
+		assert.equal(sdkInstallTimeout({ HOBO_TEST_TIMEOUT: value }), 600_000);
+	assert.equal(sdkInstallTimeout({ HOBO_TEST_TIMEOUT: "1800000" }), 1_800_000);
+});
 
 test("rejects missing CLI and unsafe artifact names before installation", async () => {
 	const root = await mkdtemp(join(tmpdir(), "hobo-cli-verify-"));

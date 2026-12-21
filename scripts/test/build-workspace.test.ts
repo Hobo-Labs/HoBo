@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import fc from "fast-check";
 import {
@@ -11,6 +17,7 @@ import {
 	parseArgs,
 	parseBuildScript,
 	planBuild,
+	projectsFor,
 	type ResolvedConfig,
 	readWorkspace,
 	resolveConfig,
@@ -21,7 +28,15 @@ import {
 	withLifecycle,
 	wrapperPath,
 } from "../dev/build-workspace.mts";
-import { readWorkspaceInventory } from "../lib/workspace-packages.mts";
+import {
+	CACHE_DIR,
+	removeIsolatedWrappers,
+	wrapperDirectory,
+} from "../lib/build-cache.mts";
+import {
+	REPO_ROOT,
+	readWorkspaceInventory,
+} from "../lib/workspace-packages.mts";
 
 const ROOT = "/repo";
 const emitting: ResolvedConfig = {
@@ -335,6 +350,46 @@ describe("resolveConfig", () => {
 });
 
 describe("planBuild", () => {
+	it("isolates build records without moving the project away from package types", () => {
+		const prior = process.env.HOBO_BUILD_CACHE_DIR;
+		const cache = join(tmpdir(), "isolated-build");
+		try {
+			delete process.env.HOBO_BUILD_CACHE_DIR;
+			const plans = () => planBuild(REPO_ROOT, [pkg("app")], () => emitting);
+			const normal = plans();
+			process.env.HOBO_BUILD_CACHE_DIR = cache;
+			const cold = plans();
+			assert.deepEqual(plans(), cold);
+			assert.notEqual(cold.solutionPath, normal.solutionPath);
+			const [file] = cold.wrappers.keys();
+			assert.ok(file);
+			assert.equal(normal.wrappers.has(file), false);
+			assert.equal(
+				dirname(dirname(file)),
+				join(REPO_ROOT, "packages/app/node_modules/.cache"),
+			);
+			const [reference] = cold.solution.references;
+			assert.ok(reference);
+			assert.equal(resolve(dirname(cold.solutionPath), reference.path), file);
+			process.env.HOBO_BUILD_CACHE_DIR = join(tmpdir(), "another-build");
+			assert.equal(plans().wrappers.has(file), false);
+			assert.notEqual(plans().solutionPath, cold.solutionPath);
+			process.env.HOBO_BUILD_CACHE_DIR = cache;
+			const [project] = projectsFor(REPO_ROOT, pkg("app"), () => emitting);
+			assert.ok(project);
+			assert.equal(
+				project.wrapper,
+				wrapperPath(REPO_ROOT, "packages/app", "tsconfig.json"),
+			);
+			assert.equal(
+				project.buildInfo,
+				join(cache, "packages/app/tsconfig.tsbuildinfo"),
+			);
+		} finally {
+			if (prior === undefined) delete process.env.HOBO_BUILD_CACHE_DIR;
+			else process.env.HOBO_BUILD_CACHE_DIR = prior;
+		}
+	});
 	const packages = [
 		pkg("core"),
 		pkg(
@@ -501,6 +556,35 @@ it("shares discovery while keeping build-only edges out of the dependency invent
 		assert.deepEqual(readWorkspace(root)[0]?.dependencies, ["b", "c"]);
 		writeFileSync(join(root, "pkgs/b/package.json"), "{");
 		assert.throws(() => readWorkspaceInventory(root), SyntaxError);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+it("cleans only the completed benchmark's solution and package wrappers", () => {
+	const root = mkdtempSync(join(tmpdir(), "wrapper-cleanup-"));
+	try {
+		const pkg = join(root, "packages", "app");
+		mkdirSync(pkg, { recursive: true });
+		writeFileSync(
+			join(root, "pnpm-workspace.yaml"),
+			"packages:\n  - packages/*\n",
+		);
+		writeFileSync(join(pkg, "package.json"), "{}");
+		const cache = join(root, "cold");
+		const isolated = wrapperDirectory(cache);
+		const concurrent = wrapperDirectory(join(root, "other"));
+		for (const dir of [root, pkg])
+			for (const name of [CACHE_DIR, isolated, concurrent]) {
+				mkdirSync(join(dir, name), { recursive: true });
+				writeFileSync(join(dir, name, "tsconfig.json"), "{}");
+			}
+		removeIsolatedWrappers(root, cache);
+		for (const dir of [root, pkg]) {
+			assert.equal(existsSync(join(dir, isolated)), false);
+			for (const name of [CACHE_DIR, concurrent])
+				assert.ok(existsSync(join(dir, name, "tsconfig.json")));
+		}
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

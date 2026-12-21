@@ -572,7 +572,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 		const rootLint =
 			process.env.HOBO_PR_ROOT_LINT === "1" &&
 			JSON.parse(readFileSync("package.json", "utf8")).scripts?.["lint:all"] ===
-				"NODE_COMPILE_CACHE=node_modules/.cache/node-compile-cache node --experimental-strip-types --no-warnings scripts/checks/lint.mts";
+				"node --experimental-strip-types --no-warnings scripts/checks/lint.mts";
 		const ids = remainingChecks(
 			JSON.parse(input).tasks,
 			{ rootLint, workspaceSuites },

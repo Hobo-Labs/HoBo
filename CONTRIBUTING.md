@@ -65,6 +65,25 @@ pnpm run docs:freshness
 pnpm exec node scripts/checks/sdk-contracts.ts
 ```
 
+The SDK deploy integration always installs into a fresh consumer. Offline pack
+processes share a Node compile cache only within that verification. On constrained
+workers, set `HOBO_TEST_TIMEOUT` in milliseconds to raise the ten-minute install
+limit. Allow time for packaging and the subsequent consumer checks as well.
+
+Use `pnpm run verify:full` for full verification with the existing caches.
+To measure end-to-end reuse, run `pnpm run verify:full --benchmark`. It times two
+complete invocations, including the install check. The first starts with empty
+local Turbo, incremental workspace build, lint, code generation, Node, Bun and
+Vitest module caches. The second reuses those same directories. A failed phase
+stops the benchmark. Use `--cold` to run only the first phase. Both modes leave
+the normal caches alone and keep installed dependencies, package downloads,
+existing build outputs and the OS page cache available.
+During a benchmark the linter skips remote seed downloads. Workspace build
+records move to the benchmark cache. Each run keeps its TypeScript project
+files in a separate directory under each package’s `node_modules/.cache` so the
+compiler still finds the package types. Both phases share these files. The
+command removes its own directories on completion or failure.
+
 After merging `main` into a branch that changed dependencies, check the lockfile with `pnpm install --frozen-lockfile`. Git's text merge of `pnpm-lock.yaml` can keep a package entry whose peer suffix names versions `main` already replaced; `pnpm install --lockfile-only --fix-lockfile` rewrites those entries.
 
 Run `node --run typecheck:domain-models` after changing Alchemy or GitHub

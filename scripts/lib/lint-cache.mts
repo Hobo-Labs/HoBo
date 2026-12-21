@@ -266,6 +266,12 @@ const RETAINED_PER_SELECTED = 3;
 const RETAINED_MINIMUM = 1000;
 
 export function defaultLintCacheDir(root: string): string {
+	const override = process.env.HOBO_LINT_CACHE_DIR;
+	if (
+		override &&
+		path.resolve(root) === path.resolve(import.meta.dirname, "../..")
+	)
+		return override;
 	const dotGit = path.join(root, ".git");
 	let gitDir: string | undefined;
 	try {
