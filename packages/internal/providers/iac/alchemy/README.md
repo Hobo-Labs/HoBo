@@ -1030,6 +1030,19 @@ For these six commands the checker additionally requires every step in
 these proofs with `node model/command-induction.mts` after building both
 providers. Pass `StationFleet`, `CdStage` or `GhRelayRouter` to select one.
 
+The induction checker defaults to three workers. Set `HOBO_PROOF_WORKERS`
+to change the limit, capped at four workers and the available CPU count.
+It starts steps with more recorded paths first and
+checks results in declaration order. Each worker has its own Alchemy and Z3
+instance. Set `HOBO_PROOF_WORKERS=1` to serialize steps on a memory-constrained
+machine. Set `HOBO_PROOF_TIMING=1` for per-step timings on standard error.
+
+Run `node model/benchmark-induction.mts` to compare worker counts from
+one to four on the same inputs. It accepts the same aggregate names, times
+each run in a separate Node process and checks the output against the
+single-worker run. It includes startup and frame checks in elapsed time.
+Use the direct checker below to measure whole-command diagnostics separately.
+
 For these three aggregates the default run reuses whole-command results
 only when the [diagnostic receipt](model/diagnostic-receipts.json) matches.
 Each receipt covers the emitted aggregate and its local imports, the order
@@ -1087,7 +1100,9 @@ digests because beta.88's explorer generates strings outside the digest schema.
 Run the warm prediction benchmarks from the repository root with one worker.
 They measure local decisions and event folding, excluding storage and network
 time. Fixtures check the chosen resource, remaining balance or verified revision
-before timing. The stage benchmark uses the same promotion sequence as the
+before timing. Fleet settlement releases the last of 8 or 128 reservations
+created through real commands and checks station and payer exposure.
+The stage benchmark uses the same promotion sequence as the
 trace suite and times each command against its own prior state.
 
 ```sh

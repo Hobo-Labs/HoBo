@@ -1,10 +1,7 @@
 import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
-import { randomUUID } from "node:crypto";
-import { unlinkSync, writeFileSync } from "node:fs";
-import type * as Aggregate from "@alchemy.run/domain/Aggregate";
-import * as Prove from "@alchemy.run/domain/Prove";
-import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as Effect from "effect/Effect";
+import { once } from "node:events";
+import { availableParallelism } from "node:os";
+import { Worker } from "node:worker_threads";
 import ts from "typescript";
 import { budgetGuard } from "./check-domain-frames.mts";
 import {
@@ -15,6 +12,7 @@ import {
 	visit,
 	writes,
 } from "./domain-frames.mts";
+import type { Batch, ProofInput, ProofResult } from "./induction-worker.mts";
 import { symbolicKeys } from "./provider-keys.mts";
 import { routeWitness } from "./relay-frames.mts";
 import { parse, read } from "./routing-syntax.mts";
@@ -115,70 +113,54 @@ function extract(path: string, name: string) {
 	});
 	return { prefix: text.slice(0, cls.getStart()), base, id: props.get("id") };
 }
-async function prove(
-	path: string,
-	name: string,
-	body: string,
-	opaque: string[],
-	rules: string[],
-	transitions: string[],
-) {
-	const source = new URL(`${path}.${randomUUID()}.mjs`, import.meta.url);
-	writeFileSync(source, body, { flag: "wx" });
-	try {
-		const library = await import(source.href);
-		const cls: Aggregate.Any = library[name];
-		const report = await Effect.runPromise(
-			Prove.report(cls, {
-				source,
-				suggest: false,
-				opaque: opaque.map((k) => {
-					ok(library[k] instanceof Function, k);
-					return library[k];
-				}),
-			}).pipe(Effect.provide(NodeServices.layer)),
+
+async function runBatch(jobs: Step[]) {
+	const limit = Number(process.env.HOBO_PROOF_WORKERS ?? 3);
+	ok(
+		Number.isSafeInteger(limit) && limit > 0,
+		"HOBO_PROOF_WORKERS must be a positive integer",
+	);
+	const count = Math.min(jobs.length, availableParallelism(), limit, 4);
+	const cursor = new Int32Array(
+		new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT),
+	);
+	const results = new Map<Step, ProofResult>();
+	const workerData: Batch = { jobs, cursor };
+	async function runWorker() {
+		const worker = new Worker(
+			new URL("./induction-worker.mts", import.meta.url),
+			{ workerData },
 		);
-		strictEqual(report.initial, true);
-		deepStrictEqual(report.agreement.differs, []);
-		strictEqual(report.agreement.unordered, 0);
-		deepStrictEqual(
-			report.invariants.map((r) => r.name),
-			rules,
+		worker.on(
+			"message",
+			({
+				index,
+				result,
+				elapsed,
+			}: {
+				index: number;
+				result: ProofResult;
+				elapsed: number;
+			}) => {
+				const job = jobs[index];
+				ok(job);
+				results.set(job, result);
+				if (process.env.HOBO_PROOF_TIMING === "1")
+					console.error(
+						`[${results.size}/${jobs.length}] ${job.name}.${job.command} ${job.tags.join(",")} ${job.rules.join(",")} ${Math.round(elapsed)} ms`,
+					);
+			},
 		);
-		deepStrictEqual(
-			report.transitions.map((r) => r.name),
-			transitions,
-		);
-		for (const rule of report.invariants) strictEqual(rule.initial, true);
-		strictEqual(report.commands.length, 1);
-		const [row] = report.commands;
-		ok(row);
-		strictEqual(row.command, cls.definition.commands[0]?.tag);
-		strictEqual(row.dies, undefined);
-		if (row.accepted !== true) throw new Error(Prove.render(report));
-		const verdicts = [row.schema];
-		for (const rule of [...report.invariants, ...report.transitions]) {
-			const [entry] = rule.commands;
-			ok(entry && entry.command === row.command && entry.paths === row.paths);
-			verdicts.push(entry.verdict);
-		}
-		for (const v of verdicts)
-			if (v._tag !== "Proved" && v._tag !== "Bounded")
-				throw new Error(Prove.render(report));
-		return {
-			paths: row.paths,
-			results: [...new Set(verdicts.map((v) => v._tag))],
-			bounds: [
-				...new Set(verdicts.flatMap((v) => ("reason" in v ? [v.reason] : []))),
-			],
-			agreement: report.agreement,
-			unkept: report.unkept,
-			unread: report.unread,
-			assumptions: report.assumptions,
-		};
-	} finally {
-		unlinkSync(source);
+		const [code] = await once(worker, "exit");
+		strictEqual(code, 0, "Induction worker failed");
 	}
+	const workers = await Promise.allSettled(
+		Array.from({ length: count }, runWorker),
+	);
+	for (const worker of workers)
+		if (worker.status === "rejected") throw worker.reason;
+	strictEqual(results.size, jobs.length);
+	return results;
 }
 const plans = new Map([
 	[
@@ -204,26 +186,14 @@ const plans = new Map([
 		},
 	],
 ]);
-export async function checkInduction(name: string, commands: string[]) {
-	const plan = plans.get(name);
-	if (!plan) {
-		deepStrictEqual(commands, []);
-		return;
-	}
-	deepStrictEqual(commands, plan.commands);
-	const path = `${plan.dir}/${name}.aggregate.js`;
-	const def = await load(plan.dir, name);
+type Step = ProofInput & { command: string; tags: string[] };
+async function prepare(name: string, dir: string, commands: string[]) {
+	const path = `${dir}/${name}.aggregate.js`;
+	const def = await load(dir, name);
 	const library = await import(new URL(path, import.meta.url).href);
 	const { prefix, base, id } = extract(path, name);
 	const transitions = Object.keys(def.transitions);
-	const expected = new Map(
-		Object.entries(JSON.parse(read("./induction-coverage.json"))),
-	);
-	deepStrictEqual(new Set(expected.keys()), new Set(plans.keys()));
-	let assumptions: Prove.Report["assumptions"] | undefined;
-	const steps = [];
-	const unread = new Set<string>();
-	const unkept = new Set<string>();
+	const pending: Step[] = [];
 	for (const command of commands) {
 		const covered = new Set<string>();
 		const release = command === "ReleaseBalancedSlot";
@@ -329,34 +299,57 @@ export async function checkInduction(name: string, commands: string[]) {
  transitions:{${transitions.map((k) => `${k}:${def.transitions[k]}`).join(",")}},
  decide:{${tag}:${decide}},evolve:{${evolve.join(",")}}
  }){}`;
-				const result = await prove(
+				pending.push({
+					command,
+					tags,
 					path,
 					name,
 					body,
-					name === "GhRelayRouter" ? routes : [],
+					opaque: name === "GhRelayRouter" ? routes : [],
 					rules,
 					transitions,
-				);
-				assumptions ??= result.assumptions;
-				deepStrictEqual(result.assumptions, assumptions);
-				for (const item of result.unread) unread.add(item);
-				for (const item of result.unkept) unkept.add(item);
-				const step = {
-					command,
-					events: tags,
-					rules,
-					paths: result.paths,
-					verdicts: result.results,
-					bounds: result.bounds,
-					compared: result.agreement.compared,
-					uncompared: result.agreement.uncompared,
-				};
-
-				steps.push(step);
-				console.log("Induction", name, step);
+				});
 			}
 		}
 		deepStrictEqual(covered, new Set(Object.keys(def.invariants)));
+	}
+	return pending;
+}
+const expected = new Map<string, { steps: { paths: number }[] }>(
+	Object.entries(JSON.parse(read("./induction-coverage.json"))),
+);
+deepStrictEqual(new Set(expected.keys()), new Set(plans.keys()));
+function verify(
+	name: string,
+	pending: Step[],
+	reports: Map<Step, ProofResult>,
+) {
+	let assumptions: ProofResult["assumptions"] | undefined;
+	const steps = [];
+	const unread = new Set<string>();
+	const unkept = new Set<string>();
+	for (const item of pending) {
+		const { command, tags, rules } = item;
+		const result = reports.get(item);
+		ok(result);
+
+		assumptions ??= result.assumptions;
+		deepStrictEqual(result.assumptions, assumptions);
+		for (const item of result.unread) unread.add(item);
+		for (const item of result.unkept) unkept.add(item);
+		const step = {
+			command,
+			events: tags,
+			rules,
+			paths: result.paths,
+			verdicts: result.results,
+			bounds: result.bounds,
+			compared: result.agreement.compared,
+			uncompared: result.agreement.uncompared,
+		};
+
+		steps.push(step);
+		console.log("Induction", name, step);
 	}
 	deepStrictEqual(
 		{ assumptions, unread: [...unread], unkept: [...unkept], steps },
@@ -364,11 +357,34 @@ export async function checkInduction(name: string, commands: string[]) {
 		name,
 	);
 }
+
+async function checkPlans(names: string[]) {
+	const batches = await Promise.all(
+		names.map(async (name) => {
+			const plan = plans.get(name);
+			ok(plan, name);
+			return { name, steps: await prepare(name, plan.dir, plan.commands) };
+		}),
+	);
+	const jobs = batches.flatMap(({ name, steps }) => {
+		const recorded = expected.get(name);
+		ok(recorded, name);
+		strictEqual(recorded.steps.length, steps.length, name);
+		return steps.map((input, i) => ({
+			input,
+			paths: recorded.steps[i]?.paths ?? 0,
+		}));
+	});
+	jobs.sort((a, b) => b.paths - a.paths);
+	const results = await runBatch(jobs.map((job) => job.input));
+	for (const { name, steps } of batches) verify(name, steps, results);
+}
+export async function checkInduction(name: string, commands: string[]) {
+	const plan = plans.get(name);
+	deepStrictEqual(commands, plan?.commands ?? []);
+	if (plan) await checkPlans([name]);
+}
 if (import.meta.main)
-	for (const name of process.argv.length > 2
-		? process.argv.slice(2)
-		: plans.keys()) {
-		const plan = plans.get(name);
-		ok(plan, name);
-		await checkInduction(name, plan.commands);
-	}
+	await checkPlans(
+		process.argv.length > 2 ? process.argv.slice(2) : [...plans.keys()],
+	);
