@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
-import { join, resolve } from "node:path";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import {
+	existsSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { constants, tmpdir } from "node:os";
+import { delimiter, join, resolve } from "node:path";
 import { it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { verificationEnv } from "../dev/verify-full.mts";
 
 it("keeps runner caches stable across steps and honors the caller's paths", () => {
@@ -61,3 +73,64 @@ it("anchors a relative TMPDIR and derived caches before entering a package", () 
 		assert.ok(value.startsWith(join(root, isolated)), key);
 	}
 });
+
+if (process.platform !== "win32") {
+	for (const signal of ["SIGINT", "SIGTERM"] as const) {
+		it(`drains the benchmark on ${signal} before removing isolated files`, async () => {
+			const root = mkdtempSync(join(tmpdir(), "verify-interrupt-"));
+			const runner = fileURLToPath(
+				new URL("../dev/verify-full.mts", import.meta.url),
+			);
+			const wrappers = new URL("../lib/build-cache.mts", import.meta.url).href;
+			try {
+				writeFileSync(
+					join(root, "package.json"),
+					JSON.stringify({ type: "commonjs" }),
+				);
+				writeFileSync(
+					join(root, "pnpm"),
+					`#!/usr/bin/env node
+const {existsSync, mkdirSync, writeFileSync} = require("node:fs");
+import(${JSON.stringify(wrappers)}).then(({wrapperDirectory}) => {
+	const cache = process.env.HOBO_BUILD_CACHE_DIR;
+	const wrapper = wrapperDirectory(cache);
+	mkdirSync(cache, {recursive: true});
+	mkdirSync(wrapper, {recursive: true});
+	const timer = setTimeout(() => process.exit(2), 3000);
+	process.once("${signal}", () => setTimeout(() => {
+		if (existsSync(cache) && existsSync(wrapper)) writeFileSync("drained", wrapper);
+		clearTimeout(timer);
+	}, 50));
+	console.log("ready");
+});
+`,
+					{ mode: 0o755 },
+				);
+				const child = spawn(process.execPath, [runner, "--benchmark"], {
+					cwd: root,
+					env: {
+						...process.env,
+						TMPDIR: root,
+						PATH: [root, process.env.PATH].join(delimiter),
+					},
+					timeout: 8000,
+					killSignal: "SIGKILL",
+				});
+				const done = once(child, "close");
+				child.stdout.once("data", () => child.kill(signal));
+				const [code] = await done;
+				assert.equal(code, 128 + constants.signals[signal]);
+				const wrapper = readFileSync(join(root, "drained"), "utf8");
+				assert.equal(existsSync(join(root, wrapper)), false);
+				assert.deepEqual(
+					readdirSync(root).filter((name) =>
+						name.startsWith("hobo-verification-"),
+					),
+					[],
+				);
+			} finally {
+				rmSync(root, { recursive: true, force: true });
+			}
+		});
+	}
+}

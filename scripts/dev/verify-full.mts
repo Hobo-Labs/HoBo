@@ -1,7 +1,9 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { constants, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { removeIsolatedWrappers } from "../lib/build-cache.mts";
 import { commandForPlatform } from "../lib/env.ts";
@@ -32,7 +34,20 @@ export function verificationEnv(
 	return result;
 }
 
-function verify(args: string[]): number {
+function signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean {
+	if (!Number.isSafeInteger(pid) || pid < 2)
+		throw new Error(`Invalid verification process group ${pid}`);
+	try {
+		process.kill(-pid, signal);
+		return true;
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "ESRCH")
+			return false;
+		throw error;
+	}
+}
+
+async function verify(args: string[]): Promise<number> {
 	const benchmark = args.length === 1 && args[0] === "--benchmark";
 	const cold = args.length === 1 && args[0] === "--cold";
 	if (args.length && !benchmark && !cold)
@@ -41,6 +56,7 @@ function verify(args: string[]): number {
 		cold || benchmark
 			? mkdtempSync(resolve(tmpdir(), "hobo-verification-"))
 			: undefined;
+	let safeToClean = true;
 	try {
 		const env = verificationEnv(process.cwd(), process.env, dir);
 		const invocation = benchmark
@@ -50,20 +66,59 @@ function verify(args: string[]): number {
 			? ["cold", "warm"]
 			: [cold ? "cold" : "normal"]) {
 			const start = performance.now();
-			const result = spawnSync(invocation.command, invocation.args, {
+			const grouped = dir !== undefined && process.platform !== "win32";
+			const child = spawn(invocation.command, invocation.args, {
 				env,
+				detached: grouped,
 				stdio: "inherit",
 			});
-			const seconds = ((performance.now() - start) / 1000).toFixed(3);
-			console.log(
-				`verify:full ${phase} ${seconds}s exit=${result.status ?? result.signal}`,
-			);
-			if (result.error) throw result.error;
-			if (result.status !== 0) return result.status ?? 1;
+			const pid = child.pid;
+			let interrupted: NodeJS.Signals | undefined;
+			let escalation: NodeJS.Timeout | undefined;
+			const forward = (signal: NodeJS.Signals) => {
+				if (grouped && pid !== undefined) signalGroup(pid, signal);
+				else child.kill(signal);
+			};
+			const interrupt = (signal: NodeJS.Signals) => {
+				if (interrupted) return;
+				interrupted = signal;
+				forward(signal);
+				escalation = setTimeout(() => forward("SIGKILL"), 2000).unref();
+			};
+			process.on("SIGINT", interrupt);
+			process.on("SIGTERM", interrupt);
+			try {
+				await once(child, "close");
+				const seconds = ((performance.now() - start) / 1000).toFixed(3);
+				const signal = interrupted ?? child.signalCode;
+				console.log(
+					`verify:full ${phase} ${seconds}s exit=${signal ?? child.exitCode}`,
+				);
+				if (signal) {
+					if (grouped && pid !== undefined) {
+						safeToClean = false;
+						const deadline = performance.now() + 4000;
+						while (signalGroup(pid, 0)) {
+							if (performance.now() >= deadline)
+								throw new Error(
+									`Verification group still active; preserving ${dir}`,
+								);
+							await delay(25);
+						}
+						safeToClean = true;
+					}
+					return 128 + constants.signals[signal];
+				}
+				if (child.exitCode !== 0) return child.exitCode ?? 1;
+			} finally {
+				clearTimeout(escalation);
+				process.off("SIGINT", interrupt);
+				process.off("SIGTERM", interrupt);
+			}
 		}
 		return 0;
 	} finally {
-		if (dir) {
+		if (dir && safeToClean) {
 			try {
 				removeIsolatedWrappers(process.cwd(), join(dir, "build"));
 			} finally {
@@ -74,6 +129,6 @@ function verify(args: string[]): number {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-	process.exitCode = verify(
+	process.exitCode = await verify(
 		process.argv.slice(2).filter((arg) => arg !== "--"),
 	);
