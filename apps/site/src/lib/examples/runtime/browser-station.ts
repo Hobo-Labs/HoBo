@@ -8,6 +8,10 @@ export { parseBrowserRuntimeManifest } from "../runtime-manifest.js";
 
 export interface BrowserWitStationHost {
 	readonly url: string;
+	readonly frameAssets?: readonly {
+		readonly name: string;
+		readonly blob: Blob;
+	}[];
 	readonly evidence: Pick<
 		BrowserRuntimeManifest,
 		"componentDigest" | "witWorld" | "toolchain"
@@ -49,6 +53,7 @@ export async function browserWitRuntimeAvailable(
 
 export async function createBrowserWitStationHost(
 	input: BrowserWitStationInput,
+	mode: "standalone" | "frame" = "standalone",
 ): Promise<BrowserWitStationHost> {
 	const manifestUrl = new URL(
 		`${input.assetBaseUrl.replace(/\/$/u, "")}/manifest.json`,
@@ -76,19 +81,32 @@ export async function createBrowserWitStationHost(
 		Promise.all(
 			wasmNames.map(async (name) => {
 				const bytes = await fetchVerifiedAsset(name, manifest, manifestUrl);
-				return { name, base64: encodeBase64(bytes) };
+				return { name, bytes };
 			}),
 		),
 	]);
+	const frameAssets =
+		mode === "frame"
+			? wasmAssets.map(({ name, bytes }) => ({
+					name,
+					blob: new Blob([bytes], { type: "application/wasm" }),
+				}))
+			: undefined;
 	const html = buildBrowserWitStationHtml({
 		...input,
 		entryModuleSource: new TextDecoder().decode(entryBytes),
-		wasmAssets,
+		wasmAssets: frameAssets
+			? null
+			: wasmAssets.map(({ name, bytes }) => ({
+					name,
+					base64: encodeBase64(bytes),
+				})),
 		manifest,
 	});
 	const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
 	return {
 		url,
+		frameAssets,
 		evidence: {
 			componentModel: true,
 			componentDigest: manifest.componentDigest,
@@ -102,10 +120,7 @@ export async function createBrowserWitStationHost(
 export function buildBrowserWitStationHtml(
 	input: Omit<BrowserWitStationInput, "assetBaseUrl"> & {
 		readonly entryModuleSource: string;
-		readonly wasmAssets: readonly {
-			readonly name: string;
-			readonly base64: string;
-		}[];
+		readonly wasmAssets: BrowserWitStationHtmlConfig["wasmAssets"];
 		readonly manifest: BrowserRuntimeManifest;
 	},
 ): string {
@@ -180,6 +195,18 @@ export function buildBrowserWitStationHtml(
     document.querySelector("#station").textContent = config.stationId;
     document.querySelector("#proof").textContent = "verified WIT runtime · component provenance " + config.componentDigest;
 
+    function requestFrameAssets() {
+      return new Promise(resolve => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = event => {
+          channel.port1.close();
+          resolve(event.data);
+        };
+        parent.postMessage({
+          source: "hobo-browser-station", stationId: config.stationId, status: "assets"
+        }, "*", [channel.port2]);
+      });
+    }
     function decodeBase64(value) {
       if (Uint8Array.fromBase64) return Uint8Array.fromBase64(value);
       const binary = atob(value);
@@ -416,9 +443,10 @@ export function buildBrowserWitStationHtml(
 	    try {
 	      const objectUrls = [];
 	      let moduleSource = config.entryModuleSource;
-	      for (const asset of config.wasmAssets) {
-	        const bytes = decodeBase64(asset.base64);
-	        const assetUrl = URL.createObjectURL(new Blob([bytes], { type: "application/wasm" }));
+	      const assets = config.wasmAssets ?? await requestFrameAssets();
+	      for (const asset of assets) {
+	        const blob = asset.blob ?? new Blob([decodeBase64(asset.base64)], { type: "application/wasm" });
+	        const assetUrl = URL.createObjectURL(blob);
 	        objectUrls.push(assetUrl);
 	        moduleSource = moduleSource.replaceAll("./" + asset.name, assetUrl);
 	        moduleSource = moduleSource.replaceAll(asset.name, assetUrl);
@@ -492,10 +520,12 @@ type BrowserWitStationHtmlConfig = {
 	readonly restored?: readonly { text: string; completed: boolean }[];
 	readonly componentDigest: string;
 	readonly entryModuleSource: string;
-	readonly wasmAssets: readonly {
-		readonly name: string;
-		readonly base64: string;
-	}[];
+	readonly wasmAssets:
+		| null
+		| readonly {
+				readonly name: string;
+				readonly base64: string;
+		  }[];
 };
 
 function safeJson(value: BrowserWitStationHtmlConfig): string {
@@ -525,7 +555,7 @@ async function fetchVerifiedAsset(
 	name: string,
 	manifest: BrowserRuntimeManifest,
 	manifestUrl: URL,
-): Promise<Uint8Array> {
+): Promise<Uint8Array<ArrayBuffer>> {
 	const response = await fetch(new URL(name, manifestUrl), {
 		redirect: "error",
 		signal: AbortSignal.timeout(60000),
@@ -551,7 +581,7 @@ function hex(bytes: Uint8Array): string {
 export function waitForStation(
 	frame: HTMLIFrameElement,
 	stationId: string,
-	url: string,
+	host: BrowserWitStationHost,
 ): Promise<void> {
 	return new Promise((resolve, reject) => {
 		const timeout = window.setTimeout(
@@ -564,6 +594,12 @@ export function waitForStation(
 				event.data?.source !== "hobo-browser-station" ||
 				event.data?.stationId !== stationId
 			) {
+				return;
+			}
+			const port = event.ports[0];
+			if (event.data.status === "assets" && host.frameAssets && port) {
+				port.postMessage(host.frameAssets);
+				port.close();
 				return;
 			}
 			done(
@@ -579,6 +615,6 @@ export function waitForStation(
 			else resolve();
 		}
 		window.addEventListener("message", receive);
-		frame.src = url;
+		frame.src = host.url;
 	});
 }
