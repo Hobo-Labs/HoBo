@@ -184,6 +184,7 @@ from the workspace directory so they load the same compiler as the package.
 
 - `@hobo/codegen` resolves native declaration handles and tracks inherited tsconfigs.
 - `@hobo/commands` checks JSX emit and native diagnostics against generated projects.
+- `@hobo/patterns` uses native import syntax and pins the compiler in four starters.
 
 `pnpm run test:scripts` builds the example site’s dependencies
 before the production WIT integration imports the browser and deployment providers.
