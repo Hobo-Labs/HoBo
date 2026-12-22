@@ -16,8 +16,6 @@ import {
 	workspaceStoreDir,
 } from "../src/source-workspace.js";
 
-const PURGE_SETTING = "--config.confirmModulesPurge";
-
 let workspace: string;
 let hostEnv: NodeJS.ProcessEnv;
 
@@ -41,14 +39,6 @@ function pnpm(args: readonly string[], env: NodeJS.ProcessEnv) {
 		encoding: "utf8",
 		env,
 	});
-}
-
-function pnpmMajorVersion(): number {
-	const version = pnpm(["--version"], hostEnv);
-	expect(version.status, version.stderr).toBe(0);
-	const major = Number.parseInt(version.stdout.trim().split(".")[0] ?? "", 10);
-	expect(Number.isInteger(major), version.stdout).toBe(true);
-	return major;
 }
 
 beforeEach(() => {
@@ -95,38 +85,19 @@ describe("the source workspace install a host starts without a TTY", () => {
 	it("replaces node_modules installed from another pnpm store", () => {
 		const result = pnpm(SOURCE_WORKSPACE_INSTALL_ARGS, hostEnv);
 		expect(result.status, result.stdout).toBe(0);
-	});
-
-	it("without the purge confirmation setting, pnpm 10 refuses and pnpm 11+ recreates node_modules itself", () => {
-		const result = pnpm(
-			SOURCE_WORKSPACE_INSTALL_ARGS.filter(
-				(arg) => !arg.startsWith(PURGE_SETTING),
-			),
-			hostEnv,
-		);
-		const storeDir = workspaceStoreDir(workspace);
-		expect(storeDir, "node_modules/.modules.yaml storeDir").toBeDefined();
-		if (pnpmMajorVersion() >= 11) {
-			expect(result.status, result.stdout).toBe(0);
-			expect(result.stdout).toContain("has to be recreated");
-			expect(storeDir ?? "").not.toContain("ci-store");
-			expect(
-				existsSync(
-					path.join(
-						workspace,
-						"app",
-						"node_modules",
-						"local-dependency",
-						"package.json",
-					),
+		expect(result.stdout).toContain("has to be recreated");
+		expect(workspaceStoreDir(workspace)).toBeDefined();
+		expect(workspaceStoreDir(workspace)).not.toContain("ci-store");
+		expect(
+			existsSync(
+				path.join(
+					workspace,
+					"app",
+					"node_modules",
+					"local-dependency",
+					"package.json",
 				),
-			).toBe(true);
-		} else {
-			expect(result.stdout).toContain(
-				"ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY",
-			);
-			expect(result.status).toBe(1);
-			expect(storeDir ?? "").toContain("ci-store");
-		}
+			),
+		).toBe(true);
 	});
 });
