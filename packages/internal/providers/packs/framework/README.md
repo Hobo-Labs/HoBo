@@ -213,3 +213,15 @@ capability packs.
 the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
 through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
 package sits in the workspace.
+
+## Ordering
+
+Pack versions order by SemVer precedence with `compareSemver` from `@hobo/core/order`, so a version part beyond the safe integer range is still told apart. The package no longer exports its own `comparePackVersions`.
+
+The upgrade planner compares major identifiers as exact integers. The numeric
+`acceptMajor` and `latestSatisfying` arguments match only the exact integer
+they represent. For example, accepting `9007199254740992` cannot select
+`9007199254740993.0.0`. The numeric `availableMajors` list omits identifiers
+that cannot be represented exactly. Such a major still triggers
+`major-boundary` when it is newer and no other major is accepted. An already
+installed pack can still upgrade within that major.
