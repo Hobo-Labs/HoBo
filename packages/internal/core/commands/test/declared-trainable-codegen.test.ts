@@ -6,6 +6,7 @@ import {
 	rm,
 	writeFile,
 } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -28,6 +29,11 @@ import {
 import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createHoboCli } from "../src/index.js";
+
+const codegenRequire = createRequire(import.meta.resolve("@hobo/codegen"));
+const codegenCompilerVersion: string = codegenRequire(
+	"typescript/package.json",
+).version;
 
 const AMBIENT = `
 @trainable
@@ -660,7 +666,9 @@ describe("ambient @trainable classes in hobo stub", { timeout: 60_000 }, () => {
 			"a jsx value of the wrong type",
 			JSON.stringify({ compilerOptions: { jsx: 5 } }),
 			undefined,
-			/TS5024 Compiler option 'jsx' requires a value of type string/,
+			codegenCompilerVersion.startsWith("6.")
+				? /TS5024 Compiler option 'jsx' requires a value of type string/
+				: /TS5024 Compiler option 'jsx' requires a value of type enum/,
 		],
 		[
 			"a syntax error",
