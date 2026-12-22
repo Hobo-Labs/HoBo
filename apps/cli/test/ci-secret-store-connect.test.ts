@@ -723,7 +723,7 @@ describe("hobo ci secret-store verify", () => {
 				method !== "GET" &&
 				(url.pathname === "/api/v4/secrets" ||
 					url.pathname === "/api/v4/secrets/VERCEL_TOKEN" ||
-					/^\/api\/v1\/projects\/[^/]+\/(?:memberships\/)?identities$/u.test(
+					/^\/api\/v1\/projects\/[^/]+\/memberships\/identities$/u.test(
 						url.pathname,
 					))
 			)
@@ -774,7 +774,7 @@ describe("hobo ci secret-store verify", () => {
 						);
 			}
 			const memberships =
-				/^\/api\/v1\/projects\/([^/]+)\/(?:memberships\/)?identities$/u.exec(
+				/^\/api\/v1\/projects\/([^/]+)\/memberships\/identities$/u.exec(
 					url.pathname,
 				);
 			if (memberships) {
@@ -1132,7 +1132,7 @@ describe("hobo ci secret-store verify", () => {
 		);
 		expect(login.status).toBe(200);
 		const membership = await fake.fetch(
-			"https://app.infisical.com/api/v1/projects/proj-runtime/identities",
+			"https://app.infisical.com/api/v1/projects/proj-runtime/memberships/identities",
 			{
 				headers: {
 					authorization: `Bearer ${accessOf("deploy-credential-identity")}`,

@@ -60,8 +60,19 @@ hobo fleet status --fleet <fleet-id>
 
 A `PERSONAL` device runs work authored by its owner's linked identities at
 `S1` or higher, organisation work only at `S3`, and never fork or public
-work. Keys live in `HOBO_FLEET_HOME` (default `~/.hobo/fleet`, refused inside
-a git checkout).
+work. The sign-in, the enrollment and the keys live in `HOBO_FLEET_HOME`
+(default `fleet` under `HOBO_HOME`, so `~/.hobo/fleet` when neither is set;
+refused inside a git checkout).
+
+If you signed in or enrolled with `HOBO_HOME` set before this default followed
+it, those files are still in `~/.hobo/fleet` and `hobo fleet` reports that you
+are signed out or not enrolled. Set `HOBO_FLEET_HOME="$HOME/.hobo/fleet"` to
+keep using them there, or move them:
+
+1. Stop the fleet service, so nothing writes to the old directory.
+2. Move `~/.hobo/fleet` to `$HOBO_HOME/fleet`. Do not copy it: two copies of one
+   device raise a [clone alarm](./clone-alarm.md).
+3. Run `hobo fleet service install` again, then reload and start the service.
 
 ## 4. Leave
 

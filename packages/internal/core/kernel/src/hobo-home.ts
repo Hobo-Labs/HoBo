@@ -1,6 +1,6 @@
 import { mkdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, sep } from "node:path";
+import { dirname, isAbsolute, join, sep, win32 } from "node:path";
 
 export const HOBO_HOME_DIRNAME = ".hobo";
 
@@ -35,12 +35,24 @@ export function resolveHoboHome(
 		explicit.startsWith("~/") ||
 		explicit.startsWith(`~${sep}`);
 	if (tilde) return join(userHome(env, account, explicit), explicit.slice(1));
-	if (!isAbsolute(explicit))
+	if (!namesOnePlace(explicit))
 		throw new HoboHomeUnavailable(
-			`HOBO_HOME must be an absolute path (got ${JSON.stringify(explicit)})`,
+			`HOBO_HOME must be an absolute path${driveNote(explicit)} (got ${JSON.stringify(explicit)})`,
 			{ remedy: "set HOBO_HOME to an absolute path, or unset it" },
 		);
 	return explicit;
+}
+
+function lacksDrive(path: string): boolean {
+	return process.platform === "win32" && win32.parse(path).root.length === 1;
+}
+
+function namesOnePlace(path: string): boolean {
+	return isAbsolute(path) && !lacksDrive(path);
+}
+
+function driveNote(path: string): string {
+	return lacksDrive(path) ? " with a drive or a server name" : "";
 }
 
 function userHome(
@@ -77,9 +89,9 @@ function absoluteUserHome(
 	source: string,
 	variable: string,
 ): string {
-	if (isAbsolute(value)) return value;
+	if (namesOnePlace(value)) return value;
 	throw new HoboHomeUnavailable(
-		`${source} must be an absolute path (got ${JSON.stringify(value)})`,
+		`${source} must be an absolute path${driveNote(value)} (got ${JSON.stringify(value)})`,
 		{ remedy: `set HOBO_HOME to an absolute path, or set ${variable} to one` },
 	);
 }

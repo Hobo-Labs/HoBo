@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it } from "vitest";
-import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	AccountSchema,
 	ConfigurationSchema,
@@ -22,6 +21,7 @@ import {
 	createScriptedPipelineBackend,
 	type ScriptedPipelineBackendOptions,
 } from "../src/testing.js";
+import { hostedRunnerProviders } from "./fixtures/hosted-runner-providers.js";
 
 const NOW = "2026-10-27T12:00:00Z";
 const stores = new Set<LeaseStore>();
@@ -72,7 +72,7 @@ function pipeline(id = "build") {
 }
 function store(path = ":memory:") {
 	const result = new LeaseStore(path, undefined, {
-		providers: githubCiProviders,
+		providers: hostedRunnerProviders,
 	});
 	stores.add(result);
 	return result;

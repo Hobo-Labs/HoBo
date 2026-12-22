@@ -35,8 +35,8 @@ Enforces HoBo's compile-time-first technical standards on changed files:
 - No manifest lists one dependency twice in a section.
 - No tracked file downloads a file and then executes, extracts or installs it
   without checking a pinned sha256 digest.
-- Git hooks, agent hooks and the formal-check runner start lanes under the Node
-  that mise.toml pins.`);
+- Git hooks, agent hooks, root lane scripts and the formal-check runner start
+  lanes under the Node that mise.toml pins.`);
 		process.exit(0);
 	}
 }
@@ -417,7 +417,7 @@ const unpinnedNodeFindings = trackedUnpinnedNodeFindings(mode === "staged");
 if (unpinnedNodeFindings.length > 0) {
 	fail(
 		[
-			"Entrypoints that start lanes must use the Node mise.toml pins, not the first one on PATH. In a shell script source scripts/lib/pinned-node.sh and call use_pinned_node before node; in a hook config run `sh <root>/scripts/dev/with-pinned-node.sh node ...`:",
+			"Entrypoints that start lanes must use the Node mise.toml pins, not the first one on PATH. In a shell script source scripts/lib/pinned-node.sh and call use_pinned_node before node; in a hook config or root script run `sh <root>/scripts/dev/with-pinned-node.sh node ...`:",
 			...unpinnedNodeFindings.map(
 				(finding) => `- ${finding.file}:${finding.line}: ${finding.text}`,
 			),

@@ -31,6 +31,7 @@ import {
 } from "@hobo/fleet-core/keys";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { afterEach, describe, expect, it } from "vitest";
+import { FLEET_HELP, runFleetCommand } from "../src/fleet-command.js";
 import {
 	deleteEnrollment,
 	deletePerson,
@@ -114,9 +115,43 @@ describe("settings from the environment", () => {
 		).toEqual(["bus-relay", "p2p"]);
 	});
 
+	it("refuses a sign-in key that would be kept inside a git checkout", async () => {
+		const checkout = await temporary();
+		await mkdir(join(checkout, ".git"));
+		const runtime = createFleetRuntime({
+			env: { HOBO_HOME: join(checkout, "state") },
+			progress: quiet,
+		});
+		const made = await runtime.io.newSignInKey();
+		expect(made).toMatchObject({
+			ok: false,
+			error: { code: "unavailable" },
+		});
+		expect(!made.ok && made.error.message).toContain(
+			"is inside the git checkout",
+		);
+	});
+
+	it("names the home only when a command needs it, so help works with an unusable one", async () => {
+		const env = { HOBO_HOME: "relative" };
+		const runtime = createFleetRuntime({ env, progress: quiet });
+		expect(await runFleetCommand(["--help"], runtime)).toMatchObject({
+			message: FLEET_HELP,
+		});
+		await expect(runFleetCommand(["logout"], runtime)).rejects.toThrow(
+			"HOBO_HOME must be an absolute path",
+		);
+	});
+
 	it("names the home and the service definition paths", () => {
 		expect(hoboFleetHome({ HOBO_FLEET_HOME: "/x" })).toBe("/x");
-		expect(hoboFleetHome({})).toMatch(/\.hobo[\\/]fleet$/);
+		expect(
+			hoboFleetHome({ HOBO_FLEET_HOME: "/x", HOBO_HOME: "/srv/hobo" }),
+		).toBe("/x");
+		expect(hoboFleetHome({ HOBO_HOME: "/srv/hobo", HOME: "/h" })).toBe(
+			join("/srv/hobo", "fleet"),
+		);
+		expect(hoboFleetHome({ HOME: "/h" })).toBe(join("/h", ".hobo", "fleet"));
 		expect(serviceDefinitionPath("linux", { HOME: "/h" })).toBe(
 			"/h/.config/systemd/user/hobo-fleet.service",
 		);

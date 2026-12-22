@@ -1287,3 +1287,5 @@ entry and accepts other entries only as `./model/<name>` mapped to
 ## SMT verification
 
 The `model/check-configuration-search.mts` proof uses [measured SMT dispatch](../../../../tools/model-check/README.md#standalone-smt-lib). Run `bash tools/model-check/install-native.sh` from the repository root to enable pinned native solvers on Linux x64. Keep Z3 installed for new or changed obligations and for machines without those binaries.
+
+Proof models in other packages import `@hobo/economics-calculator/model/journal-blocks` by package name.
