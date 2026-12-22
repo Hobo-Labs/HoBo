@@ -1089,9 +1089,6 @@ importers:
       '@hobo/cloud-cloudflare':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/cloudflare
-      '@hobo/cloud-defaults':
-        specifier: workspace:*
-        version: link:../../packages/internal/providers/cloud/defaults
       '@hobo/contracts':
         specifier: workspace:*
         version: link:../../packages/internal/core/contracts
@@ -1104,18 +1101,12 @@ importers:
       '@hobo/economics-calculator':
         specifier: workspace:*
         version: link:../../packages/internal/economics/calculator
-      '@hobo/manifest-recipes':
-        specifier: workspace:*
-        version: link:../../packages/internal/manifest/recipes
       '@hobo/runtime-browser':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/browser
       '@hobo/runtime-core':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/core
-      '@hobo/sdk':
-        specifier: workspace:*
-        version: link:../../packages/internal/core/sdk
       '@hobo/secrets-infisical':
         specifier: workspace:*
         version: link:../../packages/internal/providers/secrets/infisical
@@ -1132,15 +1123,9 @@ importers:
       '@hobo/cloud-github':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/github
-      '@hobo/cloud-lakebed':
-        specifier: workspace:*
-        version: link:../../packages/internal/providers/cloud/lakebed
       '@hobo/cloud-netlify':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/netlify
-      '@hobo/cloud-webernetes':
-        specifier: workspace:*
-        version: link:../../packages/internal/providers/cloud/webernetes
       '@hobo/example-try-site':
         specifier: workspace:*
         version: link:../../examples/try-site

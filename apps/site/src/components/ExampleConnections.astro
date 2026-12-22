@@ -50,15 +50,6 @@ const { companion } = Astro.props;
   </details>
   <button data-lock hidden type="button">Lock and disconnect</button>
  </section>
- <section data-cloud-prefs hidden>
-  <h3>Preferred clouds</h3>
-  <p>Apply these choices to compatible apps in this repository. You still approve each deployment.</p>
-  <div class="connection-links">
-   <label><input data-default="cloudflare" type="checkbox"/>Cloudflare</label>
-   <label><input data-default="netlify" type="checkbox"/>Netlify</label>
-  </div>
-  <button data-save-targets type="button">Apply choices</button>
- </section>
  <section data-services hidden>
   <h3>Provider keys</h3>
   <p>Saved keys work only with the official provider APIs for this repository. Custom endpoints and hosted relays require separate, one-time keys.</p>

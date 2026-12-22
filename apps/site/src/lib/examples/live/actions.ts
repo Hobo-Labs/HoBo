@@ -80,6 +80,10 @@ export function deploymentActions(
 		request: CloudSource & { provider: Provider },
 	) => Promise<CloudReceipt>,
 	send: typeof fetch,
+	confirm: (
+		record: Deployment,
+		send: typeof fetch,
+	) => Promise<boolean> = verify,
 ) {
 	return async function action(
 		path: string,
@@ -102,7 +106,7 @@ export function deploymentActions(
 		)
 			return Response.json({ token: record.token });
 		if (path === "verify" && record) {
-			record.copy.verified = await verify(record, send);
+			record.copy.verified = await confirm(record, send);
 			return Response.json(record.copy);
 		}
 		if (
@@ -143,7 +147,7 @@ export function deploymentActions(
 			if (kind === "workerd") request.bookings = true;
 			if (kind === "native" && provider === "cloudflare")
 				request.wasmModule = campBinary();
-			if (kind === "nod" && provider === "netlify")
+			if (kind === "nod" && provider !== "cloudflare")
 				request.files = { [nodServicePath]: nodService };
 			const receipt = await deploy(request);
 			const copy: Copy = {
@@ -151,9 +155,8 @@ export function deploymentActions(
 				kind,
 				provider,
 				verified: false,
-
-				expiresAt: receipt.expiresAt,
 			};
+			if (receipt.expiresAt) copy.expiresAt = receipt.expiresAt;
 			if (snapshot) copy.encrypted = true;
 			const entry = {
 				copy,

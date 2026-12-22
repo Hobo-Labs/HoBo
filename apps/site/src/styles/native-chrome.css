@@ -70,11 +70,7 @@ select,
 [role="menuitem"],
 [role="tab"],
 [aria-pressed],
-.icon-btn,
-.ex-yard-option,
-.ex-text-btn,
-.ex-view-tabs button,
-.ex-host-tabs button {
+.icon-btn {
 	cursor: var(--cursor-point);
 }
 
@@ -91,9 +87,7 @@ pre {
 :disabled,
 [disabled],
 [aria-disabled="true"],
-.btn:disabled,
-.ex-text-btn:disabled,
-.ex-stamp:disabled {
+.btn:disabled {
 	cursor: not-allowed;
 }
 

@@ -103,6 +103,8 @@ export async function handleLive(
 			async (options) => {
 				step = "publishing on " + options.provider;
 				if (options.provider === "netlify") return deployNetlify(options, send);
+				if (options.provider !== "cloudflare")
+					throw Error("Connect this provider from your browser.");
 				if (!isJsonObject(input.proof))
 					throw Error("Verify with Cloudflare first.");
 				return deployPreview(options, input.proof, send);

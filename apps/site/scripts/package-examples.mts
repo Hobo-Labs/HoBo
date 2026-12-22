@@ -14,6 +14,7 @@ import {
 } from "../src/lib/examples/live/build-worker.js";
 import { filename } from "../src/lib/examples/live/github/workflow.js";
 import { filesOverLimit } from "../src/lib/examples/live/publish-limit.js";
+import { buildPortable } from "./portable-examples.mts";
 
 const name = "HoBo-examples.zip";
 writeFileSync("dist/examples/" + filename, materialize(checkout));
@@ -22,6 +23,7 @@ const relay = await compileRelay();
 const greeting = greetingHandlers();
 const packing = await compilePacking();
 writeFileSync("dist/examples/gateway.mjs", await compile("browser"));
+await buildPortable("direct.ts", "dist/examples/deploy.mjs");
 for (const [file, entry] of [
 	["examples", "scripts/examples-live.mts"],
 	["route", "scripts/examples-route.mts"],

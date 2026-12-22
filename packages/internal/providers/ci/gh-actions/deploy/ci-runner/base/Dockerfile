@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.19
 # Digest-pinned OS layer for `mise oci build` ([oci].from). System packages, the Actions
-# runner bundle and the pinned mise binary (build.sh stages the host's, mise-version.txt);
+# runner bundle and the pinned mise binary (build.sh stages it, mise-version.txt);
 # Node/pnpm/cue/turbo/betterleaks come from mise.lock tool layers.
 # Build from deploy/ci-runner (small context); see build.sh.
 #   docker build -f base/Dockerfile -t hobo-ci-runner-base:local .
