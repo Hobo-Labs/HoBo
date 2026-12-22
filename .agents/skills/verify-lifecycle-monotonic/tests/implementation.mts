@@ -3,6 +3,11 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { ensureFormalBuild } from '../../../../scripts/lib/ensure-formal-build.mts';
+
+ensureFormalBuild('@hobo/stations');
+ensureFormalBuild('@hobo/mcp');
+ensureFormalBuild('@hobo/management');
 
 const stationsRoot = process.env.LIFECYCLE_STATIONS_SOURCE_ROOT ?? path.resolve('packages/internal/core/stations/src');
 const mcpRoot = process.env.LIFECYCLE_MCP_SOURCE_ROOT ?? path.resolve('apps/mcp/src');

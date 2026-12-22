@@ -44,6 +44,7 @@ jobs:
           sparse-checkout: |
             scripts/ci/merge-flow-metrics.mts
             scripts/ci/ci-health.mts
+            scripts/ci/signal-issues.mts
             scripts/ci/data-models/merge_flow.cue
             scripts/lib/input-schemas.mts
             /package.json

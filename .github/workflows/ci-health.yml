@@ -50,7 +50,18 @@ jobs:
           fetch-depth: 1
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            .github/workflows/
+            scripts/ci/lanes/*.json
             scripts/ci/ci-health.mts
+            scripts/ci/manual-lanes.mts
+            scripts/ci/signal-issues.mts
+            scripts/ci/ci-lanes.mts
+            scripts/ci/affected-lanes.mts
+            scripts/ci/job-scope.mts
+            scripts/lib/manual-verification-tests.mts
+            scripts/lib/read-stdin.mts
+            scripts/lib/root-imports.mts
+            scripts/lib/workspace-packages.mts
             .hobo/ci.json
             .hobo/hobo.json
             scripts/ci/relay-inputs.mts
@@ -72,6 +83,12 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           CI_HEALTH_DRY_RUN: ${{ inputs.dry-run }}
         run: node scripts/ci/ci-health.mts
+      - name: Report manual-only lanes that are red, stale or never run
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MANUAL_LANES_DRY_RUN: ${{ inputs.dry-run }}
+        run: node scripts/ci/manual-lanes.mts
       # Breach or not, so the next run starts where this window ended. A dry
       # run uploads under its own name and leaves the scheduled window alone.
       - name: Upload the report
@@ -102,6 +119,7 @@ jobs:
           sparse-checkout: |
             scripts/ci/merge-flow-metrics.mts
             scripts/ci/ci-health.mts
+            scripts/ci/signal-issues.mts
             scripts/ci/data-models/merge_flow.cue
             scripts/lib/input-schemas.mts
             /package.json
@@ -169,3 +187,45 @@ jobs:
           MAIN_RED_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           MAIN_RED_RUN_URL: ${{ github.event.workflow_run.html_url }}
         run: node scripts/ci/main-red.mts
+
+  dependencies:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: Dependency health
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .github/dependabot.yml
+            scripts/ci/dependency-monitor.mts
+            scripts/ci/dependency-advisories.mts
+            scripts/ci/signal-issues.mts
+            scripts/ci/ci-health.mts
+            scripts/ci/data-models/dependency_advisories.cue
+            scripts/lib/input-schemas.mts
+            scripts/lib/pnpm-lockfile.mts
+            /package.json
+            pnpm-lock.yaml
+            packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts
+            packages/internal/core/kernel/src/collect-unique.ts
+            packages/internal/core/kernel/src/cue.ts
+            packages/internal/core/kernel/src/input.ts
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24"
+      - name: Install cue
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/cue.tar.gz" https://github.com/cue-lang/cue/releases/download/v0.18.1/cue_v0.18.1_linux_amd64.tar.gz
+          echo "94ea726212617b7bcfaca76d93f4750828c5f4998e52f787d04f14ac159dde39  $RUNNER_TEMP/cue.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/cue.tar.gz" -C "$RUNNER_TEMP" cue
+          echo "HOBO_CUE_BIN=$RUNNER_TEMP/cue" >> "$GITHUB_ENV"
+      - name: Read advisories and Dependabot runs, then raise or close issues
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DEPENDENCY_MONITOR_DRY_RUN: ${{ inputs.dry-run }}
+        run: node scripts/ci/dependency-monitor.mts

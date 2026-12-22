@@ -2,7 +2,10 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/bases.sh"
 
-BASE="$(lane_scope_base)" || BASE=""
+BASE=""
+if [ "${EVENT_NAME:-}" != "workflow_dispatch" ]; then
+	BASE="$(lane_scope_base)" || BASE=""
+fi
 needed=true
 skills=all
 skills_file="$(mktemp)"

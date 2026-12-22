@@ -36,7 +36,7 @@ Checking each token's own issue time against the epoch is not enough. A sign-in 
 
 ## Connection to the implementation
 
-- `tests/families.mts` drives `CacheRelaySessionFamilies` (`packages/internal/providers/ci/gh-actions/src/relay-cache/sessions.ts`) on the in-memory Redis engine through all 625 sequences of four spend and revoke steps, comparing every answer with the model's at-most-once rule, and checks spent markers until expiry and revocation for 30 days. It then checks `createRelayOwnerLogin`'s `admits` and authenticator (`src/relay-owner-login.ts`) on 64 combinations of epoch, sign-in time, revocation and family.
+- `checks/families.mts`, which `tests/verify.mts` loads after building what it imports, drives `CacheRelaySessionFamilies` (`packages/internal/providers/ci/gh-actions/src/relay-cache/sessions.ts`) on the in-memory Redis engine through all 625 sequences of four spend and revoke steps, comparing every answer with the model's at-most-once rule, and checks spent markers until expiry and revocation for 30 days. It then checks `createRelayOwnerLogin`'s `admits` and authenticator (`src/relay-owner-login.ts`) on 64 combinations of epoch, sign-in time, revocation and family.
 - `test/relay-mcp-oauth.test.ts` in `@hobo/ci-gh-actions` runs an `fc.commands` model of sign-in, redemption, refresh, use, sign-out and time against the real OAuth handlers.
 - `apps/relay/src/owner-sign-out.ts` is the locked epoch write; `apps/relay/test/owner-sign-out.test.ts` covers it.
 
