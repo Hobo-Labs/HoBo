@@ -10,7 +10,7 @@ import {
 	UsageError,
 } from "../src/index.js";
 
-const ENROLL = ["deploy", "agent", "enroll"];
+const ENROLL = ["cd", "agent", "enroll"];
 
 function enroll(...options: readonly string[]) {
 	return parseArgv([...ENROLL, ...options], { cwd: "/work" }).flags

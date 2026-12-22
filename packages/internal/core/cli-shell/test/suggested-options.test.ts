@@ -22,8 +22,8 @@ describe("suggested options", () => {
 			"--approver",
 		],
 		[
-			"hobo deploy window define --file <f> | list | override <w> --file <f>",
-			"hobo deploy window override",
+			"hobo cd window define --file <f> | list | override <w> --file <f>",
+			"hobo cd window override",
 			"--file",
 		],
 		[
@@ -32,8 +32,8 @@ describe("suggested options", () => {
 			"--hold",
 		],
 		[
-			"hobo deploy agent enroll --token bootstrap-token",
-			"hobo deploy agent enroll",
+			"hobo cd agent enroll --token bootstrap-token",
+			"hobo cd agent enroll",
 			"--token",
 		],
 		["`hobo erase <subject>` (or `--subject <id>`)", "hobo erase", "--subject"],
@@ -44,7 +44,7 @@ describe("suggested options", () => {
 	it.each([
 		"hobo claim needs an account: `hobo claim <account>` (or `--to <account>`).",
 		"hobo dev -- --not-an-option",
-		"hobo deploy camp manage <camp> --management managed|observe-only",
+		"hobo cd camp manage <camp> --management managed|observe-only",
 		"Run gh pr create --fill, then hobo up --what-if.",
 	])("accepts %j", (text) => {
 		expect(undeclaredOptions(text)).toEqual([]);
