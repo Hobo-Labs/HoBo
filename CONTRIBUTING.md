@@ -197,7 +197,6 @@ from the workspace directory so they load the same compiler as the package.
 - `@hobo/site` checks Astro templates and client scripts with the content mapper.
 - `@hobo/example-self-host-station`
 - `@hobo/ci-agent-core`
-transpiler. AST-only consumers pay for a single parse.
 - `@hobo/core` preserves leading U+FEFF in native AST strings.
 
 `pnpm run test:scripts` builds the example site’s dependencies
