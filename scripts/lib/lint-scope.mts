@@ -90,3 +90,16 @@ const NOT_LINTED = new RegExp(
 export function isLinted(file: string): boolean {
 	return !NOT_LINTED.test(file);
 }
+
+const OXLINT_SOURCE = /\.(?:[cm]?[jt]s|[jt]sx|astro|vue|svelte)$/u;
+export const BIOME_CONFIG = /(?:^|\/)biome\.jsonc?$/u;
+
+const BIOME_SOURCE =
+	/\.(?:[cm]?[jt]s|[jt]sx|jsonc|css|graphql|gql|html|astro|vue|svelte|svg)$/u;
+
+export function oxlintSelects(file: string): boolean {
+	return OXLINT_SOURCE.test(file) && isLinted(file);
+}
+export function biomeSelects(file: string): boolean {
+	return BIOME_SOURCE.test(file) && isLinted(file);
+}

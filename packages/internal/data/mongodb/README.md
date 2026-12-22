@@ -222,6 +222,10 @@ the events of a transaction carry one transaction identity. The live lane
 writes the same documents through both executors and asserts identical
 answers.
 
+Numbers compare by exact value across int, long, double and Decimal128, as a
+server compares them: a long past 2^53 keeps its order, and NaN sorts below
+every other number and equals only NaN.
+
 Transactions interleave, which is what lets the offline lane lose a race:
 
 - a transaction reads the snapshot taken at its first statement and does not
