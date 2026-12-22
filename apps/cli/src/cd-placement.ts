@@ -12,6 +12,7 @@ import {
 	type CommandModule,
 	type CommandResult,
 	createLifecycleFamilyCommand,
+	type VerbRunInput,
 	type YardRuntime,
 } from "@hobo/commands";
 import {
@@ -180,14 +181,14 @@ export function yardsRegistry(yards: readonly Yard[]): PlannerRegistry {
 	);
 }
 
-function projectOf(input: Parameters<CommandModule["run"]>[0]): string {
+function projectOf(input: VerbRunInput<"plan" | "up">): string {
 	return input.context.projectDir ?? input.flags.cwd ?? input.context.cwd;
 }
 
 export function createCdPlanCommand<R extends YardRuntime>(
 	runtime: R,
-	planWith: (runtime: R) => CommandModule,
-): CommandModule {
+	planWith: (runtime: R) => CommandModule<"plan">,
+): CommandModule<"plan"> {
 	return {
 		implemented: true,
 		async run(input) {
@@ -245,9 +246,9 @@ export function createCdLifecycleCommand(
 		upWith: (
 			credentials: TrustedVault,
 			revision: ParsedCdVercelRevision | undefined,
-		) => CommandModule;
+		) => CommandModule<"up">;
 	},
-): CommandModule {
+): CommandModule<"cd"> {
 	return {
 		implemented: true,
 		async run(input) {
@@ -274,7 +275,7 @@ export function createCdLifecycleCommand(
 export type CdVercelUpDeps<R extends YardRuntime> = Readonly<{
 	credentials: TrustedVault;
 	runtime: R;
-	upWith: (runtime: R) => CommandModule;
+	upWith: (runtime: R) => CommandModule<"up">;
 	revision?: ParsedCdVercelRevision | undefined;
 	prebuiltProvider?: (delivery: CdPrebuiltDelivery) => IacProvider;
 	prebuilt?: CdPrebuiltDeps;
@@ -282,7 +283,7 @@ export type CdVercelUpDeps<R extends YardRuntime> = Readonly<{
 
 export function createCdVercelUpCommand<R extends YardRuntime>(
 	deps: CdVercelUpDeps<R>,
-): CommandModule {
+): CommandModule<"up"> {
 	return {
 		implemented: true,
 		async run(input) {

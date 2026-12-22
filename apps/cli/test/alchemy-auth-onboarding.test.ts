@@ -24,6 +24,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createDoctorCommand } from "../src/doctor-command.js";
 import { loadHoboProfile } from "../src/hobo-profile.js";
 import { createBrokerAwareLoginCommand } from "../src/login-command.js";
+import { type NamedFlags, parsedInput } from "./support/parsed-input.js";
 
 const tempDirs: string[] = [];
 
@@ -40,16 +41,12 @@ function makeTempDir(prefix: string): string {
 }
 
 function makeLoginInput(
-	flags: Record<string, string | boolean>,
+	flags: NamedFlags,
 	cwd: string,
 	verb = "login",
 ): CommandRunInput {
-	const args: readonly string[] = [];
 	return {
-		verb,
-		args,
-		// SAFETY: test flags mirror parsed CLI flag entries consumed by login/doctor handlers.
-		flags: flags as CommandRunInput["flags"],
+		...parsedInput(verb, [], flags, cwd),
 		// SAFETY: login and doctor only read context.cwd at this unit boundary.
 		context: { cwd } as CommandRunInput["context"],
 		emitProgress: () => {},
@@ -117,6 +114,18 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		expect(result.code).toBe("HOBO_AUTH_OWNER_STORE_REQUIRED");
 	});
 
+	it.each([{ workspace: "ws-1" }, { setup: true, revoke: true }])(
+		"refuses onboarding options without exactly one mode: %j",
+		async (flags) => {
+			const home = makeTempDir("hobo-alchemy-mode-");
+			const login = createBrokerAwareLoginCommand({ env: { HOBO_HOME: home } });
+			expect(await login.run(makeLoginInput(flags, home))).toMatchObject({
+				ok: false,
+				code: "HOBO_USAGE",
+			});
+		},
+	);
+
 	it("runs initial Alchemy + Better Auth setup, survives HoBo restarts, reuses session on a different box, and fails closed after revocation", async () => {
 		const sharedDir = makeTempDir("hobo-alchemy-shared-");
 		const box1Home = makeTempDir("hobo-alchemy-box1-");
@@ -163,7 +172,7 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 					email: "tyler@hobo.localhost",
 					name: "Tyler Owner",
 					box: "box-macbook-1",
-					"alchemy-profile": "default",
+					"auth-profile": "default",
 					stage: "prod",
 					"vault-provider": "infisical",
 					issuer: "http://auth.hobo.localhost",

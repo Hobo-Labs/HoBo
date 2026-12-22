@@ -30,7 +30,7 @@ function planRefs(
 
 export function createCanDeployCommand(
 	deps: CanDeployCommandDeps = {},
-): CommandModule {
+): CommandModule<"can-deploy"> {
 	return {
 		run: async ({ context, flags, emitProgress }) => {
 			const projectDir = context.projectDir ?? flags.cwd ?? context.cwd;

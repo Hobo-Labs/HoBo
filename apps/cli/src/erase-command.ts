@@ -24,7 +24,9 @@ const ERASE_ACTOR: PrincipalRef = { kind: "system", id: "yard/erasure" };
 // The append-only request is the auditable record; field-level key-shred of
 // encrypted PII is the downstream crypto-shred processor. Reads/writes only the
 // local event store; no cloud call, no credential.
-export function createEraseCommand(deps: EraseCommandDeps = {}): CommandModule {
+export function createEraseCommand(
+	deps: EraseCommandDeps = {},
+): CommandModule<"erase"> {
 	return {
 		run: async ({ context, flags, args, emitProgress }) => {
 			const { runtime } = deps;

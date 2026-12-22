@@ -24,7 +24,7 @@ export interface CollectCommandDeps {
 
 export function createCollectCommand(
 	deps: CollectCommandDeps = {},
-): CommandModule {
+): CommandModule<"collect"> {
 	return {
 		implemented: Boolean(deps.target ?? deps.resolveTarget),
 		run: async ({ context, flags, emitProgress }) => {

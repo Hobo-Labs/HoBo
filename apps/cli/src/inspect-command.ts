@@ -259,7 +259,7 @@ function primaryRecord(
 
 export function createInspectCommand(
 	deps: InspectCommandDeps = {},
-): CommandModule {
+): CommandModule<"inspect"> {
 	return {
 		run: async (input) => {
 			const { context, flags, args, emitProgress } = input;

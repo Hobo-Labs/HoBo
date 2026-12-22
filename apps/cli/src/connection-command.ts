@@ -10,7 +10,7 @@ import {
 } from "@hobo/management";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { loadHoboProfile } from "./hobo-profile.js";
-import { isJsonString, type JsonObject } from "./json.js";
+import { isJsonString } from "./json.js";
 
 export interface ConnectionCommandDeps {
 	readonly env?: NodeJS.ProcessEnv;
@@ -30,13 +30,10 @@ type Subcommand = (typeof SUBCOMMANDS)[number];
 
 function resolveStationId(
 	hoboHome: string,
-	flags: JsonObject,
+	station: string | undefined,
 	env: NodeJS.ProcessEnv,
 ): string | undefined {
-	const stationFlag = flags.station;
-	if (isJsonString(stationFlag) && stationFlag.length > 0) {
-		return stationFlag;
-	}
+	if (station) return station;
 	if (isJsonString(env.HOBO_STATION) && env.HOBO_STATION.length > 0) {
 		return env.HOBO_STATION;
 	}
@@ -45,7 +42,7 @@ function resolveStationId(
 
 export function createConnectionCommand(
 	deps: ConnectionCommandDeps = {},
-): CommandModule {
+): CommandModule<"connection"> {
 	return {
 		run: async ({ context, flags, args }) => {
 			const f = flags.subcommandOptions ?? {};
@@ -76,9 +73,8 @@ export function createConnectionCommand(
 			}
 
 			const ctx = createManagementContext({ hoboHome });
-			const tenant =
-				isJsonString(f.tenant) && f.tenant.length > 0 ? f.tenant : undefined;
-			const stationId = resolveStationId(hoboHome, f, env);
+			const tenant = f.tenant || undefined;
+			const stationId = resolveStationId(hoboHome, f.station, env);
 
 			if (sub === "create") {
 				const provider = args[1];
@@ -91,15 +87,15 @@ export function createConnectionCommand(
 						data: { command: "connection", subcommand: "create" },
 					};
 				}
-				const alias = isJsonString(f.alias) ? f.alias : undefined;
-				const scopesRaw = isJsonString(f.scopes) ? f.scopes : "";
+				const alias = f.alias;
+				const scopesRaw = f.scopes;
 				const scopes = scopesRaw
 					? scopesRaw
 							.split(",")
 							.map((s) => s.trim())
 							.filter(Boolean)
 					: [];
-				const flow = isJsonString(f.flow) ? f.flow : undefined;
+				const flow = f.flow;
 				return connectionCreate(ctx, {
 					provider,
 					...(alias !== undefined ? { alias } : undefined),
@@ -121,7 +117,7 @@ export function createConnectionCommand(
 						data: { command: "connection", subcommand: "authorize" },
 					};
 				}
-				const scopesRaw = isJsonString(f.scopes) ? f.scopes : "";
+				const scopesRaw = f.scopes;
 				const grantedScopes = scopesRaw
 					? scopesRaw
 							.split(",")
@@ -133,14 +129,14 @@ export function createConnectionCommand(
 					idOrAlias,
 					...(tenant !== undefined ? { tenant } : undefined),
 					...(grantedScopes !== undefined ? { grantedScopes } : undefined),
-					...(isJsonString(installationId) ? { installationId } : undefined),
+					...(installationId !== undefined ? { installationId } : undefined),
 				});
 			}
 
 			if (sub === "list") {
-				const provider = isJsonString(f.provider) ? f.provider : undefined;
-				const status = isJsonString(f.status) ? f.status : undefined;
-				const subjectId = isJsonString(f.subject) ? f.subject : undefined;
+				const provider = f.provider;
+				const status = f.status;
+				const subjectId = f.subject;
 				return connectionList(ctx, {
 					...(tenant !== undefined ? { tenant } : undefined),
 					...(provider !== undefined ? { provider } : undefined),

@@ -9,7 +9,7 @@ import { createNewCommand } from "../commands/new.js";
 import { createPlanCommand } from "../commands/plan.js";
 import { createStubCommand } from "../commands/stub.js";
 import { createUpCommand } from "../commands/up.js";
-import { createCommandRegistry } from "./registry.js";
+import { createCommandRegistry, type VerbCommands } from "./registry.js";
 import {
 	type CommandInvocation,
 	type CreateHoboCliOptions,
@@ -29,16 +29,18 @@ export function createHoboCli(options: CreateHoboCliOptions = {}): HoboCli {
 	const registry =
 		options.registry ??
 		createCommandRegistry({
-			new: createNewCommand(),
-			build: createBuildCommand(),
-			codegen: createCodegenCommand(),
-			collect: createCollectCommand(),
-			dev: createDevCommand(),
-			stub: createStubCommand(),
-			login: createLoginCommand(),
-			plan: createPlanCommand(),
-			up: createUpCommand(),
-			down: createDownCommand(),
+			...({
+				new: createNewCommand(),
+				build: createBuildCommand(),
+				codegen: createCodegenCommand(),
+				collect: createCollectCommand(),
+				dev: createDevCommand(),
+				stub: createStubCommand(),
+				login: createLoginCommand(),
+				plan: createPlanCommand(),
+				up: createUpCommand(),
+				down: createDownCommand(),
+			} satisfies VerbCommands),
 			...options.commands,
 		});
 	return createCommandShell({ ...options, registry });

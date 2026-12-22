@@ -23,7 +23,9 @@ export interface PlanCommandDeps {
 	readonly session?: YardSession;
 }
 
-export function createPlanCommand(deps: PlanCommandDeps = {}): CommandModule {
+export function createPlanCommand(
+	deps: PlanCommandDeps = {},
+): CommandModule<"plan"> {
 	return {
 		implemented: Boolean(deps.runtime || deps.preflightRuntime),
 		run: async ({ context, flags, args }) => {
@@ -63,14 +65,7 @@ export function createPlanCommand(deps: PlanCommandDeps = {}): CommandModule {
 					runtime?.hostingBudgetRequired ||
 					manifestHostingPolicy(bindle).required,
 			);
-			if (
-				hosted &&
-				(args.length ||
-					flags.camp ||
-					flags.target ||
-					flags.broker ||
-					flags.brokerUri)
-			)
+			if (hosted && (args.length || flags.camp || flags.target))
 				return {
 					ok: false,
 					status: "rejected",

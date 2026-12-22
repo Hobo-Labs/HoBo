@@ -4,6 +4,7 @@ import {
 	type ClaimItem,
 	outstandingObligations,
 } from "@hobo/claims";
+import type { VerbFlags } from "@hobo/cli-shell";
 import type { CliContext, CommandResult, YardRuntime } from "@hobo/commands";
 import { deploymentIdFor } from "@hobo/commands";
 import { epochMs } from "@hobo/core/measure";
@@ -23,7 +24,7 @@ import {
 	rebuildClaimState,
 	requireItem,
 } from "./claim-plane.js";
-import { isJsonString, type JsonObject } from "./json.js";
+import { isJsonString } from "./json.js";
 import {
 	claimOwnerScope,
 	createFileOneTimeActionStore,
@@ -43,7 +44,7 @@ import {
 export interface ClaimCeremonyInput {
 	readonly subcommand: "status" | "open" | "finalize";
 	readonly args: readonly string[];
-	readonly flags: JsonObject;
+	readonly flags: VerbFlags<"claim">;
 	readonly context: CliContext;
 	readonly deps: {
 		readonly runtime?: YardRuntime;

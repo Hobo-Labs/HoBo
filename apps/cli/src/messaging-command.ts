@@ -19,7 +19,7 @@ export interface MessagingCommandDeps {
 
 export function createMessagingCommand(
 	deps: MessagingCommandDeps = {},
-): CommandModule {
+): CommandModule<"messaging"> {
 	return {
 		run: async ({ args, emitProgress }) => {
 			const env = deps.env ?? process.env;

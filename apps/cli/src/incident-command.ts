@@ -1,12 +1,6 @@
 import { type CampId, PromotionState } from "@hobo/cd-core";
 import type { CommandModule, CommandResult } from "@hobo/commands";
-import {
-	cdFlagsOf,
-	cdOk,
-	cdRefused,
-	cdUsage,
-	parseCdFormat,
-} from "./cd-render.js";
+import { cdOk, cdRefused, cdUsage, parseCdFormat } from "./cd-render.js";
 import { topologyFilesOf } from "./cd-topology.js";
 import {
 	type CdHostOpener,
@@ -14,7 +8,6 @@ import {
 	openDefaultCdHost,
 } from "./deploy-command.js";
 import { defaultHoboHome } from "./hobo-home.js";
-import { isJsonString, type JsonObject } from "./json.js";
 
 export interface IncidentCommandDeps {
 	readonly env?: NodeJS.ProcessEnv;
@@ -33,10 +26,8 @@ export const INCIDENT_STATES = Object.freeze([
 	PromotionState.REJECTED,
 ]);
 
-function camps(flags: JsonObject): readonly CampId[] {
-	const v = flags.camp;
-	const raw = isJsonString(v) ? v : "";
-	return raw
+function camps(value: string | null | undefined): readonly CampId[] {
+	return (value ?? "")
 		.split(",")
 		.map((s) => s.trim())
 		.filter((s) => s !== "") as CampId[];
@@ -44,10 +35,10 @@ function camps(flags: JsonObject): readonly CampId[] {
 
 export function createIncidentCommand(
 	deps: IncidentCommandDeps = {},
-): CommandModule {
+): CommandModule<"incident"> {
 	return {
 		run: async ({ args, flags, context, emitProgress }) => {
-			const f = cdFlagsOf(flags);
+			const f = { ...flags.subcommandOptions, json: flags.json };
 			const sub = args[0] ?? "status";
 			const format = parseCdFormat(f);
 			const fmt = format.ok ? format.format : "text";
@@ -65,7 +56,7 @@ export function createIncidentCommand(
 			const env = deps.env ?? process.env;
 			const opened = await (deps.openCd ?? openDefaultCdHost)({
 				simulate: isSimulate(f),
-				cwd: (isJsonString(f.cwd) && f.cwd) || context.cwd,
+				cwd: flags.cwd || context.cwd,
 				env,
 				home: deps.hoboHome ?? defaultHoboHome(env),
 				topologyFiles: topologyFilesOf(f, env),
@@ -79,7 +70,7 @@ export function createIncidentCommand(
 			const { host } = opened.value;
 			try {
 				if (sub === "status") {
-					const selected = camps(f);
+					const selected = camps(f.camp ?? flags.camp);
 					const promotions = (
 						selected.length === 0
 							? await host.cd.promotions.list({ limit: 200 })
@@ -111,7 +102,7 @@ export function createIncidentCommand(
 					});
 					return result;
 				}
-				const [campId] = camps(f);
+				const [campId] = camps(f.camp ?? flags.camp);
 				if (!campId)
 					return cdUsage({
 						code: "HOBO_INCIDENT_USAGE",
@@ -119,9 +110,8 @@ export function createIncidentCommand(
 						message: "missing --camp",
 						usage: USAGE,
 					});
-				const signal = (isJsonString(f.signal) && f.signal) || "slo-burn";
-				const reason =
-					(isJsonString(f.reason) && f.reason) || `incident: ${signal}`;
+				const signal = f.signal || "slo-burn";
+				const reason = f.reason || `incident: ${signal}`;
 				emitProgress(`incident open camp=${campId} signal=${signal}`);
 				const rolled = await host.cd.promotions.rollback(
 					{

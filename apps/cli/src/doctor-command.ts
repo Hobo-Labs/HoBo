@@ -81,7 +81,7 @@ function remediationFor(target: DeployTargetDescription): string[] {
 
 export function createDoctorCommand(
 	deps: DoctorCommandDeps = {},
-): CommandModule {
+): CommandModule<"doctor"> {
 	return {
 		run: async ({ emitProgress, context, flags }) => {
 			const env = deployEnvironment(deps.env);

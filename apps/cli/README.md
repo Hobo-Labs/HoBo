@@ -574,7 +574,7 @@ refuse redirects. `test/broker-remote-*.test.ts` pins this HTTP boundary.
 Cloudflare/Vercel credentials select exact-resource resolvers unless an explicit
 Pulumi adapter or live Pulumi setting takes precedence.
 
-`identity agent discover|register|status|claim|poll|token|rotate|revoke` exposes
+`identity agent discover|register|status|claim|poll|token|rotate|revoke [--home <path>]` exposes
 `@hobo/identity-auth-md` in the composed CLI. An explicitly selected broker can advertise
 its protected resource through `resourceMetadataUrl`; a matching registration
 then authenticates placement by exchanging its identity assertion through the
@@ -1134,7 +1134,7 @@ not brokered. `src/credentials-opensesame.ts`. An invocation that runs no verb
 (`--help`, no verb, an unknown verb or option) needs no credential: it is answered
 without starting OpenSesame, composed with none.
 
-The `hobo` bin is `src/bin/hobo-launcher.ts`: it answers an invocation that names no verb (`hobo`, `--help`, a usage error) with `@hobo/commands` alone, whose output for those is the same, and imports the composed runtime in `src/bin/hobo.ts` only for a verb (and for `hobo fleet`, which parses its own arguments). That runtime registers its TypeScript loader (`src/typescript-loader.ts`, an in-thread `module.registerHooks` loader that strips types with the exact-pinned `oxc-transform`) for TypeScript bindle sources (`src/bindle.ts`) only when the verb is not asking for help; HoBo does not use `tsx`. `hobo-mcp`'s server registers the same loader before it serves, so `dev`, `plan` and `up` load a TypeScript Bindle through MCP as they do from the terminal. Child processes that run TypeScript (the local deployment worker, a relaunch from source) get the same loader with `--import`. In the `hobo-cli` image `hobo --help` takes about 0.14 s. The image's bundle names `dist/bin/hobo-launcher.js` as an entry beside `hobo.js` and `hobo-mcp.js`, because the image's `hobo` wrapper starts the launcher; esbuild's code splitting keeps the launcher's `import("./hobo.js")` pointing at the bundled runtime.
+The `hobo` bin is `src/bin/hobo-launcher.ts`: it answers an invocation that names no verb (`hobo`, `--help`, a usage error) with `@hobo/commands` alone, whose output for those is the same, and imports the composed runtime in `src/bin/hobo.ts` only for a verb (and for `hobo fleet`, which parses its own arguments). That runtime registers its TypeScript loader (`src/typescript-loader.ts`, an in-thread `module.registerHooks` loader that strips types with the exact-pinned `oxc-transform`) for TypeScript bindle sources (`src/bindle.ts`) only when the verb is not asking for help; HoBo does not use `tsx`. `hobo-mcp`'s server registers the same loader before it serves, so `dev`, `plan` and `up` load a TypeScript Bindle through MCP as they do from the terminal. Child processes that run TypeScript (the local deployment worker, a relaunch from source) get the same loader with `node --import`. In the `hobo-cli` image `hobo --help` takes about 0.14 s. The image's bundle names `dist/bin/hobo-launcher.js` as an entry beside `hobo.js` and `hobo-mcp.js`, because the image's `hobo` wrapper starts the launcher; esbuild's code splitting keeps the launcher's `import("./hobo.js")` pointing at the bundled runtime.
 
 `hobo-mcp` relaunches the same way (its tools run the same verbs), stdin and stdout
 passing through to the relaunched server, but only with `OPENSESAME_STORE_PASSWORD`
@@ -1729,11 +1729,30 @@ HoBo replaces profile and project session files atomically with private files
 group or public write access. A linked or malformed session file can prevent
 cleanup. Check ownership and file integrity before retrying.
 
+## Flags a command may read or suggest
+
+Each command is typed with its verb (`CommandModule<"access">`), so its handler
+can read only the flags `@hobo/cli-shell` declares for that verb; reading another
+one does not compile. `src/cli.ts` checks the whole table with
+`satisfies VerbCommands`. `hobo ci`, `hobo cd` and `hobo fleet` parse their own
+arguments from the tables next to their parsers (`CI_OPTIONS`, each
+`CiCommand.optionsFor`, `acceptsCdReleaseOption` and `FLEET_OPTIONS`).
+`test/suggested-options.test.ts` runs every command named in this package's
+sources and guides through those parsers and fails with the file, line and flag
+of a suggestion the parser refuses.
+
 ## Alchemy Auth & Better Auth Onboarding (`hobo login --setup | --resume | --revoke`)
 
 `@hobo/cli` declares `@alchemy.run/better-auth`, `@alchemy.run/doppler`, `@alchemy.run/infisical` and `alchemy` as its own dependencies. `@hobo/iac-alchemy` lists them only as optional peers, and the `hobo-cli` release image installs just what `@hobo/cli` declares, so without them the CLI fails to start with `ERR_MODULE_NOT_FOUND`.
 
 `src/alchemy-auth-bootstrap.ts` wires `@hobo/iac-alchemy/environments` (`HoboAuth` `AuthProvider`, `createHoboSecretProviders` with `Secrets.ProcessEnv({ disabled: true })`, `Stage`), `@hobo/identity-better-auth/alchemy` (`readHoboBetterAuthConfig`, Node `node:sqlite` Kysely dialect, migrations, 5-op `SecondaryStorage`), and `@hobo/iac-alchemy/domain/identity` + `@hobo/iac-alchemy/host/identity` (`AuthOnboarding` Alchemy Domain on SQLite) into `hobo login` and `hobo doctor`:
+
+Pass exactly one of `--setup`, `--resume` and `--revoke`. The workspace, box,
+storage, session, issuer and signing-key options that `hobo login --help` lists
+apply only with one of them; `hobo login` refuses them alone (`HOBO_USAGE`). The
+`hobo` binary has no custody for the Better Auth session yet, so there each mode
+stops with `HOBO_AUTH_OWNER_STORE_REQUIRED` and changes nothing. A host that
+passes `alchemyAuth` to `createBrokerAwareLoginCommand` runs the modes below.
 
 - **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), runs Better Auth migrations, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
 - **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.

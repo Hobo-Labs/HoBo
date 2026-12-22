@@ -29,7 +29,7 @@ export async function inspectSourceCommand({
 	context,
 	args,
 	emitProgress,
-}: CommandRunInput): Promise<CommandResult> {
+}: Omit<CommandRunInput, "flags">): Promise<CommandResult> {
 	const options = new Map<string, string>();
 	for (const pair of args.slice(1)) {
 		const split = pair.indexOf("=");

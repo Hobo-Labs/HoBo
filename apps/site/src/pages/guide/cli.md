@@ -20,7 +20,7 @@ hobo up
 hobo up --camp prod
 hobo up --camp prod --to <revision>
 hobo up --rollback
-hobo up ./platform --seed
+hobo up ./platform
 hobo down --camp pr-123
 ```
 
@@ -72,4 +72,4 @@ Where other tools invent ceremony commands, HoBo folds them into the model:
 
 ## Status
 
-The **canonical verb set** is on the composed `hobo` surface today and maps **1:1** to [`hobo-mcp`](/HoBo/agents/mcp/) tools (parity is contract-tested). Use `hobo up` to start a deployment and `hobo down` to tear it down. HoBo CD uses `hobo deploy` for delivery actions such as recording Freight, applying pipelines, promoting releases, and rolling back. Use `hobo deploy status` to inspect delivery state. The default path is the **local lane**: offline Yard runtime, durable SQLite journal, no cloud account. Live deploy lanes are credential-gated (Cloudflare, Vercel, or live IaC credentials). Some advanced flags (`--to`, `--rollback`, `--seed`) and deeper multi-cloud depth are still maturing — see [the trail map](/HoBo/guide/status/). Global flags that work everywhere: `--json`, `--camp`, `--cwd`, `--verbose`, `-q`, `--help`.
+The **canonical verb set** is on the composed `hobo` surface today and maps **1:1** to [`hobo-mcp`](/HoBo/agents/mcp/) tools (parity is contract-tested). Use `hobo up` to start a deployment and `hobo down` to tear it down. HoBo CD uses `hobo deploy` for delivery actions such as recording Freight, applying pipelines, promoting releases, and rolling back. Use `hobo deploy status` to inspect delivery state. The default path is the **local lane**: offline Yard runtime, durable SQLite journal, no cloud account. Live deploy lanes are credential-gated (Cloudflare, Vercel, or live IaC credentials). Some advanced flags (`--to`, `--rollback`) and deeper multi-cloud depth are still maturing — see [the trail map](/HoBo/guide/status/). Global flags that work everywhere: `--json`, `--camp`, `--cwd`, `--verbose`, `-q`, `--help`.
