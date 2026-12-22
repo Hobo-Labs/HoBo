@@ -1884,8 +1884,8 @@ importers:
         specifier: workspace:*
         version: link:../../../../external/ts-autocode/packages/training
       typescript:
-        specifier: ^6.0.3
-        version: 6.0.3
+        specifier: 7.1.2
+        version: 7.1.2(patch_hash=fea13682c333d91d722a6b9337cb23376196740084340ca89dc263f7e15d775d)
     devDependencies:
       '@hobo/bindles':
         specifier: workspace:*
