@@ -224,11 +224,14 @@ export function emitSourceDeclarationGraph(
 				literal = node.argument.literal;
 			if (literal && typescript.isStringLiteralLike(literal)) {
 				const symbol = checker.getSymbolAtLocation(literal);
-				const declaration = symbol?.declarations?.find(
-					(node) =>
-						typescript.isModuleDeclaration(node) &&
-						typescript.isStringLiteral(node.name),
-				);
+				const declaration = symbol?.declarations
+					.map((handle) => handle.resolve())
+					.find(
+						(node) =>
+							node !== undefined &&
+							typescript.isModuleDeclaration(node) &&
+							typescript.isStringLiteral(node.name),
+					);
 				if (
 					declaration &&
 					typescript.isModuleDeclaration(declaration) &&

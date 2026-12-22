@@ -22,7 +22,7 @@
 		"esbuild": "0.28.2",
 		"ts-autocode-grounding": "workspace:*",
 		"ts-autocode-training": "workspace:*",
-		"typescript": "^6.0.3"
+		"typescript": "7.1.2"
 	},
 	"devDependencies": {
 		"@hobo/bindles": "workspace:*",
