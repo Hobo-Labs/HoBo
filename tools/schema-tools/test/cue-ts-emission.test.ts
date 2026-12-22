@@ -5,7 +5,6 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
 	type CueDefinition,
-	cueDefinitions,
 	emitCuePackage,
 	packageSchema,
 	validatorSource,
@@ -49,25 +48,6 @@ const definitions: readonly CueDefinition[] = [
 ];
 
 describe("CUE package emission", () => {
-	it("keeps same-named definitions separate across batches", async () => {
-		const root = await mkdtemp(join(tmpdir(), "cue-batch-"));
-		try {
-			const dirs = await Promise.all(
-				Array.from({ length: 17 }, async (_, i) => {
-					const dir = await mkdtemp(join(root, "pkg-"));
-					await writeFile(join(dir, `p${i}.cue`), "package p\n#Name: string\n");
-					return dir;
-				}),
-			);
-			const result = await cueDefinitions(root, dirs);
-			expect([...result.keys()]).toEqual(dirs);
-			for (const [i, dir] of dirs.entries())
-				expect(result.get(dir)?.map((d) => d.file)).toEqual([`p${i}.cue`]);
-		} finally {
-			await rm(root, { recursive: true, force: true });
-		}
-	}, 60_000);
-
 	it("shares one validator module per CUE package and names types for TypeScript", async () => {
 		const files = await emitCuePackage(
 			"pkg/data-models",

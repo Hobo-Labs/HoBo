@@ -10,8 +10,9 @@ install HoBo's MCP server in the Claude desktop app, with no JSON to edit:
 
 The manifests live in `manifests/`. Each bundle holds `manifest.json`, the
 single-file `bin/hobo-mcp.mjs`, the deploy fixtures under `fixtures/deploy/`
-and the `typescript` package under `node_modules/`, which HoBo loads at run
-time and whose `lib` files it reads from disk. Claude's own Node runs the
+and, under `node_modules/`, the `typescript` package with its native compiler
+for the platform that ran the build, which HoBo starts at run time. Build a
+bundle on the platform that will install it. Claude's own Node runs the
 server; the manifests ask for Node 22.5 or later, for `node:sqlite`.
 
 ## Build
