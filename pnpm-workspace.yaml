@@ -98,7 +98,7 @@ supportedArchitectures:
     - current
 
 patchedDependencies:
-  "@pulumi/pulumi@3.281.0": "patches/@pulumi__pulumi@3.281.0.patch"
+  "@pulumi/pulumi@3.280.0": "patches/@pulumi__pulumi@3.280.0.patch"
   "typescript@7.1.2": "patches/typescript@7.1.2.patch"
   "vitest@5.1.2": "patches/vitest@5.1.2.patch"
   "@stryker-mutator/vitest-runner@10.1.1": "patches/@stryker-mutator__vitest-runner@10.1.1.patch"
