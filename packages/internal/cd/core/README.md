@@ -128,6 +128,10 @@ Provider packages import CD test helpers by package name:
 | `@hobo/cd-core/testing/sources` | `MemoryEventStore`, `FixtureTransport`, `StaticCredentials`, `FakeAuthorizer`, `FakeLedger`, `asLedger`, `FakeProvenance`, `RecordingTelemetry`, `railReader`, `clock`, `context`, `digestOf`, `json`, `TENANT`, types `Exchange`, `SourceInit`, `SubscriptionInit`; fixtures `gitFixture`, `gitExchanges`, `OCI_FIXTURES`, `DIGESTS`, `COMMIT_B`, `PACKAGE_FIXTURES` |
 | `@hobo/cd-core/testing/verification` | `MemoryEventStore`, `ScriptedTransport`, `MapCredentials`, `RecordingVerifyPort`, `RecordingTelemetry`, `camp`, `fid`, `clock`, `context`, `json`, `query`, `thresholdSpec`, `comparisonSpec`, `MINUTE`, `T0`, `TENANT`, type `QueryInit` |
 
+The package-registry discovery contract is also an export,
+`@hobo/cd-core/contracts/sources.packages.pact.json`, so the registry
+adapter package can exercise its driver against it.
+
 `camp` and `fid` refuse an empty id. The artifact-store suite compares
 errors with the `ArtifactStoreError` of the build it is loaded from, so a
 backend that throws the published class imports the suite by package name.
