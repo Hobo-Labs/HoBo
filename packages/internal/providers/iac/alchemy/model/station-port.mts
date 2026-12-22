@@ -1,14 +1,11 @@
 import { ok, strictEqual } from "node:assert/strict";
+import { verifySimulation } from "@hobo/economics-routing/model/check-simulation";
 import { solveSmt } from "@hobo/model-check/smt";
 import {
 	dispatchContext,
 	settlementContext,
-} from "../../../../../engine/model/mailbox.mts";
-import {
-	scoreBinding,
-	stationPrice,
-} from "../../../../../engine/model/price-port.mts";
-import { verifySimulation } from "../../../../economics/routing/model/check-simulation.mts";
+} from "@hobo-labs/engine/model/mailbox";
+import { scoreBinding, stationPrice } from "@hobo-labs/engine/model/price-port";
 import { verifyPricedProjection } from "./priced-projection.mts";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 

@@ -31,7 +31,7 @@ import {
 import {
 	GithubSimulator,
 	simulatorTransport,
-} from "./support/github-simulator/index.js";
+} from "../src/testing/github-simulator/index.js";
 
 const NOW = Date.UTC(2026, 10, 17, 12, 0, 0);
 

@@ -133,7 +133,8 @@ input. The relay's own commands and events are independent of it.
 ## The relay as a HoBo app
 
 HoBo deploys its own relay, so the relay is declared in HoBo's own app model.
-[`src/bindle.ts`](src/bindle.ts) is the Bindle (`hobo-ci-relay`), at the path the
+[`src/bindle.ts`](src/bindle.ts) re-exports the Bindle (`hobo-ci-relay`), declared
+in [`@hobo/ci`](../ci/README.md#what-the-relay-bindle-declares), at the path the
 CLI's project loader looks for (`src/bindle.ts`), so this directory is a HoBo
 project. Since ADR-0179 phase 4b it declares no database:
 
@@ -632,7 +633,8 @@ pnpm deploy:alchemy:production
   `deploy/secret-store.binding.json`, the deployment is staged without a domain,
   and it is promoted only by `promoteVerifiedRelease`: health and readiness
   probes on the production origin, with rollback on failure. The release
-  checkpoint is kept under `HOBO_HOME` (default `~/.hobo`).
+  checkpoint is kept under `HOBO_HOME` (default `~/.hobo`), resolved by the same
+  rule as the CLI, so both read the same checkpoints.
 - **Destroy.** `alchemy destroy` forgets the stack's state and retains the
   Vercel project and its deployments; nothing is deleted.
 - **State.** Alchemy keeps local state in `.alchemy/`, which is not committed.

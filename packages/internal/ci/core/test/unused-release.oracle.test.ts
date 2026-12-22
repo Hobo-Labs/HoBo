@@ -6,7 +6,6 @@ import {
 } from "@hobo/economics-broker";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
-import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import { JobSchema, type Lease } from "../src/_generated/ci_pb.js";
 import {
 	ciExecutionDigest,
@@ -15,6 +14,7 @@ import {
 	createCiSharedBudgetHooks,
 } from "../src/shared-budget.js";
 import { LeaseStore } from "../src/store.js";
+import { hostedRunnerProviders as oracleProviders } from "./fixtures/hosted-runner-providers.js";
 import {
 	createBudgetStoreFixture,
 	NOW,

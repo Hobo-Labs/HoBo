@@ -8,6 +8,7 @@
 	"scripts": {
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test": "vitest run --config ../../vitest.config.ts",
+		"test:behavior": "node --import ../../scripts/lib/ts-loader.mts node_modules/@cucumber/cucumber/bin/cucumber.js --config features/cucumber.yaml",
 		"test:chaos": "vitest run --config ../../vitest.config.ts test/cd-chaos.test.ts",
 		"test:load": "vitest run --config ../../vitest.config.ts test/cd-fanout-load.test.ts",
 		"typecheck": "tsrs --noEmit -p tsconfig.json",
@@ -17,5 +18,8 @@
 		"@hobo/cd-core": "workspace:*",
 		"@hobo/testing-conformance": "workspace:*",
 		"@hobo/core": "workspace:*"
+	},
+	"devDependencies": {
+		"@cucumber/cucumber": "^13.0.0"
 	}
 }

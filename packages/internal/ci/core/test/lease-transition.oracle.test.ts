@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clone, create, equals } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import configuration from "../data-models/fixtures/valid/configuration.json" with {
 	type: "json",
 };
@@ -26,6 +25,7 @@ import {
 	LeaseStore,
 	leaseFinancialIdentity,
 } from "../src/store.js";
+import { hostedRunnerProviders as oracleProviders } from "./fixtures/hosted-runner-providers.js";
 import {
 	createBudgetStoreFixture,
 	NOW,

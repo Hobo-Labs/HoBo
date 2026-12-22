@@ -105,7 +105,7 @@ function cucumberJson(
 ): string {
 	return JSON.stringify([
 		{
-			uri: "test/features/ci-parity/routing.feature",
+			uri: "features/ci-parity/routing.feature",
 			elements: elements.map((element) => ({
 				type: "scenario",
 				tags: element.tags.map((name) => ({ name })),
@@ -401,7 +401,7 @@ describe("scorecard execution", () => {
 			]);
 			mkdirSync(join(root, FEATURES_DIR), { recursive: true });
 			mkdirSync(join(root, "docs/ci"), { recursive: true });
-			mkdirSync(join(root, "node_modules/@cucumber/cucumber/bin"), {
+			mkdirSync(join(root, "apps/cli/node_modules/@cucumber/cucumber/bin"), {
 				recursive: true,
 			});
 			writeFileSync(join(root, CASES_FILE), JSON.stringify(cases));
@@ -414,8 +414,8 @@ describe("scorecard execution", () => {
 				),
 			);
 			writeFileSync(
-				join(root, "node_modules/@cucumber/cucumber/bin/cucumber.js"),
-				`const { writeFileSync } = require("node:fs");\nconst report = process.argv.find((arg) => arg.startsWith("json:"));\nwriteFileSync(report.slice(5), ${JSON.stringify(report)});\nprocess.exit(1);\n`,
+				join(root, "apps/cli/node_modules/@cucumber/cucumber/bin/cucumber.js"),
+				`const { writeFileSync } = require("node:fs");\nconst format = "--format=json:";\nconst report = process.argv.find((arg) => arg.startsWith(format));\nwriteFileSync(report.slice(format.length), ${JSON.stringify(report)});\nprocess.exit(1);\n`,
 			);
 			assert.equal(main(["--check"], root), 1);
 		} finally {

@@ -9,7 +9,8 @@
   },
   "files": [
     "LICENSE",
-    "dist"
+    "dist",
+    "contracts/sources.packages.pact.json"
   ],
   "exports": {
     ".": {
@@ -140,6 +141,7 @@
       "types": "./dist/testing/verification.d.ts",
       "default": "./dist/testing/verification.js"
     },
+    "./contracts/sources.packages.pact.json": "./contracts/sources.packages.pact.json",
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "default": "./dist/testing/index.js"
@@ -171,7 +173,9 @@
     "yauzl": "3.4.0"
   },
   "devDependencies": {
+    "@hobo/cd-npm-signer": "workspace:*",
     "@hobo/cloud-catalog": "workspace:*",
+    "@hobo/data-eventstore-sqlite": "workspace:*",
     "@hobo/repo-root": "workspace:*",
     "@hobo/runtime-local": "workspace:*",
     "@hobo/testing-conformance": "workspace:*",

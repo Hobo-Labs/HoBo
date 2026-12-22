@@ -1393,6 +1393,15 @@ export function planDependentTests(
 		)
 			changedPackages.add(owner.dir);
 	}
+	const rootLanes = affectedLanes(
+		changed.filter((path) => path === "package.json" || path === "turbo.json"),
+		(path) => repo.files.has(path),
+		repo.laneGlobs,
+		readRootFile,
+	);
+	if (rootLanes.mode === "filtered")
+		for (const filter of rootLanes.filters)
+			changedPackages.add(filter.replace(/^--filter=\.\//u, ""));
 	const byName = uniqueEntries(
 		repo.workspaces,
 		(ws) => ws.name,

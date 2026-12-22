@@ -1,7 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import type { HttpTransport } from "@hobo/core";
 import { describe, expect, it } from "vitest";
-import { registrySources } from "../../../../providers/cd/package-registries/src/sources.js";
 import {
 	ArtifactKind,
 	SelectionStrategy,
@@ -42,6 +41,7 @@ import {
 	signal,
 	TENANT,
 } from "../../src/testing/sources/support.js";
+import { fakeRegistrySources as registrySources } from "./fake-registry.js";
 
 const artifactType = "application/vnd.example.web.v1";
 const manifestType = "application/vnd.oci.image.manifest.v1+json";
@@ -642,10 +642,12 @@ describe("OCI driver", () => {
 	});
 
 	it("parses locators and challenges", () => {
-		expect(parseOciLocator("docker.io/nginx", registrySources)).toMatchObject({
-			ok: true,
-			value: { host: "registry-1.docker.io", repository: "library/nginx" },
-		});
+		expect(parseOciLocator("mirror.test/nginx", registrySources)).toMatchObject(
+			{
+				ok: true,
+				value: { host: "registry.mirror.test", repository: "nginx" },
+			},
+		);
 		expect(parseOciLocator("https://registry.example.com/x").ok).toBe(false);
 		expect(parseOciLocator("registry.example.com/Team/App").ok).toBe(false);
 		expect(

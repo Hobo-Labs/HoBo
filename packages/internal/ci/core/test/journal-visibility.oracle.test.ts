@@ -2,9 +2,9 @@ import { DatabaseSync } from "node:sqlite";
 import { create, fromJsonString } from "@bufbuild/protobuf";
 import { compareSequences, sequence } from "@hobo/core/order";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import { ControlRecordSchema, JobSchema } from "../src/_generated/ci_pb.js";
 import { LeaseStore } from "../src/store.js";
+import { hostedRunnerProviders as oracleProviders } from "./fixtures/hosted-runner-providers.js";
 
 const at = "2026-11-02T12:00:00Z";
 const owners = ["mine", "other", "mine", "mine", "other"];
