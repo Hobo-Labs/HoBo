@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+	BOX_ISOLATED_RUNNER_LABEL,
 	DEFAULT_FLEET_MIN_FREE_RUNNERS,
 	DEFAULT_ROUTING_STALL_MS,
 	DEFAULT_SELF_UPDATE_INTERVAL_HOURS,
@@ -20,7 +21,6 @@ import {
 	DEFAULT_GITHUB_MACHINE_TYPE,
 	LOCAL_HOST_RUNNER_LABEL,
 } from "#hobo/ci-runner-catalog/runner-tiers";
-import { BOX_ISOLATED_RUNNER_LABEL } from "../../packages/internal/providers/ci/gh-actions/src/runner-labels.ts";
 import { DEFAULT_REUSE_MERGE_QUEUE } from "../ci/merge-queue-reuse.mts";
 import { mainWorkspaceParallelCap } from "../ci/plan-main-workspace-shards.mts";
 import { fleetLabelFor, parseRouteMode } from "../ci/route-runner.mts";

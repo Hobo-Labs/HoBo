@@ -19,8 +19,8 @@ import type {
 	TransportRequest,
 	TransportResponse,
 } from "@hobo/core";
-import { declareLatin1Transport } from "../../src/byte-transport.js";
-import type { JsonValue } from "../../src/json.js";
+import { declareLatin1Transport } from "../byte-transport.js";
+import type { JsonValue } from "../json.js";
 
 export type FakeAuth =
 	| {

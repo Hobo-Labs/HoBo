@@ -78,7 +78,8 @@ jobs use the route decision and its authorization checks.
 The action and routing scripts run from the trusted routing base. Workflows
 sparse-check out the action, `.hobo/ci.json`, the routing scripts,
 `packages/internal/ci/core/src/pool-authorization.ts` and the root `package.json`,
-whose `imports` let a script name that file. The route runner, pool routing,
+whose `imports` map `#hobo/ci-core/pool-authorization` to that file for the
+route runner. The route runner, pool routing,
 workflow policy and budget claims have unit, property, mutation and formal
 regression tests. Run the routing checks through the repository's state-machine
 verification skill and the relevant `scripts/test/` suites.

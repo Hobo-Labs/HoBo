@@ -35,7 +35,7 @@ import {
 	GITHUB_BUILDER,
 	GITHUB_ISSUER,
 	RELEASE_WORKFLOW,
-} from "../provenance/sigstore-fixture.js";
+} from "../../src/testing/sigstore.js";
 import {
 	bytesOf,
 	context,
