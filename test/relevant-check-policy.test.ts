@@ -862,7 +862,7 @@ test("a stale parity scorecard fails a gate", () => {
 		"scripts/ci/parity-scorecard.mts",
 		"packages/internal/ci/core/src/runner-order/answer.ts",
 		"packages/internal/providers/ci/gh-actions/src/relay-answer/answerer.ts",
-		"packages/internal/providers/ci/gh-actions/test/support/github-simulator/index.ts",
+		"packages/internal/providers/ci/gh-actions/src/testing/github-simulator/index.ts",
 		"apps/cli/src/ci-route.ts",
 	]) {
 		const { checks } = plan([file]);

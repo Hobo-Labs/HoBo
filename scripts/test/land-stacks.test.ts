@@ -544,6 +544,7 @@ describe("layer merge commits under a squash-only main", () => {
 		pulls: Pull[],
 		allowsMergeCommits: boolean,
 		refuse: number[] = [],
+		sameTree = false,
 	) => {
 		let open = [...pulls];
 		const calls: string[] = [];
@@ -568,6 +569,7 @@ describe("layer merge commits under a squash-only main", () => {
 				return {
 					status: "merged",
 					pushedHead: `${layer.number}`.padStart(40, "m"),
+					sameTree,
 					message: "Pull Request successfully merged",
 				};
 			},
@@ -627,7 +629,47 @@ describe("layer merge commits under a squash-only main", () => {
 		assert.deepEqual(calls, ["merge #3 at a3"]);
 		assert.match(result.report.join("\n"), /stack changed since planning/u);
 	});
-	it("waits for passing Fabric runs at each newly pushed head and resumes after they pass", () => {
+	it("folds every tested layer in one attempt when no tree changes, then waits for a run at the bottom's new head", () => {
+		const { gh, calls } = layered(chain(1, 2, 3), true, [], true);
+		const result = landStacks(
+			{ ...gh, passingRun: (layer) => !layer.head.startsWith("m") },
+			{ apply: true },
+		);
+		assert(result.refused);
+		assert.deepEqual(calls, ["merge #3 at a3", "merge #2 at m3"]);
+		assert.match(result.report.join("\n"), /#1: refused: no passing/u);
+	});
+	it("does not fold an untested layer when no tree changes", () => {
+		for (const untested of [1, 2, 3]) {
+			const { gh, calls } = layered(chain(1, 2, 3), true, [], true);
+			const result = landStacks(
+				{ ...gh, passingRun: (layer) => layer.number !== untested },
+				{ apply: true },
+			);
+			assert(result.refused);
+			assert.deepEqual(calls, []);
+		}
+	});
+	it("folds layers behind main but does not queue the bottom until it is fresh", () => {
+		const { gh, calls } = layered(chain(1, 2, 3), true);
+		const checked: number[][] = [];
+		const result = landStacks(
+			{
+				...gh,
+				baseDrift(planned) {
+					checked.push(
+						[planned.bottom, ...planned.ready].map((layer) => layer.number),
+					);
+					return ["#1: refused: stale"];
+				},
+			},
+			{ apply: true },
+		);
+		assert(result.refused);
+		assert.deepEqual(calls, ["merge #3 at a3", "merge #2 at m3"]);
+		assert.deepEqual(checked, [[1]]);
+	});
+	it("waits for a passing Fabric run at a newly pushed head whose tree changed and resumes after it passes", () => {
 		const { gh, calls } = layered(chain(1, 2, 3), true);
 		const first = landStacks(
 			{ ...gh, passingRun: (layer) => !layer.head.startsWith("m") },
@@ -660,9 +702,9 @@ describe("layer merge commits under a squash-only main", () => {
 			const result = landStacks(
 				{
 					...gh,
-					baseDrift(planned) {
+					duplicateFix(planned) {
 						const layers = planned.ready.length + 1;
-						return layers === stop ? [`#${stop}: refused: stale`] : [];
+						return layers === stop ? [`#${stop}: refused: competing fix`] : [];
 					},
 				},
 				{ apply: true },
@@ -786,12 +828,13 @@ describe("GitHub refusals", () => {
 });
 
 describe("layer merges through git", () => {
-	const recorded = (tips: Record<string, string>) => {
+	const recorded = (tips: Record<string, string>, layerTree = "tree1") => {
 		const calls: string[][] = [];
 		let fetched = "";
 		const run = (command: string, ...args: string[]) => {
 			calls.push([command, ...args]);
 			if (args[0] === "fetch") fetched = String(args.at(-1));
+			if (args[1]?.endsWith("^{tree}")) return `${layerTree}\n`;
 			if (args[0] === "rev-parse") return `${tips[fetched] ?? ""}\n`;
 			if (args[0] === "merge-tree") return "tree1\n";
 			if (args[0] === "config")
@@ -815,6 +858,7 @@ describe("layer merges through git", () => {
 				status: "merged",
 				message: "pushed merge1",
 				pushedHead: "merge1",
+				sameTree: true,
 			},
 		);
 		assert.deepEqual(
@@ -845,6 +889,21 @@ describe("layer merges through git", () => {
 		);
 		assert.equal(
 			calls.some((call) => call.some((arg) => arg.endsWith("/merge"))),
+			false,
+		);
+	});
+
+	it("reports a changed tree when the layer below holds work the layer lacks", () => {
+		const { gh } = recorded(
+			{
+				"refs/heads/layer-2": layer.head,
+				"refs/heads/layer-1": "b".repeat(40),
+			},
+			"tree2",
+		);
+		assert.equal(
+			gh.mergeLayer?.(layer, { ...pull(1, "main"), head: "b".repeat(40) })
+				.sameTree,
 			false,
 		);
 	});

@@ -4,6 +4,13 @@ import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { githubHostedOnly } from "../../.github/actions/ci-runner-preflight/runner-binding.mts";
 import {
+	asList,
+	type FailedRun,
+	GITHUB_HOSTED_RUNNER_GROUP,
+	lastSweptWindowMs,
+	recoverCapturedRuns,
+} from "./capture-recovery.mts";
+import {
 	LEDGER_WORKFLOW,
 	parseLedgerRuns,
 	refreshDecision,
@@ -35,9 +42,6 @@ export const PROBE_REFRESH_SECONDS = 5 * 60;
 export const SWEEP_WINDOW_SECONDS = 5 * 60;
 export const SWEEP_GATE_RUNS = 30;
 export const SKIPPED_REQUEST_RUN_TITLE = "Fabric request without reroute sweep";
-
-const asList = (value: JsonValue | undefined): readonly JsonValue[] =>
-	Array.isArray(value) ? value : [];
 
 export function probeIsStale(
 	probeRunsPage: JsonValue | undefined,
@@ -161,8 +165,6 @@ export function sweptLabels(config: string | undefined): ReadonlySet<string> {
 			.filter((label) => label !== github.toLowerCase()),
 	);
 }
-
-const GITHUB_HOSTED_RUNNER_GROUP = "GitHub Actions";
 
 const secondsBetween = (fromMs: number, toMs: number) =>
 	Math.max(0, Math.floor((toMs - fromMs) / 1000));
@@ -332,11 +334,6 @@ export async function main(
 		if (body !== undefined) init.body = JSON.stringify(body);
 		return io.fetch(`${api}/repos/${repository}${path}`, init);
 	};
-	const labels = sweptLabels(io.config);
-	if (labels.size === 0) {
-		io.log("reroute-stranded: no self-hosted or external label is routed");
-		return 0;
-	}
 	const ownRunId = Number(env.GITHUB_RUN_ID ?? "");
 	const gateWorkflow = env.REROUTE_STRANDED_GATE_WORKFLOW ?? "";
 	if (
@@ -354,6 +351,55 @@ export async function main(
 			);
 			return 0;
 		}
+	}
+	const record = (
+		run: Pick<SweptRun, "id" | "path" | "attempt">,
+		runner: string,
+		waitedSeconds: number,
+		why: StrandedRun["why"] | "captured",
+		action: string,
+	) =>
+		io.log(
+			`::warning title=hobo-ci-reroute::${escapeCommand(
+				JSON.stringify({
+					v: 1,
+					runId: run.id,
+					workflow: run.path.split("/").at(-1),
+					attempt: run.attempt,
+					runner,
+					waitedSeconds,
+					why,
+					action,
+				}),
+			)}`,
+		);
+	const earlierSweeps = /^[\w.-]+\.ya?ml$/u.test(gateWorkflow)
+		? await get(
+				`/actions/workflows/${gateWorkflow}/runs?event=workflow_run&status=success&per_page=${SWEEP_GATE_RUNS}`,
+			).catch(() => undefined)
+		: undefined;
+	let failed = await recoverCapturedRuns(
+		{
+			get,
+			post,
+			report: (run: FailedRun, runner, action, waitedSeconds) =>
+				record(run, runner, waitedSeconds, "captured", action),
+			log: io.log,
+			nowMs: io.now(),
+			dryRun,
+			maxAttempt: MAX_REROUTE_ATTEMPT,
+			maxReruns: MAX_REROUTES_PER_SWEEP,
+		},
+		lastSweptWindowMs(
+			earlierSweeps,
+			SWEEP_WINDOW_SECONDS,
+			SKIPPED_REQUEST_RUN_TITLE,
+		),
+	);
+	const labels = sweptLabels(io.config);
+	if (labels.size === 0) {
+		io.log("reroute-stranded: no self-hosted or external label is routed");
+		return failed > 0 ? 1 : 0;
 	}
 	const runs = new Map<number, SweptRun>();
 	for (const status of ["queued", "in_progress"])
@@ -399,38 +445,24 @@ export async function main(
 	io.log(
 		`reroute-stranded: ${runs.size} unfinished routed run(s), ${stranded.length} stranded on ${[...labels].join(", ")}${dryRun ? " (dry run)" : ""}`,
 	);
-	let failed = 0;
 	for (const { run, label, waitedSeconds, why } of stranded.slice(
 		0,
 		MAX_REROUTES_PER_SWEEP,
 	)) {
-		const record = (action: string) =>
-			io.log(
-				`::warning title=hobo-ci-reroute::${escapeCommand(
-					JSON.stringify({
-						v: 1,
-						runId: run.id,
-						workflow: run.path.split("/").at(-1),
-						attempt: run.attempt,
-						runner: label,
-						waitedSeconds,
-						why,
-						action,
-					}),
-				)}`,
-			);
+		const recordStranded = (action: string) =>
+			record(run, label, waitedSeconds, why, action);
 		if (run.attempt >= MAX_REROUTE_ATTEMPT) {
-			record("left-for-attempt-limit");
+			recordStranded("left-for-attempt-limit");
 			continue;
 		}
 		if (dryRun) {
-			record("dry-run");
+			recordStranded("dry-run");
 			continue;
 		}
 		const cancel = await post(`/actions/runs/${run.id}/cancel`);
 		if (!cancel.ok && cancel.status !== 409) {
 			failed += 1;
-			record(`cancel-answered-${cancel.status}`);
+			recordStranded(`cancel-answered-${cancel.status}`);
 			continue;
 		}
 		const settles = async () => {
@@ -452,17 +484,17 @@ export async function main(
 			await post(`/actions/runs/${run.id}/force-cancel`);
 			if (!(await settles())) {
 				failed += 1;
-				record("cancel-did-not-settle");
+				recordStranded("cancel-did-not-settle");
 				continue;
 			}
 		}
 		const rerun = await post(`/actions/runs/${run.id}/rerun`);
 		if (!rerun.ok) {
 			failed += 1;
-			record(`rerun-answered-${rerun.status}`);
+			recordStranded(`rerun-answered-${rerun.status}`);
 			continue;
 		}
-		record(forced ? "rerouted-after-force-cancel" : "rerouted");
+		recordStranded(forced ? "rerouted-after-force-cancel" : "rerouted");
 	}
 	return failed > 0 ? 1 : 0;
 }

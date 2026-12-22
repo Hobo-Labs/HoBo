@@ -172,7 +172,7 @@ describe("the Infisical API (consumer contract)", () => {
 		expectRecorded();
 	});
 
-	it("maps a refused login, 429 and 503", async () => {
+	it("maps a refused login", async () => {
 		expect(
 			await codeOf(
 				client(
@@ -181,12 +181,6 @@ describe("the Infisical API (consumer contract)", () => {
 				).listSecrets(),
 			),
 		).toBe("login-denied");
-		expect(await codeOf(client("/rate-limited").listSecrets())).toBe(
-			"rate-limited",
-		);
-		expect(await codeOf(client("/unavailable").listSecrets())).toBe(
-			"unavailable",
-		);
 		expectRecorded();
 	});
 

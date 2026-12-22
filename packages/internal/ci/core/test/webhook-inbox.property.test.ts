@@ -1,8 +1,8 @@
 import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import { SqliteCiStore } from "../src/sqlite-store.js";
 import type { WebhookInput } from "../src/webhook-inbox.js";
+import { hostedRunnerProviders } from "./fixtures/hosted-runner-providers.js";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -170,7 +170,7 @@ describe("SqliteCiStore webhook inbox histories", () => {
 			fc.asyncProperty(commands, async (history) => {
 				vi.setSystemTime(START);
 				const store = new SqliteCiStore(":memory:", {
-					providers: githubCiProviders,
+					providers: hostedRunnerProviders,
 				});
 				try {
 					await fc.asyncModelRun(

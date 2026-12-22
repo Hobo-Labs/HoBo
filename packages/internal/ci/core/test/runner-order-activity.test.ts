@@ -4,12 +4,6 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it } from "vitest";
-import { answerRelayJob } from "../../../providers/ci/gh-actions/src/runner-order-catalog.js";
-import {
-	InMemoryRunnerOrderSource,
-	testRelayJobMessage,
-	testRouteRequest,
-} from "../../../providers/ci/gh-actions/src/runner-order-testing.js";
 import {
 	type RunnerRouteEvent,
 	RunnerRouteEventSchema,
@@ -29,6 +23,12 @@ import {
 	InMemoryRouteFactsSource,
 	InMemoryRouteJournal,
 } from "../src/runner-order/testing.js";
+import {
+	answerRelayJob,
+	InMemoryRunnerOrderSource,
+	testRelayJobMessage,
+	testRouteRequest,
+} from "./fixtures/runner-order-catalog.js";
 
 const NOW = 1_763_337_600_000;
 const MINUTE = 60_000;

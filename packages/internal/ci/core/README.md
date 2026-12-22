@@ -395,7 +395,8 @@ or uncertain lease occupies the workstation slot; additional jobs stay queued
 until verified host completion and runner cleanup release it.
 
 The existing protobuf Offer/Policy strings carry this provider without a wire
-format change. CUE local-offer fixtures, `test/local-provider.test.ts`, and the
+format change. CUE local-offer fixtures, `@hobo/ci-runner-catalog`'s
+`test/local-provider.test.ts`, and the
 relay's local-provider bridge contract cover dependent constraints, budget-free
 admission, queuing, OIDC/JIT attribution and cleanup. The connected `act` corpus
 also executes the original workflow for a local-provider reservation; live
@@ -756,7 +757,18 @@ covers its exact runner; `selectRunnerTier` and the other helpers in `tiers.ts` 
 hobo fleet, ARC, a local box and GitHub-hosted. `memoryAdmitHeadroom` and
 `memoryAdmitParallelCount` (`src/admission/memory.ts`) answer whether a job's
 memory fits a host now. The generated parts of the docs site's runner routing
-pages come from `scripts/runner-routing-docs.ts`.
+pages come from `@hobo/ci-runner-catalog`'s `scripts/runner-routing-docs.ts`.
+
+This package's tests never import a provider package. They use fixtures under
+`test/fixtures/`: `hosted-runner-providers.ts` (the registered provider contracts
+without the Agent37 pool rules), `runner-financial-models.ts` (ten dated models
+copied from the catalog) and `runner-order-catalog.ts` (a GitHub minutes step and
+Depot). A price refresh in `@hobo/ci-runner-catalog` therefore never changes
+them. The tests that exercise the real catalog, its contracts and the generated
+docs live in `@hobo/ci-runner-catalog`, and the budget-routing consumer contract
+runs with the relay client in `@hobo/ci-gh-actions`. `vitest.oracle.config.ts`
+installs the SQLite provider, so `pnpm run test:oracles` judges the store laws
+against a working baseline.
 
 The compute mesh that used to live here (`@hobo/ci-core/mesh`: ranking, claiming,
 reliability, reports and the hand-edited trusted-key list) is gone. Ranking,

@@ -15,13 +15,13 @@ import {
 	type RelayMcpInsightServices,
 	type RepositoryVisibility,
 	registerRelayMcpInsightTools,
-} from "../../src/relay-mcp-insights.js";
-import { answerRelayJob } from "../../src/runner-order-catalog.js";
+} from "../relay-mcp-insights.js";
+import { answerRelayJob } from "../runner-order-catalog.js";
 import {
 	InMemoryRunnerOrderSource,
 	testMachineAdvert,
 	testRelayJobMessage,
-} from "../../src/runner-order-testing.js";
+} from "../runner-order-testing.js";
 
 export const WORLD_NOW = Date.parse("2026-11-17T12:00:00Z");
 export const HOUR = 3_600_000;

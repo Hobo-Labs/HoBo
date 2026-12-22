@@ -23,11 +23,11 @@ import {
 	type MachineWorkerEvent,
 } from "../src/machine-worker/worker.js";
 import { FakeGithubRunnerService } from "../src/runner-protocol/fake-service.js";
-import { GithubSimulator } from "./support/github-simulator/index.js";
+import { GithubSimulator } from "../src/testing/github-simulator/index.js";
 import {
 	simulatedRunnerProgram,
 	simulatorMachineGithub,
-} from "./support/machine-connect-simulator.js";
+} from "../src/testing/machine-connect-simulator.js";
 
 const PROFILE: MachineProfile = {
 	id: "m-7f3a",
