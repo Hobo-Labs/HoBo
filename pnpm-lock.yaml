@@ -886,6 +886,9 @@ importers:
       pg:
         specifier: 8.22.0
         version: 8.22.0
+      playwright:
+        specifier: 1.62.1
+        version: 1.62.1
       selfsigned:
         specifier: ^5.5.0
         version: 5.5.0
@@ -1126,6 +1129,9 @@ importers:
       '@astrojs/ts-content-mapper':
         specifier: 0.2.1
         version: 0.2.1
+      '@hobo/cloud-github':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cloud/github
       '@hobo/cloud-lakebed':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/lakebed

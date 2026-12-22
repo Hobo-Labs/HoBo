@@ -1,4 +1,11 @@
-import { readFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, inflateRawSync } from "node:zlib";
@@ -6,7 +13,11 @@ import { crc32, inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { stampedManifest, zip } from "../agent/build-desktop-extensions.mts";
+import {
+	stampedManifest,
+	typescriptEntries,
+	zip,
+} from "../agent/build-desktop-extensions.mts";
 
 const repoRoot = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -97,6 +108,23 @@ describe("Claude Desktop extensions", () => {
 			["tsc", 0o100755],
 			["package.json", 0o100644],
 		]);
+	});
+
+	it("packs the typescript package without the commands its install adds", () => {
+		const root = mkdtempSync(path.join(tmpdir(), "hobo-typescript-"));
+		try {
+			mkdirSync(path.join(root, "lib"));
+			mkdirSync(path.join(root, "node_modules/.bin"), { recursive: true });
+			writeFileSync(path.join(root, "lib/version.cjs"), "");
+			writeFileSync(path.join(root, "node_modules/.bin/tsc"), "#!/bin/sh\n");
+			expect(
+				typescriptEntries([{ name: "typescript", root }]).map(
+					({ name }) => name,
+				),
+			).toEqual(["node_modules/typescript/lib/version.cjs"]);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
 	});
 
 	it("stamps the release version and keeps the rest of the manifest", () => {

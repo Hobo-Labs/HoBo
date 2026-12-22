@@ -4,7 +4,10 @@ export type {
 	RoutingSlipRelay,
 } from "./_generated/routing_slip_pb.js";
 export { createActionsBackend } from "./actions-backend.js";
-export { createAdmissionOrder } from "./admission-order.js";
+export {
+	createAdmissionOrder,
+	mainTrainReleasePhase,
+} from "./admission-order.js";
 export {
 	ciD1CacheBindle,
 	ciGithubAppBindle,
@@ -213,6 +216,7 @@ export {
 export {
 	DEPS_BUILD_MEASURED_DOCKER_BYTES,
 	DEPS_BUILD_MEASURED_DOCKER_INODES,
+	DepsBuildTelemetrySchema,
 	depsBuildDockerReserve,
 } from "./isolated-worker/deps-build-budget.js";
 export {
@@ -292,6 +296,8 @@ export {
 	type WorkerMemoryAdmission,
 } from "./isolated-worker/memory-admission.js";
 export {
+	computeJobMemoryConfig,
+	type JobMemoryConfig,
 	type JobMemoryRequest,
 	memoryClassForJob,
 	memoryRequestForJob,
@@ -420,6 +426,7 @@ export {
 	type WorkerStoreChoice,
 	type WorkerStorePlan,
 } from "./isolated-worker/worker-store.js";
+export { workflowJobTimeoutMinutes } from "./isolated-worker/workflow-job-timeout.js";
 export {
 	createJobDurations,
 	type JobDurations,
@@ -472,6 +479,7 @@ export {
 	selectCiEnvironment,
 } from "./project-config.js";
 export { loadCiProjectFromDirectory } from "./project-config-loader.js";
+export { TURBO_CACHE_API_PATTERN, TurboCacheSchema } from "./project-schema.js";
 export {
 	type CiResolvedSecrets,
 	type CiSecretResolver,
@@ -842,6 +850,7 @@ export {
 	workerHostFiles,
 	writeWorkerRunnerPresence,
 } from "./runner-host-worker-jobs.js";
+export { BOX_ISOLATED_RUNNER_LABEL } from "./runner-labels.js";
 export {
 	type CommittedRunnerOrder,
 	parseCiRunnerOrder,

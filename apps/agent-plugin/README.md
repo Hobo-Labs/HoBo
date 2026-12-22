@@ -83,7 +83,8 @@ pnpm run agent-plugin:build
 The build also copies the `typescript` package and its native compiler for the
 build platform (`@typescript/typescript-<platform>-<arch>`) into `node_modules`
 beside the bundle, because code generation runs it and reads its library
-declarations at runtime. `agent-plugin:check` reports a bundle without either.
+declarations at runtime. It leaves out the `node_modules` folder that an install
+may add inside `typescript`. `agent-plugin:check` reports a bundle without either.
 
 AgentV's optional Pi SDK stays external to this bundle. AgentV can load the SDK
 at runtime when a user has installed it.

@@ -1,9 +1,3 @@
-/**
- * oci-registry.image/v1 realizer, red/green against the recorded offline
- * registry world (test/support/fake-registry.ts, whose request vocabulary is
- * the distribution pact). Live registries run only in the credential-gated
- * lane at the bottom, which skips visibly.
- */
 import { randomUUID } from "node:crypto";
 import {
 	type HttpTransport,
@@ -24,13 +18,13 @@ import {
 	type FakeHostConfig,
 	FakeRegistryWorld,
 	type FakeUploadSessionHost,
-} from "./support/fake-registry.js";
+} from "../src/testing/fake-registry.js";
 import {
 	attestation,
 	type ImageFixture,
 	image,
 	index,
-} from "./support/fixtures.js";
+} from "../src/testing/fixtures.js";
 
 const TARGET = "registry.target.test";
 const SOURCE = "registry.source.test";
