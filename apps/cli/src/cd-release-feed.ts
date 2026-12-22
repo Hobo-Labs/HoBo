@@ -13,6 +13,7 @@ import { dirname, join, sep } from "node:path";
 import type { CredentialResolver } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
 import { canonicalJson } from "@hobo/cd-core/boundary";
+import { compareSequences, sequence } from "@hobo/core/order";
 import { z } from "zod";
 import type { MachineRelease } from "./cd-machine.js";
 import type { DesktopInstallationHost } from "./cd-native-install.js";
@@ -242,7 +243,10 @@ async function channel(
 			!data ||
 			!root ||
 			previous.root !== identity(root) ||
-			previous.sequence > data.release.sequence ||
+			compareSequences(
+				sequence(previous.sequence),
+				sequence(data.release.sequence),
+			) > 0 ||
 			(previous.sequence === data.release.sequence &&
 				previous.digest !== identity(data.release))
 		)

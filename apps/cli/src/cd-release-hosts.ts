@@ -17,6 +17,7 @@ import {
 	releaseOperationId,
 } from "@hobo/cd-core/reconcile";
 import type { ReleaseHealthObservation } from "@hobo/cd-core/verification";
+import { compareInstants, instant } from "@hobo/core/order";
 import type { DurableEventStore, HttpTransport } from "@hobo-labs/core";
 import { z } from "zod";
 import type { ApplicationBundle } from "./cd-application.js";
@@ -318,7 +319,7 @@ export function createHostedReleaseBindings(
 			!ctx.tenant ||
 			host.tenant !== ctx.tenant ||
 			plan.tenant !== ctx.tenant ||
-			ctx.now() >= plan.expiresAt ||
+			compareInstants(instant(ctx.now()), instant(plan.expiresAt)) >= 0 ||
 			planIdentity(snapshot) !== planDigest ||
 			!parseDigest(step.configDigest) ||
 			!parseDigest(step.targetId) ||

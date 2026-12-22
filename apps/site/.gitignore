@@ -6,3 +6,4 @@ node_modules/
 # Generated browser WIT runtime (large wasm) — built by examples:runtime / prebuild
 public/examples/runtime/
 public/examples/browser/
+public/examples/nod-app/

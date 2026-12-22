@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
+import { compareSequences, sequence } from "@hobo/core/order";
 import {
 	type DurableEventStore,
 	type PrincipalRef,
@@ -206,7 +207,12 @@ export function createDurableHostingResourceRepository<T>(options: {
 			} catch (error) {
 				const observed = await readEnvelope(key, observation);
 				if (observed.json === json) return;
-				if (observed.seq <= current.seq || attempt === 7) throw error;
+				if (
+					compareSequences(sequence(observed.seq), sequence(current.seq)) <=
+						0 ||
+					attempt === 7
+				)
+					throw error;
 			}
 		}
 	}

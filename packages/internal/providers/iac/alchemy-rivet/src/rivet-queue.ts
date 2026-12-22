@@ -5,6 +5,7 @@ import { performance } from "node:perf_hooks";
 import { types } from "node:util";
 import { DurableObject } from "@alchemy.run/rivet";
 import { PoolHost } from "@alchemy.run/rivet/Host";
+import { compareInstants, instant } from "@hobo/core/order";
 import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import {
 	createBoundaryDeferred,
@@ -912,7 +913,9 @@ export function createRivetAsyncQueueClient(
 			);
 		};
 		const current = () =>
-			!abortObserved && !isSignalAborted(signal) && monotonicNow() < expiresAt;
+			!abortObserved &&
+			!isSignalAborted(signal) &&
+			compareInstants(instant(monotonicNow()), instant(expiresAt)) < 0;
 		const abort = () => {
 			abortObserved = true;
 			try {
