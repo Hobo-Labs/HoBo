@@ -4458,6 +4458,9 @@ importers:
       '@hobo/economics-pricing':
         specifier: workspace:*
         version: link:../../../economics/pricing
+      '@hobo/iac-alchemy-integration':
+        specifier: workspace:*
+        version: link:../../../../../tools/iac-alchemy-integration
       '@hobo/model-check':
         specifier: workspace:*
         version: link:../../../../../tools/model-check
