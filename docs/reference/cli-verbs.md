@@ -25,6 +25,11 @@ inline value on a switch such as `--once=true`.
 
 ## Canonical CLI Verbs
 
+`test/cli-docs.test.ts` runs every `hobo` command written in tracked guides, package
+sources and CI YAML through the real parser. It fails with the file, command and
+option when the parser would refuse one. `ci`, `cd` and `fleet` parse their own
+arguments, so `apps/cli/test/suggested-options.test.ts` checks those.
+
 | Verb | Role | Semantics | Implementation issues |
 |---|---|---|---|
 | `up` | lifecycle | Build, plan, gate, provision and deploy the project Bindle. HoBo prepares local hosting automatically when needed. Use `--home <path>` to select the HoBo home and `hobo doctor` to check readiness. Desired State Reconciliation makes re-runs idempotent and applies changed declarations as upserts. `--what-if` (aliases `--dry-run`, `--preview`) previews changes without applying them. `--mode incremental` (default) keeps undeclared resources and `--mode complete` prunes them. `--camp`, `--to` and `--rollback` select a target or revision. `--broker` or `--broker-uri` target a remote broker through discovery. `--anonymous` or `--temporary` request an ephemeral deploy when discovery advertises support. HoBo uses the local embedded broker unless a flag, environment setting or profile selects another broker. | HOBO-130, HOBO-164, HOBO-198, HOBO-203, HOBO-208, HOBO-213, HOBO-219, HOBO-224, ADR-0131 |
