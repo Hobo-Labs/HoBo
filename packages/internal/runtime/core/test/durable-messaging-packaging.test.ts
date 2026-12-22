@@ -1,12 +1,12 @@
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
+import { tsrsCli } from "../../../../../test/setup/tsrs.js";
 
 const execFileAsync = promisify(execFile);
 const runtime = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -20,16 +20,13 @@ const SCOPED_NAMES = {
 	wit: "runtime-wit",
 	runtime: "runtime-core",
 } as const;
-const requireFromRuntime = createRequire(join(runtime, "package.json"));
 
 it("typechecks packed runtime and WIT packages in a hoisted consumer", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "hobo-messaging-consumer-"));
 	try {
-		await execFileAsync(
-			process.execPath,
-			[requireFromRuntime.resolve("typescript/bin/tsc"), "-p", "tsconfig.json"],
-			{ cwd: runtime },
-		);
+		await execFileAsync(process.execPath, [tsrsCli, "-p", "tsconfig.json"], {
+			cwd: runtime,
+		});
 		const scope = join(dir, "node_modules/@hobo");
 		await mkdir(scope, { recursive: true });
 		for (const name of ["core", "wit", "runtime"] as const) {
@@ -101,11 +98,7 @@ void [createDurableMessagingWitHost, noAny, typed];
 		);
 		const result = await execFileAsync(
 			process.execPath,
-			[
-				requireFromRuntime.resolve("typescript/bin/tsc"),
-				"-p",
-				join(dir, "tsconfig.json"),
-			],
+			[tsrsCli, "-p", join(dir, "tsconfig.json")],
 			{ cwd: dir, timeout: 60_000 },
 		);
 		expect(result.stderr).toBe("");
