@@ -13,7 +13,9 @@ import {
 	affectedLanes,
 	packageLaneGlobs,
 	type ReadRootFile,
+	type RootConfigPath,
 	rootLintScriptsChanged,
+	undeclaredUsersIn,
 } from "./affected-lanes.mts";
 
 export type Delta = Readonly<{
@@ -125,6 +127,8 @@ export function staleReasons(base: Delta, pull: Delta): string[] {
 
 export type History = (...args: string[]) => string;
 
+const READS_BLOBS: ReadonlySet<string> = new Set(["cat-file", "grep"]);
+
 export function localHistory(cwd: string): History {
 	const immutable = {
 		GIT_OPTIONAL_LOCKS: "0",
@@ -144,7 +148,9 @@ export function localHistory(cwd: string): History {
 			encoding: "utf8",
 			stdio: ["ignore", "pipe", "pipe"],
 			maxBuffer: 64 * 1024 * 1024,
-			env: args[0] === "cat-file" ? { ...process.env, ...immutable } : offline,
+			env: READS_BLOBS.has(args[0] ?? "")
+				? { ...process.env, ...immutable }
+				: offline,
 		});
 }
 
@@ -167,16 +173,18 @@ export function rootFileAt(
 	git: History,
 	from: string,
 	to: string,
+	undeclaredUsers: NonNullable<ReadRootFile["undeclaredUsers"]>,
 ): ReadRootFile {
 	if (!SHA.test(from) || !SHA.test(to))
 		throw new Error("Expected immutable commit IDs to compare");
-	return (path, side) => {
+	const read = (path: RootConfigPath, side: "base" | "head") => {
 		try {
 			return git("cat-file", "blob", `${side === "base" ? from : to}:${path}`);
 		} catch {
 			return undefined;
 		}
 	};
+	return Object.assign(read, { undeclaredUsers });
 }
 
 function packageDirsAt(
@@ -291,16 +299,20 @@ export function staleBase(
 		globs,
 		packageDir: packageDirsAt(git, base, names, globs),
 	};
+	const undeclaredUsers = undeclaredUsersIn(git, [base, group ?? head], globs);
 	const drifted = deltaOf(drift, {
 		...tree,
-		readRootFile: rootFileAt(git, fork, base),
+		readRootFile: rootFileAt(git, fork, base, undeclaredUsers),
 	});
 	const reasons = [
 		...new Set(
 			pulls.flatMap(({ files, from, to }) =>
 				staleReasons(
 					drifted,
-					deltaOf(files, { ...tree, readRootFile: rootFileAt(git, from, to) }),
+					deltaOf(files, {
+						...tree,
+						readRootFile: rootFileAt(git, from, to, undeclaredUsers),
+					}),
 				),
 			),
 		),

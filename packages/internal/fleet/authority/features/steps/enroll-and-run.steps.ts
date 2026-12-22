@@ -26,7 +26,7 @@ import {
 	WORKLOAD_ISSUER,
 	WORKLOAD_TOKEN,
 	watchReceipts,
-} from "../../../../packages/internal/fleet/authority/acceptance/index.js";
+} from "../../acceptance/index.js";
 import { device, fleet, startAndSubmit, startWorld, world } from "./state.js";
 
 const BOTH = [Role.DISPATCHER, Role.EXECUTOR];

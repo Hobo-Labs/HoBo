@@ -7,7 +7,7 @@ import {
 	jwkThumbprint,
 	mintDpopProof,
 	signIn,
-} from "../../../../packages/internal/fleet/authority/acceptance/index.js";
+} from "../../acceptance/index.js";
 import { world } from "./state.js";
 
 type SignedIn = Awaited<ReturnType<typeof signIn>> & {

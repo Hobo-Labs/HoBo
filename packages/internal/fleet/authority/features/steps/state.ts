@@ -6,7 +6,7 @@ import {
 	type FleetWorld,
 	type Signer,
 	submitJob,
-} from "../../../../packages/internal/fleet/authority/acceptance/index.js";
+} from "../../acceptance/index.js";
 
 setDefaultTimeout(60_000);
 
