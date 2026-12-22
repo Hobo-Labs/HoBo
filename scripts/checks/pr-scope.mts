@@ -262,6 +262,7 @@ export function checkPrScope(
 				for (const path of rest) own.paths.add(path);
 				continue;
 			}
+			const laterPaths = [...own.paths];
 			for (const path of paths) own.paths.add(path);
 			for (const other of others) {
 				const counted = isAncestor(other, [...floor, first]);
@@ -270,12 +271,16 @@ export function checkPrScope(
 					const below = isAncestor(first, floor) ? floor : [...floor, first];
 					layers.push(...foldedLayers(other, below));
 				} else if (
-					!folded &&
+					(counted || !folded) &&
 					floor.length > 1 &&
 					!isAncestor(other, floor.slice(0, 1)) &&
 					!holdsFold(history.slice(index + 1))
 				) {
-					own.paths = new Set(namesBetween(other, tip));
+					own.paths = new Set(
+						folded
+							? [...laterPaths, ...namesBetween(other, commit)]
+							: namesBetween(other, tip),
+					);
 					return counted ? layers : [...layers, ...foldedLayers(other, floor)];
 				} else if (!counted && !isAncestor(other, lower)) {
 					layers.push(...foldedLayers(other, floor));

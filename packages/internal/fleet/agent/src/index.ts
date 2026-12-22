@@ -22,6 +22,7 @@ export {
 	type WorkerSupervisor,
 	workerReleaseBytes,
 } from "./install/release.js";
+export { prepareKeyDirectory } from "./keystore/directory.js";
 export {
 	createExternalSignerKeyStore,
 	createFileKeyStore,
