@@ -128,7 +128,7 @@ Use the SHA-pinned action (update the pin when bumping):
 
 Keep `version` equal to [`mise-version.txt`](../../packages/internal/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt); without it the action installs the newest release at run time. `scripts/test/hosted-mise-installer.test.ts` checks every workflow and Dockerfile against that file.
 
-To move to a new mise, change `mise-version.txt`, the installer digest in [`mise-installer.sha256`](../../.github/actions/ci-runner-preflight/mise-installer.sha256), the three Dockerfiles that repeat both, and the workflow `version` inputs. The version is part of the runner image tag, so the next image build ships the new binary.
+To move to a new mise, change `mise-version.txt`, the installer digest in [`mise-installer.sha256`](../../.github/actions/ci-runner-preflight/mise-installer.sha256), the three Dockerfiles that repeat both, and the workflow `version` inputs. The version is part of the runner image tag, so the next image build ships the new binary. A self-hosted runner that still has the previous mise can build it: `build.sh` installs the pinned version for that build only, except on a release path.
 
 Then run `pnpm run install:check` and Turbo tasks. **Remove** redundant `actions/setup-node`, `actions/setup-python`, `corepack enable`, and `cue-lang/setup-cue` when those tools are in `mise.toml`. State-machine verification names `z3` in its lane `tools`, so preflight installs it with `mise install --locked` (cached in the runner image and mise installs) and the lane resolves it with `mise which z3`; `ci-runner-preflight` installs no Python.
 
