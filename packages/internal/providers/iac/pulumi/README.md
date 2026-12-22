@@ -14,7 +14,7 @@ preview/apply divergence, reports drift, holds per-stack locks, and resolves
 The default backend is a deterministic in-memory Automation engine so the package
 builds and tests without the Pulumi CLI. `createPulumiAutomationAdapter({ engine })`
 takes any engine speaking the same preview/apply/refresh/destroy shape — three ship
-today, all pinned to `PINNED_PULUMI_AUTOMATION_VERSION` (`3.130.0`):
+today, all pinned to `PINNED_PULUMI_AUTOMATION_VERSION` (`3.281.0`):
 
 - **In-memory** (`createInMemoryAutomationEngine`) — offline, deterministic; the
   default for the mocked lane.

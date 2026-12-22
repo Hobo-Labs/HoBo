@@ -19,7 +19,7 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@pulumi/pulumi": "3.130.0"
+		"@pulumi/pulumi": "3.281.0"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",

@@ -42,7 +42,7 @@
         "status": 200,
         "body": {
           "id": "@hobo/iac-pulumi",
-          "pulumiVersion": "3.130.0",
+          "pulumiVersion": "3.281.0",
           "stackModel": "per-resource-stack"
         }
       }

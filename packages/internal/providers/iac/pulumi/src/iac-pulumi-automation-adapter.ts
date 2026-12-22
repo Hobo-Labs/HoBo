@@ -12,7 +12,7 @@ import {
 	type JsonValue,
 } from "@hobo/core/json";
 import type { IacProgramLike } from "./pulumi-automation-api-engine.js";
-export const PINNED_PULUMI_AUTOMATION_VERSION = "3.130.0";
+export const PINNED_PULUMI_AUTOMATION_VERSION = "3.281.0";
 export const IAC_PROGRAM_API_VERSION = "hobo.iac-program/v1";
 export const ADAPTER_ID = "@hobo/iac-pulumi";
 
