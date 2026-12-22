@@ -191,6 +191,7 @@ from the workspace directory so they load the same compiler as the package.
 - `@hobo/iac-alchemy` checks model imports with the native compiler API.
 - `@hobo/runtime-wit` uses the workspace tsrs for guest fixtures.
 - `@hobo/cli`
+- `@hobo/site` checks Astro templates and client scripts with the content mapper.
 
 `pnpm run test:scripts` builds the example site’s dependencies
 before the production WIT integration imports the browser and deployment providers.
