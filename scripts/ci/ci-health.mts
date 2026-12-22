@@ -56,6 +56,7 @@ export const PAID_EXCLUDED_JOBS: ReadonlySet<string> = new Set([
 	"HoBo release PR gate (required)",
 	"CI health",
 	"Merge flow",
+	"Dependency health",
 	"Routing slip transport",
 ]);
 export const RUNNER_LABELS: ReadonlySet<string> = new Set([

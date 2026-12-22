@@ -144,8 +144,8 @@ Camp's one credential locator resolved by the host at call time.
 
 Offline proof: `scripts/test/release-freight-realize.test.ts` runs the built
 composition with the release topology against the providers' recorded
-registry and GitHub worlds (and the built binary with `--yard` for topology
-and `pipeline apply`). No live lane runs here; the providers' opt-in live
+registry and GitHub worlds (and the built binary with `hobo cd camp list --yard`
+for topology and `hobo cd pipeline apply`). No live lane runs here; the providers' opt-in live
 lanes are the live evidence. Unverified live: GHCR's token endpoint with the
 non-secret user name the Camp declares (`hobo-release`) and the workflow
 token.
