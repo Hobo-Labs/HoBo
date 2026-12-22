@@ -1,5 +1,6 @@
 import type { CdContext, CredentialResolver, Digest } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	canonicalJson,
 	type DurableEventStore,
@@ -396,7 +397,11 @@ export async function reconcileStoreExposure(
 				!account.actions.includes(action) ||
 				account.signed.evidenceDigest !== c.signed.evidenceDigest ||
 				account.signed.verified !== true ||
-				account.signed.expiresAt <= ctx.now() ||
+				!Number.isSafeInteger(account.signed.expiresAt) ||
+				compareInstants(
+					instant(account.signed.expiresAt),
+					instant(ctx.now()),
+				) <= 0 ||
 				(account.health !== "healthy" &&
 					action !== "pause" &&
 					action !== "halt") ||
@@ -404,7 +409,7 @@ export async function reconcileStoreExposure(
 			)
 				return false;
 			const grant = await host.authorize(t, requestDigest, ctx);
-			const now = ctx.now();
+			const now = instant(ctx.now());
 			return (
 				grant?.audience === "public" &&
 				grant.independent === true &&
@@ -412,20 +417,21 @@ export async function reconcileStoreExposure(
 				grant.requestDigest === requestDigest &&
 				Number.isSafeInteger(grant.issuedAt) &&
 				Number.isSafeInteger(grant.expiresAt) &&
-				grant.issuedAt <= now &&
+				compareInstants(instant(grant.issuedAt), now) <= 0 &&
 				now - grant.issuedAt < 90000 &&
-				now < grant.expiresAt &&
-				t.scheduledAt <= now &&
-				now < plan.expiresAt &&
+				compareInstants(now, instant(grant.expiresAt)) < 0 &&
+				compareInstants(instant(t.scheduledAt), now) <= 0 &&
+				compareInstants(now, instant(plan.expiresAt)) < 0 &&
 				lease.fence > 0n &&
-				now < lease.expiresAtMs &&
+				compareInstants(now, instant(lease.expiresAtMs)) < 0 &&
 				host.publicEnabled === true &&
 				bound(t, c, ctx) &&
 				bound(t, account, ctx) &&
-				account.signed.expiresAt > now &&
+				compareInstants(instant(account.signed.expiresAt), now) > 0 &&
 				!ctx.signal?.aborted &&
 				c.signed.verified === true &&
-				now < c.signed.expiresAt
+				Number.isSafeInteger(c.signed.expiresAt) &&
+				compareInstants(now, instant(c.signed.expiresAt)) < 0
 			);
 		};
 		if (!(await valid()))
@@ -463,7 +469,11 @@ export async function reconcileStoreExposure(
 						!bound(t, fresh, ctx) ||
 						fresh.signed.evidenceDigest !== c.signed.evidenceDigest ||
 						!fresh.signed.verified ||
-						fresh.signed.expiresAt <= ctx.now()
+						!Number.isSafeInteger(fresh.signed.expiresAt) ||
+						compareInstants(
+							instant(fresh.signed.expiresAt),
+							instant(ctx.now()),
+						) <= 0
 					)
 						throw new Error("Invalid evidence");
 					const current = await inspectStoreTransition(

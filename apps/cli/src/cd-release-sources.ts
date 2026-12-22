@@ -78,6 +78,7 @@ import {
 	type GithubReleasePin,
 	type GithubReleaseSourceOptions,
 } from "@hobo/cloud-github";
+import { compareInstants, instant } from "@hobo/core/order";
 import type { HttpTransport, JsonObject } from "@hobo-labs/core";
 import { type ApplicationBundle, readApplication } from "./cd-application.js";
 
@@ -291,7 +292,7 @@ export function bindApplicationSources(
 				assurance.every(
 					(proof) =>
 						proof.level === "producer-verified" &&
-						proof.expiresAt > ctx.now() &&
+						compareInstants(instant(proof.expiresAt), instant(ctx.now())) > 0 &&
 						proof.policyVersion === policy.version,
 				) &&
 				!ctx.signal?.aborted &&
