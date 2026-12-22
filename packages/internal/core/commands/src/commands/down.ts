@@ -115,7 +115,7 @@ export function createDownCommand(
 							: "A terminal teardown result has not been recorded.",
 						nextAction: unverified
 							? "Inspect these resources in the Yard that provisioned them. Confirm their destruction there or reconcile their physical inventory with the Camp before retrying."
-							: "Inspect the Camp with `hobo deploy status` and the progress above, fix the cause, then rerun `hobo down`.",
+							: "Inspect the Camp with `hobo cd status` and the progress above, fix the cause, then rerun `hobo down`.",
 					};
 
 			return {

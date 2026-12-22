@@ -89,8 +89,8 @@ verb flags in `src/shell-options.ts` and subcommand flags in
 undeclared read does not compile. The shell resolves a subcommand from the
 positional words (two words, then one, then the verb's default) and passes the
 flags it declares in `flags.subcommandOptions`. Any other flag is refused with the usual
-`Unknown option` usage error; `deploy` and `incident` accept no other shell
-flag beside the global ones. `deploy`, `incident` and `serve` run without a Bindle in the working
+`Unknown option` usage error; `cd` and `incident` accept no other shell
+flag beside the global ones. `cd`, `incident` and `serve` run without a Bindle in the working
 directory. `@hobo/cli`'s `test/cd-md-examples.test.ts` runs every
 `apps/cli/CD.md` example against the built binary. Command overrides
 passed to `createHoboCli`, `createCommandShell` and `createCommandRegistry` are

@@ -6,9 +6,9 @@ import { describe, expect, it } from "vitest";
 import { createCommandShell } from "../src/shell/standalone.js";
 
 describe("subcommand-declared options", () => {
-	it("accepts the flags a deploy subcommand declares, typed", () => {
+	it("accepts the flags a cd subcommand declares, typed", () => {
 		const parsed = parseArgv([
-			"deploy",
+			"cd",
 			"freight",
 			"record",
 			"--file",
@@ -17,7 +17,7 @@ describe("subcommand-declared options", () => {
 			"json",
 			"--simulate",
 		]);
-		expect(parsed.verb).toBe("deploy");
+		expect(parsed.verb).toBe("cd");
 		expect(parsed.args).toEqual(["freight", "record"]);
 		expect(parsed.flags.subcommandOptions.file).toBe("manifest.json");
 		expect(parsed.flags.subcommandOptions.format).toBe("json");
@@ -26,7 +26,7 @@ describe("subcommand-declared options", () => {
 
 	it("accepts declared flags before the subcommand words", () => {
 		const parsed = parseArgv([
-			"deploy",
+			"cd",
 			"--simulate",
 			"agent",
 			"token",
@@ -43,31 +43,31 @@ describe("subcommand-declared options", () => {
 	});
 
 	it("accepts --name=value for a declared value flag", () => {
-		const parsed = parseArgv(["deploy", "status", "--format=json"]);
+		const parsed = parseArgv(["cd", "status", "--format=json"]);
 		expect(parsed.flags.subcommandOptions.format).toBe("json");
 	});
 
 	it("refuses a flag the resolved subcommand does not declare", () => {
 		expect(() =>
-			parseArgv(["deploy", "freight", "list", "--file", "x.json"]),
+			parseArgv(["cd", "freight", "list", "--file", "x.json"]),
 		).toThrow(/Unknown option "--file"/);
 		expect(() =>
-			parseArgv(["deploy", "freight", "list", "--file", "x.json"]),
+			parseArgv(["cd", "freight", "list", "--file", "x.json"]),
 		).toThrow(UsageError);
 	});
 
 	it("refuses shell flags a strict verb does not declare", () => {
-		expect(() => parseArgv(["deploy", "status", "--force"])).toThrow(
+		expect(() => parseArgv(["cd", "status", "--force"])).toThrow(
 			/Unknown option "--force"/,
 		);
-		expect(() => parseArgv(["deploy", "status", "--bogus"])).toThrow(
+		expect(() => parseArgv(["cd", "status", "--bogus"])).toThrow(
 			/Unknown option "--bogus"/,
 		);
 	});
 
 	it("keeps the shell's global flags on strict verbs", () => {
 		const parsed = parseArgv([
-			"deploy",
+			"cd",
 			"camp",
 			"list",
 			"--json",
@@ -81,7 +81,7 @@ describe("subcommand-declared options", () => {
 	});
 
 	it("requires a value for a declared value flag", () => {
-		expect(() => parseArgv(["deploy", "pipeline", "apply", "--file"])).toThrow(
+		expect(() => parseArgv(["cd", "pipeline", "apply", "--file"])).toThrow(
 			/requires a value/,
 		);
 	});
@@ -121,15 +121,15 @@ describe("subcommand-declared options", () => {
 		);
 	});
 
-	it("runs deploy, incident and serve outside a Bindle project", async () => {
-		for (const verb of ["deploy", "incident", "serve"])
+	it("runs cd, incident and serve outside a Bindle project", async () => {
+		for (const verb of ["cd", "incident", "serve"])
 			expect(projectScopedVerbs.has(verb), verb).toBe(false);
 		const dir = await mkdtemp(path.join(tmpdir(), "hobo-cli-cd-"));
 		try {
 			const seen: string[] = [];
 			const cli = createCommandShell({
 				commands: {
-					deploy: {
+					cd: {
 						run: async ({ args, flags }) => {
 							seen.push(
 								`${args.join(" ")} ${String(flags.subcommandOptions?.campset)}`,
@@ -140,7 +140,7 @@ describe("subcommand-declared options", () => {
 				},
 			});
 			const result = await cli.run(
-				["deploy", "camp", "list", "--campset", "hobo-ci-runner-fleet"],
+				["cd", "camp", "list", "--campset", "hobo-ci-runner-fleet"],
 				{ cwd: dir },
 			);
 			expect(result.exitCode).toBe(0);

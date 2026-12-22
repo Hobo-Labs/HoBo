@@ -19,12 +19,7 @@ export type {
 	PrepareOutcome,
 } from "@hobo/cli-shell";
 
-export const LIFECYCLE_ACTIONS = Object.freeze([
-	"up",
-	"down",
-	"plan",
-	"status",
-] as const);
+export const LIFECYCLE_ACTIONS = Object.freeze(["up", "down", "plan"] as const);
 
 export type LifecycleAction = (typeof LIFECYCLE_ACTIONS)[number];
 
@@ -68,7 +63,6 @@ export interface LifecycleFamilySpec {
 	readonly plan: CommandModule<"plan">;
 	readonly prepare?: (input: PrepareInput) => Promise<PrepareOutcome>;
 	readonly upWith?: (credentials: TrustedVault) => CommandModule<"up">;
-	readonly status?: LifecycleFamilyHandler;
 	readonly fallback?: LifecycleFamilyHandler;
 }
 
@@ -195,7 +189,7 @@ function usage(family: string, message: string): CommandResult {
 		code: "HOBO_USAGE",
 		message: `hobo ${family}: ${message}`,
 		remediation: [
-			`Lifecycle: hobo ${family} up|down|plan|status [--what-if] [--mode incremental|complete] [--project <dir>] [--yes]`,
+			`Lifecycle: hobo ${family} up|down|plan [--what-if] [--mode incremental|complete] [--project <dir>] [--yes]`,
 		],
 		data: { command: family },
 	};
@@ -245,7 +239,6 @@ export function createLifecycleFamilyCommand(
 						: `unknown subcommand "${action}".`,
 				);
 			}
-			if (action === "status" && spec.status) return spec.status.run(input);
 			const parsed = parseLifecycleArgs(rest);
 			if (!parsed.ok) return usage(spec.family, parsed.message);
 			const flags = parsed.flags;
@@ -260,14 +253,13 @@ export function createLifecycleFamilyCommand(
 					data: { command: spec.family, action },
 				};
 
-			const verb = action === "status" ? "plan" : action;
 			const delegated: CommandRunInput = {
 				...input,
-				verb,
+				verb: action,
 				args: [],
 				context: { ...input.context, projectDir: project.projectDir },
 				flags: {
-					...parseArgv([verb], { cwd: project.projectDir }).flags,
+					...parseArgv([action], { cwd: project.projectDir }).flags,
 					...input.flags,
 					subcommandOptions: {},
 					cwd: project.projectDir,
@@ -300,7 +292,7 @@ export function createLifecycleFamilyCommand(
 				}
 
 				const module =
-					action === "status" || (action === "up" && flags.whatIf)
+					action === "up" && flags.whatIf
 						? spec.plan
 						: action === "up"
 							? credentials !== undefined && spec.upWith !== undefined
@@ -311,7 +303,7 @@ export function createLifecycleFamilyCommand(
 								: spec.plan;
 				const result = await module.run(delegated);
 				return withFamily(result, spec.family, action, project, {
-					whatIf: flags.whatIf || action === "status" || action === "plan",
+					whatIf: flags.whatIf || action === "plan",
 					...(flags.mode !== null ? { mode: flags.mode } : undefined),
 					...(prepared.length > 0 ? { prepared } : undefined),
 				});
