@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { constantTimeEqual } from "@hobo/core/constant-time";
 import {
 	bundledBoot,
 	createImageFromKwsparse,
@@ -37,6 +36,7 @@ const started = Date.now();
 const elapsed = () => `${((Date.now() - started) / 1000).toFixed(1)}s`;
 const say = (line: string) => console.log(`[${elapsed()}] ${line}`);
 const modelCalls: number[] = [];
+const question = "Which is earlier, Friday at 2 pm or Friday at 4 pm?";
 
 async function download(
 	name: keyof NodAssets,
@@ -54,14 +54,15 @@ async function download(
 }
 
 const net = modelBackend((request) =>
-	answerModelRequest(request, async (turns, _max, onText) => {
-		modelCalls.push(JSON.stringify(turns).length);
+	answerModelRequest(request, async (turns, maxTokens, onText) => {
+		modelCalls.push(maxTokens);
 		const asks = turns.map((turn) => turn.content).join("\n");
-		onText(
-			/only \{"ok":true\}/i.test(asks)
-				? '{"ok":true}'
-				: "Friday at 2 pm is earlier.",
-		);
+		const answer = /only \{"ok":true\}/i.test(asks)
+			? ['{"ok":true}']
+			: turns.at(-1)?.content === question
+				? ["Friday ", "at ", "2 ", "pm ", "is ", "earlier."]
+				: ["The question is missing."];
+		for (const piece of answer.slice(0, maxTokens)) onText(piece);
 	}),
 );
 
@@ -103,20 +104,12 @@ const jar = (
 
 try {
 	let vm = await boot();
-	const token = await deployNod(vm, assets, download, say, (bytes) =>
+	await deployNod(vm, assets, download, say, (bytes) =>
 		process.stderr.write(bytes),
 	);
-	say(`Nod is ready; owner token has ${token.length} characters`);
-	const anonymous = await jar(vm, "/api/session");
-	say(`GET /api/session before claim: ${anonymous.status}`);
-	const claim = await jar(vm, "/api/access", {
-		method: "POST",
-		headers: { "content-type": "application/json" },
-		body: JSON.stringify({ key: token }),
-	});
-	say(`POST /api/access with owner token: ${claim.status}`);
+	say("Nod is ready");
 	const session = await jar(vm, "/api/session");
-	say(`GET /api/session after claim: ${session.status}`);
+	say(`GET /api/session with no sign-in step: ${session.status}`);
 	const page = await jar(vm, "/", {
 		headers: { accept: "text/html", "x-hobo-navigate": "1" },
 	});
@@ -128,13 +121,13 @@ try {
 		method: "POST",
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify({
-			text: "Which is earlier, Friday at 2 pm or Friday at 4 pm?",
+			text: question,
 		}),
 	});
 	say(`POST /api/messages: ${sent.status}`);
 	await sent.body?.cancel();
 	let reply = "";
-	for (let i = 0; i < 60 && !reply; i++) {
+	for (let i = 0; i < 60 && !reply.includes("earlier."); i++) {
 		await new Promise((done) => setTimeout(done, 2000));
 		const list = await (await jar(vm, "/api/messages")).json();
 		const items: { role?: string; author?: string; text?: string }[] =
@@ -144,7 +137,6 @@ try {
 				.filter((item) => item.role === "assistant" || item.author === "nod")
 				.at(-1) ?? "",
 		);
-		if (reply === '""') reply = "";
 	}
 	say(`Nod's reply: ${reply.slice(0, 400)}`);
 	const models = await (await jar(vm, "/api/models")).json();
@@ -153,29 +145,25 @@ try {
 	);
 	const memory = await vm.exec("sh", ["-c", "free -m | sed -n 2p"]);
 	say(`Guest memory: ${memory.stdout.trim()}`);
-	say(`Model requests so far: ${modelCalls.length}`);
+	say(`Reply limits so far: ${modelCalls.join(", ")}`);
 	await stopNod(vm);
 	await vm.sync();
 	await vm.stop();
 	say("Stopped; booting again from the same disk");
 	vm = await boot();
-	const again = await deployNod(vm, assets, download, say, (bytes) =>
+	await deployNod(vm, assets, download, say, (bytes) =>
 		process.stderr.write(bytes),
 	);
-	const tokenKept = constantTimeEqual(again, token);
-	say(`Second start kept the owner token: ${tokenKept}`);
+	say("Nod is ready again");
 	const kept = await jar(vm, "/api/session");
 	say(`GET /api/session with the saved session: ${kept.status}`);
 	await stopNod(vm);
 	await vm.stop();
 	if (
 		models.selectionIssue ||
-		!reply ||
-		anonymous.status !== 401 ||
-		claim.status !== 204 ||
+		!reply.includes("earlier.") ||
 		session.status !== 200 ||
-		kept.status !== 200 ||
-		!tokenKept
+		kept.status !== 200
 	)
 		process.exitCode = 1;
 } finally {

@@ -1,6 +1,7 @@
 import { bundledBoot, createKernel, openDataDisk } from "unkernel/web";
 import { showClass } from "../booking.js";
 import { firstBookingCount } from "./booking-start.js";
+import { holdDisk } from "./disk-lock.js";
 import { bootAssets } from "./kernel.js";
 
 const source =
@@ -66,6 +67,7 @@ async function start() {
 	self.postMessage({ step: "Starting Cloudflare’s runtime in Linux…" });
 	const template = bundledBoot(kernel).datadisk;
 	if (!template) throw new Error("Disk template unavailable.");
+	await holdDisk("hobo-bookings", () => self.postMessage({ waiting: true }));
 	const disk = await openDataDisk({
 		backend: "opfs",
 		template,

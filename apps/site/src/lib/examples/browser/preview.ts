@@ -52,6 +52,11 @@ export function openPreview(
 				reset("The worker stopped. Close other apps and try again.");
 			worker.onmessage = ({ data }) => {
 				if (data.error) return reset(data.error);
+				if (data.waiting) {
+					status.textContent =
+						"Seats are open in another tab. Close it there to continue.";
+					return;
+				}
 				if (data.step) {
 					status.textContent = "Checking saved seats…";
 					return;
