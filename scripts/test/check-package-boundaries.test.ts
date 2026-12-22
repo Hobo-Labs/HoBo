@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { ROOT_FILES_ON_PRIVATE_SOURCE } from "../lib/package-boundaries-scan.mts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -168,6 +175,10 @@ describe("relative cross-package imports", () => {
 		"scripts/tool.ts": "export type Tool = string;\n",
 		"test/root.test.ts":
 			'import { helper } from "../apps/beta/src/helper.ts";\n',
+		"scripts/checks/verdict.mts":
+			'import type { Verdict } from "../../apps/beta/data-models/verdict.cue";\n',
+		"scripts/ci/beta-vitest-shard.config.ts":
+			'import beta from "../../apps/beta/vitest.config.ts";\n',
 	};
 
 	before(() => {
@@ -226,8 +237,23 @@ describe("relative cross-package imports", () => {
 					from_path: "apps/alpha",
 					to_path: "apps/beta",
 				},
+				{
+					file: "test/root.test.ts",
+					specifier: "../apps/beta/src/helper.ts",
+					from_path: ".",
+					to_path: "apps/beta",
+				},
 			],
 		);
 		assert.equal(result.status, 1);
+	});
+
+	it("exempts only root files that still import package source", () => {
+		for (const file of ROOT_FILES_ON_PRIVATE_SOURCE)
+			assert.match(
+				readFileSync(join(root, file), "utf8"),
+				/from "\.\.\/\.\.\/packages\//u,
+				file,
+			);
 	});
 });

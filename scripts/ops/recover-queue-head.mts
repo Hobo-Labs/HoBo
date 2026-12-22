@@ -169,11 +169,9 @@ async function main() {
 		return 2;
 	}
 	const { createCdOwnerSessions } = await import(
-		"../../apps/cli/dist/cd-release-session.js"
+		"#hobo/cli/cd-release-session"
 	);
-	const { githubAppReader } = await import(
-		"../../apps/cli/dist/ci-github-app.js"
-	);
+	const { githubAppReader } = await import("#hobo/cli/ci-github-app");
 	const cwd = process.cwd();
 	const sessions = createCdOwnerSessions({ cwd, env: process.env });
 	try {

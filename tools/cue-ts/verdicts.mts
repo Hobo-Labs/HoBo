@@ -3,15 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
-import {
-	cueParser,
-	type GeneratedValidator,
-} from "../../packages/internal/core/kernel/src/cue.ts";
+import { cueParser, type GeneratedValidator } from "#hobo/core/cue";
 import {
 	packageSchema,
 	typeName,
 	validatorSource,
-} from "../schema-tools/src/cue-ts.ts";
+} from "#hobo/schema-tools/cue-ts";
 
 type Batch = Readonly<{
 	name: string;

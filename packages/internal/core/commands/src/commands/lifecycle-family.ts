@@ -54,20 +54,20 @@ export type LifecycleFamilyInput = VerbRunInput<"ci" | "cd">;
 
 export interface LifecycleFamilyHandler {
 	readonly help?: string;
-	run(input: LifecycleFamilyInput): Promise<CommandResult>;
+	readonly run: (input: LifecycleFamilyInput) => Promise<CommandResult>;
 }
 
 export interface LifecycleFamilySpec {
 	readonly family: string;
-	resolveProject(
+	readonly resolveProject: (
 		input: LifecycleFamilyInput,
 		flags: LifecycleFlags,
-	): ProjectResolution | Promise<ProjectResolution>;
-	readonly up: CommandModule;
-	readonly down: CommandModule;
-	readonly plan: CommandModule;
+	) => ProjectResolution | Promise<ProjectResolution>;
+	readonly up: CommandModule<"up">;
+	readonly down: CommandModule<"down">;
+	readonly plan: CommandModule<"plan">;
 	readonly prepare?: (input: PrepareInput) => Promise<PrepareOutcome>;
-	readonly upWith?: (credentials: TrustedVault) => CommandModule;
+	readonly upWith?: (credentials: TrustedVault) => CommandModule<"up">;
 	readonly status?: LifecycleFamilyHandler;
 	readonly fallback?: LifecycleFamilyHandler;
 }
