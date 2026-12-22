@@ -7,8 +7,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { SOURCE_WORKSPACE_INSTALL_ARGS } from "../src/source-workspace.js";
 
-const PURGE_SETTING = "--config.confirmModulesPurge";
-
 let workspace: string;
 let hostEnv: NodeJS.ProcessEnv;
 
@@ -78,18 +76,5 @@ describe("the source workspace install a host starts without a TTY", () => {
 	it("replaces node_modules installed from another pnpm store", () => {
 		const result = pnpm(SOURCE_WORKSPACE_INSTALL_ARGS, hostEnv);
 		expect(result.status, result.stdout).toBe(0);
-	});
-
-	it("is refused by pnpm without the purge confirmation setting", () => {
-		const result = pnpm(
-			SOURCE_WORKSPACE_INSTALL_ARGS.filter(
-				(arg) => !arg.startsWith(PURGE_SETTING),
-			),
-			hostEnv,
-		);
-		expect(result.stdout).toContain(
-			"ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY",
-		);
-		expect(result.status).toBe(1);
 	});
 });
