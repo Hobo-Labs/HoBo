@@ -48,7 +48,7 @@ their own plan separately when the allowance ends.
 ## Start the assistant
 
 Use a single-owner Linux amd64 machine with Docker Engine 28 or newer,
-Compose v2, Git, tar, Node 24, pnpm 10.33.4 and a `hobo` CLI with local
+Compose v2, Git, tar, Node 24, pnpm 12.30.1 and a `hobo` CLI with local
 container support. Allow 50 GB of free disk for the model, images and
 builds. We recommend 16 GB RAM and at least four CPU cores. Keep port
 4312 free.
