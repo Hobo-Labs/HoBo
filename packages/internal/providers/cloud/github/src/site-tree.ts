@@ -13,6 +13,7 @@ export const STATIC_SITE_TREE_CONTRACT = "hobo.static-site-tree/v1";
 export const STATIC_SITE_MAX_TOTAL_BYTES = 1024 * 1024 * 1024;
 export const STATIC_SITE_MAX_FILE_BYTES = 100 * 1024 * 1024;
 export const STATIC_SITE_MAX_FILES = 20_000;
+export const GITHUB_BLOB_UPLOAD_MAX_BYTES = 40 * 1024 * 1024;
 const MAX_INDEX_BYTES = 8 * 1024 * 1024;
 
 const SHA256 = /^sha256:[0-9a-f]{64}$/u;
