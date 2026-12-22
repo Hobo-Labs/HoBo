@@ -58,11 +58,11 @@ runs:
         # worker sets on the job container.
         if [ "${HOBO_CI_PNPM_STORE_MOUNTED:-}" = "1" ]; then
           echo "use-cache=false" >> "$GITHUB_OUTPUT"
-          echo "npm_config_package_import_method=hardlink" >> "$GITHUB_ENV"
-          if [ -n "${npm_config_store_dir:-}" ]; then
-            echo "npm_config_store_dir=${npm_config_store_dir}" >> "$GITHUB_ENV"
+          echo "pnpm_config_package_import_method=hardlink" >> "$GITHUB_ENV"
+          if [ -n "${pnpm_config_store_dir:-}" ]; then
+            echo "pnpm_config_store_dir=${pnpm_config_store_dir}" >> "$GITHUB_ENV"
           fi
-          echo "pnpm store is host-mounted (${npm_config_store_dir:-unset}); using hardlinks, skipping actions/cache"
+          echo "pnpm store is host-mounted (${pnpm_config_store_dir:-unset}); using hardlinks, skipping actions/cache"
         elif [ "${CACHE_MODE}" = "prewarm" ]; then
           echo "use-cache=false" >> "$GITHUB_OUTPUT"
           if [ "${RUNNER_ENVIRONMENT}" = "github-hosted" ] && [ "${GITHUB_REF}" = "refs/heads/main" ]; then
@@ -101,11 +101,11 @@ runs:
       with:
         lookup-only: ${{ inputs.mode == 'prewarm' }}
         path: ${{ runner.temp }}/hobo-pnpm
-        key: hobo-small-v10-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+        key: hobo-small-v11-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
     - name: Select exact pnpm store hit
       if: steps.small.outputs.cache-hit == 'true' && inputs.mode == 'restore'
       shell: bash
-      run: echo "npm_config_store_dir=$RUNNER_TEMP/hobo-pnpm" >> "$GITHUB_ENV"
+      run: echo "pnpm_config_store_dir=$RUNNER_TEMP/hobo-pnpm" >> "$GITHUB_ENV"
     - name: Prepare missing hosted seed from the lockfile
       id: seed
       if: steps.store.outputs.prewarm == 'true' && steps.small.outputs.cache-hit != 'true'
@@ -116,7 +116,7 @@ runs:
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ${{ runner.temp }}/hobo-pnpm
-        key: hobo-small-v10-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+        key: hobo-small-v11-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
     - name: Restore pnpm store seeded by main
       if: steps.store.outputs.use-cache == 'true' && inputs.mode == 'restore' && steps.small.outputs.cache-hit != 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9

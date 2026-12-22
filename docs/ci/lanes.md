@@ -373,7 +373,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   closure: other selected lanes still need their own dependencies. Hosted runners first try a dedicated pnpm store seeded
   on main after lockfile changes, then fall back to the general store.
   On an unmounted self-hosted worker, same-repository PRs and merge groups try a
-  compact pnpm v10 store from main after a layer miss. The key requires an exact
+  compact pnpm store from main after a layer miss. It leaves out files over
+  256 KB, so pnpm downloads the packages that contain one. The key requires an exact
   lockfile, OS and architecture match. Mounted layers must match both the
   checkout and the payload marker before replacing workspace links.
   The fleet prewarm requests Linux through RelayRunner

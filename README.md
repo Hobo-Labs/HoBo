@@ -24,7 +24,7 @@ Use `pnpm hobo` from the installed checkout. The [npm package guide](docs/refere
 The demo sends three requests to `/checkout` on local AWS and Cloudflare
 emulators. You won’t need cloud credentials.
 
-Use Git, [Node.js 24 and pnpm 10.33.4](docs/development/mise.md) and a running
+Use Git, [Node.js 24 and pnpm 12.30.1](docs/development/mise.md) and a running
 Docker engine. Installation sets up Git hooks. The first run builds packages
 and downloads images. **No Docker?** Stop after installation and
 [say hello to Bo](examples/hello-bindle/README.md).

@@ -833,7 +833,7 @@ Research pass, 2026-06-29: Bun has the fastest headline installer and is worth r
 
 Chosen stack:
 
-- Package manager: `pnpm@10.33.4` via `packageManager` and `pnpm-lock.yaml`.
+- Package manager: `pnpm@12.30.1` via `packageManager` and `pnpm-lock.yaml`.
 - Task runner/cache: `turbo@2.11.10` via `pnpm exec turbo`, pinned in both
   `package.json` and `mise.toml`.
 - Runtime for checks: Node >=24, matching `package.json` engines.

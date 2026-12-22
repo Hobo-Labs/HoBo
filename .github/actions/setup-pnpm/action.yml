@@ -8,5 +8,5 @@ runs:
         set -euo pipefail
         mkdir -p "$HOME/.local/bin"
         corepack enable --install-directory "$HOME/.local/bin"
-        corepack prepare pnpm@10.33.4 --activate
+        corepack prepare pnpm@12.30.1 --activate
         echo "$HOME/.local/bin" >> "$GITHUB_PATH"

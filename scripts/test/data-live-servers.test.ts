@@ -479,13 +479,10 @@ describe("stopping the servers", () => {
 
 function packageRun(name: string, tests: string): string {
 	return [
-		`> ${name}@0.0.1 pretest /work/packages/x`,
-		"> node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
+		"$ node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
+		"$ vitest run test/",
 		"",
-		`> ${name}@0.0.1 test /work/packages/x`,
-		"> vitest run test/",
-		"",
-		" RUN  v4.1.9 /work/packages/x",
+		` RUN  v5.1.2 /work/${name}`,
 		"",
 		" Test Files  16 passed (16)",
 		`      Tests  ${tests}`,
@@ -494,13 +491,15 @@ function packageRun(name: string, tests: string): string {
 	].join("\n");
 }
 
+const packageAt = (directory: string) => directory.replace("/work/", "");
+
 describe("the proof that the live lanes ran", () => {
 	const green = LIVE_PACKAGES.map((name) =>
 		packageRun(name, "286 passed (286)"),
 	).join("\n");
 
 	it("accepts a run in which every package ran and every test passed", () => {
-		const verdict = liveRunVerdict(green, LIVE_PACKAGES);
+		const verdict = liveRunVerdict(green, LIVE_PACKAGES, packageAt);
 		assert.deepEqual(verdict.problems, []);
 		assert.equal(verdict.ok, true);
 		assert.deepEqual(
@@ -515,7 +514,7 @@ describe("the proof that the live lanes ran", () => {
 			"286 passed",
 			"\u001b[1m\u001b[32m286 passed\u001b[39m\u001b[22m",
 		);
-		assert.equal(liveRunVerdict(coloured, LIVE_PACKAGES).ok, true);
+		assert.equal(liveRunVerdict(coloured, LIVE_PACKAGES, packageAt).ok, true);
 	});
 
 	it("refuses a skipped test: that is a live lane that did not run", () => {
@@ -523,7 +522,7 @@ describe("the proof that the live lanes ran", () => {
 			"286 passed (286)",
 			"250 passed | 36 skipped (286)",
 		);
-		const verdict = liveRunVerdict(log, LIVE_PACKAGES);
+		const verdict = liveRunVerdict(log, LIVE_PACKAGES, packageAt);
 		assert.equal(verdict.ok, false);
 		assert.match(
 			verdict.problems.join("\n"),
@@ -538,7 +537,11 @@ describe("the proof that the live lanes ran", () => {
 			"0 passed (0)",
 		]) {
 			const log = green.replace("286 passed (286)", tests);
-			assert.equal(liveRunVerdict(log, LIVE_PACKAGES).ok, false, tests);
+			assert.equal(
+				liveRunVerdict(log, LIVE_PACKAGES, packageAt).ok,
+				false,
+				tests,
+			);
 		}
 	});
 
@@ -547,16 +550,16 @@ describe("the proof that the live lanes ran", () => {
 			.map((name) => packageRun(name, "40 passed (40)"))
 			.join("\n");
 		assert.match(
-			liveRunVerdict(missing, LIVE_PACKAGES).problems.join("\n"),
+			liveRunVerdict(missing, LIVE_PACKAGES, packageAt).problems.join("\n"),
 			/@hobo\/data-core: expected one test summary, found 0/u,
 		);
 		const extra = `${green}\n${packageRun("@hobo/economics-pricing", "9 passed (9)")}`;
 		assert.match(
-			liveRunVerdict(extra, LIVE_PACKAGES).problems.join("\n"),
+			liveRunVerdict(extra, LIVE_PACKAGES, packageAt).problems.join("\n"),
 			/@hobo\/economics-pricing: a summary from an unexpected package/u,
 		);
 		assert.equal(
-			liveRunVerdict("", LIVE_PACKAGES).problems.length,
+			liveRunVerdict("", LIVE_PACKAGES, packageAt).problems.length,
 			LIVE_PACKAGES.length,
 		);
 	});
@@ -569,11 +572,13 @@ describe("the proof that the live lanes ran", () => {
 			.join("\n");
 		const skipped = `${withoutBroker}\n${packageRun("@hobo/economics-broker", "1 skipped (1)")}`;
 		assert.match(
-			liveRunVerdict(skipped, LIVE_PACKAGES).problems.join("\n"),
+			liveRunVerdict(skipped, LIVE_PACKAGES, packageAt).problems.join("\n"),
 			/@hobo\/economics-broker: not every test ran and passed \(1 skipped\)/u,
 		);
 		assert.match(
-			liveRunVerdict(withoutBroker, LIVE_PACKAGES).problems.join("\n"),
+			liveRunVerdict(withoutBroker, LIVE_PACKAGES, packageAt).problems.join(
+				"\n",
+			),
 			/@hobo\/economics-broker: expected one test summary, found 0/u,
 		);
 	});

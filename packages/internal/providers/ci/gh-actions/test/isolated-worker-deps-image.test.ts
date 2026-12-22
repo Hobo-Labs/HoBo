@@ -297,7 +297,7 @@ describe("isolated worker deps image selection", () => {
 					},
 				],
 				trustedContainerEnv: {
-					npm_config_store_dir: "/pnpm-store",
+					pnpm_config_store_dir: "/pnpm-store",
 					HOBO_CI_PNPM_STORE_MOUNTED: "1",
 				},
 			});

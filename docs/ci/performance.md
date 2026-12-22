@@ -538,7 +538,8 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   A green exit is not taken as proof either:
   the live tests skip themselves when their variable is missing, so the step ends with
   `data-live-servers.mts verify`, which reads the run's output and fails unless each of the six
-  packages printed a summary and no test in it was skipped, failed or left todo. The start step
+  packages printed a summary and no test in it was skipped, failed or left todo. The
+  directory on Vitest's `RUN` line says which package a summary belongs to. The start step
   prints the server versions and addresses the run was against. Five of these packages run under the root
   vitest config and `packages/internal/core/trails` under its own; both apply `HOBO_TEST_MAX_WORKERS` through
   `capVitestWorkers` (the root config through `vitestWorkerLimit`, which leaves `maxWorkers` out
@@ -1256,7 +1257,7 @@ checks failed on main before anyone saw them:
   script are unchanged, so image contents and paths are too: the digest is updated and
   `DEPS_LAYOUT.version` stays 1, which leaves the deps key and every existing layer as they were.
   The next edit did change the Dockerfile: the deps install now sets
-  `npm_config_package_import_method=hardlink` and stages `node_modules` with `cp -al` instead of
+  `pnpm_config_package_import_method=hardlink` and stages `node_modules` with `cp -al` instead of
   `mv`.
   An install flag is one of the things the rule names, so `DEPS_LAYOUT.version` is 2 and the digest
   is new: the deps key changes once and the image is rebuilt with the new recipe. The scripts lane

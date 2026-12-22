@@ -756,8 +756,8 @@ try {
 		containerEnv.HOBO_CI_MEMORY_PEAKS_PATH = memoryPeaksTarget;
 	}
 	if (pnpmStore) {
-		trustedContainerEnv.npm_config_store_dir = PNPM_STORE_TARGET;
-		trustedContainerEnv.npm_config_package_import_method = "hardlink";
+		trustedContainerEnv.pnpm_config_store_dir = PNPM_STORE_TARGET;
+		trustedContainerEnv.pnpm_config_package_import_method = "hardlink";
 		trustedContainerEnv.HOBO_CI_PNPM_STORE_MOUNTED = "1";
 	}
 	if (gitMirrorEnabled) {

@@ -167,7 +167,7 @@ describe("isolated worker parallel slots", () => {
 		const docker = fakeDocker();
 		const { ctl } = controller(docker, [], 2, {
 			volumes: [{ source: "/srv/pnpm-store", target: "/pnpm-store" }],
-			trustedContainerEnv: { npm_config_store_dir: "/pnpm-store" },
+			trustedContainerEnv: { pnpm_config_store_dir: "/pnpm-store" },
 		});
 		await ctl.prewarm();
 		expect(docker.create).toHaveBeenCalledWith(
@@ -175,7 +175,7 @@ describe("isolated worker parallel slots", () => {
 		);
 		expect(docker.create).not.toHaveBeenCalledWith(
 			expect.objectContaining({
-				env: expect.objectContaining({ npm_config_store_dir: "/pnpm-store" }),
+				env: expect.objectContaining({ pnpm_config_store_dir: "/pnpm-store" }),
 			}),
 		);
 		await ctl.discardWarm();

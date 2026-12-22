@@ -95,8 +95,8 @@ closes an issue: close it once the cause is fixed. The run exits 1 on any breach
 
 The `Main red` job runs after every HoBo CI Fabric run on a push to `main`
 (`scripts/ci/main-red.mts`). For each job that failed, it reads the job log,
-names each failing vitest or node:test test with its repository file, and
-opens one issue titled `main red: <check>`, labelled `ci-health`. A later
+names each failing vitest or node:test test with its repository file (the
+package directory comes from Vitest's `RUN` line), and opens one issue titled `main red: <check>`, labelled `ci-health`. A later
 red run of the same check rewrites that issue's body rather than opening
 another. A green run comments on every open `main red:` issue and closes it.
 The body ends with the failing files in a `main-red-files:` marker.
