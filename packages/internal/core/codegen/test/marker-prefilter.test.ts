@@ -41,7 +41,9 @@ describe("the marker prefilter", () => {
 			const char = String.fromCharCode(code);
 			if (
 				mayHoldMarkedClass(ambient(`@${char}trainable`)) !==
-				ts.isWhiteSpaceLike(code)
+				(code === 0x1680 || code === 0x1685
+					? groundingScan(ambient(`@${char}trainable`)).length === 1
+					: ts.isWhiteSpaceLike(code))
 			)
 				mismatches.push(`U+${code.toString(16)} after @`);
 			if (

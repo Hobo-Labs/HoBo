@@ -2,7 +2,6 @@ import { execFile, execFileSync } from "node:child_process";
 import { createHash, generateKeyPairSync, verify } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -16,6 +15,7 @@ import {
 	createRuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import { describe, expect, it } from "vitest";
+import { tsrsCli } from "../../../../../test/setup/tsrs.ts";
 import { runner } from "../src/dispatcher.js";
 import { generateProvider } from "../src/generate-provider.js";
 import {
@@ -347,7 +347,7 @@ describe("executable SDK runner and provider generation", () => {
 			execFileSync(
 				process.execPath,
 				[
-					createRequire(import.meta.url).resolve("typescript/bin/tsc"),
+					tsrsCli,
 					"--ignoreConfig",
 					"--noEmit",
 					"--strict",

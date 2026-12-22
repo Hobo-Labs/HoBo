@@ -1,0 +1,7 @@
+{
+	"name": "@hobo/vercel-compiler",
+	"private": true,
+	"type": "module",
+	"main": "./index.ts",
+	"dependencies": { "typescript": "7.1.2" }
+}
