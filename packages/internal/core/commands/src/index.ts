@@ -162,6 +162,7 @@ export type {
 	CommandModule,
 	CommandRegistry,
 	CommandRunInput,
+	RegisteredCommand,
 	VerbCommands,
 	VerbRunInput,
 } from "./shell/registry.js";
