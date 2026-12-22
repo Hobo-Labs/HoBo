@@ -13,7 +13,8 @@ Operating it: [the fleet runbooks](../../../../docs/runbooks/fleet/index.md).
 |---|---|
 | `createFileKeyStore`, `createExternalSignerKeyStore` | A `KeyStore` in a private directory, or behind an external signer command |
 | `createHostCapacity` | A `CapacitySource` for this host's slots, memory and disk |
-| `installService` | Installs `hobo fleet run` as a systemd unit, launchd agent or Windows service |
+| `prepareKeyDirectory` | Creates or checks the directory that holds private keys: refused inside a git checkout, when others can write it, or when another user owns it |
+| `installService` | Installs `hobo fleet run` as a systemd unit, launchd agent or Windows scheduled task |
 | `sandboxDrivers` | The sandbox drivers whose self-test passed, up to a tier cap |
 | `createEgressProxyFactory` | One egress proxy per order, exact hosts only |
 

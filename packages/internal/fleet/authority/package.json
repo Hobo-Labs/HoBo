@@ -36,6 +36,7 @@
 		"@hobo/observability-status-page": "workspace:*"
 	},
 	"devDependencies": {
+		"@cucumber/cucumber": "^13.0.0",
 		"@hobo/fleet-agent": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@types/node": "^22.15.29",
@@ -46,7 +47,9 @@
 		"typecheck": "tsrs --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
-		"test": "vitest run --config ../../../../vitest.config.ts test/ --exclude '**/*.integration.test.ts'",
+		"soak": "node --import ../../../../scripts/lib/ts-loader.mts acceptance/run-soak.mts",
+		"test": "vitest run --config ../../../../vitest.config.ts test/ --exclude '**/*.integration.test.ts' && pnpm run test:behavior",
+		"test:behavior": "node --import ../../../../scripts/lib/ts-loader.mts node_modules/@cucumber/cucumber/bin/cucumber.js --config features/cucumber.yaml",
 		"test:unit": "vitest run --config ../../../../vitest.config.ts test/ --exclude '**/*.integration.test.ts'",
 		"test:integration": "vitest run --config ../../../../vitest.config.ts .integration.test. --passWithNoTests"
 	}

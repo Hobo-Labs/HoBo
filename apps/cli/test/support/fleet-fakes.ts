@@ -471,7 +471,7 @@ export function scriptedIo(
 		writeStdout: async (bytes) => {
 			log.stdout.push(Buffer.from(bytes).toString("utf8"));
 		},
-		newSignInKey: () => SIGN_IN_KEY,
+		newSignInKey: async () => ({ ok: true, value: SIGN_IN_KEY }),
 		savePerson: async () => {
 			log.savedPerson += 1;
 		},

@@ -343,14 +343,23 @@ describe("stage-sdk-artifacts", () => {
 			expect(d.entries["."]).toBe(d.workspace);
 		}
 	});
-	it("maps each library export to a matching source directory and build output", () => {
+	it("maps each library export to a matching source directory and build output, and ships no proof model", () => {
 		for (const name of ["core", "sdk", "platform-sdk", "engine"]) {
 			const root = join(import.meta.dirname, "../../packages", name);
 			const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 			expect(pkg.name).toBe("@hobo-labs/" + name);
 			expect(pkg.private).toBe(true);
+			const entries = distributions.find((d) => d.name === name)?.entries;
+			expect(entries).toBeDefined();
 			for (const sub of Object.keys(pkg.exports)) {
 				if (sub === "./package.json") continue;
+				if (sub.startsWith("./model/")) {
+					const model = sub + ".mts";
+					expect(pkg.exports[sub]).toBe(model);
+					expect(existsSync(join(root, model)), name + "/" + model).toBe(true);
+					expect(entries).not.toHaveProperty([sub]);
+					continue;
+				}
 				const entry = join(sub, "index");
 				expect(existsSync(join(root, entry + ".ts")), name + "/" + entry).toBe(
 					true,

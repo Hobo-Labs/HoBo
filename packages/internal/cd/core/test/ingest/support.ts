@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
-import { registrySources } from "../../../../providers/cd/package-registries/src/sources.js";
 import {
 	type ArtifactRef,
 	FreightSourceRecordSchema,
@@ -40,6 +39,7 @@ import {
 	RecordingTelemetry,
 	TENANT,
 } from "../freight/fakes.js";
+import { fakeRegistrySources as registrySources } from "../sources/fake-registry.js";
 import {
 	GITHUB_ISSUER,
 	githubPublisher,

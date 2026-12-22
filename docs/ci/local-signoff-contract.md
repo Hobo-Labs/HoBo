@@ -241,7 +241,7 @@ branch-protection rule is changed.
 
 ## Evidence and live boundary
 
-- [`runner-routing-tiers.test.ts`](../../packages/internal/ci/core/test/runner-routing-tiers.test.ts)
+- [`runner-routing-tiers.test.ts`](../../packages/internal/providers/ci/runner-catalog/test/runner-routing-tiers.test.ts)
   exhausts all 512 combinations of four tiers in up, down, unknown, or disabled
   states and both opt-in settings, and checks malformed observations.
 - [`fleet-signoff.test.ts`](../../scripts/test/fleet-signoff.test.ts) covers
