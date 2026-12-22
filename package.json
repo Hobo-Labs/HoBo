@@ -3,6 +3,17 @@
 	"license": "MIT",
 	"private": true,
 	"type": "module",
+	"imports": {
+		"#hobo/core": "./packages/internal/core/kernel/src/index.ts",
+		"#hobo/core/collect-unique": "./packages/internal/core/kernel/src/collect-unique.ts",
+		"#hobo/core/contained-path": "./packages/internal/core/kernel/src/contained-path.ts",
+		"#hobo/core/cue": "./packages/internal/core/kernel/src/cue.ts",
+		"#hobo/core/input": "./packages/internal/core/kernel/src/input.ts",
+		"#hobo/core/loopback": "./packages/internal/core/kernel/src/loopback.ts",
+		"#hobo/core/order": "./packages/internal/core/kernel/src/order.ts",
+		"#hobo/core/order-laws": "./packages/internal/core/kernel/src/order-laws.ts",
+		"#hobo/core/scoped-overlay": "./packages/internal/core/kernel/src/scoped-overlay.ts"
+	},
 	"scripts": {
 		"actions:lint": "node scripts/ci/arbitre.mts && node scripts/checks/lint-actions.ts",
 		"agent:check": "sh scripts/dev/with-pinned-node.sh node --experimental-strip-types scripts/dev/preflight.mts agent:check",

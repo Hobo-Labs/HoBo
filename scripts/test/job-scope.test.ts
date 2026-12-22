@@ -368,6 +368,7 @@ describe("job-scope", () => {
 			"./affected-lanes.mts",
 			"../lib/input-schemas.mts",
 			"../lib/read-stdin.mts",
+			"../lib/root-imports.mts",
 			"../lib/workspace-packages.mts",
 		];
 		assert.deepEqual(
@@ -379,6 +380,7 @@ describe("job-scope", () => {
 		for (const path of [
 			"scripts/ci/affected-lanes.mts",
 			"scripts/lib/read-stdin.mts",
+			"scripts/lib/root-imports.mts",
 			"scripts/lib/workspace-packages.mts",
 		]) {
 			const text = readFileSync(path, "utf8");

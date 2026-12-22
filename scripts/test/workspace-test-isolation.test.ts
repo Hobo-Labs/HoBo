@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { it } from "node:test";
-import {
-	compareSequences,
-	sequence,
-} from "../../packages/internal/core/kernel/src/order.ts";
+import { compareSequences, sequence } from "#hobo/core/order";
 import {
 	RIVET_ENGINE_MUTEX,
 	runWorkspaceQueue,

@@ -279,6 +279,25 @@ describe("state-machine-scope", () => {
 		);
 	});
 
+	it("follows a #hobo import from a skill's script to the package source", () => {
+		const source = "packages/one/src/order.ts";
+		const one = { dir: "packages/one", name: "@hobo/one", dependencies: [] };
+		const needed = (manifest: string) =>
+			stateMachineScope(
+				[source],
+				memoryTree(
+					{
+						"package.json": manifest,
+						".agents/skills/verify-a/tests/lib/load.mts":
+							'import { order } from "#hobo/one/order";',
+					},
+					[...baseWorkspaces, one],
+				),
+			).needed;
+		assert.equal(needed(`{"imports":{"#hobo/one/order":"./${source}"}}`), true);
+		assert.equal(needed("{}"), false);
+	});
+
 	it("selects only the skills a change reaches", () => {
 		const tree = memoryTree({
 			".agents/skills/verify-b/VERIFY.md":
@@ -397,6 +416,7 @@ describe("state-machine-scope", () => {
 			[
 				"../lib/input-schemas.mts",
 				"../lib/read-stdin.mts",
+				"../lib/root-imports.mts",
 				"./affected-lanes.mts",
 				"./job-scope.mts",
 			],

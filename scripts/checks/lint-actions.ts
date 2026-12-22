@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
-import { propertyOverlay } from "../../packages/internal/core/kernel/src/scoped-overlay.ts";
+import { propertyOverlay } from "#hobo/core/scoped-overlay";
 import {
 	asList,
 	asObject,

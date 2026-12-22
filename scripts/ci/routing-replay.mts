@@ -13,11 +13,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { gunzipSync, gzipSync } from "node:zlib";
-import {
-	compareInstants,
-	parseInstant,
-} from "../../packages/internal/core/kernel/src/order.ts";
-import { propertyOverlay } from "../../packages/internal/core/kernel/src/scoped-overlay.ts";
+import { compareInstants, parseInstant } from "#hobo/core/order";
+import { propertyOverlay } from "#hobo/core/scoped-overlay";
 import { uniqueEntries } from "../lib/input-schemas.mts";
 import { strandedRuns, sweptLabels, sweptRuns } from "./reroute-stranded.mts";
 import {
