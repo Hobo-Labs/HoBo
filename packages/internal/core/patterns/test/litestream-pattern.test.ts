@@ -35,7 +35,7 @@ function withPattern(run: (root: string, source: string) => void): void {
 
 it("renders a typed SQLite store with explicit replication and restore commands", () => {
 	withPattern((root, source) => {
-		execFileSync(repoPath(import.meta.url, "node_modules/.bin/tsc"), [
+		execFileSync(repoPath(import.meta.url, "node_modules/.bin/tsrs"), [
 			"--noEmit",
 			"--ignoreConfig",
 			"--skipLibCheck",
