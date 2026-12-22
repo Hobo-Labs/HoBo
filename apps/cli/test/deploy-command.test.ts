@@ -192,6 +192,37 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 		});
 	});
 
+	it("freight timeline orders entries by instant across UTC offsets, not by text", async () => {
+		const cd = fakeCd(
+			{
+				freight: {
+					getByAlias: () => ({
+						...FREIGHT,
+						recordedAt: "2026-01-01T01:30:00+01:00",
+					}),
+					qualifications: () => [
+						{ qualifiedAt: "2026-01-01T01:00:00Z", campId: "yard/prod" },
+					],
+				},
+				promotions: {
+					list: () => [promotion({ requestedAt: "2026-01-01T00:45:00Z" })],
+				},
+			},
+			[],
+		);
+		const out = await runCdDeploySubcommand(
+			host(cd),
+			["freight", "timeline", "brave-otter"],
+			{ format: "json" },
+		);
+		expect(out.ok).toBe(true);
+		expect(out.data?.timeline).toMatchObject([
+			{ kind: "recorded" },
+			{ kind: "promotion" },
+			{ kind: "qualified" },
+		]);
+	});
+
 	it("provides every subcommand the plan names, each with a usage line", () => {
 		for (const name of REQUIRED) {
 			expect(CD_DEPLOY_SUBCOMMANDS[name]?.usage, name).toMatch(/^hobo deploy /);
