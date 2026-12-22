@@ -4,6 +4,7 @@ import {
 	parseReleaseActionResponse,
 } from "@hobo/cd-core/service";
 import { parseBudgetPolicyDocumentJson } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import type { CdAgentContext, CdAgentHost, CdReviewEvidence } from "@hobo/mcp";
 import type { CdActionMount } from "@hobo/ui-control-api";
 import { parseCdReleaseArguments } from "./cd-release-command.js";
@@ -81,7 +82,7 @@ export function createCdAgentHost(d: CdMcpDelegation): CdAgentHost {
 			grant.subjectId !== subjectId ||
 			!isDeepStrictEqual(grant.principal, principal) ||
 			!Number.isSafeInteger(grant.expiresAt) ||
-			grant.expiresAt <= now() ||
+			compareInstants(instant(grant.expiresAt), instant(now())) <= 0 ||
 			!/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/u.test(grant.sessionId) ||
 			signal.aborted
 		)
@@ -171,7 +172,8 @@ export function createCdAgentHost(d: CdMcpDelegation): CdAgentHost {
 					request.subjectId !== review.predecessor ||
 					request.params.targetId !== review.targetId ||
 					request.expectedVersion !== review.expectedVersion ||
-					context.now() >= review.expiresAt
+					compareInstants(instant(context.now()), instant(review.expiresAt)) >=
+						0
 				)
 					return refused();
 				const previewScope = previewOnly
@@ -223,7 +225,8 @@ export function createCdAgentHost(d: CdMcpDelegation): CdAgentHost {
 						await d.review(structuredClone(grant), signal),
 						review,
 					) ||
-					context.now() >= review.expiresAt ||
+					compareInstants(instant(context.now()), instant(review.expiresAt)) >=
+						0 ||
 					!(await authorized(context))
 				) {
 					audit("DENIED");
