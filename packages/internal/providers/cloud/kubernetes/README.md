@@ -24,7 +24,7 @@ This package has two paths, and the difference matters:
 | Shape | one opinionated sequence: Namespace → Deployment → Service | one convergent `reconcile` per built-in object |
 | Transport | this package's `KubernetesTransport` | `@hobo/core`'s `HttpTransport` (the `ResourceResolver` contract) |
 | `kubectl proxy` | **supported**, behind an explicit opt-in | **not supported** — core's guard is HTTPS-only |
-| Used by | `hobo deploy` placement | the Yard resolution path |
+| Used by | `hobo cd` placement | the Yard resolution path |
 
 Neither replaces the other. What did change: `realize()` now emits the canonical
 `hobo.iac-program/v1` document `@hobo/core`'s `CloudProvider` contract requires
@@ -255,7 +255,7 @@ The flow for one placement:
    phase — which the next append fences against, and which is what makes a
    repeated deploy adopt rather than duplicate.
 5. The rollout **projection** over that snapshot is the **materialized view**
-   `hobo deploy status` renders, and it is the **read store** for the endpoint
+   `hobo cd status` renders, and it is the **read store** for the endpoint
    URL and phase. It cannot report a placement healthy while the last observed
    phase is `failed`, and it cannot report a namespace released while the last
    `CleanupOutcome` was `deleting`.
