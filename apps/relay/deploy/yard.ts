@@ -64,13 +64,6 @@ export const RELAY_PLACEMENT = Object.freeze({
 	project: "hobo-ci",
 	repository: "Hobo-Labs/HoBo",
 	rootDirectory: "apps/relay",
-	/**
-	 * The production domain Vercel aliases each production deployment to.
-	 * Standard Deployment Protection leaves it public (a per-deployment URL
-	 * answers 401), so `hobo ci deploy --adopt` verifies here: `/healthz` must
-	 * name the adopted commit, and `/readyz` must answer 200.
-	 * `HOBO_CI_RELAY_URL` overrides it.
-	 */
 	productionOrigin: "https://hobo-ci.vercel.app",
 } as const);
 
