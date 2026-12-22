@@ -12,7 +12,7 @@ import {
 } from "../../src/ingest/index.js";
 import { manifest } from "../freight/builders.js";
 import { AGENT, context, digestOf, fid, hex64 } from "../freight/fakes.js";
-import { githubClaims, signJwt } from "./oidc.js";
+import { githubClaims, rsaKey, signJwt } from "./oidc.js";
 import {
 	API_PURL,
 	BUILDER,
@@ -84,6 +84,55 @@ function code(outcome: {
 }): string | undefined {
 	return outcome.ok ? undefined : outcome.reasons?.[0]?.code;
 }
+
+describe("FreightIngest.poll", () => {
+	it("polls the source as the workload a trusted publisher token proves", async () => {
+		const h = await ingestHarness();
+		const outcome = await h.ingest.poll(
+			{
+				source: "shop-images",
+				publisherToken: signJwt(githubKey, githubClaims(h.ctx.now())),
+			},
+			h.ctx,
+		);
+		expect(outcome.ok).toBe(true);
+		expect(h.sources.polled).toEqual([
+			{
+				source: "shop-images",
+				principal: "workload:github-shop:repo:acme/shop:environment:release",
+			},
+		]);
+	});
+
+	it.each([
+		["another Bindle's source", "other-images"],
+		["a source that does not exist", "missing"],
+	])("refuses %s before polling", async (_case, source) => {
+		const h = await ingestHarness();
+		const outcome = await h.ingest.poll(
+			{
+				source,
+				publisherToken: signJwt(githubKey, githubClaims(h.ctx.now())),
+			},
+			h.ctx,
+		);
+		expect(code(outcome)).toBe(INGEST_REASON.publisherScope);
+		expect(h.sources.polled).toEqual([]);
+	});
+
+	it("refuses a token the issuer did not sign before polling", async () => {
+		const h = await ingestHarness();
+		const outcome = await h.ingest.poll(
+			{
+				source: "shop-images",
+				publisherToken: signJwt(rsaKey("gh-ingest"), githubClaims(h.ctx.now())),
+			},
+			h.ctx,
+		);
+		expect(code(outcome)).toBe(INGEST_REASON.publisherToken);
+		expect(h.sources.polled).toEqual([]);
+	});
+});
 
 describe("FreightIngest.manifest", () => {
 	it("records Freight for a HoBo principal through freight.record", async () => {

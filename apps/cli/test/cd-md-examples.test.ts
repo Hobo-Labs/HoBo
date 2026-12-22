@@ -89,11 +89,15 @@ async function inHome<Result>(
 const EXAMPLES = examples(CD_MD);
 const SERVED = EXAMPLES.filter((example) => example.startsWith("hobo serve "));
 const operatorLine = (line: string) => line.startsWith("hobo cd ");
+const PIPED = EXAMPLES.filter((example) => example.endsWith("-file -"));
 const DISPATCHED = EXAMPLES.filter(
-	(example) => !SERVED.includes(example) && !operatorLine(example),
+	(example) =>
+		!SERVED.includes(example) &&
+		!PIPED.includes(example) &&
+		!operatorLine(example),
 );
 const BINARY_RUNS = existsSync(BIN)
-	? [...SERVED, DISPATCHED[0] ?? "hobo deploy"]
+	? [...SERVED, ...PIPED, DISPATCHED[0] ?? "hobo deploy"]
 	: [];
 const binaryRan = new Map<string, Promise<Ran>>();
 
