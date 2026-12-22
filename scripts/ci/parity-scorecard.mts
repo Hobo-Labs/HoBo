@@ -8,14 +8,15 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { z } from "zod";
 import { uniqueEntries } from "../lib/input-schemas.mts";
 
-export const FEATURES_DIR = "test/features/ci-parity";
+export const FEATURES_DIR = "apps/cli/features/ci-parity";
 export const CASES_FILE = `${FEATURES_DIR}/cases.json`;
-export const CUCUMBER_CONFIG = `${FEATURES_DIR}/cucumber.yaml`;
+const SUITE_PACKAGE = "apps/cli";
+export const CUCUMBER_CONFIG = `${relative(SUITE_PACKAGE, FEATURES_DIR)}/cucumber.yaml`;
 export const SCORECARD_FILE = "docs/ci/parity-scorecard.md";
 
 export const CASE_STATES = [
@@ -352,12 +353,13 @@ function runSuite(root: string): SuiteOutcome {
 				"--import",
 				fileURLToPath(new URL("../lib/ts-loader.mts", import.meta.url)),
 				"node_modules/@cucumber/cucumber/bin/cucumber.js",
-				"--config",
-				CUCUMBER_CONFIG,
-				"--format",
-				`json:${report}`,
+				`--config=${CUCUMBER_CONFIG}`,
+				`--format=json:${report}`,
 			],
-			{ cwd: root, stdio: ["ignore", "inherit", "inherit"] },
+			{
+				cwd: join(root, SUITE_PACKAGE),
+				stdio: ["ignore", "inherit", "inherit"],
+			},
 		);
 		if (run.error) throw run.error;
 		const text = readFileSync(report, "utf8");

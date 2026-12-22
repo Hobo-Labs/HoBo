@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import configuration from "../data-models/fixtures/valid/configuration.json" with {
 	type: "json",
 };
@@ -17,6 +16,7 @@ import {
 	ControlRecordSchema,
 } from "../src/_generated/ci_pb.js";
 import { LeaseStore } from "../src/store.js";
+import { hostedRunnerProviders as oracleProviders } from "./fixtures/hosted-runner-providers.js";
 
 const firstAt = "2026-10-27T00:00:00Z";
 const nextAt = "2026-10-27T00:01:00Z";

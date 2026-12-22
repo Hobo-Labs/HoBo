@@ -725,17 +725,23 @@ function isBehaviorLane(check: Check) {
 }
 
 test("editing a feature file trips the behavior lane", () => {
-	const { checks } = plan(["test/features/cd-fleet.feature"]);
+	const { checks } = plan([
+		"examples/cd-conformance-kit/features/cd-fleet.feature",
+	]);
 	assert.ok(checks.some(isBehaviorLane));
 });
 
 test("editing a step definition trips the behavior lane", () => {
-	const { checks } = plan(["test/features/steps/steps.ts"]);
+	const { checks } = plan([
+		"examples/cd-conformance-kit/features/steps/cd.steps.ts",
+	]);
 	assert.ok(checks.some(isBehaviorLane));
 });
 
 test("the behavior lane builds its dependencies first, serially", () => {
-	const { checks } = plan(["test/features/cucumber.yaml"]);
+	const { checks } = plan([
+		"examples/cd-conformance-kit/features/cucumber.yaml",
+	]);
 	assert.ok(checks.some(isBehaviorLane));
 	const build = checks.find(
 		(check) =>
@@ -745,11 +751,10 @@ test("the behavior lane builds its dependencies first, serially", () => {
 	assert.equal(build?.serial, true);
 });
 
-test("the behavior lane also builds what the root step definitions import", () => {
-	// cucumber.yaml loads every features/steps/**/*.ts file on every run, and
-	// those steps import @hobo/conformance and the CD conformance kit from source,
-	// whose own dependencies resolve through dist/.
-	const { checks } = plan(["test/features/cucumber.yaml"]);
+test("the behavior lane also builds what the step definitions import", () => {
+	const { checks } = plan([
+		"examples/cd-conformance-kit/features/cucumber.yaml",
+	]);
 	const build = checks.find(
 		(check) =>
 			check.args.join(" ").startsWith("exec turbo run build") &&
@@ -758,6 +763,14 @@ test("the behavior lane also builds what the root step definitions import", () =
 	assert.ok(build?.args.includes("--filter=@hobo/testing-conformance^..."));
 	assert.ok(
 		build?.args.includes("--filter=@hobo/example-cd-conformance-kit^..."),
+	);
+});
+
+test("the CI parity features run in their own lane, not the behavior lane", () => {
+	const { checks } = plan(["apps/cli/features/ci-parity/routing.feature"]);
+	assert.equal(checks.some(isBehaviorLane), false);
+	assert.ok(
+		checks.some((check) => check.args.join(" ") === "run test:ci-parity"),
 	);
 });
 
@@ -795,8 +808,8 @@ test("promotion runs product behavior checks and leaves manual harness checks ou
 		".agents/skills/verify-ci-impact-gate/tests/model-mutations.mts",
 		".github/workflows/hobo-ci.yml",
 		"scripts/ci/state-machine-scope.mts",
-		"test/features/ci-parity/README.md",
-		"test/features/cucumber.yaml",
+		"apps/cli/features/ci-parity/README.md",
+		"examples/cd-conformance-kit/features/cucumber.yaml",
 	];
 	const local = plan(files).checks;
 	const promotion = selectRelevantChecks({
@@ -820,8 +833,10 @@ test("promotion runs product behavior checks and leaves manual harness checks ou
 	assert.ok(promotion.some((check) => check.args.includes("test:behavior")));
 });
 
-test("editing test/features/cucumber.yaml trips the behavior lane", () => {
-	const { checks } = plan(["test/features/cucumber.yaml"]);
+test("editing examples/cd-conformance-kit/features/cucumber.yaml trips the behavior lane", () => {
+	const { checks } = plan([
+		"examples/cd-conformance-kit/features/cucumber.yaml",
+	]);
 	assert.ok(checks.some(isBehaviorLane));
 });
 
@@ -846,7 +861,9 @@ function behaviorBuild(checks: readonly Check[]) {
 }
 
 test("the behavior lane builds what the parity gauntlet's steps import", () => {
-	const build = behaviorBuild(plan(["test/features/cucumber.yaml"]).checks);
+	const build = behaviorBuild(
+		plan(["examples/cd-conformance-kit/features/cucumber.yaml"]).checks,
+	);
 	for (const filter of [
 		"--filter=@hobo/cli^...",
 		"--filter=@hobo/ci-gh-actions^...",
@@ -857,12 +874,12 @@ test("the behavior lane builds what the parity gauntlet's steps import", () => {
 test("a stale parity scorecard fails a gate", () => {
 	for (const file of [
 		"docs/ci/parity-scorecard.md",
-		"test/features/ci-parity/cases.json",
-		"test/features/ci-parity/routing.feature",
+		"apps/cli/features/ci-parity/cases.json",
+		"apps/cli/features/ci-parity/routing.feature",
 		"scripts/ci/parity-scorecard.mts",
 		"packages/internal/ci/core/src/runner-order/answer.ts",
 		"packages/internal/providers/ci/gh-actions/src/relay-answer/answerer.ts",
-		"packages/internal/providers/ci/gh-actions/test/support/github-simulator/index.ts",
+		"packages/internal/providers/ci/gh-actions/src/testing/github-simulator/index.ts",
 		"apps/cli/src/ci-route.ts",
 	]) {
 		const { checks } = plan([file]);

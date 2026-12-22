@@ -29,6 +29,7 @@
 		"test/dispatch-routing-domain.test.ts",
 		"test/station-routing-domain.test.ts",
 		"test/sqlite-domain-platform.test.ts",
+		"test/sqlite-policy-delivery.test.ts",
 		"test/cd-release-domain.test.ts",
 		"test/cd-kargo-pull-domain.test.ts",
 		"test/cd-release-host.test.ts",

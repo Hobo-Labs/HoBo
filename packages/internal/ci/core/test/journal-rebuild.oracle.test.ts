@@ -1,7 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { create, toJsonString } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import fixture from "../data-models/fixtures/valid/configuration.json" with {
 	type: "json",
 };
@@ -13,6 +12,7 @@ import {
 	SandboxPricingSchema,
 } from "../src/_generated/ci_pb.js";
 import { LeaseStore } from "../src/store.js";
+import { hostedRunnerProviders as oracleProviders } from "./fixtures/hosted-runner-providers.js";
 
 const at = "2026-11-01T12:00:00Z";
 const oldExpiry = "2026-11-01T13:00:00Z";

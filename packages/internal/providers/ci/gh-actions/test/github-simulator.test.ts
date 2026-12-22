@@ -15,7 +15,6 @@ import {
 	runnerServiceClientConformance,
 	testJitConfig,
 } from "../src/runner-protocol/port.js";
-import { verifyWebhookSignature } from "../src/webhook-signature.js";
 import {
 	decodeSimulatedJitConfig,
 	GithubSimulator,
@@ -23,9 +22,10 @@ import {
 	RUNNER_SERVICE_PATH,
 	SimulatedRunnerService,
 	simulatorTransport,
-} from "./support/github-simulator/index.js";
-import type { GithubSimulatorPort } from "./support/github-simulator-port.js";
-import { GITHUB_ROUTES } from "./support/pact-github-routes.js";
+} from "../src/testing/github-simulator/index.js";
+import type { GithubSimulatorPort } from "../src/testing/github-simulator-port.js";
+import { GITHUB_ROUTES } from "../src/testing/pact-github-routes.js";
+import { verifyWebhookSignature } from "../src/webhook-signature.js";
 
 const REPO = "octo/app";
 

@@ -17,7 +17,8 @@
 			"types": "./dist/network.d.ts",
 			"default": "./dist/network.js"
 		},
-		"./model/check-admission": "./model/check-admission.mts"
+		"./model/check-admission": "./model/check-admission.mts",
+		"./model/billing-month": "./model/billing-month.mts"
 	},
 	"publishConfig": {
 		"access": "public"

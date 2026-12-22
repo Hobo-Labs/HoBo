@@ -44,7 +44,7 @@ import {
 	GithubSimulator,
 	SimulatedRunnerService,
 	simulatorTransport,
-} from "./support/github-simulator/index.js";
+} from "../src/testing/github-simulator/index.js";
 import { loadPackagePact, pactWorlds } from "./support/pact-world.js";
 
 const REPO = "octo/app";

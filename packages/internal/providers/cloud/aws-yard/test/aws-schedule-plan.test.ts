@@ -3,17 +3,17 @@ import { Schedule } from "@alchemy.run/aws/Scheduler";
 import { Queue } from "@alchemy.run/aws/SQS";
 import { bindle, cadence } from "@hobo/bindles";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
-import { inMemoryState, Stack } from "alchemy";
-import * as Provider from "alchemy/Provider";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { expect, it } from "vitest";
 import {
 	expectPricingCoverage,
 	previewMappedResources,
 	stub,
 	withPlanDirectory,
-} from "../../../iac/alchemy/test/yard-plan.js";
+} from "@hobo/iac-alchemy-integration/testing/yard-plan";
+import { inMemoryState, Stack } from "alchemy";
+import * as Provider from "alchemy/Provider";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { expect, it } from "vitest";
 import { awsBindleMappers } from "../src/aws.js";
 import { awsStaticScheduleMappers } from "../src/aws-schedule.js";
 

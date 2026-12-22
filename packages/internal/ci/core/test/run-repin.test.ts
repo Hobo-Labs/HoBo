@@ -1,6 +1,5 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { githubCiProviders as providers } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import configuration from "../data-models/fixtures/valid/configuration.json" with {
 	type: "json",
 };
@@ -11,6 +10,7 @@ import {
 } from "../src/_generated/ci_pb.js";
 import { createCiSharedBudgetHooks } from "../src/shared-budget.js";
 import { LeaseStore } from "../src/store.js";
+import { hostedRunnerProviders as providers } from "./fixtures/hosted-runner-providers.js";
 import {
 	createBudgetStoreFixture,
 	NOW,
