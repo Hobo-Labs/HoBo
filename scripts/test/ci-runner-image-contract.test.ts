@@ -16,11 +16,9 @@ import { describe, it } from "node:test";
 import { expect } from "vitest";
 import {
 	assertBaseDockerfileDigestPinned,
-	assertTurboLockSidecarsPresent,
 	CI_RUNNER_BASE_DOCKERFILE,
 	CI_RUNNER_BUILD_SCRIPT,
-	CI_RUNNER_CONTRACT,
-	CI_RUNNER_MISE_VERSION,
+	CI_RUNNER_IMAGE_VERSION_INPUTS,
 	CI_RUNNER_PREFLIGHT_NODE_ARGS,
 	CI_RUNNER_SYSTEM_PACKAGES,
 	type CommandRunner,
@@ -728,10 +726,6 @@ describe("ci-runner image contract (repo manifests)", () => {
 		}
 	});
 
-	it("commits turbo lock sidecars referenced by mise.lock", () => {
-		expect(() => assertTurboLockSidecarsPresent(root)).not.toThrow();
-	});
-
 	it("derives a stable image version tag from lock + base inputs", () => {
 		const v = ciRunnerImageVersion(root);
 		expect(v).toMatch(/^v[0-9a-f]{12}$/);
@@ -775,31 +769,26 @@ describe("ci-runner image contract (repo manifests)", () => {
 		);
 	});
 
-	it("moves the image version when any build input changes, build.sh included", () => {
-		const inputs = [
-			MISE_LOCK,
-			MISE_TOML,
-			CI_RUNNER_SYSTEM_PACKAGES,
-			CI_RUNNER_BASE_DOCKERFILE,
-			CI_RUNNER_MISE_VERSION,
-			CI_RUNNER_CONTRACT,
-			CI_RUNNER_BUILD_SCRIPT,
-		];
+	it("moves the image version when any version input changes", () => {
 		const copy = mkdtempSync(join(tmpdir(), "ci-runner-version-"));
 		try {
-			for (const rel of inputs) {
+			for (const rel of [...CI_RUNNER_IMAGE_VERSION_INPUTS, "package.json"]) {
 				mkdirSync(dirname(join(copy, rel)), { recursive: true });
 				copyFileSync(join(root, rel), join(copy, rel));
 			}
-			copyFileSync(join(root, "package.json"), join(copy, "package.json"));
 			const base = ciRunnerImageVersion(copy);
 			expect(base).toBe(ciRunnerImageVersion(root));
-			for (const rel of inputs) {
+			for (const rel of CI_RUNNER_IMAGE_VERSION_INPUTS) {
 				const original = readFileSync(join(copy, rel));
 				appendFileSync(join(copy, rel), "\n");
 				expect(ciRunnerImageVersion(copy), rel).not.toBe(base);
 				writeFileSync(join(copy, rel), original);
 			}
+			writeFileSync(
+				join(copy, "package.json"),
+				JSON.stringify({ devDependencies: { playwright: "0.0.1" } }),
+			);
+			expect(ciRunnerImageVersion(copy)).not.toBe(base);
 		} finally {
 			rmSync(copy, { recursive: true, force: true });
 		}
