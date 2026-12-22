@@ -650,6 +650,16 @@ async function verifyArchiveBytes(
 	);
 }
 
+export const SDK_CONSUMER_PEERS = Object.freeze([
+	"react@19.2.3",
+	"react-dom@19.2.3",
+	"@types/react@19.2.2",
+	"eventsource@4.1.1",
+	"@cloudflare/workers-types@5.20261117.1",
+	"drizzle-orm@1.0.0-rc.5",
+	"vitest@5.1.2",
+]);
+
 export async function verifyCliSdkArtifacts(
 	stage: string,
 	workspace: string,
@@ -714,13 +724,7 @@ export async function verifyCliSdkArtifacts(
 			}),
 		);
 		const peers = [
-			"react@19.2.3",
-			"react-dom@19.2.3",
-			"@types/react@19.2.2",
-			"eventsource@4.1.1",
-			"@cloudflare/workers-types@5.20261117.1",
-			"drizzle-orm@1.0.0-rc.5",
-			"vitest@5.1.2",
+			...SDK_CONSUMER_PEERS,
 			`@bufbuild/protobuf@${protobufRange}`,
 		];
 		for (const spec of peers)
