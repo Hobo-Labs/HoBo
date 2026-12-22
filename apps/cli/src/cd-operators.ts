@@ -15,6 +15,7 @@ import {
 	type ReleaseActionResponse,
 	type ReleaseReadAccess,
 } from "@hobo/cd-core/service";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	type CdActionMount,
 	type CdOperatorSession,
@@ -171,7 +172,10 @@ export function composeReleaseOperators(
 					!(await operators.cutover?.admitted(command, context)) ||
 					!(await refresh().catch(() => undefined)) ||
 					signal.aborted ||
-					context.now() >= command.subject.expiresAt
+					compareInstants(
+						instant(context.now()),
+						instant(command.subject.expiresAt),
+					) >= 0
 				)
 					return {
 						ok: false,

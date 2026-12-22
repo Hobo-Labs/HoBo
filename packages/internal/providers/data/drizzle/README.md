@@ -174,3 +174,7 @@ applies Drizzle v1 migrations through `__alchemy_migrations` with a Node SQLite
 executor (`runDrizzleMigrationsOnSqlite`), refuses non-linear or rewritten
 history, and lists the Alchemy SQL providers HoBo supports
 (`describeSqlProviderCatalog`). The package root does not load Alchemy.
+
+## Ordering
+
+The code-unit comparator is `compareCodeUnits` from `@hobo/core/order`, and impedance findings order by the key tuple `(code, detail)` through `compareImpedanceFindings`.
