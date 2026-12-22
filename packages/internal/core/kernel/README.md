@@ -425,7 +425,8 @@ refused. `@hobo/core/input` has no runtime imports, so repository scripts can
 import it under plain Node type stripping. The shared schemas live in
 `data-models/input_value.cue` (`#InputText`: non-blank and trimmed,
 `#PortNumber`, `#PositiveInteger`, `#NonNegativeInteger`), and
-`@hobo/core/input-schemas` exports their generated checks.
+`@hobo/core/input-schemas` exports their generated checks and, for repository
+scripts that run before a build, the three validators behind them.
 `test/input.property.test.ts` holds the property that an invalid value never
 yields the default.
 
