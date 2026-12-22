@@ -18,8 +18,8 @@ import {
 	ociLatin1Transport,
 	ociRegistryResolverRegistry,
 } from "../src/index.js";
-import { FakeRegistryWorld, sha256 } from "./support/fake-registry.js";
-import { image } from "./support/fixtures.js";
+import { FakeRegistryWorld, sha256 } from "../src/testing/fake-registry.js";
+import { image } from "../src/testing/fixtures.js";
 
 const HOST = "ghcr.test";
 const REALM = "https://ghcr.test/token";

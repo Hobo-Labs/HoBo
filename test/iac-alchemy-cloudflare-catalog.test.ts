@@ -1,4 +1,4 @@
-import { bindle, continuity, sessionReplay } from "@hobo/bindles";
+import { bindle, CATALOG, continuity, sessionReplay } from "@hobo/bindles";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	cloudflareBindleMappers,
@@ -10,7 +10,6 @@ import {
 	cloudflareBindings,
 } from "@hobo/yard-cloudflare/runtime";
 import { describe, expect, it } from "vitest";
-import { CATALOG_ROWS } from "../packages/internal/core/bindles/dist/types.js";
 
 const sourceFence = {
 	sourceDigest: `sha256:${"a".repeat(64)}`,
@@ -21,9 +20,9 @@ const sourceFence = {
 
 describe("Cloudflare coverage of the real HoBo catalog", () => {
 	it("reports every catalog primitive and explains each supported or unavailable capability", () => {
-		const support = describeCloudflarePrimitiveSupport(CATALOG_ROWS);
+		const support = describeCloudflarePrimitiveSupport(CATALOG);
 		expect(support.map((row) => row.kind)).toEqual(
-			CATALOG_ROWS.map((row) => row.factory),
+			CATALOG.map((row) => row.factory),
 		);
 		expect(support.every((row) => row.reason.length > 0)).toBe(true);
 		expect(
@@ -42,7 +41,7 @@ describe("Cloudflare coverage of the real HoBo catalog", () => {
 			"ui",
 		]);
 		expect(support.filter((row) => row.status === "unsupported")).toHaveLength(
-			CATALOG_ROWS.length - 11,
+			CATALOG.length - 11,
 		);
 		expect(
 			support.find((row) => row.kind === "queue")?.unsupportedOperations,
@@ -155,7 +154,7 @@ describe("Cloudflare coverage of the real HoBo catalog", () => {
 			);
 		}
 		for (const kind of ["bucket", "kv", "queue"]) {
-			const entry = describeCloudflarePrimitiveSupport(CATALOG_ROWS).find(
+			const entry = describeCloudflarePrimitiveSupport(CATALOG).find(
 				(row) => row.kind === kind,
 			);
 			expect(entry?.supportedAnnotations).not.toContain("hobo:continuity");

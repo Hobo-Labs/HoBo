@@ -41,12 +41,31 @@ function publishedModules(dir: string): ReadonlySet<string> {
 	return published;
 }
 
+function hasExports(dir: string): boolean {
+	const manifest: Readonly<{ exports?: JsonValue }> = JSON.parse(
+		readFileSync(join(root, dir, "package.json"), "utf8"),
+	);
+	return manifest.exports !== undefined;
+}
+
 function builtEntry(dir: string, subpath: string): string {
 	const manifest: Readonly<{ exports?: Readonly<Record<string, JsonValue>> }> =
 		JSON.parse(readFileSync(join(root, dir, "package.json"), "utf8"));
 	const entry = exportTarget(manifest, subpath === "" ? "." : `./${subpath}`);
 	assert.ok(entry, `${dir} does not export "${subpath}"`);
 	return posix.join(dir, entry).replace(/(?:\.d)?\.[jt]s$/u, ".js");
+}
+
+function testEntry(dir: string, subpath: string): string {
+	const manifest: Readonly<{ exports?: Readonly<Record<string, JsonValue>> }> =
+		JSON.parse(readFileSync(join(root, dir, "package.json"), "utf8"));
+	const entry = exportTarget(manifest, `./${subpath}`);
+	assert.ok(entry, `${dir} does not export "${subpath}"`);
+	assert.ok(
+		subpath.startsWith("testing/"),
+		`${dir} exports test code as "${subpath}", outside testing/`,
+	);
+	return posix.join(dir, entry);
 }
 
 function owner(specifier: string): Readonly<{ dir: string }> {
@@ -67,6 +86,14 @@ describe("the root package's #hobo imports", () => {
 			const subpath = specifier.split("/").slice(2).join("/");
 			if (target.startsWith(`${dir}/dist/`)) {
 				assert.equal(target, builtEntry(dir, subpath), specifier);
+				continue;
+			}
+			if (!hasExports(dir)) {
+				assert.equal(target, `${dir}/${subpath}.ts`, specifier);
+				continue;
+			}
+			if (target.startsWith(`${dir}/test/`)) {
+				assert.equal(target, testEntry(dir, subpath), specifier);
 				continue;
 			}
 			const modules = published.get(dir) ?? publishedModules(dir);
@@ -94,6 +121,19 @@ describe("the root package's #hobo imports", () => {
 		const release = "packages/internal/providers/cd/release";
 		assert.equal(builtEntry(release, ""), `${release}/dist/index.js`);
 		assert.throws(() => builtEntry(release, "private"), /does not export/u);
+	});
+
+	it("refuses a test module the package does not export as testing", () => {
+		const github = "packages/internal/providers/cloud/github";
+		assert.equal(
+			testEntry(github, "testing/world"),
+			`${github}/test/support/world.ts`,
+		);
+		assert.throws(
+			() => testEntry(github, "testing/lifecycle"),
+			/does not export/u,
+		);
+		assert.throws(() => testEntry(github, "testing"), /outside testing/u);
 	});
 
 	it("resolve to the path a relative import would have used", () => {

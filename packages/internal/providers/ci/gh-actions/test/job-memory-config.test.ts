@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it } from "vitest";
 import {
 	computeJobMemoryConfig,
 	computeTurboConcurrency,
 	MAIN_WORKSPACE_MEMORY_FLOOR_MB,
-} from "../../packages/internal/providers/ci/gh-actions/src/isolated-worker/job-memory-config.ts";
+} from "../src/isolated-worker/job-memory-config.js";
 
 describe("job memory config turbo concurrency", () => {
 	it("keeps one turbo slot without learned peaks at the standard floor", () => {

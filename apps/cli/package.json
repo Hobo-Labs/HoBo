@@ -32,6 +32,18 @@
 			"types": "./dist/cd-platform.d.ts",
 			"default": "./dist/cd-platform.js"
 		},
+		"./owner-store-session": {
+			"types": "./dist/owner-store-session.d.ts",
+			"default": "./dist/owner-store-session.js"
+		},
+		"./cd-release-session": {
+			"types": "./dist/cd-release-session.d.ts",
+			"default": "./dist/cd-release-session.js"
+		},
+		"./ci-github-app": {
+			"types": "./dist/ci-github-app.d.ts",
+			"default": "./dist/ci-github-app.js"
+		},
 		"./hosting-mutation-journal": {
 			"types": "./dist/hosting-mutation-journal.d.ts",
 			"default": "./dist/hosting-mutation-journal.js"
@@ -174,6 +186,7 @@
 		"@types/pg": "8.23.1",
 		"@types/tar-stream": "3.1.5",
 		"fast-check": "^4.3.0",
+		"playwright": "1.62.1",
 		"jsdom": "26.1.0",
 		"pg": "8.22.0",
 		"selfsigned": "^5.5.0",
