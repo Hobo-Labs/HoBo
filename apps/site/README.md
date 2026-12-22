@@ -64,6 +64,11 @@ each copy before offering to open it. Save each anonymous copy's private claim
 link before closing the tab, then finish the ownership transfer on that
 provider's site.
 
+The page has two views. After a deployment, the app slides in over the routing
+view. The **Routing** breadcrumb or the browser's Back button returns to it with
+the app still running. An app that needs time to start shows its progress in the
+routing view first.
+
 **Full screen** opens the browser copy in its own tab at `/examples/app/#<id>`.
 A running Nod shares the session of the first tab. If that tab closes, the
 full-screen tab starts Nod itself.
@@ -186,7 +191,7 @@ digest-verified WebAssembly guest in this tab without an account. Nod installs [
 tab: a Debian guest with Node.js and PostgreSQL from the npm registry, Nod built
 at a pinned revision by `scripts/nod-assets.mts`, and a small model that runs in
 a worker in the tab. A service worker under `/examples/nod-app/` forwards Nod's
-pages and API to the guest, so Nod opens in the preview of the control. The
+pages and API to the guest, so Nod opens in the app view. The
 worker signs in with the owner key that the guest creates, and
 finishes its setup with usage reporting off, so Nod opens on a chat. Its disk is kept in the origin's
 private file system, so chats and the sign-in survive a close or reload.
