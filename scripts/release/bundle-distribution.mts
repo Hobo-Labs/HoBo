@@ -253,13 +253,7 @@ export function bundleDistributions(
 			for (const [command, file] of Object.entries(pkg.bin ?? {}))
 				bin.set(command, "./" + visit(workspaceName, join(dir, file)));
 			dependencies["@hobo-labs/cli"] = version;
-			if (distribution.name === "ci") {
-				visit("@hobo/relay", "apps/relay/src/bindle.ts");
-				emit(
-					"dist/apps/ci/src/bindle.ts",
-					'export {default} from "../../relay/src/bindle.ts";\n',
-				);
-			} else visit(workspaceName, join(dir, "src/bindle.ts"));
+			visit(workspaceName, join(dir, "src/bindle.ts"));
 		}
 		for (const worker of WORKER_ENTRIES) {
 			const owner = Object.entries(packages).find(([, origin]) =>
