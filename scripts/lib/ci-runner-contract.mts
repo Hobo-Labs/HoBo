@@ -12,6 +12,8 @@ export const CI_RUNNER_SYSTEM_PACKAGES =
 	"packages/internal/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt";
 export const CI_RUNNER_MISE_VERSION =
 	"packages/internal/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt";
+export const CI_RUNNER_DOCKERIGNORE =
+	"packages/internal/providers/ci/gh-actions/deploy/ci-runner/.dockerignore";
 export const MISE_TOML = "mise.toml";
 export const MISE_LOCK = "mise.lock";
 export const JOB_TOOLS_ENV = "HOBO_CI_JOB_TOOLS";
@@ -53,16 +55,22 @@ export const CI_RUNNER_IMAGE_VERSION_INPUTS = [
 	MISE_TOML,
 	CI_RUNNER_SYSTEM_PACKAGES,
 	CI_RUNNER_BASE_DOCKERFILE,
+	CI_RUNNER_DOCKERIGNORE,
 	CI_RUNNER_MISE_VERSION,
 	CI_RUNNER_CONTRACT,
 	CI_RUNNER_BUILD_SCRIPT,
 ] as const;
 
+export const PLAYWRIGHT_VERSION_INPUT =
+	"package.json#devDependencies.playwright";
+
+export type CiRunnerImageVersionInput =
+	| (typeof CI_RUNNER_IMAGE_VERSION_INPUTS)[number]
+	| typeof PLAYWRIGHT_VERSION_INPUT;
+
 /** Digest-pinned debian:bookworm-slim for the CI runner base layer (must match base/Dockerfile FROM). */
 export const CI_RUNNER_DEBIAN_BOOKWORM_SLIM =
 	"debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e";
-
-export const CI_RUNNER_TURBO_AUBE_LOCK_DIR = ".mise/locks/turbo/2.11.10";
 
 const PLAYWRIGHT_BROWSERS_PATH = "/opt/pw-browsers";
 
@@ -175,23 +183,6 @@ export async function verifyBaseImageDigestResolves(
 	if (served !== digest)
 		return fail(`registry served ${served ?? "no digest"}, expected ${digest}`);
 	return { ok: true, name: "base-image-digest", detail: imageRef };
-}
-
-export function assertTurboLockSidecarsPresent(root: string): void {
-	const lockText = readFileSync(join(root, MISE_LOCK), "utf8");
-	const expectedDigest =
-		"sha256:98a66ba91c04476d3edfbbe6d7153fae49b3c4b1d174805797db67030dd35af2";
-	if (!lockText.includes(`digest = "${expectedDigest}"`)) {
-		throw new Error(
-			`${MISE_LOCK} turbo aube digest mismatch; run mise lock and commit ${CI_RUNNER_TURBO_AUBE_LOCK_DIR}`,
-		);
-	}
-	for (const name of ["aube-lock.yaml", "package.json"]) {
-		const path = join(root, CI_RUNNER_TURBO_AUBE_LOCK_DIR, name);
-		if (!existsSync(path)) {
-			throw new Error(`missing committed turbo lock sidecar: ${path}`);
-		}
-	}
 }
 
 export type ContractCheck = { ok: boolean; name: string; detail: string };

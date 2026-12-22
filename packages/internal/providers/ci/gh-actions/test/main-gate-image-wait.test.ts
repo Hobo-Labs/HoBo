@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { CI_RUNNER_IMAGE_VERSION_INPUTS } from "../../../../../../scripts/lib/ci-runner-contract.mts";
 
 const workflow = parse(
 	readFileSync(
@@ -68,15 +69,7 @@ describe("Main full gate image dependency", () => {
 	});
 
 	it("covers every ciRunnerImageVersion input", () => {
-		const versionInputs = [
-			"mise.lock",
-			"mise.toml",
-			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt",
-			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt",
-			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/base/Dockerfile",
-			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/build.sh",
-		];
-		for (const input of versionInputs) {
+		for (const input of CI_RUNNER_IMAGE_VERSION_INPUTS) {
 			expect(
 				imageInputPrefixes.some((prefix) => input.startsWith(prefix)),
 				input,

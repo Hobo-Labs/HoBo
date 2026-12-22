@@ -158,7 +158,7 @@
       "dependsOn": ["^build"],
       "env": ["PUBLIC_*", "NODE_ENV", "SOURCE_DATE_EPOCH", "HOBO_BROWSER_WIT_*", "HOBO_RELEASE_CHECKOUT_REF", "HOBO_VERIFY_RUNTIME", "GITHUB_SHA"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/LICENSE", "$TURBO_ROOT$/scripts/lib/ts-loader.mts", "$TURBO_ROOT$/docs/**", "$TURBO_ROOT$/examples/browser-runtime/wit/**", "$TURBO_ROOT$/scripts/lib/browser-wit-*.mts", "$TURBO_ROOT$/pnpm-lock.yaml", "$TURBO_ROOT$/mise.lock"],
-      "outputs": ["dist/**", "public/examples/browser/**", "src/lib/examples/recipe-terms.json", "public/examples/runtime/**"]
+      "outputs": ["dist/**", "public/examples/browser/**", "public/examples/runtime/**"]
     },
     "@hobo/bindles#test:schema": {
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/scripts/ci/vitest-max-workers.mts", "$TURBO_ROOT$/test/setup/**", "$TURBO_ROOT$/packages/internal/runtime/wasm/test/wasmtime-global-setup.ts", "$TURBO_ROOT$/mise.toml", "$TURBO_ROOT$/mise.lock", "$TURBO_ROOT$/pnpm-lock.yaml"],

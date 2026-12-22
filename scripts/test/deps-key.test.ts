@@ -175,7 +175,6 @@ describe("deps key", () => {
 			workspaces: ["packages/*"],
 			overrides: { esbuild: "0.25.0" },
 			resolutions: { esbuild: "0.25.0" },
-			pnpm: { overrides: { esbuild: "0.25.0" } },
 		};
 		for (const [field, fieldValue] of Object.entries(fields)) {
 			const value = inputs();
@@ -193,7 +192,7 @@ describe("deps key", () => {
 		}
 	});
 
-	it("ignores metadata and non-root pnpm fields", () => {
+	it("ignores metadata and package.json pnpm settings", () => {
 		const base = depsKeyFromInputs(inputs());
 		const ignoredFields = {
 			scripts: { prepare: "node prepare.js" },
@@ -206,6 +205,7 @@ describe("deps key", () => {
 			repository: { type: "git", url: "https://example.test/repo.git" },
 			license: "MIT",
 			unlistedField: { dropped: true },
+			pnpm: { overrides: { esbuild: "0.25.0" } },
 			publishConfig: { access: "public", executableFiles: ["dist/cli.js"] },
 			directories: { lib: "lib" },
 		};

@@ -1,6 +1,7 @@
 ---
 import { describeBindle } from "../lib/examples/live/bindles";
 import { SANDBOX_PROVIDERS } from "../lib/examples/live/sandbox/providers";
+import { appNames, PROVIDERS } from "../lib/examples/live/types";
 import { href } from "../lib/url";
 import AppPreview from "./AppPreview.astro";
 import Destination from "./Destination.astro";
@@ -15,66 +16,67 @@ const destinations = [
 	["browser", "This browser"],
 	["cloudflare", "Cloudflare"],
 	["netlify", "Netlify"],
+	["vercel", "Vercel"],
 ] as const;
 const applications = [
 	{
 		id: "todo",
-		name: "To-do list",
+		name: appNames.todo,
 		summary: "Take your tasks from this device to the cloud.",
 		icon: "list",
 		title: "Launch a to-do list",
-		intro: "Check off tasks here. Publish a snapshot to one or both clouds and claim each copy.",
-		modes: ["Private list", "Public link", "Public link"],
+		intro: "Check off tasks here while HoBo puts a copy on every cloud you connect.",
+		modes: ["Private list", "Public link", "Public link", "Public link"],
 		source: "To-do list",
 	},
 	{
 		id: "hello",
-		name: "Welcome page",
+		name: appNames.hello,
 		summary: "Publish a page that greets visitors by name.",
 		icon: "wave",
 		title: "Greet a visitor",
-		intro: "Type a name to see a personal greeting. Publish the page and share it with visitors.",
-		modes: ["Try a name", "Public page", "Public page"],
+		intro: "Type a name to see a personal greeting. HoBo publishes the page to each connected cloud.",
+		modes: ["Try a name", "Public page", "Public page", "Public page"],
 		source: "Greeting",
 	},
 	{
 		id: "agent",
-		name: "Packing assistant",
+		name: appNames.agent,
 		summary: "Get a packing tip from AI on your device.",
 		icon: "chat",
 		title: "What did I forget?",
 		intro: "Get an AI packing tip. Each visitor’s trip details stay on their device.",
-		modes: ["Private AI", "Share the app", "Share the app"],
+		modes: ["Private AI", "Share the app", "Share the app", "Share the app"],
 		source: "Packing AI",
 	},
 	{
 		id: "workerd",
-		name: "Seat booking",
+		name: appNames.workerd,
 		summary: "Keep seats in sync across devices.",
 		icon: "seat",
 		title: "Book a seat",
-		intro: "Book a seat for a show. Publish to let other people see which seats are still free.",
+		intro: "Book a seat for a show. Connect Cloudflare to share seats with other people.",
 		modes: ["Solo preview", "Shared seats"],
 		source: "Seat booking",
 	},
 	{
 		id: "native",
-		name: "Camp checklist",
+		name: appNames.native,
 		summary: "Run a native app and light the tent.",
 		icon: "tent",
 		title: "Pack for camp",
 		intro: "Pack three items to light the tent. Run the same scene on your device or in the cloud.",
-		modes: ["Linux app", "Cloud rendering", "Local rendering"],
+		modes: ["Linux app", "Cloud rendering", "Local rendering", "Local rendering"],
 		source: "Camp app",
 	},
 	{
 		id: "nod",
-		name: "Nod",
+		name: appNames.nod,
 		summary: "Draft messages with a private assistant.",
 		icon: "computer",
 		title: "Draft a message with Nod",
 		intro: "Ask for a text, then change one detail. Each visitor’s chats stay on their device.",
-		modes: ["Private chat", "Share the app", "Share the app"],
+		modes: ["Private chat", "Share the app", "Share the app", "Share the app"],
 		source: "Nod",
 	},
 ] as const;
@@ -120,15 +122,6 @@ const groups = [
 	{ title: "Interactive apps", items: applications.slice(2) },
 ];
 
-const terms = [
-	[
-		"cloudflare",
-		"Cloudflare",
-		"https://www.cloudflare.com/terms/",
-		"https://www.cloudflare.com/privacypolicy/",
-	],
-	["netlify", "Netlify", "https://www.netlify.com/legal/terms-of-use/", "https://www.netlify.com/privacy/"],
-] as const;
 const liveUrl = import.meta.env.PUBLIC_HOBO_LIVE_URL;
 const companion =
 	liveUrl && new URL(liveUrl).protocol === "https:" ? liveUrl : "http://127.0.0.1:4321/HoBo/examples/";
@@ -143,7 +136,7 @@ const companion =
 >
 	<header class="guide-intro">
 		<h1 id="guide-title">See HoBo <em>in action</em></h1>
-		<p>Switch apps, edit HoBo’s rules or choose a destination.</p>
+		<p>Pick an app and run it. HoBo routes it to every target that’s ready.</p>
 		<button type="button" data-open-connections aria-haspopup="dialog" disabled>
 			<Icon name="settings" size={17} /><span>GitHub &amp; keys</span>
 		</button>
@@ -171,6 +164,7 @@ const companion =
 										.slice(0, item.modes.length)
 										.map(([id, name], i) => [id, name, item.modes[i]] as const);
 						const pair = targets.length === 2;
+						const four = targets.length === 4;
 
 						return (
 							<section
@@ -189,9 +183,9 @@ const companion =
 									{item.id === "gateway" && <p data-local-intro hidden />}
 								</header>
 								{app && (
-									<div class="destination-title">
-										<strong>Where should it run?</strong>
-										<span>{pair ? "Choose one" : "Try here or publish to one or two clouds"}</span>
+									<div class="destination-title" role="status">
+										<strong data-route-plan>Checking targets…</strong>
+										<span data-route-next />
 									</div>
 								)}
 								{item.id === "gateway" && <Gateway />}
@@ -253,34 +247,32 @@ const companion =
 									</div>
 								)}
 								{item.id !== "gateway" && (
-									<div class="route-map" data-routes data-pair={pair ? "true" : "false"}>
-										<RouteOrigin icon={item.icon} source={item.source} name={item.name} pair={pair} trace />
-										<fieldset
-											class="route-targets"
-											aria-label={app ? "Choose clouds or this browser" : "Possible destinations"}
-										>
+									<div class="route-map" data-routes data-pair={pair ? "true" : "false"} data-four={four || undefined}>
+										<RouteOrigin icon={item.icon} source={item.source} name={item.name} pair={pair} four={four} trace />
+										<fieldset class="route-targets" aria-label="Routing targets">
 											{targets.map(([id, name, mode]) => (
 												<button
 													type="button"
-													data-node={app ? undefined : "target"}
-													aria-haspopup={app ? undefined : "dialog"}
+													data-node="target"
+													aria-haspopup="dialog"
 													class="route-target"
 													data-target={id}
-													aria-pressed={app ? false : undefined}
 												>
 													{app && <Icon name={id === "browser" ? "browser" : "cloud"} />}
 													<div>
 														<span data-name>{name}</span>
-														{!app && <Icon name="settings" size={14} />}
+														<Icon name="settings" size={14} />
 														<small>{mode}</small>
 													</div>
-													{item.id === "sandbox" ? (
+													{app ? (
+														<span class="target-verdict" data-verdict />
+													) : item.id === "sandbox" ? (
 														<span class="quote-cost">
 															<b />
 															<small />
 														</span>
 													) : (
-														<span class={app ? "route-radio" : "route-verdict"}>
+														<span class="route-verdict">
 															<Icon name="check" size={16} />
 														</span>
 													)}
@@ -343,13 +335,24 @@ const companion =
 						);
 					})
 				}
-				<AppPreview />
 				<div class="guide-fields consent" data-consent hidden>
-					<strong data-consent-title></strong>
-					<p>
-						HoBo asks each provider for temporary access. After publishing, use the private claim link to keep
-						your copy.
-					</p>
+					<p data-publish-terms hidden></p>
+					<div data-relay-consent class="relay-consent">
+						<strong>Set up a private relay without signing in</strong>
+						<p>
+							HoBo asks Cloudflare for temporary access. After publishing, use the private claim link to keep
+							your copy.
+						</p>
+						<label class="check-line">
+							<input type="checkbox" name="cloudflare" />
+							<span>
+								I accept Cloudflare’s{" "}
+								<a href={PROVIDERS.cloudflare.terms} target="_blank" rel="noreferrer">terms</a>{" "}
+								and{" "}
+								<a href={PROVIDERS.cloudflare.privacy} target="_blank" rel="noreferrer">privacy policy</a>.
+							</span>
+						</label>
+					</div>
 					<label data-import-state hidden class="check-line"
 						><input type="checkbox" name="include-state" /><span data-import-label>Bring my progress</span
 						></label
@@ -373,32 +376,14 @@ const companion =
 							link. Later edits stay at each address.</small
 						>
 					</details>
-					{
-						terms.map(([provider, name, termsURL, privacyURL]) => (
-							<label class="check-line" data-terms={provider} hidden>
-								<input type="checkbox" name={provider} />
-								<span>
-									I accept {name}’s{" "}
-									<a href={termsURL} target="_blank" rel="noreferrer">
-										terms
-									</a>{" "}
-									and{" "}
-									<a href={privacyURL} target="_blank" rel="noreferrer">
-										privacy policy
-									</a>
-									.
-								</span>
-							</label>
-						))
-					}
 				</div>
 				<div data-connect class="guide-fields" hidden>
-					<strong data-connect-heading>Authorize your destinations</strong>
+					<strong data-connect-heading>Connect your service</strong>
 					{
 						!liveUrl ? (
 							<>
 								<p data-setup-info>
-									Use the desktop companion to approve your choices and keep your claim links private. If it’s
+									Use the desktop companion to reach services that need a server and keep your claim links private. If it’s
 									already running, continue below.
 								</p>
 								<ol>
@@ -445,26 +430,17 @@ const companion =
 						)
 					}
 				</div>
-				<p data-prompt>Choose a destination to continue.</p>
-				<div class="guide-action" hidden>
+				<div class="guide-action">
 					<button type="button" class="btn btn-primary" data-run disabled>
 						<svg aria-hidden="true" width="16" height="18" viewBox="0 0 16 18" fill="currentColor"
 							><path d="M2 1 15 9 2 17Z"></path></svg
 						>
 						<Icon name="arrow" size={20} /><span>Run app</span>
 					</button>
-					<button
-						type="button"
-						class="next-action publish-action"
-						data-publish-next
-						aria-describedby="publish-hint"
-						hidden
-						><Icon name="publish" size={20} /><span class="publish-text"
-							><span class="publish-label">Publish<span> to the web</span></span><small id="publish-hint"
-								>Get a public link to share</small
-							></span
-						></button
+					<a class="next-action" data-full-screen href={href("/examples/app/")} target="_blank" rel="noopener" hidden
+						><Icon name="expand" size={20} /><span>Full screen</span></a
 					>
+					<button type="button" class="next-action" data-close-app hidden>Close app</button>
 					<button type="button" class="next-action" data-cancel hidden>Cancel</button>
 					<div class="guide-result" role="status">
 						<strong data-step></strong><p data-message>No account needed. Nothing gets published.</p>
@@ -482,6 +458,7 @@ const companion =
 						/>
 					</button>
 				</div><div data-copies class="guide-copies" hidden></div>
+				<AppPreview />
 				<div class="guide-more" data-ci-help hidden>
 					<a href="/api/live/github/workflow" data-workflow download>Download workflow</a>
 					<a href={href("/ci/fleet-balancing/")}>How routing works →</a>
@@ -535,11 +512,7 @@ const companion =
 					if (pick.dataset.pick === requested) pick.setAttribute("aria-current", "true");
 					else pick.removeAttribute("aria-current");
 				}
-				if (requested === "ci") {
-					document.querySelector("[data-prompt]").hidden = true;
-					document.querySelector(".guide-action").hidden = false;
-					document.querySelector("[data-ci-help]").hidden = false;
-				}
+				if (requested === "ci") document.querySelector("[data-ci-help]").hidden = false;
 			}
 		}
 	</script>

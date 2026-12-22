@@ -9,7 +9,7 @@ import {
 
 export const modelHost = "model.hobo.internal";
 export const modelId = "SmolLM2-135M-Instruct";
-export const contextLength = 8192;
+export const contextLength = 131072;
 
 export type Turn = { role: "system" | "user" | "assistant"; content: string };
 export type Generate = (
@@ -19,8 +19,11 @@ export type Generate = (
 	signal: AbortSignal,
 ) => Promise<void>;
 
+const instructions =
+	"You are Nod, a friendly assistant. Answer the user’s last message directly in one to three short sentences.";
 const systemBudget = 1200;
 const historyBudget = 4000;
+const envelope = "Request data (JSON):\n";
 
 type Delta = { role?: "assistant"; content?: string };
 
@@ -34,18 +37,33 @@ function text(content: JsonValue | undefined): string {
 		.join("");
 }
 
+function request(content: string) {
+	if (content.startsWith("Owner context.")) return "";
+	const at = content.indexOf(envelope);
+	if (at < 0) return content;
+	const [line = ""] = content.slice(at + envelope.length).split("\n", 1);
+	const { currentInstruction } = parseJsonObject(line);
+	return isJsonString(currentInstruction) ? currentInstruction.trim() : "";
+}
+
 export function conversation(messages: JsonValue | undefined): Turn[] {
 	if (!isJsonArray(messages)) throw new TypeError("messages must be a list");
-	const system: string[] = [];
+	let system = instructions;
 	const turns: Turn[] = [];
 	for (const message of messages) {
 		if (!isJsonObject(message)) continue;
 		const role = message.role;
 		const content = text(message.content).trim();
 		if (!content) continue;
-		if (role === "system" || role === "developer") system.push(content);
-		else if (role === "assistant") turns.push({ role: "assistant", content });
-		else turns.push({ role: "user", content });
+		if (role === "system" || role === "developer") {
+			if (content.length <= systemBudget) system = content;
+			continue;
+		}
+		if (role === "assistant") turns.push({ role: "assistant", content });
+		else {
+			const asked = request(content);
+			if (asked) turns.push({ role: "user", content: asked });
+		}
 	}
 	const kept: Turn[] = [];
 	let used = 0;
@@ -55,10 +73,7 @@ export function conversation(messages: JsonValue | undefined): Turn[] {
 		kept.unshift({ ...turn, content: turn.content.slice(-historyBudget) });
 	}
 	while (kept[0]?.role === "assistant") kept.shift();
-	const instructions = system.join("\n\n").slice(0, systemBudget);
-	return instructions
-		? [{ role: "system", content: instructions }, ...kept]
-		: kept;
+	return [{ role: "system", content: system }, ...kept];
 }
 
 function chunk(
@@ -112,7 +127,7 @@ export async function answerModelRequest(
 		);
 	const requested =
 		[body.max_completion_tokens, body.max_tokens].find(isJsonNumber) ?? 256;
-	const maxTokens = Math.max(1, Math.min(Math.floor(requested), 512));
+	const maxTokens = Math.max(1, Math.min(Math.floor(requested), 160));
 	const id = `chatcmpl-${crypto.randomUUID()}`;
 	const created = Math.floor(Date.now() / 1000);
 	const usage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };

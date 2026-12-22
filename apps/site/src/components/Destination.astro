@@ -1,5 +1,6 @@
 ---
 import { SANDBOX_PROVIDERS } from "../lib/examples/live/sandbox/providers";
+import { PROVIDERS } from "../lib/examples/live/types";
 import Icon from "./ExampleIcon.astro";
 ---
 
@@ -40,11 +41,16 @@ import Icon from "./ExampleIcon.astro";
 				<a data-rates href={SANDBOX_PROVIDERS[0].source} target="_blank" rel="noreferrer">See pricing</a>
 			</div>
 			<label class="check-line"
-				><input type="checkbox" name="include-provider" />Include this provider in the comparison</label
+				><input type="checkbox" name="include-provider" /><span data-include-label>Use this target</span></label
 			>
+			<p data-terms-row hidden>
+				Deploying here accepts <span data-terms-name></span>{" "}
+				<a data-terms-link href={PROVIDERS.netlify.terms} target="_blank" rel="noreferrer">terms</a> and{" "}
+				<a data-privacy-link href={PROVIDERS.netlify.privacy} target="_blank" rel="noreferrer">privacy policy</a>.
+			</p>
 			<div data-key-editor>
 				<label
-					>API key for one run<input
+					><span data-key-label>API key</span><input
 						type="password"
 						name="sandbox-key"
 						maxlength="4096"

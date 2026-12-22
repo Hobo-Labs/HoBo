@@ -1,0 +1,25 @@
+---
+import AppPreview from "../../components/AppPreview.astro";
+import Icon from "../../components/ExampleIcon.astro";
+import Base from "../../layouts/Base.astro";
+import { href } from "../../lib/url";
+import "../../styles/examples-guide.css";
+import "../../styles/example-app.css";
+---
+
+<Base landing title="Run an example · HoBo" description="Run a HoBo example full screen in this browser.">
+	<section class="guide guide-stage app-screen" data-app-screen data-base={href("/examples/")}>
+		<header>
+			<a href={href("/examples/")} data-back aria-label="Back to examples"><Icon name="arrow" size={20} /></a>
+			<h1>Example</h1>
+			<p role="status" data-app-status></p>
+		</header>
+		<AppPreview />
+		<noscript>Enable JavaScript to run this example.</noscript>
+	</section>
+	<script>
+		import { startAppScreen } from "../../lib/examples/app-screen";
+
+		void startAppScreen();
+	</script>
+</Base>

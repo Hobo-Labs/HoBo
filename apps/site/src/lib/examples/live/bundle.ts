@@ -43,7 +43,7 @@ export async function artifact(
 					: todoPage(id, snapshot, helper, kind === "agent"),
 			),
 		);
-		if (provider === "netlify") return html;
+		if (provider !== "cloudflare") return html;
 		return `export default { fetch() {
 			return new Response(${JSON.stringify(html)}, {headers: {
 				"Content-Type":"text/html;charset=utf-8","X-Content-Type-Options":"nosniff","Cache-Control":"no-store"

@@ -146,18 +146,11 @@ function pickNestedManifestFields(
 	);
 }
 
-export function normalizeDepsManifest(
-	manifest: string,
-	rootManifest = false,
-): string {
+export function normalizeDepsManifest(manifest: string): string {
 	const parsed: JsonObject = JSON.parse(manifest);
 	const installInputs: JsonObject = Object.fromEntries(
 		Object.entries(parsed)
-			.filter(
-				([key]) =>
-					DEPENDENCY_MANIFEST_FIELDS.has(key) ||
-					(rootManifest && key === "pnpm"),
-			)
+			.filter(([key]) => DEPENDENCY_MANIFEST_FIELDS.has(key))
 			.flatMap(([key, value]): Array<[string, JsonValue]> => {
 				if (key === "directories" || key === "publishConfig") {
 					const nested = pickNestedManifestFields(
@@ -197,7 +190,7 @@ export function depsKeyFromInputs(inputs: DepsKeyInputs): string {
 		const manifest = inputs.manifests[path];
 		if (manifest === undefined)
 			throw new Error(`missing importer manifest: ${path}`);
-		updateHash(hash, path, normalizeDepsManifest(manifest, importer === "."));
+		updateHash(hash, path, normalizeDepsManifest(manifest));
 	}
 	updateHash(hash, "deps-layout", String(DEPS_LAYOUT.version));
 	updateHash(hash, "platform", inputs.platform);
@@ -287,9 +280,7 @@ export function readDepsContextFiles(
 			const contents = readFileSync(join(root, path), "utf8");
 			return [
 				path,
-				manifests.has(path)
-					? normalizeDepsManifest(contents, path === importerManifestPath("."))
-					: contents,
+				manifests.has(path) ? normalizeDepsManifest(contents) : contents,
 			];
 		}),
 	);

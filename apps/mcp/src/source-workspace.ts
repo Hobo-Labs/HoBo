@@ -9,7 +9,7 @@ export type WorkspaceBuild = (
 	args: readonly string[],
 	signal: AbortSignal,
 	command?: string,
-	env?: Readonly<Record<string, string>>,
+	storeDir?: string,
 ) => Promise<number>;
 
 export const SOURCE_WORKSPACE_INSTALL_ARGS = Object.freeze([
@@ -70,10 +70,13 @@ export function workspaceStoreDir(root: string): string | undefined {
 	}
 }
 
-export function sourceWorkspaceInstallEnv(
+export function withStoreDir(
+	args: readonly string[],
 	storeDir: string | undefined,
-): Readonly<Record<string, string>> {
-	return storeDir === undefined ? {} : { npm_config_store_dir: storeDir };
+): string[] {
+	return storeDir === undefined
+		? [...args]
+		: [...args, `--store-dir=${storeDir}`];
 }
 
 export const turboBuild: WorkspaceBuild = (
@@ -81,12 +84,12 @@ export const turboBuild: WorkspaceBuild = (
 	args,
 	signal,
 	command = turboAt(root),
-	env = {},
+	storeDir,
 ) =>
 	new Promise((resolve) => {
-		const child = spawn(command, [...args], {
+		const child = spawn(command, withStoreDir(args, storeDir), {
 			cwd: root,
-			env: { ...process.env, ...env, TURBO_TELEMETRY_DISABLED: "1" },
+			env: { ...process.env, TURBO_TELEMETRY_DISABLED: "1" },
 			stdio: ["ignore", process.stderr, process.stderr],
 			signal,
 		});
@@ -115,7 +118,7 @@ export async function prepareSourceWorkspace(
 			SOURCE_WORKSPACE_INSTALL_ARGS,
 			signal,
 			"pnpm",
-			sourceWorkspaceInstallEnv(storeDir(root)),
+			storeDir(root),
 		);
 		if (signal.aborted)
 			throw new Error(

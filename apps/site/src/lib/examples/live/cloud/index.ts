@@ -1,4 +1,5 @@
 import { Worker } from "node:worker_threads";
+import type { Provider } from "../types.js";
 import {
 	type CloudReceipt,
 	type CloudSource,
@@ -9,7 +10,7 @@ import { deployNetlify } from "./netlify.js";
 export type { CloudReceipt } from "./contract.js";
 
 export async function deployCloud(
-	input: CloudSource & { provider: "cloudflare" | "netlify" },
+	input: CloudSource & { provider: Provider },
 ): Promise<CloudReceipt> {
 	requireConsent(input);
 	if (input.provider === "netlify") return deployNetlify(input);

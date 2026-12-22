@@ -5,7 +5,12 @@ import { extname, join, resolve } from "node:path";
 import { constantTimeEqual } from "@hobo/core/constant-time";
 import { PathEscapeError, resolveInside } from "@hobo/core/contained-path";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
-import { type Browser, chromium } from "playwright";
+import {
+	type Browser,
+	type BrowserContextOptions,
+	chromium,
+	type Page,
+} from "playwright";
 
 const args = new Map<string, string>();
 for (let i = 2; i < process.argv.length; i += 2) {
@@ -86,8 +91,47 @@ function check(label: string, ok: boolean, detail?: string): void {
 	if (!ok) failures.push(label);
 }
 
+const NETLIFY = "https://api.netlify.com/api/v1";
+
+async function openPage(browser: Browser, options: BrowserContextOptions = {}) {
+	const context = await browser.newContext(options);
+	await context.route(
+		(url) => url.origin !== origin && /^https?:$/u.test(url.protocol),
+		async (route) => {
+			const request = route.request();
+			const { href, pathname } = new URL(request.url());
+			if (!href.startsWith(NETLIFY)) return route.abort();
+			if (pathname.endsWith("/drop/token"))
+				return route.fulfill({ json: { token: "example" } });
+			if (pathname.endsWith("/drop"))
+				return route.fulfill({
+					json: {
+						id: "site",
+						subdomain: "hobo-example",
+						deploy_id: "deploy",
+						required: Object.values(request.postDataJSON().files),
+					},
+				});
+			if (request.method() === "PUT") return route.fulfill({ json: {} });
+			return route.fulfill({
+				json: {
+					id: "deploy",
+					site_id: "site",
+					state: "ready",
+					ssl_url: "https://hobo-example.netlify.app",
+				},
+			});
+		},
+	);
+	return context.newPage();
+}
+const settled = (page: Page) =>
+	page
+		.locator("[data-guide]:is([data-state=done], [data-state=error])")
+		.waitFor({ timeout: 60_000 });
+
 async function verifyIntro(browser: Browser, width: number) {
-	const page = await browser.newPage({ viewport: { width, height: 844 } });
+	const page = await openPage(browser, { viewport: { width, height: 844 } });
 	await page.goto(`${origin}/HoBo/examples/`);
 	await page.locator(".guide-layout[aria-busy=false]").waitFor();
 	const intro = page.locator(".guide-intro");
@@ -112,7 +156,7 @@ interface NodTestWindow extends Window {
 }
 
 async function verifyNodPreview(browser: Browser) {
-	const page = await browser.newPage({
+	const page = await openPage(browser, {
 		viewport: { width: 1280, height: 844 },
 	});
 	page.setDefaultTimeout(20_000);
@@ -132,7 +176,6 @@ async function verifyNodPreview(browser: Browser) {
 						window.nodStarts = (window.nodStarts ?? 0) + 1;
 						window.finishNodStart = () => this.onmessage({ data: { type: "ready" } });
 					}
-					if (message.type === "claim") queueMicrotask(() => this.onmessage({ data: { type: "claim", token: "test-owner-key" } }));
 					if (message.type === "stop") window.finishNodStop = (error) => this.onmessage({ data: { type: "stopped", error } });
 				}
 				terminate() { window.nodTerminations = (window.nodTerminations ?? 0) + 1; }
@@ -160,10 +203,21 @@ async function verifyNodPreview(browser: Browser) {
 			const controls: NodTestWindow = window;
 			controls.finishNodStop?.(message);
 		}, error);
-	await story.locator("[data-target=browser]").click();
+	const close = page.locator("[data-close-app]");
+	const fullScreen = page.locator("[data-full-screen]");
 	await run.click();
 	await starts(1);
-	await run.click();
+	await settled(page);
+	check(
+		"nod: one click routes to every ready target and says Nod is starting",
+		(await page.locator("[data-step]").textContent()) ===
+			"Starting in this browser…" &&
+			(await story
+				.locator("[data-target=netlify] [data-verdict]")
+				.textContent()) === "Live" &&
+			(await fullScreen.isHidden()),
+	);
+	await close.click();
 	check(
 		"nod: closing during startup stops the Linux guest at once",
 		(await panel.isHidden()) &&
@@ -176,11 +230,43 @@ async function verifyNodPreview(browser: Browser) {
 	await starts(2);
 	await finishStart();
 	await panel.locator("iframe[title=Nod]").waitFor();
+	await page.getByText("Running on This browser + Netlify").waitFor();
+	const text = (await panel.textContent()) ?? "";
 	check(
-		"nod: the owner key stays masked in the shared preview",
-		!(await panel.textContent())?.includes("test-owner-key") &&
-			(await run.textContent())?.trim() === "Close app",
+		"nod: opens ready to use, with no owner key and a full-screen link",
+		!/key|sign in/iu.test(text) &&
+			(await fullScreen.getAttribute("href"))?.endsWith(
+				"/examples/app/#nod",
+			) === true &&
+			(await fullScreen.getAttribute("target")) === "_blank",
 	);
+	for (const [width, height] of [
+		[360, 740],
+		[390, 844],
+		[768, 1024],
+		[1280, 844],
+	] as const) {
+		await page.setViewportSize({ width, height });
+		check(
+			`nod: the frame stays inside the card at ${width}px`,
+			await page.evaluate(() => {
+				const frame = document
+					.querySelector(".nod-frame")
+					?.getBoundingClientRect();
+				const card = document
+					.querySelector(".guide-stage")
+					?.getBoundingClientRect();
+				return (
+					frame !== undefined &&
+					card !== undefined &&
+					frame.left > card.left &&
+					frame.right < card.right &&
+					frame.bottom < card.bottom &&
+					document.documentElement.scrollWidth <= window.innerWidth
+				);
+			}),
+		);
+	}
 	await page.evaluate(() => {
 		location.hash = "#hello";
 	});
@@ -193,7 +279,6 @@ async function verifyNodPreview(browser: Browser) {
 	);
 	await page.locator("[data-story=hello] [data-node=source]").click();
 	await page.locator("[data-pick=nod]").click();
-	await story.locator("[data-target=browser]").click();
 	await run.click();
 	await status.getByText("Checking for an open Nod session").waitFor();
 	check(
@@ -206,12 +291,33 @@ async function verifyNodPreview(browser: Browser) {
 	await finishStop("Nod could not save its data before stopping.");
 	await starts(3);
 	await finishStart();
-	await status.getByText("Sign in with the owner key").waitFor();
+	await status.getByText("Nod is running.").waitFor();
 	check(
 		"nod: reopening reports a session that could not save",
 		(await status.textContent())?.includes("could not save its data") === true,
 	);
 	await page.close();
+}
+
+async function verifyFullScreen(browser: Browser) {
+	for (const width of [390, 1280]) {
+		const page = await openPage(browser, { viewport: { width, height: 844 } });
+		await page.goto(`${origin}/HoBo/examples/app/#hello`);
+		const app = page.frameLocator("[data-app=hello] iframe");
+		await app.getByRole("textbox").fill("Ada");
+		await app.getByRole("button", { name: "Greet" }).click();
+		await app.getByText("Hello, Ada!", { exact: true }).first().waitFor();
+		check(
+			`full screen: the app fills the page on its own at ${width}px`,
+			(await page.locator("[data-app]:visible").count()) === 1 &&
+				((await page.locator("[data-app=hello] iframe").boundingBox())
+					?.height ?? 0) > 700 &&
+				(await page.locator("[data-back]").getAttribute("href"))?.endsWith(
+					"/examples/#hello",
+				) === true,
+		);
+		await page.context().close();
+	}
 }
 
 if (!existsSync(DIST)) {
@@ -276,7 +382,7 @@ if (STRIPPED) {
 	try {
 		const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
 		browser = await chromium.launch(executablePath ? { executablePath } : {});
-		const page = await browser.newPage();
+		const page = await openPage(browser);
 		page.setDefaultTimeout(180_000);
 		const pageErrors: string[] = [];
 		const unexpectedRequests: string[] = [];
@@ -316,15 +422,17 @@ if (STRIPPED) {
 				return;
 			}
 			if (
-				url.pathname.includes("/api/") ||
-				(url.origin !== origin &&
-					["fetch", "xhr"].includes(request.resourceType()))
+				url.pathname.includes("/api/") && !url.href.startsWith(NETLIFY)
+					? true
+					: url.origin !== origin &&
+						!url.href.startsWith(NETLIFY) &&
+						["fetch", "xhr"].includes(request.resourceType())
 			) {
 				unexpectedRequests.push(url.pathname);
 				await route.abort();
 				return;
 			}
-			await route.continue();
+			await route.fallback();
 		});
 		page.on("response", (response) => {
 			if (response.status() === 404)
@@ -339,13 +447,22 @@ if (STRIPPED) {
 		for (const id of ["todo", "hello", "agent", "workerd", "native", "nod"]) {
 			await page.goto(origin + "/HoBo/examples/?demo=" + id + "#" + id);
 			await page.locator(".guide-layout[aria-busy=false]").waitFor();
+			const verdicts = await page
+				.locator("[data-story]:visible [data-target]")
+				.evaluateAll((items) =>
+					items.map(
+						(el) =>
+							`${el.getAttribute("data-target")}:${el.querySelector("[data-verdict]")?.textContent}`,
+					),
+				);
 			check(
-				"guide: " + id + " waits for a destination",
-				!(await run.isVisible()) &&
-					!(await page.locator("[data-preview]").isVisible()) &&
-					!(await page
-						.locator("[data-story]:visible [data-target][aria-pressed=true]")
-						.count()),
+				"guide: " + id + " routes to every ready target without a choice",
+				(await run.isEnabled()) &&
+					verdicts.join(",") ===
+						(id === "workerd"
+							? "browser:Ready,cloudflare:Set up"
+							: "browser:Ready,cloudflare:Set up,netlify:Ready,vercel:Add token"),
+				verdicts.join(","),
 			);
 			await page.locator("[data-open-connections]").click();
 			check(
@@ -363,20 +480,18 @@ if (STRIPPED) {
 			);
 			await page.keyboard.press("Escape");
 			await pickTarget("cloudflare").click();
-			if (id !== "workerd") await pickTarget("netlify").click();
-			const handoff = new URL(
-				await page
-					.locator("[data-live-link]")
-					.evaluate((a) => (a as HTMLAnchorElement).href),
-			);
+			const dialog = page.locator("[data-destination]");
 			check(
-				"guide: " + id + " hands off the selected clouds only",
-				handoff.hash === "#" + id &&
-					handoff.searchParams.get("publish") ===
-						(id === "workerd" ? "cloudflare" : "cloudflare,netlify") &&
-					(id !== "workerd" || !(await pickTarget("netlify").count())),
+				"guide: " + id + " sets up Cloudflare from its target",
+				(await dialog.locator("[data-live-link]").isVisible()) &&
+					new URL(
+						await dialog
+							.locator("[data-live-link]")
+							.evaluate((a) => (a as HTMLAnchorElement).href),
+					).hash ===
+						"#" + id,
 			);
-			await pickTarget("browser").click();
+			await page.keyboard.press("Escape");
 		}
 		const node = (name: string) =>
 			page.locator("[data-story]:visible [data-node=" + name + "]:visible");
@@ -406,39 +521,34 @@ if (STRIPPED) {
 			editor.locator('[data-amount="' + value + '"]').click({ timeout: 5000 });
 		const apply = () =>
 			editor.locator("[type=submit]").click({ timeout: 5000 });
-		await pickTarget("cloudflare").click();
-		await pickTarget("netlify").click();
+		const plan = page.locator("[data-story]:visible [data-route-plan]");
+		const target = page.locator("[data-destination]");
+		await swap("todo");
 		await node("route").click();
-		await rule("single");
+		await rule("private");
 		await page.keyboard.press("Escape");
 		check(
-			"guide: cancelling leaves both cloud selections untouched",
-			(await page
-				.locator("[data-story]:visible [data-target][aria-pressed=true]")
-				.count()) === 2,
+			"guide: cancelling a rule leaves the routes untouched",
+			(await plan.textContent()) === "Routes to This browser + Netlify",
 		);
+		await pickTarget("vercel").click();
+		await target.locator("[name=sandbox-key]").fill("example");
+		await target.locator("[data-save]").click();
+		await swap("hello");
+		check(
+			"guide: a token adds a target to the pool for every app",
+			(await plan.textContent()) ===
+				"Routes to This browser + Netlify + Vercel",
+		);
+		await pickTarget("vercel").click();
+		await target.locator("[name=include-provider]").uncheck();
+		await target.locator("[data-save]").click();
 		await node("route").click();
 		await rule("single");
 		await apply();
-		await pickTarget("netlify").click();
 		check(
-			"guide: one-cloud rule replaces the previous cloud in the handoff",
-			(await pickTarget("cloudflare").getAttribute("aria-pressed")) ===
-				"false" &&
-				new URL(
-					(await page.locator("[data-live-link]").getAttribute("href")) ?? "",
-				).searchParams.get("publish") === "netlify",
-		);
-		await node("route").click();
-		await rule("all");
-		await apply();
-		await pickTarget("cloudflare").click();
-		await swap("hello");
-		check(
-			"guide: swap preserves supported clouds without a deployment",
-			(await page
-				.locator("[data-story=hello] [data-target][aria-pressed=true]")
-				.count()) === 2 && !(await run.isVisible()),
+			"guide: a one-target rule routes to the first ready cloud",
+			(await plan.textContent()) === "Routes to Netlify",
 		);
 		await node("route").click();
 		await rule("private");
@@ -449,28 +559,32 @@ if (STRIPPED) {
 		);
 		await apply();
 		check(
-			"guide: private mode blocks cloud publishing",
-			(await pickTarget("netlify").isDisabled()) &&
-				(await pickTarget("cloudflare").isDisabled()) &&
-				!(await page.locator("[data-connect]").isVisible()),
+			"guide: private mode blocks every cloud",
+			(await plan.textContent()) === "Routes to This browser" &&
+				(await pickTarget("netlify")
+					.locator("[data-verdict]")
+					.textContent()) === "Blocked",
 		);
-		check(
-			"guide: a private policy does not select a destination",
-			!(await run.isVisible()),
-		);
-		await pickTarget("browser").click();
 		await run.click();
 		const greeting = page.frameLocator("[data-app=hello] iframe");
 		await greeting.getByRole("textbox").fill("Ada", { timeout: 10000 });
 		await greeting.getByRole("button", { name: "Greet" }).click();
 		await greeting
 			.getByText("Hello, Ada!", { exact: true })
+			.first()
 			.waitFor({ timeout: 5000 });
+		await settled(page);
 		check(
-			"guide: private greeting runs without a publish action",
-			!(await page.locator("[data-publish-next]").isVisible()),
+			"guide: a private app publishes nothing",
+			(await page.locator("[data-copies]").isHidden()) &&
+				(await page.locator("[data-step]").textContent()) ===
+					"Running on This browser",
 		);
-		await run.click();
+		const closeApp = page.locator("[data-close-app]");
+		await closeApp.click();
+		await node("route").click();
+		await rule("all");
+		await apply();
 		for (const [id, selector] of [
 			["ci", "[data-target=github]"],
 			["gateway", "[data-provider=openai]"],
@@ -493,8 +607,18 @@ if (STRIPPED) {
 		}
 		await page.setViewportSize({ width: 1280, height: 720 });
 		await swap("todo");
-		await pickTarget("browser").click();
 		await run.click();
+		await settled(page);
+		check(
+			"guide: one click runs the app here and on every ready cloud",
+			(await page.locator("[data-step]").textContent()) ===
+				"Running on This browser + Netlify" &&
+				(await page
+					.locator("[data-copies] a", { hasText: "Open site" })
+					.getAttribute("target")) === "_blank" &&
+				(await page.locator("[data-full-screen]").getAttribute("href")) ===
+					"/HoBo/examples/app/#todo",
+		);
 		const app = page.frameLocator("[data-preview] iframe");
 		const input = app.getByRole("textbox", { name: "New task" });
 		await input.fill("Try HoBo");
@@ -513,20 +637,20 @@ if (STRIPPED) {
 
 		await app.getByText("Saved on this device").waitFor();
 		await page.reload();
-		await pickTarget("browser").click();
+		await page.locator(".guide-layout[aria-busy=false]").waitFor();
+		check(
+			"guide: a live copy survives a reload",
+			(await pickTarget("netlify").locator("[data-verdict]").textContent()) ===
+				"Live",
+		);
 		await run.click();
 		await task.waitFor();
 		check(
 			"guide: restored the checked item after a reload",
 			await task.isChecked(),
 		);
-		await page.locator("[data-publish-next]").click();
-		check(
-			"guide: cloud handoff returns to destination selection",
-			await pickTarget("cloudflare").isVisible(),
-		);
+		await settled(page);
 		await swap("native");
-		await pickTarget("browser").click();
 		let resume!: () => void;
 		const hold = new Promise<void>((resolve) => {
 			resume = resolve;
@@ -541,11 +665,13 @@ if (STRIPPED) {
 		);
 		await run.click();
 		await page.locator("[data-app=native][aria-busy=true]").waitFor();
-		const bootPosition = await run.boundingBox();
+		await settled(page);
+		const anchor = pickTarget("browser");
+		const bootPosition = await anchor.boundingBox();
 		resume();
 		const canvas = page.locator("[data-screen] canvas");
 		await canvas.waitFor({ timeout: 30000 });
-		const readyPosition = await run.boundingBox();
+		const readyPosition = await anchor.boundingBox();
 		check(
 			"guide: no control movement when the Linux frame arrives",
 			Boolean(
@@ -570,7 +696,7 @@ if (STRIPPED) {
 			{ timeout: 10000 },
 		);
 		check("guide: native app lights the tent after keyboard input", true);
-		await run.click();
+		await closeApp.click();
 		const positions = (selector: string) =>
 			page.locator(selector).evaluateAll((items) =>
 				JSON.stringify([
@@ -917,111 +1043,12 @@ if (STRIPPED) {
 					.isVisible()),
 		);
 		await page.keyboard.press("Escape");
-		await swap("todo");
-		await pickTarget("netlify").click();
 		check(
-			"guide: Pages transfers only the selected cloud to the companion",
-			!(await run.isVisible()) &&
-				(await page.locator("[data-live-link]").getAttribute("href"))?.includes(
-					"publish=netlify",
-				) === true,
-		);
-
-		await page.locator("#console > summary").click();
-		const deployStations = page.locator("[data-deploy-stations]");
-		await deployStations.waitFor({ state: "visible" });
-		await page.waitForFunction(
-			() =>
-				!document.querySelector<HTMLButtonElement>("[data-deploy-stations]")
-					?.disabled,
-		);
-		const selected = page.locator("[data-yard-select] option:checked");
-		check(
-			"pool: Local only starts with Browser WASM alone",
-			(await selected.count()) === 1 &&
-				(await selected.first().getAttribute("value")) === "browser-wasm",
-		);
-		await deployStations.click();
-		await page.waitForFunction(() => {
-			const state = document.querySelector("[data-deploy-state]")?.textContent;
-			return state === "stations-ready" || state === "failed";
-		});
-		const poolState = await page.locator("[data-deploy-state]").textContent();
-		const terminal =
-			(await page.locator("[data-terminal]").textContent()) ?? "";
-		check(
-			"pool: stations provision on a static host",
-			poolState === "stations-ready",
-			terminal.split("\n").slice(-3).join(" · "),
-		);
-		check(
-			"pool: browser-wasm station hosts in-page",
-			terminal.includes("in-page browser Environment Station") ||
-				terminal.includes("local station ready"),
-		);
-
-		const appChoice = page.locator("[data-app-select]");
-		const terms = page.locator("[data-terms-fold]");
-		for (const app of ["todo-api", "hello-world"]) {
-			await appChoice.selectOption(app);
-			const disclosure = (await terms.textContent()) ?? "";
-			check(
-				`ship: ${app} discloses local browser terms`,
-				(await terms.isVisible()) &&
-					(await page.locator("[data-pool-claim-url]").isHidden()) &&
-					(await page.locator("[data-pool-claim-note]").isHidden()) &&
-					(await page.locator("[data-claim-codes]").isHidden()) &&
-					disclosure.includes("Browser WASM") &&
-					disclosure.includes("0 claim actions") &&
-					disclosure.includes("no sponsor") &&
-					disclosure.includes("Current preview") &&
-					!/Prisma|Vercel|deadline|48h/iu.test(disclosure),
-			);
-		}
-
-		const deployApps = page.locator("[data-deploy-apps]");
-		await page.waitForFunction(
-			() =>
-				!document.querySelector<HTMLButtonElement>("[data-deploy-apps]")
-					?.disabled,
-		);
-		const deployApp = async () => {
-			await deployApps.click();
-			await page.waitForFunction(() => {
-				const state = document.querySelector(
-					"[data-deploy-state]",
-				)?.textContent;
-				return state === "live" || state === "failed";
-			});
-		};
-		const hosts = page.locator("[data-host-frame]");
-		await page.route("**/*.wasm", (route) => route.fulfill({ status: 503 }), {
-			times: 1,
-		});
-		await deployApp();
-		check(
-			"ship: a failed runtime download leaves no host frame",
-			(await page.locator("[data-deploy-state]").textContent()) === "failed" &&
-				(await page.locator("[data-terminal]").textContent())?.includes(
-					"503",
-				) === true &&
-				(await hosts.count()) === 0,
-		);
-		await deployApp();
-		const shipState = await page.locator("[data-deploy-state]").textContent();
-		const shipTerminal =
-			(await page.locator("[data-terminal]").textContent()) ?? "";
-		check(
-			"ship: retry starts one live hello-world WIT component on the static artifact",
-			shipState === "live" && (await hosts.count()) === 1,
-			shipTerminal.split("\n").slice(-3).join(" · "),
-		);
-		check(
-			"pool and ship: no provider requests, bridge probes or 404s",
+			"guide: no unexpected provider requests, bridge probes or 404s",
 			unexpectedRequests.length === 0,
 			unexpectedRequests.join(", "),
 		);
-		const limited = await browser.newPage({
+		const limited = await openPage(browser, {
 			viewport: { width: 390, height: 844 },
 		});
 		await limited.addInitScript(() => {
@@ -1042,59 +1069,30 @@ if (STRIPPED) {
 				buttons.map((b) => b.getAttribute("data-pick")),
 			);
 		check(
-			"guide: unsupported previews are omitted, remote apps remain available",
+			"guide: every app stays available when previews are unsupported",
 			desktop.join(",") ===
-				"todo,hello,ci,gateway,sandbox,workerd,native,nod" &&
-				!(await limited
-					.locator(
-						"[data-story=native] [data-target=browser],[data-story=workerd] [data-target=browser]",
-					)
-					.count()) &&
-				!(await limited.locator(".guide-menu select").count()),
+				"todo,hello,ci,gateway,sandbox,agent,workerd,native,nod",
+			desktop.join(","),
 		);
 		check(
-			"guide: cloud rendering works without a Linux guest",
+			"guide: an app this browser can’t run still routes to a cloud",
 			(await limited
-				.locator("[data-story=native] [data-target=cloudflare]")
-				.isVisible()) && !(await limited.locator("[data-run]").isVisible()),
-		);
-		check(
-			"guide: only route connectors change when a preview is unavailable",
-			(await limited
-				.locator("[data-story=native] .route-lines [data-path]")
-				.count()) === 2 &&
+				.locator("[data-story=native] [data-target=browser] [data-verdict]")
+				.textContent()) === "Unsupported" &&
 				(await limited
-					.locator("[data-story=native] .route-document svg path")
-					.isVisible()),
+					.locator("[data-story=native] [data-route-plan]")
+					.textContent()) === "Routes to Netlify" &&
+				(await limited.locator("[data-run]").isEnabled()),
 		);
 		await limited.locator("[data-story=native] [data-node=source]").click();
 		check(
-			"guide: mobile shows descriptions for every supported Bindle",
+			"guide: mobile shows descriptions for every Bindle",
 			(await limited.locator(".catalog-copy span:visible").count()) ===
 				desktop.length,
 		);
-		await limited.locator("[data-pick=workerd]").click();
-		check(
-			"guide: shared booking remains visible with one supported cloud",
-			(await limited
-				.locator("[data-story=workerd] .route-document svg path")
-				.isVisible()) &&
-				(await limited
-					.locator("[data-story=workerd] [data-target=cloudflare]")
-					.isVisible()),
-		);
-		await limited.goto(origin + "/HoBo/examples/?copies=single#workerd");
-		await limited.locator("[data-story=workerd] [data-node=route]").click();
-		check(
-			"guide: a single-cloud app ignores a stale copy rule and opens settings",
-			await limited.locator("[data-routing] [value=all]:checked").isVisible(),
-		);
-		await limited.goto(origin + "/HoBo/examples/#agent");
-		await limited.waitForURL("**/#todo");
-		check(
-			"guide: unavailable app link opens a supported app",
-			await limited.locator("[data-story=todo]").isVisible(),
-		);
+		await limited.keyboard.press("Escape");
+		await limited.goto(origin + "/HoBo/examples/#todo");
+		await limited.locator(".guide-layout[aria-busy=false]").waitFor();
 		await limited.locator("[data-story=todo] [data-node=source]").click();
 		await limited.locator("[data-pick=gateway]").click();
 		await limited.locator("[data-settings-open]").click();
@@ -1112,7 +1110,7 @@ if (STRIPPED) {
 			pageErrors.slice(0, 3).join(" · "),
 		);
 		for (const width of [390, 1440]) await verifyIntro(browser, width);
-		await verifyNodPreview(browser);
+		await Promise.all([verifyNodPreview(browser), verifyFullScreen(browser)]);
 	} finally {
 		await browser?.close();
 	}
@@ -1125,4 +1123,4 @@ if (failures.length > 0) {
 	);
 	process.exit(1);
 }
-console.log("\ndist verified: the Examples console works as deployed.");
+console.log("\ndist verified: the Examples page works as deployed.");

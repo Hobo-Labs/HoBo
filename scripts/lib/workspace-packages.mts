@@ -29,6 +29,38 @@ export function parseWorkspaceGlobs(yaml: string): string[] {
 	return globs;
 }
 
+export function parseWorkspaceMap(
+	yaml: string,
+	setting: string,
+): Record<string, string> {
+	const entries: Array<[string, string]> = [];
+	let inSetting = false;
+	for (const line of yaml.split(/\r?\n/u)) {
+		if (/^\S/u.test(line)) inSetting = line.trimEnd() === `${setting}:`;
+		if (!inSetting) continue;
+		const entry =
+			/^ {2}(?:"([^"]+)"|([^\s"':#]+)): +(?:"([^"]*)"|([^\s"'#]+))\s*$/u.exec(
+				line,
+			);
+		const key = entry?.[1] ?? entry?.[2];
+		const value = entry?.[3] ?? entry?.[4];
+		if (key !== undefined && value !== undefined) entries.push([key, value]);
+		else if (/^\s+\S/u.test(line))
+			throw new Error(`pnpm-workspace.yaml ${setting}: cannot read "${line}"`);
+	}
+	return Object.fromEntries(entries);
+}
+
+export function readWorkspaceMap(
+	root: string,
+	setting: string,
+): Record<string, string> {
+	return parseWorkspaceMap(
+		readFileSync(join(root, "pnpm-workspace.yaml"), "utf8"),
+		setting,
+	);
+}
+
 export function readWorkspaceGlobs(root: string = REPO_ROOT): string[] {
 	const path = join(root, "pnpm-workspace.yaml");
 	if (!existsSync(path)) return [];
