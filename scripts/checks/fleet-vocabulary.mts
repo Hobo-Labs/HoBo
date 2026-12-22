@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
+import ts from "typescript-legacy";
 
 import { importSpecifiersOf } from "../lib/test-import-specifiers.mts";
 
@@ -329,9 +329,7 @@ function hasExport(node: ts.Node): boolean {
 function bindingNames(name: ts.BindingName): string[] {
 	if (ts.isIdentifier(name)) return [name.text];
 	return name.elements.flatMap((element) =>
-		ts.isOmittedExpression(element) || !element.name
-			? []
-			: bindingNames(element.name),
+		ts.isOmittedExpression(element) ? [] : bindingNames(element.name),
 	);
 }
 
