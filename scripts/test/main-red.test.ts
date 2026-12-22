@@ -272,9 +272,31 @@ describe("main red: a second fix", () => {
 		const runner = (command: string, ...args: string[]) => {
 			calls.push([command, ...args]);
 			const path = args.find((arg) => arg.startsWith("repos/")) ?? "";
+			if (command === "git" && args.includes("--is-shallow-repository"))
+				return "false\n";
+			if (command === "git" && args.includes("merge-base"))
+				return "5".repeat(40);
 			if (command === "git" && args[0] === "rev-parse")
 				return `${"5".repeat(40)}\n`;
 			if (command !== "gh") return "";
+			if (path.includes("/actions/workflows/hobo-ci.yml/runs?"))
+				return JSON.stringify({
+					total_count: 1,
+					workflow_runs: [
+						{
+							id: 17,
+							run_number: 17,
+							event: "pull_request",
+							path: ".github/workflows/hobo-ci.yml",
+							status: "completed",
+							conclusion: "success",
+							repository: { full_name: "Hobo-Labs/HoBo" },
+							head_repository: { full_name: "Hobo-Labs/HoBo" },
+							head_sha: "5".repeat(40),
+							pull_requests: [{ number: 6285 }],
+						},
+					],
+				});
 			if (path.includes("/issues?")) return JSON.stringify([issue]);
 			if (path.includes("/files"))
 				return "test/fixture-paths-at-root.test.ts\n";
@@ -285,7 +307,10 @@ describe("main red: a second fix", () => {
 			if (path.includes("/rules/")) return "[]";
 			return "";
 		};
-		return { gh: github(runner, "Hobo-Labs/HoBo"), calls };
+		return {
+			gh: github(runner, "Hobo-Labs/HoBo", (...args) => runner("git", ...args)),
+			calls,
+		};
 	};
 
 	it("stack:land queues nothing when another open pull request already fixes the red file", () => {
