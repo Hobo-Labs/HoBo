@@ -374,7 +374,7 @@ export const CdDeliveryRunState = Schema.Union([
 		freightDigest: Schema.NullOr(FreightDigest),
 		reason: NonEmptyReason,
 	}),
-]);
+]).pipe(Schema.toTaggedUnion("_tag"));
 export type CdDeliveryRunState = typeof CdDeliveryRunState.Type;
 
 function runPhaseOf(state: CdDeliveryRunState): DeliveryRunPhase {
@@ -400,13 +400,11 @@ function runPhaseOf(state: CdDeliveryRunState): DeliveryRunPhase {
 	}
 }
 
-function isRunFinal(state: CdDeliveryRunState): boolean {
-	return (
-		state._tag === "Completed" ||
-		state._tag === "RolledBack" ||
-		state._tag === "Failed"
-	);
-}
+const isRunFinal = CdDeliveryRunState.isAnyOf([
+	"Completed",
+	"RolledBack",
+	"Failed",
+]);
 
 export class CdDeliveryRun extends Domain.Aggregate("CdDeliveryRun", {
 	id: DeliveryRunId,
@@ -425,6 +423,30 @@ export class CdDeliveryRun extends Domain.Aggregate("CdDeliveryRun", {
 		RollbackDeliveryRun,
 		FailDeliveryRun,
 	],
+
+	invariants: {
+		verificationEvidence: (state) =>
+			state._tag !== "Verifying" ||
+			!state.verificationPassed ||
+			state.verificationSummary !== null,
+	},
+	transitions: {
+		terminalRun: ({ before, after, events }) =>
+			!isRunFinal(before) ||
+			(events.length === 0 && after._tag === before._tag),
+		verifiedRevision: ({ before, after }) =>
+			after._tag !== "Completed" ||
+			before._tag === "Completed" ||
+			(before._tag === "Verifying" &&
+				before.verificationPassed &&
+				before.appliedRevision === after.appliedRevision &&
+				before.verificationSummary === after.summary),
+		retainTarget: ({ before, after }) =>
+			before._tag === "Idle" ||
+			(after._tag !== "Idle" &&
+				after.stageId === before.stageId &&
+				after.freightDigest === before.freightDigest),
+	},
 	decide: {
 		StartDeliveryRun: (state, cmd) => {
 			if (state._tag !== "Idle") {

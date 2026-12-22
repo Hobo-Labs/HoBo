@@ -3,16 +3,13 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import { defaultShards, type LintEngine } from "./lint-cache.mts";
-import { isLinted } from "./lint-scope.mts";
+import { BIOME_CONFIG, biomeSelects, oxlintSelects } from "./lint-scope.mts";
 
-const OXLINT_SOURCE = /\.(?:[cm]?[jt]s|[jt]sx|astro|vue|svelte)$/u;
+export const PROVIDER_TEST =
+	/^packages\/internal\/providers\/[^/]+\/[^/]+\/test\//u;
+export const PACT_FILE = /\.pact\.json$/u;
 const BIOME_PROJECT_SCOPE =
 	/"domains"|noPrivateImports|noImportCycles|noUnresolvedImports|noFloatingPromises|noMisusedPromises|noUndeclaredDependencies|noDeprecatedImports/u;
-
-const BIOME_CONFIG = /(?:^|\/)biome\.jsonc?$/u;
-
-const BIOME_SOURCE =
-	/\.(?:[cm]?[jt]s|[jt]sx|jsonc|css|graphql|gql|html|astro|vue|svelte|svg)$/u;
 
 const UNIX_FINDING = /^(.+?):\d+:\d+: /u;
 const GITHUB_FINDING = /^::(?:error|warning) [^:]*?file=([^,:]+)/u;
@@ -56,10 +53,12 @@ export function slopEngine(
 			".gitignore",
 			"node_modules/oxlint/package.json",
 			"node_modules/@oxlint/plugins/package.json",
-			...files.filter((file) => file.startsWith("tools/oxlint/")),
+			...files.filter(
+				(file) => file.startsWith("tools/oxlint/") || PACT_FILE.test(file),
+			),
 		],
-		selects: (file) => OXLINT_SOURCE.test(file) && isLinted(file),
-		crossFile: false,
+		selects: oxlintSelects,
+		crossFile: true,
 		shards: defaultShards(),
 		command: (files) => [
 			...oxlint,
@@ -127,7 +126,7 @@ export function biomeEngine(
 			".editorconfig",
 			"node_modules/@biomejs/biome/package.json",
 		],
-		selects: (file) => BIOME_SOURCE.test(file) && isLinted(file),
+		selects: biomeSelects,
 		crossFile: projectScoped,
 		shards: 1,
 		command: (files) => [

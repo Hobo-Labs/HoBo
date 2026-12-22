@@ -49,6 +49,22 @@ const order = (...steps: readonly string[]): string =>
 	JSON.stringify({ runnerOrder: { steps: steps.map((key) => ({ key })) } });
 
 describe("hobo ci route", () => {
+	it("accepts new hosted provider flags and follows the committed order", async () => {
+		const { route } = await repository({ project: order("tuist", "jog") });
+		const { exitCode, envelope } = await route(
+			"--jog",
+			"auto",
+			"--tuist",
+			"tuist-macos",
+		);
+		expect(exitCode).toBe(0);
+		expect(envelope.data.decision).toMatchObject({
+			outcome: "routed",
+			step: "tuist",
+			runner: "tuist-macos",
+		});
+	});
+
 	it("walks the default order when the repository has committed none", async () => {
 		const { route } = await repository();
 		const { exitCode, envelope } = await route(

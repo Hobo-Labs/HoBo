@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ONE_PASSWORD_SERVICE_ACCOUNT_REUSE_MS } from "../src/onepassword-access.js";
 import { ownerStore } from "../src/owner-store.js";
 import { openSecretStore, sdkPort } from "../src/secret-stores.js";
-import { ONE_PASSWORD_TEST_TOKEN } from "./support/onepassword-service-account.js";
+import { ONE_PASSWORD_TEST_TOKEN } from "../src/testing/onepassword-service-account.js";
 
 const VAULT = "a".repeat(26);
 const NAME = "HOBO_CI_GITHUB_APP_PRIVATE_KEY";

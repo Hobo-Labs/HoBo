@@ -1,5 +1,5 @@
 import { deepStrictEqual, ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import { read } from "./routing-syntax.mts";
 
 let checked: string | undefined;
@@ -35,7 +35,7 @@ export function verifyUriBlocks(separator: string) {
 		.replace("@separator", separator)
 		.replace("@guard", guard);
 	const check = (input: string) =>
-		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
+		solveSmt(10, {
 			input,
 			encoding: "utf8",
 		})

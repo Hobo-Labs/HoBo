@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { isBuiltin } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
-import ts from "typescript";
+import ts from "typescript-legacy";
 import { z } from "zod";
 import { packageDirsByName } from "../lib/workspace-packages.mts";
 import { packageName, WORKER_ENTRIES } from "./bundle-workspace-app.mts";
@@ -180,8 +180,8 @@ export function bundleDistributions(
 				let target: string;
 				if (spec.startsWith(".")) {
 					const ref = join(dirname(path), spec).replace(
-						"apps/cd/src/continuity.js",
-						"apps/cd/dist/continuity.js",
+						/^apps\/cd\/src\/(continuity|resources)\.js$/u,
+						"apps/cd/dist/$1.js",
 					);
 					target = local(
 						out,

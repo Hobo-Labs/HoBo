@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { resolveTurboInvoke } from "../ci/turbo-invoke.mts";
 
 import { commandForPlatform, sanitizeNodeOptions } from "../lib/env.ts";
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
@@ -13,9 +14,9 @@ if (coverageProblems.length > 0) {
 }
 
 const quiet = process.argv.includes("--quiet");
-const invocation = commandForPlatform("pnpm", [
-	"exec",
-	"turbo",
+const { command, prefix } = resolveTurboInvoke();
+const invocation = commandForPlatform(command, [
+	...prefix,
 	"run",
 	...rootUnitTaskNames,
 	turboConcurrencyArg(),

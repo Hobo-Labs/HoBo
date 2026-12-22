@@ -3,6 +3,9 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	rmSync,
+	statSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -230,6 +233,164 @@ describe("componentizing a private guest", () => {
 		expect(jco.runs()).toBe(1);
 	});
 
+	it("shares concurrent builds and evicts failed jobs before retry", async () => {
+		const workDir = mkdtempSync(join(tmpdir(), "hobo-same-guest-"));
+		const jco = countingJco();
+		try {
+			const options = {
+				workDir,
+				resourceName: "api",
+				guestSourcePath: stagedGuest("export default 1;"),
+				jcoBin: jco.bin,
+			};
+			const [a, b] = await Promise.all([
+				componentizePrivateGuest(options),
+				componentizePrivateGuest(options),
+			]);
+			expect(a).toEqual(b);
+			expect(jco.runs()).toBe(1);
+			const original = readFileSync(jco.bin);
+			writeFileSync(jco.bin, "process.exit(1)");
+			const results = await Promise.allSettled([
+				componentizePrivateGuest(options),
+				componentizePrivateGuest(options),
+			]);
+			expect(results.map((result) => result.status)).toEqual([
+				"rejected",
+				"rejected",
+			]);
+			writeFileSync(jco.bin, original);
+			await componentizePrivateGuest(options);
+			expect(jco.runs()).toBe(2);
+		} finally {
+			rmSync(workDir, { recursive: true, force: true });
+		}
+	});
+
+	it("restores a changed cached source without recompiling the guest", async () => {
+		const jco = countingJco();
+		const source = "export default 1;";
+		const options = {
+			resourceName: "api",
+			guestSourcePath: stagedGuest(source),
+			workDir: mkdtempSync(join(tmpdir(), "hobo-fixed-work-")),
+			jcoBin: jco.bin,
+		};
+		const first = await componentizePrivateGuest(options);
+		writeFileSync(first.guestSourcePath, "export default 2;");
+		const hit = await componentizePrivateGuest(options);
+		expect(readFileSync(hit.guestSourcePath, "utf8")).toBe(source);
+		expect(jco.runs()).toBe(1);
+	});
+
+	it("rebuilds an overwritten component with unchanged size and timestamp", async () => {
+		const workDir = mkdtempSync(join(tmpdir(), "hobo-build-digest-"));
+		try {
+			const jcoBin = join(workDir, "jco.mjs");
+			const guestSourcePath = join(workDir, "source.mjs");
+			const log = join(workDir, "runs.log");
+			writeFileSync(guestSourcePath, "export default 1;");
+			writeFileSync(
+				jcoBin,
+				[
+					'import { appendFileSync, utimesSync, writeFileSync } from "node:fs";',
+					'const out = process.argv.find((arg) => arg.startsWith("--out=")).slice(6);',
+					'writeFileSync(out, "wasm");',
+					"utimesSync(out, 100, 100);",
+					`appendFileSync(${JSON.stringify(log)}, "x");`,
+				].join("\n"),
+			);
+			const options = { resourceName: "api", guestSourcePath, workDir, jcoBin };
+			const { wasmPath } = await componentizePrivateGuest(options);
+			const before = statSync(wasmPath, { bigint: true });
+			writeFileSync(wasmPath, "oops");
+			utimesSync(wasmPath, 100, 100);
+			const after = statSync(wasmPath, { bigint: true });
+			expect(after.size).toBe(before.size);
+			expect(after.mtimeNs).toBe(before.mtimeNs);
+			await componentizePrivateGuest(options);
+			expect(readFileSync(wasmPath, "utf8")).toBe("wasm");
+			expect(readFileSync(log, "utf8")).toBe("xx");
+			await componentizePrivateGuest(options);
+			expect(readFileSync(log, "utf8")).toBe("xx");
+		} finally {
+			rmSync(workDir, { recursive: true, force: true });
+		}
+	});
+
+	it("compiles its own guest when two builds share a work directory", async () => {
+		const workDir = mkdtempSync(join(tmpdir(), "hobo-build-race-"));
+		try {
+			const bin = join(workDir, "jco.mjs");
+			const firstSource = join(workDir, "source-1.mjs");
+			const secondSource = join(workDir, "source-2.mjs");
+			writeFileSync(firstSource, "export default 1;");
+			writeFileSync(secondSource, "export default 2;");
+			writeFileSync(
+				bin,
+				[
+					'import { copyFileSync } from "node:fs";',
+					'const out = process.argv.find((arg) => arg.startsWith("--out=")).slice(6);',
+					"copyFileSync(process.argv.at(-1), out);",
+				].join("\n"),
+			);
+			const options = {
+				resourceName: "api",
+				workDir,
+				jcoBin: bin,
+				guestSourcePath: firstSource,
+			};
+			let other: ReturnType<typeof componentizePrivateGuest> | undefined;
+			await componentizePrivateGuest({
+				...options,
+				emitProgress(message) {
+					if (message.includes("componentizing private")) {
+						other = componentizePrivateGuest({
+							...options,
+							guestSourcePath: secondSource,
+						});
+					}
+				},
+			});
+			expect(other).toBeDefined();
+			await other;
+			const again = await componentizePrivateGuest(options);
+			expect(readFileSync(again.wasmPath, "utf8")).toBe("export default 1;");
+			expect(readFileSync(again.guestSourcePath, "utf8")).toBe(
+				"export default 1;",
+			);
+		} finally {
+			rmSync(workDir, { recursive: true, force: true });
+		}
+	});
+
+	it("invalidates a fixed work directory when the guest or compiler changes", async () => {
+		const jco = countingJco();
+		const guestSourcePath = stagedGuest("export default 1;");
+		const options = {
+			resourceName: "api",
+			guestSourcePath,
+			workDir: mkdtempSync(join(tmpdir(), "hobo-fixed-work-")),
+			jcoBin: jco.bin,
+		};
+		await componentizePrivateGuest(options);
+		await componentizePrivateGuest(options);
+		expect(jco.runs()).toBe(1);
+		writeFileSync(guestSourcePath, "export default 2;");
+		await componentizePrivateGuest(options);
+		expect(jco.runs()).toBe(2);
+		writeFileSync(jco.bin, `${readFileSync(jco.bin, "utf8")}\n`);
+		await componentizePrivateGuest(options);
+		expect(jco.runs()).toBe(3);
+		writeFileSync(join(options.workDir, "guest.wasm"), "");
+		await componentizePrivateGuest(options);
+		expect(jco.runs()).toBe(4);
+		writeFileSync(jco.bin, "");
+		await expect(componentizePrivateGuest(options)).rejects.toThrow(
+			"produced no wasm",
+		);
+		expect(existsSync(join(options.workDir, ".componentize-ok"))).toBe(false);
+	});
 	it("componentizes again when the guest bytes change", async () => {
 		const hoboHome = mkdtempSync(join(tmpdir(), "hobo-wasm-home-"));
 		const jco = countingJco();

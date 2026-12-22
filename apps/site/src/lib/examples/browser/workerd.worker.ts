@@ -1,10 +1,7 @@
-import {
-	bundledBoot,
-	bundledKernelUrl,
-	createKernel,
-	openDataDisk,
-} from "unkernel/web";
+import { bundledBoot, createKernel, openDataDisk } from "unkernel/web";
 import { showClass } from "../booking.js";
+import { firstBookingCount } from "./booking-start.js";
+import { bootAssets } from "./kernel.js";
 
 const source =
 	"https://registry.npmjs.org/@cloudflare/workerd-linux-arm64/-/workerd-linux-arm64-1.20261208.1.tgz";
@@ -52,13 +49,17 @@ async function runtime() {
 }
 const fail = (error: Error) => self.postMessage({ error: error.message });
 async function start() {
-	const kernel = await WebAssembly.compileStreaming(fetch(bundledKernelUrl));
 	const load = async (path: string) =>
 		new Uint8Array(await (await fetch("./" + path)).arrayBuffer());
+	const [kernel, workerd, archive, certificate] = await bootAssets(
+		runtime(),
+		load("runtime.tar.xz"),
+		load("root.pem"),
+	);
 	const files = {
-		workerd: await runtime(),
-		"runtime.tar.xz": await load("runtime.tar.xz"),
-		"root.pem": await load("root.pem"),
+		workerd,
+		"runtime.tar.xz": archive,
+		"root.pem": certificate,
 		"config.capnp": config,
 		"app.js": application,
 	};
@@ -114,27 +115,21 @@ chmod +x workerd lib/aarch64-linux-gnu/ld-linux-aarch64.so.1`);
 			throw new Error("Invalid booking count.");
 		return seats;
 	};
-	async function update(show: string, action: string) {
+	async function update(show: string, action: string, early?: number) {
 		const counts = [
-			await request("early", show === "early" ? action : "read"),
+			early ?? (await request("early", show === "early" ? action : "read")),
 			await request("late", show === "late" ? action : "read"),
 		];
 		await run("sync");
 		await vm.sync();
 		self.postMessage({ counts });
 	}
-	for (let i = 0; i < 50 && !stopped; i++) {
-		await new Promise((r) => setTimeout(r, 300));
-		try {
-			await request("early", "read");
-		} catch {
-			continue;
-		}
-		self.onmessage = ({ data }) =>
-			void update(data.show, data.action).catch(fail);
-		await update("early", "read");
-		return;
-	}
-	throw new Error("The local booking service did not start.");
+	const early = await firstBookingCount(
+		() => request("early", "read"),
+		() => stopped,
+	);
+	self.onmessage = ({ data }) =>
+		void update(data.show, data.action).catch(fail);
+	await update("early", "read", early);
 }
 void start().catch(fail);

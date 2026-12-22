@@ -9,6 +9,7 @@ import {
 } from "@hobo/core";
 import { collectUnique } from "@hobo/core/collect-unique";
 import { isJsonNumber, isJsonObject, isJsonString } from "@hobo/core/json";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	featureMatcher,
 	isProviderImplementationId,
@@ -135,7 +136,7 @@ function catalogHashOf(definitions: ResourceDefinition[]): string {
 			marginalPrice: d.cost.marginalPrice,
 			pricingStatus: d.cost.pricingStatus,
 		}))
-		.sort((a, b) => a.id.localeCompare(b.id));
+		.sort((a, b) => compareCodeUnits(a.id, b.id));
 	const digest = createHash("sha256")
 		.update(JSON.stringify(summary))
 		.digest("hex");
@@ -595,7 +596,7 @@ export function createEventBackedRegistry(
 					providerId,
 					ports: [...new Set(defs.map((d) => d.port))].sort(),
 				}))
-				.sort((a, b) => a.providerId.localeCompare(b.providerId));
+				.sort((a, b) => compareCodeUnits(a.providerId, b.providerId));
 		},
 		held: () => heldRows.map((row) => ({ ...row, ports: [...row.ports] })),
 	};

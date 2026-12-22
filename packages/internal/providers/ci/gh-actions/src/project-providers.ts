@@ -1,3 +1,4 @@
+import { HOSTED_RUNNER_PROVIDERS } from "@hobo/ci-runner-catalog/runner-order";
 import { z } from "zod";
 
 export const CI_PROJECT_PROVIDERS_SCHEMA_ID =
@@ -206,9 +207,10 @@ export const CiProjectProviderSchema = z
 	.discriminatedUnion("kind", [
 		plain("local", "LocalProvider"),
 		plain("github", "GithubProvider"),
-		plain("blacksmith", "BlacksmithProvider"),
-		plain("depot", "DepotProvider"),
-		plain("warpbuild", "WarpbuildProvider"),
+		z
+			.object({ ...base, kind: z.enum(HOSTED_RUNNER_PROVIDERS) })
+			.strict()
+			.meta({ id: "HostedRunnerProvider" }),
 		CiKubernetesProviderSchema,
 		plain("hobo-box-worker", "HoboBoxWorkerProvider"),
 		CiVercelProviderSchema,

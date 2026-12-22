@@ -70,6 +70,7 @@ import {
 	ReverifyStageFreight,
 	RevisionRef,
 	SetFreightAlias,
+	SoakMs,
 	SoakTimeNotElapsed,
 	StageAutoPromotionHoldCleared,
 	StageAutoPromotionHoldSet,
@@ -317,7 +318,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 	it("runs end-to-end Kargo lineage: direct pull dev stage -> soak gate -> PR-based pull prod stage with signals and qualification", async () => {
 		const clockIso = "2026-11-24T00:00:00.000Z";
 		const clockMs = EpochMs.make(Date.parse(clockIso));
-		const soakMs = NonNegativeCount.make(300_000);
+		const soakMs = SoakMs.make(300_000);
 		const afterSoakMs = EpochMs.make(clockMs + soakMs);
 		const warehouseId = WarehouseId.make("wh-app");
 		const digest = FreightDigest.make("sha256:app-v2");
@@ -345,7 +346,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 			upstreamStages: UniqueStageList.make([]),
 			availabilityStrategy: "direct" as const,
 			quorumCount: null,
-			requiredSoakMs: NonNegativeCount.make(0),
+			requiredSoakMs: SoakMs.make(0),
 			autoPromotion: "newest" as const,
 			deliveryFlow: "gitops-pull" as const,
 			flowTarget,
@@ -857,7 +858,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 			upstreamStages: UniqueStageList.make([]),
 			availabilityStrategy: "direct" as const,
 			quorumCount: null,
-			requiredSoakMs: NonNegativeCount.make(0),
+			requiredSoakMs: SoakMs.make(0),
 			autoPromotion: "newest" as const,
 			deliveryFlow: "gitops-pr-pull" as const,
 			flowTarget,
@@ -1124,7 +1125,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 			upstreamStages: UniqueStageList.make([]),
 			availabilityStrategy: "direct" as const,
 			quorumCount: null,
-			requiredSoakMs: NonNegativeCount.make(0),
+			requiredSoakMs: SoakMs.make(0),
 			autoPromotion: "newest" as const,
 			deliveryFlow: "gitops-pull" as const,
 			flowTarget,
@@ -1591,7 +1592,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 			upstreamStages: UniqueStageList.make([]),
 			availabilityStrategy: "direct" as const,
 			quorumCount: null,
-			requiredSoakMs: NonNegativeCount.make(0),
+			requiredSoakMs: SoakMs.make(0),
 			autoPromotion: "newest" as const,
 			deliveryFlow: "gitops-pull" as const,
 			flowTarget,
@@ -1947,7 +1948,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 			upstreamStages: UniqueStageList.make([]),
 			availabilityStrategy: "direct" as const,
 			quorumCount: null,
-			requiredSoakMs: NonNegativeCount.make(0),
+			requiredSoakMs: SoakMs.make(0),
 			autoPromotion: "newest" as const,
 			deliveryFlow: "gitops-pull" as const,
 			flowTarget,
@@ -1962,7 +1963,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					upstreamStages: UniqueStageList.make([]),
 					availabilityStrategy: "direct" as const,
 					quorumCount: null,
-					requiredSoakMs: NonNegativeCount.make(0),
+					requiredSoakMs: SoakMs.make(0),
 					autoPromotion: "newest" as const,
 				},
 				{
@@ -1971,7 +1972,7 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					upstreamStages: UniqueStageList.make([]),
 					availabilityStrategy: "direct" as const,
 					quorumCount: null,
-					requiredSoakMs: NonNegativeCount.make(0),
+					requiredSoakMs: SoakMs.make(0),
 					autoPromotion: "newest" as const,
 				},
 			],

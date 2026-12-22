@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import type { EventInput, JsonObject } from "@hobo/core";
 import { constantTimeEqual } from "@hobo/core/constant-time";
+import { fromBinary, toBinary } from "@hobo/core/protobuf";
 import {
 	type CredentialRequest,
 	type CredentialResponse,

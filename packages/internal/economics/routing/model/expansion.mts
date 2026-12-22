@@ -1,7 +1,9 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { bind, parse, read } from "./syntax.mts";
+
+const compiledNetworkSource = read("../dist/network.js");
 
 let verified:
 	| Readonly<{ quoteFactors: readonly bigint[]; quoteContext: string }>
@@ -49,7 +51,7 @@ pending={node:r.to,visited,hops,previous:pending};
 }
 return paths;
 }`),
-		parse(read("../dist/network.js")),
+		parse(compiledNetworkSource),
 		holes,
 	);
 	function expr(id: string) {
@@ -91,7 +93,7 @@ return paths;
 		definitions.join("\n"),
 	);
 	const check = (program: string) =>
-		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
+		solveSmt(60, {
 			encoding: "utf8",
 			input: program,
 		}).trim();
@@ -235,18 +237,18 @@ return paths;
 		return fn;
 	}
 	const fractionPattern = parse(String.raw`function fraction(s:string){
-	ok(/^\d+(\.\d+)?$/.test(s));
-	const [whole,part=""]=s.split(".");
-	ok(whole);
-	const factor=$factor;
-	const numerator=BigInt(whole+part)*factor;
-	const scale=10n**BigInt(part.length);
-	return {numerator,scale};
-	}`).statements[0];
+ok(/^\d+(\.\d+)?$/.test(s));
+const [whole,part=""]=s.split(".");
+ok(whole);
+const factor=$factor;
+const numerator=BigInt(whole+part)*factor;
+const scale=10n**BigInt(part.length);
+return {numerator,scale};
+}`).statements[0];
 	ok(fractionPattern);
-	const fractionTerms = new Map<string, ts.Node>();
-	bind(fractionPattern, replayFunction("fraction"), fractionTerms);
-	strictEqual(fractionTerms.get("$factor")?.getText(), `${factors[0]}n`);
+	const replayScale = new Map<string, ts.Node>();
+	bind(fractionPattern, replayFunction("fraction"), replayScale);
+	strictEqual(replayScale.get("$factor")?.getText(), String(factors[0]) + "n");
 	const priceLoop = replayFunction("certifyPrices").body?.statements.find(
 		ts.isForOfStatement,
 	);

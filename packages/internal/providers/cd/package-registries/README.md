@@ -8,3 +8,7 @@ Import `registrySources` from `@hobo/cd-package-registries/sources` and pass it 
 the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
 through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
 package sits in the workspace.
+
+The artifact consumer contract replays its pact through `pactTransport` from
+`@hobo/cd-core/testing/http-pact`, a declared dependency, never through a
+relative path into another package.

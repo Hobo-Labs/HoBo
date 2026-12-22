@@ -16,7 +16,8 @@
 		"./network": {
 			"types": "./dist/network.d.ts",
 			"default": "./dist/network.js"
-		}
+		},
+		"./model/check-admission": "./model/check-admission.mts"
 	},
 	"publishConfig": {
 		"access": "public"
@@ -30,6 +31,7 @@
 	},
 	"devDependencies": {
 		"@hobo/data-kv": "workspace:*",
+		"@hobo/model-check": "workspace:*",
 		"@types/node": "^22.15.29",
 		"vitest": "^5.1.2"
 	},

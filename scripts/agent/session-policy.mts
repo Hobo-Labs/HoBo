@@ -188,19 +188,34 @@ export function gitLedger(cwd: string): PullRequestLedger {
 			return [];
 		}
 	};
-	const landed = (entry: PullRequestRecord) =>
-		entry.commit !== undefined &&
-		spawnSync(
-			"git",
-			[
-				"merge-base",
-				"--is-ancestor",
-				"--end-of-options",
-				entry.commit,
-				"refs/remotes/origin/main",
-			],
-			{ cwd },
-		).status === 0;
+	const main = "refs/remotes/origin/main";
+	const run = (args: readonly string[]) =>
+		spawnSync("git", args, { cwd, encoding: "utf8" });
+	const onMain = (commit: string) =>
+		run(["merge-base", "--is-ancestor", "--end-of-options", commit, main])
+			.status === 0;
+	const squashedOntoMain = (commit: string) => {
+		const merged = run([
+			"merge-tree",
+			"--write-tree",
+			"--end-of-options",
+			main,
+			commit,
+		]);
+		const tree = run([
+			"rev-parse",
+			"--verify",
+			"--end-of-options",
+			`${main}^{tree}`,
+		]);
+		return (
+			merged.status === 0 &&
+			tree.status === 0 &&
+			merged.stdout.split("\n")[0] === tree.stdout.trim()
+		);
+	};
+	const landed = ({ commit }: PullRequestRecord) =>
+		commit !== undefined && (onMain(commit) || squashedOntoMain(commit));
 	return {
 		open: (workstream) =>
 			entries().filter(
@@ -513,10 +528,11 @@ const RUNNER_VALUE_FLAGS = new Set([
 	"--cwd",
 ]);
 
-export type ToolchainBan = "tsx" | "wrangler";
+export type ToolchainBan = "tsc" | "tsx" | "wrangler";
 
 function bannedTool(name: string): ToolchainBan | undefined {
-	if (name === "tsx") return "tsx";
+	if (/^tsc(?:\.cmd|\.exe|@[\w.^~-]+)?$/u.test(name)) return "tsc";
+	if (/^tsx(?:@[\w.^~-]+)?$/u.test(name)) return "tsx";
 	if (name === "wrangler") return "wrangler";
 	return undefined;
 }
@@ -540,12 +556,14 @@ function executedTool(tokens: readonly string[]): string | undefined {
 			?.toLowerCase();
 	if (PACKAGE_EXECUTORS.has(first)) return firstPositional(args);
 	if (PACKAGE_RUNNERS.has(first)) {
-		const verbIndex = args.findIndex(
-			(token, index) =>
-				!token.startsWith("-") &&
-				!RUNNER_VALUE_FLAGS.has(args[index - 1]?.toLowerCase() ?? ""),
-		);
+		const verbIndex = args.findIndex((token, index) => {
+			if (token.startsWith("-")) return false;
+			const previous = args[index - 1] ?? "";
+			if (first === "pnpm" && previous === "-w") return true;
+			return !RUNNER_VALUE_FLAGS.has(previous.toLowerCase());
+		});
 		const verb = args[verbIndex]?.toLowerCase() ?? "";
+		if ((first === "pnpm" || first === "yarn") && bannedTool(verb)) return verb;
 		if (PACKAGE_EXEC_VERBS.has(verb))
 			return firstPositional(args.slice(verbIndex + 1));
 		return undefined;
@@ -560,6 +578,17 @@ function bannedToolIn(statement: string): ToolchainBan | undefined {
 	if (rest.length === 0) return undefined;
 	const tool = executedTool(rest);
 	if (tool === undefined) return undefined;
+	if (
+		(tool === "node" || tool === "nodejs") &&
+		rest
+			.slice(1)
+			.some((arg) =>
+				/(?:^|\/)typescript(?:-legacy|-native)?\/(?:bin|lib)\/tsc(?:\.js)?$/u.test(
+					arg,
+				),
+			)
+	)
+		return "tsc";
 	if ((tool === "node" || tool === "nodejs") && nodeLoadsTsx(rest.slice(1)))
 		return "tsx";
 	return bannedTool(tool);
@@ -615,6 +644,7 @@ export function bannedToolchainIn(command: string): ToolchainBan | undefined {
 }
 
 export const TOOLCHAIN_REFUSALS = {
+	tsc: "Use tsrs for workspace checks and emission. For a full workspace build use pnpm run build:packages.",
 	tsx: "Refusing tsx: HoBo never runs TypeScript through tsx. Run it with Node's native type stripping (plain `node <file>.mts` on Node 24, `node --experimental-strip-types` on Node 22, or `node --test scripts/test/<file>.test.ts`) and type-check with tsrs (`pnpm run build` / `typecheck`). If a file needs a transform Node's stripping lacks (enums, parameter properties, `.js` specifiers for `.ts` files), make the file erasable TypeScript instead. See the toolchain rules in AGENTS.md.",
 	wrangler:
 		"Refusing wrangler: HoBo uses Cloudflare's `cf` CLI (cloudflare.config.ts), not the legacy Wrangler CLI. Use the `cf` equivalent; keep Wrangler only where `cf` has no equivalent yet and cite Cloudflare's docs for that case in the change. See the toolchain rules in AGENTS.md.",

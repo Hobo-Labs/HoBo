@@ -24,6 +24,7 @@ export interface BrowserRuntimeToolchain {
 	readonly jco: string;
 	readonly componentizeJs: string;
 	readonly esbuild: string;
+	readonly quickjsWasi?: string;
 }
 
 export interface Sha256DigestMap {
@@ -118,15 +119,18 @@ function parseToolchain(value: JsonValue | undefined): BrowserRuntimeToolchain {
 	if (
 		!isJsonString(value.jco) ||
 		!isJsonString(value.componentizeJs) ||
-		!isJsonString(value.esbuild)
+		!isJsonString(value.esbuild) ||
+		(value.quickjsWasi !== undefined && !isJsonString(value.quickjsWasi))
 	) {
 		throw new TypeError("Browser WIT runtime toolchain is invalid");
 	}
-	return {
+	const versions = {
 		jco: value.jco,
 		componentizeJs: value.componentizeJs,
 		esbuild: value.esbuild,
 	};
+	if (value.quickjsWasi === undefined) return versions;
+	return { ...versions, quickjsWasi: value.quickjsWasi };
 }
 
 function isDigest(value: JsonValue | undefined): value is `sha256:${string}` {

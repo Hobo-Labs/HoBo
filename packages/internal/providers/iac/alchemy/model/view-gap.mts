@@ -1,5 +1,5 @@
 import { ok, strictEqual, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { requireNextSequence } from "../dist/domain/view-sequence.js";
 import { contract, properties } from "./domain-schema.mts";
@@ -28,7 +28,7 @@ export const sequenceGuard = emit(predicate)
 	.replaceAll(/\bsaved\b/g, "checkpoint");
 const updates = new Set<string>();
 const run = (guard: string, version: string, script = read("ViewGap.smt2")) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
+	solveSmt(10, {
 		input: script.replace("@guard", guard).replace("@version", version),
 		encoding: "utf8",
 	}).trim();

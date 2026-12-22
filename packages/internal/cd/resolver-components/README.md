@@ -57,8 +57,7 @@ const resolvers: readonly ResourceResolver[] = componentResolvers({ components: 
    agent mode may list `local_addresses`).
 3. Build with the componentize recipe (`@hobo/cd-resolver-components/build`):
    `componentizeResolver` (deterministic contract bytes) or
-   `componentizeResolverReal` (pinned componentize-js; fails closed with
-   `ComponentizeToolchainError` when absent), then `buildResolverComponent`
+   `componentizeResolverReal`, then `buildResolverComponent`
    to stamp the wasm digest and get the registry manifest + digest to sign.
 4. Sign the registry digest with your identity issuer (`codeVersion.digest`)
    and ship `{ manifest, wasm, registry: { manifest, attestation } }`.
@@ -149,3 +148,17 @@ Folder READMEs: [`src/`](src/README.md), [`src/guest/`](src/guest/README.md),
 the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
 through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
 package sits in the workspace.
+
+
+## Compiling the resolver world
+
+The real builder checks the pinned ComponentizeJS toolchain and fails closed
+when it is unavailable. For the packaged WIT it uses the compact, synchronous
+QuickJS-NG runtime with ambient WASI stubbed. The resolver's
+`wasi:http/outgoing-handler@0.2.0` defines a custom `send` operation that
+conflicts with the runtime's built-in HTTP interface. During compilation only,
+the builder gives that dependency a private name and updates static module
+specifiers. It restores the published import name on the outer component and
+checks the resulting world against a component generated from the packaged
+WIT. The host still supplies both egress paths. Custom WIT and injected
+compilers retain the generic builder.

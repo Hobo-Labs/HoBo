@@ -104,6 +104,8 @@ export function validateContainerArchive(bytes: Buffer): void {
 	)
 		invalid("missing image manifests");
 	const visited = new Set<string>();
+	const verified = new Set<string>();
+	const gzipDiffIds = new Map<string, string>();
 	function blob(raw: JsonValue | undefined) {
 		if (
 			!isJsonObject(raw) ||
@@ -117,15 +119,16 @@ export function validateContainerArchive(bytes: Buffer): void {
 		if (
 			!content ||
 			content.length !== raw.size ||
-			sha256Bytes(content) !== raw.digest
+			(!verified.has(raw.digest) && sha256Bytes(content) !== raw.digest)
 		)
 			return invalid(`missing or corrupt blob ${raw.digest}`);
-		return { content, mediaType: raw.mediaType };
+		verified.add(raw.digest);
+		return { content, digest: raw.digest, mediaType: raw.mediaType };
 	}
 	let images = 0;
 	function manifest(raw: JsonValue): void {
 		const checked = blob(raw);
-		const key = sha256Bytes(checked.content);
+		const key = checked.digest;
 		if (visited.has(key)) return;
 		visited.add(key);
 		const value = json(checked.content, "manifest");
@@ -151,19 +154,24 @@ export function validateContainerArchive(bytes: Buffer): void {
 			invalid("missing filesystem layers");
 		for (const [position, layer] of value.layers.entries()) {
 			const checkedLayer = blob(layer);
-			let contents = checkedLayer.content;
+			let diffId = checkedLayer.digest;
 			if (
 				checkedLayer.mediaType.endsWith("+gzip") ||
 				checkedLayer.mediaType.endsWith(".gzip")
 			) {
-				try {
-					contents = gunzipSync(contents);
-				} catch {
-					invalid("corrupt gzip layer");
+				const cached = gzipDiffIds.get(checkedLayer.digest);
+				if (cached) diffId = cached;
+				else {
+					try {
+						diffId = sha256Bytes(gunzipSync(checkedLayer.content));
+					} catch {
+						invalid("corrupt gzip layer");
+					}
+					gzipDiffIds.set(checkedLayer.digest, diffId);
 				}
 			} else if (!checkedLayer.mediaType.endsWith(".tar"))
 				invalid("unsupported filesystem layer encoding");
-			if (sha256Bytes(contents) !== config.rootfs.diff_ids[position])
+			if (diffId !== config.rootfs.diff_ids[position])
 				invalid("filesystem layer does not match rootfs diff ID");
 		}
 		images += 1;
@@ -209,7 +217,7 @@ export const buildContainerImage: ContainerBuildFn = async (input) => {
 	const scratch = await mkdtemp(join(tmpdir(), "hobo-container-build-"));
 	try {
 		const archive = join(scratch, "image.tar");
-		const output = `type=oci,dest=${archive},compression=gzip,force-compression=true,rewrite-timestamp=true`;
+		const output = `type=oci,dest=${archive},compression=gzip,compression-level=4,force-compression=true,rewrite-timestamp=true`;
 		const args =
 			tool === "docker"
 				? [

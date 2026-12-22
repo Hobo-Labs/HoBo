@@ -171,3 +171,18 @@ describe("createRuntimeLocalQueueClock clock", () => {
 		expect(runtime.clock.now()).toBe(before.trace[0]?.at);
 	});
 });
+
+it("breaks cron deadline ties in code unit order for every registration order", () => {
+	for (const ids of [
+		["z", "ä"],
+		["ä", "z"],
+	]) {
+		const runtime = createRuntimeLocalQueueClock();
+		for (const id of ids)
+			runtime.clock.cron(parseScheduleId(id), { everyMs: 10 });
+		expect(runtime.clock.advance(10).map((fire) => fire.fireId)).toEqual([
+			"cron:z:1",
+			"cron:ä:1",
+		]);
+	}
+});

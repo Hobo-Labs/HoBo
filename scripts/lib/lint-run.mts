@@ -12,7 +12,7 @@ import {
 	runEngine,
 	workingTreeContentIds,
 } from "./lint-cache.mts";
-import { ENGINES } from "./lint-engines.mts";
+import { ENGINES, PACT_FILE, PROVIDER_TEST } from "./lint-engines.mts";
 import {
 	type DependencyIndex,
 	dependencyIndex,
@@ -71,7 +71,11 @@ function changedFiles(staged: boolean, base: string): ChangedFiles {
 			const source = fields[index + 1];
 			if (source !== undefined) files.push(source);
 		}
-		if (file !== undefined && status !== "R100") files.push(file);
+		if (
+			file !== undefined &&
+			(status !== "R100" || PACT_FILE.test(file) || PROVIDER_TEST.test(file))
+		)
+			files.push(file);
 		index += width + 1;
 	}
 	return {
@@ -130,7 +134,10 @@ const seeded =
 const runs: EngineRun[] = await Promise.all(
 	engines.map((engine) => {
 		const configChanged =
-			!full && engine.fingerprintFiles.some((file) => touched.includes(file));
+			!full &&
+			(engine.fingerprintFiles.some((file) => touched.includes(file)) ||
+				(engine.name === "slop" &&
+					changed.gone.some((file) => PACT_FILE.test(file))));
 		const crossFile = engine.crossFile ? crossFileInputs() : undefined;
 		const affected =
 			crossFile === undefined || full || configChanged

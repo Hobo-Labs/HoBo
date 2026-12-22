@@ -1,6 +1,6 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 
@@ -90,7 +90,7 @@ function field(id: string) {
 const guard = `(and (= ${field("$first")} ${field("$minimum")}) (= ${field("$second")} ${field("$maximum")}))`;
 const memo = read("ChoiceMemo.smt2").replace("@compatible", guard);
 const check = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+	solveSmt(15, {
 		input,
 		encoding: "utf8",
 	}).trim();
@@ -166,7 +166,7 @@ const answerPattern = parse(
 		"}",
 		"function prove(){",
 		"if(answers.length===0)return 0;",
-		'const output=execFileSync(process.env.HOBO_Z3??"z3",["-in","-T:120"],{',
+		"const output=solveSmt(120,{",
 		'input:lines.join("\\n"),encoding:"utf8",maxBuffer:Math.max($floor,$stride*answers.length),',
 		"}).trim().split(/\\s+/);",
 		"for(const [i,expected] of answers.entries())strictEqual(output[i],expected,labels[i]);",

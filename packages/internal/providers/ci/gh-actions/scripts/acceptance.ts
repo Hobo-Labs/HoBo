@@ -22,7 +22,10 @@ import { relayInstallAssets } from "../src/assets.js";
 import { runHostProcess, runnerEnvironment } from "../src/bootstrap.js";
 import type { GithubAppTransport } from "../src/github.js";
 import { createGithubOidcVerifier } from "../src/oidc.js";
-import { githubCiProviders } from "../src/provider-contracts.js";
+import {
+	githubCiProviders,
+	hostedRunnerAdapters,
+} from "../src/provider-contracts.js";
 import { createRelayHost } from "../src/relay-host.js";
 import {
 	config,
@@ -33,15 +36,18 @@ import {
 	SHA,
 } from "../test/fixtures.js";
 
-// Workflow-bridge hosts a stored configuration accepts as they stand. A
-// Kubernetes bridge host would also rank GitHub-hosted runners behind it.
-const providers = ["warpbuild", "depot", "blacksmith", "github"] as const;
-const labels = [
-	"warp-ubuntu-latest-x64-2x",
-	"depot-ubuntu-24.04",
-	"blacksmith-2vcpu-ubuntu-2404",
-	"ubuntu-24.04",
+const providers = [
+	"warpbuild",
+	"depot",
+	...[...hostedRunnerAdapters.keys()].filter(
+		(key) => key !== "warpbuild" && key !== "depot",
+	),
+	"github",
 ];
+const labels = providers.map(
+	(provider) =>
+		hostedRunnerAdapters.get(provider)?.defaultLabel ?? "ubuntu-24.04",
+);
 const here = dirname(fileURLToPath(import.meta.url));
 const Jit = z.object({
 	leaseId: z.string().uuid(),
@@ -205,7 +211,13 @@ export async function runAcceptance(options: {
 		}),
 	);
 	const hostProviders = options.local ? ["local"] : [...providers];
-	const hostLabels = options.local ? ["hobo-local-host"] : labels;
+	const hostLabels = options.local
+		? ["hobo-local-host"]
+		: labels.map((label, index) =>
+				providers[index] === "runs-on"
+					? "runs-on={0}/runner=2cpu-linux-x64"
+					: label,
+			);
 	if (options.local) {
 		account.budgetMicros = 0;
 		account.offers = [
@@ -375,7 +387,10 @@ export async function runAcceptance(options: {
 					hosts.set(identity.leaseId, {
 						identity,
 						runId: 100 + currentJob,
-						label: dispatch.inputs.runs_on,
+						label: dispatch.inputs.runs_on.replace(
+							"{0}",
+							String(100 + currentJob),
+						),
 						status: "in_progress",
 						startedAt: now,
 						completedAt: null,

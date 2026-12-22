@@ -3,8 +3,12 @@ import {
 	spawn,
 	spawnSync,
 } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { measuredProofEngine, type ProofEngine } from "./proof-engine.mts";
 import { type Backend, type RunOutput, runProof } from "./smt.mts";
 
 export const Z3_VERSION = "4.15.4";
@@ -28,7 +32,9 @@ export function z3Binary(env: NodeJS.ProcessEnv = process.env): string {
 	return resolved || "z3";
 }
 
-export class Z3Process implements Backend {
+class SolverProcess implements Backend {
+	private readonly marker: string;
+	private readonly incremental: boolean;
 	private readonly child: ChildProcessWithoutNullStreams;
 	private buffer = "";
 	private failure?: Error;
@@ -39,8 +45,13 @@ export class Z3Process implements Backend {
 		  }
 		| undefined;
 
-	constructor(binary = z3Binary()) {
-		this.child = spawn(binary, ["-in", "-smt2"], { stdio: "pipe" });
+	constructor(binary: string, engine: ProofEngine = "default") {
+		const yices = engine === "yices";
+		this.incremental = engine !== "default";
+		this.marker = yices ? `"${DONE}"\n` : `${DONE}\n`;
+		this.child = spawn(binary, yices ? ["--incremental"] : ["-in", "-smt2"], {
+			stdio: "pipe",
+		});
 		this.child.stdout.setEncoding("utf8");
 		this.child.stdout.on("data", (chunk: string) => {
 			this.buffer += chunk;
@@ -51,7 +62,7 @@ export class Z3Process implements Backend {
 		});
 		this.child.on("error", (error) => this.fail(error));
 		this.child.on("exit", (code) =>
-			this.fail(new Error(`z3 exited (${code})`)),
+			this.fail(new Error(`solver exited (${code})`)),
 		);
 		this.child.stdin.on("error", (error) => this.fail(error));
 	}
@@ -63,14 +74,14 @@ export class Z3Process implements Backend {
 	}
 
 	private drain(): void {
-		const end = this.buffer.indexOf(`${DONE}\n`);
+		const end = this.buffer.indexOf(this.marker);
 		if (end < 0 || !this.waiting) return;
 		const text = this.buffer.slice(0, end);
-		this.buffer = this.buffer.slice(end + DONE.length + 1);
+		this.buffer = this.buffer.slice(end + this.marker.length);
 		const { resolve, reject } = this.waiting;
 		this.waiting = undefined;
 		if (/^\(error /mu.test(text))
-			reject(new Error(`z3 rejected the query: ${text.trim()}`));
+			reject(new Error(`solver rejected the query: ${text.trim()}`));
 		else resolve(text);
 	}
 
@@ -78,7 +89,10 @@ export class Z3Process implements Backend {
 		if (this.failure) return Promise.reject(this.failure);
 		return new Promise((resolve, reject) => {
 			this.waiting = { resolve, reject };
-			this.child.stdin.write(`${commands}\n(echo "${DONE}")\n`);
+			const query = this.incremental
+				? commands.replace(/\(check-sat-using default\)$/u, "(check-sat)")
+				: commands;
+			this.child.stdin.write(`${query}\n(echo "${DONE}")\n`);
 			this.drain();
 		});
 	}
@@ -94,8 +108,48 @@ export class Z3Process implements Backend {
 	}
 }
 
-export async function pinnedZ3(binary?: string): Promise<Z3Process> {
-	const z3 = new Z3Process(binary);
+export class Z3Process extends SolverProcess {
+	constructor(
+		binary = z3Binary(),
+		engine: Exclude<ProofEngine, "yices"> = "default",
+	) {
+		super(binary, engine);
+	}
+}
+
+export async function linearIntegerSolver(): Promise<Backend> {
+	const binary = path.join(
+		process.env.XDG_CACHE_HOME || path.join(homedir(), ".cache"),
+		"hobo",
+		"verification",
+		"yices-smt2-2.8.0",
+	);
+	if (
+		process.platform !== "linux" ||
+		process.arch !== "x64" ||
+		!existsSync(binary)
+	)
+		return pinnedZ3();
+	if (
+		createHash("sha256").update(readFileSync(binary)).digest("hex") !==
+		"70f6d5fa389678f893cc107de1559a4fc08f9e228934e4104f3eb314c237f143"
+	)
+		throw new Error("Unexpected Yices 2.8.0 binary");
+	const solver = new SolverProcess(binary, "yices");
+	try {
+		await solver.run("(set-option :produce-models true)\n(set-logic QF_LIA)");
+		return solver;
+	} catch (error) {
+		solver.close();
+		throw error;
+	}
+}
+
+export async function pinnedZ3(
+	binary?: string,
+	engine: Exclude<ProofEngine, "yices"> = "default",
+): Promise<Z3Process> {
+	const z3 = new Z3Process(binary, engine);
 	let version: string;
 	try {
 		version = await z3.version();
@@ -157,19 +211,24 @@ export function mutants(
 
 export async function checkProofs(
 	runs: readonly ProofRun[],
-	options: { unset?: readonly string[] } = {},
+	options: { unset?: readonly string[]; logic?: "QF_LIA" } = {},
 ): Promise<boolean> {
 	const unset = new Set(options.unset);
 	const env = Object.fromEntries(
 		Object.entries(process.env).filter(([key]) => !unset.has(key)),
 	);
-	const z3 = await pinnedZ3();
+	const engine =
+		options.logic === "QF_LIA" ? "yices" : measuredProofEngine(runs);
+	const solver =
+		engine === "yices"
+			? await linearIntegerSolver()
+			: await pinnedZ3(undefined, engine);
 	try {
-		const results = await runProofs(runs, env, z3);
+		const results = await runProofs(runs, env, solver);
 		let passed = true;
 		for (const [index, run] of runs.entries()) {
 			const result = results[index];
-			if (!result) throw new Error(`missing Z3 proof result ${index}`);
+			if (!result) throw new Error(`missing solver proof result ${index}`);
 			const name = run.label ?? path.basename(run.proof);
 			const ok = verdict(run, result);
 			if (run.expect === "counterexample") {
@@ -188,6 +247,6 @@ export async function checkProofs(
 		if (!passed) process.exitCode = 1;
 		return passed;
 	} finally {
-		z3.close();
+		solver.close();
 	}
 }

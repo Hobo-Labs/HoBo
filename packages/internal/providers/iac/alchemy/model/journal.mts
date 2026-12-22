@@ -1,6 +1,6 @@
+import { solveSmt } from "@hobo/model-check/smt";
 import "./stream-version.mts";
 import { ok, strictEqual, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import ts from "typescript";
 
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
@@ -164,7 +164,7 @@ const script = engine
 		"(and (not observe) (not guardfailure)) sent",
 	);
 const check = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+	solveSmt(30, {
 		input,
 		encoding: "utf8",
 	}).trim();
@@ -280,24 +280,31 @@ strictEqual(
 const signal = read("RoutingSignals.tla").replace(/\s+/g, " ").trim();
 const signalTransitions = String.raw`---- MODULE RoutingSignals ----
 EXTENDS Naturals, FiniteSets
-CONSTANTS MaxRevision, MaxObserved
-VARIABLES phase, revision, observed, issued, settled
-vars == <<phase,revision,observed,issued,settled>>
+CONSTANTS MaxRevision, MaxObserved, Capacity, Receipts
+VARIABLES phase, revision, observed, issued, settled, position, ticket
+vars == <<phase,revision,observed,issued,settled,position,ticket>>
 Revisions == 1..MaxRevision
-Init == /\ phase = "Idle" /\ revision = 0 /\ observed = 0 /\ issued = {} /\ settled = {}
-Observe(r,t,optimal) ==
+Init == /\ ticket = 0 /\ position = 0 /\ phase = "Idle" /\ revision = 0 /\ observed = 0 /\ issued = {} /\ settled = {}
+Observe(r,t,optimal,e) ==
+ /\ ticket' = IF optimal THEN @issuedEvidence ELSE @heldEvidence
+ /\ position + (IF optimal THEN 2 ELSE 1) <= Capacity
+ /\ position' = position + 1
  /\ phase @pending "Pending" /\ r @newer revision /\ t @recent observed
  /\ revision' = r /\ observed' = t
  /\ phase' = IF optimal THEN @issued ELSE @held
  /\ issued' = IF @authorize THEN issued \cup {r} ELSE issued
  /\ UNCHANGED settled
-Resolve(r,success) ==
+Resolve(r,success,e) ==
+ /\ e @matches ticket
+ /\ ticket' = IF success THEN @appliedEvidence ELSE @failedEvidence
+ /\ position + 1 <= Capacity
+ /\ position' = position + 1
  /\ phase @active "Pending" /\ r @same revision
  /\ phase' = IF success THEN @applied ELSE @failed
  /\ settled' = settled \cup {r}
  /\ UNCHANGED <<revision,observed,issued>>
-Next == \/ \E r \in Revisions,t \in 0..MaxObserved,b \in BOOLEAN : Observe(r,t,b)
-        \/ \E r \in Revisions,b \in BOOLEAN : Resolve(r,b)
+Next == \/ \E r \in Revisions,t \in 0..MaxObserved,b \in BOOLEAN,e \in Receipts : Observe(r,t,b,e)
+        \/ \E r \in Revisions,b \in BOOLEAN,e \in Receipts : Resolve(r,b,e)
 Spec == Init /\ [][Next]_vars`.split(/\s+/);
 const transition = signal
 	.slice(0, signal.indexOf(" SingleFlight =="))
@@ -313,6 +320,9 @@ const vocabulary = new Map(
 		'"Held"': "1",
 		'"Applied"': "3",
 		optimal: "reserve",
+		e: "receipt",
+		ticket: "ticket",
+		"0": "0",
 	}),
 );
 const bindings = new Map<string, string>();
@@ -331,10 +341,13 @@ const clauses = new Map(
 	Object.entries({
 		observe:
 			"(and (@pending phase 2) (@newer incoming revision) (@recent stamp observed))",
-		resolve: "(and (@active phase 2) (@same incoming revision))",
+		resolve:
+			"(and (@active phase 2) (@same incoming revision) (@matches receipt ticket))",
 		observePhase: "(ite reserve @issued @held)",
 		resolvePhase: "(ite success @applied @failed)",
 		authorize: "@authorize",
+		issueTicket: "(ite reserve @issuedEvidence @heldEvidence)",
+		settleTicket: "(ite success @appliedEvidence @failedEvidence)",
 	}),
 );
 const relation = read("JournalInterference.smt2").replace(
@@ -379,7 +392,13 @@ strictEqual(
 	"unsat\nunsat\nsat\nunsat\nsat\nsat\nsat\nsat",
 );
 for (const [from, to] of [
-	["(and enabled room", "(and enabled true"],
+	["(= incoming revision) (= receipt ticket))", "(= incoming revision))"],
+	["(ite reserve receipt 0)", "0"],
+	["(ite success ticket 0)", "ticket"],
+	["(and enabled tlaRoom", "(and enabled true"],
+	["(ite reserve 2 1)) capacity)", "1) capacity)"],
+	["(<= (+ stream 1) capacity)", "true"],
+	["(ite accepted (+ 1 stream) stream)", "(+ 1 stream)"],
 	["(distinct phase 2) (> incoming revision)", "true (> incoming revision)"],
 	["(>= stamp observed)))", "(> stamp observed)))"],
 	["(ite reserve 2 1) (ite success 3 1)", "1 (ite success 3 1)"],
@@ -403,20 +422,84 @@ for (const [from, to] of [
 console.log(
 	"Journal command interference refines TLA+ steps or stuttering at arbitrary trace bounds",
 );
-ok(
-	signal.endsWith(
-		String.raw`Respond == \E b \in BOOLEAN : Resolve(revision,b) FairSettlement == WF_vars(Respond) => (\A r \in Revisions : (r \in issued) ~> (r \in settled)) ====`,
+strictEqual(
+	signal.slice(signal.indexOf("SingleFlight ==")),
+	String.raw`SingleFlight == issued \ settled = (IF phase = "Pending" THEN {revision} ELSE {})
+Authorized == settled \subseteq issued /\ (phase = "Applied" => revision \in settled)
+HasRoom == position <= Capacity /\ (phase = "Pending" => position < Capacity)
+TicketDomain == ticket \in Receipts /\ (phase \in {"Idle","Held"} => ticket = 0)
+NoReplay == \A k \in issued : k <= revision
+Monotone == [][revision' >= revision /\ observed' >= observed]_vars
+NoDuplicate == [][issued' # issued => Cardinality(issued') = Cardinality(issued)+1 /\ revision' > revision]_vars
+Respond == \E b \in BOOLEAN : Resolve(revision,b,ticket)
+FairSettlement == WF_vars(Respond) => (\A r \in Revisions : (r \in issued) ~> (r \in settled))
+====`.replace(/\s+/g, " "),
+);
+strictEqual(
+	read("RoutingSignals.cfg")
+		.trim()
+		.replace(/\s+/g, " ")
+		.replace(/(MaxRevision|MaxObserved|Capacity) = [1-9][0-9]*\b/g, "$1 = n"),
+	`SPECIFICATION Spec
+CONSTANT MaxRevision = n
+CONSTANT MaxObserved = n
+CONSTANT Capacity = n
+CONSTANT Receipts = {0,1,2}
+CHECK_DEADLOCK FALSE
+INVARIANTS SingleFlight Authorized HasRoom NoReplay TicketDomain
+PROPERTIES Monotone NoDuplicate FairSettlement`.replace(/\s+/g, " "),
+);
+const journalStep = interference.slice(
+	0,
+	interference.indexOf(
+		"(check-sat)",
+		interference.indexOf("(define-fun unchanged"),
 	),
 );
-ok(/^PROPERTIES .*\bFairSettlement\b/m.test(read("RoutingSignals.cfg")));
-const progress =
-	interference.slice(
-		0,
-		interference.indexOf(
-			"(check-sat)",
-			interference.indexOf("(define-fun unchanged"),
-		),
-	) + read("JournalProgress.smt2");
+const safety = journalStep + read("JournalSafety.smt2");
+strictEqual(check(safety), "unsat\nunsat\nunsat\nsat\nsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(and accepted add)", "add"],
+	["(ite accepted sent issued)", "sent"],
+	["(ite accepted done settled)", "done"],
+	["(<= incoming n)", "(< incoming n)"],
+	["(delta (- k 1))", "(delta k)"],
+	["(and (= p 2) (= j r))", "(= p 2)"],
+	["(=> (= p 3) (select s r))", "(=> (= p 3) (select s j))"],
+	["(<= j r)", "(< j r)"],
+	["(ite (and accepted observe) stamp observed)", "stamp"],
+] as const)
+	strictEqual(check(safety.replace(from, to)).split("\n")[2], "sat", from);
+console.log(
+	"Journal safety and issued cardinality hold across accepted and rejected commands",
+);
+function journalPrelude(name: string) {
+	const source = read(name);
+	const boundary = source.indexOf("(check-sat)");
+	ok(boundary > 0);
+	const push = source.indexOf("(push)");
+	return source.slice(0, push >= 0 && push < boundary ? push : boundary);
+}
+const accounting =
+	journalStep +
+	journalPrelude("JournalSafety.smt2") +
+	journalPrelude("JournalCapacity.smt2") +
+	read("JournalAccounting.smt2");
+strictEqual(check(accounting), "unsat\nunsat\nunsat" + "\nsat".repeat(5));
+for (const [from, to] of [
+	["(and accepted (not observe))", "(and success accepted (not observe))"],
+	["(ite accepted done settled)", "done"],
+	["(ite accepted sent issued)", "sent"],
+	["(and closed (<= incoming n))", "(and closed (< incoming n))"],
+	["(resolvedDelta (- k 1))", "(resolvedDelta k)"],
+	["(+ hNext issuedSize settledSize)", "(+ hNext issuedSize)"],
+	["(and accepted observe (not reserve))", "(and accepted observe)"],
+] as const)
+	strictEqual(check(accounting.replace(from, to)).split("\n")[2], "sat", from);
+console.log(
+	"Issued and settled revision counts recover stream length across rejected and unsuccessful commands",
+);
+const progress = journalStep + read("JournalProgress.smt2");
 strictEqual(check(progress), "unsat\nunsat\nsat\nunsat\nsat\nsat\nsat\nsat");
 for (const [from, to] of [
 	["(ite accepted (token event) ticket)", "(token event)"],
@@ -705,4 +788,62 @@ for (const [before, after] of [
 	);
 console.log(
 	"Compiled signal invariant and all six transition rules hold on the actor journal projection with guarded field reads",
+);
+
+const rankBoundary = progress.indexOf(
+	"(check-sat)",
+	progress.indexOf("(define-fun nextPosition"),
+);
+ok(rankBoundary > 0);
+const horizon = progress.slice(0, rankBoundary) + read("JournalHorizon.smt2");
+strictEqual(check(horizon), "unsat\nunsat\nunsat" + "\nsat".repeat(6));
+for (const [from, to] of [
+	["(* 2 (- maxRevision version))", "(- maxRevision version)"],
+	["(ite open 1 0)", "0"],
+	["(< space steps)", "(> space steps)"],
+	["(>= leftNow 2)", "(>= leftNow 1)"],
+	["(= incoming (+ revision 1))", "(= incoming revision)"],
+	["(ite accepted (+ stream 1) stream)", "(+ stream 1)"],
+	["(>= stamp observed)))", "(> stamp observed)))"],
+	["(>= stream (- capacity 1))", "(>= stream capacity)"],
+] as const) {
+	ok(horizon.includes(from), from);
+	strictEqual(check(horizon.replace(from, to)).split("\n")[2], "sat", from);
+}
+console.log(
+	"The journal horizon bounds every accepted suffix and a matching next command attains it",
+);
+
+const compiledLimit = "(define-fun capacity () Int 9007199254740991)";
+function parameterize(input: string) {
+	strictEqual(input.split(compiledLimit).length, 2);
+	return input.replace(
+		compiledLimit,
+		"(declare-const capacity Int)\n(assert (<= 0 capacity 9007199254740991))",
+	);
+}
+for (const proof of [
+	script,
+	roomProof,
+	interference,
+	safety,
+	accounting,
+	progress,
+	horizon,
+]) {
+	strictEqual(check(parameterize(proof)), check(proof));
+}
+const limits = parameterize(horizon) + read("JournalLimits.smt2");
+strictEqual(check(limits), "unsat\nunsat\nunsat" + "\nsat".repeat(12));
+for (const [from, to] of [
+	["(>= stream (- capacity 1))", "(>= stream 9007199254740990)"],
+	["(- capacity position)", "(- 9007199254740991 position)"],
+	["(>= leftNow 2)", "(>= leftNow 3)"],
+	["(>= stream capacity)", "(>= stream 9007199254740991)"],
+] as const) {
+	ok(limits.includes(from), from);
+	strictEqual(check(limits.replace(from, to)).split("\n")[2], "sat", from);
+}
+console.log(
+	"Journal safety, serviceability and exact horizon hold at every safe stream capacity",
 );

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { create, fromBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import type { JsonValue } from "@hobo/core";
+import { fromBinary } from "@hobo/core/protobuf";
 import {
 	type FleetRecord,
 	ReceiptStatus,

@@ -54,6 +54,7 @@ import { ciRepositoryFromRemote } from "./ci-repository.js";
 import { loadOptionalHoboRelays } from "./hobo-config.js";
 import { defaultHoboHome } from "./hobo-home.js";
 import { isJsonNumber, isJsonObject } from "./json.js";
+import { OWNER_CREDENTIAL_SCHEME } from "./owner-store-session.js";
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost"]);
 const JsonValue = z.json();
@@ -699,8 +700,28 @@ async function loadStoredConnection(
 	});
 }
 
+export function agentOwnerCredentials(
+	open: () => Promise<OpenedSecretStore | undefined>,
+): (reference: string) => Promise<string | undefined> {
+	let opened: Promise<OpenedSecretStore | undefined> | undefined;
+	return async (reference) => {
+		opened ??= open();
+		const store = await opened;
+		if (store === undefined)
+			throw new Error(
+				`The CI agent reads ${reference} from the owner's secret store, and none is connected: run HoBo MCP's choose_secret_store first.`,
+			);
+		const entry = await store.port
+			.access(reference.slice(OWNER_CREDENTIAL_SCHEME.length))
+			.catch(() => undefined);
+		return entry?.status === "ok" && entry.material
+			? entry.material
+			: undefined;
+	};
+}
+
 /** The owner's store, opened without a page: the committed locator and a non-interactive sign-in. */
-function ownerStoreOpener(
+export function ownerStoreOpener(
 	env: NodeJS.ProcessEnv,
 	cwd: string,
 ): () => Promise<OpenedSecretStore | undefined> {
@@ -967,6 +988,9 @@ export async function startCiServe(input: {
 					"CI inference requires an approved agent host. Use --no-agent for deterministic CI.",
 				);
 			const start = await loadAgentRelay();
+			const agentCredentials = agentOwnerCredentials(
+				input.openStore ?? ownerStoreOpener(input.env, input.cwd),
+			);
 			if (host) {
 				const ports = await host({
 					repository: plan.repository,
@@ -997,6 +1021,7 @@ export async function startCiServe(input: {
 				startRelay = (env, { secrets }) =>
 					start(env, {
 						secrets,
+						credentials: agentCredentials,
 						...agentPolicy(ports),
 						...(engineering && { evidence: engineering.evidence }),
 						authorizeEngine: ports.authorizeEngine,
@@ -1009,7 +1034,9 @@ export async function startCiServe(input: {
 							},
 						}),
 					});
-			} else startRelay = start;
+			} else
+				startRelay = (env, { secrets }) =>
+					start(env, { secrets, credentials: agentCredentials });
 		}
 		serveLog(input.emitProgress, {
 			ts: new Date().toISOString(),
@@ -1134,7 +1161,7 @@ export async function runCiServe(input: {
 		const handle = await startCiServe(input);
 		try {
 			input.emitProgress?.(
-				`HoBo CI relay listening on ${handle.origin} (bind ${handle.plan.host}:${handle.plan.port}, ${handle.plan.admission} admission, environment ${handle.plan.environmentName}).`,
+				`HoBo CI relay listening on ${handle.origin} (bind ${handle.plan.host}:${handle.plan.port}, ${handle.plan.admission} admission, environment ${handle.plan.environmentName}). Provider settings at ${handle.origin}/ci/providers.`,
 			);
 		} catch (error) {
 			try {

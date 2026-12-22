@@ -3,8 +3,9 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 import { runLiveFixture, sourceLoader } from "./live-fixture.js";
 
@@ -13,9 +14,7 @@ it("runs the Rivet HTTP application bound to a durable queue", {
 }, async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-http-"));
 	try {
-		const witRoot = fileURLToPath(
-			new URL("../../../../runtime/wit/", import.meta.url),
-		);
+		const witRoot = repoPath(import.meta.url, "packages/internal/runtime/wit");
 		const fromWit = createRequire(join(witRoot, "package.json"));
 		const wit = await readFile(
 			join(witRoot, "wit/deps/hobo-queue/hobo-queue.wit"),
@@ -39,11 +38,11 @@ export async function run(expires) {
 		await writeFile(
 			builder,
 			`import { componentize } from ${JSON.stringify(pathToFileURL(fromWit.resolve("componentize-qjs")).href)};
-import { transpile, writeFiles } from ${JSON.stringify(pathToFileURL(fromWit.resolve("@bytecodealliance/jco-transpile")).href)};
+import { transpileBytes, writeFiles } from ${JSON.stringify(pathToFileURL(fromWit.resolve("@bytecodealliance/jco-transpile")).href)};
 import { writeFile } from 'node:fs/promises';
-const result = await componentize({witPath:${JSON.stringify(witPath)},jsSource:${JSON.stringify(guest)},world:'queue-probe',stubWasi:true});
+const result = await componentize({witPath:${JSON.stringify(witPath)},jsSource:${JSON.stringify(guest)},world:'queue-probe',stubWasi:true,optSize:true});
 await writeFile(${JSON.stringify(wasm)},result.component);
-const output = await transpile(${JSON.stringify(wasm)},{name:'probe',instantiation:'async',asyncMode:'jspi',asyncImports:['limits','enqueue','dequeue','complete','extend-lease','release'].map(op=>'hobo:queue/queue@0.1.0#'+op),asyncExports:['run'],wasiShim:false});
+const output = await transpileBytes(result.component,{name:'probe',instantiation:'async',asyncMode:'jspi',asyncImports:['limits','enqueue','dequeue','complete','extend-lease','release'].map(op=>'hobo:queue/queue@0.1.0#'+op),asyncExports:['run'],wasiShim:false});
 await writeFiles(output.files,{baseDir:${JSON.stringify(compiled)}});`,
 		);
 		await promisify(execFile)(process.execPath, [builder], {

@@ -30,7 +30,10 @@ const TEST_CORPORA = [
 	"scripts/test/fixtures/archive-join",
 	"scripts/test/fixtures/fail-open-decision",
 	"scripts/test/fixtures/fleet-vocabulary",
+	"scripts/test/fixtures/interactive-package-manager-spawn",
+	"scripts/test/fixtures/partial-order",
 	"scripts/test/fixtures/require-process-group-guard",
+	"scripts/test/fixtures/tagged-digest-image",
 ];
 
 const BUILD_OUTPUT_DIRECTORIES = [
@@ -87,4 +90,17 @@ const NOT_LINTED = new RegExp(
 
 export function isLinted(file: string): boolean {
 	return !NOT_LINTED.test(file);
+}
+
+const OXLINT_SOURCE = /\.(?:[cm]?[jt]s|[jt]sx|astro|vue|svelte)$/u;
+export const BIOME_CONFIG = /(?:^|\/)biome\.jsonc?$/u;
+
+const BIOME_SOURCE =
+	/\.(?:[cm]?[jt]s|[jt]sx|jsonc|css|graphql|gql|html|astro|vue|svelte|svg)$/u;
+
+export function oxlintSelects(file: string): boolean {
+	return OXLINT_SOURCE.test(file) && isLinted(file);
+}
+export function biomeSelects(file: string): boolean {
+	return BIOME_SOURCE.test(file) && isLinted(file);
 }

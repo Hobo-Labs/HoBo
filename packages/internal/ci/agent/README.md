@@ -4,9 +4,13 @@ The planner orders merge-queue entries and trials changes in a Git workspace. An
 
 A pair of entries reported twice with the same verdict and paths is read once; two different verdicts for one pair, or a resolution that lists one path twice, are refused with `DuplicateKeyConflict` instead of one silently replacing the other.
 
-Use `agentConfigBoundary` to register the integration’s supported engines, credential-reference format, protected paths and commit identity. Its parser applies the queue, resolution and budget limits before a worker can start a merge.
+Use `agentConfigBoundary` to register the integration’s supported engines, credential-reference format (the config schema accepts only `owner://<NAME>` entries in the owner's store), protected paths and commit identity. Its parser applies the queue, resolution and budget limits before a worker can start a merge.
 
 The journal counts spend and recent events by the instant they happened, so timestamps with different precision or offsets compare correctly.
+
+SQLite indexes the timestamp for spend and repository event windows. Existing journals build both indexes on first open. Reads still return events in append order.
+
+After building `@hobo/ci-agent-core` and `@hobo/data-node-sqlite`, run `node --import ../../providers/data/node-sqlite/dist/install.js test/support/bench-windows.ts` here. It appends 20,000 events to a disposable journal and reports total append milliseconds, read p50 and p95 milliseconds (50 samples after five warmups), and closed file bytes.
 
 ## Advisory review
 

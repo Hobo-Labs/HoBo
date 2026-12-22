@@ -6,6 +6,11 @@ import type {
 	RunnerOfferCatalog,
 	RunnerOfferIdentity,
 } from "@hobo/ci-core";
+import {
+	HOSTED_RUNNER_PROVIDERS,
+	RELAYRUNNER_OBSERVED_AT,
+	RELAYRUNNER_SOURCE,
+} from "./relayrunner.js";
 
 const OBSERVED_AT = "2026-11-09T00:00:00Z";
 const VALID_UNTIL = "2027-02-09T00:00:00Z";
@@ -725,6 +730,20 @@ export const HOSTED_LIST_PRICES: ReadonlyMap<string, HostedListPrice> = new Map<
 	string,
 	HostedListPrice
 >([
+	...HOSTED_RUNNER_PROVIDERS.map(
+		(provider) =>
+			[
+				provider,
+				{
+					kind: "unpriced",
+					provider,
+					reason:
+						"The routing catalog has no verified per-size billing rates for this provider.",
+					source: RELAYRUNNER_SOURCE,
+					observedAt: RELAYRUNNER_OBSERVED_AT,
+				},
+			] as const,
+	),
 	[
 		"blacksmith",
 		{

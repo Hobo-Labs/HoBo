@@ -1,6 +1,7 @@
 import { ECDH } from "node:crypto";
-import { create, fromBinary, isMessage } from "@bufbuild/protobuf";
+import { create, isMessage } from "@bufbuild/protobuf";
 import { compareSequences, sequence } from "@hobo/core/order";
+import { fromBinary } from "@hobo/core/protobuf";
 import {
 	KeyAlgorithm,
 	KeyPurpose,

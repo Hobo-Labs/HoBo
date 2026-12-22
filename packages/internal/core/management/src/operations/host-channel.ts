@@ -2,7 +2,8 @@ import type { X509Certificate } from "node:crypto";
 import { createServer, request } from "node:https";
 import { setTimeout as delay } from "node:timers/promises";
 import { TLSSocket } from "node:tls";
-import { create, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
+import { toBinary } from "@hobo/core/protobuf";
 import {
 	type ParsedHostLease,
 	parseHostLease,

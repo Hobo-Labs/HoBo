@@ -67,12 +67,15 @@ jobs:
             scripts/ci/workspace-test-durations.mts
             scripts/dev/build-workspace.mts
             scripts/dev/relevant-check-policy.ts
+            scripts/lib/build-cache.mts
+            scripts/lib/env.ts
             scripts/lib/input-schemas.mts
             scripts/lib/manual-verification-tests.mts
             scripts/lib/nbgv-toolchain.mts
             scripts/lib/pins-error.ts
             scripts/lib/pins-json.ts
             scripts/lib/read-stdin.mts
+            scripts/lib/repo-scan-tests.ts
             scripts/lib/turbo-concurrency.ts
             scripts/lib/workspace-packages.mts
             scripts/release/ensure-nbgv-toolchain.mts

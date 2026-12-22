@@ -130,13 +130,17 @@ models=(
   packages/internal/providers/iac/alchemy-rivet/model/check-http-topic-bus.mts
 )
 commands=()
-if [ "$SHARD" -eq 0 ]; then commands+=(scripts/test/model-check.test.ts); fi
+if [ "$SHARD" -eq 0 ]; then commands+=(tools/model-check/test/model-check.test.ts); fi
 for i in "${!models[@]}"; do
   if (( i % SHARD_TOTAL == SHARD )); then
     commands+=("${models[i]}")
   fi
 done
 if (( ${#commands[@]} == 0 )); then exit 0; fi
+
+if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_EVENT_NAME:-}" == workflow_dispatch && "$(uname -s)-$(uname -m)" == Linux-x86_64 ]]; then
+  bash tools/model-check/install-native.sh --verification-lane
+fi
 
 processors="$(nproc)"
 workers="${HOBO_PRICING_MODEL_WORKERS:-$(( (processors + SHARD_TOTAL - 1) / SHARD_TOTAL ))}"
@@ -147,7 +151,7 @@ run_pricing_model() {
   temporary="$(mktemp -d "$LANE_TMP/model.XXXXXX")"
   trap 'rm -rf -- "$temporary"' EXIT
   export TMPDIR="$temporary"
-  if [ "$checker" = scripts/test/model-check.test.ts ]; then
+  if [ "$checker" = tools/model-check/test/model-check.test.ts ]; then
     node --experimental-strip-types --test "$checker"
   else
     node --experimental-strip-types "$checker"

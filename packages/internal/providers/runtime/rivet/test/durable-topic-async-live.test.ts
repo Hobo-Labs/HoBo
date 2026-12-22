@@ -95,12 +95,12 @@ export async function expireCheck() {
 		await writeFile(
 			builderPath,
 			`import { componentize } from ${JSON.stringify(pathToFileURL(componentize).href)};
-import { transpile, writeFiles } from ${JSON.stringify(pathToFileURL(jcoTranspile).href)};
+import { transpileBytes, writeFiles } from ${JSON.stringify(pathToFileURL(jcoTranspile).href)};
 import { writeFile } from 'node:fs/promises';
-const built = await componentize({ witPath: ${JSON.stringify(witPath)}, jsSource: ${JSON.stringify(guest)}, world: 'bridge-test', stubWasi: true });
+const built = await componentize({ witPath: ${JSON.stringify(witPath)}, jsSource: ${JSON.stringify(guest)}, world: 'bridge-test', stubWasi: true, optSize: true });
 await writeFile(${JSON.stringify(binaryPath)}, built.component);
 const operations = ['limits', 'ensure-topic', 'ensure-subscription', 'publish', 'consume', 'ack', 'nack', 'compact', 'events'];
-const output = await transpile(${JSON.stringify(binaryPath)}, { name: 'probe', instantiation: 'async', asyncMode: 'jspi', asyncImports: operations.map((operation) => ${JSON.stringify(interfaceName)} + '#' + operation), asyncExports: ['run', 'expire-check'], wasiShim: false });
+const output = await transpileBytes(built.component, { name: 'probe', instantiation: 'async', asyncMode: 'jspi', asyncImports: operations.map((operation) => ${JSON.stringify(interfaceName)} + '#' + operation), asyncExports: ['run', 'expire-check'], wasiShim: false });
 await writeFiles(output.files, { baseDir: ${JSON.stringify(outputDirectory)} });
 `,
 		);

@@ -166,8 +166,10 @@ function parseBody(body: string | undefined): JsonValue | undefined {
 
 function lowerKeys(headers: Readonly<Record<string, string>> | undefined) {
 	const out: Record<string, string> = {};
-	for (const [key, value] of Object.entries(headers ?? {})) {
-		out[key.toLowerCase()] = value;
+	for (const key in headers) {
+		if (!Object.hasOwn(headers, key)) continue;
+		const value = headers[key];
+		if (value !== undefined) out[key.toLowerCase()] = value;
 	}
 	return out;
 }
@@ -396,6 +398,19 @@ export function pactBackedTransport(
 	const byDescription: ReadonlyMap<string, PactInteraction> = lifecycle
 		? assertLifecycle(pact, lifecycle)
 		: new Map();
+	const bySelector =
+		pact.interactions.length > 1
+			? new Map<string, PactInteraction[]>()
+			: undefined;
+	if (bySelector) {
+		for (const interaction of pact.interactions) {
+			const { method, path } = interaction.request;
+			const key = selectorOf(method, path);
+			const candidates = bySelector.get(key);
+			if (candidates) candidates.push(interaction);
+			else bySelector.set(key, [interaction]);
+		}
+	}
 	const calls: PactRequest[] = [];
 	const violations: PactFidelityViolation[] = [];
 	let state = lifecycle?.initial ?? "";
@@ -403,14 +418,38 @@ export function pactBackedTransport(
 	let unmatched = 0;
 
 	function classify(
+		selector: string,
 		request: PactRequest,
 		callIndex: number,
 	): PactInteraction | undefined {
-		const samePath = pact.interactions.filter(
-			(i) =>
-				i.request.method === request.method && i.request.path === request.path,
-		);
-		if (samePath.length === 0) {
+		let firstPathMatch: PactInteraction | undefined;
+		let firstHeaderMatch: PactInteraction | undefined;
+		let firstBodyCandidate: PactInteraction | undefined;
+		let actualHeaders: Record<string, string> | undefined;
+		const matches = bySelector
+			? (bySelector.get(selector) ?? [])
+			: pact.interactions;
+		for (const interaction of matches) {
+			const expected = interaction.request;
+			if (expected.method !== request.method || expected.path !== request.path)
+				continue;
+			firstPathMatch ??= interaction;
+			if (expected.headers) {
+				actualHeaders ??= lowerKeys(request.headers);
+				const headers = actualHeaders;
+				if (
+					!Object.entries(lowerKeys(expected.headers)).every(
+						([key, value]) => headers[key] === value,
+					)
+				)
+					continue;
+			}
+			firstHeaderMatch ??= interaction;
+			if (expected.body === undefined) continue;
+			firstBodyCandidate ??= interaction;
+			if (isRecursiveSubset(expected.body, request.body)) return interaction;
+		}
+		if (!firstPathMatch) {
 			unmatched += 1;
 			violations.push({
 				kind: "unmatched-path",
@@ -422,18 +461,12 @@ export function pactBackedTransport(
 			return undefined;
 		}
 
-		const actualHeaders = lowerKeys(request.headers);
-		const headerOk = samePath.filter((i) =>
-			Object.entries(lowerKeys(i.request.headers)).every(
-				([key, value]) => actualHeaders[key] === value,
-			),
-		);
-		if (headerOk.length === 0) {
-			const missing = Object.entries(lowerKeys(samePath[0]?.request.headers))
-				.filter(([key, value]) => actualHeaders[key] !== value)
+		if (!firstHeaderMatch) {
+			const missing = Object.entries(lowerKeys(firstPathMatch.request.headers))
+				.filter(([key, value]) => actualHeaders?.[key] !== value)
 				.map(
 					([key, value]) =>
-						`${key}: expected ${JSON.stringify(value)}, got ${JSON.stringify(actualHeaders[key])}`,
+						`${key}: expected ${JSON.stringify(value)}, got ${JSON.stringify(actualHeaders?.[key])}`,
 				);
 			violations.push({
 				kind: "header-mismatch",
@@ -442,31 +475,24 @@ export function pactBackedTransport(
 				callIndex,
 				detail: missing.join("; "),
 			});
-			return samePath[0];
+			return firstPathMatch;
 		}
 
-		const withBody = headerOk.filter((i) => i.request.body !== undefined);
-		if (withBody.length > 0) {
-			const bodyOk = withBody.filter((i) =>
-				isRecursiveSubset(i.request.body, request.body),
-			);
-			if (bodyOk.length === 0) {
-				violations.push({
-					kind: "body-mismatch",
-					method: request.method,
-					path: request.path,
-					callIndex,
-					detail: `recorded request body is not a subset of what was sent; first divergence at ${subsetMismatchPath(
-						withBody[0]?.request.body,
-						request.body,
-					)}`,
-				});
-				return withBody[0];
-			}
-			return bodyOk[0];
+		if (firstBodyCandidate) {
+			violations.push({
+				kind: "body-mismatch",
+				method: request.method,
+				path: request.path,
+				callIndex,
+				detail: `recorded request body is not a subset of what was sent; first divergence at ${subsetMismatchPath(
+					firstBodyCandidate.request.body,
+					request.body,
+				)}`,
+			});
+			return firstBodyCandidate;
 		}
 
-		return headerOk[0];
+		return firstHeaderMatch;
 	}
 
 	async function handle(request: PactRequest): Promise<TransportResponse> {
@@ -474,7 +500,7 @@ export function pactBackedTransport(
 		calls.push(request);
 
 		const selector = selectorOf(request.method, request.path);
-		const matched = classify(request, callIndex);
+		const matched = classify(selector, request, callIndex);
 
 		// Counted on issue, not on success: a create-shaped call the provider
 		// refused still tells us the driver tried to create, which is the thing

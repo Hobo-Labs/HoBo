@@ -3,6 +3,7 @@ import { defineConfig } from "vitest/config";
 import { capVitestWorkers } from "../../../../vitest.config.ts";
 export default defineConfig({
 	test: {
+		isolate: false,
 		setupFiles: [
 			repoPath(import.meta.url, "test/setup/install-sqlite-provider.ts"),
 		],

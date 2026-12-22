@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
@@ -421,24 +422,24 @@ export async function compareGeneratedTree(
 	const lock = await acquireTreeLock(base);
 	try {
 		await recoverInterruptedTrees(base, owned, files);
-		const actual = await readGeneratedTree(base, owned, files);
+		const actual = await indexGeneratedTree(base, owned, files);
 		const paths = [...new Set([...expected.keys(), ...actual.keys()])].sort();
 		const drift: DriftEntry[] = [];
 
 		for (const path of paths) {
 			const artifact = expected.get(path);
-			const actualBytes = actual.get(path);
+			const file = actual.get(path);
+			const actualBytes = file === undefined ? undefined : await readFile(file);
 			if (artifact === undefined) {
 				if (actualBytes === undefined) continue;
-				const decoded = Buffer.from(actualBytes).toString("utf8");
-				const text =
-					Buffer.from(decoded).equals(Buffer.from(actualBytes)) &&
-					!decoded.includes("\0");
+				const text = !actualBytes.includes(0) && isUtf8(actualBytes);
 				drift.push(
 					create(DriftEntrySchema, {
 						path,
 						status: "extra",
-						actualDigest: text ? textDigest(decoded) : byteDigest(actualBytes),
+						actualDigest: text
+							? textDigest(actualBytes.toString("utf8"))
+							: byteDigest(actualBytes),
 					}),
 				);
 				continue;
@@ -446,6 +447,16 @@ export async function compareGeneratedTree(
 			const binary = artifact.binaryContent;
 			const expectedText =
 				binary === undefined ? normalizeText(artifact.content) : undefined;
+			const actualText =
+				binary === undefined && actualBytes !== undefined
+					? normalizeText(actualBytes.toString("utf8"))
+					: undefined;
+			if (
+				binary === undefined
+					? actualText === expectedText
+					: actualBytes?.equals(binary)
+			)
+				continue;
 			const expectedDigest =
 				binary === undefined
 					? textDigest(expectedText ?? "")
@@ -456,27 +467,17 @@ export async function compareGeneratedTree(
 				);
 				continue;
 			}
-			const actualText =
-				binary === undefined
-					? normalizeText(Buffer.from(actualBytes).toString("utf8"))
-					: undefined;
-			const equal =
-				binary === undefined
-					? actualText === expectedText
-					: Buffer.from(binary).equals(Buffer.from(actualBytes));
-			if (!equal) {
-				drift.push(
-					create(DriftEntrySchema, {
-						path,
-						status: "changed",
-						expectedDigest,
-						actualDigest:
-							binary === undefined
-								? textDigest(actualText ?? "")
-								: byteDigest(actualBytes),
-					}),
-				);
-			}
+			drift.push(
+				create(DriftEntrySchema, {
+					path,
+					status: "changed",
+					expectedDigest,
+					actualDigest:
+						actualText === undefined
+							? byteDigest(actualBytes)
+							: textDigest(actualText),
+				}),
+			);
 		}
 
 		return drift;
@@ -489,23 +490,23 @@ function byteDigest(bytes: Uint8Array): string {
 	return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 }
 
-async function readGeneratedTree(
+async function indexGeneratedTree(
 	projectRoot: string,
 	generatedRoots: readonly string[],
 	ownedFiles: readonly string[],
-): Promise<Map<string, Uint8Array>> {
-	const files = new Map<string, Uint8Array>();
+): Promise<Map<string, string>> {
+	const files = new Map<string, string>();
 	for (const root of generatedRoots) {
 		const absoluteRoot = join(projectRoot, root);
 		if (!existsSync(absoluteRoot)) continue;
 		for (const path of await listFiles(absoluteRoot)) {
 			const fullPath = join(absoluteRoot, path);
-			files.set(normalizePath(join(root, path)), await readFile(fullPath));
+			files.set(normalizePath(join(root, path)), fullPath);
 		}
 	}
 	for (const file of ownedFiles) {
 		const absolute = join(projectRoot, file);
-		if (await pathExists(absolute)) files.set(file, await readFile(absolute));
+		if (await pathExists(absolute)) files.set(file, absolute);
 	}
 	return files;
 }

@@ -15,11 +15,21 @@ Follow the repository rules in `AGENTS.md`: self-documenting code with zero expl
 - **Alchemy Domain package skill:** inspect `node_modules/@alchemy.run/domain/skills/alchemy-domain/` when present for version-matched building-block templates.
 - **Rivet Actors testing:** consult `https://rivet.dev/actors/docs/testing/` for `rivetkit/test` (`setupTest`), SQLite persistence, event subscriptions, and scheduled callback polling.
 
+### Effect runtime and upgrade checks
+
+- Check `pnpm view alchemy@latest peerDependencies` before changing versions. Alchemy 2.0.0-beta.88 accepts Effect and platform packages on `~4.2.0`. HoBo resolves 4.2.1. Keep the Alchemy family on the same beta and check the frozen lockfile. Keep both ts-autocode workspaces (training and harness) on the same Effect release. Check their npm lockfile alongside HoBo’s pnpm lockfile when updating the gitlink.
+- Review the [Effect](https://github.com/Effect-TS/effect/blob/main/packages/effect/CHANGELOG.md), [Alchemy](https://github.com/alchemy-run/alchemy/blob/main/CHANGELOG.md) and [checker](https://github.com/Effect-TS/tsgo/blob/main/_packages/tsgo/CHANGELOG.md) changelogs. Verify diagnostic names against `tools/effect-tsgo/node_modules/@effect/tsgo/schema.json`.
+- Use `Effect.gen` inline, named `Effect.fn` for traced operations and `Effect.fnUntraced` for reusable hot paths without spans. Keep mutable reads and writes inside the effect. Effect 4.2 reduces allocations in traced calls, cause handling and `Effect.provideService`.
+- Group independent reads with `Effect.all` and traverse collections with `Effect.forEach`. Both have cheaper sequential paths in 4.2. Preserve validation order and failure behavior. Reuse configuration descriptions across runs while resolving values from each run’s provider.
+- For ordered deliveries, use sequential `Effect.forEach` with `{ discard: true }` when only completion matters. Keep outbox acknowledgement after delivery. Use `MutableList` for queues that accept more work while draining.
+- For SQLite tails, keep each subscriber’s cursor in `Stream.mapAccum`. Pass it to the indexed query before decoding rows. Test ascending and descending pages, live updates and two subscriptions to the same stream. Count rows returned by the driver to detect history scans.
+- Prefer `Option.isSome`, `Option.isNone` or `Option.exists` for boolean matches. Check inferred predicate types on exported functions. Use `Option.all` for settings that require every field.
+
 ## 2. Effect Language Service (`@effect/tsgo`) & Static Invariants
 
 - `tsconfig.base.json` enables `@effect/language-service` via `@effect/tsgo`.
 - After any Effect or Alchemy TypeScript edit, run impact-scoped `@effect/tsgo` diagnostics:
-  - `pnpm run typecheck:effect -- --staged` (or `--packages=ci,cd,stations`)
+  - `pnpm run typecheck:effect -- --staged` (or `--packages=iac-alchemy,identity-better-auth`)
   - Or use `pnpm run typecheck:effect -- --packages=<pkg>` for an explicit package.
 - Make invalid states unrepresentable at compile time and schema decode boundaries:
   - Brand every domain identifier, digest, reason, and bounded numeric invariant (`Schema.NonEmptyString`, `Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))`, `Schema.isPattern(...)`, `Schema.NonEmptyArray(...)` with uniqueness filters) instead of clamping with `Math.max` inside `decide`.

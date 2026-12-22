@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { repoPath } from "@hobo/repo-root";
 import { expect, it } from "vitest";
 import {
 	limitedNodeThreads,
@@ -20,8 +21,9 @@ it.each([false, true])(
 	async (composed) => {
 		const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-websocket-"));
 		try {
-			const witRoot = fileURLToPath(
-				new URL("../../../../runtime/wit/", import.meta.url),
+			const witRoot = repoPath(
+				import.meta.url,
+				"packages/internal/runtime/wit",
 			);
 			const witRequire = createRequire(join(witRoot, "package.json"));
 			const componentize = witRequire.resolve("componentize-qjs");
@@ -60,16 +62,16 @@ it.each([false, true])(
 			await writeFile(
 				builder,
 				`import { componentize } from ${JSON.stringify(pathToFileURL(componentize).href)};
-import { transpile, writeFiles } from ${JSON.stringify(pathToFileURL(transpile).href)};
+import { transpileBytes, writeFiles } from ${JSON.stringify(pathToFileURL(transpile).href)};
 import { readFile, writeFile } from 'node:fs/promises';
 const source = await readFile(${JSON.stringify(guestPath)}, 'utf8');
-const built = await componentize({ witPath: ${JSON.stringify(witPath)}, jsSource: source, world: ${JSON.stringify(world)}, stubWasi: true });
+const built = await componentize({ witPath: ${JSON.stringify(witPath)}, jsSource: source, world: ${JSON.stringify(world)}, stubWasi: true, optSize: true });
 await writeFile(${JSON.stringify(binary)}, built.component);
 const operations = ['limits','connect','send','subscribe','unsubscribe','broadcast','close'];
 const callbacks = ['on-open','on-message','on-close'];
 const asyncImports = operations.map(op => 'hobo:websocket/sockets@0.1.0#'+op);
 if (${composed}) asyncImports.push(...['get','set','delete'].map(op => 'hobo:keyvalue/store@0.1.0#'+op));
-const result = await transpile(${JSON.stringify(binary)}, { name:'guest', instantiation:'async', asyncMode:'jspi', asyncImports, asyncExports:callbacks.map(op => 'hobo:websocket/handler@0.1.0#'+op), wasiShim:false });
+const result = await transpileBytes(built.component, { name:'guest', instantiation:'async', asyncMode:'jspi', asyncImports, asyncExports:callbacks.map(op => 'hobo:websocket/handler@0.1.0#'+op), wasiShim:false });
 await writeFiles(result.files, { baseDir: ${JSON.stringify(componentDirectory)} });
 `,
 			);

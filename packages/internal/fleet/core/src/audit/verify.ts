@@ -1,6 +1,7 @@
-import { equals, fromBinary } from "@bufbuild/protobuf";
+import { equals } from "@bufbuild/protobuf";
 import type { EventEnvelope } from "@hobo/core";
 import { compareSequences, sequence } from "@hobo/core/order";
+import { fromBinary } from "@hobo/core/protobuf";
 import {
 	type AuditCheckpoint,
 	AuditCheckpointSchema,

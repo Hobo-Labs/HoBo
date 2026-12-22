@@ -64,11 +64,12 @@ export const RELAY_REPAIR_SCHEDULE = Object.freeze({
  * built on (`EphemeralStatePort`). A REST transport is not required: a store
  * reached over TCP serves the same port.
  */
-export const relayCache = redisCompatible.store({
-	ttl: true,
-	atomicIncrement: true,
-	atomicCompareAndSet: true,
-});
+export const relayCache: ReturnType<typeof redisCompatible.store> =
+	redisCompatible.store({
+		ttl: true,
+		atomicIncrement: true,
+		atomicCompareAndSet: true,
+	});
 
 /**
  * What the relay asks of its config service: one revisioned config document

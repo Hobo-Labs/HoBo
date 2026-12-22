@@ -13,7 +13,7 @@ services:
       timeout: 2s
       retries: 30
   broker:
-    image: pactfoundation/pact-broker@sha256:420341d4fbfb00a621c313f47e530ad75703f969bbc7520d0d72bc71bb53cef9
+    image: pactfoundation/pact-broker:3.3.1-pactbroker2.125.0@sha256:ed3a285d1e54559d5883cec9300f9e7b710cd695827c7de6afbaea040887ce5b
     depends_on:
       database:
         condition: service_healthy

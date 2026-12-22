@@ -161,6 +161,7 @@
 		"@alchemy.run/rivet": "2.0.0-beta.88",
 		"@effect/platform-node": "4.2.1",
 		"@hobo/identity-core": "workspace:*",
+		"@hobo/model-check": "workspace:*",
 		"@hobo/packs-better-auth": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
@@ -180,6 +181,7 @@
 		"lint": "node --experimental-strip-types --no-warnings ../../../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../../../scripts/dev/ensure-built.mts && node --experimental-strip-types test/ensure-integration-built.mts && tsrs --noEmit -p tsconfig.secret-tests.json && tsrs --noEmit -p tsconfig.capability-tests.json && tsrs --noEmit -p tsconfig.domain-tests.json && tsrs --noEmit -p tsconfig.model-tests.json",
 		"test": "vitest run",
+		"test:domain-rules": "tsrs -p tsconfig.domain-build.json && node model/check-domain-rules.mts",
 		"test:contract:consumer": "vitest run contracts/consumer"
 	}
 }

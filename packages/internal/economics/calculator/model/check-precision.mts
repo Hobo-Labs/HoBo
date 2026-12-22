@@ -1,6 +1,6 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 import { firstFailure } from "./commercial-admission.mts";
@@ -12,7 +12,7 @@ import {
 import { exactPrice, scaledPrice } from "./terms.mts";
 
 const check = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+	solveSmt(15, {
 		input,
 		encoding: "utf8",
 	}).trim();
@@ -294,6 +294,19 @@ for (const [from, to] of [
 	["(> t (- now span))", "(>= t (- now span))"],
 ] as const)
 	strictEqual(check(prefix.replace(from, to)).split("\n")[1], "sat", from);
+const comparison = readFileSync(
+	new URL("./ComparisonFailure.smt2", import.meta.url),
+	"utf8",
+);
+strictEqual(check(comparison), "sat\nunsat\nsat\nsat\nsat");
+for (const [from, to] of [
+	["(ite available", "(ite true"],
+	["(not negative)", "true"],
+	["(= funding 0)", "true"],
+	["(and wallet (= funding 3))", "(= funding 3)"],
+] as const)
+	strictEqual(check(comparison.replace(from, to)).split("\n")[1], "sat", from);
+
 const grid = readFileSync(
 	new URL("./PrecisionGrid.smt2", import.meta.url),
 	"utf8",

@@ -18,11 +18,18 @@ import {
 	SnapshotSchema,
 } from "@hobo/ci-core";
 import { MemberListSchema } from "@hobo/fleet-core";
+import { z } from "zod";
 import {
 	OnboardingOperationSchema,
 	OnboardingPrincipalSchema,
 } from "./_generated/onboarding_pb.js";
 import { githubCiProviders } from "./provider-contracts.js";
+import {
+	findRawSecrets,
+	RUNNER_INTEGRATION_PROVIDERS,
+	type RunnerIntegration,
+	RunnerIntegrationsSchema,
+} from "./runner-integrations.js";
 
 type ProtobufInput<Desc extends DescMessage> = NonNullable<
 	Parameters<typeof create<Desc>>[1]
@@ -133,16 +140,13 @@ export function createCiRelayClient(
 ) {
 	const base = origin(options.origin, options.allowInsecureLoopback ?? false);
 	const send = options.fetch ?? fetch;
-	async function request<Desc extends DescMessage>(
-		path: string,
+	async function transport(
+		url: string,
 		method: "GET" | "PUT" | "POST",
-		schema: Desc,
 		body?: string,
 		match?: string,
-		root: "accounts/self" | "fleet" = "accounts/self",
-		/** Read past fields a newer relay adds, for an answer that is a report, not an instruction. */
-		lenient = false,
-	): Promise<ProtobufMessage<Desc>> {
+		pair?: string,
+	) {
 		const headers = new Headers();
 		if (options.ownerSession) {
 			headers.set("X-HoBo-Owner-Control", "1");
@@ -158,6 +162,7 @@ export function createCiRelayClient(
 			headers.set("Authorization", `Bearer ${token}`);
 		}
 		if (method !== "GET") headers.set("Content-Type", "application/json");
+		if (pair) headers.set("x-hobo-pair", pair);
 		if (match !== undefined) headers.set("If-Match", match);
 		const init: RequestInit = {
 			method,
@@ -169,7 +174,7 @@ export function createCiRelayClient(
 		if (body !== undefined) init.body = body;
 		let response: Response;
 		try {
-			response = await send(`${base}/ci/${root}/${path}`, init);
+			response = await send(url, init);
 		} catch {
 			throw new CiRelayClientError(
 				0,
@@ -193,9 +198,26 @@ export function createCiRelayClient(
 			return refuseResponse("relay response crossed origin or redirected");
 		if (!response.ok)
 			return refuseResponse(`relay request failed (${response.status})`);
+		return response;
+	}
+	async function request<Desc extends DescMessage>(
+		path: string,
+		method: "GET" | "PUT" | "POST",
+		schema: Desc,
+		body?: string,
+		match?: string,
+		root: "accounts/self" | "fleet" = "accounts/self",
+		allowUnknownReportFields = false,
+	): Promise<ProtobufMessage<Desc>> {
+		const response = await transport(
+			`${base}/ci/${root}/${path}`,
+			method,
+			body,
+			match,
+		);
 		try {
 			return fromJsonString(schema, await responseText(response), {
-				ignoreUnknownFields: lenient,
+				ignoreUnknownFields: allowUnknownReportFields,
 			});
 		} catch {
 			throw new CiRelayClientError(
@@ -204,7 +226,78 @@ export function createCiRelayClient(
 			);
 		}
 	}
+	const settingsUrl = `${base}/ci/accounts/self/runner-integrations`;
+	async function providerSettings() {
+		const result = await transport(settingsUrl, "GET");
+		const match = result.headers.get("etag");
+		if (!match) return invalid("missing provider revision");
+		try {
+			const saved = z
+				.object({
+					accountId: z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),
+					integrations: RunnerIntegrationsSchema,
+					disconnected: z.array(z.enum(RUNNER_INTEGRATION_PROVIDERS)),
+				})
+				.parse(JSON.parse(await responseText(result)));
+			if (findRawSecrets(saved.integrations).length)
+				return invalid("invalid provider references");
+			return { ...saved, match };
+		} catch {
+			return invalid("invalid provider settings response");
+		}
+	}
 	return {
+		providerSettings,
+		async previewHosted(repository: string, platform: string) {
+			const query = new URLSearchParams({ preview: repository, platform });
+			const res = await transport(`${settingsUrl}?${query}`, "GET");
+			return z
+				.object({
+					repository: z.string(),
+					private: z.boolean(),
+					ownerType: z.enum(["User", "Organization"]),
+					decision: z
+						.object({
+							provider: z.enum(RUNNER_INTEGRATION_PROVIDERS),
+							runner: z.string().regex(/^[a-z0-9=./_-]+$/),
+							platform: z.string(),
+						})
+						.nullable(),
+				})
+				.parse(JSON.parse(await responseText(res)));
+		},
+		async saveIntegration(integration: RunnerIntegration) {
+			const settings = await providerSettings();
+			const prior = settings.integrations.find(
+				(entry) => entry.id === integration.id,
+			);
+			const next = {
+				...integration,
+				enabled: integration.enabled ?? prior?.enabled ?? false,
+			};
+			if (findRawSecrets(next).length)
+				return invalid("invalid provider references");
+			const result = await transport(
+				settingsUrl,
+				"PUT",
+				JSON.stringify({ integration: next }),
+				settings.match,
+			);
+			await result.body?.cancel();
+			return next;
+		},
+		async pairProviders(code: string) {
+			if (!/^[a-f0-9]{16}$/.test(code))
+				return invalid("invalid browser pairing code");
+			const result = await transport(
+				`${base}/ci/providers/pair`,
+				"POST",
+				undefined,
+				undefined,
+				code,
+			);
+			await result.body?.cancel();
+		},
 		getPolicy() {
 			return request("policy", "GET", AccountStateSchema);
 		},

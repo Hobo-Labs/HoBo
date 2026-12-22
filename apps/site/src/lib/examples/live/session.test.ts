@@ -195,7 +195,11 @@ it("keeps approvals and claim links separate for every app on each compatible ho
 		source: expect.stringContaining('"/early":2,"/late":1'),
 	});
 	expect(upload.mock.calls[1]?.[0]).toHaveProperty("wasmModule");
-	expect(upload.mock.calls[2]?.[0].source).toContain("WebAssembly.instantiate");
+	const page = upload.mock.calls[2]?.[0].source;
+	expect(page?.match(/WebAssembly\.instantiate/g)).toHaveLength(1);
+	expect(page).toMatch(
+		/WebAssembly\.instantiate[\s\S]*const render=async mask=>[\s\S]*await renderer/u,
+	);
 	expect(upload.mock.calls[4]?.[0].source).toContain("<details open>");
 	for (const call of upload.mock.calls.slice(5)) {
 		expect(call[0].source).toContain("handlers.greet");

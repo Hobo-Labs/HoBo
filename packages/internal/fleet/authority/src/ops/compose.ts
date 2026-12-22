@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { create, fromBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
+import { fromBinary } from "@hobo/core/protobuf";
 import { openSqlite } from "@hobo/core/sqlite";
 import {
 	type AuthorityBus,

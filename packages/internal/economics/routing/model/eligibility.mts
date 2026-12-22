@@ -1,5 +1,5 @@
 import { deepStrictEqual, ok, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { verifyFrontier } from "./frontier.mts";
 import { verifyPromotion } from "./instructions.mts";
@@ -147,7 +147,7 @@ export function admissionProof(
 		script = script.replace(`@${name}`, emit(node));
 	}
 	const run = (input: string) =>
-		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		solveSmt(30, {
 			input,
 			encoding: "utf8",
 		}).trim();

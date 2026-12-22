@@ -62,7 +62,7 @@ permission choices and two ownership incarnations. It checks three grant
 epochs with one request for A→B→A and, separately, two epochs with two
 concurrent requests for draining; it makes no liveness claim. From the
 repository root, run the model runner, which checks the models with tla-next
-through `scripts/lib/model-check.mts` and needs no JVM:
+through `@hobo/model-check` and needs no JVM:
 
 ```sh
 node --experimental-strip-types scripts/checks/iac-models.ts
@@ -215,8 +215,8 @@ implementation. Use `hostedPrimitiveDigest(claim)` to look up the exact verified
 claim by the provider's `declarationDigest`. Recheck ownership and revision in
 the lifecycle before applying changes. Source configuration stays out of the
 resource props. Object key order is immaterial to the digest. Array order
-is significant. The TypeScript lifecycle test in `test/hosted-primitive.test.ts`
-checks the provider contract against the hosted primitive Protobuf and CUE
+is significant. The TypeScript lifecycle test in
+`tools/iac-alchemy-integration/test/hosted-primitive.test.ts` checks the provider contract against the hosted primitive Protobuf and CUE
 fixture. The provider returns a non-secret endpoint. Inventory the
 resource under the actual hosting provider and supply pricing or an explicit
 unpriced policy separately. Installing a mapping supplies no price.
@@ -352,6 +352,15 @@ that the declarations match; it does not mean the subjects are priced or that a
 budget was evaluated. Provider plan inspection uses this check for every native
 binding and adds verified separate subjects to the financial plan. Hosts must not
 treat coverage as financial admission.
+Run `node model/binding-inventory.mts` after building to check the compiled
+inventory guards. Each observed owner and binding pair consumes one matching
+declaration. A declaration left over at the end rejects the inventory. The
+proof tracks an arbitrary key across the remaining map and the matched list,
+checks the separate subject limit and requires synchronous approval before
+returning coverage. Fingerprints must be strings before pattern matching.
+The proof relies on standard JavaScript collection and string semantics and
+on the host for the truth of its attestations.
+
 The `BindingFinancialCoverage` model uses two binding identities and abstracts
 host verification and quote availability; it does not prove the TypeScript or
 the host's pricing claims. `BindingFinancialRecheck` separately models bounded
@@ -896,6 +905,10 @@ event committed leaves the command's result as committed, logs a warning naming
 the target with the failure's cause, and keeps its `domain_outbox` row, which the
 next boot drain delivers again (`test/sqlite-domain-platform.test.ts`).
 
+Each drain reads the greatest staged ID for its model and visits rows in increasing ID order through that boundary. Delivery runs inside Effect.suspend so a synchronous throw releases the claim and follows the same retry path as a failed effect. Busy or failed deliveries stay staged without blocking later rows. New rows wait for a later drain or their original delivery. A successful delivery removes only its own row. A crash after delivery and before deletion can repeat an effect, so consumers still need idempotent handling.
+
+Run `node model/sqlite-outbox.mts` after building. OutboxCursor checks the compiled SQLite range and delivery guards against an arbitrary outstanding row. Every step reduces the remaining ID interval. This assumes SQLite autoincrement and ordered reads, safe positive row IDs, cooperating callers sharing the in-flight set, and callbacks that terminate. Interrupts and database errors can end a pass early.
+
 Import `createAuthOnboardingSqliteLayer` from `@hobo/iac-alchemy/host/identity/sqlite` for durable local state. The `/host/identity` entry point also supplies the in-memory host and the signed session middleware; the Rivet host is `@hobo/iac-alchemy-rivet/host/identity`. Existing onboarding stores use the same event and saga identifiers.
 
 The consumer Pact in `contracts/pacts/issuer-bootstrap.pact.json` records the persisted bootstrap event. The adapter tests decode that payload, reject a malformed fingerprint and exercise session recovery after a process restart.
@@ -911,18 +924,283 @@ that ID returns `CommandIdReused`. A vault requires a separate `keyStore` in
 `createSqliteDomainPlatform(driver, { keyStore })`. Without one, vault key
 operations fail with `VaultError`.
 
-SQLite tails compare event and entry positions as sequences, and CD stage soak
-times compare as instants. Station runner candidates are ordered by role,
+Run `node --run test:domain-rules` in this package to check the provider
+connection and job dispatch transition rules. The checker also looks for
+an accepted example of every command so a rule cannot pass just because
+its command always fails. The trace tests check state schemas, invariants
+and transitions after accepted commands.
+
+SQLite tails compare event and entry positions as sequences. For CD stages,
+use `SoakMs` for a nonnegative duration and `EpochMs` for an instant. The
+soak period begins at qualification and ends after the configured duration.
+Station runner candidates are ordered by role,
 utilization, cost, priority and then pool ID in UTF-16 code units, never by
 locale.
+
+### Checking domain rules
+
+Run `node --run test:domain-rules` from this package to compile the domain
+and prove the provider connection and CI job dispatch rules with Alchemy
+Domain beta.88. The verifier checks every command against its implementation
+and requires all eight rules to stay proved. Review changes to the two
+`model/*.rules.json` locks alongside their aggregates. Verification runs
+offline, outside command handlers.
+
+The domain suites use `verifyDomainTrace` to decode one instance's commands,
+predict each step, advance the stream version by the number of events,
+and check state schemas, invariants and transition rules. A no-op leaves
+the version unchanged. Stories exercise rejections, views and saga reactions.
+These checks cover the specified histories. Only the solver checks establish
+properties for unbounded command sequences.
+
+Run `node --run test:domain-verification` from the repository root for the
+15 additional aggregates. Install the Z3 CLI on `PATH`. Turbo builds both
+providers and their dependencies. Node launches the checks directly.
+
+Run `node --run typecheck:domain-models` from the root for the static
+contracts. This also runs before domain verification. TypeScript 7.1
+uses `--runExternalCode` to start the local mapper in
+`scripts/checks/model-mapper` for the Alchemy and GitHub Actions
+`data-models` directories only. Imports are type-only. Top-level protobuf
+messages and enums refer to generated TypeScript, as do supported CUE
+definitions in the generator coverage manifest. Regenerate the bindings
+after schema edits. The mapper checks names and the selected payload
+contracts, and relies on the generators for field semantics.
+The contracts also check relay literals, retry attempts and distinct
+types for epoch timestamps, soak durations and retry backoff delays.
+
+After building, `node model/check-domain-frames.mts` checks the following
+properties against the emitted JavaScript.
+
+- Relay accounting and health updates preserve orders and retries. The
+  checker matches order replacement and retry insertion to their key tests.
+  A unique run and job pair makes the duplicate delivery check apply to
+  every updated entry. A routed machine must come from the eligible loop.
+- CD configuration starts unverified or preserves verification. Completion
+  checks the active run, emits its freight first and preserves that freight
+  through hold updates and a pending promotion.
+- Fleet registration preserves occupancy or adds an empty pool. Reservations
+  use successive sequence numbers from zero. Release events use the matched
+  reservation. Z3 checks the compiled sequence, occupancy and exposure
+  arithmetic with arbitrary nonnegative integers. The selected payer covers
+  its holds before the step. Other payers contribute an unchanged sum.
+  Both reserve and release premises must be satisfiable.
+
+These checks assume immutable typed inputs, pure helpers, exact integers
+and declared events. Structural checks reject unfamiliar syntax and need
+review when handlers change. They do not prove schema closure, arbitrary
+JavaScript behavior or optimality of the selected candidate.
+
+The trace phase explores
+every ordering of the decoded fixture commands, including repetitions, to
+depth six or the length of the original trace, whichever is greater. Each
+search uses one aggregate ID, its fixture context and a clock determined by
+the event version. It merges equal state/version pairs at their shortest
+depth. A rejection commits nothing. Each declared command must have an
+accepted witness. Every accepted step checks emitted events, state and all
+registered rules. These bounds cover the chosen inputs only.
+
+The final phase runs Alchemy Prove on the same emitted JavaScript modules
+that supply the aggregate classes. After building, run
+`node model/check-aggregate-proofs.mts BudgetAccount` here to inspect one.
+Fleet and relay commands run in groups with the original handlers and
+all rules. Alchemy treats selected predicates on unchanged collections
+as opaque pure functions. This assumes equal inputs give equal results.
+The frame checks pin the predicate bodies and inputs. Commands that change
+a collection must establish its rules on the updated contents. The checker
+requires every command exactly once and accounts for each group's events.
+Review `model/aggregate-coverage.json` when changing commands or rules.
+The StationFleet predicates use the `station` prefix. For example, the
+`uniqueSlots` rule delegates to `stationUniqueSlots` on the reservation list.
+A single result applies to the state schema and every rule. Mixed results
+list the schema first, then the named invariants and transitions in order.
+The checker rejects counterexamples, crashes, replay disagreements, missing
+rules and changes in coverage or solver assumptions. A matching baseline
+can include gaps. `Bounded` applies only to the indicated list sizes.
+`Unknown` and `NotTranslated` establish no proof. Unread schema refinements
+and paths without valid replay inputs are recorded separately. The dedicated
+routing checks below additionally verify the fleet and station implementations.
+
+### Composing command proofs
+
+Five commands exceed the 4,096-path limit in Alchemy beta.88. The relay
+parser also calls string operations the interpreter does not translate.
+For these six commands the checker additionally requires every step in
+[the induction report](model/induction-coverage.json) to pass. Run just
+these proofs with `node model/command-induction.mts` after building both
+providers. Pass `StationFleet`, `CdStage` or `GhRelayRouter` to select one.
+
+The induction checker defaults to three workers. Set `HOBO_PROOF_WORKERS`
+to change the limit, capped at four workers and the available CPU count.
+It starts steps with more recorded paths first and
+checks results in declaration order. Each worker has its own Alchemy and Z3
+instance. Set `HOBO_PROOF_WORKERS=1` to serialize steps on a memory-constrained
+machine. Set `HOBO_PROOF_TIMING=1` for per-step timings on standard error.
+
+Run `node model/benchmark-induction.mts` to compare worker counts from
+one to four on the same inputs. It accepts the same aggregate names, times
+each run in a separate Node process and checks the output against the
+single-worker run. It includes startup and frame checks in elapsed time.
+Use the direct checker below to measure whole-command diagnostics separately.
+
+Run `node model/check-aggregate-proofs.mts --fresh` to verify all 15
+aggregates without using diagnostic receipts. With at least four available
+CPUs the checker runs StationFleet, the CdStage and GhRelayRouter pair,
+and the other aggregates in three separate processes. Each process uses
+one induction worker when needed. The checker verifies the partition,
+prints each group's output together and requires all three to succeed.
+Naming aggregates or setting `HOBO_PROOF_WORKERS` keeps the direct reports
+sequential. Set it to 1 to benchmark with one induction worker.
+
+For StationFleet, CdStage and GhRelayRouter, the checker runs the recorded
+induction plan alongside the whole-command check. Both must pass. It checks
+the current command results against the complete recorded report, including
+every unresolved command, before accepting a fresh run.
+
+All 15 direct reports and all induction steps use the same
+[solver adapter](model/fresh-solver.mts). Within each report it groups
+assertions connected by shared constants or functions. Ground assertions
+are checked too. One unsatisfiable group rules out the path. Satisfiable
+groups over disjoint symbols can be combined because they use fixed
+Boolean, integer, real and string domains and total operations. The
+[partitioner](model/proof-components.mts) sends unsupported terms, including
+division, to Alchemy unchanged. It retains exact results for repeated groups
+only within that solver instance. Starting a fresh run starts with empty maps.
+
+Use the repository's pinned Z3 executable on PATH or set HOBO_Z3.
+Native Z3 checks feasibility in isolated scopes. A timeout, unknown result
+or protocol failure sends the component to Alchemy with the same witness
+selection. If that result is unknown, Alchemy checks the complete query.
+Function application reads use one native Z3 model for the complete query.
+The adapter checks
+each returned term against the requested position and uses Alchemy’s
+parser and exact fractions. Missing, unsupported or reordered reads fall
+back to Alchemy’s original solver.
+The command limits, replay checks and coverage files remain in force.
+
+For StationFleet, CdStage and GhRelayRouter the default run reuses results
+only when the [diagnostic receipt](model/diagnostic-receipts.json) matches.
+Each receipt covers the emitted aggregate and its local imports, the order
+helpers, runtime platform and Node version, package lock, prover, parser,
+Z3 and Effect code, native Z3 version, solver adapter, direct checker and
+recorded results. The checker prints each reuse. The compiled source checks, Z3 accounting check and component
+proofs always run. All other aggregates still run their direct proofs.
+
+The GhRelayJob report tracks the hosted provider catalog. Expanding from
+7 to 24 providers added two paths per new provider to each of
+RecordGhRelayRouted and RecordGhRelayWaiting. Both commands remain proved.
+The report requires all 175 paths to replay against the compiled handlers,
+including the 68 paths added by the catalog expansion.
+
+Alchemy does not translate the repository slug pattern into SMT. An empty
+string satisfies a free SMT string but fails the actual repository schema.
+When a requested repository string is the only declaration in a component
+with no assertions, the adapter asks for a valid example (`owner/repo`).
+It uses that answer only if satisfiable. The original query remains the
+fallback, and any constrained component keeps its original assertions.
+The real schemas, events, rejections and resulting states are still checked.
+This improves replay coverage without proving the pattern itself.
+
+Induction uses the routing prover's full comparison limit so the second
+RouteGhJob induction step checks all 481 paths. Direct router reports
+remain separate and still record paths without a runnable witness.
+
+Use `node model/check-aggregate-proofs.mts --fresh StationFleet` to force
+a fresh diagnostic. A mismatch also runs the full diagnostic. Refresh a
+receipt only from the key printed by a successful fresh run after reviewing
+the results. A receipt preserves the recorded limitations, including unknown
+outcomes. The fingerprint follows relative and workspace imports transitively.
+It keeps the lockfile settings, patches, package records, snapshots and the
+dependency lists for the root, checker and imported workspaces. A change
+only to another workspace's dependency list leaves the receipt valid.
+If the checker cannot identify those sections, it hashes the whole lockfile.
+
+The checker reads the emitted modules and creates temporary Alchemy aggregates
+beside them. It uses the original initial state, predicates and transitions. Each step must have an accepted path. The report pins each step's
+events, rules, path count, bounds, replay counts and solver assumptions.
+
+- **StationFleet.** Split each reducer by the fields its rules read. Release
+  uses the compiled decision including the missing-slot case. Reservation
+  considers arbitrary admitted costs and pools. The source checks require the
+  duplicate check, pool loop, ceiling guard and exact event construction.
+  Slot freshness relies on reachable histories. The initial list is empty,
+  each ID embeds the advancing decimal sequence before the pool suffix and
+  releases only remove entries. Z3 checks that the new sequence exceeds every
+  previously issued sequence. Imported snapshots must satisfy that premise.
+- **CdStage.** Check each declared event for arbitrary schema inputs.
+  Configuration checks one arbitrary slot against an optional prior status.
+  The source check verifies the lookup and map applying that same function.
+  Completion checks the decision through its first event. The remaining events
+  preserve the completed freight, verification flag and time. The trace suite
+  exercises a three-slot reconfiguration after supersession and completion.
+- **GhRelayRouter.** Check provider trials and recorded decisions separately.
+  The machine case uses the privacy, access, availability and capacity guards
+  extracted from the compiled loop. Ignoring label matching admits more
+  candidates. This proves the eligibility rule under those guards without
+  claiming that the runs-on parser or candidate ordering is correct.
+  For provider spend, misses, health resets and trials, the checker widens
+  provider fields to nonempty strings in the proof module. This lets Alchemy
+  reason about equality without enumerating the provider catalog. A source
+  check requires the handlers to copy or compare provider IDs. The original
+  schemas and handlers also run against every provider and every pair of
+  providers for trials. The production schemas retain the catalog restriction.
+
+The 17 steps have five unbounded and twelve bounded results. A bounded step
+uses up to two elements per listed input collection. Some paths have no
+schema-valid replay witness. Keep the direct command results separate from
+these conditional results when reporting coverage. Neither the additional
+proofs nor the trace fixtures establish unbounded whole-command verification.
+
+The CD release suite covers all 32 combinations of three ordered camp
+outcomes and failure budgets from zero through three. It uses valid freight
+digests because beta.88's explorer generates strings outside the digest schema.
+
+Run the warm prediction benchmarks from the repository root with one worker.
+They measure local decisions and event folding, excluding storage and network
+time. Fixtures check the chosen resource, remaining balance or verified revision
+before timing. Fleet settlement releases the last of 8 or 128 reservations
+created through real commands and checks station and payer exposure.
+The 128-payer benchmarks run with and without payer budgets. The selector
+indexes exposure on demand when both the pool and payer lists reach 32
+entries. Smaller fleets scan the payer list only for budgeted candidates.
+If minutes times the pool rate exceeds the safe integer range, the station
+rejects the command with `NoEligibleRunnerPool` and the pool's `cost-overflow`
+reason. The station also rejects a selected reservation with
+`exposure-overflow` if adding its cost to current exposure would exceed the
+safe integer limit. Both rejections leave the fleet unchanged. A total
+exactly at the limit remains valid.
+The stage benchmark uses the same promotion sequence as the
+trace suite and times each command against its own prior state.
+
+```sh
+node --run bench:domain
+```
+
+## Cross-package integration tests
+
+Suites that run this package together with packages it may not depend on
+(`@hobo/bindles`, `@hobo/economics-broker`, `@hobo/economics-dispatcher` and
+`@hobo/economics-pricing`) live in the private
+[`@hobo/iac-alchemy-integration`](../../../../../tools/iac-alchemy-integration/README.md)
+workspace, which imports this package by its public exports. It holds the
+budget integration, binding financial inventory, financial routing type proof,
+existing connection, hosted primitive and provider-neutral Bindle topic suites.
+`test/financial-modes.test.ts` and `test/yard-plan.ts` still read the broker and
+pricing sources directly.
 
 ## Yard preview tests
 
 AWS and Cloudflare plan tests use `test/yard-plan.ts` to collect the real Alchemy inventory and check missing, partial and complete pricing without admission. Each case names its expected resources, quote order and amounts. Binding coverage, source fences and provider-specific operations stay in the scenario. Vercel uses the isolated Alchemy profile with its own deploy and destroy checks.
 
-The boundary tests that read other packages (`test/core-isolation.test.ts`,
-`test/ci-github-boundary.test.ts` and the hosted-primitive fixture in
-`test/hosted-primitive.test.ts`) find them through `repoRoot()` and
+The test helpers override process-global state only through
+`@hobo/core/scoped-overlay`. `isolateAlchemyHome`, `withPlanDirectory`
+and the Better Auth host harness open `ALCHEMY_HOME` (and
+`ALCHEMY_TELEMETRY_DISABLED`) with `environmentOverlay()`, and
+`test/bounded-operation-poison.mjs` poisons `globalThis` and `Math` with
+`propertyOverlay`, so overlapping scopes can close in any order.
+
+The boundary tests that read other packages (`test/core-isolation.test.ts` and
+`test/ci-github-boundary.test.ts`) find them through `repoRoot()` and
 `repoPath()` from `@hobo/repo-root`, never by counting `..` levels.
 
 ### Network routing signals
@@ -987,6 +1265,25 @@ existing CloudBackendTarget schema on the in-process command. The engine
 routing Pact exercises the network and pricing payloads. The proof covers
 target provenance, admission, TTL evidence, monotonic ramps, completion
 and rollback. Schema decoding still enforces provider string trimming.
+
+On machines with at least two available CPUs, the migration checker runs
+the station models in one child process while Alchemy proves the aggregate.
+It checks the child exit status and requires the model's key constraints
+before accepting the aggregate report. Set `HOBO_PROOF_WORKERS=1` to run
+both stages serially in one process. The routing signal check stays serial.
+
+Both routing checks use the same solver as the other aggregate proofs.
+They reuse answers to independent constraints only within the current
+report. Each check still compares every command path and rejects any
+uncompared, unordered or differing path.
+The station price and activity cache checks ask Z3 to try false first
+when branching. This setting applies to the original and mutated inputs.
+
+Station replay checks the TTL history after initializing the reducer tables.
+A proposed cutover must fit the full TTL interval in the safe timestamp range.
+The endpoint proof follows the selected path ID through its row to the final
+hop. StationRank checks that appending later routing choices preserves the
+original path selection.
 
 The station command accepts measured TTL values. The strict evidence decoder
 remains available to callers. The aggregate proves that successful admission
@@ -1259,7 +1556,60 @@ ActivityAttempt checks the installed Effect activity dispatcher and all 23 emitt
 
 ActivityKey translates the four emitted JSON array elements in order and checks the declared SQLite primary key, safe integer guard and query bindings. Two stored addresses match exactly when the model, workflow, execution, activity and attempt agree. Publication preserves unrelated entries in that model. This uses the standard JSON round trip for arrays of strings and safe integers, numeric equality of signed zero, and binary SQLite equality for stored model names and JSON text.
 
+StationAcknowledgement composes the emitted TTL and ramp version checks, saga cursor increments and compensation guard. A committed but unacknowledged write or any intervening append prevents a repair request at the flag receipt. A refused TTL record leaves the marker unset. A refused ramp without interference retains the previously acknowledged TTL. The statement covers the compensation decision at the flag, assuming a contiguous stream and truthful receipts. Later provider behavior is external.
+
+AbortCache composes the emitted compensation guard and SQLite activity transition at a fixed journal address and saga cursor. An interrupted cache miss cannot request repair. A conflicting completed activity follows the stored winner even when its own computed verdict differs. Any recorded exit preserves the same decision across subsequent writes. Seven witnesses and mutation controls cover both conflict directions, interruptions and counter boundaries. Replay of a receipt establishes its version at the flag. It provides no new observation of provider state.
+
+SagaDigits connects the compiled padding width to the integer event sequence. At every decimal position a zero fills pre-significant slots and the next digit recovers the exact quotient prefix. Any first differing digit fixes the order of the full sequence. Equal prefixes recover equal sequence numbers, including the maximum safe event version. Assumes standard ECMAScript decimal conversion and padding for safe positive integers.
+
+JournalHorizon checks the compiled routing journal against RoutingSignals for any safe revision and observation bounds. The maximum remaining number of accepted commands is the smaller of free event slots and twice the unused revisions plus one if settlement is pending. Rejections preserve this bound. Every accepted transition consumes at least one unit. A matching settlement, next reservation or final hold consumes exactly one. This is a bound on the journal language. Progress still requires delivery of matching commands.
+
+JournalSafety checks the TLA+ safety clauses against the compiled acceptance and replay terms. The issued-set cardinality delta is derived by finite prefix induction including rejected steps. Holds, settlements and refusals preserve the issued set. Every fresh reservation adds exactly its own revision. The verifier also checks the property definitions and the TLC configuration so a missing property cannot pass silently.
+
+StationFreshness discharges the station expiry premise against the dispatched resource and age bound. Every accepted command records an exact millisecond stamp in the validity window of each sampled resource, including proposals whose acknowledgement is lost. The argument requires no ordering between the second actor clock read and the station clock read.
+
+JournalAccounting combines the stream counters, compiled acceptance guards and TLA+ set updates. It proves the prefix differences for issued and settled revisions and recovers the next stream length from holds and both set sizes. A failed application closes one reservation, while a refused or repeated settlement changes neither count.
+
+RoutingSignals now records stream position. A reservation requires two available slots, while a hold or resolution consumes the last available slot. JournalInterference compares the TLA+ guard and position increment with the compiled command and stream counters. The TLC instance uses six slots so a trace can exhaust storage before exhausting revisions.
+
+RoutingSignals carries evidence through reservation and successful settlement. A failed resolution or hold clears it. JournalInterference derives the receipt guard from TLA+ and compares every accepted evidence update and refusal with the compiled journal. The TLC instance uses three equality classes including zero. Phase distinguishes absence from a zero code. Fair settlement assumes weak fairness of a matching response.
+
+JournalLimits ranges stream capacity independently of the revision and observation bounds. The command guards, TLA+ step, accounting, safety, progress and exact horizon obligations run at both the compiled limit and arbitrary safe limits. Witnesses include empty storage, a single hold slot, two slots for a reservation and its settlement, the TLC capacity and the executable maximum.
+
+The station rule proof checks each evaluated command and prior state access against the emitted schemas. Short circuiting must establish the phase, the command and any optional target before dereferencing it. Unsafe reads hidden in tautologies now produce counterexamples.
+
+The aggregate stores swapsInWindow and its view stores swapsCompleted. The replay proof checks state reads against the correct source schema before comparing symbolic values. It follows guards and conditional branches through all six phases and rejects swapped field names and unguarded reads.
+
+Fleet and station replay start with the emitted module constants. The verifier now matches the declaration and initializer syntax, including literal contents. A change inside either initial tag fails even when it only adds a space. Mutable and nested declarations cannot supply an initial state.
+
+Each verified reducer table must be the configuration of the named exported aggregate or view from the Alchemy Domain import. The checker rejects repeated and computed keys and checks the state schema, view version and exclusive use of the initial binding. Mutation checks change the registration, override the initial field, add an alias and substitute the Domain module.
+
+The emitted TrafficRoute aggregate must register exactly the eight phase-checked handlers and use TrafficRouteId. The API must reference StationRouting, expose TrafficRoutingView and select exactly registration, proposal, reconciliation flagging and reconciliation resolution. Seven mutations cover missing and duplicate names, additional commands, wrong scope and exposure of internal transitions.
+
+The replay verifier now checks the compiled import graph of both routing models. A schema alias could previously substitute NonEmptyReason for EpochMs while the constructor and replay checks still passed. Each named local binding must resolve directly to the expected exported declaration. Both routing checks reject redirected modules, aliases, missing names and missing exports.
+
+FleetRoster starts with the unassigned state. A prefix scan relates membership to an occurrence in the supplied roster. For every command the proof joins the emitted decision to its event and reducer fields. Accepted switches retain the roster and keep the active and pending members distinct. Refusals preserve the prior state. This discharges the roster premises used by FleetPolicy for histories generated by the aggregate.
+
+The routing checks follow each exported decoder to its matching Effect schema. They verify the identifiers, member names and station time and count domains used in decisions. Fleet field reads stop at the declared mark. Mutation checks include an epoch decoder wired to a different brand, a TTL filter bypass and a nested read beyond a utilization mark.
+
+FleetHistory follows the emitted success event through its actual reducer for every command. From an empty stream it proves the version, epoch, decision time and seal bounds used by FleetCapacity and FleetChronology. Every accepted switch reserves a completion slot, and refusals leave the clock and counters unchanged. Witnesses reach the final legal seal, completion, cancellation and promotion.
+
+The cutover verifier traces the live handler inputs to the registered saga, the ramp element and the health receipt. It checks the declared argument schemas and the six backend calls, including compensation. The old receipt check accepted an epoch in place of a TTL or an ambiguity reason. Mutation controls also change the input binding, the backend and the TTL selected for restoration.
+
+Station TTL induction now reads its floor from the complete exported integer schema. An extra refinement or a matching string elsewhere cannot change the accepted range unnoticed. The verifier also checks the duration fields used for cooldowns and swap windows, backend identity fields and literal filter metadata. Mutation controls cover redirected fields, altered bounds and executable metadata.
+
+AbortInitialization.smt2 checks when the compensation closure can read the saved version. Before the TTL record returns, the left operand short circuits. The recorded marker and the safe integer initialization then execute consecutively with no suspension. The proof includes a witness for the intermediate state and excludes it from observable suspension points under ECMAScript generator run-to-completion semantics.
+
+StationPrice joins the price guarantee to the actor objective, feasibility and both solver rows at provider invocation. An accepted proposal must retain the same weighted cost, peak delay and risk through projection and cutover. The price-only check also removes the score link to detect a missing risk comparison even when the solver can independently establish that ordering. The model assumes truthful provider reports and atomic journal commits.
+
+StationRank uses the actor rank operation and the routing decoder to recover a path index across arbitrary suffix products. The station proof consumes the proved index and rank equalities to check the selected score and replayed destination. This composition requires the rank and the path list to use the same frozen ordering and widths. Witnesses include a suffix beyond safe integer range, a nonzero index, a lost acknowledgement and a refused proposal.
+
+StationPrice now checks the funding, objective and weighted budget at every actor call, including lost replies and refusals where another settlement wins. Positive-probability savings force the expected cost below the cap. The same bounds apply to the chosen solver score and to the amount at the submitted decimal scale. These statements concern the original quoted action and do not constrain later provider price changes.
 `createOwnerStoreConfigLayer` builds its config record from entries, so later stage values replace earlier ones in place and every key, `__proto__` included, stays data.
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## SMT verification
+
+The `model/backfill-pass.mts` proof uses [measured SMT dispatch](../../../../../tools/model-check/README.md#standalone-smt-lib). Run `bash tools/model-check/install-native.sh` from the repository root to enable pinned native solvers on Linux x64. Keep Z3 installed for new or changed obligations and for machines without those binaries.

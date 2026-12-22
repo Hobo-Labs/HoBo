@@ -1,10 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
-import {
-	compareKeyTuples,
-	type KeyTuple,
-	keyTuple,
-	type Ordering,
-} from "@hobo/core/order";
+import { compareCodeUnits, type Ordering } from "@hobo/core/order";
 import * as Schema from "effect/Schema";
 import {
 	JobDispatchId,
@@ -254,6 +249,19 @@ function toNonNegativeCount(value: number): NonNegativeCount {
 	return NonNegativeCount.make(Math.max(0, value));
 }
 
+function isNonNegativeMicros(value: number): value is NonNegativeMicros {
+	return (
+		Number.isInteger(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER
+	);
+}
+
+function indexPayers(entries: StationFleetState["payerExposure"]) {
+	const index = new Map<PayerId, NonNegativeMicros>();
+	for (const entry of entries)
+		if (!index.has(entry.payer)) index.set(entry.payer, entry.exposureMicros);
+	return index;
+}
+
 function payerExposureFor(
 	state: StationFleetState,
 	payer: PayerId,
@@ -305,22 +313,80 @@ export interface PoolCandidate {
 	readonly costMicros: NonNegativeMicros;
 }
 
-function candidateKey(candidate: PoolCandidate): KeyTuple {
-	return keyTuple(
-		ROLE_PRIORITY[candidate.pool.role],
-		utilizationRatio(candidate.pool),
-		candidate.costMicros,
-		candidate.pool.priority ?? 0,
-		candidate.pool.poolId,
-	);
-}
-
 export function compareCandidates(
 	left: PoolCandidate,
 	right: PoolCandidate,
 ): Ordering {
-	return compareKeyTuples(candidateKey(left), candidateKey(right));
+	const leftRole = ROLE_PRIORITY[left.pool.role];
+	const rightRole = ROLE_PRIORITY[right.pool.role];
+	if (leftRole !== rightRole) return leftRole < rightRole ? -1 : 1;
+	const leftLoad = utilizationRatio(left.pool);
+	const rightLoad = utilizationRatio(right.pool);
+	if (leftLoad !== rightLoad) return leftLoad < rightLoad ? -1 : 1;
+	if (left.costMicros !== right.costMicros)
+		return left.costMicros < right.costMicros ? -1 : 1;
+	const leftPriority = left.pool.priority ?? 0;
+	const rightPriority = right.pool.priority ?? 0;
+	if (leftPriority !== rightPriority)
+		return leftPriority < rightPriority ? -1 : 1;
+	return compareCodeUnits(left.pool.poolId, right.pool.poolId);
 }
+
+export const stationUniqueSlots = (
+	reservations: StationFleetState["reservations"],
+): boolean =>
+	new Set(reservations.map((item) => item.slotId)).size === reservations.length;
+
+export const stationUniquePools = (
+	pools: StationFleetState["pools"],
+): boolean => new Set(pools.map((pool) => pool.poolId)).size === pools.length;
+
+export const stationUniquePayers = (
+	payerExposure: StationFleetState["payerExposure"],
+): boolean =>
+	new Set(payerExposure.map((entry) => entry.payer)).size ===
+	payerExposure.length;
+
+export const stationFundedReservations = (
+	payerExposure: StationFleetState["payerExposure"],
+	reservations: StationFleetState["reservations"],
+): boolean => {
+	const available = new Map<PayerId, number>();
+	for (const entry of payerExposure)
+		available.set(entry.payer, entry.exposureMicros);
+	for (const item of reservations) {
+		const balance = available.get(item.payer);
+		if (balance === undefined || balance < item.reservedMicros) return false;
+		available.set(item.payer, balance - item.reservedMicros);
+	}
+	return true;
+};
+
+export const stationUniqueJobs = (
+	reservations: StationFleetState["reservations"],
+): boolean =>
+	new Set(reservations.map((item) => item.jobId)).size === reservations.length;
+
+export const stationPayerBalance = (
+	exposureMicros: StationFleetState["exposureMicros"],
+	payerExposure: StationFleetState["payerExposure"],
+): boolean =>
+	exposureMicros ===
+	payerExposure.reduce((sum, entry) => sum + entry.exposureMicros, 0);
+
+export const stationPoolOccupancy = (
+	reservations: StationFleetState["reservations"],
+	pools: StationFleetState["pools"],
+): boolean => {
+	const active = new Map<RunnerPoolId, number>();
+	for (const item of reservations)
+		active.set(item.poolId, (active.get(item.poolId) ?? 0) + 1);
+	return (
+		pools.every((pool) => pool.activeJobs === (active.get(pool.poolId) ?? 0)) &&
+		pools.reduce((sum, pool) => sum + pool.activeJobs, 0) ===
+			reservations.length
+	);
+};
 
 export class StationFleet extends Domain.Aggregate("StationFleet", {
 	id: StationId,
@@ -341,6 +407,29 @@ export class StationFleet extends Domain.Aggregate("StationFleet", {
 		ReserveBalancedSlot,
 		ReleaseBalancedSlot,
 	],
+
+	invariants: {
+		uniqueSlots: (state) => stationUniqueSlots(state.reservations),
+		uniquePools: (state) => stationUniquePools(state.pools),
+		uniquePayers: (state) => stationUniquePayers(state.payerExposure),
+		fundedReservations: (state) =>
+			stationFundedReservations(state.payerExposure, state.reservations),
+		uniqueJobs: (state) => stationUniqueJobs(state.reservations),
+		payerBalance: (state) =>
+			stationPayerBalance(state.exposureMicros, state.payerExposure),
+		poolOccupancy: (state) =>
+			stationPoolOccupancy(state.reservations, state.pools),
+	},
+	transitions: {
+		slotSequence: ({ before, command, after }) =>
+			after.nextSlotSeq ===
+			before.nextSlotSeq + (command._tag === "ReserveBalancedSlot" ? 1 : 0),
+		reservationWithinBudget: ({ after, command }) =>
+			command._tag !== "ReserveBalancedSlot" ||
+			(after.reservations.some((item) => item.jobId === command.jobId) &&
+				(after.ceilingMicros === null ||
+					after.exposureMicros <= after.ceilingMicros)),
+	},
 	decide: {
 		ConfigureStationBudget: (state, cmd) => {
 			if (
@@ -381,12 +470,12 @@ export class StationFleet extends Domain.Aggregate("StationFleet", {
 				});
 			}
 
-			const excluded = new Set(cmd.excludedPoolIds);
+			const excluded =
+				cmd.excludedPoolIds.length === 0
+					? undefined
+					: new Set(cmd.excludedPoolIds);
 			const reasons: NonEmptyReason[] = [];
-			const eligible: Array<{
-				pool: PoolEntry;
-				costMicros: NonNegativeMicros;
-			}> = [];
+			let chosen: PoolCandidate | undefined;
 			let budgetBlocked:
 				| {
 						readonly requestedMicros: NonNegativeMicros;
@@ -395,8 +484,9 @@ export class StationFleet extends Domain.Aggregate("StationFleet", {
 				  }
 				| undefined;
 
+			let payers: Map<PayerId, NonNegativeMicros> | undefined;
 			for (const pool of state.pools) {
-				if (excluded.has(pool.poolId)) {
+				if (excluded?.has(pool.poolId)) {
 					reasons.push(NonEmptyReason.make(`${pool.poolId}:excluded`));
 					continue;
 				}
@@ -425,9 +515,12 @@ export class StationFleet extends Domain.Aggregate("StationFleet", {
 					continue;
 				}
 
-				const costMicros = NonNegativeMicros.make(
-					cmd.requirements.minutes * pool.costPerMinuteMicros,
-				);
+				const costMicros = cmd.requirements.minutes * pool.costPerMinuteMicros;
+				if (!isNonNegativeMicros(costMicros)) {
+					return new NoEligibleRunnerPool({
+						reasons: [NonEmptyReason.make(`${pool.poolId}:cost-overflow`)],
+					});
+				}
 				if (
 					state.ceilingMicros !== null &&
 					state.exposureMicros + costMicros > state.ceilingMicros
@@ -440,23 +533,37 @@ export class StationFleet extends Domain.Aggregate("StationFleet", {
 					reasons.push(NonEmptyReason.make(`${pool.poolId}:station-budget`));
 					continue;
 				}
-				const currentPayerExposure = payerExposureFor(state, pool.payer);
-				if (
-					pool.payerBudgetMicros !== null &&
-					currentPayerExposure + costMicros > pool.payerBudgetMicros
-				) {
-					budgetBlocked = {
-						exposureMicros: currentPayerExposure,
-						requestedMicros: costMicros,
-						ceilingMicros: pool.payerBudgetMicros,
-					};
-					reasons.push(NonEmptyReason.make(`${pool.poolId}:payer-budget`));
-					continue;
+				if (pool.payerBudgetMicros !== null) {
+					if (
+						payers === undefined &&
+						state.pools.length >= 32 &&
+						state.payerExposure.length >= 32
+					)
+						payers = indexPayers(state.payerExposure);
+					const currentPayerExposure =
+						payers === undefined
+							? payerExposureFor(state, pool.payer)
+							: (payers.get(pool.payer) ?? ZERO_MICROS);
+					if (currentPayerExposure + costMicros > pool.payerBudgetMicros) {
+						budgetBlocked = {
+							exposureMicros: currentPayerExposure,
+							requestedMicros: costMicros,
+							ceilingMicros: pool.payerBudgetMicros,
+						};
+						reasons.push(NonEmptyReason.make(`${pool.poolId}:payer-budget`));
+						continue;
+					}
 				}
-				eligible.push({ pool, costMicros });
+				const candidate = { pool, costMicros };
+				if (
+					chosen === undefined ||
+					compareCandidates(candidate, chosen) === -1
+				) {
+					chosen = candidate;
+				}
 			}
 
-			if (eligible.length === 0) {
+			if (!chosen) {
 				if (
 					budgetBlocked !== undefined &&
 					reasons.every((r) => r.endsWith("-budget") || r.endsWith(":excluded"))
@@ -466,10 +573,13 @@ export class StationFleet extends Domain.Aggregate("StationFleet", {
 				return new NoEligibleRunnerPool({ reasons });
 			}
 
-			eligible.sort(compareCandidates);
-			const chosen = eligible[0];
-			if (!chosen) return new NoEligibleRunnerPool({ reasons });
-
+			if (!isNonNegativeMicros(state.exposureMicros + chosen.costMicros)) {
+				return new NoEligibleRunnerPool({
+					reasons: [
+						NonEmptyReason.make(`${chosen.pool.poolId}:exposure-overflow`),
+					],
+				});
+			}
 			const slotId = SlotId.make(
 				`slot-${state.nextSlotSeq + 1}-${chosen.pool.poolId}`,
 			);

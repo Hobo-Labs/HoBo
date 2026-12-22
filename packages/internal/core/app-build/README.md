@@ -11,6 +11,13 @@ The commands package owns argument parsing, exit codes, remediation and
 deployment handoff. Its loader uses the same project path checks and source
 snapshots as the build engine. Codegen owns the compiler and generated tree.
 
+Container services use gzip level 4 for OCI export through Docker Buildx or
+`buildctl`. Both rewrite timestamps using the source date epoch. The build
+checks layer digests and uncompressed diff IDs before accepting an archive.
+Within one archive, validation hashes each distinct blob once and decompresses
+each shared gzip layer once. Every layer reference still has to match its
+declared size, supported encoding and root filesystem diff ID.
+
 ## Verification
 
 Build tests exercise manifest parsing, container output, the componentizer

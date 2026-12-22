@@ -64,7 +64,7 @@ those imports through their host.
 - `wit/deps/hobo-*` — first-party interface packages (`hobo:runtime`, queue, scheduler, blob-events).
 - `wit/deps/wasi-*` — vendored `wasi:*` WIT sources with SHA-256 pins recorded in `wit-lock.json`.
 - `wit-lock.json` — schema `hobo.wit-toolchain-lock/v1`; exact toolchain floor per ADR-0085.
-- `src/generated/` — jco-emitted `.d.ts` bindings per world (never hand-edited; regenerate with `pnpm wit:gen`). A generated file with no import or export ends in an `export {};` line so it stays a module.
+- `src/generated/` — jco-emitted `.d.ts` bindings per world (never hand-edited; regenerate with `node --run wit:gen`). A generated file with no import or export ends in an `export {};` line so it stays a module.
 - A staged `local-services` world generates type-only package exports for the pinned
   `@hobo/runtime-wit/wasi-keyvalue-store` and `@hobo/runtime-wit/wasi-blobstore` subsets used by
   local test services. These are the vendored interfaces, not the full WASI APIs.
@@ -77,12 +77,25 @@ Hosts that do not implement their semantics must reject components requiring the
 ## Commands
 
 ```bash
-pnpm --filter @hobo/runtime-wit run wit:gen              # regenerate bindings
-pnpm --filter @hobo/runtime-wit run wit:check            # fail on binding drift (ADR-0037)
-pnpm --filter @hobo/runtime-wit run codegen              # alias for wit:gen
-pnpm --filter @hobo/runtime-wit run roundtrip            # forward↔reverse surface parity
-pnpm --filter @hobo/runtime-wit test
+cd packages/internal/runtime/wit
+node --run wit:gen     # regenerate bindings
+node --run wit:check   # fail on binding drift (ADR-0037)
+node --run codegen     # alias for wit:gen
+node --run roundtrip   # compare the SDK world with a real component
+node --run test
 ```
+
+Named imports share the parsed lock and one verified interface body per kind
+within a render. Each new render rereads its inputs. Vendored verification
+reads and hashes each distinct path once per call. It checks batches of up
+to 16 pins, retaining lock order for both the result and the first failure.
+Every pin still has its own surface and digest checks.
+
+From this directory, run
+`node --import ../../../../scripts/lib/ts-loader.mts bench/wit-inputs.ts`
+to measure one, eight and 64 imports plus full vendored verification.
+The benchmark reports the median of 21 samples after two warm-ups and
+compares batched imports with individually rendered imports.
 
 The named-bindings integrity test runs generated drivers through the repository
 TypeScript loader, which it finds with `repoPath` from `@hobo/repo-root`.
@@ -93,7 +106,8 @@ TypeScript loader, which it finds with `repoPath` from `@hobo/repo-root`.
 2. `wit-lock.json` records each pin as `namespace:package/interface@semver@stability` plus `sha256:` digest.
 3. `verifyVendoredWit` fails closed on digest mismatch before any pin can be used.
 4. jco `@bytecodealliance/jco@1.43.0` is the canonical TS binding generator; `wit-bindgen-cli@0.58.0` is compatibility-smoke only.
-5. `wit:gen` and the component round trip run jco as `node -- <jco> <command>`, with option values bound (`--out-dir=<dir>`, `--output=<file>`) and WIT or Wasm paths after `--`, so a path starting with `-` is never read as a flag. A relative `outDir` resolves against the caller's working directory.
+5. `wit:gen` loads jco once for all worlds and normalizes declarations in memory before replacing the output tree. A relative `outDir` resolves against the caller's working directory. The drift check compares the full file list and contents without writing a second tree.
+6. The component round trip uses the pinned jco-transpile Wasm tools to embed the SDK world, create a component and extract its WIT in memory. Both paths pass file names directly to library APIs so a leading dash cannot become a CLI flag.
 
 ## Parse, don't validate
 

@@ -10,6 +10,7 @@ import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	createSqliteDomainPlatform,
@@ -74,6 +75,77 @@ afterEach(() => {
 });
 
 describe("@hobo/iac-alchemy SQLite domain platform", () => {
+	it("reads only the page and new tail rows, with a separate cursor per subscription", async () => {
+		const driver = createNodeSqliteDriver({ path: ":memory:" });
+		const rowCounts: number[] = [];
+		const platform = createSqliteDomainPlatform({
+			...driver,
+			prepare(sql) {
+				const statement = driver.prepare(sql);
+				if (!sql.includes("FROM domain_view_entries")) return statement;
+				return {
+					...statement,
+					all(...params) {
+						const rows = statement.all(...params);
+						rowCounts.push(rows.length);
+						return rows;
+					},
+				};
+			},
+		});
+		const layer = CounterDomain.layer(Layer.empty).pipe(
+			Layer.provide(platform),
+		);
+		try {
+			await Effect.runPromise(
+				Effect.gen(function* () {
+					const counters = yield* CounterAggregate;
+					const views = yield* CounterSummaryView;
+					const aggregateId = CounterId.make("paged");
+					const key = CounterAggregate.ref(aggregateId);
+					const send = (delta: number) =>
+						counters.send(new IncrementCounter({ aggregateId, delta }), {
+							commandId: `page-${delta}`,
+						});
+					yield* Effect.forEach(
+						Array.from({ length: 20 }, (_, i) => i + 1),
+						send,
+						{ discard: true },
+					);
+					rowCounts.length = 0;
+					const asc = yield* views.list(key, { after: 16, take: 2 });
+					const desc = yield* views.list(key, {
+						after: 5,
+						take: 2,
+						order: "desc",
+					});
+					expect(asc.entries.map((entry) => entry.event.delta)).toEqual([
+						17, 18,
+					]);
+					expect(desc.entries.map((entry) => entry.event.delta)).toEqual([
+						4, 3,
+					]);
+					expect([asc.cursor, desc.cursor]).toEqual([18, 3]);
+					const tail = views
+						.events(key, { after: 19 })
+						.pipe(Stream.map((entry) => entry.event.delta));
+					const live = yield* tail.pipe(
+						Stream.tap((delta) => (delta === 20 ? send(21) : Effect.void)),
+						Stream.take(2),
+						Stream.runCollect,
+					);
+					expect(live).toEqual([20, 21]);
+					expect(yield* tail.pipe(Stream.take(2), Stream.runCollect)).toEqual([
+						20, 21,
+					]);
+					expect(rowCounts).toEqual([3, 3, 1, 1, 2]);
+				}).pipe(Effect.provide(layer), Effect.timeout("5 seconds")),
+			);
+		} finally {
+			driver.close();
+		}
+	});
+
 	it("requires a separate vault key store and preserves its ownership", async () => {
 		const driver = createNodeSqliteDriver({ path: ":memory:" });
 		try {
@@ -513,7 +585,7 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 		const failingAudit = AuditIncrementPolicy.toLayer(
 			Effect.succeed(
 				Effect.fn(function* () {
-					yield* Effect.die(new Error("audit sink unavailable"));
+					return yield* Effect.die(new Error("audit sink unavailable"));
 				}),
 			),
 		);

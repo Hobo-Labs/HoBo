@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -319,8 +319,38 @@ const localGit = (args: readonly string[], env: NodeJS.ProcessEnv = {}) =>
 		env: { ...process.env, ...env, GIT_NO_LAZY_FETCH: "1" },
 	});
 
-function changedTestSettings(from: string, to: string) {
+export function localObjectsOnlyGit(): readonly string[] | undefined {
+	const probe = (...args: string[]) =>
+		spawnSync("git", args, {
+			encoding: "utf8",
+			env: { ...process.env, GIT_NO_LAZY_FETCH: "1" },
+		});
+	if (probe("--no-lazy-fetch", "--version").status === 0)
+		return ["--no-lazy-fetch"];
+	if (probe("rev-parse", "--git-dir").status !== 0) return;
+	if (probe("config", "--get", "extensions.partialClone").status !== 1) return;
+	const promisors = probe(
+		"config",
+		"--type=bool",
+		"--get-regexp",
+		"^remote\\..*\\.promisor$",
+	);
+	if (promisors.status === 1) return [];
+	if (
+		promisors.status !== 0 ||
+		promisors.stdout.split("\n").some((line) => line.endsWith(" true"))
+	)
+		return;
+	return [];
+}
+
+function changedTestSettings(
+	flags: readonly string[],
+	from: string,
+	to: string,
+) {
 	const raw = localGit([
+		...flags,
 		"diff",
 		"--raw",
 		"--no-renames",
@@ -361,16 +391,19 @@ export function independentSettingsBase(
 		headTree === testedTree
 	)
 		return;
+	const flags = localObjectsOnlyGit();
+	if (!flags) return;
 	try {
 		const parent = localGit([
+			...flags,
 			"rev-parse",
 			"--verify",
 			"--end-of-options",
 			`${base}^1`,
 		]).trim();
 		if (!SHA.test(parent)) return;
-		const advanced = changedTestSettings(parent, base);
-		const queued = changedTestSettings(base, headTree);
+		const advanced = changedTestSettings(flags, parent, base);
+		const queued = changedTestSettings(flags, base, headTree);
 		if (
 			!advanced ||
 			!queued ||
@@ -380,7 +413,9 @@ export function independentSettingsBase(
 		const scratch = mkdtempSync(join(tmpdir(), "hobo-receipt-"));
 		try {
 			const git = (...args: string[]) =>
-				localGit(args, { GIT_INDEX_FILE: join(scratch, "index") }).trim();
+				localGit([...flags, ...args], {
+					GIT_INDEX_FILE: join(scratch, "index"),
+				}).trim();
 			git("read-tree", headTree);
 			git("restore", "--staged", `--source=${parent}`, "--", ...advanced.paths);
 			if (git("write-tree") === testedTree) return parent;
@@ -527,10 +562,15 @@ export async function decideProvenTreeDelta(
 		verifiedTree ??= verified;
 	}
 	if (verifiedTree) return verifiedTree;
-	if (differentTrees || differentBases)
+	if (differentTrees || differentBases) {
+		const unverifiable =
+			differentTrees && input.allowIndependentSettings && !localObjectsOnlyGit()
+				? ", independent settings unverifiable: cannot establish local-only Git access without --no-lazy-fetch"
+				: "";
 		return refuse(
-			`checkpoint shadow: different trees=${differentTrees}, workspace receipts on different trees=${workspaceReceipts}, matching trees with different bases=${differentBases}`,
+			`checkpoint shadow: different trees=${differentTrees}, workspace receipts on different trees=${workspaceReceipts}, matching trees with different bases=${differentBases}${unverifiable}`,
 		);
+	}
 	return refuse("no green PR Fabric run recorded the tree it tested");
 }
 
@@ -617,6 +657,47 @@ function pullRequestRun(value: JsonValue): PullRequestRun | undefined {
 		head_repository: repositoryAnswer(answer.head_repository),
 		pull_requests: pullRequests,
 	};
+}
+
+export function passingFabricRun(
+	text: string,
+	repository: string,
+	number: number,
+	head: string,
+): boolean {
+	const payload = asObject(parseJson(text));
+	const rows = payload?.workflow_runs;
+	if (!Array.isArray(rows) || rows.length !== payload?.total_count)
+		return false;
+	let latest = 0;
+	let green = false;
+	const seen = new Set<number>();
+	for (const row of rows) {
+		const run = pullRequestRun(row);
+		const serial = asNumber(asObject(row)?.run_number);
+		if (
+			!run ||
+			!serial ||
+			!Number.isSafeInteger(serial) ||
+			serial < 1 ||
+			seen.has(serial)
+		)
+			return false;
+		seen.add(serial);
+		if (
+			!run.pull_requests?.some((pr) => pr.number === number) ||
+			serial <= latest
+		)
+			continue;
+		latest = serial;
+		green = isGreenRunFor(
+			run,
+			{ repository, workflowBasename: "hobo-ci.yml" },
+			number,
+			head,
+		);
+	}
+	return green;
 }
 
 export async function fetchPullRequestRuns(options: {

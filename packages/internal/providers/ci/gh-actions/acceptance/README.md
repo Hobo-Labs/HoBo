@@ -25,17 +25,17 @@ shell step emits those same identities into a unique completion marker. The
 harness refuses missing JIT, a mismatched host label, a skipped original job or
 an unexpected marker. It does not run a separate multi-job graph under one lease.
 
-Six actual executions share one relay and durable ledger. Two free minutes on
-each of WarpBuild, Depot, Blacksmith and GitHub are consumed first. The fifth
-execution bills the cheapest provider (WarpBuild); its provider budget then
-forces Depot for the sixth. The exhausted account refuses the seventh job with
-no dispatch or launch. The configuration is stored and so validated: a
+All 27 executions share one relay and durable ledger. Each of the 24 hosted
+provider adapters and GitHub consumes two free minutes. The next job bills the
+cheapest provider (WarpBuild), whose budget then forces a fallback to Depot.
+The exhausted account refuses the next job without dispatch or launch.
+The configuration is stored and so validated: a
 Kubernetes bridge host must name the `gh-actions` backend, and then ranks
 GitHub-hosted runners behind it, so it is not part of this free-first scenario.
 A signed delivery is acknowledged as `accepted` once it is in the inbox; the
 harness then waits for the worker tick to reserve, dispatch or settle it. Completion is signed, host shutdown and runner
 cleanup are checked. The service drains accepted HTTP/worker activity and closes
-its own database, then a new service reopens it. All six signed completions
+its own database, then a new service reopens it. All 27 signed completions
 are replayed over the restarted HTTP service, where the inbox recognises each
 signed body as a `duplicate`, while its
 worker revisits pending budget-denied demand. Two clean service drains and no
@@ -44,7 +44,7 @@ fixtures; actual vendor free allowances and invoices are not inferred.
 
 The evidence directory retains the workflow copy, per-job identity markers,
 relay database, `service-events.json` and `report.json` (including worker, restart
-and drain counts). All six jobs use native act execution on the
+and drain counts). All 27 jobs use native act execution on the
 local machine. Provider routing and execution linkage are proved; compatibility
 of nested runners on vendor-hosted machines and live GitHub queue consumption
 require live acceptance.

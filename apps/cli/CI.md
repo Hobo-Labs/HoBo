@@ -171,9 +171,10 @@ When `.hobo/ci.json` has an `agent` block, `hobo ci serve` also starts the
 [CI agent](../../packages/internal/providers/ci/queue-agent/README.md) beside the relay: it plans the merge queue
 and resolves merge conflicts with the configured model, in the mode the block
 sets (`observe` writes nothing to GitHub). The agent keeps its journal and
-clones under `<HOBO_HOME>/ci/serve/agent`, and reads each model credential
-from this process's environment by the name the block references; a name that
-is not set stops the serve. **`--no-agent`** serves without it. The agent is a
+clones under `<HOBO_HOME>/ci/serve/agent`, and reads each credential the
+block references (`owner://NAME`) from the owner's secret store, the same
+store the relay's App credentials come from; an entry the store does not hold
+stops the serve. **`--no-agent`** serves without it. The agent is a
 separate package, `@hobo/ci-agent`, loaded only when a block is present; a
 `hobo` install without it refuses to serve such a project unless `--no-agent`
 is passed.
@@ -538,7 +539,11 @@ hobo ci route --github ubuntu-24.04 --depot auto --facts facts.json --json
 [runner order](../../packages/internal/ci/core/RUNNER-ORDER.md) and shows the walk: the committed
 `runnerOrder` in `.hobo/ci.json` (the default order, fleet then machines then
 GitHub-hosted, when there is none), the label the job would ask each runner
-type for, and every step passed over with its reason. It contacts nothing.
+type for, and every step passed over with its reason. With a selected relay the preview reads saved provider settings. Otherwise
+it runs offline. It never reserves capacity or launches a job.
+Use an explicit label for a custom profile such as
+`--namespace namespace-profile-build`. The `auto` option needs a catalog size
+to check the requested vCPU minimum.
 `--facts` names a JSON file, relative to the checkout or absolute, saying what
 is true now (fleet room, machines, minutes used, money spent, tripped runner
 types); without it the fleet and machines are absent and no limit is measured.
@@ -640,7 +645,20 @@ other providers and arbitrary workflow dependencies require their own acceptance
 
 ## Runner provider integrations (`hobo ci connect <provider>`)
 
-`hobo ci connect` with no provider still sets up the HoBo relay (alias of `enable`); `hobo ci serve` still hosts the relay. With a provider, it records a third-party GitHub Actions runner integration in `.hobo/ci.json` under `integrations` and prints the provider's own sign-in step:
+`hobo ci connect` without a provider sets up the HoBo relay (alias of `enable`).
+For shared runner settings, open the relay's [provider dashboard](../ci-platform/README.md#configure-runners-across-sessions)
+at `/ci/providers` or use the CLI.
+
+```sh
+hobo ci providers --relay https://ci.example.com
+hobo ci connect blacksmith --org Hobo-Labs --relay https://ci.example.com
+```
+
+A selected relay comes from `--relay`, the authenticated session or
+`HOBO_CI_RELAY_URL`. The CLI reads and updates that account across checkouts.
+Complete the provider's sign-in and enable new integrations on the dashboard.
+No relay selection keeps the local `.hobo/ci.json` workflow. Use `--config <path>`
+to explicitly edit a local file, or `--dry-run` to inspect setup without saving.
 
 ```sh
 hobo ci connect blacksmith --org Hobo-Labs
@@ -656,6 +674,17 @@ hobo ci connect boat --org Hobo-Labs --launch           # runs `boat ci connect`
 | Depot | `github-app` (runners), `oidc` (builds), `secret-ref` fallback (`DEPOT_TOKEN`) | Connect GitHub Actions in the Depot dashboard (org owner); for OIDC add a trust relationship and grant `id-token: write` | `depot-ubuntu-24.04` … |
 | Jog (usejog) | `github-app` only; no tokens | Install the Jog GitHub App; private repos only; prepaid credits | `jog` |
 | Boat | `device` (`boat ci connect` browser ceremony), `secret-ref` fallback (`BOAT_API_KEY`) | Complete `boat ci connect [--org]`; paid plan | `boat`, `boat-small`, `boat-large`, `boat-xlarge` |
+
+The other hosted providers use `github-app`. Run `hobo ci connect namespace --dry-run`
+with any hosted key from `hobo ci --help` to see its installation URL and default
+label. The [CI platform](../ci-platform/README.md) generates the account policy
+for all 24 providers. On a hosted relay, select repositories, allow the
+desired visibility, enable routing and copy the GitHub Actions workflow from
+`/ci/providers`. The provider bills the build directly. No bridge offer is
+required for this workflow. Run `hobo ci route --hosted --repo owner/name
+--relay https://ci.example.com` to preview against GitHub repository metadata.
+The optional `--platform` defaults to `linux-x64`. Existing `runs-on: hobo`
+jobs continue through isolated routing. See the [provider eligibility table](../ci-platform/README.md#repository-eligibility-and-provider-settings).
 
 Secrets never pass through HoBo:
 

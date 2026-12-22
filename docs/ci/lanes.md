@@ -220,6 +220,19 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   lane because lanes run inside `ci:verify` after preflight and the install,
   and a split plan runs them only on a second runner. The check cannot see a
   pull request record that still lags when the job reads it.
+
+  After verifying the tree, the same step checks the [base drift rules](stack-landing.md#when-a-stack-has-fallen-behind)
+  before any reuse decision. The first parent must equal the event base. A
+  second parent must match the current PR head. Squash groups have only one
+  parent, so the comparison always uses the PR head already verified above.
+  The event base must contain the checkout’s `origin/main` and the base named
+  by the queue ref. This includes earlier speculative entries in the base
+  changes. The PR side excludes inherited files identical in the head and
+  base, then includes every actual change from the event base to the group.
+  A verified group with the same tree as its base has no changes to compare.
+  For changed groups, an overlap, ambiguous history
+  or unexpected parents fail the step. The drift check reads local Git objects
+  and grants no credit toward other checks.
 - **Fabric** routes the `Validate planned checks` job through RelayRunner.
   The job checks out full history, plans lanes from the tested tree, and runs focused plans
   in that checkout. Only the planner looks up queue evidence. When the work left
@@ -400,6 +413,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   closure in one pass with the workspace compiler driver before validating the relay's
   generated sources, bundling and validating the plugin. The Vercel deployment CLI
   is installed separately by the full workspace install.
+  The architecture guard rejects new static `*.pact.json` files in the Git index
+  during pre-commit and in the branch diff during promotion. Unstaged files
+  stay outside the staged check. Keep executable Pact tests in the owning package.
   The architecture guard classifies private manifests under `tools/` that declare
   only development dependencies as tooling when the workspace contains no code.
   The pinned version toolchain is prepared alongside that build and must pass before
@@ -443,7 +459,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   non-Turbo lanes concurrently, starting with the longest estimates, and `turbo: true` lanes one at
   a time in plan order. Fabric builds release integration dependencies once and lets Vitest schedule
   both integration projects within the runner's worker budget. Each lane gets private `LANE_TMP`
-  and `LANE_ARTIFACTS`; `pricing-models` uses `scripts/lib/model-check.mts` with a separate temporary
+  and `LANE_ARTIFACTS`; `pricing-models` uses `@hobo/model-check` with a separate temporary
   directory for each checker. Exit 78 means "not needed for this diff". The runner sets its
   exit status and lets Node flush standard output, so a long failing lane's whole log reaches the
   job log instead of being cut off at the pipe buffer; `scripts/test/ci-lanes-output.test.ts`
@@ -570,9 +586,9 @@ image publisher, its permissions, and its relay and cache policies.
 Changes to the publisher still select the provider tests that read its deployment
 files. Editing the image build script also selects the full provider suite.
 
-The private workspaces `tools/control-plane-integration`, `tools/provider-planning`,
-`tools/provider-conformance` and `tools/service-emulators` declare test dependencies
-separately. Only the service emulator needs the GitHub relay and its Alchemy build.
+The private workspaces `tools/control-plane-integration`, `tools/iac-alchemy-integration`,
+`tools/provider-planning`, `tools/provider-conformance` and `tools/service-emulators`
+declare test dependencies separately. Only the service emulator needs the GitHub relay and its Alchemy build.
 Single-provider client tests belong in the provider package. CLI tests own
 command behavior, process boundaries and CLI integration.
 The CLI topology integration tests reuse Node bytecode across subprocesses

@@ -1,10 +1,10 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import {
 	admissionContext,
 	fleetProjection,
-} from "../../internal/economics/backend-routing/model/check-admission.mts";
+} from "@hobo/economics-backend-routing/model/check-admission";
+import { solveSmt } from "@hobo/model-check/smt";
 import { dispatchContext } from "./mailbox.mts";
 
 ok(admissionContext);
@@ -23,7 +23,7 @@ const proof = [
 	readFileSync(new URL("FleetDispatch.smt2", import.meta.url), "utf8"),
 ].join("\n");
 const verify = (body: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:45"], {
+	solveSmt(45, {
 		input: body,
 		encoding: "utf8",
 	}).trim();
@@ -46,6 +46,27 @@ strictEqual(
 );
 for (const [from, to] of [
 	["(= tick observed)", "true"],
+	["(= admitted admission)", "(= admitted false)"],
+	["(and reserved (not expired))", "false"],
+	["(and settled (not expired) success)", "false"],
+	[
+		"live encodable pathsNamed targetAuthorized",
+		"live pathsNamed targetAuthorized",
+	],
+	[
+		"live encodable pathsNamed targetAuthorized",
+		"live encodable targetAuthorized",
+	],
+	["fleetReady accepted fresh)", "fleetReady accepted)"],
+	["fleetReady accepted fresh)", "fleetReady fresh)"],
+	[
+		"accepted fresh committed confirmed (= result 1)",
+		"accepted fresh confirmed (= result 1)",
+	],
+	[
+		"accepted fresh committed confirmed (= result 1)",
+		"accepted fresh committed (= result 1)",
+	],
 	["(= admitted admission)", "true"],
 	["(not impl_epoch)", "true"],
 	["(not impl_unsafeLoss)", "true"],

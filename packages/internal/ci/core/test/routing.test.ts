@@ -53,7 +53,7 @@ function offer(id: string, free = 0, price = 1000) {
 		provider: id === "gh" ? "github" : "blacksmith",
 		providerAccountId: id,
 		enabled: true,
-		runsOn: "ubuntu-24.04",
+		runsOn: id === "gh" ? "ubuntu-24.04" : "blacksmith-2vcpu-ubuntu-2404",
 		freeMinutes: free,
 		priceMicrosPerMinute: price,
 		budgetMicros: 1000000,
@@ -383,6 +383,7 @@ describe("account allocation routing", () => {
 		const a = account();
 		const depot = offer("depot", 0, 1);
 		depot.provider = "depot";
+		depot.runsOn = "depot-ubuntu-24.04";
 		depot.providerAccountId = "payer";
 		const other = offer("blacksmith");
 		other.providerAccountId = "payer";

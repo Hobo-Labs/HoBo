@@ -7,6 +7,10 @@ export default defineConfig({
 	jsPlugins: [
 		{ name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },
 		{ name: "hobo", specifier: "./tools/oxlint/hobo/index.ts" },
+		{
+			name: "anti-slop-hobo",
+			specifier: "./tools/oxlint/anti-slop-hobo/index.ts",
+		},
 	],
 	rules: {
 		"eslint/no-constant-binary-expression": "error",
@@ -43,6 +47,7 @@ export default defineConfig({
 		"anti-slop/no-known-value-widening": "error",
 		"anti-slop/no-module-mocking": "error",
 		"anti-slop/no-object-parameters": "error",
+		"anti-slop/no-partial-order-comparison": "error",
 		"anti-slop/no-reflect-apply": "error",
 		"anti-slop/no-reflect-get": "error",
 		"anti-slop/no-runtime-typeof": "error",
@@ -58,6 +63,7 @@ export default defineConfig({
 		"anti-slop/no-widen-then-assert": "error",
 		"hobo/no-input-default-coercion": "error",
 		"hobo/no-unchecked-map-entries": "error",
+		"anti-slop-hobo/no-interactive-package-manager-spawn": "error",
 		"no-restricted-imports": [
 			"error",
 			{
@@ -192,6 +198,8 @@ export default defineConfig({
 			],
 			rules: {
 				"anti-slop-hobo/no-fail-open-decision": "error",
+				"anti-slop-hobo/no-handle-cleared-before-revoke": "error",
+				"anti-slop-hobo/no-not-found-as-revoked": "error",
 				"anti-slop-hobo/no-raw-mcp-handshake-name": "error",
 				"anti-slop-hobo/no-recency-correlated-result": "error",
 				"anti-slop-hobo/no-unbounded-module-cache": "error",
@@ -219,6 +227,18 @@ export default defineConfig({
 			},
 		},
 		{
+			files: ["packages/internal/providers/*/*/test/**"],
+			jsPlugins: [
+				{
+					name: "anti-slop-hobo",
+					specifier: "./tools/oxlint/anti-slop-hobo/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-hobo/no-handmade-provider-fake": "error",
+			},
+		},
+		{
 			files: ["**"],
 			jsPlugins: [
 				{
@@ -227,6 +247,7 @@ export default defineConfig({
 				},
 			],
 			rules: {
+				"anti-slop-hobo/no-tagged-digest-image": "error",
 				"anti-slop-hobo/require-process-group-guard": "error",
 			},
 		},
@@ -258,6 +279,52 @@ export default defineConfig({
 			files: ["apps/mcp/src/handshake.ts"],
 			rules: {
 				"anti-slop-hobo/no-raw-mcp-handshake-name": "off",
+			},
+		},
+		{
+			files: [
+				"packages/internal/providers/**/test/**/*.test.*",
+				"packages/internal/providers/**/test/**/support/**",
+			],
+			jsPlugins: [
+				{
+					name: "anti-slop-hobo",
+					specifier: "./tools/oxlint/anti-slop-hobo/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-hobo/no-provider-double-without-pact": "error",
+			},
+		},
+		{
+			files: [
+				"packages/**",
+				"apps/**",
+				"tools/**",
+				"scripts/**",
+				"test/**",
+				"examples/**",
+			],
+			jsPlugins: [
+				{
+					name: "anti-slop-hobo",
+					specifier: "./tools/oxlint/anti-slop-hobo/index.ts",
+				},
+			],
+			rules: {
+				"anti-slop-hobo/no-lifo-global-restore": "error",
+			},
+		},
+		{
+			files: [
+				"**/*.test.ts",
+				"**/*.test.mts",
+				"**/*.test.tsx",
+				"**/*.spec.ts",
+				"scripts/test/fixtures/anti-slop-hobo/**",
+			],
+			rules: {
+				"anti-slop-hobo/no-lifo-global-restore": "off",
 			},
 		},
 	],

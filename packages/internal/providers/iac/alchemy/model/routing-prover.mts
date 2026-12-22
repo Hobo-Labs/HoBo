@@ -23,7 +23,7 @@ async function fullAgreement() {
 		},
 	});
 	try {
-		const prover = await import("@alchemy.run/domain/Prove");
+		const { freshProver: prover } = await import("./fresh-prover.mts");
 		strictEqual(loaded, true);
 		return prover;
 	} finally {

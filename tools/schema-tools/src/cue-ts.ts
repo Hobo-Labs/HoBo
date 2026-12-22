@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process";
-import { mkdtemp } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdir, readdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compile as compileTypes } from "json-schema-to-typescript";
@@ -88,11 +89,28 @@ let build: Promise<string> | undefined;
 
 export function buildCueTs(): Promise<string> {
 	build ??= (async () => {
-		const out = join(
-			await mkdtemp(join(tmpdir(), "hobo-cue-ts-")),
-			process.platform === "win32" ? "cue-ts.exe" : "cue-ts",
+		const bundled = fileURLToPath(new URL("../bin/cue-ts", import.meta.url));
+		if (existsSync(bundled)) return bundled;
+		const cache = fileURLToPath(
+			new URL("../node_modules/.cache/hobo-cue-ts/", import.meta.url),
 		);
-		await run("go", ["build", "-o", out, "."], CUE_TS_DIR);
+		await mkdir(cache, { recursive: true });
+		const hash = createHash("sha256");
+		for (const name of (await readdir(CUE_TS_DIR)).sort()) {
+			if (/^(go\.(mod|sum)|.*\.go)$/.test(name) && !name.endsWith("_test.go")) {
+				hash.update(name).update(await readFile(join(CUE_TS_DIR, name)));
+			}
+		}
+		const slot = hash.digest().readUInt32BE() % 4;
+		const out = join(
+			cache,
+			`cue-ts-${process.platform}-${process.arch}-${slot}${process.platform === "win32" ? ".exe" : ""}`,
+		);
+		await run(
+			"go",
+			["build", "-buildvcs=false", "-ldflags=-s -w", "-o", out, "."],
+			CUE_TS_DIR,
+		);
 		return out;
 	})();
 	return build;

@@ -234,3 +234,27 @@ describe("debug replay contract", () => {
 		}
 	});
 });
+
+it("captures the supplied instant before buffering and replays identical chunk metadata", async () => {
+	async function record() {
+		const fixtures = createMemoryDualFixtures();
+		let ms = 1_700_000_000_000;
+		const recorder = createDebugReplayRecorder({
+			correlation: buildCorrelation({ stationId: "local" }),
+			store: fixtures.blobs,
+			index: fixtures.index,
+			now: () => new Date(ms).toISOString(),
+		});
+		recorder.record({ track: "test", metadata: { ok: true } });
+		ms += 100;
+		recorder.record({ track: "test", timestamp: 42, metadata: { ok: true } });
+		const result = await recorder.stop();
+		const chunk = result?.chunks[0];
+		if (!chunk) throw new Error("recording did not produce a chunk");
+		const events = await fixtures.blobs.get(chunk.blobRef);
+		expect(events?.map((e) => e.timestamp)).toEqual([1_700_000_000_000, 42]);
+		expect(chunk.createdAt).toBe(new Date(ms).toISOString());
+		return result;
+	}
+	expect(await record()).toEqual(await record());
+});

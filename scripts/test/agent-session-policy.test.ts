@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, describe, it } from "node:test";
@@ -273,6 +273,54 @@ describe("the offline pull request ledger", () => {
 			["claude/s-k2-b"],
 		);
 	});
+	it("clears an entry whose head landed as a squash commit", () => {
+		const repo = mkdtempSync(join(tmpdir(), "hobo-session-ledger-"));
+		scratch.push(repo);
+		git(repo, ["init", "--quiet", "--initial-branch=main"]);
+		git(repo, [
+			"commit",
+			"--quiet",
+			"--allow-empty",
+			"--no-verify",
+			"-m",
+			"root",
+		]);
+		const root = git(repo, ["rev-parse", "HEAD"]);
+		git(repo, ["checkout", "--quiet", "-b", "claude/s-k3-a"]);
+		writeFileSync(join(repo, "a.txt"), "a\n");
+		git(repo, ["add", "a.txt"]);
+		git(repo, ["commit", "--quiet", "--no-verify", "-m", "a"]);
+		const squashedHead = git(repo, ["rev-parse", "HEAD"]);
+		git(repo, ["checkout", "--quiet", "-b", "claude/s-k3-b", root]);
+		writeFileSync(join(repo, "b.txt"), "b\n");
+		git(repo, ["add", "b.txt"]);
+		git(repo, ["commit", "--quiet", "--no-verify", "-m", "b"]);
+		const openHead = git(repo, ["rev-parse", "HEAD"]);
+		const squash = git(repo, [
+			"commit-tree",
+			`${squashedHead}^{tree}`,
+			"-p",
+			root,
+			"-m",
+			"a (#1)",
+		]);
+		git(repo, ["update-ref", "refs/remotes/origin/main", squash]);
+		const ledger = gitLedger(repo);
+		ledger.record({
+			head: "claude/s-k3-a",
+			workstream: "claude/s-k3",
+			commit: squashedHead,
+		});
+		ledger.record({
+			head: "claude/s-k3-b",
+			workstream: "claude/s-k3",
+			commit: openHead,
+		});
+		assert.deepEqual(
+			ledger.open("claude/s-k3").map((entry) => entry.head),
+			["claude/s-k3-b"],
+		);
+	});
 });
 
 describe("refusing broad full-repo test sweeps by default", () => {
@@ -372,6 +420,17 @@ describe("refusing broad full-repo test sweeps by default", () => {
 describe("refusing toolchains HoBo replaced", () => {
 	it("refuses running TypeScript through tsx and Cloudflare through wrangler", () => {
 		for (const [command, banned] of [
+			["tsc --noEmit", "tsc"],
+			["pnpm tsc --noEmit", "tsc"],
+			["pnpm -w tsc --noEmit", "tsc"],
+			["pnpm -w exec tsc --build", "tsc"],
+			["yarn tsc --build", "tsc"],
+			["node node_modules/typescript-legacy/bin/tsc", "tsc"],
+			["node node_modules/typescript-native/bin/tsc", "tsc"],
+			["node node_modules/typescript/lib/tsc.js", "tsc"],
+			["pnpm exec tsc -p tsconfig.json", "tsc"],
+			["node node_modules/typescript/bin/tsc --build", "tsc"],
+			["npx tsx@latest a.ts", "tsx"],
 			["tsx scripts/ci/route-runner.mts", "tsx"],
 			["npx tsx scripts/ci/route-runner.mts", "tsx"],
 			["pnpm --filter @hobo/cli exec tsx src/main.ts", "tsx"],
@@ -399,6 +458,9 @@ describe("refusing toolchains HoBo replaced", () => {
 	it("allows native type stripping, searches, .tsx files and heredoc text", () => {
 		for (const command of [
 			"node --experimental-strip-types --test scripts/test/a.test.ts",
+			"pnpm exec tsrs -p tsconfig.json",
+			"pnpm -w tsrs -p tsconfig.json",
+			"npm -w tsc run build",
 			"rg -- '--import tsx' package.json",
 			"grep -E 'jsx|tsx|wrangler' docs/a.md",
 			'git log --grep="a|tsx"',

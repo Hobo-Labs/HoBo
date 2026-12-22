@@ -17,6 +17,7 @@ import {
 	type TimerOptions,
 	type VirtualClock,
 } from "@hobo/core";
+import { compareCodeUnits } from "@hobo/core/order";
 
 import {
 	appendTrace,
@@ -226,7 +227,7 @@ function nextDueFire(store: QueueClockStore): DueFire | undefined {
 	candidates.sort(
 		(left, right) =>
 			left.fireAtMs - right.fireAtMs ||
-			left.kind.localeCompare(right.kind) ||
+			compareCodeUnits(left.kind, right.kind) ||
 			compareSameKind(left, right),
 	);
 	return candidates[0];
@@ -237,7 +238,10 @@ function compareSameKind(left: DueFire, right: DueFire): number {
 		return left.creationOrder - right.creationOrder;
 	}
 	if (left.kind === "cron" && right.kind === "cron") {
-		return left.schedule.scheduleId.localeCompare(right.schedule.scheduleId);
+		return compareCodeUnits(
+			left.schedule.scheduleId,
+			right.schedule.scheduleId,
+		);
 	}
 	return 0;
 }

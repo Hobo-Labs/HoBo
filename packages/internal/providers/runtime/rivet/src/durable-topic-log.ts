@@ -1,5 +1,6 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-unsafe-dictionary-type -- SAFETY: persisted and incoming JSON are parsed and bounded before use. */
 import { DURABLE_MESSAGING_LIMITS } from "@hobo/core";
+import { sequence as asSequence, compareSequences } from "@hobo/core/order";
 
 export const RIVET_DURABLE_TOPIC_LOG_LIMITS = Object.freeze({
 	...DURABLE_MESSAGING_LIMITS,
@@ -211,7 +212,11 @@ function stateFromJson(encoded: string | undefined): State {
 		const sequence = item.sequence;
 		if (!message(item)) throw new Error("invalid message");
 		const topic = topics.get(topicName);
-		if (topic === undefined || sequence < topic.floor || sequence > topic.tail)
+		if (
+			topic === undefined ||
+			compareSequences(asSequence(sequence), asSequence(topic.floor)) < 0 ||
+			compareSequences(asSequence(sequence), asSequence(topic.tail)) > 0
+		)
 			throw new Error("invalid message sequence");
 		const key = JSON.stringify([topicName, item.id]);
 		const seq = JSON.stringify([topicName, sequence]);
@@ -390,16 +395,25 @@ export function reduceRivetTopicLog(
 		const throughSequence = input.throughSequence;
 		const topic = state.topics.find((item) => item.name === input.topic);
 		if (topic === undefined) return rejected("not-found");
-		if (throughSequence > topic.tail) return rejected("invalid-argument");
 		if (
-			throughSequence >= topic.floor &&
+			compareSequences(asSequence(throughSequence), asSequence(topic.tail)) > 0
+		)
+			return rejected("invalid-argument");
+		if (
+			compareSequences(asSequence(throughSequence), asSequence(topic.floor)) >=
+				0 &&
 			(throughSequence >= Number.MAX_SAFE_INTEGER ||
 				state.eventTail >= Number.MAX_SAFE_INTEGER)
 		)
 			return rejected("capacity-exceeded");
 		const before = state.messages.length;
 		state.messages = state.messages.filter(
-			(entry) => entry.topic !== topic.name || entry.sequence > throughSequence,
+			(entry) =>
+				entry.topic !== topic.name ||
+				compareSequences(
+					asSequence(entry.sequence),
+					asSequence(throughSequence),
+				) > 0,
 		);
 		const removed = before - state.messages.length;
 		if (removed > 0) {
@@ -429,7 +443,10 @@ export function readRivetTopicLog(prior: string | undefined, input: unknown) {
 		return { status: "rejected", code: "invalid-argument" };
 	const topic = state.topics.find((item) => item.name === input.topic);
 	if (topic === undefined) return { status: "rejected", code: "not-found" };
-	if (input.afterSequence > topic.tail)
+	if (
+		compareSequences(asSequence(input.afterSequence), asSequence(topic.tail)) >
+		0
+	)
 		return { status: "rejected", code: "invalid-argument" };
 	if (input.afterSequence < topic.floor - 1)
 		return {
@@ -440,9 +457,16 @@ export function readRivetTopicLog(prior: string | undefined, input: unknown) {
 	const afterSequence = input.afterSequence;
 	const messages = state.messages
 		.filter(
-			(entry) => entry.topic === topic.name && entry.sequence > afterSequence,
+			(entry) =>
+				entry.topic === topic.name &&
+				compareSequences(
+					asSequence(entry.sequence),
+					asSequence(afterSequence),
+				) > 0,
 		)
-		.sort((a, b) => a.sequence - b.sequence)
+		.sort((a, b) =>
+			compareSequences(asSequence(a.sequence), asSequence(b.sequence)),
+		)
 		.slice(0, input.limit);
 	const nextAfterSequence =
 		messages[messages.length - 1]?.sequence ?? input.afterSequence;
@@ -451,7 +475,9 @@ export function readRivetTopicLog(prior: string | undefined, input: unknown) {
 		messages,
 		firstAvailableSequence: topic.floor,
 		nextAfterSequence,
-		hasMore: nextAfterSequence < topic.tail,
+		hasMore:
+			compareSequences(asSequence(nextAfterSequence), asSequence(topic.tail)) <
+			0,
 	};
 }
 
@@ -463,7 +489,10 @@ export function readRivetTopicAudit(prior: string | undefined, input: unknown) {
 		!integer(input.afterSequence) ||
 		!integer(input.limit, 1) ||
 		input.limit > RIVET_DURABLE_TOPIC_LOG_LIMITS.eventPageSize ||
-		input.afterSequence > state.eventTail
+		compareSequences(
+			asSequence(input.afterSequence),
+			asSequence(state.eventTail),
+		) > 0
 	)
 		return { status: "rejected", code: "invalid-argument" };
 	const floor = state.eventTail - state.events.length + 1;
@@ -475,7 +504,13 @@ export function readRivetTopicAudit(prior: string | undefined, input: unknown) {
 		};
 	const afterSequence = input.afterSequence;
 	const events = state.events
-		.filter((entry) => entry.sequence > afterSequence)
+		.filter(
+			(entry) =>
+				compareSequences(
+					asSequence(entry.sequence),
+					asSequence(afterSequence),
+				) > 0,
+		)
 		.slice(0, input.limit);
 	const nextAfterSequence =
 		events[events.length - 1]?.sequence ?? input.afterSequence;
@@ -484,6 +519,10 @@ export function readRivetTopicAudit(prior: string | undefined, input: unknown) {
 		events,
 		firstAvailableSequence: floor,
 		nextAfterSequence,
-		hasMore: nextAfterSequence < state.eventTail,
+		hasMore:
+			compareSequences(
+				asSequence(nextAfterSequence),
+				asSequence(state.eventTail),
+			) < 0,
 	};
 }

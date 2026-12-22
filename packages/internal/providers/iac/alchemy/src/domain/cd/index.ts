@@ -174,6 +174,7 @@ export {
 	PullRequestUrl,
 	RealizationRef,
 	RevisionRef,
+	SoakMs,
 	StageId,
 	StagePhase,
 	UniqueCampWave,

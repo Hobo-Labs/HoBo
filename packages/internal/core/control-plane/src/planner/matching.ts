@@ -4,6 +4,7 @@ import {
 	isAllowed,
 	requireThat,
 } from "@hobo/core/decision";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	isCloudPlanObjective,
 	type MatchDecided,
@@ -45,7 +46,7 @@ export type MatchOutcome = MatchAccepted | MatchRejected;
 function rankByCost(a: ResourceDefinition, b: ResourceDefinition): number {
 	if (a.specificity !== b.specificity) return b.specificity - a.specificity;
 	if (a.priority !== b.priority) return b.priority - a.priority;
-	return compareCatalogPrices(a.cost, b.cost) || a.id.localeCompare(b.id);
+	return compareCatalogPrices(a.cost, b.cost) || compareCodeUnits(a.id, b.id);
 }
 
 function regionOffered(
@@ -310,7 +311,7 @@ export function matchResource(
 		if (a.priority !== b.priority) return b.priority - a.priority;
 		return (
 			(normalizedCosts.get(a.id) ?? Infinity) -
-				(normalizedCosts.get(b.id) ?? Infinity) || a.id.localeCompare(b.id)
+				(normalizedCosts.get(b.id) ?? Infinity) || compareCodeUnits(a.id, b.id)
 		);
 	});
 	if (criteria?.pickN !== undefined && ranked.length < criteria.pickN.count) {

@@ -1,5 +1,6 @@
-import { compareCodeUnits, compareSequences, sequence } from "@hobo/core/order";
-import { must } from "@hobo/core/total-access";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { parseDelayMs } from "@hobo/core";
+import { propertyOverlay } from "@hobo/core/scoped-overlay";
 import {
 	cloneAsJson,
 	isJsonObject,
@@ -70,6 +71,9 @@ interface RunRecord<S, A> {
 	stepIndex: number;
 	timers: TimerRecord[];
 	trace: TraceEntry[];
+	startedAtMs: number;
+	atMs: number;
+	recorded?: readonly TraceEntry[];
 }
 
 interface TimerRecord {
@@ -81,6 +85,8 @@ interface TimerRecord {
 }
 
 type TraceEntry =
+	| { type: "checkpoint"; stateDigest: string; steps: number }
+	| { type: "emitted"; name: string; dataDigest: string }
 	| { type: "hook.waiting"; hook: HookRef; atMs: number }
 	| {
 			type: "timer.scheduled";
@@ -140,19 +146,10 @@ export function testRuntime(
 			mode: record ? "live" : "replay",
 			eventKey: orchestrationKey,
 		});
-		const replayTimers = record
-			? null
-			: {
-					entries: run.trace.filter(
-						(entry) => entry.type === "timer.scheduled",
-					),
-					index: 0,
-				};
-
 		return Object.freeze({
 			runId: run.runId,
 			seed,
-			now: () => seeded.now(),
+			now: () => formatInstant(run.atMs),
 			random: (label?: string) => seeded.random(label),
 			async step<T>(name: string, fn: () => Promise<T> | T): Promise<T> {
 				const index = run.stepIndex;
@@ -189,14 +186,19 @@ export function testRuntime(
 				return (completed.data as { result: T }).result;
 			},
 			sleep(delayMs: number, options: { id?: string; label?: string } = {}) {
-				if (!record) {
-					return replaySleep(delayMs, options, must(replayTimers), run.runId);
-				}
-				const timerId = options.id ?? `timer-${timerSeq++}`;
+				parseDelayMs(delayMs);
+				const expected = run.recorded?.[run.trace.length];
+				const timerId =
+					options.id ??
+					(record
+						? `timer-${timerSeq++}`
+						: expected?.type === "timer.scheduled"
+							? expected.timerId
+							: "missing");
 				const timer: TimerRecord = {
 					timerId,
 					delayMs,
-					fireAtMs: nowMs + delayMs,
+					fireAtMs: run.atMs + delayMs,
 					fired: false,
 				};
 				if (options.label !== undefined) {
@@ -216,13 +218,20 @@ export function testRuntime(
 				return toTimerRef(timer);
 			},
 			emit(type: string, data: JsonValue = {}) {
+				run.trace.push({
+					type: "emitted",
+					name: type,
+					dataDigest: digest(data),
+				});
 				return { type, data };
 			},
 			waitForHook(name = "default") {
-				const hook = { name, waitingAt: formatInstant(nowMs) };
-				if (record) {
-					run.trace.push({ type: "hook.waiting", hook, atMs: nowMs });
-				}
+				const hook = { name, waitingAt: formatInstant(run.atMs) };
+				run.trace.push({
+					type: "hook.waiting",
+					hook: clone(hook),
+					atMs: run.atMs,
+				});
 				return hook;
 			},
 		});
@@ -239,11 +248,17 @@ export function testRuntime(
 		if (!handler) {
 			return;
 		}
+		if (record) run.atMs = nowMs;
 		const ctx = createCtx(run, record);
 		const next = await handler(ctx, clone(run.state), input);
 		if (next !== undefined) {
 			run.state = clone(next);
 		}
+		run.trace.push({
+			type: "checkpoint",
+			stateDigest: digest(run.state),
+			steps: run.stepIndex,
+		});
 	}
 
 	async function replayRunRecord<S, A>(run: RunRecord<S, A>) {
@@ -253,13 +268,24 @@ export function testRuntime(
 				state: run.workflow.initialState(clone(run.args)),
 				stepIndex: 0,
 				timers: [],
-				trace: run.trace,
+				trace: [],
+				recorded: run.trace,
+				atMs: run.startedAtMs,
 			};
 
 			await applyHandler(replay, run.workflow.onStart, clone(run.args), false);
 			for (const entry of run.trace) {
+				if (entry.type === "hook.resumed" || entry.type === "timer.fired") {
+					replay.atMs = entry.atMs;
+					replay.trace.push(entry);
+				}
 				if (entry.type === "hook.resumed") {
-					await applyHandler(replay, run.workflow.onHook, entry.payload, false);
+					await applyHandler(
+						replay,
+						run.workflow.onHook,
+						clone(entry.payload),
+						false,
+					);
 				} else if (entry.type === "timer.fired") {
 					await applyHandler(
 						replay,
@@ -286,11 +312,12 @@ export function testRuntime(
 			now() {
 				return formatInstant(nowMs);
 			},
-			advance(ms: number) {
-				nowMs += ms;
-				const pending: Promise<void>[] = [];
+			async advance(ms: number) {
+				nowMs += parseDelayMs(ms);
 				for (const run of runs.values()) {
-					for (const timer of run.timers) {
+					for (const timer of [...run.timers].sort(
+						(a, b) => a.fireAtMs - b.fireAtMs,
+					)) {
 						if (!timer.fired && timer.fireAtMs <= nowMs) {
 							timer.fired = true;
 							run.trace.push({
@@ -302,18 +329,15 @@ export function testRuntime(
 									? { label: timer.label }
 									: undefined),
 							});
-							pending.push(
-								applyHandler(
-									run,
-									run.workflow.onTimer,
-									toTimerRef(timer),
-									true,
-								).then(() => undefined),
+							await applyHandler(
+								run,
+								run.workflow.onTimer,
+								toTimerRef(timer),
+								true,
 							);
 						}
 					}
 				}
-				return Promise.all(pending).then(() => undefined);
 			},
 		},
 
@@ -324,6 +348,8 @@ export function testRuntime(
 			const runId = workflowRunId(`run-${runs.size + 1}`);
 			const run: RunRecord<S, A> = {
 				runId,
+				startedAtMs: nowMs,
+				atMs: nowMs,
 				workflow,
 				args: clone(args),
 				state: workflow.initialState(clone(args)),
@@ -358,26 +384,24 @@ export function testRuntime(
 		async replay<S>(runRef: RunRef): Promise<S> {
 			const run = getRun(runs, runRef);
 			const replayed = await replayRunRecord(run);
-			const events = await store.readStream(run.streamId);
-
+			const mismatch = run.trace.findIndex(
+				(entry, index) =>
+					canonicalStateBytes(entry) !==
+					canonicalStateBytes(replayed.trace[index]),
+			);
 			if (
-				digest(run.state) !== digest(replayed.state) ||
+				mismatch >= 0 ||
+				run.trace.length !== replayed.trace.length ||
 				canonicalStateBytes(run.state) !== canonicalStateBytes(replayed.state)
 			) {
+				const index = mismatch >= 0 ? mismatch : run.trace.length;
 				throw new ReplayDivergenceError({
 					runId: run.runId,
-					liveState: run.state,
-					replayState: replayed.state,
-					liveOrder: events.map(
-						(event) => `${event.streamId}:${event.seq}:${event.type}`,
-					),
-					replayOrder: [...events]
-						.sort(
-							(left, right) =>
-								compareCodeUnits(left.streamId, right.streamId) ||
-								compareSequences(sequence(left.seq), sequence(right.seq)),
-						)
-						.map((event) => `${event.streamId}:${event.seq}:${event.type}`),
+					liveState: run.trace[index] ?? run.state,
+					replayState: replayed.trace[index] ?? replayed.state,
+					liveOrder: run.trace.map((entry) => entry.type),
+					replayOrder: replayed.trace.map((entry) => entry.type),
+					firstDivergentEventKey: `${run.streamId}:${index}:${run.trace[index]?.type ?? "end"}`,
 				});
 			}
 
@@ -387,46 +411,6 @@ export function testRuntime(
 }
 
 export { canonicalStateBytes, ReplayDivergenceError, stableStringify };
-
-function replaySleep(
-	delayMs: number,
-	options: { id?: string; label?: string },
-	replayTimers: { entries: TraceEntry[]; index: number },
-	runId: WorkflowRunId,
-): TimerRef {
-	const recorded = replayTimers.entries[replayTimers.index++];
-	if (recorded?.type !== "timer.scheduled") {
-		throw new ReplayDivergenceError({
-			runId,
-			liveState: {},
-			replayState: {},
-			liveOrder: [],
-			replayOrder: [],
-			firstDivergentEventKey: "timer",
-		});
-	}
-	if (
-		recorded.delayMs !== delayMs ||
-		(options.id !== undefined && recorded.timerId !== options.id) ||
-		(options.label !== undefined && recorded.label !== options.label)
-	) {
-		throw new ReplayDivergenceError({
-			runId,
-			liveState: { recorded },
-			replayState: { delayMs, options },
-			liveOrder: [],
-			replayOrder: [],
-			firstDivergentEventKey: "timer",
-		});
-	}
-	return toTimerRef({
-		timerId: recorded.timerId,
-		delayMs: recorded.delayMs,
-		fireAtMs: recorded.fireAtMs,
-		fired: true,
-		...(recorded.label !== undefined ? { label: recorded.label } : undefined),
-	});
-}
 
 function toTimerRef(timer: TimerRecord): TimerRef {
 	const ref: TimerRef = {
@@ -462,17 +446,28 @@ function clone<T>(value: T): T {
 	return cloned as T;
 }
 
-function withReplayAmbientPoisoning<T>(
-	callback: () => T | Promise<T>,
-): T | Promise<T> {
-	const originalDateNow = Date.now;
-	const originalMathRandom = Math.random;
-	Date.now = () => 2_000_000_000_000;
-	Math.random = () => 0.999999999;
+const replayScope = new AsyncLocalStorage<boolean>();
+const clocks = propertyOverlay(Date);
+const randoms = propertyOverlay(Math);
+
+async function withReplayAmbientPoisoning<T>(
+	callback: () => Promise<T>,
+): Promise<T> {
+	const now = Date.now;
+	const random = Math.random;
+	const clock = clocks.open({
+		now: () => (replayScope.getStore() ? 2_000_000_000_000 : now()),
+	});
 	try {
-		return callback();
+		const entropy = randoms.open({
+			random: () => (replayScope.getStore() ? 0.999999999 : random()),
+		});
+		try {
+			return await replayScope.run(true, callback);
+		} finally {
+			entropy.close();
+		}
 	} finally {
-		Date.now = originalDateNow;
-		Math.random = originalMathRandom;
+		clock.close();
 	}
 }

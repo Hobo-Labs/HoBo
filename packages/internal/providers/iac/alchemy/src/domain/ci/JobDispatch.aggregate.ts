@@ -176,7 +176,7 @@ export const JobDispatchState = Schema.Union([
 	Schema.TaggedStruct("Expired", {
 		reason: NonEmptyReason,
 	}),
-]);
+]).pipe(Schema.toTaggedUnion("_tag"));
 export type JobDispatchState = typeof JobDispatchState.Type;
 
 export class JobDispatch extends Domain.Aggregate("JobDispatch", {
@@ -191,6 +191,25 @@ export class JobDispatch extends Domain.Aggregate("JobDispatch", {
 		FailJobDispatch,
 		ExpireJobDispatch,
 	],
+
+	transitions: {
+		queueBeforeBinding: ({ before, after }) =>
+			after._tag !== "Bound" ||
+			((before._tag === "Queued" || before._tag === "Bound") &&
+				after.stationId === before.stationId &&
+				after.deadlineSeconds === before.deadlineSeconds),
+		completeBoundSlot: ({ before, after }) =>
+			after._tag !== "Completed" ||
+			((before._tag === "Bound" || before._tag === "Completed") &&
+				after.stationId === before.stationId &&
+				after.slotId === before.slotId &&
+				after.poolId === before.poolId),
+		terminalJobsDoNotRestart: ({ before, after, events }) =>
+			(before._tag !== "Completed" &&
+				before._tag !== "Failed" &&
+				before._tag !== "Expired") ||
+			(events.length === 0 && before._tag === after._tag),
+	},
 	decide: {
 		ObserveJobDispatch: (state, cmd) =>
 			state._tag === "Unobserved"

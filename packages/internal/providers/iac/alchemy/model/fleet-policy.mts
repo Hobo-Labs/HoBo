@@ -1,6 +1,7 @@
+import { solveSmt } from "@hobo/model-check/smt";
+import { verifyRoster } from "./fleet-roster.mts";
 import "./fleet-capacity.mts";
 import { ok, strictEqual, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
@@ -28,7 +29,7 @@ const emit = translator(
 			'cmd.cause === "budget-cap"': "budget",
 			"cmd.observedUtilization === null": "(not measured)",
 			"cmd.observedUtilization": "utilization",
-			"state.marks.switchAt": "high",
+			switchUtilization: "high",
 			"state.marks.switchBackBelow": "low",
 			"cmd.failingForMs": "failed",
 			"state.marks.failoverAfterMs": "timeout",
@@ -51,6 +52,14 @@ const failures = [
 function lower(block: ts.Block, fallback?: string): string {
 	let result = fallback;
 	for (const stmt of [...block.statements].reverse()) {
+		if (ts.isVariableStatement(stmt)) {
+			strictEqual(stmt, block.statements[0]);
+			strictEqual(
+				stmt.getText(),
+				"const switchUtilization = state.marks.switchAt;",
+			);
+			continue;
+		}
 		if (ts.isReturnStatement(stmt)) {
 			const expr = stmt.expression;
 			ok(expr);
@@ -95,7 +104,7 @@ const required = new Map([
     switchBackBelow: UnitFraction,
     minDwellMs: NonNegativeMs,
     failoverAfterMs: NonNegativeMs,
-}).check(Schema.makeFilter((marks) => marks.switchBackBelow < marks.switchAt, {
+}).check(Schema.makeFilter(({switchAt:switchUtilization,switchBackBelow}) => switchBackBelow < switchUtilization, {
     title: "RoutingHysteresisMarks",
     description: $description,
 })).pipe(Schema.brand("RoutingHysteresisMarks"))`,
@@ -144,7 +153,7 @@ for (const file of ["ids", "FleetAssignment.aggregate"])
 	visit(parse(read(`../dist/domain/backend-routing/${file}.js`)));
 ok(required.size === 0 && !proof.includes("@"));
 const solve = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+	solveSmt(15, {
 		input,
 		encoding: "utf8",
 	}).trim();
@@ -173,6 +182,7 @@ console.log(
 	"Five emitted fleet commands respect membership, hysteresis, dwell, failure duration and rejection precedence",
 );
 const context = proof.slice(0, proof.indexOf("(check-sat)"));
+verifyRoster(context, solve);
 const chronology = context + read("FleetChronology.smt2");
 strictEqual(solve(chronology), "unsat\nsat\nsat\nsat\nsat\nsat");
 

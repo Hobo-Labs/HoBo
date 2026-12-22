@@ -667,6 +667,22 @@ export class ControlModel {
 	}
 
 	replay(recorded?: readonly ModelEvent[]): string {
+		return this.#rebuild(recorded).fingerprint();
+	}
+
+	matchesReplay(recorded?: readonly ModelEvent[]): boolean {
+		const copy = this.#rebuild(recorded);
+		return (
+			copy.serialize() === this.serialize() &&
+			copy.#lastRollbackTarget === this.#lastRollbackTarget &&
+			copy.#snapshots.size === this.#snapshots.size &&
+			[...this.#snapshots].every(
+				([at, bytes]) => copy.#snapshots.get(at) === bytes,
+			)
+		);
+	}
+
+	#rebuild(recorded?: readonly ModelEvent[]): ControlModel {
 		const copy = new ControlModel();
 		if (this.#replayBaseline !== undefined) copy.restore(this.#replayBaseline);
 		for (const event of recorded ?? this.#eventLog) {
@@ -717,7 +733,7 @@ export class ControlModel {
 				copy.note(event.tenantId, event.kind, { ...event.payload });
 			}
 		}
-		return copy.fingerprint();
+		return copy;
 	}
 }
 
@@ -907,8 +923,7 @@ export function checkInvariants(world: ControlModel): InvariantVerdict[] {
 		byKey.set(key, bag);
 	}
 	const dup = [...byKey.values()].find((bag) => bag.length > 1);
-	const replayed = world.replay();
-	const live = world.fingerprint();
+	const matchesReplay = world.matchesReplay();
 	const crossed = resources.find((resource) => {
 		if (resource.status === "destroyed") return false;
 		const bindle = bindles.get(resource.bindleId);
@@ -925,10 +940,10 @@ export function checkInvariants(world: ControlModel): InvariantVerdict[] {
 		),
 		verdict(
 			"replay-equals-state",
-			replayed === live,
-			replayed === live
+			matchesReplay,
+			matchesReplay
 				? "replay(history) == state"
-				: `replay drifted: ${replayed} vs ${live}`,
+				: `replay drifted after ${world.events.length} events at clock ${world.clock}`,
 		),
 		verdict(
 			"resource-tenant-owns-bindle",

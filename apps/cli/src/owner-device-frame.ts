@@ -23,6 +23,14 @@ output{display:block;margin:.4rem 0;font:700 1.5rem/1.4 ui-monospace,monospace;l
 input[name=pin]{font:600 clamp(1.15rem,5vw,1.45rem)/1.4 ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase}
 input[type=checkbox]{width:1.2rem;height:1.2rem;accent-color:var(--ink);margin:0 .6rem 0 0;vertical-align:middle}
 .hobo-actions{margin-top:1.4rem}
+.hobo-recovery{margin:1rem 0}
+.hobo-recovery a{display:flex;justify-content:space-between;align-items:center;gap:.5rem;padding:.7rem .9rem;border:2px solid var(--ink);border-radius:.25rem;box-shadow:3px 3px 0 var(--ink);background:var(--cream);color:var(--ink);font-weight:650;text-decoration:none;margin-bottom:.8rem}
+.hobo-recovery a:hover{text-decoration:underline}
+.hobo-recovery a::after{content:'';width:.8em;height:.8em;flex:none;background:var(--spark);clip-path:polygon(20% 0,100% 0,100% 80%,84% 80%,84% 28%,12% 100%,0 88%,72% 16%,20% 16%)}
+.hobo-recovery small{display:block}
+.hobo-recovery output{letter-spacing:.08em}
+.hobo-recovery .hobo-actions{margin:.25rem 0}
+input[type=file]::file-selector-button{font:inherit;font-weight:650;cursor:pointer;background:var(--cream);border:1px solid var(--ink);border-radius:.25rem;color:inherit;padding:.35rem .55rem}
 button{box-shadow:3px 3px 0 var(--ink);padding:.65rem 1rem;background:var(--ink);color:var(--paper);font-weight:650;cursor:pointer}
 button[type=button]{background:var(--cream);color:var(--ink)}
 button:enabled:hover{transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--ink)}
@@ -54,7 +62,7 @@ export function ownerDeviceStartView(nonce: string, prefill = false) {
 		deviceFrame(
 			nonce,
 			"Connect your browser",
-			`<p>${prefill ? "Start pairing to fill in your one-time code on this desktop. Select Pair browser within 10 minutes to review the deployment." : "Start when you have this tab and your HoBo conversation open. You’ll have 10 minutes to enter the code sent in chat."}</p>
+			`<p>${prefill ? "Start pairing to fill in your one-time code on this desktop. Select Pair browser within 10 minutes to review the deployment." : "Start when you can access your private HoBo invitation. You’ll have 10 minutes to enter the code from HoBo."}</p>
 <form method="post"><div class="hobo-actions"><button>Start pairing</button></div></form>`,
 			"Pairing connects this browser only. You’ll review the deployment before signing in.",
 		) +
@@ -125,3 +133,118 @@ if(match&&isSecureContext)crypto.subtle.digest('SHA-256',new TextEncoder().encod
 </script></html>`
 	);
 }
+
+export const OWNER_RECOVERY_VIEW = String.raw`
+let returnCheck;
+function clearActions(){
+ returnCheck?.abort();returnCheck=undefined;
+ fields.replaceChildren();
+}
+function allowedRecoveryLink(href){
+ if(typeof href!=='string'||href.length>300)return false;
+ if(href==='https://vercel.com/account/tokens')return true;
+ if(!href.startsWith('https://github.com/'))return false;
+ const path=href.slice('https://github.com'.length);
+ return ['/settings/apps','/settings/installations','/settings/apps/authorizations','/settings/applications','/login/device'].includes(path)
+  ||/^\/apps\/[a-zA-Z0-9_-]{1,100}\/installations\/new$/u.test(path)
+  ||/^(?:\/organizations\/[a-zA-Z0-9-]{1,39})?\/settings\/apps\/[a-zA-Z0-9_-]{1,100}$/u.test(path)
+  ||/^\/organizations\/[a-zA-Z0-9-]{1,39}\/settings\/installations$/u.test(path)
+  ||/^\/settings\/connections\/applications\/[a-zA-Z0-9_.-]{1,100}$/u.test(path)&&!['.','..'].includes(path.split('/').pop())
+}
+function showDeviceCode(panel,code){
+ const row=document.createElement('div'),value=document.createElement('output'),copy=document.createElement('button'),status=document.createElement('small');
+ row.className='hobo-actions';value.textContent=code;value.setAttribute('aria-label','GitHub device code');
+ copy.type='button';copy.textContent='Copy code';status.setAttribute('role','status');
+ copy.onclick=async()=>{
+  let copied=false;
+  try{await navigator.clipboard.writeText(code);copied=true}catch{
+   if(!panel.isConnected)return;
+   const selection=window.getSelection();
+   selection?.selectAllChildren(value);
+   try{copied=document.execCommand('copy')}catch{}
+   if(copied)selection?.removeAllRanges()
+  }
+  status.textContent=copied?'Code copied':'Select the code and copy it manually.'
+ };
+ row.append(value,copy);panel.append(row,status)
+}
+function showRecovery(params,allowCheck=false){
+ const action=params.recovery;
+ if(!action)return;
+ if(typeof action.heading==='string'&&action.heading.trim())$('heading').textContent=action.heading;
+ if(typeof action.submit==='string'&&action.submit.trim())submit.textContent=action.submit;
+ const panel=document.createElement('section');
+ panel.className='hobo-recovery';panel.setAttribute('aria-label','Recovery actions');
+ if(typeof action.code==='string'&&/^[A-Z0-9]{4}-[A-Z0-9]{4}$/u.test(action.code))showDeviceCode(panel,action.code);
+ const links=Array.isArray(action.links)?action.links:[];
+ for(const link of links){
+  if(!allowedRecoveryLink(link?.href)||typeof link.label!=='string'||!link.label.trim())continue;
+  const a=document.createElement('a');
+  a.href=link.href;a.target='_blank';a.rel='noopener noreferrer';a.textContent=link.label;
+  a.setAttribute('aria-label',link.label+' (opens in a new tab)');
+  if(allowCheck&&action.autocheck===true)a.onclick=()=>{
+   returnCheck?.abort();returnCheck=new AbortController();
+   const options={once:true,signal:returnCheck.signal};
+   window.addEventListener('blur',()=>window.addEventListener('focus',()=>{
+    if(a.isConnected&&!stopped&&!submit.disabled&&!submit.hidden)submit.click()
+   },options),options)
+  };
+  panel.append(a)
+ }
+ if(panel.querySelector('a')){
+  const hint=document.createElement('small');
+  hint.textContent='Keep this tab open. Return here to check your progress.';
+  panel.append(hint)
+ }
+ if(params.ownerApp===true&&(action.alternative==='device'||action.alternative==='signed')){
+  const choice=document.createElement('button'),ticket=id;
+  choice.type='button';choice.className='secondary';
+  choice.textContent=action.alternative==='device'?'I enabled Device Flow · Get code':'Use a signing key';
+  choice.onclick=()=>{
+   if(!choice.isConnected||ticket!==id||!key||stopped||submit.disabled||submit.hidden)return;
+   submit.disabled=true;submit.hidden=true;back.hidden=true;
+   outgoing={answer:{id,action:'accept',content:{ownerAccessMethod:action.alternative}}};
+   clearActions();$('message').textContent='Checking the selected method…';cycle()
+  };
+  panel.append(choice)
+ }
+ if(panel.childElementCount)fields.append(panel)
+}
+const pemValues=new WeakMap();
+function attachKeyPicker(input){
+ const label=document.createElement('label'),picker=document.createElement('input'),status=document.createElement('small');
+ picker.type='file';picker.accept='.pem';label.textContent='Choose a PEM file instead';
+ status.setAttribute('role','status');label.append(picker,status);fields.append(label);
+ let revision=0;
+ function reset(){
+  revision++;pemValues.delete(input);status.textContent='';picker.value='';submit.disabled=false
+ }
+ function load(value){
+  const pem=value.replace(/\r\n?/g,'\n').trim();
+  input.value='';
+  if(!pem||pem.length>input.maxLength||!/^-----BEGIN (?:RSA )?PRIVATE KEY-----/.test(pem)){
+   status.textContent='Choose a GitHub App private key in PEM format or paste it above.';return
+  }
+  pemValues.set(input,pem+'\n');input.value='••••••••';status.textContent='Private key ready for verification.'
+ }
+ input.oninput=()=>{if(pemValues.has(input))input.value=input.value.replaceAll('•','');reset()};
+ input.onpaste=event=>{
+  const value=event.clipboardData?.getData('text/plain');
+  if(value){event.preventDefault();reset();load(value)}
+ };
+ picker.onchange=async()=>{
+  const file=picker.files?.[0];if(!file)return;
+  reset();input.value='';
+  if(file.size>input.maxLength){status.textContent='This file is too large. Choose a PEM key or paste it above.';return}
+  const current=revision;submit.disabled=true;
+  try{
+   const value=await file.text();
+   if(input.isConnected&&revision===current)load(value)
+  }catch{
+   if(input.isConnected&&revision===current)status.textContent='Cannot read that file. Try again or paste the key above.'
+  }finally{
+   if(input.isConnected&&revision===current)submit.disabled=false
+  }
+ }
+}
+`;

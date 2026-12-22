@@ -14,6 +14,7 @@ export interface GithubDiscoveryOptions {
 	app?: Partial<GithubIdentity> & { privateKey?: string };
 	inventory?: Inventory;
 	allowViewerFallback?: boolean;
+	includeAlternatives?: boolean;
 	ownerType?: "Organization" | "User";
 	ownerId?: number;
 	signal: AbortSignal;
@@ -215,6 +216,7 @@ async function fromInventory(
 	signal: AbortSignal,
 	kind?: GithubDiscoveryOptions["ownerType"],
 	allowViewerFallback = false,
+	includeAlternatives = false,
 ): Promise<GithubDiscovery> {
 	const target = repository.parse(
 		await payload(await read(`/repos/${repo}`, signal), signal),
@@ -272,7 +274,7 @@ async function fromInventory(
 		slugs.add(row.app_slug.toLowerCase());
 		if (known && matches(identity(row), expected)) match = row;
 	}
-	if (known && !match) {
+	if (known && !match && !includeAlternatives) {
 		if (!org || !expected.id || !expected.slug)
 			throw new Refusal("GITHUB_INCOMPLETE");
 		return {
@@ -507,18 +509,25 @@ export async function discoverGithub(
 			signal,
 			ownerType,
 			input.allowViewerFallback,
+			input.includeAlternatives,
 		);
 	} catch (error) {
-		return {
-			state: "unknown",
-			complete: false,
-			code: input.signal.aborted
-				? "GITHUB_CANCELLED"
-				: error instanceof Refusal
-					? error.code
-					: error instanceof SyntaxError || error instanceof z.ZodError
-						? "GITHUB_INVALID_RESPONSE"
-						: "GITHUB_UNAVAILABLE",
-		};
+		return githubFailure(error, input.signal);
 	}
+}
+export function githubFailure(
+	error: unknown,
+	signal: AbortSignal,
+): GithubDiscovery {
+	return {
+		state: "unknown",
+		complete: false,
+		code: signal.aborted
+			? "GITHUB_CANCELLED"
+			: error instanceof Refusal
+				? error.code
+				: error instanceof SyntaxError || error instanceof z.ZodError
+					? "GITHUB_INVALID_RESPONSE"
+					: "GITHUB_UNAVAILABLE",
+	};
 }

@@ -2697,3 +2697,21 @@ describe("durable workflow: journal, restart, replay", () => {
 		).toBe(false);
 	});
 });
+
+it("replays both default and labelled random draws", async () => {
+	const engine = createWorkflowEngine();
+	const workflow = defineWorkflow({
+		name: "draws",
+		async run(ctx, _args: string) {
+			return [ctx.random(), ctx.random("a"), ctx.random("b")];
+		},
+	});
+	const live = await engine.start(workflow, "input", { runId: "draws" });
+	const replay = await replayRun(
+		engine.store,
+		live.runId,
+		engine.toReplayDefinition(workflow),
+		"input",
+	);
+	expect(replay.state).toEqual(live.result);
+});

@@ -21,3 +21,14 @@ clock), and the child-process store (`store-worker.ts`, `worker-process.ts`).
 If a live suite reports `SKIPPED: …`, the reason names what is missing. Set
 `HOBO_TEST_POSTGRES_URL`, start Docker, or install `postgresql-16`. As root,
 the ephemeral cluster runs as the `postgres` user through `runuser`.
+
+## Batch performance
+
+After building the package, set `HOBO_TEST_POSTGRES_URL` to a disposable
+database and run `node test/support/bench-append.ts` from the package root.
+It creates a unique schema, measures 50 appends after ten warmups per case
+and drops the schema. The duplicate case submits each key twice. The retry
+case reuses the original keys with the original expected revision.
+The live store tests count statements, compare bound values on readback
+and check rollback across groups. The TypeScript port, consumer and provider
+contracts, Protobuf and CUE records are unchanged.
