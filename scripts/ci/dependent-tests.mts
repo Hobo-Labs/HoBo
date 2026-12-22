@@ -26,11 +26,11 @@ import {
 	manualVerificationWorkspaces,
 } from "../lib/manual-verification-tests.mts";
 import { readStdin } from "../lib/read-stdin.mts";
-import { readRootImports, relativeSpecifier } from "../lib/root-imports.mts";
 import {
 	packageOwnerLookup,
 	relativeImportTarget,
 } from "../lib/relative-imports.mts";
+import { readRootImports, relativeSpecifier } from "../lib/root-imports.mts";
 import {
 	affectedLanes,
 	cliRootFileReader,
