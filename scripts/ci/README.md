@@ -461,6 +461,45 @@ a merge-group run is requested. An event-triggered sweep skips its five-minute
 window after an earlier eligible run in that window succeeds. Scheduled and
 manually dispatched runs still sweep regardless of the event history.
 
+### A queue head without a run
+
+The reaper runs `merge-queue-head.mts` after its other steps on a schedule,
+on manual dispatch and after Fabric finishes. The observer only reads GitHub,
+even with `dry-run` off. It warns in Actions when the first entry on
+`Hobo-Labs/HoBo`'s `main` queue has been **enqueued** for at least ten minutes
+and two reads find no `merge_group` run since then for its PR branch or
+group commit. A PR can spend part of that time behind other entries. If the
+queue changes, either list exceeds 100 items or GitHub gives incomplete data,
+inspect the queue and runs directly. The observer never writes issues or
+comments.
+
+An operator can check a single warning from a local terminal in a trusted
+checkout with the HoBo CLI built and the owner's store and HoBo GitHub App
+already configured. Copy the PR number, full head SHA and queue entry ID
+from the same warning into this preview command.
+
+```sh
+node scripts/ops/recover-queue-head.mts --pr=NUMBER --head=SHA --entry=ID
+```
+
+Confirm the PR still heads the queue, no run has appeared, and no one else
+is handling it. To move it to the back of the queue once, repeat the command
+with `--apply` at the end. Each invocation checks GitHub again. Recovery
+requires an open, ready, unstacked PR with the same branch tip and queue
+entry, a queued or awaiting-checks state and no removal from the queue
+during the last hour. The merge queue must be enabled for the PR, and the
+App must be able to update the PR with write, maintain or admin access to
+the repository. The command uses the CLI's existing owner session and App
+installation, refuses to run in CI and checks again for a run immediately
+before removal.
+
+GitHub accepts only the PR ID for removal. A push, new run or queue change
+can still race the final check. Enqueue requires the expected SHA and can
+fail even after a successful removal. Check the PR and its merge-group run
+after any attempt. If GitHub refuses or the result is unclear, stop and
+inspect the queue. If the PR is out, verify the current tip and checks
+before requesting normal queue entry. Never close and reopen a PR to retry.
+
 ## Fleet service release images
 
 `push-release-service-image.mts` publishes the HoBo Fleet service images

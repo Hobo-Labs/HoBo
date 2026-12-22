@@ -1,5 +1,7 @@
 import type { JsonObject, JsonValue } from "@hobo/core/json";
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describe, expect, it } from "vitest";
+import { compareImpedanceFindings } from "../src/impedance.js";
 import {
 	DrizzleAdapterError,
 	type DrizzleImpedanceCode,
@@ -475,5 +477,21 @@ describe("ingestDrizzleSchema", () => {
 				0,
 			);
 		}
+	});
+});
+
+describe("compareImpedanceFindings", () => {
+	it("is a total order on code then detail", () => {
+		const finding = fc
+			.tuple(
+				fc.constantFrom<DrizzleImpedanceCode>(
+					"DRIZZLE_VIEW_UNREAD",
+					"DRIZZLE_TABLE_COLUMNS_EMPTY",
+					"DRIZZLE_TABLE_NAME_DUPLICATE",
+				),
+				fc.constantFrom("", "a", "B", "b", "é"),
+			)
+			.map(([code, detail]) => ({ code, detail }));
+		assertTotalOrder(compareImpedanceFindings, finding);
 	});
 });

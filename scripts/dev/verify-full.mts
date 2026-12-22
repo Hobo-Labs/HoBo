@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { constants, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { removeIsolatedWrappers } from "../lib/build-cache.mts";
@@ -65,6 +65,15 @@ async function verify(args: string[]): Promise<number> {
 	let safeToClean = true;
 	try {
 		const env = verificationEnv(process.cwd(), process.env, dir);
+		if (
+			!benchmark &&
+			process.platform !== "win32" &&
+			process.execve &&
+			env.PATH
+		)
+			env.PATH = [join(import.meta.dirname, "verify-bin"), env.PATH].join(
+				delimiter,
+			);
 		const invocation = benchmark
 			? commandForPlatform("pnpm", ["run", "verify:full"])
 			: { command: process.execPath, args: ["--run", "verify:steps"] };

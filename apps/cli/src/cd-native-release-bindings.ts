@@ -14,6 +14,7 @@ import {
 	createReleaseOperations,
 	type OperationRef,
 } from "@hobo/cd-core/reconcile";
+import { compareInstants, instant } from "@hobo/core/order";
 import type { HttpTransport } from "@hobo-labs/core";
 import type { z } from "zod";
 import type {
@@ -113,7 +114,7 @@ function nested(
 ) {
 	const valid = async () =>
 		!ctx.signal?.aborted &&
-		ctx.now() < plan.expiresAt &&
+		compareInstants(instant(ctx.now()), instant(plan.expiresAt)) < 0 &&
 		(await authority.holds(lease, step, ctx)) &&
 		(await authority.current(plan, ctx)) &&
 		(await authority.dispatch(

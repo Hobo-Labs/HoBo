@@ -19,6 +19,7 @@ import {
 	hostingTransitionContracts,
 	hostingTransitionStream,
 } from "@hobo/control-plane";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	CAPABILITY_SLOTS,
 	type CapabilitySlot,
@@ -865,27 +866,37 @@ export function createResolverHostingTransitionProvider(
 						options.allowInsecureLocalEndpoints === true,
 					artifacts: [...artifacts.keys()].sort(),
 					resourceArtifacts: [...resourceArtifacts]
-						.map(([id, hashes]) => [id, [...hashes].sort()])
-						.sort(),
+						.sort(([left], [right]) => compareCodeUnits(left, right))
+						.map(([id, hashes]) => [
+							id,
+							[...hashes].sort(([left], [right]) =>
+								compareCodeUnits(left, right),
+							),
+						]),
 					resourceIdentities: [...resourceIdentities]
-						.map(([id, refs]) => [id, [...refs].sort()])
-						.sort(),
+						.sort(([left], [right]) => compareCodeUnits(left, right))
+						.map(([id, refs]) => [
+							id,
+							[...refs].sort(([left], [right]) =>
+								compareCodeUnits(left, right),
+							),
+						]),
 					providers: [...providers]
+						.sort(([left], [right]) => compareCodeUnits(left, right))
 						.map(([id, value]) => [
 							id,
 							value.providerAccountId,
 							value.credentialRef,
-						])
-						.sort(),
+						]),
 					routes: [...routes]
-						.map(([id, value]) => [id, value.source, value.target])
-						.sort(),
+						.sort(([left], [right]) => compareCodeUnits(left, right))
+						.map(([id, value]) => [id, value.source, value.target]),
 					health: [...probes]
-						.map(([id, value]) => [id, value.url, value.additionalUrls])
-						.sort(),
+						.sort(([left], [right]) => compareCodeUnits(left, right))
+						.map(([id, value]) => [id, value.url, value.additionalUrls]),
 					destructive: [...destructive]
-						.map(([id, names]) => [id, [...names].sort()])
-						.sort(),
+						.sort(([left], [right]) => compareCodeUnits(left, right))
+						.map(([id, names]) => [id, [...names].sort()]),
 				}),
 			)
 			.digest("hex")}`,

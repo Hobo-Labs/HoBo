@@ -1,3 +1,4 @@
+import { compareSemver, semver } from "@hobo/core/order";
 import type { PackVersion } from "./manifest.js";
 
 export interface UpgradeCandidate {
@@ -32,29 +33,26 @@ export interface PackUpgradeVerdict {
 	readonly droppedProfiles: readonly string[];
 }
 
-function parts(version: PackVersion): [number, number, number] {
-	const [major = 0, minor = 0, patch = 0] = version.split(".").map(Number);
-	return [major, minor, patch];
+function majorOf(version: PackVersion): bigint {
+	return BigInt(version.slice(0, version.indexOf(".")));
 }
 
-export function comparePackVersions(a: PackVersion, b: PackVersion): number {
-	const left = parts(a);
-	const right = parts(b);
-	for (let index = 0; index < 3; index += 1) {
-		const difference = (left[index] as number) - (right[index] as number);
-		if (difference !== 0) return difference;
-	}
-	return 0;
+function requestedMajor(major: number | undefined): bigint | undefined {
+	return major !== undefined && Number.isInteger(major)
+		? BigInt(major)
+		: undefined;
 }
 
 export function latestSatisfying(
 	versions: readonly PackVersion[],
 	major: number,
 ): PackVersion | undefined {
+	const requested = requestedMajor(major);
+	if (requested === undefined) return undefined;
 	let best: PackVersion | undefined;
 	for (const version of versions) {
-		if (parts(version)[0] !== major) continue;
-		if (best === undefined || comparePackVersions(version, best) > 0)
+		if (majorOf(version) !== requested) continue;
+		if (best === undefined || compareSemver(semver(version), semver(best)) > 0)
 			best = version;
 	}
 	return best;
@@ -62,14 +60,14 @@ export function latestSatisfying(
 
 function highestIn(
 	candidates: readonly UpgradeCandidate[],
-	major: number,
+	major: bigint,
 ): UpgradeCandidate | undefined {
 	let best: UpgradeCandidate | undefined;
 	for (const candidate of candidates) {
-		if (parts(candidate.packVersion)[0] !== major) continue;
+		if (majorOf(candidate.packVersion) !== major) continue;
 		if (
 			best === undefined ||
-			comparePackVersions(candidate.packVersion, best.packVersion) > 0
+			compareSemver(semver(candidate.packVersion), semver(best.packVersion)) > 0
 		)
 			best = candidate;
 	}
@@ -77,29 +75,37 @@ function highestIn(
 }
 
 export function planPackUpgrade(input: PackUpgradeInput): PackUpgradeVerdict {
-	const installedMajor = parts(input.installed.packVersion)[0];
+	const installedMajor = majorOf(input.installed.packVersion);
 	const reasons: PackUpgradeReason[] = [];
 
-	const availableMajors = [
-		...new Set(
-			input.available
-				.map((candidate) => parts(candidate.packVersion)[0])
-				.filter((major) => major > installedMajor),
-		),
-	].sort((a, b) => a - b);
+	const higherMajors = new Set(
+		input.available
+			.map((candidate) => majorOf(candidate.packVersion))
+			.filter((major) => major > installedMajor),
+	);
+	const availableMajors = [...higherMajors]
+		.flatMap((major) => {
+			const numeric = Number(major);
+			return requestedMajor(numeric) === major ? [numeric] : [];
+		})
+		.sort((a, b) => a - b);
 
 	const inMajor = highestIn(input.available, installedMajor);
 	let target =
 		inMajor !== undefined &&
-		comparePackVersions(inMajor.packVersion, input.installed.packVersion) > 0
+		compareSemver(
+			semver(inMajor.packVersion),
+			semver(input.installed.packVersion),
+		) > 0
 			? inMajor
 			: undefined;
 	if (target !== undefined) reasons.push("newer-in-major");
 
-	if (availableMajors.length > 0) {
+	if (higherMajors.size > 0) {
+		const requested = requestedMajor(input.acceptMajor);
 		const accepted =
-			input.acceptMajor !== undefined && input.acceptMajor > installedMajor
-				? highestIn(input.available, input.acceptMajor)
+			requested !== undefined && higherMajors.has(requested)
+				? highestIn(input.available, requested)
 				: undefined;
 		if (accepted !== undefined) {
 			target = accepted;
