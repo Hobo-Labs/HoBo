@@ -13,7 +13,7 @@ import {
 } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type TS from "typescript";
+import type TS from "typescript-legacy";
 
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import type { ModuleFactsCache } from "../lib/module-facts-cache.mts";
@@ -41,7 +41,7 @@ import {
 	type WorkspaceIndex,
 } from "../lib/turbo-task-graph.mts";
 
-const ts: typeof TS = createRequire(import.meta.url)("typescript");
+const ts: typeof TS = createRequire(import.meta.url)("typescript-legacy");
 
 export interface Violation {
 	readonly package: string;
