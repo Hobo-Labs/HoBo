@@ -12,7 +12,7 @@ import {
 	type JsonObject,
 	READER,
 	rpc,
-} from "./support/relay-mcp-insights-world.js";
+} from "../src/testing/relay-mcp-insights-world.js";
 
 const ToolList = z.object({
 	tools: z.array(

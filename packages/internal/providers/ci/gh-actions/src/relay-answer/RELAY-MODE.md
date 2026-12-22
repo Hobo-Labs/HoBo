@@ -12,7 +12,7 @@ runner through its outputs. A job on the relay label that is anything other
 than check steps is completed as failed.
 
 **It is built, not proven.** Everything here is tested against the GitHub
-simulator (`test/support/github-simulator/`). No relay has answered a job
+simulator (`src/testing/github-simulator/`). No relay has answered a job
 from GitHub's runner service yet, so the channel stays behind its flag until a
 live run is linked.
 

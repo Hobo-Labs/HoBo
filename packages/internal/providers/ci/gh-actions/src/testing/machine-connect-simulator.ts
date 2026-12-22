@@ -1,11 +1,11 @@
 import { Buffer } from "node:buffer";
-import type { MachineGithub } from "../../src/machine-worker/jobs.js";
+import type { MachineGithub } from "../machine-worker/jobs.js";
 import type {
 	FakeRunnerProgram,
 	FakeRunnerStart,
-} from "../../src/machine-worker/testing.js";
-import { FakeGithubRunnerService } from "../../src/runner-protocol/fake-service.js";
-import { testJitConfig } from "../../src/runner-protocol/port.js";
+} from "../machine-worker/testing.js";
+import { FakeGithubRunnerService } from "../runner-protocol/fake-service.js";
+import { testJitConfig } from "../runner-protocol/port.js";
 import {
 	type GithubSimulator,
 	SimulatedRunnerService,

@@ -3,7 +3,7 @@
 An in-memory GitHub that the relay tests and the HoBo CI parity scenarios run against. It needs no network and no GitHub account. It implements the simulator interface in [`../github-simulator-port.ts`](../github-simulator-port.ts) and is part of the relay-job work recorded in [ADR-0183](../../../../../../../../docs/ci/runner-order.md).
 
 ```ts
-import { GithubSimulator, SimulatedRunnerService } from "./support/github-simulator/index.js";
+import { GithubSimulator, SimulatedRunnerService } from "@hobo/ci-gh-actions/testing";
 
 const github = new GithubSimulator();
 github.queueJob({
@@ -60,6 +60,6 @@ These are simplifications. A test should not depend on them.
 - A run attempt completes when the last job it lists completes, so a test queues every job of a run before it finishes any.
 - Runner OS is always `linux`, and the RSA parameters in a JIT config are placeholders.
 - `rerun` and `rerun-failed-jobs` on a run that is still running, or has no failed job, answer 403, but GitHub documents only 201 for them, so the simulator refuses that answer as undocumented.
-- Release downloads are not served. The machine worker's `actions/runner` archive downloads are answered by the hand-authored pact [`github-runner-release.pact.json`](../../../contracts/github-runner-release.pact.json) through [`runner-release-pact.ts`](../runner-release-pact.ts). No provider has verified this pact.
+- Release downloads are not served. The machine worker's `actions/runner` archive downloads are answered by the hand-authored pact [`github-runner-release.pact.json`](../../../contracts/github-runner-release.pact.json) through [`runner-release-pact.ts`](../../../test/support/runner-release-pact.ts). No provider has verified this pact.
 
 GitHub behaviour is taken from GitHub's REST and Actions documentation and the `actions/runner` source, read on 2026-11-17. The source files are named in `state.ts`, `rest.ts` and `jit-config.ts`.
