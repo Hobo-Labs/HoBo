@@ -5,20 +5,20 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mock } from "node:test";
+import { environmentOverlay } from "@hobo/core/scoped-overlay";
 import fc from "fast-check";
-import { environmentOverlay } from "#hobo/core/scoped-overlay";
 import type {
 	KeptStoreSignIn,
 	OwnerSignInEntries,
-} from "../../../apps/ci/dist/owner-sign-in-cache.js";
+} from "../src/owner-sign-in-cache.js";
 
 const {
 	OwnerSelectionInvalidError,
 	OwnerSignInCacheUnavailableError,
 	ownerSignInCache,
 	ownerSignInCacheDirectory,
-}: typeof import("../../../apps/ci/dist/owner-sign-in-cache.js") = await import(
-	new URL("../../../apps/ci/dist/owner-sign-in-cache.js", import.meta.url).href
+}: typeof import("../src/owner-sign-in-cache.js") = await import(
+	new URL("../dist/owner-sign-in-cache.js", import.meta.url).href
 );
 
 const seed = Number(process.argv[2] ?? 0x484f424f);

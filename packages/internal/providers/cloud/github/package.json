@@ -22,7 +22,8 @@
 		"./testing": {
 			"types": "./dist/testing.d.ts",
 			"default": "./dist/testing.js"
-		}
+		},
+		"./testing/world": "./test/support/world.ts"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",

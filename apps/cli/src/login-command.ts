@@ -159,7 +159,7 @@ async function runAlchemyAuthLoginLane(
 	const workspaceId = options.workspace;
 	const sessionId = options.session;
 	const boxId = options.box;
-	const profileName = options["alchemy-profile"];
+	const profileName = options["auth-profile"];
 	const stage = options.stage;
 	const issuerOrigin = options.issuer;
 	const basePath = options["base-path"];

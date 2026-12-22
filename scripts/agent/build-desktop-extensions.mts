@@ -14,7 +14,11 @@ import { crc32, deflateRawSync } from "node:zlib";
 
 import { z } from "zod";
 
-import { bundleHoboMcp, typescriptPackages } from "./build-plugin.mts";
+import {
+	bundleHoboMcp,
+	isInstalledDependency,
+	typescriptPackages,
+} from "./build-plugin.mts";
 
 const DesktopManifest = z.looseObject({ name: z.string() });
 
@@ -85,6 +89,7 @@ function filesUnder(root: string, prefix: string): ZipEntry[] {
 	return readdirSync(root, { withFileTypes: true, recursive: true })
 		.filter((entry) => entry.isFile())
 		.map((entry) => path.join(entry.parentPath, entry.name))
+		.filter((file) => !isInstalledDependency(root, file))
 		.sort()
 		.map((file) => ({
 			name: path.posix.join(
@@ -94,6 +99,14 @@ function filesUnder(root: string, prefix: string): ZipEntry[] {
 			data: readFileSync(file),
 			executable: (statSync(file).mode & 0o100) !== 0,
 		}));
+}
+
+export function typescriptEntries(
+	packages: typeof typescriptPackages = typescriptPackages,
+): ZipEntry[] {
+	return packages.flatMap(({ name, root }) =>
+		filesUnder(root, path.posix.join("node_modules", name)),
+	);
 }
 
 export async function buildDesktopExtensions(
@@ -108,9 +121,7 @@ export async function buildDesktopExtensions(
 		const shared = [
 			{ name: "bin/hobo-mcp.mjs", data: readFileSync(bundle) },
 			...filesUnder(fixturesSource, "fixtures/deploy"),
-			...typescriptPackages.flatMap(({ name, root }) =>
-				filesUnder(root, path.posix.join("node_modules", name)),
-			),
+			...typescriptEntries(),
 		];
 		mkdirSync(outdir, { recursive: true });
 		const manifests = path.join(extensionRoot, "manifests");
