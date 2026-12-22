@@ -23,40 +23,40 @@
 </blockquote>
 <p>HoBo collapses a lot of “special testing tools” into one idea: <strong>every boundary is typed and contract-backed</strong>, so you can point it at a different <strong>mode</strong> (live, mock, replay, bridge, shadow, fault) without rewriting the app. The patterns below are deliberate product features, not ad-hoc test helpers.</p>
 <h2 id="mental-model">Mental model<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#mental-model">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Idea</th><th>What it buys you</th></tr></thead><tbody><tr><td><strong>Contracts bound shape</strong></td><td>Consumer-driven expectations; providers can grow without breaking consumers</td></tr><tr><td><strong>Boundary modes</strong></td><td>Same production code path, different routing (mock / live / replay / bridge / shadow / fault)</td></tr><tr><td><strong>EffectSpec</strong></td><td>Pure work isolates with zero infra; domain I/O drives automatic mocks</td></tr><tr><td><strong>ResilienceProfile</strong></td><td>Fault-injection guided by the contract; never retries policy denials or terminal failures</td></tr><tr><td><strong>Event log</strong></td><td>Replay-equals-live; inspection without re-running side effects</td></tr><tr><td><strong>SQLite journal</strong></td><td>Real durability semantics offline (CAS, fencing, atomic effects)</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Idea</th>
+<th>What it buys you</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Contracts bound shape</strong></td>
+<td>Consumer-driven expectations; providers can grow without breaking consumers</td>
+</tr>
+<tr>
+<td><strong>Boundary modes</strong></td>
+<td>Same production code path, different routing (mock / live / replay / bridge / shadow / fault)</td>
+</tr>
+<tr>
+<td><strong>EffectSpec</strong></td>
+<td>Pure work isolates with zero infra; domain I/O drives automatic mocks</td>
+</tr>
+<tr>
+<td><strong>ResilienceProfile</strong></td>
+<td>Fault-injection guided by the contract; never retries policy denials or terminal failures</td>
+</tr>
+<tr>
+<td><strong>Event log</strong></td>
+<td>Replay-equals-live; inspection without re-running side effects</td>
+</tr>
+<tr>
+<td><strong>SQLite journal</strong></td>
+<td>Real durability semantics offline (CAS, fencing, atomic effects)</td>
+</tr>
+</tbody>
+</table>
 <h2 id="layers-read-in-this-order">Layers (read in this order)<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#layers-read-in-this-order">#</a></h2>
 <ol>
 <li><strong><a href="/HoBo/testing/unit/">Unit tests &#x26; boundaries</a></strong> — unit tests; boundaries auto-mock from contract examples.</li>

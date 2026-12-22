@@ -21,54 +21,54 @@
 <p>Memory and storage admission each answer for <strong>one job at one moment</strong>. Neither looks at the machine as a whole: a box can be at several times its CPU count in load and nearly out of inodes, and still be the fleet’s first choice. Jobs then get a runner, stall in setup, and die with it.</p>
 <p>The box worker watches its own host and holds <strong>one verdict</strong>.</p>
 <h2 id="states">States<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#states">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>State</th><th>When (defaults)</th><th>What the worker does</th></tr></thead><tbody><tr><td><code>ok</code></td><td>Below every threshold</td><td>Nothing</td></tr><tr><td><code>pressured</code></td><td>Load ≥ 1.5 per CPU, available memory ≤ 15%, or free disk or inodes ≤ 15%</td><td>If the reason is storage, runs collection as soon as the current tick ends</td></tr><tr><td><code>critical</code></td><td>Load ≥ 3 per CPU, available memory ≤ 7%, or free disk or inodes ≤ 5%</td><td>Also reports its own offers unhealthy, so the <a href="/HoBo/ci/fleet-balancing/">fleet</a> sends new work elsewhere</td></tr></tbody></table>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Measured</th><th>How</th></tr></thead><tbody><tr><td><strong>Load</strong></td><td>One-minute load average over the host’s logical CPUs</td></tr><tr><td><strong>Memory</strong></td><td>Available over total</td></tr><tr><td><strong>Storage</strong></td><td>Free fraction of bytes and of inodes, on Docker’s data root and the work root; the worse filesystem counts</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>State</th>
+<th>When (defaults)</th>
+<th>What the worker does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ok</code></td>
+<td>Below every threshold</td>
+<td>Nothing</td>
+</tr>
+<tr>
+<td><code>pressured</code></td>
+<td>Load ≥ 1.5 per CPU, available memory ≤ 15%, or free disk or inodes ≤ 15%</td>
+<td>If the reason is storage, runs collection as soon as the current tick ends</td>
+</tr>
+<tr>
+<td><code>critical</code></td>
+<td>Load ≥ 3 per CPU, available memory ≤ 7%, or free disk or inodes ≤ 5%</td>
+<td>Also reports its own offers unhealthy, so the <a href="/HoBo/ci/fleet-balancing/">fleet</a> sends new work elsewhere</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Measured</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Load</strong></td>
+<td>One-minute load average over the host’s logical CPUs</td>
+</tr>
+<tr>
+<td><strong>Memory</strong></td>
+<td>Available over total</td>
+</tr>
+<tr>
+<td><strong>Storage</strong></td>
+<td>Free fraction of bytes and of inodes, on Docker’s data root and the work root; the worse filesystem counts</td>
+</tr>
+</tbody>
+</table>
 <h2 id="it-does-not-flap">It does not flap<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#it-does-not-flap">#</a></h2>
 <ul>
 <li><strong>Up</strong> after three consecutive samples worse than the held level.</li>

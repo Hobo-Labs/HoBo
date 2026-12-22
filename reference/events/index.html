@@ -21,155 +21,155 @@
 <p>Event names use <strong><code>family.PastTenseFact</code></strong> shape. Use a family the owning package already emits before inventing backticked names in site prose.</p>
 <h2 id="envelope-conceptual">Envelope (conceptual)<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#envelope-conceptual">#</a></h2>
 <p>Every fact rides a shared envelope family of fields:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Field</th><th>Role</th></tr></thead><tbody><tr><td><code>id</code></td><td>ULID — global causal-ish order</td></tr><tr><td><code>seq</code></td><td>Per-stream total order</td></tr><tr><td><code>type</code></td><td><code>family.PastTenseFact</code></td></tr><tr><td><code>stream</code> / aggregate id</td><td>Ownership boundary</td></tr><tr><td><code>causationId</code> / <code>correlationId</code></td><td>Why / which workflow</td></tr><tr><td><code>tenant</code> (+ project/env as applicable)</td><td>Isolation claims</td></tr><tr><td><code>meta.idempotencyKey</code></td><td>Exactly-once <em>effects</em> over at-least-once delivery</td></tr><tr><td><code>position</code></td><td>When read from DurableEventStore — store-local</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>ULID — global causal-ish order</td>
+</tr>
+<tr>
+<td><code>seq</code></td>
+<td>Per-stream total order</td>
+</tr>
+<tr>
+<td><code>type</code></td>
+<td><code>family.PastTenseFact</code></td>
+</tr>
+<tr>
+<td><code>stream</code> / aggregate id</td>
+<td>Ownership boundary</td>
+</tr>
+<tr>
+<td><code>causationId</code> / <code>correlationId</code></td>
+<td>Why / which workflow</td>
+</tr>
+<tr>
+<td><code>tenant</code> (+ project/env as applicable)</td>
+<td>Isolation claims</td>
+</tr>
+<tr>
+<td><code>meta.idempotencyKey</code></td>
+<td>Exactly-once <em>effects</em> over at-least-once delivery</td>
+</tr>
+<tr>
+<td><code>position</code></td>
+<td>When read from DurableEventStore — store-local</td>
+</tr>
+</tbody>
+</table>
 <h2 id="families-you-will-hit-often">Families you will hit often<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#families-you-will-hit-often">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Family</th><th>Examples</th><th>Notes</th></tr></thead><tbody><tr><td><code>compat.*</code></td><td><code>GatePassed</code>, <code>GateFailed</code></td><td>can-deploy outcomes</td></tr><tr><td><code>contract.*</code></td><td><code>Observed</code>, <code>Verified</code>, <code>EffectDeclared</code>, <code>EffectInvoked</code></td><td>Contract IR lifecycle</td></tr><tr><td><code>policy.*</code></td><td><code>Decided</code>, <code>ObligationCreated</code>, <code>ObligationSatisfied</code></td><td><strong>Always</strong> decide, even allows</td></tr><tr><td><code>gatekeeper.*</code></td><td><code>Decided</code></td><td>Composed gate result</td></tr><tr><td><code>resilience.*</code></td><td><code>Attempt</code>, <code>Terminal</code></td><td>Secondary resiliency layer</td></tr><tr><td><code>actor.*</code></td><td><code>Activated</code>, <code>StateAppended</code>, <code>Passivated</code></td><td>Actor host lifecycle</td></tr><tr><td><code>crew.*</code></td><td><code>AgentDispatched</code>, <code>ActionProposed</code>, <code>ActionApplied</code>, <code>HandoffRequested</code></td><td>Thin roster — no per-operator silos</td></tr><tr><td><code>incident.*</code></td><td>Opened → … → Resolved / PostmortemFiled</td><td>SRE loop</td></tr><tr><td><code>run.*</code></td><td><code>Started</code>, <code>StepCompleted</code></td><td>Workflows / generation runs</td></tr><tr><td><code>deployment.*</code></td><td>Planned / Applied / Deployed / Failed / RolledBack</td><td>Control plane</td></tr><tr><td><code>broker.*</code></td><td><code>Resolved</code>, <code>Rejected</code></td><td>Conductor placement</td></tr><tr><td><code>resource.*</code></td><td>Provisioned / Failed / DriftDetected</td><td>ResourceActors</td></tr><tr><td><code>token.*</code> / <code>identity.*</code></td><td>Issued / Rotated / Accessed</td><td>Refs only for secrets</td></tr><tr><td><code>config.*</code> / <code>secret.*</code></td><td><code>Resolved</code>, <code>Accessed</code></td><td>Refs only</td></tr><tr><td><code>meter.*</code></td><td><code>UsageRecorded</code></td><td>Showback facts</td></tr><tr><td><code>guardrail.*</code></td><td><code>Blocked</code></td><td>AI safety</td></tr><tr><td><code>trail.*</code></td><td>Plan/run/cutover facts</td><td>Continuous migration recipes</td></tr><tr><td><code>station.*</code></td><td>Station/Rail lifecycle</td><td>Control-plane isolation</td></tr><tr><td><code>replay.*</code></td><td><code>Started</code> / <code>ChunkIngested</code> / <code>Ended</code> / <code>Accessed</code> / …</td><td>Session Replay lifecycle (not event-log replay)</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Family</th>
+<th>Examples</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>compat.*</code></td>
+<td><code>GatePassed</code>, <code>GateFailed</code></td>
+<td>can-deploy outcomes</td>
+</tr>
+<tr>
+<td><code>contract.*</code></td>
+<td><code>Observed</code>, <code>Verified</code>, <code>EffectDeclared</code>, <code>EffectInvoked</code></td>
+<td>Contract IR lifecycle</td>
+</tr>
+<tr>
+<td><code>policy.*</code></td>
+<td><code>Decided</code>, <code>ObligationCreated</code>, <code>ObligationSatisfied</code></td>
+<td><strong>Always</strong> decide, even allows</td>
+</tr>
+<tr>
+<td><code>gatekeeper.*</code></td>
+<td><code>Decided</code></td>
+<td>Composed gate result</td>
+</tr>
+<tr>
+<td><code>resilience.*</code></td>
+<td><code>Attempt</code>, <code>Terminal</code></td>
+<td>Secondary resiliency layer</td>
+</tr>
+<tr>
+<td><code>actor.*</code></td>
+<td><code>Activated</code>, <code>StateAppended</code>, <code>Passivated</code></td>
+<td>Actor host lifecycle</td>
+</tr>
+<tr>
+<td><code>crew.*</code></td>
+<td><code>AgentDispatched</code>, <code>ActionProposed</code>, <code>ActionApplied</code>, <code>HandoffRequested</code></td>
+<td>Thin roster — no per-operator silos</td>
+</tr>
+<tr>
+<td><code>incident.*</code></td>
+<td>Opened → … → Resolved / PostmortemFiled</td>
+<td>SRE loop</td>
+</tr>
+<tr>
+<td><code>run.*</code></td>
+<td><code>Started</code>, <code>StepCompleted</code></td>
+<td>Workflows / generation runs</td>
+</tr>
+<tr>
+<td><code>deployment.*</code></td>
+<td>Planned / Applied / Deployed / Failed / RolledBack</td>
+<td>Control plane</td>
+</tr>
+<tr>
+<td><code>broker.*</code></td>
+<td><code>Resolved</code>, <code>Rejected</code></td>
+<td>Conductor placement</td>
+</tr>
+<tr>
+<td><code>resource.*</code></td>
+<td>Provisioned / Failed / DriftDetected</td>
+<td>ResourceActors</td>
+</tr>
+<tr>
+<td><code>token.*</code> / <code>identity.*</code></td>
+<td>Issued / Rotated / Accessed</td>
+<td>Refs only for secrets</td>
+</tr>
+<tr>
+<td><code>config.*</code> / <code>secret.*</code></td>
+<td><code>Resolved</code>, <code>Accessed</code></td>
+<td>Refs only</td>
+</tr>
+<tr>
+<td><code>meter.*</code></td>
+<td><code>UsageRecorded</code></td>
+<td>Showback facts</td>
+</tr>
+<tr>
+<td><code>guardrail.*</code></td>
+<td><code>Blocked</code></td>
+<td>AI safety</td>
+</tr>
+<tr>
+<td><code>trail.*</code></td>
+<td>Plan/run/cutover facts</td>
+<td>Continuous migration recipes</td>
+</tr>
+<tr>
+<td><code>station.*</code></td>
+<td>Station/Rail lifecycle</td>
+<td>Control-plane isolation</td>
+</tr>
+<tr>
+<td><code>replay.*</code></td>
+<td><code>Started</code> / <code>ChunkIngested</code> / <code>Ended</code> / <code>Accessed</code> / …</td>
+<td>Session Replay lifecycle (not event-log replay)</td>
+</tr>
+</tbody>
+</table>
 <p>Domain apps add <strong>their own</strong> families under app namespaces — do not overload <code>crew.*</code> or <code>deployment.*</code> for business cart events.</p>
 <h2 id="sandbox-lanes">Sandbox lanes<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#sandbox-lanes">#</a></h2>
 <p>Boundary virtualization tags envelope <strong>lane</strong> metadata. Baseline contract promotion <strong>ignores</strong> sandbox-lane observations by default so experiments cannot poison production contracts or training trajectories.</p>

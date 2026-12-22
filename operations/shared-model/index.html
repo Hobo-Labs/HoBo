@@ -26,66 +26,66 @@
 <li>Credential audit answers: <em>what did this operator access, with which token, when?</em></li>
 </ul>
 <h2 id="event-families">Event families<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#event-families">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Family</th><th>Use</th></tr></thead><tbody><tr><td><code>crew.*</code></td><td>Roster-level: dispatched, proposed, applied/denied, handoff</td></tr><tr><td><code>run.*</code></td><td>Durable agent run lifecycle</td></tr><tr><td>Domain families</td><td><code>incident.*</code>, <code>pipeline.*</code>, <code>deployment.*</code>, <code>gen.*</code>, …</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Family</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>crew.*</code></td>
+<td>Roster-level: dispatched, proposed, applied/denied, handoff</td>
+</tr>
+<tr>
+<td><code>run.*</code></td>
+<td>Durable agent run lifecycle</td>
+</tr>
+<tr>
+<td>Domain families</td>
+<td><code>incident.*</code>, <code>pipeline.*</code>, <code>deployment.*</code>, <code>gen.*</code>, …</td>
+</tr>
+</tbody>
+</table>
 <p><strong>No per-agent event silos.</strong> Remediation facts stay on domain streams.</p>
 <h2 id="engines-behind-ports">Engines behind ports<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#engines-behind-ports">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Concern</th><th>Default</th><th>Optional swap</th></tr></thead><tbody><tr><td>SRE reasoning</td><td>Built-in</td><td>HolmesGPT adapter</td></tr><tr><td>Runbooks</td><td>Pipelines engine</td><td>StackStorm-class engines</td></tr><tr><td>Coding</td><td>Built-in / configured coding agent</td><td>External coding engine port</td></tr><tr><td>UI generation</td><td><code>ui-render</code> adapters</td><td>OpenUI / json-render / mcp-apps</td></tr><tr><td>Cost advice</td><td>Built-in FinX projections</td><td>External recommender port</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Concern</th>
+<th>Default</th>
+<th>Optional swap</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SRE reasoning</td>
+<td>Built-in</td>
+<td>HolmesGPT adapter</td>
+</tr>
+<tr>
+<td>Runbooks</td>
+<td>Pipelines engine</td>
+<td>StackStorm-class engines</td>
+</tr>
+<tr>
+<td>Coding</td>
+<td>Built-in / configured coding agent</td>
+<td>External coding engine port</td>
+</tr>
+<tr>
+<td>UI generation</td>
+<td><code>ui-render</code> adapters</td>
+<td>OpenUI / json-render / mcp-apps</td>
+</tr>
+<tr>
+<td>Cost advice</td>
+<td>Built-in FinX projections</td>
+<td>External recommender port</td>
+</tr>
+</tbody>
+</table>
 <p>Swapping an engine is per-Yard config; the deterministic core (events, gates, RBAC) stays.</p>
 <h2 id="decision-pattern">Decision pattern<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#decision-pattern">#</a></h2>
 <ol>

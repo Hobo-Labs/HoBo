@@ -46,32 +46,32 @@
 <h2 id="runbooks">Runbooks<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#runbooks">#</a></h2>
 <p>Trigger → diagnosis steps (MCP queries) → gated fix actions. Runbooks are versioned/signed, event-sourced (<code>runbook.*</code>), and built on the pipelines engine. Unmatched fix class → escalate.</p>
 <h2 id="failure-taxonomy-examples">Failure taxonomy (examples)<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#failure-taxonomy-examples">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Class</th><th>Direction</th></tr></thead><tbody><tr><td>Runtime regression</td><td>live-fix / rollback</td></tr><tr><td>Contract skew</td><td>shim / deploy-order / migration window</td></tr><tr><td>Drift</td><td>converge / gated repair</td></tr><tr><td>Cost-induced degradation</td><td>shed QoS via costAvailabilityProfile; propose rightsizing</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Direction</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Runtime regression</td>
+<td>live-fix / rollback</td>
+</tr>
+<tr>
+<td>Contract skew</td>
+<td>shim / deploy-order / migration window</td>
+</tr>
+<tr>
+<td>Drift</td>
+<td>converge / gated repair</td>
+</tr>
+<tr>
+<td>Cost-induced degradation</td>
+<td>shed QoS via costAvailabilityProfile; propose rightsizing</td>
+</tr>
+</tbody>
+</table>
 <p>Unclassifiable → escalate; never silent action.</p>
 <h2 id="slos">SLOs<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#slos">#</a></h2>
 <p><code>sre.mttd</code> and <code>sre.mttr</code> as OpenSLO-style budgets. Burn can freeze risky deploys or deepen postmortem obligations.</p>

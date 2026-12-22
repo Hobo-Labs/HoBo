@@ -27,77 +27,77 @@
 <li>Humans and the FinOps Crew <strong>advise</strong>; breakers, tiers, and policy <strong>enforce</strong>.</li>
 </ol>
 <h2 id="dimension-matrix-required-for-m0-contracts">Dimension matrix (required for M0 contracts)<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#dimension-matrix-required-for-m0-contracts">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Dimension</th><th>Why</th></tr></thead><tbody><tr><td>Tenant</td><td>Showback isolation + support lookup</td></tr><tr><td>Workspace / Project</td><td>Customer grouping and policy reconciliation</td></tr><tr><td>Environment</td><td>Prod vs preview vs test separation</td></tr><tr><td>Camp / Bindle</td><td>Operational and package grouping</td></tr><tr><td>Run / Agent</td><td>Runtime + AI attribution and dispute lineage</td></tr><tr><td>Team</td><td>Org-level reporting</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Dimension</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tenant</td>
+<td>Showback isolation + support lookup</td>
+</tr>
+<tr>
+<td>Workspace / Project</td>
+<td>Customer grouping and policy reconciliation</td>
+</tr>
+<tr>
+<td>Environment</td>
+<td>Prod vs preview vs test separation</td>
+</tr>
+<tr>
+<td>Camp / Bindle</td>
+<td>Operational and package grouping</td>
+</tr>
+<tr>
+<td>Run / Agent</td>
+<td>Runtime + AI attribution and dispute lineage</td>
+</tr>
+<tr>
+<td>Team</td>
+<td>Org-level reporting</td>
+</tr>
+</tbody>
+</table>
 <h2 id="fact-classes-examples">Fact classes (examples)<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#fact-classes-examples">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Class</th><th>Typical family</th><th>Sensitive?</th></tr></thead><tbody><tr><td>Control-plane operation</td><td><code>deployment.*</code></td><td>No</td></tr><tr><td>Runtime compute</td><td><code>run.*</code></td><td>No</td></tr><tr><td>Storage / egress</td><td><code>resource.*</code></td><td>No</td></tr><tr><td>Generation run</td><td><code>gen.*</code></td><td>Often yes</td></tr><tr><td>Support adjustment</td><td><code>meter.*</code></td><td>Yes</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Typical family</th>
+<th>Sensitive?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Control-plane operation</td>
+<td><code>deployment.*</code></td>
+<td>No</td>
+</tr>
+<tr>
+<td>Runtime compute</td>
+<td><code>run.*</code></td>
+<td>No</td>
+</tr>
+<tr>
+<td>Storage / egress</td>
+<td><code>resource.*</code></td>
+<td>No</td>
+</tr>
+<tr>
+<td>Generation run</td>
+<td><code>gen.*</code></td>
+<td>Often yes</td>
+</tr>
+<tr>
+<td>Support adjustment</td>
+<td><code>meter.*</code></td>
+<td>Yes</td>
+</tr>
+</tbody>
+</table>
 <p>Sensitive classes require redaction/retention rules before customer export.</p>
 <h2 id="legal--ranking-hygiene">Legal / ranking hygiene<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#legal--ranking-hygiene">#</a></h2>
 <ul>

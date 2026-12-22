@@ -22,95 +22,95 @@
 <p>Resources group as <strong>App Kits</strong> (entrypoint surfaces) and <strong>Infra Kits</strong> (platform resources). Ports and providers link via WIT/WASM (<a href="/HoBo/architecture/wasm/">WASM &#x26; WIT</a>).</p>
 <h2 id="app-kits">App Kits<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#app-kits">#</a></h2>
 <p>Entrypoint-bearing surfaces — <a href="/HoBo/primitives/app-kits/">App Kits</a>. <strong>Session Replay default-on</strong> for each.</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Factory</th><th>Role</th></tr></thead><tbody><tr><td><code>api</code> / <code>web</code> / <code>service</code> / <code>ui</code></td><td>HTTP App Kits</td></tr><tr><td><code>websocket</code></td><td>Realtime Kit</td></tr><tr><td><code>job</code></td><td>Job Kit</td></tr><tr><td><code>wasm-component</code></td><td>Component Kit</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Factory</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>api</code> / <code>web</code> / <code>service</code> / <code>ui</code></td>
+<td>HTTP App Kits</td>
+</tr>
+<tr>
+<td><code>websocket</code></td>
+<td>Realtime Kit</td>
+</tr>
+<tr>
+<td><code>job</code></td>
+<td>Job Kit</td>
+</tr>
+<tr>
+<td><code>wasm-component</code></td>
+<td>Component Kit</td>
+</tr>
+</tbody>
+</table>
 <h2 id="infra-kits">Infra Kits<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#infra-kits">#</a></h2>
 <p>Port / infrastructure resources — no default Session Replay.</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Factory</th><th>Role</th></tr></thead><tbody><tr><td><code>kv</code> / <code>bucket</code></td><td>Key-value and object storage</td></tr><tr><td><code>queue</code> / <code>topic</code></td><td>Messaging</td></tr><tr><td><code>secret</code></td><td>Managed secret resource (residual; prefer secretless)</td></tr><tr><td><code>data</code></td><td>Portable data dependency (paradigm chosen by Matching)</td></tr><tr><td><code>schedule</code></td><td>Time-based work</td></tr><tr><td><code>flag</code> / <code>auth</code> / <code>crypto</code> / <code>notify</code> / <code>guardrail</code> / <code>golden</code> / <code>experiment</code> / …</td><td>Cross-cutting catalog</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Factory</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kv</code> / <code>bucket</code></td>
+<td>Key-value and object storage</td>
+</tr>
+<tr>
+<td><code>queue</code> / <code>topic</code></td>
+<td>Messaging</td>
+</tr>
+<tr>
+<td><code>secret</code></td>
+<td>Managed secret resource (residual; prefer secretless)</td>
+</tr>
+<tr>
+<td><code>data</code></td>
+<td>Portable data dependency (paradigm chosen by Matching)</td>
+</tr>
+<tr>
+<td><code>schedule</code></td>
+<td>Time-based work</td>
+</tr>
+<tr>
+<td><code>flag</code> / <code>auth</code> / <code>crypto</code> / <code>notify</code> / <code>guardrail</code> / <code>golden</code> / <code>experiment</code> / …</td>
+<td>Cross-cutting catalog</td>
+</tr>
+</tbody>
+</table>
 <h2 id="wiring">Wiring<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#wiring">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Method</th><th>Role</th></tr></thead><tbody><tr><td><code>.allow()</code></td><td>Least-privilege capability grants</td></tr><tr><td><code>.with(...)</code></td><td>Provider-specific optimization escape hatch</td></tr><tr><td><code>connector</code></td><td>External dependency protocols (e.g. A2A/ACP for agents)</td></tr><tr><td><code>config</code> / <code>env</code> / <code>secretRef</code> / <code>fromBinding</code></td><td>Config references</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.allow()</code></td>
+<td>Least-privilege capability grants</td>
+</tr>
+<tr>
+<td><code>.with(...)</code></td>
+<td>Provider-specific optimization escape hatch</td>
+</tr>
+<tr>
+<td><code>connector</code></td>
+<td>External dependency protocols (e.g. A2A/ACP for agents)</td>
+</tr>
+<tr>
+<td><code>config</code> / <code>env</code> / <code>secretRef</code> / <code>fromBinding</code></td>
+<td>Config references</td>
+</tr>
+</tbody>
+</table>
 <h2 id="lowering">Lowering<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#lowering">#</a></h2>
 <p>Collection produces provider-agnostic <strong>manifest IR</strong>. Planner lowers nodes to <strong>ResourceIntent</strong> for Matching, cost routing, and DeploymentPlan DAGs.</p>
 <h2 id="what-is-not-a-factory">What is not a factory<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#what-is-not-a-factory">#</a></h2>

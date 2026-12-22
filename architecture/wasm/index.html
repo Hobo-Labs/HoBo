@@ -21,32 +21,32 @@
 <p>HoBo’s portability contract is <strong>WIT/WASM</strong> (Component Model / wasmCloud-shaped). TypeScript is the first reference implementation language, not a requirement for the architecture.</p>
 <p><strong><a href="/HoBo/primitives/app-kits/">App Kits</a></strong> (Bindle-declared <code>api</code>/<code>web</code>/<code>service</code>/… surfaces) compose those ports at authoring time. WIT interfaces are the capability boundary the hosts and providers implement.</p>
 <h2 id="why-wit">Why WIT<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#why-wit">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Property</th><th>Benefit</th></tr></thead><tbody><tr><td>Typed capability imports</td><td>Deny-by-default sandbox is structural</td></tr><tr><td>Host-supplied storage</td><td>Engines swap without guest SQL</td></tr><tr><td>OCI fallback</td><td>Pragmatic packaging where components are not ready</td></tr><tr><td>Same Bindle, N runtimes</td><td>Conformance-tested portability</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Benefit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Typed capability imports</td>
+<td>Deny-by-default sandbox is structural</td>
+</tr>
+<tr>
+<td>Host-supplied storage</td>
+<td>Engines swap without guest SQL</td>
+</tr>
+<tr>
+<td>OCI fallback</td>
+<td>Pragmatic packaging where components are not ready</td>
+</tr>
+<tr>
+<td>Same Bindle, N runtimes</td>
+<td>Conformance-tested portability</td>
+</tr>
+</tbody>
+</table>
 <h2 id="storage-capability">Storage capability<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#storage-capability">#</a></h2>
 <p>Guests use <code>hobo:storage@0.1.0</code> — <strong>not</strong> filesystem paths. Hosts bind SQLite partitions or other engines. See <a href="/HoBo/reference/wit-storage/">WIT &#x26; storage</a>.</p>
 <h2 id="messaging-capability">Messaging capability<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#messaging-capability">#</a></h2>

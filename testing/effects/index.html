@@ -21,28 +21,28 @@
 <p>This is one of the patterns that feels unfamiliar if you came from “hand-roll mocks.” HoBo puts <strong>side-effect intent on the contract</strong>. Tests read that metadata and choose isolation automatically.</p>
 <h2 id="effectspec-in-one-minute">EffectSpec in one minute<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#effectspec-in-one-minute">#</a></h2>
 <p>A <code>BoundaryContract</code> may declare:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Axis</th><th>Examples</th></tr></thead><tbody><tr><td><strong>Purity</strong></td><td><code>pure</code> → <code>varies</code> → <code>transacts</code> → <code>noRollback</code></td></tr><tr><td><strong>Capabilities</strong></td><td><code>decides</code>, <code>suspends</code>, <code>allocates</code>, <code>concurrent</code></td></tr><tr><td><strong>Domains</strong></td><td><code>network</code>, <code>storage</code>, <code>identity</code>, <code>policyEval</code>, <code>eventEmit</code>, <code>clock</code>, <code>agentTool</code>, …</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Axis</th>
+<th>Examples</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Purity</strong></td>
+<td><code>pure</code> → <code>varies</code> → <code>transacts</code> → <code>noRollback</code></td>
+</tr>
+<tr>
+<td><strong>Capabilities</strong></td>
+<td><code>decides</code>, <code>suspends</code>, <code>allocates</code>, <code>concurrent</code></td>
+</tr>
+<tr>
+<td><strong>Domains</strong></td>
+<td><code>network</code>, <code>storage</code>, <code>identity</code>, <code>policyEval</code>, <code>eventEmit</code>, <code>clock</code>, <code>agentTool</code>, …</td>
+</tr>
+</tbody>
+</table>
 <ul>
 <li>Composition is <strong>union</strong> of callee effects.</li>
 <li><strong>Subtyping:</strong> safer (fewer/purer) effects may be used where more effects are expected.</li>
@@ -68,28 +68,28 @@
 <span class="line"><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">});</span></span>
 <span class="line"><span style="--shiki-light:#622CBC;--shiki-dark:#DBB7FF">createEffectIsolation</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">(net);</span></span>
 <span class="line"><span style="--shiki-light:#66707B;--shiki-dark:#BDC4CC">// → isolationMode: "domain-mocked", mocks per domain</span></span></code></pre>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Isolation mode</th><th>When</th></tr></thead><tbody><tr><td><code>zero-infra</code></td><td>Pure contracts</td></tr><tr><td><code>domain-mocked</code></td><td>Domain I/O declared</td></tr><tr><td><code>conservative</code></td><td>Unknown / no usable domains</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Isolation mode</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>zero-infra</code></td>
+<td>Pure contracts</td>
+</tr>
+<tr>
+<td><code>domain-mocked</code></td>
+<td>Domain I/O declared</td>
+</tr>
+<tr>
+<td><code>conservative</code></td>
+<td>Unknown / no usable domains</td>
+</tr>
+</tbody>
+</table>
 <h2 id="resilience-fault-injection">Resilience fault injection<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#resilience-fault-injection">#</a></h2>
 <p>Attach a <strong>ResilienceProfile</strong> (secondary metadata — not a new top-level primitive):</p>
 <ul>

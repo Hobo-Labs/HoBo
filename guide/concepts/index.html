@@ -21,56 +21,56 @@
 <p>HoBo’s metaphor is the itinerant worker who travels light, and the names lean into it — but every term has a precise technical meaning. Here’s the whole vocabulary in one sitting.</p>
 <h2 id="the-four-scopes">The four scopes<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#the-four-scopes">#</a></h2>
 <p>Scopes nest by breadth: <strong><code>Bindle ⊂ Camp ⊂ Yard ⊂ Junction</code></strong>. The bindle is the one thing you must write; the camp is where your app always lives (declare one to pin placement, or let HoBo infer it from the code you’ve configured); the last two are for apps that go places.</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Scope</th><th>What it is</th></tr></thead><tbody><tr><td><strong><a href="/HoBo/primitives/bindles/">Bindle</a></strong></td><td>The app, packed: services, resources, wiring, policies, and deployment intent. Provider-agnostic by construction — which is what makes it cheap to move.</td></tr><tr><td><strong><a href="/HoBo/primitives/camps/">Camp</a></strong></td><td>Environment shape (prod/staging/…) and runtime <strong>requirements</strong>. Does <strong>not</strong> own the Bindle or select the cloud provider. Durable runtime ports (EventStore, Queue, ActorHost, Clock) are provided by the Camp substrate.</td></tr><tr><td><strong><a href="/HoBo/primitives/yards/">Yard</a></strong></td><td>Implements a Bindle’s primitives using its provider’s Alchemy SDK layer. Register each eligible Yard in a Station.</td></tr><tr><td><strong><a href="/HoBo/primitives/junctions/">Junction</a></strong></td><td>Where yards meet: cross-yard <strong>federation</strong> for hybrid/multi-cloud. Peer yards, no shared mutable state — the final edge is federation, not containment.</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Scope</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><a href="/HoBo/primitives/bindles/">Bindle</a></strong></td>
+<td>The app, packed: services, resources, wiring, policies, and deployment intent. Provider-agnostic by construction — which is what makes it cheap to move.</td>
+</tr>
+<tr>
+<td><strong><a href="/HoBo/primitives/camps/">Camp</a></strong></td>
+<td>Environment shape (prod/staging/…) and runtime <strong>requirements</strong>. Does <strong>not</strong> own the Bindle or select the cloud provider. Durable runtime ports (EventStore, Queue, ActorHost, Clock) are provided by the Camp substrate.</td>
+</tr>
+<tr>
+<td><strong><a href="/HoBo/primitives/yards/">Yard</a></strong></td>
+<td>Implements a Bindle’s primitives using its provider’s Alchemy SDK layer. Register each eligible Yard in a Station.</td>
+</tr>
+<tr>
+<td><strong><a href="/HoBo/primitives/junctions/">Junction</a></strong></td>
+<td>Where yards meet: cross-yard <strong>federation</strong> for hybrid/multi-cloud. Peer yards, no shared mutable state — the final edge is federation, not containment.</td>
+</tr>
+</tbody>
+</table>
 <p>Multi-region within a provider = several camps under one yard. Multi-cloud = several yards federated into a junction.</p>
 <h2 id="app-kits-inside-a-bindle">App Kits (inside a Bindle)<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#app-kits-inside-a-bindle">#</a></h2>
 <p>Inside a Bindle, resources split into two families:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Family</th><th>What it is</th><th>Examples</th></tr></thead><tbody><tr><td><strong><a href="/HoBo/primitives/app-kits/">App Kit</a></strong></td><td>Application surface that hosts entrypoints or interactive runtime behavior</td><td><code>api</code>, <code>web</code>, <code>service</code>, <code>ui</code>, <code>websocket</code>, <code>job</code>, <code>wasm-component</code></td></tr><tr><td><strong>Infra Kit</strong></td><td>Port / infrastructure dependency — not an entrypoint host</td><td><code>kv</code>, <code>bucket</code>, <code>queue</code>, <code>topic</code>, <code>secret</code>, <code>data</code>, …</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Family</th>
+<th>What it is</th>
+<th>Examples</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><a href="/HoBo/primitives/app-kits/">App Kit</a></strong></td>
+<td>Application surface that hosts entrypoints or interactive runtime behavior</td>
+<td><code>api</code>, <code>web</code>, <code>service</code>, <code>ui</code>, <code>websocket</code>, <code>job</code>, <code>wasm-component</code></td>
+</tr>
+<tr>
+<td><strong>Infra Kit</strong></td>
+<td>Port / infrastructure dependency — not an entrypoint host</td>
+<td><code>kv</code>, <code>bucket</code>, <code>queue</code>, <code>topic</code>, <code>secret</code>, <code>data</code>, …</td>
+</tr>
+</tbody>
+</table>
 <p><strong><a href="/HoBo/reference/session-replay/">Session Replay</a></strong> is default-supplied on every App Kit (not only <code>web</code>).</p>
 <h2 id="continuous-migration">Continuous migration<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#continuous-migration">#</a></h2>
 <p>The guiding principle behind everything above: <strong>placement is a standing decision, not a historical one.</strong> Because the bindle is provider-agnostic and the camp is just its current address, HoBo’s Dispatcher can keep re-planning placement for as long as the app lives — watching price, credits, reliability, and policy. When a better home clears the gates, the move runs through the same plan → gate → converge loop as any deploy. Migration isn’t an emergency procedure in HoBo; it’s a lifestyle.</p>

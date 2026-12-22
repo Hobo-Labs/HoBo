@@ -31,32 +31,32 @@
 <p>Contracts are parse-don’t-validate: invalid shapes never become live values past the boundary.</p>
 <h2 id="compatibility">Compatibility<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#compatibility">#</a></h2>
 <p>Compatibility checks compare previous vs next revisions:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Change</th><th>Result</th></tr></thead><tbody><tr><td>Added provided fields</td><td>Compatible</td></tr><tr><td>Removed required/provided field consumers need</td><td>Breaking (<code>required-field-removed</code>)</td></tr><tr><td>Channel change / version regress</td><td>Breaking</td></tr><tr><td>Effect widening when effects declared</td><td>Breaking (<code>effect-widened</code>)</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Change</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Added provided fields</td>
+<td>Compatible</td>
+</tr>
+<tr>
+<td>Removed required/provided field consumers need</td>
+<td>Breaking (<code>required-field-removed</code>)</td>
+</tr>
+<tr>
+<td>Channel change / version regress</td>
+<td>Breaking</td>
+</tr>
+<tr>
+<td>Effect widening when effects declared</td>
+<td>Breaking (<code>effect-widened</code>)</td>
+</tr>
+</tbody>
+</table>
 <h2 id="can-deploy">can-deploy<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#can-deploy">#</a></h2>
 <p>Given deployed contract state + candidate deployment plan → compatibility matrix + gate pass/fail events with agent-actionable reasons.</p>
 <h2 id="gatekeeper">Gatekeeper<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#gatekeeper">#</a></h2>

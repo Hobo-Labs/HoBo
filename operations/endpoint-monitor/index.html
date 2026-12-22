@@ -30,24 +30,24 @@
 <h2 id="engine">Engine<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#engine">#</a></h2>
 <p>External synthetic-check providers sit behind a port; built-in probing is the default. Swappable per Yard.</p>
 <h2 id="events--consumers">Events &#x26; consumers<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#events--consumers">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Emits</th><th>Consumed by</th></tr></thead><tbody><tr><td>SLO burn / alert / drift</td><td>SRE operator, dashboards, status page pipeline</td></tr><tr><td>Credential audit on probes</td><td>Security review</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Emits</th>
+<th>Consumed by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SLO burn / alert / drift</td>
+<td>SRE operator, dashboards, status page pipeline</td>
+</tr>
+<tr>
+<td>Credential audit on probes</td>
+<td>Security review</td>
+</tr>
+</tbody>
+</table>
 <h2 id="testing-angle">Testing angle<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#testing-angle">#</a></h2>
 <p>Availability tests in CI often <strong>replay</strong> historical burn/resolution sequences rather than paging production. Live synthetics belong in real camps; see <a href="/HoBo/testing/chaos/">Chaos &#x26; availability</a>.</p>
 <h2 id="related">Related<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#related">#</a></h2>

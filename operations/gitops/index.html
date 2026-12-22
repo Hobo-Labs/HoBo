@@ -27,32 +27,32 @@
 <li>Opens/rollback paths via MCP (<code>promote</code>, <code>rollback</code>) with policy checks.</li>
 </ul>
 <h2 id="gates-it-respects">Gates it respects<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#gates-it-respects">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Gate</th><th>Why</th></tr></thead><tbody><tr><td>can-deploy</td><td>Producer/consumer version skew</td></tr><tr><td>policy packs</td><td>Org deny ceilings, approvals</td></tr><tr><td>golden suite</td><td>Reproducible multi-check bundle</td></tr><tr><td>cost/quota</td><td>Budget breakers</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Gate</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>can-deploy</td>
+<td>Producer/consumer version skew</td>
+</tr>
+<tr>
+<td>policy packs</td>
+<td>Org deny ceilings, approvals</td>
+</tr>
+<tr>
+<td>golden suite</td>
+<td>Reproducible multi-check bundle</td>
+</tr>
+<tr>
+<td>cost/quota</td>
+<td>Budget breakers</td>
+</tr>
+</tbody>
+</table>
 <h2 id="events">Events<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#events">#</a></h2>
 <p>Rides <code>pipeline.*</code> / <code>deployment.*</code> plus <code>crew.ActionProposed</code> / <code>ActionApplied</code>. No separate GitOps-only log.</p>
 <h2 id="rbac-example">RBAC example<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#rbac-example">#</a></h2>

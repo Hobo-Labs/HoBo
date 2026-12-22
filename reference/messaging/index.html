@@ -25,76 +25,76 @@
 <span class="line"><span style="--shiki-light:#A0111F;--shiki-dark:#FF9492">const</span><span style="--shiki-light:#023B95;--shiki-dark:#91CBFF"> events</span><span style="--shiki-light:#A0111F;--shiki-dark:#FF9492"> =</span><span style="--shiki-light:#622CBC;--shiki-dark:#DBB7FF"> topic</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">(</span><span style="--shiki-light:#032563;--shiki-dark:#ADDCFF">"user-created"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">).</span><span style="--shiki-light:#622CBC;--shiki-dark:#DBB7FF">allow</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">(</span><span style="--shiki-light:#032563;--shiki-dark:#ADDCFF">"publish"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">);</span></span></code></pre>
 <p>Actors use the same definition surface under <strong>native</strong> or <strong>dapr</strong> placement.</p>
 <h2 id="capability-map">Capability map<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#capability-map">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Capability</th><th>Role</th></tr></thead><tbody><tr><td>Messaging port</td><td>Delivery guarantees, tenant scoping, in-memory adapter</td></tr><tr><td>Kafka provider</td><td>Kafka / Redpanda / MSK / Confluent capability + resource definitions</td></tr><tr><td>Optional Dapr runtime</td><td>Optional Camp runtime: ActorHost + pubsub + secretless component YAML</td></tr><tr><td>Runtime placement</td><td>Native or Dapr actor placement and signal routing</td></tr><tr><td>Junction federation</td><td>Cross-Yard topic / actor-signal <strong>federation plan</strong> (control plane + identity)</td></tr><tr><td>Messaging policy</td><td>Exactly-once, deny-Dapr, tenant quotas</td></tr><tr><td>Conformance suite</td><td>Messaging conformance against Kafka and Dapr adapters</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Capability</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Messaging port</td>
+<td>Delivery guarantees, tenant scoping, in-memory adapter</td>
+</tr>
+<tr>
+<td>Kafka provider</td>
+<td>Kafka / Redpanda / MSK / Confluent capability + resource definitions</td>
+</tr>
+<tr>
+<td>Optional Dapr runtime</td>
+<td>Optional Camp runtime: ActorHost + pubsub + secretless component YAML</td>
+</tr>
+<tr>
+<td>Runtime placement</td>
+<td>Native or Dapr actor placement and signal routing</td>
+</tr>
+<tr>
+<td>Junction federation</td>
+<td>Cross-Yard topic / actor-signal <strong>federation plan</strong> (control plane + identity)</td>
+</tr>
+<tr>
+<td>Messaging policy</td>
+<td>Exactly-once, deny-Dapr, tenant quotas</td>
+</tr>
+<tr>
+<td>Conformance suite</td>
+<td>Messaging conformance against Kafka and Dapr adapters</td>
+</tr>
+</tbody>
+</table>
 <h2 id="fidelity-honesty">Fidelity honesty<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#fidelity-honesty">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Mode</th><th>How</th><th>Label</th></tr></thead><tbody><tr><td>Simulated</td><td>No transport / no Dapr client</td><td><code>simulated</code></td></tr><tr><td>Live harness</td><td>In-memory Kafka / Dapr test doubles</td><td><code>live</code></td></tr><tr><td>Live process</td><td>Real broker or daprd client implementing the same interfaces</td><td><code>live</code></td></tr><tr><td>Forbidden</td><td><code>live: true</code> without transport/client</td><td><strong>throws</strong></td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>How</th>
+<th>Label</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Simulated</td>
+<td>No transport / no Dapr client</td>
+<td><code>simulated</code></td>
+</tr>
+<tr>
+<td>Live harness</td>
+<td>In-memory Kafka / Dapr test doubles</td>
+<td><code>live</code></td>
+</tr>
+<tr>
+<td>Live process</td>
+<td>Real broker or daprd client implementing the same interfaces</td>
+<td><code>live</code></td>
+</tr>
+<tr>
+<td>Forbidden</td>
+<td><code>live: true</code> without transport/client</td>
+<td><strong>throws</strong></td>
+</tr>
+</tbody>
+</table>
 <p>Never treat a boolean flag as live while still on the pure emulator.</p>
 <h2 id="delivery-guarantees">Delivery guarantees<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#delivery-guarantees">#</a></h2>
 <ul>
@@ -109,24 +109,24 @@
 <li>Topics, consumer groups, and Dapr app-ids are tenant-scoped by default</li>
 </ul>
 <h2 id="cli">CLI<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#cli">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Command</th><th>Role</th></tr></thead><tbody><tr><td><code>hobo doctor</code></td><td>Reports Kafka + Dapr readiness and messaging hazards</td></tr><tr><td>Authoring</td><td>Declare <code>topic()</code> in the Bindle; backends are Camp/Matching choices</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hobo doctor</code></td>
+<td>Reports Kafka + Dapr readiness and messaging hazards</td>
+</tr>
+<tr>
+<td>Authoring</td>
+<td>Declare <code>topic()</code> in the Bindle; backends are Camp/Matching choices</td>
+</tr>
+</tbody>
+</table>
 <p>Messaging plane diagnostics surface through <code>doctor</code> and contract/conformance suites — apps never import Kafka or Dapr clients.</p>
 <h2 id="permanent-non-goals">Permanent non-goals<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#permanent-non-goals">#</a></h2>
 <ul>

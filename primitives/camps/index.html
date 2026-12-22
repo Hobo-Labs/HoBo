@@ -24,32 +24,32 @@
 <p>The <strong>Camp</strong> is HoBo’s second foundational primitive: the answer to <em>what kind of home is this?</em> — environment type, requirements, and preferences — <strong>not</strong> which cloud account or which Bindle owns the slot.</p>
 <p>Every running app occupies a camp, but <strong>writing one is optional</strong>: leave it out and HoBo infers a camp from policy and approved providers. You write one to pin environment semantics yourself, or because placement is locked down to explicit camps.</p>
 <h2 id="what-a-camp-is-and-is-not">What a camp is (and is not)<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#what-a-camp-is-and-is-not">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Camps <strong>do</strong></th><th>Camps <strong>do not</strong></th></tr></thead><tbody><tr><td>Name an environment (<code>prod</code>, <code>staging</code>, <code>pr-123</code>, …)</td><td>Own a Bindle</td></tr><tr><td>Carry <code>envType</code>, labels, require/prefer constraints</td><td>Select a cloud provider</td></tr><tr><td>Declare runtime <strong>requirements</strong> (substrate needs)</td><td>Embed long-lived credentials</td></tr><tr><td>Attach under a <a href="/HoBo/primitives/yards/">Yard</a></td><td>Mix providers in one camp</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Camps <strong>do</strong></th>
+<th>Camps <strong>do not</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Name an environment (<code>prod</code>, <code>staging</code>, <code>pr-123</code>, …)</td>
+<td>Own a Bindle</td>
+</tr>
+<tr>
+<td>Carry <code>envType</code>, labels, require/prefer constraints</td>
+<td>Select a cloud provider</td>
+</tr>
+<tr>
+<td>Declare runtime <strong>requirements</strong> (substrate needs)</td>
+<td>Embed long-lived credentials</td>
+</tr>
+<tr>
+<td>Attach under a <a href="/HoBo/primitives/yards/">Yard</a></td>
+<td>Mix providers in one camp</td>
+</tr>
+</tbody>
+</table>
 <p><strong>Provider selection belongs on the Yard.</strong> <strong>Bindles stay provider-agnostic</strong> and are placed by deployment request — not nested inside <code>camp(...)</code>.</p>
 <h2 id="authoring">Authoring<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#authoring">#</a></h2>
 <pre class="astro-code astro-code-themes github-light-high-contrast github-dark-high-contrast" style="--shiki-light:#0e1116;--shiki-dark:#f0f3f6;--shiki-light-bg:#ffffff;--shiki-dark-bg:#0a0c10; overflow-x: auto;" tabindex="0" data-language="ts"><code><span class="line"><span style="--shiki-light:#A0111F;--shiki-dark:#FF9492">import</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6"> { camp } </span><span style="--shiki-light:#A0111F;--shiki-dark:#FF9492">from</span><span style="--shiki-light:#032563;--shiki-dark:#ADDCFF"> "@hobo/camps"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">;</span></span>

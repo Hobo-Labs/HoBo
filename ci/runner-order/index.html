@@ -26,57 +26,57 @@
 <p>In <strong>relay mode</strong> a HoBo node claims a check job (HoBo <code>pr-title</code> or <code>lint</code> steps only) labelled <code>hobo-relay</code> and completes it, so no runner minute is billed. It never routes: a job on that label that asks to be routed fails. It needs a deployed relay, and <code>relayJobs.answer</code> turned on for the node and the repository.</p>
 <p>When nothing in the order can take the job, it fails with the reason as an annotation. When the only runners that fit are busy, the job waits on that runner’s label.</p>
 <h2 id="around-it">Around it<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#around-it">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Command</th><th>What it does</th></tr></thead><tbody><tr><td><code>hobo ci route</code></td><td>Shows the decision for a job and every step passed over, with the reason</td></tr><tr><td><code>hobo ci machine connect</code></td><td>Connects this computer; each job gets a fresh container. <code>pause</code>, <code>resume</code>, <code>share</code> and <code>remove</code> manage it</td></tr><tr><td><code>hobo ci provider-health</code></td><td>Lists hosted runner types that missed jobs, and clears one</td></tr><tr><td><code>hobo ci activity</code>, <code>usage</code>, <code>performance</code>, <code>signals</code>, <code>diagnose</code></td><td>Where jobs ran and why, minutes and spend, times, wasted time, and why a job failed</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hobo ci route</code></td>
+<td>Shows the decision for a job and every step passed over, with the reason</td>
+</tr>
+<tr>
+<td><code>hobo ci machine connect</code></td>
+<td>Connects this computer; each job gets a fresh container. <code>pause</code>, <code>resume</code>, <code>share</code> and <code>remove</code> manage it</td>
+</tr>
+<tr>
+<td><code>hobo ci provider-health</code></td>
+<td>Lists hosted runner types that missed jobs, and clears one</td>
+</tr>
+<tr>
+<td><code>hobo ci activity</code>, <code>usage</code>, <code>performance</code>, <code>signals</code>, <code>diagnose</code></td>
+<td>Where jobs ran and why, minutes and spend, times, wasted time, and why a job failed</td>
+</tr>
+</tbody>
+</table>
 <p>The relay also serves a read-only dashboard, a read API with an OpenAPI description and read-only MCP tools.</p>
 <h2 id="status-honesty">Status honesty<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#status-honesty">#</a></h2>
 <p>Each capability is one case on the generated <a href="https://github.com/Hobo-Labs/HoBo/blob/main/docs/ci/parity-scorecard.md">parity scorecard</a>. A case passes at its tier or it is not claimed.</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Run in production</th><th>Built, not yet run in production</th></tr></thead><tbody><tr><td><code>hobo ci diagnose</code> on a real failed run of the HoBo repository</td><td>Relay mode (off by default until one live run shows a check job claimed with no billed minute)</td></tr><tr><td></td><td>Machine connect, runner-less checks, the billing reader</td></tr><tr><td></td><td><code>route</code>, <code>init</code> and <code>signals</code> against the HoBo repository (no run linked yet)</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Run in production</th>
+<th>Built, not yet run in production</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hobo ci diagnose</code> on a real failed run of the HoBo repository</td>
+<td>Relay mode (off by default until one live run shows a check job claimed with no billed minute)</td>
+</tr>
+<tr>
+<td></td>
+<td>Machine connect, runner-less checks, the billing reader</td>
+</tr>
+<tr>
+<td></td>
+<td><code>route</code>, <code>init</code> and <code>signals</code> against the HoBo repository (no run linked yet)</td>
+</tr>
+</tbody>
+</table>
 <h2 id="related">Related<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#related">#</a></h2>
 <p><a href="/HoBo/ci/">HoBo CI overview</a> · <a href="/HoBo/ci/route-table/">Route table</a> · <a href="/HoBo/ci/providers/">Providers</a></p></article></div><script type="application/json" id="page-markdown">"# Runner order\n\n> How a committed runner order sends each GitHub Actions job to the first runner that can take it, how HoBo CI routes a job when it claims it, and which parts have run in production.\n\n\nA **runner order** is a list you commit: for example \"the HoBo fleet, then my machines, then Blacksmith while it is under $100 this month, then GitHub-hosted\". A job takes the first runner type in the list that can run it now. Nothing is ranked; the list is walked as written. The decision record is [ADR-0183](https://github.com/Hobo-Labs/HoBo/blob/main/docs/ci/runner-order.md).\n\n## Where it lives\n\nThe order is the `runnerOrder` block in `.hobo/ci.json`. A change to it is a commit someone reviews; no dashboard or variable carries it. A block that is there but broken is refused with the parser's sentence, never replaced by a default.\n\n## Where routing happens\n\nRouting happens in HoBo CI, never in a workflow. The only HoBo CI change a workflow gets is `runs-on` set to a HoBo label (`hobo ci init --apply` writes it); HoBo CI walks the order when it claims the job. HoBo ships no workflow that runs a routing or evaluator job.\n\nIn **relay mode** a HoBo node claims a check job (HoBo `pr-title` or `lint` steps only) labelled `hobo-relay` and completes it, so no runner minute is billed. It never routes: a job on that label that asks to be routed fails. It needs a deployed relay, and `relayJobs.answer` turned on for the node and the repository.\n\nWhen nothing in the order can take the job, it fails with the reason as an annotation. When the only runners that fit are busy, the job waits on that runner's label.\n\n## Around it\n\n| Command | What it does |\n|---|---|\n| `hobo ci route` | Shows the decision for a job and every step passed over, with the reason |\n| `hobo ci machine connect` | Connects this computer; each job gets a fresh container. `pause`, `resume`, `share` and `remove` manage it |\n| `hobo ci provider-health` | Lists hosted runner types that missed jobs, and clears one |\n| `hobo ci activity`, `usage`, `performance`, `signals`, `diagnose` | Where jobs ran and why, minutes and spend, times, wasted time, and why a job failed |\n\nThe relay also serves a read-only dashboard, a read API with an OpenAPI description and read-only MCP tools.\n\n## Status honesty\n\nEach capability is one case on the generated [parity scorecard](https://github.com/Hobo-Labs/HoBo/blob/main/docs/ci/parity-scorecard.md). A case passes at its tier or it is not claimed.\n\n| Run in production | Built, not yet run in production |\n|---|---|\n| `hobo ci diagnose` on a real failed run of the HoBo repository | Relay mode (off by default until one live run shows a check job claimed with no billed minute) |\n| | Machine connect, runner-less checks, the billing reader |\n| | `route`, `init` and `signals` against the HoBo repository (no run linked yet) |\n\n## Related\n\n[HoBo CI overview](/HoBo/ci/) · [Route table](/HoBo/ci/route-table/) · [Providers](/HoBo/ci/providers/)"</script><script>
 		(() => {

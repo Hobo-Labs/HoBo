@@ -21,51 +21,51 @@
 <p><strong>ActorHost</strong> is the Camp port that hands out <strong>single-writer leases</strong> for aggregates (and similar actors). Without it, optimistic concurrency alone cannot stop a zombie process from appending with a stale view of the world after a steal.</p>
 <h2 id="aggregatelease">AggregateLease<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#aggregatelease">#</a></h2>
 <p>A lease (conceptual shape):</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Field</th><th>Role</th></tr></thead><tbody><tr><td>Aggregate / actor key</td><td>Who is leased</td></tr><tr><td><code>holderId</code></td><td>Process or worker identity</td></tr><tr><td><code>fenceToken</code></td><td>Monotonic <strong>bigint</strong> epoch for this key</td></tr><tr><td>Expiry</td><td>Optional lease deadline</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Aggregate / actor key</td>
+<td>Who is leased</td>
+</tr>
+<tr>
+<td><code>holderId</code></td>
+<td>Process or worker identity</td>
+</tr>
+<tr>
+<td><code>fenceToken</code></td>
+<td>Monotonic <strong>bigint</strong> epoch for this key</td>
+</tr>
+<tr>
+<td>Expiry</td>
+<td>Optional lease deadline</td>
+</tr>
+</tbody>
+</table>
 <p>In-memory hosts exist for tests; production Camps use durable hosts that persist epoch across restarts, backed by the journal.</p>
 <h2 id="dual-placement-native--dapr">Dual placement (native · dapr)<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#dual-placement-native--dapr">#</a></h2>
 <p>The same actor definitions run under either host:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Mode</th><th>When</th><th>Notes</th></tr></thead><tbody><tr><td><strong>native</strong> (default)</td><td>No Camp dapr requirement</td><td>Lease + fence on local / wasm hosts</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>When</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>native</strong> (default)</td>
+<td>No Camp dapr requirement</td>
+<td>Lease + fence on local / wasm hosts</td>
+</tr>
+</tbody>
+</table>
 <p>Prefer native unless you need the sidecar path. See <a href="/HoBo/reference/messaging/">Messaging, Kafka &#x26; Dapr</a>.</p>
 <h2 id="append-algorithm-coupling">Append algorithm coupling<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#append-algorithm-coupling">#</a></h2>
 <p>When an aggregate is fenced:</p>
@@ -82,32 +82,32 @@
 </ul>
 <p>New streams start with <code>owner_epoch = 0</code> (unfenced). First fenced append enters fenced mode permanently.</p>
 <h2 id="error-policy">Error policy<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#error-policy">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Code</th><th>Meaning</th><th>Aggregate retry?</th></tr></thead><tbody><tr><td><code>AGGREGATE_CONFLICT</code> / OCC</td><td>Stale expectedSeq</td><td>Yes — reload &#x26; retry</td></tr><tr><td><code>STALE_FENCE</code></td><td>Lost lease</td><td><strong>No</strong> as blind OCC retry</td></tr><tr><td><code>AGGREGATE_INVARIANT</code></td><td>Business reject</td><td>No</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+<th>Aggregate retry?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AGGREGATE_CONFLICT</code> / OCC</td>
+<td>Stale expectedSeq</td>
+<td>Yes — reload &#x26; retry</td>
+</tr>
+<tr>
+<td><code>STALE_FENCE</code></td>
+<td>Lost lease</td>
+<td><strong>No</strong> as blind OCC retry</td>
+</tr>
+<tr>
+<td><code>AGGREGATE_INVARIANT</code></td>
+<td>Business reject</td>
+<td>No</td>
+</tr>
+</tbody>
+</table>
 <h2 id="rules">Rules<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#rules">#</a></h2>
 <ul>
 <li>Never coerce <code>fenceToken</code> through <code>Number</code> — full 64-bit.</li>

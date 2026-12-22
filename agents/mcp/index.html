@@ -39,36 +39,36 @@
 <li><strong>Local-operator trust model.</strong> Over stdio, <code>hobo-mcp</code> acts with the invoking user’s authority — the same trust model as running <code>hobo</code> directly — bounded by the scoped tool surface above. <code>HOBO_MCP_SUBJECT</code> / <code>HOBO_MCP_TENANT</code> name the principal and tenant the audit trail records.</li>
 </ul>
 <h2 id="what-agents-typically-do-with-it">What agents typically do with it<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#what-agents-typically-do-with-it">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Task</th><th>Tool</th></tr></thead><tbody><tr><td>“Deploy this bindle”</td><td><code>up</code> — the same convergence loop as <code>hobo up</code>; local lane by default</td></tr><tr><td>“What would change, and roughly what would it cost?”</td><td><code>plan</code> — read-only dry run</td></tr><tr><td>“Tear the preview back down”</td><td><code>down</code></td></tr><tr><td>“What happened on the last run?”</td><td><code>inspect</code> / <code>logs</code></td></tr><tr><td>“Anything drifting?”</td><td><code>drift</code></td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Task</th>
+<th>Tool</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>“Deploy this bindle”</td>
+<td><code>up</code> — the same convergence loop as <code>hobo up</code>; local lane by default</td>
+</tr>
+<tr>
+<td>“What would change, and roughly what would it cost?”</td>
+<td><code>plan</code> — read-only dry run</td>
+</tr>
+<tr>
+<td>“Tear the preview back down”</td>
+<td><code>down</code></td>
+</tr>
+<tr>
+<td>“What happened on the last run?”</td>
+<td><code>inspect</code> / <code>logs</code></td>
+</tr>
+<tr>
+<td>“Anything drifting?”</td>
+<td><code>drift</code></td>
+</tr>
+</tbody>
+</table>
 <h2 id="designed-not-yet-shipped">Designed, not yet shipped<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#designed-not-yet-shipped">#</a></h2>
 <p>The fuller agent-identity design — workload identity (SVID/OIDC), brokered short-lived per-task credentials, and a machine-readable capability standard for scope discovery — is contract-pinned design, tracked on <a href="/HoBo/guide/status/">the trail map</a>. What ships now is the surface above: full verb/tool parity, deny-by-default scoping, and audited decisions.</p>
 <h2 id="reading-the-docs-as-an-agent">Reading the docs as an agent<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#reading-the-docs-as-an-agent">#</a></h2>

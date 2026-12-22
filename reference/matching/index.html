@@ -30,36 +30,36 @@
 </ol>
 <h2 id="resourceactor">ResourceActor<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#resourceactor">#</a></h2>
 <p>One <strong>ResourceActor</strong> (controller-style grain) per resource owns reconciliation:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>State (conceptual)</th><th>Meaning</th></tr></thead><tbody><tr><td>Desired</td><td>From DeploymentPlan</td></tr><tr><td>Progressing</td><td>Executor in flight</td></tr><tr><td>Ready</td><td>Provider reports healthy</td></tr><tr><td>Failed</td><td>Past no-go threshold → compensation choreography</td></tr><tr><td>Drifted</td><td>Actual ≠ desired → governed remediation</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>State (conceptual)</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Desired</td>
+<td>From DeploymentPlan</td>
+</tr>
+<tr>
+<td>Progressing</td>
+<td>Executor in flight</td>
+</tr>
+<tr>
+<td>Ready</td>
+<td>Provider reports healthy</td>
+</tr>
+<tr>
+<td>Failed</td>
+<td>Past no-go threshold → compensation choreography</td>
+</tr>
+<tr>
+<td>Drifted</td>
+<td>Actual ≠ desired → governed remediation</td>
+</tr>
+</tbody>
+</table>
 <h2 id="choreography-over-orchestration">Choreography over orchestration<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#choreography-over-orchestration">#</a></h2>
 <ul>
 <li>Independent subtrees provision <strong>concurrently</strong>.</li>

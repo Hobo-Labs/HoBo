@@ -40,32 +40,32 @@ For a connected GitHub Actions job, the default fleet label is <code>runs-on: ho
 </ul>
 <h2 id="one-surface-three-doors">One surface, three doors<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#one-surface-three-doors">#</a></h2>
 <p>Every HoBo capability is reachable three ways, with identical semantics:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Door</th><th>For</th><th>Notes</th></tr></thead><tbody><tr><td><strong>SDK</strong></td><td>code</td><td>The same typed objects the <a href="/HoBo/primitives/">primitives</a> docs describe.</td></tr><tr><td><strong>CLI</strong></td><td>humans &#x26; scripts</td><td>The <a href="/HoBo/guide/cli/">canonical verb surface</a> — deliberately small, stable to memorize.</td></tr><tr><td><strong>MCP</strong></td><td>agents</td><td>Ships today as the <code>hobo-mcp</code> stdio binary: the canonical verb set as tools, parity contract-tested — see <a href="/HoBo/agents/mcp/">the MCP surface</a>.</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Door</th>
+<th>For</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>SDK</strong></td>
+<td>code</td>
+<td>The same typed objects the <a href="/HoBo/primitives/">primitives</a> docs describe.</td>
+</tr>
+<tr>
+<td><strong>CLI</strong></td>
+<td>humans &#x26; scripts</td>
+<td>The <a href="/HoBo/guide/cli/">canonical verb surface</a> — deliberately small, stable to memorize.</td>
+</tr>
+<tr>
+<td><strong>MCP</strong></td>
+<td>agents</td>
+<td>Ships today as the <code>hobo-mcp</code> stdio binary: the canonical verb set as tools, parity contract-tested — see <a href="/HoBo/agents/mcp/">the MCP surface</a>.</td>
+</tr>
+</tbody>
+</table>
 <p>No agent-only side entrance with different rules: if policy would stop a human doing it, it stops an agent doing it, and vice versa.</p>
 <h2 id="the-crew-operators-included">The Crew: operators included<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#the-crew-operators-included">#</a></h2>
 <p>HoBo ships a built-in roster of operator agents — the <strong>Crew</strong>: SRE, endpoint-monitor, GitOps, and platform-engineer operators that run as autonomous, policy-gated services in the Yard. HoBo ships the operators, not just the APIs they’d call. Your agents can work alongside them, under the same identity model.</p>

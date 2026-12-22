@@ -23,533 +23,533 @@
 <h2 id="what-each-provider-costs">What each provider costs<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#what-each-provider-costs">#</a></h2>
 <!-- generated:providers:start -->
 <!-- Generated from the fleet code by packages/internal/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Provider</th><th>Machine</th><th>Reaches a job by</th><th>USD per minute</th><th>Included each month</th><th>Plan fee</th><th>Jobs at once</th><th>Usable today</th></tr></thead><tbody><tr><td>HoBo box worker</td><td>4 vCPU, 16 GB</td><td>inject</td><td>0</td><td>—</td><td>—</td><td>the worker’s slots</td><td>yes</td></tr><tr><td>Box of the agent that opened the pull request</td><td>4 vCPU, 8 GB</td><td>label</td><td>0</td><td>—</td><td>—</td><td>1</td><td>yes, on a local relay</td></tr><tr><td>Remote actions-runner-controller scale set</td><td>4 vCPU, 16 GB</td><td>label</td><td>0</td><td>—</td><td>—</td><td>the scale set’s size</td><td>yes, through the bridge</td></tr><tr><td>Boat CI runner</td><td>4 vCPU, 8 GB</td><td>label</td><td>0.0006 (derived)</td><td>—</td><td>$20.00</td><td>100</td><td>yes, through the bridge</td></tr><tr><td>Boat sandbox (API)</td><td>4 vCPU, 8 GB</td><td>inject</td><td>0.0006 (derived)</td><td>—</td><td>$20.00</td><td>100</td><td>no: modelled only, no host driver</td></tr><tr><td>Agent37 VM instance</td><td>4 vCPU, 8 GB</td><td>inject</td><td>0.000522 (derived)</td><td>—</td><td>—</td><td>3</td><td>no: modelled only, no host driver</td></tr><tr><td>Jog runner</td><td>4 vCPU, 16 GB</td><td>label</td><td>0.0024 (derived)</td><td>2500 min</td><td>—</td><td>no published limit</td><td>yes, through the bridge</td></tr><tr><td>Modal Sandbox</td><td>4 vCPU, 8 GB</td><td>inject</td><td>0.007932 (derived)</td><td>—</td><td>—</td><td>100</td><td>no: modelled only, no host driver</td></tr><tr><td>Daytona sandbox (Linux VM)</td><td>4 vCPU, 8 GB</td><td>inject</td><td>0.00552 (derived)</td><td>—</td><td>—</td><td>62</td><td>no: modelled only, no host driver</td></tr><tr><td>Daytona sandbox (container)</td><td>4 vCPU, 8 GB</td><td>inject</td><td>0.00552 (derived)</td><td>—</td><td>—</td><td>62</td><td>no: modelled only, no host driver</td></tr><tr><td>E2B sandbox (Hobby)</td><td>4 vCPU, 8 GB</td><td>inject</td><td>0.00552 (derived)</td><td>—</td><td>—</td><td>10</td><td>no: modelled only, no host driver</td></tr><tr><td>E2B sandbox (Pro)</td><td>4 vCPU, 8 GB</td><td>inject</td><td>0.00552 (derived)</td><td>—</td><td>$150.00</td><td>100</td><td>no: modelled only, no host driver</td></tr><tr><td>Lizard sandbox (API)</td><td>4 vCPU, 8 GB</td><td>inject</td><td>0.00054 (derived)</td><td>35185 min</td><td>$19.00</td><td>10</td><td>no: modelled only, no host driver</td></tr><tr><td>Northflank sandbox</td><td>4 vCPU, 8 GB</td><td>inject</td><td>0.002222 (derived)</td><td>—</td><td>—</td><td>no published limit</td><td>no: modelled only, no host driver</td></tr><tr><td>Freestyle VM</td><td>4 vCPU, 8 GB</td><td>inject</td><td>0.004408 (derived)</td><td>—</td><td>—</td><td>10</td><td>no: modelled only, no host driver</td></tr><tr><td>Blaxel sandbox</td><td>4 vCPU, 8 GB</td><td>inject</td><td>0.00552 (derived)</td><td>—</td><td>—</td><td>10</td><td>no: modelled only, no host driver</td></tr><tr><td>Runloop Devbox</td><td>4 vCPU, 8 GB</td><td>inject</td><td>0.01056 (derived)</td><td>—</td><td>—</td><td>no published limit</td><td>no: modelled only, no host driver</td></tr><tr><td>Blacksmith runner</td><td>4 vCPU, 16 GB</td><td>label</td><td>0.008 (derived)</td><td>1500 min</td><td>—</td><td>no published limit</td><td>yes, through the bridge</td></tr><tr><td>Depot runner</td><td>4 vCPU, 16 GB</td><td>label</td><td>0.012</td><td>1000 min</td><td>$20.00</td><td>no published limit</td><td>yes, through the bridge</td></tr><tr><td>Lizard runner</td><td>4 vCPU, 8 GB</td><td>label</td><td>0.00054</td><td>35185 min</td><td>$19.00</td><td>no published limit</td><td>yes, through the bridge</td></tr><tr><td>Cloudflare Sandbox</td><td>4 vCPU, 12 GB</td><td>inject</td><td>0.0066 (derived)</td><td>93 min</td><td>$5.00</td><td>375</td><td>no: modelled only, no host driver</td></tr><tr><td>GitHub-hosted runner (public repository)</td><td>4 vCPU, 16 GB</td><td>label</td><td>0</td><td>—</td><td>—</td><td>20</td><td>yes, through the bridge</td></tr><tr><td>GitHub-hosted runner (private repository)</td><td>2 vCPU, 8 GB</td><td>label</td><td>0.006</td><td>—</td><td>—</td><td>20</td><td>yes, through the bridge</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Provider</th>
+<th>Machine</th>
+<th>Reaches a job by</th>
+<th>USD per minute</th>
+<th>Included each month</th>
+<th>Plan fee</th>
+<th>Jobs at once</th>
+<th>Usable today</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HoBo box worker</td>
+<td>4 vCPU, 16 GB</td>
+<td>inject</td>
+<td>0</td>
+<td>—</td>
+<td>—</td>
+<td>the worker’s slots</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Box of the agent that opened the pull request</td>
+<td>4 vCPU, 8 GB</td>
+<td>label</td>
+<td>0</td>
+<td>—</td>
+<td>—</td>
+<td>1</td>
+<td>yes, on a local relay</td>
+</tr>
+<tr>
+<td>Remote actions-runner-controller scale set</td>
+<td>4 vCPU, 16 GB</td>
+<td>label</td>
+<td>0</td>
+<td>—</td>
+<td>—</td>
+<td>the scale set’s size</td>
+<td>yes, through the bridge</td>
+</tr>
+<tr>
+<td>Boat CI runner</td>
+<td>4 vCPU, 8 GB</td>
+<td>label</td>
+<td>0.0006 (derived)</td>
+<td>—</td>
+<td>$20.00</td>
+<td>100</td>
+<td>yes, through the bridge</td>
+</tr>
+<tr>
+<td>Boat sandbox (API)</td>
+<td>4 vCPU, 8 GB</td>
+<td>inject</td>
+<td>0.0006 (derived)</td>
+<td>—</td>
+<td>$20.00</td>
+<td>100</td>
+<td>no: modelled only, no host driver</td>
+</tr>
+<tr>
+<td>Agent37 VM instance</td>
+<td>4 vCPU, 8 GB</td>
+<td>inject</td>
+<td>0.000522 (derived)</td>
+<td>—</td>
+<td>—</td>
+<td>3</td>
+<td>no: modelled only, no host driver</td>
+</tr>
+<tr>
+<td>Jog runner</td>
+<td>4 vCPU, 16 GB</td>
+<td>label</td>
+<td>0.0024 (derived)</td>
+<td>2500 min</td>
+<td>—</td>
+<td>no published limit</td>
+<td>yes, through the bridge</td>
+</tr>
+<tr>
+<td>Modal Sandbox</td>
+<td>4 vCPU, 8 GB</td>
+<td>inject</td>
+<td>0.007932 (derived)</td>
+<td>—</td>
+<td>—</td>
+<td>100</td>
+<td>no: modelled only, no host driver</td>
+</tr>
+<tr>
+<td>Daytona sandbox (Linux VM)</td>
+<td>4 vCPU, 8 GB</td>
+<td>inject</td>
+<td>0.00552 (derived)</td>
+<td>—</td>
+<td>—</td>
+<td>62</td>
+<td>no: modelled only, no host driver</td>
+</tr>
+<tr>
+<td>Daytona sandbox (container)</td>
+<td>4 vCPU, 8 GB</td>
+<td>inject</td>
+<td>0.00552 (derived)</td>
+<td>—</td>
+<td>—</td>
+<td>62</td>
+<td>no: modelled only, no host driver</td>
+</tr>
+<tr>
+<td>E2B sandbox (Hobby)</td>
+<td>4 vCPU, 8 GB</td>
+<td>inject</td>
+<td>0.00552 (derived)</td>
+<td>—</td>
+<td>—</td>
+<td>10</td>
+<td>no: modelled only, no host driver</td>
+</tr>
+<tr>
+<td>E2B sandbox (Pro)</td>
+<td>4 vCPU, 8 GB</td>
+<td>inject</td>
+<td>0.00552 (derived)</td>
+<td>—</td>
+<td>$150.00</td>
+<td>100</td>
+<td>no: modelled only, no host driver</td>
+</tr>
+<tr>
+<td>Lizard sandbox (API)</td>
+<td>4 vCPU, 8 GB</td>
+<td>inject</td>
+<td>0.00054 (derived)</td>
+<td>35185 min</td>
+<td>$19.00</td>
+<td>10</td>
+<td>no: modelled only, no host driver</td>
+</tr>
+<tr>
+<td>Northflank sandbox</td>
+<td>4 vCPU, 8 GB</td>
+<td>inject</td>
+<td>0.002222 (derived)</td>
+<td>—</td>
+<td>—</td>
+<td>no published limit</td>
+<td>no: modelled only, no host driver</td>
+</tr>
+<tr>
+<td>Freestyle VM</td>
+<td>4 vCPU, 8 GB</td>
+<td>inject</td>
+<td>0.004408 (derived)</td>
+<td>—</td>
+<td>—</td>
+<td>10</td>
+<td>no: modelled only, no host driver</td>
+</tr>
+<tr>
+<td>Blaxel sandbox</td>
+<td>4 vCPU, 8 GB</td>
+<td>inject</td>
+<td>0.00552 (derived)</td>
+<td>—</td>
+<td>—</td>
+<td>10</td>
+<td>no: modelled only, no host driver</td>
+</tr>
+<tr>
+<td>Runloop Devbox</td>
+<td>4 vCPU, 8 GB</td>
+<td>inject</td>
+<td>0.01056 (derived)</td>
+<td>—</td>
+<td>—</td>
+<td>no published limit</td>
+<td>no: modelled only, no host driver</td>
+</tr>
+<tr>
+<td>Blacksmith runner</td>
+<td>4 vCPU, 16 GB</td>
+<td>label</td>
+<td>0.008 (derived)</td>
+<td>1500 min</td>
+<td>—</td>
+<td>no published limit</td>
+<td>yes, through the bridge</td>
+</tr>
+<tr>
+<td>Depot runner</td>
+<td>4 vCPU, 16 GB</td>
+<td>label</td>
+<td>0.012</td>
+<td>1000 min</td>
+<td>$20.00</td>
+<td>no published limit</td>
+<td>yes, through the bridge</td>
+</tr>
+<tr>
+<td>Lizard runner</td>
+<td>4 vCPU, 8 GB</td>
+<td>label</td>
+<td>0.00054</td>
+<td>35185 min</td>
+<td>$19.00</td>
+<td>no published limit</td>
+<td>yes, through the bridge</td>
+</tr>
+<tr>
+<td>Cloudflare Sandbox</td>
+<td>4 vCPU, 12 GB</td>
+<td>inject</td>
+<td>0.0066 (derived)</td>
+<td>93 min</td>
+<td>$5.00</td>
+<td>375</td>
+<td>no: modelled only, no host driver</td>
+</tr>
+<tr>
+<td>GitHub-hosted runner (public repository)</td>
+<td>4 vCPU, 16 GB</td>
+<td>label</td>
+<td>0</td>
+<td>—</td>
+<td>—</td>
+<td>20</td>
+<td>yes, through the bridge</td>
+</tr>
+<tr>
+<td>GitHub-hosted runner (private repository)</td>
+<td>2 vCPU, 8 GB</td>
+<td>label</td>
+<td>0.006</td>
+<td>—</td>
+<td>—</td>
+<td>20</td>
+<td>yes, through the bridge</td>
+</tr>
+</tbody>
+</table>
 <!-- generated:providers:end -->
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Column</th><th>Meaning</th></tr></thead><tbody><tr><td><strong>Reaches a job by</strong></td><td><code>inject</code>: the relay starts the runner. <code>label</code>: the job asks for the provider’s label. See <a href="/HoBo/ci/">HoBo CI</a>.</td></tr><tr><td><strong>(derived)</strong></td><td>The vendor prints no rate for this machine. It was computed from one the vendor does print; the arithmetic is under <a href="#sources">Sources</a>.</td></tr><tr><td><strong>Jobs at once</strong></td><td>The provider’s own ceiling. Where it publishes none, your policy and budget are the limit.</td></tr><tr><td><strong>Usable today</strong></td><td>How a relay can use the provider now; see below.</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Reaches a job by</strong></td>
+<td><code>inject</code>: the relay starts the runner. <code>label</code>: the job asks for the provider’s label. See <a href="/HoBo/ci/">HoBo CI</a>.</td>
+</tr>
+<tr>
+<td><strong>(derived)</strong></td>
+<td>The vendor prints no rate for this machine. It was computed from one the vendor does print; the arithmetic is under <a href="#sources">Sources</a>.</td>
+</tr>
+<tr>
+<td><strong>Jobs at once</strong></td>
+<td>The provider’s own ceiling. Where it publishes none, your policy and budget are the limit.</td>
+</tr>
+<tr>
+<td><strong>Usable today</strong></td>
+<td>How a relay can use the provider now; see below.</td>
+</tr>
+</tbody>
+</table>
 <h3 id="usable-today">Usable today<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#usable-today">#</a></h3>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Value</th><th>Meaning</th></tr></thead><tbody><tr><td><em>yes</em></td><td>The relay starts runners there directly, for any repository it admits</td></tr><tr><td><em>yes, through the bridge</em></td><td>Accepted in policy. The relay reaches it through a companion workflow that hosts the runner, and that bridge serves <strong>trusted private repositories only</strong></td></tr><tr><td><em>yes, on a local relay</em></td><td>The trusted runner on a workstation, for local environments</td></tr><tr><td><em>no: modelled only</em></td><td>The fleet can price and rank it, but no host driver exists, so policy does not accept it</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><em>yes</em></td>
+<td>The relay starts runners there directly, for any repository it admits</td>
+</tr>
+<tr>
+<td><em>yes, through the bridge</em></td>
+<td>Accepted in policy. The relay reaches it through a companion workflow that hosts the runner, and that bridge serves <strong>trusted private repositories only</strong></td>
+</tr>
+<tr>
+<td><em>yes, on a local relay</em></td>
+<td>The trusted runner on a workstation, for local environments</td>
+</tr>
+<tr>
+<td><em>no: modelled only</em></td>
+<td>The fleet can price and rank it, but no host driver exists, so policy does not accept it</td>
+</tr>
+</tbody>
+</table>
 <p>For a <strong>public repository</strong>, that leaves the box as the only provider admission can use today. A label provider can take public-repository jobs once a workflow asks for its label, which the <a href="/HoBo/ci/route-table/">routing slip</a> does not name yet: it routes only to the fleet, a local box or GitHub-hosted.</p>
 <h2 id="who-each-provider-serves">Who each provider serves<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#who-each-provider-serves">#</a></h2>
 <p>A provider that cannot run a job is never priced for it.</p>
 <!-- generated:eligibility:start -->
 <!-- Generated from the fleet code by packages/internal/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Provider</th><th>Public repos</th><th>Private repos</th><th>Orgs only</th><th>Docker</th><th>Fork PRs</th><th>Own machine</th></tr></thead><tbody><tr><td>HoBo box worker</td><td>yes</td><td>yes</td><td>no</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>Box of the agent that opened the pull request</td><td>yes</td><td>yes</td><td>no</td><td>no</td><td>no</td><td>no</td></tr><tr><td>Remote actions-runner-controller scale set</td><td>yes</td><td>yes</td><td>no</td><td>yes</td><td>no</td><td>no</td></tr><tr><td>Boat CI runner</td><td>opt-in</td><td>yes</td><td>no</td><td>yes</td><td>no</td><td>yes</td></tr><tr><td>Boat sandbox (API)</td><td>yes</td><td>yes</td><td>no</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>Agent37 VM instance</td><td>yes</td><td>yes</td><td>no</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>Jog runner</td><td>no</td><td>yes</td><td>no</td><td>yes</td><td>no</td><td>yes</td></tr><tr><td>Modal Sandbox</td><td>yes</td><td>yes</td><td>no</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>Daytona sandbox (Linux VM)</td><td>yes</td><td>yes</td><td>no</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>Daytona sandbox (container)</td><td>yes</td><td>yes</td><td>no</td><td>yes</td><td>yes</td><td>no</td></tr><tr><td>E2B sandbox (Hobby)</td><td>yes</td><td>yes</td><td>no</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>E2B sandbox (Pro)</td><td>yes</td><td>yes</td><td>no</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>Lizard sandbox (API)</td><td>yes</td><td>yes</td><td>no</td><td>no</td><td>yes</td><td>yes</td></tr><tr><td>Northflank sandbox</td><td>yes</td><td>yes</td><td>no</td><td>no</td><td>yes</td><td>yes</td></tr><tr><td>Freestyle VM</td><td>yes</td><td>yes</td><td>no</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>Blaxel sandbox</td><td>yes</td><td>yes</td><td>no</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>Runloop Devbox</td><td>yes</td><td>yes</td><td>no</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>Blacksmith runner</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td><td>no</td><td>yes</td></tr><tr><td>Depot runner</td><td>opt-in</td><td>yes</td><td>yes</td><td>yes</td><td>no</td><td>yes</td></tr><tr><td>Lizard runner</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td><td>no</td><td>yes</td></tr><tr><td>Cloudflare Sandbox</td><td>yes</td><td>yes</td><td>no</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>GitHub-hosted runner (public repository)</td><td>yes</td><td>no</td><td>no</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>GitHub-hosted runner (private repository)</td><td>no</td><td>yes</td><td>no</td><td>yes</td><td>yes</td><td>yes</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Provider</th>
+<th>Public repos</th>
+<th>Private repos</th>
+<th>Orgs only</th>
+<th>Docker</th>
+<th>Fork PRs</th>
+<th>Own machine</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HoBo box worker</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Box of the agent that opened the pull request</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Remote actions-runner-controller scale set</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Boat CI runner</td>
+<td>opt-in</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Boat sandbox (API)</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Agent37 VM instance</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Jog runner</td>
+<td>no</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Modal Sandbox</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Daytona sandbox (Linux VM)</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Daytona sandbox (container)</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td>E2B sandbox (Hobby)</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>E2B sandbox (Pro)</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Lizard sandbox (API)</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>no</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Northflank sandbox</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>no</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Freestyle VM</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Blaxel sandbox</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Runloop Devbox</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Blacksmith runner</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Depot runner</td>
+<td>opt-in</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Lizard runner</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Cloudflare Sandbox</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>GitHub-hosted runner (public repository)</td>
+<td>yes</td>
+<td>no</td>
+<td>no</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>GitHub-hosted runner (private repository)</td>
+<td>no</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+</tbody>
+</table>
 <!-- generated:eligibility:end -->
 <ul>
 <li><strong>Public repos: opt-in</strong> — served only after the account owner turns that on at the provider.</li>
@@ -560,144 +560,144 @@
 <p>A provider’s limits are part of its model. A job that asks for more than the machine class has, or that would run longer than the provider lets one machine live, is refused there before it is priced.</p>
 <!-- generated:capabilities:start -->
 <!-- Generated from the fleet code by packages/internal/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Provider</th><th>Kept apart by</th><th>Longest run</th><th>Largest machine</th><th>CPU</th><th>Own image</th><th>Internet out</th><th>Egress allow list</th><th>Self-hostable</th></tr></thead><tbody><tr><td><a href="https://www.daytona.io/docs/en/sandboxes.md">Daytona sandbox (Linux VM)</a></td><td>own kernel (VM)</td><td>no published limit</td><td>4 vCPU, 8 GB</td><td>x64</td><td>no</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td><a href="https://www.daytona.io/docs/en/linux-sandboxes.md">Daytona sandbox (container)</a></td><td>container on a shared kernel</td><td>no published limit</td><td>4 vCPU, 8 GB</td><td>x64</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td><a href="https://docs.e2b.dev/billing.md">E2B sandbox (Hobby)</a></td><td>own kernel (VM)</td><td>60 min</td><td>8 vCPU, 8 GB</td><td>x64</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td><a href="https://docs.e2b.dev/billing.md">E2B sandbox (Pro)</a></td><td>own kernel (VM)</td><td>24 h</td><td>8 vCPU, 8 GB</td><td>x64</td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td><a href="https://lizard.build/docs/platform/limits.md">Lizard sandbox (API)</a></td><td>own kernel (VM)</td><td>596 h</td><td>8 vCPU, 16 GB</td><td>not published</td><td>no</td><td>yes</td><td>no</td><td>no</td></tr><tr><td><a href="https://northflank.com/docs/v1/application/billing/resource-plans-and-quotas.md">Northflank sandbox</a></td><td>own kernel (VM)</td><td>no published limit</td><td>8 vCPU, 16 GB</td><td>not published</td><td>yes</td><td>no</td><td>no</td><td>no</td></tr><tr><td><a href="https://www.freestyle.sh/docs/vms/network/firewall.md">Freestyle VM</a></td><td>own kernel (VM)</td><td>no published limit</td><td>4 vCPU, 8 GB</td><td>not published</td><td>no</td><td>no</td><td>yes</td><td>no</td></tr><tr><td><a href="https://docs.blaxel.ai/Sandboxes/Overview.md">Blaxel sandbox</a></td><td>own kernel (VM)</td><td>no published limit</td><td>not published</td><td>not published</td><td>yes</td><td>no</td><td>no</td><td>no</td></tr><tr><td><a href="https://docs.runloop.ai/docs/devboxes/configuration/sizes.md">Runloop Devbox</a></td><td>own kernel (VM)</td><td>no published limit</td><td>16 vCPU, 64 GB</td><td>not published</td><td>yes</td><td>yes</td><td>yes</td><td>no</td></tr><tr><td><a href="https://lizard.build/ci">Lizard runner</a></td><td>own kernel (VM)</td><td>no published limit</td><td>8 vCPU, 16 GB</td><td>x64</td><td>no</td><td>yes</td><td>no</td><td>no</td></tr><tr><td><a href="https://developers.cloudflare.com/containers/platform/limits/index.md">Cloudflare Sandbox</a></td><td>own kernel (VM)</td><td>no published limit</td><td>4 vCPU, 12 GB</td><td>not published</td><td>yes</td><td>no</td><td>yes</td><td>no</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Provider</th>
+<th>Kept apart by</th>
+<th>Longest run</th>
+<th>Largest machine</th>
+<th>CPU</th>
+<th>Own image</th>
+<th>Internet out</th>
+<th>Egress allow list</th>
+<th>Self-hostable</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://www.daytona.io/docs/en/sandboxes.md">Daytona sandbox (Linux VM)</a></td>
+<td>own kernel (VM)</td>
+<td>no published limit</td>
+<td>4 vCPU, 8 GB</td>
+<td>x64</td>
+<td>no</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><a href="https://www.daytona.io/docs/en/linux-sandboxes.md">Daytona sandbox (container)</a></td>
+<td>container on a shared kernel</td>
+<td>no published limit</td>
+<td>4 vCPU, 8 GB</td>
+<td>x64</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><a href="https://docs.e2b.dev/billing.md">E2B sandbox (Hobby)</a></td>
+<td>own kernel (VM)</td>
+<td>60 min</td>
+<td>8 vCPU, 8 GB</td>
+<td>x64</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><a href="https://docs.e2b.dev/billing.md">E2B sandbox (Pro)</a></td>
+<td>own kernel (VM)</td>
+<td>24 h</td>
+<td>8 vCPU, 8 GB</td>
+<td>x64</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><a href="https://lizard.build/docs/platform/limits.md">Lizard sandbox (API)</a></td>
+<td>own kernel (VM)</td>
+<td>596 h</td>
+<td>8 vCPU, 16 GB</td>
+<td>not published</td>
+<td>no</td>
+<td>yes</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
+<td><a href="https://northflank.com/docs/v1/application/billing/resource-plans-and-quotas.md">Northflank sandbox</a></td>
+<td>own kernel (VM)</td>
+<td>no published limit</td>
+<td>8 vCPU, 16 GB</td>
+<td>not published</td>
+<td>yes</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
+<td><a href="https://www.freestyle.sh/docs/vms/network/firewall.md">Freestyle VM</a></td>
+<td>own kernel (VM)</td>
+<td>no published limit</td>
+<td>4 vCPU, 8 GB</td>
+<td>not published</td>
+<td>no</td>
+<td>no</td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td><a href="https://docs.blaxel.ai/Sandboxes/Overview.md">Blaxel sandbox</a></td>
+<td>own kernel (VM)</td>
+<td>no published limit</td>
+<td>not published</td>
+<td>not published</td>
+<td>yes</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
+<td><a href="https://docs.runloop.ai/docs/devboxes/configuration/sizes.md">Runloop Devbox</a></td>
+<td>own kernel (VM)</td>
+<td>no published limit</td>
+<td>16 vCPU, 64 GB</td>
+<td>not published</td>
+<td>yes</td>
+<td>yes</td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td><a href="https://lizard.build/ci">Lizard runner</a></td>
+<td>own kernel (VM)</td>
+<td>no published limit</td>
+<td>8 vCPU, 16 GB</td>
+<td>x64</td>
+<td>no</td>
+<td>yes</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
+<td><a href="https://developers.cloudflare.com/containers/platform/limits/index.md">Cloudflare Sandbox</a></td>
+<td>own kernel (VM)</td>
+<td>no published limit</td>
+<td>4 vCPU, 12 GB</td>
+<td>not published</td>
+<td>yes</td>
+<td>no</td>
+<td>yes</td>
+<td>no</td>
+</tr>
+</tbody>
+</table>
 <!-- generated:capabilities:end -->
 <ul>
 <li><strong>Listed here</strong> are the providers whose limits have been read from the vendor’s documentation; each name links to the page. A provider not listed has no recorded limit, and none is assumed.</li>
@@ -707,190 +707,190 @@
 <li><strong>Own image, Internet out, Egress allow list, Self-hostable</strong> — <em>yes</em> only where the vendor documents it. <em>No</em> covers both “documented as absent” and “not stated”.</li>
 </ul>
 <h3 id="looked-at-and-not-modelled">Looked at and not modelled<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#looked-at-and-not-modelled">#</a></h3>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Provider</th><th>Why it has no model</th></tr></thead><tbody><tr><td>Fly.io Sprites</td><td>Every Sprite has 8 vCPU and is billed on the CPU and memory it actually uses, so there is no machine class to price</td></tr><tr><td>Beam</td><td>A sandbox is a container by default and a microVM on request; which price tier the microVM bills at is not printed</td></tr><tr><td>Morph Cloud</td><td>Billed in its own compute unit, and its plan pages disagree on what is included</td></tr><tr><td>Koyeb Sandboxes</td><td>In public preview, with no 4 vCPU / 8 GB instance: 4 vCPU comes with 4 GB and 8 GB with 8 vCPU</td></tr><tr><td>CodeSandbox SDK</td><td>Deprecated by its vendor; the successor publishes no prices</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Provider</th>
+<th>Why it has no model</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fly.io Sprites</td>
+<td>Every Sprite has 8 vCPU and is billed on the CPU and memory it actually uses, so there is no machine class to price</td>
+</tr>
+<tr>
+<td>Beam</td>
+<td>A sandbox is a container by default and a microVM on request; which price tier the microVM bills at is not printed</td>
+</tr>
+<tr>
+<td>Morph Cloud</td>
+<td>Billed in its own compute unit, and its plan pages disagree on what is included</td>
+</tr>
+<tr>
+<td>Koyeb Sandboxes</td>
+<td>In public preview, with no 4 vCPU / 8 GB instance: 4 vCPU comes with 4 GB and 8 GB with 8 vCPU</td>
+</tr>
+<tr>
+<td>CodeSandbox SDK</td>
+<td>Deprecated by its vendor; the successor publishes no prices</td>
+</tr>
+</tbody>
+</table>
 <h2 id="how-a-job-is-priced">How a job is priced<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#how-a-job-is-priced">#</a></h2>
 <p>The fleet does not multiply a rate by a duration. Each model becomes a rate card in the pricing engine, which rates the month <strong>with and without</strong> the job. The difference is the job’s cost.</p>
 <!-- generated:pricing:start -->
 <!-- Generated from the fleet code by packages/internal/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Provider</th><th>20-minute job</th><th>Same job after the included minutes are gone</th><th>Same job if it opens the plan</th></tr></thead><tbody><tr><td>HoBo box worker</td><td>$0</td><td>—</td><td>—</td></tr><tr><td>Box of the agent that opened the pull request</td><td>$0</td><td>—</td><td>—</td></tr><tr><td>Remote actions-runner-controller scale set</td><td>$0</td><td>—</td><td>—</td></tr><tr><td>Boat CI runner</td><td>$0.012</td><td>—</td><td>$20.012</td></tr><tr><td>Boat sandbox (API)</td><td>$0.012</td><td>—</td><td>$20.012</td></tr><tr><td>Agent37 VM instance</td><td>$0.01044</td><td>—</td><td>—</td></tr><tr><td>Jog runner</td><td>$0</td><td>$0.048</td><td>—</td></tr><tr><td>Modal Sandbox</td><td>$0.15864</td><td>—</td><td>—</td></tr><tr><td>Daytona sandbox (Linux VM)</td><td>$0.1104</td><td>—</td><td>—</td></tr><tr><td>Daytona sandbox (container)</td><td>$0.1104</td><td>—</td><td>—</td></tr><tr><td>E2B sandbox (Hobby)</td><td>$0.1104</td><td>—</td><td>—</td></tr><tr><td>E2B sandbox (Pro)</td><td>$0.1104</td><td>—</td><td>$150.1104</td></tr><tr><td>Lizard sandbox (API)</td><td>$0</td><td>$0.0108</td><td>$19</td></tr><tr><td>Northflank sandbox</td><td>$0.04444</td><td>—</td><td>—</td></tr><tr><td>Freestyle VM</td><td>$0.08816</td><td>—</td><td>—</td></tr><tr><td>Blaxel sandbox</td><td>$0.1104</td><td>—</td><td>—</td></tr><tr><td>Runloop Devbox</td><td>$0.2112</td><td>—</td><td>—</td></tr><tr><td>Blacksmith runner</td><td>$0</td><td>$0.16</td><td>—</td></tr><tr><td>Depot runner</td><td>$0</td><td>$0.24</td><td>$20</td></tr><tr><td>Lizard runner</td><td>$0</td><td>$0.0108</td><td>$19</td></tr><tr><td>Cloudflare Sandbox</td><td>$0</td><td>$0.132</td><td>$5</td></tr><tr><td>GitHub-hosted runner (public repository)</td><td>$0</td><td>—</td><td>—</td></tr><tr><td>GitHub-hosted runner (private repository)</td><td>$0.12</td><td>—</td><td>—</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Provider</th>
+<th>20-minute job</th>
+<th>Same job after the included minutes are gone</th>
+<th>Same job if it opens the plan</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HoBo box worker</td>
+<td>$0</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Box of the agent that opened the pull request</td>
+<td>$0</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Remote actions-runner-controller scale set</td>
+<td>$0</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Boat CI runner</td>
+<td>$0.012</td>
+<td>—</td>
+<td>$20.012</td>
+</tr>
+<tr>
+<td>Boat sandbox (API)</td>
+<td>$0.012</td>
+<td>—</td>
+<td>$20.012</td>
+</tr>
+<tr>
+<td>Agent37 VM instance</td>
+<td>$0.01044</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Jog runner</td>
+<td>$0</td>
+<td>$0.048</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Modal Sandbox</td>
+<td>$0.15864</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Daytona sandbox (Linux VM)</td>
+<td>$0.1104</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Daytona sandbox (container)</td>
+<td>$0.1104</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>E2B sandbox (Hobby)</td>
+<td>$0.1104</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>E2B sandbox (Pro)</td>
+<td>$0.1104</td>
+<td>—</td>
+<td>$150.1104</td>
+</tr>
+<tr>
+<td>Lizard sandbox (API)</td>
+<td>$0</td>
+<td>$0.0108</td>
+<td>$19</td>
+</tr>
+<tr>
+<td>Northflank sandbox</td>
+<td>$0.04444</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Freestyle VM</td>
+<td>$0.08816</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Blaxel sandbox</td>
+<td>$0.1104</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Runloop Devbox</td>
+<td>$0.2112</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Blacksmith runner</td>
+<td>$0</td>
+<td>$0.16</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Depot runner</td>
+<td>$0</td>
+<td>$0.24</td>
+<td>$20</td>
+</tr>
+<tr>
+<td>Lizard runner</td>
+<td>$0</td>
+<td>$0.0108</td>
+<td>$19</td>
+</tr>
+<tr>
+<td>Cloudflare Sandbox</td>
+<td>$0</td>
+<td>$0.132</td>
+<td>$5</td>
+</tr>
+<tr>
+<td>GitHub-hosted runner (public repository)</td>
+<td>$0</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>GitHub-hosted runner (private repository)</td>
+<td>$0.12</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
 <!-- generated:pricing:end -->
 <ul>
 <li><strong>Included minutes</strong> — a job inside them costs nothing; the first minute past them costs the overage rate.</li>
@@ -918,24 +918,24 @@
 <p>Jog, Boat and Lizard are the kinds <code>jog</code>, <code>boat</code> and <code>lizard</code>:</p>
 <pre class="astro-code astro-code-themes github-light-high-contrast github-dark-high-contrast" style="--shiki-light:#0e1116;--shiki-dark:#f0f3f6;--shiki-light-bg:#ffffff;--shiki-dark-bg:#0a0c10; overflow-x: auto;" tabindex="0" data-language="json"><code><span class="line"><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">{ </span><span style="--shiki-light:#024C1A;--shiki-dark:#72F088">"id"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">: </span><span style="--shiki-light:#032563;--shiki-dark:#ADDCFF">"boat"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">, </span><span style="--shiki-light:#024C1A;--shiki-dark:#72F088">"kind"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">: </span><span style="--shiki-light:#032563;--shiki-dark:#ADDCFF">"boat"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">, </span><span style="--shiki-light:#024C1A;--shiki-dark:#72F088">"connectionRef"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">: </span><span style="--shiki-light:#032563;--shiki-dark:#ADDCFF">"boat"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">, </span><span style="--shiki-light:#024C1A;--shiki-dark:#72F088">"runsOn"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">: </span><span style="--shiki-light:#032563;--shiki-dark:#ADDCFF">"boat"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">, </span><span style="--shiki-light:#024C1A;--shiki-dark:#72F088">"enabled"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">: </span><span style="--shiki-light:#023B95;--shiki-dark:#91CBFF">false</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6"> }</span></span></code></pre>
 <pre class="astro-code astro-code-themes github-light-high-contrast github-dark-high-contrast" style="--shiki-light:#0e1116;--shiki-dark:#f0f3f6;--shiki-light-bg:#ffffff;--shiki-dark-bg:#0a0c10; overflow-x: auto;" tabindex="0" data-language="json"><code><span class="line"><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">{ </span><span style="--shiki-light:#024C1A;--shiki-dark:#72F088">"id"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">: </span><span style="--shiki-light:#032563;--shiki-dark:#ADDCFF">"lizard"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">, </span><span style="--shiki-light:#024C1A;--shiki-dark:#72F088">"kind"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">: </span><span style="--shiki-light:#032563;--shiki-dark:#ADDCFF">"lizard"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">, </span><span style="--shiki-light:#024C1A;--shiki-dark:#72F088">"connectionRef"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">: </span><span style="--shiki-light:#032563;--shiki-dark:#ADDCFF">"lizard"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">, </span><span style="--shiki-light:#024C1A;--shiki-dark:#72F088">"runsOn"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">: </span><span style="--shiki-light:#032563;--shiki-dark:#ADDCFF">"lizard-medium-ubuntu-2404"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">, </span><span style="--shiki-light:#024C1A;--shiki-dark:#72F088">"enabled"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">: </span><span style="--shiki-light:#023B95;--shiki-dark:#91CBFF">false</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6"> }</span></span></code></pre>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Rule</th><th>Why</th></tr></thead><tbody><tr><td>Upgrade the relay before adding <code>jog</code>, <code>boat</code> or <code>lizard</code></td><td>An older relay rejects the whole policy file at a kind it does not know</td></tr><tr><td>Never <code>ubuntu-latest</code></td><td>A route has to name a concrete machine</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Upgrade the relay before adding <code>jog</code>, <code>boat</code> or <code>lizard</code></td>
+<td>An older relay rejects the whole policy file at a kind it does not know</td>
+</tr>
+<tr>
+<td>Never <code>ubuntu-latest</code></td>
+<td>A route has to name a concrete machine</td>
+</tr>
+</tbody>
+</table>
 <h2 id="what-a-model-is-not">What a model is not<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#what-a-model-is-not">#</a></h2>
 <ul>
 <li>Not your invoice: list prices, not negotiated or metered ones.</li>

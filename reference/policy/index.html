@@ -21,24 +21,24 @@
 <p>Policy is <strong>versioned, signed-pack evaluated</strong> authorization and obligation logic. It is not “config flags scattered in YAML.” The policy engine holds IR and agent guardrails; Gatekeeper composes policy with contracts and cost.</p>
 <h2 id="packs">Packs<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#packs">#</a></h2>
 <p>A <strong>policy pack</strong> attaches to Yard/Junction (and can be proposed by Platform Engineer Crew):</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Kind</th><th>Behavior</th></tr></thead><tbody><tr><td><strong>Mandatory</strong></td><td>Deny ceilings — children may only further restrict</td></tr><tr><td><strong>Default</strong></td><td>Overridable baselines</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Mandatory</strong></td>
+<td>Deny ceilings — children may only further restrict</td>
+</tr>
+<tr>
+<td><strong>Default</strong></td>
+<td>Overridable baselines</td>
+</tr>
+</tbody>
+</table>
 <p>Evaluation is deny-by-default for unlisted <code>(role, action, resource)</code> on control-plane surfaces. CLI/MCP verbs map to <code>hobo:&#x3C;resource>:&#x3C;verb></code> or conformance fails.</p>
 <h2 id="decisions">Decisions<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#decisions">#</a></h2>
 <p>Every evaluation emits <strong><code>policy.Decided</code></strong> — including <strong>allows</strong>. Reasons are machine-readable for agents and humans.</p>

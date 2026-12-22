@@ -60,47 +60,47 @@
 </ul>
 <h2 id="the-rest-of-the-modes">The rest of the modes<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#the-rest-of-the-modes">#</a></h2>
 <p>The bridge is one routing mode of six, and they compose per boundary:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Mode</th><th>What it does</th><th>Use for</th></tr></thead><tbody><tr><td><code>live(handler)</code></td><td>the deployed route</td><td>normal traffic</td></tr><tr><td><code>mock(examples)</code></td><td>serve PACT examples, no dependency</td><td><a href="/HoBo/guide/testing/">unit tests</a>, offline dev</td></tr><tr><td><code>bridge(handler, { session })</code></td><td>session-scoped fork</td><td>local/remote dev</td></tr><tr><td><code>replay()</code></td><td>serve recorded outputs</td><td>deterministic re-runs</td></tr><tr><td><code>shadow(candidate)</code></td><td>duplicate traffic, compare, discard</td><td>testing the next version on real load</td></tr><tr><td><code>fault({ message, session })</code></td><td>scoped failure injection</td><td><a href="/HoBo/testing/chaos/#session-scoped-faults">chaos with no blast radius</a></td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>What it does</th>
+<th>Use for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>live(handler)</code></td>
+<td>the deployed route</td>
+<td>normal traffic</td>
+</tr>
+<tr>
+<td><code>mock(examples)</code></td>
+<td>serve PACT examples, no dependency</td>
+<td><a href="/HoBo/guide/testing/">unit tests</a>, offline dev</td>
+</tr>
+<tr>
+<td><code>bridge(handler, { session })</code></td>
+<td>session-scoped fork</td>
+<td>local/remote dev</td>
+</tr>
+<tr>
+<td><code>replay()</code></td>
+<td>serve recorded outputs</td>
+<td>deterministic re-runs</td>
+</tr>
+<tr>
+<td><code>shadow(candidate)</code></td>
+<td>duplicate traffic, compare, discard</td>
+<td>testing the next version on real load</td>
+</tr>
+<tr>
+<td><code>fault({ message, session })</code></td>
+<td>scoped failure injection</td>
+<td><a href="/HoBo/testing/chaos/#session-scoped-faults">chaos with no blast radius</a></td>
+</tr>
+</tbody>
+</table>
 <p><code>router.status()</code> reports every boundary’s routing state — who’s bridged, what’s shadowed, which faults are armed — so “what is my environment actually doing right now” is one call.</p>
 <h2 id="honest-status">Honest status<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#honest-status">#</a></h2>
 <p>The boundary router above ships today with in-process session tagging, and its tests are the executable example of everything on this page. Session baggage on wire transports, the <code>hobo bridge</code> CLI verb (open tunnel, register fork, stream contract verification), automatic pact-broker → bridge-contract conversion, and branch-tagged preview environments are staged next — the design is pinned even where the plumbing isn’t.</p>

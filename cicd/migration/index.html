@@ -32,37 +32,37 @@ uploads the export, connects to a host or moves the app.</p>
 another file replaces the previous review, even if the new file is unreadable
 or too large.</p>
 <h2 id="same-path-as-deploy">Same path as deploy<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#same-path-as-deploy">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Step</th><th>Deploy (<code>hobo up</code>)</th><th>Continuous migrate</th></tr></thead><tbody><tr><td>Plan</td><td>DeploymentPlan DAG</td><td>Same</td></tr><tr><td>Gate</td><td>Gatekeeper</td><td>Same (+ can-migrate / can-trail as needed)</td></tr><tr><td>Converge</td><td>ResourceActors</td><td>Same</td></tr><tr><td>Observe</td><td>Events + inspect</td><td>Same</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Deploy (<code>hobo up</code>)</th>
+<th>Continuous migrate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Plan</td>
+<td>DeploymentPlan DAG</td>
+<td>Same</td>
+</tr>
+<tr>
+<td>Gate</td>
+<td>Gatekeeper</td>
+<td>Same (+ can-migrate / can-trail as needed)</td>
+</tr>
+<tr>
+<td>Converge</td>
+<td>ResourceActors</td>
+<td>Same</td>
+</tr>
+<tr>
+<td>Observe</td>
+<td>Events + inspect</td>
+<td>Same</td>
+</tr>
+</tbody>
+</table>
 <p>There is <strong>no</strong> separate migration engine with different trust properties.</p>
 <h2 id="what-triggers-re-placement">What triggers re-placement<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#what-triggers-re-placement">#</a></h2>
 <ul>

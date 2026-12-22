@@ -42,118 +42,118 @@
 <span class="line"><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">}</span><span style="--shiki-light:#702C00;--shiki-dark:#FFB757">)</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">;</span></span></code></pre>
 <h2 id="app-kits-vs-infra-kits">App Kits vs Infra Kits<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#app-kits-vs-infra-kits">#</a></h2>
 <p>Resources fall into two authoring families:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Family</th><th>Kinds</th><th>Session Replay</th></tr></thead><tbody><tr><td><strong><a href="/HoBo/primitives/app-kits/">App Kits</a></strong></td><td><code>api</code>, <code>web</code>, <code>service</code>, <code>ui</code>, <code>websocket</code>, <code>job</code>, <code>wasm-component</code></td><td><strong>Default-on</strong> (privacy-first)</td></tr><tr><td><strong>Infra Kits</strong></td><td><code>data</code>, <code>kv</code>, <code>bucket</code>, <code>queue</code>, <code>topic</code>, <code>secret</code>, …</td><td>Off unless explicitly annotated</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Family</th>
+<th>Kinds</th>
+<th>Session Replay</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><a href="/HoBo/primitives/app-kits/">App Kits</a></strong></td>
+<td><code>api</code>, <code>web</code>, <code>service</code>, <code>ui</code>, <code>websocket</code>, <code>job</code>, <code>wasm-component</code></td>
+<td><strong>Default-on</strong> (privacy-first)</td>
+</tr>
+<tr>
+<td><strong>Infra Kits</strong></td>
+<td><code>data</code>, <code>kv</code>, <code>bucket</code>, <code>queue</code>, <code>topic</code>, <code>secret</code>, …</td>
+<td>Off unless explicitly annotated</td>
+</tr>
+</tbody>
+</table>
 <p>WIT/WASM is how ports and providers link at runtime; App Kits are the Bindle-facing surfaces you declare.</p>
 <h2 id="the-builder-surface">The builder surface<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#the-builder-surface">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Builder</th><th>Kind</th><th>Family</th><th>What it declares</th></tr></thead><tbody><tr><td><code>b.api(handler?)</code></td><td><code>api</code></td><td>App Kit</td><td>HTTP API entrypoint. <strong>Session Replay default-on.</strong></td></tr><tr><td><code>b.web(handler?)</code></td><td><code>web</code></td><td>App Kit</td><td>Web app entrypoint. <strong>Session Replay default-on.</strong></td></tr><tr><td><code>b.service(handler?)</code></td><td><code>service</code></td><td>App Kit</td><td>Long-running service. <strong>Session Replay default-on.</strong></td></tr><tr><td><code>b.data()</code></td><td><code>data</code></td><td>Infra Kit</td><td>A SQL-ish managed data port.</td></tr><tr><td><code>b.kv()</code></td><td><code>kv</code></td><td>Infra Kit</td><td>Key-value storage.</td></tr><tr><td><code>b.bucket()</code></td><td><code>bucket</code></td><td>Infra Kit</td><td>Object storage.</td></tr><tr><td><code>b.queue()</code></td><td><code>queue</code></td><td>Infra Kit</td><td>Point-to-point work queue.</td></tr><tr><td><code>b.topic()</code></td><td><code>topic</code></td><td>Infra Kit</td><td>Pub/sub topic.</td></tr><tr><td><code>b.secret()</code></td><td><code>secret</code></td><td>Infra Kit</td><td>A secret reference — never a secret value.</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Builder</th>
+<th>Kind</th>
+<th>Family</th>
+<th>What it declares</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>b.api(handler?)</code></td>
+<td><code>api</code></td>
+<td>App Kit</td>
+<td>HTTP API entrypoint. <strong>Session Replay default-on.</strong></td>
+</tr>
+<tr>
+<td><code>b.web(handler?)</code></td>
+<td><code>web</code></td>
+<td>App Kit</td>
+<td>Web app entrypoint. <strong>Session Replay default-on.</strong></td>
+</tr>
+<tr>
+<td><code>b.service(handler?)</code></td>
+<td><code>service</code></td>
+<td>App Kit</td>
+<td>Long-running service. <strong>Session Replay default-on.</strong></td>
+</tr>
+<tr>
+<td><code>b.data()</code></td>
+<td><code>data</code></td>
+<td>Infra Kit</td>
+<td>A SQL-ish managed data port.</td>
+</tr>
+<tr>
+<td><code>b.kv()</code></td>
+<td><code>kv</code></td>
+<td>Infra Kit</td>
+<td>Key-value storage.</td>
+</tr>
+<tr>
+<td><code>b.bucket()</code></td>
+<td><code>bucket</code></td>
+<td>Infra Kit</td>
+<td>Object storage.</td>
+</tr>
+<tr>
+<td><code>b.queue()</code></td>
+<td><code>queue</code></td>
+<td>Infra Kit</td>
+<td>Point-to-point work queue.</td>
+</tr>
+<tr>
+<td><code>b.topic()</code></td>
+<td><code>topic</code></td>
+<td>Infra Kit</td>
+<td>Pub/sub topic.</td>
+</tr>
+<tr>
+<td><code>b.secret()</code></td>
+<td><code>secret</code></td>
+<td>Infra Kit</td>
+<td>A secret reference — never a secret value.</td>
+</tr>
+</tbody>
+</table>
 <p>Every resource supports three chainable refinements:</p>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Method</th><th>Meaning</th></tr></thead><tbody><tr><td><code>.dependsOn(...resources)</code></td><td>Declares wiring edges <strong>and</strong> injects typed bindings at runtime. Deny-by-default: no declared edge, no access.</td></tr><tr><td><code>.allow(...verbs)</code></td><td>Inline least privilege, with verbs typed per resource kind (<code>"read"</code>/<code>"write"</code>/<code>"query"</code> on <code>data</code>, <code>"enqueue"</code>/<code>"dequeue"</code> on <code>queue</code>, <code>"get"</code>/<code>"set"</code> on <code>kv</code>, …). Permissions travel in the bindle.</td></tr><tr><td><code>.with(...annotations)</code></td><td>Typed provider-specific options — the escape hatch. Includes <code>sessionReplay(...)</code> to opt a Kit out of Session Replay or set sample rate.</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.dependsOn(...resources)</code></td>
+<td>Declares wiring edges <strong>and</strong> injects typed bindings at runtime. Deny-by-default: no declared edge, no access.</td>
+</tr>
+<tr>
+<td><code>.allow(...verbs)</code></td>
+<td>Inline least privilege, with verbs typed per resource kind (<code>"read"</code>/<code>"write"</code>/<code>"query"</code> on <code>data</code>, <code>"enqueue"</code>/<code>"dequeue"</code> on <code>queue</code>, <code>"get"</code>/<code>"set"</code> on <code>kv</code>, …). Permissions travel in the bindle.</td>
+</tr>
+<tr>
+<td><code>.with(...annotations)</code></td>
+<td>Typed provider-specific options — the escape hatch. Includes <code>sessionReplay(...)</code> to opt a Kit out of Session Replay or set sample rate.</td>
+</tr>
+</tbody>
+</table>
 <h2 id="session-replay-on-every-app-kit">Session Replay on every App Kit<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#session-replay-on-every-app-kit">#</a></h2>
 <p>Every App Kit is annotated with platform option <code>session-replay</code> by default — <strong>api, web, service, ui, websocket, job, wasm-component</strong>, not only <code>web</code>. Local <code>hobo dev</code> wraps HTTP App Kits: HTML gets a privacy-first bootstrap; <code>/__hobo/replay/*</code> serves ingest/list — <strong>no app tracker code required</strong>.</p>
 <pre class="astro-code astro-code-themes github-light-high-contrast github-dark-high-contrast" style="--shiki-light:#0e1116;--shiki-dark:#f0f3f6;--shiki-light-bg:#ffffff;--shiki-dark-bg:#0a0c10; overflow-x: auto;" tabindex="0" data-language="ts"><code><span class="line"><span style="--shiki-light:#A0111F;--shiki-dark:#FF9492">import</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6"> { sessionReplay } </span><span style="--shiki-light:#A0111F;--shiki-dark:#FF9492">from</span><span style="--shiki-light:#032563;--shiki-dark:#ADDCFF"> "@hobo/bindles"</span><span style="--shiki-light:#0E1116;--shiki-dark:#F0F3F6">;</span></span>

@@ -32,177 +32,182 @@ local tools. If you pass <code>--home</code> to <code>hobo up</code>, use the sa
 <span class="line"><span style="--shiki-light:#702C00;--shiki-dark:#FFB757">hobo</span><span style="--shiki-light:#032563;--shiki-dark:#ADDCFF"> down</span><span style="--shiki-light:#023B95;--shiki-dark:#91CBFF"> --camp</span><span style="--shiki-light:#032563;--shiki-dark:#ADDCFF"> pr-123</span></span></code></pre>
 <p><code>up</code> realizes the current object graph: build, plan, gate, provision, deploy. <code>down</code> tears it back in reverse dependency order. <code>up</code> always reruns the applicable gate before mutation — a stale preflight can never authorize a deploy. Continuous migrations run this same loop; there is no separate <code>migrate</code> verb.</p>
 <h2 id="the-full-verb-surface">The full verb surface<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#the-full-verb-surface">#</a></h2>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<table><thead><tr><th>Verb</th><th>Role</th><th>Semantics</th></tr></thead><tbody><tr><td><code>up</code> / <code>down</code></td><td>lifecycle</td><td>Realize / tear down the object graph.</td></tr><tr><td><code>dev</code></td><td>local loop</td><td>Offline local-runtime camp; serve api/web handlers in-process.</td></tr><tr><td><code>new</code></td><td>local loop</td><td>Scaffold a runnable SDK program.</td></tr><tr><td><code>login</code> / <code>claim</code></td><td>identity</td><td>Dev identity (OIDC/SVID path); bind an anonymous deployment to an account.</td></tr><tr><td><code>connection</code></td><td>identity</td><td>Durable Connections (create / authorize / list / get / revoke / rotate).</td></tr><tr><td><code>identity</code></td><td>identity</td><td>Continuous identity migration status / inspect (zero Bindle config).</td></tr><tr><td><code>access</code></td><td>identity</td><td>Elevated / cross-env access or break-glass (short-lived, audited).</td></tr><tr><td><code>feature</code></td><td>delivery</td><td>OpenFeature flags / canary / experiment (<code>list</code> | <code>eval</code> | <code>set</code> | <code>kill</code> …).</td></tr><tr><td><code>deploy</code></td><td>delivery</td><td>Attested continuous-delivery <strong>status / logs / rollback</strong> (not a second lifecycle).</td></tr><tr><td><code>incident</code></td><td>delivery</td><td>CD failure disposition: A2H handoff or sandboxed self-heal.</td></tr><tr><td><code>plan</code></td><td>read-only</td><td>Dry-run the <code>up</code> decision: plan, matching, cost, warnings.</td></tr><tr><td><code>verify</code></td><td>read-only</td><td>Unified Gatekeeper preflight.</td></tr><tr><td><code>can-deploy</code></td><td>read-only</td><td>Producer/consumer compatibility matrix.</td></tr><tr><td><code>inspect</code></td><td>read-only</td><td>Projections and time-travel views (<code>run</code>, <code>deploy</code>, <code>topology</code>, …).</td></tr><tr><td><code>logs</code></td><td>read-only</td><td>Live-tail Camp streams.</td></tr><tr><td><code>doctor</code></td><td>diagnostics</td><td>Local hosting readiness, deployment target, tools, credentials, connectivity, and portability hazards.</td></tr><tr><td><code>messaging</code></td><td>diagnostics</td><td>Messaging capability + delivery-guarantee readiness.</td></tr><tr><td><code>codegen</code> / <code>build</code> / <code>collect</code> / <code>stub</code></td><td>authoring</td><td>Bindings, wasm components, manifest IR, contract-backed stubs.</td></tr><tr><td><code>drift</code></td><td>diagnostics</td><td>Drift report + governed remediation paths.</td></tr><tr><td><code>add</code> / <code>registry</code></td><td>distribution</td><td>Install providers after sig/provenance/conformance; registry admin.</td></tr><tr><td><code>import</code></td><td>migration</td><td>Adopt an existing estate in place — never destroy/recreate on import.</td></tr><tr><td><code>generate</code></td><td>generation</td><td>Request the provider-generation loop for a missing backend.</td></tr><tr><td><code>sandbox</code> / <code>test</code></td><td>test loop</td><td>Isolated lanes; out-of-scope boundaries served from contracts.</td></tr><tr><td><code>attest</code> / <code>erase</code></td><td>governance</td><td>Signed evidence exports; crypto-shred with projection rebuild.</td></tr><tr><td><code>broker</code></td><td>governance</td><td>Conductor resolve / config / matrix (placement plane).</td></tr><tr><td><code>station</code></td><td>control plane</td><td>Station ops/setup (<code>init</code> | <code>up</code> | <code>down</code> | <code>status</code> | <code>rails *</code>) — not lifecycle.</td></tr><tr><td><code>serve</code></td><td>control plane</td><td>Serve the local control-plane HTTP and SSE API.</td></tr><tr><td><code>replay</code></td><td>observability</td><td>Session Replay list/get/open/summarize/retention/doctor.</td></tr><tr><td><code>derivative</code></td><td>extensibility</td><td>Manage derived HoBo implementations.</td></tr><tr><td><code>runbook</code></td><td>SRE</td><td>Execute or replay incident runbooks under policy.</td></tr></tbody></table>
+<table>
+<thead>
+<tr>
+<th>Verb</th>
+<th>Role</th>
+<th>Semantics</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>up</code> / <code>down</code></td>
+<td>lifecycle</td>
+<td>Realize / tear down the object graph.</td>
+</tr>
+<tr>
+<td><code>dev</code></td>
+<td>local loop</td>
+<td>Offline local-runtime camp; serve api/web handlers in-process.</td>
+</tr>
+<tr>
+<td><code>new</code></td>
+<td>local loop</td>
+<td>Scaffold a runnable SDK program.</td>
+</tr>
+<tr>
+<td><code>login</code> / <code>claim</code></td>
+<td>identity</td>
+<td>Dev identity (OIDC/SVID path); bind an anonymous deployment to an account.</td>
+</tr>
+<tr>
+<td><code>connection</code></td>
+<td>identity</td>
+<td>Durable Connections (create / authorize / list / get / revoke / rotate).</td>
+</tr>
+<tr>
+<td><code>identity</code></td>
+<td>identity</td>
+<td>Continuous identity migration status / inspect (zero Bindle config).</td>
+</tr>
+<tr>
+<td><code>access</code></td>
+<td>identity</td>
+<td>Elevated / cross-env access or break-glass (short-lived, audited).</td>
+</tr>
+<tr>
+<td><code>feature</code></td>
+<td>delivery</td>
+<td>OpenFeature flags / canary / experiment (<code>list</code> | <code>eval</code> | <code>set</code> | <code>kill</code> …).</td>
+</tr>
+<tr>
+<td><code>cd</code></td>
+<td>delivery</td>
+<td>Continuous delivery: which build each environment runs, what is moving, and promote / logs / rollback.</td>
+</tr>
+<tr>
+<td><code>incident</code></td>
+<td>delivery</td>
+<td>CD failure disposition: A2H handoff or sandboxed self-heal.</td>
+</tr>
+<tr>
+<td><code>plan</code></td>
+<td>read-only</td>
+<td>Dry-run the <code>up</code> decision: plan, matching, cost, warnings.</td>
+</tr>
+<tr>
+<td><code>verify</code></td>
+<td>read-only</td>
+<td>Unified Gatekeeper preflight.</td>
+</tr>
+<tr>
+<td><code>can-deploy</code></td>
+<td>read-only</td>
+<td>Producer/consumer compatibility matrix.</td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td>read-only</td>
+<td>Whether this app is deployed and what is running.</td>
+</tr>
+<tr>
+<td><code>inspect</code></td>
+<td>read-only</td>
+<td>Projections and time-travel views (<code>run</code>, <code>deploy</code>, <code>topology</code>, …).</td>
+</tr>
+<tr>
+<td><code>logs</code></td>
+<td>read-only</td>
+<td>Live-tail Camp streams.</td>
+</tr>
+<tr>
+<td><code>doctor</code></td>
+<td>diagnostics</td>
+<td>Local hosting readiness, deployment target, tools, credentials, connectivity, and portability hazards.</td>
+</tr>
+<tr>
+<td><code>messaging</code></td>
+<td>diagnostics</td>
+<td>Messaging capability + delivery-guarantee readiness.</td>
+</tr>
+<tr>
+<td><code>codegen</code> / <code>build</code> / <code>collect</code> / <code>stub</code></td>
+<td>authoring</td>
+<td>Bindings, wasm components, manifest IR, contract-backed stubs.</td>
+</tr>
+<tr>
+<td><code>drift</code></td>
+<td>diagnostics</td>
+<td>Drift report + governed remediation paths.</td>
+</tr>
+<tr>
+<td><code>add</code> / <code>registry</code></td>
+<td>distribution</td>
+<td>Install providers after sig/provenance/conformance; registry admin.</td>
+</tr>
+<tr>
+<td><code>import</code></td>
+<td>migration</td>
+<td>Adopt an existing estate in place — never destroy/recreate on import.</td>
+</tr>
+<tr>
+<td><code>generate</code></td>
+<td>generation</td>
+<td>Request the provider-generation loop for a missing backend.</td>
+</tr>
+<tr>
+<td><code>sandbox</code> / <code>test</code></td>
+<td>test loop</td>
+<td>Isolated lanes; out-of-scope boundaries served from contracts.</td>
+</tr>
+<tr>
+<td><code>attest</code> / <code>erase</code></td>
+<td>governance</td>
+<td>Signed evidence exports; crypto-shred with projection rebuild.</td>
+</tr>
+<tr>
+<td><code>broker</code></td>
+<td>governance</td>
+<td>Conductor resolve / config / matrix (placement plane).</td>
+</tr>
+<tr>
+<td><code>station</code></td>
+<td>control plane</td>
+<td>Station ops/setup (<code>init</code> | <code>up</code> | <code>down</code> | <code>status</code> | <code>rails *</code>) — not lifecycle.</td>
+</tr>
+<tr>
+<td><code>serve</code></td>
+<td>control plane</td>
+<td>Serve the local control-plane HTTP and SSE API.</td>
+</tr>
+<tr>
+<td><code>replay</code></td>
+<td>observability</td>
+<td>Session Replay list/get/open/summarize/retention/doctor.</td>
+</tr>
+<tr>
+<td><code>derivative</code></td>
+<td>extensibility</td>
+<td>Manage derived HoBo implementations.</td>
+</tr>
+<tr>
+<td><code>runbook</code></td>
+<td>SRE</td>
+<td>Execute or replay incident runbooks under policy.</td>
+</tr>
+</tbody>
+</table>
 <h2 id="not-lifecycle-and-not-missing">Not lifecycle (and not missing)<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#not-lifecycle-and-not-missing">#</a></h2>
 <p>Where other tools invent ceremony commands, HoBo folds them into the model:</p>
 <ul>
 <li><strong>Lifecycle shipping</strong> is only <code>up</code> / <code>down</code> (plus flags). A separate “deploy command” as <em>lifecycle</em> is rejected.</li>
-<li><strong><code>deploy</code> as a verb still exists</strong> — it is the continuous-delivery <em>observe</em> surface (<code>status</code> / <code>logs</code> / <code>rollback</code>), not a second ship path.</li>
+<li><strong>There is no <code>deploy</code> command.</strong> <code>up</code> ships an app; <code>cd promote</code> moves a recorded build to the next environment.</li>
 <li><code>destroy</code>, <code>teardown</code>, <code>rollback</code>, and <code>promote</code> as standalone commands are rejected; use <code>down</code> or <code>up --rollback</code> / promotion via convergence.</li>
 <li><code>train</code>, <code>crew</code>, and <code>fleet</code> are SDK code and projections, not CLI verbs.</li>
 </ul>
 <h2 id="status">Status<a class="heading-anchor" aria-hidden="true" tabindex="-1" href="#status">#</a></h2>
-<p>The <strong>canonical verb set</strong> is on the composed <code>hobo</code> surface today and maps <strong>1:1</strong> to <a href="/HoBo/agents/mcp/"><code>hobo-mcp</code></a> tools (parity is contract-tested). Use <code>hobo up</code> to start a deployment and <code>hobo down</code> to tear it down. HoBo CD uses <code>hobo deploy</code> for delivery actions such as recording Freight, applying pipelines, promoting releases, and rolling back. Use <code>hobo deploy status</code> to inspect delivery state. The default path is the <strong>local lane</strong>: offline Yard runtime, durable SQLite journal, no cloud account. Live deploy lanes are credential-gated (Cloudflare, Vercel, or live IaC credentials). Some advanced flags (<code>--to</code>, <code>--rollback</code>) and deeper multi-cloud depth are still maturing — see <a href="/HoBo/guide/status/">the trail map</a>. Global flags that work everywhere: <code>--json</code>, <code>--camp</code>, <code>--cwd</code>, <code>--verbose</code>, <code>-q</code>, <code>--help</code>.</p></article></div><script type="application/json" id="page-markdown">"# The hobo CLI\n\n> Deploy a Bindle with hobo up, check local hosting with hobo doctor, and find the CLI commands available as MCP tools.\n\n\nUse **`hobo up`** to deploy a Bindle, select a revision, or roll back. Use **`hobo down`** to tear down the deployment.\n\n## Lifecycle\n\nRun `hobo up` from the Bindle directory. HoBo sets up local hosting automatically\nwhen the target is local. Run `hobo doctor` to check the selected target and\nlocal tools. If you pass `--home` to `hobo up`, use the same path with\n`hobo doctor`.\n\n```bash\nhobo up\nhobo up --camp prod\nhobo up --camp prod --to \u003crevision>\nhobo up --rollback\nhobo up ./platform\nhobo down --camp pr-123\n```\n\n`up` realizes the current object graph: build, plan, gate, provision, deploy. `down` tears it back in reverse dependency order. `up` always reruns the applicable gate before mutation — a stale preflight can never authorize a deploy. Continuous migrations run this same loop; there is no separate `migrate` verb.\n\n## The full verb surface\n\n| Verb | Role | Semantics |\n|---|---|---|\n| `up` / `down` | lifecycle | Realize / tear down the object graph. |\n| `dev` | local loop | Offline local-runtime camp; serve api/web handlers in-process. |\n| `new` | local loop | Scaffold a runnable SDK program. |\n| `login` / `claim` | identity | Dev identity (OIDC/SVID path); bind an anonymous deployment to an account. |\n| `connection` | identity | Durable Connections (create / authorize / list / get / revoke / rotate). |\n| `identity` | identity | Continuous identity migration status / inspect (zero Bindle config). |\n| `access` | identity | Elevated / cross-env access or break-glass (short-lived, audited). |\n| `feature` | delivery | OpenFeature flags / canary / experiment (`list` \\| `eval` \\| `set` \\| `kill` …). |\n| `deploy` | delivery | Attested continuous-delivery **status / logs / rollback** (not a second lifecycle). |\n| `incident` | delivery | CD failure disposition: A2H handoff or sandboxed self-heal. |\n| `plan` | read-only | Dry-run the `up` decision: plan, matching, cost, warnings. |\n| `verify` | read-only | Unified Gatekeeper preflight. |\n| `can-deploy` | read-only | Producer/consumer compatibility matrix. |\n| `inspect` | read-only | Projections and time-travel views (`run`, `deploy`, `topology`, …). |\n| `logs` | read-only | Live-tail Camp streams. |\n| `doctor` | diagnostics | Local hosting readiness, deployment target, tools, credentials, connectivity, and portability hazards. |\n| `messaging` | diagnostics | Messaging capability + delivery-guarantee readiness. |\n| `codegen` / `build` / `collect` / `stub` | authoring | Bindings, wasm components, manifest IR, contract-backed stubs. |\n| `drift` | diagnostics | Drift report + governed remediation paths. |\n| `add` / `registry` | distribution | Install providers after sig/provenance/conformance; registry admin. |\n| `import` | migration | Adopt an existing estate in place — never destroy/recreate on import. |\n| `generate` | generation | Request the provider-generation loop for a missing backend. |\n| `sandbox` / `test` | test loop | Isolated lanes; out-of-scope boundaries served from contracts. |\n| `attest` / `erase` | governance | Signed evidence exports; crypto-shred with projection rebuild. |\n| `broker` | governance | Conductor resolve / config / matrix (placement plane). |\n| `station` | control plane | Station ops/setup (`init` \\| `up` \\| `down` \\| `status` \\| `rails *`) — not lifecycle. |\n| `serve` | control plane | Serve the local control-plane HTTP and SSE API. |\n| `replay` | observability | Session Replay list/get/open/summarize/retention/doctor. |\n| `derivative` | extensibility | Manage derived HoBo implementations. |\n| `runbook` | SRE | Execute or replay incident runbooks under policy. |\n\n## Not lifecycle (and not missing)\n\nWhere other tools invent ceremony commands, HoBo folds them into the model:\n\n- **Lifecycle shipping** is only `up` / `down` (plus flags). A separate “deploy command” as *lifecycle* is rejected.\n- **`deploy` as a verb still exists** — it is the continuous-delivery *observe* surface (`status` / `logs` / `rollback`), not a second ship path.\n- `destroy`, `teardown`, `rollback`, and `promote` as standalone commands are rejected; use `down` or `up --rollback` / promotion via convergence.\n- `train`, `crew`, and `fleet` are SDK code and projections, not CLI verbs.\n\n## Status\n\nThe **canonical verb set** is on the composed `hobo` surface today and maps **1:1** to [`hobo-mcp`](/HoBo/agents/mcp/) tools (parity is contract-tested). Use `hobo up` to start a deployment and `hobo down` to tear it down. HoBo CD uses `hobo deploy` for delivery actions such as recording Freight, applying pipelines, promoting releases, and rolling back. Use `hobo deploy status` to inspect delivery state. The default path is the **local lane**: offline Yard runtime, durable SQLite journal, no cloud account. Live deploy lanes are credential-gated (Cloudflare, Vercel, or live IaC credentials). Some advanced flags (`--to`, `--rollback`) and deeper multi-cloud depth are still maturing — see [the trail map](/HoBo/guide/status/). Global flags that work everywhere: `--json`, `--camp`, `--cwd`, `--verbose`, `-q`, `--help`."</script><script>
+<p>The <strong>canonical verb set</strong> is on the composed <code>hobo</code> surface today and maps <strong>1:1</strong> to <a href="/HoBo/agents/mcp/"><code>hobo-mcp</code></a> tools (parity is contract-tested). Use <code>hobo up</code> to start a deployment and <code>hobo down</code> to tear it down. HoBo CD uses <code>hobo cd</code> for delivery actions such as recording Freight, applying pipelines, promoting releases, and rolling back. Use <code>hobo cd status</code> to see builds move between environments, and <code>hobo status</code> for the app itself. The default path is the <strong>local lane</strong>: offline Yard runtime, durable SQLite journal, no cloud account. Live deploy lanes are credential-gated (Cloudflare, Vercel, or live IaC credentials). Some advanced flags (<code>--to</code>, <code>--rollback</code>) and deeper multi-cloud depth are still maturing — see <a href="/HoBo/guide/status/">the trail map</a>. Global flags that work everywhere: <code>--json</code>, <code>--camp</code>, <code>--cwd</code>, <code>--verbose</code>, <code>-q</code>, <code>--help</code>.</p></article></div><script type="application/json" id="page-markdown">"# The hobo CLI\n\n> Deploy a Bindle with hobo up, check local hosting with hobo doctor, and find the CLI commands available as MCP tools.\n\n\nUse **`hobo up`** to deploy a Bindle, select a revision, or roll back. Use **`hobo down`** to tear down the deployment.\n\n## Lifecycle\n\nRun `hobo up` from the Bindle directory. HoBo sets up local hosting automatically\nwhen the target is local. Run `hobo doctor` to check the selected target and\nlocal tools. If you pass `--home` to `hobo up`, use the same path with\n`hobo doctor`.\n\n```bash\nhobo up\nhobo up --camp prod\nhobo up --camp prod --to \u003crevision>\nhobo up --rollback\nhobo up ./platform\nhobo down --camp pr-123\n```\n\n`up` realizes the current object graph: build, plan, gate, provision, deploy. `down` tears it back in reverse dependency order. `up` always reruns the applicable gate before mutation — a stale preflight can never authorize a deploy. Continuous migrations run this same loop; there is no separate `migrate` verb.\n\n## The full verb surface\n\n| Verb | Role | Semantics |\n|---|---|---|\n| `up` / `down` | lifecycle | Realize / tear down the object graph. |\n| `dev` | local loop | Offline local-runtime camp; serve api/web handlers in-process. |\n| `new` | local loop | Scaffold a runnable SDK program. |\n| `login` / `claim` | identity | Dev identity (OIDC/SVID path); bind an anonymous deployment to an account. |\n| `connection` | identity | Durable Connections (create / authorize / list / get / revoke / rotate). |\n| `identity` | identity | Continuous identity migration status / inspect (zero Bindle config). |\n| `access` | identity | Elevated / cross-env access or break-glass (short-lived, audited). |\n| `feature` | delivery | OpenFeature flags / canary / experiment (`list` \\| `eval` \\| `set` \\| `kill` …). |\n| `cd` | delivery | Continuous delivery: which build each environment runs, what is moving, and promote / logs / rollback. |\n| `incident` | delivery | CD failure disposition: A2H handoff or sandboxed self-heal. |\n| `plan` | read-only | Dry-run the `up` decision: plan, matching, cost, warnings. |\n| `verify` | read-only | Unified Gatekeeper preflight. |\n| `can-deploy` | read-only | Producer/consumer compatibility matrix. |\n| `status` | read-only | Whether this app is deployed and what is running. |\n| `inspect` | read-only | Projections and time-travel views (`run`, `deploy`, `topology`, …). |\n| `logs` | read-only | Live-tail Camp streams. |\n| `doctor` | diagnostics | Local hosting readiness, deployment target, tools, credentials, connectivity, and portability hazards. |\n| `messaging` | diagnostics | Messaging capability + delivery-guarantee readiness. |\n| `codegen` / `build` / `collect` / `stub` | authoring | Bindings, wasm components, manifest IR, contract-backed stubs. |\n| `drift` | diagnostics | Drift report + governed remediation paths. |\n| `add` / `registry` | distribution | Install providers after sig/provenance/conformance; registry admin. |\n| `import` | migration | Adopt an existing estate in place — never destroy/recreate on import. |\n| `generate` | generation | Request the provider-generation loop for a missing backend. |\n| `sandbox` / `test` | test loop | Isolated lanes; out-of-scope boundaries served from contracts. |\n| `attest` / `erase` | governance | Signed evidence exports; crypto-shred with projection rebuild. |\n| `broker` | governance | Conductor resolve / config / matrix (placement plane). |\n| `station` | control plane | Station ops/setup (`init` \\| `up` \\| `down` \\| `status` \\| `rails *`) — not lifecycle. |\n| `serve` | control plane | Serve the local control-plane HTTP and SSE API. |\n| `replay` | observability | Session Replay list/get/open/summarize/retention/doctor. |\n| `derivative` | extensibility | Manage derived HoBo implementations. |\n| `runbook` | SRE | Execute or replay incident runbooks under policy. |\n\n## Not lifecycle (and not missing)\n\nWhere other tools invent ceremony commands, HoBo folds them into the model:\n\n- **Lifecycle shipping** is only `up` / `down` (plus flags). A separate “deploy command” as *lifecycle* is rejected.\n- **There is no `deploy` command.** `up` ships an app; `cd promote` moves a recorded build to the next environment.\n- `destroy`, `teardown`, `rollback`, and `promote` as standalone commands are rejected; use `down` or `up --rollback` / promotion via convergence.\n- `train`, `crew`, and `fleet` are SDK code and projections, not CLI verbs.\n\n## Status\n\nThe **canonical verb set** is on the composed `hobo` surface today and maps **1:1** to [`hobo-mcp`](/HoBo/agents/mcp/) tools (parity is contract-tested). Use `hobo up` to start a deployment and `hobo down` to tear it down. HoBo CD uses `hobo cd` for delivery actions such as recording Freight, applying pipelines, promoting releases, and rolling back. Use `hobo cd status` to see builds move between environments, and `hobo status` for the app itself. The default path is the **local lane**: offline Yard runtime, durable SQLite journal, no cloud account. Live deploy lanes are credential-gated (Cloudflare, Vercel, or live IaC credentials). Some advanced flags (`--to`, `--rollback`) and deeper multi-cloud depth are still maturing — see [the trail map](/HoBo/guide/status/). Global flags that work everywhere: `--json`, `--camp`, `--cwd`, `--verbose`, `-q`, `--help`."</script><script>
 		(() => {
 			const btn = document.querySelector(".copy-md-btn");
 			const src = document.getElementById("page-markdown");
