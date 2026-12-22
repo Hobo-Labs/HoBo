@@ -51,6 +51,7 @@ import {
 	installableProvidersFor,
 	registerInstallable,
 } from "./add-command.js";
+import { ownerStoreAlchemyAuth } from "./alchemy-auth-custody.js";
 import { createAttestCommand } from "./attest-command.js";
 import { createAuthMdIdentityCommand } from "./auth-md-command.js";
 import { normalizeComponentHostKind } from "./bare-metal-yard.js";
@@ -617,6 +618,12 @@ export function createComposedHoboCli(
 			// modules never reach for the global, so tests drive them offline.
 			login: createBrokerAwareLoginCommand({
 				fetchImpl: fetch,
+				...(ownerSession !== undefined
+					? {
+							alchemyAuth: (cwd: string) =>
+								ownerStoreAlchemyAuth(ownerSession, cwd),
+						}
+					: undefined),
 				...(options.ownerChannel !== undefined
 					? { relay: "owner-channel" as const }
 					: options.relaySessions !== undefined
