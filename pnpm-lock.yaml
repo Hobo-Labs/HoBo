@@ -2960,6 +2960,9 @@ importers:
         specifier: workspace:*
         version: link:../../providers/secrets/openbao
     devDependencies:
+      '@cucumber/cucumber':
+        specifier: ^13.0.0
+        version: 13.0.0
       '@hobo/fleet-agent':
         specifier: workspace:*
         version: link:../agent

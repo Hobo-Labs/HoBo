@@ -8,7 +8,7 @@ import {
 	fromBinary,
 	until,
 	verifyAuditChain,
-} from "../../../../packages/internal/fleet/authority/acceptance/index.js";
+} from "../../acceptance/index.js";
 import { world } from "./state.js";
 
 let read:
