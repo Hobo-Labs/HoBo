@@ -89,6 +89,8 @@ needs by commit and path. The stack waits when any of these conditions hold.
 - One side changes a lint engine, its rules, its configuration or a root
   `lint*` script and the other edits files selected by that engine. This
   includes root source files and excludes generated files outside the lint scope.
+  A pact is not a lint rule: only its own package's tests are linted against it,
+  so it falls under the package comparison above.
 - One side changes a [whole-tree test](../../scripts/lib/repo-scan-tests.ts)
   and the other changes any file. For example, #6292 changed an allowance in
   `test/fixture-paths-at-root.test.ts` while #6280 removed the literal it covered.
