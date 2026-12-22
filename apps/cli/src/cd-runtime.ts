@@ -1837,7 +1837,7 @@ function refusalOf(
 	if (error instanceof GithubPagesRefusal && ctx) {
 		const structured = releaseFreightStructuredFromFields({
 			credentialRef: ctx.credentialRef,
-			requestedScope: `cd-realize:${ctx.campId}`,
+			requestedScope: error.httpStatus ?? `cd-realize:${ctx.campId}`,
 			detailKind: error.reason,
 		});
 		if (structured) {

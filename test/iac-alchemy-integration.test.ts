@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Providers } from "@alchemy.run/rivet";
 import { RunnerPool } from "@alchemy.run/rivet/Cloud";
 import { create } from "@bufbuild/protobuf";
-import { bindle } from "@hobo/bindles";
+import { bindle, CATALOG } from "@hobo/bindles";
 import {
 	type IacProgram as CloudIacProgram,
 	createInProcessCredentialBroker,
@@ -69,7 +69,6 @@ import {
 import { gen, isEffect, sync } from "effect/Effect";
 import { effect, provide } from "effect/Layer";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CATALOG_ROWS } from "../packages/internal/core/bindles/dist/types.js";
 import {
 	makeScenario,
 	perUnitCharge,
@@ -732,8 +731,8 @@ describe("Alchemy IaC provider against the real library", () => {
 				return { status: "supported" as const };
 			},
 		};
-		const coverage = describeAlchemyPrimitiveSupport(CATALOG_ROWS, mappings);
-		expect(coverage).toHaveLength(CATALOG_ROWS.length);
+		const coverage = describeAlchemyPrimitiveSupport(CATALOG, mappings);
+		expect(coverage).toHaveLength(CATALOG.length);
 		expect(coverage.find((entry) => entry.kind === "bucket")).toMatchObject({
 			status: "partial",
 			unsupportedOperations: ["delete"],

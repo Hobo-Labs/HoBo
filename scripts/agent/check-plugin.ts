@@ -13,10 +13,7 @@ import {
 	parseSkillFrontmatter,
 } from "@hobo/agent-skills";
 import { z } from "zod";
-import {
-	compareSemver,
-	semver,
-} from "../../packages/internal/core/kernel/src/order.ts";
+import { compareSemver, semver } from "#hobo/core/order";
 
 import {
 	defaultNbgvRunner,

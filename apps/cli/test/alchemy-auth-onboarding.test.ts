@@ -172,7 +172,7 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 					email: "tyler@hobo.localhost",
 					name: "Tyler Owner",
 					box: "box-macbook-1",
-					"alchemy-profile": "default",
+					"auth-profile": "default",
 					stage: "prod",
 					"vault-provider": "infisical",
 					issuer: "http://auth.hobo.localhost",
