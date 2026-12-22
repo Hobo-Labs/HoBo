@@ -55,7 +55,7 @@ jobs:
   relay-route:
     if: github.event_name != 'schedule' || github.ref == 'refs/heads/main'
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
     with:
       os: linux
 
@@ -130,7 +130,7 @@ jobs:
       !cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') &&
       github.repository == 'Hobo-Labs/HoBo'
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
     with:
       os: linux
 
@@ -236,7 +236,7 @@ jobs:
       needs.release-main-train-gate.result == 'success' &&
       needs.release-main-train-gate.outputs.run == 'true'
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
     with:
       os: linux
 
@@ -296,7 +296,7 @@ jobs:
         (github.event_name == 'workflow_dispatch' && inputs.push_images)
       )
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
     with:
       os: linux
 
@@ -379,7 +379,7 @@ jobs:
         (github.event_name == 'workflow_dispatch' && inputs.push_images)
       )
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
     with:
       github: ubuntu-latest
 
@@ -438,7 +438,7 @@ jobs:
         (github.event_name == 'workflow_dispatch' && inputs.push_images)
       )
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
     with:
       github: ubuntu-latest
 
@@ -557,7 +557,7 @@ jobs:
         (github.event_name == 'workflow_dispatch' && inputs.push_images)
       )
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
     with:
       github: ubuntu-latest
 
@@ -712,7 +712,7 @@ jobs:
       ) &&
       needs.release-hobo-cli.result == 'success'
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
     with:
       github: ubuntu-latest
 
@@ -846,7 +846,7 @@ jobs:
       ) &&
       needs.release-hobo-cli.result == 'success'
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
     with:
       # GitHub-hosted: OIDC for GHCR image publish.
       github: ubuntu-latest
@@ -983,7 +983,7 @@ jobs:
         (github.event_name == 'workflow_dispatch' && inputs.push_images)
       )
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
     with:
       # GitHub-hosted: OIDC for service image publish and attestations.
       github: ubuntu-latest
@@ -1119,7 +1119,7 @@ jobs:
       ) &&
       needs.release-hobo-cli.result == 'success'
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
     with:
       # GitHub-hosted: npm trusted publishing OIDC.
       github: ubuntu-latest
@@ -1196,7 +1196,7 @@ jobs:
         (github.event_name == 'workflow_dispatch' && inputs.push_images)
       )
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
     with:
       os: linux
 
@@ -1250,7 +1250,7 @@ jobs:
       (needs.release-publish-cli.result == 'success' || (needs.release-publish-cli.result == 'skipped' && needs.release-main-train-gate.outputs.images_after == '[]')) &&
       needs.release-hobo-cli.result == 'success'
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
     with:
       # GitHub-hosted: OIDC for Sigstore release attestations.
       github: ubuntu-latest
@@ -1353,7 +1353,7 @@ jobs:
       (needs.release-publish-cli.result == 'success' || (needs.release-publish-cli.result == 'skipped' && needs.release-main-train-gate.outputs.images_after == '[]')) &&
       needs.release-hobo-cli.result == 'success'
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
     with:
       os: linux
 
