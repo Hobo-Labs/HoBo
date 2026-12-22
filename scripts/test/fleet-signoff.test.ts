@@ -13,8 +13,14 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+	assertTotalOrder,
+	fc,
+} from "../../packages/internal/core/kernel/src/order-laws.ts";
+import {
+	compareUtc,
 	executeRunnerVerification,
 	observeRunnerVerification,
+	type PreciseUtc,
 	planRunnerVerification,
 	type RunnerOverflowMember,
 	readRunnerOverflowPolicy,
@@ -2862,5 +2868,19 @@ exec /usr/bin/git "$@"
 		} finally {
 			rmSync(root, { recursive: true, force: true });
 		}
+	});
+});
+
+describe("compareUtc", () => {
+	it("is a total order on second and nanosecond", () => {
+		const preciseUtc: fc.Arbitrary<PreciseUtc> = fc.record({
+			secondMs: fc.constantFrom(0, 1_000, 2_000),
+			nanosecond: fc.constantFrom(0, 1, 500_000_000, 999_999_999),
+		});
+		assertTotalOrder(compareUtc, preciseUtc, {
+			equals: (left, right) =>
+				left.secondMs === right.secondMs &&
+				left.nanosecond === right.nanosecond,
+		});
 	});
 });
