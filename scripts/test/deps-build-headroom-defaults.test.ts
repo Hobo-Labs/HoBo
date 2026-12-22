@@ -1,9 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { DepsBuildTelemetrySchema } from "@hobo/ci-gh-actions";
 import { describe, expect, it } from "vitest";
 import { depsBuildDockerReserve } from "#hobo/ci-gh-actions/isolated-worker/deps-build-docker-reserve";
-import { DepsBuildTelemetrySchema } from "../../packages/internal/providers/ci/gh-actions/src/isolated-worker/deps-build-budget.js";
 import { parseDepsBuildTelemetry } from "../lib/deps-build-headroom.mts";
 
 describe("deps build headroom defaults", () => {

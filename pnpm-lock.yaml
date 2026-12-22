@@ -1126,6 +1126,9 @@ importers:
       '@astrojs/ts-content-mapper':
         specifier: 0.2.1
         version: 0.2.1
+      '@hobo/cloud-github':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cloud/github
       '@hobo/cloud-lakebed':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/lakebed

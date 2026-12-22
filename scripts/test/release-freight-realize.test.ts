@@ -24,7 +24,6 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ReleaseFreightBlockedError } from "#hobo/cd-release";
-import { slow } from "../../apps/cli/test/support/slow.js";
 import { camps } from "../../deploy/release/train.delivery.ts";
 import { RELEASE_RETRYABLE_BLOCK_PASSES } from "../lib/release-retry.mts";
 import {
@@ -51,6 +50,7 @@ import {
 	qualifySiteCandidate,
 	qualifySiteRelease,
 } from "../release/deploy-site.mts";
+import { slow } from "./support/slow.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";

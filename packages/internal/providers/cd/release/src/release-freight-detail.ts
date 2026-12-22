@@ -10,6 +10,7 @@ import {
 	redactProviderText,
 } from "@hobo/redaction";
 import { hasProviderCredentialPrefix } from "@hobo/secrets-locators/credential-patterns";
+import { checkHttpStatusScope } from "./_generated/cue/release/parse.js";
 import type { ReleaseFreightFields } from "./_generated/release_reason_pb.js";
 import {
 	formatOciBlockedDetail,
@@ -31,6 +32,9 @@ export const RELEASE_FREIGHT_DETAIL_KINDS = [
 	"github-pages-build-errored",
 	"github-pages-deployment-failed",
 	"github-pages-artifact-unavailable",
+	"github-file-too-large",
+	"github-reply-lost",
+	"github-http-status",
 ] as const;
 
 export type ReleaseFreightDetailKind =
@@ -98,6 +102,8 @@ function isValidStructuredScope(
 ): boolean {
 	if (kind === "repository-mismatch")
 		return isValidReleaseFreightCredentialRef(requestedScope);
+	if (kind === "github-http-status")
+		return checkHttpStatusScope(requestedScope).ok;
 	return isValidReleaseFreightScope(requestedScope);
 }
 
@@ -158,6 +164,8 @@ export function formatReleaseFreightBlockedDetail(
 			: scope;
 		return `${code}: credential=${validated.credentialRef} expected-repository=${expectedRepository} repository-mismatch`;
 	}
+	if (validated.detailKind === "github-http-status")
+		return `${code}: provider=github pages-reason=${validated.detailKind} http=${validated.requestedScope} credential=${validated.credentialRef}`;
 	if (validated.detailKind.startsWith("github-"))
 		return `${code}: provider=github pages-reason=${validated.detailKind} scope=${validated.requestedScope} credential=${validated.credentialRef}`;
 	return `${code}: credential=${validated.credentialRef} scope=${validated.requestedScope} ${validated.detailKind}`;

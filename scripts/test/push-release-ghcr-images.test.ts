@@ -1,3 +1,8 @@
+import {
+	mainTrainReleasePhase,
+	storageClassForJob,
+	workflowJobTimeoutMinutes,
+} from "@hobo/ci-gh-actions";
 import { describe, expect, it } from "vitest";
 
 describe("push-release-ghcr-images wiring", () => {
@@ -162,15 +167,6 @@ describe("release-hobo publish and attest, one image per job", () => {
 	it("loads the sdk and cli layouts instead of rebuilding them for later images", async () => {
 		const { readFileSync } = await import("node:fs");
 		const { join } = await import("node:path");
-		const { mainTrainReleasePhase } = await import(
-			"../../packages/internal/providers/ci/gh-actions/src/admission-order.ts"
-		);
-		const { storageClassForJob } = await import(
-			"../../packages/internal/providers/ci/gh-actions/src/isolated-worker/storage-job-classes.ts"
-		);
-		const { workflowJobTimeoutMinutes } = await import(
-			"../../packages/internal/providers/ci/gh-actions/src/isolated-worker/workflow-job-timeout.ts"
-		);
 		const workflow = readFileSync(
 			join(
 				import.meta.dirname,

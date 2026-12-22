@@ -1,15 +1,15 @@
-import { collectUnique } from "#hobo/core/collect-unique";
-import { cueParser } from "#hobo/core/cue";
 import type {
 	InputText,
 	NonNegativeInteger,
 	PositiveInteger,
-} from "../../packages/internal/core/kernel/src/_generated/cue/data_models/types.ts";
+} from "#hobo/core/_generated/cue/data_models/types";
 import {
 	InputText as validateInputText,
 	NonNegativeInteger as validateNonNegativeInteger,
 	PositiveInteger as validatePositiveInteger,
-} from "../../packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts";
+} from "#hobo/core/_generated/cue/data_models/validate";
+import { collectUnique } from "#hobo/core/collect-unique";
+import { cueParser } from "#hobo/core/cue";
 
 export { DuplicateKeyConflict } from "#hobo/core/collect-unique";
 export {
