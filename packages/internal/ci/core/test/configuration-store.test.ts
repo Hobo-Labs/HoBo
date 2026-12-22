@@ -5,7 +5,6 @@ import { DatabaseSync } from "node:sqlite";
 import { create, toJsonString } from "@bufbuild/protobuf";
 import fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
-import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	CiEventSchema,
 	type Configuration,
@@ -19,6 +18,7 @@ import { parseConfiguration } from "../src/config.js";
 import { parsePipeline } from "../src/execution.js";
 import { route } from "../src/routing.js";
 import { LeaseStore } from "../src/store.js";
+import { hostedRunnerProviders } from "./fixtures/hosted-runner-providers.js";
 
 const NOW = "2026-10-27T12:00:00Z";
 const directories: string[] = [];
@@ -38,7 +38,7 @@ async function configuration() {
 			),
 			"utf8",
 		),
-		githubCiProviders,
+		hostedRunnerProviders,
 	);
 	const a = config.accounts[0];
 	const o = a?.offers[0];
@@ -58,7 +58,7 @@ async function configuration() {
 function clone(config: Configuration) {
 	return parseConfiguration(
 		toJsonString(ConfigurationSchema, config),
-		githubCiProviders,
+		hostedRunnerProviders,
 	);
 }
 async function disk() {
@@ -83,7 +83,7 @@ function original() {
 function historicalSandbox(paidMicros = 0) {
 	const database = new DatabaseSync(":memory:");
 	const store = new LeaseStore(":memory:", database, {
-		providers: githubCiProviders,
+		providers: hostedRunnerProviders,
 	});
 	const job = original();
 	const old = create(LeaseSchema, {
@@ -129,7 +129,7 @@ describe("durable account policy and usage snapshots", () => {
 		"rejects a future sub-millisecond %s observation",
 		async (kind) => {
 			const store = new LeaseStore(":memory:", undefined, {
-				providers: githubCiProviders,
+				providers: hostedRunnerProviders,
 			});
 			try {
 				const config = await configuration();
@@ -151,7 +151,7 @@ describe("durable account policy and usage snapshots", () => {
 		"rejects a changed %s observation at the same instant with a different offset",
 		async (kind) => {
 			const store = new LeaseStore(":memory:", undefined, {
-				providers: githubCiProviders,
+				providers: hostedRunnerProviders,
 			});
 			try {
 				const config = await configuration();
@@ -185,7 +185,7 @@ describe("durable account policy and usage snapshots", () => {
 				fc.boolean(),
 				async (previous, incoming, changed) => {
 					const store = new LeaseStore(":memory:", undefined, {
-						providers: githubCiProviders,
+						providers: hostedRunnerProviders,
 					});
 					try {
 						const config = await configuration();
@@ -215,7 +215,7 @@ describe("durable account policy and usage snapshots", () => {
 
 	it("accepts genuinely newer financial facts within one millisecond", async () => {
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		try {
 			const config = await configuration();
@@ -237,7 +237,7 @@ describe("durable account policy and usage snapshots", () => {
 
 	it("rejects backwards account observations within one millisecond", async () => {
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		try {
 			const config = await configuration();
@@ -264,7 +264,7 @@ describe("durable account policy and usage snapshots", () => {
 	);
 	it("does not use free minutes after their precise expiration", async () => {
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		try {
 			const config = await configuration();
@@ -295,7 +295,7 @@ describe("durable account policy and usage snapshots", () => {
 
 	it("refuses a settlement whose completion is in the future", async () => {
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		try {
 			const config = await configuration();
@@ -322,7 +322,7 @@ describe("durable account policy and usage snapshots", () => {
 
 	it("re-attests zero-credit Sandbox rates without advancing usage evidence", async () => {
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		try {
 			const config = await configuration();
@@ -367,7 +367,7 @@ describe("durable account policy and usage snapshots", () => {
 			if (!afterAccount) throw new Error("missing saved account");
 			const future = "2026-10-27T14:00:00Z";
 			expect(
-				route(afterAccount, [], future, { providers: githubCiProviders }),
+				route(afterAccount, [], future, { providers: hostedRunnerProviders }),
 			).toBeDefined();
 			const spent = create(LeaseSchema, {
 				accountId: account.id,
@@ -379,7 +379,9 @@ describe("durable account policy and usage snapshots", () => {
 				usageCompletedAt: NOW,
 			});
 			expect(
-				route(afterAccount, [spent], future, { providers: githubCiProviders }),
+				route(afterAccount, [spent], future, {
+					providers: hostedRunnerProviders,
+				}),
 			).toBeUndefined();
 			expect(store.events().at(-1)?.type).toBe("ci.RateReattested");
 			expect(() => store.reattestRate(input, 1, NOW)).toThrow(
@@ -402,7 +404,7 @@ describe("durable account policy and usage snapshots", () => {
 	});
 	it("refuses stale, future, untrusted, free-credit or overly long attestations", async () => {
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		try {
 			const config = await configuration();
@@ -464,7 +466,7 @@ describe("durable account policy and usage snapshots", () => {
 		const path = await disk();
 		const config = await configuration();
 		let store = new LeaseStore(path, undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		try {
 			const saved = store.configure(config, 0, NOW);
@@ -482,7 +484,9 @@ describe("durable account policy and usage snapshots", () => {
 				store.putControlRecord("onboarding:request", "other", "{}", NOW),
 			).toThrow(/another account/);
 			store.close();
-			store = new LeaseStore(path, undefined, { providers: githubCiProviders });
+			store = new LeaseStore(path, undefined, {
+				providers: hostedRunnerProviders,
+			});
 			store.rebuild();
 			expect(store.configuration()).toEqual(saved);
 			expect(store.controlRecord("onboarding:request")?.bodyJson).toBe(
@@ -498,7 +502,7 @@ describe("durable account policy and usage snapshots", () => {
 	});
 	it("rejects destructive bridge/provider edits while a host holds a lease, but permits budget updates", async () => {
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		try {
 			const config = await configuration();
@@ -563,7 +567,7 @@ describe("durable account policy and usage snapshots", () => {
 	});
 	it("never routes an isolated-only repository through the local workflow bridge", async () => {
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		try {
 			const config = await configuration();
@@ -587,7 +591,7 @@ describe("durable account policy and usage snapshots", () => {
 	});
 	it("does not charge a refreshed inclusive snapshot twice when reconciliation arrives late", async () => {
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		try {
 			const config = await configuration();
@@ -616,7 +620,7 @@ describe("durable account policy and usage snapshots", () => {
 			store.configure(config, 1, "2026-10-27T12:03:00Z");
 			expect(
 				route(a, store.all(), "2026-10-27T12:03:00Z", {
-					providers: githubCiProviders,
+					providers: hostedRunnerProviders,
 				})?.paidMicros,
 			).toBe(2000);
 			expect(store.all()[0]?.usageCompletedAt).toBe(NOW);
@@ -626,7 +630,7 @@ describe("durable account policy and usage snapshots", () => {
 	});
 	it("subtracts free usage only after the inclusive provider observation watermark", async () => {
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		try {
 			const config = await configuration();
@@ -641,7 +645,7 @@ describe("durable account policy and usage snapshots", () => {
 			o.observedAt = "2026-10-27T12:01:00Z";
 			store.configure(config, 1, "2026-10-27T12:03:00Z");
 			const decision = route(a, store.all(), "2026-10-27T12:03:00Z", {
-				providers: githubCiProviders,
+				providers: hostedRunnerProviders,
 			});
 			expect(decision?.freeMinutes).toBe(1);
 			expect(decision?.paidMicros).toBe(1000);
@@ -651,7 +655,7 @@ describe("durable account policy and usage snapshots", () => {
 	});
 	it("settles an exact fractional free reservation after an inclusive snapshot without exceeding its cap", async () => {
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		try {
 			const config = await configuration();
@@ -690,7 +694,7 @@ describe("durable account policy and usage snapshots", () => {
 			expect(settled?.paidMicros).toBeLessThanOrEqual(lease.reservedPaidMicros);
 			expect(
 				route(account, store.all(), "2026-10-27T12:30:00Z", {
-					providers: githubCiProviders,
+					providers: hostedRunnerProviders,
 				}),
 			).toBeUndefined();
 		} finally {
@@ -699,7 +703,7 @@ describe("durable account policy and usage snapshots", () => {
 	});
 	it("settles fractional billed duration exactly and rejects unsafe quantities atomically", async () => {
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		try {
 			const config = await configuration();
@@ -732,7 +736,7 @@ describe("durable account policy and usage snapshots", () => {
 	it("persists budget signal ordering across reopen and rejects stale or discarded watermarks", async () => {
 		const path = await disk();
 		let store = new LeaseStore(path, undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		try {
 			const config = await configuration();
@@ -743,7 +747,9 @@ describe("durable account policy and usage snapshots", () => {
 			account.routingSignalCrossed[key] = true;
 			store.configure(config, 0, NOW);
 			store.close();
-			store = new LeaseStore(path, undefined, { providers: githubCiProviders });
+			store = new LeaseStore(path, undefined, {
+				providers: hostedRunnerProviders,
+			});
 			store.rebuild();
 			expect(
 				store.configuration()?.configuration?.accounts[0]?.routingSignalCycles[
@@ -776,7 +782,7 @@ describe("durable account policy and usage snapshots", () => {
 	});
 	it("refuses future and backwards usage watermarks without mutating its journal", async () => {
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		try {
 			const config = await configuration();
@@ -796,7 +802,7 @@ describe("durable account policy and usage snapshots", () => {
 	});
 	it("requires newer provider and account observation facts and rejects future provider observations", async () => {
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		try {
 			const config = await configuration();
@@ -849,7 +855,7 @@ describe("durable account policy and usage snapshots", () => {
 	});
 	it("records actual assignment, cancels only unlaunched duplicates, and retains markers during rebuild", async () => {
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		try {
 			const config = await configuration();

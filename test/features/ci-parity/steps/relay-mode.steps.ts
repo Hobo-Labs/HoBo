@@ -16,7 +16,7 @@ import {
 	GithubSimulator,
 	SimulatedRunnerService,
 	simulatorTransport,
-} from "../../../../packages/internal/providers/ci/gh-actions/test/support/github-simulator/index.js";
+} from "@hobo/ci-gh-actions/testing";
 
 const ACCOUNT = "acct-parity";
 const RELAY_SCENARIOS = "@R01 or @R13 or @R16 or @X01 or @X03";
