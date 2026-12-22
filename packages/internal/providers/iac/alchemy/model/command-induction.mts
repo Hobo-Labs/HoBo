@@ -97,7 +97,9 @@ function extract(path: string, name: string) {
 		(s) => ts.isClassDeclaration(s) && s.name?.text === name,
 	);
 	ok(cls && ts.isClassDeclaration(cls));
-	const args = cls.heritageClauses?.[0]?.types[0]?.expression;
+	const baseType = cls.heritageClauses?.[0]?.types[0];
+	ok(baseType && ts.isExpressionWithTypeArguments(baseType));
+	const args = baseType.expression;
 	ok(
 		args &&
 			ts.isCallExpression(args) &&

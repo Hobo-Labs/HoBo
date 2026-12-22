@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { EMBEDDED_ACCESS_CREDENTIAL } from "@hobo/secrets-locators/credential-patterns";
-import * as ts from "typescript";
+import ts from "typescript";
 
 import {
 	type PatternEvalCase,

@@ -30,7 +30,7 @@ export interface LaneVerdict<T> {
 	readonly passed: (verdict: T) => boolean;
 }
 
-const TYPESCRIPT = "node_modules/typescript-legacy/package.json";
+const TYPESCRIPT = "node_modules/typescript/package.json";
 const TSRS = "node_modules/tsrs/package.json";
 
 export function oraclesVerdict(args: readonly string[]): LaneVerdict<Rendered> {
@@ -39,7 +39,8 @@ export function oraclesVerdict(args: readonly string[]): LaneVerdict<Rendered> {
 		extraInputs: [
 			"node_modules/eslint/package.json",
 			"node_modules/@tanstack/eslint-plugin-oracles/package.json",
-			"node_modules/@typescript-eslint/parser/package.json",
+			"node_modules/@babel/core/package.json",
+			"node_modules/@babel/eslint-parser/package.json",
 		],
 		keyParts: args,
 		schema: Rendered,

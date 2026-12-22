@@ -12,7 +12,11 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ensureCueBinary, vetPackageFixtures } from "./cue.js";
-import { cueDefinitions, emitCuePackage } from "./cue-ts.js";
+import {
+	type CueDefinition,
+	cueDefinitions,
+	emitCuePackage,
+} from "./cue-ts.js";
 import { discoverDataModelPackages, hydrateCueSchemas } from "./discover.js";
 import { isJsonObject, type JsonObject, parseJsonObject } from "./json.js";
 import { generatePackageProtos } from "./protobuf.js";
@@ -89,14 +93,9 @@ async function generatePackageCue(
 	pkg: DataModelPackage,
 	invocation: CodegenInvocation,
 	outputDir: string,
+	definitions: readonly CueDefinition[],
 ): Promise<void> {
 	await rm(outputDir, { recursive: true, force: true });
-	const entries = await readdir(pkg.dataModelsDir, { recursive: true });
-	if (!entries.some((entry) => entry.endsWith(".cue"))) return;
-	const definitions = await cueDefinitions(
-		invocation.repoRoot,
-		pkg.dataModelsDir,
-	);
 	if (definitions.length === 0) return;
 	await mkdir(outputDir, { recursive: true });
 	const runtime = await cueRuntime(pkg);
@@ -206,12 +205,23 @@ async function generateAll(
 		async (pkg) => (await vetPackageFixtures(pkg, cueBinary)).violations,
 	);
 	if (cueViolations.length > 0) return { drift: [], cueViolations };
+	const definitions = await cueDefinitions(
+		invocation.repoRoot,
+		packages
+			.filter((pkg) => pkg.cueSchemas.length > 0)
+			.map((pkg) => pkg.dataModelsDir),
+	);
 	const stagingRoot = write
 		? undefined
 		: await mkdtemp(join(tmpdir(), "hobo-codegen-check-"));
 	async function generate(pkg: DataModelPackage, output: string) {
 		await generatePackageProtos(pkg, invocation, output);
-		await generatePackageCue(pkg, invocation, join(output, "cue"));
+		await generatePackageCue(
+			pkg,
+			invocation,
+			join(output, "cue"),
+			definitions.get(pkg.dataModelsDir) ?? [],
+		);
 	}
 	if (stagingRoot === undefined) {
 		for (const pkg of packages) await generate(pkg, pkg.generatedDir);

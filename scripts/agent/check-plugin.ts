@@ -1350,7 +1350,16 @@ export async function checkAgentPlugin(input: {
 			}
 		}
 		if (
-			!existsSync(path.join(pluginRoot, "node_modules/typescript/lib/lib.d.ts"))
+			!existsSync(
+				path.join(pluginRoot, "node_modules/typescript/lib/version.cjs"),
+			) ||
+			!existsSync(
+				path.join(
+					pluginRoot,
+					`node_modules/@typescript/typescript-${process.platform}-${process.arch}/lib`,
+					process.platform === "win32" ? "tsc.exe" : "tsc",
+				),
+			)
 		) {
 			issues.push({
 				file: "node_modules/typescript",

@@ -11,6 +11,7 @@ import {
 	sep,
 } from "node:path";
 import { create } from "@bufbuild/protobuf";
+import { isJsonObject } from "@hobo/core/json";
 import type { BuildOptions } from "esbuild";
 import { stableStringify } from "ts-autocode-grounding";
 import type ts from "typescript";
@@ -149,6 +150,7 @@ export function overlayCompilerHost(
 	declarations: DeclarationCache = sharedDeclarationCache(),
 ): ts.CompilerHost {
 	const host = typescript.createCompilerHost(options, true);
+	host.overlay = files;
 	const library = dirname(typescript.getDefaultLibFilePath(options));
 	const directories = overlayDirectories(files);
 	const readFile = host.readFile.bind(host);
@@ -225,11 +227,6 @@ function loadProgram(
 			{},
 			{
 				...typescript.sys,
-				readFile(file) {
-					const text = typescript.sys.readFile(file);
-					if (text !== undefined) configurationInputs?.add(resolve(file));
-					return text;
-				},
 				onUnRecoverableConfigFileDiagnostic(diagnostic) {
 					throw new CodegenError(
 						"HOBO_CODEGEN_SOURCE_PARSE",
@@ -253,6 +250,24 @@ function loadProgram(
 				diagnosticsText(errors).join("\n"),
 				{ file: "tsconfig.json" },
 			);
+		if (configurationInputs) {
+			configurationInputs.add(configFile);
+			if (
+				"raw" in parsed &&
+				isJsonObject(parsed.raw) &&
+				"extends" in parsed.raw
+			) {
+				const api = new typescript.API();
+				try {
+					using snapshot = api.createSnapshot({ openProjects: [configFile] });
+					for (const project of snapshot.getProjects())
+						for (const path of project.program.getConfigFileNames())
+							configurationInputs.add(resolve(path));
+				} finally {
+					api.close();
+				}
+			}
+		}
 		options = { ...parsed.options, noEmit: true };
 		files = parsed.fileNames;
 	} else {
@@ -320,7 +335,9 @@ function erasedExportNames(
 				? checker.getAliasedSymbol(symbol)
 				: symbol;
 		if (!(target.flags & typescript.SymbolFlags.Value)) continue;
-		const declarations = target.declarations ?? [];
+		const declarations = target.declarations
+			.map((handle) => handle.resolve())
+			.filter((node) => node !== undefined);
 		if (!declarations.length || !declarations.every(isErasedDeclaration))
 			continue;
 		const registered = ambient.some(
@@ -365,14 +382,14 @@ function runtimeExports(
 		let target = checker.getSymbolAtLocation(commonJs);
 		if (target && target.flags & typescript.SymbolFlags.Alias)
 			target = checker.getAliasedSymbol(target);
-		if (
-			target?.declarations?.length &&
-			target.declarations.every(isErasedDeclaration)
-		) {
+		const declarations = target?.declarations
+			.map((handle) => handle.resolve())
+			.filter((node) => node !== undefined);
+		if (declarations?.length && declarations.every(isErasedDeclaration)) {
 			const registered = ambient.some(
 				(entry) =>
 					entry.declared.className === target?.name &&
-					target.declarations?.some(
+					declarations.some(
 						(declaration) =>
 							relative(root, declaration.getSourceFile().fileName)
 								.split(sep)
@@ -625,7 +642,7 @@ function applicationSources(
 	for (const source of sources) {
 		const edges = graph.get(resolve(source.fileName));
 		const visit = (node: ts.Node): void => {
-			let specifier: ts.Expression | undefined;
+			let specifier: ts.Node | undefined;
 			if (
 				typescript.isImportDeclaration(node) ||
 				typescript.isExportDeclaration(node)
