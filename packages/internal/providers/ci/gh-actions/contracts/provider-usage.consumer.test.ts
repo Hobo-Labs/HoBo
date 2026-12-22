@@ -6,14 +6,14 @@ import {
 	type ProviderUsageReader,
 	WarpbuildUsageReader,
 } from "../src/provider-usage/index.js";
-import { requestLine } from "../test/support/pact-world.js";
 import {
 	loadUsagePact,
 	USAGE_PACT_ORIGINS,
 	type UsagePactProvider,
 	type UsagePactWorlds,
 	usagePactWorlds,
-} from "../test/support/provider-usage-pact.js";
+} from "../src/testing/provider-usage-pact.js";
+import { requestLine } from "../test/support/pact-world.js";
 
 const NOW = Date.UTC(2026, 10, 17, 12);
 const WINDOW = { startMs: Date.UTC(2026, 10, 1), endMs: NOW };

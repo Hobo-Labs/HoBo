@@ -93,6 +93,7 @@ export {
 	parseCiPolicy,
 	scopedBudgetSignalUpdate,
 } from "./policy.js";
+export { authorizeObservedPools } from "./pool-authorization.js";
 export { type CiPayerId, ciPayerId } from "./provider-account.js";
 export type {
 	CiProviderContract,

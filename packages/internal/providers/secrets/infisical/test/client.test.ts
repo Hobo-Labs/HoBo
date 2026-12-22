@@ -48,7 +48,8 @@ const deployScope = {
 	secretPath: "/",
 };
 const LIST = `GET /api/v4/secrets?projectId=proj-1&environment=prod&secretPath=%2Fhobo-ci-relay&viewSecretValue=true&recursive=false&expandSecretReferences=false&includeImports=false`;
-const MEMBERSHIPS = "/api/v1/projects/proj-1/identities?limit=100&offset=0";
+const MEMBERSHIPS =
+	"/api/v1/projects/proj-1/memberships/identities?limit=100&offset=0";
 const owner: InfisicalAuth = {
 	method: "universal-auth",
 	clientId: "owner-client",
@@ -153,7 +154,10 @@ async function caught(promise: Promise<unknown>): Promise<InfisicalError> {
 	throw new Error("expected an InfisicalError");
 }
 
-function membership(identityId: string, projectId = "proj-1"): JsonValue {
+function membership(
+	identityId: string,
+	projectId: string | null = "proj-1",
+): JsonValue {
 	return {
 		identityId,
 		roles: [{ role: "viewer" }],
@@ -260,8 +264,8 @@ describe("OIDC login and reads", () => {
 
 	it("stops after the retry budget and reports rate-limited", async () => {
 		const replay = open({
-			binding: { ...scope, secretPath: "/rate-limited" },
 			retry: { attempts: 3 },
+			faults: [1, 2, 3].map((at) => ({ at, fault: "rate-limited" as const })),
 		});
 		const error = await caught(replay.client.listSecrets());
 		expect(error.code).toBe("rate-limited");
@@ -271,8 +275,11 @@ describe("OIDC login and reads", () => {
 
 	it("retries 5xx with exponential backoff and reports unavailable", async () => {
 		const replay = open({
-			binding: { ...scope, secretPath: "/unavailable" },
 			retry: { attempts: 4 },
+			faults: [1, 2, 3, 4].map((at) => ({
+				at,
+				fault: "server-error" as const,
+			})),
 		});
 		const error = await caught(replay.client.listSecrets());
 		expect(error.code).toBe("unavailable");
@@ -363,6 +370,21 @@ describe("OIDC login and reads", () => {
 		});
 	});
 
+	it("reports an organization identity's membership under the bound project", async () => {
+		const { client } = open({
+			wrap: replacing(
+				(path) => path === MEMBERSHIPS,
+				200,
+				() => ({ identityMemberships: [membership(IDENTITY, null)] }),
+			),
+		});
+		expect(await client.readProjectIdentity(IDENTITY)).toEqual({
+			identityId: IDENTITY,
+			projectId: "proj-1",
+			roles: ["viewer"],
+		});
+	});
+
 	it("finds the identity's membership past the first page of project identities", async () => {
 		const replay = open({
 			wrap: replacing(
@@ -383,7 +405,7 @@ describe("OIDC login and reads", () => {
 		expect(replay.world.calls.map((call) => call.path)).toEqual([
 			"/api/v1/auth/oidc-auth/login",
 			MEMBERSHIPS,
-			"/api/v1/projects/proj-1/identities?limit=100&offset=100",
+			"/api/v1/projects/proj-1/memberships/identities?limit=100&offset=100",
 		]);
 	});
 
