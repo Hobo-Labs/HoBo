@@ -5,12 +5,13 @@ import fc from "fast-check";
 import type { Http, JsonValue } from "../ci/ci-health.mts";
 import { loadLanes } from "../ci/ci-lanes.mts";
 import {
-	type DispatchedLane,
 	dispatchedLane,
+	dispatchedWorkflows,
 	isManualOnly,
 	laneState,
 	MAX_PASS_AGE_DAYS,
-	manualLanes,
+	type ManualCheck,
+	manualChecks,
 	manualLanesVerdict,
 	type Outcome,
 	readManualLanes,
@@ -91,12 +92,82 @@ describe("which lanes are manual-only and what dispatches them", () => {
 		assert.equal(isManualOnly({ events: [] }), false);
 	});
 
-	it("finds a workflow that can dispatch every manual-only lane in scripts/ci/lanes", () => {
-		assert.deepEqual(
-			manualLanes().map(({ id }) => id),
-			loadLanes()
+	it("covers every manual-only lane, every suite and every dispatch-only workflow once", () => {
+		const verification = readFileSync(VERIFICATION, "utf8");
+		const suites = [...verification.matchAll(/^ {10}- ([\w-]+)$/gmu)].flatMap(
+			([, suite]) => suite ?? [],
+		);
+		assert.ok(suites.length > 0);
+		const ids = manualChecks().map(({ id }) => id);
+		assert.equal(new Set(ids).size, ids.length);
+		const expected = [
+			...loadLanes()
 				.filter(isManualOnly)
 				.map(({ id }) => id),
+			...suites,
+			"hobo-ci-acceptance.yml",
+			"fleet-enrollment.yml",
+		];
+		assert.deepEqual(
+			expected.filter((id) => !ids.includes(id)),
+			[],
+		);
+	});
+
+	it("covers a whole workflow exactly when dispatch is its only event", () => {
+		const events = [
+			"workflow_dispatch",
+			"push",
+			"schedule",
+			"workflow_call",
+			"pull_request",
+		];
+		fc.assert(
+			fc.property(
+				fc.subarray(events, { minLength: 1 }),
+				fc.boolean(),
+				(chosen, blankLines) => {
+					const keys = chosen.map((event) =>
+						event === "push"
+							? "  push:\n    branches: [main]\n"
+							: `  ${event}:\n`,
+					);
+					const text = `name: Any\non:\n${keys.join(blankLines ? "\n" : "")}\npermissions:\n  contents: read\n`;
+					assert.deepEqual(
+						dispatchedWorkflows({ ".github/workflows/any.yml": text }).map(
+							({ id }) => id,
+						),
+						chosen.join() === "workflow_dispatch" ? ["any.yml"] : [],
+					);
+				},
+			),
+		);
+	});
+
+	it("refuses a workflow whose events it cannot read", () => {
+		assert.throws(
+			() =>
+				dispatchedWorkflows({
+					".github/workflows/any.yml": "on: [workflow_dispatch]\njobs:\n",
+				}),
+			/must list its events as keys/,
+		);
+	});
+
+	it("expects no recent pass only of a workflow that cannot start without an answer", () => {
+		const dispatchWith = (input: string) =>
+			dispatchedWorkflows({
+				".github/workflows/any.yml": `on:\n  workflow_dispatch:\n    inputs:\n      optional:\n        required: false\n${input}permissions:\n  contents: read\n`,
+			}).map(({ needsRecentPass }) => needsRecentPass);
+		assert.deepEqual(dispatchWith(""), [true]);
+		assert.deepEqual(dispatchWith("      origin:\n        required: true\n"), [
+			false,
+		]);
+		assert.deepEqual(
+			dispatchWith(
+				"      origin:\n        required: true\n        default: a\n",
+			),
+			[true],
 		);
 	});
 
@@ -120,11 +191,12 @@ describe("which lanes are manual-only and what dispatches them", () => {
 });
 
 describe("reading and reporting run history", () => {
-	const suite = (id: string): DispatchedLane => ({
+	const suite = (id: string): ManualCheck => ({
 		id,
 		workflow: VERIFICATION,
 		job: `Verify ${id}`,
 		runTitle: `Verify ${id}`,
+		needsRecentPass: true,
 	});
 	const lanes = ["passes", "broke", "aged", "unseen"].map(suite);
 	const runs: readonly (readonly [string, number, string])[] = [
@@ -139,10 +211,13 @@ describe("reading and reporting run history", () => {
 		const id = /\/runs\/(\d+)\/jobs/u.exec(path)?.[1];
 		if (id === undefined)
 			return {
-				workflow_runs: runs.map(([name, daysAgo], index) => ({
+				workflow_runs: runs.map(([name, daysAgo, conclusion], index) => ({
 					id: index,
 					display_title: `Verify ${name}`,
 					head_sha: `${daysAgo}`.repeat(8),
+					conclusion,
+					updated_at: outcome(daysAgo, true).at,
+					html_url: `https://example.test/run/${index}`,
 				})),
 			};
 		const [name, daysAgo, conclusion] = runs[Number(id)] ?? ["", 0, ""];
@@ -175,7 +250,7 @@ describe("reading and reporting run history", () => {
 		assert.equal(verdict.state, "breach");
 		assert.equal(
 			verdict.summary,
-			"manual-only lanes: 1 red (broke); 1 stale (aged); 1 never run (unseen)",
+			"manual-only checks: 1 red (broke); 1 stale (aged); 1 never run (unseen)",
 		);
 		assert.match(
 			verdict.evidence[0] ?? "",
@@ -190,5 +265,44 @@ describe("reading and reporting run history", () => {
 			/never run on main\. Run it: `gh workflow run verification\.yml --ref main -f verification=unseen`/u,
 		);
 		assert.equal(manualLanesVerdict(read.slice(0, 1), NOW).state, "clear");
+	});
+
+	it("reads a whole workflow from its newest run that reached a verdict", async () => {
+		const workflow: ManualCheck = {
+			id: "acceptance.yml",
+			workflow: ".github/workflows/acceptance.yml",
+			job: undefined,
+			runTitle: undefined,
+			needsRecentPass: true,
+		};
+		const [read] = await readManualLanes(http, "o/r", [workflow], NOW);
+		assert.deepEqual(read?.state, {
+			kind: "red",
+			failure: {
+				passed: false,
+				sha: "22222222",
+				at: outcome(2, true).at,
+				url: "https://example.test/run/1",
+			},
+			pass: {
+				passed: true,
+				sha: "33333333",
+				at: outcome(3, true).at,
+				url: "https://example.test/run/2",
+			},
+		});
+	});
+
+	it("raises an operation only for a failure", () => {
+		fc.assert(
+			fc.property(history, fc.boolean(), (runs, needsRecentPass) => {
+				const lane = { ...suite("operation"), needsRecentPass };
+				const state = laneState(runs, NOW);
+				assert.equal(
+					manualLanesVerdict([{ lane, state }], NOW).state === "breach",
+					needsRecentPass ? state.kind !== "passed" : state.kind === "red",
+				);
+			}),
+		);
 	});
 });

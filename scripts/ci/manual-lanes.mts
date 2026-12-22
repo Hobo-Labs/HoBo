@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import {
 	asList,
@@ -15,20 +15,23 @@ import { type Lane, loadLanes } from "./ci-lanes.mts";
 import { attempt, reportVerdicts, type Verdict } from "./signal-issues.mts";
 
 const DISPATCH = "workflow_dispatch";
-const VERIFICATION_WORKFLOW = ".github/workflows/verification.yml";
+const WORKFLOWS_DIR = ".github/workflows";
+const VERIFICATION_WORKFLOW = `${WORKFLOWS_DIR}/verification.yml`;
 const SUITE_INPUT = "${{ inputs.verification }}";
 const DAY_MS = 86_400_000;
 export const MAX_PASS_AGE_DAYS = 30;
 const RUNS_PER_PAGE = 100;
+const VERDICTS = ["success", "failure", "timed_out"];
 const MAX_RUN_PAGES = 5;
 const GUIDE =
-	"See docs/ci/health-monitor.md (manual-only lanes) for what this signal means and what to do.";
+	"See docs/ci/health-monitor.md (manual-only checks) for what this signal means and what to do.";
 
-export type DispatchedLane = Readonly<{
+export type ManualCheck = Readonly<{
 	id: string;
 	workflow: string;
-	job: string;
+	job: string | undefined;
 	runTitle: string | undefined;
+	needsRecentPass: boolean;
 }>;
 
 export type Outcome = Readonly<{
@@ -43,10 +46,32 @@ export type LaneState =
 	| Readonly<{ kind: "red"; failure: Outcome; pass: Outcome | undefined }>
 	| Readonly<{ kind: "never run" }>;
 
-export function isManualOnly(lane: Pick<Lane, "events">): boolean {
+export function isManualOnly(source: Pick<Lane, "events">): boolean {
 	return (
-		lane.events.length > 0 && lane.events.every((event) => event === DISPATCH)
+		source.events.length > 0 &&
+		source.events.every((event) => event === DISPATCH)
 	);
+}
+
+export function workflowEvents(workflow: string): readonly string[] {
+	const [, block] = /^on:\n((?:(?: .*)?\n)+)/mu.exec(workflow) ?? [];
+	const events = [...(block ?? "").matchAll(/^ {2}(\w+):/gmu)].flatMap(
+		([, event]) => event ?? [],
+	);
+	if (events.length === 0)
+		throw new Error("a workflow must list its events as keys under `on:`");
+	return events;
+}
+
+function needsAnswersToRun(workflow: string): boolean {
+	const [, inputs = ""] =
+		/^ {4}inputs:\n((?:(?: {6}.*)?\n)+)/mu.exec(workflow) ?? [];
+	return inputs
+		.split(/^ {6}(?=\S)/mu)
+		.some(
+			(input) =>
+				/^ {8}required: true$/mu.test(input) && !/^ {8}default:/mu.test(input),
+		);
 }
 
 function jobNames(workflow: string): ReadonlyMap<string, string> {
@@ -71,7 +96,7 @@ function suiteOptions(workflow: string): readonly string[] {
 export function dispatchedLane(
 	lane: Pick<Lane, "id" | "from">,
 	readWorkflow: (path: string) => string | undefined,
-): DispatchedLane {
+): ManualCheck {
 	const verification = readWorkflow(VERIFICATION_WORKFLOW) ?? "";
 	if (suiteOptions(verification).includes(lane.id)) {
 		const title = /^run-name: (.+)$/mu.exec(verification)?.[1];
@@ -85,6 +110,7 @@ export function dispatchedLane(
 			workflow: VERIFICATION_WORKFLOW,
 			job: job.replace(SUITE_INPUT, lane.id),
 			runTitle: title.replace(SUITE_INPUT, lane.id),
+			needsRecentPass: true,
 		};
 	}
 	for (const source of [lane.from].flat()) {
@@ -93,10 +119,39 @@ export function dispatchedLane(
 		const text = readWorkflow(workflow) ?? "";
 		const job = jobNames(text).get(id);
 		if (job !== undefined && /^ {2}workflow_dispatch:/mu.test(text))
-			return { id: lane.id, workflow, job, runTitle: undefined };
+			return {
+				id: lane.id,
+				workflow,
+				job,
+				runTitle: undefined,
+				needsRecentPass: true,
+			};
 	}
 	throw new Error(
 		`${lane.id} runs only on manual dispatch, but no workflow can dispatch it; add it to the suites in ${VERIFICATION_WORKFLOW}`,
+	);
+}
+
+export function dispatchedWorkflows(
+	workflows: Readonly<Record<string, string>>,
+): ManualCheck[] {
+	return Object.entries(workflows).flatMap(([workflow, text]) =>
+		workflow !== VERIFICATION_WORKFLOW &&
+		isManualOnly({ events: workflowEvents(text) })
+			? {
+					id: workflow.slice(WORKFLOWS_DIR.length + 1),
+					workflow,
+					job: undefined,
+					runTitle: undefined,
+					needsRecentPass: !needsAnswersToRun(text),
+				}
+			: [],
+	);
+}
+
+function needsAttention(check: ManualCheck, state: LaneState): boolean {
+	return (
+		state.kind === "red" || (check.needsRecentPass && state.kind !== "passed")
 	);
 }
 
@@ -130,18 +185,28 @@ function describeState(state: LaneState, nowMs: number): string {
 	return `red ${describeOutcome(state.failure, nowMs)}; ${state.pass ? `last passed ${describeOutcome(state.pass, nowMs)}` : "never passed on main"}`;
 }
 
-function dispatchCommand({ id, workflow, runTitle }: DispatchedLane): string {
+function dispatchCommand({ id, workflow, runTitle }: ManualCheck): string {
 	const file = workflow.split("/").at(-1);
 	return `gh workflow run ${file} --ref main${runTitle === undefined ? "" : ` -f verification=${id}`}`;
 }
 
+function describeAction(check: ManualCheck, state: LaneState): string {
+	if (!check.needsRecentPass)
+		return "; an operation that needs inputs, so only a failure counts";
+	return needsAttention(check, state)
+		? `. Run it: \`${dispatchCommand(check)}\``
+		: "";
+}
+
 export function manualLanesVerdict(
-	lanes: readonly Readonly<{ lane: DispatchedLane; state: LaneState }>[],
+	lanes: readonly Readonly<{ lane: ManualCheck; state: LaneState }>[],
 	nowMs: number,
 ): Verdict {
 	const attention = (["red", "stale", "never run"] as const).flatMap((kind) => {
 		const ids = lanes
-			.filter(({ state }) => state.kind === kind)
+			.filter(
+				({ lane, state }) => state.kind === kind && needsAttention(lane, state),
+			)
 			.map(({ lane }) => lane.id);
 		return ids.length > 0 ? [`${ids.length} ${kind} (${ids.join(", ")})`] : [];
 	});
@@ -149,11 +214,11 @@ export function manualLanesVerdict(
 		state: attention.length > 0 ? "breach" : "clear",
 		summary:
 			attention.length > 0
-				? `manual-only lanes: ${attention.join("; ")}`
-				: `all ${lanes.length} manual-only lanes passed on main in the last ${MAX_PASS_AGE_DAYS} days`,
+				? `manual-only checks: ${attention.join("; ")}`
+				: `no manual-only check is red, and each of the ${lanes.filter(({ lane }) => lane.needsRecentPass).length} that should pass did so on main in the last ${MAX_PASS_AGE_DAYS} days`,
 		evidence: lanes.map(
 			({ lane, state }) =>
-				`\`${lane.id}\`: ${describeState(state, nowMs)}${state.kind === "passed" ? "" : `. Run it: \`${dispatchCommand(lane)}\``}`,
+				`\`${lane.id}\`: ${describeState(state, nowMs)}${describeAction(lane, state)}`,
 		),
 	};
 }
@@ -162,7 +227,7 @@ async function readOutcomes(
 	http: Http,
 	repository: string,
 	workflow: string,
-	lanes: readonly DispatchedLane[],
+	lanes: readonly ManualCheck[],
 ): Promise<ReadonlyMap<string, readonly Outcome[]>> {
 	const outcomes = new Map<string, Outcome[]>();
 	for (const { id } of lanes) outcomes.set(id, []);
@@ -183,23 +248,32 @@ async function readOutcomes(
 			);
 			const id = asNumber(run?.id);
 			if (waiting.length === 0 || id === undefined) continue;
-			const jobs = parseJobs(
-				await http.github(
-					`/repos/${repository}/actions/runs/${id}/jobs?per_page=100`,
-				),
-			);
+			const jobs = waiting.some(({ job }) => job !== undefined)
+				? parseJobs(
+						await http.github(
+							`/repos/${repository}/actions/runs/${id}/jobs?per_page=100`,
+						),
+					)
+				: [];
+			const wholeRun = {
+				conclusion: asText(run?.conclusion) ?? "",
+				completedAt: asText(run?.updated_at) ?? "",
+				htmlUrl: asText(run?.html_url) ?? "",
+			};
 			for (const lane of waiting) {
-				const job = jobs.find(
-					({ name, conclusion }) =>
-						name === lane.job &&
-						["success", "failure", "timed_out"].includes(conclusion),
+				const ended =
+					lane.job === undefined
+						? [wholeRun]
+						: jobs.filter(({ name }) => name === lane.job);
+				const verdict = ended.find(({ conclusion }) =>
+					VERDICTS.includes(conclusion),
 				);
-				if (job)
+				if (verdict)
 					outcomes.get(lane.id)?.push({
-						passed: job.conclusion === "success",
+						passed: verdict.conclusion === "success",
 						sha: asText(run?.head_sha) ?? "",
-						at: job.completedAt,
-						url: job.htmlUrl,
+						at: verdict.completedAt,
+						url: verdict.htmlUrl,
 					});
 			}
 		}
@@ -217,9 +291,9 @@ async function readOutcomes(
 export async function readManualLanes(
 	http: Http,
 	repository: string,
-	lanes: readonly DispatchedLane[],
+	lanes: readonly ManualCheck[],
 	nowMs: number,
-): Promise<Readonly<{ lane: DispatchedLane; state: LaneState }>[]> {
+): Promise<Readonly<{ lane: ManualCheck; state: LaneState }>[]> {
 	const byWorkflow = new Map<string, readonly Outcome[]>();
 	for (const workflow of new Set(lanes.map((lane) => lane.workflow)))
 		for (const [id, outcomes] of await readOutcomes(
@@ -235,14 +309,27 @@ export async function readManualLanes(
 	}));
 }
 
-export function manualLanes(): DispatchedLane[] {
-	return loadLanes()
-		.filter(isManualOnly)
-		.map((lane) =>
-			dispatchedLane(lane, (path) =>
-				existsSync(path) ? readFileSync(path, "utf8") : undefined,
-			),
-		);
+export function manualChecks(): ManualCheck[] {
+	const read = (path: string) =>
+		existsSync(path) ? readFileSync(path, "utf8") : undefined;
+	const lanes = loadLanes().filter(isManualOnly);
+	const laneIds = lanes.map(({ id }) => id);
+	const suites = suiteOptions(read(VERIFICATION_WORKFLOW) ?? "")
+		.filter((id) => !laneIds.includes(id))
+		.map((id) => ({ id, from: VERIFICATION_WORKFLOW }));
+	const workflows = Object.fromEntries(
+		readdirSync(WORKFLOWS_DIR)
+			.filter((file) => /\.ya?ml$/u.test(file))
+			.sort()
+			.map((file) => {
+				const path = `${WORKFLOWS_DIR}/${file}`;
+				return [path, readFileSync(path, "utf8")];
+			}),
+	);
+	return [
+		...[...lanes, ...suites].map((source) => dispatchedLane(source, read)),
+		...dispatchedWorkflows(workflows),
+	];
 }
 
 export async function main(env: NodeJS.ProcessEnv = process.env) {
@@ -258,7 +345,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env) {
 	const verdicts = {
 		V1: await attempt(async () =>
 			manualLanesVerdict(
-				await readManualLanes(http, repository, manualLanes(), now.getTime()),
+				await readManualLanes(http, repository, manualChecks(), now.getTime()),
 				now.getTime(),
 			),
 		),

@@ -24,7 +24,7 @@
 		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/core": "workspace:*",
 		"@hobo/data-kv": "workspace:*",
-		"@vercel/blob": "2.8.2"
+		"@vercel/blob": "2.9.0"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",
