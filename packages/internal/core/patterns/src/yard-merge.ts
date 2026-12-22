@@ -1,4 +1,4 @@
-import * as ts from "typescript";
+import ts from "typescript";
 import { PatternParseError } from "./parse.js";
 
 type YardDefinition = {
@@ -267,7 +267,7 @@ function imports(
 			continue;
 		if (
 			!clause ||
-			clause.isTypeOnly ||
+			clause.phaseModifier === ts.SyntaxKind.TypeKeyword ||
 			clause.name ||
 			!names ||
 			!ts.isNamedImports(names) ||
