@@ -1,18 +1,16 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { tsrsCli } from "../../../../../test/setup/tsrs.js";
 
 const PACKAGE_ROOT = join(import.meta.dirname, "..");
-const requireFromPackage = createRequire(join(PACKAGE_ROOT, "package.json"));
 
 describe("guest stub", () => {
 	it("typechecks a no-op guest importing every generated interface", {
 		timeout: 60_000,
 	}, () => {
-		const tscPath = requireFromPackage.resolve("typescript/bin/tsc");
 		const outDir = mkdtempSync(join(tmpdir(), "hobo-wit-guest-"));
 
 		try {
@@ -20,7 +18,7 @@ describe("guest stub", () => {
 				execFileSync(
 					process.execPath,
 					[
-						tscPath,
+						tsrsCli,
 						"--ignoreConfig",
 						"--strict",
 						"--skipLibCheck",
