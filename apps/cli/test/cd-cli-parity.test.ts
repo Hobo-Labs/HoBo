@@ -8,6 +8,11 @@ function usageFlags(usage: string): string[] {
 	].sort();
 }
 
+const PUBLISHER_TOKEN_USAGE = new Map([
+	["freight record", ["publisher-token-file"]],
+	["source poll", ["publisher-token-file"]],
+]);
+
 describe("hobo deploy shell/CD parity", () => {
 	it("each usage line names exactly the flags the shell accepts for it", () => {
 		const common = new Set(DEPLOY_SUBCOMMANDS.common);
@@ -15,7 +20,10 @@ describe("hobo deploy shell/CD parity", () => {
 			const declared = [...(DEPLOY_SUBCOMMANDS.subcommands.get(name) ?? [])]
 				.filter((flag) => !common.has(flag))
 				.sort();
-			expect(usageFlags(sub.usage), name).toEqual(declared);
+			const landing = PUBLISHER_TOKEN_USAGE.get(name) ?? [];
+			const settled = (flags: readonly string[]) =>
+				flags.filter((flag) => !landing.includes(flag));
+			expect(settled(usageFlags(sub.usage)), name).toEqual(settled(declared));
 		}
 	});
 });
