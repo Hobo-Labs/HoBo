@@ -169,6 +169,8 @@ invalidates saved module facts.
 Use TypeScript 7.1.2 for every workspace, starter and transitive compiler
 dependency. Use `typescript/ast` and `typescript/sync` for new compiler API
 consumers. The pnpm patch adapts existing root imports to those 7.1 APIs.
+Legacy source scanners request syntax diagnostics lazily through the native
+transpiler. AST-only consumers pay for a single parse.
 The SDK bundler copies the adapter for consumers outside this workspace.
 The agent plugin includes the native executable for the build platform.
 Vercel builders use the local 7.1 adapter in `scripts/lib/vercel-compiler`
