@@ -186,4 +186,49 @@ describe("release Freight structured detail through catalog resolvers", () => {
 			expect(JSON.stringify(observed)).not.toContain("npm_");
 		},
 	);
+
+	it("names the method and status GitHub refused a Pages request with", async () => {
+		const campId = "hobo-release/pages-candidate" as CampId;
+		const declared = camp(campId, "@hobo/cloud-github", {
+			[L.githubRepository]: "Hobo-Labs/HoBo",
+			[L.githubPagesBranch]: "gh-pages",
+			[L.credentialRef]: "github-app://Hobo-Labs/HoBo",
+		});
+		const realizer = createCatalogResolverRealizer({
+			topology: {
+				camps: async () => [declared],
+				camp: async () => declared,
+			},
+			freight: async () =>
+				freight([
+					{
+						name: "site",
+						kind: ArtifactKind.STATIC_ASSETS,
+						digest: SITE_V1.digest,
+						coordinate: "",
+					},
+				]),
+			artifacts: artifactStore(...SITE_V1.blobs),
+			http: async () => ({ status: 502, headers: {}, body: "upstream text" }),
+			credentials: { resolve: async () => ({ token: "t" }) },
+			now: () => 0,
+		});
+		const observed = await realizer.converge(
+			{
+				campId,
+				desired: set(campId),
+				resolved: {} as never,
+				reconcilerId: "conductor:test" as never,
+				fence: 1n as never,
+				signal: new AbortController().signal,
+			},
+			realizeCtx,
+		);
+		const reason = observed.reasons[0];
+		expect(
+			formatReleaseFreightBlockedReason(reason?.code, reason?.structured),
+		).toBe(
+			"RESOLVER_PROVIDER_REJECTED: provider=github pages-reason=github-http-status http=GET:502 credential=github-app://Hobo-Labs/HoBo",
+		);
+	});
 });

@@ -91,6 +91,7 @@ import {
 	type RunnerRouting,
 	readRunnerRouting,
 } from "../ci/runner-routing.mts";
+import { readRootImports, relativeSpecifier } from "../lib/root-imports.mts";
 import { withFields } from "./support/json-overlay.ts";
 
 const AGENT37_OVERFLOW_RUNNER_LABEL = "hobo-agent37";
@@ -4077,6 +4078,7 @@ describe("a slip whose reasons came from the fleet's verdict (O32)", () => {
 		const tree = mkdtempSync(join(tmpdir(), "hobo-route-bare-"));
 		try {
 			for (const path of [
+				"package.json",
 				"packages/internal/ci/core/src/pool-authorization.ts",
 				"scripts/ci/route-runner.mts",
 				"scripts/ci/runner-routing.mts",
@@ -4114,13 +4116,14 @@ describe("a slip whose reasons came from the fleet's verdict (O32)", () => {
 describe("the workflows that route", () => {
 	const root = resolve(import.meta.dirname, "..", "..");
 	const read = (path: string) => readFileSync(join(root, path), "utf8");
-	/** The files a script loads, itself included, as repository paths. */
+	const rootImports = readRootImports(read("package.json"));
 	const loadedBy = (path: string, seen = new Set<string>()): Set<string> => {
 		if (seen.has(path)) return seen;
 		seen.add(path);
-		for (const [, specifier = ""] of read(path).matchAll(
+		for (const [, named = ""] of read(path).matchAll(
 			/^(?:import|export)\s[^;]*?from\s+"([^"]+)"/gms,
 		)) {
+			const specifier = relativeSpecifier(rootImports, path, named);
 			if (specifier.startsWith("node:")) continue;
 			assert.ok(
 				specifier.startsWith("."),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { slow } from "../../apps/cli/test/support/slow.js";
+import { slow } from "./support/slow.ts";
 
 describe("release integration timeout", () => {
 	it("keeps six minutes by default and only accepts a larger finite floor", () => {

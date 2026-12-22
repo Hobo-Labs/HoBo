@@ -17,6 +17,7 @@ import {
 	runtimeAssets,
 	stopNod,
 } from "../src/lib/examples/browser/nod/guest.js";
+import { imageDisk } from "../src/lib/examples/browser/nod/image.js";
 import { modelBackend } from "../src/lib/examples/browser/nod/model-net.js";
 import { answerModelRequest } from "../src/lib/examples/browser/nod/model-route.js";
 
@@ -76,7 +77,10 @@ await createImageFromKwsparse(image, template);
 async function boot() {
 	return createKernel({
 		kernel: module,
-		distro: join(out, manifest.distro.url),
+		distro: imageDisk(
+			manifest.distro,
+			async (part) => new Uint8Array(readFileSync(join(out, part.url))),
+		),
 		disks: [await openDisk(image)],
 		memoryMiB: Number(process.env.NOD_CHECK_MEMORY ?? 1536),
 		net,
