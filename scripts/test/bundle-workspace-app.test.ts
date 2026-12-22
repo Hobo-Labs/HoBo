@@ -80,7 +80,7 @@ it("finds the pnpm store entry that holds an installed package", () => {
 it("keeps dependencies that bundled code loads by name at run time", () => {
 	const manifest = {
 		dependencies: {
-			typescript: "7.1.2",
+			typescript: "6.0.3",
 			"@bufbuild/buf": "1.76.0",
 			zod: "4.4.3",
 			"@hobo/core": "workspace:*",
