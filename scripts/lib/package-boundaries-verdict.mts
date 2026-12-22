@@ -7,6 +7,8 @@ export const BoundaryVerdict = z.object({
 			rule: z.string(),
 			from_path: z.string(),
 			to_path: z.string(),
+			file: z.string().optional(),
+			specifier: z.string().optional(),
 			effect: z.literal("deny"),
 		}),
 	),

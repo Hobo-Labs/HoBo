@@ -11,7 +11,7 @@ import {
 	type RunnerTierState,
 	selectRunnerTier,
 	selectRunnerVerification,
-} from "../../packages/internal/providers/ci/runner-catalog/src/runner-tiers.ts";
+} from "#hobo/ci-runner-catalog/runner-tiers";
 import {
 	planRunnerVerification,
 	readRunnerOverflowPolicy,

@@ -76,6 +76,7 @@ jobs:
             scripts/lib/pins-error.ts
             scripts/lib/pins-json.ts
             scripts/lib/read-stdin.mts
+            scripts/lib/relative-imports.mts
             scripts/lib/repo-scan-tests.ts
             scripts/lib/root-imports.mts
             scripts/lib/turbo-concurrency.ts

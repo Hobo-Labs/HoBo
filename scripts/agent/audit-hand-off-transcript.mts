@@ -5,7 +5,7 @@ import {
 	auditHandOff,
 	DEFAULT_HAND_OFF_AUDIT_OPTIONS,
 	parseClaudeTranscript,
-} from "../../apps/ci/src/hand-off-audit.ts";
+} from "#hobo/ci/hand-off-audit";
 
 const argv = process.argv.slice(2);
 if (argv.some((arg) => arg.startsWith("-"))) {

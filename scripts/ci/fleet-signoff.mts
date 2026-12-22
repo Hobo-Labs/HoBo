@@ -4,13 +4,13 @@
  */
 import { execFileSync } from "node:child_process";
 import { devNull } from "node:os";
-import { compareKeyTuples, keyTuple, type Ordering } from "#hobo/core/order";
 import {
 	type RunnerTierState,
 	type RunnerVerificationSelection,
 	selectRunnerVerification,
-} from "../../packages/internal/ci/core/src/runner-routing/tiers.ts";
-import { HOSTED_RUNNER_PROVIDERS } from "../../packages/internal/providers/ci/runner-catalog/src/relayrunner.ts";
+} from "#hobo/ci-core/runner-routing/tiers";
+import { HOSTED_RUNNER_PROVIDERS } from "#hobo/ci-runner-catalog/relayrunner";
+import { compareKeyTuples, keyTuple, type Ordering } from "#hobo/core/order";
 import { trustedGithubTarget } from "./github-target.mts";
 import {
 	askSlip,

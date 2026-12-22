@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { create } from "@bufbuild/protobuf";
-import * as ts from "typescript";
+import ts from "typescript";
 
 import {
 	type PatternApplicationPlan,
@@ -134,7 +134,8 @@ function returnObject(block: ts.Block): ts.ObjectLiteralExpression | undefined {
 function returnPropertyNames(literal: ts.ObjectLiteralExpression): Set<string> {
 	const names = new Set<string>();
 	for (const prop of literal.properties) {
-		if (ts.isShorthandPropertyAssignment(prop)) names.add(prop.name.text);
+		if (ts.isShorthandPropertyAssignment(prop) && ts.isIdentifier(prop.name))
+			names.add(prop.name.text);
 		if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
 			names.add(prop.name.text);
 		}

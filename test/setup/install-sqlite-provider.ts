@@ -1,4 +1,4 @@
-import { nodeSqliteProvider } from "../../packages/internal/providers/data/node-sqlite/src/provider.ts";
+import { nodeSqliteProvider } from "#hobo/data-node-sqlite/provider";
 
 globalThis.hoboSqliteProvider ??= {
 	...nodeSqliteProvider,

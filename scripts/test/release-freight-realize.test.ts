@@ -23,9 +23,9 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { ReleaseFreightBlockedError } from "#hobo/cd-release";
 import { slow } from "../../apps/cli/test/support/slow.js";
 import { camps } from "../../deploy/release/train.delivery.ts";
-import { ReleaseFreightBlockedError } from "../../packages/internal/providers/cd/release/src/release-freight-detail.ts";
 import { RELEASE_RETRYABLE_BLOCK_PASSES } from "../lib/release-retry.mts";
 import {
 	HOBO_CLI_DIST,
@@ -82,7 +82,7 @@ type Fixtures = Readonly<{
 	githubWorld: typeof import("../../packages/internal/providers/cloud/github/test/support/world.ts").githubWorld;
 	TOKEN: string;
 	npm: typeof import("../../packages/internal/providers/cloud/npm/test/support/world.ts");
-	signer: typeof import("../../packages/internal/providers/cd/npm-signer/src/index.ts");
+	signer: typeof import("#hobo/cd-npm-signer");
 	sigstore: typeof import("../../packages/internal/cd/core/test/provenance/sigstore-fixture.ts");
 }>;
 let fx: Fixtures;
@@ -224,9 +224,7 @@ describe.skipIf(!built)(
 				npm: await import(
 					"../../packages/internal/providers/cloud/npm/test/support/world.ts"
 				),
-				signer: await import(
-					"../../packages/internal/providers/cd/npm-signer/src/index.ts"
-				),
+				signer: await import("#hobo/cd-npm-signer"),
 				sigstore: await import(
 					"../../packages/internal/cd/core/test/provenance/sigstore-fixture.ts"
 				),
