@@ -337,6 +337,7 @@ is refused. The folded layers stay
 merge commits, so `lint:pr-scope` checks each layer as one package; a squash would
 fold the whole stack into one commit that spans every layer's package. Keep ready PRs ready and fix
 failures on the same branch.
+Work a layer dropped when it was restacked does not count against it.
 
 Every PR should include:
 

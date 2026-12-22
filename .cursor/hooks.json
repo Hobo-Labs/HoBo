@@ -35,7 +35,7 @@
     ],
     "afterFileEdit": [
       {
-        "command": "node --experimental-strip-types \"$(git rev-parse --show-toplevel)/scripts/agent/source-policy.mts\"",
+        "command": "sh \"$(git rev-parse --show-toplevel)/scripts/dev/with-pinned-node.sh\" node --experimental-strip-types \"$(git rev-parse --show-toplevel)/scripts/agent/source-policy.mts\"",
         "timeout": 60
       }
     ],
@@ -58,13 +58,13 @@
     ],
     "afterShellExecution": [
       {
-        "command": "node --experimental-strip-types \"$(git rev-parse --show-toplevel)/scripts/agent/source-policy.mts\"",
+        "command": "sh \"$(git rev-parse --show-toplevel)/scripts/dev/with-pinned-node.sh\" node --experimental-strip-types \"$(git rev-parse --show-toplevel)/scripts/agent/source-policy.mts\"",
         "timeout": 60
       }
     ],
     "afterMCPExecution": [
       {
-        "command": "node --experimental-strip-types \"$(git rev-parse --show-toplevel)/scripts/agent/source-policy.mts\"",
+        "command": "sh \"$(git rev-parse --show-toplevel)/scripts/dev/with-pinned-node.sh\" node --experimental-strip-types \"$(git rev-parse --show-toplevel)/scripts/agent/source-policy.mts\"",
         "timeout": 60
       }
     ]
