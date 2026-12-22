@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { readApiFixture, readPath } from "../test/support/read-api-fixture.js";
+import { readApiFixture, readPath } from "../src/testing/read-api-fixture.js";
 
 type Interaction = Readonly<{
 	description: string;

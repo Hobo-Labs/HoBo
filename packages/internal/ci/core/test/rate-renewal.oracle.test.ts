@@ -9,7 +9,6 @@ import {
 	toJsonString,
 } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import {
 	CiEventSchema,
 	ConfigurationSchema,
@@ -22,6 +21,7 @@ import {
 import { parseConfiguration } from "../src/config.js";
 import { SqliteCiStore } from "../src/sqlite-store.js";
 import { LeaseStore } from "../src/store.js";
+import { hostedRunnerProviders as oracleProviders } from "./fixtures/hosted-runner-providers.js";
 
 const minute = 60_000;
 const day = 24 * 60 * minute;

@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
-import { homedir } from "node:os";
 import { join } from "node:path";
+import { resolveHoboHome } from "@hobo/core/hobo-home";
 
 export const ONE_PASSWORD_SDK_PLUGIN = "secret-store-1password";
 export const BITWARDEN_SDK_PLUGIN = "secret-store-bitwarden";
@@ -10,8 +10,7 @@ export function storeSdkPluginDir(
 	plugin: string,
 	env: NodeJS.ProcessEnv = process.env,
 ): string {
-	const home = env.HOBO_HOME ? env.HOBO_HOME : join(homedir(), ".hobo");
-	return join(home, "plugins", plugin);
+	return join(resolveHoboHome(env), "plugins", plugin);
 }
 
 export async function importStoreSdk<T>(

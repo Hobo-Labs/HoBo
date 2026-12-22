@@ -32,8 +32,9 @@ file a red test lives in and another open pull request already changes it,
 it queues nothing and names that pull request.
 
 Before each request, `stack:land` fetches every layer it would land
-(`git fetch <repo> refs/heads/<branch>`) and compares the branch tip with the
-head GitHub reports. When one differs it sends nothing for that stack and
+(`git ls-remote <repo> refs/heads/<branch>`, then a fetch of that commit) and
+compares the branch tip with the head GitHub reports. It never reads or writes
+`FETCH_HEAD`, so another fetch in the same checkout cannot change the result. When one differs it sends nothing for that stack and
 reports:
 
 ```text
@@ -48,10 +49,14 @@ checked head, so GitHub refuses it or takes the entry out of the queue.
 
 ## When a stack has fallen behind
 
-Before each landing request, method retry or layer merge, `stack:land` fetches
-the tip of `main` and checks every layer it would land. A refreshed top layer
-can hide a stale lower one. The same check runs against a shorter stack when
-GitHub asks for the lower layers first.
+Before each landing request or method retry, `stack:land` fetches the tip of
+`main` and checks every layer in that request. A refreshed top layer can hide a
+stale lower one. The same check runs against a shorter stack when GitHub asks
+for the lower layers first.
+
+A layer merge into the branch below it does not reach `main`, so it does not
+wait for `main`. The check runs on the bottom pull request once it holds every
+layer. Refresh that one pull request from `main` instead of the whole stack.
 
 The command checks for duplicate fixes before every push and queue request.
 For each exact layer head it requires the latest matching HoBo CI Fabric
@@ -59,8 +64,11 @@ pull request run to be complete and successful. It reads the workflow run
 number and verifies the workflow, repository, PR number and commit. A missing
 run or incomplete listing stops the attempt. A layer merge changes the head
 of the layer below it. Only the exact commit the command just pushed can
-replace the planned head during this attempt. Wait for the new checks before
-retrying. A terminal failure or refusal sets a nonzero exit status. A retry
+replace the planned head during this attempt. When a layer merge leaves the
+exact tree the merged layer passed with, that pass covers the new head for the
+next layer merge. When the tree changes, wait for the new checks before
+retrying. The bottom pull request always needs its own passing run at its final
+head before it is queued. A terminal failure or refusal sets a nonzero exit status. A retry
 that succeeds can still complete the operation.
 
 For each head, `scripts/ci/stale-base.mts` finds its single best common
@@ -68,15 +76,31 @@ ancestor with the base using `git merge-base --all`. It compares the two file
 lists from that ancestor, keeping both sides of renames. If a lower layer has
 already landed as a squash, an inherited file identical in the head and base
 does not count as an edit by the upper layer. It reads the
-workspace definition and package paths from the base tree. The stack waits
-when any of these conditions hold.
+workspace definition and package paths from the base tree. For a changed root
+`package.json`, `turbo.json` or toolchain pin it reads both versions from Git at
+fixed commits and classifies the edit with `affectedLanes`, the same function
+that selects package lanes. A root script or root task edit is therefore not
+workspace-wide, a task edit that names a package counts as a change to that
+package, and content that cannot be read or parsed counts as workspace-wide.
+An added root `workspace:*` devDependency counts as a change to each package
+that names the linked package outside Markdown without declaring it, because
+only such a package can start resolving it through the root. An added root
+`imports` name changes no package, because a package resolves `#` names through
+its own manifest. Both stay workspace-wide when the linked package has a `bin`,
+when an `imports` name changed, was removed or contains `*`, when anything else
+in the manifest changes, or when the lockfile changed beyond the root links and
+no package changed with it.
+The merge-group checkout omits file contents, so the check fetches the few it
+needs by commit and path. The stack waits when any of these conditions hold.
 
 - The two sides change a common package, or a workspace-wide input affects
   packages on the other side. Changing the workspace definition while both
   sides have changes also requires a refresh.
-- One side changes a lint engine, its rules or its configuration and the
-  other edits files selected by that engine. This includes root source
-  files and excludes generated files outside the lint scope.
+- One side changes a lint engine, its rules, its configuration or a root
+  `lint*` script and the other edits files selected by that engine. This
+  includes root source files and excludes generated files outside the lint scope.
+  A pact is not a lint rule: only its own package's tests are linted against it,
+  so it falls under the package comparison above.
 - One side changes a [whole-tree test](../../scripts/lib/repo-scan-tests.ts)
   and the other changes any file. For example, #6292 changed an allowance in
   `test/fixture-paths-at-root.test.ts` while #6280 removed the literal it covered.

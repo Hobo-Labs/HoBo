@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clone, create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it } from "vitest";
-import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	ConfigurationSchema,
 	JobSchema,
@@ -13,6 +12,7 @@ import { parseConfiguration } from "../src/config.js";
 import { type PipelineBackend, parsePipeline } from "../src/execution.js";
 import { PipelineScheduler } from "../src/scheduler.js";
 import { LeaseStore } from "../src/store.js";
+import { hostedRunnerProviders } from "./fixtures/hosted-runner-providers.js";
 
 const NOW = "2026-10-27T12:00:00Z";
 const LATER = "2026-10-27T12:01:00Z";
@@ -28,7 +28,7 @@ afterEach(async () => {
 });
 function store(path = ":memory:") {
 	const result = new LeaseStore(path, undefined, {
-		providers: githubCiProviders,
+		providers: hostedRunnerProviders,
 	});
 	stores.push(result);
 	return result;
@@ -42,7 +42,7 @@ async function configuration() {
 			),
 			"utf8",
 		),
-		githubCiProviders,
+		hostedRunnerProviders,
 	);
 	const account = config.accounts[0];
 	const offer = account?.offers[0];

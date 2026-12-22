@@ -10,6 +10,7 @@ import {
 import * as InMemoryWorkflows from "@alchemy.run/domain/InMemoryWorkflows";
 import type { KeyStore } from "@alchemy.run/domain/KeyStore";
 import {
+	type AggregateKit,
 	type AggregateStore,
 	type Delivery,
 	EnvelopeJson,
@@ -40,12 +41,18 @@ import { sequence } from "@hobo/core/order";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as MutableList from "effect/MutableList";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { WorkflowEngine } from "effect/workflow";
+import {
+	createDeliveryLanes,
+	type DeliveryLanes,
+	DomainDeliveries,
+	deliveryStatus,
+	viewDeliveries,
+} from "./domain-deliveries.js";
 import {
 	asInMemoryWorkflowHost,
 	assertSqlitePersisted,
@@ -55,10 +62,10 @@ import {
 	type DomainOutbox,
 	DomainPersistenceError,
 	type DomainScheduleStore,
-	deliverKeepingStaged,
 	initSqliteDomainDurableTables,
 	type PersistedScheduleRecord,
 	type SqliteWorkflowHost,
+	type StagedDelivery,
 	scheduleDueMillis,
 } from "./domain-platform-durable.js";
 import {
@@ -68,6 +75,7 @@ import {
 	type SqliteStatement,
 } from "./driver.js";
 
+export { type DeliveryStatus, DomainDeliveries } from "./domain-deliveries.js";
 export { DomainPersistenceError };
 
 const SQLITE_DOMAIN_SCHEMA_SQL = `
@@ -307,6 +315,31 @@ function isSqlitePrimaryKeyConflict(cause: unknown): boolean {
 	);
 }
 
+function createKeyLock() {
+	const held = new Map<
+		string,
+		{ readonly permit: Semaphore.Semaphore; holders: number }
+	>();
+	return (key: string, run: Effect.Effect<void>): Effect.Effect<void> =>
+		Effect.acquireUseRelease(
+			Effect.sync(() => {
+				const lock = held.get(key) ?? {
+					permit: Semaphore.makeUnsafe(1),
+					holders: 0,
+				};
+				lock.holders += 1;
+				held.set(key, lock);
+				return lock;
+			}),
+			(lock) => lock.permit.withPermits(1)(run),
+			(lock) =>
+				Effect.sync(() => {
+					lock.holders -= 1;
+					if (lock.holders === 0) held.delete(key);
+				}),
+		);
+}
+
 export interface SqliteDomainPlatformOptions {
 	readonly now?: () => number;
 	readonly keyStore?: KeyStore["Service"];
@@ -316,7 +349,10 @@ export function createSqliteDomainPlatform(
 	driver: SqliteDriver,
 	options: SqliteDomainPlatformOptions = {},
 ): Layer.Layer<
-	Platform | WorkflowEngine.WorkflowEngine | SecureRandom.SecureRandom
+	| DomainDeliveries
+	| Platform
+	| WorkflowEngine.WorkflowEngine
+	| SecureRandom.SecureRandom
 > {
 	initSqliteDomainTables(driver);
 	const now = options.now ?? (() => Date.now());
@@ -388,6 +424,7 @@ export function createSqliteDomainPlatform(
 		"INSERT OR REPLACE INTO domain_projections (model_name, projection_name, projection_key, checkpoints_json, processed_position) VALUES (?, ?, ?, ?, ?)",
 	);
 	const outbox: DomainOutbox = createDomainOutbox(driver);
+	const hostedLanes = new Map<string, DeliveryLanes>();
 	const scheduleStore: DomainScheduleStore = createDomainScheduleStore(driver);
 
 	const workflowHostBase: SqliteWorkflowHost = {
@@ -530,7 +567,7 @@ export function createSqliteDomainPlatform(
 				if (input.deliveries !== undefined && input.deliveries.length > 0) {
 					return outbox.stageWithinTransaction(modelName, input.deliveries);
 				}
-				return [] satisfies number[];
+				return [] satisfies StagedDelivery[];
 			});
 		};
 	};
@@ -555,63 +592,23 @@ export function createSqliteDomainPlatform(
 				yield* claim(modelName, id);
 				yield* resumeDurableSideEffects;
 				const persistAggregate = makePersistAggregateTransaction(modelName);
-				let outboxBootDrained = false;
-				const inFlightOutboxIds = new Set<number>();
-				const pendingDeliveries = MutableList.make<{
-					readonly delivery: Delivery;
-					readonly outboxId: number | undefined;
-					readonly deliver: (delivery: Delivery) => Effect.Effect<void>;
-				}>();
-				let drainingDeliveries = false;
-				const drainDeliveryQueue = Effect.gen(function* () {
-					while (pendingDeliveries.length > 0) {
-						const next = MutableList.take(pendingDeliveries);
-						if (next === MutableList.Empty) break;
-						yield* deliverKeepingStaged(next.deliver, next.delivery).pipe(
-							Effect.flatMap((delivered) =>
-								delivered && next.outboxId !== undefined
-									? outbox.dropStaged(modelName, [next.outboxId])
-									: Effect.void,
-							),
-							Effect.ensuring(
-								Effect.sync(() => {
-									if (next.outboxId !== undefined) {
-										inFlightOutboxIds.delete(next.outboxId);
-									}
-								}),
-							),
-						);
-					}
-				}).pipe(
-					Effect.ensuring(
-						Effect.sync(() => {
-							drainingDeliveries = false;
-						}),
-					),
-				);
-				const deliverStagedOutbox = (
-					deliveries: ReadonlyArray<Delivery>,
-					stagedOutbox: ReadonlyArray<number>,
-					deliver: (delivery: Delivery) => Effect.Effect<void>,
-				) =>
-					Effect.suspend(() => {
-						for (let index = 0; index < deliveries.length; index += 1) {
-							const delivery = deliveries[index];
-							if (delivery === undefined) continue;
-							MutableList.append(pendingDeliveries, {
-								delivery,
-								outboxId: stagedOutbox[index],
-								deliver,
-							});
-						}
-						if (drainingDeliveries || pendingDeliveries.length === 0)
-							return Effect.void;
-						drainingDeliveries = true;
-						return drainDeliveryQueue;
-					});
+				const lanes = yield* createDeliveryLanes(modelName, outbox);
+				hostedLanes.set(modelName, lanes);
+				const recovered = outbox.staged(modelName);
+				yield* lanes.commit(() => recovered);
+				let deliverToTarget: AggregateKit["deliver"] | undefined;
 				const host: ModelHost = {
+					start: () =>
+						deliverToTarget === undefined
+							? Effect.void
+							: lanes
+									.open(deliverToTarget)
+									.pipe(
+										Effect.andThen(lanes.awaitRun(viewDeliveries(recovered))),
+									),
 					aggregate: (_aggregate, kit) =>
 						Effect.gen(function* () {
+							deliverToTarget = kit.deliver;
 							const withLock = Semaphore.makeUnsafe(1).withPermits(1);
 							const versions = new Map<
 								string,
@@ -688,99 +685,90 @@ export function createSqliteDomainPlatform(
 								meta,
 							) =>
 								Effect.gen(function* () {
-									if (!outboxBootDrained) {
-										yield* outbox.drainPending(
-											modelName,
-											(delivery) => kit.deliver(delivery),
-											inFlightOutboxIds,
-										);
-										outboxBootDrained = true;
-									}
-									let ownedOutboxIds: ReadonlyArray<number> = [];
-									let handedOff = false;
-									return yield* Effect.gen(function* () {
-										const committed = yield* withLock(
-											Effect.gen(function* () {
-												const existingReceiptRow = loadReceiptStmt.get(
-													modelName,
-													kit.name,
-													instanceId,
-													meta.commandId,
+									const committed = yield* withLock(
+										Effect.gen(function* () {
+											const existingReceiptRow = loadReceiptStmt.get(
+												modelName,
+												kit.name,
+												instanceId,
+												meta.commandId,
+											);
+											if (existingReceiptRow !== undefined) {
+												const parsed = decodeAccepted(
+													JSON.parse(
+														asText(
+															existingReceiptRow.receipt_json,
+															"receipt_json",
+														),
+													),
 												);
-												if (existingReceiptRow !== undefined) {
-													const parsed = decodeAccepted(
-														JSON.parse(
-															asText(
-																existingReceiptRow.receipt_json,
-																"receipt_json",
-															),
-														),
-													);
-													if (reusedBy(parsed, meta)) {
-														return {
-															_tag: "Rejected" as const,
-															result: {
-																_tag: "Reused" as const,
-																commandId: meta.commandId,
-															},
-														};
-													}
-													const { version, count } = parsed.stored;
-													const rows = readEvents(
-														instanceId,
-														version - count,
-														version,
-													);
-													if (rows.length !== count)
-														throw new DomainPersistenceError(
-															"domain_receipts.events",
-															rows.length,
-														);
-													return {
-														_tag: "Duplicate" as const,
-														accepted: sendResultOf(
-															`${kit.name}/${instanceId}`,
-															parsed,
-															rows,
-														),
-													};
-												}
-												const current = readAggregate(instanceId);
-												const result = yield* kit.handle({
-													id: instanceId,
-													state: current.state,
-													version: current.version,
-													command,
-													commandId: meta.commandId,
-													context: meta.context,
-													now: now(),
-													...(meta.correlationId !== undefined
-														? { correlationId: meta.correlationId }
-														: undefined),
-													...(meta.trace !== undefined
-														? { trace: meta.trace }
-														: undefined),
-													...(meta.link !== undefined
-														? { link: meta.link }
-														: undefined),
-												});
-												if (result._tag === "Rejected") {
+												if (reusedBy(parsed, meta)) {
 													return {
 														_tag: "Rejected" as const,
-														result,
+														result: {
+															_tag: "Reused" as const,
+															commandId: meta.commandId,
+														},
 													};
 												}
-												const receipt: ReceiptJson = {
-													stream: `${kit.name}/${instanceId}`,
-													version: result.version,
-													events: result.events.map((entry) => entry.event),
-													reply: result.reply,
+												const { version, count } = parsed.stored;
+												const rows = readEvents(
+													instanceId,
+													version - count,
+													version,
+												);
+												if (rows.length !== count)
+													throw new DomainPersistenceError(
+														"domain_receipts.events",
+														rows.length,
+													);
+												return {
+													_tag: "Duplicate" as const,
+													version,
+													accepted: sendResultOf(
+														`${kit.name}/${instanceId}`,
+														parsed,
+														rows,
+													),
 												};
-												const accepted: SendResult = {
-													_tag: "Accepted",
-													receipt,
+											}
+											const current = readAggregate(instanceId);
+											const result = yield* kit.handle({
+												id: instanceId,
+												state: current.state,
+												version: current.version,
+												command,
+												commandId: meta.commandId,
+												context: meta.context,
+												now: now(),
+												...(meta.correlationId !== undefined
+													? { correlationId: meta.correlationId }
+													: undefined),
+												...(meta.trace !== undefined
+													? { trace: meta.trace }
+													: undefined),
+												...(meta.link !== undefined
+													? { link: meta.link }
+													: undefined),
+											});
+											if (result._tag === "Rejected") {
+												return {
+													_tag: "Rejected" as const,
+													result,
 												};
-												const stagedOutbox = persistAggregate({
+											}
+											const receipt: ReceiptJson = {
+												stream: `${kit.name}/${instanceId}`,
+												version: result.version,
+												events: result.events.map((entry) => entry.event),
+												reply: result.reply,
+											};
+											const accepted: SendResult = {
+												_tag: "Accepted",
+												receipt,
+											};
+											const stagedOutbox = yield* lanes.commit(() =>
+												persistAggregate({
 													aggregateName: kit.name,
 													instanceId,
 													expectedVersion: current.version,
@@ -797,48 +785,30 @@ export function createSqliteDomainPlatform(
 														),
 													},
 													deliveries: result.deliveries,
-												});
-												ownedOutboxIds = stagedOutbox;
-												for (const outboxId of stagedOutbox) {
-													inFlightOutboxIds.add(outboxId);
-												}
-												yield* announce(instanceId, result.version);
-												return {
-													_tag: "Committed" as const,
-													accepted,
-													deliveries: result.deliveries,
-													stagedOutbox,
-												};
-											}),
-										);
-										if (committed._tag === "Rejected") {
-											return committed.result;
-										}
-										if (committed._tag === "Duplicate") {
-											yield* outbox.drainPending(
-												modelName,
-												(delivery) => kit.deliver(delivery),
-												inFlightOutboxIds,
+												}),
 											);
-											return committed.accepted;
-										}
-										handedOff = true;
-										yield* deliverStagedOutbox(
-											committed.deliveries,
-											committed.stagedOutbox,
-											kit.deliver,
-										);
-										return committed.accepted;
-									}).pipe(
-										Effect.ensuring(
-											Effect.sync(() => {
-												if (handedOff) return;
-												for (const outboxId of ownedOutboxIds) {
-													inFlightOutboxIds.delete(outboxId);
-												}
-											}),
+											yield* announce(instanceId, result.version);
+											return {
+												_tag: "Committed" as const,
+												accepted,
+												stagedOutbox,
+											};
+										}),
+									);
+									if (committed._tag === "Rejected") {
+										return committed.result;
+									}
+									yield* lanes.awaitRun(
+										viewDeliveries(
+											committed._tag === "Duplicate"
+												? outbox.stagedThrough(modelName, {
+														stream: `${kit.name}/${instanceId}`,
+														version: committed.version,
+													})
+												: committed.stagedOutbox,
 										),
 									);
+									return committed.accepted;
 								});
 
 							const armPersistedSchedule = (
@@ -1019,58 +989,36 @@ export function createSqliteDomainPlatform(
 										(entry) => entry.envelope.seq,
 									),
 								seed: (instanceId, events) =>
-									Effect.gen(function* () {
-										let ownedOutboxIds: ReadonlyArray<number> = [];
-										let handedOff = false;
-										yield* Effect.gen(function* () {
-											const seeded = yield* withLock(
-												Effect.gen(function* () {
-													const current = readAggregate(instanceId);
-													const result = yield* kit.seed({
-														id: instanceId,
-														state: current.state,
-														version: current.version,
-														events,
-														commandId: `seed:${instanceId}:${current.version}`,
-														now: now(),
-													});
-													const stagedOutbox = persistAggregate({
-														aggregateName: kit.name,
-														instanceId,
-														expectedVersion: current.version,
-														state: result.state,
-														newVersion: result.version,
-														events: result.events,
-														deliveries: result.deliveries,
-													});
-													ownedOutboxIds = stagedOutbox;
-													for (const outboxId of stagedOutbox) {
-														inFlightOutboxIds.add(outboxId);
-													}
-													yield* announce(instanceId, result.version);
-													return {
-														deliveries: result.deliveries,
-														stagedOutbox,
-													};
+									withLock(
+										Effect.gen(function* () {
+											const current = readAggregate(instanceId);
+											const result = yield* kit.seed({
+												id: instanceId,
+												state: current.state,
+												version: current.version,
+												events,
+												commandId: `seed:${instanceId}:${current.version}`,
+												now: now(),
+											});
+											const stagedOutbox = yield* lanes.commit(() =>
+												persistAggregate({
+													aggregateName: kit.name,
+													instanceId,
+													expectedVersion: current.version,
+													state: result.state,
+													newVersion: result.version,
+													events: result.events,
+													deliveries: result.deliveries,
 												}),
 											);
-											handedOff = true;
-											yield* deliverStagedOutbox(
-												seeded.deliveries,
-												seeded.stagedOutbox,
-												kit.deliver,
-											);
-										}).pipe(
-											Effect.ensuring(
-												Effect.sync(() => {
-													if (handedOff) return;
-													for (const outboxId of ownedOutboxIds) {
-														inFlightOutboxIds.delete(outboxId);
-													}
-												}),
-											),
-										);
-									}),
+											yield* announce(instanceId, result.version);
+											return stagedOutbox;
+										}),
+									).pipe(
+										Effect.flatMap((stagedOutbox) =>
+											lanes.awaitRun(viewDeliveries(stagedOutbox)),
+										),
+									),
 							};
 							return store;
 						}),
@@ -1121,38 +1069,34 @@ export function createSqliteDomainPlatform(
 												deliveries,
 											);
 											if (!applied.changed) return;
-											const stagedOutbox = inTransaction(() => {
-												saveViewStmt.run(
-													modelName,
-													kit.name,
-													key,
-													JSON.stringify(applied.snapshot),
-												);
-												for (const entry of applied.entries) {
-													insertViewEntryStmt.run(
+											const stagedOutbox = yield* lanes.commit(() =>
+												inTransaction(() => {
+													saveViewStmt.run(
 														modelName,
 														kit.name,
 														key,
-														entry.seq,
-														JSON.stringify(entry),
+														JSON.stringify(applied.snapshot),
 													);
-												}
-												return outbox.stageWithinTransaction(
-													modelName,
-													applied.downstream,
-												);
-											});
+													for (const entry of applied.entries) {
+														insertViewEntryStmt.run(
+															modelName,
+															kit.name,
+															key,
+															entry.seq,
+															JSON.stringify(entry),
+														);
+													}
+													return outbox.stageWithinTransaction(
+														modelName,
+														applied.downstream,
+													);
+												}),
+											);
 											const ref = refs.get(key);
 											if (ref !== undefined) {
 												yield* SubscriptionRef.set(ref, applied.snapshot);
 											}
-											if (applied.downstream.length === 0) return;
-											yield* Effect.forEach(
-												applied.downstream,
-												(delivery) => kit.deliver(delivery),
-												{ discard: true },
-											);
-											yield* outbox.dropStaged(modelName, stagedOutbox);
+											yield* lanes.awaitRun(viewDeliveries(stagedOutbox));
 										}),
 									),
 								read: (key) => Effect.sync(() => readSnapshot(key)),
@@ -1177,9 +1121,10 @@ export function createSqliteDomainPlatform(
 
 					policy: (_policy, kit) =>
 						Effect.sync(() => {
-							const withLock = Semaphore.makeUnsafe(1).withPermits(1);
+							const withKeyLock = createKeyLock();
 							const store: PolicyStore = {
-								receive: (delivery: Delivery) => withLock(kit.run(delivery)),
+								receive: (delivery: Delivery) =>
+									withKeyLock(delivery.key, kit.run(delivery)),
 							};
 							return store;
 						}),
@@ -1368,6 +1313,22 @@ export function createSqliteDomainPlatform(
 
 	return Layer.mergeAll(
 		platformLayer,
+		Layer.succeed(DomainDeliveries, {
+			status: (modelName, checkpoint) =>
+				Effect.sync(() =>
+					deliveryStatus(outbox.stagedThrough(modelName, checkpoint)),
+				),
+			awaitRun: (modelName, checkpoint) =>
+				Effect.gen(function* () {
+					const lanes = hostedLanes.get(modelName);
+					let staged = outbox.stagedThrough(modelName, checkpoint);
+					while (lanes?.isAwaitingRun(staged) === true) {
+						yield* lanes.awaitRun(staged);
+						staged = outbox.stagedThrough(modelName, checkpoint);
+					}
+					return deliveryStatus(staged);
+				}),
+		}),
 		Layer.succeed(WorkflowEngine.WorkflowEngine, workflows),
 		SecureRandom.layerWebCrypto,
 	);

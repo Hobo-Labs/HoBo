@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import {
 	CiEventSchema,
 	ConfigurationSchema,
@@ -13,6 +12,7 @@ import {
 	createCiSharedBudgetHooks,
 } from "../src/shared-budget.js";
 import { LeaseStore } from "../src/store.js";
+import { hostedRunnerProviders as oracleProviders } from "./fixtures/hosted-runner-providers.js";
 import {
 	createBudgetStoreFixture,
 	NOW,

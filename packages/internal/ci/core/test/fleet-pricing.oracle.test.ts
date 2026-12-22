@@ -4,12 +4,12 @@ import {
 	QuoteEngine,
 } from "@hobo/economics-pricing";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import { runnerFinancialModel } from "../../../providers/ci/runner-catalog/src/runner-financial-catalog.js";
 import type { RunnerFinancialModel } from "../src/runner-routing/models.js";
 import {
 	runnerQuoteScenario,
 	usdToMicrosCeil,
 } from "../src/runner-routing/pricing.js";
+import { runnerFinancialModel } from "./fixtures/runner-financial-models.js";
 
 const ceiling =
 	"a USD upper bound is the smallest whole microdollar covering the invoice";

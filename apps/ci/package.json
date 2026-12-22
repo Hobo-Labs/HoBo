@@ -18,6 +18,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./bindle": {
+			"types": "./dist/bindle.d.ts",
+			"default": "./dist/bindle.js"
+		},
 		"./owner-store-errors": {
 			"types": "./dist/owner-store-errors.d.ts",
 			"default": "./dist/owner-store-errors.js"
@@ -46,7 +50,8 @@
 		"@hobo/cli-shell": "workspace:*",
 		"@hobo-labs/core": "workspace:*",
 		"@hobo-labs/sdk": "workspace:*",
-		"@hobo-labs/platform-sdk": "workspace:*"
+		"@hobo-labs/platform-sdk": "workspace:*",
+		"@hobo/data-kv": "workspace:*"
 	},
 	"optionalDependencies": {
 		"@bitwarden/sdk-napi": "1.0.0"

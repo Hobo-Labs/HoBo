@@ -19,6 +19,7 @@ import {
 } from "../../domain/identity/index.js";
 import {
 	createSqliteDomainPlatform,
+	DomainDeliveries,
 	type SqliteDomainPlatformOptions,
 } from "../sqlite/domain-platform.js";
 import type { SqliteDriver } from "../sqlite/driver.js";
@@ -177,14 +178,12 @@ export function createAuthOnboardingSqliteLayer<
 	>,
 	options?: SqliteDomainPlatformOptions,
 ) {
+	const platform = createSqliteDomainPlatform(driver, options);
 	const modelLayer = AuthOnboarding.layer(AuthOnboardingHandlers).pipe(
-		Layer.provide(
-			Layer.mergeAll(
-				createSqliteDomainPlatform(driver, options),
-				vaultPort,
-				issuerPort,
-			),
-		),
+		Layer.provide(Layer.mergeAll(platform, vaultPort, issuerPort)),
 	);
-	return Layer.mergeAll(modelLayer, sessionMiddleware);
+	const deliveriesLayer = Layer.effect(DomainDeliveries, DomainDeliveries).pipe(
+		Layer.provide(platform),
+	);
+	return Layer.mergeAll(modelLayer, deliveriesLayer, sessionMiddleware);
 }

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 const sourceDir = join(import.meta.dirname, "..", "src");
 const RAW_HOME_READ =
 	/(?:\?\.|\.)\s*HOBO_HOME\b|\[\s*["'`]HOBO_HOME["'`]\s*\]|\{[^{}=;]*\bHOBO_HOME\b[^{}=;]*\}\s*=(?![=>])/u;
+const OWN_HOME_DEFAULT = /homedir\(\)[^;]*["'`/]\.hobo\b/u;
 
 function sources(dir: string): string[] {
 	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -35,9 +36,22 @@ describe("the HoBo home is named by one rule", () => {
 			expect(RAW_HOME_READ.test(source), source).toBe(false);
 	});
 
-	it("no CLI source reads HOBO_HOME itself: each asks the resolver", () => {
+	it("recognises a source that spells the default home itself", () => {
+		for (const source of [
+			'join(homedir(), ".hobo", "fleet")',
+			"`${homedir()}/.hobo/fleet`",
+		])
+			expect(OWN_HOME_DEFAULT.test(source), source).toBe(true);
+		for (const source of ['join(homedir(), ".config")', "defaultHoboHome(env)"])
+			expect(OWN_HOME_DEFAULT.test(source), source).toBe(false);
+	});
+
+	it("no CLI source reads HOBO_HOME or spells its default itself: each asks the resolver", () => {
 		const reading = sources(sourceDir)
-			.filter((path) => RAW_HOME_READ.test(readFileSync(path, "utf8")))
+			.filter((path) => {
+				const text = readFileSync(path, "utf8");
+				return RAW_HOME_READ.test(text) || OWN_HOME_DEFAULT.test(text);
+			})
 			.map((path) => relative(sourceDir, path).split("\\").join("/"));
 		expect(reading).toEqual([]);
 	});

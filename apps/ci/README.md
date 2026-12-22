@@ -2,11 +2,10 @@
 
 HoBo's CI as a HoBo project. It is three things:
 
-- **A Bindle** (`src/bindle.ts`): what CI deploys, the hosted CI relay (an
-  HTTP entry, three private queues, a repair schedule, a cache it may lose, a
-  read-only config service). The relay's declaration lives beside the code that
-  serves it (`apps/relay/src/bindle.ts`) and this project deploys it
-  unchanged. It names no provider.
+- **A Bindle** (`src/bindle.ts`, exported as `@hobo/ci/bindle`): what CI
+  deploys, the hosted CI relay (an HTTP entry, three private queues, a repair
+  schedule, a cache it may lose, a read-only config service). It names no
+  provider.
 - **A lifecycle**: `hobo ci up|down|plan` (and `hobo up` in this directory)
   converge it through the one HoBo engine, so re-running `up` is idempotent, a
   changed declaration is an upsert, `--what-if` changes nothing, and
@@ -14,6 +13,22 @@ HoBo's CI as a HoBo project. It is three things:
   project `hobo ci` uses by default (`ciProjectDir()`).
 - **A CLI** (`hobo-ci up|down|plan|status`): the same lifecycle,
   `hobo ci <action> --project <this package>`, run by the `hobo` on PATH.
+
+## What the relay Bindle declares
+
+The declaration says what the relay is in HoBo's own model; where it runs is
+chosen where the deploy is run. The GitHub App is not a Bindle resource: it is
+a provider connection the lifecycle makes before it converges, and its
+credentials live in the secret store the config service reads.
+
+| Export | Meaning |
+| --- | --- |
+| `RELAY_RESOURCES` | Resource names, each also the name the platform sees. `relay` is the HTTP entry every route is rewritten to; `hobo-ci` is the repair queue the schedule publishes to; `hobo-ci-intake` holds verified webhook deliveries; `hobo-ci-lease-steps` holds delayed lease steps; `hobo-ci-repair` is the schedule. |
+| `RELAY_REPAIR_SCHEDULE` | Puts a repair tick on the repair queue every 15 minutes. |
+| `relayCache` | What the cache needs: Redis command semantics with per-key expiry, atomic increments and create-if-absent. A store reached over TCP serves the same port as a REST one. |
+| `relayConfigService` | One revisioned config document and a set of secrets, read with the workload identity, never written by the relay, cached for at most a minute. |
+| `relayConfig` | Every setting by name; no value lives here. `env` fields may be set with `hobo ci deploy --set`; `secret` fields are held by the config service. |
+| `RELAY_CONTINUITY` | Every stateful resource is `rebuildable`: GitHub is the source of truth, so nothing is copied. A lost cache is rebuilt by name, the schedule refills the repair queue, webhook and queued-job repair recover lost deliveries and steps from GitHub, and `hobo ci up` rebuilds what the config service holds. |
 
 ## `hobo ci up` connects GitHub first
 
@@ -81,7 +96,8 @@ the HoBo MCP server process runs in. You sign in on the setup page: an Infisical
 own `infisical login`, the 1Password desktop app (`OP_ACCOUNT`, unlocked with
 your biometrics), or a Bitwarden Secrets Manager machine account token on the
 US or EU cloud. The 1Password and Bitwarden SDKs load from the `secret-store-1password` and
-`secret-store-bitwarden` plugins under `$HOBO_HOME/plugins/` when present, else from the
+`secret-store-bitwarden` plugins under `plugins/` in the HoBo home (`resolveHoboHome` from
+`@hobo/core/hobo-home`; a relative `HOBO_HOME` is refused) when present, else from the
 installed packages; the `hobo-cli` and `hobo-mcp` images ship neither, and the
 `hobo-wasm-toolchain` plugin carrier image copies both plugins into a mounted `HOBO_HOME`. The sign-in's vault buffer is cleared when setup ends, including
 on refusal or error; a late callback cannot refill it. Copies of JavaScript

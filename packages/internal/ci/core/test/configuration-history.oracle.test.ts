@@ -2,7 +2,6 @@ import { DatabaseSync } from "node:sqlite";
 import { clone, create, toJsonString } from "@bufbuild/protobuf";
 import { ProviderAccountExposureSchema } from "@hobo/economics-broker";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import configuration from "../data-models/fixtures/valid/configuration.json" with {
 	type: "json",
 };
@@ -20,6 +19,7 @@ import {
 import { parsePipeline } from "../src/execution.js";
 import { createCiSharedBudgetHooks } from "../src/shared-budget.js";
 import { LeaseStore } from "../src/store.js";
+import { hostedRunnerProviders as oracleProviders } from "./fixtures/hosted-runner-providers.js";
 import {
 	createBudgetStoreFixture,
 	NOW,

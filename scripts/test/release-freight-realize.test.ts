@@ -14,6 +14,7 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	rmSync,
 	statSync,
 	writeFileSync,
 } from "node:fs";
@@ -25,6 +26,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ReleaseFreightBlockedError } from "#hobo/cd-release";
 import { slow } from "../../apps/cli/test/support/slow.js";
 import { camps } from "../../deploy/release/train.delivery.ts";
+import { RELEASE_RETRYABLE_BLOCK_PASSES } from "../lib/release-retry.mts";
 import {
 	HOBO_CLI_DIST,
 	openReleaseCd,
@@ -508,6 +510,78 @@ describe.skipIf(!built)(
 			expect(world.paths("PUT")).toHaveLength(3);
 			expect(journalText(home)).not.toContain(GHCR_TOKEN);
 		});
+
+		it.each([
+			{ hidden: 1, outcome: "qualified" },
+			{ hidden: RELEASE_RETRYABLE_BLOCK_PASSES - 1, outcome: "qualified" },
+			{ hidden: RELEASE_RETRYABLE_BLOCK_PASSES, outcome: "blocked" },
+		])(
+			"OCI: a layer the registry misses after $hidden uploads leaves the release $outcome",
+			async ({ hidden, outcome }) => {
+				const world = ghcrWorld();
+				const fixture = fx.image({ platform: "amd64", binary: true });
+				const [config, layer] = fixture.blobs;
+				if (!config || !layer) throw new Error("fixture has no config/layer");
+				world.seedBlob("ghcr.io", REPOSITORY, config.bytes);
+				for (let upload = 0; upload < hidden; upload++)
+					world.faults.push({
+						match: (request) =>
+							request.method === "PUT" &&
+							request.url.includes("/blobs/uploads/"),
+						mode: "lose",
+					});
+				const home = mkdtempSync(join(tmpdir(), "hobo-release-oci-retry-"));
+				const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+				const manifest = new TextEncoder().encode(fixture.text);
+				const cd = await openReleaseCd({
+					home,
+					env,
+					seams: seams(
+						fx.declareLatin1Transport(withProbes(world.transport, [])),
+					),
+				});
+				try {
+					const { freightId } = await recordReleaseFreight(cd, {
+						family: "oci",
+						source: releaseSource(env),
+						registry: [
+							{
+								name: "hobo-sdk",
+								kind: "ARTIFACT_KIND_OCI_IMAGE",
+								digest: fixture.digest,
+								coordinate: `ghcr.io/${REPOSITORY}@${fixture.digest}`,
+								ecosystem: "store",
+								mediaType: fixture.mediaType,
+								sizeBytes: String(manifest.byteLength),
+							},
+						],
+						blobs: [manifest, config.bytes, layer.bytes],
+						labels: { "hobo.cd/oci.tags": VERSION },
+					});
+					const verdict = await promoteReleaseFreight(cd, {
+						family: "oci",
+						channel: "candidate",
+						freightId,
+						drive: { passes: 40, intervalMs: 0 },
+					});
+					expect(verdict.outcome).toBe(outcome);
+					expect(world.faults).toHaveLength(0);
+					expect(world.repo("ghcr.io", REPOSITORY).tags.get(VERSION)).toBe(
+						outcome === "qualified" ? fixture.digest : undefined,
+					);
+					if (outcome === "blocked") {
+						expect(verdict.codes).toEqual(["RESOLVER_PROVIDER_REJECTED"]);
+						expect(verdict.message).toContain(
+							"oci-reason=oci-blob-not-observed",
+						);
+					}
+				} finally {
+					errors.mockRestore();
+					await cd.close();
+					rmSync(home, { recursive: true, force: true });
+				}
+			},
+		);
 
 		it("OCI: stable only observes: a drifted target blocks it, and it never asks for push scope", async () => {
 			const world = ghcrWorld();

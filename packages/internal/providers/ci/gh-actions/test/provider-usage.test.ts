@@ -25,7 +25,7 @@ import {
 	USAGE_PACT_ORIGINS,
 	type UsagePactWorlds,
 	usagePactWorlds,
-} from "./support/provider-usage-pact.js";
+} from "../src/testing/provider-usage-pact.js";
 
 const NOW = Date.UTC(2026, 10, 17, 12);
 const MONTH = monthStartMs(NOW);

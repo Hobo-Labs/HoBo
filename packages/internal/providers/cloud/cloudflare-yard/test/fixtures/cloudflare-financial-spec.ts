@@ -1,5 +1,5 @@
 import type { FinancialPlan } from "@hobo/iac-alchemy";
-import { expectPricingCoverage } from "../../../../iac/alchemy/test/yard-plan.js";
+import { expectPricingCoverage } from "@hobo/iac-alchemy-integration/testing/yard-plan";
 export function expectCompleteCloudflarePricing(
 	plan: FinancialPlan,
 	resourceIds: readonly string[],
