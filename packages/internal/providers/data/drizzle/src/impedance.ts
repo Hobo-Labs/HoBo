@@ -1,4 +1,4 @@
-import { compareText } from "./order.js";
+import { compareKeyTuples, keyTuple, type Ordering } from "@hobo/core/order";
 
 export const DRIZZLE_IMPEDANCE_CODES = Object.freeze([
 	"DRIZZLE_COLUMN_UNRECOGNIZED",
@@ -24,16 +24,22 @@ export interface DrizzleImpedanceFinding {
 	readonly detail: string;
 }
 
+export function compareImpedanceFindings(
+	left: DrizzleImpedanceFinding,
+	right: DrizzleImpedanceFinding,
+): Ordering {
+	return compareKeyTuples(
+		keyTuple(left.code, left.detail),
+		keyTuple(right.code, right.detail),
+	);
+}
+
 export function sortImpedance(
 	findings: readonly DrizzleImpedanceFinding[],
 ): readonly DrizzleImpedanceFinding[] {
 	return Object.freeze(
 		[...findings]
-			.sort((left, right) =>
-				left.code === right.code
-					? compareText(left.detail, right.detail)
-					: compareText(left.code, right.code),
-			)
+			.sort(compareImpedanceFindings)
 			.map((finding) => Object.freeze({ ...finding })),
 	);
 }
