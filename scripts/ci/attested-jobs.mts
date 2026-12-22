@@ -397,6 +397,12 @@ function evaluateTokens(
 				.toLowerCase()
 				.includes(expressionText(needle).toLowerCase());
 		}
+		if (name.toLowerCase() === "startswith") {
+			const [text = null, prefix = null] = args;
+			return expressionText(text)
+				.toLowerCase()
+				.startsWith(expressionText(prefix).toLowerCase());
+		}
 		if (name.toLowerCase() === "fromjson")
 			return parseJson(expressionText(args[0] ?? null));
 		throw new ExpressionError(`${name}() is not known here, in "${source}"`);

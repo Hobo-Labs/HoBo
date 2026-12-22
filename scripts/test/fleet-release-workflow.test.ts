@@ -149,7 +149,7 @@ describe("the release workflow's fleet service images", () => {
 		);
 		assert.ok(
 			condition.includes(
-				"(needs.release-qualify.result == 'success' || github.event_name != 'schedule')",
+				"(needs.release-qualify.result == 'success' || needs.release-main-train-gate.outputs.run != 'true')",
 			),
 		);
 		assert.match(condition, /needs\.release-hobo-cli\.result == 'success'/u);

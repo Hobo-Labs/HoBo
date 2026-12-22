@@ -86,7 +86,9 @@ export interface BrokerAwareLoginCommandDeps extends LoginCommandDeps {
 	readonly now?: () => number;
 	readonly relay?: RelayLoginCommandDeps;
 	readonly privateProgress?: (message: string) => void;
-	readonly alchemyAuth?: HoboAlchemyAuthCommandDeps;
+	readonly alchemyAuth?: (
+		cwd: string,
+	) => HoboAlchemyAuthCommandDeps | undefined;
 }
 
 type LoginOptions = NonNullable<
@@ -141,8 +143,10 @@ async function runAlchemyAuthLoginLane(
 	options: LoginOptions,
 	hoboHome: string,
 	mode: AlchemyLoginMode,
+	cwd: string,
 ): Promise<CommandResult> {
-	if (deps.alchemyAuth === undefined) {
+	const alchemyAuth = deps.alchemyAuth?.(cwd);
+	if (alchemyAuth === undefined) {
 		return {
 			ok: false,
 			status: "error",
@@ -150,7 +154,7 @@ async function runAlchemyAuthLoginLane(
 			message:
 				"Alchemy auth onboarding and session reuse require an active owner secret store session (owner://HOBO_AUTH_SECRET).",
 			remediation: [
-				"Connect the owner's secret store via HoBo MCP choose_secret_store before running hobo login --setup or --resume.",
+				`Only HoBo MCP holds an owner store session, so a shell cannot run this. Call choose_secret_store there, then its login tool with --${mode}.`,
 			],
 			data: { command: "login", authMethod: `alchemy-${mode}` },
 		};
@@ -177,9 +181,9 @@ async function runAlchemyAuthLoginLane(
 			const ownerName = options.name;
 			const setup = await runHoboAlchemySetup({
 				hoboHome,
-				resolveOwnerSecret: deps.alchemyAuth.resolveOwnerSecret,
-				...(deps.alchemyAuth.sessionCustody !== undefined
-					? { sessionCustody: deps.alchemyAuth.sessionCustody }
+				resolveOwnerSecret: alchemyAuth.resolveOwnerSecret,
+				...(alchemyAuth.sessionCustody !== undefined
+					? { sessionCustody: alchemyAuth.sessionCustody }
 					: undefined),
 				ownerEmail,
 				...(ownerName !== undefined ? { ownerName } : undefined),
@@ -226,9 +230,9 @@ async function runAlchemyAuthLoginLane(
 		if (mode === "resume") {
 			const resumed = await resumeHoboAlchemySession({
 				hoboHome,
-				resolveOwnerSecret: deps.alchemyAuth.resolveOwnerSecret,
-				...(deps.alchemyAuth.sessionCustody !== undefined
-					? { sessionCustody: deps.alchemyAuth.sessionCustody }
+				resolveOwnerSecret: alchemyAuth.resolveOwnerSecret,
+				...(alchemyAuth.sessionCustody !== undefined
+					? { sessionCustody: alchemyAuth.sessionCustody }
 					: undefined),
 				...(boxId !== undefined ? { boxId } : undefined),
 				authorizeNewBox: options["authorize-box"] === true,
@@ -276,9 +280,9 @@ async function runAlchemyAuthLoginLane(
 		const reason = options.reason;
 		const revoked = await revokeHoboAlchemySession({
 			hoboHome,
-			resolveOwnerSecret: deps.alchemyAuth.resolveOwnerSecret,
-			...(deps.alchemyAuth.sessionCustody !== undefined
-				? { sessionCustody: deps.alchemyAuth.sessionCustody }
+			resolveOwnerSecret: alchemyAuth.resolveOwnerSecret,
+			...(alchemyAuth.sessionCustody !== undefined
+				? { sessionCustody: alchemyAuth.sessionCustody }
 				: undefined),
 			...(reason !== undefined ? { reason } : undefined),
 			...(stage !== undefined ? { stage } : undefined),
@@ -523,7 +527,13 @@ export function createBrokerAwareLoginCommand(
 			if (isJsonString(input.flags.relay))
 				return runRelayLogin(deps.relay, input.flags.relay, input.emitProgress);
 			if (mode !== undefined)
-				return runAlchemyAuthLoginLane(deps, options, hoboHomeFromFlags, mode);
+				return runAlchemyAuthLoginLane(
+					deps,
+					options,
+					hoboHomeFromFlags,
+					mode,
+					input.context.cwd,
+				);
 			const selection = selectLoginProvider(
 				resolveOidcIssuerConfig(env),
 				env.HOBO_OIDC_PROVIDER_CLIENTS,
