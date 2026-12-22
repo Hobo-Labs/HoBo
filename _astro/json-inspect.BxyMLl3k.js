@@ -1,0 +1,1 @@
+var e=Object.prototype.toString;function t(t){return e.call(t)===`[object String]`}function n(t){return e.call(t)===`[object Number]`}function r(t){return e.call(t)===`[object Boolean]`}function i(t){return e.call(t)===`[object Object]`}function a(t){return e.call(t)===`[object Array]`}function o(e){return JSON.parse(e)}export{t as a,i,r as n,o,n as r,a as t};
