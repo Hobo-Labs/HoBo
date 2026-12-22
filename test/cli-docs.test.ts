@@ -80,7 +80,18 @@ function refusedSuggestions(file: string, text: string): readonly string[] {
 test("guides and sources suggest only options the shell parser accepts", () => {
 	const files = execFileSync(
 		"git",
-		["ls-files", "-z", "*.md", "*.ts", "*.tsx", "*.mts", "*.astro", "*.sh"],
+		[
+			"ls-files",
+			"-z",
+			"*.md",
+			"*.ts",
+			"*.tsx",
+			"*.mts",
+			"*.astro",
+			"*.sh",
+			"*.yml",
+			"*.yaml",
+		],
 		{ cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
 	)
 		.split("\0")
@@ -91,6 +102,7 @@ test("guides and sources suggest only options the shell parser accepts", () => {
 				!NOT_A_SUGGESTION.test(file),
 		);
 	assert.ok(files.includes("docs/reference/cli-verbs.md"));
+	assert.ok(files.includes("examples/cd-gitlab/ci/.gitlab-ci.yml"));
 	assert.deepEqual(
 		files.flatMap((file) => {
 			const text = readFileSync(path.join(root, file), "utf8");
@@ -113,6 +125,16 @@ test("a refused option is named in a code span and in a fenced block", () => {
 			].join("\n"),
 		),
 		["guide.md: hobo up --seed", "guide.md: hobo deploy agent run --station"],
+	);
+});
+
+test("a refused option is named in a CI file", () => {
+	assert.deepEqual(
+		refusedSuggestions(
+			"ci.yml",
+			'    - hobo deploy source poll billing --publisher-token-stdin <<<"$TOKEN"',
+		),
+		["ci.yml: hobo deploy source poll --publisher-token-stdin"],
 	);
 });
 
