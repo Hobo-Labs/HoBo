@@ -325,6 +325,9 @@ tests for UI changes; raw CSS output is not its own approval.
   greeting handlers through the `@hobo/example-try-site` package, never by
   counting `..` levels. Code under `src/` keeps its module-relative paths,
   because the package boundary check refuses a runtime import of tooling.
+  `ci/scheduled.mts` counts them too: the Pages publish job starts it in a
+  checkout where no package is built yet, so it imports no workspace package
+  before it has restored the release CLI.
 - **Single lockfile:** never add a `apps/site/pnpm-lock.yaml`; the architecture guard rejects
   nested lockfiles. Dependencies resolve through the root workspace lockfile.
 
