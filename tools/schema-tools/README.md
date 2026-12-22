@@ -49,11 +49,12 @@ selected CUE and protobuf declarations with `noEmit`. Keep runtime validation
 and wire generation in this pipeline. The mapper does not produce those files.
 
 Source checkouts reuse up to four stripped cue-ts executables per platform
-and architecture in `tools/schema-tools/node_modules/.cache/hobo-cue-ts/`.
-The helper sources select an output slot so switching back to a recent
-revision can skip linking. Go checks the build ID on every new codegen
-process, including when two revisions share a slot. Repository commits do
-not stamp this local helper. Release bundles still use their shipped binary.
+and architecture in `tools/schema-tools/node_modules/.cache/hobo-cue-ts-v2/`.
+Each process builds and runs a private copy. Go checks its build ID and may
+reuse its linked executable. Completed outputs are published atomically for
+other processes. Private copies are cleaned up on a best-effort basis after a
+failed build or normal process exit. Abnormal termination or locked files may
+leave them behind. Release bundles still use their shipped binary.
 
 A replacement must consistently beat the incumbent on the same repository
 inputs with warmups, alternating order, repeated medians and all conversions

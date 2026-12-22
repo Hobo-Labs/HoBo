@@ -23,11 +23,26 @@ const repoRoot = path.resolve(import.meta.dirname, "..", "..");
 const pluginRoot = path.join(repoRoot, "apps", "agent-plugin");
 const entry = path.join(repoRoot, "apps/cli/src/bin/hobo-mcp.ts");
 const fixturesSource = path.join(repoRoot, "apps/cli/fixtures/deploy");
-export const typescriptRoot = path.dirname(
+const typescriptRoot = path.dirname(
 	createRequire(path.join(repoRoot, "apps/cli/package.json")).resolve(
 		"typescript/package.json",
 	),
 );
+const typescriptPlatform = `@typescript/typescript-${process.platform}-${process.arch}`;
+export const typescriptPackages: readonly Readonly<{
+	name: string;
+	root: string;
+}>[] = [
+	{ name: "typescript", root: typescriptRoot },
+	{
+		name: typescriptPlatform,
+		root: path.dirname(
+			createRequire(path.join(typescriptRoot, "package.json")).resolve(
+				`${typescriptPlatform}/package.json`,
+			),
+		),
+	},
+];
 const buildLockPath = path.join(pluginRoot, ".agent-plugin-build.lock");
 const nonPublishingMarker = ".agent-plugin-nonpublishing.json";
 
@@ -314,21 +329,10 @@ export async function buildAgentPlugin(
 		return;
 	}
 	cpSync(fixturesSource, targetFixtures, { recursive: true });
-	cpSync(
-		typescriptRoot,
-		path.join(targetPluginRoot, "node_modules/typescript"),
-		{ recursive: true },
-	);
-	const platform = `@typescript/typescript-${process.platform}-${process.arch}`;
-	cpSync(
-		path.dirname(
-			createRequire(path.join(typescriptRoot, "package.json")).resolve(
-				`${platform}/package.json`,
-			),
-		),
-		path.join(targetPluginRoot, "node_modules", platform),
-		{ recursive: true },
-	);
+	for (const { name, root } of typescriptPackages)
+		cpSync(root, path.join(targetPluginRoot, "node_modules", name), {
+			recursive: true,
+		});
 	if (agentPluginBuildIsNonPublishing()) {
 		const marker = {
 			publishable: false,
