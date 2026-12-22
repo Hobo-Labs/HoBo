@@ -48,6 +48,7 @@ import { observedDrift } from "@hobo/cd-core/reconcile";
 import {
 	type DeclaredOnly,
 	readSecretSource,
+	type SecretSource,
 	type SubcommandName,
 	UsageError,
 	type VerbFlags,
@@ -351,6 +352,39 @@ async function applyModule(
 	};
 }
 
+async function publisherToken(
+	sub: string,
+	host: CdDeployHost,
+	flags: Readonly<{ "publisher-token-file"?: SecretSource }>,
+	format: CdFormat,
+): Promise<
+	| Readonly<{ ok: true; value: string | undefined }>
+	| Readonly<{ ok: false; refusal: CommandResult }>
+> {
+	const source = flags["publisher-token-file"];
+	if (source === undefined) return { ok: true, value: undefined };
+	try {
+		return {
+			ok: true,
+			value: await readSecretSource("--publisher-token-file", source, {
+				cwd: host.cwd,
+				stdin: process.stdin,
+			}),
+		};
+	} catch (error) {
+		if (!(error instanceof UsageError)) throw error;
+		return {
+			ok: false,
+			refusal: moduleRefusal(sub, format, {
+				code: "publisher-token-unreadable",
+				message: error.message,
+				remediation:
+					"Pass --publisher-token-file - and pipe the CI job's OIDC ID token to standard input, or name a file that holds it.",
+			}),
+		};
+	}
+}
+
 function moduleRefusal(
 	sub: string,
 	format: CdFormat,
@@ -475,7 +509,8 @@ const operatorPromotion: Run<"promote"> = async (host, args, flags, format) => {
 export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 	Object.freeze({
 		"freight record": {
-			usage: "hobo deploy freight record --file <freight-manifest.json>",
+			usage:
+				"hobo deploy freight record --file <freight-manifest.json> [--publisher-token-file <path|->]",
 			summary:
 				"Record Freight from a hobo.freight-manifest/v1 or hobo.application/v1 file",
 			run: async (host, _args, flags, format) => {
@@ -508,7 +543,19 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 							"Write the manifest with writeFreightManifest (@hobo/cd-core/ingest) or any build that emits hobo.freight-manifest/v1.",
 					});
 				}
-				const result = await host.cd.ingest.manifest({ manifest }, host.ctx);
+				const token = await publisherToken(
+					"freight record",
+					host,
+					flags,
+					format,
+				);
+				if (!token.ok) return token.refusal;
+				const result = await host.cd.ingest.manifest(
+					token.value === undefined
+						? { manifest }
+						: { manifest, publisherToken: token.value },
+					host.ctx,
+				);
 				return outcome(host, "freight record", format, result, (freight) => ({
 					code: "HOBO_CD_FREIGHT_RECORDED",
 					summary: `freight ${freight.alias} (${freight.freightId}) recorded`,
@@ -663,15 +710,23 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"source poll": {
-			usage: "hobo deploy source poll <name>",
+			usage: "hobo deploy source poll <name> [--publisher-token-file <path|->]",
 			summary: "Poll a source now; returns the Freight discovered",
-			run: async (host, args, _flags, format) => {
+			run: async (host, args, flags, format) => {
 				const name = need(
 					args[0],
 					"<name>",
 					CD_DEPLOY_SUBCOMMANDS["source poll"].usage,
 				);
-				const result = await host.cd.sources.poll(name, host.ctx);
+				const token = await publisherToken("source poll", host, flags, format);
+				if (!token.ok) return token.refusal;
+				const result =
+					token.value === undefined
+						? await host.cd.sources.poll(name, host.ctx)
+						: await host.cd.ingest.poll(
+								{ source: name, publisherToken: token.value },
+								host.ctx,
+							);
 				return outcome(host, "source poll", format, result, (freight) => ({
 					code: "HOBO_CD_SOURCE_POLLED",
 					summary: `source ${name}: ${freight.length} new freight`,

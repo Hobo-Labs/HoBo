@@ -337,6 +337,31 @@ export function createFreightIngest(deps: FreightIngestDeps): FreightIngest {
 			);
 		},
 
+		async poll(input, ctx) {
+			const source = (await deps.sources.list()).find(
+				(item) => item.name === input.source,
+			);
+			const principal = await publisherPrincipal(
+				deps,
+				source?.bindle ?? "",
+				input.publisherToken,
+				ctx,
+			);
+			const polled = principal.ok
+				? await deps.sources.poll(input.source, {
+						...ctx,
+						principal: principal.value,
+					})
+				: principal;
+			if (polled.ok) emit(INGEST_METRIC.accepted, { path: "poll" });
+			else
+				emit(INGEST_METRIC.refused, {
+					path: "poll",
+					code: polled.reasons[0]?.code ?? "",
+				});
+			return polled;
+		},
+
 		async cdevent(input, ctx) {
 			const event = parseArtifactCdEvent(input.body);
 			if (!event.ok) {

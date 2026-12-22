@@ -7,7 +7,7 @@ folder holds the optional push paths and the trusted-publisher verifier
 
 | Export | What it does |
 |---|---|
-| `createFreightIngest` | Implements the frozen `FreightIngest` port: `manifest`, `attestation` and `cdevent`. |
+| `createFreightIngest` | Implements the frozen `FreightIngest` port: `manifest`, `attestation`, `poll` and `cdevent`. |
 | `createTrustedPublisherVerifier` | Implements `TrustedPublisherVerifier`: `trust` a `TrustedPublisherRecord`, and `verify` an OIDC ID token from any CI. |
 | `parsePurl`, `artifactFromSubject`, `sourcesForPurl` | Purl handling for attestation subjects and CDEvent artifact ids. |
 | `parseArtifactCdEvent` | The inbound CDEvent parse boundary. |
@@ -38,6 +38,11 @@ anything. A proposal-only principal is refused (`ingest-proposal-only`).
     are pinned by the Bindle's source subscriptions.
   - Ingest then checks the result independently: every returned ref must be
     `verified`, and together the refs must cover every subject digest.
+- **`poll`**: a CI job asks for one source to be read now. The
+  `publisherToken` is required, and the publisher record must list the source's
+  Bindle. The poll then runs as the verified workload. Nothing the job sends
+  becomes Freight; only what the poll reads does. A source that does not exist
+  is refused as `publisher-bindle-scope`, so a token cannot probe for names.
 - **`cdevent`**: `dev.cdevents.artifact.published` or `.packaged`, bare or
   as CloudEvent data, at most 1 MiB.
   - The purl in `subject.id` is mapped to the matching sources:
