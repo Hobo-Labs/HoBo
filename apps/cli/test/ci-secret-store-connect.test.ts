@@ -723,7 +723,9 @@ describe("hobo ci secret-store verify", () => {
 				method !== "GET" &&
 				(url.pathname === "/api/v4/secrets" ||
 					url.pathname === "/api/v4/secrets/VERCEL_TOKEN" ||
-					/^\/api\/v1\/projects\/[^/]+\/identities$/u.test(url.pathname))
+					/^\/api\/v1\/projects\/[^/]+\/memberships\/identities$/u.test(
+						url.pathname,
+					))
 			)
 				return Response.json({ reqId: "req-method" }, { status: 404 });
 			if (identityId === undefined)
@@ -771,9 +773,10 @@ describe("hobo ci secret-store verify", () => {
 							{ status: credentialStatus },
 						);
 			}
-			const memberships = /^\/api\/v1\/projects\/([^/]+)\/identities$/u.exec(
-				url.pathname,
-			);
+			const memberships =
+				/^\/api\/v1\/projects\/([^/]+)\/memberships\/identities$/u.exec(
+					url.pathname,
+				);
 			if (memberships) {
 				if (method !== "GET")
 					return Response.json({ reqId: "req-method" }, { status: 404 });
@@ -1129,7 +1132,7 @@ describe("hobo ci secret-store verify", () => {
 		);
 		expect(login.status).toBe(200);
 		const membership = await fake.fetch(
-			"https://app.infisical.com/api/v1/projects/proj-runtime/identities",
+			"https://app.infisical.com/api/v1/projects/proj-runtime/memberships/identities",
 			{
 				headers: {
 					authorization: `Bearer ${accessOf("deploy-credential-identity")}`,

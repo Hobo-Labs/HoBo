@@ -5,7 +5,6 @@ import { DatabaseSync } from "node:sqlite";
 import { create } from "@bufbuild/protobuf";
 import { repoPath } from "@hobo/repo-root";
 import { afterEach, describe, expect, it } from "vitest";
-import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	AccountSchema,
 	type Configuration,
@@ -26,6 +25,7 @@ import {
 	type WebhookInput,
 	webhookRetryDelayMs,
 } from "../src/webhook-inbox.js";
+import { hostedRunnerProviders } from "./fixtures/hosted-runner-providers.js";
 
 const NOW = "2026-10-26T12:00:00Z";
 const LATER = "2026-10-26T12:05:00Z";
@@ -127,7 +127,7 @@ async function configured(
 	now: () => number = () => Date.parse(LATER),
 ) {
 	const store = new SqliteCiStore(":memory:", {
-		providers: githubCiProviders,
+		providers: hostedRunnerProviders,
 		now,
 	});
 	stores.push(store);
@@ -711,7 +711,7 @@ describe("SqliteCiStore webhook inbox", () => {
 				);
 			legacy.close();
 			const store = new SqliteCiStore(path, {
-				providers: githubCiProviders,
+				providers: hostedRunnerProviders,
 				now: () => Date.parse(LATER),
 			});
 			stores.push(store);

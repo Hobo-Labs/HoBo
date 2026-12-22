@@ -196,7 +196,7 @@ describe("the reaper workflow", () => {
 			/^ {4}concurrency:\n {6}group: ci-queue-recovery-mutations\n {6}queue: max$/mu,
 		);
 	});
-	it("runs every five minutes and after each merge-group CI Fabric run, on GitHub with actions: write and read access to the queued pull requests", () => {
+	it("runs every five minutes and after each merge-group CI Fabric run, on GitHub with actions: write and read access to check annotations and the queued pull requests", () => {
 		assert.match(workflow, /cron: "\*\/5 \* \* \* \*"/);
 		assert.match(
 			workflow,
@@ -214,7 +214,7 @@ describe("the reaper workflow", () => {
 		);
 		assert.match(
 			workflow,
-			/permissions:\n {2}actions: write\n {2}contents: read\n {2}issues: read\n {2}pull-requests: read\n/,
+			/permissions:\n {2}actions: write\n {2}checks: read\n {2}contents: read\n {2}issues: read\n {2}pull-requests: read\n/,
 		);
 		assert.match(workflow, /run: node scripts\/ci\/merge-queue-reaper\.mts/);
 		assert.match(

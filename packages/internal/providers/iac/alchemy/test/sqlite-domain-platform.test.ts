@@ -14,6 +14,7 @@ import * as Stream from "effect/Stream";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	createSqliteDomainPlatform,
+	DomainDeliveries,
 	initSqliteDomainTables,
 } from "../src/host/sqlite/domain-platform.js";
 import { createNodeSqliteDriver } from "./support/node-sqlite-driver.js";
@@ -536,7 +537,7 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 		try {
 			const layer = ChainedDomain.layer(
 				Layer.mergeAll(ForwardToMirrorPolicyLive, EchoBackPolicyLive),
-			).pipe(Layer.provide(createSqliteDomainPlatform(driver)));
+			).pipe(Layer.provideMerge(createSqliteDomainPlatform(driver)));
 
 			const snapshots = await Effect.runPromise(
 				Effect.gen(function* () {
@@ -549,6 +550,16 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 							commandId: "cmd-chain-1",
 						},
 					);
+					const deliveries = yield* DomainDeliveries;
+					for (const checkpoint of [
+						{ stream: `CounterAggregate/${counterId}`, version: 1 },
+						{ stream: `MirrorAggregate/${mirrorId}`, version: 1 },
+						{ stream: `CounterAggregate/${counterId}`, version: 2 },
+					]) {
+						expect(
+							yield* deliveries.awaitRun("ChainedDomain", checkpoint),
+						).toEqual({ _tag: "Delivered" });
+					}
 					const counterSnapshot = Option.getOrThrow(
 						yield* counterViews.get(CounterAggregate.ref(counterId)),
 					);
@@ -621,16 +632,21 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 		const firstBoot = createNodeSqliteDriver({ path: dbPath });
 		try {
 			const layer = AuditedDomain.layer(failingAudit).pipe(
-				Layer.provide(createSqliteDomainPlatform(firstBoot)),
+				Layer.provideMerge(createSqliteDomainPlatform(firstBoot)),
 			);
 			const snapshot = await Effect.runPromise(
 				Effect.gen(function* () {
 					const counters = yield* CounterAggregate;
 					const views = yield* CounterSummaryView;
-					yield* counters.send(
+					const deliveries = yield* DomainDeliveries;
+					const receipt = yield* counters.send(
 						new IncrementCounter({ aggregateId: counterId, delta: 5 }),
 						{ commandId: "cmd-policy-fail-1" },
 					);
+					expect(yield* deliveries.awaitRun("AuditedDomain", receipt)).toEqual({
+						_tag: "DeliveryPending",
+						targets: ["AuditIncrementPolicy"],
+					});
 					return Option.getOrThrow(
 						yield* views.get(CounterAggregate.ref(counterId)),
 					);
@@ -652,15 +668,19 @@ describe("@hobo/iac-alchemy SQLite domain platform", () => {
 		const secondBoot = createNodeSqliteDriver({ path: dbPath });
 		try {
 			const layer = AuditedDomain.layer(recordingAudit).pipe(
-				Layer.provide(createSqliteDomainPlatform(secondBoot)),
+				Layer.provideMerge(createSqliteDomainPlatform(secondBoot)),
 			);
 			await Effect.runPromise(
 				Effect.gen(function* () {
 					const counters = yield* CounterAggregate;
-					yield* counters.send(
+					const deliveries = yield* DomainDeliveries;
+					const receipt = yield* counters.send(
 						new IncrementCounter({ aggregateId: counterId, delta: 0 }),
 						{ commandId: "cmd-policy-fail-touch" },
 					);
+					expect(yield* deliveries.awaitRun("AuditedDomain", receipt)).toEqual({
+						_tag: "Delivered",
+					});
 				}).pipe(Effect.provide(layer)),
 			);
 			expect(audited).toEqual([5, 0]);

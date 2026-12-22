@@ -1,0 +1,11 @@
+{
+  "fix": "held runs stay in scope, 2026-12-22",
+  "bug": "a captured run held behind another run for over an hour dropped out of the automatic sweeps and was never re-run",
+  "edits": [
+    {
+      "file": "capture-recovery.mts",
+      "find": "(run.completedAtMs >= sinceMs || held.has(run.id))",
+      "replace": "run.completedAtMs >= sinceMs"
+    }
+  ]
+}

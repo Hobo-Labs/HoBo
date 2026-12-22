@@ -8,6 +8,7 @@ import {
 	type RevocationOutcome,
 	revocationFromStatus,
 	revocationUnknown,
+	revoked as sessionEnded,
 } from "@hobo/core/revocation";
 import { createNodeSqliteDriver } from "@hobo/data-eventstore-sqlite";
 import {
@@ -16,6 +17,7 @@ import {
 	Stage,
 } from "@hobo/iac-alchemy/environments";
 import { readCheckpoint } from "@hobo/iac-alchemy/host/checkpoint";
+import { DomainDeliveries } from "@hobo/iac-alchemy/host/sqlite";
 import {
 	createHoboBetterAuthLayer,
 	createNodeSqliteBetterAuthDatabaseLayer,
@@ -30,6 +32,7 @@ import {
 	AlchemyProfileName,
 	AlchemyStageName,
 	AuthBasePath,
+	AuthOnboarding,
 	AuthOnboardingApi,
 	AuthSessionId,
 	authSessionClient,
@@ -374,7 +377,10 @@ function buildLiveDomainPorts(input: {
 	readonly issuerOrigin: IssuerOrigin;
 	readonly basePath: AuthBasePath;
 	readonly getCookieHeader: () => Promise<string | null>;
-	readonly onSessionRevoked?: (outcome: RevocationOutcome) => void;
+	readonly onSessionRevoked?: (
+		handleDigest: SessionHandleDigest,
+		outcome: RevocationOutcome,
+	) => void;
 }) {
 	const vaultPort = OwnerVaultPort.toLayer(
 		Effect.succeed({
@@ -500,7 +506,13 @@ function buildLiveDomainPorts(input: {
 						if (!cookieHeader) {
 							const reason =
 								"cannot revoke Better Auth session without session cookie custody";
-							input.onSessionRevoked?.(revocationUnknown(reason));
+							input.onSessionRevoked?.(handleDigest, revocationUnknown(reason));
+							throw new Error(reason);
+						}
+						if (hashSessionCookie(cookieHeader) !== handleDigest) {
+							const reason =
+								"HoBo holds the cookie of a different Better Auth session";
+							input.onSessionRevoked?.(handleDigest, revocationUnknown(reason));
 							throw new Error(reason);
 						}
 						const { authLayer } = createRealBetterAuthLayer({
@@ -564,6 +576,7 @@ function buildLiveDomainPorts(input: {
 								Effect.tapError((error) =>
 									Effect.sync(() =>
 										input.onSessionRevoked?.(
+											handleDigest,
 											revocationUnknown(
 												error instanceof IssuerSessionInvalid
 													? error.reason
@@ -574,7 +587,7 @@ function buildLiveDomainPorts(input: {
 								),
 							),
 						);
-						input.onSessionRevoked?.(outcome);
+						input.onSessionRevoked?.(handleDigest, outcome);
 						if (!accessEnded(outcome)) throw new Error(outcome.reason);
 						return { revoked: true };
 					},
@@ -1218,10 +1231,6 @@ export async function resumeHoboAlchemySession(
 	}
 }
 
-interface IssuerRevocationAnswer {
-	outcome?: RevocationOutcome;
-}
-
 export async function revokeHoboAlchemySession(
 	options: HoboAlchemyRevokeOptions,
 ): Promise<HoboAlchemyRevokeResult> {
@@ -1311,7 +1320,7 @@ export async function revokeHoboAlchemySession(
 			workspaceId,
 			reason,
 		};
-	const issuer: IssuerRevocationAnswer = {};
+	const answers = new Map<SessionHandleDigest, RevocationOutcome>();
 	const { vaultPort, issuerPort } = buildLiveDomainPorts({
 		signingKeyFingerprint,
 		reusableAcrossBoxes: existingProfile?.allowCrossBoxReuse ?? true,
@@ -1321,8 +1330,8 @@ export async function revokeHoboAlchemySession(
 		issuerOrigin,
 		basePath,
 		getCookieHeader: async () => cookieHeader,
-		onSessionRevoked: (outcome) => {
-			issuer.outcome = outcome;
+		onSessionRevoked: (handleDigest, outcome) => {
+			answers.set(handleDigest, outcome);
 		},
 	});
 	const ownerProof = signAuthActorProof(
@@ -1331,6 +1340,10 @@ export async function revokeHoboAlchemySession(
 	);
 	const middlewareLayer = createSignedAuthSessionMiddlewareLayer(signingSecret);
 
+	let answer: Readonly<{
+		handleDigest?: SessionHandleDigest;
+		outcome: RevocationOutcome;
+	}>;
 	const domainDriver = createNodeSqliteDriver({ path: domainDbPath });
 	try {
 		const world = createAuthOnboardingSqliteLayer(
@@ -1339,37 +1352,53 @@ export async function revokeHoboAlchemySession(
 			issuerPort,
 			middlewareLayer,
 		);
-		try {
-			await Effect.runPromise(
-				Effect.gen(function* () {
-					const client = yield* AuthOnboardingApi.clientInProcess.pipe(
-						Effect.provide(authSessionClient(ownerProof)),
+		answer = await Effect.runPromise(
+			Effect.gen(function* () {
+				const client = yield* AuthOnboardingApi.clientInProcess.pipe(
+					Effect.provide(authSessionClient(ownerProof)),
+				);
+				const deliveries = yield* DomainDeliveries;
+				const checkpoint = yield* client
+					.RevokeAuthSession({ aggregateId: sessionId, reason })
+					.pipe(
+						Effect.map(readCheckpoint),
+						Effect.catchTag("AuthSessionAlreadyRevoked", () =>
+							Effect.succeed({
+								stream: `AuthSession/${sessionId}`,
+								version: Number.MAX_SAFE_INTEGER,
+							}),
+						),
 					);
-					const receipt = yield* client.RevokeAuthSession({
-						aggregateId: sessionId,
-						reason,
-					});
-					yield* client.ActiveSessionView.get(sessionId, {
-						atLeast: readCheckpoint(receipt),
-					});
-					const deadline = Date.now() + 2_000;
-					while (issuer.outcome === undefined && Date.now() < deadline) {
-						yield* Effect.sleep("20 millis");
-					}
-				}).pipe(Effect.scoped, Effect.provide(world)),
-			);
-		} catch (error) {
-			if (issuer.outcome?.kind !== "unknown") throw error;
-		}
+				const delivery = yield* deliveries.awaitRun(
+					AuthOnboarding.modelName,
+					checkpoint,
+				);
+				const session = yield* client.ActiveSessionView.get(sessionId);
+				if (session === null || session._tag !== "Revoked")
+					return {
+						outcome: revocationUnknown(
+							`HoBo has no revocation on record for session ${sessionId}`,
+						),
+					};
+				const { handleDigest } = session;
+				return {
+					handleDigest,
+					outcome:
+						answers.get(handleDigest) ??
+						(delivery._tag === "Delivered"
+							? sessionEnded(providerIssuedId(handleDigest))
+							: revocationUnknown("Better Auth did not answer the sign-out")),
+				};
+			}).pipe(Effect.scoped, Effect.provide(world)),
+		);
 	} finally {
 		domainDriver.close();
 	}
 
-	const outcome =
-		issuer.outcome ??
-		revocationUnknown("Better Auth did not answer the sign-out within 2 s");
+	const { outcome } = answer;
 	const revoked = accessEnded(outcome);
-	if (revoked) await options.sessionCustody?.clearSessionCookie?.();
+	if (revoked && hashSessionCookie(cookieHeader) === answer.handleDigest)
+		await options.sessionCustody?.clearSessionCookie?.();
 
 	return {
 		revoked,

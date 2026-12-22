@@ -4,12 +4,12 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { create } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import fixture from "../data-models/fixtures/valid/configuration.json" with {
 	type: "json",
 };
 import { ConfigurationSchema, JobSchema } from "../src/_generated/ci_pb.js";
 import { LeaseStore } from "../src/store.js";
+import { hostedRunnerProviders as oracleProviders } from "./fixtures/hosted-runner-providers.js";
 
 const law = "one writer for budget revision, control record and lease";
 const time = "2026-10-27T12:00:00Z";

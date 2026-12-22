@@ -41,6 +41,7 @@ export type LandResult = Readonly<{
 	message: string;
 	request?: string | undefined;
 	pushedHead?: string | undefined;
+	sameTree?: boolean | undefined;
 }>;
 
 export function stacks(pulls: readonly Pull[], trunk = "main"): Stack[] {
@@ -216,7 +217,11 @@ function currentStack(gh: Gh, bottom: number): Stack | undefined {
 	return stacks(gh.pulls()).find((stack) => stack.bottom.number === bottom);
 }
 
-function refusals(gh: Gh, planned: Plan): string[] {
+function refusals(
+	gh: Gh,
+	planned: Plan,
+	fold?: Readonly<{ testedTrees: ReadonlySet<string> }>,
+): string[] {
 	const last = top(planned);
 	try {
 		const duplicate = gh.duplicateFix?.(planned) ?? [];
@@ -227,10 +232,10 @@ function refusals(gh: Gh, planned: Plan): string[] {
 				`#${last.number}: refused: GitHub has not caught up with the branch. Run again once it shows the push`,
 				...stale.map((line) => `  ${line}`),
 			];
-		const drift = gh.baseDrift(planned);
+		const drift = fold ? [] : gh.baseDrift(planned);
 		if (drift.length > 0) return drift;
 		return [planned.bottom, ...planned.ready].flatMap((layer) =>
-			gh.passingRun(layer)
+			fold?.testedTrees.has(layer.head) || gh.passingRun(layer)
 				? []
 				: [
 						`#${layer.number}: refused: no passing HoBo CI Fabric pull request run for ${layer.head.slice(0, 10)}. Let the required checks pass first.`,
@@ -251,6 +256,7 @@ function mergeLayersThenQueue(
 ): Landing {
 	const report: string[] = [];
 	const expected = [planned.bottom, ...planned.ready];
+	const testedTrees = new Set<string>();
 	for (let end = expected.length - 1; end >= 0; end--) {
 		const stack = currentStack(gh, planned.bottom.number);
 		const current = stack && plan(stack, maxLayers);
@@ -283,7 +289,11 @@ function mergeLayersThenQueue(
 			);
 			return { report: [...report, ...queued.report], refused: queued.refused };
 		}
-		const rejected = refusals(gh, { ...planned, ready: expected.slice(1) });
+		const rejected = refusals(
+			gh,
+			{ ...planned, ready: expected.slice(1) },
+			{ testedTrees },
+		);
 		if (rejected.length > 0)
 			return { report: [...report, ...rejected], refused: true };
 		const result = gh.mergeLayer?.(layer, parent) ?? {
@@ -293,6 +303,7 @@ function mergeLayersThenQueue(
 		report.push(`#${layer.number}: ${result.status} ${result.message}`.trim());
 		if (result.status !== "merged" || !result.pushedHead)
 			return { report, refused: true };
+		if (result.sameTree) testedTrees.add(result.pushedHead);
 		expected.pop();
 		expected[end - 1] = { ...parent, head: result.pushedHead };
 	}
@@ -431,8 +442,22 @@ export function github(
 	const api = (...args: string[]) => run("gh", "api", ...args);
 	const remote = `https://github.com/${repo}`;
 	const tip = (branch: string) => {
-		run("git", "fetch", "--quiet", "--no-tags", remote, `refs/heads/${branch}`);
-		return run("git", "rev-parse", "FETCH_HEAD").trim();
+		const ref = `refs/heads/${branch}`;
+		const head = run("git", "ls-remote", remote, ref)
+			.split("\n")
+			.map((line) => line.split("\t"))
+			.find(([, name]) => name === ref)?.[0];
+		if (!head) throw new Error(`${ref} is not on ${remote}`);
+		run(
+			"git",
+			"fetch",
+			"--quiet",
+			"--no-tags",
+			"--no-write-fetch-head",
+			remote,
+			head,
+		);
+		return head;
 	};
 	return {
 		pulls() {
@@ -503,6 +528,8 @@ export function github(
 				const tree = run("git", "merge-tree", "--write-tree", base, layer.head)
 					.trim()
 					.split("\n")[0];
+				const sameTree =
+					tree === run("git", "rev-parse", `${layer.head}^{tree}`).trim();
 				const signer = `${run("git", "config", "user.name").trim()} <${run("git", "config", "user.email").trim()}>`;
 				const merge = run(
 					"git",
@@ -535,6 +562,7 @@ export function github(
 							status: "merged",
 							message: `pushed ${merge}`,
 							pushedHead: merge,
+							sameTree,
 						};
 					Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2_000);
 				}

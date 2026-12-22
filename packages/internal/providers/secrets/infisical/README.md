@@ -174,7 +174,9 @@ echoes a token, JWT, or value contains none of them.
   Vault and plan-observer unit tests replay the pacts in process through
   `pactBackedTransport` from `@hobo/testing-core` (`test/support/pact-world.ts`):
   each test fails when a request is one no interaction records
-  (`countUnmatched`, `fidelityViolations`), a state lifecycle picks which
+  (`countUnmatched`, `fidelityViolations`), `test/openapi-conformance.test.ts`
+  fails when an interaction is not one Infisical's pinned OpenAPI document
+  (`contracts/openapi/infisical.openapi.json`) describes, a state lifecycle picks which
   recorded answer a stateful sequence gets (an expired token, a created
   secret, a spent one-use client secret), and `chaosTransport` injects the
   transport faults. No stand-in serves the API, and no provider verification

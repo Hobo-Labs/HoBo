@@ -21,8 +21,8 @@ import {
 	runTraceSpans,
 } from "../src/run-trace.js";
 import { testRouteRequest } from "../src/runner-order-testing.js";
+import { GithubSimulator } from "../src/testing/github-simulator/index.js";
 import { verifyWebhookSignature } from "../src/webhook-signature.js";
-import { GithubSimulator } from "./support/github-simulator/index.js";
 
 type ExportedSpan = Readonly<{
 	traceId: string;

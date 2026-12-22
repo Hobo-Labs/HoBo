@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { depsBuildDockerReserve } from "#hobo/ci-gh-actions/isolated-worker/deps-build-docker-reserve";
+import { resolveHoboHome } from "#hobo/core/hobo-home";
 import {
 	isNonNegativeInt,
 	isObject,
@@ -57,7 +58,7 @@ function parsePositiveInt(
 function telemetryPath(): string {
 	return (
 		process.env.HOBO_CI_DEPS_BUILD_TELEMETRY_PATH?.trim() ||
-		`${process.env.HOBO_HOME ?? `${process.env.HOME ?? ""}/.hobo`}/ci/deps-build-telemetry.json`
+		join(resolveHoboHome(), "ci", "deps-build-telemetry.json")
 	);
 }
 
