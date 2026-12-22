@@ -321,8 +321,6 @@ export async function runPairedOperations(
 						revision,
 						"--target",
 						target,
-						"--build",
-						"prebuilt",
 						"--provision",
 						"--wait",
 					],

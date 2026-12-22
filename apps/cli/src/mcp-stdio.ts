@@ -152,7 +152,7 @@ const OWNER_SETUP_CODES = new Set([
 	"HOBO_CI_APP_NEEDS_OWNER",
 	"HOBO_CI_SETTINGS_NEEDED",
 	"HOBO_CI_GITHUB_OWNER_UNKNOWN",
-	"HOBO_CI_MANAGED_PREVIEW",
+	"HOBO_CI_DEPLOYED",
 	"HOBO_CI_UP_VERCEL_NOT_CONNECTED",
 	"HOBO_CD_VERCEL_AWAITING_APPROVAL",
 	"HOBO_CD_VERCEL_DEVICE_DENIED",
@@ -247,7 +247,7 @@ function ownerSetupResponse(
 			result.output.code === "HOBO_OK") ||
 			(ci &&
 				result.output.status === "ok" &&
-				result.output.code === "HOBO_CI_MANAGED_PREVIEW"));
+				result.output.code === "HOBO_CI_DEPLOYED"));
 	if (result.ok && !completed)
 		return {
 			ok: false,

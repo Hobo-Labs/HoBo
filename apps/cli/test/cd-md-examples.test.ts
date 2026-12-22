@@ -90,7 +90,8 @@ async function inHome<Result>(
 const EXAMPLES = examples(CD_MD);
 const SERVED = EXAMPLES.filter((example) => example.startsWith("hobo serve "));
 const operatorLine = (line: string) =>
-	line.startsWith("hobo cd ") && isCdReleaseCommand(line.split(/\s+/u)[2]);
+	line.startsWith("hobo cd ") &&
+	isCdReleaseCommand(line.split(/\s+/u).slice(2));
 const APP = EXAMPLES.filter((example) => example.startsWith("hobo status"));
 const PIPED = EXAMPLES.filter((example) => example.endsWith("-file -"));
 const DISPATCHED = EXAMPLES.filter(

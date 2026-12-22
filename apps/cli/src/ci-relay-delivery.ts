@@ -77,7 +77,6 @@ import { artifactRegistryVerifiers } from "@hobo/cd-package-registries/artifacts
 import { registrySources } from "@hobo/cd-package-registries/sources";
 import { releaseDiagnostics } from "@hobo/cd-release";
 import { readS3ArtifactSelection } from "@hobo/cd-s3";
-import { VERCEL_GIT_BLOCKED_STATES } from "@hobo/cloud-vercel";
 import {
 	createRegistryFromProviders,
 	type RegistrableProvider,
@@ -100,12 +99,7 @@ import { type CdStoreOpener, openCdStore } from "./cd-store.js";
 import { campIdOf, staticTopologyReader, yardTopology } from "./cd-topology.js";
 import { RelayDeploymentReadRefusal } from "./ci-relay-verify.js";
 import { loadRelayJoinedYards } from "./ci-relay-yard.js";
-import {
-	isJsonObject,
-	isJsonString,
-	type JsonObject,
-	parseJsonObject,
-} from "./json.js";
+import { isJsonString, type JsonObject, parseJsonObject } from "./json.js";
 
 export const RELAY_DELIVERY_FILE = "deploy/delivery.ts";
 
@@ -131,32 +125,14 @@ export const RELAY_DELIVERY_REFUSAL = Object.freeze({
 	incomplete: "HOBO_CI_DEPLOY_INCOMPLETE",
 } as const);
 
+const FAILED_BUILD_STATES: ReadonlySet<string> = new Set(["ERROR", "CANCELED"]);
+
 export type RelayTargetName = "preview" | "production";
 
-/**
- * The commit a relay Freight pins. A pin without `sha` names a ref only; it is
- * accepted for preview, never for production (`hobo ci deploy` refuses).
- */
 export type RelaySourcePin = Readonly<{
 	repository: string;
 	ref: string;
-	sha?: string;
-	rootDirectory?: string;
-	/**
-	 * The deployment Vercel's Git integration created for `sha`, when the
-	 * relay was adopted (`hobo ci deploy --adopt`) rather than deployed: the
-	 * realizer observes it and never creates one.
-	 */
-	adopted?: RelayAdoptedDeployment;
-}>;
-
-/** A Git-integration deployment a relay Freight records (`--adopt`). */
-export type RelayAdoptedDeployment = Readonly<{
-	deploymentId: string;
-	url: string;
-	/** Its state when it was adopted; the realizer reads the current one. */
-	readyState: string;
-	inspectorUrl?: string;
+	sha: string;
 }>;
 
 /** A failed realization: the command result the front returns verbatim. */
@@ -446,39 +422,9 @@ async function pinOf(
 	};
 	const repository = text("repository");
 	const ref = text("ref");
-	if (!repository || !ref) return undefined;
 	const sha = text("sha");
-	const rootDirectory = text("rootDirectory");
-	const adopted = adoptedOf(fields.adopted);
-	return {
-		repository,
-		ref,
-		...(sha !== undefined ? { sha } : undefined),
-		...(rootDirectory !== undefined ? { rootDirectory } : undefined),
-		...(adopted !== undefined ? { adopted } : undefined),
-	};
-}
-
-/** The adopted deployment a source pin records, when it records one whole. */
-function adoptedOf(
-	value: JsonObject[string] | undefined,
-): RelayAdoptedDeployment | undefined {
-	if (!isJsonObject(value)) return undefined;
-	const text = (key: string) => {
-		const field = value[key];
-		return isJsonString(field) && field !== "" ? field : undefined;
-	};
-	const deploymentId = text("deploymentId");
-	const url = text("url");
-	const readyState = text("readyState");
-	if (!deploymentId || !url || !readyState) return undefined;
-	const inspectorUrl = text("inspectorUrl");
-	return {
-		deploymentId,
-		url,
-		readyState,
-		...(inspectorUrl !== undefined ? { inspectorUrl } : undefined),
-	};
+	if (!repository || !ref || !sha) return undefined;
+	return { repository, ref, sha };
 }
 
 type Realized =
@@ -582,7 +528,7 @@ export function relayRealizer(
 				status: ReconcileStatus.CONVERGED,
 				handover,
 			});
-		if (VERCEL_GIT_BLOCKED_STATES.has(state))
+		if (FAILED_BUILD_STATES.has(state))
 			return observation({
 				...base,
 				status: ReconcileStatus.BLOCKED,
@@ -667,13 +613,7 @@ async function recordFreight(
 		bindle: HOBO_CI_COMPONENTS.relay.bindle,
 		repository: input.source.repository,
 		ref: input.source.ref,
-		...(input.source.sha !== undefined ? { sha: input.source.sha } : undefined),
-		...(input.source.rootDirectory !== undefined
-			? { rootDirectory: input.source.rootDirectory }
-			: undefined),
-		...(input.source.adopted !== undefined
-			? { adopted: input.source.adopted }
-			: undefined),
+		sha: input.source.sha,
 	};
 	const source = await cd.artifacts.put(
 		encoder.encode(JSON.stringify(pin)),
@@ -694,7 +634,7 @@ async function recordFreight(
 				artifacts: [declaration, source],
 				source: {
 					repository: input.source.repository,
-					commit: input.source.sha ?? "",
+					commit: input.source.sha,
 					ref: input.source.ref,
 					ciRunId: runId,
 					ciSystem: runId !== "" ? "github-actions" : "",
@@ -1063,7 +1003,7 @@ async function deliverWith(
 		reasons: reasonsOf(promotion?.reasons ?? []),
 	});
 	emit(
-		`Freight ${freight.alias} (${freight.freightId}) records ${input.source.repository}@${input.source.sha ?? input.source.ref}`,
+		`Freight ${freight.alias} (${freight.freightId}) records ${input.source.repository}@${input.source.sha}`,
 	);
 
 	// Production takes only Freight preview qualified (the pipeline's
@@ -1086,7 +1026,7 @@ async function deliverWith(
 				code: RELAY_DELIVERY_REFUSAL.notQualified,
 				message: atPreview
 					? `Freight ${freight.alias} is qualified at ${previewCampId} but not available to ${pipeline}/production (yanked, or its soak has not elapsed).`
-					: `Freight ${freight.alias} (${input.source.sha ?? input.source.ref}) has not been qualified at ${previewCampId}: production takes only Freight preview verified. Run hobo ci deploy --target preview for this commit first.`,
+					: `Freight ${freight.alias} (${input.source.sha}) has not been qualified at ${previewCampId}: production takes only Freight preview verified. Run hobo ci deploy --target preview for this commit first.`,
 				report: report(),
 			};
 		}
@@ -1277,7 +1217,7 @@ async function deliverWith(
 			const readinessMessage =
 				blocked?.code === "HOBO_CI_DEPLOY_NOT_READY" &&
 				readyState !== undefined &&
-				VERCEL_GIT_BLOCKED_STATES.has(readyState)
+				FAILED_BUILD_STATES.has(readyState)
 					? `The deployment ended ${readyState}, not READY.`
 					: blocked?.code === RELAY_DELIVERY_REFUSAL.verificationFailed &&
 							handover.readRefusalStatus !== undefined

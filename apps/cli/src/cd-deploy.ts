@@ -442,68 +442,37 @@ function defineFrom<K extends keyof DeliveryModule>(
 
 // ── Subcommands ────────────────────────────────────────────────────────────
 
-const operatorPromotion: Run<"promote"> = async (host, args, flags, format) => {
-	const action = args[0];
+const promoteOrigin: Run<"promote"> = async (host, args, flags, format) => {
 	const usage = CD_DEPLOY_SUBCOMMANDS.promote.usage;
-	const origin = action === "origin";
-	const forbidden = [
-		"camp",
-		"source-camp",
-		"strategy",
-		"propose",
-		...(origin ? [] : (["pipeline", "node", "idempotency-key"] as const)),
-	] as const;
-	for (const name of forbidden)
+	for (const name of ["camp", "source-camp", "strategy", "propose"] as const)
 		if (flags[name] !== undefined)
-			throw new Usage(
-				`--${name} is incompatible with promote ${action}`,
-				usage,
-			);
-	const expected = action === "reject" ? 3 : 2;
-	if (args.length !== expected || args.some((arg) => !arg.trim()))
-		throw new Usage(
-			"Expected a source, or a promotion id and a reason for rejection",
-			usage,
-		);
-	if (origin) {
-		const pipeline = need(text(flags, "pipeline"), "--pipeline", usage);
-		const node = need(text(flags, "node"), "--node", usage);
-		const source = need(args[1], "<source>", usage);
-		const selected = await host.cd.pipelines.promoteByOrigin(
-			{
-				pipeline,
-				node,
-				origin: source,
-				idempotencyKey: text(flags, "idempotency-key") ?? "",
-			},
-			host.ctx,
-		);
-		return outcome(host, "promote", format, selected, ({ freightId }) => ({
-			code: "HOBO_CD_ORIGIN_REQUESTED",
-			summary: `Requested ${freightId} from ${source} for ${pipeline}/${node}`,
-			data: { pipeline, node, origin: source, freightId },
-		}));
-	}
-	const id = need(args[1], "<promotion-id>", usage) as PromotionId;
-	if (action !== "approve" && !host.cd.promotions.reject)
-		throw new Usage("The delivery service does not support rejection", usage);
-	const result =
-		action !== "approve" && host.cd.promotions.reject
-			? await host.cd.promotions.reject(
-					id,
-					need(args[2], "<reason>", usage).trim(),
-					host.ctx,
-				)
-			: await host.cd.promotions.approve(id, host.ctx);
-	return outcome(host, "promote", format, result, (promotion) => ({
-		code:
-			action === "reject"
-				? "HOBO_CD_PROMOTION_REJECTED"
-				: "HOBO_CD_PROMOTION_APPROVED",
-		summary: `Decision recorded for promotion ${promotion.promotionId}`,
-		data: { promotion },
+			throw new Usage(`--${name} is incompatible with promote origin`, usage);
+	if (args.length !== 2 || args.some((arg) => !arg.trim()))
+		throw new Usage("Expected a source", usage);
+	const pipeline = need(text(flags, "pipeline"), "--pipeline", usage);
+	const node = need(text(flags, "node"), "--node", usage);
+	const source = need(args[1], "<source>", usage);
+	const selected = await host.cd.pipelines.promoteByOrigin(
+		{
+			pipeline,
+			node,
+			origin: source,
+			idempotencyKey: text(flags, "idempotency-key") ?? "",
+		},
+		host.ctx,
+	);
+	return outcome(host, "promote", format, selected, ({ freightId }) => ({
+		code: "HOBO_CD_ORIGIN_REQUESTED",
+		summary: `Requested ${freightId} from ${source} for ${pipeline}/${node}`,
+		data: { pipeline, node, origin: source, freightId },
 	}));
 };
+
+function promotionIdOf(args: readonly string[], usage: string): PromotionId {
+	if (args.length > 1)
+		throw new Usage("Expected exactly one promotion id", usage);
+	return need(args[0]?.trim(), "<promotion-id>", usage) as PromotionId;
+}
 
 export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 	Object.freeze({
@@ -1023,18 +992,14 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 		},
 		promote: {
 			usage:
-				"hobo cd promote <freight-id|alias> --camp <a,b> [--pipeline <p> --node <n>] [--source-camp <camp>] [--strategy canary|blue-green|all-at-once|experiment] [--propose] [--idempotency-key <k>]\nhobo cd promote origin <source> --pipeline <p> --node <n> [--idempotency-key <k>]\nhobo cd promote approve <promotion-id>\nhobo cd promote reject <promotion-id> <reason>",
+				"hobo cd promote <freight-id|alias> --camp <a,b> [--pipeline <p> --node <n>] [--source-camp <camp>] [--strategy canary|blue-green|all-at-once|experiment] [--propose] [--idempotency-key <k>]\nhobo cd promote origin <source> --pipeline <p> --node <n> [--idempotency-key <k>]",
 			summary:
 				"Promote Freight (Rail Freight included) into Camps through the gate",
 			run: async (host, args, flags, format) => {
 				const usage = CD_DEPLOY_SUBCOMMANDS.promote.usage;
 				if (args.length > 1) {
-					if (
-						args[0] === "origin" ||
-						args[0] === "approve" ||
-						args[0] === "reject"
-					)
-						return operatorPromotion(host, args, flags, format);
+					if (args[0] === "origin")
+						return promoteOrigin(host, args, flags, format);
 					throw new Usage("Unexpected promotion arguments", usage);
 				}
 				const ref = need(args[0], "<freight-id|alias>", usage);
@@ -1087,6 +1052,39 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						? "HOBO_CD_PROMOTION_PROPOSED"
 						: "HOBO_CD_PROMOTION_REQUESTED",
 					summary: `${promotion.proposal ? "proposed" : "promotion"} ${promotion.promotionId} of ${freight.alias} → ${targets.join(", ")}`,
+					data: { promotion },
+				}));
+			},
+		},
+		approve: {
+			usage: "hobo cd approve <promotion-id>",
+			summary: "Approve a promotion that is awaiting approval",
+			run: async (host, args, _flags, format) => {
+				const id = promotionIdOf(args, CD_DEPLOY_SUBCOMMANDS.approve.usage);
+				const result = await host.cd.promotions.approve(id, host.ctx);
+				return outcome(host, "approve", format, result, (promotion) => ({
+					code: "HOBO_CD_PROMOTION_APPROVED",
+					summary: `Approved promotion ${promotion.promotionId}`,
+					data: { promotion },
+				}));
+			},
+		},
+		reject: {
+			usage: "hobo cd reject <promotion-id> --reason <text>",
+			summary: "Reject a promotion that is awaiting approval",
+			run: async (host, args, flags, format) => {
+				const usage = CD_DEPLOY_SUBCOMMANDS.reject.usage;
+				const id = promotionIdOf(args, usage);
+				const reason = need(text(flags, "reason")?.trim(), "--reason", usage);
+				if (!host.cd.promotions.reject)
+					throw new Usage(
+						"The delivery service does not support rejection",
+						usage,
+					);
+				const result = await host.cd.promotions.reject(id, reason, host.ctx);
+				return outcome(host, "reject", format, result, (promotion) => ({
+					code: "HOBO_CD_PROMOTION_REJECTED",
+					summary: `Rejected promotion ${promotion.promotionId}`,
 					data: { promotion },
 				}));
 			},
@@ -2128,6 +2126,8 @@ export const CD_DEPLOY_ACTIONS: Readonly<Record<string, CdAction>> =
 		"window define": "window.define",
 		"window override": "window.override",
 		promote: "promote",
+		approve: "approve",
+		reject: "approve",
 		rollback: "rollback",
 		"preview create": "preview.create",
 		"agent enroll": "reconciler.enroll",
