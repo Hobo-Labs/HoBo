@@ -9,7 +9,8 @@
   },
   "files": [
     "LICENSE",
-    "dist"
+    "dist",
+    "contracts/sources.packages.pact.json"
   ],
   "exports": {
     ".": {
@@ -140,6 +141,7 @@
       "types": "./dist/testing/verification.d.ts",
       "default": "./dist/testing/verification.js"
     },
+    "./contracts/sources.packages.pact.json": "./contracts/sources.packages.pact.json",
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "default": "./dist/testing/index.js"
