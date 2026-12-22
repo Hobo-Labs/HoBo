@@ -16,7 +16,7 @@
   "surfaces": [
     "hobo --help",
     "hobo <verb> --help",
-    "hobo deploy --json"
+    "hobo cd --json"
   ],
   "tags": [
     "@optimizexp",

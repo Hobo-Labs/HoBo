@@ -283,7 +283,7 @@ describe("release integration pull-request and merge-queue lane", () => {
 		const identity = namedStep(entry, "Verify the release checkout");
 		const build = namedStep(
 			entry,
-			"Build the hobo CLI (release Freight through hobo deploy)",
+			"Build the hobo CLI (release Freight through hobo cd)",
 		);
 		const suite = namedStep(entry, "HoBo slow integration suites");
 		const pack = namedStep(

@@ -166,8 +166,8 @@ pipeline. With the default local settings, `apply` writes three definitions
 to the Station’s SQLite journal. These commands publish nothing.
 
 ```sh
-pnpm hobo deploy pipeline apply --file deploy/release/train.delivery.ts
-pnpm hobo deploy pipeline graph hobo-release-oci
+pnpm hobo cd pipeline apply --file deploy/release/train.delivery.ts
+pnpm hobo cd pipeline graph hobo-release-oci
 ```
 
 Look for `applied 3 pipelines`, then find `candidate` under the `stable`

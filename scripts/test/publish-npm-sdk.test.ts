@@ -62,7 +62,7 @@ function fakeSigner(signed: string[]) {
 	};
 }
 
-describe("npm publishes only through release Freight and hobo deploy", () => {
+describe("npm publishes only through release Freight and hobo cd", () => {
 	const staged = {
 		version: "0.0.0-alpha.9",
 		packages: [
