@@ -349,8 +349,8 @@ export function releaseOciStagingLocation(
 		hardlink: false,
 	} as const;
 	const env = options.env ?? process.env;
-	if (!env.npm_config_store_dir) return fallback;
-	const storeDir = resolve(env.npm_config_store_dir);
+	if (!env.pnpm_config_store_dir) return fallback;
+	const storeDir = resolve(env.pnpm_config_store_dir);
 	const stat = options.stat ?? statSync;
 	const mkdir =
 		options.mkdir ?? ((path: string) => mkdirSync(path, { recursive: true }));
@@ -377,7 +377,7 @@ export function releasePnpmStore(
 	root: string,
 	env: NodeJS.ProcessEnv = process.env,
 ): string {
-	const configured = env.npm_config_store_dir?.trim();
+	const configured = env.pnpm_config_store_dir?.trim();
 	const which = spawnSync("sh", ["-c", "command -v pnpm || true"], {
 		encoding: "utf8",
 		env,

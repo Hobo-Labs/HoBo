@@ -76,8 +76,8 @@ runs:
         # workflow-level and GITHUB_ENV values, never the variables the box
         # worker sets on the job container.
         store=""
-        if [ "${HOBO_CI_PNPM_STORE_MOUNTED:-}" = "1" ] && [ -n "${npm_config_store_dir:-}" ]; then
-          store="${npm_config_store_dir}"
+        if [ "${HOBO_CI_PNPM_STORE_MOUNTED:-}" = "1" ] && [ -n "${pnpm_config_store_dir:-}" ]; then
+          store="${pnpm_config_store_dir}"
         elif [ -n "${HOBO_CI_PNPM_STORE_DIR:-}" ] && [ -d "${HOBO_CI_PNPM_STORE_DIR}" ] && [ -w "${HOBO_CI_PNPM_STORE_DIR}" ]; then
           store="${HOBO_CI_PNPM_STORE_DIR}"
         fi

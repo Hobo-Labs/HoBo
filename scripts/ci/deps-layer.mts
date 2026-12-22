@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import {
 	access,
 	lstat,
@@ -84,6 +84,22 @@ async function resolveLayerKey(): Promise<string | undefined> {
 	return payloadLayerKey();
 }
 
+const LOCKFILE_VERDICT = "lockfile-verified.jsonl";
+
+function restoreLockfileVerdict(): void {
+	const source = join(payload, `.hobo-ci-${LOCKFILE_VERDICT}`);
+	if (!existsSync(source)) return;
+	const cache = spawnSync("pnpm", ["cache", "path"], {
+		cwd: root,
+		encoding: "utf8",
+		timeout: 30_000,
+	});
+	const directory = cache.stdout?.trim() ?? "";
+	if (cache.status !== 0 || !isAbsolute(directory)) return;
+	mkdirSync(directory, { recursive: true });
+	appendFileSync(join(directory, LOCKFILE_VERDICT), readFileSync(source));
+}
+
 const PACKAGE_ROOTS = ["packages", "apps", "tools"] as const;
 
 function packageContainers(): readonly string[] {
@@ -132,6 +148,7 @@ async function linkPayload(): Promise<void> {
 		return;
 	}
 	process.env.HOBO_CI_DEPS_LAYER = layer;
+	restoreLockfileVerdict();
 	const collapsed = await collapsePackageNodeModules();
 	if (collapsed > 0) {
 		console.error(

@@ -66,7 +66,7 @@ describe("CI deps image build contract", () => {
 		includes(dockerfile, "FROM fetch AS install");
 		const [fetch, install] = dockerfile.split("FROM fetch AS install");
 		assert.ok(fetch && install);
-		includes(fetch, "npm_config_package_import_method=hardlink");
+		includes(fetch, "pnpm_config_package_import_method=hardlink");
 		includes(fetch, "-cf /opt/hobo-deps-buckets/store.zst");
 		includes(fetch, "rm -rf node_modules /pnpm-store/*");
 		includes(install, "-xf /opt/hobo-deps-buckets/store.zst -C /pnpm-store");
@@ -182,8 +182,8 @@ describe("CI deps image build contract", () => {
 		includes(dockerfile, "LABEL hobo.ci.deps-key=${DEPS_KEY}");
 		includes(dockerfile, "hobo.ci.toolchain=${TOOLCHAIN_VERSION}");
 		includes(dockerfile, "ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}");
-		includes(dockerfile, "ENV npm_config_store_dir=/pnpm-store");
-		includes(dockerfile, "npm_config_package_import_method=copy");
+		includes(dockerfile, "ENV pnpm_config_store_dir=/pnpm-store");
+		includes(dockerfile, "pnpm_config_package_import_method=copy");
 		includes(dockerfile, "/opt/hobo-deps/.hobo-ci-deps-key");
 		assert.ok(!dockerfile.includes("remote.origin.url"));
 		includes(build, "epoch=0");
@@ -379,9 +379,9 @@ describe("CI deps image build contract", () => {
 			build,
 			"pnpm install --frozen-lockfile --offline --config.confirmModulesPurge=false",
 		);
-		includes(build, "-e npm_config_ignore_scripts=true");
+		includes(build, "-e pnpm_config_ignore_scripts=true");
 		includes(build, "--tmpfs /pnpm-store:rw,uid=1000,gid=1000,mode=0755");
-		const contract = build.indexOf("grep -q 'Already up to date'");
+		const contract = build.indexOf("grep -qE '^(Progress:");
 		const mount = build.lastIndexOf("verify_mount_contract");
 		const promote = build.lastIndexOf(
 			'docker tag "$candidate" hobo-ci-deps:local',

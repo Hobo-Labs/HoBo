@@ -7,6 +7,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,6 +20,7 @@ import {
 	sharedPnpmStore,
 } from "../ci/prewarm-runner-store.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
+import { readWorkspaceMap } from "../lib/workspace-packages.mts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();
@@ -39,10 +41,10 @@ type FetchCall = Readonly<{
 function recordingFetch(status: number) {
 	const calls: FetchCall[] = [];
 	const fetch: StoreFetch = (args, cwd) => {
-		for (const [, path] of readFileSync(lockfile, "utf8").matchAll(
-			/^ +path: (patches\/[^\s]+)$/gmu,
-		)) {
-			assert.ok(path);
+		for (const path of [
+			"pnpm-workspace.yaml",
+			...Object.values(readWorkspaceMap(root, "patchedDependencies")),
+		]) {
 			assert.deepEqual(
 				readFileSync(join(cwd, path)),
 				readFileSync(join(root, path)),
@@ -63,7 +65,7 @@ describe("runner store prewarm", () => {
 		assert.equal(
 			sharedPnpmStore({
 				HOBO_CI_PNPM_STORE_MOUNTED: "1",
-				npm_config_store_dir: "/pnpm-store",
+				pnpm_config_store_dir: "/pnpm-store",
 			}),
 			"/pnpm-store",
 		);
@@ -83,7 +85,7 @@ describe("runner store prewarm", () => {
 
 	it("ignores a store directory no fleet runner shares", () => {
 		assert.equal(
-			sharedPnpmStore({ npm_config_store_dir: "/home/runner/store" }),
+			sharedPnpmStore({ pnpm_config_store_dir: "/home/runner/store" }),
 			undefined,
 		);
 		assert.equal(
@@ -116,31 +118,26 @@ describe("runner store prewarm", () => {
 		assert.ok(lines.some((line) => line.includes("/pnpm-store")));
 	});
 
-	it("copies only complete small packages and preserves executable blobs in the main seed", () => {
+	it("seeds the index and every small file, and leaves large files to a download", () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-seed-"));
 		try {
-			const index = join(dir, "v10/index/aa");
 			const target = join(dir, "compact");
-			const blob = `v10/files/ab/${"ab".repeat(63)}-exec`;
-			mkdirSync(index, { recursive: true });
-			mkdirSync(dirname(join(dir, blob)), { recursive: true });
-			writeFileSync(join(dir, blob), "binary");
-			const integrity = `sha512-${Buffer.alloc(64, 0xab).toString("base64")}`;
-			for (const [key, size, mode] of [
-				["bin", 6, 0o755],
-				["missing", 6, 0o644],
-				["large", 1048577, 0o755],
-			]) {
-				writeFileSync(
-					join(index, `${key}.json`),
-					JSON.stringify({ files: { tool: { integrity, mode, size } } }),
-				);
-			}
+			assert.equal(compactPnpmStore(dir, target), 0);
+			mkdirSync(join(dir, "v11/files/ab"), { recursive: true });
+			writeFileSync(join(dir, "v11/index.db"), "index");
+			writeFileSync(join(dir, "v11/files/ab/tool-exec"), "binary", {
+				mode: 0o755,
+			});
+			writeFileSync(
+				join(dir, "v11/files/ab/large"),
+				Buffer.alloc(256 * 1024 + 1),
+			);
 			assert.equal(compactPnpmStore(dir, target), 1);
-			assert.equal(readFileSync(join(target, blob), "utf8"), "binary");
-			assert.ok(existsSync(join(target, "v10/index/aa/bin.json")));
-			for (const key of ["missing", "large"])
-				assert.ok(!existsSync(join(target, `v10/index/aa/${key}.json`)));
+			assert.equal(readFileSync(join(target, "v11/index.db"), "utf8"), "index");
+			const tool = join(target, "v11/files/ab/tool-exec");
+			assert.equal(readFileSync(tool, "utf8"), "binary");
+			assert.equal(statSync(tool).mode & 0o777, 0o755);
+			assert.ok(!existsSync(join(target, "v11/files/ab/large")));
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -152,7 +149,7 @@ describe("runner store prewarm", () => {
 			prewarmRunnerStore({
 				env: {
 					HOBO_CI_PNPM_STORE_MOUNTED: "1",
-					npm_config_store_dir: "/pnpm-store",
+					pnpm_config_store_dir: "/pnpm-store",
 				},
 				lockfile,
 				fetch,

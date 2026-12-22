@@ -304,7 +304,7 @@ describe("bounded pnpm install", () => {
 			},
 			storeWritable: (path) => path === "/pnpm-store",
 		});
-		assert.equal(harness.envs[0]?.npm_config_store_dir, "/pnpm-store");
+		assert.equal(harness.envs[0]?.pnpm_config_store_dir, "/pnpm-store");
 		harness.children[0]?.finish(0);
 		assert.equal(await result, 0);
 	});
@@ -313,23 +313,26 @@ describe("bounded pnpm install", () => {
 		const writable = () => true;
 		assert.equal(
 			withFleetPnpmStore(
-				{ npm_config_store_dir: "/box", HOBO_CI_PNPM_STORE_DIR: "/pnpm-store" },
+				{
+					pnpm_config_store_dir: "/box",
+					HOBO_CI_PNPM_STORE_DIR: "/pnpm-store",
+				},
 				writable,
-			).npm_config_store_dir,
+			).pnpm_config_store_dir,
 			"/box",
 		);
 		assert.equal(
 			withFleetPnpmStore({ HOBO_CI_PNPM_STORE_DIR: "pnpm-store" }, writable)
-				.npm_config_store_dir,
+				.pnpm_config_store_dir,
 			undefined,
 		);
 		assert.equal(
 			withFleetPnpmStore({ HOBO_CI_PNPM_STORE_DIR: "/pnpm-store" }, () => false)
-				.npm_config_store_dir,
+				.pnpm_config_store_dir,
 			undefined,
 		);
 		assert.equal(
-			withFleetPnpmStore({}, writable).npm_config_store_dir,
+			withFleetPnpmStore({}, writable).pnpm_config_store_dir,
 			undefined,
 		);
 	});
@@ -350,16 +353,21 @@ describe("bounded pnpm install", () => {
 	});
 
 	it("does not retry an outdated frozen lockfile", async () => {
-		const harness = createHarness();
-		const result = runPnpmInstall(["--frozen-lockfile"], harness.options);
-		harness.children[0]?.finish(1, "ERR_PNPM_OUTDATED_LOCKFILE");
-		assert.equal(await result, 1);
-		assert.equal(harness.calls.length, 1);
-		assert.equal(
-			JSON.parse(harness.traces[0] ?? "").outcome,
-			"lockfile-mismatch",
-		);
-		assert.ok(harness.output.includes("ERR_PNPM_OUTDATED_LOCKFILE"));
+		for (const code of [
+			"ERR_PNPM_OUTDATED_LOCKFILE",
+			"ERR_PNPM_FROZEN_LOCKFILE_WITH_OUTDATED_LOCKFILE",
+		]) {
+			const harness = createHarness();
+			const result = runPnpmInstall(["--frozen-lockfile"], harness.options);
+			harness.children[0]?.finish(1, code);
+			assert.equal(await result, 1);
+			assert.equal(harness.calls.length, 1);
+			assert.equal(
+				JSON.parse(harness.traces[0] ?? "").outcome,
+				"lockfile-mismatch",
+			);
+			assert.ok(harness.output.includes(code));
+		}
 	});
 
 	it("rejects invalid timeout environment values before spawning", async () => {

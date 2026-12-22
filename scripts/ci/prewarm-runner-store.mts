@@ -8,8 +8,8 @@ import {
 	globSync,
 	mkdirSync,
 	mkdtempSync,
-	readFileSync,
 	rmSync,
+	statSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -22,11 +22,11 @@ export function sharedPnpmStore(
 	storeWritable?: (path: string) => boolean,
 ): string | undefined {
 	if (env.HOBO_CI_PNPM_STORE_MOUNTED === "1")
-		return env.npm_config_store_dir?.trim() || undefined;
+		return env.pnpm_config_store_dir?.trim() || undefined;
 	return withFleetPnpmStore(
-		{ ...env, npm_config_store_dir: undefined },
+		{ ...env, pnpm_config_store_dir: undefined },
 		storeWritable,
-	).npm_config_store_dir;
+	).pnpm_config_store_dir;
 }
 
 export type StoreFetch = (
@@ -46,41 +46,22 @@ export type PrewarmOptions = Readonly<{
 	log?: (line: string) => void;
 }>;
 
+const COMPACT_FILE_LIMIT = 256 * 1024;
+
 export function compactPnpmStore(source: string, destination: string): number {
-	const files = new Set<string>();
-	let packages = 0;
-	for (const index of globSync("v10/index/*/*.json", { cwd: source })) {
-		const entry: {
-			files: Record<string, { size: number; integrity: string; mode: number }>;
-		} = JSON.parse(readFileSync(join(source, index), "utf8"));
-		const contents = Object.values(entry.files);
-		if (contents.reduce((sum, file) => sum + file.size, 0) > 1024 * 1024)
-			continue;
-		const blobs = contents.map(({ integrity, mode }) => {
-			if (!integrity.startsWith("sha512-")) return "";
-			const hash = Buffer.from(integrity.slice(7), "base64").toString("hex");
-			if (hash.length !== 128) return "";
-			return join(
-				"v10/files",
-				hash.slice(0, 2),
-				hash.slice(2) + (mode & 0o111 ? "-exec" : ""),
-			);
-		});
-		if (
-			!blobs.length ||
-			blobs.some((path) => !path || !existsSync(join(source, path)))
-		)
-			continue;
-		for (const path of blobs) files.add(path);
-		files.add(index);
-		packages++;
-	}
-	for (const path of files) {
-		const target = join(destination, path);
+	const store = join(source, "v11");
+	const index = join(store, "index.db");
+	if (!existsSync(index)) return 0;
+	let files = 0;
+	for (const path of globSync("files/*/*", { cwd: store })) {
+		if (statSync(join(store, path)).size > COMPACT_FILE_LIMIT) continue;
+		const target = join(destination, "v11", path);
 		mkdirSync(dirname(target), { recursive: true });
-		copyFileSync(join(source, path), target);
+		copyFileSync(join(store, path), target);
+		files++;
 	}
-	return packages;
+	if (files > 0) copyFileSync(index, join(destination, "v11/index.db"));
+	return files;
 }
 
 export function prewarmRunnerStore(options: PrewarmOptions = {}): number {
@@ -88,9 +69,9 @@ export function prewarmRunnerStore(options: PrewarmOptions = {}): number {
 	const log = options.log ?? ((line: string) => console.log(line));
 	const restored =
 		env.RUNNER_TEMP &&
-		env.npm_config_store_dir === join(env.RUNNER_TEMP, "hobo-pnpm");
+		env.pnpm_config_store_dir === join(env.RUNNER_TEMP, "hobo-pnpm");
 	const shared = restored
-		? env.npm_config_store_dir
+		? env.pnpm_config_store_dir
 		: sharedPnpmStore(env, options.storeWritable);
 	const compact =
 		!shared &&
@@ -107,6 +88,10 @@ export function prewarmRunnerStore(options: PrewarmOptions = {}): number {
 	try {
 		const lockfile = options.lockfile ?? "pnpm-lock.yaml";
 		copyFileSync(lockfile, join(workdir, "pnpm-lock.yaml"));
+		copyFileSync(
+			join(dirname(lockfile), "pnpm-workspace.yaml"),
+			join(workdir, "pnpm-workspace.yaml"),
+		);
 		const patches = join(dirname(lockfile), "patches");
 		if (existsSync(patches))
 			cpSync(patches, join(workdir, "patches"), { recursive: true });
@@ -119,8 +104,8 @@ export function prewarmRunnerStore(options: PrewarmOptions = {}): number {
 		);
 		if (status === 0 && compact && env.RUNNER_TEMP && env.GITHUB_OUTPUT) {
 			const count = compactPnpmStore(store, join(env.RUNNER_TEMP, "hobo-pnpm"));
-			if (!count) throw new Error("Empty pnpm v10 cache seed");
-			log(`runner-store-prewarm: staged ${count} complete packages`);
+			if (!count) throw new Error("Empty pnpm store cache seed");
+			log(`runner-store-prewarm: staged ${count} files`);
 			appendFileSync(env.GITHUB_OUTPUT, "compact=true\n");
 		}
 		return status;
