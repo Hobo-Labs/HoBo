@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import fc from "fast-check";
 import { z } from "zod";
+import { parseLockfile } from "../lib/pnpm-lockfile.mts";
 import { distributionNames } from "../release/distributions.mts";
 import { loadNpmScopeMap } from "../release/npm-publish-scope.mts";
 
@@ -16,6 +17,7 @@ import {
 	checkDependencyProtocols,
 	packOfflineDependency,
 	registry,
+	SDK_CONSUMER_PEERS,
 	sdkInstallTimeout,
 	verifyCliProvenance,
 	verifyCliSdkArtifacts,
@@ -25,6 +27,16 @@ test("SDK installs honor a longer test deadline without disabling the default bo
 	for (const value of [undefined, "", "Infinity", "120000", "2147483648"])
 		assert.equal(sdkInstallTimeout({ HOBO_TEST_TIMEOUT: value }), 600_000);
 	assert.equal(sdkInstallTimeout({ HOBO_TEST_TIMEOUT: "1800000" }), 1_800_000);
+});
+
+test("the lockfile holds every peer version the offline SDK consumer installs", () => {
+	const { packages } = parseLockfile(
+		readFileSync(new URL("../../pnpm-lock.yaml", import.meta.url), "utf8"),
+	);
+	assert.deepEqual(
+		SDK_CONSUMER_PEERS.filter((peer) => !packages.has(peer)),
+		[],
+	);
 });
 
 test("rejects missing CLI and unsafe artifact names before installation", async () => {

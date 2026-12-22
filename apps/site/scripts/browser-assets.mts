@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { build } from "esbuild";
+import { singleCpuKernel } from "./kernel-asset.mts";
 
 const load = createRequire(import.meta.url);
 const out = "public/examples/browser";
@@ -36,7 +37,10 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const linux = dirname(load.resolve("unkernel/package.json"));
 for (const file of ["LICENSE", "LICENSE-MIT", "THIRD-PARTY.md"])
 	copyFileSync(join(linux, file), join(out, "unkernel-" + file + ".txt"));
-copyFileSync(join(linux, "dist/unkernel.wasm"), join(out, "unkernel.wasm"));
+writeFileSync(
+	join(out, "unkernel.wasm"),
+	singleCpuKernel(readFileSync(join(linux, "dist/unkernel.wasm"))),
+);
 await build({
 	entryPoints: ["src/lib/examples/browser/linux.worker.ts"],
 	outfile: out + "/linux.js",

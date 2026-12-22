@@ -715,8 +715,9 @@ pnpm update -r --depth Infinity <package...> --lockfile-only --no-save --ignore-
   --config.minimum-release-age=10080 --config.minimum-release-age-strict=false --config.trust-lockfile=true
 ```
 
-A pull request that changes the lockfile needs a documentation line for `docs:freshness`, so add one to
-Dependabot's branch before merging it.
+`docs:freshness` does not count the generated `pnpm-lock.yaml` as authored code, so a lockfile-only
+update (with at most a workspace `package.json` pin, which the gate also does not count) needs no
+documentation line. A root `package.json` or `pnpm-workspace.yaml` change still does.
 
 pnpm 10 applied the seven-day wait to versions the lockfile already pinned, so every npm run failed or timed
 out from 16 November to 21 December 2026. pnpm 12 with the flags Dependabot passes to it applies the wait only
@@ -816,7 +817,9 @@ after install or generated-contract steps touch the local working tree.
 It also forwards `--staged` to `standards:check` only for staged validation;
 latest-commit and PR-base checks use standards' worktree/base mode.
 `docs:freshness` ignores every path under `node_modules`, including the
-deps-layer symlinks a CI job links into each workspace package.
+deps-layer symlinks a CI job links into each workspace package, and does not
+count the generated `pnpm-lock.yaml` as authored code
+([`scripts/test/check-docs-freshness.test.ts`](../../scripts/test/check-docs-freshness.test.ts)).
 
 When merging `origin/main` into an active branch, recently merged
 workspaces may require fresh `pnpm-lock.yaml` importer entries. Keep those
