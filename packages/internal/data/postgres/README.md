@@ -1112,3 +1112,6 @@ UsageStreams.smt2 checks the SQL cursor predicate for two independent streams. S
 ## SMT verification
 
 The `model/usage-counter.mts` proof uses [measured SMT dispatch](../../../../tools/model-check/README.md#standalone-smt-lib). Run `bash tools/model-check/install-native.sh` from the repository root to enable pinned native solvers on Linux x64. Keep Z3 installed for new or changed obligations and for machines without those binaries.
+
+The usage-month proof imports the billing-month proof as
+`@hobo/economics-backend-routing/model/billing-month`.

@@ -1,6 +1,5 @@
 import { clone, create, toJsonString } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import fixture from "../data-models/fixtures/valid/configuration.json" with {
 	type: "json",
 };
@@ -15,6 +14,7 @@ import {
 	PipelineSchema,
 } from "../src/_generated/ci_pb.js";
 import { LeaseStore } from "../src/store.js";
+import { hostedRunnerProviders as oracleProviders } from "./fixtures/hosted-runner-providers.js";
 
 const now = "2026-10-27T12:00:00Z";
 const later = "2026-10-27T12:01:00Z";

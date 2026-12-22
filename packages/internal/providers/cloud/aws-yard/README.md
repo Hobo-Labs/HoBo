@@ -201,7 +201,8 @@ The model explores one application and two requests sharing one capacity slot.
 On Linux x64 with Docker, `pnpm --filter @hobo/yard-aws run test:aws-emulator`
 runs the mapped AWS resources and budget-routing scenarios against both the
 Vercel Labs AWS emulator and the official AWS Emulator. The runner verifies the pinned package
-before starting Docker. On hosted pushes Actions caches the archive and the
+before starting Docker. `test/aws-emulator-download.test.ts` covers the ranged
+download without a network. On hosted pushes Actions caches the archive and the
 runner verifies it again on every hit. Seven mapper suites run while the
 isolated containers start. The remaining suites use the live endpoints. The component
 scenarios load the repository TypeScript loader and the WIT toolchain through

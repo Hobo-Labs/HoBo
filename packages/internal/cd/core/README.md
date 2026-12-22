@@ -130,7 +130,8 @@ Provider packages import CD test helpers by package name:
 
 The package-registry discovery contract is also an export,
 `@hobo/cd-core/contracts/sources.packages.pact.json`, so the registry
-adapter package can exercise its driver against it.
+adapter package can exercise its driver against it. cd-core tests use the
+stub in `test/sources/fake-registry.ts` and never import that package.
 
 `camp` and `fid` refuse an empty id. The artifact-store suite compares
 errors with the `ArtifactStoreError` of the build it is loaded from, so a

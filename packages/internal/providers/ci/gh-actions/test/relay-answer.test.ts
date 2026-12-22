@@ -17,8 +17,8 @@ import {
 	GithubSimulator,
 	SimulatedRunnerService,
 	simulatorTransport,
-} from "./support/github-simulator/index.js";
-import type { SimulatedJob } from "./support/github-simulator-port.js";
+} from "../src/testing/github-simulator/index.js";
+import type { SimulatedJob } from "../src/testing/github-simulator-port.js";
 
 const REPO = "octo/app";
 const ACCOUNT = "acct-1";
