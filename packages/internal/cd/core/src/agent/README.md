@@ -2,7 +2,7 @@
 
 `createAgentEnrollment` implements the `AgentEnrollment` port and
 `createHttpTransport` the `ReconcilerTransport` for `agent` mode
-(`../ports.ts`). An agent runs inside the target boundary (`hobo deploy agent
+(`../ports.ts`). An agent runs inside the target boundary (`hobo cd agent
 run`), dials its Station's delivery feed (`../feed`) over outbound HTTPS only,
 and keeps target credentials local. Nothing listens on the agent and the
 Station never connects to it.
@@ -36,7 +36,7 @@ agent     every request: Authorization: DPoP <member SVID>, DPoP: <proof by the 
 operator  revoke(id)                                 governed reconciler.revoke → fleet revoke → refused next request
 ```
 
-`hobo deploy agent token|enroll|approve-key|accept|run|revoke` are aliases of
+`hobo cd agent token|enroll|approve-key|accept|run|revoke` are aliases of
 `hobo fleet token create`, `hobo fleet enroll --token-file`,
 `hobo fleet member approve`, `hobo fleet member accept`, `hobo fleet run` and
 `hobo fleet member revoke`.

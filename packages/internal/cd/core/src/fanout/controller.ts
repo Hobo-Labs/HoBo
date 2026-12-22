@@ -387,7 +387,7 @@ export function createFanoutController(
 							FANOUT_REASON.rollbackRefused,
 							`rollback of Camp ${slot.campId} was refused: ${result.reasons.map((r) => r.code).join(", ")}`,
 							result.reasons[0]?.remediation ??
-								"roll the Camp back by hand through `hobo deploy rollback`",
+								"roll the Camp back by hand through `hobo cd rollback`",
 							slot.campId,
 						),
 					];
@@ -694,7 +694,7 @@ export function createFanoutController(
 										reason(
 											FANOUT_REASON.departureRefused,
 											`the depart Delta for Camp ${campId} was refused`,
-											"depart the Camp with an approved `hobo deploy depart`; it keeps running meanwhile",
+											"depart the Camp with an approved departure; it keeps running meanwhile",
 											campId,
 										),
 									],
@@ -877,7 +877,7 @@ export function createFanoutController(
 						reason(
 							FANOUT_REASON.notFound,
 							`fan-out ${fanoutId} does not exist`,
-							"list fan-outs with `hobo deploy fanout list`",
+							"find the fan-out with `hobo cd fanout show --pipeline <name> --node <node>`",
 							fanoutId,
 						),
 					);

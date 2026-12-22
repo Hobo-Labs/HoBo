@@ -240,7 +240,7 @@ best-effort; a broken exporter never affects the loop.
   the stack.
 
 
-For a Camp, the status API and `hobo deploy camp show <camp> --format json`
+For a Camp, the status API and `hobo cd camp show <camp> --format json`
 expose the same `drift` object. `resources` lists differences from the latest
 journaled observation. `proposedDiff` lists the affected resources and fields
 when that observation proposes a change. The journal retains field names and an
@@ -250,7 +250,7 @@ The fleet equivalent of an Argo CD ApplicationSet uses a named Camp set to
 select inventory, a Placement on a pipeline node to select targets for that
 node, and a journaled fan-out to track the resulting promotions. List the
 selected Camps and their current Sets through `GET /v1/cd/pipelines/{name}`
-and inspect fan-out progress with `hobo deploy fanout show --pipeline <name>
+and inspect fan-out progress with `hobo cd fanout show --pipeline <name>
 --node <node>`. The pipeline API route test covers a placement-selected fleet.
 
 Release, plan, and operation reads surface journaled rejection, withdrawal, or
