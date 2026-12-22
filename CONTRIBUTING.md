@@ -172,60 +172,23 @@ the code instead when the clipboard refuses.
 Run `pnpm run typecheck:root` for root checks and `pnpm run build:packages` for
 workspace emission. Both use tsrs. The import scanner uses its native AST guards
 and releases each parsed source after traversal. A compiler version change
-invalidates saved module facts. Scripts that still need the JavaScript compiler
-API import `typescript-legacy` explicitly. TypeScript 7.1.2 is available as
-`typescript-native`. Keep the default `typescript` dependency at 6.0.3 until
-typescript-eslint and workspace consumers support the native API.
-Packages can opt into the patched TypeScript 7.1.2 adapter individually.
-Pin each migrated package and its lockfile importer together.
+invalidates saved module facts.
+
+Use TypeScript 7.1.2 for every workspace, starter and transitive compiler
+dependency. Use `typescript/ast` and `typescript/sync` for new compiler API
+consumers. The pnpm patch adapts existing root imports to those 7.1 APIs.
 Legacy source scanners request syntax diagnostics lazily through the native
 transpiler. AST-only consumers pay for a single parse. A source file that an open
 program still holds keeps its first diagnostics when it is parsed again.
-
-The following workspaces resolve TypeScript 7.1.2 directly. Run the tests
-from the workspace directory so they load the same compiler as the package.
-
-- `@hobo/codegen` resolves native declaration handles and tracks inherited tsconfigs.
-- `@hobo/commands` checks JSX emit and native diagnostics against generated projects.
-- `@hobo/patterns` uses native import syntax and pins the compiler in four starters.
-- `@hobo/sdk` uses the workspace tsrs for provider fixture builds.
-- `@hobo/economics-calculator` distinguishes type imports during model scans.
-- `@hobo/ci-cf` builds CI core with the workspace tsrs before acceptance tests.
-- `@hobo/iac-alchemy` checks model imports with the native compiler API.
-- `@hobo/runtime-wit` uses the workspace tsrs for guest fixtures.
-- `@hobo/cli`
-- `@hobo/site` checks Astro templates and client scripts with the content mapper.
-- `@hobo/example-self-host-station`
-- `@hobo/ci-agent-core`
-- `@hobo/core` preserves leading U+FEFF in native AST strings.
-- `@hobo/management`
-- `@hobo/stations`
-- `@hobo/trails`
-- `@hobo/data-eventstore-postgres`
-- `@hobo/data-eventstore-sqlite`
-- `@hobo/economics-pricing`
-- `@hobo/economics-routing`
-- `@hobo/manifest-provider`
-- `@hobo/observability-replay`
-- `@hobo/agents-swe-shared`
-- `@hobo/cloud-config`
-- `@hobo/data-drizzle`
-- `@hobo/data-prisma-postgres`
-- `@hobo/identity-better-auth`
-- `@hobo/runners-agent37`
-- `@hobo/secrets-1password`
-- `@hobo/secrets-bitwarden`
-- `@hobo/secrets-camp`
-- `@hobo/secrets-infisical`
-- `@hobo/secrets-openbao`
-- `@hobo/secrets-opensesame`
-- `@hobo/training-agentv`
-- `@hobo/training-ax`
-- `@hobo/runtime-browser`
-- `@hobo/training-core`
-- `@hobo/training-pipeline`
-- `@hobo/ui-control-api`
-- `@hobo/fuzz`
+The SDK bundler copies the adapter for consumers outside this workspace.
+The agent plugin includes the native executable for the build platform.
+Vercel builders use the local 7.1 adapter in `scripts/lib/vercel-compiler`
+for static configuration and Hydrogen transforms. Pulumi must resolve
+the installed compiler even when loading its automation helpers. Run
+`node scripts/test/typescript-consumers.test.ts` after changing either pin.
+The technical standards check rejects a mixed compiler lockfile.
+Run `node --run typecheck:domain-models` to check generated Protobuf and CUE
+contracts. This toolchain change leaves PACT contracts unchanged.
 
 `pnpm run test:scripts` builds the example site’s dependencies
 before the production WIT integration imports the browser and deployment providers.
