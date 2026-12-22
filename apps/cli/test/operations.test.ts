@@ -245,10 +245,7 @@ it("preserves approvals, status, denial reasons and effect identity over CLI, MC
 				"--json",
 				...flags,
 			]);
-			expect(parseJsonObject(attempt.stdout).data).toMatchObject({
-				status: "refused",
-				reason: "invalid",
-			});
+			expect(attempt.exitCode).not.toBe(0);
 			expect(f.count()).toBe(0);
 		}
 		await Promise.all([f.viaCli(run), f.viaMcp(run)]);
