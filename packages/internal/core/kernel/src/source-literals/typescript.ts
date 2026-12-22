@@ -309,7 +309,7 @@ export function quoteTypeScriptPropertyName(
 		: quoteTypeScriptString(name);
 }
 
-const COMMENT_BREAKERS = /\*\/|[\p{Cc}\u2028\u2029]/gu;
+const COMMENT_BREAKERS = /\*\/|[\p{Cc}\p{Surrogate}\u2028\u2029]/gu;
 
 export function quoteTypeScriptCommentLine(
 	text: string,
