@@ -79,7 +79,7 @@ type Fixtures = Readonly<{
 	FakeRegistryWorld: typeof import("#hobo/cloud-oci-registry/testing").FakeRegistryWorld;
 	image: typeof import("#hobo/cloud-oci-registry/testing").image;
 	declareLatin1Transport: typeof import("#hobo/cloud-oci-registry").declareLatin1Transport;
-	githubWorld: typeof import("../../packages/internal/providers/cloud/github/test/support/world.ts").githubWorld;
+	githubWorld: typeof import("#hobo/cloud-github/testing/world").githubWorld;
 	TOKEN: string;
 	npm: typeof import("../../packages/internal/providers/cloud/npm/test/support/world.ts");
 	signer: typeof import("#hobo/cd-npm-signer");
@@ -203,9 +203,7 @@ describe.skipIf(!built)(
 	() => {
 		beforeAll(async () => {
 			const registry = await import("#hobo/cloud-oci-registry/testing");
-			const github = await import(
-				"../../packages/internal/providers/cloud/github/test/support/world.ts"
-			);
+			const github = await import("#hobo/cloud-github/testing/world");
 			const bytes = await import("#hobo/cloud-oci-registry");
 			expect([github.OWNER, github.REPO]).toEqual([OWNER, REPO]);
 			fx = {
