@@ -18,10 +18,16 @@ package release
 #reconcileReasonStructuredGithubPages: {
 	credentialRef:  #releaseFreightCredentialRef
 	requestedScope: #releaseFreightScope
-	detailKind:     "github-credential-rejected" | "github-permission-missing" | "github-rate-limited" | "github-pages-disabled" | "github-pages-source-mismatch" | "github-ref-not-fast-forward" | "github-pages-build-errored" | "github-pages-deployment-failed" | "github-pages-artifact-unavailable"
+	detailKind:     "github-credential-rejected" | "github-permission-missing" | "github-rate-limited" | "github-pages-disabled" | "github-pages-source-mismatch" | "github-ref-not-fast-forward" | "github-pages-build-errored" | "github-pages-deployment-failed" | "github-pages-artifact-unavailable" | "github-file-too-large" | "github-reply-lost"
 }
 
-#ociHttpStatusScope: string & !~"[\\r\\n]" & =~"^(GET|HEAD|POST|PUT|PATCH|DELETE):[1-5][0-9]{2}$"
+#reconcileReasonStructuredGithubPagesHttpStatus: {
+	credentialRef:  #releaseFreightCredentialRef
+	requestedScope: #httpStatusScope
+	detailKind:     "github-http-status"
+}
+
+#httpStatusScope: string & !~"[\\r\\n]" & =~"^(GET|HEAD|POST|PUT|PATCH|DELETE):[1-5][0-9]{2}$"
 
 #reconcileReasonStructuredOci:
 	{
@@ -34,7 +40,7 @@ package release
 		detailKind:     "oci-upload-path"
 	} | {
 		credentialRef:  #releaseFreightCredentialRef
-		requestedScope: #ociHttpStatusScope
+		requestedScope: #httpStatusScope
 		detailKind:     "oci-http-status"
 	} | {
 		credentialRef:  #releaseFreightCredentialRef
@@ -54,6 +60,7 @@ package release
 	#reconcileReasonStructuredScope |
 		#reconcileReasonStructuredRepositoryMismatch |
 		#reconcileReasonStructuredGithubPages |
+		#reconcileReasonStructuredGithubPagesHttpStatus |
 		#reconcileReasonStructuredOci
 
 ReasonStructuredDetail: #reconcileReasonStructured
