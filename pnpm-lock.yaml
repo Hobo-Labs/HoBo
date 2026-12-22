@@ -1118,6 +1118,9 @@ importers:
       '@astrojs/check':
         specifier: ^0.9.12
         version: 0.9.12(prettier@3.9.6)(typescript@6.0.3)
+      '@hobo/cloud-github':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/cloud/github
       '@hobo/cloud-lakebed':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cloud/lakebed
