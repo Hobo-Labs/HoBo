@@ -2627,6 +2627,9 @@ importers:
       '@hobo/data-sqlite':
         specifier: workspace:*
         version: link:../sqlite
+      '@hobo/economics-calculator':
+        specifier: workspace:*
+        version: link:../../economics/calculator
       '@hobo/model-check':
         specifier: workspace:*
         version: link:../../../../tools/model-check
