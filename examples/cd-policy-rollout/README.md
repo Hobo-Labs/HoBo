@@ -25,9 +25,9 @@ denies public buckets.
 
 ```sh
 pnpm --filter @hobo/example-cd-policy-rollout test
-hobo deploy pipeline apply --file examples/cd-policy-rollout/src/hobo.delivery.ts
-hobo deploy compliance show <camp>
-hobo deploy promote <rail-freight> --pipeline rail-eu-storage --node enforce
+hobo cd pipeline apply --file examples/cd-policy-rollout/src/hobo.delivery.ts
+hobo cd compliance show <camp>
+hobo cd promote <rail-freight> --pipeline rail-eu-storage --node enforce
 ```
 
 ## Runbook
@@ -42,5 +42,5 @@ hobo deploy promote <rail-freight> --pipeline rail-eu-storage --node enforce
 - **A Camp reports `ownership-conflict`.** A posture rule contradicts a value
   the Set owns. Nothing is mutated, and promotions that keep the violation are
   refused until the declaration changes (I22).
-- **Roll back the Rail.** `hobo deploy rollback --camp <camp>` restores the
+- **Roll back the Rail.** `hobo cd rollback --camp <camp>` restores the
   previous enforced digest through the gate. Windows always allow it.
