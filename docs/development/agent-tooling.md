@@ -691,6 +691,29 @@ Agent-tooling changes count as repo behavior changes. Prefer cross-agent config 
 
 The `agent-plugin:check` tests in `scripts/test/check-agent-plugin.test.ts` that stub a CI run unset `HOBO_AGENT_PLUGIN_SKIP_RELEASE_TRAIN`, so a local commit made with that skip still checks the CI path. The build and check scripts load package code through the root `package.json` import map (`#hobo/ci`, `#hobo/core/order`).
 
+## Dependency updates
+
+[`.github/dependabot.yml`](../../.github/dependabot.yml) proposes updates every Monday. It waits seven days
+after a release, and pnpm applies the same wait to the other packages it resolves for that update.
+
+- **Ranges.** `increase-if-necessary` leaves a range alone when it already allows the new version, so the pull
+  request changes only `pnpm-lock.yaml`.
+- **Exact pins used by one package** get their own pull request, which fits
+  [one package per PR](../../CONTRIBUTING.md#one-package-per-pr).
+- **Exact pins shared by several packages** are collected in the `shared-pins` group. That pull request
+  fails `lint:pr-scope` by design: use it as the list of what is due, and make the change as a stack.
+- **Majors** are not proposed. Take one deliberately, after reading its changelog.
+- **Patched or overridden packages** (`patchedDependencies` and version `overrides` in `pnpm-workspace.yaml`)
+  are not proposed, because the manifest is not what decides their version. Update the override or patch by
+  hand. Add a package to `ignore` when you patch or override it, and remove it with the patch.
+
+A pull request that changes the lockfile needs a documentation line for `docs:freshness`, so add one to
+Dependabot's branch before merging it.
+
+pnpm 10 applied the seven-day wait to versions the lockfile already pinned, so every npm run failed or timed
+out from 16 November to 21 December 2026. pnpm 12 with the flags Dependabot passes to it applies the wait only
+to versions it newly picks.
+
 ## PR impact classification (shadow)
 
 `scripts/ci/impact-classifier.mts` classifies changed paths as meaningful or inert (identical bytes, canonical-JSON equality, whitespace-only markdown, or an unchanged TypeScript token stream once trivia is dropped; directive comments, JSDoc, shebangs and ASI-significant newlines stay meaningful). Added or deleted files, unparsable input, a missing base or tokenizer, and a change set of more than 300 paths are always meaningful. The PR impact gate runs it in shadow mode by default (`HOBO_IMPACT_GATE=shadow` repo variable): it only reports the lanes inert paths would drop, and execution is unchanged. `HOBO_IMPACT_GATE=enforce` is currently an alias for shadow — no wiring consumes the classification in any mode. Nothing consumes the meaningful-paths file yet — raw-text-scanning tests (design lint, redaction walks) and known scanner false-inert classes (regex literals, JSX text, newlines inside block comments) make inert enforcement inside `packages/**` unsafe until scan roots are modeled and the tokenizer is parser-driven, so shadow counts are optimistic and are not enforcement evidence; `off` disables classification, and a change to the classifier itself always classifies every path meaningful. The classifier is Node-builtins-only and fail-closed — without a loadable `typescript` package (the pre-install path) code files stay meaningful, and the tokenizer bails to meaningful whenever a scan stops advancing or either side fails to parse (per-extension script kind: TS/TSX/JS/JSX). `scripts/ci/dependent-tests.mts` accepts `--base=` so its root `package.json`/`turbo.json` scoping matches the workflow's `affected-lanes` decision; scripts-only manifest edits no longer widen merge-group workspace tests to the whole workspace. Tests: `scripts/test/impact-classifier.test.ts`, `scripts/test/dependent-tests.test.ts`; the latter lists by name every suite whose vitest config merges the root config, so adding such a package (for example `provider-agent37`) means adding it to that list.
