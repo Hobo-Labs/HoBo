@@ -1013,7 +1013,9 @@ ok(vectorDeclaration && ts.isVariableStatement(vectorDeclaration));
 const vector = vectorDeclaration.declarationList.declarations[0]?.initializer;
 ok(vector && ts.isObjectLiteralExpression(vector));
 strictEqual(
-	vector.properties.map((p) => p.name?.getText()).join(","),
+	vector.properties
+		.map((p) => (ts.isSpreadAssignment(p) ? p.getText() : p.name.getText()))
+		.join(","),
 	objectives.join(","),
 );
 const scaleNames = new Map([
