@@ -443,8 +443,6 @@ describe("the delivery module for the runner fleet", () => {
 		const module: Record<string, unknown> = await import(
 			join(deployDir, "hobo.delivery.ts")
 		);
-		// `hobo deploy pipeline apply` refuses any other export; `camps` and
-		// `rails` are the topology `hobo deploy --yard` reads (packages/hobo/CD.md).
 		expect(Object.keys(module).sort()).toEqual([
 			"campSets",
 			"camps",
@@ -636,9 +634,9 @@ describe("each runner host runs a HoBo CD agent beside its controller", () => {
 	const unit = readFileSync(join(deployDir, "hobo-cd-agent.service"), "utf8");
 	const env = readFileSync(join(deployDir, "agent.env.example"), "utf8");
 
-	it("hobo-cd-agent.service runs `hobo deploy agent run` with every flag the agent runtime requires", () => {
+	it("hobo-cd-agent.service runs `hobo cd agent run` with every flag the agent runtime requires", () => {
 		const exec = unit.match(/^ExecStart=(.*)$/mu)?.[1] ?? "";
-		expect(exec).toMatch(/\bhobo deploy agent run\b/u);
+		expect(exec).toMatch(/\bhobo cd agent run\b/u);
 		for (const flag of [
 			"--feed",
 			"--reconciler",

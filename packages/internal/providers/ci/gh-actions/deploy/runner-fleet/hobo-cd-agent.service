@@ -21,7 +21,7 @@ ConditionPathExists=%h/.config/hobo-cd-agent/agent.svid
 Type=simple
 EnvironmentFile=%h/.config/hobo-cd-agent/agent.env
 WorkingDirectory=%h/.config/hobo-cd-agent
-ExecStart=/usr/bin/env hobo deploy agent run --feed ${HOBO_CD_FEED_URL} --reconciler ${HOBO_CD_RECONCILER_ID} --key-file sign.jwk.json --svid-file agent.svid --camp ${HOBO_CD_CAMP_ID}
+ExecStart=/usr/bin/env hobo cd agent run --feed ${HOBO_CD_FEED_URL} --reconciler ${HOBO_CD_RECONCILER_ID} --key-file sign.jwk.json --svid-file agent.svid --camp ${HOBO_CD_CAMP_ID}
 # A refusal (revoked, not accepted, no realizer) is not fixed by restarting fast.
 Restart=on-failure
 RestartSec=300

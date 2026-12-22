@@ -367,19 +367,6 @@ export function runnerReleaseIndexUrl(base: string, artifact: string): string {
 	return url.href;
 }
 
-/**
- * The delivery module (`hobo deploy pipeline apply --file`) for the runner
- * fleet. `hosts` only shapes the pilot group's presence; membership is by
- * label, so adding a host is a topology change, not a pipeline change.
- *
- * With `releaseIndexBase`, each Freight also carries the controller releases
- * of the same version (HTTP_INDEX subscriptions on the indexes
- * `scripts/build-controller-release.mts` writes, assembled SAME_VERSION with
- * the image): a release's digest is the sha256 of its own bytes, which is
- * what a process-mode host stages and verifies, never the image's manifest
- * digest. `runnerHostRealizationParameters` maps such a Freight to the
- * runner-host row's parameters.
- */
 export function runnerFleetDelivery(
 	hosts: readonly RunnerHost[],
 	options: Readonly<{ repository: string; releaseIndexBase?: string }>,
