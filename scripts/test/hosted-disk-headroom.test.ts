@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { depsBuildDockerReserve } from "../../packages/internal/providers/ci/gh-actions/src/isolated-worker/deps-build-docker-reserve.js";
+import { depsBuildDockerReserve } from "#hobo/ci-gh-actions/isolated-worker/deps-build-docker-reserve";
 import { runnerDiskHeadroomBytes } from "../lib/runner-job-disk-prune.mts";
 
 const root = process.cwd();

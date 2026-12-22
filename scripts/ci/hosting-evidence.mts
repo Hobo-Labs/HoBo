@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 import { pathToFileURL } from "node:url";
-import { z } from "zod";
-import { readSecretStoreBinding } from "../../packages/internal/providers/secrets/claim-adapters/dist/index.js";
+import { readSecretStoreBinding } from "@hobo/secrets-claim-adapters";
 import {
 	createInfisicalClient,
 	githubActionsJwtSource,
 	oidcAuth,
 	parseInfisicalBinding,
-} from "../../packages/internal/providers/secrets/infisical/dist/index.js";
+} from "@hobo/secrets-infisical";
+import { z } from "zod";
 
 const repository = "Hobo-Labs/HoBo";
 const workflowRef = `${repository}/.github/workflows/hosting-evidence.yml@refs/heads/main`;

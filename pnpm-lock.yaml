@@ -77,6 +77,12 @@ importers:
       '@hobo/bindles':
         specifier: workspace:*
         version: link:packages/internal/core/bindles
+      '@hobo/cd-release':
+        specifier: workspace:*
+        version: link:packages/internal/providers/cd/release
+      '@hobo/ci':
+        specifier: workspace:*
+        version: link:apps/ci
       '@hobo/ci-core':
         specifier: workspace:*
         version: link:packages/internal/ci/core
@@ -86,6 +92,9 @@ importers:
       '@hobo/cli-shell':
         specifier: workspace:*
         version: link:packages/internal/core/cli-shell
+      '@hobo/cloud-vercel':
+        specifier: workspace:*
+        version: link:packages/internal/providers/cloud/vercel
       '@hobo/commands':
         specifier: workspace:*
         version: link:packages/internal/core/commands
@@ -113,12 +122,27 @@ importers:
       '@hobo/iac-alchemy-contracts':
         specifier: workspace:*
         version: link:packages/internal/providers/iac/alchemy-contracts
+      '@hobo/manifest-bindings':
+        specifier: workspace:*
+        version: link:packages/internal/manifest/bindings
       '@hobo/model-check':
         specifier: workspace:*
         version: link:tools/model-check
+      '@hobo/redaction':
+        specifier: workspace:*
+        version: link:packages/internal/core/redaction
+      '@hobo/redaction-test-harness':
+        specifier: workspace:*
+        version: link:tools/redaction-test-harness
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:packages/internal/runtime/local
+      '@hobo/secrets-claim-adapters':
+        specifier: workspace:*
+        version: link:packages/internal/providers/secrets/claim-adapters
+      '@hobo/secrets-infisical':
+        specifier: workspace:*
+        version: link:packages/internal/providers/secrets/infisical
       '@hobo/testing-conformance':
         specifier: workspace:*
         version: link:packages/internal/testing/conformance

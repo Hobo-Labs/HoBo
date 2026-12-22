@@ -9,7 +9,7 @@ import {
 	auditHandOff,
 	DEFAULT_HAND_OFF_AUDIT_OPTIONS,
 	parseClaudeTranscript,
-} from "../../apps/ci/src/hand-off-audit.ts";
+} from "#hobo/ci/hand-off-audit";
 
 const scriptPath = join(
 	dirname(fileURLToPath(import.meta.url)),

@@ -10,6 +10,12 @@ import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import process from "node:process";
+import type { OwnerChannel } from "@hobo/ci";
+import {
+	foldBudgetSignals,
+	scopedBudgetSignalUpdate,
+} from "@hobo/economics-broker";
+import { decideCandidateDispatch } from "@hobo/economics-dispatcher";
 import {
 	allowDecision,
 	type PolicyDecision,
@@ -19,22 +25,18 @@ import {
 	type TrafficRoutingPort,
 } from "#hobo/core";
 import { guardLoopbackRequests } from "#hobo/core/loopback";
-import type { OwnerChannel } from "../../apps/ci/dist/index.js";
-import type * as OwnerStoreSession from "../../apps/cli/dist/owner-store-session.js";
-import { checkoutApplication } from "../../examples/try-site/checkout/application.js";
-import {
-	createRoutingControlLoop,
-	type RoutingTopology,
-	synthesizeRoutingPlan,
-} from "../../packages/internal/core/stations/src/index.js";
-import { scopedBudgetSignalUpdate } from "../../packages/internal/economics/broker/src/budget-signal-admission.js";
-import { foldBudgetSignals } from "../../packages/internal/economics/broker/src/budget-signals.js";
-import { decideCandidateDispatch } from "../../packages/internal/economics/dispatcher/dist/dispatcher.js";
 import {
 	createCloudflareTrafficRouting,
 	createSimpleTrafficRouting,
 	createVercelTrafficRouting,
-} from "../../packages/internal/providers/runtime/connectivity/src/index.js";
+} from "#hobo/fleet-connectivity";
+import {
+	createRoutingControlLoop,
+	type RoutingTopology,
+	synthesizeRoutingPlan,
+} from "#hobo/stations";
+import type * as OwnerStoreSession from "../../apps/cli/dist/owner-store-session.js";
+import { checkoutApplication } from "../../examples/try-site/checkout/application.js";
 
 interface CliOptions {
 	provider: "simple" | "vercel" | "cloudflare";
@@ -115,7 +117,7 @@ async function requireOwnerEntry(
 	const session: typeof OwnerStoreSession = await import(
 		new URL("dist/owner-store-session.js", cli).href
 	);
-	const ci: typeof import("../../apps/ci/dist/index.js") = await import(
+	const ci: typeof import("@hobo/ci") = await import(
 		createRequire(new URL("package.json", cli)).resolve("@hobo/ci")
 	);
 	const ref = `${session.OWNER_CREDENTIAL_SCHEME}${name}`;

@@ -38,10 +38,17 @@ import {
 	realpathSync,
 	writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
 import { join, relative, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+	formatReleaseFreightBlockedReason,
+	parseReleaseFreightAuthorMessage,
+	ReleaseFreightBlockedError,
+	releaseFreightLogFragment,
+	releaseFreightStructuredFromFields,
+	releaseFreightVerdictCodesForAnnounce,
+} from "@hobo/cd-release";
 import {
 	PAGES_RELEASE_VERIFICATION_PROGRESS_MS,
 	PAGES_RELEASE_VERIFICATION_WINDOW_MS,
@@ -53,20 +60,6 @@ import {
 	readEnvironment,
 } from "../lib/input-schemas.mts";
 import { ociRegistryFailure } from "../lib/release-oci-diagnostic.mts";
-
-// SAFETY: release-contract builds @hobo/cd before plain-node invocation; dist exports match the checked-in TypeScript module.
-const releaseFreightDetail = createRequire(import.meta.url)(
-	"../../packages/internal/providers/cd/release/dist/release-freight-detail.js",
-) as typeof import("../../packages/internal/providers/cd/release/src/release-freight-detail.ts");
-
-const {
-	formatReleaseFreightBlockedReason,
-	parseReleaseFreightAuthorMessage,
-	ReleaseFreightBlockedError,
-	releaseFreightLogFragment,
-	releaseFreightStructuredFromFields,
-	releaseFreightVerdictCodesForAnnounce,
-} = releaseFreightDetail;
 
 // ── Release Freight ─────────────────────────────────────────────────────────
 

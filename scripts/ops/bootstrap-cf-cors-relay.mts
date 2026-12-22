@@ -6,7 +6,7 @@
  * to relayUrl. Open claimUrl in a browser to keep the relay past ~60m.
  * Do NOT set CLOUDFLARE_API_TOKEN — Temporary Accounts reject authenticated clients.
  */
-import { bootstrapCorsRelayViaTemporaryAccounts } from "../../packages/internal/providers/cloud/cloudflare/src/bootstrap-cors-relay.ts";
+import { bootstrapCorsRelayViaTemporaryAccounts } from "#hobo/cloud-cloudflare/bootstrap-cors-relay";
 
 for (const key of [
 	"CLOUDFLARE_API_TOKEN",

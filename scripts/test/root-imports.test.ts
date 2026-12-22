@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { describe, it } from "node:test";
+import type { JsonValue } from "@hobo/core/json";
 import { requiredClosure } from "../checks/sparse-checkout-closure.mts";
 import { createWalker, exportTarget } from "../ci/dependent-tests.mts";
 import { reach } from "../ci/job-scope.mts";
@@ -23,35 +24,67 @@ const imports = readRootImports(
 	readFileSync(join(root, "package.json"), "utf8"),
 );
 
-function publishedSource(specifier: string): string | undefined {
-	const [scope = "", name = "", ...subpath] = specifier.split("/");
-	const owner = readWorkspaceInventory(root).find(
+const REEXPORT =
+	/\bexport\s+(?:type\s+)?(?:\*[^;"]*|\{[^}]*\})\s*from\s*"(\.[^"]+)"/gu;
+
+function publishedModules(dir: string): ReadonlySet<string> {
+	const manifest: Readonly<{ exports?: Readonly<Record<string, JsonValue>> }> =
+		JSON.parse(readFileSync(join(root, dir, "package.json"), "utf8"));
+	const pending = Object.keys(manifest.exports ?? {}).map((subpath) =>
+		posix
+			.join(dir, exportTarget(manifest, subpath) ?? "")
+			.replace("/dist/", "/src/"),
+	);
+	const published = new Set<string>();
+	for (const path of pending) {
+		const source = path.replace(/(?:\.d)?\.[jt]s$/u, ".ts");
+		if (published.has(source) || !/\/src\/.*\.ts$/u.test(source)) continue;
+		if (!existsSync(join(root, source))) continue;
+		published.add(source);
+		for (const [, target = ""] of readFileSync(
+			join(root, source),
+			"utf8",
+		).matchAll(REEXPORT))
+			pending.push(posix.join(posix.dirname(source), target));
+	}
+	return published;
+}
+
+function owner(specifier: string): Readonly<{ dir: string }> {
+	const [scope = "", name = ""] = specifier.split("/");
+	const found = readWorkspaceInventory(root).find(
 		(candidate) => candidate.name === `@${scope.slice(1)}/${name}`,
 	);
-	if (owner === undefined) return undefined;
-	const target = exportTarget(
-		JSON.parse(readFileSync(join(root, owner.dir, "package.json"), "utf8")),
-		[".", ...subpath].join("/"),
-	);
-	return target === undefined
-		? undefined
-		: posix
-				.join(owner.dir, target)
-				.replace("/dist/", "/src/")
-				.replace(/(?:\.d)?\.[jt]s$/u, ".ts");
+	assert.ok(found, `${specifier} names no workspace package`);
+	return found;
 }
 
 describe("the root package's #hobo imports", () => {
-	it("name the source of a subpath the package exports, and nothing else", () => {
+	it("name a module the package publishes through its exports", () => {
 		assert.ok(imports.size > 0);
+		const published = new Map<string, ReadonlySet<string>>();
 		for (const [specifier, target] of imports) {
-			assert.equal(target, publishedSource(specifier), specifier);
-			assert.ok(existsSync(join(root, target)), target);
+			const { dir } = owner(specifier);
+			const modules = published.get(dir) ?? publishedModules(dir);
+			published.set(dir, modules);
+			assert.ok(modules.has(target), `${specifier}: ${target}`);
+			const subpath = specifier.split("/").slice(2).join("/");
+			assert.ok(
+				subpath === ""
+					? target.endsWith("/src/index.ts")
+					: [`${subpath}.ts`, `${subpath}/index.ts`].some(
+							(path) => target === `${dir}/src/${path}`,
+						),
+				`${specifier} must match the path of ${target}`,
+			);
 		}
 	});
 
-	it("reports a package's private module as having no published source", () => {
-		assert.equal(publishedSource("#hobo/core/_generated/cue"), undefined);
+	it("reports a package's private module as unpublished", () => {
+		const kernel = "packages/internal/core/kernel";
+		const modules = publishedModules(kernel);
+		assert.ok(modules.has(`${kernel}/src/order.ts`));
+		assert.equal(modules.has(`${kernel}/src/protobuf-codec.ts`), false);
 	});
 
 	it("resolve to the path a relative import would have used", () => {

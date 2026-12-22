@@ -9,7 +9,7 @@ import {
 	providerSdkOf,
 	validateBoundaryImports,
 	type WorkspaceEdge,
-} from "../../packages/internal/testing/conformance/src/boundaries.ts";
+} from "#hobo/testing-conformance/boundaries";
 import { defaultLintCacheDir } from "./lint-cache.mts";
 import {
 	type ModuleFactsCache,
