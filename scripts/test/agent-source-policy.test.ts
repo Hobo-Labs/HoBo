@@ -143,7 +143,7 @@ describe("agent source policy hook", () => {
 		assert.equal(sourceHook.matcher, "write_file|replace");
 		assert.equal(
 			sourceHook.hook.command,
-			`node --experimental-strip-types "$(git rev-parse --show-toplevel)/scripts/agent/source-policy.mts" >/dev/null && printf '{}'`,
+			`sh "$(git rev-parse --show-toplevel)/scripts/dev/with-pinned-node.sh" node --experimental-strip-types "$(git rev-parse --show-toplevel)/scripts/agent/source-policy.mts" >/dev/null && printf '{}'`,
 		);
 		assert.equal(sourceHook.hook.timeout, 60_000);
 	});
