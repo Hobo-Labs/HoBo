@@ -16,9 +16,9 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "@hobo/core/json";
+import { compareCodeUnits } from "@hobo/core/order";
 import { DrizzleAdapterError } from "./errors.js";
 import { type DrizzleImpedanceFinding, sortImpedance } from "./impedance.js";
-import { compareText } from "./order.js";
 import {
 	asRecord,
 	type DrizzleColumnLike,
@@ -102,7 +102,7 @@ export function ingestDrizzleSchema<SchemaModule>(
 	}
 
 	const tables = [...tablesByName.values()].sort((left, right) =>
-		compareText(left.name, right.name),
+		compareCodeUnits(left.name, right.name),
 	);
 	const schema = parseSchemaIr(
 		cloneAsJson({
@@ -192,7 +192,7 @@ function readColumns(
 		}
 		columns.push(readColumn(table, value, type, findings));
 	}
-	return columns.sort((left, right) => compareText(left.name, right.name));
+	return columns.sort((left, right) => compareCodeUnits(left.name, right.name));
 }
 
 function readColumn(
@@ -306,7 +306,7 @@ function readIndexes<T>(
 			}),
 		);
 	}
-	return indexes.sort((left, right) => compareText(left.name, right.name));
+	return indexes.sort((left, right) => compareCodeUnits(left.name, right.name));
 }
 
 function extraConfigEntries(
