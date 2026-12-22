@@ -9,22 +9,31 @@ import {
 } from "node:http";
 import { text } from "node:stream/consumers";
 import { setImmediate as turn } from "node:timers/promises";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
 import { type Browser, chromium } from "playwright";
-import { guardLoopbackRequests } from "#hobo/core/loopback";
-import {
+import type { JsonObject } from "../../src/json.js";
+
+const dist = new URL("../../dist/", import.meta.url);
+const {
 	isJsonBoolean,
 	isJsonObject,
 	isJsonString,
-	type JsonObject,
 	parseJsonObject,
-} from "../../../apps/cli/dist/json.js";
-import { createOwnerDevice } from "../../../apps/cli/dist/owner-device.js";
-import { deliverPaired } from "../../../apps/cli/dist/owner-device-delivery.js";
-import {
+}: typeof import("../../src/json.js") = await import(
+	new URL("json.js", dist).href
+);
+const { createOwnerDevice }: typeof import("../../src/owner-device.js") =
+	await import(new URL("owner-device.js", dist).href);
+const { deliverPaired }: typeof import("../../src/owner-device-delivery.js") =
+	await import(new URL("owner-device-delivery.js", dist).href);
+const {
 	OWNER_READ_ATTEMPTS,
 	OwnerDeviceFailure,
-} from "../../../apps/cli/dist/owner-device-failure.js";
-import { ownerDeviceView } from "../../../apps/cli/dist/owner-device-view.js";
+}: typeof import("../../src/owner-device-failure.js") = await import(
+	new URL("owner-device-failure.js", dist).href
+);
+const { ownerDeviceView }: typeof import("../../src/owner-device-view.js") =
+	await import(new URL("owner-device-view.js", dist).href);
 
 type Device = ReturnType<typeof createOwnerDevice>;
 type Dispatch = Parameters<typeof deliverPaired>[5];
@@ -459,7 +468,9 @@ async function recoverThroughBrowser(browser: Browser, fault: Fault) {
 		assert.deepEqual(relay.attempts, ["preview"]);
 		assert.deepEqual(relay.dispatched, []);
 		await retry.click();
-		await page.getByRole("heading", { name: "Production paused" }).waitFor();
+		await page
+			.getByRole("heading", { name: "Review the delivery journal" })
+			.waitFor();
 		assert.equal(await page.getByRole("button", { name: /Retry/ }).count(), 0);
 		await page
 			.getByRole("button", { name: "End session", exact: true })
@@ -491,10 +502,12 @@ async function recoverThroughBrowser(browser: Browser, fault: Fault) {
 }
 
 const args = ["--disable-background-networking", "--disable-dev-shm-usage"];
+const executablePath = [
+	process.env.PLAYWRIGHT_CHROMIUM_PATH,
+	"/usr/bin/chromium",
+].find((path) => path !== undefined && existsSync(path));
 const browser = await chromium.launch(
-	existsSync("/usr/bin/chromium")
-		? { args, executablePath: "/usr/bin/chromium" }
-		: { args },
+	executablePath === undefined ? { args } : { args, executablePath },
 );
 try {
 	for (const fault of [

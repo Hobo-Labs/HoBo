@@ -14,6 +14,10 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { build } from "esbuild";
+import {
+	imagePartName,
+	splitImage,
+} from "../src/lib/examples/browser/nod/image.ts";
 
 const revision = "3ff582d06657b438ef8c2ad2f496290e8f0e4fc5";
 const pnpm = "pnpm@10.34.5";
@@ -35,7 +39,7 @@ const sha256 = (bytes: Uint8Array) =>
 mkdirSync(out, { recursive: true });
 mkdirSync(cache, { recursive: true });
 
-async function fetchDistro() {
+async function writeDistro() {
 	const cached = join(cache, `debian-${distro.sha256}.erofs`);
 	if (!existsSync(cached)) {
 		const response = await fetch(distro.url);
@@ -45,7 +49,15 @@ async function fetchDistro() {
 			throw new Error("Could not verify the Debian image");
 		writeFileSync(cached, bytes);
 	}
-	copyFileSync(cached, join(out, "debian.erofs"));
+	const { image, files } = splitImage(readFileSync(cached), distro, sha256);
+	for (const file of readdirSync(out))
+		if (
+			file === "debian.erofs" ||
+			(imagePartName.test(file) && !files.has(file))
+		)
+			rmSync(join(out, file));
+	for (const [name, part] of files) writeFileSync(join(out, name), part);
+	return image;
 }
 
 const run = (command: string, args: string[], cwd: string) =>
@@ -182,6 +194,5 @@ for (const file of readdirSync(out))
 writeFileSync(join(out, name), bytes);
 writeFileSync(
 	join(out, "app.json"),
-	`${JSON.stringify({ url: name, sha256: digest, revision, distro: { url: "debian.erofs", sha256: distro.sha256 } })}\n`,
+	`${JSON.stringify({ url: name, sha256: digest, revision, distro: await writeDistro() })}\n`,
 );
-await fetchDistro();

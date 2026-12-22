@@ -54,6 +54,7 @@
 	},
 	"devDependencies": {
 		"@astrojs/ts-content-mapper": "0.2.1",
+		"@hobo/cloud-github": "workspace:*",
 		"@hobo/cloud-lakebed": "workspace:*",
 		"@hobo/cloud-netlify": "workspace:*",
 		"@hobo/cloud-webernetes": "workspace:*",

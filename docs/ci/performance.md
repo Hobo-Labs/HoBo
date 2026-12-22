@@ -1329,7 +1329,7 @@ passes over real projects), not sleeping, spawning or waiting on a network. What
 - **Workers.** CI runs one worker (`CI` set); elsewhere files spread across cores under the
   memory-derived `HOBO_TEST_MAX_WORKERS` cap. `typescript-project-codegen` is four files so it is not a
   single critical path. Case timeouts go through `test/support/slow.ts`, so `HOBO_TEST_TIMEOUT` can
-  raise them on a loaded runner.
+  raise them on a loaded runner. The root release tests use `scripts/test/support/slow.ts` the same way.
 - **Lighter `hobo` processes.** `@hobo/codegen` loads `ts-autocode-training` only when a codegen
   directive scan runs, and `@hobo/commands/argv` exports `CANONICAL_VERBS` and `parseArgv` without the CLI.
   The compiler still loads with `@hobo/commands`: `ts-autocode-grounding`'s only export imports it, and

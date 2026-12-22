@@ -9,11 +9,11 @@ import { join } from "node:path";
 import { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { guardLoopbackRequests } from "#hobo/core/loopback";
-import type { OwnerSignIn } from "../../../apps/cli/dist/owner-store-session.js";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
+import type { OwnerSignIn } from "../../src/owner-store-session.js";
 
 const entry = fileURLToPath(import.meta.url);
-const cli = new URL("../../../apps/cli/dist/", import.meta.url);
+const cli = new URL("../../dist/", import.meta.url);
 const load = createRequire(new URL("index.js", cli));
 const marker = "synthetic-approval-fixture";
 const modes = [

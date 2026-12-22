@@ -33,6 +33,7 @@ function copyTree(dir: string, edits: readonly Edit[]) {
   mkdirSync(path.join(dir, 'scripts', 'ci'), { recursive: true });
   mkdirSync(path.join(dir, 'scripts', 'test', 'support'), { recursive: true });
   for (const file of CI_FILES) cpSync(path.join(repo, 'scripts', 'ci', file), path.join(dir, 'scripts', 'ci', file));
+  cpSync(path.join(repo, 'package.json'), path.join(dir, 'package.json'));
   mkdirSync(path.join(dir, PREFLIGHT), { recursive: true });
   for (const file of PREFLIGHT_FILES) cpSync(path.join(repo, PREFLIGHT, file), path.join(dir, PREFLIGHT, file));
   mkdirSync(path.join(dir, 'packages', 'internal', 'ci', 'core', 'src'), { recursive: true });
