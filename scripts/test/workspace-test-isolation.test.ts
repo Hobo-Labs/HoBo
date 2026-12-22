@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { it } from "node:test";
 import {
+	compareSequences,
+	sequence,
+} from "../../packages/internal/core/kernel/src/order.ts";
+import {
 	RIVET_ENGINE_MUTEX,
 	runWorkspaceQueue,
 	sharedWorkspaceCommands,
@@ -101,7 +105,12 @@ it("drains parallel readers before each exclusive build and keeps failures", asy
 			},
 		);
 		assert.equal(peak, 2);
-		assert.deepEqual(completed.sort(), [0, 1, 2, 3, 4]);
+		assert.deepEqual(
+			completed.sort((left, right) =>
+				compareSequences(sequence(left), sequence(right)),
+			),
+			[0, 1, 2, 3, 4],
+		);
 		assert.equal(status, failing === undefined ? 0 : 1);
 	}
 });
@@ -132,7 +141,10 @@ it("never overlaps two Rivet engine suites while other readers keep running", as
 	});
 	assert.equal(enginePeak, 1);
 	assert.equal(peak, 3);
-	assert.deepEqual(completed.sort(), [0, 1, 2, 3, 4, 5]);
+	assert.deepEqual(
+		completed.map(sequence).sort(compareSequences),
+		[0, 1, 2, 3, 4, 5],
+	);
 	assert.equal(status, 1);
 });
 
