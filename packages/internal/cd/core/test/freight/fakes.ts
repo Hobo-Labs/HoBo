@@ -291,6 +291,7 @@ export class FakeAuthorizer implements CdAuthorizer {
 
 export class FakeSources implements FreightSources {
 	readonly scheduled: string[][] = [];
+	readonly polled: Readonly<{ source: string; principal: string }>[] = [];
 	constructor(private readonly sources: readonly FreightSourceRecord[] = []) {}
 	async define(
 		source: FreightSourceRecord,
@@ -300,7 +301,11 @@ export class FakeSources implements FreightSources {
 	async list(): Promise<readonly FreightSourceRecord[]> {
 		return this.sources;
 	}
-	async poll(): Promise<Outcome<readonly never[]>> {
+	async poll(
+		source: string,
+		ctx: CdContext,
+	): Promise<Outcome<readonly never[]>> {
+		this.polled.push({ source, principal: ctx.principal.id });
 		return { ok: true, value: [] };
 	}
 	async nudge(_request: FeedRequest): Promise<FeedResponse> {

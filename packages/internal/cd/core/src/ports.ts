@@ -250,6 +250,10 @@ export interface FreightIngest {
 		}>,
 		ctx: CdContext,
 	): Promise<Outcome<FreightRecord>>;
+	poll(
+		input: Readonly<{ source: string; publisherToken: string }>,
+		ctx: CdContext,
+	): Promise<Outcome<readonly FreightRecord[]>>;
 	/** Inbound CDEvent. Creates Freight only with a verifiable attestation; otherwise schedules polls. */
 	cdevent(
 		input: Readonly<{ body: Uint8Array }>,
