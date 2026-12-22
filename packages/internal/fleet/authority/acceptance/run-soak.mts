@@ -1,12 +1,9 @@
 #!/usr/bin/env node
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import {
-	runSoak,
-	SoakFailure,
-} from "../../packages/internal/fleet/authority/acceptance/soak.ts";
+import { join } from "node:path";
+import { repoRoot } from "@hobo/repo-root";
+import { runSoak, SoakFailure } from "./soak.ts";
 
-const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const root = repoRoot(import.meta.dirname);
 
 function seconds(name: string, fallback: number): number {
 	const value = Number(process.env[name] ?? fallback);
@@ -17,8 +14,8 @@ function seconds(name: string, fallback: number): number {
 
 try {
 	const report = await runSoak({
-		repoRoot,
-		out: process.env.HOBO_FLEET_SOAK_OUT ?? join(repoRoot, "fleet-soak.json"),
+		repoRoot: root,
+		out: process.env.HOBO_FLEET_SOAK_OUT ?? join(root, "fleet-soak.json"),
 		durationS: seconds("HOBO_FLEET_SOAK_DURATION_S", 600),
 		killNatsAtS: seconds("HOBO_FLEET_SOAK_KILL_NATS_AT_S", 180),
 		killAuthorityAtS: seconds("HOBO_FLEET_SOAK_KILL_AUTHORITY_AT_S", 360),

@@ -26,6 +26,7 @@
 	},
 	"devDependencies": {
 		"@hobo/data-sqlite": "workspace:*",
+		"@hobo/economics-calculator": "workspace:*",
 		"@hobo/model-check": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",

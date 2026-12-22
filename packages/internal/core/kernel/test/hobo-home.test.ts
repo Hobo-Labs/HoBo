@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
 	ensureHoboHome,
@@ -127,6 +127,34 @@ describe.skipIf(process.platform === "win32")("resolveHoboHome", () => {
 		});
 		expect(resolveHoboHome({ HOBO_HOME: "/srv/hobo" }, noAccountHome)).toBe(
 			"/srv/hobo",
+		);
+	});
+});
+
+describe("a Windows path with no drive", () => {
+	const platform = process.platform;
+	beforeEach(() => {
+		Object.defineProperty(process, "platform", { value: "win32" });
+	});
+	afterEach(() => {
+		Object.defineProperty(process, "platform", { value: platform });
+	});
+
+	it("is refused as HOBO_HOME and as the user's home, because it follows the current drive", () => {
+		expect(refusal({ HOBO_HOME: "/hobo" })).toMatchObject({
+			code: "HOBO_HOME_UNAVAILABLE",
+			message:
+				'cannot use a HoBo home: HOBO_HOME must be an absolute path with a drive or a server name (got "/hobo"); set HOBO_HOME to an absolute path, or unset it',
+		});
+		expect(refusal({ USERPROFILE: "/Users/a" })).toMatchObject({
+			message:
+				'cannot use a HoBo home: USERPROFILE must be an absolute path with a drive or a server name (got "/Users/a"); set HOBO_HOME to an absolute path, or set USERPROFILE to one',
+		});
+	});
+
+	it("does not refuse a path that names its server", () => {
+		expect(resolveHoboHome({ HOBO_HOME: "//server/share/hobo" })).toBe(
+			"//server/share/hobo",
 		);
 	});
 });

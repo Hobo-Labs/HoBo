@@ -352,6 +352,7 @@ describe("root configuration contents", () => {
 					},
 					from,
 					to,
+					() => undefined,
 				),
 			),
 		);
@@ -511,5 +512,114 @@ describe("drift in a partial clone", () => {
 				expected,
 			);
 		}
+	});
+
+	describe("a root workspace link added on main", () => {
+		const NAME = "@hobo/yard-cloudflare";
+		const YARD = "packages/internal/providers/cloud/cloudflare-yard";
+		const lock = (links: readonly string[], rest = "4.0.0") =>
+			[
+				"lockfileVersion: '9.0'",
+				"",
+				"importers:",
+				"",
+				"  .:",
+				"    devDependencies:",
+				...["@hobo/core", ...links].flatMap((name) => [
+					`      '${name}':`,
+					"        specifier: workspace:*",
+					`        version: link:${name}`,
+				]),
+				"",
+				"  apps/cli:",
+				"    dependencies:",
+				`      zod: ${rest}`,
+				"",
+			].join("\n");
+		const linked = (devDependencies: Readonly<Record<string, string>>) =>
+			manifest("build", {
+				devDependencies: { "@hobo/core": "workspace:*", ...devDependencies },
+			});
+		const start = (files: Readonly<Record<string, string>> = {}) =>
+			commit(fork, {
+				"pnpm-workspace.yaml":
+					'packages:\n  - "packages/internal/providers/ci/*"\n  - "packages/internal/providers/cloud/*"\n  - "apps/*"\n',
+				"package.json": linked({}),
+				"pnpm-lock.yaml": lock([]),
+				[`${YARD}/package.json`]: JSON.stringify({ name: NAME }),
+				"apps/cli/package.json": JSON.stringify({
+					name: "@hobo/cli",
+					dependencies: { [NAME]: "workspace:*" },
+				}),
+				"apps/cli/declared.ts": `import "${NAME}";\n`,
+				"apps/site/package.json": JSON.stringify({ name: "@hobo/site" }),
+				"apps/site/undeclared.ts": `import "${NAME}/catalog";\n`,
+				...files,
+			});
+		const reasons = (
+			from: string,
+			drift: Readonly<Record<string, string>>,
+			pull: string,
+		) => {
+			const base = commit(from, drift);
+			const head = commit(from, { [pull]: "after\n" });
+			return staleBase(partialClone(base, head), base, head).join();
+		};
+		const added = {
+			"package.json": linked({ [NAME]: "workspace:*" }),
+			"pnpm-lock.yaml": lock([NAME]),
+		};
+
+		it("queues #6609 after #6610, which linked a package #6609 does not name", () => {
+			const from = start();
+			assert.equal(reasons(from, added, CONTRACT), "");
+			assert.equal(reasons(from, added, "apps/cli/a.ts"), "");
+		});
+
+		it("refuses a package that names the link without declaring it", () => {
+			assert.match(
+				reasons(start(), added, "apps/site/a.ts"),
+				/the base changed apps\/site, which it also changes/u,
+			);
+		});
+
+		it("refuses every change that is more than an added link", () => {
+			const from = start();
+			for (const drift of [
+				{ ...added, "package.json": linked({ zod: "4.0.0" }) },
+				{
+					...added,
+					"package.json": manifest("build", { devDependencies: {} }),
+				},
+				{ ...added, "package.json": linked({ "@hobo/absent": "workspace:*" }) },
+			])
+				assert.match(
+					reasons(from, drift, CONTRACT),
+					/workspace-wide input changed: package\.json/u,
+				);
+			const unnamed = start({ "apps/site/undeclared.ts": "export {};\n" });
+			assert.equal(reasons(unnamed, added, CONTRACT), "");
+			assert.match(
+				reasons(
+					unnamed,
+					{ ...added, "pnpm-lock.yaml": lock([NAME], "4.0.1") },
+					CONTRACT,
+				),
+				/pnpm-lock\.yaml changed/u,
+			);
+			assert.match(
+				reasons(
+					start({
+						[`${YARD}/package.json`]: JSON.stringify({
+							name: NAME,
+							bin: "./cli.js",
+						}),
+					}),
+					added,
+					CONTRACT,
+				),
+				/workspace-wide input changed: package\.json/u,
+			);
+		});
 	});
 });
