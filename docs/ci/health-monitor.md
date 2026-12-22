@@ -1,7 +1,7 @@
 ---
 type: CI Runbook
 title: "CI health monitor: loud fallbacks"
-description: "What the CI health monitor reads every two hours, the six signals it raises (H1, H2, H3, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, their windows and request budgets, their issues, and what to do when one opens."
+description: "What the CI health monitor reads every two hours, the six signals it raises (H1, H2, H3, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2), their windows and request budgets, their issues, and what to do when one opens."
 tags: [hobo, ci, relay, routing, fleet, monitoring, merge-queue]
 ---
 
@@ -22,8 +22,9 @@ computed and their numbers are not reused.
 | Script (node builtins only, runs straight from a checkout) | [`scripts/ci/ci-health.mts`](../../scripts/ci/ci-health.mts) |
 | Tests and recorded fixtures | `scripts/test/ci-health.test.ts`, `scripts/test/fixtures/ci-health/` |
 | Workflow (every two hours and on dispatch; a push to `main` runs only the transport probe) | [`.github/workflows/ci-health.yml`](../../.github/workflows/ci-health.yml) |
-| Lint allowance: two GitHub-hosted jobs, `ci-health` and `merge-flow`, that run independently of the fleet they watch | `scripts/checks/lint-actions.ts` (`recoveryJobs`) |
+| Lint allowance: the GitHub-hosted jobs `ci-health`, `merge-flow`, `main-red` and `dependencies`, which run independently of the fleet they watch | `scripts/checks/lint-actions.ts` (`recoveryJobs`) |
 | Merge-flow script, its tests and recorded window | [`scripts/ci/merge-flow-metrics.mts`](../../scripts/ci/merge-flow-metrics.mts), `scripts/test/merge-flow-metrics.test.ts`, `scripts/test/fixtures/merge-flow/` |
+| Dependency script and its tests | [`scripts/ci/dependency-monitor.mts`](../../scripts/ci/dependency-monitor.mts), `scripts/test/dependency-monitor.test.ts` |
 | Merge-flow thresholds (CUE schema and values) | [`scripts/ci/data-models/merge_flow.cue`](../../scripts/ci/data-models/merge_flow.cue) |
 
 The workflow holds `actions: read`, `checks: read`, `issues: write`, and `contents: read` for its sparse
@@ -187,3 +188,33 @@ The report is written to
 The first local dry run against the live repository (2026-11-12, two-hour window, before the route notices
 reached `main`) read 100 runs (`truncated`) in 160 requests: H1, H2, H3 and H6 clear, H4 and H10 (since retired)
 `unknown`, and H8 at 565 paid minutes, all `unrouted`. Revisit the H8 default once the notices are on `main`.
+
+## Dependencies
+
+The `Dependency health` job runs on the two-hour schedule (GitHub starts about three of those a day here)
+and on dispatch, where the `dry-run` input writes no issue. It opens, updates and closes its own issues.
+
+| Signal | Computed from | Breach | What to do |
+| --- | --- | --- | --- |
+| **D1** known vulnerabilities | Every package version the production dependencies in `pnpm-lock.yaml` reach, sent to npm's advisory endpoint, less the unexpired entries in [`dependency_advisories.cue`](../../scripts/ci/data-models/dependency_advisories.cue) | any match, an expired exception that still matches, or an exception that matches nothing | Upgrade the package, or the parent that holds it back. Add an exception only when no fixed version can be used, after checking whether the vulnerable code is reachable |
+| **D2** updater stopped | The latest finished Dependabot update run of each ecosystem in `.github/dependabot.yml` | it did not succeed, or none finished in 9 days | Read the run's log. The npm job failed unseen from 16 November to 21 December 2026 |
+
+A registry or GitHub read that fails makes its signal `unknown`: the job exits 2 and leaves the issue as it is.
+D2 reads whether a run passed. It cannot tell that a passing run left an update out.
+
+An exception names the advisory (`GHSA-…`), the package, a reason of at least 30 characters and an `expires`
+date, and holds through that date:
+
+```cue
+exceptions: [
+	{
+		advisory: "GHSA-2222-3333-4444"
+		package:  "example"
+		reason:   "only parses files this repository wrote; fixed by parent 3.0"
+		expires:  "2027-01-31"
+	},
+]
+```
+
+Pull requests are checked by the [`vulnerable-dependencies` lane](lanes.md#vulnerable-dependencies), which
+fails only on what the change adds.

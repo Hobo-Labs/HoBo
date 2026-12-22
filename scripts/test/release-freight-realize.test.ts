@@ -225,7 +225,7 @@ describe.skipIf(!built)(
 				[
 					"--no-warnings",
 					join(ROOT, "apps", "cli", "dist", "bin", "hobo.js"),
-					"deploy",
+					"cd",
 					"camp",
 					"list",
 					"--yard",
@@ -250,7 +250,7 @@ describe.skipIf(!built)(
 				[
 					"--no-warnings",
 					join(ROOT, "apps", "cli", "dist", "bin", "hobo.js"),
-					"deploy",
+					"cd",
 					"pipeline",
 					"apply",
 					"--file",
