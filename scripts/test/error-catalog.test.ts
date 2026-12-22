@@ -241,7 +241,7 @@ describe("S07 error catalog: the page", () => {
 			"HOBO_CI_GITHUB_FAILED",
 			"HOBO_CI_AUTH_REQUIRED",
 			"HOBO_CI_DEPLOY_NO_CAMP",
-			"HOBO_CI_ADOPT_NOT_FOUND",
+			"HOBO_CI_DEPLOY_NOT_QUALIFIED",
 			"HOBO_CI_SECRET_STORE_BINDING_INVALID",
 		])
 			assert.ok(codes.has(code), `${code} is cataloged`);
