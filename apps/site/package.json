@@ -24,9 +24,9 @@
 		"examples:regression:anon": "node --import ../../scripts/lib/ts-loader.mts scripts/examples-anon-providers-regression.mts",
 		"apps:verify-dist": "node scripts/apps-verify-dist.mts",
 		"preview": "astro preview",
-		"check": "astro check",
+		"check": "astro sync && tsrs --noEmit --runExternalCode",
 		"test": "pnpm run codegen:check && vitest run src/lib/examples src/lib/stage test/browser-wit-runtime.test.ts",
-		"typecheck": "astro check",
+		"typecheck": "astro sync && tsrs --noEmit --runExternalCode",
 		"design:lint": "pnpm --dir ../.. run design:lint",
 		"generate:recipe-terms": "node --import ../../scripts/lib/ts-loader.mts scripts/generate-recipe-terms.mts",
 		"examples:live": "node --import ../../scripts/lib/ts-loader.mts scripts/examples-live.mts"
@@ -53,7 +53,7 @@
 		"astro": "^7.4.14"
 	},
 	"devDependencies": {
-		"@astrojs/check": "^0.9.12",
+		"@astrojs/ts-content-mapper": "0.2.1",
 		"@hobo/cloud-lakebed": "workspace:*",
 		"@hobo/cloud-netlify": "workspace:*",
 		"@hobo/cloud-webernetes": "workspace:*",
@@ -66,7 +66,7 @@
 		"quickjs-wasi": "3.6.2",
 		"rehype-autolink-headings": "^7.1.0",
 		"rehype-slug": "^6.0.0",
-		"typescript": "^6.0.3",
+		"typescript": "7.1.2",
 		"unkernel": "0.3.0-261211-8c60aa6",
 		"vite": "^8.4.0"
 	}

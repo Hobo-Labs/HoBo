@@ -43,7 +43,7 @@
 		"@hobo/model-check": "workspace:*",
 		"@types/node": "^22.15.29",
 		"fast-check": "^4.3.0",
-		"typescript": "^6.0.3",
+		"typescript": "7.1.2",
 		"vitest": "^5.1.2"
 	},
 	"description": "Browser-safe workload comparison, prepaid offers and exact provider pricing arithmetic.",
