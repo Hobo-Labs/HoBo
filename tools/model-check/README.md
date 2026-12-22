@@ -155,3 +155,11 @@ control-plane release policy checks as well as their shared helper.
 Exercise the original and mutated inputs, then compare complete script
 times in both orders. Keep one-shot file checks on Z3 when loading the
 dispatcher and verifying a second binary costs more than the solver saves.
+
+The tests read the shared catalog models and the host-lease SMT input through
+`repoPath` from `@hobo/repo-root`, so moving this package does not break them.
+
+The test loads `@hobo/repo-root` from its `dist/`. Turbo builds it first; when
+you start the test file with `node`, run
+`pnpm run build --filter @hobo/repo-root` before it, as the `pricing-models` job
+does.
