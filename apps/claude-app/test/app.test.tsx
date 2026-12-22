@@ -133,7 +133,7 @@ it("asks for the desktop app when Claude offers no connectors", () => {
 
 it("keeps only the widgets whose tools are served", () => {
 	expect(defaultDashboard([])).toBeUndefined();
-	expect(defaultDashboard(["monitoring-health", "deploy"])).toBe(
+	expect(defaultDashboard(["monitoring-health", "cd"])).toBe(
 		`root = Dashboard("Overview", [health])
 health = Widget("health", "status", "monitoring-health", "Service health", 1)`,
 	);
