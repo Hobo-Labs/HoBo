@@ -54,6 +54,7 @@ try {
 		DAGGER_ENV: "nonexistent-parent-overlay",
 		DAGGER_SESSION_PORT: "1",
 		DAGGER_SESSION_TOKEN: "invalid-session-sentinel",
+		NO_COLOR: "1",
 	};
 
 	async function invoke(

@@ -50,7 +50,18 @@ jobs:
           fetch-depth: 1
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            .github/workflows/
+            scripts/ci/lanes/*.json
             scripts/ci/ci-health.mts
+            scripts/ci/manual-lanes.mts
+            scripts/ci/signal-issues.mts
+            scripts/ci/ci-lanes.mts
+            scripts/ci/affected-lanes.mts
+            scripts/ci/job-scope.mts
+            scripts/lib/manual-verification-tests.mts
+            scripts/lib/read-stdin.mts
+            scripts/lib/root-imports.mts
+            scripts/lib/workspace-packages.mts
             .hobo/ci.json
             .hobo/hobo.json
             scripts/ci/relay-inputs.mts
@@ -72,6 +83,12 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           CI_HEALTH_DRY_RUN: ${{ inputs.dry-run }}
         run: node scripts/ci/ci-health.mts
+      - name: Report manual-only lanes that are red, stale or never run
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MANUAL_LANES_DRY_RUN: ${{ inputs.dry-run }}
+        run: node scripts/ci/manual-lanes.mts
       # Breach or not, so the next run starts where this window ended. A dry
       # run uploads under its own name and leaves the scheduled window alone.
       - name: Upload the report

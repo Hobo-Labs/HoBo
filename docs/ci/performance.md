@@ -591,7 +591,8 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   the six built packages) reach a changed path. It selects `all` when the diff is empty, touches a
   driver, a workflow or root input, an all-lane input, or a path no single skill accounts for. With a
   selection it prints `shards=[0..n-1]` for at most one shard per skill, and each shard passes the
-  selection to the verifier. Over 30 `main` commits, 16 selected 2 to 42 of the 79 skills and 14 ran all.
+  selection to the verifier. A manual dispatch has no diff to judge, so it always runs every skill.
+  Over 30 `main` commits, 16 selected 2 to 42 of the 79 skills and 14 ran all.
   `scripts/test/state-machine-scope.test.ts` pins the walk on an in-memory tree and checks that the
   repository's own skills scope without giving up.
 

@@ -408,6 +408,43 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 			assert.ok(plannedLanes(event).has("secret-scan"), event);
 	});
 
+	it("runs a manual-only lane in full when it is dispatched, whatever the last commit changed", () => {
+		withDirectory("hobo-manual-scope-", (directory) => {
+			const bin = join(directory, "bin");
+			const repo = join(directory, "repo");
+			mkdirSync(bin);
+			mkdirSync(repo);
+			twoCommitRepository(repo);
+			stub(bin, "node", "cat >/dev/null; echo false");
+			const manual = lanes.filter(
+				({ id, events }) =>
+					events.length > 0 &&
+					events.every((event) => event === "workflow_dispatch") &&
+					existsSync(laneFile(`${id}.scope.sh`)),
+			);
+			assert.ok(manual.some(({ id }) => id === "state-machine-verification"));
+			for (const { id } of manual) {
+				const selection = join(directory, `${id}.skills`);
+				const run = spawnSync("bash", [laneFile(`${id}.scope.sh`)], {
+					cwd: repo,
+					encoding: "utf8",
+					env: {
+						...process.env,
+						...gitIdentity,
+						PATH: `${bin}:${process.env.PATH ?? ""}`,
+						EVENT_NAME: "workflow_dispatch",
+						CI_BASE: "",
+						STATE_MACHINE_SKILLS_OUT: selection,
+					},
+				});
+				assert.equal(run.status, 0, `${id}\n${run.stdout}${run.stderr}`);
+				assert.doesNotMatch(run.stdout, /^shards=/mu, id);
+				if (existsSync(selection))
+					assert.equal(readFileSync(selection, "utf8"), "all\n", id);
+			}
+		});
+	});
+
 	it("decides from the event's base whether state-machine verification is needed and keeps it on any doubt", () => {
 		withDirectory("hobo-state-machine-scope-", (directory) => {
 			const bin = join(directory, "bin");
