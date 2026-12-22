@@ -178,6 +178,8 @@ API import `typescript-legacy` explicitly. TypeScript 7.1.2 is available as
 typescript-eslint and workspace consumers support the native API.
 Packages can opt into the patched TypeScript 7.1.2 adapter individually.
 Pin each migrated package and its lockfile importer together.
+Legacy source scanners request syntax diagnostics lazily through the native
+transpiler. AST-only consumers pay for a single parse.
 
 The following workspaces resolve TypeScript 7.1.2 directly. Run the tests
 from the workspace directory so they load the same compiler as the package.
@@ -186,6 +188,7 @@ from the workspace directory so they load the same compiler as the package.
 - `@hobo/commands` checks JSX emit and native diagnostics against generated projects.
 - `@hobo/patterns` uses native import syntax and pins the compiler in four starters.
 - `@hobo/sdk` uses the workspace tsrs for provider fixture builds.
+- `@hobo/economics-calculator` distinguishes type imports during model scans.
 
 `pnpm run test:scripts` builds the example site’s dependencies
 before the production WIT integration imports the browser and deployment providers.
