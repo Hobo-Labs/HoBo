@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { describe, it } from "node:test";
 
-import ts from "typescript";
+import ts from "typescript-legacy";
 import { PINS_FILE, parsePins } from "../lib/pins.ts";
 import { readWorkspaceGlobs } from "../lib/workspace-packages.mts";
 
@@ -84,15 +84,9 @@ function declarationBindings(
 		return namesIn(statement.exportClause, statement.isTypeOnly);
 	const clause = statement.importClause;
 	if (clause === undefined) return [{ name: "*", typeOnly: false }];
-	const bindings = namesIn(
-		clause.namedBindings,
-		clause.phaseModifier === ts.SyntaxKind.TypeKeyword,
-	);
+	const bindings = namesIn(clause.namedBindings, clause.isTypeOnly);
 	if (clause.name !== undefined)
-		bindings.push({
-			name: "default",
-			typeOnly: clause.phaseModifier === ts.SyntaxKind.TypeKeyword,
-		});
+		bindings.push({ name: "default", typeOnly: clause.isTypeOnly });
 	return clause.namedBindings === undefined
 		? bindings.filter((binding) => binding.name !== "*")
 		: bindings;
@@ -123,7 +117,6 @@ function dynamicBindings(call: ts.CallExpression): Binding[] {
 			return {
 				name:
 					element.dotDotDotToken === undefined &&
-					key !== undefined &&
 					(ts.isIdentifier(key) || ts.isStringLiteral(key))
 						? key.text
 						: "*",
@@ -307,9 +300,6 @@ function markTypeOnly(
 ): void {
 	const byPath = new Map(probes.map((probe) => [resolve(probe.path), probe]));
 	const host = ts.createCompilerHost(options, true);
-	host.overlay = new Map(
-		probes.map((probe) => [resolve(probe.path), probe.text]),
-	);
 	const getSourceFile = host.getSourceFile.bind(host);
 	const fileExists = host.fileExists.bind(host);
 	const readFile = host.readFile.bind(host);

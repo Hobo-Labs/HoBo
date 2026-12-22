@@ -59,11 +59,8 @@ function bulkRepo(): string {
 
 function writeStandardsFixture(dir: string) {
 	const guidance = "Protobuf CUE Parse, don't validate PACT\n";
-	writeFileSync(
-		join(dir, "package.json"),
-		'{ "devDependencies": { "typescript": "7.1.2" } }\n',
-	);
-	writeFileSync(join(dir, "pnpm-lock.yaml"), "typescript@7.1.2\n");
+	writeFileSync(join(dir, "package.json"), '{ "typescript": "6.0.3" }\n');
+	writeFileSync(join(dir, "pnpm-lock.yaml"), "typescript@6.0.3\n");
 	writeFileSync(join(dir, "AGENTS.md"), guidance);
 }
 
@@ -124,7 +121,6 @@ describe("gates that capture a git file list", () => {
 	});
 
 	it("standards:check --staged reads every staged file", () => {
-		git(repo, ["add", "pnpm-lock.yaml", "package.json"]);
 		const result = runScript(repo, "checks/technical-standards.ts", [
 			"--staged",
 		]);
