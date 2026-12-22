@@ -762,6 +762,14 @@ test("the behavior lane also builds what the root step definitions import", () =
 	assert.ok(build?.args.includes("--filter=@hobo/fleet-authority..."));
 });
 
+test("the CI parity features run in their own lane, not the behavior lane", () => {
+	const { checks } = plan(["apps/cli/features/ci-parity/routing.feature"]);
+	assert.equal(checks.some(isBehaviorLane), false);
+	assert.ok(
+		checks.some((check) => check.args.join(" ") === "run test:ci-parity"),
+	);
+});
+
 test("pattern-catalog starter Gherkin is fixture data, not the repo behavior lane", () => {
 	const { checks } = plan([
 		"packages/internal/core/patterns/patterns/starter/cli/todo/project/features/visual.feature",
@@ -784,7 +792,7 @@ test("promotion runs product behavior checks and leaves manual harness checks ou
 		".agents/skills/verify-ci-impact-gate/tests/model-mutations.mts",
 		".github/workflows/hobo-ci.yml",
 		"scripts/ci/state-machine-scope.mts",
-		"test/features/ci-parity/README.md",
+		"apps/cli/features/ci-parity/README.md",
 		"test/features/cucumber.yaml",
 	];
 	const local = plan(files).checks;
@@ -846,8 +854,8 @@ test("the behavior lane builds what the parity gauntlet's steps import", () => {
 test("a stale parity scorecard fails a gate", () => {
 	for (const file of [
 		"docs/ci/parity-scorecard.md",
-		"test/features/ci-parity/cases.json",
-		"test/features/ci-parity/routing.feature",
+		"apps/cli/features/ci-parity/cases.json",
+		"apps/cli/features/ci-parity/routing.feature",
 		"scripts/ci/parity-scorecard.mts",
 		"packages/internal/ci/core/src/runner-order/answer.ts",
 		"packages/internal/providers/ci/gh-actions/src/relay-answer/answerer.ts",

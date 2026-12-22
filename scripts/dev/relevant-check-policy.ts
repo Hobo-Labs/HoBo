@@ -314,6 +314,7 @@ export function selectRelevantChecks(
 			(file) =>
 				!/(^|\/)\.optimizexp\/features\//u.test(file) &&
 				!/(^|\/)packages\/internal\/core\/patterns\/patterns\//u.test(file) &&
+				!file.startsWith("apps/cli/features/") &&
 				[
 					/(^|\/)features\//u,
 					/\.feature$/u,
@@ -853,7 +854,7 @@ export function selectRelevantChecks(
 	}
 
 	const parityChanged = touchedAny([
-		/^test\/features\/ci-parity\//u,
+		/^apps\/cli\/features\/ci-parity\//u,
 		/^docs\/ci\/parity-scorecard\.md$/u,
 		/^scripts\/ci\/parity-scorecard\.mts$/u,
 		/^packages\/internal\/ci\/core\/(src|test\/support)\//u,
