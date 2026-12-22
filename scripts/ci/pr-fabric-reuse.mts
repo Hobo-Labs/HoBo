@@ -659,6 +659,47 @@ function pullRequestRun(value: JsonValue): PullRequestRun | undefined {
 	};
 }
 
+export function passingFabricRun(
+	text: string,
+	repository: string,
+	number: number,
+	head: string,
+): boolean {
+	const payload = asObject(parseJson(text));
+	const rows = payload?.workflow_runs;
+	if (!Array.isArray(rows) || rows.length !== payload?.total_count)
+		return false;
+	let latest = 0;
+	let green = false;
+	const seen = new Set<number>();
+	for (const row of rows) {
+		const run = pullRequestRun(row);
+		const serial = asNumber(asObject(row)?.run_number);
+		if (
+			!run ||
+			!serial ||
+			!Number.isSafeInteger(serial) ||
+			serial < 1 ||
+			seen.has(serial)
+		)
+			return false;
+		seen.add(serial);
+		if (
+			!run.pull_requests?.some((pr) => pr.number === number) ||
+			serial <= latest
+		)
+			continue;
+		latest = serial;
+		green = isGreenRunFor(
+			run,
+			{ repository, workflowBasename: "hobo-ci.yml" },
+			number,
+			head,
+		);
+	}
+	return green;
+}
+
 export async function fetchPullRequestRuns(options: {
 	apiUrl: string;
 	repository: string;
