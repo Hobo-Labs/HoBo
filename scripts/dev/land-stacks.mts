@@ -442,8 +442,22 @@ export function github(
 	const api = (...args: string[]) => run("gh", "api", ...args);
 	const remote = `https://github.com/${repo}`;
 	const tip = (branch: string) => {
-		run("git", "fetch", "--quiet", "--no-tags", remote, `refs/heads/${branch}`);
-		return run("git", "rev-parse", "FETCH_HEAD").trim();
+		const ref = `refs/heads/${branch}`;
+		const head = run("git", "ls-remote", remote, ref)
+			.split("\n")
+			.map((line) => line.split("\t"))
+			.find(([, name]) => name === ref)?.[0];
+		if (!head) throw new Error(`${ref} is not on ${remote}`);
+		run(
+			"git",
+			"fetch",
+			"--quiet",
+			"--no-tags",
+			"--no-write-fetch-head",
+			remote,
+			head,
+		);
+		return head;
 	};
 	return {
 		pulls() {
