@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { resolveHoboHome } from "@hobo/core/hobo-home";
 import { createSecretlessStackSecrets } from "@hobo/iac-alchemy/environments";
 import * as Alchemy from "alchemy";
 import {
@@ -17,7 +18,7 @@ export default Alchemy.Stack(
 	{
 		providers: relayAlchemyProviders({
 			cwd,
-			...(process.env.HOBO_HOME ? { home: process.env.HOBO_HOME } : undefined),
+			home: resolveHoboHome(),
 			open: ownerStoreOpener({ cwd, env: process.env }),
 		}),
 		state: Alchemy.localState(),
