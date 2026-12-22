@@ -21,6 +21,7 @@ import { z } from "zod";
 import { noRelaySelected, selectRelay, stopping } from "./ci-activity.js";
 import type { CiCommand, CiCommandContext } from "./ci-commands.js";
 import {
+	CI_INSIGHT_OPTIONS,
 	contextGithubApp,
 	dayOf,
 	githubHistoryOrStop,
@@ -402,5 +403,6 @@ export const CI_PERFORMANCE_COMMAND: CiCommand = {
 	name: "performance",
 	summary:
 		"Workflow, job and runner times, each runner against ubuntu-latest, and the nine signals with a breakdown and trend.",
+	optionsFor: () => CI_INSIGHT_OPTIONS,
 	run: (context) => stopping(() => performance(context)),
 };

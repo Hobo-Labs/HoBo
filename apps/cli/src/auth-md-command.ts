@@ -87,7 +87,7 @@ type StoredAuthMdState = Readonly<
 };
 const SCHEMA_VERSION = "hobo.cli-authmd/v2";
 export interface AuthMdIdentityCommandDeps {
-	readonly fallback: CommandModule;
+	readonly fallback: CommandModule<"identity">;
 	readonly fetchImpl?: typeof fetch;
 	readonly store?: EventStore;
 	readonly env?: NodeJS.ProcessEnv;
@@ -489,7 +489,7 @@ async function presentAuthMdCredentialUnlocked(
 /** Keep human login and migration commands intact while exposing the agent plane. */
 export function createAuthMdIdentityCommand(
 	deps: AuthMdIdentityCommandDeps,
-): CommandModule {
+): CommandModule<"identity"> {
 	return {
 		implemented: true,
 		async run(input) {

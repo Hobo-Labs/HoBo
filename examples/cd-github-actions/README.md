@@ -30,7 +30,8 @@ workflow holding no HoBo credential at any point (ADR-0182: D3):
 pnpm --filter @hobo/example-cd-github-actions test
 hobo deploy pipeline apply --file examples/cd-github-actions/src/hobo.delivery.ts
 hobo deploy source poll shop-ghcr
-hobo deploy status --pipeline shop
+hobo deploy pipeline show shop
+hobo deploy status
 ```
 
 ## Runbook

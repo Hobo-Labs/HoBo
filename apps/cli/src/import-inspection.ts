@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { resolve } from "node:path";
-import type { CommandResult, CommandRunInput } from "@hobo/commands";
+import type { CommandResult, VerbRunInput } from "@hobo/commands";
 import { inspectSourceCommand } from "@hobo/commands/inspect-source";
 import { createCommandShell } from "@hobo/commands/shell";
 import {
@@ -252,7 +252,9 @@ const sourceGuides = {
 	compose: "Review named volumes, image sources and any host-specific mounts.",
 } as const;
 
-async function inspectImport(input: CommandRunInput): Promise<CommandResult> {
+async function inspectImport(
+	input: VerbRunInput<"inspect">,
+): Promise<CommandResult> {
 	const [file, sourceArg] = input.args.slice(1);
 	if (!file?.startsWith("file=")) return inspectSourceCommand(input);
 	const source =

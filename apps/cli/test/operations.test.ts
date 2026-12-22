@@ -236,7 +236,6 @@ it("preserves approvals, status, denial reasons and effect identity over CLI, MC
 			["--hold"],
 			["--check"],
 			["--target", "r2"],
-			["--camp", "foreign"],
 		]) {
 			const attempt = await f.cli.run([
 				"access",
@@ -245,12 +244,25 @@ it("preserves approvals, status, denial reasons and effect identity over CLI, MC
 				"--json",
 				...flags,
 			]);
-			expect(parseJsonObject(attempt.stdout).data).toMatchObject({
-				status: "refused",
-				reason: "invalid",
-			});
+			expect(attempt.exitCode).not.toBe(0);
+			expect(`${attempt.stdout}${attempt.stderr}`).toContain(
+				`Unknown option "${flags[0]}"`,
+			);
 			expect(f.count()).toBe(0);
 		}
+		const camped = await f.cli.run([
+			"access",
+			"operate",
+			JSON.stringify(run),
+			"--json",
+			"--camp",
+			"foreign",
+		]);
+		expect(parseJsonObject(camped.stdout).data).toMatchObject({
+			status: "refused",
+			reason: "invalid",
+		});
+		expect(f.count()).toBe(0);
 		await Promise.all([f.viaCli(run), f.viaMcp(run)]);
 		expect(await f.parity(run)).toMatchObject({
 			status: "recovered",

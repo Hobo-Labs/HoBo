@@ -1,5 +1,9 @@
 import { openInBrowser } from "@hobo/ci";
-import type { CommandModule, CommandRunInput } from "@hobo/commands";
+import type {
+	CommandModule,
+	CommandResult,
+	VerbRunInput,
+} from "@hobo/commands";
 import {
 	type CeremonySetting,
 	type ConnectPage,
@@ -25,7 +29,7 @@ interface Gap {
 }
 
 export interface ProviderCeremonyDeps {
-	readonly add: CommandModule;
+	readonly add: CommandModule<"add">;
 	readonly candidates: (port: string) => readonly string[];
 	readonly interactive?: boolean;
 	readonly openBrowser?: (url: string) => void;
@@ -63,10 +67,17 @@ function fieldName(resource: string): string {
 	return `provider:${resource}`;
 }
 
-export function createProviderCeremonyUp(
-	up: CommandModule,
+interface PlacementCommand<Input> {
+	readonly implemented?: boolean;
+	readonly run: (input: Input) => Promise<CommandResult>;
+}
+
+export function createProviderCeremonyUp<
+	Input extends VerbRunInput<"up"> | VerbRunInput<"plan">,
+>(
+	up: PlacementCommand<Input>,
 	deps: ProviderCeremonyDeps,
-): CommandModule {
+): PlacementCommand<Input> {
 	return {
 		implemented: up.implemented ?? true,
 		run: async (input) => {
@@ -82,7 +93,7 @@ export function createProviderCeremonyUp(
 			});
 			const unanswerable = gaps.some((gap) => gap.candidates.length === 0);
 			if (
-				input.flags.whatIf === true ||
+				("whatIf" in input.flags && input.flags.whatIf === true) ||
 				unanswerable ||
 				!(deps.interactive ?? Boolean(process.stdout.isTTY))
 			)
@@ -124,10 +135,19 @@ export function createProviderCeremonyUp(
 					].filter(Boolean);
 					const errors: Record<string, string> = {};
 					for (const id of chosen) {
-						const addInput: CommandRunInput = {
+						const addInput: VerbRunInput<"add"> = {
 							...input,
 							verb: "add",
 							args: [id],
+							flags: {
+								json: input.flags.json,
+								camp: input.flags.camp,
+								cwd: input.flags.cwd,
+								verbose: input.flags.verbose,
+								quiet: input.flags.quiet,
+								help: input.flags.help,
+								hold: false,
+							},
 						};
 						let result = await deps.add.run(addInput);
 						if (

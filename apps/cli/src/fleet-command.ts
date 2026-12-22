@@ -68,6 +68,7 @@ import {
 } from "@hobo/fleet-core";
 import { parseTenantId } from "@hobo-labs/core";
 import { type NamedFleetView, renderFleetStatus } from "./fleet-status.js";
+import { isJsonString } from "./json.js";
 
 export type FleetClientAuth =
 	| Readonly<{ kind: "none" }>
@@ -347,7 +348,10 @@ const CLASSES = new Map<string, DeviceClass>([
 
 class FleetUsage extends Error {}
 
-function secretSource(values: Values, name: string): SecretSource | undefined {
+function secretSource<Values extends object>(
+	values: Values,
+	name: keyof Values & string,
+): SecretSource | undefined {
 	const raw = text(values, name);
 	if (raw === undefined) return undefined;
 	try {
@@ -381,11 +385,96 @@ function helpFor(command: string): string | undefined {
 type OptionSpec = Readonly<
 	Record<string, Readonly<{ type: "string" | "boolean"; multiple?: boolean }>>
 >;
-type Values = Readonly<Record<string, string | boolean | string[] | undefined>>;
-type Parsed = Readonly<{ values: Values; positionals: readonly string[] }>;
+export const FLEET_OPTIONS = {
+	login: {
+		provider: { type: "string" },
+		device: { type: "boolean" },
+		tenant: { type: "string" },
+	},
+	enroll: {
+		"token-file": secretOption(),
+		oidc: { type: "string" },
+		fleet: { type: "string" },
+		name: { type: "string" },
+		"display-name": { type: "string" },
+		class: { type: "string" },
+		role: { type: "string", multiple: true },
+		region: { type: "string" },
+		provider: { type: "string" },
+		device: { type: "boolean" },
+		tenant: { type: "string" },
+	},
+	run: { fleets: { type: "string" } },
+	status: { fleet: { type: "string" } },
+	"token create": {
+		fleet: { type: "string" },
+		name: { type: "string" },
+		"display-name": { type: "string" },
+		class: { type: "string" },
+		role: { type: "string", multiple: true },
+		ttl: { type: "string" },
+	},
+	"member list": { fleet: { type: "string" } },
+	"member declare": {
+		fleet: { type: "string" },
+		kind: { type: "string" },
+		name: { type: "string" },
+		"display-name": { type: "string" },
+		"credential-ref": { type: "string" },
+		"endpoint-digest": { type: "string" },
+		region: { type: "string" },
+		tenant: { type: "string" },
+	},
+	"member change": {
+		reason: { type: "string" },
+		fleets: { type: "string" },
+	},
+	"member assign": {
+		fleet: { type: "string" },
+		name: { type: "string" },
+		role: { type: "string", multiple: true },
+	},
+	"fleet verdict": { label: { type: "string" } },
+	connect: {
+		order: { type: "string" },
+		forward: { type: "string" },
+	},
+	cp: { order: { type: "string" } },
+	submit: {
+		fleet: { type: "string" },
+		image: { type: "string" },
+		digest: { type: "string" },
+		egress: { type: "string", multiple: true },
+		ttl: { type: "string" },
+	},
+	"audit verify": {
+		trust: { type: "string" },
+		journal: { type: "string" },
+	},
+	"audit export": { out: { type: "string" } },
+	ops: {
+		config: { type: "string" },
+		replicas: { type: "string" },
+	},
+} as const satisfies Readonly<Record<string, OptionSpec>>;
+
+type ValuesOf<Options extends OptionSpec> = {
+	readonly [Name in keyof Options]?: Options[Name] extends { multiple: true }
+		? string[]
+		: Options[Name]["type"] extends "boolean"
+			? boolean
+			: string;
+};
+type Parsed<Options extends OptionSpec> = Readonly<{
+	values: ValuesOf<Options>;
+	positionals: readonly string[];
+}>;
 export type AuditFiles = { trustFile?: string; journalFile?: string };
 
-function parse(argv: readonly string[], options: OptionSpec): Parsed {
+function parse<const Options extends OptionSpec>(
+	argv: readonly string[],
+	options: Options,
+): Parsed<Options> {
 	try {
 		const parsed = parseArgs({
 			args: [...argv],
@@ -401,19 +490,26 @@ function parse(argv: readonly string[], options: OptionSpec): Parsed {
 	}
 }
 
-function text(values: Values, name: string): string | undefined {
+function text<Values extends object>(
+	values: Values,
+	name: keyof Values & string,
+): string | undefined {
 	const value = values[name];
-	return Array.isArray(value) || value === true || value === false
-		? undefined
-		: value;
+	return isJsonString(value) ? value : undefined;
 }
 
-function list(values: Values, name: string): readonly string[] {
+function list<Values extends object>(
+	values: Values,
+	name: keyof Values & string,
+): readonly string[] {
 	const value = values[name];
 	return Array.isArray(value) ? value : [];
 }
 
-function required(values: Values, name: string): string {
+function required<Values extends object>(
+	values: Values,
+	name: keyof Values & string,
+): string {
 	const value = text(values, name);
 	if (value === undefined || value.length === 0)
 		throw new FleetUsage(`--${name} is required`);
@@ -438,7 +534,7 @@ function noArgs(positionals: readonly string[]): void {
 		throw new FleetUsage(`unexpected argument ${positionals[0]}`);
 }
 
-function roles(values: Values): Role[] {
+function roles(values: Readonly<{ role?: string[] }>): Role[] {
 	return list(values, "role").map((name) => {
 		const role = ROLES.get(name);
 		if (role === undefined) throw new FleetUsage(`unknown role ${name}`);
@@ -446,7 +542,7 @@ function roles(values: Values): Role[] {
 	});
 }
 
-function deviceClass(values: Values): DeviceClass {
+function deviceClass(values: Readonly<{ class?: string }>): DeviceClass {
 	const name = text(values, "class") ?? "personal";
 	const found = CLASSES.get(name);
 	if (found === undefined) throw new FleetUsage(`unknown device class ${name}`);
@@ -487,7 +583,7 @@ function pkce() {
 	};
 }
 
-function tenantOf(io: FleetIo, values: Values): string {
+function tenantOf(io: FleetIo, values: Readonly<{ tenant?: string }>): string {
 	return text(values, "tenant") ?? io.tenant() ?? "";
 }
 
@@ -647,11 +743,7 @@ type Handler = (
 ) => Promise<FleetResult>;
 
 const login: Handler = async (deps, argv) => {
-	const { values, positionals } = parse(argv, {
-		provider: { type: "string" },
-		device: { type: "boolean" },
-		tenant: { type: "string" },
-	});
+	const { values, positionals } = parse(argv, FLEET_OPTIONS.login);
 	noArgs(positionals);
 	const made = await deps.io.newSignInKey();
 	if (!made.ok) return failed(made.error, "Sign-in failed");
@@ -680,19 +772,7 @@ const logout: Handler = async (deps, argv) => {
 };
 
 const enroll: Handler = async (deps, argv) => {
-	const { values, positionals } = parse(argv, {
-		"token-file": secretOption(),
-		oidc: { type: "string" },
-		fleet: { type: "string" },
-		name: { type: "string" },
-		"display-name": { type: "string" },
-		class: { type: "string" },
-		role: { type: "string", multiple: true },
-		region: { type: "string" },
-		provider: { type: "string" },
-		device: { type: "boolean" },
-		tenant: { type: "string" },
-	});
+	const { values, positionals } = parse(argv, FLEET_OPTIONS.enroll);
 	noArgs(positionals);
 	const tokenFile = secretSource(values, "token-file");
 	const oidcFile = text(values, "oidc");
@@ -755,7 +835,7 @@ const enroll: Handler = async (deps, argv) => {
 };
 
 const run: Handler = async (deps, argv) => {
-	const { values, positionals } = parse(argv, { fleets: { type: "string" } });
+	const { values, positionals } = parse(argv, FLEET_OPTIONS.run);
 	noArgs(positionals);
 	const fleets = commaList(
 		text(values, "fleets") ?? deps.io.env.HOBO_FLEET_FLEETS,
@@ -776,7 +856,7 @@ const service: Handler = async (deps, argv) => {
 };
 
 const status: Handler = async (deps, argv) => {
-	const { values, positionals } = parse(argv, { fleet: { type: "string" } });
+	const { values, positionals } = parse(argv, FLEET_OPTIONS.status);
 	noArgs(positionals);
 	const client = await personClient(deps);
 	if (!client.ok) return failed(client.error, "Fleet status");
@@ -903,14 +983,7 @@ const token: Handler = async (deps, argv) => {
 	const [action = "", ...rest] = argv;
 	const client = async () => personClient(deps);
 	if (action === "create") {
-		const { values, positionals } = parse(rest, {
-			fleet: { type: "string" },
-			name: { type: "string" },
-			"display-name": { type: "string" },
-			class: { type: "string" },
-			role: { type: "string", multiple: true },
-			ttl: { type: "string" },
-		});
+		const { values, positionals } = parse(rest, FLEET_OPTIONS["token create"]);
 		noArgs(positionals);
 		const request = create(TokenCreateRequestSchema, {
 			fleet: required(values, "fleet"),
@@ -985,7 +1058,7 @@ const member: Handler = async (deps, argv) => {
 			: ok(memberLine(record), { member: memberJson(record) });
 	};
 	if (action === "list") {
-		const { values, positionals } = parse(rest, { fleet: { type: "string" } });
+		const { values, positionals } = parse(rest, FLEET_OPTIONS["member list"]);
 		noArgs(positionals);
 		const fleet = text(values, "fleet");
 		return withClient("member list", async (client) => {
@@ -1009,16 +1082,10 @@ const member: Handler = async (deps, argv) => {
 		);
 	}
 	if (action === "declare") {
-		const { values, positionals } = parse(rest, {
-			fleet: { type: "string" },
-			kind: { type: "string" },
-			name: { type: "string" },
-			"display-name": { type: "string" },
-			"credential-ref": { type: "string" },
-			"endpoint-digest": { type: "string" },
-			region: { type: "string" },
-			tenant: { type: "string" },
-		});
+		const { values, positionals } = parse(
+			rest,
+			FLEET_OPTIONS["member declare"],
+		);
 		noArgs(positionals);
 		const kindName = required(values, "kind");
 		const kind =
@@ -1049,10 +1116,7 @@ const member: Handler = async (deps, argv) => {
 		});
 	}
 	if (action === "approve" || LIFECYCLE.some((name) => name === action)) {
-		const { values, positionals } = parse(rest, {
-			reason: { type: "string" },
-			fleets: { type: "string" },
-		});
+		const { values, positionals } = parse(rest, FLEET_OPTIONS["member change"]);
 		const id = oneArg(positionals, "a member id");
 		const request = create(LifecycleRequestSchema, {
 			reason: text(values, "reason") ?? "",
@@ -1081,11 +1145,7 @@ const member: Handler = async (deps, argv) => {
 		});
 	}
 	if (action === "assign") {
-		const { values, positionals } = parse(rest, {
-			fleet: { type: "string" },
-			name: { type: "string" },
-			role: { type: "string", multiple: true },
-		});
+		const { values, positionals } = parse(rest, FLEET_OPTIONS["member assign"]);
 		const id = oneArg(positionals, "a member id");
 		const request = create(MembershipRequestSchema, {
 			fleet: required(values, "fleet"),
@@ -1171,7 +1231,7 @@ const fleetCommand: Handler = async (deps, argv) => {
 		);
 	}
 	if (action === "verdict") {
-		const { values, positionals } = parse(rest, { label: { type: "string" } });
+		const { values, positionals } = parse(rest, FLEET_OPTIONS["fleet verdict"]);
 		const id = oneArg(positionals, "a fleet id");
 		const label = required(values, "label");
 		if (!client.ok) return failed(client.error, what);
@@ -1279,10 +1339,7 @@ async function grantAndDial(
 }
 
 const connect: Handler = async (deps, argv) => {
-	const { values, positionals } = parse(argv, {
-		order: { type: "string" },
-		forward: { type: "string" },
-	});
+	const { values, positionals } = parse(argv, FLEET_OPTIONS.connect);
 	const peer = oneArg(positionals, "a member id");
 	const orderId = required(values, "order");
 	const forward = text(values, "forward");
@@ -1345,7 +1402,7 @@ const connect: Handler = async (deps, argv) => {
 };
 
 const cp: Handler = async (deps, argv) => {
-	const { values, positionals } = parse(argv, { order: { type: "string" } });
+	const { values, positionals } = parse(argv, FLEET_OPTIONS.cp);
 	if (positionals.length !== 2)
 		throw new FleetUsage("cp takes <member>:<sha256:hex> <path>");
 	const source = positionals[0] ?? "";
@@ -1382,13 +1439,7 @@ const submit: Handler = async (deps, argv) => {
 	const separator = argv.indexOf("--");
 	const options = separator < 0 ? argv : argv.slice(0, separator);
 	const commandArgs = separator < 0 ? [] : argv.slice(separator + 1);
-	const { values, positionals } = parse(options, {
-		fleet: { type: "string" },
-		image: { type: "string" },
-		digest: { type: "string" },
-		egress: { type: "string", multiple: true },
-		ttl: { type: "string" },
-	});
+	const { values, positionals } = parse(options, FLEET_OPTIONS.submit);
 	noArgs(positionals);
 	const digest = required(values, "digest");
 	if (!/^sha256:[0-9a-f]{64}$/u.test(digest))
@@ -1487,10 +1538,7 @@ function firstVarint(bytes: Uint8Array): number {
 const audit: Handler = async (deps, argv) => {
 	const [action = "", ...rest] = argv;
 	if (action === "verify") {
-		const { values, positionals } = parse(rest, {
-			trust: { type: "string" },
-			journal: { type: "string" },
-		});
+		const { values, positionals } = parse(rest, FLEET_OPTIONS["audit verify"]);
 		noArgs(positionals);
 		const client = await personClient(deps);
 		if (!client.ok) return failed(client.error, "audit verify");
@@ -1517,7 +1565,7 @@ const audit: Handler = async (deps, argv) => {
 		);
 	}
 	if (action === "export") {
-		const { values, positionals } = parse(rest, { out: { type: "string" } });
+		const { values, positionals } = parse(rest, FLEET_OPTIONS["audit export"]);
 		noArgs(positionals);
 		const client = await personClient(deps);
 		if (!client.ok) return failed(client.error, "audit export");
@@ -1553,10 +1601,7 @@ const leave: Handler = async (deps, argv) => {
 
 const ops: Handler = async (deps, argv) => {
 	const [action = "", ...rest] = argv;
-	const { values, positionals } = parse(rest, {
-		config: { type: "string" },
-		replicas: { type: "string" },
-	});
+	const { values, positionals } = parse(rest, FLEET_OPTIONS.ops);
 	const configPath = required(values, "config");
 	if (action === "provision") {
 		noArgs(positionals);
@@ -1669,7 +1714,7 @@ export async function runFleetCommand(
 
 export function createFleetCommand(
 	deps: (progress: (message: string) => void) => FleetCommandDeps,
-): CommandModule {
+): CommandModule<"fleet"> {
 	return {
 		implemented: true,
 		async run({ args, emitProgress }) {

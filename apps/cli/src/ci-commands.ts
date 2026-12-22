@@ -1,5 +1,5 @@
 import type { CredentialResolver } from "@hobo/cd-core";
-import type { CommandResult, CommandRunInput } from "@hobo/commands";
+import type { CommandResult, VerbRunInput } from "@hobo/commands";
 import { CI_ACTIVITY_COMMAND } from "./ci-activity.js";
 import { CI_MACHINE_CONNECT_COMMAND } from "./ci-machine-connect.js";
 import { CI_PERFORMANCE_COMMAND } from "./ci-performance.js";
@@ -14,7 +14,7 @@ export type CiLocalRepository = Readonly<{
 
 export type CiCommandContext = Readonly<{
 	args: readonly string[];
-	flags: CommandRunInput["flags"];
+	flags: VerbRunInput<"ci">["flags"];
 	emitProgress: (message: string) => void;
 	env: NodeJS.ProcessEnv;
 	fetch: typeof fetch;
@@ -24,10 +24,15 @@ export type CiCommandContext = Readonly<{
 	localRepository: (repo: string | undefined) => Promise<CiLocalRepository>;
 }>;
 
+export type CiOptionSpec = Readonly<
+	Record<string, Readonly<{ type: "string" | "boolean" }>>
+>;
+
 export type CiCommand = Readonly<{
 	name: string;
 
 	summary: string;
+	optionsFor: (words: readonly string[]) => CiOptionSpec;
 	run: (context: CiCommandContext) => Promise<CommandResult>;
 }>;
 

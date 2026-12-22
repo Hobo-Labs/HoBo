@@ -9,7 +9,9 @@ export interface LoginCommandDeps {
 	readonly persist?: boolean;
 }
 
-export function createLoginCommand(deps: LoginCommandDeps = {}): CommandModule {
+export function createLoginCommand(
+	deps: LoginCommandDeps = {},
+): CommandModule<"login"> {
 	return {
 		run: async ({ context, flags }) => {
 			if ("logout" in flags && flags.logout !== false)

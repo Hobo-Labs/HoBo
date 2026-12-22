@@ -420,8 +420,8 @@ export async function stopLocalDeploymentLease(
 
 export function createLocalDeploymentDownCommand(
 	store: YardRuntime["store"],
-	yardDown?: CommandModule,
-): CommandModule {
+	yardDown?: CommandModule<"down">,
+): CommandModule<"down"> {
 	return {
 		implemented: true,
 		async run(input) {

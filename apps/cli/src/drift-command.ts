@@ -106,7 +106,9 @@ function withoutIacState(
 	}
 }
 
-export function createDriftCommand(deps: DriftCommandDeps = {}): CommandModule {
+export function createDriftCommand(
+	deps: DriftCommandDeps = {},
+): CommandModule<"drift"> {
 	return {
 		run: async ({ context, flags, emitProgress }) => {
 			const { runtime } = deps;

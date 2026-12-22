@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { CommandResult, CommandRunInput } from "@hobo/commands";
+import type { CommandResult, VerbRunInput } from "@hobo/commands";
 import { help, inspectSourceCommand } from "@hobo/commands/inspect-source";
 import { createCommandShell } from "@hobo/commands/shell";
 import { isJsonObject } from "./json.js";
@@ -18,7 +18,7 @@ const packageSteps = [
 const packageHelp = `Choose a registered Camp, record the pinned package and promote the same Freight using your trusted Yard module.\n${packageSteps.join("\n")}`;
 
 export async function inspectDeliverySource(
-	input: CommandRunInput,
+	input: VerbRunInput<"inspect">,
 ): Promise<CommandResult> {
 	const { cwd } = input.context;
 	const direct =

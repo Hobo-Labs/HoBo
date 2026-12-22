@@ -28,7 +28,7 @@ const DEFAULT_PORTS = ["kv"];
 // port spec; AI-assisted provider synthesis is a follow-up.
 export function createGenerateCommand(
 	deps: GenerateCommandDeps = {},
-): CommandModule {
+): CommandModule<"generate"> {
 	return {
 		run: async ({ args, emitProgress }) => {
 			const { runtime } = deps;

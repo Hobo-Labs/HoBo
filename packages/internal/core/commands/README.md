@@ -82,17 +82,20 @@ If a provider call may have changed infrastructure, `up` reports
 uncertain effect is reconciled. Any existing budget hold remains reserved.
 `waiting` means the bounded convergence passes have not completed.
 
-Subcommand flags: `deploy`, `incident` and `serve` subcommands declare their
-own flags in `src/shell/subcommands.ts` (`DEPLOY_SUBCOMMANDS`,
-`INCIDENT_SUBCOMMANDS`, `SERVE_SUBCOMMANDS`). Each is a typed value or switch;
-the shell resolves the subcommand from the positional words (two words, then
-one, then the verb's default) and accepts exactly the flags it declares,
-parsed into `flags.subcommandOptions`. Any other flag is refused with the usual
+Every flag is declared in [`@hobo/cli-shell`](../cli-shell/README.md):
+verb flags in `src/shell-options.ts` and subcommand flags in
+`src/subcommands.ts` (`VERB_SUBCOMMANDS`). A handler is a
+`CommandModule<"verb">`, so it can read only the flags its verb declares; an
+undeclared read does not compile. The shell resolves a subcommand from the
+positional words (two words, then one, then the verb's default) and passes the
+flags it declares in `flags.subcommandOptions`. Any other flag is refused with the usual
 `Unknown option` usage error; `deploy` and `incident` accept no other shell
-flag beside the global ones. These verbs run without a Bindle in the working
-directory. `@hobo/cli`'s `test/cd-cli-parity.test.ts` keeps the deploy table
-equal to its CD subcommands, and `test/cd-md-examples.test.ts` runs every
-`apps/cli/CD.md` example against the built binary.
+flag beside the global ones. `deploy`, `incident` and `serve` run without a Bindle in the working
+directory. `@hobo/cli`'s `test/cd-md-examples.test.ts` runs every
+`apps/cli/CD.md` example against the built binary. Command overrides
+passed to `createHoboCli`, `createCommandShell` and `createCommandRegistry` are
+`VerbCommands`, so each one is checked against its own verb; an untyped handler
+does not compile there. The registry hands the dispatcher a `RegisteredCommand`.
 
 `hobo ci` shows setup help. `hobo ci enable` (alias `connect`) connects a GitHub
 repository; `list`/`ls`, `inspect`, `logs`, `grep`, and `rerun` operate on its

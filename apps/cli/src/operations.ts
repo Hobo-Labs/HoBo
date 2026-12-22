@@ -1,4 +1,4 @@
-import type { CommandResult, CommandRunInput } from "@hobo/commands";
+import type { CommandResult, VerbRunInput } from "@hobo/commands";
 import {
 	type ResourceCommandHost,
 	resourceCommands,
@@ -28,7 +28,7 @@ function result(data: {
 export async function operate(
 	args: readonly string[],
 	host: OperationsSession | undefined,
-	flags: CommandRunInput["flags"],
+	flags: VerbRunInput<"access">["flags"],
 ) {
 	const source = args[1];
 	const override = Object.entries(flags).some(([name, value]) => {

@@ -67,7 +67,7 @@ function isEngineUnavailable(error: Error): error is Error & { code: string } {
 
 export function createImportCommand(
 	deps: ImportCommandDeps = {},
-): CommandModule {
+): CommandModule<"import"> {
 	return {
 		run: async ({ context, flags, emitProgress }) => {
 			const { runtime } = deps;

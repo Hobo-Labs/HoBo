@@ -8,7 +8,7 @@ import {
 	CD_DEPLOY_SUBCOMMANDS,
 	runCdDeploySubcommand,
 } from "../src/cd-deploy.js";
-import { type Call, fakeCd, host } from "./support/cd-fakes.js";
+import { type Call, fakeCd, host, runInput } from "./support/cd-fakes.js";
 
 const TOKEN = `hft_${"a".repeat(43)}`;
 
@@ -48,17 +48,11 @@ function enrollingCd(calls: Call[]) {
 }
 
 describe("hobo deploy agent aliases of hobo fleet", () => {
-	it("refuses a bootstrap token on the command line", async () => {
-		const calls: Call[] = [];
-		const dir = await tokenDir();
-		const out = await runCdDeploySubcommand(
-			host(enrollingCd(calls), { cwd: dir }),
-			["agent", "enroll"],
-			{ ...ENROLL_FLAGS, token: TOKEN },
-		);
-		expect(out).toMatchObject({ ok: false, code: "token-on-command-line" });
-		expect(calls.filter((c) => c.method === "enroll")).toHaveLength(0);
-		expect(JSON.stringify(out)).not.toContain(TOKEN);
+	it("refuses a bootstrap token on the command line without repeating it", () => {
+		const enroll = () =>
+			runInput(["agent", "enroll"], { ...ENROLL_FLAGS, token: TOKEN });
+		expect(enroll).toThrow("--token is refused");
+		expect(enroll).not.toThrow(TOKEN);
 	});
 
 	it("enroll --token-file generates the device keys locally and forwards a RECONCILER EnrollmentRequest", async () => {
@@ -67,7 +61,7 @@ describe("hobo deploy agent aliases of hobo fleet", () => {
 		const out = await runCdDeploySubcommand(
 			host(enrollingCd(calls), { cwd: dir }),
 			["agent", "enroll"],
-			{ ...ENROLL_FLAGS, camp: "edge-1" },
+			ENROLL_FLAGS,
 		);
 		expect(out.ok).toBe(true);
 		expect(JSON.stringify(out)).not.toContain(TOKEN);
@@ -85,7 +79,7 @@ describe("hobo deploy agent aliases of hobo fleet", () => {
 		expect(input.request.tenant).toBe("acme");
 		expect(input.request.identityJwk).not.toContain('"d"');
 		expect(input.dpopProof.split(".")).toHaveLength(3);
-		expect(input.campIds).toEqual(["edge-1"]);
+		expect(input.campIds).toEqual([]);
 		for (const name of ["identity", "sign", "seal"]) {
 			const file = join(dir, "keys", `${name}.jwk.json`);
 			expect((await stat(file)).mode & 0o777).toBe(0o600);

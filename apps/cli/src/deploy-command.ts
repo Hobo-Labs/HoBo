@@ -1,18 +1,20 @@
 import type { CredentialResolver, Outcome } from "@hobo/cd-core";
+import { parseArgv } from "@hobo/cli-shell";
 import type { CommandModule, CommandResult } from "@hobo/commands";
 import { HostingTransitionPhase } from "@hobo/control-plane";
 import { checkHash } from "./_generated/cue/controller/parse.js";
 import {
+	type CdDeployFlags,
 	type CdDeployHost,
+	cdDeployFlags,
 	cdDeployUsage,
 	matchCdSubcommand,
 	runCdDeploySubcommand,
 } from "./cd-deploy.js";
-import { cdFlagsOf, cdRefused, cdUsage, parseCdFormat } from "./cd-render.js";
+import { cdRefused, cdUsage, parseCdFormat } from "./cd-render.js";
 import { topologyFilesOf } from "./cd-topology.js";
 import { defaultHoboHome } from "./hobo-home.js";
 import type { createProductionHostingExecution } from "./hosting-execution.js";
-import { isJsonString, type JsonObject } from "./json.js";
 
 export type OpenedCdHost = Readonly<{
 	host: CdDeployHost;
@@ -43,7 +45,7 @@ export interface DeployCommandDeps {
 
 export function cdTopologyFiles(
 	args: readonly string[],
-	flags: JsonObject,
+	flags: CdDeployFlags,
 	env: Readonly<Record<string, string | undefined>>,
 ): readonly string[] {
 	const files = [...topologyFilesOf(flags, env)];
@@ -51,7 +53,7 @@ export function cdTopologyFiles(
 	if (
 		args[0] === "pipeline" &&
 		args[1] === "apply" &&
-		isJsonString(module) &&
+		module !== undefined &&
 		!module.trim().endsWith(".json")
 	)
 		files.push(module.trim());
@@ -114,8 +116,8 @@ export const openDefaultCdHost: CdHostOpener = async (input) => {
 	};
 };
 
-export function isSimulate(flags: JsonObject): boolean {
-	return flags.simulate === true || flags.simulate === "true";
+export function isSimulate(flags: Readonly<{ simulate?: true }>): boolean {
+	return flags.simulate === true;
 }
 
 async function hostingSubcommand(
@@ -180,14 +182,37 @@ function validEnrollment(args: readonly string[]) {
 	);
 }
 
+export function createCdDeployFallback(
+	deploy: CommandModule<"deploy">,
+): CommandModule<"cd"> {
+	return {
+		run: async (input) => {
+			const { args, flags } = parseArgv(["deploy", ...input.args], {
+				cwd: input.flags.cwd,
+			});
+			return deploy.run({
+				...input,
+				verb: "deploy",
+				args,
+				flags: {
+					...flags,
+					json: flags.json || input.flags.json,
+					verbose: flags.verbose || input.flags.verbose,
+					quiet: flags.quiet || input.flags.quiet,
+				},
+			});
+		},
+	};
+}
+
 export function createDeployCommand(
 	deps: DeployCommandDeps = {},
-): CommandModule {
+): CommandModule<"deploy"> {
 	return {
 		run: async ({ args, flags, context }) => {
 			if (args[0]?.startsWith("hosting-")) return hostingSubcommand(deps, args);
-			const f = cdFlagsOf(flags);
-			if (args.length === 0 || args[0] === "help" || f.help === true)
+			const f = cdDeployFlags(flags);
+			if (args.length === 0 || args[0] === "help" || flags.help)
 				return {
 					ok: true,
 					status: "ok",
@@ -202,7 +227,7 @@ export function createDeployCommand(
 			const env = deps.env ?? process.env;
 			const simulate = isSimulate(f);
 			const format = parseCdFormat(f);
-			const cwd = (isJsonString(f.cwd) && f.cwd) || context.cwd;
+			const cwd = flags.cwd || context.cwd;
 			const match = matchCdSubcommand(args);
 			const enroll = match?.name === "camp enroll";
 			const inspect = match?.name === "camp show" && match.rest.length > 1;

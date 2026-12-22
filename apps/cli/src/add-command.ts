@@ -98,7 +98,9 @@ export interface AddCommandDeps {
 // `--hold` registers WITHOUT approval (registered-but-unmatchable); re-running
 // `hobo add <provider>` on a held provider records the approval. Reads/writes
 // only the local event store — no cloud call, no credential.
-export function createAddCommand(deps: AddCommandDeps = {}): CommandModule {
+export function createAddCommand(
+	deps: AddCommandDeps = {},
+): CommandModule<"add"> {
 	return {
 		run: async ({ args, flags, emitProgress }) => {
 			const { runtime } = deps;
@@ -159,8 +161,7 @@ export function createAddCommand(deps: AddCommandDeps = {}): CommandModule {
 			// explicit approval step.
 			const hold =
 				// SAFETY: assertion required at this I/O or test boundary.
-				Boolean((flags as { hold?: boolean }).hold) ||
-				(!installed && entry.defaultHold === true);
+				flags.hold || (!installed && entry.defaultHold === true);
 			const lastSeq = events.at(-1)?.seq ?? 0;
 
 			if (installed && approved) {

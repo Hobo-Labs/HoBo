@@ -13,7 +13,9 @@ export interface LogsCommandDeps {
 // `hobo dev` session would print). Read-only and offline — no cloud call, no
 // credential. Unlike `hobo dev` (which serves and holds the loop open), this
 // captures the current stream tail and returns it.
-export function createLogsCommand(deps: LogsCommandDeps = {}): CommandModule {
+export function createLogsCommand(
+	deps: LogsCommandDeps = {},
+): CommandModule<"logs"> {
 	return {
 		run: async ({ context, flags, emitProgress }) => {
 			const factory = deps.runtimeFactory ?? createDefaultDevRuntime;

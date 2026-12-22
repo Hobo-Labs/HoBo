@@ -398,24 +398,26 @@ export function activityLines(entry: ActivityEntry): readonly string[] {
 	];
 }
 
+export const CI_ACTIVITY_OPTIONS = {
+	relay: { type: "string" },
+	"token-file": secretOption(),
+	repo: { type: "string" },
+	since: { type: "string" },
+	runner: { type: "string" },
+	outcome: { type: "string" },
+	machine: { type: "string" },
+	limit: { type: "string" },
+	cursor: { type: "string" },
+	json: { type: "boolean" },
+} as const;
+
 function parseActivityArgs(args: readonly string[]) {
 	try {
 		return parseArgs({
 			args: [...args],
 			allowPositionals: false,
 			strict: true,
-			options: {
-				relay: { type: "string" },
-				"token-file": secretOption(),
-				repo: { type: "string" },
-				since: { type: "string" },
-				runner: { type: "string" },
-				outcome: { type: "string" },
-				machine: { type: "string" },
-				limit: { type: "string" },
-				cursor: { type: "string" },
-				json: { type: "boolean" },
-			},
+			options: CI_ACTIVITY_OPTIONS,
 		}).values;
 	} catch (error) {
 		throw ciUsage(
@@ -522,5 +524,6 @@ export const CI_ACTIVITY_COMMAND: CiCommand = {
 	name: "activity",
 	summary:
 		"Each relay job from the relay's route journal: where it ran, why, and every step passed over.",
+	optionsFor: () => CI_ACTIVITY_OPTIONS,
 	run: (context) => stopping(() => activity(context)),
 };

@@ -20,7 +20,7 @@ export interface StubCommandOptions {
 
 export function createStubCommand(
 	options: StubCommandOptions = {},
-): CommandModule {
+): CommandModule<"stub"> {
 	return {
 		run: async ({ context, flags }) => {
 			const projectRoot = resolve(context.projectDir ?? context.cwd);
