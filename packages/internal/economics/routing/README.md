@@ -139,7 +139,7 @@ ExactMicros.smt2 checks the audit conversion against aligned decimal budgets at 
 
 ### Register induction
 
-Run `pnpm typecheck` to check the proof drivers and negative type cases.
+Run `pnpm typecheck` to check the proof drivers and negative type cases. The proof drivers inspect syntax trees from `@hobo/economics-calculator`, so keep the `typescript` pin equal to the one in that package.
 The compiler distinguishes register addresses from raw integers. Only
 binary choices, binary literals, comparisons and binary products can
 supply predicates for negation and rule admission. Z3 checks that these
