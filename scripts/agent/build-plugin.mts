@@ -16,7 +16,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-import { workloadOidcOf } from "../../apps/ci/src/prepare.ts";
+import { workloadOidcOf } from "#hobo/ci";
 import { agentPluginCiActive } from "./check-plugin.ts";
 
 const repoRoot = path.resolve(import.meta.dirname, "..", "..");

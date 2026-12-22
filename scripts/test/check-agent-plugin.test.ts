@@ -16,10 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-	compareSemver,
-	semver,
-} from "../../packages/internal/core/kernel/src/order.ts";
+import { compareSemver, semver } from "#hobo/core/order";
 import {
 	buildAgentPlugin,
 	copyTypescriptPackages,
