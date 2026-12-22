@@ -183,9 +183,9 @@ describe("hobo <family> lifecycle", () => {
 		const iac = recordingIac();
 		const cli = familyCli(runtimeWith(iac), await project());
 
-		const status = await run(cli, ["cd", "status"]);
-		expect(status.exitCode).toBe(0);
-		const changes = dataOf(status.envelope).changes;
+		const plan = await run(cli, ["cd", "plan"]);
+		expect(plan.exitCode).toBe(0);
+		const changes = dataOf(plan.envelope).changes;
 		expect(JSON.stringify(changes)).toContain('"create":3');
 		expect(iac.calls).toEqual([]);
 
