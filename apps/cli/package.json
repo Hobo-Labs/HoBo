@@ -139,7 +139,7 @@
 		"kysely": "^0.29.4",
 		"oxc-transform": "0.162.0",
 		"tar-stream": "3.1.7",
-		"tsrs": "7.1.0-rc.1",
+		"tsrs": "7.1.0",
 		"typescript": "^6.0.3",
 		"zod": "^4.1.13",
 		"@hobo/secrets-locators": "workspace:*",

@@ -18,6 +18,7 @@ import {
 	type ReleasePreviewHost,
 } from "@hobo/cd-core/promotion";
 import type { OperationRef } from "@hobo/cd-core/reconcile";
+import { compareInstants, instant } from "@hobo/core/order";
 import { parseOwnerCredentialLocator } from "@hobo/secrets-locators/owner-credentials";
 import type { DurableEventStore } from "@hobo-labs/core";
 import type { StagedApplication } from "./cd-release-sources.js";
@@ -174,7 +175,7 @@ export function createRepositoryPreviews(
 			step.operation !== action ||
 			plan.tenant !== d.tenant ||
 			plan.tenant !== ctx.tenant ||
-			ctx.now() >= plan.expiresAt ||
+			compareInstants(instant(ctx.now()), instant(plan.expiresAt)) >= 0 ||
 			step.configDigest !== previewConfigDigest(ctx.tenant, head, settings) ||
 			plan.projectedMinor > plan.ceilingMinor ||
 			settings.secrets.length
@@ -205,7 +206,8 @@ export function createRepositoryPreviews(
 		return approved;
 	};
 	async function grant(lease: PreviewLease, ctx: CdContext) {
-		if (ctx.now() >= lease.expiresAt) return denied();
+		if (compareInstants(instant(ctx.now()), instant(lease.expiresAt)) >= 0)
+			return denied();
 		const reviewed = await review(scope(lease), "preview", ctx);
 		const step = reviewed?.plan.assignments.find(
 			(s) => s.stepId === reviewed.stepId,

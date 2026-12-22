@@ -11,6 +11,7 @@ import {
 } from "@hobo/cd-core/service";
 import { inputOrDefault, readEnvironment } from "@hobo/core/input";
 import { checkInputText } from "@hobo/core/input-schemas";
+import { compareInstants, instant } from "@hobo/core/order";
 import type { CdOperatorGrant } from "./_generated/cue/hobo/types.js";
 import type { CdOperatorRequest } from "./cd-listener.js";
 import type { CdReleaseOperators } from "./cd-operators.js";
@@ -88,7 +89,7 @@ function bindActions(
 				actor.kind !== "user" ||
 				actor.id !== grant.actor ||
 				!grant.apps.includes(scope.app) ||
-				ctx.now() >= grant.expiresAt
+				compareInstants(instant(ctx.now()), instant(grant.expiresAt)) >= 0
 			)
 				return;
 			return grant.role;
