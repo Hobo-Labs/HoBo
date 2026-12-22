@@ -1,0 +1,28 @@
+generator client {
+  provider = "prisma-client-js"
+  engineType = "client"
+}
+datasource db {
+  provider = "postgresql"
+  url = env("HOBO_TEST_POSTGRES_URL")
+}
+model events {
+  global_position BigInt @id
+  stream_id String
+  seq Int
+  id String
+  type String
+  v Int
+  ts String
+  actor String
+  tenant String
+  project String?
+  causation_id String?
+  correlation_id String?
+  lane String?
+  payload_codec String
+  data String
+  metadata_codec String
+  meta String
+  idempotency_key String?
+}

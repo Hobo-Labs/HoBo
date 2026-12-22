@@ -35,36 +35,36 @@ describe("cueBinary without HOBO_CUE_BIN", () => {
 		const env = { PATH: process.env.PATH ?? "" };
 		const cue = cueBinary(env);
 		expect(execFileSync(cue, ["version"], { encoding: "utf8", env })).toMatch(
-			/^cue version v?0\.18\.0$/mu,
+			/^cue version v?0\.18\.1$/mu,
 		);
 	});
 });
 
 describe.runIf(POSIX)("cueBinary", () => {
-	it("takes a cue whose first line is `cue version v0.18.0`", () => {
+	it("takes a cue whose first line is `cue version v0.18.1`", () => {
 		const cue = fakeCue(join(scratch, "v"), `cue version ${CUE_VERSION}`);
 		expect(cueBinary({ HOBO_CUE_BIN: cue }, bareRoot)).toBe(cue);
 	});
 
-	it("takes `cue version 0.18.0`, without the v, as schema-tools does", () => {
-		const cue = fakeCue(join(scratch, "no-v"), "cue version 0.18.0");
+	it("takes `cue version 0.18.1`, without the v, as schema-tools does", () => {
+		const cue = fakeCue(join(scratch, "no-v"), "cue version 0.18.1");
 		expect(cueBinary({ HOBO_CUE_BIN: cue }, bareRoot)).toBe(cue);
 	});
 
 	it("refuses another patch version, naming both", () => {
 		const cue = fakeCue(join(scratch, "patch"), "cue version v0.18.3");
 		expect(() => cueBinary({ HOBO_CUE_BIN: cue }, bareRoot)).toThrow(
-			/is cue v0\.18\.3, not cue v0\.18\.0/u,
+			/is cue v0\.18\.3, not cue v0\.18\.1/u,
 		);
 	});
 
-	it("reads only the first line: `cue version v0.18.0` on a later one is refused", () => {
+	it("reads only the first line: `cue version v0.18.1` on a later one is refused", () => {
 		const cue = fakeCue(
 			join(scratch, "second-line"),
-			"cue (devel)\ncue version v0.18.0",
+			"cue (devel)\ncue version v0.18.1",
 		);
 		expect(() => cueBinary({ HOBO_CUE_BIN: cue }, bareRoot)).toThrow(
-			/is "cue \(devel\)", not cue v0\.18\.0/u,
+			/is "cue \(devel\)", not cue v0\.18\.1/u,
 		);
 	});
 
@@ -85,7 +85,7 @@ describe.runIf(POSIX)("cueBinary", () => {
 
 	it("fails loudly, naming the remedy, when no cue is cached or on PATH", () => {
 		expect(() => cueBinary({ PATH: join(scratch, "empty") }, bareRoot)).toThrow(
-			/cue v0\.18\.0 not found \(PATH's cue: .*\): run mise install/u,
+			/cue v0\.18\.1 not found \(PATH's cue: .*\): run mise install/u,
 		);
 	});
 });

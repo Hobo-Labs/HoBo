@@ -1,0 +1,386 @@
+{
+	"CdStage": {
+		"assumptions": [
+			"whole numbers are exact: a number stays within ±2^53, and a bigint has no limit",
+			"a duration an input holds is a whole number of milliseconds",
+			"code between two waits takes no time: a time limit never stops a computation that does not wait",
+			"an event or rejection whose fields fail its schema crashes the command, and nothing is committed"
+		],
+		"unread": [
+			"state.config.upstreamStages: a check written by hand",
+			"state.config.flowTarget: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"state.config.originSlots[n].slotId: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"state.currentFreightDigest: a string matching the RegExp ^sha256:.+$",
+			"ConfigureCdStage.config.upstreamStages: a check written by hand",
+			"ConfigureCdStage.config.flowTarget: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"ConfigureCdStage.config.originSlots[n].slotId: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"ConfigureCdStage.slotConfig.slotId: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"ConfigureCdStage.slotConfig.upstreamStages: a check written by hand",
+			"ConfigureCdStage.previous.slotId: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"ConfigureCdStage.previous.currentFreightDigest: a string matching the RegExp ^sha256:.+$",
+			"ConfigureCdStage.payload.originSlot: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"RequestStagePromotion.payload.freightDigest: a string matching the RegExp ^sha256:.+$",
+			"RequestStagePromotion.payload.flowTarget: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"RequestStagePromotion.payload.originSlot: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"RequestStagePromotion.payload.supersededFreightDigest: a string matching the RegExp ^sha256:.+$",
+			"TailStageAutoPromotionHoldSet.payload.originSlot: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"TailStageAutoPromotionHoldSet.payload.freightDigest: a string matching the RegExp ^sha256:.+$",
+			"TailStageAutoPromotionHoldCleared.payload.originSlot: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"TailStagePromotionStarted.payload.freightDigest: a string matching the RegExp ^sha256:.+$",
+			"TailStagePromotionStarted.payload.flowTarget: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$",
+			"TailStagePromotionStarted.payload.originSlot: a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$"
+		],
+		"unkept": [
+			"ConfigureCdStage writes state.config.upstreamStages, which has to be a check written by hand: the prover does not read that check, so it is not proved kept",
+			"ConfigureCdStage writes state.config.flowTarget, which has to be a string matching the RegExp ^[a-z0-9][a-z0-9-]{0,62}$: the prover does not read that check, so it is not proved kept",
+			"ConfigureCdStage writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"RequestStagePromotion writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"CompleteStagePromotion writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept",
+			"TailStagePromotionStarted writes state.currentFreightDigest, which has to be a string matching the RegExp ^sha256:.+$: the prover does not read that check, so it is not proved kept"
+		],
+		"steps": [
+			{
+				"command": "ConfigureCdStage",
+				"events": [
+					"CdStageConfigured"
+				],
+				"rules": [
+					"verifiedFreight"
+				],
+				"paths": 48,
+				"verdicts": [
+					"Proved"
+				],
+				"bounds": [],
+				"compared": 0,
+				"uncompared": 42
+			},
+			{
+				"command": "ConfigureCdStage",
+				"events": [
+					"StageAutoPromotionHoldCleared"
+				],
+				"rules": [
+					"verifiedFreight"
+				],
+				"paths": 49,
+				"verdicts": [
+					"Bounded"
+				],
+				"bounds": [
+					"state.slots was tried with up to 2 items"
+				],
+				"compared": 0,
+				"uncompared": 43
+			},
+			{
+				"command": "RequestStagePromotion",
+				"events": [
+					"StagePromotionStarted"
+				],
+				"rules": [
+					"verifiedFreight"
+				],
+				"paths": 127,
+				"verdicts": [
+					"Proved"
+				],
+				"bounds": [],
+				"compared": 0,
+				"uncompared": 121
+			},
+			{
+				"command": "RequestStagePromotion",
+				"events": [
+					"StagePromotionQueued"
+				],
+				"rules": [
+					"verifiedFreight"
+				],
+				"paths": 337,
+				"verdicts": [
+					"Proved"
+				],
+				"bounds": [],
+				"compared": 0,
+				"uncompared": 331
+			},
+			{
+				"command": "RequestStagePromotion",
+				"events": [
+					"StagePromotionSuperseded"
+				],
+				"rules": [
+					"verifiedFreight"
+				],
+				"paths": 13,
+				"verdicts": [
+					"Proved"
+				],
+				"bounds": [],
+				"compared": 0,
+				"uncompared": 7
+			},
+			{
+				"command": "CompleteStagePromotion",
+				"events": [
+					"StagePromotionCompleted"
+				],
+				"rules": [
+					"verifiedFreight"
+				],
+				"paths": 2337,
+				"verdicts": [
+					"Bounded"
+				],
+				"bounds": [
+					"state.slots was tried with up to 2 items"
+				],
+				"compared": 1,
+				"uncompared": 2330
+			},
+			{
+				"command": "CompleteStagePromotion",
+				"events": [
+					"StageAutoPromotionHoldSet"
+				],
+				"rules": [
+					"verifiedFreight"
+				],
+				"paths": 49,
+				"verdicts": [
+					"Bounded"
+				],
+				"bounds": [
+					"state.slots was tried with up to 2 items"
+				],
+				"compared": 0,
+				"uncompared": 43
+			},
+			{
+				"command": "CompleteStagePromotion",
+				"events": [
+					"StageAutoPromotionHoldCleared"
+				],
+				"rules": [
+					"verifiedFreight"
+				],
+				"paths": 49,
+				"verdicts": [
+					"Bounded"
+				],
+				"bounds": [
+					"state.slots was tried with up to 2 items"
+				],
+				"compared": 0,
+				"uncompared": 43
+			},
+			{
+				"command": "CompleteStagePromotion",
+				"events": [
+					"StagePromotionStarted"
+				],
+				"rules": [
+					"verifiedFreight"
+				],
+				"paths": 127,
+				"verdicts": [
+					"Proved"
+				],
+				"bounds": [],
+				"compared": 0,
+				"uncompared": 121
+			}
+		]
+	},
+	"GhRelayRouter": {
+		"assumptions": [
+			"whole numbers are exact: a number stays within ±2^53, and a bigint has no limit",
+			"a duration an input holds is a whole number of milliseconds",
+			"code between two waits takes no time: a time limit never stops a computation that does not wait",
+			"an event or rejection whose fields fail its schema crashes the command, and nothing is committed",
+			"relayDistinctDeliveries, relayUniqueOrders, relayUniqueRetryJobs are each a pure function: the same result for the same arguments, nothing changed, and a result its place in a state or an event allows"
+		],
+		"unread": [
+			"state.orders[n].repository: a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$",
+			"RouteGhJob.repository: a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$",
+			"RouteGhJob.context.repository: a string matching the RegExp ^[A-Za-z0-9_.-]{1,100}\\/[A-Za-z0-9_.-]{1,100}$"
+		],
+		"unkept": [],
+		"steps": [
+			{
+				"command": "RouteGhJob",
+				"events": [
+					"GhProviderTrialStarted"
+				],
+				"rules": [
+					"uniqueOrders",
+					"uniqueRetryJobs",
+					"distinctDeliveries"
+				],
+				"paths": 7,
+				"verdicts": [
+					"Bounded"
+				],
+				"bounds": [
+					"state.providerHealth was tried with up to 2 items"
+				],
+				"compared": 7,
+				"uncompared": 0
+			},
+			{
+				"command": "RouteGhJob",
+				"events": [
+					"GhRouteDecisionRecorded"
+				],
+				"rules": [
+					"uniqueOrders",
+					"uniqueRetryJobs",
+					"distinctDeliveries"
+				],
+				"paths": 481,
+				"verdicts": [
+					"Bounded"
+				],
+				"bounds": [
+					"command.machines was tried with up to 2 items"
+				],
+				"compared": 481,
+				"uncompared": 0
+			}
+		]
+	},
+	"StationFleet": {
+		"assumptions": [
+			"whole numbers are exact: a number stays within ±2^53, and a bigint has no limit",
+			"a duration an input holds is a whole number of milliseconds",
+			"code between two waits takes no time: a time limit never stops a computation that does not wait",
+			"an event or rejection whose fields fail its schema crashes the command, and nothing is committed"
+		],
+		"unread": [],
+		"unkept": [],
+		"steps": [
+			{
+				"command": "ReserveBalancedSlot",
+				"events": [
+					"BalancedSlotReserved"
+				],
+				"rules": [
+					"uniqueSlots",
+					"uniqueJobs"
+				],
+				"paths": 22,
+				"verdicts": [
+					"Bounded"
+				],
+				"bounds": [
+					"state.reservations was tried with up to 2 items"
+				],
+				"compared": 19,
+				"uncompared": 0
+			},
+			{
+				"command": "ReserveBalancedSlot",
+				"events": [
+					"BalancedSlotReserved"
+				],
+				"rules": [
+					"uniquePools",
+					"poolOccupancy"
+				],
+				"paths": 132,
+				"verdicts": [
+					"Bounded"
+				],
+				"bounds": [
+					"state.pools was tried with up to 2 items, state.reservations was tried with up to 2 items"
+				],
+				"compared": 67,
+				"uncompared": 0
+			},
+			{
+				"command": "ReserveBalancedSlot",
+				"events": [
+					"BalancedSlotReserved"
+				],
+				"rules": [
+					"uniquePayers",
+					"fundedReservations",
+					"payerBalance"
+				],
+				"paths": 96,
+				"verdicts": [
+					"Bounded"
+				],
+				"bounds": [
+					"state.payerExposure was tried with up to 2 items, state.reservations was tried with up to 2 items"
+				],
+				"compared": 67,
+				"uncompared": 0
+			},
+			{
+				"command": "ReleaseBalancedSlot",
+				"events": [
+					"BalancedSlotReleased",
+					"BalancedSlotReleaseSkipped"
+				],
+				"rules": [
+					"uniqueSlots",
+					"uniqueJobs"
+				],
+				"paths": 9,
+				"verdicts": [
+					"Bounded"
+				],
+				"bounds": [
+					"state.reservations was tried with up to 2 items"
+				],
+				"compared": 6,
+				"uncompared": 0
+			},
+			{
+				"command": "ReleaseBalancedSlot",
+				"events": [
+					"BalancedSlotReleased",
+					"BalancedSlotReleaseSkipped"
+				],
+				"rules": [
+					"uniqueSlots",
+					"uniquePools",
+					"poolOccupancy"
+				],
+				"paths": 119,
+				"verdicts": [
+					"Bounded"
+				],
+				"bounds": [
+					"state.reservations was tried with up to 2 items, state.pools was tried with up to 2 items"
+				],
+				"compared": 24,
+				"uncompared": 0
+			},
+			{
+				"command": "ReleaseBalancedSlot",
+				"events": [
+					"BalancedSlotReleased",
+					"BalancedSlotReleaseSkipped"
+				],
+				"rules": [
+					"uniqueSlots",
+					"uniquePayers",
+					"fundedReservations",
+					"payerBalance"
+				],
+				"paths": 77,
+				"verdicts": [
+					"Bounded"
+				],
+				"bounds": [
+					"state.reservations was tried with up to 2 items, state.payerExposure was tried with up to 2 items"
+				],
+				"compared": 24,
+				"uncompared": 0
+			}
+		]
+	}
+}

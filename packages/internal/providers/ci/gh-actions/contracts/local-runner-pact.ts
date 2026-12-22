@@ -21,8 +21,8 @@ import { createRelayHandler } from "../src/http-handler.js";
 import { createNodeRelayHandler } from "../src/node-http.js";
 import { harness, persist, queued, reserve, SECRET } from "../test/fixtures.js";
 
-export const consumer = "HoboCiLocalWorkflowAcceptance";
-export const provider = "HoboCiLocalRelay";
+import { consumer, provider } from "./relay-participants.js";
+
 const exampleLease = "00000000-0000-4000-8000-000000000001";
 const claimPath = `/ci/leases/${exampleLease}/jit`;
 const responseHeaders = {
@@ -317,11 +317,14 @@ export async function verifyLocalRunnerPact(
 	// Pact logs a state handler that throws and carries on; collect them so an
 	// interaction cannot pass against a state that was never arranged or checked.
 	const stateFailures: string[] = [];
+	const completedSteps: string[] = [];
 	const strictly =
 		<T>(name: string, step: () => Promise<T>) =>
 		async () => {
 			try {
-				return await step();
+				const result = await step();
+				completedSteps.push(name);
+				return result;
 			} catch (error) {
 				stateFailures.push(
 					`${name}: ${error instanceof Error ? error.message : "failed"}`,
@@ -492,6 +495,19 @@ export async function verifyLocalRunnerPact(
 			},
 		}).verifyProvider();
 		assert.deepEqual(stateFailures, []);
+		const expectedSteps = scenarios.flatMap((description) => {
+			if (description === "webhook:provider-unavailable")
+				return [
+					"admission:api-unavailable setup",
+					"admission:api-unavailable outcome",
+				];
+			if (description.startsWith("admission:"))
+				return [`${description} setup`, `${description} outcome`];
+			return description.startsWith("claim:")
+				? [`${description} setup`]
+				: ["relay:serving setup"];
+		});
+		assert.deepEqual(completedSteps.sort(), expectedSteps.sort());
 		assert.deepEqual(current.h.api.violations, []);
 	} finally {
 		await new Promise<void>((done, reject) =>

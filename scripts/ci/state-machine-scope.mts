@@ -43,6 +43,13 @@ export const DRIVERS: readonly string[] = [
 	"scripts/checks/all-state-machines.sh",
 	"scripts/checks/formal-skill-seconds.tsv",
 	"scripts/checks/state-machine.sh",
+	"scripts/checks/measured-proofs.tsv",
+	"tools/model-check/src/measured-models.tsv",
+	"tools/model-check/install-native.sh",
+	"tools/model-check/src/native.mts",
+	"scripts/checks/proof-engine.mts",
+	"scripts/checks/z3-proof.mts",
+	"scripts/checks/smt.mts",
 	"scripts/lib/ensure-formal-build.mts",
 	"scripts/ci/lanes/state-machine-verification.sh",
 	"scripts/ci/prefetch-formal-verification-tools.mts",
@@ -50,7 +57,7 @@ export const DRIVERS: readonly string[] = [
 	"scripts/ci/deps-layer.mts",
 	"scripts/ci/pnpm-install.mts",
 	"scripts/dev/ensure-ts-autocode-links.mts",
-	"scripts/lib/model-check.mts",
+	"tools/model-check/src/model-check.mts",
 ];
 
 export const WORKFLOW_INPUTS: readonly RegExp[] = [

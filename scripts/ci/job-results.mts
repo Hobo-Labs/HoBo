@@ -3,7 +3,7 @@ import { asList, asObject, asText, type JsonValue } from "./attestation.mts";
 import {
 	type ContextLookup,
 	type ExprValue,
-	evaluateExpression,
+	prepareExpression,
 	truthy,
 } from "./attested-jobs.mts";
 
@@ -138,47 +138,59 @@ export function settleRun(
 	graph: NeedsGraph,
 	scenario: RunScenario,
 ): ReadonlyMap<string, Settled> {
-	const settled = new Map<string, Settled>();
-	for (const id of topologicalOrder(graph)) {
+	return prepareRun(graph)(scenario);
+}
+
+export function prepareRun(graph: NeedsGraph) {
+	const jobs = topologicalOrder(graph).map((id) => {
 		const node = graph.get(id);
-		if (node === undefined) continue;
-		const ancestors = [...ancestorsOf(graph, id)].map(
-			(ancestor) => settled.get(ancestor)?.result,
-		);
+		if (!node) throw new Error(`Unknown job ${id}`);
+		const condition = node.condition ?? "success()";
+		return {
+			id,
+			ancestors: [...ancestorsOf(graph, id)],
+			root: node.needs.length === 0,
+			always: /\balways\s*\(\s*\)/iu.test(condition),
+			evaluate: prepareExpression(
+				STATUS_CALL.test(condition) ? condition : `success() && (${condition})`,
+			),
+		};
+	});
+	return (scenario: RunScenario): ReadonlyMap<string, Settled> => {
+		const settled = new Map<string, Settled>();
+		const lookup = needsLookup(settled, scenario.context);
 		const status = new Map([
 			["always", true],
 			["cancelled", scenario.runCancelled],
-			[
-				"success",
-				(node.needs.length === 0 || !scenario.runCancelled) &&
-					ancestors.every((result) => result === "success"),
-			],
-			["failure", ancestors.some((result) => result === "failure")],
 		]);
-		const condition = node.condition ?? "success()";
-		const source = STATUS_CALL.test(condition)
-			? condition
-			: `success() && (${condition})`;
-		const runs = truthy(
-			evaluateExpression(
-				source,
-				needsLookup(settled, scenario.context),
-				status,
-			),
-		);
-		if (!runs) {
-			settled.set(id, { result: "skipped", outputs: {} });
-			continue;
+		for (const { id, ancestors, root, always, evaluate } of jobs) {
+			status.set(
+				"success",
+				(root || !scenario.runCancelled) &&
+					ancestors.every(
+						(ancestor) => settled.get(ancestor)?.result === "success",
+					),
+			);
+			status.set(
+				"failure",
+				ancestors.some(
+					(ancestor) => settled.get(ancestor)?.result === "failure",
+				),
+			);
+			if (!truthy(evaluate(lookup, status))) {
+				settled.set(id, { result: "skipped", outputs: {} });
+				continue;
+			}
+			if (scenario.runCancelled && !always) {
+				settled.set(id, { result: "cancelled", outputs: {} });
+				continue;
+			}
+			const outcome = scenario.outcome(id, settled);
+			settled.set(id, {
+				result: outcome.result,
+				outputs: outcome.result === "success" ? (outcome.outputs ?? {}) : {},
+			});
 		}
-		if (scenario.runCancelled && !/\balways\s*\(\s*\)/iu.test(condition)) {
-			settled.set(id, { result: "cancelled", outputs: {} });
-			continue;
-		}
-		const outcome = scenario.outcome(id, settled);
-		settled.set(id, {
-			result: outcome.result,
-			outputs: outcome.result === "success" ? (outcome.outputs ?? {}) : {},
-		});
-	}
-	return settled;
+		return settled;
+	};
 }

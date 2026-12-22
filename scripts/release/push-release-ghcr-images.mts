@@ -339,9 +339,13 @@ export function buildReleaseGhcrImages(options: {
 export function* releaseLayoutBlobs(
 	images: readonly ReleaseImage[],
 ): Generator<Uint8Array> {
+	const sent = new Set<string>();
 	for (const image of images)
-		for (const blob of image.layout?.blobs ?? [])
-			yield new Uint8Array(readFileSync(blob.path));
+		for (const blob of image.layout?.blobs ?? []) {
+			if (sent.has(blob.digest)) continue;
+			sent.add(blob.digest);
+			yield readFileSync(blob.path);
+		}
 }
 
 /**

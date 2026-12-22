@@ -1,5 +1,6 @@
-import { fromBinary, type Message } from "@bufbuild/protobuf";
+import type { Message } from "@bufbuild/protobuf";
 import type { GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { fromBinary } from "@hobo/core/protobuf";
 import {
 	KeyPurpose,
 	type MemberRecord,

@@ -34,7 +34,9 @@
 		"@hobo/testing-contract-harness": "workspace:*",
 		"vitest": "^5.1.2",
 		"@hobo/runtime-local": "workspace:*",
-		"@hobo/runners-github": "workspace:*"
+		"@hobo/runners-github": "workspace:*",
+		"@hobo/economics-broker": "workspace:*",
+		"@hobo/economics-pricing": "workspace:*"
 	},
 	"description": "HoBo operator SDK: executable runbooks, scoped waivers, reversible chaos experiments, provider generation, and local or explicitly configured remote runners."
 }

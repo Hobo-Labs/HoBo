@@ -277,7 +277,7 @@ template?: string
 type?: string
 }
 export interface CiPolicyPool {
-architecture?: "x64"
+architecture: ("x64" | "arm64")
 label?: "hobo"
 os?: "linux"
 }

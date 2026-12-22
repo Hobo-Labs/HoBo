@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { z } from "zod";
+import { resolveTurboInvoke } from "../ci/turbo-invoke.mts";
 
 import { commandForPlatform, sanitizeNodeOptions } from "./env.ts";
 import {
@@ -44,11 +45,12 @@ function shardInputProblems(
 }
 
 export function unitTestCoverageProblems(): string[] {
-	const invocation = commandForPlatform("pnpm", [
-		"exec",
-		"turbo",
+	const { command, prefix } = resolveTurboInvoke();
+	const invocation = commandForPlatform(command, [
+		...prefix,
 		"run",
 		...rootUnitTaskNames,
+		"--only",
 		"--dry=json",
 	]);
 	const result = spawnSync(invocation.command, invocation.args, {

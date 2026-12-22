@@ -301,3 +301,22 @@ describe("access + player + retention", () => {
 		expect(REPLAY_PRIVACY_SCHEMA).toBe("hobo.replay-privacy/v1");
 	});
 });
+
+it("reuses recorded meter sequence and time for playback", () => {
+	const sink = createMemoryMeterSink();
+	const input = {
+		sessionId: "s",
+		stationId: "station",
+		tenant: "test",
+		at: "2026-01-01T00:00:00.000Z",
+		seq: 7,
+	};
+	expect(meterIngest(sink, { ...input, bytes: 8 })).toMatchObject({
+		time: input.at,
+		seq: 7,
+	});
+	expect(meterPlayerAccess(sink, { ...input, seq: 8 })).toMatchObject({
+		time: input.at,
+		seq: 8,
+	});
+});

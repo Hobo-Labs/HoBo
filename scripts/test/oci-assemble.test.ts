@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	dockerArchiveManifest,
@@ -23,6 +24,7 @@ import { assemblyFromDockerBuild } from "../release/build-release-oci-image.mts"
 import {
 	assembleOciImage,
 	ignored,
+	layerCompression,
 	parseDockerignore,
 	planDockerfile,
 	readBaseImage,
@@ -340,6 +342,263 @@ describe("oci-assemble", () => {
 		]);
 	});
 
+	it.each([
+		[
+			"/srv/tools",
+			[
+				"node_modules/vendor/index.js",
+				"node_modules/@hobo/internal/index.js",
+				"node_modules/@hobo-labs/sdk/index.js",
+				"main.js",
+			],
+		],
+		[
+			"/plugins",
+			[
+				"wasm/node_modules/vendor/index.js",
+				"wasm/index.js",
+				"secret/index.js",
+				"secret/node_modules/vendor/index.js",
+			],
+		],
+		["/site/dist", ["_astro/script.js", "examples/worker.wasm", "index.html"]],
+		["/sdk/artifacts", ["one.tgz", "two.tgz", "MANIFEST.json"]],
+	] as const)("isolates edits under %s", async (dest, paths) => {
+		const ctx = scratch();
+		const base = baseLayout();
+		const cache = scratch();
+		writeFileSync(join(ctx, "Dockerfile"), `FROM base\nCOPY payload ${dest}\n`);
+		for (const path of paths) {
+			const file = join(ctx, "payload", path);
+			mkdirSync(join(file, ".."), { recursive: true });
+			writeFileSync(file, "initial");
+		}
+		let previous = (await assemble(ctx, base, cache)).image;
+		expect(previous.layers.length).toBeGreaterThanOrEqual(paths.length);
+		const changed = new Set<number>();
+		for (const path of paths) {
+			writeFileSync(join(ctx, "payload", path), "updated payload");
+			const next = (await assemble(ctx, base, cache)).image;
+			const edits = next.layers.flatMap((layer, i) =>
+				layer.digest === previous.layers[i]?.digest ? [] : [i],
+			);
+			expect(edits).toHaveLength(1);
+			for (const index of edits) changed.add(index);
+			previous = next;
+		}
+		expect(changed.size).toBe(paths.length);
+	});
+
+	it("bounds package layers and preserves hard links between packages", async () => {
+		const ctx = context();
+		const base = baseLayout();
+		const cache = scratch();
+		const scope = join(ctx, "app/node_modules/@hobo");
+		for (let i = 0; i < 40; i++) {
+			const dir = join(scope, String(i));
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(join(dir, "index.js"), String(i));
+		}
+		const first = await assemble(ctx, base, cache);
+		expect(first.image.layers).toHaveLength(23);
+		writeFileSync(join(scope, "39/index.js"), "changed");
+		const edit = await assemble(ctx, base, cache);
+		expect(
+			edit.image.layers.filter(
+				(layer, i) => layer.digest !== first.image.layers[i]?.digest,
+			),
+		).toHaveLength(1);
+		linkSync(join(scope, "0/index.js"), join(scope, "1/linked.js"));
+		expect((await assemble(ctx, base, cache)).image.layers).toHaveLength(1);
+	});
+
+	it("applies the last matching ancestor rule and handles optional globstar directories", () => {
+		const rules = parseDockerignore(
+			"**/hidden\n!app/**\napp/**/temp/**\n!app/**/temp/keep\n**/*.map",
+		);
+		for (const path of [
+			"hidden",
+			"hidden/child",
+			"app/temp/lost",
+			"app/a/temp/lost",
+			"app/a/temp/keep/a.map",
+			"a.map",
+		])
+			expect(ignored(rules, path), path).toBe(true);
+		for (const path of [
+			"app/hidden",
+			"app/a/temp/keep",
+			"app/temp/keep/a.js",
+			"app/tempfile",
+			"a.js",
+		])
+			expect(ignored(rules, path), path).toBe(false);
+	});
+
+	it("limits faster compression to large plugin dependency trees", () => {
+		const file = {
+			type: "file",
+			path: "plugins/wasm/node_modules/sdk/tool",
+			size: 64 * 1024 * 1024,
+		} as const;
+		const second = { ...file, path: `${file.path}2` };
+		expect(layerCompression([file, second])).toBe(4);
+		const larger = { ...second, size: second.size + 1 };
+		expect(layerCompression([file, larger])).toBe(2);
+		for (const path of [
+			"plugins/wasm/data",
+			"plugins/wasm/node_modules2/data",
+			"site/dist/tool.wasm",
+			"app/node_modules/sdk/tool",
+		]) {
+			expect(layerCompression([file, { ...larger, path }])).toBe(4);
+		}
+	});
+
+	it("reuses site archives and WebAssembly after a page edit in manifest order", async () => {
+		const ctx = scratch();
+		const base = baseLayout();
+		const cache = scratch();
+		const dist = join(ctx, "dist");
+		mkdirSync(join(dist, "_astro"), { recursive: true });
+		writeFileSync(join(ctx, "Dockerfile"), "FROM base\nCOPY dist /site/dist\n");
+		for (const path of [
+			"_astro/index.js",
+			"index.html",
+			"app.wasm",
+			"runtime.tar.xz",
+		])
+			writeFileSync(join(dist, path), Buffer.alloc(1024 * 64));
+		const archive = Buffer.alloc(5 * 1024 * 1024, 42);
+		writeFileSync(join(dist, "examples.zip"), archive);
+		const cold = await assemble(ctx, base, cache);
+		expect(cold.image.layers).toHaveLength(4);
+		const packed = cold.image.layers.find((layer) => layer.size > 4096);
+		if (!packed) throw new Error("Missing site archive layer");
+		const bytes = readFileSync(
+			join(cold.outDir, "blobs", "sha256", packed.digest.slice(7)),
+		);
+		expect(sha256(bytes)).toBe(packed.digest);
+		const tar = gunzipSync(bytes);
+		expect(sha256(tar)).toBe(packed.diffId);
+		expect(tar.includes(archive)).toBe(true);
+		expect(cold.config.rootfs.diff_ids.slice(-4)).toEqual(
+			cold.image.layers.map((l) => l.diffId),
+		);
+		expect(packed.size).toBeLessThan(128 * 1024);
+		expect((await assemble(ctx, base, cache)).image).toEqual(cold.image);
+		writeFileSync(join(dist, "index.html"), "updated");
+		const edit = await assemble(ctx, base, cache);
+		expect(edit.image.layers.slice(0, -1)).toEqual(
+			cold.image.layers.slice(0, -1),
+		);
+		expect(edit.image.layers.at(-1)).not.toEqual(cold.image.layers.at(-1));
+	});
+
+	it("inherits the CLI filesystem without scanning or appending an empty MCP layer", async () => {
+		const ctx = context();
+		const cli = await assemble(ctx, baseLayout());
+		const cache = scratch();
+		writeFileSync(
+			join(ctx, "Dockerfile"),
+			'FROM cli\nLABEL revision=next\nVOLUME ["/data"]\nENTRYPOINT ["hobo-mcp"]\n',
+		);
+		const mcp = await assemble(ctx, cli.outDir, cache);
+		expect(mcp.config.config.Entrypoint).toEqual(["hobo-mcp"]);
+		expect(mcp.config.config.Labels.revision).toBe("next");
+		expect(mcp.config.rootfs).toEqual(cli.config.rootfs);
+		expect(mcp.manifest.layers).toEqual(cli.manifest.layers);
+		expect(mcp.image.layers).toEqual([]);
+		expect(readdirSync(cache)).toEqual([]);
+	});
+
+	it("stores SDK tarballs across gzip members and reuses them across metadata changes", async () => {
+		const ctx = scratch();
+		const base = baseLayout();
+		const cache = scratch();
+		const artifacts = join(ctx, "artifacts");
+		mkdirSync(artifacts);
+		writeFileSync(
+			join(ctx, "Dockerfile"),
+			"FROM base\nCOPY artifacts /sdk/artifacts\n",
+		);
+		const packed = gzipSync(Buffer.alloc(5 * 1024 * 1024), { level: 0 });
+		writeFileSync(join(artifacts, "package.tgz"), packed);
+		writeFileSync(join(artifacts, "MANIFEST.json"), "{}");
+		const sdk = await assemble(ctx, base, cache);
+		const layer = sdk.image.layers[0];
+		expect(layer?.size).toBeGreaterThan(packed.length);
+		const bytes = readFileSync(
+			join(
+				sdk.outDir,
+				"blobs",
+				"sha256",
+				sdk.manifest.layers.at(-2).digest.slice(7),
+			),
+		);
+		expect(sha256(bytes)).toBe(layer?.digest);
+		const tar = gunzipSync(bytes);
+		expect(sha256(tar)).toBe(layer?.diffId);
+		expect(tar.includes(packed)).toBe(true);
+		expect((await assemble(ctx, base, cache)).image.digest).toBe(
+			sdk.image.digest,
+		);
+		writeFileSync(join(artifacts, "other.txt"), "additional payload");
+		const mixed = await assemble(ctx, base, cache);
+		expect(mixed.image.layers[0]).toEqual(layer);
+		expect(mixed.image.layers[1]).not.toEqual(sdk.image.layers[1]);
+	});
+
+	it("invalidates only the changed app or dependency layer and preserves cross-layer hard links", async () => {
+		const ctx = context();
+		const base = baseLayout();
+		const cache = scratch();
+		const modules = join(ctx, "app", "node_modules");
+		mkdirSync(modules);
+		const pkg = join(modules, "pkg.js");
+		writeFileSync(pkg, "v1");
+		const first = await assemble(ctx, base, cache);
+		expect(first.image.layers).toHaveLength(2);
+		expect(first.config.rootfs.diff_ids.slice(-2)).toEqual(
+			first.image.layers.map((layer) => layer.diffId),
+		);
+		expect(
+			first.manifest.layers.slice(-2).map((layer: BlobRef) => layer.digest),
+		).toEqual(first.image.layers.map((layer) => layer.digest));
+		expect((await assemble(ctx, base, cache)).image.digest).toBe(
+			first.image.digest,
+		);
+		writeFileSync(join(ctx, "app", "main.js"), "changed");
+		const edit = await assemble(ctx, base, cache);
+		expect(edit.image.layers[0]).toEqual(first.image.layers[0]);
+		expect(edit.image.layers[1]).not.toEqual(first.image.layers[1]);
+		writeFileSync(pkg, "v2");
+		const updated = await assemble(ctx, base, cache);
+		expect(updated.image.layers[0]).not.toEqual(edit.image.layers[0]);
+		expect(updated.image.layers[1]).toEqual(edit.image.layers[1]);
+		linkSync(pkg, join(ctx, "app", "linked.js"));
+		expect((await assemble(ctx, base, cache)).image.layers).toHaveLength(1);
+	});
+
+	it("merges directories but defers overlapping files to Docker", async () => {
+		const ctx = context();
+		const base = baseLayout();
+		const cache = scratch();
+		const overlay = join(ctx, "overlay", "node_modules");
+		mkdirSync(overlay, { recursive: true });
+		writeFileSync(join(ctx, ".dockerignore"), "");
+		writeFileSync(
+			join(ctx, "Dockerfile"),
+			"FROM base\nWORKDIR /app\nCOPY app /app\nCOPY overlay /app\n",
+		);
+		writeFileSync(join(overlay, "pkg.js"), "first");
+		expect((await assemble(ctx, base, cache)).image.layers).toHaveLength(2);
+		writeFileSync(join(ctx, "overlay", "main.js"), "second");
+		await expect(assemble(ctx, base, cache)).rejects.toBeInstanceOf(
+			UnsupportedDockerfile,
+		);
+	});
+
 	it("is deterministic, reuses a cached layer, and rebuilds when a file changes", async () => {
 		const ctx = context();
 		const base = baseLayout();
@@ -357,7 +616,9 @@ describe("oci-assemble", () => {
 			new Date(1_000_000_000),
 		);
 		const third = await assemble(ctx, base, cache);
-		expect(third.image.layer.diffId).not.toBe(first.image.layer.diffId);
+		expect(third.image.layers[0]?.diffId).not.toBe(
+			first.image.layers[0]?.diffId,
+		);
 	});
 
 	it("hands Dockerfiles it cannot reproduce back to docker build", async () => {
@@ -459,7 +720,7 @@ describe("oci-assemble", () => {
 			'FROM cli AS cli\nFROM base\nUSER root\nCOPY --from=cli --chown=1000:1000 /app /app\nENTRYPOINT ["mcp"]\n',
 		);
 		const copied = await assemble(mcp, base, cache, () => cli.outDir);
-		expect(copied.image.layer).toEqual(cli.image.layer);
+		expect(copied.image.layers).toEqual(cli.image.layers);
 		expect(copied.image.digest).not.toBe(cli.image.digest);
 		expect(copied.config.config.Entrypoint).toEqual(["mcp"]);
 		const changed = context();
@@ -468,7 +729,9 @@ describe("oci-assemble", () => {
 			"FROM cli AS cli\nFROM base\nUSER root\nCOPY --from=cli --chown=1000:1001 /app /app\n",
 		);
 		const rebuilt = await assemble(changed, base, cache, () => cli.outDir);
-		expect(rebuilt.image.layer.digest).not.toBe(cli.image.layer.digest);
+		expect(rebuilt.image.layers[0]?.digest).not.toBe(
+			cli.image.layers[0]?.digest,
+		);
 		expect(rebuilt.listing).toMatch(/1000\/1001 .* app\/main\.js/u);
 	});
 

@@ -1,5 +1,5 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
@@ -112,7 +112,7 @@ const script = read("StationRamp.smt2").replace(/@(\w+)/g, (_, key: string) => {
 });
 strictEqual(capture.size, 0);
 function run(input: string) {
-	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in"], {
+	return solveSmt(undefined, {
 		input,
 		encoding: "utf8",
 	}).trim();

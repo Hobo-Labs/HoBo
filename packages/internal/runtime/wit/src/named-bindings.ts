@@ -1,7 +1,11 @@
 /* oxlint-disable anti-slop/no-runtime-typeof */
 import { readFileSync } from "node:fs";
 import { types } from "node:util";
-import { digestSource, parseToolchainLock } from "./index.js";
+import {
+	digestSource,
+	parseToolchainLock,
+	type ToolchainLock,
+} from "./index.js";
 import { parseJsonValue } from "./json.js";
 
 export const NAMED_BINDING_KINDS = Object.freeze({
@@ -30,15 +34,18 @@ function isKind(value: string): value is NamedBindingKind {
 	return Object.hasOwn(NAMED_BINDING_KINDS, value);
 }
 
-function body(kind: NamedBindingKind): string {
-	const entry = NAMED_BINDING_KINDS[kind];
-	const path = `wit/deps/${entry.file}/${entry.file}.wit`;
-	const source = readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
-	const lock = parseToolchainLock(
+function readLock() {
+	return parseToolchainLock(
 		parseJsonValue(
 			readFileSync(new URL("../wit-lock.json", import.meta.url), "utf8"),
 		),
 	);
+}
+
+function body(kind: NamedBindingKind, lock: ToolchainLock): string {
+	const entry = NAMED_BINDING_KINDS[kind];
+	const path = `wit/deps/${entry.file}/${entry.file}.wit`;
+	const source = readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 	const pins = lock.witDeps.filter(
 		(pin) =>
 			pin.path === path &&
@@ -76,6 +83,8 @@ export function renderNamedBindleImports(
 		Reflect.ownKeys(bindings).length !== bindings.length + 1
 	)
 		throw new RangeError("named_bindings.invalid_declarations");
+	let lock: ToolchainLock | undefined;
+	const bodies = new Map<NamedBindingKind, string>();
 	const names = new Set<string>();
 	const imports: string[] = [];
 	for (let index = 0; index < bindings.length; index++) {
@@ -109,7 +118,13 @@ export function renderNamedBindleImports(
 		)
 			throw new TypeError("named_bindings.invalid_declaration");
 		names.add(name);
-		imports.push(`import %${name}: interface {${body(kind)}\n}`);
+		let text = bodies.get(kind);
+		if (text === undefined) {
+			lock ??= readLock();
+			text = body(kind, lock);
+			bodies.set(kind, text);
+		}
+		imports.push(`import %${name}: interface {${text}\n}`);
 	}
 	return imports.join("\n");
 }

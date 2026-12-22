@@ -1,6 +1,6 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { gateScript } from "./input-gate.mts";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
@@ -207,7 +207,7 @@ const model = read("BackfillPass.smt2").replace(
 	},
 );
 const check = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+	solveSmt(15, {
 		input,
 		encoding: "utf8",
 	}).trim();

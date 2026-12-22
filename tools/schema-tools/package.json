@@ -17,14 +17,15 @@
 		"test": "vitest run --config ../../vitest.config.ts"
 	},
 	"dependencies": {
-		"@bufbuild/buf": "1.76.0",
+		"@bufbuild/protobuf": "2.17.0",
 		"@bufbuild/protoc-gen-es": "2.17.0",
 		"@hobo/core": "workspace:*",
 		"ajv": "8.20.0",
-		"json-schema-to-typescript": "16.0.0"
+		"json-schema-to-typescript": "16.0.0",
+		"protoc": "37.0.0",
+		"yaml": "2.9.1"
 	},
 	"devDependencies": {
-		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/repo-root": "workspace:*",
 		"@types/node": "^22.15.3",
 		"typescript": "^6.0.3",

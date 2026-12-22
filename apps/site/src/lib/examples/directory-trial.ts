@@ -97,19 +97,22 @@ export function connectTrial() {
 			);
 			if (request !== generation) return;
 			const stationId = `station:browser:${crypto.randomUUID()}:${app.id}`;
-			const station = await createBrowserWitStationHost({
-				assetBaseUrl: href("/examples/runtime"),
-				exampleId: app.id,
-				title: app.title,
-				ui: example.ui,
-				stationId,
-				targetLabel: "This browser",
-				runtime: example.runtime,
-				expectedSourceDigest: sourceDigest,
-			});
+			const station = await createBrowserWitStationHost(
+				{
+					assetBaseUrl: href("/examples/runtime"),
+					exampleId: app.id,
+					title: app.title,
+					ui: example.ui,
+					stationId,
+					targetLabel: "This browser",
+					runtime: example.runtime,
+					expectedSourceDigest: sourceDigest,
+				},
+				"frame",
+			);
 			try {
 				if (request !== generation || !sync()) return;
-				await waitForStation(frame, stationId, station.url);
+				await waitForStation(frame, stationId, station);
 			} finally {
 				station.revoke();
 			}

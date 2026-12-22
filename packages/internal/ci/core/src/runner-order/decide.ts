@@ -69,6 +69,7 @@ export type RouteRetry = Readonly<{
 }>;
 
 export type RouteFacts = Readonly<{
+	hostedLabels?: ReadonlyMap<string, readonly string[]>;
 	fleet: RunnerFleetState | undefined;
 	machines: readonly MachineCandidate[];
 	minutes: MinutesUsage | undefined;
@@ -213,12 +214,19 @@ function hostedStep(
 ): StepResult {
 	const { order, request, facts } = context;
 	const stance = runnerOrderCatalog(order).hosted.get(key)?.publicRepositories;
-	if (!request.private && stance !== "yes" && !facts.publicOptIn.has(key))
+	if (
+		!request.private &&
+		stance !== "yes" &&
+		(stance === "no" || !facts.publicOptIn.has(key))
+	)
 		return skip("public_repository");
 	if (request.fork) return skip("fork_pull_request");
 	const one = singleLabel(labels);
 	if ("refused" in one) return one.refused;
 	const { label } = one;
+	const permitted = facts.hostedLabels?.get(key);
+	if (permitted && !permitted.includes(label))
+		return skip("not_configured", "account settings");
 	if (!isProviderLabel(runnerOrderCatalog(order), key, label))
 		return skip("not_provider_label", label);
 	if (step.spendLimitUsd > 0) {
@@ -253,6 +261,7 @@ function skipRecord(
 export function effectiveRelayInputs(
 	order: ParsedRunnerOrder,
 	request: RunnerRouteRequest,
+	hostedLabels?: RouteFacts["hostedLabels"],
 ): RelayInputs {
 	const inputs = relayInputs(runnerOrderCatalog(order), request.inputs);
 	if (request.inputs.length > 0 && inputs.size === 0) return inputs;
@@ -269,6 +278,7 @@ export function effectiveRelayInputs(
 		requested,
 		orderAutoSize(order),
 		request.runId,
+		hostedLabels,
 	);
 }
 
@@ -349,7 +359,7 @@ export function decideRunnerRoute(
 			skipped: [],
 			notInOrder: [],
 		});
-	const inputs = effectiveRelayInputs(order, request);
+	const inputs = effectiveRelayInputs(order, request, facts.hostedLabels);
 	const walked = retryOrder(
 		preferFirst(order, facts.first),
 		facts.retry?.failedStep,

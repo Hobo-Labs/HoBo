@@ -310,7 +310,7 @@ it("partitions the production model lane exactly once and fails if a worker fail
 	assert.ok(list);
 	const models = list.trim().split(/\s+/u);
 	assert.equal(new Set(models).size, models.length);
-	const bounds = "scripts/test/model-check.test.ts";
+	const bounds = "tools/model-check/test/model-check.test.ts";
 	const dir = mkdtempSync(join(tmpdir(), "pricing-model-workers-"));
 	try {
 		const bin = join(dir, "bin");
@@ -471,6 +471,12 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	const pushPatterns = asList(push.paths)?.map(asText);
 	assert.ok(pushPatterns?.every((pattern) => pattern !== undefined));
 	const manualModels = pricingLane("pricing-models").paths;
+	for (const input of [
+		"tools/model-check/src/native.mts",
+		"tools/model-check/src/measured-models.tsv",
+		"tools/model-check/install-native.sh",
+	])
+		assert.ok(matchesAny(input, manualModels), input);
 	const productPatterns = [
 		pushPatterns as string[],
 		pricingLane("pricing-gate").paths,
@@ -495,8 +501,8 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		[
 			"scripts/checks/iac-models.ts",
 			"scripts/checks/durable-topic-model.ts",
-			"scripts/lib/model-check.mts",
-			"scripts/test/model-check.test.ts",
+			"tools/model-check/src/model-check.mts",
+			"tools/model-check/test/model-check.test.ts",
 			"scripts/test/pricing-workflow-model-trigger.test.ts",
 		].includes(path);
 	for (const patterns of [manualModels, ...productPatterns]) {
@@ -903,8 +909,8 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/internal/economics/dispatcher/src/iac-target-routing.ts",
 			"packages/internal/manifest/provider/src/billing.ts",
 			"scripts/checks/iac-models.ts",
-			"scripts/lib/model-check.mts",
-			"scripts/test/model-check.test.ts",
+			"tools/model-check/src/model-check.mts",
+			"tools/model-check/test/model-check.test.ts",
 			"scripts/test/pricing-workflow-model-trigger.test.ts",
 			".github/workflows/pricing-ci.yml",
 		]) {
@@ -1080,7 +1086,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		),
 	);
 	for (const checker of [
-		"scripts/test/model-check.test.ts",
+		"tools/model-check/test/model-check.test.ts",
 		"scripts/checks/iac-models.ts",
 		"packages/internal/core/control-plane/model/check-catalog-routing-disclosure.mts",
 		"packages/internal/economics/broker/model/check-catalog-pricing.mts",

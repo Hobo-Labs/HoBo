@@ -361,7 +361,21 @@ export function evaluateExpression(
 	lookup: ContextLookup,
 	status: StatusFunctions = STATUS_FUNCTIONS,
 ): ExprValue {
+	return evaluateTokens(source, tokenize(source), lookup, status);
+}
+
+export function prepareExpression(source: string) {
 	const tokens = tokenize(source);
+	return (lookup: ContextLookup, status: StatusFunctions = STATUS_FUNCTIONS) =>
+		evaluateTokens(source, tokens, lookup, status);
+}
+
+function evaluateTokens(
+	source: string,
+	tokens: readonly Token[],
+	lookup: ContextLookup,
+	status: StatusFunctions,
+): ExprValue {
 	let at = 0;
 	const peek = () => tokens[at];
 	const take = () => tokens[at++];

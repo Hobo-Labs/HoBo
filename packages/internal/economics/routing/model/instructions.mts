@@ -1,7 +1,21 @@
-import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { ok, strictEqual, throws } from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
+import { parse } from "./syntax.mts";
+
+const compiledKernelSource = readFileSync(
+	new URL("../dist/kernel.js", import.meta.url),
+	"utf8",
+);
+const compiledRecoverySource = readFileSync(
+	new URL("../dist/recovery.js", import.meta.url),
+	"utf8",
+);
+const compiledSearchSource = readFileSync(
+	new URL("../dist/search.js", import.meta.url),
+	"utf8",
+);
 
 export const semantics = Object.freeze({
 	plus: "(+ a b)",
@@ -11,7 +25,7 @@ export const semantics = Object.freeze({
 	equal: "(ite (distinct a b) 0 1)",
 });
 function run(program: string) {
-	return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
+	return solveSmt(60, {
 		input: program,
 		encoding: "utf8",
 	}).trim();
@@ -31,29 +45,68 @@ const parameters =
 	"voters population epoch oldEpoch lag rpo now until oldFailed fenced restored".split(
 		" ",
 	);
-const searchNames = "c x y z prefix width digit seen size found".split(" ");
-function emit(node: ts.Expression): string {
+function emit(node: ts.Expression, scope: readonly string[]): string {
 	if (
 		ts.isPrefixUnaryExpression(node) &&
 		node.operator === ts.SyntaxKind.ExclamationToken
 	)
-		return `(not ${emit(node.operand)})`;
-	if (ts.isParenthesizedExpression(node)) return emit(node.expression);
-	if (
-		ts.isIdentifier(node) &&
-		["a", "b", ...parameters, ...searchNames].includes(node.text)
-	)
-		return node.text;
+		return `(not ${emit(node.operand, scope)})`;
+	if (ts.isParenthesizedExpression(node)) return emit(node.expression, scope);
+	if (ts.isIdentifier(node) && scope.includes(node.text)) return node.text;
 	if (ts.isBigIntLiteral(node) && /^[0123]n$/.test(node.getText()))
 		return node.getText()[0] ?? "";
 	if (ts.isConditionalExpression(node))
-		return `(ite ${emit(node.condition)} ${emit(node.whenTrue)} ${emit(node.whenFalse)})`;
+		return `(ite ${emit(node.condition, scope)} ${emit(node.whenTrue, scope)} ${emit(node.whenFalse, scope)})`;
 	if (ts.isBinaryExpression(node)) {
 		const op = operators.get(node.operatorToken.getText());
 		ok(op);
-		return `(${op} ${emit(node.left)} ${emit(node.right)})`;
+		return `(${op} ${emit(node.left, scope)} ${emit(node.right, scope)})`;
 	}
 	throw new Error(node.getText());
+}
+function verifyExpressionTranslation() {
+	const variables = ["a", "b", "found", "oldFailed"];
+	const translate = (source: string) => {
+		const [statement] = parse(source).statements;
+		ok(statement && ts.isExpressionStatement(statement));
+		return emit(statement.expression, variables);
+	};
+	const examples = [
+		["variable", "(a)", "b"],
+		["zero", "0n", "1"],
+		["one", "1n", "0"],
+		["two", "2n", "3"],
+		["three", "3n", "2"],
+		["not", "!found", "found"],
+		["both", "found && oldFailed", "(or found oldFailed)"],
+		["either", "found || oldFailed", "(and found oldFailed)"],
+		["sum", "a + b", "(* a b)"],
+		["product", "a * b", "(+ a b)"],
+		["lt", "a < b", "(<= a b)"],
+		["le", "a <= b", "(< a b)"],
+		["gt", "a > b", "(>= a b)"],
+		["ge", "a >= b", "(> a b)"],
+		["equal", "a === b", "(distinct a b)"],
+		["same", "found === oldFailed", "found"],
+		["branch", "found ? a : b", "(ite found b a)"],
+		["choice", "found ? oldFailed : !oldFailed", "oldFailed"],
+	] as const;
+	const template = readFileSync(
+		new URL("ExpressionTranslation.smt2", import.meta.url),
+		"utf8",
+	);
+	function instantiate(fault?: string) {
+		return examples.reduce((term, [key, expr, mutant]) => {
+			const mark = `@${key}@`;
+			ok(term.includes(mark));
+			return term.replace(mark, key === fault ? mutant : translate(expr));
+		}, template);
+	}
+	strictEqual(run(instantiate()), "sat\nunsat\nsat\nsat");
+	for (const [name] of examples)
+		strictEqual(run(instantiate(name)).split("\n")[1], "sat", name);
+	for (const invalid of ["epoch", "a - b", "a == b", "4n", "a()", "a + ;"])
+		throws(() => translate(invalid));
 }
 let promotion:
 	| { parameters: readonly string[]; definition: string }
@@ -66,13 +119,8 @@ export function verifyPromotion() {
 let verified: readonly string[] | undefined;
 export function verifyInstructions() {
 	if (verified) return verified;
-	const file = ts.createSourceFile(
-		"kernel.js",
-		readFileSync(new URL("../dist/kernel.js", import.meta.url), "utf8"),
-		ts.ScriptTarget.ES2022,
-		true,
-		ts.ScriptKind.JS,
-	);
+	verifyExpressionTranslation();
+	const file = parse(compiledKernelSource);
 	const remaining = new Map(Object.entries(semantics));
 	for (const fn of file.statements) {
 		ok(
@@ -90,7 +138,7 @@ export function verifyInstructions() {
 			denotation = remaining.get(name);
 		ok(denotation);
 		remaining.delete(name);
-		const compiled = emit(statement.expression);
+		const compiled = emit(statement.expression, ["a", "b"]);
 		strictEqual(
 			run(`(set-logic QF_NIA)
  (declare-const a Int)(declare-const b Int)
@@ -118,13 +166,7 @@ export function verifyInstructions() {
 		strictEqual(run(proof.replace(term, "true")), "sat\nsat");
 	}
 
-	const recovery = ts.createSourceFile(
-		"recovery.js",
-		readFileSync(new URL("../dist/recovery.js", import.meta.url), "utf8"),
-		ts.ScriptTarget.ES2022,
-		true,
-		ts.ScriptKind.JS,
-	);
+	const recovery = parse(compiledRecoverySource);
 	strictEqual(recovery.statements.length, 1);
 	const guard = recovery.statements[0];
 	ok(
@@ -142,7 +184,7 @@ export function verifyInstructions() {
 	);
 	const ret = guard.body.statements[0];
 	ok(ret && ts.isReturnStatement(ret) && ret.expression);
-	const definition = emit(ret.expression);
+	const definition = emit(ret.expression, parameters);
 	const declarations = proof.slice(0, proof.indexOf("(check-sat)"));
 	const difference = (term: string) =>
 		run(`${declarations}
@@ -157,13 +199,7 @@ export function verifyInstructions() {
 		["appendDigit", "prefix width digit"],
 		["outcome", "seen size found"],
 	]);
-	const source = ts.createSourceFile(
-		"search.js",
-		readFileSync(new URL("../dist/search.js", import.meta.url), "utf8"),
-		ts.ScriptTarget.ES2022,
-		true,
-		ts.ScriptKind.JS,
-	);
+	const source = parse(compiledSearchSource);
 	const defs = source.statements.map((fn) => {
 		ok(
 			ts.isFunctionDeclaration(fn) &&
@@ -187,7 +223,7 @@ export function verifyInstructions() {
 			") " +
 			(name === "dominates" ? "Bool" : "Int") +
 			" " +
-			emit(r.expression) +
+			emit(r.expression, args) +
 			")"
 		);
 	});

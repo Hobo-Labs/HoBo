@@ -1,18 +1,5 @@
-// The componentize build recipe for resolver components.
-//
-//   1. Author a guest against `@hobo/resolver-components/guest` and the WIT
-//      world in `wit/resolver.wit` (`hobo:resolver/resolver-component`).
-//   2. `componentizeResolver` turns the guest source into component bytes:
-//      the real lane (`real: true`) runs the pinned componentize-js toolchain
-//      through @hobo/componentize and fails closed if it is missing; the
-//      default lane emits deterministic contract bytes (wasm header plus a
-//      `hobo.resolver.contract` custom section binding the source digest),
-//      the same honest-scope floor as @hobo/componentize.
-//   3. `buildResolverComponent` stamps the bytes' digest into the manifest,
-//      parses it, and returns the registry bundle manifest to sign.
-//   4. The publisher signs the registry manifest digest with its identity
-//      issuer (`codeVersion.digest`), and ships the bundle.
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { canonicalJson } from "@hobo/core";
 import { bundleManifestDigest, ingestBundleManifest } from "@hobo/registry";
 import {
@@ -71,15 +58,22 @@ export interface RealComponentizeResolverInput {
 	readonly entry?: string;
 }
 
-/**
- * Real lane: componentize-js against the resolver world. Throws
- * `ComponentizeToolchainError` (fail closed) when the toolchain is absent.
- */
+async function isResolverWorld(source: string) {
+	const canonical = await readFile(
+		new URL("../../wit/resolver.wit", import.meta.url),
+		"utf8",
+	);
+	return (
+		source.replaceAll("\r\n", "\n").trim() ===
+		canonical.replaceAll("\r\n", "\n").trim()
+	);
+}
+
 export async function componentizeResolverReal(
 	input: RealComponentizeResolverInput,
 	options: Omit<RealComponentizeOptions, "wit" | "entry"> = {},
 ): Promise<Uint8Array> {
-	const real = await createRealComponentize({
+	const config = {
 		...options,
 		...(input.entry === undefined ? undefined : { entry: input.entry }),
 		wit: {
@@ -87,7 +81,20 @@ export async function componentizeResolverReal(
 			worldName: "resolver-component",
 			witWorld: RESOLVER_WIT_WORLD,
 		},
-	});
+	};
+	let real = await createRealComponentize(config);
+	if (
+		real.available &&
+		!options.componentizeImpl &&
+		!options.importModule &&
+		(await isResolverWorld(input.witSource))
+	) {
+		const { compileResolver } = await import("./quickjs.js");
+		real = await createRealComponentize({
+			...config,
+			componentizeImpl: compileResolver,
+		});
+	}
 	const result = await real.componentize({
 		sourceRoot: input.sourceRoot,
 		sourceDateEpoch: input.sourceDateEpoch,

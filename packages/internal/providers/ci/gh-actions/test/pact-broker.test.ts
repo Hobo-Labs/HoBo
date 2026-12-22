@@ -146,3 +146,12 @@ it.each([200, 302, 503])(
 		}
 	},
 );
+
+it("rejects a replay fixture before contacting the broker", async () => {
+	const file = fileURLToPath(
+		new URL("../contracts/relay-boundary.pact.json", import.meta.url),
+	);
+	await expect(
+		pactBrokerClient("http://127.0.0.1:9292").publish(file, "fixture", "local"),
+	).rejects.toThrow(z.ZodError);
+});

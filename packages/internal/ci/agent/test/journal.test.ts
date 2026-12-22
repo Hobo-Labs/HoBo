@@ -73,6 +73,15 @@ describe.each(journals)("%s journal", (_name, open) => {
 				)
 			).map((event) => event.id),
 		).toEqual(["e1"]);
+		expect(
+			(
+				await journal.recent(
+					"hobo-labs/hobo",
+					"ci.agent.ResolutionSettled",
+					"2026-11-09T23:30:00Z",
+				)
+			).map((event) => event.id),
+		).toEqual(["e1", "e2"]);
 	});
 
 	it("answers what was attempted, what was spent, and the latest plan", async () => {

@@ -177,6 +177,9 @@ terms require fresh stations. Matching a catalog recipe by resource kind
 alone cannot establish ownership or cost. The site’s TypeScript projection
 and Vitest cases use the existing station records without changing the
 Protobuf, CUE or broker contracts.
+Recipes rank by claim actions, then the longer claim deadline, then the
+sponsored cost cap, then recipe id. Station targets order by id in UTF-16
+code units.
 
 Select a deployed station in Pool to open its current claim, even when
 the app runs on a different station. The Live link follows the active
@@ -211,9 +214,23 @@ data will transfer.
 On `/examples/`, every example runs through one shared control. The intro links
 open **Hello World** and **Nod** in that control rather than in separate frames.
 Choose **This browser** for Hello World or the to-do list to run the
-digest-verified WebAssembly guest in this tab without an account. Nod is a
-reference entry that links to its app page, because it runs on a computer you
-control.
+digest-verified WebAssembly guest in this tab without an account. **Run Nod**
+installs [Nod](../../examples/nod/README.md) on the unkernel Linux machine in the
+tab: a Debian guest with Node.js and PostgreSQL from the npm registry, Nod built
+at a pinned revision by `scripts/nod-assets.mts`, and a small model that runs in
+a worker in the tab. A service worker under `/examples/nod-app/` forwards Nod's
+pages and API to the guest, so Nod opens in a frame of the control. The guest
+creates the owner key that claims Nod, and its disk is kept in the origin's
+private file system, so chats and the sign-in survive a stop or reload.
+`scripts/nod-check.mts` runs the same deployment headless in Node: install,
+claim, a chat through Nod and a reboot.
+
+The browser downloads the JavaScript entry and Wasm files in parallel. Directory
+trials and in-page app launches start the sandboxed frame once the entry passes
+its digest check. The frame receives Wasm blobs through a dedicated message port
+only after every Wasm digest matches. The 20-second startup timer begins after
+verification so it excludes download time. The developer console embeds the
+verified bytes in its preview so the **Open** link also works in a separate tab.
 
 Open **Developer console** to inspect the station pool,
 source and live preview. The control and the console use the same catalog,
@@ -554,14 +571,25 @@ Notes:
   with no runner assigned), not payload size — and a failed branch build
   keeps the previous deployment live. `HOBO_PAGES_STRIP_WIT=1` restores the
   strip as an escape hatch.
-- The deployed runtime is `station.js`, `station.core.wasm`, and
-  `manifest.json` only. The page never loaded the componentized
-  `station.component.wasm`; it fetched the 12 MB file just to check its
-  digest. The build now records that digest as `componentDigest` in the
-  manifest and leaves the file out, which took `dist/` from 35 MB to 23 MB.
-  Running `wasm-opt -Oz` on `station.core.wasm` saved 3.8% of the raw bytes,
-  made the gzipped size slightly larger, and added 90 s to the build, so the
-  runtime build does not run it.
+- The browser station runs the catalog guest in QuickJS-NG via `quickjs-wasi`.
+  Each component instance owns its runtime and state. The station exposes a
+  synchronous `invoke` and has no host functions for network, files, timers or
+  random bytes. Use synchronous JavaScript and JSON data in catalog handlers.
+  Browser APIs such as `fetch` are unavailable inside the guest.
+- `scripts/quickjs-station.wat.in` adapts the five UTF-8 request fields to
+  QuickJS. Keep the engine as the first core module. The builder inserts the
+  original engine bytes there and preserves the custom license section. This
+  avoids printing the engine as text and parsing it again. The adapter frees the request buffers after copying each field and releases
+  the returned string in the canonical ABI post-return hook. The build compares
+  the component's WIT with a reference generated from
+  `examples/browser-runtime/wit/station.wit`. Update both together if the
+  contract changes. When upgrading QuickJS, verify its C exports and refresh
+  `public/quickjs-licenses.txt`, which is also embedded in the engine.
+- JCO embeds the small adapter in `station.js`. The deployed runtime also
+  contains `station.core.wasm` and `manifest.json`. The manifest records the
+  component digest and `quickjsWasi` version. The existing `componentizeJs`
+  field records the release toolchain version for older clients. The browser
+  downloads only the transpiled assets and verifies their individual digests.
 - **`pnpm --filter @hobo/site run examples:verify-dist`** serves `dist/` over
   plain static HTTP and drives the console end-to-end in a real browser
   (request paths resolve inside `dist/` through `resolveInside` from

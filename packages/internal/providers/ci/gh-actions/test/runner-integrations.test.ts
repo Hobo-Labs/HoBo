@@ -20,17 +20,11 @@ const token = (prefix: string) =>
 
 describe("runner integrations", () => {
 	it("defaults every provider to its safest supported auth", () => {
-		expect(
-			Object.values(RUNNER_PROVIDER_PROFILES).map(
-				(p) =>
-					`${p.provider}:${buildRunnerIntegration(p.provider).auth.method}`,
-			),
-		).toEqual([
-			"blacksmith:github-app",
-			"depot:github-app",
-			"jog:github-app",
-			"boat:device",
-		]);
+		for (const profile of Object.values(RUNNER_PROVIDER_PROFILES)) {
+			expect(buildRunnerIntegration(profile.provider).auth.method).toBe(
+				profile.provider === "boat" ? "device" : "github-app",
+			);
+		}
 	});
 
 	it("only accepts references for secret-ref", () => {
@@ -92,6 +86,14 @@ describe("runner integrations", () => {
 		}
 	});
 
+	it("accepts a complete project integration list independently of this repository's subscriptions", () => {
+		const integrations = Object.values(RUNNER_PROVIDER_PROFILES).map(
+			({ provider }) => buildRunnerIntegration(provider),
+		);
+		const parsed = parseCiRunnerIntegrations(JSON.stringify({ integrations }));
+		expect(parsed).toHaveLength(24);
+		expect(undeclaredRunnerProviders(parsed)).toEqual([]);
+	});
 	it("the repository config declares integrations and still parses", () => {
 		const json = readFileSync(
 			repoPath(import.meta.url, ".hobo/ci.json"),
@@ -107,7 +109,11 @@ describe("runner integrations", () => {
 		);
 		const committed = parseCiRunnerIntegrations(json);
 		expect(disabledRunnerIntegrations(committed)).toEqual([]);
-		expect(undeclaredRunnerProviders(committed)).toEqual([]);
+		expect(undeclaredRunnerProviders(committed).sort()).toEqual(
+			Object.keys(RUNNER_PROVIDER_PROFILES)
+				.filter((key) => !["blacksmith", "boat", "depot", "jog"].includes(key))
+				.sort(),
+		);
 		const disabled = JSON.parse(json);
 		disabled.integrations[1].enabled = false;
 		expect(

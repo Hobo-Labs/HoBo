@@ -444,8 +444,10 @@ export {
 export { createNodeRelayHandler } from "./node-http.js";
 export {
 	createGithubOidcVerifier,
+	createRouteIdentity,
 	type GithubClaims,
 	type IdentityVerifier,
+	type RouteIdentity,
 } from "./oidc.js";
 export * from "./onboarding.js";
 export {
@@ -477,6 +479,12 @@ export {
 	createCiSecretDirectoryResolver,
 	resolveCiSecrets,
 } from "./project-secrets.js";
+export { ROUTE_PATH } from "./provider-access.js";
+export { routeProvider } from "./provider-routing.js";
+export {
+	PROVIDER_SETTINGS_PATH,
+	type ProviderSettingsStore,
+} from "./provider-settings.js";
 export {
 	type CredentialResolver,
 	DepotUsageReader,

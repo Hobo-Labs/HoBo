@@ -82,7 +82,7 @@ describe.skipIf(ADMIN === undefined)("CD journal on a PostgreSQL fleet", () => {
 			expect(opened.fleet?.().shortfalls).toEqual(
 				expect.arrayContaining([
 					expect.stringContaining("failure-domain diversity is unverified"),
-					expect.stringContaining("fleet has nowhere to keep them"),
+					expect.stringContaining("fleet has no confirmed placement for them"),
 				]),
 			);
 		} finally {

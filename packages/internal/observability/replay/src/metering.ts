@@ -41,6 +41,7 @@ export function meterIngest(
 		readonly tenant: string;
 		readonly bytes: number;
 		readonly at?: string;
+		readonly seq?: number;
 	},
 ): ReturnType<typeof createReplayEvent> {
 	const at = input.at ?? new Date().toISOString();
@@ -55,7 +56,7 @@ export function meterIngest(
 	return createReplayEvent(REPLAY_EVENTS.Metered, {
 		sessionId: input.sessionId,
 		stationId: input.stationId,
-		seq: Date.now() % 1_000_000,
+		seq: input.seq ?? Date.parse(at) % 1_000_000,
 		time: at,
 		data: {
 			kind: "ingest-bytes",
@@ -72,6 +73,7 @@ export function meterPlayerAccess(
 		readonly stationId: string;
 		readonly tenant: string;
 		readonly at?: string;
+		readonly seq?: number;
 	},
 ): ReturnType<typeof createReplayEvent> {
 	const at = input.at ?? new Date().toISOString();
@@ -86,7 +88,7 @@ export function meterPlayerAccess(
 	return createReplayEvent(REPLAY_EVENTS.Metered, {
 		sessionId: input.sessionId,
 		stationId: input.stationId,
-		seq: Date.now() % 1_000_000,
+		seq: input.seq ?? Date.parse(at) % 1_000_000,
 		time: at,
 		data: {
 			kind: "player-access",

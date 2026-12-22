@@ -4,6 +4,6 @@
 	"private": true,
 	"type": "module",
 	"devDependencies": {
-		"@effect/tsgo": "^0.78.0"
+		"@effect/tsgo": "^0.79.0"
 	}
 }

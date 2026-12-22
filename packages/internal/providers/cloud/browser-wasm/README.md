@@ -71,6 +71,9 @@ the bad case:
   are all real — a static host answering a missing `.wasm` with its
   single-page-app document, bytes that do not match the digest, and a core
   module with a perfectly correct digest.
+- `createWebCryptoDigest` passes the exact byte range of a fixed ArrayBuffer
+  directly to Web Crypto, which snapshots the input. Shared and resizable
+  buffers are copied into fixed storage before hashing.
 - `parseHostFault` reads the origin's own error envelope, so a `GUEST_NOT_FOUND`
   is distinguishable from a transport failure.
 
@@ -171,6 +174,10 @@ and bearer tokens never reach a console line or a receipt.
 ```bash
 pnpm --filter @hobo/cloud-browser-wasm run test
 ```
+
+`test/guest-resolver.test.ts` runs the shared resolver conformance suite from
+`@hobo/testing-conformance/cloud`, a workspace development dependency, so turbo
+builds that package before these tests and impact selection sees the edge.
 
 ## Hosting budget execution
 

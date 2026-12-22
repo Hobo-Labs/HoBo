@@ -13,6 +13,11 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { gunzipSync, gzipSync } from "node:zlib";
+import {
+	compareInstants,
+	parseInstant,
+} from "../../packages/internal/core/kernel/src/order.ts";
+import { propertyOverlay } from "../../packages/internal/core/kernel/src/scoped-overlay.ts";
 import { uniqueEntries } from "../lib/input-schemas.mts";
 import { strandedRuns, sweptLabels, sweptRuns } from "./reroute-stranded.mts";
 import {
@@ -427,14 +432,15 @@ async function quietly<T>(
 	work: () => Promise<T>,
 ): Promise<{ value: T; lines: string[] }> {
 	const lines: string[] = [];
-	const log = console.log;
-	console.log = (...parts: unknown[]) => {
-		lines.push(parts.map(String).join(" "));
-	};
+	const capture = propertyOverlay(console).open({
+		log: (...parts: unknown[]) => {
+			lines.push(parts.map(String).join(" "));
+		},
+	});
 	try {
 		return { value: await work(), lines };
 	} finally {
-		console.log = log;
+		capture.close();
 	}
 }
 
@@ -844,7 +850,7 @@ export function replaySweep(recording: Recording): SweepDetection[] {
 			}
 	}
 	return detections.sort((left, right) =>
-		left.queuedAt.localeCompare(right.queuedAt),
+		compareInstants(parseInstant(left.queuedAt), parseInstant(right.queuedAt)),
 	);
 }
 
@@ -1474,7 +1480,10 @@ export function capture(input: {
 		config,
 		runs: runs.sort((left, right) => left.id - right.id),
 		decisions: decisions.sort((left, right) =>
-			left.decidedAt.localeCompare(right.decidedAt),
+			compareInstants(
+				parseInstant(left.decidedAt),
+				parseInstant(right.decidedAt),
+			),
 		),
 	};
 }

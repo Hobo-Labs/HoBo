@@ -440,6 +440,8 @@ These rules are harness-neutral and apply to Claude Code, Cursor, Codex, Copilot
 - Use Protobuf for data contracts at integration and persistence boundaries. Keep WIT, Protobuf, TypeScript, runtime guard, and documentation views generated from one source family or explicitly reconciled in proof fixtures.
 - Use CUE for invariants and dependent constraints: ranges, formats, cross-field relationships, state transitions, capability predicates, policy obligations, and compatibility rules.
 - Implement "Parse, don't validate": untrusted input crosses one parser boundary and becomes a refined/derivative object definition. Core functions should accept parsed/refined domain types, not raw DTOs plus repeated boolean checks.
+- Keep generated Pact JSON out of Git. Do not add static `*.pact.json` files. For a new owned boundary, run consumer and provider checks in `test/contracts/<name>.pact.test.ts`. Follow the [message guide](https://docs.pact.io/implementation_guides/javascript/docs/messages) and [Station example](apps/ci-platform/test/contracts/defaults.pact.test.ts). Preserve existing replay coverage until its replacement passes.
+- Follow the [relay workflow](packages/internal/providers/ci/gh-actions/contracts/LOCAL-RUNNER-PACT.md) and the [Pact sharing guide](https://docs.pact.io/getting_started/sharing_pacts). Run `pnpm run generated:guard` after staging. After resolving a Pact upgrade, run `pnpm install --lockfile-only --offline` to match the lockfile ordering CI checks.
 - Require PACT-style consumer-driven contract tests for every integration boundary: SDK/runtime, runtime/provider, CLI/API, event/projection, generated plugin/host, and external service edges.
 - HoBo does not use the `tsx` runner: no `tsx` dependency, and no `tsx` as an `--import` loader, through `npx` or `pnpm exec`, or as a binary. Run TypeScript with plain `node` (Node 24 type stripping) wherever the file has no enums, parameter properties or namespaces and imports `.ts` specifiers; otherwise use `node --import ./scripts/lib/ts-loader.mts` (oxc-transform; decorated files go through esbuild). Vitest runs tests with its own transform, and `tsrs` type-checks. `pnpm run standards:check` rejects a tracked `tsx` dependency or invocation.
 - When changing code, automation, package metadata, CI, hooks, or agent tooling, update docs/proof notes to identify the TypeScript, Protobuf, CUE, and PACT gates that protect the change, or document the tracked gap.
@@ -519,6 +521,11 @@ only turbo's hashing and log replay.
 
 ### One compiler pass
 
+Choose the fastest compatible tool measured on the same inputs. Compare diagnostics,
+output contents and both cold and warm times before changing runners. Do not introduce
+`tsc` or `tsx` commands in workspace automation. Use `tsrs/ast/is` for native AST
+guards. The `typescript-legacy` alias serves scripts that require the JavaScript compiler API.
+
 Every package `build` script compiles with `tsrs -p <tsconfig>`: tsrs is the
 Rust port of the TypeScript 7 compiler (Oxc project), type-checks like `tsc`,
 and emits the same JavaScript byte for byte. `pnpm run build` does not start a
@@ -569,10 +576,11 @@ annotate the export with a type its package can name.
 Builds emit no source maps (`"sourceMap": false` in `tsconfig.base.json`):
 the emitted JavaScript keeps the source's names and line structure, and the
 release images already dropped `*.map`. That took the workspace's `dist/`
-trees from 113 MB to 87 MB. `turbo.json` evicts local cache entries older than
-seven days and keeps the local cache under 100 MB (`cacheMaxAge`,
-`cacheMaxSize`); a full `turbo run build` of every package caches 30 MB, where
-the unbounded local cache had grown to 329 MB. CI keeps pruning its restored
+trees from 113 MB to 87 MB. Turbo limits the local cache to 512 MB with
+a seven-day expiry (`cacheMaxSize` and `cacheMaxAge` in `turbo.json`).
+Four site variants and a repeat typecheck used 285 MiB in the retention
+benchmark. The old 100 MB limit evicted 283 of 378 unchanged tasks.
+CI keeps pruning its restored
 cache with `scripts/ci/turbo-cache-prune.mts`.
 
 ### One build graph, not two
@@ -807,6 +815,14 @@ Everything HoBo takes from a sibling repository is pinned in `tools/pins/sibling
 - `pnpm run pins:status [-- --online]`: offline drift check (gitlink against the checkout, a clean tree, `.gitmodules` against the manifest, cached bytes re-hashed); exit 1 prints what fixes each problem. Run it before trusting a lane that uses a sibling.
 - Only `packages/grounding`, `packages/training` and `packages/rewrite` of the `ts-autocode` submodule are workspace members (ADR-0128), and they are its sparse cone in `tools/pins/siblings.json`, so `pins:fetch` checks out only them and the root files: a new import from another of its packages is a workspace, lock and cone change first. After a `ts-autocode` bump, `node --test scripts/test/ts-autocode-consumer-surface.test.ts` (`agent:check` selects it for the gitlink, `pnpm-workspace.yaml`, `tools/pins/siblings.json`, or a changed TypeScript file under `packages/` that names a `ts-autocode` module) checks every name HoBo's packages (sources and tests) import from a `ts-autocode-*` package against the pinned source, a value import against a value export, including subpath, dynamic and `import("…")` type references, and that every ts-autocode package those depend on is a workspace member too; it reads the submodule's source, so it needs the checkout, not a build. `agent:check` runs `scripts/test/ts-autocode-grounding-drift.test.ts` with it, which compiles `packages/internal/runtime/core/src/training/granular.ts` against the pinned grounding source as it is and with each upstream change its header lists: drifts it expects to fail (`methodRef` or `intent` renamed or made optional; `contract.ref` or `params` retyped; `methodRef`, `intent`, `contract.ref`, `params`' values, `contract.input`'s values, `contract.output`, a field description's `description`, the output or its `returns` retyped to `any`; a field description's `example` removed; a field added by name or by symbol to the options, the contract, the output or a field description; the output's `returns` or `params`' values typed as a field description with a field added; `params` or `contract.input` keyed by symbols too; a declared shape given a field that is not JSON, or a symbol key on the shape, on an object one field down, on one member of a union (the shape descriptor's or `contract.output`'s) or on the shape a type-alias shape descriptor holds of itself; a metadata parameter retyped), and changes that drop nothing, which it expects to compile (a shape field holding an array of a type-alias shape; a type-alias shape descriptor that holds itself in an array, beside `null` or through a second alias; a JSON field added to input shapes only; `returns` or `params`' values typed as a union with a field description that has no `example`); changes to `packages/internal/runtime/core/src/json.ts`, `packages/internal/runtime/core/src/training/types.ts`, `packages/internal/runtime/core/tsconfig.json` or `tsconfig.base.json` select both too.
 - `pnpm run pins:bump <name> <ref>`: a git pin moves and stages its gitlink; an asset pin reads the release's `SHA256SUMS`, downloads each file to check it and rewrites only its entry. A release that ships Go-named archives (`<name>_<tag>_linux_amd64.tar.gz`) instead of `<name>-<target>` is pinned by the archive. The member is the one the pin already names, else the pin's `entry`; pass `--member <path>` for another. It refuses a repository the manifest did not name, an ambiguous `.gitmodules`, a submodule path that is not a repository of its own (or whose repository was made for another upstream, or is another section's), a commit the remote does not serve, and (unless `--force`) work committed inside the submodule; an asset bump refuses to drop a target without `--drop`. Never edit a pin by hand and never `git submodule update --remote`. `HOBO_PINS_NET_TIMEOUT_MS` (default 120000, at most 600000) bounds every network wait, a whole clone included. The pins run git without a terminal and without `GIT_DIR`/`GIT_WORK_TREE`/`GIT_INDEX_FILE` and the other repository-locating variables (so they behave the same from a git hook): if your git config rewrites the https remotes to ssh, the key must be in ssh-agent and the host in `known_hosts`. A submodule path that is a symbolic link is refused. `MIRROR_BIN` / `HOBO_OPENSESAME_KIT` name a binary nobody verified: in CI (`CI`, `GITHUB_ACTIONS` or `TF_BUILD` set) `pins:status` and `pins:fetch` exit 1 while one is set, unless `HOBO_PINS_ALLOW_OVERRIDE=1`. Nothing else refuses them: a lane that reads the variable itself (the OpenSesame adapter's real-kit lane, landing separately, does) must run `pins:status` first to get the same refusal.
+
+## Deterministic replay
+
+Follow [the deterministic replay rule](CONTRIBUTING.md#deterministic-replay)
+for every package. Keep ambient time, entropy and host ordering out of
+reproducible computations. Preserve live security randomness. For replay and
+recovery changes, test matching checkpoints, targeted interruptions and a
+negative control that proves the checker detects drift.
 
 ## Testing policy
 

@@ -795,6 +795,22 @@ describe("dockerOciSaveSupport (the host docker save must run on)", () => {
 });
 
 describe("publishReleaseGhcrImages (release Freight for hobo deploy)", () => {
+	it("reads shared blobs once across release images", async () => {
+		const { readOciLayout } = await import(
+			"../release/build-release-oci-image.mts"
+		);
+		const { releaseLayoutBlobs } = await import(
+			"../release/push-release-ghcr-images.mts"
+		);
+		const { dir } = await layoutFixture({});
+		const layout = readOciLayout(dir);
+		const images = ["hobo-cli", "hobo-mcp"].map((id) => ({
+			id,
+			line: `${id}@${layout.digest}`,
+			layout,
+		}));
+		expect([...releaseLayoutBlobs(images)]).toHaveLength(layout.blobs.length);
+	});
 	it("records a built image from the artifact store at its GHCR coordinate, with every blob, the release tag and the mount source", async () => {
 		const { readOciLayout } = await import(
 			"../release/build-release-oci-image.mts"

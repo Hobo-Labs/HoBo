@@ -76,3 +76,14 @@ it("rejects ambiguous or unbounded declarations and escapes WIT keywords", () =>
 		"import %world: interface",
 	);
 });
+
+it("preserves the order and names of repeated binding kinds at the 64-entry limit", () => {
+	const bindings = Array.from({ length: 64 }, (_, index) => ({
+		name: `worker${index}`,
+		kind: index % 2 === 0 ? ("job" as const) : ("queue" as const),
+	}));
+	const expected = bindings
+		.map((binding) => renderNamedBindleImports([binding]))
+		.join("\n");
+	expect(renderNamedBindleImports(bindings)).toBe(expected);
+});

@@ -388,7 +388,11 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   for an affected check: a repo-wide check builds the agent plugin, which requires the checked-out
   commit to be the group head. Anything missing or doubtful
   keeps `merge_group.base_sha`; a later job that cannot repeat the proof widens to `check:all` or
-  every suite of its shard. The same `reusePrFabric` policy gates it.
+  every suite of its shard. The same `reusePrFabric` policy gates it. When main advanced only a
+  separate provider test setting, the tree is still credited once the queued tree with that setting
+  restored to its old bytes reproduces the recorded tree. Git reads local objects only. A partial
+  clone requires `--no-lazy-fetch`. On older Git, the verifier checks for a partial clone or
+  promisor remote and refuses reuse if it cannot confirm a complete clone.
 - **Merge groups take a fast path when the group changes nothing the pull request run could not see.**
   When a proven tree exists but the group's tree differs from it, the route job's `pr-fabric` step
   reads two diffs through the compare API from the trusted base checkout — the group (`base...head`)
@@ -1342,6 +1346,8 @@ CPU (545 tests, load 16.5 → 12.5); after these changes 316 s wall, 303 s CPU (
 - **Release sparse cones.** `scripts/test/release-sparse-cone.test.ts` pins the exports in
   `scripts/lib/release-sparse-cone.mts` (for example `hoboReleaseSparseCones` and
   `filePathsRequiredByReleaseOciContractTests`) so release workflows do not drift from the cone list.
+  The toolchain resolver runs before dependency installation. Its sparse checkout includes the kernel input validators.
+  The release test follows the resolver’s runtime imports. The prewarm workflow also needs the repository test selector imported by the relevant-check policy.
 
 ### Worker image downloads retry
 

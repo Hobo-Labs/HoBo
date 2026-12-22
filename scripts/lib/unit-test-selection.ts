@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import ts from "typescript";
+import ts from "typescript-legacy";
 
 export const ROOT_VITEST_SHARDS = 4;
 

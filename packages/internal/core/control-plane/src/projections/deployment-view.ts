@@ -1,5 +1,6 @@
 import type { JsonValue } from "@hobo/core";
 import { isJsonObject, isJsonString } from "@hobo/core/json";
+import { compareCodeUnits } from "@hobo/core/order";
 import { defineProjection, type Projection } from "@hobo/data-cqrs";
 import { CLOUD_EVENTS } from "../events.js";
 import type { DeploymentPlan, PlanRemediation } from "../plan-types.js";
@@ -148,7 +149,7 @@ export const deploymentViewProjection: Projection<DeploymentViewRow> =
 				if (Array.isArray(data.rejectedCandidates))
 					decision.rejectedCount = data.rejectedCandidates.length;
 				next.decisions = [...next.decisions, decision].sort((a, b) =>
-					a.resource.localeCompare(b.resource),
+					compareCodeUnits(a.resource, b.resource),
 				);
 				return next;
 			},

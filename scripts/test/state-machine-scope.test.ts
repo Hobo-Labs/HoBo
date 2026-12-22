@@ -156,6 +156,9 @@ describe("state-machine-scope", () => {
 		for (const path of [
 			".agents/skills/verify-a/VERIFY.md",
 			".agents/skills/verify-new/tests/check.mts",
+			"scripts/checks/measured-proofs.tsv",
+			"tools/model-check/src/measured-models.tsv",
+			"tools/model-check/install-native.sh",
 			"scripts/checks/all-state-machines.sh",
 			"scripts/checks/state-machine.sh",
 			"scripts/ci/state-machine-scope.mts",

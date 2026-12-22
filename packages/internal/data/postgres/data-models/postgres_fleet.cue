@@ -26,12 +26,12 @@ import "list"
 	rowCount: list.Sum([for t in tables {t.rows}])
 }
 
-#PostgresFleetUsageUnit: "operations" | "compute-hours" | "storage-bytes"
+#PostgresFleetUsageUnit: "operations" | "compute-hours" | "storage-bytes" | "commands" | "rows-read" | "rows-written" | "simple-operations" | "advanced-operations"
 
 #PostgresFleetUsage: {
-	period: string & =~"^[0-9]{4}-(0[1-9]|1[0-2])$"
+	period: string & =~"^[1-9][0-9]{3,5}-(0[1-9]|1[0-2])$"
 	unit:   #PostgresFleetUsageUnit
-	used:   int & >=0
+	used:   int & >=0 & <=9007199254740991
 }
 
 #PostgresFleetReplicationStatus: "replicated" | "refused" | "failed"

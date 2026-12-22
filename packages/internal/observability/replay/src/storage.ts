@@ -24,6 +24,7 @@ export type SessionBlobStore = {
 		sessionId: string,
 		seq: number,
 		events: readonly RrwebEvent[],
+		createdAt?: string,
 	): Promise<RecordingChunk>;
 	get(blobRef: string): Promise<readonly RrwebEvent[] | undefined>;
 };
@@ -83,7 +84,7 @@ export function createMemoryDualFixtures(seed?: {
 	}
 
 	const blobs: SessionBlobStore = {
-		async put(sessionId, seq, events) {
+		async put(sessionId, seq, events, createdAt = new Date().toISOString()) {
 			const payload = JSON.stringify(events);
 			const contentHash = sha256(payload);
 			const blobRef = `mem:${sessionId}:${seq}:${contentHash.slice(7, 15)}`;
@@ -95,7 +96,7 @@ export function createMemoryDualFixtures(seed?: {
 				contentHash,
 				byteSize: Buffer.byteLength(payload, "utf8"),
 				blobRef,
-				createdAt: new Date().toISOString(),
+				createdAt,
 			});
 			const list = chunkLists.get(sessionId) ?? [];
 			list.push(chunk);
@@ -247,7 +248,7 @@ export function createFilesystemDualFixtures(
 	};
 
 	const blobs: SessionBlobStore = {
-		async put(sessionId, seq, events) {
+		async put(sessionId, seq, events, createdAt = new Date().toISOString()) {
 			const payload = JSON.stringify(events);
 			const contentHash = sha256(payload);
 			const file = `${contentHash.slice(7)}.json`;
@@ -261,7 +262,7 @@ export function createFilesystemDualFixtures(
 				contentHash,
 				byteSize: Buffer.byteLength(payload, "utf8"),
 				blobRef,
-				createdAt: new Date().toISOString(),
+				createdAt,
 			});
 		},
 		async get(blobRef) {
@@ -367,7 +368,7 @@ export function createObjectStorageBlobStore(
 	prefix = "replay/",
 ): SessionBlobStore {
 	return {
-		async put(sessionId, seq, events) {
+		async put(sessionId, seq, events, createdAt = new Date().toISOString()) {
 			const payload = JSON.stringify(events);
 			const contentHash = sha256(payload);
 			const key = `${prefix}${sessionId}/${seq}-${contentHash.slice(7, 23)}.json`;
@@ -381,7 +382,7 @@ export function createObjectStorageBlobStore(
 				contentHash,
 				byteSize: Buffer.byteLength(payload, "utf8"),
 				blobRef: `obj:${key}`,
-				createdAt: new Date().toISOString(),
+				createdAt,
 			});
 		},
 		async get(blobRef) {

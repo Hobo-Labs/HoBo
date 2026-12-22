@@ -179,3 +179,32 @@ describe("createMockProviderFromPact", () => {
 		).toBe(404);
 	});
 });
+
+it("prefers the first matching declared body and keeps the first bodyless fallback", () => {
+	const request = { method: "POST", path: "/items" } as const;
+	const provider = createMockProviderFromPact({
+		...pact,
+		interactions: [
+			{ description: "fallback", request, response: { status: 200 } },
+			{ description: "second fallback", request, response: { status: 201 } },
+			{
+				description: "specific",
+				request: { ...request, body: { ids: [1] } },
+				response: { status: 202 },
+			},
+			{
+				description: "later match",
+				request: { ...request, body: { ids: [1] } },
+				response: { status: 203 },
+			},
+		],
+	});
+	expect(provider.handle(request)).toEqual({ status: 200 });
+	expect(
+		provider.handle({ ...request, body: { ids: [1], extra: true } }),
+	).toEqual({ status: 202 });
+	expect(provider.handle({ ...request, body: { ids: [1, 2] } })).toEqual({
+		status: 200,
+	});
+	expect(provider.handle({ ...request, body: null })).toEqual({ status: 200 });
+});

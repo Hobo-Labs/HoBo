@@ -1,6 +1,6 @@
 import { ok, strictEqual } from "node:assert/strict";
 import { constants } from "node:buffer";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import type { Schema } from "./schema.mts";
 
 type PointerBound = { depth: number; length: number };
@@ -172,7 +172,7 @@ export function recordsProof(schemas: ReadonlyMap<string, Schema>) {
 		query("(and (not grant) present number (= expiry 0) (not actual))", "sat");
 		rows.push("(pop)");
 		ok(answers.length);
-		const output = execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		const output = solveSmt(30, {
 			input: rows.join("\n"),
 			encoding: "utf8",
 		});

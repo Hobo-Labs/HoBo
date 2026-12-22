@@ -35,18 +35,15 @@ export async function run() {
   const broadcasted = await broadcast('room', { tag: 'text', val: 'hello' });
   return outbound.val + ':' + joined.tag + ':' + sent.tag + ':' + broadcasted.val[0].connection.generation + ':' + broadcasted.val[0].outcome.tag;
 }`;
-		const binaryPath = join(dir, "probe.wasm");
 		const builder = join(dir, "build.mjs");
 		const out = join(dir, "compiled");
 		await writeFile(
 			builder,
 			`import { componentize } from ${JSON.stringify(pathToFileURL(componentize).href)};
-import { transpile, writeFiles } from ${JSON.stringify(pathToFileURL(jcoTranspile).href)};
-import { writeFile } from 'node:fs/promises';
-const built = await componentize({ witPath: ${JSON.stringify(witPath)}, jsSource: ${JSON.stringify(guest)}, world: 'websocket-probe', stubWasi: true });
-await writeFile(${JSON.stringify(binaryPath)}, built.component);
+import { transpileBytes, writeFiles } from ${JSON.stringify(pathToFileURL(jcoTranspile).href)};
+const built = await componentize({ witPath: ${JSON.stringify(witPath)}, jsSource: ${JSON.stringify(guest)}, world: 'websocket-probe', stubWasi: true, optSize: true });
 const operations = ['limits', 'connect', 'send', 'subscribe', 'unsubscribe', 'broadcast', 'close'];
-const output = await transpile(${JSON.stringify(binaryPath)}, { name: 'probe', instantiation: 'async', asyncMode: 'jspi', asyncImports: operations.map((operation) => ${JSON.stringify(socketInterface)} + '#' + operation), asyncExports: ['run'], wasiShim: false });
+const output = await transpileBytes(built.component, { name: 'probe', instantiation: 'async', asyncMode: 'jspi', asyncImports: operations.map((operation) => ${JSON.stringify(socketInterface)} + '#' + operation), asyncExports: ['run'], wasiShim: false });
 await writeFiles(output.files, { baseDir: ${JSON.stringify(out)} });
 `,
 		);

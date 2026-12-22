@@ -1,4 +1,5 @@
-import { fromBinary, fromJson } from "@bufbuild/protobuf";
+import { fromJson } from "@bufbuild/protobuf";
+import { fromBinary } from "@hobo/core/protobuf";
 import {
 	ReplayDivergenceSchema,
 	ReplayReportSchema,

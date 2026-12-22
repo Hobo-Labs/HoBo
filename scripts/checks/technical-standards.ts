@@ -304,6 +304,36 @@ if (packageJson.scripts?.["contracts:data-models"]) {
 	);
 }
 
+const automationChanges = run("git", [
+	"diff",
+	"--unified=0",
+	...(mode === "staged"
+		? ["--cached"]
+		: effectiveBase()
+			? [`${effectiveBase()}...HEAD`]
+			: ["HEAD"]),
+	"--",
+	"package.json",
+	"*/package.json",
+	".githooks/*",
+	".github/workflows/*.yml",
+	".github/workflows/*.yaml",
+	"scripts/*.sh",
+]);
+let automationFile = "";
+for (const line of automationChanges.split("\n")) {
+	if (line.startsWith("+++ b/")) automationFile = line.slice(6);
+	else if (
+		line.startsWith("+") &&
+		/(?:^|[\s="';&|(/])tsc(?:\.cmd|\.exe|\.js|@[\w.^~-]+)?(?=$|[\s"';&|)])/u.test(
+			line.slice(1),
+		)
+	)
+		fail(
+			`${automationFile}: use tsrs for workspace type checking and emission`,
+		);
+}
+
 const tsxFindings = trackedTsxFindings(mode === "staged");
 if (tsxFindings.length > 0) {
 	fail(

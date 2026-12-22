@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
 	chmod,
 	mkdir,
@@ -17,7 +17,17 @@ import { fetchPinned } from "@hobo/core/fetch-pinned";
 import { isJsonNumber } from "./json.js";
 import type { CueVetResult, CueViolation, DataModelPackage } from "./types.js";
 
-const CUE_VERSION = "v0.18.0";
+const stagedPin = new URL("../mise.toml", import.meta.url);
+const pin = /^cue = "(\d+\.\d+\.\d+)"$/mu.exec(
+	readFileSync(
+		existsSync(stagedPin)
+			? stagedPin
+			: new URL("../../../mise.toml", import.meta.url),
+		"utf8",
+	),
+)?.[1];
+if (!pin) throw new Error("Missing exact cue version in mise.toml");
+const CUE_VERSION = `v${pin}`;
 
 function cuePlatform(os = platform()): string {
 	if (os === "linux") return "linux";
@@ -81,9 +91,11 @@ async function runCommand(
 async function pathCueMatches(cuePath: string): Promise<boolean> {
 	try {
 		const result = await runCommand(cuePath, ["version"]);
+		const version = result.stdout.split(/\r?\n/u)[0]?.trim();
 		return (
 			result.code === 0 &&
-			(result.stdout.includes(CUE_VERSION) || result.stdout.includes("0.18.0"))
+			(version === `cue version ${CUE_VERSION}` ||
+				version === `cue version ${CUE_VERSION.slice(1)}`)
 		);
 	} catch {
 		return false;
@@ -109,7 +121,12 @@ export function pinnedCueArchiveDigest(
 
 async function downloadCue(repoRoot: string): Promise<string> {
 	const target = cachedCuePath(repoRoot);
-	if (existsSync(target)) return target;
+	if (existsSync(target)) {
+		if (await pathCueMatches(target)) return target;
+		throw new Error(
+			`Cached CUE at ${target} failed its version check. Expected ${CUE_VERSION}. Run mise install to put the pinned version on PATH.`,
+		);
+	}
 
 	const os = cuePlatform();
 	const archive = cueArchiveName();
@@ -155,8 +172,6 @@ async function downloadCue(repoRoot: string): Promise<string> {
 export async function ensureCueBinary(repoRoot: string): Promise<string> {
 	const pathCue = "cue";
 	if (await pathCueMatches(pathCue)) return pathCue;
-	const cached = cachedCuePath(repoRoot);
-	if (await pathCueMatches(cached)) return cached;
 	return downloadCue(repoRoot);
 }
 

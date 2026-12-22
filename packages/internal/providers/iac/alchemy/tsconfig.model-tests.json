@@ -8,6 +8,10 @@
 		"allowImportingTsExtensions": true
 	},
 	"include": [
+		"model/check-aggregate-proofs.mts",
+		"model/benchmark-induction.mts",
+		"test/proof-inputs.test.ts",
+		"model/check-domain-frames.mts",
 		"model/check-rivet-http-kv.mts",
 		"model/check-rivet-http-queue.mts"
 	]

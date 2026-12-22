@@ -2,6 +2,7 @@ import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, sep } from "node:path";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { bind, parse } from "./bind.mts";
 
@@ -47,7 +48,7 @@ function verifyClosure() {
 		"utf8",
 	).replace("@empty", "epsilon");
 	const solve = (input: string) =>
-		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:15"], {
+		solveSmt(15, {
 			encoding: "utf8",
 			input,
 		}).trim();
@@ -359,9 +360,15 @@ export function verifyModules(
 ) {
 	const read = (url: URL) => readFileSync(url, "utf8");
 	const manifest = JSON.parse(read(new URL("package.json", root)));
-	deepStrictEqual(manifest.exports, {
-		".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
+	const { ".": main, ...models } = manifest.exports;
+	deepStrictEqual(main, {
+		types: "./dist/index.d.ts",
+		default: "./dist/index.js",
 	});
+	for (const [subpath, target] of Object.entries(models)) {
+		ok(subpath.startsWith("./model/"), subpath);
+		strictEqual(target, `${subpath}.mts`);
+	}
 	strictEqual(manifest.type, "module");
 	const entry = new URL(manifest.exports["."].default, root);
 	const expected = parse(surface);

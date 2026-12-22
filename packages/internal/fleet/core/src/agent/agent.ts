@@ -1,10 +1,11 @@
-import { clone, create, fromBinary } from "@bufbuild/protobuf";
+import { clone, create } from "@bufbuild/protobuf";
 import {
 	compareKeyTuples,
 	compareSequences,
 	keyTuple,
 	sequence,
 } from "@hobo/core/order";
+import { fromBinary } from "@hobo/core/protobuf";
 import {
 	ControlKind,
 	CredentialRequestSchema,
@@ -13,6 +14,7 @@ import {
 	EnrollmentRequestSchema,
 	type EnrollmentResponse,
 	Health,
+	type MemberControl,
 	MemberControlSchema,
 	type MemberRecord,
 	MemberRecordSchema,
@@ -525,7 +527,7 @@ export function fleetAgent(deps: AgentDeps) {
 
 	async function onControl(envelope: SignedEnvelope): Promise<void> {
 		if (!signedByAuthority(envelope, CONTROL_CONTEXT, pinned)) return;
-		let control: ReturnType<typeof fromBinary<typeof MemberControlSchema>>;
+		let control: MemberControl;
 		try {
 			control = fromBinary(MemberControlSchema, envelope.payload);
 		} catch {

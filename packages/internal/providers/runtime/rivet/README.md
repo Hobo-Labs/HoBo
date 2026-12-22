@@ -260,7 +260,7 @@ receipt and state-size exhaustion, batch rollback, clocks, authorization,
 storage isolation, host fencing or progress under persistent saturation.
 Run it from the repository root with
 `node --experimental-strip-types scripts/checks/durable-topic-model.ts`;
-it checks the model with tla-next through `scripts/lib/model-check.mts`, with no JVM.
+it checks the model with tla-next through `@hobo/model-check`, with no JVM.
 
 The test-only `durable-topic-conformance` harness adapts host-supplied process,
 clock, fault and ownership controls to the generic durable-messaging suite. It
@@ -277,6 +277,17 @@ real bus actor and client. It reports each remaining case as unknown before
 dispatch because it lacks the required process/fault controls or configurable
 profile. Its in-memory stores and test credentials do not prove deployment
 isolation, process recovery or a host fence.
+
+Other packages import that fixture from `@hobo/runtime-rivet/testing`, which
+exports `createSqliteBusConformanceHost`,
+`createSqliteBusConformanceHostWithStorage`, `signFixtureClaim` and the
+`RivetMessagingConformanceHost` type from
+`src/testing/durable-topic-bus-conformance.ts`. It opens its stores with
+`openSqlite` from `@hobo/core/sqlite`, so the caller installs a SQLite provider
+first, as the root `test/setup/install-sqlite-provider.ts` does for Vitest and
+the child-process worker does before it opens its stores.
+`test/fixtures/durable-topic-bus-conformance.ts` re-exports the entry for
+consumers that still import the fixture by path.
 
 A separate fixture hosts the same actor and client in a child process, checks
 that the process exits on termination, and reopens the same SQLite files. It
@@ -324,6 +335,9 @@ failed replacement closes the test host instead of leaving a dispatchable owner.
 
 The separate-process suite exercises audit retention using one topic and
 bounded publication and compaction cycles.
+
+The topic log compares message and audit positions as sequences from
+`@hobo/core/order`, and returns a page in ascending sequence order.
 
 ## Durable queue actor
 

@@ -1,10 +1,6 @@
-import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { sqliteProviderInstallModule } from "@hobo/core/sqlite";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -12,15 +8,7 @@ import {
 	createManualClock,
 	createRuntimeLocalEventStore,
 } from "../../src/index.js";
-
-const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
-	"@hobo/testing-contract-harness/ts-source-loader",
-);
-
-const crasherScript = join(
-	dirname(fileURLToPath(import.meta.url)),
-	"../fixtures/append-crasher.mts",
-);
+import { runAppendCrasher } from "../fixtures/run-append-crasher.js";
 
 describe("runtime-local EventStore durability", () => {
 	it("orderedReplayAfterReopen keeps contiguous seq across streams", async () => {
@@ -111,37 +99,29 @@ describe("runtime-local EventStore durability", () => {
 
 	it("crashMidAppendAtomicity survives SIGKILL with whole batches only", async () => {
 		const dataDir = mkdtempSync(join(tmpdir(), "hobo-es-crash-"));
-		const acked = await runCrasher(crasherScript, dataDir);
-		const store = createRuntimeLocalEventStore({
-			dataDir,
-			clock: createManualClock(),
-		});
-		const events = await collectStream(store, "durability:crash");
-
-		expect(acked.length).toBeGreaterThanOrEqual(3);
-		for (const seq of acked) {
-			expect(events.some((event) => event.seq === seq)).toBe(true);
-		}
-
-		const groups = new Map<string, number>();
-		for (const event of events) {
-			if (!event.correlationId) {
-				continue;
+		try {
+			runAppendCrasher(dataDir, 1);
+			const store = createRuntimeLocalEventStore({
+				dataDir,
+				clock: createManualClock(),
+			});
+			try {
+				const events = await collectStream(store, "durability:crash");
+				expect(events).toHaveLength(9);
+				for (const [index, event] of events.entries()) {
+					const batch = Math.floor(index / 3);
+					expect(event).toMatchObject({
+						seq: index + 1,
+						correlationId: `batch-${batch}`,
+						data: { batch, step: (index % 3) + 1 },
+					});
+				}
+			} finally {
+				store.close();
 			}
-			groups.set(
-				event.correlationId,
-				(groups.get(event.correlationId) ?? 0) + 1,
-			);
+		} finally {
+			rmSync(dataDir, { recursive: true, force: true });
 		}
-		for (const count of groups.values()) {
-			expect([0, 3]).toContain(count);
-		}
-
-		expect(events.map((event) => event.seq)).toEqual(
-			[...events.keys()].map((index) => index + 1),
-		);
-		store.close();
-		rmSync(dataDir, { recursive: true, force: true });
 	}, 30_000);
 });
 
@@ -162,44 +142,4 @@ function appendOptions(expectedSeq: number) {
 		actor: { kind: "system" as const, id: "durability" },
 		tenant: "durability-tenant",
 	};
-}
-
-async function runCrasher(script: string, dataDir: string): Promise<number[]> {
-	return new Promise((resolve, reject) => {
-		const child = spawn(
-			process.execPath,
-			[
-				"--experimental-transform-types",
-				"--import",
-				TS_SOURCE_LOADER,
-				"--import",
-				sqliteProviderInstallModule(),
-				script,
-				dataDir,
-			],
-			{
-				stdio: ["ignore", "pipe", "inherit"],
-			},
-		);
-		const acked: number[] = [];
-		let buffer = "";
-
-		child.stdout.on("data", (chunk: Buffer) => {
-			buffer += chunk.toString("utf8");
-			const lines = buffer.split("\n");
-			buffer = lines.pop() ?? "";
-			for (const line of lines) {
-				const match = /^ACKED seq=(\d+)$/.exec(line.trim());
-				if (match) {
-					acked.push(Number(match[1]));
-					if (acked.length >= 3) {
-						child.kill("SIGKILL");
-					}
-				}
-			}
-		});
-
-		child.on("error", reject);
-		child.on("close", () => resolve(acked));
-	});
 }

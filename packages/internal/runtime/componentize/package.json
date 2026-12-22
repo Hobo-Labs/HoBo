@@ -18,9 +18,11 @@
 	},
 	"dependencies": {
 		"@bytecodealliance/componentize-js": "0.25.0",
-		"@hobo/core": "workspace:*"
+		"@hobo/core": "workspace:*",
+		"componentize-qjs": "0.6.2"
 	},
 	"devDependencies": {
+		"@bytecodealliance/jco-transpile": "0.25.0",
 		"@types/node": "^22.15.0"
 	},
 	"scripts": {

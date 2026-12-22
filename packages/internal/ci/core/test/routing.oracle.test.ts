@@ -18,6 +18,7 @@ import {
 	providerOffer,
 	route,
 } from "../src/routing.js";
+import { runnerFixtureLabel } from "./runner-fixture-label.js";
 
 const nowMs = Date.UTC(2026, 9, 26, 12);
 const timestamp = (offset: number) => new Date(nowMs + offset).toISOString();
@@ -35,7 +36,7 @@ function offer(
 		provider,
 		providerAccountId: id,
 		backend: "gh-actions",
-		runsOn: "ubuntu-24.04",
+		runsOn: runnerFixtureLabel(provider),
 		enabled: true,
 		bridgeAcknowledged: true,
 		observedAt: now,

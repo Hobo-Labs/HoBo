@@ -873,7 +873,7 @@ export async function bootExamplesConsole(): Promise<void> {
 					};
 					opened.push(host);
 					ui.junctionNote.before(frame);
-					await waitForStation(frame, hostStationId, runtime.url);
+					await waitForStation(frame, hostStationId, runtime);
 					await writeTerminal(
 						ui.terminal,
 						"success",

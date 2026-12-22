@@ -1,17 +1,17 @@
 import { strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { traversal } from "../../calculator/model/traversal.mts";
+import { traversal } from "@hobo/economics-calculator/model/traversal";
+import { solveSmt } from "@hobo/model-check/smt";
 import { verifyInstructions } from "./instructions.mts";
 import { read } from "./syntax.mts";
 
-export function verifyRouteTraversal() {
+export function verifyRouteTraversal(sparse: string) {
 	const program = read("RouteTraversal.smt2")
 		.replace("@operations", verifyInstructions().join("\n"))
 		.replace(/@(successor|open|done|continue)/g, (_, name: string) =>
 			traversal(name),
 		);
 	function check(input: string) {
-		return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		return solveSmt(30, {
 			input,
 			encoding: "utf8",
 		}).trim();
@@ -70,5 +70,37 @@ export function verifyRouteTraversal() {
 	}
 	console.log(
 		"Path deletion preserves the prefix and advances the routing rank by one through every maximal suffix",
+	);
+
+	const start = sparse.indexOf("(declare-const");
+	const end = sparse.indexOf("(assert");
+	strictEqual(start > 0 && end > start, true);
+	const projection = [
+		"(set-option :smt.relevancy 0)",
+		read("RankProjection.smt2")
+			.replace("@operations", verifyInstructions().join("\n"))
+			.replace("@sparse", sparse.slice(start, end)),
+	].join("\n");
+	strictEqual(check(projection), "sat\nunsat\nsat\nsat\nsat");
+	for (const [from, to] of [
+		["(> digit 0)", "(> digit 1)"],
+		["(store digits slot digit)", "digits"],
+		["(store next following later)", "(store next slot later)"],
+		["(appendDigit rank width digit)", "(appendDigit rank width 0)"],
+		["(appendDigit fullRank radix later)", "(appendDigit fullRank radix 0)"],
+		["(* stride radix)", "stride"],
+		["(appendDigit remainder radix later)", "later"],
+		["(mod (div r s) width)", "(mod r width)"],
+		["(select ids (select next slot))", "(select ids 0)"],
+		["(< remainder stride)", "(<= remainder stride)"],
+		["(< slot following)", "(<= slot following)"],
+	] as const)
+		strictEqual(
+			check(projection.replace(from, to)),
+			"sat\nsat\nsat\nsat\nsat",
+			from,
+		);
+	console.log(
+		"Every sparse choice and its path identifier are recoverable from the final rank across arbitrary suffixes",
 	);
 }

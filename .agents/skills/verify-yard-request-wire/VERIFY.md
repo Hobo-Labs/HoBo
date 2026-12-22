@@ -21,7 +21,7 @@ description: Verify the complete Yard placement request codec and its request-di
 bash scripts/checks/state-machine.sh .agents/skills/verify-yard-request-wire
 ```
 
-The shared runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM. Node, Vitest, fast-check and workspace dependencies are required. The CUE checks need CUE 0.18.0 at the repository's `.tools/cue/v0.18.0/cue` path or in `HOBO_CUE_BIN`. Use `/statechart` on the model and view to inspect transitions and counterexamples.
+The shared runner checks models with tla-next through `@hobo/model-check`, with no JVM. Node, Vitest, fast-check and workspace dependencies are required. The CUE checks need CUE 0.18.1 at the repository's `.tools/cue/v0.18.1/cue` path or in `HOBO_CUE_BIN`. Use `/statechart` on the model and view to inspect transitions and counterexamples.
 
 ## Scope and evidence
 

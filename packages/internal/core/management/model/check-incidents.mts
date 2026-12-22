@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 
 const specification = `(set-logic QF_LIA)
 (declare-const now Int)
@@ -91,7 +91,7 @@ const faults = [
 	["(not (= ordinal (+ cursor 1)))", "true"],
 ] as const;
 function verdicts(program: string) {
-	const result = execFileSync("z3", ["-in"], {
+	const result = solveSmt(undefined, {
 		input: program,
 		encoding: "utf8",
 		timeout: 30000,

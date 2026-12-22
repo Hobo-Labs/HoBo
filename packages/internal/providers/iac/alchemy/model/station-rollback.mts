@@ -1,5 +1,5 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { matcher, parse, read, translator } from "./routing-syntax.mts";
 
@@ -84,7 +84,7 @@ const proof = read("StationRollback.smt2").replace(
 );
 strictEqual(capture.size, 0);
 const run = (input: string) =>
-	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:12"], {
+	solveSmt(12, {
 		input,
 		encoding: "utf8",
 	}).trim();

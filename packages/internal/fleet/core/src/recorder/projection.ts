@@ -1,10 +1,11 @@
-import { create, fromJson, toBinary } from "@bufbuild/protobuf";
+import { create, fromJson } from "@bufbuild/protobuf";
 import {
 	createUsageEvent,
 	type EventEnvelope,
 	type EventPosition,
 	type JsonObject,
 } from "@hobo/core";
+import { toBinary } from "@hobo/core/protobuf";
 import {
 	type FleetRecord,
 	FleetRecordSchema,

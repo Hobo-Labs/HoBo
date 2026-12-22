@@ -1,9 +1,11 @@
 import { deepStrictEqual, ok } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import ts from "typescript";
 import { semantics, verifyInstructions } from "./instructions.mts";
 import { verifyRouteTraversal } from "./route-traversal.mts";
 import { bind, parse, read } from "./syntax.mts";
+
+const compiledSolverSource = read("../dist/solver.js");
 
 let verified: string | undefined;
 let gate: string | undefined;
@@ -14,8 +16,7 @@ export function staleGate() {
 }
 export function verifyFrontier() {
 	if (verified) return verified;
-	verifyRouteTraversal();
-	const file = parse(read("../dist/solver.js"));
+	const file = parse(compiledSolverSource);
 	const holes = new Map<string, ts.Node>();
 	const grammar =
 		parse(`function covers(x,y){return dominates(...x.values,...y.values);}
@@ -118,7 +119,7 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 		.replace("; operations", lines[0] ?? "")
 		.replace("; selection", lines[1] ?? "");
 	const run = (body: string) =>
-		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
+		solveSmt(60, {
 			input: body,
 			encoding: "utf8",
 		}).trim();
@@ -222,8 +223,9 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 			}),
 		),
 	);
+	verifyRouteTraversal(sparse);
 	function checkSparse(input: string) {
-		return execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		return solveSmt(30, {
 			input,
 			encoding: "utf8",
 		}).trim();
@@ -257,34 +259,6 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 		);
 	console.log(
 		"Sparse assignments recover every digit and use at most one entry per unit of visited rank",
-	);
-	const start = sparse.indexOf("(declare-const");
-	const end = sparse.indexOf("(assert");
-	deepStrictEqual(start > 0 && end > start, true);
-	const projection = read("RankProjection.smt2")
-		.replace("@operations", verifyInstructions().join("\n"))
-		.replace("@sparse", sparse.slice(start, end));
-	deepStrictEqual(checkSparse(projection), "sat\nunsat\nsat\nsat\nsat");
-	for (const [from, to] of [
-		["(> digit 0)", "(> digit 1)"],
-		["(store digits slot digit)", "digits"],
-		["(store next following later)", "(store next slot later)"],
-		["(appendDigit rank width digit)", "(appendDigit rank width 0)"],
-		["(appendDigit fullRank radix later)", "(appendDigit fullRank radix 0)"],
-		["(* stride radix)", "stride"],
-		["(appendDigit remainder radix later)", "later"],
-		["(mod (div r s) width)", "(mod r width)"],
-		["(select ids (select next slot))", "(select ids 0)"],
-		["(< remainder stride)", "(<= remainder stride)"],
-		["(< slot following)", "(<= slot following)"],
-	] as const)
-		deepStrictEqual(
-			checkSparse(projection.replace(from, to)).split("\n")[1],
-			"sat",
-			from,
-		);
-	console.log(
-		"Every sparse choice and its path identifier are recoverable from the final rank across arbitrary suffixes",
 	);
 	for (const [original, faulty] of [
 		["(ite (removed witness) k witness)", "witness"],
@@ -450,7 +424,6 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 	console.log(
 		"Reported slots and diagnostic receipt positions are inverse in first-failure order",
 	);
-
 	const pareto =
 		prefix +
 		read("Witness.smt2").split("(push)")[0] +
@@ -564,6 +537,7 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 	console.log(
 		"The first dense blocker or exhaustion supplies the sparse frontier scan invariant",
 	);
+
 	const calculatorWinner = read(
 		"../../calculator/model/ConfigurationWinner.smt2",
 	);
@@ -573,7 +547,8 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 	);
 	ok(bestAt.startsWith("(define-fun bestAt ((n Int)"));
 	const routingPrefix = pareto.split("(check-sat)")[0];
-	ok(routingPrefix?.includes("(minimumAt visits found bestRank rank)"));
+	ok(routingPrefix);
+	ok(routingPrefix.includes("(minimumAt visits found bestRank rank)"));
 	const predicates = routingPrefix.split(/\n(?=\()/);
 	const second = [
 		"feasible",
@@ -654,13 +629,7 @@ return {status:verdict===$success?"optimal":"feasible",plan:project(m,best.choic
 	return verified;
 }
 function verifyRejectionRank(run: (body: string) => string) {
-	const certificate = ts.createSourceFile(
-		"certify.mts",
-		read("certify.mts"),
-		ts.ScriptTarget.ES2022,
-		true,
-		ts.ScriptKind.TS,
-	);
+	const certificate = parse(read("certify.mts"));
 	const positions = new Map<string, string>([
 		["row.cursor", "row.cursor = BigInt(visit) * width + i"],
 		[
@@ -719,10 +688,7 @@ function verifyRejectionRank(run: (body: string) => string) {
 			node.parent.parent.parent.parent.expression.getText() === "!report.plan"
 		) {
 			ok(!width);
-			deepStrictEqual(
-				node.initializer?.getText(),
-				"BigInt(model.checks.length)",
-			);
+			deepStrictEqual(node.initializer?.getText(), "model.checks.length");
 			width = true;
 		}
 		if (

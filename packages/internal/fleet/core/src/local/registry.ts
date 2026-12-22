@@ -1,6 +1,7 @@
-import { create, fromBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import type { TenantId } from "@hobo/core";
 import { compareSequences, sequence } from "@hobo/core/order";
+import { fromBinary } from "@hobo/core/protobuf";
 import {
 	type FleetRecord,
 	FleetRecordSchema,

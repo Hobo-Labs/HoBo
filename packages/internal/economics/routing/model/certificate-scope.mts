@@ -30,14 +30,7 @@ function verifyBatch(text: string) {
 		),
 		[
 			"export function verify(input,supplied){",
-			"verifyInstructions();",
-			"verifyRegisters();",
-			"verifyFrontier();",
-			"verifyCompiler();",
-			"verifyExpansion();",
-			"verifyComposition();",
-			"verifySimulation();",
-			"verifyNetworkParser();",
+			"verifyInstructions();verifyRegisters();verifyFrontier();verifyCompiler();verifyExpansion();verifyComposition();verifySimulation();verifyNetworkParser();",
 			"const n=parseNetwork(input);",
 			"const report=supplied===undefined?route(n):supplied;",
 			"const checks=certifyReport(n,report);",
@@ -47,7 +40,7 @@ function verifyBatch(text: string) {
 	);
 	compare(body.slice(0, 12), [
 		"const model=compile(n);",
-		"const stale=n.resources.filter((r)=>compareInstants(instant(r.observedAt),instant(n.now))>0||compareInstants(instant(r.observedAt+n.maxAge),instant(n.now))<0).map((r)=>r.id);",
+		"const stale=n.resources.filter((r)=>compareInstants(instant(r.observedAt),instant(n.now))>0||n.now-r.observedAt>n.maxAge).map((r)=>r.id);",
 		"deepStrictEqual(model.stale,stale);",
 		'if(stale.length){deepStrictEqual(report,{status:"unknown",stale});return 0;}',
 		'const lines=["(set-logic QF_NIA)","(define-fun max2 ((x Int)(y Int)) Int (ite (< x y) y x))",];',
@@ -100,7 +93,7 @@ function verifyBatch(text: string) {
 	]);
 	compare(body.slice(-5, -4), ["lines.push(`(assert ${and(guard)})`);"]);
 	compare(body.slice(-3), [
-		'const output=execFileSync(process.env.HOBO_Z3??"z3",["-in","-T:90"],{',
+		"const output=solveSmt(90,{",
 		'input:lines.join("\\n"),maxBuffer:Math.max(1048576,7*answers.length),encoding:"utf8",});',
 		"deepStrictEqual(output.trim().split(/\\s+/),answers);return answers.length;",
 	]);
@@ -115,7 +108,7 @@ function verifyBatch(text: string) {
 		[
 			"if(!report.plan){",
 			"const visits=complete?Number(count):n.limit;",
-			"const width=BigInt(model.checks.length);",
+			"const width=model.checks.length;",
 			"const rejected=new Tape();",
 			"const failures=new Tape();",
 			"for(const c of model.checks)failures.push({c});",

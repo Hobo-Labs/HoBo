@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 
 import { describe, expect, it } from "vitest";
 import { buildCorrelation } from "../src/correlation.js";
@@ -247,5 +248,144 @@ describe("tracker + dual fixtures", () => {
 		});
 		expect(pack.schemaVersion).toBe("hobo.replay-evidence/v1");
 		expect(pack.playwrightRefs).toContain("trace.zip");
+	});
+});
+
+it("drains automatic writes in order before concurrent stops publish the final session", async () => {
+	const fixtures = createMemoryDualFixtures();
+	const lifecycle: string[] = [];
+	const tracker = createTracker({
+		correlation: buildCorrelation({ stationId: "station:local" }),
+		index: fixtures.index,
+		store: {
+			...fixtures.blobs,
+			async put(...args) {
+				await Promise.resolve();
+				return fixtures.blobs.put(...args);
+			},
+		},
+		batchSize: 1,
+		now: () => "2026-01-01T00:00:00.000Z",
+		engine: createFixtureRecordEngine(
+			[1, 2].map((timestamp) => ({ type: 3, timestamp, data: { source: 5 } })),
+		),
+		onEvent: (event) => lifecycle.push(event.type),
+	});
+	const results = await Promise.all([tracker.stop(), tracker.stop()]);
+	expect(results[0]?.chunkCount).toBe(2);
+	expect(results[1]).toEqual(results[0]);
+	expect(lifecycle).toEqual([
+		"replay.Started",
+		"replay.ChunkIngested",
+		"replay.ChunkIngested",
+		"replay.Ended",
+	]);
+	expect(
+		(await fixtures.index.listChunks(tracker.sessionId)).map(
+			(c) => c.createdAt,
+		),
+	).toEqual(["2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z"]);
+});
+
+it("serializes error links on both sides of the final session write", async () => {
+	const { index, blobs } = createMemoryDualFixtures();
+	const lifecycle: string[] = [];
+	let firstRead = true;
+	const tracker = createTracker({
+		correlation: buildCorrelation({ stationId: "station:local" }),
+		store: blobs,
+		index: {
+			...index,
+			async get(id) {
+				const snapshot = await index.get(id);
+				if (firstRead) {
+					firstRead = false;
+					await setImmediate();
+				}
+				return snapshot;
+			},
+		},
+		flushIntervalMs: 0,
+		engine: createFixtureRecordEngine([
+			{ type: 3, timestamp: 1, data: { source: 5 } },
+		]),
+		onEvent: (event) => lifecycle.push(event.type),
+	});
+	const [, ended] = await Promise.all([
+		tracker.linkError("before"),
+		tracker.stop(),
+		tracker.linkError("after"),
+	]);
+	expect(ended?.correlation.errorId).toBe("before");
+	expect(ended?.chunkCount).toBe(1);
+	expect(await index.get(tracker.sessionId)).toEqual({
+		...ended,
+		correlation: { ...ended?.correlation, errorId: "after" },
+	});
+	expect(lifecycle).toEqual([
+		"replay.Started",
+		"replay.ErrorLinked",
+		"replay.ChunkIngested",
+		"replay.Ended",
+		"replay.ErrorLinked",
+	]);
+});
+
+it.each(["replay.ErrorLinked", "replay.Ended"])(
+	"isolates a throwing %s listener from later index writes",
+	async (type) => {
+		const { index, blobs } = createMemoryDualFixtures();
+		let fail = true;
+		const tracker = createTracker({
+			correlation: buildCorrelation({ stationId: "station:local" }),
+			store: blobs,
+			index,
+			flushIntervalMs: 0,
+			onEvent(event) {
+				if (event.type === type && fail) {
+					fail = false;
+					throw new Error("listener failed");
+				}
+			},
+		});
+		const results = await Promise.allSettled([
+			tracker.linkError("before"),
+			tracker.stop(),
+			tracker.linkError("after"),
+		]);
+		expect(results.map((result) => result.status)).toEqual(
+			type === "replay.ErrorLinked"
+				? ["rejected", "fulfilled", "fulfilled"]
+				: ["fulfilled", "rejected", "fulfilled"],
+		);
+		expect(await index.get(tracker.sessionId)).toMatchObject({
+			status: "ended",
+			correlation: { errorId: "after" },
+		});
+	},
+);
+
+it("keeps chunk storage failures visible through error links and stop", async () => {
+	const { index, blobs } = createMemoryDualFixtures();
+	const tracker = createTracker({
+		correlation: buildCorrelation({ stationId: "station:local" }),
+		store: {
+			...blobs,
+			async put() {
+				throw new Error("chunk failed");
+			},
+		},
+		index,
+		flushIntervalMs: 0,
+		engine: createFixtureRecordEngine([
+			{ type: 3, timestamp: 1, data: { source: 5 } },
+		]),
+	});
+	await expect(tracker.flush()).rejects.toThrow("chunk failed");
+	await expect(tracker.linkError("later")).rejects.toThrow("chunk failed");
+	await expect(tracker.stop()).rejects.toThrow("chunk failed");
+	expect(await index.get(tracker.sessionId)).toMatchObject({
+		status: "recording",
+		chunkCount: 0,
 	});
 });

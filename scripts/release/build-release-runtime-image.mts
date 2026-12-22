@@ -45,7 +45,7 @@ export function canStrip(): boolean {
 	return spawnSync("strip", ["--version"], { stdio: "ignore" }).status === 0;
 }
 
-function runtimeInputs(root: string): ReleaseRuntimeInputs {
+function runtimeInputs(root: string, base: ReleaseBase): ReleaseRuntimeInputs {
 	const dir = join(root, RELEASE_RUNTIME_DIR);
 	const etcFiles = Object.fromEntries(
 		readdirSync(join(dir, "etc")).map((name) => [
@@ -58,7 +58,7 @@ function runtimeInputs(root: string): ReleaseRuntimeInputs {
 		etcFiles,
 		nodeVersion: process.version,
 		arch: process.arch,
-		stripped: canStrip(),
+		stripped: base === "runtime" && canStrip(),
 	};
 }
 
@@ -71,15 +71,20 @@ export function releaseBaseImageTag(
 	inputs: ReleaseRuntimeInputs,
 	base: ReleaseBase,
 ): string {
-	const tag = releaseRuntimeImageTag(inputs);
-	return base === "carrier" ? `${tag}-carrier` : tag;
+	if (base === "runtime") return releaseRuntimeImageTag(inputs);
+	const tag = releaseRuntimeImageTag({
+		...inputs,
+		nodeVersion: "",
+		stripped: false,
+	});
+	return `${tag}-carrier`;
 }
 
 export function ensureReleaseRuntimeImage(
 	root: string,
 	base: ReleaseBase = "runtime",
 ): string {
-	const inputs = runtimeInputs(root);
+	const inputs = runtimeInputs(root, base);
 	const tag = releaseBaseImageTag(inputs, base);
 	if (docker(["image", "inspect", tag]) === 0) return tag;
 	const context = mkdtempSync(join(tmpdir(), "hobo-runtime-"));
@@ -87,14 +92,16 @@ export function ensureReleaseRuntimeImage(
 		cpSync(join(root, RELEASE_RUNTIME_DIR, "etc"), join(context, "etc"), {
 			recursive: true,
 		});
-		const node = join(context, "node");
-		cpSync(realpathSync(process.execPath), node);
-		if (
-			inputs.stripped &&
-			spawnSync("strip", ["--strip-all", node], { stdio: "inherit" }).status !==
-				0
-		)
-			throw new Error(`strip of ${node} failed`);
+		if (base === "runtime") {
+			const node = join(context, "node");
+			cpSync(realpathSync(process.execPath), node);
+			if (
+				inputs.stripped &&
+				spawnSync("strip", ["--strip-all", node], { stdio: "inherit" })
+					.status !== 0
+			)
+				throw new Error(`strip of ${node} failed`);
+		}
 		const status = spawnSync(
 			"docker",
 			[

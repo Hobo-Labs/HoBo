@@ -237,11 +237,29 @@ a write confirmation. `down` and `erase` declare `destructiveHint: true`.
 
 ## Command session enforcement
 
-Set `HOBO_SESSION_MODE=required` in the managed launcher after verifying owner
-login is configured on the deployment. Until that rollout, leaving the setting
-unset preserves the existing command behavior. An unrecognized mode fails
-closed. Deployment authorization and broker checks always apply. A launcher
-setting alone cannot secure a server against clients that it does not manage.
+The installed `hobo` launcher defaults to `HOBO_SESSION_MODE=required`.
+Unrecognized modes fail closed. Internal runtime entry points for offline
+tests and embedded callers must opt in explicitly. Deployment authorization
+and broker checks always apply. Servers must enforce their own access rules.
+
+### Choose a sign-in provider
+
+With a federated issuer, run `hobo login providers` to list the configured choices or
+`hobo login providers --json` to read `data.providers`. Use a listed name, for
+example `hobo login google` or `hobo login github`. With named providers configured,
+bare `hobo login` lists the choices and waits for an explicit selection in a new
+invocation. A denial ends that attempt. HoBo never switches identity providers
+after a failed login.
+
+Operators configure the HTTPS `HOBO_OIDC_ISSUER`, a shared `HOBO_OIDC_AUDIENCE`
+and `HOBO_OIDC_PROVIDER_CLIENTS`, a JSON object mapping each lowercase name to a
+distinct public device client ID. For example, `{"google":"web-google","github":"web-github"}`
+requires two registered clients. The issuer must enforce the named upstream for
+each client and issue HoBo-compatible identity claims for the same audience.
+Only advertise `chatgpt`, `claude` or another name when the issuer actually supports
+that route. Never put secrets or inference credentials in this map. Selecting an
+identity does not choose an inference harness or confer GitHub App permissions.
+Omit the map to retain the single-issuer or relay flow.
 
 The binary starts owner sign-in on demand at `https://hobo-ci.vercel.app`.
 `hobo login`, `hobo ci` and `hobo cd` accept an explicit `--relay` HTTPS
@@ -249,13 +267,18 @@ origin. Choose only a relay you trust. Complete GitHub approval in your own
 browser. The link and code appear together on stderr; on a terminal the CLI
 also opens the link with `@hobo/ci`'s `openInBrowser`, the same opener the fleet
 sign-in and GitHub App setup use. With `--json`, stdout
-contains the final result. The pending command continues once after
+contains the final result. On-demand sign-in replaces an expired code
+once. Denials stop the command immediately. The pending command continues once after
 approval. The relay session and its credentials live in the current process
 and end on close or expiry. A separate invocation will need its own approval.
 Use a configured OIDC issuer and `hobo login` for a reusable profile. Replace
 legacy fixture profiles by signing in again. If discovery or verification
 fails, restore issuer access before retrying. Remove the profile session
 and revoke its token at the issuer to end OIDC access.
+
+If the relay reports `HOBO_RELAY_LOGIN_NOT_CONFIGURED`, the command stops.
+Ask the relay administrator to finish setup. For commands without `--relay`,
+you can use `hobo login` with a separately configured OIDC issuer.
 
 CI never waits for device approval. In required mode use a verified OIDC
 profile or the configured project store with workload identity for CI and
@@ -1280,6 +1303,12 @@ root dispatches through `serveProjectOnHost` / `getRuntimeHost`.
 Records built from entries, such as injected env, service discovery, metadata
 and outputs, keep keys such as `__proto__` as data.
 
+`installInternalRouter` routes private hops by opening `globalThis.fetch` as a
+`propertyOverlay` from `@hobo/core/scoped-overlay`. Routers installed by
+overlapping hosts can be disposed in any order: the most recently installed
+router still open handles requests, and `fetch` is the original once all are
+disposed.
+
 The bare-metal Yard strips every reserved header a client sends (`x-hobo-*`,
 `x-forwarded-*`, `forwarded`, `x-real-ip`; see `@hobo/core/reserved-headers`)
 twice: where its public listener turns the Node request into a `Request`, and
@@ -1857,6 +1886,12 @@ The session closes on exit, cancellation or after thirty minutes. Cancellation
 prevents subsequent targets. A target already running may finish. Check the
 delivery journal before retrying.
 
+For standalone pairing on the trusted owner HTTPS origin, set `privatePreview: true`.
+Deliver the private `previewUri` directly to the owner. The page supports code
+copy and prefill and refuses framing. This mode also works in local desktop mode.
+A ChatGPT-hosted preview requires its own gateway login and explicit opt-in.
+Keep it disabled when the owner wants independent sign-in.
+
 For an owner-only ChatGPT preview, set `chatgptPreview: true` and send
 the complete `previewUri` from `announce` privately. Treat the link like
 the one-time code. Select **Copy code** to copy it or **Open in browser**
@@ -1913,7 +1948,11 @@ By default HoBo reuses an existing paired sign-in for this project and CI
 family. For a fresh sign-in, select **Remember this project’s store sign-in
 on this host** during deployment review to allow reuse across restarts.
 Leave it unchecked to keep the connection in memory for this session.
-An unreadable or rejected saved session stops delivery before a new login.
+When a saved session read fails transiently, the owner host tries up to
+three times, including at startup. It discards partial results between
+attempts. Expiry, a changed selection or provider rejection stops recovery.
+The retry covers only the saved selection read. It cannot repeat a provider
+sign-in, approval or deployment.
 Set `storePolicy: "ephemeral"` to skip saved pairing lookup for a new process.
 Use
 `storePolicy: "remember"` on a private, trusted host only with the owner's
@@ -1935,7 +1974,7 @@ another project or before reselection cannot restore this connection.
 
 For the Bitwarden relay, the private owner dialog checks the existing
 GitHub App before deployment. It reads all five entries from the selected
-project and asks only for missing material. HoBo can look up the App ID
+project and defaults to reusing valid entries. HoBo can look up the App ID
 from the Yard project and recover the client ID from GitHub. It checks the
 signing key, registration, webhook configuration and installation on the
 approved repository. An App with runner management access requires
@@ -1943,11 +1982,29 @@ separate confirmation. The OAuth client secret and webhook signing secret
 also need a live OAuth exchange and webhook delivery to prove they work.
 
 The dialog checks relay configuration and policy against the installation.
-It asks before saving missing entries. HoBo uses guarded create-only writes
-and reads each value back. If recovery stops partway through, retry with the
+It asks before saving changes. New entries use guarded creation. Only the
+signing key, OAuth client secret and webhook secret can be replaced. HoBo
+checks the prior values under its write lock and reads back the full set.
+External Bitwarden writers do not share this lock. Avoid concurrent edits. If recovery stops partway through, retry with the
 same project. HoBo keeps verified entries and requires conflicting values
 to be corrected in Bitwarden. Recovery never registers another GitHub App.
 A working workload reader and Vercel connection are still required to deploy.
+
+### Owner recovery transitions
+
+| State | Event and next action | Safety boundary |
+| --- | --- | --- |
+| Pair | Accept a current invitation and review revision, targets, retention and optional rotation. | Pairing alone grants no deployment approval. |
+| Store | Reuse the scoped connection or choose a store. Retry incorrect inputs in the private form. | An unusable saved connection stays intact. Reuse-only cannot silently switch accounts. |
+| Discover | Resolve missing identifiers against the approved project and origin. Retry unavailable discovery or correct conflicting identities. | Never overwrite identifiers to force a match. |
+| Access | With no usable signing key, authorize on GitHub, then inspect installations and repository visibility. Follow install, permission or suspension guidance and recheck. | A device grant is temporary. Denial and expiry require a fresh request. If GitHub disables Device Flow, HoBo opens signing-key verification immediately. Request a new code after enabling Device Flow in App settings. After five installation checks, expiry or a temporary error, choose a new grant or signed verification. Denial requires an explicit new request or cancellation. |
+| Verify | Check signed App identity, configuration and repository installation. Confirm runner privileges separately. | Retry transport failures. A rejected key prompts for a replacement. Repository access alone cannot approve a save. |
+| Repair | Supply only missing, rejected or explicitly selected credentials. Keep previous keys until delivery is verified. | Unsaved values stay in the active operation. Changing a webhook secret affects live traffic immediately. |
+| Persist | Approve the named changes. Read back even after a lost write response. Recheck partial writes and choose whether to reload conflicting changes. | Exact readback permits progress. A retry reuses saved entries. Cancellation cannot undo completed writes. |
+| Configure | Validate relay origin, policy, token digest, installation, workload reader and placement before dispatch. | Correct missing bindings at the owner host. A new vault sign-in cannot establish workload identity. |
+| Deliver | Check the approved checkout and session for each target. Retry only a known pre-dispatch failure on that target. | Preview must be promoted first. Production must report the same Freight. |
+| Reconcile | Inspect the journal after an ambiguous result, rollback or failed grant. | Unknown results and unexpected delivery evidence never authorize replay. |
+| Exit | Cancel, expire or lose access at any step. Reopen the saved store on a new approved request. | Stop further actions. Reconcile any in-flight delivery before retrying. |
 
 The host reports an `OwnerDeviceFailure` with a stable `code` when an
 owner operation cannot proceed. A busy profile permits at most three
@@ -2014,3 +2071,12 @@ Transient pairing pages and delegated CD processes cannot host it. See
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+The isolated CLI project sets `typecheck.checker` to `tsrs` so Vitest runs the same
+checker as the CLI typecheck script for both `.test-d.ts` files.
+
+## Shared test fixtures
+
+Tests take the synthetic 1Password service-account token from
+`@hobo/ci/testing/onepassword-service-account` and the stub Infisical server
+from `@hobo/secrets-claim-adapters/testing/stub-infisical`, both declared
+dependencies, never through a relative path into another package.

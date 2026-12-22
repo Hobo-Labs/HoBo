@@ -279,23 +279,34 @@ export async function verifyVendoredWit(
 	rootDir: string,
 ): Promise<VendorVerification> {
 	const verifiedPins: InterfacePin[] = [];
-
-	for (const pin of lock.witDeps) {
-		const filePath = join(rootDir, pin.path);
-		const source = await readFile(filePath, "utf8");
-		assertVendoredWitSurface(pin, source);
-
-		const actualSha256 = digestSource(source);
-		if (actualSha256 !== pin.sha256) {
-			throw new WitDigestMismatchError(pin.id, pin.sha256, actualSha256);
+	const sources = new Map<
+		string,
+		Promise<{ source: string; sha256: string }>
+	>();
+	async function verify(pin: InterfacePin) {
+		const path = join(rootDir, pin.path);
+		let snapshot = sources.get(path);
+		if (!snapshot) {
+			snapshot = readFile(path, "utf8").then((source) => ({
+				source,
+				sha256: digestSource(source),
+			}));
+			sources.set(path, snapshot);
 		}
-
-		verifiedPins.push(
-			Object.freeze({
-				...pin,
-				sha256: actualSha256,
-			}),
-		);
+		const { source, sha256 } = await snapshot;
+		assertVendoredWitSurface(pin, source);
+		if (sha256 !== pin.sha256)
+			throw new WitDigestMismatchError(pin.id, pin.sha256, sha256);
+		return Object.freeze({ ...pin, sha256 });
+	}
+	const batchSize = 16;
+	for (let offset = 0; offset < lock.witDeps.length; offset += batchSize) {
+		const pins = lock.witDeps.slice(offset, offset + batchSize);
+		const results = await Promise.allSettled(pins.map(verify));
+		for (const result of results) {
+			if (result.status === "rejected") throw result.reason;
+			verifiedPins.push(result.value);
+		}
 	}
 
 	return Object.freeze({

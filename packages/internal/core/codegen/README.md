@@ -43,3 +43,18 @@ contract test runs the cue v0.18.0 that its `cueBinary()` resolves.
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+### Measuring binary drift
+
+The tree comparator indexes paths under the tree lock and reads one file at a
+time. It compares expected Wasm bytes directly, hashes only drift entries and
+treats extra files containing NUL or invalid UTF-8 as binary. Extra text still
+uses normalized line endings.
+
+From this package, run the following command to time a clean tree and an
+unexpected 16 MiB synthetic Wasm file. Each median covers 11 samples after
+one warm-up, including lock acquisition and filesystem reads.
+
+```sh
+node --import ../../../../scripts/lib/ts-loader.mts --import ../../../../test/setup/install-sqlite-provider.ts bench/wasm-drift.ts
+```

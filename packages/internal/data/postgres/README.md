@@ -920,7 +920,12 @@ Events are reported through `log` as data (`replication`, `decision`,
 `flush` adds each count to a per-period row on that backend (`addUsage`,
 `readUsage`, period ids from `billingPeriod`: the UTC calendar month). One
 statement is one operation. A backend that cannot be reached keeps its count
-for the next flush. The total is a lower bound: an instance stopped before it
+for the next flush. The first flush assigns its billing month. A retry uses
+that month and the same revision even across a month boundary. The next
+read settles any outstanding batch before combining stored and pending
+operations. Run `ensureFleetControlTables` before metering. It creates
+the usage cursor table, which stores one row per meter and backend.
+The total is a lower bound: an instance stopped before it
 flushes loses what it had not written. `measureStorageBytes` reads the
 database size for a storage allowance.
 
@@ -1097,3 +1102,13 @@ Pact-shaped boundary contracts in
 `contracts/pacts/postgres-conformance.pact.json`,
 `postgres-engine-executor.pact.json`, `postgres-native-transfer.pact.json` and
 `postgres-fleet.pact.json`.
+
+Run `node model/usage-month.mts` in this package with CUE, Buf and Z3 available after building the calculator and backend routing packages. The proof reads the Protobuf descriptor and resolved CUE record. It checks every fleet usage unit, the safe integer range for counters and the UTC year and month bounds against the emitted billing calendar. Periods use four to six year digits and a two-digit month. PostgreSQL stores the key as text. The fleet policy integration tests cover counter writes and retries.
+
+The meter accepts nonnegative whole increments while the pending total fits a safe integer. Pending includes the batch awaiting acknowledgment. A parallel flush skips that backend, and a successful flush subtracts only its original batch. A failed flush leaves every accepted increment pending. Run `node model/usage-counter.mts` after building this package to check conservation over arbitrary transitions. UsageRetry.smt2 allows a timed-out write to commit before or after the failure response. A delayed commit advances only the durable cursor. Its immutable amount and month remain pending until acknowledgement, even if a retry is already in flight. A single PostgreSQL statement increments usage only if the stream revision advances. The proof accounts for the difference between durable and acknowledged totals, including lost replies, superseded packets and later increments. It assumes distinct stream UUIDs, stable backend identity and table mapping, process memory retention and atomic PostgreSQL statement execution with durable committed rows. Direct callers of `addUsage` supply independent increments and own their retries. A reconciliation tick supplies one billing instant for both observation and flush. UsageDecision.smt2 checks the decision clock against that instant and the exclusive month end. A clock rollback, unsafe instant or month rollover holds the decision until the next tick can collect fresh usage. Standalone flushes use their supplied instant. The meter excludes concurrent writes while reading one backend. A competing read or a combined count outside the safe range makes usage unavailable. New increments during the read count toward the observed total. UsagePrecision.smt2 checks every 54-bit unsigned result, covering the largest 16-digit SQL count and the sum of two safe counts. The monthly proof tracks credited writes for an arbitrary month separately from other acknowledgments. It assumes standard decimal conversion and correctly rounded binary64 operations. The observation also assumes a single cooperating meter owns local increments for the backend and SQL returns the requested monthly rows.
+
+UsageStreams.smt2 checks the SQL cursor predicate for two independent streams. Successful atomic statements give the same totals in either order for shared or distinct billing periods. Replaying an old statement cannot increase the total. The storage cost is one cursor per backend and meter lifetime. Preserve these rows while retries from that meter can arrive.
+
+## SMT verification
+
+The `model/usage-counter.mts` proof uses [measured SMT dispatch](../../../../tools/model-check/README.md#standalone-smt-lib). Run `bash tools/model-check/install-native.sh` from the repository root to enable pinned native solvers on Linux x64. Keep Z3 installed for new or changed obligations and for machines without those binaries.

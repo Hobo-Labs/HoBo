@@ -5,11 +5,57 @@ import { isSchemaToolsOutput } from "./generated-output-paths.mts";
 
 const staged = spawnSync(
 	"git",
-	["diff", "--cached", "--name-only", "--diff-filter=ACMR"],
+	[
+		"diff",
+		"--cached",
+		"--name-status",
+		"--no-renames",
+		"-z",
+		"--diff-filter=ACMR",
+	],
 	{ encoding: "utf8", maxBuffer: GIT_OUTPUT_MAX_BUFFER },
 );
 if (staged.status !== 0) process.exit(staged.status ?? 1);
-const files = staged.stdout.split(/\r?\n/).filter(Boolean);
+const entries = staged.stdout.split("\0");
+const files: string[] = [];
+for (let index = 1; index < entries.length; index += 2) {
+	const file = entries[index];
+	if (!file) continue;
+	if (entries[index - 1] === "A" && /\.pact\.json$/iu.test(file)) {
+		console.error(
+			"Generate Pact contracts from consumer tests instead of adding",
+			file,
+		);
+		process.exit(1);
+	}
+	files.push(file);
+}
+const stagedJson = files.filter((file) => /\.json$/iu.test(file));
+if (stagedJson.length) {
+	const pactOutputs = spawnSync(
+		"git",
+		[
+			"--literal-pathspecs",
+			"grep",
+			"--cached",
+			"-l",
+			"-E",
+			'"(pact-js|pactRust)"[[:space:]]*:',
+			"--",
+			...stagedJson,
+		],
+		{ encoding: "utf8", maxBuffer: GIT_OUTPUT_MAX_BUFFER },
+	);
+	if (pactOutputs.error) throw pactOutputs.error;
+	if (pactOutputs.status !== 1) {
+		console.error(
+			"Keep generated Pact output outside Git. Commit consumer tests and publish passing contracts to the broker.",
+			pactOutputs.stdout,
+			pactOutputs.stderr,
+		);
+		process.exit(1);
+	}
+}
 const generated = files.filter((file) =>
 	/(^|\/)(generated|_generated(?:-assets)?|src\/gen)(\/|$)/.test(file),
 );

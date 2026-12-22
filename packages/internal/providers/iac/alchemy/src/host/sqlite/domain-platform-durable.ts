@@ -14,6 +14,7 @@ import {
 	asText,
 	type SqliteDriver,
 	type SqliteRunResult,
+	type SqliteValue,
 } from "./driver.js";
 
 // public-contract: SQLite DDL for durable domain side tables (outbox, schedules, workflow timers).
@@ -183,17 +184,24 @@ export function deliverKeepingStaged(
 	deliver: (delivery: Delivery) => Effect.Effect<void>,
 	delivery: Delivery,
 ): Effect.Effect<boolean> {
-	return deliver(delivery).pipe(
+	return Effect.suspend(() => deliver(delivery)).pipe(
 		Effect.as(true),
-		Effect.catchCause((cause) =>
-			Cause.hasInterruptsOnly(cause)
-				? Effect.failCause(cause)
-				: Effect.logWarning(
-						`delivery to ${delivery.target.kind} ${delivery.target.name} failed after its event committed; the outbox row stays staged for redelivery`,
-						cause,
-					).pipe(Effect.as(false)),
+		Effect.catchCauseIf(
+			(cause) => !Cause.hasInterruptsOnly(cause),
+			(cause) =>
+				Effect.logWarning(
+					`delivery to ${delivery.target.kind} ${delivery.target.name} failed after its event committed; the outbox row stays staged for redelivery`,
+					cause,
+				).pipe(Effect.as(false)),
 		),
 	);
+}
+
+function outboxId(value: SqliteValue | undefined) {
+	const id = asNumber(value, "domain_outbox.id");
+	if (!Number.isSafeInteger(id) || id <= 0)
+		throw new DomainPersistenceError("domain_outbox.id", 0);
+	return id;
 }
 
 export function createDomainOutbox(driver: SqliteDriver): DomainOutbox {
@@ -203,8 +211,12 @@ export function createDomainOutbox(driver: SqliteDriver): DomainOutbox {
 	const deleteByIdsStmt = driver.prepare(
 		"DELETE FROM domain_outbox WHERE model_name = ? AND id = ?",
 	);
-	const listStmt = driver.prepare(
-		"SELECT id, delivery_json FROM domain_outbox WHERE model_name = ? ORDER BY id ASC LIMIT ?",
+	const draining = new Set<number>();
+	const lastStmt = driver.prepare(
+		"SELECT id FROM domain_outbox WHERE model_name = ? ORDER BY id DESC LIMIT 1",
+	);
+	const nextStmt = driver.prepare(
+		"SELECT id, delivery_json FROM domain_outbox WHERE model_name = ? AND id > ? AND id <= ? ORDER BY id ASC LIMIT 1",
 	);
 	const countStmt = driver.prepare(
 		"SELECT COUNT(*) AS n FROM domain_outbox WHERE model_name = ?",
@@ -225,7 +237,7 @@ export function createDomainOutbox(driver: SqliteDriver): DomainOutbox {
 			for (const delivery of deliveries) {
 				const result = insertStmt.run(modelName, JSON.stringify(delivery));
 				assertSqlitePersisted(result, "domain_outbox.insert");
-				ids.push(asNumber(result.lastInsertRowid, "lastInsertRowid"));
+				ids.push(outboxId(result.lastInsertRowid));
 			}
 			return ids;
 		},
@@ -236,41 +248,37 @@ export function createDomainOutbox(driver: SqliteDriver): DomainOutbox {
 				}
 			});
 		},
-		drainPending(modelName, deliver, inFlightIds) {
+		drainPending(modelName, deliver, inFlightIds = draining) {
 			return Effect.gen(function* () {
-				const maxPasses = 32;
-				const kept = new Set<number>();
-				for (let pass = 0; pass < maxPasses; pass += 1) {
-					const rows = listStmt.all(modelName, 64);
-					if (rows.length === 0) return;
-					let deliveredInPass = 0;
-					for (const row of rows) {
-						const id = asNumber(row.id, "id");
-						if (kept.has(id) || inFlightIds?.has(id)) continue;
-						const delivery = decodeDelivery(
-							asText(row.delivery_json, "delivery_json"),
-						);
-						inFlightIds?.add(id);
-						const delivered = yield* deliverKeepingStaged(
-							deliver,
-							delivery,
-						).pipe(
-							Effect.ensuring(
-								Effect.sync(() => {
-									inFlightIds?.delete(id);
-								}),
-							),
-						);
-						if (!delivered) {
-							kept.add(id);
-							continue;
-						}
-						deleteByIdsStmt.run(modelName, id);
-						deliveredInPass += 1;
-					}
-					if (deliveredInPass === 0) return;
+				const last = lastStmt.get(modelName);
+				if (!last) return;
+				const through = outboxId(last.id);
+				let cursor = 0;
+				while (cursor < through) {
+					const row = nextStmt.get(modelName, cursor, through);
+					if (!row) return;
+					const id = outboxId(row.id);
+					cursor = id;
+					if (inFlightIds.has(id)) continue;
+					const delivery = decodeDelivery(
+						asText(row.delivery_json, "delivery_json"),
+					);
+					inFlightIds.add(id);
+					yield* deliverKeepingStaged(deliver, delivery).pipe(
+						Effect.tap((delivered) =>
+							delivered
+								? Effect.sync(() => {
+										deleteByIdsStmt.run(modelName, id);
+									})
+								: Effect.void,
+						),
+						Effect.ensuring(
+							Effect.sync(() => {
+								inFlightIds.delete(id);
+							}),
+						),
+					);
 				}
-				throw new DomainPersistenceError("domain_outbox.drain", -1);
 			});
 		},
 		count(modelName) {
@@ -730,18 +738,16 @@ export function createSqliteBackedWorkflowEngine(
 			}),
 	};
 
+	const decodeTimer = Option.liftThrowable((json: SqliteValue | undefined) =>
+		parseWorkflowClockTimerPayload(asText(json, "payload_json")),
+	);
 	const resumeDurableSideEffects = Effect.gen(function* () {
 		for (const row of listTimersStmt.all(modelName)) {
 			const timerKey = asText(row.timer_key, "timer_key");
 			const fireAt = asNumber(row.fire_at, "fire_at");
-			let payload: WorkflowClockTimerPayload;
-			try {
-				payload = parseWorkflowClockTimerPayload(
-					asText(row.payload_json, "payload_json"),
-				);
-			} catch {
-				continue;
-			}
+			const timer = decodeTimer(row.payload_json);
+			if (Option.isNone(timer)) continue;
+			const payload = timer.value;
 			const deferred = DurableDeferred.make(payload.deferredName);
 			const wake = engine.deferredDone(deferred, {
 				workflowName: payload.workflowName,

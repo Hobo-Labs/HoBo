@@ -2,7 +2,7 @@ import {copyFileSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {runModelCheck} from '../../../../scripts/lib/model-check.mts';
+import {runModelCheck} from "@hobo/model-check";
 const scratch=mkdtempSync(path.join(os.tmpdir(),'hobo-local-work-mutable-source-'));
 try {
  copyFileSync(fileURLToPath(new URL('../models/LocalWorkBinding.tla',import.meta.url)),path.join(scratch,'LocalWorkBinding.tla'));

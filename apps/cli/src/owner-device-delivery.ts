@@ -2,13 +2,18 @@ import { isJsonObject, isJsonString } from "./json.js";
 import type { composeHoboMcp } from "./mcp-serve.js";
 import type { ClientRequest } from "./mcp-store-choice.js";
 import {
+	type DeliveryPause,
+	deliveryPause,
+	recoveryPrompt,
+	type DeliveryTarget as Target,
+} from "./owner-delivery-recovery.js";
+import {
 	checkOwnerSignal,
 	OwnerDeviceFailure,
 } from "./owner-device-failure.js";
 
 type Server = ReturnType<typeof composeHoboMcp>["server"];
 type Reply = Awaited<ReturnType<Server["callTool"]>>;
-type Target = "preview" | "production";
 export type Status =
 	| "connected"
 	| "running"
@@ -17,45 +22,6 @@ export type Status =
 	| "completed"
 	| "paused";
 type Report = (status: Status, code?: string) => void;
-const beforeDispatch = new Map([
-	[
-		"HOBO_CI_RELAY_PROJECTION_REQUIRED",
-		"Connect the Bitwarden workload projection to this CI session.",
-	],
-	[
-		"HOBO_CI_RELAY_CONFIG_INCOMPLETE",
-		"Complete the missing or invalid relay entries in your selected store.",
-	],
-	[
-		"HOBO_CI_RELAY_CONFIG_UNVERIFIED",
-		"Verify access to the selected store and the current relay binding.",
-	],
-	[
-		"HOBO_CI_RELAY_PLACEMENT_INVALID",
-		"Correct the relay origin, team and project binding.",
-	],
-	[
-		"HOBO_CI_DEPLOY_YARD_UNREADABLE",
-		"Check the Yard module and its dependencies.",
-	],
-	[
-		"HOBO_CI_SECRET_STORE_NOT_CONNECTED",
-		"Your store is connected. The relay has no runtime configuration binding. For Bitwarden, reconnect this project to the persistent owner host with its Vercel workload identity binding.",
-	],
-	[
-		"HOBO_CI_SECRET_STORE_BINDING_INVALID",
-		"Correct the relay configuration binding in the owner store.",
-	],
-	[
-		"HOBO_CI_DEPLOY_AUTH_REQUIRED",
-		"Check access to the Vercel deployment credential in the owner store.",
-	],
-	[
-		"HOBO_CI_DEPLOY_VERIFY_ORIGIN_UNSET",
-		"Configure the production verification origin.",
-	],
-]);
-
 export async function preflightRelay(cwd: string, revision: string) {
 	await import("./typescript-loader.js");
 	const { runCiRelayDeploy } = await import("./ci-relay-deploy.js");
@@ -79,11 +45,42 @@ export async function preflightRelay(cwd: string, revision: string) {
 	}
 }
 
-function deliveryOf(reply: Reply) {
-	const output = reply.output;
-	return isJsonObject(output) && isJsonObject(output.data)
-		? output.data.delivery
-		: undefined;
+type Attempt =
+	| { target: "preview" }
+	| { target: "production"; preview: string };
+
+type Step =
+	| { phase: "checking" | "dispatching"; attempt: Attempt }
+	| { phase: "paused"; attempt: Attempt; pause: DeliveryPause }
+	| { phase: "complete" };
+
+function afterDispatch(attempt: Attempt, reply: Reply): Step {
+	const data = isJsonObject(reply.output) ? reply.output.data : undefined;
+	const delivery = isJsonObject(data) ? data.delivery : undefined;
+	if (
+		reply.ok === true &&
+		reply.code === "HOBO_CI_DEPLOYED" &&
+		isJsonObject(delivery) &&
+		delivery.node === attempt.target &&
+		delivery.state === "PROMOTED" &&
+		isJsonString(delivery.freightId) &&
+		delivery.freightId.trim()
+	) {
+		if (attempt.target === "preview")
+			return {
+				phase: "checking",
+				attempt: { target: "production", preview: delivery.freightId },
+			};
+		if (attempt.preview === delivery.freightId) return { phase: "complete" };
+	}
+	return {
+		phase: "paused",
+		attempt,
+		pause: deliveryPause(
+			reply.ok === false ? reply.code : "HOBO_DEPLOYMENT_UNCONFIRMED",
+			data,
+		),
+	};
 }
 
 export async function deliverPaired(
@@ -95,81 +92,88 @@ export async function deliverPaired(
 	send: (target: Target) => Promise<Reply>,
 ) {
 	const outcomes: { ok: boolean; code: string }[] = [];
-	let preview: string | undefined;
-	for (const target of ["preview", "production"] as const) {
-		for (;;) {
-			checkOwnerSignal(signal);
-			if (!connected())
-				throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CLOSED");
-			let code = "HOBO_LOCAL_CHECK_FAILED";
-			let correction: string | undefined =
-				"Restore the approved checkout and its dependencies.";
-			try {
-				await check();
-				checkOwnerSignal(signal);
-				if (!connected())
-					throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CLOSED");
-				report("running");
-				checkOwnerSignal(signal);
-				correction = undefined;
-				code = "HOBO_DEPLOYMENT_UNCONFIRMED";
-				const reply = await send(target);
-				checkOwnerSignal(signal);
-				if (!connected())
-					throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CLOSED");
-				const delivery = deliveryOf(reply);
-				const freight =
-					isJsonObject(delivery) &&
-					delivery.node === target &&
-					delivery.state === "PROMOTED"
-						? delivery.freightId
-						: undefined;
-				if (
-					reply.ok &&
-					reply.code === "HOBO_CI_DEPLOYED" &&
-					isJsonString(freight) &&
-					freight.trim() &&
-					(target === "preview" || freight === preview)
-				) {
-					preview = freight;
-					outcomes.push({ ok: true, code: reply.code });
-					report("completed", reply.code);
-					break;
-				}
-				if (!reply.ok && /^HOBO_[A-Z_]{1,80}$/.test(reply.code)) {
-					code = reply.code;
-					if (delivery === undefined) correction = beforeDispatch.get(code);
-				}
-			} catch {
-				checkOwnerSignal(signal);
-			}
-			checkOwnerSignal(signal);
-			if (!connected())
-				throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CLOSED");
-			report("paused", code);
-			const retry = correction !== undefined;
-			const reply = await request("elicitation/create", {
-				mode: "form",
-				paused: true,
-				retry,
-				target,
-				code,
-				message: retry
-					? `${correction} No ${target} deployment was dispatched. Retry only after correcting the issue.`
-					: `The ${target} result is unconfirmed. Check the delivery journal and Vercel before starting another deployment. HoBo will not replay this request.`,
-				requestedSchema: { type: "object", properties: {} },
-			});
-			checkOwnerSignal(signal);
-			if (!retry || !isJsonObject(reply) || reply.action !== "accept") {
-				report("failed", code);
-				throw new OwnerDeviceFailure(
-					retry
-						? "HOBO_OWNER_DELIVERY_STOPPED"
-						: "HOBO_OWNER_DELIVERY_UNCERTAIN",
-				);
-			}
-		}
+	const assertActive = () => {
 		checkOwnerSignal(signal);
+		if (!connected()) throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CLOSED");
+	};
+	let step: Step = { phase: "checking", attempt: { target: "preview" } };
+	while (step.phase !== "complete") {
+		assertActive();
+		const attempt: Attempt = step.attempt;
+		switch (step.phase) {
+			case "checking": {
+				try {
+					await check();
+					step = { phase: "dispatching", attempt };
+				} catch (error) {
+					if (
+						error instanceof OwnerDeviceFailure &&
+						(error.code === "HOBO_OWNER_CANCELLED" ||
+							error.code === "HOBO_OWNER_SESSION_CLOSED" ||
+							error.code === "HOBO_OWNER_SESSION_CHANGED")
+					)
+						throw error;
+					step = {
+						phase: "paused",
+						attempt,
+						pause: {
+							kind: "repair",
+							code: "HOBO_LOCAL_CHECK_FAILED",
+							repair: "checkout",
+							instruction:
+								"Restore the approved checkout and its dependencies.",
+						},
+					};
+				}
+				break;
+			}
+			case "dispatching": {
+				report("running");
+				assertActive();
+				try {
+					step = afterDispatch(attempt, await send(attempt.target));
+				} catch {
+					step = {
+						phase: "paused",
+						attempt,
+						pause: deliveryPause("HOBO_DEPLOYMENT_UNCONFIRMED"),
+					};
+				}
+				assertActive();
+				if (step.phase !== "paused") {
+					outcomes.push({ ok: true, code: "HOBO_CI_DEPLOYED" });
+					report("completed", "HOBO_CI_DEPLOYED");
+				}
+				break;
+			}
+			case "paused": {
+				const { pause } = step;
+				report("paused", pause.code);
+				assertActive();
+				const response = await request(
+					"elicitation/create",
+					recoveryPrompt(attempt.target, pause),
+				);
+				assertActive();
+				if (
+					pause.kind === "reconcile" ||
+					!isJsonObject(response) ||
+					response.action !== "accept"
+				) {
+					report("failed", pause.code);
+					throw new OwnerDeviceFailure(
+						pause.kind === "repair"
+							? "HOBO_OWNER_DELIVERY_STOPPED"
+							: "HOBO_OWNER_DELIVERY_UNCERTAIN",
+					);
+				}
+				step = { phase: "checking", attempt };
+				break;
+			}
+			default:
+				return step satisfies never;
+		}
 	}
+	checkOwnerSignal(signal);
 	return outcomes;
 }

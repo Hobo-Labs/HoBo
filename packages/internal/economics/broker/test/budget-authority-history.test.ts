@@ -301,6 +301,32 @@ describe("durable budget history fences", () => {
 		expect(reopened.read(NOW).entitlements[0]?.remainingUnits).toBe(10);
 	});
 
+	it("keeps replayed balances and reservations independent of the supplied history", () => {
+		const journal: BudgetAuthorityEvent[] = [];
+		const base = snapshot();
+		consume(
+			createBudgetAdmissionAuthority({
+				snapshot: base,
+				commit(event) {
+					journal.push(event);
+				},
+			}),
+		);
+		const restored = createBudgetAdmissionAuthority({
+			snapshot: base,
+			priorEvents: journal,
+		});
+		const last = journal.at(-1);
+		const reservation = last?.reservations[0];
+		if (!last?.snapshot || !reservation) throw new Error("missing history");
+		const before = restored.lookup("work");
+		expect(before).toBeDefined();
+		last.snapshot.limitMicros = 5;
+		reservation.requestDigest = "edited";
+		expect(restored.read(NOW).limitMicros).toBe(100);
+		expect(restored.lookup("work")).toEqual(before);
+	});
+
 	it("rejects journal entries that revive a period or removed bucket", () => {
 		const journal: BudgetAuthorityEvent[] = [];
 		const base = snapshot();

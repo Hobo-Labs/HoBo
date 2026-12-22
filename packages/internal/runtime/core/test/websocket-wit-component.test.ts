@@ -34,13 +34,13 @@ export const handler = {
 		await writeFile(
 			builder,
 			`import { componentize } from ${JSON.stringify(pathToFileURL(componentize).href)};
-import { transpile, writeFiles } from ${JSON.stringify(pathToFileURL(jcoTranspile).href)};
+import { transpileBytes, writeFiles } from ${JSON.stringify(pathToFileURL(jcoTranspile).href)};
 import { writeFile } from 'node:fs/promises';
-const built = await componentize({ witPath: ${JSON.stringify(witPath)}, jsSource: ${JSON.stringify(guest)}, world: 'websocket-guest', stubWasi: true });
+const built = await componentize({ witPath: ${JSON.stringify(witPath)}, jsSource: ${JSON.stringify(guest)}, world: 'websocket-guest', stubWasi: true, optSize: true });
 await writeFile(${JSON.stringify(binary)}, built.component);
 const operations = ['limits', 'connect', 'send', 'subscribe', 'unsubscribe', 'broadcast', 'close'];
 const callbacks = ['on-open', 'on-message', 'on-close'];
-const result = await transpile(${JSON.stringify(binary)}, { name: 'probe', instantiation: 'async', asyncMode: 'jspi', asyncImports: operations.map(op => ${JSON.stringify(socketInterface)} + '#' + op), asyncExports: callbacks.map(op => ${JSON.stringify(handlerInterface)} + '#' + op), wasiShim: false });
+const result = await transpileBytes(built.component, { name: 'probe', instantiation: 'async', asyncMode: 'jspi', asyncImports: operations.map(op => ${JSON.stringify(socketInterface)} + '#' + op), asyncExports: callbacks.map(op => ${JSON.stringify(handlerInterface)} + '#' + op), wasiShim: false });
 await writeFiles(result.files, { baseDir: ${JSON.stringify(output)} });
 `,
 		);
@@ -119,14 +119,14 @@ export const handler = {
 		await writeFile(
 			builder,
 			`import { componentize } from ${JSON.stringify(pathToFileURL(componentize).href)};
-import { transpile, writeFiles } from ${JSON.stringify(pathToFileURL(jcoTranspile).href)};
+import { transpileBytes, writeFiles } from ${JSON.stringify(pathToFileURL(jcoTranspile).href)};
 import { writeFile } from 'node:fs/promises';
-const built = await componentize({ witPath:${JSON.stringify(directory)}, jsSource:${JSON.stringify(guest)}, world:'socket-test', stubWasi:true });
+const built = await componentize({ witPath:${JSON.stringify(directory)}, jsSource:${JSON.stringify(guest)}, world:'socket-test', stubWasi:true,optSize:true });
 await writeFile(${JSON.stringify(binary)}, built.component);
 const socketOps = ['limits','connect','send','subscribe','unsubscribe','broadcast','close'];
 const kvOps = ['get','set','delete'];
 const callbacks = ['on-open','on-message','on-close'];
-const result = await transpile(${JSON.stringify(binary)}, { name:'probe', instantiation:'async', asyncMode:'jspi', asyncImports:[...socketOps.map(op=>${JSON.stringify(socketInterface)}+'#'+op),...kvOps.map(op=>${JSON.stringify(kvInterface)}+'#'+op)], asyncExports:callbacks.map(op=>${JSON.stringify(handlerInterface)}+'#'+op), wasiShim:false });
+const result = await transpileBytes(built.component, { name:'probe', instantiation:'async', asyncMode:'jspi', asyncImports:[...socketOps.map(op=>${JSON.stringify(socketInterface)}+'#'+op),...kvOps.map(op=>${JSON.stringify(kvInterface)}+'#'+op)], asyncExports:callbacks.map(op=>${JSON.stringify(handlerInterface)}+'#'+op), wasiShim:false });
 await writeFiles(result.files, { baseDir:${JSON.stringify(output)} });`,
 		);
 		await execute(process.execPath, [builder], {

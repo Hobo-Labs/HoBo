@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-
 import type { EventEnvelope } from "@hobo/core";
 import { isJsonArray, isJsonObject, isJsonString } from "@hobo/core/json";
+import { compareCodeUnits } from "@hobo/core/order";
 import {
 	type JsonValue as PlanJsonValue,
 	parseResourcePlan,
@@ -506,7 +506,7 @@ export function planDeploymentChangesFromRecorded(
 		.filter(
 			(entry) => !declared.has(entry.resourceId) && entry.state !== "Destroyed",
 		)
-		.sort((a, b) => a.resourceId.localeCompare(b.resourceId));
+		.sort((a, b) => compareCodeUnits(a.resourceId, b.resourceId));
 	for (const entry of undeclared) {
 		changes.push(
 			mode === "complete"
@@ -563,7 +563,7 @@ export function orphansToPrune(
 		.sort();
 	const known = orphans
 		.flatMap((entry) => (entry.plan === undefined ? [] : [entry.plan]))
-		.sort((a, b) => a.name.localeCompare(b.name));
+		.sort((a, b) => compareCodeUnits(a.name, b.name));
 	const ordered: ResourcePlan[] = [];
 	const visited = new Set<string>();
 	const visit = (resource: ResourcePlan) => {

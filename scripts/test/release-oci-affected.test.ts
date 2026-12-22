@@ -315,6 +315,12 @@ describe("affected release OCI images", () => {
 		).toBe(false);
 	});
 
+	it("rebuilds codegen for a changed bundled CUE helper", () => {
+		expect(affected({ "tools/cue-ts/main.go": "package main\n" })).toEqual([
+			"hobo-codegen",
+		]);
+	});
+
 	it("follows the lockfile closure, including runtime dependents", () => {
 		expect(
 			affected({

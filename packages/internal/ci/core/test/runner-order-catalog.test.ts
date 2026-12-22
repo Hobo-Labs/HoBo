@@ -213,7 +213,7 @@ describe("runner order", () => {
 					key: "fleet",
 				})),
 			),
-		).toThrow(/at most 16 steps/u);
+		).toThrow(/at most 32 steps/u);
 		expect(() =>
 			parseRunnerOrder('{"steps":[{"key":"fleet"}],"x":1}'),
 		).toThrow();

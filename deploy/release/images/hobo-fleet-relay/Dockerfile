@@ -6,7 +6,7 @@
 # .github/workflows/fleet-integration.yml), so the build context holds only the
 # verified binary. Configuration is a mounted iroh-relay.toml
 # (deploy/fleet/relay/iroh-relay.toml). It needs no host OCI runtime.
-ARG HOBO_TOOLCHAIN_IMAGE=hobo-runtime:local
+ARG HOBO_TOOLCHAIN_IMAGE=hobo-runtime:carrier
 ARG HOBO_RELEASE_VERSION=dev
 ARG HOBO_RELEASE_REVISION=local
 

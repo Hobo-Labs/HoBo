@@ -1,5 +1,6 @@
-import { create, fromBinary, toBinary, toJson } from "@bufbuild/protobuf";
+import { create, toJson } from "@bufbuild/protobuf";
 import { isJsonNumber } from "@hobo/core/json";
+import { fromBinary, toBinary } from "@hobo/core/protobuf";
 import { openSqlite, type SqliteOutputValue } from "@hobo/core/sqlite";
 import {
 	parseCapacityDemand,

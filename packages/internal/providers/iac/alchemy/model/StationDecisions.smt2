@@ -44,7 +44,7 @@
  (ite (and hasCompletion (< (- stamp lastEnd) delay)) completionDelay
  (ite (and hasRollback (> (+ lastUndo retry) cap)) failed
  (ite (and hasRollback (< (- stamp lastUndo) retry)) rollbackDelay
- (ite (<= quota swaps) exceeded (ite (= ttl 5) notLowered proposed)))))))))
+ (ite (<= quota swaps) exceeded (ite (= ttl 5) notLowered (ite (<= (+ stamp (* ttl 1000)) cap) proposed failed))))))))))
 (define-fun registerSpec () Result
  (ite (= phase 0) registered (ite active running (ite (= phase 5) pending already))))
 (define-fun proposeSpec () Result

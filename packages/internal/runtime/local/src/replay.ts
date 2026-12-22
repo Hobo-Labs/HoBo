@@ -1,10 +1,9 @@
-import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
 
 import {
 	type ClockReplayResult,
 	type ClockTraceEntry,
 	createClockReplayResult,
-	type FiredTimer,
 	NondeterministicClockError,
 	parseRunId,
 	parseScheduleId,
@@ -16,7 +15,6 @@ import {
 	cloneStore,
 	formatInstant,
 	normalizeStore,
-	parseInstantMs,
 	type RuntimeLocalQueueClockOptions,
 	snapshotStore,
 } from "./queue-clock-store.js";
@@ -43,8 +41,10 @@ export function replayClockTrace(
 	trace: readonly ClockTraceEntry[],
 	options: { seed?: string } = {},
 ): ClockReplayResult {
-	const entries = cloneRequiredArray(trace, "trace");
-	const started = entries.find((entry) => entry.type === "clock.started");
+	const entries = cloneRequiredArray(trace, "trace").filter(
+		(entry) => !entry.type.startsWith("queue."),
+	);
+	const started = entries[0];
 
 	if (started?.type !== "clock.started") {
 		throw new NondeterministicClockError("trace is missing clock.started");
@@ -59,7 +59,7 @@ export function replayClockTrace(
 		seed: started.seed,
 		startInstant: formatInstant(started.atMs),
 	});
-	const actualFires: NormalizedFireTraceEntry[] = [];
+	const fireOrder: string[] = [];
 
 	for (const entry of entries) {
 		if (entry.type === "timer.scheduled") {
@@ -73,95 +73,30 @@ export function replayClockTrace(
 				startAtMs: entry.startAtMs,
 			});
 		} else if (entry.type === "clock.advanced") {
-			actualFires.push(
-				...replay.clock.advance(entry.deltaMs).map(normalizeFiredTraceEntry),
+			for (const fire of replay.clock.advance(entry.deltaMs)) {
+				fireOrder.push(fire.fireId);
+			}
+		}
+	}
+
+	const actual = replay.clock.trace();
+	for (
+		let index = 0;
+		index < Math.max(entries.length, actual.length);
+		index++
+	) {
+		if (!isDeepStrictEqual(entries[index], actual[index])) {
+			throw new NondeterministicClockError(
+				`replay diverged from live trace at entry ${index}`,
 			);
 		}
 	}
 
-	const expectedFires = entries
-		.filter(
-			(entry) => entry.type === "timer.fired" || entry.type === "cron.fired",
-		)
-		.map(normalizeFiredTraceEntry);
-
-	try {
-		assert.deepEqual(actualFires, expectedFires);
-	} catch {
-		throw new NondeterministicClockError(
-			"replay fire facts diverged from live trace",
-		);
-	}
-
 	return createClockReplayResult({
 		seed: started.seed,
-		fire_order: actualFires.map((fire) => fire.fireId),
+		fire_order: fireOrder,
 		final_now: replay.clock.now(),
 	});
-}
-
-type NormalizedFireTraceEntry =
-	| {
-			type: "timer.fired";
-			fireId: string;
-			timerId: string;
-			runId: string;
-			atMs: number;
-			order: number;
-	  }
-	| {
-			type: "cron.fired";
-			fireId: string;
-			scheduleId: string;
-			occurrence: number;
-			atMs: number;
-			order: number;
-	  };
-
-function normalizeFiredTraceEntry(
-	entry: ClockTraceEntry | FiredTimer,
-): NormalizedFireTraceEntry {
-	if ("type" in entry && entry.type === "timer.fired") {
-		return Object.freeze({
-			type: "timer.fired",
-			fireId: entry.fireId,
-			timerId: entry.timerId,
-			runId: entry.runId,
-			atMs: entry.atMs,
-			order: entry.order,
-		});
-	}
-	if ("type" in entry && entry.type === "cron.fired") {
-		return Object.freeze({
-			type: "cron.fired",
-			fireId: entry.fireId,
-			scheduleId: entry.scheduleId,
-			occurrence: entry.occurrence,
-			atMs: entry.atMs,
-			order: entry.order,
-		});
-	}
-	if ("kind" in entry && entry.kind === "sleep") {
-		return Object.freeze({
-			type: "timer.fired",
-			fireId: entry.fireId,
-			timerId: entry.timerId ?? "",
-			runId: entry.runId ?? "",
-			atMs: parseInstantMs(entry.at, "fire.at"),
-			order: entry.order,
-		});
-	}
-	if ("kind" in entry && entry.kind === "cron") {
-		return Object.freeze({
-			type: "cron.fired",
-			fireId: entry.fireId,
-			scheduleId: entry.scheduleId ?? "",
-			occurrence: entry.occurrence ?? 0,
-			atMs: parseInstantMs(entry.at, "fire.at"),
-			order: entry.order,
-		});
-	}
-	throw new NondeterministicClockError("unknown fire trace entry");
 }
 
 function cloneRequiredArray<T>(value: readonly T[], fieldName: string): T[] {

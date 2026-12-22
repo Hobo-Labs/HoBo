@@ -26,6 +26,11 @@ out of the queue when GitHub handled it before the entry existed. On
 `a18022b718` carried the tree of `5740a32158` merged onto `main` and lacked the
 pushed fix.
 
+Before anything else, `stack:land` reads the open `main red:` issues
+([CI health monitor](health-monitor.md#main-red)). When the stack changes a
+file a red test lives in and another open pull request already changes it,
+it queues nothing and names that pull request.
+
 Before each request, `stack:land` fetches every layer it would land
 (`git fetch <repo> refs/heads/<branch>`) and compares the branch tip with the
 head GitHub reports. When one differs it sends nothing for that stack and
@@ -41,6 +46,54 @@ Run the same command again once `gh api repos/<owner>/<repo>/pulls/<n> --jq
 push after the check is still GitHub's to handle: the request carries the
 checked head, so GitHub refuses it or takes the entry out of the queue.
 
+## When a stack has fallen behind
+
+Before each landing request, method retry or layer merge, `stack:land` fetches
+the tip of `main` and checks every layer it would land. A refreshed top layer
+can hide a stale lower one. The same check runs against a shorter stack when
+GitHub asks for the lower layers first.
+
+The command checks for duplicate fixes before every push and queue request.
+For each exact layer head it requires the latest matching HoBo CI Fabric
+pull request run to be complete and successful. It reads the workflow run
+number and verifies the workflow, repository, PR number and commit. A missing
+run or incomplete listing stops the attempt. A layer merge changes the head
+of the layer below it. Only the exact commit the command just pushed can
+replace the planned head during this attempt. Wait for the new checks before
+retrying. A terminal failure or refusal sets a nonzero exit status. A retry
+that succeeds can still complete the operation.
+
+For each head, `scripts/ci/stale-base.mts` finds its single best common
+ancestor with the base using `git merge-base --all`. It compares the two file
+lists from that ancestor, keeping both sides of renames. If a lower layer has
+already landed as a squash, an inherited file identical in the head and base
+does not count as an edit by the upper layer. It reads the
+workspace definition and package paths from the base tree. The stack waits
+when any of these conditions hold.
+
+- The two sides change a common package, or a workspace-wide input affects
+  packages on the other side. Changing the workspace definition while both
+  sides have changes also requires a refresh.
+- One side changes a lint engine, its rules or its configuration and the
+  other edits files selected by that engine. This includes root source
+  files and excludes generated files outside the lint scope.
+- One side changes a [whole-tree test](../../scripts/lib/repo-scan-tests.ts)
+  and the other changes any file. For example, #6292 changed an allowance in
+  `test/fixture-paths-at-root.test.ts` while #6280 removed the literal it covered.
+
+A shallow checkout, missing objects or several best common ancestors also
+stop the attempt. Restore full history before retrying. For an overlap, merge
+the latest `main` into the affected branch, update each dependent layer and let
+the required checks pass again. Keep all required approvals current. A green
+rerun alone does not change the ancestry. If the overlap is with an earlier
+queue entry, wait for it to land before updating from `main`.
+
+The [merge-group head check](lanes.md) repeats the comparison on the actual
+queue base, including earlier entries, even when GitHub enqueued the change
+directly. This guard only refuses stale changes. Git history cannot tell which
+base a CI run tested. Ordinary validation, approvals and merge queue rules
+still apply.
+
 ## Proof
 
 `scripts/test/land-stacks.test.ts` holds the PR #5792 case as a fixed input and
@@ -51,3 +104,6 @@ runs the same property with the head taken only from GitHub's pull request
 record, as the script did before, and requires a counterexample. Run it with
 `node --test scripts/test/land-stacks.test.ts`. No TLA+ model covers the merge
 queue; the property is the gate.
+
+Run `node --test scripts/test/stale-base.test.ts scripts/test/merge-group-head.test.ts scripts/test/land-stacks.test.ts`
+to check the drift rules, squash and merge groups, and stack retries offline.

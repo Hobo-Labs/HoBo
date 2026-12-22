@@ -2,6 +2,7 @@ import { lstat, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { create, toJson } from "@bufbuild/protobuf";
 import {
+	configuredRunnerLabels,
 	decideRunnerRoute,
 	describeDecision,
 	describeSkip,
@@ -17,6 +18,7 @@ import {
 	relayInputLabels,
 } from "@hobo/ci-core";
 import { parseCiRunnerOrder } from "@hobo/ci-gh-actions/cli-serve";
+import type { createCiRelayClient } from "@hobo/ci-gh-actions/client";
 import {
 	HOSTED_RUNNER_PROVIDERS,
 	RUNNER_STEP_KEYS,
@@ -194,6 +196,11 @@ export async function runCiRoute(input: {
 	repository: string | undefined;
 	options: CiRouteOptions;
 	readText?: ReadText;
+	settings?:
+		| Awaited<
+				ReturnType<ReturnType<typeof createCiRelayClient>["providerSettings"]>
+		  >
+		| undefined;
 }): Promise<CommandResult> {
 	const { options } = input;
 	const readText = input.readText ?? readTextFile;
@@ -285,6 +292,22 @@ export async function runCiRoute(input: {
 		job: "relay",
 		inputs,
 	});
+	if (input.settings) {
+		const hostedLabels = configuredRunnerLabels(
+			input.settings,
+			request.repository,
+		);
+		const aliases = hostedLabels.get("runs-on");
+		if (aliases)
+			hostedLabels.set(
+				"runs-on",
+				aliases.map(
+					(label) =>
+						`runs-on=${request.runId}/runner=${label.slice("runs-on-".length)}`,
+				),
+			);
+		facts = { ...facts, hostedLabels };
+	}
 	const decision = decideRunnerRoute(committed.order, request, facts);
 
 	const availableSlots = facts.machines.reduce(
@@ -312,6 +335,7 @@ export async function runCiRoute(input: {
 	};
 
 	const lines = [
+		...(input.settings ? [`Relay account ${input.settings.accountId}`] : []),
 		`Runner order (${committed.source === "committed" ? PROJECT_FILE : "default"}): ${committed.order.steps.map(stepText).join(" → ")}`,
 		`Relay: ${relayText(request)}`,
 		describeDecision(decision),

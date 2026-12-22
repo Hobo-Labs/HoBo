@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
 
-import ts from "typescript";
+import ts from "typescript-legacy";
 
 const root = join(import.meta.dirname, "../..");
 const GROUNDING = join(root, "external/ts-autocode/packages/grounding/src");
@@ -382,7 +382,12 @@ function runtimeOptions(): ts.CompilerOptions {
 	return {
 		...checking,
 		noEmit: true,
-		paths: { "ts-autocode-grounding": [join(GROUNDING, "index.ts")] },
+		paths: {
+			"ts-autocode-grounding": [join(GROUNDING, "index.ts")],
+			"@hobo/core/json": [
+				join(root, "packages/internal/core/kernel/src/json.ts"),
+			],
+		},
 	};
 }
 

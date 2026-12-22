@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openSqlite } from "@hobo/core/sqlite";
+import { solveSmt } from "@hobo/model-check/smt";
 import { hostPact } from "../contracts/pacts/host-heartbeat.pact.mts";
 import { HostController, inspectLocalHost } from "../dist/operations.js";
 
@@ -171,7 +172,7 @@ const program = readFileSync(
 	"utf8",
 );
 function results(input: string) {
-	const [witness, ...checks] = execFileSync("z3", ["-in"], {
+	const [witness, ...checks] = solveSmt(undefined, {
 		input,
 		encoding: "utf8",
 		timeout: 30000,

@@ -156,7 +156,39 @@ it.each([
 	).rejects.toThrow();
 	expect(announce).not.toHaveBeenCalled();
 });
-it("restricts desktop pairing to the explicit loopback host", async () => {
+it.each([
+	"https://preview.chatgpt.site",
+	"https://host--3000--preview.chatgpt.site",
+	"https://host--3000--preview.chatgpt.site.",
+])(
+	"rejects a ChatGPT gateway without explicit opt-in at %s",
+	async (origin) => {
+		for (const flags of [
+			{},
+			{ privatePreview: true },
+			{ privatePreview: true, chatgptPreview: true },
+		]) {
+			const announce = vi.fn(() => {
+				throw Error("Unexpected announcement");
+			});
+			await expect(
+				withOwnerDevice(
+					{ origin, port: 0, scope: "test", announce, ...flags },
+					vi.fn(),
+				),
+			).rejects.toMatchObject({ code: "HOBO_OWNER_ORIGIN_INVALID" });
+			expect(announce).not.toHaveBeenCalled();
+		}
+	},
+);
+it.each([{ privatePreview: true }, { chatgptPreview: true }])(
+	"restricts desktop pairing to the explicit loopback host for %j",
+	checkDesktop,
+);
+async function checkDesktop(flags: {
+	privatePreview?: boolean;
+	chatgptPreview?: boolean;
+}) {
 	const listener = createServer().listen(0, "127.0.0.1");
 	await once(listener, "listening");
 	const address = listener.address();
@@ -172,7 +204,7 @@ it("restricts desktop pairing to the explicit loopback host", async () => {
 			origin,
 			port,
 			scope: "test",
-			chatgptPreview: true,
+			...flags,
 			localDesktop: true,
 			signal: abort.signal,
 			invite: ready.resolve,
@@ -186,7 +218,10 @@ it("restricts desktop pairing to the explicit loopback host", async () => {
 		expect(await intro.text()).toContain("fill in your one-time code");
 		const start = await fetch(url, {
 			method: "POST",
-			headers: { origin, "content-type": "application/x-www-form-urlencoded" },
+			headers: {
+				origin,
+				"content-type": "application/x-www-form-urlencoded",
+			},
 			redirect: "manual",
 		});
 		expect(start.status).toBe(303);
@@ -206,7 +241,7 @@ it("restricts desktop pairing to the explicit loopback host", async () => {
 		abort.abort();
 		await expect(task).rejects.toThrow("authorization ended");
 	}
-});
+}
 it.skipIf(!supportsOwnerGuard())(
 	"resumes only the selected family and closes on refusal before invoking a second operation",
 	async () => {
@@ -394,11 +429,20 @@ it.skipIf(!supportsOwnerGuard())(
 	},
 );
 
-it.each([true, false])(
-	"starts on a single same-origin invitation with chatgptPreview=%s",
+it.each([
+	[false, false],
+	[true, false],
+	[false, true],
+	[true, true],
+])(
+	"starts a same-origin invitation with privatePreview=%s and chatgptPreview=%s",
 	checkInvitation,
 );
-async function checkInvitation(chatgptPreview: boolean) {
+async function checkInvitation(
+	privatePreview: boolean,
+	chatgptPreview: boolean,
+) {
+	const previewEnabled = privatePreview || chatgptPreview;
 	const listener = createServer().listen(0, "127.0.0.1");
 	await once(listener, "listening");
 	const address = listener.address();
@@ -418,6 +462,7 @@ async function checkInvitation(chatgptPreview: boolean) {
 			port,
 			scope: "test",
 			invite: invite.resolve,
+			privatePreview,
 			chatgptPreview,
 			announce,
 			signal: abort.signal,
@@ -482,14 +527,14 @@ async function checkInvitation(chatgptPreview: boolean) {
 		const preview = await get("/");
 		const standalone = new URL(notice.verificationUri).pathname;
 		const transfer = standalone + "?prefill=" + crypto.randomUUID();
-		expect((await get(transfer)).status).toBe(chatgptPreview ? 200 : 403);
+		expect((await get(transfer)).status).toBe(previewEnabled ? 200 : 403);
 		for (const path of [
 			standalone + "?code=invalid",
 			standalone + "?prefill=invalid",
 			transfer + "&duplicate=1",
 		])
 			expect((await get(path)).status).toBe(403);
-		if (chatgptPreview) {
+		if (previewEnabled) {
 			expect(notice.previewUri).toBe(
 				origin +
 					"/#" +
@@ -503,9 +548,20 @@ async function checkInvitation(chatgptPreview: boolean) {
 				new URL(notice.verificationUri).pathname.slice(1),
 			);
 			expect(preview.body).toContain("Open in browser");
-			expect(preview.headers["content-security-policy"]).toContain(
-				"frame-ancestors https://chatgpt.com",
-			);
+			if (privatePreview) {
+				expect(preview.headers["x-frame-options"]).toBe("DENY");
+				expect(preview.headers["content-security-policy"]).toContain(
+					"frame-ancestors 'none'",
+				);
+				expect(preview.headers["content-security-policy"]).not.toContain(
+					"chatgpt.com",
+				);
+			} else {
+				expect(preview.headers["x-frame-options"]).toBeUndefined();
+				expect(preview.headers["content-security-policy"]).toContain(
+					"frame-ancestors https://chatgpt.com",
+				);
+			}
 			expect(preview.headers["cache-control"]).toBe("no-store");
 			expect((await get("/?code=invalid")).status).toBe(403);
 		} else {
@@ -908,7 +964,9 @@ it.skipIf(!supportsOwnerGuard())(
 			await expect(run("reuse-only")).rejects.toThrow("No reusable sign-in");
 			expect(request).toHaveBeenCalledOnce();
 			expect(opens).toBe(6);
-			const announce = vi.fn();
+			const announce = vi.fn(() => {
+				throw Error("Unexpected announcement");
+			});
 			await expect(
 				runOwnerDevice({
 					origin: "https://owner.example.test",

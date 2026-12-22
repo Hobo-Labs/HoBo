@@ -1,5 +1,5 @@
 import { ok, strictEqual } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { solveSmt } from "@hobo/model-check/smt";
 import { verifyCompiler } from "./compiler.mts";
 import { verifyExpansion } from "./expansion.mts";
 import { staleGate, verifyFrontier } from "./frontier.mts";
@@ -21,7 +21,7 @@ export function verifyComposition() {
 			: body;
 	}
 	const run = (input: string) =>
-		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:30"], {
+		solveSmt(30, {
 			input,
 			encoding: "utf8",
 		}).trim();

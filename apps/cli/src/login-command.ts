@@ -10,6 +10,7 @@ import type { PrincipalRef } from "@hobo-labs/core";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { resolveBrokerUriFromFlags } from "./broker-target.js";
 import { isJsonObject, isJsonString, type JsonValue } from "./json.js";
+import { selectLoginProvider } from "./login-provider.js";
 
 function isPrincipalKind(
 	value: string | JsonValue | undefined,
@@ -525,6 +526,20 @@ export function createBrokerAwareLoginCommand(
 				)
 			)
 				return logout(deps, input, hoboHomeFromFlags);
+			if (
+				input.args.length &&
+				(isJsonString(input.flags.relay) ||
+					["setup", "resume", "revoke"].some((key) =>
+						flagTrue(input.flags, key),
+					))
+			)
+				return {
+					ok: false,
+					status: "error",
+					code: "HOBO_LOGIN_PROVIDER_CONFLICT",
+					message:
+						"Choose either a named identity provider or a separate relay or setup operation.",
+				};
 			if (isJsonString(input.flags.relay))
 				return runRelayLogin(deps.relay, input.flags.relay, input.emitProgress);
 			if (flagTrue(input.flags, "setup")) {
@@ -551,7 +566,13 @@ export function createBrokerAwareLoginCommand(
 					"revoke",
 				);
 			}
-			const oidc = resolveOidcIssuerConfig(env);
+			const selection = selectLoginProvider(
+				resolveOidcIssuerConfig(env),
+				env.HOBO_OIDC_PROVIDER_CLIENTS,
+				input.args,
+			);
+			if ("result" in selection) return selection.result;
+			const { config: oidc, ...routing } = selection;
 
 			let session: YardSession;
 			let grant: DeviceGrantResult | null = null;
@@ -628,6 +649,7 @@ export function createBrokerAwareLoginCommand(
 					...(grant !== null
 						? {
 								authMethod: "device-code",
+								...routing,
 								issuer: oidc?.issuer,
 								verificationUri: grant.verificationUri,
 							}

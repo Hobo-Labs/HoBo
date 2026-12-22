@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { create, fromBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import { createMeteringBus } from "@hobo/core";
+import { fromBinary } from "@hobo/core/protobuf";
 import {
 	type AuthorityBus,
 	type AuthorityDeps,

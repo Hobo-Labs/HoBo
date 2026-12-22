@@ -24,6 +24,9 @@ or `constructor` stays data. Records built from iterated entries go through
 The provider-region test fixture reads the catalog sources directly so tests
 using it do not require a separately built cloud catalog package.
 
+Scripts order versions, timestamps and composite keys with the comparators in
+`packages/internal/core/kernel/src/order.ts`, imported from source.
+
 Run a script through its `package.json` entry where one exists (`pnpm run <name>`,
 or `node --experimental-strip-types scripts/dev/run-script.mts <name>` without pnpm).
 
@@ -37,3 +40,38 @@ falling back to the default. Keyed collections built from input use
 different entries with one key throw `DuplicateKeyConflict`. The module loads
 the `@hobo/core` kernel sources directly, so it runs before `pnpm install`
 ([`test/input-schemas.test.ts`](test/input-schemas.test.ts)).
+
+## CUE and protobuf selection
+
+The validation job runs `node scripts/checks/schema-toolchain.mts` before
+installing dependencies. Keep CUE in sync across mise, repo-root and Go.
+Use the pinned protoc and protoc-gen-es for generation. Use
+`@hobo/core/protobuf` for application binary I/O, including examples,
+acceptance programs and consumers outside the workspace globs. Only the
+shared adapter and the relay OAuth adapter import protobufjs directly.
+Protobuf-ES remains the reference for parity tests and compiler descriptors.
+
+Each message and direction has one production implementation. The default
+is Protobuf-ES. To change it, compare the complete adapters on the same
+records and confirm wire and error behavior before switching every caller.
+Update the registry and `scripts/checks/schema-codecs.tsv` together.
+CI checks the recorded wins without timing jobs on shared runners.
+
+The measurements in PR #6423 and the additional recorder reads used Linux and Node 24.19.0. Each row records
+three process runs in microseconds per operation. In each process, alternate
+order, warm up twice and take the median of 13 samples. Use populated
+generated messages with two repeated values, twelve for audit batches and
+member lists, 64 or 512 bytes for byte fields and integers beyond the safe
+JavaScript range for uint64. Include validation, nested conversions,
+unknown fields and result conversion in the adapter. Use 80 to 3,000
+operations per sample, targeting two million encoded bytes. Require lower
+CPU and elapsed time on all three runs. For Yard, the full canonical
+request path also has to win. Both directions retained Protobuf-ES because
+the end-to-end comparison in #6423 did not establish a repeatable win.
+
+Run `node --import ./scripts/lib/ts-loader.mts scripts/dev/benchmark-protobuf.mts` in three fresh processes,
+passing `--reverse` to the middle run. The output columns after message and
+direction are ES CPU, protobufjs CPU, ES elapsed and protobufjs elapsed.
+The comparison harness is the only development script that imports the
+private adapter. It checks defaults and unknown fields against the reference
+before timing. Validate the full application path separately for Yard.

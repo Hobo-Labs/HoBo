@@ -1,5 +1,6 @@
 import { Story } from "@alchemy.run/domain/Story";
 import { RuntimeContext } from "alchemy/RuntimeContext";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import type * as Layer from "effect/Layer";
@@ -20,6 +21,7 @@ import {
 	CdFanoutHalted,
 	CdFanoutId,
 	CdFanoutStarted,
+	CdFanoutState,
 	type CdFanoutStatusState,
 	CdFanoutStatusView,
 	CdPromotion,
@@ -468,6 +470,73 @@ describe("@hobo/iac-alchemy/domain/cd CdRelease Alchemy Domain model", () => {
 				}),
 			),
 		);
+	});
+
+	it("checks every three-camp outcome sequence at each failure budget", () => {
+		const aggregateId = CdFanoutId.make("budget-boundaries");
+		const campIds = UniqueCampWave.make([
+			CampTargetId.make("a"),
+			CampTargetId.make("b"),
+			CampTargetId.make("c"),
+		]);
+		const now = DateTime.makeUnsafe(0);
+		const { invariants, transitions } = CdFanout.definition;
+		expect(Object.keys(invariants ?? {})).toHaveLength(3);
+		expect(Object.keys(transitions ?? {})).toHaveLength(2);
+
+		function advance(
+			before: CdFanoutState,
+			command: StartCdFanout | RecordFanoutCampOutcome,
+		) {
+			const result = CdFanout.predict(before, command, { now });
+			if (result._tag !== "Accepted") throw new Error(result._tag);
+			const { state: after, events } = result;
+			for (const rule of Object.values(invariants ?? {}))
+				expect(rule(after)).toBe(true);
+			for (const rule of Object.values(transitions ?? {})) {
+				expect(rule({ before, after, command, events })).toBe(true);
+			}
+			return after;
+		}
+
+		for (const budget of [0, 1, 2, 3]) {
+			for (let mask = 0; mask < 8; mask++) {
+				let state = advance(
+					{ _tag: "Idle" },
+					new StartCdFanout({
+						aggregateId,
+						campIds,
+						freightDigest: FreightDigest.make("sha256:wave"),
+						maxFailures: NonNegativeCount.make(budget),
+					}),
+				);
+				let failures = 0;
+				for (const [index, campId] of campIds.entries()) {
+					const succeeded = (mask & (1 << index)) !== 0;
+					if (!succeeded) failures++;
+					const command = new RecordFanoutCampOutcome({
+						aggregateId,
+						campId,
+						succeeded,
+						reason: null,
+					});
+					state = advance(state, command);
+					if (failures > budget) {
+						expect(CdFanoutState.guards.Halted(state)).toBe(true);
+					} else if (index + 1 === campIds.length) {
+						expect(CdFanoutState.guards.Completed(state)).toBe(true);
+					} else {
+						expect(CdFanoutState.guards.Running(state)).toBe(true);
+						continue;
+					}
+					expect(CdFanout.predict(state, command, { now })).toMatchObject({
+						_tag: "Rejected",
+						rejection: { _tag: "FanoutNotRunning" },
+					});
+					break;
+				}
+			}
+		}
 	});
 
 	it("rejects unknown or duplicate fanout camp outcomes, halts on budget breach, and completes healthy fanout", async () => {

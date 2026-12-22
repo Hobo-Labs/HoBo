@@ -3,12 +3,25 @@ import {
 	acceptRelaySetupValue,
 	RELAY_SETUP_ENTRIES,
 } from "@hobo/relay/preflight";
-import { isJsonObject, isJsonString, type JsonObject } from "./json.js";
+import { isJsonString } from "./json.js";
 import type { ClientRequest } from "./mcp-store-choice.js";
+import { checkOwnerAppAccess } from "./owner-app-access.js";
+import { confirmOwnerAccess } from "./owner-app-guidance.js";
 import {
+	type AppHint,
+	appId,
+	appRecoveryStep,
+	clientId,
+	githubActions,
+	nextAppStep,
+	ownerAppForm,
+	secrets,
+	signingKey,
+} from "./owner-app-steps.js";
+import {
+	diagnoseOwnerApp,
 	lookupOwnerApp,
 	type OwnerAppTarget,
-	verifyOwnerApp,
 } from "./owner-app-verify.js";
 import {
 	checkOwnerSignal,
@@ -16,23 +29,33 @@ import {
 } from "./owner-device-failure.js";
 import type { RelaySetupStore } from "./owner-relay-store.js";
 
-const appId = "HOBO_CI_GITHUB_APP_ID";
-const clientId = "HOBO_CI_GITHUB_APP_CLIENT_ID";
-const checks = { lookup: lookupOwnerApp, verify: verifyOwnerApp };
-
+export type AppChecks = {
+	lookup: (
+		name: string,
+		signal: AbortSignal,
+		origin: string,
+	) => Promise<AppHint | undefined>;
+	verify: (
+		entries: ReadonlyMap<string, string>,
+		signal: AbortSignal,
+		target: OwnerAppTarget,
+	) => Promise<Awaited<ReturnType<typeof diagnoseOwnerApp>> | undefined>;
+	access?: typeof checkOwnerAppAccess;
+};
+const checks = {
+	lookup: lookupOwnerApp,
+	verify: diagnoseOwnerApp,
+	access: checkOwnerAppAccess,
+};
 async function readApp(store: RelaySetupStore, signal: AbortSignal) {
 	const saved = new Map<string, string>();
 	for (const name of GITHUB_APP_CREDENTIAL_KEYS) {
 		checkOwnerSignal(signal);
 		const value = await store.read(name);
-		if (value === undefined) continue;
-		if (!acceptRelaySetupValue(name, value))
-			throw new OwnerDeviceFailure("HOBO_OWNER_PREFLIGHT_FAILED");
-		saved.set(name, value);
+		if (value !== undefined) saved.set(name, value);
 	}
 	return saved;
 }
-
 function fields(names: readonly string[]) {
 	return Object.fromEntries(
 		names.map((name) => {
@@ -44,93 +67,218 @@ function fields(names: readonly string[]) {
 					type: "string",
 					title: field.title,
 					description: field.description,
-					maxLength: name === "HOBO_CI_GITHUB_APP_PRIVATE_KEY" ? 32768 : 1024,
+					maxLength: name === signingKey ? 32768 : 1024,
 				},
 			];
 		}),
 	);
 }
-
 export async function recoverOwnerApp(
 	store: RelaySetupStore,
 	request: ClientRequest,
 	signal: AbortSignal,
 	target: OwnerAppTarget & { project: string },
-	dependencies = checks,
+	dependencies: AppChecks = checks,
+	rotation?: string,
 ) {
 	const pending = new Map<string, string>();
-	const form = async (message: string, properties: JsonObject) => {
-		checkOwnerSignal(signal);
-		const reply = await request("elicitation/create", {
-			mode: "form",
-			ownerApp: true,
-			message,
-			requestedSchema: {
-				type: "object",
-				properties,
-				required: Object.keys(properties),
-				additionalProperties: false,
-			},
-		});
-		checkOwnerSignal(signal);
-		if (
-			!isJsonObject(reply) ||
-			reply.action !== "accept" ||
-			!isJsonObject(reply.content) ||
-			Object.keys(reply.content).some(
-				(name) => !Object.hasOwn(properties, name),
-			)
-		)
-			throw new OwnerDeviceFailure("HOBO_OWNER_CANCELLED");
-		return reply.content;
-	};
+	const stale = new Map<string, string>();
+	const form = ownerAppForm(request, signal);
+	let submitted: Map<string, string> | undefined;
+	let hint: AppHint | undefined;
+	let authorization: "unchecked" | "authorized" | "signed" = "unchecked";
+	let disabled = false;
 	let correction = false;
-	let lookup = true;
+	let consentForKey: string | undefined;
 	for (;;) {
+		checkOwnerSignal(signal);
 		const saved = await readApp(store, signal).catch(() => undefined);
 		if (!saved) {
 			await form(
-				"Check the existing GitHub App entries and read access in Bitwarden. Continue to check again. No deployment has started.",
+				"Check read access to the connected Bitwarden project. Your entries are preserved.",
 				{},
+				{ heading: "Reconnect to Bitwarden", submit: "Retry read", links: [] },
 			);
 			continue;
 		}
-		for (const name of saved.keys()) pending.delete(name);
-		if (lookup && !saved.has(appId) && !pending.has(appId)) {
-			lookup = false;
-			const hint = await dependencies.lookup(
-				target.project,
-				signal,
-				target.origin,
+		if (
+			submitted &&
+			[...saved].some(
+				([name, value]) =>
+					submitted?.get(name) !== value && stale.get(name) !== value,
+			)
+		) {
+			const choice = await form(
+				"A saved entry changed outside this request. Keep the approved values pending or discard them and verify the current store.",
+				{
+					conflict: {
+						type: "string",
+						title: "Resolve changes",
+						default: "retry",
+						oneOf: [
+							{ const: "retry", title: "Recheck approved values" },
+							{
+								const: "reload",
+								title: "Discard pending changes and verify the store",
+							},
+						],
+					},
+				},
+				{ heading: "Bitwarden entries changed", submit: "Continue", links: [] },
 			);
-			if (hint) pending.set(appId, hint.appId);
+			if (choice.conflict === "reload") {
+				submitted = undefined;
+				pending.clear();
+				stale.clear();
+				hint = undefined;
+				authorization = "unchecked";
+				consentForKey = undefined;
+				disabled = false;
+			}
+			continue;
 		}
-		const missing = GITHUB_APP_CREDENTIAL_KEYS.filter(
-			(name) => name !== clientId && !saved.has(name) && !pending.has(name),
+		for (const name of secrets) {
+			const value = saved.get(name);
+			if (value !== undefined && (rotation === "all" || rotation === name))
+				stale.set(name, value);
+		}
+		rotation = undefined;
+		for (const [name, value] of stale)
+			if (saved.get(name) !== value) {
+				stale.delete(name);
+				pending.delete(name);
+			}
+		for (const [name, value] of saved) {
+			if (!secrets.includes(name) || acceptRelaySetupValue(name, value)) {
+				if (!stale.has(name)) pending.delete(name);
+			} else stale.set(name, value);
+		}
+		const entries = new Map(saved);
+		for (const name of stale.keys()) entries.delete(name);
+		for (const [name, value] of pending) entries.set(name, value);
+		if (
+			!hint &&
+			(!entries.has(appId) ||
+				!entries.has(signingKey) ||
+				secrets.some((name) => !entries.has(name)))
+		) {
+			hint = await dependencies.lookup(target.project, signal, target.origin);
+			if (hint && !entries.has(appId)) {
+				pending.set(appId, hint.appId);
+				entries.set(appId, hint.appId);
+			}
+		}
+		checkOwnerSignal(signal);
+		const actions = githubActions(target.project, target.repository, hint);
+		const phase = nextAppStep(
+			entries,
+			hint,
+			authorization,
+			Boolean(dependencies.access),
 		);
-		if (missing.length) {
-			const content = await form(
-				correction
-					? "Correct the remaining fields. Your other entries are still available."
-					: "Supply only the missing credentials for the existing GitHub App. HoBo will verify the App and installation before asking to save.",
-				fields(missing),
+		if (
+			phase === "identity" ||
+			phase === "discover" ||
+			(phase === "access" && !hint)
+		) {
+			const step = appRecoveryStep(
+				phase === "identity" ? "identity" : "transient",
+				actions,
+				target.repository,
 			);
-			for (const name of missing) {
-				const input = content[name];
+			await form(step.message, {}, step.recovery);
+			hint = undefined;
+			pending.delete(appId);
+			authorization = "unchecked";
+			continue;
+		}
+		if (phase === "access" && hint && dependencies.access) {
+			const decision = await confirmOwnerAccess(
+				hint,
+				target.project,
+				target.repository,
+				signal,
+				form,
+				dependencies.access,
+			);
+			if (decision === "rediscover") {
+				hint = undefined;
+				pending.delete(appId);
+				authorization = "unchecked";
+				continue;
+			}
+			disabled = decision === "disabled";
+			authorization = decision === "authorized" ? "authorized" : "signed";
+			continue;
+		}
+		const collect = async (names: string[]) => {
+			const rotate = names.some((name) => stale.has(name));
+			const fallback =
+				disabled && names.includes(signingKey)
+					? appRecoveryStep("unsupported", actions, target.repository)
+					: undefined;
+			const answer = fallback
+				? await form(
+						correction
+							? "The signing key was not accepted. Choose a key for this App or enable Device Flow in GitHub and save."
+							: fallback.message,
+						fields(names),
+						{ ...fallback.recovery, alternative: "device" },
+					)
+				: await form(
+						correction
+							? "Correct the remaining fields. HoBo kept the other entries."
+							: names.includes(signingKey)
+								? "Use an existing signing key or generate one under Private keys in GitHub. Keep prior keys until the new deployment is verified."
+								: "Use the existing values if available. Generate a client secret or update the webhook secret in GitHub only for missing or invalid entries. Changing a webhook secret affects live deliveries.",
+						fields(names),
+						{
+							heading: rotate
+								? "Rotate GitHub credentials"
+								: "Restore GitHub credentials",
+							submit: "Check credentials",
+							links: [actions.manage],
+						},
+					);
+			if (fallback && answer.ownerAccessMethod === "device") {
+				authorization = "unchecked";
+				disabled = false;
+				correction = false;
+				return;
+			}
+			for (const name of names) {
+				const input = answer[name];
 				const value = isJsonString(input)
 					? acceptRelaySetupValue(name, input)
 					: undefined;
-				if (value) pending.set(name, value);
+				if (value && value !== stale.get(name)) pending.set(name, value);
 			}
-			correction = missing.some((name) => !pending.has(name));
-			if (correction) continue;
+			correction = names.some((name) => !pending.has(name));
+		};
+		if (phase === "recover") {
+			await collect(
+				dependencies.access
+					? [signingKey]
+					: secrets.filter((name) => !entries.has(name)),
+			);
+			continue;
 		}
-		const entries = new Map([...saved, ...pending]);
+		const key = entries.get(signingKey);
+		const verify = () =>
+			dependencies.verify(
+				entries,
+				signal,
+				consentForKey && consentForKey === key
+					? { ...target, organizationRunners: true }
+					: target,
+			);
+		let verified = await verify();
 		checkOwnerSignal(signal);
-		let verified = await dependencies.verify(entries, signal, target);
 		if (verified && "organizationRunnersRequired" in verified) {
 			const approval = await form(
-				`The installed App for ${target.repository} can manage organization runners. No permission change will be requested.`,
+				"The installed App for " +
+					target.repository +
+					" can manage organization runners. No permission change will be requested.",
 				{
 					runners: {
 						type: "boolean",
@@ -140,49 +288,87 @@ export async function recoverOwnerApp(
 			);
 			if (approval.runners !== true)
 				throw new OwnerDeviceFailure("HOBO_OWNER_CANCELLED");
-			verified = await dependencies.verify(entries, signal, {
-				...target,
-				organizationRunners: true,
-			});
+			consentForKey = key;
+			verified = await verify();
 		}
-		if (!verified || "organizationRunnersRequired" in verified) {
-			const editable = [...pending.keys()];
+		checkOwnerSignal(signal);
+		if (!verified || !("installationId" in verified)) {
+			const problem =
+				verified && "problem" in verified ? verified.problem : "unknown";
+			if (problem === "key") {
+				if (saved.has(signingKey))
+					stale.set(signingKey, saved.get(signingKey) ?? "");
+				correction = pending.delete(signingKey);
+				continue;
+			}
+			const step = appRecoveryStep(problem, actions, target.repository);
+			const editable = [...pending.keys()].filter((name) => name !== appId);
 			const options = editable.map((name) => ({
 				const: name,
-				title: `Edit ${RELAY_SETUP_ENTRIES.find((entry) => entry.name === name)?.title ?? name}`,
+				title:
+					"Edit " +
+					RELAY_SETUP_ENTRIES.find((entry) => entry.name === name)?.title,
 			}));
 			const reply = await form(
-				`GitHub could not confirm the App, webhook settings and installation for ${target.repository}. Check saved entries in Bitwarden or retry.`,
-				options.length
+				step.message,
+				options.length && (problem === "unknown" || problem === "identity")
 					? {
 							retryField: {
 								type: "string",
 								title: "Next step",
+								default: "retry",
 								oneOf: [{ const: "retry", title: "Check again" }, ...options],
 							},
 						}
 					: {},
+				step.recovery,
 			);
-			if (isJsonString(reply.retryField)) pending.delete(reply.retryField);
+			if (isJsonString(reply.retryField) && editable.includes(reply.retryField))
+				pending.delete(reply.retryField);
 			continue;
 		}
-		checkOwnerSignal(signal);
+		const missing = secrets.filter((name) => !entries.has(name));
+		if (missing.length) {
+			await collect(missing);
+			continue;
+		}
 		if (!saved.has(clientId)) entries.set(clientId, verified.clientId);
 		if (entries.size !== GITHUB_APP_CREDENTIAL_KEYS.length)
 			throw new OwnerDeviceFailure("HOBO_OWNER_PREFLIGHT_FAILED");
-		if (saved.size === entries.size)
+		if (!stale.size && saved.size === entries.size)
 			return { installationId: verified.installationId, entries };
+		const replacements = [...stale.keys()]
+			.map(
+				(name) =>
+					RELAY_SETUP_ENTRIES.find((entry) => entry.name === name)?.title,
+			)
+			.join(", ");
 		const approval = await form(
-			`GitHub confirmed the App and installation for ${target.repository}. HoBo checks the format of the webhook and client secrets. They still need a live webhook and OAuth test.`,
+			"GitHub confirmed the App and installation for " +
+				target.repository +
+				". " +
+				(replacements
+					? `Replace these Bitwarden entries: ${replacements}. `
+					: "") +
+				"Webhook and OAuth secrets still need live verification.",
 			{
 				save: {
 					type: "boolean",
-					title: "Save missing GitHub App entries in Bitwarden",
+					title: replacements
+						? "Replace listed entries and save missing credentials"
+						: "Save missing GitHub App entries in Bitwarden",
 				},
+			},
+			{
+				heading: "Save verified App settings",
+				submit: "Save and verify",
+				links: [],
 			},
 		);
 		if (approval.save !== true)
 			throw new OwnerDeviceFailure("HOBO_OWNER_CANCELLED");
+		checkOwnerSignal(signal);
+		submitted = new Map(entries);
 		const stored = await store
 			.deposit(
 				new Map(
@@ -192,16 +378,32 @@ export async function recoverOwnerApp(
 					]),
 				),
 				signal,
+				stale.size ? new Map(stale) : undefined,
 			)
 			.then(
 				() => true,
 				() => false,
 			);
 		checkOwnerSignal(signal);
-		if (stored) return { installationId: verified.installationId, entries };
+		const after = await readApp(store, signal).catch(() => undefined);
+		checkOwnerSignal(signal);
+		if (
+			after &&
+			GITHUB_APP_CREDENTIAL_KEYS.every(
+				(name) => after.get(name) === entries.get(name),
+			)
+		)
+			return { installationId: verified.installationId, entries };
 		await form(
-			"Bitwarden could not confirm every entry. Check store access and continue to reconcile saved entries. HoBo will keep existing values.",
+			stored
+				? "Readback differed from the approved values. Review the connected store before continuing."
+				: "Bitwarden could not confirm every entry. Continue to recheck before retrying. Existing entries will be preserved.",
 			{},
+			{
+				heading: "Reconcile Bitwarden",
+				submit: "Recheck saved entries",
+				links: [],
+			},
 		);
 	}
 }

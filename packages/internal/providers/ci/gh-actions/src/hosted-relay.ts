@@ -1,3 +1,4 @@
+import { accountForRepository } from "@hobo/ci-core";
 import "@hobo/data-node-sqlite/install";
 import { clone, create } from "@bufbuild/protobuf";
 import type { Account, ConfigurationState } from "@hobo/ci-core";
@@ -92,7 +93,7 @@ import {
 	peerAbsorbSlotsOf,
 	peerWitnessFields,
 } from "./peer-capacity.js";
-import { githubCiProviders } from "./provider-contracts.js";
+import { bridgeRunnerLabel, githubCiProviders } from "./provider-contracts.js";
 import {
 	type RunnerLabel,
 	servedRunnerLabel,
@@ -134,6 +135,7 @@ export interface HostedRelayStore {
 	policySnapshot(): Promise<{
 		state: ConfigurationState | undefined;
 		policies: { accountId: string; bodyJson: string }[];
+		runnerSettings?: { accountId: string; bodyJson: string }[];
 	}>;
 	get(id: string): Promise<Lease | undefined>;
 	all(): Promise<Lease[]>;
@@ -373,8 +375,26 @@ export class HostedRelay {
 		this.servedRunnerLabels = options.servedRunnerLabels ?? new Map();
 		this.trunkWaits = options.trunkWaits ?? new Map();
 	}
+	private runnerSettings = new Map<string, string>();
+	private repositoryAccount(accountId: string, repository: string) {
+		const account = this.options.config.accounts.find(
+			(entry) => entry.id === accountId,
+		);
+		return (
+			account &&
+			accountForRepository(
+				account,
+				this.runnerSettings.get(accountId),
+				repository,
+			)
+		);
+	}
 	private async refreshConfig(): Promise<number> {
-		const { state, policies } = await this.options.store.policySnapshot();
+		const { state, policies, runnerSettings } =
+			await this.options.store.policySnapshot();
+		this.runnerSettings = new Map(
+			runnerSettings?.map((entry) => [entry.accountId, entry.bodyJson]),
+		);
 		if (!state?.configuration) throw new Error("configuration unavailable");
 		const configuration = clone(ConfigurationSchema, state.configuration);
 		const byAccount = new Map(
@@ -412,9 +432,7 @@ export class HostedRelay {
 		return connection;
 	}
 	private account(lease: Lease) {
-		const account = this.options.config.accounts.find(
-			(account) => account.id === lease.accountId,
-		);
+		const account = this.repositoryAccount(lease.accountId, lease.repository);
 		if (!account) throw new Error("account revoked");
 		return account;
 	}
@@ -1128,9 +1146,7 @@ export class HostedRelay {
 			)
 				return "waiting-for-assignment-recovery";
 		}
-		const account = this.options.config.accounts.find(
-			(account) => account.id === admitted.accountId,
-		);
+		const account = this.repositoryAccount(admitted.accountId, job.repository);
 		if (!account) throw new Error("account missing");
 		const githubCreatedAt =
 			currentJob.created_at ?? payload.workflow_job.created_at;
@@ -1591,8 +1607,9 @@ export class HostedRelay {
 				job.repository,
 			);
 			if (!connection) continue;
-			const account = this.options.config.accounts.find(
-				(account) => account.id === connection.accountId,
+			const account = this.repositoryAccount(
+				connection.accountId,
+				job.repository,
 			);
 			if (!account) continue;
 			if (
@@ -2035,7 +2052,7 @@ export class HostedRelay {
 							ref: connection.bridgeRef,
 							inputs: {
 								lease_id: lease.id,
-								runs_on: candidate.runsOn,
+								runs_on: bridgeRunnerLabel(candidate, "{0}"),
 								timeout_minutes: String(lease.reservedMinutes),
 							},
 						}),
@@ -2144,7 +2161,8 @@ export class HostedRelay {
 		if (
 			host.status !== "in_progress" ||
 			host.labels.length !== 1 ||
-			host.labels[0]?.toLowerCase() !== lease.runsOn.toLowerCase()
+			host.labels[0]?.toLowerCase() !==
+				bridgeRunnerLabel(lease, runId).toLowerCase()
 		)
 			throw new Error("unexpected provider host");
 		if (!(await this.launchEligible(lease)) || lease.hostRunId !== 0)
@@ -2303,7 +2321,8 @@ export class HostedRelay {
 			!host.started_at ||
 			!host.completed_at ||
 			host.labels.length !== 1 ||
-			host.labels[0]?.toLowerCase() !== lease.runsOn.toLowerCase()
+			host.labels[0]?.toLowerCase() !==
+				bridgeRunnerLabel(lease, hostRunId).toLowerCase()
 		)
 			throw new Error("host shutdown not established");
 		const checkedAt = this.now();

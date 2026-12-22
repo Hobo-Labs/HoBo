@@ -30,6 +30,14 @@ OCI/wasmCloud adapters, conformance suite, grant inference from manifests.
 Wire-version negotiation orders versions by SemVer precedence, so a shared
 release wins over its prerelease and a prerelease of the floor is below it.
 
+## Local runtime host
+
+`createLocalRuntimeHost()` serves private components in process. Each
+`servePrivate` session opens its Bindle env as an `environmentOverlay()` from
+`@hobo/core/scoped-overlay`: while sessions overlap, a key takes the value of the
+most recently opened open session, whatever order they close in, and once every
+session has closed `process.env` holds its original values again.
+
 ## Usage
 
 ```ts
@@ -124,6 +132,18 @@ pnpm --filter @hobo/runtime-local test
 `vitest.config.ts` installs the repository SQLite provider setup, found with
 `repoPath` from `@hobo/repo-root`.
 
+This package verifies itself against the suites it implements, importing them
+by package name from `@hobo/testing-conformance`: `test/conformance/` runs the
+runtime-port durability, checkout proof, EventStore and Queue + Clock suites,
+and `test/capability/enforcement.conformance.test.ts` runs the capability
+enforcement suite against `createCapabilityLinkTable`.
+`test/authoring/runtime-authoring.conformance.test.ts` runs the
+`@hobo/testing-conformance/runtime-authoring` suites, which drive
+`@hobo/runtime-core` actors on the in-memory actor host and its workflows over
+a closed and reopened SQLite store. Neither package imports runtime-local, and
+runtime-local reaches runtime-core only through the conformance package, a
+package the boundary gate lets an adapter depend on.
+
 ## Provenance
 
 Component host landed in S1-02 (HOBO-591). wRPC link layer added in S1-03
@@ -151,3 +171,15 @@ The crash recovery test starts a child process with the SQLite installer.
 The test build explicitly builds `@hobo/data-node-sqlite` so the child can
 load it from a clean checkout. Applications select the provider through
 the runtime configuration.
+
+## Crash and replay checks
+
+Clock replay verifies every clock, timer and cron entry, including pending
+timers. Queue events share the log and are checked separately. On restore the
+queue keeps the lease deadline and clears the lost worker’s processing flag.
+
+The SQLite durability and conformance tests kill a child process after one
+and two inserts respectively in the fourth three-event transaction. The
+parent requires three acknowledgements, evidence that the target was reached,
+and SIGKILL. Reopening must return exactly the nine committed events.
+The fault injection lives entirely in the test driver.

@@ -5,6 +5,7 @@ import {
 	readdirSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -45,6 +46,7 @@ function workspace(): string {
 		);
 	}
 	write(root, "buf.gen.yaml", "version: v2\n");
+	write(root, "tools/cue-ts/main.go", "package main\n");
 	write(root, "tools/schema-tools/src/codegen.ts", "export {};\n");
 	write(root, "packages/internal/core/kernel/src/cue.ts", "export {};\n");
 	write(
@@ -53,19 +55,23 @@ function workspace(): string {
 		`importers:
   tools/schema-tools:
     dependencies:
-      '@bufbuild/buf':
-        specifier: 1.76.0
-        version: 1.76.0
+      'protoc':
+        specifier: 37.0.0
+        version: 37.0.0
       '@bufbuild/protoc-gen-es':
         specifier: 2.17.0
         version: 2.17.0(@bufbuild/protobuf@2.17.0)
 `,
 	);
-	write(root, "mise.toml", '[tools]\ncue = "0.14.0"\n');
+	write(
+		root,
+		"mise.toml",
+		'[tools]\ncue = "0.14.0"\ngo = "1.26.11"\nnode = "24"\n',
+	);
 	write(
 		root,
 		"mise.lock",
-		'[[tools.cue]]\nversion = "0.14.0"\nbackend = "aqua:cue-lang/cue"\n',
+		'[[tools.cue]]\nversion = "0.14.0"\nbackend = "aqua:cue-lang/cue"\n[[tools.go]]\nversion = "1.26.11"\n[[tools.node]]\nversion = "24.22.2"\n',
 	);
 	return root;
 }
@@ -120,6 +126,7 @@ describe("codegen drift input hashes", () => {
 		}
 
 		for (const [path, from, to] of [
+			["tools/cue-ts/main.go", "package main", "package changed"],
 			["buf.gen.yaml", "version: v2", "version: v2\n# changed"],
 			[
 				"tools/schema-tools/src/codegen.ts",
@@ -131,12 +138,16 @@ describe("codegen drift input hashes", () => {
 				"export {};",
 				"export const y = 1;",
 			],
-			["pnpm-lock.yaml", "version: 1.76.0", "version: 1.76.1"],
+			["pnpm-lock.yaml", "version: 37.0.0", "version: 37.0.1"],
 			[
 				"pnpm-lock.yaml",
 				"version: 2.17.0(@bufbuild/protobuf@2.17.0)",
 				"version: 2.17.1(@bufbuild/protobuf@2.17.0)",
 			],
+			["mise.toml", 'go = "1.26.11"', 'go = "1.26.12"'],
+			["mise.lock", 'version = "1.26.11"', 'version = "1.26.12"'],
+			["mise.toml", 'node = "24"', 'node = "25"'],
+			["mise.lock", 'version = "24.22.2"', 'version = "24.22.3"'],
 			["mise.toml", 'cue = "0.14.0"', 'cue = "0.14.1"'],
 			["mise.lock", 'version = "0.14.0"', 'version = "0.14.1"'],
 		] as const) {
@@ -184,6 +195,74 @@ describe("affected codegen checks", () => {
 		rmSync(cacheDir, { recursive: true, force: true });
 		assert.deepEqual((await run()).checked, ["alpha", "beta"]);
 		assert.equal(calls.length, 6);
+	});
+
+	it("checks only edited outputs and reuses the original result after a revert", async () => {
+		const root = workspace();
+		const env = { HOBO_CODEGEN_CACHE_DIR: join(root, "isolated") };
+		const run = () =>
+			runAffectedCodegen({
+				repoRoot: root,
+				env,
+				checkPackage: async () => ({
+					status: "CLEAN",
+					drift: [],
+					cueViolations: [],
+					durationMs: 1,
+				}),
+				log: () => {},
+			});
+		assert.deepEqual((await run()).checked, ["alpha", "beta"]);
+		const path = "packages/alpha/src/_generated/model_pb.ts";
+		write(root, path, "edited");
+		assert.deepEqual((await run()).checked, ["alpha"]);
+		write(root, path, "alpha\n");
+		assert.deepEqual((await run()).skipped, ["alpha", "beta"]);
+		write(root, "buf.gen.yaml", "version: v2\n# changed");
+		assert.deepEqual((await run()).checked, ["alpha", "beta"]);
+		env.HOBO_CODEGEN_CACHE_DIR = join(root, "fresh");
+		assert.deepEqual((await run()).checked, ["alpha", "beta"]);
+	});
+
+	it("bypasses stamps for linked package and generator inputs", async () => {
+		const root = workspace();
+		const cacheDir = join(root, "cache");
+		const run = () =>
+			runAffectedCodegen({
+				repoRoot: root,
+				cacheDir,
+				checkPackage: async () => ({
+					status: "CLEAN",
+					drift: [],
+					cueViolations: [],
+					durationMs: 1,
+				}),
+				log: () => {},
+			});
+		assert.deepEqual((await run()).checked, ["alpha", "beta"]);
+		const stamps = readdirSync(cacheDir);
+		write(root, "shared/extra.cue", "package alpha\n#A: int\n");
+		const windows = process.platform === "win32";
+		symlinkSync(
+			join(root, windows ? "shared" : "shared/extra.cue"),
+			join(
+				root,
+				"packages/alpha/data-models",
+				windows ? "fixtures" : "extra.cue",
+			),
+			windows ? "junction" : "file",
+		);
+		assert.deepEqual((await run()).checked, ["alpha"]);
+		write(root, "shared/extra.cue", "package alpha\n#A: string\n");
+		assert.deepEqual((await run()).checked, ["alpha"]);
+		write(root, "helper/extra.go", "package helper\n");
+		symlinkSync(
+			join(root, "helper"),
+			join(root, "tools/cue-ts/helper"),
+			"junction",
+		);
+		assert.deepEqual((await run()).checked, ["alpha", "beta"]);
+		assert.deepEqual(readdirSync(cacheDir), stamps);
 	});
 
 	it("reports drift and stamps only packages whose check is CLEAN", async () => {

@@ -1,6 +1,6 @@
 import { ok, strictEqual, throws } from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { solveSmt } from "@hobo/model-check/smt";
 import {
 	type Path,
 	parseNetwork,
@@ -61,7 +61,7 @@ function certify(
 	}
 	lines.push("(check-sat)");
 	strictEqual(
-		execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:60"], {
+		solveSmt(60, {
 			encoding: "utf8",
 			input: lines.join("\n"),
 		}).trim(),

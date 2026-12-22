@@ -19,6 +19,7 @@ import {
 	loadPlan,
 	type PlannedJob,
 	parsePlan,
+	prepareExpression,
 	substituteExpressions,
 } from "../ci/attested-jobs.mts";
 import {
@@ -27,6 +28,7 @@ import {
 	loadLanes,
 	plan as planLanes,
 } from "../ci/ci-lanes.mts";
+import { needsGraph, prepareRun } from "../ci/job-results.mts";
 import { localContext, type StepValues } from "../ci/local-attest.mts";
 import { workflowDocument, workflowJob } from "../lib/workflow-job-steps.mts";
 import { testRunner } from "./support/test-runner.ts";
@@ -509,6 +511,60 @@ describe("skipping a covered job in the workflows", () => {
 });
 
 describe("expressions in the description", () => {
+	it("reuses expression tokens without retaining lookup results or a failed cursor", () => {
+		const source = "success() && github.ref == 'main'";
+		const evaluate = prepareExpression(source);
+		assert.throws(
+			() =>
+				evaluate(() => {
+					throw new Error("lookup failed");
+				}),
+			/lookup failed/u,
+		);
+		for (const ref of ["main", "other", "main"]) {
+			for (const success of [true, false]) {
+				const status = new Map([["success", success]]);
+				assert.equal(
+					evaluate(() => ref, status),
+					success && ref === "main",
+				);
+			}
+		}
+	});
+
+	it("settles a prepared workflow independently for each scenario", () => {
+		const settle = prepareRun(
+			needsGraph(`jobs:
+  plan:
+    runs-on: ubuntu-latest
+  execute:
+    needs: plan
+    if: needs.plan.outputs.run == 'yes'
+  gate:
+    needs: execute
+    if: failure()
+`),
+		);
+		for (const result of ["failure", "success", "failure"] as const) {
+			const jobs = settle({
+				runCancelled: false,
+				context: () => null,
+				outcome: (id) =>
+					id === "plan"
+						? { result, outputs: { run: "yes" } }
+						: { result: "success" },
+			});
+			assert.equal(
+				jobs.get("execute")?.result,
+				result === "success" ? "success" : "skipped",
+			);
+			assert.equal(
+				jobs.get("gate")?.result,
+				result === "failure" ? "success" : "skipped",
+			);
+		}
+	});
+
 	const context = (
 		event: (typeof ATTESTATION_EVENTS)[number],
 		values: StepValues = {},

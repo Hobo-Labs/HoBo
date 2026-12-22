@@ -6,6 +6,7 @@ import fixture from "../data-models/fixtures/valid/desired-policy.json" with {
 	type: "json",
 };
 import { defineCiPolicy, parseCiPolicy } from "../src/policy.js";
+import { runnerFixtureLabel } from "./runner-fixture-label.js";
 
 const forms = [
 	"github",
@@ -36,7 +37,7 @@ function provider(form: Form, enabled: boolean, width: number): JsonObject {
 		kind,
 		enabled,
 		connectionRef: "owned-connection",
-		runsOn: form === "local" ? "hobo-local-host" : "ubuntu-24.04",
+		runsOn: runnerFixtureLabel(form),
 	};
 	if (kind === "vercel")
 		provider.location = form === "vercel" ? "vercel" : form.slice(7);

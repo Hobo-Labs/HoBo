@@ -150,3 +150,31 @@ function toEntries(vector: Record<string, number>) {
 		.map(([streamId, seq]) => ({ streamId, seq }))
 		.sort((left, right) => left.streamId.localeCompare(right.streamId));
 }
+it("identifies transient state drift even when a later event resets the fold", () => {
+	const events = [1, 2, 3].map((seq) => event("a", seq, "tick", {}));
+	expect(() =>
+		assertReplayEqualsLive({
+			events,
+			initialState: 0,
+			fold: (_, e) => (e.seq === 2 ? Date.now() : 0),
+		}),
+	).toThrow(
+		expect.objectContaining({
+			firstDivergentEventKey: expect.stringMatching(/^a:2:/),
+		}),
+	);
+});
+
+it("checks upcast drift before the fold can overwrite the lifted event", () => {
+	expect(() =>
+		assertReplayEqualsLive({
+			events: [event("a", 1, "tick", {})],
+			initialState: 0,
+			upcast: (current) => ({ ...current, data: { at: Date.now() } }),
+			fold(state, current) {
+				current.data = null;
+				return state;
+			},
+		}),
+	).toThrow(ReplayDivergenceError);
+});

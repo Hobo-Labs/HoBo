@@ -15,7 +15,10 @@ const relaySource =
 	"packages/internal/providers/ci/gh-actions/templates/hobo-ci-host.yml";
 const relayOutput = "apps/relay/src/_generated-assets/relay-assets.ts";
 
-function runGuard(paths: readonly string[]): number | null {
+function runGuard(
+	paths: readonly string[],
+	content = "fixture\n",
+): number | null {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-relay-generated-guard-"));
 	const env = { ...process.env };
 	for (const key of Object.keys(env))
@@ -27,7 +30,7 @@ function runGuard(paths: readonly string[]): number | null {
 		execFileSync("git", ["init", "--quiet"], { cwd: dir, env });
 		for (const path of paths) {
 			mkdirSync(dirname(join(dir, path)), { recursive: true });
-			writeFileSync(join(dir, path), "fixture\n");
+			writeFileSync(join(dir, path), content);
 		}
 		execFileSync("git", ["add", "--", ...paths], { cwd: dir, env });
 		return spawnSync(process.execPath, [guard], {
@@ -82,4 +85,24 @@ it("lets codegen confirm schema-tools output under every discovery root", () => 
 		"examples/a/_generated/a_pb.ts",
 	])
 		assert.equal(isSchemaToolsOutput(file), false, file);
+});
+
+it("keeps Pact JS and Rust artifacts out of Git under ordinary filenames", () => {
+	for (const marker of ["pact-js", "pactRust"]) {
+		const generated = JSON.stringify({
+			metadata: { [marker]: { version: "1" } },
+		});
+		assert.equal(runGuard(["contracts/Consumer-Provider.json"], generated), 1);
+		assert.equal(runGuard(["contracts/Café.json"], generated), 1);
+	}
+	assert.equal(
+		runGuard(["contracts/source.json"], JSON.stringify({ examples: [] })),
+		0,
+	);
+});
+
+it("rejects new static Pact files without requiring generator metadata", () => {
+	for (const path of ["contracts/defaults.pact.json", "test/Café.PACT.JSON"]) {
+		assert.equal(runGuard([path], "{}"), 1);
+	}
 });

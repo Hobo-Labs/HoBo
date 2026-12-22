@@ -15,16 +15,16 @@ import { isJsonObject, type JsonObject, type JsonValue } from "@hobo/core/json";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import { createYardClient, type YardClient } from "@hobo/deployment-client";
 import {
+	createFakeDelivery,
+	type FakeDelivery,
+	fakeFreightManifestCodec,
+} from "@hobo/deployment-client/testing/cd-delivery-fakes";
+import {
 	createManualClock,
 	createRuntimeLocalEventStore,
 	type RuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-	createFakeDelivery,
-	type FakeDelivery,
-	fakeFreightManifestCodec,
-} from "../../deployment-client/test/cd-delivery-fakes.js";
 import { createFixtureSession } from "../src/index.js";
 
 const pactPath = join(
