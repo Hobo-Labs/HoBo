@@ -3,7 +3,7 @@
 HoBo's self-hosted GitHub Actions runner hosts (the box worker, enrolled fleet
 devices and developer devices serving `hobo`, `hobo-trunk` and `hobo-local-host`) are Camps
 that `@hobo/cd-core` manages, the same way any Bindle's Camps are
-([`hobo deploy`](../../../../../../../apps/cli/CD.md)). Job routing does not change: which label
+([`hobo cd`](../../../../../../../apps/cli/CD.md)). Job routing does not change: which label
 a job asks for and which host takes it are still decided by the route job and
 the relay ([runner queue](../../../../../ci/core/RUNNER-QUEUE.md)). CD decides which
 runner image and controller version each host runs, and moves the fleet to a
@@ -12,7 +12,7 @@ new one a host at a time.
 | File | What it is |
 |---|---|
 | [`hosts.json`](hosts.json) | The declared runner hosts: device name in fleet `hobo`, kind (`box-worker`, `fleet-device`, `developer-device`), the runner labels it serves, and its ring (`pilot` or `fleet`). Every host is a `DEVICE` member of fleet `hobo`. |
-| [`hobo.delivery.ts`](hobo.delivery.ts) | The delivery module `hobo deploy pipeline apply --file` applies; built from `hosts.json` by `runnerFleetDelivery` in [`src/runner-fleet-delivery.ts`](../../src/runner-fleet-delivery.ts). |
+| [`hobo.delivery.ts`](hobo.delivery.ts) | The delivery module `hobo cd pipeline apply --file` applies; built from `hosts.json` by `runnerFleetDelivery` in [`src/runner-fleet-delivery.ts`](../../src/runner-fleet-delivery.ts). |
 | [`hobo-cd-agent.service`](hobo-cd-agent.service), [`agent.env.example`](agent.env.example), [`agent.runner-host.json.example`](agent.runner-host.json.example), [`agent.local-runner.json.example`](agent.local-runner.json.example) | The CD agent each runner host runs beside its controller, and what it is told about its host (`HOBO_CD_RUNNER_HOST`). |
 
 ## What the delivery module declares
@@ -132,17 +132,17 @@ not placed. Claims narrow, never grant.
    The module's `camps` export is the fleet's topology: `pipeline apply` reads
    it, and every later command is given it with `--yard` or
    `HOBO_CD_TOPOLOGY=packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts`
-   ([`hobo deploy`](../../../../../../../apps/cli/CD.md#topology-from-the-repository)):
-   `hobo deploy pipeline apply --file packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts`, then
-   `hobo deploy agent token --camp-set hobo-ci-runner-fleet --camp hobo-ci-runners/<id> --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts`.
+   ([`hobo cd`](../../../../../../../apps/cli/CD.md#topology-from-the-repository)):
+   `hobo cd pipeline apply --file packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts`, then
+   `hobo cd agent token --camp-set hobo-ci-runner-fleet --camp hobo-ci-runners/<id> --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts`.
 2. On the host, write the token to a file only you can read and enroll:
-   `hobo deploy agent enroll --token-file <file> --authority <fleet authority> --tenant <tenant> --fleet hobo --key-dir ~/.config/hobo-cd-agent`.
+   `hobo cd agent enroll --token-file <file> --authority <fleet authority> --tenant <tenant> --fleet hobo --key-dir ~/.config/hobo-cd-agent`.
    It generates the agent's keys there (mode 0600; `sign.jwk.json` is the
    key `agent run` signs with) and enrolls it as a `DEVICE` with role
    `RECONCILER`; the token never goes on the command line.
 3. On the Station, an operator approves the key and accepts the agent for the
-   host's Camp: `hobo deploy agent approve-key <id>`, then
-   `hobo deploy agent accept <id> --camp hobo-ci-runners/<id>`.
+   host's Camp: `hobo cd agent approve-key <id>`, then
+   `hobo cd agent accept <id> --camp hobo-ci-runners/<id>`.
 4. On the host, keep the member SVID in `agent.svid` (the fleet agent,
    `hobo fleet run`, refreshes it; `agent run` re-reads it before each
    request), fill
@@ -150,12 +150,12 @@ not placed. Claims narrow, never grant.
    `agent.runner-host.json` from
    [`agent.runner-host.json.example`](agent.runner-host.json.example), and enable
    [`hobo-cd-agent.service`](hobo-cd-agent.service). It connects outbound to
-   `/v1/cd/` and pulls; the Station never dials it. `hobo deploy agent revoke
+   `/v1/cd/` and pulls; the Station never dials it. `hobo cd agent revoke
    <id> --reason <text>` takes a host out.
 
 ## Run the agent on a runner host
 
-`hobo deploy agent run` registers the runner-host realizer when
+`hobo cd agent run` registers the runner-host realizer when
 `HOBO_CD_RUNNER_HOST` names the host's agent config
 ([`agent.runner-host.json.example`](agent.runner-host.json.example): `hostId`,
 `hostKind`, the registry read credential's locator `credentialRef`, optionally
@@ -204,7 +204,7 @@ These are refused, not faked:
   agent has reported a reconcile observation, which needs a Set; a fresh host
   is `hobo.cd/unreachable` until then, so its first Set (the controller it
   runs today) is adopted outside the fan-out. The end-to-end proof writes
-  that first Set through the desired-state ledger; there is no `hobo deploy`
+  that first Set through the desired-state ledger; there is no `hobo cd`
   command for it yet.
 - **A failed pilot's Set stays desired until newer Freight.** When the agent
   restores the previous digest after a failed verify, it reports

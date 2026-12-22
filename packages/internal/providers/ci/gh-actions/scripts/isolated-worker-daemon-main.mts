@@ -499,7 +499,6 @@ if (
 
 let store: HostedInboxStore & IsolatedWorkerStore;
 let closeStore: () => Promise<void> = async () => {};
-// Where this worker meets its host's CD agent (`hobo deploy agent run`): the
 const runnerHostFiles = workerHostFiles(plan.store.path);
 const admissionPausedByAgent = () => workerAdmissionPaused(runnerHostFiles);
 // The release this worker runs, when its daemon's supervisor started it at
