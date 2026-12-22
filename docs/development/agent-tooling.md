@@ -805,8 +805,8 @@ Check what a dedupe moves before keeping it: a dependency can change generated
 output across minor versions. For example, zod 4.6 emits the provider union under
 `$defs.Provider`, while zod 4.4 emitted it at the root. Regenerate and verify
 `@hobo/ci-gh-actions`' shipped provider schema when its zod version changes.
-A dedupe cannot merge versions a dependent pins exactly. Root `pnpm.overrides`
-entries such as `vercel>esbuild` move those pins onto a version already in the
+A dedupe cannot merge versions a dependent pins exactly. `overrides` entries in
+`pnpm-workspace.yaml` such as `vercel>esbuild` move those pins onto a version already in the
 tree, reducing the number of native esbuild binaries in an install.
 The `workerd` override pins Miniflare, Wrangler and Alchemy to one runtime
 build. Update that single pin when upgrading the runtime. Each additional

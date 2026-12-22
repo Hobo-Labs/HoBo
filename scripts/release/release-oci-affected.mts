@@ -215,7 +215,7 @@ function parseJson<T>(text: string | undefined, path: string): T | undefined {
 }
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
-type RootPackageJson = { packageManager?: string; pnpm?: Json; engines?: Json };
+type RootPackageJson = { packageManager?: string; engines?: Json };
 
 export function isReleaseOciLayerNoise(path: string): boolean {
 	if (path.endsWith(".md")) return true;
@@ -354,7 +354,6 @@ export function imageInputs(
 	const shared = JSON.stringify({
 		packageJson: {
 			packageManager: rootPackage?.packageManager,
-			pnpm: rootPackage?.pnpm,
 			engines: rootPackage?.engines,
 		},
 		turbo: {

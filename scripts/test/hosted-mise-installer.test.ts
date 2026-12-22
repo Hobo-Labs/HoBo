@@ -7,6 +7,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -310,6 +311,39 @@ describe("hosted mise bootstrap", () => {
 				`^[0-9a-f]{64}  mise-v${version.replaceAll(".", "\\.")}-install\\.sh$`,
 				"u",
 			),
+		);
+	});
+
+	it("pins every image and mise-action step to the same version", () => {
+		const [digest] = readFileSync(
+			join(repo, action, "mise-installer.sha256"),
+			"utf8",
+		).split(" ");
+		for (const dockerfile of [
+			".cursor/Dockerfile",
+			".devcontainer/Dockerfile",
+			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/Dockerfile.monolithic",
+		]) {
+			const text = readFileSync(join(repo, dockerfile), "utf8");
+			assert.equal(/^ARG MISE_VERSION=(.+)$/mu.exec(text)?.[1], version);
+			assert.equal(
+				/^ARG MISE_INSTALLER_SHA256=(.+)$/mu.exec(text)?.[1],
+				digest,
+			);
+		}
+		const workflows = join(repo, ".github/workflows");
+		const versions = readdirSync(workflows)
+			.filter((name) => name.endsWith(".yml"))
+			.flatMap((name) =>
+				readFileSync(join(workflows, name), "utf8")
+					.split(/^ +- /mu)
+					.filter((step) => step.startsWith("uses: jdx/mise-action@"))
+					.map((step) => [name, /^ +version: "(.+)"$/mu.exec(step)?.[1]]),
+			);
+		assert.ok(versions.length > 0);
+		assert.deepEqual(
+			versions,
+			versions.map(([name]) => [name, version]),
 		);
 	});
 });

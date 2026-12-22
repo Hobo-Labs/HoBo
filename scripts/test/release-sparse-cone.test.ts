@@ -5,6 +5,7 @@ import {
 	gitRepo,
 	requiredClosure,
 } from "../checks/sparse-checkout-closure.mts";
+import { CI_RUNNER_IMAGE_VERSION_INPUTS } from "../lib/ci-runner-contract.mts";
 import { depsContextPaths } from "../lib/deps-key.mts";
 import {
 	assertConeCoversPaths,
@@ -262,11 +263,7 @@ describe("release-hobo publish jobs install order", () => {
 			...requiredClosure(gitRepo(root), [
 				"scripts/ci/ensure-ci-worker-image.mts",
 			]).keys(),
-			"mise.toml",
-			"mise.lock",
-			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt",
-			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/base/Dockerfile",
-			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/build.sh",
+			...CI_RUNNER_IMAGE_VERSION_INPUTS,
 		]) {
 			expect(coneCoversPath(paths, required), required).toBe(true);
 		}

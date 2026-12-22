@@ -19,6 +19,7 @@ local_registry=""
 registry_container="hobo-ci-registry"
 base_image="hobo-ci-runner-base"
 archive_dir=""
+private_mise=""
 registry_started=0
 cap="${HOBO_CI_WORKER_BUILDER_CACHE_CAP:-4GB}"
 if [[ ! "$cap" =~ ^[0-9]+([.][0-9]+)?[KMGT]B$ ]]; then
@@ -30,20 +31,49 @@ staged_browsers="${runner_ctx}/base/playwright-browsers"
 cleanup() {
   rm -rf "${oci_dir}" "${staged_mise}" "${staged_browsers}"
   if [[ -n "${archive_dir}" ]]; then rm -rf "${archive_dir}"; fi
+  if [[ -n "${private_mise}" ]]; then rm -rf "${private_mise}"; fi
   if [[ "${registry_started}" = 1 ]]; then
     docker rm -f "${registry_container}" >/dev/null 2>&1 || true
   fi
 }
 trap cleanup EXIT
 
-if ! command -v mise >/dev/null 2>&1 || [[ "$(mise --version | awk '{print $1}')" != "$mise_version" ]]; then
-  echo "pinned mise ${mise_version} required on the host (no runtime curl install in release path)" >&2
-  exit 1
+mise_is_pinned() {
+  command -v mise >/dev/null 2>&1 && [[ "$(mise --version | awk '{print $1}')" = "$mise_version" ]]
+}
+is_release_path() {
+  [[ -n "${HOBO_RELEASE_VERSION:-}" || -n "${HOBO_CI_WORKER_IMAGE_REF:-}" || "${GITHUB_REF:-}" = refs/tags/* ]]
+}
+install_private_mise() {
+  private_mise="$(mktemp -d "${TMPDIR:-/tmp}/hobo-runner-image-mise.XXXXXXXX")"
+  mkdir "${private_mise}/bin"
+  unset MISE_INSTALL_URL MISE_INSTALL_SHA256
+  export MISE_DATA_DIR="${private_mise}/data"
+  export MISE_STATE_DIR="${private_mise}/state"
+  export MISE_CACHE_DIR="${private_mise}/cache"
+  export MISE_INSTALL_PATH="${private_mise}/bin/mise"
+  source scripts/lib/mise-path.sh
+  mise_ensure_on_path
+  unset MISE_VERSION MISE_INSTALL_PATH
+  hash -r
+}
+if ! mise_is_pinned; then
+  if is_release_path; then
+    echo "pinned mise ${mise_version} required on the host (no runtime curl install in release path)" >&2
+    exit 1
+  fi
+  echo "this host has no mise ${mise_version}; installing it for this build only"
+  install_private_mise
+  if ! mise_is_pinned; then
+    echo "the verified installer did not provide mise ${mise_version}" >&2
+    exit 1
+  fi
 fi
 # Resolve tools from this checkout alone. A job container carries the pins of
 # whichever commit last built the image in /etc/mise/config.toml; a tool pinned
 # there and absent from this checkout's mise.lock fails every --locked call below.
 export MISE_IGNORED_CONFIG_PATHS="/etc/mise/config.toml${MISE_IGNORED_CONFIG_PATHS:+:${MISE_IGNORED_CONFIG_PATHS}}"
+export MISE_GLOBAL_CONFIG_FILE=/dev/null/mise.toml
 mise trust ./mise.toml
 mise install --locked
 mise exec -- shellcheck --version
