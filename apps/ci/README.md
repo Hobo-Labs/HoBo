@@ -78,7 +78,8 @@ the HoBo MCP server process runs in. You sign in on the setup page: an Infisical
 own `infisical login`, the 1Password desktop app (`OP_ACCOUNT`, unlocked with
 your biometrics), or a Bitwarden Secrets Manager machine account token on the
 US or EU cloud. The 1Password and Bitwarden SDKs load from the `secret-store-1password` and
-`secret-store-bitwarden` plugins under `$HOBO_HOME/plugins/` when present, else from the
+`secret-store-bitwarden` plugins under `plugins/` in the HoBo home (`resolveHoboHome` from
+`@hobo/core/hobo-home`; a relative `HOBO_HOME` is refused) when present, else from the
 installed packages; the `hobo-cli` and `hobo-mcp` images ship neither, and the
 `hobo-wasm-toolchain` plugin carrier image copies both plugins into a mounted `HOBO_HOME`. The sign-in's vault buffer is cleared when setup ends, including
 on refusal or error; a late callback cannot refill it. Copies of JavaScript
