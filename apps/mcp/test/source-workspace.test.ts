@@ -63,10 +63,10 @@ beforeEach(() => {
 		XDG_CONFIG_HOME: path.join(workspace, "config"),
 		XDG_STATE_HOME: path.join(workspace, "state"),
 	};
-	const installed = pnpm(["install"], {
-		...hostEnv,
-		npm_config_store_dir: path.join(workspace, "ci-store"),
-	});
+	const installed = pnpm(
+		["install", `--store-dir=${path.join(workspace, "ci-store")}`],
+		hostEnv,
+	);
 	expect(installed.status, installed.stderr).toBe(0);
 });
 
