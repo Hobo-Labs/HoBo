@@ -149,7 +149,8 @@ use the temporary default. Every command names the HoBo home by one rule,
 as unset, so `HOBO_HOME= hobo station init` uses `~/.hobo`. The wasmtime probe looks
 under that home's `tools/`, where `hobo add` installs it. `hobo dev` serves from the same
 resolved home; no CLI source reads `HOBO_HOME` itself (`test/hobo-home-one-rule.test.ts`
-holds that; `src/fleet-home.ts` keeps its own `~/.hobo/fleet` default). The `hobo` binary
+holds that). `hobo fleet` keeps its sign-in, enrollment and keys in `fleet/` under that
+home unless `HOBO_FLEET_HOME` names another directory. The `hobo` binary
 prepares that home before a verb that composes the local Yard runs: it creates it, and a
 directory `--home` names, readable by their owner only (`0700`); a directory that already
 exists keeps the mode it has. `hobo doctor`, `hobo deploy`, `hobo fleet` and the relay

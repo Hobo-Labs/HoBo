@@ -292,3 +292,5 @@ The model sources are excluded from the published package.
 ## SMT verification
 
 The `model/approval-capacity.mts` proof uses [measured SMT dispatch](../../../../tools/model-check/README.md#standalone-smt-lib). Run `bash tools/model-check/install-native.sh` from the repository root to enable pinned native solvers on Linux x64. Keep Z3 installed for new or changed obligations and for machines without those binaries.
+
+Proof models in other packages import `@hobo/economics-backend-routing/model/billing-month` by package name.

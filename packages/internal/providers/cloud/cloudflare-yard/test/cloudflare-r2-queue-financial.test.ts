@@ -5,16 +5,16 @@ import { Bucket } from "@alchemy.run/cloudflare/R2/Bucket";
 import { Worker } from "@alchemy.run/cloudflare/Workers/Worker";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
 import { existingExternalConnection } from "@hobo/iac-alchemy/existing-connection";
+import {
+	previewMappedResources,
+	withPlanDirectory,
+} from "@hobo/iac-alchemy-integration/testing/yard-plan";
 import { inMemoryState, Stack } from "alchemy";
 import * as Provider from "alchemy/Provider";
 import type { ResourceClass, ResourceLike } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
-import {
-	previewMappedResources,
-	withPlanDirectory,
-} from "../../../iac/alchemy/test/yard-plan.js";
 import { cloudflareD1DurableQueueMapper } from "../src/cloudflare-d1-queue-mapper.js";
 import {
 	cloudflareNativeR2BindleMappers,

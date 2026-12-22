@@ -229,13 +229,13 @@ reports another job's result has no pattern of its own yet.
 
 | Id | Outcome | Check |
 | --- | --- | --- |
-| M1 | The skip reasons and hosted providers in CUE equal those in code | `test/runner-order-catalog.test.ts` |
-| M2 | Every valid order fixture parses; every invalid one is refused by CUE and by the parser | `pnpm test:schema`, `test/runner-order-catalog.test.ts` |
-| M3 | A step the relay did not name is never used; a named step outside the order is never tried | `test/runner-order-decide.test.ts` |
-| M4 | A machine never takes a public repository or a fork; the fleet takes them only when isolated | `test/runner-order-decide.test.ts` |
-| M5 | Unmeasured minutes or spend never block a step | `test/runner-order-decide.test.ts`, `test/runner-order-machines.test.ts` |
+| M1 | The skip reasons and hosted providers in CUE equal those in code | `packages/internal/providers/ci/runner-catalog/test/runner-order-catalog.test.ts` |
+| M2 | Every valid order fixture parses; every invalid one is refused by CUE and by the parser | `pnpm test:schema`, `packages/internal/providers/ci/runner-catalog/test/runner-order-catalog.test.ts` |
+| M3 | A step the relay did not name is never used; a named step outside the order is never tried | `packages/internal/providers/ci/runner-catalog/test/runner-order-decide.test.ts` |
+| M4 | A machine never takes a public repository or a fork; the fleet takes them only when isolated | `packages/internal/providers/ci/runner-catalog/test/runner-order-decide.test.ts` |
+| M5 | Unmeasured minutes or spend never block a step | `packages/internal/providers/ci/runner-catalog/test/runner-order-decide.test.ts`, `packages/internal/providers/ci/runner-catalog/test/runner-order-machines.test.ts` |
 | M6 | A broken committed order is refused, not replaced | `test/runner-order-config.test.ts`, `test/ci-route.test.ts` |
-| M7 | No `auto` label is `ubuntu-latest` | `test/runner-order-catalog.test.ts` |
+| M7 | No `auto` label is `ubuntu-latest` | `packages/internal/providers/ci/runner-catalog/test/runner-order-catalog.test.ts` |
 | M8 | A re-run is called likely to pass only for a runner or network failure | `test/insights-failure-diagnosis.test.ts` |
 | M9 | Every gauntlet case has one scenario and the scorecard matches the last run | `node scripts/ci/parity-scorecard.mts --check` |
 

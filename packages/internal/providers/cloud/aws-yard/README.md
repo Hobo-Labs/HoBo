@@ -683,7 +683,8 @@ The pricing-model lane runs that model and its mutation and witness checks
 through the shared bounded model checker.
 
 Its tests import shared fixtures through package exports
-(`@hobo/testing-conformance/cloud`, `@hobo/economics-pricing/testing`), never
+(`@hobo/testing-conformance/cloud`, `@hobo/economics-pricing/testing`), and the
+atomic queue log bounds through `@hobo/runtime-core/atomic-queue-log`, never
 through `../` paths into another package.
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.

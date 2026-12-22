@@ -484,7 +484,8 @@ with no passwd entry), it throws `HoboHomeUnavailable` saying to set
 `HOBO_HOME` or `HOME`. The answer is always absolute: a user's home that is not
 (`HOME=.`, `HOME=relhome`) is refused by name too, whether it was needed for the
 default or for a `~`, and a `~` with no home to stand for says so. On Windows a
-rooted path with no drive (`\foo`) is accepted as `path.isAbsolute` accepts it.
+rooted path with no drive (`\foo`) is refused too: it names a different directory
+on each current drive.
 It is a Node-only subpath and touches no file.
 
 `ensureHoboHome(home)` is the one way a HoBo home is created: owner-only (mode

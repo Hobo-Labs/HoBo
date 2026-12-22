@@ -74,6 +74,12 @@ fixed commits and classifies the edit with `affectedLanes`, the same function
 that selects package lanes. A root script or root task edit is therefore not
 workspace-wide, a task edit that names a package counts as a change to that
 package, and content that cannot be read or parsed counts as workspace-wide.
+An added root `workspace:*` devDependency counts as a change to each package
+that names the linked package outside Markdown without declaring it, because
+only such a package can start resolving it through the root. It stays
+workspace-wide when the linked package has a `bin`, when anything else in the
+manifest changes, or when the lockfile changed beyond the root links and no
+package changed with it.
 The merge-group checkout omits file contents, so the check fetches the few it
 needs by commit and path. The stack waits when any of these conditions hold.
 
@@ -83,6 +89,8 @@ needs by commit and path. The stack waits when any of these conditions hold.
 - One side changes a lint engine, its rules, its configuration or a root
   `lint*` script and the other edits files selected by that engine. This
   includes root source files and excludes generated files outside the lint scope.
+  A pact is not a lint rule: only its own package's tests are linted against it,
+  so it falls under the package comparison above.
 - One side changes a [whole-tree test](../../scripts/lib/repo-scan-tests.ts)
   and the other changes any file. For example, #6292 changed an allowance in
   `test/fixture-paths-at-root.test.ts` while #6280 removed the literal it covered.
