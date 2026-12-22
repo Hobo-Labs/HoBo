@@ -519,7 +519,7 @@ before requesting normal queue entry. Never close and reopen a PR to retry.
   one at a time, on the full release train only (an `sdk-v` or `cli-v` tag
   ships none of them).
 - The authority and the witness are staged from `@hobo/fleet-authority` with
-  `pnpm deploy`, as `hobo-codegen` is. The relay's context holds only the
+  `scripts/release/bundle-workspace-app.mts`, as `hobo-codegen` is. The relay's context holds only the
   pinned `iroh-relay`, downloaded and checked against its SHA-256 at staging.
   All three are assembled from the toolchain image without `docker build`
   (see `docs/release/pipelines.md`).
