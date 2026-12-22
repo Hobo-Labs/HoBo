@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { slow } from "../../apps/cli/test/support/slow.js";
 import {
 	installSdkTarballsIntoApp,
 	nodeModulesPathForPackageName,
@@ -11,6 +10,7 @@ import {
 	releasePnpmStore,
 } from "../release/stage-release-oci-app.mts";
 import { stageSdkArtifactsDir } from "../release/stage-sdk-artifacts.mts";
+import { slow } from "./support/slow.ts";
 
 const root = join(import.meta.dirname, "..", "..");
 const timeout = slow(600_000);
