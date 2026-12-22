@@ -1,14 +1,18 @@
-import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import {
 	createServer,
 	type IncomingMessage,
 	type ServerResponse,
 } from "node:http";
-import { extname, resolve } from "node:path";
+import { basename, dirname, extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PathEscapeError, resolveInside } from "@hobo/core/contained-path";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
+import {
+	imagePartName,
+	splitImage,
+} from "../src/lib/examples/browser/nod/image.js";
 import { liveSession } from "../src/lib/examples/live/session.js";
 
 const root = fileURLToPath(new URL("../dist", import.meta.url));
@@ -21,6 +25,37 @@ function servedFile(relative: string): string | undefined {
 		if (error instanceof PathEscapeError) return undefined;
 		throw error;
 	}
+}
+const nodDirectory = resolve(root, "examples/browser/nod");
+let restoring: Promise<void> | undefined;
+
+async function restoreImage() {
+	const { distro } = JSON.parse(
+		readFileSync(resolve(nodDirectory, "app.json"), "utf8"),
+	);
+	const response = await fetch(distro.source.url);
+	if (!response.ok) throw new Error("Could not download the Linux image");
+	const bytes = new Uint8Array(await response.arrayBuffer());
+	const sha256 = (part: Uint8Array) =>
+		createHash("sha256").update(part).digest("hex");
+	if (sha256(bytes) !== distro.source.sha256)
+		throw new Error("Could not verify the Linux image");
+	const { files } = splitImage(bytes, distro.source, sha256);
+	for (const [name, part] of files)
+		writeFileSync(resolve(nodDirectory, name), part);
+}
+
+async function restoreImagePart(file: string) {
+	if (
+		dirname(file) !== nodDirectory ||
+		!imagePartName.test(basename(file)) ||
+		existsSync(file)
+	)
+		return;
+	restoring ??= restoreImage().finally(() => {
+		restoring = undefined;
+	});
+	await restoring;
 }
 const port = Number(process.env.HOBO_EXAMPLES_PORT ?? 4321);
 const local = "127.0.0.1:" + port;
@@ -161,6 +196,7 @@ createServer(
 				}
 				if (!url.pathname.startsWith("/HoBo/")) return stop(res, 404);
 				let file = servedFile(decodeURIComponent(url.pathname.slice(6)));
+				if (file !== undefined) await restoreImagePart(file);
 				if (file === undefined || !existsSync(file)) return stop(res, 404);
 				if (statSync(file).isDirectory()) file = resolve(file, "index.html");
 				if (!existsSync(file)) return stop(res, 404);
