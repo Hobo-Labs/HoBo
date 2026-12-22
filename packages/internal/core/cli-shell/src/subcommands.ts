@@ -53,7 +53,7 @@ function table<
 	});
 }
 
-export const DEPLOY_SUBCOMMANDS = table({
+export const CD_SUBCOMMANDS = table({
 	strict: true,
 	options: {
 		format: "value",
@@ -121,7 +121,7 @@ export const DEPLOY_SUBCOMMANDS = table({
 			"propose",
 			"idempotency-key",
 		],
-		status: ["camp", "limit"],
+		status: ["camp", "pipeline", "limit"],
 		logs: ["camp", "limit"],
 		rollback: ["camp", "reason", "to", "idempotency-key"],
 		reconcile: ["camp"],
@@ -401,7 +401,7 @@ const loginSubcommands = table({
 });
 
 const TABLES = {
-	deploy: DEPLOY_SUBCOMMANDS,
+	cd: CD_SUBCOMMANDS,
 	feature: featureSubcommands,
 	incident: INCIDENT_SUBCOMMANDS,
 	serve: SERVE_SUBCOMMANDS,

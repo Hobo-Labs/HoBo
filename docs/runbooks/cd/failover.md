@@ -17,7 +17,7 @@ symptom index is [index.md](./index.md).
   can never add NO_RUN, and the taint needs ≥ 2 signals, one of them
   Station-observed (WP22). Then check the node's tolerations: `toleration_ms`
   0 tolerates forever. Then check Rail `delivery.failover.automatic`. When it
-  is off, `hobo deploy failover list` shows the proposal as PROPOSED;
+  is off, `hobo cd failover list` shows the proposal as PROPOSED;
   approve it with `failover approve <id>`.
 - **Only one failover runs at a time.** That is `max_concurrent` (default 1)
   per Station. The others stay PROPOSED and are admitted in proposal order.
@@ -29,5 +29,5 @@ symptom index is [index.md](./index.md).
   intact and the source was never purged. Inspect the replacement promotion
   named on the record before retrying.
 - **The old Camp recovered.** Nothing happens automatically, by design. To
-  move work back, run `hobo deploy rebalance <pipeline> <node>` (authorized).
+  move work back, run `hobo cd rebalance <pipeline> <node>` (authorized).
   Moves run GRACEFUL under the node's fan-out limit.

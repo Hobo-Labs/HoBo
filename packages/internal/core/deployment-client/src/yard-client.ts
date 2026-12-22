@@ -1046,13 +1046,13 @@ function createDesiredStateDriver(
 			return refusal(
 				DELIVERY_REFUSAL.freightUnknown,
 				`no recorded Freight has id or alias ${to}`,
-				"List recorded Freight with `hobo deploy freight list` and pass its id or alias to `--to`.",
+				"List recorded Freight with `hobo cd freight list` and pass its id or alias to `--to`.",
 			);
 		if (found.manifest?.bindle !== bindleName)
 			return refusal(
 				DELIVERY_REFUSAL.freightForeign,
 				`Freight ${found.alias} belongs to Bindle ${found.manifest?.bindle ?? ""}, not ${bindleName}`,
-				"Pass a revision recorded for this project (`hobo deploy freight list`).",
+				"Pass a revision recorded for this project (`hobo cd freight list`).",
 			);
 		return found;
 	}
@@ -1306,7 +1306,7 @@ function createDesiredStateDriver(
 						DELIVERY_REFUSAL.promotionRefused,
 						`promotion ${outcome.failed.promotionId} ended ${PromotionState[outcome.failed.state]}`,
 						outcome.failed.reasons[0]?.remediation ??
-							"Inspect it with `hobo deploy status`, fix the cause, then rerun `hobo up`.",
+							"Inspect it with `hobo cd status`, fix the cause, then rerun `hobo up`.",
 						outcome.failed.reasons,
 					),
 					outcome.passes,
@@ -1320,7 +1320,7 @@ function createDesiredStateDriver(
 					refusal(
 						DELIVERY_REFUSAL.promotionHeld,
 						`promotion ${promotionId ?? ""} has not applied (${PromotionState[state]})`,
-						"Approve it or wait for the change window (`hobo deploy status` shows it), then rerun `hobo up`.",
+						"Approve it or wait for the change window (`hobo cd status` shows it), then rerun `hobo up`.",
 						outcome.held?.reasons ?? [],
 					),
 					outcome.passes,

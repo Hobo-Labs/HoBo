@@ -25,7 +25,6 @@ const failedRevision = `sha256:${"d".repeat(64)}` as const;
 const reference = `sha256:${"e".repeat(64)}` as const;
 const grants = [
 	capabilityForTool("cd"),
-	capabilityForTool("deploy"),
 	cdAgentCapability("checkout", "prod", "inspect-source"),
 	cdAgentCapability("checkout", "prod", "propose"),
 ];

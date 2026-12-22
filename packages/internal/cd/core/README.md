@@ -10,7 +10,7 @@ failed over only as a governed saga. Rails are delivered like software (INFORM,
 then ENFORCE) and observed continuously as posture.
 
 - Runbooks: [`docs/runbooks/cd/`](../../../../docs/runbooks/cd/index.md)
-- Operator surface (`hobo deploy`, `hobo serve cd`, `hobo incident`): `apps/cli/CD.md`
+- Operator surface (`hobo cd`, `hobo serve cd`, `hobo incident`): `apps/cli/CD.md`
 
 ## Verify a completed application archive
 
@@ -178,13 +178,13 @@ names the owning module, whose README has the detailed procedure.
 Recurring change windows accept the weekday codes `MO` through `SU` in `BYDAY`;
 unknown or incomplete weekday codes are refused.
 
-- **A promotion is stuck.** `hobo deploy status` shows its state. `AWAITING_WINDOW`
-  means a closed Change window (override with `hobo deploy window override`, a
+- **A promotion is stuck.** `hobo cd status` shows its state. `AWAITING_WINDOW`
+  means a closed Change window (override with `hobo cd window override`, a
   governed action); `lineage-unsatisfied` means upstream has not qualified or
-  soaked; a pending approval needs `hobo deploy freight approve`.
-- **A Camp does not converge.** `hobo deploy camp show <camp>` lists conditions
+  soaked; a pending approval needs `hobo cd freight approve`.
+- **A Camp does not converge.** `hobo cd camp show <camp>` lists conditions
   and taints. `LEASED=false` or `REACHABLE=false` means no reconciler holds the
-  Camp's lease: check the agent (`hobo deploy agent run` logs) or the conductor
+  Camp's lease: check the agent (`hobo cd agent run` logs) or the conductor
   (`hobo serve cd` `/readyz`). The automatic taint `hobo.cd/member-inactive`
   (NO_PLACE) means the fleet member backing the Camp is suspended, revoked or
   missing: each Camp of a Yard with a fleet is backed by the member named after
@@ -194,9 +194,9 @@ unknown or incomplete weekday codes are refused.
   Reachability still comes from the signal sources, except that a reconciler
   device the fleet sees as LOST makes its Camp `REACHABLE=false`
   (`fleet-member-lost`).
-- **Rollback.** `hobo deploy rollback --camp <camp> --reason <text>`. A refusal
+- **Rollback.** `hobo cd rollback --camp <camp> --reason <text>`. A refusal
   past a completed Trails `contract` names the compensating `expand`.
-- **Fan-out halted.** `hobo deploy fanout show <id>`, fix the cause, then
+- **Fan-out halted.** `hobo cd fanout show <id>`, fix the cause, then
   `fanout resume` or `fanout rollback` (both governed).
 - **Store.** SQLite for one node; more than one `hobo serve cd` replica needs
   `HOBO_CD_POSTGRES_URL` (PostgreSQL 16 or newer).

@@ -87,7 +87,7 @@ that view's own safeguards: terminal-only verbs say so, and a verb that removes
 resources asks first. Picking a command in the list, or pressing an action,
 brings its panel into view, which matters on a phone where the list comes
 first. The monitor cannot take actions: its one other tool,
-`deploy`, only reads `status` or `logs`.
+`cd`, only reads `status` or `logs`.
 
 ## Commands
 
@@ -99,10 +99,10 @@ Reads only (read-only, diagnostics and observability roles), Makes changes,
 or Removes resources (`down`, `erase`). A verb that removes resources asks for
 a second press before it runs. `serve` runs until it is stopped, so it has no
 Run button: the view says to start it in a terminal, and `hobo-mcp` refuses it
-with `HOBO_MCP_LONG_RUNNING` (as it does `dev --serve`). `deploy` and `cd` have
-no Run button either: `hobo-mcp` refuses them (`MCP_SCOPE_DENIED`) unless a
-delegated CD host is configured, so the view says to run them from a terminal,
-and for `cd` to set up HoBo CD by asking Claude in a chat.
+with `HOBO_MCP_LONG_RUNNING` (as it does `dev --serve`). `cd` has
+no Run button either: `hobo-mcp` refuses it (`MCP_SCOPE_DENIED`) unless a
+delegated CD host is configured, so the view says to run it from a terminal and
+to set up HoBo CD by asking Claude in a chat.
 
 A reply that needs the owner (`relay_login`, `choose_secret_store`,
 `capture_secret`, `store_owner_entries` or a `HOBO_OWNER_SIGN_IN` step) shows

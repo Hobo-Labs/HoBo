@@ -2,14 +2,10 @@ import { CANONICAL_VERBS, verbHelpText } from "@hobo/cli-shell/verbs";
 
 export type VerbEffect = "read" | "change" | "destructive";
 
-export type TerminalReason =
-	| "runs-until-stopped"
-	| "owner-release"
-	| "owner-cd";
+export type TerminalReason = "runs-until-stopped" | "owner-cd";
 
 const TERMINAL_ONLY: ReadonlyMap<string, TerminalReason> = new Map([
 	["serve", "runs-until-stopped"],
-	["deploy", "owner-release"],
 	["cd", "owner-cd"],
 ]);
 

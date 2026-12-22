@@ -58,6 +58,7 @@ import { normalizeComponentHostKind } from "./bare-metal-yard.js";
 import { createBrokerCommand } from "./broker-command.js";
 import { createBrokerAwareUpCommand } from "./broker-up-command.js";
 import { createCanDeployCommand } from "./can-deploy-command.js";
+import { createCdDeliveryCommand } from "./cd-delivery-command.js";
 import { defaultJournalProvisioners } from "./cd-journal-provisioners.js";
 import {
 	type CdMcpDelegation,
@@ -87,12 +88,11 @@ import {
 	toRegistrableProvider,
 } from "./compose.js";
 import { createConnectionCommand } from "./connection-command.js";
-import {
-	createCdDeployFallback,
-	createDeployCommand,
-} from "./deploy-command.js";
 import type { DeploymentRecords } from "./deployment-records.js";
-import { openDeploymentRecords } from "./deployment-records-adapter.js";
+import {
+	deploymentRecordSources,
+	openDeploymentRecords,
+} from "./deployment-records-adapter.js";
 import { createDerivativeCommand } from "./derivative-command.js";
 import { createDoctorCommand } from "./doctor-command.js";
 import { createDriftCommand } from "./drift-command.js";
@@ -132,6 +132,7 @@ import {
 	createServeControlCommand,
 } from "./serve-control-command.js";
 import { createStationCommand } from "./station-command.js";
+import { createStatusCommand } from "./status-command.js";
 import { createTrailsCommand } from "./trails-command.js";
 import { createVerifyCommand } from "./verify-command.js";
 import { serveProjectOnLocalYard } from "./wasm-host.js";
@@ -306,13 +307,6 @@ export function createComposedHoboCli(
 	// `sandbox` and its `test` alias share one command; each run() boots its OWN
 	// fresh runtime-local Camp (isolation), so no shared runtime is threaded here.
 	const sandbox = createSandboxCommand();
-	// The lifecycle engine every family shares (cli-spec.md "Lifecycle
-	// Semantics"): `hobo up|down|plan` and `hobo ci|cd up|down|plan|status` are
-	// the same three commands, pointed at a different project.
-	// Always place through the embedded broker-runtime (prefer wasm-sandbox
-	// yards). Remote --broker / --anonymous paths use discovery + credential
-	// presenter. The cloud mock `createUpCommand` remains for tests that wire
-	// it directly.
 	const containerOwner = options.ownerSession;
 	const add = createAddCommand({ runtime });
 	// Every infra `up` holds a ceremony for what it is missing: a resource no
@@ -416,7 +410,7 @@ export function createComposedHoboCli(
 				}
 			: undefined),
 	});
-	const deploy = createDeployCommand({
+	const delivery = createCdDeliveryCommand({
 		remoteOwner:
 			options.ownerChannel !== undefined || options.delegatedCd !== undefined,
 		hosting: options.hosting?.supervisor,
@@ -481,11 +475,8 @@ export function createComposedHoboCli(
 						);
 					},
 				}),
-				status: ci,
 				fallback: ci,
 			}),
-			// `hobo cd up|down|plan|status` converge the CD project; any other
-			// subcommand is `hobo deploy` (freight, pipeline, promote, ...).
 			cd: createCdLifecycleCommand({
 				family: "cd",
 				resolveProject: resolveCdProject,
@@ -559,7 +550,7 @@ export function createComposedHoboCli(
 										authMdFetch: options.authMdFetch ?? fetch,
 									}),
 							}),
-				fallback: createCdDeployFallback(deploy),
+				fallback: delivery,
 			}),
 			fleet: createFleetCommand((progress) =>
 				createFleetRuntime({ env: process.env, progress }),
@@ -656,7 +647,6 @@ export function createComposedHoboCli(
 			// OpenFeature flags + canary/experiment observe (Harness ADR-0083).
 			feature: createFeatureCommand(),
 			// Continuous delivery observe / rollback (attested apply plane).
-			deploy,
 			// CD failure disposition (A2H default / sandboxed self-heal).
 			incident: createIncidentCommand(),
 			down,
@@ -690,6 +680,9 @@ export function createComposedHoboCli(
 					? { controlMounts: options.controlMounts }
 					: undefined,
 			),
+			status: createStatusCommand({
+				sources: deploymentRecordSources({ store: runtime.store }),
+			}),
 			inspect: createInspectCommand({ records: deploymentRecords }),
 			drift: createDriftCommand({ runtime, records: deploymentRecords }),
 			attest: createAttestCommand({ runtime }),

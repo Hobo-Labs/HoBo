@@ -2,19 +2,6 @@
 /**
  * Publish this leg's release image to GHCR through HoBo itself.
  *
- * The image is built, then exported as an OCI image layout
- * (build-release-oci-image.mts `exportReleaseOciLayout`). Every blob of it
- * (manifest or index, config, layers) goes into the HoBo artifact store, and
- * the root digest becomes release Freight at its GHCR coordinate, promoted
- * into hobo-release/oci-candidate through `hobo deploy`. Its realizer
- * (@hobo/provider-oci-registry) uploads the config and layers (cross-repo
- * mounting from the toolchain image's repository when GHCR holds a blob
- * there), PUTs the manifest by digest with its exact bytes, then the release
- * tag, and observes digest and tag before the Camp qualifies. Nothing else
- * pushes: no `docker push`. The digest recorded as Freight is the digest the
- * registry serves, because the registry recomputes it from the bytes the
- * realizer PUT and the realizer refuses anything it does not observe there.
- *
  * A release tag already on GHCR for this build (same revision and version
  * labels, finding 143) is reused: its registry digest is recorded and
  * verified at the registry instead, and nothing is rebuilt.

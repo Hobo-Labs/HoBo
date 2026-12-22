@@ -275,7 +275,7 @@ export async function runYardEnrollment(
 				}),
 				next:
 					state === "preview"
-						? `hobo deploy camp enroll ${request} ${reviewDigest}`
+						? `hobo cd camp enroll ${request} ${reviewDigest}`
 						: candidate
 							? "Start the CD host or reload it with SIGHUP. Check readiness before proposing this release for independent approval."
 							: "Stop the CD host if no other inputs are configured. Otherwise reload with SIGHUP. Workloads remain unchanged.",

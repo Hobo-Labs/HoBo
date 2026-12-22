@@ -27,7 +27,6 @@ const failedRevision = `sha256:${"d".repeat(64)}` as const;
 const reference = `sha256:${"e".repeat(64)}` as const;
 const grants = [
 	capabilityForTool("cd"),
-	capabilityForTool("deploy"),
 	cdAgentCapability("checkout", "prod", "inspect-source"),
 	cdAgentCapability("checkout", "prod", "propose"),
 ];
@@ -291,13 +290,12 @@ describe("derived CD release tools", () => {
 			"secret-store",
 			"freight",
 		]) {
-			for (const prefix of [[], ["actions"], ["deploy"]]) {
+			for (const prefix of [[], ["actions"]]) {
 				const input = {
 					camp: "prod",
 					args: [...prefix, verb, ...propose.args.slice(1)],
 				};
 				expect((await mcp.callTool("cd", input, auth)).ok).toBe(false);
-				expect((await mcp.callTool("deploy", input, auth)).ok).toBe(false);
 			}
 		}
 		const nested: ToolCallInput = JSON.parse(

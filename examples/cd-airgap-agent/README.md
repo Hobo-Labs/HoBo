@@ -7,7 +7,7 @@ This example delivers to a plant floor that has no route to the internet
   `registry.plant.internal`, and CD polls that registry. A mirror never
   changes a digest. If the mirror cannot serve one, convergence fails and
   nothing is substituted (D22).
-- **Agent reconciler.** `hobo deploy agent run` runs inside the plant. It
+- **Agent reconciler.** `hobo cd agent run` runs inside the plant. It
   pulls desired state from the in-Yard Station feed over outbound HTTPS,
   using a key-bound JWT-SVID with a DPoP proof on every request. The Station
   never connects to the agent and holds no plant credential. Credentials are
@@ -30,24 +30,24 @@ npm pack @hobo/commands && npm install --global --offline --cache ./npm-cache ./
 npm install --global --offline --cache ./npm-cache ./hobo-cli-*.tgz
 
 # On the Station (operator): issue a single-use bootstrap token for the Camp set.
-hobo deploy agent token --camp-set plant-floor --camp plant-7-bench,plant-7-line-a,plant-7-line-b --mode agent --ttl-ms 3600000
+hobo cd agent token --camp-set plant-floor --camp plant-7-bench,plant-7-line-a,plant-7-line-b --mode agent --ttl-ms 3600000
 
 # On the plant host: enroll the agent's key (state PENDING).
-hobo deploy agent enroll --token-file - --authority https://station.plant.internal --tenant <tenant> --fleet <fleet> --key-dir agent-keys < token.txt
+hobo cd agent enroll --token-file - --authority https://station.plant.internal --tenant <tenant> --fleet <fleet> --key-dir agent-keys < token.txt
 
 # On the Station: two different operators grant feed access.
-hobo deploy agent approve-key <reconciler-id>     # operator A
-hobo deploy agent accept <reconciler-id> --camp plant-7-bench,plant-7-line-a,plant-7-line-b   # operator B
+hobo cd agent approve-key <reconciler-id>     # operator A
+hobo cd agent accept <reconciler-id> --camp plant-7-bench,plant-7-line-a,plant-7-line-b   # operator B
 
 # On the plant host: run the agent (outbound only).
-hobo deploy agent run --feed https://station.plant.internal/v1/cd/ --reconciler <reconciler-id> --key-file agent-keys/identity.jwk.json --svid-file agent.svid --camp plant-7-bench,plant-7-line-a,plant-7-line-b
+hobo cd agent run --feed https://station.plant.internal/v1/cd/ --reconciler <reconciler-id> --key-file agent-keys/identity.jwk.json --svid-file agent.svid --camp plant-7-bench,plant-7-line-a,plant-7-line-b
 ```
 
 ## Run the example
 
 ```sh
 pnpm --filter @hobo/example-cd-airgap-agent test
-hobo deploy pipeline apply --file examples/cd-airgap-agent/src/hobo.delivery.ts
+hobo cd pipeline apply --file examples/cd-airgap-agent/src/hobo.delivery.ts
 ```
 
 ## Runbook

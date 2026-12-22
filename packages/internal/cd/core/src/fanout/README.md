@@ -124,13 +124,13 @@ CUE constraints in `data-models/fanout.cue` agree with this boundary
 
 ## Runbook
 
-- **A fan-out is HALTED.** Run `hobo deploy fanout get <id>`. `reasons[0]`
+- **A fan-out is HALTED.** Run `hobo cd fanout show <id>`. `reasons[0]`
   names the cause and `failed` lists the Camps. With `rollback_on_halt`, those
   Camps already have rollback promotions (`fanout:<id>:<camp>:rollback`). Fix
   the cause, then either `fanout resume <id>` (the budget restarts from the
   failures already counted) or `fanout rollback <id>`. A mandatory-group
   failure cannot be resumed past: roll back, or promote newer Freight.
-- **Camps stay deferred.** Check `hobo deploy camp status <camp>`. A taint,
+- **Camps stay deferred.** Check `hobo cd camp show <camp>`. A taint,
   `REACHABLE=false` or a closed window explains it. Deferred Camps catch up on
   their own once the cause clears. They never burn the failure budget.
 - **Nothing moves.** `hobo.cd.fanout.in_flight` is flat and the stream does

@@ -19,7 +19,7 @@ The `hobo` CLI is deliberately **small and stable**. The same canonical verb set
 | `verify` | Unified Gatekeeper preflight (read-only) |
 | `can-deploy` | Producer/consumer compatibility diagnosis |
 
-`up` still runs the same gate as `verify` automatically before mutation. Continuous delivery *observation* uses `deploy` (below), not a second ship verb.
+`up` still runs the same gate as `verify` automatically before mutation. Moving recorded builds between environments uses `cd` (below), not a second ship verb.
 
 ## Identity, access, progressive
 
@@ -31,7 +31,7 @@ The `hobo` CLI is deliberately **small and stable**. The same canonical verb set
 | `access` | Elevated / cross-env access or break-glass |
 | `connection` | Connection management (Station-bound) |
 | `feature` | Flags / progressive delivery (Harness) |
-| `deploy` | CD status / logs / rollback (attested apply plane) |
+| `cd` | Which build each environment runs, promotions in flight, promote / logs / rollback |
 | `incident` | CD failure disposition / A2H |
 | `trails` | Continuous migration recipes (`status` \| `plan` \| `inspect`) |
 | `station` | Station **ops/setup** (not app lifecycle) |
@@ -55,6 +55,7 @@ The `hobo` CLI is deliberately **small and stable**. The same canonical verb set
 
 | Verb | Role |
 |---|---|
+| `status` | Whether this app is deployed and what is running |
 | `inspect` | Projections / time-travel (`run`, `deploy`, `topology`, …) |
 | `logs` | Live-tail Camp Streamer |
 | `replay` | **Session Replay** — `list` \| `get` \| `open` \| `summarize` \| `retention` \| `doctor` |

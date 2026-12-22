@@ -47,7 +47,7 @@ function enrollingCd(calls: Call[]) {
 	);
 }
 
-describe("hobo deploy agent aliases of hobo fleet", () => {
+describe("hobo cd agent aliases of hobo fleet", () => {
 	it("refuses a bootstrap token on the command line without repeating it", () => {
 		const enroll = () =>
 			runInput(["agent", "enroll"], { ...ENROLL_FLAGS, token: TOKEN });

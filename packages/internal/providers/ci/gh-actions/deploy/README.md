@@ -441,7 +441,7 @@ The runner hosts themselves (this box worker, mesh nodes, local runners) are
 declared in [`runner-fleet/hosts.json`](runner-fleet/hosts.json) and delivered by
 HoBo CD: [`runner-fleet/hobo.delivery.ts`](runner-fleet/hobo.delivery.ts) is the
 delivery module, and [`runner-fleet/hobo-cd-agent.service`](runner-fleet/hobo-cd-agent.service)
-runs `hobo deploy agent run` beside the worker daemon. Enrollment, the rollout
+runs `hobo cd agent run` beside the worker daemon. Enrollment, the rollout
 policy and what is still refused are in [`runner-fleet/README.md`](runner-fleet/README.md).
 
 ## Shared Turbo cache server

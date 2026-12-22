@@ -6,9 +6,6 @@
  * digest, the Pages site tree) is recorded as Freight with its provenance (the
  * release commit, the run and the workflow as builder) and promoted
  * `hobo-release/<family>-candidate` -> `hobo-release/<family>-stable` through
- * the `hobo deploy` composition of `@hobo/cd` (`openCdRuntime` and
- * `runCdDeploySubcommand` from the built `@hobo/hobo`, the code the `hobo
- * deploy` verb runs), with the release topology loaded from
  * `release/hobo-release.delivery.ts` exactly as `--yard` loads it. The Camps'
  * realizers publish, and nothing else does: the catalogued resolvers of
  * `@hobo/provider-npm` (each tarball with its Sigstore provenance bundle),
@@ -115,7 +112,6 @@ function withLatin1MarkerWhenPresent(
 	return wrapped;
 }
 
-/** The built `hobo` package whose `hobo deploy` composition records and promotes. */
 export const HOBO_CLI_DIST = join(repoRoot, "apps", "cli", "dist", "index.js");
 const HOBO_CD_RUNTIME_DIST = join(
 	repoRoot,
@@ -274,7 +270,6 @@ export function releaseDeclaration(family: ReleaseFamily) {
 	};
 }
 
-// A `hobo deploy` result envelope, read structurally (protobuf JSON data).
 type CdPromotion = {
 	readonly promotionId?: string;
 	readonly freightId?: string;
@@ -394,7 +389,6 @@ export function classifyRelease(
 	return undefined;
 }
 
-/** The `hobo deploy` composition opened on one HOBO_HOME with the release topology. */
 export type ReleaseCd = Readonly<{
 	home: string;
 	run(
@@ -635,7 +629,7 @@ export async function openReleaseCd(options: {
 	});
 	if (!opened.ok)
 		throw new Error(
-			`hobo deploy could not open CD: ${JSON.stringify(opened.reasons)}`,
+			`hobo cd could not open CD: ${JSON.stringify(opened.reasons)}`,
 		);
 	const runtime = opened.value;
 	const { PromotionState, ReconcileStatus } = cdModule;
@@ -751,14 +745,6 @@ function writeReport(home: string, report: ReleaseReport): void {
 	);
 }
 
-/**
- * Record one family's release Freight through `hobo deploy freight record`
- * and apply the release pipelines (`pipeline apply --file
- * release/hobo-release.delivery.ts`). `stored` bytes go into the HoBo artifact
- * store first (verified by digest); `registry` artifacts are verified by
- * `@hobo/cd` at their registry coordinate. Any refusal throws: nothing
- * unrecorded is published.
- */
 export async function recordReleaseFreight(
 	cd: ReleaseCd,
 	input: {
@@ -815,14 +801,14 @@ export async function recordReleaseFreight(
 	const freight = recorded.data?.freight;
 	if (!recorded.ok || !freight?.freightId)
 		throw new Error(
-			`hobo deploy freight record refused ${input.family}: ${recorded.code} ${JSON.stringify(recorded.data?.reasons ?? [])}`,
+			`hobo cd freight record refused ${input.family}: ${recorded.code} ${JSON.stringify(recorded.data?.reasons ?? [])}`,
 		);
 	const applied = await cd.run(["pipeline", "apply"], {
 		file: RELEASE_DELIVERY_MODULE,
 	});
 	if (!applied.ok)
 		throw new Error(
-			`hobo deploy pipeline apply refused ${RELEASE_DELIVERY_MODULE}: ${codesOf(applied.data?.reasons).join(", ") || applied.code}`,
+			`hobo cd pipeline apply refused ${RELEASE_DELIVERY_MODULE}: ${codesOf(applied.data?.reasons).join(", ") || applied.code}`,
 		);
 	writeReport(cd.home, {
 		family: input.family,

@@ -28,6 +28,7 @@ import {
 	serializeManifest,
 } from "@hobo-labs/sdk";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { createCdDeliveryCommand } from "../src/cd-delivery-command.js";
 import { runCdDeploySubcommand } from "../src/cd-deploy.js";
 import { stageReleaseApplication } from "../src/cd-release-sources.js";
 import {
@@ -39,7 +40,6 @@ import {
 import { campIdOf } from "../src/cd-topology.js";
 import { createComposedHoboCli } from "../src/cli.js";
 import { createDefaultYardRuntime } from "../src/compose.js";
-import { createDeployCommand } from "../src/deploy-command.js";
 import { CATALOG_REALIZER_LABELS as L } from "../src/provider-hosting-catalog.js";
 import { runInput } from "./support/cd-fakes.js";
 import { releaseFixture } from "./support/cd-release-inputs.js";
@@ -206,9 +206,10 @@ describe.skipIf(!MERGED)(
 		it("opens the default SQLite runtime (no fixture without --simulate)", async () => {
 			const home = await mkdtemp(join(tmpdir(), "cd-int-sqlite-"));
 			onTestFinished(() => rm(home, { recursive: true, force: true }));
-			const out = await createDeployCommand({ env: {}, hoboHome: home }).run(
-				runInput(["freight", "list"], { format: "json" }),
-			);
+			const out = await createCdDeliveryCommand({
+				env: {},
+				hoboHome: home,
+			}).run(runInput(["freight", "list"], { format: "json" }));
 			expect(out.ok, out.message).toBe(true);
 			expect(out.data?.simulated).toBe(false);
 			expect(existsSync(join(home, "cd", "journal.sqlite"))).toBe(true);

@@ -759,7 +759,7 @@ export function createRunnerHostVerifySuite(
 				return refuse(
 					"runner-host-not-converged",
 					`the agent of ${input.campId} reported Set ${set.setId} ${ReconcileStatus[observed.status] ?? "UNSPECIFIED"}${observed.reasons.length > 0 ? ` (${observed.reasons.map((r) => r.code).join(", ")})` : ""}`,
-					"Read the agent's reasons (hobo deploy status --camp); the host keeps the controller it restored.",
+					"Read the agent's reasons (hobo cd status --camp); the host keeps the controller it restored.",
 				);
 			const ready = (await d.inventory.status(input.campId))?.conditions.find(
 				(condition) => condition.type === CampConditionType.READY,

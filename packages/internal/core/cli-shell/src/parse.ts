@@ -16,7 +16,7 @@ import {
 	VERB_SUBCOMMANDS,
 	type VerbSubcommandTable,
 } from "./subcommands.js";
-import { verbNames } from "./verbs.js";
+import { RETIRED_VERBS, verbNames } from "./verbs.js";
 
 export interface CliFlags {
 	readonly json: boolean;
@@ -77,7 +77,41 @@ export interface ParseArgvOptions {
 	readonly cwd?: string;
 }
 
-const RAW_ARG_VERBS: ReadonlySet<string> = new Set(["ci", "cd"]);
+const VALUE_GLOBAL_FLAGS: ReadonlySet<string> = new Set(["--cwd", "--camp"]);
+
+function firstWord(
+	tokens: readonly string[],
+	verbTable: VerbSubcommandTable | undefined,
+): string | undefined {
+	for (let index = 0; index < tokens.length; index += 1) {
+		const token = tokens[index] ?? "";
+		if (token === "--") return undefined;
+		if (!token.startsWith("-")) return token;
+		const kind = verbTable?.options.get(token.slice(2));
+		if (
+			VALUE_GLOBAL_FLAGS.has(token) ||
+			(token.startsWith("--") && kind !== undefined && kind !== "switch")
+		)
+			index += 1;
+	}
+	return undefined;
+}
+
+function passesArgumentsThrough(
+	verb: string,
+	rest: readonly string[],
+): boolean {
+	if (verb === "ci") return true;
+	if (verb !== "cd") return false;
+	const table = VERB_SUBCOMMANDS.get(verb);
+	const group = firstWord(rest, table);
+	return (
+		group !== undefined &&
+		![...(table?.subcommands.keys() ?? [])].some(
+			(name) => name.split(" ")[0] === group,
+		)
+	);
+}
 
 export function parseArgv(
 	argv: readonly string[],
@@ -127,6 +161,7 @@ export function parseArgv(
 	const args: string[] = [];
 	const subcommandOptions = new Map<string, SubcommandOptionValue>();
 	let verb: string | null = null;
+	let raw = false;
 
 	for (let index = 0; index < argv.length; index += 1) {
 		const token = argv[index];
@@ -135,20 +170,20 @@ export function parseArgv(
 		}
 
 		if (token === "--") {
-			if (RAW_ARG_VERBS.has(verb ?? "")) args.push("--");
+			if (raw) args.push("--");
 			args.push(...argv.slice(index + 1));
 			break;
 		}
 
 		if (token.startsWith("-")) {
-			if (RAW_ARG_VERBS.has(verb ?? "") && token.startsWith("--cwd=")) {
+			if (raw && token.startsWith("--cwd=")) {
 				const value = token.slice("--cwd=".length);
 				if (!value) throw new UsageError("--cwd requires a directory.");
 				flags.cwd = path.resolve(value);
 				continue;
 			}
 			if (
-				RAW_ARG_VERBS.has(verb ?? "") &&
+				raw &&
 				(token === "--format" ||
 					token === "-F" ||
 					token.startsWith("--format="))
@@ -158,19 +193,22 @@ export function parseArgv(
 					: takeValue(argv, index, token);
 				if (!token.startsWith("--format=")) index += 1;
 				if (format === "json") flags.json = true;
-				else if (verb === "cd") args.push("--format", format);
-				else throw new UsageError('CI output format must be "json".');
+				else
+					throw new UsageError(
+						`${verb === "cd" ? "CD" : "CI"} output format must be "json".`,
+					);
 				continue;
 			}
 
 			if (
-				RAW_ARG_VERBS.has(verb ?? "") &&
+				raw &&
 				!["--json", "--cwd", "--verbose", "-q", "--help", "-h"].includes(token)
 			) {
 				args.push(token);
 				continue;
 			}
-			const verbTable = verb === null ? undefined : VERB_SUBCOMMANDS.get(verb);
+			const verbTable =
+				raw || verb === null ? undefined : VERB_SUBCOMMANDS.get(verb);
 			if (verbTable) {
 				const taken = takeSubcommandOption(
 					argv,
@@ -191,6 +229,7 @@ export function parseArgv(
 
 		if (!verb) {
 			verb = token;
+			raw = passesArgumentsThrough(verb, argv.slice(index + 1));
 			continue;
 		}
 
@@ -239,7 +278,8 @@ export function parseArgv(
 		);
 	}
 
-	const verbTable = verb === null ? undefined : VERB_SUBCOMMANDS.get(verb);
+	const verbTable =
+		raw || verb === null ? undefined : VERB_SUBCOMMANDS.get(verb);
 	if (verbTable) refuseUndeclared(verbTable, verb, args, subcommandOptions);
 
 	return {
@@ -249,6 +289,9 @@ export function parseArgv(
 		help: flags.help,
 		flags: {
 			...flags,
+			json:
+				flags.json ||
+				(verb === "cd" && subcommandOptions.get("format") === "json"),
 			subcommandOptions: Object.freeze(Object.fromEntries(subcommandOptions)),
 		},
 	};
@@ -456,6 +499,9 @@ function unknownOption(
 }
 
 export function unknownVerbMessage(input: string): string {
+	const replacement = RETIRED_VERBS.get(input);
+	if (replacement !== undefined)
+		return `"hobo ${input}" was removed. ${replacement}`;
 	const suggestion = nearestVerb(input);
 	return `Unknown verb "${input}".${suggestion ? ` Did you mean "${suggestion}"?` : ""} Run "hobo --help".`;
 }
