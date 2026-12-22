@@ -28,9 +28,9 @@ import {
 	type JsonValue,
 	parseJsonObject,
 } from "../src/json.js";
+import { FakeRegistryWorld } from "../src/testing/fake-registry.js";
+import { attestation, image, index } from "../src/testing/fixtures.js";
 import { cueVet } from "./support/cue-vet.js";
-import { FakeRegistryWorld } from "./support/fake-registry.js";
-import { attestation, image, index } from "./support/fixtures.js";
 
 const TARGET = "registry.target.test";
 const SOURCE = "registry.source.test";
