@@ -121,13 +121,15 @@ as inline SVG masks, and inline styles are allowed for component positioning.
 
 ## Build and tests
 
-`pnpm build` compiles the server and bundles the client and its stylesheet with
-esbuild. Nothing loads from a CDN.
+`pnpm build` compiles the server, bundles the client with Rolldown and its
+stylesheet with esbuild. The client is one script with its third-party license
+notices inline. Nothing loads from a CDN.
 The package's Biome configuration checks the client, server, scripts, and
 tests, and supports Tailwind directives if they are introduced.
 
 Tests:
 - `test/connect-ui.test.ts`: views, server, CSP and secrets.
+- `test/client-bundle.test.ts`: the built client is one licensed script.
 - `test/connect-page.pact.test.ts`: the PACT.
 - `test/agent.test.tsx`: an agent finds every control by name, completes the
   store choice and a `configure` step, and a provider hand-off is refused until
