@@ -488,6 +488,46 @@ describe("decideRunnerRoute", () => {
 		expect(reasons(decision)).toEqual(["depot:fork_pull_request"]);
 	});
 
+	it("chooses the smallest permitted catalog size at or above the requested size", () => {
+		const sized = parseRunnerOrder(
+			JSON.stringify({
+				steps: [{ key: "blacksmith" }],
+				autoSizeVcpus: 8,
+			}),
+		);
+		const small = "blacksmith-2vcpu-ubuntu-2404";
+		const fit = "blacksmith-16vcpu-ubuntu-2404";
+		const large = "blacksmith-32vcpu-ubuntu-2404";
+		const allowed = (labels: readonly string[]) =>
+			facts({ hostedLabels: new Map([["blacksmith", labels]]) });
+		for (const relay of [
+			request({}),
+			request({ blacksmith: "auto" }),
+			request({ blacksmith: " AUTO " }),
+		]) {
+			expect(
+				decideRunnerRoute(sized, relay, allowed([small, large, fit])).runner,
+			).toBe(fit);
+			expect(decideRunnerRoute(sized, relay, allowed([small])).outcome).toBe(
+				"none",
+			);
+		}
+	});
+
+	it("keeps the first explicit hosted label pinned even when a duplicate asks for auto", () => {
+		const pinned = "blacksmith-8vcpu-ubuntu-2404";
+		const relay = request({ blacksmith: pinned });
+		relay.inputs.push(...request({ blacksmith: "auto" }).inputs);
+		const route = (label: string) =>
+			decideRunnerRoute(
+				order({ key: "blacksmith" }),
+				relay,
+				facts({ hostedLabels: new Map([["blacksmith", [label]]]) }),
+			);
+		expect(route(pinned).runner).toBe(pinned);
+		expect(route("blacksmith-16vcpu-ubuntu-2404").outcome).toBe("none");
+	});
+
 	it("omits auto inputs for sizes nobody has", () => {
 		const sized = parseRunnerOrder(
 			JSON.stringify({
