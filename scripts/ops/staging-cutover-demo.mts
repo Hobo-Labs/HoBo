@@ -10,12 +10,12 @@ import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import process from "node:process";
-import type { OwnerChannel } from "@hobo/ci";
 import {
 	foldBudgetSignals,
 	scopedBudgetSignalUpdate,
 } from "@hobo/economics-broker";
 import { decideCandidateDispatch } from "@hobo/economics-dispatcher";
+import type { OwnerChannel } from "#hobo/ci";
 import {
 	allowDecision,
 	type PolicyDecision,
@@ -117,7 +117,7 @@ async function requireOwnerEntry(
 	const session: typeof OwnerStoreSession = await import(
 		new URL("dist/owner-store-session.js", cli).href
 	);
-	const ci: typeof import("@hobo/ci") = await import(
+	const ci: typeof import("#hobo/ci") = await import(
 		createRequire(new URL("package.json", cli)).resolve("@hobo/ci")
 	);
 	const ref = `${session.OWNER_CREDENTIAL_SCHEME}${name}`;
