@@ -158,7 +158,7 @@ import {
 	defaultModuleImporter,
 	type ModuleImporter,
 } from "./cd-delivery-module.js";
-import type { CdDeployHost } from "./cd-deploy.js";
+import type { AgentRunFlags, CdDeployHost } from "./cd-deploy.js";
 import {
 	bindAppleObservation,
 	bindNativeRelease,
@@ -1171,9 +1171,7 @@ async function openComposedCdRuntime(
 								const member = await machineEnrollment(
 									applicationFile,
 									config.tenant,
-									typeof flags.reconciler === "string"
-										? flags.reconciler.trim()
-										: "",
+									flags.reconciler?.trim() ?? "",
 									agentCamps,
 									catalogCamps,
 									declared.routes,
@@ -2319,10 +2317,8 @@ async function openKubeFleet(
 }
 
 /** The `--camp` list of `agent run`. */
-function campsOf(flags: CdJsonObject): CampId[] {
-	const value = flags.camp;
-	// SAFETY: opaque Camp ids; the feed refuses Camps the agent was not accepted for.
-	return (typeof value === "string" ? value : "")
+function campsOf(flags: AgentRunFlags): CampId[] {
+	return (flags.camp ?? "")
 		.split(",")
 		.map((s) => s.trim())
 		.filter((s) => s !== "") as CampId[];
@@ -2331,7 +2327,7 @@ function campsOf(flags: CdJsonObject): CampId[] {
 /** `hobo deploy agent run`: an agent-mode reconciler loop until SIGINT/SIGTERM. */
 async function runAgentProcess(
 	input: Readonly<{
-		flags: CdJsonObject;
+		flags: AgentRunFlags;
 		cwd: string;
 		realizer: Realizer;
 		machine?: EnrolledMachine;
@@ -2342,7 +2338,7 @@ async function runAgentProcess(
 		env: Readonly<Record<string, string | undefined>>;
 	}>,
 ): Promise<Outcome<Readonly<{ reconcilerId: string; stoppedAt: string }>>> {
-	const text = (name: string) => {
+	const text = (name: keyof AgentRunFlags) => {
 		const v = input.flags[name];
 		return typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
 	};

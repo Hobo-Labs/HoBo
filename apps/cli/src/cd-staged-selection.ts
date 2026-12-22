@@ -1,6 +1,6 @@
 import { checkCdVercelRevision } from "./_generated/cue/hobo/parse.js";
 
-const stagedOptions = new Map([
+export const STAGED_OPTIONS: ReadonlyMap<string, string> = new Map([
 	["--staged-deployment", "deploymentId"],
 	["--staged-project", "projectId"],
 	["--staged-team", "teamId"],
@@ -13,7 +13,7 @@ export function splitCdStagedOptions(tokens: readonly string[]) {
 	const fields = new Map<string, string>();
 	for (let i = 0; i < tokens.length; i++) {
 		const token = tokens[i] ?? "";
-		const key = tokens[0] === "up" ? stagedOptions.get(token) : undefined;
+		const key = tokens[0] === "up" ? STAGED_OPTIONS.get(token) : undefined;
 		if (key === undefined) {
 			args.push(token);
 			continue;

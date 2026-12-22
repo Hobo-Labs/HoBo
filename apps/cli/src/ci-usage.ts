@@ -390,6 +390,16 @@ export type InsightArgs = Readonly<{
 	runs: number;
 }>;
 
+export const CI_INSIGHT_OPTIONS = {
+	source: { type: "string" },
+	relay: { type: "string" },
+	"token-file": secretOption(),
+	repo: { type: "string" },
+	since: { type: "string" },
+	runs: { type: "string" },
+	json: { type: "boolean" },
+} as const;
+
 export function parseInsightArgs(
 	args: readonly string[],
 	nowMs: number,
@@ -408,15 +418,7 @@ export function parseInsightArgs(
 			args: [...args],
 			allowPositionals: false,
 			strict: true,
-			options: {
-				source: { type: "string" },
-				relay: { type: "string" },
-				"token-file": secretOption(),
-				repo: { type: "string" },
-				since: { type: "string" },
-				runs: { type: "string" },
-				json: { type: "boolean" },
-			},
+			options: CI_INSIGHT_OPTIONS,
 		}).values;
 	} catch (error) {
 		throw ciUsage(
@@ -552,5 +554,6 @@ export const CI_USAGE_COMMAND: CiCommand = {
 	name: "usage",
 	summary:
 		"Billed minutes per runner and day, short jobs, minutes kept off GitHub-hosted runners and the included minutes left.",
+	optionsFor: () => CI_INSIGHT_OPTIONS,
 	run: (context) => stopping(() => usage(context)),
 };

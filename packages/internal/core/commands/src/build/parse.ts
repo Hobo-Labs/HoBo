@@ -4,11 +4,11 @@ import {
 	normalizeTargetRuntime,
 	parseBuildSourceDateEpoch,
 } from "@hobo/app-build";
-import type { CliContext, CliFlags } from "@hobo/cli-shell";
+import type { CliContext, VerbFlags } from "@hobo/cli-shell";
 
 export function parseBuildRequestFromInvocation(
 	context: CliContext,
-	flags: CliFlags,
+	flags: VerbFlags<"build">,
 	env: NodeJS.ProcessEnv,
 ): BuildRequest {
 	const runtime = flags.runtime ?? flags.target ?? env.HOBO_RUNTIME ?? "auto";

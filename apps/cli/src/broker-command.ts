@@ -1,5 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+import type { VerbFlags } from "@hobo/cli-shell";
 import { BROKER_CONNECTOR_DEFINITIONS } from "@hobo/cloud-defaults/broker-connectors";
 import type { CommandModule } from "@hobo/commands";
 import { loadProjectManifest } from "@hobo/commands";
@@ -111,10 +112,9 @@ async function readJson(path: string, what: string): Promise<JsonValue> {
 }
 
 async function locateConfig(
-	flags: JsonObject,
+	explicit: string | null,
 	projectDir: string,
 ): Promise<string | undefined> {
-	const explicit = flags.config;
 	if (isJsonString(explicit)) return explicit;
 	const candidate = join(projectDir, BROKER_CONFIG_FILENAME);
 	try {
@@ -127,10 +127,10 @@ async function locateConfig(
 
 async function assembleBroker(
 	deps: BrokerCommandDeps,
-	flags: JsonObject,
+	flags: VerbFlags<"broker">,
 	projectDir: string,
 ): Promise<AssembledBroker> {
-	const configPath = await locateConfig(flags, projectDir);
+	const configPath = await locateConfig(flags.config, projectDir);
 	if (configPath === undefined) {
 		return {
 			source: "default-local",
@@ -216,7 +216,7 @@ async function assembleBroker(
 }
 
 async function deriveRequest(
-	flags: JsonObject,
+	flags: VerbFlags<"broker">,
 	projectDir: string,
 	catalogKind: AssembledBroker["catalogKind"],
 ): Promise<JsonValue> {
@@ -253,7 +253,9 @@ async function deriveRequest(
 	};
 }
 
-export function createBrokerCommand(deps: BrokerCommandDeps): CommandModule {
+export function createBrokerCommand(
+	deps: BrokerCommandDeps,
+): CommandModule<"broker"> {
 	return {
 		run: async ({ args, flags, context, emitProgress }) => {
 			const subcommand = args[0] ?? "up";
@@ -279,7 +281,7 @@ export function createBrokerCommand(deps: BrokerCommandDeps): CommandModule {
 				if (subcommand === "config") {
 					if (flags.init === true) {
 						const target = join(projectDir, BROKER_CONFIG_FILENAME);
-						const existing = await locateConfig({}, projectDir);
+						const existing = await locateConfig(null, projectDir);
 						if (existing !== undefined) {
 							return {
 								ok: false,

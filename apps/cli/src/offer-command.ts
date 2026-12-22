@@ -92,7 +92,9 @@ export function formatGuestOfferReview(leases: readonly OfferGuestLease[]) {
 	];
 }
 
-export function createOfferCommand(deps: OfferCommandDeps): CommandModule {
+export function createOfferCommand(
+	deps: OfferCommandDeps,
+): CommandModule<"offer"> {
 	const now = deps.now ?? (() => Date.now());
 
 	return {

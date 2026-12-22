@@ -5,7 +5,7 @@ import {
 	checkSecretSource,
 	type ParsedSecretSource,
 } from "./_generated/cue/clishell/parse.js";
-import { UsageError } from "./errors.js";
+import { RefusedOptionError, UsageError } from "./errors.js";
 
 export type SecretSource = ParsedSecretSource;
 
@@ -36,8 +36,8 @@ export function parseSecretSource(option: string, raw: string): SecretSource {
 export function refuseSecretOnCommandLine(
 	option: string,
 	fileOption: string,
-): UsageError {
-	return new UsageError(
+): RefusedOptionError {
+	return new RefusedOptionError(
 		`${option} is refused: a secret never goes on a command line.`,
 		[
 			`Save the secret to a file readable only by you and pass ${fileOption} <path>, or pass ${fileOption} - and paste it on standard input.`,

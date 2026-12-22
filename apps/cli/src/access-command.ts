@@ -50,14 +50,13 @@ function parseDurationSeconds(
 
 export function createAccessCommand(
 	deps: AccessCommandDeps = {},
-): CommandModule {
+): CommandModule<"access"> {
 	return {
 		run: async ({ args, flags, emitProgress }) => {
 			if (args[0] === "operate") return operate(args, deps.operations, flags);
 			const env = deps.env ?? process.env;
 			const f = flags.subcommandOptions ?? {};
-			const tenant =
-				(isJsonString(f.tenant) && f.tenant) || env.HOBO_TENANT || "local";
+			const tenant = f.tenant || env.HOBO_TENANT || "local";
 			const now = deps.now ?? (() => new Date().toISOString());
 			const membership =
 				deps.membership ?? new EnvMembershipService({ tenant, now });
@@ -104,7 +103,7 @@ export function createAccessCommand(
 				};
 			}
 
-			const targetEnvRaw = (isJsonString(f.env) && f.env) || args[1];
+			const targetEnvRaw = f.env || args[1];
 			const targetClass = parseIsolationClass(
 				isJsonString(targetEnvRaw) ? targetEnvRaw : null,
 			);
@@ -121,15 +120,10 @@ export function createAccessCommand(
 				};
 			}
 
-			const reason =
-				(isJsonString(f.reason) && f.reason) || "operator access request";
-			const subject =
-				(isJsonString(f.subject) && f.subject) ||
-				env.HOBO_SUBJECT ||
-				"user:local";
+			const reason = f.reason || "operator access request";
+			const subject = f.subject || env.HOBO_SUBJECT || "user:local";
 			const duration = parseDurationSeconds(f.duration, 1800);
-			const actor =
-				(isJsonString(f.actor) && f.actor) || "control-plane:operator";
+			const actor = f.actor || "control-plane:operator";
 
 			if (sub === "break-glass") {
 				const requested = breakGlass.request({
@@ -139,7 +133,7 @@ export function createAccessCommand(
 					requester: actor,
 				});
 				// Dual approval: operator can pass --approver for the second party.
-				const approver = isJsonString(f.approver) ? f.approver : undefined;
+				const approver = f.approver;
 				if (approver) {
 					const granted = breakGlass.approve({
 						grantId: requested.id,

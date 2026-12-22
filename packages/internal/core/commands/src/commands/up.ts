@@ -37,7 +37,7 @@ async function readFreightFile(
 		return undefined;
 	}
 }
-export function createUpCommand(deps: UpCommandDeps = {}): CommandModule {
+export function createUpCommand(deps: UpCommandDeps = {}): CommandModule<"up"> {
 	return {
 		implemented: Boolean(deps.runtime),
 		run: async (input) => {
@@ -54,7 +54,10 @@ export function createUpCommand(deps: UpCommandDeps = {}): CommandModule {
 				const planned = await createPlanCommand({
 					runtime,
 					...(session ? { session } : undefined),
-				}).run(input);
+				}).run({
+					...input,
+					flags: { ...flags, target: flags.broker ?? flags.brokerUri ?? null },
+				});
 				return {
 					...planned,
 					...(planned.message !== undefined

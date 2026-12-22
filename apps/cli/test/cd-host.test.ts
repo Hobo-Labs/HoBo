@@ -242,7 +242,7 @@ describe("hobo serve cd", () => {
 				};
 			},
 		});
-		const out = await cmd.run(runInput(["cd"], { simulate: true }));
+		const out = await cmd.run(runInput(["cd"], { simulate: true }, "serve"));
 		expect(out).toMatchObject({ ok: true, code: "HOBO_SERVE_CD_BOUND" });
 		expect(started).toEqual([{ simulate: true, port: 8791 }]);
 	});
@@ -259,7 +259,7 @@ describe("hobo serve cd", () => {
 				remediation: ["Set HOBO_CD_POSTGRES_URL."],
 			}),
 		});
-		const out = await cmd.run(runInput(["cd"]));
+		const out = await cmd.run(runInput(["cd"], {}, "serve"));
 		expect(out).toMatchObject({
 			ok: false,
 			code: "compose-store-multinode",
@@ -269,7 +269,7 @@ describe("hobo serve cd", () => {
 
 	it("names both targets on an unknown one", async () => {
 		const out = await createServeControlCommand({ env: {} }).run(
-			runInput(["nope"]),
+			runInput(["nope"], {}, "serve"),
 		);
 		expect(out.message).toMatch(/control, cd/);
 	});

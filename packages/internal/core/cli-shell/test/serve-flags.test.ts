@@ -19,7 +19,7 @@ describe("serve control flags", () => {
 	});
 
 	it("reads --port=<value> and --host=<value> like the spaced form", () => {
-		const request = parseArgv(["dev", "--port=8080", "--host=127.0.0.1"]);
+		const request = parseArgv(["serve", "--port=8080", "--host=127.0.0.1"]);
 		expect(request.flags.port).toBe("8080");
 		expect(request.flags.host).toBe("127.0.0.1");
 		expect(parseArgv(["serve", "control", "--port=9999"]).flags.port).toBe(

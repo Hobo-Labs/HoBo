@@ -342,7 +342,7 @@ async function executeUpcasters(
 // binding and therefore executes over zero events.
 export function createDerivativeCommand(
 	deps: DerivativeCommandDeps = {},
-): CommandModule {
+): CommandModule<"derivative"> {
 	return {
 		run: async ({ context, flags, args, emitProgress }) => {
 			const { runtime } = deps;

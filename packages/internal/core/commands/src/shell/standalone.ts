@@ -13,9 +13,9 @@ import {
 	verbHelpText,
 } from "@hobo/cli-shell";
 import {
-	type CommandModule,
 	type CommandRegistry,
 	createCommandRegistry,
+	type VerbCommands,
 } from "./registry.js";
 
 export interface CommandInvocation {
@@ -26,7 +26,7 @@ export interface CommandInvocation {
 }
 
 export interface CreateHoboCliOptions {
-	readonly commands?: Record<string, CommandModule>;
+	readonly commands?: VerbCommands;
 	readonly contextFactory?: ContextFactory;
 	readonly registry?: CommandRegistry;
 }

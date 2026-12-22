@@ -113,7 +113,7 @@ function remediationFor(decision: GatekeeperDecision): string[] {
 // if not, exactly why?" from the binary.
 export function createVerifyCommand(
 	deps: VerifyCommandDeps = {},
-): CommandModule {
+): CommandModule<"verify"> {
 	return {
 		run: async ({ context, flags, emitProgress }) => {
 			const projectDir = context.projectDir ?? flags.cwd ?? context.cwd;

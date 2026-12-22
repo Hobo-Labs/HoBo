@@ -9,44 +9,20 @@ import {
 } from "@bufbuild/protobuf";
 import { file_cd, type ReasonRecord } from "@hobo/cd-core";
 import type { CommandResult } from "@hobo/commands";
-import { isJsonString, type JsonObject, type JsonValue } from "./json.js";
+import type { JsonObject, JsonValue } from "./json.js";
 
 export type CdFormat = "json" | "text";
 
 const registry = createRegistry(file_cd);
 
-/**
- * The flags a CD command reads: the shell's flags with the options its
- * subcommand declares (`@hobo/cli` subcommands.ts) merged by name. Callers
- * that pass a plain flag object (tests, MCP fakes) get it unchanged.
- */
-export function cdFlagsOf(flags: unknown): JsonObject {
-	const base = flags as JsonObject;
-	const declared = base.subcommandOptions;
-	if (
-		declared === null ||
-		typeof declared !== "object" ||
-		Array.isArray(declared)
-	)
-		return base;
-	return {
-		...base,
-		...Object.fromEntries(
-			Object.entries(declared).filter(
-				([, value]) => value === true || isJsonString(value),
-			),
-		),
-	};
-}
-
 export function parseCdFormat(
-	flags: JsonObject,
+	flags: Readonly<{ format?: string; json?: boolean }>,
 ): { ok: true; format: CdFormat } | { ok: false; value: string } {
 	const raw = flags.format;
-	if (raw === undefined || raw === null || raw === "")
+	if (raw === undefined || raw === "")
 		return { ok: true, format: flags.json === true ? "json" : "text" };
 	if (raw === "json" || raw === "text") return { ok: true, format: raw };
-	return { ok: false, value: isJsonString(raw) ? raw : String(raw) };
+	return { ok: false, value: raw };
 }
 
 function isProto(value: unknown): value is Message {

@@ -80,6 +80,60 @@ export type CdReleaseCommand =
 	| Readonly<{ kind: "help"; text: string; json: boolean }>
 	| Readonly<{ kind: "invalid"; json: boolean }>;
 
+const OPTION_ALIASES: ReadonlyMap<string, string> = new Map([
+	["subject-id", "subject"],
+	["expected-generation", "expected-version"],
+	["json", "format"],
+]);
+
+const EXPO_INSPECTION_OPTIONS = ["project", "channel", "group"] as const;
+
+function readOptions(group: string, list: boolean): readonly string[] {
+	if (list) return ["app", "limit", "cursor"];
+	return group === "operations" ? ["wait"] : [];
+}
+
+function actionOptions(
+	command: ReleaseActionVerb,
+	preview: boolean,
+): readonly string[] {
+	const subject = ["app", "subject", ...fields[command]];
+	if (command === "inspect-source") return subject;
+	return [
+		...subject,
+		"expected-version",
+		"reason",
+		...(preview ? ["preview"] : ["idempotency-key", "reviewed"]),
+	];
+}
+
+export const CD_RELEASE_COMMANDS = [
+	...Object.keys(fields),
+	"releases",
+	"plans",
+	"operations",
+	"inspect-expo",
+] as const;
+
+export function acceptsCdReleaseOption(
+	words: readonly string[],
+	name: string,
+): boolean {
+	const [group = "", action = ""] = words;
+	const command = group === "actions" ? action : group;
+	const allowed = verb(command)
+		? [
+				...actionOptions(command, false),
+				...(command === "propose" ? actionOptions(command, true) : []),
+			]
+		: group === "inspect-expo"
+			? EXPO_INSPECTION_OPTIONS
+			: readOptions(group, group === "releases" && action === "list");
+	return ["help", "format", ...allowed].includes(
+		OPTION_ALIASES.get(name) ?? name,
+	);
+}
+
 function argumentFlags(args: readonly string[], allowed: readonly string[]) {
 	const values = new Map<string, string>();
 	const accepted = new Set(["format", ...allowed]);
@@ -87,14 +141,7 @@ function argumentFlags(args: readonly string[], allowed: readonly string[]) {
 		const raw = args[i];
 		if (!raw?.startsWith("--")) return;
 		const name = raw.slice(2);
-		const key =
-			name === "subject-id"
-				? "subject"
-				: name === "expected-generation"
-					? "expected-version"
-					: name === "json"
-						? "format"
-						: name;
+		const key = OPTION_ALIASES.get(name) ?? name;
 		if (!accepted.has(key) || values.has(key)) return;
 		const value =
 			name === "json"
@@ -129,7 +176,7 @@ function readPath(
 		return;
 	const flags = argumentFlags(
 		list ? args : args.slice(1),
-		list ? ["app", "limit", "cursor"] : group === "operations" ? ["wait"] : [],
+		readOptions(group, list),
 	);
 	if (!flags) return;
 	const wait = flags.get("wait");
@@ -155,7 +202,7 @@ function readPath(
 }
 
 export function parseExpoInspection(argv: readonly string[]) {
-	const flags = argumentFlags(argv, ["project", "channel", "group"]);
+	const flags = argumentFlags(argv, EXPO_INSPECTION_OPTIONS);
 	const project = flags?.get("project"),
 		channel = flags?.get("channel"),
 		group = flags?.get("group");
@@ -191,15 +238,9 @@ export function parseCdReleaseArguments(
 	}
 	if (!verb(command)) return invalid;
 	const write = command !== "inspect-source";
-	const required = ["app", "subject", ...fields[command]];
 	const preview =
 		allowPreview && command === "propose" && rest.includes("--preview");
-	if (write)
-		required.push(
-			"expected-version",
-			"reason",
-			...(preview ? ["preview"] : ["idempotency-key", "reviewed"]),
-		);
+	const required = actionOptions(command, preview);
 	const flags = argumentFlags(alias ? rest.slice(1) : rest, required);
 	if (flags && !write && !flags.has("subscription"))
 		flags.set("subscription", flags.get("subject") ?? "");

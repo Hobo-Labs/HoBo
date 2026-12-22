@@ -27,6 +27,13 @@ export class UsageError extends CliError {
 	}
 }
 
+export class RefusedOptionError extends UsageError {
+	constructor(message: string, remediation: readonly string[]) {
+		super(message, remediation);
+		this.name = "RefusedOptionError";
+	}
+}
+
 export class NoBindleError extends CliError {
 	constructor(cwd: string, options: { readonly monorepo?: boolean } = {}) {
 		const monorepo = options.monorepo === true;

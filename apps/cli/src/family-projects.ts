@@ -1,7 +1,7 @@
 import { cdProjectDir } from "@hobo/cd";
 import { ciProjectDir } from "@hobo/ci";
 import {
-	type CommandRunInput,
+	type LifecycleFamilyInput,
 	type LifecycleFlags,
 	type ProjectResolution,
 	resolveFamilyProject,
@@ -13,7 +13,7 @@ const BUNDLED_CD_PROJECT: string | undefined = cdProjectDir();
 function resolve(
 	family: "ci" | "cd",
 	bundled: string | undefined,
-	input: CommandRunInput,
+	input: LifecycleFamilyInput,
 	flags: LifecycleFlags,
 ): ProjectResolution {
 	return resolveFamilyProject({
@@ -26,14 +26,14 @@ function resolve(
 }
 
 export function resolveCiProject(
-	input: CommandRunInput,
+	input: LifecycleFamilyInput,
 	flags: LifecycleFlags,
 ): ProjectResolution {
 	return resolve("ci", BUNDLED_CI_PROJECT, input, flags);
 }
 
 export function resolveCdProject(
-	input: CommandRunInput,
+	input: LifecycleFamilyInput,
 	flags: LifecycleFlags,
 ): ProjectResolution {
 	return resolve("cd", BUNDLED_CD_PROJECT, input, flags);

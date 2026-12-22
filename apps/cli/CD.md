@@ -125,7 +125,10 @@ Each subcommand takes exactly the flags its usage line names, plus `--format`,
 `--simulate` and `--yard`, typed by the shell (`@hobo/commands`
 `src/shell/subcommands.ts`): a value flag takes the next token or
 `--name=value`, a switch takes none. Any other flag is refused with
-`Unknown option` (`HOBO_CLI_USAGE`), as for every other verb.
+`Unknown option` (`HOBO_CLI_USAGE`), as for every other verb. A `hobo cd`
+command that runs a deploy subcommand takes the same flags. `agent enroll`
+asks for every Camp its bootstrap token covers; narrow that with
+`agent accept --camp`.
 
 | Group | Subcommands |
 |---|---|
@@ -218,7 +221,7 @@ hobo deploy promote reject promo_example failed-smoke-check
 hobo deploy verify show verification-1
 hobo deploy metrics --window-ms 604800000 --camp hobo-ci-relay/hobo-ci-relay/production
 hobo deploy agent token --camp-set hobo-ci-runner-fleet --camp hobo-ci-runners/box --mode agent --ttl-ms 3600000 --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
-hobo deploy agent enroll --token bootstrap-token --jwk-file public.jwk.json
+hobo deploy agent enroll --token-file agent.token --authority https://authority.example --tenant acme --fleet hobo-ci-runner-fleet --key-dir agent-keys
 hobo deploy agent approve-key reconciler-1
 hobo deploy agent accept reconciler-1 --camp hobo-ci-runners/box --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
 hobo deploy agent run --feed https://station.example/v1/cd/ --reconciler reconciler-1 --key-file agent.jwk.json --svid-file agent.svid --camp hobo-ci-runners/box

@@ -6,7 +6,7 @@ import {
 import { UsageError } from "@hobo/cli-shell";
 import type { CommandModule } from "../shell/registry.js";
 
-export function createNewCommand(): CommandModule {
+export function createNewCommand(): CommandModule<"new"> {
 	return {
 		run: async ({ context, flags, args }) => {
 			const rawName = args[0];

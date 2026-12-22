@@ -1,26 +1,41 @@
-import type { CommandResult, CommandRunInput } from "@hobo/cli-shell";
+import type {
+	CommandResult,
+	CommandRunInput,
+	VerbName,
+	VerbRunInput,
+} from "@hobo/cli-shell";
 import { CANONICAL_VERBS, UsageError, verbNames } from "@hobo/cli-shell";
 import { stubResult } from "../cloud/stub.js";
 
-export type { CommandRunInput } from "@hobo/cli-shell";
+export type { CommandRunInput, VerbRunInput } from "@hobo/cli-shell";
 
-export interface CommandModule {
+export interface CommandModule<V extends VerbName = VerbName> {
 	readonly help?: string;
-	readonly run: (input: CommandRunInput) => Promise<CommandResult>;
+	readonly run: (input: VerbRunInput<V>) => Promise<CommandResult>;
 
 	readonly implemented?: boolean;
 }
 
+export interface RegisteredCommand {
+	readonly help?: string;
+	readonly run: (input: CommandRunInput) => Promise<CommandResult>;
+	readonly implemented?: boolean;
+}
+
+export type VerbCommands = {
+	readonly [V in VerbName]?: CommandModule<V>;
+};
+
 export interface CommandRegistry {
-	readonly get: (verb: string) => CommandModule;
+	readonly get: (verb: string) => RegisteredCommand;
 	readonly listVerbs: () => readonly string[];
 	readonly isImplemented: (verb: string) => boolean;
 }
 
 export function createCommandRegistry(
-	overrides: Record<string, CommandModule> = {},
+	overrides: VerbCommands = {},
 ): CommandRegistry {
-	const registry = new Map<string, CommandModule>();
+	const registry = new Map<string, RegisteredCommand>();
 	for (const verb of CANONICAL_VERBS) {
 		registry.set(verb.name, stubCommand(verb.name));
 	}
@@ -51,7 +66,7 @@ export function createCommandRegistry(
 	};
 }
 
-function stubCommand(verb: string): CommandModule {
+function stubCommand(verb: string): RegisteredCommand {
 	return {
 		implemented: false,
 		run: async () => stubResult(verb),

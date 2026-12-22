@@ -209,24 +209,26 @@ function sharingOf(word: string | undefined): MachineSharing | undefined {
 	return MACHINE_SHARING.find((known) => known === sharing);
 }
 
+export const CI_MACHINE_CONNECT_OPTIONS = {
+	repo: { type: "string", multiple: true },
+	name: { type: "string" },
+	concurrency: { type: "string" },
+	share: { type: "string" },
+	host: { type: "boolean" },
+	vm: { type: "boolean" },
+	image: { type: "string" },
+	events: { type: "boolean" },
+	account: { type: "string" },
+	json: { type: "boolean" },
+} as const;
+
 function parseConnectArgs(args: readonly string[]) {
 	try {
 		const { values, positionals } = parseArgs({
 			args: [...args],
 			allowPositionals: true,
 			strict: true,
-			options: {
-				repo: { type: "string", multiple: true },
-				name: { type: "string" },
-				concurrency: { type: "string" },
-				share: { type: "string" },
-				host: { type: "boolean" },
-				vm: { type: "boolean" },
-				image: { type: "string" },
-				events: { type: "boolean" },
-				account: { type: "string" },
-				json: { type: "boolean" },
-			},
+			options: CI_MACHINE_CONNECT_OPTIONS,
 		});
 		if (positionals.length > 0)
 			return usage("hobo ci machine connect takes no positional arguments.");
@@ -470,6 +472,10 @@ export function createCiMachineConnectCommand(
 	return {
 		name: machine.name,
 		summary: `Connect this computer (connect), or ${machine.summary.charAt(0).toLowerCase()}${machine.summary.slice(1)}`,
+		optionsFor: (words) =>
+			words[0] === "connect"
+				? CI_MACHINE_CONNECT_OPTIONS
+				: machine.optionsFor(words),
 		async run(context) {
 			if (context.args[0] !== "connect") {
 				const result = await machine.run(context);
