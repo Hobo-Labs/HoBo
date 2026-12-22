@@ -7,6 +7,7 @@ import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compile as compileTypes } from "json-schema-to-typescript";
+import { buildPrivateExecutable } from "./cue-executable.js";
 import { isJsonObject, type JsonObject } from "./json.js";
 
 const require = createRequire(import.meta.url);
@@ -93,7 +94,7 @@ export function buildCueTs(): Promise<string> {
 		const bundled = fileURLToPath(new URL("../bin/cue-ts", import.meta.url));
 		if (existsSync(bundled)) return bundled;
 		const cache = fileURLToPath(
-			new URL("../node_modules/.cache/hobo-cue-ts/", import.meta.url),
+			new URL("../node_modules/.cache/hobo-cue-ts-v2/", import.meta.url),
 		);
 		await mkdir(cache, { recursive: true });
 		const hash = createHash("sha256");
@@ -103,16 +104,17 @@ export function buildCueTs(): Promise<string> {
 			}
 		}
 		const slot = hash.digest().readUInt32BE() % 4;
-		const out = join(
+		const cached = join(
 			cache,
 			`cue-ts-${process.platform}-${process.arch}-${slot}${process.platform === "win32" ? ".exe" : ""}`,
 		);
-		await run(
-			"go",
-			["build", "-buildvcs=false", "-ldflags=-s -w", "-o", out, "."],
-			CUE_TS_DIR,
+		return buildPrivateExecutable(cached, (out) =>
+			run(
+				"go",
+				["build", "-buildvcs=false", "-ldflags=-s -w", "-o", out, "."],
+				CUE_TS_DIR,
+			),
 		);
-		return out;
 	})();
 	return build;
 }

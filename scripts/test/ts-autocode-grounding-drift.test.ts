@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
 
-import ts from "typescript";
+import ts from "typescript-legacy";
 
 const root = join(import.meta.dirname, "../..");
 const GROUNDING = join(root, "external/ts-autocode/packages/grounding/src");
@@ -409,7 +409,6 @@ function granularDiagnostics(
 	const host = ts.createCompilerHost(options, true);
 	if (replaced !== undefined) {
 		const target = join(GROUNDING, replaced.file);
-		host.overlay = new Map([[target, replaced.text]]);
 		const getSourceFile = host.getSourceFile.bind(host);
 		const readFile = host.readFile.bind(host);
 		host.getSourceFile = (fileName, language, onError, shouldCreate) =>
