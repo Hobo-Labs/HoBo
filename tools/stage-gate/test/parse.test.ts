@@ -320,6 +320,64 @@ describe("rejecting a malformed record", () => {
 		).toContain("finished_at must be >= started_at");
 	});
 
+	it("orders run timestamps by instant, not by text", () => {
+		expect(
+			parseStageGateRecord(
+				record({
+					started_at: "2026-08-20T10:00:00Z",
+					finished_at: "2026-08-20T10:00:00.500Z",
+				}),
+			).finishedAt,
+		).toBe("2026-08-20T10:00:00.500Z");
+		expect(
+			parseStageGateRecord(
+				record({
+					started_at: "2026-08-20T11:00:00+02:00",
+					finished_at: "2026-08-20T10:00:00Z",
+				}),
+			).startedAt,
+		).toBe("2026-08-20T11:00:00+02:00");
+	});
+
+	it("preserves strict nanosecond ordering across offsets and precisions", () => {
+		const started_at = "2026-08-20T11:00:00.123456+01:00";
+		const finished_at = "2026-08-20T10:00:00.123456001Z";
+		expect(
+			parseStageGateRecord(record({ started_at, finished_at })),
+		).toMatchObject({
+			startedAt: started_at,
+			finishedAt: finished_at,
+		});
+		for (const end of [
+			"2026-08-20T10:00:00.123456000Z",
+			"2026-08-20T10:00:00.123455999Z",
+		]) {
+			expect(issuesOf(record({ started_at, finished_at: end }))).toContain(
+				"finished_at must be >= started_at",
+			);
+		}
+	});
+
+	it("refuses invalid offset minutes on either timestamp", () => {
+		expect(
+			issuesOf(
+				record({
+					started_at: "2026-08-20T10:00:00+00:60",
+					finished_at: "2026-08-20T10:05:00-00:99",
+				}),
+			),
+		).toEqual([
+			"started_at: expected ISO-8601 timestamp",
+			"finished_at: expected ISO-8601 timestamp",
+		]);
+	});
+
+	it("refuses a run timestamp without an offset", () => {
+		expect(
+			issuesOf(record({ started_at: "2026-08-20T10:00:00" })).join(),
+		).toContain("started_at: expected ISO-8601 timestamp");
+	});
+
 	it("accepts an empty ci url but not a non-https one", () => {
 		// Empty means "ran outside CI". A plaintext URL would make the run's
 		// evidence tamperable in transit, which defeats keeping the link at all.
