@@ -456,6 +456,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             .hobo/ci.json
+            package.json
             packages/internal/ci/core/src/pool-authorization.ts
             scripts/ci/pool-routing.mts
             scripts/ci/route-runner.mts
