@@ -16,6 +16,7 @@ import {
 } from "@hobo/cd-core/agent";
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import type { RecoveryCandidate } from "@hobo/cd-core/rollout";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	APPLICATION_PORT,
 	APPLICATION_PROVIDER,
@@ -108,7 +109,7 @@ async function fileGrantDeadline(
 			if (!proof.ok || !Number.isSafeInteger(proof.value.expiresAt)) return;
 			expiresAt = Math.min(expiresAt, proof.value.expiresAt);
 		}
-		if (expiresAt <= ctx.now()) return;
+		if (compareInstants(instant(expiresAt), instant(ctx.now())) <= 0) return;
 	}
 	return expiresAt;
 }
@@ -170,7 +171,8 @@ export async function reconcileMachine(
 			deadline !== undefined &&
 			(await permitted()) &&
 			!signal.aborted &&
-			deadline > ctx.now()
+			(deadline === Number.POSITIVE_INFINITY ||
+				compareInstants(instant(deadline), instant(ctx.now())) > 0)
 		);
 	};
 	if (!(await current()))
@@ -266,7 +268,7 @@ export async function reconcileMachine(
 						: candidate.subject.digest === candidate.subject.retained.digest) &&
 					!!parseDigest(candidate.healthProof) &&
 					candidate.healthyAt > 0 &&
-					candidate.healthyAt <= ctx.now()
+					compareInstants(instant(candidate.healthyAt), instant(ctx.now())) <= 0
 				);
 			},
 		},

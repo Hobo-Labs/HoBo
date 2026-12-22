@@ -1,6 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { duplicateFixRefusals, parseRedIssues } from "../ci/main-red.mts";
+import { passingFabricRun } from "../ci/pr-fabric-reuse.mts";
+import { type History, localHistory, staleBase } from "../ci/stale-base.mts";
 
 export type Pull = Readonly<{
 	number: number;
@@ -25,7 +27,9 @@ export type Gh = Readonly<{
 	pulls(): Pull[];
 	mergeMethod(): MergeMethod;
 	allowsMergeCommits?(): boolean;
-	mergeLayer?(layer: Pull): LandResult;
+	mergeLayer?(layer: Pull, parent: Pull): LandResult;
+	baseDrift(planned: Plan): string[];
+	passingRun(layer: Pull): boolean;
 	branchTip(branch: string): string;
 	landStack(top: Pull, method?: MergeMethod): LandResult;
 	settle(top: Pull, request: string): LandResult;
@@ -36,6 +40,7 @@ export type LandResult = Readonly<{
 	status: "pending" | "merged" | "enqueued" | "failed";
 	message: string;
 	request?: string | undefined;
+	pushedHead?: string | undefined;
 }>;
 
 export function stacks(pulls: readonly Pull[], trunk = "main"): Stack[] {
@@ -176,7 +181,7 @@ export function landStacks(gh: Gh, options: LandOptions): Landing {
 	const stranded = unplanned(open).filter(
 		(entry) => options.only === undefined || entry.pull.number === options.only,
 	);
-	const refused = options.only !== undefined && stranded.length > 0;
+	let refused = options.only !== undefined && stranded.length > 0;
 	const plans = stacks(open)
 		.filter(
 			(stack) =>
@@ -198,11 +203,11 @@ export function landStacks(gh: Gh, options: LandOptions): Landing {
 		gh.allowsMergeCommits?.() === true;
 	for (const planned of plans) {
 		if (planned.bottom.draft) continue;
-		report.push(
-			...(layerMerges
-				? mergeLayersThenQueue(gh, planned, method, options.maxLayers)
-				: landOne(gh, planned, method, options.maxLayers)),
-		);
+		const result = layerMerges
+			? mergeLayersThenQueue(gh, planned, method, options.maxLayers)
+			: landOne(gh, planned, method, options.maxLayers);
+		report.push(...result.report);
+		if (result.refused) refused = true;
 	}
 	return { report, refused };
 }
@@ -211,36 +216,87 @@ function currentStack(gh: Gh, bottom: number): Stack | undefined {
 	return stacks(gh.pulls()).find((stack) => stack.bottom.number === bottom);
 }
 
+function refusals(gh: Gh, planned: Plan): string[] {
+	const last = top(planned);
+	try {
+		const duplicate = gh.duplicateFix?.(planned) ?? [];
+		if (duplicate.length > 0) return duplicate;
+		const stale = staleLayers(gh, planned);
+		if (stale.length > 0)
+			return [
+				`#${last.number}: refused: GitHub has not caught up with the branch. Run again once it shows the push`,
+				...stale.map((line) => `  ${line}`),
+			];
+		const drift = gh.baseDrift(planned);
+		if (drift.length > 0) return drift;
+		return [planned.bottom, ...planned.ready].flatMap((layer) =>
+			gh.passingRun(layer)
+				? []
+				: [
+						`#${layer.number}: refused: no passing HoBo CI Fabric pull request run for ${layer.head.slice(0, 10)}. Let the required checks pass first.`,
+					],
+		);
+	} catch (error) {
+		return [
+			`#${last.number}: refused: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`,
+		];
+	}
+}
+
 function mergeLayersThenQueue(
 	gh: Gh,
 	planned: Plan,
 	method: MergeMethod,
 	maxLayers: number | undefined,
-): string[] {
+): Landing {
 	const report: string[] = [];
-	for (const wanted of [...planned.ready].reverse()) {
-		const layer = currentStack(gh, planned.bottom.number)?.layers.find(
-			(candidate) => candidate.number === wanted.number,
-		);
-		if (!layer) {
-			report.push(
-				`#${wanted.number}: refused: it left its stack before it merged`,
-			);
-			return report;
+	const expected = [planned.bottom, ...planned.ready];
+	for (let end = expected.length - 1; end >= 0; end--) {
+		const stack = currentStack(gh, planned.bottom.number);
+		const current = stack && plan(stack, maxLayers);
+		const layers = current ? [current.bottom, ...current.ready] : [];
+		for (const [i, wanted] of expected.entries()) {
+			const live = layers[i];
+			if (
+				!live ||
+				live.draft ||
+				live.number !== wanted.number ||
+				live.branch !== wanted.branch ||
+				live.base !== wanted.base ||
+				live.head !== wanted.head
+			) {
+				report.push(
+					`#${wanted.number}: refused: stack changed since planning. Check the current tips before retrying`,
+				);
+				return { report, refused: true };
+			}
 		}
-		const result = gh.mergeLayer?.(layer) ?? {
+		const layer = expected[end];
+		if (!layer) throw new Error("Missing planned layer");
+		const parent = expected[end - 1];
+		if (!parent) {
+			const queued = landOne(
+				gh,
+				{ bottom: layer, ready: [], held: [] },
+				method,
+				maxLayers,
+			);
+			return { report: [...report, ...queued.report], refused: queued.refused };
+		}
+		const rejected = refusals(gh, { ...planned, ready: expected.slice(1) });
+		if (rejected.length > 0)
+			return { report: [...report, ...rejected], refused: true };
+		const result = gh.mergeLayer?.(layer, parent) ?? {
 			status: "failed",
 			message: "no layer merge",
 		};
 		report.push(`#${layer.number}: ${result.status} ${result.message}`.trim());
-		if (result.status !== "merged") return report;
+		if (result.status !== "merged" || !result.pushedHead)
+			return { report, refused: true };
+		expected.pop();
+		expected[end - 1] = { ...parent, head: result.pushedHead };
 	}
-	const bottom =
-		currentStack(gh, planned.bottom.number)?.bottom ?? planned.bottom;
-	return [
-		...report,
-		...landOne(gh, { bottom, ready: [], held: [] }, method, maxLayers),
-	];
+	throw new Error("Missing stack bottom");
 }
 
 function landOne(
@@ -248,57 +304,60 @@ function landOne(
 	first: Plan,
 	method: MergeMethod,
 	maxLayers: number | undefined,
-): string[] {
-	const duplicate = gh.duplicateFix?.(first) ?? [];
-	if (duplicate.length > 0) return duplicate;
+): Landing {
 	const report: string[] = [];
 	let planned: Plan | undefined = first;
 	for (let segment = 0; planned && segment < 1000; segment++) {
 		const last = top(planned);
 		let result: LandResult;
 		try {
-			const stale = staleLayers(gh, planned);
-			if (stale.length > 0) {
-				report.push(
-					`#${last.number}: refused: GitHub has not caught up with the branch; run again once it shows the push`,
-					...stale.map((line) => `  ${line}`),
-				);
-				return report;
-			}
+			const segmentPlan: Plan = planned;
 			const attempt = (chosen?: MergeMethod) => {
+				const rejected = refusals(gh, segmentPlan);
+				if (rejected.length > 0) {
+					report.push(...rejected);
+					return undefined;
+				}
 				const answer = gh.landStack(last, chosen);
 				return answer.status === "pending" && answer.request
 					? gh.settle(last, answer.request)
 					: answer;
 			};
-			result = attempt(method);
-			if (result.status === "failed" && queueRefusesMethod.test(result.message))
-				result = attempt();
+			let answer = attempt(method);
+			if (
+				answer?.status === "failed" &&
+				queueRefusesMethod.test(answer.message)
+			)
+				answer = attempt();
+			if (!answer) return { report, refused: true };
+			result = answer;
 		} catch (error) {
 			report.push(
 				`#${last.number}: refused: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`,
 			);
-			return report;
+			return { report, refused: true };
 		}
 		report.push(`#${last.number}: ${result.status} ${result.message}`.trim());
 		const broken = notDescendant.exec(result.message)?.[1];
 		if (result.status === "failed" && broken) {
 			const shorter = layersBelow(planned, Number(broken));
-			if (shorter.ready.length === planned.ready.length) return report;
+			if (shorter.ready.length === planned.ready.length)
+				return { report, refused: true };
 			report.push(
 				`  #${broken} is not a descendant of the layer below it; landing the layers under it first`,
 			);
 			planned = shorter;
 			continue;
 		}
-		if (result.status !== "merged" || last === planned.bottom) return report;
+		if (result.status !== "merged" || last === planned.bottom)
+			return { report, refused: result.status === "failed" };
 		const bottom: number = planned.bottom.number;
 		const next: Stack | undefined = stacks(gh.pulls()).find(
 			(stack) => stack.bottom.number === bottom,
 		);
 		planned = next ? plan(next, maxLayers) : undefined;
 	}
-	return report;
+	return { report, refused: planned !== undefined };
 }
 
 type Run = (command: string, ...args: string[]) => string;
@@ -364,7 +423,11 @@ export const runCommand: Run = (command, ...args) => {
 	return result.stdout;
 };
 
-export function github(run: Run, repo: string): Gh {
+export function github(
+	run: Run,
+	repo: string,
+	history: History = localHistory(process.cwd()),
+): Gh {
 	const api = (...args: string[]) => run("gh", "api", ...args);
 	const remote = `https://github.com/${repo}`;
 	const tip = (branch: string) => {
@@ -413,11 +476,30 @@ export function github(run: Run, repo: string): Gh {
 				.map((pull) => ({ number: pull.number, files: files(pull.number) }));
 			return duplicateFixRefusals(top(planned).number, changed, issues, others);
 		},
-		mergeLayer(layer) {
+		baseDrift(planned) {
+			const base = tip("main");
+			return [planned.bottom, ...planned.ready].flatMap((layer) => {
+				const reasons = staleBase(history, base, layer.head);
+				return reasons.length > 0
+					? [
+							`#${layer.number}: refused: refresh ${layer.branch} from main and let required checks pass again`,
+							...reasons.map((line) => `  ${line}`),
+						]
+					: [];
+			});
+		},
+		passingRun(layer) {
+			if (!/^[0-9a-f]{40}$/u.test(layer.head)) return false;
+			const path = `repos/${repo}/actions/workflows/hobo-ci.yml/runs?head_sha=${layer.head}&event=pull_request&per_page=100`;
+			return passingFabricRun(api("--", path), repo, layer.number, layer.head);
+		},
+		mergeLayer(layer, parent) {
 			try {
 				if (tip(layer.branch) !== layer.head)
 					return { status: "failed", message: "Head branch was modified" };
 				const base = tip(layer.base);
+				if (parent.branch !== layer.base || parent.head !== base)
+					return { status: "failed", message: "Base branch was modified" };
 				const tree = run("git", "merge-tree", "--write-tree", base, layer.head)
 					.trim()
 					.split("\n")[0];
@@ -449,7 +531,11 @@ export function github(run: Run, repo: string): Gh {
 						".merged",
 					).trim();
 					if (merged === "true")
-						return { status: "merged", message: `pushed ${merge}` };
+						return {
+							status: "merged",
+							message: `pushed ${merge}`,
+							pushedHead: merge,
+						};
 					Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2_000);
 				}
 				return {
