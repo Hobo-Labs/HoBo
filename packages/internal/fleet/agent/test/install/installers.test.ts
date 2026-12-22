@@ -65,6 +65,12 @@ describe("the rendered definitions", () => {
 		expect(unit).not.toContain("Environment=");
 	});
 
+	it("systemd: keeps a $ in a variable, which Environment= does not expand", () => {
+		expect(
+			renderSystemdUnit(POSIX_ARGV, { HOBO_HOME: "/srv/a$b 100%" }),
+		).toContain('Environment="HOBO_HOME=/srv/a$b 100%%"');
+	});
+
 	it("refuses a line break the unit or plist would read as structure", () => {
 		expect(() =>
 			renderSystemdUnit(POSIX_ARGV, {

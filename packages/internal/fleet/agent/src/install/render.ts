@@ -39,9 +39,12 @@ function systemdWord(value: string): string {
 	const escaped = value
 		.replaceAll("\\", "\\\\")
 		.replaceAll('"', '\\"')
-		.replaceAll("%", "%%")
-		.replaceAll("$", "$$$$");
+		.replaceAll("%", "%%");
 	return `"${escaped}"`;
+}
+
+function systemdCommandWord(value: string): string {
+	return systemdWord(value).replaceAll("$", "$$$$");
 }
 
 export function renderSystemdUnit(
@@ -57,7 +60,7 @@ export function renderSystemdUnit(
 		"",
 		"[Service]",
 		"Type=simple",
-		`ExecStart=${argv.map(systemdWord).join(" ")}`,
+		`ExecStart=${argv.map(systemdCommandWord).join(" ")}`,
 		...sortedEntries(environment).map(
 			([name, value]) => `Environment=${systemdWord(`${name}=${value}`)}`,
 		),
