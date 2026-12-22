@@ -83,7 +83,7 @@ type Fixtures = Readonly<{
 	TOKEN: string;
 	npm: typeof import("#hobo/cloud-npm/testing/world");
 	signer: typeof import("#hobo/cd-npm-signer");
-	sigstore: typeof import("../../packages/internal/cd/core/test/provenance/sigstore-fixture.ts");
+	sigstore: typeof import("#hobo/cd-core/testing/sigstore");
 }>;
 let fx: Fixtures;
 // The core transport types, as the providers' worlds use them.
@@ -214,9 +214,7 @@ describe.skipIf(!built)(
 				TOKEN: github.TOKEN,
 				npm: await import("#hobo/cloud-npm/testing/world"),
 				signer: await import("#hobo/cd-npm-signer"),
-				sigstore: await import(
-					"../../packages/internal/cd/core/test/provenance/sigstore-fixture.ts"
-				),
+				sigstore: await import("#hobo/cd-core/testing/sigstore"),
 			};
 		});
 
