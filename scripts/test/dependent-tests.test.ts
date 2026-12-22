@@ -587,7 +587,10 @@ exec "${realPnpm}" "$@"
 				packageManager,
 			}),
 		);
-		write("pnpm-workspace.yaml", "packages:\n  - 'apps/*'\n  - 'packages/*'\n");
+		write(
+			"pnpm-workspace.yaml",
+			"packages:\n  - 'apps/*'\n  - 'packages/*'\npmOnFail: ignore\n",
+		);
 		write(".gitignore", ".turbo/\nnode_modules/\ndist/\n*.fixture-log\n");
 		write(
 			"turbo.json",

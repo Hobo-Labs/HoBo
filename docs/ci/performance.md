@@ -782,6 +782,8 @@ string test nor fake one; a `//` inside a string on that line is not a comment, 
 sits in a trailing comment is still an edge. A template literal with a substitution
 (`` `../${name}` ``) is no edge, as on main: the planner cannot tell what it names. An unknown or
 unmapped change still runs everything.
+The test's fixture workspace sets `pmOnFail: ignore`, as the repository does, because pnpm 12 otherwise
+resolves its own packages from the registry and the fixture installs offline.
 
 A package's `package.json`, its `turbo.json`, its `tsconfig.json`, every tsconfig one of its scripts
 names by path (`tsc -p tsconfig.build.json`, `tsc -p config/tsconfig.types.json`), whatever those
