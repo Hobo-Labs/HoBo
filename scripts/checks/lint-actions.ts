@@ -445,7 +445,7 @@ function lintAttestedSkips(
 }
 
 const acceptanceDigest =
-	"fe22cac7791953fd26b5d6bc237af07995f7e5c81bbc1fd4857b52de76cf9382";
+	"73357cf732b6d29358c31c580b681f1bd4a2836b9e609eb2524b449c75402c16";
 const hostingEvidenceDigest =
 	"0a73f3a41264302db8cc259fdb139a2962e8d313f00fae739313c11364c8e4a8";
 const vercelEvidenceDigest =

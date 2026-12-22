@@ -624,7 +624,7 @@ test("the optional JIT smoke verifies runner identity without the full workflow 
 		4,
 	);
 	const match = acceptance.match(
-		/ {6}- name: Verify HoBo JIT runner\n[\s\S]+? {8}run: \|\n([\s\S]+?) {6}- uses: actions\/checkout@/,
+		/ {6}- name: Verify HoBo fleet runner\n[\s\S]+? {8}run: \|\n([\s\S]+?) {6}- uses: actions\/checkout@/,
 	);
 	assert.ok(match?.[1]);
 	const script = match[1]
@@ -639,15 +639,22 @@ test("the optional JIT smoke verifies runner identity without the full workflow 
 		GITHUB_RUN_ID: "100",
 		GITHUB_RUN_ATTEMPT: "1",
 	};
-	const run = (runnerEnvironment: string) =>
+	const run = (runnerEnvironment: string, name = env.RUNNER_NAME) =>
 		spawnSync("bash", ["-c", script], {
-			env: { ...env, RUNNER_ENVIRONMENT: runnerEnvironment },
+			env: {
+				...env,
+				RUNNER_ENVIRONMENT: runnerEnvironment,
+				RUNNER_NAME: name,
+			},
 			encoding: "utf8",
 		});
 	const success = run("self-hosted");
 	assert.equal(success.status, 0, success.stderr);
 	assert.match(success.stdout, /hobo-jit-smoke run=100 attempt=1 runner=hobo-/);
 	assert.notEqual(run("github-hosted").status, 0);
+	for (const name of ["hobo-trunk-runner-2qw95", "hobo-runner-ws4z7"])
+		assert.equal(run("self-hosted", name).status, 0, name);
+	assert.notEqual(run("self-hosted", "relayrunner-pick-1").status, 0);
 });
 
 async function smokeFixture() {
