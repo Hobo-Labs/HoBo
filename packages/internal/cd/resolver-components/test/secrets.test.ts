@@ -35,6 +35,26 @@ describe("secret scanner", () => {
 		expect(redacted).toBe(`{"auth":"${REDACTED}","again":"${REDACTED}"}`);
 	});
 
+	it("redacts a full header before the token inside it, wherever it starts", () => {
+		const header = `Bearer ${SECRET}`;
+		expect(createSecretScanner([SECRET, header]).redact(header)).toBe(REDACTED);
+	});
+
+	it("finds a value that JSON escapes", () => {
+		const quoted = `${SECRET}"\\`;
+		const text = JSON.stringify({ auth: quoted });
+		expect(createSecretScanner([quoted]).find(text)).toBe(true);
+	});
+
+	it("scans from four characters up, encoded too, and never for a scheme word", () => {
+		const shortest = createSecretScanner(["q7Zx"]);
+		expect(shortest.empty).toBe(false);
+		expect(shortest.find("id=q7Zx")).toBe(true);
+		expect(shortest.find(Buffer.from("q7Zx").toString("base64"))).toBe(true);
+		for (const ignored of ["q7Z", "Bearer", ""])
+			expect(createSecretScanner([ignored]).empty, ignored).toBe(true);
+	});
+
 	it("an empty scanner finds nothing", () => {
 		expect(createSecretScanner([]).find(SECRET)).toBe(false);
 	});

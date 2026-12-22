@@ -1,7 +1,7 @@
 ---
 type: CI Runbook
 title: "CI health monitor: loud fallbacks"
-description: "What the CI health monitor reads every two hours, the six signals it raises (H1, H2, H3, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2), their windows and request budgets, their issues, and what to do when one opens."
+description: "What the CI health monitor reads every two hours, the six signals it raises (H1, H2, H3, H6, H8, H11), the merge-flow signals (M1 to M4) measured after CI Fabric runs, the dependency signals (D1, D2), the manual-only check signal (V1), their windows and request budgets, their issues, and what to do when one opens."
 tags: [hobo, ci, relay, routing, fleet, monitoring, merge-queue]
 ---
 
@@ -25,6 +25,7 @@ computed and their numbers are not reused.
 | Lint allowance: the GitHub-hosted jobs `ci-health`, `merge-flow`, `main-red` and `dependencies`, which run independently of the fleet they watch | `scripts/checks/lint-actions.ts` (`recoveryJobs`) |
 | Merge-flow script, its tests and recorded window | [`scripts/ci/merge-flow-metrics.mts`](../../scripts/ci/merge-flow-metrics.mts), `scripts/test/merge-flow-metrics.test.ts`, `scripts/test/fixtures/merge-flow/` |
 | Dependency script and its tests | [`scripts/ci/dependency-monitor.mts`](../../scripts/ci/dependency-monitor.mts), `scripts/test/dependency-monitor.test.ts` |
+| Manual-only check script and its tests | [`scripts/ci/manual-lanes.mts`](../../scripts/ci/manual-lanes.mts), `scripts/test/manual-lanes.test.ts` |
 | Merge-flow thresholds (CUE schema and values) | [`scripts/ci/data-models/merge_flow.cue`](../../scripts/ci/data-models/merge_flow.cue) |
 
 The workflow holds `actions: read`, `checks: read`, `issues: write`, and `contents: read` for its sparse
@@ -218,3 +219,38 @@ exceptions: [
 
 Pull requests are checked by the [`vulnerable-dependencies` lane](lanes.md#vulnerable-dependencies), which
 fails only on what the change adds.
+
+## Manual-only checks
+
+A lane whose definition in `scripts/ci/lanes` lists `workflow_dispatch` and no other event cannot fail a pull
+request, so a change that breaks it merges green. The last step of the `CI health` job reads when each such lane
+last ran on `main` and writes one line per lane to the step summary and to the V1 issue. It adds no job and starts
+no lane. It does the same for the suites of `verification.yml` that are not lanes and for every workflow whose only
+event is `workflow_dispatch`, which it judges by the result of the whole run.
+
+| State | Meaning | Breach |
+| --- | --- | --- |
+| passed | The newest verdict is a pass at most 30 days old. The line gives its commit, age and job | no |
+| stale | The newest verdict is a pass more than 30 days old | yes |
+| red | The newest verdict is a failure or a timeout. The line also gives the last pass, if there is one | yes |
+| never run | No dispatched run on `main` reached a verdict | yes |
+
+**V1** covers every manual-only check, so there is one issue; it closes itself once all of them have passed. Its
+lines carry the `gh workflow run` command for each lane that needs one. A red lane stays red until it is
+dispatched again on `main`, because nothing else runs it. Cancelled and skipped jobs are not verdicts. A pass
+says nothing about commits after it: a break shows only once the lane is dispatched or its pass passes the limit.
+
+The lanes come from the definitions, so a new one is covered without a change here. Each is matched to its runs
+through the suites of [`verification.yml`](../../.github/workflows/verification.yml), whose run name is the suite,
+or through the workflow job its `from` field names. A lane that no workflow can dispatch makes the signal
+`unknown` (exit 2) and fails `scripts/test/manual-lanes.test.ts`. Workflows come from `.github/workflows`; one whose
+`on:` is not a block of event keys does the same, because the monitor cannot tell what starts it.
+
+A workflow with a required input that has no default performs an operation someone asks for, such as
+[`app-credentials.yml`](../../.github/workflows/app-credentials.yml). It is listed, but only a failure is a breach.
+A whole-run result covers only the jobs that dispatch started: a pass of `hobo-ci-acceptance.yml` without
+`dagger_acceptance` says nothing about its Dagger job.
+
+The 30 days come from how often people really dispatched on `main`: between 2 November and 22 December 2026 the
+longest gap between two dispatches of one workflow that was in use was 22 days (`hobo-ci.yml`, 11 November to 3
+December).
