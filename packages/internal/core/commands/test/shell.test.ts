@@ -68,7 +68,7 @@ describe("HoBo CLI shell", () => {
 			expect(result.stdout).toMatch(new RegExp(flag.replace(/[<>]/g, "\\$&")));
 		}
 		for (const retired of [
-			// "deploy" is a first-class delivery verb (attested CD plane), not retired.
+			"deploy",
 			"destroy",
 			"teardown",
 			"rollback",

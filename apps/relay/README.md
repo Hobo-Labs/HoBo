@@ -278,7 +278,7 @@ through `createVercelDeployProvider`'s git-artifact mode, which needs
 Vercel's Git integration.
 
 The pipeline is delivery-as-code beside the Yard,
-[`deploy/delivery.ts`](deploy/delivery.ts) (`hobo deploy pipeline apply --file
+[`deploy/delivery.ts`](deploy/delivery.ts) (`hobo cd pipeline apply --file
 apps/relay/deploy/delivery.ts` applies the same records):
 
 | Node | Camp | Takes Freight from | Verified by |
@@ -319,9 +319,9 @@ Known gaps, stated rather than hidden:
 
 The journal is the shared CD journal: `$HOBO_HOME/cd`, or the store
 `HOBO_CD_SQLITE_PATH` / `HOBO_CD_POSTGRES_URL` names, the same one
-`hobo deploy` and `hobo serve cd` read. `@hobo/cd-core` stores the rollout ledger
+`hobo cd` and `hobo serve cd` read. `@hobo/cd-core` stores the rollout ledger
 under the durable `rollout.*` family and folds the reconcile status envelope
-itself, so the relay's promotions are ordinary CD records: `hobo deploy logs
+itself, so the relay's promotions are ordinary CD records: `hobo cd logs
 --camp hobo-ci-relay/hobo-ci-relay/production --yard
 apps/relay/deploy/yard.ts` shows them.
 

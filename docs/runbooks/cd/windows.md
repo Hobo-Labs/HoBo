@@ -15,7 +15,7 @@ symptom index is [index.md](./index.md).
 
 | Symptom | Meaning | Action |
 |---|---|---|
-| Promotions sit in `AWAITING_WINDOW` | A FREEZE is active or no ALLOW window is open for the Camp. | Run `evaluate` (or `hobo deploy windows`) for the Camp. `activeFreezes` names the windows and `nextOpenAtMs` says when it opens. Wait, or grant a governed override. |
+| Promotions sit in `AWAITING_WINDOW` | A FREEZE is active or no ALLOW window is open for the Camp. | Run `evaluate` (or `hobo cd window list`) for the Camp. `activeFreezes` names the windows and `nextOpenAtMs` says when it opens. Wait, or grant a governed override. |
 | `activeFreezes` names a window that does not exist | A node names an undefined window, so it fails closed. | Define the window, or remove the name from the pipeline node. |
 | `hobo.cd.windows.unreadable` rises; every Camp reports a freeze named after the stream | A `window.Defined` body in `cd-window-<name>` cannot be decoded. | Redefine the window (a newer valid definition clears it) or restore the stream from backup. Rollback stays allowed meanwhile. |
 | `window-rrule-invalid` | The rule is outside the accepted subset. | Rewrite it with the parts listed above. Use `BYDAY=-1FR`-style ordinals only with MONTHLY or YEARLY. |

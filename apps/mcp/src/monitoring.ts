@@ -64,7 +64,7 @@ export function restrictMonitoring(
 			"A monitoring grant requires one verified workspace, identity and Camp",
 		);
 	const ci = profile === "ci-reader" || profile === "ci-publisher";
-	const tool = ci ? "ci" : "deploy";
+	const tool = ci ? "ci" : "cd";
 	const validProfile =
 		ci ||
 		profile === "sre" ||

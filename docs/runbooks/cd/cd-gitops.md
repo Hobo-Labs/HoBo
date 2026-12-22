@@ -23,5 +23,5 @@ symptom index is [index.md](./index.md).
 | `outcome=gitops-host-unavailable` | `gitops-host-unavailable` | Host outage or rate limit; nothing was committed. The reconciler retries next pass. |
 | Camp stuck CONVERGING with `gitops-engine-not-found` | — | Bootstrap the root app / root Kustomization over `path_prefix`. |
 | Camp stuck CONVERGING with `gitops-engine-unobservable` | — | Check `endpoint.api_base_url`, the engine token (`get` on applications or kustomizations) and network reach. |
-| Camp BLOCKED with `gitops-engine-degraded` | — | Read the engine's conditions; roll back through HoBo (`hobo deploy rollback`), never by editing Git by hand. |
+| Camp BLOCKED with `gitops-engine-degraded` | — | Read the engine's conditions; roll back through HoBo (`hobo cd rollback`), never by editing Git by hand. |
 | `gitops-set-too-large` | — | Resolved set > 900 KiB: split the Bindle or use an agent reconciler for that Camp. |

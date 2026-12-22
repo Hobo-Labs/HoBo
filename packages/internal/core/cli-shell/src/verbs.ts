@@ -105,11 +105,6 @@ const VERBS = [
 		],
 	},
 	{
-		name: "deploy",
-		role: "delivery",
-		summary: "Attested continuous delivery status/logs/rollback (secret-free)",
-	},
-	{
 		name: "ci",
 		role: "delivery",
 		summary:
@@ -119,7 +114,7 @@ const VERBS = [
 		name: "cd",
 		role: "delivery",
 		summary:
-			"Converge the CD project (up/down/plan/status) and its provider connections; other subcommands are hobo deploy",
+			"Move builds between environments (status/promote/rollback/logs) and converge the CD project (up/down/plan)",
 	},
 	{
 		name: "fleet",
@@ -220,6 +215,13 @@ const VERBS = [
 		summary: "Diagnose producer/consumer compatibility",
 		usage: ["hobo can-deploy [global flags]"],
 		examples: ["hobo can-deploy --json"],
+	},
+	{
+		name: "status",
+		role: "read-only",
+		summary: "Show whether this app is deployed and what is running",
+		usage: ["hobo status [global flags]"],
+		examples: ["hobo status --json", "hobo status --cwd ./my-app"],
 	},
 	{
 		name: "inspect",
@@ -450,6 +452,13 @@ export const verbNames: ReadonlySet<string> = new Set<string>(
 	CANONICAL_VERBS.map((verb) => verb.name),
 );
 
+export const RETIRED_VERBS: ReadonlyMap<string, string> = new Map([
+	[
+		"deploy",
+		"Use `hobo up` to deploy an app, or `hobo cd promote` to move a recorded build to another environment.",
+	],
+]);
+
 export const projectScopedVerbs: ReadonlySet<string> = new Set<string>(
 	CANONICAL_VERBS.map((verb) => verb.name).filter(
 		(verb) =>
@@ -474,7 +483,6 @@ export const projectScopedVerbs: ReadonlySet<string> = new Set<string>(
 				"station",
 				"replay",
 
-				"deploy",
 				"incident",
 				"serve",
 			].includes(verb),
@@ -535,26 +543,76 @@ export function verbHelpText(
 		return `HoBo CD
 
 Usage:
+  hobo cd status [--camp <a,b>] [--pipeline <name>] [--limit <n>]
+  hobo cd <subcommand> [--format json|text] [--simulate] [--yard <file,...>]
   hobo cd up [--what-if] [--mode incremental|complete] [--project <dir>] [-y]
   hobo cd down [--what-if] [--project <dir>]
-  hobo cd plan|status [--mode incremental|complete] [--project <dir>]
-  hobo cd <deploy subcommand>     Any hobo deploy subcommand (freight, pipeline, promote, ...)
+  hobo cd plan [--mode incremental|complete] [--project <dir>]
+
+status shows which build each environment runs and how builds move through the
+pipelines: promotions in flight, held or awaiting approval. For the app in the
+working directory, use hobo status.
+
+Freight:
+  hobo cd freight record --file <freight-manifest.json>
+  hobo cd freight list [--bindle <name>] [--limit <n>]
+  hobo cd freight show <freight-id|alias>
+  hobo cd freight yank <freight-id|alias> --reason <text>
+  hobo cd freight approve <freight-id|alias> --camp <camp> --reason <text> [--ttl-ms <ms>]
+Sources and pipelines (also as code: hobo.delivery.ts):
+  hobo cd source define --file <f> | list | poll <name>
+  hobo cd pipeline apply --file <pipeline.json|hobo.delivery.ts> | show <name> | list
+  hobo cd window define --file <f> | list | override <window> --camp <a,b> --reason <text>
+  hobo cd publisher define --file <publisher.json>
+Promotion:
+  hobo cd promote <freight> --camp <a,b> [--pipeline <p> --node <n>] [--strategy <s>] [--propose]
+  hobo cd logs --camp <camp> [--limit <n>]
+  hobo cd rollback --camp <camp> --reason <text> [--to <set-id>]
+  hobo cd reconcile --camp <camp>
+  hobo cd preview create <freight> --source-camp <camp> | preview list
+  hobo cd verify show <verification-id>
+  hobo cd metrics [--window-ms <ms>]
+Agents (double opt-in; a reconciler is a fleet device with role RECONCILER):
+  hobo cd agent token|enroll|approve-key|accept|run|revoke
+  aliases of hobo fleet token create|enroll --token-file|member approve|
+  member accept|run|member revoke; --token <value> is refused
+Fleet and policy:
+  hobo cd campset define|list
+  hobo cd camp list|show|enroll|taint|untaint|manage
+  hobo cd placement define|decide|show
+  hobo cd scores report --file <snapshot.json>
+  hobo cd fanout show|halt|resume|rollback
+  hobo cd failover list|approve
+  hobo cd rebalance --pipeline <p> --node <n> --reason <text>
+  hobo cd compliance show <camp>
+  Rails promote through \`promote\` with Rail Freight.
+Hosting supervision:
+  hobo cd hosting-status|hosting-resume|hosting-cancel|hosting-resume-mutation <deployment-id>
+
+CD project:
+  up, down and plan converge HoBo CD's own project with the same engine as hobo
+  up/down/plan, so re-running up is idempotent, a changed declaration is an
+  upsert, down then up re-creates, and --mode complete prunes what is no longer
+  declared. --what-if (aliases --dry-run, --preview) prints the change set and
+  changes nothing.
+
+  Project: --project <dir>, then HOBO_CD_PROJECT, then the bundled CD project,
+  then the working directory.
+
+  up builds HoBo.CD's current commit once with its store binding bundled from
+  the owner's store session (removed once staged), then promotes that build to
+  production. Without the owner's store session it stops with
+  HOBO_CD_UP_STORE_SESSION_REQUIRED.
 
 Role: ${verb.role}
 ${statusLine}
-The CD project is a HoBo project. Its lifecycle is the same engine as hobo
-up/down/plan, so re-running up is idempotent, a changed declaration is an
-upsert, down then up re-creates, and --mode complete prunes what is no longer
-declared. --what-if (aliases --dry-run, --preview) prints the change set and
-changes nothing.
-
-Project: --project <dir>, then HOBO_CD_PROJECT, then the bundled CD project,
-then the working directory.
-
-up builds HoBo.CD's current commit once with its store binding bundled from the
-owner's store session (removed once staged), then promotes that build to
-production. Without the owner's
-store session it stops with HOBO_CD_UP_STORE_SESSION_REQUIRED.
+Each delivery subcommand takes exactly the flags its usage line names, plus
+--format, --simulate and --yard (Yard/Camp topology: a yard.ts module, or a
+delivery module exporting yards/camps; also HOBO_CD_TOPOLOGY). Any other flag
+is refused with Unknown option. No Bindle is needed in the working directory.
+Every refusal carries a code and a next step. Agents (HOBO_AGENT_ID) propose
+by default. --simulate is the only fixture path and every simulated result is
+labelled. See apps/cli/CD.md.
 `;
 	}
 
@@ -575,61 +633,6 @@ Usage:
 
 Role: ${verb.role}
 ${statusLine}`;
-	}
-
-	if (verb.name === "deploy") {
-		return `HoBo deploy
-
-Usage:
-  hobo deploy <subcommand> [--format json|text] [--simulate] [--yard <file,...>]
-
-Each subcommand takes exactly the flags its usage line names, plus --format,
---simulate and --yard (Yard/Camp topology: a yard.ts module, or a delivery
-module exporting yards/camps; also HOBO_CD_TOPOLOGY). Any other flag is
-refused with Unknown option. No Bindle is needed in the working directory.
-
-Freight:
-  hobo deploy freight record --file <freight-manifest.json>
-  hobo deploy freight list [--bindle <name>] [--limit <n>]
-  hobo deploy freight show <freight-id|alias>
-  hobo deploy freight yank <freight-id|alias> --reason <text>
-  hobo deploy freight approve <freight-id|alias> --camp <camp> --reason <text> [--ttl-ms <ms>]
-Sources and pipelines (also as code: hobo.delivery.ts):
-  hobo deploy source define --file <f> | list | poll <name>
-  hobo deploy pipeline apply --file <pipeline.json|hobo.delivery.ts> | show <name> | list
-  hobo deploy window define --file <f> | list | override <window> --camp <a,b> --reason <text>
-  hobo deploy publisher define --file <publisher.json>
-Promotion:
-  hobo deploy promote <freight> --camp <a,b> [--pipeline <p> --node <n>] [--strategy <s>] [--propose]
-  hobo deploy status|logs [--camp <camp>]
-  hobo deploy rollback --camp <camp> --reason <text> [--to <set-id>]
-  hobo deploy reconcile --camp <camp>
-  hobo deploy preview create <freight> --source-camp <camp> | preview list
-  hobo deploy verify show <verification-id>
-  hobo deploy metrics [--window-ms <ms>]
-Agents (double opt-in; a reconciler is a fleet device with role RECONCILER):
-  hobo deploy agent token|enroll|approve-key|accept|run|revoke
-  aliases of hobo fleet token create|enroll --token-file|member approve|
-  member accept|run|member revoke; --token <value> is refused
-Fleet and policy:
-  hobo deploy campset define|list
-  hobo deploy camp list|show|enroll|taint|untaint|manage
-  hobo deploy placement define|decide|show
-  hobo deploy scores report --file <snapshot.json>
-  hobo deploy fanout show|halt|resume|rollback
-  hobo deploy failover list|approve
-  hobo deploy rebalance --pipeline <p> --node <n> --reason <text>
-  hobo deploy compliance show <camp>
-  Rails promote through \`promote\` with Rail Freight.
-Hosting supervision (unchanged):
-  hobo deploy hosting-status|hosting-resume|hosting-cancel|hosting-resume-mutation <deployment-id>
-
-Role: ${verb.role}
-${statusLine}
-Every refusal carries a code and a next step. Agents (HOBO_AGENT_ID) propose
-by default. --simulate is the only fixture path and every simulated result is
-labelled. See apps/cli/CD.md.
-`;
 	}
 
 	if (verb.name === "identity") {

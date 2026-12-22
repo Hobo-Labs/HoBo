@@ -33,7 +33,7 @@ workflow to this description.
    so each is assembled without `docker build` on the `hobo-runtime` base
    (distroless, busybox and Node; authority and witness 326 MB, relay 232 MB).
 3. Each image is exported as an OCI image layout and promoted as release
-   Freight through `hobo deploy`, like the train's other images. The
+   Freight through `hobo cd`, like the train's other images. The
    realizer is the only thing that pushes; the job never runs `docker push`.
 4. The published `ghcr.io/…@sha256:…` digest is attested with build
    provenance and a CycloneDX bill of materials by

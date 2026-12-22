@@ -86,13 +86,6 @@ Product: hobo
 - MCP tool: `feature`
 - Capability: { port: hobo:mcp, resource: tool:feature, verb: call }
 
-### deploy
-- Role: delivery
-- Summary: Attested continuous delivery status/logs/rollback (secret-free)
-- CLI: `hobo deploy`
-- MCP tool: `deploy`
-- Capability: { port: hobo:mcp, resource: tool:deploy, verb: call }
-
 ### ci
 - Role: delivery
 - Summary: Connect a repository and inspect CI runs (connect/list/inspect); up/down/plan/status converge the CI project
@@ -102,7 +95,7 @@ Product: hobo
 
 ### cd
 - Role: delivery
-- Summary: Converge the CD project (up/down/plan/status) and its provider connections; other subcommands are hobo deploy
+- Summary: Move builds between environments (status/promote/rollback/logs) and converge the CD project (up/down/plan)
 - CLI: `hobo cd`
 - MCP tool: `cd`
 - Capability: { port: hobo:mcp, resource: tool:cd, verb: call }
@@ -162,6 +155,13 @@ Product: hobo
 - CLI: `hobo can-deploy`
 - MCP tool: `can-deploy`
 - Capability: { port: hobo:mcp, resource: tool:can-deploy, verb: call }
+
+### status
+- Role: read-only
+- Summary: Show whether this app is deployed and what is running
+- CLI: `hobo status`
+- MCP tool: `status`
+- Capability: { port: hobo:mcp, resource: tool:status, verb: call }
 
 ### inspect
 - Role: read-only

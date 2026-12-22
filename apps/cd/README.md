@@ -7,12 +7,13 @@ HoBo's CD as a HoBo project:
   and its journal. The intended journal requirement (`cdJournal`) is a
   provider-neutral `postgres.database({ version: ">=16" })`; it is not yet
   attached to the Bindle. The declaration names no provider.
-- **A lifecycle**: `hobo cd up|down|plan|status` (and `hobo up` here) through
+- **A lifecycle**: `hobo cd up|down|plan` (and `hobo up` here) through
   the one HoBo engine. Re-running is idempotent, a changed declaration is an
   upsert, `--what-if` changes nothing, and `down` then `up` re-creates. This
   package is the CD project `hobo cd` uses by default (`cdProjectDir()`).
-  Every other `hobo cd <x>` is `hobo deploy <x>`.
-- **A CLI**: `hobo-cd up|down|plan|status`, i.e.
+  `hobo cd status` and every other subcommand run deliveries; see
+  [`CD.md`](../cli/CD.md).
+- **A CLI**: `hobo-cd up|down|plan`, i.e.
   `hobo cd <action> --project <this package>`.
 
 ## `hobo cd up` connects Vercel first, then deploys through the junction
@@ -205,7 +206,7 @@ Each connection string goes straight into the
 owner's secret store at `HOBO_CD_POSTGRES_URL_<ID>`, its claim link beside it at
 `HOBO_CD_POSTGRES_CLAIM_<ID>` (claim each to keep it: an unclaimed database
 expires), and the fleet's shape is kept in `HOBO_CD_SETTINGS`, so `hobo serve
-cd` and `hobo deploy` open the same journal on any machine signed in to the
+cd` and `hobo cd` open the same journal on any machine signed in to the
 store. All default members are one
 vendor in one region, which the fleet reports as a shortfall when it opens.
 

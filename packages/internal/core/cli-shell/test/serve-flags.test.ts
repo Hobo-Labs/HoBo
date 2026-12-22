@@ -50,7 +50,7 @@ describe("serve control flags", () => {
 
 	it("rejects --demo on other verbs so simulated data can never reach a deploy", () => {
 		expect(() => parseArgv(["up", "--demo"])).toThrow(/Unknown option/);
-		expect(() => parseArgv(["deploy", "--demo-seed", "1"])).toThrow(
+		expect(() => parseArgv(["cd", "status", "--demo-seed", "1"])).toThrow(
 			/Unknown option/,
 		);
 	});

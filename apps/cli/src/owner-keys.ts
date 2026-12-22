@@ -82,9 +82,8 @@ async function openOwnerStore(
 	}
 }
 
-/** CI lifecycle commands other than status compose a local Yard. */
 export function ciUsesYard(subcommand: string): boolean {
-	return isLifecycleAction(subcommand) && subcommand !== "status";
+	return isLifecycleAction(subcommand);
 }
 
 /** Which keys this invocation uses (nothing opens the store for a verb that uses none). */

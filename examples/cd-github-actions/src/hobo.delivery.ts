@@ -1,5 +1,4 @@
 // Delivery as code for a Bindle built on GitHub Actions (ADR-0182 D3, D4).
-// Apply with `hobo deploy pipeline apply --file src/hobo.delivery.ts`.
 //
 // The workflow never holds a HoBo credential. It proves who it is with a
 // GitHub OIDC token, which CD checks against this TrustedPublisherRecord, and
@@ -158,7 +157,6 @@ export const pipeline = create(PipelineRecordSchema, {
 	],
 });
 
-/** The module `hobo deploy pipeline apply --file` reads. */
 export const delivery = {
 	sources: [source],
 	publishers: [publisher],

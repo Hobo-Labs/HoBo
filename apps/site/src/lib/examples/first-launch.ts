@@ -24,7 +24,7 @@ export function launchSteps(
 		if (!releaseId.test(value)) return [];
 		return [
 			command("Check the retained release", `cd releases show ${value}`),
-			command("Preview the destination", `deploy camp enroll ${value}`),
+			command("Preview the destination", `cd camp enroll ${value}`),
 		];
 	}
 	if (!folder.test(value)) return [];

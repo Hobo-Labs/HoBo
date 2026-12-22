@@ -124,18 +124,6 @@
       }
     },
     {
-      "name": "deploy",
-      "role": "delivery",
-      "summary": "Attested continuous delivery status/logs/rollback (secret-free)",
-      "cli": "hobo deploy",
-      "mcpTool": "deploy",
-      "capability": {
-        "port": "hobo:mcp",
-        "resource": "tool:deploy",
-        "verb": "call"
-      }
-    },
-    {
       "name": "ci",
       "role": "delivery",
       "summary": "Connect a repository and inspect CI runs (connect/list/inspect); up/down/plan/status converge the CI project",
@@ -150,7 +138,7 @@
     {
       "name": "cd",
       "role": "delivery",
-      "summary": "Converge the CD project (up/down/plan/status) and its provider connections; other subcommands are hobo deploy",
+      "summary": "Move builds between environments (status/promote/rollback/logs) and converge the CD project (up/down/plan)",
       "cli": "hobo cd",
       "mcpTool": "cd",
       "capability": {
@@ -252,6 +240,18 @@
       "capability": {
         "port": "hobo:mcp",
         "resource": "tool:can-deploy",
+        "verb": "call"
+      }
+    },
+    {
+      "name": "status",
+      "role": "read-only",
+      "summary": "Show whether this app is deployed and what is running",
+      "cli": "hobo status",
+      "mcpTool": "status",
+      "capability": {
+        "port": "hobo:mcp",
+        "resource": "tool:status",
         "verb": "call"
       }
     },

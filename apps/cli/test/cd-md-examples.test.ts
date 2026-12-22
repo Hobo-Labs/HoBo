@@ -6,9 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseRelease, releaseId } from "@hobo/cd-core/freight";
 import { pinned } from "@hobo/cd-core/testing/artifacts";
-import { DEPLOY_SUBCOMMANDS } from "@hobo/commands";
+import { CD_SUBCOMMANDS } from "@hobo/commands";
 import { repoRoot } from "@hobo/repo-root";
 import { beforeAll, describe, expect, it } from "vitest";
+import { isCdReleaseCommand } from "../src/cd-release-command.js";
 import {
 	createComposedHoboCli,
 	createDefaultYardRuntime,
@@ -88,16 +89,19 @@ async function inHome<Result>(
 
 const EXAMPLES = examples(CD_MD);
 const SERVED = EXAMPLES.filter((example) => example.startsWith("hobo serve "));
-const operatorLine = (line: string) => line.startsWith("hobo cd ");
+const operatorLine = (line: string) =>
+	line.startsWith("hobo cd ") && isCdReleaseCommand(line.split(/\s+/u)[2]);
+const APP = EXAMPLES.filter((example) => example.startsWith("hobo status"));
 const PIPED = EXAMPLES.filter((example) => example.endsWith("-file -"));
 const DISPATCHED = EXAMPLES.filter(
 	(example) =>
 		!SERVED.includes(example) &&
+		!APP.includes(example) &&
 		!PIPED.includes(example) &&
 		!operatorLine(example),
 );
 const BINARY_RUNS = existsSync(BIN)
-	? [...SERVED, ...PIPED, DISPATCHED[0] ?? "hobo deploy"]
+	? [...SERVED, ...PIPED, DISPATCHED[0] ?? "hobo cd"]
 	: [];
 const binaryRan = new Map<string, Promise<Ran>>();
 
@@ -116,12 +120,11 @@ describe("CD.md examples", () => {
 			expect(example, example).not.toMatch(/[<>[\]|]/);
 	});
 
-	it("cover every hobo deploy subcommand", () => {
-		for (const sub of DEPLOY_SUBCOMMANDS.subcommands.keys())
+	it("cover every hobo cd subcommand", () => {
+		for (const sub of CD_SUBCOMMANDS.subcommands.keys())
 			expect(
 				EXAMPLES.some(
-					(e) =>
-						e === `hobo deploy ${sub}` || e.startsWith(`hobo deploy ${sub} `),
+					(e) => e === `hobo cd ${sub}` || e.startsWith(`hobo cd ${sub} `),
 				),
 				sub,
 			).toBe(true);

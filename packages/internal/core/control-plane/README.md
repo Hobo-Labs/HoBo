@@ -360,7 +360,7 @@ const result = await plane.deliver(fx.set);
 // result.apply.activeCredentialsAfter === 0
 ```
 
-CLI: `hobo deploy status|logs|rollback`, `hobo incident status|open` — each drives
+CLI: `hobo cd status|logs|rollback`, `hobo incident status|open` — each drives
 the shipped plane (real deliver events for logs; real A2H/self-heal dispositions).
 
 ## Architecture

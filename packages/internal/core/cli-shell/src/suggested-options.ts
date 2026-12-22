@@ -1,6 +1,6 @@
 import { RefusedOptionError, UsageError } from "./errors.js";
 import { parseArgv } from "./parse.js";
-import { VERB_SUBCOMMANDS } from "./subcommands.js";
+import { resolveSubcommand, VERB_SUBCOMMANDS } from "./subcommands.js";
 import { verbNames } from "./verbs.js";
 
 export type AcceptsOption = (
@@ -20,6 +20,14 @@ const OPTION_SPAN = /(?<!\w)`(--?[a-z][a-z0-9-]*)/giu;
 const WORDS = /^[a-z][a-z-]*(?:\|[a-z][a-z-]*)*$/u;
 
 const SELF_PARSED_VERBS: ReadonlySet<string> = new Set(["ci", "cd", "fleet"]);
+
+function selfParsed(verb: string, words: readonly string[]): boolean {
+	if (!SELF_PARSED_VERBS.has(verb)) return false;
+	const verbTable = VERB_SUBCOMMANDS.get(verb);
+	return (
+		verbTable === undefined || resolveSubcommand(verbTable, words) === undefined
+	);
+}
 
 function refusesOption(argv: readonly string[]): boolean {
 	try {
@@ -83,7 +91,7 @@ function optionsIn(text: string): readonly string[] {
 
 export function undeclaredOptions(
 	text: string,
-	selfParsed: Readonly<Record<string, AcceptsOption>> = {},
+	ownParsers: Readonly<Record<string, AcceptsOption>> = {},
 ): readonly UndeclaredOption[] {
 	const joined = text
 		.replace(/\n[ \t]+(?=\[)/gu, " ")
@@ -94,10 +102,10 @@ export function undeclaredOptions(
 	const found: UndeclaredOption[] = [];
 	for (const match of commands) {
 		const verb = match.groups?.verb ?? "";
-		const own = selfParsed[verb];
-		if (own === undefined && SELF_PARSED_VERBS.has(verb)) continue;
 		const accepts: AcceptsOption =
-			own ?? ((words, option) => shellAccepts([verb, ...words], option));
+			ownParsers[verb] ??
+			((path, option) =>
+				selfParsed(verb, path) || shellAccepts([verb, ...path], option));
 		let words: readonly (readonly string[])[] = [[]];
 		for (const alternative of topLevelAlternatives(match.groups?.rest ?? "")) {
 			const named = leadingWords(alternative);
@@ -118,7 +126,7 @@ export function undeclaredOptions(
 	if (verbs.size === 0) return found;
 	for (const [, option = ""] of joined.matchAll(OPTION_SPAN)) {
 		const accepted = [...verbs].some((verb) => {
-			const own = selfParsed[verb];
+			const own = ownParsers[verb];
 			if (own !== undefined) return own([], option);
 			return SELF_PARSED_VERBS.has(verb) || anySubcommandAccepts(verb, option);
 		});

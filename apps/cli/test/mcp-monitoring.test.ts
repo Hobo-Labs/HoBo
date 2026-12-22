@@ -42,7 +42,7 @@ it("shows only authorized tools and typed read resources and rejects mixed input
 	expect((await call("tools/list"))?.result).toEqual({
 		tools: [
 			expect.objectContaining({
-				name: "deploy",
+				name: "cd",
 				annotations: expect.objectContaining({ readOnlyHint: true }),
 			}),
 			expect.objectContaining({

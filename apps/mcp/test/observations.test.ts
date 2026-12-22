@@ -31,7 +31,7 @@ function setup(
 		projections: { [source]: projection },
 	});
 	const grant = authGranting([
-		"deploy",
+		"cd",
 		"governance-audit",
 		"governance-budget",
 		source,
@@ -51,7 +51,7 @@ it("lists only granted installed sources and binds cursors to the grant, source 
 	}));
 	const { server, auth, grant, clock, run } = setup(read);
 	expect(server.authorizedTools(auth)).toEqual([
-		"deploy",
+		"cd",
 		source,
 		"governance-audit",
 	]);
@@ -97,8 +97,8 @@ it("lists only granted installed sources and binds cursors to the grant, source 
 });
 it("projects only decisions for this grant and omits identifiers and raw payloads", async () => {
 	const { server, auth } = setup(async () => ({ rows: [], more: false }));
-	await server.callTool("deploy", { args: ["rollback", "private"] }, auth);
-	await server.callTool("deploy", { args: ["status"] }, auth);
+	await server.callTool("cd", { args: ["rollback", "private"] }, auth);
+	await server.callTool("cd", { args: ["status"] }, auth);
 	const result = await server.callTool("governance-audit", {}, auth);
 	const page = parseObservationPage(result.output);
 	expect(page.rows?.map((r) => r.state)).toEqual(["denied", "allowed"]);
@@ -270,7 +270,7 @@ it("expires the local projection without compacting security events or skipping 
 		rows: [],
 		more: false,
 	}));
-	const add = () => server.callTool("deploy", { args: ["rollback"] }, auth);
+	const add = () => server.callTool("cd", { args: ["rollback"] }, auth);
 	const read = async (cursor?: string) =>
 		server.callTool("governance-audit", cursor ? { args: [cursor] } : {}, auth);
 	for (let i = 0; i < 250; i++) await add();
@@ -316,7 +316,7 @@ it("rejects local audit cursors across independent windows with identical grant 
 		second = client();
 	for (const auth of [first, second])
 		for (let i = 0; i < 26; i++)
-			await server.callTool("deploy", { args: ["rollback"] }, auth);
+			await server.callTool("cd", { args: ["rollback"] }, auth);
 	const page = parseObservationPage(
 		(await server.callTool("governance-audit", {}, first)).output,
 	);

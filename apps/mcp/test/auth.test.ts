@@ -145,7 +145,7 @@ describe("deny-by-default scope enforcement", () => {
 });
 
 describe("SVID scope resolved through @hobo/identity-core", () => {
-	async function issue(resource: "tool:deploy" | "tool:plan") {
+	async function issue(resource: "tool:cd" | "tool:plan") {
 		const attestor = createFixtureHostAttestor({ hostId: "host-1" });
 		const identity = new IdentityService({
 			issuerUrl: "https://yard.example.com",
@@ -187,7 +187,7 @@ describe("SVID scope resolved through @hobo/identity-core", () => {
 	}
 
 	it("restricts a verified workload to its current enrollment and denies stale handles", async () => {
-		const { identity, issued, now } = await issue("tool:deploy");
+		const { identity, issued, now } = await issue("tool:cd");
 		let clock = Date.parse(now);
 		const binding = {
 			tenant: "acme",
@@ -222,17 +222,17 @@ describe("SVID scope resolved through @hobo/identity-core", () => {
 		const restricted = await verify(request);
 		if (!restricted?.monitoring) throw new Error("Expected monitoring access");
 		const grant = restricted.monitoring;
-		expect(grant.resolve(restricted, "deploy", { args: ["status"] })).toEqual({
+		expect(grant.resolve(restricted, "cd", { args: ["status"] })).toEqual({
 			cwd: "/yard",
 			camp: "prod",
 			args: ["status"],
 		});
 		for (const action of ["rollback", "promote", "logs", "secret"])
 			expect(
-				grant.resolve(restricted, "deploy", { args: [action] }),
+				grant.resolve(restricted, "cd", { args: [action] }),
 			).toBeUndefined();
 		expect(
-			grant.resolve(restricted, "deploy", {
+			grant.resolve(restricted, "cd", {
 				args: ["status"],
 				camp: "staging",
 			}),
@@ -249,7 +249,7 @@ describe("SVID scope resolved through @hobo/identity-core", () => {
 				),
 			).toBeUndefined();
 		clock = Date.parse(issued.svid.expiresAt);
-		expect(grant.permits(restricted, "deploy")).toBe(false);
+		expect(grant.permits(restricted, "cd")).toBe(false);
 		expect(await verify(request)).toBeUndefined();
 		clock = Date.parse(now);
 		expect(
@@ -259,7 +259,7 @@ describe("SVID scope resolved through @hobo/identity-core", () => {
 				now,
 			}).status,
 		).toBe("revoked");
-		expect(grant.permits(restricted, "deploy")).toBe(false);
+		expect(grant.permits(restricted, "cd")).toBe(false);
 		expect(await verify(request)).toBeUndefined();
 	});
 

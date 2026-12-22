@@ -128,12 +128,6 @@ export type NpmPublishDeps = {
 	) => Promise<Awaited<ReturnType<typeof qualifyReleaseCandidate>>>;
 };
 
-/**
- * Stage the SDK tarballs, sign each one's provenance, record tarballs and
- * bundles as release Freight and promote it into `hobo-release/npm-candidate`
- * through `hobo deploy` (scripts/ci/create-github-release.mts), whose realizer
- * publishes. Anything but a qualified verdict throws.
- */
 export async function publishNpmSdkArtifacts(
 	options: {
 		stagingDir: string;
@@ -150,7 +144,7 @@ export async function publishNpmSdkArtifacts(
 	}
 	if (!options.freightHome?.trim()) {
 		throw new Error(
-			"npm publish needs release Freight: set HOBO_RELEASE_CD_HOME to the hobo deploy journal directory",
+			"npm publish needs release Freight: set HOBO_RELEASE_CD_HOME to the hobo cd journal directory",
 		);
 	}
 	const credentials =

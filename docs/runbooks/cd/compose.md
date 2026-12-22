@@ -1,19 +1,19 @@
 ---
 type: Runbook
 title: "HoBo.CD runbook: Composition and the hobo binary"
-description: "hobo deploy, hobo serve cd and hobo incident. Assembled from the Runbook section of apps/cli/CD.md."
+description: "hobo cd, hobo serve cd and hobo incident. Assembled from the Runbook section of apps/cli/CD.md."
 tags: [hobo, cd, runbook, compose]
 ---
 
 # HoBo.CD runbook: Composition and the hobo binary
 
-hobo deploy, hobo serve cd and hobo incident. This page is assembled from the **Runbook** section of `apps/cli/CD.md`,
+hobo cd, hobo serve cd and hobo incident. This page is assembled from the **Runbook** section of `apps/cli/CD.md`,
 which stays the source of truth; update that section and re-assemble. The
 symptom index is [index.md](./index.md).
 
 ## Procedures
 
-- **`compose-realizer-missing`** on `serve cd` or `deploy reconcile`: no
+- **`compose-realizer-missing`** on `serve cd` or `cd reconcile`: no
   conductor realizer is composed for the Station. Configure one (Kubernetes
   fleets via `HOBO_CD_KUBE_FLEET`, the hosting-transition or orchestrator
   realizer through the host API), enroll agents for agent-mode Camps, or use

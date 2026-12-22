@@ -1180,9 +1180,6 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		before(block, "release-freight-cli.mts restore", "publish-npm-sdk.mts");
 	});
 
-	// Every release job that runs `hobo deploy` used to build @hobo/hobo itself,
-	// which ran each one past the 20-minute job limit. One job builds it; the
-	// others restore that build, bound to its digest and revision.
 	const consumers = {
 		"release-publish": "push-release-ghcr-images.mts",
 		"release-publish-cli": "push-release-ghcr-images.mts",
@@ -1351,7 +1348,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 			before(block, "release-freight-cli.mts restore", deploy);
 		});
 
-	it("publishes npm and GHCR only through hobo deploy promote: no npm publish, no docker push", () => {
+	it("publishes npm and GHCR only through hobo cd promote: no npm publish, no docker push", () => {
 		expect(job("release-npm")).not.toMatch(/--provenance|npmPublishArgs/u);
 		expect(job("release-publish")).not.toMatch(/docker push/u);
 		const npm = readFileSync(

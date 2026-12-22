@@ -6,7 +6,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 describe("push-release-ghcr-images wiring", () => {
-	it("publishes only through hobo deploy: an exported OCI layout, never docker push", async () => {
+	it("publishes only through hobo cd: an exported OCI layout, never docker push", async () => {
 		const { readFileSync } = await import("node:fs");
 		const { join } = await import("node:path");
 		const source = readFileSync(
@@ -790,7 +790,7 @@ describe("dockerOciSaveSupport (the host docker save must run on)", () => {
 	});
 });
 
-describe("publishReleaseGhcrImages (release Freight for hobo deploy)", () => {
+describe("publishReleaseGhcrImages (release Freight for hobo cd)", () => {
 	it("reads shared blobs once across release images", async () => {
 		const { readOciLayout } = await import(
 			"../release/build-release-oci-image.mts"

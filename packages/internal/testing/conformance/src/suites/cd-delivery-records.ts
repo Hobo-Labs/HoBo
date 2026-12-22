@@ -1,9 +1,3 @@
-// Delivery-as-code conformance (ADR-0182 D3, D4, D21, D24).
-// A `hobo.delivery.ts` module exports sources, trusted publishers, windows and
-// pipelines; `hobo deploy pipeline apply --file` applies them. This suite
-// checks the module before anything reaches the gate: the graph, lineage
-// shape, fan-out shape, shadow-before-enforce, pinned trust, and that no
-// record carries a secret.
 import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	type CdConformanceReport,
