@@ -290,9 +290,7 @@ export function typescriptTokenizer(ts: TypescriptLike): CodeTokenizer {
 
 export function loadTokenizer(): CodeTokenizer | undefined {
 	try {
-		const ts = createRequire(import.meta.url)(
-			"typescript-legacy",
-		) as TypescriptLike;
+		const ts = createRequire(import.meta.url)("typescript") as TypescriptLike;
 		return typescriptTokenizer(ts);
 	} catch {
 		return undefined;

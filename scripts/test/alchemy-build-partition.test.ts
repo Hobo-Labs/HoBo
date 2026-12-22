@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import ts from "typescript-legacy";
+import ts from "typescript";
 import { expect, it } from "vitest";
 
 it("builds every adapter source in one of the bounded TypeScript projects", () => {
