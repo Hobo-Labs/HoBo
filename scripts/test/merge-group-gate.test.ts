@@ -1402,6 +1402,7 @@ describe("merge-group S0 gate set scope", () => {
 					'case "$*" in',
 					"  *ensure-nbgv-toolchain.mts*) exit ${TOOLCHAIN_EXIT:-0} ;;",
 					"  *build-workspace.mts*) exit ${GENERATED_EXIT:-0} ;;",
+					"  *release-freight-cli.mts*) exit ${PACK_EXIT:-0} ;;",
 					"  *build-plugin.mts*) exit ${BUNDLE_EXIT:-0} ;;",
 					"  *check-plugin.ts*) exit ${PLUGIN_EXIT:-0} ;;",
 					`  *proven-tree.mts*) n=$(( $(cat ${JSON.stringify(count)} 2>/dev/null || echo 0) + 1 )); echo "$n" > ${JSON.stringify(count)}; if [ "$n" = 1 ]; then printf '%s\\n' "$PROVEN_OUT"; else printf '%s\\n' "$PROVEN_RECHECK"; fi ;;`,
@@ -1442,6 +1443,7 @@ describe("merge-group S0 gate set scope", () => {
 					EQUAL_TREES: "false",
 					TURBO_CACHE: "local:rw",
 					TURBO_CACHE_DIR: turboCache,
+					LANE_TMP: directory,
 					...env,
 				},
 			});
@@ -1471,7 +1473,7 @@ describe("merge-group S0 gate set scope", () => {
 	it("fails closed for any failed cold validation step and honors either cache tier", () => {
 		fc.assert(
 			fc.property(
-				fc.constantFrom("GENERATED", "BUNDLE", "TOOLCHAIN", "PLUGIN"),
+				fc.constantFrom("GENERATED", "PACK", "BUNDLE", "TOOLCHAIN", "PLUGIN"),
 				fc.boolean(),
 				fc.boolean(),
 				(step, local, remote) => {
@@ -1507,6 +1509,9 @@ describe("merge-group S0 gate set scope", () => {
 		const calls = runGate({ SCOPE_OUT: "repo-wide", EQUAL_TREES: "true" });
 		assert.ok(calls.some((call) => call.includes("assert-ci-contract.ts")));
 		assert.ok(
+			calls.some((call) => call.includes("sparse-checkout-closure.mts")),
+		);
+		assert.ok(
 			calls.every((call) => !call.includes("ci-runner-image-contract")),
 		);
 		assert.ok(
@@ -1531,6 +1536,9 @@ describe("merge-group S0 gate set scope", () => {
 
 	function assertPluginSequence(calls: readonly string[]): void {
 		const build = calls.indexOf(turboPluginBuild);
+		const pack = calls.findIndex((call) =>
+			call.includes("scripts/release/release-freight-cli.mts pack "),
+		);
 		const bundle = calls.findIndex((call) =>
 			call.includes("scripts/agent/build-plugin.mts"),
 		);
@@ -1538,7 +1546,7 @@ describe("merge-group S0 gate set scope", () => {
 			call.includes("scripts/agent/check-plugin.ts"),
 		);
 		assert.ok(
-			build >= 0 && bundle > build && verify > bundle,
+			build >= 0 && pack > build && bundle > pack && verify > bundle,
 			calls.join("\n"),
 		);
 		assert.equal(

@@ -68,15 +68,21 @@ ancestor with the base using `git merge-base --all`. It compares the two file
 lists from that ancestor, keeping both sides of renames. If a lower layer has
 already landed as a squash, an inherited file identical in the head and base
 does not count as an edit by the upper layer. It reads the
-workspace definition and package paths from the base tree. The stack waits
-when any of these conditions hold.
+workspace definition and package paths from the base tree. For a changed root
+`package.json`, `turbo.json` or toolchain pin it reads both versions from Git at
+fixed commits and classifies the edit with `affectedLanes`, the same function
+that selects package lanes. A root script or root task edit is therefore not
+workspace-wide, a task edit that names a package counts as a change to that
+package, and content that cannot be read or parsed counts as workspace-wide.
+The merge-group checkout omits file contents, so the check fetches the few it
+needs by commit and path. The stack waits when any of these conditions hold.
 
 - The two sides change a common package, or a workspace-wide input affects
   packages on the other side. Changing the workspace definition while both
   sides have changes also requires a refresh.
-- One side changes a lint engine, its rules or its configuration and the
-  other edits files selected by that engine. This includes root source
-  files and excludes generated files outside the lint scope.
+- One side changes a lint engine, its rules, its configuration or a root
+  `lint*` script and the other edits files selected by that engine. This
+  includes root source files and excludes generated files outside the lint scope.
 - One side changes a [whole-tree test](../../scripts/lib/repo-scan-tests.ts)
   and the other changes any file. For example, #6292 changed an allowance in
   `test/fixture-paths-at-root.test.ts` while #6280 removed the literal it covered.
