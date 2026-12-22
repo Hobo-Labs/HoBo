@@ -751,7 +751,8 @@ then the price the pricing engine quotes, then the budget policy) and gives a
 coded refusal for the rest; `runnerProvidersFromAccount` builds the providers
 from an account's offers and leases, and reads the hobo provider's health and
 active jobs from the hobo fleet's `FleetCapacity` when the caller passes
-`hoboCapacity`; `selectRunnerTier` and the other helpers in `tiers.ts` order the
+`hoboCapacity`; `authorizeObservedPools` marks a paid pool down when no claim
+covers its exact runner; `selectRunnerTier` and the other helpers in `tiers.ts` order the
 hobo fleet, ARC, a local box and GitHub-hosted. `memoryAdmitHeadroom` and
 `memoryAdmitParallelCount` (`src/admission/memory.ts`) answer whether a job's
 memory fits a host now. The generated parts of the docs site's runner routing
