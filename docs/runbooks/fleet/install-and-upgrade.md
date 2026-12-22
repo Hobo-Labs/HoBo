@@ -26,7 +26,10 @@ HoBo Fleet.
    token as `deploy/fleet/README.md` lists; edit `config/*.json` (issuer
    origin, tenant, NATS and relay URLs, OpenBao address).
 4. **NATS.** Start NATS (one server standalone, three in high availability).
-   Pin 2.15.3 or later; never below 2.14.3.
+   Run 2.15.3, the version tested here. Do not move to 2.15.4: it
+   refuses every device connection, because it no longer accepts an
+   authorization response signed by a scoped key, which is how the callout
+   signs it. Never run a version below 2.14.3.
 5. **Provision once.** `docker compose -f deploy/fleet/compose.<profile>.yml
    run --rm provision`, or apply the kustomization and let the
    `hobo-fleet-provision` job run. This is `hobo fleet ops provision
