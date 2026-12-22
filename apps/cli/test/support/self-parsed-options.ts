@@ -1,6 +1,7 @@
 import type { AcceptsOption } from "@hobo/cli-shell";
 import { parseArgv, RefusedOptionError } from "@hobo/cli-shell";
 import {
+	CD_SUBCOMMANDS,
 	isLifecycleAction,
 	LIFECYCLE_ACTIONS,
 	parseLifecycleArgs,
@@ -84,9 +85,11 @@ const cd: AcceptsOption = (words, option) => {
 	const [first] = words;
 	if (SHARED.has(option) || relayAccepts(option)) return true;
 	if (first === undefined)
-		return [...CD_RELEASE_COMMANDS, ...LIFECYCLE_ACTIONS].some((command) =>
-			cd([command], option),
-		);
+		return [
+			...CD_RELEASE_COMMANDS,
+			...LIFECYCLE_ACTIONS,
+			...CD_SUBCOMMANDS.subcommands.keys(),
+		].some((command) => cd(command.split(" "), option));
 	if (isCdReleaseCommand(first))
 		return acceptsCdReleaseOption(words, longName(option));
 	if (isLifecycleAction(first))
@@ -94,8 +97,8 @@ const cd: AcceptsOption = (words, option) => {
 			lifecycleAccepts(option) || (first === "up" && STAGED_OPTIONS.has(option))
 		);
 	return (
-		shellAccepts(["deploy", ...words, option]) &&
-		shellAccepts(["deploy", ...words, option, "value"])
+		shellAccepts(["cd", ...words, option]) &&
+		shellAccepts(["cd", ...words, option, "value"])
 	);
 };
 

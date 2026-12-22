@@ -332,7 +332,7 @@ function deploy(
 	return new Promise((resolve, reject) => {
 		const child = spawn(
 			process.execPath,
-			[BIN, "deploy", ...argv, "--cwd", home, "--json"],
+			[BIN, "cd", ...argv, "--cwd", home, "--json"],
 			{
 				cwd: REPO,
 				env: {
@@ -366,10 +366,6 @@ function deploy(
 	});
 }
 
-/**
- * `hobo deploy agent run … --json` of the built binary, stopped with SIGTERM
- * after `ms` unless it exits first (a refusal exits at once).
- */
 function runAgentFor(
 	home: string,
 	argv: readonly string[],
@@ -380,7 +376,7 @@ function runAgentFor(
 	return new Promise((resolve, reject) => {
 		const child = spawn(
 			process.execPath,
-			[BIN, "deploy", "agent", "run", ...argv, "--cwd", home, "--json"],
+			[BIN, "cd", "agent", "run", ...argv, "--cwd", home, "--json"],
 			{
 				cwd: REPO,
 				env: {

@@ -3,8 +3,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { create } from "@bufbuild/protobuf";
 import {
 	CD_DEFAULTS,
+	PipelineRecordSchema,
 	PromotionState,
 	ReconcilerMode,
 	RolloutStrategy,
@@ -12,16 +15,13 @@ import {
 } from "@hobo/cd-core";
 import { assertToolSurfaceParity } from "@hobo/mcp";
 import { describe, expect, it } from "vitest";
+import { createCdDeliveryCommand } from "../src/cd-delivery-command.js";
 import {
 	CD_DEPLOY_ACTIONS,
 	CD_DEPLOY_SUBCOMMANDS,
 	matchCdSubcommand,
 	runCdDeploySubcommand,
 } from "../src/cd-deploy.js";
-import {
-	createCdDeployFallback,
-	createDeployCommand,
-} from "../src/deploy-command.js";
 import { createIncidentCommand } from "../src/incident-command.js";
 import {
 	type Call,
@@ -34,7 +34,6 @@ import {
 	runInput,
 } from "./support/cd-fakes.js";
 
-// Every `hobo deploy` subcommand the CD surface requires.
 const REQUIRED = [
 	"freight record",
 	"freight list",
@@ -90,7 +89,7 @@ const REQUIRED = [
 	"agent accept",
 ] as const;
 
-describe("hobo deploy CD subcommands (WP18)", () => {
+describe("hobo cd CD subcommands (WP18)", () => {
 	it("pipeline graph shows each node and its available freight", async () => {
 		const calls: Call[] = [];
 		const cd = fakeCd(
@@ -228,7 +227,7 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 
 	it("provides every subcommand the plan names, each with a usage line", () => {
 		for (const name of REQUIRED) {
-			expect(CD_DEPLOY_SUBCOMMANDS[name]?.usage, name).toMatch(/^hobo deploy /);
+			expect(CD_DEPLOY_SUBCOMMANDS[name]?.usage, name).toMatch(/^hobo cd /);
 		}
 		// Every mutating subcommand maps to a governed CdAction (D15).
 		for (const sub of Object.keys(CD_DEPLOY_ACTIONS))
@@ -239,7 +238,7 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 		const openCd = async () => {
 			throw new Error("Unexpected host open");
 		};
-		const command = createDeployCommand({ openCd, env: {} });
+		const command = createCdDeliveryCommand({ openCd, env: {} });
 		for (const parts of [
 			["missing"],
 			["restore", "bad"],
@@ -254,7 +253,7 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 			{ HOBO_CD_APPLICATION_TARGETS: "external" },
 		])
 			expect(
-				await createDeployCommand({ openCd, env }).run(
+				await createCdDeliveryCommand({ openCd, env }).run(
 					runInput(["camp", "enroll", "restore"]),
 				),
 			).toMatchObject({ status: "usage" });
@@ -291,7 +290,7 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 		);
 		const runtime = host(cd);
 		const flags = { pipeline: "web", node: "preview" };
-		const command = createDeployCommand({
+		const command = createCdDeliveryCommand({
 			env: {},
 			hoboHome: "/tmp/h",
 			openCd: async () => ({
@@ -449,10 +448,10 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 		expect(out).toMatchObject({
 			ok: false,
 			status: "usage",
-			code: "HOBO_DEPLOY_USAGE",
+			code: "HOBO_CD_USAGE",
 		});
 		expect(out.message).toMatch(/missing --camp/);
-		expect(out.remediation?.[0]).toMatch(/^hobo deploy promote/);
+		expect(out.remediation?.[0]).toMatch(/^hobo cd promote/);
 		const unknown = await runCdDeploySubcommand(
 			host(fakeCd()),
 			["freight", "explode"],
@@ -460,7 +459,7 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 		);
 		expect(unknown.status).toBe("usage");
 		expect(
-			unknown.remediation?.every((u) => u.startsWith("hobo deploy freight")),
+			unknown.remediation?.every((u) => u.startsWith("hobo cd freight")),
 		).toBe(true);
 	});
 
@@ -477,7 +476,7 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 		expect(out).toMatchObject({
 			ok: false,
 			code: "cd-not-found",
-			remediation: ["hobo deploy freight list"],
+			remediation: ["hobo cd freight list"],
 		});
 	});
 
@@ -528,6 +527,119 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 		);
 		expect(Object.keys(agent)).toEqual(Object.keys(human));
 		expect(agent.data).toEqual(human.data);
+	});
+
+	it("status shows what each environment runs and what is moving through the pipeline", async () => {
+		const next = `sha256:${"a".repeat(64)}`;
+		const later = `sha256:${"b".repeat(64)}`;
+		const aliases = new Map<unknown, string>([
+			[FREIGHT.freightId, "brave-otter"],
+			[next, "calm-fox"],
+			[later, "new-owl"],
+		]);
+		const cd = fakeCd({
+			inventory: {
+				list: () =>
+					["yard/staging", "yard/prod", "yard/other"].map((campId) => ({
+						topology: { campId },
+					})),
+			},
+			desired: {
+				current: (campId) =>
+					campId === "yard/other"
+						? undefined
+						: {
+								setId: `set-${campId}`,
+								freightId: campId === "yard/prod" ? FREIGHT.freightId : next,
+							},
+			},
+			freight: { get: (id) => ({ alias: aliases.get(id) }) },
+			pipelines: {
+				get: (name) => (name === "web" ? {} : undefined),
+				list: () => [
+					create(PipelineRecordSchema, {
+						name: "web",
+						nodes: [
+							{ name: "staging", campIds: ["yard/staging"] },
+							{
+								name: "prod",
+								campIds: ["yard/prod"],
+								fromNodes: ["staging"],
+							},
+						],
+					}),
+				],
+				available: (input) =>
+					isDeepStrictEqual(input, { pipeline: "web", node: "prod" })
+						? [{ freightId: next }, { freightId: later }]
+						: [],
+			},
+			promotions: {
+				list: (query) =>
+					[
+						promotion({
+							promotionId: "prm-2",
+							freightId: next,
+							pipeline: "web",
+							node: "prod",
+							state: PromotionState.AWAITING_APPROVAL,
+						}),
+						promotion({
+							promotionId: "prm-1",
+							pipeline: "web",
+							node: "prod",
+							state: PromotionState.PROMOTED,
+						}),
+					].filter(
+						({ targetCampIds }) =>
+							query === undefined ||
+							targetCampIds.some((campId) =>
+								JSON.stringify(query).includes(campId),
+							),
+					),
+			},
+		});
+		const all = await runCdDeploySubcommand(host(cd), ["status"], {});
+		expect(all.message).toBe(
+			[
+				"3 environment(s), 1 pipeline(s), 1 promotion(s) in flight",
+				"Environments",
+				"  yard/staging: calm-fox",
+				"  yard/prod: brave-otter; prm-2 awaiting approval",
+				"  yard/other: nothing",
+				"Pipeline web",
+				"  staging: calm-fox",
+				"  prod: brave-otter",
+				"    calm-fox -> yard/prod: awaiting approval (prm-2)",
+				"    ready to promote: new-owl",
+			].join("\n"),
+		);
+		const one = await runCdDeploySubcommand(host(cd), ["status"], {
+			camp: "yard/prod",
+			format: "json",
+		});
+		expect(one.data).toMatchObject({
+			camps: [
+				{
+					campId: "yard/prod",
+					build: { alias: "brave-otter" },
+					promotions: [{ promotionId: "prm-2" }, { promotionId: "prm-1" }],
+				},
+			],
+			pipelines: [{ name: "web" }],
+		});
+		const elsewhere = await runCdDeploySubcommand(host(cd), ["status"], {
+			camp: "yard/other",
+		});
+		expect(elsewhere.data?.pipelines).toEqual([]);
+		const unknown = await runCdDeploySubcommand(host(cd), ["status"], {
+			pipeline: "nope",
+		});
+		expect(unknown).toMatchObject({
+			ok: false,
+			code: "cd-not-found",
+			remediation: ["hobo cd pipeline list"],
+		});
 	});
 
 	it("freight approve clamps the hotfix TTL to CD_DEFAULTS.hotfixApprovalMaxMs", async () => {
@@ -657,7 +769,7 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 			},
 			calls,
 		);
-		const deploy = createDeployCommand({
+		const deploy = createCdDeliveryCommand({
 			env: {},
 			openCd: async () => ({
 				ok: true,
@@ -706,7 +818,7 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 
 	it("refuses an unreadable publisher token instead of polling without it", async () => {
 		const calls: Call[] = [];
-		const deploy = createDeployCommand({
+		const deploy = createCdDeliveryCommand({
 			env: {},
 			openCd: async () => ({
 				ok: true,
@@ -845,10 +957,10 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 	});
 });
 
-describe("createDeployCommand", () => {
+describe("createCdDeliveryCommand", () => {
 	it("shows help with every subcommand when run without one", async () => {
-		const out = await createDeployCommand({ env: {} }).run(runInput([]));
-		expect(out.code).toBe("HOBO_DEPLOY_HELP");
+		const out = await createCdDeliveryCommand({ env: {} }).run(runInput([]));
+		expect(out.code).toBe("HOBO_CD_HELP");
 		expect(out.remediation?.length).toBeGreaterThanOrEqual(REQUIRED.length);
 	});
 
@@ -864,7 +976,11 @@ describe("createDeployCommand", () => {
 				},
 			};
 		};
-		const cmd = createDeployCommand({ env: {}, hoboHome: "/tmp/h", openCd });
+		const cmd = createCdDeliveryCommand({
+			env: {},
+			hoboHome: "/tmp/h",
+			openCd,
+		});
 		const real = await cmd.run(runInput(["status"]));
 		const sim = await cmd.run(runInput(["status"], { simulate: true }));
 		expect(seen).toEqual([false, true]);
@@ -873,40 +989,8 @@ describe("createDeployCommand", () => {
 		expect(sim.message).toMatch(/simulated/);
 	});
 
-	it("gives hobo cd <subcommand> the options hobo deploy parses", async () => {
-		const seen: unknown[] = [];
-		const cd = createCdDeployFallback({
-			run: async ({ verb, args, flags }) => {
-				seen.push({ verb, args, json: flags.json, ...flags.subcommandOptions });
-				return { ok: true };
-			},
-		});
-		const input = runInput(["status"], { json: true });
-		await cd.run({
-			...input,
-			verb: "cd",
-			args: ["freight", "list", "--simulate", "--limit", "2"],
-		});
-		expect(seen).toEqual([
-			{
-				verb: "deploy",
-				args: ["freight", "list"],
-				json: true,
-				simulate: true,
-				limit: "2",
-			},
-		]);
-		await expect(
-			cd.run({
-				...input,
-				verb: "cd",
-				args: ["freight", "list", "--reason", "x"],
-			}),
-		).rejects.toThrow('Unknown option "--reason"');
-	});
-
 	it("an unopenable CD runtime is a typed refusal with a next step", async () => {
-		const cmd = createDeployCommand({
+		const cmd = createCdDeliveryCommand({
 			env: {},
 			hoboHome: "/tmp/h",
 			openCd: async () =>
@@ -921,7 +1005,7 @@ describe("createDeployCommand", () => {
 	});
 
 	it("keeps hosting-* supervision", async () => {
-		const out = await createDeployCommand({ env: {} }).run(
+		const out = await createCdDeliveryCommand({ env: {} }).run(
 			runInput(["hosting-status", "dep-1"]),
 		);
 		expect(out.code).toBe("HOBO_HOSTING_NOT_CONFIGURED");

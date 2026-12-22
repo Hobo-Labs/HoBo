@@ -251,10 +251,10 @@ it("distinguishes the existing Bindle and pinned registry handoffs", async (cont
 		ok: true,
 		data: {
 			nextSteps: expect.arrayContaining([
-				expect.stringContaining("hobo deploy promote"),
+				expect.stringContaining("hobo cd promote"),
 			]),
 		},
-		message: expect.stringContaining("hobo deploy camp list --yard"),
+		message: expect.stringContaining("hobo cd camp list --yard"),
 	});
 	await writeFile(join(root, "hobo.bindle.json"), "{}");
 	const bindle = await inspect();

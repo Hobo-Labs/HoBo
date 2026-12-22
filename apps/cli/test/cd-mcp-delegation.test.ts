@@ -90,7 +90,7 @@ async function fixture(
 		tenant,
 		principal,
 		scope: [
-			...["up", "down", "deploy", "cd", "ci"].map(capabilityForTool),
+			...["up", "down", "cd", "ci"].map(capabilityForTool),
 			cdAgentCapability("checkout", "prod", "inspect-source"),
 			cdAgentCapability("checkout", "prod", "propose"),
 		].map(({ port, resource, verb }) => ({ port, resource, verbs: [verb] })),
@@ -439,7 +439,7 @@ describe("CD delegation over stdio", () => {
 		bad.push(
 			call(20, ["up", "--hand-off"]),
 			call(21, ["deploy"], "up"),
-			call(22, ["deploy"], "deploy"),
+			call(22, ["status"], "cd"),
 			call(23, [...propose, ["--execute"]]),
 			call(24, propose, "cd", { principal: "owner" }),
 			call(25, inspect, "cd", { cwd: "/" }),

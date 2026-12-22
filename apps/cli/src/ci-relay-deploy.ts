@@ -19,14 +19,6 @@ import {
 // declaration and the commit it pins), promoted through the relay's pipeline
 // (`deploy/delivery.ts`: preview, then production, which takes only Freight
 // preview qualified) and the CD gate, and realized by a conductor reconciler
-// whose realizer is `createVercelDeployProvider`'s git-artifact mode: the
-// settings first, then one deployment for the whole Bindle. `--wait` drives the
-// promotion to its end: READY, then the node's probes (`/healthz` for
-// preview, `/healthz` and `/readyz` for production, failing closed on no
-// data), then qualification. Without `--wait` the command returns once the
-// deployment exists, unverified. The journal is the shared CD journal
-// (`<HOBO_HOME>/cd`, or the store HOBO_CD_SQLITE_PATH / HOBO_CD_POSTGRES_URL
-// names), the one `hobo deploy` reads.
 //
 // `--provision` first attaches the chosen Marketplace bindings (the cache)
 // with the Vercel CLI, idempotently (`ci-relay-provision.ts`).
@@ -432,7 +424,7 @@ function describeDelivery(
 			: []),
 		"  a conductor reconciler realizes it as the Vercel git deployment above, converged once Vercel reports READY",
 		`  --wait verifies it with probes of ${RELAY_VERIFY_PATHS[target].join(" and ")} at ${RELAY_VERIFY_ORIGIN[target]} (fail closed on no data) and qualifies it`,
-		"  in the shared CD journal (HOBO_HOME/cd, or HOBO_CD_SQLITE_PATH / HOBO_CD_POSTGRES_URL), the one hobo deploy reads",
+		"  in the shared CD journal (HOBO_HOME/cd, or HOBO_CD_SQLITE_PATH / HOBO_CD_POSTGRES_URL), the one hobo cd reads",
 	].join("\n");
 }
 

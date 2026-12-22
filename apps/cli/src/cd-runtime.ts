@@ -14,16 +14,6 @@ import type { YardDriver, YardEnrollment } from "./cd-production-yard.js";
 import { checkYardCapacity } from "./cd-yard-selection.js";
 
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/require-safety-comment-for-type-assertion -- SAFETY: config files and CLI flags read here are untrusted JSON narrowed before use; @hobo/cd-kube-fleet parses each realizer record itself. */
-/**
- * The HoBo host's CD runtime (ADR-0182 C2): opens the journal, builds
- * the declared topology, binds the host adapters and composes `@hobo/cd`
- * through `composeContinuousDelivery`. `hobo deploy`, `hobo incident`,
- * `hobo serve cd` and the `hobo up` delivery seam all open CD here, so there
- * is one composition and one path.
- *
- * Fixtures are reachable only with `--simulate`: the in-memory journal, the
- * in-memory artifact store and the labelled simulated realizer.
- */
 
 import { create } from "@bufbuild/protobuf";
 import type { CdIssuerSigningKey } from "@hobo/cd";
@@ -296,11 +286,6 @@ export type CdRuntimeOptions = Readonly<{
 	readCiArtifact?: Parameters<
 		typeof composeContinuousDelivery
 	>[0]["readCiArtifact"];
-	/**
-	 * A runner host's job ports (and, optionally, its container port) for
-	 * `hobo deploy agent run` with HOBO_CD_RUNNER_HOST (cd-agent.ts). The
-	 * container port defaults to the engine CLI; job ports have no default.
-	 */
 	runnerHost?: RunnerHostPorts;
 	/** How an agent's realizer waits between observations (default: a timer). */
 	sleep?: (ms: number) => Promise<void>;
@@ -693,7 +678,7 @@ async function openComposedCdRuntime(
 		return refusal(
 			"cd-conductor-conflict",
 			"Publication Camps and a Kubernetes fleet both need the conductor realizer.",
-			"Open publication Camps (--yard) and the Kubernetes fleet (HOBO_CD_KUBE_*) in separate hobo deploy runs, or compose one conductor through options.realizers.",
+			"Open publication Camps (--yard) and the Kubernetes fleet (HOBO_CD_KUBE_*) in separate hobo cd runs, or compose one conductor through options.realizers.",
 		);
 	}
 	const realizers: CdHostInputs["realizers"] = {
@@ -1390,7 +1375,7 @@ export function runnerHostPlannerProviders(
 								port,
 								features: [],
 								productId: port,
-								realizedBy: "runner-host realizer (hobo deploy agent run)",
+								realizedBy: "runner-host realizer (hobo cd agent run)",
 							},
 						],
 					},
@@ -2133,7 +2118,6 @@ export function createCatalogResolverRealizer(
 	} satisfies Realizer);
 }
 
-/** An agent-mode reconciler for `hobo deploy agent run` (outbound HTTPS only, I3). */
 export function agentReconciler(
 	input: Readonly<{
 		feedUrl: string;
@@ -2324,7 +2308,6 @@ function campsOf(flags: AgentRunFlags): CampId[] {
 		.filter((s) => s !== "") as CampId[];
 }
 
-/** `hobo deploy agent run`: an agent-mode reconciler loop until SIGINT/SIGTERM. */
 async function runAgentProcess(
 	input: Readonly<{
 		flags: AgentRunFlags;
@@ -2360,7 +2343,7 @@ async function runAgentProcess(
 		return refusal(
 			"agent-run-usage",
 			"agent run needs --feed https://…/v1/cd/, --reconciler, --key-file, --svid-file and --camp",
-			"hobo deploy agent run --feed <https://station/v1/cd/> --reconciler <id> --key-file <private.jwk.json> --svid-file <svid> --camp <a,b>",
+			"hobo cd agent run --feed <https://station/v1/cd/> --reconciler <id> --key-file <private.jwk.json> --svid-file <svid> --camp <a,b>",
 		);
 	const member =
 		input.machine && "enrollment" in input.machine

@@ -198,7 +198,7 @@ describe("CD runtime startup privacy", () => {
 				code: "cd-conductor-conflict",
 				message:
 					"Publication Camps and a Kubernetes fleet both need the conductor realizer.",
-				remediation: "in separate hobo deploy runs",
+				remediation: "in separate hobo cd runs",
 			});
 			if (result.ok) await result.value.close();
 		});
