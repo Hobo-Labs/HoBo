@@ -2,17 +2,17 @@ import { Cluster, Service, TaskDefinition } from "@alchemy.run/aws/ECS";
 import { Providers } from "@alchemy.run/aws/Providers";
 import { bindle } from "@hobo/bindles";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
-import { inMemoryState, Stack } from "alchemy";
-import * as Provider from "alchemy/Provider";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { expect, it } from "vitest";
 import {
 	expectPricingCoverage,
 	previewMappedResources,
 	stub,
 	withPlanDirectory,
-} from "../../../iac/alchemy/test/yard-plan.js";
+} from "@hobo/iac-alchemy-integration/testing/yard-plan";
+import { inMemoryState, Stack } from "alchemy";
+import * as Provider from "alchemy/Provider";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { expect, it } from "vitest";
 import { awsFargateContainerMappers } from "../src/aws-container-mapper.js";
 
 it("requires pricing coverage for every mapped container resource", async () => {
