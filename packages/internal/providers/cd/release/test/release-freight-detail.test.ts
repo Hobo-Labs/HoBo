@@ -181,6 +181,40 @@ describe("formatReleaseFreightBlockedReason for github pages", () => {
 			"RESOLVER_PROVIDER_REJECTED: provider=github pages-reason=github-permission-missing scope=cd-realize:hobo-release/pages-candidate credential=github-app://Hobo-Labs/HoBo",
 		);
 	});
+
+	it.each(["github-file-too-large", "github-reply-lost"])(
+		"prints %s with its scope",
+		(detailKind) => {
+			const detail = validateReasonStructuredDetail({
+				credentialRef: "github-app://Hobo-Labs/HoBo",
+				requestedScope: "cd-realize:hobo-release/pages-candidate",
+				detailKind,
+			});
+			expect(
+				formatReleaseFreightBlockedReason("RESOLVER_PROVIDER_REJECTED", detail),
+			).toBe(
+				`RESOLVER_PROVIDER_REJECTED: provider=github pages-reason=${detailKind} scope=cd-realize:hobo-release/pages-candidate credential=github-app://Hobo-Labs/HoBo`,
+			);
+		},
+	);
+
+	it("prints the method and status of a refused request, and drops any other text", () => {
+		const detailOf = (requestedScope: string) =>
+			validateReasonStructuredDetail({
+				credentialRef: "github-app://Hobo-Labs/HoBo",
+				requestedScope,
+				detailKind: "github-http-status",
+			});
+		expect(
+			formatReleaseFreightBlockedReason(
+				"RESOLVER_PROVIDER_REJECTED",
+				detailOf("POST:422"),
+			),
+		).toBe(
+			"RESOLVER_PROVIDER_REJECTED: provider=github pages-reason=github-http-status http=POST:422 credential=github-app://Hobo-Labs/HoBo",
+		);
+		expect(detailOf("POST:422 input was too large")).toBeUndefined();
+	});
 });
 
 describe("releaseFreightLogFragment", () => {
