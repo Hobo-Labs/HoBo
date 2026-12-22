@@ -566,6 +566,8 @@ Sources and pipelines (also as code: hobo.delivery.ts):
   hobo cd publisher define --file <publisher.json>
 Promotion:
   hobo cd promote <freight> --camp <a,b> [--pipeline <p> --node <n>] [--strategy <s>] [--propose]
+  hobo cd approve <promotion-id>
+  hobo cd reject <promotion-id> --reason <text>
   hobo cd logs --camp <camp> [--limit <n>]
   hobo cd rollback --camp <camp> --reason <text> [--to <set-id>]
   hobo cd reconcile --camp <camp>
