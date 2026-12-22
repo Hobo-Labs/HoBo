@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { undeclaredOptions } from "@hobo/cli-shell";
 import { CANONICAL_VERBS } from "@hobo/cli-shell/verbs";
 import { test } from "vitest";
-
 import {
 	checkCliDocs,
 	lintMarkdownContent,
@@ -44,6 +46,73 @@ test("canonical CLI spec maps every verb to an implementation issue", async () =
 		spec.retiredAliases.find((alias) => alias.name === "deploy"),
 		undefined,
 		"lifecycle deploy must not be retired while deploy is a canonical CD verb",
+	);
+});
+
+const CHECKED_BY_THEIR_PACKAGE =
+	/^(?:apps\/cli|packages\/internal\/core\/cli-shell)\//u;
+const NOT_A_SUGGESTION =
+	/^external\/|\/_generated\/|\/(?:test|fixtures)\/|\.test\./u;
+
+function commandTexts(file: string, text: string): readonly string[] {
+	const lines = text.replaceAll("\\\n", " ").split("\n");
+	if (!file.endsWith(".md")) return lines;
+	let fenced = false;
+	return lines.flatMap((line) => {
+		if (line.trimStart().startsWith("```")) {
+			fenced = !fenced;
+			return [];
+		}
+		return fenced
+			? [line]
+			: [...line.matchAll(/`([^`]+)`/gu)].map(([, span = ""]) => span);
+	});
+}
+
+function refusedSuggestions(file: string, text: string): readonly string[] {
+	return commandTexts(file, text).flatMap((command) =>
+		undeclaredOptions(command).map(
+			(refused) => `${file}: ${refused.command} ${refused.option}`,
+		),
+	);
+}
+
+test("guides and sources suggest only options the shell parser accepts", () => {
+	const files = execFileSync(
+		"git",
+		["ls-files", "-z", "*.md", "*.ts", "*.tsx", "*.mts", "*.astro", "*.sh"],
+		{ cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+	)
+		.split("\0")
+		.filter(
+			(file) =>
+				file !== "" &&
+				!CHECKED_BY_THEIR_PACKAGE.test(file) &&
+				!NOT_A_SUGGESTION.test(file),
+		);
+	assert.ok(files.includes("docs/reference/cli-verbs.md"));
+	assert.deepEqual(
+		files.flatMap((file) => {
+			const text = readFileSync(path.join(root, file), "utf8");
+			return /\bhobo [a-z]/u.test(text) ? refusedSuggestions(file, text) : [];
+		}),
+		[],
+	);
+});
+
+test("a refused option is named in a code span and in a fenced block", () => {
+	assert.deepEqual(
+		refusedSuggestions(
+			"guide.md",
+			[
+				"Run `hobo up ./platform --seed` with `--strategy`.",
+				"```sh",
+				"hobo deploy agent run --feed https://station.example/v1/cd/ \\",
+				"  --station https://station.example",
+				"```",
+			].join("\n"),
+		),
+		["guide.md: hobo up --seed", "guide.md: hobo deploy agent run --station"],
 	);
 });
 
