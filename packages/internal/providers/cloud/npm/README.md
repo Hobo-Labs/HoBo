@@ -145,7 +145,8 @@ the registry routing probes above did not perform a successful write.
   no snapshot.
 - **Contracts and data models.** `contracts/provider-npm-registry.pact.json`
   (consumer `HoBoCdReconciler`, provider `NpmCompatibleRegistry`) is served to
-  every test by `test/support/world.ts` and checked by
+  every test by `test/support/world.ts` (exported to other tests as
+  `@hobo/cloud-npm/testing/world`) and checked by
   `test/contract.test.ts`; `data-models/provider_npm.proto` and
   `provider_npm.cue` are vetted against real reconcile records by
   `test/surface.test.ts`.
