@@ -6,6 +6,7 @@ import {
 } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {
+	GITHUB_BLOB_UPLOAD_MAX_BYTES,
 	GITHUB_PAGES_SITE_PRODUCT_ID,
 	GithubPagesRefusal,
 	type GithubPagesResolverOptions,
@@ -22,11 +23,14 @@ import {
 	OIDC,
 	OWNER,
 	options,
+	RELEASE_COMMIT_MESSAGE,
+	RELEASE_SITE,
 	REPO,
 	request,
 	SITE_DEPLOY,
 	SITE_V1,
 	SITE_V2,
+	siteFreight,
 	TOKEN,
 } from "./support/world.js";
 
@@ -224,6 +228,7 @@ describe("branch mode: ambiguous outcomes are resolved by observation (I5)", () 
 		);
 		expect(error.code).toBe("RESOLVER_PROVIDER_REJECTED");
 		expect(error.message).toMatch(/not observable.*reply was lost/u);
+		expect(reasonOf(error)).toBe("github-reply-lost");
 		expect(world.publishedTree()).toBe(await treeOf(SITE_V1));
 		const retried = parsed(
 			await resolverFor().reconcile(
@@ -251,6 +256,46 @@ describe("branch mode: ambiguous outcomes are resolved by observation (I5)", () 
 			),
 		).toBe(true);
 		world.assertPactHonoured();
+	});
+
+	it("names the method and status of an upload GitHub refuses, and the next pass publishes", async () => {
+		const world = githubWorld();
+		const resolver = resolverFor({}, memoryStore(...RELEASE_SITE.blobs));
+		const release = request({
+			artifactDigest: RELEASE_SITE.digest,
+			commitMessage: RELEASE_COMMIT_MESSAGE,
+		});
+		world.faults.status = { prefix: "/git/blobs", status: 422 };
+		const error = await refusal(resolver.reconcile(release, world.transport));
+		expect(error).toMatchObject({
+			code: "RESOLVER_PROVIDER_REJECTED",
+			reason: "github-http-status",
+			httpStatus: "POST:422",
+		});
+		const retried = parsed(await resolver.reconcile(release, world.transport));
+		expect(retried.outputs.contentMatches).toBe(true);
+		world.assertPactHonoured();
+	});
+
+	it("refuses a file over GitHub's blob limit before it writes anything", async () => {
+		const world = githubWorld();
+		const large = siteFreight({
+			"index.html": "x".repeat(GITHUB_BLOB_UPLOAD_MAX_BYTES + 1),
+		});
+		const error = await refusal(
+			resolverFor({}, memoryStore(...large.blobs)).reconcile(
+				request({ artifactDigest: large.digest }),
+				world.transport,
+			),
+		);
+		expect(error).toMatchObject({
+			code: "RESOLVER_PRODUCT_UNSUPPORTED",
+			reason: "github-file-too-large",
+		});
+		expect(error.message).toContain('"index.html"');
+		expect(world.requests.filter((entry) => entry.method !== "GET")).toEqual(
+			[],
+		);
 	});
 
 	it("refuses a non-fast-forward with a typed reason when another writer moved the branch", async () => {
