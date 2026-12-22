@@ -725,17 +725,23 @@ function isBehaviorLane(check: Check) {
 }
 
 test("editing a feature file trips the behavior lane", () => {
-	const { checks } = plan(["test/features/cd-fleet.feature"]);
+	const { checks } = plan([
+		"examples/cd-conformance-kit/features/cd-fleet.feature",
+	]);
 	assert.ok(checks.some(isBehaviorLane));
 });
 
 test("editing a step definition trips the behavior lane", () => {
-	const { checks } = plan(["test/features/steps/steps.ts"]);
+	const { checks } = plan([
+		"examples/cd-conformance-kit/features/steps/cd.steps.ts",
+	]);
 	assert.ok(checks.some(isBehaviorLane));
 });
 
 test("the behavior lane builds its dependencies first, serially", () => {
-	const { checks } = plan(["test/features/cucumber.yaml"]);
+	const { checks } = plan([
+		"examples/cd-conformance-kit/features/cucumber.yaml",
+	]);
 	assert.ok(checks.some(isBehaviorLane));
 	const build = checks.find(
 		(check) =>
@@ -745,11 +751,10 @@ test("the behavior lane builds its dependencies first, serially", () => {
 	assert.equal(build?.serial, true);
 });
 
-test("the behavior lane also builds what the root step definitions import", () => {
-	// cucumber.yaml loads every features/steps/**/*.ts file on every run, and
-	// those steps import @hobo/conformance and the CD conformance kit from source,
-	// whose own dependencies resolve through dist/.
-	const { checks } = plan(["test/features/cucumber.yaml"]);
+test("the behavior lane also builds what the step definitions import", () => {
+	const { checks } = plan([
+		"examples/cd-conformance-kit/features/cucumber.yaml",
+	]);
 	const build = checks.find(
 		(check) =>
 			check.args.join(" ").startsWith("exec turbo run build") &&
@@ -804,7 +809,7 @@ test("promotion runs product behavior checks and leaves manual harness checks ou
 		".github/workflows/hobo-ci.yml",
 		"scripts/ci/state-machine-scope.mts",
 		"apps/cli/features/ci-parity/README.md",
-		"test/features/cucumber.yaml",
+		"examples/cd-conformance-kit/features/cucumber.yaml",
 	];
 	const local = plan(files).checks;
 	const promotion = selectRelevantChecks({
@@ -828,8 +833,10 @@ test("promotion runs product behavior checks and leaves manual harness checks ou
 	assert.ok(promotion.some((check) => check.args.includes("test:behavior")));
 });
 
-test("editing test/features/cucumber.yaml trips the behavior lane", () => {
-	const { checks } = plan(["test/features/cucumber.yaml"]);
+test("editing examples/cd-conformance-kit/features/cucumber.yaml trips the behavior lane", () => {
+	const { checks } = plan([
+		"examples/cd-conformance-kit/features/cucumber.yaml",
+	]);
 	assert.ok(checks.some(isBehaviorLane));
 });
 
@@ -854,7 +861,9 @@ function behaviorBuild(checks: readonly Check[]) {
 }
 
 test("the behavior lane builds what the parity gauntlet's steps import", () => {
-	const build = behaviorBuild(plan(["test/features/cucumber.yaml"]).checks);
+	const build = behaviorBuild(
+		plan(["examples/cd-conformance-kit/features/cucumber.yaml"]).checks,
+	);
 	for (const filter of [
 		"--filter=@hobo/cli^...",
 		"--filter=@hobo/ci-gh-actions^...",

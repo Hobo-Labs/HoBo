@@ -118,7 +118,7 @@ describe("observing the main queue", () => {
 		);
 		assert.match(
 			workflow,
-			/permissions:\n {2}actions: write\n {2}contents: read\n {2}issues: read\n {2}pull-requests: read\n\n/u,
+			/permissions:\n {2}actions: write\n {2}checks: read\n {2}contents: read\n {2}issues: read\n {2}pull-requests: read\n\n/u,
 		);
 		assert.doesNotMatch(
 			workflow,

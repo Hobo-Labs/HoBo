@@ -54,7 +54,9 @@
 		"./calculator": {
 			"types": "./dist/calculator/index.d.ts",
 			"default": "./dist/calculator/index.js"
-		}
+		},
+		"./model/mailbox": "./model/mailbox.mts",
+		"./model/price-port": "./model/price-port.mts"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",

@@ -19,6 +19,8 @@ nothing. Yard packages take it as a dev dependency for its test helpers.
   dispatcher and admitted, held or denied by the broker's budget authority.
 - `test/financial-routing.typecheck.ts`: type-level proof that the provider,
   dispatcher and broker financial expectations are assignable to each other.
+- `test/financial-modes.test.ts`: priced and unpriced admission modes of the
+  Alchemy provider against broker quotes and reservations.
 - `test/binding-financial-inventory.test.ts`: financial coverage of plan
   bindings against target pricing.
 - `test/bindle-topic-provider-neutral.test.ts`,
