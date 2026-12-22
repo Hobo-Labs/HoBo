@@ -466,7 +466,8 @@ took a job that asked for a GitHub-hosted image and the preflight stopped it.
 `capture-recovery.mts` holds that part. It reads completed runs of every
 workflow, so a new workflow needs no list entry. See
 [the capture rule](../../docs/ci/performance.md) for what it re-runs and what
-it only reports. A manually dispatched sweep looks back the full 24 hours, so it
+it only reports. A run it holds back stays in scope for later sweeps for up to 24
+hours. A manually dispatched sweep looks back the full 24 hours, so it
 also finds captured runs that automatic sweeps have already passed.
 
 ### A queue head without a run

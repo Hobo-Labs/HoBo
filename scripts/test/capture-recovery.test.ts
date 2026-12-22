@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { bindingMessage } from "../../.github/actions/ci-runner-preflight/runner-binding.mts";
 import {
+	earlierSweep,
 	failedRuns,
-	lastSweptWindowMs,
 	MAX_FAILED_RUN_PAGES,
 	RESULT_GATES,
 	RUNS_PER_PAGE,
@@ -93,35 +93,83 @@ describe("reading failed runs inside the shared REST budget", () => {
 	it("starts one window before the newest window a sweep succeeded in, ignoring skipped requests", () => {
 		const windowMs = SWEEP_WINDOW_SECONDS * 1000;
 		const swept = (...runs: readonly object[]) =>
-			lastSweptWindowMs(
+			earlierSweep(
 				page(...runs),
 				SWEEP_WINDOW_SECONDS,
 				SKIPPED_REQUEST_RUN_TITLE,
 			);
-		assert.equal(swept({}), Math.floor(NOW / windowMs) * windowMs - windowMs);
+		assert.deepEqual(swept({ id: 5 }, { id: 4 }), {
+			id: 4,
+			sinceMs: Math.floor(NOW / windowMs) * windowMs - windowMs,
+		});
 		assert.equal(
-			swept({ display_title: SKIPPED_REQUEST_RUN_TITLE }),
+			swept(
+				{ id: 5 },
+				{ id: 4, created_at: new Date(NOW - windowMs).toISOString() },
+			)?.id,
+			5,
+		);
+		assert.equal(
+			swept({ id: 5, display_title: SKIPPED_REQUEST_RUN_TITLE }),
 			undefined,
 		);
-		assert.equal(swept({ conclusion: "failure" }), undefined);
+		assert.equal(swept({ id: 5, conclusion: "failure" }), undefined);
 		assert.equal(swept(), undefined);
 	});
 
-	it("reads the jobs of a genuine pull request failure in at most three windows, not on every sweep", async () => {
-		const github = new SimulatedGitHub();
-		github.runs.push(
-			failedRun([JOBS.failedHosted], NOW - 60_000, { event: "pull_request" }),
-		);
-		const jobsReads = async (atMs: number) => {
+	it("reads the jobs of a genuine failure in at most three windows, not on every sweep", async () => {
+		for (const event of ["pull_request", "push"]) {
+			const github = new SimulatedGitHub();
+			const run = failedRun([JOBS.failedHosted], NOW - 60_000, { event });
+			github.runs.push(run);
+			const jobsReads = async (atMs: number) => {
+				github.paths.length = 0;
+				await github.sweep(atMs);
+				return github.paths.filter((path) => path.includes(`/${run.id}/jobs`))
+					.length;
+			};
+			const windowMs = SWEEP_WINDOW_SECONDS * 1000;
+			assert.equal(await jobsReads(NOW), 1);
+			assert.equal(await jobsReads(NOW + windowMs), 1);
+			assert.equal(await jobsReads(NOW + 2 * windowMs), 1);
+			assert.equal(await jobsReads(NOW + 3 * windowMs), 0);
+		}
+	});
+
+	it("adds two reads to a sweep, and three for each run it still holds or four once the listing no longer reaches it", async () => {
+		const HOUR = 3_600_000;
+		const reads = async (heldRuns: number, newerFailures: number) => {
+			const github = new SimulatedGitHub();
+			for (let index = 0; index < heldRuns; index += 1) {
+				const workflowId = 100 + index;
+				github.runs.push(
+					failedRun([], NOW, {
+						workflowId,
+						status: "in_progress",
+						conclusion: null,
+					}),
+					failedRun([JOBS.captured], NOW - 60_000, { workflowId }),
+				);
+			}
+			await github.sweep(NOW);
+			for (let index = 0; index < newerFailures; index += 1)
+				github.runs.push(failedRun([], NOW + HOUR, { event: "merge_group" }));
+			await github.sweep(NOW + 5 * HOUR);
 			github.paths.length = 0;
-			await github.sweep(atMs);
-			return github.paths.filter((path) => path.includes("/jobs")).length;
+			await github.sweep(NOW + 6 * HOUR);
+			assert.equal(github.reports.length, 3 * heldRuns);
+			return github.paths
+				.filter((path) => !path.includes("merge-queue-reaper.yml"))
+				.map((path) => path.replace(/\?.*/u, ""));
 		};
-		const windowMs = SWEEP_WINDOW_SECONDS * 1000;
-		assert.equal(await jobsReads(NOW), 1);
-		assert.equal(await jobsReads(NOW + windowMs), 1);
-		assert.equal(await jobsReads(NOW + 2 * windowMs), 1);
-		assert.equal(await jobsReads(NOW + 3 * windowMs), 0);
+		const none = await reads(0, 0);
+		assert.deepEqual(none, [
+			"/actions/runs/2/jobs",
+			"/check-runs/2/annotations",
+			"/actions/runs",
+		]);
+		assert.equal((await reads(3, 0)).length, none.length + 3 * 3);
+		assert.equal((await reads(3, RUNS_PER_PAGE)).length, none.length + 3 * 4);
 	});
 
 	it("never reads the jobs of a merge-group run", async () => {

@@ -218,9 +218,8 @@ it("replays 2026-12-22: the three captured push runs on main are re-run at 07:22
 	);
 });
 
-it("replays 2026-12-22: sweeps that predate the recovery hide captured runs from an automatic sweep, and a dispatched sweep recovers them", async () => {
+it("replays 2026-12-22: five captured runs behind an earlier sweep are recovered by automatic sweeps when it recorded no held runs, and by dispatched sweeps when it recorded none held", async () => {
 	const at = (time: string) => Date.parse(`2026-12-22T${time}Z`);
-	const github = new SimulatedGitHub();
 	const push = (
 		id: number,
 		workflowId: number,
@@ -232,46 +231,49 @@ it("replays 2026-12-22: sweeps that predate the recovery hide captured runs from
 			workflowId,
 			attempt,
 		});
-	github.runs.push(
-		push(50993510428, 1, "06:48:57"),
-		push(50994869071, 2, "06:55:32"),
-		push(50994869128, 3, "07:01:38"),
-		push(51004919382, 3, "08:00:59"),
-		push(51006176650, 3, "08:10:23", 2),
-	);
-	github.sweeps.push({
-		id: 0,
-		createdAtMs: at("09:12:08"),
-		conclusion: "success",
-	});
-	await github.sweep(at("09:20:19"));
-	assert.equal(github.reports.length, 0);
-
-	const dispatched = { GITHUB_EVENT_NAME: "workflow_dispatch" };
-	const reruns: number[][] = [];
-	for (const time of ["09:40:00", "09:50:00", "10:00:00"]) {
-		const before = github.reruns.length;
-		await github.sweep(at(time), dispatched);
-		reruns.push(github.reruns.slice(before));
-		for (const run of github.runs)
-			if (run.status === "queued") {
-				run.status = "completed";
-				run.conclusion = "success";
-			}
+	for (const { held, env } of [
+		{ held: {}, env: {} },
+		{ held: { held: "[]" }, env: { GITHUB_EVENT_NAME: "workflow_dispatch" } },
+	]) {
+		const github = new SimulatedGitHub();
+		github.runs.push(
+			push(50993510428, 1, "06:48:57"),
+			push(50994869071, 2, "06:55:32"),
+			push(50994869128, 3, "07:01:38"),
+			push(51004919382, 3, "08:00:59"),
+			push(51006176650, 3, "08:10:23", 2),
+		);
+		github.sweeps.push({
+			id: 0,
+			createdAtMs: at("09:12:08"),
+			conclusion: "success",
+			...held,
+		});
+		const reruns: number[][] = [];
+		for (const time of ["09:40:00", "09:50:00", "10:00:00"]) {
+			const before = github.reruns.length;
+			await github.sweep(at(time), env);
+			reruns.push(github.reruns.slice(before));
+			for (const run of github.runs)
+				if (run.status === "queued") {
+					run.status = "completed";
+					run.conclusion = "success";
+				}
+		}
+		assert.deepEqual(reruns, [
+			[50993510428, 50994869071, 50994869128],
+			[51004919382],
+			[51006176650],
+		]);
+		assert.deepEqual(
+			github.reports
+				.filter((report) => report.action !== "rerouted")
+				.map(({ runId, action }) => [runId, action]),
+			[
+				[51004919382, "held-for-unfinished-run"],
+				[51006176650, "held-for-unfinished-run"],
+				[51006176650, "held-for-unfinished-run"],
+			],
+		);
 	}
-	assert.deepEqual(reruns, [
-		[50993510428, 50994869071, 50994869128],
-		[51004919382],
-		[51006176650],
-	]);
-	assert.deepEqual(
-		github.reports
-			.filter((report) => report.action !== "rerouted")
-			.map(({ runId, action }) => [runId, action]),
-		[
-			[51004919382, "held-for-unfinished-run"],
-			[51006176650, "held-for-unfinished-run"],
-			[51006176650, "held-for-unfinished-run"],
-		],
-	);
 });
