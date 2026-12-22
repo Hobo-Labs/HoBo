@@ -5,16 +5,16 @@ import {
 import { Providers } from "@alchemy.run/cloudflare/Providers";
 import { bindle } from "@hobo/bindles";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import {
+	expectPricingCoverage,
+	previewMappedResources,
+	withPlanDirectory,
+} from "@hobo/iac-alchemy-integration/testing/yard-plan";
 import { inMemoryState, Stack } from "alchemy";
 import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
-import {
-	expectPricingCoverage,
-	previewMappedResources,
-	withPlanDirectory,
-} from "../../../iac/alchemy/test/yard-plan.js";
 import { cloudflareContainerMapper } from "../src/cloudflare-container-mapper.js";
 
 it("requires explicit pricing coverage for the mapped Cloudflare container", async () => {
