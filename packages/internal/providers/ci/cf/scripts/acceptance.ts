@@ -255,7 +255,7 @@ try {
 		process.execPath,
 		[
 			"--",
-			join(CI_CF_ROOT, "../../../../../node_modules/typescript/bin/tsc"),
+			join(CI_CF_ROOT, "../../../../../node_modules/tsrs/bin/tsrs"),
 			"-p",
 			join(CI_CF_ROOT, "../core/tsconfig.json"),
 		],
