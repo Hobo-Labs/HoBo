@@ -19,6 +19,11 @@ requires package-specific options, such as `import_extension=js` for cross-file
 Node ESM records. Generation and drift checking select the same local template;
 packages without one continue using the root template.
 
+The repository's drift and schema checks reuse the `codegen`, `cue`, `cue-ts`,
+`discover`, `parse` and `types` modules, which the package exports. Those checks
+run before a build, so they name the modules through the root import map
+(`#hobo/schema-tools/<module>`).
+
 ## Tool selection
 
 Only protoc may compile descriptors. Only protoc-gen-es may emit TypeScript

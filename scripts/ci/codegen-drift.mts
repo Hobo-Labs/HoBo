@@ -3,17 +3,14 @@ import { type Dirent, lstatSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-	checkCodegen,
-	preflightBuf,
-} from "../../tools/schema-tools/src/codegen.ts";
-import { discoverDataModelPackages } from "../../tools/schema-tools/src/discover.ts";
-import { parseCodegenArgv } from "../../tools/schema-tools/src/parse.ts";
+import { checkCodegen, preflightBuf } from "#hobo/schema-tools/codegen";
+import { discoverDataModelPackages } from "#hobo/schema-tools/discover";
+import { parseCodegenArgv } from "#hobo/schema-tools/parse";
 import type {
 	CodegenReport,
 	CodegenStatus,
 	DataModelPackage,
-} from "../../tools/schema-tools/src/types.ts";
+} from "#hobo/schema-tools/types";
 
 type HashSink = { update(data: string | Buffer): void };
 
