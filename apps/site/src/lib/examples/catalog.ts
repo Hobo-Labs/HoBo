@@ -163,10 +163,9 @@ type Surface = "console" | "directory";
 
 export function loadExamplesCatalog(
 	repoRoot = examplesWorkspaceRoot(),
-	surface: Surface = "console",
 ): Promise<readonly ExampleCatalogEntry[]> {
-	return remembered(catalogCache, `${surface}:${repoRoot}`, CATALOG_LIMIT, () =>
-		loadExamplesCatalogUncached(repoRoot, surface),
+	return remembered(catalogCache, repoRoot, CATALOG_LIMIT, () =>
+		loadExamplesCatalogUncached(repoRoot),
 	);
 }
 
@@ -187,7 +186,6 @@ async function* exampleDefinitions(trySiteRoot: string, surface: Surface) {
 		}
 		const metadata = record(parseJsonTree(metaText), "meta.json");
 		if (!publicMetadata(metadata, surface)) continue;
-		const directoryOnly = metadata.visibility === "directory";
 		const meta = parseMeta(metadata, directory);
 		const descriptor = readDescriptor(
 			parseJsonTree(
@@ -195,7 +193,7 @@ async function* exampleDefinitions(trySiteRoot: string, surface: Surface) {
 			),
 			directory,
 		);
-		yield { exampleRoot, meta, descriptor, directoryOnly };
+		yield { exampleRoot, meta, descriptor };
 	}
 }
 
@@ -220,7 +218,6 @@ export async function validateExampleDefinitions(
 
 async function loadExamplesCatalogUncached(
 	repoRoot: string,
-	surface: Surface,
 ): Promise<readonly ExampleCatalogEntry[]> {
 	const trySiteRoot = path.join(repoRoot, "examples", "try-site");
 	const pool = await parseYardPool(
@@ -233,20 +230,8 @@ async function loadExamplesCatalogUncached(
 		exampleRoot,
 		meta,
 		descriptor: data,
-		directoryOnly,
-	} of exampleDefinitions(trySiteRoot, surface)) {
+	} of exampleDefinitions(trySiteRoot, "console")) {
 		const descriptor = parseDescriptor(data, pool);
-		const members = descriptor.topology.junction.yardIds;
-		if (
-			directoryOnly &&
-			(meta.deployKind !== "browser-wit" ||
-				members.length !== 1 ||
-				members[0] !== "yard:browser-wasm")
-		) {
-			throw new TypeError(
-				`Directory trial ${meta.id} must use only the browser Yard`,
-			);
-		}
 		const appPath = path.join(exampleRoot, meta.entry);
 		const appSource = await readFile(appPath, "utf8");
 		let handlersFile = "";

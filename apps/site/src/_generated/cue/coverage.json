@@ -1,31 +1,7 @@
 {
-  "supported": 9,
-  "total": 9,
+  "supported": 5,
+  "total": 5,
   "definitions": [
-    {
-      "name": "BrowserCheck",
-      "file": "app_directory.cue",
-      "line": 3,
-      "supported": true
-    },
-    {
-      "name": "FirstRun",
-      "file": "app_directory.cue",
-      "line": 14,
-      "supported": true
-    },
-    {
-      "name": "AppListing",
-      "file": "app_directory.cue",
-      "line": 22,
-      "supported": true
-    },
-    {
-      "name": "AppDirectory",
-      "file": "app_directory.cue",
-      "line": 39,
-      "supported": true
-    },
     {
       "name": "BrowserStationRequest",
       "file": "browser_station.cue",

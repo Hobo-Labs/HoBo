@@ -1,22 +1,13 @@
 ---
 import ExamplesGuide from "../../components/ExamplesGuide.astro";
 import Base from "../../layouts/Base.astro";
-import { type ExecutionEvidence, executionEvidenceLabel } from "../../lib/examples/execution-evidence";
-
-const browserTrial = { mode: "browser", availability: "available" } satisfies ExecutionEvidence;
 ---
 
 <Base
 	localFont
 	title="Examples — See HoBo in action"
-	description="Explore an app you can host on your own computer or try a browser example without an account."
+	description="Publish a to-do list, send tests to GitHub Actions, route a question to a model or run code in a sandbox with HoBo."
 >
-
-	<p class="container" data-execution-mode={browserTrial.mode} data-availability={browserTrial.availability}>
-		<strong>{executionEvidenceLabel(browserTrial, Date.now())}</strong> for supported browser trials.
-		A deployment plan describes the proposed destination and configuration. An active deployment starts after the selected host applies it.{" "}
-		<a href={`${import.meta.env.BASE_URL}/guide/status/`}>Check provider readiness</a>.
-	</p>
 	<ExamplesGuide />
 
 	<details class="ex-advanced" id="console">

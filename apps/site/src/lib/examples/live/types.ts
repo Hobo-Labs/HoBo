@@ -1,5 +1,12 @@
 import type { JsonValue } from "../../json-inspect.js";
-export const apps = ["todo", "hello", "agent", "workerd", "native"] as const;
+export const apps = [
+	"todo",
+	"hello",
+	"agent",
+	"workerd",
+	"native",
+	"nod",
+] as const;
 export type App = (typeof apps)[number];
 export type Relay = "gateway" | "sandbox";
 export type Workload = App | Relay;

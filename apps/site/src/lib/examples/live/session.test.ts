@@ -158,7 +158,7 @@ it("keeps approvals and claim links separate for every app on each compatible ho
 		consent: boolean,
 		seed: number[] = [],
 	) => visitor(post("deploy", { kind, provider, consent, seed }));
-	for (const kind of ["todo", "hello", "native", "workerd", "agent"]) {
+	for (const kind of ["todo", "hello", "native", "workerd", "agent", "nod"]) {
 		for (const provider of ["cloudflare", "netlify"] as const) {
 			expect((await deploy(kind, provider, false)).ok).toBe(false);
 		}
@@ -205,4 +205,39 @@ it("keeps approvals and claim links separate for every app on each compatible ho
 		expect(call[0].source).toContain("handlers.greet");
 	}
 	expect(await (await visitor(post("list"))).text()).not.toContain("private");
+});
+
+it("publishes Nod with its page service on each host", async () => {
+	const upload = vi.fn(
+		async ({ provider }: CloudSource & { provider: Provider }) => ({
+			...receipt,
+			claimUrl:
+				provider === "netlify"
+					? "https://app.netlify.com/drop/example#drop_token=private"
+					: receipt.claimUrl,
+		}),
+	);
+	const visitor = liveSession(origin, upload);
+	for (const provider of ["cloudflare", "netlify"] as const) {
+		const response = await visitor(
+			post("deploy", { kind: "nod", provider, consent: true, seed: [] }),
+		);
+		expect(await response.json()).toMatchObject({ kind: "nod", provider });
+	}
+	const [nodWorker, nodPage] = upload.mock.calls.map(([request]) => request);
+	const compiled = await import(
+		/* @vite-ignore */ `data:text/javascript,${encodeURIComponent(nodWorker?.source ?? "")}`
+	);
+	const served = (path: string) =>
+		compiled.default.fetch(new Request(`https://example.workers.dev${path}`));
+	const service = await served("/nod-app/sw.js");
+	expect(service.headers.get("content-type")).toContain("text/javascript");
+	const script = await service.text();
+	expect(script).toBe(
+		'importScripts("https://hobo-labs.github.io/HoBo/examples/nod-app/sw.js");',
+	);
+	expect(nodPage?.files).toEqual({ "nod-app/sw.js": script });
+	expect(nodPage?.source).toContain("<button data-run disabled>");
+	expect(await (await served("/")).text()).toContain('name="hobo-build"');
+	expect((await served("/other")).status).toBe(404);
 });

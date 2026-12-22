@@ -50,6 +50,7 @@ await build({
 	entryPoints: {
 		"nod-kernel": "src/lib/examples/browser/nod/kernel.worker.ts",
 		"nod-model": "src/lib/examples/browser/nod/model.worker.ts",
+		"nod-page": "src/lib/examples/browser/nod/page.ts",
 	},
 	outdir: out,
 	platform: "browser",

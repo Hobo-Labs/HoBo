@@ -30,7 +30,7 @@ The full docs dump is at https://hobo-labs.github.io/HoBo/llms-full.txt.
 
 ## Inspect an app or offer as an agent
 
-Read the public [app directory JSON](https://hobo-labs.github.io/HoBo/apps/index.json) for reviewed revisions and browser evidence. Nod is a reference entry until its destination has verified deployment evidence. From a valid Bindle project, use the CLI or the matching MCP verb to inspect a recipe before asking for an offer.
+From a valid Bindle project, use the CLI or the matching MCP verb to inspect a recipe before asking for an offer.
 
 ```sh
 pnpm hobo recipes show recipe.cloudflare.claimable-webhook-inbox/v1 --json

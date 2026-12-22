@@ -1,6 +1,5 @@
-import { type NodSession, startNod } from "./host.js";
-
-export type NodReport = (title: string, detail: string) => void;
+import { guideElement } from "../../guide-element.js";
+import { type NodPlaces, type NodSession, startNod } from "./host.js";
 
 function control<Tag extends "a" | "button">(tag: Tag, text: string) {
 	const element = document.createElement(tag);
@@ -46,88 +45,93 @@ function ownerKey(session: NodSession, key: string) {
 	return bar;
 }
 
-export function nodPanel(output: HTMLElement, base: string) {
+let closing = Promise.resolve("");
+
+export function mountNod(
+	view: HTMLElement,
+	status: HTMLElement,
+	places: NodPlaces,
+	settled: () => void,
+) {
+	const stop = new AbortController();
+	const earlier = closing;
 	let session: NodSession | undefined;
-	let starting: Promise<[string, string]> | undefined;
-	let generation = 0;
-	return {
-		running: () => session !== undefined || starting !== undefined,
-		starting: () => starting !== undefined,
-		start(report: NodReport): Promise<[string, string]> {
-			const current = ++generation;
-			let model = "";
-			let step = "";
-			const show = () => {
-				if (current !== generation) return;
-				report(
-					"Starting Nod in this browser",
-					[step, model].filter(Boolean).join(" · "),
-				);
-			};
-			const work = (async (): Promise<[string, string]> => {
-				const running = await startNod(base, {
-					step(text) {
-						step = text;
-						show();
-					},
-					model(percent) {
-						model = percent >= 100 ? "Model ready" : `Model ${percent}%`;
-						show();
-					},
-				});
-				if (current !== generation) {
-					await running.stop();
-					return ["", ""];
-				}
-				session = running;
-				let key: string;
-				try {
-					key = await running.ownerKey();
-					if (session !== running)
-						throw new Error("Nod stopped while starting.");
-				} catch (error) {
-					if (session === running) {
-						session = undefined;
-						try {
-							await running.stop();
-						} catch {
-							throw new Error(
-								"Nod could not finish starting or save its data while stopping.",
-							);
-						}
-					}
-					throw error;
-				}
-				const frame = document.createElement("iframe");
-				frame.className = "nod-frame";
-				frame.title = "Nod";
-				frame.src = running.url;
-				frame.allow = "clipboard-write";
-				frame.referrerPolicy = "no-referrer";
-				output.dataset.app = "nod";
-				output.replaceChildren(ownerKey(running, key), frame);
-				return ["Nod is running", "Sign in with the owner key below."];
-			})();
-			const pending = work.finally(() => {
-				if (starting === pending) starting = undefined;
-			});
-			starting = pending;
-			return pending;
-		},
-		async stop() {
-			generation++;
-			const pending = starting;
-			const running = session;
-			session = undefined;
-			if (output.dataset.app === "nod") {
-				delete output.dataset.app;
-				output.replaceChildren();
-			}
-			if (running && pending) {
-				const [, stopped] = await Promise.allSettled([pending, running.stop()]);
-				if (stopped.status === "rejected") throw stopped.reason;
-			} else if (running) await running.stop();
-			else if (pending) await pending;
-		},
+	async function launch() {
+		status.textContent = "Checking for an open Nod session…";
+		const unsaved = await earlier;
+		stop.signal.throwIfAborted();
+		let model = "";
+		let step = "Starting Nod…";
+		const show = () => {
+			if (!stop.signal.aborted)
+				status.textContent = [step, model].filter(Boolean).join(" · ");
+		};
+		show();
+		const running = await startNod(
+			places,
+			{
+				step(text) {
+					step = text;
+					show();
+				},
+				model(percent) {
+					model = percent >= 100 ? "Model ready" : `Model ${percent}%`;
+					show();
+				},
+			},
+			stop.signal,
+		);
+		if (stop.signal.aborted) return running.stop();
+		session = running;
+		const key = await running.ownerKey();
+		if (stop.signal.aborted) return;
+		const frame = document.createElement("iframe");
+		frame.className = "nod-frame";
+		frame.title = "Nod";
+		frame.src = running.url;
+		frame.allow = "clipboard-write";
+		frame.referrerPolicy = "no-referrer";
+		view.replaceChildren(ownerKey(running, key), frame);
+		status.textContent = `Nod is running. Sign in with the owner key. ${unsaved}`;
+	}
+	function finish() {
+		const running = session;
+		session = undefined;
+		return running?.stop();
+	}
+	const opened = launch()
+		.catch(async (error) => {
+			if (stop.signal.aborted) return;
+			await finish()?.catch(() => undefined);
+			if (!stop.signal.aborted)
+				status.textContent =
+					error instanceof Error ? error.message : "Nod could not start.";
+		})
+		.finally(() => {
+			if (!stop.signal.aborted) settled();
+		});
+	return () => {
+		stop.abort();
+		view.replaceChildren();
+		closing = Promise.all([earlier, opened, finish()]).then(
+			([unsaved]) => unsaved,
+			(error) => (error instanceof Error ? error.message : String(error)),
+		);
+	};
+}
+
+export function nod(panel: HTMLElement, base: string) {
+	const status = guideElement<HTMLElement>(panel, "[role=status]");
+	status.dataset.note ??= status.textContent ?? "";
+	const note = status.dataset.note;
+	const close = mountNod(
+		guideElement(panel, "[data-nod]"),
+		status,
+		{ assets: base, scope: `${base}nod-app/` },
+		() => panel.setAttribute("aria-busy", "false"),
+	);
+	return () => {
+		close();
+		status.textContent = note;
 	};
 }

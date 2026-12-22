@@ -1,5 +1,6 @@
 export interface CloudSource {
 	source: string;
+	files?: Record<string, string>;
 	bookings?: boolean;
 	wasmModule?: Uint8Array;
 	consent: boolean;

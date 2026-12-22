@@ -869,18 +869,6 @@
 	margin-top: 0.6rem;
 }
 
-.guide [data-story="nod"] header a {
-	color: var(--ink);
-	text-decoration: underline;
-	text-underline-offset: 0.18em;
-}
-.guide .guide-output[data-app] {
-	padding: 0;
-	background: none;
-	font-size: 1rem;
-	font-weight: 500;
-	white-space: normal;
-}
 .guide .nod-key {
 	display: flex;
 	flex-wrap: wrap;
@@ -906,7 +894,7 @@
 	display: block;
 	width: 100%;
 	height: clamp(30rem, calc(100dvh - 6rem), 52rem);
-	margin-top: 0.9rem;
+	margin-block: 0.9rem;
 	border: 1.5px solid var(--border-strong);
 	border-radius: var(--radius);
 	background: var(--bg);

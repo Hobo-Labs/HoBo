@@ -22,6 +22,7 @@ export function appBindle(
 			});
 		case "agent":
 		case "native":
+		case "nod":
 		case "hello":
 		case "todo":
 			return bindle(kind, (b) => ({ site: b.web(source) }));

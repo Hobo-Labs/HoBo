@@ -4,7 +4,7 @@ import {
 	compileRelay,
 	greetingHandlers,
 } from "./build-worker.js";
-import { bookingWorker, campSite } from "./sites.js";
+import { bookingWorker, campSite, nodSite } from "./sites.js";
 import { todoPage } from "./todo.js";
 import type { Provider, Workload } from "./types.js";
 import { digest } from "./worker.js";
@@ -26,6 +26,10 @@ export async function artifact(
 	if (kind === "native")
 		return materialize(
 			appBindle(kind, () => campSite(id, provider === "cloudflare", seed)),
+		);
+	if (kind === "nod")
+		return materialize(
+			appBindle(kind, () => nodSite(id, provider === "cloudflare")),
 		);
 	if (kind === "hello" || kind === "todo" || kind === "agent") {
 		const helper =

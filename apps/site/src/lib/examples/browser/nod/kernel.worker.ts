@@ -5,6 +5,7 @@ import {
 	type KernelHandle,
 	openDataDisk,
 } from "unkernel/web";
+import { moduleWorker } from "../module-worker.js";
 import {
 	deployNod,
 	ingressPort,
@@ -44,7 +45,7 @@ function hex(buffer: ArrayBuffer) {
 
 async function download(name: keyof NodAssets | "distro", asset: Pinned) {
 	const cache = await caches.open("hobo-nod-assets-v1");
-	const url = new URL(asset.url, self.location.href).href;
+	const url = new URL(asset.url, import.meta.url).href;
 	const cached = await cache.match(url);
 	const response = cached ?? (await fetch(url, { credentials: "omit" }));
 	if (!response.ok) throw new Error(`Could not download ${name}.`);
@@ -59,9 +60,7 @@ async function download(name: keyof NodAssets | "distro", asset: Pinned) {
 
 function modelWorker() {
 	if (model) return model;
-	const worker = new Worker(new URL("nod-model.js", self.location.href), {
-		type: "module",
-	});
+	const worker = moduleWorker(new URL("nod-model.js", import.meta.url).href);
 	worker.onmessage = ({ data }: MessageEvent<ModelReply>) => {
 		if ("progress" in data)
 			return post({ type: "model", progress: data.progress });
@@ -103,14 +102,14 @@ function generate(
 async function start(memoryMiB: number) {
 	post({ type: "step", text: "Starting Linux in this browser…" });
 	const manifest = await (
-		await fetch(new URL("nod/app.json", self.location.href), {
+		await fetch(new URL("nod/app.json", import.meta.url), {
 			credentials: "omit",
 		})
 	).json();
 	const assets: NodAssets = {
 		...runtimeAssets,
 		app: {
-			url: new URL(`nod/${manifest.url}`, self.location.href).href,
+			url: new URL(`nod/${manifest.url}`, import.meta.url).href,
 			sha256: manifest.sha256,
 			revision: manifest.revision,
 		},
