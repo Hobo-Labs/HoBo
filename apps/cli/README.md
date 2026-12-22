@@ -2079,4 +2079,6 @@ checker as the CLI typecheck script for both `.test-d.ts` files.
 Tests take the synthetic 1Password service-account token from
 `@hobo/ci/testing/onepassword-service-account` and the stub Infisical server
 from `@hobo/secrets-claim-adapters/testing/stub-infisical`, both declared
-dependencies, never through a relative path into another package.
+dependencies, never through a relative path into another package. The release
+Freight test takes its GitHub and npm fixtures from `@hobo/cloud-github/testing`
+and `@hobo/cloud-npm/testing`.
