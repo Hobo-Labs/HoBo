@@ -27,6 +27,7 @@ for (const d of ts.getPreEmitDiagnostics(program))
 const checker = program.getTypeChecker();
 const schema = program.getSourceFile(declarations);
 ok(schema);
+const schemaFile = schema.fileName;
 const pending = new Set<string>();
 for (const type of schema.statements) {
 	if (!ts.isInterfaceDeclaration(type) || type.name.text === "CueDefinitions")
@@ -38,11 +39,14 @@ for (const type of schema.statements) {
 }
 function scan(node: ts.Node) {
 	if (ts.isIdentifier(node)) {
-		for (const decl of checker.getSymbolAtLocation(node)?.declarations ?? []) {
+		for (const handle of checker.getSymbolAtLocation(node)?.declarations ??
+			[]) {
+			const decl = handle.resolve();
 			if (
+				decl &&
 				ts.isPropertySignature(decl) &&
 				ts.isInterfaceDeclaration(decl.parent) &&
-				decl.getSourceFile() === schema
+				decl.getSourceFile().fileName === schemaFile
 			)
 				pending.delete(`${decl.parent.name.text}.${decl.name.getText(schema)}`);
 		}

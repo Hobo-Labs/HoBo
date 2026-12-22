@@ -257,7 +257,7 @@ try {
 			"--",
 			join(CI_CF_ROOT, "../../../../../node_modules/tsrs/bin/tsrs"),
 			"-p",
-			join(CI_CF_ROOT, "../core/tsconfig.json"),
+			join(CI_CF_ROOT, "../../../ci/core/tsconfig.json"),
 		],
 		{ stdio: "pipe" },
 	);
