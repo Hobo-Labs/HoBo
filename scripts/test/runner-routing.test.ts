@@ -7,22 +7,20 @@ import {
 	DEFAULT_ROUTING_STALL_MS,
 	DEFAULT_SELF_UPDATE_INTERVAL_HOURS,
 	DEFAULT_TRUNK_HEADROOM_FLEET_DEFER_MS,
-	readBoxRoutingPolicy,
-} from "../../packages/internal/providers/ci/gh-actions/src/isolated-worker/box-routing-policy.ts";
-import {
+	judgeRoutingSlip as judgeWithProtobuf,
+	parseCiRunnerRouting,
+	parseRunnerRouting as parseWithZod,
 	ROUTING_HOLD_ENTER_MS,
 	ROUTING_HOLD_EXIT_MS,
-} from "../../packages/internal/providers/ci/gh-actions/src/isolated-worker/routing-slip-state.ts";
-import { resolveWorkerSlotConfig } from "../../packages/internal/providers/ci/gh-actions/src/isolated-worker/worker-slots.ts";
-import { resolveWorkerStorePlan } from "../../packages/internal/providers/ci/gh-actions/src/isolated-worker/worker-store.ts";
-import { parseCiRunnerRouting } from "../../packages/internal/providers/ci/gh-actions/src/relay-routing.ts";
-import { judgeRoutingSlip as judgeWithProtobuf } from "../../packages/internal/providers/ci/gh-actions/src/routing-slip.ts";
-import { BOX_ISOLATED_RUNNER_LABEL } from "../../packages/internal/providers/ci/gh-actions/src/runner-labels.ts";
-import { parseRunnerRouting as parseWithZod } from "../../packages/internal/providers/ci/gh-actions/src/runner-routing.ts";
+	readBoxRoutingPolicy,
+	resolveWorkerSlotConfig,
+	resolveWorkerStorePlan,
+} from "@hobo/ci-gh-actions";
 import {
 	DEFAULT_GITHUB_MACHINE_TYPE,
 	LOCAL_HOST_RUNNER_LABEL,
-} from "../../packages/internal/providers/ci/runner-catalog/src/runner-tiers.ts";
+} from "#hobo/ci-runner-catalog/runner-tiers";
+import { BOX_ISOLATED_RUNNER_LABEL } from "../../packages/internal/providers/ci/gh-actions/src/runner-labels.ts";
 import { DEFAULT_REUSE_MERGE_QUEUE } from "../ci/merge-queue-reuse.mts";
 import { mainWorkspaceParallelCap } from "../ci/plan-main-workspace-shards.mts";
 import { fleetLabelFor, parseRouteMode } from "../ci/route-runner.mts";

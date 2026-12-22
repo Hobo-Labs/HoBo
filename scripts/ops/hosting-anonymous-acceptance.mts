@@ -15,19 +15,19 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { createDurableHostingMutationJournal } from "#hobo/cli/hosting-mutation-journal";
+import * as cloudflare from "#hobo/cloud-cloudflare";
+import * as lakebed from "#hobo/cloud-lakebed";
+import * as netlify from "#hobo/cloud-netlify";
 import {
 	createBoundedFetchTransport,
 	createClaimableOperationKeyDeriver,
 	type JsonObject,
 } from "#hobo/core";
-import { createDurableHostingMutationJournal } from "../../apps/cli/src/hosting-mutation-journal.js";
-import * as cloudflare from "../../packages/internal/providers/cloud/cloudflare/src/index.js";
-import * as lakebed from "../../packages/internal/providers/cloud/lakebed/src/index.js";
-import * as netlify from "../../packages/internal/providers/cloud/netlify/src/index.js";
-import * as neon from "../../packages/internal/providers/data/neon/src/index.js";
-import * as prisma from "../../packages/internal/providers/data/prisma-postgres/src/index.js";
-import * as upstash from "../../packages/internal/providers/data/upstash/src/index.js";
-import { createRuntimeLocalEventStore } from "../../packages/internal/runtime/local/src/index.js";
+import * as neon from "#hobo/data-neon";
+import * as prisma from "#hobo/data-prisma-postgres";
+import * as upstash from "#hobo/data-upstash";
+import { createRuntimeLocalEventStore } from "#hobo/runtime-local";
 
 export type AnonymousAcceptanceProvider =
 	| "cloudflare"

@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveHoboHome } from "../../packages/internal/core/kernel/src/hobo-home.ts";
+import { resolveHoboHome } from "#hobo/core/hobo-home";
 import {
 	promoteReleaseStable,
 	qualifyReleaseCandidate,

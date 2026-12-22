@@ -3,13 +3,10 @@
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import {
-	parseSecretRef,
-	SecretValue,
-} from "../../packages/internal/manifest/bindings/dist/index.js";
-import {
 	createFetchTransport,
 	createGuardedTransport,
-} from "../../packages/internal/providers/cloud/vercel/dist/index.js";
+} from "#hobo/cloud-vercel";
+import { parseSecretRef, SecretValue } from "#hobo/manifest-bindings";
 
 const repository = "Hobo-Labs/HoBo";
 const workflowRef = `${repository}/.github/workflows/vercel-credential-evidence.yml@refs/heads/main`;

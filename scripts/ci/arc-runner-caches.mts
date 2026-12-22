@@ -7,7 +7,7 @@ import {
 	AutoscalingRunnerSetSchema,
 	arcRunnerCachePatch,
 	storePrewarmJob,
-} from "../../packages/internal/providers/ci/gh-actions/src/arc-runner-caches.ts";
+} from "#hobo/ci-gh-actions/arc-runner-caches";
 
 export {
 	AutoscalingRunnerSetSchema,
@@ -21,7 +21,7 @@ export {
 	runnerContainerIndex,
 	storePrewarmJob,
 	withRunnerCaches,
-} from "../../packages/internal/providers/ci/gh-actions/src/arc-runner-caches.ts";
+} from "#hobo/ci-gh-actions/arc-runner-caches";
 
 function kubectl(args: readonly string[], input?: string): string {
 	const result = spawnSync("kubectl", [...args], {

@@ -9,10 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { describe, it } from "node:test";
-import {
-	RELAY_CI_COMMANDS,
-	RELAY_MCP_TOOLS,
-} from "../../packages/internal/ci/core/src/runner-order/relay-job.ts";
+import { RELAY_CI_COMMANDS, RELAY_MCP_TOOLS } from "@hobo/ci-core";
 import {
 	CATALOG_PATH,
 	type CatalogEntry,
