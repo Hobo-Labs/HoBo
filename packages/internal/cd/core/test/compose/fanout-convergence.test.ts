@@ -15,11 +15,11 @@ import {
 	DEPLOYMENT_PLAN_SCHEMA,
 	type ResolvedDeploymentSet,
 } from "@hobo/control-plane";
-import { describe, expect, it } from "vitest";
 import {
 	createMemoryNodeSqliteDriver,
 	SqliteJournal,
-} from "../../../../data/eventstore-sqlite/src/index.js";
+} from "@hobo/data-eventstore-sqlite";
+import { describe, expect, it } from "vitest";
 import {
 	CampSetRecordSchema,
 	DeltaRecordSchema,

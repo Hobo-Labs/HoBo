@@ -60,6 +60,16 @@ import {
 	readEnvironment,
 } from "../lib/input-schemas.mts";
 import { ociRegistryFailure } from "../lib/release-oci-diagnostic.mts";
+import {
+	type CdReason,
+	codesOf,
+	RELEASE_RETRYABLE_BLOCK_PASSES,
+	type ReleaseDriveState,
+	type ReleaseRetry,
+	releaseRetryBudget,
+	runReleasePass,
+	TERMINAL_PROMOTION_STATES,
+} from "../lib/release-retry.mts";
 
 // ── Release Freight ─────────────────────────────────────────────────────────
 
@@ -265,15 +275,6 @@ export function releaseDeclaration(family: ReleaseFamily) {
 }
 
 // A `hobo deploy` result envelope, read structurally (protobuf JSON data).
-type CdReason = {
-	readonly code?: string;
-	readonly message?: string;
-	readonly structured?: {
-		readonly credentialRef?: string;
-		readonly requestedScope?: string;
-		readonly detailKind?: string;
-	};
-};
 type CdPromotion = {
 	readonly promotionId?: string;
 	readonly freightId?: string;
@@ -298,27 +299,6 @@ export type ReleaseVerdict = Readonly<{
 	message: string;
 	promotionId?: string;
 }>;
-
-/** One drive pass's view of a promotion and its Camp's last observation. */
-export type ReleaseDriveState = Readonly<{
-	/** `PROMOTION_STATE_*` name. */
-	state: string;
-	reasons: readonly CdReason[];
-	/** `RECONCILE_STATUS_*` name of the Camp's last observation of this Set. */
-	observed?: string;
-	observedReasons?: readonly CdReason[];
-}>;
-
-const TERMINAL = new Set([
-	"PROMOTION_STATE_PROMOTED",
-	"PROMOTION_STATE_REJECTED",
-	"PROMOTION_STATE_FAILED",
-	"PROMOTION_STATE_ROLLED_BACK",
-	"PROMOTION_STATE_SUPERSEDED",
-]);
-
-const codesOf = (reasons: readonly CdReason[] | undefined) =>
-	(reasons ?? []).map((r) => r.code ?? "").filter((c) => c !== "");
 
 function cdReasonStructured(reason: CdReason) {
 	const raw = reason.structured;
@@ -402,7 +382,7 @@ export function classifyRelease(
 			promotionId,
 		};
 	}
-	if (TERMINAL.has(at.state))
+	if (TERMINAL_PROMOTION_STATES.has(at.state))
 		return {
 			outcome: "blocked",
 			codes: codesOf(at.reasons).length
@@ -412,25 +392,6 @@ export function classifyRelease(
 			promotionId,
 		};
 	return undefined;
-}
-
-export const RELEASE_RETRYABLE_BLOCK_PASSES = 5;
-
-export const RELEASE_RETRYABLE_BLOCK_CODES: ReadonlySet<string> = new Set([
-	"RESOLVER_PROVIDER_REJECTED",
-	"reconcile-cancelled",
-]);
-
-export function isRetryableReleaseBlock(
-	at: ReleaseDriveState | undefined,
-): boolean {
-	if (at?.observed !== "RECONCILE_STATUS_BLOCKED") return false;
-	if (TERMINAL.has(at.state)) return false;
-	const codes = codesOf(at.observedReasons);
-	return (
-		codes.length > 0 &&
-		codes.every((code) => RELEASE_RETRYABLE_BLOCK_CODES.has(code))
-	);
 }
 
 /** The `hobo deploy` composition opened on one HOBO_HOME with the release topology. */
@@ -449,7 +410,11 @@ export type ReleaseCd = Readonly<{
 		value: ReturnType<typeof releaseDeclaration>,
 	): Promise<{ bytes: Uint8Array; digest: string }>;
 	/** One drive pass of a promotion (the `hobo serve cd` steps for one Camp). */
-	drive(promotionId: string, campId: string): Promise<ReleaseDriveState>;
+	drive(
+		promotionId: string,
+		campId: string,
+		retry: ReleaseRetry,
+	): Promise<ReleaseDriveState>;
 	close(): Promise<void>;
 }>;
 
@@ -705,37 +670,46 @@ export async function openReleaseCd(options: {
 				digest: bindles.canonicalManifestHash(manifest),
 			};
 		},
-		async drive(promotionId, campId) {
+		async drive(promotionId, campId, retry) {
 			const ctx = runtime.ctx;
-			await runtime.cd.promotions.tick(ctx);
-			const set = await runtime.cd.desired.current(campId);
-			let observed:
-				| { status: number; setId: string; reasons: CdReason[] }
-				| undefined;
-			if (set) {
-				observed = await runtime
-					.conductor([campId], `hobo-release:${process.pid}`)
-					.reconcileOnce(campId, {
-						...ctx,
-						signal: AbortSignal.timeout(5_000),
-					});
-			}
-			await runtime.cd.rollouts.tick(ctx);
-			await runtime.cd.verification.tick(ctx);
-			const promotion = await runtime.cd.promotions.get(promotionId);
-			const ours = observed && set && observed.setId === set.setId;
-			return {
-				state: PromotionState[promotion?.state ?? 0]
-					? `PROMOTION_STATE_${PromotionState[promotion?.state ?? 0]}`
-					: "PROMOTION_STATE_UNSPECIFIED",
-				reasons: promotion?.reasons ?? [],
-				...(ours
-					? {
-							observed: `RECONCILE_STATUS_${ReconcileStatus[observed?.status ?? 0]}`,
-							observedReasons: observed?.reasons ?? [],
-						}
-					: undefined),
-			};
+			return runReleasePass(
+				{
+					async advance() {
+						await runtime.cd.promotions.tick(ctx);
+					},
+					async reconcile() {
+						const set = await runtime.cd.desired.current(campId);
+						if (!set) return {};
+						const observed:
+							| { status: number; setId: string; reasons: CdReason[] }
+							| undefined = await runtime
+							.conductor([campId], `hobo-release:${process.pid}`)
+							.reconcileOnce(campId, {
+								...ctx,
+								signal: AbortSignal.timeout(5_000),
+							});
+						if (!observed || observed.setId !== set.setId) return {};
+						return {
+							observed: `RECONCILE_STATUS_${ReconcileStatus[observed.status]}`,
+							observedReasons: observed.reasons,
+						};
+					},
+					async settle() {
+						await runtime.cd.rollouts.tick(ctx);
+						await runtime.cd.verification.tick(ctx);
+					},
+					async promotion() {
+						const promotion = await runtime.cd.promotions.get(promotionId);
+						return {
+							state: PromotionState[promotion?.state ?? 0]
+								? `PROMOTION_STATE_${PromotionState[promotion?.state ?? 0]}`
+								: "PROMOTION_STATE_UNSPECIFIED",
+							reasons: promotion?.reasons ?? [],
+						};
+					},
+				},
+				retry,
+			);
 		},
 		close: () => runtime.close(),
 	};
@@ -1013,28 +987,20 @@ export async function promoteReleaseFreight(
 		} else {
 			const drivePasses = async (): Promise<ReleaseVerdict | undefined> => {
 				let settled: ReleaseVerdict | undefined;
-				let retryableBlocks = 0;
+				const budget = releaseRetryBudget();
 				for (let pass = 0; pass < drive.passes && !settled; pass++) {
-					const at = await cd.drive(promotionId, camp);
+					const at = await cd.drive(promotionId, camp, (blocked) =>
+						budget.retry(blocked, drive.passes - pass - 1),
+					);
 					if (pages && pass % logEveryPasses === 0)
 						logReleasePages(
 							`${camp} pass ${pass + 1}/${drive.passes}: ${at.state}`,
 						);
-					settled = classifyRelease(promotionId, at);
-					retryableBlocks = isRetryableReleaseBlock(at)
-						? retryableBlocks + 1
-						: 0;
-					if (
-						settled &&
-						retryableBlocks > 0 &&
-						retryableBlocks < RELEASE_RETRYABLE_BLOCK_PASSES &&
-						pass + 1 < drive.passes
-					) {
+					if (at.retrying)
 						console.error(
-							`release Freight ${input.family} -> ${camp}: reconcile blocked (${releaseFreightLogFragment(settled.message)}), reconciling again (${retryableBlocks}/${RELEASE_RETRYABLE_BLOCK_PASSES})`,
+							`release Freight ${input.family} -> ${camp}: reconcile blocked (${releaseFreightLogFragment(releaseBlockedRealizerMessage(at.observedReasons))}), reconciling again (${budget.blocked()}/${RELEASE_RETRYABLE_BLOCK_PASSES})`,
 						);
-						settled = undefined;
-					}
+					else settled = classifyRelease(promotionId, at);
 					if (!settled && pass + 1 < drive.passes)
 						await delay(drive.intervalMs);
 				}

@@ -17,6 +17,7 @@ import {
 	createFileKeyStore,
 	createHostCapacity,
 	installService,
+	prepareKeyDirectory,
 	sandboxDrivers,
 } from "@hobo/fleet-agent";
 import {
@@ -623,7 +624,7 @@ const SESSION_CLOSE_KIND = "session-close";
 
 export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 	const { env, progress } = options;
-	const home = hoboFleetHome(env);
+	const home = () => hoboFleetHome(env);
 	const log = options.log ?? stderrLog;
 	const fetchImpl = options.fetch ?? ((input, init) => fetch(input, init));
 	const openSecrets = options.openSecrets ?? noSecretStore;
@@ -668,7 +669,7 @@ export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 		transport: TransportKind,
 		counts: Readonly<{ bytesSent: number; bytesReceived: number }>,
 	): Promise<void> {
-		const enrollment = await readEnrollment(home);
+		const enrollment = await readEnrollment(home());
 		const store = keyStore();
 		const base = clientFor(undefined);
 		if (!enrollment.ok || !store.ok || !base.ok) return;
@@ -731,7 +732,7 @@ export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 				publicJwk: auth.publicJwk,
 			});
 		if (auth.kind === "person") {
-			const person = await readPerson(home);
+			const person = await readPerson(home());
 			if (person === undefined)
 				return refused(
 					"unauthenticated",
@@ -766,7 +767,7 @@ export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 				"invalid-request",
 				"HOBO_FLEET_AUTHORITY_URL is not set",
 			);
-		const enrollment = await readEnrollment(home);
+		const enrollment = await readEnrollment(home());
 		const tenant =
 			purpose.enrollTenant ??
 			(enrollment.ok ? enrollment.value.tenant : (env.HOBO_FLEET_TENANT ?? ""));
@@ -813,7 +814,7 @@ export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 			connector: createNatsBusConnector(),
 			capacity: createHostCapacity({
 				slots: Math.max(1, Math.floor(availableParallelism() / 2)),
-				workRoot: join(home, "work"),
+				workRoot: join(home(), "work"),
 				labels: fleets.map((fleet) => `fleet:${fleet}`),
 			}),
 			runners,
@@ -835,7 +836,7 @@ export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 
 	const local: FleetLocal = {
 		async deletePersonToken() {
-			await deletePerson(home);
+			await deletePerson(home());
 		},
 		async generateKeys() {
 			const store = keyStore();
@@ -1033,7 +1034,7 @@ export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 		async deleteKeys() {
 			const store = keyStore();
 			if (store.ok) await store.value.destroy();
-			await deleteEnrollment(home);
+			await deleteEnrollment(home());
 		},
 		async provisionTopology({ configPath, replicas }) {
 			const secrets = await openSecrets(configPath);
@@ -1103,8 +1104,21 @@ export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 		async writeStdout(bytes) {
 			process.stdout.write(bytes);
 		},
-		newSignInKey,
-		savePerson: (credential, key) => savePerson(home, credential, key),
+		async newSignInKey() {
+			const directory = home();
+			try {
+				await prepareKeyDirectory(directory);
+			} catch (error) {
+				return refused(
+					"unavailable",
+					error instanceof Error
+						? error.message
+						: `the key directory ${directory} cannot be used`,
+				);
+			}
+			return { ok: true, value: newSignInKey() };
+		},
+		savePerson: (credential, key) => savePerson(home(), credential, key),
 		async agentEnroll(request) {
 			const made = await agentDeps([], { enrollTenant: request.tenant });
 			if (!made.ok) return made;
@@ -1124,7 +1138,7 @@ export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 					"unavailable",
 					"the enrollment answer carried no member record or discovery",
 				);
-			await saveEnrollment(home, {
+			await saveEnrollment(home(), {
 				memberId: member.memberId,
 				tenant: member.tenant,
 				discovery: response.discovery,
@@ -1187,8 +1201,8 @@ export function createFleetRuntime(options: RuntimeOptions): FleetCommandDeps {
 			};
 		},
 		async prepareInitiator(): Promise<Outcome<SessionInitiator>> {
-			const enrollment = await readEnrollment(home);
-			const person = await readPerson(home);
+			const enrollment = await readEnrollment(home());
+			const person = await readPerson(home());
 			const keys = await createMemoryKeyStore().open();
 			const transports: FleetTransport[] = [];
 			let transportIdentity = "";

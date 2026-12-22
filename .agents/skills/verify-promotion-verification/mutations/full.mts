@@ -52,7 +52,7 @@ const cases: readonly (readonly [string, string, string, string])[] =
 	],
 	[
 		"execution-token",
-		"event.meta?.rollbackExecutionToken === executionToken",
+		"constantTimeEqual(event.meta?.rollbackExecutionToken, executionToken)",
 		"true",
 		"fleet-policy.test.ts"
 	]

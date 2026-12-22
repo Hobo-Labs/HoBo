@@ -42,7 +42,7 @@ import { InMemoryRunnerOrderSource } from "../src/runner-order-testing.js";
 import {
 	GithubSimulator,
 	simulatorTransport,
-} from "./support/github-simulator/index.js";
+} from "../src/testing/github-simulator/index.js";
 
 const REPO = "octo/app";
 const ACCOUNT = "acct-1";

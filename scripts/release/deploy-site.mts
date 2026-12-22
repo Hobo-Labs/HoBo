@@ -7,9 +7,10 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveHoboHome } from "#hobo/core/hobo-home";
 import {
 	promoteReleaseStable,
 	qualifyReleaseCandidate,
@@ -208,11 +209,7 @@ export function parseDeploySiteArgs(argv: readonly string[]): DeploySiteArgs {
 }
 
 function releaseCdHome(): string {
-	return (
-		process.env.HOBO_RELEASE_CD_HOME ||
-		process.env.HOBO_HOME ||
-		join(homedir(), ".hobo")
-	);
+	return process.env.HOBO_RELEASE_CD_HOME || resolveHoboHome();
 }
 
 async function publish(sha: string): Promise<void> {

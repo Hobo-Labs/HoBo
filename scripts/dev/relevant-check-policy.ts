@@ -308,16 +308,14 @@ export function selectRelevantChecks(
 		uiDiscoveryManifestChanged;
 	const behaviorChanged =
 		touched(["tests/behavior"]) ||
-		// Catalog starter trees may ship Gherkin fixtures; they are not the
-		// repository behavior lane.
 		files.some(
 			(file) =>
 				!/(^|\/)\.optimizexp\/features\//u.test(file) &&
-				!/(^|\/)packages\/internal\/core\/patterns\/patterns\//u.test(file) &&
+				!file.startsWith("packages/") &&
+				!file.startsWith("apps/cli/features/") &&
 				[
 					/(^|\/)features\//u,
 					/\.feature$/u,
-					/^test\/features\/cucumber\.ya?ml$/u,
 					/playwright\.behavior\.config\./u,
 				].some((pattern) => pattern.test(file)),
 		);
@@ -853,11 +851,11 @@ export function selectRelevantChecks(
 	}
 
 	const parityChanged = touchedAny([
-		/^test\/features\/ci-parity\//u,
+		/^apps\/cli\/features\/ci-parity\//u,
 		/^docs\/ci\/parity-scorecard\.md$/u,
 		/^scripts\/ci\/parity-scorecard\.mts$/u,
 		/^packages\/internal\/ci\/core\/(src|test\/support)\//u,
-		/^packages\/internal\/providers\/ci\/gh-actions\/(src|test\/support)\//u,
+		/^packages\/internal\/providers\/ci\/gh-actions\/src\//u,
 		/^apps\/cli\/(src\/ci-|test\/support\/ci-)/u,
 	]);
 	if (behaviorChanged || (parityChanged && !options.promotion)) {
@@ -868,13 +866,10 @@ export function selectRelevantChecks(
 				"turbo",
 				"run",
 				"build",
-				// features/steps/**/*.ts loads on every run and imports these
-				// packages from source; their dependencies resolve through dist/.
 				"--filter=@hobo/testing-conformance^...",
 				"--filter=@hobo/example-cd-conformance-kit^...",
 				"--filter=@hobo/cli^...",
 				"--filter=@hobo/ci-gh-actions^...",
-				"--filter=@hobo/fleet-authority...",
 				"--output-logs=new-only",
 				"--concurrency=100%",
 			],
