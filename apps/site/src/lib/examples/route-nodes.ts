@@ -7,7 +7,7 @@ export function routeNodes(
 ) {
 	const dialog = guideElement<HTMLDialogElement>(root, "[data-config]");
 	const options = guideElement(root, "[data-options]");
-	const catalog = guideElement(root, "nav");
+	const catalog = guideElement<HTMLElement>(root, ".guide-menu");
 	const title = guideElement(dialog, "h2");
 	const summary = guideElement(root, "[data-summary]");
 	guideElement<HTMLElement>(dialog, "[data-dismiss]").onclick = () =>

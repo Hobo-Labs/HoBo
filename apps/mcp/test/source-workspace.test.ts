@@ -1,11 +1,20 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { SOURCE_WORKSPACE_INSTALL_ARGS } from "../src/source-workspace.js";
+import {
+	SOURCE_WORKSPACE_INSTALL_ARGS,
+	workspaceStoreDir,
+} from "../src/source-workspace.js";
 
 const PURGE_SETTING = "--config.confirmModulesPurge";
 
@@ -32,6 +41,14 @@ function pnpm(args: readonly string[], env: NodeJS.ProcessEnv) {
 		encoding: "utf8",
 		env,
 	});
+}
+
+function pnpmMajorVersion(): number {
+	const version = pnpm(["--version"], hostEnv);
+	expect(version.status, version.stderr).toBe(0);
+	const major = Number.parseInt(version.stdout.trim().split(".")[0] ?? "", 10);
+	expect(Number.isInteger(major), version.stdout).toBe(true);
+	return major;
 }
 
 beforeEach(() => {
@@ -80,16 +97,36 @@ describe("the source workspace install a host starts without a TTY", () => {
 		expect(result.status, result.stdout).toBe(0);
 	});
 
-	it("is refused by pnpm without the purge confirmation setting", () => {
+	it("without the purge confirmation setting, pnpm 10 refuses and pnpm 11+ recreates node_modules itself", () => {
 		const result = pnpm(
 			SOURCE_WORKSPACE_INSTALL_ARGS.filter(
 				(arg) => !arg.startsWith(PURGE_SETTING),
 			),
 			hostEnv,
 		);
-		expect(result.stdout).toContain(
-			"ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY",
-		);
-		expect(result.status).toBe(1);
+		const storeDir = workspaceStoreDir(workspace);
+		expect(storeDir, "node_modules/.modules.yaml storeDir").toBeDefined();
+		if (pnpmMajorVersion() >= 11) {
+			expect(result.status, result.stdout).toBe(0);
+			expect(result.stdout).toContain("has to be recreated");
+			expect(storeDir ?? "").not.toContain("ci-store");
+			expect(
+				existsSync(
+					path.join(
+						workspace,
+						"app",
+						"node_modules",
+						"local-dependency",
+						"package.json",
+					),
+				),
+			).toBe(true);
+		} else {
+			expect(result.stdout).toContain(
+				"ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY",
+			);
+			expect(result.status).toBe(1);
+			expect(storeDir ?? "").toContain("ci-store");
+		}
 	});
 });

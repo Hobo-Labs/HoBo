@@ -122,8 +122,7 @@ export function nodSite(id: string, cloud: boolean) {
 	const page = site(
 		id,
 		"Draft a message with Nod",
-		`<style>.nod-key{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;margin-top:1rem}.nod-key code{overflow-wrap:anywhere}
-.nod-frame{display:block;width:100%;height:max(30rem,calc(100dvh - 6rem));margin-top:1rem;border:2px solid;border-radius:.6rem}</style>
+		`<style>.nod-frame{display:block;width:100%;height:max(30rem,calc(100dvh - 6rem));margin-top:1rem;border:2px solid;border-radius:.6rem}</style>
 <p>Nod runs on your device and your chats stay there. Each visitor gets their own private copy.</p>
 <p>First run downloads about 300 MB. Use a desktop browser with 4 GB of free memory.</p>
 <button data-run disabled>Run Nod</button><div data-nod></div>`,

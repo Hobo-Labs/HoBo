@@ -5,7 +5,7 @@ import {
 	parseJsonTree,
 } from "../../json-inspect.js";
 import { edgeRequest } from "./edge/client.js";
-import { type Copy, isApp, PROVIDERS, trustedURL } from "./types.js";
+import { type Copy, expired, isApp, PROVIDERS, trustedURL } from "./types.js";
 
 async function send(path: string, body: JsonObject): Promise<JsonObject> {
 	let response: Response;
@@ -64,7 +64,13 @@ export function link(label: string, url: string) {
 	return a;
 }
 
-export function formatCopy(card: Copy, refresh: () => Promise<void>) {
+export type Request = <T>(path: string, body?: JsonObject) => Promise<T>;
+
+export function formatCopy(
+	card: Copy,
+	refresh: () => Promise<void>,
+	request: Request,
+) {
 	const label = PROVIDERS[card.provider].label;
 	const row = document.createElement("div");
 	const head = document.createElement("strong");
@@ -72,31 +78,30 @@ export function formatCopy(card: Copy, refresh: () => Promise<void>) {
 	const buttons = document.createElement("div");
 	buttons.className = "copy-actions";
 	row.append(head, details, buttons);
-	const until = new Date(card.expiresAt);
-	const expired = !(until.getTime() > Date.now());
+	const ended = expired(card);
 	head.textContent =
 		label +
-		(expired
+		(ended
 			? " · Claim window ended"
 			: card.verified
 				? isApp(card.kind)
 					? " · Your site is live"
 					: " · Relay online"
 				: " · Unconfirmed");
-	if (expired) return row;
+	if (ended) return row;
 	const url = card.url && trustedURL(card.url, card.provider, false);
-	const time = until.toLocaleTimeString([], {
-		hour: "numeric",
-		minute: "2-digit",
-		timeZoneName: "short",
-	});
+	const time = card.expiresAt
+		? new Date(card.expiresAt).toLocaleTimeString([], {
+				hour: "numeric",
+				minute: "2-digit",
+				timeZoneName: "short",
+			})
+		: undefined;
 	details.textContent =
 		(card.error ? card.error + " " : "") +
-		PROVIDERS[card.provider].claimPhrase +
-		" " +
-		time +
-		"." +
-		" Copy the private link before closing HoBo.";
+		(time
+			? `${PROVIDERS[card.provider].claimPhrase} ${time}. Copy the private link before closing HoBo.`
+			: `In your ${label} account.`);
 	const feedback = document.createElement("small");
 	feedback.setAttribute("role", "status");
 	row.append(feedback);
@@ -111,8 +116,7 @@ export function formatCopy(card: Copy, refresh: () => Promise<void>) {
 		button.addEventListener("click", async () => {
 			button.disabled = true;
 			try {
-				if (!(until.getTime() > Date.now()))
-					throw new Error("The claim window ended.");
+				if (expired(card)) throw new Error("The claim window ended.");
 				await action();
 			} catch (error) {
 				feedback.textContent =
@@ -145,28 +149,30 @@ export function formatCopy(card: Copy, refresh: () => Promise<void>) {
 	}
 	if (url && !card.verified) button("Check again", refresh);
 	async function claim() {
-		const raw = (await post<{ url: string }>("claim", { id: card.id })).url;
+		const raw = (await request<{ url: string }>("claim", { id: card.id })).url;
 		return trustedURL(raw, card.provider, true);
 	}
-	button("Claim on " + label, async () => {
+	button(time ? "Claim on " + label : "Manage on " + label, async () => {
 		const target = window.open("about:blank", "_blank");
 		if (!target) throw new Error("Allow a new tab or copy the claim link.");
 		target.opener = null;
 		try {
 			const url = await claim();
 			target.location.replace(url);
-			feedback.textContent =
-				"Finish signing in with " + label + " to take ownership.";
+			if (time)
+				feedback.textContent =
+					"Finish signing in with " + label + " to take ownership.";
 		} catch (error) {
 			target.close();
 			throw error;
 		}
 	});
-	button("Copy claim link", async () => {
-		await navigator.clipboard.writeText(await claim());
-		feedback.textContent =
-			"Private claim link copied. Open it in your browser to finish.";
-	});
+	if (time)
+		button("Copy claim link", async () => {
+			await navigator.clipboard.writeText(await claim());
+			feedback.textContent =
+				"Private claim link copied. Open it in your browser to finish.";
+		});
 	if (url && !isApp(card.kind) && card.verified) {
 		const more = document.createElement("details");
 		const title = document.createElement("summary");
@@ -190,7 +196,7 @@ export function formatCopy(card: Copy, refresh: () => Promise<void>) {
 		button(
 			"Copy relay key",
 			async () => {
-				const { token } = await post<{ token: string }>("access", {
+				const { token } = await request<{ token: string }>("access", {
 					id: card.id,
 				});
 				await navigator.clipboard.writeText(token);

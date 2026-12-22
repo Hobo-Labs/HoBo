@@ -1,31 +1,55 @@
-import { appRules, enforceAppRules } from "./application-rules.js";
 import { availableExamples } from "./browser/available.js";
 import { runLinux } from "./browser/linux.js";
-import { openPreview } from "./browser/preview.js";
 import type { Task } from "./browser/tasks.js";
 import { transfer } from "./browser/transfer.js";
 import { destinationDialog } from "./destination.js";
 import { guideElement } from "./guide-element.js";
+import { guideView } from "./guide-view.js";
 import { aiGuide } from "./live/ai-ui.js";
-import { deployments, launchApp, planApp } from "./live/app-ui.js";
+import { deployments, openApp } from "./live/app-ui.js";
 import { githubGuide } from "./live/ci-ui.js";
 import { connectionPanel } from "./live/connection/ui.js";
+import {
+	deployPool,
+	isPlace,
+	type Place,
+	placeLabel,
+	places,
+} from "./live/pool.js";
+import { type PlaceState, placeList, poolControls } from "./live/pool-ui.js";
 import { sandboxControls } from "./live/sandbox/settings.js";
 import {
+	type App,
+	apps,
 	hasList,
 	isApp,
 	PROVIDERS,
-	type Provider,
+	type Relay,
 	type Workload,
 } from "./live/types.js";
 import { routeNodes } from "./route-nodes.js";
 import { routingDialog } from "./routing-rules.js";
 
-const clouds: Provider[] = ["cloudflare", "netlify"];
-const pressed = (el: Element) => el.getAttribute("aria-pressed") === "true";
 const press = (el: Element, value: boolean) =>
 	el.setAttribute("aria-pressed", String(value));
-const name = (id: Provider) => PROVIDERS[id].label;
+
+function externalLink(text: string, href: string) {
+	const link = document.createElement("a");
+	link.textContent = text;
+	link.href = href;
+	link.target = "_blank";
+	link.rel = "noreferrer";
+	return link;
+}
+
+const firstRun = {
+	todo: "No account needed.",
+	hello: "No account needed.",
+	agent: "The model downloads about 160 MB when you ask.",
+	workerd: "First run downloads about 70 MB. Bookings stay on this device.",
+	native: "Linux downloads about 15 MB.",
+	nod: "First run downloads about 300 MB. Use a desktop browser with 4 GB of free memory.",
+} as const satisfies Record<App, string>;
 
 export async function startGuide() {
 	const root = guideElement<HTMLElement>(document, "[data-guide]");
@@ -34,51 +58,47 @@ export async function startGuide() {
 	root.addEventListener("pricesready", settingsDialog.refresh);
 	const run = guideElement<HTMLButtonElement>(root, "[data-run]");
 
-	const publishNext = get("[data-publish-next]");
+	const fullScreen = guideElement<HTMLAnchorElement>(
+		root,
+		"[data-full-screen]",
+	);
+	const closeApp = get("[data-close-app]");
+	const viewApp = get("[data-view-app]");
+	const appBar = get(".app-bar");
+	const liveOn = get("[data-live-on]");
+	const publishTerms = get("[data-publish-terms]");
 	const label = guideElement(run, "span");
 
 	const step = get("[data-step]");
 	const message = get("[data-message]");
 	const output = get("[data-output]");
 	const preview = get("[data-preview]");
+	const view = guideView(root, () => !preview.hidden);
+	let arriving = false;
 	const base = root.dataset.base ?? "";
 	if (!base) throw new Error("Missing examples URL.");
 	const { result: local, storage } = await availableExamples(base);
 	let temporaryTasks: Task[] = [];
 	const tasks = transfer(root, base, () => temporaryTasks);
-	const choices = new Set(local);
-	choices.add("gateway");
-	choices.add("sandbox");
+	const choices = new Set([...local, "gateway", "sandbox"]);
 	if (!local.has("gateway"))
 		get("[name=models] option[value=device]").setAttribute(
 			"data-unavailable",
 			"",
 		);
-	if (crypto.subtle) {
-		choices.add("workerd");
-		choices.add("nod");
-		if (
-			"WebAssembly" in globalThis &&
-			document.createElement("canvas").getContext("2d")
-		)
-			choices.add("native");
-	}
+	if (crypto.subtle) for (const app of apps) choices.add(app);
 	const seeds = new Map<string, number[]>();
-	const targets = () =>
-		story.querySelectorAll<HTMLElement>("button[data-target]");
-	const target = (name: string) =>
-		story.querySelector<HTMLElement>(`[data-target=${name}]`);
 	const publishState = consent("include-state");
 	function consent(name: string) {
 		return guideElement<HTMLInputElement>(root, `[name=${name}]`);
 	}
 
-	const copies = deployments(get("[data-copies]"));
+	const copies = deployments(get("[data-copies]"), base);
 	const dialog = destinationDialog(root);
 	const boxes = sandboxControls(root, dialog, reset);
 	const ci = githubGuide(root, output, highlight, dialog, reset);
 	const ai = aiGuide(root, output, highlight);
-	const live = guideElement<HTMLAnchorElement>(root, "[data-live-link]");
+	const companion = guideElement<HTMLAnchorElement>(root, "[data-live-link]");
 
 	const connect = get("[data-connect]");
 	const slot = get("[data-setup-slot]");
@@ -93,55 +113,87 @@ export async function startGuide() {
 		ci,
 		root.hasAttribute("data-companion") && !edge,
 		() => kind,
-		(defaults) => {
+		() => {
 			clearKeys();
 			ci.invalidate();
-			if (defaults) applyDefaults(defaults);
 			if (preview.hidden) reset();
 		},
 	);
-	function applyDefaults(ids: string[]) {
-		for (const id of clouds) consent(id).checked = false;
-		for (const section of root.querySelectorAll<HTMLElement>("[data-story]")) {
-			if (!isApp(section.dataset.story)) continue;
-			for (const button of section.querySelectorAll<HTMLElement>(
-				"button[data-target]",
-			))
-				press(button, ids.includes(button.dataset.target ?? ""));
-			enforceAppRules(section);
-		}
-	}
 	const cloudflareHandoff =
 		root.hasAttribute("data-cloudflare-handoff") || !window.Worker;
 	if (edge && cloudflareHandoff) {
 		for (const button of root.querySelectorAll<HTMLElement>(
-			"[data-target=cloudflare], [data-host=cloudflare]",
-		)) {
-			const hint = button.querySelector("small");
-			if (hint) hint.textContent = "Publish on desktop";
-			else if (button.hasAttribute("data-host"))
-				button.textContent = "Cloudflare via desktop";
-		}
+			"[data-host=cloudflare]",
+		))
+			button.textContent = "Cloudflare via desktop";
 	}
 	let revoke: (() => void) | undefined;
 	const hosted = () =>
 		!!story.querySelector("[data-host=cloudflare][aria-pressed=true]");
-	const chosen = () =>
-		!isApp(kind) ||
-		!!story.querySelector("button[data-target][aria-pressed=true]");
-	const selected = (): Provider[] =>
-		isApp(kind)
-			? clouds.filter(
-					(id) => target(id)?.getAttribute("aria-pressed") === "true",
-				)
-			: hosted()
-				? ["cloudflare"]
-				: [];
-	const missing = () => selected().filter((id) => !copies.find(kind, id));
+	const relayMissing = () => hosted() && !copies.find(kind, "cloudflare");
 	const blocked = () =>
-		chosen() &&
-		((!connected && (kind === "sandbox" || selected().length > 0)) ||
-			(edge && cloudflareHandoff && missing().includes("cloudflare")));
+		!isApp(kind) &&
+		((!connected && (kind === "sandbox" || hosted())) ||
+			(edge && cloudflareHandoff && relayMissing()));
+	function state(place: Place): PlaceState | undefined {
+		if (place !== "browser")
+			return copies.find(kind, place)?.verified ? "Live" : undefined;
+		if (preview.hidden) return undefined;
+		const panel = get(`[data-app=${kind}]`);
+		if (panel.getAttribute("aria-busy") === "true") return "Starting";
+		return panel.querySelector("[inert]") ? "Stopped" : "Live";
+	}
+	const live = (place: Place) => state(place) !== undefined;
+	function headline(detail = ""): [string, string] {
+		const online = places.filter((place) => state(place) === "Live");
+		const here = state("browser");
+		const elsewhere = online.length ? `Live on ${placeList(online)}. ` : "";
+		if (here === "Starting")
+			return [
+				"Starting in this browser…",
+				elsewhere +
+					(get(`[data-app=${kind}]`).querySelector("[role=status]")
+						?.textContent ?? detail),
+			];
+		if (here === "Stopped")
+			return [
+				"This browser couldn’t start the app",
+				`${elsewhere}Close it and try again.`,
+			];
+		return [`Running on ${placeList(online)}`, detail];
+	}
+	function arrive() {
+		if (!arriving || state("browser") !== "Live") return;
+		arriving = false;
+		if (!root.querySelector("dialog[open]")) view.show("app");
+	}
+	new MutationObserver((changes) => {
+		if (!isApp(kind) || preview.hidden || root.dataset.state !== "done") return;
+		if (changes.some(({ type }) => type === "attributes")) actions();
+		else if (state("browser") !== "Starting") return;
+		status("done", ...headline());
+		arrive();
+	}).observe(preview, {
+		subtree: true,
+		childList: true,
+		attributes: true,
+		attributeFilter: ["aria-busy"],
+	});
+	const pool = poolControls(
+		root,
+		dialog,
+		{
+			story: () => story,
+			local: () => local.has(kind),
+			companion: () => connected && !(edge && cloudflareHandoff),
+			state,
+		},
+		refresh,
+	);
+	function refresh() {
+		if (!isApp(kind)) return reset();
+		status("ready", "", actions());
+	}
 
 	function highlight(id: string) {
 		story.querySelectorAll<HTMLElement>("[data-target]").forEach((el, i) => {
@@ -171,7 +223,7 @@ export async function startGuide() {
 		for (const tool of root.querySelectorAll<HTMLElement>("[data-tools]"))
 			tool.inert = value;
 		get("[data-consent]").inert = value;
-		publishNext.inert = value;
+		closeApp.inert = value;
 		run.disabled = value;
 		run.setAttribute("aria-busy", String(value));
 	}
@@ -179,6 +231,7 @@ export async function startGuide() {
 		root.dataset.state = state;
 		step.textContent = title;
 		message.textContent = detail;
+		if (isApp(kind)) liveOn.textContent = `${title}. ${detail}`;
 		const waitingForResult =
 			!isApp(kind) &&
 			(state === "checking" || state === "routing") &&
@@ -194,19 +247,61 @@ export async function startGuide() {
 			error instanceof Error ? error.message : "Please try again.",
 		);
 	}
+	function appActions(app: App): [string, string] {
+		const provision = pool.update();
+		for (const el of story.querySelectorAll("[data-routed],[data-traced]")) {
+			el.removeAttribute("data-routed");
+			el.removeAttribute("data-traced");
+		}
+		for (const el of story.querySelectorAll<HTMLElement>("[data-target]")) {
+			const place = el.dataset.target;
+			if (isPlace(place) && live(place)) highlight(place);
+		}
+		const pending = provision
+			.map(({ place }) => place)
+			.filter((place) => !live(place));
+		const open = !preview.hidden;
+		const clouds = pending.filter((place) => place !== "browser");
+		const agreements = clouds.filter((place) => !pool.key(place));
+		const verb =
+			open || !pending.includes("browser") ? "Deploy app" : "Run app";
+		publishTerms.hidden = !agreements.length;
+		publishTerms.replaceChildren(
+			`${verb} accepts `,
+			...agreements.flatMap((place, i) => {
+				const { label, terms, privacy } = PROVIDERS[place];
+				return [
+					i ? ", " : "",
+					`${label}’s `,
+					externalLink("terms", terms),
+					" and ",
+					externalLink("privacy policy", privacy),
+				];
+			}),
+			". Turn a target off to skip it.",
+		);
+		get("[data-consent]").hidden = !clouds.length;
+		closeApp.hidden = viewApp.hidden = !open;
+		if (open) appBar.append(fullScreen);
+		else closeApp.before(fullScreen);
+		fullScreen.hidden =
+			(!open && !pending.includes("browser")) ||
+			(app === "nod" && open && state("browser") !== "Live");
+		fullScreen.href = `${base}app/#${app}`;
+		run.hidden = !pending.length && provision.length > 0;
+		run.disabled = !provision.length;
+		if (!provision.length)
+			return ["Run app", "Turn on a target above to run this app."];
+		if (!pending.length) return ["Run app", ""];
+		return [
+			verb,
+			clouds.length
+				? `Publishes a public copy on ${placeList(clouds)}.`
+				: firstRun[app],
+		];
+	}
 	function actions() {
-		const needs = missing();
-		const app = isApp(kind),
-			waiting = !chosen();
-		if (app)
-			targets().forEach((button, i) => {
-				story
-					.querySelector(`[data-path="${i}"]`)
-					?.toggleAttribute("data-selected", pressed(button));
-			});
-		publishNext.hidden =
-			!app || preview.hidden || story.dataset.copyRule === "private";
-		get("[data-prompt]").hidden = !waiting;
+		const app = isApp(kind) ? kind : undefined;
 		const seed = seeds.get(kind);
 		get("[data-import-state]").hidden = !seed;
 		get("[data-import-label]").textContent =
@@ -217,59 +312,48 @@ export async function startGuide() {
 					(seed?.[1] ?? 0) +
 					" evening)"
 				: "Start with my packed items";
-		get("[data-connect-heading]").textContent = app
-			? `Authorize ${selected().map(name).join(" and ")}`
-			: "Connect your service";
-		const consentRequired = needs.length > 0 && !blocked();
+		const consentRequired = !app && relayMissing() && !blocked();
 		const relay = hosted() && copies.find(kind, "cloudflare");
-		live.hash = kind;
-		const address = new URL(live.href);
-		if (app && selected().length)
-			address.searchParams.set("publish", selected().join(","));
-		else if (kind === "gateway" && hosted())
+		companion.hash = kind;
+		const address = new URL(companion.href);
+		if (kind === "gateway" && hosted())
 			address.searchParams.set("publish", "gateway");
 		else address.searchParams.delete("publish");
-		address.searchParams.delete("copies");
-		if (app && story.dataset.copyRule === "single")
-			address.searchParams.set("copies", "single");
+		pool.handoff(address.searchParams, !!app);
 		ai.gateway.handoff(address, kind === "gateway" && hosted());
 		boxes.handoff(address.searchParams, kind === "sandbox");
-		live.href = address.href;
-		const carry = get("[data-carry]");
-		carry.hidden = !seed || !blocked();
+		companion.href = address.href;
+		get("[data-carry]").hidden = !seed;
 		function handoff() {
 			const hash = new URLSearchParams();
 			if (seed && consent("carry").checked) hash.set("start", seed.join(","));
 			address.hash = kind + (hash.size ? `?${hash}` : "");
-			live.href = address.href;
+			companion.href = address.href;
 		}
 		consent("carry").onchange = handoff;
 		handoff();
-		if (edge && cloudflareHandoff && missing().includes("cloudflare"))
-			get("[data-connect-heading]").textContent =
-				"Use the desktop companion for Cloudflare";
+		get("[data-connect-heading]").textContent =
+			edge && cloudflareHandoff && relayMissing()
+				? "Use the desktop companion for Cloudflare"
+				: "Connect your service";
 		const needsSetup = kind === "sandbox" && blocked();
-		if (needsSetup && !slot.contains(connect)) slot.append(connect);
-		if (!needsSetup && slot.contains(connect))
-			get("[data-prompt]").before(connect);
-		connect.hidden = !blocked();
-		get("[data-connect-heading]").hidden = needsSetup;
+		const inDialog = needsSetup || !!app;
+		if (inDialog && !slot.contains(connect)) slot.append(connect);
+		if (!inDialog && slot.contains(connect))
+			get(".guide-action").before(connect);
+		connect.hidden = !app && !blocked();
+		get("[data-connect-heading]").hidden = inDialog;
 		const setup = root.querySelector("[data-copy-setup]");
 		if (setup) setup.textContent = "Copy setup link for desktop";
 		root.toggleAttribute("data-offline", blocked());
-		root.toggleAttribute("data-deploying", consentRequired && !app);
-		get(".guide-action").hidden = (blocked() && !needsSetup) || waiting;
+		root.toggleAttribute("data-deploying", consentRequired);
+		get(".guide-action").hidden = blocked() && !needsSetup;
 		get("[data-import-tasks]").hidden = !hasList(kind);
 		get("[data-take-tasks]").hidden =
 			!hasList(kind) || (!storage && !temporaryTasks.length);
 		get("[data-consent]").hidden = !consentRequired;
-		get("[data-consent-title]").textContent = app
-			? "Publish " +
-				(needs.length === 2 ? "two public copies" : "a public copy") +
-				" without signing in"
-			: "Set up a private relay without signing in";
-		for (const id of clouds)
-			get(`[data-terms=${id}]`).hidden = !needs.includes(id);
+		get("[data-relay-consent]").hidden = !consentRequired;
+		publishTerms.hidden = true;
 		get("[data-ci-help]").hidden = kind !== "ci";
 		if (!connected || edge)
 			guideElement<HTMLAnchorElement>(root, "[data-workflow]").href =
@@ -280,21 +364,15 @@ export async function startGuide() {
 			".guide-fields input, .guide-fields select, .guide-fields textarea",
 		))
 			field.disabled = blocked() && kind !== "gateway";
-		copies.show(kind, reset);
+		copies.show(kind, refresh);
+		closeApp.hidden = viewApp.hidden = fullScreen.hidden = true;
 		run.hidden = false;
 		run.disabled =
-			waiting ||
 			(blocked() && !needsSetup) ||
-			(!needsSetup && needs.some((id) => !consent(id).checked));
+			(!needsSetup && consentRequired && !consent("cloudflare").checked);
 		let next: string[];
-		if (waiting) {
-			get("[data-prompt]").textContent =
-				story.dataset.copyRule === "private"
-					? "Public copies are blocked. Choose This browser for a private preview."
-					: "Choose a destination to continue.";
-			return "";
-		}
-		if (kind === "sandbox" && !candidate) {
+		if (app) next = appActions(app);
+		else if (kind === "sandbox" && !candidate) {
 			next = [
 				"Review rules",
 				"No provider fits. Check your rules, budget and provider settings.",
@@ -307,30 +385,10 @@ export async function startGuide() {
 		} else if (kind === "ci") next = ci.ready();
 		else if (consentRequired)
 			next = [
-				app ? "Publish app" : "Deploy relay",
-				app
-					? "Approve each destination above. You can claim your copies after publishing."
-					: "First deploy HoBo to Cloudflare. Then run the example.",
+				"Deploy relay",
+				"First deploy HoBo to Cloudflare. Then run the example.",
 			];
-		else if (app) {
-			run.hidden = selected().length > 0;
-			next = run.hidden
-				? ["", "Open or claim your copies below."]
-				: [
-						preview.hidden ? "Run app" : "Close app",
-						preview.hidden
-							? kind === "native"
-								? "Linux downloads about 15 MB."
-								: kind === "workerd"
-									? "First run downloads about 70 MB. Bookings stay on this device."
-									: kind === "nod"
-										? "First run downloads about 300 MB. Use a desktop browser with 4 GB of free memory."
-										: kind === "agent"
-											? "The model downloads about 160 MB when you ask."
-											: "No account needed. Nothing gets published."
-							: "",
-					];
-		} else if (relay && !relay.verified) {
+		else if (relay && !relay.verified) {
 			run.hidden = true;
 			next = ["", "Check the deployment below before running."];
 		} else if (kind === "sandbox" && !boxes.hasKeys()) {
@@ -343,6 +401,8 @@ export async function startGuide() {
 		ai.gateway.reset();
 		revoke?.();
 		revoke = undefined;
+		arriving = false;
+		view.reset();
 		preview.hidden = true;
 		preview.querySelector("iframe")?.remove();
 		for (const panel of preview.querySelectorAll<HTMLElement>("[data-app]"))
@@ -352,18 +412,13 @@ export async function startGuide() {
 			item.removeAttribute("data-routed");
 			item.removeAttribute("data-traced");
 		}
-		const hint = actions();
-		const published = selected().filter(
-			(id) => copies.find(kind, id)?.verified,
-		);
-		published.forEach(highlight);
-		if (published.length && isApp(kind) && !missing().length) {
-			get(".guide-action").hidden = true;
-			status("done", "", "");
-		} else status("ready", "", hint);
+		status("ready", "", actions());
 	}
 	function showStory(id: string) {
 		story = get(`[data-story=${id}]`);
+		get("[data-app-name]").textContent = get(
+			`[data-pick=${id}] strong`,
+		).textContent;
 		for (const tool of root.querySelectorAll<HTMLElement>("[data-tools]"))
 			tool.hidden = tool.dataset.tools !== id;
 		for (const pick of root.querySelectorAll<HTMLElement>("[data-pick]"))
@@ -382,11 +437,7 @@ export async function startGuide() {
 				root.querySelector<HTMLElement>("[data-pick]")?.dataset.pick;
 			if (!first) return;
 			id = first;
-			if (
-				location.hash &&
-				location.hash !== "#console" &&
-				!document.getElementById(location.hash.slice(1))
-			)
+			if (location.hash && !document.getElementById(location.hash.slice(1)))
 				history.replaceState(
 					null,
 					"",
@@ -403,9 +454,8 @@ export async function startGuide() {
 			consent("task-file").value = "";
 		}
 		kind = id;
-		if (isApp(kind)) enforceAppRules(story);
 		clearKeys();
-		for (const provider of clouds) consent(provider).checked = false;
+		consent("cloudflare").checked = false;
 		ci.invalidate();
 
 		reset();
@@ -421,108 +471,114 @@ export async function startGuide() {
 			}
 		}
 	}
-	async function publish(workload: Workload, providers: Provider[]) {
-		const errors: string[] = [];
-		const list = hasList(workload) ? await tasks() : undefined;
-		for (const provider of providers) {
-			if (!consent(provider).checked)
-				throw new Error("Accept the provider terms first.");
-			try {
+	async function deployRelay(relay: Relay) {
+		status(
+			"checking",
+			"1 of 3 · Request temporary access",
+			"Authorizing and uploading on Cloudflare…",
+		);
+		try {
+			let copy = await copies.publish(relay, "cloudflare", { server: true });
+			copies.show(kind, refresh);
+			if (copy.url) {
 				status(
-					"checking",
-					"1 of 3 · Request temporary access",
-					`Authorizing and uploading on ${name(provider)}…`,
+					"routing",
+					"2 of 3 · Check the deployment",
+					"Waiting for Cloudflare to serve your copy…",
 				);
-				let copy = await copies.publish(
-					workload,
-					provider,
-					list,
-					publishState.checked ? seeds.get(kind) : undefined,
-				);
-				copies.show(kind, reset);
-				if (connected && copy.url) {
-					status(
-						"routing",
-						"2 of 3 · Check the deployment",
-						`Waiting for ${name(provider)} to serve your copy…`,
-					);
-					copy = await copies.verify(copy.id);
-				}
-				if (copy.verified) highlight(provider);
-				else
-					errors.push(
-						name(provider) +
-							" hasn’t confirmed the deployment. Check the claim below.",
-					);
-			} catch (error) {
-				errors.push(
-					error instanceof Error
-						? error.message
-						: `Couldn’t deploy on ${name(provider)}.`,
-				);
-			} finally {
-				consent(provider).checked = false;
+				copy = await copies.verify(copy.id);
 			}
+			if (!copy.verified)
+				throw new Error(
+					"Cloudflare hasn’t confirmed the deployment. Check the claim below.",
+				);
+		} finally {
+			consent("cloudflare").checked = false;
 		}
-		if (errors.length) throw new Error(errors.join(" "));
-		return isApp(workload)
-			? [
-					"3 of 3 · Published",
-					"Open the site to try it. Claim each copy you want to keep.",
-				]
-			: ["3 of 3 · Your relay is online", ai.ready(workload, true)[1] ?? ""];
+		return ["3 of 3 · Your relay is online", ai.ready(relay, true)[1] ?? ""];
+	}
+	async function openHere(app: App) {
+		status("routing", "Starting in this browser…", "");
+		const panel = get(`[data-app=${app}]`);
+		preview.hidden = false;
+		try {
+			const opened = await openApp(
+				base,
+				app,
+				panel,
+				{
+					storage,
+					tasks: temporaryTasks,
+					changed: (tasks) => {
+						temporaryTasks = tasks;
+					},
+				},
+				(data) => seeds.set(app, data),
+			);
+			revoke = opened.close;
+			return opened.detail;
+		} catch (error) {
+			preview.hidden = panel.hidden = true;
+			throw error;
+		}
+	}
+	async function publishTo(
+		app: App,
+		place: Exclude<Place, "browser">,
+		list: Task[] | undefined,
+	) {
+		const where = placeLabel(place);
+		status("checking", `Deploying to ${where}…`, "");
+		const token = pool.key(place);
+		let copy =
+			copies.find(app, place) ??
+			(await copies.publish(app, place, {
+				tasks: list,
+				seed: publishState.checked ? seeds.get(app) : undefined,
+				token,
+				server: connected && !token,
+			}));
+		if (copy.url && !copy.verified) {
+			status("routing", `Checking ${where}…`, "");
+			copy = await copies.verify(copy.id);
+		}
+		copies.show(app, refresh);
+		if (!copy.verified)
+			throw new Error(`${where} hasn’t confirmed the deployment.`);
+	}
+	async function deployApp(app: App) {
+		pool.retry();
+		arriving = true;
+		const publishing = pool
+			.plan()
+			.provision.some(({ place }) => place !== "browser" && !live(place));
+		const list = publishing && hasList(app) ? await tasks() : undefined;
+		const problems: string[] = [];
+		let detail = "";
+		const done = await deployPool(
+			pool.plan,
+			async (place) => {
+				if (live(place)) return;
+				if (place === "browser") detail = await openHere(app);
+				else await publishTo(app, place, list);
+				pool.update();
+				highlight(place);
+			},
+			(place, error) => {
+				pool.fail(place);
+				problems.push(error.message);
+			},
+		);
+		if (!done.length)
+			throw new Error(problems.join(" ") || "Turn on a target to continue.");
+		return headline(
+			problems.length ? `${problems.join(" ")} HoBo routed around it.` : detail,
+		);
 	}
 	async function execute() {
 		if (kind === "ci") return ci.run();
-		if (isApp(kind)) {
-			if (selected().length) {
-				const providers = missing();
-				if (!providers.length) return;
-				if (kind === "todo" || kind === "hello")
-					return publish(
-						kind,
-						(await planApp(base, providers, kind)).providers,
-					);
-				return publish(kind, providers);
-			}
-			if (!chosen() || !local.has(kind))
-				throw new Error("Choose an available destination.");
-			const panel = get(`[data-app=${kind}]`);
-			story.append(preview);
-			panel.hidden = preview.hidden = false;
-			publishNext.hidden = story.dataset.copyRule === "private";
-			panel.setAttribute("aria-busy", "true");
-			if (kind === "todo" || kind === "hello") {
-				const app = await planApp(base, [], kind);
-				status("routing", "2 of 3 · Start app", "Opening your private copy…");
-				const session = await launchApp(
-					base,
-					panel,
-					app,
-					storage,
-					temporaryTasks,
-					(tasks) => {
-						temporaryTasks = tasks;
-					},
-				);
-				revoke = session.close;
-				panel.setAttribute("aria-busy", "false");
-				return [
-					"Private preview",
-					kind === "hello"
-						? "Enter a name to try your greeting."
-						: session.durable
-							? "Your tasks stay here after you close the app."
-							: "Temporary list. Publish it to the web to keep it.",
-				];
-			}
-			const current = kind;
-
-			revoke = openPreview(panel, base, (data) => seeds.set(current, data));
-
-			return ["Private preview", "Nothing has been published."];
-		}
-		if (missing().length) return publish(kind, missing());
+		if (isApp(kind)) return deployApp(kind);
+		if (relayMissing()) return deployRelay(kind);
 		const id = hosted() ? copies.find(kind, "cloudflare")?.id : "";
 		if (id === undefined)
 			throw new Error("Your relay expired. Deploy a new copy.");
@@ -538,6 +594,7 @@ export async function startGuide() {
 			connected = true;
 		} catch {}
 	}
+	await copies.restore().catch(() => undefined);
 	busy(false);
 	if (connected && !edge) {
 		choices.add("ci");
@@ -561,7 +618,7 @@ export async function startGuide() {
 	if (copySetup)
 		copySetup.onclick = async () => {
 			try {
-				await navigator.clipboard.writeText(live.href);
+				await navigator.clipboard.writeText(companion.href);
 				copySetup.textContent =
 					"Copied. Open on your computer after starting HoBo.";
 			} catch {
@@ -584,55 +641,7 @@ export async function startGuide() {
 			`${location.pathname + location.search}#${requested}`,
 		);
 	}
-	for (const section of root.querySelectorAll<HTMLElement>(
-		"[data-application]",
-	)) {
-		const id = section.dataset.story ?? "";
-		if (
-			id === requested &&
-			params.get("copies") === "single" &&
-			section.querySelectorAll("[data-target]:not([data-target=browser])")
-				.length > 1
-		)
-			section.dataset.copyRule = "single";
-		if (!local.has(id)) {
-			section.querySelector("[data-target=browser]")?.remove();
-			const intro = guideElement(section, "header p");
-			if (id === "workerd")
-				intro.textContent =
-					"Publish a shared booking desk on Cloudflare. Give each show eight seats and refresh to see bookings from another device.";
-			if (id === "native")
-				intro.textContent =
-					"Pack three items to light the tent. Let Cloudflare draw the scene or share the app as a Netlify site.";
-			if (id === "nod")
-				intro.textContent =
-					"Publish Nod for people with a desktop browser. Each visitor’s chats stay on their device.";
-
-			const map = guideElement<HTMLElement>(section, ".route-map");
-			const single = map.dataset.pair === "true";
-			map.dataset.single = String(single);
-			map.dataset.pair = "true";
-			map.querySelectorAll("[data-path]").forEach((p, i) => {
-				if (!single && i === 1) p.remove();
-				else if (i === 2) p.setAttribute("data-path", "1");
-			});
-			guideElement(section, ".destination-title span").textContent = single
-				? "One cloud available"
-				: "Choose one or both clouds";
-		}
-		for (const provider of clouds) {
-			const button = section.querySelector<HTMLElement>(
-				`[data-target=${provider}]`,
-			);
-			if (
-				button &&
-				requested === id &&
-				params.get("publish")?.split(",").includes(provider)
-			)
-				press(button, true);
-		}
-	}
-
+	if (isApp(requested)) pool.restore(params);
 	if (requested === "sandbox") boxes.restore(params);
 	if (requested === "gateway") ai.gateway.restore(params);
 	if (edge && connected)
@@ -660,17 +669,6 @@ export async function startGuide() {
 	function openExample(id: string) {
 		if (!choices.has(id) || id === story.dataset.story) return;
 		history.pushState(null, "", `${location.pathname}#${id}`);
-		if (isApp(story.dataset.story) && isApp(id)) {
-			const selectedTargets = new Set(
-				Array.from(targets())
-					.filter(pressed)
-					.map((el) => el.dataset.target),
-			);
-			for (const dest of get(
-				`[data-story=${id}]`,
-			).querySelectorAll<HTMLElement>("[data-target]"))
-				press(dest, selectedTargets.has(dest.dataset.target));
-		}
 		void select(id);
 		guideElement(story, "h2").focus({ preventScroll: true });
 		if (get("#example").getBoundingClientRect().top < 0)
@@ -684,13 +682,14 @@ export async function startGuide() {
 		const id = location.hash.slice(1) || "todo";
 		if (
 			id !== story.dataset.story &&
-			(choices.has(id) || (id !== "console" && !document.getElementById(id)))
+			(choices.has(id) || !document.getElementById(id))
 		)
 			void select(id);
 	});
 	routeNodes(root, openExample, (target) => {
 		if (target && kind === "ci") return ci.configure(target);
 		if (target && kind === "sandbox") return boxes.open(target);
+		if (target) return pool.open(target);
 		const config =
 			kind === "gateway"
 				? ai.routing()
@@ -698,37 +697,22 @@ export async function startGuide() {
 					? ci.routing()
 					: kind === "sandbox"
 						? boxes.routing()
-						: appRules(story);
+						: pool.routing();
 		const scope = get(`[data-pick=${kind}] strong`).textContent ?? "";
 		settingsDialog.open(scope, config, () => {
 			ci.invalidate();
-			for (const id of clouds) consent(id).checked = false;
-			reset();
+			consent("cloudflare").checked = false;
+			refresh();
 		});
 	});
-	for (const button of root.querySelectorAll<HTMLElement>(
-		"button[data-target]:not([data-node]),button[data-host]",
-	)) {
+	for (const button of root.querySelectorAll<HTMLElement>("button[data-host]"))
 		button.addEventListener("click", () => {
-			if (isApp(kind) && button.dataset.target !== "browser") {
-				press(button, !pressed(button));
-				const browser = target("browser");
-				if (browser) press(browser, false);
-				enforceAppRules(story, button);
-			} else {
-				for (const item of story.querySelectorAll(
-					button.dataset.host ? "[data-host]" : "button[data-target]",
-				))
-					press(item, item === button);
-			}
-			if (button.dataset.host) {
-				clearKeys();
-			}
-			for (const id of clouds)
-				if (!selected().includes(id)) consent(id).checked = false;
+			for (const item of story.querySelectorAll("[data-host]"))
+				press(item, item === button);
+			clearKeys();
+			consent("cloudflare").checked = false;
 			reset();
 		});
-	}
 	root.addEventListener("input", (event) => {
 		if (
 			!(event.target instanceof Element) ||
@@ -740,21 +724,16 @@ export async function startGuide() {
 			return;
 		ci.invalidate();
 		if (event.target instanceof HTMLSelectElement) clearKeys();
-
-		reset();
+		refresh();
 	});
-	publishNext.onclick = () => {
-		for (const el of targets()) press(el, false);
+	closeApp.onclick = () => {
 		reset();
-		status(
-			"ready",
-			"Choose your destination",
-			kind === "workerd"
-				? "Select Cloudflare to share bookings. You approve before publishing."
-				: "Select Cloudflare, Netlify or both. Nothing publishes until you confirm.",
-		);
-		target("cloudflare")?.focus({ preventScroll: true });
+		run.focus({ preventScroll: true });
 	};
+	viewApp.onclick = () => view.show("app");
+	fullScreen.addEventListener("click", () => {
+		if (kind === "workerd" && !preview.hidden) setTimeout(reset);
+	});
 	localCheck.onclick = async () => {
 		if (kind !== "sandbox") return;
 		reset();
@@ -792,14 +771,12 @@ export async function startGuide() {
 					"Add API keys on your computer. The link carries only your provider choices, rules and budget.",
 					() => true,
 				);
-			if (!missing().length && !boxes.hasKeys()) return boxes.open(candidate);
+			if (!relayMissing() && !boxes.hasKeys()) return boxes.open(candidate);
 		}
-		if (!chosen()) return;
-		if (kind === "gateway" && !missing().length && ai.priceOnly())
+		if (kind === "gateway" && !relayMissing() && ai.priceOnly())
 			return ai.gateway.open();
-		const closing = !preview.hidden;
-		if (kind !== "ci" || ci.state() !== "routing") reset();
-		if (closing || run.disabled || run.hidden) return;
+		if (!isApp(kind) && (kind !== "ci" || ci.state() !== "routing")) reset();
+		if (run.disabled || run.hidden) return;
 		busy(true);
 		label.textContent = "Working…";
 		status(
@@ -807,7 +784,7 @@ export async function startGuide() {
 			kind === "ci"
 				? "Contacting GitHub…"
 				: isApp(kind)
-					? "1 of 3 · Check destination"
+					? "Routing your app…"
 					: "Routing…",
 			kind === "gateway"
 				? "Checking available models…"
@@ -824,9 +801,9 @@ export async function startGuide() {
 				result?.[0] ?? "",
 				result?.[1] ?? hint,
 			);
+			arrive();
 		} catch (error) {
 			clearKeys();
-			if (isApp(kind) && !revoke) preview.hidden = true;
 			actions();
 			failure(error instanceof Error ? error : undefined);
 		} finally {

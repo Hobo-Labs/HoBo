@@ -2,6 +2,7 @@ import { isJsonObject, parseJsonTree } from "../../json-inspect.js";
 import { type Deployment, deploymentActions } from "./actions.js";
 import { deployCloud } from "./cloud/index.js";
 import { projectConnections } from "./connection/session.js";
+import { expired } from "./types.js";
 export function liveSession(
 	origin: string,
 	deploy = deployCloud,
@@ -13,7 +14,7 @@ export function liveSession(
 	const action = deploymentActions(records, deploy, send);
 	return async (request: Request) => {
 		for (const [key, { copy }] of records) {
-			if (!(Date.parse(copy.expiresAt) > Date.now())) records.delete(key);
+			if (expired(copy)) records.delete(key);
 		}
 		const path = new URL(request.url).pathname.slice("/api/live/".length);
 		if (pending)

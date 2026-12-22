@@ -7,8 +7,6 @@ import { defineConfig } from "astro/config";
 import rehypeAutolinkHeadings from "rehype-autolink-headings";
 import rehypeSlug from "rehype-slug";
 
-import { temporaryStationApiPlugin } from "./scripts/vite-temporary-station-api.mts";
-
 function browserWitRuntime(): AstroIntegration {
 	return {
 		name: "hobo-browser-wit-runtime",
@@ -35,7 +33,6 @@ export default defineConfig({
 	base: "/HoBo",
 	trailingSlash: "ignore",
 	vite: {
-		plugins: [temporaryStationApiPlugin()],
 		esbuild: {
 			supported: { decorators: false },
 		},
