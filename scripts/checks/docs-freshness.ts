@@ -7,7 +7,6 @@ const CODE_PATTERNS = [
 	/^scripts\//,
 	/^test\//,
 	/^package\.json$/,
-	/^pnpm-lock\.yaml$/,
 	/^pnpm-workspace\.yaml$/,
 	/^\.github\/workflows\//,
 	/^\.codex\//,
