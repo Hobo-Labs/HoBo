@@ -13,20 +13,12 @@ import {
 import { createStationClient } from "@hobo-labs/platform-sdk";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { loadHoboProfile, setDefaultStation } from "./hobo-profile.js";
-import { isJsonString, type JsonObject } from "./json.js";
+import type { JsonObject } from "./json.js";
 
 export interface StationCommandDeps {
 	readonly env?: NodeJS.ProcessEnv;
 	readonly hoboHome?: string;
 	readonly log?: (line: string) => void;
-}
-
-function flagString(flags: JsonObject, ...names: string[]): string | undefined {
-	for (const n of names) {
-		const v = Object.hasOwn(flags, n) ? flags[n] : undefined;
-		if (isJsonString(v) && v.length > 0) return v;
-	}
-	return undefined;
 }
 
 function resolveHome(deps: StationCommandDeps): string {
@@ -35,11 +27,10 @@ function resolveHome(deps: StationCommandDeps): string {
 
 function resolveStationId(
 	deps: StationCommandDeps,
-	flags: JsonObject,
+	station: string | undefined,
 	home: string,
 ): string {
-	const fromFlag = flagString(flags, "station");
-	if (fromFlag) return fromFlag;
+	if (station) return station;
 	const fromEnv = deps.env?.HOBO_STATION ?? process.env.HOBO_STATION;
 	if (fromEnv) return fromEnv;
 	const profile = loadHoboProfile(home);
@@ -49,7 +40,7 @@ function resolveStationId(
 
 export function createStationCommand(
 	deps: StationCommandDeps = {},
-): CommandModule {
+): CommandModule<"station"> {
 	return {
 		implemented: true,
 		async run({ args, flags }) {
@@ -61,9 +52,9 @@ export function createStationCommand(
 			const ctx = createManagementContext({ hoboHome: home });
 
 			if (sub === "init") {
-				const name = flagString(flagBag, "name") ?? "local";
-				const id = flagString(flagBag, "id") ?? `station:${name}`;
-				const tenant = flagString(flagBag, "tenant") ?? name;
+				const name = flagBag.name || "local";
+				const id = flagBag.id || `station:${name}`;
+				const tenant = flagBag.tenant || name;
 				const result = stationInit(ctx, { name, id, tenant });
 				if (result.ok && result.data) {
 					const data = result.data as {
@@ -81,7 +72,7 @@ export function createStationCommand(
 			}
 
 			if (sub === "status" || sub === "up" || sub === "down") {
-				const stationId = resolveStationId(deps, flagBag, home);
+				const stationId = resolveStationId(deps, flagBag.station, home);
 				if (sub === "up") {
 					const result = stationUp(ctx, stationId);
 					if (result.ok) {
@@ -118,7 +109,7 @@ export function createStationCommand(
 
 			if (sub === "rails") {
 				const railSub = args[1] ?? "list";
-				const stationId = resolveStationId(deps, flagBag, home);
+				const stationId = resolveStationId(deps, flagBag.station, home);
 
 				if (railSub === "list" || railSub === "status") {
 					return stationRailsList(ctx, stationId);

@@ -21,7 +21,7 @@ import {
 } from "@hobo/identity-core";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { loadHoboProfile } from "./hobo-profile.js";
-import { isJsonString, type JsonObject } from "./json.js";
+import { isJsonString } from "./json.js";
 
 export interface IdentityCommandDeps {
 	readonly env?: NodeJS.ProcessEnv;
@@ -47,11 +47,10 @@ function loadMigrationEvents(hoboHome: string): IdentityMigrationEvent[] {
 
 export function resolveTenant(
 	hoboHome: string,
-	flags: JsonObject,
+	flag: string | undefined,
 	env: NodeJS.ProcessEnv,
 ): string {
-	const flag = flags.tenant;
-	if (isJsonString(flag) && flag.length > 0) return flag;
+	if (flag) return flag;
 	if (isJsonString(env.HOBO_TENANT) && env.HOBO_TENANT.length > 0) {
 		return env.HOBO_TENANT;
 	}
@@ -77,11 +76,11 @@ export function persistMigrationEvents(
 
 export function createIdentityCommand(
 	deps: IdentityCommandDeps = {},
-): CommandModule {
+): CommandModule<"identity"> {
 	return {
 		run: async ({ args, flags, emitProgress }) => {
 			const env = deps.env ?? process.env;
-			const hoboHome = deps.hoboHome ?? defaultHoboHome(env);
+			const hoboHome = deps.hoboHome ?? flags.home ?? defaultHoboHome(env);
 			// SAFETY: assertion required at this I/O or test boundary.
 			const sub = (args[0] ?? "status") as string;
 			// SAFETY: assertion required at this I/O or test boundary.
@@ -101,7 +100,7 @@ export function createIdentityCommand(
 
 			const tenant = resolveTenant(
 				hoboHome,
-				flags.subcommandOptions ?? {},
+				flags.subcommandOptions?.tenant,
 				env,
 			);
 			const dual = createContractAssertedDualFixtures({ tenant });

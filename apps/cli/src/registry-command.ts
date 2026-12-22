@@ -40,7 +40,7 @@ interface RegistryProvider {
 // hobo.provider-manifest/v1 data file (see ./registry-add.ts).
 export function createRegistryCommand(
 	deps: RegistryCommandDeps = {},
-): CommandModule {
+): CommandModule<"registry"> {
 	return {
 		run: async ({ args, context, emitProgress }) => {
 			const { runtime } = deps;

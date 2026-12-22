@@ -11,6 +11,7 @@ import {
 	ReasonRecordSchema,
 } from "@hobo/cd-core";
 import type { CdDeployHost } from "../../src/cd-deploy.js";
+import { type NamedFlags, parsedInput } from "./parsed-input.js";
 
 export type Call = Readonly<{
 	module: string;
@@ -120,11 +121,13 @@ export function refusal(code: string, remediation: string) {
 	};
 }
 
-export function runInput(args: string[], flags: Record<string, unknown> = {}) {
+export function runInput(
+	args: string[],
+	flags: NamedFlags = {},
+	verb = "deploy",
+) {
 	return {
-		args,
-		flags,
-		verb: "deploy",
+		...parsedInput(verb, args, flags),
 		context: {
 			cwd: "/tmp",
 			projectDir: "/tmp",

@@ -1,3 +1,4 @@
+import type { VerbFlags } from "@hobo/cli-shell";
 import type { CommandModule } from "@hobo/commands";
 import {
 	createContractAssertedTrailFixtures,
@@ -8,7 +9,7 @@ import {
 } from "@hobo-labs/sdk/trails";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { resolveTenant } from "./identity-command.js";
-import { isJsonString, type JsonObject } from "./json.js";
+import { isJsonString } from "./json.js";
 
 export interface TrailsCommandDeps {
 	readonly env?: NodeJS.ProcessEnv;
@@ -19,7 +20,10 @@ export interface TrailsCommandDeps {
 const SUBCOMMANDS = ["status", "plan", "inspect"] as const;
 type Subcommand = (typeof SUBCOMMANDS)[number];
 
-function resolveTarget(flags: JsonObject, env: NodeJS.ProcessEnv): string {
+function resolveTarget(
+	flags: VerbFlags<"trails">,
+	env: NodeJS.ProcessEnv,
+): string {
 	const flag = flags.target;
 	if (isJsonString(flag) && flag.length > 0) return flag;
 	if (isJsonString(env.HOBO_TRAIL_TARGET) && env.HOBO_TRAIL_TARGET.length > 0) {
@@ -30,7 +34,7 @@ function resolveTarget(flags: JsonObject, env: NodeJS.ProcessEnv): string {
 
 export function createTrailsCommand(
 	deps: TrailsCommandDeps = {},
-): CommandModule {
+): CommandModule<"trails"> {
 	return {
 		run: async ({ args, flags, emitProgress }) => {
 			const env = deps.env ?? process.env;
@@ -52,10 +56,10 @@ export function createTrailsCommand(
 
 			const tenant = resolveTenant(
 				hoboHome,
-				flags.subcommandOptions ?? {},
+				flags.subcommandOptions?.tenant,
 				env,
 			);
-			const target = resolveTarget(flags as JsonObject, env);
+			const target = resolveTarget(flags, env);
 			const fixtures =
 				deps.fixtures ??
 				createContractAssertedTrailFixtures({ tenant, target });

@@ -8,7 +8,7 @@ import {
 	summarizeRecipe,
 } from "./recipe-plane.js";
 
-export function createRecipesCommand(): CommandModule {
+export function createRecipesCommand(): CommandModule<"recipes"> {
 	return {
 		run: async ({ args, context, flags }) => {
 			const subcommand = args[0] ?? "list";

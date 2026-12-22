@@ -65,7 +65,9 @@ export function readClaimTokenFile(
 // Optional human WebAuthn/passkey step-up is human-only (agents never hold
 // passkeys). HONEST SCOPE: WebAuthn ceremony is not enforced in this slice;
 // remote claim verifies token validity/expiry via the broker client.
-export function createClaimCommand(deps: ClaimCommandDeps = {}): CommandModule {
+export function createClaimCommand(
+	deps: ClaimCommandDeps = {},
+): CommandModule<"claim"> {
 	const presenter = deps.presenter ?? createCredentialPresenter();
 
 	return {
