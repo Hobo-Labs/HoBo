@@ -1,14 +1,3 @@
-/**
- * Cucumber steps for features/hobo-cd-*.feature.
- *
- * Journeys run on the deterministic journey model (hobo-cd-journey-model.ts);
- * fleet journeys on the conformance kit's reference placement and fan-out
- * plus the failover and Rail models (hobo-cd-fleet-model.ts); conformance,
- * matrix and chaos scenarios run the @hobo/conformance suites against the
- * kit's reference adapters. All offline: no network, wall clock or RNG on a
- * decision path. Step texts are CD-specific so they cannot collide with other
- * features loaded by the `test:behavior` lane.
- */
 import assert from "node:assert/strict";
 import { Before, Given, Then, When } from "@cucumber/cucumber";
 import {
@@ -54,7 +43,7 @@ import {
 	refToolsetHarness,
 	refTrafficHarness,
 	refTransportHarness,
-} from "../../../examples/cd-conformance-kit/src/index.js";
+} from "../../src/index.js";
 import {
 	type FailoverCamp,
 	FailoverModel,
@@ -419,7 +408,8 @@ Given("a GitOps publisher for {string}", (_node: string) => {
 });
 
 When("the desired Set is published", () => {
-	s.revision = s.publisher?.publish("set-prod-1", "resolved set");
+	assert.ok(s.publisher);
+	s.revision = s.publisher.publish("set-prod-1", "resolved set");
 });
 
 Then("the Camp is converging, not converged", () => {
@@ -655,7 +645,8 @@ Given(
 );
 
 When("a Delta creating a public bucket reaches the gate", () => {
-	s.gateEffect = s.rail?.gate("public-bucket");
+	assert.ok(s.rail);
+	s.gateEffect = s.rail.gate("public-bucket");
 });
 
 Then("{string} decides and the Delta is allowed", (rail: string) => {

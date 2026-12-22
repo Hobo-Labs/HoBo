@@ -1181,6 +1181,10 @@ importers:
       '@hobo/testing-conformance':
         specifier: workspace:*
         version: link:../../packages/internal/testing/conformance
+    devDependencies:
+      '@cucumber/cucumber':
+        specifier: ^13.0.0
+        version: 13.0.0
 
   examples/cd-edge-fleet:
     dependencies:

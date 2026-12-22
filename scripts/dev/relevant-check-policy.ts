@@ -866,8 +866,6 @@ export function selectRelevantChecks(
 				"turbo",
 				"run",
 				"build",
-				// features/steps/**/*.ts loads on every run and imports these
-				// packages from source; their dependencies resolve through dist/.
 				"--filter=@hobo/testing-conformance^...",
 				"--filter=@hobo/example-cd-conformance-kit^...",
 				"--filter=@hobo/cli^...",
