@@ -117,7 +117,8 @@ async function verifyExampleLinks(browser: Browser, width: number) {
 			(await nod
 				.getByRole("link", { name: "Explore Nod" })
 				.getAttribute("href")) === "/HoBo/apps/nod/" &&
-			(await page.locator("[data-run]").isHidden()) &&
+			(await page.locator("[data-run]").textContent())?.includes("Run Nod") ===
+				true &&
 			(await page.locator("[data-prompt]").isHidden()),
 	);
 	await page.goBack();
@@ -130,6 +131,207 @@ async function verifyExampleLinks(browser: Browser, width: number) {
 		"intro: no page errors",
 		unexpected.length === 0,
 		unexpected.join(", "),
+	);
+	await page.close();
+}
+
+interface NodTestWindow extends Window {
+	nodStarts?: number;
+	nodTerminations?: number;
+	rejectNodStop?: boolean;
+	holdNodStart?: boolean;
+	finishNodStart?(): void;
+	finishNodStop?(): void;
+}
+
+async function verifyNodNavigation(browser: Browser) {
+	const page = await browser.newPage({
+		viewport: { width: 1440, height: 844 },
+	});
+	await page.addInitScript({
+		content: `
+			const NativeWorker = window.Worker;
+			if (!("Suspending" in WebAssembly)) WebAssembly.Suspending = function () {};
+			if (!("promising" in WebAssembly)) WebAssembly.promising = function () {};
+			Object.defineProperty(navigator, "serviceWorker", { value: {
+				async register() { return { async update() {}, active: { state: "activated", postMessage() {} } }; },
+				addEventListener() {}, removeEventListener() {}
+			} });
+			window.Worker = class {
+				constructor(url, options) {
+					if (!String(url).includes("nod-kernel.js")) return new NativeWorker(url, options);
+				}
+				postMessage(message) {
+					if (message.type === "start") {
+						window.nodStarts = (window.nodStarts ?? 0) + 1;
+						if (window.holdNodStart) window.finishNodStart = () => this.onmessage({ data: { type: "ready" } });
+						else queueMicrotask(() => this.onmessage({ data: { type: "ready" } }));
+					}
+					if (message.type === "claim") queueMicrotask(() => this.onmessage({ data: { type: "claim", token: "test-owner-key" } }));
+					if (message.type === "stop") {
+						if (window.rejectNodStop) throw new Error("Nod shutdown failed");
+						window.finishNodStop = () => this.onmessage({ data: { type: "stopped" } });
+					}
+				}
+				terminate() { window.nodTerminations = (window.nodTerminations ?? 0) + 1; }
+			};
+		`,
+	});
+	await page.goto(`${origin}/HoBo/examples/`);
+	await page.locator(".guide-layout[aria-busy=false]").waitFor();
+	const run = page.locator("[data-run]");
+	async function pick(id: "nod" | "todo" | "hello") {
+		await page
+			.locator("[data-story]:visible [data-node=source]:visible")
+			.click();
+		await page.locator(`[data-pick=${id}]`).click();
+	}
+	async function start() {
+		await pick("nod");
+		await run.getByText("Run Nod").waitFor();
+		await run.click();
+		await run.getByText("Stop Nod").waitFor();
+	}
+	async function finishStop() {
+		await page.waitForFunction(() => "finishNodStop" in window);
+		await page.evaluate(() => {
+			const controls: NodTestWindow = window;
+			if (controls.finishNodStop === undefined)
+				throw new Error("Nod shutdown callback missing");
+			controls.finishNodStop();
+			Reflect.deleteProperty(controls, "finishNodStop");
+		});
+	}
+	await start();
+	await pick("todo");
+	await page.locator("[data-guide]").dispatchEvent("input", { bubbles: true });
+	check("Nod cannot restart while shutdown is pending", await run.isDisabled());
+	await run.dispatchEvent("click");
+	check(
+		"a synthetic click cannot start a second Nod during shutdown",
+		await page.evaluate(() => {
+			const controls: NodTestWindow = window;
+			return controls.nodStarts === 1;
+		}),
+	);
+	await pick("hello");
+	await finishStop();
+	await page.locator("[data-story=hello]:visible").waitFor();
+	check(
+		"Nod shutdown keeps the latest selection and focuses its heading",
+		(await page.locator("[data-story=todo]").isHidden()) &&
+			(await page
+				.locator("[data-story=hello] h2")
+				.evaluate((heading) => heading === document.activeElement)),
+	);
+	await start();
+	await pick("todo");
+	await pick("nod");
+	await finishStop();
+	await run.getByText("Run Nod").waitFor();
+	check(
+		"returning to Nod waits for shutdown and cancels the earlier selection",
+		(await page.locator("[data-story=nod]").isVisible()) &&
+			(await page.locator("[data-story=todo]").isHidden()) &&
+			(await page
+				.locator("[data-story=nod] h2")
+				.evaluate((heading) => heading === document.activeElement)),
+	);
+	await start();
+	await pick("todo");
+	await page.evaluate(
+		() =>
+			new Promise<void>((resolve) => {
+				window.addEventListener("hashchange", () => resolve(), { once: true });
+				history.back();
+			}),
+	);
+	await finishStop();
+	await run.getByText("Run Nod").waitFor();
+	check(
+		"browser back cancels a pending departure from Nod",
+		(await page.locator("[data-story=nod]").isVisible()) &&
+			(await page.locator("[data-story=todo]").isHidden()),
+	);
+	await start();
+	await page.evaluate(() => {
+		const controls: NodTestWindow = window;
+		controls.rejectNodStop = true;
+	});
+	await pick("todo");
+	await page.waitForURL("**/#nod");
+	check(
+		"a failed shutdown restores the visible Nod URL and Run control",
+		(await page.locator("[data-story=nod]").isVisible()) &&
+			(await run.isEnabled()) &&
+			(await page.evaluate(() => {
+				const controls: NodTestWindow = window;
+				return (
+					controls.nodStarts !== undefined &&
+					controls.nodTerminations === controls.nodStarts
+				);
+			})),
+	);
+	await page.evaluate(() => {
+		const controls: NodTestWindow = window;
+		Reflect.deleteProperty(controls, "rejectNodStop");
+		controls.holdNodStart = true;
+	});
+	await run.click();
+	await page.waitForFunction(() => "finishNodStart" in window);
+	await page.evaluate(
+		() =>
+			new Promise<void>((resolve) => {
+				window.addEventListener("hashchange", () => resolve(), { once: true });
+				location.hash = "#hello";
+			}),
+	);
+	await page.locator("[data-story=hello]:visible").waitFor();
+	check(
+		"navigation stays usable while Nod startup cleans up",
+		(await page
+			.locator(".guide-menu")
+			.evaluate((menu) => menu instanceof HTMLElement && !menu.inert)) &&
+			(await page
+				.locator("[data-story=nod]")
+				.evaluate((story) => story instanceof HTMLElement && !story.inert)),
+	);
+	await pick("nod");
+	await page.locator("[data-story=nod]:visible").waitFor();
+	check(
+		"returning to Nod shows cleanup and prevents another start",
+		await run.isDisabled(),
+	);
+	await pick("hello");
+	await page.locator("[data-story=hello]:visible").waitFor();
+	await page.evaluate(() => {
+		const menu = document.querySelector<HTMLElement>(".guide-menu");
+		const story = document.querySelector<HTMLElement>("[data-story=hello]");
+		const button = document.querySelector<HTMLElement>("[data-run]");
+		if (!menu || !story || !button) throw new Error("guide controls missing");
+		menu.inert = true;
+		story.inert = true;
+		button.setAttribute("aria-busy", "true");
+	});
+	await page.evaluate(() => {
+		const controls: NodTestWindow = window;
+		if (controls.finishNodStart === undefined)
+			throw new Error("Nod startup callback missing");
+		controls.finishNodStart();
+	});
+	await finishStop();
+	await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+	check(
+		"a late Nod startup cannot clear another operation's busy state",
+		(await page.locator("[data-story=nod]").isHidden()) &&
+			(await page.locator("[data-story=hello]").isVisible()) &&
+			(await page
+				.locator(".guide-menu")
+				.evaluate((menu) => menu instanceof HTMLElement && menu.inert)) &&
+			(await page
+				.locator("[data-story=hello]")
+				.evaluate((story) => story instanceof HTMLElement && story.inert)) &&
+			(await run.getAttribute("aria-busy")) === "true",
 	);
 	await page.close();
 }
@@ -1031,6 +1233,7 @@ if (STRIPPED) {
 			pageErrors.slice(0, 3).join(" · "),
 		);
 		for (const width of [390, 1440]) await verifyExampleLinks(browser, width);
+		await verifyNodNavigation(browser);
 	} finally {
 		await browser?.close();
 	}
