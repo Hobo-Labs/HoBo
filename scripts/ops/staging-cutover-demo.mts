@@ -6,7 +6,6 @@ import {
 	type Server,
 	type ServerResponse,
 } from "node:http";
-import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import process from "node:process";
@@ -25,6 +24,7 @@ import {
 	type TrafficRoutingPort,
 } from "#hobo/core";
 import { guardLoopbackRequests } from "#hobo/core/loopback";
+import { checkoutApplication } from "#hobo/example-try-site/checkout/application";
 import {
 	createCloudflareTrafficRouting,
 	createSimpleTrafficRouting,
@@ -35,8 +35,6 @@ import {
 	type RoutingTopology,
 	synthesizeRoutingPlan,
 } from "#hobo/stations";
-import type * as OwnerStoreSession from "../../apps/cli/dist/owner-store-session.js";
-import { checkoutApplication } from "../../examples/try-site/checkout/application.js";
 
 interface CliOptions {
 	provider: "simple" | "vercel" | "cloudflare";
@@ -113,13 +111,8 @@ async function requireOwnerEntry(
 	name: string,
 	gate: string[],
 ): Promise<string> {
-	const cli = new URL("../../apps/cli/", import.meta.url);
-	const session: typeof OwnerStoreSession = await import(
-		new URL("dist/owner-store-session.js", cli).href
-	);
-	const ci: typeof import("#hobo/ci") = await import(
-		createRequire(new URL("package.json", cli)).resolve("@hobo/ci")
-	);
+	const session = await import("#hobo/cli/owner-store-session");
+	const ci = await import("#hobo/ci");
 	const ref = `${session.OWNER_CREDENTIAL_SCHEME}${name}`;
 	const sessions = session.createOwnerStoreSessions({
 		signIn: session.ownerChannelSignIn({
