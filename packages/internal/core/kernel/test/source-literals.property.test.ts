@@ -89,6 +89,17 @@ function typeScriptIdentifiers(source: ts.SourceFile): string[] {
 }
 
 describe("TypeScript fragments", () => {
+	it("keeps valid Unicode pairs and removes lone surrogates from comments", () => {
+		const comment = quoteTypeScriptCommentLine("a\ud800b\udfffc😀");
+		expect(comment).toBe("a b c😀");
+		const source = ts.createSourceFile(
+			"comment.ts",
+			`/** ${comment} */ export const x = 1;`,
+			ts.ScriptTarget.Latest,
+		);
+		expect(source.statements).toHaveLength(1);
+	});
+
 	it("parse as the template with only the expected names", () => {
 		fc.assert(
 			fc.property(
