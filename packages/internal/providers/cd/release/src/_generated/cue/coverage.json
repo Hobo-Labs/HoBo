@@ -1,6 +1,6 @@
 {
-  "supported": 6,
-  "total": 9,
+  "supported": 7,
+  "total": 10,
   "definitions": [
     {
       "name": "releaseFreightCredentialRef",
@@ -33,44 +33,50 @@
       "supported": true
     },
     {
-      "name": "ociHttpStatusScope",
+      "name": "reconcileReasonStructuredGithubPagesHttpStatus",
       "file": "release_reason.cue",
       "line": 24,
       "supported": true
     },
     {
+      "name": "httpStatusScope",
+      "file": "release_reason.cue",
+      "line": 30,
+      "supported": true
+    },
+    {
       "name": "reconcileReasonStructuredOci",
       "file": "release_reason.cue",
-      "line": 26,
+      "line": 32,
       "supported": false,
       "unsupported": [
         {
           "construct": "object-disjunction",
-          "at": "release_reason.cue:26:1"
+          "at": "release_reason.cue:32:1"
         }
       ]
     },
     {
       "name": "reconcileReasonStructured",
       "file": "release_reason.cue",
-      "line": 53,
+      "line": 59,
       "supported": false,
       "unsupported": [
         {
           "construct": "object-disjunction",
-          "at": "release_reason.cue:53:1"
+          "at": "release_reason.cue:59:1"
         }
       ]
     },
     {
       "name": "ReleaseFreightFields",
       "file": "release_reason.cue",
-      "line": 61,
+      "line": 68,
       "supported": false,
       "unsupported": [
         {
           "construct": "object-disjunction",
-          "at": "release_reason.cue:61:1"
+          "at": "release_reason.cue:68:1"
         }
       ]
     }
