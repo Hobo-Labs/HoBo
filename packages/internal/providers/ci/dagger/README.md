@@ -35,11 +35,10 @@ Set `cliVersion` to the exact installed 1.x version from `dagger version`.
 Version 1.0.0-beta.21 is exercised by this package's live Linux acceptance lane.
 Install it using the [upstream installation guide](https://docs.dagger.io/getting-started/install/).
 HoBo checks the version before
-starting checks and never downloads or upgrades a CLI. Build the package once,
-then run from the repository containing `.hobo/dagger.json`:
+starting checks and never downloads or upgrades a CLI. Run from the repository
+containing `.hobo/dagger.json`; the script builds the package first when needed:
 
 ```sh
-pnpm --filter @hobo/ci-dagger build
 pnpm --filter @hobo/ci-dagger checks --plan
 pnpm --filter @hobo/ci-dagger checks
 ```
