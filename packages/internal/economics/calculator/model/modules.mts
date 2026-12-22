@@ -143,7 +143,7 @@ function callees(
 			if (
 				!ts.isImportDeclaration(n) ||
 				!ts.isStringLiteral(n.moduleSpecifier) ||
-				n.importClause?.isTypeOnly
+				n.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword
 			)
 				continue;
 			const bindings = n.importClause?.namedBindings;
@@ -188,7 +188,7 @@ function imported(file: ts.SourceFile, name: string, specifier: string) {
 			!ts.isImportDeclaration(n) ||
 			!ts.isStringLiteral(n.moduleSpecifier) ||
 			n.moduleSpecifier.text !== specifier ||
-			n.importClause?.isTypeOnly
+			n.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword
 		)
 			return false;
 		const bindings = n.importClause?.namedBindings;
@@ -319,7 +319,7 @@ function imports(file: ts.SourceFile, runtime: boolean) {
 				ok(ts.isStringLiteral(specifier));
 				if (
 					!(ts.isImportDeclaration(node)
-						? node.importClause?.isTypeOnly
+						? node.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword
 						: node.isTypeOnly)
 				)
 					dependencies.add(specifier.text);
