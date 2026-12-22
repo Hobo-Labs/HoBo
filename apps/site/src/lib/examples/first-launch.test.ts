@@ -61,7 +61,7 @@ describe("first launch", () => {
 		).toEqual(["hobo inspect source --cwd /work/project --json"]);
 		expect(launchSteps("release", digest, true).map((x) => x.line)).toEqual([
 			`pnpm --silent hobo cd releases show ${digest} --json`,
-			`pnpm --silent hobo deploy camp enroll ${digest} --json`,
+			`pnpm --silent hobo cd camp enroll ${digest} --json`,
 		]);
 		expect(launchSteps("release", digest + " --reviewed", true)).toEqual([]);
 	});

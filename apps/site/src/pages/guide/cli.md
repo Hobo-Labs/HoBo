@@ -38,11 +38,12 @@ hobo down --camp pr-123
 | `identity` | identity | Continuous identity migration status / inspect (zero Bindle config). |
 | `access` | identity | Elevated / cross-env access or break-glass (short-lived, audited). |
 | `feature` | delivery | OpenFeature flags / canary / experiment (`list` \| `eval` \| `set` \| `kill` …). |
-| `deploy` | delivery | Attested continuous-delivery **status / logs / rollback** (not a second lifecycle). |
+| `cd` | delivery | Continuous delivery: which build each environment runs, what is moving, and promote / logs / rollback. |
 | `incident` | delivery | CD failure disposition: A2H handoff or sandboxed self-heal. |
 | `plan` | read-only | Dry-run the `up` decision: plan, matching, cost, warnings. |
 | `verify` | read-only | Unified Gatekeeper preflight. |
 | `can-deploy` | read-only | Producer/consumer compatibility matrix. |
+| `status` | read-only | Whether this app is deployed and what is running. |
 | `inspect` | read-only | Projections and time-travel views (`run`, `deploy`, `topology`, …). |
 | `logs` | read-only | Live-tail Camp streams. |
 | `doctor` | diagnostics | Local hosting readiness, deployment target, tools, credentials, connectivity, and portability hazards. |
@@ -66,10 +67,10 @@ hobo down --camp pr-123
 Where other tools invent ceremony commands, HoBo folds them into the model:
 
 - **Lifecycle shipping** is only `up` / `down` (plus flags). A separate “deploy command” as *lifecycle* is rejected.
-- **`deploy` as a verb still exists** — it is the continuous-delivery *observe* surface (`status` / `logs` / `rollback`), not a second ship path.
+- **There is no `deploy` command.** `up` ships an app; `cd promote` moves a recorded build to the next environment.
 - `destroy`, `teardown`, `rollback`, and `promote` as standalone commands are rejected; use `down` or `up --rollback` / promotion via convergence.
 - `train`, `crew`, and `fleet` are SDK code and projections, not CLI verbs.
 
 ## Status
 
-The **canonical verb set** is on the composed `hobo` surface today and maps **1:1** to [`hobo-mcp`](/HoBo/agents/mcp/) tools (parity is contract-tested). Use `hobo up` to start a deployment and `hobo down` to tear it down. HoBo CD uses `hobo deploy` for delivery actions such as recording Freight, applying pipelines, promoting releases, and rolling back. Use `hobo deploy status` to inspect delivery state. The default path is the **local lane**: offline Yard runtime, durable SQLite journal, no cloud account. Live deploy lanes are credential-gated (Cloudflare, Vercel, or live IaC credentials). Some advanced flags (`--to`, `--rollback`) and deeper multi-cloud depth are still maturing — see [the trail map](/HoBo/guide/status/). Global flags that work everywhere: `--json`, `--camp`, `--cwd`, `--verbose`, `-q`, `--help`.
+The **canonical verb set** is on the composed `hobo` surface today and maps **1:1** to [`hobo-mcp`](/HoBo/agents/mcp/) tools (parity is contract-tested). Use `hobo up` to start a deployment and `hobo down` to tear it down. HoBo CD uses `hobo cd` for delivery actions such as recording Freight, applying pipelines, promoting releases, and rolling back. Use `hobo cd status` to see builds move between environments, and `hobo status` for the app itself. The default path is the **local lane**: offline Yard runtime, durable SQLite journal, no cloud account. Live deploy lanes are credential-gated (Cloudflare, Vercel, or live IaC credentials). Some advanced flags (`--to`, `--rollback`) and deeper multi-cloud depth are still maturing — see [the trail map](/HoBo/guide/status/). Global flags that work everywhere: `--json`, `--camp`, `--cwd`, `--verbose`, `-q`, `--help`.
