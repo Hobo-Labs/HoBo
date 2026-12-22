@@ -373,11 +373,13 @@ export async function main(
 				}),
 			)}`,
 		);
-	const earlierSweeps = /^[\w.-]+\.ya?ml$/u.test(gateWorkflow)
-		? await get(
-				`/actions/workflows/${gateWorkflow}/runs?event=workflow_run&status=success&per_page=${SWEEP_GATE_RUNS}`,
-			).catch(() => undefined)
-		: undefined;
+	const looksBackInFull = env.GITHUB_EVENT_NAME === "workflow_dispatch";
+	const earlierSweeps =
+		!looksBackInFull && /^[\w.-]+\.ya?ml$/u.test(gateWorkflow)
+			? await get(
+					`/actions/workflows/${gateWorkflow}/runs?event=workflow_run&status=success&per_page=${SWEEP_GATE_RUNS}`,
+				).catch(() => undefined)
+			: undefined;
 	let failed = await recoverCapturedRuns(
 		{
 			get,
