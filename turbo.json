@@ -367,6 +367,7 @@
         "ts-autocode-training#build",
         "@hobo/ci-guard#build",
         "@hobo/iac-alchemy#build",
+        "@hobo/yard-cloudflare#build",
         "@hobo/economics-pricing#build",
         "@hobo/agent-skills#build",
         "@hobo/runtime-wit#build",
