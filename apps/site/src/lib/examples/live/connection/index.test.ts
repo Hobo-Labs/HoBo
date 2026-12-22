@@ -171,16 +171,15 @@ describe("repository connections", () => {
 			data: { restored: true },
 		});
 		expect(await first("connection/select", { repo })).toMatchObject({
-			data: { enabled: [], targets: [] },
+			data: { enabled: [] },
 		});
 		expect(
 			await first("connection/save", { provider: "anthropic", value }),
 		).toMatchObject({ data: { enabled: ["anthropic"] } });
-		await first("connection/targets", { targets: ["cloudflare", "arbitrary"] });
 		const second = start();
 		await second("connection/unlock", binding);
 		expect(await second("connection/select", { repo })).toMatchObject({
-			data: { enabled: ["anthropic"], targets: ["cloudflare"] },
+			data: { enabled: ["anthropic"] },
 		});
 		expect(await second("run", request)).toMatchObject({
 			data: { answer: "Pear" },

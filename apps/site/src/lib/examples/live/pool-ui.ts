@@ -1,0 +1,214 @@
+import type { DestinationDialog } from "../destination.js";
+import { guideElement } from "../guide-element.js";
+import type { RoutingRules } from "../routing-rules.js";
+import {
+	isPlace,
+	type Place,
+	type PoolRule,
+	placeLabel,
+	places,
+	planPool,
+	poolRule,
+	poolRules,
+} from "./pool.js";
+import { PROVIDERS, type Provider } from "./types.js";
+
+export const placeList = (items: readonly Place[]) =>
+	items.map(placeLabel).join(" + ");
+
+export type PlaceState = "Live" | "Starting" | "Stopped";
+
+export function poolControls(
+	root: HTMLElement,
+	dialog: DestinationDialog,
+	context: {
+		story: () => HTMLElement;
+		local: () => boolean;
+		companion: () => boolean;
+		state: (place: Place) => PlaceState | undefined;
+	},
+	changed: () => void,
+) {
+	const excluded = new Set<Place>();
+	const keys = new Map<Provider, string>();
+	const failed = new Set<Place>();
+	let rule: PoolRule = "all";
+	const include = guideElement<HTMLInputElement>(
+		root,
+		"[name=include-provider]",
+	);
+
+	const pool = () =>
+		Array.from(
+			context.story().querySelectorAll<HTMLElement>("[data-target]"),
+			(el) => el.dataset.target,
+		).filter(isPlace);
+	const plan = (choice: PoolRule = rule) =>
+		planPool(pool(), choice, {
+			local: context.local(),
+			companion: context.companion(),
+			excluded,
+			keys,
+			failed,
+		});
+	const waiting = (skipped: ReadonlyMap<Place, string>) =>
+		[...skipped].flatMap(([place, reason]) =>
+			["Set up", "Add token"].includes(reason) ? [place] : [],
+		);
+	function explain(choice: PoolRule = rule): [string, string] {
+		const { provision, skipped } = plan(choice);
+		const later = waiting(skipped);
+		const routed = provision.map(({ place }) => place);
+		const names = later.map(placeLabel);
+		const join =
+			names.length > 1
+				? `${names.slice(0, -1).join(", ")} and ${names.at(-1)} join`
+				: `${names[0]} joins`;
+		return [
+			routed.length ? `Routes to ${placeList(routed)}` : "No target is ready",
+			choice === "private"
+				? "Your app stays on this device."
+				: later.length
+					? `${join} once set up. Select a target to configure it.`
+					: routed.length
+						? "Every target in this pool is ready."
+						: "Select a target to turn it on.",
+		];
+	}
+
+	function update() {
+		const { provision, skipped } = plan();
+		const story = context.story();
+		const [title, detail] = explain();
+		guideElement(story, "[data-route-plan]").textContent = title;
+		guideElement(story, "[data-route-next]").textContent = detail;
+		for (const [i, place] of pool().entries()) {
+			const target = guideElement(story, `[data-target=${place}]`);
+			const role = provision.find((item) => item.place === place)?.role;
+			const state = context.state(place);
+			const reason = skipped.get(place);
+			target.toggleAttribute("data-quoted", !!role && !state);
+			target.toggleAttribute(
+				"data-excluded",
+				reason === "Off" || reason === "Blocked" || reason === "Unsupported",
+			);
+			guideElement(target, "[data-verdict]").textContent = state
+				? state
+				: role
+					? rule === "standby"
+						? role === "primary"
+							? "Primary"
+							: "Standby"
+						: "Ready"
+					: (reason ?? "");
+			guideElement(story, `[data-path="${i}"]`).toggleAttribute(
+				"data-quoted",
+				!!role,
+			);
+		}
+		return provision;
+	}
+
+	function routing(): RoutingRules {
+		return {
+			current: rule,
+			rules: poolRules.map(({ id, title, detail }) => ({ id, title, detail })),
+			preview: (id) => explain(poolRule(id).id),
+			save(id) {
+				rule = poolRule(id).id;
+			},
+		};
+	}
+
+	function open(id: string) {
+		if (!isPlace(id)) return;
+		const { get, secret } = dialog;
+		const provider = id === "browser" ? undefined : id;
+		const info = provider ? PROVIDERS[provider] : undefined;
+		const setup = provider === "cloudflare" && !context.companion();
+		include.checked = !excluded.has(id);
+		include.onchange = null;
+		get("[data-include-label]").textContent = "Route to this target";
+		get(".box-links").hidden = !info;
+		get("[data-key-link]").hidden = !info?.tokens;
+		if (info?.tokens) get("[data-key-link]").setAttribute("href", info.tokens);
+		get("[data-key-link]").textContent = "Create a token";
+		if (info) get("[data-rates]").setAttribute("href", info.pricing);
+		get("[data-terms-row]").hidden = !info;
+		if (info) {
+			get("[data-terms-name]").textContent = `${info.label}’s`;
+			get("[data-terms-link]").setAttribute("href", info.terms);
+			get("[data-privacy-link]").setAttribute("href", info.privacy);
+		}
+		get("[data-key-editor]").hidden = !info?.tokens;
+		get("[data-key-label]").textContent = info?.anonymous
+			? "Access token (optional)"
+			: "Access token";
+		get("[data-key-help]").textContent = info
+			? `Stays in this tab until you reload. Only ${info.label} receives it.`
+			: "";
+		secret.disabled = false;
+		secret.placeholder = "";
+		secret.value = (provider && keys.get(provider)) ?? "";
+		secret.oninput = () => secret.setCustomValidity("");
+		get("[data-box-warning]").textContent = setup
+			? "Cloudflare only accepts requests from a server. HoBo’s desktop companion handles that for you."
+			: info?.anonymous
+				? info.tokens
+					? "No account needed. Add a token to deploy to your own account instead."
+					: "No account needed. Claim your copy after it’s live to keep it."
+				: info
+					? "Deploys a new project to your account. Delete it there when you finish."
+					: context.local()
+						? "Nothing leaves your device."
+						: "This browser can’t run this app. HoBo routes it to your other targets.";
+		dialog.open(
+			"box",
+			placeLabel(id),
+			info
+				? `Public copies on ${info.label}, checked before HoBo shares the link.`
+				: "Runs the app in this tab. No account needed.",
+			() => {
+				const key = secret.value.trim();
+				if (key && !/^[!-~]{1,4096}$/u.test(key)) {
+					secret.setCustomValidity("Enter a token without spaces.");
+					secret.reportValidity();
+					return false;
+				}
+				if (include.checked) excluded.delete(id);
+				else excluded.add(id);
+				failed.delete(id);
+				if (provider) {
+					if (key) keys.set(provider, key);
+					else keys.delete(provider);
+				}
+				changed();
+				return true;
+			},
+		);
+		get("[data-setup-slot]").hidden = !setup;
+	}
+
+	return {
+		plan,
+		update,
+		explain,
+		routing,
+		open,
+		key: (provider: Provider) => keys.get(provider),
+		fail: (place: Place) => failed.add(place),
+		retry: () => failed.clear(),
+		blocked: (place: Place) => rule === "private" && place !== "browser",
+		handoff(params: URLSearchParams, active: boolean) {
+			for (const name of ["rule", "off"]) params.delete(name);
+			if (!active) return;
+			if (rule !== "all") params.set("rule", rule);
+			if (excluded.size) params.set("off", [...excluded].join(","));
+		},
+		restore(params: URLSearchParams) {
+			rule = poolRule(params.get("rule")).id;
+			const off = params.get("off")?.split(",") ?? [];
+			for (const place of places) if (off.includes(place)) excluded.add(place);
+		},
+	};
+}

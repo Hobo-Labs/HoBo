@@ -1,19 +1,27 @@
-import { evaluatePolicyPack } from "@hobo/contracts";
-import { policyPack, rule } from "@hobo/sdk";
+import {
+	definePolicyRule,
+	evaluatePolicyPack,
+	type PolicyPack,
+} from "@hobo/contracts";
 import { type Provider, staticSite, type Workload } from "./types.js";
 
-const policy = policyPack("examples", { mandatory: true }, [
-	rule("require-provider-consent", {
-		phase: "apply",
-		when: { consent: false },
-		effect: "deny",
-	}),
-	rule("static-only", {
-		phase: "apply",
-		when: { provider: "netlify", staticSite: false },
-		effect: "deny",
-	}),
-]);
+const policy: PolicyPack = {
+	id: "examples",
+	version: "1.0.0",
+	rules: [
+		definePolicyRule({
+			id: "require-provider-consent",
+			when: ({ context }) => context?.consent !== true,
+			decide: () => ({ effect: "deny", reason: "Provider terms required" }),
+		}),
+		definePolicyRule({
+			id: "static-only",
+			when: ({ context }) =>
+				context?.serverRuntime !== true && context?.staticSite !== true,
+			decide: () => ({ effect: "deny", reason: "No server runtime" }),
+		}),
+	],
+};
 
 export function authorize(
 	workload: Workload,
@@ -29,6 +37,7 @@ export function authorize(
 			phase: "apply",
 			context: {
 				provider,
+				serverRuntime: provider === "cloudflare",
 				workload,
 				staticSite: staticSite(workload),
 				consent,
