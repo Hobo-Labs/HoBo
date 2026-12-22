@@ -466,6 +466,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   pipes a 20,000-line failing lane through the runner and checks its last line and error annotation.
   The AWS emulator runner sends both KMS and Batch scenarios to its Moto instance; official-only
   mode skips those Moto-backed scenarios.
+  A lane script killed by a timeout can leave its workers running, so
+  `scripts/test/pricing-workflow-model-trigger.test.ts` gives every simulated run its
+  own call log.
 - **Gate** (the required `PR impact gate`) passes when validation passed. RelayRunner chooses Linux capacity on the first attempt.
   A GitHub-hosted probe inspects failures in routing, planning, validation groups
   and evidence collection. A rejected runner setup, empty job or disconnected

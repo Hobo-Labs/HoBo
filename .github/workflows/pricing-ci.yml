@@ -189,6 +189,8 @@ jobs:
         run: pnpm run pins:fetch ts-autocode
       - uses: $/.github/actions/pnpm-store
       - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+      - name: Build the packages the model checker test loads
+        run: pnpm run build --filter @hobo/repo-root
       - name: Test model checker process bounds
         run: node --experimental-strip-types --test tools/model-check/test/model-check.test.ts
       - name: Check models
