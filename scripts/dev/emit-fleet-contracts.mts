@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import ts from "typescript-legacy";
+import ts from "typescript";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -182,7 +182,10 @@ function snapshotOf(
 					? checker.getAliasedSymbol(exported)
 					: exported;
 			const seen = new Set<string>();
-			for (const declaration of target.declarations ?? []) {
+			for (const handle of target.declarations) {
+				const declaration = handle.resolve();
+				if (!declaration)
+					throw new Error("Missing declaration for " + target.name);
 				let statement: ts.Node = declaration;
 				while (statement.parent && !ts.isSourceFile(statement.parent))
 					statement = statement.parent;
@@ -190,14 +193,14 @@ function snapshotOf(
 				for (const text of statementsNamed(
 					declarationText(declarationFile),
 					declarationFile.fileName,
-					target.getName(),
+					target.name,
 				)) {
 					if (seen.has(text)) continue;
 					seen.add(text);
 					lines.push(
-						exported.getName() === target.getName()
+						exported.name === target.name
 							? text
-							: `${text}\nexport { ${target.getName()} as ${exported.getName()} };`,
+							: `${text}\nexport { ${target.name} as ${exported.name} };`,
 					);
 				}
 			}
