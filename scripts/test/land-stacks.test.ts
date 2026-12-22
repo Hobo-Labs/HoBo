@@ -43,6 +43,8 @@ function fake(pulls: Pull[], method: MergeMethod, segments: number[] = []) {
 	const gh: Gh = {
 		pulls: () => open,
 		mergeMethod: () => method,
+		passingRun: () => true,
+		baseDrift: () => [],
 		branchTip: (branch) => tipOf(open, branch),
 		landStack(top, how) {
 			landed.push({ number: top.number, head: top.head, method: how });
@@ -249,6 +251,143 @@ describe("landing", () => {
 	});
 });
 
+describe("stale base preflight", () => {
+	it("compares every layer against fresh main even if the top already contains main", () => {
+		const base = "b".repeat(40);
+		const fork = "f".repeat(40);
+		const bottom = pull(1, "main");
+		const top = pull(2, bottom.branch);
+		const runner = (command: string, ...args: string[]) => {
+			assert.equal(command, "git");
+			if (args[0] === "fetch") {
+				assert.equal(args.at(-1), "refs/heads/main");
+				return "";
+			}
+			if (args.includes("--is-shallow-repository")) return "false";
+			if (args[0] === "rev-parse") return base;
+			if (args.includes("merge-base"))
+				return args.at(-1) === top.head ? base : fork;
+			if (args.includes("diff"))
+				return args.at(-2) === bottom.head
+					? "apps/cli/b.ts\0"
+					: "apps/cli/a.ts\0";
+			if (args.includes("cat-file")) return 'packages:\n  - "apps/*"\n';
+			if (args.includes("ls-tree")) return "apps/cli/package.json\0";
+			throw new Error("unexpected command");
+		};
+		const { gh, landed } = fake([bottom, top], "merge");
+		const guarded = {
+			...gh,
+			baseDrift: github(runner, "o/r", (...args) => runner("git", ...args))
+				.baseDrift,
+		};
+		const result = landStacks(guarded, { apply: true });
+		assert.equal(result.refused, true);
+		assert.match(result.report.join("\n"), /#1: refused:.*[\s\S]*apps\/cli/u);
+		assert.deepEqual(landed, []);
+	});
+	it("refuses incomplete history without stopping independent stacks", () => {
+		const { gh, landed } = fake([...chain(1, 2), pull(3, "main")], "merge");
+		const result = landStacks(
+			{
+				...gh,
+				baseDrift(planned) {
+					if (planned.bottom.number === 1) throw new Error("unknown ancestor");
+					return [];
+				},
+			},
+			{ apply: true },
+		);
+		assert.equal(result.refused, true);
+		assert.match(result.report.join("\n"), /#2: refused: unknown ancestor/u);
+		assert.deepEqual(
+			landed.map((item) => item.number),
+			[3],
+		);
+	});
+});
+
+describe("passing Fabric runs", () => {
+	const layer = pull(1, "main");
+	const green = {
+		id: 21,
+		run_number: 21,
+		event: "pull_request",
+		path: ".github/workflows/hobo-ci.yml",
+		status: "completed",
+		conclusion: "success",
+		repository: { full_name: "o/r" },
+		head_repository: { full_name: "o/r" },
+		head_sha: layer.head,
+		pull_requests: [{ number: 1 }],
+	};
+	const answer = (
+		...rows: ReadonlyArray<
+			Partial<Omit<typeof green, "conclusion">> & { conclusion?: string | null }
+		>
+	) => JSON.stringify({ total_count: rows.length, workflow_runs: rows });
+	const check = (reply: string) => {
+		const commands: string[][] = [];
+		const gh = github((command, ...args) => {
+			commands.push([command, ...args]);
+			return reply;
+		}, "o/r");
+		const ok = gh.passingRun(layer);
+		assert.deepEqual(commands, [
+			[
+				"gh",
+				"api",
+				"--",
+				`repos/o/r/actions/workflows/hobo-ci.yml/runs?head_sha=${layer.head}&event=pull_request&per_page=100`,
+			],
+		]);
+		return ok;
+	};
+	it("requires a complete, successful latest PR run for this workflow, repository and head", () => {
+		assert(check(answer(green)));
+		assert(
+			check(
+				answer(green, {
+					...green,
+					id: 10,
+					run_number: 10,
+					conclusion: "failure",
+				}),
+			),
+		);
+		for (const reply of [
+			"invalid",
+			answer(),
+			answer({ ...green, head_sha: "1".repeat(40) }),
+			answer({ ...green, event: "push" }),
+			answer({ ...green, path: ".github/workflows/other.yml" }),
+			answer({ ...green, head_repository: { full_name: "fork/r" } }),
+			answer({ ...green, pull_requests: [{ number: 2 }] }),
+			answer(green, {
+				...green,
+				run_number: 22,
+				status: "queued",
+				conclusion: null,
+			}),
+			answer({ ...green, status: "completed", conclusion: "failure" }),
+			JSON.stringify({ workflow_runs: [green], total_count: 101 }),
+		])
+			assert(!check(reply), reply);
+	});
+	it("never queues a stack when one layer has no passing run", () => {
+		for (const missing of [1, 2, 3]) {
+			const { gh, landed } = fake(chain(1, 2, 3), "merge");
+			const result = landStacks(
+				{ ...gh, passingRun: (layer) => layer.number !== missing },
+				{ apply: true },
+			);
+			assert(result.refused);
+			assert.deepEqual(landed, []);
+			assert.match(result.report.join("\n"), /no passing HoBo CI Fabric/u);
+		}
+	});
+});
+
 describe("queue entries carry the branch's current head", () => {
 	const reported = "5740a32158ae3a16b29574e876eee2ade95a1990";
 	const pushed = "f5dd19bfe2af88b5f782554d4e8ea45dfe44cfad";
@@ -259,6 +398,8 @@ describe("queue entries carry the branch's current head", () => {
 		const gh: Gh = {
 			pulls: () => [bottom],
 			mergeMethod: () => "merge",
+			passingRun: () => true,
+			baseDrift: () => [],
 			branchTip: () => pushed,
 			landStack(top) {
 				calls.push(top.head);
@@ -335,6 +476,8 @@ describe("queue entries carry the branch's current head", () => {
 			const gh: Gh = {
 				pulls: () => current.pulls,
 				mergeMethod: () => current.method,
+				passingRun: () => true,
+				baseDrift: () => [],
 				branchTip: (branch) => branchTip(current, branch),
 				landStack(top) {
 					landed.push(landedLayers(current.pulls, top));
@@ -408,6 +551,8 @@ describe("layer merge commits under a squash-only main", () => {
 			pulls: () => open,
 			mergeMethod: () => "squash",
 			allowsMergeCommits: () => allowsMergeCommits,
+			passingRun: () => true,
+			baseDrift: () => [],
 			branchTip: (branch) => tipOf(open, branch),
 			mergeLayer(layer) {
 				calls.push(`merge #${layer.number} at ${layer.head.slice(-2)}`);
@@ -422,6 +567,7 @@ describe("layer merge commits under a squash-only main", () => {
 					);
 				return {
 					status: "merged",
+					pushedHead: `${layer.number}`.padStart(40, "m"),
 					message: "Pull Request successfully merged",
 				};
 			},
@@ -435,6 +581,99 @@ describe("layer merge commits under a squash-only main", () => {
 		};
 		return { gh, calls };
 	};
+
+	it("rejects unplanned head changes even when the branch and GitHub agree", () => {
+		for (const moved of [1, 2, 3]) {
+			const { gh, calls } = layered(chain(1, 2, 3), true);
+			let read = 0;
+			const result = landStacks(
+				{
+					...gh,
+					pulls: () =>
+						++read === 1
+							? gh.pulls()
+							: gh
+									.pulls()
+									.map((layer) =>
+										layer.number === moved
+											? { ...layer, head: "c".repeat(40) }
+											: layer,
+									),
+				},
+				{ apply: true },
+			);
+			assert(result.refused);
+			assert.match(result.report.join("\n"), /stack changed since planning/u);
+			assert.deepEqual(calls, []);
+		}
+	});
+	it("accepts only the exact parent head produced by its own prior push", () => {
+		const { gh, calls } = layered(chain(1, 2, 3), true);
+		const result = landStacks(
+			{
+				...gh,
+				pulls: () =>
+					gh
+						.pulls()
+						.map((layer) =>
+							layer.head.startsWith("m")
+								? { ...layer, head: "e".repeat(40) }
+								: layer,
+						),
+			},
+			{ apply: true },
+		);
+		assert(result.refused);
+		assert.deepEqual(calls, ["merge #3 at a3"]);
+		assert.match(result.report.join("\n"), /stack changed since planning/u);
+	});
+	it("waits for passing Fabric runs at each newly pushed head and resumes after they pass", () => {
+		const { gh, calls } = layered(chain(1, 2, 3), true);
+		const first = landStacks(
+			{ ...gh, passingRun: (layer) => !layer.head.startsWith("m") },
+			{ apply: true },
+		);
+		assert(first.refused);
+		assert.deepEqual(calls, ["merge #3 at a3"]);
+		assert.match(first.report.join("\n"), /#2: refused: no passing/u);
+		const second = landStacks(gh, { apply: true });
+		assert(!second.refused);
+		assert.deepEqual(calls, [
+			"merge #3 at a3",
+			"merge #2 at m3",
+			"land #1 squash at m2",
+		]);
+	});
+	it("checks duplicate fixes and passing runs before the first layer push", () => {
+		for (const guard of [
+			{ duplicateFix: () => ["competing fix"] },
+			{ passingRun: () => false },
+		]) {
+			const { gh, calls } = layered(chain(1, 2, 3), true);
+			assert(landStacks({ ...gh, ...guard }, { apply: true }).refused);
+			assert.deepEqual(calls, []);
+		}
+	});
+	it("checks the prefix again before each layer push and before queueing", () => {
+		for (const stop of [1, 2, 3]) {
+			const { gh, calls } = layered(chain(1, 2, 3), true);
+			const result = landStacks(
+				{
+					...gh,
+					baseDrift(planned) {
+						const layers = planned.ready.length + 1;
+						return layers === stop ? [`#${stop}: refused: stale`] : [];
+					},
+				},
+				{ apply: true },
+			);
+			assert(result.refused);
+			assert.deepEqual(
+				calls,
+				["merge #3 at a3", "merge #2 at m3"].slice(0, 3 - stop),
+			);
+		}
+	});
 
 	it("merges each layer into the one below with a merge commit, top down, then queues only the bottom", () => {
 		const { gh, calls } = layered(chain(1, 2, 3), true);
@@ -455,7 +694,8 @@ describe("layer merge commits under a squash-only main", () => {
 
 	it("stops before queueing when a layer merge is refused", () => {
 		const { gh, calls } = layered(chain(1, 2, 3), true, [2]);
-		const report = land(gh, { apply: true });
+		const { report, refused } = landStacks(gh, { apply: true });
+		assert.equal(refused, true);
 		assert.deepEqual(calls, ["merge #3 at a3", "merge #2 at m3"]);
 		assert.match(report.join("\n"), /#2: failed Head branch was modified/u);
 	});
@@ -475,6 +715,8 @@ describe("GitHub refusals", () => {
 		const gh: Gh = {
 			pulls: () => chain(1, 2, 3, 4),
 			mergeMethod: () => "squash",
+			passingRun: () => true,
+			baseDrift: () => [],
 			branchTip: (branch) => tipOf(chain(1, 2, 3, 4), branch),
 			landStack(top, how) {
 				calls.push(`#${top.number} ${how ?? "queue"}`);
@@ -488,12 +730,47 @@ describe("GitHub refusals", () => {
 		return { gh, calls };
 	};
 
+	it("returns a refusal for terminal failures, including a failed retry or smaller segment", () => {
+		for (const answers of [
+			[() => "checks pending"],
+			[() => "Custom merge params are not supported", () => "checks pending"],
+			[
+				() => "PR #3's branch is not a linear descendant",
+				() => "checks pending",
+			],
+			[() => "PR #99's branch is not a linear descendant"],
+		]) {
+			const { gh } = scripted(answers);
+			const { refused } = landStacks(gh, { apply: true });
+			assert.equal(refused, true);
+		}
+	});
+
+	it("rechecks on a method retry and a shortened stack", () => {
+		for (const message of [
+			"Custom merge params are not supported",
+			"PR #3's branch is not a linear descendant",
+		]) {
+			const { gh, calls } = scripted([() => message]);
+			const result = landStacks(
+				{
+					...gh,
+					baseDrift: () => (calls.length ? ["#2: refused: stale"] : []),
+				},
+				{ apply: true },
+			);
+			assert(result.refused);
+			assert.deepEqual(calls, ["#4 squash"]);
+		}
+	});
+
 	it("lands the layers under one that is not a descendant of its parent", () => {
 		const { gh, calls } = scripted([
 			() =>
 				"Stack needs to be rebased: PR #3's branch is not a linear descendant of PR #2's branch.",
 		]);
-		const report = land(gh, { apply: true });
+		const { report, refused } = landStacks(gh, { apply: true });
+		assert.equal(refused, false);
 		assert.deepEqual(calls, ["#4 squash", "#2 squash"]);
 		assert.match(report.join("\n"), /#3 is not a descendant/u);
 	});
@@ -503,7 +780,7 @@ describe("GitHub refusals", () => {
 			() =>
 				"Custom merge params are not supported when merging via a merge queue",
 		]);
-		land(gh, { apply: true });
+		assert.equal(landStacks(gh, { apply: true }).refused, false);
 		assert.deepEqual(calls, ["#4 squash", "#4 queue"]);
 	});
 });
@@ -532,10 +809,14 @@ describe("layer merges through git", () => {
 			"refs/heads/layer-2": layer.head,
 			"refs/heads/layer-1": "b".repeat(40),
 		});
-		assert.deepEqual(gh.mergeLayer?.(layer), {
-			status: "merged",
-			message: "pushed merge1",
-		});
+		assert.deepEqual(
+			gh.mergeLayer?.(layer, { ...pull(1, "main"), head: "b".repeat(40) }),
+			{
+				status: "merged",
+				message: "pushed merge1",
+				pushedHead: "merge1",
+			},
+		);
 		assert.deepEqual(
 			calls.find((call) => call[1] === "commit-tree"),
 			[
@@ -568,12 +849,52 @@ describe("layer merges through git", () => {
 		);
 	});
 
+	it("propagates a parent tip mismatch to the landing exit status", () => {
+		const { gh, calls } = recorded({
+			"refs/heads/layer-2": layer.head,
+			"refs/heads/layer-1": "c".repeat(40),
+		});
+		const stack = chain(1, 2);
+		const result = landStacks(
+			{
+				...gh,
+				pulls: () => stack,
+				branchTip: (branch) => tipOf(stack, branch),
+				baseDrift: () => [],
+				passingRun: () => true,
+				mergeMethod: () => "squash",
+				allowsMergeCommits: () => true,
+			},
+			{ apply: true },
+		);
+		assert.equal(result.refused, true);
+		assert.match(
+			result.report.join("\n"),
+			/#2: failed Base branch was modified/u,
+		);
+		assert(!calls.some((call) => call[1] === "push"));
+	});
+	it("refuses when the parent changed after the drift check", () => {
+		const { gh, calls } = recorded({
+			"refs/heads/layer-2": layer.head,
+			"refs/heads/layer-1": "c".repeat(40),
+		});
+		assert.deepEqual(gh.mergeLayer?.(layer, pull(1, "main")), {
+			status: "failed",
+			message: "Base branch was modified",
+		});
+		assert(!calls.some((call) => call[1] === "push"));
+	});
+
 	it("refuses a layer whose branch moved past its reviewed head", () => {
 		const { gh, calls } = recorded({ "refs/heads/layer-2": "c".repeat(40) });
-		assert.deepEqual(gh.mergeLayer?.(layer), {
-			status: "failed",
-			message: "Head branch was modified",
-		});
+		assert.deepEqual(
+			gh.mergeLayer?.(layer, { ...pull(1, "main"), head: "b".repeat(40) }),
+			{
+				status: "failed",
+				message: "Head branch was modified",
+			},
+		);
 		assert.equal(
 			calls.some((call) => call[1] === "push"),
 			false,

@@ -1,6 +1,7 @@
 import { appRules, enforceAppRules } from "./application-rules.js";
 import { availableExamples } from "./browser/available.js";
 import { runLinux } from "./browser/linux.js";
+import { nodPanel } from "./browser/nod/panel.js";
 import { openPreview } from "./browser/preview.js";
 import type { Task } from "./browser/tasks.js";
 import { transfer } from "./browser/transfer.js";
@@ -43,6 +44,7 @@ export async function startGuide() {
 	const preview = get("[data-preview]");
 	const base = root.dataset.base ?? "";
 	if (!base) throw new Error("Missing examples URL.");
+	const nod = nodPanel(output, base);
 	const { result: local, storage } = await availableExamples(base);
 	let temporaryTasks: Task[] = [];
 	const tasks = transfer(root, base, () => temporaryTasks);
@@ -84,8 +86,11 @@ export async function startGuide() {
 	const slot = get("[data-setup-slot]");
 	const localCheck = get("[data-check-code]");
 	localCheck.hidden = !local.has("sandbox");
-	let kind: Workload | "ci" = "todo";
+	let kind: Workload | "ci" | "nod" = "todo";
 	let story = get("[data-story=todo]");
+	let selection = 0;
+	let stoppingNod: Promise<void> | undefined;
+	let deferredNodStop = false;
 	let connected = false;
 	const edge = root.hasAttribute("data-edge");
 	const connections = connectionPanel(
@@ -194,7 +199,49 @@ export async function startGuide() {
 			error instanceof Error ? error.message : "Please try again.",
 		);
 	}
+	function nodActions() {
+		for (const selector of [
+			"[data-prompt]",
+			"[data-consent]",
+			"[data-connect]",
+			"[data-copies]",
+			"[data-ci-help]",
+			"[data-import-state]",
+			"[data-import-tasks]",
+			"[data-take-tasks]",
+			"[data-carry]",
+		])
+			get(selector).hidden = true;
+		publishNext.hidden = true;
+		get(".guide-action").hidden = false;
+		run.hidden = false;
+		run.disabled = stoppingNod !== undefined;
+		label.textContent = nod.running() ? "Stop Nod" : "Run Nod";
+		return nod.running()
+			? ""
+			: "Installs Nod, its database and a small model in this browser. First run downloads about 300 MB.";
+	}
+	async function stopNod() {
+		const current = selection;
+		busy(true);
+		let stopError: Error | undefined;
+		try {
+			if (!stoppingNod)
+				stoppingNod = nod.stop().finally(() => {
+					stoppingNod = undefined;
+				});
+			await stoppingNod;
+		} catch (error) {
+			stopError =
+				error instanceof Error ? error : new Error("Nod could not stop.");
+		} finally {
+			busy(false);
+			if (current === selection) reset();
+		}
+		if (stopError && current === selection) failure(stopError);
+	}
 	function actions() {
+		if (kind === "nod") return nodActions();
 		const needs = missing();
 		const app = isApp(kind),
 			waiting = !chosen();
@@ -350,6 +397,7 @@ export async function startGuide() {
 		status("ready", "", "");
 	}
 	function reset() {
+		if (kind === "nod" && nod.running()) return void nodActions();
 		ai.gateway.reset();
 		revoke?.();
 		revoke = undefined;
@@ -383,7 +431,8 @@ export async function startGuide() {
 		for (const section of root.querySelectorAll<HTMLElement>("[data-story]"))
 			section.hidden = section !== story;
 	}
-	async function select(id: string) {
+	async function select(id: string, shown?: () => void) {
+		const current = ++selection;
 		settingsDialog.close();
 		root
 			.querySelector<HTMLDialogElement>("[data-settings-panel][open]")
@@ -405,9 +454,68 @@ export async function startGuide() {
 				);
 		}
 
+		if (id !== "nod" && nod.running() && !stoppingNod) {
+			run.disabled = true;
+			deferredNodStop = nod.starting();
+			stoppingNod = nod.stop().finally(() => {
+				stoppingNod = undefined;
+				deferredNodStop = false;
+			});
+		}
+		if (stoppingNod && deferredNodStop && id === "nod") {
+			busy(false);
+			showStory(id);
+			kind = id;
+			reset();
+			run.disabled = true;
+			label.textContent = "Finishing Nod…";
+			status(
+				"routing",
+				"Finishing Nod shutdown",
+				"Please wait before starting Nod again.",
+			);
+			shown?.();
+			try {
+				await stoppingNod;
+			} catch (error) {
+				if (current === selection) {
+					reset();
+					failure(error instanceof Error ? error : undefined);
+				}
+				return;
+			}
+			if (current === selection) reset();
+			return;
+		}
+		if (stoppingNod && deferredNodStop && id !== "nod") {
+			busy(false);
+			void stoppingNod.catch((error) => {
+				if (kind !== "nod") failure(error instanceof Error ? error : undefined);
+			});
+		} else if (stoppingNod) {
+			try {
+				await stoppingNod;
+			} catch (error) {
+				if (current === selection) {
+					const visible = story.dataset.story;
+					if (visible)
+						history.replaceState(
+							null,
+							"",
+							`${location.pathname + location.search}#${visible}`,
+						);
+					reset();
+					failure(error instanceof Error ? error : undefined);
+				}
+				return;
+			}
+			if (current !== selection) return;
+		}
 		if (id === "nod") {
 			showStory(id);
+			kind = id;
 			reset();
+			shown?.();
 			return;
 		}
 		if (!isApp(id) && id !== "ci" && id !== "gateway" && id !== "sandbox")
@@ -425,6 +533,7 @@ export async function startGuide() {
 		ci.invalidate();
 
 		reset();
+		shown?.();
 		if (id === "ci" && connected && !edge && ci.account()) {
 			busy(true);
 			try {
@@ -490,6 +599,8 @@ export async function startGuide() {
 	}
 	async function execute() {
 		if (kind === "ci") return ci.run();
+		if (kind === "nod")
+			return nod.start((title, detail) => status("routing", title, detail));
 		if (isApp(kind)) {
 			if (selected().length) {
 				const providers = missing();
@@ -671,7 +782,8 @@ export async function startGuide() {
 	layout.inert = false;
 	layout.setAttribute("aria-busy", "false");
 	function openExample(id: string) {
-		if (!choices.has(id) || id === story.dataset.story) return;
+		if (!choices.has(id) || (id === story.dataset.story && !stoppingNod))
+			return;
 		history.pushState(null, "", `${location.pathname}#${id}`);
 		if (isApp(story.dataset.story) && isApp(id)) {
 			const selectedTargets = new Set(
@@ -684,19 +796,20 @@ export async function startGuide() {
 			).querySelectorAll<HTMLElement>("[data-target]"))
 				press(dest, selectedTargets.has(dest.dataset.target));
 		}
-		void select(id);
-		guideElement(story, "h2").focus({ preventScroll: true });
-		if (get("#example").getBoundingClientRect().top < 0)
-			get(".guide-detail").scrollIntoView({
-				block: "start",
-				behavior: "instant",
-			});
+		void select(id, () => {
+			guideElement(story, "h2").focus({ preventScroll: true });
+			if (get("#example").getBoundingClientRect().top < 0)
+				get(".guide-detail").scrollIntoView({
+					block: "start",
+					behavior: "instant",
+				});
+		});
 	}
 	window.addEventListener("hashchange", () => {
-		if (run.getAttribute("aria-busy") === "true") return;
+		if (run.getAttribute("aria-busy") === "true" && kind !== "nod") return;
 		const id = location.hash.slice(1) || "todo";
 		if (
-			id !== story.dataset.story &&
+			(id !== story.dataset.story || stoppingNod) &&
 			(choices.has(id) || (id !== "console" && !document.getElementById(id)))
 		)
 			void select(id);
@@ -791,6 +904,8 @@ export async function startGuide() {
 		}
 	};
 	run.addEventListener("click", async () => {
+		if (stoppingNod && kind === "nod") return;
+		if (kind === "nod" && nod.running()) return stopNod();
 		if (kind === "sandbox") {
 			const candidate = boxes.update();
 			if (!candidate)
@@ -811,6 +926,8 @@ export async function startGuide() {
 		if (kind === "gateway" && !missing().length && ai.priceOnly())
 			return ai.gateway.open();
 		const closing = !preview.hidden;
+		const currentSelection = selection;
+		const startedNod = kind === "nod";
 		if (kind !== "ci" || ci.state() !== "routing") reset();
 		if (closing || run.disabled || run.hidden) return;
 		busy(true);
@@ -830,6 +947,7 @@ export async function startGuide() {
 		);
 		try {
 			const result = await execute();
+			if (startedNod && currentSelection !== selection) return;
 			clearKeys();
 			const hint = actions();
 			status(
@@ -838,13 +956,16 @@ export async function startGuide() {
 				result?.[1] ?? hint,
 			);
 		} catch (error) {
+			if (startedNod && currentSelection !== selection) return;
 			clearKeys();
 			if (isApp(kind) && !revoke) preview.hidden = true;
 			actions();
 			failure(error instanceof Error ? error : undefined);
 		} finally {
-			busy(false);
-			actions();
+			if (!startedNod || currentSelection === selection) {
+				busy(false);
+				actions();
+			}
 		}
 	});
 }

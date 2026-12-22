@@ -1,5 +1,11 @@
 import type { ResourceDefinition } from "@hobo/control-plane";
 import {
+	compareCodeUnits,
+	compareKeyTuples,
+	keyTuple,
+	type Ordering,
+} from "@hobo/core/order";
+import {
 	type BindleRuntime,
 	type CapabilityProfileRegistry,
 	isBindleRuntime,
@@ -61,19 +67,17 @@ const FRESHNESS_REASON_CODES: ReadonlySet<string> = new Set([
 ]);
 
 function sortedUnique(values: readonly string[]): readonly string[] {
-	return [...new Set(values)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+	return [...new Set(values)].sort(compareCodeUnits);
 }
 
-function compareExclusions(
+export function compareExclusions(
 	a: CapabilityMatrixExclusion,
 	b: CapabilityMatrixExclusion,
-): number {
-	if (a.definitionId !== b.definitionId) {
-		return a.definitionId < b.definitionId ? -1 : 1;
-	}
-	if (a.profileId !== b.profileId) return a.profileId < b.profileId ? -1 : 1;
-	if (a.code !== b.code) return a.code < b.code ? -1 : 1;
-	return a.detail < b.detail ? -1 : a.detail > b.detail ? 1 : 0;
+): Ordering {
+	return compareKeyTuples(
+		keyTuple(a.definitionId, a.profileId, a.code, a.detail),
+		keyTuple(b.definitionId, b.profileId, b.code, b.detail),
+	);
 }
 
 function isRealizationKind(value: string): value is RealizationKind {
