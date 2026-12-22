@@ -1,13 +1,15 @@
 import { modelReport, modelRoutes } from "../browser/nod/model-choice.js";
 import {
+	firstModels,
+	firstNames,
 	freeModels,
+	hasFree,
 	hold,
 	type InferenceRule,
 	inferenceName,
 	inferenceRule,
 	inferenceRules,
 	inferenceTargets,
-	isFree,
 	planInference,
 	savedInference,
 	saveInference,
@@ -29,12 +31,16 @@ import {
 	nativeModels,
 	type Offer,
 	offersFresh,
+	openTerms,
 	providers,
 } from "./gateway/catalog.js";
 import { providerEditor } from "./gateway/editor.js";
 
 type Client = typeof import("./gateway/index.js");
 const sources = [...freeProviders, ...providers];
+const first = new Map<string, string>(Object.entries(firstModels));
+const costless = ({ input, output }: Offer) =>
+	Number(input) === 0 && Number(output) === 0;
 
 export function inferenceControls(
 	root: HTMLElement,
@@ -47,6 +53,16 @@ export function inferenceControls(
 		root,
 		"[name=include-provider]",
 	);
+	const map = guideElement<HTMLElement>(story, "[data-inference-map]");
+	const forward = guideElement<HTMLElement>(map, "[data-pane=ai]");
+	const back = guideElement<HTMLElement>(map, "[data-pane=deploy]");
+	const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+	const pan = (left: number, next: HTMLElement) => {
+		next.focus({ preventScroll: true });
+		map.scrollTo({ left, behavior: still.matches ? "instant" : "smooth" });
+	};
+	forward.onclick = () => pan(map.scrollWidth, back);
+	back.onclick = () => pan(0, forward);
 	const connections = new Map<ProviderTag, ModelConnection>();
 	const off = new Set<InferenceTarget>();
 	let rule: InferenceRule = "quality";
@@ -59,25 +75,30 @@ export function inferenceControls(
 		planInference({ rule: choice, off, primary, connections });
 	const modelOf = (tag: ProviderTag) =>
 		connections.get(tag)?.model ??
+		first.get(tag) ??
 		sources.find((source) => source.tag === tag)?.initial ??
 		"";
-	const modelName = (tag: ProviderTag) => {
-		const id = modelOf(tag);
-		if (id === freeModels.kilo) return "Free models";
+	const modelName = (tag: ProviderTag, id = modelOf(tag)) => {
+		const known = firstNames.get(id);
+		if (known) return known;
 		return offers.find((offer) => offer.id === id)?.name ?? id;
 	};
 	const describe = (route: InferenceRoute) =>
-		`${inferenceName(route.tag)} · ${route.tag === "browser" ? "SmolLM2" : modelName(route.tag)}`;
+		`${inferenceName(route.tag)} · ${route.tag === "browser" ? "SmolLM2" : modelName(route.tag, route.model)}`;
 
 	const editor = providerEditor(root, {
 		changed(tag, model, harness, included) {
 			if (!isProviderTag(tag)) return;
 			const key = editor.keys[tag];
-			if (key || isFree(tag))
+			const offer = offers.find(
+				(item) => item.tag === tag && item.id === model,
+			);
+			if (key || (hasFree(tag) && model !== freeModels[tag]))
 				connections.set(tag, {
 					tag,
 					model,
-					key,
+					key: key || undefined,
+					free: offer ? costless(offer) : model === first.get(tag),
 					harness,
 					endpoint: editor.endpoints[tag]?.url,
 				});
@@ -92,14 +113,17 @@ export function inferenceControls(
 			apply();
 		},
 		estimate: (offer) =>
-			isFree(offer.tag)
+			costless(offer)
 				? "Free, with a limit on how often you can ask."
 				: `$${offer.input} in and $${offer.output} out per 1M tokens. Nod sends its instructions with each message.`,
 		note: ({ tag }) =>
 			tag === "kilo"
 				? "Kilo’s free models may log your chats and train on them."
-				: "Your key stays in this tab. Reload to clear it.",
+				: tag === "openrouter"
+					? "Nemotron 3 Ultra works without a key, through Kilo, and may train on your chats. Sign in for your own limit and more models."
+					: "Your key stays in this tab. Reload to clear it.",
 		routed: true,
+		base,
 	});
 
 	function draw() {
@@ -113,8 +137,9 @@ export function inferenceControls(
 			const held = hold(target, { rule, off, primary, connections });
 			const answered = place >= 0 && report.answered === target;
 			const first = place === 0 && !report.answered;
-			const harness =
-				target === "browser" ? undefined : connections.get(target)?.harness;
+			const route = routes[place] ?? { tag: target };
+			const { model, harness } =
+				"model" in route ? route : { model: undefined, harness: undefined };
 			node.toggleAttribute("data-quoted", first);
 			node.toggleAttribute("data-routed", answered);
 			node.toggleAttribute(
@@ -124,7 +149,7 @@ export function inferenceControls(
 			guideElement(node, "[data-inference-model]").textContent =
 				target === "browser"
 					? "SmolLM2"
-					: modelName(target) +
+					: modelName(target, model) +
 						(harness ? ` · ${harnesses[harness].name}` : "");
 			guideElement(node, "[data-verdict]").textContent =
 				held ??
@@ -243,8 +268,13 @@ export function inferenceControls(
 		routing,
 		open,
 		free: () =>
-			freeProviders.filter(({ tag }) =>
-				plan().some((route) => route.tag === tag),
+			openTerms.filter(({ tag }) =>
+				plan().some(
+					(route) =>
+						route.tag !== "browser" &&
+						!route.key &&
+						(route.tag === tag || tag === "kilo"),
+				),
 			),
 		handoff(params: URLSearchParams, active: boolean) {
 			saveInference(params, active ? { rule, off } : undefined);

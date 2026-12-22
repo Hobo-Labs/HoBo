@@ -33,6 +33,7 @@ export type ModelConnection = {
 	tag: ProviderTag;
 	model: string;
 	key?: string;
+	free?: boolean;
 	endpoint?: string;
 	harness?: HarnessId;
 };

@@ -1,6 +1,6 @@
 import type { JsonValue } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
-import { defaultRoutes, savedRoutes } from "./model-plan.js";
+import { defaultRoutes, planInference, savedRoutes } from "./model-plan.js";
 import { modelId } from "./model-route.js";
 import { modelRouter } from "./model-router.js";
 import type { InferenceRoute, ModelConnection, ModelReport } from "./models.js";
@@ -93,14 +93,63 @@ describe("HoBo AI", () => {
 		expect(await (await route(chat())).text()).toContain("Here.");
 		expect(sent.map(({ url }) => new URL(url).hostname)).toEqual([
 			"api.kilo.ai",
+			"api.kilo.ai",
 		]);
-		expect(reports).toEqual([{ answered: "browser", failed: ["kilo"] }]);
+		expect(sent.map(({ body }) => JSON.parse(body).model)).toEqual([
+			"kilo-auto/free",
+			"nvidia/nemotron-3-ultra-550b-a55b:free",
+		]);
+		expect(reports).toEqual([
+			{ answered: "browser", failed: ["kilo", "openrouter"] },
+		]);
+	});
+
+	it("goes to OpenRouter itself once the visitor signs in", async () => {
+		const { route, sent } = setup(
+			[
+				{
+					tag: "openrouter",
+					model: "nvidia/nemotron-3-ultra-550b-a55b:free",
+					key: "example-key",
+				},
+			],
+			() => stream({ content: "Tokyo" }),
+		);
+		expect(await (await route(chat())).text()).toContain("Tokyo");
+		expect(sent[0]?.url).toBe("https://openrouter.ai/api/v1/chat/completions");
+		expect(sent[0]?.headers.get("authorization")).toBe("Bearer example-key");
+	});
+
+	it("keeps free models and drops charged ones when only free is allowed", () => {
+		const plan = (connection: ModelConnection) =>
+			planInference({
+				rule: "free",
+				off: new Set(),
+				connections: new Map([[connection.tag, connection]]),
+			}).map((item) => (item.tag === "browser" ? item.tag : item.model));
+		expect(plan(anthropic)).toEqual([
+			"kilo-auto/free",
+			"nvidia/nemotron-3-ultra-550b-a55b:free",
+			"browser",
+		]);
+		expect(
+			plan({ tag: "vercel", model: "gift", key: "k", free: true }),
+		).toContain("gift");
+		expect(
+			plan({ tag: "openrouter", model: "paid", key: "k", free: false }),
+		).toEqual([
+			"kilo-auto/free",
+			"nvidia/nemotron-3-ultra-550b-a55b:free",
+			"browser",
+		]);
 	});
 
 	it("moves on from an empty reply", async () => {
 		const { route, reports } = setup(defaultRoutes, () => stream({}, "stop"));
 		expect(await (await route(chat())).text()).toContain("Here.");
-		expect(reports).toEqual([{ answered: "browser", failed: ["kilo"] }]);
+		expect(reports).toEqual([
+			{ answered: "browser", failed: ["kilo", "openrouter"] },
+		]);
 	});
 
 	it("sends nothing out when chats stay on this device", async () => {

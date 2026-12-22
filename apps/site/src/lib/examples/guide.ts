@@ -292,9 +292,7 @@ export async function startGuide() {
 				];
 			}),
 			". ",
-			free.some(({ tag }) => tag === "kilo")
-				? "Kilo may train on your chats. "
-				: "",
+			free.length ? "Free models may train on your chats. " : "",
 			"Turn a target off to skip it.",
 		);
 		get("[data-consent]").hidden = !clouds.length && publishTerms.hidden;

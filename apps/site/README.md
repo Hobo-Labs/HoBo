@@ -212,16 +212,18 @@ marks the target that answered and any that was busy.
 | --- | --- | --- |
 | This browser | None. SmolLM2 runs in the tab. | Nod |
 | [Kilo](https://kilo.ai/docs/gateway/authentication) | None. Free models, limited per IP address. | Nod |
-| OpenRouter | API key | Nod, Pi |
-| Vercel AI Gateway | API key | Nod, Pi, fx, OpenCode |
+| [OpenRouter](https://openrouter.ai/docs/guides/overview/auth/oauth) | None for Nemotron 3 Ultra, through Kilo. Sign in or add a key for your own limit and every model. | Nod, Pi after sign-in |
+| Vercel AI Gateway | API key. Starts on a free model. | Nod, Pi, fx, OpenCode |
 | Anthropic, OpenAI | API key, or a custom endpoint | Nod, Pi, OpenCode |
 
-With nothing set up, a chat goes to Kilo, then this browser. Kilo's free models
-may log chats and train on them. **Edit rules** on HoBo AI can prefer the
-provider you picked, use free models only, or keep chats on this device. Select
-a target to turn it off, add a key, or choose a model and what runs it. A
-published copy and the full-screen page follow the same rules and targets, but
-never receive a key.
+With nothing set up, a chat goes to Kilo, then a free OpenRouter model, then
+this browser. Kilo passes on both, so they share its limit per IP address, and
+either may log chats and train on them. **Sign in with OpenRouter** opens a
+tab, asks for a key that lasts a day, and sends chats straight to OpenRouter.
+**Edit rules** on HoBo AI can prefer the provider you picked, use free models
+only, or keep chats on this device. Select a target to turn it off, add a key,
+or choose a model and what runs it. A published copy and the full-screen page
+follow the same rules and targets, but never receive a key.
 
 All providers go through the [Vercel AI SDK](https://ai-sdk.dev). Nod only calls
 the provider from the tab. Pi, fx and OpenCode run in the guest through the

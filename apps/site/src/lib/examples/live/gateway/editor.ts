@@ -1,4 +1,4 @@
-import { isFree } from "../../browser/nod/model-plan.js";
+import { freeModels, hasFree } from "../../browser/nod/model-plan.js";
 import {
 	type HarnessId,
 	harnessesFor,
@@ -13,6 +13,7 @@ import {
 	type Offer,
 	type Provider,
 } from "./catalog.js";
+import { signIn } from "./sign-in.js";
 
 type EditorOptions = {
 	changed: (
@@ -24,6 +25,7 @@ type EditorOptions = {
 	estimate: (model: Offer) => string;
 	note: (source: Provider) => string;
 	routed?: boolean;
+	base?: string;
 };
 type OpenOptions = {
 	custom: boolean;
@@ -34,7 +36,7 @@ type OpenOptions = {
 
 export function providerEditor(
 	root: HTMLElement,
-	{ changed, estimate, note: keyNote, routed }: EditorOptions,
+	{ changed, estimate, note: keyNote, routed, base = "" }: EditorOptions,
 ) {
 	const panel = guideElement<HTMLDialogElement>(root, "[data-policy]");
 	const get = (s: string) => guideElement(panel, s);
@@ -54,6 +56,7 @@ export function providerEditor(
 	const include = field("[name=route-here]");
 	const runWith = get("[data-run-with]");
 	const runners = runWith.querySelectorAll<HTMLButtonElement>("[data-harness]");
+	const account = guideElement<HTMLButtonElement>(panel, "[data-sign-in]");
 	const keys: Record<string, string> = {};
 	const endpoints: Endpoints = {};
 	let source: Provider;
@@ -62,6 +65,10 @@ export function providerEditor(
 	let catalog: Offer[] = [];
 	let loading = true;
 	let harness: HarnessId | undefined;
+	let waiting: AbortController | undefined;
+	const keyless = () => !!routed && hasFree(source.tag);
+	const standard = () =>
+		!!routed && hasFree(source.tag) && selected === freeModels[source.tag];
 	const routes = () => !routed || include.checked;
 	const shown = () => panel.open && save.onclick === apply;
 	function pickRunner(next?: HarnessId) {
@@ -113,7 +120,8 @@ export function providerEditor(
 			}
 			list.append(label);
 		}
-		save.disabled = routes() && !items.some((m) => m.id === selected);
+		save.disabled =
+			routes() && !standard() && !items.some((m) => m.id === selected);
 		if (!items.length)
 			list.textContent = choices.length
 				? "No matches. Try a different name."
@@ -145,13 +153,15 @@ export function providerEditor(
 		get("[data-key-note]").textContent = custom
 			? "Use a key issued by this server only."
 			: keyNote(source);
-		get("[data-key-label]").textContent = isFree(source.tag)
+		const kilo = source.tag === "kilo";
+		get("[data-key-label]").textContent = kilo
 			? "No key needed"
-			: "API key";
-		get("[data-get-key]").textContent = isFree(source.tag)
-			? "Terms"
-			: "Get a key";
-		secret.hidden = isFree(source.tag);
+			: keyless()
+				? "API key (optional)"
+				: "API key";
+		get("[data-get-key]").textContent = kilo ? "Terms" : "Get a key";
+		secret.hidden = kilo;
+		account.hidden = !routed || source.tag !== "openrouter";
 		message.textContent = "";
 		save.disabled = false;
 		pickRunner(harness);
@@ -193,6 +203,7 @@ export function providerEditor(
 				const id = button.dataset.harness ?? "";
 				pickRunner(isHarnessId(id) ? id : undefined);
 			};
+		account.onclick = () => void connect();
 		include.onchange = render;
 		save.onclick = apply;
 	}
@@ -200,7 +211,28 @@ export function providerEditor(
 		"[data-dismiss]",
 	))
 		close.onclick = () => panel.close();
+	async function connect() {
+		waiting?.abort();
+		const attempt = new AbortController();
+		waiting = attempt;
+		message.textContent = "";
+		get("[data-key-note]").textContent =
+			"Approve access in the new tab, then come back here.";
+		try {
+			const key = await signIn(base, attempt.signal);
+			if (attempt.signal.aborted) return;
+			secret.value = key;
+			get("[data-key-note]").textContent =
+				"Signed in. Your key stays in this tab. Reload to clear it.";
+		} catch (error) {
+			if (attempt.signal.aborted) return;
+			get("[data-key-note]").textContent = keyNote(source);
+			message.textContent =
+				error instanceof Error ? error.message : "Sign-in stopped. Try again.";
+		}
+	}
 	panel.onclose = () => {
+		waiting?.abort();
 		secret.value = "";
 	};
 	function apply() {
@@ -208,8 +240,15 @@ export function providerEditor(
 			const tag = source.tag;
 			const key = custom && local.checked ? "local" : secret.value.trim();
 			const included = routes();
-			if (routed && included && !key && !isFree(tag))
-				throw new Error("Add an API key to use this model.");
+			const open = tag === "kilo" || standard();
+			if (routed && included && !key && (!open || harness))
+				throw new Error(
+					hasFree(tag)
+						? harness
+							? "Sign in or add a key to run with this harness."
+							: "Sign in or add a key to use this model."
+						: "Add an API key to use this model.",
+				);
 			if (routed && key && !/^[!-~]+$/u.test(key))
 				throw new Error("Check your API key.");
 			if (custom) {

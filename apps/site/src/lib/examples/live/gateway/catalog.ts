@@ -42,6 +42,15 @@ export const freeProviders = [
 		initial: freeModels.kilo,
 	},
 ] as const;
+export const openTerms = [
+	...freeProviders,
+	{
+		tag: "openrouter",
+		name: "OpenRouter",
+		keys: "https://openrouter.ai/terms",
+		privacy: "https://openrouter.ai/privacy",
+	},
+] as const;
 export type Provider =
 	| (typeof providers)[number]
 	| (typeof freeProviders)[number];

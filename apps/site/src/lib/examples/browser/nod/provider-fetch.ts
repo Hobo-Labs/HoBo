@@ -71,7 +71,7 @@ export async function relayToProvider(
 ): Promise<Response> {
 	const [tag = "", ...rest] = path.split("/");
 	const connection = connections.find((item) => item.tag === tag);
-	if (!connection || connection.endpoint)
+	if (!connection?.key || connection.endpoint)
 		return chatError(401, "Add a key for this provider in HoBo.");
 	const target = `/${rest.join("/")}`;
 	const url = origins[connection.tag] + target + new URL(request.url).search;

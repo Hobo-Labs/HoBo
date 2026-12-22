@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -9,6 +10,7 @@ import {
 	type Browser,
 	type BrowserContextOptions,
 	chromium,
+	type Locator,
 	type Page,
 } from "playwright";
 import type {
@@ -161,6 +163,7 @@ async function verifyIntro(browser: Browser, width: number) {
 
 const defaultRoutes: InferenceRoute[] = [
 	{ tag: "kilo", model: "kilo-auto/free" },
+	{ tag: "openrouter", model: "nvidia/nemotron-3-ultra-550b-a55b:free" },
 	{ tag: "browser" },
 ];
 
@@ -306,7 +309,8 @@ async function verifyNodPreview(browser: Browser) {
 		(await routes()) === JSON.stringify(defaultRoutes) &&
 			(await verdict("kilo")) === "Primary" &&
 			(await verdict("browser")) === "Standby" &&
-			(await verdict("openrouter")) === "Add key",
+			(await verdict("openrouter")) === "Standby" &&
+			(await verdict("vercel")) === "Add key",
 	);
 	check(
 		"nod: every deployment target joins at HoBo AI",
@@ -323,6 +327,59 @@ async function verifyNodPreview(browser: Browser) {
 			(await verdict("kilo")) === "Busy" &&
 			(await story.locator("[data-inference-path][data-traced]").count()) === 1,
 	);
+	await verifySignIn(page, target("openrouter"));
+	check(
+		"nod: signing in sends OpenRouter chats with the visitor's own key",
+		(await routes()) ===
+			JSON.stringify([
+				{
+					tag: "openrouter",
+					model: "nvidia/nemotron-3-ultra-550b-a55b:free",
+					key: "sk-or-example",
+					free: true,
+				},
+				defaultRoutes[0],
+				defaultRoutes[2],
+			]) && (await verdict("openrouter")) === "Primary",
+	);
+	await target("openrouter").click();
+	await page.locator("#provider-secret").fill("");
+	await save.click();
+	await verifyPanes(page, story);
+	const list = "https://api.kilo.ai/api/gateway/models";
+	const free = "example/other-free";
+	await page.route(list, (route) =>
+		route.fulfill({
+			json: {
+				data: ["kilo-auto/free", free].map((id) => ({
+					id,
+					name: id,
+					isFree: true,
+					architecture: {
+						input_modalities: ["text"],
+						output_modalities: ["text"],
+					},
+					supported_parameters: ["max_tokens", "tools"],
+					pricing: { prompt: "0", completion: "0" },
+				})),
+			},
+			headers: { "access-control-allow-origin": "*" },
+		}),
+	);
+	const choose = async (id: string) => {
+		await target("kilo").click();
+		await page.locator(`[name=gateway-model][value="${id}"]`).check();
+		await save.click();
+	};
+	await choose(free);
+	check(
+		"nod: any of Kilo's free models works without a key",
+		(await routes()).startsWith(
+			JSON.stringify([{ tag: "kilo", model: free, free: true }]).slice(0, -1),
+		),
+	);
+	await choose("kilo-auto/free");
+	await page.unroute(list);
 	await target("anthropic").click();
 	await save.click();
 	check(
@@ -347,6 +404,7 @@ async function verifyNodPreview(browser: Browser) {
 						tag: "anthropic",
 						model: "claude-haiku-5-5",
 						key: "anthropic-example",
+						free: false,
 						harness: "pi",
 					},
 					...defaultRoutes,
@@ -395,6 +453,73 @@ async function verifyNodPreview(browser: Browser) {
 		(await status.textContent())?.includes("could not save its data") === true,
 	);
 	await page.close();
+}
+
+async function verifySignIn(page: Page, provider: Locator) {
+	let challenge = "";
+	let exchanged = false;
+	const context = page.context();
+	const signInPage = (url: URL) =>
+		url.hostname === "openrouter.ai" && url.pathname === "/auth";
+	const keyExchange = "https://openrouter.ai/api/v1/auth/keys";
+	await context.route(signInPage, async (route) => {
+		const asked = new URL(route.request().url()).searchParams;
+		challenge = asked.get("code_challenge") ?? "";
+		const back = new URL(asked.get("callback_url") ?? "");
+		back.searchParams.set("code", "code-example");
+		back.searchParams.set("state", asked.get("state") ?? "");
+		await route.fulfill({ status: 302, headers: { location: back.href } });
+	});
+	await context.route(keyExchange, async (route) => {
+		const sent = route.request().postDataJSON();
+		exchanged =
+			sent.code === "code-example" &&
+			createHash("sha256").update(sent.code_verifier).digest("base64url") ===
+				challenge;
+		await route.fulfill({
+			json: { key: "sk-or-example" },
+			headers: { "access-control-allow-origin": "*" },
+		});
+	});
+	await provider.click();
+	const opened = context.waitForEvent("page");
+	await page.locator("[data-sign-in]").click();
+	const tab = await opened;
+	await page.locator("[data-key-note]").getByText("Signed in.").waitFor();
+	if (!tab.isClosed()) await tab.waitForEvent("close");
+	check("nod: OpenRouter sign-in proves the tab that started it", exchanged);
+	await page.locator("[data-policy] [data-done]").click();
+	await context.unroute(signInPage);
+	await context.unroute(keyExchange);
+}
+
+async function verifyPanes(page: Page, story: Locator) {
+	const size = page.viewportSize();
+	await page.setViewportSize({ width: 390, height: 844 });
+	const ai = story.locator("[data-node=ai]");
+	const app = story.locator("[data-node=source]");
+	const inView = async (node: Locator) => {
+		const box = await node.boundingBox();
+		return box !== null && box.x >= 0 && box.x + box.width <= 390;
+	};
+	const started = (await inView(app)) && !(await inView(ai));
+	const settled = (left: boolean) =>
+		page.waitForFunction((atStart) => {
+			const map = document.querySelector("[data-inference-map]");
+			if (!map) return false;
+			const end = map.scrollWidth - map.clientWidth;
+			return end > 0 && Math.abs(map.scrollLeft - (atStart ? 0 : end)) < 2;
+		}, left);
+	await story.locator("[data-pane=ai]").click();
+	await settled(false);
+	const moved = (await inView(ai)) && !(await inView(app));
+	await story.locator("[data-pane=deploy]").click();
+	await settled(true);
+	check(
+		"nod: a narrow map moves between deployment and AI routing",
+		started && moved && (await inView(app)),
+	);
+	if (size) await page.setViewportSize(size);
 }
 
 async function verifyFullScreen(browser: Browser) {

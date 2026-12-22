@@ -49,7 +49,7 @@ function languageModel(
 			return createOpenAICompatible({
 				name: tag,
 				apiKey,
-				baseURL: compatible[tag],
+				baseURL: compatible[connection.key ? tag : "kilo"],
 				fetch: send,
 			})(model);
 		case "vercel":

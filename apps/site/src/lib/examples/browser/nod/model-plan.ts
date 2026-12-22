@@ -16,9 +16,19 @@ export const inferenceTargets: readonly InferenceTarget[] = [
 ];
 export const freeModels = {
 	kilo: "kilo-auto/free",
+	openrouter: "nvidia/nemotron-3-ultra-550b-a55b:free",
 } as const;
 export type FreeTag = keyof typeof freeModels;
-export const isFree = (tag: string): tag is FreeTag =>
+export const firstModels = {
+	...freeModels,
+	vercel: "recursive/flint-v1.1",
+};
+export const firstNames = new Map<string, string>([
+	[firstModels.kilo, "Free models"],
+	[firstModels.openrouter, "Nemotron 3 Ultra"],
+	[firstModels.vercel, "Flint 1.1"],
+]);
+export const hasFree = (tag: string): tag is FreeTag =>
 	Object.hasOwn(freeModels, tag);
 export const inferenceName = (target: InferenceTarget) =>
 	target === "browser" ? "This browser" : providerNames[target];
@@ -34,7 +44,7 @@ export const inferenceRules = [
 	{
 		id: "free",
 		title: "Free models only",
-		detail: "Skip every provider that needs a key.",
+		detail: "Skip every model that charges your account.",
 	},
 	{
 		id: "private",
@@ -57,28 +67,36 @@ export function hold(target: InferenceTarget, state: InferenceState) {
 	if (state.off.has(target)) return "Off";
 	if (target === "browser") return undefined;
 	if (state.rule === "private") return "Blocked";
-	if (isFree(target)) return undefined;
-	if (state.rule === "free") return "Blocked";
-	return state.connections.has(target) ? undefined : "Add key";
+	const connection = state.connections.get(target);
+	if (hasFree(target)) return undefined;
+	if (state.rule === "free" && !connection?.free) return "Blocked";
+	return connection ? undefined : "Add key";
 }
 
 export function planInference(state: InferenceState): InferenceRoute[] {
+	const chosen = (target: InferenceTarget) => {
+		if (target === "browser") return undefined;
+		const connection = state.connections.get(target);
+		return connection?.free || state.rule !== "free" ? connection : undefined;
+	};
 	const rank = (target: InferenceTarget) =>
 		target === state.primary
 			? 0
 			: target === "browser"
 				? 3
-				: isFree(target)
-					? 2
-					: 1;
+				: chosen(target)
+					? 1
+					: 2;
 	return inferenceTargets
 		.filter((target) => !hold(target, state))
 		.sort((a, b) => rank(a) - rank(b))
 		.flatMap((target): InferenceRoute[] => {
 			if (target === "browser") return [{ tag: target }];
-			const connection = state.connections.get(target);
+			const connection = chosen(target);
 			if (connection) return [connection];
-			return isFree(target) ? [{ tag: target, model: freeModels[target] }] : [];
+			return hasFree(target)
+				? [{ tag: target, model: freeModels[target] }]
+				: [];
 		});
 }
 

@@ -50,81 +50,94 @@
 	background: var(--spark-soft);
 	border-color: var(--spark);
 }
+.pane-step {
+	display: none;
+}
 @media (max-width: 1000px) {
 	.guide [data-application] .route-map[data-inference-map] {
 		--hub: 3.5rem;
-		--join: 1.1rem;
-		--turn: 1.6rem;
-		--rows: calc(6 * 3rem + 5 * 0.35rem);
-		grid-template-columns: 3.3rem 1fr var(--hub) 1fr min(43%, 14rem);
-		padding-right: calc(0.6rem + var(--join));
-		row-gap: var(--turn);
+		--edge: 1.6rem;
+		--step: 2.75rem;
+		--leave: calc(var(--step) + 0.6rem);
+		--enter: calc(var(--step) + 1.6rem);
+		--deploy: min(43%, 17rem);
+		--infer: min(56%, 24rem);
+		--rest: calc(
+			100% -
+			var(--edge) -
+			3.3rem -
+			var(--hub) -
+			var(--deploy) -
+			var(--leave)
+		);
+		grid-template-columns:
+			calc(var(--edge) + 3.3rem) calc(0.45 * var(--rest)) var(--hub)
+			calc(0.55 * var(--rest)) var(--deploy)
+			calc(var(--leave) + var(--enter)) var(--hub)
+			calc(100% - var(--enter) - var(--hub) - var(--infer))
+			var(--infer);
+		padding-inline: 0;
+		overflow: auto hidden;
+		overscroll-behavior-x: contain;
+		scroll-snap-type: x mandatory;
+		scrollbar-width: none;
+		background-attachment: local;
+	}
+	[data-inference-map] .route-start {
+		justify-self: end;
+		scroll-snap-align: start;
+		scroll-margin-left: 2rem;
 	}
 	[data-inference-map] .route-lines[data-join] {
-		display: none;
+		grid-area: 1 / 6;
 	}
-	[data-inference-map] .route-targets,
-	[data-inference-map] [data-target] {
+	.guide .pane-step {
+		display: grid;
+		place-items: center;
+		grid-area: 1 / 6;
 		position: relative;
+		z-index: 1;
+		width: var(--step);
+		height: var(--step);
+		margin-left: calc(var(--leave) + 0.3rem);
+		padding: 0;
+		border: 2px solid var(--ink);
+		border-radius: 50%;
+		background: var(--bg-raised);
 	}
-	[data-inference-map] [data-target]::after {
-		content: "";
-		position: absolute;
-		left: calc(100% + 2px);
-		top: 50%;
-		width: var(--join);
-		border-top: 2px dashed var(--text-faint);
+	.guide .pane-step[data-pane="ai"] {
+		margin-left: calc(var(--leave) - var(--step) - 0.3rem);
 	}
-	[data-inference-map] [data-target]:is([data-quoted], [data-routed])::after {
-		border-top: 3px solid var(--spark);
-	}
-	[data-inference-map]
-		[data-node="route"]
-		~ .route-targets:has(+ [data-join]):has(
-			[data-quoted],
-			[data-routed]
-		)::after {
-		content: "";
-		position: absolute;
-		left: calc(100% - 2px);
-		top: calc(var(--height) / 2);
-		bottom: calc(-1 * (var(--turn) + var(--rows) / 2));
-		width: calc(var(--join) + 2px);
-		border: 3px solid var(--spark);
-		border-width: 0 3px 3px 0;
-		border-bottom-right-radius: 0.9rem;
-	}
-	[data-inference-map] [data-node="ai"] {
-		grid-area: 2 / 5;
-		justify-self: end;
+	.pane-step[data-pane="deploy"] svg {
+		transform: rotate(180deg);
 	}
 	[data-node="ai"] ~ * {
 		--height: 3rem;
 		--space: 0.35rem;
 	}
-	[data-inference-map] [data-node="ai"] ~ .route-lines {
-		grid-area: 2 / 5;
-		width: calc(100% - var(--hub));
-		transform: scaleX(-1);
-	}
 	[data-inference-map] [data-node="ai"] ~ .route-targets {
-		grid-area: 2 / 1 / auto / 5;
-	}
-	[data-application] [data-node="inference"].route-target {
-		flex-direction: row;
-		align-items: center;
-		justify-content: flex-start;
-		min-height: var(--height);
-		padding-inline: 0.5rem;
-		font-size: 0.8rem;
-	}
-	[data-application] [data-node="inference"] .target-verdict {
-		margin-left: auto;
-		text-align: right;
-		font-size: 0.74rem;
+		margin-right: var(--edge);
+		scroll-snap-align: end;
+		scroll-margin-right: var(--edge);
 	}
 }
-@media (max-width: 380px) {
+@media (max-width: 480px) {
+	.guide [data-application] .route-map[data-inference-map] {
+		--edge: 0.7rem;
+		--hub: 3.1rem;
+		--leave: calc(var(--step) + 0.45rem);
+		--enter: calc(var(--step) + 1.2rem);
+		--deploy: 6.1rem;
+		--infer: 47%;
+	}
+	.guide [data-inference-map] .route-target {
+		padding-inline: 0.45rem;
+		font-size: 0.8rem;
+	}
+	[data-inference-map] .route-start strong,
+	[data-inference-map] .edit-rules {
+		font-size: 0.68rem;
+	}
 	[data-inference-map] .route-target div > svg {
 		display: none;
 	}
