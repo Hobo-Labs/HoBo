@@ -18,11 +18,11 @@ import {
 	createHttp,
 	githubApiAccess,
 	type Http,
-	ISSUE_LABEL,
 	type JsonValue,
 	parseJson,
 	RateLimited,
 } from "./ci-health.mts";
+import { type IssueOptions, syncSignalIssues } from "./signal-issues.mts";
 
 export const MERGE_FLOW_SIGNALS = ["M1", "M2", "M3", "M4"] as const;
 export type MergeFlowSignal = (typeof MERGE_FLOW_SIGNALS)[number];
@@ -811,17 +811,6 @@ export function renderReport(report: MergeFlowReport): string {
 	return `${lines.join("\n")}\n`;
 }
 
-export function issuePrefix(signal: MergeFlowSignal): string {
-	return `[ci-health] ${signal}:`;
-}
-
-export function issueTitle(
-	signal: MergeFlowSignal,
-	result: SignalResult,
-): string {
-	return `${issuePrefix(signal)} ${result.summary}`.slice(0, 250);
-}
-
 export function issueBody(
 	signal: MergeFlowSignal,
 	report: MergeFlowReport,
@@ -1242,87 +1231,26 @@ export async function lastReportAt(
 	return asText(asObject(asList(asObject(page)?.artifacts)[0])?.created_at);
 }
 
-export type IssueOptions = Readonly<{ assignee: string; runUrl: string }>;
-
 export async function syncIssues(
 	http: Http,
 	repository: string,
 	report: MergeFlowReport,
 	options: IssueOptions,
 ): Promise<string[]> {
-	const open = asList(
-		await http.github(
-			`/repos/${repository}/issues?labels=${ISSUE_LABEL}&state=open&per_page=100`,
-		),
-	).flatMap((entry) => {
-		const issue = asObject(entry);
-		const number = asNumber(issue?.number);
-		if (number === undefined || issue?.pull_request !== undefined) return [];
-		return [{ number, title: asText(issue?.title) ?? "" }];
-	});
-	const done: string[] = [];
-	for (const signal of MERGE_FLOW_SIGNALS) {
-		const result = report.signals[signal];
-		const existing = open.find((issue) =>
-			issue.title.startsWith(issuePrefix(signal)),
-		);
-		if (result.state === "clear" && existing) {
-			await http.github(
-				`/repos/${repository}/issues/${existing.number}/comments`,
-				{
-					method: "POST",
-					body: JSON.stringify({
-						body: `Cleared: ${result.summary}.${options.runUrl ? ` Monitor run: ${options.runUrl}` : ""}`,
-					}),
-				},
-			);
-			await http.github(`/repos/${repository}/issues/${existing.number}`, {
-				method: "PATCH",
-				body: JSON.stringify({ state: "closed", state_reason: "completed" }),
-			});
-			done.push(`${signal}: closed #${existing.number}`);
-			continue;
-		}
-		if (result.state !== "breach") continue;
-		const body = issueBody(signal, report, options.runUrl);
-		const title = issueTitle(signal, result);
-		if (existing) {
-			await http.github(`/repos/${repository}/issues/${existing.number}`, {
-				method: "PATCH",
-				body: JSON.stringify({ title, body }),
-			});
-			done.push(`${signal}: updated #${existing.number}`);
-			continue;
-		}
-		const issue = { title, body, labels: [ISSUE_LABEL] };
-		let created: JsonValue | undefined;
-		try {
-			created = await http.github(`/repos/${repository}/issues`, {
-				method: "POST",
-				body: JSON.stringify(
-					options.assignee
-						? { ...issue, assignees: [options.assignee] }
-						: issue,
-				),
-			});
-		} catch (error) {
-			if (
-				!options.assignee ||
-				!(error instanceof Error ? error.message : String(error)).includes(
-					" 422 ",
-				)
-			)
-				throw error;
-			created = await http.github(`/repos/${repository}/issues`, {
-				method: "POST",
-				body: JSON.stringify(issue),
-			});
-		}
-		done.push(
-			`${signal}: opened #${asNumber(asObject(created)?.number) ?? "?"}`,
-		);
-	}
-	return done;
+	return syncSignalIssues(
+		http,
+		repository,
+		MERGE_FLOW_SIGNALS.map((signal) => {
+			const { state, summary } = report.signals[signal];
+			return {
+				signal,
+				state,
+				summary,
+				body: issueBody(signal, report, options.runUrl),
+			};
+		}),
+		options,
+	);
 }
 
 function repositoryFrom(env: NodeJS.ProcessEnv): string {

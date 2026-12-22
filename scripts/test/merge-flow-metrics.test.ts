@@ -517,7 +517,7 @@ describe("merge flow thresholds come from CUE", () => {
 describe("merge flow workflow", () => {
 	const read = (path: string): string => readFileSync(join(root, path), "utf8");
 
-	it("imports only node builtins, the monitor and the input schemas", () => {
+	it("imports only node builtins, the monitor, its issue sync and the input schemas", () => {
 		const imports = [
 			...read("scripts/ci/merge-flow-metrics.mts").matchAll(
 				/^import [^;]*? from "([^"]+)";$/gms,
@@ -527,7 +527,7 @@ describe("merge flow workflow", () => {
 		for (const specifier of imports)
 			assert.match(
 				specifier,
-				/^(node:|\.\/ci-health\.mts$|\.\.\/lib\/input-schemas\.mts$)/,
+				/^(node:|\.\/(?:ci-health|signal-issues)\.mts$|\.\.\/lib\/input-schemas\.mts$)/,
 				specifier,
 			);
 	});

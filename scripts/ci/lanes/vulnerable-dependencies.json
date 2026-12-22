@@ -23,5 +23,5 @@
   },
   "privileged": null,
   "timeout_minutes": 5,
-  "notes": "Fails when a pull request adds a production package version with a known advisory that its base did not have and that has no unexpired exception. It never runs in a merge group, so an advisory published while a change is queued cannot fail the queue. seconds is a local measurement; the check had no earlier job."
+  "notes": "Fails when a pull request adds a production package version with a known advisory that its base did not have and that has no unexpired exception. It never runs in a merge group, so an advisory published while a change is queued cannot fail the queue. The scheduled Dependency health job in ci-health.yml reports the whole tree. seconds is a local measurement; the check had no earlier job."
 }
