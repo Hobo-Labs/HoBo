@@ -3,11 +3,11 @@ import { createCipheriv, createECDH } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import fc from "fast-check";
-import type { createOwnerDevice } from "../../../apps/cli/dist/owner-device.js";
-import type { deliverPaired } from "../../../apps/cli/dist/owner-device-delivery.js";
-import type { readOwnerSession } from "../../../apps/cli/dist/owner-device-failure.js";
+import type { createOwnerDevice } from "../../src/owner-device.js";
+import type { deliverPaired } from "../../src/owner-device-delivery.js";
+import type { readOwnerSession } from "../../src/owner-device-failure.js";
 
-const base = new URL("../../../apps/cli/dist/", import.meta.url);
+const base = new URL("../../dist/", import.meta.url);
 const seed = 839125;
 type Device = ReturnType<typeof createOwnerDevice>;
 
@@ -176,13 +176,13 @@ const cases = {
 		["attempt >= OWNER_READ_ATTEMPTS", "attempt > OWNER_READ_ATTEMPTS"],
 	],
 	"owner-device-delivery": [
-		["!retry ||", "false ||"],
-		["freight === preview", "true"],
-		["delivery.node === target", "true"],
+		['pause.kind === "reconcile" ||', "false ||"],
+		["attempt.preview === delivery.freightId", "true"],
+		["delivery.node === attempt.target", "true"],
 		['delivery.state === "PROMOTED"', "true"],
 		['reply.code === "HOBO_CI_DEPLOYED"', "true"],
-		["freight.trim()", "true"],
-		["if (reply.ok &&", "if (true &&"],
+		["delivery.freightId.trim()", "true"],
+		["if (reply.ok === true &&", "if (true &&"],
 	],
 } as const;
 let killed = 0,
