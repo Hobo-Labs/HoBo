@@ -2,6 +2,7 @@ import { constants, createHash, type KeyObject, verify } from "node:crypto";
 import type { CdContext, CredentialResolver } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
 import { parseBudgetPolicyDocumentJson } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import type { DurableEventStore } from "@hobo-labs/core";
 import {
 	checkPublishedUpdateGroup,
@@ -637,7 +638,10 @@ export function createPublishedUpdateAdapter(
 					!compatibility ||
 					compatibility.compatibilityDigest !== plan.compatibilityDigest ||
 					!Number.isSafeInteger(compatibility.expiresAt) ||
-					compatibility.expiresAt <= ctx.now() ||
+					compareInstants(
+						instant(compatibility.expiresAt),
+						instant(ctx.now()),
+					) <= 0 ||
 					compatibility.recovery.predecessorId !== plan.previous.groupId ||
 					compatibility.recovery.restoreDatabase !== false
 				)
@@ -662,7 +666,13 @@ export function createPublishedUpdateAdapter(
 				const receipt = await journal.claim(binding);
 				if (receipt.status !== "claimed") return uncertain();
 				ctx.signal?.throwIfAborted();
-				if (compatibility.expiresAt <= ctx.now()) incompatible();
+				if (
+					compareInstants(
+						instant(compatibility.expiresAt),
+						instant(ctx.now()),
+					) <= 0
+				)
+					incompatible();
 				attempted = true;
 				const changed = await control.compareAndSet(
 					structuredClone(plan),

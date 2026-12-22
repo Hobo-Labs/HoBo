@@ -33,6 +33,7 @@ export default mergeConfig(
 						isolate: true,
 						include: defaultIsolatedInclude,
 						typecheck: {
+							checker: "tsrs",
 							enabled: true,
 							include: ["test/**/*.test-d.ts"],
 							tsconfig: "./tsconfig.types.json",
