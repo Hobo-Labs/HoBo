@@ -1185,12 +1185,12 @@ Suites that run this package together with packages it may not depend on
 workspace, which imports this package by its public exports. It holds the
 budget integration, binding financial inventory, financial routing type proof,
 existing connection, hosted primitive and provider-neutral Bindle topic suites.
-`test/financial-modes.test.ts` and `test/yard-plan.ts` still read the broker and
-pricing sources directly.
+The financial mode suite lives in `tools/iac-alchemy-integration`.
 
 ## Yard preview tests
 
-AWS and Cloudflare plan tests use `test/yard-plan.ts` to collect the real Alchemy inventory and check missing, partial and complete pricing without admission. Each case names its expected resources, quote order and amounts. Binding coverage, source fences and provider-specific operations stay in the scenario. Vercel uses the isolated Alchemy profile with its own deploy and destroy checks.
+AWS and Cloudflare plan tests use
+`@hobo/iac-alchemy-integration/testing/yard-plan` to collect the real Alchemy inventory and check missing, partial and complete pricing without admission. Each case names its expected resources, quote order and amounts. Binding coverage, source fences and provider-specific operations stay in the scenario. Vercel uses the isolated Alchemy profile with its own deploy and destroy checks.
 
 The test helpers override process-global state only through
 `@hobo/core/scoped-overlay`. `isolateAlchemyHome`, `withPlanDirectory`
