@@ -701,3 +701,6 @@ and removes the profile when the file ends.
 ## Ordering
 
 Tests compare mapped resources as `(FQN, Type)` key tuples ordered by `compareKeyTuples` from `@hobo/core/order`, not by the string form of each pair.
+
+Plan tests import their preview and pricing helpers from
+`@hobo/iac-alchemy-integration/testing/yard-plan`.
