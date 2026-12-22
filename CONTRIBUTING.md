@@ -188,6 +188,7 @@ from the workspace directory so they load the same compiler as the package.
 - `@hobo/sdk` uses the workspace tsrs for provider fixture builds.
 - `@hobo/economics-calculator` distinguishes type imports during model scans.
 - `@hobo/ci-cf` builds CI core with the workspace tsrs before acceptance tests.
+- `@hobo/iac-alchemy` checks model imports with the native compiler API.
 
 `pnpm run test:scripts` builds the example site’s dependencies
 before the production WIT integration imports the browser and deployment providers.
