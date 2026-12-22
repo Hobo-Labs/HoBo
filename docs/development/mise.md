@@ -96,7 +96,11 @@ version it found, the pinned version and the fix,
 To start a lane from a shell script, source that file and call
 `use_pinned_node <root> <name>` before `node`. In a hook configuration, prefix
 the command with `sh <root>/scripts/dev/with-pinned-node.sh`.
-`pnpm run standards:check` rejects a git hook or agent hook that does neither.
+The root `package.json` scripts that start checks or tests, such as
+`agent:check`, `test:changed` and `test:file`, use the same prefix, so they need
+`sh` on `PATH`. The `test:unit:root:<n>` shards inherit the Node of `test:unit`.
+`pnpm run standards:check` rejects a git hook, agent hook or root lane script
+that does neither.
 Agent hooks that evaluate one policy in process, such as
 `scripts/agent/secret-policy.mts`, start no lanes and accept any supported
 Node, so they keep guarding a session that has not run the bootstrap yet. The

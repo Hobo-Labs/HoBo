@@ -22,6 +22,10 @@ const IN_PROCESS_HOOKS: ReadonlySet<string> = new Set([
 	"secret-policy.mts",
 ]);
 
+const PINNED_NODE_WRAPPER = "scripts/dev/with-pinned-node.sh";
+const ROOT_LANE =
+	/^(?:node (?:\S+ )*?scripts\/(?:dev\/(?:preflight\.mts agent:check|run-changed-tests\.mts|run-tests\.ts|run-unit-tests\.ts|validate-local\.mts|verify-full\.mts)|ci\/local-attest\.mts)|vitest run|(?:pnpm exec )?turbo run test)/u;
+const TURBO_ONLY_SCRIPT = /^test:unit:root:\d+$/u;
 const NODE_COMMAND = /(?:^|[\s;&|"'(`])node\s/u;
 const PIN_CALL = /^\s*use_pinned_node\s/u;
 const POWERSHELL_COMMAND = /^\s*"powershell"\s*:/u;
@@ -31,7 +35,7 @@ function startsUnpinnedLane(line: string): boolean {
 	if (
 		!NODE_COMMAND.test(line) ||
 		POWERSHELL_COMMAND.test(line) ||
-		line.includes("scripts/dev/with-pinned-node.sh")
+		line.includes(PINNED_NODE_WRAPPER)
 	)
 		return false;
 	const scripts = line.match(SCRIPT) ?? [];
@@ -57,6 +61,26 @@ export function unpinnedNodeFindings(
 	});
 }
 
+export function unpinnedRootLanes(text: string): UnpinnedNodeFinding[] {
+	const manifest: { scripts?: Record<string, string> } = JSON.parse(text);
+	const lines = text.split("\n");
+	return Object.entries(manifest.scripts ?? {}).flatMap(([name, script]) =>
+		!TURBO_ONLY_SCRIPT.test(name) &&
+		script.split(" && ").some((command) => ROOT_LANE.test(command))
+			? [
+					{
+						file: "package.json",
+						line:
+							lines.findIndex((line) =>
+								line.trimStart().startsWith(`${JSON.stringify(name)}: `),
+							) + 1,
+						text: `${name}: ${script}`,
+					},
+				]
+			: [],
+	);
+}
+
 export function trackedUnpinnedNodeFindings(
 	staged: boolean,
 ): UnpinnedNodeFinding[] {
@@ -67,12 +91,12 @@ export function trackedUnpinnedNodeFindings(
 	)
 		.split("\0")
 		.filter((file) => file !== "" && (staged || existsSync(file)));
-	return files.flatMap((file) =>
-		unpinnedNodeFindings(
-			file,
-			staged
-				? execFileSync("git", ["show", `:${file}`], { encoding: "utf8" })
-				: readFileSync(file, "utf8"),
-		),
-	);
+	const read = (file: string) =>
+		staged
+			? execFileSync("git", ["show", `:${file}`], { encoding: "utf8" })
+			: readFileSync(file, "utf8");
+	return [
+		...files.flatMap((file) => unpinnedNodeFindings(file, read(file))),
+		...unpinnedRootLanes(read("package.json")),
+	];
 }
