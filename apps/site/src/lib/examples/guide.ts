@@ -4,6 +4,7 @@ import type { Task } from "./browser/tasks.js";
 import { transfer } from "./browser/transfer.js";
 import { destinationDialog } from "./destination.js";
 import { guideElement } from "./guide-element.js";
+import { guideView } from "./guide-view.js";
 import { aiGuide } from "./live/ai-ui.js";
 import { deployments, openApp } from "./live/app-ui.js";
 import { githubGuide } from "./live/ci-ui.js";
@@ -62,6 +63,9 @@ export async function startGuide() {
 		"[data-full-screen]",
 	);
 	const closeApp = get("[data-close-app]");
+	const viewApp = get("[data-view-app]");
+	const appBar = get(".app-bar");
+	const liveOn = get("[data-live-on]");
 	const publishTerms = get("[data-publish-terms]");
 	const label = guideElement(run, "span");
 
@@ -69,6 +73,8 @@ export async function startGuide() {
 	const message = get("[data-message]");
 	const output = get("[data-output]");
 	const preview = get("[data-preview]");
+	const view = guideView(root, () => !preview.hidden);
+	let arriving = false;
 	const base = root.dataset.base ?? "";
 	if (!base) throw new Error("Missing examples URL.");
 	const { result: local, storage } = await availableExamples(base);
@@ -143,7 +149,12 @@ export async function startGuide() {
 		const here = state("browser");
 		const elsewhere = online.length ? `Live on ${placeList(online)}. ` : "";
 		if (here === "Starting")
-			return ["Starting in this browser…", elsewhere + detail];
+			return [
+				"Starting in this browser…",
+				elsewhere +
+					(get(`[data-app=${kind}]`).querySelector("[role=status]")
+						?.textContent ?? detail),
+			];
 		if (here === "Stopped")
 			return [
 				"This browser couldn’t start the app",
@@ -151,12 +162,20 @@ export async function startGuide() {
 			];
 		return [`Running on ${placeList(online)}`, detail];
 	}
-	new MutationObserver(() => {
+	function arrive() {
+		if (!arriving || state("browser") !== "Live") return;
+		arriving = false;
+		if (!root.querySelector("dialog[open]")) view.show("app");
+	}
+	new MutationObserver((changes) => {
 		if (!isApp(kind) || preview.hidden || root.dataset.state !== "done") return;
-		actions();
+		if (changes.some(({ type }) => type === "attributes")) actions();
+		else if (state("browser") !== "Starting") return;
 		status("done", ...headline());
+		arrive();
 	}).observe(preview, {
 		subtree: true,
+		childList: true,
 		attributes: true,
 		attributeFilter: ["aria-busy"],
 	});
@@ -212,6 +231,7 @@ export async function startGuide() {
 		root.dataset.state = state;
 		step.textContent = title;
 		message.textContent = detail;
+		if (isApp(kind)) liveOn.textContent = `${title}. ${detail}`;
 		const waitingForResult =
 			!isApp(kind) &&
 			(state === "checking" || state === "routing") &&
@@ -261,7 +281,9 @@ export async function startGuide() {
 			". Turn a target off to skip it.",
 		);
 		get("[data-consent]").hidden = !clouds.length;
-		closeApp.hidden = !open;
+		closeApp.hidden = viewApp.hidden = !open;
+		if (open) appBar.append(fullScreen);
+		else closeApp.before(fullScreen);
 		fullScreen.hidden =
 			(!open && !pending.includes("browser")) ||
 			(app === "nod" && open && state("browser") !== "Live");
@@ -343,7 +365,7 @@ export async function startGuide() {
 		))
 			field.disabled = blocked() && kind !== "gateway";
 		copies.show(kind, refresh);
-		closeApp.hidden = fullScreen.hidden = true;
+		closeApp.hidden = viewApp.hidden = fullScreen.hidden = true;
 		run.hidden = false;
 		run.disabled =
 			(blocked() && !needsSetup) ||
@@ -379,6 +401,8 @@ export async function startGuide() {
 		ai.gateway.reset();
 		revoke?.();
 		revoke = undefined;
+		arriving = false;
+		view.reset();
 		preview.hidden = true;
 		preview.querySelector("iframe")?.remove();
 		for (const panel of preview.querySelectorAll<HTMLElement>("[data-app]"))
@@ -392,6 +416,9 @@ export async function startGuide() {
 	}
 	function showStory(id: string) {
 		story = get(`[data-story=${id}]`);
+		get("[data-app-name]").textContent = get(
+			`[data-pick=${id}] strong`,
+		).textContent;
 		for (const tool of root.querySelectorAll<HTMLElement>("[data-tools]"))
 			tool.hidden = tool.dataset.tools !== id;
 		for (const pick of root.querySelectorAll<HTMLElement>("[data-pick]"))
@@ -521,6 +548,7 @@ export async function startGuide() {
 	}
 	async function deployApp(app: App) {
 		pool.retry();
+		arriving = true;
 		const publishing = pool
 			.plan()
 			.provision.some(({ place }) => place !== "browser" && !live(place));
@@ -698,7 +726,11 @@ export async function startGuide() {
 		if (event.target instanceof HTMLSelectElement) clearKeys();
 		refresh();
 	});
-	closeApp.onclick = reset;
+	closeApp.onclick = () => {
+		reset();
+		run.focus({ preventScroll: true });
+	};
+	viewApp.onclick = () => view.show("app");
 	fullScreen.addEventListener("click", () => {
 		if (kind === "workerd" && !preview.hidden) setTimeout(reset);
 	});
@@ -769,6 +801,7 @@ export async function startGuide() {
 				result?.[0] ?? "",
 				result?.[1] ?? hint,
 			);
+			arrive();
 		} catch (error) {
 			clearKeys();
 			actions();

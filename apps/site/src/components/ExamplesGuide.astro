@@ -11,6 +11,7 @@ import Gateway from "./Gateway.astro";
 import RouteOrigin from "./RouteOrigin.astro";
 import RoutingRules from "./RoutingRules.astro";
 import "../styles/examples-guide.css";
+import "../styles/guide-view.css";
 
 const destinations = [
 	["browser", "This browser"],
@@ -131,6 +132,7 @@ const companion =
 	class="guide container"
 	data-guide
 	data-state="ready"
+	data-view="routing"
 	data-base={href("/examples/")}
 	aria-labelledby="guide-title"
 >
@@ -440,6 +442,9 @@ const companion =
 					<a class="next-action" data-full-screen href={href("/examples/app/")} target="_blank" rel="noopener" hidden
 						><Icon name="expand" size={20} /><span>Full screen</span></a
 					>
+					<button type="button" class="next-action" data-view-app hidden
+						><span>View app</span><Icon name="arrow" size={20} /></button
+					>
 					<button type="button" class="next-action" data-close-app hidden>Close app</button>
 					<button type="button" class="next-action" data-cancel hidden>Cancel</button>
 					<div class="guide-result" role="status">
@@ -458,7 +463,20 @@ const companion =
 						/>
 					</button>
 				</div><div data-copies class="guide-copies" hidden></div>
-				<AppPreview />
+				<div data-app-view>
+					<div class="app-bar">
+						<nav aria-label="Breadcrumb">
+							<ol>
+								<li>
+									<button type="button" data-view-routing><Icon name="arrow" size={18} />Routing</button>
+								</li>
+								<li aria-current="page" data-app-name></li>
+							</ol>
+						</nav>
+						<p role="status" data-live-on></p>
+					</div>
+					<AppPreview />
+				</div>
 				<div class="guide-more" data-ci-help hidden>
 					<a href="/api/live/github/workflow" data-workflow download>Download workflow</a>
 					<a href={href("/ci/fleet-balancing/")}>How routing works →</a>

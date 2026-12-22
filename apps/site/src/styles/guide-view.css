@@ -1,0 +1,128 @@
+.guide[data-view="app"] .guide-stage > :not([data-app-view]),
+.guide[data-view="routing"] [data-app-view] {
+	display: none;
+}
+.guide [data-app-view] > [data-preview] {
+	border-bottom: 0;
+	border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+.guide [data-app-view] [data-bindle] iframe {
+	height: clamp(20rem, 62dvh, 40rem);
+}
+.app-bar {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem 1rem;
+	padding: 0.7rem var(--inset);
+}
+.app-bar ol {
+	display: flex;
+	align-items: center;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-weight: 700;
+}
+.app-bar li + li::before {
+	content: "/";
+	margin-inline: 0.6rem;
+	color: var(--text-mute);
+}
+.guide .app-bar button {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	min-height: 2.75rem;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--spark);
+	font-size: inherit;
+	font-weight: inherit;
+}
+.app-bar button svg {
+	flex: none;
+	transform: rotate(180deg);
+}
+.app-bar p {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	color: var(--text-mute);
+	font-size: 0.92rem;
+	overflow-wrap: anywhere;
+}
+.guide .app-bar .next-action {
+	min-height: 2.75rem;
+	padding-block: 0.4rem;
+}
+@media (max-width: 850px) {
+	.app-bar {
+		flex-wrap: wrap;
+	}
+	.app-bar nav {
+		flex: 1;
+		min-width: 0;
+	}
+	.app-bar p {
+		order: 1;
+		flex-basis: 100%;
+	}
+	.guide .app-bar .next-action {
+		width: auto;
+		padding-inline: 0.7rem;
+	}
+}
+@media (max-width: 480px) {
+	.app-bar nav {
+		flex-basis: 100%;
+	}
+	.app-bar p {
+		order: 0;
+		flex-basis: 0;
+	}
+}
+:root[data-slide] {
+	view-transition-name: none;
+}
+:root[data-slide] .guide-stage {
+	view-transition-name: guide-stage;
+}
+:root[data-slide] .site-header {
+	view-transition-name: site-header;
+}
+::view-transition-group(site-header) {
+	z-index: 1;
+}
+::view-transition-group(guide-stage) {
+	overflow: clip;
+	border-radius: var(--radius-lg);
+	animation-duration: var(--dur-scene);
+	animation-timing-function: var(--ease);
+}
+::view-transition-old(guide-stage),
+::view-transition-new(guide-stage) {
+	animation: slide-out var(--dur-scene) var(--ease) both;
+	mix-blend-mode: normal;
+}
+::view-transition-new(guide-stage) {
+	animation-name: slide-in;
+}
+:root[data-slide="routing"]::view-transition-old(guide-stage) {
+	animation-name: slide-in;
+	animation-direction: reverse;
+}
+:root[data-slide="routing"]::view-transition-new(guide-stage) {
+	animation-name: slide-out;
+	animation-direction: reverse;
+}
+@keyframes slide-out {
+	to {
+		transform: translateX(-100%);
+	}
+}
+@keyframes slide-in {
+	from {
+		transform: translateX(100%);
+	}
+}

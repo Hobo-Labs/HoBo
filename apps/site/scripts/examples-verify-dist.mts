@@ -130,6 +130,13 @@ const settled = (page: Page) =>
 		.locator("[data-guide]:is([data-state=done], [data-state=error])")
 		.waitFor({ timeout: 60_000 });
 
+const shows = (page: Page, view: "app" | "routing") =>
+	page.locator(`[data-guide][data-view=${view}]`).waitFor({ timeout: 60_000 });
+async function backToRouting(page: Page) {
+	await page.locator("[data-view-routing]").click();
+	await shows(page, "routing");
+}
+
 async function verifyIntro(browser: Browser, width: number) {
 	const page = await openPage(browser, { viewport: { width, height: 844 } });
 	await page.goto(`${origin}/HoBo/examples/`);
@@ -215,6 +222,8 @@ async function verifyNodPreview(browser: Browser) {
 			(await story
 				.locator("[data-target=netlify] [data-verdict]")
 				.textContent()) === "Live" &&
+			(await story.isVisible()) &&
+			(await panel.isHidden()) &&
 			(await fullScreen.isHidden()),
 	);
 	await close.click();
@@ -230,7 +239,9 @@ async function verifyNodPreview(browser: Browser) {
 	await starts(2);
 	await finishStart();
 	await panel.locator("iframe[title=Nod]").waitFor();
-	await page.getByText("Running on This browser + Netlify").waitFor();
+	await page
+		.locator("[data-live-on]", { hasText: "Running on This browser + Netlify" })
+		.waitFor();
 	const text = (await panel.textContent()) ?? "";
 	check(
 		"nod: opens ready to use, with no owner key and a full-screen link",
@@ -280,7 +291,9 @@ async function verifyNodPreview(browser: Browser) {
 	await page.locator("[data-story=hello] [data-node=source]").click();
 	await page.locator("[data-pick=nod]").click();
 	await run.click();
-	await status.getByText("Checking for an open Nod session").waitFor();
+	await status
+		.getByText("Checking for an open Nod session")
+		.waitFor({ state: "attached" });
 	check(
 		"nod: reopening waits until the last session has saved",
 		await page.evaluate(() => {
@@ -576,11 +589,12 @@ if (STRIPPED) {
 		await settled(page);
 		check(
 			"guide: a private app publishes nothing",
-			(await page.locator("[data-copies]").isHidden()) &&
+			(await page.locator("[data-copies][hidden]").count()) === 1 &&
 				(await page.locator("[data-step]").textContent()) ===
 					"Running on This browser",
 		);
 		const closeApp = page.locator("[data-close-app]");
+		await backToRouting(page);
 		await closeApp.click();
 		await node("route").click();
 		await rule("all");
@@ -619,6 +633,30 @@ if (STRIPPED) {
 				(await page.locator("[data-full-screen]").getAttribute("href")) ===
 					"/HoBo/examples/app/#todo",
 		);
+		await shows(page, "app");
+		const routing = page.locator("[data-story=todo]");
+		const preview = page.locator("[data-preview]");
+		check(
+			"guide: a finished deployment replaces routing with the app",
+			(await routing.isHidden()) && (await preview.isVisible()),
+		);
+		await backToRouting(page);
+		check(
+			"guide: the breadcrumb returns to routing with the app still running",
+			(await routing.isVisible()) &&
+				(await preview.isHidden()) &&
+				(await preview.locator("iframe").count()) === 1,
+		);
+		await page.goForward();
+		await shows(page, "app");
+		await page.goBack();
+		await shows(page, "routing");
+		await page.locator("[data-view-app]").click();
+		await shows(page, "app");
+		check(
+			"guide: browser history and View app switch between both views",
+			(await routing.isHidden()) && (await preview.isVisible()),
+		);
 		const app = page.frameLocator("[data-preview] iframe");
 		const input = app.getByRole("textbox", { name: "New task" });
 		await input.fill("Try HoBo");
@@ -650,6 +688,7 @@ if (STRIPPED) {
 			await task.isChecked(),
 		);
 		await settled(page);
+		await backToRouting(page);
 		await swap("native");
 		let resume!: () => void;
 		const hold = new Promise<void>((resolve) => {
@@ -664,23 +703,20 @@ if (STRIPPED) {
 			{ times: 1 },
 		);
 		await run.click();
-		await page.locator("[data-app=native][aria-busy=true]").waitFor();
+		await page
+			.locator("[data-app=native][aria-busy=true]")
+			.waitFor({ state: "attached" });
 		await settled(page);
-		const anchor = pickTarget("browser");
-		const bootPosition = await anchor.boundingBox();
+		check(
+			"guide: routing stays in view while the Linux app starts",
+			(await pickTarget("browser").isVisible()) &&
+				/checklist/iu.test(
+					(await page.locator("[data-message]").textContent()) ?? "",
+				),
+		);
 		resume();
 		const canvas = page.locator("[data-screen] canvas");
 		await canvas.waitFor({ timeout: 30000 });
-		const readyPosition = await anchor.boundingBox();
-		check(
-			"guide: no control movement when the Linux frame arrives",
-			Boolean(
-				bootPosition &&
-					readyPosition &&
-					Math.abs(bootPosition.y - readyPosition.y) < 1 &&
-					Math.abs(bootPosition.x - readyPosition.x) < 1,
-			),
-		);
 		for (const key of ["1", "2", "3"]) await canvas.press(key);
 		await page.waitForFunction(
 			() => {
@@ -696,6 +732,7 @@ if (STRIPPED) {
 			{ timeout: 10000 },
 		);
 		check("guide: native app lights the tent after keyboard input", true);
+		await backToRouting(page);
 		await closeApp.click();
 		const positions = (selector: string) =>
 			page.locator(selector).evaluateAll((items) =>
