@@ -12,10 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import {
-	assertTotalOrder,
-	fc,
-} from "../../packages/internal/core/kernel/src/order-laws.ts";
+import { assertTotalOrder, fc } from "#hobo/core/order-laws";
 import {
 	compareUtc,
 	executeRunnerVerification,

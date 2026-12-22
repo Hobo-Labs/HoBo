@@ -6,11 +6,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mock } from "node:test";
 import fc from "fast-check";
+import { environmentOverlay } from "#hobo/core/scoped-overlay";
 import type {
 	KeptStoreSignIn,
 	OwnerSignInEntries,
 } from "../../../apps/ci/dist/owner-sign-in-cache.js";
-import { environmentOverlay } from "../../../packages/internal/core/kernel/src/scoped-overlay.ts";
 
 const {
 	OwnerSelectionInvalidError,

@@ -14,7 +14,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, it } from "node:test";
-import { parseFleetVerdict } from "../../packages/internal/fleet/core/src/verdict-wire.ts";
+import { parseFleetVerdict } from "#hobo/fleet-core/verdict-wire";
 import {
 	ABSENT_SLIP_WHYS,
 	askSlip,

@@ -1616,6 +1616,44 @@
 			}
 		},
 		{
+			"description": "upload a blob GitHub refuses to process",
+			"providerState": "GitHub refuses the blob content",
+			"documentation": "https://docs.github.com/en/rest/git/blobs#create-a-blob",
+			"request": {
+				"method": "POST",
+				"path": "/repos/hobo-fixtures/site/git/blobs",
+				"headers": {
+					"accept": "application/vnd.github+json",
+					"authorization": "Bearer <github-token>",
+					"x-github-api-version": "2022-11-28",
+					"content-type": "application/json"
+				},
+				"body": {
+					"content": "",
+					"encoding": "base64"
+				}
+			},
+			"response": {
+				"status": 422,
+				"headers": {
+					"content-type": "application/json; charset=utf-8",
+					"x-github-api-version-selected": "2022-11-28",
+					"x-github-media-type": "github.v3; format=json",
+					"x-github-request-id": "C0DE:5EED:000005:1A2B41",
+					"x-ratelimit-limit": "5000",
+					"x-ratelimit-remaining": "4995",
+					"x-ratelimit-reset": "1767225600",
+					"x-ratelimit-resource": "core",
+					"x-ratelimit-used": "5"
+				},
+				"body": {
+					"message": "Validation Failed",
+					"documentation_url": "https://docs.github.com/rest/git/blobs#create-a-blob",
+					"status": "422"
+				}
+			}
+		},
+		{
 			"description": "look the HoBo release index.html up by its blob id before it is uploaded",
 			"providerState": "the blob the HoBo release index.html does not exist yet",
 			"documentation": "https://docs.github.com/en/rest/git/blobs#get-a-blob",

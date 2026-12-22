@@ -1,4 +1,4 @@
-import { depsBuildDockerReserve } from "../../packages/internal/providers/ci/gh-actions/src/isolated-worker/deps-build-docker-reserve.js";
+import { depsBuildDockerReserve } from "#hobo/ci-gh-actions/isolated-worker/deps-build-docker-reserve";
 
 const reserve = depsBuildDockerReserve();
 process.stdout.write(

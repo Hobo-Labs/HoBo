@@ -7,7 +7,7 @@ let bytes = runnerDiskHeadroomBytes(
 );
 if (depsBuild) {
 	const { depsBuildDockerReserve } = await import(
-		"../../packages/internal/providers/ci/gh-actions/src/isolated-worker/deps-build-docker-reserve.js"
+		"#hobo/ci-gh-actions/isolated-worker/deps-build-docker-reserve"
 	);
 	const reserve = depsBuildDockerReserve();
 	inodes = reserve.dockerDataRoot;
