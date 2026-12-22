@@ -159,9 +159,9 @@ lists above 250 entries and changes during pagination.
   decisions and pending requests appear. Inspect the original record in the
   host by digest for reasons. Tool responses omit free text and identities.
 - Use `health` for release health as in `hobo cd releases show`. Use `drift`
-  for the observed resource differences in `hobo deploy camp show`. Use
+  for the observed resource differences in `hobo cd camp show`. Use
   `compliance` for the latest active posture state and findings in
-  `hobo deploy compliance show`. Amount counts resources or total findings.
+  `hobo cd compliance show`. Amount counts resources or total findings.
   Return undefined for missing observations.
 - Use `measures` from an isolated budget for the authorized workload.
   Shared process totals can include other tenants. Unknown cost stays unknown.
