@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"cuelang.org/go/cue"
-	"cuelang.org/go/cue/ast"
 	"cuelang.org/go/cue/cuecontext"
 	"cuelang.org/go/cue/load"
 	"cuelang.org/go/cue/parser"
@@ -90,15 +89,7 @@ func generatePackage(dir string, pkg cuePackage) ([]Definition, error) {
 	if inst.Err != nil {
 		return nil, inst.Err
 	}
-	var files []*ast.File
-	for _, name := range pkg.files {
-		f, err := parser.ParseFile(filepath.Join(dir, name), nil, parser.ParseComments)
-		if err != nil {
-			return nil, err
-		}
-		files = append(files, f)
-	}
-	src := newPkgSource(dir, files)
+	src := newPkgSource(dir, inst.Files)
 	root := ctx.BuildInstance(inst)
 	var out []Definition
 	for _, name := range src.order {
