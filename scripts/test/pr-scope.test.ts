@@ -261,6 +261,52 @@ describe("lint:pr-scope", () => {
 		assert.equal(checkPrScope(false, "main", cwd), undefined);
 	});
 
+	function restackedStack(ownPaths: readonly string[]) {
+		const { cwd, git, write } = fixture();
+		write(`${first}/src/file.ts`);
+		git("commit", "-qam", "bottom");
+		git("switch", "-qc", "middle");
+		write("packages/core/src/file.ts", "superseded");
+		write("apps/site/src/file.ts", "superseded");
+		git("commit", "-qam", "earlier shape of the stack");
+		git("switch", "-q", "layer");
+		write(`${first}/src/file.ts`, "again");
+		git("commit", "-qam", "bottom again");
+		git("switch", "-q", "middle");
+		git("merge", "-q", "--no-ff", "--no-commit", "layer");
+		git("restore", "--source=layer", "--staged", "--worktree", ".");
+		for (const path of ownPaths) write(path, "own");
+		git("commit", "-qam", "restack middle on bottom");
+		for (const [branch, path] of [
+			["contract", "packages/core/src/file.ts"],
+			["surface", "apps/site/src/file.ts"],
+		] as const) {
+			git("switch", "-qc", branch);
+			write(path, branch);
+			git("commit", "-qam", branch);
+		}
+		for (const [lower, upper] of [
+			["contract", "surface"],
+			["middle", "contract"],
+			["layer", "middle"],
+		] as const) {
+			git("switch", "-q", lower);
+			git("merge", "-q", "--no-ff", "--no-edit", upper);
+		}
+		return checkPrScope(false, "main", cwd);
+	}
+
+	it("ignores work a layer dropped when it was restacked before the fold", () => {
+		assert.equal(restackedStack(["apps/cli/src/file.ts"]), undefined);
+	});
+
+	it("still rejects a restacked layer that keeps two packages", () => {
+		assert.match(
+			restackedStack(["apps/cli/src/file.ts", `${second}/src/file.ts`]) ?? "",
+			/Folded layer .* span 2 workspace packages/u,
+		);
+	});
+
 	it("accepts a staged fold merge of a one-package layer", () => {
 		const { cwd, git, write } = fixture();
 		write("packages/core/src/file.ts");
