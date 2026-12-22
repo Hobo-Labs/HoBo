@@ -1,11 +1,11 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { availableParallelism, totalmem } from "node:os";
 import { pathToFileURL } from "node:url";
-import type { MemoryPeakHistories } from "#hobo/ci-gh-actions/isolated-worker/memory-peaks";
 import {
 	computeJobMemoryConfig,
 	type JobMemoryConfig,
-} from "../../packages/internal/providers/ci/gh-actions/src/isolated-worker/job-memory-config.ts";
+} from "#hobo/ci-gh-actions/isolated-worker/job-memory-config";
+import type { MemoryPeakHistories } from "#hobo/ci-gh-actions/isolated-worker/memory-peaks";
 
 export type { JobMemoryConfig };
 export { computeJobMemoryConfig };

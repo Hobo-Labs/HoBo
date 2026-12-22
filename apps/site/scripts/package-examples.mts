@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { GITHUB_BLOB_UPLOAD_MAX_BYTES } from "@hobo/cloud-github";
 import { build } from "esbuild";
 import { strToU8, type Zippable, zipSync } from "fflate";
+import { imagePartName } from "../src/lib/examples/browser/nod/image.js";
 import { checkout, materialize } from "../src/lib/examples/live/bindles.js";
 import {
 	campBinary,
@@ -11,6 +13,7 @@ import {
 	greetingHandlers,
 } from "../src/lib/examples/live/build-worker.js";
 import { filename } from "../src/lib/examples/live/github/workflow.js";
+import { filesOverLimit } from "../src/lib/examples/live/publish-limit.js";
 
 const name = "HoBo-examples.zip";
 writeFileSync("dist/examples/" + filename, materialize(checkout));
@@ -62,7 +65,8 @@ for (const file of readdirSync("dist", {
 	recursive: true,
 	withFileTypes: true,
 })) {
-	if (!file.isFile() || file.name === name) continue;
+	if (!file.isFile() || file.name === name || imagePartName.test(file.name))
+		continue;
 	const path = join(file.parentPath, file.name);
 	files["HoBo/dist/" + relative("dist", path).split(sep).join("/")] =
 		readFileSync(path);
@@ -90,3 +94,8 @@ For GitHub Actions job identity, see https://github.com/Hobo-Labs/HoBo/blob/main
 `);
 files["HoBo/LICENSE"] = readFileSync("../../LICENSE");
 writeFileSync("dist/examples/" + name, zipSync(files, { level: 6 }));
+const oversized = filesOverLimit("dist", GITHUB_BLOB_UPLOAD_MAX_BYTES);
+if (oversized.length > 0)
+	throw new Error(
+		`GitHub Pages accepts at most ${GITHUB_BLOB_UPLOAD_MAX_BYTES} bytes per file: ${oversized.join(", ")}`,
+	);

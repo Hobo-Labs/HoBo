@@ -4,7 +4,7 @@ export type ReleaseFreightCredentialRef = string
 export type ReleaseFreightScope = (ReleaseFreightScope1 & ReleaseFreightScope2)
 export type ReleaseFreightScope1 = string
 export type ReleaseFreightScope2 = string
-export type OciHttpStatusScope = string
+export type HttpStatusScope = string
 
 export interface CueDefinitions {
 releaseFreightCredentialRef?: ReleaseFreightCredentialRef
@@ -12,7 +12,8 @@ releaseFreightScope?: ReleaseFreightScope
 reconcileReasonStructuredScope?: ReconcileReasonStructuredScope
 reconcileReasonStructuredRepositoryMismatch?: ReconcileReasonStructuredRepositoryMismatch
 reconcileReasonStructuredGithubPages?: ReconcileReasonStructuredGithubPages
-ociHttpStatusScope?: OciHttpStatusScope
+reconcileReasonStructuredGithubPagesHttpStatus?: ReconcileReasonStructuredGithubPagesHttpStatus
+httpStatusScope?: HttpStatusScope
 }
 export interface ReconcileReasonStructuredScope {
 credentialRef: ReleaseFreightCredentialRef
@@ -26,6 +27,11 @@ requestedScope: ReleaseFreightCredentialRef
 }
 export interface ReconcileReasonStructuredGithubPages {
 credentialRef: ReleaseFreightCredentialRef
-detailKind: ("github-credential-rejected" | "github-permission-missing" | "github-rate-limited" | "github-pages-disabled" | "github-pages-source-mismatch" | "github-ref-not-fast-forward" | "github-pages-build-errored" | "github-pages-deployment-failed" | "github-pages-artifact-unavailable")
+detailKind: ("github-credential-rejected" | "github-permission-missing" | "github-rate-limited" | "github-pages-disabled" | "github-pages-source-mismatch" | "github-ref-not-fast-forward" | "github-pages-build-errored" | "github-pages-deployment-failed" | "github-pages-artifact-unavailable" | "github-file-too-large" | "github-reply-lost")
 requestedScope: ReleaseFreightScope
+}
+export interface ReconcileReasonStructuredGithubPagesHttpStatus {
+credentialRef: ReleaseFreightCredentialRef
+detailKind?: "github-http-status"
+requestedScope: HttpStatusScope
 }

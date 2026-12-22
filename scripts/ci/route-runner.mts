@@ -4,7 +4,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { authorizeObservedPools } from "../../packages/internal/ci/core/src/pool-authorization.ts";
+import { authorizeObservedPools } from "#hobo/ci-core/pool-authorization";
 import {
 	choosePool,
 	classifyPoolHealth,

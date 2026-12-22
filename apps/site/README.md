@@ -227,6 +227,11 @@ a worker in the tab. A service worker under `/examples/nod-app/` forwards Nod's
 pages and API to the guest, so Nod opens in a frame of the control. The guest
 creates the owner key that claims Nod, and its disk is kept in the origin's
 private file system, so chats and the sign-in survive a stop or reload.
+`scripts/nod-assets.mts` splits the Debian image into content-hashed 4 MiB
+parts, because GitHub refuses large files. The guest loads and verifies each
+part when it first reads from it. The downloadable examples leave the parts out;
+their local server fetches the pinned image the first time Nod starts. The site
+build fails when a file is over the size GitHub accepts in one upload.
 `scripts/nod-check.mts` runs the same deployment headless in Node: install,
 claim, a chat through Nod and a reboot.
 
