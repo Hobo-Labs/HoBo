@@ -179,7 +179,8 @@ typescript-eslint and workspace consumers support the native API.
 Packages can opt into the patched TypeScript 7.1.2 adapter individually.
 Pin each migrated package and its lockfile importer together.
 Legacy source scanners request syntax diagnostics lazily through the native
-transpiler. AST-only consumers pay for a single parse.
+transpiler. AST-only consumers pay for a single parse. A source file that an open
+program still holds keeps its first diagnostics when it is parsed again.
 
 The following workspaces resolve TypeScript 7.1.2 directly. Run the tests
 from the workspace directory so they load the same compiler as the package.
@@ -196,6 +197,7 @@ from the workspace directory so they load the same compiler as the package.
 - `@hobo/site` checks Astro templates and client scripts with the content mapper.
 - `@hobo/example-self-host-station`
 - `@hobo/ci-agent-core`
+transpiler. AST-only consumers pay for a single parse.
 - `@hobo/core` preserves leading U+FEFF in native AST strings.
 
 `pnpm run test:scripts` builds the example site’s dependencies

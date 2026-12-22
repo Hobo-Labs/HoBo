@@ -1,6 +1,6 @@
 --- a/lib/version.cjs
 +++ b/lib/version.cjs
-@@ -1,3 +1,362 @@
+@@ -1,3 +1,363 @@
 -const { version } = require("../package.json");
 +const { version } = require("typescript/package.json");
  exports.version = version;
@@ -22,16 +22,17 @@
 +	const lease = api().createSourceFile(fileName, source, { scriptKind });
 +	try {
 +		let diagnostics;
-+		Object.defineProperty(lease.sourceFile, "parseDiagnostics", {
-+			get() {
-+				diagnostics ??= exports.transpileModule(source, {
-+					fileName,
-+					reportDiagnostics: true,
-+					compilerOptions: { target: ast.ScriptTarget.Latest },
-+				}).diagnostics;
-+				return diagnostics;
-+			},
-+		});
++		if (!("parseDiagnostics" in lease.sourceFile))
++			Object.defineProperty(lease.sourceFile, "parseDiagnostics", {
++				get() {
++					diagnostics ??= exports.transpileModule(source, {
++						fileName,
++						reportDiagnostics: true,
++						compilerOptions: { target: ast.ScriptTarget.Latest },
++					}).diagnostics;
++					return diagnostics;
++				},
++			});
 +		return lease.sourceFile;
 +	} finally {
 +		lease.dispose();
