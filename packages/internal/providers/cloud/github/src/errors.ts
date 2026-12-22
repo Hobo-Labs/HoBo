@@ -11,7 +11,11 @@
  * response body. A GitHub error body can echo request details, so bodies are
  * never quoted.
  */
-import { ResolverError, type ResolverErrorCode } from "@hobo/core";
+import {
+	ResolverError,
+	type ResolverErrorCode,
+	type TransportMethod,
+} from "@hobo/core";
 
 export const GITHUB_PAGES_SITE_PRODUCT_ID = "github.pages-site/v1";
 export const GITHUB_PROVIDER_ID = "github";
@@ -26,6 +30,9 @@ export const GITHUB_PAGES_REFUSAL_REASONS = Object.freeze([
 	"github-pages-build-errored",
 	"github-pages-deployment-failed",
 	"github-pages-artifact-unavailable",
+	"github-file-too-large",
+	"github-http-status",
+	"github-reply-lost",
 ] as const);
 export type GithubPagesRefusalReason =
 	(typeof GITHUB_PAGES_REFUSAL_REASONS)[number];
@@ -41,16 +48,21 @@ const CODE_OF: Readonly<Record<GithubPagesRefusalReason, ResolverErrorCode>> =
 		"github-pages-build-errored": "RESOLVER_PROVIDER_REJECTED",
 		"github-pages-deployment-failed": "RESOLVER_PROVIDER_REJECTED",
 		"github-pages-artifact-unavailable": "RESOLVER_PRODUCT_UNSUPPORTED",
+		"github-file-too-large": "RESOLVER_PRODUCT_UNSUPPORTED",
+		"github-http-status": "RESOLVER_PROVIDER_REJECTED",
+		"github-reply-lost": "RESOLVER_PROVIDER_REJECTED",
 	});
 
 /** A GitHub-side precondition or outcome that blocks convergence. */
 export class GithubPagesRefusal extends ResolverError {
 	readonly reason: GithubPagesRefusalReason;
+	readonly httpStatus: string | undefined;
 
 	constructor(
 		reason: GithubPagesRefusalReason,
 		message: string,
 		remediation: string,
+		httpStatus?: string,
 	) {
 		super(
 			CODE_OF[reason],
@@ -59,6 +71,7 @@ export class GithubPagesRefusal extends ResolverError {
 		);
 		this.name = "GithubPagesRefusal";
 		this.reason = reason;
+		this.httpStatus = httpStatus;
 	}
 }
 
@@ -68,6 +81,20 @@ export function refuse(
 	remediation: string,
 ): never {
 	throw new GithubPagesRefusal(reason, message, remediation);
+}
+
+export function refuseHttpStatus(
+	method: TransportMethod,
+	status: number,
+	message: string,
+	remediation: string,
+): never {
+	throw new GithubPagesRefusal(
+		"github-http-status",
+		message,
+		remediation,
+		`${method}:${status}`,
+	);
 }
 
 export function fail(

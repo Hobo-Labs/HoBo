@@ -14,7 +14,7 @@ package provider_github
 
 #GithubPagesDeleteAction: "unpublish" | "retain"
 
-#GithubPagesRefusalReason: "github-credential-rejected" | "github-permission-missing" | "github-rate-limited" | "github-pages-disabled" | "github-pages-source-mismatch" | "github-ref-not-fast-forward" | "github-pages-build-errored" | "github-pages-deployment-failed" | "github-pages-artifact-unavailable"
+#GithubPagesRefusalReason: "github-credential-rejected" | "github-permission-missing" | "github-rate-limited" | "github-pages-disabled" | "github-pages-source-mismatch" | "github-ref-not-fast-forward" | "github-pages-build-errored" | "github-pages-deployment-failed" | "github-pages-artifact-unavailable" | "github-file-too-large" | "github-http-status" | "github-reply-lost"
 
 #Sha256Digest: =~"^sha256:[0-9a-f]{64}$"
 

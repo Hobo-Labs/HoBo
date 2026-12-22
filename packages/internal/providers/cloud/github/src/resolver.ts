@@ -80,11 +80,13 @@ import {
 	GITHUB_PROVIDER_ID,
 	githubProductRefusal,
 	refuse,
+	refuseHttpStatus,
 	reject,
 	unparseable,
 	unsupported,
 } from "./errors.js";
 import {
+	GITHUB_BLOB_UPLOAD_MAX_BYTES,
 	loadSiteContent,
 	parseSha256Digest,
 	parseStaticSiteTree,
@@ -234,6 +236,22 @@ interface Judged {
 	readonly diagnostics: readonly string[];
 	/** Set when GitHub reports a failure the realizer must refuse with. */
 	readonly failure?: "build-errored" | "deployment-failed";
+}
+
+interface Sent {
+	readonly method: TransportMethod;
+	readonly response: TransportResponse | undefined;
+}
+
+function unobserved(sent: Sent, message: string, remediation: string): never {
+	if (sent.response === undefined)
+		refuse("github-reply-lost", `${message} (the reply was lost)`, remediation);
+	return refuseHttpStatus(
+		sent.method,
+		sent.response.status,
+		`${message} (GitHub answered HTTP ${sent.response.status})`,
+		remediation,
+	);
 }
 
 /** Build the resolver for the bound GitHub API. */
@@ -448,7 +466,8 @@ export function createGithubPagesResolvers(
 				response = await call("GET", path, undefined, query);
 			} catch (error) {
 				if (error instanceof ResolverError) throw error;
-				return reject(
+				return refuse(
+					"github-reply-lost",
 					"GitHub read failed in transport",
 					"retry the reconcile; reads are side-effect free",
 				);
@@ -456,7 +475,9 @@ export function createGithubPagesResolvers(
 			screen(response, `GET ${path}`);
 			if (response.status === 404) return undefined;
 			if (response.status < 200 || response.status >= 300)
-				reject(
+				refuseHttpStatus(
+					"GET",
+					response.status,
 					`GitHub GET ${path} returned HTTP ${response.status}`,
 					"retry the reconcile; reads are side-effect free",
 				);
@@ -686,10 +707,8 @@ export function createGithubPagesResolvers(
 		method: TransportMethod,
 		path: string,
 		body?: JsonObject,
-	): Promise<{ readonly response?: TransportResponse; readonly why: string }> {
-		const response = await s.send(method, path, body);
-		if (response === undefined) return { why: "the reply was lost" };
-		return { response, why: `GitHub answered HTTP ${response.status}` };
+	): Promise<Sent> {
+		return { method, response: await s.send(method, path, body) };
 	}
 
 	async function uploadBlobs(
@@ -718,6 +737,13 @@ export function createGithubPagesResolvers(
 		const pending = new Map<string, SiteContent["blobs"][number]>();
 		for (const blob of site.blobs)
 			if (!known.has(blob.sha)) pending.set(blob.sha, blob);
+		for (const blob of pending.values())
+			if (blob.size > GITHUB_BLOB_UPLOAD_MAX_BYTES)
+				refuse(
+					"github-file-too-large",
+					`${JSON.stringify(blob.path)} is ${blob.size} bytes and GitHub accepts at most ${GITHUB_BLOB_UPLOAD_MAX_BYTES} in one blob upload`,
+					"split the file or serve it from elsewhere, then record new Freight",
+				);
 		for (const blob of pending.values()) {
 			const bytes = await readSiteBlob(blob, read);
 			const sent = await mutate(s, "POST", "/git/blobs", {
@@ -734,8 +760,9 @@ export function createGithubPagesResolvers(
 			// Ambiguous or refused: blobs are content-addressed, so look.
 			const seen = await s.get(`/git/blobs/${blob.sha}`);
 			if (seen.body === undefined)
-				reject(
-					`upload of ${JSON.stringify(blob.path)} is not observable on GitHub (${sent.why})`,
+				unobserved(
+					sent,
+					`upload of ${JSON.stringify(blob.path)} is not observable on GitHub`,
 					"reconcile again; blob uploads are content-addressed and safe to repeat",
 				);
 		}
@@ -750,8 +777,9 @@ export function createGithubPagesResolvers(
 		const sha =
 			sent.response?.status === 201 ? json(sent.response.body).sha : undefined;
 		if (!isJsonString(sha) || !SHA1.test(sha))
-			return reject(
-				`GitHub tree creation failed (${sent.why})`,
+			return unobserved(
+				sent,
+				"GitHub tree creation failed",
 				"reconcile again; tree creation is content-addressed and safe to repeat",
 			);
 		if (expected !== undefined && sha !== expected)
@@ -806,8 +834,9 @@ export function createGithubPagesResolvers(
 				: undefined;
 		const commitSha = commit?.sha;
 		if (!isJsonString(commitSha) || !SHA1.test(commitSha))
-			return reject(
-				`GitHub commit creation failed (${committed.why})`,
+			return unobserved(
+				committed,
+				"GitHub commit creation failed",
 				"reconcile again; an unreferenced commit is harmless",
 			);
 		if (!isJsonObject(commit?.tree) || commit.tree.sha !== root)
@@ -840,8 +869,9 @@ export function createGithubPagesResolvers(
 		if (after.publishedTree === site.treeSha) return after;
 		if (after.headSha !== before.headSha)
 			notFastForward(t, before.headSha, after.headSha);
-		return reject(
-			`update of heads/${t.branch} to ${commitSha} is not observable on GitHub (${moved.why})`,
+		return unobserved(
+			moved,
+			`update of heads/${t.branch} to ${commitSha} is not observable on GitHub`,
 			"check branch protection and the token's contents: write; otherwise reconcile again, the next pass adopts or republishes",
 		);
 	}
@@ -882,7 +912,9 @@ export function createGithubPagesResolvers(
 				requested.status >= 300 &&
 				requested.status !== 409
 			)
-				reject(
+				refuseHttpStatus(
+					"POST",
+					requested.status,
 					`GitHub refused the Pages build request with HTTP ${requested.status}`,
 					"reconcile again",
 				);
@@ -1064,8 +1096,9 @@ export function createGithubPagesResolvers(
 					: undefined;
 			const createdId = isJsonNumber(created) ? String(created) : created;
 			if (!isJsonString(createdId) || !DEPLOYMENT_ID.test(createdId))
-				reject(
-					`Pages deployment of ${t.physicalId} is not observable (${sent.why})`,
+				unobserved(
+					sent,
+					`Pages deployment of ${t.physicalId} is not observable`,
 					"reconcile again; the next pass finds the deployment by build version or redeploys the same artifact",
 				);
 			id = createdId;
@@ -1134,8 +1167,9 @@ export function createGithubPagesResolvers(
 			if ((await observePages(s)) === undefined) return;
 			const sent = await mutate(s, "DELETE", "/pages");
 			if ((await observePages(s)) !== undefined)
-				reject(
-					`unpublishing ${t.physicalId} is not observable on GitHub (${sent.why})`,
+				unobserved(
+					sent,
+					`unpublishing ${t.physicalId} is not observable on GitHub`,
 					"check the token's pages: write (administration) rights; otherwise delete again",
 				);
 		},
