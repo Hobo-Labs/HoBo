@@ -7,10 +7,11 @@ Chromium, and the Z3 version in `mise.toml`. Choose a private temporary
 directory outside a Git repository that supports owner-only files and atomic
 rename. The cache rejects state kept in a checkout.
 
-The root type check imports compiled declarations from both CI and the CLI.
+The cache check lives in `apps/ci/verification/` and is type-checked with that
+package. The root type check imports compiled CLI declarations for the others.
 On a fresh checkout, run `pnpm exec turbo run typecheck:root` to build or
-restore both before checking the verification scripts. Running the package
-script directly assumes those declarations already exist.
+restore them first. Running the package script directly assumes those
+declarations already exist.
 
 From the repository root, build the production modules before testing them.
 
@@ -19,7 +20,7 @@ pnpm exec turbo run build --filter=./apps/cli
 suite=scripts/verification/owner-session
 for seed in 1213153871 41912 726381
 do
-  node "$suite/cache.mts" "$seed" || exit 1
+  node apps/ci/verification/owner-sign-in-cache.mts "$seed" || exit 1
 done
 node "$suite/provider.mts"
 node "$suite/endpoints.mts"

@@ -64,7 +64,7 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"typecheck": "tsrs --noEmit -p tsconfig.json && tsrs -p tsconfig.verification.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test": "vitest run test/"

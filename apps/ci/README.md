@@ -58,6 +58,9 @@ at `/tmp/.git` or `/workspace/.git`. The session check recognizes these
 mounts while still refusing state directories inside Git repositories.
 For a persistent workspace, keep the checkout, build and user-only state
 on storage that survives sleep. Place `XDG_STATE_HOME` outside the checkout.
+After a build, `node apps/ci/verification/owner-sign-in-cache.mts [seed]` from
+the repository root checks the saved sign-in against corrupted, truncated and
+unsafe files.
 Do not delete or modify a mount to recover a sign-in.
 
 **Connection credentials.** Setup filters known secret environment names and
