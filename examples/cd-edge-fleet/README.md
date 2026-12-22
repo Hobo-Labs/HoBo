@@ -27,24 +27,24 @@ conformance suite exercise exactly these semantics.
 
 ```sh
 pnpm --filter @hobo/example-cd-edge-fleet test
-hobo deploy pipeline apply --file examples/cd-edge-fleet/src/hobo.delivery.ts
-hobo deploy placement decide all-stores --pipeline pos --node stores
-hobo deploy fanout show <fanout-id>
+hobo cd pipeline apply --file examples/cd-edge-fleet/src/hobo.delivery.ts
+hobo cd placement decide all-stores --pipeline pos --node stores
+hobo cd fanout show <fanout-id>
 ```
 
 ## Runbook
 
 - **The fan-out is `HALTED`.** Failures went over the 5 % budget, and the
   failed stores have been rolled back. Read `fanout show` for the reasons.
-  Fix the release, then `hobo deploy fanout resume` (a governed action), or
-  roll back the whole fan-out with `hobo deploy fanout rollback`.
+  Fix the release, then `hobo cd fanout resume` (a governed action), or
+  roll back the whole fan-out with `hobo cd fanout rollback`.
 - **Stores are `deferred`.** They were `NO_PLACE`-tainted, unreachable or in
   a closed window when their turn came. They do not count as failures, and
   they catch up when they return. Check them with
-  `hobo deploy camp show <store>`.
+  `hobo cd camp show <store>`.
 - **`placement-unsatisfiable`.** Fewer than four regions have an eligible
   store, for example because a region is fully tainted. Untaint the stores
   or lower `min_groups` in a reviewed change.
 - **A failover is `PROPOSED` and does not run.** Another failover is already
   using the Rail's `max_concurrent: 1`, or only the agent reported the
-  failure. Approve it with `hobo deploy failover approve`, or wait.
+  failure. Approve it with `hobo cd failover approve`, or wait.
