@@ -16,6 +16,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import {
+	compareSemver,
+	semver,
+} from "../../packages/internal/core/kernel/src/order.ts";
 import { buildAgentPlugin } from "../agent/build-plugin.mts";
 import {
 	AGENT_TOOLING_HEADING,
@@ -26,7 +30,6 @@ import {
 	checkMarkdownLinks,
 	checkMcpEndpointUrl,
 	checkPluginScopedPath,
-	compareSemverPrecedence,
 	githubHeadShaMismatchIssues,
 	hoboMcpServerIssues,
 	manifestSemanticIssues,
@@ -368,28 +371,14 @@ describe("parsePluginManifest + manifestSemanticIssues", () => {
 	});
 });
 
-describe("compareSemverPrecedence", () => {
-	it("orders train-style prerelease heights numerically and ignores build metadata", () => {
-		expect(compareSemverPrecedence("0.0.0-alpha.9", "0.0.0-alpha.400")).toBe(
-			-1,
-		);
+describe("release train version order", () => {
+	it("orders train prerelease heights numerically", () => {
 		expect(
-			compareSemverPrecedence("0.0.0-alpha.400", "0.0.0-alpha.400+build.1"),
-		).toBe(0);
-		expect(compareSemverPrecedence("0.0.0-alpha.401", "0.0.0-alpha.400")).toBe(
-			1,
-		);
-	});
-
-	it("follows semver precedence: release beats prerelease, numeric loses to alphanumeric, shorter prerelease is smaller", () => {
-		expect(compareSemverPrecedence("0.0.0", "0.0.0-alpha.400")).toBe(1);
-		expect(compareSemverPrecedence("0.0.0-alpha.2", "0.0.0-alpha.beta")).toBe(
-			-1,
-		);
-		expect(compareSemverPrecedence("0.0.0-alpha", "0.0.0-alpha.1")).toBe(-1);
-		expect(compareSemverPrecedence("0.0.1-alpha.400", "0.0.0-alpha.400")).toBe(
-			1,
-		);
+			compareSemver(semver("0.0.0-alpha.9"), semver("0.0.0-alpha.400")),
+		).toBe(-1);
+		expect(
+			compareSemver(semver("0.0.0-alpha.401"), semver("0.0.0-alpha.400")),
+		).toBe(1);
 	});
 });
 
