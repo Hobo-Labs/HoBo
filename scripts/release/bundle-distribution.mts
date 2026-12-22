@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { isBuiltin } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
-import ts from "typescript";
+import ts from "typescript-legacy";
 import { z } from "zod";
 import { packageDirsByName } from "../lib/workspace-packages.mts";
 import { packageName, WORKER_ENTRIES } from "./bundle-workspace-app.mts";
@@ -132,7 +132,10 @@ export function bundleDistributions(
 				peerDependencies[dep] = installed;
 				return spec;
 			}
-			if (owner.startsWith("ts-autocode-") && dep === "effect") {
+			if (
+				owner.startsWith("ts-autocode-") &&
+				["typescript", "effect"].includes(dep)
+			) {
 				dependencies[dep + "-autocode"] = "npm:" + dep + "@" + installed;
 				return dep + "-autocode" + spec.slice(dep.length);
 			}
@@ -175,23 +178,7 @@ export function bundleDistributions(
 				.preProcessFile(code, true, true)
 				.importedFiles.reverse()) {
 				let target: string;
-				if (spec === "typescript") {
-					if (!outputs["dist/compiler.cjs"]) {
-						dependencies.typescript = ts.version;
-						delete peerDependencies.typescript;
-						for (const extension of ["cjs", "d.cts"]) {
-							const adapter = readFileSync(
-								join(
-									root,
-									"node_modules/typescript/lib",
-									`version.${extension}`,
-								),
-							);
-							emit(`dist/compiler.${extension}`, adapter);
-						}
-					}
-					target = local(out, "dist/compiler.cjs");
-				} else if (spec.startsWith(".")) {
+				if (spec.startsWith(".")) {
 					const ref = join(dirname(path), spec).replace(
 						/^apps\/cd\/src\/(continuity|resources)\.js$/u,
 						"apps/cd/dist/$1.js",
