@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 let failed = false;
@@ -25,9 +25,16 @@ function have(command: string): boolean {
 	return result.status === 0 && Boolean(result.stdout?.trim());
 }
 
-const nodeMajor = Number(process.versions.node.split(".")[0]);
-if (nodeMajor >= 20) ok(`Node ${process.versions.node}`);
-else fail(`Node ${process.versions.node}; expected >=20`);
+const nodePin = existsSync("mise.toml")
+	? /^node = "([\d.]+)"$/mu.exec(readFileSync("mise.toml", "utf8"))?.[1]
+	: undefined;
+if (nodePin === undefined) fail("mise.toml pins no Node version");
+else if (`${process.versions.node}.`.startsWith(`${nodePin}.`))
+	ok(`Node ${process.versions.node}`);
+else
+	fail(
+		`Node ${process.versions.node}; mise.toml pins ${nodePin}; run bash scripts/dev/bootstrap.sh --project-only and activate mise`,
+	);
 const pnpm = version("pnpm");
 if (pnpm) ok(`pnpm ${pnpm}`);
 else if (process.env.npm_config_user_agent?.startsWith("pnpm/"))
