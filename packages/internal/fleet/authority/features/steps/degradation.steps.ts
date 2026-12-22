@@ -10,7 +10,7 @@ import {
 	until,
 	type WorkReceipt,
 	watchReceipts,
-} from "../../../../packages/internal/fleet/authority/acceptance/index.js";
+} from "../../acceptance/index.js";
 import {
 	advanceDeviceIntervals,
 	device,
