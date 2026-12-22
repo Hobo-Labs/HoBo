@@ -160,7 +160,7 @@ describe("release attest workflow jobs", () => {
 			const cond = jobIfBlock(relay);
 			expect(cond).toContain(`needs.${build}.result == 'success'`);
 			expect(cond).toContain(
-				"(needs.release-qualify.result == 'success' || github.event_name != 'schedule')",
+				"(needs.release-qualify.result == 'success' || needs.release-main-train-gate.outputs.run != 'true')",
 			);
 			expect(cond).toContain(
 				`needs.release-main-train-gate.outputs.${images} != '[]'`,

@@ -781,6 +781,11 @@ describe("expressions in the description", () => {
 		assert.equal(value("null == ''"), true);
 		assert.equal(value('contains(\'["a","b"]\', \'"a"\')'), true);
 		assert.equal(value("contains('[\"ab\"]', '\"a\"')"), false);
+		assert.equal(
+			value("startsWith('refs/tags/SDK-v1', 'refs/tags/sdk-v')"),
+			true,
+		);
+		assert.equal(value("startsWith('refs/heads/main', 'refs/tags/')"), false);
 		assert.deepEqual(
 			value("fromJSON(steps.scope.outputs.shards || '[9]')"),
 			[0, 1, 2],
