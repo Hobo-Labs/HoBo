@@ -34,8 +34,9 @@ jobs:
           submodules: recursive
           clean: false
           fetch-depth: 0
-      - uses: jdx/mise-action@8008c3f4db491fde6fd6d72dc97fbdb752dac949
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01
         with:
+          version: "2026.12.15"
           install: true
           cache: true
       - name: Provision the iroh relay
@@ -120,8 +121,9 @@ jobs:
         with:
           submodules: recursive
           clean: false
-      - uses: jdx/mise-action@8008c3f4db491fde6fd6d72dc97fbdb752dac949
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01
         with:
+          version: "2026.12.15"
           install: true
           cache: true
       - name: Provision the iroh relay

@@ -1,9 +1,4 @@
-import {
-	isJsonArray,
-	isJsonString,
-	type JsonObject,
-	parseJsonTree,
-} from "../../../json-inspect.js";
+import { isJsonString, type JsonObject } from "../../../json-inspect.js";
 import type { Options } from "../github/flow.js";
 import { createGitHubSession } from "../github/index.js";
 import { service } from "./providers.js";
@@ -101,22 +96,10 @@ export function projectConnections(origin: string, send: typeof fetch) {
 			const names = await store.names();
 			const allowed = await allowedServices(store, project, names);
 			const enabled = [...allowed];
-			const targets = entry(project, "targets");
-			const saved = names.has(targets)
-				? parseJsonTree(await store.resolve(`owner://${targets}`))
-				: [];
 			active = { repo, project, allowed };
-			return json({ enabled, targets: clouds(saved) });
+			return json({ enabled });
 		}
 		const { scope, store: owner } = await verify();
-		if (action === "targets") {
-			const values = clouds(body.targets);
-			await owner.write(
-				entry(scope.project, "targets"),
-				JSON.stringify(values),
-			);
-			return json({ targets: values });
-		}
 		const id = body.provider;
 		if (!isJsonString(id) || !service(id)) throw Error("Choose a provider.");
 		const allowed = await allowedServices(
@@ -147,8 +130,4 @@ export function projectConnections(origin: string, send: typeof fetch) {
 		return authorizedWorkload(owner, scope.project, body, scope.allowed);
 	}
 	return { github, clear, handle, authorize };
-}
-function clouds(value: JsonObject[string] | undefined) {
-	if (!isJsonArray(value)) return [];
-	return ["cloudflare", "netlify"].filter((id) => value.includes(id));
 }

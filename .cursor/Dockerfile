@@ -14,8 +14,8 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 ENV PATH="/root/.local/bin:/usr/local/bin:${PATH}"
-ARG MISE_VERSION=2026.10.25
-ARG MISE_INSTALLER_SHA256=61cb4d61d523a90fc9c479891897f8d0bbf0f622bd909119c06d32cd2202a414
+ARG MISE_VERSION=2026.12.15
+ARG MISE_INSTALLER_SHA256=b2a3af04fb22e1f0f299c92032f24980e8bfd34b0db96c295606dcfd2b0122d6
 RUN --mount=type=secret,id=proxy_ca,mode=0444 \
     if [ -f /run/secrets/proxy_ca ]; then export CURL_CA_BUNDLE=/run/secrets/proxy_ca; fi; \
     curl -fsSL --retry 3 --retry-all-errors -o /tmp/mise-install.sh "https://mise.jdx.dev/v${MISE_VERSION}/install.sh" \

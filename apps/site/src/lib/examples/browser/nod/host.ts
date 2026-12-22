@@ -15,7 +15,6 @@ export type NodPlaces = { assets: string; scope: string };
 
 export type NodSession = {
 	url: string;
-	ownerKey(): Promise<string>;
 	stop(): Promise<void>;
 };
 
@@ -129,21 +128,10 @@ export async function startNod(
 	const registration = await activeWorker(`${scope}sw.js`, scope);
 	signal.throwIfAborted();
 	const worker = moduleWorker(`${assets}browser/nod-kernel.js`);
-	const pending: {
-		resolve(token: string): void;
-		reject(error: Error): void;
-		timer: ReturnType<typeof setTimeout>;
-	}[] = [];
 	let release = () => {};
 	let stopped: ((error?: string) => void) | undefined;
 	let stopping: Promise<void> | undefined;
 	let workerFailure: string | undefined;
-	const failClaims = (message: string) => {
-		for (const claim of pending.splice(0)) {
-			clearTimeout(claim.timer);
-			claim.reject(new Error(message));
-		}
-	};
 	let startupTimer: ReturnType<typeof setTimeout> | undefined;
 	await new Promise<void>((resolve, reject) => {
 		signal.addEventListener("abort", () => reject(signal.reason), {
@@ -162,7 +150,6 @@ export async function startNod(
 			const message =
 				"The Linux machine stopped unexpectedly. Recent data may not have been saved.";
 			workerFailure = message;
-			failClaims(message);
 			stopped?.(message);
 			reject(new Error(message));
 		};
@@ -171,17 +158,8 @@ export async function startNod(
 			if (data.type === "model") return progress.model(data.progress);
 			if (data.type === "error") {
 				workerFailure = data.message;
-				failClaims(data.message);
 				stopped?.(data.message);
 				return reject(new Error(data.message));
-			}
-			if (data.type === "claim") {
-				const claim = pending.shift();
-				if (claim) {
-					clearTimeout(claim.timer);
-					claim.resolve(data.token);
-				}
-				return;
 			}
 			if (data.type === "stopped") return stopped?.(data.error);
 			try {
@@ -202,28 +180,6 @@ export async function startNod(
 		});
 	return {
 		url: scope,
-		ownerKey: () =>
-			new Promise<string>((resolve, reject) => {
-				if (workerFailure) return reject(new Error(workerFailure));
-				const claim = {
-					resolve,
-					reject,
-					timer: setTimeout(() => {
-						const index = pending.indexOf(claim);
-						if (index >= 0) pending.splice(index, 1);
-						reject(new Error("Nod did not return its owner key in time."));
-					}, 30000),
-				};
-				pending.push(claim);
-				try {
-					worker.postMessage({ type: "claim" } satisfies HostMessage);
-				} catch (error) {
-					const index = pending.indexOf(claim);
-					if (index >= 0) pending.splice(index, 1);
-					clearTimeout(claim.timer);
-					reject(error);
-				}
-			}),
 		stop: () => {
 			if (stopping) return stopping;
 			stopping = new Promise<void>((resolve, reject) => {
@@ -234,14 +190,12 @@ export async function startNod(
 					settled = true;
 					if (timer !== undefined) clearTimeout(timer);
 					stopped = undefined;
-					failClaims("Nod stopped before returning its owner key.");
 					worker.terminate();
 					if (error) reject(error);
 					else resolve();
 				};
 				try {
 					release();
-					failClaims("Nod stopped before returning its owner key.");
 					if (workerFailure) return finish(new Error(workerFailure));
 					stopped = (error) =>
 						error === undefined ? finish() : finish(new Error(error));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type NodMachine, stopNod } from "./guest.js";
+import { finishSetup, type NodMachine, signedIn, stopNod } from "./guest.js";
 import { downstreamHeaders, upstreamHeaders } from "./ingress.mjs";
 import { parseRequest, toRequest } from "./model-net.js";
 import {
@@ -13,6 +13,47 @@ import { forwardPath, injectShim, locationInApp } from "./paths.js";
 const encoder = new TextEncoder();
 const prefix = "/HoBo/examples/nod-app/";
 const upstream = "127.0.0.1:4310";
+
+describe("Nod sign-in", () => {
+	const guest = (statuses: number[]) => {
+		const sent: string[] = [];
+		const vm: Pick<NodMachine, "fetch"> = {
+			fetch: async (_url: string, init?: RequestInit) => {
+				if (init?.method === "POST") sent.push(String(init.body));
+				return new Response(null, { status: statuses.shift() ?? 500 });
+			},
+		};
+		return { vm, sent };
+	};
+	it("opens the private session without asking the visitor for a key", async () => {
+		const fresh = guest([401, 204, 200]);
+		expect(await signedIn(fresh.vm, "owner")).toBe(true);
+		expect(fresh.sent).toEqual([JSON.stringify({ key: "owner" })]);
+		const saved = guest([200]);
+		expect(await signedIn(saved.vm, "owner")).toBe(true);
+		expect(saved.sent).toEqual([]);
+	});
+	it("finishes setup with usage reporting off, or says it could not", async () => {
+		let sent = "";
+		let status = 200;
+		const vm: Pick<NodMachine, "fetch"> = {
+			fetch: async (_url: string, init?: RequestInit) => {
+				sent = `${init?.method} ${init?.body}`;
+				return new Response(null, { status });
+			},
+		};
+		await finishSetup(vm);
+		expect(sent).toBe('PATCH {"onboardingCompleted":true,"usageData":false}');
+		status = 409;
+		await expect(finishSetup(vm)).rejects.toThrow("finish its setup");
+	});
+	it("waits while Nod starts and reports a refused session", async () => {
+		expect(await signedIn(guest([503]).vm, "owner")).toBe(false);
+		await expect(signedIn(guest([401, 403]).vm, "owner")).rejects.toThrow(
+			"private session",
+		);
+	});
+});
 
 describe("Nod shutdown", () => {
 	it("waits for the database stop and sync and rejects either execution failure", async () => {
@@ -127,7 +168,7 @@ describe("in-tab model API", () => {
 			generate,
 		);
 		expect(await response.json()).toMatchObject({
-			data: [{ id: modelId, context_length: 8192 }],
+			data: [{ id: modelId, context_length: 131072 }],
 		});
 	});
 
@@ -148,16 +189,42 @@ describe("in-tab model API", () => {
 		expect(text.trimEnd().endsWith("data: [DONE]")).toBe(true);
 	});
 
-	it("keeps the system prompt short and the latest turns", () => {
+	it("finds the owner's question inside Nod's request data", () => {
+		const data = JSON.stringify({
+			mode: "conversation",
+			currentInstruction: "Which is earlier?",
+		});
+		expect(
+			conversation([
+				{ role: "system", content: "x".repeat(9000) },
+				{
+					role: "user",
+					content: `Current UTC time: now.\nRequest data (JSON):\n${data}\n\n${"rule ".repeat(900)}`,
+				},
+				{ role: "user", content: "Owner context. It replaces any earlier." },
+			]).slice(1),
+		).toEqual([{ role: "user", content: "Which is earlier?" }]);
+		expect(
+			conversation([
+				{ role: "system", content: "Return only JSON." },
+				{ role: "user", content: "{}" },
+			]),
+		).toEqual([
+			{ role: "system", content: "Return only JSON." },
+			{ role: "user", content: "{}" },
+		]);
+	});
+	it("replaces the long agent prompt with one a small model can follow", () => {
 		const turns = conversation([
-			{ role: "system", content: "s".repeat(5000) },
-			{ role: "assistant", content: "earlier" },
-			{ role: "user", content: [{ type: "text", text: "now" }] },
+			{ role: "system", content: "x".repeat(9000) },
+			{ role: "assistant", content: "Hi! I’m Nod." },
+			{ role: "user", content: "a".repeat(3000) },
+			{ role: "assistant", content: "b".repeat(3000) },
+			{ role: "user", content: [{ type: "text", text: "latest" }] },
 		]);
-		expect(turns).toEqual([
-			{ role: "system", content: "s".repeat(1200) },
-			{ role: "user", content: "now" },
-		]);
+		expect(turns[0]?.role).toBe("system");
+		expect(turns[0]?.content.length).toBeLessThan(200);
+		expect(turns.slice(1)).toEqual([{ role: "user", content: "latest" }]);
 	});
 });
 

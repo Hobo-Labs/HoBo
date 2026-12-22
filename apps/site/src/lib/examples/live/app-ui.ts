@@ -1,15 +1,22 @@
+import { isJsonString, type JsonObject } from "../../json-inspect.js";
 import { memory } from "../browser/memory.js";
+import { openPreview } from "../browser/preview.js";
 import type { Task } from "../browser/tasks.js";
 import { seal } from "../browser/transfer.js";
 import { parseExamplesCatalog } from "../catalog-contract.js";
-import { mergeBudgetPolicy, resolveDeployPlan } from "../policy-planner.js";
 import {
 	createBrowserWitStationHost,
 	waitForStation,
 } from "../runtime/browser-station.js";
-import { TARGET_CAPABILITY_PACKS } from "../target-capability-packs.js";
-import { formatCopy, post } from "./client.js";
-import type { Copy, Provider, Workload } from "./types.js";
+import { formatCopy, post, type Request } from "./client.js";
+import { directRecords } from "./direct-records.js";
+import {
+	type App,
+	type Copy,
+	expired,
+	type Provider,
+	type Workload,
+} from "./types.js";
 
 type PublishRequest = {
 	kind: Workload;
@@ -19,11 +26,7 @@ type PublishRequest = {
 	snapshot?: string;
 };
 
-export async function planApp(
-	base: string,
-	providers: Provider[],
-	binding: "todo" | "hello",
-) {
+async function loadApp(base: string, binding: "todo" | "hello") {
 	const response = await fetch(base + "index.json");
 	if (!response.ok) throw new Error("Catalog unavailable.");
 	const example = parseExamplesCatalog(await response.json()).find(
@@ -31,52 +34,59 @@ export async function planApp(
 	);
 	if (example?.deployKind !== "browser-wit")
 		throw new Error("This Bindle is unavailable.");
-	const targets = (providers.length ? providers : ["browser-wasm"]).map(
-		(id) => {
-			const yard = example.topology.yards.find((item) => item.targetId === id);
-			const pack = Object.entries(TARGET_CAPABILITY_PACKS).find(
-				([key]) => key === id,
-			)?.[1];
-			if (!yard || !pack) throw new Error("Unknown destination.");
-			return {
-				id,
-				yardId: yard.id,
-				providerId: yard.providerId,
-				resourceClass: pack.resourceClass,
-				canHostNow: pack.canHostNow,
-				estimatedMonthlySpendUsd: 0,
-			};
-		},
+	return example;
+}
+
+export interface OpenedApp {
+	detail: string;
+	close: () => void;
+}
+
+export async function openApp(
+	base: string,
+	kind: App,
+	panel: HTMLElement,
+	list: {
+		storage: boolean;
+		tasks: Task[];
+		changed: (tasks: Task[]) => void;
+	},
+	save: (data: number[]) => void,
+): Promise<OpenedApp> {
+	panel.hidden = false;
+	panel.setAttribute("aria-busy", "true");
+	if (kind !== "todo" && kind !== "hello")
+		return { detail: "", close: openPreview(panel, base, save) };
+	const session = await launchApp(
+		base,
+		panel,
+		await loadApp(base, kind),
+		list.storage,
+		list.tasks,
+		list.changed,
 	);
-	const plan = resolveDeployPlan(
-		targets,
-		mergeBudgetPolicy(example.appPolicy, {
-			...example.deploymentPolicy,
-			redundancy: targets.length > 1 ? "mirror" : "none",
-			maxReplicas: targets.length,
-		}),
-		example.topology.allowedYardIds ?? example.topology.junction.yardIds,
-	);
-	if (plan.provision.length !== targets.length)
-		throw new Error("A selected cloud is unavailable.");
+	panel.setAttribute("aria-busy", "false");
 	return {
-		example,
-		providers: plan.provision.flatMap(({ target }) =>
-			providers.filter((id) => id === target.id),
-		),
+		detail:
+			kind === "hello"
+				? "Enter a name to try your greeting."
+				: session.durable
+					? "Your tasks stay here after you close the app."
+					: "Temporary list. Deploy it to a cloud to keep it.",
+		close: session.close,
 	};
 }
 
-export async function launchApp(
+async function launchApp(
 	base: string,
 	preview: HTMLElement,
-	app: Awaited<ReturnType<typeof planApp>>,
+	example: Awaited<ReturnType<typeof loadApp>>,
 	persistent: boolean,
 	temporary: Task[],
 	onChange: (value: Task[]) => void,
 ) {
 	const stationId = crypto.randomUUID();
-	const list = app.example.ui === "todos" ? memory(base) : undefined;
+	const list = example.ui === "todos" ? memory(base) : undefined;
 	if (list) {
 		await list.open(persistent);
 		if (!list.durable) await list.save(temporary);
@@ -86,17 +96,17 @@ export async function launchApp(
 		{
 			assetBaseUrl: `${base}runtime`,
 			restored,
-			exampleId: app.example.id,
-			title: app.example.title,
-			ui: app.example.ui,
+			exampleId: example.id,
+			title: example.title,
+			ui: example.ui,
 			stationId,
 			targetLabel: "This browser",
-			runtime: app.example.runtime,
+			runtime: example.runtime,
 		},
 		"frame",
 	);
 	const frame = document.createElement("iframe");
-	frame.title = app.example.title;
+	frame.title = example.title;
 	frame.sandbox.add("allow-scripts");
 	preview.append(frame);
 	try {
@@ -105,7 +115,7 @@ export async function launchApp(
 	} catch {
 		host.revoke();
 		frame.remove();
-		throw new Error("Couldn’t start this app here. Reload or choose a cloud.");
+		throw new Error("Couldn’t start this app here. Reload to try again.");
 	}
 	function receive(e: MessageEvent) {
 		if (
@@ -140,12 +150,30 @@ export async function launchApp(
 	};
 }
 
-export function deployments(panel: HTMLElement) {
+type Direct = typeof import("./direct.js");
+
+export function deployments(panel: HTMLElement, base: string) {
 	const records = new Map<string, Copy>();
-	const active = () =>
-		Array.from(records.values()).filter(
-			(c) => Date.parse(c.expiresAt) > Date.now(),
-		);
+	const own = new Set<string>();
+	let direct: Promise<Direct> | undefined;
+	const loadDirect = () => {
+		direct ??= import(/* @vite-ignore */ base + "deploy.mjs").catch((error) => {
+			direct = undefined;
+			throw error;
+		});
+		return direct;
+	};
+	async function local<T>(path: string, body: JsonObject = {}, token = "") {
+		const client = await loadDirect().catch(() => {
+			throw new Error("Couldn’t load the deployer. Check your connection.");
+		});
+		return (await client.direct(path, body, token)) as T;
+	}
+	const request: Request = (path, body = {}) =>
+		isJsonString(body.id) && own.has(body.id)
+			? local(path, body)
+			: post(path, body);
+	const active = () => Array.from(records.values()).filter((c) => !expired(c));
 	function find(kind: string, provider: Provider) {
 		return active().find((c) => c.kind === kind && c.provider === provider);
 	}
@@ -153,32 +181,51 @@ export function deployments(panel: HTMLElement) {
 		const { copies } = await post<{ copies: Copy[] }>("list");
 		for (const copy of copies) records.set(copy.id, copy);
 	}
+	async function restore() {
+		try {
+			if (!sessionStorage.getItem(directRecords)) return;
+		} catch {
+			return;
+		}
+		const { copies } = await local<{ copies: Copy[] }>("list");
+		for (const copy of copies) {
+			own.add(copy.id);
+			records.set(copy.id, copy);
+		}
+	}
 	async function verify(id: string) {
-		const result = await post<Copy>("verify", { id });
+		const result = await request<Copy>("verify", { id });
 		records.set(id, result);
 		return result;
 	}
 	async function publish(
 		kind: Workload,
 		provider: Provider,
-		tasks?: Task[],
-		seed?: number[],
+		options: {
+			tasks?: Task[] | undefined;
+			seed?: number[] | undefined;
+			token?: string | undefined;
+			server: boolean;
+		},
 	) {
 		if (find(kind, provider))
 			throw new Error("Check your existing deployment first.");
-		const sealed = tasks ? await seal(tasks) : undefined;
+		const sealed = options.tasks ? await seal(options.tasks) : undefined;
 		if (sealed) {
 			sessionStorage.setItem("hobo-check", "1");
 			sessionStorage.removeItem("hobo-check");
 		}
-		const request: PublishRequest = {
+		const body: PublishRequest = {
 			kind,
 			provider,
 			consent: true,
 		};
-		if (seed) request.seed = seed;
-		if (sealed) request.snapshot = sealed.snapshot;
-		const copy = await post<Copy>("deploy", request);
+		if (options.seed) body.seed = options.seed;
+		if (sealed) body.snapshot = sealed.snapshot;
+		const copy = options.server
+			? await post<Copy>("deploy", body)
+			: await local<Copy>("deploy", body, options.token);
+		if (!options.server) own.add(copy.id);
 		if (sealed) sessionStorage.setItem("hobo-key-" + copy.id, sealed.key);
 		records.set(copy.id, copy);
 		return copy;
@@ -188,12 +235,16 @@ export function deployments(panel: HTMLElement) {
 		panel.hidden = !copies.length;
 		panel.replaceChildren(
 			...copies.map((copy) =>
-				formatCopy(copy, async () => {
-					await verify(copy.id);
-					refresh();
-				}),
+				formatCopy(
+					copy,
+					async () => {
+						await verify(copy.id);
+						refresh();
+					},
+					request,
+				),
 			),
 		);
 	}
-	return { load, find, publish, verify, show };
+	return { load, restore, find, publish, verify, show };
 }

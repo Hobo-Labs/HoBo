@@ -1,10 +1,6 @@
-import {
-	isJsonObject,
-	isJsonString,
-	parseJsonTree,
-} from "../../../json-inspect.js";
+import { parseJsonTree } from "../../../json-inspect.js";
 import type { Deployment } from "../actions.js";
-import { type Copy, isApp, isProvider, trustedURL } from "../types.js";
+import { parseDeployment } from "../record.js";
 
 const encode = new TextEncoder();
 const binary = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -42,47 +38,7 @@ export async function custody(secret: string, scope: string) {
 					key,
 					data.slice(12),
 				);
-				const result = parseJsonTree(new TextDecoder().decode(text));
-				if (
-					!isJsonObject(result) ||
-					!isJsonObject(result.copy) ||
-					!isJsonString(result.claim) ||
-					!isJsonString(result.token)
-				)
-					return;
-				const {
-					id,
-					provider,
-					kind,
-					url,
-					verified,
-					expiresAt,
-					error,
-					encrypted,
-				} = result.copy;
-				if (
-					!isJsonString(id) ||
-					!isProvider(provider) ||
-					(!isApp(kind) && kind !== "gateway" && kind !== "sandbox") ||
-					!isJsonString(expiresAt) ||
-					!(Date.parse(expiresAt) > Date.now())
-				)
-					return;
-				const copy: Copy = {
-					id,
-					provider,
-					kind,
-					expiresAt,
-					verified: verified === true,
-				};
-				if (encrypted === true) copy.encrypted = true;
-				if (isJsonString(error)) copy.error = error;
-				if (isJsonString(url)) copy.url = trustedURL(url, provider, false);
-				return {
-					claim: trustedURL(result.claim, provider, true),
-					token: result.token,
-					copy,
-				};
+				return parseDeployment(parseJsonTree(new TextDecoder().decode(text)));
 			} catch {
 				return;
 			}

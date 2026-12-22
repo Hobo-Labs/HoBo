@@ -6,14 +6,13 @@ import { service } from "./providers.js";
 
 type Access = {
 	enabled: string[];
-	targets: string[];
 };
 export function connectionPanel(
 	root: HTMLElement,
 	ci: ReturnType<typeof githubGuide>,
 	desktop: boolean,
 	example: () => string,
-	refresh: (defaults?: string[]) => void,
+	refresh: () => void,
 ) {
 	const open = guideElement<HTMLButtonElement>(root, "[data-open-connections]");
 	const panel = guideElement<HTMLDialogElement>(root, "[data-connections]");
@@ -33,13 +32,8 @@ export function connectionPanel(
 	const stores = Array.from(
 		panel.querySelectorAll<HTMLDetailsElement>("[data-service]"),
 	);
-	const checkboxes = Array.from(
-		panel.querySelectorAll<HTMLInputElement>("[data-default]"),
-	);
-	const choices = new Map<string, string[]>();
 	let unlocked = false;
 	let busy = false;
-	let targets: string[] = [];
 	let enabled: string[] = [];
 	const request = <T>(path: string, body: JsonObject = {}) =>
 		post<T>("connection/" + path, body);
@@ -68,7 +62,6 @@ export function connectionPanel(
 		get("[data-refresh-access]").hidden = !!repo;
 
 		get("[data-services]").hidden = !repo || !unlocked;
-		get("[data-cloud-prefs]").hidden = !repo;
 		get(".connection-guest").hidden = active;
 		get("[data-org-settings]").hidden = !!account?.appUrl;
 		get("[data-resume]").hidden = desktop;
@@ -96,8 +89,6 @@ export function connectionPanel(
 		button.textContent = account?.installUrl
 			? "Finish GitHub setup"
 			: "Connect GitHub";
-		for (const check of checkboxes)
-			check.checked = targets.includes(check.dataset.default ?? "");
 		for (const detail of stores) {
 			const on = enabled.includes(detail.dataset.service ?? "");
 			guideElement(detail, "summary span").textContent = on
@@ -111,8 +102,6 @@ export function connectionPanel(
 	}
 	function wipe() {
 		enabled = [];
-		targets = [];
-
 		for (const el of stores) {
 			el.open = false;
 			guideElement<HTMLInputElement>(el, "input").value = "";
@@ -123,11 +112,8 @@ export function connectionPanel(
 		const repo = ci.project.value;
 		render();
 		if (repo && unlocked) {
-			const info = await request<Access>("select", { repo });
-			targets = info.targets;
-
-			enabled = info.enabled;
-		} else targets = choices.get(repo) ?? [];
+			enabled = (await request<Access>("select", { repo })).enabled;
+		}
 		render();
 	}
 	async function perform(task: () => Promise<void>) {
@@ -178,15 +164,14 @@ export function connectionPanel(
 		perform(async () => {
 			await ci.connect();
 			await select();
-			refresh(targets);
+			refresh();
 		});
 	button.onclick = () =>
 		perform(async () => {
 			say("Complete setup on GitHub. Keep this page open.");
 			await ci.authorize(example(), organization.value, stop);
 			await select();
-			if (targets.length) refresh(targets);
-			else refresh();
+			refresh();
 			say(
 				ci.account()?.connected
 					? "Connected. Your current example is still selected."
@@ -196,11 +181,10 @@ export function connectionPanel(
 	async function disconnect() {
 		await ci.connect(true);
 		unlocked = false;
-		choices.clear();
 		wipe();
 		render();
 		signIn.reset();
-		refresh([]);
+		refresh();
 		say(
 			"Disconnected. Your GitHub installation and saved entries are unchanged.",
 		);
@@ -218,7 +202,7 @@ export function connectionPanel(
 				await select();
 			} finally {
 				render();
-				refresh(targets);
+				refresh();
 			}
 		});
 	}
@@ -246,25 +230,10 @@ export function connectionPanel(
 			unlocked = true;
 			await ci.connect();
 			await select();
-			refresh(targets);
+			refresh();
 			say(info.restored ? "Restored your GitHub App." : "Store unlocked.");
 		});
 	};
-	get("[data-save-targets]").onclick = () =>
-		perform(async () => {
-			const values = checkboxes
-				.filter((c) => c.checked)
-				.map((c) => c.dataset.default ?? "");
-			if (unlocked) await request("targets", { targets: values });
-			choices.set(ci.project.value, values);
-			targets = values;
-			refresh(values);
-			say(
-				unlocked
-					? "Saved to this repository’s profile."
-					: "Applied for this session. No app was published.",
-			);
-		});
 	for (const detail of stores) {
 		const id = detail.dataset.service ?? "";
 		const name = service(id)?.name;
@@ -304,7 +273,7 @@ export function connectionPanel(
 					unlocked = status.unlocked;
 					await ci.connect(false, status.repo);
 					await select();
-					if (targets.length && !params.has("publish")) refresh(targets);
+					refresh();
 				});
 			} else if (root.hasAttribute("data-companion"))
 				await perform(() => ci.connect());

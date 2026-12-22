@@ -5,11 +5,13 @@ import {
 	type KernelHandle,
 	openDataDisk,
 } from "unkernel/web";
+import { holdDisk } from "../disk-lock.js";
 import { moduleWorker } from "../module-worker.js";
 import {
 	deployNod,
 	ingressPort,
 	type NodAssets,
+	nodDisk,
 	type Pinned,
 	runtimeAssets,
 	stopNod,
@@ -35,7 +37,6 @@ const generations = new Map<
 >();
 let model: Worker | undefined;
 let machine: KernelHandle | undefined;
-let owner: string | undefined;
 
 function hex(buffer: ArrayBuffer) {
 	return Array.from(new Uint8Array(buffer), (byte) =>
@@ -118,10 +119,16 @@ async function start(memoryMiB: number) {
 	const kernel = await WebAssembly.compileStreaming(fetch(bundledKernelUrl));
 	const template = bundledBoot(kernel).datadisk;
 	if (!template) throw new Error("The Linux disk template is missing.");
+	await holdDisk(nodDisk, () =>
+		post({
+			type: "step",
+			text: "Nod is open in another tab. Close it there to run it here.",
+		}),
+	);
 	const disk = await openDataDisk({
 		backend: "opfs",
 		template,
-		name: "hobo-nod",
+		name: nodDisk,
 		size: 4 * 1024 * 1024 * 1024,
 	});
 	if (!disk.persistent)
@@ -138,7 +145,7 @@ async function start(memoryMiB: number) {
 		aslr: true,
 		net: modelBackend((request) => answerModelRequest(request, generate)),
 	});
-	owner = await deployNod(machine, assets, download, (text) =>
+	await deployNod(machine, assets, download, (text) =>
 		post({ type: "step", text }),
 	);
 	post({ type: "ready" });
@@ -189,7 +196,6 @@ self.onmessage = ({ data, ports }: MessageEvent<HostMessage>) => {
 		};
 		return;
 	}
-	if (data.type === "claim") return post({ type: "claim", token: owner ?? "" });
 	if (data.type === "stop" && machine) {
 		const running = machine;
 		machine = undefined;

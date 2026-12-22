@@ -2,6 +2,7 @@ import {
 	isJsonArray,
 	isJsonObject,
 	isJsonString,
+	type JsonObject,
 	parseJsonTree,
 } from "../../../json-inspect.js";
 import {
@@ -14,7 +15,7 @@ const api = "https://api.netlify.com/api/v1";
 const identifier = /^[a-z0-9_-]{1,128}$/iu;
 const siteName = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
 
-async function readDrop(response: Response) {
+export async function readReply(response: Response) {
 	const reader = response.body?.getReader();
 	if (!reader) throw new Error("Missing response.");
 	let bytes = 0;
@@ -35,6 +36,21 @@ async function readDrop(response: Response) {
 	return json;
 }
 
+export function siteFiles(input: CloudSource, provider: string) {
+	if (!/^\s*(?:<!doctype html>|<html[\s>])/iu.test(input.source))
+		throw new Error(
+			`${provider} accepts only a standalone HTML page for this demo.`,
+		);
+	const files = Object.entries({ ...input.files, "index.html": input.source });
+	const size = files.reduce(
+		(total, [, text]) => total + new TextEncoder().encode(text).length,
+		0,
+	);
+	if (size > 2_097_152)
+		throw new Error("This page exceeds the demo’s 2 MB limit.");
+	return files;
+}
+
 async function sha1(bytes: Uint8Array<ArrayBuffer>) {
 	const digest = await crypto.subtle.digest("SHA-1", bytes);
 	return Array.from(new Uint8Array(digest), (byte) =>
@@ -45,29 +61,24 @@ async function sha1(bytes: Uint8Array<ArrayBuffer>) {
 export async function deployNetlify(
 	input: CloudSource,
 	fetcher: typeof fetch = fetch,
+	account?: string,
 ): Promise<CloudReceipt> {
 	requireConsent(input);
-	if (!/^\s*(?:<!doctype html>|<html[\s>])/iu.test(input.source)) {
-		throw new Error(
-			"Netlify accepts only a standalone HTML page for this demo.",
-		);
-	}
 	const files = await Promise.all(
-		Object.entries({ ...input.files, "index.html": input.source }).map(
-			async ([path, text]) => {
-				const bytes = new TextEncoder().encode(text);
-				return { path, bytes, hash: await sha1(bytes) };
-			},
-		),
+		siteFiles(input, "Netlify").map(async ([path, text]) => {
+			const bytes = new TextEncoder().encode(text);
+			return { path, bytes, hash: await sha1(bytes) };
+		}),
 	);
-	if (files.reduce((size, file) => size + file.bytes.length, 0) > 2_097_152)
-		throw new Error("This page exceeds the demo’s 2 MB limit.");
 	const deadline = AbortSignal.timeout(90_000);
-	let limited = false;
+	let status = 0;
 	async function send(path: string, init: RequestInit) {
 		const requestHeaders = new Headers(init.headers);
-		requestHeaders.set("Referer", "https://app.netlify.com");
-		requestHeaders.set("User-Agent", "HoBo Examples");
+		if (account) requestHeaders.set("authorization", `Bearer ${account}`);
+		else {
+			requestHeaders.set("Referer", "https://app.netlify.com");
+			requestHeaders.set("User-Agent", "HoBo Examples");
+		}
 		const response = await fetcher(api + path, {
 			...init,
 			headers: requestHeaders,
@@ -79,9 +90,9 @@ export async function deployNetlify(
 		});
 		if (response.status === 404 && init.method === "GET") return response;
 		if (!response.ok) {
-			limited = response.status === 429;
+			status = response.status;
 			await response.body?.cancel();
-			throw new Error("Drop request declined.");
+			throw new Error("Request declined.");
 		}
 		return response;
 	}
@@ -89,32 +100,63 @@ export async function deployNetlify(
 	let receipt: CloudReceipt | undefined;
 	let creating = false;
 	try {
-		const { token } = await readDrop(
-			await send("/drop/token", { method: "POST", headers }),
+		const digests = Object.fromEntries(
+			files.map((file) => [file.path, file.hash]),
 		);
-		if (!isJsonString(token) || !/^[\x21-\x7e]{1,4096}$/u.test(token)) {
-			throw new Error("Missing authorization.");
+		const post = async (path: string, body?: JsonObject) =>
+			readReply(
+				await send(path, {
+					method: "POST",
+					headers,
+					body: body ? JSON.stringify(body) : null,
+				}),
+			);
+		let token = account ?? "";
+		if (!account) {
+			const drop = await post("/drop/token");
+			if (
+				!isJsonString(drop.token) ||
+				!/^[\x21-\x7e]{1,4096}$/u.test(drop.token)
+			)
+				throw new Error("Missing authorization.");
+			token = drop.token;
 		}
 		creating = true;
 		const started = Date.now();
-		const site = await readDrop(
-			await send("/drop", {
-				method: "POST",
-				headers,
-				body: JSON.stringify({
-					files: Object.fromEntries(
-						files.map((file) => [file.path, file.hash]),
-					),
-					token,
-					created_via: "hobo",
-				}),
-			}),
-		);
+		let site: JsonObject;
+		if (account) {
+			const created = await post("/sites", {});
+			if (
+				!isJsonString(created.id) ||
+				!identifier.test(created.id) ||
+				!isJsonString(created.name) ||
+				!siteName.test(created.name)
+			)
+				throw new Error("Invalid site.");
+			receipt = {
+				claimUrl: `https://app.netlify.com/projects/${created.name}`,
+				expirySource: "account",
+			};
+			const deploy = await post(`/sites/${created.id}/deploys`, {
+				files: digests,
+			});
+			site = {
+				id: created.id,
+				subdomain: created.name,
+				deploy_id: deploy.id ?? null,
+				required: deploy.required ?? null,
+			};
+		} else
+			site = await post("/drop", {
+				files: digests,
+				token,
+				created_via: "hobo",
+			});
 		const { subdomain, id, deploy_id: deploymentId, required } = site;
 		if (!isJsonString(subdomain) || !siteName.test(subdomain)) {
 			throw new Error("Invalid site name.");
 		}
-		receipt = {
+		receipt ??= {
 			claimUrl: `https://app.netlify.com/drop/${subdomain}#drop_token=${encodeURIComponent(token)}`,
 			expiresAt: new Date(started + 3_600_000).toISOString(),
 			expirySource: "estimate",
@@ -153,15 +195,15 @@ export async function deployNetlify(
 				if (poll < 5) continue;
 				break;
 			}
-			const status = await readDrop(response);
+			const deploy = await readReply(response);
 			if (
-				status.id !== deploymentId ||
-				status.site_id !== id ||
-				status.state === "error"
+				deploy.id !== deploymentId ||
+				deploy.site_id !== id ||
+				deploy.state === "error"
 			)
 				break;
-			if (status.state === "ready") {
-				const reported = status.ssl_url ?? status.url;
+			if (deploy.state === "ready") {
+				const reported = deploy.ssl_url ?? deploy.url;
 				if (
 					reported != null &&
 					(!isJsonString(reported) ||
@@ -177,16 +219,20 @@ export async function deployNetlify(
 			return {
 				...receipt,
 				error:
-					"Netlify created your site, but the upload is unconfirmed. Claim it to inspect the deployment.",
+					"Netlify created your site, but the upload is unconfirmed. Open it on Netlify to inspect the deployment.",
 			};
-		if (limited)
+		if (status === 429)
+			throw new Error("Netlify’s deployment limit was reached. Try later.");
+		if (account)
 			throw new Error(
-				"Netlify’s anonymous deployment limit was reached. Try later.",
+				status === 401 || status === 403
+					? "Netlify did not accept this access token. Check it and try again."
+					: "Netlify did not confirm a new site. Check your account before retrying.",
 			);
 		throw new Error(
 			creating
 				? "Netlify did not return a usable claim link. A site may have been created."
-				: "Netlify did not authorize an anonymous deployment. Check your connection or use Cloudflare.",
+				: "Netlify did not authorize an anonymous deployment. Check your connection or add an access token.",
 		);
 	}
 }

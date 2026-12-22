@@ -8,8 +8,8 @@ export interface CloudSource {
 
 export interface CloudReceipt {
 	claimUrl: string;
-	expiresAt: string;
-	expirySource: "provider" | "estimate";
+	expiresAt?: string;
+	expirySource: "provider" | "estimate" | "account";
 	deploymentId?: string;
 	url?: string;
 	error?: string;
