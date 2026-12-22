@@ -25,6 +25,7 @@ const dryRun = (
 		package: string;
 		directory: string;
 		outputs?: readonly string[];
+		command?: string;
 	}[],
 ) =>
 	JSON.stringify({
@@ -34,6 +35,7 @@ const dryRun = (
 			package: task.package,
 			directory: task.directory,
 			outputs: task.outputs ?? ["dist/**"],
+			command: task.command,
 		})),
 	});
 
@@ -94,6 +96,21 @@ describe("cliBundlePlan", () => {
 		]);
 	});
 
+	it("leaves out a package that has no build script", () => {
+		expect(
+			cliBundlePlan(
+				dryRun([
+					{ package: "@hobo/cli", directory: "apps/cli" },
+					{
+						package: "@hobo/source-only",
+						directory: "tools/source-only",
+						command: "<NONEXISTENT>",
+					},
+				]),
+			).map((entry) => entry.package),
+		).toEqual(["@hobo/cli"]);
+	});
+
 	it("refuses a closure without @hobo/cli", () => {
 		expect(() =>
 			cliBundlePlan(
@@ -117,6 +134,35 @@ describe("cliBundlePlan", () => {
 				]),
 			),
 		).toThrow(/@hobo\/x/u);
+	});
+
+	it("accepts a generated source its build compiles into dist/", () => {
+		expect(
+			cliBundlePlan(
+				dryRun([
+					{
+						package: "@hobo/cli",
+						directory: "apps/cli",
+						outputs: ["dist/**", "src/_generated-assets/assets.ts"],
+					},
+				]),
+			).map((entry) => entry.compiledSources),
+		).toEqual([["dist/_generated-assets/assets.js"]]);
+	});
+
+	it("refuses an output that dist/ cannot carry", () => {
+		for (const outputs of [
+			["src/generated.ts"],
+			["dist/**", "src/generated.json"],
+			["dist/**", "src/generated.d.ts"],
+			["dist/**", "src/generated/**"],
+			["dist/**", "src/../generated.ts"],
+		])
+			expect(() =>
+				cliBundlePlan(
+					dryRun([{ package: "@hobo/cli", directory: "apps/cli", outputs }]),
+				),
+			).toThrow(/part of its build/u);
 	});
 
 	it("refuses a directory outside packages/", () => {
@@ -217,6 +263,29 @@ describe("packCliBundle + restoreCliBundle", () => {
 				out: join(source, "cli.tgz"),
 			}),
 		).toThrow(/packages\/internal\/cd\/core\/dist/u);
+	});
+
+	it("refuses to pack a generated source its build did not compile", () => {
+		const source = workspace();
+		const generated = cliBundlePlan(
+			dryRun([
+				{
+					package: "@hobo/cli",
+					directory: "apps/cli",
+					outputs: ["dist/**", "src/assets.ts"],
+				},
+			]),
+		);
+		const pack = () =>
+			packCliBundle({
+				root: source,
+				plan: generated,
+				revision: REVISION,
+				out: join(source, "cli.tgz"),
+			});
+		expect(pack).toThrow(/apps\/cli\/dist\/assets\.js/u);
+		writeFileSync(join(source, "apps/cli/dist/assets.js"), "export {};\n");
+		expect(pack).not.toThrow();
 	});
 
 	it("refuses a bundle whose digest is not the build job's", () => {
