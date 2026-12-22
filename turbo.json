@@ -1,7 +1,7 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
   "cacheMaxAge": "7d",
-  "cacheMaxSize": "100MB",
+  "cacheMaxSize": "512MB",
   "globalDependencies": [
     "pnpm-workspace.yaml",
     "tsconfig.base.json",

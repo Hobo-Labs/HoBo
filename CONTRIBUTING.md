@@ -95,10 +95,26 @@ the guard implementation, baseline and runtime. Only a successful scan
 updates the cache. Run `node scripts/checks/architecture-guardrails.mjs --all --no-cache`
 for an independent scan.
 
+`pnpm run install:check` uses a frozen lockfile on every run. After a full
+install it saves a local digest of the workspace manifests, patches, lockfiles,
+runtime, pnpm state, direct links and command wrappers. A match lets pnpm
+check its own workspace state with `--optimistic-repeat-install`. On a hit
+the runner executes the root prepare hook explicitly. A missing or changed
+input, filtered install or extra lifecycle hook requires a full install.
+Use `pnpm install --frozen-lockfile` to run the installer directly.
+
+Turbo retains up to 512 MB of local results for seven days. This gives
+multiple site builds room to coexist with cached typechecks. CI's separate
+cache pruning policy is unchanged.
+
 Use `pnpm run verify:full` for full verification with the existing caches.
+Within the static and policy stages, up to three independent checks run at
+once. Each stage prints individual timings and waits for active checks before
+returning a failure. Install, schema verification, typecheck, build and test
+stages stay ordered.
 To measure end-to-end reuse, run `pnpm run verify:full --benchmark`. It times two
 complete invocations, including the install check. The first starts with empty
-local Turbo, incremental workspace build, lint, code generation, Node, Bun and
+local install-check, Turbo, incremental workspace build, lint, code generation, Node, Bun and
 Vitest module caches. The second reuses those same directories. A failed phase
 stops the benchmark. Use `--cold` to run only the first phase. Both modes leave
 the normal caches alone and keep installed dependencies, package downloads,

@@ -26,6 +26,7 @@ import {
 import {
 	type DeployStage,
 	deployPackage,
+	releaseImageBase,
 	releaseOciStagingLocation,
 } from "./stage-release-oci-app.mts";
 
@@ -282,7 +283,7 @@ async function main(): Promise<void> {
 		revision,
 		toolchain:
 			process.env.HOBO_RELEASE_TOOLCHAIN_IMAGE?.trim() ||
-			ensureReleaseRuntimeImage(root),
+			ensureReleaseRuntimeImage(root, releaseImageBase(id)),
 	});
 	try {
 		await publishReleaseGhcrImages({
