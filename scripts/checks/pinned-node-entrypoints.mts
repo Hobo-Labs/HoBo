@@ -22,6 +22,7 @@ const IN_PROCESS_HOOKS: ReadonlySet<string> = new Set([
 	"secret-policy.mts",
 ]);
 
+const ROOT_MANIFEST = "package.json";
 const PINNED_NODE_WRAPPER = "scripts/dev/with-pinned-node.sh";
 const ROOT_LANE =
 	/^(?:node (?:\S+ )*?scripts\/(?:dev\/(?:preflight\.mts agent:check|run-changed-tests\.mts|run-tests\.ts|run-unit-tests\.ts|validate-local\.mts|verify-full\.mts)|ci\/local-attest\.mts)|vitest run|(?:pnpm exec )?turbo run test)/u;
@@ -69,7 +70,7 @@ export function unpinnedRootLanes(text: string): UnpinnedNodeFinding[] {
 		script.split(" && ").some((command) => ROOT_LANE.test(command))
 			? [
 					{
-						file: "package.json",
+						file: ROOT_MANIFEST,
 						line:
 							lines.findIndex((line) =>
 								line.trimStart().startsWith(`${JSON.stringify(name)}: `),
@@ -86,7 +87,14 @@ export function trackedUnpinnedNodeFindings(
 ): UnpinnedNodeFinding[] {
 	const files = execFileSync(
 		"git",
-		["ls-files", "-z", "--", ...SHELL_ENTRYPOINTS, ...HOOK_CONFIGS],
+		[
+			"ls-files",
+			"-z",
+			"--",
+			ROOT_MANIFEST,
+			...SHELL_ENTRYPOINTS,
+			...HOOK_CONFIGS,
+		],
 		{ encoding: "utf8" },
 	)
 		.split("\0")
@@ -95,8 +103,9 @@ export function trackedUnpinnedNodeFindings(
 		staged
 			? execFileSync("git", ["show", `:${file}`], { encoding: "utf8" })
 			: readFileSync(file, "utf8");
-	return [
-		...files.flatMap((file) => unpinnedNodeFindings(file, read(file))),
-		...unpinnedRootLanes(read("package.json")),
-	];
+	return files.flatMap((file) =>
+		file === ROOT_MANIFEST
+			? unpinnedRootLanes(read(file))
+			: unpinnedNodeFindings(file, read(file)),
+	);
 }

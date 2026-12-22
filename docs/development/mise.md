@@ -100,7 +100,8 @@ The root `package.json` scripts that start checks or tests, such as
 `agent:check`, `test:changed` and `test:file`, use the same prefix, so they need
 `sh` on `PATH`. The `test:unit:root:<n>` shards inherit the Node of `test:unit`.
 `pnpm run standards:check` rejects a git hook, agent hook or root lane script
-that does neither.
+that does neither. It checks only files Git tracks, so a new hook counts once it
+is staged.
 Agent hooks that evaluate one policy in process, such as
 `scripts/agent/secret-policy.mts`, start no lanes and accept any supported
 Node, so they keep guarding a session that has not run the bootstrap yet. The
