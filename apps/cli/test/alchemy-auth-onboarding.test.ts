@@ -156,10 +156,10 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 
 		const box1InitialCli = createBrokerAwareLoginCommand({
 			env: { HOBO_HOME: box1Home },
-			alchemyAuth: {
+			alchemyAuth: () => ({
 				resolveOwnerSecret,
 				sessionCustody: sharedCustody,
-			},
+			}),
 		});
 
 		const setupResult = await box1InitialCli.run(
@@ -217,10 +217,10 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 
 		const box1RestartedCli = createBrokerAwareLoginCommand({
 			env: { HOBO_HOME: box1Home },
-			alchemyAuth: {
+			alchemyAuth: () => ({
 				resolveOwnerSecret,
 				sessionCustody: sharedCustody,
-			},
+			}),
 		});
 		const restartResult = await box1RestartedCli.run(
 			makeLoginInput(
@@ -244,10 +244,10 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 
 		const box2Cli = createBrokerAwareLoginCommand({
 			env: { HOBO_HOME: box2Home },
-			alchemyAuth: {
+			alchemyAuth: () => ({
 				resolveOwnerSecret,
 				sessionCustody: sharedCustody,
-			},
+			}),
 		});
 		const unauthorizedBox2 = await box2Cli.run(
 			makeLoginInput(
@@ -361,7 +361,7 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		let heldCookieHeader: string | null = null;
 		const deps = {
 			env: { HOBO_HOME: home },
-			alchemyAuth: {
+			alchemyAuth: () => ({
 				resolveOwnerSecret: (name: string) =>
 					name === "HOBO_AUTH_SECRET" ? currentSecret : undefined,
 				sessionCustody: {
@@ -370,7 +370,7 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 						heldCookieHeader = cookie;
 					},
 				},
-			},
+			}),
 		};
 		const cli = createBrokerAwareLoginCommand(deps);
 		const setup = await cli.run(
@@ -403,7 +403,7 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		let heldCookieHeader: string | null = null;
 		const cli = createBrokerAwareLoginCommand({
 			env: { HOBO_HOME: home },
-			alchemyAuth: {
+			alchemyAuth: () => ({
 				resolveOwnerSecret: (name: string) =>
 					name === "HOBO_AUTH_SECRET"
 						? "unconfirmed-signing-secret-value-at-least-32-chars"
@@ -414,7 +414,7 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 						heldCookieHeader = cookie;
 					},
 				},
-			},
+			}),
 		});
 		const setup = await cli.run(
 			makeLoginInput(
@@ -450,7 +450,7 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		let heldCookieHeader: string | null = null;
 		const cli = createBrokerAwareLoginCommand({
 			env: { HOBO_HOME: home },
-			alchemyAuth: {
+			alchemyAuth: () => ({
 				resolveOwnerSecret: (name: string) =>
 					name === "HOBO_AUTH_SECRET" ? signingSecret : undefined,
 				sessionCustody: {
@@ -462,7 +462,7 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 						heldCookieHeader = null;
 					},
 				},
-			},
+			}),
 		});
 		const setup = (session: string) =>
 			cli.run(
@@ -518,7 +518,7 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 		let heldCookieHeader: string | null = null;
 		const cli = createBrokerAwareLoginCommand({
 			env: { HOBO_HOME: home },
-			alchemyAuth: {
+			alchemyAuth: () => ({
 				resolveOwnerSecret: (name: string) =>
 					name === "HOBO_AUTH_SECRET"
 						? "resetup-signing-secret-value-at-least-32-chars"
@@ -532,7 +532,7 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 						heldCookieHeader = null;
 					},
 				},
-			},
+			}),
 		});
 
 		const invalidVault = await cli.run(
