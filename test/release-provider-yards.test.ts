@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { camps, pipelines } from "../deploy/release/train.delivery.js";
+import { compareCodeUnits } from "../packages/internal/core/kernel/src/order.js";
 
 describe("release provider boundaries", () => {
 	it("keeps each provider in its own Yard while preserving logical Camp IDs", () => {
@@ -19,7 +20,11 @@ describe("release provider boundaries", () => {
 			[...byYard.values()].every((providers) => providers.size === 1),
 		).toBe(true);
 		expect(
-			[...byYard].map(([yard, providers]) => [yard, [...providers][0]]).sort(),
+			[...byYard]
+				.sort(([leftYard], [rightYard]) =>
+					compareCodeUnits(leftYard, rightYard),
+				)
+				.map(([yard, providers]) => [yard, [...providers][0]]),
 		).toEqual([
 			["hobo-release-npm", "@hobo/cloud-npm"],
 			["hobo-release-oci", "@hobo/cloud-oci-registry"],
