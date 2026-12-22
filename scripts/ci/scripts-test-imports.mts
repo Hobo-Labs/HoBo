@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
+import { readRootImports, relativeSpecifier } from "../lib/root-imports.mts";
 import {
 	gitLsFiles,
 	readFilesFrom,
@@ -11,8 +12,8 @@ import {
 } from "../lib/unit-test-selection.ts";
 import { asObject, asText, type JsonValue } from "./attestation.mts";
 
-const RELATIVE_IMPORT =
-	/(?:\bfrom|\bimport\s*\(?)\s*["'](\.{1,2}\/[^"']+)["']/gu;
+const SOURCE_IMPORT =
+	/(?:\bfrom|\bimport\s*\(?)\s*["']((?:\.{1,2}|#hobo)\/[^"']+)["']/gu;
 const WORKSPACE_SOURCE_PATH =
 	/["']((?:packages|apps|tools)\/(?:[\w.-]+\/)+?)(?:src|dist)\//gu;
 
@@ -33,6 +34,7 @@ export function packagesScriptsTestsImport(
 			(!promotion || !isManualVerificationTest(file)),
 	);
 	const queue = shard === undefined ? files : selectShard(files, shard);
+	const rootImports = readRootImports(readFileSync("package.json", "utf8"));
 	const seen = new Set<string>();
 	const directories = new Set<string>();
 	for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
@@ -46,7 +48,8 @@ export function packagesScriptsTestsImport(
 					directories.add(directory);
 			}
 		}
-		for (const [, specifier = ""] of text.matchAll(RELATIVE_IMPORT)) {
+		for (const [, written = ""] of text.matchAll(SOURCE_IMPORT)) {
+			const specifier = relativeSpecifier(rootImports, file, written);
 			const target = normalize(join(dirname(file), specifier));
 			const owner = /^((?:packages|apps|tools)\/.+?)\/(?:src|dist)\//u.exec(
 				target,

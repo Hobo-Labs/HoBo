@@ -46,5 +46,6 @@ jobs:
             scripts/ci/ci-health.mts
             scripts/ci/data-models/merge_flow.cue
             scripts/lib/input-schemas.mts
+            /package.json
             packages/internal/core/kernel/src/
       - run: node scripts/ci/merge-flow-metrics.mts

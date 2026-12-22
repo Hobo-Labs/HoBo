@@ -10,9 +10,6 @@ import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import process from "node:process";
-import type { OwnerChannel } from "../../apps/ci/dist/index.js";
-import type * as OwnerStoreSession from "../../apps/cli/dist/owner-store-session.js";
-import { checkoutApplication } from "../../examples/try-site/checkout/application.js";
 import {
 	allowDecision,
 	type PolicyDecision,
@@ -20,8 +17,11 @@ import {
 	type RoutingPlan,
 	type RoutingPlanId,
 	type TrafficRoutingPort,
-} from "../../packages/internal/core/kernel/src/index.js";
-import { guardLoopbackRequests } from "../../packages/internal/core/kernel/src/loopback.ts";
+} from "#hobo/core";
+import { guardLoopbackRequests } from "#hobo/core/loopback";
+import type { OwnerChannel } from "../../apps/ci/dist/index.js";
+import type * as OwnerStoreSession from "../../apps/cli/dist/owner-store-session.js";
+import { checkoutApplication } from "../../examples/try-site/checkout/application.js";
 import {
 	createRoutingControlLoop,
 	type RoutingTopology,

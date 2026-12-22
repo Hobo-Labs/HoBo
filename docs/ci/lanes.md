@@ -384,7 +384,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   imports the entry from only those paths.
   Every job that checks out a sparse file list or cone is held to the files its
   `run:` steps execute: `scripts/checks/sparse-checkout-closure.mts` follows each
-  invoked script's relative imports (dynamic ones too, type-only ones not), the
+  invoked script's relative and `#hobo/...` imports (dynamic ones too, type-only
+  ones not) and the root `package.json` that declares the latter, the
   files it reads beside itself and, for an entry script, the files it reads from
   the working directory, and fails when the checkout leaves one out.
   `scripts/test/sparse-checkout-closure.test.ts` runs it over every workflow and
@@ -834,7 +835,7 @@ Other local verification commands include the following.
 - `pnpm --filter @hobo/cli run test:release-integration --project development-ceremony` for the operator ceremony and CLI documentation exercises.
 - `HOBO_MANUAL_VERIFICATION=1 pnpm --filter @hobo/cd exec vitest run test/evals/owner-ceremony-smoke.eval.test.ts` for the CD owner exercise.
 
-`scripts/test/release-integration-job.test.ts` runs the release-integration lane's scope script in a temporary repository. It copies `scripts/ci/job-scope.mts`, `scripts/ci/affected-lanes.mts` and every file they reach through relative imports, so a helper they start importing is copied too.
+`scripts/test/release-integration-job.test.ts` runs the release-integration lane's scope script in a temporary repository. It copies `scripts/ci/job-scope.mts`, `scripts/ci/affected-lanes.mts` and every file they reach through relative and `#hobo/...` imports, with the root `package.json`, so a helper they start importing is copied too.
 
 
 The npm and GHCR production workflow selects one main revision on its daily schedule. The train gate

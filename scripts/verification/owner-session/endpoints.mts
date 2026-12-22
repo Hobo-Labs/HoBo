@@ -10,6 +10,7 @@ import {
 import { text } from "node:stream/consumers";
 import { setImmediate as turn } from "node:timers/promises";
 import { type Browser, chromium } from "playwright";
+import { guardLoopbackRequests } from "#hobo/core/loopback";
 import {
 	isJsonBoolean,
 	isJsonObject,
@@ -24,7 +25,6 @@ import {
 	OwnerDeviceFailure,
 } from "../../../apps/cli/dist/owner-device-failure.js";
 import { ownerDeviceView } from "../../../apps/cli/dist/owner-device-view.js";
-import { guardLoopbackRequests } from "../../../packages/internal/core/kernel/src/loopback.ts";
 
 type Device = ReturnType<typeof createOwnerDevice>;
 type Dispatch = Parameters<typeof deliverPaired>[5];

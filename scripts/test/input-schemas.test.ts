@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { describe, it } from "node:test";
+import { readRootImports, relativeSpecifier } from "../lib/root-imports.mts";
 
 const root = join(import.meta.dirname, "..", "..");
+const rootImports = readRootImports(
+	readFileSync(join(root, "package.json"), "utf8"),
+);
 const kernel = "packages/internal/core/kernel/src/";
 
 function runtimeImports(path: string): string[] {
@@ -12,7 +16,7 @@ function runtimeImports(path: string): string[] {
 		...source.matchAll(
 			/^(?:import|export)\s+(?!type\b)[^;]*?\bfrom\s+"([^"]+)";$/gms,
 		),
-	].map((match) => match[1] ?? "");
+	].map((match) => relativeSpecifier(rootImports, path, match[1] ?? ""));
 }
 
 describe("scripts/lib/input-schemas.mts", () => {

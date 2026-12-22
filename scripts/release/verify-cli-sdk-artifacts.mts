@@ -24,7 +24,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import { z } from "zod";
-import { guardLoopbackRequests } from "../../packages/internal/core/kernel/src/loopback.ts";
+import { guardLoopbackRequests } from "#hobo/core/loopback";
 import { distributionNames } from "./distributions.mts";
 import { loadNpmScopeMap } from "./npm-publish-scope.mts";
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -9,8 +9,13 @@ import {
 	parseDepsBuildTelemetry,
 	saveDepsBuildTelemetry,
 } from "../lib/deps-build-headroom.mts";
+import { readRootImports, relativeSpecifier } from "../lib/root-imports.mts";
 
 const REPO_ROOT = join(import.meta.dirname, "..", "..");
+
+const ROOT_IMPORTS = readRootImports(
+	readFileSync(join(REPO_ROOT, "package.json"), "utf8"),
+);
 
 const IMPORT_PATTERN =
 	/^\s*(?:import|export)\s+(?:type\s+)?(?:[\w*{}\s$,]+\s+from\s+)?["']([^"']+)["']/gm;
@@ -20,7 +25,11 @@ function importGraph(entry: string, seen = new Set<string>()): string[] {
 	if (seen.has(absolute)) return [...seen];
 	seen.add(absolute);
 	for (const match of readFileSync(absolute, "utf8").matchAll(IMPORT_PATTERN)) {
-		const specifier = match[1] ?? "";
+		const specifier = relativeSpecifier(
+			ROOT_IMPORTS,
+			relative(REPO_ROOT, absolute),
+			match[1] ?? "",
+		);
 		if (specifier.startsWith("node:")) continue;
 		assert.ok(
 			specifier.startsWith("."),

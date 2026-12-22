@@ -175,7 +175,7 @@ describe("runner store prewarm", () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-prewarm-checkout-"));
 		try {
 			for (const match of workflow.matchAll(
-				/^ {12}((?:packages|scripts)\/[a-z0-9_./-]+)$/gmu,
+				/^ {12}\/?(package\.json|(?:packages|scripts)\/[a-z0-9_./-]+)$/gmu,
 			)) {
 				const path = match[1];
 				assert.ok(path && !path.includes(".."));

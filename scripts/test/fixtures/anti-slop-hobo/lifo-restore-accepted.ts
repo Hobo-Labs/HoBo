@@ -1,7 +1,4 @@
-import {
-	environmentOverlay,
-	propertyOverlay,
-} from "../../../../packages/internal/core/kernel/src/scoped-overlay.ts";
+import { environmentOverlay, propertyOverlay } from "#hobo/core/scoped-overlay";
 
 export function withEnv(value: string, run: () => void): void {
 	const environment = environmentOverlay().open({ HOBO_PROBE: value });

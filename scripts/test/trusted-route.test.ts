@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { asList, asObject, asText } from "../ci/attestation.mts";
+import { readRootImports, relativeSpecifier } from "../lib/root-imports.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 import { withFields } from "./support/json-overlay.ts";
 
@@ -347,14 +348,20 @@ describe("base-controlled attestation verification", () => {
 		const sparse = asText(asObject(checkout?.with)?.["sparse-checkout"]) ?? "";
 		const listed = sparse.split(/\s+/u);
 		const pending = ["scripts/ci/pr-fabric-reuse.mts"];
+		const rootImports = readRootImports(readFileSync("package.json", "utf8"));
 		const seen = new Set<string>();
 		for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
 			if (seen.has(path)) continue;
 			seen.add(path);
 			for (const match of readFileSync(path, "utf8").matchAll(
-				/from "(\.\.?\/[^"]+)"/gu,
+				/from "((?:\.\.?|#hobo)\/[^"]+)"/gu,
 			))
-				pending.push(join(dirname(path), match[1] ?? ""));
+				pending.push(
+					join(
+						dirname(path),
+						relativeSpecifier(rootImports, path, match[1] ?? ""),
+					),
+				);
 		}
 		assert.ok(seen.size > 3);
 		for (const path of [

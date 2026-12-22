@@ -60,6 +60,7 @@ describe("sparse-checkout closure", () => {
 				.map((finding) => finding.missing);
 		for (const path of [
 			...kernelImports,
+			"package.json",
 			"scripts/ci/data-models/merge_flow.cue",
 		])
 			assert.ok(missing("merge-flow-without-imports").includes(path), path);

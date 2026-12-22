@@ -15,12 +15,12 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createDurableHostingMutationJournal } from "../../apps/cli/src/hosting-mutation-journal.js";
 import {
 	createBoundedFetchTransport,
 	createClaimableOperationKeyDeriver,
 	type JsonObject,
-} from "../../packages/internal/core/kernel/src/index.js";
+} from "#hobo/core";
+import { createDurableHostingMutationJournal } from "../../apps/cli/src/hosting-mutation-journal.js";
 import * as cloudflare from "../../packages/internal/providers/cloud/cloudflare/src/index.js";
 import * as lakebed from "../../packages/internal/providers/cloud/lakebed/src/index.js";
 import * as netlify from "../../packages/internal/providers/cloud/netlify/src/index.js";

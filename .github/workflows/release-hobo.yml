@@ -402,6 +402,7 @@ jobs:
             scripts/lib
             packages/internal/core/kernel/src
             packages/internal/providers/ci/gh-actions/deploy/ci-runner
+            package.json
             mise.toml
             mise.lock
           submodules: "false"

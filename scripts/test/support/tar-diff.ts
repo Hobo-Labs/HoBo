@@ -2,7 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { resolveInside } from "../../../packages/internal/core/kernel/src/contained-path.ts";
+import { resolveInside } from "#hobo/core/contained-path";
 import { PinsError } from "../../lib/pins.ts";
 import { memberDigest } from "../../lib/pins-archive.ts";
 import { scratch, sha256Hex } from "./pins-support.ts";
