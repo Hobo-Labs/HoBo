@@ -190,6 +190,7 @@ from the workspace directory so they load the same compiler as the package.
 - `@hobo/ci-cf` builds CI core with the workspace tsrs before acceptance tests.
 - `@hobo/iac-alchemy` checks model imports with the native compiler API.
 - `@hobo/runtime-wit` uses the workspace tsrs for guest fixtures.
+- `@hobo/cli`
 
 `pnpm run test:scripts` builds the example site’s dependencies
 before the production WIT integration imports the browser and deployment providers.
