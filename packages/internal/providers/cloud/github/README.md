@@ -216,7 +216,8 @@ mismatch is a refusal, not a repair).
 ## Tests
 
 `pnpm --filter @hobo/cloud-github test` runs offline. The test world
-(`test/support/world.ts`) replays `contracts/provider-github-pages.pact.json`
+(`test/support/world.ts`, exported to other tests as
+`@hobo/cloud-github/testing/world`) replays `contracts/provider-github-pages.pact.json`
 through `pactBackedTransport`, so every response body comes from the pact,
 and each test ends by asserting that no request went unmatched and none broke
 the contract; the release asset tests replay

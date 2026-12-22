@@ -20,6 +20,7 @@
 		"#hobo/cloud-catalog/gcp-regions": "./packages/internal/providers/cloud/catalog/src/gcp-regions.ts",
 		"#hobo/cloud-cloudflare": "./packages/internal/providers/cloud/cloudflare/src/index.ts",
 		"#hobo/cloud-cloudflare/bootstrap-cors-relay": "./packages/internal/providers/cloud/cloudflare/src/bootstrap-cors-relay.ts",
+		"#hobo/cloud-github/testing/world": "./packages/internal/providers/cloud/github/test/support/world.ts",
 		"#hobo/cloud-lakebed": "./packages/internal/providers/cloud/lakebed/src/index.ts",
 		"#hobo/cloud-netlify": "./packages/internal/providers/cloud/netlify/src/index.ts",
 		"#hobo/cloud-oci-registry": "./packages/internal/providers/cloud/oci-registry/dist/index.js",
