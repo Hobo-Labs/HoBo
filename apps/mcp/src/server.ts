@@ -354,13 +354,9 @@ export function createHoboMcpServer(
 					(input.args.length === 12 &&
 						input.args.every(isJsonString) &&
 						options.isStagedCdSelection?.(input.args.slice(2)) === true));
-			if (
-				!auth.monitoring &&
-				!ownerSetup &&
-				(tool.verb === "cd" || tool.verb === "deploy")
-			) {
+			if (!auth.monitoring && !ownerSetup && tool.verb === "cd") {
 				const result = await callCdTool(
-					tool.verb === "cd" ? options.cd : undefined,
+					options.cd,
 					input,
 					auth,
 					clock,
