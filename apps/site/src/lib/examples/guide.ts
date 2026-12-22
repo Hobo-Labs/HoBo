@@ -1,5 +1,6 @@
 import { availableExamples } from "./browser/available.js";
 import { runLinux } from "./browser/linux.js";
+import { nodModels } from "./browser/nod/models-panel.js";
 import type { Task } from "./browser/tasks.js";
 import { transfer } from "./browser/transfer.js";
 import { destinationDialog } from "./destination.js";
@@ -98,6 +99,7 @@ export async function startGuide() {
 	const boxes = sandboxControls(root, dialog, reset);
 	const ci = githubGuide(root, output, highlight, dialog, reset);
 	const ai = aiGuide(root, output, highlight);
+	nodModels(root, base);
 	const companion = guideElement<HTMLAnchorElement>(root, "[data-live-link]");
 
 	const connect = get("[data-connect]");

@@ -203,6 +203,30 @@ build fails when a file is over the size GitHub accepts in one upload.
 `scripts/nod-check.mts` runs the same deployment headless in Node: install,
 automatic sign-in, a chat through Nod and a reboot.
 
+Nod answers with SmolLM2 in the tab until you add a provider key. Under
+**Model**, pick Anthropic, OpenAI, OpenRouter or the Vercel AI Gateway, choose a
+model, then choose what runs it:
+
+| Run with | Providers |
+| --- | --- |
+| Nod only | All four, and a custom OpenAI or Anthropic endpoint |
+| Pi | All four |
+| OpenCode | Anthropic, OpenAI, Vercel |
+| fx | Vercel |
+
+All of these go through the [Vercel AI SDK](https://ai-sdk.dev). Nod only calls
+the provider from the tab. Pi, fx and OpenCode run in the guest through the
+SDK's harness adapters. When you pick one, the tab downloads it, checks its
+digest and starts it beside Nod. Nod's small requests without tools, such as a
+chat title, go straight to the provider. A harness can use its own file and
+shell tools in `/data/hobo-nod/harness/work`, and Nod's tools when Nod offers
+them.
+
+Your key stays in the page's memory and is gone after a reload. The guest never
+holds it: a harness sends its request with a placeholder, and the tab adds the
+key as the request leaves. The tab only passes on inference requests for the
+model you chose, so a harness cannot switch to a costlier one.
+
 The browser downloads the JavaScript entry and Wasm files in parallel. In-page
 app launches start the sandboxed frame once the entry passes its digest check. The frame receives Wasm blobs through a dedicated message port
 only after every Wasm digest matches. The 20-second startup timer begins after

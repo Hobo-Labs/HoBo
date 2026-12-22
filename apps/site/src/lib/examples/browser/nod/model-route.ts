@@ -3,11 +3,11 @@ import {
 	isJsonNumber,
 	isJsonObject,
 	isJsonString,
+	type JsonObject,
 	type JsonValue,
 	parseJsonObject,
 } from "@hobo/core/json";
 
-export const modelHost = "model.hobo.internal";
 export const modelId = "SmolLM2-135M-Instruct";
 export const contextLength = 131072;
 
@@ -92,25 +92,10 @@ function chunk(
 }
 
 export async function answerModelRequest(
-	request: Request,
+	body: JsonObject,
 	generate: Generate,
+	signal: AbortSignal,
 ): Promise<Response> {
-	const path = new URL(request.url).pathname;
-	if (request.method === "GET" && path === "/v1/models")
-		return Response.json({
-			object: "list",
-			data: [
-				{
-					id: modelId,
-					object: "model",
-					owned_by: "browser",
-					context_length: contextLength,
-				},
-			],
-		});
-	if (request.method !== "POST" || path !== "/v1/chat/completions")
-		return new Response(null, { status: 404 });
-	const body = parseJsonObject(await request.text());
 	let turns: Turn[];
 	try {
 		turns = conversation(body.messages);
@@ -139,7 +124,7 @@ export async function answerModelRequest(
 			(piece) => {
 				answer += piece;
 			},
-			request.signal,
+			signal,
 		);
 		return Response.json({
 			id,
@@ -168,7 +153,7 @@ export async function answerModelRequest(
 					turns,
 					maxTokens,
 					(piece) => send(chunk(id, created, { content: piece }, null)),
-					request.signal,
+					signal,
 				);
 				send(chunk(id, created, {}, "stop"));
 				if (includeUsage)

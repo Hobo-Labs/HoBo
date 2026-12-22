@@ -11,6 +11,7 @@ import {
 	chromium,
 	type Page,
 } from "playwright";
+import type { ModelChoice } from "../src/lib/examples/browser/nod/models.ts";
 
 const args = new Map<string, string>();
 for (let i = 2; i < process.argv.length; i += 2) {
@@ -156,6 +157,7 @@ async function verifyIntro(browser: Browser, width: number) {
 }
 
 interface NodTestWindow extends Window {
+	nodChoice?: ModelChoice;
 	nodStarts?: number;
 	nodTerminations?: number;
 	finishNodStart?(): void;
@@ -179,6 +181,7 @@ async function verifyNodPreview(browser: Browser) {
 					if (!String(url).includes("nod-kernel.js")) return new NativeWorker(url, options);
 				}
 				postMessage(message) {
+					if (message.type === "models") window.nodChoice = message.choice;
 					if (message.type === "start") {
 						window.nodStarts = (window.nodStarts ?? 0) + 1;
 						window.finishNodStart = () => this.onmessage({ data: { type: "ready" } });
@@ -278,6 +281,50 @@ async function verifyNodPreview(browser: Browser) {
 			}),
 		);
 	}
+	await page.locator("[data-view-routing]").click();
+	const model = (tag: string) => page.locator(`[data-nod-model=${tag}]`);
+	const save = page.locator("[data-policy] [data-done]");
+	const chosen = () =>
+		page.evaluate(() => {
+			const controls: NodTestWindow = window;
+			return JSON.stringify(controls.nodChoice);
+		});
+	await model("anthropic").click();
+	await save.click();
+	check(
+		"nod: a provider needs a key, and only offers harnesses that support it",
+		(await page.locator("[data-model-error]").textContent()) ===
+			"Add an API key to use this model." &&
+			(await page
+				.locator("[data-run-with] button:visible")
+				.allTextContents()
+				.then((names) => names.map((name) => name.trim()).join())) ===
+				"Nod only,Pi,OpenCode",
+	);
+	await page.locator("#provider-secret").fill("anthropic-example");
+	await page.locator("[data-harness=pi]").click();
+	await save.click();
+	check(
+		"nod: a running Nod gets the chosen provider and harness",
+		(await model("anthropic").getAttribute("aria-pressed")) === "true" &&
+			(await chosen()) ===
+				JSON.stringify({
+					connections: [
+						{
+							tag: "anthropic",
+							key: "anthropic-example",
+							model: "claude-haiku-5-5",
+						},
+					],
+					selected: "pi/anthropic/claude-haiku-5-5",
+				}),
+	);
+	await model("device").click();
+	check(
+		"nod: goes back to the model on this device",
+		(await model("device").getAttribute("aria-pressed")) === "true" &&
+			!(await chosen())?.includes('"selected"'),
+	);
 	await page.evaluate(() => {
 		location.hash = "#hello";
 	});

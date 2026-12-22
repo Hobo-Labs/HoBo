@@ -30,6 +30,11 @@ Booking desk
   https://deb.debian.org/debian/pool/main/g/glibc/glibc_2.36-9+deb12u14.debian.tar.xz
   ISRG Root X1 public certificate from https://letsencrypt.org/certificates/
 
+Nod with Pi, fx or OpenCode
+  Each harness archive in ../browser/nod holds the Vercel AI SDK (Apache-2.0),
+  its adapter and the harness. See THIRD-PARTY.txt in each archive.
+  https://github.com/vercel/ai
+
 Local AI
   https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/tree/12fd25f77366fa6b3b4b768ec3050bf629380bac
   https://github.com/huggingface/transformers.js/tree/3.8.1

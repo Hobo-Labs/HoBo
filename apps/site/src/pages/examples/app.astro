@@ -1,6 +1,8 @@
 ---
 import AppPreview from "../../components/AppPreview.astro";
 import Icon from "../../components/ExampleIcon.astro";
+import GatewayProvider from "../../components/GatewayProvider.astro";
+import NodModels from "../../components/NodModels.astro";
 import Base from "../../layouts/Base.astro";
 import { href } from "../../lib/url";
 import "../../styles/examples-guide.css";
@@ -13,8 +15,18 @@ import "../../styles/example-app.css";
 			<a href={href("/examples/")} data-back aria-label="Back to examples"><Icon name="arrow" size={20} /></a>
 			<h1>Example</h1>
 			<p role="status" data-app-status></p>
+			<button type="button" data-models-open aria-haspopup="dialog" hidden><Icon name="settings" size={17} />Model</button>
 		</header>
 		<AppPreview />
+		<dialog data-settings-panel data-models aria-labelledby="models-title">
+			<header>
+				<h2 id="models-title">Nod’s model</h2>
+				<button type="button" data-models-close aria-label="Close"><Icon name="close" /></button>
+			</header>
+			<div class="policy-body"><NodModels /></div>
+			<footer><button class="btn btn-primary" type="button" data-models-close>Done</button></footer>
+		</dialog>
+		<GatewayProvider />
 		<noscript>Enable JavaScript to run this example.</noscript>
 	</section>
 	<script>

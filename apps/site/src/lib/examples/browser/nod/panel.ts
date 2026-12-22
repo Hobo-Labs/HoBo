@@ -45,6 +45,10 @@ export function mountNod(
 					model = percent >= 100 ? "Model ready" : `Model ${percent}%`;
 					show();
 				},
+				harness(text) {
+					step = text || "Nod is running.";
+					show();
+				},
 			},
 			stop.signal,
 		);

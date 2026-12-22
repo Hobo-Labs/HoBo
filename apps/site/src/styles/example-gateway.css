@@ -566,3 +566,6 @@
 		padding-block: 0.36rem;
 	}
 }
+[data-nod-note] + .guide-setting {
+	margin-top: 1rem;
+}

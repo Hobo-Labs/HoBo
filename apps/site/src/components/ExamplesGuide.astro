@@ -8,6 +8,8 @@ import Destination from "./Destination.astro";
 import ExampleConnections from "./ExampleConnections.astro";
 import Icon from "./ExampleIcon.astro";
 import Gateway from "./Gateway.astro";
+import GatewayProvider from "./GatewayProvider.astro";
+import NodModels from "./NodModels.astro";
 import RouteOrigin from "./RouteOrigin.astro";
 import RoutingRules from "./RoutingRules.astro";
 import "../styles/examples-guide.css";
@@ -284,6 +286,7 @@ const companion =
 									</div>
 								)}
 
+								{item.id === "nod" && <NodModels />}
 								{item.id === "sandbox" && (
 									<div class="model-decision" role="status" data-sandbox-estimate>
 										<strong />
@@ -518,6 +521,7 @@ const companion =
 	</dialog>
 	<RoutingRules />
 	<Destination />
+	<GatewayProvider />
 	<ExampleConnections companion={companion}/>
 	<script is:inline>
 		{

@@ -1,3 +1,9 @@
+import {
+	type HarnessId,
+	harnessesFor,
+	isHarnessId,
+	isProviderTag,
+} from "../../browser/nod/models.js";
 import { guideElement } from "../../guide-element.js";
 import {
 	customEndpoint,
@@ -6,12 +12,24 @@ import {
 	type Offer,
 	type Provider,
 } from "./catalog.js";
+
+type EditorOptions = {
+	changed: (tag: string, id: string, harness?: HarnessId) => void;
+	estimate: (model: Offer) => string;
+	note: string;
+	needsKey?: boolean;
+};
+type OpenOptions = {
+	custom: boolean;
+	placeholder?: string;
+	harness?: HarnessId;
+};
+
 export function providerEditor(
-	story: HTMLElement,
-	changed: (tag: string, id: string) => void,
-	estimate: (model: Offer) => string,
+	root: HTMLElement,
+	{ changed, estimate, note: keyNote, needsKey }: EditorOptions,
 ) {
-	const panel = guideElement<HTMLDialogElement>(story, "[data-policy]");
+	const panel = guideElement<HTMLDialogElement>(root, "[data-policy]");
 	const get = (s: string) => guideElement(panel, s);
 	const field = (s: string) => guideElement<HTMLInputElement>(panel, s);
 	const secret = field("#provider-secret");
@@ -26,6 +44,8 @@ export function providerEditor(
 	const note = get("[data-catalog-note]");
 	const message = get("[data-model-error]");
 	const save = guideElement<HTMLButtonElement>(panel, "[data-done]");
+	const runWith = get("[data-run-with]");
+	const runners = runWith.querySelectorAll<HTMLButtonElement>("[data-harness]");
 	const keys: Record<string, string> = {};
 	const endpoints: Endpoints = {};
 	let source: Provider;
@@ -33,8 +53,23 @@ export function providerEditor(
 	let selected = "";
 	let catalog: Offer[] = [];
 	let loading = true;
+	let harness: HarnessId | undefined;
+	const shown = () => panel.open && save.onclick === apply;
+	function pickRunner(next?: HarnessId) {
+		const offered: readonly string[] =
+			needsKey && !custom && isProviderTag(source.tag)
+				? harnessesFor[source.tag]
+				: [];
+		harness = next && offered.includes(next) ? next : undefined;
+		runWith.hidden = !offered.length;
+		for (const button of runners) {
+			const id = button.dataset.harness ?? "";
+			button.hidden = !!id && !offered.includes(id);
+			button.setAttribute("aria-pressed", String(id === (harness ?? "")));
+		}
+	}
 	function render() {
-		if (!panel.open || custom) return;
+		if (!shown() || custom) return;
 		const choices = catalog.filter((m) => m.tag === source.tag);
 		const query = search.value.trim().toLowerCase();
 		list.replaceChildren();
@@ -100,9 +135,10 @@ export function providerEditor(
 		get("[data-address]").title = custom ? "" : source.endpoint;
 		get("[data-key-note]").textContent = custom
 			? "Use a key issued by this server only."
-			: "You can preview prices without a key. Keys clear after each run.";
+			: keyNote;
 		message.textContent = "";
 		save.disabled = false;
+		pickRunner(harness);
 		updateLocal();
 		render();
 	}
@@ -115,23 +151,34 @@ export function providerEditor(
 		local.checked = false;
 		secret.disabled = false;
 	}
-	endpoint.oninput = () => {
-		secret.value = "";
-		updateLocal();
-	};
-	local.onchange = () => {
-		secret.disabled = local.checked;
-		secret.value = "";
-	};
-	edit.onclick = () => {
-		custom = !custom;
-		if (!custom && endpoints[source.tag]) selected = source.initial;
-		syncEndpoint();
-	};
-	search.oninput = () => {
-		render();
-		list.scrollTop = 0;
-	};
+	function bind() {
+		secret.oninput = () => {
+			message.textContent = "";
+		};
+		endpoint.oninput = () => {
+			secret.value = "";
+			updateLocal();
+		};
+		local.onchange = () => {
+			secret.disabled = local.checked;
+			secret.value = "";
+		};
+		edit.onclick = () => {
+			custom = !custom;
+			if (!custom && endpoints[source.tag]) selected = source.initial;
+			syncEndpoint();
+		};
+		search.oninput = () => {
+			render();
+			list.scrollTop = 0;
+		};
+		for (const button of runners)
+			button.onclick = () => {
+				const id = button.dataset.harness ?? "";
+				pickRunner(isHarnessId(id) ? id : undefined);
+			};
+		save.onclick = apply;
+	}
 	for (const close of panel.querySelectorAll<HTMLButtonElement>(
 		"[data-dismiss]",
 	))
@@ -139,9 +186,14 @@ export function providerEditor(
 	panel.onclose = () => {
 		secret.value = "";
 	};
-	save.onclick = () => {
+	function apply() {
 		try {
 			const tag = source.tag;
+			const key = custom && local.checked ? "local" : secret.value.trim();
+			if (needsKey && !key && !keys[tag])
+				throw new Error("Add an API key to use this model.");
+			if (needsKey && key && !/^[!-~]+$/u.test(key))
+				throw new Error("Check your API key.");
 			if (custom) {
 				const url = customEndpoint(tag, endpoint.value);
 				if (url === source.endpoint)
@@ -165,16 +217,19 @@ export function providerEditor(
 				};
 				selected = id;
 			} else delete endpoints[tag];
-			keys[tag] = custom && local.checked ? "local" : secret.value.trim();
+			keys[tag] = key;
 			panel.close();
-			changed(tag, selected);
+			changed(tag, selected, harness);
 		} catch (error) {
 			message.textContent =
 				error instanceof Error ? error.message : "Check your settings.";
 		}
-	};
-	function open(provider: Provider, id: string, allowCustom: boolean) {
+	}
+	function open(provider: Provider, id: string, options: OpenOptions) {
+		bind();
 		source = provider;
+		harness = options.harness;
+		secret.placeholder = options.placeholder ?? "";
 		selected = id;
 		custom = !!endpoints[source.tag];
 		search.value = "";
@@ -183,7 +238,8 @@ export function providerEditor(
 			source.tag === "vercel" ? "Vercel AI Gateway" : source.name;
 		guideElement<HTMLAnchorElement>(panel, "[data-get-key]").href = source.keys;
 		edit.hidden =
-			!allowCustom || !(source.tag === "openai" || source.tag === "anthropic");
+			!options.custom ||
+			!(source.tag === "openai" || source.tag === "anthropic");
 		syncEndpoint();
 		secret.value = keys[source.tag] ?? "";
 		if (custom && secret.value === "local" && !get("[data-loopback]").hidden) {
@@ -207,7 +263,7 @@ export function providerEditor(
 			const wasReady = catalog.length > 0;
 			catalog = items;
 			loading = pending;
-			if (panel.open && wasReady && search.hidden) {
+			if (shown() && wasReady && search.hidden) {
 				const choice = catalog.find(
 					(m) => m.id === selected && m.tag === source.tag,
 				);

@@ -36,6 +36,7 @@ function model(source: Provider, item: JsonValue): Offer[] {
 	const inputTypes = router ? features.input_modalities : features.input;
 	const outputTypes = router ? features.output_modalities : features.output;
 	const params = item.supported_parameters;
+	const [tagged, tools] = router ? [params, "tools"] : [item.tags, "tool-use"];
 	if (
 		!isJsonArray(inputTypes) ||
 		!inputTypes.includes("text") ||
@@ -83,6 +84,7 @@ function model(source: Provider, item: JsonValue): Offer[] {
 			canonical: isJsonString(item.canonical_slug)
 				? item.canonical_slug
 				: item.id,
+			withoutTools: isJsonArray(tagged) && !tagged.includes(tools),
 		},
 	];
 }

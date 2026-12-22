@@ -1,5 +1,7 @@
 ---
+import { harnesses } from "../lib/examples/browser/nod/models";
 import Icon from "./ExampleIcon.astro";
+import "../styles/example-gateway.css";
 ---
 
 <dialog id="gateway-provider" data-settings-panel data-policy aria-labelledby="gateway-name">
@@ -28,6 +30,17 @@ import Icon from "./ExampleIcon.astro";
 				placeholder="Paste your key for this run"
 			/>
 			<p data-key-note>Optional for prices. Keys clear after each run.</p>
+			<fieldset class="guide-setting" data-run-with aria-label="Run with" hidden>
+				<strong>Run with</strong>
+				<button type="button" data-harness="" aria-pressed="true">Nod only</button>
+				{
+					Object.entries(harnesses).map(([id, { name }]) => (
+						<button type="button" data-harness={id} aria-pressed="false">
+							{name}
+						</button>
+					))
+				}
+			</fieldset>
 			<div data-catalog>
 				<div class="provider-heading"><strong>Choose a model</strong><small>USD per 1M tokens</small></div>
 				<input

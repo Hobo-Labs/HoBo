@@ -13,17 +13,22 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { build } from "esbuild";
+import { build, type Plugin } from "esbuild";
 import {
 	imagePartName,
 	splitImage,
 } from "../src/lib/examples/browser/nod/image.ts";
+import { harnesses } from "../src/lib/examples/browser/nod/models.ts";
 
 const revision = "3ff582d06657b438ef8c2ad2f496290e8f0e4fc5";
 const pnpm = "pnpm@10.34.5";
 const distro = {
 	url: "https://github.com/pithings/unkernel/releases/download/v0.3.0-261211-8c60aa6/debian.erofs",
 	sha256: "15c80aff5089bf6cbcd82964bcecafa1bea5086aa526170bcbd4974b947cdf78",
+};
+const fxAddon = {
+	url: "https://registry.npmjs.org/@libfx/libfx-linux-arm64-gnu/-/libfx-linux-arm64-gnu-0.0.20.tgz",
+	sha256: "11de767db3260e139796963ea928db2c47228e426f9a3afc54558607f41f1b31",
 };
 const site = resolve(import.meta.dirname, "..");
 const out = join(site, "public/examples/browser/nod");
@@ -39,16 +44,21 @@ const sha256 = (bytes: Uint8Array) =>
 mkdirSync(out, { recursive: true });
 mkdirSync(cache, { recursive: true });
 
-async function writeDistro() {
-	const cached = join(cache, `debian-${distro.sha256}.erofs`);
+async function pinned(name: string, asset: { url: string; sha256: string }) {
+	const cached = join(cache, name);
 	if (!existsSync(cached)) {
-		const response = await fetch(distro.url);
-		if (!response.ok) throw new Error("Could not download the Debian image");
+		const response = await fetch(asset.url);
+		if (!response.ok) throw new Error(`Could not download ${name}`);
 		const bytes = new Uint8Array(await response.arrayBuffer());
-		if (sha256(bytes) !== distro.sha256)
-			throw new Error("Could not verify the Debian image");
+		if (sha256(bytes) !== asset.sha256)
+			throw new Error(`Could not verify ${name}`);
 		writeFileSync(cached, bytes);
 	}
+	return cached;
+}
+
+async function writeDistro() {
+	const cached = await pinned(`debian-${distro.sha256}.erofs`, distro);
 	const { image, files } = splitImage(readFileSync(cached), distro, sha256);
 	for (const file of readdirSync(out))
 		if (
@@ -66,6 +76,116 @@ const run = (command: string, args: string[], cwd: string) =>
 const banner = {
 	js: "import{createRequire as __nodRequire}from'node:module';const require=__nodRequire(import.meta.url);",
 };
+
+function pack(stage: string, archive: string) {
+	run(
+		"tar",
+		[
+			"--sort=name",
+			"--mtime=@0",
+			"--owner=0",
+			"--group=0",
+			"--numeric-owner",
+			"-cf",
+			archive,
+			".",
+		],
+		stage,
+	);
+	run("gzip", ["-n", "-6", archive], stage);
+	return `${archive}.gz`;
+}
+
+function publish(prefix: string, bytes: Uint8Array) {
+	const digest = sha256(bytes);
+	const name = `${prefix}-${digest.slice(0, 16)}.tgz`;
+	for (const file of readdirSync(out))
+		if (file.startsWith(`${prefix}-`) && file.endsWith(".tgz") && file !== name)
+			rmSync(join(out, file));
+	writeFileSync(join(out, name), bytes);
+	return { url: name, sha256: digest };
+}
+
+const unused: Plugin = {
+	name: "unused-native-packages",
+	setup(bundle) {
+		bundle.onResolve(
+			{ filter: /^(@anthropic-ai\/claude-agent-sdk|ffi-rs|@lydell\/.*)$/ },
+			({ path }) => ({ path, namespace: "unused" }),
+		);
+		bundle.onLoad({ filter: /.*/, namespace: "unused" }, () => ({
+			contents: "module.exports = {}",
+		}));
+	},
+};
+
+function notices(inputs: string[]) {
+	const roots = new Set(
+		inputs.flatMap((input) => {
+			const [root] =
+				/^.*node_modules\/(@[^/]+\/)?[^/]+/.exec(resolve(site, input)) ?? [];
+			return root ? [root] : [];
+		}),
+	);
+	return [...roots]
+		.map((root) => {
+			const { name, version, license } = JSON.parse(
+				readFileSync(join(root, "package.json"), "utf8"),
+			);
+			const texts = readdirSync(root)
+				.filter((file) => /^(licen[cs]e|notice|copying)/i.test(file))
+				.sort()
+				.map((file) => readFileSync(join(root, file), "utf8").trim());
+			return [`${name} ${version} (${license})`, ...texts].join("\n\n");
+		})
+		.sort()
+		.join("\n\n---\n\n");
+}
+
+async function buildHarness(id: string) {
+	const work = mkdtempSync(join(tmpdir(), `hobo-${id}-`));
+	const stage = join(work, "stage");
+	try {
+		mkdirSync(stage);
+		const { metafile } = await build({
+			metafile: true,
+			entryPoints: [
+				join(site, `src/lib/examples/browser/nod/harness/${id}.mts`),
+			],
+			outfile: join(stage, `${id}.mjs`),
+			absWorkingDir: site,
+			bundle: true,
+			platform: "node",
+			format: "esm",
+			target: "node24",
+			mainFields: ["module", "main"],
+			minify: true,
+			logLevel: "error",
+			external: ["*.node", "bun:*"],
+			plugins: [unused],
+			banner,
+		});
+		writeFileSync(
+			join(stage, "THIRD-PARTY.txt"),
+			notices(Object.keys(metafile.inputs)),
+		);
+		if (id === "fx")
+			run(
+				"tar",
+				[
+					"-xzf",
+					await pinned(`fx-addon-${fxAddon.sha256}.tgz`, fxAddon),
+					"--strip-components=1",
+					"package/libfx.node",
+					"package/LICENSE",
+				],
+				stage,
+			);
+		return publish(id, readFileSync(pack(stage, join(work, "harness.tar"))));
+	} finally {
+		rmSync(work, { recursive: true, force: true });
+	}
+}
 
 async function buildApp(target: string) {
 	const work = mkdtempSync(join(tmpdir(), "hobo-nod-"));
@@ -154,22 +274,7 @@ async function buildApp(target: string) {
 			logLevel: "error",
 		});
 		copyFileSync(join(site, recipe[2]), join(stage, "owner.md"));
-		run(
-			"tar",
-			[
-				"--sort=name",
-				"--mtime=@0",
-				"--owner=0",
-				"--group=0",
-				"--numeric-owner",
-				"-cf",
-				join(work, "app.tar"),
-				".",
-			],
-			stage,
-		);
-		run("gzip", ["-n", "-6", join(work, "app.tar")], work);
-		copyFileSync(join(work, "app.tar.gz"), target);
+		copyFileSync(pack(stage, join(work, "app.tar")), target);
 	} finally {
 		rmSync(work, { recursive: true, force: true });
 	}
@@ -186,13 +291,13 @@ if (!existsSync(app)) await buildApp(app);
 for (const file of readdirSync(cache))
 	if (/^nod-.*\.tgz$/.test(file) && join(cache, file) !== app)
 		rmSync(join(cache, file));
-const bytes = readFileSync(app);
-const digest = sha256(bytes);
-const name = `nod-${digest.slice(0, 16)}.tgz`;
-for (const file of readdirSync(out))
-	if (/^nod-.*\.tgz$/.test(file) && file !== name) rmSync(join(out, file));
-writeFileSync(join(out, name), bytes);
+const [distroImage, ...built] = await Promise.all([
+	writeDistro(),
+	...Object.keys(harnesses).map(
+		async (id) => [id, await buildHarness(id)] as const,
+	),
+]);
 writeFileSync(
 	join(out, "app.json"),
-	`${JSON.stringify({ url: name, sha256: digest, revision, distro: await writeDistro() })}\n`,
+	`${JSON.stringify({ ...publish("nod", readFileSync(app)), revision, distro: distroImage, harnesses: Object.fromEntries(built) })}\n`,
 );

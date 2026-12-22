@@ -16,6 +16,7 @@ import {
 	runtimeAssets,
 	stopNod,
 } from "./guest.js";
+import { type HarnessAssets, harnessStarter } from "./harness/start.js";
 import { type DistroImage, imageDisk } from "./image.js";
 import type {
 	HostMessage,
@@ -24,8 +25,11 @@ import type {
 	WorkerMessage,
 } from "./messages.js";
 import { modelBackend } from "./model-net.js";
-import { answerModelRequest, type Turn } from "./model-route.js";
+import { modelId, type Turn } from "./model-route.js";
+import { type Harnesses, modelRouter } from "./model-router.js";
+import { type ModelChoice, parseRoute } from "./models.js";
 import type { ProxyReply, ProxyRequest } from "./protocol.js";
+import { selectModel } from "./select-model.js";
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -37,6 +41,31 @@ const generations = new Map<
 >();
 let model: Worker | undefined;
 let machine: KernelHandle | undefined;
+let choice: ModelChoice = { connections: [] };
+let ready = false;
+let switching = Promise.resolve();
+let harness: Harnesses | undefined;
+
+async function startHarness() {
+	const id = parseRoute(choice.selected ?? "")?.harness;
+	if (id) await harness?.start(id);
+}
+
+function switchModel(refresh = true) {
+	if (!ready) return;
+	switching = switching
+		.then(async () => {
+			if (machine)
+				await selectModel(machine, choice.selected ?? modelId, refresh);
+			void startHarness().catch(() => undefined);
+		})
+		.catch((error) =>
+			post({
+				type: "harness",
+				text: error instanceof Error ? error.message : "Nod kept its model.",
+			}),
+		);
+}
 
 function hex(buffer: ArrayBuffer) {
 	return Array.from(new Uint8Array(buffer), (byte) =>
@@ -44,7 +73,7 @@ function hex(buffer: ArrayBuffer) {
 	).join("");
 }
 
-async function download(name: keyof NodAssets | "distro", asset: Pinned) {
+async function download(name: string, asset: Pinned) {
 	const cache = await caches.open("hobo-nod-assets-v1");
 	const url = new URL(asset.url, import.meta.url).href;
 	const cached = await cache.match(url);
@@ -116,6 +145,7 @@ async function start(memoryMiB: number) {
 		},
 	};
 	const distro: DistroImage = manifest.distro;
+	const harnesses: HarnessAssets = manifest.harnesses;
 	const kernel = await WebAssembly.compileStreaming(fetch(bundledKernelUrl));
 	const template = bundledBoot(kernel).datadisk;
 	if (!template) throw new Error("The Linux disk template is missing.");
@@ -143,11 +173,30 @@ async function start(memoryMiB: number) {
 		disks: [disk],
 		memoryMiB,
 		aslr: true,
-		net: modelBackend((request) => answerModelRequest(request, generate)),
+		net: modelBackend(
+			modelRouter({
+				choice: () => choice,
+				generate,
+				harness: async (...call) => {
+					if (!harness) throw new Error("Nod is still starting.");
+					return harness.ask(...call);
+				},
+				fetcher: (...call) => fetch(...call),
+			}),
+		),
 	});
+	harness = harnessStarter(
+		machine,
+		harnesses,
+		(name, asset) => download(name, { ...asset, url: `nod/${asset.url}` }),
+		(text) => post({ type: "harness", text }),
+	);
 	await deployNod(machine, assets, download, (text) =>
 		post({ type: "step", text }),
 	);
+	ready = true;
+	switchModel(choice.connections.length > 0);
+	await switching;
 	post({ type: "ready" });
 }
 
@@ -189,6 +238,10 @@ self.onmessage = ({ data, ports }: MessageEvent<HostMessage>) => {
 					error instanceof Error ? error.message : "Nod could not start.",
 			}),
 		);
+	if (data.type === "models") {
+		choice = data.choice;
+		return switchModel();
+	}
 	if (data.type === "connect" && ports[0]) {
 		const port = ports[0];
 		port.onmessage = (event: MessageEvent<ProxyRequest>) => {
@@ -199,6 +252,7 @@ self.onmessage = ({ data, ports }: MessageEvent<HostMessage>) => {
 	if (data.type === "stop" && machine) {
 		const running = machine;
 		machine = undefined;
+		ready = false;
 		void (async () => {
 			let failed = false;
 			for (const step of [

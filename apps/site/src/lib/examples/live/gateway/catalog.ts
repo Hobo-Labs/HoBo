@@ -41,6 +41,7 @@ export type Offer = Selection & {
 	input: string;
 	output: string;
 	canonical?: string;
+	withoutTools?: boolean;
 	messagesFields?: JsonObject;
 	outputTokens?: number;
 };
