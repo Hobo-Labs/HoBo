@@ -203,8 +203,9 @@ dropping one.
 pnpm --filter @hobo/claude-app build
 ```
 
-The page lands in `dist/page/` (`index.html`, `app.js`, `app.css`), ready to
-publish as an artifact.
+Rolldown bundles the script and esbuild bundles the stylesheet. The page lands
+in `dist/page/` (`index.html`, `app.js`, `app.css`), ready to publish as an
+artifact. `app.js` is one script with its third-party license notices inline.
 
 ## Tests
 
