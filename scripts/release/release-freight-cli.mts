@@ -33,6 +33,8 @@ const entrySchema = z.object({
 	directory: directorySchema,
 });
 export type CliBundleEntry = Readonly<z.infer<typeof entrySchema>>;
+export type PlannedCliPackage = CliBundleEntry &
+	Readonly<{ compiledSources: readonly string[] }>;
 
 const dryRunSchema = z.object({
 	tasks: z
@@ -57,34 +59,64 @@ type Manifest = Readonly<z.infer<typeof manifestSchema>>;
 
 export type PackedCliBundle = Readonly<{ digest: string }>;
 
-function closure(entries: readonly CliBundleEntry[]): CliBundleEntry[] {
+const NO_BUILD_SCRIPT = "<NONEXISTENT>";
+const DIST_OUTPUT = "dist/**";
+const GENERATED_SOURCE = /^src\/([A-Za-z0-9._/-]+)(?<!\.d)\.ts$/u;
+
+function compiledSource(output: string): string | undefined {
+	const stem = GENERATED_SOURCE.exec(output)?.[1];
+	return stem === undefined || stem.split("/").includes("..")
+		? undefined
+		: `dist/${stem}.js`;
+}
+
+function compiledSources(task: {
+	package: string;
+	outputs: readonly string[];
+}): string[] {
+	const compiled = task.outputs
+		.filter((output) => output !== DIST_OUTPUT)
+		.map(compiledSource);
+	if (
+		!task.outputs.includes(DIST_OUTPUT) ||
+		!compiled.every((path) => path !== undefined)
+	)
+		throw new Error(
+			`${task.package} builds ${JSON.stringify(task.outputs)}, not ${DIST_OUTPUT} and generated src/ modules compiled into it: the CLI bundle would ship part of its build`,
+		);
+	return compiled;
+}
+
+function closure<Entry extends CliBundleEntry>(
+	entries: readonly Entry[],
+): Entry[] {
 	if (!entries.some((entry) => entry.package === TOP_PACKAGE))
 		throw new Error(`the build closure does not include ${TOP_PACKAGE}`);
 	return [...entries].sort((a, b) => a.directory.localeCompare(b.directory));
 }
 
-export function cliBundlePlan(dryRunJson: string): CliBundleEntry[] {
+export function cliBundlePlan(dryRunJson: string): PlannedCliPackage[] {
 	return cliBuildPlan(dryRunJson).packages;
 }
 
 export function cliBuildPlan(dryRunJson: string) {
 	const dryRun = dryRunSchema.safeParse(JSON.parse(dryRunJson));
 	if (!dryRun.success) throw new Error("turbo dry run lists no build tasks");
+	const builds = dryRun.data.tasks.filter(
+		(task) => task.command !== NO_BUILD_SCRIPT,
+	);
 	const packages = closure(
-		dryRun.data.tasks.map((task) => {
-			if (task.outputs.length !== 1 || task.outputs[0] !== "dist/**")
-				throw new Error(
-					`${task.package} builds ${JSON.stringify(task.outputs)}, not dist/**: the CLI bundle would ship part of its build`,
-				);
+		builds.map((task) => {
+			const compiled = compiledSources(task);
 			const entry = entrySchema.safeParse(task);
 			if (!entry.success)
 				throw new Error(
 					`${task.package} lives at ${JSON.stringify(task.directory)}, not under packages/, apps/, tools/ or external/`,
 				);
-			return entry.data;
+			return { ...entry.data, compiledSources: compiled };
 		}),
 	);
-	const batch = dryRun.data.tasks.every((task) => {
+	const batch = builds.every((task) => {
 		if (task.directory.startsWith("external/")) return true;
 		if (task.cache?.status !== "MISS" || !task.command) return false;
 		const steps = task.command.split("&&").map((step) => step.trim());
@@ -115,7 +147,7 @@ function sha256File(path: string): string {
 
 export function packCliBundle(options: {
 	root: string;
-	plan: readonly CliBundleEntry[];
+	plan: readonly PlannedCliPackage[];
 	revision: string;
 	out: string;
 }): PackedCliBundle {
@@ -129,13 +161,21 @@ export function packCliBundle(options: {
 			throw new Error(
 				`${entry.package} was not built: ${entry.directory}/dist is missing`,
 			);
+		for (const compiled of entry.compiledSources)
+			if (!existsSync(join(options.root, entry.directory, compiled)))
+				throw new Error(
+					`${entry.package} generates a source its build did not compile: ${entry.directory}/${compiled} is missing`,
+				);
 	}
 	const staging = mkdtempSync(join(tmpdir(), "hobo-release-cli-"));
 	try {
 		const manifest: Manifest = {
 			schema: "hobo.release-cli-bundle/v1",
 			revision: options.revision,
-			packages: [...options.plan],
+			packages: options.plan.map((entry) => ({
+				package: entry.package,
+				directory: entry.directory,
+			})),
 		};
 		writeFileSync(join(staging, MANIFEST), `${JSON.stringify(manifest)}\n`);
 		run(
