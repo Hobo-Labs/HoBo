@@ -51,6 +51,7 @@ jobs:
             .github/actions/ci-runner-preflight/runner-binding.mts
             packages/internal/ci/core/src/pool-authorization.ts
             scripts/ci/ledger-refresh.mts
+            scripts/ci/merge-queue-head.mts
             scripts/ci/merge-queue-reaper.mts
             scripts/ci/pool-routing.mts
             scripts/ci/reroute-stranded.mts
@@ -76,3 +77,10 @@ jobs:
           REROUTE_STRANDED_PROBE_REF: ${{ github.event.repository.default_branch }}
           REROUTE_STRANDED_GATE_WORKFLOW: merge-queue-reaper.yml
         run: node scripts/ci/reroute-stranded.mts
+      - name: Report a merge queue head without a run
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup-node.outcome == 'success' && (github.event_name != 'workflow_run' || github.event.action == 'completed') }}
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci/merge-queue-head.mts

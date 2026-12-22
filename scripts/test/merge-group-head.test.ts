@@ -16,11 +16,14 @@ describe("merge-group head check", () => {
 	let base = "";
 	let stale = "";
 	let current = "";
+	const env = Object.fromEntries(
+		Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
+	);
 	const git = (...args: string[]): string =>
 		execFileSync(
 			"git",
 			["-c", "user.name=lane", "-c", "user.email=lane@localhost", ...args],
-			{ cwd: dir, encoding: "utf8" },
+			{ cwd: dir, encoding: "utf8", env },
 		).trim();
 	const commitFile = (path: string, text: string, message: string): string => {
 		execFileSync("mkdir", ["-p", join(dir, path, "..")]);
@@ -33,12 +36,12 @@ describe("merge-group head check", () => {
 		const tree = git("merge-tree", "--write-tree", base, prSide);
 		return git("commit-tree", tree, "-p", base, "-m", "group");
 	};
-	const check = (group: string, head: string) => {
+	const check = (group: string, head: string, eventBase = base) => {
 		git("checkout", "--quiet", "--detach", group);
 		return checkCheckout({
 			cwd: dir,
 			ref: `refs/heads/gh-readonly-queue/main/pr-5792-${base}`,
-			base,
+			base: eventBase,
 			readHead: async (pull) => (pull === 5792 ? head : undefined),
 		});
 	};
@@ -46,9 +49,21 @@ describe("merge-group head check", () => {
 	before(() => {
 		dir = mkdtempSync(join(tmpdir(), "hobo-merge-group-head-"));
 		git("init", "--quiet", "--initial-branch=main");
-		const root = commitFile("README.md", "root\n", "root");
+		commitFile(
+			"pnpm-workspace.yaml",
+			'packages:\n  - "packages/internal/providers/secrets/*"\n  - "apps/*"\n',
+			"workspace",
+		);
+		commitFile("apps/cli/package.json", "{}\n", "cli manifest");
+		commitFile("apps/site/package.json", "{}\n", "site manifest");
+		const root = commitFile(
+			"packages/internal/providers/secrets/bitwarden/package.json",
+			"{}\n",
+			"root",
+		);
 		commitFile("main.txt", "main\n", "main moves");
 		base = git("rev-parse", "HEAD");
+		git("update-ref", "refs/remotes/origin/main", base);
 		git("checkout", "--quiet", "-b", "pr", root);
 		stale = commitFile(PACT_WORLD, "filter by state\n", "stale head");
 		current = commitFile(PACT_WORLD, "parse, then filter\n", "pushed head");
@@ -80,6 +95,115 @@ describe("merge-group head check", () => {
 		assert.deepEqual(result.stale, [stale]);
 	});
 
+	it("includes a preceding entry in both squash and two-parent groups", async () => {
+		git("checkout", "--quiet", "--detach", base);
+		const preceding = commitFile(
+			"packages/internal/providers/secrets/bitwarden/src/change.ts",
+			"earlier\n",
+			"previous entry",
+		);
+		const tree = git("merge-tree", "--write-tree", preceding, current);
+		for (const parents of [[], ["-p", current]]) {
+			const group = git(
+				"commit-tree",
+				tree,
+				"-p",
+				preceding,
+				...parents,
+				"-m",
+				"group",
+			);
+			await assert.rejects(
+				check(group, current, preceding),
+				/stale base.*bitwarden/u,
+			);
+		}
+		const refreshed = git(
+			"commit-tree",
+			tree,
+			"-p",
+			current,
+			"-p",
+			preceding,
+			"-m",
+			"refresh",
+		);
+		const group = git(
+			"commit-tree",
+			tree,
+			"-p",
+			preceding,
+			"-p",
+			refreshed,
+			"-m",
+			"group",
+		);
+		assert.deepEqual(await check(group, refreshed, preceding), {
+			ok: true,
+			tree,
+		});
+	});
+	it("ignores an identical squashed lower layer but still catches new changes to its package", async () => {
+		git("checkout", "--quiet", "--detach", base);
+		const lower = commitFile("apps/cli/a.ts", "cli\n", "lower");
+		const upper = commitFile("apps/site/b.ts", "site\n", "upper");
+		const samePackage = commitFile(
+			"apps/cli/c.ts",
+			"another CLI file\n",
+			"also changes CLI",
+		);
+		const squashed = squashGroup(lower);
+		const merge = (head: string) =>
+			git(
+				"commit-tree",
+				git("merge-tree", "--write-tree", squashed, head),
+				"-p",
+				squashed,
+				"-m",
+				"group",
+			);
+		assert.notEqual(squashed, lower);
+		assert.equal((await check(merge(lower), lower, squashed)).ok, true);
+		assert.equal((await check(merge(upper), upper, squashed)).ok, true);
+		await assert.rejects(
+			check(merge(samePackage), samePackage, squashed),
+			/stale base.*apps\/cli/u,
+		);
+		const wrong = git(
+			"commit-tree",
+			git("rev-parse", `${squashed}^{tree}`),
+			"-p",
+			squashed,
+			"-p",
+			upper,
+			"-m",
+			"wrong",
+		);
+		await assert.rejects(
+			check(wrong, lower, squashed),
+			/parents do not match/u,
+		);
+	});
+	it("refuses mismatched or unexpected parents even with an identical tree", async () => {
+		const tree = git("merge-tree", "--write-tree", base, current);
+		for (const args of [
+			["-p", stale],
+			["-p", base, "-p", stale],
+			["-p", base, "-p", current, "-p", stale],
+		]) {
+			const group = git("commit-tree", tree, ...args, "-m", "wrong parents");
+			await assert.rejects(check(group, current), /parents do not match/u);
+		}
+	});
+	it("refuses a group built before main advanced", async () => {
+		const group = squashGroup(current);
+		git("update-ref", "refs/remotes/origin/main", group);
+		try {
+			await assert.rejects(check(group, current), /is-ancestor/u);
+		} finally {
+			git("update-ref", "refs/remotes/origin/main", base);
+		}
+	});
 	it("fails when the current head cannot be read", async () => {
 		await assert.rejects(
 			check(squashGroup(current), ""),

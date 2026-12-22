@@ -6,6 +6,7 @@ import {
 	mergeQueueEntry,
 	prFabricReads,
 } from "./pr-fabric-reuse.mts";
+import { localHistory, staleBase } from "./stale-base.mts";
 
 const SHA = /^[0-9a-f]{40}$/u;
 export const STALE_HEAD_ANCESTRY = 20;
@@ -118,13 +119,13 @@ export async function checkCheckout(
 			`The current head of PR #${entry.number} could not be read`,
 		);
 	ensureCommit(options.cwd, head);
-	const [, ...groupParents] = git(options.cwd, [
+	const [group, ...groupParents] = git(options.cwd, [
 		"rev-list",
 		"--parents",
 		"--max-count=1",
 		"HEAD",
 	]).split(" ");
-	return checkGroupHead({
+	const checked = checkGroupHead({
 		pull: entry.number,
 		base,
 		head,
@@ -138,6 +139,26 @@ export async function checkCheckout(
 		]).split("\n"),
 		mergeTree: gitMergeTree(options.cwd),
 	});
+	if (!checked.ok) return checked;
+	if (
+		!group ||
+		groupParents[0] !== base ||
+		groupParents.length > 2 ||
+		(groupParents.length === 2 && groupParents[1] !== head)
+	)
+		throw new Error(
+			"Merge group parents do not match the event base and current pull request head",
+		);
+	const run = localHistory(options.cwd);
+	for (const ancestor of ["refs/remotes/origin/main", entry.base]) {
+		if (ancestor !== base) run("merge-base", "--is-ancestor", ancestor, base);
+	}
+	const reasons = staleBase(run, base, head, group);
+	if (reasons.length > 0)
+		throw new Error(
+			`PR #${entry.number} has a stale base. Refresh from main after earlier entries land and let required checks pass again. ${reasons.join(". ")}`,
+		);
+	return checked;
 }
 
 export function currentHeadReader(
