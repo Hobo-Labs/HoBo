@@ -17,6 +17,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { CredentialResolver } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
+import { compareSequences, sequence } from "@hobo/core/order";
 import { z } from "zod";
 import type { MachineRelease } from "./cd-machine.js";
 import { observeDesktopInstallation } from "./cd-native-install.js";
@@ -189,7 +190,8 @@ export async function publishDesktop(
 			(prior.bindle !== spec.bindle ||
 				prior.arch !== spec.arch ||
 				prior.platform !== spec.platform ||
-				prior.sequence > desired.sequence ||
+				compareSequences(sequence(prior.sequence), sequence(desired.sequence)) >
+					0 ||
 				(prior.sequence === desired.sequence &&
 					fingerprint(prior) !== fingerprint(desired)))
 		)
@@ -264,7 +266,7 @@ export async function applyDesktopUpdate(
 			throw new Error("This desktop format is download-only.");
 		return result.state === "installed";
 	}
-	const { root, stateRoot, sequence, packageId } = target;
+	const { root, stateRoot, sequence: targetSequence, packageId } = target;
 	if (
 		spec.platform !== process.platform ||
 		spec.kind !== "desktop" ||
@@ -296,7 +298,7 @@ export async function applyDesktopUpdate(
 		next.version !== spec.version ||
 		next.platform !== spec.platform ||
 		next.arch !== spec.arch ||
-		next.sequence !== sequence ||
+		next.sequence !== targetSequence ||
 		next.freight !== release.freight ||
 		next.digest !== sha256Digest(entry) ||
 		next.file !== `${next.digest.slice(7)}.${suffix}` ||
@@ -317,8 +319,11 @@ export async function applyDesktopUpdate(
 			(previous.bindle !== next.bindle ||
 				previous.platform !== next.platform ||
 				previous.arch !== next.arch ||
-				previous.sequence > sequence ||
-				(previous.sequence === sequence &&
+				compareSequences(
+					sequence(previous.sequence),
+					sequence(targetSequence),
+				) > 0 ||
+				(previous.sequence === targetSequence &&
 					fingerprint(previous) !== fingerprint(next)))
 		)
 			throw new Error("Rejected stale or conflicting update.");
