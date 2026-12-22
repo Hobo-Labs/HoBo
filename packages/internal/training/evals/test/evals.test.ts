@@ -284,6 +284,13 @@ describe("scoreRubric", () => {
 });
 
 describe("matchGolden / canonicalJson", () => {
+	it("orders object members by key alone, whatever their values or insertion order", () => {
+		expect(canonicalJson({ a: "b,c", "a,b": "c" })).toBe(
+			canonicalJson({ "a,b": "c", a: "b,c" }),
+		);
+		expect(canonicalJson({ "a!": 1, a: 2 })).toBe('{"a":2,"a!":1}');
+	});
+
 	it("compares expected/actual pairs by canonical JSON", () => {
 		expect(canonicalJson({ b: 1, a: [{ d: 2, c: 3 }] })).toBe(
 			canonicalJson({ a: [{ c: 3, d: 2 }], b: 1 }),

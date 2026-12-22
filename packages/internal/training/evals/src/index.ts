@@ -1,4 +1,5 @@
 import type { ResidencyGateVerdict } from "@hobo/contracts";
+import { compareCodeUnits } from "@hobo/core/order";
 
 // Rubric + promotion-gate engine (design PLAN-23).
 // Rubrics are schema-versioned records; scoring is a deterministic pure
@@ -558,7 +559,7 @@ function canonicalObjectJson<T>(value: T, seen: WeakSet<object>): string {
 	// SAFETY: valueKind(value) is "object", so property enumeration is valid.
 	const entries = Object.entries(value as object);
 	return `{${entries
-		.sort()
+		.sort(([left], [right]) => compareCodeUnits(left, right))
 		.map(
 			([key, entry]) => `${JSON.stringify(key)}:${canonicalJson(entry, seen)}`,
 		)

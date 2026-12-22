@@ -59,6 +59,8 @@ Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
   case must use a fresh instance. The harness must restart the provider, reopen
   its persisted state, control time, inject faults at the specified points and
   provide independently authenticated clients and concurrency barriers.
+  The delayed-response test waits for the provider call to start before
+  advancing the case timer. A late success must not trigger another mutation.
   The report marks restart, store identity, clock, fault placement, tenant
   identity, barrier, authority transition and old-owner fence provenance as
   `unverified`: caller-supplied callbacks cannot authenticate their own

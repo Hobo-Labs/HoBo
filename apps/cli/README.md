@@ -2071,6 +2071,8 @@ Transient pairing pages and delegated CD processes cannot host it. See
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+The isolated CLI project sets `typecheck.checker` to `tsrs` so Vitest runs the same
+checker as the CLI typecheck script for both `.test-d.ts` files.
 
 ## Shared test fixtures
 
