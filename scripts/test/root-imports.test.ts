@@ -50,6 +50,13 @@ function publishedModules(dir: string): ReadonlySet<string> {
 	return published;
 }
 
+function hasExports(dir: string): boolean {
+	const manifest: Readonly<{ exports?: JsonValue }> = JSON.parse(
+		readFileSync(join(root, dir, "package.json"), "utf8"),
+	);
+	return manifest.exports !== undefined;
+}
+
 function builtEntry(dir: string, subpath: string): string {
 	const manifest: Readonly<{ exports?: Readonly<Record<string, JsonValue>> }> =
 		JSON.parse(readFileSync(join(root, dir, "package.json"), "utf8"));
@@ -76,6 +83,10 @@ describe("the root package's #hobo imports", () => {
 			const subpath = specifier.split("/").slice(2).join("/");
 			if (target.startsWith(`${dir}/dist/`)) {
 				assert.equal(target, builtEntry(dir, subpath), specifier);
+				continue;
+			}
+			if (!hasExports(dir)) {
+				assert.equal(target, `${dir}/${subpath}.ts`, specifier);
 				continue;
 			}
 			const modules = published.get(dir) ?? publishedModules(dir);

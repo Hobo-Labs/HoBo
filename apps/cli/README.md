@@ -2056,6 +2056,10 @@ canonical relay project only. A missing binding uses the supplied metadata
 without a vault write. A conflicting Bitwarden entry or an access failure
 blocks delivery. Use separate owner access to isolate CI from CD.
 
+Repository operator scripts reuse the owner session through the
+`owner-store-session`, `cd-release-session` and `ci-github-app` entries, named
+in the root `package.json` import map. Build the CLI before running them.
+
 Run the prebuilt preview and promote the same receipt through this session.
 A staged deployment cannot read production configuration. Promotion
 authorizes its ID and verifies the production origin before retiring the
