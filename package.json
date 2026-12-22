@@ -236,7 +236,6 @@
 			"@bufbuild/protoplugin>typescript": "5.9.3",
 			"@bytecodealliance/jco>componentize-qjs": "0.6.2",
 			"@esbuild-kit/core-utils>esbuild": "0.25.12",
-			"@hobo/economics-routing>typescript": "7.1.2",
 			"@types/node": "24.19.5",
 			"@vercel/gatsby-plugin-vercel-builder>esbuild": "0.27.7",
 			"@vercel/node>esbuild": "0.27.7",
