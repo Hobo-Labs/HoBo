@@ -156,6 +156,14 @@ documentation, new source paths and build scripts stay relevant. Git diffs use N
 disable rename detection, so moving or deleting a release input cannot hide its
 old path. The separate OCI input detector still decides which images changed.
 
+### Releasing main by hand
+
+To release `main` without waiting for the 03:17 UTC run, for example after fixing a failed nightly, open **HoBo release (npm + GHCR OCI)** in GitHub Actions, choose **Run workflow** on `main` and tick **`release_main`**. Leave the other inputs unset: the run computes its own version. From a branch, or with `push_images` or `release_version` set, it stops with an error.
+
+The run does what the nightly does. It stops without publishing when nothing on a release path changed since the last release tag, it publishes nothing until the revision qualifies, and it shares the nightly's concurrency group, so the two never publish at once. The site has its own trigger: run **HoBo site release** from `main` as well (see [Scheduled site release](#scheduled-site-release)).
+
+`push_images` with `release_version` remains the separate path for publishing a version you name.
+
 ## npm publication
 
 Public packages publish under **`@hobo-labs/*`** using npm trusted publishing. The source workspace keeps its existing **`@hobo/*`** package names and workspace dependency graph.

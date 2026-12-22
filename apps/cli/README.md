@@ -1749,10 +1749,16 @@ of a suggestion the parser refuses.
 
 Pass exactly one of `--setup`, `--resume` and `--revoke`. The workspace, box,
 storage, session, issuer and signing-key options that `hobo login --help` lists
-apply only with one of them; `hobo login` refuses them alone (`HOBO_USAGE`). The
-`hobo` binary has no custody for the Better Auth session yet, so there each mode
-stops with `HOBO_AUTH_OWNER_STORE_REQUIRED` and changes nothing. A host that
-passes `alchemyAuth` to `createBrokerAwareLoginCommand` runs the modes below.
+apply only with one of them; `hobo login` refuses them alone (`HOBO_USAGE`). They
+need the owner's store session, which only HoBo MCP holds: call
+`choose_secret_store`, then the `login` tool with the mode. In a shell each mode
+stops with `HOBO_AUTH_OWNER_STORE_REQUIRED`, says so and changes nothing.
+
+`src/alchemy-auth-custody.ts` reads `HOBO_AUTH_SECRET` from that store and keeps
+the Better Auth session cookie there as `HOBO_AUTH_SESSION_COOKIE`, so `--resume`
+works after a restart. A confirmed `--revoke` replaces the cookie with
+`signed-out`. Nothing secret reaches the profile, a file, the environment or a
+tool result.
 
 - **Initial setup (`hobo login --setup`):** resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store via Alchemy Secrets (never from `.env` or ambient `process.env`), runs Better Auth migrations, drives `AuthOnboarding` (`BeginOnboarding` → `ConfigureBetterAuthIssuer` → `BootstrapAuthWorkspace` saga → `Ready` → `EstablishAuthSession`), and writes only non-secret metadata (`alchemyAuth`: workspace ID, `owner://` signing-key locator, `sha256:` key fingerprint and session handle digest, box ID, expiry) to `$HOBO_HOME/profile.json`.
 - **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.

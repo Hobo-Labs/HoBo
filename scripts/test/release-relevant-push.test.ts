@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { conditionHolds, evaluateExpression } from "../ci/attested-jobs.mts";
 import { loadLanes } from "../ci/ci-lanes.mts";
 import {
 	anyPathMatchesReleaseHoboFilters,
@@ -296,10 +297,123 @@ describe("as the release workflow runs it", () => {
 		expect(workflow).not.toMatch(/--from "\$\{head_sha\}\^"/);
 	});
 
-	it("serializes scheduled promotions by ref", () => {
-		expect(workflow).toContain(`concurrency:
-  group: hobo-release-\${{ github.event_name }}-\${{ github.ref }}
-  cancel-in-progress: false`);
+	it("serializes promotions by ref", () => {
+		expect(workflow).toMatch(
+			/^concurrency:\n {2}group: .+\n {2}cancel-in-progress: false$/mu,
+		);
+	});
+
+	describe("a manual release of main", () => {
+		type Context = Readonly<Record<string, string | boolean>>;
+		const nightly: Context = {
+			"github.event_name": "schedule",
+			"github.ref": "refs/heads/main",
+			"github.repository": "Hobo-Labs/HoBo",
+			"vars.HOBO_NPM_PUBLISH": "true",
+		};
+		const manual: Context = {
+			...nightly,
+			"github.event_name": "workflow_dispatch",
+			"inputs.release_main": true,
+			"inputs.push_images": false,
+			"inputs.release_version": "",
+		};
+		const manualImages: Context = {
+			...manual,
+			"inputs.release_main": false,
+			"inputs.push_images": true,
+		};
+		const read = (context: Context) => (path: string) => context[path] ?? null;
+		const expression = (pattern: RegExp, text: string) => {
+			const source = pattern.exec(text)?.[1];
+			if (source === undefined) throw new Error(`no match for ${pattern}`);
+			return source;
+		};
+		const group = (context: Context) =>
+			expression(/^ {2}group: (.+)$/mu, workflow).replace(
+				/\$\{\{ (.+?) \}\}/gu,
+				(_, source: string) =>
+					String(evaluateExpression(source, read(context))),
+			);
+		const mainTrain = (context: Context) =>
+			conditionHolds(
+				expression(/^ {6}MAIN_TRAIN: (.+)$/mu, job("release-main-train-gate")),
+				read(context),
+			);
+		const publishers = [
+			"release-publish",
+			"release-publish-cli",
+			"release-service-images",
+			"release-npm",
+		];
+		const starts = (id: string, context: Context, qualify: string) => {
+			const results = Object.fromEntries(
+				[
+					"route",
+					"release-main-train-gate",
+					"release-toolchain-image",
+					"release-oci-build-tag",
+					"release-oci-build-cli",
+					"release-hobo-cli",
+				].map((need) => [`needs.${need}.result`, "success"]),
+			);
+			return conditionHolds(
+				jobIf(id).replace(/^if: >-\n/u, ""),
+				read({
+					...context,
+					...results,
+					"needs.release-main-train-gate.outputs.run": String(
+						mainTrain(context),
+					),
+					"needs.release-main-train-gate.outputs.images_first": "[1]",
+					"needs.release-main-train-gate.outputs.images_after": "[1]",
+					"needs.release-qualify.result": qualify,
+				}),
+			);
+		};
+
+		it("takes the nightly's path and waits for a nightly in progress", () => {
+			expect(mainTrain(nightly)).toBe(true);
+			expect(mainTrain(manual)).toBe(true);
+			expect(mainTrain(manualImages)).toBe(false);
+			expect(mainTrain({ ...nightly, "github.event_name": "push" })).toBe(
+				false,
+			);
+			expect(group(manual)).toBe(group(nightly));
+			expect(group(manualImages)).not.toBe(group(nightly));
+		});
+
+		it.each(publishers)("starts %s only once main qualifies", (id) => {
+			for (const context of [nightly, manual]) {
+				expect(starts("release-qualify", context, "")).toBe(true);
+				expect(starts(id, context, "success")).toBe(true);
+				expect(starts(id, context, "failure")).toBe(false);
+				expect(starts(id, context, "skipped")).toBe(false);
+			}
+			expect(starts("release-qualify", manualImages, "")).toBe(false);
+			expect(starts(id, manualImages, "skipped")).toBe(true);
+		});
+
+		it("is refused off main or beside a hand-picked version", () => {
+			const script = expression(
+				/name: Accept a manual main release[^\n]*\n(?:(?! {8}run:).*\n)* {8}run: \|\n((?: {10}.*\n)+)/u,
+				job("release-main-train-gate"),
+			);
+			const status = (env: Readonly<Record<string, string>>) =>
+				spawnSync("bash", ["-e", "-c", script], {
+					env: {
+						PATH: process.env.PATH,
+						GITHUB_REF: "refs/heads/main",
+						PUSH_IMAGES: "false",
+						RELEASE_VERSION: "",
+						...env,
+					},
+				}).status;
+			expect(status({})).toBe(0);
+			expect(status({ GITHUB_REF: "refs/heads/feature" })).toBe(1);
+			expect(status({ PUSH_IMAGES: "true" })).toBe(1);
+			expect(status({ RELEASE_VERSION: "v0.0.0-alpha.1" })).toBe(1);
+		});
 	});
 
 	it("keeps publishing jobs out of a merge_group run the queue can cancel", () => {
@@ -377,9 +491,6 @@ describe("as the release workflow runs it", () => {
 		expect(qualify).toContain('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"');
 		expect(qualify).toContain("betterleaks-main-scan.mts --range");
 		expect(qualify.indexOf("pnpm run test:unit")).toBeGreaterThan(0);
-		expect(jobIf("release-qualify")).toContain(
-			"github.event_name == 'schedule'",
-		);
 		for (const id of [
 			"release-publish",
 			"release-publish-cli",
@@ -390,7 +501,7 @@ describe("as the release workflow runs it", () => {
 				jobIf(id),
 				`${id} publishes only after the scheduled revision qualifies`,
 			).toContain(
-				"(needs.release-qualify.result == 'success' || github.event_name != 'schedule')",
+				"(needs.release-qualify.result == 'success' || needs.release-main-train-gate.outputs.run != 'true')",
 			);
 		}
 		expect(jobIf("release-hobo-cli")).toContain(
