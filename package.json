@@ -9,6 +9,7 @@
 		"#hobo/ci-gh-actions/arc-runner-caches": "./packages/internal/providers/ci/gh-actions/src/arc-runner-caches.ts",
 		"#hobo/ci-gh-actions/isolated-worker/deps-build-docker-reserve": "./packages/internal/providers/ci/gh-actions/src/isolated-worker/deps-build-docker-reserve.ts",
 		"#hobo/ci-gh-actions/isolated-worker/image-gc": "./packages/internal/providers/ci/gh-actions/src/isolated-worker/image-gc.ts",
+		"#hobo/ci-gh-actions/isolated-worker/job-memory-config": "./packages/internal/providers/ci/gh-actions/src/isolated-worker/job-memory-config.ts",
 		"#hobo/ci-gh-actions/isolated-worker/memory-peaks": "./packages/internal/providers/ci/gh-actions/src/isolated-worker/memory-peaks.ts",
 		"#hobo/ci-runner-catalog/relayrunner": "./packages/internal/providers/ci/runner-catalog/src/relayrunner.ts",
 		"#hobo/ci-runner-catalog/runner-tiers": "./packages/internal/providers/ci/runner-catalog/src/runner-tiers.ts",
