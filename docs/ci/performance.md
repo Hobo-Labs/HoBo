@@ -1256,7 +1256,7 @@ checks failed on main before anyone saw them:
   script are unchanged, so image contents and paths are too: the digest is updated and
   `DEPS_LAYOUT.version` stays 1, which leaves the deps key and every existing layer as they were.
   The next edit did change the Dockerfile: the deps install now sets
-  `npm_config_package_import_method=hardlink` and stages `node_modules` with `cp -al` instead of
+  `pnpm_config_package_import_method=hardlink` and stages `node_modules` with `cp -al` instead of
   `mv`.
   An install flag is one of the things the rule names, so `DEPS_LAYOUT.version` is 2 and the digest
   is new: the deps key changes once and the image is rebuilt with the new recipe. The scripts lane

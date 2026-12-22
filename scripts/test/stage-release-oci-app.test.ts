@@ -270,7 +270,7 @@ describe("release OCI app staging", () => {
 	});
 
 	it("limits every deploy to the build host architecture", () => {
-		const storeDir = resolve("test-store/v10");
+		const storeDir = resolve("test-store/v11");
 		const specs = Object.values(RELEASE_OCI_STAGE_SPECS).filter(
 			(spec) => spec.kind === "deploy",
 		);
@@ -299,7 +299,7 @@ describe("release OCI app staging", () => {
 		const options = {
 			root,
 			env: {
-				npm_config_store_dir: storeDir,
+				pnpm_config_store_dir: storeDir,
 				GITHUB_RUN_ID: "123",
 				GITHUB_JOB: "release",
 				GITHUB_RUN_ATTEMPT: "2",
@@ -328,7 +328,7 @@ describe("release OCI app staging", () => {
 		try {
 			expect(
 				releasePnpmStore(root, {
-					npm_config_store_dir: storeDir,
+					pnpm_config_store_dir: storeDir,
 					PATH: emptyPath,
 				}),
 			).toBe(storeDir);
@@ -351,7 +351,7 @@ describe("release OCI app staging", () => {
 			const result = spawnSync("pnpm", ["store", "path", "--silent"], {
 				cwd: target,
 				encoding: "utf8",
-				env: { ...process.env, npm_config_store_dir: storeDir },
+				env: { ...process.env, pnpm_config_store_dir: storeDir },
 			});
 			expect(result.status, result.stderr).toBe(0);
 			expect(result.stdout.trim()).toBe(storeDir);
@@ -369,7 +369,7 @@ describe("release OCI app staging", () => {
 	it("resolves an explicitly configured store to pnpm's versioned path", () => {
 		const configured = mkdtempSync(join(tmpdir(), "hobo-configured-store-"));
 		try {
-			const env = { ...process.env, npm_config_store_dir: configured };
+			const env = { ...process.env, pnpm_config_store_dir: configured };
 			const storeDir = releasePnpmStore(root, env);
 			const result = spawnSync("pnpm", ["store", "path", "--silent"], {
 				cwd: root,
@@ -396,7 +396,7 @@ describe("release OCI app staging", () => {
 		expect(
 			releaseOciStagingLocation("hobo-cli", {
 				root,
-				env: { npm_config_store_dir: storeDir },
+				env: { pnpm_config_store_dir: storeDir },
 				stat: (path) => ({ dev: path === storeDir ? 1 : 2 }),
 				mkdir: () => undefined,
 			}),

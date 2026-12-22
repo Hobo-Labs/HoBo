@@ -6,6 +6,7 @@ import {
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	readlinkSync,
 	rmSync,
 	symlinkSync,
@@ -65,7 +66,7 @@ describe("deps layer linking", () => {
 			write(join(payload, ".hobo-ci-deps-key"), `${key}\n`);
 			write(
 				join(payload, "node_modules", ".modules.yaml"),
-				`${JSON.stringify({ storeDir: "/pnpm-store/v10", virtualStoreDir: ".pnpm" }, null, 2)}\n`,
+				`${JSON.stringify({ storeDir: "/pnpm-store/v11", virtualStoreDir: ".pnpm" }, null, 2)}\n`,
 			);
 			write(
 				join(payload, "node_modules", ".pnpm", "oxc-transform", "package.json"),
@@ -118,12 +119,26 @@ describe("deps layer linking", () => {
 				join(payload, "packages", "dropped", "node_modules", "oxc-transform"),
 				"../../../node_modules/oxc-transform",
 			);
+			write(
+				join(payload, ".hobo-ci-lockfile-verified.jsonl"),
+				'{"lockfile":{}}\n',
+			);
 			const env = {
 				...process.env,
 				HOBO_CI_DEPS_LAYER: key,
 				HOBO_CI_DEPS_EXPECTED_DIGEST: key,
 				HOBO_CI_DEPS_PAYLOAD: payload,
+				pnpm_config_cache_dir: join(temporary, "cache"),
 			};
+			const verdict = join(temporary, "cache", "lockfile-verified.jsonl");
+			const mismatched = run(
+				process.execPath,
+				["--experimental-strip-types", script, "link"],
+				checkout,
+				{ ...env, HOBO_CI_DEPS_EXPECTED_DIGEST: "v0123456789ab-other" },
+			);
+			assert.equal(mismatched.status, 0, mismatched.stderr);
+			assert.equal(existsSync(verdict), false);
 			const missing = run(
 				process.execPath,
 				["--experimental-strip-types", script, "check"],
@@ -146,6 +161,7 @@ describe("deps layer linking", () => {
 				true,
 			);
 			assert.equal(existsSync(join(checkout, "packages", "dropped")), false);
+			assert.equal(readFileSync(verdict, "utf8"), '{"lockfile":{}}\n');
 			assert.equal(
 				readlinkSync(
 					join(
@@ -234,7 +250,7 @@ describe("deps layer linking", () => {
 			});
 			write(
 				join(payload, "node_modules", ".modules.yaml"),
-				`${JSON.stringify({ storeDir: "/pnpm-store/v10", virtualStoreDir: ".pnpm" }, null, 2)}\n`,
+				`${JSON.stringify({ storeDir: "/pnpm-store/v11", virtualStoreDir: ".pnpm" }, null, 2)}\n`,
 			);
 			link(
 				join(payload, "packages", "ci-gh-actions", "node_modules"),
@@ -309,7 +325,7 @@ describe("deps layer linking", () => {
 			write(join(payload, ".hobo-ci-deps-key"), `${key}\n`);
 			write(
 				join(payload, "node_modules", ".modules.yaml"),
-				`${JSON.stringify({ storeDir: "/pnpm-store/v10", virtualStoreDir: ".pnpm" }, null, 2)}\n`,
+				`${JSON.stringify({ storeDir: "/pnpm-store/v11", virtualStoreDir: ".pnpm" }, null, 2)}\n`,
 			);
 			write(
 				join(payload, "node_modules", ".pnpm", "oxc-transform", "package.json"),

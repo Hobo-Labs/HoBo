@@ -7,7 +7,7 @@ RUN mkdir -p /pnpm-store /opt/actions-runner/_hobo_work/HoBo/HoBo /opt/hobo-deps
   && chown -R 1000:1000 /pnpm-store /opt/actions-runner/_hobo_work /opt/hobo-deps /opt/hobo-deps-buckets
 USER 1000:1000
 WORKDIR /opt/actions-runner/_hobo_work/HoBo/HoBo
-ENV npm_config_store_dir=/pnpm-store npm_config_package_import_method=hardlink
+ENV pnpm_config_store_dir=/pnpm-store pnpm_config_package_import_method=hardlink
 COPY --chown=1000:1000 --exclude=**/package.json --exclude=scripts/ci/deps-layer.mts --exclude=scripts/lib . .
 COPY --chown=1000:1000 package.json ./
 RUN --mount=type=secret,id=proxy_ca,mode=0444 \
@@ -31,6 +31,7 @@ RUN --network=none \
   && node --experimental-strip-types scripts/ci/deps-layer-buckets.mts partition \
     /opt/hobo-deps \
     /opt/hobo-deps-buckets \
+  && cp "$(pnpm cache path)/lockfile-verified.jsonl" /opt/hobo-deps/.hobo-ci-lockfile-verified.jsonl \
   && find /opt/hobo-deps /opt/hobo-deps-buckets \
     -exec touch -h -d "@${SOURCE_DATE_EPOCH}" {} + \
   && rm -rf /pnpm-store/* \
@@ -42,8 +43,8 @@ RUN --network=none \
 FROM ${TOOLCHAIN_IMAGE} AS final
 ARG SOURCE_DATE_EPOCH=0
 ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH} \
-  npm_config_store_dir=/pnpm-store \
-  npm_config_package_import_method=copy
+  pnpm_config_store_dir=/pnpm-store \
+  pnpm_config_package_import_method=copy
 USER root
 RUN install -d -o 1000 -g 1000 /opt/hobo-deps
 # BEGIN GENERATED DEPS BUCKET LAYERS: scripts/ci/deps-layer-buckets.mts

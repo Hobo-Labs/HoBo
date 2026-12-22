@@ -60,8 +60,21 @@ it("selects only locked root lint tools and retains the exact registry records",
 	assert.deepEqual(JSON.parse(fixture.manifest).devDependencies, {
 		"oxc-transform": expectedLoader,
 	});
-	assert.deepEqual(fixtureLock.packages, root.packages);
-	assert.deepEqual(fixtureLock.snapshots, root.snapshots);
+	const assertExactClosure = (lock: typeof root) => {
+		assert.ok(lock.packages.size > 0 && lock.packages.size < 100);
+		for (const [key, block] of lock.packages)
+			assert.equal(block, root.packages.get(key));
+		for (const [key, value] of lock.snapshots) {
+			assert.deepEqual(value, root.snapshots.get(key));
+			for (const [name, version] of value.deps)
+				assert.ok(
+					lock.snapshots.has(`${name}@${version}`) ||
+						lock.snapshots.has(version),
+					`${key} needs ${name}@${version}`,
+				);
+		}
+	};
+	assertExactClosure(fixtureLock);
 	const seed = parseLockfile(lockfile);
 	const versions = new Map(root.importers.get(".")?.deps);
 	const names = ["@biomejs/biome", "@oxlint/plugins", "oxlint"];
@@ -71,8 +84,7 @@ it("selects only locked root lint tools and retains the exact registry records",
 		private: true,
 		devDependencies: Object.fromEntries(expected),
 	});
-	assert.deepEqual(seed.packages, root.packages);
-	assert.deepEqual(seed.snapshots, root.snapshots);
+	assertExactClosure(seed);
 	assert.throws(
 		() => toolProject(source.replace("      oxlint:", "      absent:"), "lint"),
 		/oxlint/u,

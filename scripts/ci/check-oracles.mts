@@ -39,8 +39,8 @@ function check(runArgs: string[], reportOutput: string): number {
 	let run: ReturnType<typeof spawnSync>;
 	try {
 		run = spawnSync(
-			process.execPath,
-			[pnpm, "exec", "oracle-gaps", ...runArgs, "--out", output],
+			pnpm,
+			["exec", "oracle-gaps", ...runArgs, "--out", output],
 			{
 				stdio: "inherit",
 				env: { ...process.env, TMPDIR: scratch, TEMP: scratch, TMP: scratch },

@@ -1,14 +1,15 @@
 # syntax=docker/dockerfile:1.19
 # The release build records the resolved digest; operators should publish and deploy by digest.
 FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS base
-ARG PNPM_VERSION=10.33.4
+ARG PNPM_VERSION=12.30.1
 ARG TURBO_VERSION=2.11.10
 ENV CI=1 TURBO_TELEMETRY_DISABLED=1
 WORKDIR /build
 RUN --mount=type=secret,id=proxy_ca \
     --mount=type=cache,id=hobo-ci-relay-npm,target=/root/.npm \
     if [ -f /run/secrets/proxy_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/proxy_ca; fi; \
-    npm install --global "pnpm@${PNPM_VERSION}" "turbo@${TURBO_VERSION}" --ignore-scripts
+    npm install --global "turbo@${TURBO_VERSION}" --ignore-scripts && \
+    npm install --global "pnpm@${PNPM_VERSION}"
 
 FROM base AS prune
 COPY . .
@@ -23,7 +24,7 @@ RUN --mount=type=secret,id=proxy_ca \
     pnpm install --frozen-lockfile --ignore-scripts --store-dir /pnpm-store
 RUN --mount=type=cache,id=hobo-ci-relay-pnpm-store,target=/pnpm-store \
     set -eu; \
-    pnpm --filter @hobo/ci-gh-actions --store-dir /pnpm-store deploy --prod --offline --config.inject-workspace-packages=true /out && \
+    pnpm --filter @hobo/ci-gh-actions --store-dir /pnpm-store deploy --prod --offline --trust-lockfile --config.inject-workspace-packages=true /out && \
     sed -i 's/"prunedAt": ".*"/"prunedAt": "Thu, 01 Jan 1970 00:00:00 GMT"/' /out/node_modules/.modules.yaml && \
     rm -f /out/node_modules/.pnpm-workspace-state-v1.json && \
     mkdir -p /workspace-deps/node_modules/.pnpm && \

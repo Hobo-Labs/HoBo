@@ -105,7 +105,7 @@ describe("ARC runner node caches", () => {
 	it("makes a pnpm install in the patched pod use the shared store", () => {
 		assert.equal(
 			withFleetPnpmStore({ HOBO_CI_PNPM_STORE_DIR: POD_PNPM_STORE }, () => true)
-				.npm_config_store_dir,
+				.pnpm_config_store_dir,
 			POD_PNPM_STORE,
 		);
 	});

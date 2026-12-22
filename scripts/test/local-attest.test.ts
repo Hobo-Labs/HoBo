@@ -169,7 +169,7 @@ describe("the attestor key", () => {
 			"TURBO_CACHE_DIR",
 			"MISE_DATA_DIR",
 			"npm_config_cache",
-			"npm_config_store_dir",
+			"pnpm_config_store_dir",
 			"TMPDIR",
 		]) {
 			assert.throws(
@@ -1292,7 +1292,7 @@ describe("the environment a step starts from", () => {
 				CARGO_HOME: "/opt/cargo",
 				PNPM_HOME: "/opt/pnpm",
 				npm_config_cache: "/opt/npm-cache",
-				npm_config_store_dir: "/opt/pnpm-store",
+				pnpm_config_store_dir: "/opt/pnpm-store",
 			},
 			home,
 		);
@@ -1300,7 +1300,7 @@ describe("the environment a step starts from", () => {
 		assert.equal(environment.CARGO_HOME, "/opt/cargo");
 		assert.equal(environment.PNPM_HOME, "/opt/pnpm");
 		assert.equal(environment.npm_config_cache, "/opt/npm-cache");
-		assert.equal(environment.npm_config_store_dir, "/opt/pnpm-store");
+		assert.equal(environment.pnpm_config_store_dir, "/opt/pnpm-store");
 	});
 
 	it("refuses a signing key kept where the commands under test are pointed", () => {
