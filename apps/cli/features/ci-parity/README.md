@@ -2,10 +2,10 @@
 
 The suite turns each HoBo CI capability into one case with a pass condition,
 and checks each case at the strongest tier that fits it. The routing rules are
-in [runner order](../../../docs/ci/runner-order.md); the result is the generated
-[capability scorecard](../../../docs/ci/parity-scorecard.md).
+in [runner order](../../../../docs/ci/runner-order.md); the result is the generated
+[capability scorecard](../../../../docs/ci/parity-scorecard.md).
 The catalog holds 55 cases, and
-[`scripts/test/parity-scorecard.test.ts`](../../../scripts/test/parity-scorecard.test.ts)
+[`scripts/test/parity-scorecard.test.ts`](../../../../scripts/test/parity-scorecard.test.ts)
 fails when that count changes without the test.
 
 | Tier | What runs | Proves |
@@ -52,13 +52,13 @@ command fail even if its report contains passing steps.
 ## Running it
 
 ```bash
-node --import ./scripts/lib/ts-loader.mts node_modules/@cucumber/cucumber/bin/cucumber.js --config test/features/ci-parity/cucumber.yaml
+pnpm run test:ci-parity                        # run the suite
 node scripts/ci/parity-scorecard.mts           # run the suite and write the scorecard
 node scripts/ci/parity-scorecard.mts --check   # fail when the scorecard is stale or a case has no scenario
 ```
 
-The repository's behaviour lane, `pnpm run test:behavior`, runs these
-scenarios too, with the same tag filter, alongside the other root suites.
+`pnpm run test:behavior` does not run these scenarios, and neither does the
+`test` script of `@hobo/cli`.
 `pnpm run ci:parity-scorecard:check` is the `--check` run. `pnpm run check:all`
 runs it, and `pnpm agent:check` runs it whenever a change touches this folder,
 the scorecard, its script, or the CI packages the scenarios drive
@@ -67,10 +67,9 @@ the scorecard, its script, or the CI packages the scenarios drive
 
 No scenario touches a real provider, a paid service or GitHub.
 
-The steps import `@hobo/ci-core` and `@hobo/ci-gh-actions` by package name
-through their exports, which the repository root lists in `devDependencies`. The webhook signer and the bootstrap entry come from `@hobo/ci-gh-actions/webhook-signature` and `@hobo/ci-gh-actions/bootstrap`.
-A module those packages do not export yet, such as the GitHub simulator under
-`test/support/`, is still reached by a relative path.
+The steps live in `@hobo/cli` because they drive its `ci-*` commands and reuse
+its test fakes. They reach the other packages by name; the GitHub simulators
+come from `@hobo/ci-gh-actions/testing`.
 
 ## Moving a case to the simulator
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
-import { DatabaseSync } from "node:sqlite";
+import { openSqlite } from "@hobo/core/sqlite";
+import "@hobo/data-node-sqlite/install";
 import { Before, Given, Then, When } from "@cucumber/cucumber";
 import { type MinutesUsage, parseRunnerRouteEvent } from "@hobo/ci-core";
 import { CI_SIGNAL_IDS } from "@hobo/ci-core/insights";
@@ -11,20 +12,20 @@ import {
 	InMemoryMinutesReader,
 } from "@hobo/ci-core/runner-order/testing";
 import { createHoboCli } from "@hobo/commands";
-import { CI_ACTIVITY_COMMAND } from "../../../../apps/cli/src/ci-activity.js";
-import { createCiCommand } from "../../../../apps/cli/src/ci-command.js";
-import { CI_PERFORMANCE_COMMAND } from "../../../../apps/cli/src/ci-performance.js";
-import { CI_USAGE_COMMAND } from "../../../../apps/cli/src/ci-usage.js";
+import { CI_ACTIVITY_COMMAND } from "../../../src/ci-activity.js";
+import { createCiCommand } from "../../../src/ci-command.js";
+import { CI_PERFORMANCE_COMMAND } from "../../../src/ci-performance.js";
+import { CI_USAGE_COMMAND } from "../../../src/ci-usage.js";
 import {
 	HISTORY_REPOSITORY,
 	twoWeeksOfRuns,
-} from "../../../../apps/cli/test/support/ci-insight-history.js";
+} from "../../../test/support/ci-insight-history.js";
 import {
 	FAKE_RELAY_ORIGIN,
 	type FakeReadApi,
 	fakeOwnerCredentials,
 	fakeReadApiFetch,
-} from "../../../../apps/cli/test/support/ci-read-api-fake.js";
+} from "../../../test/support/ci-read-api-fake.js";
 import { handleExtendedRunCommand } from "./parity-extended.steps.js";
 
 const DAY = 86_400_000;
@@ -134,7 +135,7 @@ Before({ tags: "@I01 or @I03 or @I04 or @I05" }, () => {
 
 Given("route decisions journaled over the last 100 days", async () => {
 	let clock = NOW - 100 * DAY;
-	const journal = new SqliteRouteJournal(new DatabaseSync(":memory:"), {
+	const journal = new SqliteRouteJournal(openSqlite(":memory:"), {
 		nowMs: () => clock,
 		retentionMs: 365 * DAY,
 	});
