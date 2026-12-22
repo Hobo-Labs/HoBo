@@ -1,3 +1,10 @@
+import {
+	compareCodeUnits,
+	compareKeyTuples,
+	type KeyTuple,
+	keyTuple,
+	type Ordering,
+} from "@hobo/core/order";
 import type { ExampleCatalogEntry, ExampleYard } from "./catalog-contract.js";
 import type { DeployPlan } from "./policy-planner.js";
 import {
@@ -27,7 +34,7 @@ export function primitivesForExample(
 		primitives.add(resource.kind);
 	}
 	if (example.runtime.routes.length > 0) primitives.add("api");
-	return [...primitives].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+	return [...primitives].sort(compareCodeUnits);
 }
 
 /** Recipes that could deploy this app, best terms first. */
@@ -47,17 +54,19 @@ export function recipesForExample(
  * deployment owes nobody anything. Ties break on the id so the order is
  * stable across reloads.
  */
-export function compareByTerms(a: RecipeTerm, b: RecipeTerm): number {
-	if (a.claimActionCount !== b.claimActionCount) {
-		return a.claimActionCount - b.claimActionCount;
-	}
-	const deadlineOf = (term: RecipeTerm) =>
-		term.earliestClaimDeadlineMs ?? Number.POSITIVE_INFINITY;
-	if (deadlineOf(a) !== deadlineOf(b)) return deadlineOf(b) - deadlineOf(a);
-	if (a.sponsoredCostCapMinorUnits !== b.sponsoredCostCapMinorUnits) {
-		return a.sponsoredCostCapMinorUnits - b.sponsoredCostCapMinorUnits;
-	}
-	return a.recipeId < b.recipeId ? -1 : a.recipeId > b.recipeId ? 1 : 0;
+function termsRank(term: RecipeTerm): KeyTuple {
+	const deadline = term.earliestClaimDeadlineMs;
+	return keyTuple(
+		term.claimActionCount,
+		deadline === null ? 0 : 1,
+		deadline === null ? 0 : -deadline,
+		term.sponsoredCostCapMinorUnits,
+		term.recipeId,
+	);
+}
+
+export function compareByTerms(a: RecipeTerm, b: RecipeTerm): Ordering {
+	return compareKeyTuples(termsRank(a), termsRank(b));
 }
 
 export type TermsRow = readonly [label: string, value: string];
