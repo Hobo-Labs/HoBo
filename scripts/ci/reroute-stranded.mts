@@ -5,9 +5,9 @@ import { pathToFileURL } from "node:url";
 import { githubHostedOnly } from "../../.github/actions/ci-runner-preflight/runner-binding.mts";
 import {
 	asList,
+	earlierSweep,
 	type FailedRun,
 	GITHUB_HOSTED_RUNNER_GROUP,
-	lastSweptWindowMs,
 	recoverCapturedRuns,
 } from "./capture-recovery.mts";
 import {
@@ -392,7 +392,7 @@ export async function main(
 			maxAttempt: MAX_REROUTE_ATTEMPT,
 			maxReruns: MAX_REROUTES_PER_SWEEP,
 		},
-		lastSweptWindowMs(
+		earlierSweep(
 			earlierSweeps,
 			SWEEP_WINDOW_SECONDS,
 			SKIPPED_REQUEST_RUN_TITLE,
