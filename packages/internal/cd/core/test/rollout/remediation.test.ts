@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { parseFenceToken } from "@hobo/core";
-import { afterEach, expect, it, vi } from "vitest";
 import {
 	createNodeSqliteDriver,
 	SqliteJournal,
-} from "../../../../data/eventstore-sqlite/src/index.js";
+} from "@hobo/data-eventstore-sqlite";
+import { afterEach, expect, it, vi } from "vitest";
 import {
 	ReconcileObservationRecordSchema,
 	ReconcileStatus,

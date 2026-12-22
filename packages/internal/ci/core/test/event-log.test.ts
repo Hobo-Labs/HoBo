@@ -1,7 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	AccountSchema,
 	CiEventSchema,
@@ -20,6 +19,7 @@ import {
 	jobAccountId,
 } from "../src/event-log.js";
 import { LeaseStore } from "../src/store.js";
+import { hostedRunnerProviders } from "./fixtures/hosted-runner-providers.js";
 
 const at = "2026-11-02T12:00:00Z";
 const connections = [
@@ -183,7 +183,7 @@ describe("account event journal", () => {
 describe("LeaseStore event journal", () => {
 	it("records a job event for the account that owns the repository when it is written", () => {
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		try {
 			store.configure(configuration("mine"), 0, at);
@@ -223,7 +223,7 @@ describe("LeaseStore event journal", () => {
 	it("reads exactly the account's events, whoever filled the journal", () => {
 		const database = new DatabaseSync(":memory:");
 		const store = new LeaseStore(":memory:", database, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		try {
 			store.putControlRecord("first", "mine", "{}", at);
@@ -291,7 +291,7 @@ describe("LeaseStore event journal", () => {
 	it("reads through the account index and fails without it, never by walking the journal", () => {
 		const database = new DatabaseSync(":memory:");
 		const store = new LeaseStore(":memory:", database, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		try {
 			store.putControlRecord("first", "mine", "{}", at);
@@ -330,7 +330,7 @@ describe("LeaseStore event journal", () => {
 		insert.run(`{"type":"ci.JobQueued","at":"${at}","detail":"{}"}`);
 		insert.run(`{"type":"ci.LeaseReserved","at":"${at}","accountId":"mine"}`);
 		const store = new LeaseStore(":memory:", database, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		try {
 			expect(

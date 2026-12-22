@@ -791,8 +791,6 @@ export const InfisicalProjectIdentityListMembershipSchema: GenMessage<InfisicalP
   messageDesc(file_adapter_infisical, 29);
 
 /**
- * GET /api/v1/projects/{projectId}/identities: assigned project roles.
- *
  * @generated from message hobo.adapter_infisical.InfisicalProjectIdentityListResponse
  */
 export type InfisicalProjectIdentityListResponse = Message<"hobo.adapter_infisical.InfisicalProjectIdentityListResponse"> & {

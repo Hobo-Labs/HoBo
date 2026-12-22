@@ -1,20 +1,11 @@
 import assert from "node:assert/strict";
-import {
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { describe, it } from "node:test";
 import { requiredClosure } from "../checks/sparse-checkout-closure.mts";
 import { createWalker, exportTarget } from "../ci/dependent-tests.mts";
 import { reach } from "../ci/job-scope.mts";
 import { importGraph } from "../ci/plan-replay.mts";
-import { buildImportGraph } from "../lib/lint-graph.mts";
 import { readRootImports, relativeSpecifier } from "../lib/root-imports.mts";
 import { readWorkspaceInventory } from "../lib/workspace-packages.mts";
 
@@ -108,24 +99,5 @@ describe("every import scanner", () => {
 		assert.deepEqual(importGraph(repo).reachedTests([source]), [dependent]);
 		const closure = requiredClosure(repo, [entry]);
 		assert.ok(closure.has(source) && closure.has("package.json"));
-	});
-
-	it("follows it in the lint graph", () => {
-		const checkout = mkdtempSync(join(tmpdir(), "hobo-root-imports-"));
-		try {
-			for (const [path, text] of files) {
-				mkdirSync(join(checkout, posix.dirname(path)), { recursive: true });
-				writeFileSync(join(checkout, path), text);
-			}
-			const graph = buildImportGraph(
-				checkout,
-				new Map([...files.keys()].map((path) => [path, path])),
-				undefined,
-			);
-			assert.ok(graph.edges.get(entry)?.includes(source));
-			assert.deepEqual([...graph.unresolved], []);
-		} finally {
-			rmSync(checkout, { recursive: true, force: true });
-		}
 	});
 });

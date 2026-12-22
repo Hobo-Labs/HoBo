@@ -133,7 +133,8 @@ input. The relay's own commands and events are independent of it.
 ## The relay as a HoBo app
 
 HoBo deploys its own relay, so the relay is declared in HoBo's own app model.
-[`src/bindle.ts`](src/bindle.ts) is the Bindle (`hobo-ci-relay`), at the path the
+[`src/bindle.ts`](src/bindle.ts) re-exports the Bindle (`hobo-ci-relay`), declared
+in [`@hobo/ci`](../ci/README.md#what-the-relay-bindle-declares), at the path the
 CLI's project loader looks for (`src/bindle.ts`), so this directory is a HoBo
 project. Since ADR-0179 phase 4b it declares no database:
 

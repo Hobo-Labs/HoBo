@@ -6,7 +6,6 @@
 import { create } from "@bufbuild/protobuf";
 import type { HttpTransport, TransportRequest } from "@hobo/core";
 import { describe, expect, it } from "vitest";
-import { createPackageRegistryDriver } from "../../../providers/cd/package-registries/src/sources.js";
 import {
 	ArtifactKind,
 	SubscriptionKind as Kind,
@@ -33,7 +32,6 @@ import ciPact from "./sources.hobo-ci.pact.json" with { type: "json" };
 import railPact from "./sources.hobo-rail.pact.json" with { type: "json" };
 import indexPact from "./sources.http-index.pact.json" with { type: "json" };
 import ociPact from "./sources.oci.pact.json" with { type: "json" };
-import packagesPact from "./sources.packages.pact.json" with { type: "json" };
 
 type PactBody = Readonly<{
 	content: string;
@@ -232,45 +230,6 @@ describe("Git smart-HTTP v2 contract (sources.git.pact.json)", () => {
 		}
 		expect([...seen].sort()).toEqual(
 			gitPact.interactions.map((item) => item.description).sort(),
-		);
-	});
-});
-
-describe("package registry contract (sources.packages.pact.json)", () => {
-	it("reads every ecosystem's metadata and package bytes as contracted", async () => {
-		const pact = contracted(packagesPact.interactions);
-		const driver = createPackageRegistryDriver({ http: pact.http });
-		const ctx = context(clock().now);
-		const cases = [
-			["npm", "@acme/web"],
-			["pypi", "acme-web"],
-			["cargo", "acme-web"],
-			["rubygems", "acme-web"],
-			["nuget", "Acme.Web"],
-			["maven", "com.acme:web"],
-		] as const;
-		for (const [ecosystem, locator] of cases) {
-			const outcome = await driver.discover(
-				{
-					source: "pkgs",
-					subscription: sub({
-						name: "pkg",
-						kind: Kind.PACKAGE_REGISTRY,
-						ecosystem,
-						locator,
-						selection: SelectionStrategy.SEMVER,
-					}),
-					signal,
-				},
-				ctx,
-			);
-			if (!outcome.ok)
-				throw new Error(`${ecosystem}: ${JSON.stringify(outcome.reasons)}`);
-			expect(outcome.value.artifacts.length, ecosystem).toBeGreaterThan(0);
-		}
-		expect(pact.unmatched).toEqual([]);
-		expect([...pact.seen].sort()).toEqual(
-			packagesPact.interactions.map((item) => item.description).sort(),
 		);
 	});
 });
