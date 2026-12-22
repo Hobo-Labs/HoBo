@@ -346,4 +346,4 @@ DelayEffects reuses the mailbox count relation for a tracked revision across arb
 
 The `model/budget-scale.mts` proof uses [measured SMT dispatch](../../tools/model-check/README.md#standalone-smt-lib). Run `bash tools/model-check/install-native.sh` from the repository root to enable pinned native solvers on Linux x64. Keep Z3 installed for new or changed obligations and for machines without those binaries.
 
-Proof models in other packages import `@hobo-labs/engine/model/mailbox` and `@hobo-labs/engine/model/price-port` by package name.
+Proof models in other packages import `@hobo-labs/engine/model/mailbox` and `@hobo-labs/engine/model/price-port` by package name. These exports are for the workspace only: the published package does not include them.

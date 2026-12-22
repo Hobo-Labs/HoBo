@@ -2,6 +2,11 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { builtinModules } from "node:module";
 import path from "node:path";
+import {
+	type RootImports,
+	readRootImports,
+	relativeSpecifier,
+} from "./root-imports.mts";
 
 export const GRAPH_SOURCE = /\.(?:[cm]?[jt]s|[jt]sx|astro|vue|svelte)$/u;
 
@@ -89,10 +94,16 @@ class Resolver {
 	readonly #installedMemo = new Map<string, boolean>();
 	readonly #manifests = new Map<string, string>();
 	readonly #root: string;
+	readonly #rootImports: RootImports;
 
 	constructor(root: string, tracked: ReadonlySet<string>) {
 		this.#root = root;
 		this.#tracked = tracked;
+		this.#rootImports = readRootImports(
+			tracked.has("package.json")
+				? readFileSync(path.join(root, "package.json"), "utf8")
+				: undefined,
+		);
 		for (const file of tracked) {
 			if (path.posix.basename(file) !== "package.json") continue;
 			if (file.includes("node_modules/")) continue;
@@ -176,7 +187,8 @@ class Resolver {
 		return sources;
 	}
 
-	resolve(from: string, specifier: string): string[] | undefined {
+	resolve(from: string, written: string): string[] | undefined {
+		const specifier = relativeSpecifier(this.#rootImports, from, written);
 		if (specifier.startsWith(".")) {
 			const base = path.posix.normalize(
 				path.posix.join(path.posix.dirname(from), specifier),

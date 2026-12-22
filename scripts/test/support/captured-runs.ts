@@ -182,7 +182,7 @@ export class SimulatedGitHub {
 			createdAtMs: nowMs,
 			conclusion: "",
 		};
-		this.sweeps.push(own);
+		if (env.GITHUB_EVENT_NAME !== "workflow_dispatch") this.sweeps.push(own);
 		const code = await main(
 			{
 				GITHUB_TOKEN: "token",

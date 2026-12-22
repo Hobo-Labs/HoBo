@@ -259,8 +259,12 @@ describe("stale base preflight", () => {
 		const top = pull(2, bottom.branch);
 		const runner = (command: string, ...args: string[]) => {
 			assert.equal(command, "git");
-			if (args[0] === "fetch") {
+			if (args[0] === "ls-remote") {
 				assert.equal(args.at(-1), "refs/heads/main");
+				return `${base}\trefs/heads/main\n`;
+			}
+			if (args[0] === "fetch") {
+				assert.equal(args.at(-1), base);
 				return "";
 			}
 			if (args.includes("--is-shallow-repository")) return "false";
@@ -830,12 +834,13 @@ describe("GitHub refusals", () => {
 describe("layer merges through git", () => {
 	const recorded = (tips: Record<string, string>, layerTree = "tree1") => {
 		const calls: string[][] = [];
-		let fetched = "";
 		const run = (command: string, ...args: string[]) => {
 			calls.push([command, ...args]);
-			if (args[0] === "fetch") fetched = String(args.at(-1));
+			if (args[0] === "ls-remote") {
+				const ref = String(args.at(-1));
+				return tips[ref] ? `${tips[ref]}\t${ref}\n` : "";
+			}
 			if (args[1]?.endsWith("^{tree}")) return `${layerTree}\n`;
-			if (args[0] === "rev-parse") return `${tips[fetched] ?? ""}\n`;
 			if (args[0] === "merge-tree") return "tree1\n";
 			if (args[0] === "config")
 				return args[1] === "user.name" ? "Claude\n" : "noreply@anthropic.com\n";
@@ -890,6 +895,18 @@ describe("layer merges through git", () => {
 		assert.equal(
 			calls.some((call) => call.some((arg) => arg.endsWith("/merge"))),
 			false,
+		);
+	});
+
+	it("reads each tip from the remote, so another fetch in the checkout cannot change or remove it", () => {
+		const { gh, calls } = recorded({ "refs/heads/layer-1": "b".repeat(40) });
+		assert.equal(gh.branchTip("layer-1"), "b".repeat(40));
+		assert.throws(() => gh.branchTip("layer-9"), /refs\/heads\/layer-9/u);
+		assert(!calls.flat().includes("FETCH_HEAD"));
+		assert(
+			calls
+				.filter((call) => call[1] === "fetch")
+				.every((call) => call.includes("--no-write-fetch-head")),
 		);
 	});
 
