@@ -150,6 +150,17 @@ export async function recordLifecycle(): Promise<Exchange[]> {
 			record(lost),
 		),
 	);
+	const unprocessable = githubWorld();
+	unprocessable.faults.status = { prefix: "/git/blobs", status: 422 };
+	await refused(() =>
+		resolver().reconcile(
+			request({
+				artifactDigest: RELEASE_SITE.digest,
+				commitMessage: RELEASE_COMMIT_MESSAGE,
+			}),
+			record(unprocessable),
+		),
+	);
 	const raced = githubWorld();
 	worlds.add(raced);
 	await resolver().reconcile(request(), raced.transport);
