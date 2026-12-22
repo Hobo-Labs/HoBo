@@ -26,6 +26,9 @@ using it do not require a separately built cloud catalog package.
 
 Scripts order versions, timestamps and composite keys with the comparators in
 `packages/internal/core/kernel/src/order.ts`, imported from source.
+A script that keeps state in the user's HoBo home finds it with
+`resolveHoboHome` from `packages/internal/core/kernel/src/hobo-home.ts`, also
+imported from source.
 
 Run a script through its `package.json` entry where one exists (`pnpm run <name>`,
 or `node --experimental-strip-types scripts/dev/run-script.mts <name>` without pnpm).
