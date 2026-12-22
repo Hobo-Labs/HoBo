@@ -13,6 +13,7 @@ import {
 	runtimeAssets,
 	stopNod,
 } from "./guest.js";
+import { type DistroImage, imageDisk } from "./image.js";
 import type {
 	HostMessage,
 	ModelReply,
@@ -41,7 +42,7 @@ function hex(buffer: ArrayBuffer) {
 	).join("");
 }
 
-async function download(name: keyof NodAssets, asset: Pinned) {
+async function download(name: keyof NodAssets | "distro", asset: Pinned) {
 	const cache = await caches.open("hobo-nod-assets-v1");
 	const url = new URL(asset.url, self.location.href).href;
 	const cached = await cache.match(url);
@@ -114,6 +115,7 @@ async function start(memoryMiB: number) {
 			revision: manifest.revision,
 		},
 	};
+	const distro: DistroImage = manifest.distro;
 	const kernel = await WebAssembly.compileStreaming(fetch(bundledKernelUrl));
 	const template = bundledBoot(kernel).datadisk;
 	if (!template) throw new Error("The Linux disk template is missing.");
@@ -129,7 +131,9 @@ async function start(memoryMiB: number) {
 		);
 	machine = await createKernel({
 		kernel,
-		distro: new URL(`nod/${manifest.distro.url}`, self.location.href).href,
+		distro: imageDisk(distro, (part) =>
+			download("distro", { ...part, url: `nod/${part.url}` }),
+		),
 		disks: [disk],
 		memoryMiB,
 		aslr: true,

@@ -16,9 +16,11 @@ import {
 	type MergeFlowReport,
 	type OpenPull,
 	parseEnqueues,
+	parseLandable,
 	parseOpen,
 	parseRemovals,
 	parseRunRecords,
+	queueStall,
 	type Recorded,
 	removalReason,
 	renderReport,
@@ -26,6 +28,7 @@ import {
 	syncIssues,
 	THRESHOLDS_CUE,
 	type Thresholds,
+	withLandableSince,
 } from "../ci/merge-flow-metrics.mts";
 
 type OpenIssue = Readonly<{ number: number; title: string }>;
@@ -244,6 +247,39 @@ describe("merge flow core", () => {
 		assert.equal(quiet.signals.M2.state, "clear");
 	});
 
+	it("waits from when an old PR became ready or was retargeted to main before M2 counts it", () => {
+		const waiting = (event: string, minutes: number) =>
+			computeMetrics(
+				{
+					...empty,
+					open: withLandableSince(
+						[pull(10, "main", "h", 600)],
+						parseLandable(
+							[
+								{
+									event,
+									created_at: minutesBefore(minutes),
+									issue: { number: 10 },
+								},
+							],
+							empty.windowStart,
+							end,
+						),
+					),
+				},
+				thresholds,
+			).waitingOnMain;
+		for (const event of [
+			"ready_for_review",
+			"base_ref_changed",
+			"automatic_base_change_succeeded",
+		]) {
+			assert.deepEqual(waiting(event, 60), []);
+			assert.deepEqual(waiting(event, 61), [10]);
+		}
+		assert.deepEqual(waiting("labeled", 5), [10]);
+	});
+
 	it("raises M3 on a slow queue p90", () => {
 		const slow: Recorded = {
 			...empty,
@@ -360,7 +396,16 @@ describe("merge flow adapter parsing", () => {
 						status: "queued",
 						head_branch: "b",
 						created_at: minutesBefore(1),
+						updated_at: minutesBefore(0),
 						pull_requests: [{ base: { ref: "a" } }],
+					},
+					{
+						event: "merge_group",
+						conclusion: "success",
+						status: "completed",
+						head_branch: "q",
+						created_at: minutesBefore(9),
+						updated_at: minutesBefore(2),
 					},
 				],
 			}),
@@ -371,6 +416,15 @@ describe("merge flow adapter parsing", () => {
 					baseRefs: ["a"],
 					branch: "b",
 					createdAt: minutesBefore(1),
+					completedAt: undefined,
+				},
+				{
+					event: "merge_group",
+					conclusion: "success",
+					baseRefs: [],
+					branch: "q",
+					createdAt: minutesBefore(9),
+					completedAt: minutesBefore(2),
 				},
 			],
 		);
@@ -498,9 +552,10 @@ describe("merge flow workflow", () => {
 
 describe("merge flow M4: a queue entry without a run", () => {
 	const at = (clock: string) => `2026-12-20T${clock}:00Z`;
-	const queueRun = (number: number, clock: string) => ({
+	const queueRun = (number: number, clock: string, doneClock?: string) => ({
 		event: "merge_group",
-		conclusion: "success",
+		conclusion: doneClock === undefined ? "in_progress" : "success",
+		completedAt: doneClock === undefined ? undefined : at(doneClock),
 		baseRefs: ["main"],
 		branch: `gh-readonly-queue/main/pr-${number}-${number.toString(16).padStart(40, "0")}`,
 		createdAt: at(clock),
@@ -530,7 +585,7 @@ describe("merge flow M4: a queue entry without a run", () => {
 			{ number: 6317, at: at("05:45") },
 			{ number: 6293, at: at("05:58") },
 		],
-		runs: [queueRun(6317, "05:51")],
+		runs: [queueRun(6317, "05:51", "06:01")],
 	});
 	const m4 = (recorded: Recorded) =>
 		evaluate(recorded, {
@@ -556,24 +611,39 @@ describe("merge flow M4: a queue entry without a run", () => {
 		);
 	});
 
-	it("replays 2026-12-20: main idle since 05:57 while #6317's group is green names the oldest entry", () => {
-		const result = m4({
-			...stalled("06:28"),
-			runs: [queueRun(6317, "05:51"), queueRun(6316, "06:00")],
-		});
+	it("replays 2026-12-20: #6317's group is green from 06:01 while main stays idle, and names the oldest entry", () => {
+		const idle = (now: string, headDone: string) =>
+			m4({
+				...stalled(now),
+				runs: [
+					queueRun(6317, "05:51", "06:01"),
+					queueRun(6316, "05:50", headDone),
+				],
+			});
+		const result = idle("06:32", "06:01");
 		assert.equal(result.state, "breach");
 		assert.match(
 			result.summary,
 			/main idle 31 min with green queued groups behind #6316/u,
 		);
 		assert.match(result.evidence.join("\n"), /#6316, #6317/u);
-		assert.equal(
-			m4({
-				...stalled("06:27"),
-				runs: [queueRun(6317, "05:51"), queueRun(6316, "06:00")],
-			}).state,
-			"clear",
-		);
+		assert.match(result.evidence.join("\n"), /close #6316/u);
+		assert.equal(idle("06:31", "06:01").state, "clear");
+	});
+
+	it("does not advise closing a head whose group is building or has only just finished", () => {
+		for (const head of [
+			queueRun(6316, "06:20"),
+			queueRun(6316, "06:20", "06:31"),
+		]) {
+			const result = m4({
+				...stalled("06:32"),
+				runs: [queueRun(6317, "05:51", "06:01"), head],
+			});
+			assert.equal(result.state, "breach");
+			assert.match(result.evidence.join("\n"), /leave it queued/u);
+			assert.doesNotMatch(result.evidence.join("\n"), /close #/u);
+		}
 	});
 
 	it("does not call an idle main a stall when no queued group is green", () => {
@@ -581,11 +651,25 @@ describe("merge flow M4: a queue entry without a run", () => {
 			m4({
 				...stalled("06:40"),
 				runs: [
-					{ ...queueRun(6317, "05:51"), conclusion: "failure" },
-					{ ...queueRun(6316, "06:00"), conclusion: "in_progress" },
+					{ ...queueRun(6317, "05:51", "06:01"), conclusion: "failure" },
+					queueRun(6316, "06:00"),
 				],
 			}).state,
 			"clear",
+		);
+	});
+
+	it("counts every entry the queue built past", () => {
+		assert.match(
+			m4({
+				...stalled("06:00"),
+				enqueues: [
+					{ number: 6316, at: at("05:43") },
+					{ number: 6293, at: at("05:44") },
+					{ number: 6317, at: at("05:45") },
+				],
+			}).summary,
+			/^2 merge-queue entries without a merge_group run for over 10 min: #6316, #6293$/u,
 		);
 	});
 
@@ -623,9 +707,22 @@ describe("merge flow M4: a queue entry without a run", () => {
 		assert.doesNotMatch(result.summary, /#6322/u);
 		assert.match(
 			result.evidence.join("\n"),
-			/#6293 joined the merge queue at 2026-12-20T05:58:00Z and has had no merge_group run for 11 min, while it heads the queue, which builds nothing past it; close #6293/u,
+			/#6293 joined the merge queue at 2026-12-20T05:58:00Z and has had no merge_group run for 11 min, while it has headed the queue since 2026-12-20T05:58:00Z and the queue builds nothing past it; close #6293/u,
 		);
 		assert.equal(m4(headless("06:08")).state, "clear");
+		const behindAnother = (now: string) =>
+			m4({
+				...headless(now),
+				enqueues: [
+					{ number: 6289, at: at("05:40") },
+					...headless(now).enqueues,
+				],
+				removals: [
+					{ number: 6289, at: at("06:09"), byBot: true, mergedAt: at("06:09") },
+				],
+			}).state;
+		assert.equal(behindAnother("06:19"), "clear");
+		assert.equal(behindAnother("06:20"), "breach");
 	});
 
 	it("clears once the entry runs or leaves the queue", () => {
@@ -654,6 +751,10 @@ describe("merge flow M4: a queue entry without a run", () => {
 			number: fc.integer({ min: 1000, max: 9999 }),
 			addedMinute: fc.integer({ min: 0, max: 120 }),
 			runAfter: fc.option(fc.integer({ min: 0, max: 60 }), { nil: undefined }),
+			greenAfter: fc.option(fc.integer({ min: 1, max: 30 }), {
+				nil: undefined,
+			}),
+			completionRecorded: fc.boolean(),
 			removedAfter: fc.option(fc.integer({ min: 1, max: 60 }), {
 				nil: undefined,
 			}),
@@ -664,14 +765,33 @@ describe("merge flow M4: a queue entry without a run", () => {
 		number: number;
 		addedMinute: number;
 		runAfter: number | undefined;
+		greenAfter: number | undefined;
+		completionRecorded: boolean;
 		removedAfter: number | undefined;
 	}>;
 	const iso = (minute: number) =>
 		new Date(origin + minute * MINUTE).toISOString();
-	const world = (all: readonly Generated[], nowMinute: number): Recorded => ({
+	const greenMinute = (entry: Generated) =>
+		entry.runAfter === undefined || entry.greenAfter === undefined
+			? undefined
+			: entry.addedMinute + entry.runAfter + entry.greenAfter;
+	const world = (
+		all: readonly Generated[],
+		nowMinute: number,
+		landings: readonly number[] = [],
+	): Recorded => ({
 		...empty,
-		windowStart: iso(-60),
+		windowStart: iso(-1000),
 		windowEnd: iso(nowMinute),
+		landed: landings
+			.filter((minute) => minute <= nowMinute)
+			.map((minute, index) => ({
+				number: index + 1,
+				createdAt: iso(-1000),
+				mergedAt: iso(minute),
+				readyAt: null,
+				queuedAt: null,
+			})),
 		open: all.map((entry) => ({
 			number: entry.number,
 			base: "main",
@@ -696,20 +816,86 @@ describe("merge flow M4: a queue entry without a run", () => {
 					]
 				: [],
 		),
-		runs: all.flatMap((entry) =>
-			entry.runAfter !== undefined &&
-			entry.addedMinute + entry.runAfter <= nowMinute
-				? [
-						{
-							...queueRun(entry.number, "00:00"),
-							createdAt: iso(entry.addedMinute + entry.runAfter),
-						},
-					]
-				: [],
-		),
+		runs: all.flatMap((entry) => {
+			if (
+				entry.runAfter === undefined ||
+				entry.addedMinute + entry.runAfter > nowMinute
+			)
+				return [];
+			const done = greenMinute(entry);
+			const green = done !== undefined && done <= nowMinute;
+			return [
+				{
+					...queueRun(entry.number, "00:00"),
+					createdAt: iso(entry.addedMinute + entry.runAfter),
+					conclusion: green ? "success" : "in_progress",
+					completedAt:
+						green && entry.completionRecorded ? iso(done) : undefined,
+				},
+			];
+		}),
+	});
+	const landings = fc.array(fc.integer({ min: -200, max: 240 }), {
+		maxLength: 3,
 	});
 
-	it("reports every stalled entry within the threshold once it heads the queue or a later entry has run, and never one that ran or left", () => {
+	it("calls the queue stalled exactly when one green group stayed queued for longer than the limit and nothing landed", () => {
+		fc.assert(
+			fc.property(
+				entries,
+				landings,
+				fc.integer({ min: 0, max: 240 }),
+				(all, landed, nowMinute) => {
+					const first = nowMinute - thresholds.maxQueueStallMinutes - 1;
+					const interval = Array.from(
+						{ length: nowMinute - first + 1 },
+						(_, offset) => first + offset,
+					);
+					const greenAndQueued = (entry: Generated, minute: number) => {
+						const green = greenMinute(entry);
+						return (
+							entry.completionRecorded &&
+							green !== undefined &&
+							green <= minute &&
+							(entry.removedAfter === undefined ||
+								minute < entry.addedMinute + entry.removedAfter)
+						);
+					};
+					const expected =
+						all.some((entry) =>
+							interval.every((minute) => greenAndQueued(entry, minute)),
+						) && interval.slice(1).every((minute) => !landed.includes(minute));
+					assert.equal(
+						queueStall(world(all, nowMinute, landed), thresholds) !== null,
+						expected,
+					);
+				},
+			),
+			{ numRuns: 1000 },
+		);
+	});
+
+	it("gives the same M4 result however long main was quiet before the first enqueue", () => {
+		fc.assert(
+			fc.property(
+				entries,
+				fc.integer({ min: 0, max: 240 }),
+				fc.integer({ min: 0, max: 600 }),
+				(all, nowMinute, quiet) => {
+					const firstEnqueue = Math.min(
+						...all.map((entry) => entry.addedMinute),
+					);
+					assert.deepEqual(
+						m4(world(all, nowMinute, [firstEnqueue - quiet])),
+						m4(world(all, nowMinute, [firstEnqueue])),
+					);
+				},
+			),
+			{ numRuns: 500 },
+		);
+	});
+
+	it("reports every stalled entry within the threshold once it has headed the queue that long or a later entry has run, and never one that ran or left", () => {
 		fc.assert(
 			fc.property(
 				entries,
@@ -748,10 +934,32 @@ describe("merge flow M4: a queue entry without a run", () => {
 							queuedNow.filter(
 								(other) => other.addedMinute === entry.addedMinute,
 							).length === 1;
+						const headFor =
+							nowMinute -
+							Math.max(
+								entry.addedMinute,
+								...all
+									.filter(
+										(other) =>
+											other.addedMinute <= entry.addedMinute &&
+											other.number !== entry.number &&
+											left(other),
+									)
+									.map(
+										(other) => other.addedMinute + (other.removedAfter ?? 0),
+									),
+							);
+						const stuckAtHead =
+							heads && headFor > thresholds.maxRunlessEntryMinutes;
+						if (!overtaken && !stuckAtHead)
+							assert.ok(
+								!reported.has(entry.number) || !heads,
+								`too early #${entry.number}`,
+							);
 						if (
 							!ran(entry) &&
 							!left(entry) &&
-							(overtaken || heads) &&
+							(overtaken || stuckAtHead) &&
 							nowMinute - entry.addedMinute > thresholds.maxRunlessEntryMinutes
 						)
 							assert.ok(reported.has(entry.number), `missed #${entry.number}`);

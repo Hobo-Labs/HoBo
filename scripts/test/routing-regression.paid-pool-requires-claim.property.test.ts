@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { authorizeObservedPools } from "../../packages/internal/ci/core/src/pool-authorization.ts";
+import { authorizeObservedPools } from "#hobo/ci-core/pool-authorization";
 
 it("#3492: paid pools need a claim bound to the selected runner", async () => {
 	const pool = {

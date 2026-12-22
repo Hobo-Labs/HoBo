@@ -78,6 +78,7 @@ export type OpenPull = Readonly<{
 	head: string;
 	draft: boolean;
 	createdAt: string;
+	landableSince?: string;
 }>;
 
 export type QueueRemoval = Readonly<{
@@ -87,7 +88,7 @@ export type QueueRemoval = Readonly<{
 	mergedAt: string | null;
 }>;
 
-export type QueueAdd = Readonly<{
+export type PullEvent = Readonly<{
 	number: number;
 	at: string;
 }>;
@@ -98,6 +99,7 @@ export type RunRecord = Readonly<{
 	baseRefs: readonly string[];
 	branch: string;
 	createdAt: string;
+	completedAt?: string | undefined;
 }>;
 
 export type Recorded = Readonly<{
@@ -107,7 +109,7 @@ export type Recorded = Readonly<{
 	landed: readonly LandedPull[];
 	open: readonly OpenPull[];
 	removals: readonly QueueRemoval[];
-	enqueues: readonly QueueAdd[];
+	enqueues: readonly PullEvent[];
 	runs: readonly RunRecord[];
 	truncated: boolean;
 }>;
@@ -136,14 +138,17 @@ export type RunlessEntry = Readonly<{
 	number: number;
 	queuedAt: string;
 	waitedMinutes: number;
+	headSince: string;
 	overtakenBy: number | null;
 }>;
 
 export type QueueStall = Readonly<{
 	idleMinutes: number;
+	since: string;
 	green: readonly number[];
 	head: number;
 	headQueuedAt: string;
+	headStuck: boolean;
 }>;
 
 export type MergeFlowMetrics = Readonly<{
@@ -211,7 +216,8 @@ function round(value: number): number {
 }
 
 function plural(count: number, word: string): string {
-	return `${count} ${word}${count === 1 ? "" : "s"}`;
+	if (count === 1) return `1 ${word}`;
+	return `${count} ${/[^aeiou]y$/u.test(word) ? `${word.slice(0, -1)}ies` : `${word}s`}`;
 }
 
 export function percentile(
@@ -346,19 +352,59 @@ export function queuedEntries(recorded: Recorded): Map<number, string> {
 	return queued;
 }
 
-function queueRunSince(
+function later(left: string, right: string): string {
+	return ms(right) > ms(left) ? right : left;
+}
+
+function queueRunsSince(
 	recorded: Recorded,
 	number: number,
 	since: string,
-	conclusion?: string,
-): boolean {
-	return recorded.runs.some(
+): RunRecord[] {
+	return recorded.runs.filter(
 		(run) =>
 			run.event === "merge_group" &&
 			queuedPull(run.branch) === number &&
-			ms(run.createdAt) >= ms(since) &&
-			(conclusion === undefined || run.conclusion === conclusion),
+			ms(run.createdAt) >= ms(since),
 	);
+}
+
+function headSince(
+	recorded: Recorded,
+	number: number,
+	queuedAt: string,
+): string {
+	return recorded.removals
+		.filter(
+			(removal) =>
+				removal.number !== number &&
+				ms(removal.at) > ms(queuedAt) &&
+				ms(removal.at) <= ms(recorded.windowEnd) &&
+				!recorded.enqueues.some(
+					(add) =>
+						add.number === removal.number &&
+						ms(add.at) > ms(queuedAt) &&
+						ms(add.at) <= ms(removal.at),
+				),
+		)
+		.map((removal) => removal.at)
+		.reduce(later, queuedAt);
+}
+
+function greenSince(
+	recorded: Recorded,
+	number: number,
+	queuedAt: string,
+): string | undefined {
+	return queueRunsSince(recorded, number, queuedAt)
+		.flatMap((run) =>
+			run.conclusion === "success" &&
+			run.completedAt !== undefined &&
+			ms(run.completedAt) <= ms(recorded.windowEnd)
+				? [run.completedAt]
+				: [],
+		)
+		.sort((left, right) => ms(left) - ms(right))[0];
 }
 
 export function runlessEntries(
@@ -367,7 +413,7 @@ export function runlessEntries(
 ): RunlessEntry[] {
 	const queued = queuedEntries(recorded);
 	const ranSince = (number: number, since: string) =>
-		queueRunSince(recorded, number, since);
+		queueRunsSince(recorded, number, since).length > 0;
 	const built = recorded.enqueues.filter((add) => ranSince(add.number, add.at));
 	const head = [...queued].sort(
 		([, left], [, right]) => ms(left) - ms(right),
@@ -383,12 +429,17 @@ export function runlessEntries(
 			const overtaker = built
 				.filter((add) => add.number !== number && ms(add.at) > ms(queuedAt))
 				.sort((left, right) => ms(left.at) - ms(right.at))[0];
-			return overtaker || number === head
+			const heads = headSince(recorded, number, queuedAt);
+			return overtaker ||
+				(number === head &&
+					minutesBetween(heads, recorded.windowEnd) >
+						thresholds.maxRunlessEntryMinutes)
 				? [
 						{
 							number,
 							queuedAt,
 							waitedMinutes: round(waited),
+							headSince: heads,
 							overtakenBy: overtaker?.number ?? null,
 						},
 					]
@@ -401,30 +452,37 @@ export function queueStall(
 	recorded: Recorded,
 	thresholds: Thresholds,
 ): QueueStall | null {
-	const landedAt = recorded.landed
-		.map((pull) => pull.mergedAt)
-		.filter((at) => ms(at) <= ms(recorded.windowEnd))
-		.reduce(
-			(last, at) => (ms(at) > ms(last) ? at : last),
-			recorded.windowStart,
-		);
-	const idle = minutesBetween(landedAt, recorded.windowEnd);
-	if (idle <= thresholds.maxQueueStallMinutes) return null;
 	const queued = [...queuedEntries(recorded)].sort(
 		(left, right) => ms(left[1]) - ms(right[1]),
 	);
-	const green = queued
-		.filter(([number, queuedAt]) =>
-			queueRunSince(recorded, number, queuedAt, "success"),
-		)
-		.map(([number]) => number);
+	const green = queued.flatMap(([number, queuedAt]) => {
+		const at = greenSince(recorded, number, queuedAt);
+		return at === undefined ? [] : [{ number, at }];
+	});
 	const head = queued[0];
-	if (green.length === 0 || head === undefined) return null;
+	const firstGreen = [...green].sort(
+		(left, right) => ms(left.at) - ms(right.at),
+	)[0];
+	if (head === undefined || firstGreen === undefined) return null;
+	const since = recorded.landed
+		.map((pull) => pull.mergedAt)
+		.filter((at) => ms(at) <= ms(recorded.windowEnd))
+		.reduce(later, firstGreen.at);
+	const overLimit = (at: string) =>
+		minutesBetween(at, recorded.windowEnd) > thresholds.maxQueueStallMinutes;
+	if (!overLimit(since)) return null;
+	const headRun = queueRunsSince(recorded, head[0], head[1]).sort(
+		(left, right) => ms(right.createdAt) - ms(left.createdAt),
+	)[0];
 	return {
-		idleMinutes: round(idle),
-		green,
+		idleMinutes: round(minutesBetween(since, recorded.windowEnd)),
+		since,
+		green: green.map((entry) => entry.number),
 		head: head[0],
 		headQueuedAt: head[1],
+		headStuck:
+			headRun === undefined ||
+			(headRun.completedAt !== undefined && overLimit(headRun.completedAt)),
 	};
 }
 
@@ -506,8 +564,10 @@ export function computeMetrics(
 				(pull) =>
 					pull.base === MAIN_BRANCH &&
 					!pull.draft &&
-					minutesBetween(pull.createdAt, recorded.windowEnd) >
-						thresholds.maxLandingGapMinutes,
+					minutesBetween(
+						pull.landableSince ?? pull.createdAt,
+						recorded.windowEnd,
+					) > thresholds.maxLandingGapMinutes,
 			)
 			.map((pull) => pull.number)
 			.sort((left, right) => left - right),
@@ -631,11 +691,15 @@ export function signalM4(
 	const { runlessEntries: entries, queueStall: stall } = metrics;
 	const evidence = entries.map(
 		(entry) =>
-			`#${entry.number} joined the merge queue at ${entry.queuedAt} and has had no merge_group run for ${entry.waitedMinutes} min, while ${entry.overtakenBy === null ? "it heads the queue, which builds nothing past it" : `#${entry.overtakenBy}, queued after it, has one`}; close #${entry.number} to take it out of the merge queue (turning auto-merge off leaves it queued), then reopen it and queue it again with \`pnpm run stack:land -- --apply --pr=${entry.number}\``,
+			`#${entry.number} joined the merge queue at ${entry.queuedAt} and has had no merge_group run for ${entry.waitedMinutes} min, while ${entry.overtakenBy === null ? `it has headed the queue since ${entry.headSince} and the queue builds nothing past it` : `#${entry.overtakenBy}, queued after it, has one`}; close #${entry.number} to take it out of the merge queue (turning auto-merge off leaves it queued), then reopen it and queue it again with \`pnpm run stack:land -- --apply --pr=${entry.number}\``,
 	);
 	if (stall)
 		evidence.push(
-			`nothing landed on main for ${stall.idleMinutes} min while ${plural(stall.green.length, "queued entry")} ${stall.green.length === 1 ? "has" : "have"} a green merge_group run (${stall.green.map((number) => `#${number}`).join(", ")}); the oldest entry, #${stall.head} (queued ${stall.headQueuedAt}), is the likely blocker: close #${stall.head} to take it out of the merge queue (turning auto-merge off leaves it queued), then reopen it and queue it again with \`pnpm run stack:land -- --apply --pr=${stall.head}\``,
+			`nothing landed on main in the ${stall.idleMinutes} min since ${stall.since}, although a queued merge_group run was green all that time (green now: ${stall.green.map((number) => `#${number}`).join(", ")}); the oldest entry is #${stall.head} (queued ${stall.headQueuedAt}): ${
+				stall.headStuck
+					? `it is the likely blocker, so close #${stall.head} to take it out of the merge queue (turning auto-merge off leaves it queued), then reopen it and queue it again with \`pnpm run stack:land -- --apply --pr=${stall.head}\``
+					: `leave it queued, because its merge_group run is still going or finished within the last ${thresholds.maxQueueStallMinutes} min`
+			}`,
 		);
 	const parts = [
 		...(entries.length > 0
@@ -925,17 +989,25 @@ export function parseRemovals(
 	});
 }
 
-export function parseEnqueues(
+const ENQUEUED = ["added_to_merge_queue"];
+const BECAME_LANDABLE = [
+	"ready_for_review",
+	"base_ref_changed",
+	"automatic_base_change_succeeded",
+];
+
+function parsePullEvents(
 	page: JsonValue | undefined,
+	kinds: readonly string[],
 	start: string,
 	end: string,
-): QueueAdd[] {
+): PullEvent[] {
 	return asList(page).flatMap((entry) => {
 		const event = asObject(entry);
 		const at = asText(event?.created_at);
 		const number = asNumber(asObject(event?.issue)?.number);
 		if (
-			asText(event?.event) !== "added_to_merge_queue" ||
+			!kinds.includes(asText(event?.event) ?? "") ||
 			number === undefined ||
 			at === undefined ||
 			!within(at, start, end)
@@ -945,17 +1017,49 @@ export function parseEnqueues(
 	});
 }
 
+export function parseEnqueues(
+	page: JsonValue | undefined,
+	start: string,
+	end: string,
+): PullEvent[] {
+	return parsePullEvents(page, ENQUEUED, start, end);
+}
+
+export function parseLandable(
+	page: JsonValue | undefined,
+	start: string,
+	end: string,
+): PullEvent[] {
+	return parsePullEvents(page, BECAME_LANDABLE, start, end);
+}
+
+export function withLandableSince(
+	open: readonly OpenPull[],
+	landable: readonly PullEvent[],
+): OpenPull[] {
+	return open.map((pull) => {
+		const since = landable
+			.filter((event) => event.number === pull.number)
+			.map((event) => event.at)
+			.reduce(later, pull.createdAt);
+		return since === pull.createdAt ? pull : { ...pull, landableSince: since };
+	});
+}
+
 export function parseRunRecords(page: JsonValue | undefined): RunRecord[] {
 	return asList(asObject(page)?.workflow_runs).flatMap((entry) => {
 		const run = asObject(entry);
 		const event = asText(run?.event);
 		if (event === undefined) return [];
+		const completedAt =
+			asText(run?.status) === "completed" ? asText(run?.updated_at) : undefined;
 		return [
 			{
 				event,
 				conclusion: asText(run?.conclusion) ?? asText(run?.status) ?? "",
 				branch: asText(run?.head_branch) ?? "",
 				createdAt: asText(run?.created_at) ?? "",
+				completedAt,
 				baseRefs: asList(run?.pull_requests).flatMap((pull) => {
 					const ref = asText(asObject(asObject(pull)?.base)?.ref);
 					return ref === undefined ? [] : [ref];
@@ -1040,12 +1144,14 @@ async function readQueueEvents(
 ): Promise<
 	Readonly<{
 		removals: QueueRemoval[];
-		enqueues: QueueAdd[];
+		enqueues: PullEvent[];
+		landable: PullEvent[];
 		truncated: boolean;
 	}>
 > {
 	const removals: QueueRemoval[] = [];
-	const enqueues: QueueAdd[] = [];
+	const enqueues: PullEvent[] = [];
+	const landable: PullEvent[] = [];
 	for (let page = 1; page <= MAX_EVENT_PAGES && budget.left(); page++) {
 		const document = await http.github(
 			`/repos/${repository}/issues/events?per_page=${PAGE_SIZE}&page=${page}`,
@@ -1053,11 +1159,12 @@ async function readQueueEvents(
 		const rows = asList(document);
 		removals.push(...parseRemovals(document, start, end));
 		enqueues.push(...parseEnqueues(document, start, end));
+		landable.push(...parseLandable(document, start, end));
 		const oldest = asText(asObject(rows.at(-1))?.created_at);
 		if (rows.length < PAGE_SIZE || (oldest && ms(oldest) < ms(start)))
-			return { removals, enqueues, truncated: false };
+			return { removals, enqueues, landable, truncated: false };
 	}
-	return { removals, enqueues, truncated: true };
+	return { removals, enqueues, landable, truncated: true };
 }
 
 async function readRuns(
@@ -1116,7 +1223,7 @@ export async function readRecorded(
 		windowStart: start,
 		windowEnd: end,
 		landed: landed.landed,
-		open: open.open,
+		open: withLandableSince(open.open, queue.landable),
 		removals: queue.removals,
 		enqueues: queue.enqueues,
 		runs: runs.runs,
