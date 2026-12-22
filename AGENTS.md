@@ -524,7 +524,7 @@ only turbo's hashing and log replay.
 Choose the fastest compatible tool measured on the same inputs. Compare diagnostics,
 output contents and both cold and warm times before changing runners. Do not introduce
 `tsc` or `tsx` commands in workspace automation. Use `tsrs/ast/is` for native AST
-guards. The `typescript-legacy` alias serves scripts that require the JavaScript compiler API.
+guards. Use TypeScript 7.1.2 exclusively, including compiler APIs and third-party dependencies.
 
 Every package `build` script compiles with `tsrs -p <tsconfig>`: tsrs is the
 Rust port of the TypeScript 7 compiler (Oxc project), type-checks like `tsc`,
