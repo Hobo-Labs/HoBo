@@ -16,12 +16,9 @@ import {
 	ReleaseFreightBlockedError,
 	validateReasonStructuredDetail,
 } from "@hobo/cd-release";
+import { SITE_V1 } from "@hobo/cloud-github/testing";
+import { digestOf as npmDigestOf, TARBALL } from "@hobo/cloud-npm/testing";
 import { describe, expect, it } from "vitest";
-import { SITE_V1 } from "../../../packages/internal/providers/cloud/github/test/support/world.js";
-import {
-	digestOf as npmDigestOf,
-	TARBALL,
-} from "../../../packages/internal/providers/cloud/npm/test/support/world.js";
 import { createCatalogResolverRealizer } from "../src/cd-runtime.js";
 import { CATALOG_REALIZER_LABELS as L } from "../src/provider-hosting-catalog.js";
 
