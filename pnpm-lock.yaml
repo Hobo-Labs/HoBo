@@ -4295,6 +4295,9 @@ importers:
       '@hobo/economics-pricing':
         specifier: workspace:*
         version: link:../../../economics/pricing
+      '@hobo/iac-alchemy-integration':
+        specifier: workspace:*
+        version: link:../../../../../tools/iac-alchemy-integration
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../../tools/repo-root
@@ -5460,6 +5463,12 @@ importers:
       '@effect/platform-node':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1))
+      '@hobo-labs/engine':
+        specifier: workspace:*
+        version: link:../../../../engine
+      '@hobo/economics-routing':
+        specifier: workspace:*
+        version: link:../../../economics/routing
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../../identity/core
