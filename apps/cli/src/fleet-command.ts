@@ -157,7 +157,7 @@ export type FleetIo = Readonly<{
 	writeText(path: string, text: string): Promise<void>;
 	readStdin(): Promise<Uint8Array>;
 	writeStdout(bytes: Uint8Array): Promise<void>;
-	newSignInKey(): SignInKey;
+	newSignInKey(): Promise<Outcome<SignInKey>>;
 	savePerson(credential: PersonCredential, key: SignInKey): Promise<void>;
 	agentEnroll(
 		request: AgentEnrollRequest,
@@ -653,7 +653,9 @@ const login: Handler = async (deps, argv) => {
 		tenant: { type: "string" },
 	});
 	noArgs(positionals);
-	const key = deps.io.newSignInKey();
+	const made = await deps.io.newSignInKey();
+	if (!made.ok) return failed(made.error, "Sign-in failed");
+	const key = made.value;
 	const credential = await signIn(deps, key, {
 		provider: text(values, "provider") ?? "oidc",
 		tenant: tenantOf(deps.io, values),
