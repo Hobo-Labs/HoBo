@@ -697,3 +697,7 @@ and removes the profile when the file ends.
 ## Shared test fixtures
 
 `test/route-fixture.ts` re-exports `routeFixture`, `testOperation` and `testStateOwnership` from `@hobo/iac-alchemy/test-harness`, a declared dependency, so turbo builds it first and impact selection sees the edge.
+
+## Ordering
+
+Tests compare mapped resources as `(FQN, Type)` key tuples ordered by `compareKeyTuples` from `@hobo/core/order`, not by the string form of each pair.

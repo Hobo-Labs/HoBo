@@ -4,6 +4,7 @@ import type { CredentialResolver } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
 import { canonicalJson } from "@hobo/cd-core/boundary";
 import { collectUnique } from "@hobo/core/collect-unique";
+import { compareInstants, instant } from "@hobo/core/order";
 import { z } from "zod";
 import { type JsonValue, parseJsonValue } from "./json.js";
 import { createTrustRootVerifier, SIGNATURE_PREFIX } from "./trust-root.js";
@@ -203,7 +204,10 @@ export function verifyFeedEnvelope(
 	if (
 		data.release.keyGeneration !== current.generation ||
 		data.release.rootDigest !== identity(current) ||
-		data.release.expiresAt > current.expiresAt
+		compareInstants(
+			instant(data.release.expiresAt),
+			instant(current.expiresAt),
+		) > 0
 	)
 		throw new Error("Untrusted desktop feed generation.");
 	verifyThreshold(data.release, data.signatures, [current], revoked);
