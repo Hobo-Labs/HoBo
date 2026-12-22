@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { it } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import fc from "fast-check";
-import { downloadAwsEmulatorPackage } from "../../packages/internal/providers/cloud/aws-yard/test/aws-emulator-download.mts";
+import { it } from "vitest";
+import { downloadAwsEmulatorPackage } from "./aws-emulator-download.mts";
 
 it("assembles the complete range set in byte order regardless of completion order", async () => {
 	await fc.assert(

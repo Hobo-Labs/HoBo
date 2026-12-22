@@ -76,6 +76,24 @@ function jsonEqual(
 	);
 }
 
+function onlyAddsImports(
+	before: JsonValue | undefined = {},
+	after: JsonValue | undefined = {},
+): boolean {
+	if (jsonEqual(before, after)) return true;
+	return (
+		isJsonObject(before) &&
+		isJsonObject(after) &&
+		Object.keys(before).every(
+			(name) =>
+				Object.hasOwn(after, name) && jsonEqual(before[name], after[name]),
+		) &&
+		Object.keys(after).every(
+			(name) => name.startsWith("#") && !name.includes("*"),
+		)
+	);
+}
+
 function addedRootLinks(
 	readRootFile: ReadRootFile | undefined,
 ): readonly string[] | undefined {
@@ -83,9 +101,23 @@ function addedRootLinks(
 	const base = parseRootObject(readRootFile("package.json", "base"));
 	const head = parseRootObject(readRootFile("package.json", "head"));
 	if (!base || !head) return undefined;
-	const { scripts: _baseScripts, devDependencies: before, ...baseRest } = base;
-	const { scripts: _headScripts, devDependencies: after, ...headRest } = head;
-	if (!jsonEqual(baseRest, headRest)) return undefined;
+	const {
+		scripts: _baseScripts,
+		imports: baseImports,
+		devDependencies: before,
+		...baseRest
+	} = base;
+	const {
+		scripts: _headScripts,
+		imports: headImports,
+		devDependencies: after,
+		...headRest
+	} = head;
+	if (
+		!jsonEqual(baseRest, headRest) ||
+		!onlyAddsImports(baseImports, headImports)
+	)
+		return undefined;
 	if (jsonEqual(before, after)) return [];
 	if (!isJsonObject(before) || !isJsonObject(after)) return undefined;
 	const added = Object.keys(after).filter(

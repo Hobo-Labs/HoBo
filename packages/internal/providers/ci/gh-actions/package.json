@@ -126,6 +126,10 @@
 			"types": "./dist/runner-usage.d.ts",
 			"default": "./dist/runner-usage.js"
 		},
+		"./testing": {
+			"types": "./dist/testing/index.d.ts",
+			"default": "./dist/testing/index.js"
+		},
 		"./webhook-signature": {
 			"types": "./dist/webhook-signature.d.ts",
 			"default": "./dist/webhook-signature.js"

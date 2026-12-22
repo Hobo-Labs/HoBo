@@ -1,4 +1,4 @@
-import type { GithubTransport } from "../../../src/github.js";
+import type { GithubTransport } from "../../github.js";
 import type { GithubSimulator } from "./simulator.js";
 
 export function simulatorTransport(sim: GithubSimulator): GithubTransport {

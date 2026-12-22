@@ -1,5 +1,6 @@
 import type { RelayJobMessage } from "@hobo/ci-core";
-import { signWebhookBody } from "../../../src/webhook-signature.js";
+import { stripReservedHeaders } from "@hobo/core/reserved-headers";
+import { signWebhookBody } from "../../webhook-signature.js";
 import type {
 	GithubSimulatorPort,
 	QueueJobInput,
@@ -13,6 +14,7 @@ import {
 	githubRoute,
 	requestViolations,
 } from "../pact-github-routes.js";
+import { uniqueMap } from "../unique-map.js";
 import type {
 	BillingUsageItem,
 	DeliveryRecord,
@@ -154,7 +156,7 @@ export class GithubSimulator implements GithubSimulatorPort {
 				? await mounted(
 						new Request(request.url, {
 							method: request.method,
-							headers: request.headers,
+							headers: stripReservedHeaders(request.headers),
 							body: body === "" ? null : body,
 						}),
 						this,
@@ -323,12 +325,14 @@ export class GithubSimulator implements GithubSimulatorPort {
 			runAttempt: message.runAttempt === 0 ? 1 : message.runAttempt,
 			event: message.event,
 			private: message.private,
-			fork: message.fork,
+			fork: message.fork ?? false,
 			actorId: message.actorId,
-			inputs: new Map(message.inputs.map((entry) => [entry.name, entry.value])),
+			inputs: uniqueMap(
+				message.inputs.map((entry) => [entry.name, entry.value]),
+			),
 			steps: message.steps.map((step) => ({
 				uses: step.uses,
-				with: new Map(step.inputs.map((entry) => [entry.name, entry.value])),
+				with: uniqueMap(step.inputs.map((entry) => [entry.name, entry.value])),
 			})),
 		};
 		return jobSnapshot(

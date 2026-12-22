@@ -855,7 +855,7 @@ export function selectRelevantChecks(
 		/^docs\/ci\/parity-scorecard\.md$/u,
 		/^scripts\/ci\/parity-scorecard\.mts$/u,
 		/^packages\/internal\/ci\/core\/(src|test\/support)\//u,
-		/^packages\/internal\/providers\/ci\/gh-actions\/(src|test\/support)\//u,
+		/^packages\/internal\/providers\/ci\/gh-actions\/src\//u,
 		/^apps\/cli\/(src\/ci-|test\/support\/ci-)/u,
 	]);
 	if (behaviorChanged || (parityChanged && !options.promotion)) {
@@ -866,8 +866,6 @@ export function selectRelevantChecks(
 				"turbo",
 				"run",
 				"build",
-				// features/steps/**/*.ts loads on every run and imports these
-				// packages from source; their dependencies resolve through dist/.
 				"--filter=@hobo/testing-conformance^...",
 				"--filter=@hobo/example-cd-conformance-kit^...",
 				"--filter=@hobo/cli^...",

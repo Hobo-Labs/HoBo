@@ -6,6 +6,7 @@ import {
 	RelayJobMessageSchema,
 } from "@hobo/ci-core";
 import type { QueueJobInput } from "../github-simulator-port.js";
+import { uniqueMap } from "../unique-map.js";
 import {
 	type AttemptState,
 	jobJson,
@@ -411,7 +412,7 @@ export class SimulatorState {
 			throw new Error(`job ${answer.jobId} was not taken by this session`);
 		return this.complete(job.id, {
 			conclusion: answer.conclusion === "succeeded" ? "success" : "failure",
-			outputs: new Map(
+			outputs: uniqueMap(
 				answer.outputs.map((output) => [output.name, output.value]),
 			),
 			annotations: answer.annotations.map((annotation) => ({

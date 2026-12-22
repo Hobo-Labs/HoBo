@@ -3,7 +3,7 @@ import type {
 	ParsedJitConfig,
 	RunnerServiceClient,
 	RunnerSession,
-} from "../../../src/runner-protocol/port.js";
+} from "../../runner-protocol/port.js";
 import type { SimulatorState } from "./state.js";
 
 export const RUNNER_SERVICE_PATH = "/runner-service";

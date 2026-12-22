@@ -29,12 +29,12 @@ import {
 	fakeHostProcess,
 } from "@hobo/ci-gh-actions/machine-worker/testing";
 import { testRelayJobMessage } from "@hobo/ci-gh-actions/runner-order-testing";
-import { GithubSimulator } from "../../../../packages/internal/providers/ci/gh-actions/test/support/github-simulator/index.js";
 import {
+	GithubSimulator,
 	type SimulatedRunnerRun,
 	simulatedRunnerProgram,
 	simulatorMachineGithub,
-} from "../../../../packages/internal/providers/ci/gh-actions/test/support/machine-connect-simulator.js";
+} from "@hobo/ci-gh-actions/testing";
 import { FakeParityDriver, PARITY_ACCOUNT } from "./driver.js";
 
 const MACHINE_ID = "m-mac0";
