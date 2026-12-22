@@ -1,15 +1,39 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
-import { deltaOf, staleBase, staleReasons } from "../ci/stale-base.mts";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, before, describe, it } from "node:test";
+import fc from "fast-check";
+import {
+	affectedLanes,
+	packageLaneGlobs,
+	type ReadRootFile,
+} from "../ci/affected-lanes.mts";
+import {
+	deltaOf,
+	localHistory,
+	rootFileAt,
+	staleBase,
+	staleReasons,
+} from "../ci/stale-base.mts";
 
 const PACKAGES = new Set([
 	"packages/internal/ci/core/package.json",
 	"packages/internal/providers/secrets/bitwarden/package.json",
+	"packages/internal/providers/secrets/infisical/package.json",
 	"apps/cli/package.json",
 	"apps/site/package.json",
 ]);
 const exists = (path: string) => PACKAGES.has(path);
-const delta = (...paths: string[]) => deltaOf(paths, exists);
+const inputs = (readRootFile: ReadRootFile) => ({
+	exists,
+	globs: packageLaneGlobs(),
+	packageDir: (name: string) => (name === "@hobo/cli" ? "apps/cli" : undefined),
+	readRootFile,
+});
+const unreadable: ReadRootFile = () => undefined;
+const delta = (...paths: string[]) => deltaOf(paths, inputs(unreadable));
 
 describe("stale base", () => {
 	it("lets a pull request queue when the base changed only packages it does not change", () => {
@@ -119,6 +143,20 @@ describe("stale base", () => {
 			assert.deepEqual(staleReasons(config, delta(file)), [], file);
 			assert.deepEqual(staleReasons(delta(file), config), [], file);
 		}
+	});
+	it("queues #6626's pacts after main changed linted files in other packages", () => {
+		const infisical = "packages/internal/providers/secrets/infisical";
+		const pact = delta(`${infisical}/contracts/pacts/infisical-api.pact.json`);
+		const elsewhere = delta(
+			"packages/internal/providers/secrets/bitwarden/test/client.test.ts",
+			"scripts/ci/stale-base.mts",
+		);
+		assert.deepEqual(staleReasons(elsewhere, pact), []);
+		assert.deepEqual(staleReasons(pact, elsewhere), []);
+		const ownTest = delta(`${infisical}/test/client.test.ts`);
+		const shared = [`the base changed ${infisical}, which it also changes`];
+		assert.deepEqual(staleReasons(ownTest, pact), shared);
+		assert.deepEqual(staleReasons(pact, ownTest), shared);
 	});
 	it("refuses a whole-tree guard test change checked before the base changed any file", () => {
 		const removedLiteral = delta(
@@ -257,5 +295,346 @@ describe("common ancestor", () => {
 			),
 			/workspace definition/u,
 		);
+	});
+});
+
+describe("root configuration contents", () => {
+	const from = "a".repeat(40);
+	const to = "b".repeat(40);
+	const roots = ["package.json", "turbo.json"] as const;
+	type Roots = Readonly<Record<(typeof roots)[number], string>>;
+	const contents = fc.record({
+		"package.json": fc.oneof(
+			fc
+				.record({
+					scripts: fc.record({ "test:root": fc.constantFrom("a", "b") }),
+					packageManager: fc.constantFrom("pnpm@10", "pnpm@11"),
+				})
+				.map((manifest) => JSON.stringify(manifest)),
+			fc.constant("{"),
+		),
+		"turbo.json": fc.oneof(
+			fc
+				.record({
+					globalEnv: fc.constantFrom([], ["CI"]),
+					tasks: fc.dictionary(
+						fc.constantFrom("build", "//#test:root", "@hobo/cli#test"),
+						fc.record({ cache: fc.boolean() }),
+					),
+				})
+				.map((config) => JSON.stringify(config)),
+			fc.constant("{"),
+		),
+	});
+	const agrees = (readerOf: (base: Roots, head: Roots) => ReadRootFile) =>
+		fc.property(
+			contents,
+			contents,
+			fc.subarray([...roots, "apps/site/a.ts", "docs/a.md"], { minLength: 1 }),
+			(base, head, changed) => {
+				const selected = affectedLanes(
+					changed,
+					exists,
+					packageLaneGlobs(),
+					(path, side) =>
+						path === "package.json" || path === "turbo.json"
+							? (side === "base" ? base : head)[path]
+							: undefined,
+					inputs(unreadable).packageDir,
+				);
+				const checked = deltaOf(changed, inputs(readerOf(base, head)));
+				assert.equal(
+					checked.everything,
+					selected.mode === "all" ? selected.reason : undefined,
+				);
+				assert.deepEqual(
+					[...checked.packages].map((dir) => `--filter=./${dir}`),
+					selected.mode === "filtered" ? selected.filters : [],
+				);
+			},
+		);
+
+	it("classifies a diff exactly as lane selection does", () => {
+		fc.assert(
+			agrees((base, head) =>
+				rootFileAt(
+					(...args) => {
+						const [commit, path] = String(args[2]).split(":");
+						assert.deepEqual(args.slice(0, 2), ["cat-file", "blob"]);
+						assert.ok(commit === from || commit === to);
+						assert.ok(path === "package.json" || path === "turbo.json");
+						return (commit === from ? base : head)[path];
+					},
+					from,
+					to,
+					() => undefined,
+				),
+			),
+		);
+	});
+
+	it("finds the disagreement when the contents are not read", () => {
+		assert.equal(fc.check(agrees(() => unreadable)).failed, true);
+	});
+
+	it("counts a changed root lint script as a lint rule change", () => {
+		const manifest = (scripts: Record<string, string>) =>
+			JSON.stringify({ scripts });
+		const changed = (before: string, after: string) =>
+			deltaOf(
+				["package.json"],
+				inputs((_path, side) => (side === "base" ? before : after)),
+			);
+		const source = delta("apps/cli/src/index.ts");
+		assert.match(
+			staleReasons(
+				changed(manifest({ "lint:all": "a" }), manifest({ "lint:all": "b" })),
+				source,
+			).join(),
+			/lint rules/u,
+		);
+		assert.deepEqual(
+			staleReasons(
+				changed(manifest({ "test:root": "a" }), manifest({ "test:root": "b" })),
+				source,
+			),
+			[],
+		);
+	});
+});
+
+describe("drift in a partial clone", () => {
+	const CONTRACT =
+		"packages/internal/providers/ci/gh-actions/test/hosted-control.test.ts";
+	let dir = "";
+	let origin = "";
+	let clone = "";
+	let fork = "";
+	const env = Object.fromEntries(
+		Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
+	);
+	const git = (...args: string[]) =>
+		execFileSync(
+			"git",
+			["-c", "user.name=lane", "-c", "user.email=lane@localhost", ...args],
+			{ cwd: origin, encoding: "utf8", env },
+		).trim();
+	const commit = (from: string, files: Readonly<Record<string, string>>) => {
+		if (from) git("checkout", "--quiet", "--detach", from);
+		for (const [path, text] of Object.entries(files)) {
+			mkdirSync(dirname(join(origin, path)), { recursive: true });
+			writeFileSync(join(origin, path), text);
+		}
+		git("add", "--all");
+		git("commit", "--quiet", "-m", "change");
+		return git("rev-parse", "HEAD");
+	};
+	const manifest = (testRoot: string, extra = {}) =>
+		JSON.stringify({ scripts: { "test:root": testRoot }, ...extra });
+	const turbo = (dependsOn: string[], tasks = {}) =>
+		JSON.stringify({ tasks: { "//#test:root": { dependsOn }, ...tasks } });
+	const partialClone = (base: string, head: string) => {
+		git("update-ref", "refs/heads/main", base);
+		git("update-ref", "refs/heads/pull", head);
+		rmSync(clone, { recursive: true, force: true });
+		execFileSync(
+			"git",
+			["clone", "--quiet", "--filter=blob:none", `file://${origin}`, clone],
+			{ env },
+		);
+		return localHistory(clone);
+	};
+
+	before(() => {
+		dir = mkdtempSync(join(tmpdir(), "hobo-stale-base-"));
+		origin = join(dir, "origin");
+		clone = join(dir, "clone");
+		mkdirSync(origin);
+		git("init", "--quiet", "--initial-branch=main");
+		git("config", "uploadpack.allowFilter", "true");
+		git("config", "uploadpack.allowAnySHA1InWant", "true");
+		fork = commit("", {
+			"pnpm-workspace.yaml":
+				'packages:\n  - "packages/internal/providers/ci/*"\n  - "apps/*"\n',
+			"package.json": manifest("build --filter=@hobo/iac-alchemy"),
+			"turbo.json": turbo(["@hobo/iac-alchemy#build"]),
+			"apps/cli/package.json": JSON.stringify({ name: "@hobo/cli" }),
+			"packages/internal/providers/ci/gh-actions/package.json": JSON.stringify({
+				name: "@hobo/ci-gh-actions",
+			}),
+			[CONTRACT]: "before\n",
+		});
+	});
+	after(() => rmSync(dir, { recursive: true, force: true }));
+
+	it("queues #6609 after the root script and root task changes of #6610", () => {
+		const base = commit(fork, {
+			"package.json": manifest(
+				"build --filter=@hobo/iac-alchemy --filter=@hobo/yard-cloudflare",
+			),
+			"turbo.json": turbo([
+				"@hobo/iac-alchemy#build",
+				"@hobo/yard-cloudflare#build",
+			]),
+		});
+		const head = commit(fork, { [CONTRACT]: "after\n" });
+		const history = partialClone(base, head);
+		assert.deepEqual(staleBase(history, base, head), []);
+		assert.match(
+			staleBase(
+				(...args) => {
+					if (args[2] === `${fork}:package.json`) throw new Error("missing");
+					return history(...args);
+				},
+				base,
+				head,
+			).join(),
+			/workspace-wide input \(workspace-wide input changed: package\.json\)/u,
+		);
+	});
+
+	it("still refuses a changed toolchain pin and a changed shared task", () => {
+		const head = commit(fork, { [CONTRACT]: "after\n" });
+		for (const files of [
+			{
+				"package.json": manifest("build --filter=@hobo/iac-alchemy", {
+					packageManager: "pnpm@11",
+				}),
+			},
+			{ "turbo.json": turbo(["@hobo/iac-alchemy#build"], { build: {} }) },
+		]) {
+			const base = commit(fork, files);
+			assert.match(
+				staleBase(partialClone(base, head), base, head).join(),
+				/workspace-wide input/u,
+			);
+		}
+	});
+
+	it("maps a package task to its directory in the base tree", () => {
+		const base = commit(fork, {
+			"turbo.json": turbo(["@hobo/iac-alchemy#build"], {
+				"@hobo/ci-gh-actions#test": {},
+			}),
+		});
+		for (const [path, expected] of [
+			[CONTRACT, /changed packages\/internal\/providers\/ci\/gh-actions/u],
+			["apps/cli/a.ts", /^$/u],
+		] as const) {
+			const head = commit(fork, { [path]: "after\n" });
+			assert.match(
+				staleBase(partialClone(base, head), base, head).join(),
+				expected,
+			);
+		}
+	});
+
+	describe("a root workspace link added on main", () => {
+		const NAME = "@hobo/yard-cloudflare";
+		const YARD = "packages/internal/providers/cloud/cloudflare-yard";
+		const lock = (links: readonly string[], rest = "4.0.0") =>
+			[
+				"lockfileVersion: '9.0'",
+				"",
+				"importers:",
+				"",
+				"  .:",
+				"    devDependencies:",
+				...["@hobo/core", ...links].flatMap((name) => [
+					`      '${name}':`,
+					"        specifier: workspace:*",
+					`        version: link:${name}`,
+				]),
+				"",
+				"  apps/cli:",
+				"    dependencies:",
+				`      zod: ${rest}`,
+				"",
+			].join("\n");
+		const linked = (devDependencies: Readonly<Record<string, string>>) =>
+			manifest("build", {
+				devDependencies: { "@hobo/core": "workspace:*", ...devDependencies },
+			});
+		const start = (files: Readonly<Record<string, string>> = {}) =>
+			commit(fork, {
+				"pnpm-workspace.yaml":
+					'packages:\n  - "packages/internal/providers/ci/*"\n  - "packages/internal/providers/cloud/*"\n  - "apps/*"\n',
+				"package.json": linked({}),
+				"pnpm-lock.yaml": lock([]),
+				[`${YARD}/package.json`]: JSON.stringify({ name: NAME }),
+				"apps/cli/package.json": JSON.stringify({
+					name: "@hobo/cli",
+					dependencies: { [NAME]: "workspace:*" },
+				}),
+				"apps/cli/declared.ts": `import "${NAME}";\n`,
+				"apps/site/package.json": JSON.stringify({ name: "@hobo/site" }),
+				"apps/site/undeclared.ts": `import "${NAME}/catalog";\n`,
+				...files,
+			});
+		const reasons = (
+			from: string,
+			drift: Readonly<Record<string, string>>,
+			pull: string,
+		) => {
+			const base = commit(from, drift);
+			const head = commit(from, { [pull]: "after\n" });
+			return staleBase(partialClone(base, head), base, head).join();
+		};
+		const added = {
+			"package.json": linked({ [NAME]: "workspace:*" }),
+			"pnpm-lock.yaml": lock([NAME]),
+		};
+
+		it("queues #6609 after #6610, which linked a package #6609 does not name", () => {
+			const from = start();
+			assert.equal(reasons(from, added, CONTRACT), "");
+			assert.equal(reasons(from, added, "apps/cli/a.ts"), "");
+		});
+
+		it("refuses a package that names the link without declaring it", () => {
+			assert.match(
+				reasons(start(), added, "apps/site/a.ts"),
+				/the base changed apps\/site, which it also changes/u,
+			);
+		});
+
+		it("refuses every change that is more than an added link", () => {
+			const from = start();
+			for (const drift of [
+				{ ...added, "package.json": linked({ zod: "4.0.0" }) },
+				{
+					...added,
+					"package.json": manifest("build", { devDependencies: {} }),
+				},
+				{ ...added, "package.json": linked({ "@hobo/absent": "workspace:*" }) },
+			])
+				assert.match(
+					reasons(from, drift, CONTRACT),
+					/workspace-wide input changed: package\.json/u,
+				);
+			const unnamed = start({ "apps/site/undeclared.ts": "export {};\n" });
+			assert.equal(reasons(unnamed, added, CONTRACT), "");
+			assert.match(
+				reasons(
+					unnamed,
+					{ ...added, "pnpm-lock.yaml": lock([NAME], "4.0.1") },
+					CONTRACT,
+				),
+				/pnpm-lock\.yaml changed/u,
+			);
+			assert.match(
+				reasons(
+					start({
+						[`${YARD}/package.json`]: JSON.stringify({
+							name: NAME,
+							bin: "./cli.js",
+						}),
+					}),
+					added,
+					CONTRACT,
+				),
+				/workspace-wide input changed: package\.json/u,
+			);
+		});
 	});
 });

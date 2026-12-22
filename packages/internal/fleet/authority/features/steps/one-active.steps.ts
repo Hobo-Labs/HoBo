@@ -4,7 +4,7 @@ import {
 	createOneActiveWorld,
 	Health,
 	type OneActiveWorld,
-} from "../../../../packages/internal/fleet/authority/acceptance/index.js";
+} from "../../acceptance/index.js";
 
 let oneActive: OneActiveWorld | undefined;
 

@@ -18,11 +18,12 @@ export type RootConfigPath =
 	| "package.json"
 	| "turbo.json"
 	| "mise.toml"
-	| "mise.lock";
-export type ReadRootFile = (
-	path: RootConfigPath,
-	side: "base" | "head",
-) => string | undefined;
+	| "mise.lock"
+	| "pnpm-lock.yaml";
+export interface ReadRootFile {
+	(path: RootConfigPath, side: "base" | "head"): string | undefined;
+	readonly undeclaredUsers?: (name: string) => readonly string[] | undefined;
+}
 
 type JsonValue =
 	| string
@@ -75,14 +76,60 @@ function jsonEqual(
 	);
 }
 
-function rootManifestWidens(readRootFile: ReadRootFile | undefined): boolean {
-	if (!readRootFile) return true;
+function addedRootLinks(
+	readRootFile: ReadRootFile | undefined,
+): readonly string[] | undefined {
+	if (!readRootFile) return undefined;
 	const base = parseRootObject(readRootFile("package.json", "base"));
 	const head = parseRootObject(readRootFile("package.json", "head"));
-	if (!base || !head) return true;
-	const keys = new Set([...Object.keys(base), ...Object.keys(head)]);
-	return [...keys].some(
-		(key) => key !== "scripts" && !jsonEqual(base[key], head[key]),
+	if (!base || !head) return undefined;
+	const { scripts: _baseScripts, devDependencies: before, ...baseRest } = base;
+	const { scripts: _headScripts, devDependencies: after, ...headRest } = head;
+	if (!jsonEqual(baseRest, headRest)) return undefined;
+	if (jsonEqual(before, after)) return [];
+	if (!isJsonObject(before) || !isJsonObject(after)) return undefined;
+	const added = Object.keys(after).filter(
+		(name) => !Object.hasOwn(before, name),
+	);
+	const kept = Object.fromEntries(
+		Object.entries(after).filter(([name]) => !added.includes(name)),
+	);
+	return jsonEqual(before, kept) &&
+		added.every((name) => after[name] === "workspace:*")
+		? added
+		: undefined;
+}
+
+function onlyLocksRootLinks(
+	links: readonly string[],
+	readRootFile: ReadRootFile | undefined,
+): boolean {
+	const base = readRootFile?.("pnpm-lock.yaml", "base");
+	const head = readRootFile?.("pnpm-lock.yaml", "head");
+	if (links.length === 0 || base === undefined || head === undefined)
+		return false;
+	const start = head.indexOf("\nimporters:\n\n  .:\n");
+	const end = head.indexOf("\n\n  ", start + "\nimporters:\n\n".length);
+	if (start < 0 || end < 0) return false;
+	let root = head.slice(start, end + 1);
+	for (const name of links) {
+		const entry = root.indexOf(
+			`\n      '${name}':\n        specifier: workspace:*\n        version: link:`,
+		);
+		if (entry < 0) return false;
+		const version = root.indexOf("version: link:", entry);
+		root = root.slice(0, entry) + root.slice(root.indexOf("\n", version));
+	}
+	return head.slice(0, start) + root + head.slice(end + 1) === base;
+}
+
+export function rootLintScriptsChanged(read: ReadRootFile): boolean {
+	const base = parseRootObject(read("package.json", "base"))?.scripts;
+	const head = parseRootObject(read("package.json", "head"))?.scripts;
+	if (!isJsonObject(base) || !isJsonObject(head)) return true;
+	return [...new Set([...Object.keys(base), ...Object.keys(head)])].some(
+		(name) =>
+			/^(?:pre|post)?lint(?::|$)/u.test(name) && base[name] !== head[name],
 	);
 }
 
@@ -295,6 +342,33 @@ export function packageLaneGlobs(
 
 const PACKAGE_LANE_GLOBS = packageLaneGlobs();
 
+function filesNaming(
+	git: (...args: string[]) => string,
+	name: string,
+	tree: string,
+): readonly string[] {
+	try {
+		return git(
+			"grep",
+			"-lz",
+			"-F",
+			"-e",
+			name,
+			tree,
+			"--",
+			...PACKAGE_LANE_ROOTS,
+			":(exclude)*.md",
+		)
+			.split("\0")
+			.filter(Boolean)
+			.map((entry) => entry.slice(tree.length + 1));
+	} catch (error) {
+		if (error instanceof Error && "status" in error && error.status === 1)
+			return [];
+		throw error;
+	}
+}
+
 const NON_PACKAGE_DIRS: ReadonlySet<string> = new Set([
 	"tools/agent-plugins",
 	"tools/oxlint",
@@ -336,11 +410,81 @@ function packageLaneOf(
 		: { kind: "outside" };
 }
 
+function undeclaredUsersAt(
+	git: (...args: string[]) => string,
+	tree: string,
+	globs: readonly string[],
+	name: string,
+): readonly string[] | undefined {
+	const manifests = new Map<string, JsonObject | undefined>();
+	const manifestAt = (path: string) => {
+		if (!manifests.has(path)) {
+			const listed = git("ls-tree", "--name-only", "-z", tree, "--", path);
+			manifests.set(
+				path,
+				listed === ""
+					? undefined
+					: parseRootObject(git("cat-file", "blob", `${tree}:${path}`)),
+			);
+		}
+		return manifests.get(path);
+	};
+	const lanes = filesNaming(git, name, tree).map((path) =>
+		packageLaneOf(path, (file) => manifestAt(file) !== undefined, globs),
+	);
+	if (lanes.some((lane) => lane.kind === "widen")) return undefined;
+	const users = new Set(
+		lanes.flatMap((lane) => (lane.kind === "package" ? [lane.dir] : [])),
+	);
+	const targets = [...users].filter(
+		(dir) => manifestAt(`${dir}/package.json`)?.name === name,
+	);
+	if (
+		targets.length !== 1 ||
+		manifestAt(`${targets[0]}/package.json`)?.bin !== undefined
+	)
+		return undefined;
+	return [...users].filter((dir) => {
+		const manifest = manifestAt(`${dir}/package.json`);
+		return (
+			dir !== targets[0] &&
+			![
+				manifest?.dependencies,
+				manifest?.devDependencies,
+				manifest?.optionalDependencies,
+			].some((block) => isJsonObject(block) && Object.hasOwn(block, name))
+		);
+	});
+}
+
+export function undeclaredUsersIn(
+	git: (...args: string[]) => string,
+	trees: readonly string[],
+	globs: readonly string[] = PACKAGE_LANE_GLOBS,
+): (name: string) => readonly string[] | undefined {
+	if (trees.some((tree) => !/^(?:HEAD|[0-9a-f]{40})$/u.test(tree)))
+		throw new Error("Expected HEAD or immutable commit IDs to search");
+	return (name) => {
+		const users = new Set<string>();
+		for (const tree of trees) {
+			try {
+				const found = undeclaredUsersAt(git, tree, globs, name);
+				if (found === undefined) return undefined;
+				for (const dir of found) users.add(dir);
+			} catch {
+				return undefined;
+			}
+		}
+		return [...users].sort();
+	};
+}
+
 export function affectedLanes(
 	paths: readonly string[],
 	exists: (dir: string) => boolean = existsSync,
 	globs: readonly string[] = PACKAGE_LANE_GLOBS,
 	readRootFile?: ReadRootFile,
+	packageDir: (name: string) => string | undefined = workspacePackageDir,
 ): AffectedLanes {
 	const changed = paths
 		.map((path) => path.trim())
@@ -349,6 +493,8 @@ export function affectedLanes(
 		return { mode: "all", reason: "empty diff (base unresolved?)" };
 	const dirs = new Set<string>();
 	const turboPackages = new Set<string>();
+	const linkUsers = new Set<string>();
+	let links: readonly string[] = [];
 	let lockfileChanged = false;
 	for (const path of changed) {
 		if (path.split("/").some((part) => part === ".." || part === "."))
@@ -359,8 +505,22 @@ export function affectedLanes(
 			dirs.add(lane.dir);
 			continue;
 		}
-		if (path === "package.json" && rootManifestWidens(readRootFile))
-			return { mode: "all", reason: `workspace-wide input changed: ${path}` };
+		if (path === "package.json") {
+			const added = addedRootLinks(readRootFile);
+			const users = added?.map((name) => readRootFile?.undeclaredUsers?.(name));
+			if (added === undefined || users === undefined)
+				return { mode: "all", reason: `workspace-wide input changed: ${path}` };
+			for (const dirsNaming of users) {
+				if (dirsNaming === undefined)
+					return {
+						mode: "all",
+						reason: `workspace-wide input changed: ${path}`,
+					};
+				for (const dir of dirsNaming) linkUsers.add(dir);
+			}
+			links = added;
+			continue;
+		}
 		if (path === "turbo.json") {
 			const names = turboPackageNames(readRootFile);
 			if (names === undefined)
@@ -380,7 +540,7 @@ export function affectedLanes(
 		}
 	}
 	for (const name of [...turboPackages].sort()) {
-		const dir = workspacePackageDir(name);
+		const dir = packageDir(name);
 		if (dir === undefined)
 			return {
 				mode: "all",
@@ -390,11 +550,15 @@ export function affectedLanes(
 			return { mode: "all", reason: `${dir} removed or not a package` };
 		dirs.add(dir);
 	}
-	if (dirs.size === 0) {
-		if (lockfileChanged)
-			return { mode: "all", reason: "pnpm-lock.yaml changed" };
+	if (
+		dirs.size === 0 &&
+		lockfileChanged &&
+		!onlyLocksRootLinks(links, readRootFile)
+	)
+		return { mode: "all", reason: "pnpm-lock.yaml changed" };
+	for (const dir of linkUsers) dirs.add(dir);
+	if (dirs.size === 0)
 		return { mode: "skip", reason: "no package-lane inputs changed" };
-	}
 	return {
 		mode: "filtered",
 		filters: [...dirs].sort().map((dir) => `--filter=./${dir}`),
@@ -458,21 +622,25 @@ export function cliRootFileReader(baseRef: string): ReadRootFile {
 }
 
 export function diffRootFileReader(base: string): ReadRootFile {
-	return (path, side) => {
-		// An empty ref would make `git show :path` read the index, which
-		// matches a clean tree and would narrow. No base means widen.
+	const git = (...args: string[]) =>
+		execFileSync("git", args, {
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "ignore"],
+			maxBuffer: 64 * 1024 * 1024,
+		});
+	const read = (path: RootConfigPath, side: "base" | "head") => {
 		if (side === "base" && base === "") return undefined;
 		try {
 			return side === "head"
 				? readFileSync(new URL(`../../${path}`, import.meta.url), "utf8")
-				: execFileSync("git", ["show", "--end-of-options", `${base}:${path}`], {
-						encoding: "utf8",
-						stdio: ["ignore", "pipe", "ignore"],
-					});
+				: git("show", "--end-of-options", `${base}:${path}`);
 		} catch {
 			return undefined;
 		}
 	};
+	return Object.assign(read, {
+		undeclaredUsers: undeclaredUsersIn(git, ["HEAD"]),
+	});
 }
 
 type CheckTask = Readonly<{
