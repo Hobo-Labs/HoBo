@@ -32,8 +32,9 @@ file a red test lives in and another open pull request already changes it,
 it queues nothing and names that pull request.
 
 Before each request, `stack:land` fetches every layer it would land
-(`git fetch <repo> refs/heads/<branch>`) and compares the branch tip with the
-head GitHub reports. When one differs it sends nothing for that stack and
+(`git ls-remote <repo> refs/heads/<branch>`, then a fetch of that commit) and
+compares the branch tip with the head GitHub reports. It never reads or writes
+`FETCH_HEAD`, so another fetch in the same checkout cannot change the result. When one differs it sends nothing for that stack and
 reports:
 
 ```text
