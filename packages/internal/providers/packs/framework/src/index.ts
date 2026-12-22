@@ -74,7 +74,6 @@ export {
 } from "./errors.js";
 
 export {
-	comparePackVersions,
 	latestSatisfying,
 	type PackUpgradeAction,
 	type PackUpgradeInput,

@@ -1,3 +1,4 @@
+import { compareInstants, parseInstant } from "@hobo/core/order";
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-shape-in-symbol-names, anti-slop/no-runtime-typeof, anti-slop/require-safety-comment-for-type-assertion -- SAFETY: CLI flags and caught errors are untrusted input parsed here (text/list/num/oneOf); result data is an envelope payload serialized by cd-render, never read back. */
 /**
  * `hobo deploy` CD subcommands (ADR-0182 C2).
@@ -870,7 +871,9 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 							},
 						})),
 					),
-				].sort((a, b) => a.at.localeCompare(b.at));
+				].sort((a, b) =>
+					compareInstants(parseInstant(a.at), parseInstant(b.at)),
+				);
 				return done(
 					host,
 					"freight timeline",
