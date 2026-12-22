@@ -150,7 +150,7 @@ function verify(modules: Map<string, ts.SourceFile>) {
 				ts.isStringLiteral(spec) &&
 					clause &&
 					!clause.name &&
-					!clause.isTypeOnly &&
+					clause.phaseModifier !== ts.SyntaxKind.TypeKeyword &&
 					!node.attributes,
 			);
 			const bindings = clause.namedBindings;
