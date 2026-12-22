@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
 	bundledBoot,
 	createImageFromKwsparse,
@@ -75,7 +76,7 @@ const net = modelBackend(
 );
 
 const module = await loadKernelModule(
-	new URL(import.meta.resolve("unkernel/unkernel.wasm")),
+	pathToFileURL(join(site, "public/examples/browser/unkernel.wasm")),
 );
 const template = bundledBoot(module).datadisk;
 if (!template) throw new Error("No data disk template");
