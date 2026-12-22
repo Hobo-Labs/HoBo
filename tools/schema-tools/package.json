@@ -7,6 +7,32 @@
 	"files": [
 		"dist"
 	],
+	"exports": {
+		"./codegen": {
+			"types": "./dist/codegen.d.ts",
+			"default": "./dist/codegen.js"
+		},
+		"./cue": {
+			"types": "./dist/cue.d.ts",
+			"default": "./dist/cue.js"
+		},
+		"./cue-ts": {
+			"types": "./dist/cue-ts.d.ts",
+			"default": "./dist/cue-ts.js"
+		},
+		"./discover": {
+			"types": "./dist/discover.d.ts",
+			"default": "./dist/discover.js"
+		},
+		"./parse": {
+			"types": "./dist/parse.d.ts",
+			"default": "./dist/parse.js"
+		},
+		"./types": {
+			"types": "./dist/types.d.ts",
+			"default": "./dist/types.js"
+		}
+	},
 	"bin": {
 		"hobo-codegen": "./src/cli.ts"
 	},

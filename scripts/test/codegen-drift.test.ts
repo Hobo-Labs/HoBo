@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
-import { discoverDataModelPackages } from "../../tools/schema-tools/src/discover.ts";
+import { discoverDataModelPackages } from "#hobo/schema-tools/discover";
 import { hashCodegenInputs, runAffectedCodegen } from "../ci/codegen-drift.mts";
 import { listPackageDirs, REPO_ROOT } from "../lib/workspace-packages.mts";
 
