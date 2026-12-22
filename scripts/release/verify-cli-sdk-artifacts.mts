@@ -25,15 +25,11 @@ import { promisify } from "node:util";
 
 import { z } from "zod";
 import { guardLoopbackRequests } from "#hobo/core/loopback";
+import { readWorkspaceMap } from "../lib/workspace-packages.mts";
 import { distributionNames } from "./distributions.mts";
 import { loadNpmScopeMap } from "./npm-publish-scope.mts";
 
 const exec = promisify(execFile);
-const pnpmOverridesSchema = z.looseObject({
-	pnpm: z
-		.looseObject({ overrides: z.record(z.string(), z.string()).optional() })
-		.optional(),
-});
 
 function npmOverridesFromPnpm(pnpmOverrides: Readonly<Record<string, string>>) {
 	const pinned: Record<string, string> = {};
@@ -47,13 +43,6 @@ function npmOverridesFromPnpm(pnpmOverrides: Readonly<Record<string, string>>) {
 			underParent.set(parent, { ...underParent.get(parent), [child]: version });
 	}
 	return { ...pinned, ...Object.fromEntries(underParent) };
-}
-
-async function workspaceNpmOverrides(workspace: string) {
-	const manifest = pnpmOverridesSchema.parse(
-		JSON.parse(await readFile(join(workspace, "package.json"), "utf8")),
-	);
-	return npmOverridesFromPnpm(manifest.pnpm?.overrides ?? {});
 }
 
 const packageSchema = z.looseObject({
@@ -716,7 +705,7 @@ export async function verifyCliSdkArtifacts(
 			JSON.stringify({
 				name: "cli-sdk-consumer",
 				overrides: {
-					...(await workspaceNpmOverrides(workspace)),
+					...npmOverridesFromPnpm(readWorkspaceMap(workspace, "overrides")),
 					"effect@~4.1.7": "4.2.1",
 				},
 				version: "1.0.0",
