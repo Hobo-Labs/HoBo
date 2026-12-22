@@ -207,8 +207,7 @@ export function buildServiceImage(input: {
 	try {
 		const stage = SERVICE_IMAGES[input.id].stage;
 		if (stage === undefined) stageIrohRelay(staging.stagingRoot);
-		else
-			deployPackage(root, staging.stagingRoot, stage, false, staging.hardlink);
+		else deployPackage(root, staging.stagingRoot, stage, false);
 		writeFileSync(
 			join(staging.stagingRoot, ".dockerignore"),
 			stage === undefined

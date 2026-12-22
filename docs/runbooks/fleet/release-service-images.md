@@ -22,8 +22,9 @@ workflow to this description.
    full release train only. An `sdk-v` or `cli-v` tag ships none of them:
    the digest list is written empty and nothing is built.
 2. The authority and the witness are staged from `@hobo/fleet-authority`
-   with `pnpm deploy` and `bin/<name>` wrappers. The relay's build context
-   holds only `iroh-relay`: staging downloads the pinned release for the
+   with `scripts/release/bundle-workspace-app.mts` and `bin/<name>`
+   wrappers. The relay's build context holds only `iroh-relay`: staging
+   downloads the pinned release for the
    host's architecture and checks it against the same SHA-256 values as
    `fleet-integration.yml` before the Dockerfile copies it. Every Dockerfile
    takes `HOBO_TOOLCHAIN_IMAGE`, `HOBO_RELEASE_VERSION` and

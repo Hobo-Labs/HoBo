@@ -34,13 +34,11 @@ import {
 	RELEASE_OCI_STAGE_SPECS,
 	releaseOciAffectedImageIds,
 	releaseOciBundleArgs,
-	releaseOciDeployArgs,
 	releaseOciDockerignore,
 	releaseOciDockerignoreExcludes,
 	releaseOciPluginArgs,
 	releaseOciStagingLocation,
 	releaseOciTurboBuildArgs,
-	releasePnpmStore,
 	sdkOverlayExtractRoot,
 	stageReleaseOciApp,
 	stubPackages,
@@ -269,32 +267,7 @@ describe("release OCI app staging", () => {
 		]);
 	});
 
-	it("limits every deploy to the build host architecture", () => {
-		const storeDir = resolve("test-store/v11");
-		const specs = Object.values(RELEASE_OCI_STAGE_SPECS).filter(
-			(spec) => spec.kind === "deploy",
-		);
-		expect(specs).toHaveLength(3);
-		for (const spec of specs) {
-			const appDir = join("staging", spec.appPath);
-			expect(releaseOciDeployArgs(spec.packageName, appDir, storeDir)).toEqual([
-				"--filter",
-				spec.packageName,
-				"deploy",
-				"--prod",
-				"--prefer-offline",
-				"--config.inject-workspace-packages=true",
-				"--cpu=current",
-				"--os=current",
-				"--libc=current",
-				"--store-dir",
-				storeDir,
-				appDir,
-			]);
-		}
-	});
-
-	it("stages on a same-device store with hardlinks", () => {
+	it("stages beside a same-device store", () => {
 		const storeDir = resolve("test-store");
 		const options = {
 			root,
@@ -317,74 +290,9 @@ describe("release OCI app staging", () => {
 			storeDir,
 		});
 		expect(releaseOciStagingLocation("hobo-cli", options)).toEqual(location);
-		expect(
-			releaseOciDeployArgs("@hobo/cli", "app", storeDir, location.hardlink),
-		).toContain("--config.package-import-method=hardlink");
 	});
 
-	it("uses the configured store when pnpm is unavailable", () => {
-		const storeDir = resolve("/pnpm-store");
-		const emptyPath = mkdtempSync(join(tmpdir(), "hobo-no-pnpm-"));
-		try {
-			expect(
-				releasePnpmStore(root, {
-					pnpm_config_store_dir: storeDir,
-					PATH: emptyPath,
-				}),
-			).toBe(storeDir);
-		} finally {
-			rmSync(emptyPath, { recursive: true, force: true });
-		}
-	});
-
-	it("pins the workspace store for a deployment on another filesystem", () => {
-		const storeDir = releasePnpmStore(root);
-		const target = mkdtempSync(join(tmpdir(), "hobo-release-store-"));
-		try {
-			const { packageManager } = JSON.parse(
-				readFileSync(join(root, "package.json"), "utf8"),
-			);
-			writeFileSync(
-				join(target, "package.json"),
-				JSON.stringify({ packageManager }),
-			);
-			const result = spawnSync("pnpm", ["store", "path", "--silent"], {
-				cwd: target,
-				encoding: "utf8",
-				env: { ...process.env, pnpm_config_store_dir: storeDir },
-			});
-			expect(result.status, result.stderr).toBe(0);
-			expect(result.stdout.trim()).toBe(storeDir);
-			expect(releaseOciDeployArgs("@hobo/cli", target, storeDir)).toContain(
-				storeDir,
-			);
-			expect(() =>
-				releaseOciDeployArgs("@hobo/cli", target, "relative"),
-			).toThrow();
-		} finally {
-			rmSync(target, { recursive: true, force: true });
-		}
-	});
-
-	it("resolves an explicitly configured store to pnpm's versioned path", () => {
-		const configured = mkdtempSync(join(tmpdir(), "hobo-configured-store-"));
-		try {
-			const env = { ...process.env, pnpm_config_store_dir: configured };
-			const storeDir = releasePnpmStore(root, env);
-			const result = spawnSync("pnpm", ["store", "path", "--silent"], {
-				cwd: root,
-				encoding: "utf8",
-				env,
-			});
-			expect(result.status, result.stderr).toBe(0);
-			expect(storeDir).toBe(result.stdout.trim());
-			expect(storeDir).not.toBe(configured);
-		} finally {
-			rmSync(configured, { recursive: true, force: true });
-		}
-	});
-
-	it("keeps in-repo staging and default imports without a store", () => {
+	it("keeps in-repo staging without a store", () => {
 		expect(releaseOciStagingLocation("hobo-cli", { root, env: {} })).toEqual({
 			stagingRoot: join(root, "deploy/release/images/.staging/hobo-cli"),
 			hardlink: false,
