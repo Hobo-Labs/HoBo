@@ -21,8 +21,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
-import { ReleaseFreightBlockedError } from "@hobo/cd-release";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { ReleaseFreightBlockedError } from "#hobo/cd-release";
 import { camps } from "../../deploy/release/train.delivery.ts";
 import {
 	HOBO_CLI_DIST,

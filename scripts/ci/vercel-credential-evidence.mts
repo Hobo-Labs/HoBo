@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /** Read-only, trusted-main observation of two explicitly named GitHub secrets. */
 import { pathToFileURL } from "node:url";
+import { z } from "zod";
 import {
 	createFetchTransport,
 	createGuardedTransport,
-} from "@hobo/cloud-vercel";
-import { parseSecretRef, SecretValue } from "@hobo/manifest-bindings";
-import { z } from "zod";
+} from "#hobo/cloud-vercel";
+import { parseSecretRef, SecretValue } from "#hobo/manifest-bindings";
 
 const repository = "Hobo-Labs/HoBo";
 const workflowRef = `${repository}/.github/workflows/vercel-credential-evidence.yml@refs/heads/main`;

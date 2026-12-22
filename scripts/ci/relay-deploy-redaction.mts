@@ -2,7 +2,7 @@ import {
 	createProviderRedactor,
 	GLUED_BEARER_PATTERN,
 	LONG_TOKEN_RUN_PROFILE,
-} from "@hobo/redaction";
+} from "#hobo/redaction";
 
 export const redactRelayDeployText = createProviderRedactor({
 	...LONG_TOKEN_RUN_PROFILE,
