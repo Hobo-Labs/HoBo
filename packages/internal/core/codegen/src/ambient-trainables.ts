@@ -97,7 +97,9 @@ function namedEvaluation(holder: ts.Node, value: ts.Node): string | undefined {
 			typescript.isParameter(holder)) &&
 		holder.initializer === value
 	) {
-		return typescript.isIdentifier(holder.name) ? holder.name.text : undefined;
+		return holder.name && typescript.isIdentifier(holder.name)
+			? holder.name.text
+			: undefined;
 	}
 	if (
 		typescript.isBinaryExpression(holder) &&
@@ -108,7 +110,8 @@ function namedEvaluation(holder: ts.Node, value: ts.Node): string | undefined {
 		return typescript.isIdentifier(target) ? target.text : undefined;
 	}
 	if (typescript.isShorthandPropertyAssignment(holder)) {
-		return holder.objectAssignmentInitializer === value
+		return holder.objectAssignmentInitializer === value &&
+			typescript.isIdentifier(holder.name)
 			? holder.name.text
 			: undefined;
 	}
