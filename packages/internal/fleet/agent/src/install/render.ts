@@ -2,6 +2,7 @@ export const LAUNCHD_LABEL = "dev.hobo.fleet";
 export const SERVICE_NAME = "hobo-fleet";
 
 const AGENT_VARIABLES = [
+	"HOBO_HOME",
 	"HOBO_FLEET_AUTHORITY_URL",
 	"HOBO_FLEET_TENANT",
 	"HOBO_FLEET_HOME",
@@ -153,7 +154,7 @@ export function renderWindowsTask(argv: readonly string[]): string {
 		'<?xml version="1.0" encoding="UTF-8"?>',
 		"<!-- Written by `hobo fleet service install`; register with",
 		`     Register-ScheduledTask -TaskName ${SERVICE_NAME} -Xml (Get-Content -Raw <this file>).`,
-		"     The task runs with the user's environment: set HOBO_FLEET_* with setx. -->",
+		"     The task runs with the user's environment: set HOBO_HOME and HOBO_FLEET_* with setx. -->",
 		'<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">',
 		"  <RegistrationInfo>",
 		"    <Description>HoBo Fleet agent</Description>",
