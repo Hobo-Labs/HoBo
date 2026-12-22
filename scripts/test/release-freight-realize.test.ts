@@ -81,7 +81,7 @@ type Fixtures = Readonly<{
 	declareLatin1Transport: typeof import("#hobo/cloud-oci-registry").declareLatin1Transport;
 	githubWorld: typeof import("#hobo/cloud-github/testing/world").githubWorld;
 	TOKEN: string;
-	npm: typeof import("../../packages/internal/providers/cloud/npm/test/support/world.ts");
+	npm: typeof import("#hobo/cloud-npm/testing/world");
 	signer: typeof import("#hobo/cd-npm-signer");
 	sigstore: typeof import("#hobo/cd-core/testing/sigstore");
 }>;
@@ -212,9 +212,7 @@ describe.skipIf(!built)(
 				declareLatin1Transport: bytes.declareLatin1Transport,
 				githubWorld: github.githubWorld,
 				TOKEN: github.TOKEN,
-				npm: await import(
-					"../../packages/internal/providers/cloud/npm/test/support/world.ts"
-				),
+				npm: await import("#hobo/cloud-npm/testing/world"),
 				signer: await import("#hobo/cd-npm-signer"),
 				sigstore: await import("#hobo/cd-core/testing/sigstore"),
 			};
