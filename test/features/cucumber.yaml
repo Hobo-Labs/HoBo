@@ -1,7 +1,6 @@
 # Cucumber configuration for the repo-wide `test:behavior` lane.
 default:
   paths:
-    - "test/features/fleet/*.feature"
     - "test/features/cd-*.feature"
   import:
     - "test/features/steps/**/*.ts"

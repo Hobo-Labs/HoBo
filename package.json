@@ -149,7 +149,7 @@
 		"fleet:docs": "test -f scripts/checks/fleet-docs.mts || (echo 'fleet:docs: not built yet (scripts/checks/fleet-docs.mts)' >&2; exit 1) && node scripts/checks/fleet-docs.mts",
 		"fleet:moved-tests": "test -f scripts/checks/fleet-moved-tests.mts || (echo 'fleet:moved-tests: not built yet (scripts/checks/fleet-moved-tests.mts)' >&2; exit 1) && node scripts/checks/fleet-moved-tests.mts",
 		"fleet:outcome": "test -f scripts/ops/fleet-outcome.mts || (echo 'fleet:outcome: not built yet (scripts/ops/fleet-outcome.mts)' >&2; exit 1) && node scripts/ops/fleet-outcome.mts",
-		"fleet:soak": "test -f scripts/ops/fleet-soak.mts || (echo 'fleet:soak: not built yet (scripts/ops/fleet-soak.mts)' >&2; exit 1) && node --import ./scripts/lib/ts-loader.mts scripts/ops/fleet-soak.mts",
+		"fleet:soak": "pnpm --filter @hobo/fleet-authority run soak",
 		"fleet:verify": "test -f scripts/ops/fleet-verify.mts || (echo 'fleet:verify: not built yet (scripts/ops/fleet-verify.mts)' >&2; exit 1) && node scripts/ops/fleet-verify.mts",
 		"fleet:vocabulary": "test -f scripts/checks/fleet-vocabulary.mts || (echo 'fleet:vocabulary: not built yet (scripts/checks/fleet-vocabulary.mts)' >&2; exit 1) && node scripts/checks/fleet-vocabulary.mts",
 		"eval:hand-off-transcript": "node scripts/agent/audit-hand-off-transcript.mts",
