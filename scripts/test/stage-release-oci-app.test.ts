@@ -17,7 +17,10 @@ import { basename, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { loadReleaseOciManifest } from "../lib/release-oci-contract.mts";
-import { listPackageDirs } from "../lib/workspace-packages.mts";
+import {
+	listPackageDirs,
+	packageDirsByName,
+} from "../lib/workspace-packages.mts";
 import { makePluginReadable } from "../release/bundle-workspace-app.mts";
 import { distributions } from "../release/distributions.mts";
 import {
@@ -26,6 +29,7 @@ import {
 	compileCacheForUser,
 	dropPackageFiles,
 	moveExtractedPackageDir,
+	packageFile,
 	RELEASE_IMAGE_UID,
 	RELEASE_OCI_STAGE_SPECS,
 	releaseOciAffectedImageIds,
@@ -784,7 +788,7 @@ stageReleaseOciApp("hobo-sdk", process.argv[1], { root: process.argv[2], skipBui
 			),
 		);
 		for (const name of ["core", "sdk", "engine", "platform-sdk"])
-			roots.add("@hobo-labs/" + name);
+			roots.add(`@hobo-labs/${name}`);
 		expect(new Set(SDK_PACKAGES)).toEqual(roots);
 		expect(SDK_PACKAGES.length).toBe(roots.size);
 	});
@@ -877,6 +881,24 @@ describe("bundled app compile cache", () => {
 });
 
 describe("dropPackageFiles", () => {
+	it("names only files the installed packages hold", () => {
+		const packages = packageDirsByName(process.cwd());
+		const named = Object.entries(RELEASE_OCI_STAGE_SPECS).flatMap(
+			([image, spec]) => {
+				if (spec.kind !== "deploy") return [];
+				const own = join(packages.get(spec.packageName) ?? "", "node_modules");
+				const paths = [...spec.drop, ...("stub" in spec ? spec.stub : [])];
+				return paths.map((path) => {
+					const name = path.split("/", path.startsWith("@") ? 2 : 1).join("/");
+					const modules = existsSync(join(own, name)) ? own : "node_modules";
+					return { image, path, file: packageFile(modules, path) };
+				});
+			},
+		);
+		expect(named.length).toBeGreaterThan(0);
+		expect(named.filter(({ file }) => file === undefined)).toEqual([]);
+	});
+
 	it("drops staged package files and the bin links that pointed at them", () => {
 		const app = mkdtempSync(join(tmpdir(), "hobo-drop-"));
 		const store = join(app, "node_modules", ".pnpm");
