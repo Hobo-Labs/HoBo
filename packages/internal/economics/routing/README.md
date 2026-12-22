@@ -539,3 +539,6 @@ comparisons in `@hobo/core/order` against `dist/order.js`.
 ## SMT verification
 
 The `model/certify.mts` proof uses [measured SMT dispatch](../../../../tools/model-check/README.md#standalone-smt-lib). Run `bash tools/model-check/install-native.sh` from the repository root to enable pinned native solvers on Linux x64. Keep Z3 installed for new or changed obligations and for machines without those binaries.
+
+The tape proof imports the calculator journal-block proof as
+`@hobo/economics-calculator/model/journal-blocks`.

@@ -581,7 +581,7 @@ function createInfisicalClientInternal(
 					const answer = await request(
 						operation,
 						"GET",
-						`/api/v1/projects/${encodeURIComponent(bound.projectId)}/identities?limit=${PROJECT_IDENTITY_PAGE_SIZE}&offset=${offset}`,
+						`/api/v1/projects/${encodeURIComponent(bound.projectId)}/memberships/identities?limit=${PROJECT_IDENTITY_PAGE_SIZE}&offset=${offset}`,
 					);
 					const body = ok(operation, answer);
 					let page: ReturnType<
@@ -611,18 +611,18 @@ function createInfisicalClientInternal(
 				if (matches.length === 0)
 					throw new InfisicalError(operation, "not-found", { status: 404 });
 				const membership = matches.length === 1 ? matches[0] : undefined;
-				const projectId = membership?.identity?.projectId ?? "";
+				const ownProject = membership?.identity?.projectId ?? "";
 				if (
 					membership === undefined ||
 					membership.identity?.id !== parsedIdentityId ||
-					projectId !== bound.projectId ||
+					(ownProject !== "" && ownProject !== bound.projectId) ||
 					membership.roles.length === 0 ||
 					membership.roles.some((role) => role.role === "")
 				)
 					throw new InfisicalError(operation, "invalid-response");
 				return Object.freeze({
 					identityId: membership.identityId,
-					projectId,
+					projectId: bound.projectId,
 					roles: Object.freeze(membership.roles.map((role) => role.role)),
 				});
 			},

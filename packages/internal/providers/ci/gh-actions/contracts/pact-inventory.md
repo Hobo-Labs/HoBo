@@ -226,7 +226,7 @@ consumer expectations of each vendor's documented usage API: one month's usage
 and one refused credential each, and for Depot a month with no usage and an
 internal error. `provider-usage.consumer.test.ts` drives
 `DepotUsageReader`, `NamespaceUsageReader` and `WarpbuildUsageReader` through
-`pactBackedTransport` (`../test/support/provider-usage-pact.ts`), requiring
+`pactBackedTransport` (`../src/testing/provider-usage-pact.ts`), requiring
 no unmatched call and no fidelity violation. No provider has verified these
 pacts. No vendor verification or paid API
 call is claimed; a failing reader falls back to the ledger.

@@ -1,0 +1,11 @@
+{
+  "fix": "captured-run recovery, 2026-12-22",
+  "bug": "the sweep read only unfinished runs, so a run a captured job failed in seconds was never re-run or reported",
+  "edits": [
+    {
+      "file": "reroute-stranded.mts",
+      "find": "let failed = await recoverCapturedRuns(",
+      "replace": "let failed = await (async (..._: Parameters<typeof recoverCapturedRuns>) => 0)("
+    }
+  ]
+}

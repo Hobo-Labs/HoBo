@@ -6,7 +6,6 @@ import {
 	sign,
 } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import {
@@ -21,6 +20,7 @@ import {
 } from "@hobo/fleet-core";
 import { jwkThumbprint, memberIdFromJwk } from "@hobo/fleet-core/keys";
 import type { SignInKey } from "./fleet-command.js";
+import { defaultHoboHome } from "./hobo-home.js";
 import { isJsonObject, isJsonString, parseJsonObject } from "./json.js";
 
 export function hoboFleetHome(
@@ -29,7 +29,7 @@ export function hoboFleetHome(
 	const configured = env.HOBO_FLEET_HOME;
 	return configured !== undefined && configured.length > 0
 		? configured
-		: join(homedir(), ".hobo", "fleet");
+		: join(defaultHoboHome(env), "fleet");
 }
 
 export async function writeAtomic(

@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { create } from "@bufbuild/protobuf";
-import { describe, expect, it } from "vitest";
 import {
 	githubActionsBuild,
 	INTOTO_PAYLOAD_TYPE,
@@ -9,7 +8,8 @@ import {
 	ProvenanceSigningError,
 	signNpmProvenance,
 	type WorkflowRunBuild,
-} from "../../../../providers/cd/npm-signer/src/index.js";
+} from "@hobo/cd-npm-signer";
+import { describe, expect, it } from "vitest";
 import { ArtifactKind, ArtifactRefSchema } from "../../src/_generated/cd_pb.js";
 import {
 	isJsonArray,

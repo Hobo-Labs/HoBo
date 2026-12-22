@@ -3,16 +3,16 @@ import { FleetCapacitySchema } from "@hobo/fleet-core";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
 import {
-	runnerOfferCatalog as oracleCatalog,
-	runnerFinancialModel,
-} from "../../../providers/ci/runner-catalog/src/runner-financial-catalog.js";
-import {
 	AccountSchema,
 	LeaseSchema,
 	OfferSchema,
 } from "../src/_generated/ci_pb.js";
 import { runnerProvidersFromAccount } from "../src/runner-routing/index.js";
 import { combinedRunnerVisibility } from "../src/runner-routing/offers.js";
+import {
+	runnerOfferCatalog as oracleCatalog,
+	runnerFinancialModel,
+} from "./fixtures/runner-financial-models.js";
 
 const histories = fc.record({
 	isolated: fc.boolean(),
@@ -149,7 +149,7 @@ oracleProperty({
 		statement:
 			"A box uses observed fleet slots, capped by its offer, and is healthy only when the fleet and circuit breaker are healthy. Held payer leases cannot be hidden by an optimistic fleet snapshot; non-box occupancy counts held leases, not completed work. Projected offers retain their binding, label, budget, evidence and available allowance.",
 		authority:
-			"packages/internal/ci/core/test/runner-routing-offers.test.ts, fleet capacity and payer lease occupancy; apps/site/src/pages/ci/fleet-balancing.md, placement eligibility",
+			"packages/internal/providers/ci/runner-catalog/test/runner-routing-offers.test.ts, fleet capacity and payer lease occupancy; apps/site/src/pages/ci/fleet-balancing.md, placement eligibility",
 		limits:
 			"One connected offer with an exact payer and bounded nonnegative capacity and lease counts.",
 	},

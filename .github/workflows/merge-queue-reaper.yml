@@ -16,6 +16,7 @@ on:
 
 permissions:
   actions: write
+  checks: read
   contents: read
   issues: read
   pull-requests: read
@@ -50,6 +51,7 @@ jobs:
             .github/actions/ci-runner-preflight/merge-group-live.mts
             .github/actions/ci-runner-preflight/runner-binding.mts
             packages/internal/ci/core/src/pool-authorization.ts
+            scripts/ci/capture-recovery.mts
             scripts/ci/ledger-refresh.mts
             scripts/ci/merge-queue-head.mts
             scripts/ci/merge-queue-reaper.mts
@@ -68,7 +70,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           MERGE_QUEUE_REAPER_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry-run || 'false' }}
         run: node scripts/ci/merge-queue-reaper.mts
-      - name: Cancel and re-run runs whose jobs wait on a pool that is not picking jobs up
+      - name: Cancel and re-run runs whose jobs wait on a pool that is not picking jobs up, and re-run runs a captured job failed
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup-node.outcome == 'success' }}
         timeout-minutes: 10
         env:

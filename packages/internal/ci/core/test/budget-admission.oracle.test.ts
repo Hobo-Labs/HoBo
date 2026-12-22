@@ -5,7 +5,6 @@ import {
 	BudgetReservationSchema,
 } from "@hobo/economics-broker";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import {
 	AccountSchema,
 	ConfigurationSchema,
@@ -16,6 +15,7 @@ import {
 import { DesiredCiPolicySchema } from "../src/_generated/policy_pb.js";
 import type { CiSharedBudgetHooks } from "../src/shared-budget.js";
 import { LeaseStore } from "../src/store.js";
+import { hostedRunnerProviders as oracleProviders } from "./fixtures/hosted-runner-providers.js";
 
 const policy = fromJsonString(
 	DesiredCiPolicySchema,
