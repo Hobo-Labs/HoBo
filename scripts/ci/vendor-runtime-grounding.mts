@@ -7,7 +7,7 @@ import {
 } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 
-import ts from "typescript-legacy";
+import ts from "typescript";
 import { z } from "zod";
 
 type Manifest = {

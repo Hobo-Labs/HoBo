@@ -80,9 +80,10 @@ pnpm exec turbo run build --filter=@hobo/cli...
 pnpm run agent-plugin:build
 ```
 
-The build also copies the `typescript` package into `node_modules/typescript`
-beside the bundle, because code generation loads it and its library
-declarations at runtime. `agent-plugin:check` reports a bundle without it.
+The build also copies the `typescript` package and its native compiler for the
+build platform (`@typescript/typescript-<platform>-<arch>`) into `node_modules`
+beside the bundle, because code generation runs it and reads its library
+declarations at runtime. `agent-plugin:check` reports a bundle without either.
 
 AgentV's optional Pi SDK stays external to this bundle. AgentV can load the SDK
 at runtime when a user has installed it.

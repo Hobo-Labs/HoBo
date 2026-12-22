@@ -40,8 +40,7 @@ async function project(nodeTypes = false): Promise<string> {
 		module: "NodeNext",
 		moduleResolution: "NodeNext",
 		strict: true,
-		baseUrl: ".",
-		paths: { "~/*": ["src/*"] },
+		paths: { "~/*": ["./src/*"] },
 	};
 	const compilerOptions = nodeTypes
 		? { ...shared, types: ["node"], skipLibCheck: true }

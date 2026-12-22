@@ -70,6 +70,7 @@ export function writes(object: ts.Expression) {
 			strictEqual(p.expression.getText(), "state");
 			fields.set("...", "state");
 		} else if (ts.isShorthandPropertyAssignment(p)) {
+			ok(ts.isIdentifier(p.name));
 			ok(!fields.has(p.name.text));
 			fields.set(p.name.text, p.name.text);
 		} else {

@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { repoPath } from "@hobo/repo-root";
-import * as ts from "typescript";
+import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	applyPatternPlan,
@@ -99,7 +99,7 @@ describe("yard pattern application", () => {
 		if (!rendered) throw new Error("camp fragment missing");
 		const fragmentPath = join(root, "fragment.ts");
 		writeFileSync(fragmentPath, rendered.contents);
-		execFileSync(repoPath(import.meta.url, "node_modules/.bin/tsc"), [
+		execFileSync(repoPath(import.meta.url, "node_modules/.bin/tsrs"), [
 			"--noEmit",
 			"--ignoreConfig",
 			"--skipLibCheck",

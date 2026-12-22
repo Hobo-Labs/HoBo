@@ -31,12 +31,35 @@ bindings. Use the repository CUE version for validation and the Go integration.
 If the cached CUE executable fails its version check, validation stops and
 the cache stays intact. Run `mise install` and put the pinned CUE on PATH.
 
+Generation uses up to four concurrent cue-ts processes, each handling up to
+16 schema directories. The Go helper reuses files parsed by the CUE loader.
+The orchestrator checks each directory against the requested order before
+writing generated files.
+
+On Linux x64 with Go 1.26.11 and GOMAXPROCS=4, extracting 216 tracked
+schema directories took a median 2.71 s at a02c2cfa4 and 1.88 s with batching
+and parse reuse. The benchmark ran the stripped binaries sequentially,
+alternated order for seven measured pairs after a warmup pair, and captured
+stdout. The flattened JSON results matched for every run. These times exclude
+fixture vetting, protobuf generation and TypeScript emission.
+
+In a separate four-core run, with GOMAXPROCS=2 per process and JSON decoding
+included, the median across five shuffled rounds was 1.669 s for one worker,
+0.946 s for two, 0.713 s for four and 0.746 s for six. Four workers with
+batches of eight or 32 took 0.718 s and 0.915 s respectively. Each result
+matched the sequential baseline across all 216 directories.
+
+The TypeScript 7.1 content mapper in `scripts/checks/model-mapper` checks
+selected CUE and protobuf declarations with `noEmit`. Keep runtime validation
+and wire generation in this pipeline. The mapper does not produce those files.
+
 Source checkouts reuse up to four stripped cue-ts executables per platform
-and architecture in `tools/schema-tools/node_modules/.cache/hobo-cue-ts/`.
-The helper sources select an output slot so switching back to a recent
-revision can skip linking. Go checks the build ID on every new codegen
-process, including when two revisions share a slot. Repository commits do
-not stamp this local helper. Release bundles still use their shipped binary.
+and architecture in `tools/schema-tools/node_modules/.cache/hobo-cue-ts-v2/`.
+Each process builds and runs a private copy. Go checks its build ID and may
+reuse its linked executable. Completed outputs are published atomically for
+other processes. Private copies are cleaned up on a best-effort basis after a
+failed build or normal process exit. Abnormal termination or locked files may
+leave them behind. Release bundles still use their shipped binary.
 
 A replacement must consistently beat the incumbent on the same repository
 inputs with warmups, alternating order, repeated medians and all conversions
