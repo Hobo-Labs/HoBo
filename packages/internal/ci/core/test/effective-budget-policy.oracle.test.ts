@@ -1,13 +1,13 @@
 import { create, type JsonObject } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
-import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import { AccountSchema } from "../src/_generated/ci_pb.js";
 import {
 	ciQueueBudgetMs,
 	effectiveCiAccount,
 	parseCiPolicy,
 } from "../src/policy.js";
+import { hostedRunnerProviders as oracleProviders } from "./fixtures/hosted-runner-providers.js";
 
 const cap = fc.constantFrom(0, 1, 50, 100, 1000);
 const policyCase = fc.record({
