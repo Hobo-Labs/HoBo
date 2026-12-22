@@ -86,51 +86,20 @@ function check(label: string, ok: boolean, detail?: string): void {
 	if (!ok) failures.push(label);
 }
 
-async function verifyExampleLinks(browser: Browser, width: number) {
+async function verifyIntro(browser: Browser, width: number) {
 	const page = await browser.newPage({ viewport: { width, height: 844 } });
-	page.setDefaultTimeout(180_000);
-	const unexpected: string[] = [];
-	page.on("pageerror", (error) => unexpected.push(error.message));
 	await page.goto(`${origin}/HoBo/examples/`);
 	await page.locator(".guide-layout[aria-busy=false]").waitFor();
-	check(
-		`intro: no one-off trial frames at ${width}px`,
-		(await page.locator("[data-trial], .guide-intro iframe").count()) === 0,
-	);
 	const intro = page.locator(".guide-intro");
-	await intro.getByRole("link", { name: "Hello World" }).press("Enter");
-	await page.waitForURL("**/#hello");
-	await page.locator("[data-story=hello]").waitFor();
 	check(
-		`intro: Hello World opens the shared control at ${width}px`,
-		(await page.locator("[data-story]:visible").count()) === 1 &&
-			(await page.locator("[data-pick=hello][aria-current=true]").count()) ===
-				1,
-	);
-	await intro.getByRole("link", { name: "Nod" }).press("Enter");
-	await page.waitForURL("**/#nod");
-	const nod = page.locator("[data-story=nod]");
-	await nod.waitFor();
-	check(
-		`intro: Nod opens the shared control at ${width}px`,
-		(await page.locator("[data-story]:visible").count()) === 1 &&
-			(await nod
-				.getByRole("link", { name: "Explore Nod" })
-				.getAttribute("href")) === "/HoBo/apps/nod/" &&
-			(await page.locator("[data-run]").textContent())?.includes("Run Nod") ===
-				true &&
-			(await page.locator("[data-prompt]").isHidden()),
-	);
-	await page.goBack();
-	await page.locator("[data-story=hello]").waitFor();
-	check(
-		`intro: back returns from Nod to Hello World at ${width}px`,
-		(await nod.isHidden()) && (await page.locator("[data-prompt]").isVisible()),
-	);
-	check(
-		"intro: no page errors",
-		unexpected.length === 0,
-		unexpected.join(", "),
+		`intro: the guide opens the page with no extra copy, links or frames at ${width}px`,
+		(await page
+			.locator("main")
+			.evaluate((main) =>
+				main.firstElementChild?.hasAttribute("data-guide"),
+			)) === true &&
+			(await intro.locator("p").count()) === 1 &&
+			(await intro.locator("a, iframe").count()) === 0,
 	);
 	await page.close();
 }
@@ -138,21 +107,18 @@ async function verifyExampleLinks(browser: Browser, width: number) {
 interface NodTestWindow extends Window {
 	nodStarts?: number;
 	nodTerminations?: number;
-	rejectNodStop?: boolean;
-	holdNodStart?: boolean;
 	finishNodStart?(): void;
-	finishNodStop?(): void;
+	finishNodStop?(error?: string): void;
 }
 
-async function verifyNodNavigation(browser: Browser) {
+async function verifyNodPreview(browser: Browser) {
 	const page = await browser.newPage({
-		viewport: { width: 1440, height: 844 },
+		viewport: { width: 1280, height: 844 },
 	});
+	page.setDefaultTimeout(20_000);
 	await page.addInitScript({
 		content: `
 			const NativeWorker = window.Worker;
-			if (!("Suspending" in WebAssembly)) WebAssembly.Suspending = function () {};
-			if (!("promising" in WebAssembly)) WebAssembly.promising = function () {};
 			Object.defineProperty(navigator, "serviceWorker", { value: {
 				async register() { return { async update() {}, active: { state: "activated", postMessage() {} } }; },
 				addEventListener() {}, removeEventListener() {}
@@ -164,174 +130,86 @@ async function verifyNodNavigation(browser: Browser) {
 				postMessage(message) {
 					if (message.type === "start") {
 						window.nodStarts = (window.nodStarts ?? 0) + 1;
-						if (window.holdNodStart) window.finishNodStart = () => this.onmessage({ data: { type: "ready" } });
-						else queueMicrotask(() => this.onmessage({ data: { type: "ready" } }));
+						window.finishNodStart = () => this.onmessage({ data: { type: "ready" } });
 					}
 					if (message.type === "claim") queueMicrotask(() => this.onmessage({ data: { type: "claim", token: "test-owner-key" } }));
-					if (message.type === "stop") {
-						if (window.rejectNodStop) throw new Error("Nod shutdown failed");
-						window.finishNodStop = () => this.onmessage({ data: { type: "stopped" } });
-					}
+					if (message.type === "stop") window.finishNodStop = (error) => this.onmessage({ data: { type: "stopped", error } });
 				}
 				terminate() { window.nodTerminations = (window.nodTerminations ?? 0) + 1; }
 			};
 		`,
 	});
-	await page.goto(`${origin}/HoBo/examples/`);
+	await page.goto(`${origin}/HoBo/examples/#nod`);
 	await page.locator(".guide-layout[aria-busy=false]").waitFor();
+	const story = page.locator("[data-story=nod]");
 	const run = page.locator("[data-run]");
-	async function pick(id: "nod" | "todo" | "hello") {
-		await page
-			.locator("[data-story]:visible [data-node=source]:visible")
-			.click();
-		await page.locator(`[data-pick=${id}]`).click();
-	}
-	async function start() {
-		await pick("nod");
-		await run.getByText("Run Nod").waitFor();
-		await run.click();
-		await run.getByText("Stop Nod").waitFor();
-	}
-	async function finishStop() {
-		await page.waitForFunction(() => "finishNodStop" in window);
-		await page.evaluate(() => {
+	const panel = page.locator("[data-app=nod]");
+	const status = panel.locator("[role=status]");
+	const starts = (count: number) =>
+		page.waitForFunction((expected) => {
 			const controls: NodTestWindow = window;
-			if (controls.finishNodStop === undefined)
-				throw new Error("Nod shutdown callback missing");
-			controls.finishNodStop();
-			Reflect.deleteProperty(controls, "finishNodStop");
+			return controls.nodStarts === expected;
+		}, count);
+	const finishStart = () =>
+		page.evaluate(() => {
+			const controls: NodTestWindow = window;
+			controls.finishNodStart?.();
 		});
-	}
-	await start();
-	await pick("todo");
-	await page.locator("[data-guide]").dispatchEvent("input", { bubbles: true });
-	check("Nod cannot restart while shutdown is pending", await run.isDisabled());
-	await run.dispatchEvent("click");
-	check(
-		"a synthetic click cannot start a second Nod during shutdown",
-		await page.evaluate(() => {
+	const finishStop = (error?: string) =>
+		page.evaluate((message) => {
 			const controls: NodTestWindow = window;
-			return controls.nodStarts === 1;
-		}),
-	);
-	await pick("hello");
-	await finishStop();
-	await page.locator("[data-story=hello]:visible").waitFor();
+			controls.finishNodStop?.(message);
+		}, error);
+	await story.locator("[data-target=browser]").click();
+	await run.click();
+	await starts(1);
+	await run.click();
 	check(
-		"Nod shutdown keeps the latest selection and focuses its heading",
-		(await page.locator("[data-story=todo]").isHidden()) &&
-			(await page
-				.locator("[data-story=hello] h2")
-				.evaluate((heading) => heading === document.activeElement)),
-	);
-	await start();
-	await pick("todo");
-	await pick("nod");
-	await finishStop();
-	await run.getByText("Run Nod").waitFor();
-	check(
-		"returning to Nod waits for shutdown and cancels the earlier selection",
-		(await page.locator("[data-story=nod]").isVisible()) &&
-			(await page.locator("[data-story=todo]").isHidden()) &&
-			(await page
-				.locator("[data-story=nod] h2")
-				.evaluate((heading) => heading === document.activeElement)),
-	);
-	await start();
-	await pick("todo");
-	await page.evaluate(
-		() =>
-			new Promise<void>((resolve) => {
-				window.addEventListener("hashchange", () => resolve(), { once: true });
-				history.back();
-			}),
-	);
-	await finishStop();
-	await run.getByText("Run Nod").waitFor();
-	check(
-		"browser back cancels a pending departure from Nod",
-		(await page.locator("[data-story=nod]").isVisible()) &&
-			(await page.locator("[data-story=todo]").isHidden()),
-	);
-	await start();
-	await page.evaluate(() => {
-		const controls: NodTestWindow = window;
-		controls.rejectNodStop = true;
-	});
-	await pick("todo");
-	await page.waitForURL("**/#nod");
-	check(
-		"a failed shutdown restores the visible Nod URL and Run control",
-		(await page.locator("[data-story=nod]").isVisible()) &&
-			(await run.isEnabled()) &&
+		"nod: closing during startup stops the Linux guest at once",
+		(await panel.isHidden()) &&
 			(await page.evaluate(() => {
 				const controls: NodTestWindow = window;
-				return (
-					controls.nodStarts !== undefined &&
-					controls.nodTerminations === controls.nodStarts
-				);
+				return controls.nodTerminations === 1;
 			})),
 	);
-	await page.evaluate(() => {
-		const controls: NodTestWindow = window;
-		Reflect.deleteProperty(controls, "rejectNodStop");
-		controls.holdNodStart = true;
-	});
 	await run.click();
-	await page.waitForFunction(() => "finishNodStart" in window);
-	await page.evaluate(
-		() =>
-			new Promise<void>((resolve) => {
-				window.addEventListener("hashchange", () => resolve(), { once: true });
-				location.hash = "#hello";
-			}),
-	);
-	await page.locator("[data-story=hello]:visible").waitFor();
+	await starts(2);
+	await finishStart();
+	await panel.locator("iframe[title=Nod]").waitFor();
 	check(
-		"navigation stays usable while Nod startup cleans up",
-		(await page
-			.locator(".guide-menu")
-			.evaluate((menu) => menu instanceof HTMLElement && !menu.inert)) &&
-			(await page
-				.locator("[data-story=nod]")
-				.evaluate((story) => story instanceof HTMLElement && !story.inert)),
+		"nod: the owner key stays masked in the shared preview",
+		!(await panel.textContent())?.includes("test-owner-key") &&
+			(await run.textContent())?.trim() === "Close app",
 	);
-	await pick("nod");
-	await page.locator("[data-story=nod]:visible").waitFor();
-	check(
-		"returning to Nod shows cleanup and prevents another start",
-		await run.isDisabled(),
-	);
-	await pick("hello");
-	await page.locator("[data-story=hello]:visible").waitFor();
 	await page.evaluate(() => {
-		const menu = document.querySelector<HTMLElement>(".guide-menu");
-		const story = document.querySelector<HTMLElement>("[data-story=hello]");
-		const button = document.querySelector<HTMLElement>("[data-run]");
-		if (!menu || !story || !button) throw new Error("guide controls missing");
-		menu.inert = true;
-		story.inert = true;
-		button.setAttribute("aria-busy", "true");
+		location.hash = "#hello";
 	});
-	await page.evaluate(() => {
-		const controls: NodTestWindow = window;
-		if (controls.finishNodStart === undefined)
-			throw new Error("Nod startup callback missing");
-		controls.finishNodStart();
-	});
-	await finishStop();
-	await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
+	await page.locator("[data-story=hello]").waitFor();
 	check(
-		"a late Nod startup cannot clear another operation's busy state",
-		(await page.locator("[data-story=nod]").isHidden()) &&
-			(await page.locator("[data-story=hello]").isVisible()) &&
-			(await page
-				.locator(".guide-menu")
-				.evaluate((menu) => menu instanceof HTMLElement && menu.inert)) &&
-			(await page
-				.locator("[data-story=hello]")
-				.evaluate((story) => story instanceof HTMLElement && story.inert)) &&
-			(await run.getAttribute("aria-busy")) === "true",
+		"nod: switching apps closes the preview without blocking the guide",
+		(await page.locator("[data-story=hello]").isVisible()) &&
+			(await page.locator("[data-preview]").isHidden()) &&
+			(await panel.locator("iframe").count()) === 0,
+	);
+	await page.locator("[data-story=hello] [data-node=source]").click();
+	await page.locator("[data-pick=nod]").click();
+	await story.locator("[data-target=browser]").click();
+	await run.click();
+	await status.getByText("Checking for an open Nod session").waitFor();
+	check(
+		"nod: reopening waits until the last session has saved",
+		await page.evaluate(() => {
+			const controls: NodTestWindow = window;
+			return controls.nodStarts === 2;
+		}),
+	);
+	await finishStop("Nod could not save its data before stopping.");
+	await starts(3);
+	await finishStart();
+	await status.getByText("Sign in with the owner key").waitFor();
+	check(
+		"nod: reopening reports a session that could not save",
+		(await status.textContent())?.includes("could not save its data") === true,
 	);
 	await page.close();
 }
@@ -458,7 +336,7 @@ if (STRIPPED) {
 		const run = page.locator("[data-run]");
 		const pickTarget = (id: string) =>
 			page.locator("[data-story]:visible [data-target=" + id + "]");
-		for (const id of ["todo", "hello", "agent", "workerd", "native"]) {
+		for (const id of ["todo", "hello", "agent", "workerd", "native", "nod"]) {
 			await page.goto(origin + "/HoBo/examples/?demo=" + id + "#" + id);
 			await page.locator(".guide-layout[aria-busy=false]").waitFor();
 			check(
@@ -600,6 +478,7 @@ if (STRIPPED) {
 			["workerd", "[data-target=cloudflare]"],
 			["agent", "[data-target=netlify]"],
 			["native", "[data-target=browser]"],
+			["nod", "[data-target=netlify]"],
 			["todo", "[data-target=browser]"],
 		]) {
 			await swap(id);
@@ -1232,8 +1111,8 @@ if (STRIPPED) {
 			pageErrors.length === 0,
 			pageErrors.slice(0, 3).join(" · "),
 		);
-		for (const width of [390, 1440]) await verifyExampleLinks(browser, width);
-		await verifyNodNavigation(browser);
+		for (const width of [390, 1440]) await verifyIntro(browser, width);
+		await verifyNodPreview(browser);
 	} finally {
 		await browser?.close();
 	}

@@ -35,6 +35,13 @@ async function readDrop(response: Response) {
 	return json;
 }
 
+async function sha1(bytes: Uint8Array<ArrayBuffer>) {
+	const digest = await crypto.subtle.digest("SHA-1", bytes);
+	return Array.from(new Uint8Array(digest), (byte) =>
+		byte.toString(16).padStart(2, "0"),
+	).join("");
+}
+
 export async function deployNetlify(
 	input: CloudSource,
 	fetcher: typeof fetch = fetch,
@@ -45,13 +52,16 @@ export async function deployNetlify(
 			"Netlify accepts only a standalone HTML page for this demo.",
 		);
 	}
-	const bytes = new TextEncoder().encode(input.source);
-	if (bytes.length > 2_097_152)
+	const files = await Promise.all(
+		Object.entries({ ...input.files, "index.html": input.source }).map(
+			async ([path, text]) => {
+				const bytes = new TextEncoder().encode(text);
+				return { path, bytes, hash: await sha1(bytes) };
+			},
+		),
+	);
+	if (files.reduce((size, file) => size + file.bytes.length, 0) > 2_097_152)
 		throw new Error("This page exceeds the demo’s 2 MB limit.");
-	const digest = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
-	const hash = Array.from(digest, (byte) =>
-		byte.toString(16).padStart(2, "0"),
-	).join("");
 	const deadline = AbortSignal.timeout(90_000);
 	let limited = false;
 	async function send(path: string, init: RequestInit) {
@@ -92,7 +102,9 @@ export async function deployNetlify(
 				method: "POST",
 				headers,
 				body: JSON.stringify({
-					files: { "index.html": hash },
+					files: Object.fromEntries(
+						files.map((file) => [file.path, file.hash]),
+					),
 					token,
 					created_via: "hobo",
 				}),
@@ -113,13 +125,14 @@ export async function deployNetlify(
 			!isJsonString(deploymentId) ||
 			!identifier.test(deploymentId) ||
 			!isJsonArray(required) ||
-			required.some((file) => file !== hash)
+			required.some((hash) => !files.some((file) => file.hash === hash))
 		) {
 			throw new Error("Unexpected upload request.");
 		}
 		receipt.deploymentId = deploymentId;
-		if (required.length) {
-			const upload = await send(`/deploys/${deploymentId}/files/index.html`, {
+		for (const { path, bytes, hash } of files) {
+			if (!required.includes(hash)) continue;
+			const upload = await send(`/deploys/${deploymentId}/files/${path}`, {
 				method: "PUT",
 				headers: {
 					"content-type": "application/octet-stream",

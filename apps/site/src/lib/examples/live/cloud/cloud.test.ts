@@ -169,6 +169,31 @@ describe("Netlify anonymous static deployment", () => {
 			),
 		).toBe(true);
 	});
+	it("uploads each extra file to its own path", async () => {
+		const script = "self.onfetch=null";
+		const extra = createHash("sha1").update(script).digest("hex");
+		const { fetcher, calls } = netlifyApi({ ...drop, required: [extra, sha] });
+		const result = await deployNetlify(
+			{ ...netlifyInput, files: { "nod-app/sw.js": script } },
+			fetcher,
+		);
+		expect(result.url).toBe(ready.ssl_url);
+		expect(await calls[1]?.json()).toMatchObject({
+			files: { "index.html": sha, "nod-app/sw.js": extra },
+		});
+		const uploads = calls.filter((call) => call.method === "PUT");
+		expect(
+			await Promise.all(
+				uploads.map(async (call) => [
+					new URL(call.url).pathname,
+					await call.text(),
+				]),
+			),
+		).toEqual([
+			["/api/v1/deploys/deploy-id/files/nod-app/sw.js", script],
+			["/api/v1/deploys/deploy-id/files/index.html", app],
+		]);
+	});
 	it("does not publish a Worker as a static page or deploy without consent", async () => {
 		const { fetcher, calls } = netlifyApi();
 		await expect(

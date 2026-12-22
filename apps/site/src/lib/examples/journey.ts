@@ -7,7 +7,7 @@ import type {
 	JourneySafety,
 } from "../../_generated/cue/data_models/types.js";
 import { parseJsonTree } from "../json-inspect.js";
-import { testWindow } from "./app-directory.js";
+import { testWindow } from "./test-window.js";
 
 export const journeys = {
 	publish: "Publish a first app",

@@ -45,6 +45,14 @@ export async function availableExamples(base: string) {
 		result.add("ci");
 	if (!placementBlocker("oci-arm64", capabilities) && crypto.subtle)
 		result.add("sandbox");
+	if (
+		!placementBlocker("oci-arm64", capabilities) &&
+		crypto.subtle &&
+		storage &&
+		support?.cache &&
+		"serviceWorker" in navigator
+	)
+		result.add("nod");
 	if (device.wasm && support?.simd) {
 		result.add("gateway");
 		if (wit && storage) result.add("agent");

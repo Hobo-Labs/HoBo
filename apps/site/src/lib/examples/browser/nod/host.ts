@@ -2,6 +2,7 @@ import {
 	inspectDevice,
 	placementBlocker,
 } from "@hobo/cloud-browser-wasm/execution";
+import { moduleWorker } from "../module-worker.js";
 import type { HostMessage, WorkerMessage } from "./messages.js";
 import { portOffer, portRequest } from "./protocol.js";
 
@@ -9,6 +10,8 @@ export type NodProgress = {
 	step(text: string): void;
 	model(percent: number): void;
 };
+
+export type NodPlaces = { assets: string; scope: string };
 
 export type NodSession = {
 	url: string;
@@ -108,8 +111,9 @@ async function activeWorker(url: string, scope: string) {
 }
 
 export async function startNod(
-	base: string,
+	{ assets, scope }: NodPlaces,
 	progress: NodProgress,
+	signal: AbortSignal,
 ): Promise<NodSession> {
 	const blocker = placementBlocker("oci-arm64", await inspectDevice());
 	if (blocker) throw new Error(blocker);
@@ -122,9 +126,9 @@ export async function startNod(
 		!(await navigator.storage?.persisted?.())
 	)
 		progress.step("This browser may clear Nod's data when it needs space.");
-	const scope = `${base}nod-app/`;
 	const registration = await activeWorker(`${scope}sw.js`, scope);
-	const worker = new Worker(`${base}browser/nod-kernel.js`, { type: "module" });
+	signal.throwIfAborted();
+	const worker = moduleWorker(`${assets}browser/nod-kernel.js`);
 	const pending: {
 		resolve(token: string): void;
 		reject(error: Error): void;
@@ -142,6 +146,9 @@ export async function startNod(
 	};
 	let startupTimer: ReturnType<typeof setTimeout> | undefined;
 	await new Promise<void>((resolve, reject) => {
+		signal.addEventListener("abort", () => reject(signal.reason), {
+			once: true,
+		});
 		startupTimer = setTimeout(
 			() =>
 				reject(

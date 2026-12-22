@@ -75,10 +75,7 @@ export const nav: NavGroup[] = [
 	{
 		label: "Examples",
 		slug: "/examples/",
-		items: [
-			{ label: "Find an app", slug: "/apps/" },
-			{ label: "Try HoBo", slug: "/examples/" },
-		],
+		items: [{ label: "Try HoBo", slug: "/examples/" }],
 	},
 	{
 		label: "Guide",

@@ -14,6 +14,7 @@ import type { CloudReceipt, CloudSource } from "./cloud/contract.js";
 import { runLocalGateway } from "./gateway/index.js";
 
 import { authorize } from "./policy.js";
+import { nodService, nodServicePath } from "./sites.js";
 import type { Provider } from "./types.js";
 import { type Copy, hasList, isApp, isProvider, trustedURL } from "./types.js";
 import { question, runWorkload } from "./worker.js";
@@ -142,6 +143,8 @@ export function deploymentActions(
 			if (kind === "workerd") request.bookings = true;
 			if (kind === "native" && provider === "cloudflare")
 				request.wasmModule = campBinary();
+			if (kind === "nod" && provider === "netlify")
+				request.files = { [nodServicePath]: nodService };
 			const receipt = await deploy(request);
 			const copy: Copy = {
 				id: tag,
