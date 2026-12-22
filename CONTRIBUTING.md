@@ -108,6 +108,14 @@ multiple site builds room to coexist with cached typechecks. CI's separate
 cache pruning policy is unchanged.
 
 Use `pnpm run verify:full` for full verification with the existing caches.
+On POSIX systems with Node's `execve`, full verification routes Turbo's plain
+`tsrs` and Vitest package scripts directly to their workspace binaries. It still runs the
+standard pretest build check. The launcher removes itself from the child PATH
+and delegates installs, commands with extra arguments, compound scripts and
+custom lifecycle hooks to pnpm. The launcher's source is a Turbo cache input.
+With at least four CPUs and 16 GiB of memory, the CLI test task runs four
+duration-balanced Vitest shards. Build-sensitive fixtures share a shard. Turbo
+records success only after every shard passes.
 Within the static and policy stages, up to three independent checks run at
 once. Each stage prints individual timings and waits for active checks before
 returning a failure. Install, schema verification, typecheck, build and test

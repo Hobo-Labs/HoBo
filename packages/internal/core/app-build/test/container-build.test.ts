@@ -13,7 +13,16 @@ import {
 import { sha256Bytes } from "../src/events.js";
 import { runBuild, writeBuildFixtureProject } from "../src/run-build.js";
 
-async function archiveFixture(root: string, corrupt: boolean): Promise<Buffer> {
+type LayerCase =
+	| "single"
+	| "raw"
+	| "corrupt"
+	| "shared"
+	| "size"
+	| "diff"
+	| "encoding";
+
+async function archiveFixture(root: string, mode: LayerCase): Promise<Buffer> {
 	const layout = join(root, "layout");
 	const blobs = join(layout, "blobs/sha256");
 	await mkdir(blobs, { recursive: true });
@@ -30,15 +39,27 @@ async function archiveFixture(root: string, corrupt: boolean): Promise<Buffer> {
 		return { mediaType, digest, size: content.length };
 	}
 	const layer = await blob(
-		gzipSync(layerTar),
-		"application/vnd.oci.image.layer.v1.tar+gzip",
+		mode === "raw" ? layerTar : gzipSync(layerTar),
+		mode === "raw"
+			? "application/vnd.oci.image.layer.v1.tar"
+			: "application/vnd.oci.image.layer.v1.tar+gzip",
 	);
+	const layers = [layer];
+	const diffIds = [sha256Bytes(layerTar)];
+	if (mode !== "single" && mode !== "corrupt") {
+		layers.push({
+			...layer,
+			size: mode === "size" ? layer.size + 1 : layer.size,
+			mediaType: mode === "encoding" ? "unsupported" : layer.mediaType,
+		});
+		diffIds.push(mode === "diff" ? layer.digest : sha256Bytes(layerTar));
+	}
 	const config = await blob(
 		Buffer.from(
 			JSON.stringify({
 				architecture: "arm64",
 				os: "linux",
-				rootfs: { type: "layers", diff_ids: [sha256Bytes(layerTar)] },
+				rootfs: { type: "layers", diff_ids: diffIds },
 				config: { Entrypoint: ["node", "/app/main.mjs"] },
 			}),
 		),
@@ -50,7 +71,7 @@ async function archiveFixture(root: string, corrupt: boolean): Promise<Buffer> {
 				schemaVersion: 2,
 				mediaType: "application/vnd.oci.image.manifest.v1+json",
 				config,
-				layers: [layer],
+				layers,
 			}),
 		),
 		"application/vnd.oci.image.manifest.v1+json",
@@ -63,8 +84,11 @@ async function archiveFixture(root: string, corrupt: boolean): Promise<Buffer> {
 		join(layout, "index.json"),
 		JSON.stringify({ schemaVersion: 2, manifests: [manifest] }),
 	);
-	if (corrupt)
-		await writeFile(join(blobs, layer.digest.slice(7)), "corrupt layer bytes");
+	if (mode === "corrupt")
+		await writeFile(
+			join(blobs, layer.digest.slice(7)),
+			Buffer.alloc(layer.size),
+		);
 	return execFileSync("tar", [
 		"-cf",
 		"-",
@@ -77,22 +101,25 @@ async function archiveFixture(root: string, corrupt: boolean): Promise<Buffer> {
 }
 
 describe("executable container artifact boundary", () => {
-	it.each([false, true])(
-		"verifies native tar OCI layers and detects corruption=%s",
-		async (corrupt) => {
-			const root = await mkdtemp(join(tmpdir(), "hobo-oci-archive-"));
-			try {
-				const archive = await archiveFixture(root, corrupt);
-				if (corrupt)
-					expect(() => validateContainerArchive(archive)).toThrow(
-						"corrupt blob",
-					);
-				else expect(() => validateContainerArchive(archive)).not.toThrow();
-			} finally {
-				await rm(root, { recursive: true, force: true });
-			}
-		},
-	);
+	it.each([
+		["single", null],
+		["shared", null],
+		["raw", null],
+		["corrupt", "corrupt blob"],
+		["size", "corrupt blob"],
+		["diff", "rootfs diff ID"],
+		["encoding", "unsupported filesystem layer encoding"],
+	] as const)("verifies OCI layers (%s)", async (mode, error) => {
+		const root = await mkdtemp(join(tmpdir(), "hobo-oci-archive-"));
+		try {
+			const archive = await archiveFixture(root, mode);
+			const check = () => validateContainerArchive(archive);
+			if (error) expect(check).toThrow(error);
+			else expect(check).not.toThrow();
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	});
 	it("requires an actual container build context instead of manufacturing descriptor success", async () => {
 		const root = await mkdtemp(join(tmpdir(), "hobo-container-context-"));
 		const service = {
