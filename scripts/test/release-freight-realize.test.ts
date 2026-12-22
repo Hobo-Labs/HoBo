@@ -24,7 +24,6 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ReleaseFreightBlockedError } from "#hobo/cd-release";
-import { slow } from "../../apps/cli/test/support/slow.js";
 import { camps } from "../../deploy/release/train.delivery.ts";
 import { RELEASE_RETRYABLE_BLOCK_PASSES } from "../lib/release-retry.mts";
 import {
@@ -51,6 +50,7 @@ import {
 	qualifySiteCandidate,
 	qualifySiteRelease,
 } from "../release/deploy-site.mts";
+import { slow } from "./support/slow.ts";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
@@ -76,9 +76,9 @@ if (!built && process.env.HOBO_RELEASE_REALIZE_REQUIRED === "1")
 // The providers' offline worlds load only when the built packages they import
 // exist (the suite skips visibly otherwise).
 type Fixtures = Readonly<{
-	FakeRegistryWorld: typeof import("../../packages/internal/providers/cloud/oci-registry/test/support/fake-registry.ts").FakeRegistryWorld;
-	image: typeof import("../../packages/internal/providers/cloud/oci-registry/test/support/fixtures.ts").image;
-	declareLatin1Transport: typeof import("../../packages/internal/providers/cloud/oci-registry/src/byte-transport.ts").declareLatin1Transport;
+	FakeRegistryWorld: typeof import("#hobo/cloud-oci-registry/testing").FakeRegistryWorld;
+	image: typeof import("#hobo/cloud-oci-registry/testing").image;
+	declareLatin1Transport: typeof import("#hobo/cloud-oci-registry").declareLatin1Transport;
 	githubWorld: typeof import("../../packages/internal/providers/cloud/github/test/support/world.ts").githubWorld;
 	TOKEN: string;
 	npm: typeof import("../../packages/internal/providers/cloud/npm/test/support/world.ts");
@@ -202,22 +202,15 @@ describe.skipIf(!built)(
 	{ timeout: slow(120_000) },
 	() => {
 		beforeAll(async () => {
-			const registry = await import(
-				"../../packages/internal/providers/cloud/oci-registry/test/support/fake-registry.ts"
-			);
-			const images = await import(
-				"../../packages/internal/providers/cloud/oci-registry/test/support/fixtures.ts"
-			);
+			const registry = await import("#hobo/cloud-oci-registry/testing");
 			const github = await import(
 				"../../packages/internal/providers/cloud/github/test/support/world.ts"
 			);
-			const bytes = await import(
-				"../../packages/internal/providers/cloud/oci-registry/src/byte-transport.ts"
-			);
+			const bytes = await import("#hobo/cloud-oci-registry");
 			expect([github.OWNER, github.REPO]).toEqual([OWNER, REPO]);
 			fx = {
 				FakeRegistryWorld: registry.FakeRegistryWorld,
-				image: images.image,
+				image: registry.image,
 				declareLatin1Transport: bytes.declareLatin1Transport,
 				githubWorld: github.githubWorld,
 				TOKEN: github.TOKEN,

@@ -16,11 +16,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { compareSemver, semver } from "#hobo/core/order";
 import {
-	compareSemver,
-	semver,
-} from "../../packages/internal/core/kernel/src/order.ts";
-import { buildAgentPlugin } from "../agent/build-plugin.mts";
+	buildAgentPlugin,
+	copyTypescriptPackages,
+} from "../agent/build-plugin.mts";
 import {
 	AGENT_TOOLING_HEADING,
 	agentToolingReferenceDriftIssues,
@@ -1859,6 +1859,43 @@ describe("checkAgentPlugin (integration)", () => {
 					issue.message.includes("missing"),
 			),
 		).toBe(true);
+	});
+
+	it("ships the typescript package without the links its install adds", async () => {
+		stubCiOff();
+		const { pluginRoot, repoRoot: scratchRepo } = await scratchPlugin({
+			"plugin.json": JSON.stringify(validManifest),
+			"README.md": "# hobo\n",
+			"bin/hobo-mcp.mjs": "x".repeat(1024 * 1024),
+			"fixtures/deploy/vercel/package.json": "{}\n",
+		});
+		const platform = `@typescript/typescript-${process.platform}-${process.arch}`;
+		const compiler = process.platform === "win32" ? "tsc.exe" : "tsc";
+		const store = path.join(scratchRepo, "store/node_modules");
+		const typescript = path.join(store, "typescript");
+		const native = path.join(store, platform);
+		await mkdir(path.join(typescript, "lib"), { recursive: true });
+		await mkdir(path.join(typescript, "node_modules/.bin"), {
+			recursive: true,
+		});
+		await mkdir(path.join(native, "lib"), { recursive: true });
+		await writeFile(path.join(typescript, "lib/version.cjs"), "");
+		await writeFile(path.join(native, "lib", compiler), "");
+		await symlink(
+			path.join(native, "lib", compiler),
+			path.join(typescript, "node_modules/.bin/tsc"),
+		);
+		copyTypescriptPackages(pluginRoot, [
+			{ name: "typescript", root: typescript },
+			{ name: platform, root: native },
+		]);
+		const report = await checkAgentPlugin({
+			pluginRoot,
+			repoRoot: scratchRepo,
+		});
+		expect(
+			report.issues.filter((issue) => issue.file.startsWith("node_modules")),
+		).toEqual([]);
 	});
 
 	it("pins vendored schema digests from MANIFEST.sha256", async () => {
