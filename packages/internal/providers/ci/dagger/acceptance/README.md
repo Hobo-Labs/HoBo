@@ -29,6 +29,9 @@ engine version of v1.0.0-beta.21. `--engine` accepts the same non-Cloud transpor
 as production configuration. The pretest shim builds the package with Turbo.
 The harness passes the Dagger path to the compiled CLI as `--dagger=<path>`, so
 a path that starts with `-` stays the option's value.
+The scenarios read the output of the checks, so the harness sets `NO_COLOR` for
+Dagger. Dagger prints nothing when it detects a coding agent's session: run the
+lane there with `env -i HOME="$HOME" PATH="$PATH"` in front.
 
 The scenarios verify:
 
