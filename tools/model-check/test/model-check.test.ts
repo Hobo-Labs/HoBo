@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
+import { repoPath } from "@hobo/repo-root";
 import {
 	assertModelCheckExited,
 	checkerArgs,
@@ -266,15 +267,15 @@ describe("native model selection", () => {
 		assert.equal(measuredModel(["-simulate", ...args], cwd), undefined);
 	});
 	it("selects only the measured counterexample input and flag combination", () => {
-		const root = new URL(
-			"../../../.agents/skills/verify-broker-catalog-ordering/models/",
+		const models = repoPath(
 			import.meta.url,
+			".agents/skills/verify-broker-catalog-ordering/models",
 		);
 		const name = "CatalogOrdering.tla";
-		const cfg = readFileSync(new URL("CatalogOrdering.cfg", root), "utf8")
+		const cfg = readFileSync(join(models, "CatalogOrdering.cfg"), "utf8")
 			.replace("CheckPrice = TRUE", "CheckPrice = FALSE")
 			.replace(/INVARIANTS .+/u, "INVARIANT OnlyValidPrices");
-		writeFileSync(join(cwd, name), readFileSync(new URL(name, root)));
+		writeFileSync(join(cwd, name), readFileSync(join(models, name)));
 		writeFileSync(join(cwd, "Mutant.cfg"), cfg);
 		const args = ["-workers", "1", "-config", "Mutant.cfg", name];
 		assert.equal(measuredModel(args, cwd)?.split("\t")[3], "OnlyValidPrices");
@@ -382,9 +383,9 @@ it("requires the full ordered SMT verdicts including every negative control", ()
 it("checks measured SMT verdicts when Z3 replaces a missing native solver", () => {
 	if (process.platform !== "linux" || process.arch !== "x64") return;
 	const input = readFileSync(
-		new URL(
-			"../../../packages/internal/core/management/model/host-lease.smt2",
+		repoPath(
 			import.meta.url,
+			"packages/internal/core/management/model/host-lease.smt2",
 		),
 		"utf8",
 	);

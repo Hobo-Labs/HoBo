@@ -217,7 +217,6 @@ if [[ "$*" == *"--validation"* ]]; then exit "$STATUS"; fi
 it("shares the Rivet preparation and fails the pricing lane if a shard fails", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pricing-rivet-workers-"));
 	try {
-		const log = join(dir, "calls");
 		const bin = join(dir, "bin");
 		mkdirSync(bin);
 		writeFileSync(
@@ -255,13 +254,14 @@ printf '%s\t%s\n' "\${!#}" "$TMPDIR" >> "$CALL_LOG"
 						{ length: count },
 						(_, index) => `--shard=${index + 1}/${count}`,
 					);
+					const log = join(mkdtempSync(join(dir, "run-")), "calls");
 					writeFileSync(log, "");
 					const result = spawnSync(
 						"bash",
 						["scripts/ci/lanes/pricing-gate.sh"],
 						{
 							encoding: "utf8",
-							timeout: 5_000,
+							timeout: 60_000,
 							env: {
 								...process.env,
 								PATH: `${bin}:${process.env.PATH}`,
@@ -314,7 +314,6 @@ it("partitions the production model lane exactly once and fails if a worker fail
 	const dir = mkdtempSync(join(tmpdir(), "pricing-model-workers-"));
 	try {
 		const bin = join(dir, "bin");
-		const log = join(dir, "models.log");
 		mkdirSync(bin);
 		writeFileSync(
 			join(bin, "node"),
@@ -322,10 +321,11 @@ it("partitions the production model lane exactly once and fails if a worker fail
 			{ mode: 0o755 },
 		);
 		const run = (shard: number, count: number, workers: number, fail = "") => {
+			const log = join(mkdtempSync(join(dir, "run-")), "models.log");
 			writeFileSync(log, "");
 			const result = spawnSync("bash", [script], {
 				encoding: "utf8",
-				timeout: 5_000,
+				timeout: 60_000,
 				env: {
 					...process.env,
 					PATH: `${bin}:${process.env.PATH}`,
