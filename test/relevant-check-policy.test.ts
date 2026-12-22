@@ -725,12 +725,16 @@ function isBehaviorLane(check: Check) {
 }
 
 test("editing a feature file trips the behavior lane", () => {
-	const { checks } = plan(["test/features/cd-fleet.feature"]);
+	const { checks } = plan([
+		"examples/cd-conformance-kit/features/cd-fleet.feature",
+	]);
 	assert.ok(checks.some(isBehaviorLane));
 });
 
 test("editing a step definition trips the behavior lane", () => {
-	const { checks } = plan(["test/features/steps/steps.ts"]);
+	const { checks } = plan([
+		"examples/cd-conformance-kit/features/steps/cd.steps.ts",
+	]);
 	assert.ok(checks.some(isBehaviorLane));
 });
 
@@ -745,10 +749,7 @@ test("the behavior lane builds its dependencies first, serially", () => {
 	assert.equal(build?.serial, true);
 });
 
-test("the behavior lane also builds what the root step definitions import", () => {
-	// cucumber.yaml loads every features/steps/**/*.ts file on every run, and
-	// those steps import @hobo/conformance and the CD conformance kit from source,
-	// whose own dependencies resolve through dist/.
+test("the behavior lane also builds what the step definitions import", () => {
 	const { checks } = plan(["test/features/cucumber.yaml"]);
 	const build = checks.find(
 		(check) =>
@@ -862,7 +863,7 @@ test("a stale parity scorecard fails a gate", () => {
 		"scripts/ci/parity-scorecard.mts",
 		"packages/internal/ci/core/src/runner-order/answer.ts",
 		"packages/internal/providers/ci/gh-actions/src/relay-answer/answerer.ts",
-		"packages/internal/providers/ci/gh-actions/test/support/github-simulator/index.ts",
+		"packages/internal/providers/ci/gh-actions/src/testing/github-simulator/index.ts",
 		"apps/cli/src/ci-route.ts",
 	]) {
 		const { checks } = plan([file]);

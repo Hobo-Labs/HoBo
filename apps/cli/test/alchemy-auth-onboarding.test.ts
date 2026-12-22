@@ -2,6 +2,24 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CommandRunInput } from "@hobo/commands";
+import { createNodeSqliteDriver } from "@hobo/data-eventstore-sqlite";
+import {
+	AuthOnboardingApi,
+	AuthSessionId,
+	authSessionClient,
+	BetterAuthIssuerPort,
+	NonEmptyReason,
+	OwnerVaultPort,
+	ownerActor,
+	PrincipalId,
+} from "@hobo-labs/platform-sdk/provisioning/alchemy/domain/identity";
+import {
+	createAuthOnboardingSqliteLayer,
+	createSignedAuthSessionMiddlewareLayer,
+	signAuthActorProof,
+} from "@hobo-labs/platform-sdk/provisioning/alchemy/host/identity/sqlite";
+import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 import { afterEach, describe, expect, it } from "vitest";
 import { createDoctorCommand } from "../src/doctor-command.js";
 import { loadHoboProfile } from "../src/hobo-profile.js";
@@ -36,6 +54,58 @@ function makeLoginInput(
 		context: { cwd } as CommandRunInput["context"],
 		emitProgress: () => {},
 	};
+}
+
+async function revokeAndStopBeforeTheIssuerAnswers(
+	home: string,
+	signingSecret: string,
+	sessionId: string,
+	email: string,
+): Promise<void> {
+	const key = Redacted.make(signingSecret);
+	const driver = createNodeSqliteDriver({
+		path: join(home, "auth-onboarding.sqlite"),
+	});
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const client = yield* AuthOnboardingApi.clientInProcess.pipe(
+				Effect.provide(
+					authSessionClient(
+						signAuthActorProof(
+							ownerActor(PrincipalId.make(`user:${email}`)),
+							key,
+						),
+					),
+				),
+			);
+			yield* client.RevokeAuthSession({
+				aggregateId: AuthSessionId.make(sessionId),
+				reason: NonEmptyReason.make("interrupted"),
+			});
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(
+				createAuthOnboardingSqliteLayer(
+					driver,
+					OwnerVaultPort.toLayer(
+						Effect.succeed({
+							verifyKeyLocator: () => Effect.never,
+							invalidateCachedAccess: () => Effect.never,
+						}),
+					),
+					BetterAuthIssuerPort.toLayer(
+						Effect.succeed({
+							bootstrapIssuer: () => Effect.never,
+							verifySessionHandle: () => Effect.never,
+							revokeSessionHandle: () => Effect.never,
+						}),
+					),
+					createSignedAuthSessionMiddlewareLayer(key),
+				),
+			),
+		),
+	);
+	driver.close();
 }
 
 describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reuse", () => {
@@ -362,6 +432,76 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 			revocation: "unknown",
 			sessionId: "sess-unconfirmed",
 		});
+	});
+
+	it("finishes a revocation that an earlier process committed but never delivered, and never signs out another session for it", async () => {
+		const home = makeTempDir("hobo-alchemy-undelivered-");
+		const signingSecret = "undelivered-signing-secret-value-at-least-32-chars";
+		const email = "undelivered@hobo.localhost";
+		let heldCookieHeader: string | null = null;
+		const cli = createBrokerAwareLoginCommand({
+			env: { HOBO_HOME: home },
+			alchemyAuth: {
+				resolveOwnerSecret: (name: string) =>
+					name === "HOBO_AUTH_SECRET" ? signingSecret : undefined,
+				sessionCustody: {
+					getSessionCookie: () => heldCookieHeader,
+					putSessionCookie: (cookie: string) => {
+						heldCookieHeader = cookie;
+					},
+					clearSessionCookie: () => {
+						heldCookieHeader = null;
+					},
+				},
+			},
+		});
+		const setup = (session: string) =>
+			cli.run(
+				makeLoginInput(
+					{
+						setup: true,
+						home,
+						workspace: "ws-undelivered",
+						session,
+						email,
+						box: "box-undelivered-1",
+					},
+					home,
+				),
+			);
+		expect((await setup("sess-first")).ok).toBe(true);
+		const firstCookie = heldCookieHeader;
+		await revokeAndStopBeforeTheIssuerAnswers(
+			home,
+			signingSecret,
+			"sess-first",
+			email,
+		);
+
+		heldCookieHeader = null;
+		expect((await setup("sess-second")).ok).toBe(true);
+		const secondCookie = heldCookieHeader;
+		expect(secondCookie).not.toBe(firstCookie);
+		const resume = () => cli.run(makeLoginInput({ resume: true, home }, home));
+		expect((await resume()).ok).toBe(true);
+		expect((await resume()).ok).toBe(true);
+
+		heldCookieHeader = firstCookie;
+		const revoke = () =>
+			cli.run(
+				makeLoginInput({ revoke: true, home, session: "sess-first" }, home),
+			);
+		const finished = await revoke();
+		expect(finished.data).toMatchObject({
+			revoked: true,
+			revocation: "revoked",
+			sessionId: "sess-first",
+		});
+
+		heldCookieHeader = secondCookie;
+		expect((await revoke()).data).toMatchObject({ revoked: true });
+		expect(heldCookieHeader).toBe(secondCookie);
+		expect((await resume()).ok).toBe(true);
 	});
 
 	it("supports idempotent re-setup refresh, post-revoke re-establishment, and rejects unknown flags fail-closed", async () => {

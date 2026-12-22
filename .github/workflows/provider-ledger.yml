@@ -42,6 +42,7 @@ jobs:
             scripts/ci/provider-ledger.mts
             scripts/ci/route-runner.mts
             scripts/ci/pool-routing.mts
+            package.json
             packages/internal/ci/core/src/pool-authorization.ts
             scripts/ci/routing-slip-probe.mts
             scripts/ci/runner-routing.mts

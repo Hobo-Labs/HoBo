@@ -24,7 +24,7 @@ import {
 	USAGE_PACT_ORIGINS,
 	type UsagePactFake,
 	usagePactFake,
-} from "../../../../packages/internal/providers/ci/gh-actions/test/support/provider-usage-pact.js";
+} from "@hobo/ci-gh-actions/testing";
 
 const NOW = Date.UTC(2026, 10, 17, 12);
 const ACCOUNT = "acct-1";

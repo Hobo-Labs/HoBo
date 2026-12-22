@@ -21,6 +21,7 @@ import {
 const PACKAGES = new Set([
 	"packages/internal/ci/core/package.json",
 	"packages/internal/providers/secrets/bitwarden/package.json",
+	"packages/internal/providers/secrets/infisical/package.json",
 	"apps/cli/package.json",
 	"apps/site/package.json",
 ]);
@@ -142,6 +143,20 @@ describe("stale base", () => {
 			assert.deepEqual(staleReasons(config, delta(file)), [], file);
 			assert.deepEqual(staleReasons(delta(file), config), [], file);
 		}
+	});
+	it("queues #6626's pacts after main changed linted files in other packages", () => {
+		const infisical = "packages/internal/providers/secrets/infisical";
+		const pact = delta(`${infisical}/contracts/pacts/infisical-api.pact.json`);
+		const elsewhere = delta(
+			"packages/internal/providers/secrets/bitwarden/test/client.test.ts",
+			"scripts/ci/stale-base.mts",
+		);
+		assert.deepEqual(staleReasons(elsewhere, pact), []);
+		assert.deepEqual(staleReasons(pact, elsewhere), []);
+		const ownTest = delta(`${infisical}/test/client.test.ts`);
+		const shared = [`the base changed ${infisical}, which it also changes`];
+		assert.deepEqual(staleReasons(ownTest, pact), shared);
+		assert.deepEqual(staleReasons(pact, ownTest), shared);
 	});
 	it("refuses a whole-tree guard test change checked before the base changed any file", () => {
 		const removedLiteral = delta(
@@ -512,6 +527,35 @@ describe("drift in a partial clone", () => {
 				expected,
 			);
 		}
+	});
+
+	it("queues #6656 after #6646 added root import names, refusing any other import edit", () => {
+		const withImports = (imports: Readonly<Record<string, string>>) => ({
+			"package.json": manifest("build", { imports }),
+		});
+		const verdict = (
+			before: Readonly<Record<string, string>>,
+			after: Readonly<Record<string, string>>,
+		) => {
+			const from = commit(fork, withImports(before));
+			const base = commit(from, withImports(after));
+			const head = commit(from, { [CONTRACT]: "after\n" });
+			return staleBase(partialClone(base, head), base, head).join();
+		};
+		const core = { "#hobo/core": "./core.ts" };
+		const order = { ...core, "#hobo/core/order": "./order.ts" };
+		assert.equal(verdict({}, core), "");
+		assert.equal(verdict(core, order), "");
+		for (const [before, after] of [
+			[order, core],
+			[core, { "#hobo/core": "./other.ts" }],
+			[core, { ...core, "#hobo/*": "./*.ts" }],
+			[{ "#hobo/*": "./*.ts" }, { "#hobo/*": "./*.ts", ...core }],
+		] as const)
+			assert.match(
+				verdict(before, after),
+				/workspace-wide input changed: package\.json/u,
+			);
 	});
 
 	describe("a root workspace link added on main", () => {

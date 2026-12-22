@@ -9,7 +9,6 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, type JsonValue, toJson } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { registrySources } from "../../../../providers/cd/package-registries/src/sources.js";
 import {
 	ArtifactKind,
 	AssemblyRule,
@@ -37,6 +36,7 @@ import {
 	StaticCredentials,
 	TENANT,
 } from "../../src/testing/sources/support.js";
+import { fakeRegistrySources as registrySources } from "./fake-registry.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const schema = resolve(here, "../../data-models/sources.cue");

@@ -20,7 +20,7 @@ import {
 	GithubSimulator,
 	SimulatedRunnerService,
 	simulatorTransport,
-} from "../../../../packages/internal/providers/ci/gh-actions/test/support/github-simulator/index.js";
+} from "@hobo/ci-gh-actions/testing";
 
 const ACCOUNT = "acct-parity";
 const CHECK_SCENARIOS = "@C01 or @C02";

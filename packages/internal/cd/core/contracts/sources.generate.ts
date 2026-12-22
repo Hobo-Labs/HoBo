@@ -177,7 +177,7 @@ write(
 	pact(
 		"HoboCdPackageRegistryDriver",
 		"PackageRegistries",
-		"Hand-authored registry metadata exchanges per ecosystem (npm packument, PyPI JSON API, crates.io sparse index, RubyGems versions API, NuGet flat container, Maven maven-metadata.xml and .sha256 sidecar) plus package downloads hashed when no sha256 is published. Generated from src/testing/sources/package-fixtures.ts and verified by contracts/sources.consumer.test.ts.",
+		"Hand-authored registry metadata exchanges per ecosystem (npm packument, PyPI JSON API, crates.io sparse index, RubyGems versions API, NuGet flat container, Maven maven-metadata.xml and .sha256 sidecar) plus package downloads hashed when no sha256 is published. Generated from src/testing/sources/package-fixtures.ts and verified by test/package-discovery-contract.test.ts in @hobo/cd-package-registries.",
 		PACKAGE_FIXTURES.map((item) =>
 			interaction(item, describeExchange(item), (url) =>
 				/\.(tgz|nupkg|jar)$/.test(url),
