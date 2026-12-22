@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { types } from "node:util";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	createBoundaryDeferred,
 	observeBoundary,
@@ -1239,7 +1240,7 @@ export function createRivetQueueActor(options: {
 			if (
 				abortObserved ||
 				isSignalAborted(privateSignal) ||
-				monotonicNow() >= expiresAt
+				compareInstants(instant(monotonicNow()), instant(expiresAt)) >= 0
 			) {
 				abort();
 				cancelUnread();
@@ -1263,7 +1264,7 @@ export function createRivetQueueActor(options: {
 					if (
 						abortObserved ||
 						isSignalAborted(privateSignal) ||
-						monotonicNow() >= expiresAt
+						compareInstants(instant(monotonicNow()), instant(expiresAt)) >= 0
 					)
 						outcome = timeoutResponse;
 				}
