@@ -42,6 +42,7 @@ import {
 import { expect, it, onTestFinished, vi } from "vitest";
 import type { ManagedRelease } from "../src/_generated/cue/controller/types.js";
 import { readApplication } from "../src/cd-application.js";
+import { createCdDeliveryCommand } from "../src/cd-delivery-command.js";
 import { openProductionController } from "../src/cd-production-controller.js";
 import {
 	type ApplicationSources,
@@ -50,7 +51,6 @@ import {
 import { type CdRuntime, openCdRuntime } from "../src/cd-runtime.js";
 import { campIdOf } from "../src/cd-topology.js";
 import { readYardTrail } from "../src/cd-yard-trail.js";
-import { createDeployCommand } from "../src/deploy-command.js";
 import { isJsonObject, isJsonString, parseJsonObject } from "../src/json.js";
 import { runInput } from "./support/cd-fakes.js";
 import { configuration } from "./support/cd-production-controller.js";
@@ -373,7 +373,7 @@ it("reviews, installs and restores retained Yard assignments without granting or
 		env: options.env,
 		credentialsFor: () => credentials,
 	};
-	const command = createDeployCommand(deps);
+	const command = createCdDeliveryCommand(deps);
 	const args = ["camp", "enroll"];
 	const run = (...items: string[]) =>
 		command.run(runInput([...args, ...items], { format: "json" }));
@@ -401,7 +401,7 @@ it("reviews, installs and restores retained Yard assignments without granting or
 			{ ok: false, status: "usage" },
 		);
 	expect(
-		await createDeployCommand({ ...deps, remoteOwner: true }).run(
+		await createCdDeliveryCommand({ ...deps, remoteOwner: true }).run(
 			runInput([...args, one.id]),
 		),
 	).toMatchObject({ ok: false, status: "usage" });
@@ -521,7 +521,7 @@ it("ships a reviewed Bindle through mixed Yard products and recovers a verified 
 	} = await retainedYard(() => clock);
 	let runtime = initialRuntime;
 	onTestFinished(() => runtime.close());
-	const show = createDeployCommand({ hoboHome: home, env: options.env });
+	const show = createCdDeliveryCommand({ hoboHome: home, env: options.env });
 	const args = ["camp", "show", source, one.id, key];
 	const inspected = await show.run(runInput(args, { format: "json" }));
 	expect(inspected).toMatchObject({

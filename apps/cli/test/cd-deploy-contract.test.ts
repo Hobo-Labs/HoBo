@@ -29,7 +29,6 @@ type Interaction = Readonly<{
 	reads: readonly string[];
 }>;
 
-// public-contract: the hobo-deploy-cd PACT (consumer: hobo-mcp/agents; provider: hobo deploy).
 const HOBO_DEPLOY_CD_PACT = Object.freeze({
 	consumer: { name: "hobo-mcp" },
 	provider: { name: "hobo-deploy-cd" },
@@ -79,7 +78,7 @@ const HOBO_DEPLOY_CD_PACT = Object.freeze({
 			description: "an unknown subcommand is a usage error with next steps",
 			providerState: {},
 			request: { args: ["freight", "explode"], flags: {} },
-			response: { ok: false, status: "usage", code: "HOBO_DEPLOY_USAGE" },
+			response: { ok: false, status: "usage", code: "HOBO_CD_USAGE" },
 			reads: ["command", "subcommand"],
 		},
 	] satisfies Interaction[],

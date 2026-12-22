@@ -174,7 +174,7 @@ describe("CD rendering", () => {
 			subcommand: "promote",
 			format: "text",
 		});
-		expect(out.remediation).toEqual(["hobo deploy promote --help"]);
+		expect(out.remediation).toEqual(["hobo cd promote --help"]);
 	});
 });
 

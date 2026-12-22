@@ -504,7 +504,7 @@ export async function handleMcpMessage(
 				if (resource) {
 					const result = await server.callTool(
 						resource.name,
-						resource.name === "ci" || resource.name === "deploy"
+						resource.name === "ci" || resource.name === "cd"
 							? { args: ["status"] }
 							: {},
 						auth,

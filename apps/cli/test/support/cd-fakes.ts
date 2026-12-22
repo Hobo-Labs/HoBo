@@ -121,11 +121,7 @@ export function refusal(code: string, remediation: string) {
 	};
 }
 
-export function runInput(
-	args: string[],
-	flags: NamedFlags = {},
-	verb = "deploy",
-) {
+export function runInput(args: string[], flags: NamedFlags = {}, verb = "cd") {
 	return {
 		...parsedInput(verb, args, flags),
 		context: {

@@ -16,11 +16,11 @@ import { CD_DEFAULTS, PromotionState, ReconcileStatus } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
 import { expect, it, onTestFinished } from "vitest";
 import { z } from "zod";
+import { createCdDeliveryCommand } from "../src/cd-delivery-command.js";
 import { runCdDeploySubcommand } from "../src/cd-deploy.js";
 import { readState } from "../src/cd-machine-files.js";
 import { type CdRuntime, openCdRuntime } from "../src/cd-runtime.js";
 import { campIdOf } from "../src/cd-topology.js";
-import { createDeployCommand } from "../src/deploy-command.js";
 import { runInput } from "./support/cd-fakes.js";
 
 const camp = campIdOf("east", "shop");
@@ -136,7 +136,7 @@ async function managedHost() {
 			{ mode: 0o600 },
 		);
 	const env = { HOBO_TENANT: tenant, HOBO_CD_APPLICATION_TARGETS: grant };
-	const agent = createDeployCommand({
+	const agent = createCdDeliveryCommand({
 		hoboHome: home,
 		env: { ...env, HOBO_AGENT_ID: "shipper" },
 	});

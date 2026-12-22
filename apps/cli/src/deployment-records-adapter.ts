@@ -4,7 +4,7 @@ import {
 	deploymentViewProjection,
 	topologyViewProjection,
 } from "@hobo/control-plane";
-import type { CdHostOpener } from "./deploy-command.js";
+import type { CdHostOpener } from "./cd-delivery-command.js";
 import {
 	createDeploymentRecords,
 	type DeploymentRecordSources,
@@ -59,7 +59,7 @@ export function deploymentRecordSources(
 			const env = stores.env ?? process.env;
 			const open =
 				stores.openCd ??
-				(await import("./deploy-command.js")).openDefaultCdHost;
+				(await import("./cd-delivery-command.js")).openDefaultCdHost;
 			const opened = await open({
 				simulate: false,
 				cwd: projectDir,

@@ -83,6 +83,7 @@ export function cdOk(
 	input: Readonly<{
 		code: string;
 		summary: string;
+		text?: string;
 		data: Readonly<Record<string, unknown>>;
 		format: CdFormat;
 	}>,
@@ -94,7 +95,7 @@ export function cdOk(
 		code: input.code,
 		message:
 			input.format === "text"
-				? `${input.summary}\n${textOf(data)}`
+				? `${input.summary}\n${input.text ?? textOf(data)}`
 				: input.summary,
 		data: data as JsonObject,
 	};
@@ -112,7 +113,7 @@ export function cdRefused(
 	const remediation = input.reasons
 		.map((r) => r.remediation)
 		.filter((r) => r !== "");
-	const message = `hobo deploy ${input.subcommand}: refused (${code})${first?.message ? `: ${first.message}` : ""}`;
+	const message = `hobo cd ${input.subcommand}: refused (${code})${first?.message ? `: ${first.message}` : ""}`;
 	return {
 		ok: false,
 		status: "refused",
@@ -124,9 +125,9 @@ export function cdRefused(
 		remediation:
 			remediation.length > 0
 				? remediation
-				: [`hobo deploy ${input.subcommand} --help`],
+				: [`hobo cd ${input.subcommand} --help`],
 		data: {
-			command: "deploy",
+			command: "cd",
 			subcommand: input.subcommand,
 			reasons: cdWire(input.reasons),
 		},
@@ -145,8 +146,8 @@ export function cdUsage(
 		ok: false,
 		status: "usage",
 		code: input.code,
-		message: `hobo deploy ${input.subcommand}: ${input.message}`,
+		message: `hobo cd ${input.subcommand}: ${input.message}`,
 		remediation: [...input.usage],
-		data: { command: "deploy", subcommand: input.subcommand },
+		data: { command: "cd", subcommand: input.subcommand },
 	};
 }

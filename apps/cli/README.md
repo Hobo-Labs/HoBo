@@ -11,7 +11,8 @@ parser, registry, and command factories. Un-injected factories fall back to
 intentional stubs; this package supplies the default runtimes so lifecycle verbs
 run end to end in-process.
 
-The `hobo deploy` binary opens the CD runtime directly. It retains owner-key
+`hobo cd` opens the CD runtime directly, except for `up`, `down` and `plan`,
+which converge the CD project through the default Yard. It retains owner-key
 checks and process egress policy while leaving the default Yard, its provider
 registry and its local event store unopened. Deployment and CI commands that
 do not need the Yard use the command shell directly, so parsing their options
@@ -57,6 +58,7 @@ to a remote broker. Use a local component host. If hosting fails, run
 | Review files offline | `hobo inspect source --cwd ./dist --json` |
 | Check the digest before starting a worker | `hobo up --cwd ./dist --what-if --json` |
 | Recheck the same lease or replace it after files change | `hobo up --cwd ./dist --json` |
+| See whether the app is deployed and its address | `hobo status --cwd ./dist` |
 | See the running local deployment, its URL and Camp | `hobo inspect --cwd ./dist --json` |
 | Confirm drift has nothing to compare for a local lease | `hobo drift --cwd ./dist --json` |
 | Stop the local deployment | `hobo down --cwd ./dist` |
@@ -79,9 +81,9 @@ the contents of the assets yourself for secrets.
 
 For an existing trusted Bindle, run `hobo up --what-if` and `hobo up` from
 its project root. For an immutable app package, choose the destination with
-`hobo deploy camp list --yard ./yard.ts` using your trusted operator module.
-Record its Freight with `hobo deploy freight record --file freight.json --yard ./yard.ts` and
-promote that exact version with `hobo deploy promote <freight> --camp <camp>
+`hobo cd camp list --yard ./yard.ts` using your trusted operator module.
+Record its Freight with `hobo cd freight record --file freight.json --yard ./yard.ts` and
+promote that exact version with `hobo cd promote <freight> --camp <camp>
 --yard ./yard.ts`. The [registered Yard guide](CD.md#delivering-through-registered-yards)
 covers matching the package to an authorized Station, Junction and Yard.
 
@@ -153,7 +155,7 @@ holds that). `hobo fleet` keeps its sign-in, enrollment and keys in `fleet/` und
 home unless `HOBO_FLEET_HOME` names another directory. The `hobo` binary
 prepares that home before a verb that composes the local Yard runs: it creates it, and a
 directory `--home` names, readable by their owner only (`0700`); a directory that already
-exists keeps the mode it has. `hobo doctor`, `hobo deploy`, `hobo fleet` and the relay
+exists keeps the mode it has. `hobo doctor`, `hobo cd`, `hobo fleet` and the relay
 verbs of `hobo ci` compose no local Yard and create what they store themselves. A home
 it cannot use ends the run with `hobo: cannot use a HoBo home:`, the reason, and what to
 set. `hobo --help`, a usage error and a verb `hobo` does not have (`hobo bogus`) run no
@@ -201,7 +203,7 @@ with `hobo-mcp --separate-owner-stores` to require independent selections
 for CI and CD. Embedders set `ownerAccess` to `"separate"`. Delegated CD
 hosts always disable reuse. Tool requests cannot relax host policy.
 
-Its `credentials(cwd)` is the `@hobo/cd-core` `CredentialResolver` that `hobo deploy` passes to
+Its `credentials(cwd)` is the `@hobo/cd-core` `CredentialResolver` that `hobo cd` passes to
 the CD runtime: `owner://<NAME>` reads the store's CD entry and is the only locator it
 resolves; an `env://<NAME>` locator is refused with a pointer to `choose_secret_store`,
 because the process environment never holds credentials. Hostinger's resolvers receive
@@ -943,8 +945,8 @@ second-run claim is made against recorded states. **Status: exercised against
 a fake transport only. No live deployment has been made from this repository
 through this mode, and Vercel has not verified the pact.**
 
-**`hobo deploy`: continuous delivery from the binary.** [`CD.md`](CD.md) is
-the reference. Every `deploy`/`incident`/`serve cd` subcommand takes exactly
+**`hobo cd`: continuous delivery from the binary.** [`CD.md`](CD.md) is
+the reference. Every `cd`/`incident`/`serve cd` subcommand takes exactly
 the flags it declares (typed by `@hobo/commands`'s subcommand table; anything else
 is `Unknown option`) and runs without a Bindle in the working directory. Camps
 come from topology files: `--yard <file,...>` or `HOBO_CD_TOPOLOGY` name a
@@ -1835,7 +1837,7 @@ cursor polling. There is no server-sent event stream. Discovery and
 
 `hobo-mcp --monitor <absolute project dir> [--camp <camp>]` serves one
 project read-only under the `sre` monitoring profile. The Camp defaults to
-`local`. It lists `deploy` (status and logs only) and three sources:
+`local`. It lists `cd` (status and logs only) and three sources:
 
 | Source | Rows |
 |---|---|

@@ -14,7 +14,7 @@ import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity-core";
 import { SECRET_STORE_BINDING_ENTRY } from "@hobo/secrets-claim-adapters";
 import { describe, expect, it } from "vitest";
 
-import { createDeployCommand } from "../src/deploy-command.js";
+import { createCdDeliveryCommand } from "../src/cd-delivery-command.js";
 import { createDoctorCommand } from "../src/doctor-command.js";
 import {
 	createOwnerStoreSessions,
@@ -639,7 +639,7 @@ describe("owner store session", () => {
 		expect(JSON.stringify(outcome)).not.toContain(HOSTINGER_TOKEN);
 	});
 
-	it("hands hobo deploy the session's credentials for its project", async () => {
+	it("hands hobo cd the session's credentials for its project", async () => {
 		const sessions = createOwnerStoreSessions({
 			signIn: signedIn(
 				ownerStoreFor({
@@ -650,7 +650,7 @@ describe("owner store session", () => {
 		});
 		await sessions.establish(CWD);
 		let resolved: Readonly<Record<string, string>> | undefined;
-		const deploy = createDeployCommand({
+		const deploy = createCdDeliveryCommand({
 			env: {},
 			hoboHome: "/synthetic/home",
 			credentialsFor: sessions.credentials,
@@ -667,7 +667,7 @@ describe("owner store session", () => {
 				context: { cwd: CWD },
 				flags: {},
 				args: ["status"],
-				verb: "deploy",
+				verb: "cd",
 				emitProgress: () => undefined,
 			})
 			.catch(() => undefined);
