@@ -15,7 +15,7 @@ export interface CodegenCommandOptions {
 
 export function createCodegenCommand(
 	options: CodegenCommandOptions = {},
-): CommandModule {
+): CommandModule<"codegen"> {
 	return {
 		run: async ({ context, flags }) => {
 			const projectRoot = context.projectDir ?? context.cwd;

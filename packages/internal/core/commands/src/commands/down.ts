@@ -23,7 +23,9 @@ function progressLine(step: ProgressEvent): string {
 		? `${step.type} ${step.resourceId}: ${step.detail}`
 		: `${step.type}: ${step.detail}`;
 }
-export function createDownCommand(deps: DownCommandDeps = {}): CommandModule {
+export function createDownCommand(
+	deps: DownCommandDeps = {},
+): CommandModule<"down"> {
 	return {
 		implemented: Boolean(deps.runtime),
 		run: async ({ context, flags, emitProgress }) => {

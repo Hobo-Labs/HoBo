@@ -129,6 +129,8 @@ export {
 	isLifecycleAction,
 	LIFECYCLE_ACTIONS,
 	type LifecycleAction,
+	type LifecycleFamilyHandler,
+	type LifecycleFamilyInput,
 	type LifecycleFamilySpec,
 	type LifecycleFlags,
 	type PreparedStep,
@@ -160,5 +162,7 @@ export type {
 	CommandModule,
 	CommandRegistry,
 	CommandRunInput,
+	VerbCommands,
+	VerbRunInput,
 } from "./shell/registry.js";
 export { createCommandRegistry } from "./shell/registry.js";

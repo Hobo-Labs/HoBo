@@ -61,7 +61,9 @@ export interface DevCommandDeps {
 	}) => Promise<DevServeResult>;
 }
 
-export function createDevCommand(deps: DevCommandDeps = {}): CommandModule {
+export function createDevCommand(
+	deps: DevCommandDeps = {},
+): CommandModule<"dev"> {
 	return {
 		implemented: Boolean(
 			deps.serveProject ?? deps.runtime ?? deps.resolveRuntime,

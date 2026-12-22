@@ -208,7 +208,7 @@ async function emitFreight(
 
 export function createBuildCommand(
 	options: BuildCommandOptions = {},
-): CommandModule {
+): CommandModule<"build"> {
 	const { delivery, session: fixedSession, ...buildOptions } = options;
 	return {
 		run: async ({ context, flags }): Promise<CommandResult> => {

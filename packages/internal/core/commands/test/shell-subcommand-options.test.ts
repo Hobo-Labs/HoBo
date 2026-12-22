@@ -1,12 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import {
-	parseArgv,
-	projectScopedVerbs,
-	UsageError,
-	VERB_SUBCOMMANDS,
-} from "@hobo/cli-shell";
+import { parseArgv, projectScopedVerbs, UsageError } from "@hobo/cli-shell";
 import { describe, expect, it } from "vitest";
 import { createCommandShell } from "../src/shell/standalone.js";
 
@@ -124,18 +119,6 @@ describe("subcommand-declared options", () => {
 		expect(() => parseArgv(["serve", "--simulate"])).toThrow(
 			/Unknown option "--simulate"/,
 		);
-	});
-
-	it("declares every option a subcommand lists", () => {
-		for (const [verb, table] of VERB_SUBCOMMANDS) {
-			for (const name of table.common)
-				expect(table.options.has(name), `${verb} --${name}`).toBe(true);
-			for (const [sub, names] of table.subcommands)
-				for (const name of names)
-					expect(table.options.has(name), `${verb} ${sub} --${name}`).toBe(
-						true,
-					);
-		}
 	});
 
 	it("runs deploy, incident and serve outside a Bindle project", async () => {

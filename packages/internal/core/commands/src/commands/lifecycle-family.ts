@@ -7,7 +7,9 @@ import type {
 	PreparedStep,
 	PrepareInput,
 	PrepareOutcome,
+	VerbRunInput,
 } from "@hobo/cli-shell";
+import { parseArgv } from "@hobo/cli-shell";
 import type { TrustedVault } from "@hobo/core";
 import type { CommandModule } from "../shell/registry.js";
 
@@ -48,19 +50,26 @@ export type ProjectResolution =
 			readonly remediation: readonly string[];
 	  };
 
+export type LifecycleFamilyInput = VerbRunInput<"ci" | "cd">;
+
+export interface LifecycleFamilyHandler {
+	readonly help?: string;
+	run(input: LifecycleFamilyInput): Promise<CommandResult>;
+}
+
 export interface LifecycleFamilySpec {
 	readonly family: string;
-	readonly resolveProject: (
-		input: CommandRunInput,
+	resolveProject(
+		input: LifecycleFamilyInput,
 		flags: LifecycleFlags,
-	) => ProjectResolution | Promise<ProjectResolution>;
+	): ProjectResolution | Promise<ProjectResolution>;
 	readonly up: CommandModule;
 	readonly down: CommandModule;
 	readonly plan: CommandModule;
 	readonly prepare?: (input: PrepareInput) => Promise<PrepareOutcome>;
 	readonly upWith?: (credentials: TrustedVault) => CommandModule;
-	readonly status?: CommandModule;
-	readonly fallback?: CommandModule;
+	readonly status?: LifecycleFamilyHandler;
+	readonly fallback?: LifecycleFamilyHandler;
 }
 
 const LIFECYCLE_FLAG_NAMES = new Set([
@@ -222,8 +231,8 @@ function withFamily(
 
 export function createLifecycleFamilyCommand(
 	spec: LifecycleFamilySpec,
-): CommandModule {
-	const command: CommandModule = {
+): CommandModule<"ci" | "cd"> {
+	const command: CommandModule<"ci" | "cd"> = {
 		implemented: true,
 		run: async (input) => {
 			const [action, ...rest] = input.args;
@@ -251,13 +260,16 @@ export function createLifecycleFamilyCommand(
 					data: { command: spec.family, action },
 				};
 
+			const verb = action === "status" ? "plan" : action;
 			const delegated: CommandRunInput = {
 				...input,
-				verb: action === "status" ? "plan" : action,
+				verb,
 				args: [],
 				context: { ...input.context, projectDir: project.projectDir },
 				flags: {
+					...parseArgv([verb], { cwd: project.projectDir }).flags,
 					...input.flags,
+					subcommandOptions: {},
 					cwd: project.projectDir,
 					whatIf: flags.whatIf,
 					mode: flags.mode,
