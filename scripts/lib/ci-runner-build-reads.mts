@@ -49,6 +49,15 @@ export const CI_RUNNER_UNHASHED_BUILD_READS = {
 		because:
 			"mise oci build writes it from the locked tools on top of the base image",
 	},
+	".github/actions/ci-runner-preflight/mise-installer.sha256": {
+		determinedBy: [CI_RUNNER_MISE_VERSION],
+		because:
+			"it pins the one installer of that version, which verifies the binary it downloads, and build.sh refuses any other version",
+	},
+	"scripts/lib/mise-path.sh": {
+		cannotChangeImage:
+			"runs only the pinned installer, and build.sh refuses a mise that is not the pinned version",
+	},
 	"scripts/ci/runner-image-version.mts": {
 		cannotChangeImage:
 			"prints the version that ci-runner-contract.mts computes, and that file is hashed",
@@ -72,6 +81,7 @@ export const CI_RUNNER_UNHASHED_BUILD_READS = {
 
 export type RunnerBuildSources = Readonly<{
 	buildScript: string;
+	sourcedScripts: readonly string[];
 	dockerfile: string;
 	trackedFiles: readonly string[];
 	versionInputs: readonly string[];
@@ -88,9 +98,15 @@ function trackedFiles(root: string): string[] {
 	return listed.stdout.split("\0").filter(Boolean);
 }
 
+const SOURCED_SCRIPT = /^\s*(?:source|\.)\s+"?([\w./-]+)"?\s*$/gmu;
+
 export function readRunnerBuildSources(root: string): RunnerBuildSources {
+	const buildScript = readFileSync(join(root, CI_RUNNER_BUILD_SCRIPT), "utf8");
 	return {
-		buildScript: readFileSync(join(root, CI_RUNNER_BUILD_SCRIPT), "utf8"),
+		buildScript,
+		sourcedScripts: [...buildScript.matchAll(SOURCED_SCRIPT)].map(
+			([, path = ""]) => readFileSync(join(root, path), "utf8"),
+		),
 		dockerfile: readFileSync(join(root, CI_RUNNER_BASE_DOCKERFILE), "utf8"),
 		trackedFiles: trackedFiles(root),
 		versionInputs: CI_RUNNER_IMAGE_VERSION_INPUTS,
@@ -215,6 +231,9 @@ export function runnerBuildReadProblems(sources: RunnerBuildSources): string[] {
 	const reads = new Set([
 		CI_RUNNER_BUILD_SCRIPT,
 		...shellPathReads(sources.buildScript, topLevelNames),
+		...sources.sourcedScripts
+			.flatMap((script) => shellPathReads(script, topLevelNames))
+			.filter((path) => path !== "."),
 		...dockerfileContextReads(sources.dockerfile),
 		...sources.trackedFiles.filter(
 			(path) =>
