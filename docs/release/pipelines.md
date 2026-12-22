@@ -83,6 +83,8 @@ It diffs the PR merge commit against `HEAD^1`, its base tip. OCI staging combine
 
 The release image jobs restore the Turbo cache that pushes to main saved, then share it within the run: the tag-image matrix and the `hobo-cli` image job save their task results, and the `hobo-cli` image and Fleet service image jobs restore the tag matrix's results first, so later jobs replay the workspace build instead of running it again. No release job passes a Turbo token.
 
+The CLI bundle ([`scripts/release/release-freight-cli.mts`](../../scripts/release/release-freight-cli.mts)) carries only `dist/`. A build task may also declare a generated `src/**/*.ts` module as a Turbo output, as `@hobo/relay` does for its host assets: `pack` then requires the module's compiled `dist/**/*.js`, which is what the release jobs load. Any other output outside `dist/` stops the release. A package without a build script is left out, because release jobs run it from the checkout.
+
 ## Hermetic build model
 
 The worker image starts from a **digest-pinned base image**. Pinned `mise.toml` and `mise.lock` inputs produce **one OCI layer per tool** through `mise --locked oci build`. Pipelines compose only the layers they need instead of maintaining separate monolithic images. Healthy jobs perform no tool installation; preflight can repair an older image by installing only missing tools from the checkout's lockfile before enforcing the contract.
