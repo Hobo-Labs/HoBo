@@ -155,7 +155,9 @@ header name stays data.
 ## Tests
 
 `pnpm --filter @hobo/cloud-oci-registry test` runs fully offline. The
-fixture world is [`test/support/fake-registry.ts`](test/support/fake-registry.ts),
+fixture world is [`src/testing/fake-registry.ts`](src/testing/fake-registry.ts), which other
+packages' tests import with its image fixture from
+`@hobo/cloud-oci-registry/testing`,
 and every request the realizer emits is declared by the distribution pact
 [`contracts/provider-oci-registry-distribution.pact.json`](contracts/provider-oci-registry-distribution.pact.json).
 That pact is hand-authored from the

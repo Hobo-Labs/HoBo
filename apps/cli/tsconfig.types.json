@@ -5,6 +5,7 @@
 		"rootDir": "."
 	},
 	"include": [
+		"verification",
 		"test/feature-command.test.ts",
 		"test/placement-fail-fast.test.ts",
 		"test/vercel-client.test-d.ts",
