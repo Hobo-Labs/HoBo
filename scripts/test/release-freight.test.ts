@@ -8,12 +8,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import {
 	formatReleaseFreightBlockedReason,
 	parseReleaseFreightAuthorMessage,
 	releaseFreightStructuredFromFields,
-} from "@hobo/cd-release";
-import { describe, expect, it, vi } from "vitest";
+} from "#hobo/cd-release";
 import { camps, pipelines } from "../../deploy/release/train.delivery.ts";
 import { loadLanes } from "../ci/ci-lanes.mts";
 import { RELEASE_CONTRACT_TESTS } from "../ci/scripts-test-selection.mts";
