@@ -65,7 +65,9 @@ flag.
 
 For a standalone private module that only returns a fixed string from
 `new Response("…")`, the packaged compiler can emit a WASI HTTP component
-directly. It constructs the response through the vendored proxy world, with
+directly. This includes default arrow functions, named `app`, `handler` and
+`fetch` arrows, and object `fetch` arrows with no parameter or an unused
+`req` or `request` parameter. It constructs the response through the vendored proxy world, with
 UTF-8 byte length and a plain-text content type. The component uses one
 64 KiB memory page and accepts bodies up to 32 KiB. The cache digest includes
 the generated WebAssembly text. Code that uses request data, mesh variables,

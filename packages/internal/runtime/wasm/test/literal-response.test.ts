@@ -28,6 +28,11 @@ await mkdir(join(projectDir, "src"));
 afterAll(() => rm(projectDir, { recursive: true, force: true }));
 
 it.each([
+	'export default (request: Request) => new Response("ok");',
+	'export default async () => new Response("ok");',
+	'export const app = (req: Request) => new Response("ok");',
+	'export const fetch = async (request: Request) => new Response("ok");',
+	'export default {fetch: async req => new Response("ok")};',
 	'export const app = {fetch: () => new Response("ok")};',
 	'export const handler = async () => new Response("ok");',
 	'export default function fetch(req: Request){return new Response("ok")}',
@@ -38,6 +43,9 @@ it.each([
 });
 
 it.each([
+	'export default Response => new Response("ok");',
+	'export const fetch = req => new Response("ok" + req.url);',
+	'export default (req = setup()) => new Response("ok");',
 	"export default {fetch(req){return new Response(req.url)}}",
 	'export default {fetch(){return new Response("ok",{status:201})}}',
 	'export default {fetch(){return new Response("ok"+process.env.REGION)}}',
@@ -65,10 +73,10 @@ it("respects an explicit compiler", async () => {
 
 it("serves UTF-8 text through the real proxy, reuses the artifact and invalidates changed bodies", async () => {
 	const wasmtime = await ensureWasmtimeBinary({ hoboHome: testToolsHome() });
-	const text = "hello 🌍\\lines\n";
+	const text = `${"x".repeat(4095)}🌍\\lines\n`;
 	await writeFile(
 		entry,
-		`export default {async fetch(){return new Response(${JSON.stringify(text)})}}`,
+		`export default (request: Request) => new Response(${JSON.stringify(text)})`,
 	);
 	const result = await preparePrivateWasmComponent(options);
 	expect((await stat(result.wasmPath)).size).toBeLessThan(16384);
