@@ -70,6 +70,12 @@ The registry matches archives by package name and version and computes
 SHA-512 integrity from the exact bytes it serves. Failed batches retry
 as individual packages under the same process limit.
 
+The consumer also installs the exact peer versions in `SDK_CONSUMER_PEERS`.
+The registry only serves what the workspace installed, so each one must be in
+`pnpm-lock.yaml`. Declare a peer in the root `package.json` when no workspace
+package pins it; `scripts/test/verify-cli-sdk-artifacts.test.ts` fails when a
+lockfile update drops one.
+
 The [OCI overlay](../../scripts/release/stage-release-oci-app.mts) installs public tarballs under `@hobo-labs`. Deployed apps retain their granular `@hobo` workspace modules.
 
 `--explain` prints which group changed per image. `--only=` and `--exclude=` filter the result. Use `--all` to select every image for manual dispatch. The release lanes’ path filters cover release, toolchain and root inputs only.
