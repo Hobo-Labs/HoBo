@@ -116,6 +116,13 @@ const natives: Plugin = {
 		bundle.onLoad({ filter: /.*/, namespace: "unused" }, () => ({
 			contents: "module.exports = {}",
 		}));
+		bundle.onResolve({ filter: /^#photon-wasm$/ }, () => ({
+			path: "photon",
+			namespace: "no-images",
+		}));
+		bundle.onLoad({ filter: /.*/, namespace: "no-images" }, () => ({
+			contents: 'export default ""',
+		}));
 		bundle.onResolve({ filter: /^@libfx\/libfx-linux-arm64-gnu$/ }, () => ({
 			path: "libfx",
 			namespace: "guest-addon",
