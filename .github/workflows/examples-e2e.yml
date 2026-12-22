@@ -1,0 +1,105 @@
+name: HoBo Examples E2E
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: examples-e2e-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  relay-hello-bindle-fixture:
+    if: >-
+      (github.event_name != 'pull_request' || github.event.pull_request.draft == false) &&
+      (github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'schedule' ||
+      contains(github.event.pull_request.labels.*.name, 'hobo/e2e'))
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+
+  hello-bindle-fixture:
+    name: hello-bindle sandbox fixture (simulate)
+    needs: [relay-hello-bindle-fixture]
+    if: ${{ !cancelled() && needs.relay-hello-bindle-fixture.result == 'success' }}
+    runs-on: ${{ needs.relay-hello-bindle-fixture.outputs.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: hello-bindle-fixture-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      HOBO_SANDBOX_CLOUD_AUDIENCE: hobo:sandbox-cloud
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          clean: false
+      - run: corepack enable pnpm
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Install the locked fixture loader
+        run: |
+          node --no-warnings scripts/ci/locked-tools.mts examples
+          pnpm --ignore-workspace --dir .tmp/examples-tools install --frozen-lockfile --ignore-scripts --prefer-offline --modules-dir ../../node_modules
+      - name: Assert keyless CI contract
+        run: node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/assert-ci-contract.ts
+      - name: Deploy and assert hello-bindle fixture
+        run: node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/run-example-fixture.ts --fixture examples/hello-bindle --phase deploy-and-assert --run-id "${{ github.run_id }}"
+      - name: Tear down hello-bindle fixture
+        if: always()
+        run: node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/run-example-fixture.ts --fixture examples/hello-bindle --phase teardown --run-id "${{ github.run_id }}"
+      - name: Sweep orphaned hello-bindle fixtures
+        if: always()
+        run: node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/run-example-fixture.ts --fixture examples/hello-bindle --phase sweep-orphans --run-id "${{ github.run_id }}"
+
+  relay-hello-bindle-fixture-quarantine:
+    if: >-
+      github.event_name == 'pull_request' &&
+      (github.event.pull_request.draft == false) &&
+      contains(github.event.pull_request.labels.*.name, 'hobo/e2e-quarantine')
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+
+  hello-bindle-fixture-quarantine:
+    name: hello-bindle fixture quarantine (simulate)
+    needs: [relay-hello-bindle-fixture-quarantine]
+    if: ${{ !cancelled() && needs.relay-hello-bindle-fixture-quarantine.result == 'success' }}
+    runs-on: ${{ needs.relay-hello-bindle-fixture-quarantine.outputs.runner }}
+    timeout-minutes: 20
+    continue-on-error: true
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      HOBO_SANDBOX_CLOUD_AUDIENCE: hobo:sandbox-cloud
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          clean: false
+      - run: corepack enable pnpm
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Install the locked fixture loader
+        run: |
+          node --no-warnings scripts/ci/locked-tools.mts examples
+          pnpm --ignore-workspace --dir .tmp/examples-tools install --frozen-lockfile --ignore-scripts --prefer-offline --modules-dir ../../node_modules
+      - name: Assert keyless CI contract
+        run: node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/assert-ci-contract.ts
+      - name: Run quarantine fixture lane
+        run: node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/run-example-fixture.ts --fixture examples/hello-bindle --phase deploy-and-assert --run-id "${{ github.run_id }}-quarantine"
+      - name: Tear down quarantine fixture
+        if: always()
+        run: node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/run-example-fixture.ts --fixture examples/hello-bindle --phase teardown --run-id "${{ github.run_id }}-quarantine"
+      - name: Sweep orphaned quarantine fixtures
+        if: always()
+        run: node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/run-example-fixture.ts --fixture examples/hello-bindle --phase sweep-orphans --run-id "${{ github.run_id }}-quarantine"

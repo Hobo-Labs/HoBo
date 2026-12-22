@@ -1,0 +1,1 @@
+../../../../../.agents/skills/impeccable/scripts/lib/composition-catalog.mjs

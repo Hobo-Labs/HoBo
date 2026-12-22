@@ -1,0 +1,130 @@
+# Dependabot version updates. Every ecosystem waits a week (cooldown) after a
+# release before proposing it, so a hijacked or yanked release has time to be
+# caught upstream before it lands here. Security updates are not delayed:
+# cooldown applies to version updates only.
+#
+# GitHub Actions pins also live in .github/workflows/actions.lock
+# (gh actions-lock); Dependabot rewrites the lockfile alongside each bump, and
+# the actions-lock workflow verifies it on the PR.
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    # The pnpm workspace root; Dependabot updates pnpm-lock.yaml for every
+    # workspace package from here.
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    versioning-strategy: increase-if-necessary
+    open-pull-requests-limit: 5
+    groups:
+      shared-pins:
+        patterns:
+          - "@alchemy.run/*"
+          - "@bufbuild/*"
+          - "@bytecodealliance/*"
+          - "@effect/*"
+          - "@nats-io/*"
+          - "@openuidev/*"
+          - "@testing-library/*"
+          - "@types/pg"
+          - "@types/react*"
+          - alchemy
+          - better-auth
+          - componentize-qjs
+          - effect
+          - esbuild
+          - jsdom
+          - pg
+          - react
+          - react-dom
+          - rivetkit
+          - ws
+          - zod
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@pulumi/pulumi"
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+      - dependency-name: "@stryker-mutator/vitest-runner"
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+      - dependency-name: "@types/node"
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+      - dependency-name: rolldown
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+      - dependency-name: tsrs
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+      - dependency-name: vitest
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+      - dependency-name: workerd
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+      - dependency-name: yaml
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+    commit-message:
+      prefix: "chore(deps)"
+
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "chore(ci)"
+
+  - package-ecosystem: docker
+    directories:
+      - /.devcontainer
+      - /deploy/release/images/*
+      - /packages/internal/providers/ci/gh-actions/deploy
+      - /packages/internal/providers/ci/gh-actions/deploy/ci-runner
+      - /packages/internal/providers/ci/gh-actions/deploy/ci-runner/*
+      - /packages/internal/runtime/oci/deploy
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      docker-base-images:
+        patterns: ["*"]
+    commit-message:
+      prefix: "chore(deps)"

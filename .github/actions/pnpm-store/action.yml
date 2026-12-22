@@ -1,0 +1,25 @@
+name: HoBo pnpm store
+description: >-
+  Point pnpm at the runner's shared store. The box worker bind-mounts one
+  (HOBO_CI_PNPM_STORE_MOUNTED=1), and an ARC pod names its node's store in
+  HOBO_CI_PNPM_STORE_DIR, which scripts/ci/pnpm-install.mts installs into. Every
+  other runner installs from the registry.
+runs:
+  using: composite
+  steps:
+    - name: Use the runner's shared pnpm store
+      if: runner.environment == 'self-hosted'
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ "${HOBO_CI_PNPM_STORE_MOUNTED:-}" = "1" ]; then
+          echo "pnpm_config_package_import_method=hardlink" >> "$GITHUB_ENV"
+          if [ -n "${pnpm_config_store_dir:-}" ]; then
+            echo "pnpm_config_store_dir=${pnpm_config_store_dir}" >> "$GITHUB_ENV"
+          fi
+          echo "pnpm store is host-mounted (${pnpm_config_store_dir:-unset}); using hardlinks"
+        elif [ -n "${HOBO_CI_PNPM_STORE_DIR:-}" ]; then
+          echo "pnpm store is the node's shared store (${HOBO_CI_PNPM_STORE_DIR})"
+        else
+          echo "::warning title=hobo-ci-cold-pnpm-store::self-hosted runner without a shared pnpm store; every package downloads from the registry (hobo ci fleet caches --apply mounts one)"
+        fi

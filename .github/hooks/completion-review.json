@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "hooks": {
+    "agentStop": [
+      {
+        "type": "command",
+        "bash": "node --experimental-strip-types scripts/agent/completion-hook.mts",
+        "powershell": "node --experimental-strip-types scripts/agent/completion-hook.mts",
+        "cwd": ".",
+        "timeoutSec": 10
+      },
+      {
+        "type": "command",
+        "bash": "node --experimental-strip-types scripts/agent/owner-ask-hook.mts --format=copilot",
+        "powershell": "node --experimental-strip-types scripts/agent/owner-ask-hook.mts --format=copilot",
+        "cwd": ".",
+        "timeoutSec": 10
+      }
+    ],
+    "userPromptSubmitted": [
+      {
+        "type": "command",
+        "bash": "node --experimental-strip-types scripts/agent/completion-hook.mts prompt",
+        "powershell": "node --experimental-strip-types scripts/agent/completion-hook.mts prompt",
+        "cwd": ".",
+        "timeoutSec": 10
+      }
+    ]
+  }
+}

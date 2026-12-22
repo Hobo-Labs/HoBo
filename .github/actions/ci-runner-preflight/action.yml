@@ -1,0 +1,150 @@
+name: CI runner preflight
+description: Fail fast when the hobo runner image is missing pinned toolchains (mise.lock + system packages).
+inputs:
+  install-toolchain:
+    description: >-
+      When `false`, skip the blanket `mise install --locked` on runners that
+      already carry the pinned toolchain (for example the fleet image on Main
+      workspace plan). The preflight script still installs, with --locked, only
+      tools mise reports missing, so a pin bumped before an image rebuild self-heals.
+    required: false
+    default: "true"
+  tools:
+    description: >-
+      The job-scoped mise tools this job runs (betterleaks, syft, z3),
+      space-separated, or `all`. The core tools are always installed and
+      checked; a job-scoped tool the job does not name is neither downloaded
+      nor checked, so a fleet image that lags a new pin costs only the jobs
+      that use it.
+    required: false
+    default: ""
+outputs:
+  gates-nothing:
+    description: >-
+      `true` when the run's merge group left the queue or was rebuilt, so the
+      run gates nothing; the job then skips its remaining steps and succeeds.
+    value: ${{ steps.live.outputs.gates-nothing }}
+runs:
+  using: composite
+  steps:
+    - name: Stop when a self-hosted runner took a GitHub-hosted job
+      if: runner.environment == 'self-hosted'
+      shell: bash
+      env:
+        RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        GITHUB_TOKEN: ${{ github.token }}
+      run: bash "${GITHUB_ACTION_PATH}/runner-binding.sh"
+    - name: >-
+        Prune job disk on self-hosted when the docker data root or workspace
+        has less than HOBO_CI_RUNNER_DISK_HEADROOM_GB free (default 12 GiB)
+      if: runner.environment == 'self-hosted'
+      shell: bash
+      env:
+        RUNNER_ENVIRONMENT: ${{ runner.environment }}
+      run: |
+        set -euo pipefail
+        node --experimental-strip-types --no-warnings scripts/ci/runner-job-disk-prune.mts
+    # The daemon deletes the host-mounted work dir at job teardown; /tmp goes with
+    # the --rm container. Only untagged images over a day old are pruned here: the
+    # base build's layer cache and every tagged image stay, and so does a build in
+    # flight. Stopped containers are pruned only when they carry the job label and
+    # are past the moment a warm spare sits between create and start.
+    - name: Prune stale untagged images and stopped job containers
+      shell: bash
+      run: |
+        set -uo pipefail
+        git config --global http.version HTTP/1.1
+        if command -v docker >/dev/null 2>&1 && [ -S /var/run/docker.sock ]; then
+          docker image prune -f --filter until=24h >/dev/null || echo "::warning::docker image prune failed"
+          docker container prune -f --filter label=hobo.ci/isolated=1 --filter until=10m >/dev/null \
+            || echo "::warning::docker container prune failed"
+          docker system df || true
+        fi
+    # The fleet image bakes the tool pins of whichever commit last built it into
+    # /etc/mise/config.toml. The checkout's mise.toml/mise.lock are the pins this
+    # job tests (as in build.sh), so the rest of the job ignores the baked file;
+    # otherwise a PR that swaps a tool fails `<tool> is not in the lockfile`.
+    - name: Use the checkout's mise pins
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "MISE_IGNORED_CONFIG_PATHS=/etc/mise/config.toml${MISE_IGNORED_CONFIG_PATHS:+:${MISE_IGNORED_CONFIG_PATHS}}" >> "$GITHUB_ENV"
+    # A job routed to a GitHub-hosted machine gets the pinned toolchain here;
+    # a no-op on the fleet's image. Its PATH additions reach the next step.
+    - name: Toolchain for a GitHub-hosted machine
+      shell: bash
+      env:
+        RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        HOBO_CI_JOB_TOOLS: ${{ inputs.tools }}
+        MISE_GITHUB_TOKEN: ${{ github.token }}
+      run: bash "${GITHUB_ACTION_PATH}/hosted-toolchain.sh"
+    - name: Pinned sjq when the runner image lacks it
+      shell: bash
+      run: |
+        set -euo pipefail
+        dest="${RUNNER_TEMP}/sjq-bin"
+        mkdir -p "$dest"
+        pins="${GITHUB_WORKSPACE}/.github/action-pins.env"
+        if [[ ! -f "$pins" ]]; then
+          pins="${GITHUB_ACTION_PATH}/../install-sjq/pins.env"
+        fi
+        PINS_FILE="$pins" INSTALL_DEST="$dest" \
+          bash "${GITHUB_ACTION_PATH}/../install-sjq/install-pinned-sjq.sh"
+        echo "$dest" >> "$GITHUB_PATH"
+    - name: Stop when the merge group left the queue
+      id: live
+      if: github.event_name == 'merge_group'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: bash "${GITHUB_ACTION_PATH}/merge-group-live.sh"
+    - name: Scope the job's mise tools
+      if: steps.live.outputs.gates-nothing != 'true'
+      shell: bash
+      env:
+        HOBO_CI_JOB_TOOLS: ${{ inputs.tools }}
+      run: |
+        set -euo pipefail
+        echo "HOBO_CI_JOB_TOOLS=${HOBO_CI_JOB_TOOLS}" >> "$GITHUB_ENV"
+        if [ "${HOBO_CI_JOB_TOOLS}" != "all" ]; then
+          echo "MISE_EXEC_AUTO_INSTALL=false" >> "$GITHUB_ENV"
+          echo "MISE_NOT_FOUND_AUTO_INSTALL=false" >> "$GITHUB_ENV"
+        fi
+    - shell: bash
+      if: inputs.install-toolchain == 'true' && steps.live.outputs.gates-nothing != 'true'
+      env:
+        MISE_GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        export MISE_EXPERIMENTAL=1
+        if command -v mise >/dev/null 2>&1; then
+          mise trust ./mise.toml
+          mapfile -t tools < <(node --no-warnings scripts/ci/runner-preflight.mts --print-job-tools)
+          attempt=1
+          delay=5
+          until mise install --locked "${tools[@]}"; do
+            if [ "$attempt" -ge 3 ]; then
+              echo "::error::mise install --locked failed after ${attempt} attempts"
+              exit 1
+            fi
+            echo "::warning::mise install --locked attempt ${attempt} failed; retrying in ${delay}s"
+            sleep "$delay"
+            attempt=$((attempt + 1))
+            delay=$((delay * 2))
+          done
+        fi
+    - shell: bash
+      if: steps.live.outputs.gates-nothing != 'true'
+      run: |
+        set -euo pipefail
+        export MISE_EXPERIMENTAL=1
+        node --no-warnings scripts/ci/runner-preflight.mts
+        node --experimental-strip-types scripts/ci/memory-env.mts
+        # The live data-engine lane starts database servers beside the job. A job
+        # that is killed never removes them; they stop themselves, and this takes
+        # away what is left, whichever job starts next on the box.
+        if command -v docker >/dev/null 2>&1 && [ -S /var/run/docker.sock ]; then
+          node --experimental-strip-types --no-warnings scripts/ci/data-live-servers.mts sweep \
+            || echo "::warning::data-live sweep failed"
+        fi
+        echo "HOBO_CUE_BIN=$(command -v cue)" >> "$GITHUB_ENV"

@@ -1,0 +1,71 @@
+name: ts-autocode release (HoBo pins cone)
+
+on:
+  push:
+    tags:
+      - "ts-autocode-v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TS_AUTOCODE_SPARSE_PATHS: |
+    .github
+    scripts
+    packages
+    apps
+    tools
+    external
+    package.json
+    pnpm-lock.yaml
+    pnpm-workspace.yaml
+    .mise/locks
+    patches
+    mise.toml
+    mise.lock
+
+concurrency:
+  group: ts-autocode-release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  relay-ts-autocode-release-contract:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    with:
+      os: linux
+
+  ts-autocode-release-contract:
+    name: ts-autocode pin cone + npm dry-run
+    needs: [relay-ts-autocode-release-contract]
+    if: ${{ !cancelled() && needs.relay-ts-autocode-release-contract.result == 'success' }}
+    runs-on: ${{ needs.relay-ts-autocode-release-contract.outputs.runner }}
+    timeout-minutes: 20
+    steps:
+      - name: Bootstrap repo-local composite actions
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          clean: false
+          fetch-depth: 1
+          filter: blob:none
+          sparse-checkout: .github/actions
+          sparse-checkout-cone-mode: true
+      - uses: $/.github/actions/hobo-checkout
+        with:
+          fetch-depth: 1
+          sparse-paths: ${{ env.TS_AUTOCODE_SPARSE_PATHS }}
+          submodules: recursive
+      - uses: $/.github/actions/ci-runner-preflight
+      - name: Fetch pinned ts-autocode sparse cone
+        run: pnpm run pins:fetch ts-autocode
+      - uses: $/.github/actions/pnpm-store
+      - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+      - name: Consumer surface contract
+        run: node --test scripts/test/ts-autocode-consumer-surface.test.ts
+      - name: npm pack dry-run (grounding package)
+        run: |
+          set -euo pipefail
+          cd external/ts-autocode/packages/grounding
+          npm pack --dry-run --ignore-scripts

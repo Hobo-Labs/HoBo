@@ -1,0 +1,81 @@
+name: Dev environment smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-env-smoke-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  relay-mise-bootstrap:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+
+  mise-bootstrap:
+    name: mise install + build smoke
+    needs: [relay-mise-bootstrap]
+    if: ${{ !cancelled() && needs.relay-mise-bootstrap.result == 'success' }}
+    runs-on: ${{ needs.relay-mise-bootstrap.outputs.runner }}
+    timeout-minutes: 15
+    env:
+      MISE_IGNORED_CONFIG_PATHS: /etc/mise/config.toml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          clean: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01
+        with:
+          version: "2026.12.15"
+          install: true
+          cache: true
+      - name: Bootstrap (project tools only)
+        run: bash scripts/dev/bootstrap.sh --project-only
+      - run: pnpm run install:check
+      - run: pnpm exec turbo run build --filter=@hobo/core --concurrency=100%
+
+  relay-docker-bootstrap:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    with:
+      github: ubuntu-latest
+
+  docker-bootstrap:
+    name: Clean container bootstrap
+    needs: [relay-docker-bootstrap]
+    if: ${{ !cancelled() && needs.relay-docker-bootstrap.result == 'success' }}
+    runs-on: ${{ needs.relay-docker-bootstrap.outputs.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          clean: false
+      - uses: $/.github/actions/ci-runner-preflight
+        with:
+          install-toolchain: "false"
+      - name: Docker smoke (bootstrap-dev + install + core build)
+        run: |
+          set -euo pipefail
+          # hobo runners use the host engine (docker-out-of-docker); stream the checkout in
+          # instead of bind-mounting a path that only exists inside the runner container.
+          tar -c --exclude=./.git . | docker run -i --rm \
+            -e HOBO_SKIP_DOTFILES=1 \
+            node:24-bookworm \
+            bash -lc '
+              set -euo pipefail
+              mkdir -p /workspace
+              cd /workspace
+              tar -x
+              # node:24-bookworm already ships git, curl and ca-certificates.
+              bash scripts/dev/bootstrap.sh --project-only
+              export PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
+              pnpm run install:check
+              pnpm exec turbo run build --filter=@hobo/core --concurrency=100%
+            '
