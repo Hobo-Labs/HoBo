@@ -26,6 +26,7 @@ import {
 	manualVerificationWorkspaces,
 } from "../lib/manual-verification-tests.mts";
 import { readStdin } from "../lib/read-stdin.mts";
+import { readRootImports, relativeSpecifier } from "../lib/root-imports.mts";
 import {
 	packageOwnerLookup,
 	relativeImportTarget,
@@ -1128,6 +1129,8 @@ export function createWalker(repo: Repo, changes: readonly string[] = []) {
 		}
 	}
 
+	const rootImports = readRootImports(repo.read("package.json"));
+
 	function edges(file: string): Edges {
 		const cached = edgeCache.get(file);
 		if (cached) return cached;
@@ -1157,7 +1160,8 @@ export function createWalker(repo: Repo, changes: readonly string[] = []) {
 			else if (TEST_SIDE.test(file))
 				unscoped ??= `computed import() in ${file}`;
 		}
-		for (const specifier of specifiers) {
+		for (const written of specifiers) {
+			const specifier = relativeSpecifier(rootImports, file, written);
 			const relative = relativeImportTarget(file, specifier);
 			if (relative) {
 				const { path } = relative;

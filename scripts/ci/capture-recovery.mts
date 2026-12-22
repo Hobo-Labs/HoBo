@@ -7,13 +7,14 @@ import {
 	asObject,
 	asText,
 	type JsonValue,
+	parseJson,
 } from "./runner-routing.mts";
 
 export const asList = (value: JsonValue | undefined): readonly JsonValue[] =>
 	Array.isArray(value) ? value : [];
 
 export const RECOVERY_LOOKBACK_SECONDS = 24 * 60 * 60;
-export const HELD_RETRY_SECONDS = 60 * 60;
+export const HELD_RUNS_TITLE = "hobo-ci-held-runs";
 export const LONGEST_RUN_SECONDS = 3 * 60 * 60;
 export const MAX_FAILED_RUN_PAGES = 3;
 export const RUNS_PER_PAGE = 100;
@@ -60,6 +61,7 @@ type FailedJob = Readonly<{
 export type CaptureAction =
 	| "rerouted"
 	| "dry-run"
+	| "left-for-age-limit"
 	| "left-for-attempt-limit"
 	| "left-for-other-failure"
 	| "left-for-newer-run"
@@ -84,27 +86,62 @@ export type CaptureIo = Readonly<{
 	maxReruns: number;
 }>;
 
-export function lastSweptWindowMs(
+export type EarlierSweep = Readonly<{
+	id: number;
+	sinceMs: number;
+}>;
+
+export function earlierSweep(
 	successPage: JsonValue | undefined,
 	windowSeconds: number,
 	skippedTitle: string,
-): number | undefined {
+): EarlierSweep | undefined {
 	const windowMs = windowSeconds * 1000;
-	const newest = asList(asObject(successPage)?.workflow_runs).reduce<number>(
-		(latest, entry) => {
+	const sweeps = asList(asObject(successPage)?.workflow_runs).flatMap(
+		(entry) => {
 			const run = asObject(entry);
+			const id = asNumber(run?.id);
 			const createdAtMs = Date.parse(asText(run?.created_at) ?? "");
-			return run?.conclusion === "success" &&
-				run.display_title !== skippedTitle &&
-				createdAtMs > latest
-				? createdAtMs
-				: latest;
+			return id === undefined ||
+				Number.isNaN(createdAtMs) ||
+				run?.conclusion !== "success" ||
+				run.display_title === skippedTitle
+				? []
+				: [{ id, window: Math.floor(createdAtMs / windowMs) }];
 		},
-		Number.NEGATIVE_INFINITY,
 	);
-	return Number.isFinite(newest)
-		? Math.floor(newest / windowMs) * windowMs - windowMs
-		: undefined;
+	const newest = Math.max(...sweeps.map((sweep) => sweep.window));
+	const ids = sweeps.flatMap((sweep) =>
+		sweep.window === newest ? [sweep.id] : [],
+	);
+	return ids.length === 0
+		? undefined
+		: { id: Math.min(...ids), sinceMs: (newest - 1) * windowMs };
+}
+
+export async function heldBy(
+	sweep: EarlierSweep,
+	get: CaptureIo["get"],
+): Promise<readonly number[] | undefined> {
+	const jobs = asList(
+		asObject(await get(`/actions/runs/${sweep.id}/jobs?filter=latest`))?.jobs,
+	);
+	for (const entry of jobs) {
+		const job = asObject(entry);
+		const id = asNumber(job?.id);
+		if (id === undefined || job?.conclusion !== "success") continue;
+		const annotations = asList(
+			await get(`/check-runs/${id}/annotations?per_page=100`),
+		);
+		for (const found of annotations) {
+			const annotation = asObject(found);
+			if (annotation?.title !== HELD_RUNS_TITLE) continue;
+			const held = parseJson(asText(annotation.message) ?? "");
+			if (Array.isArray(held) && held.every(Number.isSafeInteger))
+				return asList(held).flatMap((run) => asNumber(run) ?? []);
+		}
+	}
+	return undefined;
 }
 
 export function failedRuns(page: JsonValue | undefined): FailedRun[] {
@@ -140,30 +177,16 @@ export function failedRuns(page: JsonValue | undefined): FailedRun[] {
 	});
 }
 
-export type RecoveryWindow = Readonly<{ sinceMs: number; heldSinceMs: number }>;
-
-export function recoveryWindow(
-	sweptMs: number | undefined,
-	nowMs: number,
-): RecoveryWindow {
-	const floorMs = nowMs - RECOVERY_LOOKBACK_SECONDS * 1000;
-	const sinceMs = Math.max(floorMs, sweptMs ?? floorMs);
-	return {
-		sinceMs,
-		heldSinceMs: Math.min(sinceMs, nowMs - HELD_RETRY_SECONDS * 1000),
-	};
-}
-
 export function recoveryCandidates(
 	runs: readonly FailedRun[],
-	window: RecoveryWindow,
+	sinceMs: number,
+	held: ReadonlySet<number>,
 ): FailedRun[] {
 	return runs
 		.filter(
 			(run) =>
 				run.event !== "merge_group" &&
-				run.completedAtMs >=
-					(run.event === "pull_request" ? window.sinceMs : window.heldSinceMs),
+				(run.completedAtMs >= sinceMs || held.has(run.id)),
 		)
 		.sort((left, right) => left.createdAtMs - right.createdAtMs);
 }
@@ -261,10 +284,10 @@ export function siblingVerdict(
 
 async function listFailedRuns(
 	io: CaptureIo,
-	window: RecoveryWindow,
+	sinceMs: number,
 ): Promise<FailedRun[]> {
 	const found = new Map<number, FailedRun>();
-	const oldestNeededMs = window.heldSinceMs - LONGEST_RUN_SECONDS * 1000;
+	const oldestNeededMs = sinceMs - LONGEST_RUN_SECONDS * 1000;
 	for (let page = 1; page <= MAX_FAILED_RUN_PAGES; page += 1) {
 		const body = await io.get(
 			`/actions/runs?status=failure&per_page=${RUNS_PER_PAGE}&page=${page}`,
@@ -285,17 +308,39 @@ async function listFailedRuns(
 
 export async function recoverCapturedRuns(
 	io: CaptureIo,
-	sweptMs: number | undefined,
+	earlier: EarlierSweep | undefined,
 ): Promise<number> {
-	const window = recoveryWindow(sweptMs, io.nowMs);
-	const candidates = recoveryCandidates(
-		await listFailedRuns(io, window),
-		window,
+	const floorMs = io.nowMs - RECOVERY_LOOKBACK_SECONDS * 1000;
+	const carried = earlier
+		? await heldBy(earlier, io.get).catch(() => undefined)
+		: undefined;
+	const sinceMs =
+		earlier && carried ? Math.max(floorMs, earlier.sinceMs) : floorMs;
+	const found = new Map(
+		(await listFailedRuns(io, sinceMs)).map((run) => [run.id, run]),
 	);
 	const rerunGroups = new Set<string>();
 	let captured = 0;
 	let reruns = 0;
 	let failed = 0;
+	for (const id of carried ?? []) {
+		if (found.has(id)) continue;
+		try {
+			const run = await io.get(`/actions/runs/${id}`);
+			for (const held of failedRuns({ workflow_runs: [run] }))
+				found.set(id, held);
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			if (!FINAL_READ_FAILURE.test(message)) failed += 1;
+			io.log(`reroute-stranded: held run ${id}: ${message}`);
+		}
+	}
+	const candidates = recoveryCandidates(
+		[...found.values()],
+		sinceMs,
+		new Set(carried),
+	);
+	const held: number[] = [];
 	const settle = async (
 		run: FailedRun,
 		evidence: Evidence,
@@ -337,13 +382,23 @@ export async function recoverCapturedRuns(
 			if (!evidence) continue;
 			captured += 1;
 			runner = evidence.runner;
-			io.report(run, runner, await settle(run, evidence), waitedSeconds);
+			const action = await settle(run, evidence);
+			const expired =
+				action === "held-for-unfinished-run" && run.completedAtMs < floorMs;
+			if (action === "held-for-unfinished-run" && !expired) held.push(run.id);
+			io.report(
+				run,
+				runner,
+				expired ? "left-for-age-limit" : action,
+				waitedSeconds,
+			);
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
 			if (!FINAL_READ_FAILURE.test(message)) failed += 1;
 			io.report(run, runner, `errored-${message}`, waitedSeconds);
 		}
 	}
+	io.log(`::notice title=${HELD_RUNS_TITLE}::${JSON.stringify(held)}`);
 	io.log(
 		`reroute-stranded: ${candidates.length} failed run(s) since the last sweep, ${captured} failed by a captured job${io.dryRun ? " (dry run)" : ""}`,
 	);

@@ -22,7 +22,7 @@ import {
 	signWebhookBody,
 	verifyWebhookSignature,
 } from "@hobo/ci-gh-actions/webhook-signature";
-import { runCiRoute } from "../../../../apps/cli/src/ci-route.js";
+import { runCiRoute } from "../../../src/ci-route.js";
 import { FakeParityDriver, type ParityDriver } from "./driver.js";
 
 type DataTable = Readonly<{ hashes(): Record<string, string>[] }>;

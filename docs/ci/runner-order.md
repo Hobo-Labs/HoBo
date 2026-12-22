@@ -209,7 +209,7 @@ which still need production evidence.
   reader and provider usage sync have run only against the GitHub simulator
   and their pacts.
 - **Owed gauntlet scenarios.** Twenty-six cases have package tests, but
-  their scenario under `test/features/ci-parity` is still pending, so the
+  their scenario under `apps/cli/features/ci-parity` is still pending, so the
   scorecard keeps the state they had before the build.
 - **Not wired.** `adoptRunner` exists, but no `hobo ci runners` command calls
   it (case M10's bar names that command).

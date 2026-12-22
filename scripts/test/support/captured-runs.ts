@@ -24,7 +24,12 @@ export type SimRun = {
 	jobs: readonly SimJob[];
 };
 
-export type SimSweep = { id: number; createdAtMs: number; conclusion: string };
+export type SimSweep = {
+	id: number;
+	createdAtMs: number;
+	conclusion: string;
+	held?: string;
+};
 
 export type SimReport = Readonly<{
 	runId: number;
@@ -134,7 +139,20 @@ export class SimulatedGitHub {
 					)
 					.map((run) => this.#runView(run)),
 			});
+		const single = /^\/actions\/runs\/(\d+)$/u.exec(pathname);
+		if (single) {
+			const run = this.runs.find((found) => found.id === Number(single[1]));
+			return run
+				? Response.json(this.#runView(run))
+				: new Response(null, { status: 404 });
+		}
 		const jobs = /^\/actions\/runs\/(\d+)\/jobs$/u.exec(pathname);
+		const sweep = this.sweeps.find((found) => found.id === Number(jobs?.[1]));
+		if (sweep)
+			return Response.json({
+				total_count: 1,
+				jobs: [{ id: sweep.id, conclusion: sweep.conclusion }],
+			});
 		if (jobs) {
 			const run = this.runs.find((found) => found.id === Number(jobs[1]));
 			return Response.json({
@@ -157,6 +175,15 @@ export class SimulatedGitHub {
 		const annotations = /^\/check-runs\/(\d+)\/annotations$/u.exec(pathname);
 		if (annotations) {
 			const id = Number(annotations[1]);
+			const held = this.sweeps.find((found) => found.id === id)?.held;
+			if (held !== undefined)
+				return Response.json([
+					{
+						annotation_level: "notice",
+						title: "hobo-ci-held-runs",
+						message: held,
+					},
+				]);
 			const job = this.runs.find((run) => run.id === Math.floor(id / 100))
 				?.jobs[id % 100];
 			const exit = {
@@ -216,6 +243,8 @@ export class SimulatedGitHub {
 				log: (line) => {
 					const found = /^::warning title=hobo-ci-reroute::(.*)$/u.exec(line);
 					if (found?.[1]) this.reports.push(JSON.parse(found[1]));
+					const held = /^::notice title=hobo-ci-held-runs::(.*)$/u.exec(line);
+					if (held?.[1]) own.held = held[1];
 				},
 				config: undefined,
 			},

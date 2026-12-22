@@ -23,6 +23,7 @@ import {
 	anyPathMatchesReleaseHoboFilters,
 	loadReleasePathFilters,
 } from "../lib/release-path-filters.mts";
+import { readRootImports, relativeSpecifier } from "../lib/root-imports.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
 for (const name of GIT_LOCATION_VARIABLES) delete process.env[name];
@@ -133,7 +134,8 @@ function git(cwd: string, ...args: string[]): string {
 	return run.stdout.trim();
 }
 
-const RELATIVE_IMPORT = /\bfrom\s+"(\.{1,2}\/[^"]+\.m?ts)"/gu;
+const ROOT_IMPORTS = readRootImports(readFileSync("package.json", "utf8"));
+const SOURCE_IMPORT = /\bfrom\s+"(\.{1,2}\/[^"]+\.m?ts|#hobo\/[^"]+)"/gu;
 
 function importClosure(entries: readonly string[]): string[] {
 	const seen = new Set<string>();
@@ -142,10 +144,18 @@ function importClosure(entries: readonly string[]): string[] {
 		if (seen.has(path)) continue;
 		seen.add(path);
 		for (const [, specifier] of readFileSync(path, "utf8").matchAll(
-			RELATIVE_IMPORT,
+			SOURCE_IMPORT,
 		))
 			if (specifier !== undefined)
-				pending.push(relative(".", resolve(dirname(path), specifier)));
+				pending.push(
+					relative(
+						".",
+						resolve(
+							dirname(path),
+							relativeSpecifier(ROOT_IMPORTS, path, specifier),
+						),
+					),
+				);
 	}
 	return [...seen].sort();
 }
@@ -168,6 +178,7 @@ function scopeRepository(changed = "README.md") {
 			"scripts/ci/affected-lanes.mts",
 		]),
 		`${LANE}.scope.sh`,
+		"package.json",
 	])
 		copy(root, path);
 	copy(

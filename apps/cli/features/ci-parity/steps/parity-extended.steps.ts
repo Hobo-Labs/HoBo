@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { join } from "node:path";
+import { openSqlite, type SqliteConnection } from "@hobo/core/sqlite";
+import "@hobo/data-node-sqlite/install";
 import { create } from "@bufbuild/protobuf";
 import { After, Before, Given, Then, When } from "@cucumber/cucumber";
 import {
@@ -100,18 +101,15 @@ import {
 	simulatorMachineGithub,
 } from "@hobo/ci-gh-actions/testing";
 import { createHoboCli } from "@hobo/commands";
+import { repoPath, repoRoot } from "@hobo/repo-root";
 import * as Effect from "effect/Effect";
 import { z } from "zod";
-import { createCiCommand } from "../../../../apps/cli/src/ci-command.js";
-import { runCiInit } from "../../../../apps/cli/src/ci-init.js";
-import { CI_MACHINE_COMMAND } from "../../../../apps/cli/src/ci-machine.js";
-import { CI_PROVIDER_HEALTH_COMMAND } from "../../../../apps/cli/src/ci-provider-health.js";
-import { runCiRoute } from "../../../../apps/cli/src/ci-route.js";
-import { createCiRunnersCommand } from "../../../../apps/cli/src/ci-runners.js";
-import {
-	collectCodes,
-	readSources,
-} from "../../../../scripts/ci/error-catalog.mts";
+import { createCiCommand } from "../../../src/ci-command.js";
+import { runCiInit } from "../../../src/ci-init.js";
+import { CI_MACHINE_COMMAND } from "../../../src/ci-machine.js";
+import { CI_PROVIDER_HEALTH_COMMAND } from "../../../src/ci-provider-health.js";
+import { runCiRoute } from "../../../src/ci-route.js";
+import { createCiRunnersCommand } from "../../../src/ci-runners.js";
 import { FakeParityDriver, PARITY_ACCOUNT } from "./driver.js";
 
 const REPO = "octo/app";
@@ -294,7 +292,7 @@ type ExtendedState = {
 	rerunAnswers: RelayJobAnswer[];
 	github: GithubSimulator;
 	registry: InMemoryMachineRegistry;
-	sqliteDb: DatabaseSync | undefined;
+	sqliteDb: SqliteConnection | undefined;
 	sqliteRegistry: SqliteMachineRegistry | undefined;
 	sqliteHome: string | undefined;
 	worker: MachineWorker | undefined;
@@ -1376,7 +1374,7 @@ Given("a connected machine", async () => {
 	const home = await makeTempDir("hobo-parity-m09-");
 	ext.sqliteHome = home;
 	await mkdir(join(home, "ci"), { recursive: true });
-	const db = new DatabaseSync(join(home, "ci", "machines.sqlite"));
+	const db = openSqlite(join(home, "ci", "machines.sqlite"));
 	ext.sqliteDb = db;
 	const sqliteRegistry = new SqliteMachineRegistry(db);
 	ext.sqliteRegistry = sqliteRegistry;
@@ -1552,7 +1550,7 @@ Given("a connected machine running one job", async () => {
 	const home = await makeTempDir("hobo-parity-m05-");
 	ext.sqliteHome = home;
 	await mkdir(join(home, "ci"), { recursive: true });
-	const db = new DatabaseSync(join(home, "ci", "machines.sqlite"));
+	const db = openSqlite(join(home, "ci", "machines.sqlite"));
 	ext.sqliteDb = db;
 	const sqliteRegistry = new SqliteMachineRegistry(db);
 	ext.sqliteRegistry = sqliteRegistry;
@@ -1971,7 +1969,7 @@ Then("the runner gets one unique label through the runner-labels API", () => {
 Then("the next relay job that names it routes to that label", async () => {
 	assert.ok(ext.sqliteHome);
 	assert.ok(ext.adoptedLabel);
-	const db = new DatabaseSync(join(ext.sqliteHome, "ci", "machines.sqlite"));
+	const db = openSqlite(join(ext.sqliteHome, "ci", "machines.sqlite"));
 	try {
 		const registry = new SqliteMachineRegistry(db);
 		const candidates = await registryMachineCandidates(registry, {
@@ -2336,15 +2334,18 @@ Then(
 );
 
 Then("the repository ships three hobo ci skills", () => {
-	const root = resolve(process.cwd());
 	for (const skill of ["hobo-ci", "hobo-ci-insights", "hobo-ci-route-jobs"]) {
 		assert.equal(
-			existsSync(join(root, ".agents", "skills", skill, "SKILL.md")),
+			existsSync(
+				repoPath(import.meta.url, ".agents", "skills", skill, "SKILL.md"),
+			),
 			true,
 			`missing .agents/skills/${skill}/SKILL.md`,
 		);
 		assert.equal(
-			existsSync(join(root, ".claude", "skills", skill, "SKILL.md")),
+			existsSync(
+				repoPath(import.meta.url, ".claude", "skills", skill, "SKILL.md"),
+			),
 			true,
 			`missing .claude/skills/${skill}/SKILL.md`,
 		);
@@ -2352,7 +2353,7 @@ Then("the repository ships three hobo ci skills", () => {
 });
 
 Then("one setup guide an agent can follow from a single prompt", () => {
-	const guidePath = resolve(process.cwd(), "docs", "ci", "setup-guide.md");
+	const guidePath = repoPath(import.meta.url, "docs", "ci", "setup-guide.md");
 	assert.equal(existsSync(guidePath), true, "missing docs/ci/setup-guide.md");
 	const content = readFileSync(guidePath, "utf8");
 	assert.match(content, /hobo ci connect/u);
@@ -2385,8 +2386,8 @@ Then("every response matches the OpenAPI description", () => {
 	const openApiText = readApiOpenApi();
 	const openApiDoc = JsonValueSchema.parse(JSON.parse(openApiText));
 	const checkedIn = readFileSync(
-		resolve(
-			process.cwd(),
+		repoPath(
+			import.meta.url,
 			"packages",
 			"internal",
 			"providers",
@@ -2427,19 +2428,19 @@ Then("every response matches the OpenAPI description", () => {
 Then(
 	"every HOBO_CI error code appears once on the generated error page",
 	() => {
-		const root = resolve(process.cwd());
-		const sources = readSources(root);
-		const entries = collectCodes(sources);
-		const page = readFileSync(join(root, "docs", "ci", "errors.md"), "utf8");
-		assert.ok(entries.length > 0);
-		for (const entry of entries) {
-			const occurrences = page.split(`\`${entry.code}\``).length - 1;
-			assert.equal(
-				occurrences,
-				1,
-				`expected ${entry.code} once in docs/ci/errors.md, found ${occurrences}`,
-			);
-		}
+		const check = spawnSync(
+			process.execPath,
+			["scripts/ci/error-catalog.mts", "--check"],
+			{ cwd: repoRoot(import.meta.url), encoding: "utf8" },
+		);
+		assert.equal(check.status, 0, check.stderr);
+		const page = readFileSync(
+			repoPath(import.meta.url, "docs", "ci", "errors.md"),
+			"utf8",
+		);
+		const codes = page.match(/`HOBO_CI_[A-Z0-9_]+`/gu) ?? [];
+		assert.ok(codes.length > 0);
+		assert.deepEqual(codes, [...new Set(codes)]);
 	},
 );
 
@@ -2493,7 +2494,7 @@ Then("the repository's workflows are as they were before", async () => {
 	);
 	assert.equal(current, ext.initOriginalWorkflow);
 	assert.equal(
-		existsSync(resolve(process.cwd(), "docs", "ci", "remove.md")),
+		existsSync(repoPath(import.meta.url, "docs", "ci", "remove.md")),
 		true,
 	);
 });

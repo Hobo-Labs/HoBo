@@ -3,6 +3,7 @@ import { posix } from "node:path";
 import process from "node:process";
 import { uniqueEntries } from "../lib/input-schemas.mts";
 import { readStdin } from "../lib/read-stdin.mts";
+import { readRootImports, relativeSpecifier } from "../lib/root-imports.mts";
 import { affectedLanes } from "./affected-lanes.mts";
 import {
 	CI_INPUTS,
@@ -144,6 +145,7 @@ export function stateMachineReach(
 		.filter((path) => SKILL_PREFIX.test(path));
 	if (skillFiles.length === 0)
 		return { unscoped: `no verification skill under ${SKILLS_DIR}` };
+	const rootImports = readRootImports(tree.read("package.json"));
 	const queue = [...(skill === undefined ? DRIVERS : []), ...skillFiles];
 	const seen = new Set<string>();
 	const unresolved: string[] = [];
@@ -159,9 +161,8 @@ export function stateMachineReach(
 		const source = tree.read(file);
 		if (source === undefined) return { unscoped: `cannot read ${file}` };
 		if (CODE.test(file))
-			for (const specifier of literalSpecifiers(
-				withoutLeadingComments(source),
-			)) {
+			for (const written of literalSpecifiers(withoutLeadingComments(source))) {
+				const specifier = relativeSpecifier(rootImports, file, written);
 				if (!specifier.startsWith(".")) {
 					const ws = byName.get(packageName(specifier));
 					if (ws) addPackage(ws);

@@ -2,7 +2,7 @@ import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } f
 import path from 'node:path';
 import { run } from 'node:test';
 
-type Edit = { file: 'route-runner.mts' | 'runner-routing.mts' | 'pool-routing.mts' | 'pick-job.mts' | 'reroute-stranded.mts' | 'pool-authorization.ts'; find: string; replace: string };
+type Edit = { file: 'route-runner.mts' | 'runner-routing.mts' | 'pool-routing.mts' | 'pick-job.mts' | 'reroute-stranded.mts' | 'capture-recovery.mts' | 'pool-authorization.ts'; find: string; replace: string };
 type Regression = { name: string; fix: string; was?: string; bug: string; edits: Edit[] };
 
 const repo = path.resolve('.');
