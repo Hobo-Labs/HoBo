@@ -3,6 +3,7 @@ import type { FsSource, Mount } from "unkernel/web";
 import { modelHost, modelId } from "./model-route.js";
 
 export const nodRoot = "/data/hobo-nod";
+export const nodDisk = "hobo-nod";
 export const ingressPort = 4312;
 export const serverPort = 4310;
 const assetsMount = "/mnt/hobo-nod";
@@ -124,7 +125,7 @@ async function sh(vm: NodMachine, script: string, user = "root") {
 	return result.stdout;
 }
 
-export async function ready(vm: NodMachine) {
+async function sessionStatus(vm: Pick<NodMachine, "fetch">) {
 	try {
 		const response = await vm.fetch(
 			`http://127.0.0.1:${ingressPort}/api/session`,
@@ -133,10 +134,47 @@ export async function ready(vm: NodMachine) {
 			},
 		);
 		await response.body?.cancel();
-		return response.status === 401 || response.status === 200;
+		return response.status;
 	} catch {
-		return false;
+		return 0;
 	}
+}
+
+export async function finishSetup(vm: Pick<NodMachine, "fetch">) {
+	const response = await vm.fetch(
+		`http://127.0.0.1:${ingressPort}/api/account`,
+		{
+			method: "PATCH",
+			headers: {
+				"content-type": "application/json",
+				"x-hobo-same-origin": "1",
+			},
+			body: JSON.stringify({ onboardingCompleted: true, usageData: false }),
+		},
+	);
+	await response.body?.cancel();
+	if (!response.ok) throw new Error("Nod could not finish its setup.");
+}
+
+export async function signedIn(vm: Pick<NodMachine, "fetch">, key: string) {
+	const status = await sessionStatus(vm);
+	if (status === 200) return true;
+	if (status !== 401) return false;
+	const response = await vm.fetch(
+		`http://127.0.0.1:${ingressPort}/api/access`,
+		{
+			method: "POST",
+			headers: {
+				"content-type": "application/json",
+				"x-hobo-same-origin": "1",
+			},
+			body: JSON.stringify({ key }),
+		},
+	);
+	await response.body?.cancel();
+	if (response.status !== 204 || (await sessionStatus(vm)) !== 200)
+		throw new Error("Nod did not open its private session.");
+	return true;
 }
 
 export async function deployNod(
@@ -179,6 +217,10 @@ export async function deployNod(
 	} else await sh(vm, installScript([]));
 	await sh(vm, prepareScript, "user");
 	const owner = parseOwner(await sh(vm, `cat ${nodRoot}/owner.json`, "user"));
+	const setUp =
+		(
+			await sh(vm, `[ -f ${nodRoot}/setup-done ] && echo yes || echo no`)
+		).trim() === "yes";
 	report("Starting PostgreSQL…");
 	await sh(
 		vm,
@@ -222,7 +264,13 @@ export async function deployNod(
 		});
 	}
 	for (let attempt = 0; attempt < 400 && !stopped; attempt++) {
-		if (await ready(vm)) return owner.token;
+		if (await signedIn(vm, owner.token)) {
+			if (!setUp) {
+				await finishSetup(vm);
+				await sh(vm, `touch ${nodRoot}/setup-done && sync`);
+			}
+			return;
+		}
 		await wait(1500);
 	}
 	throw new Error(

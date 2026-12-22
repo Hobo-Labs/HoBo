@@ -627,12 +627,9 @@ test("try-site app definitions select their workspace tests", () => {
 });
 
 test("site source changes select its workspace tests and typecheck", () => {
-	const { checks, workspaces } = plan(
-		["apps/site/src/lib/examples/controller.ts"],
-		{
-			workspacePackageExists: () => true,
-		},
-	);
+	const { checks, workspaces } = plan(["apps/site/src/lib/examples/guide.ts"], {
+		workspacePackageExists: () => true,
+	});
 
 	assert.deepEqual(workspaces, ["apps/site"]);
 	assert.equal(checks.some(architectureGuardCheck), true);

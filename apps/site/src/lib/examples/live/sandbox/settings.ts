@@ -115,6 +115,13 @@ export function sandboxControls(
 		include.onchange = () => {
 			secret.disabled = !include.checked;
 		};
+		field("[data-include-label]").textContent =
+			"Include this provider in the comparison";
+		field("[data-terms-row]").hidden = true;
+		field(".box-links").hidden = false;
+		field("[data-key-link]").hidden = false;
+		field("[data-key-link]").textContent = "Get an API key";
+		field("[data-key-label]").textContent = "API key for one run";
 		field("[data-key-editor]").hidden = !connected;
 		field("[data-key-help]").textContent = root.hasAttribute("data-edge")
 			? hosted()
