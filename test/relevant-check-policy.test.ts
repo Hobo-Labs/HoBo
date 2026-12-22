@@ -759,7 +759,6 @@ test("the behavior lane also builds what the root step definitions import", () =
 	assert.ok(
 		build?.args.includes("--filter=@hobo/example-cd-conformance-kit^..."),
 	);
-	assert.ok(build?.args.includes("--filter=@hobo/fleet-authority..."));
 });
 
 test("the CI parity features run in their own lane, not the behavior lane", () => {
@@ -775,6 +774,18 @@ test("pattern-catalog starter Gherkin is fixture data, not the repo behavior lan
 		"packages/internal/core/patterns/patterns/starter/cli/todo/project/features/visual.feature",
 	]);
 	assert.equal(checks.some(isBehaviorLane), false);
+});
+
+test("a package's own features run in that package's tests, not the root behavior lane", () => {
+	const workspace = "packages/internal/fleet/authority";
+	const { checks, workspaces } = plan(
+		[`${workspace}/features/claims.feature`],
+		{
+			workspacePackageExists: (candidate: string) => candidate === workspace,
+		},
+	);
+	assert.equal(checks.some(isBehaviorLane), false);
+	assert.equal(selectsWorkspaceTests({ checks, workspaces }, workspace), true);
 });
 
 test("OptimizeXP evidence features use their own gate, not the root behavior lane", () => {

@@ -632,7 +632,8 @@ pnpm deploy:alchemy:production
   `deploy/secret-store.binding.json`, the deployment is staged without a domain,
   and it is promoted only by `promoteVerifiedRelease`: health and readiness
   probes on the production origin, with rollback on failure. The release
-  checkpoint is kept under `HOBO_HOME` (default `~/.hobo`).
+  checkpoint is kept under `HOBO_HOME` (default `~/.hobo`), resolved by the same
+  rule as the CLI, so both read the same checkpoints.
 - **Destroy.** `alchemy destroy` forgets the stack's state and retains the
   Vercel project and its deployments; nothing is deleted.
 - **State.** Alchemy keeps local state in `.alchemy/`, which is not committed.

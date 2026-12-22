@@ -1,0 +1,7 @@
+default:
+  paths:
+    - "features/*.feature"
+  import:
+    - "features/steps/*.ts"
+  tags: "not @pending and not @met-differently"
+  publishQuiet: true

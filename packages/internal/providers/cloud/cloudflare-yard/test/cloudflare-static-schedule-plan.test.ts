@@ -2,15 +2,15 @@ import { fileURLToPath } from "node:url";
 import { Providers } from "@alchemy.run/cloudflare/Providers";
 import { Worker } from "@alchemy.run/cloudflare/Workers/Worker";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import {
+	previewMappedResources,
+	withPlanDirectory,
+} from "@hobo/iac-alchemy-integration/testing/yard-plan";
 import { inMemoryState, Stack } from "alchemy";
 import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
-import {
-	previewMappedResources,
-	withPlanDirectory,
-} from "../../../iac/alchemy/test/yard-plan.js";
 import { cloudflareBindleMappers } from "../src/cloudflare.js";
 import { cloudflareStaticScheduleMapper } from "../src/cloudflare-static-schedule.js";
 import { expectCompleteCloudflarePricing } from "./fixtures/cloudflare-financial-spec.js";

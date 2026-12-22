@@ -308,12 +308,10 @@ export function selectRelevantChecks(
 		uiDiscoveryManifestChanged;
 	const behaviorChanged =
 		touched(["tests/behavior"]) ||
-		// Catalog starter trees may ship Gherkin fixtures; they are not the
-		// repository behavior lane.
 		files.some(
 			(file) =>
 				!/(^|\/)\.optimizexp\/features\//u.test(file) &&
-				!/(^|\/)packages\/internal\/core\/patterns\/patterns\//u.test(file) &&
+				!file.startsWith("packages/") &&
 				!file.startsWith("apps/cli/features/") &&
 				[
 					/(^|\/)features\//u,
@@ -875,7 +873,6 @@ export function selectRelevantChecks(
 				"--filter=@hobo/example-cd-conformance-kit^...",
 				"--filter=@hobo/cli^...",
 				"--filter=@hobo/ci-gh-actions^...",
-				"--filter=@hobo/fleet-authority...",
 				"--output-logs=new-only",
 				"--concurrency=100%",
 			],
