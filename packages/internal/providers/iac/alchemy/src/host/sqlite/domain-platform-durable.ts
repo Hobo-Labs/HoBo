@@ -1,6 +1,5 @@
 import type { Host as InMemoryWorkflowHost } from "@alchemy.run/domain/InMemoryWorkflows";
 import type { Delivery } from "@alchemy.run/domain/Platform";
-import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -13,6 +12,7 @@ import {
 	asNumber,
 	asText,
 	type SqliteDriver,
+	type SqliteRow,
 	type SqliteRunResult,
 	type SqliteValue,
 } from "./driver.js";
@@ -163,38 +163,28 @@ export function scheduleDueMillis(
 	return "at" in due ? due.at : now() + due.afterMillis;
 }
 
+export interface StreamCheckpoint {
+	readonly stream: string;
+	readonly version: number;
+}
+
+export interface StagedDelivery {
+	readonly id: number;
+	readonly delivery: Delivery;
+}
+
 export interface DomainOutbox {
 	stageWithinTransaction(
 		modelName: string,
 		deliveries: ReadonlyArray<Delivery>,
-	): ReadonlyArray<number>;
-	dropStaged(
+	): ReadonlyArray<StagedDelivery>;
+	dropStaged(modelName: string, id: number): Effect.Effect<void>;
+	isStaged(modelName: string, id: number): boolean;
+	staged(modelName: string): ReadonlyArray<StagedDelivery>;
+	stagedThrough(
 		modelName: string,
-		ids: ReadonlyArray<number>,
-	): Effect.Effect<void>;
-	drainPending(
-		modelName: string,
-		deliver: (delivery: Delivery) => Effect.Effect<void>,
-		inFlightIds?: Set<number>,
-	): Effect.Effect<void>;
-	count(modelName: string): number;
-}
-
-export function deliverKeepingStaged(
-	deliver: (delivery: Delivery) => Effect.Effect<void>,
-	delivery: Delivery,
-): Effect.Effect<boolean> {
-	return Effect.suspend(() => deliver(delivery)).pipe(
-		Effect.as(true),
-		Effect.catchCauseIf(
-			(cause) => !Cause.hasInterruptsOnly(cause),
-			(cause) =>
-				Effect.logWarning(
-					`delivery to ${delivery.target.kind} ${delivery.target.name} failed after its event committed; the outbox row stays staged for redelivery`,
-					cause,
-				).pipe(Effect.as(false)),
-		),
-	);
+		checkpoint: StreamCheckpoint,
+	): ReadonlyArray<StagedDelivery>;
 }
 
 function outboxId(value: SqliteValue | undefined) {
@@ -208,18 +198,21 @@ export function createDomainOutbox(driver: SqliteDriver): DomainOutbox {
 	const insertStmt = driver.prepare(
 		"INSERT INTO domain_outbox (model_name, delivery_json) VALUES (?, ?)",
 	);
-	const deleteByIdsStmt = driver.prepare(
+	const deleteStmt = driver.prepare(
 		"DELETE FROM domain_outbox WHERE model_name = ? AND id = ?",
 	);
-	const draining = new Set<number>();
-	const lastStmt = driver.prepare(
-		"SELECT id FROM domain_outbox WHERE model_name = ? ORDER BY id DESC LIMIT 1",
+	const isStagedStmt = driver.prepare(
+		"SELECT 1 AS staged FROM domain_outbox WHERE model_name = ? AND id = ?",
 	);
-	const nextStmt = driver.prepare(
-		"SELECT id, delivery_json FROM domain_outbox WHERE model_name = ? AND id > ? AND id <= ? ORDER BY id ASC LIMIT 1",
+	const stagedStmt = driver.prepare(
+		"SELECT id, delivery_json FROM domain_outbox WHERE model_name = ? ORDER BY id ASC",
 	);
-	const countStmt = driver.prepare(
-		"SELECT COUNT(*) AS n FROM domain_outbox WHERE model_name = ?",
+	const stagedThroughStmt = driver.prepare(
+		`SELECT id, delivery_json FROM domain_outbox
+			WHERE model_name = ?
+				AND COALESCE(json_extract(delivery_json, '$.root.source'), json_extract(delivery_json, '$.source')) = ?
+				AND COALESCE(json_extract(delivery_json, '$.root.seq'), json_extract(delivery_json, '$.seq')) <= ?
+			ORDER BY id ASC`,
 	);
 
 	const decodeDelivery = (json: string): Delivery => {
@@ -231,60 +224,34 @@ export function createDomainOutbox(driver: SqliteDriver): DomainOutbox {
 		return parsed as Delivery;
 	};
 
+	const stagedDelivery = (row: SqliteRow): StagedDelivery => ({
+		id: outboxId(row.id),
+		delivery: decodeDelivery(asText(row.delivery_json, "delivery_json")),
+	});
+
 	return {
 		stageWithinTransaction(modelName, deliveries) {
-			const ids: number[] = [];
-			for (const delivery of deliveries) {
+			return deliveries.map((delivery) => {
 				const result = insertStmt.run(modelName, JSON.stringify(delivery));
 				assertSqlitePersisted(result, "domain_outbox.insert");
-				ids.push(outboxId(result.lastInsertRowid));
-			}
-			return ids;
+				return { id: outboxId(result.lastInsertRowid), delivery };
+			});
 		},
-		dropStaged(modelName, ids) {
+		dropStaged(modelName, id) {
 			return Effect.sync(() => {
-				for (const id of ids) {
-					deleteByIdsStmt.run(modelName, id);
-				}
+				deleteStmt.run(modelName, id);
 			});
 		},
-		drainPending(modelName, deliver, inFlightIds = draining) {
-			return Effect.gen(function* () {
-				const last = lastStmt.get(modelName);
-				if (!last) return;
-				const through = outboxId(last.id);
-				let cursor = 0;
-				while (cursor < through) {
-					const row = nextStmt.get(modelName, cursor, through);
-					if (!row) return;
-					const id = outboxId(row.id);
-					cursor = id;
-					if (inFlightIds.has(id)) continue;
-					const delivery = decodeDelivery(
-						asText(row.delivery_json, "delivery_json"),
-					);
-					inFlightIds.add(id);
-					yield* deliverKeepingStaged(deliver, delivery).pipe(
-						Effect.tap((delivered) =>
-							delivered
-								? Effect.sync(() => {
-										deleteByIdsStmt.run(modelName, id);
-									})
-								: Effect.void,
-						),
-						Effect.ensuring(
-							Effect.sync(() => {
-								inFlightIds.delete(id);
-							}),
-						),
-					);
-				}
-			});
+		isStaged(modelName, id) {
+			return isStagedStmt.get(modelName, id) !== undefined;
 		},
-		count(modelName) {
-			const row = countStmt.get(modelName);
-			if (row === undefined) return 0;
-			return asNumber(row.n, "n");
+		staged(modelName) {
+			return stagedStmt.all(modelName).map(stagedDelivery);
+		},
+		stagedThrough(modelName, { stream, version }) {
+			return stagedThroughStmt
+				.all(modelName, stream, version)
+				.map(stagedDelivery);
 		},
 	};
 }
