@@ -22,6 +22,17 @@ function hoboHome(): string {
 }
 
 describe("importStoreSdk", () => {
+	it("refuses a relative HOBO_HOME, so an SDK is never loaded from the current directory", async () => {
+		await expect(
+			importStoreSdk(
+				ONE_PASSWORD_SDK_PLUGIN,
+				"@1password/sdk",
+				async () => ({ source: "package" }),
+				{ HOBO_HOME: "hobo" },
+			),
+		).rejects.toThrow("HOBO_HOME must be an absolute path");
+	});
+
 	it("loads the SDK from its plugin under HOBO_HOME", async () => {
 		const home = hoboHome();
 		const pkg = join(
