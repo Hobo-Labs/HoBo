@@ -336,6 +336,9 @@ importers:
       '@hobo/cli-shell':
         specifier: workspace:*
         version: link:../../packages/internal/core/cli-shell
+      '@hobo/data-kv':
+        specifier: workspace:*
+        version: link:../../packages/internal/data/kv
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../packages/internal/identity/core
