@@ -16,6 +16,15 @@ import {
 	relativeSpecifier,
 } from "../lib/root-imports.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
+import {
+	createCommandReader,
+	eagerImports,
+	filteredPackages,
+	importProblems,
+	installedPackages,
+	type JobState,
+	workspaceGraph,
+} from "./job-import-state.mts";
 
 export type SparseRepo = Readonly<{
 	files: ReadonlySet<string>;
@@ -27,9 +36,16 @@ export type SparseSpec = Readonly<{
 	patterns: readonly string[];
 }>;
 
-export type SparseMount = Readonly<{ path: string; spec: SparseSpec }>;
+type ConditionalPattern = Readonly<{ condition: string; pattern: string }>;
+
+export type SparseMount = Readonly<{
+	path: string;
+	spec: SparseSpec;
+	conditional?: readonly ConditionalPattern[];
+}>;
 
 export type SparseFinding = Readonly<{
+	kind: "checkout" | "import";
 	workflow: string;
 	job: string;
 	mount: string;
@@ -60,7 +76,7 @@ const RUN_TOKEN =
 const WORKSPACE_PREFIX =
 	/^(?:\$\{\{\s*github\.workspace\s*\}\}\/|\$\{?GITHUB_WORKSPACE\}?\/)/u;
 const STATIC_IMPORT =
-	/\b(import|export)\s+(type\s+)?(?:[^'"`;]*?\s+from\s*)?(["'])([^"'\n]+)\3/gu;
+	/(?<!["'`])\b(import|export)\s+(type\s+)?(?:[^'"`;]*?\s+from\s*)?(["'])([^"'\n]+)\3/gu;
 const DYNAMIC_IMPORT = /\bimport\s*\(\s*(["'])([^"'\n]+)\1\s*\)/gu;
 const FILE_RELATIVE_CALL =
 	/\b(?:join|resolve)\(\s*(?:import\.meta\.dirname|__dirname)\s*,([^()]*)\)/gu;
@@ -76,6 +92,12 @@ const EXISTENCE_TEST =
 const CHECKS_OUT =
 	/uses:\s*actions\/checkout@|\bgit\b[^\n]*\b(?:checkout|sparse-checkout|fetch|clone)\b|repo-checkout\.mts/u;
 const LOCAL_ACTION = /^(?:\.|\$)\//u;
+const ACTION_PATH =
+	/\$\{?GITHUB_ACTION_PATH\}?|\$\{\{\s*github\.action_path\s*\}\}/gu;
+const ENV_REFERENCE = /\$\{\{\s*env\.(\w+)\s*\}\}/gu;
+const CONDITIONAL_PATTERN =
+	/^\$\{\{\s*(.+?)\s*&&\s*'([^']+)'\s*\|\|\s*''\s*\}\}$/u;
+const WHOLE_TREE: SparseSpec = { cone: true, patterns: [""] };
 const LINE_COMMENT = /(^|[^:\\])\/\/.*$/gmu;
 const BLOCK_COMMENT = /\/\*[\s\S]*?\*\//gu;
 const LOADER_SWAPS = new Map([
@@ -289,8 +311,23 @@ export function requiredClosure(
 	return neededBy;
 }
 
-function patternsOf(value: JsonValue | undefined): string[] {
+type Environment = Readonly<Record<string, string>>;
+
+function environment(value: JsonValue | undefined): Environment {
+	return Object.fromEntries(
+		Object.entries(asObject(value) ?? {}).map(([name, entry]) => [
+			name,
+			asText(entry) ?? "",
+		]),
+	);
+}
+
+function patternsOf(
+	value: JsonValue | undefined,
+	env: Environment = {},
+): string[] {
 	return (asText(value) ?? "")
+		.replace(ENV_REFERENCE, (reference, name: string) => env[name] ?? reference)
 		.split("\n")
 		.map((line) => line.trim())
 		.filter(
@@ -298,27 +335,71 @@ function patternsOf(value: JsonValue | undefined): string[] {
 		);
 }
 
+function conditionalPatterns(
+	value: JsonValue | undefined,
+): readonly ConditionalPattern[] {
+	return (asText(value) ?? "").split("\n").flatMap((line) => {
+		const [, condition, pattern] = CONDITIONAL_PATTERN.exec(line.trim()) ?? [];
+		return condition === undefined || pattern === undefined
+			? []
+			: [{ condition, pattern }];
+	});
+}
+
+function specUnder(mount: SparseMount, condition: string): SparseSpec {
+	const extra = (mount.conditional ?? [])
+		.filter((entry) => condition.includes(entry.condition))
+		.map((entry) => entry.pattern);
+	return extra.length === 0
+		? mount.spec
+		: { ...mount.spec, patterns: [...extra, ...mount.spec.patterns] };
+}
+
 function isCheckout(step: JsonObject): boolean {
 	return (asText(step.uses) ?? "").startsWith("actions/checkout@");
 }
 
-function checkoutMount(step: JsonObject): SparseMount | "full" | "foreign" {
+function checkoutMount(
+	step: JsonObject,
+	env: Environment,
+): SparseMount | "foreign" {
 	const inputs = asObject(step.with) ?? {};
 	const repository = asText(inputs.repository);
 	if (repository !== undefined && repository !== "${{ github.repository }}")
 		return "foreign";
 	const path = posix.normalize(asText(inputs.path) ?? ".").replace(/\/$/u, "");
-	const patterns = patternsOf(inputs["sparse-checkout"]);
-	if (patterns.length === 0) return "full";
+	const patterns = patternsOf(inputs["sparse-checkout"], env);
+	if (patterns.length === 0) return { path, spec: WHOLE_TREE };
 	const cone = asBoolean(inputs["sparse-checkout-cone-mode"]) ?? true;
-	return { path, spec: { cone, patterns } };
+	return {
+		path,
+		spec: { cone, patterns },
+		conditional: conditionalPatterns(inputs["sparse-checkout"]),
+	};
 }
 
-function localActionChecksOut(repo: SparseRepo, uses: string): boolean {
-	const dir = posix.normalize(uses.replace(LOCAL_ACTION, ""));
-	const text =
-		repo.read(`${dir}/action.yml`) ?? repo.read(`${dir}/action.yaml`) ?? "";
-	const code = text
+function actionDirectory(uses: string): string {
+	return posix.normalize(uses.replace(LOCAL_ACTION, ""));
+}
+
+function actionText(repo: SparseRepo, dir: string): string {
+	return (
+		repo.read(`${dir}/action.yml`) ?? repo.read(`${dir}/action.yaml`) ?? ""
+	);
+}
+
+function stepsOf(value: JsonValue | undefined): readonly JsonObject[] {
+	return (asList(value) ?? []).map((step) => asObject(step) ?? {});
+}
+
+function actionSteps(repo: SparseRepo, dir: string): readonly JsonObject[] {
+	const text = actionText(repo, dir);
+	if (text === "") return [];
+	return stepsOf(asObject(workflowDocument(text).runs)?.steps);
+}
+
+function localActionChecksOut(repo: SparseRepo, dir: string): boolean {
+	const code = actionText(repo, dir)
 		.split("\n")
 		.filter((line) => !/^\s*#/u.test(line))
 		.join("\n");
@@ -344,54 +425,203 @@ function mountFor(
 	return undefined;
 }
 
-function jobFindings(
-	repo: SparseRepo,
-	workflow: string,
-	jobId: string,
-	job: JsonObject,
-): JobVerdict {
-	const steps = (asList(job.steps) ?? []).map((step) => asObject(step) ?? {});
-	const mounts: SparseMount[] = [];
-	const findings: SparseFinding[] = [];
-	const defaults = asObject(asObject(asObject(job.defaults)?.run) ?? {});
-	const jobCwd = asText(defaults?.["working-directory"]) ?? ".";
-	for (const step of steps) {
-		if (isCheckout(step)) {
-			const mount = checkoutMount(step);
-			if (mount === "foreign") continue;
-			if (mount === "full")
-				return { kind: "skipped", reason: "a full checkout of the repository" };
-			mounts.push(mount);
-			continue;
-		}
-		const uses = asText(step.uses) ?? "";
-		if (LOCAL_ACTION.test(uses) && localActionChecksOut(repo, uses))
-			return {
-				kind: "skipped",
-				reason: `the local action ${uses} checks out on its own`,
-			};
-		const run = asText(step.run);
-		if (run === undefined || mounts.length === 0) continue;
-		const cwd = posix.normalize(asText(step["working-directory"]) ?? jobCwd);
-		for (const path of shellPaths(run, cwd)) {
-			const located = mountFor(mounts, path);
-			if (!located || !repo.files.has(located.inside)) continue;
-			const closure = requiredClosure(repo, [located.inside]);
-			for (const [needed, by] of closure) {
-				if (sparseCovers(located.mount.spec, needed)) continue;
-				findings.push({
-					workflow,
-					job: jobId,
-					mount: located.mount.path,
-					missing: needed,
-					neededBy: by === "run step" ? `run: ${located.inside}` : by,
-				});
+function createJobScanner(repo: SparseRepo) {
+	const graph = workspaceGraph(repo);
+	const commandsOf = createCommandReader(repo, graph);
+	const closures = new Map<string, ReadonlyMap<string, string>>();
+	const eager = new Map<string, ReturnType<typeof eagerImports>>();
+
+	const closureOf = (path: string) => {
+		const cached = closures.get(path);
+		if (cached) return cached;
+		const closure = requiredClosure(repo, [path]);
+		closures.set(path, closure);
+		return closure;
+	};
+	const importsOf = (path: string) => {
+		const cached = eager.get(path);
+		if (cached) return cached;
+		const result = eagerImports(repo, graph, path);
+		eager.set(path, result);
+		return result;
+	};
+
+	function scanJob(
+		workflow: string,
+		jobId: string,
+		job: JsonObject,
+		workflowEnv: Environment,
+	): JobVerdict {
+		const env = { ...workflowEnv, ...environment(job.env) };
+		const mounts = new Map<string, SparseMount>();
+		const state: JobState = { installed: new Set(), built: new Set() };
+		const findings: SparseFinding[] = [];
+		const defaults = asObject(asObject(job.defaults)?.run);
+		const jobCwd = asText(defaults?.["working-directory"]) ?? ".";
+		let unknownCheckout: string | undefined;
+
+		const covered = (path: string, condition: string) => {
+			const mount = mounts.get(".");
+			return (
+				mount !== undefined && sparseCovers(specUnder(mount, condition), path)
+			);
+		};
+
+		function checkCheckout(text: string, cwd: string, condition: string): void {
+			for (const path of shellPaths(text, cwd)) {
+				const located = mountFor([...mounts.values()], path);
+				if (!located || !repo.files.has(located.inside)) continue;
+				const spec = specUnder(located.mount, condition);
+				for (const [needed, by] of closureOf(located.inside)) {
+					if (sparseCovers(spec, needed)) continue;
+					findings.push({
+						kind: "checkout",
+						workflow,
+						job: jobId,
+						mount: located.mount.path,
+						missing: needed,
+						neededBy: by === "run step" ? `run: ${located.inside}` : by,
+					});
+				}
 			}
 		}
+
+		function runText(
+			text: string,
+			cwd: string,
+			condition: string,
+			active: ReadonlySet<string>,
+		): void {
+			if (active.has(text)) return;
+			const nested = new Set([...active, text]);
+			checkCheckout(text, cwd, condition);
+			for (const command of commandsOf(shellCode(text), cwd))
+				switch (command.kind) {
+					case "text":
+						if (command.path === undefined || covered(command.path, condition))
+							runText(command.text, command.cwd, condition, nested);
+						break;
+					case "script":
+						if (!covered(command.path, condition)) break;
+						for (const problem of importProblems(
+							importsOf(command.path),
+							state,
+						))
+							findings.push({
+								kind: "import",
+								workflow,
+								job: jobId,
+								mount: ".",
+								...problem,
+							});
+						break;
+					case "install":
+						for (const name of installedPackages(graph, command.filters))
+							state.installed.add(name);
+						break;
+					case "build":
+						for (const name of filteredPackages(
+							graph,
+							command.filters,
+							command.itself,
+						))
+							state.built.add(name);
+						break;
+					case "own-build":
+						state.built.add(command.name);
+						break;
+				}
+		}
+
+		function runAction(step: JsonObject, dir: string, condition: string): void {
+			const inputs = asObject(step.with) ?? {};
+			const checkout = posix.basename(dir);
+			if (checkout === "hobo-checkout" || checkout === "hobo-repo-checkout") {
+				const patterns = patternsOf(inputs["sparse-paths"], env);
+				mounts.set(".", {
+					path: ".",
+					spec:
+						checkout === "hobo-checkout"
+							? { cone: true, patterns }
+							: WHOLE_TREE,
+				});
+				return;
+			}
+			if (localActionChecksOut(repo, dir)) unknownCheckout ??= dir;
+			const workspace = asText(inputs["release-workspace"]);
+			if (checkout === "deps-layer" && workspace !== undefined)
+				for (const name of installedPackages(graph, [".", `${workspace}...`]))
+					state.installed.add(name);
+			else runSteps(actionSteps(repo, dir), condition, dir);
+		}
+
+		function runSteps(
+			steps: readonly JsonObject[],
+			enclosing: string,
+			actionDir?: string,
+		): void {
+			for (const step of steps) {
+				const condition = `${enclosing} ${asText(step.if) ?? ""}`;
+				if (isCheckout(step)) {
+					const mount = checkoutMount(step, env);
+					if (mount !== "foreign") mounts.set(mount.path, mount);
+					continue;
+				}
+				const uses = asText(step.uses) ?? "";
+				if (LOCAL_ACTION.test(uses)) {
+					runAction(step, actionDirectory(uses), condition);
+					continue;
+				}
+				const run = asText(step.run);
+				if (run === undefined || mounts.size === 0) continue;
+				runText(
+					run.replace(ACTION_PATH, actionDir ?? "$&"),
+					posix.normalize(asText(step["working-directory"]) ?? jobCwd),
+					condition,
+					new Set(),
+				);
+			}
+		}
+
+		runSteps(stepsOf(job.steps), "");
+		if (unknownCheckout !== undefined)
+			return {
+				kind: "skipped",
+				reason: `the local action ${unknownCheckout} checks out on its own`,
+			};
+		if (mounts.size === 0) return { kind: "skipped", reason: "no checkout" };
+		return { kind: "checked", findings };
 	}
-	if (mounts.length === 0)
-		return { kind: "skipped", reason: "no sparse checkout" };
-	return { kind: "checked", findings };
+
+	function scanDocument(workflow: string, text: string): WorkflowScan {
+		const document = workflowDocument(text);
+		const checked: string[] = [];
+		const skipped: SkippedJob[] = [];
+		const findings = new Map<string, SparseFinding>();
+		for (const [jobId, value] of Object.entries(
+			asObject(document.jobs) ?? {},
+		)) {
+			const result = scanJob(
+				workflow,
+				jobId,
+				asObject(value) ?? {},
+				environment(document.env),
+			);
+			if (result.kind === "skipped") {
+				skipped.push({ workflow, job: jobId, reason: result.reason });
+				continue;
+			}
+			checked.push(`${workflow}#${jobId}`);
+			for (const finding of result.findings)
+				findings.set(
+					`${finding.job}\0${finding.mount}\0${finding.missing}`,
+					finding,
+				);
+		}
+		return { checked, skipped, findings: [...findings.values()] };
+	}
+
+	return scanDocument;
 }
 
 export function scanWorkflow(
@@ -399,25 +629,7 @@ export function scanWorkflow(
 	workflow: string,
 	text: string,
 ): WorkflowScan {
-	const document = workflowDocument(text);
-	const jobs = asObject(document.jobs) ?? {};
-	const checked: string[] = [];
-	const skipped: SkippedJob[] = [];
-	const findings = new Map<string, SparseFinding>();
-	for (const [jobId, value] of Object.entries(jobs)) {
-		const result = jobFindings(repo, workflow, jobId, asObject(value) ?? {});
-		if (result.kind === "skipped") {
-			skipped.push({ workflow, job: jobId, reason: result.reason });
-			continue;
-		}
-		checked.push(`${workflow}#${jobId}`);
-		for (const finding of result.findings)
-			findings.set(
-				`${finding.job}\0${finding.mount}\0${finding.missing}`,
-				finding,
-			);
-	}
-	return { checked, skipped, findings: [...findings.values()] };
+	return createJobScanner(repo)(workflow, text);
 }
 
 export function gitRepo(root: string): SparseRepo {
@@ -442,12 +654,11 @@ export function gitRepo(root: string): SparseRepo {
 export function scanRepository(root: string): WorkflowScan {
 	const repo = gitRepo(root);
 	const dir = ".github/workflows";
+	const scan = createJobScanner(repo);
 	const scans = readdirSync(join(root, dir))
 		.filter((name) => /\.ya?ml$/u.test(name))
 		.sort()
-		.map((name) =>
-			scanWorkflow(repo, `${dir}/${name}`, repo.read(`${dir}/${name}`) ?? ""),
-		);
+		.map((name) => scan(`${dir}/${name}`, repo.read(`${dir}/${name}`) ?? ""));
 	return {
 		checked: scans.flatMap((scan) => scan.checked),
 		skipped: scans.flatMap((scan) => scan.skipped),
@@ -458,6 +669,8 @@ export function scanRepository(root: string): WorkflowScan {
 export function formatFinding(finding: SparseFinding): string {
 	const where =
 		finding.mount === "." ? "" : ` (checkout path ${finding.mount})`;
+	if (finding.kind === "import")
+		return `${finding.workflow} job ${finding.job}${where}: ${finding.neededBy} cannot load ${finding.missing}`;
 	return `${finding.workflow} job ${finding.job}${where}: sparse-checkout misses ${finding.missing}, needed by ${finding.neededBy}`;
 }
 

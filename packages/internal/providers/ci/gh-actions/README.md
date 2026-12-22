@@ -2014,11 +2014,16 @@ A [relay job](../../../ci/core/RELAY-JOB.md) is answered by `answerRelayJob` fro
   only; `runnerServiceClientConformance` is the test every real client must
   pass. No client that speaks to GitHub exists yet, so the channel is built,
   not proven.
-- [`test/support/github-simulator-port.ts`](test/support/github-simulator-port.ts):
+- [`src/testing/github-simulator-port.ts`](src/testing/github-simulator-port.ts):
   the interface of the GitHub simulator the parity scenarios run against:
   one `fetch` for REST, billing and the runner service, `queueJob`, `deliver`
   (webhooks to a handler), `advance` (its clock), `dropNextWebhook`, and reads
   of its runners and jobs.
+
+The simulators and fixtures another workspace's tests need are exported from
+`@hobo/ci-gh-actions/testing` ([`src/testing/`](src/testing/index.ts)). The
+entry replays the pacts in `contracts/` and uses the package's development
+dependencies, so it works only inside this workspace. No runtime entry imports it.
 
 The JIT configuration contains the private RSA parameters used to sign session
 token requests; treat them as secrets and do not log them. The in-memory fake

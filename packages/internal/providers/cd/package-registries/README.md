@@ -12,3 +12,7 @@ package sits in the workspace.
 The artifact consumer contract replays its pact through `pactTransport` from
 `@hobo/cd-core/testing/http-pact`, a declared dependency, never through a
 relative path into another package.
+
+The package discovery tests run the driver against the contract cd-core exports
+as `@hobo/cd-core/contracts/sources.packages.pact.json` and against the recorded
+fixtures from `@hobo/cd-core/testing/sources`.

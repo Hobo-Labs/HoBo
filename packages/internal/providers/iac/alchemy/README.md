@@ -896,18 +896,48 @@ Import the onboarding model from `@hobo/iac-alchemy/domain/identity`. `AuthWorks
 (`requireAccessEnded` from `@hobo/core/revocation`); an `IssuerSessionInvalid`
 refusal or `{ revoked: false }` fails the run, which retries with exponential
 backoff from one second, at most five attempts, and then falls to the platform's
-redelivery. `RevokeAuthSession` itself succeeds once `AuthSessionRevoked`
-commits; the issuer outcome is not part of its result.
+redelivery. `RevokeAuthSession` succeeds once `AuthSessionRevoked` commits and
+answers without waiting for the issuer, so its receipt never means that the
+issuer has ended the session. Ask `DomainDeliveries` for that.
 
-The SQLite host (`createSqliteDomainPlatform`) delivers a committed event to its
-views and policies before the command returns. A delivery that fails after its
-event committed leaves the command's result as committed, logs a warning naming
-the target with the failure's cause, and keeps its `domain_outbox` row, which the
-next boot drain delivers again (`test/sqlite-domain-platform.test.ts`).
+### Background delivery
 
-Each drain reads the greatest staged ID for its model and visits rows in increasing ID order through that boundary. Delivery runs inside Effect.suspend so a synchronous throw releases the claim and follows the same retry path as a failed effect. Busy or failed deliveries stay staged without blocking later rows. New rows wait for a later drain or their original delivery. A successful delivery removes only its own row. A crash after delivery and before deletion can repeat an effect, so consumers still need idempotent handling.
+The SQLite host (`createSqliteDomainPlatform`) writes a command's events, receipt
+and `domain_outbox` rows in one transaction, then delivers the rows in the
+background. A command waits for the first delivery to its views, so a read after
+a command sees its effect. It does not wait for policies. This holds for `send`,
+a repeated command ID, a scheduled command and a seed.
 
-Run `node model/sqlite-outbox.mts` after building. OutboxCursor checks the compiled SQLite range and delivery guards against an arbitrary outstanding row. Every step reduces the remaining ID interval. This assumes SQLite autoincrement and ordered reads, safe positive row IDs, cooperating callers sharing the in-flight set, and callbacks that terminate. Interrupts and database errors can end a pass early.
+`DomainDeliveries`, which the platform layer and `createAuthOnboardingSqliteLayer`
+provide, tells a committed command from a delivered one. Pass the model name and
+the command's receipt:
+
+- `status` answers at once with `Delivered`, or with `DeliveryPending` and the
+  targets that have not confirmed. An earlier undelivered event of the same
+  stream also counts as pending.
+- `awaitRun` waits until each delivery has succeeded or its current run, with the
+  policy's own retries, has failed. Then it answers like `status`. Use it in a
+  process that exits soon after the command.
+
+Deliveries from one source to one target run in commit order. A failed delivery
+logs a warning naming the target with the failure's cause, keeps its row, and
+holds back the later deliveries of that source to that target until it succeeds,
+so an earlier grant cannot arrive after a later revoke. The host tries it again
+after one second, doubling to at most five minutes. Other sources and targets
+continue. Policy runs for the same key never overlap.
+
+Closing the host interrupts unfinished deliveries and leaves their rows. The next
+start loads them in commit order and delivers them without needing a command. A
+row is removed only after its delivery succeeds. A crash between the two repeats
+the delivery, so policies must be idempotent.
+
+`node model/check-policy-delivery.mts` checks this with TLA+: commit, success,
+failure, retry, crash, restart and repeated delivery for three commits of one
+source. It proves that `Delivered` implies the target was reached, that an
+earlier commit never takes effect after a later one, and that every commit
+arrives. Seven weakened versions must each fail. The model assumes atomic SQLite
+transactions and one running host per database.
+`test/sqlite-policy-delivery.test.ts` checks the real host with a test clock.
 
 Import `createAuthOnboardingSqliteLayer` from `@hobo/iac-alchemy/host/identity/sqlite` for durable local state. The `/host/identity` entry point also supplies the in-memory host and the signed session middleware; the Rivet host is `@hobo/iac-alchemy-rivet/host/identity`. Existing onboarding stores use the same event and saga identifiers.
 
@@ -1613,3 +1643,6 @@ or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`
 ## SMT verification
 
 The `model/backfill-pass.mts` proof uses [measured SMT dispatch](../../../../../tools/model-check/README.md#standalone-smt-lib). Run `bash tools/model-check/install-native.sh` from the repository root to enable pinned native solvers on Linux x64. Keep Z3 installed for new or changed obligations and for machines without those binaries.
+
+The station-port proof in `model/station-port.mts` imports the engine mailbox
+and price-port proofs and the routing simulation checker by package name.

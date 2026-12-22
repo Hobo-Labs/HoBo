@@ -2,12 +2,12 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import { parseConfiguration } from "../src/config.js";
 import { parsePipeline } from "../src/execution.js";
 import { buildReviewedDelivery } from "../src/reviewed-build.js";
 import { LeaseStore } from "../src/store.js";
 import { createWorkspaceBackend } from "../src/workspace-backend.js";
+import { hostedRunnerProviders } from "./fixtures/hosted-runner-providers.js";
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -26,7 +26,7 @@ function setup(
 			),
 			"utf8",
 		),
-		githubCiProviders,
+		hostedRunnerProviders,
 	);
 	const account = config.accounts[0];
 	const offer = account?.offers[0];
@@ -44,7 +44,7 @@ function setup(
 		validUntil: "2026-10-28T11:00:00Z",
 	});
 	const store = new LeaseStore(":memory:", undefined, {
-		providers: githubCiProviders,
+		providers: hostedRunnerProviders,
 	});
 	const workspace = mkdtempSync(join(tmpdir(), "ci-review-"));
 	cleanup.push(() => {

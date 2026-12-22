@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { FLEET_USAGE_UNITS } from "@hobo/economics-backend-routing";
 import { solveSmt } from "@hobo/model-check/smt";
-import "../../../economics/backend-routing/model/billing-month.mts";
+import "@hobo/economics-backend-routing/model/billing-month";
 
 const contract = "data-models/postgres_fleet";
 const definition = execFileSync(

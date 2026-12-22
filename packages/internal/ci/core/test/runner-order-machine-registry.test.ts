@@ -1,12 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { answerRelayJob } from "../../../providers/ci/runner-catalog/src/runner-order-catalog.js";
-import {
-	InMemoryRunnerOrderSource,
-	testMachineAdvert,
-	testRelayJobMessage,
-} from "../../../providers/ci/runner-catalog/src/runner-order-testing.js";
 import {
 	type MachineAdvert,
 	MachineAdvertSchema,
@@ -37,6 +31,12 @@ import {
 	InMemoryMachineRegistry,
 	InMemoryRouteJournal,
 } from "../src/runner-order/testing.js";
+import {
+	answerRelayJob,
+	InMemoryRunnerOrderSource,
+	testMachineAdvert,
+	testRelayJobMessage,
+} from "./fixtures/runner-order-catalog.js";
 
 const NOW = 1_763_337_600_000;
 const ACCOUNT = {

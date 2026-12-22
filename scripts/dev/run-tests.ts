@@ -73,7 +73,10 @@ const categories = {
 	],
 	dom: ["tests/dom/**/*test.ts", "test/dom/**/*test.ts"],
 	component: ["tests/component/**/*test.ts", "test/component/**/*test.ts"],
-	behavior: ["tests/behavior/**/*test.ts", "test/features/**/*.feature"],
+	behavior: [
+		"tests/behavior/**/*test.ts",
+		"examples/cd-conformance-kit/features/*.feature",
+	],
 	visual: ["tests/visual/**/*test.ts"],
 	property: ["tools/fuzz/test/property/**/*test.ts"],
 	fuzz: [

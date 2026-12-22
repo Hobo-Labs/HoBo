@@ -3,7 +3,6 @@ import { create } from "@bufbuild/protobuf";
 import { ProviderAccountExposureSchema } from "@hobo/economics-broker";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
-import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import { type Lease, PipelineResultSchema } from "../src/_generated/ci_pb.js";
 import type { PipelineUsageObservation } from "../src/execution.js";
 import {
@@ -11,6 +10,7 @@ import {
 	createCiSharedBudgetHooks,
 } from "../src/shared-budget.js";
 import { LeaseStore } from "../src/store.js";
+import { hostedRunnerProviders as oracleProviders } from "./fixtures/hosted-runner-providers.js";
 import {
 	createBudgetStoreFixture,
 	NOW,

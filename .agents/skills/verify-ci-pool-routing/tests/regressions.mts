@@ -2,7 +2,7 @@ import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } f
 import path from 'node:path';
 import { run } from 'node:test';
 
-type Edit = { file: 'route-runner.mts' | 'runner-routing.mts' | 'pool-routing.mts' | 'pick-job.mts' | 'pool-authorization.ts'; find: string; replace: string };
+type Edit = { file: 'route-runner.mts' | 'runner-routing.mts' | 'pool-routing.mts' | 'pick-job.mts' | 'reroute-stranded.mts' | 'capture-recovery.mts' | 'pool-authorization.ts'; find: string; replace: string };
 type Regression = { name: string; fix: string; was?: string; bug: string; edits: Edit[] };
 
 const repo = path.resolve('.');
@@ -10,9 +10,11 @@ const rowsDir = path.join(import.meta.dirname, 'regressions');
 const testsDir = path.join(repo, 'scripts', 'test');
 const PREFIX = 'routing-regression.';
 const SUFFIX = '.property.test.ts';
-const SUPPORT = path.join('support', 'routing-regressions.ts');
+const SUPPORT = ['routing-regressions.ts', 'captured-runs.ts'].map((file) => path.join('support', file));
+const PREFLIGHT = path.join('.github', 'actions', 'ci-runner-preflight');
+const PREFLIGHT_FILES = ['runner-binding.mts', 'merge-group-live.mts'] as const;
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
-const CI_FILES = ['route-runner.mts', 'runner-routing.mts', 'pool-routing.mts', 'pick-job.mts'] as const;
+const CI_FILES = ['route-runner.mts', 'runner-routing.mts', 'pool-routing.mts', 'pick-job.mts', 'reroute-stranded.mts', 'capture-recovery.mts', 'ledger-refresh.mts'] as const;
 
 export const REGRESSIONS: Regression[] = readdirSync(rowsDir)
   .filter((file) => file.endsWith('.json'))
@@ -31,9 +33,11 @@ function copyTree(dir: string, edits: readonly Edit[]) {
   mkdirSync(path.join(dir, 'scripts', 'ci'), { recursive: true });
   mkdirSync(path.join(dir, 'scripts', 'test', 'support'), { recursive: true });
   for (const file of CI_FILES) cpSync(path.join(repo, 'scripts', 'ci', file), path.join(dir, 'scripts', 'ci', file));
+  mkdirSync(path.join(dir, PREFLIGHT), { recursive: true });
+  for (const file of PREFLIGHT_FILES) cpSync(path.join(repo, PREFLIGHT, file), path.join(dir, PREFLIGHT, file));
   mkdirSync(path.join(dir, 'packages', 'internal', 'ci', 'core', 'src'), { recursive: true });
   cpSync(path.join(repo, 'packages', 'internal', 'ci', 'core', 'src', 'pool-authorization.ts'), path.join(dir, 'packages', 'internal', 'ci', 'core', 'src', 'pool-authorization.ts'));
-  for (const file of [SUPPORT, ...properties.map(propertyFile)])
+  for (const file of [...SUPPORT, ...properties.map(propertyFile)])
     cpSync(path.join(testsDir, file), path.join(dir, 'scripts', 'test', file));
   for (const edit of edits) {
     const target = edit.file === 'pool-authorization.ts' ? path.join(dir, 'packages', 'internal', 'ci', 'core', 'src', edit.file) : path.join(dir, 'scripts', 'ci', edit.file);

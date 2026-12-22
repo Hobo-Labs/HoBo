@@ -945,6 +945,9 @@ does not authenticate the storage service or prove its semantics. All writers
 must use the same monotonic clock. The log allows at most 512 state-changing operations
 between checkpoints and 256 KiB for the entire record, including its checkpoint.
 New operations return unknown when either bound is reached.
+`ATOMIC_QUEUE_MAX_EVENTS` and `ATOMIC_QUEUE_MAX_BYTES` from
+`@hobo/runtime-core/atomic-queue-log` are those two bounds. Provider queue
+mappers that declare `maxLogEvents` and `maxLogBytes` must match them.
 
 `createSqliteAtomicQueueStore` from `@hobo/runtime-core/sqlite-atomic-queue-store`
 implements that record using SQLite statements and a host-supplied asynchronous

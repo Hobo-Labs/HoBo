@@ -18,6 +18,7 @@ description: Check the promotion saga's fail-closed verification and qualificati
 - `packages/internal/cd/core/data-models/verification.cue`
 - `packages/internal/cd/core/src/promotion/state.ts` and `packages/internal/cd/core/src/promotion/journal.ts`
 - `packages/internal/cd/core/data-models/promotion.cue`
+- `scripts/lib/release-retry.mts` and `scripts/test/release-retry.test.ts`
 - `packages/internal/cd/core/test/promotion/promotion.test.ts`
 - `packages/internal/cd/core/test/promotion/verification.property.test.ts`
 - `packages/internal/cd/core/test/promotion/request-binding.property.test.ts` and `request-binding-sqlite.test.ts`
@@ -42,7 +43,7 @@ With `PSTACK_DIR` set to the pstack checkout, regenerate the rollback execution 
 
 ## Scope and evidence
 
-The model has one promotion and one target, abstracting gate, approval, rollout, verification, qualification, and compensation. Pending verification stutters; FAIL and INCONCLUSIVE share the failure path. The real-code checks cover a multi-provider success and an inconclusive result that must not qualify and must restore the predecessor. The generated property uses seed 614443 and 100 cases with 1–4 Camps and varying PASS, FAIL and INCONCLUSIVE results; it records qualification requests before the freight test double can reject a bad one, checks success when all pass, and checks compensation to prior Freight when any fails. The model does not prove retries, journal recovery, group fan-out, provider behavior, or that compensation always succeeds. Disabling the pass-only verdict guard in a scratch copy makes both the direct and generated real-code checks fail.
+The model has one promotion and one target, abstracting gate, approval, rollout, verification, qualification, and compensation. Pending verification stutters; FAIL and INCONCLUSIVE share the failure path. The real-code checks cover a multi-provider success and an inconclusive result that must not qualify and must restore the predecessor. The generated property uses seed 614443 and 100 cases with 1–4 Camps and varying PASS, FAIL and INCONCLUSIVE results; it records qualification requests before the freight test double can reject a bad one, checks success when all pass, and checks compensation to prior Freight when any fails. The Promotion model does not prove retries (see `ReleaseRetry` for release reconcile retries), journal recovery, group fan-out, provider behavior, or that compensation always succeeds. Disabling the pass-only verdict guard in a scratch copy makes both the direct and generated real-code checks fail.
 
 A Z3 induction proves that an abstract atomic, stable single-key claim preserves matching acknowledgements for any number of requests. It assumes collision-free identities and atomic journal operations and is not a TypeScript refinement or external-effect proof. Setting `PROMOTION_PROOF_MUTATION=omit-binding-check` produces a counterexample.
 
@@ -53,6 +54,18 @@ Actual-code properties use seeds 614453 and 614454 for 100 generated sequential 
 `RollbackExecutionFence` checks 74 states and 184 steps for two attempts on one rollback key, an unfinished legacy claim, lost or forged responses and a durable current-protocol token. It checks that at most one modeled attempt starts an effect, that an effect has the matching stored and returned token, and that unfinished legacy claims do not authorize effects. The six-state projection has four arrows and hides 158 same-label steps, including competing and forged responses. Mutations of the atomic unique-claim assumption and the stored-token, returned-token and legacy guards each yield a counterexample. `RollbackRequestSnapshot` checks five states for a caller changing input after authorization; disabling the snapshot yields a counterexample. These are finite models, not proofs that the TypeScript implementation refines them.
 
 The execution-owner Z3 proof checks abstract token equality for arbitrary strings: distinct attempt tokens, one immutable stored token, and matching response and protocol guards imply that two attempts cannot both start. Dropping each required assumption or guard yields a counterexample. It assumes the journal's atomic uniqueness and truthful stored observations; it does not prove the journal, providers, cross-key coordination, result recovery or liveness. Real tests cover overlapping Rail attempts, two SQLite connections, reopening after result loss, forged or changed returned claims, legacy claims, and generated pre-commit or lost-acknowledgement failures using seed 614603 and 30 cases. A successful observation can become stale if the trusted store violates its append-only claim contract. All workers must honor the new protocol. A claim may remain unresolved even when no effect occurred, so operators must reconcile before new work. Concurrent promotion attempts, different rollback keys and changes to the same Camp still require separate coordination.
+
+`ReleaseRetry` covers a release drive whose Camp can refuse a reconcile. The
+orchestrator rolls back when it first sees a BLOCKED observation, so the drive
+must settle the rollout only after the retries are spent. It checks that a
+rollback after a retryable refusal has used all five passes, that a permanent
+refusal is never reconciled again, and that a rollback keeps the refusal that
+caused it. Rolling back while a retry is left, or retrying a permanent
+refusal, each yields a counterexample. The model abstracts providers, the
+drive's own pass and wall limits, and timing.
+`scripts/test/release-retry.test.ts` runs the production pass and budget for
+every number of refusals. `scripts/test/release-freight-realize.test.ts` runs
+them with the real orchestrator and the offline registry.
 
 `PromotionVerificationReuse` checks reuse for a completed all-at-once
 rollout. The rollout, promotion, Camp, Freight, applied Set and policy must

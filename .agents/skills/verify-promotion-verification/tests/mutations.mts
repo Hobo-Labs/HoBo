@@ -40,6 +40,20 @@ killModelMutants(skill("models"), [
 		before: "/\\ claimed /\\ ~recorded /\\ current = base /\\ effects < 2",
 		after: "/\\ claimed /\\ ~recorded /\\ effects < 2",
 	},
+	{
+		label: "roll back while a retry is left",
+		model: "ReleaseRetry",
+		invariant: "RetryableKeepsRollout",
+		before: "/\\ observed \\in Codes /\\ ~MayRetry",
+		after: "/\\ observed \\in Codes",
+	},
+	{
+		label: "retry a permanent refusal",
+		model: "ReleaseRetry",
+		invariant: "PermanentStops",
+		before: 'MayRetry == observed = "retryable" /\\ blocked < MaxPasses',
+		after: "MayRetry == observed \\in Codes /\\ blocked < MaxPasses",
+	},
 ]);
 
 const source = "src/promotion/service.ts";

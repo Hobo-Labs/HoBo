@@ -152,6 +152,7 @@
 		"@hobo-labs/engine": "workspace:*"
 	},
 	"devDependencies": {
+		"@cucumber/cucumber": "^13.0.0",
 		"@hobo/repo-root": "workspace:*",
 		"drizzle-kit": "0.31.11",
 		"@anthropic-ai/claude-agent-sdk": "0.3.337",
@@ -200,6 +201,7 @@
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test": "vitest run",
 		"pretest:ci-e2e": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
+		"test:ci-parity": "node --import ../../scripts/lib/ts-loader.mts node_modules/@cucumber/cucumber/bin/cucumber.js --config features/ci-parity/cucumber.yaml",
 		"test:ci-e2e": "vitest run --config vitest.ci-e2e.config.ts",
 		"test:live": "vitest run --config vitest.live.config.ts",
 		"pretest:release-integration": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",

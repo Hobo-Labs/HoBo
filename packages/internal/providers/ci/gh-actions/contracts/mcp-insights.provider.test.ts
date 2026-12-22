@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { z } from "zod";
-import { insightWorld, rpc } from "../test/support/relay-mcp-insights-world.js";
+import { insightWorld, rpc } from "../src/testing/relay-mcp-insights-world.js";
 
 const Caller = z.object({
 	accountId: z.string().min(1),

@@ -12,7 +12,7 @@ import {
 	type ReadApiFixture,
 	readApiFixture,
 	readPath,
-} from "./support/read-api-fixture.js";
+} from "../src/testing/read-api-fixture.js";
 
 type Json =
 	| string
