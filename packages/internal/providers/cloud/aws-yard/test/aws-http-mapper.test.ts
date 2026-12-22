@@ -48,6 +48,7 @@ import {
 	withAwsDynamoDurableTopic,
 } from "../src/aws-topic-mapper.js";
 import { httpFixture } from "./http-fixture.js";
+import { resourceKeys } from "./resource-keys.js";
 
 function fixture() {
 	const neutral = bindle("shop", (b) => {
@@ -450,9 +451,7 @@ describe("AWS Alchemy HTTP application mapping", () => {
 	it("maps an attested application and its exact dependencies to an Alchemy WebFunction", async () => {
 		const f = fixture();
 		const mapped = await f.run();
-		expect(
-			mapped.resources.map((resource) => [resource.FQN, resource.Type]).sort(),
-		).toEqual([
+		expect(resourceKeys(mapped.resources)).toEqual([
 			["objects", "AWS.S3.Bucket"],
 			["sessions", "AWS.DynamoDB.Table"],
 			["web", "AWS.Lambda.WebFunction"],
