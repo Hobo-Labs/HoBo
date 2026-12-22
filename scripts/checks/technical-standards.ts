@@ -193,16 +193,70 @@ function isJavaScriptImplementationFile(file: string): boolean {
 	);
 }
 
-requireText(
-	"package.json",
-	/"typescript"\s*:/,
-	"package.json: missing TypeScript dev dependency",
+const toolchain = "7.1.2";
+const stagedManifests = new Set(
+	mode === "staged"
+		? run("git", [
+				"diff",
+				"--cached",
+				"--name-only",
+				"--diff-filter=ACMR",
+				"--",
+				"package.json",
+				"*/package.json",
+			])
+				.trim()
+				.split("\n")
+		: [],
 );
-requireText(
-	"pnpm-lock.yaml",
-	/typescript@6\.0\.3/,
-	"pnpm-lock.yaml: missing locked TypeScript toolchain",
+function manifestText(file: string): string {
+	return stagedManifests.has(file)
+		? run("git", ["show", `:${file}`])
+		: readFileSync(file, "utf8");
+}
+const lockedCompilers = new Set(
+	Array.from(
+		(mode === "staged"
+			? run("git", ["show", ":pnpm-lock.yaml"])
+			: readFileSync("pnpm-lock.yaml", "utf8")
+		).matchAll(
+			/(?:^|[\s('"])typescript@([0-9]+\.[0-9]+\.[0-9]+(?:-[\w.-]+)?)/gmu,
+		),
+		(match) => match[1],
+	),
 );
+if (lockedCompilers.size !== 1 || !lockedCompilers.has(toolchain))
+	fail(`pnpm-lock.yaml: only TypeScript ${toolchain} is allowed`);
+
+type Manifest = Record<string, Record<string, string> | undefined>;
+function checkCompiler(file: string, manifest: Manifest): void {
+	for (const section of [
+		"dependencies",
+		"devDependencies",
+		"optionalDependencies",
+		"peerDependencies",
+	]) {
+		for (const [name, version] of Object.entries(manifest[section] ?? {})) {
+			if (
+				(name === "typescript" && version !== toolchain) ||
+				(version.startsWith("npm:typescript@") &&
+					version !== `npm:typescript@${toolchain}`) ||
+				name === "@typescript/typescript6"
+			)
+				fail(
+					`${file}: expected TypeScript ${toolchain}, found ${name}@${version}`,
+				);
+		}
+	}
+	if (
+		file === "package.json" &&
+		manifest.devDependencies?.typescript !== toolchain
+	)
+		fail(`package.json: missing TypeScript ${toolchain} dev dependency`);
+}
+
+const packageJson: Manifest = JSON.parse(manifestText("package.json"));
+checkCompiler("package.json", packageJson);
 requireText(
 	"AGENTS.md",
 	/Protobuf/,
@@ -237,12 +291,13 @@ for (const file of run("git", ["ls-files", "**/package.json"])
 	.map((line) => line.trim())
 	.filter(Boolean)
 	.filter((file) => !file.includes("node_modules") && existsSync(file))) {
-	let manifest: { scripts?: Record<string, string> };
-	const text = readFileSync(file, "utf8");
+	let manifest: Manifest;
+	const text = manifestText(file);
 	for (const { field, name } of duplicateManifestKeys(text))
 		duplicateDependencies.push(`${file} :: ${field} :: ${name}`);
 	try {
 		manifest = JSON.parse(text) as typeof manifest;
+		checkCompiler(file, manifest);
 	} catch {
 		continue;
 	}
@@ -298,9 +353,6 @@ if (existsSync("contracts/data-models")) {
 	);
 }
 
-const packageJson = JSON.parse(readFileSync("package.json", "utf8")) as {
-	scripts?: Record<string, string>;
-};
 if (packageJson.scripts?.["contracts:data-models"]) {
 	fail(
 		"package.json must not define contracts:data-models; do not regenerate a central data-model catalog",
