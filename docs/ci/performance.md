@@ -1193,6 +1193,8 @@ GitHub's native `.github/workflows/actions.lock` must be regenerated with
 composites pin restore/save in YAML under the existing `actions/cache@` entry).
 Each workflow that calls an action has its own entry, and a deleted
 workflow's entry goes with it.
+An entry also lists the actions its composites use, so removing one from a composite
+removes it from every calling workflow that no longer reaches it.
 Dependabot bumps of a pinned action, such as `actions/setup-node` from v7.1.0 to v7.2.0, update
 that action's SHA in each workflow entry and in the `dependencies` block of `actions.lock`, so the
 lock stays in step with the workflow pins.
