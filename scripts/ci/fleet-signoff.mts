@@ -9,6 +9,11 @@ import {
 	type RunnerVerificationSelection,
 	selectRunnerVerification,
 } from "../../packages/internal/ci/core/src/runner-routing/tiers.ts";
+import {
+	compareKeyTuples,
+	keyTuple,
+	type Ordering,
+} from "../../packages/internal/core/kernel/src/order.ts";
 import { HOSTED_RUNNER_PROVIDERS } from "../../packages/internal/providers/ci/runner-catalog/src/relayrunner.ts";
 import { trustedGithubTarget } from "./github-target.mts";
 import {
@@ -34,7 +39,7 @@ import {
 /** Allow at most 30 seconds of GitHub/operator clock skew, never reversed ordering. */
 export const SIGNOFF_CLOCK_SKEW_MS = 30_000;
 
-type PreciseUtc = Readonly<{ secondMs: number; nanosecond: number }>;
+export type PreciseUtc = Readonly<{ secondMs: number; nanosecond: number }>;
 
 /** GitHub UTC times allow up to nanoseconds; greater precision fails closed. */
 function preciseUtc(value: JsonValue | undefined): PreciseUtc | undefined {
@@ -53,9 +58,10 @@ function preciseUtc(value: JsonValue | undefined): PreciseUtc | undefined {
 	return { secondMs, nanosecond: Number((match[2] ?? "").padEnd(9, "0")) };
 }
 
-function compareUtc(first: PreciseUtc, second: PreciseUtc): number {
-	return (
-		first.secondMs - second.secondMs || first.nanosecond - second.nanosecond
+export function compareUtc(first: PreciseUtc, second: PreciseUtc): Ordering {
+	return compareKeyTuples(
+		keyTuple(first.secondMs, first.nanosecond),
+		keyTuple(second.secondMs, second.nanosecond),
 	);
 }
 
