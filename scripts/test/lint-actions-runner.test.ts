@@ -346,10 +346,7 @@ describe("Actions runner policy", () => {
 				0,
 			);
 		}
-		for (const [file, id] of [
-			["cd-site.yml", "candidate"],
-			["runner-cache-prewarm.yml", "hosted-store"],
-		] as const) {
+		for (const [file, id] of [["cd-site.yml", "candidate"]] as const) {
 			const hosted = relayed({ id, request: "github: ubuntu-latest" });
 			const fixture = `name: fixture\non:\n  push:\njobs:\n${hosted}`;
 			assert.equal(await lintFile(file, fixture), 0);

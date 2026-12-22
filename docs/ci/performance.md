@@ -166,17 +166,14 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
 
 - **Shared pnpm store.** The box worker uses GitHub’s run metadata to check the reserved run’s repository and attempt.
   For a same-repository run it bind-mounts the content-addressed store and sets `HOBO_CI_PNPM_STORE_MOUNTED=1`; `.github/actions/pnpm-store` reads that from the process env
-  (an `if: env.X` expression never sees container env) and skips `actions/cache`. An ARC pod gets its
+  (an `if: env.X` expression never sees container env). An ARC pod gets its
   node's store as a hostPath at `/pnpm-store` (`HOBO_CI_PNPM_STORE_DIR`, applied by
   `hobo ci fleet caches --apply`), which `scripts/ci/pnpm-install.mts` installs into when it is
   writable. A self-hosted runner with neither installs from the registry and the pnpm-store action warns
   `hobo-ci-cold-pnpm-store`: on `hobo-trunk` ARC pods that downloaded at 2–17 KiB/s per tarball and never
   finished.
-  GitHub-hosted runners use the `actions/cache` archive; the Pages smoke may
-  also attempt a bounded restore on a self-hosted runner with no shared store.
-  To find the archive, the store action reads the root `pnpm-lock.yaml` directly.
-  Restore and save use the same single-file digest as GitHub Actions, so main's
-  existing archives still match when a runner reuses a large checkout.
+  GitHub-hosted runners install from the registry too, which was faster than
+  restoring a store from the Actions cache first.
   **`hobo-ci-deps:local` must stay selectable after a worker toolchain promotion** — a label-only lag on
   `hobo.ci.toolchain` used to drop `HOBO_CI_DEPS_LAYER`, force a ~5m install, and leave S0 cold.
   Trunk admission now prefers `merge_group` over `push` at the same rank so merge-queue shards are not
@@ -206,11 +203,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   try-site examples, and the runtime-Wasm toolchain. The job restores the most
   recent main build's Turbo cache when available, builds the complete site
   closure, and forces real componentization; a cache miss runs the same build.
-  Without a reusable deps layer or shared store, it attempts to restore the
-  main pnpm store for at most five minutes, then installs from the registry if
-  the cache is unavailable. A restored store is still checked by the frozen
-  lockfile install. The full smoke has a documented 45-minute job limit: on
-  cold runners cache restoration and installation can consume most of the job
+  Without a reusable deps layer or shared store, it installs from the registry.
+  The full smoke has a documented 45-minute job limit: on
+  cold runners installation can consume most of the job
   before the required componentization and cleanup finish.
   When the runner lacks zstd commands, it fetches a pinned Debian zstd package
   for the cache restore. If the package is unavailable, the normal cache and
@@ -982,7 +977,7 @@ the package-layout check (`konsistent`) then failed for a package that no
 longer exists.
 
 On a GitHub-hosted machine a job runs the same steps with no deps layer and a
-cold pnpm store unless main has saved one, so installs are slower and the
+cold pnpm store, so installs are slower and the
 tests are not. Jobs that run package tests download the image's pinned headless
 shell first, and one storage test that needs the image's user is skipped
 there. With a Docker engine present, the Postgres container tests run rather
@@ -1351,7 +1346,7 @@ CPU (545 tests, load 16.5 → 12.5); after these changes 316 s wall, 303 s CPU (
   `scripts/lib/release-sparse-cone.mts` (for example `hoboReleaseSparseCones` and
   `filePathsRequiredByReleaseOciContractTests`) so release workflows do not drift from the cone list.
   The toolchain resolver runs before dependency installation. Its sparse checkout includes the kernel input validators.
-  The release test follows the resolver’s runtime imports. The prewarm workflow also needs the repository test selector imported by the relevant-check policy.
+  The release test follows the resolver’s runtime imports.
 
 ### Worker image downloads retry
 

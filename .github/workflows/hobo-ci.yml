@@ -184,17 +184,11 @@ jobs:
           HOBO_CI_PART: ${{ matrix.part }}
           HOBO_CI_GROUPS: ${{ github.job == 'validate-parts' && needs.validate.outputs.groups || '' }}
           HOBO_CI_SCOPE_INSTALL: "true"
-          HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: &plugin-only ${{ steps.scope.outcome == 'success' && steps.scope.outputs.plugin-only == 'true' }}
+          HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.plugin-only == 'true' }}
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           PROVEN_PR_BASE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-base || '' }}
           PROVEN_PR_TREE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-tree || '' }}
           PROVEN_LANE_CHECKPOINT: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-lanes || '' }}
-      - name: Restore hosted pnpm store
-        if: steps.preflight.outputs.gates-nothing != 'true' && steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'github-hosted' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        uses: $/.github/actions/pnpm-store
-        with:
-          plugin-only: *plugin-only
-          compact: "true"
       - name: Install dependencies
         id: install
         if: steps.preflight.outputs.gates-nothing != 'true' && steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'github-hosted'

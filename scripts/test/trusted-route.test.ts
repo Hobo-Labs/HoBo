@@ -58,20 +58,6 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		asObject(steps[layer]?.env)?.HOBO_CI_PLUGIN_DEPENDENCIES_ONLY,
 		verifiedPluginScope,
 	);
-	const store = steps.find(
-		(step) => step?.name === "Restore hosted pnpm store",
-	);
-	assert.equal(store?.uses, "$/.github/actions/pnpm-store");
-	assert.equal(asObject(store?.with)?.compact, "true");
-	assert.match(asText(store?.if) ?? "", /github\.event_name != 'push'/u);
-	assert.match(
-		asText(store?.if) ?? "",
-		/runner\.environment == 'github-hosted'/u,
-	);
-	assert.match(
-		asText(store?.if) ?? "",
-		/head\.repo\.full_name == github\.repository/u,
-	);
 	const restore = steps.find(
 		(step) => step?.name === "Restore Turbo task results",
 	);
@@ -92,7 +78,7 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		(step) => step?.uses === "$/.github/actions/ci-runner-preflight",
 	);
 	const scope = steps.find((step) => step?.id === "scope");
-	assert.ok(lookup && scope && preflight && restore && store);
+	assert.ok(lookup && scope && preflight && restore);
 	assert.ok(steps.indexOf(compare) < steps.indexOf(lookup));
 	assert.ok(steps.indexOf(lookup) < steps.indexOf(preflight));
 	const distribute = steps.find((s) => s?.id === "distribute");
@@ -103,8 +89,6 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		"steps.preflight.outputs.gates-nothing != 'true' && github.job == 'validate' && github.event_name != 'push' && (steps.pr-tree.outputs.proven-lanes == '' || (steps.scope.outcome == 'success' && steps.scope.outputs.redistribute == 'true'))",
 	);
 	assert.ok(steps.indexOf(scope) < steps.indexOf(restore));
-	assert.ok(steps.indexOf(scope) < steps.indexOf(store));
-	assert.equal(asObject(store.with)?.["plugin-only"], verifiedPluginScope);
 	assert.equal(
 		asObject(steps.find((s) => s?.id === "check")?.env)
 			?.HOBO_CI_VERIFIED_IMPACT,

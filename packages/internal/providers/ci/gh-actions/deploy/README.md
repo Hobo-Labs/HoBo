@@ -531,14 +531,8 @@ whether its newest prewarm Job succeeded, failed or is still running;
 `--json` carries the record as `data.fleetCaches`. Run `--apply` again after
 a `helm upgrade` of a scale set, which replaces the pod template.
 
-After that, each push to main that changes `pnpm-lock.yaml` runs
-`.github/workflows/runner-cache-prewarm.yml` on the trunk label. Its one job
-runs `scripts/ci/prewarm-runner-store.mts`, which `pnpm fetch`es that lockfile
-into the shared store of whichever runner takes it: the box worker's
-host-mounted store or the ARC node's `HOBO_CI_PNPM_STORE_DIR`. A runner with
-neither fetches nothing and succeeds. It needs no cluster credential and no
-secret, so it warms only the node the job lands on; `--prewarm <sha>` still
-reaches every node of a scale set.
+After a lockfile change, installs add the new packages to the store as jobs
+need them. Run `--prewarm <sha>` again to fetch them ahead of the first job.
 
 Inside the pod, `scripts/ci/pnpm-install.mts` installs into the store named by
 `HOBO_CI_PNPM_STORE_DIR` when it is writable, `.github/actions/turbo-cache`

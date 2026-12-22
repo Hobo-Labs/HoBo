@@ -505,14 +505,14 @@ describe("GitHub Actions job timeouts", () => {
 		assert.throws(() => assertJobTimeout("pricing-ci.yml", "pricing", "21"));
 	});
 
-	it("gives the pricing integration gate a cold store cache and bounded setup time", () => {
+	it("gives the pricing integration gate the deps layer and bounded setup time", () => {
 		const workflow = readFileSync(join(workflowDir, "pricing-ci.yml"), "utf8");
 		const job = jobBlocks(workflow).find(({ id }) => id === "pricing-gate");
 		assert.ok(job);
 		assert.equal(jobTimeoutLine(job.block), "60");
 		assert.match(
 			job.block,
-			/uses: \$\/\.github\/actions\/deps-layer\s+if: \*required-pricing\s+with:\s+cold-self-hosted-cache: "true"/u,
+			/uses: \$\/\.github\/actions\/deps-layer\s+if: \*required-pricing\s+env:/u,
 		);
 		assert.ok(!job.block.includes("/actions/pnpm-store"));
 		assert.doesNotMatch(workflow, /^ {2}merge_group:/mu);

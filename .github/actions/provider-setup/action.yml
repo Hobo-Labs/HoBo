@@ -23,8 +23,6 @@ runs:
       run: pnpm run pins:fetch ts-autocode
     - uses: $/.github/actions/deps-layer
       if: steps.scope.outcome != 'success' || steps.scope.outputs.skip != 'true'
-      with:
-        cold-self-hosted-cache: "true"
       env:
         HOBO_CI_PROVIDER: ${{ github.job }}
     - name: Restore verified Turbo build results
