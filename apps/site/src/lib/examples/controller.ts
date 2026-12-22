@@ -570,11 +570,7 @@ export async function bootExamplesConsole(): Promise<void> {
 		setStageView("logs");
 		render();
 		try {
-			await writeTerminal(
-				ui.terminal,
-				"command",
-				"$ hobo station up --from-pool --anonymous",
-			);
+			await writeTerminal(ui.terminal, "command", "$ hobo station up");
 			await writeTerminal(ui.terminal, "system", policyCommand(stationPlan));
 			await writeTerminal(ui.terminal, "system", `→ ${stationPlan.summary}`);
 			for (const skipped of stationPlan.skipped) {
