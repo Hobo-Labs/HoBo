@@ -6,6 +6,7 @@ import {
 	prepareSourceWorkspace,
 	SOURCE_WORKSPACE_INSTALL_ARGS,
 	type WorkspaceBuild,
+	withStoreDir,
 	workspaceStoreDir,
 } from "../src/source-workspace.js";
 
@@ -51,16 +52,16 @@ describe("hobo-mcp reinstalls into the store the workspace already uses", () => 
 	it("installs into the recorded store so pnpm does not ask to purge node_modules", async () => {
 		const calls: {
 			args: readonly string[];
-			env: Readonly<Record<string, string>> | undefined;
+			storeDir: string | undefined;
 		}[] = [];
 		const build: WorkspaceBuild = async (
 			_root,
 			args,
 			_signal,
 			_command,
-			env,
+			storeDir,
 		) => {
-			calls.push({ args, env });
+			calls.push({ args, storeDir });
 			return 0;
 		};
 		await prepareSourceWorkspace(
@@ -72,7 +73,15 @@ describe("hobo-mcp reinstalls into the store the workspace already uses", () => 
 		);
 		expect(calls[0]).toEqual({
 			args: SOURCE_WORKSPACE_INSTALL_ARGS,
-			env: { npm_config_store_dir: "/fleet/pnpm-store" },
+			storeDir: "/fleet/pnpm-store",
 		});
+	});
+
+	it("names the store in an argument every pnpm version reads", () => {
+		expect(withStoreDir(["install"], "/fleet/pnpm-store")).toEqual([
+			"install",
+			"--store-dir=/fleet/pnpm-store",
+		]);
+		expect(withStoreDir(["install"], undefined)).toEqual(["install"]);
 	});
 });
