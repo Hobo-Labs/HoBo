@@ -5,7 +5,7 @@ import {
 	selectWorkerImagesForDeletion,
 	selectWorkerImageTagsForDeletion,
 	type WorkerImage,
-} from "../../packages/internal/providers/ci/gh-actions/src/isolated-worker/image-gc.ts";
+} from "#hobo/ci-gh-actions/isolated-worker/image-gc";
 import { type JsonValue, runtimeKind } from "../lib/inspectable.ts";
 
 const exec = promisify(execFile);
