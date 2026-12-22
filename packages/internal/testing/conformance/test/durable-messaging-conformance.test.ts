@@ -1047,15 +1047,12 @@ describe("durable messaging conformance runner", () => {
 	});
 
 	it("does not dispatch another mutation after a delayed provider response", async () => {
-		let resolveCall: (
-			value: DurableMessagingOutcome<{ readonly topic: string }>,
-		) => void = () => {};
+		const started = Promise.withResolvers<void>();
+		const pending =
+			Promise.withResolvers<
+				DurableMessagingOutcome<{ readonly topic: string }>
+			>();
 		let calls = 0;
-		const pending = new Promise<
-			DurableMessagingOutcome<{ readonly topic: string }>
-		>((resolve) => {
-			resolveCall = resolve;
-		});
 		const fail = async () => {
 			throw new Error("unexpected operation");
 		};
@@ -1063,7 +1060,8 @@ describe("durable messaging conformance runner", () => {
 			limits: DURABLE_MESSAGING_LIMITS,
 			ensureTopic: () => {
 				calls++;
-				return pending;
+				started.resolve();
+				return pending.promise;
 			},
 			ensureSubscription: fail,
 			publish: fail,
@@ -1073,14 +1071,27 @@ describe("durable messaging conformance runner", () => {
 			compact: fail,
 			events: fail,
 		};
-		const report = await runDurableMessagingConformance(
-			async () => inertHarness(async () => client),
-			{ caseTimeoutMs: 5 },
-		);
-		expect(report.cases[0]?.status).toBe("unknown");
-		resolveCall({ status: "committed", value: { topic: "orders" } });
-		await new Promise((resolve) => setTimeout(resolve, 0));
-		expect(calls).toBe(1);
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		try {
+			const timeout = 30_000;
+			const result = runDurableMessagingConformance(
+				async () => inertHarness(async () => client),
+				{ caseTimeoutMs: timeout },
+			);
+			await started.promise;
+			expect(calls).toBe(1);
+			await vi.advanceTimersByTimeAsync(timeout);
+			const report = await result;
+			expect(report.cases[0]).toMatchObject({
+				status: "unknown",
+				detail: "case timed out; independent host fencing is required",
+			});
+			pending.resolve({ status: "committed", value: { topic: "orders" } });
+			await vi.advanceTimersByTimeAsync(0);
+			expect(calls).toBe(1);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 	it("stops after failed creation because it may have spawned effects", async () => {
 		let created = 0;

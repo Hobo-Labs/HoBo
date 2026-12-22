@@ -220,6 +220,19 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   lane because lanes run inside `ci:verify` after preflight and the install,
   and a split plan runs them only on a second runner. The check cannot see a
   pull request record that still lags when the job reads it.
+
+  After verifying the tree, the same step checks the [base drift rules](stack-landing.md#when-a-stack-has-fallen-behind)
+  before any reuse decision. The first parent must equal the event base. A
+  second parent must match the current PR head. Squash groups have only one
+  parent, so the comparison always uses the PR head already verified above.
+  The event base must contain the checkout’s `origin/main` and the base named
+  by the queue ref. This includes earlier speculative entries in the base
+  changes. The PR side excludes inherited files identical in the head and
+  base, then includes every actual change from the event base to the group.
+  A verified group with the same tree as its base has no changes to compare.
+  For changed groups, an overlap, ambiguous history
+  or unexpected parents fail the step. The drift check reads local Git objects
+  and grants no credit toward other checks.
 - **Fabric** routes the `Validate planned checks` job through RelayRunner.
   The job checks out full history, plans lanes from the tested tree, and runs focused plans
   in that checkout. Only the planner looks up queue evidence. When the work left
