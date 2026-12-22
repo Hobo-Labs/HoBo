@@ -54,6 +54,7 @@ run_plugin_validation() (
 	else
 		pnpm exec turbo run build --filter=@hobo/cli... --filter=@hobo/agent-skills
 	fi
+	node --no-warnings scripts/release/release-freight-cli.mts pack "$LANE_TMP/hobo-release-cli.tgz"
 	HOBO_AGENT_PLUGIN_LOCAL_BUILD=1 node --import ./scripts/lib/ts-loader.mts scripts/agent/build-plugin.mts
 	if [ "$1" = "cold" ]; then
 		wait "$toolchain"
