@@ -324,7 +324,7 @@ describe("SPEC ceremony model: the derived properties catch the real failures", 
 
 	it.each([
 		{ ok: true, code: "HOBO_OK", status: "incomplete" },
-		{ ok: true, code: "HOBO_CI_MANAGED_PREVIEW", status: "ok" },
+		{ ok: true, code: "HOBO_CI_DEPLOYED", status: "ok" },
 		{ ok: true, code: "HOBO_OK" },
 	])("does not accept an inconsistent CD success payload", (payload) => {
 		const cd = call("cd");
@@ -353,7 +353,7 @@ describe("SPEC ceremony model: the derived properties catch the real failures", 
 							type: "text",
 							text: JSON.stringify({
 								ok: true,
-								code: "HOBO_CI_MANAGED_PREVIEW",
+								code: "HOBO_CI_DEPLOYED",
 								status: "ok",
 							}),
 						},
@@ -386,7 +386,7 @@ describe("SPEC ceremony model: the derived properties catch the real failures", 
 							type: "text",
 							text: JSON.stringify({
 								ok: true,
-								code: "HOBO_CI_MANAGED_PREVIEW",
+								code: "HOBO_CI_DEPLOYED",
 								status: "ok",
 							}),
 						},
