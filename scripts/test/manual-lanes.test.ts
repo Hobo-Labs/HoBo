@@ -1,0 +1,194 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import fc from "fast-check";
+import type { Http, JsonValue } from "../ci/ci-health.mts";
+import { loadLanes } from "../ci/ci-lanes.mts";
+import {
+	type DispatchedLane,
+	dispatchedLane,
+	isManualOnly,
+	laneState,
+	MAX_PASS_AGE_DAYS,
+	manualLanes,
+	manualLanesVerdict,
+	type Outcome,
+	readManualLanes,
+} from "../ci/manual-lanes.mts";
+
+const NOW = Date.parse("2026-12-22T12:00:00Z");
+const DAY_MS = 86_400_000;
+const VERIFICATION = ".github/workflows/verification.yml";
+
+function outcome(daysAgo: number, passed: boolean): Outcome {
+	const at = new Date(NOW - daysAgo * DAY_MS).toISOString();
+	return { passed, at, sha: `sha-${at}`, url: `https://example.test/${at}` };
+}
+
+const history = fc
+	.uniqueArray(
+		fc.record({
+			daysAgo: fc.integer({ min: 1, max: 2 * MAX_PASS_AGE_DAYS }),
+			passed: fc.boolean(),
+		}),
+		{ selector: ({ daysAgo }) => daysAgo, maxLength: 8 },
+	)
+	.map((runs) => runs.map(({ daysAgo, passed }) => outcome(daysAgo, passed)));
+
+describe("the state of a manual-only lane", () => {
+	it("is never run exactly when no run reached a verdict", () => {
+		fc.assert(
+			fc.property(history, (runs) => {
+				assert.equal(
+					laneState(runs, NOW).kind === "never run",
+					runs.length === 0,
+				);
+			}),
+		);
+	});
+
+	it("turns red on a newer failure and keeps the last pass it had", () => {
+		fc.assert(
+			fc.property(history, (runs) => {
+				const before = laneState(runs, NOW);
+				const failure = outcome(0, false);
+				assert.deepEqual(laneState([...runs, failure], NOW), {
+					kind: "red",
+					failure,
+					pass: before.kind === "never run" ? undefined : before.pass,
+				});
+			}),
+		);
+	});
+
+	it("passes on a newer pass whatever came before, and goes stale only past the limit", () => {
+		fc.assert(
+			fc.property(
+				history,
+				fc.integer({ min: 0, max: 3 * MAX_PASS_AGE_DAYS }),
+				(runs, laterDays) => {
+					const pass = outcome(0, true);
+					assert.deepEqual(
+						laneState([pass, ...runs], NOW + laterDays * DAY_MS),
+						{
+							kind: laterDays > MAX_PASS_AGE_DAYS ? "stale" : "passed",
+							pass,
+						},
+					);
+				},
+			),
+		);
+	});
+});
+
+describe("which lanes are manual-only and what dispatches them", () => {
+	it("excludes a lane with an automatic event or with none", () => {
+		assert.equal(isManualOnly({ events: ["workflow_dispatch"] }), true);
+		assert.equal(
+			isManualOnly({ events: ["pull_request", "workflow_dispatch"] }),
+			false,
+		);
+		assert.equal(isManualOnly({ events: [] }), false);
+	});
+
+	it("finds a workflow that can dispatch every manual-only lane in scripts/ci/lanes", () => {
+		assert.deepEqual(
+			manualLanes().map(({ id }) => id),
+			loadLanes()
+				.filter(isManualOnly)
+				.map(({ id }) => id),
+		);
+	});
+
+	it("refuses a manual-only lane nothing can dispatch", () => {
+		const readWorkflow = (path: string) => {
+			if (path === VERIFICATION) return readFileSync(VERIFICATION, "utf8");
+			return path === "push.yml"
+				? "on:\n  push:\njobs:\n  only:\n    name: Only on push\n"
+				: undefined;
+		};
+		for (const from of [
+			"push.yml#only",
+			"missing.yml#job",
+			`${VERIFICATION}#verify`,
+		])
+			assert.throws(
+				() => dispatchedLane({ id: "new-lane", from }, readWorkflow),
+				/new-lane runs only on manual dispatch, but no workflow can dispatch it/,
+			);
+	});
+});
+
+describe("reading and reporting run history", () => {
+	const suite = (id: string): DispatchedLane => ({
+		id,
+		workflow: VERIFICATION,
+		job: `Verify ${id}`,
+		runTitle: `Verify ${id}`,
+	});
+	const lanes = ["passes", "broke", "aged", "unseen"].map(suite);
+	const runs: readonly (readonly [string, number, string])[] = [
+		["passes", 1, "cancelled"],
+		["broke", 2, "failure"],
+		["passes", 3, "success"],
+		["broke", 4, "success"],
+		["aged", MAX_PASS_AGE_DAYS + 1, "success"],
+		["unseen", 5, "skipped"],
+	];
+	const answers = (path: string): JsonValue => {
+		const id = /\/runs\/(\d+)\/jobs/u.exec(path)?.[1];
+		if (id === undefined)
+			return {
+				workflow_runs: runs.map(([name, daysAgo], index) => ({
+					id: index,
+					display_title: `Verify ${name}`,
+					head_sha: `${daysAgo}`.repeat(8),
+				})),
+			};
+		const [name, daysAgo, conclusion] = runs[Number(id)] ?? ["", 0, ""];
+		return {
+			jobs: [
+				{
+					id: 1,
+					name: `Verify ${name}`,
+					conclusion,
+					completed_at: outcome(daysAgo, true).at,
+					html_url: `https://example.test/${id}`,
+				},
+			],
+		};
+	};
+	const http: Http = {
+		token: "",
+		requests: () => 0,
+		raw: () => Promise.reject(new Error("unused")),
+		github: (path) => Promise.resolve(answers(path)),
+	};
+
+	it("tells passed, red, stale and never run apart and names each one", async () => {
+		const read = await readManualLanes(http, "o/r", lanes, NOW);
+		assert.deepEqual(
+			read.map(({ state }) => state.kind),
+			["passed", "red", "stale", "never run"],
+		);
+		const verdict = manualLanesVerdict(read, NOW);
+		assert.equal(verdict.state, "breach");
+		assert.equal(
+			verdict.summary,
+			"manual-only lanes: 1 red (broke); 1 stale (aged); 1 never run (unseen)",
+		);
+		assert.match(
+			verdict.evidence[0] ?? "",
+			/^`passes`: last passed on commit 33333333, 3\.0 days ago \(\S+\)$/u,
+		);
+		assert.match(
+			verdict.evidence[1] ?? "",
+			/red on commit 22222222, 2\.0 days ago .*last passed on commit 44444444, 4\.0 days ago/u,
+		);
+		assert.match(
+			verdict.evidence[3] ?? "",
+			/never run on main\. Run it: `gh workflow run verification\.yml --ref main -f verification=unseen`/u,
+		);
+		assert.equal(manualLanesVerdict(read.slice(0, 1), NOW).state, "clear");
+	});
+});
