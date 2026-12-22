@@ -1,5 +1,3 @@
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { Stage } from "@hobo/iac-alchemy/environments";
 import {
 	VercelCloudProviders,
@@ -55,9 +53,8 @@ export function relayAlchemyProgram(commit: string) {
 }
 
 export function relayAlchemyProviders(
-	input: Omit<RelayAlchemyClientOptions, "credentials" | "home"> & {
+	input: Omit<RelayAlchemyClientOptions, "credentials"> & {
 		readonly open: RelayOwnerStoreOpener;
-		readonly home?: string;
 	},
 ) {
 	let loaded: Promise<RelayOwnerCredentials> | undefined;
@@ -71,7 +68,6 @@ export function relayAlchemyProviders(
 	return VercelCloudProviders({
 		client: createRelayVercelClient({
 			...input,
-			home: input.home ?? join(homedir(), ".hobo"),
 			credentials,
 		}),
 		resolveCredential: async (locator) => {

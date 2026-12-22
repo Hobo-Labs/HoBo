@@ -158,3 +158,8 @@ dispatcher and verifying a second binary costs more than the solver saves.
 
 The tests read the shared catalog models and the host-lease SMT input through
 `repoPath` from `@hobo/repo-root`, so moving this package does not break them.
+
+The test loads `@hobo/repo-root` from its `dist/`. Turbo builds it first; when
+you start the test file with `node`, run
+`pnpm run build --filter @hobo/repo-root` before it, as the `pricing-models` job
+does.
