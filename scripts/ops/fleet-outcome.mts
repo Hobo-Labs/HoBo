@@ -371,7 +371,7 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		outcome: "HoBo runs on it",
 		checks: [],
 		threshold:
-			"`hobo fleet status --json` and a route-job log after cutover: every host is an ACTIVE member; no workflow references a removed variable",
+			"`hobo fleet status` and a route-job log after cutover: every host is an ACTIVE member; no workflow references a removed variable",
 		assumptions: [],
 		owner: "Cutover",
 		deferred: "cutover",
