@@ -30,17 +30,17 @@ npm pack @hobo/commands && npm install --global --offline --cache ./npm-cache ./
 npm install --global --offline --cache ./npm-cache ./hobo-cli-*.tgz
 
 # On the Station (operator): issue a single-use bootstrap token for the Camp set.
-hobo deploy agent token --camp-set plant-floor --mode agent --ttl 1h
+hobo deploy agent token --camp-set plant-floor --camp plant-7-bench,plant-7-line-a,plant-7-line-b --mode agent --ttl-ms 3600000
 
 # On the plant host: enroll the agent's key (state PENDING).
-hobo deploy agent enroll --station https://station.plant.internal --token-stdin < token.txt
+hobo deploy agent enroll --token-file - --authority https://station.plant.internal --tenant <tenant> --fleet <fleet> --key-dir agent-keys < token.txt
 
 # On the Station: two different operators grant feed access.
 hobo deploy agent approve-key <reconciler-id>     # operator A
-hobo deploy agent accept <reconciler-id> --camps plant-7-bench,plant-7-line-a,plant-7-line-b   # operator B
+hobo deploy agent accept <reconciler-id> --camp plant-7-bench,plant-7-line-a,plant-7-line-b   # operator B
 
 # On the plant host: run the agent (outbound only).
-hobo deploy agent run --station https://station.plant.internal
+hobo deploy agent run --feed https://station.plant.internal/v1/cd/ --reconciler <reconciler-id> --key-file agent-keys/identity.jwk.json --svid-file agent.svid --camp plant-7-bench,plant-7-line-a,plant-7-line-b
 ```
 
 ## Run the example

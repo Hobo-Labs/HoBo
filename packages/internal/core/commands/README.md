@@ -92,7 +92,10 @@ flags it declares in `flags.subcommandOptions`. Any other flag is refused with t
 `Unknown option` usage error; `deploy` and `incident` accept no other shell
 flag beside the global ones. `deploy`, `incident` and `serve` run without a Bindle in the working
 directory. `@hobo/cli`'s `test/cd-md-examples.test.ts` runs every
-`apps/cli/CD.md` example against the built binary.
+`apps/cli/CD.md` example against the built binary. Command overrides
+passed to `createHoboCli`, `createCommandShell` and `createCommandRegistry` are
+`VerbCommands`, so each one is checked against its own verb; an untyped handler
+does not compile there. The registry hands the dispatcher a `RegisteredCommand`.
 
 `hobo ci` shows setup help. `hobo ci enable` (alias `connect`) connects a GitHub
 repository; `list`/`ls`, `inspect`, `logs`, `grep`, and `rerun` operate on its
