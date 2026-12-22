@@ -8,6 +8,7 @@ import {
 	parseClusterProfileImport,
 } from "@hobo/cd-kube-fleet";
 import { parseBudgetPolicyDocumentJson } from "@hobo/core";
+import { compareInstants, instant } from "@hobo/core/order";
 import { createBoundedFetchTransport } from "@hobo-labs/core";
 import {
 	createReviewedDelivery,
@@ -452,9 +453,9 @@ export async function openProductionController(
 			p.credentialRef !== input.credentialRef ||
 			p.configuration !== provider.configDigest ||
 			p.sourceEvidence !== input.sourceEvidence ||
-			p.verifiedAt > now ||
-			p.expiresAt <= now ||
-			p.expiresAt < input.expiresAt
+			compareInstants(instant(p.verifiedAt), instant(now)) > 0 ||
+			compareInstants(instant(p.expiresAt), instant(now)) <= 0 ||
+			compareInstants(instant(p.expiresAt), instant(input.expiresAt)) < 0
 		)
 			return unavailable();
 		if (

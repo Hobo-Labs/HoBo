@@ -152,3 +152,7 @@ expiring evidence stays replayable.
   complete grid, bridge-only coverage is never reported as covered, and expired
   evidence moves a definition from `available` to `unavailable` instead of
   deleting it.
+
+## Ordering
+
+Candidates in a cell order by the key tuple `(bucket rank, availability, definitionId, profileId)` and exclusions by `(definitionId, profileId, code, detail)`, both through `compareKeyTuples` from `@hobo/core/order`.
