@@ -133,6 +133,10 @@
       "types": "./dist/testing/http-pact.d.ts",
       "default": "./dist/testing/http-pact.js"
     },
+    "./testing/sigstore": {
+      "types": "./dist/testing/sigstore.d.ts",
+      "default": "./dist/testing/sigstore.js"
+    },
     "./testing/sources": {
       "types": "./dist/testing/sources/index.d.ts",
       "default": "./dist/testing/sources/index.js"
