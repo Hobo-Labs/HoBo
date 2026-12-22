@@ -91,7 +91,14 @@ The local `acceptance/workflow.yml` belongs only to act and must not replace tha
 manual GitHub recipe. After GitHub discovers the manual workflow on the default
 branch, it can be dispatched for the selected branch.
 
-The manual recipe checks the actual self-hosted `hobo-<lease UUID>` runner,
+The `smoke` job asks for the fleet's own label, because a hosted machine cannot
+pass it. It accepts a `hobo-<lease UUID>` runner or a scale-set pod
+(`hobo-trunk-runner-*`, `hobo-runner-*`). `dagger_acceptance=true` adds
+`dagger-native`, which needs a container engine rather than the fleet: it goes
+through RelayRunner and installs mise's tools, the workspace dependencies and
+the checksum-pinned Dagger CLI itself.
+
+The manual recipe checks the actual self-hosted runner,
 repository, ref and checked-out SHA, then uploads that evidence. Verify that the
 original GitHub job completed on that runner and correlate its lease, provider
 host completion, cleanup and settlement in the relay; a successful provider host

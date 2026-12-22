@@ -47,7 +47,7 @@ const firstRun = {
 	hello: "No account needed.",
 	agent: "The model downloads about 160 MB when you ask.",
 	workerd: "First run downloads about 70 MB. Bookings stay on this device.",
-	native: "Linux downloads about 15 MB.",
+	native: "Linux downloads about 13 MB.",
 	nod: "First run downloads about 300 MB. Use a desktop browser with 4 GB of free memory.",
 } as const satisfies Record<App, string>;
 
@@ -743,7 +743,7 @@ export async function startGuide() {
 			status(
 				"routing",
 				"Starting local Linux…",
-				"First run downloads about 15 MB. No provider is contacted.",
+				"First run downloads about 13 MB. No provider is contacted.",
 			);
 			const [title, detail] = await runLinux(base, output, (line) =>
 				status("routing", "Checking locally", line),
