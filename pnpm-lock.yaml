@@ -2627,6 +2627,9 @@ importers:
       '@hobo/data-sqlite':
         specifier: workspace:*
         version: link:../sqlite
+      '@hobo/economics-calculator':
+        specifier: workspace:*
+        version: link:../../economics/calculator
       '@hobo/model-check':
         specifier: workspace:*
         version: link:../../../../tools/model-check
@@ -2960,6 +2963,9 @@ importers:
         specifier: workspace:*
         version: link:../../providers/secrets/openbao
     devDependencies:
+      '@cucumber/cucumber':
+        specifier: ^13.0.0
+        version: 13.0.0
       '@hobo/fleet-agent':
         specifier: workspace:*
         version: link:../agent
@@ -4473,6 +4479,9 @@ importers:
       '@hobo/economics-pricing':
         specifier: workspace:*
         version: link:../../../economics/pricing
+      '@hobo/iac-alchemy-integration':
+        specifier: workspace:*
+        version: link:../../../../../tools/iac-alchemy-integration
       '@hobo/model-check':
         specifier: workspace:*
         version: link:../../../../../tools/model-check

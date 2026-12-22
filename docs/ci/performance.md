@@ -1073,7 +1073,7 @@ that remote's URL, so a push by URL from the checkout itself would leave a new
 
 ## Fleet acceptance timing
 
-The in-memory job scenarios in `pnpm test:behavior` advance the Fleet clock
+The in-memory job scenarios in `@hobo/fleet-authority` advance the Fleet clock
 and Node interval callbacks by one device beat after submission and after
 reconnection. They exercise the actual dispatcher and receipt queue. The
 scenario teardown stops the agent and restores timers even on failure.
