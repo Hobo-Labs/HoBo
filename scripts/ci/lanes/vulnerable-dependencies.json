@@ -1,0 +1,27 @@
+{
+  "id": "vulnerable-dependencies",
+  "name": "Vulnerable dependencies",
+  "from": ".github/workflows/hobo-ci.yml#validate",
+  "events": [
+    "pull_request"
+  ],
+  "paths": [
+    "pnpm-lock.yaml",
+    "scripts/ci/dependency-advisories.mts",
+    "scripts/ci/data-models/dependency_advisories.cue",
+    "scripts/lib/pnpm-lockfile.mts",
+    "scripts/ci/lanes/vulnerable-dependencies.*"
+  ],
+  "turbo": false,
+  "seconds": 5,
+  "needs": {
+    "install": false,
+    "browser": false,
+    "java": false,
+    "docker": false,
+    "tools_all": false
+  },
+  "privileged": null,
+  "timeout_minutes": 5,
+  "notes": "Fails when a pull request adds a production package version with a known advisory that its base did not have and that has no unexpired exception. It never runs in a merge group, so an advisory published while a change is queued cannot fail the queue. seconds is a local measurement; the check had no earlier job."
+}
