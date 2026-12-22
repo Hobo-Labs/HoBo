@@ -4,6 +4,7 @@ import {
 	readdirSync,
 	readFileSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,7 +14,7 @@ import { crc32, deflateRawSync } from "node:zlib";
 
 import { z } from "zod";
 
-import { bundleHoboMcp, typescriptRoot } from "./build-plugin.mts";
+import { bundleHoboMcp, typescriptPackages } from "./build-plugin.mts";
 
 const DesktopManifest = z.looseObject({ name: z.string() });
 
@@ -22,7 +23,11 @@ const extensionRoot = path.join(repoRoot, "apps", "desktop-extension");
 const fixturesSource = path.join(repoRoot, "apps/cli/fixtures/deploy");
 const pluginManifest = path.join(repoRoot, "apps/agent-plugin/plugin.json");
 
-export type ZipEntry = Readonly<{ name: string; data: Uint8Array }>;
+export type ZipEntry = Readonly<{
+	name: string;
+	data: Uint8Array;
+	executable?: boolean;
+}>;
 
 const DOS_DATE_1980_01_01 = 0x21;
 
@@ -30,7 +35,7 @@ export function zip(entries: readonly ZipEntry[]): Buffer {
 	const locals: Buffer[] = [];
 	const centrals: Buffer[] = [];
 	let offset = 0;
-	for (const { name, data } of entries) {
+	for (const { name, data, executable } of entries) {
 		const fileName = Buffer.from(name, "utf8");
 		const packed = deflateRawSync(data);
 		const sum = crc32(data);
@@ -55,7 +60,7 @@ export function zip(entries: readonly ZipEntry[]): Buffer {
 		central.writeUInt32LE(packed.length, 20);
 		central.writeUInt32LE(data.length, 24);
 		central.writeUInt16LE(fileName.length, 28);
-		central.writeUInt32LE((0o100644 << 16) >>> 0, 38);
+		central.writeUInt32LE(((executable ? 0o100755 : 0o100644) << 16) >>> 0, 38);
 		central.writeUInt32LE(offset, 42);
 		locals.push(local, fileName, packed);
 		centrals.push(central, fileName);
@@ -87,6 +92,7 @@ function filesUnder(root: string, prefix: string): ZipEntry[] {
 				...path.relative(root, file).split(path.sep),
 			),
 			data: readFileSync(file),
+			executable: (statSync(file).mode & 0o100) !== 0,
 		}));
 }
 
@@ -102,7 +108,9 @@ export async function buildDesktopExtensions(
 		const shared = [
 			{ name: "bin/hobo-mcp.mjs", data: readFileSync(bundle) },
 			...filesUnder(fixturesSource, "fixtures/deploy"),
-			...filesUnder(typescriptRoot, "node_modules/typescript"),
+			...typescriptPackages.flatMap(({ name, root }) =>
+				filesUnder(root, path.posix.join("node_modules", name)),
+			),
 		];
 		mkdirSync(outdir, { recursive: true });
 		const manifests = path.join(extensionRoot, "manifests");
