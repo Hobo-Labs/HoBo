@@ -113,7 +113,7 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		id: "O2",
 		outcome: "A developer enrolls and runs their own job",
 		checks: [
-			"pnpm run test:behavior -- test/features/fleet/enroll-and-run.feature",
+			"pnpm --dir packages/internal/fleet/authority run test:behavior features/enroll-and-run.feature",
 			vitest(
 				"packages/internal/fleet/authority/acceptance/enroll-and-run.integration.test.ts",
 			),
@@ -576,9 +576,9 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		id: "O38",
 		outcome: "Runner routing replaces the old fleet code in @hobo/ci-core",
 		checks: [
-			"pnpm exec turbo run test --filter @hobo/ci-core",
+			"pnpm exec turbo run test --filter @hobo/ci-core --filter @hobo/ci-runner-catalog",
 			"test ! -d packages/internal/ci/core/src/mesh",
-			"node --import ./scripts/lib/ts-loader.mts packages/internal/ci/core/scripts/runner-routing-docs.ts && git diff --exit-code -- apps/site/src/pages/ci",
+			"node --import ./scripts/lib/ts-loader.mts packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts && git diff --exit-code -- apps/site/src/pages/ci",
 		],
 		threshold: "All pass; regenerating the two site pages leaves no diff",
 		assumptions: [],
@@ -681,14 +681,16 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 
 const NAMING_COMMANDS = [
 	/^pnpm exec vitest run\s/u,
-	/^pnpm run test:behavior\s/u,
+	/^pnpm --dir \S+ run test:behavior\s/u,
 	/^node\s/u,
 	/^docker compose\s/u,
 ];
 
 export function namedFiles(command: string): string[] {
 	if (!NAMING_COMMANDS.some((pattern) => pattern.test(command))) return [];
-	return command
+	const directory = /^pnpm --dir (\S+)\s/u.exec(command)?.[1];
+	const files = command
+		.replace(/^pnpm --dir \S+/u, "")
 		.split(/\s+/u)
 		.map((token) => token.replace(/^["']|["']$/gu, ""))
 		.filter(
@@ -699,6 +701,9 @@ export function namedFiles(command: string): string[] {
 				!token.includes("$") &&
 				!token.includes("="),
 		);
+	return directory === undefined
+		? files
+		: files.map((file) => join(directory, file));
 }
 
 export function readFallbacks(root: string): string[] {
