@@ -581,7 +581,7 @@ active step; concurrent trunk `docker pull` calls serialize on a host pull lock.
 
 Every sparse cone that runs root `pnpm install` (S0 `S0_SPARSE_PATHS`, `RELEASE_SPARSE_PATHS`,
 `RELEASE_PAGES_SPARSE_PATHS`, `TS_AUTOCODE_SPARSE_PATHS`) includes the `patches` cone, because
-root `package.json` `pnpm.patchedDependencies` points there and pnpm fails with `ENOENT` on a
+`patchedDependencies` in `pnpm-workspace.yaml` points there and pnpm fails with `ENOENT` on a
 missing patch file. `pnpmPatchFiles` in `scripts/lib/release-sparse-cone.mts` reads those paths for
 the cone contracts.
 
