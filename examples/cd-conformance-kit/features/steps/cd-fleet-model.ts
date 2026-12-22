@@ -13,10 +13,7 @@ import {
 	type ScenarioCamp,
 	settleFanout,
 } from "@hobo/testing-conformance";
-import {
-	referenceDecide,
-	referenceFanout,
-} from "../../../examples/cd-conformance-kit/src/reference/fleet.js";
+import { referenceDecide, referenceFanout } from "../../src/reference/fleet.js";
 
 // ── Retail edge fleet ────────────────────────────────────────────────────────
 
