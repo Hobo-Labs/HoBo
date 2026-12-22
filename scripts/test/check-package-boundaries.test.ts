@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -11,7 +13,13 @@ interface Report {
 		readonly from_path: string;
 		readonly to_path: string;
 	}>;
-	readonly violations: ReadonlyArray<{ readonly rule: string }>;
+	readonly violations: ReadonlyArray<{
+		readonly rule: string;
+		readonly from_path: string;
+		readonly to_path: string;
+		readonly file?: string;
+		readonly specifier?: string;
+	}>;
 }
 
 type BoundaryRun = {
@@ -140,5 +148,86 @@ describe("dev-only contract-harness edge", () => {
 			[],
 			"mergeWorkspaceEdges must collapse the declared and source sightings of a pair into one edge; two rows means the dev marker is decided by whichever row a rule happens to read",
 		);
+	});
+});
+
+describe("relative cross-package imports", () => {
+	let fixture = "";
+	const files = {
+		"package.json": '{ "name": "fixture-root", "private": true }',
+		"pnpm-workspace.yaml": "packages:\n  - apps/*\n",
+		"apps/alpha/package.json": '{ "name": "@hobo/alpha" }',
+		"apps/beta/package.json": '{ "name": "@hobo/beta" }',
+		"apps/alpha/src/own.ts": "export const own = 1;\n",
+		"apps/alpha/src/index.ts":
+			'export { helper } from "../../beta/src/helper.ts";\nexport { own } from "./own.ts";\n',
+		"apps/alpha/test/alpha.test.ts":
+			'import "@hobo/beta";\nimport { own } from "../src/own.ts";\nexport type Tool = import("../../../scripts/tool.ts").Tool;\nexport const load = () => import("../../beta/src/helper.ts");\n',
+		"apps/alpha/dist/index.js": 'export * from "../../beta/src/helper.ts";\n',
+		"apps/beta/src/helper.ts": "export const helper = 2;\n",
+		"scripts/tool.ts": "export type Tool = string;\n",
+		"test/root.test.ts":
+			'import { helper } from "../apps/beta/src/helper.ts";\n',
+	};
+
+	before(() => {
+		fixture = mkdtempSync(join(tmpdir(), "package-boundaries-"));
+		for (const [path, text] of Object.entries(files)) {
+			mkdirSync(dirname(join(fixture, path)), { recursive: true });
+			writeFileSync(join(fixture, path), text);
+		}
+		spawnSync("git", ["init", "-q"], { cwd: fixture });
+		spawnSync("git", ["add", "."], { cwd: fixture });
+		writeFileSync(
+			join(fixture, "apps/beta/src/untracked.ts"),
+			'export { own } from "../../alpha/src/own.ts";\n',
+		);
+	});
+
+	after(() => rmSync(fixture, { recursive: true, force: true }));
+
+	it("reports each tracked import whose relative path enters another workspace package", () => {
+		const result = spawnSync(
+			process.execPath,
+			[
+				"--import",
+				join(root, "scripts/lib/ts-loader.mts"),
+				join(root, "scripts/checks/package-boundaries.mts"),
+				`--root=${fixture}`,
+			],
+			{ cwd: root, encoding: "utf8" },
+		);
+		const line = result.stdout
+			.split("\n")
+			.find((entry) => entry.trim().startsWith("{"));
+		assert.ok(line, `no JSON report: ${result.stdout}${result.stderr}`);
+		const report = JSON.parse(line) as Report;
+		assert.deepEqual(
+			report.violations
+				.filter(
+					(violation) => violation.rule === "relative-cross-package-import",
+				)
+				.map(({ file, specifier, from_path, to_path }) => ({
+					file,
+					specifier,
+					from_path,
+					to_path,
+				})),
+			[
+				{
+					file: "apps/alpha/src/index.ts",
+					specifier: "../../beta/src/helper.ts",
+					from_path: "apps/alpha",
+					to_path: "apps/beta",
+				},
+				{
+					file: "apps/alpha/test/alpha.test.ts",
+					specifier: "../../beta/src/helper.ts",
+					from_path: "apps/alpha",
+					to_path: "apps/beta",
+				},
+			],
+		);
+		assert.equal(result.status, 1);
 	});
 });
