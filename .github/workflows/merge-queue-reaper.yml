@@ -49,6 +49,7 @@ jobs:
             .hobo/ci.json
             .github/actions/ci-runner-preflight/merge-group-live.mts
             .github/actions/ci-runner-preflight/runner-binding.mts
+            package.json
             packages/internal/ci/core/src/pool-authorization.ts
             scripts/ci/ledger-refresh.mts
             scripts/ci/merge-queue-head.mts
