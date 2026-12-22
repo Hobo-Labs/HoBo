@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runCli } from "../src/cli.js";
 import { checkCodegen, runCodegen } from "../src/codegen.js";
 import { vetReportEnvelope } from "../src/cue.js";
+import { buildCueTs, cueDefinitions } from "../src/cue-ts.js";
 import { parseCodegenArgv } from "../src/parse.js";
 import { createCodegenReport, reportToJson } from "../src/types.js";
 import { restoreSchemaExtensions } from "./support/temp-workspace.js";
@@ -19,6 +20,10 @@ const CODEGEN_INTEGRATION_TIMEOUT_MS = 60_000;
 
 let POC_PACKAGES = POC_PACKAGES_SOURCE;
 let tempRoot: string | undefined;
+
+beforeAll(async () => {
+	await buildCueTs();
+}, 180_000);
 
 beforeAll(async () => {
 	tempRoot = await mkdtemp(join(tmpdir(), "schema-tools-poc-"));
@@ -39,6 +44,32 @@ function invocation(check = false) {
 }
 
 describe("codegen determinism", () => {
+	it(
+		"keeps same-named definitions separate across batches",
+		async () => {
+			const root = await mkdtemp(join(tmpdir(), "cue-batch-"));
+			try {
+				const dirs = await Promise.all(
+					Array.from({ length: 17 }, async (_, i) => {
+						const dir = await mkdtemp(join(root, "pkg-"));
+						await writeFile(
+							join(dir, `p${i}.cue`),
+							"package p\n#Name: string\n",
+						);
+						return dir;
+					}),
+				);
+				const result = await cueDefinitions(root, dirs);
+				expect([...result.keys()]).toEqual(dirs);
+				for (const [i, dir] of dirs.entries())
+					expect(result.get(dir)?.map((d) => d.file)).toEqual([`p${i}.cue`]);
+			} finally {
+				await rm(root, { recursive: true, force: true });
+			}
+		},
+		CODEGEN_INTEGRATION_TIMEOUT_MS,
+	);
+
 	it(
 		"writes byte-identical output on consecutive runs",
 		async () => {
