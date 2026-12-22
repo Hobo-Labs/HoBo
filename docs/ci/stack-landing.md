@@ -48,10 +48,14 @@ checked head, so GitHub refuses it or takes the entry out of the queue.
 
 ## When a stack has fallen behind
 
-Before each landing request, method retry or layer merge, `stack:land` fetches
-the tip of `main` and checks every layer it would land. A refreshed top layer
-can hide a stale lower one. The same check runs against a shorter stack when
-GitHub asks for the lower layers first.
+Before each landing request or method retry, `stack:land` fetches the tip of
+`main` and checks every layer in that request. A refreshed top layer can hide a
+stale lower one. The same check runs against a shorter stack when GitHub asks
+for the lower layers first.
+
+A layer merge into the branch below it does not reach `main`, so it does not
+wait for `main`. The check runs on the bottom pull request once it holds every
+layer. Refresh that one pull request from `main` instead of the whole stack.
 
 The command checks for duplicate fixes before every push and queue request.
 For each exact layer head it requires the latest matching HoBo CI Fabric
@@ -59,8 +63,11 @@ pull request run to be complete and successful. It reads the workflow run
 number and verifies the workflow, repository, PR number and commit. A missing
 run or incomplete listing stops the attempt. A layer merge changes the head
 of the layer below it. Only the exact commit the command just pushed can
-replace the planned head during this attempt. Wait for the new checks before
-retrying. A terminal failure or refusal sets a nonzero exit status. A retry
+replace the planned head during this attempt. When a layer merge leaves the
+exact tree the merged layer passed with, that pass covers the new head for the
+next layer merge. When the tree changes, wait for the new checks before
+retrying. The bottom pull request always needs its own passing run at its final
+head before it is queued. A terminal failure or refusal sets a nonzero exit status. A retry
 that succeeds can still complete the operation.
 
 For each head, `scripts/ci/stale-base.mts` finds its single best common
@@ -74,6 +81,12 @@ fixed commits and classifies the edit with `affectedLanes`, the same function
 that selects package lanes. A root script or root task edit is therefore not
 workspace-wide, a task edit that names a package counts as a change to that
 package, and content that cannot be read or parsed counts as workspace-wide.
+An added root `workspace:*` devDependency counts as a change to each package
+that names the linked package outside Markdown without declaring it, because
+only such a package can start resolving it through the root. It stays
+workspace-wide when the linked package has a `bin`, when anything else in the
+manifest changes, or when the lockfile changed beyond the root links and no
+package changed with it.
 The merge-group checkout omits file contents, so the check fetches the few it
 needs by commit and path. The stack waits when any of these conditions hold.
 
@@ -83,6 +96,8 @@ needs by commit and path. The stack waits when any of these conditions hold.
 - One side changes a lint engine, its rules, its configuration or a root
   `lint*` script and the other edits files selected by that engine. This
   includes root source files and excludes generated files outside the lint scope.
+  A pact is not a lint rule: only its own package's tests are linted against it,
+  so it falls under the package comparison above.
 - One side changes a [whole-tree test](../../scripts/lib/repo-scan-tests.ts)
   and the other changes any file. For example, #6292 changed an allowance in
   `test/fixture-paths-at-root.test.ts` while #6280 removed the literal it covered.

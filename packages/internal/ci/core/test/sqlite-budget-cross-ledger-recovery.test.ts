@@ -8,7 +8,6 @@ import {
 	HostingQuoteSchema,
 } from "@hobo/economics-broker";
 import { afterEach, describe, expect, it } from "vitest";
-import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	AccountSchema,
 	ConfigurationSchema,
@@ -25,6 +24,7 @@ import {
 	createCiSharedBudgetHooks,
 } from "../src/shared-budget.js";
 import { SqliteCiStore } from "../src/sqlite-store.js";
+import { hostedRunnerProviders } from "./fixtures/hosted-runner-providers.js";
 
 const NOW = "2026-10-30T12:00:00Z";
 const UNTIL = "2026-10-31T00:00:00Z";
@@ -159,7 +159,7 @@ function setup() {
 			proof.sourceStoppedEvidenceRef === "stopped",
 	});
 	const store = new SqliteCiStore(join(dir, "ci.sqlite"), {
-		providers: githubCiProviders,
+		providers: hostedRunnerProviders,
 		sharedBudget: hooks,
 	});
 	cleanup.push(() => store.close());

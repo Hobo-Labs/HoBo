@@ -13,6 +13,7 @@ import { basename, delimiter, dirname, join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as fc from "fast-check";
+import type { ReadRootFile } from "../ci/affected-lanes.mts";
 import {
 	BUILD_RESERVE_MB,
 	BUILD_TASK_MB,
@@ -858,6 +859,37 @@ const repo: Repo = {
 	],
 	laneGlobs: ["packages/*"],
 };
+
+interface RootManifest {
+	readonly devDependencies?: Readonly<Record<string, string>>;
+	readonly scripts?: Readonly<Record<string, string>>;
+}
+
+it("tests the packages a root config edit names, though no file in them changed", () => {
+	const roots = (base: RootManifest, head: RootManifest): ReadRootFile =>
+		Object.assign(
+			(_path: string, side: "base" | "head") =>
+				JSON.stringify(side === "base" ? base : head),
+			{ undeclaredUsers: () => ["packages/none"] },
+		);
+	const full = (path: string, base: RootManifest, head: RootManifest) => {
+		const plan = planDependentTests([path], repo, roots(base, head));
+		assert.ok(plan.mode === "scoped");
+		return plan.full;
+	};
+	assert.deepEqual(
+		full(
+			"package.json",
+			{ devDependencies: {} },
+			{ devDependencies: { "@t/lib": "workspace:*" } },
+		),
+		["packages/none"],
+	);
+	assert.deepEqual(
+		full("package.json", { scripts: {} }, { scripts: { a: "b" } }),
+		[],
+	);
+});
 
 describe("workspace inputs excluded from exported builds", () => {
 	const aws = "packages/internal/providers/cloud/aws-yard";

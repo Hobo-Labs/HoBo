@@ -1,7 +1,7 @@
 # Acceptance
 
 Behaviour and acceptance for HoBo Fleet: the cucumber features
-under `test/features/fleet/`, their steps under `test/features/steps/fleet/`, the O2
+under `features/`, their steps under `features/steps/`, the O2
 integration test, and the O20 soak (`pnpm run fleet:soak`). Nothing here is
 exported by the package; the modules are test support.
 
@@ -12,10 +12,10 @@ exported by the package; the modules are test support.
 | `nats.ts` | The world's bus on a real `nats-server`: operator mode, JetStream, TLS, `provisionTopology`, `connectAuthorityBus`, `startCalloutResponder`, `createNatsBusConnector`; and `operatorConf` for a server deployed from the ceremony's seed |
 | `flows.ts`, `claims.ts`, `one-active.ts`, `ephemeral-state.ts` | The O2 flows (enrollment by token, browser approval or workload identity; sign-in through the routes; an own `oci-command` job to its receipt), signed offers and claims, key bundles, a copied key store, an in-memory stream pair, and a local one-active fleet |
 | `enroll-and-run.integration.test.ts` | O2's integration half: `nats-server`, the authority and the real `S1` driver; the token and browser-approval flows each reach `SUCCEEDED` |
-| `soak.ts` | The O20 soak `scripts/ops/fleet-soak.mts` runs; it writes `fleet-soak.json` |
-| `index.ts` | What the root behaviour steps import (the root workspace has no dependency on the fleet packages) |
+| `soak.ts`, `run-soak.mts` | The O20 soak and its entry point; it writes `fleet-soak.json` |
+| `index.ts` | What the behaviour steps import |
 
-## Behaviour (`pnpm run test:behavior`)
+## Behaviour (`pnpm --filter @hobo/fleet-authority run test:behavior`)
 
 Every `@fleet` scenario gets a fresh world on the in-memory bus. Sign-in runs
 the authority's HTTP routes (loopback and device code); enrollment runs
@@ -26,8 +26,8 @@ audit checkpoint interval can be passed.
 
 The world imports the memory plumbing and the fake sandbox driver from the
 `@hobo/fleet-core/testing` entry, a declared dependency, so turbo and impact
-selection see the edge. `pnpm run test:behavior -- --tags @fleet` runs these
-scenarios.
+selection see the edge. The package's `test` script runs these scenarios after
+its Vitest suites, so a change to this package or one it depends on runs them.
 
 ## O2 integration
 
