@@ -50,7 +50,8 @@ Each part has its own README next to its code.
   null-prototype JSON record, and the operations JSON helpers read fields as
   own properties only.
 - **Acceptance** — [`acceptance/README.md`](acceptance/README.md). The world
-  the root behaviour steps (`test/features/fleet/`, `pnpm run test:behavior`) run:
+  the behaviour steps (`features/`, `pnpm --filter @hobo/fleet-authority run
+  test:behavior`) run:
   the real authority behind its HTTP handler with its own trust anchor, on the
   in-memory bus. `acceptance/enroll-and-run.integration.test.ts` enrolls
   devices by token and browser approval against `nats-server` and runs an
