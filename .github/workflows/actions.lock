@@ -30,7 +30,7 @@ workflows:
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
     '.github/workflows/dev-env-smoke.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'jdx/mise-action@8008c3f4db491fde6fd6d72dc97fbdb752dac949'
+        - 'jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01'
     '.github/workflows/examples-e2e.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
@@ -40,7 +40,7 @@ workflows:
     '.github/workflows/fleet-integration.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        - 'jdx/mise-action@8008c3f4db491fde6fd6d72dc97fbdb752dac949'
+        - 'jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01'
     '.github/workflows/fuzz-nightly.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
@@ -48,7 +48,7 @@ workflows:
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        - 'jdx/mise-action@8008c3f4db491fde6fd6d72dc97fbdb752dac949'
+        - 'jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01'
     '.github/workflows/hobo-ci.yml':
         - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
@@ -79,7 +79,7 @@ workflows:
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        - 'jdx/mise-action@8008c3f4db491fde6fd6d72dc97fbdb752dac949'
+        - 'jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01'
     '.github/workflows/release-ts-autocode.yml':
         - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
@@ -148,8 +148,8 @@ dependencies:
         commit: 'sha1-cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         owner_id: 44036562
         repo_id: 192625955
-    'jdx/mise-action@8008c3f4db491fde6fd6d72dc97fbdb752dac949':
-        ref: 'main'
-        commit: 'sha1-8008c3f4db491fde6fd6d72dc97fbdb752dac949'
+    'jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01':
+        ref: 'v5.6.2'
+        commit: 'sha1-409a78585f16b1cb5a75497118d8054c35839b01'
         owner_id: 216188
         repo_id: 738284564

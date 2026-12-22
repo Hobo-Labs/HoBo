@@ -50,8 +50,8 @@ mise picks a backend per tool name:
 | --- | --- |
 | **aqua** | `cue` → `cue-lang/cue` releases |
 | **node** (core) | `node`, `pnpm` |
-| **ubi** / **github** | CLIs distributed as single binaries (dotfiles repo pins `tgrep`, `rtk`, etc.) |
-| **npm** / **cargo** / **go** | Available for agent tools; prefer aqua/ubi when a release asset exists |
+| **github** | CLIs distributed as single binaries (dotfiles repo pins `tgrep`, `rtk`, etc.) |
+| **npm** / **cargo** / **go** | Available for agent tools; prefer aqua/github when a release asset exists |
 
 HoBo root keeps the **minimal** set required to build and run gates. Optional agent binaries move to dotfiles’ `mise.toml`.
 
@@ -119,12 +119,16 @@ PowerShell variants in `.github/hooks` also use the `PATH` Node.
 Use the SHA-pinned action (update the pin when bumping):
 
 ```yaml
-- uses: jdx/mise-action@8008c3f4db491fde6fd6d72dc97fbdb752dac949
+- uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01
   with:
+    version: "2026.12.15"
     install: true
     cache: true
-    experimental: false
 ```
+
+Keep `version` equal to [`mise-version.txt`](../../packages/internal/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt); without it the action installs the newest release at run time. `scripts/test/hosted-mise-installer.test.ts` checks every workflow and Dockerfile against that file.
+
+To move to a new mise, change `mise-version.txt`, the installer digest in [`mise-installer.sha256`](../../.github/actions/ci-runner-preflight/mise-installer.sha256), the three Dockerfiles that repeat both, and the workflow `version` inputs. The version is part of the runner image tag, so the next image build ships the new binary.
 
 Then run `pnpm run install:check` and Turbo tasks. **Remove** redundant `actions/setup-node`, `actions/setup-python`, `corepack enable`, and `cue-lang/setup-cue` when those tools are in `mise.toml`. State-machine verification names `z3` in its lane `tools`, so preflight installs it with `mise install --locked` (cached in the runner image and mise installs) and the lane resolves it with `mise which z3`; `ci-runner-preflight` installs no Python.
 
@@ -194,14 +198,15 @@ bash scripts/dev/bootstrap.sh
 
 CI smoke: `.github/workflows/dev-env-smoke.yml` runs on `hobo` runners (docker-out-of-docker), so its clean-container job checks out submodules and tar-streams the checkout into `node:24-bookworm` instead of bind-mounting it. It runs `ci-runner-preflight` first, so a host whose docker data root is low on space is pruned before the container's install fills it. The preflight's `actions/cache` pin is listed for this workflow in `.github/workflows/actions.lock`.
 
-## Reuse the locked tools with Nix on Linux
+## Run the locked tools without the mise wrapper
 
-On a Linux host with mise, Nix, Bash and `flock`, run `scripts/dev/nix-tools.sh pnpm run build` from the root. To use the same tools throughout a terminal session, activate the profile once from the repository root.
+`mise exec` and the shims resolve the config on every call, about 13 ms each with
+the pinned mise. A session that starts many short commands can put the real
+executables on `PATH` once, from the repository root:
 
 ```bash
-tools=$(scripts/dev/nix-tools.sh) && export PATH="$tools:$PATH"
+export PATH="$(mise bin-paths | paste -sd: -):$PATH"
 ```
 
-The first run installs the locked tools with mise and imports their installation directories into the local Nix store. Use a trusted checkout and standard, unmodified mise installations. Store contents are readable by other users. The binaries still depend on compatible host libraries. This optional profile supplies executables only. Keep the usual bootstrap for shell settings, workspace dependencies and other development services.
-
-Rerun the activation command after switching branches or changing pins. Unchanged profiles skip mise and Nix. A changed tool lock or sidecar still runs `mise install --locked` for the profile. Only the affected tool needs its executable located and imported again. Changing `mise.toml` refreshes all tools because aliases and installation paths can change. The profile works from any workspace and preserves the command's working directory. Profiles, cached executable paths and garbage collection roots live under `${XDG_CACHE_HOME:-$HOME/.cache}/hobo/nix-tools`. Removing this directory releases those roots and requires a fresh activation.
+Each command then starts directly. Run it again after switching branches or
+changing pins. No Nix installation is needed for any HoBo tool.

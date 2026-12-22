@@ -10,6 +10,8 @@ export const CI_RUNNER_BUILD_SCRIPT =
 	"packages/internal/providers/ci/gh-actions/deploy/ci-runner/build.sh";
 export const CI_RUNNER_SYSTEM_PACKAGES =
 	"packages/internal/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt";
+export const CI_RUNNER_MISE_VERSION =
+	"packages/internal/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt";
 export const MISE_TOML = "mise.toml";
 export const MISE_LOCK = "mise.lock";
 export const JOB_TOOLS_ENV = "HOBO_CI_JOB_TOOLS";
@@ -51,6 +53,7 @@ export const CI_RUNNER_IMAGE_VERSION_INPUTS = [
 	MISE_TOML,
 	CI_RUNNER_SYSTEM_PACKAGES,
 	CI_RUNNER_BASE_DOCKERFILE,
+	CI_RUNNER_MISE_VERSION,
 	CI_RUNNER_CONTRACT,
 	CI_RUNNER_BUILD_SCRIPT,
 ] as const;

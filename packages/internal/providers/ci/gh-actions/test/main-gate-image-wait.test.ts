@@ -72,6 +72,7 @@ describe("Main full gate image dependency", () => {
 			"mise.lock",
 			"mise.toml",
 			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt",
+			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt",
 			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/base/Dockerfile",
 			"packages/internal/providers/ci/gh-actions/deploy/ci-runner/build.sh",
 		];
