@@ -40,19 +40,6 @@ import {
 	rankIacTargets,
 } from "@hobo/economics-dispatcher";
 import { createSqliteIacRouteAuthority } from "@hobo/economics-dispatcher/sqlite";
-import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
-import { inMemoryState, Resource, Stack } from "alchemy";
-import { layer } from "alchemy/Alchemist";
-import { map } from "alchemy/Output";
-import {
-	type Provider as AlchemyProvider,
-	collection,
-	succeed,
-} from "alchemy/Provider";
-import { gen, isEffect, sync } from "effect/Effect";
-import { effect, provide } from "effect/Layer";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CATALOG_ROWS } from "../packages/internal/core/bindles/dist/types.js";
 import {
 	type AlchemyCompositeEnvironment,
 	type AlchemyCompositeObservation,
@@ -68,8 +55,21 @@ import {
 	type IacRouteContext,
 	type IacRouteResolver,
 	mapBindleToAlchemy,
-} from "../packages/internal/providers/iac/alchemy/src/index.js";
-import type { FinancialDecision } from "../packages/internal/providers/iac/alchemy-contracts/src/port.js";
+} from "@hobo/iac-alchemy";
+import type { FinancialDecision } from "@hobo/iac-alchemy-contracts/port";
+import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
+import { inMemoryState, Resource, Stack } from "alchemy";
+import { layer } from "alchemy/Alchemist";
+import { map } from "alchemy/Output";
+import {
+	type Provider as AlchemyProvider,
+	collection,
+	succeed,
+} from "alchemy/Provider";
+import { gen, isEffect, sync } from "effect/Effect";
+import { effect, provide } from "effect/Layer";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { CATALOG_ROWS } from "../packages/internal/core/bindles/dist/types.js";
 import {
 	makeScenario,
 	perUnitCharge,
