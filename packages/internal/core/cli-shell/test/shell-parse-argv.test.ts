@@ -417,8 +417,10 @@ describe("CLI startup", () => {
 	it("keeps verb-specific help and raw CI arguments for the selected command", () => {
 		for (const args of [
 			["plan", "--help"],
-			["ci", "deploy", "--managed"],
+			["ci", "deploy", "--provision"],
 			["cd", "camp", "list"],
+			["cd", "approve", "promo_1"],
+			["cd", "reject", "promo_1", "--reason", "unsafe"],
 		]) {
 			expect(parseCliRequest(args, { cwd: "/work" })).toEqual({
 				request: parse(args),
