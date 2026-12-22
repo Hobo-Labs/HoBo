@@ -1,9 +1,5 @@
-import {
-	clone,
-	create,
-	type "MessageInitShape" as MessageInitializer,
-	toJson,
-} from "@bufbuild/protobuf";
+import type { "MessageInitShape" as MessageInitializer } from "@bufbuild/protobuf";
+import { clone, create, toJson } from "@bufbuild/protobuf";
 import {
 	applyResilienceProfile,
 	type EffectSpec,
