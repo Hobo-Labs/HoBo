@@ -1,3 +1,4 @@
+import { compareSequences, sequence } from "@hobo/core/order";
 import type {
 	CdChaosFault,
 	CdChaosHarness,
@@ -72,7 +73,7 @@ class SimWorld implements ChaosWorld {
 		if (this.faults.has("source-registry-outage")) return;
 		if (
 			!this.faults.has("source-registry-outage") &&
-			this.sourceVersion > this.desired
+			compareSequences(sequence(this.sourceVersion), sequence(this.desired)) > 0
 		)
 			this.desired = this.sourceVersion;
 		if (this.faults.has("agent-flapping-conditions")) {
@@ -120,7 +121,10 @@ class SimWorld implements ChaosWorld {
 		return {
 			converged:
 				CAMPS.every((camp) => this.applied.get(camp) === this.desired) &&
-				this.desired >= this.sourceVersion,
+				compareSequences(
+					sequence(this.desired),
+					sequence(this.sourceVersion),
+				) >= 0,
 			duplicateApplies,
 			noRunTaints: this.noRunTaints,
 			failoversInFlight: this.failoversInFlight,
