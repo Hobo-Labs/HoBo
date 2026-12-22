@@ -22,6 +22,8 @@
 		"#hobo/cloud-cloudflare/bootstrap-cors-relay": "./packages/internal/providers/cloud/cloudflare/src/bootstrap-cors-relay.ts",
 		"#hobo/cloud-lakebed": "./packages/internal/providers/cloud/lakebed/src/index.ts",
 		"#hobo/cloud-netlify": "./packages/internal/providers/cloud/netlify/src/index.ts",
+		"#hobo/cloud-oci-registry": "./packages/internal/providers/cloud/oci-registry/dist/index.js",
+		"#hobo/cloud-oci-registry/testing": "./packages/internal/providers/cloud/oci-registry/dist/testing.js",
 		"#hobo/cloud-vercel": "./packages/internal/providers/cloud/vercel/dist/index.js",
 		"#hobo/core": "./packages/internal/core/kernel/src/index.ts",
 		"#hobo/core/collect-unique": "./packages/internal/core/kernel/src/collect-unique.ts",

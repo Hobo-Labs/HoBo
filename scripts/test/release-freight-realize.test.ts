@@ -74,9 +74,9 @@ if (!built && process.env.HOBO_RELEASE_REALIZE_REQUIRED === "1")
 // The providers' offline worlds load only when the built packages they import
 // exist (the suite skips visibly otherwise).
 type Fixtures = Readonly<{
-	FakeRegistryWorld: typeof import("../../packages/internal/providers/cloud/oci-registry/test/support/fake-registry.ts").FakeRegistryWorld;
-	image: typeof import("../../packages/internal/providers/cloud/oci-registry/test/support/fixtures.ts").image;
-	declareLatin1Transport: typeof import("../../packages/internal/providers/cloud/oci-registry/src/byte-transport.ts").declareLatin1Transport;
+	FakeRegistryWorld: typeof import("#hobo/cloud-oci-registry/testing").FakeRegistryWorld;
+	image: typeof import("#hobo/cloud-oci-registry/testing").image;
+	declareLatin1Transport: typeof import("#hobo/cloud-oci-registry").declareLatin1Transport;
 	githubWorld: typeof import("../../packages/internal/providers/cloud/github/test/support/world.ts").githubWorld;
 	TOKEN: string;
 	npm: typeof import("../../packages/internal/providers/cloud/npm/test/support/world.ts");
@@ -200,22 +200,15 @@ describe.skipIf(!built)(
 	{ timeout: slow(120_000) },
 	() => {
 		beforeAll(async () => {
-			const registry = await import(
-				"../../packages/internal/providers/cloud/oci-registry/test/support/fake-registry.ts"
-			);
-			const images = await import(
-				"../../packages/internal/providers/cloud/oci-registry/test/support/fixtures.ts"
-			);
+			const registry = await import("#hobo/cloud-oci-registry/testing");
 			const github = await import(
 				"../../packages/internal/providers/cloud/github/test/support/world.ts"
 			);
-			const bytes = await import(
-				"../../packages/internal/providers/cloud/oci-registry/src/byte-transport.ts"
-			);
+			const bytes = await import("#hobo/cloud-oci-registry");
 			expect([github.OWNER, github.REPO]).toEqual([OWNER, REPO]);
 			fx = {
 				FakeRegistryWorld: registry.FakeRegistryWorld,
-				image: images.image,
+				image: registry.image,
 				declareLatin1Transport: bytes.declareLatin1Transport,
 				githubWorld: github.githubWorld,
 				TOKEN: github.TOKEN,
