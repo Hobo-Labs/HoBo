@@ -4,6 +4,12 @@ import { join } from "node:path";
 import type { Digest } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
 import type { OperationRef } from "@hobo/cd-core/reconcile";
+import {
+	compareInstants,
+	compareSequences,
+	instant,
+	sequence,
+} from "@hobo/core/order";
 import { openSqlite } from "@hobo-labs/core/sqlite";
 import { z } from "zod";
 import type { updateTarget } from "./cd-desktop.js";
@@ -116,8 +122,8 @@ async function permission(
 		!data.success ||
 		data.data.subject !== identity(subject) ||
 		!Number.isSafeInteger(now) ||
-		data.data.issuedAt > now ||
-		data.data.expiresAt <= now ||
+		compareInstants(instant(data.data.issuedAt), instant(now)) > 0 ||
+		compareInstants(instant(data.data.expiresAt), instant(now)) <= 0 ||
 		data.data.proof.platform !== subject.platform ||
 		!host.publicKeyPem.startsWith("-----BEGIN PUBLIC KEY-----") ||
 		createPublicKey(host.publicKeyPem).asymmetricKeyType !== "ed25519"
@@ -288,7 +294,10 @@ export async function observeDesktopInstallation(
 				previous &&
 				(previous.owner !== owner ||
 					BigInt(previous.fence) > input.fence ||
-					previous.sequence > subject.sequence ||
+					compareSequences(
+						sequence(previous.sequence),
+						sequence(subject.sequence),
+					) > 0 ||
 					(previous.operation !== operation &&
 						(previous.phase !== "installed" ||
 							previous.sequence === subject.sequence ||
@@ -342,7 +351,10 @@ export async function observeDesktopInstallation(
 						);
 					await guard?.();
 					const evidence = await permission(host, subject, trust, signal);
-					if (trust.now() >= release.expiresAt)
+					if (
+						compareInstants(instant(trust.now()), instant(release.expiresAt)) >=
+						0
+					)
 						throw new Error("Desktop feed expired before installation.");
 					signal.throwIfAborted();
 					receipt = {
@@ -390,15 +402,18 @@ export async function observeDesktopInstallation(
 				probe.launched !== true ||
 				probe.healthy !== true ||
 				!Number.isSafeInteger(probe.observedAt) ||
-				probe.observedAt < started ||
-				probe.observedAt > trust.now()
+				compareInstants(instant(probe.observedAt), instant(started)) < 0 ||
+				compareInstants(instant(probe.observedAt), instant(trust.now())) > 0
 			)
 				throw new Error(
 					"Installed product requires a successful launch and health check.",
 				);
 			const confirmation = await permission(host, subject, trust, signal);
 			await guard?.();
-			if ((await host.bootId()) !== boot || trust.now() >= release.expiresAt)
+			if (
+				(await host.bootId()) !== boot ||
+				compareInstants(instant(trust.now()), instant(release.expiresAt)) >= 0
+			)
 				throw new Error("Desktop enrollment changed during readback.");
 			signal.throwIfAborted();
 			const evidence = identity([subject, current, probe, confirmation]);
