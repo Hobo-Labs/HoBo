@@ -1,8 +1,13 @@
 import { isJsonString, type JsonValue, parseJsonObject } from "@hobo/core/json";
 import { chatError } from "./chat-wire.js";
-import type { ModelConnection, ProviderTag } from "./models.js";
+import {
+	type ModelConnection,
+	type ProviderTag,
+	providerNames,
+} from "./models.js";
 
 const origins = {
+	kilo: "https://api.kilo.ai",
 	anthropic: "https://api.anthropic.com",
 	openai: "https://api.openai.com",
 	openrouter: "https://openrouter.ai",
@@ -10,6 +15,7 @@ const origins = {
 } satisfies Record<ProviderTag, string>;
 
 const inference = {
+	kilo: ["/api/gateway/chat/completions"],
 	anthropic: ["/v1/messages"],
 	openai: ["/v1/responses", "/v1/chat/completions"],
 	openrouter: ["/api/v1/chat/completions", "/api/v1/responses"],
@@ -35,7 +41,8 @@ export function providerFetch(
 		request.headers.forEach((value, name) => {
 			if (passed.test(name)) headers.set(name, value);
 		});
-		if (tag === "anthropic") {
+		if (!key) headers.delete("authorization");
+		else if (tag === "anthropic") {
 			headers.set("x-api-key", key);
 			headers.set("anthropic-dangerous-direct-browser-access", "true");
 		} else headers.set("authorization", `Bearer ${key}`);
@@ -78,7 +85,7 @@ export async function relayToProvider(
 	if (model !== connection.model)
 		return chatError(
 			403,
-			`HoBo stopped a request for ${isJsonString(model) ? model : "an unnamed model"}. Your key is set up for ${connection.model}.`,
+			`HoBo stopped a request for ${isJsonString(model) ? model : "an unnamed model"}. ${providerNames[connection.tag]} is set up for ${connection.model}.`,
 		);
 	return passBack(
 		await send(url, {

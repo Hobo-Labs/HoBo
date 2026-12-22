@@ -8,7 +8,7 @@ import {
 	parseJsonObject,
 } from "@hobo/core/json";
 
-export const modelId = "SmolLM2-135M-Instruct";
+export const modelId = "hobo-ai";
 export const contextLength = 131072;
 
 export type Turn = { role: "system" | "user" | "assistant"; content: string };

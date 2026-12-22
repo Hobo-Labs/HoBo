@@ -4,13 +4,15 @@ import {
 } from "@hobo/cloud-browser-wasm/execution";
 import { moduleWorker } from "../module-worker.js";
 import type { HostMessage, WorkerMessage } from "./messages.js";
-import { followModel } from "./model-choice.js";
+import { modelReport, modelRoutes } from "./model-choice.js";
+import type { ModelReport } from "./models.js";
 import { portOffer, portRequest } from "./protocol.js";
 
 export type NodProgress = {
 	step(text: string): void;
 	model(percent: number): void;
 	harness(text: string): void;
+	answered(report: ModelReport): void;
 };
 
 export type NodPlaces = { assets: string; scope: string };
@@ -160,6 +162,10 @@ export async function startNod(
 			if (data.type === "step") return progress.step(data.text);
 			if (data.type === "model") return progress.model(data.progress);
 			if (data.type === "harness") return progress.harness(data.text);
+			if (data.type === "report") {
+				modelReport.set(data.report);
+				return progress.answered(data.report);
+			}
 			if (data.type === "error") {
 				workerFailure = data.message;
 				stopped?.(data.message);
@@ -173,8 +179,9 @@ export async function startNod(
 				reject(error);
 			}
 		};
-		unfollow = followModel((choice) =>
-			worker.postMessage({ type: "models", choice } satisfies HostMessage),
+		modelReport.set({ failed: [] });
+		unfollow = modelRoutes.follow((routes) =>
+			worker.postMessage({ type: "routes", routes } satisfies HostMessage),
 		);
 		worker.postMessage({ type: "start", memoryMiB } satisfies HostMessage);
 	})

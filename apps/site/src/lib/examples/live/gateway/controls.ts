@@ -88,7 +88,8 @@ export function gatewayControls(
 				return "Check the question and budget for an estimate.";
 			}
 		},
-		note: "You can preview prices without a key. Keys clear after each run.",
+		note: () =>
+			"You can preview prices without a key. Keys clear after each run.",
 	});
 	const { keys, endpoints } = editor;
 	function change() {

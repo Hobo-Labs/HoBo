@@ -1,6 +1,7 @@
 import { availableExamples } from "./browser/available.js";
 import { nodDisk } from "./browser/nod/guest.js";
-import { nodModels } from "./browser/nod/models-panel.js";
+import { modelRoutes } from "./browser/nod/model-choice.js";
+import { savedRoutes } from "./browser/nod/model-plan.js";
 import { nodFrame } from "./browser/nod/panel.js";
 import type { Task } from "./browser/tasks.js";
 import { guideElement } from "./guide-element.js";
@@ -24,18 +25,6 @@ function joinNod(root: HTMLElement, status: HTMLElement, base: string) {
 	});
 }
 
-function offerModels(root: HTMLElement, base: string) {
-	const dialog = guideElement<HTMLDialogElement>(root, "[data-models]");
-	const open = guideElement<HTMLButtonElement>(root, "[data-models-open]");
-	nodModels(root, base);
-	open.hidden = false;
-	open.onclick = () => dialog.showModal();
-	for (const close of dialog.querySelectorAll<HTMLButtonElement>(
-		"[data-models-close]",
-	))
-		close.onclick = () => dialog.close();
-}
-
 export async function startAppScreen() {
 	const root = guideElement<HTMLElement>(document, "[data-app-screen]");
 	const status = guideElement<HTMLElement>(root, "[data-app-status]");
@@ -55,7 +44,7 @@ export async function startAppScreen() {
 			throw new Error(
 				"This browser can’t run this app. Go back and deploy it to a cloud.",
 			);
-		if (id === "nod") offerModels(root, base);
+		if (id === "nod") modelRoutes.set(savedRoutes(location.search));
 		let tasks: Task[] = [];
 		guideElement<HTMLElement>(root, "[data-preview]").hidden = false;
 		await openApp(

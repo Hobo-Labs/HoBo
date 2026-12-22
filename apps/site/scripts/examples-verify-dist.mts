@@ -11,7 +11,10 @@ import {
 	chromium,
 	type Page,
 } from "playwright";
-import type { ModelChoice } from "../src/lib/examples/browser/nod/models.ts";
+import type {
+	InferenceRoute,
+	ModelReport,
+} from "../src/lib/examples/browser/nod/models.ts";
 
 const args = new Map<string, string>();
 for (let i = 2; i < process.argv.length; i += 2) {
@@ -156,8 +159,14 @@ async function verifyIntro(browser: Browser, width: number) {
 	await page.close();
 }
 
+const defaultRoutes: InferenceRoute[] = [
+	{ tag: "kilo", model: "kilo-auto/free" },
+	{ tag: "browser" },
+];
+
 interface NodTestWindow extends Window {
-	nodChoice?: ModelChoice;
+	nodRoutes?: InferenceRoute[];
+	reportNodAnswer?(report: ModelReport): void;
 	nodStarts?: number;
 	nodTerminations?: number;
 	finishNodStart?(): void;
@@ -181,9 +190,10 @@ async function verifyNodPreview(browser: Browser) {
 					if (!String(url).includes("nod-kernel.js")) return new NativeWorker(url, options);
 				}
 				postMessage(message) {
-					if (message.type === "models") window.nodChoice = message.choice;
+					if (message.type === "routes") window.nodRoutes = message.routes;
 					if (message.type === "start") {
 						window.nodStarts = (window.nodStarts ?? 0) + 1;
+						window.reportNodAnswer = (report) => this.onmessage({ data: { type: "report", report } });
 						window.finishNodStart = () => this.onmessage({ data: { type: "ready" } });
 					}
 					if (message.type === "stop") window.finishNodStop = (error) => this.onmessage({ data: { type: "stopped", error } });
@@ -282,14 +292,38 @@ async function verifyNodPreview(browser: Browser) {
 		);
 	}
 	await page.locator("[data-view-routing]").click();
-	const model = (tag: string) => page.locator(`[data-nod-model=${tag}]`);
+	const target = (tag: string) => story.locator(`[data-inference=${tag}]`);
+	const verdict = (tag: string) =>
+		target(tag).locator("[data-verdict]").textContent();
 	const save = page.locator("[data-policy] [data-done]");
-	const chosen = () =>
+	const routes = () =>
 		page.evaluate(() => {
 			const controls: NodTestWindow = window;
-			return JSON.stringify(controls.nodChoice);
+			return JSON.stringify(controls.nodRoutes);
 		});
-	await model("anthropic").click();
+	check(
+		"nod: routes to free models with nothing set up",
+		(await routes()) === JSON.stringify(defaultRoutes) &&
+			(await verdict("kilo")) === "Primary" &&
+			(await verdict("browser")) === "Standby" &&
+			(await verdict("openrouter")) === "Add key",
+	);
+	check(
+		"nod: every deployment target joins at HoBo AI",
+		(await story.locator("[data-join] path").count()) ===
+			(await story.locator("[data-target]").count()),
+	);
+	await page.evaluate(() => {
+		const controls: NodTestWindow = window;
+		controls.reportNodAnswer?.({ answered: "browser", failed: ["kilo"] });
+	});
+	check(
+		"nod: the map shows which model answered",
+		(await verdict("browser")) === "Answered" &&
+			(await verdict("kilo")) === "Busy" &&
+			(await story.locator("[data-inference-path][data-traced]").count()) === 1,
+	);
+	await target("anthropic").click();
 	await save.click();
 	check(
 		"nod: a provider needs a key, and only offers harnesses that support it",
@@ -305,25 +339,29 @@ async function verifyNodPreview(browser: Browser) {
 	await page.locator("[data-harness=pi]").click();
 	await save.click();
 	check(
-		"nod: a running Nod gets the chosen provider and harness",
-		(await model("anthropic").getAttribute("aria-pressed")) === "true" &&
-			(await chosen()) ===
-				JSON.stringify({
-					connections: [
-						{
-							tag: "anthropic",
-							key: "anthropic-example",
-							model: "claude-haiku-5-5",
-						},
-					],
-					selected: "pi/anthropic/claude-haiku-5-5",
-				}),
+		"nod: a running Nod starts with the chosen provider and harness",
+		(await verdict("anthropic")) === "Primary" &&
+			(await routes()) ===
+				JSON.stringify([
+					{
+						tag: "anthropic",
+						model: "claude-haiku-5-5",
+						key: "anthropic-example",
+						harness: "pi",
+					},
+					...defaultRoutes,
+				]),
 	);
-	await model("device").click();
+	await story.locator("[data-node=ai]").click();
+	await page.locator("[data-rules] [value=private]").check();
+	await page.locator("[data-routing] [type=submit]").click();
 	check(
-		"nod: goes back to the model on this device",
-		(await model("device").getAttribute("aria-pressed")) === "true" &&
-			!(await chosen())?.includes('"selected"'),
+		"nod: HoBo AI's rules can keep chats on this device",
+		(await routes()) === JSON.stringify([{ tag: "browser" }]) &&
+			(await verdict("kilo")) === "Blocked" &&
+			(await fullScreen.getAttribute("href"))?.endsWith(
+				"/examples/app/?ai=private#nod",
+			) === true,
 	);
 	await page.evaluate(() => {
 		location.hash = "#hello";
@@ -375,19 +413,6 @@ async function verifyFullScreen(browser: Browser) {
 				(await page.locator("[data-back]").getAttribute("href"))?.endsWith(
 					"/examples/#hello",
 				) === true,
-		);
-		await page.goto("about:blank");
-		await page.goto(`${origin}/HoBo/examples/app/#nod`);
-		await page.locator("[data-models-open]").click();
-		check(
-			`full screen: every Nod model choice fits its dialog at ${width}px`,
-			await page.locator("[data-models]").evaluate((dialog) => {
-				const { left, right } = dialog.getBoundingClientRect();
-				return [...dialog.querySelectorAll("h2, button")].every((item) => {
-					const box = item.getBoundingClientRect();
-					return box.left > left + 8 && box.right < right - 8;
-				});
-			}),
 		);
 		await page.context().close();
 	}

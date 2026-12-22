@@ -80,7 +80,7 @@ full-screen tab starts Nod itself.
 | Packing assistant | On-device model with the same list | Worker-hosted site, on-device inference | Static site, on-device inference |
 | Seat booking | Local workerd and two SQLite-backed objects | Shared Durable Objects | Unavailable |
 | Camp checklist | Native Linux executable | Server-rendered WebAssembly | Client-rendered WebAssembly |
-| Nod | Linux guest with PostgreSQL and an on-device model | Worker-hosted page, private copy on each visitor's device | Static page, private copy on each visitor's device |
+| Nod | Linux guest with PostgreSQL, routed to a free or on-device model | Worker-hosted page, private copy on each visitor's device | Static page, private copy on each visitor's device |
 
 An optional encrypted snapshot can copy tasks to a new deployment. Its private
 list link is separate from the claim link. Booking counts and packed items can
@@ -203,18 +203,27 @@ build fails when a file is over the size GitHub accepts in one upload.
 `scripts/nod-check.mts` runs the same deployment headless in Node: install,
 automatic sign-in, a chat through Nod and a reboot.
 
-Nod answers with SmolLM2 in the tab until you add a provider key. Under
-**Model**, pick Anthropic, OpenAI, OpenRouter or the Vercel AI Gateway, choose a
-model, then choose what runs it:
+Nod's map continues past the deployment targets. They join at **HoBo AI**, which
+routes each chat to an inference target. Nod sees one model, `hobo-ai`, and
+`model-router.ts` tries the targets in order until one answers. The map then
+marks the target that answered and any that was busy.
 
-| Run with | Providers |
-| --- | --- |
-| Nod only | All four, and a custom OpenAI or Anthropic endpoint |
-| Pi | All four |
-| OpenCode | Anthropic, OpenAI, Vercel |
-| fx | Vercel |
+| Target | Setup | Run with |
+| --- | --- | --- |
+| This browser | None. SmolLM2 runs in the tab. | Nod |
+| [Kilo](https://kilo.ai/docs/gateway/authentication) | None. Free models, limited per IP address. | Nod |
+| OpenRouter | API key | Nod, Pi |
+| Vercel AI Gateway | API key | Nod, Pi, fx, OpenCode |
+| Anthropic, OpenAI | API key, or a custom endpoint | Nod, Pi, OpenCode |
 
-All of these go through the [Vercel AI SDK](https://ai-sdk.dev). Nod only calls
+With nothing set up, a chat goes to Kilo, then this browser. Kilo's free models
+may log chats and train on them. **Edit rules** on HoBo AI can prefer the
+provider you picked, use free models only, or keep chats on this device. Select
+a target to turn it off, add a key, or choose a model and what runs it. A
+published copy and the full-screen page follow the same rules and targets, but
+never receive a key.
+
+All providers go through the [Vercel AI SDK](https://ai-sdk.dev). Nod only calls
 the provider from the tab. Pi, fx and OpenCode run in the guest through the
 SDK's harness adapters. When you pick one, the tab downloads it, checks its
 digest and starts it beside Nod. Nod's small requests without tools, such as a

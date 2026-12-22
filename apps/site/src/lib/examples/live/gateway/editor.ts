@@ -1,3 +1,4 @@
+import { isFree } from "../../browser/nod/model-plan.js";
 import {
 	type HarnessId,
 	harnessesFor,
@@ -14,20 +15,26 @@ import {
 } from "./catalog.js";
 
 type EditorOptions = {
-	changed: (tag: string, id: string, harness?: HarnessId) => void;
+	changed: (
+		tag: string,
+		id: string,
+		harness: HarnessId | undefined,
+		included: boolean,
+	) => void;
 	estimate: (model: Offer) => string;
-	note: string;
-	needsKey?: boolean;
+	note: (source: Provider) => string;
+	routed?: boolean;
 };
 type OpenOptions = {
 	custom: boolean;
 	placeholder?: string;
 	harness?: HarnessId;
+	included?: boolean;
 };
 
 export function providerEditor(
 	root: HTMLElement,
-	{ changed, estimate, note: keyNote, needsKey }: EditorOptions,
+	{ changed, estimate, note: keyNote, routed }: EditorOptions,
 ) {
 	const panel = guideElement<HTMLDialogElement>(root, "[data-policy]");
 	const get = (s: string) => guideElement(panel, s);
@@ -44,6 +51,7 @@ export function providerEditor(
 	const note = get("[data-catalog-note]");
 	const message = get("[data-model-error]");
 	const save = guideElement<HTMLButtonElement>(panel, "[data-done]");
+	const include = field("[name=route-here]");
 	const runWith = get("[data-run-with]");
 	const runners = runWith.querySelectorAll<HTMLButtonElement>("[data-harness]");
 	const keys: Record<string, string> = {};
@@ -54,10 +62,11 @@ export function providerEditor(
 	let catalog: Offer[] = [];
 	let loading = true;
 	let harness: HarnessId | undefined;
+	const routes = () => !routed || include.checked;
 	const shown = () => panel.open && save.onclick === apply;
 	function pickRunner(next?: HarnessId) {
 		const offered: readonly string[] =
-			needsKey && !custom && isProviderTag(source.tag)
+			routed && !custom && isProviderTag(source.tag)
 				? harnessesFor[source.tag]
 				: [];
 		harness = next && offered.includes(next) ? next : undefined;
@@ -104,7 +113,7 @@ export function providerEditor(
 			}
 			list.append(label);
 		}
-		save.disabled = !items.some((m) => m.id === selected);
+		save.disabled = routes() && !items.some((m) => m.id === selected);
 		if (!items.length)
 			list.textContent = choices.length
 				? "No matches. Try a different name."
@@ -135,7 +144,14 @@ export function providerEditor(
 		get("[data-address]").title = custom ? "" : source.endpoint;
 		get("[data-key-note]").textContent = custom
 			? "Use a key issued by this server only."
-			: keyNote;
+			: keyNote(source);
+		get("[data-key-label]").textContent = isFree(source.tag)
+			? "No key needed"
+			: "API key";
+		get("[data-get-key]").textContent = isFree(source.tag)
+			? "Terms"
+			: "Get a key";
+		secret.hidden = isFree(source.tag);
 		message.textContent = "";
 		save.disabled = false;
 		pickRunner(harness);
@@ -177,6 +193,7 @@ export function providerEditor(
 				const id = button.dataset.harness ?? "";
 				pickRunner(isHarnessId(id) ? id : undefined);
 			};
+		include.onchange = render;
 		save.onclick = apply;
 	}
 	for (const close of panel.querySelectorAll<HTMLButtonElement>(
@@ -190,9 +207,10 @@ export function providerEditor(
 		try {
 			const tag = source.tag;
 			const key = custom && local.checked ? "local" : secret.value.trim();
-			if (needsKey && !key && !keys[tag])
+			const included = routes();
+			if (routed && included && !key && !isFree(tag))
 				throw new Error("Add an API key to use this model.");
-			if (needsKey && key && !/^[!-~]+$/u.test(key))
+			if (routed && key && !/^[!-~]+$/u.test(key))
 				throw new Error("Check your API key.");
 			if (custom) {
 				const url = customEndpoint(tag, endpoint.value);
@@ -219,7 +237,7 @@ export function providerEditor(
 			} else delete endpoints[tag];
 			keys[tag] = key;
 			panel.close();
-			changed(tag, selected, harness);
+			changed(tag, selected, harness, included);
 		} catch (error) {
 			message.textContent =
 				error instanceof Error ? error.message : "Check your settings.";
@@ -229,6 +247,8 @@ export function providerEditor(
 		bind();
 		source = provider;
 		harness = options.harness;
+		get("[data-route-here]").hidden = !routed;
+		include.checked = options.included ?? true;
 		secret.placeholder = options.placeholder ?? "";
 		selected = id;
 		custom = !!endpoints[source.tag];

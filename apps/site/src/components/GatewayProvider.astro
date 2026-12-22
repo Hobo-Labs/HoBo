@@ -11,11 +11,16 @@ import "../styles/example-gateway.css";
 	</header>
 	<div class="policy-body">
 		<div class="gateway-editor">
+			<div class="guide-fields" data-route-here hidden>
+				<label class="check-line"
+					><input type="checkbox" name="route-here" /><span>Route to this target</span></label
+				>
+			</div>
 			<div class="provider-heading">
 				<span data-address></span><button type="button" data-edit-endpoint>Edit</button>
 			</div>
 			<div class="provider-heading">
-				<label for="provider-secret">API key</label><a
+				<label for="provider-secret" data-key-label>API key</label><a
 					href="https://platform.openai.com/api-keys"
 					data-get-key
 					target="_blank"

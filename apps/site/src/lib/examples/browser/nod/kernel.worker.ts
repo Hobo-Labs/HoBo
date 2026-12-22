@@ -25,9 +25,10 @@ import type {
 	WorkerMessage,
 } from "./messages.js";
 import { modelBackend } from "./model-net.js";
+import { defaultRoutes } from "./model-plan.js";
 import { modelId, type Turn } from "./model-route.js";
 import { type Harnesses, modelRouter } from "./model-router.js";
-import { type ModelChoice, parseRoute } from "./models.js";
+import type { InferenceRoute } from "./models.js";
 import type { ProxyReply, ProxyRequest } from "./protocol.js";
 import { selectModel } from "./select-model.js";
 
@@ -41,30 +42,13 @@ const generations = new Map<
 >();
 let model: Worker | undefined;
 let machine: KernelHandle | undefined;
-let choice: ModelChoice = { connections: [] };
-let ready = false;
-let switching = Promise.resolve();
+let routes: InferenceRoute[] = defaultRoutes;
 let harness: Harnesses | undefined;
 
-async function startHarness() {
-	const id = parseRoute(choice.selected ?? "")?.harness;
-	if (id) await harness?.start(id);
-}
-
-function switchModel(refresh = true) {
-	if (!ready) return;
-	switching = switching
-		.then(async () => {
-			if (machine)
-				await selectModel(machine, choice.selected ?? modelId, refresh);
-			void startHarness().catch(() => undefined);
-		})
-		.catch((error) =>
-			post({
-				type: "harness",
-				text: error instanceof Error ? error.message : "Nod kept its model.",
-			}),
-		);
+function startHarness() {
+	const [first] = routes;
+	if (first && "harness" in first && first.harness)
+		void harness?.start(first.harness).catch(() => undefined);
 }
 
 function hex(buffer: ArrayBuffer) {
@@ -175,13 +159,14 @@ async function start(memoryMiB: number) {
 		aslr: true,
 		net: modelBackend(
 			modelRouter({
-				choice: () => choice,
+				routes: () => routes,
 				generate,
 				harness: async (...call) => {
 					if (!harness) throw new Error("Nod is still starting.");
 					return harness.ask(...call);
 				},
 				fetcher: (...call) => fetch(...call),
+				report: (report) => post({ type: "report", report }),
 			}),
 		),
 	});
@@ -194,9 +179,8 @@ async function start(memoryMiB: number) {
 	await deployNod(machine, assets, download, (text) =>
 		post({ type: "step", text }),
 	);
-	ready = true;
-	switchModel(choice.connections.length > 0);
-	await switching;
+	await selectModel(machine, modelId);
+	startHarness();
 	post({ type: "ready" });
 }
 
@@ -238,9 +222,9 @@ self.onmessage = ({ data, ports }: MessageEvent<HostMessage>) => {
 					error instanceof Error ? error.message : "Nod could not start.",
 			}),
 		);
-	if (data.type === "models") {
-		choice = data.choice;
-		return switchModel();
+	if (data.type === "routes") {
+		routes = data.routes;
+		return startHarness();
 	}
 	if (data.type === "connect" && ports[0]) {
 		const port = ports[0];
@@ -252,7 +236,6 @@ self.onmessage = ({ data, ports }: MessageEvent<HostMessage>) => {
 	if (data.type === "stop" && machine) {
 		const running = machine;
 		machine = undefined;
-		ready = false;
 		void (async () => {
 			let failed = false;
 			for (const step of [

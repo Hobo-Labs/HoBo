@@ -13,6 +13,7 @@ import { parseJsonObject } from "@hobo/core/json";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
 import type { ModelMessage, TextStreamPart, ToolSet } from "ai";
 import { type ChatCall, chatError, readChat, writeChat } from "../chat-wire.js";
+import { type FreeTag, isFree } from "../model-plan.js";
 import {
 	type HarnessId,
 	harnesses,
@@ -36,7 +37,10 @@ type Turn = {
 };
 const waiting = new Map<string, Turn>();
 
-function authentication(tag: ProviderTag, harness: HarnessId) {
+function authentication(
+	tag: Exclude<ProviderTag, FreeTag>,
+	harness: HarnessId,
+) {
 	const base = `${relay}/${tag}`;
 	switch (tag) {
 		case "vercel":
@@ -138,7 +142,8 @@ async function begin(
 	workspace: string,
 ) {
 	const route = parseRoute(call.model);
-	if (route?.harness !== id) throw new Error("This harness has no such model.");
+	if (route?.harness !== id || isFree(route.tag))
+		throw new Error("This harness has no such model.");
 	const sandboxSession = linuxSandbox(crypto.randomUUID(), workspace);
 	const agent: Agent = new HarnessAgent({
 		harness: harnessFor(route),

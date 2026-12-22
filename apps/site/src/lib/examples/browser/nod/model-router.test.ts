@@ -1,8 +1,9 @@
 import type { JsonValue } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
+import { defaultRoutes, savedRoutes } from "./model-plan.js";
 import { modelId } from "./model-route.js";
-import { modelRouter, offeredModels } from "./model-router.js";
-import { type ModelConnection, parseRoute, routeId } from "./models.js";
+import { modelRouter } from "./model-router.js";
+import type { InferenceRoute, ModelConnection, ModelReport } from "./models.js";
 
 const anthropic: ModelConnection = {
 	tag: "anthropic",
@@ -12,14 +13,19 @@ const anthropic: ModelConnection = {
 const at = (path: string, init?: RequestInit) =>
 	new Request(`http://model.hobo.internal${path}`, init);
 
-function setup(connections: ModelConnection[], reply?: () => Response) {
+function setup(
+	routes: InferenceRoute[],
+	reply?: (url: string) => Response | Promise<Response>,
+) {
 	const sent: { url: string; headers: Headers; body: string }[] = [];
 	const harness: string[] = [];
+	const reports: ModelReport[] = [];
 	const route = modelRouter({
-		choice: () => ({ connections }),
+		routes: () => routes,
 		generate: async (_turns, _max, onText) => onText("Here."),
-		harness: async (id) => {
-			harness.push(id);
+		report: (report) => reports.push(report),
+		harness: async (id, body) => {
+			harness.push(`${id} ${JSON.parse(body).model}`);
 			return new Response("from the harness");
 		},
 		fetcher: async (input, init) => {
@@ -29,17 +35,17 @@ function setup(connections: ModelConnection[], reply?: () => Response) {
 				headers: request.headers,
 				body: await request.text(),
 			});
-			return reply?.() ?? Response.json({ ok: true });
+			return reply?.(request.url) ?? Response.json({ ok: true });
 		},
 	});
-	return { route, sent, harness };
+	return { route, sent, harness, reports };
 }
 
-const chat = (model: string, extra = {}) =>
+const chat = (extra = {}) =>
 	at("/v1/chat/completions", {
 		method: "POST",
 		body: JSON.stringify({
-			model,
+			model: modelId,
 			stream: true,
 			messages: [{ role: "user", content: "Hello" }],
 			...extra,
@@ -54,29 +60,53 @@ const events = (...list: { type: string; [field: string]: JsonValue }[]) =>
 		{ headers: { "content-type": "text/event-stream" } },
 	);
 
-describe("Nod's models", () => {
-	it("offers the built-in model, then each provider alone and through its harnesses", () => {
-		expect(offeredModels([])).toEqual([modelId]);
-		expect(offeredModels([anthropic])).toEqual([
-			modelId,
-			"anthropic/claude-haiku-5-5",
-			"pi/anthropic/claude-haiku-5-5",
-			"opencode/anthropic/claude-haiku-5-5",
-		]);
-		for (const id of offeredModels([
-			{ tag: "vercel", model: "meta/llama-3.3-70b", key: "k" },
-		]).slice(1)) {
-			const route = parseRoute(id);
-			expect(route && routeId(route)).toBe(id);
-		}
-		expect(parseRoute("fx/anthropic/claude-haiku-5-5")).toBeUndefined();
+const stream = (delta: JsonValue, finish: string | null = null) =>
+	new Response(
+		`data: ${JSON.stringify({ id: "c", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\ndata: [DONE]\n\n`,
+		{ headers: { "content-type": "text/event-stream" } },
+	);
+
+describe("HoBo AI", () => {
+	it("shows Nod one model and routes behind it", async () => {
+		const { route } = setup(defaultRoutes);
+		const { data } = await (await route(at("/v1/models"))).json();
+		expect(data).toHaveLength(1);
+		expect(data[0].id).toBe(modelId);
 	});
 
-	it("answers with the built-in model without a key or a request leaving the tab", async () => {
-		const { route, sent } = setup([]);
-		expect(await (await route(chat(modelId))).text()).toContain("Here.");
+	it("answers from a free provider with no key", async () => {
+		const { route, sent, reports } = setup(defaultRoutes, () =>
+			stream({ content: "Tokyo" }),
+		);
+		expect(await (await route(chat())).text()).toContain("Tokyo");
+		expect(sent.map(({ url }) => url)).toEqual([
+			"https://api.kilo.ai/api/gateway/chat/completions",
+		]);
+		expect(sent[0]?.headers.get("authorization")).toBeNull();
+		expect(reports).toEqual([{ answered: "kilo", failed: [] }]);
+	});
+
+	it("moves on when a provider refuses, and ends in this browser", async () => {
+		const { route, sent, reports } = setup(defaultRoutes, () =>
+			Response.json({ error: { message: "slow down" } }, { status: 429 }),
+		);
+		expect(await (await route(chat())).text()).toContain("Here.");
+		expect(sent.map(({ url }) => new URL(url).hostname)).toEqual([
+			"api.kilo.ai",
+		]);
+		expect(reports).toEqual([{ answered: "browser", failed: ["kilo"] }]);
+	});
+
+	it("moves on from an empty reply", async () => {
+		const { route, reports } = setup(defaultRoutes, () => stream({}, "stop"));
+		expect(await (await route(chat())).text()).toContain("Here.");
+		expect(reports).toEqual([{ answered: "browser", failed: ["kilo"] }]);
+	});
+
+	it("sends nothing out when chats stay on this device", async () => {
+		const { route, sent } = setup(savedRoutes("ai=private"));
+		expect(await (await route(chat())).text()).toContain("Here.");
 		expect(sent).toEqual([]);
-		expect((await route(chat("anthropic/claude-haiku-5-5"))).status).toBe(401);
 	});
 
 	it("streams text and tool calls from a provider and adds the key in the tab", async () => {
@@ -118,7 +148,7 @@ describe("Nod's models", () => {
 			),
 		);
 		const response = await route(
-			chat("anthropic/claude-haiku-5-5", {
+			chat({
 				tools: [
 					{
 						type: "function",
@@ -152,23 +182,22 @@ describe("Nod's models", () => {
 				{ status: 401 },
 			),
 		);
-		const response = await route(chat("anthropic/claude-haiku-5-5"));
+		const response = await route(chat());
 		expect(response.status).toBe(401);
 		expect(await response.text()).toContain("invalid x-api-key");
 	});
 
 	it("hands turns that offer tools to the harness and answers small requests directly", async () => {
-		const { route, harness, sent } = setup([anthropic]);
-		const model = "pi/anthropic/claude-haiku-5-5";
-		await route(chat(model));
+		const { route, harness, sent } = setup([{ ...anthropic, harness: "pi" }]);
+		await route(chat());
 		expect(harness).toEqual([]);
 		expect(sent).toHaveLength(1);
 		const parameters = { type: "object", properties: {} };
 		const tools = [
 			{ type: "function", function: { name: "read", parameters } },
 		];
-		await route(chat(model, { tools }));
-		expect(harness).toEqual(["pi"]);
+		await route(chat({ tools }));
+		expect(harness).toEqual(["pi pi/anthropic/claude-haiku-5-5"]);
 		expect(sent).toHaveLength(1);
 	});
 });

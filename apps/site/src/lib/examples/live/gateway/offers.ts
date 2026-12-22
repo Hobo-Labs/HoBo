@@ -7,6 +7,7 @@ import {
 } from "../../../json-inspect.js";
 import {
 	type Endpoints,
+	freeProviders,
 	modelId,
 	nativeModels,
 	type Offer,
@@ -26,10 +27,11 @@ function model(source: Provider, item: JsonValue): Offer[] {
 		!isJsonObject(item) ||
 		!isJsonString(item.id) ||
 		!modelId.test(item.id) ||
-		!isJsonObject(item.pricing)
+		!isJsonObject(item.pricing) ||
+		(source.tag === "kilo" && item.isFree !== true)
 	)
 		return [];
-	const router = source.tag === "openrouter";
+	const router = source.tag === "openrouter" || source.tag === "kilo";
 	const features = router ? item.architecture : item.modalities;
 	if (!isJsonObject(features) || (!router && item.type !== "language"))
 		return [];
@@ -144,7 +146,7 @@ export async function loadOffers(
 	fresh = false,
 ) {
 	const lists = await Promise.all(
-		providers.map(async (source) => {
+		[...providers, ...freeProviders].map(async (source) => {
 			if (!tags.includes(source.tag)) return [];
 			const override = endpoints[source.tag];
 			if (override) return [override.model];

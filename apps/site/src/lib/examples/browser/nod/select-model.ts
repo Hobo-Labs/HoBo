@@ -44,13 +44,11 @@ function endpoint(view: Awaited<ReturnType<typeof call>>) {
 export async function selectModel(
 	vm: Pick<NodMachine, "fetch">,
 	modelId: string,
-	refresh = true,
 ) {
 	const view = await call(vm, "GET", "");
 	const { id, models: listed } = endpoint(view);
 	const { selection } = view;
 	if (
-		!refresh &&
 		isJsonObject(selection) &&
 		selection.modelId === modelId &&
 		listed.some((item) => isJsonObject(item) && item.id === modelId)

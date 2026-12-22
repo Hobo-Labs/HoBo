@@ -1,4 +1,6 @@
 import { guideElement } from "../../guide-element.js";
+import { modelRoutes } from "./model-choice.js";
+import { savedRoutes } from "./model-plan.js";
 import { mountNod } from "./panel.js";
 
 const run = guideElement<HTMLButtonElement>(document, "[data-run]");
@@ -8,6 +10,7 @@ const places = {
 	assets: new URL("../", import.meta.url).href,
 	scope: new URL("/nod-app/", location.href).href,
 };
+modelRoutes.set(savedRoutes(view.dataset.inference ?? ""));
 let close: (() => void) | undefined;
 
 run.onclick = () => {

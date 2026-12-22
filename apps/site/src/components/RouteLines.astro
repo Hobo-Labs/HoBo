@@ -1,0 +1,25 @@
+---
+interface Props {
+	count: number;
+	trace?: string;
+	join?: boolean;
+}
+const { count, trace, join = false } = Astro.props;
+const paths = Array.from({ length: count }, (_, i) => {
+	const end = (i * 100) / (count - 1);
+	const away = end - 50;
+	if (Math.abs(away) < 1) return "M0 50H100";
+	const turn = Math.sign(away) * Math.min(14, Math.abs(away) / 2);
+	return `M0 50H28Q42 50 42 ${50 + turn}V${end - turn}Q42 ${end} 56 ${end}H100`;
+});
+---
+
+<svg
+	class="route-lines"
+	data-join={join || undefined}
+	aria-hidden="true"
+	viewBox="0 0 100 100"
+	preserveAspectRatio="none"
+>
+	{paths.map((d, i) => <path {...(trace ? { [trace]: i } : {})} d={d} />)}
+</svg>

@@ -1,10 +1,11 @@
 export const modelHost = "model.hobo.internal";
 
 export const providerNames = {
-	anthropic: "Anthropic",
-	openai: "OpenAI",
+	kilo: "Kilo",
 	openrouter: "OpenRouter",
 	vercel: "Vercel",
+	anthropic: "Anthropic",
+	openai: "OpenAI",
 } as const;
 export type ProviderTag = keyof typeof providerNames;
 
@@ -16,10 +17,11 @@ export const harnesses = {
 export type HarnessId = keyof typeof harnesses;
 
 export const harnessesFor = {
-	anthropic: ["pi", "opencode"],
-	openai: ["pi", "opencode"],
+	kilo: [],
 	openrouter: ["pi"],
 	vercel: ["pi", "fx", "opencode"],
+	anthropic: ["pi", "opencode"],
+	openai: ["pi", "opencode"],
 } as const satisfies Record<ProviderTag, readonly HarnessId[]>;
 
 export const isProviderTag = (tag: string): tag is ProviderTag =>
@@ -30,12 +32,15 @@ export const isHarnessId = (id: string): id is HarnessId =>
 export type ModelConnection = {
 	tag: ProviderTag;
 	model: string;
-	key: string;
+	key?: string;
 	endpoint?: string;
+	harness?: HarnessId;
 };
-export type ModelChoice = {
-	connections: ModelConnection[];
-	selected?: string;
+export type InferenceTarget = "browser" | ProviderTag;
+export type InferenceRoute = { tag: "browser" } | ModelConnection;
+export type ModelReport = {
+	answered?: InferenceTarget;
+	failed: InferenceTarget[];
 };
 
 export type ModelRoute = {

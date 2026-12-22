@@ -229,6 +229,8 @@ export async function writeChat(
 	try {
 		if (!stream) return await whole(model, source);
 		const first = await source.next();
+		if (first.done || !first.value.delta)
+			throw new Error("The model sent an empty reply.");
 		const id = `chatcmpl-${crypto.randomUUID()}`;
 		const created = Math.floor(Date.now() / 1000);
 		const encoder = new TextEncoder();
@@ -256,7 +258,7 @@ export async function writeChat(
 				};
 				try {
 					line({ delta: { role: "assistant", content: "" } });
-					if (!first.done) line(first.value);
+					line(first.value);
 					for await (const step of source) line(step);
 					controller.enqueue(encoder.encode("data: [DONE]\n\n"));
 				} catch (error) {
