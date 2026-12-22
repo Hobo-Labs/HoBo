@@ -9,8 +9,8 @@ import { join } from "node:path";
 import { Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { guardLoopbackRequests } from "#hobo/core/loopback";
 import type { OwnerSignIn } from "../../../apps/cli/dist/owner-store-session.js";
-import { guardLoopbackRequests } from "../../../packages/internal/core/kernel/src/loopback.ts";
 
 const entry = fileURLToPath(import.meta.url);
 const cli = new URL("../../../apps/cli/dist/", import.meta.url);

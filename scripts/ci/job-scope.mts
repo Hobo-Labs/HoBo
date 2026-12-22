@@ -3,6 +3,7 @@ import { posix } from "node:path";
 import process from "node:process";
 import { uniqueEntries } from "../lib/input-schemas.mts";
 import { readStdin } from "../lib/read-stdin.mts";
+import { readRootImports, relativeSpecifier } from "../lib/root-imports.mts";
 import { readWorkspaceInventory } from "../lib/workspace-packages.mts";
 import { affectedLanes, cliRootFileReader } from "./affected-lanes.mts";
 
@@ -161,6 +162,7 @@ export function reach(
 			if (next) addPackage(next);
 		}
 	};
+	const rootImports = readRootImports(tree.read("package.json"));
 	const fixtures = deliveryFixtures(entries, tree);
 	const queue = [...entries, ...(fixtures ?? [])];
 	const seen = new Set<string>();
@@ -195,7 +197,8 @@ export function reach(
 			)
 				return { unscoped: `computed import() in ${file}` };
 		}
-		for (const specifier of literalSpecifiers(source)) {
+		for (const written of literalSpecifiers(source)) {
+			const specifier = relativeSpecifier(rootImports, file, written);
 			if (specifier.startsWith(".")) {
 				const base = posix.normalize(
 					posix.join(posix.dirname(file), specifier),

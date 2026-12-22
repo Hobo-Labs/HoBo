@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { After, Before, Given, Then, When } from "@cucumber/cucumber";
 import { type OverlayScope, propertyOverlay } from "@hobo/core/scoped-overlay";
-import { runCiInsights } from "../../../../apps/cli/src/ci-insights.js";
+import { runCiInsights } from "../../../src/ci-insights.js";
 import {
 	githubRestFetch,
 	installationCredentials,
-} from "../../../../apps/cli/test/support/github-app-fake.js";
+} from "../../../test/support/github-app-fake.js";
 import { handleExtendedRunForItCommand } from "./parity-extended.steps.js";
 
 const REPOSITORY = "octo/app";

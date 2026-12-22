@@ -40,6 +40,7 @@ jobs:
           sparse-checkout: |
             ${{ runner.environment == 'github-hosted' && '/*' || '' }}
             .github/actions/pnpm-store/action.yml
+            /package.json
             packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts
             packages/internal/core/kernel/src/collect-unique.ts
             packages/internal/core/kernel/src/cue.ts
@@ -76,6 +77,7 @@ jobs:
             scripts/lib/pins-json.ts
             scripts/lib/read-stdin.mts
             scripts/lib/repo-scan-tests.ts
+            scripts/lib/root-imports.mts
             scripts/lib/turbo-concurrency.ts
             scripts/lib/workspace-packages.mts
             scripts/release/ensure-nbgv-toolchain.mts

@@ -142,12 +142,12 @@ Then(
 			maxAgeMs: PROVIDER_USAGE_MAX_AGE_MS,
 		});
 		const read = await spend.spentUsd(ACCOUNT, monthStartMs(NOW));
-		const expected = new Map(
-			table.hashes().map((row) => [row.provider, Number(row.usd)]),
-		);
+		const expected = table
+			.hashes()
+			.map((row) => [row.provider ?? "", Number(row.usd)] as const);
 		assert.deepEqual(
 			[...read.keys()].sort(),
-			[...expected.keys()].sort(),
+			expected.map(([provider]) => provider).sort(),
 			"the providers with a measured spend",
 		);
 		for (const [provider, usd] of expected) {

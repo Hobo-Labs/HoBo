@@ -1,6 +1,6 @@
 import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { resolveInside } from "../../../../packages/internal/core/kernel/src/contained-path.ts";
+import { resolveInside } from "#hobo/core/contained-path";
 
 type TarEntry = { name: string };
 
