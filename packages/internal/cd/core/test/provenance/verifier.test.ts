@@ -30,14 +30,6 @@ import {
 	verifySourceAssurance,
 } from "../../src/provenance/index.js";
 import {
-	actionsAttestBundle,
-	actionsAttestStatement,
-	createTestTrustRoot,
-	GITHUB_BUILDER,
-	GITHUB_ISSUER,
-	RELEASE_WORKFLOW,
-} from "../../src/testing/sigstore.js";
-import {
 	context,
 	MemoryEventStore,
 	RecordingTelemetry,
@@ -45,6 +37,14 @@ import {
 	TENANT,
 } from "../artifacts/fakes.js";
 import { manifest } from "../freight/builders.js";
+import {
+	actionsAttestBundle,
+	actionsAttestStatement,
+	createTestTrustRoot,
+	GITHUB_BUILDER,
+	GITHUB_ISSUER,
+	RELEASE_WORKFLOW,
+} from "./sigstore-fixture.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SIGNED_AT = Date.UTC(2026, 10, 1, 9, 30, 0);

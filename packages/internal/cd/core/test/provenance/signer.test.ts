@@ -18,16 +18,16 @@ import {
 } from "../../src/artifacts/json.js";
 import { createProvenanceVerifier } from "../../src/provenance/index.js";
 import {
-	actionsAttestBundle,
-	createTestTrustRoot,
-	GITHUB_ISSUER,
-} from "../../src/testing/sigstore.js";
-import {
 	context,
 	MemoryEventStore,
 	ScriptedTransport,
 	TENANT,
 } from "../artifacts/fakes.js";
+import {
+	actionsAttestBundle,
+	createTestTrustRoot,
+	GITHUB_ISSUER,
+} from "./sigstore-fixture.js";
 
 const SIGNED_AT = Date.UTC(2026, 10, 12, 9, 30, 0);
 const NOW = Date.UTC(2026, 10, 12, 12, 0, 0);

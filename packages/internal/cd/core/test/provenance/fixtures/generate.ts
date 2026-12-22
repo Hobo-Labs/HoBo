@@ -12,7 +12,7 @@ import {
 	actionsAttestBundle,
 	actionsAttestStatement,
 	createTestTrustRoot,
-} from "../../../src/testing/sigstore.js";
+} from "../sigstore-fixture.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wasm = createHash("sha256").update("api.wasm bytes").digest("hex");
