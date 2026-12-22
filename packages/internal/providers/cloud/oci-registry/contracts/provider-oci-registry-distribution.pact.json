@@ -9,7 +9,7 @@
 		"pactSpecification": {
 			"version": "3.0.0"
 		},
-		"notes": "Consumer-driven contract for the OCI distribution-spec v1.1 surface the oci-registry.image/v1 realizer uses. Every request the realizer emits must match one interaction by method and path regex, and test/byte-transport.test.ts replays the interactions through pactBackedTransport; the recorded responses are what test/support/fake-registry.ts replays. Hosts are fixture hosts; the token value is a fixture, never material."
+		"notes": "Consumer-driven contract for the OCI distribution-spec v1.1 surface the oci-registry.image/v1 realizer uses. Every request the realizer emits must match one interaction by method and path regex, and test/byte-transport.test.ts replays the interactions through pactBackedTransport; the recorded responses are what src/testing/fake-registry.ts replays. Hosts are fixture hosts; the token value is a fixture, never material."
 	},
 	"interactions": [
 		{

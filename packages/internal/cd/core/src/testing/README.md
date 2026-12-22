@@ -11,6 +11,10 @@ can supply a `delivery` result to exercise a dead-letter result. The double does
 not persist dead letters or model retries, HTTP, credentials, or a remote
 notification provider.
 
+`@hobo/cd-core/testing/sigstore` creates a throwaway trust root and signs
+Actions attestation bundles with it, so a test can drive the real provenance
+verifier offline. Nothing outside the test trusts its keys.
+
 ## Runbook
 
 - If an expected notification is absent, await the notification port's

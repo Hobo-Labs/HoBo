@@ -3,8 +3,8 @@ import {
 	type ReasonStructuredDetail,
 	ReasonStructuredDetailSchema,
 } from "@hobo/cd-core";
+import { checkHttpStatusScope } from "./_generated/cue/release/parse.js";
 import {
-	isSingleLineBounded,
 	isValidReleaseFreightCredentialRef,
 	isValidReleaseFreightScope,
 } from "./release-freight-detail.js";
@@ -26,9 +26,6 @@ const OCI_FOREIGN_HOST_SCOPE = "foreign-host";
 const OCI_BLOB_SIZE_SCOPE = "over-transport-bound";
 const OCI_BLOB_NOT_OBSERVED_SCOPE = "post-upload";
 
-const OCI_HTTP_STATUS_SCOPE =
-	/^(?:GET|HEAD|POST|PUT|PATCH|DELETE):(?:[1-5][0-9]{2})$/u;
-
 function isOciDetailKind(value: string): value is ReleaseOciDetailKind {
 	return RELEASE_OCI_DETAIL_KINDS.some((kind) => kind === value);
 }
@@ -49,10 +46,7 @@ function isValidOciRequestedScope(
 		case "oci-upload-path":
 			return requestedScope === OCI_UPLOAD_PATH_SCOPE;
 		case "oci-http-status":
-			return (
-				isSingleLineBounded(requestedScope, 24) &&
-				OCI_HTTP_STATUS_SCOPE.test(requestedScope)
-			);
+			return checkHttpStatusScope(requestedScope).ok;
 		case "oci-blob-size":
 			return requestedScope === OCI_BLOB_SIZE_SCOPE;
 		case "oci-blob-not-observed":

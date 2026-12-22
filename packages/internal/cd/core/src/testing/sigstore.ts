@@ -10,7 +10,7 @@ import {
 	isJsonObject,
 	type JsonObject,
 	type JsonValue,
-} from "../../src/artifacts/json.js";
+} from "../artifacts/json.js";
 
 function length(n: number): Buffer {
 	if (n < 0x80) return Buffer.from([n]);
