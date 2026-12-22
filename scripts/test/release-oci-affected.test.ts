@@ -64,7 +64,7 @@ importers:
     devDependencies:
       typescript:
         specifier: ^6
-        version: 7.1.2
+        version: 6.0.3
 
   external/ts-autocode/packages/grounding: {}
 
@@ -109,7 +109,7 @@ packages:
   react@19.0.0:
     resolution: {integrity: sha512-react}
 
-  typescript@7.1.2:
+  typescript@6.0.3:
     resolution: {integrity: sha512-ts}
 
   zod@4.4.3:
@@ -125,7 +125,7 @@ snapshots:
 
   react@19.0.0: {}
 
-  typescript@7.1.2: {}
+  typescript@6.0.3: {}
 
   zod@4.4.3: {}
 `;
