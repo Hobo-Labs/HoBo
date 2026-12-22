@@ -92,6 +92,9 @@ importers:
       '@hobo/control-plane':
         specifier: workspace:*
         version: link:packages/internal/core/control-plane
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:packages/internal/core/kernel
       '@hobo/data-cqrs':
         specifier: workspace:*
         version: link:packages/internal/data/cqrs
@@ -104,6 +107,12 @@ importers:
       '@hobo/economics-pricing':
         specifier: workspace:*
         version: link:packages/internal/economics/pricing
+      '@hobo/iac-alchemy':
+        specifier: workspace:*
+        version: link:packages/internal/providers/iac/alchemy
+      '@hobo/iac-alchemy-contracts':
+        specifier: workspace:*
+        version: link:packages/internal/providers/iac/alchemy-contracts
       '@hobo/model-check':
         specifier: workspace:*
         version: link:tools/model-check
@@ -113,6 +122,9 @@ importers:
       '@hobo/testing-conformance':
         specifier: workspace:*
         version: link:packages/internal/testing/conformance
+      '@hobo/yard-cloudflare':
+        specifier: workspace:*
+        version: link:packages/internal/providers/cloud/cloudflare-yard
       '@jridgewell/sourcemap-codec':
         specifier: 1.5.5
         version: 1.5.5
