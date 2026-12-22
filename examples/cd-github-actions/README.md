@@ -28,10 +28,10 @@ workflow holding no HoBo credential at any point (ADR-0182: D3):
 
 ```sh
 pnpm --filter @hobo/example-cd-github-actions test
-hobo deploy pipeline apply --file examples/cd-github-actions/src/hobo.delivery.ts
-hobo deploy source poll shop-ghcr
-hobo deploy pipeline show shop
-hobo deploy status
+hobo cd pipeline apply --file examples/cd-github-actions/src/hobo.delivery.ts
+hobo cd source poll shop-ghcr
+hobo cd pipeline show shop
+hobo cd status
 ```
 
 ## Runbook
@@ -45,7 +45,7 @@ hobo deploy status
   job, or update the pins in a reviewed change.
 - **Prod is refused with `lineage-unsatisfied`.** That Freight has not been
   qualified in staging, or its soak has not elapsed. For a true hotfix, use
-  `hobo deploy freight approve` (a governed approval that expires within
+  `hobo cd freight approve` (a governed approval that expires within
   72 h).
 - **A rollout holds over the weekend.** `weekend-freeze` is closed. The
   rollout resumes at the next stage boundary once the window opens. Rollback
