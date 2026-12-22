@@ -80,22 +80,6 @@ export type ReleaseOciStageSpec =
 	| McpStage
 	| PluginStage;
 
-const TYPESCRIPT_LOCALES = [
-	"cs",
-	"de",
-	"es",
-	"fr",
-	"it",
-	"ja",
-	"ko",
-	"pl",
-	"pt-br",
-	"ru",
-	"tr",
-	"zh-cn",
-	"zh-tw",
-];
-
 export const RELEASE_OCI_STAGE_SPECS = {
 	"hobo-cli": {
 		kind: "deploy",
@@ -118,11 +102,7 @@ export const RELEASE_OCI_STAGE_SPECS = {
 				"@bitwarden/sdk-napi",
 			],
 		},
-		drop: [
-			"esbuild/bin/esbuild",
-			"typescript/lib/_tsc.js",
-			...TYPESCRIPT_LOCALES.map((locale) => `typescript/lib/${locale}`),
-		],
+		drop: ["esbuild/bin/esbuild"],
 	},
 	"hobo-codegen": {
 		kind: "deploy",
@@ -162,11 +142,7 @@ export const RELEASE_OCI_STAGE_SPECS = {
 				"@bitwarden/sdk-napi",
 			],
 		},
-		drop: [
-			"esbuild/bin/esbuild",
-			"typescript/lib/_tsc.js",
-			...TYPESCRIPT_LOCALES.map((locale) => `typescript/lib/${locale}`),
-		],
+		drop: ["esbuild/bin/esbuild"],
 	},
 	"hobo-wasm-toolchain": {
 		kind: "plugin",
@@ -682,18 +658,23 @@ function stagedPackageDir(modules: string, name: string): string | undefined {
 	return undefined;
 }
 
+export function packageFile(modules: string, path: string): string | undefined {
+	const parts = path.split("/");
+	const nameParts = path.startsWith("@") ? 2 : 1;
+	const dir = stagedPackageDir(modules, parts.slice(0, nameParts).join("/"));
+	if (dir === undefined) return undefined;
+	const target = join(dir, ...parts.slice(nameParts));
+	return existsSync(target) ? target : undefined;
+}
+
 export function dropPackageFiles(
 	appDir: string,
 	drop: readonly string[],
 ): void {
 	const modules = join(appDir, "node_modules");
 	for (const path of drop) {
-		const parts = path.split("/");
-		const nameParts = path.startsWith("@") ? 2 : 1;
-		const dir = stagedPackageDir(modules, parts.slice(0, nameParts).join("/"));
-		const target =
-			dir === undefined ? undefined : join(dir, ...parts.slice(nameParts));
-		if (target === undefined || !existsSync(target))
+		const target = packageFile(modules, path);
+		if (target === undefined)
 			throw new Error(`release drop path is not staged: ${path}`);
 		rmSync(target, { recursive: true });
 	}

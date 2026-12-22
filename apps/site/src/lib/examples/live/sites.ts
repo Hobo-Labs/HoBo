@@ -113,3 +113,27 @@ export function campSite(id: string, cloud: boolean, seed: number[]) {
  return new Response(new Uint8Array(memory.buffer,render(Number(path.at(-1))),320*150*4),{headers:{"Content-Type":"application/octet-stream"}})
  }}`;
 }
+
+const examplesOnPages = "https://hobo-labs.github.io/HoBo/examples/";
+export const nodServicePath = "nod-app/sw.js";
+export const nodService = `importScripts(${JSON.stringify(examplesOnPages + nodServicePath)});`;
+
+export function nodSite(id: string, cloud: boolean) {
+	const page = site(
+		id,
+		"Draft a message with Nod",
+		`<style>.nod-key{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;margin-top:1rem}.nod-key code{overflow-wrap:anywhere}
+.nod-frame{display:block;width:100%;height:max(30rem,calc(100dvh - 6rem));margin-top:1rem;border:2px solid;border-radius:.6rem}</style>
+<p>Nod runs on your device and your chats stay there. Each visitor gets their own private copy.</p>
+<p>First run downloads about 300 MB. Use a desktop browser with 4 GB of free memory.</p>
+<button data-run disabled>Run Nod</button><div data-nod></div>`,
+		`import(${JSON.stringify(`${examplesOnPages}browser/nod-page.js`)}).catch(()=>{note.textContent="Couldn’t open Nod. Please reload."})`,
+	);
+	if (!cloud) return page;
+	return `export default {fetch(request){
+ const path=new URL(request.url).pathname
+ if(path==="/")return new Response(${JSON.stringify(page)},{headers:{"Content-Type":"text/html;charset=utf-8","Cache-Control":"no-store"}})
+ if(path===${JSON.stringify(`/${nodServicePath}`)})return new Response(${JSON.stringify(nodService)},{headers:{"Content-Type":"text/javascript;charset=utf-8"}})
+ return new Response(null,{status:404})
+ }}`;
+}

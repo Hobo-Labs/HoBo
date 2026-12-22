@@ -9,14 +9,14 @@ const approved=publishEvidence(files,Date.now());
 const source="https://github.com/Hobo-Labs/HoBo/tree/0447bd09b8157dbd0838b16c1f0ef82f9e8e6beb/examples/try-site/apps/todo-api";
 const verification="https://github.com/Hobo-Labs/HoBo/blob/3a8736b415a7b3e89979ddf9c8fa9da77336f100/apps/site/scripts/apps-verify-dist.mts";
 ---
-<Base localFont title="What setup takes · HoBo" description="See what happened in three browser trials, how to repeat them and which deployment questions are still open.">
+<Base localFont title="What setup takes · HoBo" description="See what happened in three browser trials and which deployment questions are still open.">
 	<article class="container prose evidence">
-		<a href={href("/apps/")}>← Find an app</a>
+		<a href={href("/examples/")}>← Try HoBo</a>
 		<h1>What setup takes</h1>
-		<p>You can <a href={href("/apps/todo-api/")}>try a to-do list</a> in one tab. Enter a task, press Enter, then check it off. Reset and close to clear the list. Keep a copy of anything you need.</p>
+		<p>You can <a href={href("/examples/#todo")}>try a to-do list</a> in one tab. Choose This browser, enter a task, press Enter, then check it off.</p>
 		<h2>From choosing an app to completing a task</h2>
-		<p>On 14 December 2026, an automated browser completed this task in three of three fresh sessions. Each session took five inputs after navigation and asked for zero accounts, credentials or billing decisions.</p>
-		<table aria-label="Elapsed time from opening the app directory">
+		<p>On 14 December 2026, an automated browser completed this task on an earlier trial page in three of three fresh sessions. Each session took five inputs after navigation and asked for zero accounts, credentials or billing decisions.</p>
+		<table aria-label="Elapsed time from opening the page">
 			<thead><tr><th scope="col">Screen</th><th scope="col">Loaded</th><th scope="col">Checked</th><th scope="col">Reset</th></tr></thead>
 			<tbody>
 				<tr><th scope="row">390 × 920</th><td>0.96 s</td><td>16.24 s</td><td>34.27 s</td></tr>
@@ -24,12 +24,12 @@ const verification="https://github.com/Hobo-Labs/HoBo/blob/3a8736b415a7b3e89979d
 				<tr><th scope="row">1440 × 920</th><td>2.31 s</td><td>13.25 s</td><td>21.43 s</td></tr>
 			</tbody>
 		</table>
-		<p>Times start when the browser requests the directory. The first two times show when the directory loaded and when the user could see a checked task. The final column includes a screenshot, reset, reopening an empty list and closing it again. No requests left the local site. The tests found no cookies or local storage after reset.</p>
+		<p>Times start when the browser requests the page. The first two times show when the page loaded and when the user could see a checked task. The final column includes a screenshot, reset, reopening an empty list and closing it again. No requests left the local site. The tests found no cookies or local storage after reset.</p>
 		<p>These timings cover a local static build on a shared Linux x64 host in Chromium 154 with reduced motion. The browser used this device’s memory and processor. There was no rented server to remove or running service to interrupt. Human setup time and monthly hosting costs remain unknown.</p>
 		<details>
-			<summary>Check the source and repeat the test</summary>
-			<p>See the <a href={source}>tested app revision</a> and the <a href={verification}>browser checks</a>. The checks reject a changed app and expired trial evidence. Run <code>pnpm -C apps/site build</code> in a prepared workspace, then <code>pnpm -C apps/site exec node scripts/apps-measure-dist.mts</code> for new measurements at the current date.</p>
-			<p>Rerun before applying these observations to a different app revision, runtime, browser, network or host. The browser check covers one temporary list. A real deployment also needs a destination, authorization and an independent cleanup check.</p>
+			<summary>Check the source</summary>
+			<p>See the <a href={source}>tested app revision</a> and the <a href={verification}>browser checks</a> from that revision.</p>
+			<p>Take new measurements before applying these observations to a different app revision, runtime, browser, network or host. The browser check covers one temporary list. A real deployment also needs a destination, authorization and an independent cleanup check.</p>
 		</details>
 		<h2>What still needs a deployment test</h2>
 		<p>We recorded zero live attempts for each situation below. Time to complete, manual approvals, account setup, downtime, cleanup and monthly resource use are unknown for all three. The <a href={href("/guide/status/")}>trail map</a> describes the current local tools.</p>
@@ -47,7 +47,7 @@ const verification="https://github.com/Hobo-Labs/HoBo/blob/3a8736b415a7b3e89979d
 	</article>
 </Base>
 <script>
-	import {testWindow} from "../../lib/examples/app-directory";
+	import {testWindow} from "../../lib/examples/test-window";
 
 	const claims=document.querySelector<HTMLElement>("[data-claims]");
 	const withheld=document.querySelector<HTMLElement>("[data-withheld]");

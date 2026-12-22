@@ -4,6 +4,7 @@ import {
 } from "@hobo/cloud-browser-wasm/execution";
 import { guideElement } from "../guide-element.js";
 import { native } from "./native.js";
+import { nod } from "./nod/panel.js";
 import { planner } from "./planner.js";
 
 export function openPreview(
@@ -13,6 +14,7 @@ export function openPreview(
 ) {
 	if (panel.dataset.app === "agent") return planner(panel, base);
 	if (panel.dataset.app === "native") return native(panel, base, save);
+	if (panel.dataset.app === "nod") return nod(panel, base);
 	const stop = new AbortController();
 	const status = guideElement<HTMLElement>(panel, "[role=status]");
 	status.dataset.initial ??= status.textContent ?? "";

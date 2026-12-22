@@ -45,9 +45,8 @@ using another browser starts a separate counter. Providers determine the bill.
 
 ## Running and claiming apps
 
-The `/examples/` routing diagram waits for a destination. The two quick trials
-above it run independently of the diagram and its saved data. Selecting a browser preview
-never publishes it. Select one or more compatible clouds to open the desktop
+The `/examples/` routing diagram waits for a destination. Selecting a browser
+preview never publishes it. Select one or more compatible clouds to open the desktop
 companion, approve each provider and publish. HoBo checks each copy before
 offering to open it. Save each provider’s private claim link before stopping
 the companion. Finish ownership transfer on that provider’s site.
@@ -59,11 +58,17 @@ the companion. Finish ownership transfer on that provider’s site.
 | Packing assistant | On-device model with the same list | Worker-hosted site, on-device inference | Static site, on-device inference |
 | Seat booking | Local workerd and two SQLite-backed objects | Shared Durable Objects | Unavailable |
 | Camp checklist | Native Linux executable | Server-rendered WebAssembly | Client-rendered WebAssembly |
+| Nod | Linux guest with PostgreSQL and an on-device model | Worker-hosted page, private copy on each visitor's device | Static page, private copy on each visitor's device |
 
 An optional encrypted snapshot can copy tasks to a new deployment. Its private
 list link is separate from the claim link. Booking counts and packed items can
 seed a public demo with explicit approval. These copies evolve independently.
 The booking demo is shared and anyone with its public URL can reset the seats.
+
+A published Nod page loads its runtime, app files and model worker from the
+Pages site and keeps each visitor's database under the published address. The
+page therefore follows the Nod version on Pages, and it stops working if those
+files move.
 
 ### Connect a repository once
 
@@ -216,17 +221,15 @@ data will transfer.
 
 ## Try an app in your browser
 
-On `/examples/`, every example runs through one shared control. The intro links
-open **Hello World** and **Nod** in that control rather than in separate frames.
-Choose **This browser** for Hello World or the to-do list to run the
-digest-verified WebAssembly guest in this tab without an account. **Run Nod**
-installs [Nod](../../examples/nod/README.md) on the unkernel Linux machine in the
+On `/examples/`, every example runs through one shared control. Pick an app,
+then choose **This browser**. The welcome page and the to-do list run a
+digest-verified WebAssembly guest in this tab without an account. Nod installs [Nod](../../examples/nod/README.md) on the unkernel Linux machine in the
 tab: a Debian guest with Node.js and PostgreSQL from the npm registry, Nod built
 at a pinned revision by `scripts/nod-assets.mts`, and a small model that runs in
 a worker in the tab. A service worker under `/examples/nod-app/` forwards Nod's
-pages and API to the guest, so Nod opens in a frame of the control. The guest
+pages and API to the guest, so Nod opens in the preview of the control. The guest
 creates the owner key that claims Nod, and its disk is kept in the origin's
-private file system, so chats and the sign-in survive a stop or reload.
+private file system, so chats and the sign-in survive a close or reload.
 `scripts/nod-assets.mts` splits the Debian image into content-hashed 4 MiB
 parts, because GitHub refuses large files. The guest loads and verifies each
 part when it first reads from it. The downloadable examples leave the parts out;
@@ -235,9 +238,8 @@ build fails when a file is over the size GitHub accepts in one upload.
 `scripts/nod-check.mts` runs the same deployment headless in Node: install,
 claim, a chat through Nod and a reboot.
 
-The browser downloads the JavaScript entry and Wasm files in parallel. Directory
-trials and in-page app launches start the sandboxed frame once the entry passes
-its digest check. The frame receives Wasm blobs through a dedicated message port
+The browser downloads the JavaScript entry and Wasm files in parallel. In-page
+app launches start the sandboxed frame once the entry passes its digest check. The frame receives Wasm blobs through a dedicated message port
 only after every Wasm digest matches. The 20-second startup timer begins after
 verification so it excludes download time. The developer console embeds the
 verified bytes in its preview so the **Open** link also works in a separate tab.
@@ -245,9 +247,7 @@ verified bytes in its preview so the **Open** link also works in a separate tab.
 Open **Developer console** to inspect the station pool,
 source and live preview. The control and the console use the same catalog,
 placement policy and WIT invoke contract. Run `pnpm -C apps/site examples:verify-dist`
-after building to exercise the static artifact. The check follows both intro
-links into the control and confirms that leaving Nod restores the previous
-example. The page and the manifest must reference the same guest source digest.
+after building to exercise the static artifact. The page and the manifest must reference the same guest source digest.
 If they differ, rebuild the site and its browser runtime together.
 
 Run `pnpm -C apps/site typecheck` for TypeScript and Astro. Run
@@ -272,7 +272,7 @@ before Astro renders the pages.
 
 Each Yard has one deploy source and one module. The catalog keeps a source or module
 listed twice with the same content once, and refuses two different ones for the same
-Yard. The app directory refuses any repeated example id.
+Yard. The catalog refuses any repeated example id.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -628,13 +628,9 @@ Notes:
 
 Pages freshness checks compare changes since the deployed commit against the site workflow’s sparse checkout and materialized inputs, including shared packages, docs, and examples. Unknown checkout configuration triggers a deploy.
 
-## App directory
+## Contributing a browser example
 
-The first published listing in `src/lib/examples/directory-source.ts` supplies the first result on `/HoBo/apps/`. Nod also appears as a reference entry in the `/HoBo/examples/` control. The shared app page renders each guide’s first task and any disclosures. The directory JSON excludes this presentation copy. Self-hosted listings link to the pinned upstream revision for reference. Keep deployment actions unavailable until the application Bindle has been verified through `hobo up`. The static page cannot start a server, open an installation from a query parameter or verify a hosting offer.
-
-The app directory CUE schema constrains repository paths to a single owner and project. The catalog supplies the reviewed repository and commit for each handoff. Run `pnpm -C apps/site codegen:check` for schema drift and `pnpm -C apps/site test` for the directory and review rules. Use `apps:verify-dist` to check disclosures, keyboard navigation, version links and network isolation. Check each application’s deployment independently.
-
-`/HoBo/apps/index.json` serves the versioned public app directory. The build projects reviewed entries from the Examples catalog into the generated AppDirectory shape. Keep the actual application source in the Examples runtime. Set a source's `meta.json` visibility to `private` or its `retired` flag to true to exclude it before reading its code, topology or handlers. Legacy examples default to public. A self-hosting guide alone conveys no runtime support.
+Set a source's `meta.json` visibility to `private` or its `retired` flag to true to exclude it from the catalog before its code, topology or handlers are read.
 
 To contribute a browser example, start from
 [`examples/try-site/apps/hello-world`](../../examples/try-site/apps/hello-world).
@@ -646,25 +642,7 @@ versions without evaluating the application files. Run the site tests and
 the try-site tests for runtime and reset evidence. Reviewed evidence is
 recorded separately from author metadata.
 
-The directory uses the same WIT station as the Examples guide. A directory trial starts without restored tasks. It never sends the task list to the parent page for saving. A new frame starts with empty state. Runtime redirects or a changed source digest block startup.
-
-Browser evidence in `src/lib/examples/directory-source.ts` binds one example ID, repository revision, SHA-256 of its serialized catalog entry and a browser target. Retest start, first useful interaction and reset on a fresh build before renewing a record. The trial expires after 30 UTC days, including its test date. Changes disable only the affected listing's trial. Recipe IDs indicate compatible primitives and carry no deployment guarantee.
-
-Run `z3 apps/site/model/Directory.smt2` at the repository root. Expect `sat` for a reachable launch and `unsat` for a counterexample to scope, visibility, required outcomes or expiry monotonicity under fixed evidence and a nondecreasing clock. This is an integer model. The package tests independently exercise the TypeScript decision over 512 flag combinations and four time boundaries.
-
-On a build with the browser runtime available, run `pnpm -C apps/site apps:verify-dist` to check the built `/HoBo/apps/` pages. Chromium uses the recorded test date for deterministic navigation and task checks, then moves to 2100 to check expiry. Set `PLAYWRIGHT_CHROMIUM_PATH` to a compatible binary when necessary. This fixture check cannot renew evidence. Use a fresh context at actual time to confirm both apps work before updating the evidence.
-
-### README links
-
-Choose an app and action at `/HoBo/apps/buttons/`. The publisher generates a Markdown link and an HTML anchor with an absolute Pages URL. Both include a static, revision-pinned SVG badge hosted on Pages with an action label as alt text. The review route accepts exactly `app`, `mode`, `ref` and an optional `repo` in canonical order. The repository must be a reviewed public owner and project, and the revision must match the current entry. Recreate the link after a revision change. A deployment request ends at review. There is no sign-in, server authorization or live provisioner on this static site.
-
-The review page emits `hobo:review-counts` events on the document with numeric `opens` and `reviews` totals for that document's lifetime. Counts stay in memory. There is no collection endpoint, persistent analytics, referrer or source URL in the event. The site host still receives ordinary requests, so never put credentials in links.
-
-Run `z3 apps/site/model/Handoff.smt2` for the counter invariant. Expect `sat` for a reachable completion, then `unsat` for a violation of the one-completion-per-opening bound across a transition. The package tests independently check the actual counter on all 2,048 traces of length 11. Run `pnpm -C apps/site apps:verify-dist` after building. The check renders both snippet formats, confirms the production origin, then substitutes only the loopback origin before following the links.
-
-### Measuring setup and deciding which results to publish
-
-From a build with current evidence, run `pnpm -C apps/site exec node scripts/apps-measure-dist.mts`. Chromium measures time from navigation to the directory, first completed task and a checked reset on a fresh page for each trial. The loopback test rejects external traffic, writes, residual browser storage and failed responses. Keep the host, revision, browser build and all individual trials with the measurements. These runs measure a local browser example only.
+## Publishing setup results
 
 `/HoBo/guide/setup-evidence/` obtains public results through `publishEvidence`. To approve a journey, put its active release commit alone in `src/evidence/<journey>.ref` and its matching, sanitized `JourneyReview` (see `data-models/journey.cue`) in `src/evidence/<journey>.json`. For example, `publish.ref` is independent of `export.ref`. Include a link to the public, commit-pinned proof. The static build reads these records on the server. A missing file, malformed record or mismatched pin suppresses that result. Keep participant details out of the repository. A newcomer number is an anonymous ordinal in a single study. Count each participant once, including failed attempts. Use cold-start elapsed time and the number of setup decisions for every attempt. Verify charges, exposure and owned resource counts after the main run and after each attempt, including failures.
 

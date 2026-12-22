@@ -59,7 +59,7 @@ async function hostPort() {
 
 function unavailable(message: string) {
 	return new Response(
-		`<!doctype html><meta charset="utf-8"><title>Nod</title><p style="font:16px system-ui;margin:2rem">${message} Return to the HoBo examples page to start it.</p>`,
+		`<!doctype html><meta charset="utf-8"><title>Nod</title><p style="font:16px system-ui;margin:2rem">${message} Return to the page where you ran it and start it again.</p>`,
 		{ status: 503, headers: { "content-type": "text/html; charset=utf-8" } },
 	);
 }
