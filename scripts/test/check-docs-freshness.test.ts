@@ -82,4 +82,62 @@ describe("docs freshness dependency paths", () => {
 			rmSync(temporary, { recursive: true, force: true });
 		}
 	});
+
+	it("passes a lockfile-only dependency update but still reports authored code beside it", () => {
+		const temporary = mkdtempSync(join(tmpdir(), "hobo-docs-freshness-"));
+		try {
+			const repo = join(temporary, "repo");
+			mkdirSync(repo, { recursive: true });
+			write(join(repo, "README.md"), "# Fixture\n");
+			write(join(repo, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
+			write(
+				join(repo, "packages/x/package.json"),
+				'{"dependencies":{"dep":"1.0.0"}}\n',
+			);
+			git(repo, ["init", "--quiet"]);
+			git(repo, ["config", "user.name", "fixture"]);
+			git(repo, ["config", "user.email", "fixture@example.invalid"]);
+			git(repo, [
+				"add",
+				"README.md",
+				"pnpm-lock.yaml",
+				"packages/x/package.json",
+			]);
+			git(repo, ["commit", "--quiet", "-m", "fixture"]);
+
+			write(
+				join(repo, "pnpm-lock.yaml"),
+				"lockfileVersion: '9.0'\n# dep 1.0.1\n",
+			);
+			write(
+				join(repo, "packages/x/package.json"),
+				'{"dependencies":{"dep":"1.0.1"}}\n',
+			);
+			const updated = runFreshness(repo);
+			assert.equal(updated.status, 0, updated.stdout + updated.stderr);
+			assert.match(updated.stdout, /no code changes detected/u);
+
+			write(join(repo, "package.json"), '{"scripts":{"x":"y"}}\n');
+			const rootManifest = runFreshness(repo);
+			assert.equal(
+				rootManifest.status,
+				1,
+				rootManifest.stdout + rootManifest.stderr,
+			);
+			assert.match(rootManifest.stderr, /- package\.json/u);
+			assert.doesNotMatch(
+				rootManifest.stdout + rootManifest.stderr,
+				/pnpm-lock\.yaml/u,
+			);
+			rmSync(join(repo, "package.json"));
+
+			write(join(repo, "src/b.ts"), "export const b = 2;\n");
+			const changed = runFreshness(repo);
+			assert.equal(changed.status, 1, changed.stdout + changed.stderr);
+			assert.match(changed.stderr, /- src\/b\.ts/u);
+			assert.doesNotMatch(changed.stdout + changed.stderr, /pnpm-lock\.yaml/u);
+		} finally {
+			rmSync(temporary, { recursive: true, force: true });
+		}
+	});
 });
