@@ -529,6 +529,35 @@ describe("drift in a partial clone", () => {
 		}
 	});
 
+	it("queues #6656 after #6646 added root import names, refusing any other import edit", () => {
+		const withImports = (imports: Readonly<Record<string, string>>) => ({
+			"package.json": manifest("build", { imports }),
+		});
+		const verdict = (
+			before: Readonly<Record<string, string>>,
+			after: Readonly<Record<string, string>>,
+		) => {
+			const from = commit(fork, withImports(before));
+			const base = commit(from, withImports(after));
+			const head = commit(from, { [CONTRACT]: "after\n" });
+			return staleBase(partialClone(base, head), base, head).join();
+		};
+		const core = { "#hobo/core": "./core.ts" };
+		const order = { ...core, "#hobo/core/order": "./order.ts" };
+		assert.equal(verdict({}, core), "");
+		assert.equal(verdict(core, order), "");
+		for (const [before, after] of [
+			[order, core],
+			[core, { "#hobo/core": "./other.ts" }],
+			[core, { ...core, "#hobo/*": "./*.ts" }],
+			[{ "#hobo/*": "./*.ts" }, { "#hobo/*": "./*.ts", ...core }],
+		] as const)
+			assert.match(
+				verdict(before, after),
+				/workspace-wide input changed: package\.json/u,
+			);
+	});
+
 	describe("a root workspace link added on main", () => {
 		const NAME = "@hobo/yard-cloudflare";
 		const YARD = "packages/internal/providers/cloud/cloudflare-yard";

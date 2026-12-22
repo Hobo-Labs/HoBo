@@ -83,10 +83,12 @@ workspace-wide, a task edit that names a package counts as a change to that
 package, and content that cannot be read or parsed counts as workspace-wide.
 An added root `workspace:*` devDependency counts as a change to each package
 that names the linked package outside Markdown without declaring it, because
-only such a package can start resolving it through the root. It stays
-workspace-wide when the linked package has a `bin`, when anything else in the
-manifest changes, or when the lockfile changed beyond the root links and no
-package changed with it.
+only such a package can start resolving it through the root. An added root
+`imports` name changes no package, because a package resolves `#` names through
+its own manifest. Both stay workspace-wide when the linked package has a `bin`,
+when an `imports` name changed, was removed or contains `*`, when anything else
+in the manifest changes, or when the lockfile changed beyond the root links and
+no package changed with it.
 The merge-group checkout omits file contents, so the check fetches the few it
 needs by commit and path. The stack waits when any of these conditions hold.
 
