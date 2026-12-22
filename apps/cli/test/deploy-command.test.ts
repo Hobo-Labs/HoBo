@@ -637,6 +637,93 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 		expect(bad.message).toMatch(/NO_PLACE\|NO_RUN/);
 	});
 
+	it("passes a CI job's publisher token to the service and never prints it", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "cd-publisher-token-"));
+		await writeFile(join(dir, "id-token"), "header.claims.signature\n");
+		await writeFile(
+			join(dir, "freight.json"),
+			JSON.stringify({
+				schemaVersion: "hobo.freight-manifest/v1",
+				bindle: "acme/shop",
+			}),
+		);
+		const calls: Call[] = [];
+		const cd = fakeCd(
+			{
+				ingest: {
+					manifest: () => ({ ok: true, value: FREIGHT }),
+					poll: () => ({ ok: true, value: [] }),
+				},
+			},
+			calls,
+		);
+		const deploy = createDeployCommand({
+			env: {},
+			openCd: async () => ({
+				ok: true,
+				value: { host: host(cd, { cwd: dir }), close: async () => {} },
+			}),
+		});
+		const outputs = [
+			await deploy.run(
+				runInput(["freight", "record"], {
+					file: "freight.json",
+					"publisher-token-file": "id-token",
+				}),
+			),
+			await deploy.run(
+				runInput(["source", "poll", "billing"], {
+					"publisher-token-file": "id-token",
+				}),
+			),
+		];
+		expect(outputs.map((output) => output.ok)).toEqual([true, true]);
+		expect(JSON.stringify(outputs)).not.toContain("header.claims.signature");
+		expect(
+			calls.map(({ module, method, args: [input] }) => ({
+				module,
+				method,
+				input,
+			})),
+		).toEqual([
+			{
+				module: "ingest",
+				method: "manifest",
+				input: expect.objectContaining({
+					publisherToken: "header.claims.signature",
+				}),
+			},
+			{
+				module: "ingest",
+				method: "poll",
+				input: {
+					source: "billing",
+					publisherToken: "header.claims.signature",
+				},
+			},
+		]);
+	});
+
+	it("refuses an unreadable publisher token instead of polling without it", async () => {
+		const calls: Call[] = [];
+		const deploy = createDeployCommand({
+			env: {},
+			openCd: async () => ({
+				ok: true,
+				value: { host: host(fakeCd({}, calls)), close: async () => {} },
+			}),
+		});
+		const dir = await mkdtemp(join(tmpdir(), "cd-publisher-token-"));
+		expect(
+			await deploy.run(
+				runInput(["source", "poll", "billing"], {
+					"publisher-token-file": join(dir, "missing"),
+				}),
+			),
+		).toMatchObject({ ok: false, code: "publisher-token-unreadable" });
+		expect(calls).toEqual([]);
+	});
+
 	it("agent enroll refuses a private JWK (the key never leaves the agent)", async () => {
 		const dir = await mkdtemp(join(tmpdir(), "cd-jwk-"));
 		await writeFile(
