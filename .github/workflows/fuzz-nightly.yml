@@ -15,7 +15,7 @@ concurrency:
 jobs:
   relay-fuzz-nightly:
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1 # v1.5.0
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
 
   fuzz-nightly:
     name: Control-plane properties and harnesses
