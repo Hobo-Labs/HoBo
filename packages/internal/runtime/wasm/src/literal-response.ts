@@ -4,8 +4,8 @@ import { isJsonString } from "./json.js";
 
 const LITERAL_HANDLERS = [
 	/^(?:export default|export const app=)\{(?:async )?fetch\((?:request|req)?\)\{return new Response\((.*)\)\}\};$/u,
-	/^(?:export default|export const app=)\{fetch:(?:async)?\(\)=>new Response\((.*)\)\};$/u,
-	/^export const (?:handler|fetch)=(?:async)?\(\)=>new Response\((.*)\);$/u,
+	/^(?:export default|export const app=)\{fetch:(?:(?:async)?\(\)|(?:async )?(?:req|request))=>new Response\((.*)\)\};$/u,
+	/^export (?:default ?|const (?:app|handler|fetch)=)(?:(?:async)?\(\)|(?:async )?(?:req|request))=>new Response\((.*)\);$/u,
 	/^export default (?:async )?function(?: handler| fetch)?\((?:request|req)?\)\{return new Response\((.*)\)\}$/u,
 ];
 
@@ -26,6 +26,7 @@ export async function literalResponse(
 		loader: extension.endsWith("ts") ? "ts" : "js",
 		charset: "utf8",
 		minifyWhitespace: true,
+		tsconfigRaw: { compilerOptions: { verbatimModuleSyntax: true } },
 	});
 	for (const pattern of LITERAL_HANDLERS) {
 		const literal = pattern.exec(code.trim())?.[1];
@@ -38,6 +39,19 @@ export async function literalResponse(
 			return;
 		}
 	}
+}
+
+const BODY_OFFSET = 208;
+const MAX_BLOCKING_WRITE = 4096;
+
+function writeResponseBody(length: number): string {
+	const writes: string[] = [];
+	for (let offset = 0; offset < length; offset += MAX_BLOCKING_WRITE) {
+		const size = Math.min(MAX_BLOCKING_WRITE, length - offset);
+		writes.push(`(call $flush (local.get $stream) (i32.const ${BODY_OFFSET + offset}) (i32.const ${size}) (i32.const 0))
+    (call $check)`);
+	}
+	return writes.join("\n    ");
 }
 
 export function responseModule(text: string) {
@@ -60,7 +74,7 @@ export function responseModule(text: string) {
   (data (i32.const 144) "text/plain;charset=UTF-8")
   (data (i32.const 176) "content-length")
   (data (i32.const 192) "${bytes.length}")
-  (data (i32.const 208) "${body}")
+  (data (i32.const ${BODY_OFFSET}) "${body}")
   (func $check (if (i32.load8_u (i32.const 0)) (then unreachable)))
   (func (export "cm32p2|wasi:http/incoming-handler@0.2|handle") (param $request i32) (param $out i32)
     (local $res i32) (local $bodyHandle i32) (local $stream i32) (local $headers i32)
@@ -78,9 +92,8 @@ export function responseModule(text: string) {
     (call $write (local.get $bodyHandle) (i32.const 0))
     (call $check)
     (local.set $stream (i32.load (i32.const 4)))
-    (call $flush (local.get $stream) (i32.const 208) (i32.const ${bytes.length}) (i32.const 0))
+    ${writeResponseBody(bytes.length)}
     (call $dropStream (local.get $stream))
-    (call $check)
     (call $finish (local.get $bodyHandle) (i32.const 0) (i32.const 0) (i32.const 0))
     (call $check)))`;
 }

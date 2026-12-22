@@ -1,4 +1,6 @@
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describe, expect, it } from "vitest";
+import { compareExclusions } from "../src/generate.js";
 
 import {
 	CANDIDATE_BUCKETS,
@@ -8,6 +10,7 @@ import {
 	classifyCandidateBucket,
 	compareCandidates,
 	generateCapabilityMatrix,
+	MATRIX_EXCLUSION_CODES,
 	unavailabilityForEvidenceState,
 } from "../src/index.js";
 import {
@@ -184,25 +187,41 @@ describe("compareCandidates", () => {
 		]);
 	});
 
-	it("is a total order — no key depends on registration order", () => {
-		const same = candidate();
-		expect(compareCandidates(same, candidate())).toBe(0);
-		expect(compareCandidates(same, same)).toBe(0);
-	});
-
-	it("is antisymmetric across every tie-break", () => {
-		const pairs: Array<[CapabilityMatrixCandidate, CapabilityMatrixCandidate]> =
-			[
-				[candidate({ bucket: "native" }), candidate({ bucket: "sponsor" })],
-				[candidate({ available: true }), candidate({ available: false })],
-				[candidate({ definitionId: "a" }), candidate({ definitionId: "b" })],
-				[candidate({ profileId: "a" }), candidate({ profileId: "b" })],
-			];
-		for (const [left, right] of pairs) {
-			expect(Math.sign(compareCandidates(left, right))).toBe(
-				-Math.sign(compareCandidates(right, left)),
+	it("is a total order on bucket, availability, definitionId and profileId", () => {
+		const text = fc.constantFrom("", "a", "B", "b");
+		const ranked = fc
+			.tuple(
+				fc.constantFrom(...CANDIDATE_BUCKETS),
+				fc.boolean(),
+				text,
+				text,
+				fc.constantFrom<"pass" | "fail">("pass", "fail"),
+			)
+			.map(([bucket, available, definitionId, profileId, conformance]) =>
+				candidate({ bucket, available, definitionId, profileId, conformance }),
 			);
-		}
+		assertTotalOrder(compareCandidates, ranked, {
+			equals: (left, right) =>
+				left.bucket === right.bucket &&
+				left.available === right.available &&
+				left.definitionId === right.definitionId &&
+				left.profileId === right.profileId,
+		});
+	});
+});
+
+describe("compareExclusions", () => {
+	it("is a total order on exclusions", () => {
+		const text = fc.constantFrom("", "a", "B", "b");
+		const exclusion = fc
+			.tuple(text, text, fc.constantFrom(...MATRIX_EXCLUSION_CODES), text)
+			.map(([definitionId, profileId, code, detail]) => ({
+				definitionId,
+				profileId,
+				code,
+				detail,
+			}));
+		assertTotalOrder(compareExclusions, exclusion);
 	});
 });
 
