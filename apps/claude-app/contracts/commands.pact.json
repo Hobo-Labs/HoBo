@@ -279,7 +279,7 @@
 					"contentType": "application/json",
 					"encoded": false,
 					"content": {
-						"verb": "deploy",
+						"verb": "cd",
 						"args": [],
 						"settings": {
 							"project": "",
@@ -310,7 +310,7 @@
 							"calls": [
 								{
 									"server": "host:hobo",
-									"tool": "deploy",
+									"tool": "cd",
 									"input": {
 										"args": []
 									},
