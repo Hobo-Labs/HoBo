@@ -46,6 +46,27 @@ await build({
 	target: "es2022",
 	minify: true,
 });
+await build({
+	entryPoints: {
+		"nod-kernel": "src/lib/examples/browser/nod/kernel.worker.ts",
+		"nod-model": "src/lib/examples/browser/nod/model.worker.ts",
+	},
+	outdir: out,
+	platform: "browser",
+	bundle: true,
+	format: "esm",
+	target: "es2022",
+	minify: true,
+});
+await build({
+	entryPoints: ["src/lib/examples/browser/nod/sw.ts"],
+	outfile: "public/examples/nod-app/sw.js",
+	platform: "browser",
+	bundle: true,
+	format: "iife",
+	target: "es2022",
+	minify: true,
+});
 const archive = out + "/busybox.tgz";
 const expected =
 	"61debed77f7e72fe616a3e1979fb25c09fd55c1ef465ff2e3dfb0d7a9d52e96b";

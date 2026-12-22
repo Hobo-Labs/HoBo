@@ -22,6 +22,9 @@ Non-goal: model hosting — evaluators are ports.
 - `matchGolden(expected, actual)` / `canonicalJson(value)` — golden-match
   scoring over expected/actual pairs by canonical (key-sorted) JSON, with
   the first diverging path reported the way conformance golden checks do.
+  Object members sort by key alone with `compareCodeUnits`, so two equal
+  objects give the same canonical text whatever their values or insertion
+  order.
 - `defineTrainableGoldenRubric(region)` / `observeTrainableGolden(region)` /
   `scoreTrainableGoldenSuite(regions)` — the default **gold** suite
   (`hobo.evals.trainable-golden/v1`). Exact-match over contract examples
