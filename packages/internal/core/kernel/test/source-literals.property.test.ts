@@ -136,7 +136,9 @@ describe("TypeScript fragments", () => {
 					expect(declaration.name.text).toBe(typeName);
 					const [member] = declaration.members;
 					expect(declaration.members).toHaveLength(1);
-					const memberName = member?.name;
+					if (!member || !ts.isPropertySignature(member))
+						throw new Error(`unexpected property:\n${text}`);
+					const memberName = member.name;
 					expect(
 						memberName !== undefined &&
 							(ts.isIdentifier(memberName) || ts.isStringLiteral(memberName))
@@ -159,7 +161,13 @@ describe("TypeScript fragments", () => {
 					expect(typeScriptIdentifiers(source)).toEqual(expected);
 				},
 			),
-			RUNS,
+			{
+				numRuns: RUNS.numRuns + 2,
+				examples: [
+					["$", "", "\ufeff", ""],
+					["$", "\ufeffkey", "\ud800\ufeff", "\ud800"],
+				],
+			},
 		);
 	});
 
