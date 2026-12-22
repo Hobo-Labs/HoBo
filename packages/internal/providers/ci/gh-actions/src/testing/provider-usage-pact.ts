@@ -1,6 +1,7 @@
 import type { PactDocument } from "@hobo/testing-contract-harness";
 import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
-import { loadPackagePact, requestLine } from "./pact-world.js";
+import { loadPackagePact, requestLine } from "./package-pact.js";
+import { uniqueMap } from "./unique-map.js";
 
 export const USAGE_PACT_FILES = {
 	depot: "depot-usage.pact.json",
@@ -39,13 +40,13 @@ function hostOf(input: Parameters<typeof fetch>[0]): string {
 export function usagePactWorlds(
 	providers: readonly UsagePactProvider[] = USAGE_PACT_PROVIDERS,
 ): UsagePactWorlds {
-	const worlds = new Map(
+	const worlds = uniqueMap(
 		providers.map((provider): [UsagePactProvider, PactWorld] => [
 			provider,
 			pactBackedTransport(loadUsagePact(provider)),
 		]),
 	);
-	const byHost = new Map(
+	const byHost = uniqueMap(
 		[...worlds].map(([provider, world]): [string, PactWorld] => [
 			new URL(USAGE_PACT_ORIGINS[provider]).host,
 			world,

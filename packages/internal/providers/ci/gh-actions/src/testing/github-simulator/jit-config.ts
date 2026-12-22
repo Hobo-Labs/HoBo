@@ -2,7 +2,7 @@ import { z } from "zod";
 import type {
 	JitCredentials,
 	JitRunnerSettings,
-} from "../../../src/runner-protocol/port.js";
+} from "../../runner-protocol/port.js";
 
 const base64 = (text: string) => Buffer.from(text, "utf8").toString("base64");
 const unbase64 = (text: string) => Buffer.from(text, "base64").toString("utf8");

@@ -7,17 +7,17 @@ import {
 	InMemoryMinutesReader,
 	InMemoryRouteJournal,
 } from "@hobo/ci-core/runner-order/testing";
-import type { ControlPrincipal } from "../../src/control-auth.js";
+import type { ControlPrincipal } from "../control-auth.js";
 import {
 	type AccountRepository,
 	createReadApi,
 	type ReadApiDeps,
-} from "../../src/read-api.js";
+} from "../read-api.js";
 import {
 	InMemoryRunnerOrderSource,
 	testMachineAdvert,
 	testRouteRequest,
-} from "../../src/runner-order-testing.js";
+} from "../runner-order-testing.js";
 
 export const NOW = Date.UTC(2026, 10, 17, 12);
 const HOUR = 3_600_000;
