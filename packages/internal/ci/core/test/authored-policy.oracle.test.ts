@@ -1,11 +1,11 @@
 import type { JsonObject } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
-import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import fixture from "../data-models/fixtures/valid/desired-policy.json" with {
 	type: "json",
 };
 import { defineCiPolicy, parseCiPolicy } from "../src/policy.js";
+import { hostedRunnerProviders as oracleProviders } from "./fixtures/hosted-runner-providers.js";
 import { runnerFixtureLabel } from "./runner-fixture-label.js";
 
 const forms = [

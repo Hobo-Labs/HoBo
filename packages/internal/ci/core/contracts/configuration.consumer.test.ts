@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import { parseConfiguration } from "../src/config.js";
+import { hostedRunnerProviders } from "../test/fixtures/hosted-runner-providers.js";
 
 it("fulfills the in-process SDK configuration consumer contract", () => {
 	const pact = JSON.parse(
@@ -11,7 +11,7 @@ it("fulfills the in-process SDK configuration consumer contract", () => {
 	for (const interaction of pact.interactions) {
 		const config = parseConfiguration(
 			JSON.stringify(interaction.request.body),
-			githubCiProviders,
+			hostedRunnerProviders,
 		);
 		expect({
 			accountId: config.accounts[0]?.id,
