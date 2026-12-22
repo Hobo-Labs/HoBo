@@ -25,7 +25,7 @@
 		"apps:verify-dist": "node scripts/apps-verify-dist.mts",
 		"preview": "astro preview",
 		"check": "astro check",
-		"test": "pnpm run codegen:check && vitest run src/lib/examples src/lib/stage",
+		"test": "pnpm run codegen:check && vitest run src/lib/examples src/lib/stage test/browser-wit-runtime.test.ts",
 		"typecheck": "astro check",
 		"design:lint": "pnpm --dir ../.. run design:lint",
 		"generate:recipe-terms": "node --import ../../scripts/lib/ts-loader.mts scripts/generate-recipe-terms.mts",

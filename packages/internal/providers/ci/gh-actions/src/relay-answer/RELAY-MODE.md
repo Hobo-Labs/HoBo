@@ -12,7 +12,7 @@ runner through its outputs. A job on the relay label that is anything other
 than check steps is completed as failed.
 
 **It is built, not proven.** Everything here is tested against the GitHub
-simulator (`test/support/github-simulator/`). No relay has answered a job
+simulator (`src/testing/github-simulator/`). No relay has answered a job
 from GitHub's runner service yet, so the channel stays behind its flag until a
 live run is linked.
 
@@ -152,7 +152,7 @@ does not serve (kept), an organization runner offered another repository's job (
 when that repository left relay mode off, answered when it turned it on) and an
 original job whose display name is not its id. `test/relay-answer-facts.test.ts` covers the facts and the file.
 The parity scenarios for R01, R13, R16, X01 and X03
-(`test/features/ci-parity/steps/relay-mode.steps.ts`) run the same answerer
+(`pnpm run test:ci-parity`) run the same answerer
 against the simulator; the X03 one also replaces Node's process-starting
 functions for the answer and checks none was called.
 

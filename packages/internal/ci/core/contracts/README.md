@@ -12,7 +12,7 @@ generated parser. Runtime-owned usage, credits and lease fields are deliberately
 excluded from that desired-policy schema; managed apply/auth must be verified by
 the hosting package's server-side contract tests.
 
-`ci-budget-routing.pact.json` pins the policy read/write boundary between the
-Broker budget-fact bridge (`createCiBudgetRoutingBridge`) and the account
-control API; `ci-budget-routing.consumer.test.ts` replays it against the typed
-relay client.
+The policy read/write boundary between the Broker budget-fact bridge
+(`createHostedCiBudgetRoutingBridge`) and the account control API is pinned by
+`ci-budget-routing.pact.json` in `../../../providers/ci/gh-actions/contracts`,
+whose consumer test replays it through the shipped relay client.

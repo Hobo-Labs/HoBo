@@ -86,6 +86,19 @@ import {
 	testMachineAdvert,
 	testRelayJobMessage,
 } from "@hobo/ci-gh-actions/runner-order-testing";
+import {
+	callTool,
+	GithubSimulator,
+	insightWorld,
+	type JsonObject,
+	READER,
+	readApiFixture,
+	readPath,
+	rpc,
+	type SimulatedRunnerRun,
+	simulatedRunnerProgram,
+	simulatorMachineGithub,
+} from "@hobo/ci-gh-actions/testing";
 import { createHoboCli } from "@hobo/commands";
 import * as Effect from "effect/Effect";
 import { z } from "zod";
@@ -95,23 +108,6 @@ import { CI_MACHINE_COMMAND } from "../../../../apps/cli/src/ci-machine.js";
 import { CI_PROVIDER_HEALTH_COMMAND } from "../../../../apps/cli/src/ci-provider-health.js";
 import { runCiRoute } from "../../../../apps/cli/src/ci-route.js";
 import { createCiRunnersCommand } from "../../../../apps/cli/src/ci-runners.js";
-import { GithubSimulator } from "../../../../packages/internal/providers/ci/gh-actions/test/support/github-simulator/index.js";
-import {
-	type SimulatedRunnerRun,
-	simulatedRunnerProgram,
-	simulatorMachineGithub,
-} from "../../../../packages/internal/providers/ci/gh-actions/test/support/machine-connect-simulator.js";
-import {
-	readApiFixture,
-	readPath,
-} from "../../../../packages/internal/providers/ci/gh-actions/test/support/read-api-fixture.js";
-import {
-	callTool,
-	insightWorld,
-	type JsonObject,
-	READER,
-	rpc,
-} from "../../../../packages/internal/providers/ci/gh-actions/test/support/relay-mcp-insights-world.js";
 import {
 	collectCodes,
 	readSources,

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -124,6 +124,33 @@ describe("anti-slop-hobo rules", () => {
 			"27 no-handmade-provider-fake",
 			"34 no-handmade-provider-fake",
 		]);
+	});
+
+	it("reads no pact outside the package that owns the suite", () => {
+		const provider = join(root, fixtures, "provider-fake");
+		const suite = "test/rejected.test.ts";
+		const reports = (name: string) => {
+			const { error, stdout } = spawnSync(
+				join(root, "node_modules", ".bin", "oxlint"),
+				[
+					"-c",
+					"oxlint.json",
+					"--format=unix",
+					"--threads=1",
+					`${name}/${suite}`,
+				],
+				{ cwd: scratch, encoding: "utf8" },
+			);
+			assert.equal(error, undefined);
+			assert.match(stdout, /no-provider-double-without-pact/u);
+			return stdout.includes("(no-handmade-provider-fake)");
+		};
+		cpSync(provider, join(scratch, "owner"), { recursive: true });
+		cpSync(join(provider, "package.json"), join(scratch, "other/package.json"));
+		cpSync(join(provider, suite), join(scratch, "other", suite));
+		cpSync(provider, join(scratch, "other/nested"), { recursive: true });
+		assert.equal(reports("owner"), true);
+		assert.equal(reports("other"), false);
 	});
 
 	it("retains independent provider double findings when the handmade fake rule accepts a suite", () => {
