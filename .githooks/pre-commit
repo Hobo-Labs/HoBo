@@ -10,6 +10,9 @@ if [ ! -e node_modules/oxc-transform/package.json ]; then
 	exit 1
 fi
 
+. scripts/lib/pinned-node.sh
+use_pinned_node "$PWD" pre-commit || exit 1
+
 run() {
 	node --experimental-strip-types scripts/dev/run-script.mts "$@"
 }
