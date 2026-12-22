@@ -65,7 +65,7 @@ button is disabled.
 
 ## Live data
 
-Wrap the `Renderer` in `WidgetDataProvider`, with the current `views` and
+Import `Renderer` from this package, so it matches the library it renders. Wrap it in `WidgetDataProvider`, with the current `views` and
 `onAction`. Widgets read both from it, so build the library once: a new
 `views` map then redraws the widgets in place, and the dashboard keeps its
 open details, focus and scroll position. A library built for each update
