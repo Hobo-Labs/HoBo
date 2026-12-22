@@ -81,16 +81,15 @@ Include only index.html and public assets. Keep server code, secrets, links and 
 
 ## Try an app in your browser
 
-Open the [browser trials](/HoBo/apps/?trial=yes) in a browser with
-JavaScript and WebAssembly enabled. Choose **Personal greeting**, start
-the trial, then enter your name. The greeting appears in the same tab.
-Reset or reload to discard the trial data. If the start button stays
-disabled, check the message on that app’s page and try another listed app.
+Open the [examples](/HoBo/examples/#hello) in a browser with JavaScript and
+WebAssembly enabled. Choose **This browser**, run the welcome page, then enter
+your name. The greeting appears in the same tab. If **This browser** is
+missing, the app cannot run on this device. Try another app or publish a copy.
 
 ## Set up Nod on a computer you control
 
-[Explore Nod](/HoBo/apps/nod/) for requirements and the pinned upstream
-source. For HoBo’s local edition, use a single-owner Linux amd64 host with
+[Try Nod](/HoBo/examples/#nod) in your browser first. For HoBo’s local
+edition, use a single-owner Linux amd64 host with
 Docker Compose and an owner store. Follow the [local Nod setup](https://github.com/Hobo-Labs/HoBo/tree/main/examples/nod#start-the-assistant)
 until you can open Nod, sign in and receive a reply through the local model.
 If preparation or sign-in fails, follow the
@@ -98,7 +97,7 @@ If preparation or sign-in fails, follow the
 
 ## Understand what you could pay
 
-The [browser trials](/HoBo/apps/?trial=yes) use this device and require no
+The [browser examples](/HoBo/examples/) use this device and require no
 hosting account. For Nod, review the host, storage, backup and model costs
 before choosing where to run it. Use the costs and limits for your actual
 host and model. If a price, spending limit or credit expiration is unknown,

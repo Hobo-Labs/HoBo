@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 372 44" width="372" height="44" role="img" aria-label="Review deployment · To-do list">
-		<title>Review deployment · To-do list</title>
-		<rect x="1" y="1" width="370" height="42" rx="8" fill="#101010" stroke="#f2f1ec" stroke-width="2"/>
-		<rect x="5" y="5" width="66" height="34" rx="5" fill="#f2f1ec"/>
-		<g font-family="Arial, sans-serif" font-weight="700" text-anchor="middle">
-			<text x="38" y="28" fill="#101010" font-size="18">HoBo</text>
-			<text x="221" y="27" fill="#f2f1ec" font-size="16">Review deployment · To-do list</text>
-		</g>
-	</svg>
