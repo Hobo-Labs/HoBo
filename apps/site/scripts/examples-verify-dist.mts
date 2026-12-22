@@ -376,6 +376,19 @@ async function verifyFullScreen(browser: Browser) {
 					"/examples/#hello",
 				) === true,
 		);
+		await page.goto("about:blank");
+		await page.goto(`${origin}/HoBo/examples/app/#nod`);
+		await page.locator("[data-models-open]").click();
+		check(
+			`full screen: every Nod model choice fits its dialog at ${width}px`,
+			await page.locator("[data-models]").evaluate((dialog) => {
+				const { left, right } = dialog.getBoundingClientRect();
+				return [...dialog.querySelectorAll("h2, button")].every((item) => {
+					const box = item.getBoundingClientRect();
+					return box.left > left + 8 && box.right < right - 8;
+				});
+			}),
+		);
 		await page.context().close();
 	}
 }

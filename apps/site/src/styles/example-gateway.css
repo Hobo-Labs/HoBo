@@ -569,3 +569,9 @@
 [data-nod-note] + .guide-setting {
 	margin-top: 1rem;
 }
+[data-models] .policy-body > * {
+	--inset: 0rem;
+}
+[data-models] .guide-setting {
+	flex-wrap: wrap;
+}
