@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compile as compileTypes } from "json-schema-to-typescript";
@@ -118,13 +119,41 @@ export function buildCueTs(): Promise<string> {
 
 export async function cueDefinitions(
 	repoRoot: string,
-	dataModelsDir: string,
-): Promise<readonly CueDefinition[]> {
+	directories: readonly string[],
+): Promise<ReadonlyMap<string, readonly CueDefinition[]>> {
+	if (!directories.length) return new Map();
 	const binary = await buildCueTs();
-	const results = JSON.parse(
-		await run(binary, ["schemas", dataModelsDir], repoRoot),
-	) as CueDirResult[];
-	return results.flatMap((result) => result.definitions ?? []);
+	const batchSize = 16;
+	const results: CueDirResult[] = [];
+	let next = 0;
+	async function worker() {
+		while (next < directories.length) {
+			const offset = next;
+			next += batchSize;
+			const batch = directories.slice(offset, next);
+			const response = JSON.parse(
+				await run(binary, ["schemas", ...batch], repoRoot),
+			) as CueDirResult[];
+			if (response.length !== batch.length)
+				throw new Error("cue-ts returned an incomplete schema batch");
+			for (const [index, result] of response.entries()) {
+				if (result.dir !== batch[index])
+					throw new Error(`unexpected cue-ts directory: ${result.dir}`);
+				results[offset + index] = result;
+			}
+		}
+	}
+	const length = Math.min(
+		4,
+		availableParallelism(),
+		Math.ceil(directories.length / batchSize),
+	);
+	const workers = await Promise.allSettled(Array.from({ length }, worker));
+	for (const result of workers)
+		if (result.status === "rejected") throw result.reason;
+	return new Map(
+		results.map(({ dir, definitions }) => [dir, definitions ?? []]),
+	);
 }
 
 const RUNTIME_INLINES = new Map([
