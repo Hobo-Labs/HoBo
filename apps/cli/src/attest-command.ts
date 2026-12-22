@@ -24,7 +24,7 @@ export interface AttestCommandDeps {
 // credential.
 export function createAttestCommand(
 	deps: AttestCommandDeps = {},
-): CommandModule {
+): CommandModule<"attest"> {
 	return {
 		run: async ({ context, flags }) => {
 			const { runtime } = deps;

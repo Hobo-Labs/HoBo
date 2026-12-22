@@ -18,7 +18,10 @@ import {
 	matchCdSubcommand,
 	runCdDeploySubcommand,
 } from "../src/cd-deploy.js";
-import { createDeployCommand } from "../src/deploy-command.js";
+import {
+	createCdDeployFallback,
+	createDeployCommand,
+} from "../src/deploy-command.js";
 import { createIncidentCommand } from "../src/incident-command.js";
 import {
 	type Call,
@@ -298,7 +301,7 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 		});
 		const selected = await command.run(
 			runInput(["promote", "origin", "ci"], {
-				subcommandOptions: flags,
+				...flags,
 				cwd: "/work",
 			}),
 		);
@@ -783,6 +786,38 @@ describe("createDeployCommand", () => {
 		expect(sim.message).toMatch(/simulated/);
 	});
 
+	it("gives hobo cd <subcommand> the options hobo deploy parses", async () => {
+		const seen: unknown[] = [];
+		const cd = createCdDeployFallback({
+			run: async ({ verb, args, flags }) => {
+				seen.push({ verb, args, json: flags.json, ...flags.subcommandOptions });
+				return { ok: true };
+			},
+		});
+		const input = runInput(["status"], { json: true });
+		await cd.run({
+			...input,
+			verb: "cd",
+			args: ["freight", "list", "--simulate", "--limit", "2"],
+		});
+		expect(seen).toEqual([
+			{
+				verb: "deploy",
+				args: ["freight", "list"],
+				json: true,
+				simulate: true,
+				limit: "2",
+			},
+		]);
+		await expect(
+			cd.run({
+				...input,
+				verb: "cd",
+				args: ["freight", "list", "--reason", "x"],
+			}),
+		).rejects.toThrow('Unknown option "--reason"');
+	});
+
 	it("an unopenable CD runtime is a typed refusal with a next step", async () => {
 		const cmd = createDeployCommand({
 			env: {},
@@ -852,7 +887,9 @@ describe("hobo incident (migrated to the CD rollback)", () => {
 			env: {},
 			hoboHome: "/h",
 			openCd: opener(cd),
-		}).run(runInput(["open"], { camp: "prod", signal: "slo-burn" }));
+		}).run(
+			runInput(["open"], { camp: "prod", signal: "slo-burn" }, "incident"),
+		);
 		expect(out.code).toBe("HOBO_INCIDENT_OPEN");
 		expect(calls.find((c) => c.method === "rollback")?.args[0]).toMatchObject({
 			campId: "prod",
@@ -870,7 +907,7 @@ describe("hobo incident (migrated to the CD rollback)", () => {
 			env: {},
 			hoboHome: "/h",
 			openCd: opener(cd),
-		}).run(runInput(["open"], { camp: "prod" }));
+		}).run(runInput(["open"], { camp: "prod" }, "incident"));
 		expect(out.code).toBe("HOBO_INCIDENT_PROPOSED");
 	});
 

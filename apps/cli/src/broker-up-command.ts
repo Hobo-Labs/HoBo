@@ -143,7 +143,7 @@ export interface BrokerAwareUpCommandDeps {
 
 export function createBrokerAwareUpCommand(
 	deps: BrokerAwareUpCommandDeps = {},
-): CommandModule {
+): CommandModule<"up"> {
 	const presenter = deps.presenter ?? createCredentialPresenter();
 	const yardUp =
 		deps.runtime !== undefined && deps.localYardReady !== false

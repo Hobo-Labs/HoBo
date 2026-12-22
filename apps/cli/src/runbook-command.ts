@@ -112,7 +112,7 @@ async function runSteps(
 // as a step) is rejected. Reads/writes only the local runtime — no credential.
 export function createRunbookCommand(
 	deps: RunbookCommandDeps = {},
-): CommandModule {
+): CommandModule<"runbook"> {
 	return {
 		run: async ({ context, flags, args, emitProgress }) => {
 			const { runtime } = deps;

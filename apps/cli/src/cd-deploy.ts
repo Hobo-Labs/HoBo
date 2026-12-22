@@ -46,9 +46,13 @@ import {
 } from "@hobo/cd-core/agent";
 import { observedDrift } from "@hobo/cd-core/reconcile";
 import {
-	parseSecretSource,
+	type DeclaredOnly,
 	readSecretSource,
+	type SubcommandName,
 	UsageError,
+	type VerbFlags,
+	type VerbOptions,
+	type VerbSubcommandOptions,
 } from "@hobo/cli-shell";
 import type { CommandResult } from "@hobo/commands";
 import { parseFleetId } from "@hobo/fleet-core";
@@ -70,7 +74,6 @@ import {
 import type { runYardEnrollment } from "./cd-yard-enrollment.js";
 import { trailLabel } from "./cd-yard-trail.js";
 import {
-	isJsonNumber,
 	isJsonObject,
 	isJsonString,
 	type JsonObject,
@@ -103,31 +106,59 @@ export interface CdDeployHost {
 	readonly conductor?: (campIds: readonly CampId[]) => CampReconciler;
 	/** Run this process as an agent-mode reconciler until aborted (`deploy agent run`). */
 	readonly runAgent?: (
-		input: Readonly<{ flags: JsonObject }>,
+		input: Readonly<{ flags: AgentRunFlags }>,
 	) => Promise<Outcome<Readonly<{ reconcilerId: string; stoppedAt: string }>>>;
 	readonly importModule?: ModuleImporter;
 }
 
-type Run = (
+type CdSubcommand = Exclude<SubcommandName<"deploy">, `hosting-${string}`>;
+
+export type AgentRunFlags = VerbSubcommandOptions<"deploy", "agent run">;
+
+export type CdDeployFlags = DeclaredOnly &
+	VerbOptions<"deploy"> &
+	Readonly<{ json?: boolean }>;
+
+type RunWith<Flags> = (
 	host: CdDeployHost,
 	args: readonly string[],
-	flags: JsonObject,
+	flags: Flags,
 	format: CdFormat,
 ) => Promise<CommandResult>;
 
-type Sub = Readonly<{ usage: string; summary: string; run: Run }>;
+type Run<S extends CdSubcommand> = RunWith<
+	DeclaredOnly & VerbSubcommandOptions<"deploy", S>
+>;
 
-// ── Flag parsing (parse, don't validate) ─────────────────────────────────
+type Sub<S extends CdSubcommand> = Readonly<{
+	usage: string;
+	summary: string;
+	run: Run<S>;
+}>;
 
-function text(flags: JsonObject, name: string): string | undefined {
-	const v = Object.hasOwn(flags, name) ? flags[name] : undefined;
+export function cdDeployFlags(flags: VerbFlags<"deploy">): CdDeployFlags {
+	const options = flags.subcommandOptions;
+	const camp = options?.camp ?? flags.camp;
+	return {
+		...options,
+		json: flags.json,
+		...(camp === null ? undefined : { camp }),
+	};
+}
+
+function text<Flags extends object>(
+	flags: Flags,
+	name: keyof Flags,
+): string | undefined {
+	const v = flags[name];
 	return isJsonString(v) && v.trim() !== "" ? v.trim() : undefined;
 }
 
-function list(flags: JsonObject, name: string): readonly string[] {
-	const v = Object.hasOwn(flags, name) ? flags[name] : undefined;
-	if (Array.isArray(v)) return v.filter(isJsonString).flatMap(splitList);
-	return isJsonString(v) ? splitList(v) : [];
+function list<Flags extends object>(
+	flags: Flags,
+	name: keyof Flags,
+): readonly string[] {
+	return splitList(text(flags, name) ?? "");
 }
 
 function splitList(v: string): string[] {
@@ -137,16 +168,12 @@ function splitList(v: string): string[] {
 		.filter((s) => s !== "");
 }
 
-function num(flags: JsonObject, name: string): number | undefined {
-	const v = Object.hasOwn(flags, name) ? flags[name] : undefined;
-	if (isJsonNumber(v)) return v;
-	if (isJsonString(v) && /^\d+$/.test(v.trim())) return Number(v.trim());
-	return undefined;
-}
-
-function bool(flags: JsonObject, name: string): boolean {
-	const v = Object.hasOwn(flags, name) ? flags[name] : undefined;
-	return v === true || v === "true";
+function num<Flags extends object>(
+	flags: Flags,
+	name: keyof Flags,
+): number | undefined {
+	const v = text(flags, name);
+	return v !== undefined && /^\d+$/.test(v) ? Number(v) : undefined;
 }
 
 // SAFETY: CLI arguments are opaque ids; the owning module parses and refuses unknown ones.
@@ -209,14 +236,10 @@ const MODES = {
 
 /** Deterministic idempotency key (I12): the same request twice is one request. */
 function idempotencyKey(
-	flags: JsonObject,
+	flags: Readonly<{ "idempotency-key"?: string }>,
 	...parts: readonly (string | undefined)[]
 ): string {
-	return (
-		text(flags, "idempotency-key") ??
-		text(flags, "idempotencyKey") ??
-		parts.map((p) => p ?? "").join("|")
-	);
+	return text(flags, "idempotency-key") ?? parts.map((p) => p ?? "").join("|");
 }
 
 // ── Result helpers ─────────────────────────────────────────────────────────
@@ -354,7 +377,7 @@ function defineFrom<K extends keyof DeliveryModule>(
 		host: CdDeployHost,
 		record: DeliveryModule[K][number],
 	) => Promise<Outcome<unknown>>,
-): Run {
+): RunWith<Readonly<{ file?: string }>> {
 	return async (host, _args, flags, format) => {
 		const usage = `hobo deploy ${sub} --file <record.json|hobo.delivery.ts>`;
 		const file = need(text(flags, "file"), "--file", usage);
@@ -386,15 +409,19 @@ function defineFrom<K extends keyof DeliveryModule>(
 
 // ── Subcommands ────────────────────────────────────────────────────────────
 
-const operatorPromotion: Run = async (host, args, flags, format) => {
+const operatorPromotion: Run<"promote"> = async (host, args, flags, format) => {
 	const action = args[0];
-	const usage = CD_DEPLOY_SUBCOMMANDS.promote?.usage ?? "";
+	const usage = CD_DEPLOY_SUBCOMMANDS.promote.usage;
 	const origin = action === "origin";
-	const forbidden = ["camp", "source-camp", "strategy", "propose"];
-	if (!origin)
-		forbidden.push("pipeline", "node", "idempotency-key", "idempotencyKey");
+	const forbidden = [
+		"camp",
+		"source-camp",
+		"strategy",
+		"propose",
+		...(origin ? [] : (["pipeline", "node", "idempotency-key"] as const)),
+	] as const;
 	for (const name of forbidden)
-		if (flags[name] !== undefined && flags[name] !== false)
+		if (flags[name] !== undefined)
 			throw new Usage(
 				`--${name} is incompatible with promote ${action}`,
 				usage,
@@ -414,8 +441,7 @@ const operatorPromotion: Run = async (host, args, flags, format) => {
 				pipeline,
 				node,
 				origin: source,
-				idempotencyKey:
-					text(flags, "idempotency-key") ?? text(flags, "idempotencyKey") ?? "",
+				idempotencyKey: text(flags, "idempotency-key") ?? "",
 			},
 			host.ctx,
 		);
@@ -446,14 +472,14 @@ const operatorPromotion: Run = async (host, args, flags, format) => {
 	}));
 };
 
-export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
+export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 	Object.freeze({
 		"freight record": {
 			usage: "hobo deploy freight record --file <freight-manifest.json>",
 			summary:
 				"Record Freight from a hobo.freight-manifest/v1 or hobo.application/v1 file",
 			run: async (host, _args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS["freight record"]?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS["freight record"].usage;
 				const file = need(text(flags, "file"), "--file", usage);
 				const { readFile } = await import("node:fs/promises");
 				const { resolve } = await import("node:path");
@@ -517,7 +543,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				const ref = need(
 					args[0],
 					"<freight-id|alias>",
-					CD_DEPLOY_SUBCOMMANDS["freight show"]?.usage ?? "",
+					CD_DEPLOY_SUBCOMMANDS["freight show"].usage,
 				);
 				const freight = await freightOf(host.cd, ref);
 				if (!freight)
@@ -548,7 +574,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 			usage: "hobo deploy freight yank <freight-id|alias> --reason <text>",
 			summary: "Yank Freight: it never starts or continues a promotion (I13)",
 			run: async (host, args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS["freight yank"]?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS["freight yank"].usage;
 				const ref = need(args[0], "<freight-id|alias>", usage);
 				const reason = need(text(flags, "reason"), "--reason", usage);
 				const freight = await freightOf(host.cd, ref);
@@ -578,7 +604,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 			summary:
 				"Hotfix: an audited, expiring bypass of lineage for one Camp (D4)",
 			run: async (host, args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS["freight approve"]?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS["freight approve"].usage;
 				const ref = need(args[0], "<freight-id|alias>", usage);
 				const campId = asCamp(need(text(flags, "camp"), "--camp", usage));
 				const reason = need(text(flags, "reason"), "--reason", usage);
@@ -643,7 +669,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				const name = need(
 					args[0],
 					"<name>",
-					CD_DEPLOY_SUBCOMMANDS["source poll"]?.usage ?? "",
+					CD_DEPLOY_SUBCOMMANDS["source poll"].usage,
 				);
 				const result = await host.cd.sources.poll(name, host.ctx);
 				return outcome(host, "source poll", format, result, (freight) => ({
@@ -658,7 +684,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				"hobo deploy pipeline apply --file <pipeline.json|hobo.delivery.ts>",
 			summary: "Apply a pipeline, or every record of a hobo.delivery.ts module",
 			run: async (host, _args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS["pipeline apply"]?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS["pipeline apply"].usage;
 				const file = need(text(flags, "file"), "--file", usage);
 				const opts = {
 					cwd: host.cwd,
@@ -710,7 +736,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				const name = need(
 					args[0],
 					"<name>",
-					CD_DEPLOY_SUBCOMMANDS["pipeline show"]?.usage ?? "",
+					CD_DEPLOY_SUBCOMMANDS["pipeline show"].usage,
 				);
 				const pipeline = await host.cd.pipelines.get(name);
 				if (!pipeline)
@@ -745,7 +771,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				const name = need(
 					args[0],
 					"<name>",
-					CD_DEPLOY_SUBCOMMANDS["pipeline graph"]?.usage ?? "",
+					CD_DEPLOY_SUBCOMMANDS["pipeline graph"].usage,
 				);
 				const pipeline = await host.cd.pipelines.get(name);
 				if (!pipeline)
@@ -823,7 +849,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				const ref = need(
 					args[0],
 					"<freight-id|alias>",
-					CD_DEPLOY_SUBCOMMANDS["freight timeline"]?.usage ?? "",
+					CD_DEPLOY_SUBCOMMANDS["freight timeline"].usage,
 				);
 				const freight = await freightOf(host.cd, ref);
 				if (!freight)
@@ -929,7 +955,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				"hobo deploy window override <window> --camp <a,b> --reason <text> [--ttl-ms <ms>]",
 			summary: "Governed, expiring, audited window override (D10)",
 			run: async (host, args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS["window override"]?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS["window override"].usage;
 				const window = need(args[0], "<window>", usage);
 				const campIds = list(flags, "camp");
 				if (campIds.length === 0) throw new Usage("missing --camp", usage);
@@ -960,7 +986,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 			summary:
 				"Promote Freight (Rail Freight included) into Camps through the gate",
 			run: async (host, args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS.promote?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS.promote.usage;
 				if (args.length > 1) {
 					if (
 						args[0] === "origin" ||
@@ -1011,7 +1037,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 									),
 								}
 							: undefined),
-						...(bool(flags, "propose") ? { proposal: true } : undefined),
+						...(flags.propose ? { proposal: true } : undefined),
 					},
 					host.ctx,
 				);
@@ -1058,7 +1084,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 			usage: "hobo deploy logs --camp <camp> [--limit <n>]",
 			summary: "Set history and promotion timeline for a Camp",
 			run: async (host, _args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS.logs?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS.logs.usage;
 				const campId = asCamp(need(text(flags, "camp"), "--camp", usage));
 				const limit = num(flags, "limit") ?? 50;
 				const sets = await host.cd.desired.history(campId, limit);
@@ -1100,7 +1126,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 			summary:
 				"Zero exposure, then a Delta to the predecessor Set through the same gate (D12)",
 			run: async (host, _args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS.rollback?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS.rollback.usage;
 				const campId = asCamp(need(text(flags, "camp"), "--camp", usage));
 				const reason = need(text(flags, "reason"), "--reason", usage);
 				const to = text(flags, "to");
@@ -1131,7 +1157,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 			usage: "hobo deploy reconcile --camp <camp>",
 			summary: "One bounded conductor pass for a Camp (fenced lease)",
 			run: async (host, _args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS.reconcile?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS.reconcile.usage;
 				const campId = asCamp(need(text(flags, "camp"), "--camp", usage));
 				if (!host.conductor)
 					return moduleRefusal("reconcile", format, {
@@ -1169,7 +1195,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				"hobo deploy preview create <freight-id|alias> --source-camp <camp> [--ttl-ms <ms>] [--pipeline <p> --node <n>] [--idempotency-key <k>]",
 			summary: "Create an ephemeral preview Camp",
 			run: async (host, args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS["preview create"]?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS["preview create"].usage;
 				const ref = need(args[0], "<freight-id|alias>", usage);
 				const source = asCamp(
 					need(text(flags, "source-camp"), "--source-camp", usage),
@@ -1231,7 +1257,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				const id = need(
 					args[0],
 					"<verification-id>",
-					CD_DEPLOY_SUBCOMMANDS["verify show"]?.usage ?? "",
+					CD_DEPLOY_SUBCOMMANDS["verify show"].usage,
 				);
 				// SAFETY: an opaque verification id.
 				const result = await host.cd.verification.get(id as VerificationId);
@@ -1259,7 +1285,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 			summary:
 				"Issue a single-use bootstrap token scoped to one Camp set (D19); alias of `hobo fleet token create`",
 			run: async (host, _args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS["agent token"]?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS["agent token"].usage;
 				const campSet = need(text(flags, "camp-set"), "--camp-set", usage);
 				const ttlMs = Math.min(
 					num(flags, "ttl-ms") ?? CD_DEFAULTS.bootstrapTokenTtlMs,
@@ -1288,7 +1314,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 			summary:
 				"Generate this agent's keys and enroll it; PENDING until both grants (I24); alias of `hobo fleet enroll --token-file`",
 			run: async (host, _args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS["agent enroll"]?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS["agent enroll"].usage;
 				const jwkFile = text(flags, "jwk-file");
 				if (jwkFile !== undefined) {
 					const { readFile } = await import("node:fs/promises");
@@ -1308,19 +1334,9 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 							"Pass --key-dir <dir>; `agent enroll` generates the agent's keys there (as `hobo fleet enroll --token-file` does).",
 					});
 				}
-				if (flags.token !== undefined)
-					return moduleRefusal("agent enroll", format, {
-						code: "token-on-command-line",
-						message:
-							"--token is refused: a bootstrap token never goes on a command line",
-						remediation:
-							"Write the token to a file readable only by you and pass --token-file <path> (as for `hobo fleet enroll`).",
-					});
-				const tokenFile = need(
-					text(flags, "token-file"),
-					"--token-file",
-					usage,
-				);
+				const tokenFile = flags["token-file"];
+				if (tokenFile === undefined)
+					throw new Usage("missing --token-file", usage);
 				const authority = need(text(flags, "authority"), "--authority", usage);
 				const tenant = need(text(flags, "tenant"), "--tenant", usage);
 				const fleet = need(text(flags, "fleet"), "--fleet", usage);
@@ -1329,11 +1345,10 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				const { join, resolve } = await import("node:path");
 				let token: string;
 				try {
-					token = await readSecretSource(
-						"--token-file",
-						parseSecretSource("--token-file", tokenFile),
-						{ cwd: host.cwd, stdin: process.stdin },
-					);
+					token = await readSecretSource("--token-file", tokenFile, {
+						cwd: host.cwd,
+						stdin: process.stdin,
+					});
 				} catch (error) {
 					if (!(error instanceof UsageError)) throw error;
 					return moduleRefusal("agent enroll", format, {
@@ -1386,7 +1401,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 					{
 						request: built.request,
 						dpopProof: built.dpopProof,
-						campIds: list(flags, "camp").map(asCamp),
+						campIds: [],
 					},
 					host.ctx,
 				);
@@ -1410,7 +1425,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				const id = need(
 					args[0],
 					"<reconciler-id>",
-					CD_DEPLOY_SUBCOMMANDS["agent approve-key"]?.usage ?? "",
+					CD_DEPLOY_SUBCOMMANDS["agent approve-key"].usage,
 				);
 				// SAFETY: an opaque reconciler id the enrollment ledger verifies.
 				const result = await host.cd.enrollment.approveKey(
@@ -1435,7 +1450,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 			summary:
 				"Grant 2: the agent may serve these Camps; alias of `hobo fleet member accept`",
 			run: async (host, args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS["agent accept"]?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS["agent accept"].usage;
 				const id = need(args[0], "<reconciler-id>", usage);
 				const campIds = list(flags, "camp").map(asCamp);
 				if (campIds.length === 0) throw new Usage("missing --camp", usage);
@@ -1477,7 +1492,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 			summary:
 				"Revoke an agent; refused on its next request; alias of `hobo fleet member revoke`",
 			run: async (host, args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS["agent revoke"]?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS["agent revoke"].usage;
 				const id = need(args[0], "<reconciler-id>", usage);
 				const reason = need(text(flags, "reason"), "--reason", usage);
 				// SAFETY: see agent approve-key.
@@ -1587,7 +1602,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				)
 					throw new Usage(
 						"Yard enrollment requires the local host owner and a release ID or restore.",
-						CD_DEPLOY_SUBCOMMANDS["camp enroll"]?.usage ?? "",
+						CD_DEPLOY_SUBCOMMANDS["camp enroll"].usage,
 					);
 				const result = await host.enrollYard(request, review);
 				if (!result.ok)
@@ -1611,11 +1626,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 			summary: "Show Camp status or derive a local Yard assignment for review",
 			run: async (host, args, _flags, format) => {
 				const campId = asCamp(
-					need(
-						args[0],
-						"<camp>",
-						CD_DEPLOY_SUBCOMMANDS["camp show"]?.usage ?? "",
-					),
+					need(args[0], "<camp>", CD_DEPLOY_SUBCOMMANDS["camp show"].usage),
 				);
 				if (args.length > 1) {
 					const [, releaseId, memberKey] = args;
@@ -1629,7 +1640,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 					)
 						throw new Usage(
 							"Yard inspection requires the local host owner, a release ID and a member.",
-							CD_DEPLOY_SUBCOMMANDS["camp show"]?.usage ?? "",
+							CD_DEPLOY_SUBCOMMANDS["camp show"].usage,
 						);
 					try {
 						const assignment = await host.inspectYard(
@@ -1685,7 +1696,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				"hobo deploy camp taint <camp> --key <k> --effect no-place|no-run --reason <text> [--value <v>]",
 			summary: "Add an operator taint (governed)",
 			run: async (host, args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS["camp taint"]?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS["camp taint"].usage;
 				const campId = asCamp(need(args[0], "<camp>", usage));
 				const taint = create(TaintRecordSchema, {
 					key: need(text(flags, "key"), "--key", usage),
@@ -1710,7 +1721,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				"hobo deploy camp untaint <camp> --key <k> --effect no-place|no-run",
 			summary: "Remove a taint (governed)",
 			run: async (host, args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS["camp untaint"]?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS["camp untaint"].usage;
 				const campId = asCamp(need(args[0], "<camp>", usage));
 				const key = need(text(flags, "key"), "--key", usage);
 				const effect = oneOf(text(flags, "effect"), EFFECTS, "--effect", usage);
@@ -1729,7 +1740,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 			usage: "hobo deploy camp manage <camp> --management managed|observe-only",
 			summary: "Change a Camp's management mode (governed)",
 			run: async (host, args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS["camp manage"]?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS["camp manage"].usage;
 				const campId = asCamp(need(args[0], "<camp>", usage));
 				const management = oneOf(
 					text(flags, "management"),
@@ -1764,7 +1775,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				"hobo deploy placement decide <placement> --pipeline <p> --node <n> --station <s> [--count <n>]",
 			summary: "Decide a Placement now (deterministic, recorded)",
 			run: async (host, args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS["placement decide"]?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS["placement decide"].usage;
 				const placement = need(args[0], "<placement>", usage);
 				const count = num(flags, "count");
 				const result = await host.cd.placement.decide(
@@ -1798,7 +1809,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				const id = need(
 					args[0],
 					"<placement|decision-id>",
-					CD_DEPLOY_SUBCOMMANDS["placement show"]?.usage ?? "",
+					CD_DEPLOY_SUBCOMMANDS["placement show"].usage,
 				);
 				const placement = await host.cd.placement.get(id);
 				const decision = placement
@@ -1826,7 +1837,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 			usage: "hobo deploy scores report --file <score-snapshot.json>",
 			summary: "Report a placement score snapshot (authorized, expiring)",
 			run: async (host, _args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS["scores report"]?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS["scores report"].usage;
 				const file = need(text(flags, "file"), "--file", usage);
 				const { readFile } = await import("node:fs/promises");
 				const { resolve } = await import("node:path");
@@ -1902,7 +1913,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 			usage: "hobo deploy fanout halt <fanout-id> --reason <text>",
 			summary: "Halt a fan-out (governed)",
 			run: async (host, args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS["fanout halt"]?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS["fanout halt"].usage;
 				const id = need(args[0], "<fanout-id>", usage);
 				const reason = need(text(flags, "reason"), "--reason", usage);
 				// SAFETY: see fanout show.
@@ -1925,7 +1936,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				const id = need(
 					args[0],
 					"<fanout-id>",
-					CD_DEPLOY_SUBCOMMANDS["fanout resume"]?.usage ?? "",
+					CD_DEPLOY_SUBCOMMANDS["fanout resume"].usage,
 				);
 				// SAFETY: see fanout show.
 				const result = await host.cd.fanout.resume(id as FanoutId, host.ctx);
@@ -1940,7 +1951,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 			usage: "hobo deploy fanout rollback <fanout-id> --reason <text>",
 			summary: "Roll back a fan-out's Camps (governed, per D12)",
 			run: async (host, args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS["fanout rollback"]?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS["fanout rollback"].usage;
 				const id = need(args[0], "<fanout-id>", usage);
 				const reason = need(text(flags, "reason"), "--reason", usage);
 				// SAFETY: see fanout show.
@@ -1983,7 +1994,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				const id = need(
 					args[0],
 					"<failover-id>",
-					CD_DEPLOY_SUBCOMMANDS["failover approve"]?.usage ?? "",
+					CD_DEPLOY_SUBCOMMANDS["failover approve"].usage,
 				);
 				// SAFETY: an opaque failover id.
 				const result = await host.cd.failover.approve(
@@ -2008,7 +2019,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 				"hobo deploy rebalance --pipeline <p> --node <n> --reason <text> [--idempotency-key <k>]",
 			summary: "Explicit, governed re-placement (no automatic failback)",
 			run: async (host, _args, flags, format) => {
-				const usage = CD_DEPLOY_SUBCOMMANDS.rebalance?.usage ?? "";
+				const usage = CD_DEPLOY_SUBCOMMANDS.rebalance.usage;
 				const pipeline = need(text(flags, "pipeline"), "--pipeline", usage);
 				const node = need(text(flags, "node"), "--node", usage);
 				const reason = need(text(flags, "reason"), "--reason", usage);
@@ -2043,7 +2054,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 					need(
 						args[0],
 						"<camp>",
-						CD_DEPLOY_SUBCOMMANDS["compliance show"]?.usage ?? "",
+						CD_DEPLOY_SUBCOMMANDS["compliance show"].usage,
 					),
 				);
 				return done(
@@ -2101,16 +2112,17 @@ export function cdDeployUsage(): readonly string[] {
 	return Object.values(CD_DEPLOY_SUBCOMMANDS).map((s) => s.usage);
 }
 
-/** Resolve `args` to a subcommand: two-word groups first, then one word. */
+function isCdSubcommand(name: string): name is CdSubcommand {
+	return Object.hasOwn(CD_DEPLOY_SUBCOMMANDS, name);
+}
+
 export function matchCdSubcommand(
 	args: readonly string[],
-): Readonly<{ name: string; rest: readonly string[] }> | undefined {
-	const two = args.length >= 2 ? `${args[0]} ${args[1]}` : undefined;
-	if (two && CD_DEPLOY_SUBCOMMANDS[two])
-		return { name: two, rest: args.slice(2) };
-	const one = args[0];
-	if (one && CD_DEPLOY_SUBCOMMANDS[one])
-		return { name: one, rest: args.slice(1) };
+): Readonly<{ name: CdSubcommand; rest: readonly string[] }> | undefined {
+	const [one = "", second = ""] = args;
+	const two = `${one} ${second}`;
+	if (isCdSubcommand(two)) return { name: two, rest: args.slice(2) };
+	if (isCdSubcommand(one)) return { name: one, rest: args.slice(1) };
 	return undefined;
 }
 
@@ -2118,7 +2130,7 @@ export function matchCdSubcommand(
 export async function runCdDeploySubcommand(
 	host: CdDeployHost,
 	args: readonly string[],
-	flags: JsonObject,
+	flags: CdDeployFlags,
 ): Promise<CommandResult> {
 	const format = parseCdFormat(flags);
 	const sub = args.join(" ") || "(none)";
@@ -2142,16 +2154,13 @@ export async function runCdDeploySubcommand(
 			usage: usage.length > 0 ? usage : cdDeployUsage(),
 		});
 	}
-	const entry = CD_DEPLOY_SUBCOMMANDS[match.name];
-	if (!entry)
-		return cdUsage({
-			code: "HOBO_DEPLOY_USAGE",
-			subcommand: sub,
-			message: "unknown subcommand",
-			usage: cdDeployUsage(),
-		});
 	try {
-		return await entry.run(host, match.rest, flags, format.format);
+		return await CD_DEPLOY_SUBCOMMANDS[match.name].run(
+			host,
+			match.rest,
+			flags,
+			format.format,
+		);
 	} catch (error) {
 		if (error instanceof Usage)
 			return cdUsage({

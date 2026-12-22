@@ -135,22 +135,24 @@ async function resolveKubeconfig(
 	return kubeconfig !== undefined && kubeconfig !== "" ? kubeconfig : undefined;
 }
 
+export const CI_FLEET_CACHES_OPTIONS = {
+	"scale-set": { type: "string", multiple: true },
+	namespace: { type: "string" },
+	cluster: { type: "string" },
+	prewarm: { type: "string" },
+	repo: { type: "string" },
+	plan: { type: "boolean" },
+	apply: { type: "boolean" },
+	status: { type: "boolean" },
+} as const;
+
 function parseCachesArgs(args: readonly string[]) {
 	try {
 		return parseArgs({
 			args: [...args],
 			allowPositionals: false,
 			strict: true,
-			options: {
-				"scale-set": { type: "string", multiple: true },
-				namespace: { type: "string" },
-				cluster: { type: "string" },
-				prewarm: { type: "string" },
-				repo: { type: "string" },
-				plan: { type: "boolean" },
-				apply: { type: "boolean" },
-				status: { type: "boolean" },
-			},
+			options: CI_FLEET_CACHES_OPTIONS,
 		}).values;
 	} catch {
 		return undefined;

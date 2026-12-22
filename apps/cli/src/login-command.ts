@@ -1,9 +1,9 @@
 import {
 	type CommandModule,
 	type CommandResult,
-	type CommandRunInput,
 	createFixtureSession,
 	type LoginCommandDeps,
+	type VerbRunInput,
 	type YardSession,
 } from "@hobo/commands";
 import type { PrincipalRef } from "@hobo-labs/core";
@@ -89,31 +89,13 @@ export interface BrokerAwareLoginCommandDeps extends LoginCommandDeps {
 	readonly alchemyAuth?: HoboAlchemyAuthCommandDeps;
 }
 
-function flagString(
-	flags: Readonly<Record<string, JsonValue | undefined>>,
-	...names: readonly string[]
-): string | undefined {
-	for (const name of names) {
-		const candidate = Object.hasOwn(flags, name) ? flags[name] : undefined;
-		if (isJsonString(candidate) && candidate.length > 0) {
-			return candidate;
-		}
-	}
-	return undefined;
-}
+type LoginOptions = NonNullable<
+	VerbRunInput<"login">["flags"]["subcommandOptions"]
+>;
 
-function flagTrue(
-	flags: Readonly<Record<string, JsonValue | undefined>>,
-	...names: readonly string[]
-): boolean {
-	for (const name of names) {
-		const candidate = Object.hasOwn(flags, name) ? flags[name] : undefined;
-		if (candidate === true || candidate === "true") {
-			return true;
-		}
-	}
-	return false;
-}
+const ALCHEMY_LOGIN_MODES = ["setup", "resume", "revoke"] as const;
+
+type AlchemyLoginMode = (typeof ALCHEMY_LOGIN_MODES)[number];
 
 function parseVaultProviderFlag(
 	value: string | undefined,
@@ -156,9 +138,9 @@ function parseStorageKindFlag(
 
 async function runAlchemyAuthLoginLane(
 	deps: BrokerAwareLoginCommandDeps,
-	flags: Readonly<Record<string, JsonValue | undefined>>,
+	options: LoginOptions,
 	hoboHome: string,
-	mode: "setup" | "resume" | "revoke",
+	mode: AlchemyLoginMode,
 ): Promise<CommandResult> {
 	if (deps.alchemyAuth === undefined) {
 		return {
@@ -174,41 +156,25 @@ async function runAlchemyAuthLoginLane(
 		};
 	}
 
-	const workspaceId = flagString(flags, "workspace", "workspaceId");
-	const sessionId = flagString(flags, "session", "sessionId");
-	const boxId = flagString(flags, "box", "boxId");
-	const profileName = flagString(flags, "alchemyProfile", "alchemy-profile");
-	const stage = flagString(flags, "stage");
-	const issuerOrigin = flagString(flags, "issuer", "issuerOrigin");
-	const basePath = flagString(flags, "basePath", "base-path");
-	const signingKeyLocator = flagString(
-		flags,
-		"signingKeyRef",
-		"signing-key-ref",
-		"signingSecretRef",
-		"signing-secret-ref",
-	);
-	const authDbPath = flagString(flags, "authDb", "auth-db");
-	const secondaryDbPath = flagString(flags, "secondaryDb", "secondary-db");
-	const domainDbPath = flagString(flags, "domainDb", "domain-db");
-	const ownerPrincipalId = flagString(flags, "principal", "ownerPrincipalId");
+	const workspaceId = options.workspace;
+	const sessionId = options.session;
+	const boxId = options.box;
+	const profileName = options["alchemy-profile"];
+	const stage = options.stage;
+	const issuerOrigin = options.issuer;
+	const basePath = options["base-path"];
+	const signingKeyLocator = options["signing-key-ref"];
+	const authDbPath = options["auth-db"];
+	const secondaryDbPath = options["secondary-db"];
+	const domainDbPath = options["domain-db"];
+	const ownerPrincipalId = options.principal;
 
 	try {
-		const vaultProvider = parseVaultProviderFlag(
-			flagString(
-				flags,
-				"vaultProvider",
-				"vault-provider",
-				"secretProvider",
-				"secret-provider",
-			),
-		);
-		const storageKind = parseStorageKindFlag(
-			flagString(flags, "storage", "storageKind"),
-		);
+		const vaultProvider = parseVaultProviderFlag(options["vault-provider"]);
+		const storageKind = parseStorageKindFlag(options.storage);
 		if (mode === "setup") {
-			const ownerEmail = flagString(flags, "email") ?? "owner@hobo.localhost";
-			const ownerName = flagString(flags, "name");
+			const ownerEmail = options.email ?? "owner@hobo.localhost";
+			const ownerName = options.name;
 			const setup = await runHoboAlchemySetup({
 				hoboHome,
 				resolveOwnerSecret: deps.alchemyAuth.resolveOwnerSecret,
@@ -265,7 +231,7 @@ async function runAlchemyAuthLoginLane(
 					? { sessionCustody: deps.alchemyAuth.sessionCustody }
 					: undefined),
 				...(boxId !== undefined ? { boxId } : undefined),
-				authorizeNewBox: flagTrue(flags, "authorizeBox", "authorize-box"),
+				authorizeNewBox: options["authorize-box"] === true,
 				...(workspaceId !== undefined ? { workspaceId } : undefined),
 				...(sessionId !== undefined ? { sessionId } : undefined),
 				...(ownerPrincipalId !== undefined ? { ownerPrincipalId } : undefined),
@@ -307,7 +273,7 @@ async function runAlchemyAuthLoginLane(
 			};
 		}
 
-		const reason = flagString(flags, "reason");
+		const reason = options.reason;
 		const revoked = await revokeHoboAlchemySession({
 			hoboHome,
 			resolveOwnerSecret: deps.alchemyAuth.resolveOwnerSecret,
@@ -448,7 +414,7 @@ function publicBroker(uri: string | undefined) {
 
 function logout(
 	deps: BrokerAwareLoginCommandDeps,
-	input: CommandRunInput,
+	input: VerbRunInput<"login">,
 	home: string,
 ): CommandResult {
 	const flags = input.flags;
@@ -503,7 +469,7 @@ function logout(
 
 export function createBrokerAwareLoginCommand(
 	deps: BrokerAwareLoginCommandDeps = {},
-): CommandModule {
+): CommandModule<"login"> {
 	return {
 		implemented: true,
 		run: async (input): Promise<CommandResult> => {
@@ -526,12 +492,26 @@ export function createBrokerAwareLoginCommand(
 				)
 			)
 				return logout(deps, input, hoboHomeFromFlags);
+			const options: LoginOptions = input.flags.subcommandOptions ?? {};
+			const modes = ALCHEMY_LOGIN_MODES.filter((mode) => options[mode]);
+			const [mode] = modes;
+			if (
+				modes.length > 1 ||
+				(mode === undefined && Object.keys(options).length > 0)
+			)
+				return {
+					ok: false,
+					status: "error",
+					code: "HOBO_USAGE",
+					message:
+						"The workspace, box, storage and session options of hobo login apply to one of --setup, --resume or --revoke.",
+					remediation: [
+						"Run `hobo login --setup`, `hobo login --resume` or `hobo login --revoke` with those options.",
+					],
+				};
 			if (
 				input.args.length &&
-				(isJsonString(input.flags.relay) ||
-					["setup", "resume", "revoke"].some((key) =>
-						flagTrue(input.flags, key),
-					))
+				(isJsonString(input.flags.relay) || mode !== undefined)
 			)
 				return {
 					ok: false,
@@ -542,30 +522,8 @@ export function createBrokerAwareLoginCommand(
 				};
 			if (isJsonString(input.flags.relay))
 				return runRelayLogin(deps.relay, input.flags.relay, input.emitProgress);
-			if (flagTrue(input.flags, "setup")) {
-				return runAlchemyAuthLoginLane(
-					deps,
-					input.flags,
-					hoboHomeFromFlags,
-					"setup",
-				);
-			}
-			if (flagTrue(input.flags, "resume")) {
-				return runAlchemyAuthLoginLane(
-					deps,
-					input.flags,
-					hoboHomeFromFlags,
-					"resume",
-				);
-			}
-			if (flagTrue(input.flags, "revoke")) {
-				return runAlchemyAuthLoginLane(
-					deps,
-					input.flags,
-					hoboHomeFromFlags,
-					"revoke",
-				);
-			}
+			if (mode !== undefined)
+				return runAlchemyAuthLoginLane(deps, options, hoboHomeFromFlags, mode);
 			const selection = selectLoginProvider(
 				resolveOidcIssuerConfig(env),
 				env.HOBO_OIDC_PROVIDER_CLIENTS,
@@ -671,7 +629,7 @@ type ConfiguredGrantOutcome =
 async function runConfiguredGrant(
 	deps: BrokerAwareLoginCommandDeps,
 	oidc: OidcIssuerConfig,
-	input: Parameters<CommandModule["run"]>[0],
+	input: VerbRunInput<"login">,
 ): Promise<ConfiguredGrantOutcome> {
 	const { fetchImpl } = deps;
 	if (fetchImpl === undefined) {

@@ -227,16 +227,18 @@ async function act(
 	);
 }
 
+export const CI_MACHINE_OPTIONS = {
+	account: { type: "string" },
+	json: { type: "boolean" },
+} as const;
+
 function parseMachineArgs(args: readonly string[]) {
 	try {
 		const { values, positionals } = parseArgs({
 			args: [...args],
 			allowPositionals: true,
 			strict: true,
-			options: {
-				account: { type: "string" },
-				json: { type: "boolean" },
-			},
+			options: CI_MACHINE_OPTIONS,
 		});
 		return { positionals, account: values.account };
 	} catch (error) {
@@ -248,6 +250,7 @@ export function createCiMachineCommand(deps: CiMachineDeps = {}): CiCommand {
 	return {
 		name: "machine",
 		summary: "List connected machines; pause, resume, share or remove one.",
+		optionsFor: () => CI_MACHINE_OPTIONS,
 		async run(context) {
 			const parsed = parseMachineArgs(context.args);
 			if (!("positionals" in parsed)) return parsed;

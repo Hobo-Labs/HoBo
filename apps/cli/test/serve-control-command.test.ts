@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { createHoboCli, parseArgv } from "@hobo/commands";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { JsonObject } from "../src/json.js";
 import { createServeControlCommand } from "../src/serve-control-command.js";
+import { type NamedFlags, parsedInput } from "./support/parsed-input.js";
 
 const temps: string[] = [];
 
@@ -24,7 +24,7 @@ function home(): string {
 async function serve(
 	args: readonly string[],
 	options: {
-		readonly flags?: JsonObject;
+		readonly flags?: NamedFlags;
 		readonly env?: NodeJS.ProcessEnv;
 		readonly hoboHome?: string;
 		readonly port?: number;
@@ -41,7 +41,7 @@ async function serve(
 		log: (line) => lines.push(line),
 		port,
 	});
-	const result = await command.run({ args, flags } as never);
+	const result = await command.run(parsedInput("serve", args, flags) as never);
 	return { result, lines };
 }
 
@@ -197,11 +197,6 @@ describe("host resolution", () => {
 			flags: { host: "localhost" },
 		});
 		expect(result.ok).toBe(true);
-	});
-
-	it("ignores a non-string host rather than binding something odd", async () => {
-		const { lines } = await serve(["control"], { flags: { host: 7 } });
-		expect(lines[0]).toContain("127.0.0.1");
 	});
 });
 

@@ -8,7 +8,7 @@ import {
 import { must } from "@hobo-labs/core/total-access";
 import { defaultHoboHome } from "./hobo-home.js";
 import { loadHoboProfile } from "./hobo-profile.js";
-import { isJsonString, type JsonObject } from "./json.js";
+import { isJsonString } from "./json.js";
 
 export interface ReplayCommandDeps {
 	readonly env?: NodeJS.ProcessEnv;
@@ -33,11 +33,10 @@ function resolveHome(deps: ReplayCommandDeps): string {
 
 function resolveStationId(
 	deps: ReplayCommandDeps,
-	flags: JsonObject,
+	station: string | undefined,
 	home: string,
 ): string {
-	const flag = flags.station;
-	if (isJsonString(flag) && flag.length > 0) return flag;
+	if (station) return station;
 	const env = deps.env ?? process.env;
 	if (isJsonString(env.HOBO_STATION) && env.HOBO_STATION.length > 0) {
 		return env.HOBO_STATION;
@@ -68,14 +67,14 @@ function resolveService(
 
 export function createReplayCommand(
 	deps: ReplayCommandDeps = {},
-): CommandModule {
+): CommandModule<"replay"> {
 	return {
 		implemented: true,
 		run: async ({ args, flags, emitProgress }) => {
 			const env = deps.env ?? process.env;
 			const home = resolveHome(deps);
 			const flagBag = flags.subcommandOptions ?? {};
-			const stationId = resolveStationId(deps, flagBag, home);
+			const stationId = resolveStationId(deps, flagBag.station, home);
 			const sub = (args[0] ?? "list") as string;
 
 			if (!(SUBCOMMANDS as readonly string[]).includes(sub)) {
@@ -118,8 +117,8 @@ export function createReplayCommand(
 			}
 
 			if (sub === "list") {
-				const errorId = isJsonString(flagBag.error) ? flagBag.error : undefined;
-				const trailId = isJsonString(flagBag.trail) ? flagBag.trail : undefined;
+				const errorId = flagBag.error;
+				const trailId = flagBag.trail;
 				const sessions = await service.list({
 					...(errorId !== undefined ? { errorId } : undefined),
 					...(trailId !== undefined ? { trailId } : undefined),

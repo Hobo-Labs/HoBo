@@ -207,5 +207,6 @@ export const CI_PROVIDER_HEALTH_COMMAND: CiCommand = {
 	name: "provider-health",
 	summary:
 		"List hosted runner types the relay has stopped routing to; clear <provider> [<label>] lets them through again.",
+	optionsFor: () => ({ db: { type: "string" } }),
 	run,
 };

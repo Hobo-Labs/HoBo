@@ -9,6 +9,7 @@ import {
 	prepareGithubConnection,
 	whichOnPath,
 } from "@hobo/ci";
+import type { VerbName } from "@hobo/cli-shell";
 import { AWS_REGION_JURISDICTIONS, createAwsProvider } from "@hobo/cloud-aws";
 import { createDigitalOceanProvider } from "@hobo/cloud-digitalocean";
 import { createHetznerProvider } from "@hobo/cloud-hetzner";
@@ -25,6 +26,7 @@ import {
 	createPlanCommand,
 	type DevRuntime,
 	type HoboCli,
+	type VerbCommands,
 	type YardRuntime,
 } from "@hobo/commands";
 import type { SharedHostingBudgetAuthority } from "@hobo/control-plane";
@@ -84,7 +86,10 @@ import {
 	toRegistrableProvider,
 } from "./compose.js";
 import { createConnectionCommand } from "./connection-command.js";
-import { createDeployCommand } from "./deploy-command.js";
+import {
+	createCdDeployFallback,
+	createDeployCommand,
+} from "./deploy-command.js";
 import type { DeploymentRecords } from "./deployment-records.js";
 import { openDeploymentRecords } from "./deployment-records-adapter.js";
 import { createDerivativeCommand } from "./derivative-command.js";
@@ -338,7 +343,7 @@ export function createComposedHoboCli(
 			"Use a runtime that can retain the CD journal and owner store during teardown.",
 		],
 	});
-	const cdUnavailable = (action: "up" | "down"): CommandModule => ({
+	const cdUnavailable = (action: "up" | "down"): CommandModule<VerbName> => ({
 		implemented: true,
 		run: async () => cdUnavailableResult(action),
 	});
@@ -553,7 +558,7 @@ export function createComposedHoboCli(
 										authMdFetch: options.authMdFetch ?? fetch,
 									}),
 							}),
-				fallback: deploy,
+				fallback: createCdDeployFallback(deploy),
 			}),
 			fleet: createFleetCommand((progress) =>
 				createFleetRuntime({ env: process.env, progress }),
@@ -701,7 +706,7 @@ export function createComposedHoboCli(
 			erase: createEraseCommand({ runtime }),
 			sandbox,
 			test: sandbox,
-		},
+		} satisfies VerbCommands,
 	});
 	const catalog = Object.freeze({
 		...REGION_JURISDICTIONS,

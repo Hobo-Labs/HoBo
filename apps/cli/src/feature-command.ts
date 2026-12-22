@@ -24,15 +24,12 @@ const SUBS = [
 
 export function createFeatureCommand(
 	deps: FeatureCommandDeps = {},
-): CommandModule {
+): CommandModule<"feature"> {
 	return {
 		run: async ({ args, flags, emitProgress }) => {
 			const f = flags.subcommandOptions ?? {};
 			const fixtures = createContractAssertedHarnessFixtures({
-				tenant:
-					(isJsonString(f.tenant) && f.tenant) ||
-					deps.env?.HOBO_TENANT ||
-					"local",
+				tenant: f.tenant || deps.env?.HOBO_TENANT || "local",
 			});
 			const store = deps.store ?? fixtures.store;
 			const harness = createHarness({ store });
@@ -128,11 +125,11 @@ export function createFeatureCommand(
 
 			if (sub === "eval") {
 				const ctx = enrichEvaluationContext({
-					tenant: (isJsonString(f.tenant) && f.tenant) || "local",
+					tenant: f.tenant || "local",
 					principal: {
-						id: (isJsonString(f.subject) && f.subject) || "user:local",
+						id: f.subject || "user:local",
 					},
-					environment: (isJsonString(f.env) && f.env) || "local-dev",
+					environment: f.env || "local-dev",
 				});
 				const detail = store.evaluateBoolean(key, ctx, false);
 				emitProgress(
@@ -200,10 +197,7 @@ export function createFeatureCommand(
 			}
 
 			if (sub === "kill") {
-				const def = store.activateKillSwitch(
-					key,
-					(isJsonString(f.actor) && f.actor) || "cli",
-				);
+				const def = store.activateKillSwitch(key, f.actor || "cli");
 				if (!def) {
 					return {
 						ok: false,

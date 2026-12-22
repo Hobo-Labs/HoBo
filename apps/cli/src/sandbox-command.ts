@@ -19,7 +19,7 @@ interface ContractCheck {
 
 export function createSandboxCommand(
 	deps: SandboxCommandDeps = {},
-): CommandModule {
+): CommandModule<"sandbox"> {
 	return {
 		run: async ({ context, flags, emitProgress }) => {
 			const factory = deps.runtimeFactory ?? createDefaultDevRuntime;

@@ -10,6 +10,7 @@ import {
 	type CommandResult,
 	compileProjectManifest,
 	createPlanCommand,
+	type VerbRunInput,
 	type YardRuntime,
 } from "@hobo/commands";
 import {
@@ -67,15 +68,15 @@ function refused(
 	};
 }
 
-function projectOf(input: Parameters<CommandModule["run"]>[0]): string {
+function projectOf(input: VerbRunInput<"plan" | "up">): string {
 	return input.context.projectDir ?? input.flags.cwd ?? input.context.cwd;
 }
 
 /** `plan` (and `--what-if`) against the relay's Yards. */
 export function createCiRelayPlanCommand(
 	runtime: YardRuntime,
-	fallback: CommandModule,
-): CommandModule {
+	fallback: CommandModule<"plan">,
+): CommandModule<"plan"> {
 	return {
 		implemented: true,
 		async run(input) {
@@ -180,9 +181,9 @@ export interface CiRelayUpDeps {
 /** `up`: deliver the current branch to the relay's Vercel preview. */
 export function createCiRelayUpCommand(
 	credentials: TrustedVault,
-	fallback: CommandModule,
+	fallback: CommandModule<"up">,
 	deps: CiRelayUpDeps = {},
-): CommandModule {
+): CommandModule<"up"> {
 	return {
 		implemented: true,
 		async run(input) {

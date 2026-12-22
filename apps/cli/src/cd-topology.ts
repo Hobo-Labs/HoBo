@@ -27,7 +27,7 @@ import {
 	type ModuleImporter,
 } from "./cd-delivery-module.js";
 import { parseYardRoutes, type YardRoute } from "./cd-yard-routes.js";
-import { isJsonObject, isJsonString, type JsonObject } from "./json.js";
+import { isJsonObject, isJsonString } from "./json.js";
 
 export const CD_MANAGEMENT_LABEL = "hobo.cd/management";
 
@@ -169,7 +169,7 @@ function splitFiles(value: unknown): string[] {
 }
 
 export function topologyFilesOf(
-	flags: JsonObject,
+	flags: Readonly<{ yard?: string }>,
 	env: Readonly<Record<string, string | undefined>>,
 ): readonly string[] {
 	return [...splitFiles(env[CD_TOPOLOGY_ENV]), ...splitFiles(flags.yard)];

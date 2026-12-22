@@ -1,3 +1,4 @@
+import type { VerbFlags } from "@hobo/cli-shell";
 import {
 	type CommandModule,
 	type CommandResult,
@@ -8,9 +9,7 @@ import {
 	createControlApiServer,
 } from "@hobo/ui-control-api";
 import { defaultHoboHome } from "./bare-metal-yard.js";
-import { cdFlagsOf } from "./cd-render.js";
 import { topologyFilesOf } from "./cd-topology.js";
-import { isJsonNumber, isJsonString, type JsonObject } from "./json.js";
 
 export type ControlMounts = Pick<
 	ControlApiServerOptions,
@@ -129,14 +128,13 @@ async function defaultServeCd(
 
 export function createServeControlCommand(
 	deps: ServeControlCommandDeps = {},
-): CommandModule {
+): CommandModule<"serve"> {
 	return {
 		implemented: true,
 		async run({ args, flags }) {
-			const f = cdFlagsOf(flags);
 			const env = deps.env ?? process.env;
 			const target = args[0] ?? "control";
-			if (target === "cd") return serveCd(deps, f, env);
+			if (target === "cd") return serveCd(deps, flags, env);
 			if (target !== "control") {
 				return {
 					ok: false,
@@ -152,18 +150,13 @@ export function createServeControlCommand(
 				};
 			}
 			const hoboHome =
-				deps.hoboHome ??
-				(isJsonString(f.home) && f.home.length > 0
-					? f.home
-					: defaultHoboHome(env));
+				deps.hoboHome ?? (flags.home ? flags.home : defaultHoboHome(env));
 			const port =
 				deps.port ??
-				(isJsonNumber(f.port)
-					? f.port
-					: isJsonString(f.port)
-						? Number(f.port)
-						: Number(env.HOBO_CONTROL_PORT ?? 8790));
-			const host = deps.host ?? (isJsonString(f.host) ? f.host : "127.0.0.1");
+				(flags.port != null
+					? Number(flags.port)
+					: Number(env.HOBO_CONTROL_PORT ?? 8790));
+			const host = deps.host ?? flags.host ?? "127.0.0.1";
 			const log = deps.log ?? ((line: string) => console.error(line));
 			const server = await startControlServer(
 				{
@@ -177,7 +170,7 @@ export function createServeControlCommand(
 				`hobo serve control: ${server.url} (HOBO_HOME=${hoboHome}) yard=/v1/yard/snapshot stream=/v1/yard/stream`,
 			);
 
-			if (deps.once ?? f.once === true) {
+			if (deps.once ?? flags.once === true) {
 				await server.close();
 				return {
 					ok: true,
@@ -206,31 +199,28 @@ export function createServeControlCommand(
 
 async function serveCd(
 	deps: ServeControlCommandDeps,
-	f: JsonObject,
+	flags: VerbFlags<"serve">,
 	env: NodeJS.ProcessEnv,
 ): Promise<CommandResult> {
 	const hoboHome =
-		deps.hoboHome ??
-		(isJsonString(f.home) && f.home.length > 0 ? f.home : defaultHoboHome(env));
+		deps.hoboHome ?? (flags.home ? flags.home : defaultHoboHome(env));
 	const port =
 		deps.port ??
-		(isJsonNumber(f.port)
-			? f.port
-			: isJsonString(f.port)
-				? Number(f.port)
-				: Number(env.HOBO_CD_PORT ?? 8791));
-	const host = deps.host ?? (isJsonString(f.host) ? f.host : "127.0.0.1");
+		(flags.port != null
+			? Number(flags.port)
+			: Number(env.HOBO_CD_PORT ?? 8791));
+	const host = deps.host ?? flags.host ?? "127.0.0.1";
 	const log = deps.log ?? ((line: string) => console.error(line));
-	const simulate = f.simulate === true || f.simulate === "true";
+	const simulate = flags.subcommandOptions?.simulate === true;
 	const started = await (deps.serveCd ?? defaultServeCd)({
 		env,
 		hoboHome,
-		cwd: isJsonString(f.cwd) ? f.cwd : process.cwd(),
+		cwd: flags.cwd,
 		simulate,
 		host,
 		port: Number.isFinite(port) ? port : 8791,
 		log,
-		topologyFiles: topologyFilesOf(f, env),
+		topologyFiles: topologyFilesOf(flags.subcommandOptions ?? {}, env),
 	});
 	if (!started.ok)
 		return {
@@ -241,7 +231,7 @@ async function serveCd(
 			remediation: [...started.remediation],
 			data: { target: "cd", simulated: simulate },
 		};
-	if (deps.once ?? f.once === true) {
+	if (deps.once ?? flags.once === true) {
 		await started.close();
 		return {
 			ok: true,

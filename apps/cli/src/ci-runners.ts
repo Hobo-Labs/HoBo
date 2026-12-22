@@ -128,17 +128,19 @@ async function recordAdoptedAdvert(
 	await registry.put({ ...advert, accountId });
 }
 
+export const CI_RUNNERS_OPTIONS = {
+	repo: { type: "string" },
+	sharing: { type: "string" },
+	account: { type: "string" },
+	json: { type: "boolean" },
+	help: { type: "boolean", short: "h" },
+} as const;
+
 function parseRunnersArgs(args: readonly string[]) {
 	return parseArgs({
 		args: [...args],
 		allowPositionals: true,
-		options: {
-			repo: { type: "string" },
-			sharing: { type: "string" },
-			account: { type: "string" },
-			json: { type: "boolean" },
-			help: { type: "boolean", short: "h" },
-		},
+		options: CI_RUNNERS_OPTIONS,
 	});
 }
 
@@ -149,6 +151,7 @@ export function createCiRunnersCommand(deps: CiRunnersDeps = {}): CiCommand {
 		name: "runners",
 		summary:
 			"List, adopt, or release existing GitHub self-hosted runners without modifying the machine.",
+		optionsFor: () => CI_RUNNERS_OPTIONS,
 		run: async (context) => {
 			let parsed: ReturnType<typeof parseRunnersArgs>;
 			try {
