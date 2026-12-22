@@ -171,6 +171,7 @@
 		"@hobo/economics-broker": "workspace:*",
 		"@hobo/economics-dispatcher": "workspace:*",
 		"@hobo/economics-pricing": "workspace:*",
+		"@hobo/iac-alchemy-integration": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@hobo/runtime-wit": "workspace:*",
 		"@hobo/testing-conformance": "workspace:*",
