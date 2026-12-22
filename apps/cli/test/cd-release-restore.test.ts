@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ArtifactKind, type CdContext, type Digest } from "@hobo/cd-core";
 import { createArtifactStore, sha256Digest } from "@hobo/cd-core/artifacts";
+import { compareInstants, instant } from "@hobo/core/order";
 import {
 	createPostgresFleetEventStore,
 	type PostgresFleetMember,
@@ -142,7 +143,8 @@ function recovery(
 					const data = z
 						.object({ expiresAt: z.number(), version: z.string() })
 						.parse(event.data);
-					if (data.expiresAt <= ctx.now()) throw new Error("approval expired");
+					if (compareInstants(instant(data.expiresAt), instant(ctx.now())) <= 0)
+						throw new Error("approval expired");
 					active.push(data.version);
 				}
 				if (event.type === "env.Promoted") {
