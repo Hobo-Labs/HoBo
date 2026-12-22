@@ -28,7 +28,7 @@ If WebAssembly is unavailable, try the local tutorial below.
 ## Develop on my computer
 
 [Follow Getting started](/HoBo/guide/getting-started/) with Git, Node.js 24
-and pnpm 10.33.4. You’ll run a web page and its private API on your computer.
+and pnpm 12.30.1. You’ll run a web page and its private API on your computer.
 Add `?name=Bo` to the printed address and look for **howdy, Bo**.
 If the port is busy, add `--port 4100` to the command.
 

@@ -24,7 +24,7 @@ https://github.com/Hobo-Labs/HoBo/blob/main/docs/ci/runner-order.md
 - The owner's secret store connected through HoBo MCP's `choose_secret_store`,
   and HoBo's GitHub App installed on the repository (`hobo ci app create`).
   HoBo reaches GitHub only with that App's installation tokens.
-- Git, Node.js 24, pnpm 10.33.4 and curl.
+- Git, Node.js 24, pnpm 12.30.1 and curl.
 
 Check: `node --version` succeeds.
 

@@ -13,7 +13,7 @@
 ## Run HoBo from source
 
 - Do not run `npx hobo`. The public npm package belongs to another project.
-- Clone https://github.com/Hobo-Labs/HoBo.git with submodules. From the root, use Node.js 24 and pnpm 10.33.4. Run `pnpm install --frozen-lockfile` to install dependencies and Git hooks.
+- Clone https://github.com/Hobo-Labs/HoBo.git with submodules. From the root, use Node.js 24 and pnpm 12.30.1. Run `pnpm install --frozen-lockfile` to install dependencies and Git hooks.
 - Run `pnpm hobo --help` to check the `@hobo/cli` workspace CLI. Use `pnpm hobo <verb>` for the commands below.
 - For a local probe, run `pnpm hobo dev --once --cwd examples/hello-bindle`. Expect `-> 200`. No cloud credentials are needed.
 - In a connected GitHub Actions workflow the default HoBo fleet label is `runs-on: hobo`. Check the repository’s runner configuration before changing it.
