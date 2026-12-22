@@ -524,7 +524,7 @@ before requesting normal queue entry. Never close and reopen a PR to retry.
   All three are assembled from the toolchain image without `docker build`
   (see `docs/release/pipelines.md`).
 - Each image is exported as an OCI image layout and published as release
-  Freight through `hobo deploy`, like the train's other images. The realizer is
+  Freight through `hobo cd`, like the train's other images. The realizer is
   the only thing that pushes.
 - The published digest is attested with build provenance and a CycloneDX bill
   of materials by `.github/actions/release-oci-attest` (R18).

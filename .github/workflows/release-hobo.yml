@@ -282,14 +282,6 @@ jobs:
       - name: Qualify the scheduled production revision
         run: pnpm run test:unit
 
-  # HoBo releases itself through HoBo: every release job that publishes or
-  # promotes runs the `hobo deploy` composition of @hobo/cd from the built
-  # @hobo/hobo. Building it in each of them ran every one past the 20-minute
-  # job limit, so it is built here once per run, from the commit those jobs
-  # check out, with no release credential and no cache another run wrote, and
-  # handed to them as an artifact. Each restores it only when its sha256 is
-  # this job's `digest` output and its manifest names the commit that job
-  # checked out (scripts/ci/release-freight-cli.mts); anything else fails it.
   relay-release-hobo-cli:
     needs: [route, release-main-train-gate]
     if: >-
@@ -351,7 +343,7 @@ jobs:
         with:
           mode: release
           release-workspace: "@hobo/cli"
-      - name: Build the hobo CLI (release Freight through hobo deploy)
+      - name: Build the hobo CLI (release Freight through hobo cd)
         run: node --no-warnings scripts/ci/build-release-cli.mts
       - name: HoBo slow integration suites
         timeout-minutes: 8
@@ -789,7 +781,7 @@ jobs:
         with:
           name: hobo-release-cli
           path: ${{ runner.temp }}/hobo-release-cli
-      - name: Restore the hobo CLI (release Freight through hobo deploy)
+      - name: Restore the hobo CLI (release Freight through hobo cd)
         env:
           HOBO_RELEASE_CLI_DIGEST: ${{ needs.release-hobo-cli.outputs.digest }}
         run: node --no-warnings scripts/release/release-freight-cli.mts restore "${RUNNER_TEMP}/hobo-release-cli/hobo-release-cli.tgz" --digest "$HOBO_RELEASE_CLI_DIGEST"
@@ -798,7 +790,7 @@ jobs:
         with:
           name: hobo-release-oci-layout-${{ matrix.image_id }}
           path: ${{ runner.temp }}/hobo-release-oci-layout
-      - name: Publish verified image through hobo deploy (release Freight)
+      - name: Publish verified image through hobo cd (release Freight)
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -921,16 +913,13 @@ jobs:
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-      # HoBo releases itself through HoBo: the release Freight steps run the
-      # `hobo deploy` composition of @hobo/cd from the hobo package
-      # release-hobo-cli built for this commit.
       - name: Download the built hobo CLI
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: hobo-release-cli
           path: ${{ runner.temp }}/hobo-release-cli
       # Refused unless it is the build job's archive (digest) of this commit.
-      - name: Restore the hobo CLI (release Freight through hobo deploy)
+      - name: Restore the hobo CLI (release Freight through hobo cd)
         env:
           HOBO_RELEASE_CLI_DIGEST: ${{ needs.release-hobo-cli.outputs.digest }}
         run: node --no-warnings scripts/release/release-freight-cli.mts restore "${RUNNER_TEMP}/hobo-release-cli/hobo-release-cli.tgz" --digest "$HOBO_RELEASE_CLI_DIGEST"
@@ -939,7 +928,7 @@ jobs:
         with:
           name: hobo-release-oci-layout-${{ matrix.image_id }}
           path: ${{ runner.temp }}/hobo-release-oci-layout
-      - name: Publish verified image through hobo deploy (release Freight)
+      - name: Publish verified image through hobo cd (release Freight)
         # The token asks GHCR whether the tag is already published (finding 143).
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
@@ -1078,11 +1067,11 @@ jobs:
         with:
           name: hobo-release-cli
           path: ${{ runner.temp }}/hobo-release-cli
-      - name: Restore the hobo CLI (release Freight through hobo deploy)
+      - name: Restore the hobo CLI (release Freight through hobo cd)
         env:
           HOBO_RELEASE_CLI_DIGEST: ${{ needs.release-hobo-cli.outputs.digest }}
         run: node --no-warnings scripts/release/release-freight-cli.mts restore "${RUNNER_TEMP}/hobo-release-cli/hobo-release-cli.tgz" --digest "$HOBO_RELEASE_CLI_DIGEST"
-      - name: Build service image, publish it through hobo deploy (release Freight)
+      - name: Build service image, publish it through hobo cd (release Freight)
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -1175,20 +1164,17 @@ jobs:
         env:
           HOBO_RELEASE_VERSION_MODE: ${{ needs.release-main-train-gate.outputs.run == 'true' && 'nbgv' || 'tag-ref' }}
         run: node --no-warnings scripts/release/materialize-release-version.mts
-      # HoBo releases itself through HoBo: the release Freight steps run the
-      # `hobo deploy` composition of @hobo/cd from the hobo package
-      # release-hobo-cli built for this commit.
       - name: Download the built hobo CLI
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: hobo-release-cli
           path: ${{ runner.temp }}/hobo-release-cli
       # Refused unless it is the build job's archive (digest) of this commit.
-      - name: Restore the hobo CLI (release Freight through hobo deploy)
+      - name: Restore the hobo CLI (release Freight through hobo cd)
         env:
           HOBO_RELEASE_CLI_DIGEST: ${{ needs.release-hobo-cli.outputs.digest }}
         run: node --no-warnings scripts/release/release-freight-cli.mts restore "${RUNNER_TEMP}/hobo-release-cli/hobo-release-cli.tgz" --digest "$HOBO_RELEASE_CLI_DIGEST"
-      - name: Sign provenance, publish @hobo-labs through hobo deploy (release Freight)
+      - name: Sign provenance, publish @hobo-labs through hobo cd (release Freight)
         env:
           HOBO_RELEASE_CD_HOME: ${{ runner.temp }}/hobo-release-cd/npm
           HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
@@ -1291,16 +1277,13 @@ jobs:
       - uses: $/.github/actions/deps-layer
         with:
           mode: release
-      # HoBo releases itself through HoBo: the release Freight steps run the
-      # `hobo deploy` composition of @hobo/cd from the hobo package
-      # release-hobo-cli built for this commit.
       - name: Download the built hobo CLI
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: hobo-release-cli
           path: ${{ runner.temp }}/hobo-release-cli
       # Refused unless it is the build job's archive (digest) of this commit.
-      - name: Restore the hobo CLI (release Freight through hobo deploy)
+      - name: Restore the hobo CLI (release Freight through hobo cd)
         env:
           HOBO_RELEASE_CLI_DIGEST: ${{ needs.release-hobo-cli.outputs.digest }}
         run: node --no-warnings scripts/release/release-freight-cli.mts restore "${RUNNER_TEMP}/hobo-release-cli/hobo-release-cli.tgz" --digest "$HOBO_RELEASE_CLI_DIGEST"
@@ -1316,9 +1299,7 @@ jobs:
         with:
           name: hobo-release-freight-npm
           path: ${{ runner.temp }}/hobo-release-cd/npm
-      # Candidate -> stable with lineage, through hobo deploy promote. The tag
-      # and the GitHub Release are published only when this is not blocked.
-      - name: Promote release Freight to the hobo-release stable Camps (hobo deploy)
+      - name: Promote release Freight to the hobo-release stable Camps (hobo cd)
         # The stable Camps re-observe GHCR by digest and tag (a read) with the
         # workflow token their topology names (env://GITHUB_TOKEN).
         env:
@@ -1395,16 +1376,13 @@ jobs:
       - uses: $/.github/actions/deps-layer
         with:
           mode: release
-      # HoBo releases itself through HoBo: the release Freight steps run the
-      # `hobo deploy` composition of @hobo/cd from the hobo package
-      # release-hobo-cli built for this commit.
       - name: Download the built hobo CLI
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: hobo-release-cli
           path: ${{ runner.temp }}/hobo-release-cli
       # Refused unless it is the build job's archive (digest) of this commit.
-      - name: Restore the hobo CLI (release Freight through hobo deploy)
+      - name: Restore the hobo CLI (release Freight through hobo cd)
         env:
           HOBO_RELEASE_CLI_DIGEST: ${{ needs.release-hobo-cli.outputs.digest }}
         run: node --no-warnings scripts/release/release-freight-cli.mts restore "${RUNNER_TEMP}/hobo-release-cli/hobo-release-cli.tgz" --digest "$HOBO_RELEASE_CLI_DIGEST"
@@ -1420,9 +1398,7 @@ jobs:
         with:
           name: hobo-release-freight-npm
           path: ${{ runner.temp }}/hobo-release-cd/npm
-      # Candidate -> stable with lineage, through hobo deploy promote. The tag
-      # and the GitHub Release are published only when this is not blocked.
-      - name: Promote release Freight to the hobo-release stable Camps (hobo deploy)
+      - name: Promote release Freight to the hobo-release stable Camps (hobo cd)
         # The stable Camps re-observe GHCR by digest and tag (a read) with the
         # workflow token their topology names (env://GITHUB_TOKEN).
         env:

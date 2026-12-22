@@ -13,9 +13,8 @@
 - trails (read-only): Observe Trails status/plan/inspect (continuous migration; identity hands-off) — CLI `hobo trails`; MCP tool `trails`
 - access (identity): Request elevated/cross-env access or break-glass (short-lived capability; audited) — CLI `hobo access`; MCP tool `access`
 - feature (delivery): OpenFeature flags / canary / experiment status (list|eval|set|kill) — CLI `hobo feature`; MCP tool `feature`
-- deploy (delivery): Attested continuous delivery status/logs/rollback (secret-free) — CLI `hobo deploy`; MCP tool `deploy`
 - ci (delivery): Connect a repository and inspect CI runs (connect/list/inspect); up/down/plan/status converge the CI project — CLI `hobo ci`; MCP tool `ci`
-- cd (delivery): Converge the CD project (up/down/plan/status) and its provider connections; other subcommands are hobo deploy — CLI `hobo cd`; MCP tool `cd`
+- cd (delivery): Move builds between environments (status/promote/rollback/logs) and converge the CD project (up/down/plan) — CLI `hobo cd`; MCP tool `cd`
 - fleet (control plane): Enroll devices and run fleet work (login/enroll/run/status/member/fleet/connect/submit/audit/ops) — CLI `hobo fleet`; MCP tool `fleet`
 - incident (delivery): CD failure disposition: A2H handoff or sandboxed self-heal — CLI `hobo incident`; MCP tool `incident`
 - claim (identity): Bind an anonymous deployment to an account — CLI `hobo claim`; MCP tool `claim`
@@ -24,6 +23,7 @@
 - plan (read-only): Dry-run the up decision — CLI `hobo plan`; MCP tool `plan`
 - verify (read-only): Run the unified Gatekeeper preflight — CLI `hobo verify`; MCP tool `verify`
 - can-deploy (read-only): Diagnose producer/consumer compatibility — CLI `hobo can-deploy`; MCP tool `can-deploy`
+- status (read-only): Show whether this app is deployed and what is running — CLI `hobo status`; MCP tool `status`
 - inspect (read-only): Render projections and time-travel views — CLI `hobo inspect`; MCP tool `inspect`
 - logs (read-only): Live-tail Camp runtime streams — CLI `hobo logs`; MCP tool `logs`
 - doctor (diagnostics): Report environment and portability hazards — CLI `hobo doctor`; MCP tool `doctor`
