@@ -25,6 +25,8 @@
 		"#hobo/cloud-netlify": "./packages/internal/providers/cloud/netlify/src/index.ts",
 		"#hobo/cloud-vercel": "./packages/internal/providers/cloud/vercel/dist/index.js",
 		"#hobo/core": "./packages/internal/core/kernel/src/index.ts",
+		"#hobo/core/_generated/cue/data_models/types": "./packages/internal/core/kernel/src/_generated/cue/data_models/types.ts",
+		"#hobo/core/_generated/cue/data_models/validate": "./packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts",
 		"#hobo/core/collect-unique": "./packages/internal/core/kernel/src/collect-unique.ts",
 		"#hobo/core/contained-path": "./packages/internal/core/kernel/src/contained-path.ts",
 		"#hobo/core/cue": "./packages/internal/core/kernel/src/cue.ts",
