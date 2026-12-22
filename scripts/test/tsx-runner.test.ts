@@ -48,7 +48,7 @@ describe("tsx runner guard", () => {
 
 	it("rejects a tsx dependency in any package.json field", () => {
 		const manifest = JSON.stringify(
-			{ name: "x", devDependencies: { typescript: "6.0.3", tsx: "^4" } },
+			{ name: "x", devDependencies: { typescript: "7.1.2", tsx: "^4" } },
 			null,
 			"\t",
 		);
@@ -113,9 +113,9 @@ describe("tsx runner guard", () => {
 			git("init", "-q");
 			write(
 				"package.json",
-				JSON.stringify({ devDependencies: { typescript: "6.0.3" } }),
+				JSON.stringify({ devDependencies: { typescript: "7.1.2" } }),
 			);
-			write("pnpm-lock.yaml", "typescript@6.0.3:\n");
+			write("pnpm-lock.yaml", "typescript@7.1.2:\n");
 			write(
 				"AGENTS.md",
 				"Protobuf, CUE, Parse, don't validate, PACT. Not `.tsx` runner.\n",
@@ -127,9 +127,19 @@ describe("tsx runner guard", () => {
 				encoding: "utf8",
 			});
 			assert.equal(clean.status, 0, clean.stderr);
+			write("pnpm-lock.yaml", "typescript@7.1.2:\n  typescript@6.0.3:\n");
+			git("add", ".");
+			write("pnpm-lock.yaml", "typescript@7.1.2:\n");
+			const mixed = spawnSync(process.execPath, [STANDARDS, "--staged"], {
+				cwd: repo,
+				encoding: "utf8",
+			});
+			assert.equal(mixed.status, 1);
+			assert.match(mixed.stderr, /only TypeScript 7\.1\.2 is allowed/u);
 			write(
 				"apps/demo/package.json",
 				JSON.stringify({
+					dependencies: { otherCompiler: "npm:typescript@5.9.3" },
 					scripts: { build: "pnpm exec tsc -p tsconfig.json" },
 				}),
 			);
@@ -144,6 +154,7 @@ describe("tsx runner guard", () => {
 			});
 			assert.equal(legacy.status, 1);
 			assert.match(legacy.stderr, /use tsrs/u);
+			assert.match(legacy.stderr, /expected TypeScript 7\.1\.2/u);
 			write("docs/run.md", "Run `npx tsx scripts/a.ts`.\n");
 			git("add", ".");
 			const dirty = spawnSync(process.execPath, [STANDARDS, "--staged"], {
