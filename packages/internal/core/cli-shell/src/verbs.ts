@@ -9,7 +9,7 @@ export interface Verb {
 const ISOLATION_CLASSES =
 	"production|staging|development|preview|ephemeral|local-dev";
 
-export const CANONICAL_VERBS: readonly Verb[] = [
+const VERBS = [
 	{
 		name: "up",
 		role: "lifecycle",
@@ -431,7 +431,11 @@ export const CANONICAL_VERBS: readonly Verb[] = [
 		usage: ["hobo runbook <file> [global flags]"],
 		examples: ["hobo runbook runbook.json"],
 	},
-] as const;
+] as const satisfies readonly Verb[];
+
+export type VerbName = (typeof VERBS)[number]["name"];
+
+export const CANONICAL_VERBS: readonly Verb[] = VERBS;
 
 export const GLOBAL_FLAGS = [
 	"--json",
@@ -442,9 +446,11 @@ export const GLOBAL_FLAGS = [
 	"--help",
 ] as const;
 
-export const verbNames = new Set(CANONICAL_VERBS.map((verb) => verb.name));
+export const verbNames: ReadonlySet<string> = new Set<string>(
+	CANONICAL_VERBS.map((verb) => verb.name),
+);
 
-export const projectScopedVerbs = new Set(
+export const projectScopedVerbs: ReadonlySet<string> = new Set<string>(
 	CANONICAL_VERBS.map((verb) => verb.name).filter(
 		(verb) =>
 			![
@@ -585,7 +591,9 @@ refused with Unknown option. No Bindle is needed in the working directory.
 Freight:
   hobo deploy freight record --file <freight-manifest.json>
   hobo deploy freight list [--bindle <name>] [--limit <n>]
-  hobo deploy freight show|yank|approve <freight-id|alias> [--camp <camp>] [--reason <text>]
+  hobo deploy freight show <freight-id|alias>
+  hobo deploy freight yank <freight-id|alias> --reason <text>
+  hobo deploy freight approve <freight-id|alias> --camp <camp> --reason <text> [--ttl-ms <ms>]
 Sources and pipelines (also as code: hobo.delivery.ts):
   hobo deploy source define --file <f> | list | poll <name>
   hobo deploy pipeline apply --file <pipeline.json|hobo.delivery.ts> | show <name> | list
@@ -628,12 +636,13 @@ labelled. See apps/cli/CD.md.
 		return `HoBo identity
 
 Usage:
-  hobo identity status [--tenant <id>]
-  hobo identity inspect <migration-id> [--tenant <id>]
+  hobo identity status [--tenant <id>] [--home <path>]
+  hobo identity inspect <migration-id> [--tenant <id>] [--home <path>]
   hobo identity agent discover <https-resource>
   hobo identity agent register <agent.json>
   hobo identity agent status|poll|token|rotate|revoke <https-resource> <registration-ref>
   hobo identity agent claim <https-resource> <registration-ref> <email>
+  hobo identity agent <operation> ... [--home <path>]
 
 Role: ${verb.role}
 ${statusLine}
@@ -714,7 +723,7 @@ Example:
 		return `HoBo build
 
 Usage:
-  hobo build [global flags]
+  hobo build [global flags] [--runtime <runtime>] [--target <target>]
 
 Role: ${verb.role}
 ${statusLine}
@@ -770,7 +779,7 @@ Examples:
 		return `HoBo dev
 
 Usage:
-  hobo dev [global flags] [--once] [--serve] [--port <port>] [--host <host>] [--home <path>]
+  hobo dev [global flags] [--once] [--serve] [--port <port>] [--home <path>]
            [--devenv | --no-devenv] [--devenv-profile <name>]
 
 Role: ${verb.role}
@@ -819,7 +828,8 @@ Example:
 		return `HoBo plan
 
 Usage:
-  hobo plan [global flags]
+  hobo plan [global flags] [--target <target>] [--region <region>]
+            [--mode incremental|complete] [--budget <id>]
 
 Role: ${verb.role}
 ${statusLine}
@@ -837,7 +847,8 @@ Example:
 
 Usage:
   hobo up [global flags] [--to <revision> | --rollback] [--anonymous]
-          [--broker <uri>] [--home <path>] [--hold]
+          [--what-if] [--mode incremental|complete] [--region <region>]
+          [--budget <id>] [--broker <uri>] [--home <path>]
 
 Role: ${verb.role}
 ${statusLine}
@@ -854,7 +865,7 @@ with index.html at its root. Review the folder before serving it locally.
 Choose --to to pin a revision or --rollback to restore the previous one.
 Use --anonymous (alias --temporary) to deploy without an account.
 Use --broker (alias --broker-uri) to target a remote Conductor.
-Use --hold to stage without applying.
+Use --what-if (aliases --dry-run, --preview) to preview without applying.
 
 Example:
   hobo up --anonymous
@@ -865,7 +876,7 @@ Example:
 		return `HoBo down
 
 Usage:
-  hobo down [global flags] [--force]
+  hobo down [global flags] [--what-if]
 
 Role: ${verb.role}
 ${statusLine}

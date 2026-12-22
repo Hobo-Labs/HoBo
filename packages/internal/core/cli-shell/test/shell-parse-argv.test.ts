@@ -2,10 +2,14 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	assertKnownVerb,
+	CANONICAL_VERBS,
 	parseArgv,
 	parseCliRequest,
+	RefusedOptionError,
+	SHELL_OPTIONS,
 	UsageError,
 	unknownVerbMessage,
+	VERB_SUBCOMMANDS,
 } from "../src/index.js";
 
 function parse(argv: readonly string[]) {
@@ -47,11 +51,10 @@ describe("verb and positional arguments", () => {
 
 describe("global flags", () => {
 	it("parses the boolean globals", () => {
-		const flags = parse(["up", "--json", "--verbose", "-q", "--force"]).flags;
+		const flags = parse(["up", "--json", "--verbose", "-q"]).flags;
 		expect(flags.json).toBe(true);
 		expect(flags.verbose).toBe(true);
 		expect(flags.quiet).toBe(true);
-		expect(flags.force).toBe(true);
 	});
 
 	it("accepts help in both spellings", () => {
@@ -145,47 +148,36 @@ describe("doctor assistance and repair", () => {
 });
 
 describe("verb-scoped flags", () => {
-	const scoped = [
-		{ flag: "--token-file", value: true, verbs: ["claim"] },
-		{ flag: "--anonymous", value: false, verbs: ["up"] },
-		{ flag: "--temporary", value: false, verbs: ["up"] },
-		{ flag: "--init", value: false, verbs: ["broker"] },
-		{ flag: "--offline", value: false, verbs: ["doctor"] },
-		{ flag: "--assist", value: false, verbs: ["doctor"] },
-		{ flag: "--fix", value: false, verbs: ["doctor"] },
-		{ flag: "--once", value: false, verbs: ["dev", "serve"] },
-		{ flag: "--region", value: true, verbs: ["verify", "up"] },
-		{ flag: "--port", value: true, verbs: ["dev", "serve"] },
-		{ flag: "--host", value: true, verbs: ["dev", "serve"] },
-		{ flag: "--broker", value: true, verbs: ["up", "claim", "login"] },
-		{ flag: "--broker-uri", value: true, verbs: ["up", "claim", "login"] },
-		{ flag: "--config", value: true, verbs: ["broker"] },
-		{ flag: "--policies", value: true, verbs: ["broker"] },
-		{ flag: "--request", value: true, verbs: ["broker"] },
-	] as const;
-
-	it("accepts each scoped flag under every verb that owns it", () => {
-		for (const entry of scoped) {
-			for (const verb of entry.verbs) {
-				const argv = entry.value
-					? [verb, entry.flag, "value"]
-					: [verb, entry.flag];
-				expect(() => parse(argv)).not.toThrow();
+	it("accepts each scoped flag under exactly the verbs that declare it", () => {
+		for (const [flag, option] of Object.entries(SHELL_OPTIONS)) {
+			const value = flag === "--mode" ? "complete" : "value";
+			const verbs = CANONICAL_VERBS.map(({ name }) => name).filter(
+				(name) =>
+					name !== "ci" &&
+					name !== "cd" &&
+					!VERB_SUBCOMMANDS.get(name)?.options.has(flag.slice(2)),
+			);
+			for (const verb of verbs) {
+				const run = () =>
+					parse([verb, flag, ...(option.kind === "switch" ? [] : [value])]);
+				if (option.verbs.some((declared) => declared === verb))
+					expect(run, `${verb} ${flag}`).not.toThrow();
+				else expect(run, `${verb} ${flag}`).toThrow(RefusedOptionError);
 			}
 		}
 	});
 
-	it("refuses each scoped flag under a verb that does not own it", () => {
-		for (const entry of scoped) {
-			const foreign = ["up", "dev", "doctor", "claim", "serve", "broker"].find(
-				(verb) => !(entry.verbs as readonly string[]).includes(verb),
-			);
-			expect(foreign).toBeDefined();
-			const argv = entry.value
-				? [foreign as string, entry.flag, "value"]
-				: [foreign as string, entry.flag];
-			expect(() => parse(argv)).toThrow(UsageError);
-		}
+	it.each([
+		["up", "--hold"],
+		["up", "--seed"],
+		["up", "--last"],
+		["up", "--restore", "snapshot"],
+		["up", "--strategy", "canary"],
+		["down", "--force"],
+		["down", "--budget", "team"],
+		["dev", "--host", "0.0.0.0"],
+	])("refuses a flag no handler of the verb honours: %j", (...argv) => {
+		expect(() => parse(argv)).toThrow(RefusedOptionError);
 	});
 
 	it("refuses a scoped flag written before its verb", () => {
@@ -293,6 +285,10 @@ describe("options command handlers read", () => {
 		],
 		[["station", "up", "--station", "s"], { station: "s" }],
 		[["broker", "up", "--station", "s"], { station: "s" }],
+		[
+			["login", "--setup", "--workspace", "ws"],
+			{ setup: true, workspace: "ws" },
+		],
 		[["offer", "recipe/v1", "--at", "1000"], { at: "1000" }],
 	] as const)("passes %j to the handler", (argv, options) => {
 		expect(parse(argv).flags.subcommandOptions).toEqual(options);

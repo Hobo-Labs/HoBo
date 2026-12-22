@@ -1,12 +1,13 @@
 import path from "node:path";
 
-import { UsageError } from "./errors.js";
+import { RefusedOptionError, UsageError } from "./errors.js";
 import {
 	parseSecretSource,
 	refuseSecretOnCommandLine,
 	type SecretSource,
 	STANDARD_INPUT_SECRET_SOURCE,
 } from "./secret-source.js";
+import { shellOption } from "./shell-options.js";
 import {
 	acceptedOptions,
 	resolveSubcommand,
@@ -26,12 +27,8 @@ export interface CliFlags {
 	readonly help: boolean;
 	readonly to: string | null;
 	readonly rollback: boolean;
-	readonly seed: boolean;
-	readonly restore: string | null;
-	readonly strategy: string | null;
 	readonly target: string | null;
 	readonly check: boolean;
-	readonly last: boolean;
 	readonly offline: boolean;
 	readonly assist?: boolean;
 	readonly fix?: boolean;
@@ -95,12 +92,8 @@ export function parseArgv(
 		help: false,
 		to: null,
 		rollback: false,
-		seed: false,
-		restore: null,
-		strategy: null,
 		target: null,
 		check: false,
-		last: false,
 		offline: false,
 		assist: false,
 		fix: false,
@@ -163,11 +156,10 @@ export function parseArgv(
 				const format = token.startsWith("--format=")
 					? token.slice("--format=".length)
 					: takeValue(argv, index, token);
-				if (format !== "json") {
-					throw new UsageError('CI output format must be "json".');
-				}
-				flags.json = true;
 				if (!token.startsWith("--format=")) index += 1;
+				if (format === "json") flags.json = true;
+				else if (verb === "cd") args.push("--format", format);
+				else throw new UsageError('CI output format must be "json".');
 				continue;
 			}
 
@@ -368,43 +360,6 @@ function parseOption(
 		case "-h":
 			flags.help = true;
 			return index;
-		case "--to":
-			flags.to = takeValue(argv, index, argument);
-			return index + 1;
-		case "--rollback":
-			flags.rollback = true;
-			return index;
-		case "--seed":
-			flags.seed = true;
-			return index;
-		case "--restore":
-			flags.restore = takeValue(argv, index, argument);
-			return index + 1;
-		case "--strategy":
-			flags.strategy = takeValue(argv, index, argument);
-			return index + 1;
-		case "--target":
-			flags.target = takeValue(argv, index, argument);
-			return index + 1;
-		case "--check":
-			flags.check = true;
-			return index;
-		case "--last":
-			flags.last = true;
-			return index;
-		case "-t":
-		case "--template":
-			flags.template = takeValue(argv, index, argument);
-			return index + 1;
-		case "--force":
-			flags.force = true;
-			return index;
-		case "--hold":
-			flags.hold = true;
-			return index;
-		case "--runtime":
-			flags.runtime = takeValue(argv, index, argument);
-			return index + 1;
 		case "--token":
 			if (verb === "claim")
 				throw refuseSecretOnCommandLine("--token", "--token-file");
@@ -414,138 +369,6 @@ function parseOption(
 	}
 }
 
-type ValueOptionKey = {
-	[Key in keyof MutableParserFlags]: MutableParserFlags[Key] extends
-		| string
-		| null
-		? string extends NonNullable<MutableParserFlags[Key]>
-			? Key
-			: never
-		: never;
-}[keyof MutableParserFlags];
-
-type SecretOptionKey = {
-	[Key in keyof MutableParserFlags]: MutableParserFlags[Key] extends SecretSource | null
-		? Key
-		: never;
-}[keyof MutableParserFlags];
-
-type SwitchOptionKey = {
-	[Key in keyof MutableParserFlags]: MutableParserFlags[Key] extends boolean
-		? Key
-		: never;
-}[keyof MutableParserFlags];
-
-type VerbScopedOption =
-	| Readonly<{
-			verbs: readonly string[];
-			key: ValueOptionKey;
-			value: true;
-			validate?: (value: string) => void;
-	  }>
-	| Readonly<{
-			verbs: readonly string[];
-			key: SecretOptionKey;
-			value: "secret";
-	  }>
-	| Readonly<{
-			verbs: readonly string[];
-			key: SwitchOptionKey;
-			value: false;
-			set?: boolean;
-			validate?: (flags: MutableParserFlags) => void;
-	  }>;
-
-const DEV_SERVE = ["dev", "serve"] as const;
-const UP_CLAIM_LOGIN = ["up", "claim", "login"] as const;
-
-const VERB_SCOPED_OPTIONS: ReadonlyMap<string, VerbScopedOption> = new Map<
-	string,
-	VerbScopedOption
->([
-	["--config", { verbs: ["broker"], key: "config", value: true }],
-	["--policies", { verbs: ["broker"], key: "policies", value: true }],
-	["--request", { verbs: ["broker"], key: "request", value: true }],
-	["--init", { verbs: ["broker"], key: "init", value: false }],
-	["--assist", { verbs: ["doctor"], key: "assist", value: false }],
-	["--fix", { verbs: ["doctor"], key: "fix", value: false }],
-	["--offline", { verbs: ["doctor"], key: "offline", value: false }],
-	["--once", { verbs: DEV_SERVE, key: "once", value: false }],
-	["--devenv", { verbs: ["dev"], key: "devenv", value: false }],
-	["--no-devenv", { verbs: ["dev"], key: "devenv", value: false, set: false }],
-	[
-		"--devenv-profile",
-		{
-			verbs: ["dev"],
-			key: "devenvProfile",
-			value: true,
-			validate: (profile) => {
-				if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/u.test(profile))
-					throw new UsageError("Expected a devenv profile name.");
-			},
-		},
-	],
-	["--serve", { verbs: ["dev"], key: "serve", value: false }],
-	["--region", { verbs: ["verify", "up", "plan"], key: "region", value: true }],
-	["--budget", { verbs: ["up", "plan", "down"], key: "budgetId", value: true }],
-	[
-		"--budget-id",
-		{ verbs: ["up", "plan", "down"], key: "budgetId", value: true },
-	],
-	["--what-if", { verbs: ["up", "down"], key: "whatIf", value: false }],
-	["--dry-run", { verbs: ["up", "down"], key: "whatIf", value: false }],
-	["--preview", { verbs: ["up", "down"], key: "whatIf", value: false }],
-	[
-		"--mode",
-		{
-			verbs: ["up", "plan"],
-			key: "mode",
-			value: true,
-			validate: (mode) => {
-				if (mode !== "incremental" && mode !== "complete")
-					throw new UsageError('--mode must be "incremental" or "complete".');
-			},
-		},
-	],
-	["--port", { verbs: DEV_SERVE, key: "port", value: true }],
-	[
-		"--home",
-		{
-			verbs: [
-				"doctor",
-				"dev",
-				"up",
-				"claim",
-				"login",
-				"serve",
-				"connection",
-				"offer",
-				"broker",
-			],
-			key: "home",
-			value: true,
-		},
-	],
-	["--host", { verbs: DEV_SERVE, key: "host", value: true }],
-	["--broker", { verbs: UP_CLAIM_LOGIN, key: "broker", value: true }],
-	[
-		"--logout",
-		{
-			verbs: ["login"],
-			key: "logout",
-			value: false,
-			validate: (flags) => {
-				if (flags.logout) throw new UsageError("Pass --logout only once.");
-			},
-		},
-	],
-	["--relay", { verbs: ["login"], key: "relay", value: true }],
-	["--broker-uri", { verbs: UP_CLAIM_LOGIN, key: "brokerUri", value: true }],
-	["--anonymous", { verbs: ["up"], key: "anonymous", value: false }],
-	["--temporary", { verbs: ["up"], key: "temporary", value: false }],
-	["--token-file", { verbs: ["claim"], key: "tokenFile", value: "secret" }],
-]);
-
 function parseVerbScopedOption(
 	argv: readonly string[],
 	index: number,
@@ -553,10 +376,9 @@ function parseVerbScopedOption(
 	verb: string | null,
 	token: string,
 ): number {
-	const option = VERB_SCOPED_OPTIONS.get(token);
-	if (option === undefined || verb === null || !option.verbs.includes(verb))
-		throw unknownOption(token, verb);
-	if (option.value === "secret") {
+	const option = shellOption(token, verb);
+	if (option === undefined) throw unknownOption(token, verb);
+	if (option.kind === "secret") {
 		const raw =
 			argv[index + 1] === STANDARD_INPUT_SECRET_SOURCE
 				? STANDARD_INPUT_SECRET_SOURCE
@@ -564,13 +386,14 @@ function parseVerbScopedOption(
 		flags[option.key] = parseSecretSource(token, raw);
 		return index + 1;
 	}
-	if (option.value) {
+	if (option.kind === "value") {
 		const value = takeValue(argv, index, token);
 		option.validate?.(value);
 		flags[option.key] = value;
 		return index + 1;
 	}
-	option.validate?.(flags);
+	if (option.once && flags[option.key])
+		throw new UsageError(`Pass ${token} only once.`);
 	flags[option.key] = option.set ?? true;
 	return index;
 }
@@ -623,10 +446,10 @@ function unknownOption(
 	token: string,
 	verb: string | null,
 	subcommand?: string,
-): UsageError {
+): RefusedOptionError {
 	const helpTarget = verb ? `hobo ${verb} --help` : "hobo --help";
 	const scope = verb && subcommand ? ` for "hobo ${verb} ${subcommand}"` : "";
-	return new UsageError(
+	return new RefusedOptionError(
 		`Unknown option "${token}"${scope}. Run "${helpTarget}".`,
 		[`Run \`${helpTarget}\` to see supported flags.`],
 	);
