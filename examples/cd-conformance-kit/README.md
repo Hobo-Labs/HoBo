@@ -33,6 +33,9 @@ repeated identical Camp as one.
 | `runCdChaos` | Chaos lane | Six faults; invariants hold through each and everything recovers |
 | `runFanoutLoad` | Load lane | 10,000 Camps, one fan-out, p99 controller tick under 1 s |
 
+The reference chaos world compares its source and desired versions as
+sequence numbers, not as plain values.
+
 ## Use it for your adapter
 
 ```ts
