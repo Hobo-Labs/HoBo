@@ -2,8 +2,6 @@ import { readFileSync } from "node:fs";
 import { parseBudgetPolicy } from "@hobo/core";
 import { repoPath } from "@hobo/repo-root";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import type { RunnerModelId } from "../../../providers/ci/runner-catalog/src/runner-financial-catalog.js";
-import { runnerFinancialModel } from "../../../providers/ci/runner-catalog/src/runner-financial-catalog.js";
 import {
 	balanceRunnerProviders,
 	RUNNER_REFUSAL_CODES,
@@ -12,6 +10,8 @@ import {
 	type RunnerProviderState,
 	type RunnerRefusalCode,
 } from "../src/runner-routing/index.js";
+import type { RunnerModelId } from "./fixtures/runner-financial-models.js";
+import { runnerFinancialModel } from "./fixtures/runner-financial-models.js";
 
 const reference = readFileSync(
 	repoPath(import.meta.url, "apps/site/src/pages/reference/errors.md"),

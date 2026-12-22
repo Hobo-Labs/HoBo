@@ -553,10 +553,9 @@ label. The demo tests a sample checkout without checking out repository code.
 Run `pnpm --dir apps/site examples:verify-dist` after building. It holds back
 the first Linux frame to check control positions and intercepts registration
 to check both return addresses without creating an App.
-`scripts/test/build-browser-wit-componentize-integration.test.ts` runs this
-production build once `@hobo/bindles` and
-`@hobo/runtime-core` are all built, because the `examples/try-site/apps/` sources
-import them.
+`apps/site/test/browser-wit-runtime.test.ts` runs this production build. It
+needs the built workspace dependencies, because the `examples/try-site/apps/`
+sources import them. The package's test task builds them first.
 
 Notes:
 

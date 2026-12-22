@@ -1,5 +1,5 @@
 import { afterEach } from "vitest";
-import { takeUnreportedFidelityViolations } from "../support/github-simulator/simulator.js";
+import { takeUnreportedFidelityViolations } from "../../src/testing/github-simulator/simulator.js";
 
 afterEach(() => {
 	const violations = takeUnreportedFidelityViolations();

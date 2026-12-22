@@ -1,11 +1,11 @@
 import { clone, create } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import { LeaseSchema } from "../src/_generated/ci_pb.js";
 import {
 	isIsolatedRetirementTransition,
 	validateIsolatedRetirementTransition,
 } from "../src/isolated-retirement.js";
+import { hostedRunnerProviders as oracleProviders } from "./fixtures/hosted-runner-providers.js";
 
 const start = "2026-10-30T12:00:00.000000002Z";
 const later = "2026-10-30T12:00:01Z";
