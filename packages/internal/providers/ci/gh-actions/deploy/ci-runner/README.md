@@ -7,6 +7,8 @@ The hermetic runner is built in two steps:
 
 The locked toolchain requires `mise.toml`, `mise.lock` and the matching `.mise/locks/` tree. Both the candidate smoke test and the fallback Docker build copy all three. If mise reports a missing dependency sidecar, compare the files in the candidate's `/tmp/contract/.mise/locks/` with the checkout before regenerating any pins.
 
+The image version is a hash of the files in `CI_RUNNER_IMAGE_VERSION_INPUTS` (`scripts/lib/ci-runner-contract.mts`) and the Playwright version. `scripts/lib/ci-runner-build-reads.mts` finds the repository files that `build.sh` and `base/Dockerfile` read. `test/runner-image-inputs.test.ts` in this package fails when one is neither hashed nor listed in `CI_RUNNER_UNHASHED_BUILD_READS` with the input that determines it, or with the reason it cannot change the image. The scan reads paths written in those two files; it does not follow the imports of the scripts they run. To add a build input, add it to `CI_RUNNER_IMAGE_VERSION_INPUTS`.
+
 Browser suites use `scripts/ci/chromium.sh` to pick an existing runner browser. For a missing or incompatible browser, the script runs `playwright install --only-shell chromium` and installs system libraries only if needed.
 
 Shellcheck is pinned at 0.10.0 in `mise.toml` and locked for every supported platform in `mise.lock`. The runner image contract requires every toolchain entry to have checksums and URLs for the same complete platform set.
