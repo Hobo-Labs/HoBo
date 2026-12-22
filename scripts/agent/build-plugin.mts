@@ -319,6 +319,16 @@ export async function buildAgentPlugin(
 		path.join(targetPluginRoot, "node_modules/typescript"),
 		{ recursive: true },
 	);
+	const platform = `@typescript/typescript-${process.platform}-${process.arch}`;
+	cpSync(
+		path.dirname(
+			createRequire(path.join(typescriptRoot, "package.json")).resolve(
+				`${platform}/package.json`,
+			),
+		),
+		path.join(targetPluginRoot, "node_modules", platform),
+		{ recursive: true },
+	);
 	if (agentPluginBuildIsNonPublishing()) {
 		const marker = {
 			publishable: false,

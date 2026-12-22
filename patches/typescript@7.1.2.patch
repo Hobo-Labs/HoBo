@@ -1,0 +1,597 @@
+--- a/lib/version.cjs
++++ b/lib/version.cjs
+@@ -1,3 +1,351 @@
+-const { version } = require("../package.json");
++const { version } = require("typescript/package.json");
+ exports.version = version;
+ exports.versionMajorMinor = "7.1";
++const ast = require("typescript/ast");
++const sync = require("typescript/sync");
++const { createFileSystemLayer } = require("typescript/fs");
++const fs = require("node:fs");
++const path = require("node:path");
++const f = ast.factory;
++let instance;
++function api() {
++	if (!instance) {
++		instance = new sync.API();
++	}
++	return instance;
++}
++function createSourceFile(fileName, source, target, setParents, scriptKind) {
++	const lease = api().createSourceFile(fileName, source, { scriptKind });
++	try {
++		return lease.sourceFile;
++	} finally {
++		lease.dispose();
++	}
++}
++function diagnostic(d, program) {
++	return {
++		...d,
++		messageText: d.text,
++		start: d.pos,
++		length: d.end - d.pos,
++		file: d.fileName && program?.getSourceFile(d.fileName),
++	};
++}
++function readFile(file) {
++	try {
++		return fs.readFileSync(file, "utf8");
++	} catch (error) {
++		if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
++	}
++}
++const sys = {
++	readFile,
++	useCaseSensitiveFileNames: process.platform !== "win32",
++	getCurrentDirectory: process.cwd,
++	newLine: require("node:os").EOL,
++	fileExists: (file) =>
++		fs.statSync(file, { throwIfNoEntry: false })?.isFile() ?? false,
++	directoryExists: (dir) =>
++		fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() ?? false,
++	readDirectory(dir, extensions, exclude, include) {
++		return api()
++			.parseJsonConfigFileContent(
++				{ include, exclude, compilerOptions: { allowJs: true } },
++				{ configDirectory: dir },
++			)
++			.fileNames.filter(
++				(name) => !extensions || extensions.some((ext) => name.endsWith(ext)),
++			);
++	},
++};
++function createCompilerHost(options) {
++	return {
++		...sys,
++		getSourceFile(name, target) {
++			const text = this.readFile(name);
++			if (text !== undefined) return createSourceFile(name, text, target);
++		},
++	};
++}
++function readConfigFile(file, read = readFile) {
++	const text = read(file);
++	if (text === undefined) return {};
++	const result = api().parseConfigFileTextToJson(file, text);
++	return result.error ? { error: diagnostic(result.error) } : result;
++}
++function parseJsonConfigFileContent(config, host, dir, extra, file) {
++	const parsed = api().parseJsonConfigFileContent(
++		config,
++		file ? { configFileName: file } : { configDirectory: dir },
++	);
++	return {
++		...parsed,
++		options: { ...parsed.options, ...extra },
++		errors: (parsed.errors ?? []).map((d) => diagnostic(d)),
++	};
++}
++function getParsedCommandLineOfConfigFile(file, extra, host) {
++	const read = readConfigFile(file, host.readFile);
++	if (read.error)
++		host.onUnRecoverableConfigFileDiagnostic(diagnostic(read.error));
++	if (read.config)
++		return parseJsonConfigFileContent(
++			read.config,
++			host,
++			path.dirname(file),
++			extra,
++			file,
++		);
++}
++const identifier = (name) =>
++	typeof name === "string" ? f.createIdentifier(name) : name;
++const factory = {
++	...f,
++	createStringLiteral: (text, single) =>
++		f.createStringLiteral(text, single ? ast.TokenFlags.SingleQuote : 0),
++	createPropertyAssignment: (name, value) =>
++		f.createPropertyAssignment(
++			undefined,
++			identifier(name),
++			undefined,
++			undefined,
++			value,
++		),
++	updatePropertyAssignment: (node, name, value) =>
++		f.updatePropertyAssignment(
++			node,
++			node.modifiers,
++			name,
++			node.postfixToken,
++			node.type,
++			value,
++		),
++	createCallExpression: (expr, types, args) =>
++		f.createCallExpression(expr, undefined, types, args ?? [], 0),
++	createCallChain: (expr, token, types, args) =>
++		f.createCallExpression(
++			expr,
++			token,
++			types,
++			args,
++			ast.NodeFlags.OptionalChain,
++		),
++	createAssignment: (left, right) =>
++		f.createBinaryExpression(
++			undefined,
++			left,
++			undefined,
++			f.createToken(ast.SyntaxKind.EqualsToken),
++			right,
++		),
++	createElementAccessExpression: (expr, value) =>
++		f.createElementAccessExpression(expr, undefined, value, 0),
++	createPropertyAccessExpression: (expr, name) =>
++		f.createPropertyAccessExpression(expr, undefined, identifier(name), 0),
++	createImportClause: (type, name, bindings) =>
++		f.createImportClause(
++			type ? ast.SyntaxKind.TypeKeyword : undefined,
++			name,
++			bindings,
++		),
++	updateSourceFile: (file, statements) =>
++		f.updateSourceFile(file, statements, file.endOfFileToken),
++};
++Object.assign(exports, ast, sync, {
++	factory,
++	sys,
++	createSourceFile,
++	createCompilerHost,
++	readConfigFile,
++	parseJsonConfigFileContent,
++	getParsedCommandLineOfConfigFile,
++	getConfigFileParsingDiagnostics: (parsed) => parsed.errors,
++	SyntaxKind: { ...ast.SyntaxKind, EndOfFileToken: ast.SyntaxKind.EndOfFile },
++	EmitHint: { Unspecified: 4, Expression: 1 },
++	createPrinter: () => ({
++		printNode: (hint, node) => api().printer.printNode(node),
++		printFile: (file) => api().printer.printFile(file),
++	}),
++	forEachChild: (node, visit, array) => node.forEachChild(visit, array),
++	getModifiers: (node) => node.getModifiers(),
++	getDecorators: (node) => node.modifiers?.filter(ast.isDecorator),
++	isStringLiteralLike: ast.isStringLiteralLikeNode,
++	isParameter: ast.isParameterDeclaration,
++	isPropertySignature: ast.isPropertySignatureDeclaration,
++	isTypeAssertionExpression: ast.isTypeAssertion,
++	parseJsonText: (file, text) =>
++		createSourceFile(file, text, undefined, true, ast.ScriptKind.JSON),
++	flattenDiagnosticMessageText: (text) =>
++		typeof text === "string" ? text : sync.flattenDiagnosticMessage(text),
++	transform: (source, transforms) => ({
++		transformed: [
++			transforms.reduce((file, transform) => transform({})(file), source),
++		],
++		dispose() {},
++	}),
++	transpileModule(text, options) {
++		const result = api().transpileModule(text, options);
++		return {
++			...result,
++			diagnostics: (result.diagnostics ?? []).map((d) => diagnostic(d)),
++		};
++	},
++});
++function getDefaultLibFilePath(options) {
++	const exe = require(
++		path.join(
++			path.dirname(require.resolve("typescript/package.json")),
++			"lib/getExePath.js",
++		),
++	).default({
++		fs,
++		path,
++		module: require("node:module"),
++		url: require("node:url"),
++	});
++	const target = ast.ScriptTarget[options.target ?? ast.ScriptTarget.Latest];
++	return path.join(
++		path.dirname(exe),
++		target === "ES2015"
++			? "lib.es6.d.ts"
++			: "lib." +
++					(target === "Latest" ? "esnext" : target.toLowerCase()) +
++					".full.d.ts",
++	);
++}
++const releases = new FinalizationRegistry((snapshot) => snapshot.dispose());
++function createProgram(input, options, host) {
++	const spec = Array.isArray(input)
++		? { rootNames: input, options, host }
++		: input;
++	const service = api();
++	const layer = spec.host?.overlay ?? new Map();
++	const snapshot = service.createSnapshot({
++		fileSystem: createFileSystemLayer(layer),
++		createPrograms: [
++			{ rootFiles: spec.rootNames, compilerOptions: spec.options },
++		],
++	});
++	const program = snapshot.getProjects()[0].program;
++	const sources = () =>
++		program.getSourceFileNames().map((name) => program.getSourceFile(name));
++	const diagnostics = (method) => (source) =>
++		program[method](source?.fileName).map((d) => diagnostic(d, program));
++	const facade = {
++		getRootFileNames: () => program.getRootFileNames(),
++		getCompilerOptions: () => program.getCompilerOptions(),
++		getTypeChecker: () => program.getProject().checker,
++		getSourceFile: (name) => program.getSourceFile(name),
++		getSourceFiles: sources,
++		isSourceFileFromExternalLibrary: (file) =>
++			program.isSourceFileFromExternalLibrary(file),
++		isSourceFileDefaultLibrary: (file) =>
++			program.isSourceFileDefaultLibrary(file),
++		getSyntacticDiagnostics: diagnostics("getSyntacticDiagnostics"),
++		getSemanticDiagnostics: (source) =>
++			sync.sortAndDeduplicateDiagnostics([
++				...diagnostics("getGlobalDiagnostics")(),
++				...diagnostics("getSemanticDiagnostics")(source),
++			]),
++		getOptionsDiagnostics: diagnostics("getProgramDiagnostics"),
++		getGlobalDiagnostics: diagnostics("getGlobalDiagnostics"),
++		emit(source, write, cancel, declarationsOnly) {
++			const result =
++				source && declarationsOnly
++					? program.getDeclarationEmit([source.fileName])
++					: program.emitToString(
++							declarationsOnly ? sync.EmitOnly.OnlyDts : sync.EmitOnly.All,
++						);
++			for (const [name, file] of result.outputFiles) {
++				const origin =
++					file.sourceFileName && program.getSourceFile(file.sourceFileName);
++				if (!source || origin === source)
++					write(
++						name,
++						file.text,
++						false,
++						undefined,
++						origin ? [origin] : undefined,
++					);
++			}
++			return {
++				...result,
++				diagnostics: (result.diagnostics ?? []).map((d) =>
++					diagnostic(d, program),
++				),
++			};
++		},
++	};
++	releases.register(facade, snapshot);
++	return facade;
++}
++Object.assign(exports, {
++	getDefaultLibFilePath,
++	createProgram,
++	getPreEmitDiagnostics: (program) => [
++		...program.getOptionsDiagnostics(),
++		...program.getSyntacticDiagnostics(),
++		...program.getSemanticDiagnostics(),
++	],
++	NewLineKind: {
++		...sync.NewLineKind,
++		LineFeed: sync.NewLineKind.LF,
++		CarriageReturnLineFeed: sync.NewLineKind.CRLF,
++	},
++	createScanner(target, skip, variant, text, error, start, length) {
++		const scanner = ast.createScanner(skip, variant, text, start, length);
++		scanner.getTextPos = () => scanner.getTokenEnd();
++		scanner.getTokenPos = () => scanner.getTokenStart();
++		return scanner;
++	},
++	resolveModuleName(name, file, options, host) {
++		const resolver = api().createModuleResolver(options);
++		const snapshot = host?.overlay?.size
++			? api().createSnapshot({
++					fileSystem: createFileSystemLayer(host.overlay),
++				})
++			: undefined;
++		try {
++			return resolver.resolveModuleName(name, path.dirname(file), undefined, {
++				snapshot,
++			});
++		} finally {
++			resolver.dispose();
++			snapshot?.dispose();
++		}
++	},
++	convertCompilerOptionsFromJson: (compilerOptions, base) =>
++		parseJsonConfigFileContent(
++			{ compilerOptions, files: ["input.ts"] },
++			sys,
++			base,
++		),
++});
++exports.preProcessFile = function preProcessFile(code) {
++	const file = createSourceFile("module.ts", code);
++	const importedFiles = [];
++	function visit(node) {
++		let spec;
++		if (ast.isImportDeclaration(node) || ast.isExportDeclaration(node))
++			spec = node.moduleSpecifier;
++		else if (ast.isExternalModuleReference(node)) spec = node.expression;
++		else if (ast.isImportTypeNode(node) && ast.isLiteralTypeNode(node.argument))
++			spec = node.argument.literal;
++		else if (
++			ast.isCallExpression(node) &&
++			(node.expression.kind === ast.SyntaxKind.ImportKeyword ||
++				(ast.isIdentifier(node.expression) &&
++					node.expression.text === "require"))
++		)
++			spec = node.arguments[0];
++		if (spec && ast.isStringLiteralLikeNode(spec))
++			importedFiles.push({
++				fileName: spec.text,
++				pos: spec.getStart(file),
++				end: spec.end - 2,
++			});
++		node.forEachChild(visit);
++	}
++	visit(file);
++	return { importedFiles };
++};
+--- a/lib/version.d.cts
++++ b/lib/version.d.cts
+@@ -1,2 +1,239 @@
+ export declare const version: string;
+ export declare const versionMajorMinor = "7.1";
++export * from "typescript/ast";
++export * from "typescript/sync";
++import * as A from "typescript/ast";
++import * as S from "typescript/sync";
++export { ScriptKind, ScriptTarget, ModifierFlags } from "typescript/ast";
++export {
++	isStringLiteralLikeNode as isStringLiteralLike,
++	isParameterDeclaration as isParameter,
++	isPropertySignatureDeclaration as isPropertySignature,
++	isTypeAssertion as isTypeAssertionExpression,
++} from "typescript/ast";
++export type CompilerOptions = S.RawCompilerOptions;
++export type TypeChecker = S.Checker;
++export type Diagnostic = S.Diagnostic & {
++	messageText: string;
++	start: number;
++	length: number;
++	file?: A.SourceFile;
++};
++export type CreateSourceFileOptions = S.CreateSourceFileOptions & {
++	impliedNodeFormat?: S.ResolutionMode;
++};
++export function forEachChild<T>(
++	node: A.Node,
++	visit: (node: A.Node) => T,
++	array?: (nodes: A.NodeArray<A.Node>) => T,
++): T | undefined;
++export function getModifiers(node: A.Node): readonly A.Modifier[] | undefined;
++export function getDecorators(node: A.Node): readonly A.Decorator[] | undefined;
++export function createSourceFile(
++	file: string,
++	text: string,
++	target: A.ScriptTarget | CreateSourceFileOptions,
++	parents?: boolean,
++	kind?: A.ScriptKind,
++): A.SourceFile;
++export function parseJsonText(file: string, text: string): A.SourceFile;
++export function flattenDiagnosticMessageText(
++	text: string,
++	separator: string,
++): string;
++export function transpileModule(
++	text: string,
++	options: S.TranspileOptions,
++): Omit<S.TranspileOutput, "diagnostics"> & {
++	diagnostics?: readonly Diagnostic[];
++};
++export const EmitHint: { Unspecified: number; Expression: number };
++export function createPrinter(options?: {
++	removeComments?: boolean;
++	newLine?: S.NewLineKind;
++}): {
++	printNode(hint: number, node: A.Node, file: A.SourceFile): string;
++	printFile(file: A.SourceFile): string;
++};
++export function transform<T extends A.Node>(
++	source: T,
++	transforms: ((ctx: object) => (source: T) => T)[],
++): { transformed: T[]; dispose(): void };
++export function visitEachChild<T extends A.Node>(
++	node: T,
++	visit: A.Visitor,
++	ctx: object,
++): T;
++export const factory: Omit<
++	typeof A.factory,
++	| "createStringLiteral"
++	| "createPropertyAssignment"
++	| "updatePropertyAssignment"
++	| "createCallExpression"
++	| "createImportClause"
++	| "updateSourceFile"
++	| "createPropertyAccessExpression"
++	| "createElementAccessExpression"
++> & {
++	createStringLiteral(text: string, single?: boolean): A.StringLiteral;
++	createPropertyAssignment(
++		name: string | A.PropertyName,
++		value: A.Expression,
++	): A.PropertyAssignment;
++	updatePropertyAssignment(
++		node: A.PropertyAssignment,
++		name: A.PropertyName,
++		value: A.Expression,
++	): A.PropertyAssignment;
++	createCallExpression(
++		expr: A.Expression,
++		types: readonly A.TypeNode[] | undefined,
++		args: readonly A.Expression[],
++	): A.CallExpression;
++	createCallChain(
++		expr: A.Expression,
++		token: A.QuestionDotToken,
++		types: readonly A.TypeNode[] | undefined,
++		args: readonly A.Expression[],
++	): A.CallExpression;
++	createAssignment(left: A.Expression, right: A.Expression): A.BinaryExpression;
++	createPropertyAccessExpression(
++		expr: A.Expression,
++		name: string | A.MemberName,
++	): A.PropertyAccessExpression;
++	createElementAccessExpression(
++		expr: A.Expression,
++		value: A.Expression,
++	): A.ElementAccessExpression;
++	createImportClause(
++		type: boolean,
++		name: A.Identifier | undefined,
++		bindings: A.NamedImportBindings,
++	): A.ImportClause;
++	updateSourceFile(
++		file: A.SourceFile,
++		statements: readonly A.Statement[],
++	): A.SourceFile;
++};
++export const NewLineKind: typeof S.NewLineKind & {
++	LineFeed: S.NewLineKind.LF;
++	CarriageReturnLineFeed: S.NewLineKind.CRLF;
++};
++export function createScanner(
++	target: A.ScriptTarget,
++	skip: boolean,
++	variant?: A.LanguageVariant,
++	text?: string,
++): A.Scanner & { getTextPos(): number; getTokenPos(): number };
++export type ParseConfigHost = {
++	readFile(file: string): string | undefined;
++	fileExists(file: string): boolean;
++	directoryExists(file: string): boolean;
++	readDirectory(
++		dir: string,
++		extensions: readonly string[],
++		exclude: readonly string[],
++		include: readonly string[],
++	): string[];
++	getCurrentDirectory(): string;
++	useCaseSensitiveFileNames: boolean;
++};
++export const sys: ParseConfigHost;
++export type CompilerHost = ParseConfigHost & {
++	overlay?: ReadonlyMap<string, string>;
++	getSourceFile(
++		file: string,
++		target: A.ScriptTarget | CreateSourceFileOptions,
++		onError?: (message: string) => void,
++		force?: boolean,
++	): A.SourceFile | undefined;
++};
++export type WriteFileCallback = (
++	file: string,
++	text: string,
++	bom: boolean,
++	onError?: (message: string) => void,
++	sources?: readonly A.SourceFile[],
++) => void;
++export function createCompilerHost(
++	options: CompilerOptions,
++	parents?: boolean,
++): CompilerHost;
++export function getDefaultLibFilePath(options: CompilerOptions): string;
++export function readConfigFile(
++	file: string,
++	read: ParseConfigHost["readFile"],
++): { config?: object; error?: Diagnostic };
++export interface ParsedCommandLine {
++	options: CompilerOptions;
++	fileNames: string[];
++	errors: Diagnostic[];
++}
++export function parseJsonConfigFileContent(
++	config: unknown,
++	host: ParseConfigHost,
++	dir: string,
++	extra?: CompilerOptions,
++	file?: string,
++): ParsedCommandLine;
++export function getParsedCommandLineOfConfigFile(
++	file: string,
++	extra: CompilerOptions | undefined,
++	host: ParseConfigHost & {
++		onUnRecoverableConfigFileDiagnostic(d: Diagnostic): void;
++	},
++): ParsedCommandLine | undefined;
++export function getConfigFileParsingDiagnostics(
++	parsed: ParsedCommandLine,
++): Diagnostic[];
++export function resolveModuleName(
++	name: string,
++	file: string,
++	options: CompilerOptions,
++	host: CompilerHost,
++): S.ResolveModuleNameResult;
++export interface Program {
++	isSourceFileFromExternalLibrary(file: A.SourceFile): boolean;
++	isSourceFileDefaultLibrary(file: A.SourceFile): boolean;
++	getRootFileNames(): readonly string[];
++	getCompilerOptions(): CompilerOptions;
++	getSourceFile(name: string): A.SourceFile | undefined;
++	getSourceFiles(): A.SourceFile[];
++	getTypeChecker(): TypeChecker;
++	getSemanticDiagnostics(source?: A.SourceFile): Diagnostic[];
++	getSyntacticDiagnostics(source?: A.SourceFile): Diagnostic[];
++	getOptionsDiagnostics(): Diagnostic[];
++	getGlobalDiagnostics(): Diagnostic[];
++	emit(
++		source?: A.SourceFile,
++		write?: WriteFileCallback,
++		cancel?: undefined,
++		declarationsOnly?: boolean,
++	): S.EmitResult;
++}
++export function createProgram(
++	files: readonly string[],
++	options: CompilerOptions,
++	host?: CompilerHost,
++	previous?: Program,
++): Program;
++export function createProgram(spec: {
++	rootNames: readonly string[];
++	options: CompilerOptions;
++	host?: CompilerHost;
++	oldProgram?: Program;
++}): Program;
++export function getPreEmitDiagnostics(program: Program): Diagnostic[];
++export function sortAndDeduplicateDiagnostics(
++	d: readonly Diagnostic[],
++): Diagnostic[];
++export type StringLiteralLike = A.StringLiteralLikeNode;
++export function preProcessFile(
++	code: string,
++	imports?: boolean,
++	js?: boolean,
++): { importedFiles: { fileName: string; pos: number; end: number }[] };
++export function convertCompilerOptionsFromJson(
++	options: unknown,
++	base: string,
++): Pick<ParsedCommandLine, "options" | "errors">;

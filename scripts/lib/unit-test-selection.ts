@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import ts from "typescript-legacy";
+import ts from "typescript";
 
 export const ROOT_VITEST_SHARDS = 4;
 
@@ -54,7 +54,7 @@ export function isNodeTestSource(source: string, file = "test.ts"): boolean {
 		if (ts.isImportDeclaration(node) && namesNodeTest(node.moduleSpecifier)) {
 			const clause = node.importClause;
 			if (!clause) return true;
-			if (clause.isTypeOnly) return false;
+			if (clause.phaseModifier === ts.SyntaxKind.TypeKeyword) return false;
 			const named = clause.namedBindings;
 			return Boolean(
 				clause.name ||
