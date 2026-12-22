@@ -857,8 +857,12 @@ start with an error that names `hobo ci serve`, and it reads no key or secret
 file and no secret environment variable. The worker daemon
 (`scripts/isolated-worker-daemon.mts`) likewise takes its App key, and in push
 admission its webhook secret, only over the descriptor `HOBO_CI_WORKER_SECRETS_FD`
-names, which `hobo ci serve --with-worker` writes. The non-secret bindings the
-host sets are:
+names, which `hobo ci serve --with-worker` writes. The daemon turns off V8's
+concurrent baseline compiler before it loads anything else
+(`scripts/disable-concurrent-baseline-compiler.mts`): on Node 24 a fatal exit
+could otherwise wait for a compiler thread that was itself waiting for the main
+thread, and the dead worker never exited. The non-secret bindings the host sets
+are:
 
 | Binding | Purpose |
 | --- | --- |
