@@ -162,6 +162,14 @@ function collectSourceEdges(
 const RELATIVE_SPECIFIER = /["'`]\.\.?\//u;
 const UNSCANNED_PATH = /^external\/|(?:^|\/)(?:node_modules|dist)\//u;
 const RELATIVE_CROSS_PACKAGE_IMPORT = "relative-cross-package-import";
+const ROOT_IMPORTER = ".";
+const ROOT_SOURCE = /^(?:scripts|test|model)\//u;
+const VITEST_SHARD_CONFIG = /^scripts\/ci\/[\w-]+-vitest-shard\.config\.ts$/u;
+const SCHEMA_SOURCE = /\/data-models\/[^/]+\.(?:cue|proto)$/u;
+export const ROOT_FILES_ON_PRIVATE_SOURCE: ReadonlySet<string> = new Set([
+	"scripts/dev/benchmark-protobuf.mts",
+	"scripts/test/ci-deps-image-mount.test.ts",
+]);
 
 type BoundaryViolation = BoundaryVerdict["violations"][number];
 
@@ -184,6 +192,14 @@ function readTracked(root: string, file: string): string | undefined {
 	}
 }
 
+function rootImporter(file: string): string | undefined {
+	return ROOT_SOURCE.test(file) &&
+		!VITEST_SHARD_CONFIG.test(file) &&
+		!ROOT_FILES_ON_PRIVATE_SOURCE.has(file)
+		? ROOT_IMPORTER
+		: undefined;
+}
+
 function collectRelativeImportViolations(
 	root: string,
 	facts: ModuleFactsCache,
@@ -197,7 +213,7 @@ function collectRelativeImportViolations(
 	const violations: BoundaryViolation[] = [];
 	for (const file of trackedFiles(root)) {
 		if (!SOURCE_FILE.test(file) || UNSCANNED_PATH.test(file)) continue;
-		const importer = ownerOf(file);
+		const importer = ownerOf(file) ?? rootImporter(file);
 		if (importer === undefined) continue;
 		const source = readTracked(root, file);
 		if (source === undefined || !RELATIVE_SPECIFIER.test(source)) continue;
@@ -209,6 +225,8 @@ function collectRelativeImportViolations(
 			if (!target?.insideRepository) continue;
 			const owner = ownerOf(target.path);
 			if (owner === undefined || owner === importer) continue;
+			if (importer === ROOT_IMPORTER && SCHEMA_SOURCE.test(target.path))
+				continue;
 			violations.push({
 				rule: RELATIVE_CROSS_PACKAGE_IMPORT,
 				from_path: importer,
@@ -223,7 +241,11 @@ function collectRelativeImportViolations(
 }
 
 function relativeImportError(violation: BoundaryViolation): string {
-	return `import ${violation.to_path} by its package name, not a relative path: ${violation.file} imports "${violation.specifier}"`;
+	const name =
+		violation.from_path === ROOT_IMPORTER
+			? "its package name or a #hobo entry"
+			: "its package name";
+	return `import ${violation.to_path} by ${name}, not a relative path: ${violation.file} imports "${violation.specifier}"`;
 }
 
 export function validateBoundaries(root: string): BoundaryVerdict {
