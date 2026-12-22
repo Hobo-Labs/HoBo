@@ -2,27 +2,32 @@ import { copyFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { build } from "esbuild";
+import { build as bundleStyles } from "esbuild";
+import { build as bundleScript } from "rolldown";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = path.join(root, "dist", "page");
 mkdirSync(out, { recursive: true });
 
-await build({
-	entryPoints: [path.join(root, "src", "main.tsx")],
-	outfile: path.join(out, "app.js"),
-	bundle: true,
-	format: "esm",
+await bundleScript({
+	input: path.join(root, "src", "main.tsx"),
 	platform: "browser",
-	target: "es2022",
-	jsx: "automatic",
-	minify: true,
-	legalComments: "linked",
-	define: { "process.env.NODE_ENV": '"production"' },
-	logLevel: "warning",
+	transform: {
+		target: "es2022",
+		jsx: { runtime: "automatic" },
+		define: { "process.env.NODE_ENV": '"production"' },
+	},
+	output: {
+		file: path.join(out, "app.js"),
+		format: "esm",
+		minify: true,
+		codeSplitting: false,
+		comments: { legal: true },
+	},
+	logLevel: "warn",
 });
 
-await build({
+await bundleStyles({
 	entryPoints: [path.join(root, "src", "styles.css")],
 	outfile: path.join(out, "app.css"),
 	bundle: true,
