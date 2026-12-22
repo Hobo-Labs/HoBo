@@ -25,6 +25,7 @@ export const ISOLATED_TEST_FILES = [
 	"test/evals/mcp-store-choice.eval.test.ts",
 	"test/import-command.test.ts",
 	"test/journal-guard-preflight.test.ts",
+	"test/mcp-login-onboarding.test.ts",
 	"test/mcp-onepassword-session.test.ts",
 	"test/mcp-owner-detached.test.ts",
 	"test/mcp-owner-portability.test.ts",

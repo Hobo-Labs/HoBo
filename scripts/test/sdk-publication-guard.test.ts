@@ -64,7 +64,7 @@ test("the SDK publication gate runs for every train that would publish npm", () 
 		);
 	}
 	const qualified =
-		"(needs.release-qualify.result == 'success' || github.event_name != 'schedule')";
+		"(needs.release-qualify.result == 'success' || needs.release-main-train-gate.outputs.run != 'true')";
 	assert.ok(npm.includes(qualified));
 	assert.ok(guard.includes(`\${{ ${qualified} && 'success' || 'failure' }}`));
 	assert.ok(script);
@@ -94,7 +94,7 @@ test("the gate mirrors every clause of release-npm's condition except the switch
 			"needs.release-main-train-gate.result == 'success' &&",
 			"needs.release-oci-build-tag.result == 'success' &&",
 			"needs.release-oci-build-cli.result == 'success' &&",
-			"(needs.release-qualify.result == 'success' || github.event_name != 'schedule') &&",
+			"(needs.release-qualify.result == 'success' || needs.release-main-train-gate.outputs.run != 'true') &&",
 			"( needs.release-main-train-gate.outputs.run == 'true' || startsWith(github.ref, 'refs/tags/sdk-v') || (github.event_name == 'workflow_dispatch' && inputs.push_images) ) &&",
 			"needs.release-hobo-cli.result == 'success'",
 		].join(" "),

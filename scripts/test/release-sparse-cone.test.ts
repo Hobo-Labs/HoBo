@@ -388,7 +388,7 @@ describe("release-hobo affected image job", () => {
 		expect(gate).not.toContain("pnpm run test:unit");
 	});
 
-	it("loads the version script dependencies only for a scheduled release in scope", () => {
+	it("loads the version script dependencies only for a main release in scope", () => {
 		const gate = parseReleaseJobBlock(hoboWorkflow, "release-main-train-gate");
 		const steps = gate.split("\n      - ");
 		const index = (text: string) =>
@@ -408,7 +408,7 @@ describe("release-hobo affected image job", () => {
 					.split("\n")
 					.map((line) => line.trim()),
 			).toContain(
-				"if: github.event_name == 'schedule' && steps.scope.outputs.run == 'true'",
+				"if: env.MAIN_TRAIN == 'true' && steps.scope.outputs.run == 'true'",
 			);
 		}
 	});
