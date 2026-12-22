@@ -1,3 +1,4 @@
+import { appendFileSync } from "node:fs";
 import {
 	asList,
 	asNumber,
@@ -98,4 +99,71 @@ export async function syncSignalIssues(
 		);
 	}
 	return done;
+}
+
+export type Verdict = Omit<SignalIssue, "signal" | "body"> & {
+	readonly evidence: readonly string[];
+};
+
+export async function attempt(read: () => Promise<Verdict>): Promise<Verdict> {
+	try {
+		return await read();
+	} catch (error) {
+		return {
+			state: "unknown",
+			summary: error instanceof Error ? error.message : String(error),
+			evidence: [],
+		};
+	}
+}
+
+export async function reportVerdicts(
+	verdicts: Readonly<Record<string, Verdict>>,
+	options: Readonly<{
+		http: Http;
+		repository: string;
+		env: NodeJS.ProcessEnv;
+		now: Date;
+		guide: string;
+		dryRun: boolean;
+	}>,
+): Promise<0 | 1 | 2> {
+	const { http, repository, env, now, guide, dryRun } = options;
+	const runUrl =
+		env.GITHUB_RUN_ID && env.GITHUB_SERVER_URL
+			? `${env.GITHUB_SERVER_URL}/${repository}/actions/runs/${env.GITHUB_RUN_ID}`
+			: "";
+	const results = Object.entries(verdicts).map(
+		([signal, { state, summary, evidence }]): SignalIssue => ({
+			signal,
+			state,
+			summary,
+			body: [
+				`**${signal}**: ${summary}`,
+				"",
+				`Read ${now.toISOString()}.${runUrl ? ` Monitor run: ${runUrl}` : ""}`,
+				...(evidence.length > 0
+					? ["", ...evidence.map((line) => `- ${line}`)]
+					: []),
+				"",
+				guide,
+			]
+				.join("\n")
+				.slice(0, 60_000),
+		}),
+	);
+	const report = results
+		.map(({ signal, state, body }) => `## ${signal} ${state}\n\n${body}\n`)
+		.join("\n");
+	console.log(report);
+	if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, report);
+	if (dryRun) console.log("dry run: no issue written");
+	else
+		for (const line of await syncSignalIssues(http, repository, results, {
+			assignee: env.CI_HEALTH_ASSIGNEE ?? "",
+			runUrl,
+		}))
+			console.log(line);
+	if (results.some(({ state }) => state === "unknown")) return 2;
+	return results.some(({ state }) => state === "breach") ? 1 : 0;
 }

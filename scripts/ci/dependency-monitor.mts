@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { appendFileSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { parseLockfile, productionPackages } from "../lib/pnpm-lockfile.mts";
 import {
@@ -21,7 +21,7 @@ import {
 	LOCKFILE,
 	readExceptions,
 } from "./dependency-advisories.mts";
-import { type SignalIssue, syncSignalIssues } from "./signal-issues.mts";
+import { attempt, reportVerdicts, type Verdict } from "./signal-issues.mts";
 
 const DEPENDABOT_CONFIG = ".github/dependabot.yml";
 const DEPENDABOT_WORKFLOW = "dynamic/dependabot/dependabot-updates";
@@ -36,10 +36,6 @@ export type UpdaterRun = Readonly<{
 	createdAt: string;
 	url: string;
 }>;
-
-type Verdict = Omit<SignalIssue, "signal" | "body"> & {
-	readonly evidence: readonly string[];
-};
 
 function count(amount: number, one: string, many = `${one}s`): string {
 	return `${amount} ${amount === 1 ? one : many}`;
@@ -181,18 +177,6 @@ export async function readUpdaterRuns(
 	});
 }
 
-async function attempt(read: () => Promise<Verdict>): Promise<Verdict> {
-	try {
-		return await read();
-	} catch (error) {
-		return {
-			state: "unknown",
-			summary: error instanceof Error ? error.message : String(error),
-			evidence: [],
-		};
-	}
-}
-
 export async function main(env: NodeJS.ProcessEnv = process.env) {
 	const repository = env.GITHUB_REPOSITORY;
 	if (!repository) throw new Error("set GITHUB_REPOSITORY");
@@ -221,44 +205,14 @@ export async function main(env: NodeJS.ProcessEnv = process.env) {
 			),
 		),
 	};
-	const runUrl =
-		env.GITHUB_RUN_ID && env.GITHUB_SERVER_URL
-			? `${env.GITHUB_SERVER_URL}/${repository}/actions/runs/${env.GITHUB_RUN_ID}`
-			: "";
-	const results = Object.entries(verdicts).map(
-		([signal, { state, summary, evidence }]): SignalIssue => ({
-			signal,
-			state,
-			summary,
-			body: [
-				`**${signal}**: ${summary}`,
-				"",
-				`Read ${now.toISOString()}.${runUrl ? ` Monitor run: ${runUrl}` : ""}`,
-				...(evidence.length > 0
-					? ["", ...evidence.map((line) => `- ${line}`)]
-					: []),
-				"",
-				GUIDE,
-			]
-				.join("\n")
-				.slice(0, 60_000),
-		}),
-	);
-	const report = results
-		.map(({ signal, state, body }) => `## ${signal} ${state}\n\n${body}\n`)
-		.join("\n");
-	console.log(report);
-	if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, report);
-	if (env.DEPENDENCY_MONITOR_DRY_RUN === "true")
-		console.log("dry run: no issue written");
-	else
-		for (const line of await syncSignalIssues(http, repository, results, {
-			assignee: env.CI_HEALTH_ASSIGNEE ?? "",
-			runUrl,
-		}))
-			console.log(line);
-	if (results.some(({ state }) => state === "unknown")) return 2;
-	return results.some(({ state }) => state === "breach") ? 1 : 0;
+	return reportVerdicts(verdicts, {
+		http,
+		repository,
+		env,
+		now,
+		guide: GUIDE,
+		dryRun: env.DEPENDENCY_MONITOR_DRY_RUN === "true",
+	});
 }
 
 const entry = process.argv[1];
