@@ -51,7 +51,7 @@ function audit(name: string, source: string) {
 		(ts.isShorthandPropertyAssignment(node.parent)
 			? checker.getShorthandAssignmentValueSymbol(node.parent)
 			: checker.getSymbolAtLocation(node)
-		)?.declarations?.[0];
+		)?.declarations?.[0]?.resolve();
 	const inside = (node: ts.Node, scope: ts.Node) =>
 		node.pos >= scope.pos && node.end <= scope.end;
 	function fresh(node: ts.Expression, scope: ts.Node) {
