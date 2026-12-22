@@ -256,6 +256,24 @@ hobo incident open --camp hobo-ci-relay/hobo-ci-relay/production --signal slo-bu
 hobo serve cd --port 8791 --host 127.0.0.1 --yard packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts
 ```
 
+### Trusted publishing from CI
+
+A CI job proves itself with the OIDC ID token its provider issues, so it stores
+no HoBo secret. Pipe the token into the command, which reads it from standard
+input:
+
+```sh
+hobo deploy freight record --file freight.json --publisher-token-file -
+hobo deploy source poll billing --publisher-token-file -
+```
+
+HoBo CD checks the token against the publishers you trusted with
+`publisher define` and refuses one whose publisher does not list the Bindle.
+The command then runs as that workload, and Freight it records names the
+workload in `recordedBy`. `source poll` sends nothing that can become Freight:
+only what the poll reads does. The copyable CI files are in
+`examples/cd-github-actions/ci` and `examples/cd-gitlab/ci`.
+
 ### Delivery as code
 
 `pipeline apply --file hobo.delivery.ts` loads a module that exports plain
