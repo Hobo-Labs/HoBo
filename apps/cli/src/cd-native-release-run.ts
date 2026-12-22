@@ -23,6 +23,7 @@ import type {
 	InstallationView,
 	ReleaseHealthObservation,
 } from "@hobo/cd-core/verification";
+import { compareInstants, instant } from "@hobo/core/order";
 
 export type NativeStep = ReviewedPlan["assignments"][number];
 export type NativeReason =
@@ -224,7 +225,7 @@ export async function runNativeRelease(
 				result.revision !== policy?.revision ||
 				!parseDigest(result.evidenceDigest) ||
 				!Number.isSafeInteger(result.observedAt) ||
-				result.observedAt > ctx.now() ||
+				compareInstants(instant(result.observedAt), instant(ctx.now())) > 0 ||
 				ctx.now() - result.observedAt > policy.health.maxAgeMs ||
 				!["available", "pending", "paused"].includes(result.state)
 			) {

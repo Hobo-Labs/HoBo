@@ -140,6 +140,10 @@ Each subcommand takes exactly the flags its usage line names, plus `--format`,
 | Policy | `compliance show`; Rails promote with `promote` and Rail Freight |
 | Hosting | `hosting-status`, `hosting-resume`, `hosting-cancel`, `hosting-resume-mutation` (unchanged) |
 
+`freight timeline` orders its entries by instant, so times written with
+different UTC offsets sort correctly. Expiry, observation and sequence checks
+across the CD commands compare instants and sequence numbers, never their text.
+
 An embedded CD host can supply named verification suites, runbooks and
 notification channels through the `deliveryHooks` option of `openCdRuntime`.
 The host controls the executors. A delivery module can reference them by name.
