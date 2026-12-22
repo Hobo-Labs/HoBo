@@ -200,6 +200,7 @@ from the workspace directory so they load the same compiler as the package.
 - `@hobo/management`
 - `@hobo/stations`
 - `@hobo/trails`
+- `@hobo/data-eventstore-postgres`
 
 `pnpm run test:scripts` builds the example site’s dependencies
 before the production WIT integration imports the browser and deployment providers.
