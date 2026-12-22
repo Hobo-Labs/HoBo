@@ -31,7 +31,7 @@ export type ChangedPull = Readonly<{
 
 const ESCAPE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "gu");
 const STAMP = /^\d{4}-\d\d-\d\dT[\d:.]+Z ?/u;
-const PACKAGE_TASK = /^> \S+ test\S* (\/\S+)$/u;
+const VITEST_RUN = /^RUN\s+v\S+\s+(\/\S+)$/u;
 const VITEST_FAIL =
 	/^FAIL\s+(?:\S+\s+)?(\S+\.(?:test|spec)\.[cm]?[jt]sx?) > (.+)$/u;
 const NODE_LOCATION = /^test at (?:file:\/\/)?(\S+?):\d+:\d+$/u;
@@ -58,9 +58,9 @@ export function failingTests(
 			directory = "";
 			continue;
 		}
-		const task = PACKAGE_TASK.exec(line);
-		if (task?.[1]) {
-			directory = inRepository(task[1], repositoryName, "");
+		const run = VITEST_RUN.exec(line);
+		if (run?.[1]) {
+			directory = inRepository(`${run[1]}/`, repositoryName, "").slice(0, -1);
 			continue;
 		}
 		const vitest = VITEST_FAIL.exec(line);
