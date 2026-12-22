@@ -212,7 +212,7 @@ export function createChangeWindows(deps: ChangeWindowsDeps): ChangeWindows {
 					refuse(
 						WINDOW_REASON.notFound,
 						`no change window named "${input.window}"`,
-						"Override an existing window; list them with `hobo deploy windows`.",
+						"Override an existing window; list them with `hobo cd window list`.",
 						input.window,
 					),
 					atMs,

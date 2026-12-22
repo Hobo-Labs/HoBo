@@ -215,7 +215,7 @@ export function validatePipeline(
 				add(
 					PIPELINE_REASON.unknownSource,
 					`Freight source "${source}" is not defined`,
-					`Define the source first (hobo deploy sources), or use one of ${[...ORIGIN_SOURCES.keys()].join(", ")} for pushed Freight.`,
+					`Define the source first (hobo cd source define), or use one of ${[...ORIGIN_SOURCES.keys()].join(", ")} for pushed Freight.`,
 					`${at}.fromSources`,
 				);
 		if (new Set(node.fromNodes).size !== node.fromNodes.length)
@@ -278,7 +278,7 @@ export function validatePipeline(
 				add(
 					PIPELINE_REASON.unknownPlacement,
 					`Placement "${node.placement}" is not defined`,
-					"Define the Placement first (hobo deploy placement).",
+					"Define the Placement first (hobo cd placement define).",
 					`${at}.placement`,
 				);
 			const groups = new Set(
