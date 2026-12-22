@@ -26,6 +26,10 @@ import {
 	manualVerificationWorkspaces,
 } from "../lib/manual-verification-tests.mts";
 import { readStdin } from "../lib/read-stdin.mts";
+import {
+	packageOwnerLookup,
+	relativeImportTarget,
+} from "../lib/relative-imports.mts";
 import { readRootImports, relativeSpecifier } from "../lib/root-imports.mts";
 import {
 	affectedLanes,
@@ -932,17 +936,7 @@ export function createWalker(repo: Repo, changes: readonly string[] = []) {
 		(ws) => ws.dir,
 		(first, second) => first.name === second.name,
 	);
-	const owners = new Map<string, Workspace | undefined>();
-	const ownerOf = (path: string): Workspace | undefined => {
-		if (owners.has(path)) return owners.get(path);
-		let owner: Workspace | undefined;
-		for (let dir = path; dir !== "." && dir !== "/"; dir = posix.dirname(dir)) {
-			owner = byDir.get(dir);
-			if (owner) break;
-		}
-		owners.set(path, owner);
-		return owner;
-	};
+	const ownerOf = packageOwnerLookup(byDir);
 	const manifestOf = (ws: Workspace) => {
 		if (!manifests.has(ws.dir))
 			manifests.set(ws.dir, parseManifest(repo.read(`${ws.dir}/package.json`)));
@@ -1168,11 +1162,10 @@ export function createWalker(repo: Repo, changes: readonly string[] = []) {
 		}
 		for (const written of specifiers) {
 			const specifier = relativeSpecifier(rootImports, file, written);
-			if (specifier.startsWith(".")) {
-				const path = posix.normalize(
-					posix.join(posix.dirname(file), specifier),
-				);
-				if (path.startsWith("../")) {
+			const relative = relativeImportTarget(file, specifier);
+			if (relative) {
+				const { path } = relative;
+				if (!relative.insideRepository) {
 					unscoped ??= `${file} imports outside the repository`;
 					continue;
 				}
