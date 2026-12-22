@@ -19,6 +19,7 @@ describe("release image bootstrap", () => {
 			cpSync(join(root, KERNEL_SOURCES), join(fixture, KERNEL_SOURCES), {
 				recursive: true,
 			});
+			cpSync(join(root, "package.json"), join(fixture, "package.json"));
 			const result = spawnSync(
 				process.execPath,
 				[

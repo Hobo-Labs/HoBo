@@ -26,7 +26,7 @@ import type { Readable } from "node:stream";
 import { finished } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { createGunzip, createZstdDecompress } from "node:zlib";
-import { resolveInside } from "../../packages/internal/core/kernel/src/contained-path.ts";
+import { resolveInside } from "#hobo/core/contained-path";
 
 import {
 	isArray,

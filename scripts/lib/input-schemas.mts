@@ -1,3 +1,5 @@
+import { collectUnique } from "#hobo/core/collect-unique";
+import { cueParser } from "#hobo/core/cue";
 import type {
 	InputText,
 	NonNegativeInteger,
@@ -8,17 +10,15 @@ import {
 	NonNegativeInteger as validateNonNegativeInteger,
 	PositiveInteger as validatePositiveInteger,
 } from "../../packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts";
-import { collectUnique } from "../../packages/internal/core/kernel/src/collect-unique.ts";
-import { cueParser } from "../../packages/internal/core/kernel/src/cue.ts";
 
-export { DuplicateKeyConflict } from "../../packages/internal/core/kernel/src/collect-unique.ts";
+export { DuplicateKeyConflict } from "#hobo/core/collect-unique";
 export {
 	InvalidInputError,
 	inputOrDefault,
 	readEnvironment,
 	readInput,
 	requireInput,
-} from "../../packages/internal/core/kernel/src/input.ts";
+} from "#hobo/core/input";
 
 export const checkInputText = cueParser<"InputText", InputText>(
 	"InputText",

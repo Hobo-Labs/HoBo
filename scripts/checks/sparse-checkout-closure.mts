@@ -10,6 +10,11 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "../ci/attestation.mts";
+import {
+	type RootImports,
+	readRootImports,
+	relativeSpecifier,
+} from "../lib/root-imports.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 import {
 	createCommandReader,
@@ -177,18 +182,22 @@ function resolveModule(
 	return path;
 }
 
-function moduleEdges(repo: SparseRepo, file: string): string[] {
+function moduleEdges(
+	repo: SparseRepo,
+	file: string,
+	rootImports: RootImports,
+): string[] {
 	const source = stripComments(repo.read(file) ?? "");
 	const edges: string[] = [];
-	for (const match of source.matchAll(STATIC_IMPORT)) {
-		if (match[2] !== undefined) continue;
-		const resolved = resolveModule(repo, file, match[4] ?? "");
+	const follow = (written: string) => {
+		const specifier = relativeSpecifier(rootImports, file, written);
+		if (specifier !== written) edges.push("package.json");
+		const resolved = resolveModule(repo, file, specifier);
 		if (resolved) edges.push(resolved);
-	}
-	for (const match of source.matchAll(DYNAMIC_IMPORT)) {
-		const resolved = resolveModule(repo, file, match[2] ?? "");
-		if (resolved) edges.push(resolved);
-	}
+	};
+	for (const match of source.matchAll(STATIC_IMPORT))
+		if (match[2] === undefined) follow(match[4] ?? "");
+	for (const match of source.matchAll(DYNAMIC_IMPORT)) follow(match[2] ?? "");
 	return edges;
 }
 
@@ -282,13 +291,15 @@ export function requiredClosure(
 		neededBy.set(path, by);
 		queue.push(path);
 	};
+	const rootImports = readRootImports(repo.read("package.json"));
 	const entries = new Set(roots);
 	for (const root of roots) visit(root, "run step");
 	while (queue.length > 0) {
 		const file = queue.shift() ?? "";
 		if (!repo.files.has(file)) continue;
 		if (CODE.test(file)) {
-			for (const edge of moduleEdges(repo, file)) visit(edge, file);
+			for (const edge of moduleEdges(repo, file, rootImports))
+				visit(edge, file);
 			for (const data of dataFiles(repo, file, entries.has(file)))
 				visit(data, file);
 		} else if (SHELL.test(file))

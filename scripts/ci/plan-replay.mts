@@ -5,6 +5,7 @@ import { join, posix } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { uniqueEntries } from "../lib/input-schemas.mts";
+import { readRootImports, relativeSpecifier } from "../lib/root-imports.mts";
 import { importSpecifiersOf } from "../lib/test-import-specifiers.mts";
 import type { ReadRootFile } from "./affected-lanes.mts";
 import {
@@ -96,6 +97,7 @@ export function importGraph(repo: Repo) {
 		}
 		return undefined;
 	};
+	const rootImports = readRootImports(repo.read("package.json"));
 	const importers = new Map<string, Set<string>>();
 	const link = (from: string, to: string | undefined) => {
 		if (to === undefined) return;
@@ -114,7 +116,8 @@ export function importGraph(repo: Repo) {
 		} catch {
 			continue;
 		}
-		for (const specifier of specifiers) {
+		for (const written of specifiers) {
+			const specifier = relativeSpecifier(rootImports, file, written);
 			if (specifier.startsWith(".")) {
 				link(
 					file,

@@ -8,7 +8,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, relative, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -17,9 +17,14 @@ import {
 	readCommittedRunnerRouting,
 } from "../ci/plan-main-workspace-shards.mts";
 import { readRunnerRouting } from "../ci/runner-routing.mts";
+import { readRootImports, relativeSpecifier } from "../lib/root-imports.mts";
 
 const REPO_ROOT = join(import.meta.dirname, "..", "..");
 const SCRIPTS_CI = join(REPO_ROOT, "scripts", "ci");
+
+const ROOT_IMPORTS = readRootImports(
+	readFileSync(join(REPO_ROOT, "package.json"), "utf8"),
+);
 
 const IMPORT_PATTERN =
 	/^\s*import\s+(?:type\s+)?(?:[\w*{}\s$,]+\s+from\s+)?["']([^"']+)["']/gm;
@@ -33,8 +38,13 @@ function collectRelativeCiModules(
 	seen.add(absolute);
 	const source = readFileSync(absolute, "utf8");
 	for (const match of source.matchAll(IMPORT_PATTERN)) {
-		const specifier = match[1];
-		if (specifier === undefined) continue;
+		const written = match[1];
+		if (written === undefined) continue;
+		const specifier = relativeSpecifier(
+			ROOT_IMPORTS,
+			relative(REPO_ROOT, absolute),
+			written,
+		);
 		if (specifier.startsWith("node:")) continue;
 		if (!specifier.startsWith(".")) {
 			throw new Error(`${absolute} imports non-builtin package ${specifier}`);
@@ -105,8 +115,13 @@ describe("main-gate-plan install-free", () => {
 			const source = readFileSync(path, "utf8");
 			assert.doesNotMatch(source, /HOBO_CI_FLEET_|free_?slots/iu, path);
 			for (const match of source.matchAll(IMPORT_PATTERN)) {
-				const specifier = match[1];
-				if (specifier === undefined) continue;
+				const written = match[1];
+				if (written === undefined) continue;
+				const specifier = relativeSpecifier(
+					ROOT_IMPORTS,
+					relative(REPO_ROOT, path),
+					written,
+				);
 				assert.ok(
 					specifier.startsWith("node:") || specifier.startsWith("."),
 					`${path} imports ${specifier}`,

@@ -21,20 +21,21 @@ import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 import { loadReleaseOciManifest } from "../lib/release-oci-contract.mts";
 import { loadReleasePathFilters } from "../lib/release-path-filters.mts";
 import {
+	RELEASE_RETRYABLE_BLOCK_PASSES,
+	type ReleaseDriveState,
+} from "../lib/release-retry.mts";
+import {
 	announceVerdict,
 	awaitReleasePagesWall,
 	classifyRelease,
 	githubApiProbeTransport,
-	isRetryableReleaseBlock,
 	PAGES_RELEASE_VERIFICATION_PROGRESS_MS,
 	PAGES_RELEASE_VERIFICATION_WINDOW_MS,
 	promoteReleaseFreight,
 	RELEASE_DRIVE_PAGES,
 	RELEASE_PAGES_WALL_BUDGET_MS_DEFAULT,
 	RELEASE_PROMOTION_TIMEOUT,
-	RELEASE_RETRYABLE_BLOCK_PASSES,
 	type ReleaseCd,
-	type ReleaseDriveState,
 	type ReleaseHttpTransport,
 	releaseBlockedRealizerMessage,
 	releaseCampId,
@@ -971,11 +972,11 @@ describe("transient realizer blocks", () => {
 					},
 				},
 			}),
-			drive: async () => {
+			drive: async (_promotion, _camp, retry) => {
 				const at = states[Math.min(calls, states.length - 1)];
 				calls += 1;
 				if (!at) throw new Error("no state");
-				return at;
+				return { ...at, retrying: retry(at) };
 			},
 			store: async () => {
 				throw new Error("unused");
@@ -987,29 +988,6 @@ describe("transient realizer blocks", () => {
 		};
 		return { cd, calls: () => calls };
 	};
-
-	it("counts only a non-terminal provider rejection as retryable", () => {
-		expect(isRetryableReleaseBlock(blocked("RESOLVER_PROVIDER_REJECTED"))).toBe(
-			true,
-		);
-		expect(
-			isRetryableReleaseBlock(blocked("RESOLVER_CREDENTIAL_MISSING")),
-		).toBe(false);
-		expect(isRetryableReleaseBlock(blocked("reconcile-cancelled"))).toBe(true);
-		expect(
-			isRetryableReleaseBlock({
-				...blocked("RESOLVER_PROVIDER_REJECTED"),
-				state: "PROMOTION_STATE_FAILED",
-			}),
-		).toBe(false);
-		expect(
-			isRetryableReleaseBlock({
-				...blocked("RESOLVER_PROVIDER_REJECTED"),
-				observedReasons: [],
-			}),
-		).toBe(false);
-		expect(isRetryableReleaseBlock(promoted)).toBe(false);
-	});
 
 	it("reconciles again through a short provider rejection and qualifies", async () => {
 		const error = vi.spyOn(console, "error").mockImplementation(() => {});

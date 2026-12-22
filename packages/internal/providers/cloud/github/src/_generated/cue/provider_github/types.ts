@@ -2,7 +2,7 @@
 
 export type GithubPagesPublishMode = ("branch" | "pages-deployment")
 export type GithubPagesDeleteAction = ("unpublish" | "retain")
-export type GithubPagesRefusalReason = ("github-credential-rejected" | "github-permission-missing" | "github-rate-limited" | "github-pages-disabled" | "github-pages-source-mismatch" | "github-ref-not-fast-forward" | "github-pages-build-errored" | "github-pages-deployment-failed" | "github-pages-artifact-unavailable")
+export type GithubPagesRefusalReason = ("github-credential-rejected" | "github-permission-missing" | "github-rate-limited" | "github-pages-disabled" | "github-pages-source-mismatch" | "github-ref-not-fast-forward" | "github-pages-build-errored" | "github-pages-deployment-failed" | "github-pages-artifact-unavailable" | "github-file-too-large" | "github-http-status" | "github-reply-lost")
 export type Sha256Digest = string
 export type GitSha = string
 export type Owner = string
