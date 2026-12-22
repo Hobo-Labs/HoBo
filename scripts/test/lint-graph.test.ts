@@ -160,6 +160,35 @@ describe("dependency keys", () => {
 		);
 	});
 
+	it("follows a name in the root import map to its source", async () => {
+		const root = repo();
+		write(
+			root,
+			"package.json",
+			'{ "name": "fixture-root", "imports": { "#lib/value": "./packages/lib/src/value.ts" } }\n',
+		);
+		write(
+			root,
+			"scripts/entry.mts",
+			'import { value } from "#lib/value";\nexport const doubled = value * 2;\n',
+		);
+		git(root, ["add", "."]);
+		const contentIds = await workingTreeContentIds(root);
+		const graph = buildImportGraph(root, contentIds, undefined);
+		assert.deepEqual(graph.edges.get("scripts/entry.mts"), [
+			"package.json",
+			"packages/lib/src/value.ts",
+		]);
+		assert.equal(graph.unresolved.has("scripts/entry.mts"), false);
+		const before = await keysOf(root);
+		write(root, "packages/lib/src/value.ts", "export const value = 10;\n");
+		const after = await keysOf(root);
+		assert.notEqual(
+			after.get("scripts/entry.mts"),
+			before.get("scripts/entry.mts"),
+		);
+	});
+
 	it("changes an importer's key when its import target is deleted", async () => {
 		const root = repo();
 		const before = await keysOf(root);
