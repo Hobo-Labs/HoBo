@@ -33,7 +33,6 @@ export async function preflightRelay(cwd: string, revision: string) {
 				target,
 				ref: "main",
 				sha: revision,
-				build: "prebuilt",
 				provision: true,
 				wait: true,
 				"dry-run": true,

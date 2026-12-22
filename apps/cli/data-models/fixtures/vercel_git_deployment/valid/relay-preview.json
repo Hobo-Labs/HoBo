@@ -38,7 +38,8 @@
     "type": "github",
     "org": "example",
     "repo": "hobo",
-    "ref": "main"
+    "ref": "main",
+    "sha": "0123456789abcdef0123456789abcdef01234567"
   },
   "settings": [
     {
@@ -61,25 +62,29 @@
   "requests": [
     {
       "method": "GET",
+      "path": "/v9/projects/hobo-ci?teamId=team_hobo",
+      "when": "always: the project's canonical id, and the deployment production serves"
+    },
+    {
+      "method": "GET",
       "path": "/v10/projects/hobo-ci/env?teamId=team_hobo",
       "when": "always: read what the project holds, before any write"
     },
     {
       "method": "POST",
       "path": "/v10/projects/hobo-ci/env?teamId=team_hobo",
-      "body": "{\"key\":\"HOBO_CI_PUBLIC_URL\",\"value\":\"https://ci.example.test\",\"type\":\"plain\",\"target\":[\"preview\"]}",
-      "when": "only if HOBO_CI_PUBLIC_URL is not set for preview; a plain preview-only value that differs is edited instead, and one already as asked is left alone"
+      "body": "{\"key\":\"HOBO_CI_PUBLIC_URL\",\"value\":\"https://ci.example.test\",\"type\":\"plain\",\"target\":[\"production\"]}",
+      "when": "only if HOBO_CI_PUBLIC_URL is not set for production; a plain production-only value that differs is edited instead, and one already as asked is left alone"
     },
     {
-      "method": "POST",
-      "path": "/v13/deployments?teamId=team_hobo",
-      "body": "{\"name\":\"hobo-ci\",\"project\":\"hobo-ci\",\"gitSource\":{\"type\":\"github\",\"org\":\"example\",\"repo\":\"hobo\",\"ref\":\"main\"}}",
-      "when": "always: one deployment, built by Vercel from the commit"
+      "method": "GET",
+      "path": "/v6/deployments?projectId=hobo-ci&limit=100&target=production&teamId=team_hobo",
+      "when": "always: the production build staged for this Freight (meta hoboFreight)"
     }
   ],
   "placement": {
     "yard": "hobo-ci-relay",
-    "camp": "hobo-ci-relay/preview",
+    "camp": "hobo-ci-relay/production",
     "provider": "vercel",
     "regions": [
       "iad1"
@@ -132,7 +137,8 @@
     {
       "profile": "secret-ref.runtime-projection/v1",
       "productId": "infisical.secrets/v1",
-      "connectivityId": "infisical.oidc-auth/v1"
+      "connectivityId": "infisical.oidc-auth/v1",
+      "selected": true
     },
     {
       "profile": "service.queue-consumer/v1",
