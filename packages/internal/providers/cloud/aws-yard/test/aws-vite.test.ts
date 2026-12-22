@@ -40,6 +40,7 @@ import {
 	describeAwsVitePrimitiveSupport,
 } from "../src/aws-vite.js";
 import { emulatorConnection } from "./local-fixture.js";
+import { resourceKeys } from "./resource-keys.js";
 
 function fixture() {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-aws-vite-"));
@@ -119,19 +120,17 @@ describe("AWS Alchemy Vite mapping", () => {
 			);
 			expect(mapped.primary.web?.Type).toBe("Website.Server");
 			expect(Object.keys(f.stack.bindings)).toEqual(["web/Bucket"]);
-			expect(mapped.resources.map((r) => [r.FQN, r.Type]).sort()).toEqual(
-				[
-					["web/Bucket", "AWS.S3.Bucket"],
-					["web/Build", "Website.Server"],
-					["web/Distribution", "AWS.CloudFront.Distribution"],
-					["web/Files", "AWS.Website.AssetDeployment"],
-					["web/Invalidation", "AWS.CloudFront.Invalidation"],
-					["web/KvEntries", "AWS.CloudFront.KvEntries"],
-					["web/KvStore", "AWS.CloudFront.KeyValueStore"],
-					["web/OriginAccessControl", "AWS.CloudFront.OriginAccessControl"],
-					["web/ViewerRequest", "AWS.CloudFront.Function"],
-				].sort(),
-			);
+			expect(resourceKeys(mapped.resources)).toEqual([
+				["web/Bucket", "AWS.S3.Bucket"],
+				["web/Build", "Website.Server"],
+				["web/Distribution", "AWS.CloudFront.Distribution"],
+				["web/Files", "AWS.Website.AssetDeployment"],
+				["web/Invalidation", "AWS.CloudFront.Invalidation"],
+				["web/KvEntries", "AWS.CloudFront.KvEntries"],
+				["web/KvStore", "AWS.CloudFront.KeyValueStore"],
+				["web/OriginAccessControl", "AWS.CloudFront.OriginAccessControl"],
+				["web/ViewerRequest", "AWS.CloudFront.Function"],
+			]);
 			const primary = mapped.primary.web;
 			if (!primary) throw new Error("missing build");
 			expect(alchemySourceFor(primary)?.claim).toMatchObject(
