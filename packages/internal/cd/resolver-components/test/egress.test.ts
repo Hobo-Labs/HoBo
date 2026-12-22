@@ -87,6 +87,28 @@ describe("egress allowlist and SSRF rules (relay proof promoted)", () => {
 		);
 	});
 
+	it.each(["user@", ":pw@"])(
+		"denies userinfo %s on its own",
+		async (userinfo) => {
+			expect((await denial(`https://${userinfo}api.acme.test/v1/`)).code).toBe(
+				EgressDenialCode.HOST_NOT_ALLOWLISTED,
+			);
+		},
+	);
+
+	it("admits a path under any one of several registered prefixes", async () => {
+		const manifest = parseComponentManifest(
+			manifestJson({
+				egress: [{ host: "api.acme.test", pathPrefixes: ["/v1/", "/v2/"] }],
+			}),
+		);
+		const verdict = await checkEgress(
+			"https://api.acme.test/v2/sites",
+			policy({ manifest }),
+		);
+		expect(verdict.ok).toBe(true);
+	});
+
 	it("denies plain http and embedded userinfo", async () => {
 		expect((await denial("http://api.acme.test/v1/")).code).toBe(
 			EgressDenialCode.SCHEME_FORBIDDEN,
@@ -102,12 +124,31 @@ describe("egress allowlist and SSRF rules (relay proof promoted)", () => {
 		);
 	});
 
-	it("denies a host whose resolution fails", async () => {
-		const failing = async (): Promise<readonly string[]> => [];
+	it.each([
+		["finds no address", async (): Promise<readonly string[]> => []],
+		[
+			"throws",
+			async (): Promise<readonly string[]> => {
+				throw new Error("SERVFAIL");
+			},
+		],
+	])("denies a host whose resolution %s", async (_label, resolveHost) => {
 		expect(
-			(await denial("https://api.acme.test/v1/", { resolveHost: failing }))
-				.code,
+			(await denial("https://api.acme.test/v1/", { resolveHost })).code,
 		).toBe(EgressDenialCode.REBINDING);
+	});
+
+	it("denies an allowlisted host with one metadata address among public ones", async () => {
+		const resolveHost = async () => ["93.184.216.34", "169.254.169.254"];
+		expect(
+			(await denial("https://api.acme.test/v1/", { resolveHost })).code,
+		).toBe(EgressDenialCode.METADATA_ENDPOINT);
+	});
+
+	it("denies a private address in agent mode when the host registers none", async () => {
+		expect(
+			(await denial("https://rebind.acme.test/", { mode: "agent" })).code,
+		).toBe(EgressDenialCode.PRIVATE_ADDRESS);
 	});
 
 	it("admits a private address only in agent mode and only from the local allowlist", async () => {
@@ -156,7 +197,10 @@ describe("egress allowlist and SSRF rules (relay proof promoted)", () => {
 		["fc00::1", true],
 		["::ffff:192.168.0.1", true],
 		["64:ff9b::a00:1", true],
+		["not-an-address", true],
 		["93.184.216.34", false],
+		["2606:4700::ffff:a00:1", false],
+		["2606:64:ff9b::a00:1", false],
 		["2606:4700::1111", false],
 	])("classifies %s as private=%s", (address, expected) => {
 		expect(isPrivateAddress(address)).toBe(expected);
