@@ -81,6 +81,28 @@ Nerdbank.GitVersioning's `dotnet` pin stays in [`deploy/release/mise.toml`](../.
 
 HoBo uses **activate** in bootstrap scripts and **mise exec** in CI workflows for explicit, log-friendly steps.
 
+## Entrypoints that start lanes
+
+The pre-commit hook, the agent post-tool source guard and
+`scripts/checks/state-machine.sh` run their lanes under the Node that
+`mise.toml` pins, whichever Node is first on `PATH`.
+[`scripts/lib/pinned-node.sh`](../../scripts/lib/pinned-node.sh) reads the pin
+from `[tools]`, keeps the `PATH` Node when it matches, and otherwise puts the
+Node from `mise which node` first on `PATH`, so child processes use it too.
+When neither matches, the entrypoint stops before any lane and names the
+version it found, the pinned version and the fix,
+`bash scripts/dev/bootstrap.sh --project-only`.
+
+To start a lane from a shell script, source that file and call
+`use_pinned_node <root> <name>` before `node`. In a hook configuration, prefix
+the command with `sh <root>/scripts/dev/with-pinned-node.sh`.
+`pnpm run standards:check` rejects a git hook or agent hook that does neither.
+Agent hooks that evaluate one policy in process, such as
+`scripts/agent/secret-policy.mts`, start no lanes and accept any supported
+Node, so they keep guarding a session that has not run the bootstrap yet. The
+PowerShell variants in `.github/hooks` also use the `PATH` Node.
+`pnpm run doctor` fails when its own Node does not match the pin.
+
 ## Caching
 
 - **Tool cache** — `MISE_DATA_DIR` / `~/.local/share/mise` stores extracted installs; safe to mount in devcontainer features.
