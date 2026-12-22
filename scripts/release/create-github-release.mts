@@ -48,7 +48,7 @@ import {
 	releaseFreightLogFragment,
 	releaseFreightStructuredFromFields,
 	releaseFreightVerdictCodesForAnnounce,
-} from "@hobo/cd-release";
+} from "#hobo/cd-release";
 import {
 	PAGES_RELEASE_VERIFICATION_PROGRESS_MS,
 	PAGES_RELEASE_VERIFICATION_WINDOW_MS,

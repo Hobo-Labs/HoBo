@@ -50,6 +50,14 @@ function publishedModules(dir: string): ReadonlySet<string> {
 	return published;
 }
 
+function builtEntry(dir: string, subpath: string): string {
+	const manifest: Readonly<{ exports?: Readonly<Record<string, JsonValue>> }> =
+		JSON.parse(readFileSync(join(root, dir, "package.json"), "utf8"));
+	const entry = exportTarget(manifest, subpath === "" ? "." : `./${subpath}`);
+	assert.ok(entry, `${dir} does not export "${subpath}"`);
+	return posix.join(dir, entry).replace(/(?:\.d)?\.[jt]s$/u, ".js");
+}
+
 function owner(specifier: string): Readonly<{ dir: string }> {
 	const [scope = "", name = ""] = specifier.split("/");
 	const found = readWorkspaceInventory(root).find(
@@ -65,10 +73,14 @@ describe("the root package's #hobo imports", () => {
 		const published = new Map<string, ReadonlySet<string>>();
 		for (const [specifier, target] of imports) {
 			const { dir } = owner(specifier);
+			const subpath = specifier.split("/").slice(2).join("/");
+			if (target.startsWith(`${dir}/dist/`)) {
+				assert.equal(target, builtEntry(dir, subpath), specifier);
+				continue;
+			}
 			const modules = published.get(dir) ?? publishedModules(dir);
 			published.set(dir, modules);
 			assert.ok(modules.has(target), `${specifier}: ${target}`);
-			const subpath = specifier.split("/").slice(2).join("/");
 			assert.ok(
 				subpath === ""
 					? target.endsWith("/src/index.ts")
@@ -85,6 +97,12 @@ describe("the root package's #hobo imports", () => {
 		const modules = publishedModules(kernel);
 		assert.ok(modules.has(`${kernel}/src/order.ts`));
 		assert.equal(modules.has(`${kernel}/src/protobuf-codec.ts`), false);
+	});
+
+	it("refuses a built module the package does not export", () => {
+		const release = "packages/internal/providers/cd/release";
+		assert.equal(builtEntry(release, ""), `${release}/dist/index.js`);
+		assert.throws(() => builtEntry(release, "private"), /does not export/u);
 	});
 
 	it("resolve to the path a relative import would have used", () => {
