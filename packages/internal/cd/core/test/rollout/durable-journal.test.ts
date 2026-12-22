@@ -2,11 +2,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
-import { afterEach, describe, expect, it } from "vitest";
 import {
 	createNodeSqliteDriver,
 	SqliteJournal,
-} from "../../../../data/eventstore-sqlite/src/index.js";
+} from "@hobo/data-eventstore-sqlite";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	type DeltaRecord,
 	DeltaRecordSchema,
