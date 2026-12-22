@@ -15,6 +15,7 @@ Pack for camp • Linux
 Linux guest and container
   https://github.com/pithings/unkernel/tree/8c60aa6
   unkernel 0.3.0-261211-8c60aa6 includes GPL-licensed Linux and an MIT SDK.
+  The kernel here omits its debug names and multiprocessor patch.
   See ../browser/unkernel-LICENSE.txt, ../browser/unkernel-LICENSE-MIT.txt
   and ../browser/unkernel-THIRD-PARTY.md.txt for notices and build inputs.
   BusyBox 1.37.0-musl ARM64, Docker Official Image, GPL-2.0

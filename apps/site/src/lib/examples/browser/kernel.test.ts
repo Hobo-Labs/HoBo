@@ -1,4 +1,8 @@
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { createKernel } from "unkernel/node";
 import { afterEach, expect, it, vi } from "vitest";
+import { singleCpuKernel } from "../../../../scripts/kernel-asset.mjs";
 import { firstBookingCount } from "./booking-start.js";
 import { bootAssets } from "./kernel.js";
 
@@ -44,3 +48,22 @@ it("uses the first successful count, including zero, without another delay", asy
 	await expect(pending).resolves.toBe(0);
 	expect(read).toHaveBeenCalledTimes(2);
 });
+
+it("boots Linux without the debug names and multiprocessor patch", async () => {
+	const original = await readFile(
+		createRequire(import.meta.url).resolve("unkernel/unkernel.wasm"),
+	);
+	const trimmed = singleCpuKernel(original);
+	expect(original.length - trimmed.length).toBeGreaterThan(2_000_000);
+	expect(() => singleCpuKernel(trimmed)).toThrow("no name or unkernel");
+	const machine = await createKernel({
+		kernel: await WebAssembly.compile(new Uint8Array(trimmed)),
+		memoryMiB: 128,
+	});
+	try {
+		const { stdout } = await machine.exec("uname", ["-s"]);
+		expect(stdout.trim()).toBe("Linux");
+	} finally {
+		machine.stop();
+	}
+}, 30_000);
