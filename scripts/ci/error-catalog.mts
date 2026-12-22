@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import ts from "typescript";
+import ts from "typescript-legacy";
 
 // public-contract: where the generated catalog page lives.
 export const CATALOG_PATH = "docs/ci/errors.md";

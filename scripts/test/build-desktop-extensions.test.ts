@@ -78,6 +78,27 @@ describe("Claude Desktop extensions", () => {
 			expect(files.get(name)?.equals(data)).toBe(true);
 	});
 
+	it("keeps the executable bit of a packed binary", () => {
+		const archive = zip([
+			{ name: "tsc", data: Buffer.from("x"), executable: true },
+			{ name: "package.json", data: Buffer.from("{}") },
+		]);
+		const modes = new Map<string, number>();
+		let at = archive.readUInt32LE(archive.length - 6);
+		while (archive.readUInt32LE(at) === 0x02014b50) {
+			const end = at + 46 + archive.readUInt16LE(at + 28);
+			modes.set(
+				archive.toString("utf8", at + 46, end),
+				archive.readUInt32LE(at + 38) >>> 16,
+			);
+			at = end;
+		}
+		expect([...modes]).toEqual([
+			["tsc", 0o100755],
+			["package.json", 0o100644],
+		]);
+	});
+
 	it("stamps the release version and keeps the rest of the manifest", () => {
 		const stamped = Manifest.parse(
 			JSON.parse(
