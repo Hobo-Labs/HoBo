@@ -43,6 +43,25 @@ export const typescriptPackages: readonly Readonly<{
 		),
 	},
 ];
+
+export function isInstalledDependency(
+	packageRoot: string,
+	file: string,
+): boolean {
+	return path.relative(packageRoot, file).split(path.sep)[0] === "node_modules";
+}
+
+export function copyTypescriptPackages(
+	targetPluginRoot: string,
+	packages: typeof typescriptPackages = typescriptPackages,
+): void {
+	for (const { name, root } of packages)
+		cpSync(root, path.join(targetPluginRoot, "node_modules", name), {
+			recursive: true,
+			filter: (file) => !isInstalledDependency(root, file),
+		});
+}
+
 const buildLockPath = path.join(pluginRoot, ".agent-plugin-build.lock");
 const nonPublishingMarker = ".agent-plugin-nonpublishing.json";
 
@@ -329,10 +348,7 @@ export async function buildAgentPlugin(
 		return;
 	}
 	cpSync(fixturesSource, targetFixtures, { recursive: true });
-	for (const { name, root } of typescriptPackages)
-		cpSync(root, path.join(targetPluginRoot, "node_modules", name), {
-			recursive: true,
-		});
+	copyTypescriptPackages(targetPluginRoot);
 	if (agentPluginBuildIsNonPublishing()) {
 		const marker = {
 			publishable: false,
