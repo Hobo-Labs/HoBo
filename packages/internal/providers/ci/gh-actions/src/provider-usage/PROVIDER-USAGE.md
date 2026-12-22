@@ -71,7 +71,7 @@ a month with no usage, whose zero cost
 and an internal failure in the
 [Connect error envelope](https://connectrpc.com/docs/protocol/#error-codes).
 They are not captured traffic. No provider has verified these pacts.
-`test/support/provider-usage-pact.ts` replays them through
+`src/testing/provider-usage-pact.ts` replays them through
 `pactBackedTransport`, one world per vendor;
 `contracts/provider-usage.consumer.test.ts` drives each reader through every
 interaction, and `test/provider-usage.test.ts` reads Depot's documented answers

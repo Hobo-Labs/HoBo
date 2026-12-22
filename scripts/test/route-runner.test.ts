@@ -4192,6 +4192,28 @@ describe("the workflows that route", () => {
 		}
 	});
 
+	it("check out the root manifest wherever they check out package source", () => {
+		const checkouts = readdirSync(join(root, ".github/workflows"))
+			.map((name) => ({ name, text: read(`.github/workflows/${name}`) }))
+			.flatMap(({ name, text }) =>
+				text
+					.split("sparse-checkout: |\n")
+					.slice(1)
+					.map((rest) => ({
+						name,
+						paths: (/^(?: {12}\S.*\n)+/u.exec(rest)?.[0] ?? "")
+							.split("\n")
+							.map((line) => line.trim()),
+					})),
+			)
+			.filter(({ paths }) =>
+				paths.includes("packages/internal/ci/core/src/pool-authorization.ts"),
+			);
+		assert.equal(checkouts.length, 4);
+		for (const { name, paths } of checkouts)
+			assert.ok(paths.includes("package.json"), name);
+	});
+
 	it("check out the committed routing policy", () => {
 		for (const path of routed)
 			assert.ok(

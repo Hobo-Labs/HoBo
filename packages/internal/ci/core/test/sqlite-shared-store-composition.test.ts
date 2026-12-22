@@ -6,7 +6,6 @@ import {
 	ProviderAccountExposureSchema,
 } from "@hobo/economics-broker";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { githubCiProviders } from "../../../providers/ci/gh-actions/src/provider-contracts.js";
 import {
 	ConfigurationSchema,
 	ConnectionSchema,
@@ -20,6 +19,7 @@ import {
 } from "../src/shared-budget.js";
 import { SqliteCiStore } from "../src/sqlite-store.js";
 import { LeaseStore } from "../src/store.js";
+import { hostedRunnerProviders } from "./fixtures/hosted-runner-providers.js";
 import {
 	createBudgetStoreFixture,
 	NOW,
@@ -67,7 +67,7 @@ describe("real SQLite CI and parent authority composition", () => {
 				now: () => NOW,
 			});
 			const store = new SqliteCiStore(join(h.directory, "ci.sqlite"), {
-				providers: githubCiProviders,
+				providers: hostedRunnerProviders,
 				sharedBudget: hooks,
 			});
 			cleanup.push(() => store.close());
@@ -174,7 +174,7 @@ describe("real SQLite CI and parent authority composition", () => {
 				now: () => NOW,
 			});
 			const store = new LeaseStore(":memory:", undefined, {
-				providers: githubCiProviders,
+				providers: hostedRunnerProviders,
 				sharedBudget: hooks,
 			});
 			cleanup.push(() => store.close());
@@ -238,7 +238,7 @@ describe("real SQLite CI and parent authority composition", () => {
 				],
 			};
 			const store = new LeaseStore(":memory:", undefined, {
-				providers: githubCiProviders,
+				providers: hostedRunnerProviders,
 				sharedBudget: createCiSharedBudgetHooks({
 					authority: h.parent,
 					quoteLease,
@@ -342,7 +342,7 @@ describe("real SQLite CI and parent authority composition", () => {
 				now: () => NOW,
 			});
 			const store = new LeaseStore(":memory:", undefined, {
-				providers: githubCiProviders,
+				providers: hostedRunnerProviders,
 				sharedBudget: hooks,
 			});
 			cleanup.push(() => store.close());
@@ -411,7 +411,7 @@ describe("real SQLite CI and parent authority composition", () => {
 	it("refuses a common policy without a shared authority", () => {
 		const h = setup();
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 		});
 		cleanup.push(() => store.close());
 		store.configure(h.config, 0, NOW);
@@ -429,7 +429,7 @@ describe("real SQLite CI and parent authority composition", () => {
 			now: () => NOW,
 		});
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 			sharedBudget: hooks,
 		});
 		cleanup.push(() => store.close());
@@ -450,7 +450,7 @@ describe("real SQLite CI and parent authority composition", () => {
 			now: () => NOW,
 		});
 		const store = new LeaseStore(":memory:", database, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 			sharedBudget: hooks,
 		});
 		cleanup.push(() => store.close());
@@ -474,7 +474,7 @@ describe("real SQLite CI and parent authority composition", () => {
 		const h = setup();
 		const database = new DatabaseSync(":memory:");
 		const store = new LeaseStore(":memory:", database, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 			sharedBudget: createCiSharedBudgetHooks({
 				authority: h.parent,
 				quoteLease,
@@ -557,7 +557,7 @@ describe("real SQLite CI and parent authority composition", () => {
 			now: () => NOW,
 		});
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 			sharedBudget: hooks,
 		});
 		cleanup.push(() => store.close());
@@ -585,7 +585,7 @@ describe("real SQLite CI and parent authority composition", () => {
 				store.get(lease.id)?.state === "cancelled",
 		});
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 			sharedBudget: {
 				...actual,
 				releaseUnused(lease, evidenceRef) {
@@ -663,7 +663,7 @@ describe("real SQLite CI and parent authority composition", () => {
 			now: () => NOW,
 		});
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 			sharedBudget: {
 				...actual,
 				reserve(lease, measurements) {
@@ -714,7 +714,7 @@ describe("real SQLite CI and parent authority composition", () => {
 				evidence.providerAccounts[0].liabilityMicros === 0,
 		});
 		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
+			providers: hostedRunnerProviders,
 			sharedBudget: hooks,
 		});
 		cleanup.push(() => store.close());

@@ -18,3 +18,5 @@ if (label) {
 ```
 
 The root and `runner-order` entry points work in the browser. The `runner-order-catalog` entry point also supplies server-side spend and provider health readers. `provider-contracts` exports the registered `githubCiProviders` map and `runner-financial-catalog` exports dated prices and billing models. Use the `@hobo` scope inside this workspace.
+
+The tests here also run `@hobo/ci-core`'s policy parsing, routing, runner-order walk, runner routing and usage report with this catalog's provider contracts, labels and prices, importing ci-core by package name. `scripts/runner-routing-docs.ts` regenerates the generated sections of the site's runner routing pages from this catalog (`node --import ./scripts/lib/ts-loader.mts packages/internal/providers/ci/runner-catalog/scripts/runner-routing-docs.ts`, or `--check` to list stale pages); `test/runner-routing-docs.test.ts` fails when a page is stale. `test/agent37-policy.oracle.test.ts` is a `@tanstack/oracles` law over the Agent37 pool contract, type-checked by `tsconfig.check.json` and linted by `pnpm run lint:oracles`.

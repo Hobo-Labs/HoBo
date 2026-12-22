@@ -220,7 +220,7 @@ describe("the reroute sweep", () => {
 				if (path.endsWith(settlesOn)) cancelled = true;
 				return new Response(null, { status: 202 });
 			}
-			if (path.startsWith("/actions/runs?status=queued"))
+			if (/^\/actions\/runs\?status=(?:queued|failure)&/u.test(path))
 				return Response.json({ workflow_runs: [] });
 			if (path.startsWith("/actions/runs?status=in_progress"))
 				return Response.json(strandedPage(attempt));
@@ -613,14 +613,15 @@ describe("keeping the sweep inside the shared GITHUB_TOKEN budget", () => {
 		assert.ok(lines.some((line) => line.includes("successful run covered")));
 	});
 
-	it("always sweeps a scheduled or dispatched run, without reading a jobs page for young runs", async () => {
+	it("always sweeps a scheduled or dispatched run, reading the last sweep's jobs page but none for young runs", async () => {
 		const { paths } = await reads({ GITHUB_EVENT_NAME: "schedule" }, gatePage);
 		assert.ok(
-			!paths.some((path) =>
-				path.startsWith("/actions/workflows/merge-queue-reaper.yml"),
-			),
+			!paths.some((path) => path.endsWith("?event=workflow_run&per_page=30")),
 		);
 		assert.ok(paths.some((path) => path.startsWith("/actions/runs?status=")));
-		assert.ok(!paths.some((path) => path.includes("/jobs")), paths.join("\n"));
+		assert.deepEqual(
+			paths.filter((path) => path.includes("/jobs")),
+			["/actions/runs/10/jobs?filter=latest"],
+		);
 	});
 });

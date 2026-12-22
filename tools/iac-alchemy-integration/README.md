@@ -5,7 +5,7 @@ with the packages it may not depend on: Bindles from `@hobo/bindles`, pricing
 from `@hobo/economics-pricing`, budget admission from `@hobo/economics-broker`
 and route ranking from `@hobo/economics-dispatcher`. Every package is imported
 by its public name, so turbo and impact selection see each edge. It publishes
-nothing and no package imports it.
+nothing. Yard packages take it as a dev dependency for its test helpers.
 
 ## Contents
 
@@ -19,12 +19,16 @@ nothing and no package imports it.
   dispatcher and admitted, held or denied by the broker's budget authority.
 - `test/financial-routing.typecheck.ts`: type-level proof that the provider,
   dispatcher and broker financial expectations are assignable to each other.
+- `test/financial-modes.test.ts`: priced and unpriced admission modes of the
+  Alchemy provider against broker quotes and reservations.
 - `test/binding-financial-inventory.test.ts`: financial coverage of plan
   bindings against target pricing.
 - `test/bindle-topic-provider-neutral.test.ts`,
   `test/existing-connection.test.ts` and `test/hosted-primitive.test.ts`:
   Bindles mapped to Alchemy topics, existing external connections and hosted
   primitives through the test providers.
+- `src/testing/yard-plan.ts`, exported as `./testing/yard-plan`: previews a
+  Yard's mapped resources and asserts their pricing coverage.
 - `test/alchemy-home.setup.ts`: Vitest global setup that gives the run its own
   `ALCHEMY_HOME`.
 - `vitest.config.ts` merges the repository `vitest.config.ts` with one worker

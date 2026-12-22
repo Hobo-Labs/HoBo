@@ -201,7 +201,8 @@ The model explores one application and two requests sharing one capacity slot.
 On Linux x64 with Docker, `pnpm --filter @hobo/yard-aws run test:aws-emulator`
 runs the mapped AWS resources and budget-routing scenarios against both the
 Vercel Labs AWS emulator and the official AWS Emulator. The runner verifies the pinned package
-before starting Docker. On hosted pushes Actions caches the archive and the
+before starting Docker. `test/aws-emulator-download.test.ts` covers the ranged
+download without a network. On hosted pushes Actions caches the archive and the
 runner verifies it again on every hit. Seven mapper suites run while the
 isolated containers start. The remaining suites use the live endpoints. The component
 scenarios load the repository TypeScript loader and the WIT toolchain through
@@ -683,7 +684,8 @@ The pricing-model lane runs that model and its mutation and witness checks
 through the shared bounded model checker.
 
 Its tests import shared fixtures through package exports
-(`@hobo/testing-conformance/cloud`, `@hobo/economics-pricing/testing`), never
+(`@hobo/testing-conformance/cloud`, `@hobo/economics-pricing/testing`), and the
+atomic queue log bounds through `@hobo/runtime-core/atomic-queue-log`, never
 through `../` paths into another package.
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
@@ -701,3 +703,6 @@ and removes the profile when the file ends.
 ## Ordering
 
 Tests compare mapped resources as `(FQN, Type)` key tuples ordered by `compareKeyTuples` from `@hobo/core/order`, not by the string form of each pair.
+
+Plan tests import their preview and pricing helpers from
+`@hobo/iac-alchemy-integration/testing/yard-plan`.

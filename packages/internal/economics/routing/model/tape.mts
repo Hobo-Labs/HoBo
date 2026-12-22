@@ -1,5 +1,5 @@
 import { solveSmt } from "@hobo/model-check/smt";
-import "../../calculator/model/journal-blocks.mts";
+import "@hobo/economics-calculator/model/journal-blocks";
 import { deepStrictEqual, ok } from "node:assert/strict";
 import type ts from "typescript";
 import { bind, parse, read } from "./syntax.mts";
