@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
@@ -16,6 +17,10 @@ import {
 	moduleFactsCache,
 } from "./module-facts-cache.mts";
 import type { BoundaryVerdict } from "./package-boundaries-verdict.mts";
+import {
+	packageOwnerLookup,
+	relativeImportTarget,
+} from "./relative-imports.mts";
 import { readModule } from "./test-import-specifiers.mts";
 import { listPackageDirs } from "./workspace-packages.mts";
 
@@ -154,6 +159,73 @@ function collectSourceEdges(
 	return edges;
 }
 
+const RELATIVE_SPECIFIER = /["'`]\.\.?\//u;
+const UNSCANNED_PATH = /^external\/|(?:^|\/)(?:node_modules|dist)\//u;
+const RELATIVE_CROSS_PACKAGE_IMPORT = "relative-cross-package-import";
+
+type BoundaryViolation = BoundaryVerdict["violations"][number];
+
+function trackedFiles(root: string): string[] {
+	const listed = spawnSync("git", ["ls-files", "-z", "--cached"], {
+		cwd: root,
+		encoding: "utf8",
+		maxBuffer: 256 * 1024 * 1024,
+	});
+	if (listed.status !== 0)
+		throw new Error(`package-boundaries: git ls-files failed in ${root}`);
+	return listed.stdout.split("\0").filter((path) => path !== "");
+}
+
+function readTracked(root: string, file: string): string | undefined {
+	try {
+		return readFileSync(join(root, file), "utf8");
+	} catch {
+		return undefined;
+	}
+}
+
+function collectRelativeImportViolations(
+	root: string,
+	facts: ModuleFactsCache,
+): BoundaryViolation[] {
+	const packageDirs = listPackageDirs(root).filter(
+		(dir) => !UNSCANNED_PATH.test(`${dir}/`),
+	);
+	const ownerOf = packageOwnerLookup(
+		new Map(packageDirs.map((dir) => [dir, dir])),
+	);
+	const violations: BoundaryViolation[] = [];
+	for (const file of trackedFiles(root)) {
+		if (!SOURCE_FILE.test(file) || UNSCANNED_PATH.test(file)) continue;
+		const importer = ownerOf(file);
+		if (importer === undefined) continue;
+		const source = readTracked(root, file);
+		if (source === undefined || !RELATIVE_SPECIFIER.test(source)) continue;
+		const { imports } = facts.read(file, source, () =>
+			readModule(source, file),
+		);
+		for (const { specifier } of imports) {
+			const target = relativeImportTarget(file, specifier);
+			if (!target?.insideRepository) continue;
+			const owner = ownerOf(target.path);
+			if (owner === undefined || owner === importer) continue;
+			violations.push({
+				rule: RELATIVE_CROSS_PACKAGE_IMPORT,
+				from_path: importer,
+				to_path: owner,
+				file,
+				specifier,
+				effect: "deny",
+			});
+		}
+	}
+	return violations;
+}
+
+function relativeImportError(violation: BoundaryViolation): string {
+	return `import ${violation.to_path} by its package name, not a relative path: ${violation.file} imports "${violation.specifier}"`;
+}
+
 export function validateBoundaries(root: string): BoundaryVerdict {
 	const facts = moduleFactsCache(root, defaultLintCacheDir(root));
 	const packageJsonFiles = listPackageJsonFiles(root);
@@ -178,6 +250,7 @@ export function validateBoundaries(root: string): BoundaryVerdict {
 			...collectSourceEdges(root, packageDir, packageMap, facts),
 		);
 	}
+	const relativeImports = collectRelativeImportViolations(root, facts);
 	facts.save();
 
 	const edges = mergeWorkspaceEdges(discovered);
@@ -185,7 +258,15 @@ export function validateBoundaries(root: string): BoundaryVerdict {
 	const cycles = detectWorkspaceCycles(edges);
 	return {
 		edges: edges.map((edge) => ({ from_path: edge.from, to_path: edge.to })),
-		violations: [...boundary.violations, ...cycles.violations],
-		errors: [...boundary.errors, ...cycles.errors],
+		violations: [
+			...boundary.violations,
+			...cycles.violations,
+			...relativeImports,
+		],
+		errors: [
+			...boundary.errors,
+			...cycles.errors,
+			...relativeImports.map(relativeImportError),
+		],
 	};
 }

@@ -38,6 +38,7 @@ export {
 	githubResolverRegistry,
 } from "./resolver.js";
 export {
+	GITHUB_BLOB_UPLOAD_MAX_BYTES,
 	gitBlobSha,
 	gitTreeSha,
 	loadSiteContent,
