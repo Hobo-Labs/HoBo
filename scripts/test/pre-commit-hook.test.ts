@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+	chmodSync,
 	copyFileSync,
 	existsSync,
 	mkdirSync,
@@ -19,6 +20,9 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const HOOK = ".githooks/pre-commit";
 const LAUNCHER = "scripts/dev/run-script.mts";
+const PINNED_NODE = "scripts/lib/pinned-node.sh";
+const NODE_PIN = process.versions.node.split(".")[0];
+const OLD_NODE_VERSION = "v22.24.0";
 
 const scratch: string[] = [];
 after(() => {
@@ -111,10 +115,14 @@ function fixture(): string {
 	writeFileSync(join(repo, "README"), "fixture\n");
 	git(repo, ["add", "README"]);
 	git(repo, ["commit", "--quiet", "--no-verify", "-m", "fixture"]);
-	for (const file of [HOOK, LAUNCHER]) {
+	for (const file of [HOOK, LAUNCHER, PINNED_NODE]) {
 		mkdirSync(dirname(join(repo, file)), { recursive: true });
 		copyFileSync(join(root, file), join(repo, file));
 	}
+	writeFileSync(
+		join(repo, "mise.toml"),
+		`[tools]\nnode = "${NODE_PIN}"\npnpm = "10.33.4"\n`,
+	);
 	writeFileSync(join(repo, "record.mjs"), RECORD);
 	writeFileSync(join(repo, "fetch.mjs"), FETCH);
 	writeFileSync(
@@ -147,6 +155,22 @@ function hook(repo: string, extra: Record<string, string> = {}) {
 		encoding: "utf8",
 		env: { ...baseEnv, ...extra },
 	});
+}
+
+function executable(dir: string, name: string, body: string): void {
+	const file = join(dir, name);
+	writeFileSync(file, `#!/bin/sh\n${body}\n`);
+	chmodSync(file, 0o755);
+}
+
+function pathWithRecordingOldNode(repo: string): string {
+	const bin = tempDir();
+	executable(
+		bin,
+		"node",
+		`[ "$1" = --version ] && echo ${OLD_NODE_VERSION} && exit 0\necho "$@" >>"${join(repo, "old-node-ran")}"\nexit 1`,
+	);
+	return [bin, osBinWithoutPackageManagers()].join(":");
 }
 
 type Call = { readonly name: string; readonly args: readonly string[] };
@@ -277,5 +301,37 @@ describe(".githooks/pre-commit", () => {
 			assert.equal(result.status, 0, `${value}: ${result.stderr}`);
 			assert.equal(calls(repo).at(-1)?.name, "check:relevant:staged", value);
 		}
+	});
+
+	it("runs every lane, children included, under mise's Node when PATH has an old one", () => {
+		const repo = fixture();
+		const mise = tempDir();
+		executable(
+			mise,
+			"mise",
+			`[ "$*" = "which node" ] && echo "${join(nodeBin, "node")}"`,
+		);
+		const result = hook(repo, {
+			PATH: [mise, pathWithRecordingOldNode(repo)].join(":"),
+		});
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(calls(repo).length, 7);
+		assert.equal(existsSync(join(repo, "old-node-ran")), false);
+	});
+
+	it("stops before any lane when only an old Node can be found", () => {
+		const repo = fixture();
+		const PATH = pathWithRecordingOldNode(repo);
+		const result = hook(repo, { PATH });
+		assert.equal(result.status, 1);
+		assert.ok(result.stderr.includes(OLD_NODE_VERSION), result.stderr);
+		assert.ok(result.stderr.includes(`pins Node ${NODE_PIN}`), result.stderr);
+		assert.match(
+			result.stderr,
+			/bash scripts\/dev\/bootstrap\.sh --project-only/u,
+		);
+		assert.deepEqual(calls(repo), []);
+		assert.equal(existsSync(join(repo, "old-node-ran")), false);
+		assert.equal(hook(repo, { PATH, HOBO_SKIP_HOOKS: "1" }).status, 0);
 	});
 });
