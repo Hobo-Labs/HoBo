@@ -175,7 +175,7 @@ type Json =
 	| { readonly [key: string]: Json };
 type RootPackageJson = {
 	scripts?: { readonly [name: string]: string };
-	pnpm?: { overrides: { readonly [name: string]: string } };
+	packageManager?: string;
 };
 
 const json = (value: Json) => `${JSON.stringify(value, null, 2)}\n`;
@@ -186,7 +186,6 @@ const BASE = {
 	"package.json": json({
 		scripts: { build: "turbo run build" },
 		packageManager: "pnpm@10.33.4",
-		pnpm: { overrides: {} },
 	}),
 	"turbo.json": json(TURBO),
 	"deploy/release/oci-images.json": json(MANIFEST),
@@ -465,7 +464,6 @@ describe("affected release OCI images", () => {
 			json({
 				scripts: { build: "turbo run build" },
 				packageManager: "pnpm@10.33.4",
-				pnpm: { overrides: {} },
 				...extra,
 			});
 		expect(
@@ -475,7 +473,7 @@ describe("affected release OCI images", () => {
 		).toEqual([]);
 		expect(
 			affected({
-				"package.json": rootPackage({ pnpm: { overrides: { zod: "4.4.4" } } }),
+				"package.json": rootPackage({ packageManager: "pnpm@10.33.5" }),
 			}),
 		).toEqual(ALL);
 		expect(

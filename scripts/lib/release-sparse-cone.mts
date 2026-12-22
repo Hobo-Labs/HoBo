@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { releaseOciInputSparseCones } from "../release/release-oci-affected.mts";
 import { depsContextPaths } from "./deps-key.mts";
 import { loadReleaseOciManifest } from "./release-oci-contract.mts";
+import { readWorkspaceMap } from "./workspace-packages.mts";
 
 /** Repo-root files listed explicitly in sparse cones (not directory cones). */
 export const RELEASE_ROOT_FILES = [
@@ -23,11 +24,8 @@ export const MISE_LOCK_SPARSE_CONES = [".mise/locks"] as const;
 export const PNPM_PATCHES_SPARSE_CONES = ["patches"] as const;
 
 export function pnpmPatchFiles(repoRoot: string): readonly string[] {
-	const manifest = JSON.parse(
-		readFileSync(join(repoRoot, "package.json"), "utf8"),
-	) as { pnpm?: { patchedDependencies?: Record<string, string> } };
 	return Object.freeze(
-		Object.values(manifest.pnpm?.patchedDependencies ?? {}).sort(),
+		Object.values(readWorkspaceMap(repoRoot, "patchedDependencies")).sort(),
 	);
 }
 

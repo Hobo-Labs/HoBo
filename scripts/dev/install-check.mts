@@ -14,7 +14,10 @@ import {
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { commandForPlatform } from "../lib/env.ts";
-import { listPackageDirs } from "../lib/workspace-packages.mts";
+import {
+	listPackageDirs,
+	readWorkspaceMap,
+} from "../lib/workspace-packages.mts";
 
 const state = "node_modules/.pnpm-workspace-state-v1.json";
 const lifecycle = [
@@ -63,8 +66,8 @@ export function installDigest(root: string): string | undefined {
 			if (dir && manifest.scripts?.prepare) return;
 			if (!dir) {
 				if (!manifest.scripts?.prepare) return;
-				for (const patch of Object.values<string>(
-					manifest.pnpm?.patchedDependencies ?? {},
+				for (const patch of Object.values(
+					readWorkspaceMap(root, "patchedDependencies"),
 				))
 					add(patch);
 			}
