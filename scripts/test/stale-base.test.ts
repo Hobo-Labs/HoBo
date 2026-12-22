@@ -21,6 +21,7 @@ import {
 const PACKAGES = new Set([
 	"packages/internal/ci/core/package.json",
 	"packages/internal/providers/secrets/bitwarden/package.json",
+	"packages/internal/providers/secrets/infisical/package.json",
 	"apps/cli/package.json",
 	"apps/site/package.json",
 ]);
@@ -142,6 +143,20 @@ describe("stale base", () => {
 			assert.deepEqual(staleReasons(config, delta(file)), [], file);
 			assert.deepEqual(staleReasons(delta(file), config), [], file);
 		}
+	});
+	it("queues #6626's pacts after main changed linted files in other packages", () => {
+		const infisical = "packages/internal/providers/secrets/infisical";
+		const pact = delta(`${infisical}/contracts/pacts/infisical-api.pact.json`);
+		const elsewhere = delta(
+			"packages/internal/providers/secrets/bitwarden/test/client.test.ts",
+			"scripts/ci/stale-base.mts",
+		);
+		assert.deepEqual(staleReasons(elsewhere, pact), []);
+		assert.deepEqual(staleReasons(pact, elsewhere), []);
+		const ownTest = delta(`${infisical}/test/client.test.ts`);
+		const shared = [`the base changed ${infisical}, which it also changes`];
+		assert.deepEqual(staleReasons(ownTest, pact), shared);
+		assert.deepEqual(staleReasons(pact, ownTest), shared);
 	});
 	it("refuses a whole-tree guard test change checked before the base changed any file", () => {
 		const removedLiteral = delta(

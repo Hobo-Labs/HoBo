@@ -66,8 +66,7 @@ export function deltaOf(paths: readonly string[], inputs: LaneInputs): Delta {
 				(file) =>
 					file === "oxlint.config.ts" ||
 					file === ".gitignore" ||
-					file.startsWith("tools/oxlint/") ||
-					file.endsWith(".pact.json"),
+					file.startsWith("tools/oxlint/"),
 			),
 		biomeInputs:
 			driver ||
