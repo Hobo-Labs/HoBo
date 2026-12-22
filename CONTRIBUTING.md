@@ -199,6 +199,7 @@ from the workspace directory so they load the same compiler as the package.
 - `@hobo/core` preserves leading U+FEFF in native AST strings.
 - `@hobo/management`
 - `@hobo/stations`
+- `@hobo/trails`
 
 `pnpm run test:scripts` builds the example site’s dependencies
 before the production WIT integration imports the browser and deployment providers.
