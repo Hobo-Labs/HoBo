@@ -1,11 +1,6 @@
 import { createHash } from "node:crypto";
-import {
-	clone,
-	create,
-	fromJson,
-	type "MessageInitShape" as MessageInitializer,
-	toJson,
-} from "@bufbuild/protobuf";
+import type { "MessageInitShape" as MessageInitializer } from "@bufbuild/protobuf";
+import { clone, create, fromJson, toJson } from "@bufbuild/protobuf";
 import {
 	canonicalJson,
 	parseEffectSpec,

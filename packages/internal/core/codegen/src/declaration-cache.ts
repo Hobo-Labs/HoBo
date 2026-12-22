@@ -15,30 +15,10 @@ export interface DeclarationCache {
 
 export const DECLARATION_CACHE_LIMIT = 2048;
 
-interface Held {
-	readonly source: ts.SourceFile;
-	readonly file: string;
-	readonly options: ts.CompilerOptions;
-	readonly scriptKind: ts.ScriptKind;
-	readonly format: ts.ResolutionMode;
-}
-
 export function createDeclarationCache(
 	limit = DECLARATION_CACHE_LIMIT,
 ): DeclarationCache {
-	const registry = typescript.createDocumentRegistry(
-		typescript.sys.useCaseSensitiveFileNames,
-		typescript.sys.getCurrentDirectory(),
-	);
-	const held = new Map<string, Held>();
-	let revision = 0;
-	const release = (entry: Held) =>
-		registry.releaseDocument(
-			entry.file,
-			entry.options,
-			entry.scriptKind,
-			entry.format,
-		);
+	const held = new Map<string, ts.SourceFile>();
 	return {
 		get size() {
 			return held.size;
@@ -47,35 +27,23 @@ export function createDeclarationCache(
 			const format = isJsonNumber(languageVersion)
 				? undefined
 				: languageVersion.impliedNodeFormat;
-			const key = `${registry.getKeyForCompilationSettings(options)}\0${format ?? ""}\0${resolve(file)}`;
+			const key = JSON.stringify([resolve(file), options, format]);
 			const previous = held.get(key);
 			held.delete(key);
-			if (previous) {
-				if (previous.source.text === text) {
-					held.set(key, previous);
-					return previous.source;
-				}
-				release(previous);
-			}
-			const source = registry.acquireDocument(
-				file,
-				options,
-				typescript.ScriptSnapshot.fromString(text),
-				String(++revision),
-				typescript.ScriptKind.TS,
-				languageVersion,
-			);
-			held.set(key, {
-				source,
-				file,
-				options,
-				scriptKind: typescript.ScriptKind.TS,
-				format,
-			});
-			for (const [oldest, entry] of held) {
+			const source =
+				previous?.text === text
+					? previous
+					: typescript.createSourceFile(
+							file,
+							text,
+							languageVersion,
+							true,
+							typescript.ScriptKind.TS,
+						);
+			held.set(key, source);
+			for (const oldest of held.keys()) {
 				if (held.size <= limit) break;
 				held.delete(oldest);
-				release(entry);
 			}
 			return source;
 		},

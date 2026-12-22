@@ -584,9 +584,10 @@ describe("ambient @trainable classes in hobo stub", { timeout: 60_000 }, () => {
 			});
 			expect(parsed, jsx).toBeDefined();
 			if (parsed === undefined) return;
-			expect(ts.getOutputFileNames(parsed, source, false), jsx).toEqual([
-				join(projectRoot, "src", emitted),
-			]);
+			const program = ts.createProgram(parsed.fileNames, parsed.options);
+			const outputs: string[] = [];
+			program.emit(program.getSourceFile(source), (name) => outputs.push(name));
+			expect(outputs, jsx).toEqual([join(projectRoot, "src", emitted)]);
 			expect(
 				ts.resolveModuleName(
 					`../${emitted}`,
@@ -660,7 +661,7 @@ describe("ambient @trainable classes in hobo stub", { timeout: 60_000 }, () => {
 			"a jsx value of the wrong type",
 			JSON.stringify({ compilerOptions: { jsx: 5 } }),
 			undefined,
-			/TS5024 Compiler option 'jsx' requires a value of type string/,
+			/TS5024 Compiler option 'jsx' requires a value of type enum/,
 		],
 		[
 			"a syntax error",
