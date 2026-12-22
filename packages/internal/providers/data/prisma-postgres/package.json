@@ -40,7 +40,7 @@
 		"@hobo/redaction-test-harness": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@types/node": "^22.15.29",
-		"typescript": "^6.0.3",
+		"typescript": "7.1.2",
 		"vitest": "^5.1.2"
 	},
 	"scripts": {
