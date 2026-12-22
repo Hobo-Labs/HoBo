@@ -65,6 +65,12 @@ describe("the rendered definitions", () => {
 		expect(unit).not.toContain("Environment=");
 	});
 
+	it("systemd: keeps a $ in a variable, which Environment= does not expand", () => {
+		expect(
+			renderSystemdUnit(POSIX_ARGV, { HOBO_HOME: "/srv/a$b 100%" }),
+		).toContain('Environment="HOBO_HOME=/srv/a$b 100%%"');
+	});
+
 	it("refuses a line break the unit or plist would read as structure", () => {
 		expect(() =>
 			renderSystemdUnit(POSIX_ARGV, {
@@ -95,9 +101,10 @@ describe("the rendered definitions", () => {
 		);
 	});
 
-	it("passes on only the HOBO_FLEET_ variables the agent reads, never a test-only one", () => {
+	it("passes on HOBO_HOME and the HOBO_FLEET_ variables the agent reads, never a test-only one", () => {
 		expect(
 			serviceEnvironment({
+				HOBO_HOME: "/srv/hobo",
 				HOBO_FLEET_AUTHORITY_URL: "https://a.test",
 				HOBO_FLEET_TENANT: "acme",
 				HOBO_FLEET_NATS_SERVER_BIN: "/bin/nats-server",
@@ -105,6 +112,7 @@ describe("the rendered definitions", () => {
 				PATH: "/bin",
 			}),
 		).toEqual({
+			HOBO_HOME: "/srv/hobo",
 			HOBO_FLEET_AUTHORITY_URL: "https://a.test",
 			HOBO_FLEET_TENANT: "acme",
 		});
@@ -126,6 +134,7 @@ describe("installService", () => {
 		setEnv("HOME", home);
 		setEnv("USERPROFILE", home);
 		setEnv("XDG_CONFIG_HOME", undefined);
+		setEnv("HOBO_HOME", undefined);
 		for (const name of Object.keys(process.env))
 			if (name.startsWith("HOBO_FLEET_")) setEnv(name, undefined);
 		for (const [name, value] of Object.entries(ENVIRONMENT))
@@ -152,6 +161,21 @@ describe("installService", () => {
 		);
 		expect((await stat(installed.value)).mode & 0o777).toBe(0o644);
 	});
+
+	it.each(["linux", "darwin"] as const)(
+		"records the HoBo home it was installed with on %s, so the service finds the same enrollment",
+		async (platform) => {
+			const chosen = join(home, "chosen-home");
+			setEnv("HOBO_HOME", chosen);
+			const installed = await installService(platform, POSIX_ARGV);
+			if (!installed.ok) throw new Error(installed.error.message);
+			expect(await readFile(installed.value, "utf8")).toContain(
+				platform === "linux"
+					? `Environment="HOBO_HOME=${chosen}"`
+					: `<key>HOBO_HOME</key>\n\t\t<string>${chosen}</string>`,
+			);
+		},
+	);
 
 	it("honours XDG_CONFIG_HOME for the systemd unit", async () => {
 		const config = join(home, "xdg");
