@@ -30,7 +30,7 @@
 		"esbuild": "0.28.2"
 	},
 	"devDependencies": {
-		"typescript": "^6.0.3",
+		"typescript": "7.1.2",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"vitest": "^5.1.2",
 		"@hobo/runtime-local": "workspace:*",
