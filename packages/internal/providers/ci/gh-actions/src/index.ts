@@ -4,7 +4,10 @@ export type {
 	RoutingSlipRelay,
 } from "./_generated/routing_slip_pb.js";
 export { createActionsBackend } from "./actions-backend.js";
-export { createAdmissionOrder } from "./admission-order.js";
+export {
+	createAdmissionOrder,
+	mainTrainReleasePhase,
+} from "./admission-order.js";
 export {
 	ciD1CacheBindle,
 	ciGithubAppBindle,
@@ -423,6 +426,7 @@ export {
 	type WorkerStoreChoice,
 	type WorkerStorePlan,
 } from "./isolated-worker/worker-store.js";
+export { workflowJobTimeoutMinutes } from "./isolated-worker/workflow-job-timeout.js";
 export {
 	createJobDurations,
 	type JobDurations,

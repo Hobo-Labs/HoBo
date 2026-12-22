@@ -841,6 +841,10 @@ to its full class forever, and a stamp exactly one window old has expired.
 A job's heap, Turbo and Vitest limits come from `computeJobMemoryConfig`. The
 package exports it so `scripts/ci/memory-env.mts` computes the same limits
 before install.
+The package index also exports the per-job limits that
+`scripts/test/push-release-ghcr-images.test.ts` checks release image jobs
+against: `storageClassForJob`, `workflowJobTimeoutMinutes` and
+`mainTrainReleasePhase`.
 Process-spawning restore tests use a 15-second Vitest deadline for slow local
 filesystems and parallel package runs; database and child-process locks retain
 their own shorter timeouts.
