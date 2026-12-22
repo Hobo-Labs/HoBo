@@ -106,8 +106,8 @@ function publish(prefix: string, bytes: Uint8Array) {
 	return { url: name, sha256: digest };
 }
 
-const unused: Plugin = {
-	name: "unused-native-packages",
+const natives: Plugin = {
+	name: "native-packages",
 	setup(bundle) {
 		bundle.onResolve(
 			{ filter: /^(@anthropic-ai\/claude-agent-sdk|ffi-rs|@lydell\/.*)$/ },
@@ -115,6 +115,13 @@ const unused: Plugin = {
 		);
 		bundle.onLoad({ filter: /.*/, namespace: "unused" }, () => ({
 			contents: "module.exports = {}",
+		}));
+		bundle.onResolve({ filter: /^@libfx\/libfx-linux-arm64-gnu$/ }, () => ({
+			path: "libfx",
+			namespace: "guest-addon",
+		}));
+		bundle.onLoad({ filter: /.*/, namespace: "guest-addon" }, () => ({
+			contents: 'export default new URL("./libfx.node", import.meta.url)',
 		}));
 	},
 };
@@ -162,7 +169,7 @@ async function buildHarness(id: string) {
 			minify: true,
 			logLevel: "error",
 			external: ["*.node", "bun:*"],
-			plugins: [unused],
+			plugins: [natives],
 			banner,
 		});
 		writeFileSync(
