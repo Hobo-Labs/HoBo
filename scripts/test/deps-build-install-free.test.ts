@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { after, describe, it } from "node:test";
@@ -111,6 +118,32 @@ describe("deps build telemetry read without a schema library", () => {
 				delete process.env.HOBO_CI_DEPS_BUILD_TELEMETRY_PATH;
 			else process.env.HOBO_CI_DEPS_BUILD_TELEMETRY_PATH = prior;
 		}
+	});
+
+	it("keeps telemetry in the user's HoBo home when HOBO_HOME is blank", () => {
+		const root = mkdtempSync(join(tmpdir(), "deps-telemetry-"));
+		roots.push(root);
+		const saved = spawnSync(
+			process.execPath,
+			[
+				"--experimental-strip-types",
+				"--no-warnings",
+				"--import",
+				join(REPO_ROOT, "scripts/lib/ts-source-resolve.mts"),
+				"--input-type=module",
+				"--eval",
+				`import { saveDepsBuildTelemetry } from ${JSON.stringify(pathToFileURL(join(REPO_ROOT, "scripts/lib/deps-build-headroom.mts")).href)};
+saveDepsBuildTelemetry({ peakDockerInodes: 1 });`,
+			],
+			{
+				encoding: "utf8",
+				env: { PATH: process.env.PATH, HOME: root, HOBO_HOME: "" },
+			},
+		);
+		assert.equal(saved.status, 0, saved.stderr);
+		assert.ok(
+			existsSync(join(root, ".hobo", "ci", "deps-build-telemetry.json")),
+		);
 	});
 
 	it("saves telemetry into a directory that does not exist yet", () => {
