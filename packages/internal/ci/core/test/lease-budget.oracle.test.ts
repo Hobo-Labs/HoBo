@@ -3,7 +3,6 @@ import { isDeepStrictEqual } from "node:util";
 import { create } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
-import { githubCiProviders as oracleProviders } from "../../../providers/ci/runner-catalog/src/provider-contracts.js";
 import {
 	AccountSchema,
 	JobSchema,
@@ -12,6 +11,7 @@ import {
 } from "../src/_generated/ci_pb.js";
 import { parseConfiguration } from "../src/config.js";
 import { ciLeasePolicyMeasurements, LeaseStore } from "../src/store.js";
+import { hostedRunnerProviders as oracleProviders } from "./fixtures/hosted-runner-providers.js";
 
 const now = "2026-10-26T12:00:00Z";
 const law = "CI host budget conservation";

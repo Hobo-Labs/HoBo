@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { InMemoryRunnerOrderSource } from "../../../providers/ci/gh-actions/src/runner-order-testing.js";
 import type { RouteJournal } from "../src/runner-order/ports.js";
 import {
 	InMemoryInsightStore,
@@ -19,6 +18,7 @@ import {
 	runnerOrderSourceConformance,
 	spendReaderConformance,
 } from "../src/runner-order/testing.js";
+import { InMemoryRunnerOrderSource } from "./fixtures/runner-order-catalog.js";
 
 describe("in-memory ports pass their own conformance", () => {
 	it("runner order source", () =>

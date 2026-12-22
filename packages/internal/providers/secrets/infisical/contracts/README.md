@@ -20,3 +20,7 @@ interaction; only a membership list that never ends, which the documented
 ```sh
 pnpm --filter @hobo/secrets-infisical test:contract:consumer
 ```
+
+Infisical's OpenAPI document, cut down to the operations these pacts use, is
+pinned in [`openapi/infisical.openapi.json`](./openapi/infisical.openapi.json);
+`test/openapi-conformance.test.ts` holds every pact interaction to it.

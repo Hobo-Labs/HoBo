@@ -88,6 +88,10 @@
 			"types": "./dist/atomic-durable-queue.d.ts",
 			"default": "./dist/atomic-durable-queue.js"
 		},
+		"./atomic-queue-log": {
+			"types": "./dist/atomic-queue-log.d.ts",
+			"default": "./dist/atomic-queue-log.js"
+		},
 		"./sqlite-atomic-queue-store": {
 			"types": "./dist/sqlite-atomic-queue-store.d.ts",
 			"default": "./dist/sqlite-atomic-queue-store.js"

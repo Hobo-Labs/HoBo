@@ -63,6 +63,7 @@ A harness that leaves out a probe a suite needs, such as
 ```sh
 pnpm --filter @hobo/example-cd-conformance-kit test        # every suite, matrix, chaos and load (offline)
 pnpm --filter @hobo/example-cd-conformance-kit test:chaos  # the chaos lane only
+pnpm --filter @hobo/example-cd-conformance-kit test:behavior  # the delivery journeys in features/
 pnpm run test:chaos                                        # repo chaos lane, includes this kit
 ```
 

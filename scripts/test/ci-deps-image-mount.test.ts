@@ -6,7 +6,7 @@ import { chown, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { createNodeWorkerStorageFileSystem } from "@hobo/ci-gh-actions";
+import { createNodeWorkerStorageFileSystem } from "../../packages/internal/providers/ci/gh-actions/src/isolated-worker/worker-storage-fs.ts";
 
 const required = process.env.HOBO_CI_DEPS_MOUNT_CONTRACT === "1";
 const root = join(import.meta.dirname, "..", "..");

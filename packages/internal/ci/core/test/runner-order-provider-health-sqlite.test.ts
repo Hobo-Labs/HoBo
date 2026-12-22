@@ -4,14 +4,6 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { create } from "@bufbuild/protobuf";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-	answerRelayJob,
-	feedProviderHealth,
-} from "../../../providers/ci/gh-actions/src/runner-order-catalog.js";
-import {
-	InMemoryRunnerOrderSource,
-	testRelayJobMessage,
-} from "../../../providers/ci/gh-actions/src/runner-order-testing.js";
 import { type JobFact, JobFactSchema } from "../src/_generated/relay_job_pb.js";
 import {
 	NO_ROUTE_FACTS,
@@ -30,6 +22,12 @@ import {
 	InMemoryRouteJournal,
 	providerHealthStoreConformance,
 } from "../src/runner-order/testing.js";
+import {
+	answerRelayJob,
+	feedProviderHealth,
+	InMemoryRunnerOrderSource,
+	testRelayJobMessage,
+} from "./fixtures/runner-order-catalog.js";
 
 const MINUTE = 60_000;
 const T0 = 1_763_337_600_000;

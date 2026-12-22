@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Written by `hobo fleet service install`; register with
      Register-ScheduledTask -TaskName hobo-fleet -Xml (Get-Content -Raw <this file>).
-     The task runs with the user's environment: set HOBO_FLEET_* with setx. -->
+     The task runs with the user's environment: set HOBO_HOME and HOBO_FLEET_* with setx. -->
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
     <Description>HoBo Fleet agent</Description>

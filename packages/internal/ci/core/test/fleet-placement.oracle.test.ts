@@ -1,7 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
-import { runnerOfferCatalog as oracleCatalog } from "../../../providers/ci/runner-catalog/src/runner-financial-catalog.js";
 import {
 	AccountSchema,
 	LeaseSchema,
@@ -13,6 +12,7 @@ import {
 	runnerBudgetPolicy,
 	runnerProvidersFromAccount,
 } from "../src/runner-routing/index.js";
+import { runnerOfferCatalog as oracleCatalog } from "./fixtures/runner-financial-models.js";
 
 const now = Date.UTC(2026, 10, 9, 12);
 const stamp = (time: number) => new Date(time).toISOString();
