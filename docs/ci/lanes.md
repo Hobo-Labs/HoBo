@@ -388,8 +388,16 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   ones not) and the root `package.json` that declares the latter, the
   files it reads beside itself and, for an entry script, the files it reads from
   the working directory, and fails when the checkout leaves one out.
-  `scripts/test/sparse-checkout-closure.test.ts` runs it over every workflow and
-  over a negative-control fixture. An unmounted worker copies complete packages up to 1 MiB
+  It reads the paths a job passes to `hobo-checkout`, expands `mise run` tasks,
+  pnpm scripts, shell files and local actions in step order, and tracks what
+  those steps have installed and built. A script then fails the check when an
+  import it evaluates at load names a package no earlier step installed, a
+  `dist/` file no earlier step built, or a package no manifest declares. Lazy
+  imports, step conditions and commands other than `node` scripts are not judged.
+  The `pr-gate-validation` lane runs it on every pull request and merge group,
+  whatever changed; `scripts/test/sparse-checkout-closure.test.ts` holds its
+  negative controls, including the imports that stopped the nightly releases of
+  2026-12-18 to 12-20. An unmounted worker copies complete packages up to 1 MiB
   from an isolated fetch of the lockfile and its local patches. A repeat
   manual dispatch on main exercises the saved store. A miss or restore failure
   leaves the frozen install in place. Prewarm runs on main also request a

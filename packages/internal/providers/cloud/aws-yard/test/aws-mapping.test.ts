@@ -11,14 +11,14 @@ import {
 	describeAlchemyPrimitiveSupport,
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
+import {
+	ATOMIC_QUEUE_MAX_BYTES,
+	ATOMIC_QUEUE_MAX_EVENTS,
+} from "@hobo/runtime-core/atomic-queue-log";
 import { testStack } from "@hobo/testing-conformance/cloud";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
-import {
-	ATOMIC_QUEUE_MAX_BYTES,
-	ATOMIC_QUEUE_MAX_EVENTS,
-} from "../../../../runtime/core/src/atomic-queue-log.js";
 import { awsBindleMappers, describeAwsPrimitiveSupport } from "../src/aws.js";
 import {
 	awsKmsCryptographyMappers,
