@@ -211,9 +211,16 @@ data will transfer.
 On `/examples/`, every example runs through one shared control. The intro links
 open **Hello World** and **Nod** in that control rather than in separate frames.
 Choose **This browser** for Hello World or the to-do list to run the
-digest-verified WebAssembly guest in this tab without an account. Nod is a
-reference entry that links to its app page, because it runs on a computer you
-control.
+digest-verified WebAssembly guest in this tab without an account. **Run Nod**
+installs [Nod](../../examples/nod/README.md) on the unkernel Linux machine in the
+tab: a Debian guest with Node.js and PostgreSQL from the npm registry, Nod built
+at a pinned revision by `scripts/nod-assets.mts`, and a small model that runs in
+a worker in the tab. A service worker under `/examples/nod-app/` forwards Nod's
+pages and API to the guest, so Nod opens in a frame of the control. The guest
+creates the owner key that claims Nod, and its disk is kept in the origin's
+private file system, so chats and the sign-in survive a stop or reload.
+`scripts/nod-check.mts` runs the same deployment headless in Node: install,
+claim, a chat through Nod and a reboot.
 
 The browser downloads the JavaScript entry and Wasm files in parallel. Directory
 trials and in-page app launches start the sandboxed frame once the entry passes
