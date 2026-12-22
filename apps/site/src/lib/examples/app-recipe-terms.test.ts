@@ -1,3 +1,4 @@
+import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -121,6 +122,30 @@ describe("ranking terms for the visitor", () => {
 			sponsoredCostCapMinorUnits: 500,
 		});
 		expect([sponsored, free].sort(compareByTerms)[0]).toBe(free);
+	});
+
+	it("orders terms totally by claim actions, deadline, sponsored cap and recipe id", () => {
+		const term = fc
+			.record({
+				recipeId: fc.constantFrom("a/v1", "b/v1", "a/v1-beta"),
+				claimActionCount: fc.integer({ min: 0, max: 3 }),
+				earliestClaimDeadlineMs: fc.option(
+					fc.constantFrom(0, 60_000, 3_600_000),
+					{
+						nil: null,
+					},
+				),
+				sponsoredCostCapMinorUnits: fc.constantFrom(0, 500),
+				displayName: fc.constantFrom("One", "Two"),
+			})
+			.map((overrides) => termWith(overrides));
+		assertTotalOrder(compareByTerms, term, {
+			equals: (left, right) =>
+				left.recipeId === right.recipeId &&
+				left.claimActionCount === right.claimActionCount &&
+				left.earliestClaimDeadlineMs === right.earliestClaimDeadlineMs &&
+				left.sponsoredCostCapMinorUnits === right.sponsoredCostCapMinorUnits,
+		});
 	});
 });
 

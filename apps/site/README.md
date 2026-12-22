@@ -177,6 +177,9 @@ terms require fresh stations. Matching a catalog recipe by resource kind
 alone cannot establish ownership or cost. The site’s TypeScript projection
 and Vitest cases use the existing station records without changing the
 Protobuf, CUE or broker contracts.
+Recipes rank by claim actions, then the longer claim deadline, then the
+sponsored cost cap, then recipe id. Station targets order by id in UTF-16
+code units.
 
 Select a deployed station in Pool to open its current claim, even when
 the app runs on a different station. The Live link follows the active
