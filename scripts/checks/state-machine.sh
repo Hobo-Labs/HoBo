@@ -11,6 +11,9 @@ export FORMAL_MODEL_JOBS
 
 skill_dir="$(cd "${1:?pass a verification skill directory}" && pwd)"
 repo_dir="$(git -C "$skill_dir" rev-parse --show-toplevel)"
+# shellcheck source=scripts/lib/pinned-node.sh
+source "$repo_dir/scripts/lib/pinned-node.sh"
+use_pinned_node "$repo_dir" state-machine || exit 2
 scratch_dir="$(mktemp -d "${TMPDIR:-/tmp}/hobo-state-check.XXXXXX")"
 trap 'rm -rf -- "$scratch_dir"' EXIT
 if [[ "${HOBO_MODEL_CHECKER:-default}" != default ]]; then
