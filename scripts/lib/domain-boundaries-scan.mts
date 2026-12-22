@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import ts from "typescript-legacy";
+import ts from "typescript";
 import { defaultLintCacheDir } from "./lint-cache.mts";
 import { moduleFactsCache } from "./module-facts-cache.mts";
 import { readModule } from "./test-import-specifiers.mts";
