@@ -86,6 +86,16 @@ function rootManifestWidens(readRootFile: ReadRootFile | undefined): boolean {
 	);
 }
 
+export function rootLintScriptsChanged(read: ReadRootFile): boolean {
+	const base = parseRootObject(read("package.json", "base"))?.scripts;
+	const head = parseRootObject(read("package.json", "head"))?.scripts;
+	if (!isJsonObject(base) || !isJsonObject(head)) return true;
+	return [...new Set([...Object.keys(base), ...Object.keys(head)])].some(
+		(name) =>
+			/^(?:pre|post)?lint(?::|$)/u.test(name) && base[name] !== head[name],
+	);
+}
+
 const rootVerificationScripts = new Set([
 	"actions:lint",
 	"test:root",
@@ -341,6 +351,7 @@ export function affectedLanes(
 	exists: (dir: string) => boolean = existsSync,
 	globs: readonly string[] = PACKAGE_LANE_GLOBS,
 	readRootFile?: ReadRootFile,
+	packageDir: (name: string) => string | undefined = workspacePackageDir,
 ): AffectedLanes {
 	const changed = paths
 		.map((path) => path.trim())
@@ -380,7 +391,7 @@ export function affectedLanes(
 		}
 	}
 	for (const name of [...turboPackages].sort()) {
-		const dir = workspacePackageDir(name);
+		const dir = packageDir(name);
 		if (dir === undefined)
 			return {
 				mode: "all",
