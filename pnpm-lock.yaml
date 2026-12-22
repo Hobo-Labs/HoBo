@@ -7125,6 +7125,9 @@ importers:
         specifier: 0.5.0
         version: 0.5.0
     devDependencies:
+      '@hobo/repo-root':
+        specifier: workspace:*
+        version: link:../repo-root
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../packages/internal/testing/contract-harness
