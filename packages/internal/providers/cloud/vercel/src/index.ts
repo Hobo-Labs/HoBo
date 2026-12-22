@@ -104,18 +104,6 @@ export {
 	VERCEL_GIT_FUNCTION_PRODUCT_ID,
 } from "./git-function-resolver.js";
 export {
-	isVercelGitEnvironment,
-	VERCEL_GIT_BLOCKED_STATES,
-	type VercelAdoptedDeployment,
-	type VercelAdoptionVerdict,
-	type VercelGitDeploymentRecord,
-	type VercelGitDeploymentState,
-	type VercelGitDeploymentStatus,
-	vercelAdoptionVerdict,
-	vercelGitDeploymentRecords,
-	vercelGitDeploymentStatus,
-} from "./git-integration-adoption.js";
-export {
 	VERCEL_HOSTING_COVERAGE,
 	VERCEL_UNRESOLVED_PRODUCTS,
 	vercelProductRefusal,
