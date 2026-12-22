@@ -7,6 +7,7 @@
 		"#hobo/cd-npm-signer": "./packages/internal/providers/cd/npm-signer/src/index.ts",
 		"#hobo/cd-release": "./packages/internal/providers/cd/release/dist/index.js",
 		"#hobo/ci": "./apps/ci/dist/index.js",
+		"#hobo/ci-core/pool-authorization": "./packages/internal/ci/core/src/pool-authorization.ts",
 		"#hobo/ci-core/runner-routing/tiers": "./packages/internal/ci/core/src/runner-routing/tiers.ts",
 		"#hobo/ci-gh-actions/arc-runner-caches": "./packages/internal/providers/ci/gh-actions/src/arc-runner-caches.ts",
 		"#hobo/ci-gh-actions/isolated-worker/deps-build-docker-reserve": "./packages/internal/providers/ci/gh-actions/src/isolated-worker/deps-build-docker-reserve.ts",
