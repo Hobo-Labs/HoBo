@@ -6,6 +6,7 @@ import {
 	PINNED_FETCH_HELPER,
 	trackedPinnedDownloadFindings,
 } from "./pinned-downloads.mts";
+import { trackedUnpinnedNodeFindings } from "./pinned-node-entrypoints.mts";
 import { trackedTsxFindings } from "./tsx-runner.mts";
 
 type Mode = "worktree" | "staged";
@@ -33,7 +34,9 @@ Enforces HoBo's compile-time-first technical standards on changed files:
 - No tracked file depends on or runs the tsx runner.
 - No manifest lists one dependency twice in a section.
 - No tracked file downloads a file and then executes, extracts or installs it
-  without checking a pinned sha256 digest.`);
+  without checking a pinned sha256 digest.
+- Git hooks, agent hooks and the formal-check runner start lanes under the Node
+  that mise.toml pins.`);
 		process.exit(0);
 	}
 }
@@ -404,6 +407,18 @@ if (pinnedDownloadFindings.length > 0) {
 		[
 			`Downloads that are executed, extracted or installed must be checked against a pinned sha256 digest first. In TypeScript use ${PINNED_FETCH_HELPER}; in shell, Dockerfiles and workflows download to a file and run \`sha256sum -c\` against the pinned digest before using it; never pipe a download into a shell or archive tool:`,
 			...pinnedDownloadFindings.map(
+				(finding) => `- ${finding.file}:${finding.line}: ${finding.text}`,
+			),
+		].join("\n"),
+	);
+}
+
+const unpinnedNodeFindings = trackedUnpinnedNodeFindings(mode === "staged");
+if (unpinnedNodeFindings.length > 0) {
+	fail(
+		[
+			"Entrypoints that start lanes must use the Node mise.toml pins, not the first one on PATH. In a shell script source scripts/lib/pinned-node.sh and call use_pinned_node before node; in a hook config run `sh <root>/scripts/dev/with-pinned-node.sh node ...`:",
+			...unpinnedNodeFindings.map(
 				(finding) => `- ${finding.file}:${finding.line}: ${finding.text}`,
 			),
 		].join("\n"),
