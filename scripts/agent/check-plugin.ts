@@ -13,6 +13,10 @@ import {
 	parseSkillFrontmatter,
 } from "@hobo/agent-skills";
 import { z } from "zod";
+import {
+	compareSemver,
+	semver,
+} from "../../packages/internal/core/kernel/src/order.ts";
 
 import {
 	defaultNbgvRunner,
@@ -372,67 +376,6 @@ export function parseMcpConfig(text: string): ParsedFile<McpConfig> {
 	return parseJsonWith("mcp.json", McpConfigSchema, text);
 }
 
-type SemverPrecedence = {
-	readonly release: readonly [number, number, number];
-	readonly prerelease: readonly string[];
-};
-
-function parseSemverPrecedence(version: string): SemverPrecedence {
-	const withoutBuild = version.split("+", 1)[0] ?? version;
-	const firstDash = withoutBuild.indexOf("-");
-	const core =
-		firstDash === -1 ? withoutBuild : withoutBuild.slice(0, firstDash);
-	const prerelease =
-		firstDash === -1 ? [] : withoutBuild.slice(firstDash + 1).split(".");
-	const [major = Number.NaN, minor = Number.NaN, patch = Number.NaN] = core
-		.split(".")
-		.map(Number);
-	if (
-		!Number.isInteger(major) ||
-		!Number.isInteger(minor) ||
-		!Number.isInteger(patch) ||
-		major < 0 ||
-		minor < 0 ||
-		patch < 0
-	) {
-		throw new Error(`not a semver version string: ${version}`);
-	}
-	return { release: [major, minor, patch], prerelease };
-}
-
-export function compareSemverPrecedence(a: string, b: string): number {
-	const left = parseSemverPrecedence(a);
-	const right = parseSemverPrecedence(b);
-	for (let index = 0; index < 3; index++) {
-		const leftPart = left.release[index] ?? 0;
-		const rightPart = right.release[index] ?? 0;
-		if (leftPart !== rightPart) return leftPart < rightPart ? -1 : 1;
-	}
-	if (left.prerelease.length === 0 || right.prerelease.length === 0) {
-		if (left.prerelease.length === right.prerelease.length) return 0;
-		return left.prerelease.length === 0 ? 1 : -1;
-	}
-	const shared = Math.min(left.prerelease.length, right.prerelease.length);
-	for (let index = 0; index < shared; index++) {
-		const leftField = left.prerelease[index] ?? "";
-		const rightField = right.prerelease[index] ?? "";
-		if (leftField === rightField) continue;
-		const leftNumeric = /^\d+$/u.test(leftField);
-		const rightNumeric = /^\d+$/u.test(rightField);
-		if (leftNumeric && rightNumeric) {
-			const leftValue = Number(leftField);
-			const rightValue = Number(rightField);
-			if (leftValue !== rightValue) return leftValue < rightValue ? -1 : 1;
-			continue;
-		}
-		if (leftNumeric !== rightNumeric) return leftNumeric ? -1 : 1;
-		return leftField < rightField ? -1 : 1;
-	}
-	if (left.prerelease.length !== right.prerelease.length)
-		return left.prerelease.length < right.prerelease.length ? -1 : 1;
-	return 0;
-}
-
 export type PluginVersionScope =
 	| {
 			readonly kind: "exact";
@@ -454,7 +397,7 @@ function requiredExactReleaseTrainPin(
 	const height = /^0\.0\.0-alpha\.(0|[1-9]\d*)$/u.exec(parentVersion)?.[1];
 	if (
 		height === undefined ||
-		compareSemverPrecedence(versionFromReleaseTrain, parentVersion) > 0
+		compareSemver(semver(versionFromReleaseTrain), semver(parentVersion)) > 0
 	) {
 		return versionFromReleaseTrain;
 	}
@@ -488,14 +431,15 @@ export function releaseTrainPinOutcome(
 		};
 	}
 	const matchesTrain =
-		compareSemverPrecedence(version, versionFromReleaseTrain) === 0;
+		compareSemver(semver(version), semver(versionFromReleaseTrain)) === 0;
 	if (scope.kind === "exact") {
 		const parentVersion = scope.parentVersion;
 		const required = requiredExactReleaseTrainPin(
 			versionFromReleaseTrain,
 			parentVersion,
 		);
-		const matchesRequired = compareSemverPrecedence(version, required) === 0;
+		const matchesRequired =
+			compareSemver(semver(version), semver(required)) === 0;
 		const message =
 			parentVersion !== undefined && required !== versionFromReleaseTrain
 				? `version ${version} does not exactly match ${required}, the next alpha after the parent commit's ${parentVersion} (the release train ${versionFromReleaseTrain} for the checked commit is not newer than the parent), which changes the plugin's inputs; update it`
@@ -508,7 +452,7 @@ export function releaseTrainPinOutcome(
 	if (scope.kind === "landing") {
 		if (
 			scope.parentVersion !== undefined &&
-			compareSemverPrecedence(version, scope.parentVersion) <= 0
+			compareSemver(semver(version), semver(scope.parentVersion)) <= 0
 		) {
 			return {
 				issues: [
@@ -2022,7 +1966,7 @@ function highestSemverPin(
 ): string | undefined {
 	if (left === undefined) return right;
 	if (right === undefined) return left;
-	return compareSemverPrecedence(right, left) > 0 ? right : left;
+	return compareSemver(semver(right), semver(left)) > 0 ? right : left;
 }
 
 export function pluginVersionScope(repoRoot: string): PluginVersionScope {
