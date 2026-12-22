@@ -1,12 +1,12 @@
 import { type CampId, PromotionState } from "@hobo/cd-core";
 import type { CommandModule, CommandResult } from "@hobo/commands";
-import { cdOk, cdRefused, cdUsage, parseCdFormat } from "./cd-render.js";
-import { topologyFilesOf } from "./cd-topology.js";
 import {
 	type CdHostOpener,
 	isSimulate,
 	openDefaultCdHost,
-} from "./deploy-command.js";
+} from "./cd-delivery-command.js";
+import { cdOk, cdRefused, cdUsage, parseCdFormat } from "./cd-render.js";
+import { topologyFilesOf } from "./cd-topology.js";
 import { defaultHoboHome } from "./hobo-home.js";
 
 export interface IncidentCommandDeps {

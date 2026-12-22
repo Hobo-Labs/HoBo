@@ -41,6 +41,20 @@ allowBuilds:
   "@bufbuild/buf": true
   esbuild: true
   protobufjs: true
+  "@ax-llm/ax": false
+  "@google/genai": false
+  "@mongodb-js/zstd": false
+  "@openuidev/lang-core": false
+  "@parcel/watcher": false
+  better-sqlite3: false
+  cbor-extract: false
+  cpu-features: false
+  node-liblzma: false
+  ssh2: false
+  workerd: false
+
+pmOnFail: ignore
+verifyDepsBeforeRun: false
 
 packageExtensions:
   "@bytecodealliance/componentize-js@0.19.3":
@@ -52,7 +66,7 @@ packageExtensions:
 
 overrides:
   tsrs: "7.1.0"
-  "ts-morph@12.0.0": "link:scripts/lib/vercel-compiler"
+  ts-morph: "link:scripts/lib/vercel-compiler"
   typescript: "7.1.2"
   "@bytecodealliance/jco>typescript-compiler-api": "npm:typescript@7.1.2"
   "tla>@typescript/typescript6": "npm:typescript@7.1.2"

@@ -395,7 +395,6 @@ export function createCommandReader(repo: TrackedRepo, graph: WorkspaceGraph) {
 	): JobCommand[] {
 		switch (path) {
 			case "scripts/ci/pnpm-install.mts":
-			case "scripts/dev/install-check.mts":
 				return [{ kind: "install", filters: [] }];
 			case "scripts/ci/root-build.mts":
 				return buildCommands(words);

@@ -1,4 +1,4 @@
-const lifecycle = new Set(["up", "down", "plan", "status"]);
+const lifecycle = new Set(["up", "down", "plan"]);
 
 export function forwardedArgs(
 	group: string,

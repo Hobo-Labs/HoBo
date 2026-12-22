@@ -487,7 +487,7 @@ describe("hobo up declares desired state (D13)", () => {
 			expect(result.exitCode).toBe(1);
 			const envelope = envelopeOf(result.stdout);
 			expect(envelope.code).toBe(DELIVERY_REFUSAL.promotionHeld);
-			expect(envelope.remediation?.join("\n")).toContain("hobo deploy");
+			expect(envelope.remediation?.join("\n")).toContain("hobo cd");
 		});
 	});
 
@@ -625,7 +625,7 @@ describe("hobo up --to and --rollback select desired state", () => {
 			const envelope = envelopeOf(result.stdout);
 			expect(envelope.code).toBe(DELIVERY_REFUSAL.freightUnknown);
 			expect(envelope.remediation?.join("\n")).toContain(
-				"hobo deploy freight list",
+				"hobo cd freight list",
 			);
 			expect(count(await journal(store), CD_EVENTS.SetCreated)).toBe(0);
 		});

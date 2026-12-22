@@ -63,7 +63,7 @@ function configuredCheckout(env: Record<string, string>, configText?: string) {
 				PATH: process.env.PATH ?? "",
 				GITHUB_ENV: githubEnv,
 				HOBO_CI_PNPM_STORE_MOUNTED: "1",
-				npm_config_store_dir: store,
+				pnpm_config_store_dir: store,
 				INPUT_TOKEN: "",
 				INPUT_TEAM: "",
 				INPUT_SHARED_RUN: "false",
@@ -171,7 +171,7 @@ describe("turbo-cache action on the box", () => {
 		const { exported } = configure({
 			SAME_REPO: "true",
 			HOBO_CI_PNPM_STORE_MOUNTED: "",
-			npm_config_store_dir: "",
+			pnpm_config_store_dir: "",
 			HOBO_CI_PNPM_STORE_DIR: root,
 		});
 		assert.deepEqual(exported, [

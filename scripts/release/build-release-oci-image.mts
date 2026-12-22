@@ -445,7 +445,6 @@ export function buildReleaseImage(options: {
 	try {
 		const stageOptions: Parameters<typeof stageReleaseOciApp>[2] = {
 			skipBuild: options.skipBuild === true,
-			hardlink: staging.hardlink,
 		};
 		if (sdkArtifactsDir !== undefined)
 			stageOptions.sdkArtifactsDir = sdkArtifactsDir;

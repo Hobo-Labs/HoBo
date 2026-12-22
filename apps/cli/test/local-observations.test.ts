@@ -227,7 +227,7 @@ it("serves only read-only monitoring tools to the monitor grant", async () => {
 	const named = (name: string) => expect.objectContaining({ name });
 	expect(listed?.result).toEqual({
 		tools: [
-			named("deploy"),
+			named("cd"),
 			named("monitoring-health"),
 			named("monitoring-releases"),
 			named("monitoring-incidents"),

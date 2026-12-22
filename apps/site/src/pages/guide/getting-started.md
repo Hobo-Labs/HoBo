@@ -60,7 +60,7 @@ the two services.
 
 ### Prerequisites
 
-Use Git, Node.js 24 and pnpm 10.33.4. HoBo is pre-release. Work from a
+Use Git, Node.js 24 and pnpm 12.30.1. HoBo is pre-release. Work from a
 Git clone with submodules. **Do not run `npx hobo`.** It runs a different
 package. The root command `pnpm hobo` uses the `@hobo/cli` workspace CLI.
 This example needs no cloud account.

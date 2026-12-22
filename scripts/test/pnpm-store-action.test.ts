@@ -18,7 +18,7 @@ const action = readFileSync(
 
 const cacheOutputs = [
 	"use-cache=true",
-	"path=/home/runner/.local/share/pnpm/store/v10",
+	"path=/home/runner/.local/share/pnpm/store/v11",
 	"lockfile-hash=f333c3d4e0a986d773420972c48d9973ba376d8f877f5252aeb4ba5ec827af4b",
 ];
 
@@ -44,7 +44,7 @@ function resolveStore(
 		writeFileSync(join(root, "pnpm-lock.yaml"), lockfile);
 		writeFileSync(
 			pnpm,
-			"#!/bin/sh\nprintf '%s\\n' /home/runner/.local/share/pnpm/store/v10\n",
+			"#!/bin/sh\nprintf '%s\\n' /home/runner/.local/share/pnpm/store/v11\n",
 		);
 		chmodSync(pnpm, 0o755);
 		execFileSync("bash", ["-c", script.join("\n")], {
@@ -93,7 +93,7 @@ describe("pnpm store cache selection", () => {
 		);
 		assert.equal(
 			action.split(
-				"key: hobo-small-v10-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}",
+				"key: hobo-small-v11-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}",
 			).length - 1,
 			2,
 		);

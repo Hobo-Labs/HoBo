@@ -24,8 +24,7 @@ test("canonical CLI spec maps every verb to an implementation issue", async () =
 		verbs.get("up")?.implementationIssues.includes("HOBO-130"),
 		true,
 	);
-	// `deploy` is the attested CD observe family (status|logs|rollback), not lifecycle shipping.
-	assert.equal(verbs.has("deploy"), true);
+	assert.equal(verbs.has("deploy"), false);
 	assert.equal(verbs.has("trails"), true);
 	assert.equal(verbs.has("doctor"), true);
 	assert.deepEqual(
@@ -42,11 +41,7 @@ test("canonical CLI spec maps every verb to an implementation issue", async () =
 		);
 	}
 
-	assert.equal(
-		spec.retiredAliases.find((alias) => alias.name === "deploy"),
-		undefined,
-		"lifecycle deploy must not be retired while deploy is a canonical CD verb",
-	);
+	assert.ok(spec.retiredAliases.find((alias) => alias.name === "deploy"));
 });
 
 const CHECKED_BY_THEIR_PACKAGE =
@@ -119,12 +114,12 @@ test("a refused option is named in a code span and in a fenced block", () => {
 			[
 				"Run `hobo up ./platform --seed` with `--strategy`.",
 				"```sh",
-				"hobo deploy agent run --feed https://station.example/v1/cd/ \\",
+				"hobo cd agent run --feed https://station.example/v1/cd/ \\",
 				"  --station https://station.example",
 				"```",
 			].join("\n"),
 		),
-		["guide.md: hobo up --seed", "guide.md: hobo deploy agent run --station"],
+		["guide.md: hobo up --seed", "guide.md: hobo cd agent run --station"],
 	);
 });
 
@@ -132,9 +127,9 @@ test("a refused option is named in a CI file", () => {
 	assert.deepEqual(
 		refusedSuggestions(
 			"ci.yml",
-			'    - hobo deploy source poll billing --publisher-token-stdin <<<"$TOKEN"',
+			'    - hobo cd source poll billing --publisher-token-stdin <<<"$TOKEN"',
 		),
-		["ci.yml: hobo deploy source poll --publisher-token-stdin"],
+		["ci.yml: hobo cd source poll --publisher-token-stdin"],
 	);
 });
 

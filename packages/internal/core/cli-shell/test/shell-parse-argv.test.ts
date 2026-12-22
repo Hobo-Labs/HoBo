@@ -27,14 +27,14 @@ describe("verb and positional arguments", () => {
 	});
 
 	it("collects later bare tokens as arguments", () => {
-		const request = parse(["deploy", "pipeline", "list", "--yard", "yard.ts"]);
-		expect(request.verb).toBe("deploy");
+		const request = parse(["cd", "pipeline", "list", "--yard", "yard.ts"]);
+		expect(request.verb).toBe("cd");
 		expect(request.args).toEqual(["pipeline", "list"]);
 		expect(request.flags.subcommandOptions.yard).toBe("yard.ts");
 	});
 
 	it("keeps argument order", () => {
-		const request = parse(["deploy", "pipeline", "show", "production"]);
+		const request = parse(["cd", "pipeline", "show", "production"]);
 		expect(request.args).toEqual(["pipeline", "show", "production"]);
 	});
 
@@ -456,9 +456,44 @@ describe("local sign-out", () => {
 });
 
 it("keeps Yard enrollment review positional and refuses options from other commands", () => {
-	const request = ["deploy", "camp", "enroll", "restore", "review"];
+	const request = ["cd", "camp", "enroll", "restore", "review"];
 	expect(parse([...request, "--json"]).args).toEqual(request.slice(1));
 	for (const flag of ["--management", "--file", "--station"]) {
 		expect(() => parse([...request, flag, "override"])).toThrow(UsageError);
 	}
+});
+
+describe("hobo cd", () => {
+	it("declares every delivery option and passes project and release options through", () => {
+		expect(
+			parse(["cd", "--json", "--camp", "prod", "status", "--limit=3"]),
+		).toMatchObject({
+			args: ["status"],
+			flags: { json: true, subcommandOptions: { camp: "prod", limit: "3" } },
+		});
+		expect(
+			parse(["cd", "--cwd", "/up", "up", "--project", "./cd", "-y"]),
+		).toMatchObject({ cwd: "/up", args: ["up", "--project", "./cd", "-y"] });
+		expect(parse(["cd", "propose", "--app", "web"]).args).toEqual([
+			"propose",
+			"--app",
+			"web",
+		]);
+		expect(() => parse(["cd", "status", "--what-if"])).toThrow(
+			RefusedOptionError,
+		);
+	});
+
+	it("reads --format json as machine output", () => {
+		expect(parse(["cd", "status", "--format", "json"]).flags.json).toBe(true);
+		expect(parse(["cd", "status", "--format", "text"]).flags.json).toBe(false);
+		expect(parse(["cd", "plan", "--format", "json"]).flags.json).toBe(true);
+		expect(() => parse(["cd", "plan", "--format", "text"])).toThrow(UsageError);
+	});
+
+	it("replaces hobo deploy, and says what to run instead", () => {
+		expect(() => assertKnownVerb("deploy")).toThrow(
+			/"hobo deploy" was removed\. Use `hobo up` .* or `hobo cd promote`/u,
+		);
+	});
 });

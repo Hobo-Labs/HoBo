@@ -27,8 +27,8 @@ const distro = {
 	sha256: "15c80aff5089bf6cbcd82964bcecafa1bea5086aa526170bcbd4974b947cdf78",
 };
 const fxAddon = {
-	url: "https://registry.npmjs.org/@libfx/libfx-linux-arm64-gnu/-/libfx-linux-arm64-gnu-0.0.20.tgz",
-	sha256: "11de767db3260e139796963ea928db2c47228e426f9a3afc54558607f41f1b31",
+	url: "https://registry.npmjs.org/@libfx/libfx-linux-arm64-gnu/-/libfx-linux-arm64-gnu-0.0.16.tgz",
+	sha256: "9199e4eea6a088214555736fd15aebf6c8b356c1ff8235bc114461cec557dc6d",
 };
 const site = resolve(import.meta.dirname, "..");
 const out = join(site, "public/examples/browser/nod");

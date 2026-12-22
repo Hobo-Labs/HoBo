@@ -4,6 +4,7 @@ export type Importer = {
 	readonly block: string;
 	readonly links: readonly string[];
 	readonly deps: readonly (readonly [string, string])[];
+	readonly productionDeps: readonly (readonly [string, string])[];
 };
 export type Snapshot = {
 	readonly block: string;
@@ -24,6 +25,7 @@ type ImporterLines = {
 	block: string[];
 	links: string[];
 	deps: [string, string][];
+	productionDeps: [string, string][];
 };
 type SnapshotLines = { block: string[]; deps: [string, string][] };
 
@@ -39,6 +41,7 @@ export function parseLockfile(text: string): Lockfile {
 	let snapshot: SnapshotLines | undefined;
 	let depName: string | undefined;
 	let inSnapshotDeps = false;
+	let inProductionDeps = false;
 	for (const line of text.split("\n")) {
 		if (/^\S/.test(line)) {
 			section = line.replace(/:.*$/, "");
@@ -62,7 +65,7 @@ export function parseLockfile(text: string): Lockfile {
 			inSnapshotDeps = false;
 			if (section === "importers") {
 				importerDir = key;
-				importer = { block: entry, links: [], deps: [] };
+				importer = { block: entry, links: [], deps: [], productionDeps: [] };
 				importers.set(key, importer);
 			} else if (section === "packages") packages.set(key, entry);
 			else {
@@ -74,6 +77,10 @@ export function parseLockfile(text: string): Lockfile {
 		if (!entry || line.trim() === "") continue;
 		entry.push(line);
 		if (importer) {
+			const group = /^ {4}(\S+):$/.exec(line);
+			if (group?.[1])
+				inProductionDeps =
+					group[1] === "dependencies" || group[1] === "optionalDependencies";
 			const name = /^ {6}(\S.*):$/.exec(line);
 			if (name?.[1]) depName = unquote(name[1]);
 			const version = /^ {8}version: (.+)$/.exec(line);
@@ -83,7 +90,10 @@ export function parseLockfile(text: string): Lockfile {
 					importer.links.push(
 						posix.normalize(posix.join(importerDir, value.slice(5))),
 					);
-				else importer.deps.push([depName, value]);
+				else {
+					importer.deps.push([depName, value]);
+					if (inProductionDeps) importer.productionDeps.push([depName, value]);
+				}
 			}
 		} else if (snapshot) {
 			const group = /^ {4}(\S+):/.exec(line);
@@ -100,7 +110,12 @@ export function parseLockfile(text: string): Lockfile {
 		importers: new Map(
 			[...importers].map(([dir, value]) => [
 				dir,
-				{ block: value.block.join("\n"), links: value.links, deps: value.deps },
+				{
+					block: value.block.join("\n"),
+					links: value.links,
+					deps: value.deps,
+					productionDeps: value.productionDeps,
+				},
 			]),
 		),
 		packages: new Map(
@@ -128,4 +143,36 @@ export function importerClosure(
 			queue.push(next);
 	}
 	return seen;
+}
+
+const REGISTRY_PACKAGE = /^(@[^/]+\/[^@]+|[^@][^@]*)@(\d[^()]*)/u;
+
+export function productionPackages(
+	lockfile: Lockfile,
+): Map<string, Set<string>> {
+	if (lockfile.importers.size === 0)
+		throw new Error("the lockfile lists no importers");
+	const versions = new Map<string, Set<string>>();
+	const seen = new Set<string>();
+	const queue = [...lockfile.importers.values()].flatMap(
+		(importer) => importer.productionDeps,
+	);
+	for (let dep = queue.pop(); dep !== undefined; dep = queue.pop()) {
+		const [name, value] = dep;
+		if (value.startsWith("link:")) continue;
+		const named = `${name}@${value}`;
+		const key = lockfile.snapshots.has(named) ? named : value;
+		if (seen.has(key)) continue;
+		seen.add(key);
+		const snapshot = lockfile.snapshots.get(key);
+		if (!snapshot)
+			throw new Error(`pnpm-lock.yaml has no snapshot for ${named}`);
+		queue.push(...snapshot.deps);
+		const registry = REGISTRY_PACKAGE.exec(key);
+		if (!registry?.[1] || !registry[2]) continue;
+		const known = versions.get(registry[1]) ?? new Set();
+		known.add(registry[2]);
+		versions.set(registry[1], known);
+	}
+	return versions;
 }

@@ -1,7 +1,3 @@
-// Repo-declared topology reaches `hobo deploy`: Yards from a Yard
-// module and Camps from a delivery module, parsed once with the generated
-// cd_topology schemas, then resolved by `camp list`, `pipeline apply` and
-// `agent token`.
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -71,7 +67,7 @@ function deploy(
 	return new Promise((resolve, reject) => {
 		const child = spawn(
 			process.execPath,
-			[BIN, "deploy", ...argv, "--cwd", home, "--json"],
+			[BIN, "cd", ...argv, "--cwd", home, "--json"],
 			{
 				cwd: REPO,
 				env: { ...childEnv, ...env },
@@ -349,7 +345,7 @@ describe("topology files (parse once with the generated schemas)", () => {
 });
 
 describe.skipIf(!existsSync(BIN))(
-	"hobo deploy resolves repo-declared Camps (built binary)",
+	"hobo cd resolves repo-declared Camps (built binary)",
 	{ timeout: 120_000 },
 	() => {
 		beforeAll(async () => {

@@ -3,7 +3,7 @@
 	"version": "0.0.1",
 	"license": "MIT",
 	"private": true,
-	"description": "HoBo's CD as a HoBo project: a Bindle (the CD service, its tick, its provider connections and a provider-neutral Postgres journal) deployable with hobo up, a CLI (hobo-cd up|down|plan|status), the Vercel provider connection hobo cd up runs first, and the Vercel provider junction that hands the connection's credential to convergence for one run.",
+	"description": "HoBo's CD as a HoBo project: a Bindle (the CD service, its tick, its provider connections and a provider-neutral Postgres journal) deployable with hobo up, a CLI (hobo-cd up|down|plan), the Vercel provider connection hobo cd up runs first, and the Vercel provider junction that hands the connection's credential to convergence for one run.",
 	"type": "module",
 	"bin": {
 		"hobo-cd": "./dist/cli.js"

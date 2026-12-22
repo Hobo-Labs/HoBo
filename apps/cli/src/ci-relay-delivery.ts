@@ -14,10 +14,6 @@ import { sourceAdapterFactories } from "@hobo/cd-source-adapters";
 // run that recorded it (`GITHUB_RUN_ID`, `GITHUB_WORKFLOW_REF`) when present;
 
 //
-// The records it applies are delivery-as-code beside the relay's Yard
-// (`packages/ci-vercel/deploy/delivery.ts`); `hobo deploy pipeline apply
-// --file` applies the same file.
-//
 // Matching: no provider package resolves the relay's queues, schedule, cache
 // or config service yet (yard.ts says so). The planner registry here is the
 // relay Yard's own declared catalog: a provider `yard:<name>` advertising the
@@ -25,13 +21,6 @@ import { sourceAdapterFactories } from "@hobo/cd-source-adapters";
 // deployment (`vercel.json` declares the queues and the schedule; the
 // Marketplace attaches the cache). A Yard on any other provider is refused
 // before this module runs.
-//
-// Journal: the shared CD journal `hobo deploy` and `hobo serve cd` use
-// (`<HOBO_HOME>/cd/journal.sqlite`, or the store HOBO_CD_SQLITE_PATH /
-// HOBO_CD_POSTGRES_URL name). @hobo/cd stores its rollout ledger under the
-// `rollout.*` family a durable journal accepts and folds the reconcile
-// transport's `{ schema, observation }` status envelope itself, so the relay's
-// promotions are ordinary CD records any CD tool reads.
 //
 // Composition: this is `composeContinuousDelivery` with the same factories,
 // adapters, store and artifact selection as `openCdRuntime`, with two host

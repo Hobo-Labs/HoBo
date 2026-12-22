@@ -1505,8 +1505,8 @@ and the worker image is Freight that `@hobo/cd-core` discovers by polling GHCR.
 pilot-first Placement and a `PROGRESSIVE_PER_GROUP` fan-out with a failure
 budget and quorum) and `runnerFleetCampObservations` (fleet member observations as
 Camp inventory conditions and claims). Apply them with
-`hobo deploy pipeline apply --file packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts`;
-each host runs `hobo deploy agent run` beside its controller. Job routing is
+`hobo cd pipeline apply --file packages/internal/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts`;
+each host runs `hobo cd agent run` beside its controller. Job routing is
 unchanged. What is declared, how a host enrolls and what is still refused are
 in [`deploy/runner-fleet/README.md`](deploy/runner-fleet/README.md).
 
@@ -1514,7 +1514,7 @@ in [`deploy/runner-fleet/README.md`](deploy/runner-fleet/README.md).
 
 `src/runner-host-realizer.ts` is what moves one runner host to a new
 controller image. It is a typed `ResourceResolver` (`@hobo/core`, product
-`hobo-ci.runner-host/v1`, provider `hobo-ci`) that `hobo deploy agent run`
+`hobo-ci.runner-host/v1`, provider `hobo-ci`) that `hobo cd agent run`
 calls on the host itself. No shell script and no new exec: it acts only
 through a controller port and a job port the host wires.
 
@@ -1586,7 +1586,7 @@ The Station reads them back with `runnerHostHealthConditions(claims, now)`:
 health-source REACHABLE / LEASED / READY conditions at its own clock, the
 same table as the fleet board (`deploy/runner-fleet/README.md`).
 
-**Registration.** `hobo deploy agent run` registers this realizer when
+**Registration.** `hobo cd agent run` registers this realizer when
 `HOBO_CD_RUNNER_HOST` names the host's agent config
 (`deploy/runner-fleet/agent.runner-host.json.example`); `hobo` imports it from
 the light `@hobo/ci-gh-actions/runner-host` entry, which also carries the

@@ -1,7 +1,3 @@
-// `hobo deploy agent run` on a runner host: which realizer it registers
-// (cd-agent.ts), the runner-host realizer as a @hobo/cd Realizer
-// (cd-agent-runner-host.ts), and the Station Rails a delivery module declares
-// (cd-declared-rails.ts). Offline, with a fake runner host.
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -225,7 +221,7 @@ describe("agent run --feed", () => {
 	});
 });
 
-describe("agent realizer selection (hobo deploy agent run)", () => {
+describe("agent realizer selection (hobo cd agent run)", () => {
 	it("refuses compose-realizer-missing when the host configures none", async () => {
 		const chosen = await agentRealizer({
 			simulate: false,

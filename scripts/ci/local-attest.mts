@@ -812,8 +812,8 @@ function toolDirectories(env: NodeJS.ProcessEnv, realHome: string) {
 	whenPresent("BUN_INSTALL", join(realHome, ".bun"));
 	whenPresent("MISE_CONFIG_DIR", join(realHome, ".config", "mise"));
 	whenPresent("npm_config_cache", join(realHome, ".npm"));
-	if (env.npm_config_store_dir)
-		directories.set("npm_config_store_dir", env.npm_config_store_dir);
+	if (env.pnpm_config_store_dir)
+		directories.set("pnpm_config_store_dir", env.pnpm_config_store_dir);
 	return Object.fromEntries(directories);
 }
 

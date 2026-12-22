@@ -499,7 +499,6 @@ if (
 
 let store: HostedInboxStore & IsolatedWorkerStore;
 let closeStore: () => Promise<void> = async () => {};
-// Where this worker meets its host's CD agent (`hobo deploy agent run`): the
 const runnerHostFiles = workerHostFiles(plan.store.path);
 const admissionPausedByAgent = () => workerAdmissionPaused(runnerHostFiles);
 // The release this worker runs, when its daemon's supervisor started it at
@@ -757,8 +756,8 @@ try {
 		containerEnv.HOBO_CI_MEMORY_PEAKS_PATH = memoryPeaksTarget;
 	}
 	if (pnpmStore) {
-		trustedContainerEnv.npm_config_store_dir = PNPM_STORE_TARGET;
-		trustedContainerEnv.npm_config_package_import_method = "hardlink";
+		trustedContainerEnv.pnpm_config_store_dir = PNPM_STORE_TARGET;
+		trustedContainerEnv.pnpm_config_package_import_method = "hardlink";
 		trustedContainerEnv.HOBO_CI_PNPM_STORE_MOUNTED = "1";
 	}
 	if (gitMirrorEnabled) {

@@ -332,7 +332,7 @@ export function checkDeployment(input: {
 				"turbo run build --filter=@hobo/ci-gh-actions",
 			) &&
 			input.dockerfile.includes(
-				"deploy --prod --offline --config.inject-workspace-packages=true /out",
+				"deploy --prod --offline --trust-lockfile --config.inject-workspace-packages=true /out",
 			),
 		"filtered reproducible production build",
 	);

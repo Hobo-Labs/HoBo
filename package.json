@@ -118,7 +118,7 @@
 		"fetch:pr-base": "node scripts/ci/fetch-pr-base.ts",
 		"generated:guard": "node scripts/checks/generated-files.mts",
 		"hobo": "node scripts/dev/cli.ts",
-		"install:check": "node scripts/dev/install-check.mts",
+		"install:check": "pnpm install --frozen-lockfile --no-optimistic-repeat-install --config.confirmModulesPurge=false",
 		"konsistent": "konsistent",
 		"licenses:check": "node --import ./scripts/lib/ts-loader.mts scripts/checks/licenses.ts",
 		"lint": "pnpm run lint:docs",
@@ -293,5 +293,5 @@
 	"engines": {
 		"node": ">=22"
 	},
-	"packageManager": "pnpm@10.33.4"
+	"packageManager": "pnpm@12.30.1"
 }

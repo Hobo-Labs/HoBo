@@ -51,7 +51,7 @@ prove replay equivalence.
 
 ## Required local checks
 
-Use Node.js ≥ 22.6 (CI is 24; `setup` and `pins:*` need `--experimental-strip-types`) and the repo `packageManager` (`pnpm@10.33.4`). Clone with submodules — a GitHub zip without `external/ts-autocode` is incomplete; `pnpm run pins:fetch` completes a clone made without them, `pnpm run pins:status` checks the checkout against its pin offline, and `pnpm run pins:bump ts-autocode <ref>` moves the pin (commit the gitlink it stages with the change that needs it).
+Use Node.js ≥ 22.6 (CI is 24; `setup` and `pins:*` need `--experimental-strip-types`) and the repo `packageManager` (`pnpm@12.30.1`). Clone with submodules — a GitHub zip without `external/ts-autocode` is incomplete; `pnpm run pins:fetch` completes a clone made without them, `pnpm run pins:status` checks the checkout against its pin offline, and `pnpm run pins:bump ts-autocode <ref>` moves the pin (commit the gitlink it stages with the change that needs it).
 
 ```sh
 bash scripts/dev/bootstrap.sh --project-only
@@ -95,13 +95,9 @@ the guard implementation, baseline and runtime. Only a successful scan
 updates the cache. Run `node scripts/checks/architecture-guardrails.mjs --all --no-cache`
 for an independent scan.
 
-`pnpm run install:check` uses a frozen lockfile on every run. After a full
-install it saves a local digest of the workspace manifests, patches, lockfiles,
-runtime, pnpm state, direct links and command wrappers. A match lets pnpm
-check its own workspace state with `--optimistic-repeat-install`. On a hit
-the runner executes the root prepare hook explicitly. A missing or changed
-input, filtered install or extra lifecycle hook requires a full install.
-Use `pnpm install --frozen-lockfile` to run the installer directly.
+`pnpm run install:check` runs a full install from the frozen lockfile every
+time. It relinks missing packages and command wrappers and runs the root
+prepare hook, even when pnpm's own state says nothing changed.
 
 Turbo retains up to 512 MB of local results for seven days. This gives
 multiple site builds room to coexist with cached typechecks. CI's separate
@@ -122,7 +118,7 @@ returning a failure. Install, schema verification, typecheck, build and test
 stages stay ordered.
 To measure end-to-end reuse, run `pnpm run verify:full --benchmark`. It times two
 complete invocations, including the install check. The first starts with empty
-local install-check, Turbo, incremental workspace build, lint, code generation, Node, Bun and
+local Turbo, incremental workspace build, lint, code generation, Node, Bun and
 Vitest module caches. The second reuses those same directories. A failed phase
 stops the benchmark. Use `--cold` to run only the first phase. Both modes leave
 the normal caches alone and keep installed dependencies, package downloads,

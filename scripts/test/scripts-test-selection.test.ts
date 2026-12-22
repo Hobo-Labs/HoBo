@@ -107,13 +107,9 @@ describe("scripts test selection", () => {
 		);
 	});
 
-	it("keeps the full CLI deploy rehearsal manual and the SDK overlay contract in integration", () => {
-		const rehearsal =
-			"scripts/test/stage-release-oci-app.deploy-integration.test.ts";
+	it("keeps the SDK overlay contract in integration", () => {
 		const product = "scripts/test/npm-publish-install.test.ts";
-		assert.ok(scriptsTests(repo).includes(rehearsal));
 		const integration = scriptsTests(repo, true);
-		assert.ok(!integration.includes(rehearsal));
 		assert.ok(integration.includes(product));
 		const selected = selectScriptsTests(
 			["scripts/release/stage-release-oci-app.mts"],
@@ -122,7 +118,6 @@ describe("scripts test selection", () => {
 		);
 		assert.equal(selected.mode, "affected");
 		assert.ok(selected.tests.includes(product));
-		assert.ok(!selected.tests.includes(rehearsal));
 	});
 	it("skips the lane for a change no scripts test reaches", () => {
 		assert.deepEqual(affected(["notes/never-read.txt"]), []);

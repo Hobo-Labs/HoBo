@@ -220,23 +220,31 @@ export type LiveRunVerdict = Readonly<{
 	problems: readonly string[];
 }>;
 
-const PACKAGE_HEADER = /^> (@[\w-]+\/[\w-]+)@\S+ test(?:\s|$)/u;
+const VITEST_RUN = /^\s*RUN\s+v\S+\s+(\/\S+)$/u;
 const TESTS_SUMMARY = /^\s*Tests\s+(.+?)\s+\((\d+)\)\s*$/u;
 const ALL_PASSED = /^(\d+) passed$/u;
 const PASSED = /(\d+) passed/u;
 
+function packageNameAt(directory: string): string {
+	const manifest = JSON.parse(
+		readFileSync(join(directory, "package.json"), "utf8"),
+	);
+	return String(manifest?.name ?? directory);
+}
+
 export function liveRunVerdict(
 	log: string,
 	expected: readonly string[],
+	packageAt: (directory: string) => string,
 ): LiveRunVerdict {
 	const totals: PackageTotal[] = [];
 	const problems: string[] = [];
 	let current = "";
 	for (const raw of log.split("\n")) {
 		const line = stripVTControlCharacters(raw).trimEnd();
-		const header = PACKAGE_HEADER.exec(line);
-		if (header !== null) {
-			current = header[1] ?? "";
+		const run = VITEST_RUN.exec(line);
+		if (run?.[1] !== undefined) {
+			current = packageAt(run[1]);
 			continue;
 		}
 		const summary = TESTS_SUMMARY.exec(line);
@@ -535,6 +543,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 		const verdict = liveRunVerdict(
 			readFileSync(process.argv[3] ?? "", "utf8"),
 			LIVE_PACKAGES,
+			packageNameAt,
 		);
 		for (const entry of verdict.totals) {
 			console.error(`data-live: ${entry.name} ${entry.passed}/${entry.total}`);

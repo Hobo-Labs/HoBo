@@ -95,8 +95,8 @@ describe("cd-airgap-agent delivery module", () => {
 			new URL("../README.md", import.meta.url),
 			"utf8",
 		);
-		expect(readme).toMatch(/hobo deploy agent enroll/);
-		expect(readme).toMatch(/hobo deploy agent run/);
+		expect(readme).toMatch(/hobo cd agent enroll/);
+		expect(readme).toMatch(/hobo cd agent run/);
 		const urls = [...readme.matchAll(/https:\/\/([a-z0-9.-]+)/gu)].map(
 			(m) => m[1],
 		);

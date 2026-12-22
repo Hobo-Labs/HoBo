@@ -373,7 +373,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   closure: other selected lanes still need their own dependencies. Hosted runners first try a dedicated pnpm store seeded
   on main after lockfile changes, then fall back to the general store.
   On an unmounted self-hosted worker, same-repository PRs and merge groups try a
-  compact pnpm v10 store from main after a layer miss. The key requires an exact
+  compact pnpm store from main after a layer miss. It leaves out files over
+  256 KB, so pnpm downloads the packages that contain one. The key requires an exact
   lockfile, OS and architecture match. Mounted layers must match both the
   checkout and the payload marker before replacing workspace links.
   The fleet prewarm requests Linux through RelayRunner
@@ -893,3 +894,19 @@ cancelled job, or missing job record fails the gate unless validation succeeded.
 The dependency image recipe digest includes repository paths. When moving the
 recipe, verify that the payload, install flags and bucket assignments are
 unchanged before refreshing only the digest in `scripts/lib/deps-key.mts`.
+
+## Vulnerable dependencies
+
+The `vulnerable-dependencies` lane runs on pull requests that change `pnpm-lock.yaml`. It compares the
+production packages of the base and the head, asks npm for advisories on each package that gained a version,
+and fails when an added version has an advisory its package did not already have on the base. An unexpired
+entry in [`dependency_advisories.cue`](../../scripts/ci/data-models/dependency_advisories.cue) allows one.
+
+- A new advisory cannot fail a pull request that does not add the affected version. The lane does not run in
+  merge groups, so it cannot fail the queue either.
+- An added version whose package already had the same advisory on the base passes, because a partial upgrade
+  should not be refused.
+- Development dependencies are not checked.
+- When npm does not answer after four tries, the lane fails.
+
+Run it with `node scripts/ci/dependency-advisories.mts --base=origin/main`.

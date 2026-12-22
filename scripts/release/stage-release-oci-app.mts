@@ -15,7 +15,7 @@ import {
 	statSync,
 	writeFileSync,
 } from "node:fs";
-import { basename, dirname, isAbsolute, join, parse, resolve } from "node:path";
+import { basename, dirname, join, parse, resolve } from "node:path";
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
 import { packageDirsByName } from "../lib/workspace-packages.mts";
 import type { ReleaseBase } from "./build-release-runtime-image.mts";
@@ -39,7 +39,7 @@ export type DeployStage = {
 	readonly toolBinaries?: readonly string[];
 	readonly drop?: readonly string[];
 	readonly stub?: readonly string[];
-	readonly bundle?: {
+	readonly bundle: {
 		readonly entries: readonly string[];
 		readonly runtime?: readonly string[];
 		readonly exclude?: readonly string[];
@@ -218,7 +218,7 @@ function turboBuild(root: string, filters: readonly string[]): void {
 	run(root, "pnpm", releaseOciTurboBuildArgs(root, filters));
 }
 
-export function nodeModulesPathForPackageName(
+function nodeModulesPathForPackageName(
 	appDir: string,
 	packageName: string,
 ): string {
@@ -349,8 +349,8 @@ export function releaseOciStagingLocation(
 		hardlink: false,
 	} as const;
 	const env = options.env ?? process.env;
-	if (!env.npm_config_store_dir) return fallback;
-	const storeDir = resolve(env.npm_config_store_dir);
+	if (!env.pnpm_config_store_dir) return fallback;
+	const storeDir = resolve(env.pnpm_config_store_dir);
 	const stat = options.stat ?? statSync;
 	const mkdir =
 		options.mkdir ?? ((path: string) => mkdirSync(path, { recursive: true }));
@@ -373,67 +373,11 @@ export function releaseOciStagingLocation(
 	}
 }
 
-export function releasePnpmStore(
-	root: string,
-	env: NodeJS.ProcessEnv = process.env,
-): string {
-	const configured = env.npm_config_store_dir?.trim();
-	const which = spawnSync("sh", ["-c", "command -v pnpm || true"], {
-		encoding: "utf8",
-		env,
-	});
-	const pnpm = which.stdout?.split("\n")[0]?.trim() || "pnpm";
-	const args = ["store", "path", "--silent"] as const;
-	const result = spawnSync(pnpm, [...args], {
-		cwd: root,
-		encoding: "utf8",
-		env,
-		timeout: 30_000,
-		maxBuffer: 4_096,
-	});
-	const path = result.stdout?.trim() ?? "";
-	if (result.status === 0 && isAbsolute(path) && !/[\r\n\0]/u.test(path)) {
-		return path;
-	}
-	if (configured && isAbsolute(configured) && !/[\r\n\0]/u.test(configured)) {
-		return resolve(configured);
-	}
-	const detail = (result.stderr || result.stdout || "").trim();
-	throw new Error(
-		`cannot resolve the workspace pnpm store (${pnpm} ${args.join(" ")} exited ${result.status ?? "null"}${detail ? `: ${detail}` : ""})`,
-	);
-}
-
-export function releaseOciDeployArgs(
-	packageName: string,
-	appDir: string,
-	storeDir: string,
-	hardlink = false,
-): readonly string[] {
-	if (!isAbsolute(storeDir) || /[\r\n\0]/u.test(storeDir))
-		throw new Error("invalid workspace pnpm store");
-	return [
-		"--filter",
-		packageName,
-		"deploy",
-		"--prod",
-		"--prefer-offline",
-		"--config.inject-workspace-packages=true",
-		"--cpu=current",
-		"--os=current",
-		"--libc=current",
-		"--store-dir",
-		storeDir,
-		...(hardlink ? ["--config.package-import-method=hardlink"] : []),
-		appDir,
-	];
-}
-
 export function releaseOciBundleArgs(
 	root: string,
 	packageDir: string,
 	appDir: string,
-	bundle: NonNullable<DeployStage["bundle"]>,
+	bundle: DeployStage["bundle"],
 	overlay?: string,
 ): string[] {
 	return [
@@ -535,7 +479,6 @@ function bundlePackage(
 	root: string,
 	stagingRoot: string,
 	spec: DeployStage,
-	bundle: NonNullable<DeployStage["bundle"]>,
 	sdkArtifactsDir: string | undefined,
 ): void {
 	const overlay =
@@ -552,7 +495,7 @@ function bundlePackage(
 				root,
 				workspacePackageDir(root, spec.packageName),
 				join(stagingRoot, spec.appPath),
-				bundle,
+				spec.bundle,
 				overlay,
 			),
 		);
@@ -567,28 +510,12 @@ export function deployPackage(
 	stagingRoot: string,
 	spec: DeployStage,
 	skipBuild: boolean,
-	hardlink: boolean,
 	sdkArtifactsDir?: string,
 ): void {
 	if (!skipBuild) turboBuild(root, [spec.buildFilter]);
 	const appDir = join(stagingRoot, spec.appPath);
-	if (spec.bundle !== undefined) {
-		bundlePackage(root, stagingRoot, spec, spec.bundle, sdkArtifactsDir);
-		fillCompileCache(appDir, spec.bundle.entries);
-	} else
-		run(
-			root,
-			"pnpm",
-			releaseOciDeployArgs(
-				spec.packageName,
-				appDir,
-				releasePnpmStore(root),
-				hardlink,
-			),
-		);
-	if (sdkArtifactsDir && spec.bundle === undefined) {
-		installSdkTarballsIntoApp(appDir, sdkArtifactsDir);
-	}
+	bundlePackage(root, stagingRoot, spec, sdkArtifactsDir);
+	fillCompileCache(appDir, spec.bundle.entries);
 	if (spec.drop?.length) dropPackageFiles(appDir, spec.drop);
 	if (spec.stub?.length) stubPackages(appDir, spec.stub);
 	if (spec.toolBinaries?.length)
@@ -871,7 +798,6 @@ export function stageReleaseOciApp(
 	options: {
 		root?: string;
 		skipBuild?: boolean;
-		hardlink?: boolean;
 		sdkArtifactsDir?: string;
 		cliCandidateRef?: string;
 		env?: Readonly<Record<string, string | undefined>>;
@@ -902,7 +828,6 @@ export function stageReleaseOciApp(
 				output,
 				spec,
 				options.skipBuild ?? false,
-				options.hardlink ?? false,
 				options.sdkArtifactsDir ??
 					(process.env.HOBO_SDK_ARTIFACTS_DIR?.trim() || undefined),
 			);

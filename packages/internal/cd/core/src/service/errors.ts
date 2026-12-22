@@ -27,7 +27,7 @@ export const SERVICE_FAILURES = Object.freeze({
 	"method-not-allowed": {
 		status: 405,
 		remediation:
-			"The CD read API is read-only; use GET. Mutations go through `hobo deploy` and the governed commands.",
+			"The CD read API is read-only; use GET. Mutations go through `hobo cd` and the governed commands.",
 	},
 	"not-found": {
 		status: 404,

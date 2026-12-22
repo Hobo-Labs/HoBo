@@ -118,8 +118,8 @@ leave inference off.
    the same tenant, region and release pair. Follow the evidence references
    from alert to promotion. Missing data stays unknown. Require sustained clean
    evidence and one recovery verification request across worker restart.
-2. For a test deployment, grant a separate `sre` principal `tool:deploy`.
-   Discover `deploy` and read `{"args":["status"]}` then
+2. For a test deployment, grant a separate `sre` principal `tool:cd`.
+   Discover `cd` and read `{"args":["status"]}` then
    `{"args":["logs"]}` for counts. For timestamps and evidence digests,
    request a separate `tool:monitoring-releases` grant and installed projection.
    Read `monitoring-releases` with empty arguments, then pass each returned

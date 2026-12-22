@@ -44,7 +44,6 @@ const harnessScriptNames = new Set([
 	"scripts-test-selection",
 	"scripts-tests-job",
 	"sdk-publication-guard",
-	"stage-release-oci-app.deploy-integration",
 	"state-machine-scope",
 	"trusted-route",
 	"verify-all-state-machines",

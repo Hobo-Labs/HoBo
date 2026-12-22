@@ -539,7 +539,7 @@ describe("parallel workspace shards", () => {
 			LANE_TMP: scratch,
 			TMPDIR: scratch,
 			TURBO_CACHE_DIR: join(directory, "turbo-cache"),
-			npm_config_store_dir: join(directory, "store"),
+			pnpm_config_store_dir: join(directory, "store"),
 		};
 		const run = (
 			command: string,
@@ -587,7 +587,10 @@ exec "${realPnpm}" "$@"
 				packageManager,
 			}),
 		);
-		write("pnpm-workspace.yaml", "packages:\n  - 'apps/*'\n  - 'packages/*'\n");
+		write(
+			"pnpm-workspace.yaml",
+			"packages:\n  - 'apps/*'\n  - 'packages/*'\npmOnFail: ignore\n",
+		);
 		write(".gitignore", ".turbo/\nnode_modules/\ndist/\n*.fixture-log\n");
 		write(
 			"turbo.json",

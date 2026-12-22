@@ -103,10 +103,10 @@ export function withFleetPnpmStore(
 	env: NodeJS.ProcessEnv,
 	storeWritable: (path: string) => boolean = defaultStoreWritable,
 ): NodeJS.ProcessEnv {
-	if (env.npm_config_store_dir?.trim()) return env;
+	if (env.pnpm_config_store_dir?.trim()) return env;
 	const shared = env.HOBO_CI_PNPM_STORE_DIR?.trim() ?? "";
 	if (!isAbsolute(shared) || !storeWritable(shared)) return env;
-	return { ...env, npm_config_store_dir: shared };
+	return { ...env, pnpm_config_store_dir: shared };
 }
 
 const defaultSpawn: InstallSpawner = (command, args, options) =>
@@ -196,7 +196,7 @@ async function runAttempt(
 			cancelKill?.();
 			const lockfileMismatch =
 				code !== 0 &&
-				/ERR_PNPM_OUTDATED_LOCKFILE|frozen[ -]lockfile violation/iu.test(
+				/ERR_PNPM_(?:FROZEN_LOCKFILE_WITH_)?OUTDATED_LOCKFILE|frozen[ -]lockfile violation/iu.test(
 					diagnostics,
 				);
 			resolveResult({

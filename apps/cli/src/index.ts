@@ -187,6 +187,12 @@ export {
 	createCanDeployCommand,
 } from "./can-deploy-command.js";
 export {
+	type CdDeliveryDeps,
+	type CdHostOpener,
+	createCdDeliveryCommand,
+	openDefaultCdHost,
+} from "./cd-delivery-command.js";
+export {
 	DELIVERY_MODULE_EXPORTS,
 	type DeliveryModule,
 	loadDeliveryFile,
@@ -207,7 +213,6 @@ export {
 } from "./cd-release-command.js";
 export type { CdReleaseClient } from "./cd-release-session.js";
 export { type CdFormat, cdWire, parseCdFormat } from "./cd-render.js";
-// The CD runtime loads @hobo/cd/compose lazily (deploy-command.openDefaultCdHost).
 export type { CdRuntime, CdRuntimeOptions } from "./cd-runtime.js";
 export type { CdServer } from "./cd-serve.js";
 export { type OpenedCdStore, openCdStore } from "./cd-store.js";
@@ -282,12 +287,6 @@ export {
 	createCredentialPresenter,
 	type PresentedCredential,
 } from "./credential-presenter.js";
-export {
-	type CdHostOpener,
-	createDeployCommand,
-	type DeployCommandDeps,
-	openDefaultCdHost,
-} from "./deploy-command.js";
 export {
 	type DeployBackend,
 	type DeployTargetDescription,
@@ -591,6 +590,7 @@ export {
 } from "./sandbox-command.js";
 export type { ControlMounts } from "./serve-control-command.js";
 export { createStationCommand } from "./station-command.js";
+export { createStatusCommand } from "./status-command.js";
 export {
 	createTrailsCommand,
 	type TrailsCommandDeps,

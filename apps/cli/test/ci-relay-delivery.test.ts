@@ -439,7 +439,6 @@ describe("deliverRelay: HoBo's relay delivered by @hobo/cd-core", () => {
 		]);
 		expect(h.probed).toContain(`${PREVIEW}/healthz`);
 		expect(h.probed).not.toContain(`${PREVIEW}/readyz`);
-		// The shared CD journal `hobo deploy` reads: no private relay journal.
 		expect(existsSync(join(h.home, "cd"))).toBe(true);
 		expect(existsSync(join(h.home, "ci-relay"))).toBe(false);
 		const types = await journalTypes({

@@ -193,7 +193,7 @@ export function createBrokerAwareUpCommand(
 						message:
 							"A prebuilt folder requires a local Yard with the local component host.",
 						remediation: [
-							"Use a local broker and Yard, or deliver a pinned package through a registered Yard with `hobo deploy`.",
+							"Use a local broker and Yard, or deliver a pinned package through a registered Yard with `hobo cd`.",
 						],
 					};
 				let localInputsHash: `sha256:${string}` | undefined;

@@ -274,6 +274,8 @@ describe("main red: a second fix", () => {
 			const path = args.find((arg) => arg.startsWith("repos/")) ?? "";
 			if (command === "git" && args.includes("--is-shallow-repository"))
 				return "false\n";
+			if (command === "git" && args[0] === "ls-remote")
+				return `${"5".repeat(40)}\t${args.at(-1)}\n`;
 			if (command === "git" && args.includes("merge-base"))
 				return "5".repeat(40);
 			if (command === "git" && args[0] === "rev-parse")

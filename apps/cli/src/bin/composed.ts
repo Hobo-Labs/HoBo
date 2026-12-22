@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { applyEgressToProcess, openInBrowser } from "@hobo/ci";
 import type { parseArgv } from "@hobo/commands/argv";
 import type { HoboCli } from "@hobo/commands/shell";
-import { createCommandShell } from "@hobo/commands/shell";
+import { createCommandShell, isLifecycleAction } from "@hobo/commands/shell";
 import {
 	ensureHoboHome,
 	HoboHomeUnavailable,
@@ -186,10 +186,18 @@ async function runNamingHome(
 			}).run(args),
 		);
 	}
-	if (verb === "deploy") {
-		const { createDeployCommand } = await import("../deploy-command.js");
+	if (verb === "cd" && !isLifecycleAction(subcommand)) {
+		const { createCdDeliveryCommand } = await import(
+			"../cd-delivery-command.js"
+		);
 		const cli = createCommandShell({
-			commands: { deploy: createDeployCommand() },
+			commands: {
+				cd: createCdDeliveryCommand(
+					relayOwnerSession !== undefined
+						? { credentialsFor: relayOwnerSession.credentials }
+						: {},
+				),
+			},
 		});
 		return writeResult(await cli.run(args));
 	}

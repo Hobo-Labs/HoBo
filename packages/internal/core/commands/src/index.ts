@@ -25,8 +25,8 @@ export type {
 export {
 	BindleImportError,
 	CANONICAL_VERBS,
+	CD_SUBCOMMANDS,
 	CliError,
-	DEPLOY_SUBCOMMANDS,
 	GLOBAL_FLAGS,
 	helpText,
 	INCIDENT_SUBCOMMANDS,

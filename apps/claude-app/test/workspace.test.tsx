@@ -16,7 +16,7 @@ const defaultTools = [
 	"monitoring-health",
 	"monitoring-incidents",
 	"monitoring-releases",
-	"deploy",
+	"cd",
 ];
 
 function openComposer() {

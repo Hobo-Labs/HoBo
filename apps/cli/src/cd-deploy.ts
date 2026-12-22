@@ -1,15 +1,11 @@
 import { compareInstants, parseInstant } from "@hobo/core/order";
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-shape-in-symbol-names, anti-slop/no-runtime-typeof, anti-slop/require-safety-comment-for-type-assertion -- SAFETY: CLI flags and caught errors are untrusted input parsed here (text/list/num/oneOf); result data is an envelope payload serialized by cd-render, never read back. */
 /**
- * `hobo deploy` CD subcommands (ADR-0182 C2).
- *
  * Every subcommand is a thin, typed call into the composed
  * `ContinuousDelivery` facade (`@hobo/cd/compose`): this file parses flags,
  * calls one module method, and renders the result. It makes no delivery
  * decision and holds no fixture: the facade it receives is the real one, or
  * the labelled `--simulate` one the caller composed.
- *
- * `deploy` stays the one canonical verb; these are its subcommands.
  */
 
 import { create } from "@bufbuild/protobuf";
@@ -66,6 +62,11 @@ import {
 	type ModuleImporter,
 } from "./cd-delivery-module.js";
 import {
+	pipelineStatusLines,
+	readPipelineStatus,
+	stageCamps,
+} from "./cd-pipeline-status.js";
+import {
 	type CdFormat,
 	cdOk,
 	cdRefused,
@@ -103,21 +104,19 @@ export interface CdDeployHost {
 	readonly cwd: string;
 	/** True when composed with --simulate; echoed in every result. */
 	readonly simulated: boolean;
-	/** One in-process conductor for these Camps (`deploy reconcile`). */
 	readonly conductor?: (campIds: readonly CampId[]) => CampReconciler;
-	/** Run this process as an agent-mode reconciler until aborted (`deploy agent run`). */
 	readonly runAgent?: (
 		input: Readonly<{ flags: AgentRunFlags }>,
 	) => Promise<Outcome<Readonly<{ reconcilerId: string; stoppedAt: string }>>>;
 	readonly importModule?: ModuleImporter;
 }
 
-type CdSubcommand = Exclude<SubcommandName<"deploy">, `hosting-${string}`>;
+type CdSubcommand = Exclude<SubcommandName<"cd">, `hosting-${string}`>;
 
-export type AgentRunFlags = VerbSubcommandOptions<"deploy", "agent run">;
+export type AgentRunFlags = VerbSubcommandOptions<"cd", "agent run">;
 
 export type CdDeployFlags = DeclaredOnly &
-	VerbOptions<"deploy"> &
+	VerbOptions<"cd"> &
 	Readonly<{ json?: boolean }>;
 
 type RunWith<Flags> = (
@@ -128,7 +127,7 @@ type RunWith<Flags> = (
 ) => Promise<CommandResult>;
 
 type Run<S extends CdSubcommand> = RunWith<
-	DeclaredOnly & VerbSubcommandOptions<"deploy", S>
+	DeclaredOnly & VerbSubcommandOptions<"cd", S>
 >;
 
 type Sub<S extends CdSubcommand> = Readonly<{
@@ -137,7 +136,7 @@ type Sub<S extends CdSubcommand> = Readonly<{
 	run: Run<S>;
 }>;
 
-export function cdDeployFlags(flags: VerbFlags<"deploy">): CdDeployFlags {
+export function cdDeployFlags(flags: VerbFlags<"cd">): CdDeployFlags {
 	const options = flags.subcommandOptions;
 	const camp = options?.camp ?? flags.camp;
 	return {
@@ -263,7 +262,7 @@ function outcome<T>(
 		...shaped,
 		format,
 		data: {
-			command: "deploy",
+			command: "cd",
 			subcommand: sub,
 			simulated: host.simulated,
 			...shaped.data,
@@ -284,7 +283,7 @@ function done(
 		summary,
 		format,
 		data: {
-			command: "deploy",
+			command: "cd",
 			subcommand: sub,
 			simulated: host.simulated,
 			...data,
@@ -413,7 +412,7 @@ function defineFrom<K extends keyof DeliveryModule>(
 	) => Promise<Outcome<unknown>>,
 ): RunWith<Readonly<{ file?: string }>> {
 	return async (host, _args, flags, format) => {
-		const usage = `hobo deploy ${sub} --file <record.json|hobo.delivery.ts>`;
+		const usage = `hobo cd ${sub} --file <record.json|hobo.delivery.ts>`;
 		const file = need(text(flags, "file"), "--file", usage);
 		const loaded = await loadRecordsOf(kind, file, {
 			cwd: host.cwd,
@@ -510,7 +509,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 	Object.freeze({
 		"freight record": {
 			usage:
-				"hobo deploy freight record --file <freight-manifest.json> [--publisher-token-file <path|->]",
+				"hobo cd freight record --file <freight-manifest.json> [--publisher-token-file <path|->]",
 			summary:
 				"Record Freight from a hobo.freight-manifest/v1 or hobo.application/v1 file",
 			run: async (host, _args, flags, format) => {
@@ -564,7 +563,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"freight list": {
-			usage: "hobo deploy freight list [--bindle <name>] [--limit <n>]",
+			usage: "hobo cd freight list [--bindle <name>] [--limit <n>]",
 			summary: "List Freight, newest first",
 			run: async (host, _args, flags, format) => {
 				const bindle = text(flags, "bindle");
@@ -584,7 +583,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"freight show": {
-			usage: "hobo deploy freight show <freight-id|alias>",
+			usage: "hobo cd freight show <freight-id|alias>",
 			summary: "Show one Freight with its qualifications and approvals",
 			run: async (host, args, _flags, format) => {
 				const ref = need(
@@ -599,7 +598,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						format,
 						"freight",
 						ref,
-						"hobo deploy freight list",
+						"hobo cd freight list",
 					);
 				const id = asFreight(freight.freightId);
 				return done(
@@ -618,7 +617,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"freight yank": {
-			usage: "hobo deploy freight yank <freight-id|alias> --reason <text>",
+			usage: "hobo cd freight yank <freight-id|alias> --reason <text>",
 			summary: "Yank Freight: it never starts or continues a promotion (I13)",
 			run: async (host, args, flags, format) => {
 				const usage = CD_DEPLOY_SUBCOMMANDS["freight yank"].usage;
@@ -631,7 +630,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						format,
 						"freight",
 						ref,
-						"hobo deploy freight list",
+						"hobo cd freight list",
 					);
 				const result = await host.cd.freight.yank(
 					asFreight(freight.freightId),
@@ -647,7 +646,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 		},
 		"freight approve": {
 			usage:
-				"hobo deploy freight approve <freight-id|alias> --camp <camp> --reason <text> [--ttl-ms <ms>]",
+				"hobo cd freight approve <freight-id|alias> --camp <camp> --reason <text> [--ttl-ms <ms>]",
 			summary:
 				"Hotfix: an audited, expiring bypass of lineage for one Camp (D4)",
 			run: async (host, args, flags, format) => {
@@ -666,7 +665,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						format,
 						"freight",
 						ref,
-						"hobo deploy freight list",
+						"hobo cd freight list",
 					);
 				const result = await host.cd.freight.approve(
 					{
@@ -685,7 +684,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"source define": {
-			usage: "hobo deploy source define --file <source.json|hobo.delivery.ts>",
+			usage: "hobo cd source define --file <source.json|hobo.delivery.ts>",
 			summary: "Define a Freight source (pull discovery)",
 			run: defineFrom(
 				"sources",
@@ -695,7 +694,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			),
 		},
 		"source list": {
-			usage: "hobo deploy source list",
+			usage: "hobo cd source list",
 			summary: "List Freight sources",
 			run: async (host, _args, _flags, format) => {
 				const sources = await host.cd.sources.list();
@@ -710,7 +709,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"source poll": {
-			usage: "hobo deploy source poll <name> [--publisher-token-file <path|->]",
+			usage: "hobo cd source poll <name> [--publisher-token-file <path|->]",
 			summary: "Poll a source now; returns the Freight discovered",
 			run: async (host, args, flags, format) => {
 				const name = need(
@@ -735,8 +734,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"pipeline apply": {
-			usage:
-				"hobo deploy pipeline apply --file <pipeline.json|hobo.delivery.ts>",
+			usage: "hobo cd pipeline apply --file <pipeline.json|hobo.delivery.ts>",
 			summary: "Apply a pipeline, or every record of a hobo.delivery.ts module",
 			run: async (host, _args, flags, format) => {
 				const usage = CD_DEPLOY_SUBCOMMANDS["pipeline apply"].usage;
@@ -785,7 +783,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"pipeline show": {
-			usage: "hobo deploy pipeline show <name>",
+			usage: "hobo cd pipeline show <name>",
 			summary: "Show a pipeline and the Freight available to each node",
 			run: async (host, args, _flags, format) => {
 				const name = need(
@@ -800,7 +798,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						format,
 						"pipeline",
 						name,
-						"hobo deploy pipeline list",
+						"hobo cd pipeline list",
 					);
 				const available: Record<string, unknown> = {};
 				for (const node of pipeline.nodes)
@@ -819,7 +817,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"pipeline graph": {
-			usage: "hobo deploy pipeline graph <name>",
+			usage: "hobo cd pipeline graph <name>",
 			summary:
 				"Promotion graph: pipeline nodes with availability (same data as the /v1/cd API)",
 			run: async (host, args, _flags, format) => {
@@ -835,7 +833,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						format,
 						"pipeline",
 						name,
-						"hobo deploy pipeline list",
+						"hobo cd pipeline list",
 					);
 				const holds = (await host.cd.pipelines.autoPromotionHolds()).filter(
 					(hold) => hold.pipeline === name,
@@ -846,19 +844,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						pipeline: name,
 						node: node.name,
 					});
-					const qualified = node.placement
-						? await host.cd.fanout.qualified({
-								pipeline: name,
-								node: node.name,
-							})
-						: undefined;
-					const campIds = qualified?.decision
-						? [
-								...new Set(
-									qualified.decision.groups.flatMap((group) => group.campIds),
-								),
-							].sort()
-						: (qualified?.qualifiedCampIds ?? node.campIds);
+					const { qualified, campIds } = await stageCamps(host.cd, name, node);
 					const camps = await Promise.all(
 						campIds.map(async (campId) => {
 							const set = await host.cd.desired.current(asCamp(campId));
@@ -897,7 +883,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"freight timeline": {
-			usage: "hobo deploy freight timeline <freight-id|alias>",
+			usage: "hobo cd freight timeline <freight-id|alias>",
 			summary:
 				"Freight timeline across Camps (promotions, qualifications, approvals)",
 			run: async (host, args, _flags, format) => {
@@ -913,7 +899,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						format,
 						"freight",
 						ref,
-						"hobo deploy freight list",
+						"hobo cd freight list",
 					);
 				const id = asFreight(freight.freightId);
 				const qualifications = await host.cd.freight.qualifications(id);
@@ -966,7 +952,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"pipeline list": {
-			usage: "hobo deploy pipeline list",
+			usage: "hobo cd pipeline list",
 			summary: "List pipelines",
 			run: async (host, _args, _flags, format) => {
 				const pipelines = await host.cd.pipelines.list();
@@ -981,7 +967,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"window define": {
-			usage: "hobo deploy window define --file <window.json|hobo.delivery.ts>",
+			usage: "hobo cd window define --file <window.json|hobo.delivery.ts>",
 			summary: "Define a change window (ALLOW/FREEZE)",
 			run: defineFrom(
 				"windows",
@@ -991,7 +977,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			),
 		},
 		"window list": {
-			usage: "hobo deploy window list",
+			usage: "hobo cd window list",
 			summary: "List change windows",
 			run: async (host, _args, _flags, format) => {
 				const windows = await host.cd.windows.list();
@@ -1007,7 +993,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 		},
 		"window override": {
 			usage:
-				"hobo deploy window override <window> --camp <a,b> --reason <text> [--ttl-ms <ms>]",
+				"hobo cd window override <window> --camp <a,b> --reason <text> [--ttl-ms <ms>]",
 			summary: "Governed, expiring, audited window override (D10)",
 			run: async (host, args, flags, format) => {
 				const usage = CD_DEPLOY_SUBCOMMANDS["window override"].usage;
@@ -1037,7 +1023,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 		},
 		promote: {
 			usage:
-				"hobo deploy promote <freight-id|alias> --camp <a,b> [--pipeline <p> --node <n>] [--source-camp <camp>] [--strategy canary|blue-green|all-at-once|experiment] [--propose] [--idempotency-key <k>]\nhobo deploy promote origin <source> --pipeline <p> --node <n> [--idempotency-key <k>]\nhobo deploy promote approve <promotion-id>\nhobo deploy promote reject <promotion-id> <reason>",
+				"hobo cd promote <freight-id|alias> --camp <a,b> [--pipeline <p> --node <n>] [--source-camp <camp>] [--strategy canary|blue-green|all-at-once|experiment] [--propose] [--idempotency-key <k>]\nhobo cd promote origin <source> --pipeline <p> --node <n> [--idempotency-key <k>]\nhobo cd promote approve <promotion-id>\nhobo cd promote reject <promotion-id> <reason>",
 			summary:
 				"Promote Freight (Rail Freight included) into Camps through the gate",
 			run: async (host, args, flags, format) => {
@@ -1061,7 +1047,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						format,
 						"freight",
 						ref,
-						"hobo deploy freight list",
+						"hobo cd freight list",
 					);
 				const pipeline = text(flags, "pipeline");
 				const node = text(flags, "node");
@@ -1106,37 +1092,41 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		status: {
-			usage: "hobo deploy status [--camp <a,b>] [--limit <n>]",
-			summary: "Desired Set, last observation and promotions per Camp",
+			usage: "hobo cd status [--camp <a,b>] [--pipeline <name>] [--limit <n>]",
+			summary:
+				"The build each environment runs, and what is moving through each pipeline",
 			run: async (host, _args, flags, format) => {
-				const camps = list(flags, "camp").map(asCamp);
-				const limit = num(flags, "limit") ?? 20;
-				const targets =
-					camps.length > 0
-						? camps
-						: (await host.cd.inventory.list()).map((v) => v.topology.campId);
-				const rows = [];
-				for (const campId of targets) {
-					rows.push({
-						campId,
-						desired: await host.cd.desired.current(campId),
-						observed: await host.cd.desired.status(campId),
-						inventory: await host.cd.inventory.status(campId),
-						promotions: await host.cd.promotions.list({ campId, limit }),
-					});
-				}
-				return done(
-					host,
-					"status",
+				const name = text(flags, "pipeline");
+				if (name !== undefined && !(await host.cd.pipelines.get(name)))
+					return notFound(
+						"status",
+						format,
+						"pipeline",
+						name,
+						"hobo cd pipeline list",
+					);
+				const status = await readPipelineStatus(host.cd, {
+					campIds: list(flags, "camp").map(asCamp),
+					pipeline: name,
+					limit: num(flags, "limit") ?? 20,
+				});
+				const lines = pipelineStatusLines(status);
+				return cdOk({
+					code: "HOBO_CD_STATUS",
+					summary: `${lines.summary}${host.simulated ? " (simulated)" : ""}`,
+					text: lines.text,
 					format,
-					"HOBO_CD_STATUS",
-					`${rows.length} camp(s)${host.simulated ? " (simulated)" : ""}`,
-					{ camps: rows },
-				);
+					data: {
+						command: "cd",
+						subcommand: "status",
+						simulated: host.simulated,
+						...status,
+					},
+				});
 			},
 		},
 		logs: {
-			usage: "hobo deploy logs --camp <camp> [--limit <n>]",
+			usage: "hobo cd logs --camp <camp> [--limit <n>]",
 			summary: "Set history and promotion timeline for a Camp",
 			run: async (host, _args, flags, format) => {
 				const usage = CD_DEPLOY_SUBCOMMANDS.logs.usage;
@@ -1177,7 +1167,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 		},
 		rollback: {
 			usage:
-				"hobo deploy rollback --camp <camp> --reason <text> [--to <set-id>] [--idempotency-key <k>]",
+				"hobo cd rollback --camp <camp> --reason <text> [--to <set-id>] [--idempotency-key <k>]",
 			summary:
 				"Zero exposure, then a Delta to the predecessor Set through the same gate (D12)",
 			run: async (host, _args, flags, format) => {
@@ -1209,7 +1199,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		reconcile: {
-			usage: "hobo deploy reconcile --camp <camp>",
+			usage: "hobo cd reconcile --camp <camp>",
 			summary: "One bounded conductor pass for a Camp (fenced lease)",
 			run: async (host, _args, flags, format) => {
 				const usage = CD_DEPLOY_SUBCOMMANDS.reconcile.usage;
@@ -1247,7 +1237,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 		},
 		"preview create": {
 			usage:
-				"hobo deploy preview create <freight-id|alias> --source-camp <camp> [--ttl-ms <ms>] [--pipeline <p> --node <n>] [--idempotency-key <k>]",
+				"hobo cd preview create <freight-id|alias> --source-camp <camp> [--ttl-ms <ms>] [--pipeline <p> --node <n>] [--idempotency-key <k>]",
 			summary: "Create an ephemeral preview Camp",
 			run: async (host, args, flags, format) => {
 				const usage = CD_DEPLOY_SUBCOMMANDS["preview create"].usage;
@@ -1263,7 +1253,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						format,
 						"freight",
 						ref,
-						"hobo deploy freight list",
+						"hobo cd freight list",
 					);
 				const pipeline = text(flags, "pipeline");
 				const node = text(flags, "node");
@@ -1291,7 +1281,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"preview list": {
-			usage: "hobo deploy preview list",
+			usage: "hobo cd preview list",
 			summary: "List preview Camps",
 			run: async (host, _args, _flags, format) => {
 				const previews = await host.cd.promotions.listPreviews();
@@ -1306,7 +1296,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"verify show": {
-			usage: "hobo deploy verify show <verification-id>",
+			usage: "hobo cd verify show <verification-id>",
 			summary: "Show a verification result",
 			run: async (host, args, _flags, format) => {
 				const id = need(
@@ -1322,7 +1312,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						format,
 						"verification",
 						id,
-						"hobo deploy status --camp <camp>",
+						"hobo cd status --camp <camp>",
 					);
 				return done(
 					host,
@@ -1336,7 +1326,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 		},
 		"agent token": {
 			usage:
-				"hobo deploy agent token --camp-set <set> --camp <a,b> [--mode agent|publisher] [--ttl-ms <ms>]",
+				"hobo cd agent token --camp-set <set> --camp <a,b> [--mode agent|publisher] [--ttl-ms <ms>]",
 			summary:
 				"Issue a single-use bootstrap token scoped to one Camp set (D19); alias of `hobo fleet token create`",
 			run: async (host, _args, flags, format) => {
@@ -1365,7 +1355,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 		},
 		"agent enroll": {
 			usage:
-				"hobo deploy agent enroll --token-file <path|-> --authority <origin> --tenant <tenant> --fleet <fleet> --key-dir <dir> (refuses --jwk-file)",
+				"hobo cd agent enroll --token-file <path|-> --authority <origin> --tenant <tenant> --fleet <fleet> --key-dir <dir> (refuses --jwk-file)",
 			summary:
 				"Generate this agent's keys and enroll it; PENDING until both grants (I24); alias of `hobo fleet enroll --token-file`",
 			run: async (host, _args, flags, format) => {
@@ -1473,7 +1463,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"agent approve-key": {
-			usage: "hobo deploy agent approve-key <reconciler-id>",
+			usage: "hobo cd agent approve-key <reconciler-id>",
 			summary:
 				"Grant 1: the key belongs to a legitimate agent; alias of `hobo fleet member approve`",
 			run: async (host, args, _flags, format) => {
@@ -1501,7 +1491,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"agent accept": {
-			usage: "hobo deploy agent accept <reconciler-id> --camp <a,b>",
+			usage: "hobo cd agent accept <reconciler-id> --camp <a,b>",
 			summary:
 				"Grant 2: the agent may serve these Camps; alias of `hobo fleet member accept`",
 			run: async (host, args, flags, format) => {
@@ -1523,7 +1513,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 		},
 		"agent run": {
 			usage:
-				"hobo deploy agent run --feed <https://station/v1/cd/> --reconciler <id> --key-file <private.jwk.json> --svid-file <svid> --camp <a,b>",
+				"hobo cd agent run --feed <https://station/v1/cd/> --reconciler <id> --key-file <private.jwk.json> --svid-file <svid> --camp <a,b>",
 			summary:
 				"Run this process as an agent-mode reconciler (outbound HTTPS only); alias of `hobo fleet run`",
 			run: async (host, _args, flags, format) => {
@@ -1532,7 +1522,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						code: "agent-runtime-unavailable",
 						message: "this process has no agent runtime composed",
 						remediation:
-							"Run `hobo deploy agent run` from the HoBo CLI distribution on the target (R7).",
+							"Run `hobo cd agent run` from the HoBo CLI distribution on the target (R7).",
 					});
 				const result = await host.runAgent({ flags });
 				return outcome(host, "agent run", format, result, (r) => ({
@@ -1543,7 +1533,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"agent revoke": {
-			usage: "hobo deploy agent revoke <reconciler-id> --reason <text>",
+			usage: "hobo cd agent revoke <reconciler-id> --reason <text>",
 			summary:
 				"Revoke an agent; refused on its next request; alias of `hobo fleet member revoke`",
 			run: async (host, args, flags, format) => {
@@ -1565,7 +1555,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 		},
 		"publisher define": {
 			usage:
-				"hobo deploy publisher define --file <publisher.json|hobo.delivery.ts>",
+				"hobo cd publisher define --file <publisher.json|hobo.delivery.ts>",
 			summary: "Trust an OIDC publisher (any CI issuer) for Freight push",
 			run: defineFrom(
 				"publishers",
@@ -1575,7 +1565,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			),
 		},
 		metrics: {
-			usage: "hobo deploy metrics [--window-ms <ms>] [--camp <a,b>]",
+			usage: "hobo cd metrics [--window-ms <ms>] [--camp <a,b>]",
 			summary: "DORA four keys, reconcile lag and service health",
 			run: async (host, _args, flags, format) => {
 				const windowMs = num(flags, "window-ms") ?? 30 * 86_400_000;
@@ -1599,8 +1589,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"campset define": {
-			usage:
-				"hobo deploy campset define --file <campset.json|hobo.delivery.ts>",
+			usage: "hobo cd campset define --file <campset.json|hobo.delivery.ts>",
 			summary: "Define a Camp set (selector or ids)",
 			run: defineFrom(
 				"campSets",
@@ -1610,7 +1599,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			),
 		},
 		"campset list": {
-			usage: "hobo deploy campset list",
+			usage: "hobo cd campset list",
 			summary: "List Camp sets",
 			run: async (host, _args, _flags, format) => {
 				const sets = await host.cd.inventory.sets();
@@ -1625,7 +1614,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"camp list": {
-			usage: "hobo deploy camp list [--campset <a,b>]",
+			usage: "hobo cd camp list [--campset <a,b>]",
 			summary: "List Camps with declared topology and observed status",
 			run: async (host, _args, flags, format) => {
 				const campSets = list(flags, "campset");
@@ -1643,7 +1632,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"camp enroll": {
-			usage: "hobo deploy camp enroll <release-id|restore> [<review-digest>]",
+			usage: "hobo cd camp enroll <release-id|restore> [<review-digest>]",
 			summary: "Review, install or restore a local Yard enrollment",
 			run: async (host, args, _flags, format) => {
 				const [request, review] = args;
@@ -1677,7 +1666,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"camp show": {
-			usage: "hobo deploy camp show <camp> [<release-id> <member>]",
+			usage: "hobo cd camp show <camp> [<release-id> <member>]",
 			summary: "Show Camp status or derive a local Yard assignment for review",
 			run: async (host, args, _flags, format) => {
 				const campId = asCamp(
@@ -1727,7 +1716,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						format,
 						"camp",
 						campId,
-						"hobo deploy camp list",
+						"hobo cd camp list",
 					);
 				const observed = await host.cd.desired.status(campId);
 				return done(
@@ -1748,7 +1737,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 		},
 		"camp taint": {
 			usage:
-				"hobo deploy camp taint <camp> --key <k> --effect no-place|no-run --reason <text> [--value <v>]",
+				"hobo cd camp taint <camp> --key <k> --effect no-place|no-run --reason <text> [--value <v>]",
 			summary: "Add an operator taint (governed)",
 			run: async (host, args, flags, format) => {
 				const usage = CD_DEPLOY_SUBCOMMANDS["camp taint"].usage;
@@ -1772,8 +1761,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"camp untaint": {
-			usage:
-				"hobo deploy camp untaint <camp> --key <k> --effect no-place|no-run",
+			usage: "hobo cd camp untaint <camp> --key <k> --effect no-place|no-run",
 			summary: "Remove a taint (governed)",
 			run: async (host, args, flags, format) => {
 				const usage = CD_DEPLOY_SUBCOMMANDS["camp untaint"].usage;
@@ -1792,7 +1780,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"camp manage": {
-			usage: "hobo deploy camp manage <camp> --management managed|observe-only",
+			usage: "hobo cd camp manage <camp> --management managed|observe-only",
 			summary: "Change a Camp's management mode (governed)",
 			run: async (host, args, flags, format) => {
 				const usage = CD_DEPLOY_SUBCOMMANDS["camp manage"].usage;
@@ -1816,7 +1804,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 		},
 		"placement define": {
 			usage:
-				"hobo deploy placement define --file <placement.json|hobo.delivery.ts>",
+				"hobo cd placement define --file <placement.json|hobo.delivery.ts>",
 			summary: "Define a Placement",
 			run: defineFrom(
 				"placements",
@@ -1827,7 +1815,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 		},
 		"placement decide": {
 			usage:
-				"hobo deploy placement decide <placement> --pipeline <p> --node <n> --station <s> [--count <n>]",
+				"hobo cd placement decide <placement> --pipeline <p> --node <n> --station <s> [--count <n>]",
 			summary: "Decide a Placement now (deterministic, recorded)",
 			run: async (host, args, flags, format) => {
 				const usage = CD_DEPLOY_SUBCOMMANDS["placement decide"].usage;
@@ -1858,7 +1846,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"placement show": {
-			usage: "hobo deploy placement show <placement|decision-id>",
+			usage: "hobo cd placement show <placement|decision-id>",
 			summary: "Show a Placement or one recorded decision",
 			run: async (host, args, _flags, format) => {
 				const id = need(
@@ -1876,7 +1864,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						format,
 						"placement or decision",
 						id,
-						"hobo deploy placement define --file <placement.json>",
+						"hobo cd placement define --file <placement.json>",
 					);
 				return done(
 					host,
@@ -1889,7 +1877,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"scores report": {
-			usage: "hobo deploy scores report --file <score-snapshot.json>",
+			usage: "hobo cd scores report --file <score-snapshot.json>",
 			summary: "Report a placement score snapshot (authorized, expiring)",
 			run: async (host, _args, flags, format) => {
 				const usage = CD_DEPLOY_SUBCOMMANDS["scores report"].usage;
@@ -1923,8 +1911,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"fanout show": {
-			usage:
-				"hobo deploy fanout show [<fanout-id>] [--pipeline <p> --node <n>]",
+			usage: "hobo cd fanout show [<fanout-id>] [--pipeline <p> --node <n>]",
 			summary: "Show one fan-out, or list them",
 			run: async (host, args, flags, format) => {
 				const id = args[0];
@@ -1937,7 +1924,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 							format,
 							"fan-out",
 							id,
-							"hobo deploy fanout show",
+							"hobo cd fanout show",
 						);
 					return done(
 						host,
@@ -1965,7 +1952,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"fanout halt": {
-			usage: "hobo deploy fanout halt <fanout-id> --reason <text>",
+			usage: "hobo cd fanout halt <fanout-id> --reason <text>",
 			summary: "Halt a fan-out (governed)",
 			run: async (host, args, flags, format) => {
 				const usage = CD_DEPLOY_SUBCOMMANDS["fanout halt"].usage;
@@ -1985,7 +1972,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"fanout resume": {
-			usage: "hobo deploy fanout resume <fanout-id>",
+			usage: "hobo cd fanout resume <fanout-id>",
 			summary: "Resume a halted fan-out (governed)",
 			run: async (host, args, _flags, format) => {
 				const id = need(
@@ -2003,7 +1990,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"fanout rollback": {
-			usage: "hobo deploy fanout rollback <fanout-id> --reason <text>",
+			usage: "hobo cd fanout rollback <fanout-id> --reason <text>",
 			summary: "Roll back a fan-out's Camps (governed, per D12)",
 			run: async (host, args, flags, format) => {
 				const usage = CD_DEPLOY_SUBCOMMANDS["fanout rollback"].usage;
@@ -2023,7 +2010,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"failover list": {
-			usage: "hobo deploy failover list [--camp <camp>] [--limit <n>]",
+			usage: "hobo cd failover list [--camp <camp>] [--limit <n>]",
 			summary: "List failovers (proposed, running, refused, completed)",
 			run: async (host, _args, flags, format) => {
 				const camp = text(flags, "camp");
@@ -2043,7 +2030,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"failover approve": {
-			usage: "hobo deploy failover approve <failover-id>",
+			usage: "hobo cd failover approve <failover-id>",
 			summary: "Approve a proposed failover (governed saga)",
 			run: async (host, args, _flags, format) => {
 				const id = need(
@@ -2071,7 +2058,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 		},
 		rebalance: {
 			usage:
-				"hobo deploy rebalance --pipeline <p> --node <n> --reason <text> [--idempotency-key <k>]",
+				"hobo cd rebalance --pipeline <p> --node <n> --reason <text> [--idempotency-key <k>]",
 			summary: "Explicit, governed re-placement (no automatic failback)",
 			run: async (host, _args, flags, format) => {
 				const usage = CD_DEPLOY_SUBCOMMANDS.rebalance.usage;
@@ -2101,7 +2088,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			},
 		},
 		"compliance show": {
-			usage: "hobo deploy compliance show <camp>",
+			usage: "hobo cd compliance show <camp>",
 			summary:
 				"Posture compliance, ownership conflicts and remediations for a Camp",
 			run: async (host, args, _flags, format) => {
@@ -2162,7 +2149,6 @@ export const CD_DEPLOY_ACTIONS: Readonly<Record<string, CdAction>> =
 		rebalance: "rebalance",
 	});
 
-/** Every CD subcommand's usage line, in table order (`hobo deploy --help`). */
 export function cdDeployUsage(): readonly string[] {
 	return Object.values(CD_DEPLOY_SUBCOMMANDS).map((s) => s.usage);
 }
@@ -2181,7 +2167,6 @@ export function matchCdSubcommand(
 	return undefined;
 }
 
-/** Dispatch one `hobo deploy` CD subcommand against a composed host. */
 export async function runCdDeploySubcommand(
 	host: CdDeployHost,
 	args: readonly string[],
@@ -2191,7 +2176,7 @@ export async function runCdDeploySubcommand(
 	const sub = args.join(" ") || "(none)";
 	if (!format.ok)
 		return cdUsage({
-			code: "HOBO_DEPLOY_USAGE",
+			code: "HOBO_CD_USAGE",
 			subcommand: sub,
 			message: `--format must be json or text, got ${format.value}`,
 			usage: ["--format json", "--format text"],
@@ -2200,10 +2185,10 @@ export async function runCdDeploySubcommand(
 	if (!match) {
 		const group = args[0];
 		const usage = cdDeployUsage().filter(
-			(u) => !group || u.startsWith(`hobo deploy ${group}`),
+			(u) => !group || u.startsWith(`hobo cd ${group}`),
 		);
 		return cdUsage({
-			code: "HOBO_DEPLOY_USAGE",
+			code: "HOBO_CD_USAGE",
 			subcommand: sub,
 			message: `unknown subcommand "${sub}"`,
 			usage: usage.length > 0 ? usage : cdDeployUsage(),
@@ -2219,7 +2204,7 @@ export async function runCdDeploySubcommand(
 	} catch (error) {
 		if (error instanceof Usage)
 			return cdUsage({
-				code: "HOBO_DEPLOY_USAGE",
+				code: "HOBO_CD_USAGE",
 				subcommand: match.name,
 				message: error.message,
 				usage: [error.usage],
