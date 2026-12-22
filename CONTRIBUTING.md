@@ -176,6 +176,8 @@ invalidates saved module facts. Scripts that still need the JavaScript compiler
 API import `typescript-legacy` explicitly. TypeScript 7.1.2 is available as
 `typescript-native`. Keep the default `typescript` dependency at 6.0.3 until
 typescript-eslint and workspace consumers support the native API.
+Packages can opt into the patched TypeScript 7.1.2 adapter individually.
+Pin each migrated package and its lockfile importer together.
 
 `pnpm run test:scripts` builds the example site’s dependencies
 before the production WIT integration imports the browser and deployment providers.
