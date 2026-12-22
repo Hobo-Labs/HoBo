@@ -29,11 +29,9 @@ uses the [CLI launcher](../cli/src/bin/hobo-mcp.ts) to load the CLI commands
 after the handshake. Started from a source checkout, it first runs the
 locked install when `node_modules/.pnpm/lock.yaml` differs from
 `pnpm-lock.yaml`. A host starts it without a TTY, so the install passes
-`--config.confirmModulesPurge=false`; otherwise pnpm 10 refuses to replace
-`node_modules` installed from another store
-(`ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`), while pnpm 11 and later
-recreates `node_modules` on its own. Set `HOBO_MCP_HANDSHAKE=opensesame` in the server's
-environment to have the launcher take provider credentials from OpenSesame
+`--config.confirmModulesPurge=false` and never waits for an answer. Set
+`HOBO_MCP_HANDSHAKE=opensesame` in the server's environment to have the
+launcher take provider credentials from OpenSesame
 (`HOBO_MCP_HANDSHAKE` and `OPENSESAME_CREDENTIALS` in `src/handshake.ts` are
 the name and the value; import them from `@hobo/mcp/handshake` instead of
 spelling either one).
@@ -308,13 +306,9 @@ remove these projections and retain deterministic HoBo CD checks and alerts.
 Started from a source checkout, the server installs the locked dependencies
 when `pnpm-lock.yaml` no longer matches `node_modules`, then builds what
 `@hobo/cli` imports (`src/source-workspace.ts`). The install reuses the pnpm
-store recorded in `node_modules/.modules.yaml` through `npm_config_store_dir`.
-A host environment that names another store, or none, would otherwise make
-pnpm 10 ask to purge `node_modules`, and with no terminal to answer that
-prompt the install fails with
-`ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`; pnpm 11 and later recreates
-`node_modules` without asking. `test/source-workspace.test.ts` pins both
-behaviors by the pnpm major version it detects.
+store recorded in `node_modules/.modules.yaml` through `--store-dir`. A host
+environment that names another store, or none, would otherwise make pnpm
+recreate all of `node_modules` from that store.
 
 ## Scripts
 

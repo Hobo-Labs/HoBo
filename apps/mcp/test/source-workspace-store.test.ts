@@ -32,7 +32,7 @@ describe("hobo-mcp reinstalls into the store the workspace already uses", () => 
 	it("reads the store base from the recorded versioned store", () => {
 		const root = installedWith(
 			"versioned",
-			JSON.stringify({ storeDir: "/fleet/pnpm-store/v10" }),
+			JSON.stringify({ storeDir: "/fleet/pnpm-store/v11" }),
 		);
 		expect(workspaceStoreDir(root)).toBe("/fleet/pnpm-store");
 	});
@@ -49,7 +49,7 @@ describe("hobo-mcp reinstalls into the store the workspace already uses", () => 
 		expect(workspaceStoreDir(path.join(scratch, "absent"))).toBeUndefined();
 	});
 
-	it("installs into the recorded store so pnpm does not ask to purge node_modules", async () => {
+	it("installs into the recorded store so pnpm keeps node_modules", async () => {
 		const calls: {
 			args: readonly string[];
 			storeDir: string | undefined;
@@ -77,7 +77,7 @@ describe("hobo-mcp reinstalls into the store the workspace already uses", () => 
 		});
 	});
 
-	it("names the store in an argument every pnpm version reads", () => {
+	it("names the store in an argument", () => {
 		expect(withStoreDir(["install"], "/fleet/pnpm-store")).toEqual([
 			"install",
 			"--store-dir=/fleet/pnpm-store",
