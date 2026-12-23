@@ -294,12 +294,21 @@ adapter has a leak that quietly redacting one artifact would hide.
    reports and refuses to emit if any check reads better in the artifact than it
    did in the run. A skipped case cannot become a passing artifact — including
    through `additionalChecks`.
-3. **Consumed.** `selectionEvidenceFacts(artifact, verifier)` fills
+3. **Excused only when it cannot run.** An adapter passes on the checks its
+   product definition lists in `inapplicableChecks`. The run still asks the
+   adapter every case. It refuses to emit (`EVIDENCE_EXCUSES_APPLICABLE_CHECK`)
+   if an excused case ended in anything but `UnsupportedCheckError`, or if any
+   bootstrap showed proof of work or an expiry from the provider that the excuse
+   denies. When the provider only documents its expiry, the adapter also
+   implements `observeDocumentedLifetime`, which records when the resource was
+   created, last seen and gone. The trust gate compares all of it with the
+   definition.
+4. **Consumed.** `selectionEvidenceFacts(artifact, verifier)` fills
    `evidenceExpiresAtMs` and `evidenceSignatureValid`;
    `conformanceOutcomeFromArtifact(artifact)` fills a
    `ProfileImplementation.conformance`. Signature validity comes from an injected
    `EvidenceVerifier`, never from the artifact vouching for itself.
-4. **Expires.** Evidence stops counting `freshnessWindowMs` after the run — 30
+5. **Expires.** Evidence stops counting `freshnessWindowMs` after the run — 30
    days by default, 90 at most. Nobody has to remember to retract it: past that
    instant `selectCapabilityImplementation` rejects the candidate with
    `EVIDENCE_STALE`, and a `fail` or `unknown` conformance verdict rejects it with
