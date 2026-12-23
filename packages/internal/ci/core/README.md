@@ -176,8 +176,8 @@ These controls do not replace signature validation or GitHub-side access control
 `claimWebhook` takes turns between installations that have due deliveries and
 returns each installation's deliveries in the order they were accepted. A large
 job matrix in one installation therefore cannot hold back another
-installation's deliveries. The turn is kept in memory, so a restart begins the
-rotation again.
+installation's deliveries. The turn is kept in memory. The first claim after a
+restart returns the oldest due delivery and the rotation continues from there.
 
 A verified in-progress assignment records the exact repository, job and attempt
 against its runner lease. It suppresses stale queued demand and cancels only an

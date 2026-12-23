@@ -809,6 +809,39 @@ describe("SqliteCiStore webhook inbox", () => {
 		expect(claimed).toEqual(["a1", "b1", "c1", "a2", "b2", "a3"]);
 	});
 
+	it("claims the oldest delivery first after a restart", async () => {
+		const directory = mkdtempSync(join(tmpdir(), "hobo-inbox-restart-"));
+		const open = () =>
+			new SqliteCiStore(join(directory, "ci.sqlite"), {
+				providers: hostedRunnerProviders,
+				now: () => Date.parse(LATER),
+			});
+		const claimed: string[] = [];
+		try {
+			const first = open();
+			await first.configure(configuration(), 0, NOW);
+			for (const [id, installationId] of [
+				["b1", 20],
+				["a1", 10],
+				["b2", 20],
+				["a2", 10],
+			] as const)
+				await first.acceptWebhook(delivery(id, undefined, { installationId }));
+			first.close();
+			for (let restart = 0; restart < 4; restart++) {
+				const store = open();
+				const claim = await store.claimWebhook(NOW, 5000);
+				if (!claim) throw new Error("no claim");
+				claimed.push(claim.deliveryId);
+				await store.ackWebhook(claim.deliveryId, claim.token);
+				store.close();
+			}
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+		expect(claimed).toEqual(["b1", "a1", "b2", "a2"]);
+	});
+
 	it("retries a failing delivery and quarantines it after the last attempt", async () => {
 		const { store } = await configured();
 		await store.acceptWebhook(delivery("d1"));

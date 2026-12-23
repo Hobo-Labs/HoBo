@@ -124,7 +124,7 @@ function jobKey(job: Job): string {
 export class SqliteCiStore {
 	private readonly db: SqliteConnection;
 	private readonly leases: LeaseStore;
-	private lastClaimedInstallation = 0;
+	private lastClaimedInstallation: number | null = null;
 	constructor(
 		path: string,
 		private readonly options: {
@@ -897,8 +897,8 @@ export class SqliteCiStore {
 			const found = this.db
 				.prepare(
 					`SELECT delivery_id,event,installation_id,repository_id,raw_body,received_at FROM webhook_inbox WHERE seq=(
-					   SELECT seq FROM webhook_inbox WHERE completed=0 AND quarantined=0 AND claim_until<=?
-					   ORDER BY installation_id<=?, installation_id, seq LIMIT 1)`,
+					   SELECT seq FROM webhook_inbox WHERE completed=0 AND quarantined=0 AND claim_until<=?1
+					   ORDER BY CASE WHEN ?2 IS NULL THEN seq END, installation_id<=?2, installation_id, seq LIMIT 1)`,
 				)
 				.get(at, this.lastClaimedInstallation);
 			if (!found) return undefined;
