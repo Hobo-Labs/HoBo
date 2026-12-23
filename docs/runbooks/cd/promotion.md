@@ -23,6 +23,7 @@ symptom index is [index.md](./index.md).
 | `promotion-gate-denied` | The gate denied; the following reasons name the gate (`policy`, `contracts`, `residency`, `trust`, `posture`). | Fix each named cause; for `unknown-running-versions` rebuild the Camp's running-contract snapshot. |
 | `ownership-conflict` | A posture rule contradicts a Set-owned value and the Delta keeps it. | Change the declaration of the named resource, or retire the rule. |
 | `fanout-budget-exceeded` | The fan-out's Camp count or summed cost quotes exceed the Rail/entitlement/Station budget. | Narrow the placement or raise the budget; nothing started. |
+| `promotion-suite-unsupported` | The host cannot run a verification suite or SUITE hook that the node declares for a target Camp. Nothing was written. | Compose a runner that supports the suite, or remove it from the node. |
 | `promotion-verification-failed` | Verification ended FAIL or INCONCLUSIVE; the Camp was rolled back. | Inspect the verification checks named in the promotion's reasons; promote a fixed build. |
 | `rollback-past-contract` | Trails already contracted the old data shape. | Run the compensating Trails `expand` named in the remediation, then roll back. |
 | `rollback-no-predecessor` | The Camp has no earlier Set. | Exposure was zeroed; promote a known-good build or tear down with `hobo down`. |
