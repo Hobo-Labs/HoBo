@@ -13,7 +13,9 @@ import {
 	type PlacementStatement,
 	placementSections,
 } from "@hobo/economics-pricing/placement-statement";
+import type { ModelChoice } from "@hobo/example-nod/src/first-use.ts";
 import { ANYWHERE, type HostingNeeds } from "./hosting-needs.js";
+import { declaredModel } from "./model-step.js";
 import type { Place } from "./pool.js";
 import { type App, PROVIDERS, type Provider, providers } from "./types.js";
 
@@ -77,22 +79,15 @@ export type HostingInput = {
 	readonly places: readonly Place[];
 	readonly local: boolean;
 	readonly model: HostingModel | undefined;
+	readonly ownerModel?: ModelChoice | undefined;
 	readonly connected: readonly Provider[];
 	readonly needs: HostingNeeds;
 	readonly now: number;
 };
 type Terms = PlacementCostBook["quotes"]["terms"][number];
 
-export function hostingCosts({
-	app,
-	resources,
-	places,
-	local,
-	model,
-	connected,
-	needs,
-	now,
-}: HostingInput) {
+function recommend(input: HostingInput, model: HostingModel | undefined) {
+	const { app, resources, places, local, connected, needs, now } = input;
 	const startDay = Math.floor(now / DAY);
 	const common = {
 		region: ANYWHERE,
@@ -167,6 +162,18 @@ export function hostingCosts({
 	);
 }
 
+function modelled(input: HostingInput) {
+	const { model } = input;
+	const owned = declaredModel(input.ownerModel);
+	if (owned) {
+		const result = recommend(input, owned);
+		if (result.plan?.id !== BROWSER) return { result, model: owned };
+	}
+	return { result: recommend(input, model), model };
+}
+
+export const hostingCosts = (input: HostingInput) => modelled(input).result;
+
 export type CostView = {
 	readonly summary: PlacementSection;
 	readonly options: readonly (PlacementSection & { readonly total: string })[];
@@ -228,7 +235,7 @@ function onThisDevice(line: PlacementLine) {
 }
 
 export function hostingView(input: HostingInput): HostingView {
-	const result = hostingCosts(input);
+	const { result, model } = modelled(input);
 	const recommendation = placementRecommendationView(result);
 	const { summary } = recommendation;
 	const ids =
@@ -245,7 +252,7 @@ export function hostingView(input: HostingInput): HostingView {
 				result.plan?.id === BROWSER
 					? { ...summary, lines: summary.lines.map(onThisDevice) }
 					: summary,
-			model: input.model ? recommendation.model : null,
+			model: model ? recommendation.model : null,
 		},
 		costs: {
 			...costs,
@@ -260,7 +267,12 @@ export function hostingView(input: HostingInput): HostingView {
 			},
 		},
 		notes: [
-			...(input.model && input.model.kind !== "local"
+			...(input.ownerModel && result.plan?.id === BROWSER
+				? [
+						"This browser doesn’t use the model you chose for your server. Here, Nod sends chats to the models set under HoBo AI.",
+					]
+				: []),
+			...(model && model.kind !== "local"
 				? ["Signing in to a model or choosing its plan can cost extra."]
 				: []),
 			...(input.needs.region === ANYWHERE

@@ -117,6 +117,7 @@ export {
 	githubApiUrl,
 } from "./github.js";
 export {
+	isOptionalGithubAppGrant,
 	verifyConvertedGithubApp,
 	verifyStoredGithubApp,
 } from "./github-app-manifest-validation.js";

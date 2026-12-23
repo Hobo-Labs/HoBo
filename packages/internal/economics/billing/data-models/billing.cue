@@ -144,12 +144,12 @@ package billing
 }
 
 #UnsettledCharge: {
-	invoiceId:   #BillingKey
-	providerId:  #BillingKey
-	status:      "requested" | "failed" | "skipped"
-	externalId?: #BillingKey
+	invoiceId:    #BillingKey
+	providerId:   #BillingKey
+	status:       "requested" | "failed" | "skipped"
+	externalId?:  #BillingKey
 	failureCode?: #BillingKey
-	updatedAt:   #BillingTime
+	updatedAt:    #BillingTime
 }
 
 #AcceptedCharge: {
