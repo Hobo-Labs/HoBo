@@ -159,6 +159,9 @@ function memberPool(member: PostgresFleetMember, schema: string): PgPoolLike {
 		options: `-c search_path=${schema}`,
 	});
 	pool.on("error", () => {});
+	pool.on("connect", (client) => {
+		client.on("error", () => {});
+	});
 	return pool;
 }
 
