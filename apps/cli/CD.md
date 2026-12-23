@@ -64,7 +64,9 @@ comma-separated list, the environment's first):
   runner fleet's module declares one that binds its Camp set and approves
   `self-hosted`. A Rail the Station's journal activated wins over a declared
   one; two declared Rails for one Station refuse `cd-rail-conflict`.
-
+- a module or JSON file that exports `gitopsPublishers`: the Git repositories
+  and engines that [GitOps publisher Camps](#gitops-publisher-camps) deliver
+  through.
 
 ### Publication Camps (catalog resolver realizers)
 
@@ -105,6 +107,134 @@ are the conductor realizer unless `--simulate` or the host supplies another; a
 topology that also opens a Kubernetes fleet (`HOBO_CD_KUBE_FLEET`) is refused
 with `cd-conductor-conflict` instead of silently using one conductor. Planning reads a build's
 declaration by `canonicalManifestHash`, the digest the build records (`hobo` build verb, D13).
+
+### GitOps publisher Camps
+
+A Camp whose `provider` is `@hobo/cd-gitops` is delivered by committing its Set
+to Git for Argo CD or Flux to apply. It gets a publisher reconciler instead of
+the conductor, in `serve cd` and in `cd reconcile`. Its label
+`hobo.cd/gitops.publisher` names one record of the `gitopsPublishers` export
+([`hobo.cd-gitops.publisher/v1`](../../packages/internal/providers/cd/gitops/README.md#configuration-hobocd-gitopspublisherv1)):
+
+```json
+{
+  "gitopsPublishers": [
+    {
+      "schemaVersion": "hobo.cd-gitops.publisher/v1",
+      "name": "production",
+      "engine": "GITOPS_ENGINE_ARGO_CD",
+      "repository": {
+        "host": "GIT_HOST_GITHUB",
+        "apiBaseUrl": "https://api.github.com",
+        "repository": "acme/deploy",
+        "branch": "main",
+        "pathPrefix": "hobo/camps",
+        "cloneUrl": "https://github.com/acme/deploy.git",
+        "credentialRef": "github-app://acme/deploy"
+      },
+      "endpoint": {
+        "apiBaseUrl": "https://argocd.example.com",
+        "credentialRef": "owner://ARGO_CD_TOKEN"
+      }
+    }
+  ],
+  "camps": [
+    {
+      "campId": "deploy/prod",
+      "yardId": "deploy",
+      "provider": "@hobo/cd-gitops",
+      "envType": "production",
+      "labels": { "hobo.cd/gitops.publisher": "production" }
+    }
+  ]
+}
+```
+
+- **Credentials** are locators, never recorded. An
+  installation token is reused in memory for one minute. A GitHub repository takes `github-app://` of that same repository. Another Git
+  host, and the engine, take `owner://NAME`.
+- **Builds** are applications (`hobo cd build record --file app.json`).
+- **CONVERGED** needs the engine's own answer: Argo CD `Synced` and `Healthy`,
+  or Flux `Ready`, at the published commit. The Camp's status carries that
+  commit as the resource's `outputsHash`.
+- **Not converging**: a rollout that sees no convergence within its progress
+  deadline (30 minutes by default) fails, and HoBo publishes the previous Set
+  again if there was one. A BLOCKED Camp, for example one whose token the Git host or
+  engine refuses, fails at once.
+- HoBo commits an engine document and a ConfigMap with the Set. The workloads
+  that read the ConfigMap are yours.
+- **Departing removes nothing.** The Camp's files stay in Git, its Argo CD
+  Application or Flux Kustomization stays, and the engine keeps applying them
+  until you [remove them by hand](#remove-a-gitops-camp).
+
+#### Remove a GitOps Camp
+
+These steps are for Argo CD. Keep this order: HoBo or the root application can
+otherwise create the files or the Application again.
+
+1. Take the Camp out of your topology file and restart `hobo serve cd`.
+2. Find the Camp's Application and its directory. `CAMP_LABEL` is the last part
+   of the directory, for example `camp-deploy-prod-1a7b4df2`:
+
+   ```sh
+   argocd app list -o json | jq '.[] | select(.metadata.annotations["hobo.dev/camp-id"] == "deploy/prod") | {name: .metadata.name, path: .spec.source.path, label: .metadata.labels["hobo.dev/camp"]}'
+   ```
+
+3. In the Git repository, delete the directory that holds
+   `argo-cd.application.json`. It is the printed `path` without `/manifests`.
+   Commit and push.
+4. Delete the Application if it is still there, then the ConfigMap if it is
+   still there. A root application that prunes deletes the first and leaves the
+   second. `hobo-system` is the default `destinationNamespace`:
+
+   ```sh
+   argocd app delete argocd/APPLICATION_NAME
+   kubectl delete configmap --namespace hobo-system --selector hobo.dev/camp=CAMP_LABEL
+   ```
+
+For Flux, do steps 1 and 3 with the directory that holds
+`flux.kustomization.json`, then delete the Kustomization. Flux deletes the
+ConfigMap with it when `prune` is on.
+
+#### Observe one production delivery
+
+You need a Git repository with HoBo's GitHub App installed, an Argo CD
+instance that can read that repository, and an Argo CD account token that can
+`get` applications. The host opens your secret store without a page, so it needs
+1Password with its desktop app on that machine, or Infisical with a workload
+OIDC identity. An Infisical or Bitwarden sign-in made in HoBo MCP stays in that
+process, and `hobo serve cd` cannot use it.
+
+1. In Argo CD, create one root application over `pathPrefix` with automated
+   sync, `directory.recurse: true` and
+   `directory.include: "*/argo-cd.application.json"`. Each Camp's own
+   application applies its `manifests/` directory.
+2. Connect your secret store to this project (HoBo MCP `choose_secret_store`)
+   and store the Argo CD token in it as `ARGO_CD_TOKEN`.
+3. Save the JSON above as `topology.json`, with your repository, Argo CD URL
+   and Camp.
+4. Start the service and leave it running:
+   `hobo serve cd --yard topology.json`.
+5. In another terminal, record a build and promote it. The first command prints
+   the alias that replaces `BUILD_ALIAS`:
+
+   ```sh
+   hobo cd build record --file app.json --yard topology.json
+   hobo cd promote BUILD_ALIAS --camp deploy/prod --yard topology.json
+   ```
+
+6. Compare three values. They must be the same commit:
+
+   ```sh
+   git ls-remote https://github.com/acme/deploy.git refs/heads/main
+   argocd app list -o json | jq '.[] | {name: .metadata.name, revision: .status.sync.revision, sync: .status.sync.status, health: .status.health.status}'
+   hobo cd camp show deploy/prod --yard topology.json --format json
+   ```
+
+   Argo CD must say `Synced` and `Healthy`, and the Camp
+   `RECONCILE_STATUS_CONVERGED` with that commit as `outputsHash`. If another
+   commit reached the branch after HoBo's, compare with HoBo's commit instead of
+   the branch head.
 
 `pipeline apply --file <module>` also reads the module it applies as topology.
 Serialized Camp and Yard records use the generated `cd_topology.proto` schemas.
@@ -386,6 +516,14 @@ process-local latch; any function instance sees the same record. With
 `fleetPassLease`, one holder at a time claims the shared fleet pass
 lease for the pass, with a lease TTL strictly greater than the pass
 deadline so the lease never expires mid-pass.
+
+When a Camp first needs an `owner://` or `github-app://` credential, `serve cd`
+opens the secret store this project is connected to, without a page: 1Password
+through its desktop app, or Infisical with a workload OIDC identity. `hobo cd`
+commands do the same when no `--relay` is given. A GitOps Camp whose entry is not
+in the store is BLOCKED. While the store does not open, answer or allow the read,
+or GitHub does not issue a token, the Camp stays
+CONVERGING with `gitops-credential-unavailable`.
 
 By default the CLI listener binds to loopback only. Legacy local deployment
 reads and streams are visible to other local processes. To enable release
@@ -673,6 +811,14 @@ Remaining gaps and limits:
   (`rollout-camp-blocked`, carrying the agent's reasons) instead of waiting
   out the progress deadline; the host's Set is restored to its predecessor
   and the fan-out halts. Fix the host or the image and promote newer builds.
+- **`cd-gitops-publisher-invalid` / `cd-gitops-publisher-unknown`**: a
+  `gitopsPublishers` record is malformed, repeats a name or uses a locator it
+  may not, or a Camp's `hobo.cd/gitops.publisher` label names no declared
+  record. Nothing was opened. Fix the record or the label
+  ([GitOps publisher Camps](#gitops-publisher-camps)).
+- **`gitops-*` on a Camp**: the publisher's or the engine's own reason. Look it
+  up in the
+  [GitOps publisher runbook](../../docs/runbooks/cd/cd-gitops.md).
 - **`cd-topology-station-mismatch`**: a Camp record names another Station.
   Leave `stationId` empty or match `HOBO_STATION`.
 - **`cd-topology-duplicate-camp`**: two topology files declare the same Camp.
