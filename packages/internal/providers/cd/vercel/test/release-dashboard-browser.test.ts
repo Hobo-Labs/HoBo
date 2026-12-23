@@ -128,6 +128,15 @@ async function openReview(page: Page) {
 	await announced(page, /Choose an action|No actions available|unavailable/u);
 }
 
+async function switchOperator(page: Page, actor: Actor) {
+	await page
+		.context()
+		.addCookies([
+			{ name: "actor", value: actor, url: new URL(page.url()).origin },
+		]);
+	await openReview(page);
+}
+
 async function facts(page: Page) {
 	const region = page.getByRole("region", { name: "Selected release" });
 	const names = await region.getByRole("term").allInnerTexts();
@@ -154,7 +163,7 @@ async function select(page: Page, verb: Verb) {
 		await page.getByRole("textbox", { name: "Reason" }).fill("Review release");
 	if (verb === "propose") {
 		await button(page, "Preview", verb).click();
-		await announced(page, /then confirm\.$/u);
+		await announced(page, /then confirm\.$|refuse this proposal\.$/u);
 	}
 	return button(page, "Confirm", verb);
 }
@@ -612,7 +621,7 @@ describe.concurrent.each(widths)(
 					await openReview(page);
 					const ungoverned = await select(page, "propose");
 					expect(await visibleText(statusLine(page))).toBe(
-						"No governed preview is available. Review the selection, then confirm.",
+						"No preview · INSUFFICIENT_EVIDENCE. Obtain fresh evidence for the exact subject. A host that requires a preview will refuse this proposal.",
 					);
 					expect(writes).toHaveLength(4);
 					await ungoverned.click();
@@ -667,9 +676,17 @@ describe.concurrent.each(widths)(
 					expect(writes).toHaveLength(1);
 					control.active = true;
 					control.onWrite = () => undefined;
-					await openReview(page);
+					control.version++;
+					await switchOperator(page, "reviewer");
+					await choose(page, "propose");
+					expect(await button(page, "Preview", "propose").count()).toBe(1);
+					await switchOperator(page, "proposer");
 					await choose(page, "propose");
 					await announced(page, /no confirmed outcome/u);
+					expect(await facts(page)).toMatchObject({
+						Generation: "1",
+						Source: revision,
+					});
 					expect(await reason.inputValue()).toBe("Review release");
 					expect(await reason.isEditable()).toBe(false);
 					await expectAccessible(page);
@@ -683,6 +700,22 @@ describe.concurrent.each(widths)(
 					await openReview(page);
 					await choose(page, "propose");
 					expect(await button(page, "Preview", "propose").count()).toBe(1);
+					const discard = page.getByRole("button", {
+						name: "Discard saved proposal",
+					});
+					expect(await discard.count()).toBe(0);
+					await openReview(page);
+					const refused = await select(page, "propose");
+					control.evidenceDown = true;
+					await refused.click();
+					await announced(page, /^Outcome unknown/u);
+					control.evidenceDown = false;
+					await openReview(page);
+					await choose(page, "propose");
+					await discard.click();
+					expect(await reason.inputValue()).toBe("");
+					expect(await button(page, "Preview", "propose").count()).toBe(1);
+					expect(writes).toHaveLength(1);
 				},
 			);
 		});

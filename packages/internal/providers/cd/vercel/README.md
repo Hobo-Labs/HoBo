@@ -160,10 +160,12 @@ Check the exact member revisions, target, exposure and cost before confirming.
 An accepted operation has an ID. Follow its observations to verify delivery.
 A declined action names the service's decision code and its next step.
 
-A proposal takes two steps. **Preview** asks the service for the plan, policy
-and predecessor digests your reason will be bound to. **Confirm** sends exactly
-that proposal. If its outcome is unknown, select it again in the same tab: the
-page replays the same request, so it cannot create a second proposal.
+A proposal takes two steps. **Preview** asks the service for the source, plan,
+policy and predecessor digests your reason will be bound to. **Confirm** sends
+exactly that proposal. If its outcome is unknown, select it again in the same
+tab: the page replays the same request, even after the release's version moves,
+so the replay cannot create a second proposal. **Discard saved proposal** starts
+over. Use it only once you know the first proposal was not recorded.
 
 Review a changed selection again. If the outcome is unknown, reconcile the
 provider record before another write.
