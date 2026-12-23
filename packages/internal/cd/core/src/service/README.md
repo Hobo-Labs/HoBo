@@ -263,7 +263,7 @@ Release, plan, and operation reads give the decision behind a hold in the
 | `APPROVAL_REQUIRED` | The plan waits for an independent approval. |
 | `HEALTH_BREACH` | A step failed its health policy, or the current sample is unhealthy. |
 | `RECOVERY_UNAVAILABLE` | A step failed, and the journal holds no healthy, unwithdrawn revision to return to. |
-| `HEALTH_UNKNOWN` | No current health sample applies and nothing else holds the release. |
+| `HEALTH_UNKNOWN` | No current health sample applies and nothing else holds the release. A paused or blocked step reports its `rolloutStatus` instead. |
 | `INSUFFICIENT_EVIDENCE` | A submitted operation ended without a proven result. |
 
 Each `desired` entry also carries what the journal proves about its
@@ -275,7 +275,8 @@ destination:
 - `breach` appears on a failed step with the decision `reason`. `previous` names
   the newest healthy release, plan, version and digest from before the failure.
   `restoredBy` names the plan that later restored that release and passed,
-  through a rollout or `recoverRelease`.
+  through a rollout or `recoverRelease`. It disappears if that restore later
+  fails its health policy.
 - `hold` is `OUTSIDE_WINDOW` on an unfinished step whose own plan has a closed
   change window. Other destinations of the release do not carry it.
 

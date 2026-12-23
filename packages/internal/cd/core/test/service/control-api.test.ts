@@ -1469,6 +1469,70 @@ describe("scoped application releases", () => {
 			operationId: restored.operationId,
 			stable: { planId: healthy.planId },
 		});
+		await restored.observeRecovery("HEALTH_BREACH");
+		expect((await read(failed.planId)).desired[0].breach).toEqual({
+			reason: "HEALTH_BREACH",
+		});
+		expect((await read(restored.planId)).desired[0]).toMatchObject({
+			rolloutStatus: "HEALTH_BREACH",
+			breach: { reason: "HEALTH_BREACH" },
+		});
+	});
+
+	it("names a verified restore to a revision that never held full traffic", async () => {
+		const { api, settle, recover, accessState } = releaseWorld();
+		accessState.pendingApprovals = 0;
+		accessState.reasons = [];
+		await settle("READY", { version: "1.0.0", percent: 25 });
+		const failed = await settle("HEALTH_BREACH", {
+			version: "2.0.0",
+			content: "two",
+			generation: 1,
+		});
+		const restored = await recover(failed, {
+			version: "1.0.0",
+			generation: 2,
+		});
+		const { value } = await json(
+			await api.handle(get(`/v1/cd/plans/${failed.planId}`), signal()),
+		);
+		expect(value.desired[0].breach.previous).toMatchObject({
+			version: "1.0.0",
+			restoredBy: restored.planId,
+		});
+		expect(value.reasons).toEqual(["HEALTH_BREACH"]);
+	});
+
+	it.each([
+		["publish", undefined],
+		["shift", "1.0.0"],
+	] as const)(
+		"after a Lambda %s reports the stable version as %s",
+		async (operation, version) => {
+			const { api, settle } = releaseWorld();
+			const { planId } = await settle("READY", {
+				version: "1.0.0",
+				member: "lambda",
+				operation,
+			});
+			const { value } = await json(
+				await api.handle(get(`/v1/cd/plans/${planId}`), signal()),
+			);
+			expect(value.desired[0].stable?.version).toBe(version);
+		},
+	);
+
+	it("does not blame a missing health sample for a step stopped by policy", async () => {
+		const { api, deploy, observe, accessState } = releaseWorld();
+		accessState.pendingApprovals = 0;
+		accessState.reasons = [];
+		const held = await deploy();
+		await observe(held, "POLICY");
+		const { value } = await json(
+			await api.handle(get(`/v1/cd/plans/${held.planId}`), signal()),
+		);
+		expect(value.desired[0].rolloutStatus).toBe("POLICY");
+		expect(value.reasons).toEqual([]);
 	});
 
 	it("keeps distinct preflight holds on two steps sharing a target without inventing an operation", async () => {

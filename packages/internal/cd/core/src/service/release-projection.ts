@@ -59,6 +59,7 @@ type ReleaseEntry = {
 	withdrawn: boolean;
 	identity: ReturnType<typeof recordJson>;
 	revisions: ReadonlyMap<string, string>;
+	shifted: ReadonlySet<string>;
 	bindings: readonly Readonly<{
 		key: string;
 		buildId: string;
@@ -176,6 +177,11 @@ const SERVING: ReadonlySet<string> = new Set<ReleaseOperation>([
 	"restore",
 	"shift-back",
 ]);
+const TRAFFIC: ReadonlySet<string> = new Set<ReleaseOperation>([
+	"shift",
+	"restore",
+	"shift-back",
+]);
 type PlanEntry = {
 	submission?: {
 		requestDigest: Digest;
@@ -243,6 +249,7 @@ export function releaseProjection(
 	const admitted = new Map<string, PlanEntry>();
 	const verified = new Map<string, VerifiedRevision[]>();
 	const regressed = new Set<string>();
+	const recoveries = new Map<string, number>();
 	const breaches = new Map<string, BreachLink[]>();
 	const destinationKey = (app: string, target: PlanEntry["desired"][number]) =>
 		JSON.stringify([app, target.targetId, target.memberKey]);
@@ -297,7 +304,11 @@ export function releaseProjection(
 			(item) => destinationKey(release.app, item) === key,
 		);
 		const serving = route.filter(
-			(item) => item.operation && SERVING.has(item.operation),
+			(item) =>
+				item.operation &&
+				(release.shifted.has(item.memberKey) ? TRAFFIC : SERVING).has(
+					item.operation,
+				),
 		);
 		if (
 			route.some((item) => plan.steps.get(item.stepId)?.status !== "READY") ||
@@ -328,13 +339,14 @@ export function releaseProjection(
 		const { restored } = breach ?? {};
 		const candidates = breach?.healthy.filter(usable) ?? [];
 		const recovered =
-			restored &&
-			candidates
-				.filter(
-					(revision) =>
-						revisionKey(key, revision) === revisionKey(key, restored),
-				)
-				.at(-1);
+			restored && usable(restored)
+				? (candidates
+						.filter(
+							(revision) =>
+								revisionKey(key, revision) === revisionKey(key, restored),
+						)
+						.at(-1) ?? restored)
+				: undefined;
 		const previous = recovered ?? candidates.at(-1);
 		return {
 			...(stable && { stable }),
@@ -494,6 +506,11 @@ export function releaseProjection(
 				recordedAt: previous?.recordedAt ?? record.recordedAt,
 				withdrawn: false,
 				identity: recordJson(ReleaseRecordSchema, result.value),
+				shifted: new Set(
+					members.flatMap(({ key, type: kind }) =>
+						kind === "lambda" ? [key] : [],
+					),
+				),
 				revisions: new Map(
 					members.map((member) => [
 						member.key,
@@ -798,7 +815,7 @@ export function releaseProjection(
 			release.timeline.push(item);
 			return item;
 		}
-		if (type === "release.RecoveryVerified") {
+		if (type === "release.RecoveryObserved") {
 			const operationId = digest(data.operationId);
 			const operation = operationId && operations.get(operationId);
 			const target = plan?.desired.find((item) => item.stepId === data.stepId);
@@ -819,20 +836,26 @@ export function releaseProjection(
 				release.withdrawn ||
 				!source ||
 				!breach ||
-				seq !== 2 ||
+				(data.status !== "READY" && data.status !== "HEALTH_BREACH") ||
+				seq !== (recoveries.get(operation.operationId) ?? 1) + 1 ||
 				streamId !== `cd-recovery-${operationId}` ||
 				operation.planId !== planId ||
 				operation.stepId !== target.stepId ||
 				operation.state !== "accepted" ||
-				step.status ||
 				releases.get(source.releaseId)?.app !== release.app
 			)
 				return;
 			const key = destinationKey(release.app, target);
 			if (key !== destinationKey(release.app, failed)) return;
 			step.configDigest = operation.requestDigest;
-			step.status = "READY";
-			recovered(breach, key, revisionOf(plan, release, target));
+			step.status = data.status;
+			recoveries.set(operation.operationId, seq);
+			if (step.status === "READY") {
+				const candidate = revisionOf(plan, release, target);
+				delete step.breach;
+				regressed.delete(revisionKey(key, candidate));
+				breach.restored = candidate;
+			}
 			settle(plan, release, target, step);
 			const item = {
 				...common,
