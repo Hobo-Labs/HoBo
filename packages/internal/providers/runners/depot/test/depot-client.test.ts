@@ -208,6 +208,14 @@ describe("getBuild against the hand-authored Depot pact", () => {
 		});
 	});
 
+	it("knows neither status nor id from an answer without a build", async () => {
+		const { client } = pactClient({ faults: [okBody({ builds: [] })] });
+		expect(await client.getBuild(DEPOT_PACT_RUNNING_BUILD_ID)).toEqual({
+			buildId: DEPOT_PACT_RUNNING_BUILD_ID,
+			status: "unknown",
+		});
+	});
+
 	it("falls back to the requested id when the response omits one", async () => {
 		const { client } = pactClient({
 			faults: [okBody({ build: { status: "STATUS_RUNNING" } })],

@@ -1381,6 +1381,13 @@ Retired task bodies are released. Keep ordered history across failover
 and the full deduplication horizon. Dimension retention for unique tasks
 and review unresolved dead letters regularly.
 
+`pnpm run bench:agent-load` replays seeded tenants, pull request bursts, alerts
+and faults through the dispatcher, budget and SQLite journal. Its short
+variant, `test/authoring/agent-load.test.ts`, checks starvation, spend and
+refusal before inference in CI. The
+[capacity guide](../../../../docs/ci/agent-capacity.md) covers options, sizing,
+shedding and alarms.
+
 ### Single-process budget and worker controls
 
 Construct one `createAgentBudget` pool per accounting window and inject
@@ -1638,3 +1645,5 @@ In `testRuntime`, advance virtual time explicitly. Due handlers run serially in
 deadline order within a run. Timers they create wait for the next advance.
 Replay compares emitted data, timer and hook records, and handler checkpoints.
 The virtual clock measures logical progress only.
+
+Tests of host work that finishes after its deadline wait until the call has started and then advance a fake clock past the deadline. Test files here share one module cache, so a test that imports a module under the fake clock calls `vi.resetModules()` once real timers are back.
