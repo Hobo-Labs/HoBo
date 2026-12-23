@@ -15,6 +15,10 @@ import {
 	deploymentTransitionStarted,
 } from "../events.js";
 import type { CredentialBroker, Executor } from "../executor/executor.js";
+import {
+	claimDeploymentQuota,
+	type DeploymentQuotaAuthority,
+} from "../gateway/deployment-quota.js";
 import { resourcesByName } from "../plan-resources.js";
 import type { DeploymentPlan, ResourcePlan } from "../plan-types.js";
 import { currentFenceToken } from "../store/index.js";
@@ -55,6 +59,7 @@ import {
 } from "./resource-actor.js";
 
 export interface OrchestratorDeps {
+	tenantQuota?: DeploymentQuotaAuthority;
 	store: EventStore;
 	actorHost: ActorLeaseHost;
 	executor: Executor;
@@ -242,6 +247,12 @@ export async function runOrchestrator(
 			)
 		)
 			return blockedTransition(initialEvents, "rollback-unverified");
+		if (deps.tenantQuota)
+			await claimDeploymentQuota(
+				deps.tenantQuota,
+				{ tenant: ctx.tenant, deploymentId },
+				initialEvents,
+			);
 		const fenceToken = currentFenceToken(deps.store, stream);
 		await emit(
 			deps.store,

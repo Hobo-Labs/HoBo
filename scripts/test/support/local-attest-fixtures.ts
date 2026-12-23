@@ -1,3 +1,4 @@
+import "../../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
@@ -23,14 +24,12 @@ import {
 } from "../../ci/attestation.mts";
 import { type PlannedJob, parsePlan } from "../../ci/attested-jobs.mts";
 import {
-	GIT_LOCATION_VARIABLES,
 	git,
 	resolveRunTarget,
 	runAttestedJobs,
 	trustEntryFor,
 } from "../../ci/local-attest.mts";
 
-for (const name of GIT_LOCATION_VARIABLES) delete process.env[name];
 for (const name of Object.keys(process.env)) {
 	if (
 		name === "GIT_CONFIG" ||
