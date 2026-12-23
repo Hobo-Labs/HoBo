@@ -34,6 +34,7 @@ import { hoboFleetHome, readPerson } from "./fleet-home.js";
 import type { HoboProfile } from "./hobo-profile.js";
 import { loadHoboProfile } from "./hobo-profile.js";
 import { isJsonObject, isJsonString } from "./json.js";
+import { readTenant } from "./tenant.js";
 
 export type CredentialScheme =
 	| "local-fixture-svid"
@@ -197,7 +198,7 @@ export function createCredentialPresenter(options?: {
 						? agent.id
 						: spiffeIdForAgent(agent.id));
 				const tenant =
-					env.HOBO_TENANT ?? profile?.session?.tenant ?? "hobo-dev";
+					readTenant(env) ?? profile?.session?.tenant ?? "hobo-dev";
 				const svid = await mintVerifiedSvid(
 					issuerFor(env.HOBO_SVID_ISSUER ?? LOCAL_SVID_ISSUER),
 					{
@@ -304,7 +305,7 @@ export function createCredentialPresenter(options?: {
 				id: "user:local-fixture",
 			};
 			const spiffeId = "spiffe://hobo.local/user/local-fixture";
-			const tenant = env.HOBO_TENANT ?? "hobo-dev";
+			const tenant = readTenant(env) ?? "hobo-dev";
 			const svid = await mintVerifiedSvid(issuerFor(LOCAL_SVID_ISSUER), {
 				spiffeId,
 				audience: input.audience,
