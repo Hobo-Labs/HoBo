@@ -20,6 +20,10 @@
 			"types": "./dist/placement-statement.d.ts",
 			"default": "./dist/placement-statement.js"
 		},
+		"./placement-recommendation": {
+			"types": "./dist/placement-recommendation.d.ts",
+			"default": "./dist/placement-recommendation.js"
+		},
 		"./placement-testing": {
 			"types": "./dist/placement-testing.d.ts",
 			"default": "./dist/placement-testing.js"

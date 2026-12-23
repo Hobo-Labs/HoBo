@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -19,17 +20,10 @@ import {
 	plan,
 	shellScope,
 } from "../ci/ci-lanes.mts";
-import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import { BUILT_PACKAGES } from "../ci/state-machine-scope.mts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();
-
-// Git sets GIT_DIR, GIT_INDEX_FILE and the like for the hooks it runs. These
-// tests run from pre-commit too, and every git command they start (their own
-// or a script's) must act on its own repository, never the one being committed.
-for (const name of GIT_LOCATION_VARIABLES)
-	Reflect.deleteProperty(process.env, name);
 
 const workflow = readFileSync(
 	"scripts/test/fixtures/legacy-hobo-fabric.yml",
@@ -1213,17 +1207,28 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 				"node",
 				'if [[ "$*" == *--remaining-checks* ]]; then cat >/dev/null; echo test:unit; exit "$STATUS"; fi; echo --filter=@hobo/ci',
 			);
-			for (const [status, tasks] of [
-				["0", "test:unit"],
-				["1", "lint test:unit"],
-			]) {
+			const refreshed = {
+				EVENT_NAME: "merge_group",
+				HOBO_CI_QUEUE_REFRESH: "true",
+			};
+			for (const [status, tasks, context] of [
+				["0", "test:unit", { EVENT_NAME: "pull_request" }],
+				["1", "lint test:unit", { EVENT_NAME: "pull_request" }],
+				["0", "test:unit", refreshed],
+				["1", "lint test:unit", refreshed],
+				[
+					"0",
+					"lint test:unit",
+					{ ...refreshed, HOBO_CI_QUEUE_REFRESH: "false" },
+				],
+			] as const) {
 				const run = spawnSync("bash", [laneFile("pr-affected.sh")], {
 					encoding: "utf8",
 					env: {
 						PATH: `${directory}:${process.env.PATH ?? ""}`,
 						STATUS: status,
 						CI_BASE: "valid",
-						EVENT_NAME: "pull_request",
+						...context,
 						HOBO_PR_ROOT_LINT: "1",
 						LANE_TMP: directory,
 						LANE_ARTIFACTS: directory,
@@ -1409,6 +1414,45 @@ describe("main S0 gate set", () => {
 				Number(match[1]) < laneSpec("pr-gate-validation").timeout_minutes,
 			);
 		}
+	});
+});
+
+describe("pull request lane scopes in a refreshed merge group", () => {
+	const scopeOf = (id: string, event: string) =>
+		withDirectory("hobo-refresh-scope-", (directory) => {
+			const base = twoCommitRepository(directory);
+			const bin = join(directory, "bin");
+			mkdirSync(bin);
+			stub(
+				bin,
+				"node",
+				'cat >/dev/null; case "$*" in *job-scope.mts*) echo run=true ;; *) echo --filter=./apps/cli ;; esac',
+			);
+			const run = spawnSync("bash", [laneFile(`${id}.scope.sh`)], {
+				cwd: directory,
+				encoding: "utf8",
+				env: {
+					PATH: `${bin}:${process.env.PATH ?? ""}`,
+					EVENT_NAME: event,
+					CI_BASE: base,
+				},
+			});
+			return { status: run.status, output: run.stdout.trim() };
+		});
+
+	it("runs the live data lane a refreshed pull request would run", () => {
+		assert.deepEqual(
+			scopeOf("data-live", "merge_group"),
+			scopeOf("data-live", "pull_request"),
+		);
+		assert.equal(scopeOf("data-live", "merge_group").status, 0);
+	});
+
+	it("builds the group's own production packages from a squash commit", () => {
+		assert.deepEqual(scopeOf("pr-offpath", "merge_group"), {
+			status: 0,
+			output: "--filter=./apps/cli",
+		});
 	});
 });
 

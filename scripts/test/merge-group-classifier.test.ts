@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -5,7 +6,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import type { ReadRootFile } from "../ci/affected-lanes.mts";
-import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import {
 	type ChangedFiles,
 	classifyFromGit,
@@ -17,8 +17,6 @@ import {
 	type WorkspaceGraph,
 	workspaceGraph,
 } from "../ci/merge-group-classifier.mts";
-
-for (const name of GIT_LOCATION_VARIABLES) delete process.env[name];
 
 const CORE = "packages/internal/core/kernel";
 const BASE_LIB = "packages/internal/core/fixture-base";
