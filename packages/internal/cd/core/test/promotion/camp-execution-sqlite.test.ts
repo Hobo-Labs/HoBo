@@ -696,19 +696,30 @@ it.each([
 	},
 );
 
-it.each(["expand", "contract"] as const)(
-	"writes nothing while Trails holds the %s phase, then resumes it",
-	async (phase) => {
+it.each([
+	{ phase: "expand", stop: "holds" },
+	{ phase: "contract", stop: "holds" },
+	{ phase: "expand", stop: "cannot run" },
+	{ phase: "contract", stop: "cannot run" },
+] as const)(
+	"writes nothing while Trails $stop the $phase phase, then resumes it",
+	async ({ phase, stop }) => {
 		let held = true;
 		const execute = vi.fn(
-			async (input: { phase: string }): Promise<DataMigrationRun> =>
-				held && input.phase === phase
-					? {
-							status: "held",
-							dualWindowOpen: false,
-							blockedReasons: ["reader"],
-						}
-					: { status: "completed", dualWindowOpen: false, blockedReasons: [] },
+			async (input: { phase: string }): Promise<DataMigrationRun> => {
+				if (!held || input.phase !== phase)
+					return {
+						status: "completed",
+						dualWindowOpen: false,
+						blockedReasons: [],
+					};
+				if (stop === "cannot run") throw new Error("connection terminated");
+				return {
+					status: "held",
+					dualWindowOpen: false,
+					blockedReasons: ["reader"],
+				};
+			},
 		);
 		const f = fixture({ trails: createTrailsMigrations({ execute }) });
 		f.h.build.add("f1", { labels: { [MIGRATION_LABEL]: "orders-v2" } });

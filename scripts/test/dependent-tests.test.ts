@@ -74,6 +74,13 @@ it("installs Chromium for selected browser tests and whole browser suites", () =
 	assert.equal(
 		workspaceTestsNeedChromium({
 			...plan,
+			full: ["packages/internal/ui/control-api"],
+		}),
+		true,
+	);
+	assert.equal(
+		workspaceTestsNeedChromium({
+			...plan,
 			full: ["packages/internal/providers/data/wasm-sqlite"],
 		}),
 		true,
@@ -82,6 +89,18 @@ it("installs Chromium for selected browser tests and whole browser suites", () =
 		workspaceTestsNeedChromium({
 			...plan,
 			full: ["packages/internal/providers/cd/vercel"],
+		}),
+		true,
+	);
+	assert.equal(
+		workspaceTestsNeedChromium({
+			...plan,
+			subsets: new Map([
+				[
+					"packages/internal/providers/cd/vercel",
+					["test/release-parity.test.ts"],
+				],
+			]),
 		}),
 		true,
 	);
@@ -3558,7 +3577,11 @@ describe("the repository's own plans", { concurrency: true }, () => {
 
 	it("keeps the service emulator integration in its own test workspace", () => {
 		const dir = "tools/service-emulators";
-		assert.deepEqual(plan(`${dir}/test/service-emulators.test.ts`).full, [dir]);
+		const result = plan(`${dir}/test/service-emulators.test.ts`);
+		assert.deepEqual(result.full, []);
+		assert.deepEqual(result.subsets, {
+			[dir]: ["test/service-emulators.test.ts"],
+		});
 	});
 
 	it("keeps provider boundary checks for a Vercel unit test without selecting CLI consumers", () => {

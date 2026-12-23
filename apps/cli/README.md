@@ -118,6 +118,48 @@ to `createComposedHoboCli({ operations })`. To mount the console and API in
 with a per-request resolver as described by `@hobo/ui-control-api`. The server
 owns its listener and home settings. Mounts cannot override them.
 
+### Show a local deployment to its owner
+
+Run `hobo serve control` from the project of an
+[approved local container Bindle](#approved-local-container-bindles) to see what
+is running, what failed and what to do next. Use the same HoBo home as
+`hobo up`. The command prints a sign-in link. Open it on the same computer
+within 10 minutes. It works once, and the session ends when the command stops.
+The link appears only in an interactive terminal, so an agent or a log does not
+receive it. Anyone who can read that terminal can use it first.
+
+The page works on `127.0.0.1` only. The project supplies the checks. Its
+`package.json` exports `./application` as a path, or with an `import` or
+`default` path. Its `localObserver({ scope, project, confirmedByOwner, dataPath })` returns an
+`ApplicationObserver` from `@hobo/ui-control-api`. HoBo runs that module with
+your permissions, as it does the Bindle. Without a container approval or that
+export, `hobo serve control` serves no operations page of its own. If the module
+fails to load, the command says so and serves everything else.
+
+The page offers these changes after you review and approve each one:
+
+| Change | What happens to the approved containers |
+| --- | --- |
+| Pause | All of them stop. Containers and volumes stay. |
+| Resume | They start in dependency order and must become healthy. |
+| Retry | Unhealthy services restart, then stopped ones start. Healthy ones keep running. |
+
+A container that the approval does not name makes the change fail before
+anything stops or starts. Resume and retry also refuse a network, mount, port or
+privilege that differs from the approval, as `hobo up` does. Changes wait for a
+running `hobo up` or `hobo down` of the same project, and stop without acting if
+it replaced the containers. The page says that a change failed, and the terminal
+says why. A refresh only reads. If this command stops during a
+change, the page calls the result uncertain. Run the command again, check the
+state and plan a new change.
+
+Resume from the page before you run `hobo up` on a paused deployment, or run
+`hobo down` first. After `hobo down` no container is left, so the page offers no
+change. Run `hobo up` to start again with the same volumes. While a deployment
+is paused, `hobo status` still reports it as running, because its local worker
+keeps running. Check the page instead. Restore and renewal
+are not available here.
+
 Configure `composeHoboMcp({ operations, ... })` with
 a function resolving a fresh host for the authenticated principal on every
 call. The CLI owner session is never reused as an agent grant.
@@ -136,6 +178,12 @@ approval object to the owner. Approval and execution are separate requests.
 The SDK reference documents the allowed actions, five-minute expiry,
 spending cap in millionths and audit lookup. Use `inspect` with the original
 operation ID after any interrupted delivery.
+
+A result of `failed`, `unknown`, `denied`, `refused` or `unavailable` exits
+with an error. For `unknown`, the executor named in the plan can send the same
+`execute` request again. It only checks the deployment and never repeats the
+change. If a later operation has started, the result stays `unknown`. Use
+`diagnose` instead of trying again.
 
 The TypeScript command handler shares the SDK’s generated Protobuf and CUE
 parser. `test/operations.test.ts` replays one decision through the SDK,
@@ -551,6 +599,9 @@ platform and version, free disk space, the loopback port, the firewall state
 and the networks with outbound access. The plan marks each container, network
 and volume as `create`, `reuse`, `adopt` or `refuse`. If the host is not ready,
 `hobo up` returns `HOBO_LOCAL_DESTINATION_BLOCKED` with one next step.
+It returns the same code when Docker Engine or Compose is unavailable, an
+approved image is missing or the approval does not match the Bindle,
+`local.compose.json`, mounted files or image tags.
 `plan.blockers` lists every problem found:
 
 | Blocker | Cause |
@@ -619,6 +670,8 @@ remove a changed network or volume when one is the cause. HoBo never removes a
 volume itself. If the difference is only an extra network connection,
 disconnecting it also clears the quarantine. Only
 the account that owns the approval can start or stop the deployment.
+`hobo down` from another account returns `HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED`
+and changes nothing.
 
 The bounded authorization model projects to the following flow. It omits 64
 internal steps and does not cover execution after placement.
@@ -735,7 +788,8 @@ Run `hobo import inspect --cwd ./checkout` to review an ordinary application
 checkout. It lists the app as one web or worker service, setting names from
 `.env.example`, `.env.sample` or `.env.template`, cron paths from
 `vercel.json`, and `VOLUME` paths when the app builds from a Dockerfile. An
-app built on a database image is listed as a database. A Dockerfile without
+app built on a database image, or a database image given as `image=`, is
+listed as a database. A Dockerfile without
 `EXPOSE` needs `port=<port>`, or your confirmation that it is a worker. The
 review runs no package script, build or container. Setting values are never shown.
 If the checkout has a Compose file, the review asks for its JSON export.
@@ -785,8 +839,9 @@ The CLI returns only after a real HTTP readiness probe. Authenticated loopback
 control verifies lease and process identity for reuse and shutdown. Temporary
 expiry closes the server and records teardown. No broker or relay account is
 needed. `hobo dev --serve` remains the foreground development loop.
-Both paths pass a Bindle’s 204, 205 and 304 responses through without a body and
-keep each `Set-Cookie` header separate.
+Both paths pass a Bindle’s 204, 205 and 304 responses through without a body,
+keep each `Set-Cookie` header separate and carry binary bodies unchanged. This
+holds on the `local`, `cloud-native` and `wasm` component hosts.
 
 Every plain-HTTP loopback listener the CLI opens (served Bindles, the worker
 control port, the CD listener, fleet pairing and the GitHub App callback)
@@ -1415,7 +1470,7 @@ root dispatches through `serveProjectOnHost` / `getRuntimeHost`.
 |---------|----------------|---------|
 | local component host | bindle entrypoint as `(Request) => Response` | `@hobo/runtime-local` + `packages/internal/providers/bindles/hono` |
 | wasm host | bundles `src/<name>.ts` to wasi:http in Wasmtime sandboxes | `@hobo/runtime-wasm` |
-| oci host | WASM packed as OCI, scheduled on Kubernetes through kubectl | `@hobo/runtime-oci` |
+| oci host | container images on Kubernetes through kubectl; it can't run private components yet | `@hobo/runtime-oci` |
 | cloud-native host | local mock and the explicitly registered Cloudflare remote handler | `@hobo/runtime-cloud-native` |
 | mesh env | `x-hobo-env-*` when a Camp injects configuration | Camp mesh |
 

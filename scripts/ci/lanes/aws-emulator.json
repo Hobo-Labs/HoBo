@@ -9,6 +9,11 @@
     "pull_request"
   ],
   "verdict": "tree",
+  "downloads": [
+    "downloads.aws.com",
+    "github.com",
+    "release-assets.githubusercontent.com"
+  ],
   "paths": [
     "packages/internal/economics/pricing/**",
     "packages/internal/providers/cloud/aws-sigv4/**",
@@ -43,6 +48,8 @@
     "packages/internal/data/events/corpus/golden-replay-baseline.json",
     "packages/internal/economics/dispatcher/**",
     "packages/internal/providers/cloud/aws/**",
+    "packages/internal/providers/secrets/opensesame/**",
+    "tools/service-emulators/**",
     "pnpm-lock.yaml",
     "package.json",
     "turbo.json",

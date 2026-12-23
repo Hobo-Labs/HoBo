@@ -2,8 +2,14 @@
   "id": "kv-live",
   "name": "Live Valkey over RESP",
   "from": "scripts/ci/lanes/kv-live.sh",
-  "events": ["pull_request"],
+  "events": [
+    "pull_request"
+  ],
   "verdict": "tree",
+  "downloads": [
+    "github.com",
+    "release-assets.githubusercontent.com"
+  ],
   "turbo": true,
   "seconds": 26,
   "needs": {

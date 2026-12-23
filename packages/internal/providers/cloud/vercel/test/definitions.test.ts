@@ -11,6 +11,7 @@ import {
 	createCapabilityProfileRegistry,
 	DEFAULT_TRUST_POLICY,
 	parseCapabilityRequirement,
+	providerEvidenceExpiresAtMs,
 	STANDARD_CAPABILITY_PROFILES,
 	selectCapabilityImplementation,
 } from "@hobo/manifest-profiles";
@@ -25,6 +26,7 @@ import {
 	VERCEL_BOOTSTRAP_STRATEGY_REF,
 	VERCEL_CLAIM_DEPLOYMENT_DEFINITION_ID,
 	VERCEL_CLAIM_STRATEGY_REF,
+	VERCEL_DEFINITIONS,
 	VERCEL_EVIDENCE_CHECKED_AT,
 	VERCEL_SOURCE_REFS,
 	VERCEL_SPONSORED_API_DEFINITION_ID,
@@ -153,6 +155,13 @@ describe("the sponsored Vercel product definitions", () => {
 			"binding.http/v1",
 		]);
 		expect(claim.semantics.claimAtomicity).toBe("best-effort-saga");
+	});
+
+	it("expires every definition with the shared provider evidence window", () => {
+		const expiresAtMs = providerEvidenceExpiresAtMs(VERCEL_EVIDENCE_CHECKED_AT);
+		for (const definition of VERCEL_DEFINITIONS) {
+			expect(definition.semantics.evidenceExpiresAtMs).toBe(expiresAtMs);
+		}
 	});
 
 	it("carries a source URL and the date it was checked", () => {

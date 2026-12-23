@@ -58,6 +58,7 @@
 		"@astrojs/ts-content-mapper": "0.2.1",
 		"@hobo/cloud-github": "workspace:*",
 		"@hobo/cloud-netlify": "workspace:*",
+		"@hobo/example-nod": "workspace:*",
 		"@hobo/example-try-site": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@noble/hashes": "2.4.0",

@@ -217,6 +217,10 @@ function operationOf(view: PromotionView): CampOperation {
 
 const LINEAGE_FREE: ReadonlySet<DeltaIntent> = new Set(["down", "depart"]);
 
+function resumable(code: string): boolean {
+	return code === TRAILS_REASON.held || code === TRAILS_REASON.error;
+}
+
 class CampFailure extends Error {
 	constructor(
 		readonly campId: string,
@@ -1430,7 +1434,7 @@ export function createPromotionService(
 			);
 			if (expanded === "waiting") return;
 			if (!expanded.ok) {
-				if (expanded.reasons.some((r) => r.code === TRAILS_REASON.held)) return;
+				if (expanded.reasons.some(({ code }) => resumable(code))) return;
 				return fail(expanded.reasons);
 			}
 			await appendStep(view, campId, STEP.expanded, migrationId, ctx, claim);
@@ -1905,6 +1909,11 @@ export function createPromotionService(
 		);
 		if (ran.ok) migrationWaits.delete(key);
 		else {
+			if (ran.reasons.some(({ code }) => code === TRAILS_REASON.error))
+				metric(PROMOTION_METRIC.stepError, ctx.now(), {
+					camp: campId,
+					reason: TRAILS_REASON.error,
+				});
 			const attempts = (last?.attempts ?? 0) + 1;
 			migrationWaits.set(key, {
 				attempts,

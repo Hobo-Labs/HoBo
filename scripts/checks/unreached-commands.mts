@@ -56,6 +56,7 @@ export const LOCAL_ONLY_COMMANDS = {
 	"lint:bench": "times the linters and refuses nothing",
 	"lint:code": "lint:all runs the same engine in CI",
 	"lint:code:fix": "rewrites files; lint:all checks them in CI",
+	"lint:docs:changed": "lint:docs checks every document in CI",
 	"lint:docs:staged": LOCAL_GATE,
 	"lint:lanes":
 		"starts the lint lanes together; CI starts the ones a change selects",

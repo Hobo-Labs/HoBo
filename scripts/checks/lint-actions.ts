@@ -999,6 +999,7 @@ const recoveryJobs = new Map<string, string[]>([
 	["ci-health.yml:merge-flow", []],
 	["ci-health.yml:main-red", []],
 	["ci-health.yml:dependencies", []],
+	["ci-health.yml:provider-evidence", []],
 	["merge-queue-reaper.yml:recovery", []],
 	[
 		"hobo-ci.yml:required-checks",

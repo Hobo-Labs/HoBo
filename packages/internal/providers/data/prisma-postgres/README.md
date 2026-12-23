@@ -19,7 +19,7 @@ into a Prisma Data Platform workspace.
 | Claim atomicity | `single-resource`, with a typed associated-resource ref for bundled ceremonies |
 | Binding profiles produced | `binding.postgresql/v1` |
 | Migration profiles | `migration.postgres.pg-dump/v1` |
-| Expiry | **`cli-local-clock`** — documented 24 h, but the deadline is computed by the CLI, not attested by Prisma |
+| Expiry | **`cli-local-clock`** — the pinned CLI computes 24 h from its own clock unless `ttl` is set; Prisma does not attest it |
 | Sponsor exposure | 0 — the resource lives on Prisma's own free allowance |
 
 A relational-only product (Cloudflare D1) satisfies `data.relational/v1` and
@@ -45,7 +45,28 @@ tarball or by the `prisma/create-db` repository README.
 | <https://www.npmjs.com/package/create-db/v/1.2.1> | 2026-08-08 | The pinned version, and the `DatabaseResult`/`DatabaseError` shapes this package parses: `success`, `connectionString`, `claimUrl`, `deletionDate`, `region`, `name`, `projectId`, and on failure `error`, `message`, `status`, `rateLimitInfo.retryAfterMs`. **`deletionDate` is computed by the CLI from the local clock**, which is why this package labels the expiry source `cli-local-clock` |
 | <https://www.prisma.io/blog/give-your-agent-a-database> | 2026-08-08 | `--json` is the supported machine-readable path for agents, with a sample document matching the field names above |
 
-On December 8, 2026, the current [Prisma CLI documentation](https://www.prisma.io/docs/postgres/npx-create-db) listed a 72-hour default and configurable expiration from 30 minutes to 72 hours. The adapter still uses its pinned CLI and the historical parser limits below. The current default for the pinned path needs a live receipt before changing its contract.
+### What the page says now, and what the pin supports
+
+The rows above keep the date of the last human check. The
+[create-db page](https://www.prisma.io/docs/postgres/npx-create-db) has changed
+since then, and it describes `create-db@latest`, not the pinned version. An
+agent compared the page, the npm registry and the published `1.2.1` and `1.10.0`
+packages on 2026-12-23. That comparison is not a human check and moves no date.
+
+| Fact | The page, or `create-db@1.10.0` | The pinned `create-db@1.2.1` |
+|---|---|---|
+| Latest version | `1.10.0`, published 2026-12-23 | Was the latest on 2026-08-08 |
+| Lifetime without `--ttl` | "72 hours by default" | Sends no lifetime and prints a `deletionDate` 24 hours ahead |
+| `--ttl` | "30m or 1h to 72h" | `30m` or `1h`–`24h`; anything longer is refused |
+| `deletionDate` | Takes the service's value when there is one, else computes it | Always computed from the local clock |
+| Look-up by project ID | `status` reports `unclaimed` or `claimed_or_deleted`; `claim` prints the claim link again | Neither command exists; the CLI has `create` and `regions` |
+| Connection strings | `pooledConnectionString` as well as `connectionString` | `connectionString` only |
+
+Because the pinned CLI sends no lifetime when `ttl` is absent, Prisma may keep
+such a database longer than the 24 hours this package records. The record errs
+on the early side, and a passed deadline never counts as proof that the database
+is gone. Raising the pin needs a check of the new `--json` output against the
+parser, the `ttl` limits and `documentedTtlHours` together, and a live receipt.
 
 ### Not verified, and treated as unknown
 
@@ -69,14 +90,16 @@ claim about who can still read the customer's data.
 - **Credential rotation and revocation APIs** are not documented for this tier,
   so the emitted binding declares `rotationSupported: false` and
   `revocationSupported: false` rather than promising them.
-- **No read-by-id API.** There is no documented way to look a claimable database
-  up after creation. `observe()` therefore reads the **local journal** and says
-  so — every observation carries `evidence: "local-journal"` — and the journal
-  is also the only adoption path (see *Idempotency* below).
-- **No delete and no rotate command.** `create-db` creates; that is the whole
-  CLI. `rotateBinding()` refuses with `BINDING_ROTATION_REQUIRED` rather than
-  quietly re-provisioning under a caller, and `destroy()` reports the TTL reap
-  instead of claiming a deletion it cannot perform (see *Lifecycle* below).
+- **No look-up in the pinned CLI.** Current `create-db` versions have a `status`
+  command that takes a project ID; the pinned one does not. `observe()` therefore
+  reads the **local journal** and says so — every observation carries
+  `evidence: "local-journal"` — and the journal is also the only adoption path
+  (see *Idempotency* below).
+- **No delete and no rotate command.** The pinned CLI creates databases and
+  lists regions, and current versions add no delete or rotate command either.
+  `rotateBinding()` refuses with `BINDING_ROTATION_REQUIRED` rather than quietly
+  re-provisioning under a caller, and `destroy()` reports the TTL reap instead of
+  claiming a deletion it cannot perform (see *Lifecycle* below).
 - **Logical replication** is not documented for the claimable tier, so
   `migration.postgres.logical-copy/v1` is **not** offered. Advertising a
   migration path that fails at execution time is worse than advertising one
@@ -92,12 +115,12 @@ claim about who can still read the customer's data.
 
 ## Why the expiry is labelled `cli-local-clock`
 
-The published `create-db` types compute `deletionDate` as the local clock plus
-the TTL; the service does not return a deadline. A caller that needs a
+The pinned `create-db` computes `deletionDate` as the local clock plus the TTL
+and ignores any deadline the service returns. A caller that needs a
 provider-attested expiry should not use this product for that decision, and the
 record says so in the type rather than in a comment: `expirySource` is the
-literal `"cli-local-clock"`, and the documented 24 hours is carried separately
-as `documentedTtlHours`.
+literal `"cli-local-clock"`, and the pinned CLI's 24-hour default is carried
+separately as `documentedTtlHours`.
 
 ## Why a claim is not "done" when the transfer succeeds
 
@@ -203,9 +226,9 @@ capacity. It contains no credential material, so a bundler may persist it.
   idempotency journal inside the private custody boundary.
 - **Idempotency and adoption.** One CLI run per idempotency key, ever. A repeat
   call adopts the recorded snapshot; a repeat call after an unresolved attempt
-  raises `PROVIDER_OPERATION_AMBIGUOUS` and spawns nothing. Because there is no
-  read-by-id API and no account to browse, a duplicate anonymous project is
-  unreachable forever — failing is strictly better.
+  raises `PROVIDER_OPERATION_AMBIGUOUS` and spawns nothing. Because an
+  unresolved run returns no project ID and there is no account to browse, a
+  duplicate anonymous project is unreachable forever — failing is strictly better.
 - **Ownership is not self-asserted.** `verifyOwnership()` reports the missing
   control-plane API as a failed signal and returns `verified: false` unless an
   independent `OwnershipProbePort` agrees with the record.
