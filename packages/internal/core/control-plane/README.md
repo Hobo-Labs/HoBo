@@ -202,6 +202,9 @@ deployment artifact hash and the commitment digest through the authoritative res
 Identical completed requests return their recorded result; foreign-tenant or changed
 payload retries fail. An interrupted admission retains its reservation for reconciliation.
 The `(planHash, commitmentHash)` pair binds deployment geometry and financial approval.
+`reserve` carries the `intent` (`deploy` or `decommission`), and `settle` the
+`outcome` (`deployed`, `decommissioned` or `restored`), so an authority that also
+bills deployments does not charge for a teardown or a rolled-back change.
 
 The shared `hobo.budget-policy/v1` language is authored at
 `Manifest.policy.budgetPolicy`, the same policy record used by CI. The trusted

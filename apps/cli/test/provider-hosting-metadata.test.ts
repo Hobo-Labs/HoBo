@@ -434,6 +434,23 @@ describe("production catalog metadata reaches shipped native mutation contracts"
 		},
 	);
 
+	it("requires an approved Railway service, and pins the operation to it", () => {
+		for (const serviceId of [undefined, "", 7])
+			expect(() =>
+				compiled(
+					"railway",
+					"railway.service/v1",
+					serviceId === undefined ? {} : { serviceId },
+				),
+			).toThrow("existing service");
+		expect(
+			compiled("railway", "railway.service/v1", { serviceId: "service-1" }),
+		).toMatchObject({
+			serviceId: "service-1",
+			operationId: expect.any(String),
+		});
+	});
+
 	it("retains source names and rejects conflicting ownership or content markers", () => {
 		expect(
 			compiled("aws", AWS_LAMBDA_PRODUCT_ID, { name: "approved-source" }, true),

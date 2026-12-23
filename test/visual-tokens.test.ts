@@ -272,7 +272,8 @@ test("marked and framework-based UI projects require a reviewed contract", () =>
 
 test("the relevant check selects source-based visual validation for UI changes", () => {
 	const checksFor = (file: string) =>
-		selectRelevantChecks({ files: [file], base: "origin/main" }).checks;
+		selectRelevantChecks({ files: [file], base: "origin/main", staged: true })
+			.checks;
 	const visualFiles = [
 		"apps/site/src/styles/global.css",
 		"apps/site/DESIGN.md",
