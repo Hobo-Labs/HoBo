@@ -7,10 +7,10 @@
   },
   "interactions": [
     {
-      "description": "read running producer and consumer versions for compatibility matrix",
+      "description": "read the contracts running in the target for the compatibility matrix",
       "providerStates": [
         {
-          "name": "prod camp has recorded deployment.Running events"
+          "name": "prod runs checkout-api@1.2.0 and checkout-worker@1.7.0"
         }
       ],
       "request": {
@@ -23,7 +23,34 @@
       "response": {
         "status": 200,
         "body": {
-          "events": "like:deployment-running-events"
+          "contracts": [
+            {
+              "schemaVersion": "hobo.contract-ir/v1",
+              "id": "contract-orders-http",
+              "version": "1.2.0",
+              "mode": "observed",
+              "edge": {
+                "kind": "event",
+                "producer": "checkout-api@1.2.0",
+                "consumer": "checkout-worker@1.7.0",
+                "channel": "orders.http",
+                "operation": "order.created"
+              },
+              "requiredLayout": {
+                "format": "json-schema",
+                "requiredFields": [
+                  "id",
+                  "tenantId"
+                ],
+                "providedFields": [
+                  "id",
+                  "tenantId",
+                  "total"
+                ]
+              },
+              "contractHash": "sha256:6d2e500ee033219e18327ab39eefd5d90c45f6a016f91ea0b72d71d57b81d447"
+            }
+          ]
         }
       }
     }
@@ -31,7 +58,7 @@
   "metadata": {
     "epic": "contracts-policy-governance",
     "boundary": "Contract Engine to Deployed State Projection",
-    "status": "mocked_provider_unavailable",
+    "status": "consumer_tested",
     "pactSpecification": {
       "version": "3.0.0"
     }

@@ -5,12 +5,13 @@ import type {
 	PrincipalRef,
 } from "@hobo/core";
 import { emit } from "@hobo/core";
-
+import type { ParsedRecoveryEvidence } from "../_generated/cue/hobo/parse.js";
 import {
 	type DeploymentTransitionData,
 	deploymentRolledBack,
 	deploymentTransitionCompleted,
 	deploymentTransitionStarted,
+	recoveryEvidenceRecorded,
 } from "../events.js";
 import type { CredentialBroker, Executor } from "../executor/executor.js";
 import { resourcesByName } from "../plan-resources.js";
@@ -29,6 +30,10 @@ import {
 	type PendingResourceOperation,
 	pendingCompensationBarriers,
 } from "./pending-operations.js";
+import {
+	admitRecoveryEvidence,
+	provisionedRecoverySubjects,
+} from "./recovery-evidence.js";
 import {
 	destroyResource,
 	foldResourceActor,
@@ -49,6 +54,7 @@ export interface CompensationContext {
 	tenant: string;
 	actor: PrincipalRef;
 	correlationId?: string;
+	recoveryEvidence?: readonly ParsedRecoveryEvidence[];
 }
 
 export interface CompensationResult {
@@ -57,6 +63,7 @@ export interface CompensationResult {
 	events: EventEnvelope[];
 	pendingOperations?: readonly PendingResourceOperation[];
 	provenanceMismatches?: readonly string[];
+	missingRecoveryEvidence?: readonly string[];
 }
 
 function streamId(deploymentId: string): string {
@@ -200,6 +207,23 @@ export async function runCompensation(
 			return { status: "needs-human", destroyedOrder: [], events };
 		transition = state.transition;
 	} else {
+		const recovery = admitRecoveryEvidence(
+			deploymentId,
+			ctx.recoveryEvidence === undefined
+				? []
+				: provisionedRecoverySubjects(
+						plan.resources,
+						recordedResources(events),
+					),
+			ctx.recoveryEvidence,
+		);
+		if (recovery.missing.length > 0)
+			return {
+				status: "needs-human",
+				destroyedOrder: [],
+				events,
+				missingRecoveryEvidence: recovery.missing,
+			};
 		transition = {
 			deploymentId,
 			transitionId: newTransitionId(events),
@@ -212,11 +236,19 @@ export async function runCompensation(
 		const lastSeq =
 			events.length > 0 ? (events[events.length - 1] as EventEnvelope).seq : 0;
 		const fenceToken = currentFenceToken(deps.store, stream);
-		await emit(deps.store, stream, [deploymentTransitionStarted(transition)], {
-			expectedSeq: lastSeq,
-			...(fenceToken !== undefined ? { fenceToken } : undefined),
-			...appendOpts,
-		});
+		await emit(
+			deps.store,
+			stream,
+			[
+				...recovery.records.map(recoveryEvidenceRecorded),
+				deploymentTransitionStarted(transition),
+			],
+			{
+				expectedSeq: lastSeq,
+				...(fenceToken !== undefined ? { fenceToken } : undefined),
+				...appendOpts,
+			},
+		);
 		events = await readHistory();
 		const confirmed = foldDeploymentTransition(events);
 		if (

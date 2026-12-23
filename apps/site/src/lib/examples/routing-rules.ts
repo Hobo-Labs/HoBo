@@ -1,4 +1,6 @@
+import { costLines } from "./cost-lines.js";
 import { guideElement } from "./guide-element.js";
+import type { CostView } from "./live/hosting-costs.js";
 import { daily, dailyLimit, setDaily } from "./live/spending.js";
 
 export type Rule = {
@@ -18,6 +20,7 @@ export type RoutingRules = {
 		note: string;
 	};
 	cost?: (rule: string) => string;
+	hosting?: (rule: string) => CostView;
 	preview: (rule: string, cents: number) => [string, string];
 	save: (rule: string, cents: number) => void;
 };
@@ -31,6 +34,7 @@ export function routingDialog(root: HTMLElement) {
 	const shared = guideElement<HTMLElement>(dialog, "[data-daily]");
 	const total = guideElement<HTMLInputElement>(dialog, "[name=daily]");
 	const help = guideElement(dialog, "#daily-help");
+	const hosting = guideElement<HTMLElement>(dialog, "[data-hosting]");
 	const custom = guideElement<HTMLButtonElement>(dialog, "[data-custom]");
 	const amountField = guideElement(dialog, "[data-cost-options] label");
 	const apply = guideElement<HTMLButtonElement>(dialog, "[type=submit]");
@@ -119,6 +123,10 @@ export function routingDialog(root: HTMLElement) {
 					: fixed
 						? "Choose another rule to compare paid services."
 						: budget.note,
+			);
+			hosting.hidden = !config.hosting;
+			hosting.replaceChildren(
+				...(config.hosting ? costLines(config.hosting(current)) : []),
 			);
 			const cents = fixed ? 0 : limit.valueAsNumber;
 			for (const btn of amounts.querySelectorAll("button"))

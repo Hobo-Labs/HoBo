@@ -47,6 +47,11 @@ export type EvidenceRead = (
 	path: string,
 	signal: AbortSignal,
 ) => Promise<EvidenceDocument>;
+export type GeneratedPaths = (
+	connection: RelayConnection,
+	baseSha: string,
+	signal: AbortSignal,
+) => Promise<ReadonlySet<string> | undefined>;
 export type PullEvidence = NonNullable<
 	Awaited<ReturnType<typeof collectPullEvidence>>
 >;
@@ -124,6 +129,7 @@ export async function collectPullEvidence(
 	connection: RelayConnection,
 	number: number,
 	signal: AbortSignal,
+	generatedPaths?: GeneratedPaths,
 ) {
 	if (!Number.isSafeInteger(number) || number < 1)
 		throw new Error("Invalid pull number");
@@ -149,7 +155,14 @@ export async function collectPullEvidence(
 				? "draft"
 				: "open";
 	const changes: z.infer<typeof file>[] = [];
+	let generated: ReadonlySet<string> = new Set();
 	if (state === "open" && !fork && before.changed_files <= 100) {
+		if (generatedPaths) {
+			const known = await generatedPaths(connection, before.base.sha, signal);
+			signal.throwIfAborted();
+			if (!known) return;
+			generated = known;
+		}
 		for (
 			let page = 1;
 			page <= 2 && changes.length < before.changed_files;
@@ -178,7 +191,7 @@ export async function collectPullEvidence(
 			complete = false;
 		paths.add(change.filename);
 		if (change.previous_filename) paths.add(change.previous_filename);
-		const lines = addedLines(change);
+		const lines = generated.has(change.filename) ? [] : addedLines(change);
 		if (
 			!lines ||
 			change.filename
@@ -199,6 +212,7 @@ export async function collectPullEvidence(
 		fork,
 		updatedAt: before.updated_at,
 		paths: [...paths].sort(),
+		generated: [...paths].filter((path) => generated.has(path)).sort(),
 		review: {
 			repository: connection.repository,
 			number,

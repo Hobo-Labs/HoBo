@@ -210,6 +210,10 @@ kind's start fence in [`src/fleet-work/`](src/fleet-work/README.md).
 
 ## Test this branch
 
+Restore a replaced global in the test file itself (`vi.restoreAllMocks()` in
+`afterEach`). `pnpm run test:coverage` runs these files without this package's
+`restoreMocks` setting.
+
 Run from the monorepo root with Node 24, Linux x64, bash and git:
 
 ```sh
@@ -401,13 +405,14 @@ answers 404.
 | `/ci/engines/gh-actions/…` | The same `/ci/` routes, plus `healthz` and `readyz` |
 
 The fleet verdict and reporter status routes were retired with ADR-0180's
-hosted transport (ADR-0181). Runner routing reads the box relay's routing slip
-instead.
+hosted transport (ADR-0181). The box relay publishes no routing
+answer for workflows to read.
 
-Each routing pass has a deadline. After it expires, a delayed response cannot
-start another Git request. The transport checks cancellation again after
-obtaining the shared installation token and forwards the signal to fetch.
-Cancellation cannot undo a request that GitHub has already accepted.
+A caller can pass the GitHub App transport an abort signal. The transport
+checks it before and after obtaining the shared installation token, so a
+cancelled request is never sent and the token exchange carries on for other
+callers, and it forwards the signal to fetch. Cancellation cannot undo a
+request that GitHub has already accepted.
 
 A delivery is authenticated by GitHub's `X-Hub-Signature-256`, or, when the host
 configures an ingress forward secret, by `X-Hobo-Ingress-Forward` from
@@ -1386,15 +1391,8 @@ respective boundaries.
 | CLI | `hobo fleet status` (`hobo ci status` shows the same table) |
 
 A relay that reads no fleet (the hosted relay on Vercel) answers the HTTP read
-with 503 and the MCP tools with `configured: false`, not an error. Routing
-stays with the routing slip (ADR-0181): `routing-slip-decision.ts` evaluates
-it, and a member that is only busy with its own jobs is never refused (R4).
-
-The relay mesh's fleet-state repository variable is no longer in the committed
-`runnerRouting.retiredVariables`, but the slip leader still deletes it at each
-start: `ALWAYS_RETIRED_VARIABLES` in `variable-retirement.ts` adds it to every
-retirement pass, so a repository that still holds the variable loses it
-without anyone listing it again.
+with 503 and the MCP tools with `configured: false`, not an error. These reads
+choose no runner.
 
 ### Routing list
 
@@ -1739,9 +1737,10 @@ requested once; after that the agent's requests decide.
 - **A pass waits on a closed admission.** `admission-paused` beside the
   worker's journal is the agent's drain marker; the agent removes it on every
   exit. If an agent was killed mid-pass, remove the file to reopen admission.
-- **Live lane.** `HOBO_CI_RUNNER_HOST_LIVE_DOCKER=1 pnpm vitest run
-  test/runner-host-realizer.test.ts` observes a real Docker engine read-only;
-  it is skipped (and says so) otherwise.
+- **Live lane.** `HOBO_DOCKER_LANE=1 pnpm vitest run
+  test/runner-host-live.test.ts` reads the controller through a real Docker
+  engine. On a host with no controller it starts a stand-in container and
+  removes it. The `pinned-images-docker` CI lane runs it; other runs skip it.
 
 ## Portable pipelines
 
@@ -2586,6 +2585,11 @@ and on 404 verify the host mounted /mcp. A timeout is inconclusive.
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
 
+Tests that start git import
+[`isolated-git-environment`](../../../../../test/setup/isolated-git-environment.ts) first, so a
+`GIT_DIR` inherited from a Git hook cannot send their `git init`, `git config` or
+`git commit` to the checkout being committed.
+
 `@hobo/ci-gh-actions/bootstrap` exports the pinned runner version and digests,
 and `@hobo/ci-gh-actions/webhook-signature` exports `signWebhookBody` and
 `verifyWebhookSignature`, so other packages and the root tests import them by
@@ -2606,3 +2610,5 @@ required conversions included. Check old and new readers, defaults, unknown
 fields and malformed input with `test/relay-binary.test.ts`. Migrate all users
 of that workload, remove the previous implementation and update
 `scripts/checks/relay-codec.mts` in the same change.
+
+The service tests count worker ticks or advance fake timers, and the bootstrap test sends its second signal only after the target has reported the first.

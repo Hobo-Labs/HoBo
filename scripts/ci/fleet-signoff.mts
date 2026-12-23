@@ -13,7 +13,6 @@ import { HOSTED_RUNNER_PROVIDERS } from "#hobo/ci-runner-catalog/relayrunner";
 import { compareKeyTuples, keyTuple, type Ordering } from "#hobo/core/order";
 import { trustedGithubTarget } from "./github-target.mts";
 import {
-	askSlip,
 	type JsonValue,
 	labelLoad,
 	observeQueue,
@@ -22,7 +21,6 @@ import {
 	refusingJobs,
 	routeSettings,
 	type SeenJob,
-	type SlipReading,
 	takingJobs,
 } from "./route-runner.mts";
 import {
@@ -107,7 +105,7 @@ export type RunnerOverflowMember = Readonly<{
 export type RunnerVerificationPlan =
 	| Readonly<{
 			kind: "runner";
-			tier: "fleet" | "overflow" | "local" | "github";
+			tier: "fleet" | "local" | "github";
 			runner: string;
 	  }>
 	| Extract<RunnerVerificationSelection, { kind: "local-signoff" | "wait" }>;
@@ -143,10 +141,8 @@ export async function planRunnerVerification(input: {
 	providerUnavailable?: readonly string[] | undefined;
 	/** Independently observed outage of the fleet or enabled local tier. */
 	runnerUnavailable?: readonly string[] | undefined;
-	readSlip: () => Promise<SlipReading>;
 	readQueue: (
 		fleetLabel: string,
-		busy: boolean,
 		overflowLabels: readonly string[],
 	) => Promise<QueueView>;
 	nowMs: number;
@@ -159,59 +155,12 @@ export async function planRunnerVerification(input: {
 			tier: settings.pin,
 			runner: labels[settings.pin],
 		};
-	let slip: SlipReading;
-	try {
-		slip = await input.readSlip();
-	} catch {
-		slip = { ok: false, why: "routing slip unavailable" };
-	}
-	// A globally allowed label can still contradict the slip's claimed tier.
-	// Ignore such a slip rather than let it suppress a real runner.
-	if (slip.ok) {
-		const { tier, runner } = slip.decision;
-		const allowed =
-			tier === "fleet"
-				? [labels.fleet, labels.trunk]
-				: tier === "local" || tier === "github"
-					? [labels[tier]]
-					: tier === "agent37"
-						? (input.overflow ?? [])
-								.filter((entry) => entry.id.startsWith("external-pool:"))
-								.map((entry) => entry.runsOn)
-						: [];
-		if (!allowed.some((label) => label.toLowerCase() === runner.toLowerCase()))
-			slip = { ok: false, why: "routing slip tier and label disagree" };
-	}
-	if (
-		slip.ok &&
-		slip.decision.tier !== "boat" &&
-		slip.decision.slip?.kind === "used" &&
-		slip.decision.slip.reason === "pinned"
-	)
-		return {
-			kind: "runner",
-			tier:
-				slip.decision.tier === "agent37" || slip.decision.tier === "external"
-					? "overflow"
-					: slip.decision.tier,
-			runner: slip.decision.runner,
-		};
 	if (!Number.isFinite(input.nowMs))
 		return { kind: "wait", reason: "availability-unknown" };
-	const fleetLabel =
-		slip.ok && slip.decision.tier === "fleet"
-			? slip.decision.runner
-			: labels.fleet;
-	const busy =
-		slip.ok &&
-		slip.decision.tier === "fleet" &&
-		slip.decision.slip?.kind === "used" &&
-		slip.decision.slip.reason === "fleet-busy";
 	let queue: QueueView;
 	try {
 		queue = await input.readQueue(
-			fleetLabel,
-			busy,
+			labels.fleet,
 			(input.overflow ?? []).map((entry) => entry.runsOn.toLowerCase()),
 		);
 	} catch {
@@ -241,29 +190,16 @@ export async function planRunnerVerification(input: {
 		id: "fleet" | "local" | "github",
 		enabled: boolean,
 	): RunnerTierState => {
-		const runnerLabel = id === "fleet" ? fleetLabel : labels[id];
+		const runnerLabel = labels[id];
 		const load = labelLoad(queue.jobs, runnerLabel.toLowerCase(), input.nowMs);
-		const limits =
-			id === "fleet" && busy
-				? { ...settings.limits, maxQueued: Number.MAX_SAFE_INTEGER }
-				: settings.limits;
-		// An unpinned fallback slip rejected the fleet only. Local enrollment
-		// can change after the slip was issued, so it needs current evidence.
-		const rejectedBySlip =
-			slip.ok &&
-			id === "fleet" &&
-			(slip.decision.tier === "github" || slip.decision.tier === "local");
-		const reservedAhead =
-			id !== "github" && !(id === "fleet" && busy) && queue.undecidedAhead > 0;
+		const { limits } = settings;
+		const reservedAhead = id !== "github" && queue.undecidedAhead > 0;
 		const healthy = takingJobs(load, limits);
 		const available = !reservedAhead && healthy;
-		// A fresh pickup is stronger evidence than an older slip or outage
-		// assertion. A runner reserved by an earlier run remains unknown.
 		const unavailable =
 			!healthy &&
 			!multiLabelPickup(runnerLabel.toLowerCase(), limits) &&
-			(rejectedBySlip ||
-				refusingJobs(load, limits) ||
+			(refusingJobs(load, limits) ||
 				(id !== "github" && input.runnerUnavailable?.includes(id) === true) ||
 				(id === "github" && input.githubUnavailable === true));
 		if (enabled && !available && !unavailable) unknown.push(id);
@@ -310,35 +246,14 @@ export async function planRunnerVerification(input: {
 		member("local", settings.localRunner),
 		member("github", true),
 	];
-	const chosen = slip.ok
-		? members.filter(
-				(entry) =>
-					entry.runsOn.toLowerCase() === slip.decision.runner.toLowerCase(),
-			)
-		: [];
 	const selection = selectRunnerVerification({
 		members,
 		unknownMembers: unknown,
 		localSignoffEnabled: input.localSignoffEnabled,
-		selectedMemberId: chosen.length === 1 ? chosen[0]?.id : undefined,
 	});
-	if (selection.kind !== "runner")
-		return incompleteQueue
-			? { kind: "wait", reason: "availability-unknown" }
-			: selection;
-	return {
-		kind: "runner",
-		tier:
-			selection.runner.backend === "hobo"
-				? "fleet"
-				: selection.runner.backend === "arc" ||
-						selection.runner.backend === "agent37"
-					? "overflow"
-					: selection.runner.backend === "local"
-						? "local"
-						: "github",
-		runner: selection.runner.runsOn,
-	};
+	return incompleteQueue || selection.kind === "runner"
+		? { kind: "wait", reason: "availability-unknown" }
+		: selection;
 }
 
 /**
@@ -635,8 +550,6 @@ export async function observeRunnerVerification(input: {
 		return { kind: "wait", reason: "availability-unknown" };
 	}
 	const inventory = readRunnerOverflowPolicy(config);
-	// Missing inventory must not prevent a pinned slip or an observed runner,
-	// but it is an unknown tier and can never establish fallback eligibility.
 	const overflow = inventory ?? [
 		{
 			id: "@unknown-inventory",
@@ -734,19 +647,6 @@ export async function observeRunnerVerification(input: {
 			uncertainInProgress = true;
 		return { [field]: validItems };
 	};
-	const apiFetch: typeof fetch = async (request) => {
-		const url = new URL(
-			request instanceof Request ? request.url : request.toString(),
-		);
-		try {
-			return new Response(
-				JSON.stringify(await read(`${url.pathname}${url.search}`)),
-				{ status: 200 },
-			);
-		} catch {
-			return new Response(null, { status: 503 });
-		}
-	};
 	const choice = await planRunnerVerification({
 		settings,
 		localSignoffEnabled: input.localSignoffEnabled,
@@ -755,17 +655,7 @@ export async function observeRunnerVerification(input: {
 		providerUnavailable: inventory ? assertions : [],
 		runnerUnavailable: runnerAssertions,
 		nowMs,
-		readSlip: () =>
-			askSlip({
-				apiUrl: "https://api.github.com",
-				repository,
-				token: "",
-				labels: settings.labels,
-				routeClass: "pr",
-				nowMs: () => nowMs,
-				fetch: apiFetch,
-			}),
-		readQueue: (fleetLabel, busy, overflowLabels) =>
+		readQueue: (fleetLabel, overflowLabels) =>
 			observeQueue({
 				read: readQueuePage,
 				repository,
@@ -777,9 +667,7 @@ export async function observeRunnerVerification(input: {
 					settings.labels.github,
 					...overflowLabels,
 				],
-				limits: busy
-					? { ...settings.limits, maxQueued: Number.MAX_SAFE_INTEGER }
-					: settings.limits,
+				limits: settings.limits,
 				nowMs,
 				exhaustLookups: true,
 			}),
