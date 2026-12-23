@@ -19,6 +19,8 @@ import {
  * DPoP enforcement and SPIRE Workload API fetch (replace local SVID mint).
  */
 
+import { realpath } from "node:fs/promises";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
 	CliError,
@@ -63,6 +65,7 @@ import {
 import { embeddedExecutionYard } from "./embedded-execution-yard.js";
 import { getRuntimeHost } from "./host-registry.js";
 import { isJsonString, type JsonObject } from "./json.js";
+import { containerProjectIdentity } from "./local-container-plan.js";
 import {
 	inspectLocalDestination,
 	resolveLocalContainerSecrets,
@@ -125,6 +128,7 @@ export interface BrokerAwareUpCommandDeps {
 	readonly runtime?: YardRuntime;
 
 	readonly localYardReady?: boolean;
+	readonly approvedContainers?: `sha256:${string}`;
 	/** Product composition keeps the self-hosted process running beyond CLI exit. */
 	readonly persistentLocal?: boolean;
 	/** Starts the persistent local deployment (default: the real worker process). */
@@ -171,6 +175,8 @@ export function createBrokerAwareUpCommand(
 					env,
 					hoboHome,
 				});
+				if (deps.approvedContainers && target.kind !== "local")
+					return refuseUnapprovedTarget(projectDir, hoboHome);
 				const site = await inspectStaticSite(projectDir);
 				if (
 					site &&
@@ -371,6 +377,7 @@ export function createBrokerAwareUpCommand(
 						workloadDigest: localInputsHash,
 						...(site && { site }),
 						inputsCurrent: localInputsCurrent,
+						approvedContainers: deps.approvedContainers,
 						hoboHome,
 						emitProgress,
 						budgetRequired: budgetRequiredNow,
@@ -705,6 +712,23 @@ function localTtlSeconds(raw: string | undefined): number {
 	return value;
 }
 
+async function refuseUnapprovedTarget(projectDir: string, hoboHome: string) {
+	const { id } = containerProjectIdentity(await realpath(projectDir));
+	const approval = join(hoboHome, "local-containers", `${id}.json`);
+	return {
+		ok: false,
+		status: "refused",
+		code: "HOBO_LOCAL_APPROVAL_CHANGED",
+		message:
+			"hobo up skipped the hosted sign-in for the approved local containers, and the deployment target no longer matches that approval. HoBo deployed nothing.",
+		remediation: [
+			"Restore the approved Bindle and target, or review the changes and approve them again.",
+			`To deploy without local containers, delete ${approval}. hobo up then asks you to sign in.`,
+		],
+		data: { command: "up" },
+	};
+}
+
 async function runLocalUp(input: {
 	readonly projectDir: string;
 	readonly hoboHome: string;
@@ -718,6 +742,7 @@ async function runLocalUp(input: {
 	readonly budgetRequired: () => boolean;
 	readonly workloadDigest: `sha256:${string}`;
 	readonly inputsCurrent: () => Promise<boolean>;
+	readonly approvedContainers?: string | undefined;
 }) {
 	const { projectDir, hoboHome, emitProgress } = input;
 	if (input.budgetRequired()) return refuseBudgetFallback();
@@ -792,7 +817,10 @@ async function runLocalUp(input: {
 				),
 				selectionMode: "exact",
 			})
-		: await resolveEmbeddedBindlePlacement(placementRequest);
+		: await resolveEmbeddedBindlePlacement({
+				...placementRequest,
+				localContainersOnly: input.approvedContainers !== undefined,
+			});
 	if (placement.outcome === "rejected") {
 		const containers = placement.containerApprovalRefused
 			? await inspectLocalContainers(projectDir, hoboHome)
@@ -836,6 +864,11 @@ async function runLocalUp(input: {
 		};
 	}
 
+	if (
+		input.approvedContainers &&
+		placement.localContainerDigest !== input.approvedContainers
+	)
+		return refuseUnapprovedTarget(projectDir, hoboHome);
 	if (input.site && placement.componentHost !== "local")
 		return refuseChangedInputs("static-site-host");
 	if (placement.workloadDigest !== input.workloadDigest)
