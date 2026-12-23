@@ -106,10 +106,9 @@ function deferred(): Deferred {
 	return { promise, resolve: () => release() };
 }
 
-/** A turn of the timer queue: long enough for anything not waiting to finish. */
-function settle(): Promise<void> {
+function runEverythingNotWaiting(): Promise<void> {
 	return new Promise((resolve) => {
-		setTimeout(resolve, 20);
+		setImmediate(resolve);
 	});
 }
 
@@ -763,7 +762,15 @@ describe("writes are atomic", () => {
 
 	test("raise does not return while a writer that read 'not fenced' is still in flight", async () => {
 		const inner = createMemoryMongoExecutor();
-		const binding = await open(inner);
+		const waitingForWriters = deferred();
+		const binding = await open({
+			...inner,
+			awaitTransactions: (request) => {
+				const drained = inner.awaitTransactions(request);
+				waitingForWriters.resolve();
+				return drained;
+			},
+		});
 		const reachedFenceCheck = deferred();
 		const gate = deferred();
 		// A writer that stalls between its fence check and its write.
@@ -801,7 +808,8 @@ describe("writes are atomic", () => {
 			raised = true;
 			return grant;
 		});
-		await settle();
+		await waitingForWriters.promise;
+		await runEverythingNotWaiting();
 		assert.equal(
 			raised,
 			false,

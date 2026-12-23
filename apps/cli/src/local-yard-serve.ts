@@ -34,6 +34,7 @@ import {
 	DEFAULT_DEV_PORT,
 	openBareMetalYard,
 } from "./bare-metal-yard.js";
+import { componentResponse } from "./component-response.js";
 import { isJsonString } from "./json.js";
 import { listenOnLoopback } from "./loopback-server.js";
 
@@ -80,10 +81,7 @@ export async function webRequestToHttp(request: Request): Promise<HttpRequest> {
 }
 
 function httpResponseToWeb(response: HttpResponse): Response {
-	return new Response(Buffer.from(response.body, "latin1"), {
-		status: response.status,
-		headers: Object.fromEntries(response.headers),
-	});
+	return componentResponse(response, Buffer.from(response.body, "latin1"));
 }
 
 function componentDescriptor(

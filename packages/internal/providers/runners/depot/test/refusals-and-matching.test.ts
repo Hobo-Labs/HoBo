@@ -119,6 +119,28 @@ describe("matching a capability request", () => {
 });
 
 describe("what the runner lane refuses", () => {
+	it("reports a job whose workflow run did not succeed as failed", async () => {
+		const run = { id: 7, htmlUrl: "https://github.example.test/runs/7" };
+		const { client } = fakeActionsClient();
+		const result = await createDepotRunnerProvider({
+			client: {
+				...client,
+				dispatchWorkflowRun: async () => run,
+				getRun: async () => ({
+					...run,
+					status: "completed",
+					conclusion: "cancelled",
+				}),
+			},
+			tracking: TRACKING,
+		}).run({ jobId: "job-1", command: "make" });
+		expect(result).toMatchObject({ status: "failed", command: "make" });
+		expect(result.events.map((event) => event.type)).toEqual([
+			"runner.JobStarted",
+			"runner.JobFailed",
+		]);
+	});
+
 	it("refuses an empty job id", async () => {
 		const { client } = fakeActionsClient();
 		const provider = createDepotRunnerProvider({

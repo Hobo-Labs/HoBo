@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { text } from "node:stream/consumers";
+import { describe, expect, it, onTestFinished } from "vitest";
 import {
+	fakeAgent37ContainerFiles,
 	PINNED_FAKE_AGENT37_IMAGE,
 	startFakeAgent37Server,
 } from "../src/fake/container.js";
@@ -7,6 +13,31 @@ import {
 describe("Agent37 fake container startup", () => {
 	it("pins the testcontainer image by digest", () => {
 		expect(PINNED_FAKE_AGENT37_IMAGE).toMatch(/^node@sha256:[a-f0-9]{64}$/u);
+	});
+
+	it("starts from only the files copied into the container", async () => {
+		const root = mkdtempSync(join(tmpdir(), "agent37-fake-"));
+		onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+		for (const { content, path } of fakeAgent37ContainerFiles()) {
+			mkdirSync(dirname(join(root, path)), { recursive: true });
+			writeFileSync(join(root, path), content);
+		}
+		const server = spawn(process.execPath, [join(root, "entry.mjs")], {
+			env: { AGENT37_FAKE_PORT: "0", AGENT37_FAKE_API_KEY: "container-test" },
+		});
+		onTestFinished(() => {
+			server.kill("SIGKILL");
+		});
+		const stderr = text(server.stderr);
+		const started = await Promise.race([
+			new Promise<string>((resolve) => {
+				server.stdout.once("data", (chunk) => resolve(String(chunk)));
+			}),
+			new Promise<string>((resolve) => {
+				server.once("exit", () => void stderr.then(resolve));
+			}),
+		]);
+		expect(started).toBe("agent37 fake listening\n");
 	});
 
 	it("requires explicit opt-in for an in-process fallback", async () => {

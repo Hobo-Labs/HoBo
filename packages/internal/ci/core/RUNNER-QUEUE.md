@@ -60,7 +60,7 @@ The daemon imports `@hobo/ci-gh-actions` and `@hobo/ci-core` from their built `d
 
 On start the daemon applies the config to the journal when it changed (a change refused because an active lease pins the provider identity keeps the stored policy and logs `hobo_ci_isolated_worker_configuration_kept`), and logs one `hobo_ci_isolated_worker_offer` line per offer with `launchable`, `enabled`, `concurrency`, `validUntil`, and `expired`. An expired `validUntil`, or one closer than `maxRuntimeMinutes + startupMinutes`, makes routing skip the offer.
 
-**`HOBO_CI_CONFIG` carries no routing**. It and `HOBO_CI_CONFIG_JSON` supply accounts, budgets and repository connections. What chooses where work runs comes from the checkout's `.hobo/ci.json`: each of the box's own isolated offers takes `runsOn`, its provider kind and `enabled` from the committed provider with the same `id` whose `connectionRef` is `HOBO_CI_WORKER_PROVIDER_ACCOUNT_ID` (`oracle-free-isolated` in the `ci` environment), and its `concurrency` from `runnerRouting.box.slots`. The labels the box serves, advertises to the fleet as its capacity and decides slips for are `runnerRouting.labels.fleet`, plus `.trunk` when it keeps trunk slots. A replaced value logs **`hobo_ci_isolated_worker_offer_committed`** (`field`, `configured`, `committed`). An offer no committed provider names keeps what its configuration says and logs **`hobo_ci_isolated_worker_offer_uncommitted`** (with `conflicting: true` when two committed providers of that id disagree): unknown changes nothing.
+**`HOBO_CI_CONFIG` carries no routing**. It and `HOBO_CI_CONFIG_JSON` supply accounts, budgets and repository connections. What chooses where work runs comes from the checkout's `.hobo/ci.json`: each of the box's own isolated offers takes `runsOn`, its provider kind and `enabled` from the committed provider with the same `id` whose `connectionRef` is `HOBO_CI_WORKER_PROVIDER_ACCOUNT_ID` (`oracle-free-isolated` in the `ci` environment), and its `concurrency` from `runnerRouting.box.slots`. The labels the box serves and advertises to the fleet as its capacity are `runnerRouting.labels.fleet`, plus `.trunk` when it keeps trunk slots. A replaced value logs **`hobo_ci_isolated_worker_offer_committed`** (`field`, `configured`, `committed`). An offer no committed provider names keeps what its configuration says and logs **`hobo_ci_isolated_worker_offer_uncommitted`** (with `conflicting: true` when two committed providers of that id disagree): unknown changes nothing.
 
 The journal is always SQLite: `HOBO_CI_STORE` may only be `sqlite`, and the shared Postgres partition mode was removed with the hosted relay's database. `runnerRouting.box.jobAdmission: "push"` in `.hobo/ci.json` makes the worker wait for a relay to feed its inbox instead of polling. `hobo ci serve --with-worker` reads the store from the CI project config, `"store": { "kind": "sqlite" }` (the default, at `<HOBO_HOME>/ci/serve/worker.sqlite`). The contract suite (`packages/internal/providers/ci/gh-actions/test/ci-store-contract.test.ts`) runs against that store.
 
@@ -176,7 +176,7 @@ A feasible rank-0 job waiting for memory, the distinct-merge-group cap, or a slo
 | `trunkLend` | `0` | `1` lends spare trunk slots to shared-label jobs while no trunk job waits |
 | `prCapWithTrunk` | `1` | Maximum non-trunk leases admitted while any trunk lease is active; 0–8; no effect when trunk is idle |
 | `mergeGroupLeases` | `1` | Maximum distinct merge groups with active reserved/running leases, grouped by `head_sha` |
-| `capacityVolatilityMb` | `1024` | Extra MemAvailable margin in worker memory admission and in the slip's evaluation |
+| `capacityVolatilityMb` | `1024` | Extra MemAvailable margin in worker memory admission and in the capacity the box reports to the fleet |
 | `trunkHeadroomFleetDeferMs` | `45000` | After any Main Fabric trunk admission wait, cooperate when mesh `peerAbsorbSlots` &gt; 0; log `hobo_ci_trunk_fleet_defer_decision` and `hobo_ci_trunk_headroom_fleet_defer` on release |
 | `jobAdmission` | `pull` | `pull` polls GitHub; `push` waits for a relay to feed the inbox |
 
@@ -244,15 +244,17 @@ PR CI (**HoBo CI Fabric** on `pull_request`) is always in this bucket for a publ
 
 ### 4. JIT label contract
 
-- Workflows must use exactly one runner label. On the fleet that is **`hobo`**, or **`hobo-trunk`** for the jobs of `push`, `workflow_dispatch` and `merge_group` runs; a routed job asks for whichever label the route job chose (see "Runner routing" below). The relay rejects jobs with extra runner labels. Each JIT runner registers with the one label its lease's job asked for (`packages/internal/providers/ci/gh-actions/src/runner-labels.ts`).
-- Trunk-capable jobs that are not routed, in every enabled box workflow and in the installable smoke template (`packages/internal/providers/ci/gh-actions/templates/hobo-ci-smoke.yml`, kept equal to `hobo-ci-acceptance.yml` and its pinned digest), ask for **`hobo-trunk`** through `${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}`. This includes **PR impact gate** on `merge_group`; its `pull_request` runs use `hobo`. PR-only jobs, including Secret scan (trunk events scan history inside Main full gate), request plain `hobo`. The repository-variable kill switch `HOBO_CI_TRUNK_RUNNER` is retired (ADR-0181, rule R2): no `vars.HOBO_CI_*` reaches a workflow, an action or a template.
-- **Routed jobs** ask for `${{ needs.route.outputs.runner }}`, and the Docker-dependent ones for `${{ contains(fromJSON('["ubuntu-24.04","boat"]'), needs.route.outputs.runner) && 'ubuntu-26.04' || needs.route.outputs.runner }}`, which keeps them off the labels the box's Docker-less local pool serves; the main gate's shards ask for `${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}`. A routed job requires a successful route decision. The route job ([`scripts/ci/route-runner.mts`](../../../../scripts/ci/route-runner.mts), ADR-0181):
+- Workflows must use exactly one runner label. On the fleet that is **`hobo`**, or **`hobo-trunk`** for the jobs of `push`, `workflow_dispatch` and `merge_group` runs; a job with a RelayRunner relay asks for the label that relay returns (see "Workflow runner selection" below). The relay rejects jobs with extra runner labels. Each JIT runner registers with the one label its lease's job asked for (`packages/internal/providers/ci/gh-actions/src/runner-labels.ts`).
+- Trunk-capable jobs that are not routed, in every enabled box workflow and in the installable smoke template (`packages/internal/providers/ci/gh-actions/templates/hobo-ci-smoke.yml`, kept equal to `hobo-ci-acceptance.yml` and its pinned digest), ask for **`hobo-trunk`** through `${{ contains(fromJSON('["push","workflow_dispatch","merge_group","workflow_run"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}`. The repository-variable kill switch `HOBO_CI_TRUNK_RUNNER` is retired (ADR-0181, rule R2): no `vars.HOBO_CI_*` reaches a workflow, an action or a template.
+- **Relayed jobs** ask for the label their RelayRunner relay returns, `${{ needs.relay-<job>.outputs.runner }}`, and run only when that relay succeeds. Gate and recovery jobs have no relay: they run on `ubuntu-latest`, except **`validate-direct`**, which uses the runner `validation-probe` found.
+- **The routing script** ([`scripts/ci/route-runner.mts`](../../../../scripts/ci/route-runner.mts), ADR-0181) picks a runner from committed policy. No workflow takes a job's `runs-on` from its route; the validation retry, the provider ledger and the stranded-run sweep import its checks. It:
   1. Reads the committed `runnerRouting` labels and pin from `.hobo/ci.json`.
-  2. Uses an explicit `workflow_dispatch` or committed pin when one is set.
-  3. In auto mode, reads the relay slip from `refs/hobo/routing-slip` using the job's token. A missing, expired, foreign or malformed slip stops the route step before it emits runner outputs. A signed test result can skip covered jobs. The remaining jobs use the same routing authority.
-  4. Records the selected runner or the reason for refusal in the `hobo-ci-route` annotation. The main workspace plan reads the slip again before asking for shard runners.
+  2. Uses an explicit `--route` or committed pin when one is set. The pin picks the tier's committed label; a `local` pin refuses a fork pull request.
+  3. In auto mode, routes the pull-request and merge-group batches of `hobo-ci.yml` and `release-hobo.yml` from queue and pool evidence. A pull request from a fork uses the GitHub-hosted label, and so does any batch that this evidence sends to no pool.
+  4. Sends every other automatic run to the GitHub-hosted label (`runnerRouting.labels.github`), never to the fleet.
+  5. Records the selected runner in the `hobo-ci-route` annotation.
 
-- `scripts/checks/lint-actions.ts` allows only those expressions and `runs-on: hobo`, bans every `vars.HOBO_CI_*` in `.github/` and in the templates (onboarding's relay-origin placeholder `${{ vars.HOBO_CI_RELAY_URL }}` in `hobo-ci-host.yml` excepted: it is replaced by a literal before installation and names a relay, not a route), and bans every routing name of ADR-0181's routing list as an input, output or environment variable. Its **`trunk-label-routing`** rule also fails a push/merge-group/dispatch-capable job on plain `hobo` and a PR-only job on the expression. Other repositories served by the same box must use the expression for their push, merge-group, and manual-dispatch jobs too: event rank alone does not reserve trunk capacity, and a shared-label runner can be assigned to an older PR job.
+- `scripts/checks/lint-actions.ts` requires the relay expression on every job except the gate and recovery jobs and the digest-pinned `hobo-ci-acceptance.yml`, bans every `vars.HOBO_CI_*` in `.github/` and in the templates (onboarding's relay-origin placeholder `${{ vars.HOBO_CI_RELAY_URL }}` in `hobo-ci-host.yml` excepted: it is replaced by a literal before installation and names a relay, not a route), and bans every routing name of ADR-0181's routing list as an input, output or environment variable. Other repositories served by the same box must use the `hobo-trunk` expression above for their push, merge-group, and manual-dispatch jobs too: event rank alone does not reserve trunk capacity, and a shared-label runner can be assigned to an older PR job.
 - A trunk-event job still requesting `hobo` logs **`hobo_ci_trunk_job_on_shared_label`** once per job, with `repository`, `workflow`, `runId`, and `jobId`. Treat that event as a workflow misconfiguration; it remains capped with shared-label demand.
 - Registered JIT runners must match **`hobo-{uuid}`** name pattern (see acceptance workflow).
 
@@ -295,11 +297,11 @@ Memory and storage admission answer for one job at a time. The daemon also watch
 | --- | --- | --- |
 | `ok` | below every threshold | nothing |
 | `pressured` | 1-minute load ≥ 1.5 per CPU, available memory ≤ 15%, or free bytes or inodes ≤ 15% | runs storage collection as soon as the current tick ends when the reason is storage, instead of at the next `gcIntervalMs` |
-| `critical` | load ≥ 3 per CPU, available memory ≤ 7%, or free bytes or inodes ≤ 5% | critical storage also refuses the box's labels in its routing slip, busy or not, when nothing else can take the job (see "The routing slip issuer (box)") |
+| `critical` | load ≥ 3 per CPU, available memory ≤ 7%, or free bytes or inodes ≤ 5% | also requests storage collection, and reports no free slots to the fleet |
 
 The state rises only after three consecutive samples worse than the held level and falls only after six better than it, so a single spike or a single quiet sample does not move it; a run that moves between two bad levels settles on the milder one. Load is divided by the host's logical CPUs, not the daemon's cgroup share. A sample that takes longer than two seconds counts as unread, so a stalled disk cannot hold up the dispatch tick. A lasting `pressured` or `critical` state is logged again every five minutes; a sample that cannot be read logs **`hobo_ci_host_health_sample_failed`** and leaves the state as it was. A job that was assigned a runner and then failed in **Set up job** with no log, minutes later, is the signature to check this record against: the runner died with the job, and a dead runner's run is force-cancelled and re-run.
 
-Host health does not stop admission by itself: memory and storage admission still decide whether a job launches. It changes where runner routing sends work that has not been queued yet, through the routing slip the next route job reads.
+Host health does not stop admission by itself: memory and storage admission still decide whether a job launches. A `critical` box reports no free slots to the fleet, and a job that is already queued keeps its label.
 
 **PSI, CPU admission, and stall recovery (Linux):** the dispatch tick also logs **`hobo_ci_host_resource_pressure`** about every 10 s with memory/CPU/IO PSI `full` avg10, swap use, and load — separate from per-job `hobo_ci_memory_admitted` and container peaks. Worker memory admission applies **`runnerRouting.box.capacityVolatilityMb`** to MemAvailable and refuses with `reason: host-pressure` when PSI or swap thrash crosses fixed thresholds, even if raw `MemAvailable` still looks adequate. CPU pressure is read from PSI `some` (the kernel reports system-wide CPU `full` as zero). The MemAvailable it compares is the lowest reading over **`HOBO_CI_WORKER_MEMORY_LOW_WATER_MS`**, less the reservations of admitted jobs that have not taken their memory yet (**`HOBO_CI_WORKER_MEMORY_RAMP_MS`**; waits log `committedMb`), so jobs admitted seconds apart are not all checked against the same free memory. For **standard-class** trunk jobs (≥ 4096 MiB), admission also reserves **~4 CPUs** per active standard-or-heavier container and compares **logical cores − 1m load − reserved − 1 CPU volatility** against that request; refusal logs **`reason: cpu-contention`** with `cpuHeadroom` fields. A job that has started keeps the share of those CPUs the 1-minute load average does not show yet (`e^(−t/60 s)`, zero after three minutes). **`cpu-contention`** shares the trunk headroom fleet-defer path: immediate defer when **`peerAbsorbSlots > 0`**, else defer after **`runnerRouting.box.trunkHeadroomFleetDeferMs`**. While a job container is running, consecutive stall samples log **`hobo_ci_container_stall_requeue`** and stop only the local container; **`stall-job-recovery`** may request one per-job `rerun` on main push or merge_group within 15 minutes (pull_request: annotate only; never workflow cancel).
 
@@ -311,37 +313,21 @@ Host health does not stop admission by itself: memory and storage admission stil
 
 **Unlaunched reservation release:** when a box worker reserves demand but does not start a container (slot cap, storage, or memory admission), it cooperates with fleet capacity instead of churning custody. After the reserve pass, **`releaseBlockedUnlaunchedReservations`** cancels and requeues only when **`arcFreeSlots` (non-local fleet capacity) > 0** so ARC or a peer box can absorb the job, and either the reservation age exceeds **`HOBO_CI_UNLAUNCHED_RESERVE_MS`** (default 25000) or — when **`HOBO_CI_UNLAUNCHED_BACKLOG_IMMEDIATE`** is not `0` — **pending + unlaunched** exceeds **launch slots minus live containers** after **`HOBO_CI_UNLAUNCHED_BACKLOG_MIN_AGE_MS`** (defaults to the launch bound, not one tick). **`HOBO_CI_UNLAUNCHED_RE_RESERVE_COOLDOWN_MS`** (default 30000) blocks re-reserving the same job until fleet headroom improves. Logs **`hobo_ci_unlaunched_reservation_released`** with **`releaseCount`** and **`nonLocalFreeSlots`**.
 
-#### Fleet balancing and routing slips
+#### Fleet balancing
 
-The fleet planner ranks eligible offers by the account's budget objective. The relay publishes a routing slip for the route job, based on the capacity of the box, the mesh and any connected external pools.
+The fleet planner ranks eligible offers by the account's budget objective.
 
 - Cooperative mesh defer for headroom/storage-blocked trunk jobs uses **`runnerRouting.box.trunkHeadroomFleetDeferMs`** (committed 45000) and mesh **`arcFreeSlots`**; it does not cancel or rerun workflow runs.
 
 ### Workflow runner selection
 
-The **Route runners** job uses the committed policy and a relay slip for the run's class. An explicit `fleet`, `local` or `github` pin chooses its configured label. In auto mode the job checks expiry, repository and allowed labels. Failed checks leave downstream work without a runner selection. Operators can run Fleet probe manually to inspect pickup times on enrolled self-hosted labels.
+A `relay-<job>` RelayRunner relay chooses the runner for each job, except the gate, recovery and acceptance jobs described in section 4. The **Route runners** job in `release-hobo.yml` does not choose one: it reports whether a signed local run was verified and which jobs that run covers.
 
-The route job and required gate summaries run on the runner declared directly in their workflow. A successful route emits `runner`, `shard_runner`, `tier` and `box_runner`. Verified test attestations report which jobs may be skipped.
-
-#### The routing slip issuer (box)
-
-The box relay decides routing and writes it down for the route job (ADR-0181, decisions 1-5). The daemon reads the committed `runnerRouting` settings and publishes its decisions to the repository’s routing-slip reference.
-
-- **Where the slip lives.** `refs/hobo/routing-slip` points at a parentless commit whose tree is one file (`README.md`, made once per process and reused) and whose **message** is the slip's JSON (`routing_slip.proto`): per class (`pr`, `fork`, `trunk`) a `runner`, a `tier` (`fleet`, `local`, `github`, `refused`) and a `reason` code, plus `issuedAt`, `expiresAt` (10 minutes later) and `relay: {nodeId, commit}`. No slot count or memory figure leaves the box. Written with `POST /git/trees` (first time), `POST /git/commits`, then `PATCH /git/refs/hobo/routing-slip` with `force: true`, or `POST /git/refs` when the ref does not exist yet. The App's existing `contents: write` covers it.
-- **When it writes** (`packages/internal/providers/ci/gh-actions/src/isolated-worker/routing-slip-issuer.ts`). One sample every 10 s on its own unreferenced timer, per connected repository. A slip is written when its decision changes and, unchanged, every 3 minutes as a heartbeat. Writes are hard-capped at **20 a minute and 300 an hour**; a 403 or 429 stops writing for **10 minutes** and logs **`hobo_ci_slip_write_refused`** with the `status`. Only the **mesh leader** writes: the live node with the lowest id, the same election the mesh monitor uses (`meshLeaderId`); a box without a mesh leads itself. A draining box stops writing, and its last slip expires on its own. A daemon that cannot read its checkout's commit writes no slip and logs `hobo_ci_slip_leader` with `reason: commit-unknown`.
-- **What it decides, per class.** The class's label is `runnerRouting.labels.fleet` (`pr`, `fork`) or `.trunk` (`trunk`).
-  1. A committed `runnerRouting.pin` other than `auto` goes into every class with `reason: pinned` (a fork pinned to `local` is refused).
-  2. **`no-node`**: no live node (this box, unless it is draining, or a validly signed mesh peer) serves the label.
-  3. **`stalled`**: a lease on the label has waited in `reserved` for `runnerRouting.verdict.stallMs` (committed 600000) and nothing on the label started in that time. The clock starts with the daemon, so a restart is never a stall.
-  4. **`no-capacity`**: the held evaluation refuses the label (next item).
-  5. A refused class has an empty runner and stops automatic dispatch.
-  6. Otherwise the fleet label: **`fleet-open`**, or **`fleet-busy`** when no live healthy node serving it has a free slot. Busy is never refusal (R4).
-- **The evaluation** (`fleet-verdict-evaluator.ts`, pure). A label is refused only while admission would refuse a job for a reason other than the box's own running jobs: idle, `hostMemoryAdmitFits` with nothing committed (memory headroom, memory or CPU pressure stall, swap); idle **or busy**, a host health verdict that is `critical` for `storage-bytes` or `storage-inodes`. A busy box short of memory is short because of its own jobs and is never refused. The load average is left out: it stays high for minutes after CI's own jobs end. On top of that, **nothing else can take the job**: no live healthy mesh peer serving the label has a free slot; the committed `runnerRouting.externalPools` serving it have fewer online, `busy: false` runners (read from `GET /repos/{r}/actions/runners`, at most every 30 s, only when pools are declared) than `runnerRouting.verdict.minFreeRunners`; and no runner nobody can account for took a job on the label in the last 15 minutes. A runner list that cannot be read, or is older than 60 s, is unknown and refuses nothing (R3). The label enters refused once every sample over `runnerRouting.verdict.enterMs` (60000) was refused and leaves once every sample over `exitMs` (30000) was clear.
-- **Events.** `hobo_ci_slip_written` on every changed slip (`repository`, the ref's new `commit`, `relayCommit`, `classes`), `hobo_ci_slip_write_refused` (403/429), `hobo_ci_slip_write_failed` (anything else), `hobo_ci_slip_write_deferred` once per budget wait, `hobo_ci_slip_leader` when leadership changes, `hobo_ci_slip_decision_failed` when a decision throws (no slip is written; the old one expires).
+The routing script emits `runner`, `shard_runner`, `docker_runner`, `tier` and `box_runner`. Section 4 lists how it decides.
 
 ### Signed local runs: CI on your own machine
 
-A pull request's CI jobs can be run on a developer's machine, signed, and published. The workflows then **verify** that record on a GitHub-hosted machine in seconds and skip the jobs it covers. Covered jobs consume no fleet minutes. The route job still requires authorization for the run, including any uncovered checks.
+A pull request's CI jobs can be run on a developer's machine, signed, and published. The workflows then **verify** that record on a GitHub-hosted machine in seconds and skip the jobs it covers. Covered jobs consume no fleet minutes. Uncovered jobs run on the runner their relay chooses.
 
 ```bash
 git fetch origin && git merge origin/main        # the head must contain the base tip
@@ -357,7 +343,7 @@ git push                                         # only now: the run that starts
 | `pnpm ci:attest publish` | Checks the record first, the way a workflow would, against the keys trusted at the record's own base commit, and pushes nothing that would be refused. It then commits the record as `attestations/<tree>.json` on the orphan branch `ci-attestations` and pushes it. It uses git plumbing in a temporary index and pushes from a scratch bare repository that borrows your checkout's objects, so your checkout, index, HEAD and refs, including remote-tracking refs, are not touched. A push that loses a race is rebuilt on the new tip and retried, five times at most. The remote's URL never appears in its output, and credentials in any URL git reports are masked. |
 | `pnpm ci:attest verify` | The same check the workflows make, with git in place of the GitHub API. |
 | `pnpm ci:attest signoff` | After pushing HEAD, verifies this machine's signed record for the current head and the current remote base, then calls `gh signoff` to post one commit status per covered job. This path does not require a runner, a relay, an entry in the base's trusted attestor list, or the `ci-attestations` branch. |
-| `pnpm ci:attest fleet --local-signoff --policy-current` | Checks the fleet's current routing slip and queue, keeps available runner routes first, and runs local checks followed by `gh signoff` only when all enabled runner tiers are known unavailable. |
+| `pnpm ci:attest fleet --local-signoff --policy-current` | Checks the committed pin and the runner queue, keeps available runner routes first, and runs local checks followed by `gh signoff` only when all enabled runner tiers are known unavailable. |
 
 #### Sign off without an Actions runner
 
@@ -402,12 +388,11 @@ the PR head without this option remains a simulation of the merge-group event.
 These per-job statuses do not themselves replace the repository's required
 Actions checks.
 
-The command respects the committed pin and uses a usable routing slip with the
-same pickup and queue limits as runner routing. A fresh healthy fleet pickup
-takes precedence over an unpinned fallback slip. A slip naming the local runner
-does not by itself prove it is taking jobs; the queue must establish that. A
-known available fleet, enrolled local runner, or GitHub-hosted runner stays
-ahead of local signoff.
+The command respects the committed pin. Without one, it judges each runner
+from the queue, with the pickup and queue limits in `runnerRouting.queue`.
+Enrolling the local runner does not by itself prove it is taking jobs; the
+queue must establish that. A known available fleet, enrolled local runner, or
+GitHub-hosted runner stays ahead of local signoff.
 When no option is observed available, an unknown runner state or failed queue
 read causes `waiting`, not an assumed outage. `--local-signoff` opts this
 invocation into executing the fallback; without it the decision waits when all
@@ -519,7 +504,7 @@ to this repository's workflows.
 - **It cannot fail a run.** No record, an API error, a bad signature, an expired key, a script that does not start: each is `attested=false`.
 - **Skipping.** Each covered job has a condition that skips it when `needs.route.outputs.attested == 'true'` and its own id is in `attested-jobs`. A skipped job needs no runner at all. `scripts/checks/lint-actions.ts` rejects that condition on a job that is not covered, or naming another job's id.
 - **The gates.** **PR impact gate** needs the route job and accepts a skipped validation, workspace or affected-lanes job only when the route job succeeded and reported that job attested. A failed or cancelled job never passes, and with no attestation its rules are the old ones. **HoBo release PR gate** requires the route job to have succeeded and now accepts a skipped release contract only when the route job reported it attested; before, it accepted any skipped contract. Both gates decide with the same `attested()` shell helper, and `scripts/checks/lint-actions.ts` rejects a gate that waits on a covered job and does not use it unchanged. **CI fabric contract guard** and **Secret scan** are required by name and are satisfied by being skipped, as they already are on `merge_group`.
-- **Routing.** Uncovered jobs require a valid routing slip or explicit pin.
+- **Routing.** Each uncovered job runs on the runner its RelayRunner relay chooses.
 - **Merge groups.** The record matches a merge-group run only when the queue's group commit has the same tree: the pull request is first in the queue and its head already contains the queue's base. Otherwise the tree differs, verification says `attested=false`, and the merge group runs in CI as it does today. Nothing tries to predict a queue tree.
 - **Timing.** A run reads the record when it starts. Publish before you push. A record published later is picked up by re-running the workflow.
 - **Adding a machine.** Run `pnpm ci:attest init-key --note="whose machine"`, add the printed entry to `.hobo/ci-attestors.json`, and merge that change to `main`. The key works only for pull requests whose base already has the entry, so the pull request that adds a key cannot itself be attested with it. Every entry needs an `expiresAt` in ISO-8601 UTC; the default is 30 days out and `--days` takes at most 90, which the verifier enforces too.
@@ -597,7 +582,7 @@ These require org admin / platform operator action, not a workflow edit:
 - Re-onboarding **Hobo-Labs/HoBo** in relay policy.
 - Org/repo **Actions** permissions for fork PRs if you expect fork contributions to run CI.
 
-Workflow YAML in this repository requests **`hobo`** or **`hobo-trunk`** unless the route job sent the run elsewhere; a permanently **`queued`** run on those labels means **no matching JIT runner registered**, almost always because the relay did not admit or launch the job.
+Most jobs in this repository request the label their RelayRunner relay returned; a permanently **`queued`** run on **`hobo`** or **`hobo-trunk`** means **no matching JIT runner registered**, almost always because the relay did not admit or launch the job.
 
 ## Quick probe (repo script)
 

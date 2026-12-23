@@ -24,3 +24,7 @@ export {
 	createProvenanceVerifier,
 	type ProvenanceVerifierDeps,
 } from "./verifier.js";
+export type {
+	SignedYardAttestation,
+	YardAttestationPolicy,
+} from "./yard-attestation.js";

@@ -598,7 +598,10 @@ export interface RunbookExecutor {
 	): Promise<Outcome<JsonObject>>;
 }
 
+export type SuiteTarget = Readonly<{ suite: string; campId: CampId }>;
+
 export interface VerifyPort {
+	supports?(target: SuiteTarget): Promise<boolean>;
 	run(
 		input: Readonly<{
 			suite: string;

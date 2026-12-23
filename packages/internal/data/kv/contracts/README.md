@@ -58,6 +58,17 @@ caller's `keyPrefix`. An adapter must not rewrite keys further, or two
 conformance runs against one store will collide and the failure will look like
 an implementation bug.
 
+### Verification: `pacts/kv-redis-executor.pact.json`
+
+Each interaction starts from its `providerState`. `test/kv-redis-pact.test.ts`
+replays the pact against the in-memory reference store, which has no transport
+and so cannot take the unreachable-store interaction.
+`test/ephemeral-resp.test.ts` replays it over RESP against a real Valkey/Redis
+when one is available. Redis declares no maximum value size, so the
+bounded-payload interaction runs only against the reference store, as it does in
+the conformance runner. The unreachable-store interaction needs no server and
+always runs.
+
 ## Ephemeral-state commands: `pacts/ephemeral-state-executor.pact.json`
 
 The `EphemeralStatePort` binding (`createRedisEphemeralState`) is a second
@@ -69,6 +80,8 @@ empty script cache. Two rules are load-bearing:
 - `NOSCRIPT` is a returned error reply. An executor that throws it (or, over
   REST, treats a `400 {"error": ...}` envelope as a transport failure) makes the
   `EVAL` fallback unreachable and every first call fail.
+  Only the `NOSCRIPT` prefix is fixed: Redis and Valkey word the rest
+  differently.
 - A script body is part of the contract. Editing one changes its SHA-1, so the
   pact must change with it, deliberately.
 

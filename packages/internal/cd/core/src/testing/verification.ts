@@ -275,6 +275,9 @@ export class RecordingVerifyPort implements VerifyPort {
 	calls: Array<Readonly<{ suite: string; campId: string; buildId: string }>> =
 		[];
 	constructor(private readonly ok: (suite: string) => boolean = () => true) {}
+	async supports(): Promise<boolean> {
+		return true;
+	}
 	async run(
 		input: Readonly<{ suite: string; campId: CampId; buildId: BuildId }>,
 	): Promise<Outcome<JsonObject>> {

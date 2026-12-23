@@ -166,6 +166,10 @@ as one transaction each.
 The `schema` port snapshots by copying the store file, so a `:memory:` store
 does not declare it (`SQLITE_SCHEMA_SNAPSHOT_NEEDS_FILE`).
 
+- **Snapshots are complete or refused.** The write-ahead log is folded into the
+  store file before the copy. If another connection still prevents that after
+  five seconds, `snapshot()` throws instead of copying a store that lacks its
+  latest commits.
 - **Snapshots are never overwritten.** A ref is `<store>.snapshot-<uuid>`, and
   the copy is exclusive. (Refs used to be numbered per port instance from 1,
   so re-running a crashed migration copied the half-migrated store over the
@@ -323,3 +327,5 @@ The adapter obtains an immediate transaction without waiting and holds the conne
 
 The model checks under `model/` import their runner from `@hobo/model-check`
 by package name, not from the repository's `scripts/` through `../`.
+
+The late-transaction test waits until the transaction is running and then advances a fake clock past the budget.

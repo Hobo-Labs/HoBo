@@ -20,6 +20,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./connector-descriptor": {
+			"types": "./dist/connector-descriptor.d.ts",
+			"default": "./dist/connector-descriptor.js"
+		},
 		"./constant-time": {
 			"types": "./dist/constant-time.d.ts",
 			"default": "./dist/constant-time.js"
@@ -47,6 +51,10 @@
 		"./revocation": {
 			"types": "./dist/revocation.d.ts",
 			"default": "./dist/revocation.js"
+		},
+		"./extension-registry": {
+			"types": "./dist/extension-registry.d.ts",
+			"default": "./dist/extension-registry.js"
 		},
 		"./envelope": {
 			"types": "./dist/envelope.d.ts",

@@ -17,6 +17,7 @@ await checkProofs([
 		"cross-class",
 		"stale-as-fresh",
 		"timeout-ignored",
+		"disconnects-ignored",
 		"ignore-ledger",
 		"ignore-run",
 	]),

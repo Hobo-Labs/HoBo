@@ -51,6 +51,15 @@ const decision = evaluateGatekeeper({
 // decision.policyDecided.type === "policy.Decided"  (recorded even on allow)
 ```
 
+## Obligation deadlines
+
+`obligationStanding(obligation, nowMs)` returns `satisfied`, `pending` or
+`overdue`. An obligation is overdue from the instant of its `deadline`. One
+without a deadline stays pending. A deadline that is not a readable date counts
+as overdue, so a caller that escalates on `overdue` never waits for ever. The
+caller supplies the clock. `evaluateGatekeeper` still asks for approval on
+every unsatisfied obligation, whatever its deadline.
+
 Composes [`@hobo/policy`](../policy) and reuses the port vocabulary from
 [`@hobo/core`](../kernel); the `DeploymentPlan` a deploy gates over is mirrored
 structurally so this package stays inward of `@hobo/control-plane`.

@@ -1,6 +1,6 @@
 {
-  "supported": 171,
-  "total": 201,
+  "supported": 174,
+  "total": 204,
   "definitions": [
     {
       "name": "BudgetPolicyIdentifier",
@@ -1191,50 +1191,76 @@
       "supported": true
     },
     {
-      "name": "ProviderKind",
+      "name": "RoutingRegion",
       "file": "traffic_routing.cue",
       "line": 7,
       "supported": true
     },
     {
-      "name": "Realization",
+      "name": "RoutingCountry",
       "file": "traffic_routing.cue",
       "line": 9,
       "supported": true
     },
     {
-      "name": "Capability",
+      "name": "ProviderKind",
       "file": "traffic_routing.cue",
       "line": 11,
       "supported": true
     },
     {
-      "name": "TrafficRoutingBackendRecord",
+      "name": "Realization",
       "file": "traffic_routing.cue",
       "line": 13,
       "supported": true
     },
     {
+      "name": "Capability",
+      "file": "traffic_routing.cue",
+      "line": 15,
+      "supported": true
+    },
+    {
+      "name": "TrafficRoutingBackendRecord",
+      "file": "traffic_routing.cue",
+      "line": 17,
+      "supported": true
+    },
+    {
       "name": "TrafficRoutingMatchRecord",
       "file": "traffic_routing.cue",
-      "line": 21,
+      "line": 25,
       "supported": false,
       "unsupported": [
         {
           "construct": "pattern-label",
-          "at": "traffic_routing.cue:23:12"
+          "at": "traffic_routing.cue:27:12"
         }
       ]
     },
     {
+      "name": "TrafficRoutingGeographyRecord",
+      "file": "traffic_routing.cue",
+      "line": 30,
+      "supported": true
+    },
+    {
       "name": "TrafficRoutingRuleRecord",
       "file": "traffic_routing.cue",
-      "line": 26,
+      "line": 35,
       "supported": false,
       "unsupported": [
         {
+          "construct": "if-comprehension",
+          "at": "traffic_routing.cue:40:2"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "traffic_routing.cue:48:2"
+        },
+        {
           "construct": "pattern-label",
-          "at": "traffic_routing.cue:23:12",
+          "at": "traffic_routing.cue:27:12",
           "via": "#TrafficRoutingMatchRecord"
         }
       ]
@@ -1242,24 +1268,34 @@
     {
       "name": "TrafficRoutingAvailabilityRecord",
       "file": "traffic_routing.cue",
-      "line": 32,
+      "line": 53,
       "supported": true
     },
     {
       "name": "TrafficRoutingResiliencyRecord",
       "file": "traffic_routing.cue",
-      "line": 38,
+      "line": 59,
       "supported": true
     },
     {
       "name": "TrafficRoutingIntentRecord",
       "file": "traffic_routing.cue",
-      "line": 43,
+      "line": 64,
       "supported": false,
       "unsupported": [
         {
+          "construct": "if-comprehension",
+          "at": "traffic_routing.cue:40:2",
+          "via": "#TrafficRoutingRuleRecord"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "traffic_routing.cue:48:2",
+          "via": "#TrafficRoutingRuleRecord"
+        },
+        {
           "construct": "pattern-label",
-          "at": "traffic_routing.cue:23:12",
+          "at": "traffic_routing.cue:27:12",
           "via": "#TrafficRoutingMatchRecord"
         }
       ]
@@ -1267,12 +1303,22 @@
     {
       "name": "TrafficRoutingPlanRecord",
       "file": "traffic_routing.cue",
-      "line": 51,
+      "line": 72,
       "supported": false,
       "unsupported": [
         {
+          "construct": "if-comprehension",
+          "at": "traffic_routing.cue:40:2",
+          "via": "#TrafficRoutingRuleRecord"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "traffic_routing.cue:48:2",
+          "via": "#TrafficRoutingRuleRecord"
+        },
+        {
           "construct": "pattern-label",
-          "at": "traffic_routing.cue:23:12",
+          "at": "traffic_routing.cue:27:12",
           "via": "#TrafficRoutingMatchRecord"
         }
       ]
@@ -1280,54 +1326,64 @@
     {
       "name": "TrafficRoutingApplyResultRecord",
       "file": "traffic_routing.cue",
-      "line": 62,
+      "line": 83,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "traffic_routing.cue:70:2"
+          "at": "traffic_routing.cue:91:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "traffic_routing.cue:74:2"
+          "at": "traffic_routing.cue:95:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "traffic_routing.cue:77:2"
+          "at": "traffic_routing.cue:98:2"
         }
       ]
     },
     {
       "name": "TrafficRoutingStatusRecord",
       "file": "traffic_routing.cue",
-      "line": 82,
+      "line": 103,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "traffic_routing.cue:87:2"
+          "at": "traffic_routing.cue:108:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "traffic_routing.cue:90:2"
+          "at": "traffic_routing.cue:111:2"
         }
       ]
     },
     {
       "name": "TrafficRoutingRevokeResultRecord",
       "file": "traffic_routing.cue",
-      "line": 95,
+      "line": 116,
       "supported": true
     },
     {
       "name": "TrafficRouting",
       "file": "traffic_routing.cue",
-      "line": 101,
+      "line": 122,
       "supported": false,
       "unsupported": [
         {
+          "construct": "if-comprehension",
+          "at": "traffic_routing.cue:40:2",
+          "via": "#TrafficRoutingRuleRecord"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "traffic_routing.cue:48:2",
+          "via": "#TrafficRoutingRuleRecord"
+        },
+        {
           "construct": "pattern-label",
-          "at": "traffic_routing.cue:23:12",
+          "at": "traffic_routing.cue:27:12",
           "via": "#TrafficRoutingMatchRecord"
         }
       ]

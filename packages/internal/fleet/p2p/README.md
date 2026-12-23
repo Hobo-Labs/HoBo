@@ -70,7 +70,8 @@ where the binding has no prebuild for the platform.
 - **Unit:** `pnpm exec vitest run packages/internal/fleet/p2p/test --exclude '**/*.integration.test.ts'`:
   `runTransportConformance` over an in-memory endpoint (`test/support/fake-network.ts`)
   and over the real binding on loopback with direct addresses; the
-  no-binding platform; malformed first frames; relay URL parsing.
+  no-binding platform; malformed first frames; relay URL parsing. A run that
+  selects no file fails.
 - **Integration (O12):** `test/p2p.integration.test.ts` runs
   `runTransportConformance` between two `createP2pTransport` instances that
   reach each other only through the provisioned `iroh-relay` (on `PATH`, or
@@ -87,3 +88,5 @@ own: session grants are commands of the authority, and the acceptor's signed
 session-close fact is recorded by the authority's recorder into the event store,
 from which the usage projection (materialized view) is built. It runs no actor,
 keeps no snapshot and has no read store.
+
+The transport tests wait for the handler calls they expect and do not sleep.

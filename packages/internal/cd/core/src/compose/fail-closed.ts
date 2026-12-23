@@ -50,6 +50,9 @@ export function unconfiguredSuites(
 	d: Readonly<{ telemetry?: TelemetrySink }> = {},
 ): VerifyPort {
 	const port: VerifyPort = {
+		async supports() {
+			return false;
+		},
 		async run(input, ctx) {
 			count(d.telemetry, FAIL_CLOSED_METRICS.refused, ctx.now(), {
 				"hobo.cd.port": "suites",

@@ -1,3 +1,4 @@
+import "../../../test/setup/isolated-git-environment.js";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";

@@ -47,7 +47,7 @@ describe("durable-agent", () => {
 		expect(toolStep).toBeDefined();
 	});
 
-	it("survives a host crash: resumes from the journal without re-running the tool", async () => {
+	it("survives a host crash: resumes without re-running the tool and starts clean after reset", async () => {
 		const engine = createWorkflowEngine();
 		const runId = workflowRunId("run-1");
 		let toolCalls = 0;
@@ -86,6 +86,12 @@ describe("durable-agent", () => {
 		expect(handle.status).toBe("completed");
 		expect(handle.result).toBe("written");
 		expect(toolCalls).toBe(1);
+
+		const reset = createWorkflowEngine();
+		expect(await reset.journal(runId)).toEqual([]);
+		const secondRun = await reset.start(flaky, { orderId: "ord-9" }, { runId });
+		expect(secondRun.status).toBe("completed");
+		expect(toolCalls).toBe(2);
 	});
 
 	it("replay == live under the existing replay engine", async () => {

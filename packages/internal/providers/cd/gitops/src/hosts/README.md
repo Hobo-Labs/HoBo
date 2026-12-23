@@ -10,7 +10,7 @@ host SDK.
 | File | Host | Auth header | Branch-move guard |
 |---|---|---|---|
 | `github.ts` | GitHub / GitHub Enterprise Server | `Bearer` | `PATCH refs` with `force: false` (422) |
-| `gitlab.ts` | GitLab (v4) | `Bearer` | `start_sha` (400/409) |
+| `gitlab.ts` | GitLab (v4) | `Bearer` | each file's `last_commit_id` (400) |
 | `gitea.ts` | Gitea, Forgejo (API v1) | `token` | blob `sha` on update (409/422); none for new files |
 | `bitbucket.ts` | Bitbucket Cloud (2.0) | `Bearer` | `parents` form field |
 

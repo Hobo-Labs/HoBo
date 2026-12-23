@@ -248,11 +248,13 @@ Tests: `scripts/test/arbitre.test.ts`.
 `route-runner.mts` is the route job of the six routed workflows. It runs on a
 GitHub-hosted runner with nothing installed and imports no package source, only
 `runner-routing.mts` and the committed `runnerRouting` in `.hobo/ci.json`. It
-reads the routing slip at `refs/hobo/routing-slip` with `contents: read`
-(ADR-0181) and picks among every registered fleet pool as equals by measured
-free slots and health (`pickEqualCapacityPool`). A `route: boat` request or pin
-is treated as `auto`. When no healthy fleet pool has capacity it uses
-`ubuntu-24.04`. See [the route action](../../.github/actions/route-runner/README.md).
+honours an explicit pin first. For a batch it picks among every registered fleet
+pool as equals by measured free slots and health (`pickEqualCapacityPool`). Any
+other automatic run uses `ubuntu-24.04` without reading the queue. A `route: boat` request or pin
+is treated as `auto`. When no healthy fleet pool has capacity for a batch it uses
+`ubuntu-24.04`. `ref-message.mts` writes, and `readRefMessage` in
+`runner-routing.mts` reads, the records CI keeps as commit messages under
+`refs/hobo/`: the provider ledger and the lint cache seed. See [the route action](../../.github/actions/route-runner/README.md).
 
 ## Pricing integration gate
 
@@ -299,8 +301,8 @@ history instead of hand-written queues.
 
 - `capture` records every run in a window with every attempt's jobs
   (labels, `created_at`, `started_at`, `completed_at`, conclusion, runner) and
-  each route job's `hobo-ci-route` notice, plus `.hobo/ci.json` at a given
-  commit. `--cache <dir>` keeps each GitHub answer on disk so an interrupted
+  each route job's `hobo-ci-route` notice (version 2 or 3), plus
+  `.hobo/ci.json` at a given commit. `--cache <dir>` keeps each GitHub answer on disk so an interrupted
   capture resumes.
 - `replay` rebuilds, from those timestamps alone, what each Actions API read
   the route job makes would have answered at any past instant. A run reads
@@ -775,6 +777,6 @@ Routing tests that model a fleet must supply an explicit runner list (`{ total_c
 
 `scripts/ci/pick-job.mts` is the job matcher the box-side pool controllers (the local runner, `boat-overflow.sh` and the Agent37 controller) call instead of hand-written jq filters. It reads queued jobs as JSON lines on stdin; `pick` and `count` apply `jobEligible` from `scripts/ci/pool-routing.mts` (label set, single-label rule, name exclusions, minimum age), and `starved --free N --eligible N --ticks N` prints `STARVED_WITH_CAPACITY` and exits 3 when a pool has had free slots beside eligible work for two ticks without a launch. The `verify-ci-pool-routing` skill model-checks this as `WorkConservation`. `scripts/test/job-matcher.property.test.ts` checks `starvedWithCapacity` on all 252 combinations of free slots -2 to 4, eligible jobs 0 to 5 and ticks 0 to 5.
 
-`scripts/ci/pool-routing.mts` also holds the pure pool-health classifier (`classifyPoolHealth`: an unreadable jobs page or a provider ledger older than 3 hours is down; a job refused at runner setup is never a pickup), the metered capacity rule for Blacksmith and Depot (`meteredSlots`: `maxConcurrency` less running jobs while the ledger shows included minutes, else zero) and the completion estimate (`estimateCompletion`: pickup latency, cold start and the queue ahead, plus run time). `eligiblePools` keeps the cheapest price class with an admitted free slot (fleet and box are free; Agent37, Boat, Blacksmith and Depot are prepaid), then proven pools, then the least fresh estimate, and shares what is left by free slots. Metered pool pickup evidence comes from routed CI jobs and the hourly provider ledger, not a separate probe workflow.
+`scripts/ci/pool-routing.mts` also holds the pure pool-health classifier (`classifyPoolHealth`: an unreadable jobs page or a provider ledger older than 3 hours is down; a job refused at runner setup, or lost to a confirmed runner disconnect, is never a pickup, and each disconnect lowers the pool's share like a late pickup), the metered capacity rule for Blacksmith and Depot (`meteredSlots`: `maxConcurrency` less running jobs while the ledger shows included minutes, else zero) and the completion estimate (`estimateCompletion`: pickup latency, cold start and the queue ahead, plus run time). `eligiblePools` keeps the cheapest price class with an admitted free slot (fleet and box are free; Agent37, Boat, Blacksmith and Depot are prepaid), then proven pools, then the least fresh estimate, and shares what is left by free slots. Metered pool pickup evidence comes from routed CI jobs and the hourly provider ledger, not a separate probe workflow.
 
 Selected tests clear `NODE_OPTIONS` before starting child processes. When Node must use the environment proxy, set `NODE_USE_ENV_PROXY=1`; Turbo passes this opt-in and the proxy variables through to test tasks.

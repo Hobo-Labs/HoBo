@@ -29,17 +29,20 @@ export const SELF_HOST_FORMS = Object.freeze(["vm", "container"] as const);
 
 export type SelfHostForm = (typeof SELF_HOST_FORMS)[number];
 
+// domain-view:
 export interface RegisteredComputeCapability {
 	readonly resourceClass: string;
 	readonly providerService: string;
 	readonly features: readonly string[];
 }
 
+// domain-view:
 export interface RegisteredCatalogRow {
 	readonly profile: string;
 	readonly productId?: string;
 }
 
+// domain-view:
 export interface RegisteredHostFacetClaim {
 	readonly facet: SelfHostFacet;
 	readonly holds: boolean;
@@ -47,6 +50,7 @@ export interface RegisteredHostFacetClaim {
 	readonly sources: readonly DataStoreClaimSource[];
 }
 
+// domain-view:
 export interface RegisteredHostForm {
 	readonly productId?: string;
 	readonly resourceClass?: string;
@@ -57,6 +61,7 @@ export interface RegisteredHostForm {
 	readonly facets: readonly RegisteredHostFacetClaim[];
 }
 
+// domain-view:
 export interface RegisteredHostDeclaration {
 	readonly providerId: string;
 	readonly compute: readonly RegisteredComputeCapability[];
@@ -64,12 +69,14 @@ export interface RegisteredHostDeclaration {
 	readonly hostForms?: readonly RegisteredHostForm[];
 }
 
+// domain-view:
 export interface SelfHostFacetFinding {
 	readonly facet: SelfHostFacet;
 	readonly state: SelfHostFacetState;
 	readonly reason: string;
 }
 
+// domain-view:
 export interface SelfHostFormAssessment {
 	readonly target: string;
 	readonly providerService: string;
@@ -79,6 +86,7 @@ export interface SelfHostFormAssessment {
 	readonly caveats: readonly string[];
 }
 
+// domain-view:
 export interface SelfHostAssessment {
 	readonly providerId: string;
 	readonly verdict: SelfHostVerdict;

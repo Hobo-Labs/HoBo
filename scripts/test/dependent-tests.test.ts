@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -74,6 +75,13 @@ it("installs Chromium for selected browser tests and whole browser suites", () =
 		workspaceTestsNeedChromium({
 			...plan,
 			full: ["packages/internal/providers/data/wasm-sqlite"],
+		}),
+		true,
+	);
+	assert.equal(
+		workspaceTestsNeedChromium({
+			...plan,
+			full: ["packages/internal/providers/cd/vercel"],
 		}),
 		true,
 	);
@@ -1079,7 +1087,7 @@ describe("workspace inputs excluded from exported builds", () => {
 		});
 		for (const input of [
 			helper,
-			"apps/cli/test/support/isolated-test-files.ts",
+			"apps/cli/test/support/restore-process-state.ts",
 		]) {
 			assert.ok(scoped(planDependentTests([input], tree)).full.includes(cli));
 		}

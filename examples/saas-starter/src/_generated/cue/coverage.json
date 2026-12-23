@@ -1,0 +1,36 @@
+{
+  "supported": 5,
+  "total": 5,
+  "definitions": [
+    {
+      "name": "SignInRequest",
+      "file": "saas.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "Session",
+      "file": "saas.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "RecordDraft",
+      "file": "saas.cue",
+      "line": 12,
+      "supported": true
+    },
+    {
+      "name": "PrivateRecord",
+      "file": "saas.cue",
+      "line": 16,
+      "supported": true
+    },
+    {
+      "name": "PrivateRecordList",
+      "file": "saas.cue",
+      "line": 22,
+      "supported": true
+    }
+  ]
+}

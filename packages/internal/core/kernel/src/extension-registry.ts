@@ -37,6 +37,7 @@ export function parseExtensionPointId(
 
 export interface ExtensionRegistryOptions {
 	duplicates: "throw" | "replace";
+	order?: "id" | "registration";
 	sealed?: boolean;
 }
 
@@ -44,6 +45,7 @@ export interface ExtensionRegistry<T> {
 	readonly point: ExtensionPointId;
 	readonly sealed: boolean;
 	readonly duplicates: "throw" | "replace";
+	readonly order: "id" | "registration";
 	register(id: string, extension: T): void;
 	has(id: string): boolean;
 	get(id: string): T | undefined;
@@ -65,7 +67,7 @@ export function createExtensionRegistry<T>(
 			options,
 		);
 	}
-	const { duplicates, sealed = false } = options;
+	const { duplicates, order = "id", sealed = false } = options;
 	if (duplicates !== "throw" && duplicates !== "replace") {
 		throw new ExtensionRegistryError(
 			"options.duplicates",
@@ -97,6 +99,7 @@ export function createExtensionRegistry<T>(
 		point: parsedPoint,
 		sealed,
 		duplicates,
+		order,
 		register(id: string, extension: T): void {
 			if (sealed) {
 				throw new ExtensionRegistryError(
@@ -121,10 +124,12 @@ export function createExtensionRegistry<T>(
 			}
 			return extension;
 		},
-		list: () =>
-			[...byId.entries()]
-				.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-				.map(([id, extension]) => ({ id, extension })),
+		list() {
+			const listed = [...byId].map(([id, extension]) => ({ id, extension }));
+			return order === "registration"
+				? listed
+				: listed.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+		},
 		size: () => byId.size,
 	});
 }

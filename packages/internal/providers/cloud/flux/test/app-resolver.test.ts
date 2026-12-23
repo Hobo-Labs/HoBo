@@ -375,6 +375,62 @@ describe("Flux app resolver (public FluxOS API, observation only)", () => {
 		);
 		expect(error.message).toMatch(/desired\.geolocation/u);
 	});
+	it.each<[string, JsonObject, string]>([
+		["an owner that is not an address", { owner: "me" }, "owner's address"],
+		["no component images", { images: {} }, "compose component's image"],
+		["an invalid component", { images: { "a b": IMAGE } }, "component name"],
+		["an image that is not text", { images: { web: 1 } }, "sha256 digest"],
+		["no instances", { minInstances: 0 }, "integer from 1 to 1000"],
+	])("refuses %s before any call", async (_case, desired, message) => {
+		const world = pactWorld();
+		const error = await rejection(
+			resolver().reconcile(request(desired), world.transport),
+		);
+		expect(error.message).toContain(message);
+		expect(world.calls).toHaveLength(0);
+	});
+	it("refuses another product and a conflicting identity before any call", async () => {
+		const world = pactWorld();
+		const named = request();
+		const product = await rejection(
+			resolver().reconcile(
+				{ ...named, ref: { ...named.ref, productId: "flux.orbit-git/v1" } },
+				world.transport,
+			),
+		);
+		expect(product.code).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
+		const identity = await rejection(
+			resolver().reconcile(request({}, "othershop"), world.transport),
+		);
+		expect(identity.message).toContain("pinned physical identity");
+		expect(world.calls).toHaveLength(0);
+	});
+	it.each<[string, Record<number, JsonValue>]>([
+		["an envelope without a status", { 0: { data: {} } }],
+		[
+			"a component without an image",
+			{ 0: spec({ compose: [{ name: "web" }] }) },
+		],
+		["a location listing that is not a list", { 1: { status: "success" } }],
+		[
+			"a location without an address",
+			{ 1: { status: "success", data: [{ name: "hoboshop" }] } },
+		],
+	])("treats %s as unparseable", async (_case, substitutes) => {
+		const error = await rejection(
+			resolver().reconcile(request(), pactWorld({ substitutes }).transport),
+		);
+		expect(error.code).toBe("RESOLVER_OUTPUT_UNPARSEABLE");
+	});
+	it("names a lost read as one that is safe to retry", async () => {
+		const error = await rejection(
+			resolver().reconcile(
+				request(),
+				pactWorld({ faults: [{ at: 0, fault: "network-error" }] }).transport,
+			),
+		);
+		expect(error.message).toContain("reads are side-effect free");
+	});
 	it("refuses delete: removal is an owner-signed act or expiry", async () => {
 		const world = pactWorld();
 		const error = await rejection(

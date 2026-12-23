@@ -22,10 +22,16 @@ package data_models
 	input_hash:     string & =~"^sha256:[a-f0-9]{64}$"
 }
 
+#PolicyPackRef: {
+	id:      string & !=""
+	version: string & !=""
+}
+
 #DecisionEvidence: {
 	policy_ids: [...string]
 	input_hash: string & =~"^sha256:[a-f0-9]{64}$"
 	engine:     string & !=""
+	pack?:      #PolicyPackRef
 }
 
 #PolicyDecision: {

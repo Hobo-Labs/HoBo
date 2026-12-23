@@ -28,6 +28,7 @@ export type MemoryNats = Readonly<{
 	connect(): BusWire;
 	stored(stream: StreamName): readonly WireMessage[];
 	operations: readonly string[];
+	delivered(): Promise<void>;
 }>;
 
 export function createMemoryNats(now: () => number = Date.now): MemoryNats {
@@ -41,6 +42,20 @@ export function createMemoryNats(now: () => number = Date.now): MemoryNats {
 		}>
 	>();
 	const operations: string[] = [];
+	const deliveries = new Set<() => Promise<void>>();
+	const delivered = async () => {
+		let waited: readonly Promise<void>[] = [];
+		for (;;) {
+			const pending = Array.from(deliveries, (delivery) => delivery());
+			if (
+				pending.length === waited.length &&
+				pending.every((delivery, index) => delivery === waited[index])
+			)
+				return;
+			await Promise.allSettled(pending);
+			waited = pending;
+		}
+	};
 	const perSubjectOne: ReadonlySet<string> = new Set([STREAMS.claims]);
 
 	const messagesOf = (stream: string): Stored[] => {
@@ -193,6 +208,7 @@ export function createMemoryNats(now: () => number = Date.now): MemoryNats {
 				};
 				listeners.add(pump);
 				stops.add(stop);
+				deliveries.add(() => running);
 				pump();
 				return {
 					async stop() {
@@ -220,6 +236,7 @@ export function createMemoryNats(now: () => number = Date.now): MemoryNats {
 					},
 				};
 				core.add(listener);
+				deliveries.add(() => chain);
 				const stop = () => core.delete(listener);
 				stops.add(stop);
 				return {
@@ -254,5 +271,6 @@ export function createMemoryNats(now: () => number = Date.now): MemoryNats {
 				sequence,
 			})),
 		operations,
+		delivered,
 	};
 }

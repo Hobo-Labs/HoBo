@@ -172,6 +172,8 @@
 	},
 	"devDependencies": {
 		"@hobo/bindles": "workspace:*",
+		"@hobo/data-eventstore-sqlite": "workspace:*",
+		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/model-check": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@hobo/testing-contract-harness": "workspace:*",
@@ -181,6 +183,7 @@
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsrs --noEmit -p tsconfig.json && tsrs --noEmit -p tsconfig.bindle-queue-tests.json && tsrs -p tsconfig.type-tests.json",
+		"bench:agent-load": "node --import ../../../../scripts/lib/ts-loader.mts bench/agent-load.mts",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
 		"model:check": "node --experimental-strip-types model/check-scheduler-outcome.mts",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",

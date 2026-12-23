@@ -57,7 +57,8 @@ Each part has its own README next to its code.
   `runJournalConformance` from `@hobo/fleet-core/testing`; the journal harness
   takes its event-store types from the `@hobo/testing-conformance` export.
 - **Integration:** `*.integration.test.ts` run against `nats-server` 2.15.3
-  (`HOBO_FLEET_NATS_SERVER_BIN`, or `nats-server` on `PATH`).
+  (`HOBO_FLEET_NATS_SERVER_BIN`, or `nats-server` on `PATH`). `test`, `test:unit`
+  and `test:integration` fail when they select no file.
 
 ## Architecture placement
 
@@ -69,3 +70,5 @@ compare-and-set. Each device's subscriptions are an actor's mailbox. The
 `fleet-registry` and `fleet-views` key-value buckets are the read stores of the
 authority's projections (materialized views); they hold no snapshot that is not
 rebuilt by replay of the event store.
+
+The in-memory NATS fake (`test/support/memory-wire.ts`) has `delivered()`, which resolves once every subscription has handled what was published. Tests await it before they check that a message was dropped.

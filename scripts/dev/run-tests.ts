@@ -13,11 +13,17 @@ import {
 import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 import { nodeTestArguments } from "../lib/node-test-arguments.ts";
 import {
+	emptyCategoryMessage,
+	isTestCategory,
+	selectTests,
+	TEST_CATEGORIES,
+	type TestRequest,
+} from "../lib/test-request.mts";
+import {
 	gitLsFiles,
 	isNodeTestFile,
 	readFilesFrom,
 	readShard,
-	rootUnitPatterns,
 	selectShard,
 } from "../lib/unit-test-selection.ts";
 
@@ -43,93 +49,61 @@ const isAgent =
 	process.env.CODEX === "true" ||
 	process.env.CLAUDECODE === "true" ||
 	process.env.CURSOR_AGENT === "true";
-const broadAgentCategories = new Set([
-	"contract-provider",
-	"contract-consumer",
-	"contract",
-	"unit",
-	"all",
-]);
+const broadAgentCategories = new Set(["contract-consumer", "unit"]);
 
-const categories = {
-	unit: rootUnitPatterns,
-	scripts: [":(glob)scripts/test/*.test.ts"],
-	"contract-consumer": [
-		"packages/internal/runtime/*/contracts/consumer/*test.ts",
-		"packages/**/*.contract.test.ts",
-		"test/*contract*.test.ts",
-	],
-	"contract-provider": ["test/*provider*.test.ts"],
-	chaos: [
-		"packages/**/test/*chaos*.test.ts",
-		"tools/provider-conformance/test/*chaos*.test.ts",
-		"examples/cd-*/test/*chaos*.test.ts",
-	],
-	load: [
-		"examples/cd-*/test/*-load.test.ts",
-		"packages/internal/cd/core/test/**/*-load.test.ts",
-		"packages/internal/cd/resolver-components/test/**/*-load.test.ts",
-	],
-	dom: ["tests/dom/**/*test.ts", "test/dom/**/*test.ts"],
-	component: ["tests/component/**/*test.ts", "test/component/**/*test.ts"],
-	behavior: [
-		"tests/behavior/**/*test.ts",
-		"examples/cd-conformance-kit/features/*.feature",
-	],
-	visual: ["tests/visual/**/*test.ts"],
-	property: ["tools/fuzz/test/property/**/*test.ts"],
-	fuzz: [
-		"tools/fuzz/test/harness/**/*test.ts",
-		"tools/fuzz/test/api/**/*test.ts",
-	],
-	"agent-mock": ["evals/**/*.mock.test.ts", "test/evals/**/*.mock.test.ts"],
-	"agent-live": ["evals/**/*.live.test.ts", "test/evals/**/*.live.test.ts"],
-};
-
-type CategoryKey = keyof typeof categories;
-function isCategoryKey(name: string): name is CategoryKey {
-	return Object.hasOwn(categories, name);
-}
-const patterns = isCategoryKey(category) ? categories[category] : undefined;
-if (!patterns) {
+if (!isTestCategory(category)) {
 	console.error(`unknown test category: ${category}`);
 	process.exit(1);
 }
 
-const nodeTestFiles = new Set<string>();
-const only = readFilesFrom(process.argv.slice(2));
+const changedFiles = readFilesFrom(process.argv.slice(2));
+const request: TestRequest =
+	changedFiles === undefined
+		? { scope: "whole", category }
+		: { scope: "changed", category, files: changedFiles };
 const manualOnly = process.argv.includes("--manual");
 const promotion =
 	process.argv.includes("--promotion") ||
 	(process.env.GITHUB_ACTIONS === "true" && !args.has("--include-manual"));
-const listedFiles = gitLsFiles(patterns).filter(
-	(file) =>
-		(only === undefined || only.has(file)) &&
-		(manualOnly
-			? isManualVerificationTest(file)
-			: !promotion || !isManualVerificationTest(file)),
+const categoryFiles = gitLsFiles(TEST_CATEGORIES[category]);
+const listedFiles = categoryFiles.filter((file) =>
+	manualOnly
+		? isManualVerificationTest(file)
+		: !promotion || !isManualVerificationTest(file),
 );
-const selectedFiles = listedFiles.filter((file) => {
-	if (file.endsWith(".feature")) return false;
-	if (isNodeTestFile(file)) {
-		nodeTestFiles.add(file);
-		return false;
-	}
-	return true;
-});
-const shard = readShard(process.argv.slice(2));
-const testFiles =
-	shard === undefined ? selectedFiles : selectShard(selectedFiles, shard);
-const rootNodeTestFiles = [...nodeTestFiles].filter(
-	(file) => file.startsWith("test/") || file.startsWith("scripts/test/"),
-);
-const shardedRootNodeTestFiles =
-	shard === undefined
-		? rootNodeTestFiles
-		: selectShard(rootNodeTestFiles, shard);
+const nodeTestFiles = new Set(listedFiles.filter(isNodeTestFile));
+const isRootTest = (file: string) =>
+	file.startsWith("test/") || file.startsWith("scripts/test/");
 const deferredNodeTestFiles = [...nodeTestFiles].filter(
-	(file) => !rootNodeTestFiles.includes(file),
+	(file) => !isRootTest(file),
 );
+const selection = selectTests(
+	request,
+	listedFiles.filter((file) => !nodeTestFiles.has(file) || isRootTest(file)),
+);
+if (selection.kind === "empty") {
+	console.error(
+		emptyCategoryMessage(
+			category,
+			manualOnly ? 0 : categoryFiles.filter(isManualVerificationTest).length,
+		),
+	);
+	process.exit(1);
+}
+if (selection.kind === "unchanged") {
+	console.log(`No changed file is a ${category} test; nothing to run.`);
+	process.exit(0);
+}
+const shard = readShard(process.argv.slice(2));
+const inShard = (files: string[]) =>
+	shard === undefined ? files : selectShard(files, shard);
+const testFiles = inShard(
+	selection.files.filter((file) => !nodeTestFiles.has(file)),
+);
+const rootNodeTestFiles = selection.files.filter((file) =>
+	nodeTestFiles.has(file),
+);
+const shardedRootNodeTestFiles = inShard(rootNodeTestFiles);
 if (deferredNodeTestFiles.length > 0) {
 	console.log(
 		`Skipping ${deferredNodeTestFiles.length} node:test-style file(s) covered by node:test lanes:`,
@@ -162,7 +136,9 @@ if (isAgent && testFiles.length > 3 && !changedScope && !finalValidation) {
 }
 
 if (testFiles.length === 0 && shardedRootNodeTestFiles.length === 0) {
-	console.log(`No ${category} tests found; lane skipped.`);
+	console.log(
+		`This shard holds none of the ${selection.files.length} ${category} test file(s).`,
+	);
 	process.exit(0);
 }
 

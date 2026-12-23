@@ -57,6 +57,34 @@ export class WorkflowExecutionAborted extends RuntimeAuthoringError {
 	}
 }
 
+export class WorkflowRunClaimed extends RuntimeAuthoringError {
+	readonly code = "workflow.claimed" as const;
+	readonly runId: string;
+	readonly leaseUntilMs: number;
+	constructor(runId: string, leaseUntilMs: number) {
+		super(`workflow ${runId} is already executing on another host`);
+		this.name = "WorkflowRunClaimed";
+		this.runId = runId;
+		this.leaseUntilMs = leaseUntilMs;
+	}
+}
+
+export type InterruptedStep = Readonly<{ index: number; name: string }>;
+
+export class WorkflowInDoubt extends RuntimeAuthoringError {
+	readonly code = "workflow.in-doubt" as const;
+	readonly runId: string;
+	readonly steps: readonly InterruptedStep[];
+	constructor(runId: string, steps: readonly InterruptedStep[]) {
+		super(
+			`workflow ${runId} stopped during ${steps.map((step) => `${step.name} (step ${step.index})`).join(", ")}; settle the outcome before resuming`,
+		);
+		this.name = "WorkflowInDoubt";
+		this.runId = runId;
+		this.steps = steps;
+	}
+}
+
 export class WorkflowFailure extends RuntimeAuthoringError {
 	readonly code = "workflow.failed" as const;
 	readonly step: string | undefined;

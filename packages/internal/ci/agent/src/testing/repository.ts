@@ -91,6 +91,7 @@ export function createRepositories() {
 		remoteFile: (ref: string, path: string) =>
 			execFileSync("git", ["show", "--end-of-options", `${ref}:${path}`], {
 				cwd: remote,
+				env: gitRepositoryEnvironment(),
 				encoding: "utf8",
 			}),
 		workspace: () => createGitWorkspace({ directory: agent }),

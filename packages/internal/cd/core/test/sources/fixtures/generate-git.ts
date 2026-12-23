@@ -1,6 +1,7 @@
 // Records the Git smart-HTTP v2 fixtures in git.json from a real `git
 // upload-pack`, so the driver is tested against bytes a real server produced.
 // Dates and identities are fixed, so the output is reproducible.
+import "../../../../../../../test/setup/isolated-git-environment.js";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

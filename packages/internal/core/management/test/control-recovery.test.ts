@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { EventEnvelope } from "@hobo/core";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
@@ -240,6 +241,56 @@ it("excludes a stale controller and a competing replacement at the journal commi
 			),
 		).rejects.toThrow(/fence/i);
 		expect(await service.checkpoint()).toEqual(head);
+	} finally {
+		store.close();
+		rmSync(base, { recursive: true, force: true });
+	}
+});
+
+it("refuses a replayed journal with any event altered", async () => {
+	const base = mkdtempSync(join(tmpdir(), "hobo-replay-"));
+	const store = open(base, "authority");
+	try {
+		const create = (source: typeof store) =>
+			createControlRecovery(source, "tenant", "project", async () => resources);
+		const service = create(store);
+		const writer = await service.initialize("old", resources, policy, "1");
+		await writer.queue("monday", resources[0], "2");
+		await writer.dispatch("monday");
+		await writer.queue("tuesday", resources[1], "3");
+		const history: EventEnvelope[] = [];
+		for await (const { event } of store.readAll()) history.push(event);
+		const replay = (events: readonly EventEnvelope[]) =>
+			create({
+				...store,
+				async *read() {
+					yield* events;
+				},
+			}).checkpoint();
+		expect(await replay(history)).toEqual(await service.checkpoint());
+		const opened = { resources, policyDigest: policy, cursor: "1" };
+		const queued = { operation: "monday", resource: resources[0], cursor: "2" };
+		const altered: [number, Partial<EventEnvelope>, RegExp][] = [
+			[0, { tenant: "other" }, /scope/],
+			[0, { streamId: "controller:other" }, /scope/],
+			[0, { v: 2 }, /replay gap/],
+			[0, { data: "opened" }, /replay gap/],
+			[0, { actor: { kind: "user", id: "old" } }, /replay gap/],
+			[0, { type: "controller.Queued" }, /Stale/],
+			[0, { data: { ...opened, policyDigest: "none" } }, /policy digest/],
+			[0, { data: { ...opened, resources: [] } }, /provider inventory/],
+			[0, { data: { ...opened, cursor: "a cursor" } }, /nonsecret/],
+			[1, { actor: { kind: "system", id: "new" } }, /Stale/],
+			[1, { data: { ...queued, resource: "other" } }, /Invalid operation/],
+			[1, { type: "controller.Dispatched" }, /Invalid controller history/],
+			[2, { type: "controller.Queued" }, /Invalid controller history/],
+			[3, { data: queued }, /Invalid operation/],
+		];
+		for (const [index, change, refusal] of altered)
+			await expect(
+				replay(history.map((e, i) => (i === index ? { ...e, ...change } : e))),
+			).rejects.toThrow(refusal);
+		await expect(replay(history.slice(0, -1))).rejects.toThrow(/Incomplete/);
 	} finally {
 		store.close();
 		rmSync(base, { recursive: true, force: true });

@@ -220,6 +220,80 @@ describe("hostinger VPS fleet", () => {
 		expect(refused.message).not.toContain(TOKEN);
 	});
 
+	const fleetAnswering = (...answers: TransportResponse[]) => {
+		const calls: Call[] = [];
+		const fleet = hostingerVpsFleet({
+			resolveToken: async () => TOKEN,
+			transport: async (request) => {
+				calls.push(recorded(request));
+				const answer = answers.shift();
+				if (answer === undefined) throw new Error(`lost with ${TOKEN}`);
+				return answer;
+			},
+		});
+		return { calls, fleet };
+	};
+
+	it("reads the enveloped listing and fills what a record leaves out", async () => {
+		const { fleet } = fleetAnswering(
+			reply(200, { data: [{ id: "77", ipv4: [] }] }),
+		);
+		expect(await fleet.list()).toEqual([
+			{ id: "77", hostname: "", state: "unknown" },
+		]);
+	});
+
+	it.each<[string, JsonValue]>([
+		["neither a list nor an envelope", { machines: [] }],
+		["a record that is not an object", ["77"]],
+		["a record without an id", [{ hostname: "one.example.test" }]],
+		["an id that is not a machine's", [{ id: "../77" }]],
+	])("refuses a listing with %s", async (_case, body) => {
+		const { fleet } = fleetAnswering(reply(200, body));
+		expect((await failure(() => fleet.list())).code).toBe(
+			"HOSTINGER_FLEET_UNPARSEABLE",
+		);
+	});
+
+	it("reports a lost call and an answer without detail, never the token", async () => {
+		const lost = await failure(() => fleetAnswering().fleet.list());
+		expect(lost.code).toBe("HOSTINGER_FLEET_REJECTED");
+		expect(lost.message).not.toContain(TOKEN);
+		const silent = fleetAnswering({ ...reply(502, null), body: "<html>" });
+		expect((await failure(() => silent.fleet.list())).message).toContain(
+			"status 502: no error detail",
+		);
+	});
+
+	it("acts on no machine when a hostname names two", async () => {
+		const hostname = "one.example.test";
+		const { calls, fleet } = fleetAnswering(
+			reply(200, [
+				{ id: 1, hostname },
+				{ id: 2, hostname },
+			]),
+		);
+		expect((await failure(() => fleet.power(hostname, "restart"))).code).toBe(
+			"HOSTINGER_FLEET_AMBIGUOUS_MACHINE",
+		);
+		expect(calls).toHaveLength(1);
+	});
+
+	it("does not take an answer without an action id for an accepted action", async () => {
+		const machines = reply(200, [{ id: 1 }]);
+		for (const answer of [reply(200, []), reply(200, { data: {} })]) {
+			const { fleet } = fleetAnswering(machines, answer);
+			expect((await failure(() => fleet.power("1", "restart"))).code).toBe(
+				"HOSTINGER_FLEET_UNPARSEABLE",
+			);
+		}
+		const { fleet } = fleetAnswering(machines, reply(200, { data: { id: 9 } }));
+		expect(await fleet.power("1", "restart")).toMatchObject({
+			actionId: "9",
+			actionState: "unknown",
+		});
+	});
+
 	it("accepts only the closed power action vocabulary", () => {
 		expect(parseHostingerVmPowerAction("restart")).toBe("restart");
 		expect(parseHostingerVmPowerAction("start")).toBe("start");

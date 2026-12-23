@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import { duplicateManifestKeys } from "./duplicate-manifest-keys.mts";
+import { trackedEmptyTestCommandFindings } from "./empty-test-commands.mts";
 import {
 	PINNED_FETCH_HELPER,
 	trackedPinnedDownloadFindings,
@@ -39,7 +40,9 @@ Enforces HoBo's compile-time-first technical standards on changed files:
 - Git hooks, agent hooks, root lane scripts and the formal-check runner start
   lanes under the Node that mise.toml pins.
 - Every root test, check, lint and verify command runs in a workflow or CI lane,
-  or declares why it is local-only.`);
+  or declares why it is local-only.
+- Every declared test command, root or package, selects at least one test, and
+  none passes an empty selection.`);
 		process.exit(0);
 	}
 }
@@ -403,6 +406,18 @@ if (unreachedFindings.length > 0) {
 		[
 			"A root check that no workflow or CI lane runs can break with nothing reporting it. Run it in the lane that owns its files (scripts/ci/lanes), delete it when another command runs the same files, or say why it is local-only in LOCAL_ONLY_COMMANDS (scripts/checks/unreached-commands.mts):",
 			...unreachedFindings.map((finding) => `- ${finding}`),
+		].join("\n"),
+	);
+}
+
+const emptyFindings = rootScripts
+	? trackedEmptyTestCommandFindings(rootScripts)
+	: [];
+if (emptyFindings.length > 0) {
+	fail(
+		[
+			"A test command that selects no test passes without testing anything. Point it at the tests it names, or remove it with its docs (scripts/checks/empty-test-commands.mts):",
+			...emptyFindings.map((finding) => `- ${finding}`),
 		].join("\n"),
 	);
 }

@@ -467,3 +467,99 @@ it("processes only the changed advisory and bounds exposure work and digest stor
 		/digest limit/,
 	);
 });
+
+it("refuses a malformed or contradictory project history", () => {
+	const view = (...events: OperationalFact[]) =>
+		projectOperations(scope, grant, events, 10);
+	const first = release(1, "one", vulnerable);
+	const twin = release(1, "two", vulnerable);
+	expect(() => view(first, twin)).toThrow(/Conflicting/);
+	expect(() => view({ ...first, seq: 0 })).toThrow(/Invalid sequence/);
+	if (twin.kind !== "release") throw new Error("Expected release");
+	twin.release.topology.bindleHash = "other";
+	expect(() => view(twin)).toThrow(/Projection mismatch/);
+	const doubled = release(1, "one", vulnerable);
+	if (doubled.kind !== "release") throw new Error("Expected release");
+	doubled.release.services = doubled.release.services.map((service) => ({
+		...service,
+		node: "web",
+	}));
+	expect(() => view(doubled)).toThrow(/Duplicate workload/);
+	expect(() => view(release(1, "two words", vulnerable))).toThrow(
+		/Invalid public label/,
+	);
+	function* endless() {
+		for (;;) yield { ...first, tenant: "other" };
+	}
+	expect(() => projectOperations(scope, grant, endless(), 10)).toThrow(
+		/observation limit/,
+	);
+});
+
+it("merges two verified notices from one instant without trusting either fix", () => {
+	const notice = (seq: number, affected: string[], fixed: string[]) => ({
+		...scope,
+		kind: "notice" as const,
+		seq,
+		at: 4,
+		notice: { advisory: "issue", verified: true, affected, fixed },
+	});
+	const status = (...notices: OperationalFact[]) =>
+		projectOperations(
+			scope,
+			grant,
+			[release(1, "one", patched), probe(2, "web", true), ...notices],
+			10,
+		).services.find((s) => s.id === "web")?.notices[0]?.status;
+	const fix = (seq: number) => notice(seq, [vulnerable], [patched]);
+	expect(status(fix(3), fix(4))).toBe("fixed");
+	expect(status(fix(3), notice(4, [patched], []))).toBe("affected");
+	expect(status(fix(3), notice(4, [vulnerable], []))).toBe("unknown");
+});
+
+it("bounds its window, refuses impossible metrics and never repeats an uncertain alert", async () => {
+	const send = async () => ({
+		status: "accepted" as const,
+		attemptId: "another attempt",
+	});
+	expect(() => new IncidentStream(scope, { send }, 4097)).toThrow(/too large/);
+	const row = {
+		...scope,
+		request: "private",
+		revision: "one",
+		service: "web",
+		durationMs: 1,
+		ordinal: 1,
+		at: 1,
+		status: 500,
+	};
+	const alerts = async (
+		port: ConstructorParameters<typeof IncidentStream>[1],
+	) => {
+		const stream = new IncidentStream(scope, port, 3);
+		for (const change of [
+			{ status: 99 },
+			{ status: 600 },
+			{ durationMs: -1 },
+			{ durationMs: Number.NaN },
+		])
+			await expect(stream.append({ ...row, ...change })).rejects.toThrow(
+				/Invalid request metrics/,
+			);
+		for (let ordinal = 1; ordinal <= 4; ordinal++)
+			await stream.append({ ...row, ordinal });
+		return stream.read(grant, 0, "one").alerts;
+	};
+	let calls = 0;
+	const unsent = async () => {
+		calls++;
+		throw new Error("Connection lost");
+	};
+	expect(await alerts({ send })).toEqual([
+		{ service: "web", status: "unknown" },
+	]);
+	expect(await alerts({ send: unsent })).toEqual([
+		{ service: "web", status: "unknown" },
+	]);
+	expect(calls).toBe(1);
+});

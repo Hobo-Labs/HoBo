@@ -54,13 +54,12 @@
 			}
 		},
 		{
-			"description": "commit both documents guarded by start_sha",
+			"description": "commit both documents to the existing branch",
 			"request": {
 				"method": "POST",
 				"path": "/api/v4/projects/acme%2Fdeploy/repository/commits",
 				"body": {
 					"branch": "main",
-					"start_sha": "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
 					"actions": [
 						{
 							"action": "create",

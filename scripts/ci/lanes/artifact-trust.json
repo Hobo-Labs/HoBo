@@ -20,7 +20,7 @@
   },
   "privileged": null,
   "timeout_minutes": 10,
-  "notes": "Runs the signing and tamper-refusal contract when the pull request or merge group affects it; verified evidence may satisfy a matching tree.",
+  "notes": "Builds hello-bindle as a real component and runs the determinism, health, signing and tamper-refusal checks when the pull request or merge group affects it; verified evidence may satisfy a matching tree.",
   "jobs": [
     "artifact-trust"
   ]

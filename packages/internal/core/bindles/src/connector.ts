@@ -1,3 +1,7 @@
+import {
+	createExtensionRegistry,
+	type ExtensionRegistry,
+} from "@hobo/core/extension-registry";
 import type {
 	BindleBuilder,
 	BindleConnectorRecord,
@@ -10,14 +14,18 @@ export type { ConnectorDefinition, ConnectorSymbol } from "./types.js";
 
 const CONNECTOR_REGISTRY = Symbol.for("hobo.connector.registry/v1");
 
-type ConnectorRegistry = Map<symbol, ConnectorDefinition>;
+type ConnectorRegistry = ExtensionRegistry<ConnectorDefinition>;
 type BuilderConnectorRegistry = Map<string, ConnectorBinding>;
 
 function registry(): ConnectorRegistry {
 	const root = globalThis as typeof globalThis & {
 		[CONNECTOR_REGISTRY]?: ConnectorRegistry;
 	};
-	root[CONNECTOR_REGISTRY] ??= new Map();
+	root[CONNECTOR_REGISTRY] ??= createExtensionRegistry<ConnectorDefinition>(
+		"hobo.connector/v1",
+		[],
+		{ duplicates: "replace", order: "registration" },
+	);
 	return root[CONNECTOR_REGISTRY];
 }
 
@@ -35,9 +43,9 @@ export function defineConnector<const D extends ConnectorDefinition>(
 	const symbol = Symbol.for(
 		`hobo.connector/${definition.id}`,
 	) as ConnectorSymbol<D>;
-	registry().set(
-		symbol,
-		Object.freeze({ ...definition }) as ConnectorDefinition,
+	registry().register(
+		String(symbol),
+		Object.freeze<ConnectorDefinition>({ ...definition }),
 	);
 	return symbol;
 }
@@ -45,7 +53,7 @@ export function defineConnector<const D extends ConnectorDefinition>(
 export function connectorDefinition<D extends ConnectorDefinition>(
 	symbol: ConnectorSymbol<D>,
 ): D {
-	const definition = registry().get(symbol);
+	const definition = registry().get(String(symbol));
 	if (!definition) {
 		throw new Error(
 			"unknown connector symbol; import the package that defines it before declaring the Bindle",

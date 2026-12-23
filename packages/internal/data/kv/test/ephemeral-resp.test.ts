@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { type AddressInfo, createServer, Socket } from "node:net";
+import { Socket } from "node:net";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -18,6 +18,11 @@ import {
 	resolveRedisProtocolEnv,
 } from "../src/resp-executor.js";
 import { verifyEphemeralPactProvider } from "./fixtures/ephemeral-pact.js";
+import {
+	kvPactInteractions,
+	verifyKvPactInteraction,
+} from "./fixtures/kv-redis-pact.js";
+import { freePort } from "./fixtures/port.js";
 
 const binary =
 	process.env.HOBO_VALKEY_SERVER_BIN ??
@@ -26,17 +31,6 @@ const binary =
 		: spawnSync("redis-server", ["--version"]).status === 0
 			? "redis-server"
 			: "");
-
-async function freePort(): Promise<number> {
-	return new Promise((resolve, reject) => {
-		const server = createServer();
-		server.once("error", reject);
-		server.listen(0, "127.0.0.1", () => {
-			const { port } = server.address() as AddressInfo;
-			server.close(() => resolve(port));
-		});
-	});
-}
 
 async function until(check: () => Promise<boolean>, ms = 10_000) {
 	const deadline = Date.now() + ms;
@@ -145,6 +139,18 @@ describe.skipIf(!binary)(
 			for (const result of await verifyEphemeralPactProvider(executor)) {
 				expect(result.actual, result.description).toEqual(result.expected);
 			}
+		});
+
+		it.each(
+			kvPactInteractions.filter(
+				({ providerState }) =>
+					providerState !== "the store cannot be reached" &&
+					providerState !== "the store declares a maximum value size",
+			),
+		)("KvRedisExecutor pact: $description", async (interaction) => {
+			const executor = connect();
+			await executor.execute(["FLUSHDB"]);
+			await verifyKvPactInteraction(interaction, executor);
 		});
 
 		it("returns command errors as error replies, not throws", async () => {

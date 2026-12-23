@@ -123,10 +123,10 @@ export default async function proof(): Promise<void> {
 	}
 	checks.push(await prove("no ticket reaches a prepaid pool while a free pool has an admitted slot", [ge(free_slots, 1), ge(prepaid_free, 0)], eq(prepaid_weight, 0)));
 	const [readable, stale_ledger, abandoned_since] = [Bool("readable"), Bool("stale_ledger"), Bool("abandoned_since")] as [SmtTerm, SmtTerm, SmtTerm];
-	const [timely, slow, abandoned, stuck, refused] = Ints("timely slow abandoned stuck refused") as [SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm];
-	function classify(readable: SmtValue, stale: SmtValue, refused: SmtValue, stuck: SmtValue, abandoned_since: SmtValue, timely: SmtValue, slow: SmtValue, abandoned: SmtValue) {
+	const [timely, slow, abandoned, disconnected, stuck, refused] = Ints("timely slow abandoned disconnected stuck refused") as [SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm];
+	function classify(readable: SmtValue, stale: SmtValue, refused: SmtValue, stuck: SmtValue, abandoned_since: SmtValue, timely: SmtValue, slow: SmtValue, abandoned: SmtValue, disconnected: SmtValue) {
 		let blocked;
-		const outcomes = add(add(timely, slow), abandoned);
+		const outcomes = MUTATION === "disconnects-ignored" ? add(add(timely, slow), abandoned) : add(add(add(timely, slow), abandoned), disconnected);
 		const by_ratio = If(eq(outcomes, 0), 1, If(ge(mul(10, timely), mul(9, outcomes)), 3, If(eq(timely, 0), 0, 2)));
 		blocked = Or(Not(readable), stale, ge(refused, 2), gt(stuck, 0), abandoned_since);
 		if (MUTATION === "stale-as-fresh") {
@@ -137,16 +137,19 @@ export default async function proof(): Promise<void> {
 		}
 		return If(blocked, 0, by_ratio);
 	}
-	const counts = [ge(timely, 0), ge(slow, 0), ge(abandoned, 0), ge(stuck, 0), ge(refused, 0)];
-	const state = classify(readable, stale_ledger, refused, stuck, abandoned_since, timely, slow, abandoned);
+	const counts = [ge(timely, 0), ge(slow, 0), ge(abandoned, 0), ge(disconnected, 0), ge(stuck, 0), ge(refused, 0)];
+	const state = classify(readable, stale_ledger, refused, stuck, abandoned_since, timely, slow, abandoned, disconnected);
 	checks.push(await prove("an unreadable queue or a stale ledger is down", counts, Implies(Or(Not(readable), stale_ledger), eq(state, 0))));
 	checks.push(await prove("a job stuck past the limit (a probe timeout) is down", counts, Implies(gt(stuck, 0), eq(state, 0))));
 	checks.push(await prove("healthy means a fresh timely pickup", counts, Implies(eq(state, 3), ge(timely, 1))));
-	const more_slow = classify(readable, stale_ledger, refused, stuck, abandoned_since, timely, add(slow, 1), abandoned);
-	const more_stuck = classify(readable, stale_ledger, refused, add(stuck, 1), abandoned_since, timely, slow, abandoned);
-	const more_refused = classify(readable, stale_ledger, add(refused, 1), stuck, abandoned_since, timely, slow, abandoned);
+	const more_slow = classify(readable, stale_ledger, refused, stuck, abandoned_since, timely, add(slow, 1), abandoned, disconnected);
+	const more_stuck = classify(readable, stale_ledger, refused, add(stuck, 1), abandoned_since, timely, slow, abandoned, disconnected);
+	const more_refused = classify(readable, stale_ledger, add(refused, 1), stuck, abandoned_since, timely, slow, abandoned, disconnected);
+	const lost_pickup = classify(readable, stale_ledger, refused, stuck, abandoned_since, sub(timely, 1), slow, abandoned, add(disconnected, 1));
 	checks.push(await prove("worse evidence never improves the state (one more slow pickup, stuck job or refusal)", add(counts, [ge(state, 2)]), And(le(more_slow, state), le(more_stuck, state), le(more_refused, state))));
 	checks.push(await prove("no state reaches healthy without a new timely pickup", add(counts, [ne(state, 3)]), And(ne(more_slow, 3), ne(more_stuck, 3), ne(more_refused, 3))));
+	checks.push(await prove("a pickup lost to a runner disconnect never improves the state", add(counts, [ge(timely, 1)]), le(lost_pickup, state)));
+	checks.push(await prove("one disconnect among fewer than ten outcomes is not healthy", add(counts, [ge(disconnected, 1), le(add(add(add(timely, slow), abandoned), disconnected), 9)]), ne(state, 3)));
 	const [ledger_minutes, max_conc, running_m] = [Bool("ledger_minutes"), Int("max_conc"), Int("running_m")] as [SmtTerm, SmtTerm, SmtTerm];
 	metered = If(And(ledger_minutes, gt(sub(max_conc, running_m), 0)), sub(max_conc, running_m), 0);
 	if (MUTATION === "ignore-ledger") {

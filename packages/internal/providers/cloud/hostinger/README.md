@@ -188,6 +188,10 @@ dependency already produced it; a standalone run builds it once through `scripts
 The `pretest` hook does not rebuild `dist/` itself, so a CI shard running several workspace tests at
 once never reads half-written declarations.
 
+`test/resolvers.test.ts` and `test/vps-fleet.test.ts` also check that a listing
+which cannot show whether a resource exists (a partial page, a broken record, two
+of one name) or an answer without an action id is refused, with no write after it.
+
 The declaration, default-Yard, shared redaction and Yard event fold tests run the
 shared suites from `@hobo/testing-conformance/cloud`, a workspace development
 dependency, so turbo builds that package before these tests and impact

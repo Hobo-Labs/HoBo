@@ -30,24 +30,21 @@ import {
 	asText,
 	type JsonObject,
 	type JsonValue,
-	judgeRoutingSlip,
 	type MergeGroupPoolHealth,
-	type ParsedRoutingSlip,
 	parseJson,
-	type RoutingSlipClassName,
-	type RoutingSlipRefusal,
 	RUNNER_ROUTING_PATH,
 	type RunnerRouting,
 	type RunnerRoutingPool,
-	readRoutingSlip,
+	readRefMessage,
 	readRunnerRouting,
-	routingLabels,
+	reportsRunnerDisconnect,
 } from "./runner-routing.mts";
 
 // public-contract: GitHub's machine type the route job falls back to.
 export const DEFAULT_GITHUB_MACHINE_TYPE = "ubuntu-24.04";
 // public-contract: the runs-on label a registered local box serves.
 export const LOCAL_HOST_RUNNER_LABEL = "hobo-local-host";
+const LOCAL_HOST_RUNNER_NAME_PREFIX = "hobo-local-";
 
 export type Agent37PoolObservation = Readonly<{
 	activeRunners: number;
@@ -151,6 +148,14 @@ export const SLOW_PICKUP_MEMORY_SECONDS = 60 * 60;
  */
 export const MAX_FINISHED_LOOKUPS = 3;
 export const FAILED_AT_START_SECONDS = 60;
+export const MAX_DISCONNECT_LOOKUPS = 3;
+export const DISCONNECT_READ_TIMEOUT_MS = 3_000;
+
+export type InterruptedJob = Readonly<{
+	jobId: number;
+	endedAtMs: number;
+	disconnected?: boolean;
+}>;
 
 /** A job seen in the queue; `startedAtMs` is set once a runner has taken it. */
 export type SeenJob = Readonly<{
@@ -162,6 +167,8 @@ export type SeenJob = Readonly<{
 	abandonedAtMs?: number;
 	failedAtStartMs?: number;
 	runnerGroup?: string;
+	localRunner?: true;
+	interrupted?: InterruptedJob;
 }>;
 
 export type RouteLimits = Readonly<{
@@ -178,20 +185,9 @@ export type LabelLoad = Readonly<{
 	slowestRecentPickupSeconds: number;
 }>;
 
-/** What took the fleet out of a decision: the relay's slip, the queue, or nothing. */
-export type RefusedBy = "slip" | "queue" | "none";
+export type RefusedBy = "queue" | "none";
 
-/**
- * What became of the routing slip for this decision. `used`: it was consulted,
- * for the relay's `reason`; the queue may still refuse a fleet it named.
- * `fallback`: none could be used, for `why`, and the
- * queue decided. `unasked`: a pin or batch admission decides
- * the tier without reading a slip.
- */
-export type SlipAnswer =
-	| Readonly<{ kind: "used"; reason: string; from: string }>
-	| Readonly<{ kind: "fallback"; why: string }>
-	| Readonly<{ kind: "unasked"; why: UnaskedWhy }>;
+export type RouteWhy = "pinned" | "batch" | "merge-group" | "automatic";
 
 export type MergeGroupHostedProbe = Readonly<{
 	idle: boolean;
@@ -207,8 +203,7 @@ export type RouteDecision = Readonly<{
 	reason: string;
 	/** Left out where nothing could have refused the fleet (a pinned tier). */
 	refusedBy?: RefusedBy | undefined;
-	/** What became of the routing slip; left out by the queue rule alone. */
-	slip?: SlipAnswer | undefined;
+	why?: RouteWhy | undefined;
 	mergeGroupHostedProbe?: MergeGroupHostedProbe | undefined;
 }>;
 
@@ -278,6 +273,7 @@ export type PoolHealth = Readonly<{
 	abandoned: number;
 	stuckWaiting: number;
 	failedAtStart: number;
+	disconnected: number;
 }>;
 
 export function poolHealth(
@@ -291,6 +287,11 @@ export function poolHealth(
 	const asking = jobs.filter(
 		(job) => job.labels.length === 1 && job.labels[0]?.toLowerCase() === label,
 	);
+	const disconnected = asking.filter(
+		(job) =>
+			job.interrupted?.disconnected === true &&
+			seconds(job.interrupted.endedAtMs, nowMs) <= windowSeconds,
+	).length;
 	const stuckWaiting = asking.filter((job) => {
 		if (job.startedAtMs !== undefined || job.abandonedAtMs !== undefined)
 			return false;
@@ -299,6 +300,7 @@ export function poolHealth(
 	}).length;
 	const pickupWaits = asking.flatMap((job) =>
 		job.startedAtMs !== undefined &&
+		(job.interrupted === undefined || job.interrupted.disconnected === false) &&
 		job.failedAtStartMs === undefined &&
 		seconds(job.startedAtMs, nowMs) <= windowSeconds
 			? [seconds(job.createdAtMs, job.startedAtMs)]
@@ -346,6 +348,7 @@ export function poolHealth(
 		abandoned: abandonedAt.length,
 		stuckWaiting,
 		failedAtStart: failedAtStartAt.length,
+		disconnected,
 	};
 	const refusedSinceLastSustained = failedAtStartAt.filter(
 		(at) => at > lastSustainedAtMs,
@@ -358,6 +361,7 @@ export function poolHealth(
 			timelyPickups,
 			slowPickups,
 			abandoned: abandonedAt.length,
+			disconnected,
 			abandonedSinceLastPickup,
 			stuckWaiting,
 			refusedSinceLastSustained,
@@ -377,7 +381,7 @@ export function trafficSample(runId: string, label: string): number {
 }
 
 export function describePoolHealth(label: string, health: PoolHealth): string {
-	return `${label} is ${health.state} (${Math.round(health.trafficShare * 100)}% of traffic: ${health.timelyPickups} timely, ${health.slowPickups} slow, ${health.abandoned} abandoned pickup(s) in the last ${SLOW_PICKUP_MEMORY_SECONDS / 60} minutes, ${health.stuckWaiting} job(s) waiting past the limit, ${health.failedAtStart} refused at start)`;
+	return `${label} is ${health.state} (${Math.round(health.trafficShare * 100)}% of traffic: ${health.timelyPickups} timely, ${health.slowPickups} slow, ${health.abandoned} abandoned pickup(s) in the last ${SLOW_PICKUP_MEMORY_SECONDS / 60} minutes, ${health.stuckWaiting} job(s) waiting past the limit, ${health.failedAtStart} refused at start, ${health.disconnected} lost to a runner disconnect)`;
 }
 
 export function refusingJobs(load: LabelLoad, limits: RouteLimits): boolean {
@@ -424,14 +428,6 @@ function describeLoad(
 		: `${waiting}, and in the last ${slowPickupWindowSeconds / 60} minutes took up to ${load.slowestRecentPickupSeconds} s to pick a job up`;
 }
 
-/**
- * The decision, from what the queue shows: the queue rule, which decides
- * whenever no routing slip can (R3), or the chosen fleet is not taking jobs.
- * `fleetLabel` is the label this run would
- * ask the fleet for (`hobo`, or `hobo-trunk` for trunk events); `localLabel`
- * and `githubLabel` are the committed `runnerRouting.labels`, the code's
- * defaults when left out.
- */
 export function routeRunner(input: {
 	mode: RunnerRouting["pin"];
 	fleetLabel: string;
@@ -659,19 +655,118 @@ export function seenJobs(jobsPage: JsonValue): SeenJob[] {
 			return [{ runId, labels, createdAtMs, abandonedAtMs: completedAtMs }];
 		if (!asText(job.runner_name) || Number.isNaN(startedAtMs)) return [];
 		const runnerGroup = asText(job.runner_group_name);
-		const started: SeenJob = runnerGroup
-			? { runId, labels, createdAtMs, startedAtMs, runnerGroup }
-			: { runId, labels, createdAtMs, startedAtMs };
+		const taken: SeenJob = { runId, labels, createdAtMs, startedAtMs };
+		const grouped: SeenJob = runnerGroup ? { ...taken, runnerGroup } : taken;
+		const started: SeenJob = asText(job.runner_name)?.startsWith(
+			LOCAL_HOST_RUNNER_NAME_PREFIX,
+		)
+			? { ...grouped, localRunner: true }
+			: grouped;
 		if (asText(job.status) !== "completed") return [started];
+		const finished: SeenJob = { ...started, finished: true };
+		if (
+			asText(job.conclusion) !== "failure" ||
+			Number.isNaN(completedAtMs) ||
+			completedAtMs < startedAtMs
+		)
+			return [finished];
+		if (seconds(startedAtMs, completedAtMs) <= FAILED_AT_START_SECONDS)
+			return [{ ...finished, failedAtStartMs: completedAtMs }];
+		const jobId = asNumber(job.id);
 		return [
-			asText(job.conclusion) === "failure" &&
-			!Number.isNaN(completedAtMs) &&
-			completedAtMs >= startedAtMs &&
-			seconds(startedAtMs, completedAtMs) <= FAILED_AT_START_SECONDS
-				? { ...started, finished: true, failedAtStartMs: completedAtMs }
-				: { ...started, finished: true },
+			jobId !== undefined && failedWithoutFailedStep(job)
+				? { ...finished, interrupted: { jobId, endedAtMs: completedAtMs } }
+				: finished,
 		];
 	});
+}
+
+function failedWithoutFailedStep(job: JsonObject): boolean {
+	return (
+		Array.isArray(job.steps) &&
+		!job.steps.some((step) => asText(asObject(step)?.conclusion) === "failure")
+	);
+}
+
+type Suspect = Readonly<{
+	job: SeenJob;
+	interrupted: InterruptedJob;
+	pool: string;
+}>;
+
+function suspectsToRead(suspects: readonly Suspect[]): Suspect[] {
+	const readBefore = new Map<string, number>();
+	return [...suspects]
+		.sort(
+			(left, right) => right.interrupted.endedAtMs - left.interrupted.endedAtMs,
+		)
+		.map((suspect) => {
+			const turn = readBefore.get(suspect.pool) ?? 0;
+			readBefore.set(suspect.pool, turn + 1);
+			return { suspect, turn };
+		})
+		.sort((left, right) => left.turn - right.turn)
+		.slice(0, MAX_DISCONNECT_LOOKUPS)
+		.map(({ suspect }) => suspect);
+}
+
+function chargedToLocalPool(job: SeenJob, localPool: string): SeenJob {
+	return job.localRunner === true &&
+		job.startedAtMs !== undefined &&
+		job.failedAtStartMs === undefined &&
+		(job.labels.length !== 1 || job.labels[0]?.toLowerCase() !== localPool)
+		? { ...job, labels: [localPool], createdAtMs: job.startedAtMs }
+		: job;
+}
+
+export async function healthEvidenceJobs(input: {
+	read: QueueReader;
+	repository: string;
+	jobs: readonly SeenJob[];
+	pools: readonly string[];
+	localPool?: string | undefined;
+	nowMs: number;
+}): Promise<SeenJob[]> {
+	const { localPool } = input;
+	const jobs =
+		localPool === undefined
+			? [...input.jobs]
+			: input.jobs.map((job) => chargedToLocalPool(job, localPool));
+	const suspects = suspectsToRead(
+		jobs.flatMap((job) => {
+			const pool =
+				job.labels.length === 1 ? job.labels[0]?.toLowerCase() : undefined;
+			return job.interrupted !== undefined &&
+				pool !== undefined &&
+				input.pools.includes(pool) &&
+				seconds(job.interrupted.endedAtMs, input.nowMs) <=
+					SLOW_PICKUP_MEMORY_SECONDS
+				? [{ job, interrupted: job.interrupted, pool }]
+				: [];
+		}),
+	);
+	if (suspects.length === 0) return jobs;
+	const deadline = AbortSignal.timeout(DISCONNECT_READ_TIMEOUT_MS);
+	const settled = new Map<SeenJob, SeenJob>();
+	await Promise.all(
+		suspects.map(async ({ job, interrupted }) => {
+			const annotations = await input
+				.read(
+					`/repos/${input.repository}/check-runs/${interrupted.jobId}/annotations?per_page=50`,
+					deadline,
+				)
+				.catch(() => null);
+			if (!Array.isArray(annotations)) return;
+			const disconnected = annotations.some((annotation) =>
+				reportsRunnerDisconnect(asText(asObject(annotation)?.message) ?? ""),
+			);
+			settled.set(job, {
+				...job,
+				interrupted: { ...interrupted, disconnected },
+			});
+		}),
+	);
+	return jobs.map((job) => settled.get(job) ?? job);
 }
 
 /** Oldest and newest alternately: old runs show long waits, new ones a queue filling up. */
@@ -684,7 +779,10 @@ export function lookupOrder(runIds: readonly number[]): number[] {
 	return ordered;
 }
 
-export type QueueReader = (path: string) => Promise<JsonValue>;
+export type QueueReader = (
+	path: string,
+	deadline?: AbortSignal,
+) => Promise<JsonValue>;
 
 export type QueueView = Readonly<{
 	jobs: readonly SeenJob[];
@@ -804,8 +902,6 @@ export async function chooseRunner(input: {
 	githubLabel?: string | undefined;
 	localEnrolled: boolean;
 	limits: RouteLimits;
-	/** Confirm a fleet slip against the exact label before trusting it. */
-	confirmFleet?: "open" | "busy" | undefined;
 	trunkPriority?: boolean | undefined;
 	ignoreQueuedCount?: boolean | undefined;
 	slowPickupWindowSeconds?: number | undefined;
@@ -826,23 +922,6 @@ export async function chooseRunner(input: {
 			input.slowPickupWindowSeconds,
 		);
 		const local = labelLoad(view.jobs, localLabel, nowMs);
-		// Busy alone does not refuse a healthy fleet (R4). Unlike a fleet-open
-		// claim, a busy claim is not contradicted merely by a full young queue.
-		const confirmationLimits =
-			input.confirmFleet === "busy"
-				? { ...fleetLimits, maxQueued: Number.MAX_SAFE_INTEGER }
-				: fleetLimits;
-		if (
-			input.confirmFleet &&
-			(input.confirmFleet === "busy" || view.undecidedAhead === 0) &&
-			takingJobs(fleet, confirmationLimits)
-		)
-			return {
-				tier: "fleet",
-				runner: fleetLabel,
-				reason: describeLoad("the fleet", fleet, input.slowPickupWindowSeconds),
-				refusedBy: "none",
-			};
 		const decision = routeRunner({
 			mode: input.mode,
 			fleetLabel,
@@ -902,7 +981,7 @@ export async function confirmMergeGroupFabricFleet(input: {
 		runner: input.githubLabel,
 		reason: `merge-group trunk confirmation ${outcome}`,
 		refusedBy: "queue",
-		slip: input.fleetDecision.slip,
+		why: input.fleetDecision.why,
 	});
 	for (let poll = 0; ; poll += 1) {
 		const nowMs = input.now();
@@ -1654,7 +1733,15 @@ export async function observeSelfHostedPools(
 					exhaustLookups: true,
 					slowPickupWindowSeconds: RECENT_PICKUP_SECONDS,
 				}).catch(() => undefined);
-	const jobs: readonly SeenJob[] | undefined = view?.jobs;
+	const jobs = view?.jobs;
+	const healthJobs = await healthEvidenceJobs({
+		read: input.read,
+		repository: input.repository,
+		jobs: jobs ?? [],
+		pools: labels,
+		localPool: input.localLabel,
+		nowMs,
+	});
 	const batchesDeciding = 1 + (view?.undecidedAhead ?? 0);
 	const batchJobs =
 		input.batch === undefined ? undefined : input.batch.jobs * batchesDeciding;
@@ -1774,7 +1861,7 @@ export async function observeSelfHostedPools(
 			label: fleet,
 		});
 		const health = poolHealth(
-			jobs ?? [],
+			healthJobs,
 			fleet,
 			nowMs,
 			input.limits.maxWaitSeconds,
@@ -1800,7 +1887,7 @@ export async function observeSelfHostedPools(
 	if (input.localLabel) {
 		const local = input.localLabel;
 		const health = poolHealth(
-			jobs ?? [],
+			healthJobs,
 			local,
 			nowMs,
 			input.limits.maxWaitSeconds,
@@ -1826,7 +1913,7 @@ export async function observeSelfHostedPools(
 		if (peer.label === input.fleetLabel || peer.label === input.localLabel)
 			continue;
 		const health = poolHealth(
-			jobs ?? [],
+			healthJobs,
 			peer.label,
 			nowMs,
 			input.limits.maxWaitSeconds,
@@ -1887,7 +1974,7 @@ export async function observeSelfHostedPools(
 		);
 		const { idleRunners, onDemand } = externalIdle(candidate, onPage);
 		const health = poolHealth(
-			jobs ?? [],
+			healthJobs,
 			candidate.label,
 			nowMs,
 			input.limits.maxWaitSeconds,
@@ -1952,6 +2039,7 @@ export async function observeSelfHostedPools(
 						abandoned: health.abandoned,
 						stuckWaiting: health.stuckWaiting,
 						failedAtStart: health.failedAtStart,
+						disconnected: health.disconnected,
 						admitted,
 					}),
 				)}`,
@@ -2284,7 +2372,7 @@ export function githubReader(
 	fetchImpl: typeof fetch = fetch,
 ): QueueReader {
 	const seen = new Map<string, { etag: string; body: JsonValue }>();
-	return async (path) => {
+	return async (path, deadline) => {
 		const cached = seen.get(path);
 		const headers = new Headers({
 			accept: "application/vnd.github+json",
@@ -2294,7 +2382,10 @@ export function githubReader(
 		if (cached) headers.set("if-none-match", cached.etag);
 		const response = await fetchImpl(`${apiUrl}${path}`, {
 			headers,
-			signal: AbortSignal.timeout(20_000),
+			signal: AbortSignal.any([
+				AbortSignal.timeout(20_000),
+				...(deadline ? [deadline] : []),
+			]),
 		});
 		if (response.status === 304 && cached) return cached.body;
 		if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
@@ -2504,10 +2595,12 @@ export function parseRouteArgs(argv: readonly string[]): RouteArgs {
 	};
 }
 
+export type RouteClass = "pr" | "fork" | "trunk";
+
 export function routeClass(
 	event: string,
 	payload: JsonValue | undefined,
-): RoutingSlipClassName {
+): RouteClass {
 	const pullRequest = asObject(asObject(payload)?.pull_request);
 	if (pullRequest) {
 		const repo = (side: string) =>
@@ -2519,100 +2612,6 @@ export function routeClass(
 	}
 	if (TRUNK_EVENTS.has(event)) return "trunk";
 	return "fork";
-}
-
-/** The fallback `why` for a slip the reader refused. */
-export const SLIP_REFUSAL_WHY = {
-	malformed: "slip malformed",
-	"wrong-repository": "slip names another repository",
-	"label-not-allowed": "slip names a label not in runnerRouting.labels",
-	expired: "slip expired",
-} as const satisfies Readonly<Record<RoutingSlipRefusal, string>>;
-/** The fallback `why` when the relay has written no slip. */
-export const NO_ROUTING_SLIP = "no routing slip";
-/** The fallbacks that mean no current slip exists, rather than one that could not be used. */
-export const ABSENT_SLIP_WHYS: readonly string[] = [
-	NO_ROUTING_SLIP,
-	SLIP_REFUSAL_WHY.expired,
-];
-
-/** The decision a usable slip makes for this run's class. */
-export function slipDecision(
-	slip: ParsedRoutingSlip,
-	routeClassName: RoutingSlipClassName,
-): RouteDecision {
-	const route = slip.classes[routeClassName];
-	if (route.tier === "refused")
-		throw new Error(`routing slip refused: ${route.reason}`);
-	const from = `${slip.relay.nodeId}@${slip.relay.commit}`;
-	return {
-		tier: route.tier,
-		runner: route.runner,
-		reason: `relay: slip from ${from}, ${route.reason}`,
-		refusedBy: route.tier === "fleet" ? "none" : "slip",
-		slip: { kind: "used", reason: route.reason, from },
-	};
-}
-
-export type SlipReading =
-	| Readonly<{ ok: true; decision: RouteDecision }>
-	| Readonly<{ ok: false; why: string; usableSlip?: true }>;
-
-/**
- * Reads the slip once and judges it: the decision it makes, or why there is
- * none. Never throws, and takes at most the reader's three seconds.
- */
-export async function askSlip(input: {
-	apiUrl: string;
-	repository: string;
-	token: string;
-	labels: RunnerRouting["labels"];
-	routeClass: RoutingSlipClassName;
-	nowMs: () => number;
-	fetch?: typeof fetch | undefined;
-}): Promise<SlipReading> {
-	const read = await readRoutingSlip({
-		apiUrl: input.apiUrl,
-		repository: input.repository,
-		token: input.token,
-		fetch: input.fetch,
-	});
-	if (read.kind === "none") return { ok: false, why: read.why };
-	const judged = judgeRoutingSlip(read.text, {
-		repository: input.repository,
-		nowMs: input.nowMs(),
-		labels: routingLabels({ labels: input.labels }),
-	});
-	if (!judged.ok) return { ok: false, why: SLIP_REFUSAL_WHY[judged.why] };
-	const { slip } = judged;
-	const route = slip.classes[input.routeClass];
-	if (route.tier === "refused")
-		return { ok: false, why: route.reason, usableSlip: true };
-
-	const label =
-		input.routeClass === "trunk" ? input.labels.trunk : input.labels.fleet;
-	if (
-		route.tier !== "fleet" ||
-		route.reason === "pinned" ||
-		route.runner !== label ||
-		label === input.labels.github ||
-		label === input.labels.local
-	)
-		return {
-			ok: false,
-			why: "slip conflicts with committed automatic routing",
-		};
-	const from = `${slip.relay.nodeId}@${slip.relay.commit}`;
-	return {
-		ok: true,
-		decision: {
-			tier: route.tier,
-			runner: route.runner,
-			reason: `relay: slip from ${from}, ${route.reason}`,
-			refusedBy: "none",
-			slip: { kind: "used", reason: route.reason, from },
-		},
-	};
 }
 
 /** A file from the checkout, or nothing when it is not there. */
@@ -2760,7 +2759,6 @@ export async function main(
 		routingConfig?: string | undefined;
 		/** The event payload; read from `GITHUB_EVENT_PATH` when left out. */
 		eventPayload?: JsonValue | undefined;
-		/** Used for GitHub's routing-slip and public-repository reads. */
 		fetch?: typeof fetch;
 		now?: () => number;
 		/** A trusted host may install the real durable full-run claim verifier. */
@@ -2830,7 +2828,7 @@ export async function main(
 				reason:
 					"the merge-group batch has no verified fleet capacity; public standard-runner compute was verified",
 				refusedBy: "none",
-				slip: { kind: "unasked", why: "batch" },
+				why: "batch",
 			},
 			env,
 		);
@@ -2876,7 +2874,7 @@ export async function main(
 					reason:
 						"the exact PR batch has an independently verified capacity and Broker claim",
 					refusedBy: "none",
-					slip: { kind: "unasked", why: "batch" },
+					why: "batch",
 				},
 				env,
 			);
@@ -2951,7 +2949,7 @@ export async function main(
 					runner: selected.label,
 					reason: `agent37 pool ${selected.label} has ${selected.freeSlots} free runner(s) and an independently verified Broker claim`,
 					refusedBy: "none",
-					slip: { kind: "unasked", why: "batch" },
+					why: "batch",
 				},
 				env,
 			);
@@ -3018,7 +3016,7 @@ export async function main(
 							{
 								...diversion,
 								reason: `${hostedSaturation}; ${diversion.reason}`,
-								slip: { kind: "unasked", why: "batch" },
+								why: "batch",
 							},
 							env,
 						);
@@ -3047,13 +3045,11 @@ export async function main(
 					hostedFallbackReason ??
 					"the full PR batch has no verified fleet capacity and Broker claim; public standard-runner compute was verified",
 				refusedBy: hostedFallbackReason === undefined ? "none" : "queue",
-				slip: { kind: "unasked", why: "batch" },
+				why: "batch",
 			},
 			env,
 		);
 	}
-	// Local evidence covers only its named jobs. Remaining jobs follow the
-	// same fleet decision as any other run, including its pins and slip.
 	if (mode !== "auto") {
 		const pinnedFleetLabel =
 			mergeGroupTrusted && mode === "fleet" ? labels.trunk : fleetLabel;
@@ -3089,10 +3085,7 @@ export async function main(
 			{
 				...pinned,
 				reason: pinned.reason,
-				slip: {
-					kind: "unasked",
-					why: mergeGroupTrusted && mode === "fleet" ? "merge-group" : "pinned",
-				},
+				why: mergeGroupTrusted && mode === "fleet" ? "merge-group" : "pinned",
 			},
 			env,
 		);
@@ -3249,7 +3242,7 @@ export async function main(
 					...ladder,
 					reason: `merge-group Fabric ${ladder.reason}`,
 					mergeGroupHostedProbe: hostedProbe,
-					slip: { kind: "unasked", why: "merge-group" },
+					why: "merge-group",
 				},
 				env,
 			);
@@ -3265,7 +3258,7 @@ export async function main(
 					reason: `merge-group Fabric: ${hostedIdle ? "GitHub-hosted is idle and " : ""}no fleet pool has free slots for a ${demand}-job batch; public standard-runner compute was verified`,
 					refusedBy: "none",
 					mergeGroupHostedProbe: hostedProbe,
-					slip: { kind: "unasked", why: "merge-group" },
+					why: "merge-group",
 				},
 				env,
 			);
@@ -3280,57 +3273,22 @@ export async function main(
 					"merge-group Fabric found no healthy fleet capacity; public standard-runner compute was verified",
 				refusedBy: "queue",
 				mergeGroupHostedProbe: hostedProbe,
-				slip: { kind: "unasked", why: "merge-group" },
+				why: "merge-group",
 			},
 			env,
 		);
 	}
-	const apiUrl = env.GITHUB_API_URL ?? "https://api.github.com";
-	const repository = env.GITHUB_REPOSITORY ?? "";
-	const token = env.GITHUB_TOKEN ?? "";
-	const runClassName = routeClass(
-		event,
-		"eventPayload" in io ? io.eventPayload : readEventPayload(env),
-	);
-	const slip = await askSlip({
-		apiUrl,
-		repository,
-		token,
-		labels,
-		routeClass: runClassName,
-		nowMs: now,
-		fetch: io.fetch,
-	});
-	if (slip.ok) return publish(slip.decision, env);
-	const record = {
-		v: ROUTE_NOTICE_VERSION,
-		workflow: workflowFile(env),
-		slip: slip.usableSlip ? "used" : "refused",
-		why: slip.why,
-		refusedBy: "slip",
-	};
-	console.log(
-		`::notice title=hobo-ci-route::${escapeCommand(JSON.stringify(record))}`,
-	);
-	console.log(
-		`::warning title=hobo-ci-route-fallback::${escapeCommand(`${SLIP_FALLBACK_PREFIX} (${slip.why}); using GitHub-hosted ${labels.github}`)}`,
-	);
 	return publish(
 		{
 			tier: "github",
 			runner: labels.github,
-			reason: `${SLIP_FALLBACK_PREFIX} (${slip.why}); GitHub-hosted needs no slip`,
-			refusedBy: "slip",
-			slip: { kind: "fallback", why: slip.why },
+			reason: `automatic routing uses GitHub-hosted ${labels.github}`,
+			refusedBy: "none",
+			why: "automatic",
 		},
 		env,
 	);
 }
-
-const SLIP_FALLBACK_PREFIX = "routing slip not used";
-
-/** Why no slip was read. */
-export type UnaskedWhy = "pinned" | "batch" | "merge-group";
 
 /** The workflow file a run belongs to, from `GITHUB_WORKFLOW_REF`. */
 export function workflowFile(env: NodeJS.ProcessEnv): string {
@@ -3346,32 +3304,18 @@ function escapeCommand(message: string): string {
 		.replaceAll("\n", "%0A");
 }
 
-/** The route notice's record version: 2 carries the slip, 1 carried the hosted relay's verdict. */
-export const ROUTE_NOTICE_VERSION = 2;
+export const ROUTE_NOTICE_VERSION = 3;
 
-/**
- * The one-line record of a decision a monitor reads from the job's check run
- * (`::notice title=hobo-ci-route::{...}`): which tier and runner, what became
- * of the slip and why (the relay's reason when it decided, the fallback when
- * it did not), and what took the fleet out of the decision.
- */
 export function routeAnnotation(
 	decision: RouteDecision,
 	workflow: string,
 ): string {
-	const slip = decision.slip;
 	const base = {
 		v: ROUTE_NOTICE_VERSION,
 		workflow,
 		tier: decision.tier,
 		runner: decision.runner,
-		slip: slip?.kind ?? "unasked",
-		why:
-			slip?.kind === "used"
-				? slip.reason
-				: slip?.kind === "fallback" || slip?.kind === "unasked"
-					? slip.why
-					: "",
+		why: decision.why ?? "",
 		refusedBy: decision.refusedBy ?? "none",
 	};
 	const probe = decision.mergeGroupHostedProbe;
@@ -3425,7 +3369,7 @@ export function ledgerObserverFromEnv(
 	return providerLedgerObserver({
 		now: Date.now,
 		readLedger: async () => {
-			const read = await readRoutingSlip({
+			const read = await readRefMessage({
 				apiUrl: env.GITHUB_API_URL ?? "https://api.github.com",
 				repository,
 				token,

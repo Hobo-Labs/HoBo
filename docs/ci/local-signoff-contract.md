@@ -9,7 +9,7 @@ tags: [hobo, ci, fleet, github, attestation]
 
 `pnpm ci:attest fleet --local-signoff --policy-current` is an operator-invoked verification
 alternative for a pull request, not a runner or an automatic outage daemon.
-The fleet coordinator reads the committed runner policy, a routing slip, and a
+The fleet coordinator reads the committed runner policy and a
 bounded sample of GitHub's Actions queue. A runner decision reports the chosen
 route; the workflow continues to own actual dispatch and batch admission. A
 local-signoff decision runs the covered checks on the invoking machine and,
@@ -27,19 +27,12 @@ branch name fails before the merge queue rather than only inside it.
 
 ## Selection contract
 
-A configured pin or valid pinned slip wins before availability is read. An
-unpinned fleet slip requires a recent timely pickup on its exact label; a
-`fleet-busy` slip permits a young backlog but not an old wait or a slow pickup.
-A slip choosing a fallback records a fleet refusal, but a fresh healthy fleet
-pickup takes precedence. A slip choosing an enrolled local runner does not
-establish that it is taking jobs; the queue must establish its availability or
-refusal. A GitHub slip does not rule out a local runner enrolled since the slip
-was issued. An `agent37` slip is valid only when its runner matches a label in
-committed `runnerRouting.externalPools`; provider declarations alone and unknown
-tiers do not authorize a slip. An unusable, expired, unreadable, or
-tier/label-contradictory slip leaves the queue rule to decide.
+A configured pin wins before availability is read. Without a pin the
+coordinator never names a runner: an observed healthy runner means wait, because
+the workflow, not this command, chooses where the jobs run. Local signoff is
+considered only when every enabled tier is observed unavailable.
 
-After pins and slips, availability means *observed* availability, not a
+Availability here means *observed* availability, not a
 reservation or a guarantee that a runner will still be free. The generic
 selector uses HoBo, ARC, local, then GitHub-hosted order. The checkout
 coordinator also considers enabled provider and external-pool inventory from the
@@ -55,7 +48,7 @@ members too. GitHub-hosted is observed on `ubuntu-24.04`, and the Hostinger ARC
 scale set is observable on `hobo-arc` through the fleet probe's
 `hobo-arc picks a job up` job; an external pool whose label an observable scale
 set already declares adds no second, opaque member. None of these blocks a
-runner choice: a pickup on any tier still selects it, and only the local-signoff
+pin, and the local-signoff
 fallback needs every remaining unknown member named unavailable.
 Unsupported inventory stays unknown. An Actions workflow continues
 to use its own PR batch capacity proof; the local coordinator does not create
@@ -83,7 +76,7 @@ job keeps its existing dispatch behavior and is not completed by a local status.
 
 | Evidence for enabled tiers | Local signoff opted in | Result |
 | --- | --- | --- |
-| At least one observed available | Either | First available runner in fleet order |
+| At least one observed available | Either | Wait; no local signoff starts while a runner is taking jobs |
 | None available; at least one unknown | Either | Wait for availability evidence |
 | All observed unavailable | No | Wait for capacity |
 | All observed unavailable | Yes | With current policy asserted, run eligible local checks, then sign off only if they pass |
@@ -116,13 +109,12 @@ evidence; they cannot override a pin, healthy pickup, or failed queue read.
 | Case | Behavior |
 | --- | --- |
 | Empty queue, no pickup, or a run ahead that has not chosen | Unknown where neither a refusal nor a pickup is established; wait when no other runner is available |
-| Slip read fails | Use queue evidence; if the queue cannot be read, wait |
 | Queue request fails or its response has no usable run or job array | Wait; do not infer that the fleet is down |
-| Individual queue records are malformed or a running job has no runner identity yet | A separately observed healthy runner can still be selected; otherwise wait rather than infer an outage |
-| Queue timestamps are invalid, use more than nine fractional digits, are reversed, or are more than 30 seconds ahead of the local clock | Treat the affected observation as incomplete; valid runner evidence can still win |
-| Inventory is malformed or unsupported, policy is not verified current, or a provider has no availability evidence | Do not infer an outage; wait unless a runner or pin is selected |
+| Individual queue records are malformed or a running job has no runner identity yet | Wait rather than infer an outage |
+| Queue timestamps are invalid, use more than nine fractional digits, are reversed, or are more than 30 seconds ahead of the local clock | Treat the observation as incomplete and wait |
+| Inventory is malformed or unsupported, policy is not verified current, or a provider has no availability evidence | Do not infer an outage; wait unless a pin is configured |
 | An enabled provider is independently confirmed unavailable | An assertion for its exact inventory ID counts it unavailable; healthy pickups and pins remain authoritative |
-| A well-formed provider outage assertion names an unknown or disabled member | Do not use it to authorize fallback or suppress runner evidence; report it if no runner is selected |
+| A well-formed provider outage assertion names an unknown or disabled member | Do not use it to authorize fallback or suppress runner evidence; report it unless a pin is configured |
 | An outage option is malformed or duplicated | Reject it before making a selection |
 | A silent fleet or local runner is independently confirmed unavailable | A scoped `--runner-unavailable` assertion counts that tier unavailable without overriding a pin or healthy pickup |
 | A recent timely pickup names a candidate alongside other runner labels | Keep that candidate unknown for fallback; a multi-label pickup is not proof of a single-label route |

@@ -21,6 +21,7 @@ export function readsOnlyWhatTheVerbDeclares(
 		up.to,
 		up.json,
 		down.whatIf,
+		down.recovery?.length,
 		access.subcommandOptions?.env?.trim(),
 		login.subcommandOptions?.setup === true,
 		upOrPlan.mode,
@@ -28,6 +29,8 @@ export function readsOnlyWhatTheVerbDeclares(
 		request.tenant,
 		// @ts-expect-error
 		up.hold,
+		// @ts-expect-error
+		up.recovery,
 		// @ts-expect-error
 		down.force,
 		// @ts-expect-error

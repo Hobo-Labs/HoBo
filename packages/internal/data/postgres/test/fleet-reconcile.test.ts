@@ -2,6 +2,7 @@ import { DEFAULT_FLEET_POLICY } from "@hobo/economics-backend-routing";
 import { Health } from "@hobo/fleet-core";
 import { describe, expect, it } from "vitest";
 import {
+	createUsageMeter,
 	type PostgresFleetEvent as FleetEvent,
 	type PostgresFleetReconcileOptions as FleetReconcileOptions,
 	parseFleetLayout,
@@ -48,7 +49,22 @@ function fleet(names: readonly string[]) {
 		if (executor === undefined) throw new Error(`no backend ${name}`);
 		return executor;
 	};
-	return { options, at, events, now: () => clock };
+	const sealFailover = (target: string) => {
+		at("a").up = false;
+		for (const name of ["b", "c"])
+			at(name).log.push({
+				epoch: 2,
+				active: null,
+				sealed: true,
+				target,
+				reason: "failover:unreachable",
+				lossWindowMs: null,
+				decidedAtMs: clock,
+				decidedBy: "service:other",
+				members: null,
+			});
+	};
+	return { options, at, events, sealFailover, now: () => clock };
 }
 
 describe("reconcileFleet on the one-active loop", () => {
@@ -109,23 +125,11 @@ describe("reconcileFleet on the one-active loop", () => {
 	});
 
 	it("activates a failover an earlier tick sealed but did not finish", async () => {
-		const { options, at, now } = fleet(["a", "b", "c"]);
+		const { options, at, sealFailover, now } = fleet(["a", "b", "c"]);
 		await reconcileFleet(options());
-		at("a").up = false;
 		at("b").snapshotAtMs = now() - 60_000;
 		at("c").snapshotAtMs = now() - 5 * 60_000;
-		for (const name of ["b", "c"])
-			at(name).log.push({
-				epoch: 2,
-				active: null,
-				sealed: true,
-				target: "c",
-				reason: "failover:unreachable",
-				lossWindowMs: null,
-				decidedAtMs: now(),
-				decidedBy: "service:other",
-				members: null,
-			});
+		sealFailover("c");
 		const report = await reconcileFleet(options());
 		expect(report.transitions[0]).toMatchObject({
 			step: "activate",
@@ -137,6 +141,51 @@ describe("reconcileFleet on the one-active loop", () => {
 			active: "c",
 			lossWindowMs: 5 * 60_000,
 		});
+	});
+
+	it.each([
+		["left the fleet", "gone"],
+		["does not answer", "a"],
+	])("keeps a failover sealed while its target %s", async (_, target) => {
+		const { options, sealFailover } = fleet(["a", "b", "c"]);
+		await reconcileFleet(options());
+		sealFailover(target);
+		const report = await reconcileFleet(options());
+		expect(report.assignment).toMatchObject({ sealed: true, target });
+		expect(report.transitions).toEqual([]);
+	});
+
+	it("records no loss window for a target that was never copied to", async () => {
+		const { options, at, sealFailover } = fleet(["a", "b", "c"]);
+		await reconcileFleet(options());
+		at("c").snapshotAtMs = undefined;
+		sealFailover("c");
+		const report = await reconcileFleet(options());
+		expect(report.assignment).toMatchObject({
+			active: "c",
+			reason: "failover-complete",
+			lossWindowMs: undefined,
+		});
+	});
+
+	it("holds when the billing month turns between measuring and deciding", async () => {
+		const { options } = fleet(["a", "b", "c"]);
+		let clock = START;
+		const meter = createUsageMeter();
+		const report = await reconcileFleet(
+			options({
+				now: () => clock,
+				meter: {
+					...meter,
+					readOperations: async (...read) => {
+						clock = Date.UTC(2027, 0, 1);
+						return meter.readOperations(...read);
+					},
+				},
+			}),
+		);
+		expect(report.tick?.reasons).toContain("stale-billing-period");
+		expect(report.decision).toBeUndefined();
 	});
 
 	it("stops without a majority", async () => {

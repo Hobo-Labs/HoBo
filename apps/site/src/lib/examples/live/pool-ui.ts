@@ -1,6 +1,7 @@
 import type { DestinationDialog } from "../destination.js";
 import { guideElement } from "../guide-element.js";
 import type { RoutingRules } from "../routing-rules.js";
+import { type HostingModel, hostingView } from "./hosting-costs.js";
 import {
 	isPlace,
 	type Place,
@@ -11,7 +12,7 @@ import {
 	poolRule,
 	poolRules,
 } from "./pool.js";
-import { PROVIDERS, type Provider } from "./types.js";
+import { type App, PROVIDERS, type Provider } from "./types.js";
 
 export const placeList = (items: readonly Place[]) =>
 	items.map(placeLabel).join(" + ");
@@ -107,11 +108,34 @@ export function poolControls(
 		return provision;
 	}
 
-	function routing(): RoutingRules {
+	function resources() {
+		const { services = "", stores = "" } = context.story().dataset;
+		const list = (names: string, service: boolean) =>
+			names
+				.split(" ")
+				.filter(Boolean)
+				.map((name) => ({ name, service }));
+		return [...list(services, true), ...list(stores, false)];
+	}
+
+	function routing(app: App, model: HostingModel | undefined): RoutingRules {
 		return {
 			current: rule,
 			rules: poolRules.map(({ id, title, detail }) => ({ id, title, detail })),
 			preview: (id) => explain(poolRule(id).id),
+			hosting: (id) =>
+				hostingView({
+					app,
+					resources: resources(),
+					places: pool().filter(
+						(place) =>
+							!excluded.has(place) &&
+							(place === "browser" || poolRule(id).id !== "private"),
+					),
+					local: context.local(),
+					model,
+					now: Date.now(),
+				}),
 			save(id) {
 				rule = poolRule(id).id;
 			},

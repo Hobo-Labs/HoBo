@@ -37,6 +37,7 @@ export const PROMOTION_REASON = Object.freeze({
 	bindFailed: "promotion-policy-bind-failed",
 	rolloutFailed: "promotion-rollout-failed",
 	verificationFailed: "promotion-verification-failed",
+	suiteUnsupported: "promotion-suite-unsupported",
 	qualifyFailed: "promotion-qualify-failed",
 	compensated: "promotion-group-compensated",
 	fanoutBudget: FANOUT_BUDGET_EXCEEDED,

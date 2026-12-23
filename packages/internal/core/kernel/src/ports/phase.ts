@@ -50,6 +50,7 @@ export const HOBO_PHASE_ENV = "HOBO_PHASE";
 export const HOBO_DEV_ENV = "HOBO_DEV";
 export const HOBO_DEV_VALUES = Object.freeze(["0", "1"] as const);
 
+// domain-view:
 export interface PhaseScope {
 	readonly phase: DeploymentPhase;
 	readonly dev: boolean;

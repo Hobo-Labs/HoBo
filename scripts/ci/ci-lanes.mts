@@ -556,17 +556,37 @@ export function matchesLaneInputs(
 	return files.some((path) => matchesAny(path, lane.paths ?? []));
 }
 
+export const REFRESHED_MERGE_GROUP = "merge_group_refreshed";
+
+export function runsPullRequestLanes(
+	env: NodeJS.ProcessEnv = process.env,
+): boolean {
+	return (
+		env.EVENT_NAME === "pull_request" ||
+		(env.EVENT_NAME === "merge_group" && env.HOBO_CI_QUEUE_REFRESH === "true")
+	);
+}
+
+function runsOn(lane: Lane, event: string): boolean {
+	return event === REFRESHED_MERGE_GROUP
+		? lane.events.includes("pull_request") ||
+				lane.events.includes("merge_group")
+		: lane.events.includes(event);
+}
+
 export function plan(input: PlanInput): Plan {
+	const coversPullRequest =
+		input.event === "pull_request" || input.event === REFRESHED_MERGE_GROUP;
 	const skipped: { id: string; reason: string }[] = [];
 	const selected: LaneRun[] = [];
 	const providerChanges =
-		input.event === "pull_request" && input.changed
+		coversPullRequest && input.changed
 			? providerInputs(input.changed, input.readRootFile)
 			: undefined;
 	const unchangedMergeGroup =
 		input.event.startsWith("merge_group") && input.changed?.length === 0;
 	for (const lane of input.lanes) {
-		if (!lane.events.includes(input.event)) continue;
+		if (!runsOn(lane, input.event)) continue;
 		if (
 			unchangedMergeGroup &&
 			(PR_TREE_DELTA_LANES.has(lane.id) || lane.id === "release-integration")
@@ -617,7 +637,7 @@ export function plan(input: PlanInput): Plan {
 	}
 	const covered = new Set<string>();
 	if (
-		input.event === "pull_request" &&
+		coversPullRequest &&
 		input.changed &&
 		selected.some(({ lane }) => lane.id === "workspace-tests")
 	) {
@@ -629,7 +649,7 @@ export function plan(input: PlanInput): Plan {
 		}
 	}
 	if (
-		input.event === "pull_request" &&
+		coversPullRequest &&
 		input.changed &&
 		selected.some(({ lane }) => lane.id === "workspace-tests") &&
 		onlyProviderTests(input.changed)
@@ -1067,7 +1087,7 @@ export async function runLanes(
 	const workspace = parallelWorkspace ? workspaceBatchRuns(serial) : [];
 	const rivetCheck = "pricing-gate:1/2";
 	const pricingFirst =
-		process.env.EVENT_NAME === "pull_request" &&
+		runsPullRequestLanes() &&
 		workspace.length > 0 &&
 		serial.includes(rivetCheck);
 	if (pricingFirst)
@@ -1084,7 +1104,7 @@ export async function runLanes(
 	const serialDone = (async () => {
 		let suites: string[] = options.assignment?.suites ?? [];
 		const collect =
-			process.env.EVENT_NAME === "pull_request" &&
+			runsPullRequestLanes() &&
 			(options.assignment ||
 				serial.includes("pricing-gate:0/2") ||
 				serial.includes("pr-affected"))

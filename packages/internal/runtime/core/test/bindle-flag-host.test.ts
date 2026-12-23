@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	type AsyncFlagWitHost,
 	createBindleFlagScope,
@@ -30,6 +30,10 @@ const port = (
 	evaluateBoolean: AsyncFlagWitHost["evaluateBoolean"],
 ): AsyncFlagWitHost => ({ evaluateBoolean });
 const options = { maxInFlight: 1, timeoutMs: 5000, verify: () => true };
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("provider-neutral asynchronous flag scope", () => {
 	it("preserves evaluated and fallback outcomes without inventing revision metadata", async () => {
@@ -208,18 +212,25 @@ describe("provider-neutral asynchronous flag scope", () => {
 			},
 		);
 		let calls = 0;
+		let markEvaluating = () => {};
+		const evaluating = new Promise<void>((resolve) => {
+			markEvaluating = resolve;
+		});
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		const scope = createBindleFlagScope(
 			graph,
 			"checkout",
 			port(() => {
 				calls++;
+				markEvaluating();
 				return pending;
 			}),
-			{ ...options, timeoutMs: 10 },
+			{ ...options, timeoutMs: 1_000 },
 		);
-		expect(await scope.wit.evaluateBoolean(request)).toEqual(
-			denied("unavailable"),
-		);
+		const timedOut = scope.wit.evaluateBoolean(request);
+		await evaluating;
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(await timedOut).toEqual(denied("unavailable"));
 		expect(await scope.wit.evaluateBoolean(request)).toEqual(
 			denied("capacity-exhausted"),
 		);

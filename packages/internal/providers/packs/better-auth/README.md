@@ -28,7 +28,22 @@ infrastructure inside the adapter.
   governed data-plane migrations (not adapter-private DDL).
   `buildBetterAuthRelationalSchemaIr` adds `organization`, `member`, and
   `invitation`, plus `session.activeOrganizationId`, when
-  `config.organizations.enabled` is set.
+  `config.organizations.enabled` is set. Columns, nullability and indexes
+  match what Better Auth 1.7 reads and writes. Foreign keys are a separate
+  list, because `SchemaIr` does not model them.
+- `sqlite-migration.ts` — the SQLite form of the same plan.
+  `readBetterAuthSqliteSchema` reads the columns and indexes the pack declares
+  from a live store as the `currentSchema` input. Tables, columns and indexes
+  the host added are left alone. It refuses a store whose declared part has a
+  missing cascading reference, a partial or expression index, or a nullable
+  primary key.
+  `planBetterAuthSqliteMigration` turns the relational plan into the
+  expand-only plan the gated migration executor runs, with a verify query and
+  recovery probe that report every missing column, unique key, index and
+  reference. It refuses any step SQLite can only make by rebuilding a table.
+  The migration id is a digest of `storeId` and the desired schema: planning
+  again after an interruption resumes the same migration. Give each database
+  its own `storeId`, and a new one when the database is recreated.
 - `secrets.ts` — `wireBetterAuthSigningSecret`: camp `SecretsPort` resolution at
   bundle init; the caller supplies the selected camp's authority, and only an
   unfragmented `hobo-secret` locator for that authority is accepted. Other
@@ -42,7 +57,9 @@ infrastructure inside the adapter.
 
 - **No `better-auth` npm dependency** in this package or lockfile slice.
 - **No database provisioning, migration apply, or HTTP serving.** Relational
-  schema planning and bundle gating only.
+  schema planning and bundle gating only. The host runs the planned migration.
+- **SQL is rendered for SQLite only.** A Postgres store gets the
+  engine-neutral `MigrationPlan`, which carries no foreign keys.
 
 ## Parse, don't validate
 

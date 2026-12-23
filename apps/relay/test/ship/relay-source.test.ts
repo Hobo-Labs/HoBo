@@ -1,3 +1,4 @@
+import "../../../../test/setup/isolated-git-environment.js";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {

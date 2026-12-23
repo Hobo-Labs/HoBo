@@ -1,12 +1,20 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
 	prepareSourceWorkspace,
 	SOURCE_WORKSPACE_INSTALL_ARGS,
+	turboBuild,
 	type WorkspaceBuild,
 	withStoreDir,
+	workspaceInstalled,
 	workspaceStoreDir,
 } from "../src/source-workspace.js";
 
@@ -77,11 +85,77 @@ describe("hobo-mcp reinstalls into the store the workspace already uses", () => 
 		});
 	});
 
+	it("starts nothing after a failed or cancelled step, and names the step", async () => {
+		const missing = () => false;
+		for (const [failing, installed, message] of [
+			[1, missing, "installing the workspace's locked dependencies failed"],
+			[2, missing, "building the workspace packages"],
+			[1, () => true, "building the workspace packages"],
+		] as const) {
+			let step = 0;
+			const run = (build: WorkspaceBuild, signal: AbortSignal) => {
+				step = 0;
+				return prepareSourceWorkspace(SOURCE_ENTRY, signal, build, installed);
+			};
+			await expect(
+				run(
+					async () => (++step === failing ? 3 : 0),
+					new AbortController().signal,
+				),
+			).rejects.toThrow(message);
+			expect(step).toBe(failing);
+			const closed = new AbortController();
+			await expect(
+				run(async () => {
+					if (++step === failing) closed.abort();
+					return 0;
+				}, closed.signal),
+			).rejects.toThrow("the host closed the connection");
+			expect(step).toBe(failing);
+		}
+	});
+
+	it("counts a workspace as installed only when its lock is the installed one", () => {
+		const root = installedWith("locked", "{}");
+		expect(workspaceInstalled(root)).toBe(false);
+		mkdirSync(path.join(root, "node_modules", ".pnpm"));
+		writeFileSync(path.join(root, "pnpm-lock.yaml"), "lock: 1\n");
+		const recorded = path.join(root, "node_modules", ".pnpm", "lock.yaml");
+		writeFileSync(recorded, "lock: 0\n");
+		expect(workspaceInstalled(root)).toBe(false);
+		writeFileSync(recorded, "lock: 1\n");
+		expect(workspaceInstalled(root)).toBe(true);
+	});
+
 	it("names the store in an argument", () => {
 		expect(withStoreDir(["install"], "/fleet/pnpm-store")).toEqual([
 			"install",
 			"--store-dir=/fleet/pnpm-store",
 		]);
 		expect(withStoreDir(["install"], undefined)).toEqual(["install"]);
+	});
+});
+
+describe("the build command hobo-mcp runs before it starts", () => {
+	const run = (script: string, signal = new AbortController().signal) =>
+		turboBuild(scratch, ["-e", script], signal, process.execPath);
+
+	it("runs at the workspace root without telemetry and reports the exit code", async () => {
+		expect(
+			await run(
+				`process.exit(process.cwd() === ${JSON.stringify(realpathSync(scratch))} && process.env.TURBO_TELEMETRY_DISABLED === "1" ? 7 : 8)`,
+			),
+		).toBe(7);
+	});
+
+	it("reports a failure for a killed, a missing and a cancelled command", async () => {
+		expect(await run("process.kill(process.pid, 'SIGKILL')")).toBe(1);
+		expect(await turboBuild(scratch, [], new AbortController().signal)).toBe(1);
+		const listeners = process.listenerCount("exit");
+		const host = new AbortController();
+		const cancelled = run("setInterval(() => {}, 1000)", host.signal);
+		host.abort();
+		expect(await cancelled).toBe(1);
+		expect(process.listenerCount("exit")).toBe(listeners);
 	});
 });

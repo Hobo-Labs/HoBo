@@ -44,11 +44,28 @@ export async function send(
 	}
 }
 
+function rateLimited({ headers, body }: TransportResponse): boolean {
+	if (/rate limit/iu.test(body)) return true;
+	return Object.entries(headers).some(([name, value]) => {
+		const header = name.toLowerCase();
+		return (
+			header === "retry-after" ||
+			(header === "x-ratelimit-remaining" && value === "0")
+		);
+	});
+}
+
 export function hostFailure(
 	response: TransportResponse,
 	what: string,
 ): GitopsError {
 	const { status } = response;
+	if (status === 403 && rateLimited(response))
+		return new GitopsError(
+			"gitops-host-unavailable",
+			`${what}: HTTP 403 (rate limited)`,
+			status,
+		);
 	if (status === 401 || status === 403)
 		return new GitopsError(
 			"gitops-host-auth-failed",
@@ -147,8 +164,15 @@ export async function token(
 	ref: string,
 	scope: string,
 ): Promise<string> {
-	const resolved = await credentials.resolve(ref, scope);
-	const value = resolved.token;
+	let value: string | undefined;
+	try {
+		value = (await credentials.resolve(ref, scope)).token;
+	} catch {
+		throw new GitopsError(
+			"gitops-credential-unavailable",
+			`credential ${ref} could not be read`,
+		);
+	}
 	if (value === undefined || value === "") {
 		throw new GitopsError(
 			"gitops-credential-missing",

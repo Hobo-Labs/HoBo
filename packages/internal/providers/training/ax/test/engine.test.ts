@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+	parseOptimizeRequest,
 	parseTrainingArtifactProgram,
 	TrainingEngineParseError,
 } from "@hobo/core";
-import { test } from "vitest";
+import { expect, test } from "vitest";
+import pact from "../contracts/pacts/training_engine_optimize.pact.json" with {
+	type: "json",
+};
 
 import { createAxTrainingEngine } from "../src/index.js";
 import { mockModel, optimizeRequest, trajectory } from "./helpers.js";
@@ -42,6 +46,20 @@ test("optimize returns a provenance-pinned artifact candidate", async () => {
 	assert.equal(
 		candidate.provenance?.rubricRef,
 		"rubric://support/classifier@1.0.0",
+	);
+});
+
+test.each(pact.interactions)("$description", async ({ request, response }) => {
+	const engine = createAxTrainingEngine({
+		ai: mockModel("access"),
+		maxMetricCalls: 8,
+	});
+	const { id, engineId, provenance, body } = await engine.optimize(
+		parseOptimizeRequest(request.body),
+	);
+	assert.equal(body.case, "artifact");
+	expect({ id, engineId, provenance, artifact: body.value }).toMatchObject(
+		response.body,
 	);
 });
 

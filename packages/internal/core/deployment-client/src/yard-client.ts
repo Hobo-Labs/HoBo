@@ -49,11 +49,14 @@ import {
 	manifestHostingPolicy,
 	type OrchestratorDeps,
 	type OrchestratorResult,
+	type ParsedRecoveryEvidence,
 	type PlanBindingAuthority,
 	type PlannerRegistry,
 	type PlanRemediation,
 	type PlanResult,
 	plan as planDeployment,
+	recordRecoveryEvidence,
+	requiresRecoveryEvidence,
 	runCompensation,
 	runOrchestrator,
 	type SharedHostingBudgetAuthority,
@@ -174,6 +177,7 @@ export interface DownResult {
 	readonly destroyed: string[];
 
 	readonly unverifiedResources?: readonly string[];
+	readonly missingRecoveryEvidence?: readonly string[];
 	readonly progress: ProgressEvent[];
 }
 
@@ -200,6 +204,7 @@ export const DELIVERY_REFUSAL = Object.freeze({
 	promotionHeld: "HOBO_PROMOTION_HELD",
 	deliveryUnavailable: "HOBO_DELIVERY_UNAVAILABLE",
 	teardownUnverified: "HOBO_TEARDOWN_UNVERIFIED",
+	teardownEvidenceMissing: "HOBO_TEARDOWN_EVIDENCE_MISSING",
 } as const);
 export type DeliveryRefusalCode =
 	(typeof DELIVERY_REFUSAL)[keyof typeof DELIVERY_REFUSAL];
@@ -282,7 +287,11 @@ export interface YardClient {
 	) => Promise<UpResult>;
 	readonly down: (
 		bindle: HoboManifest,
-		options: { deploymentId: string; session: YardSession },
+		options: {
+			deploymentId: string;
+			session: YardSession;
+			recoveryEvidence?: readonly ParsedRecoveryEvidence[];
+		},
 	) => Promise<DownResult>;
 	readonly deliver: (
 		bindle: HoboManifest,
@@ -293,6 +302,7 @@ export interface YardClient {
 		options: Readonly<{
 			deploymentId: string;
 			session: YardSession;
+			recoveryEvidence?: readonly ParsedRecoveryEvidence[];
 			onProgress?: (event: ProgressEvent) => void;
 		}>,
 	) => Promise<Readonly<{ result: DownResult; receipt?: DeliveryReceipt }>>;
@@ -724,18 +734,38 @@ export function createYardClient(runtime: YardRuntime): YardClient {
 					tenant: session.tenant,
 					actor: session.principal,
 					correlationId: `down:${deploymentId}`,
+					...(options.recoveryEvidence !== undefined && {
+						recoveryEvidence: options.recoveryEvidence,
+					}),
 				},
 			);
 			const events = await collectStream(
 				runtime.store,
 				`deployment:${deploymentId}`,
 			);
+			const { missingRecoveryEvidence } = compensation;
+			const unverifiedResources =
+				compensation.status === "rolled-back" ||
+				missingRecoveryEvidence !== undefined
+					? []
+					: [
+							...new Set([
+								...activeResourceIds(events, deploymentId, session.tenant),
+								...(compensation.pendingOperations ?? []).map(
+									({ resourceId }) => resourceId,
+								),
+							]),
+						].sort();
 			return {
 				result: {
 					status:
 						compensation.status === "rolled-back" ? "destroyed" : "needs-human",
 					deploymentId,
 					destroyed: compensation.destroyedOrder,
+					...(unverifiedResources.length > 0 && { unverifiedResources }),
+					...(missingRecoveryEvidence !== undefined && {
+						missingRecoveryEvidence,
+					}),
 					progress: progressFrom(events),
 				},
 			};
@@ -753,6 +783,7 @@ interface DesiredStateDriver {
 		options: Readonly<{
 			deploymentId: string;
 			session: YardSession;
+			recoveryEvidence?: readonly ParsedRecoveryEvidence[];
 			onProgress?: (event: ProgressEvent) => void;
 		}>,
 		activeResources: readonly string[],
@@ -864,7 +895,12 @@ function activeResourceIds(
 		deploymentId,
 	);
 	return Object.entries(recorded?.resources ?? {})
-		.filter(([, state]) => state === "provisioned" || state === "destroying")
+		.filter(
+			([, state]) =>
+				state === "provisioned" ||
+				state === "destroying" ||
+				state === "reconciliation-required",
+		)
 		.map(([name]) => name)
 		.sort();
 }
@@ -1115,6 +1151,41 @@ function createDesiredStateDriver(
 		return (await cd.desired.resolved(set)).plan;
 	}
 
+	async function recoverableResources(
+		set: SetRecord,
+		status: ReconcileObservationRecord | undefined,
+		plan: DeploymentPlan,
+	): Promise<string[]> {
+		const inventory = status?.resources.map((item) => item.resource) ?? [];
+		const declared = new Set(plan.resources.map((item) => item.name));
+		const undeclared = inventory.filter((name) => !declared.has(name));
+		if (
+			status?.setId === set.setId &&
+			(status.status === ReconcileStatus.CONVERGED ||
+				status.status === ReconcileStatus.DRIFTED)
+		)
+			return [
+				...undeclared,
+				...plan.resources
+					.filter(requiresRecoveryEvidence)
+					.map((resource) => resource.name)
+					.filter((name) => inventory.includes(name)),
+			];
+		const plans = await Promise.all(
+			(await cd.desired.history(campIdOf(set.campId))).map(planOf),
+		);
+		return [
+			...new Set([
+				...undeclared,
+				...[plan, ...plans].flatMap((item) =>
+					item.resources
+						.filter(requiresRecoveryEvidence)
+						.map((resource) => resource.name),
+				),
+			]),
+		];
+	}
+
 	async function needsCompletePrune(
 		set: SetRecord,
 		build: BuildRecord,
@@ -1350,7 +1421,10 @@ function createDesiredStateDriver(
 			);
 		},
 
-		async down({ deploymentId, session, onProgress }, activeResources) {
+		async down(
+			{ deploymentId, session, recoveryEvidence, onProgress },
+			activeResources,
+		) {
 			const startedMs = now();
 			const campId = campIdOf(campFor(deploymentId));
 			const ctx = contextFor(session);
@@ -1429,11 +1503,58 @@ function createDesiredStateDriver(
 				return finish(nothing(), { passes: 0, setId: before.setId });
 
 			const baseline = resourceNames(status);
-			const order = tornDown
-				? baseline
-				: [...(await planOf(before)).dependencyOrder].reverse();
+			const plan = tornDown ? undefined : await planOf(before);
+			const order = plan ? [...plan.dependencyOrder].reverse() : baseline;
 			let promotionId: PromotionId | undefined;
-			if (!tornDown) {
+			if (plan && recoveryEvidence) {
+				const missingRecoveryEvidence = await recordRecoveryEvidence(
+					store,
+					deploymentId,
+					(await recoverableResources(before, status, plan)).map(
+						(resourceId) => ({ resourceId, subject: before.setId }),
+					),
+					recoveryEvidence,
+					{
+						tenant: session.tenant,
+						actor: session.principal,
+						correlationId: `down:${deploymentId}`,
+					},
+				);
+				if (missingRecoveryEvidence.length > 0) {
+					for (const name of missingRecoveryEvidence)
+						emit({
+							type: "deployment.TeardownBlocked",
+							resourceId: name,
+							detail: `Set ${before.setId} needs a backup, rollback or waiver statement for this resource.`,
+						});
+					return finish(
+						{
+							status: "needs-human",
+							deploymentId,
+							destroyed: [],
+							missingRecoveryEvidence,
+							progress,
+						},
+						{
+							passes: 0,
+							setId: before.setId,
+							refusal: DELIVERY_REFUSAL.teardownEvidenceMissing,
+						},
+					);
+				}
+			}
+			if (plan) {
+				const latest = await cd.desired.current(campId);
+				if (latest?.setId !== before.setId) {
+					emit({
+						type: "deployment.TeardownBlocked",
+						detail: `Camp ${campId} moved from Set ${before.setId} to ${latest?.setId ?? "none"} while its evidence was checked. Rerun the teardown.`,
+					});
+					return finish(
+						{ status: "needs-human", deploymentId, destroyed: [], progress },
+						{ passes: 0, setId: latest?.setId },
+					);
+				}
 				const promoted = await cd.promotions.promote(
 					{
 						buildId: buildIdOf(before.buildId),

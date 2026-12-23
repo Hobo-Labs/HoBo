@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { parseProviderLedger, selfHostedLadder } from "../ci/route-runner.mts";
 import {
+	capture,
 	labelTruth,
 	measureTrafficShares,
 	projectedReader,
@@ -371,6 +372,45 @@ describe("a recording that lists one run twice", () => {
 					Date.parse(at(30)),
 				),
 			{ name: "DuplicateKeyConflict" },
+		);
+	});
+});
+
+describe("capturing recorded route decisions", () => {
+	it("keeps the decisions of runs recorded before and after the routing slip was retired", () => {
+		const route = {
+			tier: "fleet",
+			runner: "hobo-trunk",
+			why: "merge-group",
+			refusedBy: "none",
+		};
+		const notices = [
+			{ v: 1, ...route },
+			{ v: 2, slip: "refused", why: "no routing slip", refusedBy: "slip" },
+			{ v: 2, slip: "unasked", ...route },
+			{ v: 3, ...route },
+		];
+		const recording = capture({
+			repository: "Hobo-Labs/HoBo",
+			from: at(0),
+			to: at(60),
+			listFrom: at(0),
+			configCommit: "HEAD",
+			get: (path) => {
+				if (path.includes("/annotations"))
+					return notices.map((notice) => ({ message: JSON.stringify(notice) }));
+				if (path.includes("/jobs"))
+					return {
+						jobs: [{ id: 7, name: "Route runners", completed_at: at(2) }],
+					};
+				return {
+					workflow_runs: [{ id: 10, path: ".github/workflows/hobo-ci.yml" }],
+				};
+			},
+		});
+		assert.deepEqual(
+			recording.decisions.map((decision) => decision.notice),
+			[route, route],
 		);
 	});
 });

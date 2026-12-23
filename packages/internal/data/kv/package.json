@@ -24,7 +24,7 @@
 	"dependencies": {
 		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/core": "workspace:*",
-		"ioredis": "6.0.0"
+		"ioredis": "6.2.0"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",

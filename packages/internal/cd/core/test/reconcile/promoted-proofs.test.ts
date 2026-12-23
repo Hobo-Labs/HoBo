@@ -235,6 +235,8 @@ describe("drift-detection-loop-contract / autonomous-drift-remediation-contract"
 		const store = createFakeStore(clock);
 		const desired = createFakeDesired(store);
 		const realizer = createFakeRealizer();
+		const controller = new AbortController();
+		let idles = 0;
 		const reconciler = createCampReconciler({
 			store,
 			tenant: TENANT,
@@ -252,18 +254,18 @@ describe("drift-detection-loop-contract / autonomous-drift-remediation-contract"
 			realizer,
 			drift: createDriftPolicy(),
 			telemetry: createRecordingSink(),
+			sleep: async () => {
+				idles += 1;
+				if (idles === 1) clock.advance(61_000);
+				else controller.abort();
+			},
 		});
 		const resolved = resolvedFor(CAMP, [{ name: "api" }]);
 		await desired.publish(setFor(CAMP, resolved, 1), resolved);
 		await reconciler.reconcileOnce(CAMP, ctxAt(clock));
 		const count = statusEvents(store, CAMP).length;
-		const controller = new AbortController();
-		const run = reconciler.run(controller.signal);
-		await new Promise((r) => setTimeout(r, 20));
-		clock.advance(61_000);
-		await new Promise((r) => setTimeout(r, 20));
-		controller.abort();
-		await run;
+		await reconciler.run(controller.signal);
+		expect(idles).toBe(2);
 		expect(realizer.converges).toBe(1);
 		const after = statusEvents(store, CAMP)
 			.slice(count)

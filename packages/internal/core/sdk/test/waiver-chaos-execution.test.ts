@@ -495,3 +495,181 @@ describe("isolated chaos execution", () => {
 		});
 	});
 });
+
+describe("waiver refusals", () => {
+	it.each([
+		["does not match the policy decision", { decisionId: "pol_other" }, 0],
+		["must be in the future", { expires: "2026-07-01T00:00:00.000Z" }, 0],
+		["already exists", {}, 1],
+	])("refuses a request that %s", async (message, change, earlier) => {
+		const service = createWaiverService(await context());
+		for (let index = 0; index < earlier; index++)
+			await service.request(declaration(), request, pack);
+		await expect(
+			service.request({ ...declaration(), ...change }, request, pack),
+		).rejects.toThrow(message);
+	});
+
+	it("authorizes a named approver once and lets only the parties revoke", async () => {
+		const ctx = await context();
+		const { decisionId } = declaration();
+		const requester = createWaiverService(ctx);
+		const as = (id: string) =>
+			createWaiverService({ ...ctx, actor: { kind: "user", id } });
+		await requester.request(
+			{ ...declaration(), approver: "user:bob" },
+			request,
+			pack,
+		);
+		await expect(
+			as("carol").approve(decisionId, { kind: "user", id: "carol" }),
+		).rejects.toThrow(/not authorized/);
+		expect((await as("bob").approve(decisionId, approver)).status).toBe(
+			"approved",
+		);
+		await expect(as("bob").approve(decisionId, approver)).rejects.toThrow(
+			/only pending/,
+		);
+		await expect(as("carol").revoke(decisionId)).rejects.toThrow(
+			/requester or approver/,
+		);
+		expect((await as("bob").revoke(decisionId)).status).toBe("revoked");
+		await expect(requester.revoke(decisionId)).rejects.toThrow(/not revocable/);
+	});
+
+	it("refuses an unreadable clock and a stream of another tenant", async () => {
+		const ctx = await context();
+		const { decisionId } = declaration();
+		await createWaiverService(ctx).request(declaration(), request, pack);
+		await expect(
+			createWaiverService({ ...ctx, now: () => "soon" }).status(decisionId),
+		).rejects.toThrow(/clock is invalid/);
+		await ctx.store.append(
+			`sdk-waiver:${JSON.stringify(["acme", "pol_foreign"])}`,
+			[{ type: "policy.WaiverRequested", data: {} }],
+			{ expectedSeq: 0, tenant: "beta", actor: ctx.actor },
+		);
+		await expect(
+			createWaiverService(ctx).status("pol_foreign"),
+		).rejects.toThrow(/tenant mismatch/);
+	});
+});
+
+describe("chaos refusals", () => {
+	it.each<[string, (options: ChaosExecutionOptions) => ChaosExecutionOptions]>([
+		[
+			"matching isolated target",
+			(options) => ({
+				...options,
+				target: createFetchChaosTarget("other", () => new Response()),
+			}),
+		],
+		[
+			"no executable check registered",
+			({ checks: { healthy }, ...options }) => ({
+				...options,
+				checks: healthy ? { healthy } : {},
+			}),
+		],
+	])("refuses to inject without a %s", async (message, change) => {
+		const options = await chaosOptions();
+		await expect(
+			executeChaosExperiment(experiment("error"), change(options)),
+		).rejects.toThrow(message);
+		expect(
+			(await replayChaosExecution(options, options.executionId)).status,
+		).toBe("incomplete");
+	});
+
+	it("aborts before any fault when the target is already unhealthy", async () => {
+		const options = await chaosOptions();
+		const target = createFetchChaosTarget(
+			"private-api",
+			() => new Response(null, { status: 500 }),
+		);
+		expect(
+			await executeChaosExperiment(experiment("error"), { ...options, target }),
+		).toMatchObject({ status: "aborted" });
+		expect(
+			(await replayChaosExecution(options, options.executionId)).events.map(
+				(event) => event.type,
+			),
+		).toEqual(["policy.Decided", "chaos.Aborted"]);
+	});
+
+	it("aborts when no request met the fault", async () => {
+		const options = await chaosOptions();
+		const target = {
+			...options.target,
+			inject: async () => ({ observedCalls: () => 0, remove: async () => {} }),
+		};
+		expect(
+			await executeChaosExperiment(experiment("error"), { ...options, target }),
+		).toMatchObject({ status: "aborted" });
+		expect(
+			(await replayChaosExecution(options, options.executionId)).events.at(-1)
+				?.data,
+		).toMatchObject({
+			restored: true,
+			failure: "fault injection was not observed by a request",
+		});
+	});
+
+	it("holds one known fault at a time and ignores a second removal", async () => {
+		const target = createFetchChaosTarget("api", () => new Response("healthy"));
+		const status = async () =>
+			(await target.fetch(new Request("http://api/"))).status;
+		for (const fault of ["", "latency:0", "latency:10000", "delete-everything"])
+			await expect(target.inject(fault)).rejects.toThrow(/unsupported fault/);
+		const first = await target.inject("unavailable");
+		await expect(target.inject("error")).rejects.toThrow(/active fault/);
+		await first.remove();
+		expect(await status()).toBe(200);
+		await target.inject("unavailable");
+		await first.remove();
+		expect(await status()).toBe(503);
+	});
+
+	it("admits only distinct isolated members to a camp", () => {
+		const member = (id: string) =>
+			createFetchChaosTarget(id, () => new Response());
+		const nested = createCampChaosTarget("nested", [member("api")]);
+		for (const members of [
+			[],
+			Array.from({ length: 65 }, (_, index) => member(`api-${index}`)),
+			[member("api"), member("api")],
+			[member("api.internal")],
+			[nested],
+		])
+			expect(() => createCampChaosTarget("camp", members)).toThrow(
+				/chaos camp/,
+			);
+	});
+
+	it("reverts every member when one refuses the fault, and reports a failed revert", async () => {
+		const api = createFetchChaosTarget("api", () => new Response("healthy"));
+		const worker = createFetchChaosTarget("worker", () => new Response());
+		const camp = createCampChaosTarget("camp", [api, worker]);
+		const held = await worker.inject("unavailable");
+		await expect(camp.inject("unavailable")).rejects.toThrow(/active fault/);
+		expect((await api.fetch(new Request("http://api/"))).status).toBe(200);
+		await held.remove();
+		const stuck = createCampChaosTarget("camp", [
+			{
+				...api,
+				inject: async () => ({
+					observedCalls: () => 0,
+					remove: async () => {
+						throw new Error("the member did not answer");
+					},
+				}),
+			},
+			worker,
+		]);
+		const lease = await stuck.inject("unavailable");
+		await expect(lease.remove()).rejects.toThrow(/cleanup failed/);
+		expect((await worker.fetch(new Request("http://worker/"))).status).toBe(
+			200,
+		);
+	});
+});

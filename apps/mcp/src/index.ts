@@ -1,8 +1,16 @@
+export { checkPipelineGraph } from "./_generated/cue/mcp_cd/parse.js";
+export type { PipelineGraph } from "./_generated/cue/mcp_cd/types.js";
 export type { AgentControlHost, AgentControlLease } from "./agent-control.js";
 export {
 	type AgentJournalHost,
 	createAgentProjections,
 } from "./agent-journal.js";
+export {
+	type AppOnlyTool,
+	type AppOnlyToolSpec,
+	appOnlyTool,
+	type McpToolDefinition,
+} from "./app-only-tool.js";
 export {
 	type AuthContext,
 	type AuthDecisionEvent,
@@ -27,6 +35,12 @@ export {
 	type CdReviewEvidence,
 	cdAgentCapability,
 } from "./cd-capabilities.js";
+export {
+	CD_ALL_PIPELINE_GRAPHS,
+	type CdPipelineGraphContext,
+	type CdPipelineGraphReader,
+	cdPipelineGraphCapability,
+} from "./cd-pipeline-graph.js";
 export { scheduleGovernanceObserver } from "./governance.js";
 export {
 	INJECTION_CORPUS,
@@ -60,6 +74,7 @@ export {
 	type RateLimitReason,
 	rateLimitKey,
 } from "./rate-limit.js";
+export { FormGrant } from "./secret-capture/form-token.js";
 export * from "./secret-capture/index.js";
 export {
 	type CreateHoboMcpServerOptions,

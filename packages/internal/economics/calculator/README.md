@@ -899,6 +899,7 @@ the reason it is unavailable. Hosting credits and placement ranking apply
 to the hosting lines alone. Use `maxFirstMonthCost` to request a hosting
 recommendation under a cap in the comparison currency. It compares the
 estimated first 30 days, including any planned transfer and overlap charges.
+Equal first months go to the lower 90-day cost, then to the current host.
 The response identifies options above the cap and withholds a recommendation
 when eligible serving rates are incomplete. It does not place the workload.
 

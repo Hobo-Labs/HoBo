@@ -291,7 +291,7 @@ describe("the PR batch spill to agent37", () => {
 			[decision.tier, decision.runner, decision.refusedBy],
 			["agent37", "hobo-agent37", "none"],
 		);
-		assert.equal(decision.slip?.kind, "unasked");
+		assert.equal(decision.why, "batch");
 		assert.match(
 			decision.reason,
 			/agent37 pool hobo-agent37 has 7 free runner\(s\) and an independently verified Broker claim/u,
@@ -453,7 +453,7 @@ describe("the PR batch spill to agent37", () => {
 		assert.deepEqual([decision.tier, decision.runner], ["fleet", "hobo"]);
 	});
 
-	it("keeps ordinary trunk routing without a current slip on GitHub-hosted", async () => {
+	it("keeps ordinary trunk routing on GitHub-hosted", async () => {
 		const lines: string[] = [];
 		const log = console.log;
 		console.log = (...parts: unknown[]) => {
@@ -480,7 +480,7 @@ describe("the PR batch spill to agent37", () => {
 			);
 			assert.deepEqual(
 				[decision.tier, decision.runner, decision.refusedBy],
-				["github", "ubuntu-24.04", "slip"],
+				["github", "ubuntu-24.04", "none"],
 			);
 			assert.ok(committedRouting);
 			assert.equal(
@@ -798,7 +798,6 @@ describe("the signoff plan over agent37 inventory", () => {
 			githubUnavailable: options.githubUnavailable ?? false,
 			overflow: members,
 			providerUnavailable: options.providerUnavailable ?? [],
-			readSlip: async () => ({ ok: false, why: "no routing slip" }),
 			readQueue: async () => ({
 				jobs: jobs.map(seenJob),
 				undecidedAhead: 0,
@@ -872,7 +871,7 @@ describe("the route notice records the spill", () => {
 			);
 			assert.equal(
 				notice,
-				'::notice title=hobo-ci-route::{"v":2,"workflow":"hobo-ci.yml","tier":"agent37","runner":"hobo-agent37","slip":"unasked","why":"batch","refusedBy":"none"}',
+				'::notice title=hobo-ci-route::{"v":3,"workflow":"hobo-ci.yml","tier":"agent37","runner":"hobo-agent37","why":"batch","refusedBy":"none"}',
 			);
 		} finally {
 			console.log = log;

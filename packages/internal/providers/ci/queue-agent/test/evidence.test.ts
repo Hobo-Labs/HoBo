@@ -100,6 +100,85 @@ describe("read-only pull evidence", () => {
 		expect(evidence?.review).toMatchObject({ complete: false, files: [] });
 		expect(JSON.stringify(evidence)).not.toContain("canary");
 	});
+	it("keeps source evidence complete beside a truncated generated file", async () => {
+		const generated = "src/_generated/client.ts";
+		const seen: unknown[] = [];
+		const scheduler = createEvidenceScheduler({
+			read: async (_, path) =>
+				path.includes("/files?")
+					? [
+							file,
+							{
+								...file,
+								filename: generated,
+								additions: 9000,
+								patch: undefined,
+							},
+						]
+					: path.includes("pulls?")
+						? [pull]
+						: { ...pull, changed_files: 2 },
+			generated: async (connection, baseSha) => {
+				expect([connection, baseSha]).toEqual([target, ref.sha]);
+				return new Set([generated, "src/unchanged.ts"]);
+			},
+			schedules: {
+				review: {
+					intervalMs: 60000,
+					enabled: () => true,
+					run: async (evidence) => {
+						seen.push(evidence);
+					},
+				},
+			},
+		});
+		await scheduler.pass(target);
+		scheduler.close();
+		expect(seen).toMatchObject([
+			{
+				paths: [generated, file.filename],
+				generated: [generated],
+				review: {
+					complete: true,
+					files: [
+						{ path: file.filename, lines: [{ line: 5, text: "new" }] },
+						{ path: generated, lines: [] },
+					],
+				},
+			},
+		]);
+	});
+	it("skips only the pull whose generated paths are unavailable", async () => {
+		const seen: number[] = [];
+		const failures: string[] = [];
+		const scheduler = createEvidenceScheduler({
+			read: async (_, path) => {
+				if (path.includes("/files?")) return [file];
+				if (path.includes("pulls?")) return [{ number: 3 }, { number: 4 }];
+				return path.endsWith("/3")
+					? { ...pull, base: { ...ref, sha: "c".repeat(40) } }
+					: { ...pull, number: 4 };
+			},
+			generated: async (_, baseSha) => {
+				if (baseSha !== ref.sha) throw new Error("missing configuration");
+				return new Set();
+			},
+			onFailure: (role) => failures.push(role),
+			schedules: {
+				review: {
+					intervalMs: 60000,
+					enabled: () => true,
+					run: async ({ review }) => {
+						seen.push(review.number);
+					},
+				},
+			},
+		});
+		await scheduler.pass(target);
+		scheduler.close();
+		expect(seen).toEqual([4]);
+		expect(failures).toEqual(["capture"]);
+	});
 	it.each([
 		{ state: "closed" },
 		{ draft: true },

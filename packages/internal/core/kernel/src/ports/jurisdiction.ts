@@ -38,6 +38,7 @@ export interface JurisdictionRecord {
 	readonly legalBasis: readonly string[];
 }
 
+// domain-view:
 export interface ResidencyConstraint {
 	/** Classifications the constraint applies to; empty = all data. */
 	readonly classifications: readonly DataClassification[];

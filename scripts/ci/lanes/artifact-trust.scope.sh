@@ -14,6 +14,8 @@ if [ -z "${CI_BASE:-}" ]; then
 fi
 result="$(git diff --name-only "$CI_BASE" HEAD \
   | node --experimental-strip-types --no-warnings scripts/ci/job-scope.mts \
+    tools/stage-gate/scripts/check-hello-bindle-determinism.mts \
+    tools/stage-gate/scripts/check-hello-bindle-health.mts \
     tools/stage-gate/scripts/check-sign-verify.mts \
     tools/stage-gate/scripts/check-tamper-refuse.mts)"
 printf '%s\n' "$result"

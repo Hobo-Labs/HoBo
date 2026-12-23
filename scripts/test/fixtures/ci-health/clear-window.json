@@ -237,7 +237,7 @@
 				"end_line": 1,
 				"annotation_level": "notice",
 				"title": "hobo-ci-route",
-				"message": "{\"v\":2,\"workflow\":\"hobo-ci.yml\",\"tier\":\"fleet\",\"runner\":\"hobo-trunk\",\"slip\":\"used\",\"why\":\"fleet-open\",\"refusedBy\":\"none\"}",
+				"message": "{\"v\":3,\"workflow\":\"hobo-ci.yml\",\"tier\":\"fleet\",\"runner\":\"hobo-trunk\",\"why\":\"batch\",\"refusedBy\":\"none\"}",
 				"raw_details": ""
 			}
 		],
@@ -248,7 +248,7 @@
 				"end_line": 1,
 				"annotation_level": "notice",
 				"title": "hobo-ci-route",
-				"message": "{\"v\":2,\"workflow\":\"hobo-ci.yml\",\"tier\":\"fleet\",\"runner\":\"hobo-trunk\",\"slip\":\"used\",\"why\":\"fleet-open\",\"refusedBy\":\"none\"}",
+				"message": "{\"v\":3,\"workflow\":\"hobo-ci.yml\",\"tier\":\"fleet\",\"runner\":\"hobo-trunk\",\"why\":\"batch\",\"refusedBy\":\"none\"}",
 				"raw_details": ""
 			}
 		],
@@ -259,7 +259,7 @@
 				"end_line": 1,
 				"annotation_level": "notice",
 				"title": "hobo-ci-route",
-				"message": "{\"v\":2,\"workflow\":\"hobo-ci.yml\",\"tier\":\"github\",\"runner\":\"ubuntu-24.04\",\"slip\":\"unasked\",\"why\":\"pinned\",\"refusedBy\":\"none\"}",
+				"message": "{\"v\":3,\"workflow\":\"hobo-ci.yml\",\"tier\":\"github\",\"runner\":\"ubuntu-24.04\",\"why\":\"pinned\",\"refusedBy\":\"none\"}",
 				"raw_details": ""
 			}
 		],
@@ -270,7 +270,7 @@
 				"end_line": 1,
 				"annotation_level": "notice",
 				"title": "hobo-ci-route",
-				"message": "{\"v\":2,\"workflow\":\"pricing-ci.yml\",\"tier\":\"fleet\",\"runner\":\"hobo\",\"slip\":\"used\",\"why\":\"fleet-open\",\"refusedBy\":\"none\"}",
+				"message": "{\"v\":3,\"workflow\":\"pricing-ci.yml\",\"tier\":\"fleet\",\"runner\":\"hobo\",\"why\":\"batch\",\"refusedBy\":\"none\"}",
 				"raw_details": ""
 			}
 		]

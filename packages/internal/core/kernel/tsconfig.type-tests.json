@@ -5,6 +5,7 @@
 		"src",
 		"test/measure.type-tests.ts",
 		"test/reserved-headers.type-tests.ts",
-		"test/revocation.type-tests.ts"
+		"test/revocation.type-tests.ts",
+		"test/traffic-routing.type-tests.ts"
 	]
 }

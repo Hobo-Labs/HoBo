@@ -1,6 +1,6 @@
 import type { DurableObjectStorage } from "@alchemy.run/rivet";
 import * as Effect from "effect/Effect";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { createRivetDurableObjectKvPort } from "../src/rivet-durable-object-kv.js";
 
 function storage() {
@@ -16,6 +16,10 @@ function storage() {
 	return { value, data };
 }
 const options = { namespace: "chat", maxInFlight: 1, timeoutMs: 1000 };
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 it("isolates namespaces and snapshots bytes on writes and reads", async () => {
 	const backend = storage();
@@ -78,13 +82,26 @@ it("keeps an unresolved native mutation in its capacity budget", async () => {
 	const pending = new Promise<void>((resolve) => {
 		finish = resolve;
 	});
+	let markStarted = () => {};
+	const started = new Promise<void>((resolve) => {
+		markStarted = resolve;
+	});
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
 	const port = createRivetDurableObjectKvPort(
-		{ ...backend.value, put: () => Effect.promise(() => pending) },
+		{
+			...backend.value,
+			put: () =>
+				Effect.promise(() => {
+					markStarted();
+					return pending;
+				}),
+		},
 		{ ...options, timeoutMs: 20 },
 	);
-	expect(await port.set("key", Uint8Array.of(1))).toEqual({
-		status: "unknown",
-	});
+	const outcome = port.set("key", Uint8Array.of(1));
+	await started;
+	await vi.advanceTimersByTimeAsync(20);
+	expect(await outcome).toEqual({ status: "unknown" });
 	expect(await port.get("key")).toEqual({
 		status: "denied",
 		code: "capacity-exhausted",

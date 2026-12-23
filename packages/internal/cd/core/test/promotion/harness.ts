@@ -87,10 +87,7 @@ export function harness(options: HarnessOptions = {}) {
 			authorizer,
 			telemetry,
 		};
-		if (options.traffic) {
-			deps.traffic = options.traffic;
-			deps.suitesConfigured = false;
-		}
+		if (options.traffic) deps.traffic = options.traffic;
 		if (options.previewReservations)
 			deps.previewReservations = options.previewReservations;
 		if (options.trails) deps.trails = options.trails;

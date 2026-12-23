@@ -259,6 +259,28 @@ describe("realizeTrafficRoutingPlan", () => {
 		expect(() => assertDriverProgram(driver)).not.toThrow();
 	});
 
+	it("carries the areas of a geography rule", () => {
+		const geographies = [{ areas: ["GB"], backendIds: ["b1"] }];
+		const { driver } = realizeTrafficRoutingPlan(
+			routing({
+				intent: {
+					service: "web",
+					tenantId: "tenant-a",
+					rules: [
+						{
+							weightStrategy: "geography",
+							geographies,
+							backends: [{ id: "b1" }],
+						},
+					],
+				},
+			}),
+		);
+		expect(driver.resources[0]?.inputs).toMatchObject({
+			rules: [{ weightStrategy: "geography", geographies }],
+		});
+	});
+
 	it("sanitizes the plan id into the deployment and resource names", () => {
 		const { driver } = realizeTrafficRoutingPlan(
 			routing({ planId: "plan/one two!" }),

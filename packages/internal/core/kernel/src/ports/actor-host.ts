@@ -12,11 +12,13 @@ export const ACTOR_HOST_PORT_DESCRIPTOR: PortDescriptor = createPortDescriptor({
 	stability: "preview",
 });
 
+// domain-view:
 export interface FoldEvent {
 	type: string;
 	[key: string]: JsonValue;
 }
 
+// domain-view:
 export interface ActorLease {
 	readonly key: string;
 	readonly holderId: string;

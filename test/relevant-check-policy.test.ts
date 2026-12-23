@@ -1456,12 +1456,21 @@ test("Effect diagnostics follow workspace dependencies and root configs", () => 
 		);
 	}
 	for (const file of [
-		"packages/internal/economics/backend-routing/src/domain/Routing.model.ts",
-		"packages/internal/economics/backend-routing/test/backend-routing-domain.test.ts",
+		"packages/internal/providers/iac/alchemy/src/domain/backend-routing/model.ts",
+		"packages/internal/providers/iac/alchemy/test/backend-routing-domain.test.ts",
+		"packages/internal/providers/ci/gh-actions/test/gh-relay-domain.test.ts",
+		"scripts/test/domain-boundaries.test.ts",
 	]) {
+		const { checks } = plan([file]);
 		assert.ok(
-			plan([file]).checks.some(isDomainBoundaries),
+			checks.some(isDomainBoundaries),
 			`lint:domain-boundaries for ${file}`,
+		);
+		assert.ok(
+			checks.some((check) =>
+				check.args.includes("scripts/test/domain-boundaries.test.ts"),
+			),
+			`domain boundary tests for ${file}`,
 		);
 	}
 });

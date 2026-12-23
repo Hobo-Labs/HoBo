@@ -58,6 +58,29 @@ export type IssuerJournalEvent = Readonly<{
 	data: unknown;
 }>;
 
+const ISSUER_WINNER_EVENT = "cd.IssuerWinner";
+
+type IssuerStream = Readonly<{ streamId: string; tenant: string }>;
+
+function foldIssuerWinner(
+	winner: CdIssuerWinner | undefined,
+	event: IssuerJournalEvent,
+	stream: IssuerStream,
+): CdIssuerWinner {
+	if (
+		winner ||
+		event.streamId !== stream.streamId ||
+		event.tenant !== stream.tenant ||
+		event.seq !== 1 ||
+		event.type !== ISSUER_WINNER_EVENT ||
+		event.v !== 1
+	)
+		throw unavailable();
+	const parsed = winnerSchema.safeParse(event.data);
+	if (!parsed.success) throw unavailable();
+	return parsed.data;
+}
+
 export interface IssuerEventStore {
 	read(streamId: string): AsyncIterable<IssuerJournalEvent>;
 	append(
@@ -278,23 +301,10 @@ export function createIssuerJournalFromEventStore(
 		input.tenant.length > 2048
 	)
 		throw unavailable();
-	const eventType = "cd.IssuerWinner";
 	const read = async (): Promise<CdIssuerWinner | undefined> => {
 		let winner: CdIssuerWinner | undefined;
-		for await (const event of input.store.read(input.streamId)) {
-			if (
-				winner ||
-				event.streamId !== input.streamId ||
-				event.tenant !== input.tenant ||
-				event.seq !== 1 ||
-				event.type !== eventType ||
-				event.v !== 1
-			)
-				throw unavailable();
-			const parsed = winnerSchema.safeParse(event.data);
-			if (!parsed.success) throw unavailable();
-			winner = parsed.data;
-		}
+		for await (const event of input.store.read(input.streamId))
+			winner = foldIssuerWinner(winner, event, input);
 		return winner;
 	};
 	return Object.freeze({
@@ -311,7 +321,7 @@ export function createIssuerJournalFromEventStore(
 			try {
 				const result = await input.store.append(
 					input.streamId,
-					[{ type: eventType, v: 1, data: parsed.data }],
+					[{ type: ISSUER_WINNER_EVENT, v: 1, data: parsed.data }],
 					{
 						expectedSeq: 0,
 						actor: { kind: "system", id: "hobo-cd-issuer" },
@@ -323,14 +333,10 @@ export function createIssuerJournalFromEventStore(
 					result.streamId !== input.streamId ||
 					result.appended.length !== 1 ||
 					result.deduped.length !== 0 ||
-					!event ||
-					event.streamId !== input.streamId ||
-					event.tenant !== input.tenant ||
-					event.seq !== 1 ||
-					event.type !== eventType ||
-					event.v !== 1
+					!event
 				)
 					throw unavailable();
+				foldIssuerWinner(undefined, event, input);
 				return "created" as const;
 			} catch {
 				try {

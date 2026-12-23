@@ -5,6 +5,7 @@ import {
 	reviewChanges,
 	summarizeReviewQuality,
 } from "../src/review.js";
+import { golden, seeded } from "./fixtures/review-golden.js";
 
 const answer = JSON.parse(
 	readFileSync(
@@ -29,6 +30,22 @@ const signal = new AbortController().signal;
 const runner = (findings: unknown[]) => ({
 	run: async () => ({ text: JSON.stringify({ findings }) }),
 });
+const seededReviewer = {
+	async run({ prompt }: { prompt: string }) {
+		const { files }: typeof evidence = JSON.parse(prompt.split("\n")[1] ?? "");
+		const findings = files.flatMap(({ path, lines }) =>
+			lines
+				.filter(({ text }) => text.includes(seeded.evidence))
+				.map(({ line }) => ({ ...seeded, path, line })),
+		);
+		return { text: JSON.stringify({ findings }) };
+	},
+};
+const unexpectedInference = {
+	async run() {
+		throw new Error("unexpected inference");
+	},
+};
 it("binds repeated defects to current lines, preserving identity after rebases", async () => {
 	const initial = await reviewChanges(
 		evidence,
@@ -107,7 +124,11 @@ it("rejects fabricated anchors, schema violations and non-JSON", async () => {
 		).status,
 	).toBe("abstained");
 });
-it("withholds incomplete, generated-only, ambiguous and oversized changes before inference", async () => {
+it("withholds incomplete, empty, ambiguous and oversized changes before inference", async () => {
+	const { files: _, ...withoutFiles } = evidence;
+	expect(
+		await reviewChanges(withoutFiles, unexpectedInference, signal),
+	).toMatchObject({ status: "abstained", reason: "empty-diff" });
 	for (const change of [
 		{ complete: false },
 		{ files: [] },
@@ -120,16 +141,66 @@ it("withholds incomplete, generated-only, ambiguous and oversized changes before
 			(
 				await reviewChanges(
 					{ ...evidence, ...change },
-					{
-						async run() {
-							throw new Error("unexpected inference");
-						},
-					},
+					unexpectedInference,
 					signal,
 				)
 			).status,
 		).toBe("abstained");
 	}
+});
+it("abstains before inference when every changed file is generated", async () => {
+	const { change, generated } = golden.generatedOnly;
+	expect(
+		await reviewChanges(
+			change,
+			unexpectedInference,
+			signal,
+			undefined,
+			generated,
+		),
+	).toMatchObject({
+		status: "abstained",
+		reason: "generated-only",
+		findings: [],
+	});
+});
+it.each([
+	["beside oversized generated output", golden.generatedWithDefect],
+	["in a large change within budget", golden.largeWithDefect],
+])("finds only the seeded source defect %s", async (_, fixture) => {
+	const { change, generated, location } = fixture;
+	const expected = [{ ...seeded, ...location, id: expect.any(String) }];
+	const initial = await reviewChanges(
+		change,
+		seededReviewer,
+		signal,
+		undefined,
+		generated,
+	);
+	expect(initial).toMatchObject({ status: "reviewed" });
+	expect(initial.findings).toEqual(expected);
+	const rerun = await reReviewChanges(
+		change,
+		seededReviewer,
+		signal,
+		{ ...initial, unresolved: [] },
+		[],
+		generated,
+	);
+	expect(rerun.review.findings).toEqual(expected);
+});
+it("rejects a finding cited in an excluded generated file", async () => {
+	const { change, generated } = golden.generatedWithDefect;
+	const path = golden.generatedOnly.change.files[0]?.path;
+	expect(
+		await reviewChanges(
+			change,
+			runner([{ ...seeded, path, line: 500 }]),
+			signal,
+			undefined,
+			generated,
+		),
+	).toMatchObject({ status: "abstained", reason: "unverified-evidence" });
 });
 it("drops results when the revision is cancelled", async () => {
 	const controller = new AbortController();

@@ -16,7 +16,8 @@ runs it in the `runtime` suite of `.github/workflows/pricing-ci.yml`, and
   file with `alchemy/Bundle/Bundle` into `node.mjs`.
 - `test/rivet-engine.mts`: `startEngine`, which starts the `rivetkit` engine
   binary on random free ports below the kernel's ephemeral range, which no
-  `listen(0)` call or outbound socket on the host is handed. It returns the
+  `listen(0)` call or outbound socket on the host is handed, and above port
+  10080, the last port `fetch` refuses to call. It returns the
   engine only after the engine's own log reports its guard port and an
   authenticated `GET /namespaces` answers 200. An engine that exits during
   startup or logs `AddrInUse` is stopped and started again on fresh ports, up

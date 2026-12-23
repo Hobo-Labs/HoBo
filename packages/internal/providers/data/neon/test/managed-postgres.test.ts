@@ -375,6 +375,52 @@ describe("account-owned Neon PostgreSQL", () => {
 			expect(f.stats().posts).toBe(0);
 		},
 	);
+	it("reads every inventory page and refuses a cursor that does not advance", async () => {
+		const project = { id: "careful-river-12345678", owner_id: ORG };
+		const cursors: (string | null)[] = [];
+		const observe = (pages: Record<string, JsonObject>, status = 200) => {
+			cursors.length = 0;
+			const f = fixture();
+			return observeNeonManagedPreflight({
+				providerAccountId: ORG,
+				credentialRef: request.credentialRef,
+				resolveCredential: f.options.resolveCredential,
+				transport: async (call) => {
+					const url = new URL(call.url);
+					if (url.pathname !== "/api/v2/projects") return f.transport(call);
+					const cursor = url.searchParams.get("cursor");
+					cursors.push(cursor);
+					return {
+						status,
+						headers: {},
+						body: JSON.stringify(pages[cursor ?? "first"]),
+					};
+				},
+				clock: () => NOW,
+			});
+		};
+		const first = { projects: [project], pagination: { cursor: "next" } };
+		const last = {
+			projects: [{ ...project, id: "quiet-lake-12345678" }],
+			pagination: { cursor: "" },
+		};
+		expect((await observe({ first, next: last })).activeProjectCount).toBe(2);
+		expect(cursors).toEqual([null, "next"]);
+		const back = (cursor: string) => ({ projects: [], pagination: { cursor } });
+		await expect(observe({ first, next: back("next") })).rejects.toThrow(
+			"cursor",
+		);
+		await expect(
+			observe({ first, next: back("other"), other: back("next") }),
+		).rejects.toThrow("cursor");
+		await expect(observe({ first, next: first })).rejects.toThrow("ambiguous");
+		await expect(
+			observe({
+				first: { projects: [{ ...project, owner_id: "org-foreign" }] },
+			}),
+		).rejects.toThrow("foreign");
+		await expect(observe({ first }, 503)).rejects.toThrow("unavailable");
+	});
 	it("refuses a repository that has not declared the migrated logical namespace", () => {
 		const f = fixture();
 		Reflect.deleteProperty(f.options.repository, "identityNamespace");

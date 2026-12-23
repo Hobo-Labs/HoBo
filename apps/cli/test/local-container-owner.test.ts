@@ -3,12 +3,17 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { resolveLocalContainerSecrets } from "../src/local-containers.js";
+import {
+	resolveLocalContainerSecrets,
+	stopAbandonedLocalContainers,
+	stopInterruptedLocalStart,
+} from "../src/local-containers.js";
 import { LocalStateLockBusyError } from "../src/local-state-lock.js";
 import type { OwnerStoreEntries } from "../src/owner-store-session.js";
 
 const roots: string[] = [];
 afterEach(async () => {
+	vi.restoreAllMocks();
 	await Promise.all(
 		roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
 	);
@@ -171,3 +176,63 @@ it("opens no entries or volume inventory for empty or stale policy", async () =>
 		expect(app.ownerEntries.read).not.toHaveBeenCalled();
 	}
 });
+
+it.runIf(process.platform === "linux")(
+	"denies another account a restart or stop without reading entries or touching containers",
+	async () => {
+		const app = await fixture();
+		const { projectDir, hoboHome } = app.input;
+		await app.resolve();
+		app.ownerEntries.read.mockClear();
+		app.volumes.mockClear();
+		const remove = vi.fn(async (_project: { projectName: string }) => true);
+		const owner = process.getuid?.() ?? 0;
+		vi.spyOn(process, "getuid").mockReturnValue(owner + 1);
+		for (const operation of [
+			app.resolve,
+			() =>
+				stopAbandonedLocalContainers(projectDir, hoboHome, {
+					remove,
+					exists: async () => true,
+				}),
+		]) {
+			const denied: Promise<object | boolean> = operation();
+			await expect(denied).rejects.toThrow("differs from the approved Bindle");
+			for (const state of [app.projectName, projectDir, ...app.values.values()])
+				await expect(denied).rejects.not.toThrow(state);
+		}
+		await expect(
+			stopInterruptedLocalStart(projectDir, hoboHome, remove),
+		).resolves.toBe("unconfirmed");
+		expect(app.ownerEntries.read).not.toHaveBeenCalled();
+		expect(app.volumes).not.toHaveBeenCalled();
+		expect(remove).not.toHaveBeenCalled();
+	},
+);
+
+it.runIf(process.platform === "linux")(
+	"stops leftovers only through the approval and keeps the lease when it is missing",
+	async () => {
+		const { input, projectName } = await fixture();
+		const { projectDir, hoboHome } = input;
+		const remove = vi.fn(async (_project: { projectName: string }) => true);
+		const exists = vi.fn(async (_projectName: string) => true);
+		const stop = () =>
+			stopAbandonedLocalContainers(projectDir, hoboHome, { remove, exists });
+		const interrupted = () =>
+			stopInterruptedLocalStart(projectDir, hoboHome, remove);
+		await expect(stop()).resolves.toBe(true);
+		await expect(interrupted()).resolves.toBe("removed");
+		expect(remove.mock.lastCall?.[0].projectName).toBe(projectName);
+		remove.mockRejectedValueOnce(new Error("engine unavailable"));
+		await expect(interrupted()).resolves.toBe("unconfirmed");
+		remove.mockClear();
+		await rm(join(hoboHome, "local-containers"), { recursive: true });
+		await expect(interrupted()).resolves.toBe("none");
+		await expect(stop()).rejects.toThrow("approval is missing");
+		expect(exists).toHaveBeenCalledWith(projectName);
+		exists.mockResolvedValue(false);
+		await expect(stop()).resolves.toBe(false);
+		expect(remove).not.toHaveBeenCalled();
+	},
+);

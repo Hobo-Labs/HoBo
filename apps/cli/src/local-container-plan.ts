@@ -98,6 +98,10 @@ export const socketPath = "/var/run/docker.sock";
 export function fingerprint(value: string) {
 	return createHash("sha256").update(value).digest("hex");
 }
+export function containerProjectIdentity(canonicalProjectDir: string) {
+	const id = fingerprint(canonicalProjectDir);
+	return { id, projectName: `hobo-${id.slice(0, 20)}` };
+}
 function requireMatch(condition: boolean): asserts condition {
 	if (!condition)
 		throw new Error(
@@ -126,7 +130,7 @@ export async function readContainerApproval(
 ) {
 	const project = await realpath(projectDir);
 	const home = await realpath(hoboHome);
-	const id = fingerprint(project);
+	const { id, projectName } = containerProjectIdentity(project);
 	const dir = join(home, "local-containers");
 	const file = join(dir, `${id}.json`);
 	const distance = relative(project, home);
@@ -153,7 +157,7 @@ export async function readContainerApproval(
 			),
 	);
 	const digest: `sha256:${string}` = `sha256:${fingerprint(raw)}`;
-	return { approval, id, digest, projectName: `hobo-${id.slice(0, 20)}` };
+	return { approval, id, digest, projectName };
 }
 type Compose = z.infer<typeof composeSchema>;
 

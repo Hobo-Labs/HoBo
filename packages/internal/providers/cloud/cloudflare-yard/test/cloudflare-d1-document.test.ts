@@ -23,7 +23,7 @@ import * as Bundle from "alchemy/Bundle/Bundle";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import type { Miniflare } from "miniflare";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
 	cloudflareBindleMappers,
 	describeCloudflarePrimitiveSupport,
@@ -546,6 +546,10 @@ it("keeps a timed-out initialization occupied until the underlying request settl
 					ReturnType<ReturnType<CloudflareD1DocumentDatabase["prepare"]>["all"]>
 			  >
 			| undefined;
+		let markHeld = () => {};
+		const held = new Promise<void>((resolve) => {
+			markHeld = resolve;
+		});
 		let settled: (() => void) | undefined;
 		const completed = new Promise<void>((resolve) => {
 			settled = resolve;
@@ -560,6 +564,7 @@ it("keeps a timed-out initialization occupied until the underlying request settl
 						if (hold)
 							await new Promise<void>((resolve) => {
 								release = resolve;
+								markHeld();
 							});
 						const result = await statement.all();
 						completedResult = result;
@@ -573,12 +578,17 @@ it("keeps a timed-out initialization occupied until the underlying request settl
 		const executor = createCloudflareD1DocumentExecutor({
 			database,
 			maxInFlight: 2,
-			timeoutMs: 100,
+			timeoutMs: 10_000,
 			verify: () => true,
 		});
-		await expect(executor.initialize()).rejects.toBeInstanceOf(
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		const outcome = expect(executor.initialize()).rejects.toBeInstanceOf(
 			AtomicDocumentOutcomeUnknown,
 		);
+		await held;
+		await vi.advanceTimersByTimeAsync(10_000);
+		await outcome;
+		vi.useRealTimers();
 		await expect(executor.initialize()).rejects.toThrow(
 			"initialization_pending",
 		);
@@ -589,6 +599,7 @@ it("keeps a timed-out initialization occupied until the underlying request settl
 		await new Promise<void>((resolve) => setImmediate(resolve));
 		await executor.initialize();
 	} finally {
+		vi.useRealTimers();
 		await simulator.dispose();
 	}
 }, 120_000);

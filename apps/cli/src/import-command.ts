@@ -32,7 +32,7 @@ export interface ImportCommandDeps {
 	readonly adapter?: PulumiAutomationAdapter;
 }
 
-const IMPORT_ACTOR: PrincipalRef = { kind: "user", id: "user:importer" };
+export const IMPORT_ACTOR: PrincipalRef = { kind: "user", id: "user:importer" };
 
 export const RESOURCE_ADOPTED_EVENT = "resource.Adopted";
 

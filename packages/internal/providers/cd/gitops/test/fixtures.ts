@@ -226,5 +226,12 @@ export function fakeGitHub(options: { moveBranchOnce?: boolean } = {}) {
 		head: () => head,
 		files: (sha = head) => commits.get(sha) ?? new Map<string, string>(),
 		commitCount: () => commits.size - 1,
+		push(edit: (files: Map<string, string>) => void) {
+			const files = new Map(commits.get(head) ?? []);
+			edit(files);
+			counter += 1;
+			head = String(counter).padStart(8, "d");
+			commits.set(head, files);
+		},
 	};
 }

@@ -1,53 +1,311 @@
 {
-  "completeRows": [
+  "quote": {
+    "currency": "USD",
+    "minorDigits": 2,
+    "window": {
+      "start": "2026-01-01T00:00:00Z",
+      "end": "2026-01-31T00:00:00Z"
+    },
+    "resources": [
+      {
+        "resource": "compute",
+        "amount": "8",
+        "stoppedAmount": "0",
+        "quantity": "720",
+        "unit": "hour"
+      },
+      {
+        "resource": "disk",
+        "amount": "1",
+        "stoppedAmount": "1"
+      }
+    ],
+    "credit": {
+      "id": "trial",
+      "granted": "20",
+      "applied": "8",
+      "expires": "2026-01-31T00:00:00Z"
+    }
+  },
+  "onTarget": [
     {
-      "providerChargeId": "prov-charge-usage-1",
+      "providerChargeId": "compute-jan",
       "agreementId": "agreement-a",
-      "chargeId": "overage",
+      "chargeId": "compute",
+      "resourceId": "compute",
+      "consumedQuantity": "720",
+      "consumedUnit": "hour",
+      "billingPeriodStart": "2026-01-01T00:00:00Z",
+      "billingPeriodEnd": "2026-01-31T00:00:00Z",
       "chargePeriodStart": "2026-01-01T00:00:00Z",
-      "chargePeriodEnd": "2026-01-31T23:59:59Z",
-      "billedCostDecimal": "1.50",
-      "effectiveCostDecimal": "1.50",
+      "chargePeriodEnd": "2026-01-31T00:00:00Z",
+      "billedCostDecimal": "8.00",
       "currency": "USD",
       "category": "usage",
       "completeness": "complete",
       "focusVersion": "1.4"
     },
     {
-      "providerChargeId": "prov-charge-adj-1",
+      "providerChargeId": "disk-jan",
       "agreementId": "agreement-a",
-      "chargeId": "credit-adjustment",
+      "chargeId": "disk",
+      "resourceId": "disk",
+      "billingPeriodStart": "2026-01-01T00:00:00Z",
+      "billingPeriodEnd": "2026-01-31T00:00:00Z",
       "chargePeriodStart": "2026-01-01T00:00:00Z",
-      "chargePeriodEnd": "2026-01-31T23:59:59Z",
+      "chargePeriodEnd": "2026-01-31T00:00:00Z",
+      "billedCostDecimal": "1.00",
+      "currency": "USD",
+      "category": "usage",
+      "completeness": "complete",
+      "focusVersion": "1.4"
+    },
+    {
+      "providerChargeId": "trial-jan",
+      "agreementId": "agreement-a",
+      "chargeId": "trial",
+      "creditId": "trial",
+      "billingPeriodStart": "2026-01-01T00:00:00Z",
+      "billingPeriodEnd": "2026-01-31T00:00:00Z",
+      "chargePeriodStart": "2026-01-01T00:00:00Z",
+      "chargePeriodEnd": "2026-01-31T00:00:00Z",
+      "billedCostDecimal": "-8.00",
+      "currency": "USD",
+      "category": "credit",
+      "completeness": "complete",
+      "focusVersion": "1.4"
+    }
+  ],
+  "fifthOver": [
+    {
+      "providerChargeId": "compute-jan",
+      "agreementId": "agreement-a",
+      "chargeId": "compute",
+      "resourceId": "compute",
+      "consumedQuantity": "864",
+      "consumedUnit": "hour",
+      "billingPeriodStart": "2026-01-01T00:00:00Z",
+      "billingPeriodEnd": "2026-01-31T00:00:00Z",
+      "chargePeriodStart": "2026-01-01T00:00:00Z",
+      "chargePeriodEnd": "2026-01-31T00:00:00Z",
+      "billedCostDecimal": "9.60",
+      "currency": "USD",
+      "category": "usage",
+      "completeness": "complete",
+      "focusVersion": "1.4"
+    },
+    {
+      "providerChargeId": "disk-jan",
+      "agreementId": "agreement-a",
+      "chargeId": "disk",
+      "resourceId": "disk",
+      "billingPeriodStart": "2026-01-01T00:00:00Z",
+      "billingPeriodEnd": "2026-01-31T00:00:00Z",
+      "chargePeriodStart": "2026-01-01T00:00:00Z",
+      "chargePeriodEnd": "2026-01-31T00:00:00Z",
+      "billedCostDecimal": "1.20",
+      "currency": "USD",
+      "category": "usage",
+      "completeness": "complete",
+      "focusVersion": "1.4"
+    }
+  ],
+  "creditExpired": [
+    {
+      "providerChargeId": "compute-feb",
+      "agreementId": "agreement-a",
+      "chargeId": "compute",
+      "resourceId": "compute",
+      "consumedQuantity": "672",
+      "consumedUnit": "hour",
+      "billingPeriodStart": "2026-01-31T00:00:00Z",
+      "billingPeriodEnd": "2026-02-28T00:00:00Z",
+      "chargePeriodStart": "2026-01-31T00:00:00Z",
+      "chargePeriodEnd": "2026-02-28T00:00:00Z",
+      "billedCostDecimal": "7.47",
+      "currency": "USD",
+      "category": "usage",
+      "completeness": "complete",
+      "focusVersion": "1.4"
+    },
+    {
+      "providerChargeId": "disk-feb",
+      "agreementId": "agreement-a",
+      "chargeId": "disk",
+      "resourceId": "disk",
+      "billingPeriodStart": "2026-01-31T00:00:00Z",
+      "billingPeriodEnd": "2026-02-28T00:00:00Z",
+      "chargePeriodStart": "2026-01-31T00:00:00Z",
+      "chargePeriodEnd": "2026-02-28T00:00:00Z",
+      "billedCostDecimal": "0.93",
+      "currency": "USD",
+      "category": "usage",
+      "completeness": "complete",
+      "focusVersion": "1.4"
+    }
+  ],
+  "stoppedHalfway": [
+    {
+      "providerChargeId": "compute-jan",
+      "agreementId": "agreement-a",
+      "chargeId": "compute",
+      "resourceId": "compute",
+      "consumedQuantity": "360",
+      "consumedUnit": "hour",
+      "billingPeriodStart": "2026-01-01T00:00:00Z",
+      "billingPeriodEnd": "2026-01-31T00:00:00Z",
+      "chargePeriodStart": "2026-01-01T00:00:00Z",
+      "chargePeriodEnd": "2026-01-16T00:00:00Z",
+      "billedCostDecimal": "4.00",
+      "currency": "USD",
+      "category": "usage",
+      "completeness": "complete",
+      "focusVersion": "1.4"
+    },
+    {
+      "providerChargeId": "disk-jan",
+      "agreementId": "agreement-a",
+      "chargeId": "disk",
+      "resourceId": "disk",
+      "billingPeriodStart": "2026-01-01T00:00:00Z",
+      "billingPeriodEnd": "2026-01-31T00:00:00Z",
+      "chargePeriodStart": "2026-01-01T00:00:00Z",
+      "chargePeriodEnd": "2026-01-31T00:00:00Z",
+      "billedCostDecimal": "1.00",
+      "currency": "USD",
+      "category": "usage",
+      "completeness": "complete",
+      "focusVersion": "1.4"
+    }
+  ],
+  "stoppedThroughout": [
+    {
+      "providerChargeId": "disk-feb",
+      "agreementId": "agreement-a",
+      "chargeId": "disk",
+      "resourceId": "disk",
+      "billingPeriodStart": "2026-01-31T00:00:00Z",
+      "billingPeriodEnd": "2026-02-28T00:00:00Z",
+      "chargePeriodStart": "2026-01-31T00:00:00Z",
+      "chargePeriodEnd": "2026-02-28T00:00:00Z",
+      "billedCostDecimal": "0.93",
+      "currency": "USD",
+      "category": "usage",
+      "completeness": "complete",
+      "focusVersion": "1.4"
+    },
+    {
+      "providerChargeId": "snapshot-feb",
+      "agreementId": "agreement-a",
+      "chargeId": "snapshot",
+      "resourceId": "snapshot",
+      "billingPeriodStart": "2026-01-31T00:00:00Z",
+      "billingPeriodEnd": "2026-02-28T00:00:00Z",
+      "chargePeriodStart": "2026-01-31T00:00:00Z",
+      "chargePeriodEnd": "2026-02-28T00:00:00Z",
+      "billedCostDecimal": "0.40",
+      "currency": "USD",
+      "category": "usage",
+      "completeness": "complete",
+      "focusVersion": "1.4"
+    }
+  ],
+  "lateInvoice": [
+    {
+      "providerChargeId": "compute-feb",
+      "agreementId": "agreement-a",
+      "chargeId": "compute",
+      "resourceId": "compute",
+      "consumedQuantity": "672",
+      "consumedUnit": "hour",
+      "billingPeriodStart": "2026-01-31T00:00:00Z",
+      "billingPeriodEnd": "2026-02-28T00:00:00Z",
+      "chargePeriodStart": "2026-01-31T00:00:00Z",
+      "chargePeriodEnd": "2026-02-28T00:00:00Z",
+      "billedCostDecimal": "7.47",
+      "currency": "USD",
+      "category": "usage",
+      "completeness": "complete",
+      "focusVersion": "1.4"
+    },
+    {
+      "providerChargeId": "disk-feb",
+      "agreementId": "agreement-a",
+      "chargeId": "disk",
+      "resourceId": "disk",
+      "billingPeriodStart": "2026-01-31T00:00:00Z",
+      "billingPeriodEnd": "2026-02-28T00:00:00Z",
+      "chargePeriodStart": "2026-01-31T00:00:00Z",
+      "chargePeriodEnd": "2026-02-28T00:00:00Z",
+      "billedCostDecimal": "0.93",
+      "currency": "USD",
+      "category": "usage",
+      "completeness": "complete",
+      "focusVersion": "1.4"
+    },
+    {
+      "providerChargeId": "late-jan",
+      "agreementId": "agreement-a",
+      "chargeId": "late",
+      "resourceId": "compute",
+      "billingPeriodStart": "2026-01-31T00:00:00Z",
+      "billingPeriodEnd": "2026-02-28T00:00:00Z",
+      "chargePeriodStart": "2026-01-20T00:00:00Z",
+      "chargePeriodEnd": "2026-01-31T00:00:00Z",
+      "billedCostDecimal": "1.50",
+      "currency": "USD",
+      "category": "usage",
+      "completeness": "complete",
+      "focusVersion": "1.4"
+    }
+  ],
+  "adjustment": [
+    {
+      "providerChargeId": "compute-jan",
+      "agreementId": "agreement-a",
+      "chargeId": "compute",
+      "resourceId": "compute",
+      "consumedQuantity": "720",
+      "consumedUnit": "hour",
+      "billingPeriodStart": "2026-01-01T00:00:00Z",
+      "billingPeriodEnd": "2026-01-31T00:00:00Z",
+      "chargePeriodStart": "2026-01-01T00:00:00Z",
+      "chargePeriodEnd": "2026-01-31T00:00:00Z",
+      "billedCostDecimal": "8.00",
+      "currency": "USD",
+      "category": "usage",
+      "completeness": "complete",
+      "focusVersion": "1.4"
+    },
+    {
+      "providerChargeId": "disk-jan",
+      "agreementId": "agreement-a",
+      "chargeId": "disk",
+      "resourceId": "disk",
+      "billingPeriodStart": "2026-01-01T00:00:00Z",
+      "billingPeriodEnd": "2026-01-31T00:00:00Z",
+      "chargePeriodStart": "2026-01-01T00:00:00Z",
+      "chargePeriodEnd": "2026-01-31T00:00:00Z",
+      "billedCostDecimal": "1.00",
+      "currency": "USD",
+      "category": "usage",
+      "completeness": "complete",
+      "focusVersion": "1.4"
+    },
+    {
+      "providerChargeId": "refund-jan",
+      "agreementId": "agreement-a",
+      "chargeId": "refund",
+      "resourceId": "compute",
+      "billingPeriodStart": "2026-01-01T00:00:00Z",
+      "billingPeriodEnd": "2026-01-31T00:00:00Z",
+      "chargePeriodStart": "2026-01-01T00:00:00Z",
+      "chargePeriodEnd": "2026-01-31T00:00:00Z",
       "billedCostDecimal": "-0.25",
       "currency": "USD",
       "category": "adjustment",
       "completeness": "complete",
       "focusVersion": "1.4"
     }
-  ],
-  "partialRow": {
-    "providerChargeId": "prov-charge-partial",
-    "agreementId": "agreement-a",
-    "chargeId": "unknown",
-    "chargePeriodStart": "2026-01-01T00:00:00Z",
-    "chargePeriodEnd": "2026-01-31T23:59:59Z",
-    "billedCostDecimal": "9.99",
-    "currency": "USD",
-    "category": "usage",
-    "completeness": "partial",
-    "focusVersion": "1.4"
-  },
-  "duplicateRow": {
-    "providerChargeId": "prov-charge-usage-1",
-    "agreementId": "agreement-a",
-    "chargeId": "overage",
-    "chargePeriodStart": "2026-01-01T00:00:00Z",
-    "chargePeriodEnd": "2026-01-31T23:59:59Z",
-    "billedCostDecimal": "1.50",
-    "currency": "USD",
-    "category": "usage",
-    "completeness": "complete",
-    "focusVersion": "1.4"
-  }
+  ]
 }

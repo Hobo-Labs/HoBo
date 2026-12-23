@@ -1,0 +1,9 @@
+---
+import { dataPath, nodRevision, sharingDefaults } from "../lib/examples/browser/nod/data-path";
+import "../styles/nod-data-path.css";
+---
+
+<details data-nod-data class="data-path">
+	<summary>Where your data goes</summary>
+	<div set:html={dataPath(sharingDefaults(nodRevision))} />
+</details>

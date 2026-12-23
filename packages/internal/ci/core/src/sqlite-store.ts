@@ -124,6 +124,7 @@ function jobKey(job: Job): string {
 export class SqliteCiStore {
 	private readonly db: SqliteConnection;
 	private readonly leases: LeaseStore;
+	private lastClaimedInstallation: number | null = null;
 	constructor(
 		path: string,
 		private readonly options: {
@@ -895,9 +896,11 @@ export class SqliteCiStore {
 				.run(MAX_WEBHOOK_ATTEMPTS, at);
 			const found = this.db
 				.prepare(
-					"SELECT delivery_id,event,installation_id,repository_id,raw_body,received_at FROM webhook_inbox WHERE completed=0 AND quarantined=0 AND claim_until<=? ORDER BY seq LIMIT 1",
+					`SELECT delivery_id,event,installation_id,repository_id,raw_body,received_at FROM webhook_inbox WHERE seq=(
+					   SELECT seq FROM webhook_inbox WHERE completed=0 AND quarantined=0 AND claim_until<=?1
+					   ORDER BY CASE WHEN ?2 IS NULL THEN seq END, installation_id<=?2, installation_id, seq LIMIT 1)`,
 				)
-				.get(at);
+				.get(at, this.lastClaimedInstallation);
 			if (!found) return undefined;
 			const row = InboxRow.extend({ raw_body: z.instanceof(Uint8Array) }).parse(
 				found,
@@ -908,6 +911,7 @@ export class SqliteCiStore {
 					"UPDATE webhook_inbox SET claim_token=?,claim_until=?,attempts=attempts+1 WHERE delivery_id=?",
 				)
 				.run(token, at + leaseMs, row.delivery_id);
+			this.lastClaimedInstallation = row.installation_id;
 			return {
 				deliveryId: row.delivery_id,
 				event: row.event,

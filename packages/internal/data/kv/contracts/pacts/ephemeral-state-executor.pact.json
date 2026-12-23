@@ -38,6 +38,13 @@
 				"body": {
 					"kind": "error",
 					"message": "NOSCRIPT No matching script. Please use EVAL."
+				},
+				"matchingRules": {
+					"body": {
+						"$.message": {
+							"matchers": [{ "match": "regex", "regex": "^NOSCRIPT " }]
+						}
+					}
 				}
 			}
 		},

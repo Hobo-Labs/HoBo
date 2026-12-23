@@ -4,6 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
+const STDERR = 2;
+
 export type WorkspaceBuild = (
 	root: string,
 	args: readonly string[],
@@ -90,7 +92,7 @@ export const turboBuild: WorkspaceBuild = (
 		const child = spawn(command, withStoreDir(args, storeDir), {
 			cwd: root,
 			env: { ...process.env, TURBO_TELEMETRY_DISABLED: "1" },
-			stdio: ["ignore", process.stderr, process.stderr],
+			stdio: ["ignore", STDERR, STDERR],
 			signal,
 		});
 		const stop = () => child.kill();

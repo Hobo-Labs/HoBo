@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { type SpawnSyncReturns, spawnSync } from "node:child_process";
 import {
@@ -163,7 +164,7 @@ it("the current gate records successful PR evidence and consumes it from a trust
 	}
 	assert.equal(
 		lookup?.if,
-		"github.job == 'validate' && github.event_name == 'merge_group' && steps.group-tree.outputs.unchanged != 'true'",
+		"github.job == 'validate' && github.event_name == 'merge_group' && steps.group-tree.outputs.unchanged != 'true' && steps.group-head.outputs.refresh == 'false'",
 	);
 	assert.match(
 		asText(lookup?.run) ?? "",

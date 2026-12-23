@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file provider_manifest.proto.
  */
 export const file_provider_manifest: GenFile = /*@__PURE__*/
-  fileDesc("Chdwcm92aWRlcl9tYW5pZmVzdC5wcm90bxIVaG9iby5wcm92aWRlcm1hbmlmZXN0IrcCChBQcm92aWRlck1hbmlmZXN0Eg4KBnNjaGVtYRgBIAEoCRI5Cghwcm92aWRlchgCIAEoCzInLmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5Qcm92aWRlcklkZW50aXR5EjAKBGF1dGgYAyABKAsyIi5ob2JvLnByb3ZpZGVybWFuaWZlc3QuQXV0aFNlY3Rpb24SPgoMY2FwYWJpbGl0aWVzGAQgASgLMiguaG9iby5wcm92aWRlcm1hbmlmZXN0LkNhcGFiaWxpdHlTZWN0aW9uEjYKB2JpbGxpbmcYBSABKAsyJS5ob2JvLnByb3ZpZGVybWFuaWZlc3QuQmlsbGluZ1NlY3Rpb24SLgoDYXBpGAYgASgLMiEuaG9iby5wcm92aWRlcm1hbmlmZXN0LkFwaVNlY3Rpb24iWwoQUHJvdmlkZXJJZGVudGl0eRIKCgJpZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSEAoIaG9tZXBhZ2UYAyABKAkSEwoLZGVzY3JpcHRpb24YBCABKAkiOgoJU291cmNlUmVmEgsKA3VybBgBIAEoCRISCgpjaGVja2VkX2F0GAIgASgJEgwKBG5vdGUYAyABKAkihgEKC0F1dGhTZWN0aW9uEg4KBmlzc3VlchgBIAEoCRIuCgVmbG93cxgCIAMoCzIfLmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5BdXRoRmxvdxIbChNyZXNvdXJjZV9pbmRpY2F0b3JzGAMgAygJEhoKEnRva2VuX2xpZmV0aW1lX3NlYxgEIAEoBSIuCglBdXRoU2NvcGUSDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCSKLAwoIQXV0aEZsb3cSCgoCaWQYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSMAoGc2NvcGVzGAMgAygLMiAuaG9iby5wcm92aWRlcm1hbmlmZXN0LkF1dGhTY29wZRIzCgZvYXV0aDIYCiABKAsyIS5ob2JvLnByb3ZpZGVybWFuaWZlc3QuT0F1dGgyRmxvd0gAEjQKB2F1dGhfbWQYCyABKAsyIS5ob2JvLnByb3ZpZGVybWFuaWZlc3QuQXV0aE1kRmxvd0gAEkQKD29pZGNfZmVkZXJhdGlvbhgMIAEoCzIpLmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5PaWRjRmVkZXJhdGlvbkZsb3dIABI0CgdhcGlfa2V5GA0gASgLMiEuaG9iby5wcm92aWRlcm1hbmlmZXN0LkFwaUtleUZsb3dIABI9CglleHRlbnNpb24YDiABKAsyKC5ob2JvLnByb3ZpZGVybWFuaWZlc3QuRXh0ZW5zaW9uQXV0aEZsb3dIAEIGCgRmbG93IuwBCgpPQXV0aDJGbG93Eg0KBWdyYW50GAEgASgJEh4KFmF1dGhvcml6YXRpb25fZW5kcG9pbnQYAiABKAkSFgoOdG9rZW5fZW5kcG9pbnQYAyABKAkSJQodZGV2aWNlX2F1dGhvcml6YXRpb25fZW5kcG9pbnQYBCABKAkSFAoMbWV0YWRhdGFfdXJsGAUgASgJEgwKBHBrY2UYBiABKAkSEAoIYXVkaWVuY2UYByABKAkSGwoTY2xpZW50X3JlZ2lzdHJhdGlvbhgIIAEoCRIdChVyZWdpc3RyYXRpb25fZW5kcG9pbnQYCSABKAkiaQoKQXV0aE1kRmxvdxIQCghyZXNvdXJjZRgBIAEoCRIUCgxkb2N1bWVudF91cmwYAiABKAkSHgoWYW5vbnltb3VzX3JlZ2lzdHJhdGlvbhgDIAEoCBITCgtodW1hbl9jbGFpbRgEIAEoCCI4ChJPaWRjRmVkZXJhdGlvbkZsb3cSEAoIYXVkaWVuY2UYASABKAkSEAoIZXhjaGFuZ2UYAiABKAkiPgoKQXBpS2V5RmxvdxIOCgZoZWFkZXIYASABKAkSDgoGcHJlZml4GAIgASgJEhAKCHJvdGF0aW9uGAMgASgJIpYBChFFeHRlbnNpb25BdXRoRmxvdxIMCgR0eXBlGAEgASgJEkQKBnBhcmFtcxgCIAMoCzI0LmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5FeHRlbnNpb25BdXRoRmxvdy5QYXJhbXNFbnRyeRotCgtQYXJhbXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBImAKEUNhcGFiaWxpdHlTZWN0aW9uEg8KB3JlZ2lvbnMYASADKAkSOgoIbWFwcGluZ3MYAiADKAsyKC5ob2JvLnByb3ZpZGVybWFuaWZlc3QuQ2FwYWJpbGl0eU1hcHBpbmciygEKEUNhcGFiaWxpdHlNYXBwaW5nEgoKAmlkGAEgASgJEgwKBHBvcnQYAiABKAkSFgoOcmVzb3VyY2VfY2xhc3MYAyABKAkSGAoQcHJvdmlkZXJfc2VydmljZRgEIAEoCRIQCghmZWF0dXJlcxgFIAMoCRIPCgdyZWdpb25zGAYgAygJEhEKCXN0YWJpbGl0eRgHIAEoCRIPCgd2ZXJzaW9uGAggASgJEhAKCHByb2ZpbGVzGAkgAygJEhAKCHByb2R1Y3RzGAogAygJIqYCCg5CaWxsaW5nU2VjdGlvbhIQCghjdXJyZW5jeRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJEhYKDmVmZmVjdGl2ZV9mcm9tGAMgASgJEhwKD2VmZmVjdGl2ZV91bnRpbBgEIAEoCUgAiAEBEjAKBnNvdXJjZRgFIAEoCzIgLmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5Tb3VyY2VSZWYSPAoJYmlsbGFibGVzGAYgAygLMikuaG9iby5wcm92aWRlcm1hbmlmZXN0LkJpbGxhYmxlRGVmaW5pdGlvbhI3Cghwcm9kdWN0cxgHIAMoCzIlLmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5CaWxsaW5nUHJvZHVjdEISChBfZWZmZWN0aXZlX3VudGlsIv8BChJCaWxsYWJsZURlZmluaXRpb24SCgoCaWQYASABKAkSEAoIY2F0ZWdvcnkYAiABKAkSDAoEdW5pdBgDIAEoCRITCgthZ2dyZWdhdGlvbhgEIAEoCRIRCglpbmNyZW1lbnQYBSABKAkSEwoLZGVzY3JpcHRpb24YBiABKAkSTQoKYXR0cmlidXRlcxgHIAMoCzI5LmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5CaWxsYWJsZURlZmluaXRpb24uQXR0cmlidXRlc0VudHJ5GjEKD0F0dHJpYnV0ZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIoQCCg5CaWxsaW5nUHJvZHVjdBIKCgJpZBgBIAEoCRIUCgxkaXNwbGF5X25hbWUYAiABKAkSDAoEa2luZBgDIAEoCRIRCgliaWxsYWJsZXMYBCADKAkSMQoFcGxhbnMYBSADKAsyIi5ob2JvLnByb3ZpZGVybWFuaWZlc3QuQmlsbGluZ1BsYW4SSQoKYXR0cmlidXRlcxgGIAMoCzI1LmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5CaWxsaW5nUHJvZHVjdC5BdHRyaWJ1dGVzRW50cnkaMQoPQXR0cmlidXRlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEilwEKC0JpbGxpbmdQbGFuEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIuCgdjaGFyZ2VzGAMgAygLMh0uaG9iby5wcm92aWRlcm1hbmlmZXN0LkNoYXJnZRI2CghpbmNsdWRlZBgEIAMoCzIkLmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5JbmNsdWRlZFVzYWdlIscCCgZDaGFyZ2USCgoCaWQYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSNQoEd2hlbhgDIAMoCzInLmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5DaGFyZ2UuV2hlbkVudHJ5EjsKCXJlY3VycmluZxgKIAEoCzImLmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5SZWN1cnJpbmdDaGFyZ2VIABI3CgdtZXRlcmVkGAsgASgLMiQuaG9iby5wcm92aWRlcm1hbmlmZXN0Lk1ldGVyZWRDaGFyZ2VIABI5CghleHRlcm5hbBgMIAEoCzIlLmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5FeHRlcm5hbENoYXJnZUgAGisKCVdoZW5FbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBQgcKBW1vZGVsIlAKD1JlY3VycmluZ0NoYXJnZRIQCghpbnRlcnZhbBgBIAEoCRIOCgZhbW91bnQYAiABKAkSDgoGdGltaW5nGAMgASgJEgsKA3BlchgEIAEoCSLvAQoNTWV0ZXJlZENoYXJnZRIQCghiaWxsYWJsZRgBIAEoCRIOCgZ0aW1pbmcYAiABKAkSFAoKdW5pdF9wcmljZRgDIAEoCUgAEjUKB3BhY2thZ2UYBCABKAsyIi5ob2JvLnByb3ZpZGVybWFuaWZlc3QuUGFja2FnZVJhdGVIABI0CglncmFkdWF0ZWQYBSABKAsyHy5ob2JvLnByb3ZpZGVybWFuaWZlc3QuVGllckxpc3RIABIxCgZ2b2x1bWUYBiABKAsyHy5ob2JvLnByb3ZpZGVybWFuaWZlc3QuVGllckxpc3RIAEIGCgRyYXRlIjkKC1BhY2thZ2VSYXRlEgsKA3BlchgBIAEoCRIOCgZhbW91bnQYAiABKAkSDQoFd2hvbGUYAyABKAgiOgoIVGllckxpc3QSLgoFdGllcnMYASADKAsyHy5ob2JvLnByb3ZpZGVybWFuaWZlc3QuUmF0ZVRpZXIiTgoIUmF0ZVRpZXISEgoFdXBfdG8YASABKAlIAIgBARISCgp1bml0X3ByaWNlGAIgASgJEhAKCGZsYXRfZmVlGAMgASgJQggKBl91cF90byKRAQoORXh0ZXJuYWxDaGFyZ2USDQoFbW9kZWwYASABKAkSQQoGcGFyYW1zGAIgAygLMjEuaG9iby5wcm92aWRlcm1hbmlmZXN0LkV4dGVybmFsQ2hhcmdlLlBhcmFtc0VudHJ5Gi0KC1BhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiQgoNSW5jbHVkZWRVc2FnZRIQCghiaWxsYWJsZRgBIAEoCRIQCghxdWFudGl0eRgCIAEoCRINCgVyZXNldBgDIAEoCSJyCgpBcGlTZWN0aW9uEi0KBXNwZWNzGAEgAygLMh4uaG9iby5wcm92aWRlcm1hbmlmZXN0LkFwaVNwZWMSNQoLbWNwX3NlcnZlcnMYAiADKAsyIC5ob2JvLnByb3ZpZGVybWFuaWZlc3QuTWNwU2VydmVyInUKB0FwaVNwZWMSCgoCaWQYASABKAkSDgoGZm9ybWF0GAIgASgJEgsKA3VybBgDIAEoCRIMCgRwYXRoGAQgASgJEhAKCGJhc2VfdXJsGAUgASgJEgwKBGF1dGgYBiADKAkSEwoLZGVzY3JpcHRpb24YByABKAkiWgoJTWNwU2VydmVyEgoKAmlkGAEgASgJEgsKA3VybBgCIAEoCRIRCgl0cmFuc3BvcnQYAyABKAkSDAoEYXV0aBgEIAMoCRITCgtkZXNjcmlwdGlvbhgFIAEoCWIGcHJvdG8z");
+  fileDesc("Chdwcm92aWRlcl9tYW5pZmVzdC5wcm90bxIVaG9iby5wcm92aWRlcm1hbmlmZXN0IuwCChBQcm92aWRlck1hbmlmZXN0Eg4KBnNjaGVtYRgBIAEoCRI5Cghwcm92aWRlchgCIAEoCzInLmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5Qcm92aWRlcklkZW50aXR5EjAKBGF1dGgYAyABKAsyIi5ob2JvLnByb3ZpZGVybWFuaWZlc3QuQXV0aFNlY3Rpb24SPgoMY2FwYWJpbGl0aWVzGAQgASgLMiguaG9iby5wcm92aWRlcm1hbmlmZXN0LkNhcGFiaWxpdHlTZWN0aW9uEjYKB2JpbGxpbmcYBSABKAsyJS5ob2JvLnByb3ZpZGVybWFuaWZlc3QuQmlsbGluZ1NlY3Rpb24SLgoDYXBpGAYgASgLMiEuaG9iby5wcm92aWRlcm1hbmlmZXN0LkFwaVNlY3Rpb24SMwoFdGVybXMYByABKAsyJC5ob2JvLnByb3ZpZGVybWFuaWZlc3QuUHJvdmlkZXJUZXJtcyIxCg1Qcm92aWRlclRlcm1zEgsKA3VybBgBIAEoCRITCgtyZXZpZXdlZF9vbhgCIAEoCSJbChBQcm92aWRlcklkZW50aXR5EgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIQCghob21lcGFnZRgDIAEoCRITCgtkZXNjcmlwdGlvbhgEIAEoCSI6CglTb3VyY2VSZWYSCwoDdXJsGAEgASgJEhIKCmNoZWNrZWRfYXQYAiABKAkSDAoEbm90ZRgDIAEoCSKGAQoLQXV0aFNlY3Rpb24SDgoGaXNzdWVyGAEgASgJEi4KBWZsb3dzGAIgAygLMh8uaG9iby5wcm92aWRlcm1hbmlmZXN0LkF1dGhGbG93EhsKE3Jlc291cmNlX2luZGljYXRvcnMYAyADKAkSGgoSdG9rZW5fbGlmZXRpbWVfc2VjGAQgASgFIi4KCUF1dGhTY29wZRIMCgRuYW1lGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJIosDCghBdXRoRmxvdxIKCgJpZBgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIwCgZzY29wZXMYAyADKAsyIC5ob2JvLnByb3ZpZGVybWFuaWZlc3QuQXV0aFNjb3BlEjMKBm9hdXRoMhgKIAEoCzIhLmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5PQXV0aDJGbG93SAASNAoHYXV0aF9tZBgLIAEoCzIhLmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5BdXRoTWRGbG93SAASRAoPb2lkY19mZWRlcmF0aW9uGAwgASgLMikuaG9iby5wcm92aWRlcm1hbmlmZXN0Lk9pZGNGZWRlcmF0aW9uRmxvd0gAEjQKB2FwaV9rZXkYDSABKAsyIS5ob2JvLnByb3ZpZGVybWFuaWZlc3QuQXBpS2V5Rmxvd0gAEj0KCWV4dGVuc2lvbhgOIAEoCzIoLmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5FeHRlbnNpb25BdXRoRmxvd0gAQgYKBGZsb3ci7AEKCk9BdXRoMkZsb3cSDQoFZ3JhbnQYASABKAkSHgoWYXV0aG9yaXphdGlvbl9lbmRwb2ludBgCIAEoCRIWCg50b2tlbl9lbmRwb2ludBgDIAEoCRIlCh1kZXZpY2VfYXV0aG9yaXphdGlvbl9lbmRwb2ludBgEIAEoCRIUCgxtZXRhZGF0YV91cmwYBSABKAkSDAoEcGtjZRgGIAEoCRIQCghhdWRpZW5jZRgHIAEoCRIbChNjbGllbnRfcmVnaXN0cmF0aW9uGAggASgJEh0KFXJlZ2lzdHJhdGlvbl9lbmRwb2ludBgJIAEoCSJpCgpBdXRoTWRGbG93EhAKCHJlc291cmNlGAEgASgJEhQKDGRvY3VtZW50X3VybBgCIAEoCRIeChZhbm9ueW1vdXNfcmVnaXN0cmF0aW9uGAMgASgIEhMKC2h1bWFuX2NsYWltGAQgASgIIjgKEk9pZGNGZWRlcmF0aW9uRmxvdxIQCghhdWRpZW5jZRgBIAEoCRIQCghleGNoYW5nZRgCIAEoCSI+CgpBcGlLZXlGbG93Eg4KBmhlYWRlchgBIAEoCRIOCgZwcmVmaXgYAiABKAkSEAoIcm90YXRpb24YAyABKAkilgEKEUV4dGVuc2lvbkF1dGhGbG93EgwKBHR5cGUYASABKAkSRAoGcGFyYW1zGAIgAygLMjQuaG9iby5wcm92aWRlcm1hbmlmZXN0LkV4dGVuc2lvbkF1dGhGbG93LlBhcmFtc0VudHJ5Gi0KC1BhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiYAoRQ2FwYWJpbGl0eVNlY3Rpb24SDwoHcmVnaW9ucxgBIAMoCRI6CghtYXBwaW5ncxgCIAMoCzIoLmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5DYXBhYmlsaXR5TWFwcGluZyLKAQoRQ2FwYWJpbGl0eU1hcHBpbmcSCgoCaWQYASABKAkSDAoEcG9ydBgCIAEoCRIWCg5yZXNvdXJjZV9jbGFzcxgDIAEoCRIYChBwcm92aWRlcl9zZXJ2aWNlGAQgASgJEhAKCGZlYXR1cmVzGAUgAygJEg8KB3JlZ2lvbnMYBiADKAkSEQoJc3RhYmlsaXR5GAcgASgJEg8KB3ZlcnNpb24YCCABKAkSEAoIcHJvZmlsZXMYCSADKAkSEAoIcHJvZHVjdHMYCiADKAkipgIKDkJpbGxpbmdTZWN0aW9uEhAKCGN1cnJlbmN5GAEgASgJEg8KB3ZlcnNpb24YAiABKAkSFgoOZWZmZWN0aXZlX2Zyb20YAyABKAkSHAoPZWZmZWN0aXZlX3VudGlsGAQgASgJSACIAQESMAoGc291cmNlGAUgASgLMiAuaG9iby5wcm92aWRlcm1hbmlmZXN0LlNvdXJjZVJlZhI8CgliaWxsYWJsZXMYBiADKAsyKS5ob2JvLnByb3ZpZGVybWFuaWZlc3QuQmlsbGFibGVEZWZpbml0aW9uEjcKCHByb2R1Y3RzGAcgAygLMiUuaG9iby5wcm92aWRlcm1hbmlmZXN0LkJpbGxpbmdQcm9kdWN0QhIKEF9lZmZlY3RpdmVfdW50aWwi/wEKEkJpbGxhYmxlRGVmaW5pdGlvbhIKCgJpZBgBIAEoCRIQCghjYXRlZ29yeRgCIAEoCRIMCgR1bml0GAMgASgJEhMKC2FnZ3JlZ2F0aW9uGAQgASgJEhEKCWluY3JlbWVudBgFIAEoCRITCgtkZXNjcmlwdGlvbhgGIAEoCRJNCgphdHRyaWJ1dGVzGAcgAygLMjkuaG9iby5wcm92aWRlcm1hbmlmZXN0LkJpbGxhYmxlRGVmaW5pdGlvbi5BdHRyaWJ1dGVzRW50cnkaMQoPQXR0cmlidXRlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEihAIKDkJpbGxpbmdQcm9kdWN0EgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIMCgRraW5kGAMgASgJEhEKCWJpbGxhYmxlcxgEIAMoCRIxCgVwbGFucxgFIAMoCzIiLmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5CaWxsaW5nUGxhbhJJCgphdHRyaWJ1dGVzGAYgAygLMjUuaG9iby5wcm92aWRlcm1hbmlmZXN0LkJpbGxpbmdQcm9kdWN0LkF0dHJpYnV0ZXNFbnRyeRoxCg9BdHRyaWJ1dGVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASKXAQoLQmlsbGluZ1BsYW4SCgoCaWQYASABKAkSFAoMZGlzcGxheV9uYW1lGAIgASgJEi4KB2NoYXJnZXMYAyADKAsyHS5ob2JvLnByb3ZpZGVybWFuaWZlc3QuQ2hhcmdlEjYKCGluY2x1ZGVkGAQgAygLMiQuaG9iby5wcm92aWRlcm1hbmlmZXN0LkluY2x1ZGVkVXNhZ2UixwIKBkNoYXJnZRIKCgJpZBgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRI1CgR3aGVuGAMgAygLMicuaG9iby5wcm92aWRlcm1hbmlmZXN0LkNoYXJnZS5XaGVuRW50cnkSOwoJcmVjdXJyaW5nGAogASgLMiYuaG9iby5wcm92aWRlcm1hbmlmZXN0LlJlY3VycmluZ0NoYXJnZUgAEjcKB21ldGVyZWQYCyABKAsyJC5ob2JvLnByb3ZpZGVybWFuaWZlc3QuTWV0ZXJlZENoYXJnZUgAEjkKCGV4dGVybmFsGAwgASgLMiUuaG9iby5wcm92aWRlcm1hbmlmZXN0LkV4dGVybmFsQ2hhcmdlSAAaKwoJV2hlbkVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCBwoFbW9kZWwiUAoPUmVjdXJyaW5nQ2hhcmdlEhAKCGludGVydmFsGAEgASgJEg4KBmFtb3VudBgCIAEoCRIOCgZ0aW1pbmcYAyABKAkSCwoDcGVyGAQgASgJIu8BCg1NZXRlcmVkQ2hhcmdlEhAKCGJpbGxhYmxlGAEgASgJEg4KBnRpbWluZxgCIAEoCRIUCgp1bml0X3ByaWNlGAMgASgJSAASNQoHcGFja2FnZRgEIAEoCzIiLmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5QYWNrYWdlUmF0ZUgAEjQKCWdyYWR1YXRlZBgFIAEoCzIfLmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5UaWVyTGlzdEgAEjEKBnZvbHVtZRgGIAEoCzIfLmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5UaWVyTGlzdEgAQgYKBHJhdGUiOQoLUGFja2FnZVJhdGUSCwoDcGVyGAEgASgJEg4KBmFtb3VudBgCIAEoCRINCgV3aG9sZRgDIAEoCCI6CghUaWVyTGlzdBIuCgV0aWVycxgBIAMoCzIfLmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5SYXRlVGllciJOCghSYXRlVGllchISCgV1cF90bxgBIAEoCUgAiAEBEhIKCnVuaXRfcHJpY2UYAiABKAkSEAoIZmxhdF9mZWUYAyABKAlCCAoGX3VwX3RvIpEBCg5FeHRlcm5hbENoYXJnZRINCgVtb2RlbBgBIAEoCRJBCgZwYXJhbXMYAiADKAsyMS5ob2JvLnByb3ZpZGVybWFuaWZlc3QuRXh0ZXJuYWxDaGFyZ2UuUGFyYW1zRW50cnkaLQoLUGFyYW1zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJCCg1JbmNsdWRlZFVzYWdlEhAKCGJpbGxhYmxlGAEgASgJEhAKCHF1YW50aXR5GAIgASgJEg0KBXJlc2V0GAMgASgJInIKCkFwaVNlY3Rpb24SLQoFc3BlY3MYASADKAsyHi5ob2JvLnByb3ZpZGVybWFuaWZlc3QuQXBpU3BlYxI1CgttY3Bfc2VydmVycxgCIAMoCzIgLmhvYm8ucHJvdmlkZXJtYW5pZmVzdC5NY3BTZXJ2ZXIidQoHQXBpU3BlYxIKCgJpZBgBIAEoCRIOCgZmb3JtYXQYAiABKAkSCwoDdXJsGAMgASgJEgwKBHBhdGgYBCABKAkSEAoIYmFzZV91cmwYBSABKAkSDAoEYXV0aBgGIAMoCRITCgtkZXNjcmlwdGlvbhgHIAEoCSJaCglNY3BTZXJ2ZXISCgoCaWQYASABKAkSCwoDdXJsGAIgASgJEhEKCXRyYW5zcG9ydBgDIAEoCRIMCgRhdXRoGAQgAygJEhMKC2Rlc2NyaXB0aW9uGAUgASgJYgZwcm90bzM");
 
 /**
  * @generated from message hobo.providermanifest.ProviderManifest
@@ -51,6 +51,11 @@ export type ProviderManifest = Message<"hobo.providermanifest.ProviderManifest">
    * @generated from field: hobo.providermanifest.ApiSection api = 6;
    */
   api?: ApiSection | undefined;
+
+  /**
+   * @generated from field: hobo.providermanifest.ProviderTerms terms = 7;
+   */
+  terms?: ProviderTerms | undefined;
 };
 
 /**
@@ -59,6 +64,28 @@ export type ProviderManifest = Message<"hobo.providermanifest.ProviderManifest">
  */
 export const ProviderManifestSchema: GenMessage<ProviderManifest> = /*@__PURE__*/
   messageDesc(file_provider_manifest, 0);
+
+/**
+ * @generated from message hobo.providermanifest.ProviderTerms
+ */
+export type ProviderTerms = Message<"hobo.providermanifest.ProviderTerms"> & {
+  /**
+   * @generated from field: string url = 1;
+   */
+  url: string;
+
+  /**
+   * @generated from field: string reviewed_on = 2;
+   */
+  reviewedOn: string;
+};
+
+/**
+ * Describes the message hobo.providermanifest.ProviderTerms.
+ * Use `create(ProviderTermsSchema)` to create a new message.
+ */
+export const ProviderTermsSchema: GenMessage<ProviderTerms> = /*@__PURE__*/
+  messageDesc(file_provider_manifest, 1);
 
 /**
  * @generated from message hobo.providermanifest.ProviderIdentity
@@ -90,7 +117,7 @@ export type ProviderIdentity = Message<"hobo.providermanifest.ProviderIdentity">
  * Use `create(ProviderIdentitySchema)` to create a new message.
  */
 export const ProviderIdentitySchema: GenMessage<ProviderIdentity> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 1);
+  messageDesc(file_provider_manifest, 2);
 
 /**
  * Where a transcribed third-party fact came from and the date a human checked it.
@@ -119,7 +146,7 @@ export type SourceRef = Message<"hobo.providermanifest.SourceRef"> & {
  * Use `create(SourceRefSchema)` to create a new message.
  */
 export const SourceRefSchema: GenMessage<SourceRef> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 2);
+  messageDesc(file_provider_manifest, 3);
 
 /**
  * @generated from message hobo.providermanifest.AuthSection
@@ -151,7 +178,7 @@ export type AuthSection = Message<"hobo.providermanifest.AuthSection"> & {
  * Use `create(AuthSectionSchema)` to create a new message.
  */
 export const AuthSectionSchema: GenMessage<AuthSection> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 3);
+  messageDesc(file_provider_manifest, 4);
 
 /**
  * @generated from message hobo.providermanifest.AuthScope
@@ -173,7 +200,7 @@ export type AuthScope = Message<"hobo.providermanifest.AuthScope"> & {
  * Use `create(AuthScopeSchema)` to create a new message.
  */
 export const AuthScopeSchema: GenMessage<AuthScope> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 4);
+  messageDesc(file_provider_manifest, 5);
 
 /**
  * @generated from message hobo.providermanifest.AuthFlow
@@ -235,7 +262,7 @@ export type AuthFlow = Message<"hobo.providermanifest.AuthFlow"> & {
  * Use `create(AuthFlowSchema)` to create a new message.
  */
 export const AuthFlowSchema: GenMessage<AuthFlow> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 5);
+  messageDesc(file_provider_manifest, 6);
 
 /**
  * @generated from message hobo.providermanifest.OAuth2Flow
@@ -292,7 +319,7 @@ export type OAuth2Flow = Message<"hobo.providermanifest.OAuth2Flow"> & {
  * Use `create(OAuth2FlowSchema)` to create a new message.
  */
 export const OAuth2FlowSchema: GenMessage<OAuth2Flow> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 6);
+  messageDesc(file_provider_manifest, 7);
 
 /**
  * auth.md agent registration: the protected resource whose OAuth Protected
@@ -327,7 +354,7 @@ export type AuthMdFlow = Message<"hobo.providermanifest.AuthMdFlow"> & {
  * Use `create(AuthMdFlowSchema)` to create a new message.
  */
 export const AuthMdFlowSchema: GenMessage<AuthMdFlow> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 7);
+  messageDesc(file_provider_manifest, 8);
 
 /**
  * @generated from message hobo.providermanifest.OidcFederationFlow
@@ -349,7 +376,7 @@ export type OidcFederationFlow = Message<"hobo.providermanifest.OidcFederationFl
  * Use `create(OidcFederationFlowSchema)` to create a new message.
  */
 export const OidcFederationFlowSchema: GenMessage<OidcFederationFlow> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 8);
+  messageDesc(file_provider_manifest, 9);
 
 /**
  * @generated from message hobo.providermanifest.ApiKeyFlow
@@ -376,7 +403,7 @@ export type ApiKeyFlow = Message<"hobo.providermanifest.ApiKeyFlow"> & {
  * Use `create(ApiKeyFlowSchema)` to create a new message.
  */
 export const ApiKeyFlowSchema: GenMessage<ApiKeyFlow> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 9);
+  messageDesc(file_provider_manifest, 10);
 
 /**
  * A flow type this schema does not model. Parsed and published, never brokered.
@@ -400,7 +427,7 @@ export type ExtensionAuthFlow = Message<"hobo.providermanifest.ExtensionAuthFlow
  * Use `create(ExtensionAuthFlowSchema)` to create a new message.
  */
 export const ExtensionAuthFlowSchema: GenMessage<ExtensionAuthFlow> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 10);
+  messageDesc(file_provider_manifest, 11);
 
 /**
  * @generated from message hobo.providermanifest.CapabilitySection
@@ -422,7 +449,7 @@ export type CapabilitySection = Message<"hobo.providermanifest.CapabilitySection
  * Use `create(CapabilitySectionSchema)` to create a new message.
  */
 export const CapabilitySectionSchema: GenMessage<CapabilitySection> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 11);
+  messageDesc(file_provider_manifest, 12);
 
 /**
  * One HoBo port/resource class and the provider service that realizes it.
@@ -486,7 +513,7 @@ export type CapabilityMapping = Message<"hobo.providermanifest.CapabilityMapping
  * Use `create(CapabilityMappingSchema)` to create a new message.
  */
 export const CapabilityMappingSchema: GenMessage<CapabilityMapping> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 12);
+  messageDesc(file_provider_manifest, 13);
 
 /**
  * @generated from message hobo.providermanifest.BillingSection
@@ -533,7 +560,7 @@ export type BillingSection = Message<"hobo.providermanifest.BillingSection"> & {
  * Use `create(BillingSectionSchema)` to create a new message.
  */
 export const BillingSectionSchema: GenMessage<BillingSection> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 13);
+  messageDesc(file_provider_manifest, 14);
 
 /**
  * A billable thing, defined by the author: GPU time, input tokens, workloads,
@@ -583,7 +610,7 @@ export type BillableDefinition = Message<"hobo.providermanifest.BillableDefiniti
  * Use `create(BillableDefinitionSchema)` to create a new message.
  */
 export const BillableDefinitionSchema: GenMessage<BillableDefinition> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 14);
+  messageDesc(file_provider_manifest, 15);
 
 /**
  * @generated from message hobo.providermanifest.BillingProduct
@@ -625,7 +652,7 @@ export type BillingProduct = Message<"hobo.providermanifest.BillingProduct"> & {
  * Use `create(BillingProductSchema)` to create a new message.
  */
 export const BillingProductSchema: GenMessage<BillingProduct> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 15);
+  messageDesc(file_provider_manifest, 16);
 
 /**
  * @generated from message hobo.providermanifest.BillingPlan
@@ -657,7 +684,7 @@ export type BillingPlan = Message<"hobo.providermanifest.BillingPlan"> & {
  * Use `create(BillingPlanSchema)` to create a new message.
  */
 export const BillingPlanSchema: GenMessage<BillingPlan> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 16);
+  messageDesc(file_provider_manifest, 17);
 
 /**
  * @generated from message hobo.providermanifest.Charge
@@ -707,7 +734,7 @@ export type Charge = Message<"hobo.providermanifest.Charge"> & {
  * Use `create(ChargeSchema)` to create a new message.
  */
 export const ChargeSchema: GenMessage<Charge> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 17);
+  messageDesc(file_provider_manifest, 18);
 
 /**
  * A flat fee per interval (monthly, yearly, once ...), optionally per seat/node.
@@ -741,7 +768,7 @@ export type RecurringCharge = Message<"hobo.providermanifest.RecurringCharge"> &
  * Use `create(RecurringChargeSchema)` to create a new message.
  */
 export const RecurringChargeSchema: GenMessage<RecurringCharge> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 18);
+  messageDesc(file_provider_manifest, 19);
 
 /**
  * Usage of one billable times a rate: per unit, per package of N units
@@ -795,7 +822,7 @@ export type MeteredCharge = Message<"hobo.providermanifest.MeteredCharge"> & {
  * Use `create(MeteredChargeSchema)` to create a new message.
  */
 export const MeteredChargeSchema: GenMessage<MeteredCharge> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 19);
+  messageDesc(file_provider_manifest, 20);
 
 /**
  * `amount` per `per` units. Pro-rata by default ("3.00 per 1000000 tokens");
@@ -825,7 +852,7 @@ export type PackageRate = Message<"hobo.providermanifest.PackageRate"> & {
  * Use `create(PackageRateSchema)` to create a new message.
  */
 export const PackageRateSchema: GenMessage<PackageRate> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 20);
+  messageDesc(file_provider_manifest, 21);
 
 /**
  * @generated from message hobo.providermanifest.TierList
@@ -842,7 +869,7 @@ export type TierList = Message<"hobo.providermanifest.TierList"> & {
  * Use `create(TierListSchema)` to create a new message.
  */
 export const TierListSchema: GenMessage<TierList> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 21);
+  messageDesc(file_provider_manifest, 22);
 
 /**
  * @generated from message hobo.providermanifest.RateTier
@@ -869,7 +896,7 @@ export type RateTier = Message<"hobo.providermanifest.RateTier"> & {
  * Use `create(RateTierSchema)` to create a new message.
  */
 export const RateTierSchema: GenMessage<RateTier> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 22);
+  messageDesc(file_provider_manifest, 23);
 
 /**
  * A pricing model the rating kernel cannot execute. Declared for humans and
@@ -894,7 +921,7 @@ export type ExternalCharge = Message<"hobo.providermanifest.ExternalCharge"> & {
  * Use `create(ExternalChargeSchema)` to create a new message.
  */
 export const ExternalChargeSchema: GenMessage<ExternalCharge> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 23);
+  messageDesc(file_provider_manifest, 24);
 
 /**
  * @generated from message hobo.providermanifest.IncludedUsage
@@ -921,7 +948,7 @@ export type IncludedUsage = Message<"hobo.providermanifest.IncludedUsage"> & {
  * Use `create(IncludedUsageSchema)` to create a new message.
  */
 export const IncludedUsageSchema: GenMessage<IncludedUsage> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 24);
+  messageDesc(file_provider_manifest, 25);
 
 /**
  * API descriptions clients are generated from, and MCP servers the provider
@@ -947,7 +974,7 @@ export type ApiSection = Message<"hobo.providermanifest.ApiSection"> & {
  * Use `create(ApiSectionSchema)` to create a new message.
  */
 export const ApiSectionSchema: GenMessage<ApiSection> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 25);
+  messageDesc(file_provider_manifest, 26);
 
 /**
  * Exactly one of `url` (published location) or `path` (file beside the manifest).
@@ -996,7 +1023,7 @@ export type ApiSpec = Message<"hobo.providermanifest.ApiSpec"> & {
  * Use `create(ApiSpecSchema)` to create a new message.
  */
 export const ApiSpecSchema: GenMessage<ApiSpec> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 26);
+  messageDesc(file_provider_manifest, 27);
 
 /**
  * @generated from message hobo.providermanifest.McpServer
@@ -1033,5 +1060,5 @@ export type McpServer = Message<"hobo.providermanifest.McpServer"> & {
  * Use `create(McpServerSchema)` to create a new message.
  */
 export const McpServerSchema: GenMessage<McpServer> = /*@__PURE__*/
-  messageDesc(file_provider_manifest, 27);
+  messageDesc(file_provider_manifest, 28);
 

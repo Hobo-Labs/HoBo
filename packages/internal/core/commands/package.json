@@ -37,6 +37,7 @@
 		"@hobo/codegen": "workspace:*",
 		"@hobo/control-plane": "workspace:*",
 		"@hobo/core": "workspace:*",
+		"@hobo/economics-pricing": "workspace:*",
 		"ts-autocode-grounding": "workspace:*",
 		"@hobo/cli-shell": "workspace:*",
 		"@hobo/app-loader": "workspace:*",

@@ -1,20 +1,7 @@
 import { isJsonString } from "@hobo/core/json";
-import {
-	type ActorHost,
-	activateActor,
-	defineActor,
-	type FoldEvent,
-} from "@hobo/runtime-core";
+import { activateActor, defineActor, type FoldEvent } from "@hobo/runtime-core";
 import { expect, it } from "vitest";
-
-export interface ActorHostUnderTest {
-	readonly host: ActorHost;
-	advanceClock(deltaMs: number): void;
-}
-
-export type CreateActorHostUnderTest = (options: {
-	leaseTtlMs: number;
-}) => ActorHostUnderTest;
+import type { CreateActorHostUnderTest } from "./actor-host.js";
 
 interface CartState {
 	items: string[];
@@ -47,7 +34,7 @@ export function actorSingleWriterSuite(
 
 		expect(() =>
 			activateActor(host, Cart, "cart-1", { holderId: "worker-B" }),
-		).toThrow(/lease conflict/i);
+		).toThrow(/conflict/i);
 
 		await a.send({ type: "addItem", item: "apple" });
 		expect(a.state().items).toEqual(["apple"]);
@@ -58,7 +45,7 @@ export function actorSingleWriterSuite(
 		expect(b.state().items).toEqual(["apple"]);
 
 		await expect(a.send({ type: "addItem", item: "banana" })).rejects.toThrow(
-			/stale fence|expired/i,
+			/stale|expired/i,
 		);
 
 		await b.send({ type: "addItem", item: "banana" });

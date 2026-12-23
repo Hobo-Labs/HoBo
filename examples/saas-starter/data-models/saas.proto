@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package hobo.examples.saas_starter;
+
+message SignInRequest {
+  string user_id = 1;
+}
+
+message Session {
+  string token = 1;
+  string user_id = 2;
+}
+
+message RecordDraft {
+  string text = 1;
+}
+
+message PrivateRecord {
+  string id = 1;
+  string owner_id = 2;
+  string text = 3;
+}
+
+message PrivateRecordList {
+  string owner_id = 1;
+  repeated PrivateRecord records = 2;
+}

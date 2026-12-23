@@ -32,10 +32,27 @@ export function defineMaterialization<S>(
 	return definition;
 }
 
+interface MaterializedView<S> {
+	readonly value: S;
+	readonly seq: number;
+}
+
+function foldMaterializedView<S>(
+	materialization: Materialization<S>,
+	view: MaterializedView<S>,
+	event: EventEnvelope,
+): MaterializedView<S> {
+	if (!materialization.readSet.includes(event.type)) return view;
+	return {
+		value: materialization.fold(view.value, Object.freeze(clone(event))),
+		seq: Math.max(view.seq, event.seq),
+	};
+}
+
 export interface SubscriptionHandle<S> {
 	readonly subscriptionId: string;
-	current(): { value: S; seq: number };
-	awaitSeq(seq: number): Promise<{ value: S; seq: number }>;
+	current(): MaterializedView<S>;
+	awaitSeq(seq: number): Promise<MaterializedView<S>>;
 	facts(): ReactiveFact[];
 	close(reason?: string): void;
 }
@@ -60,16 +77,24 @@ export function createReactor(deps: {
 	streamer: Streamer;
 }): Reactor {
 	return {
-		async subscribe(materialization, options) {
+		async subscribe<S>(
+			materialization: Materialization<S>,
+			options: { subscriptionId: string; replayStreamId?: string },
+		): Promise<SubscriptionHandle<S>> {
 			const { subscriptionId } = options;
-			const readSet = new Set(materialization.readSet);
 			const run = deps.streamer.createRun({
 				runId: parseRunId(subscriptionId),
 			});
 			const writable: StreamerWritable = run.getWritable();
 
-			let state = clone(materialization.initialState);
-			let lastSeq = 0;
+			let view: MaterializedView<S> = {
+				value: clone(materialization.initialState),
+				seq: 0,
+			};
+			const current = (): MaterializedView<S> => ({
+				value: clone(view.value),
+				seq: view.seq,
+			});
 			const facts: ReactiveFact[] = [
 				createSubscriptionOpenedEvent({
 					subscriptionId,
@@ -80,26 +105,26 @@ export function createReactor(deps: {
 			const waiters: Array<{ seq: number; resolve: () => void }> = [];
 
 			function apply(event: EventEnvelope): void {
-				if (!readSet.has(event.type)) return;
-				state = materialization.fold(state, Object.freeze(clone(event)));
-				lastSeq = Math.max(lastSeq, event.seq);
+				const next = foldMaterializedView(materialization, view, event);
+				if (next === view) return;
+				view = next;
 				facts.push(
 					createSubscriptionRecomputedEvent({
 						subscriptionId,
-						seq: lastSeq,
-						readSetHash: hashReadSet(materialization.readSet, lastSeq),
+						seq: view.seq,
+						readSetHash: hashReadSet(materialization.readSet, view.seq),
 					}),
 				);
-				void writable.write({ seq: lastSeq, value: clone(state) });
+				void writable.write(current());
 				facts.push(
 					createSubscriptionPushedEvent({
 						subscriptionId,
-						seq: lastSeq,
-						resultCount: Array.isArray(state) ? state.length : 1,
+						seq: view.seq,
+						resultCount: Array.isArray(view.value) ? view.value.length : 1,
 					}),
 				);
 				for (let i = waiters.length - 1; i >= 0; i -= 1) {
-					if (lastSeq >= waiters[i].seq) {
+					if (view.seq >= waiters[i].seq) {
 						waiters[i].resolve();
 						waiters.splice(i, 1);
 					}
@@ -118,17 +143,13 @@ export function createReactor(deps: {
 
 			return {
 				subscriptionId,
-				current() {
-					return { value: clone(state), seq: lastSeq };
-				},
+				current,
 				awaitSeq(seq) {
-					if (lastSeq >= seq) {
-						return Promise.resolve({ value: clone(state), seq: lastSeq });
-					}
+					if (view.seq >= seq) return Promise.resolve(current());
 					return new Promise((resolve) => {
 						waiters.push({
 							seq,
-							resolve: () => resolve({ value: clone(state), seq: lastSeq }),
+							resolve: () => resolve(current()),
 						});
 					});
 				},

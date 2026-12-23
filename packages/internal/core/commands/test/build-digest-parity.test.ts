@@ -12,6 +12,7 @@ import {
 	runBuild,
 	writeBuildFixtureProject,
 } from "../src/index.js";
+import { syntheticComponentize } from "./support/synthetic-componentize.js";
 
 const GOLDEN_DIGEST = JSON.parse(
 	readFileSync(
@@ -39,6 +40,7 @@ describe("build digest parity", () => {
 
 		await withHelloBindleProject(async (projectRoot) => {
 			const buildResult = await runBuild({
+				componentize: syntheticComponentize,
 				requireRealComponentize: false,
 				json: true,
 				projectRoot,
@@ -61,7 +63,10 @@ describe("build digest parity", () => {
 			await withHelloBindleProject(async (projectRoot) => {
 				const cli = await createHoboCli({
 					commands: {
-						build: createBuildCommand({ requireRealComponentize: false }),
+						build: createBuildCommand({
+							componentize: syntheticComponentize,
+							requireRealComponentize: false,
+						}),
 					},
 				}).run(["build", "--json"], {
 					cwd: projectRoot,

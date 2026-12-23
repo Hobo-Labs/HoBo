@@ -8,21 +8,16 @@ import type {
 } from "./types.js";
 
 export function createAdapterRegistry(): AdapterRegistry {
-	const adapters = new Map<string, ConformanceAdapter>();
+	const adapters = createExtensionRegistry<ConformanceAdapter>(
+		"hobo.conformance-adapter/v1",
+		[],
+		{ duplicates: "throw", order: "registration" },
+	);
 
 	return {
-		register(adapter: ConformanceAdapter): void {
-			if (adapters.has(adapter.id)) {
-				throw new TypeError(`adapter id already registered: ${adapter.id}`);
-			}
-			adapters.set(adapter.id, adapter);
-		},
-		get(id: string): ConformanceAdapter | undefined {
-			return adapters.get(id);
-		},
-		list(): ConformanceAdapter[] {
-			return [...adapters.values()];
-		},
+		register: (adapter) => adapters.register(adapter.id, adapter),
+		get: adapters.get,
+		list: () => adapters.list().map(({ extension }) => extension),
 	};
 }
 

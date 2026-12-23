@@ -32,7 +32,51 @@
 						"ref": "contracts/summarize",
 						"method": "summarize",
 						"allowedRegionId": "region-1"
-					}
+					},
+					"trajectories": [
+						{
+							"id": "traj-1",
+							"traceparent": "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01",
+							"run": {
+								"id": "run-1",
+								"tenantId": "tenant-1",
+								"bindle": "bindle://app",
+								"agent": {
+									"id": "agent-1",
+									"principalRef": "principal://agent-1"
+								}
+							},
+							"subject": {
+								"method": "summarize",
+								"contractRef": "contracts/summarize",
+								"generatedRegion": {
+									"regionId": "region-1",
+									"artifactRef": "app/src/summarize.ts",
+									"startOffset": 10,
+									"endOffset": 90,
+									"owner": "training-engine"
+								}
+							},
+							"spans": [
+								{
+									"id": "span-1",
+									"kind": "OPEN_INFERENCE_SPAN_KIND_LLM",
+									"name": "llm.call",
+									"startTime": "2026-08-01T00:00:00Z",
+									"endTime": "2026-08-01T00:00:01Z",
+									"inputsJson": "{\"ticket\":\"Reset fails\"}",
+									"outputsJson": "{\"summary\":\"Password reset fails\"}"
+								}
+							],
+							"payloads": {},
+							"reward": {
+								"source": "live-eval",
+								"rubricRef": "rubric-1",
+								"score": 0.9,
+								"observedAt": "2026-08-01T00:00:02Z"
+							}
+						}
+					]
 				}
 			},
 			"response": {
@@ -41,11 +85,11 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"id": "opto-0a1b2c3d4e5f6071",
+					"id": "opto-35c812a7caf996b9",
 					"engineId": "hobo-builtin-opto",
 					"provenance": {
 						"trajectoryHashes": [
-							"sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+							"sha256:dcf02ded809ee95d84f92e1d96c6ca2e2daeb24608de259666efc6841bfd1ec2"
 						],
 						"rubricRef": "rubric-1",
 						"contractRef": "contracts/summarize"
@@ -54,7 +98,7 @@
 						"engineId": "hobo-builtin-opto",
 						"engineVersion": "0.1.0",
 						"methodRef": "contracts/summarize#summarize",
-						"programJson": "{\"instructions\":\"Objective: Summarize the ticket faithfully.\",\"demos\":[],\"enginePayloadJson\":\"{}\"}"
+						"programJson": "{\"instructions\":\"Objective: Summarize the ticket faithfully. Stay strictly inside the contract's typed boundary.\",\"demos\":[{\"inputJson\":\"{\\\"ticket\\\":\\\"Reset fails\\\"}\",\"outputJson\":\"{\\\"summary\\\":\\\"Password reset fails\\\"}\"}],\"enginePayloadJson\":\"{\\\"seed\\\":7,\\\"iterations\\\":8,\\\"winnerDigest\\\":\\\"sha256:35c812a7caf996b978c78e5d60bdbb22fbf54da8ff7118bf73a9bd5db8350471\\\",\\\"winnerScore\\\":0.9}\"}"
 					}
 				}
 			}

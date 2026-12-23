@@ -40,7 +40,7 @@ function stepBefore(first: string, second: string): void {
 }
 
 describe("the relay's inputs", () => {
-	it("probes no fleet verdict route: route jobs read the box relay's routing slip (ADR-0181)", () => {
+	it("probes no fleet verdict route", () => {
 		assert.doesNotMatch(workflow, /\/v1\/fleet\//u);
 		assert.doesNotMatch(workflow, /Probe the fleet verdict/u);
 	});

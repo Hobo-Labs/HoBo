@@ -6,14 +6,54 @@ bindle. Provider selection belongs on a **Yard**, not inside the Bindle. The
 local Yard advertises `kv` + `queue`, so `hobo plan` / `hobo up` can demo this
 package on the default lane. Live AWS/Azure apply is still credential-gated.
 
+**Execution mode: local fixture.** The app runs in one process on your machine
+with a synthetic catalog and an in-memory queue. It makes no payment, shipping,
+email or live provider call.
+
+## Run
+
+From the repository root, after [installing the workspace](../../README.md#quickstart)
+with Git, Node.js 24 and pnpm 12.30.1. Docker isn’t needed.
+
+```bash
+pnpm hobo dev --serve --cwd examples/multi-cloud-shop
+```
+
+Open the URL after `listening on`.
+
+1. Choose a quantity and **Queue fake order**. The page shows `order-1`.
+2. Choose **Retry the same order**. It is still `order-1`, because the retry
+   carries the same `Idempotency-Key`.
+3. Change the quantity and retry. The page refuses the changed order with 409
+   and queues nothing.
+
+If you see `EADDRINUSE`, rerun with `--port 4100`.
+
+## Reset and stop
+
+Press <kbd>Ctrl</kbd> + <kbd>C</kbd> to stop. The queue is in memory, so the next
+start is empty and the first order is `order-1` again.
+
+## Setup time
+
+Measured once on December 23, 2026, from a clean checkout on 4-core Linux with
+Node.js 24. Your network and disk change these numbers.
+
+| Step | Time |
+| --- | --- |
+| `pnpm install --frozen-lockfile`, empty package store | 25 s |
+| First start, including the one-time CLI build | 31 s |
+| Later starts | 8 s |
+
 ## The pieces
 
 | File | What it is |
 |---|---|
-| `src/api.ts` | The shop API — a plain fetch handler exposing `GET /products` and `POST /orders`. |
-| `src/webapp.ts` | The storefront (plain fetch handler) that is bound to the API. |
-| `src/bindle.ts` | The bindle config that does the wiring — strictly provider-neutral (provider pins are forbidden on a Bindle). |
-| `test/bindle.test.ts` | Proves the graph, the handlers, the pact pin, and manifest determinism. |
+| [`src/api.ts`](src/api.ts) | The shop API — a plain fetch handler exposing `GET /products` and `POST /orders`. |
+| [`src/webapp.ts`](src/webapp.ts) | The storefront (plain fetch handler). It lists the API’s products and forwards orders. |
+| [`src/bindle.ts`](src/bindle.ts) | The bindle config that does the wiring — strictly provider-neutral (provider pins are forbidden on a Bindle). |
+| [`test/bindle.test.ts`](test/bindle.test.ts) | Proves the graph, the walkthrough, the pact pin, and manifest determinism. |
+| [`test/contracts/web-to-api.pact.test.ts`](test/contracts/web-to-api.pact.test.ts) | Generates the order Pact from the storefront, then checks the API answers it. |
 
 ```ts
 export default bindle("multi-cloud-shop", (b) => {
@@ -38,7 +78,7 @@ it to the same manifest IR with the same canonical hash on every run — the
 test asserts this — so deploying to a second provider changes zero bindle
 bytes.
 
-## Run it
+## Plan and test
 
 ```bash
 pnpm hobo plan --cwd examples/multi-cloud-shop
@@ -62,9 +102,8 @@ matching CUE constraints in `data-models/shop.cue`, and `src/api.ts` imports the
 `src/_generated/shop_pb.ts` (run
 `buf generate data-models --template ../../buf.gen.yaml -o src/_generated` to
 regenerate). Following **parse, don't validate**, `src/api.ts` runs untrusted
-order JSON through a single parse boundary (`parseOrderRequest`) that returns
-that **derived domain type** (`OrderRequest`) instead of re-checking raw fields
-downstream.
+order JSON through the generated `checkOrderRequest`, so the CUE rules refuse a
+blank SKU or an out-of-range quantity before anything is queued.
 
 In HoBo's event-driven model placing an order is a **command**; the API
 **actor** appends `order.Placed` **events** to the **event store**, a
@@ -73,12 +112,14 @@ and the storefront reads that snapshot from the **read store**. This example
 declares the resources for that plane (the `orders` queue, the `products` kv)
 but stops before running it: the handlers here are in-memory, honest fixtures —
 no live provider, event store, or read store is exercised. The web→API boundary
-is pinned by the executable PACT in `contracts/pacts/web-to-api.pact.json`.
+is pinned by the catalog PACT in `contracts/pacts/web-to-api.pact.json` and by
+the generated order PACT in `test/contracts/`.
 
-### Queue and retry a fixture order
+## Limitations
 
-The test suite lists the synthetic products, posts an order, and retries
-with the same `Idempotency-Key`. Both responses identify the same order.
-Changing quantity with the same key returns 409 without adding work. The
-fixture queue is in memory and a fresh handler starts empty. This example
-makes no payment, shipping, or email calls.
+- The catalog, queue and retry keys live in memory. The declared `kv` and
+  `queue` resources aren’t used by the handlers.
+- A live deployment needs its own Yard, credentials and approval. This example
+  doesn’t cover or prove that work.
+
+[More examples](../README.md) · [Get help](../../SUPPORT.md)

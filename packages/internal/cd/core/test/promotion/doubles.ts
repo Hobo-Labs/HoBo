@@ -60,6 +60,7 @@ import type {
 	RunbookExecutor,
 	SetId,
 	SetResolver,
+	SuiteTarget,
 	TelemetrySink,
 	VerificationEngine,
 	VerificationId,
@@ -766,6 +767,12 @@ export class FakeRunbooks implements RunbookExecutor {
 
 export class FakeSuites implements VerifyPort {
 	readonly runs: string[] = [];
+	readonly queried: SuiteTarget[] = [];
+	supported: (target: SuiteTarget) => boolean = () => true;
+	async supports(target: SuiteTarget) {
+		this.queried.push(target);
+		return this.supported(target);
+	}
 	async run(input: Readonly<{ suite: string }>) {
 		this.runs.push(input.suite);
 		return { ok: true as const, value: {} };

@@ -16,6 +16,22 @@
 			"types": "./dist/testing.d.ts",
 			"default": "./dist/testing.js"
 		},
+		"./billing-statement": {
+			"types": "./dist/billing-statement.d.ts",
+			"default": "./dist/billing-statement.js"
+		},
+		"./placement-statement": {
+			"types": "./dist/placement-statement.d.ts",
+			"default": "./dist/placement-statement.js"
+		},
+		"./placement-recommendation": {
+			"types": "./dist/placement-recommendation.d.ts",
+			"default": "./dist/placement-recommendation.js"
+		},
+		"./placement-testing": {
+			"types": "./dist/placement-testing.d.ts",
+			"default": "./dist/placement-testing.js"
+		},
 		"./sync": {
 			"types": "./dist/sync/index.d.ts",
 			"default": "./dist/sync/index.js"
@@ -33,7 +49,6 @@
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts && tsrs --noEmit -p tsconfig.rating-tests.json",
 		"test": "vitest run --config ../../../../vitest.config.ts",
 		"test:contract:consumer": "vitest run --config ../../../../vitest.config.ts contracts/consumer",
-		"test:contract:provider": "vitest run --config ../../../../vitest.config.ts contracts/provider --passWithNoTests",
 		"test:schema": "pnpm --dir ../../../.. exec node --import ./scripts/lib/ts-loader.mts tools/schema-tools/src/cli.ts --check --packages-root packages --filter packages/internal/economics/pricing"
 	},
 	"dependencies": {

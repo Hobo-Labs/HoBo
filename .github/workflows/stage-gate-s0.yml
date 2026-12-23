@@ -1,0 +1,45 @@
+name: HoBo stage gate S0
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stage-gate-s0-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  relay-stage-gate-s0:
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
+
+  stage-gate-s0:
+    name: S0 toolchain gate and record
+    needs: [relay-stage-gate-s0]
+    if: ${{ !cancelled() && needs.relay-stage-gate-s0.result == 'success' }}
+    runs-on: ${{ needs.relay-stage-gate-s0.outputs.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: $/.github/actions/ci-runner-preflight
+      - uses: $/.github/actions/deps-layer
+      - name: Run the S0 gate
+        env:
+          GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash scripts/ci/lanes/stage-gate-s0.sh
+      - name: Upload the S0 record
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: stage-gate-s0-record-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .tmp/stage-gate-s0.record.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 90

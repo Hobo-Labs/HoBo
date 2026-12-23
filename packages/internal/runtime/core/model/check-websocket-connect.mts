@@ -59,9 +59,24 @@ try {
 			"HandleRequiresOpen",
 		],
 		[
-			'Timeout == /\\ phase = "connecting" /\\ phase\' = "unknown" /\\ result\' = "unknown"\n           /\\ UNCHANGED <<authorized, reserved, dispatched, opened, handle, closed>>',
-			'Timeout == /\\ phase = "connecting" /\\ phase\' = "unknown" /\\ result\' = "unknown" /\\ reserved\' = FALSE\n           /\\ UNCHANGED <<authorized, dispatched, opened, handle, closed>>',
+			'Timeout == /\\ phase = "connecting" /\\ phase\' = "unknown" /\\ result\' = "unknown"\n           /\\ UNCHANGED <<authorized, reserved, slot,',
+			'Timeout == /\\ phase = "connecting" /\\ phase\' = "unknown" /\\ result\' = "unknown" /\\ reserved\' = FALSE\n           /\\ UNCHANGED <<authorized, slot,',
 			"UnknownHoldsCapacity",
+		],
+		[
+			'Timeout == /\\ phase = "connecting" /\\ phase\' = "unknown" /\\ result\' = "unknown"\n           /\\ UNCHANGED <<authorized, reserved, slot,',
+			'Timeout == /\\ phase = "connecting" /\\ phase\' = "unknown" /\\ result\' = "unknown" /\\ slot\' = FALSE\n           /\\ UNCHANGED <<authorized, reserved,',
+			"SlotHeldUntilOpenSettles",
+		],
+		[
+			'ExpireBeforeDispatch == /\\ phase = "reserved" /\\ phase\' = "done" /\\ result\' = "unknown"\n                        /\\ reserved\' = FALSE /\\ slot\' = FALSE',
+			'ExpireBeforeDispatch == /\\ phase = "reserved" /\\ phase\' = "done" /\\ result\' = "unknown"\n                        /\\ reserved\' = FALSE /\\ slot\' = slot',
+			"UndispatchedResultFreesCapacity",
+		],
+		[
+			'ExpireBeforeDispatch == /\\ phase = "reserved" /\\ phase\' = "done" /\\ result\' = "unknown"\n                        /\\ reserved\' = FALSE /\\ slot\' = FALSE',
+			'ExpireBeforeDispatch == /\\ phase = "reserved" /\\ phase\' = "done" /\\ result\' = "unknown"\n                        /\\ reserved\' = reserved /\\ slot\' = FALSE',
+			"UndispatchedResultFreesCapacity",
 		],
 	].entries()) {
 		if (source.split(before).length !== 2)
@@ -77,6 +92,7 @@ try {
 		"WitnessLateOpen",
 		"WitnessConnection",
 		"WitnessRevoked",
+		"WitnessExpiredBeforeDispatch",
 	])
 		check(
 			`WebSocketConnect${witness}`,

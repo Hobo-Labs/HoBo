@@ -20,7 +20,8 @@ const { getEnginePath } = rivetRequire(
 	"@rivetkit/engine-cli",
 ) as RivetEngineCliModule;
 
-const LOWEST_FIXTURE_PORT = 10_000;
+const HIGHEST_FETCH_BLOCKED_PORT = 10_080;
+export const LOWEST_FIXTURE_PORT = HIGHEST_FETCH_BLOCKED_PORT + 1;
 const LINUX_DEFAULT_FIRST_EPHEMERAL_PORT = 32_768;
 const PORT_SEARCH_LIMIT = 1_000;
 const ENGINE_START_ATTEMPTS = 5;

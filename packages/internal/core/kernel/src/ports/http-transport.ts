@@ -13,6 +13,7 @@ export type TransportMethod = (typeof TRANSPORT_METHODS)[number];
 
 /** One outbound call. `timeoutMs` and `maxResponseBytes` are never optional:
  *  an unbounded provider call is an outage waiting for a slow origin. */
+// domain-view:
 export interface TransportRequest {
 	readonly method: TransportMethod;
 	readonly url: string;
@@ -39,6 +40,7 @@ export type HttpTransport = (
 
 /** What a guarded transport is allowed to reach. Exact hosts, no wildcards:
  *  a wildcard entry turns one compromised subdomain into every subdomain. */
+// domain-view:
 export interface TransportGuardPolicy {
 	readonly allowedHosts: readonly string[];
 	readonly allowedPathPrefixes: readonly string[];

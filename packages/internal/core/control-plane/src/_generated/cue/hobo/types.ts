@@ -39,6 +39,8 @@ DeploymentDeployedRecord?: DeploymentDeployedRecord
 DeploymentRolledBackRecord?: DeploymentRolledBackRecord
 DeploymentTransitionRecord?: DeploymentTransitionRecord
 ReopenedResource?: ReopenedResource
+RecoveryEvidence?: RecoveryEvidence
+RecoveryEvidenceRecord?: RecoveryEvidenceRecord
 DeploymentReopenedRecord?: DeploymentReopenedRecord
 CredentialAuditScope?: CredentialAuditScope
 CredentialGrantAudit?: CredentialGrantAudit
@@ -223,6 +225,15 @@ triggerResource?: string
 export interface ReopenedResource {
 resourceId: string
 specHash: string
+}
+export interface RecoveryEvidence {
+resourceId: string
+statement: string
+}
+export interface RecoveryEvidenceRecord {
+deploymentId: string
+evidence: RecoveryEvidence
+subject: string
 }
 export interface DeploymentReopenedRecord {
 deploymentId: string

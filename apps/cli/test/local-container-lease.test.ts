@@ -1,16 +1,23 @@
+import { spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { createRuntimeLocalEventStore } from "@hobo-labs/platform-sdk/runtimes/local";
+import { expect, it, vi } from "vitest";
 import { isJsonString } from "../src/json.js";
+import { LocalContainerQuarantineError } from "../src/local-container-engine.js";
+import type { InterruptedStartCleanup } from "../src/local-containers.js";
 import {
+	createLocalDeploymentDownCommand,
 	LOCAL_DEPLOYMENT_SCHEMA,
+	readLocalDeployment,
 	startLocalDeployment,
 	stopLocalDeploymentLease,
 } from "../src/local-deployment.js";
 import { fingerprintLocalDeployment } from "../src/local-deployment-fingerprint.js";
+import { acquireLocalDeploymentLock } from "../src/local-deployment-lock.js";
 
 it("reuses only a healthy matching local container lease and permits shutdown while unhealthy", async () => {
 	const projectDir = await mkdtemp(join(tmpdir(), "hobo-container-lease-"));
@@ -25,6 +32,7 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 	const path = `/lease/${identity.leaseId}`;
 	let reported: string | undefined;
 	let healthy = true;
+	let quarantine: { reason: string; commands: string[] } | undefined;
 	let stopped = false;
 	const control = createServer((request, response) => {
 		if (request.headers.authorization !== "Bearer fixture-token") {
@@ -32,6 +40,10 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 			return;
 		}
 		if (request.method === "POST" && request.url === `${path}/shutdown`) {
+			if (quarantine) {
+				response.writeHead(500).end(JSON.stringify({ quarantine }));
+				return;
+			}
 			stopped = true;
 			response.end(JSON.stringify(identity));
 			return;
@@ -45,7 +57,7 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 			return;
 		}
 		if (!healthy) {
-			response.writeHead(503).end();
+			response.writeHead(503).end(JSON.stringify({ quarantine }));
 			return;
 		}
 		response.end(
@@ -86,8 +98,10 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 				contentFingerprint,
 			}),
 		);
+		const phases: string[] = [];
 		const start = () =>
 			startLocalDeployment({
+				onPhase: (phase) => phases.push(phase),
 				...bindings,
 				projectDir,
 				ttlSeconds: 0,
@@ -103,14 +117,142 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 			reused: true,
 			receipt: identity,
 		});
+		expect(phases.splice(0)).toEqual([
+			"Preparing",
+			"Preparing",
+			"Preparing",
+			"Ready",
+		]);
 		healthy = false;
 		await expect(start()).rejects.toThrow("HTTP 503");
+		quarantine = {
+			reason: "Service db publishes different ports",
+			commands: ["hobo down", "hobo up"],
+		};
+		await expect(start()).rejects.toThrow(
+			/^Service db publishes different ports\. .*Run `hobo down`, then `hobo up`/u,
+		);
+		expect(phases).toEqual(["Preparing", "Preparing"]);
+		await expect(
+			stopLocalDeploymentLease(projectDir, identity.leaseId),
+		).rejects.toThrow("Service db publishes different ports");
 		expect(stopped).toBe(false);
+		quarantine = undefined;
 		await stopLocalDeploymentLease(projectDir, identity.leaseId);
 		expect(stopped).toBe(true);
 	} finally {
 		control.closeAllConnections();
 		control.close();
+		await rm(projectDir, { recursive: true, force: true });
+	}
+});
+
+it("keeps the lease of a killed worker until its containers are removed", async () => {
+	const projectDir = await mkdtemp(join(tmpdir(), "hobo-container-lease-"));
+	const hoboHome = join(projectDir, "home");
+	const exited = spawnSync(process.execPath, ["--eval", ""]);
+	try {
+		await mkdir(join(projectDir, ".hobo"));
+		await writeFile(
+			join(projectDir, ".hobo/local-deployment.json"),
+			JSON.stringify({
+				schemaVersion: LOCAL_DEPLOYMENT_SCHEMA,
+				leaseId: "killed",
+				pid: exited.pid,
+				projectDir,
+				hoboHome,
+				componentHost: "oci",
+				primaryUrl: "http://127.0.0.1:8080",
+				controlUrl: "http://127.0.0.1:9/lease/killed",
+			}),
+		);
+		const stopContainers = vi.fn(async () => true);
+		stopContainers.mockRejectedValueOnce(new Error("engine unavailable"));
+		const stop = () =>
+			stopLocalDeploymentLease(projectDir, "killed", stopContainers);
+		await expect(stop()).rejects.toThrow("engine unavailable");
+		expect(await readLocalDeployment(projectDir)).toBeDefined();
+		stopContainers.mockRejectedValueOnce(new Error("engine unavailable"));
+		await expect(
+			startLocalDeployment(
+				{
+					projectDir,
+					hoboHome: join(projectDir, "other"),
+					componentHost: "oci",
+					bindleName: "sample",
+					brokerId: "broker:local",
+					campId: "camp:local",
+					providerId: "@hobo/provider-local-host",
+					port: 8080,
+					ttlSeconds: 0,
+				},
+				stopContainers,
+			),
+		).rejects.toThrow("engine unavailable");
+		expect(await readLocalDeployment(projectDir)).toBeDefined();
+		await stop();
+		expect(stopContainers).toHaveBeenLastCalledWith(projectDir, hoboHome);
+		expect(await readLocalDeployment(projectDir)).toBeUndefined();
+	} finally {
+		await rm(projectDir, { recursive: true, force: true });
+	}
+});
+
+it("removes containers from a start interrupted before its lease was recorded", async () => {
+	const projectDir = await mkdtemp(join(tmpdir(), "hobo-container-lease-"));
+	const store = createRuntimeLocalEventStore({
+		dataDir: join(projectDir, "events"),
+	});
+	try {
+		await mkdir(join(projectDir, ".hobo"));
+		const stopInterrupted = vi.fn(
+			async (
+				_projectDir: string,
+				_hoboHome: string,
+			): Promise<InterruptedStartCleanup> => "removed",
+		);
+		const down = (whatIf: boolean) =>
+			createLocalDeploymentDownCommand(store, undefined, stopInterrupted).run({
+				args: [],
+				verb: "down",
+				flags: { whatIf },
+				context: { cwd: projectDir, projectDir },
+				emitProgress: () => undefined,
+			});
+		await expect(down(true)).resolves.toMatchObject({ status: "not_deployed" });
+		expect(stopInterrupted).not.toHaveBeenCalled();
+		await expect(down(false)).resolves.toMatchObject({ status: "destroyed" });
+		expect(stopInterrupted.mock.calls[0]?.[0]).toBe(projectDir);
+		await writeFile(
+			join(projectDir, ".hobo/local-container-home.json"),
+			JSON.stringify("/srv/hobo"),
+		);
+		stopInterrupted.mockResolvedValue("unconfirmed");
+		await expect(down(false)).resolves.toMatchObject({
+			ok: false,
+			message: expect.stringMatching(/^Could not confirm.*again\.$/u),
+		});
+		expect(stopInterrupted).toHaveBeenLastCalledWith(projectDir, "/srv/hobo");
+		stopInterrupted.mockRejectedValueOnce(
+			new LocalContainerQuarantineError({
+				reason: "Service db runs in a replaced container",
+				commands: ["docker rm --force 333333333333", "hobo down"],
+			}),
+		);
+		await expect(down(false)).resolves.toMatchObject({
+			ok: false,
+			code: "HOBO_LOCAL_CONTAINERS_QUARANTINED",
+			remediation: ["Run `docker rm --force 333333333333`", "Run `hobo down`"],
+		});
+		stopInterrupted.mockResolvedValue("none");
+		await expect(down(false)).resolves.toMatchObject({
+			message: "No local deployment is running",
+		});
+		const release = acquireLocalDeploymentLock(join(projectDir, ".hobo"));
+		await expect(down(false)).rejects.toThrow("Another hobo up operation");
+		release();
+	} finally {
+		store.close();
 		await rm(projectDir, { recursive: true, force: true });
 	}
 });

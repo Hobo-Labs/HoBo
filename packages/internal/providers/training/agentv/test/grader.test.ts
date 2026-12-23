@@ -51,9 +51,7 @@ test("grades a stored trajectory into per-metric scores and a live-eval reward",
 });
 
 test.each(pact.interactions)("$description", async ({ request, response }) => {
-	const input = trajectory(request.body.id, "site is down", "outage", 0.97);
-	expect(input).toMatchObject(request.body);
-	expect(await grader().grade(input)).toMatchObject(response.body);
+	expect(await grader().grade(request.body)).toMatchObject(response.body);
 });
 
 test("a wrong category fails its metric and drops the overall score", async () => {

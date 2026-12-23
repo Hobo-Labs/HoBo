@@ -1,0 +1,11 @@
+{
+  "fix": "HOBO-872 runner disconnects, 2026-12-23",
+  "bug": "a job whose hobo-local runner lost communication after 11 minutes still counted as a timely pickup, so routing kept the pool's full share",
+  "edits": [
+    {
+      "file": "pool-routing.mts",
+      "find": "timelyPickups + slowPickups + abandoned + disconnected;",
+      "replace": "timelyPickups + slowPickups + abandoned;"
+    }
+  ]
+}

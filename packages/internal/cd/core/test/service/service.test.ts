@@ -1,6 +1,6 @@
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-chained-type-assertions, anti-slop/no-conditional-empty-object-spread -- SAFETY: tests build generated records with create(), brand ids they mint, and swap one fake method in place. */
 import { create } from "@bufbuild/protobuf";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { RetentionPolicyRecordSchema } from "../../src/_generated/cd_pb.js";
 import { CD_DEFAULTS } from "../../src/events.js";
 import type { CdFactories } from "../../src/ports.js";
@@ -65,7 +65,14 @@ function setup(
 }
 
 const deadline = (ms: number) => AbortSignal.timeout(ms);
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const useFakeTicks = () =>
+	vi.useFakeTimers({
+		toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+	});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("createCdService — tick loop", () => {
 	it("keeps synchronous telemetry failures from stopping delivery ticks", async () => {
@@ -289,13 +296,17 @@ describe("createCdService — readiness", () => {
 
 describe("createCdService — drain", () => {
 	it("drain releases every reconciler lease and stops ticking", async () => {
+		useFakeTicks();
 		const { service, reconcilers, cd } = setup({ tickIntervalMs: 5 });
 		await service.start();
 		expect(reconcilers.every((r) => r.leases.size > 0)).toBe(true);
+		const atStart = cd.calls.length;
+		await vi.advanceTimersByTimeAsync(30);
+		expect(cd.calls.length).toBeGreaterThan(atStart);
 		await service.drain(deadline(1_000));
 		expect(reconcilers.every((r) => r.leases.size === 0)).toBe(true);
 		const after = cd.calls.length;
-		await sleep(30);
+		await vi.advanceTimersByTimeAsync(30);
 		expect(cd.calls.length).toBe(after);
 		expect(
 			service.health().checks.find((c) => c.name === "drain"),
@@ -323,6 +334,7 @@ describe("createCdService — drain", () => {
 	});
 
 	it("drain waits for the in-flight tick to finish before returning", async () => {
+		useFakeTicks();
 		const { service, cd } = setup({ stepTimeoutMs: 10_000 });
 		let release: () => void = () => {};
 		const gate = new Promise<void>((r) => {
@@ -338,7 +350,7 @@ describe("createCdService — drain", () => {
 		const drain = service.drain(deadline(1_000)).then(() => {
 			drained = true;
 		});
-		await sleep(10);
+		await vi.advanceTimersByTimeAsync(500);
 		expect(drained).toBe(false);
 		release();
 		await tick;

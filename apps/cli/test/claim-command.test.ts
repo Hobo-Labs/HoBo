@@ -1,7 +1,11 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { CliContext } from "@hobo/commands";
+import {
+	type CliContext,
+	createFixtureSession,
+	persistSession,
+} from "@hobo/commands";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -95,6 +99,49 @@ describe("createClaimCommand", () => {
 			);
 			expect(again.ok).toBe(true);
 			expect(again.status).toBe("already_claimed");
+		});
+	});
+
+	it("refuses a second account without disclosing the deployment", async () => {
+		await withProject(async (cwd) => {
+			const runtime = createDefaultYardRuntime();
+			openStores.push(runtime.store as RuntimeLocalEventStore);
+			const cli = createComposedHoboCli({ yardRuntime: runtime });
+			await cli.run(["up", "--json"], { cwd });
+			await cli.run(["claim", "acme", "--json"], { cwd });
+
+			const { stdout } = await cli.run(["claim", "intruder", "--json"], {
+				cwd,
+			});
+			const denied = envelope(stdout);
+			expect(denied).toMatchObject({ ok: false, code: "HOBO_CLAIM_DENIED" });
+			expect(denied.data).toEqual({ command: "claim" });
+			expect(stdout).not.toMatch(/acme|sessions|deployed/u);
+			const owner = envelope(
+				(await cli.run(["claim", "acme", "--json"], { cwd })).stdout,
+			);
+			expect(owner.status).toBe("already_claimed");
+		});
+	});
+
+	it("lets only the signed-in owner hand over a deployment", async () => {
+		await withProject(async (cwd) => {
+			const runtime = createDefaultYardRuntime();
+			openStores.push(runtime.store as RuntimeLocalEventStore);
+			const cli = createComposedHoboCli({ yardRuntime: runtime });
+			const claim = async (account: string) =>
+				envelope((await cli.run(["claim", account, "--json"], { cwd })).stdout)
+					.status;
+			await persistSession(cwd, createFixtureSession({ subject: "alice" }));
+			await cli.run(["up", "--json"], { cwd });
+
+			await persistSession(cwd, createFixtureSession({ subject: "bob" }));
+			expect(await claim("bob")).toBe("denied");
+			await persistSession(cwd, createFixtureSession({ subject: "alice" }));
+			expect(await claim("acm")).toBe("claimed");
+			expect(await claim("acme")).toBe("denied");
+			await persistSession(cwd, createFixtureSession({ subject: "acm" }));
+			expect(await claim("acme")).toBe("claimed");
 		});
 	});
 

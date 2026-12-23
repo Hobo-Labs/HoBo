@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+package hobo.cd;
+
+message YardAttestation {
+  string schema = 1;
+  string yard_id = 2;
+  string engine_digest = 3;
+  double attested_at_ms = 4;
+}

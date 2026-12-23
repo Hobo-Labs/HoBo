@@ -1,11 +1,5 @@
 import { execFileSync } from "node:child_process";
 import {
-	BIOME_CONFIG,
-	biomeSelects,
-	oxlintSelects,
-} from "../lib/lint-scope.mts";
-import { REPO_SCAN_TESTS } from "../lib/repo-scan-tests.ts";
-import {
 	isWorkspaceSlot,
 	parseWorkspaceGlobs,
 } from "../lib/workspace-packages.mts";
@@ -14,19 +8,17 @@ import {
 	packageLaneGlobs,
 	type ReadRootFile,
 	type RootConfigPath,
-	rootLintScriptsChanged,
 	undeclaredUsersIn,
 } from "./affected-lanes.mts";
+import {
+	filesQuoting,
+	submodulesAt,
+	withDependencyScope,
+} from "./locked-dependencies.mts";
 
 export type Delta = Readonly<{
 	packages: ReadonlySet<string>;
 	everything: string | undefined;
-	oxlintInputs: boolean;
-	biomeInputs: boolean;
-	oxlintFiles: boolean;
-	biomeFiles: boolean;
-	repoScanTests: readonly string[];
-	changed: boolean;
 }>;
 
 export type LaneInputs = Readonly<{
@@ -36,15 +28,12 @@ export type LaneInputs = Readonly<{
 	readRootFile: ReadRootFile;
 }>;
 
-const LINT_DRIVER =
-	/^scripts\/(?:checks\/lint(?:-slop-changed)?|lib\/lint-(?:cache|engines|graph|run|scope|seed))\.mts$/u;
+const ROOT_BIOME_CONFIG = /^biome\.jsonc?$/u;
 
 export function deltaOf(paths: readonly string[], inputs: LaneInputs): Delta {
-	const changed = [...new Set(paths)];
-	const driver =
-		changed.some((file) => LINT_DRIVER.test(file)) ||
-		(changed.includes("package.json") &&
-			rootLintScriptsChanged(inputs.readRootFile));
+	const changed = [...new Set(paths)].filter(
+		(path) => !ROOT_BIOME_CONFIG.test(path),
+	);
 	const lanes =
 		changed.length === 0
 			? ({ mode: "skip", reason: "no change" } as const)
@@ -62,66 +51,32 @@ export function deltaOf(paths: readonly string[], inputs: LaneInputs): Delta {
 				: [],
 		),
 		everything: lanes.mode === "all" ? lanes.reason : undefined,
-		oxlintInputs:
-			driver ||
-			changed.some(
-				(file) =>
-					file === "oxlint.config.ts" ||
-					file === ".gitignore" ||
-					file.startsWith("tools/oxlint/"),
-			),
-		biomeInputs:
-			driver ||
-			changed.some(
-				(file) => file === ".editorconfig" || BIOME_CONFIG.test(file),
-			),
-		oxlintFiles: changed.some(oxlintSelects),
-		biomeFiles: changed.some(biomeSelects),
-		repoScanTests: REPO_SCAN_TESTS.filter((test) => changed.includes(test)),
-		changed: changed.length > 0,
 	};
 }
 
-function lintOverlap(rules: Delta, source: Delta): boolean {
-	return (
-		(rules.oxlintInputs && source.oxlintFiles) ||
-		(rules.biomeInputs && source.biomeFiles)
-	);
-}
-export function staleReasons(base: Delta, pull: Delta): string[] {
+export type Overlap = Readonly<{
+	refusals: readonly string[];
+	shared: readonly string[];
+}>;
+
+const NO_OVERLAP: Overlap = { refusals: [], shared: [] };
+
+export function overlapOf(base: Delta, pull: Delta): Overlap {
 	const pullTouches = pull.packages.size > 0 || pull.everything !== undefined;
 	const baseTouches = base.packages.size > 0 || base.everything !== undefined;
-	const reasons: string[] = [];
+	const refusals: string[] = [];
 	if (base.everything !== undefined && pullTouches)
-		reasons.push(
+		refusals.push(
 			`the base changed a workspace-wide input (${base.everything})`,
 		);
 	if (pull.everything !== undefined && baseTouches)
-		reasons.push(
+		refusals.push(
 			`the pull request changes a workspace-wide input (${pull.everything}) and the base changed packages`,
 		);
 	const shared = [...base.packages]
 		.filter((dir) => pull.packages.has(dir))
 		.sort();
-	if (shared.length > 0)
-		reasons.push(
-			`the base changed ${shared.join(", ")}, which it also changes`,
-		);
-	if (lintOverlap(base, pull))
-		reasons.push("the base changed the lint rules or their configuration");
-	if (lintOverlap(pull, base))
-		reasons.push(
-			"the pull request changes the lint rules or their configuration and the base changed linted files",
-		);
-	if (base.repoScanTests.length > 0 && pull.changed)
-		reasons.push(
-			`the base changed ${base.repoScanTests.join(", ")}, which scans every tracked file`,
-		);
-	if (pull.repoScanTests.length > 0 && base.changed)
-		reasons.push(
-			`the pull request changes ${pull.repoScanTests.join(", ")}, which scans every tracked file, and the base changed files`,
-		);
-	return reasons;
+	return { refusals, shared };
 }
 
 export type History = (...args: string[]) => string;
@@ -215,7 +170,7 @@ export function staleBase(
 	base: string,
 	head: string,
 	group?: string,
-): string[] {
+): Overlap {
 	if (
 		!SHA.test(base) ||
 		!SHA.test(head) ||
@@ -239,7 +194,7 @@ export function staleBase(
 			),
 		);
 	const effective = group === undefined ? undefined : diff(base, group);
-	if (effective?.length === 0) return [];
+	if (effective?.length === 0) return NO_OVERLAP;
 	if (git("rev-parse", "--is-shallow-repository").trim() !== "false")
 		throw new Error("Checking base drift requires full history");
 	const fork = git(
@@ -253,9 +208,9 @@ export function staleBase(
 		throw new Error(
 			"Expected one common ancestor of the base and pull request",
 		);
-	if (fork === base) return [];
+	if (fork === base) return NO_OVERLAP;
 	const drift = diff(fork, base);
-	if (!drift.length) return [];
+	if (!drift.length) return NO_OVERLAP;
 	const differing = new Set(diff(base, head));
 	const pulls = [
 		{
@@ -265,61 +220,74 @@ export function staleBase(
 		},
 		{ files: effective ?? [], from: base, to: group ?? head },
 	].filter(({ files }) => files.length > 0);
-	if (!pulls.length) return [];
+	if (!pulls.length) return NO_OVERLAP;
 	const workspace = "pnpm-workspace.yaml";
-	if (
-		drift.includes(workspace) ||
-		pulls.some(({ files }) => files.includes(workspace))
-	)
-		return ["the workspace definition changed while the branches diverged"];
 	const globs = packageLaneGlobs(
 		parseWorkspaceGlobs(git("cat-file", "blob", `${base}:${workspace}`)),
 	);
 	if (!globs.length) throw new Error("Workspace package globs are unavailable");
-	const names = new Set(
-		paths(
-			git(
-				"ls-tree",
-				"-r",
-				"--name-only",
-				"-z",
-				"--full-tree",
-				base,
-				"--",
-				"apps",
-				"examples",
-				"packages",
-				"tools",
-			),
-		),
-	);
-	const tree = {
-		exists: (path: string) => names.has(path),
-		globs,
-		packageDir: packageDirsAt(git, base, names, globs),
-	};
-	const undeclaredUsers = undeclaredUsersIn(git, [base, group ?? head], globs);
-	const drifted = deltaOf(drift, {
-		...tree,
-		readRootFile: rootFileAt(git, fork, base, undeclaredUsers),
-	});
-	const reasons = [
-		...new Set(
-			pulls.flatMap(({ files, from, to }) =>
-				staleReasons(
-					drifted,
-					deltaOf(files, {
-						...tree,
-						readRootFile: rootFileAt(git, from, to, undeclaredUsers),
-					}),
+	const treeAt = (commit: string) => {
+		const names = new Set(
+			paths(
+				git(
+					"ls-tree",
+					"-r",
+					"--name-only",
+					"-z",
+					"--full-tree",
+					commit,
+					"--",
+					"apps",
+					"examples",
+					"packages",
+					"tools",
 				),
 			),
+		);
+		return {
+			exists: (path: string) => names.has(path),
+			packageDir: packageDirsAt(git, commit, names, globs),
+		};
+	};
+	const baseTree = { ...treeAt(base), globs };
+	const withAddedPackages = (commit: string) => {
+		const pullTree = treeAt(commit);
+		return {
+			globs,
+			exists: (path: string) => baseTree.exists(path) || pullTree.exists(path),
+			packageDir: (name: string) =>
+				baseTree.packageDir(name) ?? pullTree.packageDir(name),
+		};
+	};
+	const undeclaredUsers = undeclaredUsersIn(git, [base, group ?? head], globs);
+	const readRootFile = (from: string, to: string) =>
+		withDependencyScope(
+			rootFileAt(git, from, to, undeclaredUsers),
+			(names) => filesQuoting(git, names, to),
+			() => submodulesAt(git, to),
+		);
+	const drifted = deltaOf(drift, {
+		...baseTree,
+		readRootFile: readRootFile(fork, base),
+	});
+	const overlaps = pulls.map(({ files, from, to }) =>
+		overlapOf(
+			drifted,
+			deltaOf(files, {
+				...withAddedPackages(to),
+				readRootFile: readRootFile(from, to),
+			}),
 		),
-	];
-	return reasons.length === 0
-		? []
-		: [
-				`base ${base.slice(0, 10)} and head ${head.slice(0, 10)} overlap since ${fork.slice(0, 10)}`,
-				...reasons,
-			];
+	);
+	const refusals = [...new Set(overlaps.flatMap(({ refusals }) => refusals))];
+	return {
+		refusals:
+			refusals.length === 0
+				? []
+				: [
+						`base ${base.slice(0, 10)} and head ${head.slice(0, 10)} overlap since ${fork.slice(0, 10)}`,
+						...refusals,
+					],
+		shared: [...new Set(overlaps.flatMap(({ shared }) => shared))].sort(),
+	};
 }

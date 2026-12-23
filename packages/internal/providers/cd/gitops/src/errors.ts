@@ -7,6 +7,10 @@ export const GITOPS_FAILURES = Object.freeze({
 		remediation:
 			"Store `{ token }` under the publisher's credential_ref (Git host) or endpoint.credential_ref (engine). Credentials stay where the publisher runs and are never recorded.",
 	},
+	"gitops-credential-unavailable": {
+		remediation:
+			"The credential store did not answer. Nothing was sent; the reconciler retries on its next pass. Check the store and its sign-in.",
+	},
 	"gitops-host-auth-failed": {
 		remediation:
 			"The Git host refused the token (401/403). Grant it contents read/write on the repository and branch, and check branch protection allows the publisher to push.",
@@ -19,6 +23,10 @@ export const GITOPS_FAILURES = Object.freeze({
 		remediation:
 			"The branch moved while publishing and the retry also lost the race. Something else writes the same branch: give HoBo its own branch or path prefix.",
 	},
+	"gitops-host-refused": {
+		remediation:
+			"The Git host refused the commit although the branch did not move. A branch rule probably forbids direct pushes: allow the publisher to push, or give it its own branch.",
+	},
 	"gitops-host-unavailable": {
 		remediation:
 			"The Git host failed (5xx, 429 or transport). Nothing was committed; the reconciler retries on its next pass. Check the host's status.",
@@ -30,6 +38,10 @@ export const GITOPS_FAILURES = Object.freeze({
 	"gitops-set-too-large": {
 		remediation:
 			"The resolved set exceeds the ConfigMap budget (900 KiB). Split the Bindle or deliver this Camp through an agent reconciler instead of a GitOps publisher.",
+	},
+	"gitops-set-not-published": {
+		remediation:
+			"The branch does not hold this Set. A managed Camp publishes it on the reconciler's next pass; if it was published before, something else rewrote the path prefix, so keep other writers out of it.",
 	},
 	"gitops-pull-request-open": {
 		remediation:
@@ -61,7 +73,7 @@ export const GITOPS_FAILURES = Object.freeze({
 	},
 	"gitops-publisher-unknown": {
 		remediation:
-			"The delivery policy names a publisher target with no configured publisher. Configure a cd-gitops publisher with that name (argo-cd or flux).",
+			"The delivery policy or the Camp names a publisher that is not configured. Configure a cd-gitops publisher with that name (argo-cd or flux).",
 	},
 } as const);
 

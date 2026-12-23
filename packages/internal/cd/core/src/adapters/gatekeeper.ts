@@ -72,6 +72,11 @@ import {
 	type Mutable,
 } from "../promotion/journal.js";
 import { PROMOTION_METRIC, reason } from "../promotion/reasons.js";
+import {
+	refuseYardAttestation,
+	type YardAttestationPolicy,
+	type YardAttestationRefusal,
+} from "../provenance/yard-attestation.js";
 
 // public-contract: reason codes the deploy gate adds beside Gatekeeper's own.
 export const GATE_REASON = Object.freeze({
@@ -79,6 +84,9 @@ export const GATE_REASON = Object.freeze({
 	unknownRunningVersions: "unknown-running-versions",
 	provenanceUnverified: "trust-provenance-unverified",
 	trustUnfresh: "trust-evidence-unfresh",
+	yardAttestationMissing: "yard-attestation-missing",
+	yardAttestationUntrusted: "yard-attestation-untrusted",
+	yardAttestationMismatch: "yard-attestation-mismatch",
 	ownershipConflict: OWNERSHIP_CONFLICT,
 	residencyNoRegion: "residency-region-undeclared",
 	fanoutUnknown: "fanout-aggregate-unknown-fanout",
@@ -127,6 +135,7 @@ export type DeployGateDeps = CdBase & {
 		requirement: TrustRequirement;
 		evidence: (subjectId: string) => TrustEvidence | undefined;
 	}>;
+	readonly yardAttestation?: YardAttestationPolicy;
 	readonly costQuota?: (campId: CampId) => CostQuotaInput;
 	readonly telemetry: TelemetrySink;
 };
@@ -278,6 +287,49 @@ function trustReasons(
 			];
 }
 
+const YARD_ATTESTATION = {
+	missing: {
+		code: GATE_REASON.yardAttestationMissing,
+		remediation:
+			"Publish the Yard's signed policy-engine attestation, then retry.",
+	},
+	untrusted: {
+		code: GATE_REASON.yardAttestationUntrusted,
+		remediation:
+			"Sign a current attestation with the identity enrolled for the Yard.",
+	},
+	mismatch: {
+		code: GATE_REASON.yardAttestationMismatch,
+		remediation:
+			"Run the required policy-engine build on the Yard and attest it again.",
+	},
+} as const satisfies Record<
+	YardAttestationRefusal["kind"],
+	{ code: string; remediation: string }
+>;
+
+const REMOVAL_INTENTS: ReadonlySet<DeltaIntent> = new Set(["down", "depart"]);
+
+async function yardAttestationReasons(
+	policy: YardAttestationPolicy | undefined,
+	camp: CampTopology,
+	intent: DeltaIntent,
+	now: () => number,
+): Promise<ReasonRecord[]> {
+	if (!policy || REMOVAL_INTENTS.has(intent)) return [];
+	const refusal = await refuseYardAttestation(policy, camp.yardId, now);
+	if (!refusal) return [];
+	const { code, remediation } = YARD_ATTESTATION[refusal.kind];
+	return [
+		reason(
+			code,
+			`policy enforcement on Yard ${camp.yardId} is not attested: ${refusal.detail}`,
+			remediation,
+			`attestation:${camp.campId}`,
+		),
+	];
+}
+
 /** Conflicts a Delta keeps: the resource stays in the Set and the Delta does not change it. */
 async function ownershipReasons(
 	posture: PostureService,
@@ -396,6 +448,12 @@ export function createDeployGate(d: DeployGateDeps): DeployGate {
 			const extra: ReasonRecord[] = [
 				...provenanceReasons(input.build, campId),
 				...trustReasons(d.trust, input.resolved, nowMs, campId),
+				...(await yardAttestationReasons(
+					d.yardAttestation,
+					camp,
+					input.intent,
+					ctx.now,
+				)),
 				...(await ownershipReasons(
 					d.posture,
 					input.delta,

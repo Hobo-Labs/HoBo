@@ -17,6 +17,7 @@ export type CapabilityPortKind = string;
 
 export type Outputs = JsonObject;
 
+// domain-view:
 export interface PortRequest {
 	port: CapabilityPortKind;
 	features?: string[];
@@ -29,6 +30,7 @@ export type Match =
 	| { kind: "partial"; missing: string[] }
 	| { kind: "none" };
 
+// domain-view:
 export interface CostSignal {
 	currency: string;
 	sku: string;
@@ -85,6 +87,7 @@ export interface IacProgramDocument {
 	stackOutputs: Record<string, string>;
 }
 
+// domain-view:
 export interface BuildSpec {
 	kind: "hobo.build-spec/v1";
 	artifacts: Array<{ id: string; source: string; target: string }>;
@@ -95,6 +98,7 @@ export interface RealizedResources {
 	build?: BuildSpec;
 }
 
+// domain-view:
 export interface ResourcePlan {
 	name: string;
 	port: CapabilityPortKind;

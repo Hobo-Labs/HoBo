@@ -13,6 +13,7 @@ import {
 	type OrchestratorDeps,
 	orphansToPrune,
 	parseDeploymentMode,
+	parseRecoveryEvidence,
 	planDeploymentChanges,
 	reconcileResource,
 	resourceProvisioned,
@@ -448,7 +449,13 @@ describe("create/destroy cycle", () => {
 			plan,
 			"cycle",
 			{ resourceId: "*", reason: "operator-requested teardown" },
-			{ tenant, actor },
+			{
+				tenant,
+				actor,
+				recoveryEvidence: ["database", "cache"].map((resourceId) =>
+					parseRecoveryEvidence({ resourceId, statement: "waiver:fixture" }),
+				),
+			},
 		);
 		expect(down.destroyedOrder.length).toBe(plan.resources.length);
 

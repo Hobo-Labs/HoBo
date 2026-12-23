@@ -11,16 +11,29 @@
         "body": {
           "syncAt": "2026-02-01T12:00:00Z",
           "periodStart": "2026-01-01T00:00:00Z",
-          "periodEnd": "2026-01-31T23:59:59Z",
+          "periodEnd": "2026-02-01T00:00:00Z",
           "reservationId": "reservation-pact-1",
-          "quotedIncrementalBilled": { "decimal": "1.00", "currency": "USD" },
+          "quote": {
+            "currency": "USD",
+            "minorDigits": 2,
+            "window": {
+              "start": "2026-01-01T00:00:00Z",
+              "end": "2026-02-01T00:00:00Z"
+            },
+            "resources": [
+              { "resource": "vm", "amount": "1.00", "stoppedAmount": "0" }
+            ]
+          },
           "rows": [
             {
               "providerChargeId": "prov-charge-usage-1",
               "agreementId": "agreement-a",
               "chargeId": "overage",
+              "resourceId": "vm",
+              "billingPeriodStart": "2026-01-01T00:00:00Z",
+              "billingPeriodEnd": "2026-02-01T00:00:00Z",
               "chargePeriodStart": "2026-01-01T00:00:00Z",
-              "chargePeriodEnd": "2026-01-31T23:59:59Z",
+              "chargePeriodEnd": "2026-02-01T00:00:00Z",
               "billedCostDecimal": "1.50",
               "currency": "USD",
               "category": "usage",
@@ -37,6 +50,8 @@
           "syncAt": "2026-02-01T12:00:00Z",
           "completeness": "complete",
           "importedCount": 1,
+          "billed": "1.5",
+          "delta": "0.5",
           "reconciliationHash": "sha256:placeholder"
         }
       }

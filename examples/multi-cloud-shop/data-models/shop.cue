@@ -11,7 +11,7 @@ package data_models
 }
 
 #OrderRequest: {
-	sku:      string & !=""
+	sku:      string & =~"\\S"
 	quantity: uint32 & >0
 }
 

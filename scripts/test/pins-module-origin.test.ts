@@ -14,6 +14,7 @@
  * repositories as well, and the cost of the stricter reading is a checkout
  * moved aside and cloned again, with nothing lost.
  */
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";

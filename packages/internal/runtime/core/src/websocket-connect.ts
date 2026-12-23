@@ -137,11 +137,18 @@ export function createWebSocketConnectBoundary(options: {
 			const controller = new AbortController();
 			let completed = false;
 			let dispatched = false;
+			let opening = false;
+			let holdsSlot = true;
 			let closed = false;
 			let issued: Wit.Connection | undefined;
 			let attached: WebSocketConnection | undefined;
 			const deadline = performance.now() + timeoutMs;
 			active++;
+			const releaseSlot = () => {
+				if (!holdsSlot) return;
+				holdsSlot = false;
+				active--;
+			};
 			return new Promise<Wit.ConnectOutcome>((resolve) => {
 				let timer: ReturnType<typeof setTimeout>;
 				try {
@@ -149,11 +156,14 @@ export function createWebSocketConnectBoundary(options: {
 						if (completed) return;
 						completed = true;
 						controller.abort();
-						if (!dispatched) host.release(held);
+						if (!dispatched) {
+							releaseSlot();
+							host.release(held);
+						}
 						resolve({ tag: "unknown" });
 					}, timeoutMs);
 				} catch {
-					active--;
+					releaseSlot();
 					host.release(held);
 					resolve({ tag: "rejected", val: "unavailable" });
 					return;
@@ -162,6 +172,7 @@ export function createWebSocketConnectBoundary(options: {
 					if (completed) return;
 					completed = true;
 					clearTimeout(timer);
+					if (!opening) releaseSlot();
 					resolve(outcome);
 				};
 				const closeLate = (transport: WebSocketTransport) => {
@@ -237,20 +248,26 @@ export function createWebSocketConnectBoundary(options: {
 							return;
 						}
 						dispatched = true;
-						const outcome = await open.call(
-							driver,
-							endpoint,
-							Object.freeze({
-								signal: controller.signal,
-								closed: closedNotice,
-								message: messageNotice,
-								failed: () => {
-									host.retire();
-									controller.abort();
-									finish({ tag: "unknown" });
-								},
-							}),
-						);
+						opening = true;
+						let outcome: Awaited<ReturnType<typeof open>>;
+						try {
+							outcome = await open.call(
+								driver,
+								endpoint,
+								Object.freeze({
+									signal: controller.signal,
+									closed: closedNotice,
+									message: messageNotice,
+									failed: () => {
+										host.retire();
+										controller.abort();
+										finish({ tag: "unknown" });
+									},
+								}),
+							);
+						} finally {
+							opening = false;
+						}
 						if (outcome.kind === "closed") {
 							closedNotice({ code: 1006, reason: "", clean: false });
 							finish({ tag: "unknown" });
@@ -314,9 +331,7 @@ export function createWebSocketConnectBoundary(options: {
 						finish({ tag: "connected", val: peer });
 					})
 					.catch(() => finish({ tag: "unknown" }))
-					.finally(() => {
-						active--;
-					});
+					.finally(releaseSlot);
 			});
 		},
 	});

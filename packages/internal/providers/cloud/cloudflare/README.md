@@ -14,13 +14,46 @@ Capability Manifest.
   `cloudflare:kv-namespace`, `cloudflare:r2-bucket`, `cloudflare:queue`,
   `cloudflare:cron-trigger`)
 - `CLOUDFLARE_TRAFFIC_ROUTING_PROFILE` — declared TrafficRouting offerings
-  (`lb.lifecycle`, `lb.weighted`, `lb.health`, `observe.health`) for Matching
+  (`lb.lifecycle`, `lb.weighted`, `lb.health`, `observe.health`) for Matching.
+  `cloudflareTrafficRoutingProfile("geo-and-latency")` adds `lb.locality`
 - `createCloudflareTrafficRouting()` sends a route split as Load Balancing
   `random_steering.pool_weights`, each the backend's share of the summed route
   weights. Each created pool holds one origin with weight 1, its whole pool.
   Both are `UnitFraction` values (0 to 1, `data-models/load_balancing.cue`):
   Cloudflare documents that range for origin weights and for
   `random_steering.default_weight`, and reads pool weights as relative.
+- Set `proxied: true` when Cloudflare should proxy requests to the load
+  balancer's hostname. An update replaces the whole load balancer, and
+  Cloudflare defaults `proxied` to `false`. Without the option, an update turns
+  a proxied load balancer into a DNS-only one. `status()` reports `partial`
+  when the setting Cloudflare returns differs from the one requested.
+  Host-header overrides on pool origins need a proxied load balancer.
+- Geography and latency rules need an Enterprise plan or Cloudflare's paid
+  Traffic Steering add-on. Cloudflare documents no API that reports that
+  entitlement, so the caller declares it with
+  `trafficSteering: "geo-and-latency"`; the default is `"standard"`.
+
+  | `weightStrategy` | Sent as | Without the entitlement |
+  |---|---|---|
+  | `geography` | `steering_policy: "geo"` with `region_pools` and `country_pools` | Refused, because a weighted split would send an area's traffic to other backends |
+  | `latency` | `steering_policy: "dynamic_latency"` | Partial: weighted split |
+
+  Cloudflare finds a client's country from the DNS query's client subnet, or
+  from its resolver when the query has none, and finds its region from the
+  Cloudflare data centre that answers the query. A client near a border can
+  therefore get a neighbouring region; name countries where that matters.
+
+  Each geography lists its backends in failover order. Failover needs
+  `healthChecksConfigured`; without it, a geography with several backends is
+  reported as unmet `health-monitoring`. An area no geography
+  names uses all of the rule's backends in order. When every pool of an area is
+  down, Cloudflare sends its traffic to the rule's first backend.
+  `latency` also needs `healthChecksConfigured`, because
+  Cloudflare measures round-trip time with pool monitors. The monitors must
+  probe from all regions, and Cloudflare uses failover order until it has
+  measurements (about 10 minutes after the first setup). Neither policy applies
+  backend weights, so unequal weights are reported as unmet
+  `weighted-backends`.
 - `createCloudflareProvider()` implementing the `CloudProvider` contract:
   `id`, `regions`, `capabilities`, `realize(plan)`, `capabilityManifest()`,
   `client(port, outputs)`
@@ -42,6 +75,9 @@ Capability Manifest.
   HoBo's immutable journal. The voter conditionally appends its assignment log
   and atomically checks the generation seal when inserting a document, so a
   delayed write cannot add a new document after that seal.
+  `test/d1-immutable-journal.test.ts` tampers with the stored log, schema and
+  documents and checks that the voter refuses each, and that an unreadable
+  provider answer leaves the log as it was.
 
 ## Scope (out)
 
@@ -241,13 +277,13 @@ API keys (`@hobo/data-convex` `provisionConvexBackendAnonymous` rejection
 matrix). Cloudflare Temporary Containers apply returns **403**; opt in with
 `HOBO_CONVEX_OCI_HOST=cloudflare`.
 
-**Local website (preferred):** `pnpm --filter @hobo/site run dev` serves
-same-origin `POST /HoBo/api/cf-temp/station` via Vite middleware → Temporary
-Accounts REST. Examples Deploy stations works with **only the website** — no
-external CORS relay URL, no permanent tokens.
+**Examples page:** Cloudflare refuses Temporary Accounts requests from web
+pages, so the page publishes Cloudflare copies through the
+[desktop companion](../../../../../apps/site/README.md#running-and-claiming-apps).
+It doesn't call the CORS relay below.
 
-**Static hosts (GitHub Pages):** set `PUBLIC_HOBO_STATION_BROKER_URL` to a live
-Temporary Accounts CORS relay from:
+**CORS relay:** for another static site, start a live Temporary Accounts relay
+from the repository root:
 
 ```bash
 node --import ./scripts/lib/ts-loader.mts scripts/ops/bootstrap-cf-cors-relay.mts
@@ -259,8 +295,8 @@ Agents can also call `provisionTemporaryEnvironmentStation()` directly
 never `blob:` as Cloudflare.
 
 Note: Temporary Worker–hosted CORS relays may hit Cloudflare edge **1042** when
-managing sibling Workers Scripts; prefer same-origin `/api/cf-temp` locally, or
-claim the relay account / provision from Node Temporary Accounts.
+managing sibling Workers Scripts; claim the relay account or
+provision from Node Temporary Accounts.
 Aligns with HoBo claim semantics (`deployment.Claimed` / anonymous → account).
 
 ## Boundary note: iac-pulumi is test-only
@@ -302,12 +338,15 @@ dependency on that adapter. `@hobo/iac-pulumi` is imported **only** from
   clock after one `/version` probe returns HTTP 503. The timeout error must
   retain that status even on a busy worker.
 - `contracts/provider-cloudflare-load-balancing.pact.json` — hand-authored
-  consumer expectations for pool and load-balancer creation, written from
+  consumer expectations for creating pools and creating or updating load
+  balancers, written from
   Cloudflare's documented Load Balancing API, with origin weights and pool
   weights as unit fractions. `test/traffic-routing-units.test.ts` replays it
   through `pactBackedTransport`, answering the n-th pool create with the
   recorded pool n, and pins the 80/20 split to its fully recorded request
-  body. No provider has verified this pact.
+  body. No provider has verified this pact. The same file keeps in tables what the
+  adapter refuses to send, which Cloudflare answers stop a route, and which
+  pool-health answers it reports as unknown.
 - The tests that replay these pacts keep inline doubles only for replies the
   documented API cannot produce: truncated or non-JSON bodies, envelopes
   missing required fields, inconsistent pagination, a lookup answering a

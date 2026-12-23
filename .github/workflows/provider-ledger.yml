@@ -44,9 +44,8 @@ jobs:
             scripts/ci/pool-routing.mts
             package.json
             packages/internal/ci/core/src/pool-authorization.ts
-            scripts/ci/routing-slip-probe.mts
+            scripts/ci/ref-message.mts
             scripts/ci/runner-routing.mts
-            scripts/ci/pool-routing.mts
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: "24"

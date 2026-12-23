@@ -1,5 +1,12 @@
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+	mkdir,
+	mkdtemp,
+	readFile,
+	realpath,
+	rm,
+	writeFile,
+} from "node:fs/promises";
 import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -11,9 +18,17 @@ import {
 	type WasmComponentArtifact,
 	type WasmOciDescriptor,
 } from "./componentize.js";
+import { loadQuickJs, QUICKJS_ENGINE } from "./quickjs.js";
+import type { SnapshotInputs } from "./snapshot-inputs.js";
+import {
+	type SourceDateEpoch,
+	sourceDateEpochToUnixSeconds,
+} from "./source-date-epoch.js";
+import {
+	COMPONENTIZE_JS_SPECIFIER,
+	compileStarlingMonkey,
+} from "./starling-monkey.js";
 
-const COMPONENTIZE_JS_SPECIFIER = "@bytecodealliance/componentize-js";
-const QUICKJS_SPECIFIER = "componentize-qjs";
 const REAL_CONTRACT_SCHEMA = "hobo.componentize.real/v1";
 const DEFAULT_ENTRY = "src/service.ts";
 const DEFAULT_WORLD_NAME = "hello-bindle";
@@ -33,6 +48,8 @@ const DISABLED_FEATURES = Object.freeze([
 	"http",
 ] as const);
 
+const MAX_CLOCK_SECONDS = 9_223_000_000;
+
 export const REAL_COMPONENT_MIN_BYTES = 1024;
 
 export class ComponentizeToolchainError extends Error {
@@ -47,7 +64,7 @@ export class ComponentizeToolchainError extends Error {
 		this.name = "ComponentizeToolchainError";
 		this.remediation =
 			`Install the pinned toolchain (${COMPONENTIZE_JS_SPECIFIER}@${PINNED_TOOLCHAIN.componentizeJs}) ` +
-			"or drop the real-lane request to use the synthetic contract-shaped floor (componentizeHelloBindle).";
+			"and build again; there is no synthetic fallback.";
 	}
 }
 
@@ -216,8 +233,15 @@ async function runRealComponentize(
 		throw new Error(`componentize.real.missing_entry: ${entry} (${cause})`);
 	}
 	source = source.replaceAll("\r\n", "\n");
+	const sourceDigest = sha256Text(source);
+	const snapshot: SnapshotInputs = {
+		clockSeconds: Math.min(Number(epochSeconds), MAX_CLOCK_SECONDS),
+		randomSeed: BigInt(`0x${sourceDigest.slice(-16)}`),
+	};
 
-	const workspace = await mkdtemp(join(tmpdir(), "hobo-real-componentize-"));
+	const workspace = await realpath(
+		await mkdtemp(join(tmpdir(), "hobo-real-componentize-")),
+	);
 	let bytes: Uint8Array;
 	let engine: string | undefined;
 	try {
@@ -231,37 +255,44 @@ async function runRealComponentize(
 
 		const defaultHealth =
 			!options.componentizeImpl && !options.importModule && !options.wit;
-		const quickJs: typeof import("componentize-qjs") | undefined =
+		const quickJs =
 			defaultHealth && LITERAL_HEALTH.test(componentSource)
-				? await import(QUICKJS_SPECIFIER).catch(() => undefined)
+				? await loadQuickJs()
 				: undefined;
 		if (quickJs) {
-			const output = await quickJs.componentize({
+			bytes = await quickJs.compile({
 				witPath,
-				world: wit.worldName,
-				jsSource: componentSource,
-				sync: true,
-				optSize: true,
-				stubWasi: true,
+				worldName: wit.worldName,
+				source: componentSource,
+				snapshot,
 			});
-			bytes = parseComponentBytes(output);
-			validateRealWasmComponent(bytes);
-			engine = "componentize-qjs@0.6.2";
+			engine = QUICKJS_ENGINE;
 		} else {
 			const jsEntryPath = join(workspace, "src/service.js");
 			await mkdir(dirname(jsEntryPath), { recursive: true });
 			await writeFile(jsEntryPath, componentSource, "utf8");
-			const output = await impl(jsEntryPath, {
-				witPath,
-				witSource: wit.source,
-				worldName: wit.worldName,
-				disableFeatures: !defaultHealth
-					? DISABLED_FEATURES
-					: [...DISABLED_FEATURES, "fetch-event"],
-				env: { SOURCE_DATE_EPOCH: epochSeconds },
-			});
-			bytes = parseComponentBytes(output);
+			const env = { SOURCE_DATE_EPOCH: epochSeconds };
+			bytes = defaultHealth
+				? await compileStarlingMonkey({
+						workspace,
+						sourcePath: jsEntryPath,
+						witSource: wit.source,
+						worldName: wit.worldName,
+						disableFeatures: [...DISABLED_FEATURES, "fetch-event"],
+						env,
+						snapshot,
+					})
+				: parseComponentBytes(
+						await impl(jsEntryPath, {
+							witPath,
+							witSource: wit.source,
+							worldName: wit.worldName,
+							disableFeatures: DISABLED_FEATURES,
+							env,
+						}),
+					);
 		}
+		if (defaultHealth) validateRealWasmComponent(bytes);
 	} finally {
 		await rm(workspace, { recursive: true, force: true });
 	}
@@ -272,7 +303,7 @@ async function runRealComponentize(
 		witWorld: wit.witWorld,
 		sourceDateEpoch: input.sourceDateEpoch,
 		entry,
-		sourceDigest: sha256Text(source),
+		sourceDigest,
 		toolchain: PINNED_TOOLCHAIN,
 		engine,
 	});
@@ -303,11 +334,6 @@ function parseComponentBytes(output: { component: Uint8Array }): Uint8Array {
 	}
 	return output.component;
 }
-
-import {
-	type SourceDateEpoch,
-	sourceDateEpochToUnixSeconds,
-} from "./source-date-epoch.js";
 
 function sha256Text(text: string): string {
 	return `sha256:${createHash("sha256").update(text).digest("hex")}`;

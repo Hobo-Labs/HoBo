@@ -9,7 +9,10 @@ import {
 	type EngineeringHost,
 	type EngineeringIntent,
 } from "../src/engineering.js";
-import { createEvidenceJournal } from "../src/evidence-journal.js";
+import {
+	createEvidenceJournal,
+	type ReviewCheckpoint,
+} from "../src/evidence-journal.js";
 import { createEvidenceScheduler } from "../src/evidence-scheduler.js";
 import type { PullTarget } from "../src/publication.js";
 
@@ -119,6 +122,26 @@ it("rechecks inference authority after reading prior findings", async () => {
 	});
 	await expect(roles.review?.run(evidence, signal)).rejects.toThrow("revoked");
 	expect(run).not.toHaveBeenCalled();
+});
+it("proposes nothing when only generated files changed", async () => {
+	const { host, run, intents } = fixture();
+	const change = { ...evidence, generated: [finding.path] };
+	const grant = {
+		enabled: () => true,
+		intervalMs: 60000,
+		runner: { run },
+	};
+	const direct = createEngineeringSchedules({ ...host, review: grant });
+	await direct.review?.run(change, signal);
+	const reconciled = createEngineeringSchedules({
+		...host,
+		review: { ...grant, verifyFixes: async () => [] },
+	});
+	const checkpoint: ReviewCheckpoint = {};
+	await reconciled.review?.run(change, signal, checkpoint);
+	expect(checkpoint.next).toBeUndefined();
+	expect(run).not.toHaveBeenCalled();
+	expect(intents).toEqual([]);
 });
 it("skips fork, draft and incomplete changes", async () => {
 	const { host, run } = fixture();

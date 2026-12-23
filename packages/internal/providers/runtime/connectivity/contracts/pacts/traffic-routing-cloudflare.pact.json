@@ -679,6 +679,228 @@
 					}
 				}
 			}
+		},
+		{
+			"description": "apply a geography rule across two mapped pools",
+			"request": {
+				"method": "PUT",
+				"path": "/client/v4/zones/zone-a/load_balancers/lb-geography",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"name": "checkout.example.test",
+					"default_pools": [
+						"pool-primary",
+						"pool-canary"
+					],
+					"fallback_pool": "pool-primary",
+					"steering_policy": "geo",
+					"location_strategy": {
+						"mode": "resolver_ip",
+						"prefer_ecs": "geo"
+					},
+					"enabled": true,
+					"region_pools": {
+						"WEU": [
+							"pool-canary",
+							"pool-primary"
+						]
+					},
+					"country_pools": {
+						"GB": [
+							"pool-canary",
+							"pool-primary"
+						]
+					}
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "lb-geography",
+						"created_on": "2026-01-01T00:00:00Z",
+						"modified_on": "2026-01-01T00:00:00Z",
+						"description": "",
+						"enabled": true,
+						"name": "checkout.example.test",
+						"ttl": 30,
+						"proxied": false,
+						"default_pools": [
+							"pool-primary",
+							"pool-canary"
+						],
+						"fallback_pool": "pool-primary",
+						"steering_policy": "geo",
+						"location_strategy": {
+							"mode": "resolver_ip",
+							"prefer_ecs": "geo"
+						},
+						"region_pools": {
+							"WEU": [
+								"pool-canary",
+								"pool-primary"
+							]
+						},
+						"country_pools": {
+							"GB": [
+								"pool-canary",
+								"pool-primary"
+							]
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "observe a geography rule across two mapped pools",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/zones/zone-a/load_balancers/lb-geography",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "lb-geography",
+						"created_on": "2026-01-01T00:00:00Z",
+						"modified_on": "2026-01-01T00:00:00Z",
+						"description": "",
+						"enabled": true,
+						"name": "checkout.example.test",
+						"ttl": 30,
+						"proxied": false,
+						"default_pools": [
+							"pool-primary",
+							"pool-canary"
+						],
+						"fallback_pool": "pool-primary",
+						"steering_policy": "geo",
+						"location_strategy": {
+							"mode": "resolver_ip",
+							"prefer_ecs": "geo"
+						},
+						"region_pools": {
+							"WEU": [
+								"pool-canary",
+								"pool-primary"
+							]
+						},
+						"country_pools": {
+							"GB": [
+								"pool-canary",
+								"pool-primary"
+							]
+						}
+					}
+				}
+			}
+		},
+		{
+			"description": "apply a latency rule across two mapped pools",
+			"request": {
+				"method": "PUT",
+				"path": "/client/v4/zones/zone-a/load_balancers/lb-latency",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token",
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"name": "checkout.example.test",
+					"default_pools": [
+						"pool-primary",
+						"pool-canary"
+					],
+					"fallback_pool": "pool-primary",
+					"steering_policy": "dynamic_latency",
+					"enabled": true
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "lb-latency",
+						"created_on": "2026-01-01T00:00:00Z",
+						"modified_on": "2026-01-01T00:00:00Z",
+						"description": "",
+						"enabled": true,
+						"name": "checkout.example.test",
+						"ttl": 30,
+						"proxied": false,
+						"default_pools": [
+							"pool-primary",
+							"pool-canary"
+						],
+						"fallback_pool": "pool-primary",
+						"steering_policy": "dynamic_latency"
+					}
+				}
+			}
+		},
+		{
+			"description": "observe a latency rule across two mapped pools",
+			"request": {
+				"method": "GET",
+				"path": "/client/v4/zones/zone-a/load_balancers/lb-latency",
+				"headers": {
+					"Accept": "application/json",
+					"Authorization": "Bearer test-token"
+				}
+			},
+			"response": {
+				"status": 200,
+				"headers": {
+					"Content-Type": "application/json"
+				},
+				"body": {
+					"success": true,
+					"errors": [],
+					"messages": [],
+					"result": {
+						"id": "lb-latency",
+						"created_on": "2026-01-01T00:00:00Z",
+						"modified_on": "2026-01-01T00:00:00Z",
+						"description": "",
+						"enabled": true,
+						"name": "checkout.example.test",
+						"ttl": 30,
+						"proxied": false,
+						"default_pools": [
+							"pool-primary",
+							"pool-canary"
+						],
+						"fallback_pool": "pool-primary",
+						"steering_policy": "dynamic_latency"
+					}
+				}
+			}
 		}
 	],
 	"metadata": {

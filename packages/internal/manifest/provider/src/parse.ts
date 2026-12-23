@@ -7,6 +7,7 @@
  * the runtime side, because a community manifest never passes through `cue vet`.
  */
 import { fromJson, type JsonValue } from "@bufbuild/protobuf";
+import { type ProviderTerms, parseProviderTerms } from "@hobo/core";
 import {
 	compareDecimal,
 	type Decimal,
@@ -165,6 +166,10 @@ class Checker {
 			seen.add(id);
 		}
 	}
+}
+
+export function readTerms(terms: ProviderTerms) {
+	return parseProviderTerms({ url: terms.url, reviewedOn: terms.reviewedOn });
 }
 
 /** `amount / per` when that quotient is an exact decimal, else undefined. */
@@ -670,6 +675,12 @@ export function parseProviderManifestJson(value: JsonValue): ParseResult {
 			c.fail("provider.displayName", "is required");
 		}
 		c.optionalHttps("provider.homepage", manifest.provider.homepage);
+	}
+	if (manifest.terms !== undefined && readTerms(manifest.terms) === undefined) {
+		c.fail(
+			"terms",
+			"needs the vendor's https terms url and the reviewedOn calendar date",
+		);
 	}
 	if (
 		manifest.auth === undefined &&

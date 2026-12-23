@@ -516,6 +516,8 @@ pnpm --filter @hobo/data-mongodb run build
 pnpm --filter @hobo/data-mongodb run test
 ```
 
+Tests that assert something is still waiting first wait for a signal that the wait began, then give everything else one turn of the event loop. They do not sleep.
+
 | Lane | Needs | Runs | Cannot show |
 |---|---|---|---|
 | Offline | nothing | the conformance kit (`runEngineConformance`) over the in-memory executor — as engine and peer, and cross-engine against the reference engine in both directions — the codec, the declaration, error mapping, the pact replay, the binding's own edges, and the in-memory executor's fidelity, including interleaved transactions | anything the in-memory executor does not model: a native in-place update and its derived post-image, the oplog window, transaction size and lifetime limits, a standalone server, and which code a server gives a malformed resume token. The fence race **is** shown: a binding that skips the wait fails `fence.raise-waits-for-in-flight-writes` on every run |

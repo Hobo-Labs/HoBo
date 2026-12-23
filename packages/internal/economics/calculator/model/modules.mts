@@ -30,9 +30,11 @@ function verifyClosure() {
 	const expected = parse(
 		"function closure(roots,dependencies){const seen=new Set(roots);for(const source of seen){for(const target of dependencies(source))seen.add(target);}return seen;}",
 	);
-	const actual = ts.transpileModule(closure.toString(), {
-		compilerOptions: { target: ts.ScriptTarget.ESNext, alwaysStrict: false },
-	}).outputText;
+	const actual = ts
+		.transpileModule(closure.toString(), {
+			compilerOptions: { target: ts.ScriptTarget.ESNext, alwaysStrict: false },
+		})
+		.outputText.replace(/^"use strict";\s*/u, "");
 	const compare = (text: string) => bind(expected, parse(text), new Map());
 	compare(actual);
 	for (const [from, to] of [

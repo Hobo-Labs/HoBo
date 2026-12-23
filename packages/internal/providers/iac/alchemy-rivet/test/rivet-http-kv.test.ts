@@ -11,7 +11,7 @@ import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { describeRivetPrimitiveSupport } from "../src/rivet-catalog.js";
 import {
 	createRivetHttpKvApplication,
@@ -193,6 +193,10 @@ function fixture() {
 		},
 	};
 }
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("Rivet HTTP application and async key-value actor", () => {
 	it("binds each HTTP key and principal to the exact KV actor scope", async () => {
@@ -401,25 +405,35 @@ describe("Rivet HTTP application and async key-value actor", () => {
 		let release: (value: boolean) => void = () => {};
 		let checks = 0;
 		let called = false;
+		let markAsked = () => {};
+		const asked = new Promise<void>((resolve) => {
+			markAsked = resolve;
+		});
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		const decision = new Promise<boolean>((resolve) => {
 			release = resolve;
 		});
 		const application = createRivetHttpKvApplication({
 			...f.options,
-			authorizationTimeoutMs: 20,
+			authorizationTimeoutMs: 30_000,
 			verifyScope: (claim) => {
 				checks++;
 				return f.options.verifyScope(claim);
 			},
 			authorize: () => {
 				called = true;
+				markAsked();
 				return decision;
 			},
 		});
-		const response = await application.http.handle(
+		const handling = application.http.handle(
 			{ name: "web", key: ["tenant-a"], vars: {} },
 			new Request("https://app.test/"),
 		);
+		await asked;
+		await vi.advanceTimersByTimeAsync(30_000);
+		const response = await handling;
+		vi.useRealTimers();
 		expect(response.status).toBe(503);
 		expect(called).toBe(true);
 		const checksAtTimeout = checks;

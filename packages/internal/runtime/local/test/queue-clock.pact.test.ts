@@ -1,71 +1,92 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
-	NondeterministicClockError,
+	type ClockTraceEntry,
 	parseIdempotencyKey,
+	parseIsoInstant,
 	parseLeaseId,
 	parseMessageId,
 	parseQueueName,
-	parseRunId,
-	QueueLeaseLostError,
 } from "@hobo/core";
 import { describe, expect, it } from "vitest";
-
+import pact from "../contracts/pacts/queue-clock-port.pact.json" with {
+	type: "json",
+};
 import {
 	createRuntimeLocalQueueClock,
 	replayClockTrace,
 } from "../src/replay.js";
 
-const pactPath = join(
-	dirname(fileURLToPath(import.meta.url)),
-	"..",
-	"contracts",
-	"pacts",
-	"queue-clock-port.pact.json",
-);
+type RecordedBody = (typeof pact.interactions)[number]["request"]["body"];
 
-describe("queue-clock-port pact", () => {
-	it("satisfies hobo-runtime-sdk consumer interactions against runtime-local Queue + Clock", async () => {
-		const pact = JSON.parse(readFileSync(pactPath, "utf8"));
+const jobs = parseQueueName("jobs");
 
-		expect(pact.consumer.name).toBe("hobo-runtime-sdk");
-		expect(pact.provider.name).toBe("@hobo/runtime-local");
+function present<T>(value: T | undefined, field: string): T {
+	if (value === undefined) throw new Error(`the pact records no ${field}`);
+	return value;
+}
 
-		const runtime = createRuntimeLocalQueueClock();
-		const queue = parseQueueName("jobs");
-		const key = parseIdempotencyKey("job-1");
-		const first = await runtime.queue.enqueue(
-			queue,
-			{ task: "send" },
-			{ idempotencyKey: key },
+const PROVIDER = new Map<string, (body: RecordedBody) => Promise<object>>([
+	[
+		"POST /queue/jobs/enqueue",
+		async ({ body, idempotencyKey }) => {
+			const { queue } = createRuntimeLocalQueueClock();
+			const key = parseIdempotencyKey(
+				present(idempotencyKey, "idempotencyKey"),
+			);
+			const first = await queue.enqueue(jobs, body, { idempotencyKey: key });
+			const retry = await queue.enqueue(jobs, body, { idempotencyKey: key });
+			expect(retry).toMatchObject({
+				messageId: first.messageId,
+				deduped: true,
+			});
+			return first;
+		},
+	],
+	[
+		"POST /queue/messages/msg-1/complete",
+		async ({ leaseId }) => {
+			const { queue } = createRuntimeLocalQueueClock();
+			await queue.enqueue(jobs, null, {
+				idempotencyKey: parseIdempotencyKey("job-1"),
+			});
+			expect(queue.dequeue(jobs)[0]?.messageId).toBe("msg-1");
+			await queue.complete(
+				parseMessageId("msg-1"),
+				parseLeaseId(present(leaseId, "leaseId")),
+			);
+			return { code: "completed" };
+		},
+	],
+	[
+		"POST /clock/replay",
+		async ({ seed, trace }) =>
+			replayClockTrace(
+				present(trace, "trace").map(
+					({ at, ...entry }): ClockTraceEntry => ({
+						...entry,
+						type: "clock.started",
+						at: parseIsoInstant(at),
+					}),
+				),
+				{ seed: present(seed, "seed") },
+			),
+	],
+]);
+
+async function answer(call: () => Promise<object>): Promise<object> {
+	try {
+		return await call();
+	} catch (error) {
+		if (error instanceof Error) return error;
+		throw error;
+	}
+}
+
+describe("queue-clock-port pact against runtime-local Queue and Clock", () => {
+	it.each(pact.interactions)("$description", async ({ request, response }) => {
+		const route = `${request.method} ${request.path}`;
+		const provider = present(PROVIDER.get(route), `handler for ${route}`);
+		expect(await answer(() => provider(request.body))).toMatchObject(
+			response.body,
 		);
-		const retry = await runtime.queue.enqueue(
-			queue,
-			{ task: "send" },
-			{ idempotencyKey: key },
-		);
-
-		expect(first).toMatchObject({
-			messageId: "msg-1",
-			idempotencyKey: "job-1",
-			deduped: false,
-		});
-		expect(retry.deduped).toBe(true);
-
-		const leased = runtime.queue.dequeue(queue);
-		const messageId = leased[0]?.messageId ?? parseMessageId("msg-1");
-		expect(() =>
-			runtime.queue.complete(messageId, parseLeaseId("lease-wrong")),
-		).toThrow(QueueLeaseLostError);
-
-		const seeded = createRuntimeLocalQueueClock({ seed: "expected-seed" });
-		seeded.clock.sleep(parseRunId("run:one"), 1, {
-			idempotencyKey: "sleep-one",
-		});
-		seeded.clock.advance(1);
-		expect(() =>
-			replayClockTrace(seeded.clock.trace(), { seed: "wrong-seed" }),
-		).toThrow(NondeterministicClockError);
 	});
 });

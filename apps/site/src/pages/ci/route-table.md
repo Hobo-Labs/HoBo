@@ -42,7 +42,17 @@ The examples use the catalog from the fleet balancing guide. A class keeps its p
 
 ## Workflow routing
 
-The box relay writes the current routing slip to `refs/hobo/routing-slip`. The **Route runners** job reads the slip and committed `runnerRouting` settings. Automatic dispatch stops if the slip is missing or unusable. The slip directs work to the fleet, a local box or GitHub-hosted capacity. Paid provider labels in a planner table are projections. Those jobs would need lease accounting before a workflow could charge them to its CI budget.
+The route table is a preview: no workflow reads it. In the HoBo repository, a RelayRunner relay chooses the runner for most jobs.
+
+The repository's routing script, `scripts/ci/route-runner.mts`, applies the committed `runnerRouting` settings:
+
+| Run | Runner |
+|---|---|
+| Pinned to `fleet`, `local` or `github` | The label committed for that tier. A `local` pin refuses a pull request from a fork |
+| Automatic, in a pull-request or merge-queue batch | Chosen from queue and pool evidence. A pull request from a fork uses GitHub-hosted |
+| Any other automatic run | GitHub-hosted, never the fleet |
+
+Paid provider labels in a planner table are projections. Those jobs would need lease accounting before a workflow could charge them to its CI budget.
 
 ## Related
 

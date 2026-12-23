@@ -1,5 +1,6 @@
 import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { writeRefMessage } from "./ref-message.mts";
 import {
 	externalCandidates,
 	type JsonValue,
@@ -11,13 +12,12 @@ import {
 	utcMonth,
 	wholeNumber,
 } from "./route-runner.mts";
-import { writeRoutingSlip } from "./routing-slip-probe.mts";
 import {
 	asObject,
 	asText,
 	parseJson,
 	RUNNER_ROUTING_PATH,
-	readRoutingSlip,
+	readRefMessage,
 } from "./runner-routing.mts";
 
 export const MAX_RUNS_PER_SCAN = 3000;
@@ -579,7 +579,7 @@ async function main(): Promise<void> {
 		"x-github-api-version": "2022-11-28",
 	};
 	const read = githubReader({ apiUrl, headers, fetch });
-	const previous = await readRoutingSlip({
+	const previous = await readRefMessage({
 		apiUrl,
 		repository,
 		token,
@@ -607,7 +607,7 @@ async function main(): Promise<void> {
 		interrupted: scan.interrupted,
 		message,
 		write: async (text) => {
-			await writeRoutingSlip({
+			await writeRefMessage({
 				apiUrl,
 				repository,
 				token,

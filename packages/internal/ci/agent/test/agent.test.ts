@@ -1,119 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type CommitChecks, createCiAgent } from "../src/agent.js";
-import type { MergeWorkspace } from "../src/git-workspace.js";
-import { createMemoryJournal } from "../src/journal.js";
-import { observeQueue } from "../src/planner.js";
-import type { ResolutionEngine } from "../src/resolver.js";
-import type { StructuredMerger } from "../src/structured-merge.js";
-import { type PolicyOverrides, testConfig } from "../src/testing/config.js";
 import { scriptedEngine, takeBoth } from "../src/testing/engine.js";
 import {
-	createRepositories,
-	type Repositories,
-} from "../src/testing/repository.js";
-
-const BASE = "one\ntwo\nthree\nfour\nfive\n";
-type Pull = {
-	number: number;
-	branch: string;
-	head: string;
-	started?: boolean;
-	fork?: boolean;
-	paths?: string[];
-	base?: string;
-};
+	BASE,
+	createQueueScenario,
+	type QueueScenario,
+} from "./support/queue-scenario.js";
 
 describe("CI agent tick (real git, scripted engine)", () => {
-	let repos: Repositories;
-	let clock: string;
+	let repos: QueueScenario["repos"];
+	let clock: QueueScenario["clock"];
+	let pull: QueueScenario["pull"];
+	let setup: QueueScenario["setup"];
+	let branches: QueueScenario["branches"];
 	beforeEach(() => {
-		repos = createRepositories();
-		repos.seed({ "a.txt": BASE, "b.txt": "b\n" });
-		clock = "2026-11-10T12:00:00.000Z";
+		({ repos, clock, pull, setup, branches } = createQueueScenario());
 	});
 	afterEach(() => repos.cleanup());
-
-	function pull(number: number, text: string, extra: Partial<Pull> = {}): Pull {
-		const branch = `pr-${number}`;
-		const head = repos.commit(branch, { "a.txt": BASE.replace("two", text) });
-		repos.pull(number, branch);
-		return { number, branch, head, paths: ["a.txt"], ...extra };
-	}
-	function setup(
-		mode: "observe" | "suggest" | "apply",
-		pulls: Pull[],
-		overrides: PolicyOverrides = {},
-		engines: ResolutionEngine[] = [takeBoth()],
-		wrap: (workspace: MergeWorkspace) => MergeWorkspace = (w) => w,
-		structured?: StructuredMerger,
-	) {
-		const journal = createMemoryJournal();
-		const comments: { number: number; body: string }[] = [];
-		const enqueued: number[] = [];
-		const refuseEnqueue = new Set<number>();
-		const base = { requiresChecks: true, lookupFails: false };
-		const checks = new Map<string, CommitChecks>();
-		const agent = createCiAgent({
-			config: testConfig(mode, overrides),
-			queue: {
-				baseRequiresChecks: async () => {
-					if (base.lookupFails) throw new Error("lookup failed");
-					return base.requiresChecks;
-				},
-				commitChecks: async (sha) =>
-					checks.get(sha) ?? { state: "none", failures: "" },
-				snapshot: async () =>
-					observeQueue({
-						repository: "hobo-labs/hobo",
-						baseRef: "main",
-						baseSha: repos.remoteRef("refs/heads/main"),
-						observedAt: clock,
-						entries: pulls.map((entry, position) => ({
-							number: entry.number,
-							headSha: entry.head,
-							headRef: entry.branch,
-							baseRef: entry.base ?? "main",
-							position,
-							enqueuedAt: "2026-11-10T11:00:00.000Z",
-							changedPaths: entry.paths ?? [],
-							started:
-								(entry.started ?? false) || enqueued.includes(entry.number),
-							fork: entry.fork ?? false,
-						})),
-					}),
-			},
-			publisher: {
-				comment: async (number, body) => {
-					comments.push({ number, body });
-				},
-				enqueue: async (entry) => {
-					if (refuseEnqueue.has(entry.number)) throw new Error("not mergeable");
-					enqueued.push(entry.number);
-				},
-			},
-			workspace: wrap(repos.workspace()),
-			engines,
-			structured,
-			journal,
-			now: () => clock,
-		});
-		const types = async () =>
-			(await journal.events()).map((event) => event.type);
-		return {
-			agent,
-			journal,
-			comments,
-			enqueued,
-			refuseEnqueue,
-			base,
-			checks,
-			types,
-		};
-	}
-	const branches = () =>
-		repos
-			.git(repos.remote, "for-each-ref", "--format=%(refname)", "refs/heads")
-			.split("\n");
 
 	it("observe: plans and resolves locally, and writes nothing to the remote", async () => {
 		const first = pull(1, "TWO from 1");
@@ -301,7 +203,7 @@ describe("CI agent tick (real git, scripted engine)", () => {
 		expect(report.failures).toBe(1);
 		refuseEnqueue.clear();
 		expect((await agent.tick()).enqueued).toEqual([]);
-		clock = "2026-11-10T12:11:00.000Z";
+		clock.now = "2026-11-10T12:11:00.000Z";
 		expect((await agent.tick()).enqueued).toEqual([1]);
 	});
 
@@ -392,7 +294,7 @@ describe("CI agent tick (real git, scripted engine)", () => {
 		).toHaveLength(1);
 		expect(engine.requests).toHaveLength(1);
 
-		clock = "2026-11-11T00:00:01.000Z";
+		clock.now = "2026-11-11T00:00:01.000Z";
 		expect((await next.agent.tick()).resolutions).toMatchObject([
 			{ number: 2, outcome: "resolved" },
 		]);
@@ -461,7 +363,7 @@ describe("CI agent tick (real git, scripted engine)", () => {
 		const { agent, enqueued } = setup("apply", [clean]);
 		expect((await agent.tick()).enqueued).toEqual([1]);
 		enqueued.splice(0);
-		clock = "2026-11-10T13:00:00.000Z";
+		clock.now = "2026-11-10T13:00:00.000Z";
 		expect((await agent.tick()).enqueued).toEqual([]);
 		clean.head = repos.commit("pr-1", { "x.txt": "fixed\n" });
 		repos.pull(1, "pr-1");
@@ -786,7 +688,7 @@ describe("CI agent tick (real git, scripted engine)", () => {
 		const { agent, enqueued, comments } = setup("apply", [first, second]);
 		expect((await agent.tick()).enqueued).toEqual([1, 2]);
 		enqueued.splice(enqueued.indexOf(1), 1);
-		clock = "2026-11-10T12:05:00.000Z";
+		clock.now = "2026-11-10T12:05:00.000Z";
 		const report = await agent.tick();
 		expect(report.ejected).toEqual([1]);
 		expect(report.enqueued).toEqual([]);

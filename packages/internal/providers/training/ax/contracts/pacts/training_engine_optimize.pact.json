@@ -13,6 +13,60 @@
         "path": "/training-engine/optimize",
         "body": {
           "requestId": "optimize-request-1",
+          "generatedRegion": {
+            "regionId": "region-classifyTicket-body",
+            "artifactRef": "git://repo/src/support.ts#classifyTicket",
+            "startOffset": 0,
+            "endOffset": 80,
+            "owner": "training-engine"
+          },
+          "trajectories": [
+            {
+              "id": "t1",
+              "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+              "run": {
+                "id": "run-t1",
+                "tenantId": "tenant-a",
+                "bindle": "bindle/support",
+                "agent": {
+                  "id": "agent:support-classifier",
+                  "principalRef": "spiffe://tenant-a/bindle/support/agent/support-classifier"
+                }
+              },
+              "subject": {
+                "method": "classifyTicket",
+                "contractRef": "contract://support/classification@1.0.0",
+                "generatedRegion": {
+                  "regionId": "region-classifyTicket-body",
+                  "artifactRef": "git://repo/src/support.ts#classifyTicket",
+                  "startOffset": 0,
+                  "endOffset": 80,
+                  "owner": "training-engine"
+                }
+              },
+              "spans": [
+                {
+                  "id": "t1-root",
+                  "kind": "OPEN_INFERENCE_SPAN_KIND_CHAIN",
+                  "name": "support.classifyTicket",
+                  "startTime": "2026-06-25T09:00:00.000Z",
+                  "endTime": "2026-06-25T09:00:00.120Z",
+                  "inputsJson": "{\"subject\":\"cannot reset password\"}",
+                  "outputsJson": "{\"category\":\"access\"}"
+                }
+              ],
+              "payloads": {},
+              "reward": {
+                "source": "live-eval",
+                "rubricRef": "rubric://support/classifier@1.0.0",
+                "score": 0.95
+              }
+            }
+          ],
+          "rubric": {
+            "id": "rubric://support/classifier@1.0.0",
+            "objective": "maximize classification reward"
+          },
           "contract": {
             "ref": "contract://support/classification@1.0.0",
             "method": "classifyTicket",
@@ -25,6 +79,13 @@
         "body": {
           "id": "candidate-optimize-request-1",
           "engineId": "hobo.training-engine/built-in-opto@0.1.0",
+          "provenance": {
+            "trajectoryHashes": [
+              "sha256:1eaa21e4f9d610ad2978ee320af56058c2b8dba3b50e72dafc13ca1f99dec37e"
+            ],
+            "rubricRef": "rubric://support/classifier@1.0.0",
+            "contractRef": "contract://support/classification@1.0.0"
+          },
           "artifact": {
             "engineId": "hobo.training-engine/built-in-opto@0.1.0",
             "engineVersion": "22.0.9",

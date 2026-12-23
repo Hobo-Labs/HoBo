@@ -199,6 +199,11 @@ it("joins a fresh deployment to its authorized project and rechecks grants befor
 		expect((await consoleRead()).status).toBe(409);
 		revision = "v2";
 		afterRead = () => {
+			observed = { ...scope, resource: "web", tenant: "other" };
+		};
+		expect((await consoleRead()).status).toBe(403);
+		observed = { ...scope, resource: "web" };
+		afterRead = () => {
 			owner = false;
 		};
 		const revoked = await consoleRead();
@@ -214,6 +219,7 @@ it("serves the project pact, replays health and denies withdrawn, mixed or ambig
 	const { stream, foreign } = await requests();
 	const hoboHome = mkdtempSync(join(tmpdir(), "hobo-project-pact-"));
 	let custom: OperationalFact[] | undefined;
+	let window: IncidentStream | undefined;
 	let allowed = true,
 		mixed = false;
 	const policy = { allowed: () => allowed };
@@ -227,7 +233,7 @@ it("serves the project pact, replays health and denies withdrawn, mixed or ambig
 					? {
 							scope,
 							allowed: () => policy.allowed(),
-							stream: mixed ? foreign : stream,
+							stream: mixed ? foreign : (window ?? stream),
 							now,
 							get facts() {
 								inventories++;
@@ -363,7 +369,44 @@ it("serves the project pact, replays health and denies withdrawn, mixed or ambig
 		const download = await read(`${api}?export=1`);
 		expect(download.headers.get("content-disposition")).toContain("attachment");
 		expect(await download.text()).not.toContain("CANARY");
+		window = new IncidentStream(scope, {
+			send: async () => ({ status: "rejected", code: "capacity" }),
+		});
+		for (const ordinal of [1, 4])
+			await window.append({
+				...scope,
+				at: 10 + ordinal,
+				request: "CANARY",
+				revision: "v2",
+				service: "web",
+				status: 200,
+				durationMs: 5,
+				ordinal,
+			});
+		expect(await (await read(web)).text()).toContain("Missing samples 2–3");
+		expect(await (await read(`${web}?after=9`)).text()).toContain(
+			"The stream restarted",
+		);
+		window = undefined;
+		custom = [
+			...facts,
+			{ ...scope, kind: "yard", seq: 6, at: 6, readable: false },
+		];
+		expect(await (await read(base)).text()).toContain("Incomplete history");
+		custom = Array.from({ length: 100_001 }, () => release(1, "v1"));
+		await deny(await read(base));
+		custom = undefined;
+		await deny(
+			await fetch(server.url + base, {
+				method: "POST",
+				headers: { authorization: "owner", "content-type": "application/json" },
+				body: "{}",
+			}),
+		);
 		for (const path of [
+			`${ref}?after=1`,
+			`${base}/revisions/v2/services/ghost`,
+			`${api}?after=9007199254740992`,
 			"/projects/other",
 			`${base}/revisions/CANARY`,
 			`${api}?after=1&after=3`,
@@ -382,6 +425,12 @@ it("serves the project pact, replays health and denies withdrawn, mixed or ambig
 		Object.assign(policy, { allowed: async () => false });
 		await deny(await read(ref));
 		await deny(await read(`${api}?export=1`));
+		Object.assign(policy, {
+			allowed: async () => {
+				throw new Error("CANARY");
+			},
+		});
+		await deny(await read(base));
 		Object.assign(policy, { allowed: async () => true });
 		await deny(await read(base));
 		expect(inventories).toBe(beforeDenial);

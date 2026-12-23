@@ -26,6 +26,7 @@
 		"test/workload-selector-safety.test.ts",
 		"test/workload-product-scope.test.ts",
 		"test/source-side-actions.test.ts",
-		"test/target-pricing.test.ts"
+		"test/target-pricing.test.ts",
+		"test/placement-statement.test.ts"
 	]
 }

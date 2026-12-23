@@ -177,6 +177,16 @@ A resource-only Yard with zero Camps is legal and is what the sandbox and
 database recipes resolve to. No empty Camp is ever fabricated to host a managed
 resource.
 
+`test/prisma-binding.test.ts` follows the Vercel and Prisma recipe offline. It
+compiles the recipe against the candidate `@hobo/data-prisma-postgres` ships,
+runs the Prisma driver through the placed Yard on a synthetic `create-db`
+response, checks the returned `binding.postgresql/v1` binding against the
+resolved edge, and hands its secret reference to the PostgreSQL migration client.
+The shipped candidate records creator authority after a claim as unknown, so the
+default trust requirement refuses it until the operator verifies credential
+rotation. The test does not write a Vercel environment variable or contact a
+database.
+
 ## Parse, don't validate
 
 Every entry point here is a parse boundary that returns a derived domain type,

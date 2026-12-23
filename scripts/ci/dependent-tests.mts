@@ -37,6 +37,7 @@ import {
 	lockedChangeOf,
 	type ReadRootFile,
 } from "./affected-lanes.mts";
+import { runsPullRequestLanes } from "./ci-lanes.mts";
 import { readWorkspaces, type Workspace } from "./job-scope.mts";
 import { withDependencyScope } from "./locked-dependencies.mts";
 import { spawnTurbo, workspaceTurbo } from "./turbo-invoke.mts";
@@ -1932,6 +1933,10 @@ const CHROMIUM_TEST_FILES = new Map([
 		"packages/internal/providers/data/wasm-sqlite",
 		["test/opfs.browser.test.ts"],
 	],
+	[
+		"packages/internal/providers/cd/vercel",
+		["test/release-dashboard-browser.test.ts"],
+	],
 ]);
 
 export function workspaceTestsNeedChromium(plan: TestPlan): boolean {
@@ -2320,7 +2325,7 @@ async function runWorkspaceShards(
 		buildConcurrencyFromEnv(),
 		durations,
 		repo,
-		process.env.EVENT_NAME === "pull_request" &&
+		runsPullRequestLanes() &&
 			(process.env.HOBO_PRICING_RIVET_PASSED === "1" ||
 				process.env.HOBO_PRICING_RIVET_ASSIGNED === "1"),
 	);

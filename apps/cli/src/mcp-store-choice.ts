@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import path from "node:path";
 
 import {
@@ -9,14 +8,10 @@ import {
 	parseOnePasswordVaultId,
 	SettingParseError,
 } from "@hobo/ci";
+import { appOnlyTool, FormGrant, type McpToolDefinition } from "@hobo/mcp";
 import { z } from "zod";
 
-import {
-	isJsonObject,
-	isJsonString,
-	type JsonObject,
-	type JsonValue,
-} from "./json.js";
+import { isJsonObject, type JsonObject, type JsonValue } from "./json.js";
 import {
 	STORE_OWNER_ENTRIES_DESCRIPTION,
 	STORE_OWNER_ENTRIES_INPUT,
@@ -314,13 +309,7 @@ export function locatorSettings(choice: StoreChoice) {
 	}
 }
 
-export interface StoreChoiceToolDefinition {
-	readonly name: string;
-	readonly title: string;
-	readonly description: string;
-	readonly inputSchema: JsonObject;
-	readonly _meta?: JsonObject;
-}
+export type StoreChoiceToolDefinition = McpToolDefinition;
 
 export interface CallToolResult {
 	readonly content: readonly { readonly type: "text"; readonly text: string }[];
@@ -519,11 +508,13 @@ export function createStoreChoiceApp(
 		revision: number;
 		locator: OwnerSettingsStore;
 		expires: number;
+		form: FormGrant;
 	};
 	const revisions = new Map<string, number>();
-	const tickets = new Map<string, ChoiceTicket>();
+	const tickets = new Set<ChoiceTicket>();
 	const cwdOf = (args: JsonObject) =>
 		path.resolve(callArgs.parse(args).cwd ?? options.cwd ?? process.cwd());
+	const familyOf = (args: JsonObject) => (args.family === "ci" ? "ci" : "cd");
 	const stale = () =>
 		result(
 			"This store picker is no longer current. Open a new picker for the selected project.",
@@ -650,6 +641,35 @@ export function createStoreChoiceApp(
 		);
 	};
 
+	const submitChoice = appOnlyTool<ChoiceTicket, CallToolResult>({
+		name: SUBMIT_STORE_CHOICE_TOOL,
+		title: "Record the store choice",
+		description:
+			"Called only by HoBo's store picker widget with the owner's answer.",
+		inputSchema: {
+			type: "object",
+			properties: {
+				...familyArg,
+				...STORE_CHOICE_PROPERTIES,
+				choiceTicket: { type: "string" },
+			},
+			required: ["store", "choiceTicket"],
+			additionalProperties: false,
+		},
+		resourceUri: STORE_CHOICE_RESOURCE_URI,
+		owners: () => tickets,
+		credential: (args) => args.choiceTicket,
+		refuse: () => UNAVAILABLE,
+		async handle({ owner: ticket }, args) {
+			if (ticket.family !== familyOf(args) || ticket.cwd !== cwdOf(args))
+				return stale();
+			const outcome = await record(ticket, args);
+			if (!outcome.isError || outcome.structuredContent?.status === "stale")
+				tickets.delete(ticket);
+			return outcome;
+		},
+	});
+
 	const baseTools = (
 		support: StoreChoiceSupport,
 		owned: boolean,
@@ -674,31 +694,7 @@ export function createStoreChoiceApp(
 				: undefined),
 		};
 		if (!owned || !support.apps) return [choose];
-		return [
-			choose,
-			{
-				name: SUBMIT_STORE_CHOICE_TOOL,
-				title: "Record the store choice",
-				description:
-					"Called only by HoBo's store picker widget with the owner's answer.",
-				inputSchema: {
-					type: "object",
-					properties: {
-						...familyArg,
-						...STORE_CHOICE_PROPERTIES,
-						choiceTicket: { type: "string" },
-					},
-					required: ["store", "choiceTicket"],
-					additionalProperties: false,
-				},
-				_meta: {
-					ui: {
-						resourceUri: STORE_CHOICE_RESOURCE_URI,
-						visibility: ["app"],
-					},
-				},
-			},
-		];
+		return [choose, submitChoice.definition];
 	};
 
 	return {
@@ -745,7 +741,7 @@ export function createStoreChoiceApp(
 		},
 		async callTool(tool, args, support, request) {
 			const cwd = cwdOf(args);
-			const family = args.family === "ci" ? "ci" : "cd";
+			const family = familyOf(args);
 			if (tool === RELAY_LOGIN_TOOL)
 				return options.relayLogin === undefined
 					? UNAVAILABLE
@@ -766,14 +762,7 @@ export function createStoreChoiceApp(
 				if (verifiedLocator(cwd, family) === undefined)
 					return ownerSetupUnavailable();
 				if (!support.apps) return UNAVAILABLE;
-				const id = isJsonString(args.choiceTicket) ? args.choiceTicket : "";
-				const ticket = tickets.get(id);
-				if (!ticket) return UNAVAILABLE;
-				if (ticket.family !== family || ticket.cwd !== cwd) return stale();
-				const outcome = await record(ticket, args);
-				if (!outcome.isError || outcome.structuredContent?.status === "stale")
-					tickets.delete(id);
-				return outcome;
+				return submitChoice.call(args);
 			}
 			const locator = verifiedLocator(cwd, family);
 			if (locator === undefined) return ownerSetupUnavailable();
@@ -819,19 +808,21 @@ export function createStoreChoiceApp(
 				revision: revisions.get(key) ?? 0,
 				locator,
 				expires: Date.now() + 10 * 60_000,
+				form: new FormGrant(),
 			};
 			if (support.formElicitation && request !== undefined)
 				return elicitChoice(ticket, request);
 			if (support.apps) {
-				for (const [id, pending] of tickets)
-					if (pending.expires <= Date.now()) tickets.delete(id);
-				if (tickets.size >= 32)
-					tickets.delete(tickets.keys().next().value ?? "");
-				const id = randomUUID();
-				tickets.set(id, ticket);
+				for (const pending of tickets)
+					if (pending.expires <= Date.now()) tickets.delete(pending);
+				for (const oldest of tickets) {
+					if (tickets.size < 32) break;
+					tickets.delete(oldest);
+				}
+				tickets.add(ticket);
 				const meta = {
 					"ui/resourceUri": STORE_CHOICE_RESOURCE_URI,
-					hoboChoiceTicket: id,
+					hoboChoiceTicket: ticket.form.mint(),
 				};
 				support.notify?.(STORE_CHOICE_TICKET_NOTIFICATION, { _meta: meta });
 				return {

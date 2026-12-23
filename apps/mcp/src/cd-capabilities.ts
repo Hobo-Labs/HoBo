@@ -82,18 +82,17 @@ export function cdAgentCapability(
 	};
 }
 
-function refusal(code: string): ToolCallResult {
+export function refusal(
+	code: string,
+	message = "Use an authorized read or request review of a current, compatible release.",
+): ToolCallResult {
 	return {
 		tool: "cd",
 		ok: false,
 		status: "denied",
 		code,
 		output: null,
-		error: {
-			code,
-			message:
-				"Use an authorized read or request review of a current, compatible release.",
-		},
+		error: { code, message },
 	};
 }
 
@@ -151,7 +150,10 @@ function validArgs(args: readonly string[]) {
 	);
 }
 
-async function checked<T>(signal: AbortSignal, request: () => Promise<T>) {
+export async function checked<T>(
+	signal: AbortSignal,
+	request: () => Promise<T>,
+) {
 	signal.throwIfAborted();
 	let stop = () => {};
 	try {
@@ -165,6 +167,26 @@ async function checked<T>(signal: AbortSignal, request: () => Promise<T>) {
 	} finally {
 		signal.removeEventListener("abort", stop);
 	}
+}
+
+export function cdCaller(
+	auth: AuthContext,
+): Pick<CdAgentContext, "tenant" | "subject" | "principal"> | undefined {
+	const { kind, id, delegatedBy } = auth.principal;
+	if (
+		!auth.subject.trim() ||
+		!auth.tenant.trim() ||
+		!id.trim() ||
+		(kind !== "agent" && kind !== "service" && kind !== "user")
+	)
+		return;
+	const principal: PrincipalRef = { kind, id };
+	if (delegatedBy) principal.delegatedBy = structuredClone(delegatedBy);
+	return {
+		tenant: auth.tenant,
+		subject: auth.subject,
+		principal: Object.freeze(principal),
+	};
 }
 
 const name = /^[a-zA-Z0-9][a-zA-Z0-9._+-]{0,95}$/u;
@@ -190,17 +212,11 @@ export async function callCdTool(
 			!isJsonString(input.camp) ||
 			!validCamp(input.camp) ||
 			!input.args ||
-			!validArgs(input.args) ||
-			!auth.subject.trim() ||
-			!auth.tenant.trim() ||
-			!auth.principal.id.trim()
+			!validArgs(input.args)
 		)
 			return denied();
-		const { kind, id, delegatedBy } = auth.principal;
-		if (kind !== "agent" && kind !== "service" && kind !== "user")
-			return denied();
-		const principal: PrincipalRef = { kind, id };
-		if (delegatedBy) principal.delegatedBy = structuredClone(delegatedBy);
+		const caller = cdCaller(auth);
+		if (!caller) return denied();
 		const parsed = host.parse([...input.args]);
 		if (parsed?.kind !== "action") return denied();
 		const request = parsed.request;
@@ -226,9 +242,7 @@ export async function callCdTool(
 		const inspect = host.preview;
 		if (preview && !inspect) return denied();
 		const ctx: CdAgentContext = Object.freeze({
-			tenant: auth.tenant,
-			subject: auth.subject,
-			principal: Object.freeze(principal),
+			...caller,
 			app,
 			camp: input.camp,
 			action: verb,

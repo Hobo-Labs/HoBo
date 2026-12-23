@@ -2,6 +2,7 @@
  * AX guard: `pnpm run doctor` must surface agent-tooling readiness offline
  * (AUTH, setup --help, MCP launchers) without live cloud credentials.
  */
+import "./setup/isolated-git-environment.ts";
 import { spawnSync } from "node:child_process";
 import {
 	mkdirSync,

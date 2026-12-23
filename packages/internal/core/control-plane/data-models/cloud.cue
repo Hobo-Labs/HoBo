@@ -384,6 +384,17 @@ package hobo
 	specHash:   =~"^sha256:[0-9a-f]{64}$"
 }
 
+#RecoveryEvidence: {
+	resourceId: =~"^[^\\p{Cc}]{1,200}$"
+	statement:  =~"^(?:(?:backup|rollback):[^\\p{Cc}\\s@?#]{1,500}|waiver:[^\\p{Cc}]{0,499}[^\\p{Cc}\\s])$"
+}
+
+#RecoveryEvidenceRecord: {
+	deploymentId: string & !=""
+	subject:      string & !=""
+	evidence:     #RecoveryEvidence
+}
+
 #DeploymentReopenedRecord: {
 	deploymentId:    string & !=""
 	rollbackEventId: string & !=""

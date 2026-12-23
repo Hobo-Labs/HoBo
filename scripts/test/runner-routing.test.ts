@@ -8,7 +8,6 @@ import {
 	DEFAULT_ROUTING_STALL_MS,
 	DEFAULT_SELF_UPDATE_INTERVAL_HOURS,
 	DEFAULT_TRUNK_HEADROOM_FLEET_DEFER_MS,
-	judgeRoutingSlip as judgeWithProtobuf,
 	parseCiRunnerRouting,
 	parseRunnerRouting as parseWithZod,
 	ROUTING_HOLD_ENTER_MS,
@@ -25,11 +24,8 @@ import { DEFAULT_REUSE_MERGE_QUEUE } from "../ci/merge-queue-reuse.mts";
 import { mainWorkspaceParallelCap } from "../ci/plan-main-workspace-shards.mts";
 import { fleetLabelFor, parseRouteMode } from "../ci/route-runner.mts";
 import {
-	judgeRoutingSlip,
 	parseRunnerRouting,
-	type RoutingSlipRefusal,
 	readRunnerRouting,
-	routingLabels,
 } from "../ci/runner-routing.mts";
 import { withFields } from "./support/json-overlay.ts";
 
@@ -46,19 +42,6 @@ const fixture = (kind: "valid" | "invalid", name: string) =>
 
 const committedText = repoFile(".hobo/ci.json");
 const committed = readRunnerRouting(committedText);
-const ISSUED = Date.parse("2026-11-13T16:00:00.000Z");
-const LABELS = new Set([
-	"hobo",
-	"hobo-trunk",
-	"hobo-local-host",
-	"ubuntu-24.04",
-]);
-const context = {
-	repository: "Hobo-Labs/HoBo",
-	nowMs: ISSUED + 60_000,
-	labels: LABELS,
-};
-
 describe("the dependency-free routing reader", () => {
 	it("uses Node's built-ins only, so the route job's sparse checkout can run it", () => {
 		const imports = [
@@ -72,10 +55,11 @@ describe("the dependency-free routing reader", () => {
 		);
 	});
 
-	it("reads the committed runnerRouting, and its labels are the slip's allowlist", () => {
+	it("reads the committed runnerRouting and its labels", () => {
 		assert.ok(committed);
-		assert.deepEqual([...routingLabels(committed)].sort(), [
+		assert.deepEqual(Object.values(committed.labels).sort(), [
 			"hobo",
+			"hobo-box",
 			"hobo-local-host",
 			"hobo-trunk",
 			"ubuntu-24.04",
@@ -160,127 +144,6 @@ describe("the dependency-free routing reader", () => {
 			)?.mergeGroup,
 			{ reusePrFabric: false, minPoolHealth: "degraded" },
 		);
-	});
-});
-
-describe("the routing slip, read without dependencies (M4)", () => {
-	const judge = (text: string, at = context) => {
-		const judgement = judgeRoutingSlip(text, at);
-		return judgement.ok ? "used" : judgement.why;
-	};
-
-	it("is used from every valid fixture, as the protobuf parser reads it", () => {
-		for (const name of fixtureNames("valid", "routing-slip")) {
-			const text = fixture("valid", name);
-			const mine = judgeRoutingSlip(text, context);
-			assert.equal(mine.ok, true, name);
-			assert.deepEqual(mine, judgeWithProtobuf(text, context), name);
-		}
-	});
-
-	it("is never used from an invalid fixture, for the reason the protobuf parser gives", () => {
-		const expected = new Map<string, RoutingSlipRefusal>(
-			Object.entries({
-				"routing-slip-expired.json": "expired",
-				"routing-slip-figure-in-reason.json": "malformed",
-				"routing-slip-free-slots.json": "malformed",
-				"routing-slip-label-not-allowed.json": "label-not-allowed",
-				"routing-slip-missing-class.json": "malformed",
-				"routing-slip-tier-disagrees.json": "malformed",
-				"routing-slip-unknown-class.json": "malformed",
-				"routing-slip-version.json": "malformed",
-				"routing-slip-wrong-repository.json": "wrong-repository",
-			} satisfies Record<string, RoutingSlipRefusal>),
-		);
-		assert.deepEqual(
-			fixtureNames("invalid", "routing-slip"),
-			[...expected.keys()].sort(),
-		);
-		for (const name of fixtureNames("invalid", "routing-slip")) {
-			const text = fixture("invalid", name);
-			assert.equal(judge(text), expected.get(name), name);
-			assert.deepEqual(
-				judgeRoutingSlip(text, context),
-				judgeWithProtobuf(text, context),
-				name,
-			);
-		}
-	});
-
-	it("is not used once it has expired, by the reader's clock", () => {
-		const text = fixture("valid", "routing-slip.json");
-		assert.equal(
-			judge(text, { ...context, nowMs: ISSUED + 600_000 - 1 }),
-			"used",
-		);
-		assert.equal(
-			judge(text, { ...context, nowMs: ISSUED + 600_000 }),
-			"expired",
-		);
-	});
-
-	it("is not used by another repository, or with a label the policy does not commit", () => {
-		const text = fixture("valid", "routing-slip.json");
-		assert.equal(
-			judge(text, { ...context, repository: "hobo-labs/fork" }),
-			"wrong-repository",
-		);
-		assert.equal(
-			judge(text, {
-				...context,
-				labels: new Set(["hobo"]),
-			}),
-			"label-not-allowed",
-		);
-	});
-
-	it("agrees with the protobuf parser on text that is not the slip's canonical JSON", () => {
-		const slip = JSON.parse(fixture("valid", "routing-slip.json"));
-		const { issuedAt, ...withoutIssuedAt } = slip;
-		const texts = [
-			"",
-			"null",
-			"[]",
-			"{",
-			"1",
-			JSON.stringify(withFields(slip, { version: "1" })),
-			JSON.stringify(withFields(slip, { version: 1.5 })),
-			JSON.stringify(withFields(slip, { relay: null })),
-			JSON.stringify(withFields(slip, { relay: {} })),
-			JSON.stringify(withFields(withoutIssuedAt, { issued_at: issuedAt })),
-			JSON.stringify(withoutIssuedAt),
-			JSON.stringify(withFields(slip, { issuedAt: "2026-11-13T16:00:00Z" })),
-			JSON.stringify(
-				withFields(slip, { issuedAt: "2026-02-30T16:00:00.000Z" }),
-			),
-			JSON.stringify(
-				withFields(slip, { expiresAt: "2026-11-13T16:10:00.001Z" }),
-			),
-			JSON.stringify(withFields(slip, { classes: [] })),
-			JSON.stringify(
-				withFields(slip, { classes: { ...slip.classes, pr: null } }),
-			),
-			JSON.stringify(
-				withFields(slip, {
-					classes: { ...slip.classes, pr: { ...slip.classes.pr, tier: "" } },
-				}),
-			),
-			JSON.stringify(
-				withFields(slip, {
-					relay: { ...slip.relay, commit: "C7EC8D449" },
-				}),
-			),
-			JSON.stringify(withFields(slip, { repository: "hobo-labs/hobo/extra" })),
-		];
-		for (const text of texts) {
-			const contextFor = { ...context };
-			assert.equal(judgeRoutingSlip(text, contextFor).ok, false, text);
-			assert.deepEqual(
-				judgeRoutingSlip(text, contextFor),
-				judgeWithProtobuf(text, contextFor),
-				text,
-			);
-		}
 	});
 });
 

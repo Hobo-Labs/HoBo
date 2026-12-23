@@ -16,6 +16,7 @@
 		"@hobo/commands": "workspace:*"
 	},
 	"devDependencies": {
+		"@pact-foundation/pact": "17.1.5",
 		"@types/node": "^22.15.3"
 	}
 }

@@ -1,3 +1,4 @@
+import "../../../../test/setup/isolated-git-environment.ts";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,7 +18,6 @@ const runner = path.join(repoRoot, "scripts/dev/run-relevant-checks.ts");
 export function inspectStagedChecks(change: StagedChange, base?: string): CheckResult {
   const directory = mkdtempSync(path.join(tmpdir(), "hobo-staged-check-"));
   const env: NodeJS.ProcessEnv = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
-  for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR"]) delete env[name];
   try {
     const git = (...args: string[]) => {
       const result = spawnSync("git", args, { cwd: directory, env, encoding: "utf8" });

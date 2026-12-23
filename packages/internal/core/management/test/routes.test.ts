@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { Resolver } from "node:dns/promises";
+import { expect, it, vi } from "vitest";
 import { propagation } from "../src/operations/domain-evidence.js";
 import {
 	DomainChange,
@@ -64,6 +65,49 @@ it("blocks ambiguous and private overrides even when a public root matches", () 
 		{ id: "api", changeLink: "/projects/changes/release%3A1" },
 	]);
 	expect(routeChanges(scope, routes, [nested, root], network)).toEqual([]);
+});
+
+it.each<[Partial<RouteRule>, RegExp]>([
+	[{ host: "https://app.example.org" }, /without a scheme/],
+	[{ host: "" }, /without a scheme/],
+	[{ host: "192.0.2.1" }, /Invalid hostname/],
+	[{ host: "localhost" }, /Invalid hostname/],
+	[{ host: "-app.example.org" }, /Invalid hostname/],
+	[{ path: "api" }, /absolute path/],
+	[{ path: "/a//b" }, /absolute path/],
+	[{ path: "/a/../b" }, /absolute path/],
+	[{ path: "/a?b" }, /absolute path/],
+	[{ requestsPerMinute: 0 }, /rate limit/],
+	[{ requestsPerMinute: 1.5 }, /rate limit/],
+	[{ id: "r" }, /Duplicate route/],
+])("refuses the route %o", (change, refusal) => {
+	expect(() =>
+		routeTable(scope, [root, { ...nested, ...change }], network),
+	).toThrow(refusal);
+});
+
+it("refuses an unknown visibility and offers the tunnel only when granted", () => {
+	const rule = { ...root };
+	Object.assign(rule, { visibility: "hidden" });
+	expect(() => routeTable(scope, [rule], network)).toThrow(/visibility/);
+	expect(
+		routeTable(scope, [root], { ...network, tunnel: true })[0]?.alternatives,
+	).toEqual(["private", "tunnel"]);
+});
+
+it("previews only an unambiguous HTTPS address of a known host", () => {
+	const preview = (url: string) => previewRoute(scope, [root], network, url);
+	for (const url of ["http://app.example.org/", "https:///", "app.example.org"])
+		expect(() => preview(url)).toThrow(/HTTPS sample URL/);
+	for (const url of [
+		"https://user@app.example.org/",
+		"https://app.example.org:8443/",
+	])
+		expect(() => preview(url)).toThrow(/without credentials or port/);
+	expect(preview("https://other.example.org/")).toEqual({
+		status: "blocked",
+		reason: "no-route",
+	});
 });
 
 const old = { target: "blue.example.org", ttlSeconds: 300 };
@@ -282,6 +326,69 @@ it("never interprets truncated or unrelated provider inventory as authorization"
 		expect(plan.manual).toBeUndefined();
 	}
 	expect(count).toBe(2);
+});
+
+it("proposes a CNAME only while the zone and the inventory agree on ownership", async () => {
+	const list: Awaited<
+		ReturnType<Parameters<typeof manualDomain>[0]["provider"]["list"]>
+	> = [];
+	let ownership: DomainObservation["ownership"] = "vacant";
+	let revisions = ["r1"];
+	const options: Parameters<typeof manualDomain>[0] = {
+		tenant: scope.tenant,
+		environment: scope.environment,
+		hostname: "app.example.invalid",
+		gatewayHostname: intent.desired.target,
+		zone: "example.invalid",
+		provider: { list: async () => list },
+		endpoint: {
+			address: "127.0.0.1",
+			port: 443,
+			expectedSha256: "0".repeat(64),
+		},
+		inventory: async () => ({
+			certificate: "pending",
+			routeRevision: intent.routeRevision,
+			revision: revisions.shift() ?? "r1",
+			ownership,
+		}),
+		authorize: async () => true,
+		switchVerified: async () => {},
+	};
+	for (const zone of ["app.example.invalid", "example.org"])
+		expect(() => manualDomain({ ...options, zone })).toThrow(/subdomain/);
+	const reader = manualDomain(options);
+	const claim = {
+		...intent,
+		host: options.hostname,
+		challengeExpiresMs: Date.now() + 60_000,
+	};
+	const dns = vi
+		.spyOn(Resolver.prototype, "resolveTxt")
+		.mockResolvedValue([[intent.proof]]);
+	const target = vi
+		.spyOn(Resolver.prototype, "resolveCname")
+		.mockResolvedValue([old.target]);
+	try {
+		expect((await reader.review(claim)).manual).toContain("Set only");
+		list.push({
+			name: `${options.hostname.toUpperCase()}.`,
+			type: "CNAME",
+			content: old.target,
+			ttl: 300,
+			gatewayTarget: false,
+		});
+		expect((await reader.review(claim)).reason).toMatch(/occupied/);
+		ownership = "owned";
+		const plan = await reader.review(claim);
+		expect(plan).toMatchObject({ rollback: { restore: old } });
+		await expect(reader.apply(claim, plan.digest)).rejects.toThrow(/manually/);
+		revisions = ["r1", "r2"];
+		await expect(reader.review(claim)).rejects.toThrow(/Ownership changed/);
+	} finally {
+		dns.mockRestore();
+		target.mockRestore();
+	}
 });
 
 it("only suggests a manual write for a safe, current and necessary CNAME delta", async () => {

@@ -1,6 +1,6 @@
 {
-  "supported": 26,
-  "total": 37,
+  "supported": 29,
+  "total": 40,
   "definitions": [
     {
       "name": "Slug",
@@ -57,101 +57,119 @@
       "supported": true
     },
     {
-      "name": "ProviderIdentity",
+      "name": "TermsUrl",
+      "file": "provider_manifest.cue",
+      "line": 17,
+      "supported": true
+    },
+    {
+      "name": "CalendarDate",
       "file": "provider_manifest.cue",
       "line": 18,
       "supported": true
     },
     {
+      "name": "ProviderIdentity",
+      "file": "provider_manifest.cue",
+      "line": 20,
+      "supported": true
+    },
+    {
+      "name": "ProviderTerms",
+      "file": "provider_manifest.cue",
+      "line": 27,
+      "supported": true
+    },
+    {
       "name": "SourceRef",
       "file": "provider_manifest.cue",
-      "line": 25,
+      "line": 32,
       "supported": true
     },
     {
       "name": "AuthScope",
       "file": "provider_manifest.cue",
-      "line": 33,
+      "line": 40,
       "supported": true
     },
     {
       "name": "OAuth2Flow",
       "file": "provider_manifest.cue",
-      "line": 38,
+      "line": 45,
       "supported": false,
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "provider_manifest.cue:48:2"
+          "at": "provider_manifest.cue:55:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:49:2"
+          "at": "provider_manifest.cue:56:2"
         }
       ]
     },
     {
       "name": "AuthMdFlow",
       "file": "provider_manifest.cue",
-      "line": 52,
+      "line": 59,
       "supported": true
     },
     {
       "name": "OidcFederationFlow",
       "file": "provider_manifest.cue",
-      "line": 59,
+      "line": 66,
       "supported": true
     },
     {
       "name": "ApiKeyFlow",
       "file": "provider_manifest.cue",
-      "line": 64,
+      "line": 71,
       "supported": true
     },
     {
       "name": "ExtensionAuthFlow",
       "file": "provider_manifest.cue",
-      "line": 70,
+      "line": 77,
       "supported": true
     },
     {
       "name": "AuthFlow",
       "file": "provider_manifest.cue",
-      "line": 75,
+      "line": 82,
       "supported": false,
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "provider_manifest.cue:84:2"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "provider_manifest.cue:85:2"
-        },
-        {
-          "construct": "if-comprehension",
           "at": "provider_manifest.cue:91:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:97:2"
+          "at": "provider_manifest.cue:92:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:103:2"
+          "at": "provider_manifest.cue:98:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:109:2"
+          "at": "provider_manifest.cue:104:2"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "provider_manifest.cue:110:2"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "provider_manifest.cue:116:2"
         },
         {
           "construct": "hidden-field",
-          "at": "provider_manifest.cue:48:2",
+          "at": "provider_manifest.cue:55:2",
           "via": "#OAuth2Flow"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:49:2",
+          "at": "provider_manifest.cue:56:2",
           "via": "#OAuth2Flow"
         }
       ]
@@ -159,47 +177,47 @@
     {
       "name": "AuthSection",
       "file": "provider_manifest.cue",
-      "line": 117,
+      "line": 124,
       "supported": false,
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "provider_manifest.cue:84:2",
-          "via": "#AuthFlow"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "provider_manifest.cue:85:2",
-          "via": "#AuthFlow"
-        },
-        {
-          "construct": "if-comprehension",
           "at": "provider_manifest.cue:91:2",
           "via": "#AuthFlow"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:97:2",
+          "at": "provider_manifest.cue:92:2",
           "via": "#AuthFlow"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:103:2",
+          "at": "provider_manifest.cue:98:2",
           "via": "#AuthFlow"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:109:2",
+          "at": "provider_manifest.cue:104:2",
+          "via": "#AuthFlow"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "provider_manifest.cue:110:2",
+          "via": "#AuthFlow"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "provider_manifest.cue:116:2",
           "via": "#AuthFlow"
         },
         {
           "construct": "hidden-field",
-          "at": "provider_manifest.cue:48:2",
+          "at": "provider_manifest.cue:55:2",
           "via": "#OAuth2Flow"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:49:2",
+          "at": "provider_manifest.cue:56:2",
           "via": "#OAuth2Flow"
         }
       ]
@@ -207,124 +225,124 @@
     {
       "name": "CapabilityMapping",
       "file": "provider_manifest.cue",
-      "line": 126,
+      "line": 133,
       "supported": true
     },
     {
       "name": "CapabilitySection",
       "file": "provider_manifest.cue",
-      "line": 139,
+      "line": 146,
       "supported": true
     },
     {
       "name": "BillableDefinition",
       "file": "provider_manifest.cue",
-      "line": 146,
+      "line": 153,
       "supported": true
     },
     {
       "name": "RecurringCharge",
       "file": "provider_manifest.cue",
-      "line": 156,
+      "line": 163,
       "supported": true
     },
     {
       "name": "RateTier",
       "file": "provider_manifest.cue",
-      "line": 163,
+      "line": 170,
       "supported": true
     },
     {
       "name": "TierList",
       "file": "provider_manifest.cue",
-      "line": 169,
+      "line": 176,
       "supported": true
     },
     {
       "name": "PackageRate",
       "file": "provider_manifest.cue",
-      "line": 173,
+      "line": 180,
       "supported": true
     },
     {
       "name": "MeteredCharge",
       "file": "provider_manifest.cue",
-      "line": 179,
+      "line": 186,
       "supported": false,
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "provider_manifest.cue:186:2"
+          "at": "provider_manifest.cue:193:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:187:2"
+          "at": "provider_manifest.cue:194:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:192:2"
+          "at": "provider_manifest.cue:199:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:197:2"
+          "at": "provider_manifest.cue:204:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:202:2"
+          "at": "provider_manifest.cue:209:2"
         }
       ]
     },
     {
       "name": "ExternalCharge",
       "file": "provider_manifest.cue",
-      "line": 209,
+      "line": 216,
       "supported": true
     },
     {
       "name": "Charge",
       "file": "provider_manifest.cue",
-      "line": 214,
+      "line": 221,
       "supported": false,
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "provider_manifest.cue:221:2"
+          "at": "provider_manifest.cue:228:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:222:2"
+          "at": "provider_manifest.cue:229:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:226:2"
+          "at": "provider_manifest.cue:233:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:230:2"
+          "at": "provider_manifest.cue:237:2"
         },
         {
           "construct": "hidden-field",
-          "at": "provider_manifest.cue:186:2",
+          "at": "provider_manifest.cue:193:2",
           "via": "#MeteredCharge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:187:2",
+          "at": "provider_manifest.cue:194:2",
           "via": "#MeteredCharge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:192:2",
+          "at": "provider_manifest.cue:199:2",
           "via": "#MeteredCharge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:197:2",
+          "at": "provider_manifest.cue:204:2",
           "via": "#MeteredCharge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:202:2",
+          "at": "provider_manifest.cue:209:2",
           "via": "#MeteredCharge"
         }
       ]
@@ -332,58 +350,58 @@
     {
       "name": "IncludedUsage",
       "file": "provider_manifest.cue",
-      "line": 236,
+      "line": 243,
       "supported": true
     },
     {
       "name": "BillingPlan",
       "file": "provider_manifest.cue",
-      "line": 242,
+      "line": 249,
       "supported": false,
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "provider_manifest.cue:221:2",
+          "at": "provider_manifest.cue:228:2",
           "via": "#Charge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:222:2",
+          "at": "provider_manifest.cue:229:2",
           "via": "#Charge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:226:2",
+          "at": "provider_manifest.cue:233:2",
           "via": "#Charge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:230:2",
+          "at": "provider_manifest.cue:237:2",
           "via": "#Charge"
         },
         {
           "construct": "hidden-field",
-          "at": "provider_manifest.cue:186:2",
+          "at": "provider_manifest.cue:193:2",
           "via": "#MeteredCharge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:187:2",
+          "at": "provider_manifest.cue:194:2",
           "via": "#MeteredCharge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:192:2",
+          "at": "provider_manifest.cue:199:2",
           "via": "#MeteredCharge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:197:2",
+          "at": "provider_manifest.cue:204:2",
           "via": "#MeteredCharge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:202:2",
+          "at": "provider_manifest.cue:209:2",
           "via": "#MeteredCharge"
         }
       ]
@@ -391,52 +409,52 @@
     {
       "name": "BillingProduct",
       "file": "provider_manifest.cue",
-      "line": 249,
+      "line": 256,
       "supported": false,
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "provider_manifest.cue:221:2",
+          "at": "provider_manifest.cue:228:2",
           "via": "#Charge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:222:2",
+          "at": "provider_manifest.cue:229:2",
           "via": "#Charge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:226:2",
+          "at": "provider_manifest.cue:233:2",
           "via": "#Charge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:230:2",
+          "at": "provider_manifest.cue:237:2",
           "via": "#Charge"
         },
         {
           "construct": "hidden-field",
-          "at": "provider_manifest.cue:186:2",
+          "at": "provider_manifest.cue:193:2",
           "via": "#MeteredCharge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:187:2",
+          "at": "provider_manifest.cue:194:2",
           "via": "#MeteredCharge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:192:2",
+          "at": "provider_manifest.cue:199:2",
           "via": "#MeteredCharge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:197:2",
+          "at": "provider_manifest.cue:204:2",
           "via": "#MeteredCharge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:202:2",
+          "at": "provider_manifest.cue:209:2",
           "via": "#MeteredCharge"
         }
       ]
@@ -444,52 +462,52 @@
     {
       "name": "BillingSection",
       "file": "provider_manifest.cue",
-      "line": 258,
+      "line": 265,
       "supported": false,
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "provider_manifest.cue:221:2",
+          "at": "provider_manifest.cue:228:2",
           "via": "#Charge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:222:2",
+          "at": "provider_manifest.cue:229:2",
           "via": "#Charge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:226:2",
+          "at": "provider_manifest.cue:233:2",
           "via": "#Charge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:230:2",
+          "at": "provider_manifest.cue:237:2",
           "via": "#Charge"
         },
         {
           "construct": "hidden-field",
-          "at": "provider_manifest.cue:186:2",
+          "at": "provider_manifest.cue:193:2",
           "via": "#MeteredCharge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:187:2",
+          "at": "provider_manifest.cue:194:2",
           "via": "#MeteredCharge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:192:2",
+          "at": "provider_manifest.cue:199:2",
           "via": "#MeteredCharge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:197:2",
+          "at": "provider_manifest.cue:204:2",
           "via": "#MeteredCharge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:202:2",
+          "at": "provider_manifest.cue:209:2",
           "via": "#MeteredCharge"
         }
       ]
@@ -497,39 +515,39 @@
     {
       "name": "ApiSpec",
       "file": "provider_manifest.cue",
-      "line": 270,
+      "line": 277,
       "supported": false,
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "provider_manifest.cue:278:2"
+          "at": "provider_manifest.cue:285:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:279:2"
+          "at": "provider_manifest.cue:286:2"
         }
       ]
     },
     {
       "name": "McpServer",
       "file": "provider_manifest.cue",
-      "line": 282,
+      "line": 289,
       "supported": true
     },
     {
       "name": "ApiSection",
       "file": "provider_manifest.cue",
-      "line": 290,
+      "line": 297,
       "supported": false,
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "provider_manifest.cue:278:2",
+          "at": "provider_manifest.cue:285:2",
           "via": "#ApiSpec"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:279:2",
+          "at": "provider_manifest.cue:286:2",
           "via": "#ApiSpec"
         }
       ]
@@ -537,102 +555,102 @@
     {
       "name": "ProviderManifest",
       "file": "provider_manifest.cue",
-      "line": 295,
+      "line": 302,
       "supported": false,
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "provider_manifest.cue:278:2",
+          "at": "provider_manifest.cue:285:2",
           "via": "#ApiSpec"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:279:2",
+          "at": "provider_manifest.cue:286:2",
           "via": "#ApiSpec"
         },
         {
           "construct": "hidden-field",
-          "at": "provider_manifest.cue:84:2",
-          "via": "#AuthFlow"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "provider_manifest.cue:85:2",
-          "via": "#AuthFlow"
-        },
-        {
-          "construct": "if-comprehension",
           "at": "provider_manifest.cue:91:2",
           "via": "#AuthFlow"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:97:2",
+          "at": "provider_manifest.cue:92:2",
           "via": "#AuthFlow"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:103:2",
+          "at": "provider_manifest.cue:98:2",
           "via": "#AuthFlow"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:109:2",
+          "at": "provider_manifest.cue:104:2",
+          "via": "#AuthFlow"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "provider_manifest.cue:110:2",
+          "via": "#AuthFlow"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "provider_manifest.cue:116:2",
           "via": "#AuthFlow"
         },
         {
           "construct": "hidden-field",
-          "at": "provider_manifest.cue:48:2",
+          "at": "provider_manifest.cue:55:2",
           "via": "#OAuth2Flow"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:49:2",
+          "at": "provider_manifest.cue:56:2",
           "via": "#OAuth2Flow"
         },
         {
           "construct": "hidden-field",
-          "at": "provider_manifest.cue:221:2",
+          "at": "provider_manifest.cue:228:2",
           "via": "#Charge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:222:2",
+          "at": "provider_manifest.cue:229:2",
           "via": "#Charge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:226:2",
+          "at": "provider_manifest.cue:233:2",
           "via": "#Charge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:230:2",
+          "at": "provider_manifest.cue:237:2",
           "via": "#Charge"
         },
         {
           "construct": "hidden-field",
-          "at": "provider_manifest.cue:186:2",
+          "at": "provider_manifest.cue:193:2",
           "via": "#MeteredCharge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:187:2",
+          "at": "provider_manifest.cue:194:2",
           "via": "#MeteredCharge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:192:2",
+          "at": "provider_manifest.cue:199:2",
           "via": "#MeteredCharge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:197:2",
+          "at": "provider_manifest.cue:204:2",
           "via": "#MeteredCharge"
         },
         {
           "construct": "if-comprehension",
-          "at": "provider_manifest.cue:202:2",
+          "at": "provider_manifest.cue:209:2",
           "via": "#MeteredCharge"
         }
       ]

@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import { spawnSync } from "node:child_process";
 import {
 	mkdirSync,

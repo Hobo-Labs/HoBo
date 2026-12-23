@@ -56,6 +56,33 @@ describe("postgresConformanceSuite", () => {
 		).not.toThrow();
 	});
 
+	it.each([
+		["a repeated id", { id: "second" }, /duplicate/u],
+		[
+			"an unknown capability",
+			{ capabilityKey: "telepathy" },
+			/proves unknown/u,
+		],
+		[
+			"an unknown gate",
+			{ appliesWhen: { key: "telepathy", atLeast: 1 } },
+			/gated on unknown/u,
+		],
+		["a missing dependency", { dependsOn: ["absent"] }, /unknown case absent/u],
+		["a cycle", { dependsOn: ["second"] }, /cycle through/u],
+	])("refuses an extension with %s", (_, change, message) => {
+		const [base] = postgresConformanceSuite.cases;
+		if (base === undefined) throw new Error("the suite has no cases");
+		const first = { ...base, id: "first", dependsOn: [], ...change };
+		const second = { ...base, id: "second", dependsOn: ["first"] };
+		expect(() =>
+			assertConformanceSuiteWellFormed({
+				...postgresConformanceSuite,
+				cases: [first, second],
+			}),
+		).toThrow(message);
+	});
+
 	it("is pure data — no case carries a function", () => {
 		for (const testCase of postgresConformanceSuite.cases) {
 			expect(JSON.parse(JSON.stringify(testCase))).toEqual(testCase);
@@ -216,6 +243,12 @@ describe("conformance references", () => {
 			postgresConformanceRef("prisma.claimable-postgres", "2026-08-08"),
 		).toBe(
 			"hobo.conformance/data.postgres/v1#prisma.claimable-postgres@2026-08-08",
+		);
+	});
+
+	it("refuses a product id that is not a dotted identifier", () => {
+		expect(() => postgresConformanceRef("Neon DB", "2026-08-08")).toThrow(
+			/lowercase dotted/u,
 		);
 	});
 

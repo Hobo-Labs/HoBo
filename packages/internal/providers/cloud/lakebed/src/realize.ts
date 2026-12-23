@@ -214,6 +214,14 @@ export function realizeTrafficRoutingPlan(
 						}
 					: undefined),
 				backends: rule.backends.map((backend) => backend.id),
+				...(rule.geographies === undefined
+					? undefined
+					: {
+							geographies: rule.geographies.map(({ areas, backendIds }) => ({
+								areas: [...areas],
+								backendIds: [...backendIds],
+							})),
+						}),
 			})),
 		},
 		outputs: OUTPUTS_BY_CLASS["lakebed:traffic-route"] ?? [

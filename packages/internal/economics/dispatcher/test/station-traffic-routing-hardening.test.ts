@@ -3,15 +3,21 @@ import {
 	allowDecision,
 	parseMinAvailabilitySpec,
 	parseResiliencySpec,
+	parseRoutingPlan,
+	parseRoutingPlanId,
 	parseTenantId,
 	type RoutingPlan,
 	type TrafficRoutingPort,
 } from "@hobo/core";
+import { cloneAsJson } from "@hobo/core/json";
 import { createSimpleTrafficRouting } from "@hobo/fleet-connectivity";
 import {
+	CUTOVER_EVENTS,
 	type CutoverHealthGate,
 	createRoutingControlLoop,
 	executeRoutingCutover,
+	ROUTING_LOOP_EVENTS,
+	type RoutingControlLoopOptions,
 	type RoutingCutoverOptions,
 	type RoutingTopology,
 	synthesizeRoutingPlan,
@@ -41,6 +47,10 @@ const topology: RoutingTopology = {
 const costModel = [
 	{ backendId: "a", listUnitCost: 0.05 },
 	{ backendId: "b", listUnitCost: 0.01 },
+];
+const incumbentCheaper = [
+	{ backendId: "a", listUnitCost: 0.01 },
+	{ backendId: "b", listUnitCost: 0.05 },
 ];
 const signal = budget.transition();
 const prior = synthesizeRoutingPlan({
@@ -104,6 +114,34 @@ const opts = (
 	beforeApply: async () => {},
 	...patch,
 });
+const trafficLedger = (
+	seq: number,
+	budgetCap: number,
+	spendToDate: Partial<Record<string, number>> = {},
+	listUnitCosts = costModel,
+) => ({
+	view: "CreditLedgerView" as const,
+	seq,
+	accounts: listUnitCosts.map(({ backendId, listUnitCost }) => ({
+		providerId: backendId,
+		dimension: "traffic.requests",
+		listUnitCost,
+		freeHeadroom: 0,
+		budgetCap,
+		spendToDate: spendToDate[backendId] ?? 0,
+		concurrencyHeadroom: 1,
+	})),
+});
+const incumbentOutage = {
+	kind: "health" as const,
+	observations: {
+		source: "health",
+		backends: [
+			{ backendId: "a", healthy: true },
+			{ backendId: "b", healthy: false },
+		],
+	},
+};
 function trackingPort() {
 	const original = seededSimplePort();
 	const plans: RoutingPlan[] = [];
@@ -636,25 +674,28 @@ test("non-JSON budget signals cannot initiate a routing change", async () => {
 	assert.equal(plans.length, 0);
 });
 
-test("a previous period and unscoped signals cannot trigger a routing change", async () => {
-	const { plans, port } = trackingPort();
-	const loop = createRoutingControlLoop({
-		...loopOptions(),
-		port,
-		budgetScope: { ...budget.identity, periodId: "next" },
-		admitBudgetSignal: budget.admitSignal,
-	});
-	for (const fact of [
-		signal.fact,
+for (const [description, scope, fact] of [
+	["a previous period", { periodId: "next" }, signal.fact],
+	["a stale policy revision", { policyRevision: "r2" }, signal.fact],
+	[
+		"an unscoped fact",
+		{},
 		{ type: "budget.ThresholdCrossed", data: { tenantId } },
-	]) {
-		assert.equal(
-			(await loop.handleSignal({ kind: "budget", fact })).action,
-			"denied",
-		);
-	}
-	assert.equal(plans.length, 0);
-});
+	],
+] as const) {
+	test(`a budget signal from ${description} cannot trigger a routing change`, async () => {
+		const { plans, port } = trackingPort();
+		const loop = createRoutingControlLoop({
+			...loopOptions(),
+			port,
+			budgetScope: { ...budget.identity, ...scope },
+		});
+		const result = await loop.handleSignal({ kind: "budget", fact });
+		assert.equal(result.action, "denied");
+		assert.equal(result.reasons[0]?.code, "budget-signal-scope-mismatch");
+		assert.equal(plans.length, 0);
+	});
+}
 
 test("budget signals are denied without a budget signal admission", async () => {
 	const { plans, port } = trackingPort();
@@ -669,42 +710,167 @@ test("budget signals are denied without a budget signal admission", async () => 
 });
 
 test("protected recovery headroom remains usable after ordinary budget exhaustion", async () => {
-	const accounts = (budgetCap: number) =>
-		["a", "b"].map((providerId) => ({
-			providerId,
-			dimension: "traffic.requests",
-			listUnitCost: providerId === "a" ? 0.05 : 0.01,
-			freeHeadroom: 0,
-			budgetCap,
-			spendToDate: 0,
-			concurrencyHeadroom: 1,
-		}));
 	const loop = createRoutingControlLoop({
 		...loopOptions(),
 		incumbentBackendId: "b",
-		ledgerView: () => ({
-			view: "CreditLedgerView",
-			seq: 1,
-			accounts: accounts(0),
-		}),
-		recoveryLedgerView: () => ({
-			view: "CreditLedgerView",
-			seq: 2,
-			accounts: accounts(10),
-		}),
+		ledgerView: () => trafficLedger(1, 0),
+		recoveryLedgerView: () => trafficLedger(2, 10),
 	});
-	const result = await loop.handleSignal({
-		kind: "health",
-		observations: {
-			source: "health",
-			backends: [
-				{ backendId: "a", healthy: true },
-				{ backendId: "b", healthy: false },
-			],
-		},
-	});
+	const result = await loop.handleSignal(incumbentOutage);
 	assert.equal(result.action, "reapplied");
 	assert.equal(loop.incumbent(), "a");
+});
+
+test("an exhausted recovery allowance denies recovery without borrowing the ordinary budget", async () => {
+	const { plans, port } = trackingPort();
+	let checkpoints = 0;
+	const loop = createRoutingControlLoop({
+		...loopOptions(),
+		port,
+		incumbentBackendId: "b",
+		ledgerView: () => trafficLedger(1, 10),
+		recoveryLedgerView: () => trafficLedger(2, 0),
+		persistState: async () => {
+			checkpoints++;
+		},
+	});
+	const result = await loop.handleSignal(incumbentOutage);
+	assert.equal(result.action, "denied");
+	assert.equal(result.reasons[0]?.code, "dispatch-failed");
+	assert.deepEqual(
+		result.facts.map((fact) => fact.type),
+		[ROUTING_LOOP_EVENTS.ReplanDenied],
+	);
+	assert.equal(loop.incumbent(), "b");
+	assert.equal(loop.snapshot().pendingPlanId, "");
+	assert.equal(plans.length, 0);
+	assert.equal(checkpoints, 0);
+});
+
+test("a denied restoration stays recovery-pending across restart without another write", async () => {
+	const { plans, port } = trackingPort();
+	const cutover = {
+		precondition,
+		healthGate: (input: Parameters<CutoverHealthGate>[0]) =>
+			observation(input, input.percent < 50),
+		restorationHealthGate: (input: Parameters<CutoverHealthGate>[0]) =>
+			observation(input, true),
+	};
+	const first = createRoutingControlLoop({
+		...loopOptions(),
+		port,
+		cutover,
+		beforeApply: async (_plan, phase) => {
+			if (phase === "restore") throw new Error("recovery admission denied");
+		},
+	});
+	const result = await first.handleSignal(signal);
+	assert.equal(result.action, "reconciliation-required");
+	const pending = first.snapshot();
+	assert.equal(result.pendingPlanId, pending.pendingPlanId);
+	assert.equal(pending.pendingPhase, "restore");
+	assert.equal(pending.pendingBackendId, "a");
+	const refusal = result.facts.find(
+		(fact) => fact.type === CUTOVER_EVENTS.ReconciliationRequired,
+	);
+	assert.partialDeepStrictEqual(refusal?.data, {
+		reasons: [{ code: "restoration-checkpoint-failed" }],
+		percent: 50,
+		planId: pending.pendingPlanId,
+	});
+	assert.equal(
+		result.facts.some((fact) => fact.type === CUTOVER_EVENTS.RolledBack),
+		false,
+	);
+	const written = plans.map((plan) => plan.planId);
+	assert.equal(written.length, 2);
+	assert.equal(
+		written.some((planId) => planId === pending.pendingPlanId),
+		false,
+	);
+
+	const resumed = createRoutingControlLoop({
+		...loopOptions(),
+		port,
+		cutover,
+		initialState: pending,
+	});
+	assert.equal(
+		(await resumed.reconcilePending()).action,
+		"reconciliation-required",
+	);
+	assert.equal(
+		(await resumed.handleSignal(signal)).action,
+		"reconciliation-required",
+	);
+	assert.equal(resumed.snapshot().pendingPlanId, pending.pendingPlanId);
+	assert.equal(plans.length, written.length);
+});
+
+async function routeAlternatingThresholdSamples(
+	stability: RoutingControlLoopOptions["stability"],
+) {
+	const { plans, port } = trackingPort();
+	const startMs = Date.parse("2026-10-29T12:00:00Z");
+	let sample = 1;
+	const now = () => new Date(startMs + sample * 10_000).toISOString();
+	const loop = createRoutingControlLoop({
+		...loopOptions(),
+		port,
+		stability,
+		clock: now,
+		healthGate: (input) => observation(input, true, now()),
+		costModel: incumbentCheaper,
+		ledgerView: () => {
+			const { netSpentUsd, thresholdUsd } = budget.transition(sample).fact.data;
+			return trafficLedger(
+				sample,
+				thresholdUsd,
+				{ a: netSpentUsd },
+				incumbentCheaper,
+			);
+		},
+	});
+	const actions: string[] = [];
+	for (; sample <= 10; sample++) {
+		const outcome = await loop.handleSignal(budget.transition(sample));
+		actions.push(
+			outcome.action === "held"
+				? `${outcome.action}:${outcome.reason}`
+				: outcome.action,
+		);
+	}
+	return { actions, writes: plans.length, incumbent: loop.incumbent() };
+}
+
+test("ten samples alternating around the budget threshold swap traffic once", async () => {
+	assert.deepEqual(
+		await routeAlternatingThresholdSamples({
+			cooldownSeconds: 60,
+			maxSwapsPerWindow: 1,
+			windowSeconds: 3600,
+		}),
+		{
+			actions: [
+				"reapplied",
+				"held:cooldown",
+				"noop",
+				"held:cooldown",
+				"noop",
+				"held:cooldown",
+				"noop",
+				"held:flip-limit",
+				"noop",
+				"held:flip-limit",
+			],
+			writes: 1,
+			incumbent: "b",
+		},
+	);
+	const undamped = await routeAlternatingThresholdSamples({
+		cooldownSeconds: 0,
+	});
+	assert.equal(undamped.writes, 10);
 });
 
 test("source outage during compensation cannot be reported as restored", async () => {
@@ -742,7 +908,9 @@ test("compensation restores exact approved source artifact and excludes failed c
 test("missing or foreign incumbent artifact refuses without side effects", async () => {
 	for (const supplied of [
 		undefined,
-		{ ...incumbentPlan, stationId: "station:foreign" },
+		parseRoutingPlan(
+			cloneAsJson({ ...incumbentPlan, stationId: "station:foreign" }),
+		),
 	]) {
 		const { plans, port } = trackingPort();
 		const result = await executeRoutingCutover(
@@ -861,7 +1029,7 @@ test("budget-invalid incumbent bypasses optimization cooldown", async () => {
 test("foreign incumbent status cannot authorize a cutover", async () => {
 	const { plans, port } = trackingPort();
 	port.status = async () => ({
-		planId: "plan:foreign",
+		planId: parseRoutingPlanId("plan:foreign"),
 		active: true,
 		realized: "full",
 		notes: [],
@@ -883,7 +1051,7 @@ test("foreign mutation acknowledgements cannot advance a ramp", async () => {
 					writes++;
 					await original.apply(plan);
 					return {
-						planId: "plan:foreign",
+						planId: parseRoutingPlanId("plan:foreign"),
 						provider: original.provider,
 						realized: "full",
 						notes: [],
@@ -907,7 +1075,7 @@ test("restart rejects status for another plan and expired target health", async 
 		status: async (id) => {
 			const status = await original.status(id);
 			return status && foreignStatus
-				? { ...status, planId: "plan:foreign" }
+				? { ...status, planId: parseRoutingPlanId("plan:foreign") }
 				: status;
 		},
 		apply: async (plan) => {

@@ -29,8 +29,8 @@ or complete OCI image archives. It checks codegen freshness first and atomically
 replaces artifacts and their manifest after a successful build. Product WASM
 builds require the real componentizer toolchain. Product container builds use a
 service Dockerfile through Docker Buildx or self-hosted BuildKit
-(`HOBO_CONTAINER_BUILDER=buildctl`). Library fixture callers retain the
-componentizer seam and contract artifact lane for digest-parity tests.
+(`HOBO_CONTAINER_BUILDER=buildctl`). Tests that need synthetic
+component bytes inject their own `componentize` function.
 
 ## Yard deployment
 
@@ -76,6 +76,68 @@ Budgeted hosting plans require a trusted Yard binding before reading budget
 evidence and reject target selectors that the hosting authority cannot verify.
 `up --what-if` uses the same session selection as `up`, including an anonymous
 session when `--anonymous` or `--temporary` is selected.
+
+`hobo plan` estimates hosting costs when the project has a `hobo.costs.json` file
+beside its Bindle. `hobo up --what-if` does too when a deployment runtime is
+configured; the preview for the local Yard shows no costs.
+
+```json
+{
+  "usage": [
+    {
+      "resource": "web",
+      "retainedGib": "0",
+      "backupGib": "0",
+      "dailyEgressGib": "1",
+      "dailyBuildMinutes": "2"
+    }
+  ],
+  "quotes": {
+    "region": "west",
+    "currency": "USD",
+    "minorDigits": 2,
+    "accounts": ["owner"],
+    "requiredFeatures": [],
+    "needsPrivateNetwork": false,
+    "cpuMilliPerService": 500,
+    "memoryMibPerService": 256,
+    "maxFirstMonthCost": "5",
+    "terms": [
+      {
+        "id": "current-host",
+        "choice": "stay",
+        "source": "https://example.com/pricing",
+        "quotedDay": 20810,
+        "validUntilDay": 20840,
+        "region": "west",
+        "currency": "USD",
+        "payer": "owner",
+        "account": "owner",
+        "features": [],
+        "privateNetwork": false,
+        "maxServices": 1,
+        "maxCpuMilli": 1000,
+        "maxMemoryMib": 512,
+        "serviceDay": "0.2",
+        "egressGib": "0",
+        "buildMinute": "0",
+        "credit": { "asset": "USD", "amount": "8", "expires": 20840 }
+      }
+    ]
+  }
+}
+```
+
+List every Bindle resource in `usage`. `--region` replaces the region in
+`quotes`, so rates for another region are excluded. Days count from 1970-01-01. The text
+output shows each option's cost before and after credit, when the credit expires,
+the change from current hosting, the cost that remains after a stop, the dated
+rate source and the model cost. `--json` returns the same amounts and reason
+codes in `data.costs`. A resource without declared usage gives a refused
+estimate with no totals, and the plan itself still succeeds. A file that is not
+valid stops the command with `HOBO_PLAN_COSTS_INVALID`. The estimate does not
+cap an invoice. The format is described in
+[`@hobo/economics-pricing`](../../economics/pricing/README.md).
 
 If a provider call may have changed infrastructure, `up` reports
 `needs-human` and stops retries or routing to another provider until the

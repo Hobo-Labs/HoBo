@@ -68,6 +68,8 @@ available (the runtime fails closed otherwise).
 ## Browser examples
 
 The browser actor adapter replays its journal on startup. A stored revision keeps a stale tab from overwriting a newer write.
+Replay accepts only `actor.StateUpdated` events in sequence. Another event type or a
+gap stops the read with `Invalid actor state`.
 
 ## Storage contract
 

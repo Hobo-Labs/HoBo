@@ -405,6 +405,11 @@
 				"@hobo/runtime-wit#build"
 			],
 			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/internal/providers/runners/agent37/src/fake/container.ts",
+			"needs": ["@hobo/core#build"],
+			"why": "copies the built core modules the fake server imports into its container"
 		}
 	]
 }

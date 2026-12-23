@@ -160,12 +160,6 @@ function parseBundleJson(text: string): JsonValue {
 	return JSON.parse(text);
 }
 
-/**
- * Keyless signing with `sigstore@5.0.1`: Fulcio (public-good) issues a
- * certificate for the CI job's OIDC identity and Rekor logs the signature.
- * With no `identityToken`, `sigstore` requests one from the GitHub Actions
- * runtime (audience `sigstore`), exactly as `npm publish --provenance` does.
- */
 export function sigstoreKeylessSigner(
 	options: Readonly<{
 		identityToken?: string;

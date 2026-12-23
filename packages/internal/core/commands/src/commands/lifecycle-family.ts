@@ -32,6 +32,7 @@ export function isLifecycleAction(word: string): word is LifecycleAction {
 export interface LifecycleFlags {
 	readonly whatIf: boolean;
 	readonly mode: string | null;
+	readonly recovery: readonly string[];
 	readonly project: string | null;
 	readonly yes: boolean;
 	readonly handOff: boolean;
@@ -71,6 +72,7 @@ const LIFECYCLE_FLAG_NAMES = new Set([
 	"--dry-run",
 	"--preview",
 	"--mode",
+	"--recovery",
 	"--project",
 	"--yes",
 	"--hand-off",
@@ -87,6 +89,7 @@ export function parseLifecycleArgs(
 	let handOff = false;
 	let mode: string | null = null;
 	let project: string | null = null;
+	const recovery: string[] = [];
 	for (let index = 0; index < args.length; index += 1) {
 		const raw = args[index] ?? "";
 		const [token, inline] =
@@ -114,6 +117,7 @@ export function parseLifecycleArgs(
 				return { ok: false, message: `${token} requires a value.` };
 			if (inline === undefined) index += 1;
 			if (token === "--mode") mode = value;
+			else if (token === "--recovery") recovery.push(value);
 			else project = value;
 		}
 	}
@@ -122,7 +126,7 @@ export function parseLifecycleArgs(
 			ok: false,
 			message: `--mode must be "incremental" or "complete", got "${mode}".`,
 		};
-	return { ok: true, flags: { whatIf, mode, project, yes, handOff } };
+	return { ok: true, flags: { whatIf, mode, recovery, project, yes, handOff } };
 }
 
 export function resolveFamilyProject(options: {
@@ -189,7 +193,7 @@ function usage(family: string, message: string): CommandResult {
 		code: "HOBO_USAGE",
 		message: `hobo ${family}: ${message}`,
 		remediation: [
-			`Lifecycle: hobo ${family} up|down|plan [--what-if] [--mode incremental|complete] [--project <dir>] [--yes]`,
+			`Lifecycle: hobo ${family} up|down|plan [--what-if] [--mode incremental|complete] [--project <dir>] [--yes] [--recovery <resource>=<evidence>]`,
 		],
 		data: { command: family },
 	};
@@ -265,6 +269,7 @@ export function createLifecycleFamilyCommand(
 					cwd: project.projectDir,
 					whatIf: flags.whatIf,
 					mode: flags.mode,
+					recovery: flags.recovery,
 				},
 			};
 

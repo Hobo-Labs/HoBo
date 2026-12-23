@@ -41,7 +41,9 @@ credential-gated cloud-deployment resolver over the Convex Management API.
   `contracts/provider-convex-management.pact.json` through
   `pactBackedTransport` and fail on any request the pact does not declare.
   The pact is hand-authored from docs.convex.dev/management-api, not
-  provider-verified.
+  provider-verified. `contracts/provider-convex-boundary.pact.json` records this
+  package's own manifest, realization and missing-credential refusal, and
+  `test/provider-boundary-pact.test.ts` replays it against the real code.
 - **Capability profile** (`src/capability-profile.ts`): `data.convex/v1` as
   frozen data — see below.
 - **Hosting forms** (`src/hosting-forms.ts`): the three distinct ways a Convex

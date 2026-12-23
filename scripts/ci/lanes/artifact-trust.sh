@@ -6,5 +6,6 @@ if [ "${HOBO_CI_BATCH_BUILD:-}" = "1" ]; then
 else
 	pnpm exec turbo run build --filter=@hobo/runtime-componentize --output-logs=errors-only
 fi
-node --import ./scripts/lib/ts-loader.mts tools/stage-gate/scripts/check-sign-verify.mts
-node --import ./scripts/lib/ts-loader.mts tools/stage-gate/scripts/check-tamper-refuse.mts
+for check in hello-bindle-determinism hello-bindle-health sign-verify tamper-refuse; do
+	node --import ./scripts/lib/ts-loader.mts "tools/stage-gate/scripts/check-$check.mts"
+done

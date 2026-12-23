@@ -1402,6 +1402,11 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"pnpm --filter @hobo/yard-aws run test:aws-emulator",
 	);
 	assert.ok(emulatorBuild >= 0 && emulatorTest > emulatorBuild);
+	assert.ok(
+		emulatorCommands.findIndex((command) =>
+			command.endsWith("pnpm --filter @hobo/cloud-aws run test:emulator"),
+		) > emulatorTest,
+	);
 	const awsEmulatorRunner = readFileSync(
 		"packages/internal/providers/cloud/aws-yard/test/run-official-aws-emulator.mts",
 		"utf8",

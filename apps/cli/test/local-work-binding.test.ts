@@ -1,5 +1,5 @@
 import { fork } from "node:child_process";
-import { once } from "node:events";
+import { on, once } from "node:events";
 import { writeFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -23,6 +23,7 @@ import {
 } from "../src/broker-runtime.js";
 import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
 import { embeddedExecutionYard } from "../src/embedded-execution-yard.js";
+import type { JsonValue } from "../src/json.js";
 import {
 	handLocalControlToken,
 	LOCAL_DEPLOYMENT_WORKER_STDIO,
@@ -183,6 +184,23 @@ it("refuses project changes while the local port is allocated", async () => {
 	});
 }, 300_000);
 
+it("leaves the port of a persistent worker for the system to assign", async () => {
+	await withProject(async (cwd, hoboHome) => {
+		const ports: number[] = [];
+		const command = createBrokerAwareUpCommand({
+			env: {},
+			persistentLocal: true,
+			startLocalDeployment: async ({ port }) => {
+				ports.push(port);
+				throw new Error("local start reached");
+			},
+		});
+		const result = await command.run(request(cwd, hoboHome));
+		expect(result.code).toBe("HOBO_UP_FAILED");
+		expect(ports).toEqual([0]);
+	});
+}, 300_000);
+
 it("refuses a changed project before starting a persistent worker", async () => {
 	await withProject(async (cwd, hoboHome) => {
 		const expectedContentFingerprint = await fingerprintLocalDeployment(
@@ -298,7 +316,7 @@ export default bindle('sample', b => ({web: b.web(() => () => new Response('appr
 		handLocalControlToken(worker, "fixture-token");
 		const exited = once(worker, "exit").catch(() => undefined);
 		try {
-			const message = once(worker, "message", {
+			const messages = on(worker, "message", {
 				signal: AbortSignal.timeout(60_000),
 			});
 			const launch = create(LocalDeploymentLaunchSchema, {
@@ -318,7 +336,16 @@ export default bindle('sample', b => ({web: b.web(() => () => new Response('appr
 				type: "start",
 				launch: toJson(LocalDeploymentLaunchSchema, launch),
 			});
-			const [response] = await message;
+			const phases: JsonValue[] = [];
+			let response: JsonValue | undefined;
+			for await (const [message] of messages) {
+				if (message.type !== "phase") {
+					response = message;
+					break;
+				}
+				phases.push(message.phase);
+			}
+			expect(phases).toEqual(["Starting", "Checking"]);
 			expect(response).toMatchObject({
 				type: "ready",
 				receipt: { contentFingerprint },

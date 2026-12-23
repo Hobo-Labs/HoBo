@@ -497,7 +497,10 @@ async function copyTable(
 		const batch = await from.query(`FETCH ${fetchRows} FROM ${cursor}`);
 		if (batch.rows.length === 0) break;
 		const docs = batch.rows.map((row) => column(row, "doc"));
-		const bytes = docs.reduce((total, doc) => total + doc.length, 0);
+		const bytes = docs.reduce(
+			(total, doc) => total + Buffer.byteLength(doc),
+			0,
+		);
 		budget.bytes += bytes;
 		if (budget.bytes > limits.maxBytes)
 			throw new ReplicationRefused(

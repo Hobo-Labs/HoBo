@@ -2,7 +2,11 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import type { Plan } from "./ci-lanes.mts";
+import {
+	type Plan,
+	REFRESHED_MERGE_GROUP,
+	runsPullRequestLanes,
+} from "./ci-lanes.mts";
 import { turboCacheEmpty } from "./turbo-invoke.mts";
 import {
 	distributionCost,
@@ -119,17 +123,30 @@ export function verificationContext() {
 	return { event, base };
 }
 
+export function planEvent(
+	event: "pull_request" | "merge_group",
+	refresh: string | undefined,
+): string {
+	if (event === "pull_request") return event;
+	if (refresh === "true") return REFRESHED_MERGE_GROUP;
+	if (refresh === "false") return event;
+	throw new Error(
+		"The merge group head check did not say whether the base changed the same packages",
+	);
+}
+
 export function planVerification(
 	event: "pull_request" | "merge_group",
 	base: string,
 ): Plan {
+	const planned = planEvent(event, process.env.HOBO_CI_QUEUE_REFRESH);
 	const file = process.env.RUNNER_TEMP
 		? join(process.env.RUNNER_TEMP, "hobo-verification-plan.json")
 		: undefined;
 	const head = file
 		? execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim()
 		: "";
-	const key = JSON.stringify([event, base, head]);
+	const key = JSON.stringify([planned, base, head]);
 	if (file) {
 		try {
 			const saved = JSON.parse(readFileSync(file, "utf8")) as {
@@ -140,7 +157,7 @@ export function planVerification(
 		} catch {}
 	}
 	const start = performance.now();
-	const selected = plan(event, base);
+	const selected = plan(planned, base);
 	console.log(
 		`PR impact gate planning: ${Math.round((performance.now() - start) / 1000)}s`,
 	);
@@ -509,7 +526,7 @@ function verify(): void {
 		dockerLogin();
 	preferBatchBuildOnCacheMiss();
 	process.env.HOBO_PR_ROOT_LINT =
-		event === "pull_request" && selected.planned.includes("pr-gate-validation")
+		runsPullRequestLanes() && selected.planned.includes("pr-gate-validation")
 			? "1"
 			: "";
 	const execution = performance.now();

@@ -109,6 +109,18 @@ describe("value flags", () => {
 		expect(() => parse(["up", "--camp"])).toThrow(/"--camp"/u);
 	});
 
+	it("collects every value of a repeatable flag in order", () => {
+		expect(parse(["down"]).flags.recovery).toBeNull();
+		expect(
+			parse([
+				"down",
+				"--recovery",
+				"orders=backup:snap-1",
+				"--recovery=cache=waiver:rebuilt",
+			]).flags.recovery,
+		).toEqual(["orders=backup:snap-1", "cache=waiver:rebuilt"]);
+	});
+
 	it("accepts a value containing a dash that is not leading", () => {
 		expect(parse(["up", "--to", "rev-7-alpha"]).flags.to).toBe("rev-7-alpha");
 	});

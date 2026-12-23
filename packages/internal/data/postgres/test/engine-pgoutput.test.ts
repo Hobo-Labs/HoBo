@@ -377,4 +377,51 @@ describe("pgoutput decoder — hand-built messages", () => {
 		]);
 		undecodable(() => decodePgOutputMessage(invalid));
 	});
+
+	test("a frame that breaks the protocol is refused rather than guessed at", () => {
+		const frame = (tag: string, ...parts: readonly Uint8Array[]) =>
+			Buffer.concat([Buffer.from(tag), ...parts]);
+		const noColumns = Buffer.from([0, 0]);
+		const marker = (letter: string) => Buffer.from(letter);
+		for (const broken of [
+			frame("O", uint64(1n), marker("no terminator")),
+			frame("I", uint32(1), marker("K"), noColumns),
+			frame("U", uint32(1), marker("X"), noColumns),
+			frame("U", uint32(1), marker("O"), noColumns, marker("K"), noColumns),
+			frame("D", uint32(1), marker("N"), noColumns),
+		])
+			undecodable(() => decodePgOutputMessage(broken));
+	});
+
+	test("messages out of order or unlike their relation are refused", () => {
+		const relation = Buffer.concat([
+			Buffer.from("R"),
+			uint32(1),
+			cstring(""),
+			cstring("pg_thing"),
+			Buffer.from("d"),
+			Buffer.from([0, 0]),
+		]);
+		const oneColumn = Buffer.concat([
+			Buffer.from("I"),
+			uint32(1),
+			Buffer.from("N"),
+			Buffer.from([0, 1]),
+			Buffer.from("n"),
+		]);
+		const begin = MESSAGES[0] ?? new Uint8Array();
+		const commit = MESSAGES[3] ?? new Uint8Array();
+		assert.equal(
+			decodePgOutputTransactions([relation]).relations.get(1)?.namespace,
+			"pg_catalog",
+		);
+		for (const stream of [
+			[begin, begin],
+			[commit],
+			[begin, relation, oneColumn],
+			[relation, oneColumn],
+			[begin, oneColumn],
+		])
+			undecodable(() => decodePgOutputTransactions(stream));
+	});
 });

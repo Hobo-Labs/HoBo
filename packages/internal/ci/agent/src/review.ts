@@ -51,9 +51,12 @@ export async function reviewChanges(
 	runner: ReviewRunner,
 	signal: AbortSignal,
 	known: ReadonlySet<string> = new Set(),
+	generated: ReadonlySet<string> = new Set(),
 ) {
 	signal.throwIfAborted();
-	const change = parseReviewEvidence(structuredClone(evidence));
+	const source = structuredClone(evidence);
+	const files = source.files?.filter(({ path }) => !generated.has(path));
+	const change = parseReviewEvidence(files ? { ...source, files } : source);
 	const { repository, number, baseSha, headSha } = change;
 	const revision = { repository, number, baseSha, headSha };
 	const abstain = (reason: string) => ({
@@ -63,6 +66,7 @@ export async function reviewChanges(
 		findings: [],
 	});
 	if (!change.complete) return abstain("incomplete-diff");
+	if (source.files?.length && !files?.length) return abstain("generated-only");
 	const body = JSON.stringify(change);
 	if (Buffer.byteLength(body) > 131072) return abstain("input-budget");
 	const anchors = anchorsFor(change);
@@ -122,6 +126,7 @@ export async function reReviewChanges(
 	signal: AbortSignal,
 	previous: ReviewThreads,
 	verified: readonly VerifiedFix[],
+	generated?: ReadonlySet<string>,
 ) {
 	const { repository, number, baseSha, headSha } = evidence;
 	if (previous.repository !== repository || previous.number !== number)
@@ -140,7 +145,13 @@ export async function reReviewChanges(
 			throw new Error("unbound review resolution");
 		fixes.add(fix.id);
 	}
-	const result = await reviewChanges(evidence, runner, signal);
+	const result = await reviewChanges(
+		evidence,
+		runner,
+		signal,
+		undefined,
+		generated,
+	);
 	const retired: string[] = [];
 	const findings = result.findings.filter(({ id }) => {
 		fixes.delete(id);
