@@ -196,7 +196,9 @@ export async function startGuide() {
 	);
 	function refresh() {
 		if (!isApp(kind)) return reset();
-		status("ready", "", actions());
+		const next = actions();
+		if (state("browser") === "Starting") status("done", ...headline());
+		else status("ready", "", next);
 	}
 
 	function highlight(id: string) {

@@ -147,12 +147,15 @@ const finishes = new Map([
 const asError = (cause: Parameters<typeof String>[0]) =>
 	cause instanceof Error ? cause : new Error(String(cause));
 
+const emptyReply = "The model sent an empty reply.";
 type Step = { delta?: JsonObject; finish?: string; usage?: JsonObject };
 
 async function* steps(parts: Parts): AsyncGenerator<Step> {
 	let calls = 0;
 	for await (const part of parts) {
 		if (part.type === "error") throw part.error;
+		if (part.type === "abort")
+			throw new Error(part.reason ?? "The model stopped before it finished.");
 		if (part.type === "text-delta" && part.text)
 			yield { delta: { content: part.text } };
 		else if (part.type === "reasoning-delta" && part.text)
@@ -189,18 +192,21 @@ async function* steps(parts: Parts): AsyncGenerator<Step> {
 	}
 }
 
-async function whole(model: string, source: AsyncGenerator<Step>) {
+async function whole(model: string, first: Step, source: AsyncGenerator<Step>) {
 	let content = "";
 	const calls: JsonValue[] = [];
 	let finish = "stop";
 	let usage: JsonObject = {};
-	for await (const step of source) {
+	const add = (step: Step) => {
 		if (isJsonString(step.delta?.content)) content += step.delta.content;
 		if (isJsonArray(step.delta?.tool_calls))
 			calls.push(...step.delta.tool_calls);
 		finish = step.finish ?? finish;
 		usage = step.usage ?? usage;
-	}
+	};
+	add(first);
+	for await (const step of source) add(step);
+	if (!content && !calls.length) throw new Error(emptyReply);
 	const answer = { role: "assistant", content };
 	const message: JsonObject = calls.length
 		? { ...answer, tool_calls: calls }
@@ -224,13 +230,14 @@ async function whole(model: string, source: AsyncGenerator<Step>) {
 export async function writeChat(
 	{ model, stream }: Pick<ChatCall, "model" | "stream">,
 	parts: Parts,
+	started: () => void = () => {},
 ): Promise<Response> {
 	const source = steps(parts);
 	try {
-		if (!stream) return await whole(model, source);
 		const first = await source.next();
-		if (first.done || !first.value.delta)
-			throw new Error("The model sent an empty reply.");
+		if (first.done || !first.value.delta) throw new Error(emptyReply);
+		started();
+		if (!stream) return await whole(model, first.value, source);
 		const id = `chatcmpl-${crypto.randomUUID()}`;
 		const created = Math.floor(Date.now() / 1000);
 		const encoder = new TextEncoder();

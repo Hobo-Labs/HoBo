@@ -54,21 +54,26 @@ export function linuxSandbox(
 			detached: true,
 			stdio: ["pipe", "pipe", "pipe"],
 		});
+		let closed = false;
+		let settle: (code: number | null) => void = () => {};
 		const kill = () => {
-			if (child.pid === undefined || child.exitCode !== null) return;
+			if (child.pid === undefined || closed) return;
 			try {
 				process.kill(-child.pid, "SIGKILL");
 			} catch {
 				child.kill("SIGKILL");
 			}
+			settle(child.exitCode);
 		};
 		options.abortSignal?.addEventListener("abort", kill, { once: true });
 		const exited = new Promise<{ exitCode: number }>((done, fail) => {
 			child.once("error", fail);
-			child.once("close", (code) => {
+			settle = (code) => {
+				closed = true;
 				options.abortSignal?.removeEventListener("abort", kill);
 				done({ exitCode: code ?? 137 });
-			});
+			};
+			child.once("close", settle);
 		});
 		exited.catch(() => undefined);
 		if (!options.stdin) child.stdin.end();

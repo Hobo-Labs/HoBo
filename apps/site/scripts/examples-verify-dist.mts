@@ -253,6 +253,16 @@ async function verifyNodPreview(browser: Browser) {
 	);
 	await run.click();
 	await starts(2);
+	for (const included of [false, true]) {
+		await story.locator("[data-inference=kilo]").click();
+		await page.locator("[name=route-here]").setChecked(included);
+		await page.locator("[data-policy] [data-done]").click();
+	}
+	check(
+		"nod: changing a target while Nod starts keeps the progress in view",
+		(await page.locator("[data-step]").textContent()) ===
+			"Starting in this browser…",
+	);
 	await finishStart();
 	await panel.locator("iframe[title=Nod]").waitFor();
 	await page
@@ -455,6 +465,50 @@ async function verifyNodPreview(browser: Browser) {
 	await page.close();
 }
 
+async function verifyOwnModels(browser: Browser) {
+	const page = await openPage(browser);
+	page.setDefaultTimeout(20_000);
+	await page.goto(`${origin}/HoBo/examples/#nod`);
+	await page.locator(".guide-layout[aria-busy=false]").waitFor();
+	const target = (tag: string) =>
+		page.locator(`[data-story=nod] [data-inference=${tag}]`);
+	const save = page.locator("[data-policy] [data-done]");
+	await target("kilo").click();
+	await page.locator("[name=route-here]").uncheck();
+	await save.click();
+	check(
+		"nod: a target can be turned off",
+		(await target("kilo").locator("[data-verdict]").textContent()) === "Off",
+	);
+	await target("openrouter").click();
+	await page.locator("#provider-secret").fill("openrouter-example");
+	await save.click();
+	const terms =
+		(await page.locator("[data-publish-terms]").textContent()) ?? "";
+	check(
+		"nod: a published copy's free providers are named even with a key here",
+		terms.includes("Kilo’s terms") &&
+			terms.includes("OpenRouter’s terms") &&
+			terms.includes("Free models may train on your chats."),
+	);
+	await target("openai").click();
+	await page.locator("[data-edit-endpoint]").click();
+	await page.locator("[data-api-url]").fill("http://localhost:1234");
+	await page.locator("[data-custom-model]").fill("mine");
+	await page.locator("[data-custom-in]").fill("0");
+	await page.locator("[data-custom-out]").fill("0");
+	await page.locator("[data-loopback] input").check();
+	await save.click();
+	await page.locator("[data-story=nod] [data-node=ai]").click();
+	await page.locator("[data-rules] [value=free]").check();
+	await page.locator("[data-routing] [type=submit]").click();
+	check(
+		"nod: a free custom server still answers when only free models are allowed",
+		(await target("openai").locator("[data-verdict]").textContent()) ===
+			"Primary",
+	);
+	await page.close();
+}
 async function verifySignIn(page: Page, provider: Locator) {
 	let challenge = "";
 	let exchanged = false;
@@ -1357,7 +1411,11 @@ if (STRIPPED) {
 			pageErrors.slice(0, 3).join(" · "),
 		);
 		for (const width of [390, 1440]) await verifyIntro(browser, width);
-		await Promise.all([verifyNodPreview(browser), verifyFullScreen(browser)]);
+		await Promise.all([
+			verifyNodPreview(browser),
+			verifyOwnModels(browser),
+			verifyFullScreen(browser),
+		]);
 	} finally {
 		await browser?.close();
 	}

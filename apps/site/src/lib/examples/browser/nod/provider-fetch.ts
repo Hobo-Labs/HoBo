@@ -1,6 +1,14 @@
-import { isJsonString, type JsonValue, parseJsonObject } from "@hobo/core/json";
+import {
+	isJsonArray,
+	isJsonObject,
+	isJsonString,
+	type JsonObject,
+	type JsonValue,
+	parseJsonObject,
+} from "@hobo/core/json";
 import { chatError } from "./chat-wire.js";
 import {
+	keylessServer,
 	type ModelConnection,
 	type ProviderTag,
 	providerNames,
@@ -14,6 +22,7 @@ const origins = {
 	vercel: "https://ai-gateway.vercel.sh",
 } satisfies Record<ProviderTag, string>;
 
+const languageModelPath = "/v4/ai/language-model";
 const inference = {
 	kilo: ["/api/gateway/chat/completions"],
 	anthropic: ["/v1/messages"],
@@ -23,7 +32,7 @@ const inference = {
 		"/v1/messages",
 		"/v1/responses",
 		"/v1/chat/completions",
-		"/v4/ai/language-model",
+		languageModelPath,
 	],
 } satisfies Record<ProviderTag, string[]>;
 const gatewayCatalog = "/coding-agent/v1/models";
@@ -32,7 +41,7 @@ const passed =
 	/^(accept|content-type|anthropic-(version|beta)|ai-gateway-(auth-method|protocol-version)|ai-(language-)?model-.+)$/;
 
 export function providerFetch(
-	{ tag, key }: ModelConnection,
+	{ tag, key, endpoint }: ModelConnection,
 	fetcher: typeof fetch,
 ): typeof fetch {
 	return (input, init) => {
@@ -41,7 +50,8 @@ export function providerFetch(
 		request.headers.forEach((value, name) => {
 			if (passed.test(name)) headers.set(name, value);
 		});
-		if (!key) headers.delete("authorization");
+		if (!key || (endpoint && keylessServer(key, endpoint)))
+			headers.delete("authorization");
 		else if (tag === "anthropic") {
 			headers.set("x-api-key", key);
 			headers.set("anthropic-dangerous-direct-browser-access", "true");
@@ -58,9 +68,34 @@ export function providerFetch(
 	};
 }
 
-function namedModel(request: Request, body: string): JsonValue | undefined {
-	const header = request.headers.get("ai-language-model-id");
-	return header ?? parseJsonObject(body).model;
+const content = new Set([
+	"messages",
+	"input",
+	"prompt",
+	"system",
+	"instructions",
+	"metadata",
+	"parameters",
+	"schema",
+	"inputSchema",
+	"input_schema",
+]);
+
+function modelsIn(value: JsonValue | undefined, named = false): JsonValue[] {
+	if (isJsonArray(value)) return value.flatMap((item) => modelsIn(item, named));
+	if (isJsonObject(value))
+		return Object.entries(value).flatMap(([name, item]) =>
+			content.has(name) ? [] : modelsIn(item, /model|fallback/i.test(name)),
+		);
+	return named && isJsonString(value) ? [value] : [];
+}
+
+function requestedModels(request: Request, target: string, body: JsonObject) {
+	const main =
+		target === languageModelPath
+			? request.headers.get("ai-language-model-id")
+			: body.model;
+	return [main ?? null, ...modelsIn(body)];
 }
 
 export async function relayToProvider(
@@ -80,18 +115,20 @@ export async function relayToProvider(
 		return passBack(await send(url, { signal: request.signal }));
 	if (request.method !== "POST" || !inference[connection.tag].includes(target))
 		return chatError(404, "HoBo only passes on model requests.");
-	const body = await request.text();
-	const model = namedModel(request, body);
-	if (model !== connection.model)
+	const body = parseJsonObject(await request.text());
+	const other = requestedModels(request, target, body).find(
+		(model) => model !== connection.model,
+	);
+	if (other !== undefined)
 		return chatError(
 			403,
-			`HoBo stopped a request for ${isJsonString(model) ? model : "an unnamed model"}. ${providerNames[connection.tag]} is set up for ${connection.model}.`,
+			`HoBo stopped a request for ${isJsonString(other) ? other : "an unnamed model"}. ${providerNames[connection.tag]} is set up for ${connection.model}.`,
 		);
 	return passBack(
 		await send(url, {
 			method: "POST",
 			headers: request.headers,
-			body,
+			body: JSON.stringify(body),
 			signal: request.signal,
 		}),
 	);

@@ -90,9 +90,10 @@ export function inferenceControls(
 		changed(tag, model, harness, included) {
 			if (!isProviderTag(tag)) return;
 			const key = editor.keys[tag];
-			const offer = offers.find(
-				(item) => item.tag === tag && item.id === model,
-			);
+			const custom = editor.endpoints[tag];
+			const offer =
+				custom?.model ??
+				offers.find((item) => item.tag === tag && item.id === model);
 			if (key || (hasFree(tag) && model !== freeModels[tag]))
 				connections.set(tag, {
 					tag,
@@ -100,7 +101,7 @@ export function inferenceControls(
 					key: key || undefined,
 					free: offer ? costless(offer) : model === first.get(tag),
 					harness,
-					endpoint: editor.endpoints[tag]?.url,
+					endpoint: custom?.url,
 				});
 			else connections.delete(tag);
 			if (included) {
@@ -269,11 +270,9 @@ export function inferenceControls(
 		open,
 		free: () =>
 			openTerms.filter(({ tag }) =>
-				plan().some(
+				planInference({ rule, off, connections: new Map() }).some(
 					(route) =>
-						route.tag !== "browser" &&
-						!route.key &&
-						(route.tag === tag || tag === "kilo"),
+						route.tag !== "browser" && (route.tag === tag || tag === "kilo"),
 				),
 			),
 		handoff(params: URLSearchParams, active: boolean) {

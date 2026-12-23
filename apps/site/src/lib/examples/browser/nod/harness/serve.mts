@@ -158,12 +158,18 @@ async function* clientParts(
 	turn: Turn,
 	parts: AsyncIterable<TextStreamPart<ToolSet>>,
 ): AsyncGenerator<TextStreamPart<ToolSet>> {
-	for await (const part of parts) {
-		if (part.type !== "tool-call") yield part;
-		else if (part.toolName.startsWith(toolPrefix)) {
-			waiting.set(part.toolCallId, turn);
-			yield { ...part, toolName: part.toolName.slice(toolPrefix.length) };
+	let finished = false;
+	try {
+		for await (const part of parts) {
+			if (part.type !== "tool-call") yield part;
+			else if (part.toolName.startsWith(toolPrefix)) {
+				waiting.set(part.toolCallId, turn);
+				yield { ...part, toolName: part.toolName.slice(toolPrefix.length) };
+			}
 		}
+		finished = true;
+	} finally {
+		if (!finished) await release(turn);
 	}
 	const held = [...new Set(waiting.values())];
 	for (const stale of held.slice(0, -waitingLimit)) await release(stale);

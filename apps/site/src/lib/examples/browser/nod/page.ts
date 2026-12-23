@@ -10,7 +10,7 @@ const places = {
 	assets: new URL("../", import.meta.url).href,
 	scope: new URL("/nod-app/", location.href).href,
 };
-modelRoutes.set(savedRoutes(view.dataset.inference ?? ""));
+modelRoutes.set(savedRoutes(view.dataset.inference ?? "ai=private"));
 let close: (() => void) | undefined;
 
 run.onclick = () => {

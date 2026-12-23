@@ -37,6 +37,9 @@ export type ModelConnection = {
 	endpoint?: string;
 	harness?: HarnessId;
 };
+export const keylessServer = (key: string | undefined, endpoint: string) =>
+	key === "local" &&
+	["127.0.0.1", "[::1]", "localhost"].includes(new URL(endpoint).hostname);
 export type InferenceTarget = "browser" | ProviderTag;
 export type InferenceRoute = { tag: "browser" } | ModelConnection;
 export type ModelReport = {

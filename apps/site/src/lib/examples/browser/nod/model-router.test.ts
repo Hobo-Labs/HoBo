@@ -1,5 +1,5 @@
 import type { JsonValue } from "@hobo/core/json";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { defaultRoutes, planInference, savedRoutes } from "./model-plan.js";
 import { modelId } from "./model-route.js";
 import { modelRouter } from "./model-router.js";
@@ -284,5 +284,115 @@ describe("harness requests to a provider", () => {
 		const { route, sent } = setup([anthropic]);
 		expect((await route(post(path, model))).status).toBe(status);
 		expect(sent).toEqual([]);
+	});
+
+	it("spends a key only on the model the visitor chose", async () => {
+		const ask = async (
+			connection: ModelConnection,
+			path: string,
+			body: JsonValue,
+			model?: string,
+		) => {
+			const { route, sent } = setup([connection]);
+			const headers = model ? { "ai-language-model-id": model } : undefined;
+			const init = { method: "POST", body: JSON.stringify(body), headers };
+			const { status } = await route(at(`/to/${path}`, init));
+			return [status, sent.length];
+		};
+		const small = "claude-haiku-5-5";
+		const large = "claude-opus-5-5";
+		const messages = "anthropic/v1/messages";
+		const passed = [200, 1];
+		const stopped = [403, 0];
+		expect(await ask(anthropic, messages, { model: large }, small)).toEqual(
+			stopped,
+		);
+		expect(
+			await ask(anthropic, messages, {
+				model: small,
+				messages: [{ role: "user", content: "x", model: large }],
+				tools: [{ name: "pick", input_schema: { model: { type: "string" } } }],
+			}),
+		).toEqual(passed);
+		const openrouter: ModelConnection = {
+			tag: "openrouter",
+			model: "small",
+			key: "k",
+		};
+		expect(
+			await ask(openrouter, "openrouter/api/v1/chat/completions", {
+				model: "small",
+				models: ["small", "large"],
+			}),
+		).toEqual(stopped);
+		const vercel: ModelConnection = { tag: "vercel", model: "small", key: "k" };
+		const language = "vercel/v4/ai/language-model";
+		expect(await ask(vercel, language, { prompt: [] }, "small")).toEqual(
+			passed,
+		);
+		expect(await ask(vercel, language, { model: "small" })).toEqual(stopped);
+		expect(
+			await ask(
+				vercel,
+				language,
+				{ providerOptions: { gateway: { models: ["large"] } } },
+				"small",
+			),
+		).toEqual(stopped);
+	});
+
+	it("sends no key to a local server that needs none", async () => {
+		const { route, sent } = setup([
+			{
+				tag: "openai",
+				model: "mine",
+				key: "local",
+				endpoint: "http://localhost:1234/v1/chat/completions",
+			},
+		]);
+		await route(chat());
+		expect(sent[0]?.url).toBe("http://localhost:1234/v1/chat/completions");
+		expect(sent[0]?.headers.get("authorization")).toBeNull();
+	});
+
+	it("moves on from an empty reply that is not streamed", async () => {
+		const { route, reports } = setup(defaultRoutes, () => stream({}, "stop"));
+		const reply = await route(chat({ stream: false }));
+		expect(await reply.text()).toContain("Here.");
+		expect(reports).toEqual([
+			{ answered: "browser", failed: ["kilo", "openrouter"] },
+		]);
+	});
+
+	it("lets a reply that has started finish, however long it takes", async () => {
+		vi.useFakeTimers();
+		try {
+			const line = (content: string, finish: string | null) =>
+				new TextEncoder().encode(
+					`data: ${JSON.stringify({ id: "c", created: 1, model: "m", choices: [{ index: 0, delta: { content }, finish_reason: finish }] })}\n\n`,
+				);
+			const { route } = setup(
+				defaultRoutes,
+				() =>
+					new Response(
+						new ReadableStream({
+							start(controller) {
+								controller.enqueue(line("To", null));
+								setTimeout(() => {
+									controller.enqueue(line("kyo", "stop"));
+									controller.close();
+								}, 90_000);
+							},
+						}),
+						{ headers: { "content-type": "text/event-stream" } },
+					),
+			);
+			const reply = route(chat({ stream: false }));
+			await vi.advanceTimersByTimeAsync(91_000);
+			const { choices } = await (await reply).json();
+			expect(choices[0].message.content).toBe("Tokyo");
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

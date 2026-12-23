@@ -89,7 +89,7 @@ export function modelRouter(options: {
 		options.routes().filter((route) => route.tag !== "browser");
 
 	function direct(connection: ModelConnection, call: ChatCall, last: boolean) {
-		return (signal: AbortSignal) => {
+		return (signal: AbortSignal, started?: () => void) => {
 			const { maxTokens } = call;
 			const { stream } = streamText({
 				model: languageModel(connection, options.fetcher),
@@ -102,7 +102,7 @@ export function modelRouter(options: {
 				abortSignal: signal,
 				onError: () => undefined,
 			});
-			return writeChat(call, stream);
+			return writeChat(call, stream, started);
 		};
 	}
 
@@ -142,7 +142,9 @@ export function modelRouter(options: {
 			firstWordMs,
 		);
 		try {
-			return await send(AbortSignal.any([signal, slow.signal]));
+			return await send(AbortSignal.any([signal, slow.signal]), () =>
+				clearTimeout(timer),
+			);
 		} finally {
 			clearTimeout(timer);
 		}
