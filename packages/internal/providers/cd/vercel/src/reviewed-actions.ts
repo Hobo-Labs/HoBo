@@ -72,6 +72,19 @@ export type DashboardReview = (
 	}>
 >;
 
+function actorsOf(session: Operator) {
+	const actors = [];
+	for (
+		let actor: CdContext["principal"] | undefined = session.principal;
+		actor;
+		actor = actor.delegatedBy
+	) {
+		if (actors.length >= 16 || !actor.id.trim()) return;
+		actors.push([actor.kind, actor.id]);
+	}
+	return actors;
+}
+
 function choiceFor(
 	choice: Choice,
 	session: Operator,
@@ -102,15 +115,8 @@ function choiceFor(
 		const request = parseReleaseActionRequest(command);
 		return request ? [{ request, selection: review }] : [];
 	}
-	const actors = [];
-	for (
-		let actor: CdContext["principal"] | undefined = session.principal;
-		actor;
-		actor = actor.delegatedBy
-	) {
-		if (actors.length >= 16 || !actor.id.trim()) return [];
-		actors.push([actor.kind, actor.id]);
-	}
+	const actors = actorsOf(session);
+	if (!actors) return [];
 	const key = createHash("sha256")
 		.update(
 			JSON.stringify([
@@ -241,7 +247,15 @@ export async function routeDashboardCommands(
 	const operations = data.pending.flatMap((item) =>
 		session.apps.includes(item.app) ? [pending.parse(item)] : [],
 	);
-	const body = JSON.stringify({ choices, operations, csrf: data.csrf });
+	const operator = createHash("sha256")
+		.update(JSON.stringify([session.tenant, actorsOf(session)]))
+		.digest("hex");
+	const body = JSON.stringify({
+		choices,
+		operations,
+		operator,
+		csrf: data.csrf,
+	});
 	if (Buffer.byteLength(body) > 1024 * 1024) {
 		end(res, 503);
 		return true;
