@@ -66,6 +66,17 @@ export class BoxAlreadyAuthorized extends Domain.Rejection(
 	},
 ) {}
 
+export class BootstrapSuperseded extends Domain.Rejection(
+	"BootstrapSuperseded",
+) {}
+
+const BootstrapTarget = Schema.Struct({
+	signingKeyLocator: OwnerKeyLocator,
+	issuerOrigin: IssuerOrigin,
+	basePath: AuthBasePath,
+	storageKind: BetterAuthStorageKind,
+});
+
 export class OnboardingStarted extends Domain.Event("OnboardingStarted", {
 	ownerPrincipalId: PrincipalId,
 	profileName: AlchemyProfileName,
@@ -154,18 +165,23 @@ export class CompleteIssuerBootstrap extends Domain.Command(
 	{
 		input: {
 			aggregateId: WorkspaceAuthId,
+			issuer: BootstrapTarget,
 			signingKeyFingerprint: SigningKeyFingerprint,
 			reusableAcrossBoxes: Schema.Boolean,
 		},
 		events: [IssuerBootstrapCompleted],
-		rejects: [WorkspaceNotProvisioning],
+		rejects: [WorkspaceNotProvisioning, BootstrapSuperseded],
 	},
 ) {}
 
 export class FailIssuerBootstrap extends Domain.Command("FailIssuerBootstrap", {
-	input: { aggregateId: WorkspaceAuthId, reason: NonEmptyReason },
+	input: {
+		aggregateId: WorkspaceAuthId,
+		issuer: BootstrapTarget,
+		reason: NonEmptyReason,
+	},
 	events: [IssuerBootstrapFailedEvent],
-	rejects: [WorkspaceNotProvisioning],
+	rejects: [WorkspaceNotProvisioning, BootstrapSuperseded],
 }) {}
 
 export class AuthorizeBox extends Domain.Command("AuthorizeBox", {
@@ -328,6 +344,14 @@ export class AuthWorkspace extends Domain.Aggregate(
 										: "suspended",
 					});
 				}
+				if (
+					cmd.issuer.signingKeyLocator !== state.signingKeyLocator ||
+					cmd.issuer.issuerOrigin !== state.issuerOrigin ||
+					cmd.issuer.basePath !== state.basePath ||
+					cmd.issuer.storageKind !== state.storageKind
+				) {
+					return new BootstrapSuperseded();
+				}
 				return [
 					new IssuerBootstrapCompleted({
 						signingKeyFingerprint: cmd.signingKeyFingerprint,
@@ -347,6 +371,14 @@ export class AuthWorkspace extends Domain.Aggregate(
 										? "ready"
 										: "suspended",
 					});
+				}
+				if (
+					cmd.issuer.signingKeyLocator !== state.signingKeyLocator ||
+					cmd.issuer.issuerOrigin !== state.issuerOrigin ||
+					cmd.issuer.basePath !== state.basePath ||
+					cmd.issuer.storageKind !== state.storageKind
+				) {
+					return new BootstrapSuperseded();
 				}
 				return [new IssuerBootstrapFailedEvent({ reason: cmd.reason })];
 			},

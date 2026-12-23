@@ -389,6 +389,12 @@ it("retains the owner across bootstrap, rotation, session reuse and revocation",
 	const issuerOrigin = "https://auth.example.test";
 	const signingKeyFingerprint = "sha256:11112222333344445555666677778888";
 	const boxId = "laptop";
+	const bootstrapTarget = {
+		signingKeyLocator: "owner://AUTH_KEY",
+		issuerOrigin,
+		basePath: "/api/auth",
+		storageKind: "sqlite-shared",
+	} as const;
 	const workspace = verifyDomainTrace(
 		AuthWorkspace.definition,
 		(s, c, o) => AuthWorkspace.predict(s, c, { ...o, context }),
@@ -412,6 +418,7 @@ it("retains the owner across bootstrap, rotation, session reuse and revocation",
 			{
 				_tag: "CompleteIssuerBootstrap",
 				aggregateId,
+				issuer: bootstrapTarget,
 				signingKeyFingerprint,
 				reusableAcrossBoxes: true,
 			},
@@ -422,7 +429,12 @@ it("retains the owner across bootstrap, rotation, session reuse and revocation",
 			},
 		],
 		[
-			{ _tag: "FailIssuerBootstrap", aggregateId, reason: "timeout" },
+			{
+				_tag: "FailIssuerBootstrap",
+				aggregateId,
+				issuer: bootstrapTarget,
+				reason: "timeout",
+			},
 			{ _tag: "AuthorizeBox", aggregateId, boxId: "desktop" },
 		],
 	);

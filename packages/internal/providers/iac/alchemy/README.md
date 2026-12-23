@@ -890,6 +890,12 @@ import this adapter.
 
 Import the onboarding model from `@hobo/iac-alchemy/domain/identity`. `AuthWorkspace` records the owner’s signing-key locator, verifies its fingerprint through `OwnerVaultPort`, and asks `BetterAuthIssuerPort` to apply issuer migrations. The bootstrap saga invalidates cached vault access if provisioning fails.
 
+Every `ConfigureBetterAuthIssuer` and `RotateSigningKey` starts its own bootstrap
+run, so a ready workspace returns to `Ready` with the new settings and a
+suspended one recovers when it is configured again. A run finishes the workspace
+only while the settings it was started with are still current; a run that a later
+change replaced is refused with `BootstrapSuperseded`.
+
 `AuthSession` records expiry and revocation and checks the signing-key fingerprint before another box can resume a session. `CurrentAuthActor` and `AuthSessionMiddleware` enforce owner isolation.
 `SessionRevocationPolicy` ends a revoked session at the issuer through
 `BetterAuthIssuerPort.revokeSessionHandle`. Only `{ revoked: true }` ends it

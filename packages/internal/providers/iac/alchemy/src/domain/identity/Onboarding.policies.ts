@@ -13,7 +13,10 @@ import {
 	BetterAuthIssuerConfigured,
 	SigningKeyRotated,
 } from "./AuthWorkspace.aggregate.js";
-import { BootstrapAuthWorkspace } from "./BootstrapAuthWorkspace.saga.js";
+import {
+	BootstrapAuthWorkspace,
+	bootstrapRunId,
+} from "./BootstrapAuthWorkspace.saga.js";
 import { BetterAuthIssuerPort } from "./ExternalSystems.js";
 
 export class StartBootstrapPolicy extends Domain.Policy(
@@ -28,8 +31,9 @@ export const StartBootstrapPolicyLive = StartBootstrapPolicy.toLayer(
 	Effect.gen(function* () {
 		const bootstrap = yield* BootstrapAuthWorkspace;
 
-		return Effect.fn(function* ({ source, event }) {
-			yield* bootstrap.start(source, {
+		return Effect.fn(function* ({ source, event, envelope }) {
+			yield* bootstrap.start(bootstrapRunId(source.id, envelope.seq), {
+				workspaceId: source.id,
 				profileName: event.profileName,
 				stage: event.stage,
 				vaultProvider: event.vaultProvider,

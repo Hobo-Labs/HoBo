@@ -790,7 +790,7 @@
 			},
 			{
 				"command": "CompleteIssuerBootstrap",
-				"paths": 22,
+				"paths": 67,
 				"accepted": true,
 				"results": "Bounded",
 				"limits": [
@@ -799,7 +799,7 @@
 			},
 			{
 				"command": "FailIssuerBootstrap",
-				"paths": 22,
+				"paths": 67,
 				"accepted": true,
 				"results": "Bounded",
 				"limits": [
@@ -825,8 +825,8 @@
 				]
 			}
 		],
-		"compared": 2,
-		"uncompared": 246,
+		"compared": 1,
+		"uncompared": 337,
 		"unread": [
 			"state.profileName: a string matching the RegExp ^[a-z0-9][a-z0-9._-]{0,63}$",
 			"state.stage: a string matching the RegExp ^[a-z0-9][a-z0-9._-]{0,63}$",
@@ -844,7 +844,13 @@
 			"BeginOnboarding.initialBoxId: a string matching the RegExp ^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
 			"ConfigureBetterAuthIssuer.issuerOrigin: a string matching the RegExp ^https?:\\/\\/[^\\s/$.?#].[^\\s]*$",
 			"ConfigureBetterAuthIssuer.basePath: a string matching the RegExp ^\\/[a-zA-Z0-9/_-]*$",
+			"CompleteIssuerBootstrap.issuer.signingKeyLocator: a string matching the RegExp ^owner:\\/\\/[A-Z][A-Z0-9_]{1,127}$",
+			"CompleteIssuerBootstrap.issuer.issuerOrigin: a string matching the RegExp ^https?:\\/\\/[^\\s/$.?#].[^\\s]*$",
+			"CompleteIssuerBootstrap.issuer.basePath: a string matching the RegExp ^\\/[a-zA-Z0-9/_-]*$",
 			"CompleteIssuerBootstrap.signingKeyFingerprint: a string matching the RegExp ^sha256:[a-f0-9]{16,64}$",
+			"FailIssuerBootstrap.issuer.signingKeyLocator: a string matching the RegExp ^owner:\\/\\/[A-Z][A-Z0-9_]{1,127}$",
+			"FailIssuerBootstrap.issuer.issuerOrigin: a string matching the RegExp ^https?:\\/\\/[^\\s/$.?#].[^\\s]*$",
+			"FailIssuerBootstrap.issuer.basePath: a string matching the RegExp ^\\/[a-zA-Z0-9/_-]*$",
 			"AuthorizeBox.boxId: a string matching the RegExp ^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$",
 			"RotateSigningKey.nextSigningKeyLocator: a string matching the RegExp ^owner:\\/\\/[A-Z][A-Z0-9_]{1,127}$"
 		],

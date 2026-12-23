@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import { Activity } from "effect/workflow";
 import {
 	AuthWorkspace,
+	BootstrapSuperseded,
 	CompleteIssuerBootstrap,
 	FailIssuerBootstrap,
 	WorkspaceNotProvisioning,
@@ -27,6 +28,11 @@ import {
 	WorkspaceAuthId,
 } from "./ids.js";
 
+const BootstrapOutcomeRefused = Schema.Union([
+	WorkspaceNotProvisioning,
+	BootstrapSuperseded,
+]);
+
 const VaultVerificationResultSchema = Schema.Struct({
 	signingKeyFingerprint: SigningKeyFingerprint,
 	reusableAcrossBoxes: Schema.Boolean,
@@ -41,11 +47,23 @@ const VaultInvalidationResultSchema = Schema.Struct({
 	invalidated: Schema.Boolean,
 });
 
+export const BootstrapRunId = Schema.NonEmptyString.pipe(
+	Schema.brand("BootstrapRunId"),
+);
+export type BootstrapRunId = typeof BootstrapRunId.Type;
+
+export const bootstrapRunId = (
+	workspaceId: WorkspaceAuthId,
+	sequence: number,
+): BootstrapRunId =>
+	BootstrapRunId.make(`${String(sequence).padStart(16, "0")}/${workspaceId}`);
+
 export class BootstrapAuthWorkspace extends Domain.Saga(
 	"BootstrapAuthWorkspace",
 	{
-		key: WorkspaceAuthId,
+		key: BootstrapRunId,
 		input: {
+			workspaceId: Schema.optional(WorkspaceAuthId),
 			profileName: AlchemyProfileName,
 			stage: AlchemyStageName,
 			vaultProvider: VaultProviderKind,
@@ -54,7 +72,7 @@ export class BootstrapAuthWorkspace extends Domain.Saga(
 			basePath: AuthBasePath,
 			storageKind: BetterAuthStorageKind,
 		},
-		rejects: [WorkspaceNotProvisioning],
+		rejects: [WorkspaceNotProvisioning, BootstrapSuperseded],
 	},
 	{
 		description:
@@ -70,6 +88,7 @@ export const BootstrapAuthWorkspaceLive = BootstrapAuthWorkspace.toLayer(
 
 		return Effect.fn(function* ({
 			key,
+			workspaceId = WorkspaceAuthId.make(key),
 			profileName,
 			stage,
 			vaultProvider,
@@ -78,12 +97,13 @@ export const BootstrapAuthWorkspaceLive = BootstrapAuthWorkspace.toLayer(
 			basePath,
 			storageKind,
 		}) {
+			const target = { signingKeyLocator, issuerOrigin, basePath, storageKind };
 			const verified = yield* Activity.make({
 				name: "verify-vault-key-locator",
 				success: VaultVerificationResultSchema,
 				error: VaultAccessDenied,
 				execute: vault.verifyKeyLocator({
-					workspaceId: key,
+					workspaceId,
 					vaultProvider,
 					profileName,
 					stage,
@@ -94,11 +114,12 @@ export const BootstrapAuthWorkspaceLive = BootstrapAuthWorkspace.toLayer(
 			if (verified._tag === "Failure") {
 				yield* Activity.make({
 					name: "record-vault-verification-failure",
-					error: WorkspaceNotProvisioning,
+					error: BootstrapOutcomeRefused,
 					execute: workspaces
 						.send(
 							new FailIssuerBootstrap({
-								aggregateId: key,
+								aggregateId: workspaceId,
+								issuer: target,
 								reason: NonEmptyReason.make(
 									`vault-denied:${verified.failure.reason}`,
 								),
@@ -114,7 +135,7 @@ export const BootstrapAuthWorkspaceLive = BootstrapAuthWorkspace.toLayer(
 				success: IssuerBootstrapResultSchema,
 				error: IssuerBootstrapFailed,
 				execute: issuer.bootstrapIssuer({
-					workspaceId: key,
+					workspaceId,
 					issuerOrigin,
 					basePath,
 					storageKind,
@@ -141,7 +162,7 @@ export const BootstrapAuthWorkspaceLive = BootstrapAuthWorkspace.toLayer(
 					success: VaultInvalidationResultSchema,
 					error: VaultAccessDenied,
 					execute: vault.invalidateCachedAccess({
-						workspaceId: key,
+						workspaceId,
 						vaultProvider,
 						profileName,
 						stage,
@@ -161,9 +182,15 @@ export const BootstrapAuthWorkspaceLive = BootstrapAuthWorkspace.toLayer(
 
 				yield* Activity.make({
 					name: "record-issuer-bootstrap-failure",
-					error: WorkspaceNotProvisioning,
+					error: BootstrapOutcomeRefused,
 					execute: workspaces
-						.send(new FailIssuerBootstrap({ aggregateId: key, reason }))
+						.send(
+							new FailIssuerBootstrap({
+								aggregateId: workspaceId,
+								issuer: target,
+								reason,
+							}),
+						)
 						.pipe(Effect.asVoid),
 				});
 				return undefined;
@@ -171,11 +198,12 @@ export const BootstrapAuthWorkspaceLive = BootstrapAuthWorkspace.toLayer(
 
 			yield* Activity.make({
 				name: "complete-issuer-bootstrap",
-				error: WorkspaceNotProvisioning,
+				error: BootstrapOutcomeRefused,
 				execute: workspaces
 					.send(
 						new CompleteIssuerBootstrap({
-							aggregateId: key,
+							aggregateId: workspaceId,
+							issuer: target,
 							signingKeyFingerprint: bootstrapped.success.signingKeyFingerprint,
 							reusableAcrossBoxes: verified.success.reusableAcrossBoxes,
 						}),
