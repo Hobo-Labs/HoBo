@@ -32,3 +32,9 @@ a new refusal rather than a test.
 `ci-command.test.ts` reads relay origins from the project file and from the saved
 link: a refused origin is a row in the saved-link table, because the project
 loader refuses it first.
+
+The PostgreSQL case in `cd-release-restore.test.ts` runs when
+`HOBO_TEST_POSTGRES_URL` names a server on this machine, by loopback address or
+by Unix socket (`postgresql://user@%2Fsocket%2Fdirectory/postgres`). It drops its
+databases without `FORCE` first: `pool.end()` returns before its connections
+close, and terminating them raises an error no test handles.
