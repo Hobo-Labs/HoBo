@@ -210,6 +210,36 @@ async function steer(
 	return { routing, plan, result, sent };
 }
 
+describe("Cloudflare proxied load balancers", () => {
+	it.each([
+		{ loadBalancer: "lb-proxied", realized: "full" },
+		{ loadBalancer: "lb-unproxied", realized: "partial" },
+	])(
+		"keeps $loadBalancer proxied on update and reports $realized on readback",
+		async ({ loadBalancer, realized }) => {
+			const { routing, plan, result, sent } = await steer(
+				{ weightStrategy: "static" },
+				{
+					proxied: true,
+					loadBalancerIdsByPlan: { "plan:checkout:units": loadBalancer },
+				},
+				[90, 10],
+			);
+			expect(result.realized).toBe("full");
+			expect(sent).toMatchObject([{ proxied: true }]);
+			await expect(routing.status(plan.planId)).resolves.toMatchObject({
+				active: true,
+				realized,
+			});
+		},
+	);
+
+	it("leaves the proxy setting out of the request when the caller sets none", async () => {
+		const { sent } = await steer(LATENCY, STEERED);
+		expect(sent[0]).not.toHaveProperty("proxied");
+	});
+});
+
 describe("Cloudflare traffic steering", () => {
 	it("steers areas to their pools in failover order and matches the readback", async () => {
 		const { routing, plan, result, sent } = await steer(GEOGRAPHY, STEERED);

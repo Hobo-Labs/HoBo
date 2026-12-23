@@ -5,7 +5,7 @@ import {
 	continuityFleetPlan,
 } from "@hobo/economics-backend-routing";
 import pg from "pg";
-import { afterAll, expect, it } from "vitest";
+import { afterAll, expect, it, vi } from "vitest";
 
 import {
 	createPostgresEventStore,
@@ -564,6 +564,50 @@ describeLive("PostgreSQL EventStore on a fleet", () => {
 				}),
 			).rejects.toThrow(/fleet's writer is no-majority/);
 		} finally {
+			await store.end();
+		}
+	});
+
+	it("survives a server that drops a connection in use", {
+		timeout: 60_000,
+	}, async () => {
+		const only = await freshDatabase("drop");
+		const store = await createPostgresFleetEventStore({
+			members: [only],
+			witnesses: [],
+			plan: { ...plan, standbys: 0 },
+			decidedBy: "fleet-test",
+		});
+		const holder = new pg.Client({ connectionString: only.connectionString });
+		await holder.connect();
+		const append = () =>
+			store.append("s", [{ type: "s.Started", data: {} }], {
+				...OPTS,
+				expectedSeq: 0,
+			});
+		try {
+			await store.tick();
+			await holder.query("BEGIN");
+			await holder.query(
+				"LOCK TABLE hobo_eventstore.events IN ACCESS EXCLUSIVE MODE",
+			);
+			const outcome = append().then(
+				() => "stored",
+				() => "refused",
+			);
+			await vi.waitFor(async () => {
+				const killed = await adminQuery(
+					`SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+					WHERE wait_event_type = 'Lock' AND datname LIKE '%${RUN}_drop'`,
+				);
+				expect(killed).toHaveLength(1);
+			});
+			await holder.query("ROLLBACK");
+			if ((await outcome) === "refused")
+				expect((await append()).appended).toHaveLength(1);
+			expect(await rows(only)).toBe(1);
+		} finally {
+			await holder.end();
 			await store.end();
 		}
 	});
