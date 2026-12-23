@@ -308,7 +308,10 @@ when `pnpm-lock.yaml` no longer matches `node_modules`, then builds what
 `@hobo/cli` imports (`src/source-workspace.ts`). The install reuses the pnpm
 store recorded in `node_modules/.modules.yaml` through `--store-dir`. A host
 environment that names another store, or none, would otherwise make pnpm
-recreate all of `node_modules` from that store.
+recreate all of `node_modules` from that store. The server
+answers the MCP handshake before either step, so a cold install or build does
+not reach the host's startup limit. `test/launch.test.ts` holds that order and
+that a server which cannot start exits 1 and logs why.
 
 ## Scripts
 
@@ -409,6 +412,12 @@ Form-mode elicitation is never used (the MCP spec forbids it for secrets).
   is not a loopback name on the page's port gets 421, and a foreign `Origin`
   gets 403. Enforced by `test/secret-capture.test.ts` → `"refuses a rebound
   Host, a foreign Origin and a wrong token"`.
+- **Bounded submissions.** The loopback page reads at most 64 KiB and passes on
+  only a JSON object with a token and a sealed value. A failure is answered
+  without its reason. Enforced by `test/secret-capture-loopback.test.ts`.
+- **Exact sealed values.** A sealed value is opened only when every part has
+  its exact form and its capture's key still exists. Enforced by
+  `test/secret-capture.test.ts`.
 - **Empty MCP connect/resource domains.** The MCP App resource declares empty
   CSP `connectDomains` and `resourceDomains`. Enforced by
   `test/secret-capture.test.ts` → `"declares empty CSP connectDomains and

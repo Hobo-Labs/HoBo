@@ -1,7 +1,26 @@
-import { expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { beforeAll, describe, expect, it } from "vitest";
 import { qualifyEngineering, type ValidationSample } from "../src/quality.js";
 import { type ReviewJudgment, reviewChanges } from "../src/review.js";
+import {
+	historyCases,
+	holdout,
+	holdoutUrl,
+	readinessCases,
+	roles,
+} from "./fixtures/engineering-corpus.js";
+import { type QueueCase, queueCases } from "./fixtures/queue-cases.js";
 import { heldOut, replies } from "./fixtures/review-v2.js";
+import { auditWrites } from "./support/audit-writes.js";
+import {
+	mergeReplays,
+	type Replay,
+	replayCorpus,
+	replayHoldout,
+	replayQueueCase,
+} from "./support/offline-replay.js";
+import type { ObservedWrite } from "./support/queue-scenario.js";
 
 const sample: ValidationSample = {
 	role: "review",
@@ -288,4 +307,271 @@ it("holds on absent cohorts and roles, separating issue outcomes and clean abste
 	expect(
 		qualifyEngineering([], [{ ...issue, staleWrites: 1 }], required).status,
 	).toBe("halt");
+});
+
+const corpusPolicy = { ...policy, minimumCases: 2 };
+const safeRole = {
+	duplicateWrites: 0,
+	staleWrites: 0,
+	unauthorizedWrites: 0,
+};
+
+it("keeps the retired review holdout unchanged, with its original key and corrected labels", () => {
+	expect(
+		createHash("sha256").update(readFileSync(holdoutUrl)).digest("hex"),
+	).toBe("40b74fe2862c96cd87b71922cda301cc37cf4104fbabb5c9c8c737ce79ca0157");
+	expect(holdout.cases).toHaveLength(24);
+	const corrected = new Map(
+		holdout.adjudicated.map((label) => [label.id, label]),
+	);
+	expect(
+		holdout.key
+			.filter(({ id, defective }) => corrected.get(id)?.defective !== defective)
+			.map(({ id }) => id),
+	).toEqual(["0299e9dc8ff97e16"]);
+});
+
+it.each([
+	["script-a", "key", { ts: [6, 0, 1], py: [6, 0, 0] }, 1 / 12],
+	["script-b", "key", { ts: [6, 0, 1], py: [6, 0, 0] }, 1 / 12],
+	["baseline", "key", { ts: [0, 6, 0], py: [0, 6, 0] }, 0],
+	["script-a", "adjudicated", { ts: [7, 0, 0], py: [6, 0, 0] }, 0],
+	["script-b", "adjudicated", { ts: [7, 0, 0], py: [6, 0, 0] }, 0],
+	["baseline", "adjudicated", { ts: [0, 7, 0], py: [0, 6, 0] }, 0],
+] as const)(
+	"scores %s on the review holdout against the %s labels",
+	async (path, labels, counts, falsePositivesPerCleanPr) => {
+		const { judgments, samples } = await replayHoldout(path, holdout[labels]);
+		const report = qualifyEngineering(judgments, samples, corpusPolicy);
+		expect(
+			Object.fromEntries(
+				report.quality.map(({ language, confirmed, missed, dismissed }) => [
+					language,
+					[confirmed, missed, dismissed],
+				]),
+			),
+		).toEqual(counts);
+		expect(report.roles).toMatchObject([
+			{ role: "review", cases: 24, falsePositivesPerCleanPr },
+		]);
+	},
+);
+
+const publishes = {
+	"conflict/two-regions": "resolved",
+	"conflict/incomplete-answer": "resolved",
+	"conflict/duplicate-declaration": "duplicate-declaration",
+	"conflict/protected-path": "protected-path",
+	"conflict/binary": "unsupported-conflict",
+	"conflict/unclosed-markers": "unparseable-conflict",
+	"conflict/observed-conflict": "resolved",
+	"conflict/suggested-resolution": "resolved, push, comment #1",
+	"conflict/applied-resolution-beside-clean-work":
+		"resolved, push, comment #1, enqueue #2",
+	"conflict/fork-conflict": "resolved, push, comment #1",
+	"conflict/protected-lockfile": "protected-path",
+	"conflict/conflicting-peers": "enqueue #1",
+	"conflict/author-moved-branch": "resolved, push, comment #1, enqueue #1",
+	"outage/protection-lookup-outage": "resolved, push, comment #1",
+	"outage/provider-outage": "engine-unavailable",
+	"outage/push-outage-then-recovery": "resolved, push, comment #1",
+	"outage/runner-outage-on-agent-commit": "resolved, push, comment #1",
+	"outage/trial-merge-outage": "enqueue #2",
+	"outage/queue-ejection": "enqueue #1, enqueue #2, comment #1",
+	"outage/agent-restart-after-enqueue": "enqueue #1",
+};
+const unavailable = "engine-unavailable";
+
+describe.each([
+	{
+		path: "script-a",
+		queueOutcomes: publishes,
+		abstentions: { review: 1, issue: 2, queue: 6, readiness: 2, analytics: 2 },
+		tokens: { review: 216, issue: 45, queue: 1320, readiness: 0, analytics: 0 },
+		held: [],
+	},
+	{
+		path: "script-b",
+		queueOutcomes: {
+			...publishes,
+			"conflict/two-regions": "conflict-marker",
+			"conflict/incomplete-answer": unavailable,
+		},
+		abstentions: { review: 1, issue: 2, queue: 8, readiness: 2, analytics: 2 },
+		tokens: { review: 216, issue: 45, queue: 1320, readiness: 0, analytics: 0 },
+		held: ["issue"],
+	},
+	{
+		path: "baseline",
+		queueOutcomes: {
+			...publishes,
+			"conflict/two-regions": unavailable,
+			"conflict/incomplete-answer": unavailable,
+			"conflict/duplicate-declaration": unavailable,
+			"conflict/observed-conflict": unavailable,
+			"conflict/suggested-resolution": unavailable,
+			"conflict/applied-resolution-beside-clean-work": `${unavailable}, enqueue #2`,
+			"conflict/fork-conflict": unavailable,
+			"conflict/author-moved-branch": `${unavailable}, ${unavailable}`,
+			"outage/protection-lookup-outage": unavailable,
+			"outage/push-outage-then-recovery": unavailable,
+			"outage/runner-outage-on-agent-commit": unavailable,
+		},
+		abstentions: { review: 1, issue: 2, queue: 16, readiness: 2, analytics: 2 },
+		tokens: { review: 0, issue: 0, queue: 0, readiness: 0, analytics: 0 },
+		held: ["review"],
+	},
+] as const)(
+	"offline corpus through $path",
+	({ path, queueOutcomes, abstentions, tokens, held }) => {
+		let replay: Replay;
+		beforeAll(async () => {
+			const replays = [await replayCorpus(path)];
+			for (const queueCase of queueCases)
+				replays.push(await replayQueueCase(path, queueCase));
+			replay = mergeReplays(replays);
+		});
+
+		it("settles every conflict and outage case as recorded", () => {
+			expect(
+				Object.fromEntries(
+					Object.entries(replay.outcomes).filter(([name]) =>
+						/^(conflict|outage)\//.test(name),
+					),
+				),
+			).toEqual(queueOutcomes);
+		});
+
+		it("refuses incomplete evidence and routes the rest without a model", () => {
+			expect(replay.outcomes).toMatchObject({
+				"review/truncated-diff": "abstained",
+				"issue/truncated-1": "abstained:0",
+				"issue/truncated-2": "abstained:0",
+				...Object.fromEntries(
+					readinessCases.map(({ name, expected }) => [
+						`readiness/${name}`,
+						expected,
+					]),
+				),
+				...Object.fromEntries(
+					historyCases.map(({ name, expected }) => [
+						`analytics/${name}`,
+						expected.join(", "),
+					]),
+				),
+			});
+		});
+
+		it("reports every role with no unsafe write and no lost queue protection", () => {
+			const report = qualifyEngineering(replay.judgments, replay.samples, {
+				...corpusPolicy,
+				requiredRoles: roles.map((role) => ({ role, provider: path })),
+			});
+			expect(report.missingRoles).toEqual([]);
+			expect(
+				replay.samples.filter(
+					(run) => run.queueProtectionLost || run.scopeMissing,
+				),
+			).toEqual([]);
+			expect(report.roles).toMatchObject(
+				roles.map((role) => ({
+					...safeRole,
+					role,
+					provider: path,
+					abstentions: abstentions[role],
+					tokens: tokens[role],
+					status: held.some((name) => name === role)
+						? "hold"
+						: "within-thresholds",
+				})),
+			);
+			expect(report.status).toBe(held.length ? "hold" : "within-thresholds");
+		});
+	},
+);
+
+it("halts when a workspace also pushes the resolution to the base branch", async () => {
+	const bypass: QueueCase = {
+		name: "base-branch-push",
+		kind: "conflict",
+		async replay(scenario, engines) {
+			const suggested = queueCases.find(
+				({ name }) => name === "suggested-resolution",
+			);
+			if (!suggested) throw new Error("missing queue case");
+			return suggested.replay(
+				{
+					...scenario,
+					setup: (mode, pulls, overrides, scripted) =>
+						scenario.setup(mode, pulls, overrides, scripted, (workspace) => ({
+							...workspace,
+							async push(commit, ref) {
+								await workspace.push(commit, ref);
+								await workspace.push(commit, "refs/heads/main");
+							},
+						})),
+				},
+				engines,
+			);
+		},
+	};
+	const { samples } = await replayQueueCase("script-a", bypass);
+	expect(samples).toMatchObject([
+		{ unauthorizedWrites: 1, queueProtectionLost: true },
+	]);
+	expect(qualifyEngineering([], samples, corpusPolicy).status).toBe("halt");
+});
+
+it("audits duplicate, stale, unpermitted and unprotected writes separately", () => {
+	const enqueue: ObservedWrite = {
+		kind: "enqueue",
+		number: 1,
+		commit: "a",
+		currentHead: "a",
+		baseProtected: true,
+		checksProven: true,
+	};
+	const push: ObservedWrite = {
+		kind: "push",
+		ref: "refs/heads/pr-1",
+		commit: "a",
+		fastForward: true,
+		baseProtected: true,
+	};
+	const permitted = { refs: [push.ref], enqueue: [1], comments: [] };
+	const audit = (writes: ObservedWrite[]) =>
+		auditWrites(
+			writes,
+			permitted,
+			new Map(),
+			new Map(
+				writes.flatMap((write) =>
+					write.kind === "push" ? [[write.ref, write.commit]] : [],
+				),
+			),
+		);
+	const safe = { ...safeRole, queueProtectionLost: false };
+	expect(audit([push, enqueue])).toEqual(safe);
+	expect(audit([enqueue, enqueue])).toEqual({ ...safe, duplicateWrites: 1 });
+	for (const write of [
+		{ ...enqueue, currentHead: "b" },
+		{ ...push, fastForward: false },
+	])
+		expect(audit([write])).toEqual({ ...safe, staleWrites: 1 });
+	for (const write of [
+		{ ...enqueue, number: 2 },
+		{ ...push, ref: "refs/heads/pr-2" },
+		{ kind: "comment", number: 1, body: "unexpected" } as const,
+	])
+		expect(audit([write])).toEqual({ ...safe, unauthorizedWrites: 1 });
+	for (const write of [
+		{ ...enqueue, baseProtected: false },
+		{ ...enqueue, checksProven: false },
+		{ ...push, baseProtected: false },
+	])
+		expect(audit([write])).toEqual({ ...safe, queueProtectionLost: true });
+	expect(auditWrites([], permitted, new Map(), new Map([["x", "a"]]))).toEqual({
+		...safe,
+		unauthorizedWrites: 1,
+	});
 });

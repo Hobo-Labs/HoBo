@@ -7,7 +7,7 @@ import {
 	SignedEnvelopeSchema,
 } from "@hobo/fleet-core";
 import { runTransportConformance } from "@hobo/fleet-core/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createEndpointTransport, P2P_ALPN } from "../src/transport.js";
 import { createTestDeviceKeys } from "./support/device-keys.js";
 import { createFakeNetwork } from "./support/fake-network.js";
@@ -32,10 +32,6 @@ function grantTo(acceptor: string, initiator: string): SignedEnvelope {
 		),
 		signature: new Uint8Array(64),
 	});
-}
-
-function pause(ms: number): Promise<void> {
-	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 describe("p2p transport over a fake endpoint", () => {
@@ -157,8 +153,7 @@ describe("p2p transport over a fake endpoint", () => {
 			expect(outcome.ok).toBe(true);
 			if (outcome.ok) await outcome.value.close();
 		}
-		await pause(20);
-		expect(handled).toBe(2);
+		await vi.waitFor(() => expect(handled).toBe(2));
 		await subscription.stop();
 		await acceptor.stop();
 		await dialler.stop();

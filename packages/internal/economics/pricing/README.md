@@ -20,6 +20,73 @@ commercial terms only.
 Taxes, payments, customer invoices, and HoBo subscription billing are out of scope.
 The calculator does not manage HoBo customer subscriptions, invoices, checkout, payment collection, refunds, dunning, tax, or revenue recognition.
 
+## Placement cost statements
+
+`@hobo/economics-pricing/placement-statement` turns an app's resource list and a
+cost book into one statement that every interface shows. It runs in a browser.
+
+```ts
+import {
+  parsePlacementCostBook,
+  placementSections,
+  placementStatement,
+} from "@hobo/economics-pricing/placement-statement";
+
+const statement = placementStatement(parsePlacementCostBook(json), {
+  workload: "shop",
+  startDay: Math.floor(Date.now() / 86_400_000),
+  resources: [
+    { name: "web", service: true },
+    { name: "orders", service: false },
+  ],
+});
+const sections = placementSections(statement);
+```
+
+A cost book has two fields. `usage` lists every resource with `retainedGib`,
+`backupGib`, `dailyEgressGib` and `dailyBuildMinutes`. `quotes` holds the dated
+rates and limits that `comparePlacementCosts` accepts, without the totals
+derived from the app. Write `"0"` for a resource that uses none of something.
+A missing entry or amount refuses the statement with a `missing-usage` code and
+no totals, so changing the app or its usage invalidates the earlier estimate.
+
+Each option separates the first month before credit, the credit used, when it
+starts and expires, the total after credit, the change from current hosting, the monthly
+cost once credit ends, and the disk and backup cost that remains after a stop.
+Model cost stays on its own line and is marked unknown when the rate or usage is
+missing. A move is charged for copying the whole declared disk once. An option
+that pauses the app is marked offline. The statement estimates a cost. It does not cap an invoice.
+
+`placementGolden` from `@hobo/economics-pricing/placement-testing` holds the
+statements that the CLI and the site must both reproduce. The CUE rules for
+`usage` are in `data-models/placement_usage.cue`, with fixtures in
+`data-models/fixtures/placement_usage`.
+
+## Placement recommendations
+
+`placementRecommendation(book, inventory)` from
+`@hobo/economics-pricing/placement-recommendation` picks one plan from the same
+cost book and returns the full statement beside it. A plan has the cost of the
+first month and of a later month without credit, payer, region, account, stored
+data, credit, quote expiry, and the cost after a stop.
+Set `maxFirstMonthCost` in the quotes, or there is no recommendation.
+
+When no plan fits, `plan` is `null` and `remedies` names single changes to try:
+raise the limit, change the region, add an account, correct a credit, or get a
+price. The quotes hold one region, so changing it drops the earlier matches.
+A remedy can reveal a further reason once it is applied. An option that fails
+for several reasons gets no remedy, but the statement still lists its reasons.
+
+`placementRecommendationView` turns the result into text. It keeps the provider,
+resources, move and plans over the limit apart from the summary, and the model
+cost on its own line. Show `PLACEMENT_RECOMMENDATION_BASIS` with it, because the
+lowest estimate is not a promised saving. The recommendation reserves and deploys
+nothing. Compute it again when an input changes, and discard any confirmation of
+the earlier plan.
+
+`serverCostBook` in `@hobo/economics-pricing/placement-testing` compares a
+dedicated VM with an adopted server. Its rates are fixtures, not provider prices.
+
 ## Pricing availability and developer-supplied models
 
 `pricingUnavailable(reason)` represents an offering with no known model;
