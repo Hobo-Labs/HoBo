@@ -1006,8 +1006,9 @@ to `main` instead of 24 (measured on 2026-12-23).
 ## Better Auth on PostgreSQL
 
 The `better-auth-postgres` lane runs on pull requests that change `@hobo/identity-better-auth`,
-`@hobo/packs-better-auth` or the PostgreSQL code under them. It starts the PostgreSQL 16 image that `data-live`
-pins and runs the session store and store migration suites, which workspace shards skip for want of a server.
+`@hobo/packs-better-auth`, the Better Auth tests of `@hobo/iac-alchemy` or the PostgreSQL code under them. It
+starts the PostgreSQL 16 image that `data-live` pins and runs the session store and store migration suites, and
+the suite that shares sessions between server processes. Workspace shards skip all three for want of a server.
 The lane fails when a test is skipped. It lists GitHub under `downloads`, because the root Vitest config fetches the
 pinned wasmtime. A merge group runs it only when it is validated as a refreshed pull request.
 
