@@ -251,6 +251,7 @@ Where the docs and the code are not the same thing, or the status alone is not e
 ## Tests
 
 ```bash
+pnpm --filter @hobo/secrets-opensesame typecheck               # the source, then the compile-time tests in test/binding.test-d.ts
 pnpm --filter @hobo/secrets-opensesame test                    # default lane: no binary needed
 pnpm --filter @hobo/secrets-opensesame test:contract:consumer
 pnpm --filter @hobo/secrets-opensesame test:contract:provider  # the pact, against a stand-in binary

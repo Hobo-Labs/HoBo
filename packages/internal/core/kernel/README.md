@@ -216,8 +216,10 @@ contract refuses a pair of blank identifiers. Core schema tests run the cue v0.1
 that `cueBinary()` from `@hobo/repo-root` resolves and pass JSON over stdin.
 
 Run `pnpm run test:mutation:core` to mutate the three parse boundaries.
-The literal regex test reads the original source because instrumentation
-rewrites its spelling. Behavioral tests run against the sandbox.
+Stryker instruments the three files in place and restores them when it ends,
+because its sandbox copy calls a compiler API that TypeScript 7 removed. The
+literal regex test reads a copy of the original source made before that, because
+instrumentation rewrites its spelling.
 
 ## Honest scope
 
