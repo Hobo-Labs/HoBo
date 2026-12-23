@@ -366,9 +366,9 @@ it("reports an empty pilot dashboard on activation and repeats it only when it c
 		permitted: { observe: true, comments: false, issues: false },
 		paused: false,
 		quotas: {
-			tokens: { used: 0, limit: 100, exhausted: false },
-			comments: { used: 0, limit: 5, exhausted: false },
-			issues: { used: 0, limit: 1, exhausted: false },
+			tokens: { used: 0, limit: 100, exhausted: false, exceededBy: 0 },
+			comments: { used: 0, limit: 5, exhausted: false, exceededBy: 0 },
+			issues: { used: 0, limit: 1, exhausted: false, exceededBy: 0 },
 		},
 		roles: Object.keys(f.runs).map((name) => role(name, state)),
 	});
@@ -602,7 +602,7 @@ it("keeps quotas and role health when the host's observations are invalid", asyn
 		pilot: enroll(
 			{},
 			{
-				window: () => ({ ...pilotWindow, comments: 5 }),
+				window: () => ({ ...pilotWindow, comments: 7 }),
 				observations: () => [
 					{
 						role: "review",
@@ -620,11 +620,41 @@ it("keeps quotas and role health when the host's observations are invalid", asyn
 	await scheduler.pass(target);
 	expect(f.dashboards().at(-1)).toMatchObject({
 		telemetry: "unavailable",
-		quotas: { comments: { used: 5, limit: 5, exhausted: true } },
+		quotas: {
+			comments: { used: 7, limit: 5, exhausted: true, exceededBy: 2 },
+		},
 		roles: Object.keys(f.runs).map((name) => ({
 			role: name,
 			state: "completed",
 		})),
+	});
+});
+
+it("reports a role as failed when its finished run cannot be recorded", async ({
+	onTestFinished,
+}) => {
+	const f = await pilotFixture(onTestFinished);
+	const live = await f.open({
+		...policy,
+		mode: "execute",
+		schedules: {
+			review: {
+				...role,
+				run: async () => {
+					const prepare = vi.spyOn(DatabaseSync.prototype, "prepare");
+					onTestFinished(() => prepare.mockRestore());
+					prepare.mockImplementationOnce(() => {
+						throw new Error("sensitive");
+					});
+				},
+			},
+		},
+		pilot: enroll(),
+	});
+	await live.pass(target);
+	expect(f.dashboards().at(-1).roles[0]).toMatchObject({
+		role: "review",
+		state: "failed",
 	});
 });
 

@@ -381,8 +381,9 @@ mode `observe` permits `analytics`, `comments` permits `review` and
 
 A pause, an expired scope or window, an unreadable window or a rejected
 signature stops every role and aborts the running ones within a second. Used
-up tokens, comments or issues stop only new runs. The publisher must still
-reserve quota before each write.
+up tokens, comments or issues stop only new runs, so a run in progress can
+pass a limit unless the publisher reserves quota before each write. Each quota
+in the record reports the amount over its limit as `exceededBy`.
 
 `hobo ci serve` prints an `agent.pilot` progress record when it starts serving
 and after each relay tick that changed it. The record holds `permitted`, `paused`,

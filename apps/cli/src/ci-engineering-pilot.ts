@@ -24,6 +24,12 @@ export interface CiEngineeringPilot {
 	readonly observations: () => readonly TimedObservation[];
 }
 
+type Quota = ReturnType<typeof pilotDashboard>["quotas"]["tokens"];
+
+function measuredQuota(quota: Quota) {
+	return { ...quota, exceededBy: Math.max(0, quota.used - quota.limit) };
+}
+
 function observation(
 	role: Role,
 	state: PilotObservation["state"],
@@ -71,13 +77,22 @@ export function enrollPilot(input: {
 		}
 	}
 	function measure(window: PilotWindow, paused: readonly Role[]) {
-		const view = (observations: readonly TimedObservation[]) =>
-			pilotDashboard(scope, window, [
+		const view = (observations: readonly TimedObservation[]) => {
+			const { quotas, ...health } = pilotDashboard(scope, window, [
 				...[...outcomes.values(), ...observations]
 					.filter(({ atMs }) => atMs >= window.startedAtMs)
 					.sort((left, right) => left.atMs - right.atMs),
 				...paused.map((role) => observation(role, "paused")),
 			]);
+			return {
+				...health,
+				quotas: {
+					tokens: measuredQuota(quotas.tokens),
+					comments: measuredQuota(quotas.comments),
+					issues: measuredQuota(quotas.issues),
+				},
+			};
+		};
 		try {
 			return { telemetry: "available", ...view(pilot.observations()) };
 		} catch {

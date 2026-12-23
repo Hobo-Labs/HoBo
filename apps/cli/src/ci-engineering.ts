@@ -91,6 +91,7 @@ export async function prepareCiEngineering(input: {
 				roles.filter((role) => configured[role] && !allowed(role, target)),
 			);
 	};
+	const handledFailures = new Set<Role>();
 	const schedules: Schedules = {};
 	for (const role of roles) {
 		const schedule = configured[role];
@@ -114,8 +115,10 @@ export async function prepareCiEngineering(input: {
 							JSON.stringify({ event: "agent.preview", role, number, headSha }),
 						);
 					}
-					if (!signal.aborted) pilot?.record(role, "completed");
+					if (signal.aborted) handledFailures.add(role);
+					else pilot?.record(role, "completed");
 				} catch (error) {
+					handledFailures.add(role);
 					if (!signal.aborted)
 						pilot?.record(role, allowed(role, target) ? "failed" : "paused");
 					throw error;
@@ -171,7 +174,7 @@ export async function prepareCiEngineering(input: {
 					roles.some((candidate) => allowed(candidate, target))
 				)
 					pilot?.recordEvidence({ state: "failed" });
-			}
+			} else if (!handledFailures.delete(role)) pilot?.record(role, "failed");
 			input.report(JSON.stringify({ event: "agent.schedule_failed", role }));
 		},
 	});
