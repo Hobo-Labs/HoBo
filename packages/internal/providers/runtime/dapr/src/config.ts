@@ -30,6 +30,8 @@ function appIdPart(value: string, field: string): string {
 	);
 }
 
+const ESCAPED_PART = /^(?!-)(?:[A-Za-z0-9]|-(?!-|$)|_[0-9a-f]+_)+$/u;
+
 export function tenantScopedAppId(
 	tenantId: string,
 	campId: string,
@@ -38,13 +40,26 @@ export function tenantScopedAppId(
 	const tenant = appIdPart(tenantId, "tenantId");
 	const camp = appIdPart(campId, "campId");
 	const name = nonEmpty(app, "app");
-	if (
-		name.startsWith(`${tenant}${APP_ID_SEPARATOR}`) &&
-		name.split(APP_ID_SEPARATOR).length === 3 &&
-		/^[\w-]+$/u.test(name)
-	)
-		return name;
-	return [tenant, camp, appIdPart(name, "app")].join(APP_ID_SEPARATOR);
+	const [owner, ...rest] = name.split(APP_ID_SEPARATOR);
+	const scoped =
+		rest.length === 2 && (owner === tenant || owner === tenantId)
+			? rest.map((part) =>
+					ESCAPED_PART.test(part) ? part : appIdPart(part, "app"),
+				)
+			: [camp, appIdPart(name, "app")];
+	return [tenant, ...scoped].join(APP_ID_SEPARATOR);
+}
+
+const KUBERNETES_APP_ID = /^[a-z0-9](?:[a-z0-9-]{0,56}[a-z0-9])?$/u;
+
+function appIdFor(mode: DaprDeployMode, appId: string): string {
+	if (mode === "kubernetes" && !KUBERNETES_APP_ID.test(appId))
+		throw new MessagingParseError(
+			"appId",
+			"at most 58 lowercase letters, digits and hyphens on Kubernetes",
+			appId,
+		);
+	return appId;
 }
 
 export function parseDaprRuntimeConfig<T>(input: T): DaprRuntimeConfig {
@@ -60,7 +75,7 @@ export function parseDaprRuntimeConfig<T>(input: T): DaprRuntimeConfig {
 	const config: DaprRuntimeConfig = {
 		campId,
 		tenantId,
-		appId: tenantScopedAppId(tenantId, campId, app),
+		appId: appIdFor(mode, tenantScopedAppId(tenantId, campId, app)),
 		mode,
 		httpEndpoint: String(
 			src.httpEndpoint ?? src.http_endpoint ?? "http://127.0.0.1:3500",

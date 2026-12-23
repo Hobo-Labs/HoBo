@@ -99,9 +99,10 @@ granted for another key. Appended events are copied. The package runs the shared
 `daprd` with this value (`config.appId`) as its `--app-id`: generated components
 list it in `scopes`, and a sidecar with another id does not load them. Any
 character other than a letter, a digit or a single inner `-` is escaped, so
-`acme.com` becomes `acme_2e_com`. Kubernetes allows only lowercase labels as app
-ids, so there use tenant, camp and app names that need no escape. Earlier versions
-joined the parts with dots, which `daprd` refuses.
+`acme.com` becomes `acme_2e_com`. On Kubernetes, Dapr names a Service
+`<app-id>-dapr`, so `mode: "kubernetes"` refuses an id that is not at most 58
+lowercase letters, digits and hyphens. Earlier versions joined the parts with
+dots, which `daprd` refuses.
 
 A generated Kafka component carries `fromBinding:` references. `daprd` does not
 resolve them; replace them before you load the component.

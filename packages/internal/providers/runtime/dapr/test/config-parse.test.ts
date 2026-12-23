@@ -99,6 +99,34 @@ describe("tenantScopedAppId", () => {
 		);
 	});
 
+	it.each([
+		["acme", "acme--prod--my.app", "acme--prod--my_2e_app"],
+		["acme", "acme--camp_1--orders", "acme--camp_5f_1--orders"],
+		["acme.com", "acme.com--prod--orders", "acme_2e_com--prod--orders"],
+		["acme.com", "acme_2e_com--prod--orders", "acme_2e_com--prod--orders"],
+	])("escapes a scoped name of %s once: %s", (tenant, name, id) => {
+		expect(tenantScopedAppId(tenant, "prod", name)).toBe(id);
+	});
+
+	it.each(["acme--prod--", "acme----orders"])(
+		"refuses the scoped name %s with an empty part",
+		(name) => {
+			expect(() => tenantScopedAppId("acme", "prod", name)).toThrow(/app/);
+		},
+	);
+
+	it("refuses an id that Kubernetes cannot use as a label", () => {
+		const parse = (overrides: Record<string, string>) =>
+			parseDaprRuntimeConfig(doc({ mode: "kubernetes", ...overrides })).appId;
+		expect(parse({ appId: "a".repeat(44) })).toHaveLength(58);
+		for (const overrides of [
+			{ appId: "a".repeat(45) },
+			{ tenantId: "acme.com" },
+			{ tenantId: "Acme" },
+		])
+			expect(() => parse(overrides)).toThrow(/Kubernetes/u);
+	});
+
 	it("keeps an escaped id when a config is parsed again", () => {
 		const config = parseDaprRuntimeConfig(doc({ tenantId: "acme.com" }));
 		expect(parseDaprRuntimeConfig({ ...config }).appId).toBe(config.appId);
