@@ -34,6 +34,7 @@ import {
 	DEFAULT_DEV_PORT,
 	openBareMetalYard,
 } from "./bare-metal-yard.js";
+import { componentResponse } from "./component-response.js";
 import { isJsonString } from "./json.js";
 import { listenOnLoopback } from "./loopback-server.js";
 
@@ -69,7 +70,7 @@ export async function webRequestToHttp(request: Request): Promise<HttpRequest> {
 	const body =
 		request.method === "GET" || request.method === "HEAD"
 			? ""
-			: await request.text();
+			: Buffer.from(await request.arrayBuffer()).toString("latin1");
 	return {
 		method: request.method,
 		path: `${url.pathname}${url.search}`,
@@ -79,14 +80,11 @@ export async function webRequestToHttp(request: Request): Promise<HttpRequest> {
 	};
 }
 
-function httpResponseToWeb(response: HttpResponse): Response {
-	return new Response(Buffer.from(response.body, "latin1"), {
-		status: response.status,
-		headers: Object.fromEntries(response.headers),
-	});
+export function httpResponseToWeb(response: HttpResponse): Response {
+	return componentResponse(response, Buffer.from(response.body, "latin1"));
 }
 
-function componentDescriptor(
+export function componentDescriptor(
 	id: string,
 	handler: FetchHandler,
 ): ParsedComponentDescriptor {
@@ -107,7 +105,7 @@ function componentDescriptor(
 						method: req.method,
 						headers: Object.fromEntries(req.headers),
 						...(req.body && req.method !== "GET" && req.method !== "HEAD"
-							? { body: req.body }
+							? { body: Buffer.from(req.body, "latin1") }
 							: undefined),
 					});
 					const webRes = await handler(webReq);

@@ -154,26 +154,44 @@ function majorOf(profileId: string): number {
 	return match ? Number(match[1]) : 0;
 }
 
-function rangeAdmits(range: string, major: number): boolean {
+type VersionRange =
+	| { readonly comparator: "*" }
+	| {
+			readonly comparator: "<" | "<=" | "=" | ">=" | ">";
+			readonly major: number;
+	  };
+
+function parseVersionRange(range: string): VersionRange | undefined {
 	const trimmed = range.trim();
-	if (trimmed === "*") return true;
+	if (trimmed === "*") return { comparator: "*" };
 	const match = /^([><]=?|=|\^|~)?\s*v?(\d+)/u.exec(trimmed);
-	if (!match) return false;
-	const bound = Number(match[2]);
+	if (!match) return undefined;
+	const major = Number(match[2]);
 	switch (match[1]) {
-		case ">":
-			return major > bound;
-		case ">=":
-		case undefined:
-		case "^":
-		case "~":
-			return major >= bound;
 		case "<":
-			return major < bound;
 		case "<=":
-			return major <= bound;
 		case "=":
-			return major === bound;
+		case ">":
+			return { comparator: match[1], major };
+		default:
+			return { comparator: ">=", major };
+	}
+}
+
+function rangeAdmits(range: VersionRange | undefined, major: number): boolean {
+	switch (range?.comparator) {
+		case "*":
+			return true;
+		case ">":
+			return major > range.major;
+		case ">=":
+			return major >= range.major;
+		case "<":
+			return major < range.major;
+		case "<=":
+			return major <= range.major;
+		case "=":
+			return major === range.major;
 		default:
 			return false;
 	}
@@ -186,14 +204,18 @@ function implementationFor(
 	requiredRange: string,
 	registry: CapabilityProfileRegistry,
 ): ProfileImplementation | undefined {
+	const required = parseVersionRange(requiredRange);
 	for (const implementation of candidate.implementsProfiles) {
 		if (!registry.satisfies(implementation.profileId, requiredProfileId))
 			continue;
-		if (!rangeAdmits(requiredRange, majorOf(implementation.profileId)))
+		if (!rangeAdmits(required, majorOf(implementation.profileId))) continue;
+		if (
+			!rangeAdmits(
+				parseVersionRange(implementation.versionRange),
+				majorOf(requiredProfileId),
+			)
+		)
 			continue;
-		if (!rangeAdmits(implementation.versionRange, majorOf(requiredProfileId))) {
-			continue;
-		}
 		return implementation;
 	}
 	return undefined;
@@ -490,7 +512,7 @@ export function selectCapabilityImplementation(
 			reject(
 				candidate,
 				"EVIDENCE_STALE",
-				`trust evidence expired at ${new Date(candidate.evidenceExpiresAtMs).toISOString()}`,
+				`trust evidence expired at ${new Date(candidate.evidenceExpiresAtMs).toISOString()}. Choose a product with current evidence, or update to a release that checked this one again. To renew it, a person re-reads the definition's sources, corrects what changed and records the date they read them`,
 			);
 			continue;
 		}

@@ -1,10 +1,9 @@
-export type StageName = "peak" | "burst" | "soak" | "recovery";
-
-export interface LoadStage {
-	readonly name: StageName;
-	readonly seconds: number;
-	readonly factor: number;
-}
+import {
+	type FaultWindow,
+	type LoadStage,
+	seededRandom,
+	stageBounds,
+} from "../../../../../../test/setup/load/stages.js";
 
 export interface LoadPlan {
 	readonly seed: number;
@@ -13,11 +12,6 @@ export interface LoadPlan {
 	readonly slots: number;
 	readonly latencyScale: number;
 	readonly faults: boolean;
-}
-
-export interface FaultWindow {
-	readonly from: number;
-	readonly until: number;
 }
 
 export interface Arrival {
@@ -55,16 +49,6 @@ const ALERT_SHARE = 0.05;
 const MEAN_TOKENS = 1_000;
 const LONGEST_FAULT_MS = 30_000;
 
-export function seededRandom(seed: number) {
-	let state = seed >>> 0;
-	return () => {
-		state = (state + 0x6d2b79f5) >>> 0;
-		let mixed = Math.imul(state ^ (state >>> 15), state | 1);
-		mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
-		return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
-	};
-}
-
 function pickTenant(draw: number): TenantName {
 	let edge = 0;
 	for (const tenant of TENANT_NAMES) {
@@ -74,19 +58,9 @@ function pickTenant(draw: number): TenantName {
 	return "busy";
 }
 
-export function stageBounds(plan: LoadPlan) {
-	let from = 0;
-	return plan.stages.map((stage) => {
-		const until = from + Math.round(stage.seconds * 1000);
-		const bounds = { from, until };
-		from = until;
-		return bounds;
-	});
-}
-
 export function planArrivals(plan: LoadPlan): Arrival[] {
 	const random = seededRandom(plan.seed);
-	const bounds = stageBounds(plan);
+	const bounds = stageBounds(plan.stages);
 	const arrivals: Omit<Arrival, "id">[] = [];
 	for (const [stage, { factor }] of plan.stages.entries()) {
 		const { from = 0, until = 0 } = bounds[stage] ?? {};
@@ -168,7 +142,7 @@ export function tokenCeiling(plan: LoadPlan, tenant: TenantName) {
 
 export function faultWindows(plan: LoadPlan) {
 	const soak = plan.stages.findIndex(({ name }) => name === "soak");
-	const bounds = stageBounds(plan)[soak];
+	const bounds = stageBounds(plan.stages)[soak];
 	if (!plan.faults || !bounds) return undefined;
 	const length = bounds.until - bounds.from;
 	const duration = Math.min(LONGEST_FAULT_MS, length / 10);

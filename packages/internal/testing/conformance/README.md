@@ -50,6 +50,18 @@ Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
   `actorHostReopenSuite(open)` is for hosts that keep state on disk: events,
   an unexpired lease and the fence survive closing and reopening the host.
   A host that holds its state in memory cannot run it.
+  `distributedActorHostSuite(open, { timeoutMs, crashBackend })` checks a lease
+  and its journal from separate operating-system processes. Two processes race
+  for the same leases and one wins each; an expired lease moves to the other
+  process and the first is fenced; and a process killed with SIGKILL during a
+  run of 400 writes leaves every acknowledged event, in order, for its
+  successor. `crashBackend` must kill and restart the storage or engine behind
+  the hosts. When it is given, the suite also requires events, the lease and its
+  fence to survive that. `leaseTtlMs` is the real lease length, because the
+  suite waits for leases to expire. `@hobo/testing-conformance/actor-process`
+  has the two ends of a worker: `serveActorProcess(driver)` runs in the worker's
+  module and `startActorProcess(command)` starts and kills it. SIGKILL ends a
+  process, not the machine: the suite does not test power loss.
   `streamFencingSuite(openStore)` checks an event stream on disk: a stale
   revision writes none of its batch, a fenced stream refuses unfenced and
   superseded writers while other streams stay open, and order, revisions and
@@ -283,10 +295,13 @@ adapter has a leak that quietly redacting one artifact would hide.
 
 ## Evidence lifecycle
 
-1. **Taken.** A live run emits a `TrustEvidence` body (signed via the injected
-   signer, digested by `@hobo/manifest-trust`) wrapped in an artifact whose provenance
-   carries the adapter version, the product-definition digest, the date a human
-   checked the provider docs, the run tag, the signer id, and the suite ids.
+1. **Taken.** The adapter states which realization kinds it used and whether a
+   sponsor paid (`realizations`, `sponsorBacked`): `evaluateTrust` refuses
+   evidence that leaves either out. A live run emits a `TrustEvidence` body
+   (signed via the injected signer, digested by `@hobo/manifest-trust`) wrapped
+   in an artifact whose provenance carries the adapter version, the
+   product-definition digest, the date a human checked the provider docs, the
+   run tag, the signer id, and the suite ids.
 2. **Never improved.** `assertNoUpgradedUnknowns` re-derives the truth from the
    reports and refuses to emit if any check reads better in the artifact than it
    did in the run. A skipped case cannot become a passing artifact — including

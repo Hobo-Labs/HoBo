@@ -5,6 +5,7 @@ import { LANE_DIR, loadLanes } from "../ci/ci-lanes.mts";
 import { selectRelevantChecks } from "../dev/relevant-check-policy.ts";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import { rootUnitTaskNames } from "../lib/unit-test-selection.ts";
+import type { LedgerFindings } from "./ledger-findings.mts";
 
 type Scripts = Readonly<Record<string, string>>;
 
@@ -55,6 +56,7 @@ export const LOCAL_ONLY_COMMANDS = {
 	"lint:bench": "times the linters and refuses nothing",
 	"lint:code": "lint:all runs the same engine in CI",
 	"lint:code:fix": "rewrites files; lint:all checks them in CI",
+	"lint:docs:changed": "lint:docs checks every document in CI",
 	"lint:docs:staged": LOCAL_GATE,
 	"lint:lanes":
 		"starts the lint lanes together; CI starts the ones a change selects",
@@ -164,7 +166,7 @@ export function unreachedCommandFindings(
 	scripts: Scripts,
 	callers: readonly string[],
 	localOnly: Scripts = LOCAL_ONLY_COMMANDS,
-): string[] {
+): LedgerFindings {
 	const reached = reachedCommands(scripts, callers);
 	const unreached = Object.entries(scripts).filter(
 		([name, command]) =>
@@ -173,20 +175,20 @@ export function unreachedCommandFindings(
 			!reached.has(name) &&
 			!onlyStartsCommands(command),
 	);
-	return [
-		...unreached.flatMap(([name]) =>
+	return {
+		refused: unreached.flatMap(([name]) =>
 			localOnly[name]?.trim()
 				? []
 				: [`${name}: no workflow or CI lane runs this command`],
 		),
-		...Object.keys(localOnly).flatMap((name) =>
+		leftover: Object.keys(localOnly).flatMap((name) =>
 			unreached.some(([unreachedName]) => unreachedName === name)
 				? []
 				: [
 						`${name}: declared local-only, but ${scripts[name] === undefined ? "package.json has no such command" : "CI already runs it"}`,
 					],
 		),
-	];
+	};
 }
 
 export function ciCallers(): string[] {

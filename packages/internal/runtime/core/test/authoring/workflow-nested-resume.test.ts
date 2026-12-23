@@ -75,18 +75,22 @@ describe("nested workflow resume", () => {
 		const wf = defineWorkflow({
 			name: "partial-parent-resume",
 			run(ctx) {
-				return ctx.step("parent", async () => {
-					parentCalls++;
-					const first = await ctx.step("first", () => {
-						firstCalls++;
-						return 3;
-					});
-					const second = await ctx.step("second", () => {
-						secondCalls++;
-						return 4;
-					});
-					return first + second;
-				});
+				return ctx.step(
+					"parent",
+					async () => {
+						parentCalls++;
+						const first = await ctx.step("first", () => {
+							firstCalls++;
+							return 3;
+						});
+						const second = await ctx.step("second", () => {
+							secondCalls++;
+							return 4;
+						});
+						return first + second;
+					},
+					{ idempotencyKey: "parent" },
+				);
 			},
 		});
 		await expect(
@@ -118,14 +122,18 @@ describe("nested workflow resume", () => {
 							return "left";
 						}),
 					),
-					ctx.step("right", async () => {
-						const first = await ctx.step("same", () => {
-							effects.right++;
-							return "right";
-						});
-						await ctx.step("second", () => undefined);
-						return first;
-					}),
+					ctx.step(
+						"right",
+						async () => {
+							const first = await ctx.step("same", () => {
+								effects.right++;
+								return "right";
+							});
+							await ctx.step("second", () => undefined);
+							return first;
+						},
+						{ idempotencyKey: "right" },
+					),
 				]);
 			},
 		});
@@ -153,10 +161,14 @@ describe("nested workflow resume", () => {
 		const wf = defineWorkflow({
 			name: "nested-sleep-resume",
 			run(ctx) {
-				return ctx.step("parent", async () => {
-					await ctx.sleep(0);
-					return ctx.step("later", () => "done");
-				});
+				return ctx.step(
+					"parent",
+					async () => {
+						await ctx.sleep(0);
+						return ctx.step("later", () => "done");
+					},
+					{ idempotencyKey: "parent" },
+				);
 			},
 		});
 		await expect(
@@ -213,10 +225,14 @@ describe("nested workflow resume", () => {
 		const original = defineWorkflow({
 			name: "shortened-nested",
 			run(ctx) {
-				return ctx.step("parent", async () => {
-					await ctx.step("first", () => 1);
-					return ctx.step("later", () => 2);
-				});
+				return ctx.step(
+					"parent",
+					async () => {
+						await ctx.step("first", () => 1);
+						return ctx.step("later", () => 2);
+					},
+					{ idempotencyKey: "parent" },
+				);
 			},
 		});
 		await expect(
@@ -229,7 +245,7 @@ describe("nested workflow resume", () => {
 		const changed = defineWorkflow({
 			name: original.name,
 			run(ctx) {
-				return ctx.step("parent", () => 2);
+				return ctx.step("parent", () => 2, { idempotencyKey: "parent" });
 			},
 		});
 		await expect(
@@ -242,10 +258,14 @@ describe("nested workflow resume", () => {
 		const original = defineWorkflow({
 			name: "caught-nested-divergence",
 			run(ctx) {
-				return ctx.step("parent", async () => {
-					await ctx.step("first", () => 1);
-					return ctx.step("later", () => 2);
-				});
+				return ctx.step(
+					"parent",
+					async () => {
+						await ctx.step("first", () => 1);
+						return ctx.step("later", () => 2);
+					},
+					{ idempotencyKey: "parent" },
+				);
 			},
 		});
 		await expect(
@@ -260,7 +280,9 @@ describe("nested workflow resume", () => {
 			name: original.name,
 			async run(ctx) {
 				try {
-					await ctx.step("parent", () => ctx.step("changed", () => ++effects));
+					await ctx.step("parent", () => ctx.step("changed", () => ++effects), {
+						idempotencyKey: "parent",
+					});
 				} catch {
 					return "swallowed";
 				}

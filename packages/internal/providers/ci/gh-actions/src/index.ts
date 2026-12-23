@@ -1,8 +1,3 @@
-export type {
-	RoutingSlip,
-	RoutingSlipClass,
-	RoutingSlipRelay,
-} from "./_generated/routing_slip_pb.js";
 export { createActionsBackend } from "./actions-backend.js";
 export {
 	createAdmissionOrder,
@@ -122,6 +117,7 @@ export {
 	githubApiUrl,
 } from "./github.js";
 export {
+	isOptionalGithubAppGrant,
 	verifyConvertedGithubApp,
 	verifyStoredGithubApp,
 } from "./github-app-manifest-validation.js";
@@ -186,6 +182,8 @@ export {
 	DEFAULT_ROUTING_STALL_MS,
 	DEFAULT_SELF_UPDATE_INTERVAL_HOURS,
 	DEFAULT_TRUNK_HEADROOM_FLEET_DEFER_MS,
+	ROUTING_HOLD_ENTER_MS,
+	ROUTING_HOLD_EXIT_MS,
 	readBoxRoutingPolicy,
 } from "./isolated-worker/box-routing-policy.js";
 export { createCliDockerDriver } from "./isolated-worker/cli-docker-driver.js";
@@ -248,8 +246,6 @@ export {
 	type GithubJobPollerOptions,
 	type GithubJobPollSummary,
 	type GithubReadFailure,
-	type RunnerJobInProgress,
-	type RunnerJobsSeen,
 	type WaitingJob,
 } from "./isolated-worker/github-job-poller.js";
 export { createHeadroomTrunkOverflow } from "./isolated-worker/headroom-trunk-overflow.js";
@@ -321,57 +317,6 @@ export {
 	type PollIngestCoalesce,
 } from "./isolated-worker/poll-ingest-coalesce.js";
 export { createRetiredWorkDirectorySweeper } from "./isolated-worker/retired-work-directory-sweeper.js";
-export {
-	boxLeaseIdsOf,
-	evaluateRoutingSlip,
-	type RepositoryRunnersView,
-	ROUTING_POOL_FRESH_MS,
-	ROUTING_UNACCOUNTED_WINDOW_MS,
-	type RoutingLabelEvaluation,
-	type RoutingLabelReason,
-	type RoutingSlipEvaluation,
-	type RoutingSlipEvaluatorInput,
-	type RunnerExternalPool,
-	type RunnerJobOnLabel,
-	type RunnerPollView,
-	routingSlipLeader,
-	runnerNamePrefixOf,
-} from "./isolated-worker/routing-slip-decision.js";
-export {
-	createRoutingSlipBudget,
-	createRoutingSlipIssuer,
-	createRoutingStallWatch,
-	decideRoutingSlipClasses,
-	ROUTING_SLIP_PASS_DEADLINE_MS,
-	ROUTING_SLIP_REFUSED_BACKOFF_MS,
-	ROUTING_SLIP_REQUEST_TIMEOUT_MS,
-	ROUTING_SLIP_SAMPLE_MS,
-	ROUTING_SLIP_STATE_LOG_MS,
-	ROUTING_SLIP_TREE_CONTENT,
-	ROUTING_SLIP_TREE_PATH,
-	ROUTING_SLIP_WRITES_PER_HOUR,
-	ROUTING_SLIP_WRITES_PER_MINUTE,
-	type RoutingSlipClasses,
-	type RoutingSlipDecisionInput,
-	type RoutingSlipIssuer,
-	type RoutingSlipIssuerEvent,
-	type RoutingSlipIssuerLog,
-	type RoutingSlipIssuerOptions,
-	type RoutingSlipIssuerState,
-	type RoutingSlipPassStep,
-	type RoutingSlipTarget,
-	type RoutingSlipWriteResult,
-	readRepositoryRunners,
-	routingSlipIssuerStateFields,
-	type StallWatchLease,
-	writeRoutingSlipCommit,
-} from "./isolated-worker/routing-slip-issuer.js";
-export {
-	createRoutingHolds,
-	createRunnerPickupMemory,
-	ROUTING_HOLD_ENTER_MS,
-	ROUTING_HOLD_EXIT_MS,
-} from "./isolated-worker/routing-slip-state.js";
 export {
 	createSelfUpdater,
 	SELF_CHECK_ARGUMENT,
@@ -708,28 +653,6 @@ export {
 	type ReviewedWorkflowQueue,
 } from "./reviewed-workflow.js";
 export {
-	judgeRoutingSlip,
-	type ParsedRoutingSlip,
-	parseRoutingSlip,
-	ROUTING_SLIP_CLASSES,
-	ROUTING_SLIP_HEARTBEAT_MS,
-	ROUTING_SLIP_LIFETIME_MS,
-	ROUTING_SLIP_OPEN_REASONS,
-	ROUTING_SLIP_REF,
-	ROUTING_SLIP_REFUSED_REASONS,
-	ROUTING_SLIP_TIERS,
-	ROUTING_SLIP_VERSION,
-	type RoutingSlipClassName,
-	type RoutingSlipContext,
-	type RoutingSlipInput,
-	type RoutingSlipJudgement,
-	type RoutingSlipReason,
-	type RoutingSlipRefusal,
-	type RoutingSlipRoute,
-	type RoutingSlipTier,
-	routingSlipJson,
-} from "./routing-slip.js";
-export {
 	exportRunTrace,
 	finishedRunSpans,
 	jobSpanId,
@@ -895,14 +818,12 @@ export {
 	RUNNER_PROTOCOL_VERSION,
 } from "./runner-protocol/source.js";
 export {
-	GENERIC_RUNNER_LABELS,
 	parseRunnerRouting,
 	RUNNER_ROUTING_PINS,
 	type RunnerRouting,
 	RunnerRoutingLabelSchema,
 	type RunnerRoutingPin,
 	RunnerRoutingSchema,
-	runnerRoutingLabels,
 } from "./runner-routing.js";
 export {
 	admitWhenReady,

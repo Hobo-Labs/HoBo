@@ -27,12 +27,12 @@ fixture installation token. Both credentialed requests assert the pinned
 `2026-03-10` API version, headers, paths, methods, exact body bytes, redirect
 policy, and timeout signal. Every interaction must execute.
 
-`../test/routing-slip-issuer.test.ts` holds the recorded installation-token
-exchange pending through `pactBackedTransport` to check that cancelling a ref
-update leaves the shared token intact, and
-`../test/project-config.test.ts` reads and writes the account policy by
-replaying `control-plane-boundary.pact.json` (revision 1, then 2); both require
-no unmatched call and no fidelity violation.
+`github-app.consumer.test.ts` also cancels a write while the recorded
+installation-token exchange is pending, to check that the write is never sent
+and the shared token stays usable. `../test/project-config.test.ts` reads and
+writes the account policy by replaying `control-plane-boundary.pact.json`
+(revision 1, then 2) through `pactBackedTransport`, and requires no unmatched
+call and no fidelity violation.
 
 | Boundary | Expectations exercised | Evidence |
 | --- | --- | --- |
@@ -230,3 +230,7 @@ internal error. `provider-usage.consumer.test.ts` drives
 no unmatched call and no fidelity violation. No provider has verified these
 pacts. No vendor verification or paid API
 call is claimed; a failing reader falls back to the ledger.
+
+Vercel billing boundary: `vercel-usage.pact.test.ts` generates the consumer pact
+that `VercelSandboxUsageReader` relies on (a month's charges, months without
+Sandbox charges, a refused token and an outage). Vercel has not verified it.

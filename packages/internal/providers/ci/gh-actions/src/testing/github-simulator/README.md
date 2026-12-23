@@ -26,7 +26,7 @@ All of it is reached through `github.fetch` under `github.baseUrl`. Every reques
 | Jobs | get, `logs` (answers 302 to a download URL, as GitHub does; `fetch` follows it by default, returns it for `redirect: "manual"`, and rejects it for `redirect: "error"`), check-run annotations |
 | Runners | for a repository or an organization: list (`name`), get, delete, `generate-jitconfig`, and labels (list, add, set, remove all custom, remove one) |
 | Repository | the repository, its installation, file contents (`ref` as a branch or its head commit) |
-| Git | `GET git/ref/...`, `GET git/commits/{sha}`, and the writes the routing slip uses: `POST git/trees`, `POST git/commits`, `POST git/refs`, `PATCH git/refs/...` |
+| Git | `GET git/ref/...`, `GET git/commits/{sha}`, `POST git/trees`, `POST git/commits`, `POST git/refs`, `PATCH git/refs/...` |
 | Billing | `GET /users/{user}/settings/billing/usage` and `/organizations/{org}/settings/billing/usage`, filtered by `year`, `month` and `day` |
 | Runner service | whatever is mounted with `mountRunnerService` under `RUNNER_SERVICE_PATH`; 501 until something is |
 

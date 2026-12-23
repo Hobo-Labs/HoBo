@@ -1,12 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream } from "node:fs";
 import {
-	chmod,
-	copyFile,
-	lstat,
 	mkdir,
 	mkdtemp,
-	open,
+	readFile,
 	realpath,
 	rename,
 	rm,
@@ -16,108 +12,51 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { revision } from "./src/images.ts";
-import { prepareImages } from "./src/prepare-images.mts";
+import {
+	digest,
+	ensureAsset,
+	present,
+	privateDirectory,
+	verify,
+} from "./src/assets.mts";
+import { removeWhenInterrupted } from "./src/cleanup.mts";
+import {
+	approvedDestination,
+	hostCommands,
+	requireBuildSpace,
+	requireDigestPreservingStore,
+	requireImageBuilder,
+	requireOutboundAccess,
+	requireSupportedHost,
+} from "./src/host.mts";
+import {
+	type ImageIds,
+	prepareImages,
+	serviceImages,
+} from "./src/prepare-images.mts";
+import { nodRelease } from "./src/release.ts";
 
-const proxy = {
-	name: "docker-proxy.mjs",
-	bytes: 10_606,
-	sha256: "8322d873d2070e98066ebf79e85fa9454fba6a03744e1a6b3073aa294b262107",
-	url: `https://raw.githubusercontent.com/n8n-io/nod/${revision}/deployment/self-host/docker-proxy.mjs`,
-};
-const model = {
-	name: "Qwen3.5-2B-Q4_K_M.gguf",
-	bytes: 1_280_835_840,
-	sha256: "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223",
-	url: "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf",
-};
+const { model, proxy } = nodRelease;
 
-async function digest(path: string) {
-	const file = await lstat(path);
-	const readBit = file.uid === 1000 ? 0o400 : file.gid === 1000 ? 0o040 : 0o004;
-	if (!file.isFile() || !(file.mode & readBit))
-		throw new Error("Expected a regular file readable by container user 1000.");
-	const hash = createHash("sha256");
-	for await (const bytes of createReadStream(path)) hash.update(bytes);
-	return hash.digest("hex");
+function megabytes(bytes: number) {
+	return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
 
-async function privateDirectory(path: string) {
-	await mkdir(path, { recursive: true, mode: 0o700 });
-	const dir = await lstat(path);
-	if (
-		!dir.isDirectory() ||
-		dir.uid !== process.getuid?.() ||
-		(dir.mode & 0o077) !== 0
-	)
-		throw new Error("Use a private directory owned by your account.");
-}
-
-async function verify(path: string, asset: typeof model) {
-	if (
-		(await lstat(path)).size !== asset.bytes ||
-		(await digest(path)) !== asset.sha256
-	)
-		throw new Error(`Restore the verified ${asset.name} before retrying.`);
-}
-
-async function download(asset: typeof model, path: string) {
-	console.log(`Downloading ${asset.name}.`);
-	const response = await fetch(asset.url, {
-		signal: AbortSignal.timeout(900_000),
-	});
-	if (!response.ok || !response.body || !response.url.startsWith("https://"))
-		throw new Error(`Could not download ${asset.name}.`);
-	const file = await open(path, "wx", 0o600);
-	try {
-		let count = 0;
-		for await (const bytes of response.body) {
-			count += bytes.byteLength;
-			if (count > asset.bytes)
-				throw new Error(`Unexpected size for ${asset.name}.`);
-			await file.writeFile(bytes);
-		}
-	} finally {
-		await file.close();
-	}
-}
-
-async function ensureAsset(
-	asset: typeof model,
-	directory: string,
-	offline: boolean,
-	copyFrom?: string,
-) {
-	const target = join(directory, asset.name);
-	try {
-		await lstat(target);
-	} catch (error) {
-		if (!(error instanceof Error && "code" in error && error.code === "ENOENT"))
-			throw error;
-		if (offline && !copyFrom)
-			throw new Error(`Missing offline asset ${asset.name}.`);
-		const temporary = await mkdtemp(join(directory, ".download-"));
-		try {
-			const path = join(temporary, asset.name);
-			if (copyFrom) {
-				await verify(copyFrom, asset);
-				await copyFile(copyFrom, path);
-			} else await download(asset, path);
-			await chmod(path, 0o644);
-			await verify(path, asset);
-			await rename(path, target);
-			return target;
-		} finally {
-			await rm(temporary, { recursive: true, force: true });
-		}
-	}
-	await verify(target, asset);
-	return target;
+function seconds(elapsedMs: number) {
+	return `${(elapsedMs / 1000).toFixed(1)} s`;
 }
 
 function outsideProject(projectDir: string, target: string) {
 	const delta = relative(projectDir, target);
 	return delta === ".." || delta.startsWith("../");
+}
+
+async function loadRetention(root: string) {
+	const [bundles, stores] = await Promise.all([
+		import("./src/retained-bundle.mts"),
+		import("./src/retained-store.mts"),
+	]);
+	return { ...bundles, ...stores, root };
 }
 
 async function main() {
@@ -128,6 +67,9 @@ async function main() {
 			model: { type: "string" },
 			proxy: { type: "string" },
 			offline: { type: "boolean", default: false },
+			store: { type: "string" },
+			bundle: { type: "string" },
+			adopt: { type: "string", multiple: true },
 		},
 	});
 	if (!values["approve-local"] || !values.home || !isAbsolute(values.home))
@@ -135,7 +77,30 @@ async function main() {
 			"Review the local deployment and use --approve-local --home <absolute HoBo home>.",
 		);
 
+	if (values.store !== undefined && !isAbsolute(values.store))
+		throw new Error("Give --store as an absolute path.");
+	if (values.bundle !== undefined && !values.store)
+		throw new Error("Give the store that holds this bundle with --store.");
+	if (values.bundle && (values.offline || values.model || values.proxy))
+		throw new Error(
+			"--bundle supplies the images, model and proxy. Omit --offline, --model and --proxy.",
+		);
+	if (values.store && values.offline)
+		throw new Error(
+			"Retaining a bundle needs the pinned source. Omit --offline.",
+		);
+
+	const retention = values.store
+		? await loadRetention(values.store)
+		: undefined;
+	const bundle =
+		values.bundle === undefined
+			? undefined
+			: retention?.requireDigest(values.bundle, "bundle");
+
 	const projectDir = await realpath(import.meta.dirname);
+	const composePath = join(projectDir, "local.compose.json");
+	const compose = JSON.parse(await readFile(composePath, "utf8"));
 	const home = resolve(values.home);
 	if (!outsideProject(projectDir, home))
 		throw new Error("Choose a HoBo home outside the project.");
@@ -144,33 +109,115 @@ async function main() {
 		throw new Error("Use the canonical path to the HoBo home.");
 	const approvals = join(home, "local-containers");
 	await privateDirectory(approvals);
+	const modelPath = values.model
+		? await realpath(values.model)
+		: join(approvals, model.name);
+	if (!outsideProject(projectDir, modelPath) || modelPath.includes("$"))
+		throw new Error(
+			"Keep the model outside the project, in a path without interpolation.",
+		);
+	if (retention && !bundle) await retention.createStore(retention.root);
 	const assets = join(projectDir, ".assets");
 	await privateDirectory(assets);
 
-	const modelPath = values.model
-		? await realpath(values.model)
-		: await ensureAsset(model, approvals, values.offline);
-	if (!outsideProject(projectDir, modelPath) || modelPath.includes("$"))
-		throw new Error(
-			"Supply the model from outside the project using a path without interpolation.",
-		);
-	if (values.model) await verify(modelPath, model);
-	await ensureAsset(proxy, assets, values.offline, values.proxy);
 	const projectId = createHash("sha256").update(projectDir).digest("hex");
+	const approvalPath = join(approvals, `${projectId}.json`);
+	const previous = (await present(approvalPath))
+		? JSON.parse(await readFile(approvalPath, "utf8"))
+		: undefined;
+	const destination = approvedDestination(
+		Object.keys(compose.volumes),
+		values.adopt,
+		previous?.destination?.adoptedVolumes,
+	);
 	const files = [
 		"./src/ingress.mts",
 		"./src/model-api.mts",
 		"./owner.md",
 		"./.assets/docker-proxy.mjs",
 	];
-	const scratch = await mkdtemp(join(tmpdir(), "nod-build-"));
+	const scratch = await mkdtemp(
+		values.store
+			? join(approvals, ".nod-bundle-")
+			: join(tmpdir(), "nod-build-"),
+	);
+	const forgetScratch = removeWhenInterrupted(scratch);
 	const temporary = join(approvals, `.${randomUUID()}`);
 	try {
+		const run = hostCommands(scratch);
+		await requireSupportedHost(run);
+		if (retention) await requireDigestPreservingStore(run);
+		if (!bundle && !values.offline) {
+			await requireImageBuilder(run);
+			await requireBuildSpace(run, nodRelease);
+			const modelReady =
+				values.model || (await present(join(approvals, model.name)));
+			const proxyReady =
+				values.proxy || (await present(join(assets, proxy.name)));
+			await requireOutboundAccess([
+				nodRelease.repository,
+				...(proxyReady ? [] : [proxy.url]),
+				...(modelReady ? [] : [model.url]),
+			]);
+		}
+		let images: ImageIds;
+		if (retention && bundle) {
+			const store = await retention.openRetainedStore(
+				retention.root,
+				join(scratch, "journal"),
+			);
+			try {
+				const restored = await retention.restoreBundle(
+					run,
+					store,
+					scratch,
+					nodRelease,
+					bundle,
+					{ proxy: assets, model: approvals },
+				);
+				images = restored.images;
+				console.log(
+					`Restored ${bundle}: ${megabytes(restored.bytes)} read in ${seconds(restored.elapsedMs)}, ${restored.loaded} images loaded, ${restored.reused} already present.`,
+				);
+			} finally {
+				store.close();
+			}
+		} else {
+			const startedAt = Date.now();
+			if (values.model) await verify(modelPath, model);
+			else await ensureAsset(model, approvals, values.offline);
+			const proxyPath = await ensureAsset(
+				proxy,
+				assets,
+				values.offline,
+				values.proxy,
+			);
+			images = await prepareImages(run, scratch, nodRelease, values.offline);
+			if (retention) {
+				const acquiredMs = Date.now() - startedAt;
+				const retained = await retention.withStoreWriter(
+					retention.root,
+					(store) =>
+						retention.retainBundle(
+							run,
+							store,
+							scratch,
+							nodRelease,
+							images,
+							{ proxy: proxyPath, model: modelPath },
+							startedAt,
+						),
+				);
+				console.log(
+					`Retained ${retained.bundle}: ${megabytes(retained.bytes)}, acquired from upstream in ${seconds(acquiredMs)}. Keep this identity with your backups.`,
+				);
+			}
+		}
 		const approval = {
 			schemaVersion: "hobo.local-containers/v1",
 			projectDir,
-			composeSha256: await digest(join(projectDir, "local.compose.json")),
-			images: await prepareImages(scratch, values.offline),
+			composeSha256: await digest(composePath),
+			images: serviceImages(images),
 			files: Object.fromEntries(
 				await Promise.all(
 					files.map(async (path) => [
@@ -186,15 +233,17 @@ async function main() {
 				NOD_VAULT_KEY: "base64",
 				NOD_POSTGRES_PASSWORD: "hex",
 			},
+			destination,
 		};
 		await writeFile(temporary, JSON.stringify(approval), {
 			flag: "wx",
 			mode: 0o600,
 		});
-		await rename(temporary, join(approvals, `${projectId}.json`));
+		await rename(temporary, approvalPath);
 	} finally {
 		await rm(temporary, { force: true });
 		await rm(scratch, { recursive: true, force: true });
+		forgetScratch();
 	}
 	console.log("Local assets verified. Use hobo up to deploy.");
 	console.log(

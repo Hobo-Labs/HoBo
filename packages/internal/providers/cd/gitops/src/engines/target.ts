@@ -1,5 +1,6 @@
 import type { HttpTransport } from "@hobo/core";
 import type { PublisherConfig } from "../config.js";
+import { GitopsError } from "../errors.js";
 import type { EngineDocumentRef } from "../render.js";
 import {
 	type EngineVerdict,
@@ -11,6 +12,12 @@ import {
 export type EngineTarget =
 	| Readonly<{ name: string; namespace?: string }>
 	| Readonly<{ selector: string; namespace?: string }>;
+
+const SYNC_REFUSED = new Set<string>([
+	"gitops-config-invalid",
+	"gitops-credential-missing",
+	"gitops-host-auth-failed",
+]);
 
 export function targetRef(
 	rendered: EngineDocumentRef,
@@ -48,8 +55,14 @@ export async function observeTarget(
 	const verdict = await observeEngine(config, ref, revision, http, token);
 	if (!triggerSync || verdict.state !== "converging") return verdict;
 	if (verdict.reason?.code !== "gitops-engine-not-converged") return verdict;
-	await triggerArgoSync(config, ref.name, revision, http, token, {
-		appNamespace: ref.namespace,
-	});
+	try {
+		await triggerArgoSync(config, ref.name, revision, http, token, {
+			appNamespace: ref.namespace,
+		});
+	} catch (error) {
+		if (error instanceof GitopsError && !SYNC_REFUSED.has(error.code))
+			return verdict;
+		throw error;
+	}
 	return observeEngine(config, ref, revision, http, token);
 }

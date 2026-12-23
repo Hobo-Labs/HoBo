@@ -29,6 +29,10 @@ message HostedLeaseStep {
   HostedLeaseStepJob job = 5;
 }
 
+message HostedStrandedSweep {
+  string kind = 1;
+}
+
 // The job a lease serves: enough for a step to rebuild a lease the cache lost.
 message HostedLeaseStepJob {
   double id = 1;

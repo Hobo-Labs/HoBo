@@ -20,6 +20,7 @@ import type {
 } from "./_generated/cue/controller/types.js";
 import { APPLICATION_PORT, APPLICATION_PROVIDER } from "./cd-application.js";
 import { parseApplicationGrant } from "./cd-application-target.js";
+import { BUILD_HEADER } from "./cd-machine-service.js";
 import { readProductionFile } from "./cd-production-authority.js";
 import type { StagedApplication } from "./cd-release-sources.js";
 import type { CdRuntime } from "./cd-runtime.js";
@@ -157,7 +158,7 @@ export async function machineIsServing(
 	async function healthy() {
 		const response = await read("healthz", 4096);
 		return (
-			response.status === 200 && response.headers["x-hobo-build"] === pin.build
+			response.status === 200 && response.headers[BUILD_HEADER] === pin.build
 		);
 	}
 	if (!(await healthy())) return false;

@@ -1,4 +1,4 @@
-import { lstat, readFile } from "node:fs/promises";
+import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { ensureKubectlBinary } from "@hobo-labs/platform-sdk/runtimes/oci";
 import { ensureIsolatedWasmToolchain } from "@hobo-labs/platform-sdk/runtimes/wasm";
@@ -10,8 +10,18 @@ import {
 import { describeBrokerRuntime } from "./broker-runtime.js";
 import { installedHostKinds } from "./installed-runtimes.js";
 import { isJsonString } from "./json.js";
+import {
+	type DestinationHost,
+	inspectDestination,
+} from "./local-container-destination.js";
 import { dockerCommand } from "./local-container-engine.js";
-import { fingerprint, readContainerApproval } from "./local-container-plan.js";
+import {
+	type LocalContainerPlan,
+	publishedPort,
+	readApprovedCompose,
+	readContainerApproval,
+} from "./local-container-plan.js";
+import { hasRunningWorker } from "./local-deployment.js";
 import { hostToRuntimeInstallId } from "./runtime-catalog.js";
 
 async function inspectHostTools(
@@ -40,10 +50,11 @@ async function inspectHostTools(
 	}
 }
 
-async function inspectLocalContainers(
+export async function inspectLocalContainers(
 	projectDir: string,
 	hoboHome: string,
-	run: typeof dockerCommand,
+	run = dockerCommand,
+	host: Partial<DestinationHost> = {},
 ) {
 	const marker = join(projectDir, "local.compose.json");
 	const checks = {
@@ -77,10 +88,16 @@ async function inspectLocalContainers(
 		};
 
 	let images: string[];
+	let destination: Parameters<typeof inspectDestination>[0];
 	try {
-		const { approval } = await readContainerApproval(projectDir, hoboHome);
-		const raw = await readFile(marker, "utf8");
-		if (fingerprint(raw) !== approval.composeSha256) return approvalRequired;
+		const project = await readContainerApproval(projectDir, hoboHome);
+		const { approval } = project;
+		const plan: LocalContainerPlan["plan"] = await readApprovedCompose(
+			projectDir,
+			approval,
+		);
+		publishedPort(plan);
+		destination = { ...project, plan };
 		const ids = Object.values(approval.images);
 		if (!ids.every(isJsonString)) return approvalRequired;
 		images = [...new Set(ids)];
@@ -132,9 +149,36 @@ async function inspectLocalContainers(
 				"Load the exact approved image IDs into the local Docker Engine before running `hobo up`.",
 			],
 		};
+	let inspected: Awaited<ReturnType<typeof inspectDestination>>;
+	try {
+		inspected = await inspectDestination(destination, {
+			workerRunning: () => hasRunningWorker(projectDir),
+			...host,
+			run,
+		});
+	} catch {
+		return {
+			status: "destination_unknown",
+			checks,
+			summary: "The state of this host could not be read from Docker Engine.",
+			remediation: [
+				"Check that Docker Engine is running, then run `hobo doctor` again.",
+			],
+		};
+	}
+	const [blocker] = inspected.plan.blockers;
+	if (blocker)
+		return {
+			status: "destination_blocked",
+			checks,
+			destination: inspected,
+			summary: "This host is not ready for the Bindle.",
+			remediation: [blocker.instruction],
+		};
 	return {
 		status: "ready",
 		checks,
+		destination: inspected,
 		summary:
 			"Local container approval, Docker Engine, Compose and approved images are ready.",
 		remediation: [],
@@ -146,6 +190,7 @@ export async function buildLocalHostingDoctorSection(
 	env: NodeJS.ProcessEnv,
 	projectDir: string,
 	run = dockerCommand,
+	host: Partial<DestinationHost> = {},
 ) {
 	let state: ReturnType<typeof describeBrokerRuntime>;
 	let installed: readonly ComponentHostKind[];
@@ -164,7 +209,12 @@ export async function buildLocalHostingDoctorSection(
 			],
 		};
 	}
-	const containers = await inspectLocalContainers(projectDir, hoboHome, run);
+	const containers = await inspectLocalContainers(
+		projectDir,
+		hoboHome,
+		run,
+		host,
+	);
 	if (containers) {
 		return {
 			report: {
@@ -175,6 +225,9 @@ export async function buildLocalHostingDoctorSection(
 				componentHost: "oci",
 				hosts: [{ kind: "oci", toolsReady: containers.checks.composeReady }],
 				localContainers: containers.checks,
+				...("destination" in containers && {
+					destination: containers.destination,
+				}),
 			},
 			summary: containers.summary,
 			remediation: containers.remediation,

@@ -9,6 +9,7 @@
       "includeFiles": "deploy/secret-store.binding.json"
     },
     "api/queue.ts": {
+      "maxDuration": 300,
       "experimentalTriggers": [
         {
           "type": "queue/v2beta",

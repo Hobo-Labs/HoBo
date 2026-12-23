@@ -342,7 +342,7 @@ per-resolution spending limits.
 - **`@hobo/economics-pricing/sync`**: offline provider billing sync adapter (§12 Phase 5).
   Imports FOCUS-shaped rows through a `ProviderBillingPort`, dedupes by provider
   charge id, emits dated `hobo.pricing.billing-sync.snapshot/v1` snapshots,
-  variance facts, and `ReconciliationRecorded` events. Fail-closed on partial
+  a comparison for each billing period, and `ReconciliationRecorded` events. Fail-closed on partial
   provider data; never imported by the pure quote kernel.
 
 ## Contracts and validation
@@ -604,17 +604,61 @@ calculator CUE, protobuf and PACT checks cover the request boundary.
 The provider account and revision identify supplied terms. Neither the scope
 proof nor the calculator authenticates a price sheet or an invoice.
 
-Billing sync compares the billed total with the supplied quote for the
-same billing window and currency. The comparison reports unknown when the
-window is partial, no bill arrived, or previously imported charges are
-missing from the comparison. Duplicate and adjustment facts remain
-available separately. A provider charge id repeated within one fetch is
-suppressed only when it bills the same agreement, charge, period, category,
-amount and currency; a repeat that differs refuses the sync with
-`DUPLICATE_PROVIDER_CHARGE` rather than keeping whichever row came first. Configure `varianceThresholdBps` to set the
-material variance threshold (1,000 basis points by default) and supply
-`currencyMinorDigits` to compare rounded amounts at the billed currency’s
-precision. A comparison only reports cost and does not change deployment.
+## Bills compared with the approved quote
+
+`compareBilling` groups charges by billing period, resource, currency and
+credit, then compares them with the quote the owner approved. `runBillingSync`
+returns that comparison in `snapshot.windows`.
+
+An `ApprovedQuote` names the days it covers and, for each resource, the amount
+while the app runs (`amount`) and while it is stopped (`stoppedAmount`).
+`placementQuote(book, inventory, optionId)` builds one from a cost book. Its
+resources are `hosting`, `disk`, `backups`, `network` and `builds`, plus a
+one-time `move`. An optional `credit` has the amount `granted` in total and the
+amount `applied` to the first month. It is spent on the first days of the quote
+until it is used up or expires. Rename them to match the `resourceId` values on the bill.
+
+The quote is scaled by time to the days compared:
+
+- A period that has ended is compared in full.
+- An open period is compared up to the last day billed for each resource.
+- Amounts are rounded to the currency's smallest unit (`minorDigits`).
+
+Each comparison lists causes that add up to the difference, such as
+`usage-changed`, `credit-expired`, `credit-used-up`, `app-stopped`, `billed-after-stop` or
+`late-invoice`. When a bill has no quantity in the quoted unit, the cause is
+`usage-or-price-changed`. A difference is `material` above
+`varianceThresholdBps`, which is 1,000 basis points by default.
+
+A comparison is `unknown`, never zero, when a quoted resource has no bill, a
+bill leaves out a day, a charge covers days outside its billing period, a row is partial, earlier charges are missing, billing
+periods overlap, or the currency or period is not in the quote. If one line is unknown,
+so is the total for that period and currency.
+
+A provider charge id repeated within one fetch is counted once if the rows are
+identical, and a complete row replaces a partial copy. If they differ, the sync is refused with
+`DUPLICATE_PROVIDER_CHARGE`.
+
+`@hobo/economics-pricing/billing-statement` turns a billing record into the text
+an owner sees. A record has the `quote`, the current `period`, the `charges`, any
+`pauses` and an optional `modelUsage` link.
+
+```ts
+import {
+  billingSections,
+  billingStatement,
+  parseBillingRecord,
+} from "@hobo/economics-pricing/billing-statement";
+
+const sections = billingSections(
+  billingStatement(parseBillingRecord(json), { asOf: new Date().toISOString() }),
+);
+```
+
+The sections keep the monthly projection, actual charges, unsettled items,
+renewal warning and model usage apart. The projection comes from the quote and
+is not a promised saving. The warning only reports cost: it does not stop the
+app or change its host. The CUE rules are in `data-models/billing_record.cue`.
 
 ## Ordering
 

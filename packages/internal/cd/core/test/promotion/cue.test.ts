@@ -101,7 +101,21 @@ describe.skipIf(!cue)("promotion.cue", () => {
 		for (const e of store.events(CD_EVENTS.EnvCloned))
 			expect(vets("#PreviewEnvironmentRecord", json(e.data))).toBe(true);
 		for (const e of store.events("saga.Started"))
-			expect(vets("#PromotionSagaStarted", json(e.data))).toBe(true);
+			expect(
+				vets(
+					e.streamId.startsWith("cd-execution-")
+						? "#CampExecutionClaimed"
+						: "#PromotionSagaStarted",
+					json(e.data),
+				),
+				JSON.stringify(e.data),
+			).toBe(true);
+		const released = store
+			.events("saga.Completed")
+			.filter((e) => e.streamId.startsWith("cd-execution-"));
+		expect(released.length).toBeGreaterThan(3);
+		for (const e of released)
+			expect(vets("#CampExecutionReleased", json(e.data))).toBe(true);
 		const steps = store.events("saga.StepEmitted");
 		expect(steps.length).toBeGreaterThan(5);
 		for (const e of steps)
@@ -169,6 +183,15 @@ describe.skipIf(!cue)("promotion.cue", () => {
 				...executionClaim,
 				emittedType: "different effect",
 			}),
+		).toBe(false);
+		const renewal = {
+			sagaId: "cd.camp-execution:00000000-0000-4000-8000-000000000000",
+			step: "dev-1|execution-renewed",
+			emittedType: "promotion:promo_0123456789abcdef01234567",
+		};
+		expect(vets("#CampExecutionRenewed", renewal)).toBe(true);
+		expect(
+			vets("#CampExecutionRenewed", { ...renewal, emittedType: "deploy:x" }),
 		).toBe(false);
 		expect(
 			vets("#PreviewEnvironmentRecord", {
