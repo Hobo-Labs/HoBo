@@ -22,7 +22,6 @@ import {
 import {
 	adaptRealComponentize,
 	type ComponentizeFn,
-	defaultComponentize,
 	toWasmBuildArtifact,
 } from "./componentize-adapter.js";
 import {
@@ -122,7 +121,7 @@ export async function runBuild(request: RunBuildOptions): Promise<BuildResult> {
 		(service) => !fallbackReasonFor(service, targetRuntime),
 	)
 		? (request.componentize ??
-			(await selectComponentize(request.realComponentizeFactory, requireReal)))
+			(await selectComponentize(request.realComponentizeFactory)))
 		: undefined;
 	const containerBuild =
 		request.containerBuild ?? (requireReal ? buildContainerImage : undefined);
@@ -214,11 +213,7 @@ export async function writeBuildFixtureProject(
 
 async function selectComponentize(
 	factory: typeof createRealComponentize = createRealComponentize,
-	requireReal = true,
 ): Promise<ComponentizeFn> {
-	if (!requireReal && process.env.HOBO_COMPONENTIZE_REAL !== "1") {
-		return defaultComponentize;
-	}
 	const real = await factory();
 	if (!real.available) {
 		throw new BuildError(

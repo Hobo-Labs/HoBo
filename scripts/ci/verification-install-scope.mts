@@ -56,6 +56,7 @@ const DATA_LIVE_BUILDS = [
 	"@hobo/data-mongodb",
 	"@hobo/trails",
 	"@hobo/economics-broker",
+	"@hobo/ci-core",
 ];
 
 const DATA_LIVE_TESTS = DATA_LIVE_BUILDS.filter(
