@@ -12,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+import { isNodeTestFile } from "./scripts/lib/unit-test-selection.ts";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 
@@ -50,6 +51,17 @@ function resolveWorkspaceSources(): Plugin {
 		enforce: "pre",
 		resolveId: (specifier) => sources.get(specifier),
 	};
+}
+
+const contractSuites = "{packages,apps,tools}/**/contracts/**/*.test.ts";
+const rootSuites = "test/*.test.ts";
+
+function nodeTestSuites(): string[] {
+	return globSync([contractSuites, rootSuites], {
+		cwd: root,
+		exclude: (name) =>
+			["node_modules", "dist"].includes(path.basename(String(name))),
+	}).filter((file) => isNodeTestFile(path.join(root, file)));
 }
 
 export default defineConfig({
@@ -117,6 +129,10 @@ export default defineConfig({
 			"packages/**/test/**/*.test.ts",
 			"apps/*/test/**/*.test.ts",
 			"tools/*/test/**/*.test.ts",
+			"apps/*/src/**/*.test.ts",
+			"examples/*/test/**/*.test.ts",
+			contractSuites,
+			rootSuites,
 		],
 		exclude: [
 			"**/node_modules/**",
@@ -138,6 +154,7 @@ export default defineConfig({
 			// happens. Excluded here only; it runs in every other lane, which is
 			// where that behaviour actually needs proving.
 			"packages/internal/core/commands/test/loader.test.ts",
+			...nodeTestSuites(),
 		],
 		coverage: {
 			enabled: true,
