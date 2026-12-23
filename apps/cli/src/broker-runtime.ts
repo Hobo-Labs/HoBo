@@ -301,8 +301,6 @@ export function saveEmbeddedBrokerState(
 	return path;
 }
 
-export class LocalApprovalChanged extends Error {}
-
 export async function ensureEmbeddedBroker(
 	options: {
 		readonly localContainersOnly?: boolean;
@@ -482,7 +480,7 @@ async function localContainerApproval(
 
 export async function resolveEmbeddedBindlePlacement(
 	input: Omit<Parameters<typeof resolveBindlePlacement>[0], "yard"> & {
-		readonly approvedContainers?: string | undefined;
+		readonly localContainersOnly?: boolean;
 	},
 ): Promise<PlacementResult> {
 	const options = { ...input };
@@ -492,11 +490,6 @@ export async function resolveEmbeddedBindlePlacement(
 		...(options.definition.requirements?.runtimes ?? []),
 	];
 	const approval = await localContainerApproval(options, hoboHome, runtimes);
-	if (
-		options.approvedContainers &&
-		approval?.digest !== options.approvedContainers
-	)
-		throw new LocalApprovalChanged("The approved local containers changed");
 	const host = approval
 		? "local"
 		: runtimes.includes("oci")
@@ -510,7 +503,16 @@ export async function resolveEmbeddedBindlePlacement(
 		options.projectDir,
 		hoboHome,
 	);
-	return resolvePlacement({ ...options, hoboHome, yard }, approval);
+	return resolvePlacement(
+		{
+			...options,
+			hoboHome,
+			yard,
+			localContainersOnly:
+				approval !== undefined || options.localContainersOnly === true,
+		},
+		approval,
+	);
 }
 
 export async function resolveBindlePlacement(options: {
@@ -528,7 +530,9 @@ export async function resolveBindlePlacement(options: {
 }
 
 async function resolvePlacement(
-	options: Parameters<typeof resolveBindlePlacement>[0],
+	options: Parameters<typeof resolveBindlePlacement>[0] & {
+		readonly localContainersOnly?: boolean;
+	},
 	approval?: Awaited<ReturnType<typeof localContainerApproval>>,
 ): Promise<PlacementResult> {
 	const requestedCampId = options.campId;
@@ -668,7 +672,7 @@ async function resolvePlacement(
 
 	const { state, broker, catalog, pins } = await ensureEmbeddedBroker({
 		hoboHome,
-		localContainersOnly: approval !== undefined,
+		localContainersOnly: options.localContainersOnly === true,
 		emitProgress: emit,
 		runtimeHost: options.runtimeHost ?? getRuntimeHost,
 	});

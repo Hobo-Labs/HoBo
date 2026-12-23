@@ -16,10 +16,7 @@ import { parseCliRequest } from "@hobo/commands/argv";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, expect, it, vi } from "vitest";
 import { initBareMetalYard } from "../src/bare-metal-yard.js";
-import {
-	LocalApprovalChanged,
-	resolveEmbeddedBindlePlacement,
-} from "../src/broker-runtime.js";
+import { resolveEmbeddedBindlePlacement } from "../src/broker-runtime.js";
 import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
 import { createComposedHoboCli } from "../src/cli.js";
 import { createDefaultYardRuntime } from "../src/compose.js";
@@ -389,7 +386,7 @@ it("never asks a cluster runtime about approved containers", async () => {
 	});
 	const approve = vi.spyOn(containers, "approvedLocalContainers");
 	const image = `sha256:${hash("web")}`;
-	const place = (digest?: string) =>
+	const place = (localContainersOnly: boolean) =>
 		resolveEmbeddedBindlePlacement({
 			definition: bindle("app", (b) => ({
 				web: b.container({ image, endpoints: { http: { port: 8080 } } }),
@@ -397,18 +394,18 @@ it("never asks a cluster runtime about approved containers", async () => {
 			projectDir: app.projectDir,
 			hoboHome: app.hoboHome,
 			workloadDigest: `sha256:${hash("inputs")}`,
-			approvedContainers: digest,
+			localContainersOnly,
 			runtimeHost,
 		});
 	approve.mockResolvedValue({ digest: app.digest });
-	expect(await place(app.digest)).toMatchObject({
+	expect(await place(false)).toMatchObject({
 		outcome: "resolved",
 		localContainerDigest: app.digest,
 	});
 	approve.mockResolvedValue(undefined);
-	await expect(place(app.digest)).rejects.toThrow(LocalApprovalChanged);
+	expect(await place(true)).toMatchObject({ outcome: "rejected" });
 	expect(runtimeHost).not.toHaveBeenCalled();
-	await place();
+	await place(false);
 	expect(runtimeHost).toHaveBeenCalled();
 });
 
