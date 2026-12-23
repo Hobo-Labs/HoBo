@@ -70,7 +70,8 @@ On-call paging uses the settings in
 [`apps/cli/CD.md`](../../../../../apps/cli/CD.md#on-call-paging). The runtime
 reads the two PagerDuty references from the owner's store and no other entry.
 An unanswered page escalates on the first tick after its deadline, so with the
-five-minute schedule it can be up to five minutes late.
+five-minute schedule it can be up to five minutes late. A pass whose
+escalation failed logs `"escalations": "failed"` in its `cd.pass` line.
 
 ## Status
 
