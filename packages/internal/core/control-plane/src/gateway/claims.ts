@@ -95,7 +95,10 @@ export async function claimDeployment(
 	{ deploymentId, account }: { deploymentId: string; account: string },
 	{ tenant, actor }: DeploymentAccessScope,
 ): Promise<DeploymentClaimResult> {
-	const newOwner = accountPrincipal(account);
+	const newOwner: PrincipalRef =
+		actor.kind !== "user" && actor.id === account
+			? { kind: actor.kind, id: actor.id }
+			: accountPrincipal(account);
 	if (
 		!/^\S+$/u.test(account) ||
 		account.startsWith(ERASED_PRINCIPAL_PREFIX) ||
@@ -112,22 +115,26 @@ export async function claimDeployment(
 	)
 		return { status: "no-deployment" };
 	assertDeploymentHistoryScope(events, deploymentId, tenant);
-	if (!authorize(actor).allowed || !mayClaim(ownership, actor))
-		return { status: "denied" };
-
 	const accepted = samePrincipal(newOwner, actor);
 	const correctable = !accepted && !samePrincipal(ANONYMOUS_PRINCIPAL, actor);
+	const pending = ownership.pendingClaimBy !== undefined;
 	const named =
 		ownership.claimed === true && samePrincipal(previousOwner, newOwner);
-	if (named && (ownership.pendingClaimBy === undefined || !accepted))
+	const repeated = named && !(pending && accepted);
+	if (
+		!authorize(actor).allowed ||
+		!(
+			mayClaim(ownership, actor) ||
+			(repeated && mayAccessDeployment(ownership, actor))
+		)
+	)
+		return { status: "denied" };
+	if (repeated)
 		return {
-			status:
-				ownership.pendingClaimBy === undefined
-					? "already-owned"
-					: "awaiting-acceptance",
+			status: pending ? "awaiting-acceptance" : "already-owned",
 			previousOwner,
 			newOwner,
-			correctable: correctable && ownership.pendingClaimBy !== undefined,
+			correctable: correctable && pending,
 		};
 
 	await record(

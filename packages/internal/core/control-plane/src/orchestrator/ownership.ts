@@ -82,18 +82,26 @@ export function advanceDeploymentOwnership(
 		case CLOUD_EVENTS.DeploymentRequested:
 			return activeHolder(ownership)
 				? ownership
-				: { holder: actor, owner: { kind: actor.kind, id: actor.id } };
+				: {
+						holder: actor,
+						owner: { kind: actor.kind, id: actor.id },
+						claimed: undefined,
+						pendingClaimBy: undefined,
+					};
 		case CLOUD_EVENTS.DeploymentClaimed: {
 			const newOwner = isJsonObject(data) ? data.newOwner : undefined;
+			const accepted = isJsonObject(data) && data.accepted === true;
 			if (
-				!isJsonObject(data) ||
 				!isJsonObject(newOwner) ||
-				newOwner.kind !== "user" ||
+				newOwner.kind !== (accepted ? actor.kind : "user") ||
 				!isJsonString(newOwner.id)
 			)
 				return ownership;
-			const owner: PrincipalRef = { kind: "user", id: newOwner.id };
-			return data.accepted === true
+			const owner: PrincipalRef = {
+				kind: accepted ? actor.kind : "user",
+				id: newOwner.id,
+			};
+			return accepted
 				? { owner, holder: actor, claimed: true, pendingClaimBy: undefined }
 				: { ...ownership, owner, claimed: true, pendingClaimBy: actor };
 		}
@@ -123,8 +131,7 @@ export function mayAccessDeployment(
 	return (
 		holdsDeployment(ownership, actor) ||
 		(samePrincipal(ownership.holder, ANONYMOUS_PRINCIPAL) &&
-			(ownership.pendingClaimBy === undefined ||
-				samePrincipal(ownership.owner, actor)))
+			ownership.pendingClaimBy === undefined)
 	);
 }
 

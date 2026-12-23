@@ -208,6 +208,7 @@ export {
 	resourceActorKey,
 	runCompensation,
 	runOrchestrator,
+	samePrincipal,
 } from "./orchestrator/index.js";
 export {
 	type CapabilityVerdict,

@@ -39,6 +39,7 @@ export {
 	holdsDeployment,
 	mayAccessDeployment,
 	readAccessibleDeployment,
+	samePrincipal,
 } from "./ownership.js";
 export {
 	type ReconciliationFinancialEvidence,

@@ -30,7 +30,18 @@ import {
 } from "./broker-remote-client.js";
 import { resolveBrokerUriFromFlags } from "./broker-target.js";
 import type { ClaimOwnershipVerifier } from "./claim-ceremony.js";
-import { runClaimCeremony } from "./claim-ceremony.js";
+import {
+	claimFailure,
+	runClaimCeremony,
+	trialClosedRefusal,
+} from "./claim-ceremony.js";
+import {
+	type ClaimPlaneSnapshot,
+	claimStatusView,
+	loadClaimState,
+	trialAwaitsOwner,
+	trialIsClosed,
+} from "./claim-plane.js";
 import {
 	type CredentialPresenter,
 	createCredentialPresenter,
@@ -78,6 +89,7 @@ export interface ClaimCommandDeps {
 	readonly createRemoteClient?: (brokerUri: string) => RemoteBrokerClient;
 	readonly mockRemote?: MockRemoteBrokerState;
 	readonly env?: NodeJS.ProcessEnv;
+	readonly now?: () => number;
 	readonly bundle?: ClaimBundle;
 	readonly verifyOwnership?: ClaimOwnershipVerifier;
 	readonly readTokenFile?: (
@@ -332,6 +344,33 @@ export function createClaimCommand(
 				};
 			}
 
+			let claims: ClaimPlaneSnapshot;
+			try {
+				claims = await loadClaimState(
+					runtime,
+					deploymentId,
+					deps.now?.() ?? Date.now(),
+				);
+			} catch (error) {
+				return claimFailure("bind", error);
+			}
+			if (trialIsClosed(claims.state))
+				return trialClosedRefusal("bind", claims);
+			const { cleanup, trialEndsAt } = claimStatusView(claims.state);
+			if (trialAwaitsOwner(claims.state)) {
+				return {
+					ok: false,
+					status: "claim_failed",
+					code: "CLAIM_NOT_VERIFIED",
+					message: `hobo claim: "${deploymentId}" is a trial whose resources are not verified as yours yet. Binding an account would not keep them.${trialEndsAt === null ? "" : ` The trial ends at ${new Date(trialEndsAt).toISOString()}.`}`,
+					remediation: [
+						"Run `hobo claim status`, then `hobo claim open` and `hobo claim finalize` for each item before the trial ends.",
+						"Finalize says when HoBo cannot verify a provider yet. Such a trial cannot be kept through HoBo; keep its data before it ends.",
+					],
+					data: { command: "claim", mode: "local", deploymentId },
+				};
+			}
+
 			const previousOwner = row.owner;
 			const newOwner: PrincipalRef = { kind: "user", id: account };
 
@@ -422,7 +461,7 @@ export function createClaimCommand(
 				ok: true,
 				status: "claimed",
 				code: "HOBO_OK",
-				message: `hobo claim: bound "${deploymentId}" to ${account} (${Object.keys(row.resources).length} resource(s) preserved).${standing.canCorrect && !isSelf ? ` You can correct this until ${account} signs in and runs \`hobo claim ${account}\` to accept it.` : ""}`,
+				message: `hobo claim: bound "${deploymentId}" to ${account} (${Object.keys(row.resources).length} resource(s) preserved).${standing.canCorrect && !isSelf ? ` You can correct this until ${account} signs in and runs \`hobo claim ${account}\` to accept it.` : ""}${cleanup.length === 0 ? "" : ` ${cleanup.length} trial resource(s) that nobody claimed are still requested for cleanup.`}`,
 				data: {
 					command: "claim",
 					mode: "local",
@@ -432,6 +471,7 @@ export function createClaimCommand(
 					// State is carried forward untouched by the rebind.
 					deploymentStatus: after?.status ?? row.status,
 					resources: after?.resources ?? row.resources,
+					cleanup,
 				},
 			};
 		},
