@@ -1,0 +1,25 @@
+diff --git a/dist/src/provisioning/bin.js b/dist/src/provisioning/bin.js
+index 099d25afa6e11f09189232206870751dbd3473f1..04aa73af847e1c18f14a7ec75b6c94bec1b23434 100644
+--- a/dist/src/provisioning/bin.js
++++ b/dist/src/provisioning/bin.js
+@@ -325,16 +325,18 @@ export class Bin {
+             .createHash("sha256")
+             .update(fs.readFileSync(archivePath))
+             .digest("hex");
++        if (actualChecksum !== (await this.expectedChecksum())) {
++            return actualChecksum;
++        }
+         if (os === "windows") {
+             const zip = new AdmZip(archivePath);
+             // extract just dagger.exe to the destdir
+             zip.extractEntryTo("dagger.exe", destDir, false, true);
+         }
+         else {
+-            tar.extract({
++            await tar.extract({
+                 cwd: destDir,
+                 file: archivePath,
+-                sync: true,
+             });
+         }
+         return actualChecksum;
