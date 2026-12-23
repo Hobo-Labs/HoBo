@@ -36,4 +36,45 @@ describe("real process runner", () => {
 			),
 		).rejects.toMatchObject({ code: "PROVIDER_OPERATION_AMBIGUOUS" });
 	});
+	it("bounds diagnostics as it bounds output", async () => {
+		await expect(
+			createNodeProcessRunner({ maxOutputBytes: 128 }).run(
+				[process.execPath, "-e", "process.stderr.write('x'.repeat(2048))"],
+				{ env: {}, timeoutMs: 5000 },
+			),
+		).rejects.toThrow(/stderr exceeded its byte limit/u);
+	});
+	it("confirms no outcome when the program cannot start or stops reading its input", async () => {
+		const runner = createNodeProcessRunner();
+		await expect(
+			runner.run([`${process.execPath}-that-does-not-exist`], {
+				env: {},
+				timeoutMs: 5000,
+			}),
+		).rejects.toThrow(/failed to start/u);
+		await expect(
+			runner.run(
+				[
+					process.execPath,
+					"-e",
+					"require('node:fs').closeSync(0); setInterval(() => {}, 1000)",
+				],
+				{ env: {}, stdin: "x".repeat(4 * 1024 * 1024), timeoutMs: 5000 },
+			),
+		).rejects.toThrow(/stdin closed before/u);
+	});
+	it("starts nothing without a program, a finite deadline or a positive output limit", async () => {
+		const runner = createNodeProcessRunner();
+		for (const [argv, timeoutMs] of [
+			[[], 1000],
+			[[process.execPath, "a\0b"], 1000],
+			[[process.execPath], 0],
+		] as const)
+			await expect(runner.run(argv, { env: {}, timeoutMs })).rejects.toThrow(
+				/requires argv and a finite positive timeout/u,
+			);
+		expect(() => createNodeProcessRunner({ maxOutputBytes: 0 })).toThrow(
+			/positive safe integer/u,
+		);
+	});
 });

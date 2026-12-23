@@ -370,9 +370,8 @@ toolchain version, and `scripts/ci/deps-layer.mts` is staged into the deps
 context so mount verify can run `link`. It is not hashed into the key.
 
 The same checkout is where the daemon reads `runnerRouting` (`.hobo/ci.json`) and its own commit
-(`git rev-parse HEAD`). The commit is the `commit` field of the `hobo_ci_isolated_worker_started` record and
-the `relay.commit` of every routing slip the box writes, so the version a box runs can be read from its log
-or from `refs/hobo/routing-slip`. A checkout whose commit cannot be read writes no slip.
+(`git rev-parse HEAD`). The commit is the `commit` field of the `hobo_ci_isolated_worker_started` record, so
+the version a box runs can be read from its log.
 
 The install stage moves every repo-relative `node_modules` under `/opt/hobo-deps` and splits its `node_modules/.pnpm` into 64 stable entry-name hash buckets under `/opt/hobo-deps-buckets`. `scripts/ci/deps-layer-buckets.mts` owns the assignment and generates the Dockerfile's `COPY --link` section into `/opt/hobo-deps`; `--check` and `scripts/test/deps-layer-buckets.test.ts` reject drift. A residual layer holds workspace links and pnpm metadata, with no `.git` and no checkout path. A final root step chowns `/opt/hobo-deps`, its `node_modules` and `.pnpm` to uid 1000 so `--link` cannot leave them root-owned. Ownership and timestamps are normalized, and `build-deps.sh` opts into timestamp rewriting only when supported, so unchanged bucket layers are reused across deps keys.
 

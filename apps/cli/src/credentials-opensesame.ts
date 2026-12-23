@@ -147,15 +147,6 @@ export function requireOpenSesameSurrogate(env: NodeJS.ProcessEnv): void {
 	}
 }
 
-/**
- * Refuse the live Pulumi lane when credentials come from OpenSesame. Its engine
- * authenticates in process with whatever Pulumi and cloud credentials it finds
- * (PULUMI_ACCESS_TOKEN, an AWS profile, a config passphrase), which a surrogate
- * swapped at the proxy cannot stand for: OpenSesame brokers Vercel's bearer
- * token only (ADR-0170 decision 4, the reason AWS is `provider_not_brokered`).
- * There is no relaunch credential path to take it through, so a proxied run that
- * selects it is refused, with the variable named, before the lane is built.
- */
 export function refuseUnbrokeredLane(env: NodeJS.ProcessEnv): void {
 	if (!usesOpenSesameCredentials(env)) return;
 	throw new OpenSesameCredentialsError(
