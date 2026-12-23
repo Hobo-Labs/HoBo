@@ -312,3 +312,5 @@ The support-report test reads the Bindle catalog as `CATALOG` from `@hobo/bindle
 
 Plan tests import their preview and pricing helpers from
 `@hobo/iac-alchemy-integration/testing/yard-plan`.
+
+The timed-out initialization test waits until the held D1 statement has been sent and then advances a fake clock past the budget.

@@ -418,6 +418,10 @@ const NON_PACKAGE_DIRS: ReadonlySet<string> = new Set([
 	"tools/pins",
 ]);
 
+const NON_PACKAGE_DOCS: ReadonlySet<string> = new Set([
+	"examples/browser-runtime/README.md",
+]);
+
 const NON_PACKAGE_OWNERS: ReadonlyMap<string, string> = new Map([
 	["apps/agent-plugin", "apps/cli"],
 ]);
@@ -442,7 +446,8 @@ function packageLaneOf(
 		}
 		if (!matchesWorkspaceGlob(dir, globs)) continue;
 		if (exists(`${dir}/package.json`)) return { kind: "package", dir };
-		if (NON_PACKAGE_DIRS.has(dir)) return { kind: "outside" };
+		if (NON_PACKAGE_DIRS.has(dir) || NON_PACKAGE_DOCS.has(path))
+			return { kind: "outside" };
 		const owner = NON_PACKAGE_OWNERS.get(dir);
 		if (owner !== undefined && exists(`${owner}/package.json`))
 			return { kind: "package", dir: owner };
