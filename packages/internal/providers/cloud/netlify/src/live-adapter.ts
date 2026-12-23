@@ -691,17 +691,20 @@ function createLivePorts(
 		producerEvidenceRef: semantics.trustEvidenceRef,
 	});
 
+	const bindingRecord = (site: LiveSite) =>
+		parseJsonValue(JSON.stringify(bindingFor(site)));
+
 	const binding = async (input: BindingRequest) => {
 		if (input.step === "rotate") {
 			throw options.unsupported("no credential of the site survives a claim");
 		}
 		if (input.step === "produce") {
-			return { caseId: input.caseId, binding: bindingFor(requireSite()) };
+			return { caseId: input.caseId, binding: bindingRecord(requireSite()) };
 		}
 		const { site, status } = await unclaimedRemoval();
 		return {
 			caseId: input.caseId,
-			binding: bindingFor(site),
+			binding: bindingRecord(site),
 			expiredUse: {
 				declared: "refuse",
 				observed: GONE.includes(status) ? "refused" : "accepted",

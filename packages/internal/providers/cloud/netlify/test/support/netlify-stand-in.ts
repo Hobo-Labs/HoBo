@@ -194,7 +194,7 @@ export function netlifyStandIn(behaviour: StandInBehaviour = {}) {
 						? OWNER_TOKEN
 						: secrets.get(ref);
 				if (value === undefined) throw new Error("unknown secret");
-				return new SecretValue(ref, value);
+				return new SecretValue(parseSecretRef(ref), value);
 			},
 		},
 		oneTimeActions: createOwnedOneTimeActionStore(

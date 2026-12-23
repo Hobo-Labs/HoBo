@@ -101,6 +101,7 @@ export {
 	createNetlifyLiveAdapter,
 	NETLIFY_LIVE_ADAPTER_VERSION,
 	NETLIFY_LIVE_CONSENT,
+	type NetlifyLiveAdapter,
 	type NetlifyLiveAdapterOptions,
 	type NetlifyLiveOwner,
 } from "./live-adapter.js";
