@@ -164,3 +164,64 @@ else if (role === "sweep") {
 runtime.close();
 store.close();
 `;
+
+export const CLAIMS_SOURCE = `import assert from "node:assert/strict";
+import { join } from "node:path";
+import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
+import { WorkflowRunClaimed } from "@hobo/runtime-core";
+import { createGeneratedRuntime } from "./src/_generated/api-tree.js";
+const stream = "run/generated/tenant-a/project-a/support/ticket.triage/order-1";
+const open = () => createRuntimeLocalEventStore({dataDir:join(process.cwd(),".state")});
+type Store = ReturnType<typeof open>;
+function gate() {
+  let resolve = () => {};
+  const promise = new Promise<void>(open => { resolve = open; });
+  return {promise,resolve};
+}
+function host(effect: () => unknown, append: (journal: Store) => Store["append"]) {
+  const journal = open();
+  const runtime = createGeneratedRuntime({store:{...journal,append:append(journal)},tenant:"tenant-a",project:"project-a"});
+  runtime.registerWorkflow("ticket.triage",effect,{idempotent:true});
+  return () => runtime.runWorkflow("ticket.triage","order","order-1");
+}
+const effects: string[] = [];
+if (process.argv[2] === "retry") {
+  let answeredTwice = 0;
+  const run = host(() => { effects.push("only"); return "applied"; }, journal => async (streamId, events, options) => {
+    const first = await journal.append(streamId,events,options);
+    if (!events.some(event => event.meta?.idempotencyKey)) return first;
+    answeredTwice += 1;
+    return journal.append(streamId,events,options);
+  });
+  assert.equal((await run()).result,"applied");
+  assert.equal(answeredTwice,3);
+  assert.deepEqual(effects,["only"]);
+} else {
+  const started = gate();
+  void host(() => { started.resolve(); return new Promise(() => {}); }, journal => journal.append)();
+  await started.promise;
+  const systemNow = Date.now;
+  Date.now = () => systemNow() + 360_000;
+  const bothClaiming = gate();
+  let claiming = 0;
+  const outcomes = await Promise.allSettled(["first","second"].map(name => host(() => { effects.push(name); return name; }, journal => async (streamId, events, options) => {
+    if (events.some(event => event.type === "run.ExecutionClaimed")) {
+      if (++claiming === 2) bothClaiming.resolve();
+      await bothClaiming.promise;
+    }
+    return journal.append(streamId,events,options);
+  })()));
+  const refusals = outcomes.flatMap(outcome => outcome.status === "rejected" ? [outcome.reason] : []);
+  assert.equal(refusals.length,1);
+  const [refusal] = refusals;
+  assert.ok(refusal instanceof WorkflowRunClaimed,String(refusal));
+  assert.equal("run/"+refusal.runId,stream);
+  const leases: unknown[] = [];
+  for await (const event of open().read(stream)) if (event.type === "run.ExecutionClaimed") leases.push(event.data);
+  assert.equal(leases.length,1);
+  assert.deepEqual(leases.map(lease => Object(lease).leaseUntilMs),[refusal.leaseUntilMs]);
+  assert.equal(effects.length,1);
+}
+console.log("claims hold");
+process.exit(0);
+`;

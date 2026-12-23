@@ -16,6 +16,7 @@ import { GeneratedResourceSnapshotSchema } from "../src/_generated/project_codeg
 import { writeFixtureProject } from "../src/fixture.js";
 import { runCodegen } from "../src/run-codegen.js";
 import {
+	CLAIMS_SOURCE,
 	effectSink,
 	GENERATED_APP_NODE_ARGS,
 	HOST_SOURCE,
@@ -171,6 +172,28 @@ describe("generated executable API on the existing durable runtime", () => {
 		).toEqual([`${KEYED}:applied`, `${UNKEYED}:settled`]);
 		expect(sink.deliveries).toHaveLength(3);
 	}, 60_000);
+
+	it.each([
+		["tells the caller that loses a claim who holds the run", "race"],
+		["accepts its own write when the store answers a retry", "retry"],
+	])(
+		"%s",
+		async (_, scenario) => {
+			const root = await mkdtemp(join(tmpdir(), "hobo-generated-claim-"));
+			onTestFinished(() => rm(root, { recursive: true, force: true }));
+			await writeFixtureProject(root);
+			await buildApp(root, "claims.ts", CLAIMS_SOURCE);
+			const result = spawnSync(
+				process.execPath,
+				[...GENERATED_APP_NODE_ARGS, join(root, "claims.ts"), scenario],
+				{ cwd: root, encoding: "utf8", timeout: 30_000 },
+			);
+			expect(result.stderr).not.toContain("Error");
+			expect(result.stdout.trim()).toBe("claims hold");
+			expect(result.status).toBe(0);
+		},
+		45_000,
+	);
 });
 
 const harness = `import assert from "node:assert/strict";
