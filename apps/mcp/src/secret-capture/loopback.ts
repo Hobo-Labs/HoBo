@@ -11,6 +11,7 @@ import type { JsonValue } from "@hobo-labs/core/json";
 import { isJsonObject, isJsonString } from "@hobo-labs/core/json-value";
 
 const MAX_BODY_BYTES = 64 * 1024;
+const LAUNCH_PATH = /^\/open\/([A-Za-z0-9_-]{43})$/u;
 const PAGE_PATH = /^\/capture\/(cap_[A-Za-z0-9_-]{22})$/u;
 
 export type LoopbackAnswer = Readonly<{ status: number; body: JsonValue }>;
@@ -18,6 +19,7 @@ export type LoopbackAnswer = Readonly<{ status: number; body: JsonValue }>;
 export interface LoopbackCaptureHandlers {
 	/** The page for an open ticket, or undefined when it is not open. */
 	page(ticketId: string, nonce: string): string | undefined;
+	takeAddress(launchCode: string): string | undefined;
 	/** A form's submission: `token` from the fragment, `sealed` as sent. */
 	submit(
 		ticketId: string,
@@ -93,6 +95,21 @@ export async function startLoopbackCapturePage(
 		response: ServerResponse,
 	): Promise<void> {
 		const url = new URL(request.url ?? "/", origin);
+		const launchCode = LAUNCH_PATH.exec(url.pathname)?.[1];
+		if (
+			launchCode !== undefined &&
+			url.search === "" &&
+			request.method === "GET"
+		) {
+			const address = handlers.takeAddress(launchCode);
+			if (address === undefined) {
+				reply(response, 410, CLOSED_PAGE, "text/html; charset=utf-8");
+				return;
+			}
+			response.writeHead(303, { ...headers(undefined), location: address });
+			response.end();
+			return;
+		}
 		const match = PAGE_PATH.exec(url.pathname);
 		if (!match || url.search !== "") {
 			reply(response, 404, "not found", "text/plain; charset=utf-8");

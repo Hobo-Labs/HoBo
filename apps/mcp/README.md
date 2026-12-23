@@ -378,9 +378,12 @@ in this order:
 5. A host with none of these gets `SECRET_CAPTURE_NO_OWNER_FORM`.
 
 `channel: "loopback-page"` skips step 1 and puts step 3 before step 2. With
-`remote: true` the owner is not at this machine, so steps 2 and 3 are skipped.
+`remote: true` the owner may not be at this machine, so step 2 is skipped and
+the host's form asks before HoBo tries a browser; a composition whose machine
+the owner is never at gives no `openOwnerPage`.
 Repeating a call while a page is open returns the same ticket and opens no
-second page; `replace: true` closes it and opens a new one.
+second page; `replace: true` closes it and opens a new one. A call that arrives
+while another is still finding a channel for the same name waits for it.
 
 ### Security boundaries
 
@@ -408,7 +411,9 @@ second page; `replace: true` closes it and opens a new one.
   without the form token".
 - **The model never gets the page's address.** The loopback page's URL carries
   the form token in its fragment, so it goes only to the owner's browser or to
-  the host in the URL elicitation. Tool text and `structuredContent` hold
+  the host in the URL elicitation. The browser is started with a one-use
+  `/open/<code>` address, because other processes can read a launcher's
+  arguments; the first request for it redirects to the page and ends it. Tool text and `structuredContent` hold
   neither the URL, the token nor the sealing key. `OwnerPage` in
   `src/secret-capture/owner-page.ts` keeps the URL in a private field, is not
   assignable to a string or a JSON value, and prints as `[owner page]`.
@@ -459,8 +464,12 @@ second page; `replace: true` closes it and opens a new one.
   `test/secret-capture-design-lint.test.ts` → `"clears both fields immediately
   after reading the submitted value"`.
 
-The value exists sealed in transit and as a `CapturedSecret` (prints
-`[redacted secret]`) in this process until the connector's single `reveal()`.
+HoBo's own forms (steps 1 to 3) seal the value in transit. The host's
+elicitation form (step 4) does not: the host returns it in plain text in its
+`elicitation/create` answer, so the host and anything logging its MCP traffic
+can read it; it still never enters a tool result. After that the value exists
+only as a `CapturedSecret` (prints `[redacted secret]`) in this process until
+the connector's single `reveal()`.
 Results are tickets, then `{ticketId, name, stored, status}`; refusals carry a
 code and a reason. Store coordinates and values do not appear in results or
 audit events. Nothing in `src/secret-capture/` writes a log line.

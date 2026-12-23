@@ -148,9 +148,17 @@ export function ownerBrowser(
 	return {
 		pages,
 		async open(url: string): Promise<boolean> {
-			pages.push(new URL(url));
-			if (outcome === "throws") throw new Error("no browser");
-			return outcome === "opens";
+			if (outcome === "throws") {
+				pages.push(new URL(url));
+				throw new Error("no browser");
+			}
+			if (outcome === "reports failure") {
+				pages.push(new URL(url));
+				return false;
+			}
+			const launched = await fetch(url, { redirect: "manual" });
+			pages.push(new URL(launched.headers.get("location") ?? ""));
+			return true;
 		},
 		lastPage(): URL {
 			const page = pages.at(-1);

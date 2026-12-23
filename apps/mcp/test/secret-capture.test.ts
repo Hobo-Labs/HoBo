@@ -1282,13 +1282,14 @@ describe("the fallback: a host with neither", () => {
 	});
 
 	it("answers an overlapping call only once the browser has opened or failed", async () => {
+		const failing = ownerBrowser("reports failure");
 		const browser = ownerBrowser();
 		const reports: ((opened: boolean) => void)[] = [];
 		const { app } = setup({
 			browser: {
 				...browser,
 				async open(address) {
-					await browser.open(address);
+					await (reports.length === 0 ? failing : browser).open(address);
 					return new Promise<boolean>((resolve) => reports.push(resolve));
 				},
 			},
@@ -1401,8 +1402,87 @@ describe("the fallback: a host with neither", () => {
 		]);
 	});
 
-	it("never opens a page on this machine for a remote owner", async () => {
+	it("starts the browser with a one-use address that holds no form token", async () => {
+		const launches: string[] = [];
+		const browser = ownerBrowser();
+		const { app } = setup({
+			browser: {
+				...browser,
+				async open(address) {
+					launches.push(address);
+					return browser.open(address);
+				},
+			},
+		});
+		await app.callTool(CAPTURE_SECRET_TOOL, { name: "DEPLOY_TOKEN" }, NEITHER);
+		const launch = new URL(launches[0] ?? "");
+		expect(launch.href).toMatch(
+			/^http:\/\/127\.0\.0\.1:\d+\/open\/[A-Za-z0-9_-]{43}$/u,
+		);
+		expect(launch.href).not.toContain(browser.lastPage().hash.slice(1));
+		const again = await http(launch.href, { headers: { host: launch.host } });
+		expect(again.status).toBe(410);
+	});
+
+	it("shows one host form when calls overlap a browser that fails", async () => {
+		const browser = ownerBrowser("reports failure");
+		const reports: ((opened: boolean) => void)[] = [];
+		const answers: ((value: JsonValue) => void)[] = [];
+		const { app } = setup({
+			browser: {
+				...browser,
+				async open(address) {
+					await browser.open(address);
+					return new Promise<boolean>((resolve) => reports.push(resolve));
+				},
+			},
+			elicit: () => new Promise((resolve) => answers.push(resolve)),
+		});
+		const capture = () =>
+			app.callTool(CAPTURE_SECRET_TOOL, { name: "DEPLOY_TOKEN" }, FORM_ONLY);
+		const first = capture();
+		const others = [capture(), capture()];
+		await vi.waitFor(() => expect(reports).toHaveLength(1));
+		reports[0]?.(false);
+		for (const other of await Promise.all(others))
+			expect(ticketOf(other).channel).toBe("form-elicitation");
+		expect(browser.pages).toHaveLength(1);
+		expect(answers).toHaveLength(1);
+		answers[0]?.({ action: "decline" });
+		await first;
+	});
+
+	it("asks a possibly remote owner in the host's form before any browser", async () => {
+		const { app, browser } = setup({
+			remote: true,
+			elicit: async () => ({ action: "decline" }),
+		});
+		await app.callTool(
+			CAPTURE_SECRET_TOOL,
+			{ name: "DEPLOY_TOKEN", channel: "loopback-page" },
+			{ ...FORM_ONLY, urlElicitation: true },
+		);
+		expect(browser.pages).toEqual([]);
+	});
+
+	it("opens a browser for a possibly remote owner when the host shows nothing", async () => {
 		const { app, browser } = setup({ remote: true });
+		const ticket = ticketOf(
+			await app.callTool(
+				CAPTURE_SECRET_TOOL,
+				{ name: "DEPLOY_TOKEN" },
+				URL_ONLY,
+			),
+		);
+		expect(ticket.channel).toBe("loopback-page");
+		expect(browser.pages).toHaveLength(1);
+	});
+
+	it("refuses a remote owner when no browser opens and the host shows nothing", async () => {
+		const { app } = setup({
+			remote: true,
+			browser: ownerBrowser("reports failure"),
+		});
 		const answer = result(
 			await app.callTool(
 				CAPTURE_SECRET_TOOL,
@@ -1413,7 +1493,6 @@ describe("the fallback: a host with neither", () => {
 		expect(answer.structuredContent).toMatchObject({
 			code: "SECRET_CAPTURE_NO_OWNER_FORM",
 		});
-		expect(browser.pages).toEqual([]);
 	});
 
 	it("can force the page for an MCP Apps host whose window cannot encrypt", async () => {
