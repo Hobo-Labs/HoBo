@@ -6198,6 +6198,9 @@ importers:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../../core/kernel
+      '@hobo/economics-billing':
+        specifier: workspace:*
+        version: link:../../../economics/billing
       '@hobo/fleet-core':
         specifier: workspace:*
         version: link:../../../fleet/core

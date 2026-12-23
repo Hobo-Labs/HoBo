@@ -1,19 +1,132 @@
 {
-	"consumer": { "name": "HoboConnectivity" },
-	"provider": { "name": "StripeBillingApi" },
+	"consumer": {
+		"name": "HoboConnectivity"
+	},
+	"provider": {
+		"name": "StripeBillingApi"
+	},
 	"interactions": [
+		{
+			"description": "find no payment intent for a new invoice",
+			"request": {
+				"method": "GET",
+				"path": "/v1/payment_intents/search?query=metadata%5B%22invoice_id%22%5D%3A%22inv_new%22&limit=100"
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "search_result",
+					"has_more": false,
+					"data": []
+				}
+			}
+		},
+		{
+			"description": "find only the customer of a tenant whose id differs in case",
+			"request": {
+				"method": "GET",
+				"path": "/v1/customers/search?query=metadata%5B%22tenant_id%22%5D%3A%22acme%22&limit=100"
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "search_result",
+					"has_more": false,
+					"data": [
+						{
+							"id": "cus_pact_other",
+							"object": "customer",
+							"metadata": {
+								"tenant_id": "Acme"
+							}
+						}
+					]
+				}
+			}
+		},
 		{
 			"description": "create customer",
 			"request": {
 				"method": "POST",
 				"path": "/v1/customers",
+				"headers": {
+					"Idempotency-Key": "hobo-customer:822b33ad87c148a0a20a5ba7cd5ebcaa68d36a18e7aad165554903f52ca82757"
+				},
 				"body": {
 					"metadata[tenant_id]": "acme"
 				}
 			},
 			"response": {
 				"status": 200,
-				"body": { "id": "cus_pact_1", "object": "customer" }
+				"body": {
+					"id": "cus_pact_1",
+					"object": "customer"
+				}
+			}
+		},
+		{
+			"description": "create payment intent",
+			"request": {
+				"method": "POST",
+				"path": "/v1/payment_intents",
+				"headers": {
+					"Idempotency-Key": "hobo-invoice:inv_new"
+				},
+				"body": {
+					"amount": "2500",
+					"currency": "usd",
+					"customer": "cus_pact_1",
+					"description": "HoBo usage 2026-10",
+					"metadata[invoice_id]": "inv_new",
+					"metadata[tenant_id]": "acme",
+					"metadata[period_id]": "2026-10"
+				}
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"id": "pi_pact_1",
+					"object": "payment_intent",
+					"status": "requires_payment_method"
+				}
+			}
+		},
+		{
+			"description": "find no payment intent for a declined invoice",
+			"request": {
+				"method": "GET",
+				"path": "/v1/payment_intents/search?query=metadata%5B%22invoice_id%22%5D%3A%22inv_declined%22&limit=100"
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "search_result",
+					"has_more": false,
+					"data": []
+				}
+			}
+		},
+		{
+			"description": "find the customer of a known tenant",
+			"request": {
+				"method": "GET",
+				"path": "/v1/customers/search?query=metadata%5B%22tenant_id%22%5D%3A%22known%22&limit=100"
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "search_result",
+					"has_more": false,
+					"data": [
+						{
+							"id": "cus_pact_2",
+							"object": "customer",
+							"metadata": {
+								"tenant_id": "known"
+							}
+						}
+					]
+				}
 			}
 		},
 		{
@@ -21,9 +134,17 @@
 			"request": {
 				"method": "POST",
 				"path": "/v1/payment_intents",
+				"headers": {
+					"Idempotency-Key": "hobo-invoice:inv_declined"
+				},
 				"body": {
-					"currency": "usd",
-					"amount": "99999999"
+					"amount": "99999999",
+					"currency": "eur",
+					"customer": "cus_pact_2",
+					"description": "HoBo usage 2026-10",
+					"metadata[invoice_id]": "inv_declined",
+					"metadata[tenant_id]": "known",
+					"metadata[period_id]": "2026-10"
 				}
 			},
 			"response": {
@@ -38,38 +159,141 @@
 			}
 		},
 		{
-			"description": "create payment intent",
+			"description": "find a paid payment intent",
+			"request": {
+				"method": "GET",
+				"path": "/v1/payment_intents/search?query=metadata%5B%22invoice_id%22%5D%3A%22inv_paid%22&limit=100"
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "search_result",
+					"has_more": false,
+					"data": [
+						{
+							"id": "pi_pact_paid",
+							"object": "payment_intent",
+							"status": "succeeded",
+							"metadata": {
+								"invoice_id": "inv_paid"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "find a payment intent in progress",
+			"request": {
+				"method": "GET",
+				"path": "/v1/payment_intents/search?query=metadata%5B%22invoice_id%22%5D%3A%22inv_processing%22&limit=100"
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "search_result",
+					"has_more": false,
+					"data": [
+						{
+							"id": "pi_pact_processing",
+							"object": "payment_intent",
+							"status": "processing",
+							"metadata": {
+								"invoice_id": "inv_processing"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "find a canceled payment intent",
+			"request": {
+				"method": "GET",
+				"path": "/v1/payment_intents/search?query=metadata%5B%22invoice_id%22%5D%3A%22inv_canceled%22&limit=100"
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "search_result",
+					"has_more": false,
+					"data": [
+						{
+							"id": "pi_pact_canceled",
+							"object": "payment_intent",
+							"status": "canceled",
+							"metadata": {
+								"invoice_id": "inv_canceled"
+							}
+						}
+					]
+				}
+			}
+		},
+		{
+			"description": "replace a canceled payment intent",
 			"request": {
 				"method": "POST",
 				"path": "/v1/payment_intents",
+				"headers": {
+					"Idempotency-Key": "hobo-invoice:inv_canceled:1"
+				},
 				"body": {
+					"amount": "2500",
 					"currency": "usd",
-					"confirm": "false"
+					"customer": "cus_pact_2",
+					"description": "HoBo usage 2026-10",
+					"metadata[invoice_id]": "inv_canceled",
+					"metadata[tenant_id]": "known",
+					"metadata[period_id]": "2026-10"
 				}
 			},
 			"response": {
 				"status": 200,
 				"body": {
-					"id": "pi_pact_1",
+					"id": "pi_pact_2",
 					"object": "payment_intent",
 					"status": "requires_payment_method"
 				}
 			}
 		},
 		{
-			"description": "create payment intent in euros",
+			"description": "find no payment intent for an ISK invoice",
+			"request": {
+				"method": "GET",
+				"path": "/v1/payment_intents/search?query=metadata%5B%22invoice_id%22%5D%3A%22inv_isk%22&limit=100"
+			},
+			"response": {
+				"status": 200,
+				"body": {
+					"object": "search_result",
+					"has_more": false,
+					"data": []
+				}
+			}
+		},
+		{
+			"description": "charge a currency without minor units in hundredths",
 			"request": {
 				"method": "POST",
 				"path": "/v1/payment_intents",
+				"headers": {
+					"Idempotency-Key": "hobo-invoice:inv_isk"
+				},
 				"body": {
-					"currency": "eur",
-					"confirm": "false"
+					"amount": "500000",
+					"currency": "isk",
+					"customer": "cus_pact_2",
+					"description": "HoBo usage 2026-10",
+					"metadata[invoice_id]": "inv_isk",
+					"metadata[tenant_id]": "known",
+					"metadata[period_id]": "2026-10"
 				}
 			},
 			"response": {
 				"status": 200,
 				"body": {
-					"id": "pi_pact_eur_1",
+					"id": "pi_pact_isk",
 					"object": "payment_intent",
 					"status": "requires_payment_method"
 				}
@@ -77,6 +301,8 @@
 		}
 	],
 	"metadata": {
-		"pactSpecification": { "version": "3.0.0" }
+		"pactSpecification": {
+			"version": "3.0.0"
+		}
 	}
 }

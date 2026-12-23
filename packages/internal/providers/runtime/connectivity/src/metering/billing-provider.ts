@@ -1,129 +1,171 @@
+import { createHash } from "node:crypto";
 import type {
 	BillingProvider,
 	Invoice,
-	InvoiceLedger,
-} from "@hobo/fleet-network";
-import type { JsonObject, StringBag } from "@hobo/fleet-network/json";
+	ProviderChargeResult,
+} from "@hobo/economics-billing";
+import {
+	isJsonObject,
+	isJsonString,
+	type JsonObject,
+	type StringBag,
+} from "@hobo/fleet-network/json";
 
-export {
-	type BillingChargeResult,
-	type BillingChargeStatus,
-	type BillingProvider,
-	createFileInvoiceLedger,
-	createLedgerBillingProvider,
-	type InvoiceLedger,
-} from "@hobo/fleet-network";
-/**
- * Stripe-shaped billing provider using the PaymentIntents / Invoice Items API
- * via REST (no SDK). Requires secret key; test mode keys work.
- */
-export function createStripeBillingProvider(options: {
+export interface StripeBillingProviderOptions {
 	readonly secretKey: string;
 	readonly apiBase?: string;
 	readonly fetchImpl?: typeof fetch;
-	readonly ledger?: InvoiceLedger;
-	readonly currency?: string;
-}): BillingProvider {
+}
+
+interface StripeReply {
+	readonly ok: boolean;
+	readonly status: number;
+	readonly body: JsonObject;
+}
+
+function metadataQuery(key: string, value: string): string {
+	const escaped = value.replace(/["\\]/gu, "\\$&");
+	return `metadata["${key}"]:"${escaped}"`;
+}
+
+function objectId(body: JsonObject, what: string): string {
+	if (!isJsonString(body.id) || body.id === "")
+		throw new Error(`stripe returned a ${what} without an id`);
+	return body.id;
+}
+
+function stripeAmount({ currency, totalMinor }: Invoice): number | undefined {
+	switch (currency) {
+		case "ISK":
+		case "UGX":
+			return totalMinor * 100;
+		case "MGA":
+			return totalMinor % 100 === 0 ? totalMinor / 100 : undefined;
+		default:
+			return totalMinor;
+	}
+}
+
+function refusal({ status, body }: StripeReply): ProviderChargeResult {
+	const code = isJsonObject(body.error) ? body.error.code : undefined;
+	return {
+		status: "failed",
+		failureCode:
+			isJsonString(code) && /^[!-~]{1,200}$/u.test(code)
+				? code
+				: `http-${status}`,
+	};
+}
+
+function chargeOf(intent: JsonObject): ProviderChargeResult {
+	const externalId = objectId(intent, "payment intent");
+	if (intent.status === "succeeded") return { status: "paid", externalId };
+	if (intent.status === "canceled") return { status: "failed", externalId };
+	return { status: "pending", externalId };
+}
+
+export function createStripeBillingProvider(
+	options: StripeBillingProviderOptions,
+): BillingProvider {
 	const base = (options.apiBase ?? "https://api.stripe.com/v1").replace(
 		/\/$/,
 		"",
 	);
 	const fetchImpl = options.fetchImpl ?? fetch;
-	const ledger = options.ledger;
 
-	async function stripeForm(
-		path: string,
-		fields: Record<string, string>,
-	): Promise<{ ok: boolean; status: number; body: JsonObject }> {
-		const body = new URLSearchParams(fields).toString();
-		const res = await fetchImpl(`${base}${path}`, {
+	async function send(path: string, init: RequestInit): Promise<StripeReply> {
+		const response = await fetchImpl(`${base}${path}`, {
+			...init,
+			headers: {
+				...init.headers,
+				authorization: `Bearer ${options.secretKey}`,
+			},
+		});
+		const body: unknown = await response.json().catch(() => undefined);
+		return {
+			ok: response.ok,
+			status: response.status,
+			body: isJsonObject(body) ? body : {},
+		};
+	}
+
+	function create(path: string, idempotencyKey: string, fields: StringBag) {
+		return send(path, {
 			method: "POST",
 			headers: {
-				authorization: `Bearer ${options.secretKey}`,
 				"content-type": "application/x-www-form-urlencoded",
-				// Idempotency for charge path is set by caller via fields; also allow header.
-				...(fields["metadata[invoice_id]"]
-					? { "Idempotency-Key": fields["metadata[invoice_id]"] }
-					: undefined),
+				"Idempotency-Key": idempotencyKey,
 			},
-			body,
+			body: new URLSearchParams(fields).toString(),
 		});
-		// SAFETY: assertion required at this I/O or test boundary.
-		const json = (await res.json().catch(() => ({}))) as JsonObject;
-		return { ok: res.ok, status: res.status, body: json };
+	}
+
+	async function find(
+		path: string,
+		key: string,
+		value: string,
+	): Promise<readonly JsonObject[]> {
+		const reply = await send(
+			`${path}/search?${new URLSearchParams({ query: metadataQuery(key, value), limit: "100" })}`,
+			{ method: "GET" },
+		);
+		if (!reply.ok || !Array.isArray(reply.body.data))
+			throw new Error(`stripe search ${path} failed (${reply.status})`);
+		return reply.body.data
+			.filter(isJsonObject)
+			.filter(
+				({ metadata }) => isJsonObject(metadata) && metadata[key] === value,
+			);
+	}
+
+	async function customerFor(tenantId: string): Promise<string> {
+		const [existing] = await find("/customers", "tenant_id", tenantId);
+		if (existing) return objectId(existing, "customer");
+		const created = await create(
+			"/customers",
+			`hobo-customer:${createHash("sha256").update(tenantId).digest("hex")}`,
+			{ "metadata[tenant_id]": tenantId },
+		);
+		if (!created.ok)
+			throw new Error(`stripe customer creation failed (${created.status})`);
+		return objectId(created.body, "customer");
 	}
 
 	return {
 		providerId: "stripe",
-		async ensureCustomer(input) {
-			const res = await stripeForm("/customers", {
-				"metadata[tenant_id]": input.tenantId,
-				...(input.email ? { email: input.email } : undefined),
-				...(input.name ? { name: input.name } : undefined),
-			});
-			if (!res.ok) {
-				throw new Error(
-					`stripe ensureCustomer failed (${res.status}): ${JSON.stringify(res.body).slice(0, 200)}`,
-				);
-			}
-			return { customerId: String(res.body.id) };
-		},
 		async charge(invoice) {
-			ledger?.append(invoice);
-			// Create a PaymentIntent for the invoice total (amount in minor units).
-			const customer = await this.ensureCustomer?.({
-				tenantId: invoice.tenantId,
-			});
-			const fields: StringBag = {
-				amount: String(Math.max(0, Math.floor(invoice.total))),
-				currency: (invoice.currency || options.currency || "usd").toLowerCase(),
-				"metadata[invoice_id]": invoice.invoiceId,
-				"metadata[tenant_id]": invoice.tenantId,
-				"metadata[period_start]": invoice.periodStart,
-				"metadata[period_end]": invoice.periodEnd,
-				description: `HoBo invoice ${invoice.invoiceId}`,
-			};
-			if (customer?.customerId) {
-				fields.customer = customer.customerId;
-			}
-			// Amount is always minor currency units (cents). Idempotency-Key = invoiceId.
-			const res = await stripeForm("/payment_intents", {
-				...fields,
-				confirm: "false",
-			});
-			if (!res.ok) {
-				return {
-					status: "failed",
-					message: `stripe charge failed (${res.status})`,
-					raw: res.body,
-				};
-			}
-			return {
-				status: "pending",
-				externalId: String(res.body.id),
-				message: "payment_intent created",
-				raw: res.body,
-			};
+			const intents = await find(
+				"/payment_intents",
+				"invoice_id",
+				invoice.invoiceId,
+			);
+			const open = intents.filter((intent) => intent.status !== "canceled");
+			const current =
+				open.find((intent) => intent.status === "succeeded") ?? open[0];
+			if (current) return chargeOf(current);
+			const replacement = intents.length > 0 ? `:${intents.length}` : "";
+			const amount = stripeAmount(invoice);
+			if (amount === undefined)
+				return { status: "failed", failureCode: "amount-not-representable" };
+			const customer = await customerFor(invoice.tenantId);
+			const created = await create(
+				"/payment_intents",
+				`hobo-invoice:${invoice.invoiceId}${replacement}`,
+				{
+					amount: String(amount),
+					currency: invoice.currency.toLowerCase(),
+					customer,
+					description: `HoBo usage ${invoice.periodId}`,
+					"metadata[invoice_id]": invoice.invoiceId,
+					"metadata[tenant_id]": invoice.tenantId,
+					"metadata[period_id]": invoice.periodId,
+				},
+			);
+			if (created.status === 400 || created.status === 402)
+				return refusal(created);
+			if (!created.ok)
+				throw new Error(`stripe charge outcome unknown (${created.status})`);
+			return chargeOf(created.body);
 		},
-	};
-}
-
-/** Export invoice as Stripe-like line items JSON for external systems. */
-export function exportInvoiceStripeLines(invoice: Invoice) {
-	return {
-		currency: invoice.currency.toLowerCase(),
-		customer_metadata: { tenant_id: invoice.tenantId },
-		lines: invoice.lines.map((line) => ({
-			amount: line.amount,
-			currency: line.currency.toLowerCase(),
-			description: `${line.eventType} x ${line.quantity}`,
-			metadata: {
-				event_type: line.eventType,
-				quantity: String(line.quantity),
-				unit_price: String(line.unitPrice),
-				period_start: line.periodStart,
-				period_end: line.periodEnd,
-			},
-		})),
 	};
 }
