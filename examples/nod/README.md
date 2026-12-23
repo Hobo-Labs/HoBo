@@ -215,11 +215,10 @@ hobo up --rotate-access
 
 HoBo saves a new token in your owner store and restarts the services with it.
 The database password, encryption key and volumes stay the same. The old token
-stops working once the restart finishes. Copy the new value from the same
-owner entry and sign in again. If the restart fails, run `hobo up` to apply the
-saved token. Then sign out of browsers you no longer trust. HoBo has not yet
-confirmed on an installed Nod whether a browser that is already signed in stays
-signed in.
+stops working once the restart finishes, and every browser that is signed in
+with it is signed out. Conversations and saved Vault credentials stay. Copy the
+new value from the same owner entry and sign in again. If the restart fails,
+run `hobo up` to apply the saved token.
 
 If you prepared this installation before the option existed, stop it with
 `hobo down`, repeat preparation and run `hobo up` first.

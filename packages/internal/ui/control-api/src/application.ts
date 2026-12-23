@@ -11,6 +11,7 @@ export interface ApplicationObserver {
 	readonly clock: Clock;
 	readonly timeoutMs?: number;
 	observe(signal: AbortSignal): Promise<ApplicationObservation>;
+	confirm?(revision: string): Promise<boolean>;
 }
 export type ApplicationView = ApplicationStatus & {
 	readonly remainingMs: number;

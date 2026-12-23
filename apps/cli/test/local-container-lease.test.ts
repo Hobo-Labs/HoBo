@@ -13,6 +13,8 @@ import type { InterruptedStartCleanup } from "../src/local-containers.js";
 import {
 	createLocalDeploymentDownCommand,
 	LOCAL_DEPLOYMENT_SCHEMA,
+	LocalDeploymentAccessDenied,
+	LocalDeploymentUnhealthy,
 	readLocalDeployment,
 	retainedExpiry,
 	startLocalDeployment,
@@ -202,7 +204,9 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 				/different VAULT .*left running/u,
 			);
 		healthy = false;
-		await expect(start(running, rotate)).rejects.toThrow("HTTP 503");
+		await expect(start(running, rotate)).rejects.toThrow(
+			LocalDeploymentUnhealthy,
+		);
 		healthy = true;
 		expect(rotate).not.toHaveBeenCalled();
 		rotate.mockRejectedValueOnce(new Error("not confirmed"));
@@ -227,7 +231,7 @@ it("reuses only a healthy matching local container lease and permits shutdown wh
 		stopped = false;
 		phases.length = 0;
 		healthy = false;
-		await expect(start()).rejects.toThrow("HTTP 503");
+		await expect(start()).rejects.toThrow(LocalDeploymentUnhealthy);
 		quarantine = {
 			reason: "Service db publishes different ports",
 			commands: ["hobo down", "hobo up"],
@@ -388,6 +392,16 @@ it("removes containers from a start interrupted before its lease was recorded", 
 			code: "HOBO_LOCAL_CONTAINERS_QUARANTINED",
 			remediation: ["Run `docker rm --force 333333333333`", "Run `hobo down`"],
 		});
+		stopInterrupted.mockRejectedValueOnce(new LocalDeploymentAccessDenied());
+		await expect(down(false)).resolves.toMatchObject({
+			ok: false,
+			code: "HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED",
+			remediation: [expect.stringContaining("account that ran `hobo up`")],
+		});
+		stopInterrupted.mockRejectedValueOnce(
+			Object.assign(new Error("later failure"), { code: "EACCES" }),
+		);
+		await expect(down(false)).rejects.toThrow("later failure");
 		stopInterrupted.mockResolvedValue("none");
 		await expect(down(false)).resolves.toMatchObject({
 			message: "No local deployment is running",
