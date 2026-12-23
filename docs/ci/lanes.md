@@ -18,7 +18,8 @@ if both succeed. Job timeouts bound failures, and lane estimates size buckets.
 Edit the shared AWS, Cloudflare and pricing path lists in
 `scripts/ci/provider-paths.mts`. Run `node scripts/ci/provider-paths.mts --write`
 and commit the changed lane JSON and workflow YAML together. `pnpm actions:lint`
-checks for drift. Keep pricing's push-only composition input, its different lane
+checks for drift. It also refuses a provider lane file in any other layout, so run
+the same command after editing one by hand, its `downloads` list included. Keep pricing's push-only composition input, its different lane
 script patterns and the final model exclusions in their original order.
 
 CI scope and local builds read package directories and dependency fields through
@@ -483,6 +484,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   A GitHub-hosted probe inspects failures in routing, planning, validation groups
   and evidence collection. A rejected runner setup, empty job or disconnected
   worker can trigger a complete replay. A failed check prevents that replay.
+  A validation job that failed a check says so in its `checks-failed` output,
+  which skips the probe, so the gate reports the failure without a second wait
+  for a runner. In a merge group the first failed validation group also stops
+  the others (`fail-fast`); a pull request still runs every group. The probe
+  ignores groups stopped this way when it decides whether a lost runner can be
+  retried. The `VerdictPath` model in `verify-ci-impact-gate` and
+  `scripts/test/verdict-path.test.ts` hold this.
   Fabric reads the provider list and routing code from trusted main. It can try
   one other eligible provider directly, excluding the failed provider across
   machine sizes. Fork PRs skip this direct attempt. A merge group's direct

@@ -48,6 +48,8 @@ export interface PgQueryableLike {
 
 export interface PgClientLike extends PgQueryableLike {
 	release(destroy?: boolean): void;
+	on?(event: "error", listener: (error: Error) => void): void;
+	off?(event: "error", listener: (error: Error) => void): void;
 }
 
 export interface PgPoolLike extends PgQueryableLike {
@@ -109,6 +111,10 @@ export function createPgExecutor(pool: PgPoolLike): PostgresExecutor {
 		async transaction(body) {
 			const client = await pool.connect();
 			let destroy = false;
+			const dropped = (): void => {
+				destroy = true;
+			};
+			client.on?.("error", dropped);
 			try {
 				await client.query("BEGIN", []);
 				try {
@@ -124,6 +130,7 @@ export function createPgExecutor(pool: PgPoolLike): PostgresExecutor {
 					throw cause;
 				}
 			} finally {
+				client.off?.("error", dropped);
 				client.release(destroy);
 			}
 		},

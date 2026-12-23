@@ -57,6 +57,7 @@ export interface CliFlags {
 	readonly whatIf?: boolean;
 	readonly mode?: string | null;
 	readonly recovery?: readonly string[] | null;
+	readonly rotateAccess?: boolean;
 	readonly relay?: string | null;
 	readonly logout?: boolean;
 	readonly subcommandOptions?: SubcommandOptions;
@@ -157,6 +158,7 @@ export function parseArgv(
 		whatIf: false,
 		mode: null,
 		recovery: null,
+		rotateAccess: false,
 		relay: null,
 		logout: false,
 	};
@@ -272,6 +274,11 @@ export function parseArgv(
 	if (verb === "up" && flags.rollback && flags.mode) {
 		throw new UsageError(
 			"--mode cannot be combined with --rollback; rollback restores the previous Set exactly.",
+		);
+	}
+	if (verb === "up" && flags.rotateAccess && (flags.to || flags.rollback)) {
+		throw new UsageError(
+			"--rotate-access cannot be combined with --to or --rollback. Select the revision first, then replace the credential.",
 		);
 	}
 	if (verb === "up" && flags.whatIf && (flags.to || flags.rollback)) {
