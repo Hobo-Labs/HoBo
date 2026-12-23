@@ -111,13 +111,19 @@ that names the linked package outside Markdown without declaring it, because
 only such a package can start resolving it through the root. An added root
 `imports` name changes no package, because a package resolves `#` names through
 its own manifest. Both stay workspace-wide when the linked package has a `bin`,
-when an `imports` name changed, was removed or contains `*`, when anything else
-in the manifest changes, or when the lockfile changed beyond the root links and
-no package changed with it.
+when an `imports` name changed, was removed or contains `*`, or when anything
+else in the manifest changes.
+
+A `pnpm-lock.yaml` or `pnpm-workspace.yaml` edit counts as a change to each
+package whose resolved dependencies it changes, whether or not the pull request
+also edits package files. `scripts/ci/locked-dependencies.mts` makes that
+comparison for lane selection too. A workspace setting outside the resolutions,
+a changed root dependency that has a command and a lockfile that cannot be
+compared all count as workspace-wide.
+
 The merge-group checkout omits file contents, so the check fetches the few it
 needs by commit and path. The stack waits when a workspace-wide input on one
-side affects packages on the other. Changing the workspace definition while
-both sides have changes also requires a refresh.
+side affects packages on the other.
 
 ### A package both sides changed
 

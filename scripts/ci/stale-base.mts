@@ -10,6 +10,11 @@ import {
 	type RootConfigPath,
 	undeclaredUsersIn,
 } from "./affected-lanes.mts";
+import {
+	filesQuoting,
+	submodulesAt,
+	withDependencyScope,
+} from "./locked-dependencies.mts";
 
 export type Delta = Readonly<{
 	packages: ReadonlySet<string>;
@@ -217,16 +222,6 @@ export function staleBase(
 	].filter(({ files }) => files.length > 0);
 	if (!pulls.length) return NO_OVERLAP;
 	const workspace = "pnpm-workspace.yaml";
-	if (
-		drift.includes(workspace) ||
-		pulls.some(({ files }) => files.includes(workspace))
-	)
-		return {
-			refusals: [
-				"the workspace definition changed while the branches diverged",
-			],
-			shared: [],
-		};
 	const globs = packageLaneGlobs(
 		parseWorkspaceGlobs(git("cat-file", "blob", `${base}:${workspace}`)),
 	);
@@ -265,16 +260,22 @@ export function staleBase(
 		};
 	};
 	const undeclaredUsers = undeclaredUsersIn(git, [base, group ?? head], globs);
+	const readRootFile = (from: string, to: string) =>
+		withDependencyScope(
+			rootFileAt(git, from, to, undeclaredUsers),
+			(names) => filesQuoting(git, names, to),
+			() => submodulesAt(git, to),
+		);
 	const drifted = deltaOf(drift, {
 		...baseTree,
-		readRootFile: rootFileAt(git, fork, base, undeclaredUsers),
+		readRootFile: readRootFile(fork, base),
 	});
 	const overlaps = pulls.map(({ files, from, to }) =>
 		overlapOf(
 			drifted,
 			deltaOf(files, {
 				...withAddedPackages(to),
-				readRootFile: rootFileAt(git, from, to, undeclaredUsers),
+				readRootFile: readRootFile(from, to),
 			}),
 		),
 	);

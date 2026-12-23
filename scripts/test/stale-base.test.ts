@@ -270,7 +270,7 @@ describe("common ancestor", () => {
 				base,
 				head,
 			).refusals.join(" "),
-			/workspace definition/u,
+			/workspace-wide input changed: pnpm-workspace\.yaml/u,
 		);
 	});
 });
@@ -479,6 +479,95 @@ describe("drift in a partial clone", () => {
 				expected,
 			);
 		}
+	});
+
+	describe("a locked dependency change", () => {
+		const WORKSPACE =
+			'packages:\n  - "packages/internal/providers/ci/*"\n  - "apps/*"\n';
+		const ACTIONS = "packages/internal/providers/ci/gh-actions";
+		const locked = (cli: string, actions: string, root = "1.0.0") =>
+			[
+				"lockfileVersion: '9.0'",
+				"importers:",
+				...[
+					[".", "tool", root],
+					["apps/cli", "left", cli],
+					[ACTIONS, "right", actions],
+				].flatMap(([dir, name, version]) => [
+					`  ${dir}:`,
+					"    dependencies:",
+					`      ${name}:`,
+					`        specifier: ${version}`,
+					`        version: ${version}`,
+				]),
+				"packages:",
+				...[`left@${cli}`, `right@${actions}`, `tool@${root}`].flatMap(
+					(key) => [
+						`  ${key}:`,
+						`    resolution: {integrity: sha512-${key}}`,
+						...(key.startsWith("tool") ? ["    hasBin: true"] : []),
+					],
+				),
+				"snapshots:",
+				...[`left@${cli}`, `right@${actions}`, `tool@${root}`].map(
+					(key) => `  ${key}: {}`,
+				),
+				"",
+			].join("\n");
+		const overridden = `${WORKSPACE}overrides:\n  left: 2.0.0\n`;
+		let parent = "";
+		const verdict = (
+			base: Readonly<Record<string, string>>,
+			head: Readonly<Record<string, string>>,
+		) => {
+			const [a, b] = [commit(parent, base), commit(parent, head)];
+			const { refusals, shared } = staleBase(partialClone(a, b), a, b);
+			return [...refusals, ...shared].join();
+		};
+		before(() => {
+			parent = commit(fork, {
+				"pnpm-lock.yaml": locked("1.0.0", "1.0.0"),
+				"apps/cli/left.ts": 'import "left";\n',
+				[`${ACTIONS}/right.ts`]: 'import "right";\n',
+			});
+		});
+
+		it("queues an override that reaches only packages the other side leaves alone", () => {
+			const update = {
+				"pnpm-lock.yaml": locked("2.0.0", "1.0.0"),
+				"pnpm-workspace.yaml": overridden,
+			};
+			const edit = { [CONTRACT]: "after\n" };
+			assert.equal(verdict(edit, update), "");
+			assert.equal(verdict(update, edit), "");
+		});
+
+		it("names a package whose locked dependencies change while the other side edits it", () => {
+			const update = {
+				"pnpm-lock.yaml": locked("1.0.0", "2.0.0"),
+				"apps/cli/a.ts": "after\n",
+			};
+			const edit = { [CONTRACT]: "after\n" };
+			for (const reason of [verdict(edit, update), verdict(update, edit)])
+				assert.match(
+					reason,
+					/^packages\/internal\/providers\/ci\/gh-actions$/u,
+				);
+		});
+
+		it("refuses a workspace setting, a root command or an unreadable lockfile", () => {
+			for (const update of [
+				{ "pnpm-workspace.yaml": `${WORKSPACE}linkWorkspacePackages: true\n` },
+				{ "pnpm-workspace.yaml": WORKSPACE.replace('  - "apps/*"\n', "") },
+				{ "pnpm-lock.yaml": locked("1.0.0", "1.0.0", "2.0.0") },
+				{ "pnpm-lock.yaml": "importers: {}\n" },
+			])
+				assert.match(
+					verdict({ [CONTRACT]: "after\n" }, update),
+					/workspace-wide input/u,
+					JSON.stringify(update),
+				);
+		});
 	});
 
 	it("counts a package the pull request adds as that package alone", () => {

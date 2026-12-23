@@ -191,7 +191,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     suite that no Docker lane runs, one that no lane opt-in gates, or a
     non-Docker lane that runs one. `pinned-images-docker` runs the pinned
     Postgres suite in `@hobo/ci-gh-actions`, which pulls the catalog digest
-    on the runner's own architecture.
+    on the runner's own architecture, and the container conformance cases of
+    `@hobo/packs-postgres-oci`.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
   - `required-checks` is `PR impact gate`, the only check the `main`
@@ -342,8 +343,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   preparation hook can finish without a second install. A group of
   workspace test shards installs the packages for its own shards. If any of
   those shards needs the complete lockfile, the group installs everything. The
-  data-live group installs its seven data and broker packages and their
-  dependencies: 47 of 226 projects on 2026-12-17. A full install there took
+  data-live group installs its data, broker and CI core packages and their
+  dependencies: 95 of 232 projects on 2026-12-23. A full install there took
   40–48 seconds; the 64-project pricing install took 20–26 seconds. The
   pr-affected group installs `@hobo/ci-dagger`, the affected packages and the
   packages their Turbo tasks build first, 55–62 of 226 projects on sampled PRs.
@@ -665,7 +666,9 @@ populating Turbo's archive cache. Warm workers keep their existing cache path.
 The AWS emulator lane verifies the pinned package digest on the runner and again
 inside a network-isolated staging container. It extracts into a run-owned Docker
 volume that the emulator mounts read-only. Shared-filesystem callers may instead
-mount the verified executable read-only. Emulator test files run in up to four
+mount the verified executable read-only. After those tests the lane unpacks the
+same verified package and runs the `@hobo/cloud-aws` resolvers against it.
+Emulator test files run in up to four
 workers with a separate Alchemy profile per file. The runner's memory cap can lower the worker count.
 After verifying the archive, the runner starts Moto while staging the official
 emulator. It waits for both before testing and drains startup before cleanup.
