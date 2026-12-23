@@ -45,8 +45,8 @@ pnpm ci:local --affected --base origin/main
 The checked-in [package configuration](turbo.json) initially selects only this
 package's `test` and `typecheck`. Other packages can opt in with the same task
 tags. This does not enable hosted CI or any GitHub Actions workflow.
-The local runner requires Turbo >=2.11.10 <3; the root dependency is pinned to
-2.11.10 because the planner consumes its GraphQL task metadata. Vercel's own
+The local runner requires Turbo >=2.11.10 <3; the root dependency is an
+exact pin because the planner consumes its GraphQL task metadata. Vercel's own
 documented minimum is Turbo 2.11.7. Recheck the CLI contract before upgrading.
 
 For another checkout, use `pnpm ci:local --cwd /path/to/repository`. Dependencies
@@ -141,7 +141,7 @@ project. Since ADR-0179 phase 4b it declares no database:
 | Resource | Kind | What it is here |
 |---|---|---|
 | `relay` | `api` | the HTTP entry, `api/relay.ts`, which every route is rewritten to |
-| `hobo-ci` | `queue` | repair ticks, consumed by `api/queue.ts` |
+| `hobo-ci` | `queue` | repair ticks and stranded-run sweeps, consumed by `api/queue.ts` |
 | `hobo-ci-intake` | `queue` | verified webhook deliveries, consumed by `api/intake.ts` |
 | `hobo-ci-lease-steps` | `queue` | delayed per-lease steps, consumed by `api/lease-steps.ts` |
 | `hobo-ci-repair` | `schedule` | the repair tick, every 15 minutes, onto `hobo-ci` |
@@ -204,7 +204,7 @@ Yard is the binding authority). It is the one place the provider is named.
 |---|---|---|---|
 | `web.project/v1` | `vercel.project/v1` (`rootDirectory`) | the deploy | both |
 | `api.http/v1` | `vercel.function/v1` (`api/relay.ts`, 300 s) | the git deployment | both |
-| `service.queue-consumer/v1` | `vercel.function/v1` (`api/queue.ts`, topic `hobo-ci`) | the git deployment | both |
+| `service.queue-consumer/v1` | `vercel.function/v1` (`api/queue.ts`, topic `hobo-ci`, 300 s) | the git deployment | both |
 | `queue.at-least-once/v1`, `queue.delay/v1` | `vercel.queues/v1` (topic `hobo-ci`) | `vercel.json` | both |
 | `service.scheduled/v1` | `vercel.schedules/v1` (`hobo-ci-repair`, `*/15 * * * *`) | `vercel.json` | both |
 | `kv.redis-compatible/v1` | `upstash.redis/v1` via `vercel.marketplace/v1` (`upstash/upstash-kv`, resource `hobo-ci-cache`) | `hobo ci deploy --provision` | both |
@@ -559,7 +559,7 @@ means promoting an earlier deployment.
    ([Helpers on the cache](#helpers-on-the-cache)).
 
 **Queue topics** ([`src/relay-queue.ts`](src/relay-queue.ts); records
-`HostedQueueDelivery` and `HostedLeaseStep` in
+`HostedQueueDelivery`, `HostedLeaseStep` and `HostedStrandedSweep` in
 [`data-models/queue.proto`](data-models/queue.proto), constrained by
 [`queue.cue`](data-models/queue.cue)):
 
@@ -568,6 +568,7 @@ means promoting an earlier deployment.
 | `hobo-ci-intake` | `api/intake.ts` | a verified delivery (body base64, retained up to 7 days) | the GitHub delivery id |
 | `hobo-ci-lease-steps` | `api/lease-steps.ts` | one lease step, delayed until due | `${leaseId}:${step}:${n}` |
 | `hobo-ci` | `api/queue.ts` | the repair tick (schedule `hobo-ci-repair`, every 15 minutes) | none |
+| `hobo-ci` | `api/queue.ts` | a stranded-run sweep, delayed to the start of its four-minute window | `stranded-sweep:${window}` |
 
 - **Intake.** `POST /ci/github/webhooks` checks the signature, records the
   delivery's dedupe markers in the cache (3 commands), sends the delivery to
@@ -596,6 +597,29 @@ means promoting an earlier deployment.
   then the runtime's full tick over every in-flight lease. A sealed cache move
   schedules a delayed repair message (idempotency key
   `cache-fleet-activate-<epoch>`) for when its seal is over.
+- **Stranded-run sweep.** GitHub skips scheduled workflows when it is busy, and a
+  scheduled workflow itself waits for a GitHub-hosted runner, so the relay also
+  looks for workflow runs whose jobs no runner pool picks up
+  ([`src/stranded-sweep.ts`](src/stranded-sweep.ts)). It runs
+  [`sweepStrandedRuns`](../../packages/internal/ci/core/README.md#stranded-runs),
+  the code the scheduled **Merge queue reaper** workflow runs, for each connected
+  repository whose committed `.hobo/ci.json` has a complete `runnerRouting`
+  policy. Each production repair tick queues a sweep for the current four-minute
+  window and the next eight, about 32 minutes, so sweeps go on when the next tick
+  is late, and the idempotency key keeps one message per window. A job counts as
+  stranded after five minutes, so its run is cancelled within about nine minutes
+  and re-run once the cancel settles. Sweeps
+  share four minutes between the connected repositories, starting with a
+  different one each window; what one could not finish, the next takes up from the
+  last 30 minutes of cancelled runs, and once an hour from the last 24 hours. A failed sweep is acknowledged and dropped.
+  Each swept repository logs `hobo_ci_stranded_sweep` with counts by outcome. The
+  App's installation needs `actions: write`, `contents: read` and `checks: read`;
+  the last tells runs the relay cancelled from runs a person cancelled. The App
+  manifest does not request `checks: read` yet. Without all three the relay
+  cancels nothing, logs `hobo_ci_stranded_sweep_not_permitted` and leaves the
+  repository to the workflow. The workflow takes up only runs `github-actions[bot]`
+  cancelled, so if the relay stops for a day between a cancel and its re-run, that
+  run needs a manual re-run. The sweep runs only in production.
 - **The handoff.** In production each consumer hands its message to the current
   production deployment's `POST /ci/internal/queue-wakeup` (authenticated with
   `CRON_SECRET`, from the config service), as since PR #1881: a repair tick that
@@ -1071,7 +1095,9 @@ the shortest interval Vercel's Hobby plan allows, and that plan adds up to 15
 minutes of jitter. Every deployment declares the schedule, so a deployment
 outside production acknowledges the scheduler's run without working it. Normal
 work uses an immediate queue wakeup, and the queue schedules a delayed
-continuation for larger delivery histories. `GET /ci/internal/tick` remains for an
+continuation for larger delivery histories. Each production tick also queues the
+[stranded-run sweeps](#the-stateless-relay) until past the next tick, which is how
+the relay looks every four minutes on a 15-minute schedule. `GET /ci/internal/tick` remains for an
 operator's own scheduler.
 
 Production queue messages stay pinned to their publishing deployment. Each
@@ -1309,14 +1335,19 @@ reporter enrollment, kill switch and daily allowance are gone
 (ADR-0181, which supersedes ADR-0180's hosted
 transport). The relay ignores the retired config-store keys
 `HOBO_CI_FLEET_REPORTERS_JSON`, `HOBO_CI_FLEET_VERDICT_SERVING` and
-`HOBO_CI_FLEET_VERDICT_DAILY_BLOCK_MINUTES` on startup. Routing reads each runner's own `Observation` as a member of fleet `hobo`, through
-`@hobo/fleet-core/client` (see [No fleet verdicts](#the-stateless-relay) above), and the box relay hands
-each run its route as a routing slip at `refs/hobo/routing-slip`, which the route job reads with its
-own `GITHUB_TOKEN`; nothing on this relay is asked. Operating the fleet itself is covered by the
-[fleet runbooks](../../docs/runbooks/fleet/index.md).
+`HOBO_CI_FLEET_VERDICT_DAILY_BLOCK_MINUTES` on startup. A runner's health is its own `Observation` as a member of fleet `hobo`, read through
+`@hobo/fleet-core/client` (see [No fleet verdicts](#the-stateless-relay) above). In this repository's
+workflows, RelayRunner relays choose the runner for most jobs, and the repository's routing script,
+`scripts/ci/route-runner.mts`, does not ask this relay for a route. Operating the fleet itself is
+covered by the [fleet runbooks](../../docs/runbooks/fleet/index.md).
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+Tests that start git import
+[`isolated-git-environment`](../../test/setup/isolated-git-environment.ts) first, so a
+`GIT_DIR` inherited from a Git hook cannot send their `git init`, `git config` or
+`git commit` to the checkout being committed.
 
 Vitest shares modules across ordinary Relay tests. Files that import the Relay
 entry point or reset the module registry belong in the isolated project in
@@ -1347,3 +1378,5 @@ The relay verifies the installation, active run and repository before
 returning a label for the dependent job. This path needs no bridge offers.
 It can consume GitHub and vendor minutes. Review billing and repository
 permissions with the vendor before enabling it.
+
+The repeated-interrupt test sends its second SIGINT only after Turbo's task has recorded the first.

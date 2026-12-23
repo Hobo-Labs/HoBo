@@ -1,122 +1,155 @@
-import { createHmac } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import {
 	campSecretNameFromBetterAuthRef,
 	planBetterAuthBundle,
-	wireBetterAuthSigningSecret,
 } from "@hobo/packs-better-auth";
-import { describe, expect, it } from "vitest";
+import { getMigrations } from "better-auth/db/migration";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
+	type BetterAuthHostHarness,
 	createBetterAuthHostHarness,
 	parseBetterAuthHostDotEnv,
 } from "./better-auth-host-harness.js";
 import {
-	loadSyntheticBetterAuthSession,
-	openBetterAuthSessionStore,
-	recordSyntheticBetterAuthSignIn,
-	simulateProcessRestart,
-} from "./better-auth-session-durability.js";
+	betterAuthOptions,
+	migrateBetterAuthStore,
+	startBetterAuthBox,
+} from "./better-auth-runtime.js";
 
 const SYNTHETIC_SIGNING =
 	"synthetic-better-auth-signing-secret-0123456789abcdef0123456789ab";
+const ROTATED_SIGNING =
+	"synthetic-rotated-better-auth-secret-0123456789abcdef0123456789ab";
 
-describe("better-auth session durability", () => {
-	it("refuses malformed stored session fields", () => {
-		const harness = createBetterAuthHostHarness();
-		const database = openBetterAuthSessionStore(harness.sessionStorePath);
+const inputs = parseBetterAuthHostDotEnv();
+const bundlePlan = planBetterAuthBundle(inputs.configInput, inputs.portsInput);
+const secretName = campSecretNameFromBetterAuthRef(
+	bundlePlan.config.secretRef,
+	inputs.campAuthority,
+);
+
+let harness: BetterAuthHostHarness;
+let secrets: ReturnType<typeof createMemorySecretsPort>;
+
+const startBox = (host: BetterAuthHostHarness = harness) =>
+	startBetterAuthBox({
+		sessionStorePath: host.sessionStorePath,
+		bundlePlan,
+		campAuthority: inputs.campAuthority,
+		secrets,
+	});
+
+beforeEach(async () => {
+	harness = createBetterAuthHostHarness();
+	secrets = createMemorySecretsPort({ id: "secrets:better-auth-sessions" });
+	await secrets.put(secretName, SYNTHETIC_SIGNING);
+});
+
+afterEach(() => {
+	harness.dispose();
+});
+
+describe("Better Auth sessions on the governed relational store", () => {
+	it("keeps a signed-in session across a restart", async () => {
+		const migration = await migrateBetterAuthStore(
+			harness.sessionStorePath,
+			bundlePlan,
+		);
+		expect(migration.status).toBe("completed");
+		const before = await startBox();
+		const cookie = await before.signUp("restart@example.test");
+		const signedIn = await before.session(cookie);
+		expect(signedIn?.user.email).toBe("restart@example.test");
+		before.stop();
+
+		const after = await startBox();
 		try {
-			database
-				.prepare(
-					"INSERT INTO session (id, expiresAt, token, createdAt, updatedAt, userId) VALUES (?, ?, ?, ?, ?, ?)",
-				)
-				.run(
-					"bad-session",
-					"2026-12-25",
-					"bad-token",
-					"2026-11-25",
-					"2026-11-25",
-					new Uint8Array([1]),
+			expect(await after.session(cookie)).toEqual(signedIn);
+			expect(await after.session("")).toBeNull();
+		} finally {
+			after.stop();
+		}
+	});
+
+	it("rejects the old cookie after the brokered signing secret rotates", async () => {
+		await migrateBetterAuthStore(harness.sessionStorePath, bundlePlan);
+		const before = await startBox();
+		const cookie = await before.signUp("rotation@example.test");
+		before.stop();
+		await secrets.put(secretName, ROTATED_SIGNING);
+
+		const after = await startBox();
+		try {
+			expect(await after.session(cookie)).toBeNull();
+		} finally {
+			after.stop();
+		}
+	});
+
+	it("shares sign-in and sign-out with a second box on the same store", async () => {
+		await migrateBetterAuthStore(harness.sessionStorePath, bundlePlan);
+		const secondHost = createBetterAuthHostHarness({
+			sharedSessionStorePath: harness.sessionStorePath,
+		});
+		const boxA = await startBox();
+		const boxB = await startBox(secondHost);
+		try {
+			const cookie = await boxA.signUp("cross-box@example.test");
+			expect((await boxB.session(cookie))?.user.email).toBe(
+				"cross-box@example.test",
+			);
+			expect(await boxA.signOut(cookie)).toBe(200);
+			expect(await boxB.session(cookie)).toBeNull();
+		} finally {
+			boxB.stop();
+			boxA.stop();
+			secondHost.dispose();
+		}
+	});
+
+	it.each([false, true])(
+		"leaves Better Auth's own migrator nothing to do (organizations: %s)",
+		async (enabled) => {
+			const plan = planBetterAuthBundle(
+				{ ...inputs.configInput, organizations: { enabled } },
+				inputs.portsInput,
+			);
+			await migrateBetterAuthStore(harness.sessionStorePath, plan);
+			const database = new DatabaseSync(harness.sessionStorePath);
+			try {
+				const pending = await getMigrations(
+					betterAuthOptions(database, plan, SYNTHETIC_SIGNING),
 				);
-			expect(loadSyntheticBetterAuthSession(database, "bad-token")).toBeNull();
-		} finally {
-			database.close();
-			harness.dispose();
-		}
-	});
+				expect(pending.toBeCreated).toEqual([]);
+				expect(pending.toBeAdded).toEqual([]);
+				expect(pending.toBeAddedIndexes).toEqual([]);
+				expect(pending.schemaProblems).toEqual([]);
+			} finally {
+				database.close();
+			}
+		},
+	);
 
-	it("keeps a signed-in session row across a simulated process restart", async () => {
-		const harness = createBetterAuthHostHarness();
-		let database = openBetterAuthSessionStore(harness.sessionStorePath);
+	it("plans nothing for a store Better Auth's own migrator created", async () => {
+		const database = new DatabaseSync(harness.sessionStorePath);
 		try {
-			const inputs = parseBetterAuthHostDotEnv(harness.dotEnv);
-			const bundlePlan = planBetterAuthBundle(
-				inputs.configInput,
-				inputs.portsInput,
+			const native = await getMigrations(
+				betterAuthOptions(database, bundlePlan, SYNTHETIC_SIGNING),
 			);
-			const signedIn = recordSyntheticBetterAuthSignIn(database);
-			database = simulateProcessRestart(harness.sessionStorePath, database);
-			const afterRestart = loadSyntheticBetterAuthSession(
-				database,
-				signedIn.sessionToken,
-			);
-			expect(afterRestart).toEqual(signedIn);
-			expect(bundlePlan.ports.relationalBindle).toBe("auth_db");
+			await native.runMigrations();
 		} finally {
 			database.close();
-			harness.dispose();
 		}
-	});
-
-	it("re-resolves the same brokered signing secret after restart so cookies stay valid", async () => {
-		const harness = createBetterAuthHostHarness();
-		let database = openBetterAuthSessionStore(harness.sessionStorePath);
-		try {
-			const inputs = parseBetterAuthHostDotEnv(harness.dotEnv);
-			const bundlePlan = planBetterAuthBundle(
-				inputs.configInput,
-				inputs.portsInput,
-			);
-			const port = createMemorySecretsPort({
-				id: "secrets:better-auth-durability",
-			});
-			const name = campSecretNameFromBetterAuthRef(
-				bundlePlan.config.secretRef,
-				inputs.campAuthority,
-			);
-			await port.put(name, SYNTHETIC_SIGNING);
-			const wireBefore = await wireBetterAuthSigningSecret(bundlePlan, port, {
-				campAuthority: inputs.campAuthority,
-				now: "2026-11-25T12:00:00.000Z",
-			});
-			const before = await port.access(name);
-			if (before.status !== "ok" || !before.material)
-				throw new Error("fixture signing secret unavailable");
-			const session = recordSyntheticBetterAuthSignIn(database);
-			const signature = createHmac("sha256", before.material)
-				.update(session.sessionToken)
-				.digest("hex");
-			database = simulateProcessRestart(harness.sessionStorePath, database);
-			const wireAfter = await wireBetterAuthSigningSecret(bundlePlan, port, {
-				campAuthority: inputs.campAuthority,
-				now: "2026-11-25T12:05:00.000Z",
-			});
-			const after = await port.access(name);
-			if (after.status !== "ok" || !after.material)
-				throw new Error("fixture signing secret unavailable after restart");
-			expect(wireAfter.secretRef).toBe(wireBefore.secretRef);
-			expect(wireAfter.secretsPortId).toBe(wireBefore.secretsPortId);
-			expect(
-				createHmac("sha256", after.material)
-					.update(session.sessionToken)
-					.digest("hex"),
-			).toBe(signature);
-			expect(
-				loadSyntheticBetterAuthSession(database, "tok_fixture_restart"),
-			).not.toBeNull();
-		} finally {
-			database.close();
-			harness.dispose();
-		}
+		const migration = await migrateBetterAuthStore(
+			harness.sessionStorePath,
+			bundlePlan,
+		);
+		expect(migration.status).toBe("completed");
+		expect(migration.phases[0]).toMatchObject({
+			phase: "expand",
+			statements: 0,
+		});
 	});
 });

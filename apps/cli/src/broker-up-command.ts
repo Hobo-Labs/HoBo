@@ -19,7 +19,6 @@ import {
  * DPoP enforcement and SPIRE Workload API fetch (replace local SVID mint).
  */
 
-import { createServer } from "node:net";
 import { pathToFileURL } from "node:url";
 import {
 	CliError,
@@ -64,8 +63,11 @@ import {
 import { embeddedExecutionYard } from "./embedded-execution-yard.js";
 import { getRuntimeHost } from "./host-registry.js";
 import { isJsonString, type JsonObject } from "./json.js";
-import { resolveLocalContainerSecrets } from "./local-containers.js";
-import { startLocalDeployment } from "./local-deployment.js";
+import {
+	inspectLocalDestination,
+	resolveLocalContainerSecrets,
+} from "./local-containers.js";
+import { hasRunningWorker, startLocalDeployment } from "./local-deployment.js";
 import {
 	fingerprintLocalDeployment,
 	isLocalDeploymentFingerprint,
@@ -82,22 +84,7 @@ import { staticSiteBindle, staticSiteName } from "./static-site-bindle.js";
 import { importTypeScriptModule } from "./typescript-module-import.js";
 import { serveProjectOnLocalYard } from "./wasm-host.js";
 
-async function freePort(): Promise<number> {
-	return new Promise((resolve, reject) => {
-		const server = createServer();
-		server.listen(0, "127.0.0.1", () => {
-			const addr = server.address();
-			if (addr === null || isJsonString(addr)) {
-				server.close();
-				reject(new Error("failed to allocate port"));
-				return;
-			}
-			const port = addr.port;
-			server.close((error) => (error ? reject(error) : resolve(port)));
-		});
-		server.once("error", reject);
-	});
-}
+const systemAssignedPort = async () => 0;
 
 async function importApprovedBindleModule(path: string): Promise<object> {
 	const url = pathToFileURL(path).href;
@@ -385,7 +372,7 @@ export function createBrokerAwareUpCommand(
 						persistent: deps.persistentLocal === true,
 						ownerEntries: deps.ownerEntries,
 						start: deps.startLocalDeployment ?? startLocalDeployment,
-						allocatePort: deps.allocateLocalPort ?? freePort,
+						allocatePort: deps.allocateLocalPort ?? systemAssignedPort,
 						ttlSeconds: wantsAnonymousMode(flags)
 							? localTtlSeconds(env.HOBO_LOCAL_DEPLOYMENT_TTL_SECONDS)
 							: 0,
@@ -838,6 +825,20 @@ async function runLocalUp(input: {
 			!isLocalDeploymentFingerprint(digest)
 		)
 			throw new Error("Invalid local container placement");
+		const destination = await inspectLocalDestination(projectDir, hoboHome, {
+			workerRunning: () => hasRunningWorker(projectDir),
+		});
+		const [blocker] = destination.plan.blockers;
+		if (blocker)
+			return {
+				ok: false,
+				status: "destination_blocked",
+				code: "HOBO_LOCAL_DESTINATION_BLOCKED",
+				message:
+					"hobo up: this host is not ready for the Bindle. HoBo changed nothing.",
+				remediation: [blocker.instruction],
+				data: { command: "up", projectDir, mode: "local", destination },
+			};
 		try {
 			const secrets = await resolveLocalContainerSecrets({
 				projectDir,
@@ -886,6 +887,7 @@ async function runLocalUp(input: {
 			brokerId: placement.brokerId,
 			campId: placement.campId,
 			providerId: placement.providerId,
+			onPhase: (phase) => emitProgress(`hobo up: ${phase}`),
 		});
 		return {
 			ok: true,
@@ -1018,7 +1020,7 @@ export async function deployEmbeddedService(
 		inputsCurrent: async () =>
 			(await fingerprintLocalDeployment(projectDir, hoboHome)) ===
 			workloadDigest,
-		allocatePort: freePort,
+		allocatePort: systemAssignedPort,
 		emitProgress: () => {},
 		start: async (launch) => {
 			if (
@@ -1036,6 +1038,12 @@ export async function deployEmbeddedService(
 			return result;
 		},
 	});
-	if (!lease || !result.ok) throw new Error(result.message);
+	if (!lease || !result.ok)
+		throw new Error(
+			[
+				result.message,
+				...("remediation" in result ? (result.remediation ?? []) : []),
+			].join(" "),
+		);
 	return lease;
 }

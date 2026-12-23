@@ -119,6 +119,7 @@ export class OwnerCredentialUnavailable extends Error {
 		readonly reason:
 			| "no-session"
 			| "not-in-store"
+			| "store-unavailable"
 			| "environment-ref"
 			| "unsupported-ref"
 			| "github-app-missing"
@@ -142,6 +143,8 @@ export class OwnerCredentialUnavailable extends Error {
 				return `credential ${ref} needs the owner's store session: run HoBo MCP's choose_secret_store first, or sign in to an already configured HoBo CI relay with hobo login --relay <origin> (HoBo MCP: relay_login)`;
 			case "not-in-store":
 				return `credential ${ref} is not in the owner's store`;
+			case "store-unavailable":
+				return `credential ${ref} could not be read: the owner's store did not answer, or this sign-in may not read it`;
 			case "environment-ref":
 				return `credential ${ref} names the process environment, which never holds credentials: store the entry in the owner's store, connect it with HoBo MCP's choose_secret_store, and use owner://<NAME>`;
 			case "github-app-missing":
@@ -259,6 +262,20 @@ async function readMaterial(
 		: undefined;
 }
 
+async function readCredential(
+	port: OpenedSecretStore["port"],
+	name: string,
+	ref: string,
+): Promise<string | undefined> {
+	const read = await port.access(name).catch(() => undefined);
+	if (
+		read === undefined ||
+		(read.status === "denied" && read.code !== "secret-not-found")
+	)
+		throw new OwnerCredentialUnavailable(ref, "store-unavailable");
+	return (read.status === "ok" && read.material) || undefined;
+}
+
 async function mintInstallationToken(input: {
 	readonly scope: string;
 	readonly ref: string;
@@ -267,10 +284,15 @@ async function mintInstallationToken(input: {
 	readonly fetch: typeof fetch | undefined;
 }): Promise<string> {
 	const appId =
-		input.relay && (await readMaterial(input.relay.port, GITHUB_APP_ID_ENTRY));
+		input.relay &&
+		(await readCredential(input.relay.port, GITHUB_APP_ID_ENTRY, input.ref));
 	const privateKey =
 		input.relay &&
-		(await readMaterial(input.relay.port, GITHUB_APP_PRIVATE_KEY_ENTRY));
+		(await readCredential(
+			input.relay.port,
+			GITHUB_APP_PRIVATE_KEY_ENTRY,
+			input.ref,
+		));
 	if (!appId || !privateKey)
 		throw new OwnerCredentialUnavailable(input.ref, "github-app-missing");
 	const release = input.scope.startsWith("cd-release-asset:");
@@ -628,14 +650,19 @@ export function createOwnerStoreSessions(options: {
 							? ci.store
 							: await options
 									.relayFolder?.({ cwd: project, vault: current.vault })
-									.catch(() => undefined);
+									.catch(() => {
+										throw new OwnerCredentialUnavailable(
+											ref,
+											"store-unavailable",
+										);
+									});
 						const token = await mintInstallationToken({
 							scope,
 							ref,
 							repository,
 							relay,
 							fetch: options.fetch,
-						});
+						}).finally(() => (relay && !ci ? signOut(relay) : undefined));
 						if (
 							currentFor(project, family) !== current ||
 							(ci && currentFor(project, "ci") !== ci)
@@ -646,7 +673,7 @@ export function createOwnerStoreSessions(options: {
 					const material =
 						name === undefined
 							? undefined
-							: await readMaterial(current.store.port, name);
+							: await readCredential(current.store.port, name, ref);
 					if (currentFor(project, family) !== current)
 						throw new OwnerCredentialUnavailable(ref, "no-session");
 					if (material === undefined)

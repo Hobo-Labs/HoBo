@@ -1,5 +1,7 @@
+import { toJson } from "@bufbuild/protobuf";
 import { ReconcileStatus } from "@hobo/cd-core";
 import { describe, expect, it } from "vitest";
+import { GitopsPublisherRecordSchema } from "../src/_generated/gitops_pb.js";
 import {
 	createGitopsPublisher,
 	createPublisherRegistry,
@@ -65,6 +67,103 @@ describe("GitOps publisher — publish", () => {
 		const result = await port.publish(publishInput(), ctx);
 		expect(result.ok).toBe(true);
 		if (result.ok) expect(result.value.revision).toBe(git.head());
+	});
+
+	it("tells a branch rule from a lost race, and a broken changesFor from an outage", async () => {
+		const git = fakeGitHub();
+		const ruled = createGitopsPublisher({
+			config: config(),
+			http: async (request) =>
+				request.method === "PATCH"
+					? json(422, { message: "Repository rule violations found" })
+					: git.http(request),
+			credentials: credentials(),
+		});
+		const broken = createGitopsPublisher({
+			config: config(),
+			http: git.http,
+			credentials: credentials(),
+			changesFor: () => {
+				throw new Error("no image");
+			},
+		});
+		const ruledBranch = createGitopsPublisher({
+			config: config(),
+			http: async (request) => {
+				const { pathname } = new URL(request.url);
+				if (pathname.endsWith("/pulls")) return json(200, []);
+				if (pathname.includes("/heads/hobo/")) return json(404, {});
+				return request.method === "POST" && pathname.endsWith("/git/refs")
+					? json(422, { message: "Repository rule violations found" })
+					: git.http(request);
+			},
+			credentials: credentials(),
+			pullRequests: { branchPrefix: "hobo/promote" },
+		});
+		for (const [port, code] of [
+			[ruled, "gitops-host-refused"],
+			[ruledBranch, "gitops-host-refused"],
+			[broken, "gitops-config-invalid"],
+		] as const)
+			expect(await port.publish(publishInput(), ctx)).toMatchObject({
+				ok: false,
+				reasons: [{ code }],
+			});
+	});
+
+	it("commits to an existing GitLab branch, guards each update, and tells a rule from a failed commit", async () => {
+		const api = "/api/v4/projects/acme%2Fdeploy/repository";
+		let answer = json(201, { id: "c0ffee1" });
+		const http = routes({
+			[`GET ${api}/branches/main`]: () =>
+				json(200, { commit: { id: "abc1234" } }),
+			[`POST ${api}/commits`]: () => answer,
+			...Object.fromEntries(
+				renderPublication(
+					config("GITOPS_ENGINE_ARGO_CD", "GIT_HOST_GITLAB"),
+					set,
+					resolved,
+				).files.map(({ path }) => [
+					`GET ${api}/files/${encodeURIComponent(path)}?ref=abc1234`,
+					() =>
+						path.endsWith("configmap.json")
+							? json(200, {
+									content: Buffer.from("old").toString("base64"),
+									encoding: "base64",
+									blob_id: "b10b",
+									last_commit_id: "1a57c0m",
+								})
+							: json(404, {}),
+				]),
+			),
+		});
+		const port = createGitopsPublisher({
+			config: config("GITOPS_ENGINE_ARGO_CD", "GIT_HOST_GITLAB"),
+			http,
+			credentials: credentials(),
+		});
+		expect(await port.publish(publishInput(), ctx)).toMatchObject({
+			ok: true,
+			value: { revision: "c0ffee1" },
+		});
+		const sent = JSON.parse(
+			http.requests.find(({ method }) => method === "POST")?.body ?? "",
+		);
+		expect(sent).not.toHaveProperty("start_sha");
+		expect(sent.actions).toEqual([
+			expect.not.objectContaining({ last_commit_id: expect.anything() }),
+			expect.objectContaining({ action: "update", last_commit_id: "1a57c0m" }),
+		]);
+		for (const [message, code] of [
+			["You are not allowed to push into this branch", "gitops-host-refused"],
+			["Could not update refs/heads/main", "gitops-host-conflict"],
+		] as const) {
+			answer = json(400, { message });
+			expect(await port.publish(publishInput(), ctx)).toMatchObject({
+				ok: false,
+				reasons: [{ code }],
+			});
+		}
 	});
 
 	it("refuses with a typed, remediated reason when the host refuses the token", async () => {
@@ -396,6 +495,13 @@ describe("parsePublisherConfig", () => {
 		expect(parsed.endpoint.destinationNamespace).toBe("hobo-system");
 		expect(parsed.endpoint.sourceRef).toBe("hobo");
 		expect(parsed.interval).toBe("1m");
+		expect(parsed.autoSync).toBe(true);
+		const manual = parsePublisherConfig({ ...valid, autoSync: false });
+		expect(manual.autoSync).toBe(false);
+		expect(
+			parsePublisherConfig(toJson(GitopsPublisherRecordSchema, manual))
+				.autoSync,
+		).toBe(false);
 	});
 
 	it.each([

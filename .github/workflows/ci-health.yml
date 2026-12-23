@@ -1,10 +1,6 @@
 name: CI health
 
-# GitHub-hosted on purpose: it reads the fleet's record, so it must not wait
-# on the fleet. It checks out only the monitor, which loads no package.
 on:
-  push:
-    branches: [main]
   schedule:
     - cron: "17 */2 * * *"
   workflow_run:
@@ -25,8 +21,7 @@ permissions:
 
 concurrency:
   group: >-
-    ${{ github.event_name == 'push' && 'ci-health-probe' ||
-        github.event_name == 'workflow_run' && format('ci-health-run-{0}', github.run_id) ||
+    ${{ github.event_name == 'workflow_run' && format('ci-health-run-{0}', github.run_id) ||
         'ci-health' }}
   cancel-in-progress: false
 
@@ -53,6 +48,7 @@ jobs:
             .github/workflows/
             scripts/ci/lanes/*.json
             scripts/ci/ci-health.mts
+            scripts/ci/runner-routing.mts
             scripts/ci/manual-lanes.mts
             scripts/ci/signal-issues.mts
             scripts/ci/ci-lanes.mts
@@ -120,6 +116,7 @@ jobs:
           sparse-checkout: |
             scripts/ci/merge-flow-metrics.mts
             scripts/ci/ci-health.mts
+            scripts/ci/runner-routing.mts
             scripts/ci/signal-issues.mts
             scripts/ci/data-models/merge_flow.cue
             scripts/lib/input-schemas.mts
@@ -171,6 +168,7 @@ jobs:
           sparse-checkout: |
             scripts/ci/main-red.mts
             scripts/ci/ci-health.mts
+            scripts/ci/runner-routing.mts
             scripts/lib/input-schemas.mts
             /package.json
             packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts
@@ -206,6 +204,7 @@ jobs:
             scripts/ci/dependency-advisories.mts
             scripts/ci/signal-issues.mts
             scripts/ci/ci-health.mts
+            scripts/ci/runner-routing.mts
             scripts/ci/data-models/dependency_advisories.cue
             scripts/lib/input-schemas.mts
             scripts/lib/pnpm-lockfile.mts
@@ -230,3 +229,26 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           DEPENDENCY_MONITOR_DRY_RUN: ${{ inputs.dry-run }}
         run: node scripts/ci/dependency-monitor.mts
+
+  provider-evidence:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: Provider evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - run: corepack enable pnpm
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24"
+      - run: pnpm install --frozen-lockfile
+      - name: Build the provider packages
+        run: pnpm exec turbo run build --filter='./packages/internal/providers/**'
+      - name: Read the expiry dates, then raise or close the issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PROVIDER_EVIDENCE_DRY_RUN: ${{ inputs.dry-run }}
+        run: node scripts/ci/provider-evidence.mts

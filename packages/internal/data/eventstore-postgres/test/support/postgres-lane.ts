@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import {
 	chownSync,
 	existsSync,
@@ -6,6 +7,7 @@ import {
 	readdirSync,
 	rmSync,
 } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pg from "pg";
@@ -14,6 +16,17 @@ export const PINNED_POSTGRES_IMAGE =
 	"postgres:17-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b";
 
 export const MIN_MAJOR = 16;
+
+export const SERVER_SETTINGS: readonly string[] = [
+	"max_connections=300",
+	"wal_level=logical",
+	"max_replication_slots=20",
+	"max_wal_senders=20",
+].flatMap((setting) => ["-c", setting]);
+
+export function socketUrl(directory: string): string {
+	return `postgresql://hobo@${encodeURIComponent(directory)}/postgres`;
+}
 
 export interface LaneProbe {
 	env(name: string): string | undefined;
@@ -52,6 +65,10 @@ export function planLane(probe: LaneProbe): LanePlan {
 		kind: "unavailable",
 		reason: `no PostgreSQL >= ${MIN_MAJOR}: set HOBO_TEST_POSTGRES_URL, start a Docker engine, or install postgresql-${MIN_MAJOR}+ server binaries`,
 	};
+}
+
+export function serverRequired(ci: string | undefined): boolean {
+	return ci !== undefined && ci !== "" && ci !== "false";
 }
 
 function majorOf(binDir: string): number | undefined {
@@ -97,6 +114,33 @@ export function systemProbe(): LaneProbe {
 		isRoot: () => process.getuid?.() === 0,
 		hasPostgresUser: () =>
 			spawnSync("id", ["-u", "postgres"], { stdio: "ignore" }).status === 0,
+	};
+}
+
+export function databaseUrl(serverUrl: string, database: string): string {
+	return serverUrl.replace(
+		/^(postgres(?:ql)?:\/\/[^/?#]*)(?:\/[^?#]*)?/u,
+		`$1/${database}`,
+	);
+}
+
+export async function createOwnDatabase(
+	serverUrl: string,
+): Promise<Readonly<{ url: string; drop(): Promise<void> }>> {
+	const name = `hobo_eventstore_${randomUUID().replaceAll("-", "")}`;
+	const admin = async (sql: string) => {
+		const client = new pg.Client({ connectionString: serverUrl });
+		await client.connect();
+		try {
+			await client.query(sql);
+		} finally {
+			await client.end();
+		}
+	};
+	await admin(`CREATE DATABASE ${name}`);
+	return {
+		url: databaseUrl(serverUrl, name),
+		drop: () => admin(`DROP DATABASE ${name} WITH (FORCE)`),
 	};
 }
 
@@ -168,13 +212,13 @@ async function startLocal(
 			"-l",
 			join(dir, "server.log"),
 			"-o",
-			`-k ${dir} -c listen_addresses='' -c fsync=off -c max_connections=300`,
+			`-k ${dir} -c listen_addresses='' -c fsync=off ${SERVER_SETTINGS.join(" ")}`,
 			"-w",
 			"start",
 		],
 		runAsPostgres,
 	);
-	const url = `postgresql://hobo@/postgres?host=${encodeURIComponent(dir)}`;
+	const url = socketUrl(dir);
 	await waitForServer(url, 30_000);
 	return {
 		url,
@@ -193,7 +237,21 @@ async function startLocal(
 	};
 }
 
+async function freePort(): Promise<number> {
+	const server = createServer();
+	await new Promise<void>((resolve, reject) => {
+		server.once("error", reject);
+		server.listen(0, "127.0.0.1", resolve);
+	});
+	const address = server.address();
+	await new Promise((resolve) => server.close(resolve));
+	if (address === null || !(address instanceof Object))
+		throw new Error("the free-port probe listened on no TCP port");
+	return address.port;
+}
+
 async function startContainer(image: string): Promise<RunningLane> {
+	const port = await freePort();
 	const started = spawnSync(
 		"docker",
 		[
@@ -203,14 +261,15 @@ async function startContainer(image: string): Promise<RunningLane> {
 			"-e",
 			"POSTGRES_USER=hobo",
 			"-e",
-			"POSTGRES_PASSWORD=hobo-local-tests-only",
+			"POSTGRES_HOST_AUTH_METHOD=trust",
 			"-e",
 			"POSTGRES_DB=hobo",
+			"-e",
+			`PGPORT=${port}`,
 			"-p",
-			"127.0.0.1::5432",
+			`127.0.0.1:${port}:${port}`,
 			image,
-			"-c",
-			"max_connections=300",
+			...SERVER_SETTINGS,
 		],
 		{ encoding: "utf8" },
 	);
@@ -221,14 +280,7 @@ async function startContainer(image: string): Promise<RunningLane> {
 		spawnSync("docker", ["rm", "-f", "-v", id], { stdio: "ignore" });
 	};
 	try {
-		const port = spawnSync("docker", ["port", id, "5432/tcp"], {
-			encoding: "utf8",
-		})
-			.stdout.trim()
-			.split("\n")[0];
-		const hostPort = /:(\d+)$/u.exec(port ?? "")?.[1];
-		if (hostPort === undefined) throw new Error(`no mapped port for ${id}`);
-		const url = `postgresql://hobo:hobo-local-tests-only@127.0.0.1:${hostPort}/hobo`;
+		const url = `postgresql://hobo@127.0.0.1:${port}/hobo`;
 		await waitForServer(url, 90_000);
 		return { url, description: `container ${image}`, containerId: id, stop };
 	} catch (error) {

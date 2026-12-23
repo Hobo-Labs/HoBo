@@ -1,4 +1,6 @@
 ---
+import { regions } from "../lib/examples/live/hosting-needs";
+import { PROVIDERS, providers } from "../lib/examples/live/types";
 import Icon from "./ExampleIcon.astro";
 import "../styles/routing-rules.css";
 ---
@@ -55,6 +57,60 @@ import "../styles/routing-rules.css";
 				<div data-outcome role="status">
 					<Icon name="route" size={22} />
 					<p><strong data-prediction></strong><span data-explanation></span></p>
+				</div>
+				<div data-hosting hidden>
+					<fieldset data-needs>
+						<legend>Keep it online</legend>
+						<label
+							>First-month limit
+							<span
+								>$<input
+									type="number"
+									name="hosting-limit"
+									min="0"
+									max="10000"
+									step="0.01"
+									inputmode="decimal"
+									required
+								/></span
+							></label
+						>
+						<label
+							>Region
+							<select name="hosting-region">
+								{regions.map((region) => <option>{region}</option>)}
+							</select></label
+						>
+						<label
+							>Credit
+							<select name="credit-provider">
+								<option value="">None</option>
+								{providers.map((id) => <option value={id}>{PROVIDERS[id].label}</option>)}
+							</select></label
+						>
+						<div data-credit hidden>
+							<label
+								>Credit left
+								<span
+									>$<input
+										type="number"
+										name="credit-amount"
+										min="0.01"
+										max="10000"
+										step="0.01"
+										inputmode="decimal"
+										required
+									/></span
+								></label
+							>
+							<label>Ends on (UTC) <input type="date" name="credit-expires" min="2020-01-01" max="9999-12-31" required /></label>
+						</div>
+						<label class="check"
+							><input type="checkbox" name="connected-only" />Only use accounts I’ve connected</label
+						>
+					</fieldset>
+					<strong data-recommended role="status"></strong>
+					<div data-plans></div>
 				</div>
 			</div>
 		</div>

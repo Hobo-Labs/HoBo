@@ -140,6 +140,28 @@ Every member and witness needs its own id: a repeated id is refused with
 - Live subscriptions follow the writer, but delivery across a move is not yet
   proven when writes race the move.
 
+## Tenant keys
+
+`createPostgresTenantKeyStore({ pool, schema })` keeps the wrapped data keys that
+make a tenant's journal erasable, for the `TenantKeyStore` port of
+`@hobo/control-plane/tenant-lifecycle`. It holds keys only as the owner's wrapper
+encrypted them. Shredding a key deletes its row and leaves a tombstone in the same
+transaction, then tries to vacuum the table. A failed vacuum does not fail the
+shred. The next shred tries again. Triggers refuse to update, delete or truncate
+tombstones, so a shredded key is never minted again. Create the pool with
+`createPgPool`, which survives a server that drops a connection in use. Shredding a tenant also deletes the key of
+every person in it. One advisory lock per tenant orders minting and shredding
+across processes.
+
+Give the keys a schema of their own on a server or database that journal backups
+do not cover. The scheduled fleet backups copy only the journal's schema. No query
+returns a deleted row, but its bytes, still encrypted by the owner's wrapper, can
+stay in the table's file until PostgreSQL reuses the space, and in backups and
+write-ahead logs until they expire. Keep those for less time than you promise for
+an erasure, and destroy the wrapper secret to retire every key at once. Losing this
+schema makes every sealed event unreadable, so it needs a backup of its own.
+`test/tenant-keys.test.ts` runs these rules on the live lane.
+
 ## Defaults
 
 Mirrors `CD_DEFAULTS` (PostgreSQL 16 or newer; statement timeout 5 s;
@@ -219,7 +241,15 @@ Every point also carries `db.system=postgresql`, `hobo.storage.schema` and
 available of `HOBO_TEST_POSTGRES_URL`, a Docker engine (digest-pinned
 `postgres:17-alpine`), or local PostgreSQL ≥ 16 binaries (an ephemeral
 cluster). With none available, each live suite is skipped and the reason is
-in its name. `HOBO_STORAGE_POSTGRES_LANE=off` skips the lane on purpose.
+in its name. `HOBO_STORAGE_POSTGRES_LANE=off` skips the lane on purpose. When `CI`
+is set, a run with no server fails before any test starts, whatever the reason.
+The server it starts accepts local connections without a password and runs
+with `wal_level=logical`. The setup exports its address as
+`HOBO_TEST_POSTGRES_URL` until the run ends, so in a run that spans packages
+(`pnpm run test:coverage`) every suite gated on that variable uses it too.
+This package's suites run in a database of their own on that server: the role
+isolation proof reads every function in its database, so another package's
+`SECURITY DEFINER` function would fail it.
 The statement-timeout test migrates and seeds its schema through a store with
 the default timeout before it opens the 200 ms store, so a slow migration on a
 loaded runner cannot trip the short timeout. The store worker and the PACT

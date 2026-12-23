@@ -1,7 +1,79 @@
 {
-  "supported": 13,
-  "total": 13,
+  "supported": 25,
+  "total": 25,
   "definitions": [
+    {
+      "name": "ApplicationText",
+      "file": "application.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "ApplicationTime",
+      "file": "application.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "ApplicationMebibyte",
+      "file": "application.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "ApplicationAddress",
+      "file": "application.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "ApplicationGuide",
+      "file": "application.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "ApplicationIdentifier",
+      "file": "application.cue",
+      "line": 13,
+      "supported": true
+    },
+    {
+      "name": "ApplicationScope",
+      "file": "application.cue",
+      "line": 14,
+      "supported": true
+    },
+    {
+      "name": "ApplicationService",
+      "file": "application.cue",
+      "line": 20,
+      "supported": true
+    },
+    {
+      "name": "ApplicationCapacity",
+      "file": "application.cue",
+      "line": 26,
+      "supported": true
+    },
+    {
+      "name": "ApplicationCharge",
+      "file": "application.cue",
+      "line": 30,
+      "supported": true
+    },
+    {
+      "name": "ApplicationLog",
+      "file": "application.cue",
+      "line": 35,
+      "supported": true
+    },
+    {
+      "name": "ApplicationObservation",
+      "file": "application.cue",
+      "line": 41,
+      "supported": true
+    },
     {
       "name": "ManagementEnvelope",
       "file": "management.cue",

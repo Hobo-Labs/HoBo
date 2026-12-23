@@ -60,6 +60,10 @@
 			"types": "./dist/insights/usage.d.ts",
 			"default": "./dist/insights/usage.js"
 		},
+		"./stranded-sweep": {
+			"types": "./dist/stranded-sweep.d.ts",
+			"default": "./dist/stranded-sweep.js"
+		},
 		"./runner-routing/tiers": {
 			"types": "./dist/runner-routing/tiers.d.ts",
 			"default": "./dist/runner-routing/tiers.js"
@@ -129,6 +133,6 @@
 		"@types/pg": "8.23.1",
 		"fast-check": "^4.9.0",
 		"pg": "8.23.1",
-		"testcontainers": "11.8.1"
+		"testcontainers": "12.2.3"
 	}
 }
