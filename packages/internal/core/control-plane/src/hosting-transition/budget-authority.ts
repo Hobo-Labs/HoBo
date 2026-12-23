@@ -25,6 +25,7 @@ export interface SharedHostingBudgetAuthority {
 		reservationId: string;
 		planHash: string;
 		commitment: HostingPlanCommitment;
+		intent?: "deploy" | "decommission";
 	}): Promise<
 		{ ok: true; reservationId: string } | { ok: false; reason: string }
 	>;
@@ -50,6 +51,7 @@ export interface SharedHostingBudgetAuthority {
 			settledMicros: number;
 			evidenceRef: string;
 			sourceStoppedEvidenceRef: string;
+			outcome?: "deployed" | "decommissioned" | "restored";
 		},
 	): Promise<{ ok: true } | { ok: false; reason: string }>;
 }
