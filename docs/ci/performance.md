@@ -819,7 +819,8 @@ dependency has a command (Vitest, for example) or is named by no file, when a wo
 resolutions changes, or when either lockfile cannot be compared. The pull request, its merge group
 and the checkpoint check share this plan through `withDependencyScope`. The full gate on main and the
 job scope planner do not use it and stay repository-wide. These edits always install the full
-workspace, because only a full install checks that the lockfile is in the form pnpm writes.
+workspace, because only a full install checks that the lockfile is in the form pnpm writes. The CI
+health job checks out `locked-dependencies.mts` because `affected-lanes.mts` loads it.
 
 `scripts/ci/plan-replay.mts` replays the planner over the last N main commits (`--count=100`), each
 with its parent as the base, and prints whole/subset counts. `--before=REF` compares against the
