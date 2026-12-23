@@ -42,7 +42,6 @@ const REASONS = [
 	"UNKNOWN_OUTCOME",
 	"INSUFFICIENT_EVIDENCE",
 	"RECOVERY_UNAVAILABLE",
-	"OUTSIDE_WINDOW",
 	"REVOKED",
 ];
 export type ReleaseReader = Readonly<{
@@ -72,6 +71,7 @@ export type ReleaseReadDetails = Readonly<{
 		}>;
 	}>;
 	pendingApprovals?: number;
+	closedWindowSteps?: readonly string[];
 	reasons?: readonly string[];
 	nextActions?: readonly (typeof ACTIONS)[number][];
 }>;
@@ -496,33 +496,31 @@ export async function releaseView(
 				item.rolloutStatus === "READY" || item.rolloutStatus === "PENDING",
 		);
 	const breached = desired.filter((item) => item.breach);
-	if (
-		withdrawn ||
-		review === "rejected" ||
-		(desired.length > 0 &&
-			desired.every((item) => item.breach || item.rolloutStatus === "READY"))
-	)
-		facts.reasons = facts.reasons.filter(
-			(reason) => reason !== "OUTSIDE_WINDOW",
-		);
+	const outsideWindow = desired.some(
+		(item) =>
+			item.rolloutStatus !== "READY" &&
+			!item.breach &&
+			details?.closedWindowSteps?.includes(item.stepId),
+	);
 	if (
 		breached.some((item) => !item.breach?.previous) &&
 		!facts.reasons.includes("RECOVERY_UNAVAILABLE")
 	)
 		facts.reasons.push("RECOVERY_UNAVAILABLE");
-	const decisionReason = withdrawn
-		? "REVOKED"
-		: review === "rejected"
-			? "DENIED"
-			: breached.length > 0
-				? "HEALTH_BREACH"
-				: (facts.pendingApprovals ?? 0) > 0
-					? "APPROVAL_REQUIRED"
-					: facts.health !== "healthy" && facts.reasons.length === 0 && !tracked
-						? "HEALTH_UNKNOWN"
-						: undefined;
-	if (decisionReason !== undefined && !facts.reasons.includes(decisionReason))
-		facts.reasons.push(decisionReason);
+	const decisions = [
+		withdrawn && "REVOKED",
+		!withdrawn && review === "rejected" && "DENIED",
+		!withdrawn && review !== "rejected" && outsideWindow && "OUTSIDE_WINDOW",
+		(breached.length > 0 || facts.health === "unhealthy") && "HEALTH_BREACH",
+		!withdrawn && (facts.pendingApprovals ?? 0) > 0 && "APPROVAL_REQUIRED",
+	].filter((reason) => reason !== false);
+	facts.reasons = [...new Set([...facts.reasons, ...decisions])];
+	if (
+		!facts.reasons.length &&
+		!tracked &&
+		(facts.health === "unknown" || facts.health === "stale")
+	)
+		facts.reasons.push("HEALTH_UNKNOWN");
 	const trails = index.trails?.history(subject, operation?.stepId);
 	const summary = {
 		trails: trails?.length ? trails : undefined,

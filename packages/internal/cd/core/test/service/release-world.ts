@@ -33,6 +33,7 @@ const asset = hash("asset");
 type ReaderFixture = {
 	through?: EventPosition | undefined;
 	healthy?: boolean;
+	unhealthy?: boolean;
 	wrongRevision?: boolean;
 	principal: string;
 	tenant: string;
@@ -40,6 +41,7 @@ type ReaderFixture = {
 	allowed: boolean;
 	pendingApprovals?: number;
 	reasons?: string[];
+	closedWindowSteps?: string[];
 };
 type Rollout = Readonly<{
 	version?: string;
@@ -95,13 +97,14 @@ export function releaseWorld() {
 				},
 				pendingApprovals: accessState.pendingApprovals ?? 1,
 				nextActions: ["approve", "execute", "retry", "resolve-uncertain"],
+				closedWindowSteps: accessState.closedWindowSteps ?? [],
 				reasons: accessState.reasons ?? [
 					"APPROVAL_REQUIRED",
 					"private-operator",
 				],
 				health: accessState.healthy
 					? {
-							state: "healthy",
+							state: accessState.unhealthy ? "unhealthy" : "healthy",
 							action: "advance",
 							reason: "HEALTHY",
 							verdict: 1,
@@ -348,24 +351,49 @@ export function releaseWorld() {
 			targetId,
 		};
 	}
-	async function settle(status: "READY" | "HEALTH_BREACH", rollout: Rollout) {
-		const deployed = await deploy(false, "host", rollout);
+	type Deployed = Awaited<ReturnType<typeof deploy>>;
+	async function observe(
+		{ plan, planId }: Deployed,
+		status: "READY" | "POLICY" | "HEALTH_BREACH",
+		expectedSeq = 0,
+	) {
 		await store.append(
-			releaseRolloutStream(deployed.plan),
+			releaseRolloutStream(plan),
 			[
 				{
 					type: "release.StepObserved",
 					data: {
-						planDigest: deployed.planId,
+						planDigest: planId,
 						stepId: "publish",
-						startedAt: clock.now(),
+						startedAt: T0,
 						status,
 					},
 				},
 			],
-			{ tenant, actor: ctx.principal, expectedSeq: 0 },
+			{ tenant, actor: ctx.principal, expectedSeq },
 		);
+	}
+	async function settle(status: "READY" | "HEALTH_BREACH", rollout: Rollout) {
+		const deployed = await deploy(false, "host", rollout);
+		await observe(deployed, status);
 		return deployed;
+	}
+	async function withdraw(id: string, version: string) {
+		await store.append(
+			CD_STREAMS.release(hash(JSON.stringify([tenant, app, version]))),
+			[
+				{
+					type: CD_EVENTS.ReleaseWithdrawn,
+					data: {
+						releaseId: id,
+						withdrawnAt: new Date(ctx.now()).toISOString(),
+						withdrawnBy: "private-operator",
+						reason: "private-reason",
+					},
+				},
+			],
+			{ tenant, actor: ctx.principal, expectedSeq: 1 },
+		);
 	}
 	return {
 		api,
@@ -379,5 +407,7 @@ export function releaseWorld() {
 		prepare,
 		deploy,
 		settle,
+		observe,
+		withdraw,
 	};
 }

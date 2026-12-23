@@ -261,9 +261,9 @@ Release, plan, and operation reads give the decision behind a hold in the
 | `REVOKED`, `DENIED` | The release was withdrawn, or a reviewer rejected the plan. |
 | `OUTSIDE_WINDOW` | The change window is closed and at least one destination is unfinished. |
 | `APPROVAL_REQUIRED` | The plan waits for an independent approval. |
-| `HEALTH_BREACH` | A step failed its health policy. |
+| `HEALTH_BREACH` | A step failed its health policy, or the current sample is unhealthy. |
 | `RECOVERY_UNAVAILABLE` | A step failed, and the journal holds no healthy, unwithdrawn revision to return to. |
-| `HEALTH_UNKNOWN` | No applicable health sample exists yet and nothing else holds the release. |
+| `HEALTH_UNKNOWN` | No current health sample applies and nothing else holds the release. |
 | `INSUFFICIENT_EVIDENCE` | A submitted operation ended without a proven result. |
 
 Each `desired` entry also carries what the journal proves about its
@@ -273,9 +273,11 @@ destination:
   every step. A promoted candidate appears there with its own digest. A partial
   rollout does not replace it.
 - `breach` appears on a failed step with the decision `reason`. `previous` names
-  the healthy release, plan, version and digest at the time of the failure.
+  the newest healthy release, plan, version and digest from before the failure.
   `restoredBy` names the plan that later restored that release and passed.
 
-A withdrawn release is never offered as `stable` or `previous`. The view reads
+A withdrawn release is never offered as `stable` or `previous`, and neither is
+a revision that later failed on the same destination. An earlier healthy
+revision takes its place. The view reads
 the HoBo journal only, so a revision changed directly at the provider does not
 appear in either field.

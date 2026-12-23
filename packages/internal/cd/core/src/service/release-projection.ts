@@ -146,8 +146,8 @@ export const RELEASE_ROLLOUT_STATUSES = [
 ] as const;
 type RolloutStatus = (typeof RELEASE_ROLLOUT_STATUSES)[number];
 type BreachLink = {
-	previous: VerifiedRevision | undefined;
-	restoredBy?: Digest;
+	healthy: readonly VerifiedRevision[];
+	restored?: VerifiedRevision;
 };
 type DestinationLineage = Readonly<{
 	stable?: VerifiedRevision;
@@ -241,10 +241,15 @@ export function releaseProjection(
 	const proposers = new Map<string, ReadonlySet<string>>();
 	const scheduled = new Map<string, JsonObject>();
 	const admitted = new Map<string, PlanEntry>();
-	const verified = new Map<string, VerifiedRevision>();
+	const verified = new Map<string, VerifiedRevision[]>();
+	const regressed = new Set<string>();
 	const breaches = new Map<string, BreachLink[]>();
 	const destinationKey = (app: string, target: PlanEntry["desired"][number]) =>
 		JSON.stringify([app, target.targetId, target.memberKey]);
+	const revisionKey = (
+		destination: string,
+		{ releaseId, revision }: Pick<VerifiedRevision, "releaseId" | "revision">,
+	) => JSON.stringify([destination, releaseId, revision]);
 	function settle(
 		plan: PlanEntry,
 		release: ReleaseEntry,
@@ -252,8 +257,21 @@ export function releaseProjection(
 		step: StepView,
 	) {
 		const key = destinationKey(release.app, target);
+		const candidate: VerifiedRevision = {
+			releaseId: plan.releaseId,
+			planId: plan.planId,
+			version: release.version,
+			revision: target.revision,
+		};
+		const candidateKey = revisionKey(key, candidate);
+		const history = verified.get(key) ?? [];
 		if (step.status === "HEALTH_BREACH") {
-			step.breach = { previous: verified.get(key) };
+			regressed.add(candidateKey);
+			step.breach = {
+				healthy: history.filter(
+					(revision) => revisionKey(key, revision) !== candidateKey,
+				),
+			};
 			breaches.set(key, [...(breaches.get(key) ?? []), step.breach]);
 			return;
 		}
@@ -273,32 +291,38 @@ export function releaseProjection(
 		)
 			for (const breach of breaches.get(key) ?? [])
 				if (
-					breach.previous?.releaseId === plan.releaseId &&
-					breach.previous.revision === target.revision
+					breach.healthy.some(
+						(revision) => revisionKey(key, revision) === candidateKey,
+					)
 				)
-					breach.restoredBy = plan.planId;
+					breach.restored = candidate;
 		breaches.delete(key);
-		verified.set(key, {
-			releaseId: plan.releaseId,
-			planId: plan.planId,
-			version: release.version,
-			revision: target.revision,
-		});
+		regressed.delete(candidateKey);
+		verified.set(key, [...history, candidate]);
 	}
-	const retained = (revision: VerifiedRevision | undefined) =>
-		revision && !releases.get(revision.releaseId)?.withdrawn
-			? revision
-			: undefined;
 	function lineage(
 		plan: PlanEntry,
 		target: PlanEntry["desired"][number],
 		breach: BreachLink | undefined,
 	): DestinationLineage {
 		const app = releases.get(plan.releaseId)?.app;
-		const stable = app
-			? retained(verified.get(destinationKey(app, target)))
-			: undefined;
-		const previous = retained(breach?.previous);
+		if (!app) return {};
+		const key = destinationKey(app, target);
+		const usable = (revision: VerifiedRevision) =>
+			!releases.get(revision.releaseId)?.withdrawn &&
+			!regressed.has(revisionKey(key, revision));
+		const stable = verified.get(key)?.filter(usable).at(-1);
+		const { restored } = breach ?? {};
+		const candidates = breach?.healthy.filter(usable) ?? [];
+		const recovered =
+			restored &&
+			candidates
+				.filter(
+					(revision) =>
+						revisionKey(key, revision) === revisionKey(key, restored),
+				)
+				.at(-1);
+		const previous = recovered ?? candidates.at(-1);
 		return {
 			...(stable && { stable }),
 			...(breach && {
@@ -307,7 +331,7 @@ export function releaseProjection(
 					...(previous && {
 						previous: {
 							...previous,
-							...(breach.restoredBy && { restoredBy: breach.restoredBy }),
+							...(recovered && restored && { restoredBy: restored.planId }),
 						},
 					}),
 				},
@@ -720,7 +744,6 @@ export function releaseProjection(
 					!status ||
 					status === "PAUSED" ||
 					plan.paused ||
-					step.status === "READY" ||
 					step.status === "HEALTH_BREACH" ||
 					startedAt === undefined ||
 					compareInstants(instant(startedAt), instant(reader.ctx.now())) > 0 ||
@@ -746,6 +769,10 @@ export function releaseProjection(
 							)))
 				)
 					return;
+				if (step.status === "READY" && status !== "HEALTH_BREACH") {
+					plan.rolloutVersion = seq;
+					return;
+				}
 				step.status = status;
 				step.startedAt = startedAt;
 				if (status === "READY" || status === "HEALTH_BREACH")

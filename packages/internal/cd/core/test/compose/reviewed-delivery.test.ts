@@ -751,10 +751,10 @@ describe("reviewed delivery through SDK composition", () => {
 		};
 		await expect(delivery.current(ctx)).rejects.toThrow();
 	});
-	it("reports a closed change window and withholds execution until it opens", async () => {
+	it("offers execution to the executor alone and withholds it while the change window is closed", async () => {
 		const { approve, ctx, delivery, state } = fixture();
 		await approve();
-		const read = async () => {
+		const read = async (principal = ctx.principal) => {
 			const { plan } = await delivery.current(ctx);
 			return delivery.details(
 				{
@@ -763,16 +763,19 @@ describe("reviewed delivery through SDK composition", () => {
 					planId: plan.planDigest,
 					operationId: undefined,
 				},
-				ctx,
+				{ ...ctx, principal },
 			);
 		};
+		expect(await read({ kind: "agent", id: "producer" })).toMatchObject({
+			nextActions: [],
+		});
 		expect(await read()).toMatchObject({
-			reasons: [],
+			closedWindowSteps: [],
 			nextActions: ["execute"],
 		});
 		state.row = { ...state.row, windowOpen: false };
 		expect(await read()).toMatchObject({
-			reasons: ["OUTSIDE_WINDOW"],
+			closedWindowSteps: ["deploy"],
 			nextActions: [],
 		});
 	});

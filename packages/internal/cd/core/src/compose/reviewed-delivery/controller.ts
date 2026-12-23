@@ -793,13 +793,9 @@ export function createReviewedDelivery<
 					r.nodes.find((n) => n.operationId === subject.operationId) ?? r
 				).step.assurance,
 				pendingApprovals: history.version === 1 ? 1 : 0,
-				reasons: r.nodes.some(
-					(n) =>
-						!n.input.windowOpen &&
-						(!subject.operationId || n.operationId === subject.operationId),
-				)
-					? ["OUTSIDE_WINDOW"]
-					: [],
+				closedWindowSteps: r.nodes
+					.filter(({ input }) => !input.windowOpen)
+					.map(({ step }) => step.stepId),
 			};
 		},
 	};
