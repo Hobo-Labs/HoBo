@@ -14,6 +14,7 @@ import {
 	type FinancialRoutingDisclosure as WireFinancialRoutingDisclosure,
 	type MatchDecided as WireMatchDecided,
 } from "./_generated/cloud_pb.js";
+import type { RecoveryEvidenceRecord } from "./_generated/cue/hobo/types.js";
 import {
 	type DeploymentPlan,
 	type FinancialRoutingDisclosure,
@@ -47,6 +48,7 @@ export const CLOUD_EVENTS = Object.freeze({
 	DeploymentTransitionStarted: "deployment.TransitionStarted",
 	DeploymentTransitionCompleted: "deployment.TransitionCompleted",
 	DeploymentReopened: "deployment.Reopened",
+	RecoveryEvidenceRecorded: "deployment.RecoveryEvidenceRecorded",
 	DeploymentClaimed: "deployment.Claimed",
 	// Crypto-shred erasure REQUEST for a data subject (HOBO-295). Append-only —
 	// historical events are never rewritten; projections redact the subject on
@@ -458,6 +460,12 @@ export function deploymentTransitionCompleted(
 	data: DeploymentTransitionData,
 ): EventInput {
 	return { type: CLOUD_EVENTS.DeploymentTransitionCompleted, data };
+}
+
+export function recoveryEvidenceRecorded(
+	data: RecoveryEvidenceRecord,
+): EventInput {
+	return { type: CLOUD_EVENTS.RecoveryEvidenceRecorded, data };
 }
 
 export function deploymentReopened(data: {

@@ -1,3 +1,4 @@
+import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -12,9 +13,6 @@ import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 
 import { checkPrScope } from "../checks/pr-scope.mts";
-import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
-
-for (const name of GIT_LOCATION_VARIABLES) delete process.env[name];
 
 const root = join(import.meta.dirname, "../..");
 const env = {

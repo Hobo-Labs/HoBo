@@ -10,10 +10,13 @@ export function routingBudget(tenantId: string) {
 		policyRevision: "r1",
 	};
 
-	const accounting = ["usage", "credit", "usage"].map((kind) =>
-		kind === "usage"
-			? { type: "meter.UsageRecorded", data: { ...identity, costUsd: 100 } }
-			: { type: "budget.CreditApplied", data: { ...identity, amountUsd: 100 } },
+	const accounting = Array.from({ length: 10 }, (_, sample) =>
+		sample % 2 === 0
+			? {
+					type: "meter.UsageRecorded",
+					data: { ...identity, costUsd: sample === 0 ? 81 : 2 },
+				}
+			: { type: "budget.CreditApplied", data: { ...identity, amountUsd: 2 } },
 	);
 	const signals = foldBudgetSignals(accounting, {
 		budgetUsd: 100,

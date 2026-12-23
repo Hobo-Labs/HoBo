@@ -80,6 +80,26 @@ describe("Rivet actor inbox lifecycle", () => {
 		}
 	});
 
+	it("rejects commands on a fenced stream without blocking the inbox", () => {
+		const journal = createActorLocalJournal();
+		try {
+			const actor = createRivetActorHost({ journal });
+			journal.acquireLease(streamId, "worker", 0, 1);
+			for (const commandId of ["a", "b"]) {
+				actor.accept(command(commandId, 2, 0));
+				expect(() => actor.processNext(identity, add, 0)).toThrow(/fenced/);
+				expect(journal.loadCommand(streamId, commandId)).toMatchObject({
+					status: "failed-terminal",
+					resultJson: JSON.stringify({ code: "MISSING_FENCE" }),
+				});
+			}
+			expect(actor.processNext(identity, add, 0)).toBeUndefined();
+			expect(journal.readFacts(streamId)).toEqual([]);
+		} finally {
+			journal.close();
+		}
+	});
+
 	it("commits chained commands when command ids are not in submission order", () => {
 		const journal = createActorLocalJournal();
 		try {

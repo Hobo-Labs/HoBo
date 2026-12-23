@@ -1,6 +1,6 @@
 {
   "id": "pinned-images-docker",
-  "name": "Pinned container images (Testcontainers)",
+  "name": "Pinned container images",
   "from": "scripts/ci/lanes/pinned-images-docker.sh",
   "events": [
     "pull_request",
@@ -12,12 +12,14 @@
     "packages/internal/providers/ci/gh-actions/test/pinned-postgres-testcontainers.test.ts",
     "packages/internal/providers/ci/gh-actions/test/fixtures/start-container.ts",
     "packages/internal/providers/ci/gh-actions/package.json",
+    "packages/internal/providers/packs/postgres-oci/**",
+    "packages/internal/providers/packs/framework/src/**",
     "pnpm-lock.yaml",
     "scripts/ci/lanes/pinned-images-docker.sh",
     "scripts/ci/lanes/pinned-images-docker.json"
   ],
   "turbo": true,
-  "seconds": 40,
+  "seconds": 60,
   "needs": {
     "install": true,
     "browser": false,
@@ -27,5 +29,5 @@
   },
   "privileged": null,
   "timeout_minutes": 20,
-  "notes": "Pulls each digest-pinned catalog image from Docker Hub through Testcontainers and connects to the pinned Postgres, so the pin is checked for the runner's architecture. HOBO_DOCKER_LANE=1 enables the suite, which fails without a Docker engine. New lane, no replaced job: seconds is estimated from the suite's 13.5 s Testcontainers start in merge-group run 50572609213 (job 156048141294) plus the package build closure."
+  "notes": "Pulls each digest-pinned catalog image from Docker Hub through Testcontainers and connects to the pinned Postgres, so the pin is checked for the runner's architecture. HOBO_DOCKER_LANE=1 enables the suite, which fails without a Docker engine. HOBO_TEST_POSTGRES_OCI=1 runs every PostgreSQL pack conformance case in the pack's pinned container, once per password method (15 s on four cores). New lane, no replaced job: seconds is estimated from the suite's 13.5 s Testcontainers start in merge-group run 50572609213 (job 156048141294) plus the package build closure."
 }
