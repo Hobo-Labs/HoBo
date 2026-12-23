@@ -51,6 +51,6 @@
 		"test": "vitest run --config ../../../../vitest.config.ts test/ --exclude '**/*.integration.test.ts' && pnpm run test:behavior",
 		"test:behavior": "node --import ../../../../scripts/lib/ts-loader.mts node_modules/@cucumber/cucumber/bin/cucumber.js --config features/cucumber.yaml",
 		"test:unit": "vitest run --config ../../../../vitest.config.ts test/ --exclude '**/*.integration.test.ts'",
-		"test:integration": "vitest run --config ../../../../vitest.config.ts .integration.test. --passWithNoTests"
+		"test:integration": "vitest run --config ../../../../vitest.config.ts .integration.test."
 	}
 }
