@@ -11,6 +11,8 @@ import * as Layer from "effect/Layer";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	ApproverId,
+	BuildAlias,
+	BuildDigest,
 	CampTargetId,
 	CdCampRealizer,
 	CdDeliveryFlow,
@@ -21,8 +23,6 @@ import {
 	DeliveryFlowTarget,
 	DeliveryRunId,
 	EpochMs,
-	FreightAlias,
-	FreightDigest,
 	NonEmptyReason,
 	NonNegativeCount,
 	RealizationRef,
@@ -74,7 +74,7 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 		const promoId = CdPromotionId.make("promo-http-1");
 		const fanoutId = CdFanoutId.make("fanout-http-1");
 		const campId = CampTargetId.make("camp-us-east");
-		const digest = FreightDigest.make("sha256:http-v1");
+		const digest = BuildDigest.make("sha256:http-v1");
 
 		const InMemoryWorld = createCdReleaseInMemoryLayer(
 			RealizerStub,
@@ -86,7 +86,7 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 				const reqReceipt = yield* client.RequestCdPromotion({
 					aggregateId: promoId,
 					campId,
-					freightDigest: digest,
+					buildDigest: digest,
 					requiresApproval: true,
 				});
 				const pending = yield* client.CdPromotionStatusView.get(promoId, {
@@ -94,7 +94,7 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 				});
 				const fanoutReceipt = yield* client.StartCdFanout({
 					aggregateId: fanoutId,
-					freightDigest: digest,
+					buildDigest: digest,
 					campIds: UniqueCampWave.make([campId]),
 					maxFailures: NonNegativeCount.make(0),
 				});
@@ -127,7 +127,7 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 				const reqReceipt = yield* client.RequestCdPromotion({
 					aggregateId: promoId,
 					campId,
-					freightDigest: digest,
+					buildDigest: digest,
 					requiresApproval: true,
 				});
 				const pending = yield* client.CdPromotionStatusView.get(promoId, {
@@ -154,7 +154,7 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 		const dbPath = join(dir, "cd-release.sqlite");
 		const promoId = CdPromotionId.make("promo-sqlite-1");
 		const campId = CampTargetId.make("camp-eu-central");
-		const digest = FreightDigest.make("sha256:sqlite-v1");
+		const digest = BuildDigest.make("sha256:sqlite-v1");
 
 		const first = createNodeSqliteDriver({ path: dbPath });
 		try {
@@ -169,7 +169,7 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 					const receipt = yield* client.RequestCdPromotion({
 						aggregateId: promoId,
 						campId,
-						freightDigest: digest,
+						buildDigest: digest,
 						requiresApproval: true,
 					});
 					yield* client.CdPromotionStatusView.get(promoId, {
@@ -198,7 +198,7 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 			expect(persisted).toEqual({
 				_tag: "PendingApproval",
 				campId,
-				freightDigest: digest,
+				buildDigest: digest,
 			});
 		} finally {
 			reopened.close();
@@ -269,7 +269,7 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 					deliveryRunId: DeliveryRunId.make("run-router-1"),
 					stageId: StageId.make("dev"),
 					campId: CampTargetId.make("camp-dev"),
-					freightDigest: FreightDigest.make("sha256:router-v1"),
+					buildDigest: BuildDigest.make("sha256:router-v1"),
 					flowKind: "gitops-pull",
 					flowTarget: DeliveryFlowTarget.make("gitops-primary"),
 					previousRevision: null,
@@ -287,7 +287,7 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 					deliveryRunId: DeliveryRunId.make("run-router-2"),
 					stageId: StageId.make("prod"),
 					campId: CampTargetId.make("camp-prod"),
-					freightDigest: FreightDigest.make("sha256:router-v1"),
+					buildDigest: BuildDigest.make("sha256:router-v1"),
 					flowKind: "release-orchestrator",
 					flowTarget: DeliveryFlowTarget.make("release-orchestrator"),
 					previousRevision: null,
@@ -311,7 +311,7 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 					deliveryRunId: DeliveryRunId.make("run-router-missing"),
 					stageId: StageId.make("prod"),
 					campId: CampTargetId.make("camp-prod"),
-					freightDigest: FreightDigest.make("sha256:router-v1"),
+					buildDigest: BuildDigest.make("sha256:router-v1"),
 					flowKind: "agent-pull",
 					flowTarget: DeliveryFlowTarget.make("unregistered-engine"),
 					previousRevision: null,
@@ -323,11 +323,11 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 		expect(Exit.isFailure(missingExit)).toBe(true);
 	});
 
-	it("persists Freight, Stage, and Pull DeliveryRun over real HTTP and SQLite restarts", async () => {
+	it("persists builds, Stage, and Pull DeliveryRun over real HTTP and SQLite restarts", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-cd-kargo-sqlite-"));
 		tempDirs.push(dir);
 		const dbPath = join(dir, "kargo-pull.sqlite");
-		const digest = FreightDigest.make("sha256:kargo-sqlite-v1");
+		const digest = BuildDigest.make("sha256:kargo-sqlite-v1");
 		const stageId = StageId.make("dev");
 		const runId = DeliveryRunId.make("run-kargo-sqlite-1");
 		const nowMs = EpochMs.make(1_700_000_000_000);
@@ -392,10 +392,10 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 			await Effect.runPromise(
 				Effect.gen(function* () {
 					const client = yield* CdReleaseApi.client;
-					yield* client.RecordFreight({
+					yield* client.RecordBuild({
 						aggregateId: digest,
 						warehouseId: WarehouseId.make("wh-core"),
-						alias: FreightAlias.make("cedar-finch"),
+						alias: BuildAlias.make("cedar-finch"),
 						artifacts: [
 							{
 								kind: "oci-image",
@@ -426,7 +426,7 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 					yield* client.RequestStagePromotion({
 						aggregateId: stageId,
 						deliveryRunId: runId,
-						freightDigest: digest,
+						buildDigest: digest,
 						nowMs,
 						upstreamQualifications: [],
 						manualApprovalExpiresAtMs: null,
@@ -437,7 +437,7 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 						if (
 							runView?._tag === "Completed" &&
 							stageView?._tag === "Idle" &&
-							stageView.currentFreightDigest === digest
+							stageView.currentBuildDigest === digest
 						) {
 							break;
 						}
@@ -463,23 +463,23 @@ describe("@hobo/iac-alchemy/host/cd portable hosting (InMemory, HTTP, SQLite)", 
 			const persisted = await Effect.runPromise(
 				Effect.gen(function* () {
 					const client = yield* CdReleaseApi.clientInProcess;
-					const freightView = yield* client.CdFreightCatalogView.get(digest);
+					const buildView = yield* client.CdBuildCatalogView.get(digest);
 					const stageView = yield* client.CdStageStatusView.get(stageId);
 					const runView = yield* client.CdDeliveryRunStatusView.get(runId);
-					return { freightView, stageView, runView };
+					return { buildView, stageView, runView };
 				}).pipe(Effect.scoped, Effect.provide(ReopenedWorld)),
 			);
 
 			expect(persisted.runView?._tag).toBe("Completed");
 			expect(persisted.stageView?._tag).toBe("Idle");
 			if (persisted.stageView?._tag === "Idle") {
-				expect(persisted.stageView.currentFreightDigest).toBe(digest);
+				expect(persisted.stageView.currentBuildDigest).toBe(digest);
 				expect(persisted.stageView.currentVerified).toBe(true);
 			}
-			expect(persisted.freightView?._tag).toBe("Active");
-			if (persisted.freightView?._tag === "Active") {
+			expect(persisted.buildView?._tag).toBe("Active");
+			if (persisted.buildView?._tag === "Active") {
 				expect(
-					persisted.freightView.qualifications.some(
+					persisted.buildView.qualifications.some(
 						(entry) => entry.stageId === stageId,
 					),
 				).toBe(true);

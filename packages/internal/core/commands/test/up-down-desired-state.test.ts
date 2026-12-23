@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fromJson, type JsonValue as ProtoJson } from "@bufbuild/protobuf";
 import {
+	BuildOrigin,
 	CD_EVENTS,
-	FreightOrigin,
 	SetOrigin,
 	SetRecordSchema,
 } from "@hobo/cd-core";
@@ -20,12 +20,12 @@ import {
 } from "@hobo/control-plane";
 import type { JsonObject } from "@hobo/core/json";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
-import { DELIVERY_REFUSAL, FREIGHT_FILE } from "@hobo/deployment-client";
+import { BUILD_FILE, DELIVERY_REFUSAL } from "@hobo/deployment-client";
 import {
 	createFakeDelivery,
 	type FakeDelivery,
 	type FakeKnobs,
-	fakeFreightManifestCodec,
+	fakeBuildManifestCodec,
 } from "@hobo/deployment-client/testing/cd-delivery-fakes";
 import {
 	createManualClock,
@@ -134,7 +134,7 @@ function harness(
 			deployment: {
 				kind: "cd",
 				cd: fake.cd,
-				freightManifest: fakeFreightManifestCodec,
+				buildManifest: fakeBuildManifestCodec,
 				telemetry: fake.telemetry,
 				now: () => {
 					tick += 1_000;
@@ -191,7 +191,7 @@ type Envelope = {
 		progress: Array<{ type: string; resourceId?: string; detail: string }>;
 		delivery?: {
 			campId: string;
-			freightId: string;
+			buildId: string;
 			alias: string;
 			setId: string;
 			mode: string;
@@ -343,7 +343,7 @@ describe("hobo up declares desired state (D13)", () => {
 		});
 	});
 
-	it("records LOCAL_BUILD Freight, promotes it into the deployment Camp and converges it in-process", async () => {
+	it("records LOCAL_BUILD builds, promotes it into the deployment Camp and converges it in-process", async () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const { runtime, fake } = harness();
 			const result = await cliFor(runtime).run(["up", "--json"], { cwd });
@@ -362,26 +362,26 @@ describe("hobo up declares desired state (D13)", () => {
 			const campId = envelope.data.delivery?.campId ?? "";
 			expect(campId).toBe(envelope.data.deploymentId);
 
-			const record = fake.calls.find((c) => c.port === "freight.record");
+			const record = fake.calls.find((c) => c.port === "build.record");
 			expect(record?.input).toMatchObject({
-				origin: FreightOrigin.LOCAL_BUILD,
+				origin: BuildOrigin.LOCAL_BUILD,
 			});
 			const promote = fake.calls.find((c) => c.port === "promotions.promote");
 			expect(promote?.input).toMatchObject({
 				targets: [campId],
 				intent: "up",
-				freightId: envelope.data.delivery?.freightId,
+				buildId: envelope.data.delivery?.buildId,
 			});
 			expect(fake.calls.some((c) => c.port === "reconcileOnce")).toBe(true);
 		});
 	});
 
-	it("journals freight.Recorded -> set.Created -> deployment.Converged in that order", async () => {
+	it("journals build.Recorded -> set.Created -> deployment.Converged in that order", async () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const { runtime, store } = harness();
 			await cliFor(runtime).run(["up", "--json"], { cwd });
 			const types = await journal(store);
-			const recorded = types.indexOf(CD_EVENTS.FreightRecorded);
+			const recorded = types.indexOf(CD_EVENTS.BuildRecorded);
 			const created = types.indexOf(CD_EVENTS.SetCreated);
 			const converged = types.indexOf(CD_EVENTS.Converged);
 			expect(recorded).toBeGreaterThanOrEqual(0);
@@ -390,7 +390,7 @@ describe("hobo up declares desired state (D13)", () => {
 		});
 	});
 
-	it("re-running up on an unchanged estate creates no duplicate Freight, Set or promotion", async () => {
+	it("re-running up on an unchanged estate creates no duplicate build, Set or promotion", async () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const { runtime, store } = harness();
 			const cli = cliFor(runtime);
@@ -404,13 +404,11 @@ describe("hobo up declares desired state (D13)", () => {
 			const after = await journal(store);
 
 			expect(second.status).toBe("deployed");
-			expect(second.data.delivery?.freightId).toBe(
-				first.data.delivery?.freightId,
-			);
+			expect(second.data.delivery?.buildId).toBe(first.data.delivery?.buildId);
 			expect(second.data.delivery?.setId).toBe(first.data.delivery?.setId);
 			expect(second.data.provisioned).toEqual(first.data.provisioned);
 			for (const type of [
-				CD_EVENTS.FreightRecorded,
+				CD_EVENTS.BuildRecorded,
 				CD_EVENTS.SetCreated,
 				CD_EVENTS.EnvPromoteRequested,
 				CD_EVENTS.Converged,
@@ -438,8 +436,8 @@ describe("hobo up declares desired state (D13)", () => {
 				at((c) => c.port === "progress" && String(c.input).startsWith(prefix));
 			const firstPromote = at((c) => c.port === "promotions.promote");
 			const firstReconcile = at((c) => c.port === "reconcileOnce");
-			expect(line("freight.Recorded")).toBeGreaterThanOrEqual(0);
-			expect(line("freight.Recorded")).toBeLessThan(firstPromote);
+			expect(line("build.Recorded")).toBeGreaterThanOrEqual(0);
+			expect(line("build.Recorded")).toBeLessThan(firstPromote);
 			expect(line("set.Created")).toBeGreaterThan(firstPromote);
 			expect(line("set.Created")).toBeLessThan(firstReconcile);
 			expect(line("deployment.Converged")).toBeGreaterThan(firstReconcile);
@@ -574,28 +572,28 @@ describe("hobo up stays bounded and fail-closed", () => {
 });
 
 describe("hobo up --to and --rollback select desired state", () => {
-	it("--to <alias> re-promotes earlier Freight into the Camp", async () => {
+	it("--to <alias> re-promotes earlier builds into the Camp", async () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const { runtime, store } = harness();
 			const cli = cliFor(runtime);
 			const v1 = envelopeOf((await cli.run(["up", "--json"], { cwd })).stdout);
 			await writeBindle(cwd, HELLO_BINDLE_V2);
 			const v2 = envelopeOf((await cli.run(["up", "--json"], { cwd })).stdout);
-			expect(v2.data.delivery?.freightId).not.toBe(v1.data.delivery?.freightId);
+			expect(v2.data.delivery?.buildId).not.toBe(v1.data.delivery?.buildId);
 
 			const alias = v1.data.delivery?.alias ?? "";
 			const pinned = envelopeOf(
 				(await cli.run(["up", "--to", alias, "--json"], { cwd })).stdout,
 			);
 			expect(pinned.status).toBe("deployed");
-			expect(pinned.data.delivery?.freightId).toBe(v1.data.delivery?.freightId);
+			expect(pinned.data.delivery?.buildId).toBe(v1.data.delivery?.buildId);
 			expect(pinned.data.delivery?.mode).toBe("to");
 			const sets = await campSets(store, v1.data.delivery?.campId ?? "");
-			expect(sets.at(-1)?.freightId).toBe(v1.data.delivery?.freightId);
+			expect(sets.at(-1)?.buildId).toBe(v1.data.delivery?.buildId);
 		});
 	});
 
-	it("--to <freight id> works by id as well as alias", async () => {
+	it("--to <build id> works by id as well as alias", async () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const { runtime } = harness();
 			const cli = cliFor(runtime);
@@ -605,16 +603,16 @@ describe("hobo up --to and --rollback select desired state", () => {
 			const pinned = envelopeOf(
 				(
 					await cli.run(
-						["up", "--to", v1.data.delivery?.freightId ?? "", "--json"],
+						["up", "--to", v1.data.delivery?.buildId ?? "", "--json"],
 						{ cwd },
 					)
 				).stdout,
 			);
-			expect(pinned.data.delivery?.freightId).toBe(v1.data.delivery?.freightId);
+			expect(pinned.data.delivery?.buildId).toBe(v1.data.delivery?.buildId);
 		});
 	});
 
-	it("--to an unknown revision is refused with HOBO_FREIGHT_UNKNOWN and a next step", async () => {
+	it("--to an unknown revision is refused with HOBO_BUILD_UNKNOWN and a next step", async () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const { runtime, store } = harness();
 			const result = await cliFor(runtime).run(
@@ -623,7 +621,7 @@ describe("hobo up --to and --rollback select desired state", () => {
 			);
 			expect(result.exitCode).toBe(1);
 			const envelope = envelopeOf(result.stdout);
-			expect(envelope.code).toBe(DELIVERY_REFUSAL.freightUnknown);
+			expect(envelope.code).toBe(DELIVERY_REFUSAL.buildUnknown);
 			expect(envelope.remediation?.join("\n")).toContain("hobo cd build list");
 			expect(count(await journal(store), CD_EVENTS.SetCreated)).toBe(0);
 		});
@@ -641,7 +639,7 @@ describe("hobo up --to and --rollback select desired state", () => {
 			);
 			expect(rolled.status).toBe("deployed");
 			expect(rolled.data.delivery?.mode).toBe("rollback");
-			expect(rolled.data.delivery?.freightId).toBe(v1.data.delivery?.freightId);
+			expect(rolled.data.delivery?.buildId).toBe(v1.data.delivery?.buildId);
 			expect(fake.calls.some((c) => c.port === "promotions.rollback")).toBe(
 				true,
 			);
@@ -894,7 +892,7 @@ describe("hobo down is a teardown Delta", () => {
 		});
 	});
 
-	it("up after down re-deploys the same Freight with a new Set", async () => {
+	it("up after down re-deploys the same build with a new Set", async () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const { runtime, store } = harness();
 			const cli = cliFor(runtime);
@@ -906,9 +904,7 @@ describe("hobo down is a teardown Delta", () => {
 				(await cli.run(["up", "--json"], { cwd })).stdout,
 			);
 			expect(again.status).toBe("deployed");
-			expect(again.data.delivery?.freightId).toBe(
-				first.data.delivery?.freightId,
-			);
+			expect(again.data.delivery?.buildId).toBe(first.data.delivery?.buildId);
 			expect(again.data.provisioned).toEqual(["assets", "service", "sessions"]);
 			const sets = await campSets(store, first.data.delivery?.campId ?? "");
 			expect(sets.map((s) => s.origin)).toEqual([
@@ -942,7 +938,7 @@ describe("hobo up --anonymous deploy-and-claim", () => {
 			expect(anonymous.data.delivery?.claimHint).toContain("hobo claim");
 			expect(anonymous.data.delivery?.claimHint).toContain("--token-file -");
 			expect(anonymous.data.delivery?.claimHint).not.toMatch(/--token </u);
-			const recorded = fake.calls.find((c) => c.port === "freight.record");
+			const recorded = fake.calls.find((c) => c.port === "build.record");
 			expect(recorded?.input).toMatchObject({
 				manifest: { labels: { "hobo.dev/anonymous": "true" } },
 			});
@@ -953,8 +949,8 @@ describe("hobo up --anonymous deploy-and-claim", () => {
 			);
 			expect(claimed.status).toBe("deployed");
 			expect(claimed.data.identity).toBe("user:ada");
-			expect(claimed.data.delivery?.freightId).toBe(
-				anonymous.data.delivery?.freightId,
+			expect(claimed.data.delivery?.buildId).toBe(
+				anonymous.data.delivery?.buildId,
 			);
 			const after = await journal(store);
 			expect(count(after, CD_EVENTS.SetCreated)).toBe(
@@ -988,8 +984,8 @@ describe("hobo up --anonymous deploy-and-claim", () => {
 	});
 });
 
-describe("hobo up consumes the Freight that hobo build wrote", () => {
-	async function writeFreightFile(
+describe("hobo up consumes the build that hobo build wrote", () => {
+	async function writeBuildFile(
 		cwd: string,
 		fake: FakeDelivery,
 		bindleHash: string,
@@ -1005,7 +1001,7 @@ describe("hobo up consumes the Freight that hobo build wrote", () => {
 			},
 		);
 		const manifest = {
-			schemaVersion: "hobo.freight-manifest/v1",
+			schemaVersion: "hobo.cd.build-manifest/v1",
 			bindle: path
 				.basename(cwd)
 				.toLowerCase()
@@ -1023,17 +1019,17 @@ describe("hobo up consumes the Freight that hobo build wrote", () => {
 			],
 		};
 		await mkdir(path.join(cwd, ".hobo"), { recursive: true });
-		await writeFile(path.join(cwd, FREIGHT_FILE), JSON.stringify(manifest));
+		await writeFile(path.join(cwd, BUILD_FILE), JSON.stringify(manifest));
 		return ref.digest;
 	}
 
-	it("records the build's artifacts as the Freight", async () => {
+	it("records the build's artifacts as the build", async () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const { runtime, fake } = harness();
 			const { canonicalManifestHash, parseManifest } = await import(
 				"@hobo/bindles"
 			);
-			const digest = await writeFreightFile(
+			const digest = await writeBuildFile(
 				cwd,
 				fake,
 				canonicalManifestHash(parseManifest(HELLO_BINDLE)),
@@ -1042,33 +1038,33 @@ describe("hobo up consumes the Freight that hobo build wrote", () => {
 				(await cliFor(runtime).run(["up", "--json"], { cwd })).stdout,
 			);
 			expect(envelope.status).toBe("deployed");
-			const recorded = fake.calls.find((c) => c.port === "freight.record");
+			const recorded = fake.calls.find((c) => c.port === "build.record");
 			expect(recorded?.input).toMatchObject({
 				manifest: { artifacts: [{ digest }] },
 			});
 		});
 	});
 
-	it("refuses a stale freight.json with HOBO_FREIGHT_STALE (declaration changed after build)", async () => {
+	it("refuses a stale build.json with HOBO_BUILD_STALE (declaration changed after build)", async () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const { runtime, fake, store } = harness();
-			await writeFreightFile(cwd, fake, `sha256:${"0".repeat(64)}`);
+			await writeBuildFile(cwd, fake, `sha256:${"0".repeat(64)}`);
 			const result = await cliFor(runtime).run(["up", "--json"], { cwd });
 			expect(result.exitCode).toBe(1);
 			const envelope = envelopeOf(result.stdout);
-			expect(envelope.code).toBe(DELIVERY_REFUSAL.freightStale);
+			expect(envelope.code).toBe(DELIVERY_REFUSAL.buildStale);
 			expect(envelope.remediation?.join("\n")).toContain("hobo build");
-			expect(count(await journal(store), CD_EVENTS.FreightRecorded)).toBe(0);
+			expect(count(await journal(store), CD_EVENTS.BuildRecorded)).toBe(0);
 		});
 	});
 
-	it("refuses Freight whose artifact bytes are not in the configured store", async () => {
+	it("refuses a build whose artifact bytes are not in the configured store", async () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const { runtime, fake } = harness();
 			const { canonicalManifestHash, parseManifest } = await import(
 				"@hobo/bindles"
 			);
-			const digest = await writeFreightFile(
+			const digest = await writeBuildFile(
 				cwd,
 				fake,
 				canonicalManifestHash(parseManifest(HELLO_BINDLE)),
@@ -1081,20 +1077,20 @@ describe("hobo up consumes the Freight that hobo build wrote", () => {
 		});
 	});
 
-	it("refuses an unparseable freight.json with HOBO_FREIGHT_INVALID", async () => {
+	it("refuses an unparseable build.json with HOBO_BUILD_INVALID", async () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const { runtime } = harness();
 			await mkdir(path.join(cwd, ".hobo"), { recursive: true });
-			await writeFile(path.join(cwd, FREIGHT_FILE), "{not json");
+			await writeFile(path.join(cwd, BUILD_FILE), "{not json");
 			const envelope = envelopeOf(
 				(await cliFor(runtime).run(["up", "--json"], { cwd })).stdout,
 			);
-			expect(envelope.code).toBe(DELIVERY_REFUSAL.freightInvalid);
+			expect(envelope.code).toBe(DELIVERY_REFUSAL.buildInvalid);
 		});
 	});
 });
 
-describe("hobo up stores the declaration the Freight names", () => {
+describe("hobo up stores the declaration the build names", () => {
 	it("puts the canonical Bindle bytes in the artifact store under declaration_hash", async () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const { runtime, fake } = harness();

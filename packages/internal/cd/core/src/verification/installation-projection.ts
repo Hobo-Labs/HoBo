@@ -15,8 +15,8 @@ import {
 	InstallationReportRecordSchema,
 	type InstallationWindowRecord,
 } from "../_generated/installed_pb.js";
+import { body, decode } from "../builds/journal.js";
 import { CD_EVENTS, CD_STREAMS } from "../events.js";
-import { body, decode } from "../freight/journal.js";
 import type { CdBase } from "../ports.js";
 import {
 	REQUEST_CANARY_DEFAULTS,

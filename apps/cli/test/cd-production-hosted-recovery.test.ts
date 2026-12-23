@@ -6,16 +6,16 @@ import { create, toJsonString } from "@bufbuild/protobuf";
 import {
 	ArtifactKind,
 	ArtifactRefSchema,
-	FreightOrigin,
+	BuildOrigin,
 	ReleaseRecordSchema,
 } from "@hobo/cd-core";
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
-import { projectReleaseUpgrade } from "@hobo/cd-core/compose";
 import {
 	parseRelease,
 	ReleaseBindingRecordSchema,
 	releaseId,
-} from "@hobo/cd-core/freight";
+} from "@hobo/cd-core/builds";
+import { projectReleaseUpgrade } from "@hobo/cd-core/compose";
 import {
 	fileIndexDigest,
 	normalizeApplicationRelease,
@@ -107,7 +107,7 @@ function revision(provider: "vercel" | "netlify", id: string, version: string) {
 		files,
 		content,
 		target,
-		freightId: "",
+		buildId: "",
 	};
 }
 
@@ -243,7 +243,7 @@ async function stagedSources(
 			const proof = parseDigest(binding?.evidenceRefs[0] ?? "");
 			if (!proof) throw new Error("Missing Vercel evidence");
 			entry.evidence = proof;
-			expect(binding).toMatchObject({ key: "web", freightId: "" });
+			expect(binding).toMatchObject({ key: "web", buildId: "" });
 			expect(JSON.stringify(record)).not.toContain(token);
 			expect(remote.writes).toHaveLength(writes);
 		},
@@ -346,8 +346,8 @@ it.each(["vercel", "netlify"] as const)(
 					ctx,
 				);
 				if (!prepared.ok) throw new Error("Normalization failed");
-				const { manifest, freightId } = prepared.value;
-				item.freightId = freightId;
+				const { manifest, buildId } = prepared.value;
+				item.buildId = buildId;
 				await cd.artifacts.put(
 					item.bytes,
 					{
@@ -357,11 +357,11 @@ it.each(["vercel", "netlify"] as const)(
 					},
 					ctx,
 				);
-				const freight = await cd.freight.record(
-					{ manifest, origin: FreightOrigin.SOURCE_DISCOVERY },
+				const build = await cd.build.record(
+					{ manifest, origin: BuildOrigin.SOURCE_DISCOVERY },
 					ctx,
 				);
-				expect(freight.ok).toBe(true);
+				expect(build.ok).toBe(true);
 				remote.drafts.set(item.revision, item.bytes);
 			} else continue;
 			const result = await runtime.cd.releases.record(
@@ -370,7 +370,7 @@ it.each(["vercel", "netlify"] as const)(
 					bindings: [
 						create(ReleaseBindingRecordSchema, {
 							key: "web",
-							freightId: item.freightId,
+							buildId: item.buildId,
 							evidenceRefs: [evidence],
 						}),
 					],
@@ -383,9 +383,9 @@ it.each(["vercel", "netlify"] as const)(
 		const projection = await projectReleaseUpgrade({
 			tenant,
 			store: runtime.store,
-			async resolve(freight) {
+			async resolve(build) {
 				const match = [first, second].find(
-					(entry) => entry.freightId === freight.freightId,
+					(entry) => entry.buildId === build.buildId,
 				);
 				if (match)
 					return {
@@ -400,8 +400,8 @@ it.each(["vercel", "netlify"] as const)(
 			},
 		});
 		if (!projection.ok) throw new Error("Missing projection");
-		const { camps, freight, holds } = projection.value;
-		const legacyDigest = planIdentity({ camps, freight, holds });
+		const { camps, build, holds } = projection.value;
+		const legacyDigest = planIdentity({ camps, build, holds });
 		const versions = new Map<string, number>();
 		async function run(
 			entry: typeof first,
@@ -634,7 +634,7 @@ it.each(["vercel", "netlify"] as const)(
 					bindings: [
 						{
 							key: "web",
-							freightId: entry.freightId,
+							buildId: entry.buildId,
 							evidenceRefs: [entry.evidence],
 						},
 					],
@@ -645,7 +645,7 @@ it.each(["vercel", "netlify"] as const)(
 				bindings: [
 					{
 						key: "web",
-						freightId: entry.freightId ? "" : hash("unexpected"),
+						buildId: entry.buildId ? "" : hash("unexpected"),
 						evidenceRefs: [entry.evidence],
 					},
 				],

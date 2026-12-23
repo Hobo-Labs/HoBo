@@ -5,9 +5,9 @@ import { expect, it } from "vitest";
 import { FleetAssignment } from "../src/domain/backend-routing/FleetAssignment.aggregate.js";
 import { RoutingSignal } from "../src/domain/backend-routing/RoutingSignal.aggregate.js";
 import { BudgetAccount } from "../src/domain/broker/BudgetAccount.aggregate.js";
+import { CdBuild } from "../src/domain/cd/CdBuild.aggregate.js";
 import { CdDeliveryRun } from "../src/domain/cd/CdDeliveryRun.aggregate.js";
 import { CdFanout } from "../src/domain/cd/CdFanout.aggregate.js";
-import { CdFreight } from "../src/domain/cd/CdFreight.aggregate.js";
 import { CdPromotion } from "../src/domain/cd/CdPromotion.aggregate.js";
 import { CdStage } from "../src/domain/cd/CdStage.aggregate.js";
 import { JobDispatch } from "../src/domain/ci/JobDispatch.aggregate.js";
@@ -385,7 +385,7 @@ it("binds a routing receipt to its reservation and keeps the incumbent during TT
 	expect(route).toMatchObject({ _tag: "TtlLowering", incumbent });
 });
 
-const freightDigest = "sha256:release";
+const buildDigest = "sha256:release";
 const stageId = "prod";
 const deliveryRunId = "delivery";
 const campId = "camp";
@@ -394,10 +394,10 @@ const summary = "healthy";
 const qualifiedAtMs = 50;
 const appliedRevision = "commit-1";
 
-it("qualifies each run once and preserves freight identity through a yank", () => {
-	const aggregateId = freightDigest;
+it("qualifies each run once and preserves build identity through a yank", () => {
+	const aggregateId = buildDigest;
 	const qualification = {
-		_tag: "RecordFreightQualification",
+		_tag: "RecordBuildQualification",
 		aggregateId,
 		stageId,
 		deliveryRunId,
@@ -405,11 +405,11 @@ it("qualifies each run once and preserves freight identity through a yank", () =
 		summary,
 	} as const;
 	const state = verifyDomainTrace(
-		CdFreight.definition,
-		(s, c, o) => CdFreight.predict(s, c, o),
+		CdBuild.definition,
+		(s, c, o) => CdBuild.predict(s, c, o),
 		[
 			{
-				_tag: "RecordFreight",
+				_tag: "RecordBuild",
 				aggregateId,
 				warehouseId: "warehouse",
 				alias: "release",
@@ -419,18 +419,18 @@ it("qualifies each run once and preserves freight identity through a yank", () =
 						kind: "oci-image",
 						repository: "org/app",
 						reference: "1",
-						digest: freightDigest,
+						digest: buildDigest,
 					},
 				],
 			},
 			qualification,
 			qualification,
-			{ _tag: "YankFreight", aggregateId, yankedAtMs: 60, reason: "recalled" },
+			{ _tag: "YankBuild", aggregateId, yankedAtMs: 60, reason: "recalled" },
 		],
 		[
-			{ _tag: "SetFreightAlias", aggregateId, alias: "stable" },
+			{ _tag: "SetBuildAlias", aggregateId, alias: "stable" },
 			{
-				_tag: "ApproveFreightForStage",
+				_tag: "ApproveBuildForStage",
 				aggregateId,
 				stageId,
 				approver: "owner",
@@ -448,7 +448,7 @@ it("ties stage verification to the active delivery", () => {
 	const state = verifyDomainTrace(
 		CdStage.definition,
 		(s, c, o) => CdStage.predict(s, c, o),
-		stagePromotion(aggregateId, deliveryRunId, freightDigest, appliedRevision),
+		stagePromotion(aggregateId, deliveryRunId, buildDigest, appliedRevision),
 		[
 			{
 				_tag: "FailStagePromotion",
@@ -456,7 +456,7 @@ it("ties stage verification to the active delivery", () => {
 				deliveryRunId,
 				reason: "timeout",
 			},
-			{ _tag: "ReverifyStageFreight", aggregateId, deliveryRunId, nowMs: 100 },
+			{ _tag: "ReverifyStageBuild", aggregateId, deliveryRunId, nowMs: 100 },
 			{ _tag: "AbortStageVerification", aggregateId, reason: "cancel" },
 		],
 	);
@@ -474,7 +474,7 @@ it("preserves the verified delivery revision on a late failure", () => {
 		aggregateId,
 		stageId,
 		campId,
-		freightDigest,
+		buildDigest,
 		previousRevision: null,
 		flowKind: "gitops-pull",
 		flowTarget,
@@ -552,7 +552,7 @@ it("preserves a completed realization when failure is delivered late", () => {
 				_tag: "RequestCdPromotion",
 				aggregateId,
 				campId,
-				freightDigest,
+				buildDigest,
 				requiresApproval: true,
 			},
 			{ _tag: "ApproveCdPromotion", aggregateId, approver: "owner" },
@@ -670,7 +670,7 @@ it("checks fanout completion and early halt against the registered rules", () =>
 			{
 				_tag: "StartCdFanout",
 				aggregateId,
-				freightDigest,
+				buildDigest,
 				campIds: ["a", "b"],
 				maxFailures: 0,
 			},
@@ -767,11 +767,11 @@ it("excludes duplicate fleet keys and underfunded reservations from induction", 
 	}
 });
 
-it("keeps the completed freight across supersession, a manual hold and slot reconfiguration", () => {
+it("keeps the completed build across supersession, a manual hold and slot reconfiguration", () => {
 	const [configure, request, verify, complete] = stagePromotion(
 		stageId,
 		deliveryRunId,
-		freightDigest,
+		buildDigest,
 		appliedRevision,
 	);
 	const origin = (slotId: string) =>
@@ -790,12 +790,12 @@ it("keeps the completed freight across supersession, a manual hold and slot reco
 	const queued = {
 		...request,
 		originSlot: "green",
-		freightDigest: "sha256:queued",
+		buildDigest: "sha256:queued",
 		deliveryRunId: "queued",
 	};
 	const replacement = {
 		...queued,
-		freightDigest: "sha256:replacement",
+		buildDigest: "sha256:replacement",
 		deliveryRunId: "replacement",
 	};
 	let state = CdStage.definition.initial;
@@ -850,19 +850,19 @@ it("keeps the completed freight across supersession, a manual hold and slot reco
 	expect(state).toMatchObject({
 		_tag: "Promoting",
 		activeRunId: "replacement",
-		activeFreightDigest: replacement.freightDigest,
+		activeBuildDigest: replacement.buildDigest,
 		currentVerified: true,
-		currentFreightDigest: freightDigest,
+		currentBuildDigest: buildDigest,
 		lastVerifiedAtMs: 50,
 		slots: [
 			{ slotId: "green" },
 			{
 				slotId: "blue",
-				currentFreightDigest: freightDigest,
+				currentBuildDigest: buildDigest,
 				autoPromotionHeld: false,
-				heldFreightDigest: null,
+				heldBuildDigest: null,
 			},
-			{ slotId: "orange", currentFreightDigest: null },
+			{ slotId: "orange", currentBuildDigest: null },
 		],
 	});
 });

@@ -5,7 +5,7 @@ import {
 	ArtifactKind,
 	type ArtifactRef,
 	ArtifactRefSchema,
-	FreightManifestRecordSchema,
+	BuildManifestRecordSchema,
 	SelectionStrategy,
 	SubscriptionKind,
 	SubscriptionRecordSchema,
@@ -54,8 +54,8 @@ function artifact(
 }
 
 function manifestOf(...artifacts: ArtifactRef[]) {
-	return create(FreightManifestRecordSchema, {
-		schemaVersion: "hobo.freight-manifest/v1",
+	return create(BuildManifestRecordSchema, {
+		schemaVersion: "hobo.cd.build-manifest/v1",
 		bindle: "acme/api",
 		declarationHash: `sha256:${"d".repeat(64)}`,
 		artifacts,

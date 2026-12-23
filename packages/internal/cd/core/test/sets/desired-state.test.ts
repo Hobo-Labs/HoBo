@@ -63,7 +63,7 @@ function setup() {
 }
 
 type DeltaFields = Partial<
-	Pick<DeltaRecord, "baseSetId" | "intent" | "freightId" | "campId">
+	Pick<DeltaRecord, "baseSetId" | "intent" | "buildId" | "campId">
 > & { changes?: ResourceChange[] };
 
 function delta(id: string, fields: DeltaFields = {}): DeltaRecord {
@@ -71,7 +71,7 @@ function delta(id: string, fields: DeltaFields = {}): DeltaRecord {
 		deltaId: id,
 		campId: "prod-aws",
 		intent: "promote",
-		freightId:
+		buildId:
 			"sha256:1111111111111111111111111111111111111111111111111111111111111111",
 		...fields,
 	});

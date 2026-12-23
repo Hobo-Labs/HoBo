@@ -62,7 +62,7 @@ function fakeSigner(signed: string[]) {
 	};
 }
 
-describe("npm publishes only through release Freight and hobo cd", () => {
+describe("npm publishes only through release builds and hobo cd", () => {
 	const staged = {
 		version: "0.0.0-alpha.9",
 		packages: [
@@ -79,14 +79,14 @@ describe("npm publishes only through release Freight and hobo cd", () => {
 		stagingDir: "/tmp/x",
 		credentials: ownerNpm("eyJ.a.b"),
 		releaseRef: "v0.0.0-alpha.9",
-		freightHome: "/tmp/cd",
+		buildHome: "/tmp/cd",
 	};
 	const qualified = {
-		freightId: "sha256:x",
+		buildId: "sha256:x",
 		verdict: { outcome: "qualified" as const, codes: [], message: "" },
 	};
 
-	it("refuses to publish without a release Freight home (HOBO_RELEASE_CD_HOME)", async () => {
+	it("refuses to publish without a release build home (HOBO_RELEASE_CD_HOME)", async () => {
 		const signed: string[] = [];
 		await expect(
 			publishNpmSdkArtifacts(
@@ -117,7 +117,7 @@ describe("npm publishes only through release Freight and hobo cd", () => {
 		expect(signed).toEqual([]);
 	});
 
-	it("fails when @hobo/cd-core blocks the candidate Freight (nothing else publishes)", async () => {
+	it("fails when @hobo/cd-core blocks the candidate build (nothing else publishes)", async () => {
 		await expect(
 			publishNpmSdkArtifacts(base, {
 				stage: () => staged,
@@ -125,7 +125,7 @@ describe("npm publishes only through release Freight and hobo cd", () => {
 				read: () => new Uint8Array([1]),
 				sign: fakeSigner([]),
 				qualify: async () => ({
-					freightId: "sha256:x",
+					buildId: "sha256:x",
 					verdict: {
 						outcome: "blocked",
 						codes: ["npm-provenance-bundle-missing"],
@@ -136,7 +136,7 @@ describe("npm publishes only through release Freight and hobo cd", () => {
 		).rejects.toThrow(/blocked .*nothing else publishes/);
 	});
 
-	it("records each tarball with its signed Sigstore bundle, by name, as release Freight", async () => {
+	it("records each tarball with its signed Sigstore bundle, by name, as release builds", async () => {
 		const signed: string[] = [];
 		let input:
 			| Parameters<

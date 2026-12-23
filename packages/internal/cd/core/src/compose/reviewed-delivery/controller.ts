@@ -362,7 +362,7 @@ export function createReviewedDelivery<
 					command.operationId !== r.operationId ||
 					assignments.length !== 1 ||
 					!node?.yard ||
-					node.yard.freightId !== scope.freightId ||
+					node.yard.buildId !== scope.buildId ||
 					node.applied?.setId !== scope.setId ||
 					node.step.target.provider !== "yard" ||
 					dispatchAction(node.step) !== action ||
@@ -400,7 +400,7 @@ export function createReviewedDelivery<
 				const latest = select(same(await current(ctx), plan), step.stepId);
 				if (
 					latest.applied?.setId !== scope.setId ||
-					latest.yard?.freightId !== scope.freightId ||
+					latest.yard?.buildId !== scope.buildId ||
 					!latest.input.windowOpen ||
 					!latest.input.rollbackHeld ||
 					!priced(latest, ctx) ||

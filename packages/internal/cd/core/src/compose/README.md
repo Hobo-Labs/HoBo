@@ -17,7 +17,7 @@ delivery decision: every decision stays in the module that owns it.
 | `simulate.ts` | The labelled `--simulate` realizer: every observation carries reason `simulated`. |
 | `ci-bridge.ts` | `hoboCiSource` (HOBO_CI subscription, C15) and `hoboSelfDeliverySources` (HoBo's own CI relay and runner fleet). |
 | `errors.ts` | `COMPOSE_FAILURES`: every code with its remediation; `ComposeError`. |
-| `release-upgrade.ts` | `projectReleaseUpgrade`: folds legacy Freight into the release projection, resuming from a checkpoint only when it belongs to the tenant, matches its digest and names each Freight and Camp once. |
+| `release-upgrade.ts` | `projectReleaseUpgrade`: folds legacy builds into the release projection, resuming from a checkpoint only when it belongs to the tenant, matches its digest and names each build and Camp once. |
 | `engines.ts` | `CdEngineRegistry`: pluggable CD engines (`gitops-publisher` first). |
 
 Engine names match exactly on registration and lookup. Duplicate names are rejected instead of replacing a publisher.
@@ -30,7 +30,7 @@ an explicit `transport` override.
 Set `adapters.releaseIntake` with a producer policy and
 `adapters.verifyReleaseSelection` with the release selection authority.
 The composed `adoptDelivery(delivery, ctx)` validates the publisher before
-recording any Freight. CI reads the HoBo journal unless the host supplies
+recording any build. CI reads the HoBo journal unless the host supplies
 `readCiEvents`. It uses `readCiArtifact` when configured, otherwise it reads
 inline output or fetches retained bytes by digest from the artifact store.
 Repository, manifest and attestation inputs use the configured
@@ -51,7 +51,7 @@ that already has an adopted release. Supply the reviewed assignments as
 `initial`, a fresh owner-authorized `read` function, credential grant and
 signature checks, and an adapter for each enrolled destination. Each
 destination declares one hosted, native or Yard binding. The Yard adapter
-resolves the actual Camp, Freight and predecessor Set and verifies its head.
+resolves the actual Camp, builds and predecessor Set and verifies its head.
 Keep raw credentials in the host. Only opaque credential references and
 version digests belong in the input.
 
@@ -73,7 +73,7 @@ the write. Inspect the operation for health and readiness after admission.
 
 ## Wiring order
 
-sink → authorizer → artifacts → artifact verifier → freight → publishers →
+sink → authorizer → artifacts → artifact verifier → build → publishers →
 provenance → drivers → sources → ingest → desired → windows → Camp policy →
 Rail reader → inventory → placement → posture → shadow → health sources →
 verification → notify → approvals → traffic → rollouts → pipelines (late
@@ -189,6 +189,6 @@ Request a review with
 `cd.reviewArtifactRelease(policy, "staging", context)`. After approval,
 pass its exact review to `cd.deliverArtifactRelease(review, context)`.
 Repeat for production. Both calls share the Station ledger, resolver,
-approvals, Freight and promotion service. Missing adapters leave their
+approvals, builds and promotion service. Missing adapters leave their
 operations unavailable. The [promotion guide](../promotion/README.md)
 describes provider guarantees, review conditions and retry semantics.

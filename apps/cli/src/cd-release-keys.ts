@@ -60,7 +60,7 @@ export const feedRelease = z.strictObject({
 	version: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9.+_~-]{0,159}$/u),
 	size: positive.max(512 * 1024 * 1024),
 	digest,
-	freight: digest,
+	build: digest,
 	file: z
 		.string()
 		.regex(/^[a-f0-9]{64}\.(?:msi|exe|pkg|dmg|AppImage|deb|rpm)$/u),

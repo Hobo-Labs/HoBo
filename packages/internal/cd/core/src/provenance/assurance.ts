@@ -13,14 +13,14 @@ import {
 } from "../_generated/cd_pb.js";
 import { checkProviderRevisionRecord } from "../_generated/cue/release/parse.js";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
-import { canonicalJson } from "../freight/canonical.js";
+import { canonicalJson } from "../builds/canonical.js";
 import {
 	isJsonArray,
 	isJsonNumber,
 	isJsonObject,
 	isJsonString,
 	objectAt,
-} from "../freight/json.js";
+} from "../builds/json.js";
 import type {
 	ArtifactStore,
 	CdContext,

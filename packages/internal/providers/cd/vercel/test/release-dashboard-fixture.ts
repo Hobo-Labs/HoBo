@@ -59,7 +59,7 @@ const route = {
 	junction: "express",
 	camp: "east/shop",
 	yard: "east",
-	freightId: digest(60),
+	buildId: digest(60),
 };
 const trails = [
 	{

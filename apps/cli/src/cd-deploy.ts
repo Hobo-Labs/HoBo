@@ -10,6 +10,9 @@ import { compareInstants, parseInstant } from "@hobo/core/order";
 
 import { create } from "@bufbuild/protobuf";
 import {
+	type BuildId,
+	BuildOrigin,
+	type BuildRecord,
 	type CampId,
 	CampManagement,
 	type CampReconciler,
@@ -19,9 +22,6 @@ import {
 	type ContinuousDelivery,
 	type FailoverId,
 	type FanoutId,
-	type FreightId,
-	FreightOrigin,
-	type FreightRecord,
 	type Outcome,
 	type PromotionId,
 	ReasonRecordSchema,
@@ -179,7 +179,7 @@ function num<Flags extends object>(
 // SAFETY: CLI arguments are opaque ids; the owning module parses and refuses unknown ones.
 const asCamp = (id: string) => id as CampId;
 // SAFETY: see asCamp.
-const asFreight = (id: string) => id as FreightId;
+const asBuild = (id: string) => id as BuildId;
 
 class Usage extends Error {
 	constructor(
@@ -312,13 +312,11 @@ function notFound(
 	});
 }
 
-async function freightOf(
+async function buildOf(
 	cd: ContinuousDelivery,
 	ref: string,
-): Promise<FreightRecord | undefined> {
-	return (
-		(await cd.freight.get(asFreight(ref))) ?? (await cd.freight.getByAlias(ref))
-	);
+): Promise<BuildRecord | undefined> {
+	return (await cd.build.get(asBuild(ref))) ?? (await cd.build.getByAlias(ref));
 }
 
 async function applyModule(
@@ -461,10 +459,10 @@ const promoteOrigin: Run<"promote"> = async (host, args, flags, format) => {
 		},
 		host.ctx,
 	);
-	return outcome(host, "promote", format, selected, ({ freightId }) => ({
+	return outcome(host, "promote", format, selected, ({ buildId }) => ({
 		code: "HOBO_CD_ORIGIN_REQUESTED",
-		summary: `Requested ${freightId} from ${source} for ${pipeline}/${node}`,
-		data: { pipeline, node, origin: source, freightId },
+		summary: `Requested ${buildId} from ${source} for ${pipeline}/${node}`,
+		data: { pipeline, node, origin: source, buildId },
 	}));
 };
 
@@ -480,16 +478,16 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			usage:
 				"hobo cd build record --file <build-manifest.json> [--publisher-token-file <path|->]",
 			summary:
-				"Record a build from a hobo.freight-manifest/v1 or hobo.application/v1 file",
+				"Record a build from a hobo.cd.build-manifest/v1 or hobo.application/v1 file",
 			run: async (host, _args, flags, format) => {
 				const usage = CD_DEPLOY_SUBCOMMANDS["build record"].usage;
 				const file = need(text(flags, "file"), "--file", usage);
 				const { readFile } = await import("node:fs/promises");
 				const { resolve } = await import("node:path");
 				const { fromJson } = await import("@bufbuild/protobuf");
-				const { FreightManifestRecordSchema } = await import("@hobo/cd-core");
+				const { BuildManifestRecordSchema } = await import("@hobo/cd-core");
 				let manifest: ReturnType<
-					typeof create<typeof FreightManifestRecordSchema>
+					typeof create<typeof BuildManifestRecordSchema>
 				>;
 				try {
 					const path = resolve(host.cwd, file);
@@ -501,14 +499,14 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						const { packageApplication } = await import("./cd-application.js");
 						manifest = await packageApplication(input, path, host.cd, host.ctx);
 					} else {
-						manifest = fromJson(FreightManifestRecordSchema, input);
+						manifest = fromJson(BuildManifestRecordSchema, input);
 					}
 				} catch (error) {
 					return moduleRefusal("build record", format, {
-						code: "freight-manifest-invalid",
+						code: "build-manifest-invalid",
 						message: error instanceof Error ? error.message : String(error),
 						remediation:
-							"Write the manifest with writeFreightManifest (@hobo/cd-core/ingest) or any build that emits hobo.freight-manifest/v1.",
+							"Write the manifest with writeBuildManifest (@hobo/cd-core/ingest) or any build that emits hobo.cd.build-manifest/v1.",
 					});
 				}
 				const token = await publisherToken("build record", host, flags, format);
@@ -519,10 +517,10 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						: { manifest, publisherToken: token.value },
 					host.ctx,
 				);
-				return outcome(host, "build record", format, result, (freight) => ({
+				return outcome(host, "build record", format, result, (build) => ({
 					code: "HOBO_CD_BUILD_RECORDED",
-					summary: `build ${freight.alias} (${freight.freightId}) recorded`,
-					data: { build: freight, origin: FreightOrigin[freight.origin] },
+					summary: `build ${build.alias} (${build.buildId}) recorded`,
+					data: { build: build, origin: BuildOrigin[build.origin] },
 				}));
 			},
 		},
@@ -532,7 +530,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 			run: async (host, _args, flags, format) => {
 				const bindle = text(flags, "bindle");
 				const limit = num(flags, "limit");
-				const freight = await host.cd.freight.list({
+				const build = await host.cd.build.list({
 					...(bindle ? { bindle } : undefined),
 					...(limit !== undefined ? { limit } : undefined),
 				});
@@ -541,8 +539,8 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 					"build list",
 					format,
 					"HOBO_CD_BUILD_LIST",
-					`${freight.length} ${freight.length === 1 ? "build" : "builds"}`,
-					{ builds: freight },
+					`${build.length} ${build.length === 1 ? "build" : "builds"}`,
+					{ builds: build },
 				);
 			},
 		},
@@ -556,8 +554,8 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 					"<build-id|alias>",
 					CD_DEPLOY_SUBCOMMANDS["build show"].usage,
 				);
-				const freight = await freightOf(host.cd, ref);
-				if (!freight)
+				const build = await buildOf(host.cd, ref);
+				if (!build)
 					return notFound(
 						"build show",
 						format,
@@ -565,17 +563,17 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						ref,
 						"hobo cd build list",
 					);
-				const id = asFreight(freight.freightId);
-				const qualifications = await host.cd.freight.qualifications(id);
-				const approvals = await host.cd.freight.approvals(id);
+				const id = asBuild(build.buildId);
+				const qualifications = await host.cd.build.qualifications(id);
+				const approvals = await host.cd.build.bypasses(id);
 				const promotions = (await host.cd.promotions.list()).filter(
-					(p) => p.freightId === id,
+					(p) => p.buildId === id,
 				);
 				const timeline = [
 					{
-						at: freight.recordedAt,
+						at: build.recordedAt,
 						kind: "recorded" as const,
-						detail: { by: freight.recordedBy },
+						detail: { by: build.recordedBy },
 					},
 					...qualifications.map((q) => ({
 						at: q.qualifiedAt,
@@ -610,10 +608,10 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 					"build show",
 					format,
 					"HOBO_CD_BUILD",
-					`build ${freight.alias}`,
+					`build ${build.alias}`,
 					{
-						build: freight,
-						usable: await host.cd.freight.isUsable(id),
+						build: build,
+						usable: await host.cd.build.isUsable(id),
 						qualifications,
 						bypasses: approvals,
 						timeline,
@@ -628,8 +626,8 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 				const usage = CD_DEPLOY_SUBCOMMANDS["build yank"].usage;
 				const ref = need(args[0], "<build-id|alias>", usage);
 				const reason = need(text(flags, "reason"), "--reason", usage);
-				const freight = await freightOf(host.cd, ref);
-				if (!freight)
+				const build = await buildOf(host.cd, ref);
+				if (!build)
 					return notFound(
 						"build yank",
 						format,
@@ -637,8 +635,8 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						ref,
 						"hobo cd build list",
 					);
-				const result = await host.cd.freight.yank(
-					asFreight(freight.freightId),
+				const result = await host.cd.build.yank(
+					asBuild(build.buildId),
 					reason,
 					host.ctx,
 				);
@@ -663,8 +661,8 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 					num(flags, "ttl-ms") ?? CD_DEFAULTS.approvalTtlMs,
 					CD_DEFAULTS.hotfixApprovalMaxMs,
 				);
-				const freight = await freightOf(host.cd, ref);
-				if (!freight)
+				const build = await buildOf(host.cd, ref);
+				if (!build)
 					return notFound(
 						"build bypass",
 						format,
@@ -672,9 +670,9 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						ref,
 						"hobo cd build list",
 					);
-				const result = await host.cd.freight.approve(
+				const result = await host.cd.build.bypass(
 					{
-						freightId: asFreight(freight.freightId),
+						buildId: asBuild(build.buildId),
 						campId,
 						reason,
 						expiresAtMs: host.ctx.now() + ttl,
@@ -683,7 +681,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 				);
 				return outcome(host, "build bypass", format, result, (approval) => ({
 					code: "HOBO_CD_BUILD_BYPASSED",
-					summary: `build ${freight.alias} may bypass the pipeline order into ${campId} until ${approval.expiresAt}`,
+					summary: `build ${build.alias} may bypass the pipeline order into ${campId} until ${approval.expiresAt}`,
 					data: { bypass: approval },
 				}));
 			},
@@ -731,10 +729,10 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 								{ source: name, publisherToken: token.value },
 								host.ctx,
 							);
-				return outcome(host, "source poll", format, result, (freight) => ({
+				return outcome(host, "source poll", format, result, (build) => ({
 					code: "HOBO_CD_SOURCE_POLLED",
-					summary: `source ${name}: ${freight.length} new ${freight.length === 1 ? "build" : "builds"}`,
-					data: { source: name, freight },
+					summary: `source ${name}: ${build.length} new ${build.length === 1 ? "build" : "builds"}`,
+					data: { source: name, build },
 				}));
 			},
 		},
@@ -853,7 +851,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 					const camps = await Promise.all(
 						campIds.map(async (campId) => {
 							const set = await host.cd.desired.current(asCamp(campId));
-							return { campId, freightId: set?.freightId, setId: set?.setId };
+							return { campId, buildId: set?.buildId, setId: set?.setId };
 						}),
 					);
 					nodes.push({
@@ -870,7 +868,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						decisionId: qualified?.decision?.decisionId,
 						qualified: qualified && {
 							campIds: qualified.qualifiedCampIds,
-							freightId: qualified.stableFreightId,
+							buildId: qualified.stableBuildId,
 						},
 					});
 				}
@@ -971,8 +969,8 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 				const ref = need(args[0], "<build-id|alias>", usage);
 				const targets = list(flags, "camp").map(asCamp);
 				if (targets.length === 0) throw new Usage("missing --camp", usage);
-				const freight = await freightOf(host.cd, ref);
-				if (!freight)
+				const build = await buildOf(host.cd, ref);
+				if (!build)
 					return notFound(
 						"promote",
 						format,
@@ -986,12 +984,12 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 				const strategyFlag = text(flags, "strategy");
 				const result = await host.cd.promotions.promote(
 					{
-						freightId: asFreight(freight.freightId),
+						buildId: asBuild(build.buildId),
 						targets,
 						idempotencyKey: idempotencyKey(
 							flags,
 							"promote",
-							freight.freightId,
+							build.buildId,
 							[...targets].sort().join(","),
 							pipeline,
 							node,
@@ -1017,7 +1015,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 					code: promotion.proposal
 						? "HOBO_CD_PROMOTION_PROPOSED"
 						: "HOBO_CD_PROMOTION_REQUESTED",
-					summary: `${promotion.proposal ? "proposed" : "promotion"} ${promotion.promotionId} of ${freight.alias} → ${targets.join(", ")}`,
+					summary: `${promotion.proposal ? "proposed" : "promotion"} ${promotion.promotionId} of ${build.alias} → ${targets.join(", ")}`,
 					data: { promotion },
 				}));
 			},
@@ -1210,8 +1208,8 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 					need(text(flags, "source-camp"), "--source-camp", usage),
 				);
 				const ttlMs = num(flags, "ttl-ms") ?? CD_DEFAULTS.approvalTtlMs;
-				const freight = await freightOf(host.cd, ref);
-				if (!freight)
+				const build = await buildOf(host.cd, ref);
+				if (!build)
 					return notFound(
 						"preview create",
 						format,
@@ -1223,13 +1221,13 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 				const node = text(flags, "node");
 				const result = await host.cd.promotions.createPreview(
 					{
-						freightId: asFreight(freight.freightId),
+						buildId: asBuild(build.buildId),
 						sourceCampId: source,
 						ttlMs,
 						idempotencyKey: idempotencyKey(
 							flags,
 							"preview",
-							freight.freightId,
+							build.buildId,
 							source,
 						),
 						...(pipeline ? { pipeline } : undefined),
@@ -2084,9 +2082,9 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 /** The authorized action each mutating subcommand performs (D15), for docs and audits. */
 export const CD_DEPLOY_ACTIONS: Readonly<Record<string, CdAction>> =
 	Object.freeze({
-		"build record": "freight.record",
-		"build yank": "freight.yank",
-		"build bypass": "freight.approve",
+		"build record": "build.record",
+		"build yank": "build.yank",
+		"build bypass": "build.bypass",
 		"source define": "source.define",
 		"pipeline apply": "pipeline.apply",
 		"window define": "window.define",

@@ -7,8 +7,8 @@ import {
 	ArtifactKind,
 	type ArtifactRef,
 	ArtifactRefSchema,
-	FreightManifestRecordSchema,
-	FreightSubject,
+	BuildManifestRecordSchema,
+	BuildSubject,
 } from "../../src/_generated/cd_pb.js";
 import {
 	ARTIFACT_REASON,
@@ -46,8 +46,8 @@ function artifact(
 }
 
 function manifestOf(...artifacts: ArtifactRef[]) {
-	return create(FreightManifestRecordSchema, {
-		schemaVersion: "hobo.freight-manifest/v1",
+	return create(BuildManifestRecordSchema, {
+		schemaVersion: "hobo.cd.build-manifest/v1",
 		bindle: "acme/api",
 		declarationHash: `sha256:${"d".repeat(64)}`,
 		artifacts,
@@ -223,12 +223,12 @@ describe("store-backed digest check", () => {
 		expect(h.transport.requests).toEqual([]);
 	});
 
-	it("accepts a Rail Freight manifest, which carries no artifacts", async () => {
+	it("accepts a Rail build manifest, which carries no artifacts", async () => {
 		const h = harness();
 		const outcome = await h.verifier.verify(
-			create(FreightManifestRecordSchema, {
+			create(BuildManifestRecordSchema, {
 				...manifestOf(),
-				subject: FreightSubject.RAIL,
+				subject: BuildSubject.RAIL,
 			}),
 			context(),
 		);

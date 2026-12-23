@@ -1,8 +1,8 @@
-# Freight webhook receivers
+# Builds webhook receivers
 
 Post a notification to `.../nudge/<receiver>`. The core supplies a CloudEvents receiver. The host registers additional receivers through `webhookReceivers`. Each adapter has an ID, an authentication function and a function that returns repository keys from a verified payload.
 
-The dispatcher resolves `webhook/<receiver>` under scope `cd:source:nudge`, authenticates the raw body, and parses the payload only after authentication succeeds. A matching key schedules a poll. The poll verifies the artifact before recording Freight.
+The dispatcher resolves `webhook/<receiver>` under scope `cd:source:nudge`, authenticates the raw body, and parses the payload only after authentication succeeds. A matching key schedules a poll. The poll verifies the artifact before recording builds.
 
 | Status | Meaning |
 | --- | --- |

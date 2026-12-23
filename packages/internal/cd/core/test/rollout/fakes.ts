@@ -43,6 +43,7 @@ import {
 import type {
 	ApprovalPort,
 	ApprovalStatus,
+	BuildId,
 	CampId,
 	CdContext,
 	ChangeWindows,
@@ -50,7 +51,6 @@ import type {
 	DeltaLedger,
 	DesiredStateChange,
 	DesiredStateReader,
-	FreightId,
 	OtelMetricPoint,
 	OtelSpan,
 	Outcome,
@@ -73,8 +73,8 @@ export function camp(id: string): CampId {
 	return id as CampId;
 }
 
-export function fid(id: string): FreightId {
-	return id as FreightId;
+export function fid(id: string): BuildId {
+	return id as BuildId;
 }
 
 export function clock(start = T0) {
@@ -294,7 +294,7 @@ export class FakeVerification implements VerificationEngine {
 			id: VerificationId;
 			campId: string;
 			cohortAware: boolean;
-			freightId: string;
+			buildId: string;
 		}>
 	> = [];
 	private readonly results = new Map<string, VerificationResultRecord>();
@@ -310,7 +310,7 @@ export class FakeVerification implements VerificationEngine {
 			id,
 			campId: input.campId,
 			cohortAware: input.cohortAware,
-			freightId: input.freightId,
+			buildId: input.buildId,
 		});
 		const verdict = this.script({
 			campId: input.campId,
@@ -318,14 +318,14 @@ export class FakeVerification implements VerificationEngine {
 			call,
 		});
 		if (verdict === "pending") this.pendingIds.add(id);
-		else this.complete(id, input.campId, input.freightId, verdict);
+		else this.complete(id, input.campId, input.buildId, verdict);
 		return id;
 	}
 
 	complete(
 		id: string,
 		campId: string,
-		freightId: string,
+		buildId: string,
 		verdict: VerificationVerdict,
 	): void {
 		this.pendingIds.delete(id);
@@ -334,7 +334,7 @@ export class FakeVerification implements VerificationEngine {
 			create(VerificationResultRecordSchema, {
 				verificationId: id,
 				campId,
-				freightId,
+				buildId,
 				verdict,
 			}),
 		);
@@ -343,7 +343,7 @@ export class FakeVerification implements VerificationEngine {
 	settle(verdict: VerificationVerdict): void {
 		for (const started of this.started)
 			if (this.pendingIds.has(started.id))
-				this.complete(started.id, started.campId, started.freightId, verdict);
+				this.complete(started.id, started.campId, started.buildId, verdict);
 	}
 
 	async get(id: VerificationId): Promise<VerificationResultRecord | undefined> {
@@ -399,7 +399,7 @@ export class FakeDesired implements DesiredStateReader, DeltaLedger {
 
 	promoted(
 		campId: string,
-		freightId: string,
+		buildId: string,
 		options: Readonly<{ predecessor?: boolean; converged?: boolean }> = {},
 	): void {
 		const predecessorId = `set-${campId}-prev`;
@@ -409,16 +409,16 @@ export class FakeDesired implements DesiredStateReader, DeltaLedger {
 				create(SetRecordSchema, {
 					setId: predecessorId,
 					campId,
-					freightId: "freight-prev",
+					buildId: "build-prev",
 				}),
 			);
-		const setId = `set-${campId}-${freightId}`;
+		const setId = `set-${campId}-${buildId}`;
 		this.sets.set(
 			setId,
 			create(SetRecordSchema, {
 				setId,
 				campId,
-				freightId,
+				buildId,
 				predecessorSetId: options.predecessor === false ? "" : predecessorId,
 			}),
 		);
@@ -492,14 +492,14 @@ export class FakeApprovals implements ApprovalPort {
 export function promotion(
 	input: Readonly<{
 		id?: string;
-		freight?: string;
+		build?: string;
 		targets: readonly string[];
 		strategy: RolloutStrategy;
 	}>,
 ): PromotionRecord {
 	return create(PromotionRecordSchema, {
 		promotionId: input.id ?? "promo-1",
-		freightId: input.freight ?? "freight-1",
+		buildId: input.build ?? "build-1",
 		targetCampIds: [...input.targets],
 		strategy: input.strategy,
 	});

@@ -3,16 +3,16 @@ import { canonicalManifestHash, parseManifest } from "@hobo/bindles";
 import {
 	ArtifactKind,
 	AssemblyRule,
+	BuildManifestRecordSchema,
+	BuildOrigin,
+	type BuildRecord,
+	BuildRecordSchema,
+	BuildSourceRecordSchema,
 	type CampId,
 	CampManagement,
 	type CampTopology,
 	type CdContext,
 	type DesiredStateReader,
-	FreightManifestRecordSchema,
-	FreightOrigin,
-	type FreightRecord,
-	FreightRecordSchema,
-	FreightSourceRecordSchema,
 	type SetRecord,
 	SetRecordSchema,
 	SubscriptionKind,
@@ -60,7 +60,7 @@ function camp(campId: string, provider: string): CampTopology {
 	};
 }
 
-const SOURCE = create(FreightSourceRecordSchema, {
+const SOURCE = create(BuildSourceRecordSchema, {
 	schemaVersion: "hobo.cd.source/v1",
 	name: "hobo-ci-runner-image",
 	bindle: RUNNER_FLEET_BINDLE,
@@ -76,20 +76,20 @@ const SOURCE = create(FreightSourceRecordSchema, {
 	assembly: AssemblyRule.INDEPENDENT,
 });
 
-function freight(
+function build(
 	input: Readonly<{
 		image?: string;
-		origin?: FreightOrigin;
+		origin?: BuildOrigin;
 		declarationHash?: string;
 		bindle?: string;
 	}> = {},
-): FreightRecord {
+): BuildRecord {
 	const image = input.image ?? TARGET;
-	return create(FreightRecordSchema, {
-		freightId: `sha256:${"a".repeat(64)}`,
-		origin: input.origin ?? FreightOrigin.SOURCE_DISCOVERY,
+	return create(BuildRecordSchema, {
+		buildId: `sha256:${"a".repeat(64)}`,
+		origin: input.origin ?? BuildOrigin.SOURCE_DISCOVERY,
 		sourceName: SOURCE.name,
-		manifest: create(FreightManifestRecordSchema, {
+		manifest: create(BuildManifestRecordSchema, {
 			bindle: input.bindle ?? RUNNER_FLEET_BINDLE,
 			declarationHash: input.declarationHash ?? definitionDigest(SOURCE),
 			artifacts: [
@@ -188,37 +188,35 @@ describe("the runner-host planner offering", () => {
 	});
 });
 
-describe("the runner fleet's declaration pairs with a Freight its source discovered", () => {
-	it("pairs while the applied source still has the Freight's declaration digest", () => {
-		const declared = sourceDeclaredBindle(freight(), [SOURCE]);
+describe("the runner fleet's declaration pairs with a build its source discovered", () => {
+	it("pairs while the applied source still has the build's declaration digest", () => {
+		const declared = sourceDeclaredBindle(build(), [SOURCE]);
 		expect(declared?.digest).toBe(definitionDigest(SOURCE));
 		expect(declared?.declaration).toEqual(runnerFleetDeclaration());
 	});
 
-	it("refuses a hand-ingested Freight, a redefined source, an unknown source and another Bindle", () => {
+	it("refuses a hand-ingested build, a redefined source, an unknown source and another Bindle", () => {
 		expect(
-			sourceDeclaredBindle(freight({ origin: FreightOrigin.MANIFEST }), [
-				SOURCE,
-			]),
+			sourceDeclaredBindle(build({ origin: BuildOrigin.MANIFEST }), [SOURCE]),
 		).toBeUndefined();
-		const redefined = create(FreightSourceRecordSchema, {
+		const redefined = create(BuildSourceRecordSchema, {
 			...SOURCE,
 			assembly: AssemblyRule.SAME_VERSION,
 		});
-		expect(sourceDeclaredBindle(freight(), [redefined])).toBeUndefined();
-		expect(sourceDeclaredBindle(freight(), [])).toBeUndefined();
+		expect(sourceDeclaredBindle(build(), [redefined])).toBeUndefined();
+		expect(sourceDeclaredBindle(build(), [])).toBeUndefined();
 		expect(
-			sourceDeclaredBindle(freight({ bindle: "hobo-ci-relay" }), [SOURCE]),
+			sourceDeclaredBindle(build({ bindle: "hobo-ci-relay" }), [SOURCE]),
 		).toBeUndefined();
 	});
 });
 
-describe("Matching resolves the runner fleet's Freight into a runner-host Set", () => {
-	it("plans the controller on the box's own provider, its row pinned to the Freight's image", async () => {
+describe("Matching resolves the runner fleet's builds into a runner-host Set", () => {
+	it("plans the controller on the box's own provider, its row pinned to the build's image", async () => {
 		const { resolver, close } = await resolverFor([camp(BOX, "self-hosted")]);
 		try {
 			const outcome = await resolver.resolve(
-				{ freight: freight(), campId: BOX, intent: "promote" },
+				{ build: build(), campId: BOX, intent: "promote" },
 				ctx,
 			);
 			if (!outcome.ok) throw new Error(outcome.reasons[0]?.message);
@@ -248,13 +246,13 @@ describe("Matching resolves the runner fleet's Freight into a runner-host Set", 
 		);
 		try {
 			const again = await resolver.resolve(
-				{ freight: freight(), campId: BOX, intent: "promote" },
+				{ build: build(), campId: BOX, intent: "promote" },
 				ctx,
 			);
 			if (!again.ok) throw new Error(again.reasons[0]?.message);
 			const next = await resolver.resolve(
 				{
-					freight: freight({ image: imageAt("3") }),
+					build: build({ image: imageAt("3") }),
 					campId: BOX,
 					intent: "promote",
 				},
@@ -270,12 +268,12 @@ describe("Matching resolves the runner fleet's Freight into a runner-host Set", 
 		}
 	});
 
-	it("refuses a Freight whose declaration it cannot pair, and one with no digest-pinned image", async () => {
+	it("refuses a build whose declaration it cannot pair, and one with no digest-pinned image", async () => {
 		const { resolver, close } = await resolverFor([camp(BOX, "self-hosted")]);
 		try {
 			const ingested = await resolver.resolve(
 				{
-					freight: freight({ origin: FreightOrigin.MANIFEST }),
+					build: build({ origin: BuildOrigin.MANIFEST }),
 					campId: BOX,
 					intent: "promote",
 				},
@@ -286,7 +284,7 @@ describe("Matching resolves the runner fleet's Freight into a runner-host Set", 
 			);
 			const unpinned = await resolver.resolve(
 				{
-					freight: freight({
+					build: build({
 						image: "ghcr.io/hobo-labs/hobo/hobo-ci-worker:latest",
 					}),
 					campId: BOX,
@@ -309,7 +307,7 @@ describe("Matching resolves the runner fleet's Freight into a runner-host Set", 
 		]);
 		try {
 			const outside = await resolver.resolve(
-				{ freight: freight(), campId: RELEASE, intent: "promote" },
+				{ build: build(), campId: RELEASE, intent: "promote" },
 				ctx,
 			);
 			expect(outside.ok ? "" : outside.reasons[0]?.code).toBe(
@@ -328,7 +326,7 @@ describe("Matching resolves the runner fleet's Freight into a runner-host Set", 
 		);
 		try {
 			const down = await resolver.resolve(
-				{ freight: freight(), campId: BOX, intent: "down" },
+				{ build: build(), campId: BOX, intent: "down" },
 				ctx,
 			);
 			if (!down.ok) throw new Error(down.reasons[0]?.message);

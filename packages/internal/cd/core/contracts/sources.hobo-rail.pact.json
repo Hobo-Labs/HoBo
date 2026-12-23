@@ -9,7 +9,7 @@
 		"pactSpecification": {
 			"version": "4.0.0"
 		},
-		"evidence": "Message contract for the frozen RailEventReader (D24): {cursor, railId, railDigest, status approved|active|retired, stationId}. Approved digests become Freight with subject RAIL; retired digests are never discovered. Verified by contracts/sources.consumer.test.ts."
+		"evidence": "Message contract for the frozen RailEventReader (D24): {cursor, railId, railDigest, status approved|active|retired, stationId}. Approved digests become builds with subject RAIL; retired digests are never discovered. Verified by contracts/sources.consumer.test.ts."
 	},
 	"interactions": [
 		{

@@ -1,9 +1,9 @@
 import type { DurableEventStore } from "@hobo/core";
 import { compareInstants, instant } from "@hobo/core/order";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
-import { canonicalJson } from "../freight/canonical.js";
-import { isJsonNumber, isJsonObject, stringAt } from "../freight/json.js";
-import { refuse } from "../freight/reasons.js";
+import { canonicalJson } from "../builds/canonical.js";
+import { isJsonNumber, isJsonObject, stringAt } from "../builds/json.js";
+import { refuse } from "../builds/reasons.js";
 import type { CdContext, Digest, Outcome } from "../ports.js";
 import {
 	hasReviewedIdentity,

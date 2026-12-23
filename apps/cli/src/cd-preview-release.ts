@@ -184,12 +184,12 @@ export function createRepositoryPreviews(
 		if (
 			settings.existingId
 				? step.assurance !== "provider-revision" ||
-					settings.freightId !== undefined
+					settings.buildId !== undefined
 				: step.target.provider !== "hobo" ||
 					step.runtime !== "static" ||
 					step.assurance !== "identical-bytes" ||
-					!settings.freightId ||
-					!parseDigest(settings.freightId)
+					!settings.buildId ||
+					!parseDigest(settings.buildId)
 		)
 			return;
 		if (action === "preview") {
@@ -243,7 +243,7 @@ export function createRepositoryPreviews(
 			item.member.key !== lease.memberKey ||
 			item.member.type !== "static" ||
 			item.binding.key !== lease.memberKey ||
-			item.binding.freightId !== lease.freightId ||
+			item.binding.buildId !== lease.buildId ||
 			!item.application.files.has("index.html")
 		)
 			return denied();

@@ -326,7 +326,7 @@ export async function writeReleases(
 				coordinate: `https://releases.hobo.test/hobo-ci/${hex}.mjs`,
 			},
 		]);
-		if (!parameters) throw new Error("the Freight has no worker image");
+		if (!parameters) throw new Error("the build has no worker image");
 		releases.push({ digest: `sha256:${hex}`, image, parameters });
 	}
 	return releases;

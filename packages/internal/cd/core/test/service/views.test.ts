@@ -38,7 +38,7 @@ const failover = fc.record({
 	failoverId: fc.constantFrom("fo-1", "fo-2", "fo-10"),
 });
 
-describe("Freight timeline order", () => {
+describe("Build timeline order", () => {
 	it("is a total order on the instant, kind and Camp key", () => {
 		assertTotalOrder(compareTimelineEntries, timelineEntry, {
 			equals: (left, right) =>

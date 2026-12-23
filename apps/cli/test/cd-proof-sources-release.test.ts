@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import {
 	ArtifactKind,
-	FreightSourceRecordSchema,
+	BuildSourceRecordSchema,
 	SelectionStrategy,
 	SubscriptionKind,
 } from "@hobo/cd-core";
@@ -18,10 +18,10 @@ import { published, releaseFixture } from "./support/cd-release-inputs.js";
 import { verifyRetainedDeployment } from "./support/cd-source-restore.js";
 import { index, servePublishedSources } from "./support/cd-source-server.js";
 
-const freight =
-	"sha256:fd9ce5e0a539cd7f05c95f5281a043c6f7953935f8b14af70d1cfdb0343ead9f";
+const build =
+	"sha256:67131d7a6282159312a39e20346fa9f23e2e8aece93437868e715540b236ad57";
 const closure =
-	"sha256:7a092fd01cd05dda63f0feaea1189625eb52202d6745929d881dd5e0678c23d6";
+	"sha256:5aa3bfd88d6b91f25125c0123f20cd9c026a3089d6983a025b823fd52b71eceb";
 const original =
 	"sha256:2826ebf9e855a12a750d82ec9135a1b308f5c1f16f739b315ffdd84d936d738a";
 const release =
@@ -64,7 +64,7 @@ it.each(
 				expect(await cd.artifacts.has(digest)).toBe(false);
 				expect(digest).toBe(original);
 				if (family === "https") {
-					const source = create(FreightSourceRecordSchema, {
+					const source = create(BuildSourceRecordSchema, {
 						name: "shop",
 						bindle: "shop",
 						subscriptions: [
@@ -87,7 +87,7 @@ it.each(
 				if (!record.ok)
 					throw new Error(JSON.stringify([record.reasons, server.reads]));
 				expect(record.value.releaseId).toBe(release);
-				expect(record.value.bindings[0]?.freightId).toBe(freight);
+				expect(record.value.bindings[0]?.buildId).toBe(build);
 				const cold = await stage();
 				if (!cold.ok) throw new Error(JSON.stringify(cold.reasons));
 				expect(server.reads).toHaveLength(requests[family]);
@@ -122,7 +122,7 @@ it.each(
 				else
 					expect(again).toMatchObject({
 						ok: true,
-						value: { releaseId: release, bindings: [{ freightId: freight }] },
+						value: { releaseId: release, bindings: [{ buildId: build }] },
 					});
 				expect(server.denied).toEqual([]);
 				const count = state.operations;
@@ -141,7 +141,7 @@ it.each(
 							);
 							const bundle = await cd.artifacts.get(evidenceDigest);
 							if (!bundle || sha256Digest(bundle) !== evidenceDigest) return;
-							if (record.freightId !== freight) {
+							if (record.buildId !== build) {
 								if (
 									family !== "https" ||
 									record.manifest?.artifacts[0]?.digest !== digest
@@ -165,13 +165,11 @@ it.each(
 					});
 				const checkpoint = await project();
 				if (!checkpoint.ok) throw new Error("Unverified migration");
-				expect(checkpoint.value.freight).toHaveLength(
-					family === "https" ? 2 : 1,
-				);
+				expect(checkpoint.value.build).toHaveLength(family === "https" ? 2 : 1);
 				expect(
-					checkpoint.value.freight.find((item) => item.id === freight),
+					checkpoint.value.build.find((item) => item.id === build),
 				).toMatchObject({ status: "bound", releaseId: release });
-				for (const item of checkpoint.value.freight)
+				for (const item of checkpoint.value.build)
 					expect(item.releaseId).toBe(release);
 				const assertBlocked = await verifyRetainedDeployment(
 					home,
@@ -212,10 +210,10 @@ it.each(
 					expect((await stage()).ok).toBe(false);
 					const tampered = await project();
 					if (!tampered.ok) throw new Error("Unverified migration");
-					expect(tampered.value.freight.map((entry) => entry.id)).toEqual(
-						checkpoint.value.freight.map((entry) => entry.id),
+					expect(tampered.value.build.map((entry) => entry.id)).toEqual(
+						checkpoint.value.build.map((entry) => entry.id),
 					);
-					for (const entry of tampered.value.freight)
+					for (const entry of tampered.value.build)
 						expect(entry.status).toBe("legacy-unbound");
 					await assertBlocked();
 					await writeFile(blob, originalBytes);

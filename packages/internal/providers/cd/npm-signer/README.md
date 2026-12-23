@@ -1,6 +1,6 @@
 # npm provenance signer
 
-Sign the tarball produced by a GitHub Actions release job. The resulting Sigstore bundle binds the package name and version to its SHA-512 digest for npm and its SHA-256 digest for HoBo Freight.
+Sign the tarball produced by a GitHub Actions release job. The resulting Sigstore bundle binds the package name and version to its SHA-512 digest for npm and its SHA-256 digest for HoBo builds.
 
 ```ts
 import { readFile } from "node:fs/promises";

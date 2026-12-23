@@ -69,10 +69,6 @@ function digestLine(line: string) {
 	};
 }
 
-/**
- * Images already on GHCR as release Freight artifacts: `@hobo/cd` verifies
- * the digest at the GHCR coordinate (registry lookup), never a claimed one.
- */
 export function ociReleaseArtifacts(
 	digestLines: readonly string[],
 ): ReleaseArtifact[] {
@@ -90,12 +86,6 @@ export function ociReleaseArtifacts(
 	});
 }
 
-/**
- * An image built here as release Freight: the root digest at the GHCR
- * coordinate the realizer publishes it to, backed by the HoBo artifact store
- * (`ecosystem: store`; the store's verified copy is what backs the digest
- * until the realizer has pushed it).
- */
 export function storedOciReleaseArtifact(
 	line: string,
 	layout: Pick<ReleaseOciLayout, "digest" | "mediaType" | "size">,
@@ -335,16 +325,11 @@ export function* releaseLayoutBlobs(
 		}
 }
 
-/**
- * Record this leg's images as release Freight and promote them into
- * hobo-release/oci-candidate, whose realizer publishes them; throws unless
- * the Camp qualified (nothing then reaches the digest list or attestation).
- */
 export async function publishReleaseGhcrImages(
 	options: {
 		releaseRef: string;
 		repository: string;
-		freightHome: string;
+		buildHome: string;
 		images: readonly ReleaseImage[];
 		imageId?: string | undefined;
 	},
@@ -364,7 +349,7 @@ export async function publishReleaseGhcrImages(
 			: { "hobo.release/image": options.imageId }),
 	};
 	await qualify({
-		home: options.freightHome,
+		home: options.buildHome,
 		family: "oci",
 		registry: options.images.flatMap((image) =>
 			image.layout
@@ -379,7 +364,7 @@ export async function publishReleaseGhcrImages(
 async function main(): Promise<void> {
 	const releaseRef = process.env.HOBO_RELEASE_VERSION ?? "";
 	const repository = process.env.GITHUB_REPOSITORY ?? "";
-	const freightHome = process.env.HOBO_RELEASE_CD_HOME ?? "";
+	const buildHome = process.env.HOBO_RELEASE_CD_HOME ?? "";
 	const args = process.argv.slice(2);
 	const imageFlag = args.indexOf("--image");
 	const imageId = imageFlag === -1 ? undefined : args[imageFlag + 1];
@@ -388,22 +373,21 @@ async function main(): Promise<void> {
 	if (
 		!releaseRef ||
 		!repository ||
-		!freightHome ||
+		!buildHome ||
 		(imageFlag !== -1 && !imageId)
 	) {
 		console.error(
-			"usage: HOBO_RELEASE_VERSION=... GITHUB_REPOSITORY=... HOBO_RELEASE_CD_HOME=<release Freight journal> push-release-ghcr-images.mts [--image <id>] [digest-list-path]",
+			"usage: HOBO_RELEASE_VERSION=... GITHUB_REPOSITORY=... HOBO_RELEASE_CD_HOME=<release build journal> push-release-ghcr-images.mts [--image <id>] [digest-list-path]",
 		);
 		process.exit(2);
 	}
 	const images = buildReleaseGhcrImages({ releaseRef, repository, imageId });
 	try {
-		// An image this train does not ship has no Freight to record.
 		if (images.length > 0)
 			await publishReleaseGhcrImages({
 				releaseRef,
 				repository,
-				freightHome,
+				buildHome,
 				images,
 				imageId,
 			});

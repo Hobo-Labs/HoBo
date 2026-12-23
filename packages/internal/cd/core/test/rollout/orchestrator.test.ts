@@ -36,7 +36,7 @@ async function planned(
 		}>
 	> = {},
 ): Promise<RolloutPlanRecord> {
-	for (const target of targets) r.desired.promoted(target, "freight-1");
+	for (const target of targets) r.desired.promoted(target, "build-1");
 	const result = await r.orchestrator.plan(
 		{
 			promotion: promotion({ targets, strategy }),
@@ -68,8 +68,8 @@ describe("createRolloutOrchestrator", () => {
 			rolloutId: rid(plan),
 			promotionId: plan.promotionId as PromotionId,
 			campId: camp("prod-a"),
-			freightId: fid("freight-1"),
-			setId: "set-prod-a-freight-1" as SetId,
+			buildId: fid("build-1"),
+			setId: "set-prod-a-build-1" as SetId,
 			spec: spec(),
 		};
 		const lookup = () => r.orchestrator.passingVerificationFor?.(input, r.ctx);
@@ -108,7 +108,7 @@ describe("createRolloutOrchestrator", () => {
 		r.desired.sets.set("another-set", { ...current, setId: "another-set" });
 		r.desired.currentByCamp.set(input.campId, "another-set");
 		expect(await lookup()).toBeUndefined();
-		r.desired.promoted(input.campId, input.freightId, { converged: false });
+		r.desired.promoted(input.campId, input.buildId, { converged: false });
 		expect(await lookup()).toBeUndefined();
 		r.desired.converge(input.campId);
 		r.time.set(Date.parse(finishedAt) + 10 * MINUTE - 1);
@@ -155,8 +155,8 @@ describe("createRolloutOrchestrator", () => {
 		expect(codes).toContain("rollback-delta-opened");
 		const [delta] = [...r.desired.deltas.values()];
 		expect(delta?.intent).toBe("rollback");
-		expect(delta?.baseSetId).toBe("set-prod-a-freight-1");
-		expect(delta?.freightId).toBe("freight-prev");
+		expect(delta?.baseSetId).toBe("set-prod-a-build-1");
+		expect(delta?.buildId).toBe("build-prev");
 		expect(delta?.proposal).toBe(false);
 		expect((await r.engine.get(rid(plan)))?.status).toBe("rolled-back");
 	});
@@ -197,7 +197,7 @@ describe("createRolloutOrchestrator", () => {
 		const r = rig();
 		const privateOffering = "customer-routing.internal";
 		r.traffic.offeringsByCamp.set("prod-a", [privateOffering, "lb.lifecycle"]);
-		r.desired.promoted("prod-a", "freight-1");
+		r.desired.promoted("prod-a", "build-1");
 		const result = await r.orchestrator.plan(
 			{
 				promotion: promotion({
@@ -293,7 +293,7 @@ describe("createRolloutOrchestrator", () => {
 	it("waits for the reconciler to report the promoted Set CONVERGED before any exposure", async () => {
 		const r = rig();
 		const plan = await planned(r, RolloutStrategy.CANARY);
-		r.desired.promoted("prod-a", "freight-1", { converged: false });
+		r.desired.promoted("prod-a", "build-1", { converged: false });
 		let snapshot = await r.orchestrator.run(plan, r.ctx);
 		expect(snapshot.status).toBe("running");
 		expect(r.traffic.shifts).toHaveLength(0);
@@ -308,7 +308,7 @@ describe("createRolloutOrchestrator", () => {
 		const plan = await planned(r, RolloutStrategy.CANARY, ["prod-a"], {
 			deadlineMs: 5 * MINUTE,
 		});
-		r.desired.promoted("prod-a", "freight-1", { converged: false });
+		r.desired.promoted("prod-a", "build-1", { converged: false });
 		await r.orchestrator.run(plan, r.ctx);
 		r.time.advance(6 * MINUTE);
 		await r.orchestrator.tick(r.ctx);
@@ -503,7 +503,7 @@ describe("createRolloutOrchestrator", () => {
 		const r = rig();
 		r.verification.script = () => VerificationVerdict.FAIL;
 		const plan = await planned(r, RolloutStrategy.CANARY);
-		r.desired.promoted("prod-a", "freight-1", { predecessor: false });
+		r.desired.promoted("prod-a", "build-1", { predecessor: false });
 		const snapshot = await r.orchestrator.run(plan, r.ctx);
 		expect(snapshot.status).toBe("rolled-back");
 		expect(snapshot.reasons.map((x) => x.code)).toContain(
@@ -548,7 +548,7 @@ describe("createRolloutOrchestrator", () => {
 		r.traffic.active.set(camp("prod-a"), `${plan.rolloutId}:prod-a:p5`);
 		const resumed = rig({ store });
 		Object.assign(resumed.traffic, { active: r.traffic.active });
-		resumed.desired.promoted("prod-a", "freight-1");
+		resumed.desired.promoted("prod-a", "build-1");
 		await resumed.orchestrator.tick(resumed.ctx);
 		expect(resumed.traffic.percents("prod-a")).toEqual([100]);
 		expect((await resumed.orchestrator.get(rid(plan)))?.status).toBe(
@@ -563,7 +563,7 @@ describe("createRolloutOrchestrator", () => {
 		const plan = await planned(a, RolloutStrategy.CANARY);
 		await a.orchestrator.run(plan, a.ctx);
 		const b = rig({ store });
-		b.desired.promoted("prod-a", "freight-1");
+		b.desired.promoted("prod-a", "build-1");
 		b.verification.script = () => "pending";
 		await Promise.all([a.orchestrator.tick(a.ctx), b.orchestrator.tick(b.ctx)]);
 		expect([

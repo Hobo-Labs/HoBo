@@ -7,6 +7,9 @@ import {
 import { createMemoryBackend } from "../../src/artifacts/memory.js";
 import { createStoreOver } from "../../src/artifacts/store.js";
 import { createArtifactVerifier } from "../../src/artifacts/verifier.js";
+import { createBuildLedger } from "../../src/builds/ledger.js";
+import { parseRelease, releaseId } from "../../src/builds/release.js";
+import { createReleaseLedger } from "../../src/builds/release-journal.js";
 import {
 	HOBO_CI_COMPONENTS,
 	hoboSelfDeliverySources,
@@ -17,9 +20,6 @@ import {
 	type ReleaseIntakeDeps,
 } from "../../src/compose/release-intake.js";
 import { CD_EVENTS } from "../../src/events.js";
-import { createFreightLedger } from "../../src/freight/ledger.js";
-import { parseRelease, releaseId } from "../../src/freight/release.js";
-import { createReleaseLedger } from "../../src/freight/release-journal.js";
 import { DECLARATION_HASH_PARAMETER } from "../../src/ingest/ingest.js";
 import { createTrustedPublisherVerifier } from "../../src/ingest/publishers.js";
 import {
@@ -233,7 +233,7 @@ async function delivery() {
 	});
 	const state = { available: true, scans: 0, missing: false, swapped: false };
 	function restart(): ReleaseIntakeDeps {
-		const freight = createFreightLedger({
+		const build = createBuildLedger({
 			...base,
 			authorizer,
 			artifacts: createArtifactVerifier({ ...base, artifacts, http }),
@@ -241,19 +241,19 @@ async function delivery() {
 		});
 		const releases = createReleaseLedger({
 			...base,
-			freight,
+			build,
 			authorizer,
 			verifyNormalized: (release, key, manifest, ctx) =>
 				verifyApplicationContent(release, key, manifest, ctx, { artifacts }),
 			verifySelection: async (value) =>
 				releaseId(value.release) === id &&
 				value.selection.kind === "manifest" &&
-				value.bindings[0]?.freightId === expected.freightId,
+				value.bindings[0]?.buildId === expected.buildId,
 		});
 		return {
 			...base,
 			artifacts,
-			freight,
+			build,
 			releases,
 			publishers,
 			authorizer,
@@ -326,7 +326,7 @@ describe("signed prebuilt application intake", () => {
 			const result = await adoptApplicationDelivery(f.input, deps, f.ctx);
 			if (!result.ok) throw new Error(json(result.reasons));
 			expect(result.value.releaseId).toBe(f.canonical.releaseId);
-			expect(result.value.bindings[0]?.freightId).toBe(f.canonical.freightId);
+			expect(result.value.bindings[0]?.buildId).toBe(f.canonical.buildId);
 			expect(result.value.bindings[0]?.evidenceRefs).toHaveLength(1);
 		}
 		expect(f.state.scans).toBe(1);
@@ -342,18 +342,17 @@ describe("signed prebuilt application intake", () => {
 		);
 		if (!second.ok) throw new Error(json(second.reasons));
 		expect(second.value.releaseId).toBe(f.canonical.releaseId);
-		expect(second.value.bindings[0]?.freightId).toBe(f.canonical.freightId);
+		expect(second.value.bindings[0]?.buildId).toBe(f.canonical.buildId);
 		expect(new Set(second.value.bindings[0]?.evidenceRefs).size).toBe(2);
 		const events = await f.events();
 		for (const type of [
-			CD_EVENTS.FreightRecorded,
+			CD_EVENTS.BuildRecorded,
 			CD_EVENTS.ReleaseRecorded,
 			CD_EVENTS.ReleaseEvidenceAttached,
 		])
 			expect(events.filter((item) => item.type === type)).toHaveLength(1);
 		expect(
-			(await deps.freight.get(f.canonical.freightId))?.manifest
-				?.declarationHash,
+			(await deps.build.get(f.canonical.buildId))?.manifest?.declarationHash,
 		).toBe(APPLICATION_DECLARATION_HASH);
 		expect(await deps.releases.isEligible(f.canonical.releaseId, f.ctx)).toBe(
 			true,

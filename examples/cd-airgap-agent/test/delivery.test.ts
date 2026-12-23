@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fromBinary, toBinary } from "@bufbuild/protobuf";
 import {
-	FreightSourceRecordSchema,
+	BuildSourceRecordSchema,
 	PipelineRecordSchema,
 	RailDeliveryRecordSchema,
 } from "@hobo/cd-core";
@@ -39,8 +39,8 @@ describe("cd-airgap-agent delivery module", () => {
 		).toEqual(pipeline);
 		expect(
 			fromBinary(
-				FreightSourceRecordSchema,
-				toBinary(FreightSourceRecordSchema, source),
+				BuildSourceRecordSchema,
+				toBinary(BuildSourceRecordSchema, source),
 			),
 		).toEqual(source);
 		expect(

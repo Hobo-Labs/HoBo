@@ -12,7 +12,7 @@ import {
 	type ReleaseStepPolicy,
 	releaseStepPolicyDigest,
 } from "../../src/rollout/release-controller.js";
-import { context, digestOf } from "../freight/fakes.js";
+import { context, digestOf } from "../builds/fakes.js";
 import {
 	asCamp,
 	asReconciler,

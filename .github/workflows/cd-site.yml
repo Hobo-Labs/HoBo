@@ -228,7 +228,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.candidate.outputs.artifact-id }}
           path: ${{ runner.temp }}/candidate
-      - name: Verify provenance and promote through HoBo Freight
+      - name: Verify provenance and promote through HoBo build
         id: promote
         timeout-minutes: 38
         env:
@@ -238,11 +238,11 @@ jobs:
           HOBO_RELEASE_PAGES_WALL_BUDGET_MS: "1080000"
           PAGES_FORCE: ${{ inputs.force || false }}
         run: mise run --skip-tools --output interleave pages:publish
-      - name: Upload the Pages Freight journal
+      - name: Upload the Pages build journal
         if: ${{ !cancelled() && steps.promote.outputs.candidate-recorded == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: hobo-release-freight-pages-${{ github.run_attempt }}
+          name: hobo-release-build-pages-${{ github.run_attempt }}
           path: ${{ runner.temp }}/hobo-release-cd/pages
           include-hidden-files: true
           if-no-files-found: error

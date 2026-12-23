@@ -1,23 +1,3 @@
-// createFreightSources (WP2, D3, I15): pull discovery as an event-sourced
-// service.
-//
-// - Command `define` appends `source.Defined` to `cd-source-<name>` (CAS on
-//   the stream head, idempotency key = definition digest).
-// - Command `poll` folds the stream (definition, per-subscription cursor,
-//   discovery history), runs each subscription's driver forward from its
-//   cursor, gates provenance through ProvenanceVerifier, assembles Freight per
-//   the source's assembly rule, records it through the FreightLedger (which is
-//   content-addressed, so a retried poll records nothing twice), and appends
-//   one `source.ArtifactDiscovered` per new artifact carrying the new cursor
-//   and the outcome. Freight is recorded before the cursor moves, so a crash
-//   in between repeats the (idempotent) record instead of losing Freight.
-// - `nudge` authenticates a webhook and schedules polls. It has no path to the
-//   ledger: a payload never becomes Freight.
-// - `tick` polls due sources (interval, or scheduled by `schedule`/`nudge`)
-//   with deterministic jittered backoff.
-// - `list` reads a projection over `source.Defined` that catches up from its
-//   last journal position.
-
 import {
 	create,
 	fromJson,
@@ -32,12 +12,12 @@ import type {
 	JsonValue,
 } from "@hobo/core";
 import {
+	BuildOrigin,
+	type BuildRecord,
+	type BuildSourceRecord,
+	BuildSourceRecordSchema,
 	type DiscoveredArtifactRecord,
 	DiscoveredArtifactRecordSchema,
-	FreightOrigin,
-	type FreightRecord,
-	type FreightSourceRecord,
-	FreightSourceRecordSchema,
 	type ReasonRecord,
 	ReasonRecordSchema,
 	SelectionStrategy,
@@ -47,14 +27,14 @@ import {
 import { checkResolutionVerifiedMeta } from "../_generated/cue/resolution/parse.js";
 import { CD_EVENTS, CD_STREAMS } from "../events.js";
 import type {
+	BuildLedger,
+	BuildSources,
 	CdAuthorizer,
 	CdBase,
 	CdContext,
 	CredentialResolver,
 	FeedRequest,
 	FeedResponse,
-	FreightLedger,
-	FreightSources,
 	OtelMetricPoint,
 	Outcome,
 	ProvenanceVerifier,
@@ -74,7 +54,7 @@ import {
 	sha256Hex,
 	text,
 } from "./json.js";
-import { parseFreightSource } from "./parse.js";
+import { parseBuildSource } from "./parse.js";
 import { reason, refuse, retryAfterMs, SOURCE_REASON } from "./reasons.js";
 import {
 	resolveSourceArtifact,
@@ -104,8 +84,8 @@ export const SOURCE_METRIC = Object.freeze({
 	pollDuration: "hobo.cd.source.poll.duration",
 	discovered: "hobo.cd.source.discovered",
 	skipped: "hobo.cd.source.skipped",
-	freightRecorded: "hobo.cd.source.freight.recorded",
-	freightRefused: "hobo.cd.source.freight.refused",
+	buildRecorded: "hobo.cd.source.build.recorded",
+	buildRefused: "hobo.cd.source.build.refused",
 	nudges: "hobo.cd.source.nudges",
 	backoff: "hobo.cd.source.backoff",
 	defined: "hobo.cd.source.defined",
@@ -113,8 +93,8 @@ export const SOURCE_METRIC = Object.freeze({
 
 export type DiscoveryOutcome = "recorded" | "skipped" | "deferred" | "refused";
 
-export type FreightSourcesDeps = CdBase & {
-	readonly ledger: FreightLedger;
+export type BuildSourcesDeps = CdBase & {
+	readonly ledger: BuildLedger;
 	readonly drivers: readonly SubscriptionDriver[];
 	readonly provenance: ProvenanceVerifier;
 	readonly authorizer: CdAuthorizer;
@@ -128,7 +108,7 @@ export type FreightSourcesDeps = CdBase & {
 
 type SourceState = Readonly<{
 	seq: number;
-	definition?: FreightSourceRecord;
+	definition?: BuildSourceRecord;
 	cursors: ReadonlyMap<string, string>;
 	history: readonly DiscoveredArtifactRecord[];
 	seen: ReadonlySet<string>;
@@ -170,15 +150,15 @@ function reasonFrom(value: JsonValue): ReasonRecord {
 	});
 }
 
-function definitionKey(source: FreightSourceRecord): string {
-	const json = toJson(FreightSourceRecordSchema, source);
+function definitionKey(source: BuildSourceRecord): string {
+	const json = toJson(BuildSourceRecordSchema, source);
 	const { definedBy: _definedBy, ...rest } = isRecord(json) ? json : {};
 	return `defined:${sha256Hex(canonical(rest))}`;
 }
 
-function decodeSource(event: EventEnvelope): FreightSourceRecord | undefined {
+function decodeSource(event: EventEnvelope): BuildSourceRecord | undefined {
 	try {
-		return fromJson(FreightSourceRecordSchema, event.data as ProtoJson);
+		return fromJson(BuildSourceRecordSchema, event.data as ProtoJson);
 	} catch {
 		return undefined;
 	}
@@ -196,9 +176,9 @@ function decodeDiscovered(
 	}
 }
 
-export function createFreightSources(
-	d: FreightSourcesDeps,
-): FreightSources & Required<Pick<FreightSources, "retryResolution">> {
+export function createBuildSources(
+	d: BuildSourcesDeps,
+): BuildSources & Required<Pick<BuildSources, "retryResolution">> {
 	const receivers = registerWebhookReceivers([
 		cloudEventsReceiver,
 		...(d.webhookReceivers ?? []),
@@ -208,7 +188,7 @@ export function createFreightSources(
 		if (!drivers.has(driver.kind)) drivers.set(driver.kind, driver);
 	const memory = new Map<string, PollMemory>();
 	const scheduled = new Set<string>();
-	const projection = new Map<string, FreightSourceRecord>();
+	const projection = new Map<string, BuildSourceRecord>();
 	let projectedTo: EventPosition | undefined;
 	const nextResolution = new Map<string, number>();
 	let projectedRetriesTo: EventPosition | undefined;
@@ -254,7 +234,7 @@ export function createFreightSources(
 
 	async function load(name: string): Promise<SourceState> {
 		let seq = 0;
-		let definition: FreightSourceRecord | undefined;
+		let definition: BuildSourceRecord | undefined;
 		const cursors = new Map<string, string>();
 		const pending = new Map<string, PendingResolution>();
 		const history: DiscoveredArtifactRecord[] = [];
@@ -333,14 +313,14 @@ export function createFreightSources(
 	}
 
 	async function authorize(
-		action: "source.define" | "freight.record",
+		action: "source.define" | "build.record",
 		subject: JsonObject,
 		ctx: CdContext,
 	): Promise<Outcome<string>> {
 		const decision = await d.authorizer.authorize(action, subject, ctx);
 		if (
 			!decision.ok ||
-			(action === "freight.record" && decision.value.proposalOnly)
+			(action === "build.record" && decision.value.proposalOnly)
 		) {
 			return {
 				ok: false,
@@ -359,14 +339,10 @@ export function createFreightSources(
 	}
 
 	async function define(
-		input: FreightSourceRecord,
+		input: BuildSourceRecord,
 		ctx: CdContext,
-	): Promise<Outcome<FreightSourceRecord>> {
-		const parsed = parseFreightSource(
-			input,
-			ctx.principal.id,
-			d.registrySources,
-		);
+	): Promise<Outcome<BuildSourceRecord>> {
+		const parsed = parseBuildSource(input, ctx.principal.id, d.registrySources);
 		if (!parsed.ok) return parsed;
 		const source = parsed.value;
 		for (const [index, subscription] of source.subscriptions.entries()) {
@@ -375,7 +351,7 @@ export function createFreightSources(
 				return refuse(
 					SOURCE_REASON.driverUnavailable,
 					`no driver for ${SubscriptionKind[subscription.kind]}`,
-					"compose createFreightSources with createSubscriptionDrivers (or a driver for this kind)",
+					"compose createBuildSources with createSubscriptionDrivers (or a driver for this kind)",
 					`subscriptions[${index}].kind`,
 				);
 			}
@@ -413,7 +389,7 @@ export function createFreightSources(
 				[
 					{
 						type: CD_EVENTS.SourceDefined,
-						data: toJson(FreightSourceRecordSchema, source) as JsonValue,
+						data: toJson(BuildSourceRecordSchema, source) as JsonValue,
 						meta: {
 							idempotencyKey: definitionKey(source),
 							decisionId: decision.value,
@@ -442,7 +418,7 @@ export function createFreightSources(
 		return { ok: true, value: source };
 	}
 
-	async function list(): Promise<readonly FreightSourceRecord[]> {
+	async function list(): Promise<readonly BuildSourceRecord[]> {
 		await refreshProjection();
 		return [...projection.values()].sort((left, right) =>
 			left.name.localeCompare(right.name),
@@ -554,7 +530,7 @@ export function createFreightSources(
 	async function poll(
 		name: string,
 		ctx: CdContext,
-	): Promise<Outcome<readonly FreightRecord[]>> {
+	): Promise<Outcome<readonly BuildRecord[]>> {
 		const started = d.now();
 		const result = await run(name, ctx, true);
 		await emit([
@@ -590,7 +566,7 @@ export function createFreightSources(
 		ctx: CdContext,
 		discover: boolean,
 		operatorId?: string,
-	): Promise<Outcome<readonly FreightRecord[]>> {
+	): Promise<Outcome<readonly BuildRecord[]>> {
 		if (
 			!d.tenant ||
 			ctx.tenant !== d.tenant ||
@@ -620,7 +596,7 @@ export function createFreightSources(
 				"No exhausted candidate",
 				"Use the exact candidate identifier from the exhausted resolution",
 			);
-		const recorded: FreightRecord[] = [];
+		const recorded: BuildRecord[] = [];
 		if (due.length) {
 			const retried = await pollOnce(name, ctx, state, due, operatorId);
 			if (!retried.ok) return retried;
@@ -644,12 +620,12 @@ export function createFreightSources(
 		state: SourceState,
 		retries?: readonly PendingResolution[],
 		operatorId?: string,
-	): Promise<Outcome<readonly FreightRecord[]>> {
+	): Promise<Outcome<readonly BuildRecord[]>> {
 		const source = state.definition;
 		if (!source)
 			return refuse(
 				SOURCE_REASON.unknown,
-				`no Freight source named ${name}`,
+				`no build source named ${name}`,
 				"define the source first",
 				name,
 			);
@@ -658,13 +634,13 @@ export function createFreightSources(
 			operatorId === undefined
 				? base
 				: { ...base, retryCandidateId: operatorId };
-		const decision = await authorize("freight.record", subject, ctx);
+		const decision = await authorize("build.record", subject, ctx);
 		if (!decision.ok) return decision;
 		const events: {
 			record: DiscoveredArtifactRecord;
 			outcome: DiscoveryOutcome;
 			reasons: ReasonRecord[];
-			freightIds: string[];
+			buildIds: string[];
 		}[] = [];
 		const cursors = new Map(state.cursors);
 		const waiting: PendingResolution[] = [];
@@ -748,7 +724,7 @@ export function createFreightSources(
 								record.version,
 							).reasons,
 						],
-						freightIds: [],
+						buildIds: [],
 					});
 					continue;
 				}
@@ -782,7 +758,7 @@ export function createFreightSources(
 								record.version,
 							).reasons,
 						],
-						freightIds: [],
+						buildIds: [],
 					});
 					continue;
 				}
@@ -802,7 +778,7 @@ export function createFreightSources(
 						record,
 						outcome: "skipped",
 						reasons: [...gated.value.skip],
-						freightIds: [],
+						buildIds: [],
 					});
 					continue;
 				}
@@ -838,10 +814,10 @@ export function createFreightSources(
 							events.push({
 								record,
 								outcome: "refused",
-								freightIds: [],
+								buildIds: [],
 								reasons: [
 									reason(
-										SOURCE_REASON.freightRefused,
+										SOURCE_REASON.buildRefused,
 										"Source resolution was refused",
 										"Review access and integrity before publishing another candidate",
 									),
@@ -879,7 +855,7 @@ export function createFreightSources(
 					record: verified,
 					outcome: "deferred",
 					reasons: [],
-					freightIds: [],
+					buildIds: [],
 				});
 			}
 		}
@@ -889,29 +865,29 @@ export function createFreightSources(
 			history: state.history,
 			fresh: eligible.map((item) => item.record),
 		});
-		const recorded: FreightRecord[] = [];
+		const recorded: BuildRecord[] = [];
 		const origin = source.subscriptions.some(
 			(item) => item.kind === SubscriptionKind.HOBO_CI,
 		)
-			? FreightOrigin.HOBO_CI
-			: FreightOrigin.SOURCE_DISCOVERY;
-		for (const freight of assembled.freight) {
+			? BuildOrigin.HOBO_CI
+			: BuildOrigin.SOURCE_DISCOVERY;
+		for (const build of assembled.build) {
 			const outcome = await d.ledger.record(
-				{ manifest: freight.manifest, origin, sourceName: name },
+				{ manifest: build.manifest, origin, sourceName: name },
 				ctx,
 			);
-			for (const member of freight.members) {
+			for (const member of build.members) {
 				const event = eligible.find((item) => item.record === member);
 				if (!event) continue;
 				if (outcome.ok) {
 					event.outcome = "recorded";
-					event.freightIds.push(outcome.value.freightId);
+					event.buildIds.push(outcome.value.buildId);
 				} else if (event.outcome !== "recorded") {
 					event.outcome = "refused";
 					event.reasons.push(
 						reason(
-							SOURCE_REASON.freightRefused,
-							"the Freight ledger refused the assembled manifest",
+							SOURCE_REASON.buildRefused,
+							"the build ledger refused the assembled manifest",
 							"see the ledger reasons; fix the artifact or source and publish a newer version",
 							member.version,
 						),
@@ -920,19 +896,17 @@ export function createFreightSources(
 				}
 			}
 			if (outcome.ok) {
-				if (
-					!recorded.some((item) => item.freightId === outcome.value.freightId)
-				)
+				if (!recorded.some((item) => item.buildId === outcome.value.buildId))
 					recorded.push(outcome.value);
 				metrics.push({
-					name: SOURCE_METRIC.freightRecorded,
+					name: SOURCE_METRIC.buildRecorded,
 					kind: "counter",
 					value: 1,
 					attributes: { source: name },
 				});
 			} else {
 				metrics.push({
-					name: SOURCE_METRIC.freightRefused,
+					name: SOURCE_METRIC.buildRefused,
 					kind: "counter",
 					value: 1,
 					attributes: { source: name, code: outcome.reasons[0]?.code ?? "" },
@@ -946,7 +920,7 @@ export function createFreightSources(
 					reason(
 						SOURCE_REASON.filtered,
 						`waiting for ${deferred.waitingFor.join(", ")} to assemble`,
-						"the Freight is assembled once every subscription has a matching artifact",
+						"the build is assembled once every subscription has a matching artifact",
 						deferred.artifact.version,
 					),
 				);
@@ -993,7 +967,7 @@ export function createFreightSources(
 								cursor: cursors.get(event.record.subscription) ?? "",
 								outcome: event.outcome,
 								reasons: event.reasons.map(reasonJson),
-								freightIds: event.freightIds,
+								buildIds: event.buildIds,
 								decisionId: decision.value,
 							},
 						})),
@@ -1004,7 +978,7 @@ export function createFreightSources(
 				return refuse(
 					SOURCE_REASON.unreachable,
 					`discoveries for ${name} could not be appended`,
-					"retry; recorded Freight is idempotent and a concurrent poll's cursor is kept",
+					"retry; recorded a build is idempotent and a concurrent poll's cursor is kept",
 					name,
 				);
 			}
@@ -1129,15 +1103,15 @@ export function createFreightSources(
 export type DiscoveryOutcomeView = Readonly<{
 	outcome: string;
 	reasons: readonly ReasonRecord[];
-	freightIds: readonly string[];
+	buildIds: readonly string[];
 }>;
 
 export function discoveryOutcome(event: EventEnvelope): DiscoveryOutcomeView {
 	const reasons = event.meta?.reasons;
-	const ids = event.meta?.freightIds;
+	const ids = event.meta?.buildIds;
 	return {
 		outcome: text(event.meta, "outcome") ?? "",
 		reasons: isList(reasons) ? reasons.map(reasonFrom) : [],
-		freightIds: isList(ids) ? ids.filter(isText) : [],
+		buildIds: isList(ids) ? ids.filter(isText) : [],
 	};
 }

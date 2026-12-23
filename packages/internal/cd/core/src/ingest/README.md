@@ -1,26 +1,26 @@
-# `@hobo/cd-core/ingest`: push ingress for Freight
+# `@hobo/cd-core/ingest`: push ingress for builds
 
-Freight normally enters HoBo CD by pull: `@hobo/cd-core/sources` (WP2) polls
+Builds normally enters HoBo CD by pull: `@hobo/cd-core/sources` (WP2) polls
 registries, Git, package indexes and HoBo CI, with a verified read. This
 folder holds the optional push paths and the trusted-publisher verifier
 (D3, I15). It is work package WP1.
 
 | Export | What it does |
 |---|---|
-| `createFreightIngest` | Implements the frozen `FreightIngest` port: `manifest`, `attestation`, `poll` and `cdevent`. |
+| `createBuildIngest` | Implements the frozen `BuildIngest` port: `manifest`, `attestation`, `poll` and `cdevent`. |
 | `createTrustedPublisherVerifier` | Implements `TrustedPublisherVerifier`: `trust` a `TrustedPublisherRecord`, and `verify` an OIDC ID token from any CI. |
 | `parsePurl`, `artifactFromSubject`, `sourcesForPurl` | Purl handling for attestation subjects and CDEvent artifact ids. |
 | `parseArtifactCdEvent` | The inbound CDEvent parse boundary. |
-| `writeFreightManifest` | Re-exported from `../freight`, so one subpath covers the push path. |
+| `writeBuildManifest` | Re-exported from `../build`, so one subpath covers the push path. |
 | `INGEST_REASON`, `INGEST_METRIC` | Refusal codes and metric names (wire contract). |
 
 ## Paths
 
-Every path authorizes `freight.record` for the effective principal (the
+Every path authorizes `build.record` for the effective principal (the
 verified workload, or the calling HoBo principal) before the ledger records
 anything. A proposal-only principal is refused (`ingest-proposal-only`).
 
-- **`manifest`**: a `hobo.freight-manifest/v1` document. A `publisherToken`
+- **`manifest`**: a `hobo.cd.build-manifest/v1` document. A `publisherToken`
   makes the principal the verified workload, and the publisher record must
   list the Bindle (`publisher-bindle-scope`). Provenance that a pushed
   manifest *claims* is stored with `verified: false`. Only a verifier can set
@@ -41,7 +41,7 @@ anything. A proposal-only principal is refused (`ingest-proposal-only`).
 - **`poll`**: a CI job asks for one source to be read now. The
   `publisherToken` is required, and the publisher record must list the source's
   Bindle. The poll then runs as the verified workload. Nothing the job sends
-  becomes Freight; only what the poll reads does. A source that does not exist
+  becomes builds; only what the poll reads does. A source that does not exist
   is refused as `publisher-bindle-scope`, so a token cannot probe for names.
 - **`cdevent`**: `dev.cdevents.artifact.published` or `.packaged`, bare or
   as CloudEvent data, at most 1 MiB.
@@ -49,9 +49,9 @@ anything. A proposal-only principal is refused (`ingest-proposal-only`).
     - an OCI subscription by `repository_url`, or by name;
     - a package subscription by ecosystem and full name;
     - a Git subscription by `owner/repo`.
-  - Ingest calls `FreightSources.schedule` for each matching source. A webhook
+  - Ingest calls `BuildSources.schedule` for each matching source. A webhook
     only nudges; the poll is the verified read.
-  - Freight is created only from an attestation carried in
+  - A build is created only from an attestation carried in
     `customData["hobo.cd/attestation"]` (`{ bindle, statement, bundle }`,
     base64), verified exactly like the `attestation` path. If that
     attestation does not verify, the polls still run, and the call returns
@@ -104,7 +104,7 @@ every other service principal.
 - `slsa-provenance-certification-contract`:
   - tampering with a signed subject digest fails verification ("a tampered
     subject digest is refused");
-  - Freight cannot be recorded from an attestation without complete verified
+  - Builds cannot be recorded from an attestation without complete verified
     provenance ("does not trust a verifier result that is unverified or
     leaves a subject uncovered");
   - an unsigned statement is refused.
@@ -135,4 +135,4 @@ All metrics are counters on `TelemetrySink`, with a `tenant` attribute:
 | `provenance-unverified` | The verifier refused, or its result left a subject uncovered or unverified. | Re-sign the exact statement with a trusted builder and signer. Check the source subscriptions' trusted builder and signer pins. |
 | `unverified-trigger` on a CDEvent | The carried attestation did not verify. The polls in the message were still scheduled. | Nothing is lost: the poll reads the source. Fix the attestation if push creation is wanted. |
 | `ingest-journal-conflict` on `trust` | Another trust change for that publisher landed first. | Re-read the publisher (`readTrustedPublishers`) and retry if the change is still wanted. |
-| `cdevent-unsupported` | Not an artifact event. | Send other CDEvents to the outbound boundary, not to Freight ingest. |
+| `cdevent-unsupported` | Not an artifact event. | Send other CDEvents to the outbound boundary, not to build ingest. |

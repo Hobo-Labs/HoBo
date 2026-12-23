@@ -91,7 +91,7 @@ const scope = {
 	station: "team",
 	tenant: "acme",
 	camp: "east/production",
-	freight: `sha256:${"b".repeat(64)}`,
+	build: `sha256:${"b".repeat(64)}`,
 	resource: "jobs",
 	nowMs: 10_000,
 };
@@ -252,7 +252,7 @@ describe("Yard product selection", () => {
 				provider: "oak",
 				junction: "joined",
 				camp: scope.camp,
-				freight: scope.freight,
+				build: scope.build,
 				kind: "oci",
 				bindle: "app",
 				resource: "jobs",

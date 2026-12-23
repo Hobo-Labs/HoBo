@@ -3,13 +3,13 @@
 		"name": "WebhookSenders"
 	},
 	"provider": {
-		"name": "HoboCdFreightSourcesNudge"
+		"name": "HoboCdBuildSourcesNudge"
 	},
 	"metadata": {
 		"pactSpecification": {
 			"version": "4.0.0"
 		},
-		"evidence": "Hand-authored inbound webhook contract for FreightSources.nudge, one interaction per receiver in the payload and signature form each sender documents (HMAC-SHA256 for GitHub/GHCR/Bitbucket/Gitea/Forgejo; shared token for GitLab, Harbor, ECR EventBridge API destinations, Docker Hub and Pub/Sub push; bearer for CloudEvents). Signatures use the contract secret `contract-secret`. Verified by contracts/sources.consumer.test.ts: valid requests schedule exactly the listed sources and record no Freight; the forged request schedules nothing."
+		"evidence": "Hand-authored inbound webhook contract for BuildSources.nudge, one interaction per receiver in the payload and signature form each sender documents (HMAC-SHA256 for GitHub/GHCR/Bitbucket/Gitea/Forgejo; shared token for GitLab, Harbor, ECR EventBridge API destinations, Docker Hub and Pub/Sub push; bearer for CloudEvents). Signatures use the contract secret `contract-secret`. Verified by contracts/sources.consumer.test.ts: valid requests schedule exactly the listed sources and record no build; the forged request schedules nothing."
 	},
 	"interactions": [
 		{

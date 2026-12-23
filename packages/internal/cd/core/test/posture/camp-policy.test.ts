@@ -2,10 +2,10 @@ import { create, toJson } from "@bufbuild/protobuf";
 import type { JsonObject } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {
-	FreightApprovedRecordSchema,
-	FreightQualifiedRecordSchema,
-	FreightRecordSchema,
-	FreightSubject,
+	BuildBypassedRecordSchema,
+	BuildQualifiedRecordSchema,
+	BuildRecordSchema,
+	BuildSubject,
 	PipelineRecordSchema,
 	PolicyBindingRecordSchema,
 	PolicyMode,
@@ -17,17 +17,17 @@ import {
 } from "../../src/posture/index.js";
 import {
 	AGENT,
+	buildId,
 	camp,
 	clock,
 	context,
 	digest,
-	freightId,
 	HOUR,
 	MemoryEventStore,
 	promotion,
 	RecordingAuthorizer,
 	RecordingTelemetry,
-	railFreight,
+	railBuild,
 	T0,
 	TENANT,
 } from "./fakes.js";
@@ -55,14 +55,14 @@ type Harness = ReturnType<typeof harness>;
 
 async function qualifyOnInform(
 	h: Harness,
-	freight: ReturnType<typeof railFreight>,
+	build: ReturnType<typeof railBuild>,
 	mode = PolicyMode.INFORM,
 ) {
 	const pipeline = create(PipelineRecordSchema, {
 		schemaVersion: "hobo.cd.pipeline/v1",
 		name: "rail-eu",
 		bindle: "rail-eu",
-		subject: FreightSubject.RAIL,
+		subject: BuildSubject.RAIL,
 		nodes: [
 			{ name: "shadow", campIds: ["staging-1"], policyMode: mode },
 			{
@@ -78,8 +78,8 @@ async function qualifyOnInform(
 		CD_EVENTS.PipelineApplied,
 		toJson(PipelineRecordSchema, pipeline) as JsonObject,
 	);
-	const qualified = create(FreightQualifiedRecordSchema, {
-		freightId: freight.freightId,
+	const qualified = create(BuildQualifiedRecordSchema, {
+		buildId: build.buildId,
 		campId: "staging-1",
 		pipeline: "rail-eu",
 		node: "shadow",
@@ -87,20 +87,20 @@ async function qualifyOnInform(
 		qualifiedAt: new Date(T0).toISOString(),
 	});
 	await h.store.put(
-		CD_STREAMS.freight(freight.freightId),
-		CD_EVENTS.FreightQualified,
-		toJson(FreightQualifiedRecordSchema, qualified) as JsonObject,
+		CD_STREAMS.build(build.buildId),
+		CD_EVENTS.BuildQualified,
+		toJson(BuildQualifiedRecordSchema, qualified) as JsonObject,
 	);
 }
 
 describe("CampPolicy: inform then enforce", () => {
 	it("INFORM binds the candidate and leaves the enforced Rail deciding", async () => {
 		const h = harness();
-		const freight = railFreight(RAIL_A);
+		const build = railBuild(RAIL_A);
 		const bound = await h.policy.bind(
 			{
 				campId: PROD,
-				freight,
+				build,
 				mode: PolicyMode.INFORM,
 				promotionId: promotion("p1"),
 			},
@@ -116,21 +116,21 @@ describe("CampPolicy: inform then enforce", () => {
 
 	it("ENFORCE swaps the enforced Rail and clears the candidate once INFORM qualified upstream", async () => {
 		const h = harness();
-		const freight = railFreight(RAIL_A);
+		const build = railBuild(RAIL_A);
 		await h.policy.bind(
 			{
 				campId: PROD,
-				freight,
+				build,
 				mode: PolicyMode.INFORM,
 				promotionId: promotion("p1"),
 			},
 			h.ctx,
 		);
-		await qualifyOnInform(h, freight);
+		await qualifyOnInform(h, build);
 		const enforced = await h.policy.bind(
 			{
 				campId: PROD,
-				freight,
+				build,
 				mode: PolicyMode.ENFORCE,
 				promotionId: promotion("p2"),
 			},
@@ -146,11 +146,11 @@ describe("CampPolicy: inform then enforce", () => {
 
 	it("refuses ENFORCE without a qualified INFORM node upstream or an approval (I23)", async () => {
 		const h = harness();
-		const freight = railFreight(RAIL_A);
+		const build = railBuild(RAIL_A);
 		const refused = await h.policy.bind(
 			{
 				campId: PROD,
-				freight,
+				build,
 				mode: PolicyMode.ENFORCE,
 				promotionId: promotion("p1"),
 			},
@@ -160,11 +160,11 @@ describe("CampPolicy: inform then enforce", () => {
 		if (refused.ok) return;
 		expect(refused.reasons[0]?.code).toBe(SHADOW_REQUIRED);
 		expect(refused.reasons[0]?.remediation).toMatch(/INFORM/u);
-		await qualifyOnInform(h, freight, PolicyMode.ENFORCE);
+		await qualifyOnInform(h, build, PolicyMode.ENFORCE);
 		const still = await h.policy.bind(
 			{
 				campId: PROD,
-				freight,
+				build,
 				mode: PolicyMode.ENFORCE,
 				promotionId: promotion("p1"),
 			},
@@ -176,10 +176,10 @@ describe("CampPolicy: inform then enforce", () => {
 
 	it("accepts ENFORCE under an unexpired approval for the Camp, never an expired one", async () => {
 		const h = harness();
-		const freight = railFreight(RAIL_A);
+		const build = railBuild(RAIL_A);
 		const approval = (expiresAtMs: number) =>
-			create(FreightApprovedRecordSchema, {
-				freightId: freight.freightId,
+			create(BuildBypassedRecordSchema, {
+				buildId: build.buildId,
 				campId: PROD,
 				reason: "hotfix",
 				approvedBy: "user:ciso@acme",
@@ -187,14 +187,14 @@ describe("CampPolicy: inform then enforce", () => {
 				expiresAt: new Date(expiresAtMs).toISOString(),
 			});
 		await h.store.put(
-			CD_STREAMS.freight(freight.freightId),
-			CD_EVENTS.FreightApproved,
-			toJson(FreightApprovedRecordSchema, approval(T0 - 1)) as JsonObject,
+			CD_STREAMS.build(build.buildId),
+			CD_EVENTS.BuildBypassed,
+			toJson(BuildBypassedRecordSchema, approval(T0 - 1)) as JsonObject,
 		);
 		const expired = await h.policy.bind(
 			{
 				campId: PROD,
-				freight,
+				build,
 				mode: PolicyMode.ENFORCE,
 				promotionId: promotion("p1"),
 			},
@@ -202,14 +202,14 @@ describe("CampPolicy: inform then enforce", () => {
 		);
 		expect(expired.ok).toBe(false);
 		await h.store.put(
-			CD_STREAMS.freight(freight.freightId),
-			CD_EVENTS.FreightApproved,
-			toJson(FreightApprovedRecordSchema, approval(T0 + HOUR)) as JsonObject,
+			CD_STREAMS.build(build.buildId),
+			CD_EVENTS.BuildBypassed,
+			toJson(BuildBypassedRecordSchema, approval(T0 + HOUR)) as JsonObject,
 		);
 		const approved = await h.policy.bind(
 			{
 				campId: PROD,
-				freight,
+				build,
 				mode: PolicyMode.ENFORCE,
 				promotionId: promotion("p1"),
 			},
@@ -220,10 +220,10 @@ describe("CampPolicy: inform then enforce", () => {
 
 	it("is idempotent per promotion and writes a PolicyBindingRecord body to the spec stream", async () => {
 		const h = harness();
-		const freight = railFreight(RAIL_A);
+		const build = railBuild(RAIL_A);
 		const input = {
 			campId: PROD,
-			freight,
+			build,
 			mode: PolicyMode.INFORM,
 			promotionId: promotion("p1"),
 		};
@@ -245,14 +245,14 @@ describe("CampPolicy: inform then enforce", () => {
 describe("CampPolicy: rollback restores the previous digest", () => {
 	it("restore after ENFORCE returns the previously enforced Rail and clears the candidate", async () => {
 		const h = harness();
-		const a = railFreight(RAIL_A, `sha256:${"1".repeat(64)}`);
-		const b = railFreight(RAIL_B, `sha256:${"2".repeat(64)}`);
+		const a = railBuild(RAIL_A, `sha256:${"1".repeat(64)}`);
+		const b = railBuild(RAIL_B, `sha256:${"2".repeat(64)}`);
 		await qualifyOnInform(h, a);
 		await qualifyOnInform(h, b);
 		await h.policy.bind(
 			{
 				campId: PROD,
-				freight: a,
+				build: a,
 				mode: PolicyMode.ENFORCE,
 				promotionId: promotion("p1"),
 			},
@@ -261,7 +261,7 @@ describe("CampPolicy: rollback restores the previous digest", () => {
 		await h.policy.bind(
 			{
 				campId: PROD,
-				freight: b,
+				build: b,
 				mode: PolicyMode.INFORM,
 				promotionId: promotion("p2"),
 			},
@@ -270,7 +270,7 @@ describe("CampPolicy: rollback restores the previous digest", () => {
 		await h.policy.bind(
 			{
 				campId: PROD,
-				freight: b,
+				build: b,
 				mode: PolicyMode.ENFORCE,
 				promotionId: promotion("p3"),
 			},
@@ -296,11 +296,11 @@ describe("CampPolicy: rollback restores the previous digest", () => {
 
 	it("restore after INFORM clears only the candidate", async () => {
 		const h = harness();
-		await qualifyOnInform(h, railFreight(RAIL_A));
+		await qualifyOnInform(h, railBuild(RAIL_A));
 		await h.policy.bind(
 			{
 				campId: PROD,
-				freight: railFreight(RAIL_A),
+				build: railBuild(RAIL_A),
 				mode: PolicyMode.ENFORCE,
 				promotionId: promotion("p1"),
 			},
@@ -309,7 +309,7 @@ describe("CampPolicy: rollback restores the previous digest", () => {
 		await h.policy.bind(
 			{
 				campId: PROD,
-				freight: railFreight(RAIL_B),
+				build: railBuild(RAIL_B),
 				mode: PolicyMode.INFORM,
 				promotionId: promotion("p2"),
 			},
@@ -335,7 +335,7 @@ describe("CampPolicy: rollback restores the previous digest", () => {
 		await h.policy.bind(
 			{
 				campId: PROD,
-				freight: railFreight(RAIL_A),
+				build: railBuild(RAIL_A),
 				mode: PolicyMode.INFORM,
 				promotionId: promotion("p1"),
 			},
@@ -344,7 +344,7 @@ describe("CampPolicy: rollback restores the previous digest", () => {
 		await h.policy.bind(
 			{
 				campId: PROD,
-				freight: railFreight(RAIL_B),
+				build: railBuild(RAIL_B),
 				mode: PolicyMode.INFORM,
 				promotionId: promotion("p2"),
 			},
@@ -362,19 +362,19 @@ describe("CampPolicy: rollback restores the previous digest", () => {
 });
 
 describe("CampPolicy: refusals", () => {
-	it("refuses non-RAIL Freight, a malformed digest, an unspecified mode, a denied or proposal-only principal", async () => {
+	it("refuses non-RAIL builds, a malformed digest, an unspecified mode, a denied or proposal-only principal", async () => {
 		const h = harness();
-		const bindle = create(FreightRecordSchema, {
-			...railFreight(RAIL_A),
+		const bindle = create(BuildRecordSchema, {
+			...railBuild(RAIL_A),
 			manifest: {
-				...railFreight(RAIL_A).manifest,
-				subject: FreightSubject.BINDLE,
+				...railBuild(RAIL_A).manifest,
+				subject: BuildSubject.BINDLE,
 			},
 		});
 		const notRail = await h.policy.bind(
 			{
 				campId: PROD,
-				freight: bindle,
+				build: bindle,
 				mode: PolicyMode.INFORM,
 				promotionId: promotion("p"),
 			},
@@ -383,14 +383,14 @@ describe("CampPolicy: refusals", () => {
 		expect(!notRail.ok && notRail.reasons[0]?.code).toBe(
 			"policy-bind-not-rail",
 		);
-		const badDigest = create(FreightRecordSchema, {
-			...railFreight(RAIL_A),
-			manifest: { ...railFreight(RAIL_A).manifest, declarationHash: "md5:x" },
+		const badDigest = create(BuildRecordSchema, {
+			...railBuild(RAIL_A),
+			manifest: { ...railBuild(RAIL_A).manifest, declarationHash: "md5:x" },
 		});
 		const digestRefused = await h.policy.bind(
 			{
 				campId: PROD,
-				freight: badDigest,
+				build: badDigest,
 				mode: PolicyMode.INFORM,
 				promotionId: promotion("p"),
 			},
@@ -402,7 +402,7 @@ describe("CampPolicy: refusals", () => {
 		const mode = await h.policy.bind(
 			{
 				campId: PROD,
-				freight: railFreight(RAIL_A),
+				build: railBuild(RAIL_A),
 				mode: PolicyMode.UNSPECIFIED,
 				promotionId: promotion("p"),
 			},
@@ -413,7 +413,7 @@ describe("CampPolicy: refusals", () => {
 		const denied = await h.policy.bind(
 			{
 				campId: PROD,
-				freight: railFreight(RAIL_A),
+				build: railBuild(RAIL_A),
 				mode: PolicyMode.INFORM,
 				promotionId: promotion("p"),
 			},
@@ -425,7 +425,7 @@ describe("CampPolicy: refusals", () => {
 		const agent = await h.policy.bind(
 			{
 				campId: PROD,
-				freight: railFreight(RAIL_A),
+				build: railBuild(RAIL_A),
 				mode: PolicyMode.INFORM,
 				promotionId: promotion("p"),
 			},
@@ -435,7 +435,7 @@ describe("CampPolicy: refusals", () => {
 			"policy-bind-proposal-only",
 		);
 		expect(h.store.events(CD_STREAMS.campSpec(PROD))).toHaveLength(0);
-		expect(freightId(railFreight(RAIL_A))).toMatch(/^sha256:/u);
+		expect(buildId(railBuild(RAIL_A))).toMatch(/^sha256:/u);
 	});
 
 	it("rebuilds the binding from the journal alone (replay)", async () => {
@@ -443,7 +443,7 @@ describe("CampPolicy: refusals", () => {
 		await h.policy.bind(
 			{
 				campId: PROD,
-				freight: railFreight(RAIL_A),
+				build: railBuild(RAIL_A),
 				mode: PolicyMode.INFORM,
 				promotionId: promotion("p1"),
 			},
@@ -470,7 +470,7 @@ describe("CampPolicy: refusals", () => {
 		const bound = await h.policy.bind(
 			{
 				campId: PROD,
-				freight: railFreight(RAIL_A),
+				build: railBuild(RAIL_A),
 				mode: PolicyMode.INFORM,
 				promotionId: promotion("p1"),
 			},

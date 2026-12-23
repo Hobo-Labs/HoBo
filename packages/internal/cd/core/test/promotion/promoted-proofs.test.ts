@@ -121,16 +121,16 @@ describe("champion-challenger-promotion-contract (promoted)", () => {
 		const policy = new FakeCampPolicy();
 		const recorded: ShadowDecisionRecord[] = [];
 		const h = harness({ gate: realGate(policy, recorded) });
-		const rail = h.freight.add("r1", { declarationHash: CHALLENGER_DIGEST });
+		const rail = h.build.add("r1", { declarationHash: CHALLENGER_DIGEST });
 		await policy.bind({
 			campId: camp("dev-1"),
-			freight: rail,
+			build: rail,
 			mode: PolicyMode.INFORM,
 			promotionId: "p",
 		});
-		h.freight.add("f1");
+		h.build.add("f1");
 		const result = await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "s" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "s" },
 			h.ctx(),
 		);
 		expect(result.ok && result.value.state).toBe(PromotionState.PROMOTED);
@@ -147,11 +147,11 @@ describe("champion-challenger-promotion-contract (promoted)", () => {
 
 	it("incomplete signed provenance is refused before anything is persisted", async () => {
 		const h = harness({ gate: realGate(new FakeCampPolicy(), []) });
-		h.freight.add("f1", {
+		h.build.add("f1", {
 			provenance: [{ statementDigest: digest("aa"), verified: false } as never],
 		});
 		const result = await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "p" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "p" },
 			h.ctx(),
 		);
 		expect(result.ok && result.value.state).toBe(PromotionState.REJECTED);
@@ -160,15 +160,15 @@ describe("champion-challenger-promotion-contract (promoted)", () => {
 
 	it("idempotent and reversible from the append-only log", async () => {
 		const h = harness();
-		h.freight.add("f0");
-		h.freight.add("f1");
+		h.build.add("f0");
+		h.build.add("f1");
 		const seed = h.desired.seed(
 			"dev-1",
 			"f0",
 			resolvedFor("dev-1", "alpha", "f0"),
 		);
 		const input = {
-			freightId: fid("f1"),
+			buildId: fid("f1"),
 			targets: [camp("dev-1")],
 			idempotencyKey: "i",
 		};
@@ -186,9 +186,9 @@ describe("champion-challenger-promotion-contract (promoted)", () => {
 
 	it("a proposal-only principal yields a Delta proposal, never an apply (prod → PR delta)", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		const result = await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("prod-1")], idempotencyKey: "pr" },
+			{ buildId: fid("f1"), targets: [camp("prod-1")], idempotencyKey: "pr" },
 			h.ctx(AGENT),
 		);
 		expect(result.ok && result.value.proposal).toBe(true);
@@ -200,15 +200,15 @@ describe("champion-challenger-promotion-contract (promoted)", () => {
 
 	it("only the targeted Camp's desired state changes", async () => {
 		const h = harness();
-		h.freight.add("f0");
-		h.freight.add("f1");
+		h.build.add("f0");
+		h.build.add("f1");
 		const other = h.desired.seed(
 			"dev-2",
 			"f0",
 			resolvedFor("dev-2", "alpha", "f0"),
 		);
 		await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "x" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "x" },
 			h.ctx(),
 		);
 		expect(await h.desired.current(camp("dev-2"))).toEqual(other);

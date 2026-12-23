@@ -966,7 +966,7 @@ describe("scheduled Pages release", () => {
 		expect(job("freshness")).toContain("needs: [relay-freshness]");
 	});
 
-	it("checks the source and deployed revision before promoting the same Freight home", () => {
+	it("checks the source and deployed revision before promoting the same build home", () => {
 		const publish = scheduled.slice(
 			scheduled.indexOf("async function publish"),
 		);

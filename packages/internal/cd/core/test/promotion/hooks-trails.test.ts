@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import {
-	FreightRecordSchema,
+	BuildRecordSchema,
 	HookKind,
 	HookPoint,
 	type HookRecord,
@@ -26,7 +26,7 @@ import { camp, context, fid, MemoryEventStore, T0 } from "./store.js";
 const subject = {
 	promotionId: "promo_1",
 	campId: camp("dev-1"),
-	freightId: fid("f1"),
+	buildId: fid("f1"),
 	pipeline: "shop",
 	node: "dev",
 };
@@ -250,8 +250,8 @@ describe("hook runner", () => {
 });
 
 describe("Trails adapter", () => {
-	const freight = create(FreightRecordSchema, {
-		freightId: "f1",
+	const build = create(BuildRecordSchema, {
+		buildId: "f1",
 		manifest: { labels: { [MIGRATION_LABEL]: "orders-v2" } },
 	});
 
@@ -284,7 +284,7 @@ describe("Trails adapter", () => {
 		},
 	);
 
-	it("reads the migration from the Freight label by default", async () => {
+	it("reads the migration from the build label by default", async () => {
 		const trails = createTrailsMigrations({
 			execute: async () => ({
 				status: "completed",
@@ -292,12 +292,12 @@ describe("Trails adapter", () => {
 				blockedReasons: [],
 			}),
 		});
-		expect(
-			await trails.migrationFor({ freight, campId: camp("dev-1") }),
-		).toEqual({ migrationId: "orders-v2" });
+		expect(await trails.migrationFor({ build, campId: camp("dev-1") })).toEqual(
+			{ migrationId: "orders-v2" },
+		);
 		expect(
 			await trails.migrationFor({
-				freight: create(FreightRecordSchema, { freightId: "f2", manifest: {} }),
+				build: create(BuildRecordSchema, { buildId: "f2", manifest: {} }),
 				campId: camp("dev-1"),
 			}),
 		).toBeUndefined();

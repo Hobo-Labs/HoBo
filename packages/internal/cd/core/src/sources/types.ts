@@ -1,8 +1,3 @@
-// Driver-side extension of the frozen SubscriptionDriver port. A driver that
-// can fetch attestation material for a discovered artifact implements
-// `attestations`; createFreightSources verifies that material through the
-// ProvenanceVerifier port. A driver without it can never satisfy
-// `require_provenance` (define refuses; poll skips).
 import type {
 	DiscoveredArtifactRecord,
 	SubscriptionRecord,

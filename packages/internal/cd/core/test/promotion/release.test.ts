@@ -19,15 +19,15 @@ function release() {
 		staging: camp("stage"),
 		production: camp("prod"),
 		digest: digest("b"),
-		freightId: fid("f1"),
+		buildId: fid("f1"),
 		compatibility: "expand-compatible" as const,
 		waitMs: 5000,
 		minHealthy: 3,
 		maxAgeMs: 4000,
 		deadlineMs: T0 + HOUR,
 	};
-	h.freight.add("f0", { artifactDigest: digest("a") });
-	h.freight.add("f1", { artifactDigest: policy.digest });
+	h.build.add("f0", { artifactDigest: digest("a") });
+	h.build.add("f1", { artifactDigest: policy.digest });
 	h.desired.seed("preview", "f1", resolvedFor("preview", "alpha", "f1"));
 	for (const name of ["stage", "prod"])
 		h.desired.seed(name, "f0", resolvedFor(name, "alpha", "f0"));
@@ -37,7 +37,7 @@ function release() {
 		store: h.store,
 		desired: h.desired,
 		resolver: h.resolver,
-		freight: h.freight,
+		build: h.build,
 		promotions: h.service,
 		pipelines: h.pipelines,
 		approvals: h.approvals,
@@ -47,11 +47,11 @@ function release() {
 			const healthy = !(
 				hold.fail &&
 				c === policy.production &&
-				set.freightId === "f1"
+				set.buildId === "f1"
 			);
 			return {
 				setId: set.setId,
-				digest: set.freightId === "f1" ? policy.digest : digest("a"),
+				digest: set.buildId === "f1" ? policy.digest : digest("a"),
 				healthy,
 				observedAtMs: h.clock.now() - hold.age,
 				consecutive: healthy ? 4 : 0,
@@ -102,7 +102,7 @@ it("keeps the verified digest in preview, staging and production and binds appro
 	expect(await deliverArtifactRelease(d, review, h.ctx())).toMatchObject({
 		reason: "unapproved-drift",
 	});
-	expect((await h.desired.current(policy.production))?.freightId).toBe("f0");
+	expect((await h.desired.current(policy.production))?.buildId).toBe("f0");
 	const authorized = await approve("production");
 	const promoted = await deliverArtifactRelease(d, authorized, h.ctx());
 	expect(promoted).toMatchObject({
@@ -171,7 +171,7 @@ it("withholds rollback when a different promotion replaces the unhealthy candida
 			await d.wait(ms);
 			if (swapped) return;
 			const old = await h.desired.current(policy.production);
-			if (old?.freightId !== policy.freightId) return;
+			if (old?.buildId !== policy.buildId) return;
 			const other = h.desired.seed(
 				"prod",
 				"f1",
@@ -246,7 +246,7 @@ it("withholds the review on a mismatched approval or invalid health evidence", a
 
 it("holds a release when the ledger returns a malformed attestation", async () => {
 	const { d, h, policy } = release();
-	Object.defineProperty(d.freight, "isUsable", { value: async () => "false" });
+	Object.defineProperty(d.build, "isUsable", { value: async () => "false" });
 	expect(
 		await reviewArtifactRelease(d, policy, "staging", h.ctx()),
 	).toMatchObject({

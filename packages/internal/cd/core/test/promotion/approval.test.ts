@@ -17,7 +17,7 @@ import {
 	type ReleaseAuthorization,
 	type ReleaseRole,
 } from "../../src/authz/index.js";
-import { parseRelease } from "../../src/freight/release.js";
+import { parseRelease } from "../../src/builds/release.js";
 import {
 	digestOf,
 	isJsonObject,
@@ -172,10 +172,10 @@ describe("A2H approver", () => {
 
 	it("decides a waiting promotion through the shared journal", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		h.gate.effect = "require-approval";
 		const result = await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "a" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "a" },
 			h.ctx(),
 		);
 		if (!result.ok) throw new Error("expected request");
@@ -195,10 +195,10 @@ describe("A2H approver", () => {
 
 	it("rollout-stage approvals on the same stream are not Camp progress", async () => {
 		const h = harness();
-		h.freight.add("f1");
+		h.build.add("f1");
 		h.verification.pending = true;
 		const result = await h.service.promote(
-			{ freightId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "a" },
+			{ buildId: fid("f1"), targets: [camp("dev-1")], idempotencyKey: "a" },
 			h.ctx(),
 		);
 		if (!result.ok) throw new Error("expected request");

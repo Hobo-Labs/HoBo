@@ -2,7 +2,7 @@ import {
 	containsProviderCredential,
 	EMBEDDED_ACCESS_CREDENTIAL,
 } from "@hobo/secrets-locators/credential-patterns";
-import { isJsonString } from "../freight/json.js";
+import { isJsonString } from "../builds/json.js";
 
 const textPattern = /^[A-Za-z0-9][A-Za-z0-9_+:./-]{0,255}$/u;
 export function safeText<T>(v: T) {

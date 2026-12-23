@@ -2,11 +2,11 @@ export const CD_EVENTS = Object.freeze({
 	ReleaseRecorded: "release.Recorded",
 	ReleaseEvidenceAttached: "release.EvidenceAttached",
 	ReleaseWithdrawn: "release.Withdrawn",
-	FreightRecorded: "freight.Recorded",
-	FreightYanked: "freight.Yanked",
-	FreightQualified: "freight.Qualified",
-	FreightApproved: "freight.Approved",
-	FreightRetired: "freight.Retired",
+	BuildRecorded: "build.Recorded",
+	BuildYanked: "build.Yanked",
+	BuildQualified: "build.Qualified",
+	BuildBypassed: "build.Bypassed",
+	BuildRetired: "build.Retired",
 	SourceDefined: "source.Defined",
 	SourceArtifactDiscovered: "source.ArtifactDiscovered",
 	SourceResolutionPending: "source.ResolutionPending",
@@ -20,7 +20,7 @@ export const CD_EVENTS = Object.freeze({
 	DeltaApplied: "delta.Applied",
 	DeltaRejected: "delta.Rejected",
 	PipelineApplied: "pipeline.Applied",
-	PipelineFreightAvailable: "pipeline.FreightAvailable",
+	PipelineBuildAvailable: "pipeline.BuildAvailable",
 	WindowDefined: "window.Defined",
 	WindowOverridden: "window.Overridden",
 	EnvPromoteRequested: "env.PromoteRequested",
@@ -77,7 +77,7 @@ export type CdEventType = (typeof CD_EVENTS)[keyof typeof CD_EVENTS];
 
 export const CD_STREAMS = Object.freeze({
 	release: (scopeDigest: string) => `cd-release-${scopeDigest}`,
-	freight: (freightId: string) => `cd-freight-${freightId}`,
+	build: (buildId: string) => `cd-build-${buildId}`,
 	source: (name: string) => `cd-source-${name}`,
 	artifact: (digest: string) => `cd-artifact-${digest}`,
 	campSpec: (campId: string) => `cd-camp-${campId}`,
@@ -106,8 +106,8 @@ export const CD_SUBSCRIPTIONS = Object.freeze({
 	inventory: (stationId: string) => `cd:inventory:${stationId}`,
 });
 
-export const FREIGHT_MANIFEST_SCHEMA = "hobo.freight-manifest/v1" as const;
-export const FREIGHT_SCHEMA = "hobo.cd.freight/v1" as const;
+export const BUILD_MANIFEST_SCHEMA = "hobo.cd.build-manifest/v1" as const;
+export const BUILD_SCHEMA = "hobo.cd.build/v1" as const;
 export const SOURCE_SCHEMA = "hobo.cd.source/v1" as const;
 export const SET_SCHEMA = "hobo.cd.set/v1" as const;
 export const DELTA_SCHEMA = "hobo.cd.delta/v1" as const;

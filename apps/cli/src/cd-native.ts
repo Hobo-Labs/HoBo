@@ -318,7 +318,7 @@ export async function publishNative(
 		...ref,
 	]);
 	const requestDigest = sha256Digest(
-		Buffer.from(JSON.stringify([mutationId, release.owner, release.freight])),
+		Buffer.from(JSON.stringify([mutationId, release.owner, release.build])),
 	);
 	const operation = { mutationId, requestDigest };
 	const receipt = await host.mutationJournal.inspect?.(operation);

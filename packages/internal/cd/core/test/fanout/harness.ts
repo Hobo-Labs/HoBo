@@ -11,16 +11,16 @@ import {
 import type { CdContext, FanoutController, FanoutId } from "../../src/ports.js";
 import {
 	asLedger,
+	BUILD,
+	buildIdOf,
 	clock,
 	context,
 	FakeAuthorizer,
+	FakeBuild,
 	FakeDesired,
-	FakeFreight,
 	FakeInventory,
 	FakePromotions,
 	FakeWindows,
-	FREIGHT,
-	freightIdOf,
 	MemoryEventStore,
 	MINUTE,
 	RecordingTelemetry,
@@ -33,8 +33,8 @@ export function harness(
 	const time = clock();
 	const store = new MemoryEventStore({ leases: options.leases ?? false });
 	store.leaseNow = time.now;
-	const freight = new FakeFreight();
-	const promotions = new FakePromotions(freight, time.now);
+	const build = new FakeBuild();
+	const promotions = new FakePromotions(build, time.now);
 	const inventory = new FakeInventory();
 	const windows = new FakeWindows();
 	const desired = new FakeDesired();
@@ -45,7 +45,7 @@ export function harness(
 			store,
 			tenant: TENANT,
 			now: time.now,
-			freight: asLedger(freight),
+			build: asLedger(build),
 			promotions,
 			inventory,
 			desired,
@@ -59,7 +59,7 @@ export function harness(
 	return {
 		time,
 		store,
-		freight,
+		build,
 		promotions,
 		inventory,
 		windows,
@@ -87,11 +87,11 @@ export function startInput(
 	return {
 		pipeline: decision.pipeline,
 		node: decision.node,
-		freightId: FREIGHT,
+		buildId: BUILD,
 		decision,
 		fanout,
 		departure: DepartureAction.ORPHAN_DATA,
-		idempotencyKey: `start:${decision.decisionId}:${String(overrides.freightId ?? FREIGHT)}`,
+		idempotencyKey: `start:${decision.decisionId}:${String(overrides.buildId ?? BUILD)}`,
 		...overrides,
 	};
 }
@@ -128,7 +128,7 @@ export async function drive(
 	}
 }
 
-export const freightB = freightIdOf("sha256:bbbb");
+export const buildB = buildIdOf("sha256:bbbb");
 
 export function idOf(status: Readonly<{ fanoutId: string }>): FanoutId {
 	return status.fanoutId as FanoutId;

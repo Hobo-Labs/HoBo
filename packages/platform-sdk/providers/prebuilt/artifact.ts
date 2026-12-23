@@ -67,7 +67,7 @@ export function verifyYardRelease(
 		!isJsonBigInt(release.fence) ||
 		release.fence < 1n ||
 		!owner ||
-		!parseDigest(release.freight)
+		!parseDigest(release.build)
 	) {
 		throw new Error("The release does not match the configured Yard binding.");
 	}

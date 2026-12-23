@@ -18,26 +18,26 @@ import {
 } from "./routing-syntax.mts";
 
 const stage = await load("../dist/domain/cd", "CdStage");
-deepStrictEqual(Object.keys(stage.invariants), ["verifiedFreight"]);
+deepStrictEqual(Object.keys(stage.invariants), ["verifiedBuild"]);
 deepStrictEqual(Object.keys(stage.transitions), [
 	"verifyActiveRun",
 	"completeActiveRun",
 ]);
 replayExpression(
-	arrow(stage.invariants.verifiedFreight),
-	'(state)=>state._tag==="Unconfigured"||!state.currentVerified||(state.currentFreightDigest!==null&&state.lastVerifiedAtMs!==null)',
+	arrow(stage.invariants.verifiedBuild),
+	'(state)=>state._tag==="Unconfigured"||!state.currentVerified||(state.currentBuildDigest!==null&&state.lastVerifiedAtMs!==null)',
 );
 inactive(stage.transitions.verifyActiveRun, "MarkStageVerifying");
 replayExpression(
 	arrow(stage.transitions.completeActiveRun),
 	`({before,after,command})=>command._tag!=="CompleteStagePromotion"||
-(hasActiveRun(before)&&before.activeRunId===command.deliveryRunId&&after._tag!=="Unconfigured"&&after.currentFreightDigest===before.activeFreightDigest&&after.currentVerified&&after.lastVerifiedAtMs===command.qualifiedAtMs)`,
+(hasActiveRun(before)&&before.activeRunId===command.deliveryRunId&&after._tag!=="Unconfigured"&&after.currentBuildDigest===before.activeBuildDigest&&after.currentVerified&&after.lastVerifiedAtMs===command.qualifiedAtMs)`,
 );
-const freight = ["currentVerified", "currentFreightDigest", "lastVerifiedAtMs"];
+const build = ["currentVerified", "currentBuildDigest", "lastVerifiedAtMs"];
 function preserve(result: ts.Expression) {
 	if (result.getText() === "state") return;
 	const fields = writes(result);
-	for (const key of freight) {
+	for (const key of build) {
 		if (!fields.has(key) && fields.has("...")) continue;
 		strictEqual(fields.get(key), `state.${key}`);
 	}
@@ -72,7 +72,7 @@ for (const tag of new Set([...ordinary, ...tail])) {
 		const done = writes(expr.whenTrue);
 		strictEqual(done.get("_tag"), '"Idle"');
 		strictEqual(done.get("currentVerified"), "true");
-		strictEqual(done.get("currentFreightDigest"), "event.freightDigest");
+		strictEqual(done.get("currentBuildDigest"), "event.buildDigest");
 		strictEqual(done.get("lastVerifiedAtMs"), "event.qualifiedAtMs");
 		strictEqual(expr.whenFalse.getText(), "state");
 	} else {
@@ -116,8 +116,8 @@ ok(fields && ts.isVariableStatement(fields));
 const init = fields.declarationList.declarations[0];
 ok(init?.initializer && init.name.getText() === "completedFields");
 strictEqual(
-	writes(init.initializer).get("freightDigest"),
-	"state.activeFreightDigest",
+	writes(init.initializer).get("buildDigest"),
+	"state.activeBuildDigest",
 );
 strictEqual(writes(init.initializer).get("qualifiedAtMs"), "cmd.qualifiedAtMs");
 const batch = statements[4];

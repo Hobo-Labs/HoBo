@@ -2,15 +2,15 @@ import { clone, create, type JsonValue } from "@bufbuild/protobuf";
 import { collectUnique } from "@hobo/core/collect-unique";
 import {
 	AutoPromotion,
+	type BuildAvailabilityRecord,
+	BuildAvailabilityRecordSchema,
+	type BuildRecord,
 	DepartureAction,
 	type FanoutRecord,
 	FanoutRecordSchema,
 	FanoutState,
 	type FanoutStatusRecord,
 	FanoutStrategy,
-	type FreightAvailabilityRecord,
-	FreightAvailabilityRecordSchema,
-	type FreightRecord,
 	type PipelineNodeRecord,
 	type PipelineRecord,
 	PipelineRecordSchema,
@@ -26,14 +26,14 @@ import { fanoutIdFor } from "../fanout/controller.js";
 import { parseHalted, parseStarted, parseStatusFact } from "../fanout/facts.js";
 import type {
 	AutoPromotionHold,
+	BuildId,
+	BuildLedger,
 	CampId,
 	CdAuthorizer,
 	CdBase,
 	CdContext,
 	ChangeWindows,
 	FanoutController,
-	FreightId,
-	FreightLedger,
 	ManualSelection,
 	Outcome,
 	PipelineController,
@@ -59,10 +59,10 @@ import {
 } from "../windows/journal.js";
 import { CatchUpProjection } from "../windows/projection.js";
 import { refuse } from "../windows/reasons.js";
-import { autoPromotionFreightId } from "./auto-promotion.js";
+import { autoPromotionBuildId } from "./auto-promotion.js";
 import {
-	type FreightFacts,
-	freightAvailability,
+	type BuildFacts,
+	buildAvailability,
 	type NodeAvailability,
 	type PlacedView,
 } from "./availability.js";
@@ -76,9 +76,9 @@ import {
 } from "./graph.js";
 import { manualHolds } from "./manual-holds.js";
 import {
+	buildMatchesOrigin,
 	candidatesForSlot,
 	effectiveSlotNode,
-	freightMatchesOrigin,
 	pipelineKeyForSlot,
 } from "./origin-slots.js";
 import { PIPELINE_METRIC, PIPELINE_REASON } from "./reasons.js";
@@ -90,7 +90,7 @@ export type PlacementContextResolver = (
 >;
 
 export type PipelineControllerDeps = CdBase & {
-	readonly freight: FreightLedger;
+	readonly build: BuildLedger;
 	readonly promotions: PromotionService;
 	readonly placement: PlacementEngine;
 	readonly fanout: FanoutController;
@@ -104,9 +104,9 @@ export type PipelineControllerDeps = CdBase & {
 export function pipelineKey(
 	pipeline: string,
 	node: string,
-	freightId: string,
+	buildId: string,
 ): string {
-	return `pipeline:${pipeline}:${node}:${freightId}`;
+	return `pipeline:${pipeline}:${node}:${buildId}`;
 }
 
 const TERMINAL = new Set<PromotionState>([
@@ -149,10 +149,10 @@ function msOf(value: string): number {
 	return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function newestFirst(a: FreightRecord, b: FreightRecord): number {
+function newestFirst(a: BuildRecord, b: BuildRecord): number {
 	const byTime = msOf(b.recordedAt) - msOf(a.recordedAt);
 	if (byTime !== 0) return byTime;
-	return a.freightId < b.freightId ? 1 : a.freightId > b.freightId ? -1 : 0;
+	return a.buildId < b.buildId ? 1 : a.buildId > b.buildId ? -1 : 0;
 }
 
 export function fanoutWithDefaults(node: PipelineNodeRecord): FanoutRecord {
@@ -171,7 +171,7 @@ export function fanoutWithDefaults(node: PipelineNodeRecord): FanoutRecord {
 }
 
 type Candidate = Readonly<{
-	freight: FreightRecord;
+	build: BuildRecord;
 	availability: NodeAvailability;
 }>;
 
@@ -206,11 +206,11 @@ export function createPipelineController(
 		completedSoaks.set(id, history);
 	}
 	const currentByNode = new Map<string, string>();
-	const promotedFreightByNode = new Map<string, Map<string, true>>();
+	const promotedBuildByNode = new Map<string, Map<string, true>>();
 	const pins = manualHolds();
 	const holdByNode = new Map<string, AutoPromotionHold>();
 	type ManualPromotion = {
-		freightId: string;
+		buildId: string;
 		heldAtMs: number;
 		fanoutId?: string;
 		pending: Map<string, Set<string>>;
@@ -218,7 +218,7 @@ export function createPipelineController(
 	const manualPromoteByNode = new Map<string, ManualPromotion>();
 	const fanoutModeById = new Map<string, "automatic" | "manual">();
 	type QueuedFanout = {
-		freightId: string;
+		buildId: string;
 		heldAtMs: number;
 		fanoutId: string;
 	};
@@ -226,7 +226,7 @@ export function createPipelineController(
 
 	function enqueueFanout(
 		nodeKey: string,
-		freightId: string,
+		buildId: string,
 		heldAtMs: number,
 		fanoutId: string,
 	): void {
@@ -237,7 +237,7 @@ export function createPipelineController(
 			return;
 		const queued = queuedFanouts.get(nodeKey) ?? [];
 		if (queued.some((item) => item.fanoutId === fanoutId)) return;
-		queued.push({ freightId, heldAtMs, fanoutId });
+		queued.push({ buildId, heldAtMs, fanoutId });
 		queuedFanouts.set(nodeKey, queued);
 	}
 
@@ -255,7 +255,7 @@ export function createPipelineController(
 		if (!queued || next === undefined) return;
 		if (queued.length === 0) queuedFanouts.delete(nodeKey);
 		manualPromoteByNode.set(nodeKey, {
-			freightId: next.freightId,
+			buildId: next.buildId,
 			heldAtMs: next.heldAtMs,
 			fanoutId: next.fanoutId,
 			pending: new Map(),
@@ -313,11 +313,11 @@ export function createPipelineController(
 
 	function releasePromotedCamps(
 		nodeKey: string,
-		freightId: string,
+		buildId: string,
 		campIds: readonly string[],
 	): void {
 		const manual = manualPromoteByNode.get(nodeKey);
-		if (!manual || manual.fanoutId || manual.freightId !== freightId) return;
+		if (!manual || manual.fanoutId || manual.buildId !== buildId) return;
 		for (const remaining of manual.pending.values()) {
 			for (const campId of campIds) remaining.delete(campId);
 		}
@@ -352,11 +352,11 @@ export function createPipelineController(
 			unreadable.add(name);
 			metric(PIPELINE_METRIC.unreadable, deps.now(), { pipeline: name });
 		},
-		[CD_EVENTS.PipelineFreightAvailable]: (event) => {
-			const record = decode(FreightAvailabilityRecordSchema, event.data);
+		[CD_EVENTS.PipelineBuildAvailable]: (event) => {
+			const record = decode(BuildAvailabilityRecordSchema, event.data);
 			if (record)
 				recordedAvailability.add(
-					`${record.pipeline}|${record.node}|${record.freightId}`,
+					`${record.pipeline}|${record.node}|${record.buildId}`,
 				);
 		},
 		[CD_EVENTS.SourceDefined]: (event) => {
@@ -365,7 +365,7 @@ export function createPipelineController(
 		},
 		[CD_EVENTS.FanoutStarted]: (event) => {
 			const started = parseStarted(event.data);
-			if (!started?.pipeline || !started.node || !started.freightId) return;
+			if (!started?.pipeline || !started.node || !started.buildId) return;
 			const mode = event.meta?.promotionRequestMode;
 			if (mode === "automatic") {
 				rememberFanoutMode(started.fanoutId, "automatic");
@@ -379,7 +379,7 @@ export function createPipelineController(
 					{
 						pipeline: started.pipeline,
 						node: started.node,
-						freightId: started.freightId,
+						buildId: started.buildId,
 						heldAtMs: msOf(event.ts),
 					},
 					[],
@@ -392,7 +392,7 @@ export function createPipelineController(
 			if (prior) {
 				enqueueFanout(
 					nodeKey,
-					started.freightId,
+					started.buildId,
 					msOf(event.ts),
 					started.fanoutId,
 				);
@@ -405,7 +405,7 @@ export function createPipelineController(
 			)
 				return;
 			manualPromoteByNode.set(nodeKey, {
-				freightId: started.freightId,
+				buildId: started.buildId,
 				heldAtMs: msOf(event.ts),
 				fanoutId: started.fanoutId,
 				pending: new Map(),
@@ -435,7 +435,7 @@ export function createPipelineController(
 				);
 			const record = decode(PromotionRecordSchema, event.data);
 			if (!record || record.pipeline === "" || record.node === "") return;
-			if (record.freightId === "" || record.promotionId === "") return;
+			if (record.buildId === "" || record.promotionId === "") return;
 			const nodeKey = `${record.pipeline}|${record.node}`;
 			const current = manualPromoteByNode.get(nodeKey);
 			if (event.meta?.promotionRequestMode === "automatic") return;
@@ -450,7 +450,7 @@ export function createPipelineController(
 					{
 						pipeline: record.pipeline,
 						node: record.node,
-						freightId: record.freightId,
+						buildId: record.buildId,
 						heldAtMs: msOf(event.ts),
 					},
 					record.targetCampIds,
@@ -460,12 +460,12 @@ export function createPipelineController(
 				return;
 			if (
 				!current ||
-				current.freightId !== record.freightId ||
+				current.buildId !== record.buildId ||
 				current.fanoutId !== (record.fanoutId || undefined)
 			) {
 				holdByNode.delete(nodeKey);
 				const manual: ManualPromotion = {
-					freightId: record.freightId,
+					buildId: record.buildId,
 					heldAtMs: msOf(event.ts),
 					pending: new Map(),
 				};
@@ -481,31 +481,31 @@ export function createPipelineController(
 			if (set)
 				depart(
 					set.campId,
-					set.origin === SetOrigin.TEARDOWN ? "" : set.freightId,
+					set.origin === SetOrigin.TEARDOWN ? "" : set.buildId,
 					msOf(event.ts),
 				);
 		},
 		[CD_EVENTS.EnvPromoted]: (event) => {
 			const record = decode(PromotionRecordSchema, event.data);
-			if (!record || record.freightId === "") return;
+			if (!record || record.buildId === "") return;
 			const at = msOf(event.ts);
 			const byCamp =
-				promotedAt.get(record.freightId) ?? new Map<string, number>();
+				promotedAt.get(record.buildId) ?? new Map<string, number>();
 			for (const campId of record.targetCampIds) {
-				depart(campId, record.freightId, at);
-				occupants.set(campId, record.freightId);
+				depart(campId, record.buildId, at);
+				occupants.set(campId, record.buildId);
 				if (!byCamp.has(campId)) byCamp.set(campId, at);
 			}
-			promotedAt.set(record.freightId, byCamp);
+			promotedAt.set(record.buildId, byCamp);
 			if (record.pipeline !== "" && record.node !== "") {
 				const nodeKey = `${record.pipeline}|${record.node}`;
-				currentByNode.set(nodeKey, record.freightId);
-				const history = promotedFreightByNode.get(nodeKey) ?? new Map();
-				history.delete(record.freightId);
-				history.set(record.freightId, true);
-				promotedFreightByNode.set(nodeKey, history);
+				currentByNode.set(nodeKey, record.buildId);
+				const history = promotedBuildByNode.get(nodeKey) ?? new Map();
+				history.delete(record.buildId);
+				history.set(record.buildId, true);
+				promotedBuildByNode.set(nodeKey, history);
 				pins.finish(record.promotionId, true, record.targetCampIds);
-				releasePromotedCamps(nodeKey, record.freightId, record.targetCampIds);
+				releasePromotedCamps(nodeKey, record.buildId, record.targetCampIds);
 			}
 		},
 		[CD_EVENTS.EnvPromoteRejected]: (event) => {
@@ -553,27 +553,25 @@ export function createPipelineController(
 		return out;
 	}
 
-	async function freightFacts(
-		pipeline: PipelineRecord,
-	): Promise<FreightFacts[]> {
-		const all = await deps.freight.list({ bindle: pipeline.bindle });
+	async function buildFacts(pipeline: PipelineRecord): Promise<BuildFacts[]> {
+		const all = await deps.build.list({ bindle: pipeline.bindle });
 		const subject = subjectOf(pipeline.subject);
-		const out: FreightFacts[] = [];
-		for (const freight of [...all].sort(newestFirst)) {
+		const out: BuildFacts[] = [];
+		for (const build of [...all].sort(newestFirst)) {
 			if (
-				freight.manifest?.bindle !== pipeline.bindle ||
-				subjectOf(freight.manifest.subject) !== subject
+				build.manifest?.bindle !== pipeline.bindle ||
+				subjectOf(build.manifest.subject) !== subject
 			)
 				continue;
-			const id = freight.freightId as FreightId;
-			const promoted = new Map(promotedAt.get(freight.freightId) ?? []);
+			const id = build.buildId as BuildId;
+			const promoted = new Map(promotedAt.get(build.buildId) ?? []);
 			out.push({
-				freight,
-				usable: await deps.freight.isUsable(id),
-				qualifications: await deps.freight.qualifications(id),
-				approvals: await deps.freight.approvals(id),
+				build,
+				usable: await deps.build.isUsable(id),
+				qualifications: await deps.build.qualifications(id),
+				approvals: await deps.build.bypasses(id),
 				promotedAt: promoted,
-				completedSoaks: completedSoaks.get(freight.freightId) ?? new Map(),
+				completedSoaks: completedSoaks.get(build.buildId) ?? new Map(),
 			});
 		}
 		return out;
@@ -582,7 +580,7 @@ export function createPipelineController(
 	function candidates(
 		pipeline: PipelineRecord,
 		node: PipelineNodeRecord,
-		facts: readonly FreightFacts[],
+		facts: readonly BuildFacts[],
 		placed: ReadonlyMap<string, PlacedView>,
 		nowMs: number,
 	): Candidate[] {
@@ -595,7 +593,7 @@ export function createPipelineController(
 		const nodes = collected.entries;
 		const out: Candidate[] = [];
 		for (const fact of facts) {
-			const availability = freightAvailability({
+			const availability = buildAvailability({
 				pipeline,
 				nodes,
 				node,
@@ -603,7 +601,7 @@ export function createPipelineController(
 				facts: fact,
 				placed,
 			});
-			if (availability) out.push({ freight: fact.freight, availability });
+			if (availability) out.push({ build: fact.build, availability });
 		}
 		return out;
 	}
@@ -612,11 +610,11 @@ export function createPipelineController(
 		pipeline: string,
 		node: string,
 		candidate: Candidate,
-	): FreightAvailabilityRecord {
-		return create(FreightAvailabilityRecordSchema, {
+	): BuildAvailabilityRecord {
+		return create(BuildAvailabilityRecordSchema, {
 			pipeline,
 			node,
-			freightId: candidate.freight.freightId,
+			buildId: candidate.build.buildId,
 			via: [...candidate.availability.via],
 			availableAt: iso(candidate.availability.availableAtMs),
 		});
@@ -647,7 +645,7 @@ export function createPipelineController(
 	async function request(
 		pipeline: PipelineRecord,
 		node: PipelineNodeRecord,
-		freightId: string,
+		buildId: string,
 		targets: readonly string[],
 		key: string,
 		ctx: CdContext,
@@ -693,7 +691,7 @@ export function createPipelineController(
 			);
 		}
 		const promote: PromoteRequest = {
-			freightId: freightId as FreightId,
+			buildId: buildId as BuildId,
 			targets: targets.map((target) => target as CampId),
 			idempotencyKey: key,
 			requestMode,
@@ -721,10 +719,10 @@ export function createPipelineController(
 	async function startFanout(
 		pipeline: PipelineRecord,
 		node: PipelineNodeRecord,
-		freightId: string,
+		buildId: string,
 		ctx: CdContext,
 		requestMode: "automatic" | "manual" = "automatic",
-		idempotencyKey = pipelineKey(pipeline.name, node.name, freightId),
+		idempotencyKey = pipelineKey(pipeline.name, node.name, buildId),
 	): Promise<Outcome<void>> {
 		const attributes = { pipeline: pipeline.name, node: node.name };
 		const minted = fanoutIdFor(
@@ -737,7 +735,7 @@ export function createPipelineController(
 			pipeline: pipeline.name,
 			node: node.name,
 		});
-		const prior = existing.find((status) => status.freightId === freightId);
+		const prior = existing.find((status) => status.buildId === buildId);
 		if (prior) {
 			const priorMode = fanoutModeById.get(prior.fanoutId);
 			if (
@@ -755,7 +753,7 @@ export function createPipelineController(
 				return refuse(
 					PIPELINE_REASON.promotionBlocked,
 					`fan-out for ${pipeline.name}/${node.name} cannot proceed`,
-					"Resolve the fan-out state before requesting this Freight again.",
+					"Resolve the fan-out state before requesting this build again.",
 					prior.fanoutId,
 				);
 			return { ok: true, value: undefined };
@@ -795,14 +793,14 @@ export function createPipelineController(
 				? await manualSelection({
 						pipeline: pipeline.name,
 						node: node.name,
-						freightId,
+						buildId,
 					})
 				: undefined;
 		const started = await deps.fanout.start(
 			{
 				pipeline: pipeline.name,
 				node: node.name,
-				freightId: freightId as FreightId,
+				buildId: buildId as BuildId,
 				decision: decision.value,
 				...(selection && { selection }),
 				fanout: fanoutWithDefaults(node),
@@ -835,24 +833,24 @@ export function createPipelineController(
 		ctx: CdContext,
 		slotName?: string,
 	): Promise<void> {
-		const freightId = candidate.freight.freightId;
+		const buildId = candidate.build.buildId;
 		const key = slotName
 			? pipelineKeyForSlot(
-					pipelineKey(pipeline.name, node.name, freightId),
+					pipelineKey(pipeline.name, node.name, buildId),
 					slotName,
 				)
-			: pipelineKey(pipeline.name, node.name, freightId);
+			: pipelineKey(pipeline.name, node.name, buildId);
 		if (candidate.availability.lineage) {
 			if (isPlaced(node))
-				await startFanout(pipeline, node, freightId, ctx, "automatic", key);
-			else await request(pipeline, node, freightId, node.campIds, key, ctx);
+				await startFanout(pipeline, node, buildId, ctx, "automatic", key);
+			else await request(pipeline, node, buildId, node.campIds, key, ctx);
 			return;
 		}
 		for (const campId of candidate.availability.approvedCampIds)
 			await request(
 				pipeline,
 				node,
-				freightId,
+				buildId,
 				[campId],
 				`${key}:approval:${campId}`,
 				ctx,
@@ -862,14 +860,14 @@ export function createPipelineController(
 	async function matchNode(
 		pipeline: PipelineRecord,
 		node: PipelineNodeRecord,
-		facts: readonly FreightFacts[],
+		facts: readonly BuildFacts[],
 		ctx: CdContext,
 		slotName?: string,
 		slotCandidates?: readonly Candidate[],
 	): Promise<void> {
 		const attributes = { pipeline: pipeline.name, node: node.name };
 		const allowed = slotCandidates
-			? new Set(slotCandidates.map((candidate) => candidate.freight.freightId))
+			? new Set(slotCandidates.map((candidate) => candidate.build.buildId))
 			: undefined;
 		let stable: string | undefined;
 		let domain: readonly string[];
@@ -879,7 +877,7 @@ export function createPipelineController(
 				pipeline: pipeline.name,
 				node: node.name,
 			});
-			const qualifiedStable = qualified.stableFreightId;
+			const qualifiedStable = qualified.stableBuildId;
 			stable =
 				qualifiedStable && (!allowed || allowed.has(qualifiedStable))
 					? qualifiedStable
@@ -895,12 +893,12 @@ export function createPipelineController(
 			const newest = facts.find(
 				(fact) =>
 					fact.usable &&
-					(!allowed || allowed.has(fact.freight.freightId)) &&
+					(!allowed || allowed.has(fact.build.buildId)) &&
 					fact.qualifications.some(
 						(q) => q.pipeline === pipeline.name && q.node === node.name,
 					),
 			);
-			stable = newest?.freight.freightId;
+			stable = newest?.build.buildId;
 			domain = node.campIds;
 			settled = new Set(
 				newest?.qualifications
@@ -909,7 +907,7 @@ export function createPipelineController(
 			);
 		}
 		if (!stable) return;
-		if (!(await deps.freight.isUsable(stable as FreightId))) return;
+		if (!(await deps.build.isUsable(stable as BuildId))) return;
 		const fanouts = isPlaced(node)
 			? await deps.fanout.list({ pipeline: pipeline.name, node: node.name })
 			: [];
@@ -923,7 +921,7 @@ export function createPipelineController(
 		const running = fanouts.filter(
 			(status) => status.state === FanoutState.RUNNING,
 		);
-		if (running.some((status) => status.freightId === stable)) return;
+		if (running.some((status) => status.buildId === stable)) return;
 		const busy = new Set(
 			running.flatMap((status) => [...status.pending, ...status.inFlight]),
 		);
@@ -934,7 +932,7 @@ export function createPipelineController(
 			if (
 				history.some(
 					(promotion) =>
-						promotion.freightId === stable &&
+						promotion.buildId === stable &&
 						promotion.state !== PromotionState.SUPERSEDED,
 				)
 			)
@@ -952,10 +950,10 @@ export function createPipelineController(
 		}
 	}
 
-	async function stableFreightForMatchNode(
+	async function stableBuildForMatchNode(
 		pipeline: PipelineRecord,
 		node: PipelineNodeRecord,
-		facts: readonly FreightFacts[],
+		facts: readonly BuildFacts[],
 	): Promise<string | undefined> {
 		if (node.autoPromotion !== AutoPromotion.MATCH_NODE) return undefined;
 		if (!isPlaced(node))
@@ -967,19 +965,19 @@ export function createPipelineController(
 							qualification.pipeline === pipeline.name &&
 							qualification.node === node.name,
 					),
-			)?.freight.freightId;
+			)?.build.buildId;
 		return (
 			await deps.fanout.qualified({
 				pipeline: pipeline.name,
 				node: node.name,
 			})
-		).stableFreightId;
+		).stableBuildId;
 	}
 
-	function currentUpstreamFreight(
+	function currentUpstreamBuild(
 		pipeline: PipelineRecord,
 		node: PipelineNodeRecord,
-		facts: readonly FreightFacts[],
+		facts: readonly BuildFacts[],
 		slotName?: string,
 	): string | undefined {
 		const upstream = node.fromNodes[0];
@@ -988,30 +986,30 @@ export function createPipelineController(
 		if (!slotName) return currentByNode.get(key);
 		const slot = node.originSlots.find((item) => item.name === slotName);
 		if (!slot) return undefined;
-		const history = promotedFreightByNode.get(key);
+		const history = promotedBuildByNode.get(key);
 		if (!history) return undefined;
 		const collected = collectUnique(
 			facts,
-			(fact) => fact.freight.freightId,
+			(fact) => fact.build.buildId,
 			() => false,
 		);
 		if (collected.kind === "conflict") throw collected.error;
 		const byId = collected.entries;
-		for (const freightId of [...history.keys()].reverse()) {
-			const fact = byId.get(freightId);
+		for (const buildId of [...history.keys()].reverse()) {
+			const fact = byId.get(buildId);
 			if (!fact) return undefined;
 			if (
 				slot.fromSources.some((source) =>
-					freightMatchesOrigin(fact.freight, source),
+					buildMatchesOrigin(fact.build, source),
 				)
 			)
-				return freightId;
+				return buildId;
 		}
 		return undefined;
 	}
 
 	async function manualSelection(
-		input: Readonly<{ pipeline: string; node: string; freightId: string }>,
+		input: Readonly<{ pipeline: string; node: string; buildId: string }>,
 	): Promise<ManualSelection> {
 		await projection.catchUp();
 		const pipeline = pipelines.get(input.pipeline);
@@ -1021,12 +1019,12 @@ export function createPipelineController(
 			promotionAction: "manual",
 		};
 		if (!pipeline || !node) return manual;
-		const facts = await freightFacts(pipeline);
-		const selected = facts.find((f) => f.freight.freightId === input.freightId);
+		const facts = await buildFacts(pipeline);
+		const selected = facts.find((f) => f.build.buildId === input.buildId);
 		if (!selected) return manual;
 		const slot = node.originSlots.find((s) =>
 			s.fromSources.some((source) =>
-				freightMatchesOrigin(selected.freight, source),
+				buildMatchesOrigin(selected.build, source),
 			),
 		);
 		if (!slot && node.originSlots.length) return manual;
@@ -1044,16 +1042,16 @@ export function createPipelineController(
 			deps.now(),
 		);
 		const lane = slot ? candidatesForSlot(list, slot) : list;
-		const eligible = new Set(lane.map((c) => c.freight.freightId));
-		const stable = await stableFreightForMatchNode(
+		const eligible = new Set(lane.map((c) => c.build.buildId));
+		const stable = await stableBuildForMatchNode(
 			pipeline,
 			policy,
-			facts.filter((f) => eligible.has(f.freight.freightId)),
+			facts.filter((f) => eligible.has(f.build.buildId)),
 		);
-		const current = currentUpstreamFreight(pipeline, node, facts, slot?.name);
+		const current = currentUpstreamBuild(pipeline, node, facts, slot?.name);
 		const byNode = new Map<string, string>();
 		if (current) byNode.set(`${pipeline.name}|${node.fromNodes[0]}`, current);
-		const candidate = autoPromotionFreightId(
+		const candidate = autoPromotionBuildId(
 			pipeline,
 			policy,
 			lane,
@@ -1062,7 +1060,7 @@ export function createPipelineController(
 		);
 		return {
 			promotionSlot: slot?.name ?? "",
-			promotionAction: candidate === input.freightId ? "resume" : "pin",
+			promotionAction: candidate === input.buildId ? "resume" : "pin",
 		};
 	}
 
@@ -1075,7 +1073,7 @@ export function createPipelineController(
 			const pipeline = pipelines.get(pipelineName);
 			const node = pipeline?.nodes.find((n) => n.name === nodeName);
 			if (!pipeline || !node) continue;
-			const facts = await freightFacts(pipeline);
+			const facts = await buildFacts(pipeline);
 			const placed = await placedViews(pipeline);
 			const list = candidates(pipeline, node, facts, placed, ctx.now());
 			const slots = node.originSlots ?? [];
@@ -1088,11 +1086,11 @@ export function createPipelineController(
 				: [{ node, list, slot: undefined }];
 			let competing = false;
 			for (const lane of lanes) {
-				const allowed = new Set(lane.list.map((c) => c.freight.freightId));
+				const allowed = new Set(lane.list.map((c) => c.build.buildId));
 				const laneFacts = lane.slot
-					? facts.filter((fact) => allowed.has(fact.freight.freightId))
+					? facts.filter((fact) => allowed.has(fact.build.buildId))
 					: facts;
-				let stable = await stableFreightForMatchNode(
+				let stable = await stableBuildForMatchNode(
 					pipeline,
 					lane.node,
 					laneFacts,
@@ -1102,7 +1100,7 @@ export function createPipelineController(
 				const upstream = lane.node.fromNodes[0];
 				if (lane.slot && upstream) {
 					const key = `${pipeline.name}|${upstream}`;
-					const current = currentUpstreamFreight(
+					const current = currentUpstreamBuild(
 						pipeline,
 						lane.node,
 						facts,
@@ -1111,14 +1109,14 @@ export function createPipelineController(
 					if (current) laneCurrent.set(key, current);
 					else laneCurrent.delete(key);
 				}
-				const autoId = autoPromotionFreightId(
+				const autoId = autoPromotionBuildId(
 					pipeline,
 					lane.node,
 					lane.list,
 					laneCurrent,
 					stable,
 				);
-				if (autoId !== undefined && manual.freightId !== autoId) {
+				if (autoId !== undefined && manual.buildId !== autoId) {
 					competing = true;
 					break;
 				}
@@ -1128,14 +1126,14 @@ export function createPipelineController(
 			const hold: AutoPromotionHold = Object.freeze({
 				pipeline: pipeline.name,
 				node: node.name,
-				freightId: manual.freightId,
+				buildId: manual.buildId,
 				heldAtMs: manual.heldAtMs,
 			});
 			holdByNode.set(nodeKey, hold);
 			metric(PIPELINE_METRIC.autoPromotionHeld, ctx.now(), {
 				pipeline: pipeline.name,
 				node: node.name,
-				freightId: manual.freightId,
+				buildId: manual.buildId,
 			});
 		}
 	}
@@ -1144,7 +1142,7 @@ export function createPipelineController(
 		pipeline: PipelineRecord,
 		node: PipelineNodeRecord,
 		list: readonly Candidate[],
-		facts: readonly FreightFacts[],
+		facts: readonly BuildFacts[],
 		ctx: CdContext,
 		slotName?: string,
 	): Promise<void> {
@@ -1156,10 +1154,10 @@ export function createPipelineController(
 				break;
 			}
 			case AutoPromotion.MATCH_UPSTREAM: {
-				const current = currentUpstreamFreight(pipeline, node, facts, slotName);
+				const current = currentUpstreamBuild(pipeline, node, facts, slotName);
 				const match = list.find(
 					(candidate) =>
-						candidate.freight.freightId === current &&
+						candidate.build.buildId === current &&
 						candidate.availability.lineage,
 				);
 				if (match) await promoteCandidate(pipeline, node, match, ctx, slotName);
@@ -1187,23 +1185,23 @@ export function createPipelineController(
 		ctx: CdContext,
 	): Promise<void> {
 		for (const candidate of list) {
-			const marker = `${pipeline.name}|${node.name}|${candidate.freight.freightId}`;
+			const marker = `${pipeline.name}|${node.name}|${candidate.build.buildId}`;
 			if (recordedAvailability.has(marker)) continue;
 			const event = await appendOnce({
 				store: deps.store,
 				streamId: CD_STREAMS.pipeline(pipeline.name),
-				type: CD_EVENTS.PipelineFreightAvailable,
+				type: CD_EVENTS.PipelineBuildAvailable,
 				data: body(
-					FreightAvailabilityRecordSchema,
+					BuildAvailabilityRecordSchema,
 					availabilityRecord(pipeline.name, node.name, candidate),
 				),
-				idempotencyKey: `available:${node.name}:${candidate.freight.freightId}`,
+				idempotencyKey: `available:${node.name}:${candidate.build.buildId}`,
 				tenant: deps.tenant,
 				actor: ctx.principal,
 			});
 			if (event) {
 				recordedAvailability.add(marker);
-				metric(PIPELINE_METRIC.freightAvailable, ctx.now(), {
+				metric(PIPELINE_METRIC.buildAvailable, ctx.now(), {
 					pipeline: pipeline.name,
 					node: node.name,
 					via: candidate.availability.via.join(","),
@@ -1326,7 +1324,7 @@ export function createPipelineController(
 			const pipeline = pipelines.get(input.pipeline);
 			const node = pipeline?.nodes.find((n) => n.name === input.node);
 			if (!pipeline || !node) return [];
-			const facts = await freightFacts(pipeline);
+			const facts = await buildFacts(pipeline);
 			const placed = await placedViews(pipeline);
 			return candidates(pipeline, node, facts, placed, deps.now()).map(
 				(candidate) => availabilityRecord(pipeline.name, node.name, candidate),
@@ -1359,51 +1357,51 @@ export function createPipelineController(
 						input.pipeline,
 					).reasons,
 				};
-			const facts = await freightFacts(pipeline);
+			const facts = await buildFacts(pipeline);
 			const placed = await placedViews(pipeline);
 			const list = candidates(pipeline, node, facts, placed, ctx.now());
 			const slot = node.originSlots.find((s) =>
 				s.fromSources.includes(input.origin),
 			);
 			const selected = slot ? effectiveSlotNode(node, slot) : node;
-			const matches = list.filter(({ freight }) =>
-				freightMatchesOrigin(freight, input.origin),
+			const matches = list.filter(({ build }) =>
+				buildMatchesOrigin(build, input.origin),
 			);
-			const current = currentUpstreamFreight(pipeline, node, facts, slot?.name);
-			const stable = await stableFreightForMatchNode(
+			const current = currentUpstreamBuild(pipeline, node, facts, slot?.name);
+			const stable = await stableBuildForMatchNode(
 				pipeline,
 				selected,
-				facts.filter((f) => freightMatchesOrigin(f.freight, input.origin)),
+				facts.filter((f) => buildMatchesOrigin(f.build, input.origin)),
 			);
 			const match =
 				selected.autoPromotion === AutoPromotion.MATCH_UPSTREAM
 					? matches.find(
-							(c) => c.freight.freightId === current && c.availability.lineage,
+							(c) => c.build.buildId === current && c.availability.lineage,
 						)
 					: selected.autoPromotion === AutoPromotion.MATCH_NODE
-						? matches.find((c) => c.freight.freightId === stable)
+						? matches.find((c) => c.build.buildId === stable)
 						: matches[0];
 			if (!match)
 				return {
 					ok: false,
 					reasons: refuse(
-						PIPELINE_REASON.originFreightUnavailable,
-						`no Freight available to ${input.pipeline}/${input.node} via ${input.origin}`,
-						"Wait for ingest from that source, or use origin: manifest and related pseudo-sources for pushed Freight.",
+						PIPELINE_REASON.originBuildUnavailable,
+						`no build available to ${input.pipeline}/${input.node} via ${input.origin}`,
+						"Wait for ingest from that source, or use origin: manifest and related pseudo-sources for pushed builds.",
 						input.origin,
 					).reasons,
 				};
-			const freightId = match.freight.freightId;
+			const buildId = match.build.buildId;
 			const key =
 				input.idempotencyKey ||
-				`origin:${pipeline.name}:${node.name}:${freightId}`;
+				`origin:${pipeline.name}:${node.name}:${buildId}`;
 			if (match.availability.lineage) {
 				const result = isPlaced(node)
-					? await startFanout(pipeline, node, freightId, ctx, "manual", key)
+					? await startFanout(pipeline, node, buildId, ctx, "manual", key)
 					: await request(
 							pipeline,
 							node,
-							freightId,
+							buildId,
 							node.campIds,
 							key,
 							ctx,
@@ -1413,16 +1411,16 @@ export function createPipelineController(
 			} else {
 				if (match.availability.approvedCampIds.length === 0)
 					return refuse(
-						PIPELINE_REASON.originFreightUnavailable,
-						`no approved Camps can receive ${freightId}`,
-						"Wait for a qualifying approval or choose another Freight.",
-						freightId,
+						PIPELINE_REASON.originBuildUnavailable,
+						`no approved Camps can receive ${buildId}`,
+						"Wait for a qualifying approval or choose another build.",
+						buildId,
 					);
 				for (const campId of match.availability.approvedCampIds) {
 					const result = await request(
 						pipeline,
 						node,
-						freightId,
+						buildId,
 						[campId],
 						`${key}:approval:${campId}`,
 						ctx,
@@ -1431,7 +1429,7 @@ export function createPipelineController(
 					if (!result.ok) return result;
 				}
 			}
-			return { ok: true, value: { freightId } };
+			return { ok: true, value: { buildId } };
 		},
 
 		async tick(ctx) {
@@ -1441,7 +1439,7 @@ export function createPipelineController(
 				const pipeline = pipelines.get(name);
 				const order = pipeline ? topologicalOrder(pipeline) : undefined;
 				if (!pipeline || !order) continue;
-				const facts = await freightFacts(pipeline);
+				const facts = await buildFacts(pipeline);
 				const placed = await placedViews(pipeline);
 				for (const nodeName of order) {
 					const node = pipeline.nodes.find((n) => n.name === nodeName);

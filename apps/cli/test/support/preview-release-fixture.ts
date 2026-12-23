@@ -32,7 +32,7 @@ const digest = (s: string) => sha256Digest(Buffer.from(s));
 const initial = Date.parse("2026-09-15T01:00:00Z");
 const secret = "fixture-delivery-marker";
 const existingId = digest("adopted");
-const freightId = digest("immutable");
+const buildId = digest("immutable");
 const entry = Buffer.from("private page");
 const first: PreviewHead = {
 	repository: "north/shop",
@@ -107,7 +107,7 @@ export async function previewFixture(adopt = false) {
 					ttlMs: 60000,
 					settingsDigest: digest("settings"),
 					secrets: state.unsafe ? ["owner://PRODUCTION"] : [],
-					...(adopt ? { existingId } : { freightId }),
+					...(adopt ? { existingId } : { buildId }),
 				};
 				const stepId = `web-${operation}`;
 				const configDigest = previewConfigDigest(ctx.tenant, head, settings);
@@ -229,7 +229,7 @@ export async function previewFixture(adopt = false) {
 						}),
 						binding: create(ReleaseBindingRecordSchema, {
 							key: "web",
-							freightId,
+							buildId,
 						}),
 						application: {
 							entry,

@@ -7,7 +7,7 @@ message PreviewReservation {
   uint32 pull = 3;
   string source_camp_id = 4;
   string camp_id = 5;
-  string freight_id = 6;
+  string build_id = 6;
   string commit = 7;
   string hostname = 8;
   string data_namespace = 9;
@@ -31,7 +31,7 @@ message ReleasePolicy {
   string preview = 1;
   string staging = 2;
   string production = 3;
-  string freight_id = 4;
+  string build_id = 4;
   string digest = 5;
   string compatibility = 6;
   double max_age_ms = 7;

@@ -6,8 +6,8 @@ import {
 	ReleaseRecordSchema,
 } from "../../src/_generated/cd_pb.js";
 import { sha256Digest } from "../../src/artifacts/digest.js";
+import { releaseId } from "../../src/builds/release.js";
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
-import { releaseId } from "../../src/freight/release.js";
 import type { CdContext } from "../../src/ports.js";
 import {
 	createPlanGeneration,
@@ -170,7 +170,7 @@ export function releaseWorld() {
 			bindings: [
 				{
 					key: "web",
-					freightId: providerOnly ? "" : hash("freight"),
+					buildId: providerOnly ? "" : hash("build"),
 					evidenceRefs: [proof],
 				},
 			],

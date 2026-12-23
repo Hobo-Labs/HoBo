@@ -46,7 +46,7 @@ import {
 export type RefSet = Readonly<{
 	setId: string;
 	campId: string;
-	freightId: string;
+	buildId: string;
 }>;
 export type RefResolved = Readonly<{ digests: readonly string[] }>;
 export type RealizerMutant =
@@ -160,7 +160,7 @@ export function refRealizerHarness(
 		},
 		input: (signal = new AbortController().signal) => ({
 			campId: "camp-1",
-			desired: { setId: "set-2", campId: "camp-1", freightId: "sha256:f" },
+			desired: { setId: "set-2", campId: "camp-1", buildId: "sha256:f" },
 			resolved: { digests: ["sha256:a"] },
 			reconcilerId: "rec-1",
 			fence: FENCE,
@@ -284,7 +284,7 @@ export function refPublisherHarness(
 	return {
 		subject: mutant ? `reference-publisher[${mutant}]` : "reference-publisher",
 		desired: (n) => ({
-			set: { setId: `set-${n}`, campId: "camp-1", freightId: `sha256:${n}` },
+			set: { setId: `set-${n}`, campId: "camp-1", buildId: `sha256:${n}` },
 			resolved: { digests: [`sha256:${n}`] },
 		}),
 		ctx: () => refCtx(),
@@ -435,7 +435,7 @@ export function refTransportHarness(
 						set: {
 							setId: `set-${n}`,
 							campId: "camp-1",
-							freightId: `sha256:${n}`,
+							buildId: `sha256:${n}`,
 						},
 					});
 				},

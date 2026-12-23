@@ -30,7 +30,7 @@ export class NpmVersionConflictError extends ResolverError {
 	constructor(reason: NpmConflictReason, message: string) {
 		super(
 			"RESOLVER_PROVIDER_REJECTED",
-			`${message}. npm versions are immutable and HoBo never overwrites one. Remediation: publish the Freight under a new version`,
+			`${message}. npm versions are immutable and HoBo never overwrites one. Remediation: publish the build under a new version`,
 			NPM_PACKAGE_VERSION_PRODUCT_ID,
 		);
 		this.name = "NpmVersionConflictError";

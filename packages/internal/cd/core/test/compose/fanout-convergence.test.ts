@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/require-safety-comment-for-type-assertion -- SAFETY: test ids are literal branded ids (Camp, Freight, Reconciler). */
+/* oxlint-disable anti-slop/require-safety-comment-for-type-assertion */
 // Fan-out drives convergence through the composed PromotionService (plan
 // 0024 D20/D21, WP18). The composition wires the placed-Camps reader (the
 // recorded placement decision) and the fan-out aggregate gate (Rail
@@ -21,11 +21,11 @@ import {
 } from "@hobo/data-eventstore-sqlite";
 import { describe, expect, it } from "vitest";
 import {
+	BuildManifestRecordSchema,
+	type BuildRecord,
 	CampSetRecordSchema,
 	DeltaRecordSchema,
 	FanoutState,
-	FreightManifestRecordSchema,
-	type FreightRecord,
 	PipelineRecordSchema,
 	PlacementRecordSchema,
 	ReconcileObservationRecordSchema,
@@ -46,12 +46,12 @@ import type {
 } from "../../src/compose/wire.js";
 import { createPlacementEngine } from "../../src/placement/index.js";
 import type {
+	BuildId,
 	CampId,
 	CampTopology,
 	CdContext,
 	DeployGate,
 	FanoutId,
-	FreightId,
 	Realizer,
 	ReconcilerId,
 	SetResolver,
@@ -127,7 +127,7 @@ async function fleetRegistry(): Promise<ArtifactRegistryVerifier> {
 				reason: reason(
 					ARTIFACT_REASON.registryNotFound,
 					"The fleet registry has no manifest at this coordinate.",
-					"Publish the fleet image before recording Freight.",
+					"Publish the fleet image before recording builds.",
 					artifact.name,
 				),
 			};
@@ -145,7 +145,6 @@ async function fleetRegistry(): Promise<ArtifactRegistryVerifier> {
 	};
 }
 
-/** The Set a Camp resolves to: one compute row pinning the Freight's image. */
 function resolvedFor(campId: string, image: string): ResolvedDeploymentSet {
 	return createResolvedDeploymentSet({
 		tenant: TENANT,
@@ -183,27 +182,26 @@ function resolvedFor(campId: string, image: string): ResolvedDeploymentSet {
 	});
 }
 
-/** Matching double: the Freight's one OCI image, pinned by digest, per Camp. */
 function imageResolver(
 	desired: () => ComposedContinuousDelivery["desired"],
-	freightImage: (f: FreightRecord) => string,
+	buildImage: (f: BuildRecord) => string,
 ): SetResolver {
 	return {
 		async resolve(input, ctx) {
 			const base = input.base ?? (await desired().current(input.campId));
 			const before = base ? await desired().resolved(base) : undefined;
-			const resolved = resolvedFor(input.campId, freightImage(input.freight));
+			const resolved = resolvedFor(input.campId, buildImage(input.build));
 			const delta = create(DeltaRecordSchema, {
 				deltaId: deltaIdFor({
 					campId: input.campId,
-					freightId: input.freight.freightId,
+					buildId: input.build.buildId,
 					intent: input.intent,
 					baseSetId: base?.setId ?? "",
 					contentHash: resolved.contentHash,
 				}),
 				campId: input.campId,
 				baseSetId: base?.setId ?? "",
-				freightId: input.freight.freightId,
+				buildId: input.build.buildId,
 				changes: diffResolvedSets(before, resolved),
 				openedBy: `${ctx.principal.kind}:${ctx.principal.id}`,
 				intent: input.intent,
@@ -273,7 +271,7 @@ type Station = Readonly<{
 	hosts: FakeHosts;
 	gateAsked: string[];
 	budgetAsked: string[];
-	freightImage: Map<string, string>;
+	buildImage: Map<string, string>;
 }>;
 
 async function station(
@@ -288,7 +286,7 @@ async function station(
 	const hosts = new FakeHosts();
 	const gateAsked: string[] = [];
 	const budgetAsked: string[] = [];
-	const freightImage = new Map<string, string>();
+	const buildImage = new Map<string, string>();
 	const topology = fakeTopology([
 		host(PILOT, "pilot"),
 		host(HOST_A, "fleet"),
@@ -299,7 +297,7 @@ async function station(
 		resolver: (s) =>
 			imageResolver(
 				() => s.desired,
-				(f) => freightImage.get(f.freightId) ?? "unknown",
+				(f) => buildImage.get(f.buildId) ?? "unknown",
 			),
 		approvals: (s) =>
 			createA2HApprover({
@@ -371,7 +369,7 @@ async function station(
 		hosts,
 		gateAsked,
 		budgetAsked,
-		freightImage,
+		buildImage,
 	};
 }
 
@@ -449,13 +447,13 @@ async function define(s: Station): Promise<void> {
 	if (!pipeline.ok) throw new Error(pipeline.reasons[0]?.message);
 }
 
-async function freightManifest(release: string) {
+async function buildManifest(release: string) {
 	const body = MANIFESTS.get(release);
 	if (body === undefined) throw new Error("Missing fleet manifest fixture.");
 	const digest = `sha256:${await sha256(body)}`;
 	const image = imageAt(digest);
-	const manifest = fromJson(FreightManifestRecordSchema, {
-		schemaVersion: "hobo.freight-manifest/v1",
+	const manifest = fromJson(BuildManifestRecordSchema, {
+		schemaVersion: "hobo.cd.build-manifest/v1",
 		bindle: BINDLE,
 		declarationHash: `sha256:${await sha256(`${BINDLE}@${release}`)}`,
 		artifacts: [
@@ -471,12 +469,12 @@ async function freightManifest(release: string) {
 	return { manifest, image };
 }
 
-async function recordFreight(s: Station, release: string) {
-	const { manifest, image } = await freightManifest(release);
+async function recordBuild(s: Station, release: string) {
+	const { manifest, image } = await buildManifest(release);
 	const recorded = await s.cd.ingest.manifest({ manifest }, s.ctx);
 	if (!recorded.ok) throw new Error(recorded.reasons[0]?.message);
-	s.freightImage.set(recorded.value.freightId, image);
-	return { freight: recorded.value, image };
+	s.buildImage.set(recorded.value.buildId, image);
+	return { build: recorded.value, image };
 }
 
 /** The baseline every host runs today, adopted as its first Set (the hosts report before they are placed). */
@@ -484,7 +482,7 @@ async function adopt(
 	s: Station,
 	conductor: ReturnType<Station["cd"]["createReconciler"]>,
 ) {
-	const { freight, image } = await recordFreight(s, "v1");
+	const { build, image } = await recordBuild(s, "v1");
 	for (const campId of CAMPS) {
 		const deltaId = `delta_baseline_${campId.replace("/", "_")}`;
 		const resolved = resolvedFor(campId, image);
@@ -492,7 +490,7 @@ async function adopt(
 			create(DeltaRecordSchema, {
 				deltaId,
 				campId,
-				freightId: freight.freightId,
+				buildId: build.buildId,
 				intent: "promote",
 				changes: diffResolvedSets(undefined, resolved),
 			}),
@@ -564,7 +562,7 @@ async function journal(s: Station): Promise<string> {
 	return lines.join("\n");
 }
 
-async function startFanout(s: Station, freightId: string) {
+async function startFanout(s: Station, buildId: string) {
 	const decided = await s.cd.placement.decide(
 		{
 			placement: SET,
@@ -586,11 +584,11 @@ async function startFanout(s: Station, freightId: string) {
 		{
 			pipeline: PIPELINE,
 			node: NODE,
-			freightId: freightId as FreightId,
+			buildId: buildId as BuildId,
 			decision: decided.value,
 			fanout: node.fanout,
 			departure: node.departure,
-			idempotencyKey: `fanout-${freightId}`,
+			idempotencyKey: `fanout-${buildId}`,
 		},
 		s.ctx,
 	);
@@ -607,10 +605,10 @@ const COST: FanoutCostAuthority = {
 };
 
 describe("fan-out drives convergence through the composed promotion service (D20, D21)", () => {
-	it("refuses Freight when a registered coordinate serves a different release", async () => {
+	it("refuses builds when a registered coordinate serves a different release", async () => {
 		const s = await station(COST);
-		const { manifest } = await freightManifest("v2");
-		const previous = await freightManifest("v1");
+		const { manifest } = await buildManifest("v2");
+		const previous = await buildManifest("v1");
 		const [candidate] = manifest.artifacts;
 		if (!candidate) throw new Error("Missing fleet artifact fixture.");
 		candidate.coordinate = previous.image;
@@ -636,8 +634,8 @@ describe("fan-out drives convergence through the composed promotion service (D20
 			holderId: "test",
 		});
 		const baseline = await adopt(s, conductor);
-		const { freight, image } = await recordFreight(s, "v2");
-		const { decision, fanoutId } = await startFanout(s, freight.freightId);
+		const { build, image } = await recordBuild(s, "v2");
+		const { decision, fanoutId } = await startFanout(s, build.buildId);
 		expect(decision.groups.map((g) => [g.name, [...g.campIds]])).toEqual([
 			["pilot", [PILOT]],
 			["fleet", [HOST_A, HOST_B]],
@@ -658,9 +656,7 @@ describe("fan-out drives convergence through the composed promotion service (D20
 		// The pilot's promotion runs alone; the fleet group waits.
 		for (let i = 0; i < 4; i += 1) await pass(s, conductor, 1_000);
 		expect(s.hosts.running.get(PILOT), await journal(s)).toBe(image);
-		expect((await s.cd.desired.current(PILOT))?.freightId).toBe(
-			freight.freightId,
-		);
+		expect((await s.cd.desired.current(PILOT))?.buildId).toBe(build.buildId);
 		expect(s.hosts.running.get(HOST_A)).toBe(baseline);
 		expect(
 			(await progressOf(s, fanoutId)).filter((p) => p.campId !== PILOT),
@@ -689,7 +685,6 @@ describe("fan-out drives convergence through the composed promotion service (D20
 		const done = await s.cd.fanout.get(fanoutId);
 		expect(FanoutState[done?.state ?? 0]).toBe("COMPLETED");
 
-		// The deferred host recovers and catches up to the qualified Freight.
 		const untainted = await s.cd.inventory.untaint(
 			{ campId: HOST_B, key: "acme/maintenance", effect: TaintEffect.NO_RUN },
 			s.ctx,
@@ -697,9 +692,7 @@ describe("fan-out drives convergence through the composed promotion service (D20
 		expect(untainted.ok).toBe(true);
 		for (let i = 0; i < 30; i += 1) await pass(s, conductor, 10_000);
 		expect(s.hosts.running.get(HOST_B)).toBe(image);
-		expect((await s.cd.desired.current(HOST_B))?.freightId).toBe(
-			freight.freightId,
-		);
+		expect((await s.cd.desired.current(HOST_B))?.buildId).toBe(build.buildId);
 		const qualified = await s.cd.fanout.qualified({
 			pipeline: PIPELINE,
 			node: NODE,
@@ -717,8 +710,8 @@ describe("fan-out drives convergence through the composed promotion service (D20
 			holderId: "test",
 		});
 		const baseline = await adopt(s, conductor);
-		const { freight } = await recordFreight(s, "v2");
-		const { fanoutId } = await startFanout(s, freight.freightId);
+		const { build } = await recordBuild(s, "v2");
+		const { fanoutId } = await startFanout(s, build.buildId);
 		for (let i = 0; i < 3; i += 1) await pass(s, conductor, 1_000);
 		expect(await progressOf(s, fanoutId)).toContainEqual({
 			campId: PILOT,
@@ -739,8 +732,8 @@ describe("fan-out drives convergence through the composed promotion service (D20
 			holderId: "test",
 		});
 		const baseline = await adopt(s, conductor);
-		const { freight } = await recordFreight(s, "v2");
-		const { fanoutId } = await startFanout(s, freight.freightId);
+		const { build } = await recordBuild(s, "v2");
+		const { fanoutId } = await startFanout(s, build.buildId);
 		for (let i = 0; i < 3; i += 1) await pass(s, conductor, 1_000);
 		expect(await progressOf(s, fanoutId)).toContainEqual({
 			campId: PILOT,
