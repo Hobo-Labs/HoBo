@@ -36,6 +36,7 @@ export type RivetActorStateHandle<S> = ActorStateHandle<S>;
 export interface RivetActorHost extends ActorHost {
 	readonly placementMode: "rivet";
 	readonly fidelity: "local-sqlite";
+	readonly leaseScope: ActorLocalJournal["leaseScope"];
 	acquire(key: string, request: { holderId: string }): RivetActorLease;
 	accept(input: {
 		identity: JsonValue;
@@ -213,6 +214,7 @@ export function createRivetActorHost(options: {
 	return {
 		placementMode: "rivet",
 		fidelity: "local-sqlite",
+		leaseScope: journal.leaseScope,
 		acquire(key, request) {
 			const streamId = stateStreamId(key);
 			const holderId = request.holderId;

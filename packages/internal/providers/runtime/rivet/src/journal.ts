@@ -1,6 +1,6 @@
 import { UNCLAIMED_STREAM_EPOCH } from "@hobo/core";
 import { isJsonBigInt, isJsonNumber, isJsonString } from "@hobo/core/json";
-import { openSqlite } from "@hobo/core/sqlite";
+import { openSqlite, sqliteProvider } from "@hobo/core/sqlite";
 
 import type {
 	AcceptCommandInput,
@@ -105,6 +105,7 @@ CREATE TABLE IF NOT EXISTS hobo_outbox (
 
 export interface ActorLocalJournal {
 	readonly driver: "node-sqlite";
+	readonly leaseScope: "process" | "machine";
 	close(): void;
 	transaction<T>(fn: () => T): T;
 	head(streamId: string): { revision: number; ownerEpoch: bigint };
@@ -177,6 +178,14 @@ export interface JournalFactRecord extends JournalFact {
 	readonly seq: number;
 }
 
+function journalLeaseScope(path: string): "process" | "machine" {
+	const privateToConnection =
+		path.trim() === "" || path === ":memory:" || path.startsWith("file:");
+	return sqliteProvider().storage === "filesystem" && !privateToConnection
+		? "machine"
+		: "process";
+}
+
 export function createActorLocalJournal(
 	path = ":memory:",
 	scope?: Readonly<{
@@ -185,7 +194,9 @@ export function createActorLocalJournal(
 		adoptUnscoped?: boolean;
 	}>,
 ): ActorLocalJournal {
+	const leaseScope = journalLeaseScope(path);
 	const db = openSqlite(path);
+	db.exec("PRAGMA busy_timeout = 5000;");
 	db.exec("PRAGMA journal_mode = WAL;");
 	db.exec("PRAGMA synchronous = FULL;");
 	db.exec("PRAGMA foreign_keys = ON;");
@@ -465,6 +476,7 @@ export function createActorLocalJournal(
 
 	return {
 		driver: "node-sqlite",
+		leaseScope,
 		close() {
 			db.close();
 		},
