@@ -120,6 +120,7 @@ export interface BrokerAwareUpCommandDeps {
 	readonly runtime?: YardRuntime;
 
 	readonly localYardReady?: boolean;
+	readonly approvedContainers?: `sha256:${string}`;
 	/** Product composition keeps the self-hosted process running beyond CLI exit. */
 	readonly persistentLocal?: boolean;
 	/** Starts the persistent local deployment (default: the real worker process). */
@@ -166,6 +167,8 @@ export function createBrokerAwareUpCommand(
 					env,
 					hoboHome,
 				});
+				if (deps.approvedContainers && target.kind !== "local")
+					return refuseUnapprovedTarget();
 				const site = await inspectStaticSite(projectDir);
 				if (
 					site &&
@@ -366,6 +369,7 @@ export function createBrokerAwareUpCommand(
 						workloadDigest: localInputsHash,
 						...(site && { site }),
 						inputsCurrent: localInputsCurrent,
+						approvedContainers: deps.approvedContainers,
 						hoboHome,
 						emitProgress,
 						budgetRequired: budgetRequiredNow,
@@ -697,6 +701,20 @@ function localTtlSeconds(raw: string | undefined): number {
 	return value;
 }
 
+function refuseUnapprovedTarget() {
+	return {
+		ok: false,
+		status: "refused",
+		code: "HOBO_LOCAL_APPROVAL_CHANGED",
+		message:
+			"hobo up skipped the hosted sign-in for the approved local containers, and the deployment target no longer matches that approval. HoBo deployed nothing.",
+		remediation: [
+			"Check the selected target and the local container approval, then run hobo up again.",
+		],
+		data: { command: "up" },
+	};
+}
+
 async function runLocalUp(input: {
 	readonly projectDir: string;
 	readonly hoboHome: string;
@@ -710,6 +728,7 @@ async function runLocalUp(input: {
 	readonly budgetRequired: () => boolean;
 	readonly workloadDigest: `sha256:${string}`;
 	readonly inputsCurrent: () => Promise<boolean>;
+	readonly approvedContainers?: string | undefined;
 }) {
 	const { projectDir, hoboHome, emitProgress } = input;
 	if (input.budgetRequired()) return refuseBudgetFallback();
@@ -804,6 +823,11 @@ async function runLocalUp(input: {
 		};
 	}
 
+	if (
+		input.approvedContainers &&
+		placement.localContainerDigest !== input.approvedContainers
+	)
+		return refuseUnapprovedTarget();
 	if (input.site && placement.componentHost !== "local")
 		return refuseChangedInputs("static-site-host");
 	if (placement.workloadDigest !== input.workloadDigest)

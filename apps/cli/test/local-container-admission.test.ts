@@ -1,0 +1,363 @@
+import { createHash } from "node:crypto";
+import {
+	chmod,
+	mkdir,
+	mkdtemp,
+	realpath,
+	rename,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { bindle } from "@hobo/bindles";
+import { parseCliRequest } from "@hobo/commands/argv";
+import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
+import { afterEach, expect, it, vi } from "vitest";
+import { initBareMetalYard } from "../src/bare-metal-yard.js";
+import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
+import { createComposedHoboCli } from "../src/cli.js";
+import { createDefaultYardRuntime } from "../src/compose.js";
+import { saveHoboProfile } from "../src/hobo-profile.js";
+import * as containers from "../src/local-containers.js";
+import { operationalSession } from "../src/operational-session.js";
+import { createRelayOwnerSessions } from "../src/relay-owner-session.js";
+
+const roots: string[] = [];
+afterEach(async () => {
+	vi.restoreAllMocks();
+	await Promise.all(
+		roots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
+	);
+});
+
+function hash(input: string) {
+	return createHash("sha256").update(input).digest("hex");
+}
+
+async function fixture() {
+	const root = await realpath(await mkdtemp(join(tmpdir(), "hobo-admission-")));
+	roots.push(root);
+	const projectDir = join(root, "app");
+	const hoboHome = join(root, "home");
+	const approvals = join(hoboHome, "local-containers");
+	await mkdir(join(projectDir, "src"), { recursive: true });
+	await writeFile(join(projectDir, "src/bindle.mjs"), "export default {};");
+	await mkdir(approvals, { recursive: true, mode: 0o700 });
+	await chmod(hoboHome, 0o700);
+	const policy = JSON.stringify({
+		schemaVersion: "hobo.local-containers/v1",
+		projectDir,
+		composeSha256: hash("compose"),
+		images: { web: `sha256:${hash("web")}` },
+		assets: {},
+		files: {},
+		secrets: {},
+	});
+	const approval = join(approvals, `${hash(projectDir)}.json`);
+	await writeFile(approval, policy, { mode: 0o600 });
+	const env: NodeJS.ProcessEnv = {
+		HOBO_SESSION_MODE: "required",
+		HOBO_HOME: hoboHome,
+	};
+	const contacted = vi.fn(async () =>
+		Response.json({ error: "not_configured" }, { status: 409 }),
+	);
+	const admit = async (...argv: string[]) => {
+		const parsed = parseCliRequest(argv, { cwd: projectDir });
+		if ("result" in parsed) throw new Error(parsed.result.stderr);
+		const sessions = createRelayOwnerSessions({
+			now: () => 0,
+			sleep: async () => {},
+			fetch: contacted,
+		});
+		try {
+			return await operationalSession({
+				argv,
+				request: parsed.request,
+				env,
+				sessions,
+				present: async () => {},
+				fetch: contacted,
+			});
+		} finally {
+			sessions.close();
+		}
+	};
+	return {
+		admit,
+		approval,
+		contacted,
+		digest: `sha256:${hash(policy)}` as const,
+		env,
+		hoboHome,
+		policy,
+		projectDir,
+		root,
+	};
+}
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+
+function selectBroker({ hoboHome }: Fixture, brokerUri: string) {
+	saveHoboProfile(hoboHome, {
+		schemaVersion: "hobo.profile/v1",
+		defaultBrokerUri: brokerUri,
+		updatedAt: "2026-01-01T00:00:00.000Z",
+	});
+}
+
+it("runs approved local containers without a hosted sign-in, for up and down alone", async () => {
+	const app = await fixture();
+	const approved = { approvedContainers: app.digest };
+	expect(await app.admit("up")).toEqual(approved);
+	expect(await app.admit("down")).toEqual(approved);
+	expect(
+		await app.admit("up", "--home", app.hoboHome, "--what-if", "--json"),
+	).toEqual(approved);
+	expect(app.contacted).not.toHaveBeenCalled();
+	for (const argv of [
+		["claim", "account"],
+		["ci", "status"],
+		["cd", "status"],
+		["cd", "up"],
+		["new", "sample"],
+	]) {
+		app.contacted.mockClear();
+		expect(await app.admit(...argv), argv.join(" ")).toBe("denied");
+		expect(app.contacted, argv.join(" ")).toHaveBeenCalled();
+	}
+});
+
+it.each<[string, (app: Fixture) => Promise<void> | void]>([
+	["missing", ({ approval }) => rm(approval)],
+	["malformed", ({ approval }) => writeFile(approval, "{}")],
+	[
+		"written for another project",
+		({ approval, policy }) =>
+			writeFile(approval, policy.replace(/"projectDir":"[^"]+/u, "$&-other")),
+	],
+	["readable by others", ({ approval }) => chmod(approval, 0o644)],
+	[
+		"in a folder open to others",
+		({ hoboHome }) => chmod(join(hoboHome, "local-containers"), 0o755),
+	],
+	[
+		"a symbolic link",
+		async ({ approval, root }) => {
+			await rename(approval, join(root, "elsewhere.json"));
+			await symlink(join(root, "elsewhere.json"), approval);
+		},
+	],
+	[
+		"in a linked folder",
+		async ({ hoboHome, root }) => {
+			const folder = join(hoboHome, "local-containers");
+			await rename(folder, join(root, "elsewhere"));
+			await symlink(join(root, "elsewhere"), folder);
+		},
+	],
+	[
+		"owned by another account",
+		() => {
+			const owner = process.getuid?.() ?? 0;
+			vi.spyOn(process, "getuid").mockReturnValue(owner + 1);
+		},
+	],
+])("keeps the sign-in when the approval is %s", async (_case, change) => {
+	const app = await fixture();
+	await change(app);
+	for (const verb of ["up", "down"])
+		expect(await app.admit(verb)).toBe("denied");
+	expect(app.contacted).toHaveBeenCalledTimes(2);
+});
+
+it.each<[string, string[]]>([
+	["--broker", ["--broker", "https://broker.example"]],
+	["--broker-uri", ["--broker-uri", "https://broker.example"]],
+	["--camp", ["--camp", "production"]],
+	["--budget", ["--budget", "team"]],
+	["--mode", ["--mode", "complete"]],
+	["--to", ["--to", "production"]],
+	["--rollback", ["--rollback"]],
+	["--region", ["--region", "eu-west-1"]],
+	["--temporary", ["--temporary"]],
+])("keeps the sign-in when %s selects a target", async (_flag, argv) => {
+	const app = await fixture();
+	expect(await app.admit("up", ...argv)).toBe("denied");
+	expect(app.contacted).toHaveBeenCalled();
+});
+
+it.each([
+	"CLOUDFLARE_ACCOUNT_ID",
+	"CLOUDFLARE_API_TOKEN",
+	"HOBO_BROKER",
+	"HOBO_BROKER_URI",
+	"HOBO_CAMP",
+	"HOBO_PULUMI_LIVE",
+	"VERCEL_TOKEN",
+])("keeps the sign-in when %s is set", async (name) => {
+	const app = await fixture();
+	app.env[name] = "https://target.example";
+	for (const verb of ["up", "down"])
+		expect(await app.admit(verb)).toBe("denied");
+});
+
+it.each<[string, (app: Fixture) => Promise<void> | void]>([
+	["a broker profile", (app) => selectBroker(app, "https://broker.example")],
+	["an invalid broker", (app) => selectBroker(app, "broker")],
+	[
+		"an unreadable profile",
+		({ hoboHome }) => writeFile(join(hoboHome, "profile.json"), "{"),
+	],
+	[
+		"a recorded Yard deployment",
+		async ({ hoboHome }) => {
+			const store = createRuntimeLocalEventStore({
+				dataDir: join(hoboHome, "runtime"),
+			});
+			await store.append(
+				"deployment:app",
+				[
+					{
+						type: "deployment.Requested",
+						schemaVersion: 1,
+						data: { config: {} },
+						correlationId: "sample",
+						causationId: "sample",
+						tenant: "sample",
+					},
+				],
+				{
+					expectedSeq: 0,
+					tenant: "sample",
+					actor: { kind: "user", id: "user:sample" },
+				},
+			);
+			store.close();
+		},
+	],
+	[
+		"an unreadable local receipt",
+		async ({ projectDir }) => {
+			await mkdir(join(projectDir, ".hobo"));
+			await writeFile(join(projectDir, ".hobo/local-deployment.json"), "{");
+		},
+	],
+	[
+		"a damaged deployment store",
+		async ({ hoboHome }) => {
+			await mkdir(join(hoboHome, "runtime"));
+			await writeFile(
+				join(hoboHome, "runtime/eventstore.sqlite"),
+				"damaged".repeat(200),
+			);
+		},
+	],
+])("keeps the sign-in for %s", async (_case, change) => {
+	const app = await fixture();
+	await change(app);
+	for (const verb of ["up", "down"])
+		expect(await app.admit(verb)).toBe("denied");
+});
+
+it("keeps the sign-in when an issuer is configured", async () => {
+	const app = await fixture();
+	app.env.HOBO_OIDC_ISSUER = "https://issuer.example";
+	app.env.HOBO_OIDC_CLIENT_ID = "hobo";
+	app.env.HOBO_OIDC_AUDIENCE = "hobo";
+	expect(await app.admit("up")).toBe("denied");
+});
+
+async function deployAfterCheck(
+	app: Fixture,
+	deps: Parameters<typeof createBrokerAwareUpCommand>[0],
+) {
+	const parsed = parseCliRequest(["up"], { cwd: app.projectDir });
+	if ("result" in parsed) throw new Error(parsed.result.stderr);
+	return createBrokerAwareUpCommand({
+		approvedContainers: app.digest,
+		persistentLocal: true,
+		env: app.env,
+		...deps,
+	}).run({
+		context: {
+			cwd: app.projectDir,
+			projectDir: app.projectDir,
+			identity: null,
+			clients: { readApi: "local", runtime: "local" },
+		},
+		flags: parsed.request.flags,
+		args: [],
+		verb: "up",
+		emitProgress: () => {},
+	});
+}
+const changed = { ok: false, code: "HOBO_LOCAL_APPROVAL_CHANGED" };
+
+it("refuses a broker selected after the check without contacting it", async () => {
+	const app = await fixture();
+	const createRemoteClient = vi.fn();
+	selectBroker(app, "https://broker.example");
+	expect(await deployAfterCheck(app, { createRemoteClient })).toMatchObject(
+		changed,
+	);
+	expect(createRemoteClient).not.toHaveBeenCalled();
+});
+
+it("refuses an approval or a Bindle replaced after the check", async () => {
+	const app = await fixture();
+	initBareMetalYard({ hoboHome: app.hoboHome, componentHost: "local" });
+	const startLocalDeployment = vi.fn();
+	const secrets = vi.spyOn(containers, "resolveLocalContainerSecrets");
+	vi.spyOn(containers, "approvedLocalContainers").mockResolvedValue({
+		digest: `sha256:${hash("replacement")}`,
+	});
+	const image = `sha256:${hash("web")}`;
+	for (const definition of [
+		bindle("app", (b) => ({
+			web: b.container({ image, endpoints: { http: { port: 8080 } } }),
+		})),
+		bindle("app", (b) => ({ web: b.web() })),
+	]) {
+		const { name, resources, edges, requirements } = definition;
+		await writeFile(
+			join(app.projectDir, "src/bindle.mjs"),
+			`export default ${JSON.stringify({ name, resources, edges, requirements })};`,
+		);
+		expect(await deployAfterCheck(app, { startLocalDeployment })).toMatchObject(
+			changed,
+		);
+	}
+	expect(secrets).not.toHaveBeenCalled();
+	expect(startLocalDeployment).not.toHaveBeenCalled();
+});
+
+it("gives an approved local run no Yard to deploy to or tear down from", async () => {
+	const app = await fixture();
+	const runtime = createDefaultYardRuntime({ dataDir: join(app.root, "yard") });
+	const refresh = vi.fn(async () => {
+		throw new Error("Reached a Yard");
+	});
+	await writeFile(
+		join(app.projectDir, "hobo.bindle.json"),
+		JSON.stringify({
+			schema: "hobo.manifest/v1",
+			componentHost: { kind: "wasmtime", version: "1.0.0" },
+			resources: { ledger: { type: "data.v1", port: "hobo:database" } },
+		}),
+	);
+	const reaches = async (approved: boolean, ...argv: string[]) => {
+		refresh.mockClear();
+		await createComposedHoboCli({
+			...(approved && { approvedContainers: app.digest }),
+			yardRuntime: { ...runtime, registry: { ...runtime.registry, refresh } },
+		}).run(argv, { cwd: app.projectDir });
+		return refresh.mock.calls.length > 0;
+	};
+	for (const argv of [["up", "--home", app.hoboHome], ["down"]]) {
+		expect(await reaches(false, ...argv), argv[0]).toBe(true);
+		expect(await reaches(true, ...argv), argv[0]).toBe(false);
+	}
+	runtime.store.close?.();
+});
