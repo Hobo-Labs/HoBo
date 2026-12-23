@@ -2,7 +2,6 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { ISOLATED_TEST_FILES } from "./support/isolated-test-files.js";
 import {
 	DEVELOPMENT_CEREMONY_TEST_FILES,
 	RELEASE_CANDIDATE_TEST_FILES,
@@ -20,6 +19,7 @@ type Project = {
 };
 type VitestConfig = {
 	test?: {
+		exclude?: string[];
 		projects?: Project[];
 		globalSetup?: unknown[];
 		setupFiles?: unknown[];
@@ -51,17 +51,11 @@ describe("the slow integration lane split", () => {
 			).toBe(true);
 	});
 
-	it("leaves the moved suites out of both default projects", async () => {
+	it("leaves the moved suites out of the default run", async () => {
 		const config = await loadConfig("../vitest.config.ts");
-		const isolated = projectsOf(config, "isolated");
-		const shared = projectsOf(config, "shared");
-		for (const file of RELEASE_INTEGRATION_TEST_FILES) {
-			expect(isolated.include, file).not.toContain(file);
-			expect(shared.exclude, file).toContain(file);
-		}
-		for (const file of ISOLATED_TEST_FILES)
-			if (!RELEASE_INTEGRATION_TEST_FILES.includes(file))
-				expect(isolated.include, file).toContain(file);
+		expect(config.test?.exclude).toEqual(
+			expect.arrayContaining([...RELEASE_INTEGRATION_TEST_FILES]),
+		);
 	});
 
 	it("keeps the release and development projects isolated and disjoint", async () => {

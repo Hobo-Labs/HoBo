@@ -1353,6 +1353,9 @@ importers:
         specifier: workspace:*
         version: link:../../packages/internal/core/commands
     devDependencies:
+      '@pact-foundation/pact':
+        specifier: 17.1.5
+        version: 17.1.5(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -1363,6 +1366,31 @@ importers:
         specifier: workspace:*
         version: link:../../packages/internal/core/bindles
     devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+
+  examples/saas-starter:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.17.0
+        version: 2.17.0
+      '@hobo/bindles':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/bindles
+      '@hobo/bindles-hono':
+        specifier: workspace:*
+        version: link:../../packages/internal/providers/bindles/hono
+      '@hobo/commands':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/commands
+      hono:
+        specifier: ^4.6.14
+        version: 4.13.27
+    devDependencies:
+      '@pact-foundation/pact':
+        specifier: 17.1.5
+        version: 17.1.5(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -3905,6 +3933,12 @@ importers:
       '@hobo/yards':
         specifier: workspace:*
         version: link:../../../core/yards
+      axe-core:
+        specifier: 4.14.1
+        version: 4.14.1
+      playwright:
+        specifier: 1.62.1
+        version: 1.62.1
 
   packages/internal/providers/ci/ado:
     dependencies:
@@ -15292,6 +15326,10 @@ packages:
 
   aws4fetch@1.0.20:
     resolution: {integrity: sha512-/djoAN709iY65ETD6LKCtyyEI04XIBP5xVvfmNxsEP0uJB5tyaGBztSryRr4HqMStr9R06PisQE7m9zDTXKu6g==}
+
+  axe-core@4.14.1:
+    resolution: {integrity: sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==}
+    engines: {node: '>=4'}
 
   axios@1.18.0:
     resolution: {integrity: sha512-E32NzpYKp++W7XRe52rHiXV2ehxmh3wbdgO7MHeFM+vqxLBYHzt0ElkiImtOBxtOmyp0yoC8C6uESVV84Y2/hw==}
@@ -29064,6 +29102,8 @@ snapshots:
   atomic-sleep@1.0.0: {}
 
   aws4fetch@1.0.20: {}
+
+  axe-core@4.14.1: {}
 
   axios@1.18.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2):
     dependencies:

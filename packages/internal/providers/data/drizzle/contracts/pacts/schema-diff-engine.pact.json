@@ -94,8 +94,16 @@
 							"kind": "create-table",
 							"table": "users",
 							"destructive": false
+						},
+						{
+							"phase": "expand",
+							"kind": "add-index",
+							"table": "users",
+							"index": "users_email_idx",
+							"destructive": false
 						}
-					]
+					],
+					"digest": "sha256:8bbaebe45fd11f25730ecea0fabc91995438c427d5d76c9918353bc3278c5881"
 				}
 			}
 		},
@@ -109,7 +117,8 @@
 				},
 				"body": {
 					"toolchainPresent": false,
-					"planDigest": "sha256:plan-under-test"
+					"currentRef": "hobo.schema-ir/v1#empty",
+					"desiredRef": "hobo.schema-ir/v1#users"
 				}
 			},
 			"response": {
@@ -118,10 +127,9 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"status": "refused",
 					"code": "TOOLCHAIN_UNAVAILABLE",
 					"message": "SQL emission requires the drizzle-kit toolchain, which is not present.",
-					"remediation": "Install drizzle-kit in the deploying environment, then construct the engine with `createDrizzleDiffEngine({ toolchainPresent: true, emitSql })`."
+					"remediation": "Install drizzle-kit in the deploying environment, then construct the engine with `createDrizzleDiffEngine({ toolchainPresent: true, emitSql })`. Until then, apply the migration plan through a schema-apply port that renders its own SQL."
 				}
 			}
 		},
@@ -135,9 +143,9 @@
 				},
 				"body": {
 					"toolchainPresent": true,
-					"planDigest": "sha256:plan-under-test",
-					"emittedStepCount": 1,
-					"planStepCount": 3
+					"currentRef": "hobo.schema-ir/v1#empty",
+					"desiredRef": "hobo.schema-ir/v1#users",
+					"emittedStepCount": 1
 				}
 			},
 			"response": {
@@ -146,9 +154,8 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"status": "refused",
 					"code": "SQL_EMISSION_INCOMPLETE",
-					"message": "The drizzle-kit emitter returned no SQL for 2 plan step(s).",
+					"message": "The drizzle-kit emitter returned no SQL for 1 plan step(s): expand:users:add-index:users_email_idx.",
 					"remediation": "Regenerate the SQL with a drizzle-kit version that understands every step kind in the plan, or narrow the plan before emitting."
 				}
 			}
