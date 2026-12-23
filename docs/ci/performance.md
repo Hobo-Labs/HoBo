@@ -809,11 +809,18 @@ many files name is resolved once, and the comment strip no longer backtracks ove
 `dependent-tests.test.ts` ("the walk's cost") counts workspace comparisons and file lookups on a
 40-package fixture, since a time budget would be the same flake again.
 
-`pnpm-lock.yaml` plans the whole workspace only when it is the whole diff. Beside changed package
-paths it widens nothing: the plan is the one those paths give, so `packages/internal/core/kernel/package.json` with
-the lockfile plans what `packages/internal/core/kernel/package.json` alone does. That rule is `affected-lanes.mts`'s
-(a lockfile-only diff runs everything; Turbo hashes each package's lockfile resolutions into that package's tasks), and the
-planner takes it unchanged.
+A `pnpm-lock.yaml` or `pnpm-workspace.yaml` edit selects the packages whose resolved dependencies
+changed. `scripts/ci/locked-dependencies.mts` compares each importer's dependency closure on both
+sides. Inside a selected package, the tests that reach a file naming the changed dependency run. The
+package runs whole when no file names the dependency or when the dependency has a command. Git does not search submodules, so
+every package that uses a changed `external/` package runs whole. Beside changed
+package paths, the lockfile's packages join the plan. The whole workspace still runs when a root
+dependency has a command (Vitest, for example) or is named by no file, when a workspace setting outside the
+resolutions changes, or when either lockfile cannot be compared. The pull request, its merge group
+and the checkpoint check share this plan through `withDependencyScope`. The full gate on main and the
+job scope planner do not use it and stay repository-wide. These edits always install the full
+workspace, because only a full install checks that the lockfile is in the form pnpm writes. The CI
+health job checks out `locked-dependencies.mts` because `affected-lanes.mts` loads it.
 
 `scripts/ci/plan-replay.mts` replays the planner over the last N main commits (`--count=100`), each
 with its parent as the base, and prints whole/subset counts. `--before=REF` compares against the
