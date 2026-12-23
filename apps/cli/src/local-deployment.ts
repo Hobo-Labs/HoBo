@@ -227,7 +227,7 @@ async function stopContainerWorker(child: ChildProcess) {
 	clearTimeout(overdue);
 }
 
-async function readContainerHome(projectDir: string) {
+export async function readContainerHome(projectDir: string) {
 	const path = join(directory(projectDir), CONTAINER_HOME_FILE);
 	if (!existsSync(path)) return undefined;
 	const home: unknown = JSON.parse(await readFile(path, "utf8"));

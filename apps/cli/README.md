@@ -273,8 +273,10 @@ If any of these is unclear, such as an unreadable profile, the sign-in stays.
 Every other command keeps it, including `hobo ci`, `hobo cd` and `hobo claim`.
 An exempt run can only use the approved containers. If the target or the
 approval changes after the check, `hobo up` deploys nothing and reports
-`HOBO_LOCAL_APPROVAL_CHANGED`. A Bindle that declares secrets still opens your
-CD owner store.
+`HOBO_LOCAL_APPROVAL_CHANGED`. The same happens when an old approval remains but
+the Bindle no longer uses local containers; delete the approval file it names.
+`hobo down` skips the sign-in only for a container deployment. A Bindle that
+declares secrets still opens your CD owner store.
 
 ### Choose a sign-in provider
 

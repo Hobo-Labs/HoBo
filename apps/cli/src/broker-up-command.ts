@@ -19,6 +19,8 @@ import {
  * DPoP enforcement and SPIRE Workload API fetch (replace local SVID mint).
  */
 
+import { realpath } from "node:fs/promises";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
 	CliError,
@@ -63,6 +65,7 @@ import {
 import { embeddedExecutionYard } from "./embedded-execution-yard.js";
 import { getRuntimeHost } from "./host-registry.js";
 import { isJsonString, type JsonObject } from "./json.js";
+import { containerProjectIdentity } from "./local-container-plan.js";
 import {
 	inspectLocalDestination,
 	resolveLocalContainerSecrets,
@@ -168,7 +171,7 @@ export function createBrokerAwareUpCommand(
 					hoboHome,
 				});
 				if (deps.approvedContainers && target.kind !== "local")
-					return refuseUnapprovedTarget();
+					return refuseUnapprovedTarget(projectDir, hoboHome);
 				const site = await inspectStaticSite(projectDir);
 				if (
 					site &&
@@ -701,7 +704,9 @@ function localTtlSeconds(raw: string | undefined): number {
 	return value;
 }
 
-function refuseUnapprovedTarget() {
+async function refuseUnapprovedTarget(projectDir: string, hoboHome: string) {
+	const { id } = containerProjectIdentity(await realpath(projectDir));
+	const approval = join(hoboHome, "local-containers", `${id}.json`);
 	return {
 		ok: false,
 		status: "refused",
@@ -709,7 +714,8 @@ function refuseUnapprovedTarget() {
 		message:
 			"hobo up skipped the hosted sign-in for the approved local containers, and the deployment target no longer matches that approval. HoBo deployed nothing.",
 		remediation: [
-			"Check the selected target and the local container approval, then run hobo up again.",
+			"Restore the approved Bindle and target, or review the changes and approve them again.",
+			`To deploy without local containers, delete ${approval}. hobo up then asks you to sign in.`,
 		],
 		data: { command: "up" },
 	};
@@ -827,7 +833,7 @@ async function runLocalUp(input: {
 		input.approvedContainers &&
 		placement.localContainerDigest !== input.approvedContainers
 	)
-		return refuseUnapprovedTarget();
+		return refuseUnapprovedTarget(projectDir, hoboHome);
 	if (input.site && placement.componentHost !== "local")
 		return refuseChangedInputs("static-site-host");
 	if (placement.workloadDigest !== input.workloadDigest)

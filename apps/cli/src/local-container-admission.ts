@@ -12,6 +12,7 @@ import { deploymentRecordSources } from "./deployment-records-adapter.js";
 import { defaultHoboHome } from "./hobo-home.js";
 import { loadHoboProfile, profilePath } from "./hobo-profile.js";
 import { readContainerApproval } from "./local-container-plan.js";
+import { readContainerHome } from "./local-deployment.js";
 
 export interface ApprovedContainerRun {
 	readonly approvedContainers: `sha256:${string}`;
@@ -95,11 +96,14 @@ export async function approvedContainerRun(
 		if (unclear) return undefined;
 		let deployedHome: string | undefined;
 		for (const record of records) {
-			if (record.mode !== "local") return undefined;
+			if (record.mode !== "local" || record.receipt.componentHost !== "oci")
+				return undefined;
 			deployedHome = record.receipt.hoboHome;
 		}
 		const hoboHome =
-			(verb === "down" && deployedHome) || flags.home || defaultHoboHome(env);
+			(verb === "down"
+				? deployedHome || (await readContainerHome(projectDir))
+				: flags.home) || defaultHoboHome(env);
 		if (selectsRemoteTarget(request, env, hoboHome)) return undefined;
 		const { digest } = await readContainerApproval(projectDir, hoboHome);
 		return { approvedContainers: digest };

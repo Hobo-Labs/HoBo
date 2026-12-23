@@ -269,6 +269,41 @@ it("keeps the sign-in when an issuer is configured", async () => {
 	expect(await app.admit("up")).toBe("denied");
 });
 
+it("finds the approval in the home that an interrupted start used", async () => {
+	const app = await fixture();
+	const started = join(app.root, "started");
+	await rename(app.hoboHome, started);
+	expect(await app.admit("down")).toBe("denied");
+	await mkdir(join(app.projectDir, ".hobo"));
+	await writeFile(
+		join(app.projectDir, ".hobo/local-container-home.json"),
+		JSON.stringify(started),
+	);
+	expect(await app.admit("down")).toEqual({ approvedContainers: app.digest });
+});
+
+it("stops a running deployment without a sign-in only when it is containers", async () => {
+	const app = await fixture();
+	await mkdir(join(app.projectDir, ".hobo"));
+	const record = (componentHost: string) =>
+		writeFile(
+			join(app.projectDir, ".hobo/local-deployment.json"),
+			JSON.stringify({
+				schemaVersion: "hobo.local-deployment/v1",
+				projectDir: app.projectDir,
+				hoboHome: app.hoboHome,
+				pid: process.pid,
+				controlUrl: "http://127.0.0.1:1/lease/sample",
+				leaseId: "sample",
+				componentHost,
+			}),
+		);
+	await record("oci");
+	expect(await app.admit("down")).toEqual({ approvedContainers: app.digest });
+	await record("local");
+	expect(await app.admit("down")).toBe("denied");
+});
+
 async function deployAfterCheck(
 	app: Fixture,
 	deps: Parameters<typeof createBrokerAwareUpCommand>[0],
@@ -293,7 +328,14 @@ async function deployAfterCheck(
 		emitProgress: () => {},
 	});
 }
-const changed = { ok: false, code: "HOBO_LOCAL_APPROVAL_CHANGED" };
+const changed = {
+	ok: false,
+	code: "HOBO_LOCAL_APPROVAL_CHANGED",
+	remediation: [
+		expect.any(String),
+		expect.stringMatching(/delete .*local-containers.[0-9a-f]{64}.json/u),
+	],
+};
 
 it("refuses a broker selected after the check without contacting it", async () => {
 	const app = await fixture();
