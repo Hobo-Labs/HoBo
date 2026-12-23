@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type BigIntStats, constants } from "node:fs";
+import { constants } from "node:fs";
 import {
 	lstat,
 	mkdir,
@@ -21,6 +21,7 @@ import {
 	validateApplication,
 } from "./cd-application.js";
 import { parseJsonValue } from "./json.js";
+import { sameFile } from "./same-file.js";
 
 export const digest = z.string().regex(/^sha256:[0-9a-f]{64}$/u);
 const file = z.strictObject({
@@ -115,16 +116,6 @@ export async function checkMachineRoot(root: string) {
 		if (info && (!info.isFile() || info.nlink !== 1))
 			throw new Error("Unsafe machine control file.");
 	}
-}
-
-export function sameFile(
-	left: Pick<BigIntStats, "dev" | "ino">,
-	right: Pick<BigIntStats, "dev" | "ino">,
-	platform: NodeJS.Platform = process.platform,
-) {
-	const volume = (dev: bigint) =>
-		platform === "win32" ? BigInt.asUintN(32, dev) : dev;
-	return left.ino === right.ino && volume(left.dev) === volume(right.dev);
 }
 
 async function read(path: string, limit: number, mode?: number) {
