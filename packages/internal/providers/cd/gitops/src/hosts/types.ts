@@ -46,6 +46,7 @@ export interface GitHostClient {
 		}>,
 	): Promise<PullRequestInfo>;
 	getPullRequest(prId: string): Promise<PullRequestInfo>;
+	findPullRequest(headBranch: string): Promise<PullRequestInfo | undefined>;
 	mergePullRequest(
 		input: Readonly<{
 			prId: string;
