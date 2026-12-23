@@ -38,7 +38,7 @@ interface Exchange {
 	readonly name: string;
 	readonly state: keyof typeof STATES;
 	readonly token?: string;
-	readonly method: "GET" | "POST";
+	readonly method: "GET" | "POST" | "DELETE";
 	readonly path: string;
 	readonly sends?: Readonly<Record<string, string>>;
 	readonly status: number;
@@ -139,6 +139,17 @@ const exchanges: readonly Exchange[] = [
 		pageStatus: 404,
 	},
 	{
+		name: "sign out",
+		state: "ada is signed in as token-1",
+		token: "token-1",
+		method: "DELETE",
+		path: "/sessions",
+		status: 200,
+		returns: {},
+		visit: "/sign-out",
+		pageStatus: 303,
+	},
+	{
 		name: "reset the signed-in user",
 		state: "ada is signed in as token-1 and owns record-1",
 		token: "token-1",
@@ -208,12 +219,12 @@ describe("saas-starter web-to-api contract", () => {
 			.executeTest(async ({ url }) => {
 				vi.stubEnv("services__api__http__0", url);
 				const page = await web.request(exchange.visit, {
-					method: exchange.method,
+					method: exchange.method === "GET" ? "GET" : "POST",
 					headers: { cookie: `saas_starter_session=${exchange.token ?? ""}` },
 					body:
-						exchange.method === "POST"
-							? new URLSearchParams(exchange.sends)
-							: null,
+						exchange.method === "GET"
+							? null
+							: new URLSearchParams(exchange.sends),
 				});
 				expect(page.status).toBe(exchange.pageStatus);
 			});

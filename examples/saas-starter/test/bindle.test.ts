@@ -87,6 +87,15 @@ describe("saas-starter web", () => {
 		expect((await submit("/records", { text: "x" })).status).toBe(401);
 	});
 
+	it("ends the session on sign-out and keeps the records", async () => {
+		const ada = await signIn("ada");
+		await submit("/records", { text: "kept" }, ada);
+		await submit("/sign-out", {}, ada);
+		expect((await read("/records/record-1", ada)).status).toBe(401);
+		const again = await signIn("ada");
+		expect((await read("/records/record-1", again)).status).toBe(200);
+	});
+
 	it("labels the page as a local fixture", async () => {
 		expect(await (await read("/")).text()).toContain(
 			'data-testid="execution-mode">Local fixture',

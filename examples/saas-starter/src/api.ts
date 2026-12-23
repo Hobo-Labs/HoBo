@@ -48,6 +48,10 @@ export function createSaasApi({
 				201,
 			);
 		})
+		.delete("/sessions", (c) => {
+			if (!ownerByToken.delete(bearerToken(c))) return signInRequired(c);
+			return c.json({});
+		})
 		.get("/records", (c) => {
 			const ownerId = signedInUser(c);
 			if (!ownerId) return signInRequired(c);

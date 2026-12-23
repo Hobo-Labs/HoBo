@@ -116,7 +116,11 @@ export const app = new Hono()
 		<p><a href="/">Back</a></p>`),
 		);
 	})
-	.post("/sign-out", (c) => {
+	.post("/sign-out", async (c) => {
+		const response = await callApi(c, "sessions", { method: "DELETE" });
+		if (!response.ok && response.status !== 401) {
+			throw new Error(`sign-out failed with ${response.status}`);
+		}
 		deleteCookie(c, SESSION_COOKIE, { path: "/" });
 		return c.redirect("/", 303);
 	})
