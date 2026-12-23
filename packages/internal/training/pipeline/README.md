@@ -85,10 +85,32 @@ decisions appended to the platform event store; a promotion projection folds
 those events into current-champion state, and the promoted training artifact is
 the snapshot applied at instantiation.
 
-## Provider contract replay
+## Provider contract inventory
 
-The default package tests replay both promotion decisions in the
-[promotion gate Pact](./contracts/pacts/promotion_gate.pact.json) through
-the actual evaluator. The evals and AgentV packages replay their own verdict
-and grade contracts against their implementations. These checks call the
-in-process providers.
+Every surviving generation-pipeline Pact is replayed against its real
+in-process provider by the owning package's default `test` script, which CI
+runs for affected packages. A provider that stops honouring its Pact fails
+that package's tests.
+
+| Pact | Consumer | Provider | Implementation | Replay test |
+| --- | --- | --- | --- | --- |
+| [`promotion_gate`](./contracts/pacts/promotion_gate.pact.json) | `TrainingLoopConsumer` | `PromotionGateProvider` | `evaluatePromotionGate` in `@hobo/training-pipeline` | [`gate.test.ts`](./test/gate.test.ts) |
+| [`evals-promotion-verdict`](../evals/contracts/pacts/evals-promotion-verdict.pact.json) | `hobo-gatekeeper` | `evals-engine` | `scoreRubric` and `evaluatePromotionGate` in `@hobo/training-evals` | [`evals.test.ts`](../evals/test/evals.test.ts) |
+| [`training-engine-optimize`](../core/contracts/pacts/training-engine-optimize.pact.json) | `hobo-training-pipeline` | `hobo-builtin-training-engine` | `createBuiltinTrainingEngine` in `@hobo/training-core` | [`optimizer.test.ts`](../core/test/optimizer.test.ts) |
+| [`training_engine_optimize`](../../providers/training/ax/contracts/pacts/training_engine_optimize.pact.json) | `TrainingLoopConsumer` | `AxTrainingEngineProvider` | `createAxTrainingEngine` in `@hobo/training-ax` | [`engine.test.ts`](../../providers/training/ax/test/engine.test.ts) |
+| [`live_eval_grade`](../../providers/training/agentv/contracts/pacts/live_eval_grade.pact.json) | `TrainingLoopConsumer` | `AgentVLiveEvalProvider` | `createAgentVLiveEvalGrader` in `@hobo/training-agentv` | [`grader.test.ts`](../../providers/training/agentv/test/grader.test.ts) |
+
+The AX replay injects a mock model, and the AgentV replay uses its
+deterministic metrics. Neither proves a hosted model or remote grader.
+
+### Retired contracts
+
+Five Pacts described the draft generation reference app. They were removed with
+`src/draft` in [#3380](https://github.com/Hobo-Labs/HoBo/pull/3380), have no
+provider in this repository and are not supported contracts:
+
+- `generation-certification-registry`
+- `generation-sandbox-validation`
+- `human-approval-safety-gate`
+- `training-promotion-policy-gate`
+- `training-trajectory-store`

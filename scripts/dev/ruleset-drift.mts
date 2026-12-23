@@ -53,7 +53,7 @@ export function drift(
 		problems.push(
 			`allow only ${desired.allowedMergeMethods.join(", ")} merges (now ${live.allowedMergeMethods.join(", ")})`,
 		);
-	if (desired.allowedMergeMethods.includes("merge") && !allowMergeCommit)
+	if (!allowMergeCommit)
 		problems.push("turn on Allow merge commits in the repository settings");
 	return problems;
 }

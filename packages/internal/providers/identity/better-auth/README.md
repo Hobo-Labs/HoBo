@@ -141,7 +141,8 @@ issuer swap.
 
 Read this before assuming what the package does.
 
-- **This is not a running auth server, and `better-auth` is not a dependency.**
+- **The package root is not a running auth server and never loads `better-auth`.**
+  Only the Alchemy entry point does.
   ADR-0161's non-goals say it plainly: the implementable surface is the
   registered adapter descriptor, the config parse, the versioned claims to
   principal mapping, the declared port requirements, and the conformance suite
@@ -173,10 +174,10 @@ Read this before assuming what the package does.
   ADR-0073 obligation is visible on the record itself rather than only on the
   adapter descriptor. Consumers reading `subject` / `issuer` / `email` /
   `organizationId` / `roles` are unaffected.
-- **The PACT contract is not verified by an executing provider.** The interaction
-  bodies are asserted by this package's unit tests against the same parse
-  boundaries; `contracts/pact-inventory.md` records the status as `pact_only`
-  rather than claiming provider verification.
+- **The PACT contract is verified in process only.**
+  `test/issuer-boundary-pact.test.ts` replays every recorded request through the
+  parse boundaries and compares the whole response. No deployed issuer has
+  verified it; see `contracts/pact-inventory.md`.
 - **The registered secret-ref scheme list is mirrored from `@hobo/manifest-bindings`, not
   imported.** Adapters may not depend on layer-3 packages, so the vocabulary is
   duplicated and pinned by a test. If `@hobo/manifest-bindings` adds a scheme, this list
