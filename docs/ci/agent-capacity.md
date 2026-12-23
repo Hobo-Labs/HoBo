@@ -115,6 +115,50 @@ Saturation, with no faults:
 
 With realistic provider latency the slots run out long before the journal does.
 
+## Event ingestion runs
+
+`pnpm --filter @hobo/ci-gh-actions bench:webhook-load` replays the same stages
+against the real relay handler, webhook admission and SQLite inbox. Processing
+is simulated at about 80 ms per delivery. Three GitHub App installations send
+signed events, one of them floods the inbox with a job matrix of 15 events per
+second for a minute, and the soak adds a throttled provider and a store outage.
+These numbers are **non-production** evidence too.
+
+One simulated hour, seed 1162, 4,912 deliveries, with the relay host's default
+of 10 deliveries every 5 seconds:
+
+| Installation | Offered | Refused by the limit | Inbox age p95 / p99 |
+| --- | --- | --- | --- |
+| busy (floods) | 3,311 | 380 | 283 s / 312 s |
+| steady | 1,010 | 0 | 4.5 s / 5.3 s |
+| quiet | 591 | 0 | 4.4 s / 4.8 s |
+
+Refused deliveries were never stored or processed. Every accepted delivery was
+processed once, after up to six attempts. The store outage turned away 21
+deliveries, and the sender must deliver them again.
+
+Ten minutes on the wall clock gave the same picture for 1,109 deliveries: busy
+277 s, steady 21 s and quiet 4.4 s at p95. Its faults fill more of the soak.
+The five-second tick ran at most 11 ms late.
+
+Saturation with no faults, in 5-minute steps on the virtual clock:
+
+| Deliveries per tick | Sustained | Saturated |
+| --- | --- | --- |
+| 10 (relay host default) | 1/s | 2/s |
+| 50 (the inbox drain's own default) | 8/s | 16/s |
+
+- Processing is serial, so the batch size and tick interval set the ceiling:
+  at most 2 deliveries per second with the relay host's defaults. Compare that
+  with your peak event rate first.
+- Admission allows 600 deliveries per installation per minute, far more than
+  the default host processes. A flood that passes admission still builds a
+  backlog. Alarm on inbox age, not only on refusals.
+- Claims take turns between installations. Repositories inside one
+  installation share its turn.
+- A stuck agent does not hold up intake or processing. The CI test proves it on
+  the real relay host.
+
 ## Size a host
 
 1. Measure arrivals per second at peak and mean provider time per job,
@@ -184,8 +228,7 @@ For a lost worker or journal, follow [worker recovery](agent-recovery.md).
 
 - Pilot demand, and approved wait, response, error-budget and cost targets.
 - An isolated soak and saturation run on the sized release host.
-- Load through the MCP gateway and event ingestion. This runner starts at the
-  dispatcher.
+- Load through the MCP gateway.
 - More than one host sharing a budget. See the limit below.
 
 ## A budget covers one process

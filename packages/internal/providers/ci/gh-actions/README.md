@@ -328,6 +328,10 @@ drain on SIGTERM. The Vercel host adds OAuth onboarding, the queue topics and
 the webhook and queued-job repair, all on its cache; the Node service does not
 have them.
 
+`pnpm --filter @hobo/ci-gh-actions bench:webhook-load` replays seeded webhook
+load against the Node service's intake and inbox. See
+[size agent capacity](../../../../../docs/ci/agent-capacity.md#event-ingestion-runs).
+
 ### The optional CI agent
 
 The Node service can run a second worker beside its tick: the
