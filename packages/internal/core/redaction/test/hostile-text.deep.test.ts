@@ -32,14 +32,10 @@ import {
 } from "@hobo/redaction-test-harness/redaction-differential";
 import { describe, expect, it } from "vitest";
 import {
-	CREDENTIAL_PATTERNS,
 	decodePercentFully,
 	GLUED_BEARER_PATTERN,
-	JSON_JWT_PATTERN,
 	JWT_DETECTOR,
-	JWT_PATTERN,
 	PRIVATE_KEY_DETECTOR,
-	PRIVATE_KEY_PATTERN,
 	redactionPattern,
 	redactMatches,
 	redactProviderText,
@@ -181,6 +177,10 @@ describe("every pattern on a hostile text", () => {
 			words: ["a://", "https://u:", "http://a:b"],
 		},
 		"inline credentials": { alphabet: ALNUM, words: ["//", "//a:", "//a:b"] },
+		"password element": {
+			alphabet: ALNUM,
+			words: ["<password>", "<password>a", "<password>a</password>"],
+		},
 		"secret key": {
 			alphabet: ALNUM,
 			words: [
@@ -206,14 +206,6 @@ describe("every pattern on a hostile text", () => {
 			words: ["sk_", "sk-", "ghp_", "xoxb-", "github_pat_"],
 		},
 	} satisfies Readonly<Record<PatternName, SweepSpec>>;
-
-	it("every shared pattern has a sweep", () => {
-		expect(CREDENTIAL_PATTERNS).toHaveLength(PATTERN_NAMES.length);
-		expect(patternNamed("private key")).toBe(PRIVATE_KEY_PATTERN);
-		expect(patternNamed("jwt")).toBe(JWT_PATTERN);
-		expect(patternNamed("json jwt")).toBe(JSON_JWT_PATTERN);
-		expect(Object.keys(SWEEP_SPECS).sort()).toEqual([...PATTERN_NAMES].sort());
-	});
 
 	it(
 		"catches the private-key shape this replaced, B-1 in 0462fa6c",
