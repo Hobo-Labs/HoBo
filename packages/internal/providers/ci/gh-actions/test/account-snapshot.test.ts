@@ -1,5 +1,5 @@
-import { fromJsonString } from "@bufbuild/protobuf";
-import { SnapshotSchema } from "@hobo/ci-core";
+import { clone, fromJsonString } from "@bufbuild/protobuf";
+import { LeaseSchema, SnapshotSchema } from "@hobo/ci-core";
 import { SqliteCiStore } from "@hobo/ci-core/sqlite";
 import { expect, it } from "vitest";
 import { relayInstallAssets } from "../src/assets.js";
@@ -89,6 +89,17 @@ it("keeps the account snapshot to lease events, whatever the account's jobs jour
 		expect(later.events.length).toBe(100);
 		expect(new Set(later.events.map((event) => event.type))).toEqual(
 			new Set(["ci.DispatchRequested"]),
+		);
+
+		const leases = Array.from({ length: 130 }, (_, age) => {
+			const entry = clone(LeaseSchema, lease);
+			entry.id = `lease-${age}`;
+			entry.createdAt = new Date(Date.parse(NOW) - age * 1000).toISOString();
+			return entry;
+		});
+		store.all = async () => leases;
+		expect((await snapshot()).leases.map((entry) => entry.id)).toEqual(
+			Array.from({ length: 100 }, (_, index) => `lease-${99 - index}`),
 		);
 	} finally {
 		store.close();

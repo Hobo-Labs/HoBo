@@ -38,7 +38,6 @@ const ROOT_CHECKS = new Set([
 	"lint:oracles",
 	"lint:test-deps",
 	"lint:code",
-	"lint:docs:changed",
 	"lint:shell:changed",
 	"lint:slop:changed",
 	"plans:guard",
@@ -214,6 +213,7 @@ function addProvider(seeds: Set<string>, id: string) {
 	switch (id) {
 		case "aws-emulator":
 			seeds.add("@hobo/yard-aws");
+			seeds.add("@hobo/service-emulators");
 			seeds.add("@hobo/economics-dispatcher");
 			break;
 		case "cloudflare-container":
@@ -325,6 +325,11 @@ export function verificationInstallDirs(
 			case "cloudflare-workerd":
 				addProvider(seeds, id);
 				break;
+			case "fleet-integration":
+				seeds.add("@hobo/fleet-authority");
+				seeds.add("@hobo/fleet-nats");
+				seeds.add("@hobo/fleet-p2p");
+				break;
 			case "cli-postgres":
 			case "release-integration":
 				seeds.add("@hobo/cli");
@@ -381,9 +386,8 @@ export function verificationInstallDirs(
 								["exec", "vitest", "run", ...REPO_SCAN_VITEST_TESTS].join(" "))
 					)
 						continue;
-					if (command !== "pnpm") return undefined;
 					if (args[0] === "run" && ROOT_CHECKS.has(args[1] ?? "")) continue;
-					if (!installWorkspaces?.length) return undefined;
+					if (!installWorkspaces) return undefined;
 					for (const name of installWorkspaces) {
 						if (!names.has(name)) return undefined;
 						seeds.add(name);

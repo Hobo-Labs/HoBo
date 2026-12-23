@@ -45,6 +45,7 @@ if(statusLine.dataset.after && 'EventSource' in window){
    }catch{stop()}
   });
  }
+ stream.addEventListener('release.RecoveryObserved',stop);
  window.addEventListener('pagehide',()=>stream.close());
 }else if(statusLine.dataset.after)stale();
 `;
