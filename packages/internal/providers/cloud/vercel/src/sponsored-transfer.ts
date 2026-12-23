@@ -295,29 +295,6 @@ export function createVercelSponsoredProjectTransferCandidate(
 export const VERCEL_SPONSORED_PROJECT_TRANSFER_CANDIDATE: SelectionCandidate =
 	Object.freeze(createVercelSponsoredProjectTransferCandidate());
 
-/**
- * Sponsor spend is a gate, not a ranking input. Selection already rejects an
- * over-budget candidate; this is the same refusal at provision time, where the
- * budget is a live number rather than a policy constant.
- */
-export function assertSponsorBudget(input: {
-	readonly exposureMinorUnits: number;
-	readonly remainingBudgetMinorUnits: number;
-}): void {
-	if (input.exposureMinorUnits > input.remainingBudgetMinorUnits) {
-		throw new VercelProviderError(
-			"SPONSOR_BUDGET_EXCEEDED",
-			`sponsor exposure ${input.exposureMinorUnits} exceeds the remaining budget ${input.remainingBudgetMinorUnits}`,
-			{
-				detail: {
-					exposureMinorUnits: input.exposureMinorUnits,
-					remainingBudgetMinorUnits: input.remainingBudgetMinorUnits,
-				},
-			},
-		);
-	}
-}
-
 /** Only providers whose claim and ownership verifier HoBo models end to end. */
 export type ModelledAssociatedResourceProvider =
 	(typeof MODELLED_ASSOCIATED_RESOURCE)["marketplaceProvider"];

@@ -493,21 +493,3 @@ export async function revokeSponsoringToken(
 				`Vercel confirmed token ${tokenId} when ${input.tokenId} was revoked`,
 			);
 }
-
-/**
- * Deployment creation as an injected port.
- *
- * A host that has read the current `POST /files` / `POST /deployments` contract
- * supplies this; the strategy above only needs the resulting project identity.
- */
-export interface SponsoredDeploymentPort {
-	createSponsoredDeployment(input: {
-		readonly projectName: string;
-		readonly sponsorAccountId: string;
-		readonly idempotencyKey: string;
-	}): Promise<{
-		readonly projectId: string;
-		readonly deploymentId: string;
-		readonly primaryUrl: string;
-	}>;
-}

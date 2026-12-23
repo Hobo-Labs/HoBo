@@ -14,12 +14,10 @@ import {
 import { describe, expect, it } from "vitest";
 
 import {
-	assertSponsorBudget,
 	createSponsoredProjectTransferBundle,
 	createSponsoredProjectTransferLease,
 	createVercelSponsoredProjectTransferCandidate,
 	DEFAULT_SPONSOR_EXPOSURE_MINOR_UNITS,
-	isVercelProviderError,
 	PROJECT_TRANSFER_CODE_TTL_MS,
 	RESOURCE_TRANSFER_CAPABLE_MARKETPLACE_PROVIDERS,
 	runSponsoredProjectTransferClaim,
@@ -193,21 +191,6 @@ describe("sponsor budget is a gate, not a preference", () => {
 		expect(result.winner?.definitionId).toBe(
 			VERCEL_SPONSORED_PROJECT_TRANSFER_DEFINITION_ID,
 		);
-	});
-
-	it("refuses provisioning over the remaining budget", () => {
-		try {
-			assertSponsorBudget({
-				exposureMinorUnits: 500,
-				remainingBudgetMinorUnits: 100,
-			});
-			expect.unreachable("expected a sponsor budget refusal");
-		} catch (error) {
-			expect(isVercelProviderError(error)).toBe(true);
-			if (isVercelProviderError(error)) {
-				expect(error.code).toBe("SPONSOR_BUDGET_EXCEEDED");
-			}
-		}
 	});
 });
 
