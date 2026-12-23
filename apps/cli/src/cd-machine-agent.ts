@@ -255,7 +255,7 @@ export async function reconcileMachine(
 					previous,
 					ctx,
 				);
-				return (
+				const approved =
 					!!candidate &&
 					candidate.tenant === ctx.tenant &&
 					candidate.targetId === assignment.targetId &&
@@ -268,8 +268,9 @@ export async function reconcileMachine(
 						: candidate.subject.digest === candidate.subject.retained.digest) &&
 					!!parseDigest(candidate.healthProof) &&
 					candidate.healthyAt > 0 &&
-					compareInstants(instant(candidate.healthyAt), instant(ctx.now())) <= 0
-				);
+					compareInstants(instant(candidate.healthyAt), instant(ctx.now())) <=
+						0;
+				return approved ? "approved" : "pending";
 			},
 		},
 	);

@@ -1,6 +1,6 @@
 {
   "supported": 5,
-  "total": 5,
+  "total": 6,
   "definitions": [
     {
       "name": "HostedQueueRepair",
@@ -27,10 +27,22 @@
       "supported": true
     },
     {
-      "name": "Queue",
+      "name": "HostedStrandedSweep",
       "file": "queue.cue",
       "line": 42,
       "supported": true
+    },
+    {
+      "name": "Queue",
+      "file": "queue.cue",
+      "line": 46,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "object-disjunction",
+          "at": "queue.cue:46:1"
+        }
+      ]
     }
   ]
 }

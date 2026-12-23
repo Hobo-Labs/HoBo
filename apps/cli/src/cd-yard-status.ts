@@ -3,10 +3,12 @@ import { toJsonString } from "@bufbuild/protobuf";
 import {
 	CD_STREAMS,
 	type CdContext,
+	HookKind,
 	PipelineRecordSchema,
 	RolloutStrategy,
 	SetOrigin,
 	type SetRecord,
+	type VerifyPort,
 } from "@hobo/cd-core";
 import { foldPromotion, planIdentity, STEP } from "@hobo/cd-core/promotion";
 import { asCamp, stagePercentsFor } from "@hobo/cd-core/rollout";
@@ -62,6 +64,7 @@ export async function reviewedYardRollout(
 	bindle: string,
 	base: SetRecord | undefined,
 	restore: boolean,
+	suites: Pick<VerifyPort, "supports">,
 ) {
 	const { campId } = resolved;
 	const traffic = trafficFor(route, resolved);
@@ -96,6 +99,15 @@ export async function reviewedYardRollout(
 		throw new Error(
 			"Yard traffic requires a verified canary or blue-green policy.",
 		);
+	for (const { kind, ref } of node.hooks)
+		if (
+			kind === HookKind.SUITE &&
+			(await suites.supports?.({ suite: ref, campId: asCamp(campId) })) ===
+				false
+		)
+			throw new Error(
+				`Suite ${ref} cannot run on ${campId}. Compose a runner that supports it, or remove the hook from ${pipeline.name}/${node.name}.`,
+			);
 	return {
 		request: { pipeline: pipeline.name, node: node.name, strategy },
 		digest: planIdentity([

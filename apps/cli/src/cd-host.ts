@@ -7,6 +7,7 @@ import {
 	type FeedRequest,
 	type FeedResponse,
 	type HealthReport,
+	ReconcileStatus,
 } from "@hobo/cd-core";
 import { defaultRetention } from "@hobo/cd-core/compose";
 import { asCamp } from "@hobo/cd-core/rollout";
@@ -17,6 +18,7 @@ import {
 	type TickReport,
 } from "@hobo/cd-core/service";
 import { EventStoreError, type SubscriptionLease } from "@hobo-labs/core";
+import { GITOPS_ENGINE_PROGRESS } from "./cd-gitops-camps.js";
 import {
 	type CdOperatorHost,
 	type CdReleaseOperators,
@@ -201,11 +203,22 @@ export async function composeCdHost(
 	)
 		refusals.push(CD_NO_MANAGED_CAMPS);
 	const reconcilers: CampReconciler[] = [];
+	const reconcilerOf = new Map<CampId, CampReconciler>();
 	if (managed.length > 0 && !runtime.productionYard) {
-		try {
-			reconcilers.push(runtime.conductor(managed, input.holderId));
-		} catch (error) {
-			refusals.push(refusalCodeOf(error));
+		const published = managed.filter(runtime.publishes);
+		const conducted = managed.filter((id) => !runtime.publishes(id));
+		for (const [open, ids] of [
+			[runtime.conductor, conducted],
+			[runtime.publisher, published],
+		] as const) {
+			if (ids.length === 0) continue;
+			try {
+				const reconciler = open(ids, input.holderId);
+				reconcilers.push(reconciler);
+				for (const id of ids) reconcilerOf.set(id, reconciler);
+			} catch (error) {
+				refusals.push(refusalCodeOf(error));
+			}
 		}
 	}
 	const service = createCdService({
@@ -412,24 +425,33 @@ export async function composeCdHost(
 		try {
 			if (signal.aborted) throw abortErrorOf(signal);
 			const reconciled: CdPassCampReport[] = [];
-			const [reconciler] = reconcilers;
+			const answered = new Set<CampId>();
 			const reviewed =
 				runtime.productionYard && input.operators?.advanceReviewedRelease;
-			if (managed.length > 0 && reconciler === undefined && !reviewed) {
+			if (managed.length > 0 && reconcilers.length === 0 && !reviewed) {
 				throw new Error(refusals[0] ?? "cd conductor did not compose");
 			}
-			if (reconciler !== undefined)
+			if (reconcilers.length > 0)
 				for (const campId of managed) {
 					if (signal.aborted) break;
 					try {
+						const reconciler = reconcilerOf.get(campId);
+						if (!reconciler)
+							throw new Error(refusals[0] ?? "cd reconciler did not compose");
 						const observed = await reconciler.reconcileOnce(campId, {
 							...runtime.ctx,
 							signal,
 						});
+						if (runtime.publishes(campId)) answered.add(campId);
 						reconciled.push(
 							Object.freeze({
 								campId,
-								ok: observed.reasons.length === 0,
+								ok:
+									observed.reasons.length === 0 ||
+									(observed.status === ReconcileStatus.CONVERGING &&
+										observed.reasons.every(({ code }) =>
+											GITOPS_ENGINE_PROGRESS.has(code),
+										)),
 								detail:
 									observed.reasons[0]?.message ?? `status ${observed.status}`,
 							}),
@@ -445,17 +467,20 @@ export async function composeCdHost(
 					}
 				}
 			if (signal.aborted) throw abortErrorOf(signal);
-			const reconcilesOk =
+			const reconcilesRan =
 				refusals.length === 0 &&
 				managed.length > 0 &&
 				(!!reviewed || reconciled.length === managed.length) &&
-				reconciled.every((entry) => entry.ok);
-			const tick = reconcilesOk ? await service.tick() : undefined;
+				reconciled.every((entry) => entry.ok || answered.has(entry.campId));
+			const tick = reconcilesRan ? await service.tick() : undefined;
 			if (signal.aborted) throw abortErrorOf(signal);
 			const journal = await maintainJournal();
 			if (signal.aborted) throw abortErrorOf(signal);
 			const passCounts =
-				reconcilesOk && tick?.store && tick.steps.every((step) => step.ok);
+				reconcilesRan &&
+				reconciled.every((entry) => entry.ok) &&
+				tick?.store &&
+				tick.steps.every((step) => step.ok);
 			if (passCounts && allowRecord()) {
 				if (signal.aborted) throw abortErrorOf(signal);
 				await recordSuccessfulPass(managed, allowRecord);

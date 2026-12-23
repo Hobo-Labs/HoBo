@@ -1,20 +1,30 @@
 import {
+	PLACEMENT_RECOMMENDATION_BASIS,
+	type PlacementRecommendationView,
+	placementRecommendation,
+	placementRecommendationView,
+} from "@hobo/economics-pricing/placement-recommendation";
+import {
 	PLACEMENT_ASSUMPTIONS,
 	type PlacementCostBook,
 	type PlacementInventory,
+	type PlacementLine,
 	type PlacementSection,
 	type PlacementStatement,
 	placementSections,
-	placementStatement,
 } from "@hobo/economics-pricing/placement-statement";
+import { ANYWHERE, type HostingNeeds } from "./hosting-needs.js";
 import type { Place } from "./pool.js";
-import { type App, PROVIDERS, type Provider } from "./types.js";
+import { type App, PROVIDERS, type Provider, providers } from "./types.js";
 
 const DAY = 86_400_000;
 const QUOTED_DAY = Date.parse("2026-12-23") / DAY;
 const VALID_DAYS = 90;
 const SUPPORT = "support for this app";
 const ROUTED = "permission to route here";
+const BROWSER = "This browser";
+const NO_ACCOUNT = "None needed";
+const accountAt = (provider: Provider) => PROVIDERS[provider].label;
 
 const plans = {
 	cloudflare: [
@@ -67,6 +77,8 @@ export type HostingInput = {
 	readonly places: readonly Place[];
 	readonly local: boolean;
 	readonly model: HostingModel | undefined;
+	readonly connected: readonly Provider[];
+	readonly needs: HostingNeeds;
 	readonly now: number;
 };
 type Terms = PlacementCostBook["quotes"]["terms"][number];
@@ -77,14 +89,15 @@ export function hostingCosts({
 	places,
 	local,
 	model,
+	connected,
+	needs,
 	now,
 }: HostingInput) {
 	const startDay = Math.floor(now / DAY);
 	const common = {
-		region: "any",
+		region: ANYWHERE,
 		currency: "USD",
 		payer: "you",
-		account: "you",
 		quotedDay: QUOTED_DAY,
 		validUntilDay: QUOTED_DAY + VALID_DAYS,
 		features: [SUPPORT, ROUTED],
@@ -97,7 +110,8 @@ export function hostingCosts({
 	} satisfies Partial<Terms>;
 	const browser: Terms = {
 		...common,
-		id: "This browser",
+		id: BROWSER,
+		account: NO_ACCOUNT,
 		choice: "stay",
 		source: "Your own device",
 		quotedDay: startDay,
@@ -114,21 +128,33 @@ export function hostingCosts({
 			: plans[place].map((plan) => ({
 					...common,
 					...plan,
+					account: accountAt(place),
 					choice: "move",
 					source: PROVIDERS[place].pricing,
 					transferGib: "0",
 					overlap: "0",
+					...(needs.credit?.provider === place && {
+						credit: {
+							asset: "USD",
+							amount: needs.credit.amount,
+							expires: Date.parse(needs.credit.expires) / DAY,
+						},
+					}),
 				})),
 	);
 	const names = new Set(resources.map(({ name }) => name));
-	return placementStatement(
+	return placementRecommendation(
 		{
 			usage: usage.filter(({ resource }) => names.has(resource)),
 			quotes: {
-				region: "any",
+				region: needs.region,
 				currency: "USD",
 				minorDigits: 2,
-				accounts: ["you"],
+				accounts: [
+					NO_ACCOUNT,
+					...(needs.connectedOnly ? connected : providers).map(accountAt),
+				],
+				maxFirstMonthCost: needs.limit,
 				requiredFeatures: [SUPPORT, ROUTED],
 				needsPrivateNetwork: false,
 				cpuMilliPerService: 1,
@@ -173,8 +199,8 @@ const paidPlans = new Set<string>(
 		.map(({ id }) => id),
 );
 
-function planFee(option: CostView["options"][number]) {
-	if (!paidPlans.has(option.title)) return option;
+function planFee(option: CostView["options"][number], id: string | undefined) {
+	if (!id || !paidPlans.has(id)) return option;
 	const fee = option.lines.find(
 		({ label }) => label === "Each month once credit ends",
 	)?.value;
@@ -188,20 +214,71 @@ function planFee(option: CostView["options"][number]) {
 	};
 }
 
-export function hostingView(input: HostingInput): CostView {
-	const view = costView(hostingCosts(input), [
+export type HostingView = {
+	readonly recommendation: PlacementRecommendationView;
+	readonly costs: CostView;
+	readonly notes: readonly string[];
+	readonly guide: { readonly text: string; readonly href: string } | undefined;
+};
+
+function onThisDevice(line: PlacementLine) {
+	return line.label === "Region"
+		? { ...line, value: "Wherever this device is" }
+		: line;
+}
+
+export function hostingView(input: HostingInput): HostingView {
+	const result = hostingCosts(input);
+	const recommendation = placementRecommendationView(result);
+	const { summary } = recommendation;
+	const ids =
+		"options" in result.statement
+			? result.statement.options.map(({ id }) => id)
+			: [];
+	const costs = costView(result.statement, [
 		"Assumes 0.01 GiB of visits a day and almost no saved data, which fits each plan’s included allowance.",
 	]);
-	const options = view.options.map(planFee);
-	if (input.model) return { ...view, options };
 	return {
-		...view,
-		options,
-		summary: {
-			...view.summary,
-			lines: view.summary.lines.filter(
-				({ label }) => !label.startsWith("AI model"),
-			),
+		recommendation: {
+			...recommendation,
+			summary:
+				result.plan?.id === BROWSER
+					? { ...summary, lines: summary.lines.map(onThisDevice) }
+					: summary,
+			model: input.model ? recommendation.model : null,
 		},
+		costs: {
+			...costs,
+			options: costs.options.map((option, index) =>
+				planFee(option, ids[index]),
+			),
+			summary: {
+				...costs.summary,
+				lines: costs.summary.lines.filter(
+					({ label }) => !label.startsWith("AI model"),
+				),
+			},
+		},
+		notes: [
+			...(input.model && input.model.kind !== "local"
+				? ["Signing in to a model or choosing its plan can cost extra."]
+				: []),
+			...(input.needs.region === ANYWHERE
+				? []
+				: [
+						"HoBo has no price for a single region, and it can’t check where this device is.",
+					]),
+			PLACEMENT_RECOMMENDATION_BASIS,
+		],
+		guide:
+			input.app === "nod"
+				? {
+						text: "Nod’s guide to server providers",
+						href: "https://nod.n8n.io/docs/deploy/providers/",
+					}
+				: undefined,
 	};
 }
+
+export const hostingTerms = ({ now, ...input }: HostingInput) =>
+	JSON.stringify([Math.floor(now / DAY), input]);

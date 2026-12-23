@@ -15,6 +15,7 @@ import {
 	normalizeComponentHostKind,
 } from "./bare-metal-yard.js";
 import { isJsonString, type JsonObject } from "./json.js";
+import type { DeployedResource } from "./local-container-destination.js";
 import { LocalContainerStartError } from "./local-container-engine.js";
 import { serveLocalContainers } from "./local-containers.js";
 import type { LocalWorkerPhase } from "./local-start-phase.js";
@@ -130,6 +131,7 @@ export async function serveProjectOnLocalYard(options: {
 	BareMetalServeResult & {
 		readonly componentHost: string;
 		readonly check?: () => Promise<boolean>;
+		readonly resources?: readonly DeployedResource[];
 		readonly isolation?: {
 			readonly privateWorkers: number;
 			readonly privateSandboxes?: number;

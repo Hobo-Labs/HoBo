@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fromBinary, fromJson, toBinary, toJson } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
+import { CapabilitiesFileSchema } from "../src/_generated/capability_manifest_pb.js";
 import {
 	CORE_SCHEMA_VERSION,
 	ManifestParseError,
@@ -53,6 +55,45 @@ describe("CapabilityManifestBundle", () => {
 	it("rejects unknown properties in closed shapes", () => {
 		const bundle = validManifestBundle();
 		(bundle.index as JsonObject).extra = true;
+
+		expect(() => parseCapabilityManifestBundle(bundle)).toThrow(
+			ManifestParseError,
+		);
+	});
+
+	it("round-trips vendor terms through the protobuf contract", () => {
+		const terms = {
+			url: "https://acme-cloud.example.com/terms",
+			reviewedOn: "2024-02-29",
+		};
+		const bundle = validManifestBundle();
+		const wire = toBinary(
+			CapabilitiesFileSchema,
+			fromJson(CapabilitiesFileSchema, { ...bundle.capabilities, terms }),
+		);
+		const capabilities = toJson(
+			CapabilitiesFileSchema,
+			fromBinary(CapabilitiesFileSchema, wire),
+		);
+		expect(
+			parseCapabilityManifestBundle({ ...bundle, capabilities }).capabilities
+				.terms,
+		).toEqual(terms);
+		expect(
+			parseCapabilityManifestBundle(bundle).capabilities,
+		).not.toHaveProperty("terms");
+	});
+
+	it.each([
+		{ url: "https://acme-cloud.example.com/terms", reviewedOn: "2025-02-29" },
+		{
+			url: "https://acme-cloud.example.com/terms",
+			reviewedOn: "2024-02-29",
+			approvedBy: "acme",
+		},
+	])("rejects vendor terms outside the contract: %o", (terms) => {
+		const bundle = validManifestBundle();
+		bundle.capabilities.terms = terms;
 
 		expect(() => parseCapabilityManifestBundle(bundle)).toThrow(
 			ManifestParseError,

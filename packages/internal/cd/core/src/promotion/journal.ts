@@ -122,6 +122,7 @@ export type AppendOne = Readonly<{
 	meta?: JsonObject;
 	tenant: string;
 	actor: PrincipalRef;
+	fence?: () => Promise<void>;
 }>;
 
 export async function appendOnce(
@@ -129,6 +130,7 @@ export async function appendOnce(
 ): Promise<EventEnvelope | undefined> {
 	for (let attempt = 0; attempt < 2; attempt += 1) {
 		const expectedSeq = await streamRevision(input.store, input.streamId);
+		await input.fence?.();
 		try {
 			const result = await input.store.append(
 				input.streamId,

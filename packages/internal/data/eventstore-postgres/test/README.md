@@ -18,7 +18,8 @@ clock), and the child-process store (`store-worker.ts`, `worker-process.ts`).
 
 ## Runbook
 
-If a live suite reports `SKIPPED: …`, the reason names what is missing. Set
+In CI (`CI` set), a run with no server fails in `global-setup.ts` with the reason.
+Elsewhere, if a live suite reports `SKIPPED: …`, the reason names what is missing. Set
 `HOBO_TEST_POSTGRES_URL`, start Docker, or install `postgresql-16`. As root,
 the ephemeral cluster runs as the `postgres` user through `runuser`.
 

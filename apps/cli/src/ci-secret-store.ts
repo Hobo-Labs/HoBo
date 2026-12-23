@@ -56,7 +56,11 @@ import {
 	relayRepository,
 	resolveDeploySubject,
 } from "./ci-secret-store-github.js";
-import { applyClaimCommand, rebuildClaimState } from "./claim-plane.js";
+import {
+	applyClaimCommand,
+	loadClaimState,
+	trialIsClosed,
+} from "./claim-plane.js";
 import { isJsonString } from "./json.js";
 import {
 	claimOwnerScope,
@@ -372,26 +376,37 @@ async function gatherEvidence(input: CiSecretStoreInput) {
 	};
 }
 
+async function openClaims(
+	runtime: YardRuntime,
+	deploymentRef: string,
+	nowMs: number,
+) {
+	const snapshot = await loadClaimState(runtime, deploymentRef, nowMs);
+	if (trialIsClosed(snapshot.state))
+		throw new SecretStoreBindingRefusal(
+			"CLAIM_EXPIRED",
+			`The trial for ${deploymentRef} has ended, so it cannot take a new claim. Use another project folder.`,
+		);
+	if (snapshot.state.bundle !== undefined)
+		throw new SecretStoreBindingRefusal(
+			"HOBO_CI_SECRET_STORE_CLAIM_EXISTS",
+			`A claim bundle already exists for ${deploymentRef}. Finish it with hobo claim status, open and finalize first.`,
+		);
+	return snapshot;
+}
+
 async function attachBundle(
 	runtime: YardRuntime | undefined,
 	deploymentRef: string,
 	bundle: ClaimBundle,
+	nowMs: number,
 ): Promise<void> {
 	if (runtime === undefined)
 		throw new SecretStoreBindingRefusal(
 			"HOBO_NO_RUNTIME",
 			"hobo ci secret-store provision has no Yard runtime wired — run it from the composed hobo binary.",
 		);
-	const snapshot = await rebuildClaimState(
-		runtime,
-		deploymentRef,
-		`${deploymentRef}:0`,
-	);
-	if (snapshot.state.bundle !== undefined)
-		throw new SecretStoreBindingRefusal(
-			"HOBO_CI_SECRET_STORE_CLAIM_EXISTS",
-			`A claim bundle already exists for ${deploymentRef}. Finish it with hobo claim status, open and finalize first.`,
-		);
+	const snapshot = await openClaims(runtime, deploymentRef, nowMs);
 	await applyClaimCommand(runtime, snapshot, {
 		kind: "AttachClaimBundle",
 		bundle,
@@ -515,6 +530,8 @@ export async function runCiSecretStore(
 	);
 	const send = input.fetch ?? fetch;
 	try {
+		if (kind !== "infisical-cloud-attach" && input.runtime !== undefined)
+			await openClaims(input.runtime, deploymentRef, now.getTime());
 		let bundle: ClaimBundle | undefined;
 		let binding: ParsedSecretStoreBinding | undefined;
 		if (kind === "infisical-self-hosted" || kind === "infisical-cloud-attach") {
@@ -643,7 +660,12 @@ export async function runCiSecretStore(
 			).bundle;
 		}
 		if (bundle !== undefined)
-			await attachBundle(input.runtime, deploymentRef, bundle);
+			await attachBundle(
+				input.runtime,
+				deploymentRef,
+				bundle,
+				input.now?.() ?? Date.now(),
+			);
 		const written =
 			binding !== undefined
 				? await writeSecretStoreBinding(input.bindingStore, binding)

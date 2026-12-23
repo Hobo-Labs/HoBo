@@ -204,6 +204,46 @@ actions. A completed request can still report a failed health check.
 Reconcile an uncertain outcome with `inspect` before creating another plan.
 See `contracts/pacts/control-operations.pact.json` for wire examples.
 
+### Show owners the application
+
+Attach an `ApplicationObserver` as `application` on the handler returned by
+`operations.resolve` to show owners what is running, what failed and what to
+do next. `observe()` returns an `ApplicationObservation` from
+`@hobo/management/operations` for the same scope and revision as the SDK
+observation. Another scope is refused with 403. A failed read, invalid data or
+another revision shows as unknown.
+
+```ts
+import type { ApplicationObserver } from "@hobo/ui-control-api";
+
+function withApplication(
+  resource: ResourceCommandHost,
+  application: ApplicationObserver,
+) {
+  return Object.assign(resourceCommands(resource), { application });
+}
+```
+
+Read both observations from the same probe. The SDK condition decides which
+change can be planned. When the application shows a failure that the SDK
+condition does not, the page says to diagnose again before planning a change.
+`observe` receives an abort signal and has ten seconds to answer, or the
+observer's `timeoutMs`. After that the application shows as unknown.
+
+Report only what a probe or the owner confirmed and leave everything else out.
+The page shows missing facts as unknown and never infers a model connection
+from private chats. Logs carry reason codes, never message text. Each failure
+shows its owner action and a correlation ID to quote to support.
+
+An observation is current for five minutes. After that the page asks for a
+refresh and hides the link to the application. A loopback address is a link only
+when the console is opened on that computer. A refresh only reads. **Plan
+pause**, **Plan resume** and **Plan retry** use the same review, approval and
+execution as every other change, and need the matching `pause`, `resume` and
+`retry` effects on the SDK host. While a change is approved or started, the
+page address keeps its operation ID, so reopening it checks progress and does
+not run the change again.
+
 ### Bind the application stack
 
 Attach the Platform SDK host inside the authenticated operations resolver.

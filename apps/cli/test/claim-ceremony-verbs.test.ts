@@ -288,7 +288,9 @@ describe("status", () => {
 	it("names the earliest deadline in the message", async () => {
 		// Two providers means two clocks; the earliest is the one that bites.
 		const { result } = await ceremony("status", []);
-		expect(String(result.message)).toContain(String(FAR_FUTURE));
+		expect(String(result.message)).toContain(
+			new Date(FAR_FUTURE).toISOString(),
+		);
 	});
 
 	it("omits the deadline clause when nothing has one", async () => {

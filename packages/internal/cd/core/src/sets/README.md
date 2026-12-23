@@ -34,7 +34,9 @@ desired-state lane every delivery path writes through.
 canonical content hash is unchanged (a new gate decision or builds with an
 identical plan still mints a Set, so lineage is never dropped). Delta ids are
 unique across Camps and may not start with `set_`, which lets one `get`
-serve both ports.
+serve both ports. `pending(campId)` returns the Camp's open Delta, and
+`decision(deltaId)` returns how a Delta was closed: `set_id` names the Set it
+applied and is empty for a rejected Delta.
 
 Every append uses the stream head as its expected version (event-store CAS),
 so of two concurrent applies exactly one wins; the loser re-reads and either

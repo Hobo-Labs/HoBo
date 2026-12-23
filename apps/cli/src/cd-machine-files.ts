@@ -21,6 +21,7 @@ import {
 	validateApplication,
 } from "./cd-application.js";
 import { parseJsonValue } from "./json.js";
+import { sameFile } from "./same-file.js";
 
 export const digest = z.string().regex(/^sha256:[0-9a-f]{64}$/u);
 const file = z.strictObject({
@@ -118,16 +119,17 @@ export async function checkMachineRoot(root: string) {
 }
 
 async function read(path: string, limit: number, mode?: number) {
-	const stat = await lstat(path);
+	const stat = await lstat(path, { bigint: true });
+	const size = Number(stat.size);
 	if (
 		!stat.isFile() ||
-		stat.nlink !== 1 ||
-		stat.size > limit ||
+		stat.nlink !== 1n ||
+		size > limit ||
 		(await realpath(path)) !== path ||
 		(process.platform !== "win32" &&
-			(stat.uid !== process.getuid?.() ||
-				(stat.mode & 0o022) !== 0 ||
-				(mode !== undefined && (stat.mode & 0o777) !== mode)))
+			(Number(stat.uid) !== process.getuid?.() ||
+				(stat.mode & 0o022n) !== 0n ||
+				(mode !== undefined && Number(stat.mode & 0o777n) !== mode)))
 	)
 		throw new Error("Unsafe installation file.");
 	const handle = await open(
@@ -135,14 +137,10 @@ async function read(path: string, limit: number, mode?: number) {
 		constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
 	);
 	try {
-		const current = await handle.stat();
-		if (
-			!current.isFile() ||
-			current.ino !== stat.ino ||
-			current.dev !== stat.dev
-		)
+		const current = await handle.stat({ bigint: true });
+		if (!current.isFile() || !sameFile(current, stat))
 			throw new Error("Installation file changed.");
-		const bytes = Buffer.alloc(stat.size + 1);
+		const bytes = Buffer.alloc(size + 1);
 		let offset = 0;
 		while (offset < bytes.length) {
 			const part = await handle.read(
@@ -154,11 +152,11 @@ async function read(path: string, limit: number, mode?: number) {
 			if (!part.bytesRead) break;
 			offset += part.bytesRead;
 		}
-		const final = await handle.stat();
+		const final = await handle.stat({ bigint: true });
 		if (
-			offset !== stat.size ||
-			final.nlink !== 1 ||
-			final.ctimeMs !== stat.ctimeMs ||
+			offset !== size ||
+			final.nlink !== 1n ||
+			final.ctimeNs !== stat.ctimeNs ||
 			final.mode !== stat.mode
 		)
 			throw new Error("Installation file changed.");

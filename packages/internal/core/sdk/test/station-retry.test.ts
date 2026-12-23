@@ -260,9 +260,11 @@ it.each(["publish", "pricing", "changed", "superseded", "policy", "probe"])(
 			expect(first.status).toBe(
 				trace === "publish"
 					? "recovered"
-					: trace === "probe" || trace === "policy"
-						? "failed"
-						: "denied",
+					: trace === "probe"
+						? "unknown"
+						: trace === "policy"
+							? "failed"
+							: "denied",
 			);
 			expect((await f.commands(execute)).status).toBe(first.status);
 			expect(f.env.writes).toBe(

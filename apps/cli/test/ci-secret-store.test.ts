@@ -26,7 +26,11 @@ import {
 	secretStoreOwnershipVerifier,
 } from "../src/ci-secret-store.js";
 import { runClaimCeremony } from "../src/claim-ceremony.js";
-import { claimStreamFor } from "../src/claim-plane.js";
+import {
+	applyClaimCommand,
+	claimStreamFor,
+	rebuildClaimState,
+} from "../src/claim-plane.js";
 import { createDefaultYardRuntime } from "../src/compose.js";
 import { OwnerCredentialUnavailable } from "../src/owner-store-session.js";
 import {
@@ -265,6 +269,59 @@ describe("provision → claim open → claim finalize → deploy inputs", () => 
 				(identity) => identity.name === "Instance Admin Identity",
 			),
 		).toBe(false);
+	});
+
+	it("provisions nothing in a project whose trial has ended", async () => {
+		const runtime = createDefaultYardRuntime();
+		stores.push(runtime.store as RuntimeLocalEventStore);
+		const cwd = await tempDir("hobo-secret-store-");
+		const home = await tempDir("hobo-secret-store-home-");
+		const deploymentRef = deploymentIdFor(cwd);
+		const fence = `${deploymentRef}:0`;
+		await applyClaimCommand(
+			runtime,
+			await rebuildClaimState(runtime, deploymentRef, fence),
+			{
+				kind: "ReserveGuestLease",
+				lease: {
+					schemaVersion: "hobo.guest-lease/v1",
+					id: "lease-1",
+					subjectRef: deploymentRef,
+					bootstrapStrategyRef: "bootstrap.neon.claimable/v1",
+					bootstrapClass: "sponsor",
+					createdAt: NOW - 2,
+					expiresAt: NOW - 1,
+					renewable: false,
+					renewalCount: 0,
+					costCapRef: "cost-cap://sponsor/trials",
+					cleanupPolicy: "delete",
+					status: "active",
+					fencingToken: fence,
+				},
+			},
+		);
+		const requests = stub.bodies.length;
+		expect(
+			await runCiSecretStore({
+				subcommand: "provision",
+				cwd,
+				values: {
+					...LAYOUT,
+					"fleet-host": stub.url,
+					"owner-email": "owner@hobo.invalid",
+					home,
+				},
+				env: {},
+				runtime,
+				interactive: false,
+				prompt: never,
+				now: () => NOW,
+				allowLoopback: true,
+				fetch: withGithub,
+				bindingStore: ownerStoreStandIn(cwd),
+			}),
+		).toMatchObject({ ok: false, code: "CLAIM_EXPIRED" });
+		expect(stub.bodies).toHaveLength(requests);
 	});
 
 	it("reads the binding from the owner's store only, and fails closed without the owner's session", async () => {

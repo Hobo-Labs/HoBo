@@ -13,6 +13,7 @@ import {
 	ReconcileStatus,
 } from "../../src/_generated/cd_pb.js";
 import type { ReconcilerId } from "../../src/ports.js";
+import { createCampExecution } from "../../src/promotion/camp-execution.js";
 import { isJsonObject } from "../../src/promotion/journal.js";
 import {
 	createDeliveryAdvisor,
@@ -388,6 +389,36 @@ it("serializes competing actors and escalates inconclusive recovery once across 
 	).toEqual(["escalated", "escalated"]);
 	expect(pages()).toHaveLength(1);
 });
+
+it.each([
+	{ freed: true, state: "accepted", pages: 0 },
+	{ freed: false, state: "escalated", pages: 1 },
+])(
+	"waits for a held Camp inside the approval window (released: $freed)",
+	async ({ freed, state, pages: paged }) => {
+		const { h, attempt, ports, evidence, rollback, pages, ctx } =
+			await fixture();
+		const held = await createCampExecution({
+			store: h.store,
+			tenant: TENANT,
+		}).acquire({ campId, operation: "promotion:elsewhere" }, ctx);
+		if (!held.ok) throw new Error("Missing fixture claim");
+		ports.wait = async (ms) => {
+			h.clock.advance(ms);
+			await held.claim.fence();
+			if (freed) await held.claim.release("settled");
+		};
+
+		expect(await attempt()).toBe(state);
+
+		expect(rollback.mock.calls.length).toBeGreaterThan(1);
+		expect(
+			rollback.mock.calls.every(([req]) => req.idempotencyKey === evidence),
+		).toBe(true);
+		expect(h.desired.applied).toHaveLength(freed ? 1 : 0);
+		expect(pages()).toHaveLength(paged);
+	},
+);
 
 it("leaves ordinary deterministic rollback available when agents are disabled", async () => {
 	const { h, ports, attempt, current, predecessor, rollback } = await fixture();

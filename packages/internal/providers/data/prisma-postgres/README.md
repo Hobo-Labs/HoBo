@@ -175,6 +175,10 @@ capacity. It contains no credential material, so a bundler may persist it.
   `latest`, which would hand credential minting to an unreviewed program chosen
   at runtime). The child gets a deliberately small environment, not
   `process.env`.
+- **No guessed outcome.** `test/process-runner.test.ts` runs real child
+  processes: one that cannot start, stops reading its input, or writes past the
+  output limit is reported as `PROVIDER_OPERATION_AMBIGUOUS`. The same key
+  creates again only after `markFailed` records that the attempt failed.
 - **Narrow, fail-closed parsing.** The CLI always runs with `--json`, and its
   stdout is parsed as exactly one JSON document; anything else is refused,
   because a parser that keeps "working" after the format changes is worse than

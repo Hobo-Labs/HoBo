@@ -9,6 +9,7 @@ import {
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PassThrough } from "node:stream";
 import { create, fromBinary, toBinary, toJsonString } from "@bufbuild/protobuf";
 import {
 	CredentialResponseSchema,
@@ -30,7 +31,7 @@ import {
 	verifyEnvelope,
 } from "@hobo/fleet-core/keys";
 import { createMemorySecretsPort } from "@hobo/identity-core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FLEET_HELP, runFleetCommand } from "../src/fleet-command.js";
 import {
 	deleteEnrollment,
@@ -431,6 +432,68 @@ describe("ops provision", () => {
 		);
 	});
 
+	it("publishes nothing when any slot it needs is refused or is not a key slot", async () => {
+		const slot = JSON.stringify({
+			v: 1,
+			active: "k",
+			keys: [{ kid: "k", seed: "S", publicKey: "P" }],
+		});
+		const names = [
+			"operator-signing",
+			"account-signing",
+			"scoped-observer",
+			"scoped-executor",
+			"scoped-dispatcher",
+		];
+		const unpublished = {
+			ok: false,
+			error: { code: "unavailable", message: "not published" },
+		} as const;
+		const rotated = async (
+			secrets: ReturnType<typeof createMemorySecretsPort>,
+			configText = config,
+		) => {
+			const publish = vi.fn(async () => unpublished);
+			const result = await rotateKeyWith({
+				configText,
+				secrets,
+				which: "account-signing",
+				rotate: async () => unpublished,
+				publish,
+			});
+			expect(result.ok).toBe(false);
+			return publish.mock.calls.length;
+		};
+		const stored = async () => {
+			const secrets = createMemorySecretsPort();
+			for (const name of names)
+				await secrets.put(`hobo-fleet/acme/${name}`, slot);
+			return secrets;
+		};
+		expect(await rotated(await stored())).toBe(1);
+		expect(await rotated(await stored(), "[")).toBe(0);
+		for (const name of names) {
+			const sealed = await stored();
+			const closed: typeof sealed = {
+				...sealed,
+				access: async (asked, ...rest) =>
+					asked.endsWith(name)
+						? {
+								status: "denied",
+								code: "access-denied",
+								reason: "sealed",
+							}
+						: sealed.access(asked, ...rest),
+			};
+			expect(await rotated(closed), `${name} refused`).toBe(0);
+			for (const damaged of ["{}", "nope"]) {
+				const secrets = await stored();
+				await secrets.put(`hobo-fleet/acme/${name}`, damaged);
+				expect(await rotated(secrets), `${name} ${damaged}`).toBe(0);
+			}
+		}
+	});
+
 	it("refuses without the ceremony's key, a tenant or servers, and reports a failed provision", async () => {
 		const secrets = createMemorySecretsPort();
 		const fail = async () => {
@@ -488,6 +551,32 @@ describe("ops provision", () => {
 			provision: fail,
 		});
 		expect(!failed.ok && failed.error.message).toContain("nats down");
+		for (const sealed of ["operator-signing", "callout-xkey"]) {
+			const closed = await provisionWith({
+				configText: config,
+				secrets: {
+					...secrets,
+					access: async (name) =>
+						name.endsWith(sealed)
+							? { status: "denied", code: "access-denied", reason: "sealed" }
+							: secrets.access(name),
+				},
+				replicas: 1,
+				provision: async () => ({
+					accountPublicKey: "AACC",
+					staticCredentials: {
+						authority: "a",
+						witness: "w",
+						provisioner: "p",
+						sentinel: "s",
+					},
+					scopedSeeds: { observer: "", executor: "", dispatcher: "" },
+				}),
+			});
+			expect(!closed.ok && closed.error.message).toContain(
+				`${sealed}: access-denied`,
+			);
+		}
 	});
 
 	it("reads the active seed of a slot", () => {
@@ -721,7 +810,11 @@ describe("the runtime", () => {
 			create(DiscoverySchema, { natsUrls: [`nats://127.0.0.1:${port}`] }),
 		);
 		expect(reachable.ok).toBe(true);
-		server.close();
+		await new Promise<void>((done) => server.close(() => done()));
+		const closed = await runtime.local.busConnect(
+			create(DiscoverySchema, { natsUrls: [`nats://127.0.0.1:${port}`] }),
+		);
+		expect(!closed.ok && closed.error.message).toContain("ECONNREFUSED");
 		expect(
 			(await runtime.local.busConnect(create(DiscoverySchema, {}))).ok,
 		).toBe(false);
@@ -797,6 +890,33 @@ describe("the runtime", () => {
 		).toBe(false);
 	});
 
+	it("reads a secret and a batch from standard input, and writes output unchanged", async () => {
+		const runtime = createFleetRuntime({
+			env: { HOBO_FLEET_HOME: await temporary() },
+			progress: quiet,
+		});
+		const input = vi.spyOn(process, "stdin", "get");
+		const output = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+		try {
+			const piped = (...chunks: readonly (string | Uint8Array)[]) => {
+				const stream = new PassThrough();
+				for (const chunk of chunks) stream.write(chunk);
+				stream.end();
+				input.mockReturnValue(stream as never);
+			};
+			piped("hft_", "secret\n");
+			expect(await runtime.io.readSecret("-")).toBe("hft_secret");
+			const bytes = new Uint8Array([0, 255, 10]);
+			piped(bytes);
+			expect(await runtime.io.readStdin()).toEqual(bytes);
+			await runtime.io.writeStdout(bytes);
+			expect(output).toHaveBeenCalledWith(bytes);
+		} finally {
+			input.mockRestore();
+			output.mockRestore();
+		}
+	});
+
 	it("receives the sign-in redirect on its loopback address", async () => {
 		const runtime = createFleetRuntime({
 			env: { HOBO_FLEET_HOME: await temporary() },
@@ -851,5 +971,30 @@ describe("the runtime", () => {
 			replicas: 1,
 		});
 		expect(!provision.ok && provision.error.message).toContain("natsUrls");
+		expect((await runtime.local.rotateKey(configPath, "witness")).ok).toBe(
+			false,
+		);
+	});
+
+	it("signs a person in with a key of their own that the next command reuses", async () => {
+		const home = await temporary();
+		const runtime = createFleetRuntime({
+			env: { HOBO_FLEET_HOME: home },
+			progress: quiet,
+		});
+		const key = await runtime.io.newSignInKey();
+		if (!key.ok) throw new Error(key.error.message);
+		await runtime.io.savePerson(
+			create(PersonCredentialSchema, {
+				token: "person-token",
+				principal: "user:ada",
+				tenant: "acme",
+			}),
+			key.value,
+		);
+		const person = await readPerson(home);
+		expect(person?.token).toBe("person-token");
+		await runtime.local.deletePersonToken();
+		expect(await readPerson(home)).toBeUndefined();
 	});
 });

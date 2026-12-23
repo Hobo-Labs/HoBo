@@ -6,6 +6,7 @@ import {
 	HostedLeaseStepJobSchema,
 	HostedLeaseStepSchema,
 	HostedQueueDeliverySchema,
+	HostedStrandedSweepSchema,
 } from "./_generated/queue_pb.js";
 
 export const RELAY_QUEUE_TOPICS = Object.freeze({
@@ -52,7 +53,11 @@ export type RelayQueueMessage =
 			source: "static" | "hobo-ci";
 			platformSchedule: boolean;
 	  }>
+	| Readonly<{ kind: "stranded-sweep" }>
 	| Readonly<{ kind: "manual" }>;
+
+export const isRepairTick = (message: RelayQueueMessage): boolean =>
+	message.kind === "repair" || message.kind === "stranded-sweep";
 
 const DELIVERY_ID = /^[A-Za-z0-9-]{1,100}$/u;
 const LEASE_ID =
@@ -73,7 +78,9 @@ export class RelayQueueMessageError extends Error {
 	}
 }
 
-const Tagged = z.object({ kind: z.enum(["delivery", "lease-step"]) });
+const Tagged = z.object({
+	kind: z.enum(["delivery", "lease-step", "stranded-sweep"]),
+});
 const Repair = z.object({
 	source: z.enum(["static", "hobo-ci"]),
 	name: z.literal("hobo-ci-repair"),
@@ -90,6 +97,14 @@ export function parseRelayQueueMessage(value: JsonValue): RelayQueueMessage {
 	const tagged = Tagged.safeParse(value);
 	if (tagged.success) {
 		const json = value;
+		if (tagged.data.kind === "stranded-sweep") {
+			try {
+				fromJson(HostedStrandedSweepSchema, json);
+			} catch {
+				throw new RelayQueueMessageError("stranded-sweep");
+			}
+			return { kind: "stranded-sweep" };
+		}
 		if (tagged.data.kind === "delivery") {
 			let record: ReturnType<typeof create<typeof HostedQueueDeliverySchema>>;
 			try {
@@ -205,6 +220,11 @@ export function encodeRelayQueueMessage(message: RelayQueueMessage): JsonValue {
 			);
 		case "repair":
 			return { source: message.source, name: "hobo-ci-repair" };
+		case "stranded-sweep":
+			return toJson(
+				HostedStrandedSweepSchema,
+				create(HostedStrandedSweepSchema, { kind: "stranded-sweep" }),
+			);
 		case "manual":
 			return null;
 	}

@@ -62,23 +62,23 @@
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",
     "@hobo/ci-gh-actions": "workspace:*",
-    "ai": "7.0.169",
+    "ai": "7.1.7",
     "zod": "^4.1.13",
     "@hobo/ci-agent-core": "workspace:*",
     "@hobo/core": "workspace:*",
     "@hobo/secrets-infisical": "workspace:*"
   },
   "peerDependencies": {
-    "@ai-sdk/anthropic": "^4.0.102",
-    "@ai-sdk/google": "^4.0.117",
-    "@ai-sdk/harness": "^1.0.180",
-    "@ai-sdk/harness-claude-code": "^1.0.184",
+    "@ai-sdk/anthropic": "^4.0.121",
+    "@ai-sdk/google": "^4.0.141",
+    "@ai-sdk/harness": "^1.0.211",
+    "@ai-sdk/harness-claude-code": "^1.0.215",
     "@ai-sdk/harness-codex": "^1.0.182",
     "@ai-sdk/harness-opencode": "^1.0.183",
     "@ai-sdk/harness-pi": "^1.0.183",
-    "@ai-sdk/openai": "^4.0.114",
-    "@ai-sdk/openai-compatible": "^3.0.90",
-    "@ai-sdk/sandbox-just-bash": "^1.0.180"
+    "@ai-sdk/openai": "^4.0.136",
+    "@ai-sdk/openai-compatible": "^3.0.106",
+    "@ai-sdk/sandbox-just-bash": "^1.0.211"
   },
   "peerDependenciesMeta": {
     "@ai-sdk/anthropic": {
@@ -113,13 +113,13 @@
     }
   },
   "devDependencies": {
-    "@ai-sdk/anthropic": "4.0.102",
-    "@ai-sdk/google": "4.0.117",
-    "@ai-sdk/harness": "1.0.180",
-    "@ai-sdk/harness-claude-code": "1.0.184",
-    "@ai-sdk/openai": "4.0.114",
-    "@ai-sdk/openai-compatible": "3.0.90",
-    "@ai-sdk/sandbox-just-bash": "1.0.180",
+    "@ai-sdk/anthropic": "4.0.121",
+    "@ai-sdk/google": "4.0.141",
+    "@ai-sdk/harness": "1.0.211",
+    "@ai-sdk/harness-claude-code": "1.0.215",
+    "@ai-sdk/openai": "4.0.136",
+    "@ai-sdk/openai-compatible": "3.0.106",
+    "@ai-sdk/sandbox-just-bash": "1.0.211",
     "@hobo/repo-root": "workspace:*",
     "@hobo/testing-contract-harness": "workspace:*",
     "@hobo/testing-core": "workspace:*",

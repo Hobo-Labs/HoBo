@@ -25,13 +25,13 @@ export type CdReleaseClient = Readonly<{
 	credentials?: CredentialResolver;
 	fetch?: typeof fetch;
 }>;
-export function createCdOwnerSessions({
-	cwd,
-	env,
-}: Pick<CdReleaseClient, "cwd" | "env">) {
+export function createCdOwnerSessions(
+	{ cwd, env }: Pick<CdReleaseClient, "cwd" | "env">,
+	openStore: typeof ownerStore = ownerStore,
+) {
 	async function open(family: "ci" | "cd", vault: TrustedVault) {
 		const settings = await ownerStoreSessionEnvironment({ cwd }, env);
-		return ownerStore(family, vault, {
+		return openStore(family, vault, {
 			cwd,
 			env: ownerStoreEnvironment(settings),
 			workloadOidc: env,
@@ -43,7 +43,12 @@ export function createCdOwnerSessions({
 			kind: "owner",
 			owner: await open("cd", vault),
 		}),
-		relayFolder: async ({ vault }) => (await open("ci", vault)).opened,
+		relayFolder: async ({ vault }) => {
+			const { opened, missing } = await open("ci", vault);
+			if (!opened && missing.length === 0)
+				throw new Error("The relay folder did not open.");
+			return opened;
+		},
 	});
 }
 async function ownerSession(client: CdReleaseClient) {

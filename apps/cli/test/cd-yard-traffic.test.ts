@@ -42,7 +42,9 @@ const stationId = "ops";
 const service = "checkout";
 const campId = campIdOf("edge", "production");
 
-async function setup(mode: "reviewed" | "in-place" | "standard" = "standard") {
+async function setup(
+	mode: "reviewed" | "in-place" | "unsupported" | "standard" = "standard",
+) {
 	const reviewed = mode === "reviewed";
 	const home = await mkdtemp(join(tmpdir(), "hobo-traffic-"));
 	const file = join(home, "grants.json");
@@ -273,6 +275,9 @@ async function setup(mode: "reviewed" | "in-place" | "standard" = "standard") {
 			simulate: false,
 			deliveryHooks: {
 				suites: () => ({
+					async supports({ suite }) {
+						return suite === "app-smoke";
+					},
 					async run(input) {
 						expect(input.suite).toBe("app-smoke");
 						return { ok: true, value: {} };
@@ -358,6 +363,14 @@ async function setup(mode: "reviewed" | "in-place" | "standard" = "standard") {
 				...(strategy === "canary" && { pipeline: "shipping", node: "live" }),
 			},
 		);
+		if (mode === "unsupported" && version === "2") {
+			expect(promotion.ok).toBe(false);
+			expect(JSON.stringify(promotion)).toContain(
+				"promotion-suite-unsupported",
+			);
+			expect(await cd.promotions.list({ campId })).toHaveLength(1);
+			return;
+		}
 		expect(promotion.ok, JSON.stringify(promotion)).toBe(true);
 		await cd.promotions.tick(ctx);
 		await cd.rollouts.tick(ctx);
@@ -370,18 +383,32 @@ async function setup(mode: "reviewed" | "in-place" | "standard" = "standard") {
 		await reconcile();
 		if (reviewed) {
 			const set = await desiredSet();
+			const all = { supports: async () => true };
 			expect(await yardServing(cd.scope, route, set, true)).toBe(
 				version === "1",
 			);
 			const resolved = await cd.desired.resolved(set);
 			if (version === "1") {
 				await expect(
-					reviewedYardRollout(cd, route, resolved, service, set, false),
+					reviewedYardRollout(cd, route, resolved, service, set, false, all),
 				).rejects.toThrow("one registered pipeline node");
 			} else {
 				const base = (await cd.desired.history(campId, 2))[1];
+				await expect(
+					reviewedYardRollout(cd, route, resolved, service, base, false, {
+						supports: async () => false,
+					}),
+				).rejects.toThrow("Suite app-smoke cannot run on");
 				expect(
-					await reviewedYardRollout(cd, route, resolved, service, base, false),
+					await reviewedYardRollout(
+						cd,
+						route,
+						resolved,
+						service,
+						base,
+						false,
+						all,
+					),
 				).toMatchObject({
 					request: {
 						pipeline: "shipping",
@@ -453,11 +480,28 @@ async function setup(mode: "reviewed" | "in-place" | "standard" = "standard") {
 				{
 					strategy: "ROLLOUT_STRATEGY_CANARY",
 					verification: {
-						suites: [{ suite: reviewed ? YARD_SERVING_SUITE : "app-smoke" }],
+						suites: [
+							{
+								suite: reviewed
+									? YARD_SERVING_SUITE
+									: mode === "unsupported"
+										? "absent"
+										: "app-smoke",
+							},
+						],
 					},
 					name: "live",
 					campIds: [campId],
 					fromSources: ["origin:manifest"],
+					...(reviewed && {
+						hooks: [
+							{
+								kind: "HOOK_KIND_SUITE",
+								point: "HOOK_POINT_BEFORE_APPLY",
+								ref: "app-smoke",
+							},
+						],
+					}),
 				},
 			],
 		}),
@@ -532,6 +576,11 @@ it("compensates an unhealthy first stage before any further traffic movement", a
 
 it("refuses an in-place update before overwriting the serving revision", async () => {
 	const { shifts } = await setup("in-place");
+	expect(shifts).toEqual([]);
+});
+
+it("refuses a suite the composed runner cannot run before recording a promotion", async () => {
+	const { shifts } = await setup("unsupported");
 	expect(shifts).toEqual([]);
 });
 

@@ -15,6 +15,7 @@ import type {
 	ClaimSubjectKind,
 	CreatorAuthorityAfterClaim,
 	GuestLease,
+	GuestLeaseCleanupRequest,
 	Instant,
 	PostClaimAction,
 } from "./types.js";
@@ -224,6 +225,9 @@ export type ClaimEvent =
 			readonly leaseId: string;
 			readonly at: Instant;
 	  }
+	| ({
+			readonly type: "GuestLeaseCleanupRequested";
+	  } & GuestLeaseCleanupRequest)
 	| {
 			readonly type: "ClaimCompensationStarted";
 			readonly bundleId: string;

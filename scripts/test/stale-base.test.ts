@@ -39,8 +39,10 @@ const inputs = (readRootFile: ReadRootFile) => ({
 });
 const unreadable: ReadRootFile = () => undefined;
 const delta = (...paths: string[]) => deltaOf(paths, inputs(unreadable));
-const QUEUES = { refusals: [], shared: [] };
-const validates = (...shared: string[]) => ({ refusals: [], shared });
+const QUEUES: readonly string[] = [];
+const validates = (...shared: string[]) => [
+	`the base also changed ${shared.join(", ")}`,
+];
 
 describe("stale base", () => {
 	it("lets a pull request queue when the base changed only packages it does not change", () => {
@@ -67,19 +69,19 @@ describe("stale base", () => {
 		);
 	});
 
-	it("refuses when either side changed a workspace-wide input", () => {
+	it("reports a workspace-wide input either side changed", () => {
 		assert.match(
 			overlapOf(
 				delta("tsconfig.base.json"),
 				delta("apps/cli/src/index.ts"),
-			).refusals.join("\n"),
+			).join("\n"),
 			/the base changed a workspace-wide input/u,
 		);
 		assert.match(
 			overlapOf(
 				delta("apps/cli/src/index.ts"),
 				delta("tsconfig.base.json"),
-			).refusals.join("\n"),
+			).join("\n"),
 			/the pull request changes a workspace-wide input/u,
 		);
 	});
@@ -146,7 +148,7 @@ describe("stale base", () => {
 		fc.assert(
 			fc.property(paths, paths, edits, edits, (base, pull, onBase, onPull) => {
 				const without = overlapOf(delta(...base), delta(...pull));
-				if (without.refusals.length > 0) refused += 1;
+				if (without.length > 0) refused += 1;
 				assert.deepEqual(
 					overlapOf(delta(...base, ...onBase), delta(...pull, ...onPull)),
 					without,
@@ -266,11 +268,9 @@ describe("common ancestor", () => {
 		);
 		assert.throws(() => staleBase(fake({ globs: "" }), base, head), /globs/u);
 		assert.match(
-			staleBase(
-				fake({ pull: nul("pnpm-workspace.yaml") }),
-				base,
-				head,
-			).refusals.join(" "),
+			staleBase(fake({ pull: nul("pnpm-workspace.yaml") }), base, head).join(
+				" ",
+			),
 			/workspace-wide input changed: pnpm-workspace\.yaml/u,
 		);
 	});
@@ -441,12 +441,12 @@ describe("drift in a partial clone", () => {
 				},
 				base,
 				head,
-			).refusals.join(),
+			).join(),
 			/workspace-wide input \(workspace-wide input changed: package\.json\)/u,
 		);
 	});
 
-	it("still refuses a changed toolchain pin and a changed shared task", () => {
+	it("still counts a changed toolchain pin and a changed shared task as workspace-wide", () => {
 		const head = commit(fork, { [CONTRACT]: "after\n" });
 		for (const files of [
 			{
@@ -458,7 +458,7 @@ describe("drift in a partial clone", () => {
 		]) {
 			const base = commit(fork, files);
 			assert.match(
-				staleBase(partialClone(base, head), base, head).refusals.join(),
+				staleBase(partialClone(base, head), base, head).join(),
 				/workspace-wide input/u,
 			);
 		}
@@ -522,8 +522,7 @@ describe("drift in a partial clone", () => {
 			head: Readonly<Record<string, string>>,
 		) => {
 			const [a, b] = [commit(parent, base), commit(parent, head)];
-			const { refusals, shared } = staleBase(partialClone(a, b), a, b);
-			return [...refusals, ...shared].join();
+			return staleBase(partialClone(a, b), a, b).join();
 		};
 		before(() => {
 			parent = commit(fork, {
@@ -552,11 +551,11 @@ describe("drift in a partial clone", () => {
 			for (const reason of [verdict(edit, update), verdict(update, edit)])
 				assert.match(
 					reason,
-					/^packages\/internal\/providers\/ci\/gh-actions$/u,
+					/^the base also changed packages\/internal\/providers\/ci\/gh-actions$/u,
 				);
 		});
 
-		it("refuses a workspace setting, a root command or an unreadable lockfile", () => {
+		it("counts a workspace setting, a root command or an unreadable lockfile as workspace-wide", () => {
 			for (const update of [
 				{ "pnpm-workspace.yaml": `${WORKSPACE}linkWorkspacePackages: true\n` },
 				{ "pnpm-workspace.yaml": WORKSPACE.replace('  - "apps/*"\n', "") },
@@ -613,7 +612,7 @@ describe("drift in a partial clone", () => {
 			);
 	});
 
-	it("queues #6656 after #6646 added root import names, refusing any other import edit", () => {
+	it("queues #6656 after #6646 added root import names, reporting any other import edit", () => {
 		const withImports = (imports: Readonly<Record<string, string>>) => ({
 			"package.json": manifest("build", { imports }),
 		});
@@ -624,12 +623,7 @@ describe("drift in a partial clone", () => {
 			const from = commit(fork, withImports(before));
 			const base = commit(from, withImports(after));
 			const head = commit(from, { [CONTRACT]: "after\n" });
-			const { refusals, shared } = staleBase(
-				partialClone(base, head),
-				base,
-				head,
-			);
-			return [...refusals, ...shared].join();
+			return staleBase(partialClone(base, head), base, head).join();
 		};
 		const core = { "#hobo/core": "./core.ts" };
 		const order = { ...core, "#hobo/core/order": "./order.ts" };
@@ -696,12 +690,7 @@ describe("drift in a partial clone", () => {
 		) => {
 			const base = commit(from, drift);
 			const head = commit(from, { [pull]: "after\n" });
-			const { refusals, shared } = staleBase(
-				partialClone(base, head),
-				base,
-				head,
-			);
-			return [...refusals, ...shared].join();
+			return staleBase(partialClone(base, head), base, head).join();
 		};
 		const added = {
 			"package.json": linked({ [NAME]: "workspace:*" }),
@@ -714,11 +703,14 @@ describe("drift in a partial clone", () => {
 			assert.equal(reasons(from, added, "apps/cli/a.ts"), "");
 		});
 
-		it("refuses a package that names the link without declaring it", () => {
-			assert.match(reasons(start(), added, "apps/site/a.ts"), /^apps\/site$/u);
+		it("reports a package that names the link without declaring it", () => {
+			assert.match(
+				reasons(start(), added, "apps/site/a.ts"),
+				/^the base also changed apps\/site$/u,
+			);
 		});
 
-		it("refuses every change that is more than an added link", () => {
+		it("reports every change that is more than an added link", () => {
 			const from = start();
 			for (const drift of [
 				{ ...added, "package.json": linked({ zod: "4.0.0" }) },

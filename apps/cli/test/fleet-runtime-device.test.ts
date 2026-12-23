@@ -1,4 +1,5 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { create, fromBinary, toBinary, toJsonString } from "@bufbuild/protobuf";
@@ -23,7 +24,7 @@ import {
 } from "@hobo/fleet-core";
 import { verifyEnvelope } from "@hobo/fleet-core/keys";
 import { createMemoryBus } from "@hobo/fleet-core/testing";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInitiator } from "../src/fleet-command.js";
 import { createFleetRuntime } from "../src/fleet-runtime.js";
 
@@ -459,6 +460,52 @@ describe("the device runtime", () => {
 		});
 		expect(connects).toBe(0);
 	});
+
+	it("forwards a local connection and answers after the client has finished sending", async () => {
+		const runtime = createFleetRuntime({
+			env: { HOBO_FLEET_HOME: await temporary() },
+			progress: quiet,
+			log: quiet,
+		});
+		const before = new Set(process.listeners("SIGTERM"));
+		const port = await freePort();
+		const forwarding = runtime.io.forward(port, async (input) => {
+			const text = Buffer.from(input).toString("utf8");
+			if (text === "refuse") throw new Error("the session closed");
+			return Buffer.from(`answer to ${text}`);
+		});
+		await vi.waitFor(() =>
+			expect(process.listeners("SIGTERM").length).toBeGreaterThan(before.size),
+		);
+		expect(await exchange(port, "question")).toBe("answer to question");
+		expect(await exchange(port, "refuse")).toBe("");
+		await expect(
+			runtime.io.forward(port, async () => new Uint8Array()),
+		).rejects.toThrow("EADDRINUSE");
+		for (const stop of process.listeners("SIGTERM"))
+			if (!before.has(stop)) stop("SIGTERM");
+		await forwarding;
+		await expect(exchange(port, "question")).rejects.toThrow("ECONNREFUSED");
+	});
+
+	it("dials a session from any transport that starts, and stops them", async () => {
+		const runtime = createFleetRuntime({
+			env: {
+				HOBO_FLEET_HOME: await temporary(),
+				HOBO_FLEET_TRANSPORTS: "p2p,overlay",
+			},
+			progress: quiet,
+			log: quiet,
+		});
+		const initiator = await runtime.io.prepareInitiator();
+		if (!initiator.ok) {
+			expect(initiator.error.message).toContain("no transport");
+			return;
+		}
+		expect(initiator.value.party.transportIdentity).not.toBe("");
+		expect(initiator.value.transports.length).toBeGreaterThan(0);
+		await initiator.value.stop();
+	});
 });
 
 function initiatorOver(
@@ -491,4 +538,23 @@ function initiatorOver(
 		transports: [transport],
 		async stop() {},
 	};
+}
+
+async function freePort(): Promise<number> {
+	const probe = createServer();
+	await new Promise<void>((done) => probe.listen(0, "127.0.0.1", done));
+	const address = probe.address();
+	await new Promise((done) => probe.close(done));
+	if (!(address instanceof Object)) throw new Error("no probe address");
+	return address.port;
+}
+
+function exchange(port: number, text: string): Promise<string> {
+	return new Promise((resolve, reject) => {
+		const chunks: Buffer[] = [];
+		const socket = connect({ host: "127.0.0.1", port }, () => socket.end(text));
+		socket.on("data", (chunk) => chunks.push(Buffer.from(chunk)));
+		socket.on("error", reject);
+		socket.on("close", () => resolve(Buffer.concat(chunks).toString("utf8")));
+	});
 }

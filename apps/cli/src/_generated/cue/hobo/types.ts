@@ -69,6 +69,7 @@ CiFleetCachePrewarm?: CiFleetCachePrewarm
 CiFleetCacheScaleSet?: CiFleetCacheScaleSet
 CiFleetCaches?: CiFleetCaches
 CiRepositoryLink?: CiRepositoryLink
+LocalDeploymentResource?: LocalDeploymentResource
 LocalDeploymentReceipt?: LocalDeploymentReceipt
 LocalDeploymentLaunch?: LocalDeploymentLaunch
 LocalDeploymentLifecycleEvent?: LocalDeploymentLifecycleEvent
@@ -322,6 +323,11 @@ accountId: string
 relayOrigin: string
 repository: string
 }
+export interface LocalDeploymentResource {
+kind: ("container" | "network" | "volume")
+name: string
+origin: ("created" | "adopted")
+}
 export interface LocalDeploymentReceipt {
 bindleName: string
 brokerId: string
@@ -338,6 +344,7 @@ primaryUrl: string
 probeStatus: number
 projectDir: string
 providerId: string
+resources?: LocalDeploymentResource[]
 schemaVersion?: "hobo.local-deployment/v1"
 startedAt: string
 }

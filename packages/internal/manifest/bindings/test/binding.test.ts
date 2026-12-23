@@ -46,6 +46,16 @@ describe("capability binding", () => {
 		expect(binding.endpoints[0]?.addressRef.tls).toBe(true);
 	});
 
+	it("refuses a binding of another schema version", () => {
+		const other = "hobo.capability-binding/v2";
+		expect(() =>
+			parseCapabilityBinding(
+				{ ...base, schemaVersion: other as typeof base.schemaVersion },
+				parseSecretRef,
+			),
+		).toThrow(`unsupported capability binding schemaVersion ${other}`);
+	});
+
 	it("accepts provider-defined protocol identifiers", () => {
 		const endpoint = {
 			protocol: "example+mesh.v2",

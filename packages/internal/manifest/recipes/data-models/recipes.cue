@@ -1,5 +1,7 @@
 package data_models
 
+import "list"
+
 #Digest: =~"^sha256:[0-9a-f]{64}$"
 
 #RecipeId: =~"^recipe\\.[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)*/v[1-9][0-9]*$"
@@ -251,6 +253,7 @@ package data_models
 	claim_summary:                  #OfferClaimSummary
 	source_disclosure:              "public-source" | "private-source" | "not-applicable"
 	credential_custody:             "secret-ref" | "plaintext"
+	persistence:                    "persistent" | "ephemeral"
 	required_consents:              [...string]
 	sponsored_cost_cap_minor_units: int & >=0
 	guest_leases:                   [...#OfferGuestLease]
@@ -279,5 +282,19 @@ package data_models
 	resolution_digest: #Digest
 	catalog_digest:    #Digest
 	accepted_at_ms:    int & >0
+	subject_ref:       string & !=""
+	consents:          [...string & !=""]
+	_unique_consents:  true & list.UniqueItems(consents)
 	acceptance_digest: #Digest
+	signature:         #OfferSignature & {payload_digest: acceptance_digest}
+}
+
+#DeploymentOfferDecline: {
+	schema_version: "hobo.deployment-offer-decline/v1"
+	offer_id:       string & !=""
+	offer_digest:   #Digest
+	declined_at_ms: int & >0
+	subject_ref:    string & !=""
+	decline_digest: #Digest
+	signature:      #OfferSignature & {payload_digest: decline_digest}
 }

@@ -4,21 +4,31 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
 	BACKLOG_STRANDED_AFTER_SECONDS,
+	CANCEL_SETTLE_SECONDS,
 	MAX_REROUTE_ATTEMPT,
-	main,
+	MAX_REROUTES_PER_SWEEP,
 	mayHoldStrandedJobs,
+	STRANDED_AFTER_SECONDS,
+	SWEPT_WORKFLOW_PATHS,
+	type SweptRun,
+	strandedRuns,
+	sweptLabels,
+	sweptRuns,
+} from "#hobo/ci-core/stranded-sweep";
+import {
+	main,
 	PROBE_REFRESH_SECONDS,
 	probeIsStale,
 	SKIPPED_REQUEST_RUN_TITLE,
-	STRANDED_AFTER_SECONDS,
 	SWEEP_WINDOW_SECONDS,
-	type SweptRun,
-	strandedRuns,
 	sweepsThisWindow,
-	sweptLabels,
-	sweptRuns,
 } from "../ci/reroute-stranded.mts";
-import { type SeenJob, seenJobs } from "../ci/route-runner.mts";
+import {
+	ROUTED_WORKFLOW_PATHS,
+	type SeenJob,
+	seenJobs,
+} from "../ci/route-runner.mts";
+import { CancellingGitHub } from "./support/stranded-runs.ts";
 
 const NOW = Date.parse("2026-12-01T21:00:00Z");
 const COMMITTED = readFileSync(
@@ -51,6 +61,41 @@ describe("finding runs stranded on a pool with no capacity", () => {
 		for (const label of ["hobo", "hobo-trunk", "hobo-arc", "hobo-agent37"])
 			assert.ok(swept.has(label), [...swept].join(","));
 		assert.ok(!swept.has("ubuntu-24.04"));
+	});
+
+	it("sweeps the same workflows the route script counts", () => {
+		assert.deepEqual([...SWEPT_WORKFLOW_PATHS], [...ROUTED_WORKFLOW_PATHS]);
+	});
+
+	it("sweeps nothing without a complete routing policy, and skips disabled integrations", () => {
+		assert.equal(sweptLabels(undefined).size, 0);
+		assert.equal(sweptLabels("not json").size, 0);
+		const routing = {
+			labels: { fleet: "Pool", trunk: "trunk", local: "local", github: "gh" },
+			externalPools: [{ labels: ["gh", "outside"] }],
+		};
+		assert.equal(
+			sweptLabels(
+				JSON.stringify({
+					runnerRouting: { labels: { ...routing.labels, github: undefined } },
+				}),
+			).size,
+			0,
+		);
+		assert.deepEqual(
+			[
+				...sweptLabels(
+					JSON.stringify({
+						runnerRouting: routing,
+						integrations: [
+							{ enabled: true, runsOn: ["on", "ubuntu-24.04"] },
+							{ enabled: false, runsOn: ["off"] },
+						],
+					}),
+				),
+			],
+			["pool", "trunk", "local", "outside", "on"],
+		);
 	});
 
 	it("sweeps only unfinished routed runs, never the fleet probe", () => {
@@ -220,7 +265,7 @@ describe("the reroute sweep", () => {
 				if (path.endsWith(settlesOn)) cancelled = true;
 				return new Response(null, { status: 202 });
 			}
-			if (/^\/actions\/runs\?status=(?:queued|failure)&/u.test(path))
+			if (/^\/actions\/runs\?status=(?:queued|failure|cancelled)&/u.test(path))
 				return Response.json({ workflow_runs: [] });
 			if (path.startsWith("/actions/runs?status=in_progress"))
 				return Response.json(strandedPage(attempt));
@@ -318,6 +363,227 @@ describe("the reroute sweep", () => {
 		assert.ok(
 			lines.some((line) => line.includes('"action":"left-for-attempt-limit"')),
 		);
+	});
+});
+
+describe("a run the sweep cancelled but could not re-run", () => {
+	const WINDOW_MS = SWEEP_WINDOW_SECONDS * 1000;
+
+	it("is re-run by the next sweep after GitHub refuses the first re-run", async () => {
+		const github = new CancellingGitHub(COMMITTED, NOW);
+		const run = github.add();
+		github.refusals.push(502);
+		assert.equal(await github.sweep(), 1);
+		assert.deepEqual(github.actions, [
+			`${run.id} no-pickup rerun-answered-502`,
+		]);
+		assert.equal(run.conclusion, "cancelled");
+		github.nowMs += WINDOW_MS;
+		assert.equal(await github.sweep(), 0);
+		assert.deepEqual(github.actions, [`${run.id} interrupted rerouted`]);
+		assert.equal(run.attempt, 2);
+	});
+
+	it("is re-run by the next sweep when the cancel settles after the sweep stops waiting", async () => {
+		const github = new CancellingGitHub(COMMITTED, NOW);
+		const run = github.add();
+		github.settles = "never";
+		assert.equal(await github.sweep(), 1);
+		assert.deepEqual(github.actions, [
+			`${run.id} no-pickup cancel-did-not-settle`,
+		]);
+		github.cancel(run);
+		github.nowMs += WINDOW_MS;
+		assert.equal(await github.sweep(), 0);
+		assert.deepEqual(github.reruns, [run.id]);
+	});
+
+	it("is reported without failing the sweep once GitHub refuses it for good", async () => {
+		const github = new CancellingGitHub(COMMITTED, NOW);
+		const run = github.add();
+		github.refusals.push(403, 403);
+		assert.equal(await github.sweep(), 1);
+		github.nowMs += WINDOW_MS;
+		assert.equal(await github.sweep(), 0);
+		assert.deepEqual(github.actions, [
+			`${run.id} interrupted rerun-answered-403`,
+		]);
+	});
+
+	it("waits for another unfinished run on its branch and is re-run once that ends", async () => {
+		const github = new CancellingGitHub(COMMITTED, NOW);
+		const run = github.add();
+		github.cancel(run);
+		const other = github.add({
+			branch: run.branch,
+			createdAtMs: NOW,
+			jobs: [
+				{
+					labels: ["ubuntu-24.04"],
+					runner: { name: "GitHub Actions 1", group: "GitHub Actions" },
+				},
+			],
+		});
+		for (let window = 0; window < 20; window += 1) {
+			assert.equal(await github.sweep(), 0);
+			assert.deepEqual(github.actions, [
+				`${run.id} interrupted held-for-unfinished-run`,
+			]);
+			github.nowMs += WINDOW_MS;
+		}
+		other.status = "completed";
+		other.conclusion = "success";
+		assert.equal(await github.sweep(), 0);
+		assert.deepEqual(github.reruns, [run.id]);
+	});
+
+	it("re-runs one of two cancelled runs on a branch and holds the other", async () => {
+		const github = new CancellingGitHub(COMMITTED, NOW);
+		const first = github.add({ branch: "main" });
+		const second = github.add({ branch: "main" });
+		github.cancel(first);
+		github.cancel(second);
+		await github.sweep();
+		assert.deepEqual(github.actions, [
+			`${first.id} interrupted rerouted`,
+			`${second.id} interrupted held-for-unfinished-run`,
+		]);
+	});
+
+	it("stays cancelled when a person cancelled it, no job was stranded, or its attempts are used up", async () => {
+		const github = new CancellingGitHub(COMMITTED, NOW);
+		github.cancel(github.add(), "octocat");
+		github.cancel(github.add(), "another-app[bot]");
+		github.cancel(github.add({ createdAtMs: NOW - 60_000 }));
+		github.cancel(github.add({ jobs: [{ labels: ["ubuntu-24.04"] }] }));
+		github.cancel(github.add({ attempt: MAX_REROUTE_ATTEMPT }));
+		github.cancel(github.add({ event: "merge_group" }));
+		github.cancel(github.add({ path: ".github/workflows/docs.yml" }));
+		assert.equal(await github.sweep(), 0);
+		assert.deepEqual(github.actions, []);
+		assert.deepEqual(github.posts, []);
+	});
+
+	it("is re-run although it was created hours before the window", async () => {
+		const github = new CancellingGitHub(COMMITTED, NOW);
+		const run = github.add({ createdAtMs: NOW - 12 * 60 * 60 * 1000 });
+		github.refusals.push(502);
+		await github.sweep();
+		github.nowMs += WINDOW_MS;
+		assert.equal(await github.sweep(), 0);
+		assert.deepEqual(github.reruns, [run.id, run.id]);
+	});
+
+	it("is not taken for replaced by a pull request from another fork's branch of the same name", async () => {
+		const github = new CancellingGitHub(COMMITTED, NOW);
+		const run = github.add({ event: "pull_request", branch: "patch-1" });
+		github.cancel(run);
+		github.add({
+			event: "pull_request",
+			branch: "patch-1",
+			headRepositoryId: 2,
+			createdAtMs: NOW,
+		});
+		assert.equal(await github.sweep(), 0);
+		assert.deepEqual(github.reruns, [run.id]);
+	});
+
+	it("stays on the held list through a sweep that cannot read the routing policy", async () => {
+		const github = new CancellingGitHub(COMMITTED, NOW);
+		const run = github.add();
+		github.cancel(run);
+		const other = github.add({
+			branch: run.branch,
+			createdAtMs: NOW,
+			jobs: [],
+		});
+		assert.equal(await github.sweep(), 0);
+		github.config = undefined;
+		for (let window = 0; window < 3; window += 1) {
+			github.nowMs += WINDOW_MS;
+			assert.equal(await github.sweep(), 0);
+		}
+		github.config = COMMITTED;
+		other.status = "completed";
+		github.nowMs += WINDOW_MS;
+		assert.equal(await github.sweep(), 0);
+		assert.deepEqual(github.reruns, [run.id]);
+	});
+
+	it("warns when the cancelled runs GitHub lists do not reach back far enough", async () => {
+		const github = new CancellingGitHub(COMMITTED, NOW);
+		for (let index = 0; index < 300; index += 1)
+			github.cancel(github.add({ jobs: [], createdAtMs: NOW }), "octocat");
+		await github.sweep();
+		assert.equal(github.warnings.length, 1);
+		assert.match(github.warnings[0] ?? "", /300 cancelled push runs/u);
+	});
+
+	it("costs no jobs read when a newer run replaced it", async () => {
+		const github = new CancellingGitHub(COMMITTED, NOW);
+		const old = github.add({ event: "pull_request", branch: "feature" });
+		github.cancel(old);
+		github.add({ event: "pull_request", branch: "feature", createdAtMs: NOW });
+		assert.equal(await github.sweep(), 0);
+		assert.ok(
+			!github.reads.some((path) => path.startsWith(`/actions/runs/${old.id}`)),
+		);
+	});
+});
+
+describe("sweeping several stranded runs at once", () => {
+	it("waits for every cancelled run together", async () => {
+		const github = new CancellingGitHub(COMMITTED, NOW);
+		for (let index = 0; index < MAX_REROUTES_PER_SWEEP; index += 1)
+			github.add();
+		github.settles = "force-cancel";
+		assert.equal(await github.sweep(), 0);
+		assert.equal(github.reruns.length, MAX_REROUTES_PER_SWEEP);
+		assert.ok(github.nowMs - NOW < 2 * CANCEL_SETTLE_SECONDS * 1000);
+	});
+
+	it("still re-runs the others when a request for one fails", async () => {
+		const github = new CancellingGitHub(COMMITTED, NOW);
+		const [bad, good] = [github.add(), github.add()];
+		github.onPost = (path) => {
+			if (path === `/actions/runs/${bad.id}/cancel`)
+				throw new TypeError("fetch failed");
+		};
+		assert.equal(await github.sweep(), 1);
+		assert.deepEqual(github.reruns, [good.id]);
+	});
+
+	it("does not cancel again a run another sweep re-ran or that finished since it was listed", async () => {
+		const github = new CancellingGitHub(COMMITTED, NOW);
+		const [rerun, finished] = [github.add(), github.add()];
+		github.onRead = (path) => {
+			if (path === `/actions/runs/${rerun.id}`) rerun.attempt = 2;
+			if (path === `/actions/runs/${finished.id}`) {
+				finished.status = "completed";
+				finished.conclusion = "success";
+			}
+		};
+		assert.equal(await github.sweep(), 0);
+		assert.deepEqual(github.posts, []);
+		assert.deepEqual([...github.actions].sort(), [
+			`${rerun.id} no-pickup rerouted-elsewhere`,
+			`${finished.id} no-pickup finished-first`,
+		]);
+	});
+
+	it("counts a re-run another sweep made first as done", async () => {
+		const github = new CancellingGitHub(COMMITTED, NOW);
+		const run = github.add();
+		github.onPost = (path) => {
+			if (!path.endsWith("/rerun")) return;
+			run.attempt = 2;
+			run.status = "queued";
+			run.conclusion = null;
+		};
+		assert.equal(await github.sweep(), 0);
+		assert.deepEqual(github.actions, [
+			`${run.id} no-pickup rerouted-elsewhere`,
+		]);
 	});
 });
 

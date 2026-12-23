@@ -471,6 +471,8 @@ export class FakeDesired implements DesiredStateReader, DeltaLedger {
 		throw new Error("the rollout orchestrator never applies a Set (I2, I7)");
 	}
 	async reject(): Promise<void> {}
+	async pending(): Promise<undefined> {}
+	async decision(): Promise<undefined> {}
 }
 
 export class FakeApprovals implements ApprovalPort {

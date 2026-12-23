@@ -6,61 +6,94 @@ import {
 	type Server,
 	type ServerResponse,
 } from "node:http";
-import type { AddressInfo } from "node:net";
 import path from "node:path";
 import process from "node:process";
+import { setTimeout as pauseFor } from "node:timers/promises";
+import { parseArgs } from "node:util";
 import {
-	allowDecision,
-	type PolicyDecision,
-	parseTenantId,
+	parseRoutingPlan,
+	parseRoutingPlanId,
 	type RoutingPlan,
 	type RoutingPlanId,
 	type TrafficRoutingPort,
 } from "@hobo/core";
-import {
-	foldBudgetSignals,
-	scopedBudgetSignalUpdate,
-} from "@hobo/economics-broker";
-import { decideCandidateDispatch } from "@hobo/economics-dispatcher";
 import type { OwnerChannel } from "#hobo/ci";
 import { guardLoopbackRequests } from "#hobo/core/loopback";
-import { checkoutApplication } from "#hobo/example-try-site/checkout/application";
+import {
+	checkoutApplication,
+	checkoutRevision,
+} from "#hobo/example-try-site/checkout/application";
 import {
 	createCloudflareTrafficRouting,
 	createSimpleTrafficRouting,
-	createVercelTrafficRouting,
 } from "#hobo/fleet-connectivity";
 import {
-	createRoutingControlLoop,
-	type RoutingTopology,
-	synthesizeRoutingPlan,
-} from "#hobo/stations";
+	type CutoverBinding,
+	type CutoverReport,
+	type CutoverRuntime,
+	cutoverPlanIds,
+	destinationId,
+	incumbentId,
+	longestRunMs,
+	meetsLiveSampling,
+	runCutover,
+} from "./staging-cutover-run.mts";
 
-interface CliOptions {
-	provider: "simple" | "vercel" | "cloudflare";
-	probeIntervalMs: number;
-	probesPerStep: number;
-	failCanary: boolean;
-	evidenceDir: string;
+const microsPerDollar = 1_000_000;
+const tokenEntry = "CLOUDFLARE_API_TOKEN";
+const cloudflareApi = "https://api.cloudflare.com/client/v4";
+const cloudflareTimeoutMs = 15_000;
+
+export interface CutoverCommandDeps extends CutoverRuntime {
+	readonly env: Readonly<Record<string, string | undefined>>;
+	readonly readOwnerEntry: (name: string) => Promise<string | undefined>;
+	readonly printError: (line: string) => void;
+	readonly holdInterrupts: () => void;
 }
 
-function parseCli(): CliOptions {
-	const args = new Map<string, string>();
-	for (const raw of process.argv.slice(2)) {
-		const match = /^--([^=]+)(?:=(.*))?$/u.exec(raw);
-		const flag = match?.[1];
-		if (match !== null && flag !== undefined)
-			args.set(flag, match[2] ?? "true");
+class CutoverRefusal extends Error {
+	readonly exitCode: number;
+
+	constructor(message: string, exitCode: number) {
+		super(message);
+		this.exitCode = exitCode;
 	}
-	// SAFETY: assertion to `t("provider") ?? process.env.HOBO_STAGING_PROVIDER ?? "simple") as CliOptions["provider"]; if (!` is required at this boundary.
-	const provider = (args.get("provider") ??
-		process.env.HOBO_STAGING_PROVIDER ??
-		"simple") as CliOptions["provider"];
-	if (!["simple", "vercel", "cloudflare"].includes(provider)) {
-		fail(`unknown --provider=${provider} (simple | vercel | cloudflare)`, 1);
-	}
-	const probeIntervalMs = Number(args.get("probe-interval-ms") ?? "1000");
-	const probesPerStep = Number(args.get("probes-per-step") ?? "2");
+}
+
+function parseCommand(argv: readonly string[], env: CutoverCommandDeps["env"]) {
+	const { values } = parseArgs({
+		args: argv.filter((argument) => argument !== "--"),
+		options: {
+			provider: {
+				type: "string",
+				default: env.HOBO_STAGING_PROVIDER ?? "simple",
+			},
+			live: { type: "boolean", default: false },
+			"checkout-state": { type: "string" },
+			"allowance-usd": { type: "string" },
+			"probe-interval-ms": { type: "string", default: "1000" },
+			"probes-per-step": { type: "string" },
+			"fail-canary": { type: "boolean", default: false },
+			"evidence-dir": {
+				type: "string",
+				default: path.join(".hobo", "staging-cutover"),
+			},
+		},
+	});
+	const { provider } = values;
+	if (
+		provider !== "simple" &&
+		provider !== "vercel" &&
+		provider !== "cloudflare"
+	)
+		throw new CutoverRefusal(
+			`unknown --provider=${provider} (simple | vercel | cloudflare)`,
+			1,
+		);
+	const probeIntervalMs = Number(values["probe-interval-ms"]);
+	const probesPerStep = Number(
+		values["probes-per-step"] ?? (provider === "simple" ? "2" : "41"),
+	);
 	if (
 		!Number.isInteger(probeIntervalMs) ||
 		probeIntervalMs < 1 ||
@@ -69,31 +102,41 @@ function parseCli(): CliOptions {
 		probesPerStep < 2 ||
 		probesPerStep > 120
 	)
-		fail("probe interval or sample count is outside the supported range", 1);
-	const failCanary = args.has("fail-canary");
-	if (provider !== "simple" && (args.has("probes-per-step") || failCanary)) {
-		fail("fixture probe options require the loopback rehearsal", 1);
-	}
+		throw new CutoverRefusal(
+			"probe interval or sample count is outside the supported range",
+			1,
+		);
+	if (provider !== "simple" && values["fail-canary"])
+		throw new CutoverRefusal(
+			"--fail-canary requires the loopback rehearsal",
+			1,
+		);
+	if (
+		provider !== "simple" &&
+		!meetsLiveSampling({ probeIntervalMs, probesPerStep })
+	)
+		throw new CutoverRefusal(
+			"a hosted run needs one probe per second and at least 40 probes per step",
+			1,
+		);
 	return {
 		provider,
+		live: values.live,
+		checkoutState: values["checkout-state"],
+		allowanceMicros: Math.round(
+			Number(values["allowance-usd"] ?? "NaN") * microsPerDollar,
+		),
 		probeIntervalMs,
 		probesPerStep,
-		failCanary,
-		evidenceDir:
-			args.get("evidence-dir") ?? path.join(".hobo", "staging-cutover"),
+		failCanary: values["fail-canary"],
+		evidenceDir: values["evidence-dir"],
 	};
 }
 
-function fail(message: string, code: number): never {
-	console.error(`staging-cutover-demo: ${message}`);
-	process.exit(code);
-}
-
-function requireEnv(name: string, gate: string[]): string {
-	const value = process.env[name]?.trim();
-	if (!value) gate.push(name);
-	return value ?? "";
-}
+type CutoverCommand = ReturnType<typeof parseCommand>;
+type PrivateBinding = CutoverBinding & {
+	readonly privateValues: readonly string[];
+};
 
 const ownerChannel: OwnerChannel = {
 	async openUrl(url, message) {
@@ -107,10 +150,7 @@ const ownerChannel: OwnerChannel = {
 	},
 };
 
-async function requireOwnerEntry(
-	name: string,
-	gate: string[],
-): Promise<string> {
+async function readOwnerEntry(name: string): Promise<string | undefined> {
 	const session = await import("#hobo/cli/owner-store-session");
 	const ci = await import("#hobo/ci");
 	const ref = `${session.OWNER_CREDENTIAL_SCHEME}${name}`;
@@ -126,607 +166,463 @@ async function requireOwnerEntry(
 	const cwd = process.cwd();
 	try {
 		const established = await sessions.establish(cwd, "cd");
-		const token =
-			established.status === "established"
-				? (
-						await sessions
-							.credentials(cwd, "cd")
-							.resolve(ref, "staging-cutover")
-					).token?.trim()
-				: undefined;
-		if (!token) gate.push(ref);
-		return token ?? "";
+		return established.status === "established"
+			? (
+					await sessions.credentials(cwd, "cd").resolve(ref, "staging-cutover")
+				).token?.trim()
+			: undefined;
 	} catch {
-		gate.push(ref);
-		return "";
+		return undefined;
 	} finally {
 		await sessions.close();
 	}
-}
-
-const tenantId = parseTenantId("tenant-staging");
-const budgetScope = {
-	tenantId,
-	budgetId: "hosting",
-	periodId: "manual-1",
-	policyRevision: "r1",
-};
-
-function policyDecision(service: string): PolicyDecision {
-	return allowDecision("staging-policy", {
-		subject: { identity: "staging-operator", tenantId, tags: [] },
-		action: "routing.plan",
-		resource: { kind: "service", id: service, tenantId },
-	});
-}
-
-interface ProbeSample {
-	at: string;
-	status: number | "error";
-	ms: number;
-	version?: "A" | "B";
-	percent?: number;
-}
-
-function startUptimeProbe(
-	url: string,
-	intervalMs: number,
-	rehearsal?: { percent: () => number },
-) {
-	const samples: ProbeSample[] = [];
-	let running = true;
-	const worker = (async () => {
-		while (running) {
-			const startedAt = Date.now();
-			const percent = rehearsal?.percent();
-			try {
-				const response = await fetch(url, {
-					redirect: rehearsal ? "error" : "follow",
-					signal: AbortSignal.timeout(5_000),
-					...(rehearsal && {
-						headers: { "x-hobo-fixture-sample": String(samples.length) },
-					}),
-				});
-				const body = await response.text();
-				const version =
-					body === "Hello from A!"
-						? "A"
-						: body === "Hello from B!"
-							? "B"
-							: undefined;
-				const sample: ProbeSample = {
-					at: new Date(startedAt).toISOString(),
-					status: response.status,
-					ms: Date.now() - startedAt,
-				};
-				if (version) sample.version = version;
-				if (percent !== undefined) sample.percent = percent;
-				samples.push(sample);
-			} catch {
-				const sample: ProbeSample = {
-					at: new Date(startedAt).toISOString(),
-					status: "error",
-					ms: Date.now() - startedAt,
-				};
-				if (percent !== undefined) sample.percent = percent;
-				samples.push(sample);
-			}
-			const elapsed = Date.now() - startedAt;
-			if (elapsed < intervalMs) {
-				await new Promise((resolve) =>
-					setTimeout(resolve, intervalMs - elapsed),
-				);
-			}
-		}
-	})();
-	return {
-		stop: async () => {
-			running = false;
-			await worker;
-			return samples;
-		},
-	};
 }
 
 function listen(
 	handler: (req: IncomingMessage, res: ServerResponse) => Promise<void>,
 ): Promise<Readonly<{ server: Server; url: string }>> {
 	const server = createServer(guardLoopbackRequests(handler));
-	return new Promise((resolve) => {
+	return new Promise((resolve, reject) => {
+		server.once("error", reject);
 		server.listen(0, "127.0.0.1", () => {
-			// SAFETY: assertion to `ddress() as AddressInfo; res` is required at this boundary.
-			const { port } = server.address() as AddressInfo;
-			resolve({ server, url: `http://127.0.0.1:${port}` });
+			const address = server.address();
+			if (!(address instanceof Object))
+				throw new Error("The loopback server did not bind a port");
+			resolve({ server, url: `http://127.0.0.1:${address.port}` });
 		});
 	});
 }
 
-function isProbeNumber(value: string | string[] | undefined): value is string {
-	return (
-		Object.prototype.toString.call(value) === "[object String]" &&
-		/^[0-9]{1,8}$/u.test(String(value))
-	);
-}
+const closeServer = (server: Server) =>
+	new Promise<void>((resolve) => {
+		server.close(() => resolve());
+		server.closeAllConnections();
+	});
 
-interface ProviderBinding {
-	port: TrafficRoutingPort;
-	topology: RoutingTopology;
-	probeUrl: string;
-	fromBackendId: string;
-	toBackendId: string;
-	healthGate: () => Promise<boolean>;
-	localSeed?: RoutingPlan;
-	localRestoration?: () => Promise<boolean>;
-	cleanup: () => Promise<void>;
-}
+const sampleHeader = "x-hobo-fixture-sample";
 
-/** Loopback rehearsal: self-hosted backends + a routing proxy. */
-async function bindSimple(_cli: CliOptions): Promise<ProviderBinding> {
+async function bindLoopback(): Promise<PrivateBinding> {
 	const checkout = checkoutApplication.entrypoint("web")?.();
 	if (!checkout) throw new Error("Checkout requires its web entry point");
+	let served = 0;
 	const backend = (version: string) =>
 		listen(async (req, res) => {
+			const method = req.method ?? "GET";
+			if (method === "GET") served++;
 			const response = checkout(
 				new Request(new URL(req.url ?? "/", "http://checkout.invalid"), {
-					method: req.method ?? "GET",
+					method,
 				}),
 				version,
 			);
-			res.statusCode = response.status;
+			res.writeHead(response.status, Object.fromEntries(response.headers));
 			res.end(await response.text());
 		});
-	const { server: backendA, url: backendAOrigin } = await backend("A");
-	const { server: backendB, url: backendBOrigin } = await backend("B");
-	const backendAUrl = `${backendAOrigin}/checkout`;
-	const backendBUrl = `${backendBOrigin}/checkout`;
+	const backendA = await backend("A");
+	const backendB = await backend("B");
 
 	const port = createSimpleTrafficRouting();
 	let activePlanId: RoutingPlanId | undefined;
-	const routedPort: TrafficRoutingPort & {
-		select: typeof port.select;
-	} = {
-		...port,
-		apply: async (plan: RoutingPlan) => {
-			const result = await port.apply(plan);
-			activePlanId = plan.planId;
-			return result;
-		},
-		status: port.status.bind(port),
-		revoke: port.revoke.bind(port),
-		select: port.select.bind(port),
-	};
-
-	const { server: proxy, url: proxyOrigin } = await listen(async (req, res) => {
+	const proxy = await listen(async (req, res) => {
 		try {
 			if (!activePlanId) throw new Error("no active routing plan");
-			const sample = req.headers["x-hobo-fixture-sample"];
-			const backend = port.select(
+			const target = port.select(
 				activePlanId,
-				isProbeNumber(sample) ? sample : (req.url ?? "/"),
+				String(req.headers[sampleHeader] ?? req.url ?? "/"),
 			);
-			if (!backend?.endpoint) throw new Error("no routable backend");
-			const upstream = await fetch(backend.endpoint);
-			res.statusCode = upstream.status;
+			if (!target?.endpoint) throw new Error("no routable backend");
+			const upstream = await fetch(target.endpoint);
+			res.writeHead(upstream.status);
 			res.end(await upstream.text());
 		} catch (error) {
-			res.statusCode = 502;
+			res.writeHead(502);
 			res.end(String(error));
 		}
 	});
-	const probeUrl = `${proxyOrigin}/checkout`;
-
-	const topology: RoutingTopology = {
-		service: "staging-site",
-		costRouting: "stateless",
-		tenantId,
-		stationId: "station:staging",
-		backends: [
-			{
-				id: "backend:a",
-				service: "staging-site",
-				endpoint: backendAUrl,
-				healthy: true,
-			},
-			{
-				id: "backend:b",
-				service: "staging-site",
-				endpoint: backendBUrl,
-				healthy: true,
-			},
-		],
-	};
-
-	// Seed 100% on the incumbent.
-	const seed = synthesizeRoutingPlan({
-		topology: {
-			...topology,
-			backends: topology.backends
-				.filter((backend) => backend.id === "backend:a")
-				.map((backend) => ({ ...backend, weight: 100 })),
-		},
-		policyDecision: policyDecision(topology.service),
-		planId: "plan:staging-site:seed",
-		weightStrategy: "static",
-	});
-	if (seed.kind !== "plan") fail("seed plan denied", 1);
-	await routedPort.apply(seed.plan);
-
 	return {
-		port: routedPort,
-		topology,
-		probeUrl,
-		fromBackendId: "backend:a",
-		toBackendId: "backend:b",
-		localSeed: seed.plan,
-		localRestoration: async () => (await fetch(backendAUrl)).ok,
-		healthGate: async () => {
-			const probe = await fetch(backendBUrl);
-			return probe.status === 200;
+		provider: "simple",
+		execution: "local-loopback",
+		port: {
+			provider: port.provider,
+			status: port.status.bind(port),
+			async apply(plan) {
+				const result = await port.apply(plan);
+				activePlanId = plan.planId;
+				return result;
+			},
 		},
-		cleanup: async () => {
-			for (const server of [proxy, backendA, backendB]) {
-				await new Promise((resolve) => server.close(resolve));
-			}
+		endpoints: {
+			[incumbentId]: `${backendA.url}/checkout`,
+			[destinationId]: `${backendB.url}/checkout`,
+		},
+		probeUrl: `${proxy.url}/checkout`,
+		deployedCommit: null,
+		spend: null,
+		probeHeaders: (sample) => ({ [sampleHeader]: String(sample) }),
+		workloadGets: () => served,
+		privateValues: [],
+		async close() {
+			await Promise.all(
+				[proxy, backendA, backendB].map(({ server }) => closeServer(server)),
+			);
 		},
 	};
 }
 
-/** Vercel Rolling Release: weighted canary between two mapped deployments. */
-async function bindVercel(): Promise<ProviderBinding> {
-	const gate: string[] = [];
-	const token = await requireOwnerEntry("VERCEL_TOKEN", gate);
-	const project = requireEnv("VERCEL_PROJECT", gate);
-	const deploymentA = requireEnv("VERCEL_DEPLOYMENT_A", gate);
-	const deploymentB = requireEnv("VERCEL_DEPLOYMENT_B", gate);
-	const probeUrl = requireEnv("HOBO_STAGING_PROBE_URL", gate);
-	if (gate.length > 0) {
-		fail(
-			`vercel staging lane is credential-gated; missing: ${gate.join(", ")}`,
+function publicHttps(value: string, name: string) {
+	const url = URL.parse(value);
+	if (
+		url?.protocol !== "https:" ||
+		url.username ||
+		url.password ||
+		url.search ||
+		url.hash ||
+		url.port ||
+		/(?:^|\.)localhost$|^\[|^[\d.]+$/u.test(url.hostname)
+	)
+		throw new CutoverRefusal(
+			`${name} must be a public HTTPS URL without credentials, a port, a query or a fragment`,
 			2,
 		);
-	}
-	const teamId = process.env.VERCEL_TEAM_ID?.trim();
-	const deployments = {
-		"backend:a": deploymentA,
-		"backend:b": deploymentB,
-	};
-	const port = createVercelTrafficRouting(
-		teamId !== undefined && teamId !== ""
-			? {
-					token,
-					projectIdOrName: project,
-					teamId,
-					deploymentIdsByBackend: deployments,
-				}
-			: {
-					token,
-					projectIdOrName: project,
-					deploymentIdsByBackend: deployments,
-				},
+	return url;
+}
+
+async function readDeployment(directory: string, finishBy: number) {
+	const { openCheckoutLedger } = await import(
+		"#hobo/example-try-site/checkout-ledger"
 	);
-	const topology: RoutingTopology = {
-		service: "staging-site",
-		tenantId,
-		stationId: "station:staging",
-		backends: [
-			{
-				id: "backend:a",
-				service: "staging-site",
-				endpoint: probeUrl,
-				healthy: true,
-			},
-			{
-				id: "backend:b",
-				service: "staging-site",
-				endpoint: probeUrl,
-				healthy: true,
-			},
-		],
+	const ledger = await openCheckoutLedger(directory);
+	const { value } = ledger;
+	const endpointOf = (yard: string) => {
+		const target = ledger.target(yard);
+		if (target.state !== "teardown-pending" || !target.endpoint)
+			throw new CutoverRefusal(
+				`The checkout state has no deployed ${yard} endpoint`,
+				2,
+			);
+		return publicHttps(target.endpoint, `The ${yard} endpoint`).href;
 	};
+	if (value.execution !== "live")
+		throw new CutoverRefusal(
+			`The checkout state records a ${value.execution} run, not a live one`,
+			2,
+		);
+	if (value.revision !== checkoutRevision)
+		throw new CutoverRefusal(
+			`The checkout state records revision ${value.revision}, not ${checkoutRevision}`,
+			2,
+		);
+	if (value.expiresAt === null || !(Date.parse(value.expiresAt) > finishBy))
+		throw new CutoverRefusal(
+			`The checkout targets expire before the run could finish at ${new Date(finishBy).toISOString()}`,
+			2,
+		);
 	return {
-		port,
-		topology,
-		probeUrl,
-		fromBackendId: "backend:a",
-		toBackendId: "backend:b",
-		healthGate: async () => {
-			const probe = await fetch(probeUrl, { redirect: "follow" });
-			return probe.status === 200;
+		commit: value.commit,
+		endpoints: {
+			[incumbentId]: endpointOf("AWS"),
+			[destinationId]: endpointOf("Cloudflare"),
 		},
-		cleanup: async () => {},
+		reservedMicros: value.targets.reduce(
+			(total, { reservedMicros }) => total + reservedMicros,
+			0,
+		),
 	};
 }
 
-/** Cloudflare LB pools with per-step pool health observation. */
-async function bindCloudflare(): Promise<ProviderBinding> {
-	const gate: string[] = [];
-	const apiToken = await requireOwnerEntry("CLOUDFLARE_API_TOKEN", gate);
-	const zoneId = requireEnv("CLOUDFLARE_ZONE_ID", gate);
-	const accountId = requireEnv("CLOUDFLARE_ACCOUNT_ID", gate);
-	const backendA = requireEnv("HOBO_STAGING_BACKEND_A", gate);
-	const backendB = requireEnv("HOBO_STAGING_BACKEND_B", gate);
-	const probeUrl = requireEnv("HOBO_STAGING_PROBE_URL", gate);
-	if (gate.length > 0) {
-		fail(
-			`cloudflare staging lane is credential-gated; missing: ${gate.join(", ")}`,
+function asHostname(
+	port: TrafficRoutingPort,
+	hostname: string,
+): TrafficRoutingPort {
+	return {
+		provider: port.provider,
+		status: port.status.bind(port),
+		apply: (plan: RoutingPlan) =>
+			port.apply(
+				parseRoutingPlan(
+					JSON.parse(
+						JSON.stringify({
+							...plan,
+							intent: { ...plan.intent, service: hostname },
+						}),
+					),
+				),
+			),
+	};
+}
+
+async function saveLoadBalancer(
+	url: string,
+	hostname: string,
+	{
+		apiToken,
+		evidenceDir,
+		fetchImpl,
+	}: Readonly<{
+		apiToken: string;
+		evidenceDir: string;
+		fetchImpl: typeof fetch;
+	}>,
+) {
+	const response = await fetchImpl(url, {
+		headers: { authorization: `Bearer ${apiToken}` },
+	});
+	const body = response.ok ? await response.json() : undefined;
+	if (body?.success !== true)
+		throw new CutoverRefusal(
+			`Cloudflare did not return the load balancer (HTTP ${response.status})`,
 			2,
 		);
-	}
-	const port = createCloudflareTrafficRouting({
+	if (body.result?.name !== hostname)
+		throw new CutoverRefusal(
+			"HOBO_STAGING_LOAD_BALANCER_ID does not serve the HOBO_STAGING_PROBE_URL hostname",
+			2,
+		);
+	mkdirSync(evidenceDir, { recursive: true });
+	const file = path.join(evidenceDir, `load-balancer-${randomUUID()}.json`);
+	writeAtomically(file, JSON.stringify(body.result, null, "\t"));
+	return file;
+}
+
+async function bindCloudflare(
+	command: CutoverCommand,
+	deps: CutoverCommandDeps,
+): Promise<PrivateBinding> {
+	if (!command.live)
+		throw new CutoverRefusal(
+			"the cloudflare lane changes a live route; pass --live to allow it",
+			2,
+		);
+	const missing: string[] = [];
+	const required = (name: string, value: string | undefined) => {
+		const trimmed = value?.trim();
+		if (!trimmed) missing.push(name);
+		return trimmed ?? "";
+	};
+	const setting = (name: string) => required(name, deps.env[name]);
+	const state = required("--checkout-state", command.checkoutState);
+	if (!Number.isSafeInteger(command.allowanceMicros))
+		missing.push("--allowance-usd");
+	const zoneId = setting("CLOUDFLARE_ZONE_ID");
+	const accountId = setting("CLOUDFLARE_ACCOUNT_ID");
+	const loadBalancerId = setting("HOBO_STAGING_LOAD_BALANCER_ID");
+	const poolA = setting("HOBO_STAGING_POOL_AWS");
+	const poolB = setting("HOBO_STAGING_POOL_CLOUDFLARE");
+	const probe = setting("HOBO_STAGING_PROBE_URL");
+	const refuseMissing = () => {
+		if (missing.length > 0)
+			throw new CutoverRefusal(
+				`the cloudflare lane is gated; missing: ${missing.join(", ")}`,
+				2,
+			);
+	};
+	refuseMissing();
+	const apiToken = required(
+		`owner://${tokenEntry}`,
+		await deps.readOwnerEntry(tokenEntry),
+	);
+	refuseMissing();
+	if (poolA === poolB)
+		throw new CutoverRefusal("each checkout target needs its own pool", 2);
+	const probeUrl = publicHttps(probe, "HOBO_STAGING_PROBE_URL");
+	if (probeUrl.pathname !== "/checkout")
+		throw new CutoverRefusal("HOBO_STAGING_PROBE_URL must end in /checkout", 2);
+	const deployment = await readDeployment(
+		state,
+		deps.now() + longestRunMs(command),
+	);
+	if (command.allowanceMicros < deployment.reservedMicros)
+		throw new CutoverRefusal(
+			`--allowance-usd must cover the ${deployment.reservedMicros / microsPerDollar} USD reserved for the checkout targets`,
+			2,
+		);
+	const pools = { [incumbentId]: poolA, [destinationId]: poolB };
+	const boundedFetch: typeof fetch = (input, init) =>
+		deps.fetchImpl(input, {
+			...init,
+			signal: AbortSignal.timeout(cloudflareTimeoutMs),
+		});
+	const saved = await saveLoadBalancer(
+		`${cloudflareApi}/zones/${encodeURIComponent(zoneId)}/load_balancers/${encodeURIComponent(loadBalancerId)}`,
+		probeUrl.hostname,
+		{ apiToken, evidenceDir: command.evidenceDir, fetchImpl: boundedFetch },
+	);
+	deps.print(`previous load balancer settings: ${saved}`);
+	const routing = createCloudflareTrafficRouting({
+		apiBase: cloudflareApi,
 		apiToken,
 		zoneId,
 		accountId,
 		healthChecksConfigured: true,
+		proxied: true,
+		poolIdsByBackend: pools,
+		loadBalancerIdsByPlan: Object.fromEntries(
+			cutoverPlanIds.map((planId) => [planId, loadBalancerId]),
+		),
+		fetchImpl: boundedFetch,
 	});
-	const topology: RoutingTopology = {
-		service: "staging-site",
-		tenantId,
-		stationId: "station:staging",
-		backends: [
-			{
-				id: "backend:a",
-				service: "staging-site",
-				endpoint: backendA,
-				healthy: true,
-			},
-			{
-				id: "backend:b",
-				service: "staging-site",
-				endpoint: backendB,
-				healthy: true,
-			},
-		],
-	};
+	const unreadable = (
+		await routing.observeHealth(parseRoutingPlanId(cutoverPlanIds[0]), pools)
+	).flatMap(({ notes = [] }) => notes);
+	if (unreadable.length > 0)
+		throw new CutoverRefusal(
+			`Cloudflare did not return the health of both pools: ${unreadable.join("; ")}`,
+			2,
+		);
 	return {
-		port,
-		topology,
-		probeUrl,
-		fromBackendId: "backend:a",
-		toBackendId: "backend:b",
-		healthGate: async () => {
-			const probe = await fetch(probeUrl, { redirect: "follow" });
-			return probe.status === 200;
+		provider: "cloudflare",
+		execution: deps.fetchImpl === globalThis.fetch ? "live" : "emulated",
+		port: asHostname(routing, probeUrl.hostname),
+		endpoints: deployment.endpoints,
+		probeUrl: probeUrl.href,
+		deployedCommit: deployment.commit,
+		spend: {
+			allowanceMicros: command.allowanceMicros,
+			reservedMicros: deployment.reservedMicros,
 		},
-		cleanup: async () => {},
-	};
-}
-
-async function main(): Promise<void> {
-	const cli = parseCli();
-	const binding =
-		cli.provider === "simple"
-			? await bindSimple(cli)
-			: cli.provider === "vercel"
-				? await bindVercel()
-				: await bindCloudflare();
-
-	const facts: { type: string; data: unknown }[] = [];
-	let activePercent = 0;
-	let failedAt: number | undefined;
-	let restoredAt: number | undefined;
-	const localSeed = binding.localSeed;
-	const restoreLocal = binding.localRestoration;
-	const checkpoint = path.join(
-		cli.evidenceDir,
-		`local-checkout-${randomUUID()}.json`,
-	);
-	const loopbackEndpoints = new Set(
-		binding.topology.backends.map((backend) => backend.endpoint),
-	);
-	if (localSeed) mkdirSync(cli.evidenceDir, { recursive: true });
-	const localScope: Partial<Parameters<typeof createRoutingControlLoop>[0]> =
-		localSeed
-			? {
-					admitBudgetSignal: scopedBudgetSignalUpdate,
-					ledgerView: () => ({
-						view: "CreditLedgerView",
-						seq: 0,
-						accounts: [],
-					}),
-					persistState: async (state) => {
-						const temporary = `${checkpoint}.tmp`;
-						writeFileSync(temporary, JSON.stringify(state), {
-							mode: 0o600,
-							flush: true,
-						});
-						renameSync(temporary, checkpoint);
-					},
-					beforeApply: async (plan) => {
-						if (
-							plan.backends.some(
-								(backend) => !loopbackEndpoints.has(backend.endpoint),
-							)
-						) {
-							throw new Error(
-								"Loopback rehearsal refused a target outside the fixture",
-							);
-						}
-					},
-				}
-			: {};
-
-	const loop = createRoutingControlLoop({
-		budgetScope,
-		...localScope,
-		dispatch: decideCandidateDispatch,
-		topology: binding.topology,
-		policyDecision: policyDecision(binding.topology.service),
-		costModel: [
-			{ backendId: binding.fromBackendId, listUnitCost: 0.05 },
-			{ backendId: binding.toBackendId, listUnitCost: 0.01 },
+		poolHealthy: async (planId, backendId) =>
+			(await routing.observeHealth(planId, pools)).find(
+				(observation) => observation.backendId === backendId,
+			) ?? {},
+		privateValues: [
+			apiToken,
+			zoneId,
+			accountId,
+			loadBalancerId,
+			poolA,
+			poolB,
+			probeUrl.hostname,
+			...Object.values(deployment.endpoints).map(
+				(endpoint) => new URL(endpoint).hostname,
+			),
 		],
-		port: binding.port,
-		stability: { cooldownSeconds: 300 },
-		incumbentBackendId: binding.fromBackendId,
-		units: 100,
-		cutover: {
-			rampSteps: [10, 50, 100],
-			...(localSeed &&
-				restoreLocal && {
-					precondition: {
-						validation: { status: "validated" },
-						mechanism: "weighted",
-						incumbentPlanId: localSeed.planId,
-						incumbentPlan: localSeed,
-					},
-					restorationHealthGate: async ({ backendId, plan }) => {
-						const healthy = await restoreLocal();
-						if (healthy && cli.failCanary) {
-							activePercent = 0;
-							restoredAt = performance.now();
-						}
-						return {
-							healthy,
-							observedAt: new Date().toISOString(),
-							observationId: randomUUID(),
-							backendId,
-							planId: plan.planId,
-						};
-					},
-				}),
-			healthGate: async ({ backendId, plan, percent }) => {
-				activePercent = percent;
-				// Let live probe traffic interleave with every ramp stage.
-				await new Promise((resolve) =>
-					setTimeout(
-						resolve,
-						Math.max(cli.probeIntervalMs * cli.probesPerStep, 100),
-					),
-				);
-				const injectedFailure = cli.failCanary && percent === 50;
-				if (injectedFailure) failedAt ??= performance.now();
-				return {
-					healthy: !injectedFailure && (await binding.healthGate()),
-					observedAt: new Date().toISOString(),
-					observationId: randomUUID(),
-					backendId,
-					planId: plan.planId,
-				};
-			},
-		},
-		onFact: (fact) => {
-			facts.push({ type: fact.type, data: fact.data });
-			console.log(`  fact: ${fact.type}`);
-		},
-	});
-
-	console.log(
-		`staging-cutover-demo: provider=${cli.provider} probe=${binding.probeUrl} interval=${cli.probeIntervalMs}ms`,
-	);
-	const probe = startUptimeProbe(
-		binding.probeUrl,
-		cli.probeIntervalMs,
-		cli.provider === "simple" ? { percent: () => activePercent } : undefined,
-	);
-	const startedAt = new Date().toISOString();
-	let outcome: Awaited<ReturnType<typeof loop.handleSignal>>;
-	let samples: ProbeSample[];
-	try {
-		await new Promise((resolve) =>
-			setTimeout(resolve, Math.max(cli.probeIntervalMs * 3, 150)),
-		);
-		const [, crossing] = foldBudgetSignals(
-			[{ type: "meter.UsageRecorded", data: { ...budgetScope, costUsd: 80 } }],
-			{ budgetUsd: 100, thresholds: [0.8], identity: budgetScope },
-		).signals;
-		if (!crossing) throw new Error("expected a budget crossing");
-		outcome = await loop.handleSignal({ kind: "budget", fact: crossing });
-		await new Promise((resolve) =>
-			setTimeout(resolve, Math.max(cli.probeIntervalMs * 3, 150)),
-		);
-	} finally {
-		samples = await probe.stop();
-		await binding.cleanup();
-	}
-
-	const failures = samples.filter((sample) => sample.status !== 200);
-	const exposure = [0, 10, 50, 100].map((percent) => {
-		const stage = samples.filter((sample) => sample.percent === percent);
-		return {
-			percent,
-			samples: stage.length,
-			versionA: stage.filter((sample) => sample.version === "A").length,
-			versionB: stage.filter((sample) => sample.version === "B").length,
-			failures: stage.filter((sample) => sample.status !== 200).length,
-		};
-	});
-	const recoveryMs =
-		failedAt !== undefined && restoredAt !== undefined
-			? Math.round(restoredAt - failedAt)
-			: null;
-	const verdict = {
-		provider: cli.provider,
-		...(cli.failCanary && {
-			fault: { kind: "synthetic-readiness-failure", percent: 50 },
-			recoveryMs,
-		}),
-		...(cli.provider === "simple" && {
-			execution: "loopback-checkout",
-			billedMicros: null,
-			exposure,
-		}),
-		startedAt,
-		finishedAt: new Date().toISOString(),
-		outcome: outcome.action,
-		...("reasons" in outcome && {
-			reasonCodes: outcome.reasons.map((reason) => reason.code),
-		}),
-		incumbent: loop.incumbent(),
-		probe: {
-			url: binding.probeUrl,
-			intervalMs: cli.probeIntervalMs,
-			total: samples.length,
-			failed: failures.length,
-			successRate:
-				samples.length === 0
-					? 0
-					: (samples.length - failures.length) / samples.length,
-		},
-		facts,
-		samples,
+		async close() {},
 	};
+}
 
-	mkdirSync(cli.evidenceDir, { recursive: true });
-	const evidencePath = path.join(
-		cli.evidenceDir,
-		`${startedAt.replace(/[:.]/gu, "-")}-${cli.provider}.json`,
-	);
-	writeFileSync(evidencePath, `${JSON.stringify(verdict, null, "\t")}\n`);
-	console.log(`evidence: ${evidencePath}`);
-	console.log(
-		`probe: ${verdict.probe.total} samples, ${verdict.probe.failed} failed (${(verdict.probe.successRate * 100).toFixed(2)}%)`,
-	);
-
-	if (cli.failCanary) {
-		if (
-			outcome.action !== "rolled-back" ||
-			loop.incumbent() !== binding.fromBackendId ||
-			recoveryMs === null ||
-			recoveryMs > 60_000 ||
-			samples.some((sample) => sample.percent === 100)
-		) {
-			fail(
-				"canary recovery did not restore the incumbent within 60 seconds",
-				3,
-			);
-		}
-		console.log(
-			`staging-cutover-demo: recovered from the failed local canary in ${recoveryMs} ms`,
-		);
-		return;
-	}
-	if (outcome.action !== "reapplied") {
-		fail(`swap did not complete: ${outcome.action}`, 3);
-	}
-	if (failures.length > 0) {
-		fail(
-			`${failures.length}/${samples.length} probe samples failed during the swap`,
-			4,
-		);
-	}
-	console.log(
-		`staging-cutover-demo: SUCCESS — ${loop.incumbent()} now serves 100% with zero probe failures`,
+async function bind(
+	command: CutoverCommand,
+	deps: CutoverCommandDeps,
+): Promise<PrivateBinding> {
+	if (command.provider === "simple") return bindLoopback();
+	if (command.provider === "cloudflare") return bindCloudflare(command, deps);
+	throw new CutoverRefusal(
+		"the vercel lane is blocked: a rolling release reports partial until it completes, so it cannot hold the single-backend route a run starts from and returns to",
+		2,
 	);
 }
 
-await main();
+function writeAtomically(file: string, contents: string) {
+	const temporary = `${file}.tmp`;
+	writeFileSync(temporary, contents, { mode: 0o600, flush: true });
+	renameSync(temporary, file);
+}
+
+function writeEvidence(
+	directory: string,
+	report: CutoverReport,
+	privateValues: readonly string[],
+) {
+	const file = path.join(
+		directory,
+		`${report.startedAt.replace(/[:.]/gu, "-")}-${report.provider}.json`,
+	);
+	writeAtomically(
+		file,
+		`${[...privateValues]
+			.sort((a, b) => b.length - a.length)
+			.reduce(
+				(text, value) => text.replaceAll(value, "[private]"),
+				JSON.stringify(report, null, "\t"),
+			)}\n`,
+	);
+	return file;
+}
+
+export async function runCutoverCommand(
+	argv: readonly string[],
+	deps: CutoverCommandDeps,
+): Promise<number> {
+	try {
+		const command = parseCommand(argv, deps.env);
+		const binding = await bind(command, deps);
+		deps.holdInterrupts();
+		try {
+			mkdirSync(command.evidenceDir, { recursive: true });
+			const checkpoint = path.join(
+				command.evidenceDir,
+				`checkpoint-${randomUUID()}.json`,
+			);
+			deps.print(
+				`staging-cutover: provider=${binding.provider} execution=${binding.execution} interval=${command.probeIntervalMs}ms`,
+			);
+			const report = await runCutover(
+				binding,
+				{
+					probeIntervalMs: command.probeIntervalMs,
+					probesPerStep: command.probesPerStep,
+					failCanary: command.failCanary,
+					persistState: async (state) =>
+						writeAtomically(checkpoint, JSON.stringify(state)),
+				},
+				deps,
+			);
+			if (!report.cleanup.realized)
+				deps.printError(
+					"staging-cutover: THE ROUTE WAS NOT RESTORED. Set the load balancer back to the AWS pool by hand before removing any target.",
+				);
+			else if (!report.cleanup.served)
+				deps.printError(
+					"staging-cutover: the route is back on AWS, but the stable URL does not answer from it",
+				);
+			deps.print(
+				`evidence: ${writeEvidence(command.evidenceDir, report, binding.privateValues)}`,
+			);
+			deps.print(
+				`probes: ${report.availability.probes} sent, ${report.availability.failed} failed; ${report.refusals.attempts} budget refusals`,
+			);
+			if (report.passed) {
+				deps.print(`staging-cutover: passed (${report.execution})`);
+				return 0;
+			}
+			const unmet = Object.entries(report.checks)
+				.filter(([, met]) => !met)
+				.map(([name]) => name);
+			if (report.sampling.required && !report.sampling.met)
+				unmet.push("sampling");
+			throw new CutoverRefusal(
+				`the run did not pass: ${report.failure ?? unmet.join(", ")}`,
+				report.availability.failed > 0 ? 4 : 3,
+			);
+		} finally {
+			await binding.close();
+		}
+	} catch (error) {
+		deps.printError(
+			`staging-cutover: ${error instanceof Error ? error.message : String(error)}`,
+		);
+		return error instanceof CutoverRefusal ? error.exitCode : 1;
+	}
+}
+
+if (import.meta.main) {
+	const interrupted = new AbortController();
+	for (const stream of [process.stdout, process.stderr])
+		stream.on("error", () => undefined);
+	process.exitCode = await runCutoverCommand(process.argv.slice(2), {
+		env: process.env,
+		readOwnerEntry,
+		fetchImpl: globalThis.fetch,
+		now: Date.now,
+		pause: (ms) => pauseFor(ms),
+		print: (line) => console.log(line),
+		printError: (line) => console.error(line),
+		signal: interrupted.signal,
+		holdInterrupts() {
+			for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+				process.on(name, () =>
+					interrupted.abort(new Error(`The run was interrupted by ${name}`)),
+				);
+		},
+	});
+}

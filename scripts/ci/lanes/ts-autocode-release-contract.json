@@ -8,6 +8,7 @@
   "events": [
     "pull_request"
   ],
+  "verdict": "tree",
   "paths": [
     "tools/pins/siblings.json",
     "scripts/dev/bootstrap-siblings.mts",

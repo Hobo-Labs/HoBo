@@ -24,7 +24,6 @@ import {
 	awaitWorkerBackgroundDrainIdle,
 	boxFleetLabels,
 	boxGitMirrorPath,
-	boxLeaseIdsOf,
 	ciEventSinkFromEnv,
 	ciEventsTenantFromEnv,
 	controllerDigestFromEnv,
@@ -51,10 +50,6 @@ import {
 	createPollLogFilter,
 	createRelayTrace,
 	createRetiredWorkDirectorySweeper,
-	createRoutingHolds,
-	createRoutingSlipIssuer,
-	createRoutingStallWatch,
-	createRunnerPickupMemory,
 	createSelfUpdater,
 	createStoragePeaks,
 	createWorkerMemoryAdmission,
@@ -62,12 +57,10 @@ import {
 	DEFAULT_DRAIN_BACKGROUND_BOUND_MS,
 	DEPS_BUILD_ADMISSION_ID,
 	type DepsImageProcessRequest,
-	decideRoutingSlipClasses,
 	defaultDepsRoot,
 	defaultGitMirrorFallbackRoot,
 	defaultGitMirrorPreferredRoot,
 	describeWaitingJobs,
-	evaluateRoutingSlip,
 	generalLeaseIdsFor,
 	type HostedInboxStore,
 	hostPressureBlocksAdmission,
@@ -79,10 +72,6 @@ import {
 	mergeHeldPruneWitness,
 	otelServiceNameFromEnv,
 	parseWorkerStopMode,
-	type RepositoryRunnersView,
-	ROUTING_SLIP_SAMPLE_MS,
-	ROUTING_SLIP_STATE_LOG_MS,
-	type RunnerJobsSeen,
 	readAvailableMemoryMb,
 	readBoxMemberSettings,
 	readBoxRoutingPolicy,
@@ -91,7 +80,6 @@ import {
 	readHostHealthSample,
 	readHostMemory,
 	readHostResourcePressureSample,
-	readRepositoryRunners,
 	refreshHeldPruneWitnessFromStore,
 	relayTraceSinkFromEnv,
 	releaseEntryPath,
@@ -100,9 +88,6 @@ import {
 	resolveWorkerMemoryConfig,
 	resolveWorkerSlotConfig,
 	resolveWorkerStorePlan,
-	routingSlipIssuerStateFields,
-	routingSlipLeader,
-	runnerRoutingLabels,
 	runningAsControllerRelease,
 	SELF_CHECK_ARGUMENT,
 	SELF_UPDATE_CHECK_MS,
@@ -119,7 +104,6 @@ import {
 	workerHostFiles,
 } from "@hobo/ci-gh-actions";
 import { githubCiProviders } from "@hobo/ci-runner-catalog/provider-contracts";
-import type { FleetView, MemberId } from "@hobo/fleet-core";
 import { z } from "zod";
 import { ciRunnerImageVersion } from "../../../../../../scripts/lib/ci-runner-contract.mts";
 import { depsKeyForRoot } from "../../../../../../scripts/lib/deps-key.mts";
@@ -287,7 +271,6 @@ function runProcess(
 const checkoutRoot = defaultDepsRoot(import.meta.url);
 const routingPolicy = readBoxRoutingPolicy(checkoutRoot);
 const routing = routingPolicy.policy;
-// The commit this daemon runs, for its start log and every slip it writes.
 const daemonCommit = await exec("git", ["rev-parse", "HEAD"], {
 	cwd: checkoutRoot,
 })
@@ -977,8 +960,6 @@ try {
 		| Readonly<{
 				daemon: Readonly<{
 					fleetCapacity(): Promise<{ freeSlots: number } | undefined>;
-					fleetView(): Promise<FleetView | undefined>;
-					memberId(): MemberId | undefined;
 					hostDocker(): boolean;
 					refreshFleet(): Promise<void>;
 					agent: Readonly<{
@@ -1230,8 +1211,6 @@ try {
 				})
 			: undefined;
 	const pollWorthLogging = createPollLogFilter();
-	const runnerPickups = createRunnerPickupMemory();
-	let latestRunnerJobs: RunnerJobsSeen | undefined;
 
 	let draining = false;
 	let workerDrainStartedAtMs: number | undefined;
@@ -1354,11 +1333,7 @@ try {
 						terminalJobs: [],
 					},
 				);
-				const { waiting, runnerJobs, ...counts } = summary;
-				if (runnerJobs) {
-					latestRunnerJobs = runnerJobs;
-					runnerPickups.remember(runnerJobs);
-				}
+				const { waiting, ...counts } = summary;
 				const pruned = (await heldJobPruner?.maybePrune()) ?? 0;
 				if (summary.accepted > 0 || pruned > 0)
 					void runTick().catch(() => undefined);
@@ -1500,199 +1475,6 @@ try {
 	}
 	runDepsImageEnsure();
 
-	const memberFleet = async () => {
-		const self = fleetMember?.daemon.memberId();
-		if (!fleetMember || self === undefined) return undefined;
-		const view = await fleetMember.daemon.fleetView().catch(() => undefined);
-		return view === undefined ? undefined : { view, self };
-	};
-	const evaluateRouting = async (
-		runners: RepositoryRunnersView | undefined,
-		active: Awaited<ReturnType<typeof store.activeLeases>>,
-	) => {
-		const nowMs = Date.now();
-		const idle =
-			active.length === 0 &&
-			liveLaunchSlotsInUse === 0 &&
-			!depsImageWorkRunning &&
-			warmContainersStarting === 0 &&
-			gcInFlight === undefined;
-		const pickups = runnerPickups.list(nowMs);
-		const ownLeaseIds = new Set<string>();
-		for (const id of boxLeaseIdsOf(pickups))
-			if (await store.get(id)) ownLeaseIds.add(id);
-		const seen = latestRunnerJobs;
-		return evaluateRoutingSlip({
-			nowMs,
-			labels: fleetLabels,
-			idle,
-			freeSlots: Math.max(0, slots - liveLaunchSlotsInUse),
-			draining,
-			host: {
-				availableMb: readAvailableMemoryMb(),
-				pressure: hostPressureSample(),
-				health: hostHealth.current(),
-			},
-			admission: {
-				standardClassMb: memoryConfig.classes.standard,
-				reserveMb: memoryConfig.reserveMb,
-				volatilityMb: capacityVolatilityMb,
-			},
-			pools: routing.externalPools,
-			minFreeRunners: routing.verdict.minFreeRunners,
-			poll:
-				seen === undefined
-					? undefined
-					: {
-							completedAtMs: Date.parse(seen.completedAt),
-							inProgress: seen.inProgress.map((job) => ({
-								label: job.label,
-								runnerName: job.runnerName,
-								startedAtMs: Date.parse(job.startedAt ?? seen.completedAt),
-							})),
-						},
-			runners: { view: runners },
-			fleet: await memberFleet(),
-			ownLeaseIds,
-			pickups,
-		});
-	};
-	// GitHub's runner list per repository, read only when pools are declared
-	// and no more than every 30 s; a failed read is unknown (R3).
-	const runnerViews = new Map<string, RepositoryRunnersView | undefined>();
-	const runnerViewReadAt = new Map<string, number>();
-	const readRunners = async (
-		installationId: number,
-		repository: string,
-	): Promise<RepositoryRunnersView | undefined> => {
-		const nowMs = Date.now();
-		if (routing.externalPools.length === 0)
-			return { readAtMs: nowMs, runners: [] };
-		if (nowMs - (runnerViewReadAt.get(repository) ?? 0) < 30_000)
-			return runnerViews.get(repository);
-		runnerViewReadAt.set(repository, nowMs);
-		const view = await readRepositoryRunners(
-			github,
-			{ installationId, repository },
-			nowMs,
-		);
-		runnerViews.set(repository, view);
-		return view;
-	};
-	const connectedTargets = async () => {
-		const seen = new Map<string, number>();
-		for (const connection of (await store.configuration())?.configuration
-			?.connections ?? [])
-			if (!seen.has(connection.repository))
-				seen.set(connection.repository, connection.installationId);
-		return [...seen].map(([repository, installationId]) => ({
-			repository,
-			installationId,
-		}));
-	};
-	const slipHolds = new Map<string, ReturnType<typeof createRoutingHolds>>();
-	const STALL_WAITING_STATES = new Set([
-		"reserved",
-		"dispatching",
-		"dispatched",
-		"claiming",
-	]);
-	const stallWatch = createRoutingStallWatch({
-		stallMs: routing.verdict.stallMs,
-		startedAtMs: Date.now(),
-	});
-	const labelOfLease = (lease: Lease) =>
-		workerRunnerLabels.get(`${lease.repository}:${lease.jobId}`) ===
-		routing.labels.trunk
-			? routing.labels.trunk
-			: routing.labels.fleet;
-	const decideSlip = async (repository: string) => {
-		const nowMs = Date.now();
-		const target = (await connectedTargets()).find(
-			(entry) => entry.repository === repository,
-		);
-		const active = await store.activeLeases();
-		const evaluation = await evaluateRouting(
-			target ? await readRunners(target.installationId, repository) : undefined,
-			active,
-		);
-		let holds = slipHolds.get(repository);
-		if (!holds) {
-			holds = createRoutingHolds({
-				labels: fleetLabels,
-				enterMs: routing.verdict.enterMs,
-				exitMs: routing.verdict.exitMs,
-			});
-			slipHolds.set(repository, holds);
-		}
-		holds.observe(nowMs, new Set(evaluation.blocked.keys()));
-		// A label stalls on the box, whatever repository its work came from, so
-		// the watch sees every lease: filtered per repository, a running job of
-		// another repository would read as a fresh start on every pass. Work is
-		// waiting from reservation until its runner starts it, so a container
-		// whose runner never takes the job counts too.
-		const stalled = stallWatch.observe(
-			nowMs,
-			active.map((lease) => ({
-				id: lease.id,
-				label: labelOfLease(lease),
-				waiting: STALL_WAITING_STATES.has(lease.state),
-				started: lease.state === "running",
-				assignedAtMs: Date.parse(lease.createdAt) || nowMs,
-			})),
-		);
-		return decideRoutingSlipClasses({
-			policy: routing,
-			served: evaluation.served,
-			refused: holds.blocked(),
-			stalled,
-			full: evaluation.full,
-		});
-	};
-	const hostSlipNodeId = hostname()
-		.replace(/[^A-Za-z0-9_-]/g, "-")
-		.slice(0, 64);
-	const slipNodeId = fleetMember?.daemon.memberId() ?? hostSlipNodeId;
-	const slipIssuer = daemonCommit
-		? createRoutingSlipIssuer({
-				github,
-				labels: runnerRoutingLabels(routing),
-				relay: { nodeId: slipNodeId, commit: daemonCommit },
-				leader: async () => {
-					if (!fleetMember) return true;
-					const fleet = await memberFleet();
-					if (fleet === undefined) return true;
-					return routingSlipLeader(fleet, Date.now()) === fleet.self;
-				},
-				targets: connectedTargets,
-				decide: decideSlip,
-				enabled: () => !draining,
-				log,
-			})
-		: undefined;
-	if (!slipIssuer)
-		log("hobo_ci_slip_leader", {
-			leader: false,
-			nodeId: slipNodeId,
-			reason: "commit-unknown",
-		});
-	const slipTimer = slipIssuer
-		? setInterval(() => void slipIssuer.tick(), ROUTING_SLIP_SAMPLE_MS)
-		: undefined;
-	slipTimer?.unref();
-	void slipIssuer?.tick();
-	const slipStateTimer = slipIssuer
-		? setInterval(
-				() =>
-					log(
-						"hobo_ci_slip_issuer_state",
-						routingSlipIssuerStateFields(slipIssuer.state()),
-					),
-				ROUTING_SLIP_STATE_LOG_MS,
-			)
-		: undefined;
-	slipStateTimer?.unref();
-
 	const entryPath = relative(checkoutRoot, process.argv[1] ?? "");
 	const selfUpdater = createSelfUpdater({
 		settings: routing.selfUpdate,
@@ -1783,9 +1565,6 @@ try {
 				clearInterval(fleetMember.timer);
 				await fleetMember.daemon.agent.drain().catch(() => undefined);
 			}
-			// No more slips: the last one expires on its own (ADR-0181).
-			if (slipTimer) clearInterval(slipTimer);
-			if (slipStateTimer) clearInterval(slipStateTimer);
 			clearInterval(selfUpdateTimer);
 			const backgroundKinds = (): (
 				| "tick"

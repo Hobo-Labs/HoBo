@@ -1,3 +1,5 @@
+export { checkPipelineGraph } from "./_generated/cue/mcp_cd/parse.js";
+export type { PipelineGraph } from "./_generated/cue/mcp_cd/types.js";
 export type { AgentControlHost, AgentControlLease } from "./agent-control.js";
 export {
 	type AgentJournalHost,
@@ -33,6 +35,12 @@ export {
 	type CdReviewEvidence,
 	cdAgentCapability,
 } from "./cd-capabilities.js";
+export {
+	CD_ALL_PIPELINE_GRAPHS,
+	type CdPipelineGraphContext,
+	type CdPipelineGraphReader,
+	cdPipelineGraphCapability,
+} from "./cd-pipeline-graph.js";
 export { scheduleGovernanceObserver } from "./governance.js";
 export {
 	INJECTION_CORPUS,

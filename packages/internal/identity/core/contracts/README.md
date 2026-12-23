@@ -11,7 +11,7 @@ Pact evidence for the `@hobo/identity-core` service boundaries.
 [`test/contracts/session-authorization.pact.test.ts`](../test/contracts/session-authorization.pact.test.ts)
 holds the end-user authorization contract, `hobo.identity.v1`. A session
 authority answers a handle with a grant, and `authorizeSession` decides from
-it. The records are `SessionRequest` and `SessionGrant` in
+it. The records are `SessionRequest` and `EndUserSessionGrant` in
 [`data-models/session_authorization.proto`](../data-models/session_authorization.proto),
 with their rules in the CUE file beside it. `authorizeSession` parses both
 through the constructors generated from that CUE, so a grant that breaks a rule

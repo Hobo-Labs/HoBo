@@ -1,7 +1,7 @@
 import {
-	checkSessionGrant,
+	checkEndUserSessionGrant,
 	checkSessionRequest,
-	type ParsedSessionGrant,
+	type ParsedEndUserSessionGrant,
 	type ParsedSessionRequest,
 } from "./_generated/cue/session_authorization/parse.js";
 import type { PrincipalRef } from "./attestation.js";
@@ -43,7 +43,7 @@ export interface SessionAuthority {
 }
 
 function permits(
-	scope: ParsedSessionGrant["scope"],
+	scope: ParsedEndUserSessionGrant["scope"],
 	request: ParsedSessionRequest,
 ): boolean {
 	return scope.some(
@@ -97,7 +97,7 @@ function parseRequest(request: SessionRequest) {
 function parseGrant(grant: SessionGrant | null) {
 	if (!grant) return undefined;
 	const record = { ...bindingOf(grant), ...boundsOf(grant) };
-	return checkSessionGrant(
+	return checkEndUserSessionGrant(
 		grant.actor?.kind === "agent" && grant.delegation
 			? { ...record, delegation: boundsOf(grant.delegation) }
 			: record,
@@ -116,7 +116,7 @@ const BOUND_FIELDS = [
 
 function permitted(
 	request: ParsedSessionRequest,
-	grant: ParsedSessionGrant,
+	grant: ParsedEndUserSessionGrant,
 	time: number,
 ): boolean {
 	if (

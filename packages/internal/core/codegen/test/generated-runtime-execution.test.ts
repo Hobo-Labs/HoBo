@@ -216,6 +216,32 @@ assert.deepEqual(await useTicketQuery(),[third]);
 assert.deepEqual((await store.loadSnapshot(resourceStream))?.state,{values:{"t-3":third}});
 const anotherTenant = createGeneratedRuntime({store,tenant:"tenant-b",project:"project-a"});
 assert.deepEqual(await anotherTenant.resource("ticket").query(),[]);
+registerWorkflow("a/b", input => String(input)+":recovered", {idempotent:true});
+registerWorkflow("a", input => String(input)+":second");
+async function interrupt(name: "a" | "a/b", stream: string, idempotencyKey?: string) {
+  await store.append(stream,[
+    {type:"run.Started",v:1,data:{seed:"stopped",workflowName:name,args:"job"}},
+    {type:"run.StepScheduled",v:1,data:{name,index:0,...(idempotencyKey === undefined ? {} : {idempotencyKey})}},
+  ],{expectedSeq:0,actor:{kind:"service",id:"stopped-host"},tenant:"tenant-a",project:"project-a"});
+}
+await interrupt("a/b","run/generated/tenant-a/project-a/support/a%2Fb/keyed","a/b");
+await interrupt("a","run/generated/tenant-a/project-a/support/a/unkeyed");
+await interrupt("a/b","run/generated/tenant-a/project-b/support/a%2Fb/foreign","a/b");
+const unready = createGeneratedRuntime({store,tenant:"tenant-a",project:"project-c"});
+unready.registerWorkflow("ticket.triage",["ticket.validate","ticket.enrich"]);
+unready.registerStep("ticket.validate", input => input);
+await assert.rejects(()=>unready.runWorkflow("ticket.triage",{...ticket},"unready"),/one of its steps/);
+assert.equal(store.getStreamHead?.("run/generated/tenant-a/project-c/support/ticket.triage/unready")?.revision ?? 0,0);
+unready.close();
+const swept: string[] = [];
+await runtime.createWorkflowSweeper({onEvent: event => {swept.push(event.kind+":"+event.runId);}}).sweep();
+assert.deepEqual(swept.sort(),["in-doubt:generated/tenant-a/project-a/support/a/unkeyed","woken:generated/tenant-a/project-a/support/a%2Fb/keyed"]);
+assert.equal((await runtime.inspectWorkflow("a","unkeyed")).state,"in-doubt");
+await assert.rejects(()=>runWorkflow("a","job","unkeyed"),/outcome|doubt/);
+await runtime.settleWorkflow("a","unkeyed",0,{kind:"completed",result:"job:settled"});
+assert.equal((await runWorkflow("a","job","unkeyed")).result,"job:settled");
+for(let attempt=0;(await runtime.inspectWorkflow("a/b","keyed")).state!=="completed" && attempt<200;attempt++) await new Promise(resolve=>setTimeout(resolve,5));
+assert.equal((await runWorkflow("a/b","job","keyed")).result,"job:recovered");
 anotherTenant.close();runtime.close();unconfigure();store.close();
 console.log("DURABLE_GENERATED_API_PASS");
 `;

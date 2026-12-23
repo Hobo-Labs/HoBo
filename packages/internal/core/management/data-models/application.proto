@@ -1,0 +1,57 @@
+syntax = "proto3";
+package hobo.management;
+
+message ApplicationGuide {
+  string label = 1;
+  string url = 2;
+}
+message ApplicationScope {
+  string tenant = 1;
+  string project = 2;
+  string environment = 3;
+  string resource = 4;
+}
+message ApplicationService {
+  string name = 1;
+  string state = 2;
+  repeated string depends_on = 3;
+  optional string recovery = 4;
+}
+message ApplicationCapacity {
+  double used_mi_b = 1;
+  double total_mi_b = 2;
+}
+message ApplicationCharge {
+  string item = 1;
+  optional double monthly_micros = 2;
+  string currency = 3;
+}
+message ApplicationLog {
+  double at_ms = 1;
+  string service = 2;
+  string level = 3;
+  string code = 4;
+}
+message ApplicationObservation {
+  ApplicationScope scope = 1;
+  string name = 2;
+  string revision = 3;
+  string evidence_ref = 4;
+  double observed_at_ms = 5;
+  string install = 6;
+  string reachability = 7;
+  string owner_access = 8;
+  string model = 9;
+  string tls = 10;
+  optional double last_healthy_at_ms = 11;
+  optional string address = 12;
+  repeated ApplicationService services = 13;
+  repeated ApplicationLog logs = 14;
+  repeated ApplicationGuide guides = 15;
+  repeated ApplicationCharge stopped_charges = 16;
+  optional double cpu_percent = 17;
+  ApplicationCapacity memory = 18;
+  ApplicationCapacity disk = 19;
+  optional string update = 20;
+  optional double backup_verified_at_ms = 21;
+}

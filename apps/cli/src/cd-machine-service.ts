@@ -9,7 +9,41 @@ export type MachineServices = Readonly<{
 	available?(name: string): Promise<boolean>;
 }>;
 
+export const BUILD_HEADER = "x-hobo-build";
+
 const run = promisify(execFile);
+
+export const LAUNCHD_QUIET_POLLS = 25;
+export const LAUNCHD_EXIT_POLLS = 60;
+
+export async function stopLaunchdJob(
+	target: string,
+	launchctl: (args: string[]) => Promise<{ stdout: string }>,
+	pause: () => Promise<void> = () => wait(500),
+) {
+	let signalled: string | undefined;
+	let signalFailure: unknown;
+	let quiet = 0;
+	const limit = LAUNCHD_EXIT_POLLS + 2 * LAUNCHD_QUIET_POLLS;
+	for (let attempt = 0; attempt < limit; attempt++) {
+		if (attempt) await pause();
+		const { stdout } = await launchctl(["print", target]);
+		const pid = /^\s*pid = (\d+)$/mu.exec(stdout)?.[1];
+		quiet = pid ? 0 : quiet + 1;
+		if (quiet === LAUNCHD_QUIET_POLLS) return;
+		if (!pid || pid === signalled) continue;
+		try {
+			await launchctl(["kill", "SIGTERM", target]);
+			signalled = pid;
+		} catch (error) {
+			signalFailure = error;
+		}
+	}
+	throw new Error("The launchd service did not stop.", {
+		cause: signalFailure,
+	});
+}
+
 export const systemServices = {
 	async available(name: string) {
 		const options = { timeout: 10000, windowsHide: true, maxBuffer: 65536 };
@@ -59,13 +93,10 @@ export const systemServices = {
 			await run("/usr/bin/systemctl", ["--user", "--", action, name], options);
 		} else if (process.platform === "darwin") {
 			const target = `gui/${process.getuid?.()}/${name}`;
-			await run(
-				"/bin/launchctl",
-				action === "restart"
-					? ["kickstart", "-k", target]
-					: ["kill", "SIGTERM", target],
-				options,
-			);
+			const launchctl = (args: string[]) =>
+				run("/bin/launchctl", args, options);
+			if (action === "restart") await launchctl(["kickstart", "-k", target]);
+			else await stopLaunchdJob(target, launchctl);
 		} else if (process.platform === "win32") {
 			const script = action === "restart" ? "Restart-Service" : "Stop-Service";
 			await run(
@@ -97,7 +128,7 @@ export const systemServices = {
 				(response) => {
 					resolve(
 						response.statusCode === 200 &&
-							response.headers["x-hobo-build"] === build,
+							response.headers[BUILD_HEADER] === build,
 					);
 					response.destroy();
 				},

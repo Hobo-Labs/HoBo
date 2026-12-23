@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseRoutingPlan } from "@hobo/core";
-import type { JsonObject } from "@hobo/core/json";
+import type { JsonObject, JsonValue } from "@hobo/core/json";
 import {
 	type PactDocument,
 	parsePactDocument,
@@ -343,5 +343,214 @@ describe("Cloudflare traffic steering", () => {
 			cloudflareTrafficRoutingProfile(steering).offerings.map(({ id }) => id);
 		expect(offered("standard")).not.toContain("lb.locality");
 		expect(offered("geo-and-latency")).toContain("lb.locality");
+	});
+});
+
+type Answer = JsonValue | "unreachable" | "not json";
+
+function answering(answer: (method: string, path: string) => Answer) {
+	const calls: string[] = [];
+	const fetchImpl: typeof fetch = async (input, init) => {
+		const path = new URL(String(input)).pathname.replace("/client/v4", "");
+		const method = init?.method ?? "GET";
+		calls.push(`${method} ${path}`);
+		const reply = answer(method, path);
+		if (reply === "unreachable") throw new Error("connection refused");
+		return reply === "not json" ? new Response("<html>") : Response.json(reply);
+	};
+	return { calls, fetchImpl };
+}
+
+const success = (result: JsonValue): JsonValue => ({ success: true, result });
+const created = (_method: string, path: string): Answer =>
+	success({ id: path.endsWith("/pools") ? "pool-new" : "lb-1" });
+
+function routed(
+	answer: (method: string, path: string) => Answer,
+	options: Partial<CloudflareTrafficRoutingOptions> = {},
+) {
+	const { calls, fetchImpl } = answering(answer);
+	const routing = createCloudflareTrafficRouting({
+		apiToken: "test-token",
+		zoneId: "zone-a",
+		accountId: "account-a",
+		fetchImpl,
+		...options,
+	});
+	return { calls, routing };
+}
+
+describe("Cloudflare traffic routing refusals", () => {
+	const BACKEND = {
+		id: "backend:0",
+		service: "checkout",
+		endpoint: "https://origin-0.example.test",
+	};
+	const refusedPlan = (intent: JsonObject, backend: JsonObject = BACKEND) =>
+		parseRoutingPlan({
+			planId: "plan:checkout:units",
+			intent: {
+				service: "checkout.example.test",
+				tenantId: "tenant-a",
+				rules: [{ backends: [backend] }],
+				...intent,
+			},
+			backends: [backend],
+			createdAt: "2026-12-19T00:00:00.000Z",
+		});
+
+	it.each([
+		[
+			"a service that is no hostname",
+			{ service: "checkout" },
+			BACKEND,
+			["service-hostname"],
+		],
+		[
+			"only rules that match requests",
+			{
+				rules: [
+					{ backends: [BACKEND], match: { pathPrefix: "/api" } },
+					{ backends: [BACKEND], match: { headers: { "x-canary": "1" } } },
+				],
+			},
+			BACKEND,
+			["rules[0].path-prefix", "rules[1].header-match"],
+		],
+		[
+			"a backend without an endpoint",
+			{},
+			{ id: "backend:0", service: "checkout" },
+			["pool:backend:0", "endpoint:backend:0"],
+		],
+	])("sends nothing for %s", async (_name, intent, backend, unmet) => {
+		const { calls, routing } = routed(created);
+		await expect(
+			routing.apply(refusedPlan(intent, backend)),
+		).resolves.toMatchObject({ realized: "none", appliedRules: 0, unmet });
+		expect(calls).toEqual([]);
+	});
+
+	it("applies the first unconditional rule and names what it leaves out", async () => {
+		const { routing } = routed(created);
+		const rule = { backends: [BACKEND] };
+		await expect(
+			routing.apply(
+				refusedPlan({
+					rules: [rule, rule],
+					availability: { minHealthyBackends: 1 },
+				}),
+			),
+		).resolves.toMatchObject({
+			realized: "partial",
+			unmet: ["multiple-rules", "availability-constraints"],
+		});
+	});
+
+	it.each<[string, Answer]>([
+		["an unreachable API", "unreachable"],
+		["an answer that is not JSON", "not json"],
+		["a refusal", { success: false }],
+		["a pool without a result", { success: true }],
+		["a pool without an id", success({ id: " " })],
+	])("creates no load balancer after %s", async (_name, reply) => {
+		const { calls, routing } = routed(() => reply);
+		await expect(routing.apply(planFor([1]))).resolves.toMatchObject({
+			realized: "none",
+			unmet: ["provider-api", "pool-create:backend:0"],
+		});
+		expect(calls).toEqual(["POST /accounts/account-a/load_balancers/pools"]);
+	});
+
+	it("refuses other content under an active plan id", async () => {
+		const { calls, routing } = routed(created);
+		await routing.apply(planFor([1]));
+		const sent = calls.length;
+		await expect(routing.apply(planFor([2]))).resolves.toMatchObject({
+			realized: "none",
+			unmet: ["plan-id-conflict"],
+		});
+		expect(calls).toHaveLength(sent);
+	});
+
+	it.each<[string, Answer, JsonObject]>([
+		["a pool flag", success({ healthy: false }), { healthy: false }],
+		[
+			"agreeing regions",
+			success({ pop_health: { a: { healthy: true }, b: { healthy: true } } }),
+			{ healthy: true },
+		],
+		[
+			"one failing region",
+			success({ pop_health: { a: { healthy: true }, b: { healthy: false } } }),
+			{ healthy: false },
+		],
+		["regions without a flag", success({ pop_health: { a: {} } }), {}],
+		["no health fields", success({}), {}],
+		["no result", { success: true }, {}],
+		[
+			"a refusal",
+			{ success: false },
+			{ notes: ["Cloudflare pool-health failed (HTTP 200)"] },
+		],
+		[
+			"an unreachable API",
+			"unreachable",
+			{ notes: ["Cloudflare pool-health request failed"] },
+		],
+	])(
+		"reads health from %s and never guesses it",
+		async (_name, reply, health) => {
+			const { calls, routing } = routed(() => reply);
+			await expect(
+				routing.observeHealth(planFor([1]).planId, {
+					"backend:0": "pool-1",
+					"backend:1": " ",
+				}),
+			).resolves.toEqual([
+				{ backendId: "backend:0", poolId: "pool-1", ...health },
+			]);
+			expect(calls).toHaveLength(1);
+		},
+	);
+
+	it.each([
+		[true, ["DELETE /accounts/account-a/load_balancers/pools/pool-new"]],
+		[false, []],
+	])(
+		"deletes only the pools it created on revoke when asked: %s",
+		async (deleteCreatedPoolsOnRevoke, poolDeletes) => {
+			const { calls, routing } = routed(created, {
+				deleteCreatedPoolsOnRevoke,
+				poolIdsByBackend: { "backend:0": "pool-owned" },
+			});
+			const plan = planFor([1, 1]);
+			await routing.apply(plan);
+			calls.length = 0;
+			await expect(routing.revoke(plan.planId)).resolves.toMatchObject({
+				ok: true,
+			});
+			expect(calls).toEqual([
+				"DELETE /zones/zone-a/load_balancers/lb-1",
+				...poolDeletes,
+			]);
+		},
+	);
+
+	it("keeps a route active when Cloudflare refuses to delete it", async () => {
+		const { routing } = routed((method, path) =>
+			method === "DELETE" ? { success: false } : created(method, path),
+		);
+		const plan = planFor([1]);
+		await expect(routing.status(plan.planId)).resolves.toBeNull();
+		await expect(routing.revoke(plan.planId)).resolves.toMatchObject({
+			ok: false,
+			notes: ["routing plan not found"],
+		});
+		await routing.apply(plan);
+		await expect(routing.revoke(plan.planId)).resolves.toMatchObject({
+			ok: false,
+			notes: ["Cloudflare revoke failed (HTTP 200)"],
+		});
 	});
 });

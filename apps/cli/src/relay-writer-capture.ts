@@ -1,7 +1,6 @@
 import {
 	CAPTURE_SECRET_TOOL,
 	createSecretCaptureApp,
-	NO_HOST_SUPPORT,
 	type ParsedSecretCaptureSpec,
 	SecretStoreConnectorError,
 	secretCaptureSpec,
@@ -35,7 +34,14 @@ const CLIENT_SECRET = secretCaptureSpec({
 	pattern: "^[!-~]+$",
 });
 
-const OpenedForm = z.object({ url: z.url() });
+const OpenedForm = z.object({
+	kind: z.literal("error"),
+	error: z.object({
+		data: z.object({
+			elicitations: z.tuple([z.object({ url: z.url() })]),
+		}),
+	}),
+});
 
 export type CaptureRelayWriter = (input: {
 	readonly show: (url: string, what: string) => void;
@@ -86,17 +92,15 @@ export function createRelayWriterCapture(
 			});
 			const opened = await app.callTool(
 				CAPTURE_SECRET_TOOL,
-				{ name: spec.name, channel: "loopback-page" },
-				NO_HOST_SUPPORT,
+				{ name: spec.name },
+				{ apps: false, formElicitation: false, urlElicitation: true },
 			);
-			const form = OpenedForm.safeParse(
-				opened.kind === "result" ? opened.result.structuredContent : undefined,
-			);
+			const form = OpenedForm.safeParse(opened);
 			if (!form.success) {
 				settle(undefined);
 				return undefined;
 			}
-			show(form.data.url, spec.label);
+			show(form.data.error.data.elicitations[0].url, spec.label);
 			return answered;
 		};
 		try {

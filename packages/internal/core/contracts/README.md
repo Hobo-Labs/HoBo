@@ -51,6 +51,9 @@ const decision = evaluateGatekeeper({
 // decision.policyDecided.type === "policy.Decided"  (recorded even on allow)
 ```
 
+Every decision `evaluatePolicyPack` returns, and its `policy.Decided` event,
+names the pack that decided in `evidence.pack: { id, version }`.
+
 ## Obligation deadlines
 
 `obligationStanding(obligation, nowMs)` returns `satisfied`, `pending` or

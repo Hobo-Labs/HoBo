@@ -46,6 +46,7 @@
 	},
 	"sourceDisclosure": "public-source",
 	"credentialCustody": "secret-ref",
+	"persistence": "ephemeral",
 	"requiredConsents": [
 		"claim.deadline-understood",
 		"claim.ownership-transfer"
@@ -81,7 +82,7 @@
 	"signature": {
 		"algorithm": "test.detached-digest/v1",
 		"keyId": "test-key-1",
-		"payloadDigest": "sha256:b9096387c721deb4e035a23be1e589fe042ab1f52a71a28cae0e086f935a3a4e",
-		"signature": "sig:b9096387c721deb4"
+		"payloadDigest": "sha256:cbd547424328ea691c40b0161d6796f3023e87eb87aed793a0240be96834f371",
+		"signature": "sig:cbd547424328ea69"
 	}
 }

@@ -44,7 +44,10 @@ export {
 export {
 	attachBundle,
 	type ClaimCoordinatorState,
+	cleanupRequests,
 	initialState,
+	leaseDeadline,
+	leaseIsDue,
 	type ReduceOptions,
 	type ReduceResult,
 	reduce,
@@ -68,6 +71,7 @@ export {
 	type GuestDeploymentState,
 	type GuestLease,
 	type GuestLeaseCleanupPolicy,
+	type GuestLeaseCleanupRequest,
 	type GuestLeaseStatus,
 	type Instant,
 	type MigrationState,

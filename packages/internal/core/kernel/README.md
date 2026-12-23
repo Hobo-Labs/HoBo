@@ -646,6 +646,8 @@ receivers. Provider suites still check each product catalog and traffic profile.
 
 `publishMappedManifest` combines the selected ports with provider-owned rates, pricing status, regions and authentication settings. For Pulumi resources, `createResourceRealizer` uses the first declared output as the endpoint. A single plan binds provider IDs, while a deployment uses intra-stack references.
 
+An adapter with a recorded review passes `terms` with the vendor's terms URL and the `reviewedOn` date to `publishMappedManifest`, which publishes them in `capabilities.json`. `parsePublishedManifest` and `parseCapabilityManifestBundle` return the parsed `terms` and refuse a link that is not HTTPS, carries credentials or holds characters a URL must percent-encode, and a date that is not a calendar day. The rules live in `#ProviderTerms` (`data-models/capability_manifest.cue`), which generates the `parseProviderTerms` check. A manifest without `terms` still parses. Omit `terms` until someone has reviewed the vendor's page: the date records that review and is not legal approval.
+
 The Yard event fold maps provider-specific signal names, identifier fallbacks and external references into the ordered registration, attestation and readiness events. The provider supplies the inventory defaults and the durable descriptor ID.
 
 `parseTopicSpec` copies string labels from entries, so a label named `__proto__` stays data.

@@ -5,12 +5,8 @@ import {
 	type RelayJobMessage,
 } from "@hobo/ci-core";
 import { describe, expect, it } from "vitest";
+import type { z } from "zod";
 import { getRun } from "../src/github.js";
-import {
-	readRepositoryRunners,
-	writeRoutingSlipCommit,
-} from "../src/isolated-worker/routing-slip-issuer.js";
-import { ROUTING_SLIP_REF } from "../src/routing-slip.js";
 import {
 	runnerServiceClientConformance,
 	testJitConfig,
@@ -574,17 +570,15 @@ describe("GithubSimulator", () => {
 		);
 		expect(invalid.status).toBe(422);
 
-		const view = await readRepositoryRunners(
-			simulatorTransport(sim),
-			{ installationId: 1, repository: REPO },
-			sim.nowMs(),
-		);
-		expect(view?.runners).toEqual([
+		const repositoryRunners = await (
+			await api(sim, `/repos/${REPO}/actions/runners?per_page=100`)
+		).json();
+		expect(repositoryRunners.runners).toMatchObject([
 			{
 				name: "mac",
-				online: true,
+				status: "online",
 				busy: false,
-				labels: ["self-hosted", "macos"],
+				labels: [{ name: "self-hosted" }, { name: "macos" }],
 			},
 		]);
 		const mac = sim.runners().find((runner) => runner.name === "mac");
@@ -635,7 +629,7 @@ describe("GithubSimulator", () => {
 		).toEqual(["self-hosted", "hobo-relay"]);
 	});
 
-	it("serves contents and the git ref and commit the routing slip uses", async () => {
+	it("serves contents and git trees, commits and refs", async () => {
 		const sim = new GithubSimulator();
 		sim.putFile(REPO, ".hobo/ci.json", '{"version":1}\n');
 		const contents = await (
@@ -652,34 +646,51 @@ describe("GithubSimulator", () => {
 			(await api(sim, `/repos/${REPO}/contents/missing.json`)).status,
 		).toBe(404);
 
+		const git = `/repos/${REPO}/git`;
+		const post = (path: string, body: z.infer<ReturnType<typeof z.json>>) =>
+			api(sim, `${git}/${path}`, {
+				method: "POST",
+				body: JSON.stringify(body),
+			});
+		expect((await api(sim, `${git}/ref/heads/notes`)).status).toBe(404);
+		const tree = await post("trees", {
+			tree: [
+				{ path: "README.md", mode: "100644", type: "blob", content: "note\n" },
+			],
+		});
+		expect(tree.status).toBe(201);
+		const { sha: treeSha } = await tree.json();
+		const commitOf = async (message: string) => {
+			const created = await post("commits", {
+				message,
+				tree: treeSha,
+				parents: [],
+			});
+			expect(created.status).toBe(201);
+			return (await created.json()).sha;
+		};
+		const move = async (sha: string) =>
+			(
+				await api(sim, `${git}/refs/heads/notes`, {
+					method: "PATCH",
+					body: JSON.stringify({ sha, force: true }),
+				})
+			).status;
+		const first = await commitOf("first");
+		expect(await move(first)).toBe(422);
 		expect(
-			(await api(sim, `/repos/${REPO}/git/ref/hobo/routing-slip`)).status,
-		).toBe(404);
-		const transport = simulatorTransport(sim);
-		const written = await writeRoutingSlipCommit(transport, {
-			installationId: 1,
-			repository: REPO,
-			message: "slip one",
-		});
-		expect(written.ok).toBe(true);
-		const again = await writeRoutingSlipCommit(transport, {
-			installationId: 1,
-			repository: REPO,
-			message: "slip two",
-			treeSha: written.ok ? written.treeSha : undefined,
-		});
-		expect(again.ok).toBe(true);
-		const ref = await (
-			await api(sim, `/repos/${REPO}/git/ref/hobo/routing-slip`)
-		).json();
+			(await post("refs", { ref: "refs/heads/notes", sha: first })).status,
+		).toBe(201);
+		expect(await move(await commitOf("second"))).toBe(200);
+		const ref = await (await api(sim, `${git}/ref/heads/notes`)).json();
 		expect(ref).toMatchObject({
-			ref: ROUTING_SLIP_REF,
+			ref: "refs/heads/notes",
 			object: { type: "commit" },
 		});
 		const commit = await (
 			await api(sim, `/repos/${REPO}/git/commits/${ref.object.sha}`)
 		).json();
-		expect(commit).toMatchObject({ message: "slip two", parents: [] });
+		expect(commit).toMatchObject({ message: "second", parents: [] });
 		const head = await (
 			await api(sim, `/repos/${REPO}/git/ref/heads/main`)
 		).json();

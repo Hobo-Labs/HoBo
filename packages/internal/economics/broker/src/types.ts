@@ -8,6 +8,7 @@ import type {
 	GuestResolutionEvidence,
 	GuestResolutionInput,
 } from "./guest-evidence.js";
+import type { OfferConsent } from "./offer-consent.js";
 
 // public-contract: the broker wire schema version every receipt/rejection pins.
 export const BROKER_SCHEMA_VERSION = "hobo.broker/v1";
@@ -115,6 +116,7 @@ export interface BrokerRequest {
 	requirements: readonly ResourceRequirement[];
 	spendEstimateUsd: number;
 	guest?: GuestResolutionInput;
+	consent?: OfferConsent;
 }
 
 // domain-view: one decided placement; wire form is PlacementDecision in data-models/broker.proto.
@@ -144,6 +146,7 @@ export interface ResolutionReceipt {
 	quoteHash?: string;
 	pricingBindingDigest?: string;
 	authorizedUsd?: number;
+	consent?: OfferConsent;
 }
 
 // domain-view: machine-readable per-plane refusal; wire form is RejectionReason in data-models/broker.proto.

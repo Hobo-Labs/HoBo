@@ -460,11 +460,13 @@ describe("parseReplayCorpus", () => {
 describe("createAdapterRegistry", () => {
 	const adapter = { id: "a" } as never;
 
-	it("registers, retrieves and lists", () => {
+	it("retrieves by id and lists in registration order", () => {
 		const registry = createAdapterRegistry();
+		const later = { id: "z" } as never;
+		registry.register(later);
 		registry.register(adapter);
 		expect(registry.get("a")).toBe(adapter);
-		expect(registry.list()).toEqual([adapter]);
+		expect(registry.list()).toEqual([later, adapter]);
 	});
 
 	it("returns undefined for an unknown id", () => {
@@ -475,7 +477,7 @@ describe("createAdapterRegistry", () => {
 		const registry = createAdapterRegistry();
 		registry.register(adapter);
 		expect(() => registry.register({ id: "a" } as never)).toThrow(
-			/already registered: a/u,
+			/duplicate extension id a/u,
 		);
 	});
 

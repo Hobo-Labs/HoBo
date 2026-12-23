@@ -1,4 +1,8 @@
-import { collectStream, manifestHostingPolicy } from "@hobo/control-plane";
+import {
+	collectStream,
+	manifestHostingPolicy,
+	recordedResources,
+} from "@hobo/control-plane";
 import {
 	createFixtureSession,
 	createYardClient,
@@ -10,7 +14,7 @@ import {
 } from "@hobo/deployment-client";
 import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
 import { stubResult } from "../cloud/stub.js";
-import { downWhatIf } from "../cloud/what-if.js";
+import { deliveryResources, downWhatIf } from "../cloud/what-if.js";
 import type { CommandModule } from "../shell/registry.js";
 
 export interface DownCommandDeps {
@@ -54,16 +58,14 @@ export function createDownCommand(
 				);
 				let wouldDestroy: string[];
 				try {
-					wouldDestroy = await downWhatIf(
-						runtime.store,
-						deploymentId,
+					const hosted =
 						runtime.hostingBudgetRequired ||
-							manifestHostingPolicy(bindle).required ||
-							history.some((event) => event.type === "hosting.BudgetReserved")
-							? undefined
-							: runtime.deployment.kind === "cd"
-								? runtime.deployment
-								: undefined,
+						manifestHostingPolicy(bindle).required ||
+						history.some((event) => event.type === "hosting.BudgetReserved");
+					wouldDestroy = downWhatIf(
+						!hosted && runtime.deployment.kind === "cd"
+							? await deliveryResources(runtime.deployment, deploymentId)
+							: recordedResources(history),
 					);
 				} catch (error) {
 					return {

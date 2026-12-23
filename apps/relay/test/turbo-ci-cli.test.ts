@@ -12,7 +12,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { isolateTurboEnv } from "./isolated-turbo-env.js";
 
 const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
@@ -60,7 +60,7 @@ async function fixture(tagged: boolean) {
 		JSON.stringify({
 			name: "web",
 			scripts: {
-				test: "node -e \"process.on('SIGINT',()=>{});require('node:fs').writeFileSync('pid.txt',String(process.pid));setInterval(()=>{},100)\"",
+				test: "node -e \"process.on('SIGINT',()=>require('node:fs').writeFileSync('interrupted.txt',''));require('node:fs').writeFileSync('pid.txt',String(process.pid));setInterval(()=>{},100)\"",
 			},
 		}),
 	);
@@ -118,7 +118,13 @@ it("keeps handling repeated interrupts until Turbo has stopped its tasks", async
 		const runningPid = Number(await readFile(pidFile, "utf8"));
 		taskPid = runningPid;
 		command.child.kill("SIGINT");
-		await new Promise((done) => setTimeout(done, 50));
+		await vi.waitFor(
+			() =>
+				expect(existsSync(join(cwd, "packages/web/interrupted.txt"))).toBe(
+					true,
+				),
+			{ timeout: 10_000 },
+		);
 		command.child.kill("SIGINT");
 		expect(await command.closed).toEqual({ code: 1, signal: null });
 		const status = spawnSync("ps", ["-p", String(runningPid), "-o", "stat="], {

@@ -13,10 +13,11 @@ import {
 	PromotionRecordSchema,
 	PromotionState,
 	type ReasonRecord,
+	ReasonRecordSchema,
 } from "../_generated/cd_pb.js";
 import { CD_EVENTS } from "../events.js";
 import type { DeltaIntent } from "../ports.js";
-import { decode, isJsonObject, isText, msOf } from "./journal.js";
+import { body, decode, isJsonObject, isText, msOf } from "./journal.js";
 
 export const SAGA_FACT = Object.freeze({
 	started: "saga.Started",
@@ -65,12 +66,18 @@ export type CampTerminal =
 	| "superseded"
 	| "compensated";
 
+export type CampFailureFact = Readonly<{
+	terminal: "rejected" | "failed";
+	reasons: readonly ReasonRecord[];
+}>;
+
 export type CampProgress = {
 	readonly campId: string;
 	readonly steps: Map<StepName, StepFact>;
 	terminal: CampTerminal | undefined;
 	promotedAtMs: number | undefined;
 	reasons: ReasonRecord[];
+	failure: CampFailureFact | undefined;
 };
 
 export type PromotionView = {
@@ -181,6 +188,7 @@ function progressOf(view: PromotionView, campId: string): CampProgress {
 		terminal: undefined,
 		promotedAtMs: undefined,
 		reasons: [],
+		failure: undefined,
 	};
 	view.camps.set(campId, fresh);
 	return fresh;
@@ -199,6 +207,25 @@ function terminalOf(record: PromotionRecord): CampTerminal | undefined {
 		default:
 			return undefined;
 	}
+}
+
+export function failureMeta(reasons: readonly ReasonRecord[]) {
+	return {
+		campFailureReasons: reasons.map((item) => body(ReasonRecordSchema, item)),
+	};
+}
+
+function failureOf(
+	handle: string,
+	meta: EventEnvelope["meta"],
+): CampFailureFact {
+	const recorded = meta?.campFailureReasons;
+	return {
+		terminal: handle === "rejected" ? "rejected" : "failed",
+		reasons: Array.isArray(recorded)
+			? recorded.flatMap((item) => decode(ReasonRecordSchema, item) ?? [])
+			: [],
+	};
 }
 
 export function foldPromotion(
@@ -263,6 +290,8 @@ export function foldPromotion(
 			if (!progress.steps.has(step.step))
 				progress.steps.set(step.step, { handle: step.handle, atMs });
 			if (step.step === STEP.gated) view.gateDecisionId = handleId(step.handle);
+			if (step.step === STEP.failed)
+				progress.failure ??= failureOf(step.handle, event.meta);
 			if (step.step === STEP.compensated && progress.terminal === undefined)
 				progress.terminal = "compensated";
 			continue;

@@ -34,7 +34,7 @@ message SessionRequest {
   string verb = 12;
 }
 
-message SessionGrant {
+message EndUserSessionGrant {
   string issuer = 1;
   string audience = 2;
   string relay = 3;

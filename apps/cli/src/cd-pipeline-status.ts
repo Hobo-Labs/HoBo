@@ -24,7 +24,7 @@ function isMoving(promotion: PromotionRecord): boolean {
 }
 
 export async function stageCamps(
-	cd: ContinuousDelivery,
+	cd: Pick<ContinuousDelivery, "fanout">,
 	pipeline: string,
 	node: PipelineNodeRecord,
 ) {
@@ -39,7 +39,7 @@ export async function stageCamps(
 	return { qualified, campIds };
 }
 
-function isCampId(id: string): id is CampId {
+export function isCampId(id: string): id is CampId {
 	return id !== "";
 }
 

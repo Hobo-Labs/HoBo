@@ -122,8 +122,7 @@ export function evaluatePolicyPack(input: {
 		evidence: {
 			engine: POLICY_PACK_ENGINE_ID,
 			policyIds,
-			packId: pack.id,
-			packVersion: pack.version,
+			pack: { id: pack.id, version: pack.version },
 		},
 	});
 

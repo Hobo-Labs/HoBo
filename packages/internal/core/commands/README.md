@@ -69,6 +69,9 @@ require the current CD Set to have a converged observation. `--dry-run` and
 `--preview` are aliases for `--what-if` on these two commands. Revision selectors
 and rollback cannot be combined with `--what-if`; rollback restores the prior
 Set exactly and cannot be combined with `--mode`.
+Both previews compare against one set of recorded resources, read from the
+deployment's stream or, for unbudgeted CD delivery, from the converged
+observation.
 An uncertain provider apply returns `needs-human` immediately and does not
 route the resource to another provider while reconciliation is required.
 
@@ -136,7 +139,9 @@ rate source and the model cost. `--json` returns the same amounts and reason
 codes in `data.costs`. A resource without declared usage gives a refused
 estimate with no totals, and the plan itself still succeeds. A file that is not
 valid stops the command with `HOBO_PLAN_COSTS_INVALID`. The estimate does not
-cap an invoice. The format is described in
+cap an invoice. `monthlyCostAfterCredit(statement)` gives the selected option's
+monthly amount once its credit ends, or nothing when the estimate is refused.
+The format is described in
 [`@hobo/economics-pricing`](../../economics/pricing/README.md).
 
 If a provider call may have changed infrastructure, `up` reports

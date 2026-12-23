@@ -53,7 +53,8 @@ up to 30 seconds each. One tenant has a token ceiling it is meant to reach.
 The short variant in
 `packages/internal/runtime/core/test/authoring/agent-load.test.ts` runs in CI.
 It fails if an owner starves, a tenant passes its token ceiling, or refused
-work reaches the provider.
+work reaches the provider. The clocks, stages and percentiles live in
+`test/setup/load` so that other packages can replay the same load shape.
 
 ## Read the report
 
@@ -110,9 +111,55 @@ Saturation, with no faults:
 | What limits the host | Sustained | Saturated | At saturation |
 | --- | --- | --- | --- |
 | Provider slots (virtual clock, 8 slots, 60-second steps) | 8/s | 16/s | 11.1 completed/s, queue age p99 9,675 ms |
-| Dispatcher and journal (wall clock, 64 slots, provider latency × 0.01, 6-second steps) | 256/s | 512/s | 461 completed/s, 7% refused, intake p99 167 ms late |
+| Dispatcher and journal (wall clock, 64 slots, provider latency × 0.01, 6-second steps) | 256/s | 512/s | 387 to 461 completed/s, 7% to 20% refused, intake p99 up to 182 ms late (two runs) |
 
 With realistic provider latency the slots run out long before the journal does.
+
+## MCP gateway runs
+
+`pnpm --filter @hobo/mcp bench:gateway-load` replays the same stages against
+the real MCP server with a simulated backend. Six agents in three tenants call
+tools and read projections. One agent floods its call limit (120 calls per
+minute) and one observer polls faster than its read budget (ten, then one per
+second). The soak adds a slow backend and an outage. These numbers are
+**non-production** evidence too.
+
+One simulated hour, seed 1162, 34,433 calls:
+
+| Stage | Offered/s | Completed/s | Throttled | Response p95 / p99 ms |
+| --- | --- | --- | --- | --- |
+| Peak | 9.5 | 5.5 | 242 | 456 / 671 |
+| Burst | 17.4 | 9.5 | 237 | 404 / 547 |
+| Soak | 9.2 | 5.3 | 13,825 | 443 / 652 |
+| Recovery | 4.6 | 3.5 | 64 | 403 / 624 |
+
+All 14,368 throttled calls belong to the two noisy callers. The other four
+callers were never throttled, and no throttled call reached the backend. In
+the soak, 39 reads timed out on the slow backend and 112 calls failed in the
+outage.
+
+Ten minutes on the wall clock, 5,579 calls. Other builds and checks ran on the
+machine for part of it. Response times are almost all simulated backend time:
+the server itself added at most 6 ms at p99. Refusing a call took 0.37 ms at
+p99, calls started at most 6 ms late, and memory peaked at 192 MB with the
+runner. In both runs, commands and reads completed again within 1.2 seconds of
+each fault ending.
+
+Saturation on the wall clock, with every call from a different agent and no
+faults: 16,384 calls per second sustained in 6-second steps, saturated at
+32,768.
+
+Plan for these limits:
+
+- The gateway limits the rate per agent, not the number of calls in flight.
+  Work in flight grows with agents × rate × backend latency, and every agent
+  can spend its full burst at once. Cap concurrency at the backend.
+- Each server keeps every audit and throttle event in memory until it exits,
+  even when it also writes them to a sink. The hour above held 34,515 events,
+  about 19 MB. Restart long-lived servers on a schedule that fits your memory.
+- The `hobo-mcp` server applies the call limit only to delegated sessions.
+  Other sessions have no call limit. The code and documentation do not say
+  whether that is intended, so do not rely on a limit there.
 
 ## Size a host
 
@@ -183,6 +230,13 @@ For a lost worker or journal, follow [worker recovery](agent-recovery.md).
 
 - Pilot demand, and approved wait, response, error-budget and cost targets.
 - An isolated soak and saturation run on the sized release host.
-- Load through the MCP gateway and event ingestion. This runner starts at the
-  dispatcher.
-- More than one host sharing a budget. The budget pool covers one process.
+- Load through event ingestion.
+- More than one host sharing a budget. See the limit below.
+
+## A budget covers one process
+
+`createAgentBudget` keeps its counters in memory. Two hosts with the same
+ceiling can spend it twice, and a restart starts the count again. Until a
+shared budget exists, run one dispatch host per budget, or divide the ceiling
+between the hosts so that their shares add up to the approved total. Keep the
+provider's own spend limit as the backstop.

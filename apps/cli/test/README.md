@@ -23,3 +23,9 @@ replay them.
 `ci-relay-yard.test.ts` and the `fixtures/relay-yards/other-provider` Yard take
 the relay's existing connections from the `@hobo/relay/deploy/connections`
 entry, a declared dependency, never through a relative path into `apps/relay`.
+
+`fleet-command.contract.test.ts` runs every documented `hobo fleet` command
+once per dependency it uses, with that dependency refusing, and requires the
+command to report the refusal. A new command joins the check through its row in
+the calls table. `fleet-runtime-device.test.ts` drives `hobo fleet connect
+--forward` with a client that half-closes its connection after the request.

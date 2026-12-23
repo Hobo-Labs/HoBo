@@ -356,7 +356,9 @@ connection — any session that can run a query can tail the log.
   slot's consistent point to end, then runs one decoding probe over it. A slot
   that fails the probe has had nothing read from it, so it is dropped and
   another is created — the one statement the binding ever repeats, and only
-  for that one failure. If the open transactions do not end, or several slots
+  for that one failure. The server reports a failed probe before it releases the
+  slot, so the drop is repeated, a bounded number of times, while the slot is
+  still in use. If the open transactions do not end, or several slots
   in a row are poisoned, `start` fails with `CAPTURE_SLOT_UNPROVEN`
   (`detail.reason`: `TRANSACTIONS_STILL_OPEN` or `UNDECODABLE`) and nothing is
   left started; start the subscription again later.

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { FLEET_COMMANDS, runFleetCommand } from "../src/fleet-command.js";
+import {
+	FLEET_COMMANDS,
+	type FleetCommandDeps,
+	runFleetCommand,
+} from "../src/fleet-command.js";
 import { fakeDeps, TOKEN_TEXT } from "./support/fleet-fakes.js";
 
 const CALLS_TABLE = [
@@ -394,6 +398,72 @@ describe("O25: every command of the CLI table", () => {
 		for (const entry of FLEET_COMMANDS)
 			expect(result.message).toContain(entry.command);
 	});
+});
+
+describe("O25: no command reports success when something it needs is refused", () => {
+	const refused = {
+		ok: false,
+		error: { code: "unavailable", message: "refused by the test" },
+	} as const;
+	const IO_OUTCOMES = [
+		"newSignInKey",
+		"agentEnroll",
+		"saveEnrollment",
+		"prepareInitiator",
+		"deviceMemberId",
+		"rotationRequest",
+	] as const;
+	const WITHOUT_OUTCOME = [
+		"local.deletePersonToken",
+		"local.deleteKeys",
+		"local.sandboxDrivers",
+		"local.fetchBlob",
+	];
+
+	function refusing(name: string, pollPending = 0) {
+		const [owner = "", method = ""] = name.split(".");
+		const { deps, calls, log } = fakeDeps({
+			pollPending,
+			failures: owner === "client" ? { [method]: refused.error } : {},
+		});
+		let asked = owner === "client";
+		const refuse = async () => {
+			asked = true;
+			return refused;
+		};
+		const using: FleetCommandDeps = {
+			...deps,
+			local:
+				owner === "local" ? { ...deps.local, [method]: refuse } : deps.local,
+			io: owner === "io" ? { ...deps.io, [method]: refuse } : deps.io,
+			client: owner === "connection" ? refuse : deps.client,
+		};
+		return { using, calls, log, asked: () => asked };
+	}
+
+	for (const entry of CASES)
+		it(`hobo fleet ${entry.argv.join(" ")}`, async () => {
+			const needed = [
+				...new Set(entry.calls),
+				...IO_OUTCOMES.map((name) => `io.${name}`),
+				"connection.open",
+			].filter((name) => !WITHOUT_OUTCOME.includes(name));
+			for (const name of needed) {
+				const { using, calls, log, asked } = refusing(name, entry.pollPending);
+				const result = await runFleetCommand(entry.argv, using);
+				if (!asked()) continue;
+				const reported = [result.message, ...log.progress].join("\n");
+				if (entry.argv.includes("--forward"))
+					expect(reported, name).toContain(refused.error.message);
+				else if (
+					entry.argv.join(" ") === "status" &&
+					name === "client.fleetView"
+				)
+					expect(reported).toContain("the authority returned no view");
+				else expect(result.ok, `${name}: ${reported}`).toBe(false);
+				expect(calls, name).not.toContain("local.deleteKeys");
+			}
+		});
 });
 
 describe("O25: a token on the command line is refused", () => {

@@ -119,6 +119,27 @@ import "strings"
 
 #PromotionSagaStep: #PromotionProgressStep | #RollbackExecutionClaimStep
 
+#CampExecutionSagaId: =~"^cd\\.camp-execution:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+
+#CampOperation: =~"^(promotion|rollback|teardown):(promo|rollback|preview)_[0-9a-f]{24}$"
+
+#CampExecutionClaimed: {
+	sagaId:      #CampExecutionSagaId
+	name:        =~"^cd\\.camp-execution/(promotion|rollback|teardown):(promo|rollback|preview)_[0-9a-f]{24}$"
+	triggerType: "camp.ExecutionRequested"
+}
+
+#CampExecutionRenewed: {
+	sagaId:      #CampExecutionSagaId
+	step:        =~"^[A-Za-z0-9][A-Za-z0-9._/-]*\\|execution-renewed$"
+	emittedType: #CampOperation
+}
+
+#CampExecutionReleased: {
+	sagaId:  #CampExecutionSagaId
+	outcome: "settled" | "unchanged" | "interrupted"
+}
+
 #PromotionProgressStep: {
 	sagaId:      =~"^cd\\.promotion:(promo|rollback|preview)_[0-9a-f]{24}$"
 	step:        =~"^[A-Za-z0-9][A-Za-z0-9._/-]*\\|(resolved|gated|awaiting-window|approval-requested|approved|approval-denied|before-apply|expanded|applied|rollout|converged|after-converged|verification|qualified|after-qualified|contracted|failed|compensated)$"

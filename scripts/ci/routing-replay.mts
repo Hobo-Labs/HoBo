@@ -13,10 +13,14 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { gunzipSync, gzipSync } from "node:zlib";
+import {
+	strandedRuns,
+	sweptLabels,
+	sweptRuns,
+} from "#hobo/ci-core/stranded-sweep";
 import { compareInstants, parseInstant } from "#hobo/core/order";
 import { propertyOverlay } from "#hobo/core/scoped-overlay";
 import { uniqueEntries } from "../lib/input-schemas.mts";
-import { strandedRuns, sweptLabels, sweptRuns } from "./reroute-stranded.mts";
 import {
 	type divertSaturatedPrBatch,
 	type ExternalCandidate,

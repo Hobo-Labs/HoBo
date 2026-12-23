@@ -2,7 +2,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, expect, it } from "vitest";
-import { createVirtualClock } from "../../bench/agent-load/clock.js";
+import { createVirtualClock } from "../../../../../../test/setup/load/clock.js";
+import { loadStages } from "../../../../../../test/setup/load/stages.js";
 import type { LoadReport } from "../../bench/agent-load/report.js";
 import { simulateAgentLoad } from "../../bench/agent-load/simulation.js";
 import type { LoadPlan } from "../../bench/agent-load/workload.js";
@@ -13,12 +14,7 @@ const plan: LoadPlan = {
 	slots: 8,
 	latencyScale: 1,
 	faults: true,
-	stages: [
-		{ name: "peak", seconds: 10, factor: 1 },
-		{ name: "burst", seconds: 10, factor: 2 },
-		{ name: "soak", seconds: 60, factor: 1 },
-		{ name: "recovery", seconds: 10, factor: 0.5 },
-	],
+	stages: loadStages({ peak: 10, burst: 10, soak: 60, recovery: 10 }),
 };
 let report: LoadReport;
 

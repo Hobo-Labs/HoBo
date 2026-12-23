@@ -33,6 +33,9 @@ ordered `CapabilityRequirement`. Downstream code accepts these parsed types, so
 an unnormalized id or an unbounded version range is unrepresentable past the
 boundary rather than re-checked at each use. The protobuf records in
 `data-models/` are the wire form; the derived types here are narrowings of them.
+Selection parses each version range once into a comparator and a major version.
+`^`, `~` and a bare version mean at least that major, and a range that does not
+parse admits nothing.
 
 ## Selection is pure
 

@@ -81,6 +81,11 @@ function mapVerdict(
 	return Object.freeze(base);
 }
 
+const CREDENTIAL_FAILURES = new Set<string>([
+	"gitops-credential-missing",
+	"gitops-credential-unavailable",
+]);
+
 export function createArgoCdControlClient(
 	inputConfig: ArgoCdClientConfig,
 	http: HttpTransport,
@@ -164,7 +169,7 @@ export function createArgoCdControlClient(
 				}
 				if (
 					error instanceof GitopsError &&
-					error.code === "gitops-credential-missing"
+					CREDENTIAL_FAILURES.has(error.code)
 				) {
 					return argocdRefusal(
 						ARGCD_FAILURES.credentialMissing,
@@ -249,7 +254,7 @@ export function createArgoCdControlClient(
 				}
 				if (
 					error instanceof GitopsError &&
-					error.code === "gitops-credential-missing"
+					CREDENTIAL_FAILURES.has(error.code)
 				) {
 					return argocdRefusal(
 						ARGCD_FAILURES.credentialMissing,

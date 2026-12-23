@@ -1,9 +1,9 @@
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-unknown-parameters, anti-slop/no-unsafe-dictionary-type, anti-slop/no-chained-type-assertions, anti-slop/no-runtime-typeof -- SAFETY: Yard fixtures are partial records cast once to the type under test. */
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CampManagement, PromotionState } from "@hobo/cd-core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
 	loadDeliveryFile,
 	loadRecordsOf,
@@ -245,6 +245,80 @@ describe("hobo serve cd", () => {
 		const out = await cmd.run(runInput(["cd"], { simulate: true }, "serve"));
 		expect(out).toMatchObject({ ok: true, code: "HOBO_SERVE_CD_BOUND" });
 		expect(started).toEqual([{ simulate: true, port: 8791 }]);
+	});
+
+	it("signs in to the owner's store once, when a Camp first needs a credential", async () => {
+		const runtimeModule = await import("../src/cd-runtime.js");
+		const releaseSession = await import("../src/cd-release-session.js");
+		let established = false;
+		const establish = vi.fn(async () => {
+			established = true;
+			return { status: "established", store: "Infisical" } as const;
+		});
+		const close = vi.fn(async () => {});
+		vi.spyOn(releaseSession, "createCdOwnerSessions").mockReturnValue({
+			establish,
+			close,
+			status: () => ({ established }),
+			credentials: () => ({
+				resolve: async (ref) => ({ token: `material of ${ref}` }),
+			}),
+			entries: () => {
+				throw new Error("no entries");
+			},
+			agentVault: () => undefined,
+		});
+		const resolved: string[] = [];
+		vi.spyOn(runtimeModule, "openCdRuntime").mockImplementation(
+			async ({ credentials }) => {
+				expect(establish).not.toHaveBeenCalled();
+				for (const { token } of await Promise.all(
+					["owner://ARGO_CD_TOKEN", "github-app://acme/deploy"].map(
+						async (ref) =>
+							(await credentials?.resolve(ref, "test")) ?? { token: "" },
+					),
+				))
+					resolved.push(token);
+				return { ok: false, reasons: [] };
+			},
+		);
+		onTestFinished(() => void vi.restoreAllMocks());
+		const out = await createServeControlCommand({
+			env: {},
+			hoboHome: "/tmp/h",
+		}).run(runInput(["cd"], {}, "serve"));
+		expect(out).toMatchObject({ ok: false, code: "cd-serve-refused" });
+		expect(resolved).toEqual([
+			"material of owner://ARGO_CD_TOKEN",
+			"material of github-app://acme/deploy",
+		]);
+		expect(establish).toHaveBeenCalledOnce();
+		expect(close).toHaveBeenCalledOnce();
+	});
+
+	it("closes the owner's session when the listener cannot start", async () => {
+		const ownerModule = await import("../src/cd-owner-credentials.js");
+		const serveModule = await import("../src/cd-serve.js");
+		const close = vi.fn(async () => {});
+		vi.spyOn(ownerModule, "lazyOwnerCredentials").mockReturnValue({
+			credentials: { resolve: async () => ({}) },
+			close,
+		});
+		vi.spyOn(serveModule, "startCdServer").mockImplementation(
+			async ({ runtime }) => {
+				await runtime.close();
+				throw new Error("EADDRINUSE");
+			},
+		);
+		onTestFinished(() => void vi.restoreAllMocks());
+		const home = await mkdtemp(join(tmpdir(), "cd-serve-"));
+		onTestFinished(() => rm(home, { recursive: true, force: true }));
+		await expect(
+			createServeControlCommand({ env: {}, hoboHome: home }).run(
+				runInput(["cd"], { simulate: true }, "serve"),
+			),
+		).rejects.toThrow("EADDRINUSE");
+		expect(close).toHaveBeenCalledOnce();
 	});
 
 	it("a refused composition is a typed refusal with remediation", async () => {

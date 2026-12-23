@@ -1,0 +1,83 @@
+syntax = "proto3";
+
+package hobo.examples.nod;
+
+message MoveSource {
+  string id = 1;
+  optional int64 micros_per_hour = 2;
+  string owner = 3;
+  string installation = 4;
+  string database = 5;
+  optional string revision = 6;
+  map<string, int64> volume_bytes = 7;
+}
+
+message MoveDestination {
+  string id = 1;
+  optional int64 micros_per_hour = 2;
+  bool fresh_installation = 3;
+  bool requirements_checked = 4;
+  optional string bundle_revision = 5;
+  optional int64 available_bytes = 6;
+}
+
+message MoveBackup {
+  string revision = 1;
+  string digest = 2;
+  bool restore_verified = 3;
+  map<string, int64> file_bytes = 4;
+}
+
+message MoveRoute {
+  string digest = 1;
+  bool domain_verified = 2;
+  int64 dns_ttl_ms = 3;
+}
+
+message MoveLimits {
+  optional int64 approved_downtime_ms = 1;
+  int64 maintenance_window_ms = 2;
+  int64 overlap_ms = 3;
+  int64 budget_micros = 4;
+  optional int64 egress_micros_per_gb = 5;
+}
+
+message MoveFacts {
+  MoveSource source = 1;
+  MoveDestination destination = 2;
+  optional MoveBackup backup = 3;
+  optional MoveRoute route = 4;
+  MoveLimits limits = 5;
+}
+
+message MoveWrites {
+  repeated string acknowledged = 1;
+  repeated string read_back = 2;
+}
+
+message MoveWorkspace {
+  string source = 1;
+  string destination = 2;
+}
+
+message MoveActions {
+  repeated string due = 1;
+  repeated string ran = 2;
+}
+
+message MoveOverlap {
+  int64 elapsed_ms = 1;
+  optional int64 source_micros_per_hour = 2;
+  optional int64 destination_micros_per_hour = 3;
+}
+
+message MoveRecord {
+  optional int64 approved_downtime_ms = 1;
+  optional int64 transferred_bytes = 2;
+  optional MoveWrites writes = 3;
+  optional MoveWorkspace workspace = 4;
+  optional bool vault_readable = 5;
+  optional int32 active_schedulers = 6;
+  optional MoveActions actions = 7;
+  optional MoveOverlap overlap = 8;
+}

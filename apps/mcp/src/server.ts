@@ -24,6 +24,11 @@ import {
 } from "./auth.js";
 import { type CdAgentHost, callCdTool } from "./cd-capabilities.js";
 import {
+	type CdPipelineGraphReader,
+	callPipelineGraph,
+	requestsPipelineGraph,
+} from "./cd-pipeline-graph.js";
+import {
 	createObservationReader,
 	type ObservationApproval,
 	type ObservationBudget,
@@ -85,6 +90,7 @@ export interface HoboMcpServer {
 export interface CreateHoboMcpServerOptions {
 	readonly cli: HoboCli;
 	readonly cd?: CdAgentHost;
+	readonly cdPipelineGraph?: CdPipelineGraphReader;
 	readonly isStagedCdSelection?: (args: readonly string[]) => boolean;
 	readonly projections?: ObservationProjections;
 	readonly controls?: AgentControlHost;
@@ -355,13 +361,16 @@ export function createHoboMcpServer(
 						input.args.every(isJsonString) &&
 						options.isStagedCdSelection?.(input.args.slice(2)) === true));
 			if (!auth.monitoring && !ownerSetup && tool.verb === "cd") {
-				const result = await callCdTool(
-					options.cd,
-					input,
-					auth,
-					clock,
-					callOptions?.signal ?? new AbortController().signal,
-				);
+				const signal = callOptions?.signal ?? new AbortController().signal;
+				const result = requestsPipelineGraph(input)
+					? await callPipelineGraph(
+							options.cdPipelineGraph,
+							input,
+							auth,
+							clock,
+							signal,
+						)
+					: await callCdTool(options.cd, input, auth, clock, signal);
 				const scoped = result.ok
 					? decision
 					: denyToolDecision(decision, result.code);

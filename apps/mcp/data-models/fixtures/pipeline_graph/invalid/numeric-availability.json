@@ -1,0 +1,61 @@
+{
+	"pipeline": "checkout",
+	"nodes": [
+		{
+			"name": "fleet",
+			"fromSources": [],
+			"fromNodes": [
+				"preview"
+			],
+			"originSlots": [
+				{
+					"name": "release",
+					"fromSources": [
+						"registry"
+					],
+					"autoPromotion": "AUTO_PROMOTION_NEWEST"
+				}
+			],
+			"holds": [
+				{
+					"slot": "release",
+					"pipeline": "checkout",
+					"node": "fleet",
+					"buildId": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+					"heldAtMs": 100
+				}
+			],
+			"availability": 3,
+			"autoPromotion": "AUTO_PROMOTION_MATCH_UPSTREAM",
+			"available": [
+				{
+					"pipeline": "checkout",
+					"node": "fleet",
+					"buildId": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+					"via": [
+						"preview"
+					],
+					"availableAt": "2026-12-01T00:00:00Z"
+				}
+			],
+			"camps": [
+				{
+					"campId": "east/prod",
+					"buildId": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+					"setId": "set-1"
+				},
+				{
+					"campId": "west/prod"
+				}
+			],
+			"placement": "all-regions",
+			"decisionId": "decision-1",
+			"qualified": {
+				"campIds": [
+					"east/prod"
+				],
+				"buildId": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+			}
+		}
+	]
+}

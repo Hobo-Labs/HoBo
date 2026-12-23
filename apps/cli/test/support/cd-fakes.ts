@@ -1,15 +1,19 @@
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-unknown-parameters, anti-slop/no-chained-type-assertions, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type -- SAFETY: a recording stand-in for the whole frozen ContinuousDelivery facade, cast once; members the tests do not stub resolve to a recorded call. */
 import { create } from "@bufbuild/protobuf";
 import {
+	AutoPromotion,
+	Availability,
 	type BuildRecord,
 	BuildRecordSchema,
 	type CdContext,
 	type ContinuousDelivery,
+	PipelineRecordSchema,
 	type PromotionRecord,
 	PromotionRecordSchema,
 	PromotionState,
 	ReasonRecordSchema,
 } from "@hobo/cd-core";
+import type { PipelineGraph } from "@hobo/mcp";
 import type { CdDeployHost } from "../../src/cd-deploy.js";
 import { type NamedFlags, parsedInput } from "./parsed-input.js";
 
@@ -132,4 +136,125 @@ export function runInput(args: string[], flags: NamedFlags = {}, verb = "cd") {
 		},
 		emitProgress: () => {},
 	} as never;
+}
+
+export const FLEET_GRAPH: PipelineGraph = {
+	pipeline: "web",
+	nodes: [
+		{
+			name: "preview",
+			fromSources: ["ci"],
+			fromNodes: [],
+			originSlots: [
+				{
+					name: "release",
+					fromSources: ["ci"],
+					autoPromotion: "AUTO_PROMOTION_NEWEST",
+				},
+			],
+			holds: [
+				{
+					slot: "release",
+					pipeline: "web",
+					node: "preview",
+					buildId: "pinned",
+					heldAtMs: 5,
+				},
+			],
+			availability: "AVAILABILITY_ALL",
+			available: [
+				{
+					pipeline: "web",
+					node: "preview",
+					buildId: BUILD.buildId,
+					via: ["ci"],
+				},
+			],
+			camps: [{ campId: "preview-a" }],
+		},
+		{
+			name: "fleet",
+			fromSources: [],
+			fromNodes: ["preview"],
+			originSlots: [],
+			holds: [],
+			autoPromotion: "AUTO_PROMOTION_DISABLED",
+			available: [],
+			camps: [
+				{ campId: "eu/web-1", buildId: BUILD.buildId, setId: "set-1" },
+				{ campId: "us/web-1" },
+			],
+			placement: "web-fleet",
+			decisionId: "decision-1",
+			qualified: { campIds: ["eu/web-1"], buildId: BUILD.buildId },
+		},
+	],
+};
+
+export function fleetGraphCd(calls: Call[] = []): ContinuousDelivery {
+	const pipeline = create(PipelineRecordSchema, {
+		name: "web",
+		nodes: [
+			{
+				name: "preview",
+				campIds: ["preview-a"],
+				fromSources: ["ci"],
+				availability: Availability.ALL,
+				originSlots: [
+					{
+						name: "release",
+						fromSources: ["ci"],
+						autoPromotion: AutoPromotion.NEWEST,
+					},
+				],
+			},
+			{
+				name: "fleet",
+				placement: "web-fleet",
+				fromNodes: ["preview"],
+				autoPromotion: AutoPromotion.DISABLED,
+			},
+		],
+	});
+	const hold = { node: "preview", slot: "release", heldAtMs: 5 };
+	return fakeCd(
+		{
+			pipelines: {
+				get: (name) => (name === "web" ? pipeline : undefined),
+				available: (input) =>
+					(input as { node: string }).node === "preview"
+						? [
+								{
+									pipeline: "web",
+									node: "preview",
+									buildId: BUILD.buildId,
+									via: ["ci"],
+									availableAt: "",
+								},
+							]
+						: [],
+				autoPromotionHolds: () => [
+					{ ...hold, pipeline: "web", buildId: "pinned" },
+					{ ...hold, pipeline: "unrelated", buildId: "private" },
+				],
+			},
+			fanout: {
+				qualified: () => ({
+					decision: {
+						decisionId: "decision-1",
+						groups: [{ campIds: ["us/web-1"] }, { campIds: ["eu/web-1"] }],
+					},
+					qualifiedCampIds: ["eu/web-1"],
+					stableBuildId: BUILD.buildId,
+				}),
+			},
+			desired: {
+				current: (campId) =>
+					campId === "eu/web-1"
+						? { buildId: BUILD.buildId, setId: "set-1" }
+						: undefined,
+			},
+		},
+		calls,
+	);
 }

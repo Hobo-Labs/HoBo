@@ -1,3 +1,5 @@
+import { requireKnownFields } from "./known-fields.ts";
+
 type Observation = {
 	slot: number;
 	visitToApprovalMs: number;
@@ -21,6 +23,29 @@ type Observation = {
 	criticalIncident: boolean;
 };
 
+const observationFields: ReadonlySet<string> = new Set([
+	"slot",
+	"visitToApprovalMs",
+	"readyMs",
+	"accessMs",
+	"modelMs",
+	"replyMs",
+	"retries",
+	"outcome",
+	"terminalCommands",
+	"configurationEdits",
+	"reopened",
+	"understoodEstimate",
+	"cleanedUp",
+	"criticalIncident",
+] satisfies (keyof Observation)[]);
+
+const answers: ReadonlySet<boolean> = new Set([true, false]);
+const cohortFields: ReadonlySet<string> = new Set([
+	"withdrawals",
+	"criticalIncident",
+]);
+
 function distribution(samples: (number | null)[]) {
 	const times = samples.filter((value) => value !== null).sort((a, b) => a - b);
 	const count = times.length;
@@ -37,7 +62,13 @@ function validCount(value: number) {
 	return Number.isSafeInteger(value) && value >= 0;
 }
 
-export function summarizePilot(rows: readonly Observation[]) {
+export function summarizePilot(
+	rows: readonly Observation[],
+	cohort: { withdrawals: number; criticalIncident: boolean },
+) {
+	requireKnownFields("pilot cohort", Object.keys(cohort), cohortFields);
+	if (!validCount(cohort.withdrawals) || !answers.has(cohort.criticalIncident))
+		throw new TypeError("Invalid cohort");
 	const slots = new Set<number>();
 	const outcomes = {
 		useful: 0,
@@ -50,6 +81,11 @@ export function summarizePilot(rows: readonly Observation[]) {
 	let independentReplies = 0;
 	let retries = 0;
 	for (const row of rows) {
+		requireKnownFields(
+			"pilot observation",
+			Object.keys(row),
+			observationFields,
+		);
 		if (
 			!Number.isInteger(row.slot) ||
 			row.slot < 1 ||
@@ -65,6 +101,12 @@ export function summarizePilot(rows: readonly Observation[]) {
 				row.terminalCommands,
 				row.configurationEdits,
 			].every(validCount) ||
+			![
+				row.reopened,
+				row.understoodEstimate,
+				row.cleanedUp,
+				row.criticalIncident,
+			].every((value) => answers.has(value)) ||
 			!Object.hasOwn(outcomes, row.outcome)
 		)
 			throw new TypeError("Invalid observation");
@@ -94,11 +136,13 @@ export function summarizePilot(rows: readonly Observation[]) {
 		)
 			independentReplies++;
 	}
-	const halt = rows.some((row) => row.criticalIncident);
+	const halt =
+		cohort.criticalIncident || rows.some((row) => row.criticalIncident);
 	return {
 		halt,
 		observed: slots.size,
 		target: 10,
+		withdrawals: cohort.withdrawals,
 		independentReplies,
 		outcomes,
 		retries,

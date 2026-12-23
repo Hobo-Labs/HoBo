@@ -54,6 +54,7 @@ export const FANOUT_REASON = Object.freeze({
 	campNotManaged: "camp-not-managed",
 	windowClosed: "window-closed",
 	rollbackRefused: "fanout-rollback-refused",
+	rollbackIncomplete: "fanout-rollback-incomplete",
 	departureRefused: "fanout-departure-refused",
 } as const);
 

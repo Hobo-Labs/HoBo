@@ -12,7 +12,7 @@ SessionActor?: SessionActor
 SessionScope?: SessionScope
 SessionDelegation?: SessionDelegation
 SessionRequest?: SessionRequest
-SessionGrant?: SessionGrant
+EndUserSessionGrant?: EndUserSessionGrant
 }
 export interface SessionActor {
 id: Text
@@ -46,7 +46,7 @@ verb: Text
 version: Version
 [k: string]: unknown | undefined
 }
-export interface SessionGrant {
+export interface EndUserSessionGrant {
 actor: SessionActor
 audience: Text
 delegation?: SessionDelegation

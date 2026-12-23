@@ -24,6 +24,7 @@ For a merge-group batch, the adapter subtracts claims from available slots and e
 - `scripts/ci/runner-routing.mts` (`poolHealth`, `takingJobs`, `runningJobs`, `trafficSample`): the observations the adapter feeds the engine.
 - `scripts/ci/pool-routing.mts` (`jobEligible`, `eligibleJobs`, `pickJob`, `JOB_MATCHERS`, `starvedWithCapacity`) and `scripts/ci/pick-job.mts`: the job matcher every pool controller calls. It replaces the hand-written jq filters of the box local-runner, `boat-overflow.sh` and the Agent37 controller. The controllers are box-side scripts outside this repository; see Controllers below.
 - `scripts/ci/capture-recovery.mts` (`recoverCapturedRuns`) through `scripts/ci/reroute-stranded.mts` (`main`): the sweep that re-runs or reports runs a captured job failed.
+- `packages/internal/ci/core/src/stranded-sweep.ts`: the stranded-run sweep `main` calls after capture recovery, and the sibling and refusal rules both share. Its cancel, settle and re-run behaviour is tested by `scripts/test/reroute-stranded.test.ts`, not modelled.
 - `scripts/test/job-matcher.property.test.ts`, `scripts/test/pool-routing.property.test.ts`, `scripts/test/routing-regression.*.property.test.ts`, `scripts/test/equal-capacity-routing.test.ts`
 - `scripts/test/fixtures/pool-routing-counterexamples.json`: every TLC counterexample of the mutated models.
 

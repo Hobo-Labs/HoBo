@@ -816,6 +816,90 @@ describe("hobo ci serve with a CI agent", () => {
 		expect(closed).toHaveBeenCalledTimes(2);
 	});
 
+	it.each([true, false])(
+		"prints the engineering pilot dashboard only for an enrolled pilot (%s)",
+		async (enrolled) => {
+			const config = {
+				mode: "observe",
+				engines: [{ id: "primary", kind: "harness", model: "codex" }],
+			};
+			const { input } = await serveInput({ ...minimalProject, agent: config });
+			const { parseAgentConfig } = await import("@hobo/ci-agent/config");
+			const progress: string[] = [];
+			const handle = await startCiServe({
+				...input,
+				env: { HOBO_SESSION_MODE: "required" },
+				openStore: memoryStore({
+					...appEntries,
+					HOBO_CI_ACCOUNT_TOKEN: accountToken,
+				}),
+				emitProgress: (message) => progress.push(message),
+				agentHost: async ({ repository, installationId = 0 }) => {
+					const scope = {
+						repository,
+						installation: installationId,
+						host: "offline",
+						owner: "synthetic-owner",
+						backup: "synthetic-backup",
+						policy: "test",
+						releaseDigest: "a".repeat(64),
+						rollbackDigest: "b".repeat(64),
+						dataBoundary: "synthetic only",
+						expiresAtMs: Date.now() + 3_600_000,
+						windowMs: 3_600_000,
+						maxTokens: 100,
+						maxComments: 5,
+						maxIssues: 1,
+						observe: true,
+						comments: false,
+						issues: false,
+					};
+					const window = {
+						...scope,
+						startedAtMs: Date.now(),
+						tokens: 0,
+						comments: 0,
+						issues: 0,
+						paused: false,
+					};
+					return {
+						trustedConfig: parseAgentConfig(JSON.stringify(config)),
+						authorizeEngine: () => true,
+						harnessRunner: async () => {
+							throw new Error("no runner");
+						},
+						engineering: {
+							schedules: {},
+							authorize: () => false,
+							queueEnabled: () => false,
+							...(enrolled && {
+								pilot: {
+									scope,
+									verifyScope: () => true,
+									window: () => window,
+									observations: () => [],
+								},
+							}),
+						},
+					};
+				},
+			});
+			await handle.stop();
+			const dashboards = progress.filter((line) =>
+				line.includes('"agent.pilot'),
+			);
+			expect(dashboards).toHaveLength(enrolled ? 1 : 0);
+			for (const line of dashboards)
+				expect(JSON.parse(line)).toMatchObject({
+					event: "agent.pilot",
+					permitted: { observe: true, comments: false, issues: false },
+					roles: ["review", "stewardship", "analytics", "issues"].map(
+						(role) => ({ role, state: "unobserved" }),
+					),
+				});
+		},
+	);
+
 	it("serves without the agent when there is no block, or with --no-agent", async () => {
 		for (const { project, options } of [
 			{ project: minimalProject, options: {} },

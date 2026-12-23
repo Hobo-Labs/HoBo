@@ -5,6 +5,7 @@
   "events": [
     "pull_request"
   ],
+  "verdict": "tree",
   "turbo": true,
   "seconds": 225,
   "needs": {

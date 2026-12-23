@@ -78,6 +78,28 @@ export function createHarnessEngine(options: {
 	};
 }
 
+async function destroyOrFail(resource: { destroy(): PromiseLike<void> }) {
+	try {
+		await resource.destroy();
+	} catch {
+		throw new HarnessFailure("cleanup");
+	}
+}
+
+export async function withDestroyed<
+	Resource extends { destroy(): PromiseLike<void> },
+	Result,
+>(
+	resource: Resource,
+	use: (resource: Resource) => Promise<Result>,
+): Promise<Result> {
+	try {
+		return await use(resource);
+	} finally {
+		await destroyOrFail(resource);
+	}
+}
+
 const ADAPTER_PACKAGES = new Map([
 	["claude-code", "@ai-sdk/harness-claude-code"],
 	["codex", "@ai-sdk/harness-codex"],
@@ -102,7 +124,7 @@ export async function createAiSdkHarnessRunner(
 ): Promise<HarnessRunner> {
 	const packageName = ADAPTER_PACKAGES.get(adapter);
 	if (!packageName) throw new Error(`unknown CI agent harness: ${adapter}`);
-	const [{ HarnessAgent }, { createJustBashSandbox }, module] =
+	const [{ HarnessAgent }, { createJustBashNetworkSandboxSession }, module] =
 		await Promise.all([
 			import("@ai-sdk/harness/agent"),
 			import("@ai-sdk/sandbox-just-bash"),
@@ -126,26 +148,30 @@ export async function createAiSdkHarnessRunner(
 				instructions,
 				activeTools: [],
 				permissionMode: "allow-reads",
-				sandbox: createJustBashSandbox(),
 			});
-			const session = await agent.createSession({ abortSignal: signal });
-			try {
-				signal.throwIfAborted();
-				const result = await agent.generate({
-					prompt,
-					session,
-					abortSignal: signal,
-				});
-				signal.throwIfAborted();
-				const { inputTokens, outputTokens } = result.usage;
-				if (inputTokens === undefined || outputTokens === undefined)
-					throw new HarnessFailure("invalid-output");
-				return { text: result.text, usage: { inputTokens, outputTokens } };
-			} finally {
-				await session.destroy().catch(() => {
-					throw new HarnessFailure("cleanup");
-				});
-			}
+			return withDestroyed(
+				await createJustBashNetworkSandboxSession({ abortSignal: signal }),
+				async (sandboxSession) =>
+					withDestroyed(
+						await agent.createSession({ sandboxSession, abortSignal: signal }),
+						async (session) => {
+							signal.throwIfAborted();
+							const result = await agent.generate({
+								prompt,
+								session,
+								abortSignal: signal,
+							});
+							signal.throwIfAborted();
+							const { inputTokens, outputTokens } = result.usage;
+							if (inputTokens === undefined || outputTokens === undefined)
+								throw new HarnessFailure("invalid-output");
+							return {
+								text: result.text,
+								usage: { inputTokens, outputTokens },
+							};
+						},
+					),
+			);
 		},
 	};
 }

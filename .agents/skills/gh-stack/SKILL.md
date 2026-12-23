@@ -46,6 +46,8 @@ before marking it ready. Land the stack with `pnpm run stack:land -- --apply` (p
 `--apply`): it merges each ready layer into the one below with a merge commit,
 and the merge queue squashes the `main`-based PR into `main` as one unit. Never retarget layers to `main` or land them one at a time.
 
+Turn auto-merge on only after the HoBo CI Fabric run for the pushed commit exists ([how to check](../../../docs/ci/stack-landing.md#when-to-turn-auto-merge-on)); `stack:land` already requires a passing one.
+
 ## Non-interactive rules (never hang)
 
 | Always | Never |

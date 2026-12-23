@@ -1,7 +1,5 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-unknown-parameters -- SAFETY: topology files are untrusted module exports; each `rails` entry is parsed member by member and rebuilt with @hobo/stations createRail before it is used. */
 
-import { readFile } from "node:fs/promises";
-import { extname, resolve } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { type Digest, type Outcome, ReasonRecordSchema } from "@hobo/cd-core";
 import type { RailCatalog, RailCatalogEntry } from "@hobo/cd-core/compose";
@@ -10,6 +8,11 @@ import {
 	defaultModuleImporter,
 	type ModuleImporter,
 } from "./cd-delivery-module.js";
+import {
+	declaredEntries,
+	readTopologyExports,
+	type TopologyExports,
+} from "./cd-topology-exports.js";
 import {
 	isJsonArray,
 	isJsonObject,
@@ -118,29 +121,18 @@ export function parseDeclaredRails(
 	exports: Readonly<Record<string, unknown>>,
 	options: Readonly<{ stationId: string; source: string }>,
 ): Readonly<{ ok: true; value: readonly DeclaredRail[] }> | RailRefusal {
-	const fallback = exports.default;
-	const roots = [
-		exports,
-		...(isJsonObject(fallback) && fallback.kind !== "yard" ? [fallback] : []),
-	];
 	try {
-		const out: DeclaredRail[] = [];
-		for (const root of roots) {
-			const rails = root[DECLARED_RAILS_EXPORT];
-			if (rails === undefined) continue;
-			if (!Array.isArray(rails))
-				throw new TypeError(`export ${DECLARED_RAILS_EXPORT} must be an array`);
-			rails.forEach((rail, index) => {
-				out.push(
+		return {
+			ok: true,
+			value: declaredEntries(DECLARED_RAILS_EXPORT, exports).map(
+				(rail, index) =>
 					parseRail(
 						rail,
 						`${options.source}: rails[${index}]`,
 						options.stationId,
 					),
-				);
-			});
-		}
-		return { ok: true, value: out };
+			),
+		};
 	} catch (error) {
 		return {
 			ok: false,
@@ -217,16 +209,12 @@ export async function loadDeclaredRails(
 > {
 	const out: DeclaredRail[] = [];
 	for (const file of files) {
-		const path = resolve(options.cwd, file);
-		let exports: Readonly<Record<string, unknown>>;
+		let exports: TopologyExports | undefined;
 		try {
-			if (extname(path) === ".json") {
-				const parsed: unknown = JSON.parse(await readFile(path, "utf8"));
-				if (!isJsonObject(parsed)) continue;
-				exports = parsed;
-			} else {
-				exports = await (options.importModule ?? defaultModuleImporter)(path);
-			}
+			exports = await readTopologyExports(file, {
+				cwd: options.cwd,
+				importModule: options.importModule ?? defaultModuleImporter,
+			});
 		} catch (error) {
 			return {
 				ok: false,
@@ -235,6 +223,7 @@ export async function loadDeclaredRails(
 				remediation: REMEDIATION,
 			};
 		}
+		if (!exports) continue;
 		const parsed = parseDeclaredRails(exports, {
 			stationId: options.stationId,
 			source: file,

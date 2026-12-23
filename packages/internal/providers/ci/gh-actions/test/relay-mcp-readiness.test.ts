@@ -10,6 +10,7 @@ import { config, NOW, SECRET } from "./fixtures.js";
 const origin = "https://relay.example";
 const closers: Array<() => Promise<void>> = [];
 afterEach(async () => {
+	vi.restoreAllMocks();
 	for (const close of closers.splice(0).reverse()) await close();
 });
 
