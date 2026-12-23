@@ -125,6 +125,37 @@ describe("CUE package emission", () => {
 		).toThrow(/Shared differently/);
 	});
 
+	it.each([
+		[
+			"two names TypeScript spells the same",
+			[definition("a_b", NAME), definition("aB", NAME)],
+			/collide as TypeScript names: a_b, aB/,
+		],
+		[
+			"a shared definition that is not a schema",
+			[definition("A", { $defs: { Shared: true }, type: "string" })],
+			/non-object \$defs\/Shared/,
+		],
+	])("refuses %s", (_label, clashing, message) => {
+		expect(() =>
+			packageSchema("https://cue.hobo.invalid/t/", clashing),
+		).toThrow(message);
+	});
+
+	it("emits no module for a CUE package with nothing it can lower", async () => {
+		const files = await emitCuePackage(
+			"pkg/data-models",
+			[definition("Name", NAME, ""), definition("Clock", undefined, "b")],
+			"@hobo/core/cue",
+		);
+		expect([...files.keys()]).toEqual([
+			"coverage.json",
+			"unnamed/types.ts",
+			"unnamed/validate.ts",
+			"unnamed/parse.ts",
+		]);
+	});
+
 	it("emits separate modules for CUE packages that share a folder", async () => {
 		const files = await emitCuePackage(
 			"pkg/data-models",

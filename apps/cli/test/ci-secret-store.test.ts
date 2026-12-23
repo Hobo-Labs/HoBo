@@ -368,3 +368,46 @@ describe("provision → claim open → claim finalize → deploy inputs", () => 
 		});
 	});
 });
+
+describe("hobo ci secret-store provision", () => {
+	async function provision(
+		values: Parameters<typeof runCiSecretStore>[0]["values"],
+		options: Partial<Parameters<typeof runCiSecretStore>[0]> = {},
+	) {
+		return runCiSecretStore({
+			subcommand: "provision",
+			cwd: await tempDir("hobo-secret-store-"),
+			values: { home: await tempDir("hobo-secret-store-home-"), ...values },
+			env: {},
+			interactive: true,
+			prompt: never,
+			now: () => NOW,
+			...options,
+		});
+	}
+
+	it("names the missing coordinates before it contacts a store", async () => {
+		expect(await provision({ "fleet-host": stub.url })).toMatchObject({
+			ok: false,
+			message: expect.stringContaining("--vercel-project-id"),
+		});
+		expect(
+			await provision({ ...LAYOUT, "fleet-host": stub.url }),
+		).toMatchObject({
+			ok: false,
+			message: expect.stringContaining("--owner-email"),
+		});
+		expect(stub.bodies).toHaveLength(0);
+	});
+
+	it("sends the owner to the dashboard for Infisical Cloud, and names the verbs it knows", async () => {
+		expect(await provision(LAYOUT)).toMatchObject({
+			ok: true,
+			code: "HOBO_CI_SECRET_STORE_CONNECT_IN_DASHBOARD",
+		});
+		expect(await provision({}, { subcommand: "rotate" })).toMatchObject({
+			ok: false,
+			message: expect.stringContaining("plan, provision, connect or verify"),
+		});
+	});
+});

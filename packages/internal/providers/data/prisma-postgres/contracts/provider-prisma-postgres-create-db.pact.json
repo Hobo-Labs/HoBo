@@ -21,7 +21,7 @@
 			"noShell": "argv is an array handed to an injected ProcessRunner; no shell is ever spawned",
 			"noAmbientEnvironment": "the child receives exactly CI, NO_COLOR, and FORCE_COLOR",
 			"noLatestSpecifier": "the specifier names an exact reviewed version; `create-db@latest` would hand credential minting to an unreviewed program chosen at run time",
-			"oneRunPerKey": "at most one spawn per idempotency key, because there is no read-by-id API to find a duplicate anonymous project with"
+			"oneRunPerKey": "at most one spawn per idempotency key, because a run that returned no project id leaves nothing to find a duplicate anonymous project with"
 		},
 		"sourceRefs": [
 			{
@@ -194,7 +194,7 @@
 				"status": 137,
 				"body": "",
 				"mapsToHoboCode": "PROVIDER_OPERATION_AMBIGUOUS",
-				"note": "The idempotency key stays in-flight rather than being released. There is no read-by-id API, so a retry could orphan a database nobody can reach again."
+				"note": "The idempotency key stays in-flight rather than being released. The run returned no project id, so nothing can look the database up and a retry could orphan a database nobody can reach again."
 			}
 		}
 	]
