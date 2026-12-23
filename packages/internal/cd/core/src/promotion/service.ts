@@ -569,6 +569,37 @@ export function createPromotionService(
 			);
 	}
 
+	async function dropRolloutDelta(
+		current: SetRecord,
+		ctx: CdContext,
+		claim: CampClaim,
+	): Promise<void> {
+		const campId = asCamp(current.campId);
+		const left = await d.desired.pending(campId);
+		if (
+			left?.intent !== "rollback" ||
+			left.proposal ||
+			left.changes.length > 0 ||
+			left.baseSetId !== current.setId ||
+			left.deltaId.startsWith(DELTA_PREFIX)
+		)
+			return;
+		await claim.run(() =>
+			d.desired.reject(
+				asDelta(left.deltaId),
+				[
+					reason(
+						PROMOTION_REASON.superseded,
+						"a rollback of the Camp replaced this Delta",
+						"Nothing to do; the current operation proceeds.",
+						campId,
+					),
+				],
+				ctx,
+			),
+		);
+	}
+
 	async function isAbandoned(
 		delta: DeltaRecord,
 		claim: CampClaim,
@@ -2167,6 +2198,7 @@ export function createPromotionService(
 			};
 		}
 		if (target.setId === current.setId) {
+			await dropRolloutDelta(current, ctx, claim);
 			await dropAbandoned(campId, "", ctx, claim);
 			return { ok: true, value: current };
 		}
@@ -2207,6 +2239,8 @@ export function createPromotionService(
 			intent: "rollback",
 		});
 		if (!(await d.desired.get(asDelta(delta.deltaId)))) {
+			if (delta.changes.length === 0)
+				await dropRolloutDelta(current, ctx, claim);
 			const opened = await openDelta(delta, ctx, claim);
 			if (!opened.ok) return opened;
 		}

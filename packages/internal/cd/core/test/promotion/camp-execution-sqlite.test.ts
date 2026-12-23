@@ -1,11 +1,13 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { create } from "@bufbuild/protobuf";
 import type { DurableEventStore } from "@hobo/core";
 import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
 	BuildSubject,
+	DeltaRecordSchema,
 	PolicyMode,
 	PromotionState,
 	SetOrigin,
@@ -517,6 +519,58 @@ it("keeps a stopped driver-only promotion in place against an ordinary promotion
 
 	expect((await promoteNext(f)).state).toBe(PromotionState.QUEUED);
 	expect((await f.h.desired.current(DEV))?.buildId).toBe("f1");
+});
+
+it("clears the Delta a stopped rollout opened when the operator keeps the current Set", async () => {
+	const f = fixture();
+	await stoppedDriver(f);
+	const current = await f.h.desired.current(DEV);
+	if (!current) throw new Error("fixture has no current Set");
+	const stop = f.h.rollouts.rollback.bind(f.h.rollouts);
+	vi.spyOn(f.h.rollouts, "rollback").mockImplementation(async (input) => {
+		await f.h.desired.open(
+			create(DeltaRecordSchema, {
+				deltaId: "delta-rollback-stopped",
+				campId: DEV,
+				buildId: "f0",
+				baseSetId: current.setId,
+				intent: "rollback",
+			}),
+		);
+		return stop(input);
+	});
+
+	accepted(await f.rollback(second, "keep", current.setId as SetId));
+
+	expect((await f.h.desired.current(DEV))?.setId).toBe(current.setId);
+	expect(await f.h.desired.pending(DEV)).toBeUndefined();
+	f.h.rollouts.status = "promoted";
+	f.h.build.add("f2");
+	const next = await drivenPromotion(f, second, "f2", "newer");
+	expect(next?.state).toBe(PromotionState.PROMOTED);
+});
+
+it("restores a Set with the same contents after a stopped rollout opened its Delta", async () => {
+	const f = fixture();
+	const seeded = await f.h.desired.current(DEV);
+	if (!seeded) throw new Error("fixture has no seeded Set");
+	const twin = f.h.desired.seed(DEV, "f0", await f.h.desired.resolved(seeded));
+	accepted(
+		await f.h.desired.open(
+			create(DeltaRecordSchema, {
+				deltaId: "delta-rollback-stopped",
+				campId: DEV,
+				buildId: "f0",
+				baseSetId: twin.setId,
+				intent: "rollback",
+			}),
+		),
+	);
+
+	accepted(await f.rollback(second, "twin", seeded.setId as SetId));
+
+	expect(await f.h.desired.pending(DEV)).toBeUndefined();
+	expect((await f.h.desired.current(DEV))?.predecessorSetId).toBe(twin.setId);
 });
 
 it("resumes a promotion that applied its Delta and stopped before recording it", async () => {
