@@ -59,6 +59,28 @@ Deployment transitions use the same stream CAS as resource starts. An active
 transition prevents new applies and permits destroys only for its recorded
 resource IDs. Unresolved work blocks convergence, and rollback cannot overtake
 a pending apply.
+
+An operator teardown calls `runCompensation` with `recoveryEvidence`, which may
+be empty. The transition opens only when the call supplies evidence for every
+live stateful resource. Every port except compute, endpoint, HTTP service,
+network, route, schedule and service counts as stateful, so an unknown port
+needs evidence. Each entry holds one statement for one resource:
+`backup:<reference>`, `rollback:<reference>` or `waiver:<reason>`. A reference
+cannot contain whitespace, `@`, `?` or `#`, which keeps signed URLs and embedded
+credentials out of the log. Each statement is stored as a
+`deployment.RecoveryEvidenceRecorded` event with the actor who gave it, in the
+same append as the transition start. Recorded evidence never admits a later
+teardown. A transition that is already open, including an automatic rollback,
+was admitted when it opened, so resuming it needs no evidence. A caller that
+delegates the destroy uses `recordRecoveryEvidence`, which applies the same rule
+and writes to `recovery-evidence:<deploymentId>`. Without evidence the result is
+`needs-human` with
+`missingRecoveryEvidence`. If a live resource is no longer in the plan, the
+result is `needs-human` with a `resource-outside-plan` pending operation.
+Neither case writes an event or calls a provider. The automatic rollback of a
+failed first apply omits `recoveryEvidence` and is not gated. The gate records
+what the operator states; it does not check that a backup restores.
+
 The resume verifier is a trusted host boundary: a point-in-time status check
 alone is insufficient unless credentials or the provider enforce that fence
 through the resumed operation.
