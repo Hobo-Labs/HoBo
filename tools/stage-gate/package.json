@@ -24,6 +24,7 @@
 		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
+		"@bytecodealliance/jco-transpile": "0.25.0",
 		"@hobo/repo-root": "workspace:*",
 		"@hobo/runtime-componentize": "workspace:*",
 		"@types/node": "^22.19.11",

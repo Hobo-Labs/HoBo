@@ -109,6 +109,10 @@ const resolved = resolveDataStore(postgresBackendProfiles(), {
 });
 ```
 
+Self-hosted PostgreSQL leaves point-in-time restore to the operator. Ask for it
+with `negotiation: "prefer"` to match self-hosted on those terms; the match is
+`partial` and lists the offering under `fallbacks`.
+
 **This is a catalog of cited claims, not a readiness claim.** Nothing in it has
 been provisioned or connected to from this repository. A claim that could not
 be confirmed from a primary source is `unknown`, says what is missing, and is
