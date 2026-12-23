@@ -16,9 +16,13 @@ exact — the `agentv` npm package is CLI-only), per-metric scoring, and the
 Per-metric scores are collected in order and built with `Object.fromEntries`.
 LLM judging is deliberately not ambient: agentV `LlmGrader` judges enter only
 through the `custom` escape hatch with caller-injected provider/keys —
-secretless-first, no network calls of this package's own. A judge that is
-unreachable or gives no readable score returns the verdict `skip`, and `grade()`
-throws instead of recording a reward of 0. The grader holds no
+secretless-first, no network calls of this package's own. A metric that
+returns the verdict `skip` makes `grade()` throw instead of recording a reward
+of 0. An `LlmGrader` over a model provider returns `skip` when the model is
+unreachable or gives no readable score. Over an agent provider (such as Claude or
+Codex) or a `graderTargetProvider`, agentV reports the same failures as an
+ordinary `fail` with score 0, so a caller that wires one must turn them into
+`skip` itself. The grader holds no
 state and schedules nothing.
 
 The root `pnpm-workspace.yaml` overrides `@agentv/core`'s `@github/copilot-sdk` and
