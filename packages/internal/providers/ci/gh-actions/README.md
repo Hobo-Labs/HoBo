@@ -1498,7 +1498,7 @@ or exhausted discovery windows retain reservations for authenticated reconciliat
 
 HoBo's own runner hosts (box workers, enrolled fleet devices and developer devices on `hobo`,
 `hobo-trunk` and `hobo-local-host`) are Camps of the `hobo-ci-runners` Yard,
-and the worker image is Freight that `@hobo/cd-core` discovers by polling GHCR.
+and the worker image is a build that `@hobo/cd-core` discovers by polling GHCR.
 `src/runner-fleet-delivery.ts` builds the records from the declared hosts:
 `parseRunnerHosts`, `runnerFleetTopology` (one Camp per host),
 `runnerFleetDelivery` (Camp set `hobo-ci-runner-fleet`, the OCI source, a
@@ -1672,7 +1672,7 @@ refused `runner-host-config-unsupported`.
 `<hex>.mjs` (only `node:` imports remain; the entry guards of the
 other modules it inlines are dead), and adds it to
 `index.<artifact>.json`, the `{version, url, digest}` list an HTTP_INDEX
-Freight subscription reads. A release has no checkout around it, so what an
+build subscription reads. A release has no checkout around it, so what an
 entry would derive from its own place must be given
 (`releaseEntryPath`): `HOBO_CI_DEPS_ROOT` for the box worker, else it
 refuses to start. `test/controller-release.test.ts` builds the real entry and
@@ -1682,9 +1682,9 @@ checks that a release file never guesses a path from its own place.
 worker image's is its OCI manifest digest, and the two never match. So a
 process host never runs the image reference: `runnerFleetDelivery({
 releaseIndexBase })` adds an HTTP_INDEX subscription per release to the
-fleet's Freight source, assembled `SAME_VERSION` with the image (the release
+fleet's build source, assembled `SAME_VERSION` with the image (the release
 build is given the image's release tag as its version), and
-`runnerHostRealizationParameters(freight artifacts)` maps one Freight to the
+`runnerHostRealizationParameters(build artifacts)` maps one build to the
 runner-host row: `image` (container hosts), `workerRelease` (box workers and
 fleet devices in process mode) and `localRunnerRelease` (developer devices),
 each `<artifact>@sha256:<hex>`. The agent reads the parameter its host runs
@@ -1724,7 +1724,7 @@ requested once; after that the agent's requests decide.
   completes. Admission is open; the next pass retries.
 - **`runner-host-release-unresolved`.** A process host's Set has no release
   for its kind: publish releases (`release:build`) and set the delivery
-  module's `releaseIndexBase` so the Freight carries them.
+  module's `releaseIndexBase` so the build carries them.
 - **`runner-host-stage-failed`.** The release could not be fetched from
   `controller.releases`, or its bytes did not hash to the digest; nothing was
   staged and the host keeps its controller. Publish the release under
