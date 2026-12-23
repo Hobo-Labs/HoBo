@@ -310,6 +310,10 @@ describe("acceptance binding", () => {
 					offer.credentialCustody === "secret-ref" ? "plaintext" : "secret-ref",
 			},
 			{
+				persistence:
+					offer.persistence === "persistent" ? "ephemeral" : "persistent",
+			},
+			{
 				placements: offer.placements.map((placement) => ({
 					...placement,
 					capabilityRef: "changed",
