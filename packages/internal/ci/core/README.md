@@ -1117,3 +1117,5 @@ leases through the SQLite store.
 ## Shared test fixtures
 
 The routing test and the budget-routing consumer contract import `foldBudgetSignals` from `@hobo/economics-broker`, a declared dependency, so turbo builds it first and impact selection sees the edge.
+
+The workspace backend test waits for a file its command creates on start before it closes the session.
