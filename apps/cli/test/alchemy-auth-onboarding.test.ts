@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CommandRunInput } from "@hobo/commands";
@@ -354,6 +354,128 @@ describe("HoBo Alchemy auth onboarding, restart reuse, and cross-box session reu
 			box1AfterRevoke.code === "HOBO_AUTH_BETTER_AUTH_SESSION_INVALID" ||
 				box1AfterRevoke.code === "HOBO_AUTH_RESUME_AUTHSESSIONALREADYREVOKED",
 		).toBe(true);
+	});
+
+	it.each([
+		["beside the auth store, not a stale one in HOBO_HOME", {}],
+		["at a chosen relative path", { "secondary-db": "chosen.sqlite" }],
+	])(
+		"revokes the cached session when the secondary store is %s",
+		async (_label, chosen: { readonly "secondary-db"?: string }) => {
+			const home = makeTempDir("hobo-alchemy-secondary-");
+			const shared = makeTempDir("hobo-alchemy-secondary-shared-");
+			const cwd = makeTempDir("hobo-alchemy-secondary-cwd-");
+			const chosenPath = chosen["secondary-db"];
+			const secondary =
+				chosenPath === undefined
+					? join(shared, "better-auth-secondary.sqlite")
+					: join(cwd, chosenPath);
+			openSqlite(join(home, "better-auth-secondary.sqlite")).close();
+			let heldCookieHeader: string | null = null;
+			const cli = createBrokerAwareLoginCommand({
+				env: { HOBO_HOME: home },
+				alchemyAuth: () => ({
+					resolveOwnerSecret: (name: string) =>
+						name === "HOBO_AUTH_SECRET"
+							? "secondary-store-signing-secret-32-chars-min"
+							: undefined,
+					sessionCustody: {
+						getSessionCookie: () => heldCookieHeader,
+						putSessionCookie: (cookie: string) => {
+							heldCookieHeader = cookie;
+						},
+					},
+				}),
+			});
+			const cachedSessions = () => {
+				const db = openSqlite(secondary);
+				try {
+					return db
+						.prepare("SELECT value FROM hobo_better_auth_secondary_kv")
+						.all()
+						.filter((row) => String(row.value).includes('"session"'));
+				} finally {
+					db.close();
+				}
+			};
+			const setup = await cli.run(
+				makeLoginInput(
+					{
+						setup: true,
+						home,
+						workspace: "ws-secondary",
+						session: "sess-secondary",
+						email: "secondary@hobo.localhost",
+						box: "box-secondary",
+						storage: "secondary-sqlite",
+						"auth-db": join(shared, "auth.sqlite"),
+						...chosen,
+					},
+					cwd,
+				),
+			);
+			expect(setup.data).toMatchObject({ keptStoreSnapshots: [] });
+			expect(cachedSessions()).toHaveLength(1);
+			expect(statSync(secondary).mode & 0o777).toBe(0o600);
+
+			const revoked = await cli.run(
+				makeLoginInput({ revoke: true, home }, home),
+			);
+			expect(revoked.data).toMatchObject({ revoked: true });
+			expect(cachedSessions()).toHaveLength(0);
+		},
+	);
+
+	it("pairs an auth store only with its own secondary store", async () => {
+		const home = makeTempDir("hobo-alchemy-pair-");
+		const opened: string[] = [];
+		const other = makeTempDir("hobo-alchemy-pair-other-");
+		let heldCookieHeader: string | null = null;
+		const cli = createBrokerAwareLoginCommand({
+			env: { HOBO_HOME: home },
+			alchemyAuth: () => ({
+				resolveOwnerSecret: (name: string) =>
+					name === "HOBO_AUTH_SECRET"
+						? "paired-store-signing-secret-at-least-32-chars"
+						: undefined,
+				sessionCustody: {
+					getSessionCookie: () => heldCookieHeader,
+					putSessionCookie: (cookie: string) => {
+						heldCookieHeader = cookie;
+					},
+				},
+			}),
+		});
+		const setup = (directory: string) =>
+			cli.run(
+				makeLoginInput(
+					{
+						setup: true,
+						home,
+						workspace: "ws-pair",
+						session: "sess-pair",
+						email: "pair@hobo.localhost",
+						box: "box-pair",
+						storage: "secondary-sqlite",
+						"auth-db": join(directory, "auth.sqlite"),
+					},
+					home,
+				),
+			);
+		for (const directory of [home, other]) {
+			expect((await setup(directory)).ok).toBe(true);
+			opened.push(loadHoboProfile(home)?.alchemyAuth?.secondaryDbPath ?? "");
+		}
+		expect(opened).toEqual([
+			join(home, "better-auth-secondary.sqlite"),
+			join(other, "better-auth-secondary.sqlite"),
+		]);
+
+		const local = await cli.run(
+			makeLoginInput({ resume: true, home, storage: "sqlite-shared" }, home),
+		);
+		expect(local.ok).toBe(true);
+		expect(loadHoboProfile(home)?.alchemyAuth?.secondaryDbPath).toBeUndefined();
 	});
 
 	it("fails closed when owner://HOBO_AUTH_SECRET rotates underneath an existing session", async () => {

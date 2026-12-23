@@ -1,16 +1,22 @@
 import {
 	chmodSync,
+	existsSync,
 	mkdtempSync,
 	readdirSync,
+	renameSync,
 	rmSync,
 	statSync,
 	symlinkSync,
+	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openSqlite } from "@hobo/core/sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { migrateBetterAuthStore } from "../src/better-auth-store.js";
+import {
+	authStoreCopies,
+	migrateBetterAuthStore,
+} from "../src/better-auth-store.js";
 
 let directory: string;
 let path: string;
@@ -159,6 +165,7 @@ describe("migrateBetterAuthStore", () => {
 			rmSync(`${path}${suffix}`, { force: true });
 		}
 		await migrate();
+		expect(authStoreCopies(path)).toEqual([join(directory, String(kept))]);
 		expect(snapshots()).toEqual([kept]);
 	});
 
@@ -198,6 +205,58 @@ describe("migrateBetterAuthStore", () => {
 			"rejected",
 		]);
 		await migrate();
+	});
+
+	it("says what is wrong with a lock file it cannot use", async () => {
+		writeFileSync(`${path}.migrations-lock`, "not a database".repeat(100));
+		await expect(migrate()).rejects.toThrow(/cannot lock .*not a database/u);
+	});
+
+	it("reports every copy that failed attempts left behind", async () => {
+		await migrate();
+		run(`DROP INDEX "session_userId_idx"`);
+		run(`CREATE TABLE "session_userId_idx" ("id" text)`);
+		await expect(migrate()).rejects.toThrow(/is kept at/u);
+		await expect(migrate()).rejects.toThrow(/is kept at/u);
+		run(`DROP TABLE "session_userId_idx"`);
+		await migrate();
+		const kept = authStoreCopies(path);
+		expect(kept).toHaveLength(2);
+		expect(kept.every((file) => existsSync(file))).toBe(true);
+	});
+
+	it("deletes its snapshot after the store's directory moved", async () => {
+		await migrate();
+		run(`DROP INDEX "session_userId_idx"`);
+		await migrate();
+		forgetEverythingAfter("PhaseApplied");
+		const snapshot = inJournal((db) =>
+			db
+				.prepare(
+					"SELECT CAST(data AS TEXT) AS payload FROM events WHERE type LIKE '%SnapshotTaken' ORDER BY global_position DESC LIMIT 1",
+				)
+				.all()
+				.map(
+					(row) =>
+						/better-auth\.sqlite\.snapshot-[0-9a-f-]+/u.exec(
+							String(row.payload),
+						)?.[0],
+				),
+		)[0];
+		writeFileSync(join(directory, String(snapshot)), "");
+		const moved = `${directory}-moved`;
+		renameSync(directory, moved);
+		directory = moved;
+		path = join(moved, "better-auth.sqlite");
+		await migrate();
+		expect(authStoreCopies(path)).toEqual([]);
+	});
+
+	it("takes other users' access off an existing store and keeps the group's", async () => {
+		await migrate();
+		chmodSync(path, 0o664);
+		await migrate();
+		expect(statSync(path).mode & 0o777).toBe(0o660);
 	});
 
 	it("creates the store and its journal readable by their owner only", async () => {
