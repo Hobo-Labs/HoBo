@@ -8,6 +8,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createFileOneTimeActionStore } from "../src/one-time-action-store-file.js";
 import {
 	CLAIM_ACTION_KEY,
+	EVIDENCE_SIGNING_KEY,
+	NETLIFY_OWNER_TOKEN,
 	ownerKeys,
 	PULUMI_STATE_KEY,
 } from "../src/owner-key-vault.js";
@@ -72,6 +74,12 @@ describe("ownerKeysFor", () => {
 		expect(
 			ownerKeysFor({ env: live("/w"), verb: null, subcommand: "" }),
 		).toEqual([]);
+		expect(
+			ownerKeysFor({ env: {}, verb: "attest", subcommand: "netlify" }),
+		).toEqual([EVIDENCE_SIGNING_KEY, NETLIFY_OWNER_TOKEN]);
+		expect(ownerKeysFor({ env: {}, verb: "attest", subcommand: "" })).toEqual(
+			[],
+		);
 		// A disposable workspace keeps its key in memory; no store is needed.
 		expect(
 			ownerKeysFor({

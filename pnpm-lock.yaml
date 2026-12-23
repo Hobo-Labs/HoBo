@@ -751,6 +751,9 @@ importers:
       '@hobo/secrets-opensesame':
         specifier: workspace:*
         version: link:../../packages/internal/providers/secrets/opensesame
+      '@hobo/testing-conformance':
+        specifier: workspace:*
+        version: link:../../packages/internal/testing/conformance
       '@hobo/ui-connect':
         specifier: workspace:*
         version: link:../../packages/internal/ui/connect
@@ -860,9 +863,6 @@ importers:
       '@hobo/stations':
         specifier: workspace:*
         version: link:../../packages/internal/core/stations
-      '@hobo/testing-conformance':
-        specifier: workspace:*
-        version: link:../../packages/internal/testing/conformance
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../packages/internal/testing/contract-harness

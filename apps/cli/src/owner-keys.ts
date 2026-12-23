@@ -11,6 +11,8 @@ import { isLifecycleAction } from "@hobo/commands/shell";
 import { createTrustedVault, type TrustedVault } from "@hobo-labs/core";
 import {
 	CLAIM_ACTION_KEY,
+	EVIDENCE_SIGNING_KEY,
+	NETLIFY_OWNER_TOKEN,
 	ownerKeys,
 	PULUMI_STATE_KEY,
 } from "./owner-key-vault.js";
@@ -97,6 +99,8 @@ export function ownerKeysFor(
 		(input.verb === "ci" && input.subcommand === "secret-store")
 	)
 		keys.push(CLAIM_ACTION_KEY);
+	if (input.verb === "attest" && input.subcommand === "netlify")
+		keys.push(EVIDENCE_SIGNING_KEY, NETLIFY_OWNER_TOKEN);
 	// These CI commands run without composing the Yard or its Pulumi backend.
 	const ciWithoutYard = input.verb === "ci" && !ciUsesYard(input.subcommand);
 	if (
