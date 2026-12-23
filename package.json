@@ -10,6 +10,7 @@
 		"#hobo/ci": "./apps/ci/dist/index.js",
 		"#hobo/ci-core/pool-authorization": "./packages/internal/ci/core/src/pool-authorization.ts",
 		"#hobo/ci-core/runner-routing/tiers": "./packages/internal/ci/core/src/runner-routing/tiers.ts",
+		"#hobo/ci-core/stranded-sweep": "./packages/internal/ci/core/src/stranded-sweep.ts",
 		"#hobo/ci-gh-actions/arc-runner-caches": "./packages/internal/providers/ci/gh-actions/src/arc-runner-caches.ts",
 		"#hobo/ci-gh-actions/isolated-worker/deps-build-docker-reserve": "./packages/internal/providers/ci/gh-actions/src/isolated-worker/deps-build-docker-reserve.ts",
 		"#hobo/ci-gh-actions/isolated-worker/image-gc": "./packages/internal/providers/ci/gh-actions/src/isolated-worker/image-gc.ts",

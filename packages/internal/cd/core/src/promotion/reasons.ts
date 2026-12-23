@@ -47,6 +47,7 @@ export const PROMOTION_REASON = Object.freeze({
 	rollbackTargetUnusable: "rollback-target-unusable",
 	notFound: "promotion-not-found",
 	journalConflict: "promotion-journal-conflict",
+	campHeld: "promotion-camp-held",
 	previewInvalid: "preview-invalid",
 	previewTeardownRefused: "preview-teardown-refused",
 } as const);
@@ -59,6 +60,7 @@ export const PROMOTION_METRIC = Object.freeze({
 	refused: "hobo.cd.promotion.refused",
 	step: "hobo.cd.promotion.step",
 	stepError: "hobo.cd.promotion.step_error",
+	contended: "hobo.cd.promotion.contended",
 	promoted: "hobo.cd.promotion.promoted",
 	failed: "hobo.cd.promotion.failed",
 	superseded: "hobo.cd.promotion.superseded",
