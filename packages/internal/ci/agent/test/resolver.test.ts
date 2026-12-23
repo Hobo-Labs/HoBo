@@ -7,28 +7,10 @@ import {
 import type { StructuredMerger } from "../src/structured-merge.js";
 import { type PolicyOverrides, testPolicies } from "../src/testing/config.js";
 import { scriptedEngine, takeBoth } from "../src/testing/engine.js";
+import { conflicted, file, region } from "./fixtures/conflicts.js";
 
-const region = (ours: string, theirs: string) =>
-	`<<<<<<< ours\n${ours}||||||| base\nold\n=======\n${theirs}>>>>>>> theirs\n`;
-const file = (
-	path: string,
-	merged: string,
-	extra: Partial<ConflictFile> = {},
-) =>
-	({
-		path,
-		kind: "content",
-		merged,
-		markerSize: 7,
-		bytes: merged.length,
-		...extra,
-	}) satisfies ConflictFile;
 // A mutable list, as a parsed document has (the table below is `as const`).
 const MIGRATIONS = ["**/migrations/**"];
-const conflicted = file(
-	"src/a.ts",
-	`head\n${region("ours 1\n", "theirs 1\n")}middle\n${region("ours 2\n", "theirs 2\n")}tail\n`,
-);
 const run = (
 	files: ConflictFile[],
 	engines = [takeBoth()],

@@ -1,9 +1,17 @@
 import type { JsonValue } from "@bufbuild/protobuf";
 import { create, fromJson, isMessage } from "@bufbuild/protobuf";
+import {
+	checkRoutingCountry,
+	checkRoutingRegion,
+	type ParsedRoutingCountry,
+	type ParsedRoutingRegion,
+} from "../_generated/cue/data_models/parse.js";
+import type { RoutingRegion } from "../_generated/cue/data_models/types.js";
 import type {
 	TrafficRoutingApplyResultRecord,
 	TrafficRoutingAvailabilityRecord,
 	TrafficRoutingBackendRecord,
+	TrafficRoutingGeographyRecord,
 	TrafficRoutingIntentRecord,
 	TrafficRoutingMatchRecord,
 	TrafficRoutingPlanRecord,
@@ -43,12 +51,19 @@ import { parseTenantId, type TenantId } from "./tenant.js";
 export type TrafficRoutingProviderKind = string;
 export type TrafficRoutingProvider = TrafficRoutingProviderKind;
 
-export type RoutingWeightStrategy = "static" | "prefer-healthy" | "locality";
+export type RoutingWeightStrategy =
+	| "static"
+	| "prefer-healthy"
+	| "locality"
+	| "geography"
+	| "latency";
 export type RoutingRealization = "full" | "partial" | "none";
 export type TrafficRoutingCapability =
 	| "weighted-backends"
 	| "health-aware"
 	| "locality-aware"
+	| "geography-aware"
+	| "latency-aware"
 	| "path-prefix"
 	| "header-match"
 	| "availability-constraints"
@@ -99,15 +114,40 @@ export type RoutingMatch = RefinedWire<
 	}
 >;
 
+export type { RoutingRegion };
+export type RoutingCountry = ParsedRoutingCountry;
+export type RoutingArea = ParsedRoutingRegion | RoutingCountry;
+
+type NonEmpty<Entry> = readonly [Entry, ...Entry[]];
+
+export type RoutingGeography = RefinedWire<
+	TrafficRoutingGeographyRecord,
+	"areas" | "backendIds",
+	{
+		readonly areas: NonEmpty<RoutingArea>;
+		readonly backendIds: NonEmpty<BackendId>;
+	}
+>;
+
+type RoutingRuleSteering =
+	| {
+			readonly weightStrategy: Exclude<RoutingWeightStrategy, "geography">;
+			readonly geographies?: never;
+	  }
+	| {
+			readonly weightStrategy: "geography";
+			readonly geographies: NonEmpty<RoutingGeography>;
+	  };
+
 export type RoutingRule = RefinedWire<
 	TrafficRoutingRuleRecord,
-	"match" | "backends" | "weightStrategy",
+	"match" | "backends",
 	{
 		readonly match?: RoutingMatch;
 		readonly backends: readonly BackendRef[];
-		readonly weightStrategy: RoutingWeightStrategy;
 	}
->;
+> &
+	RoutingRuleSteering;
 
 export type MinAvailabilitySpec = RefinedWire<
 	TrafficRoutingAvailabilityRecord,
@@ -229,12 +269,16 @@ const STRATEGIES = new Set<RoutingWeightStrategy>([
 	"static",
 	"prefer-healthy",
 	"locality",
+	"geography",
+	"latency",
 ]);
 const REALIZATIONS = new Set<RoutingRealization>(["full", "partial", "none"]);
 const CAPABILITIES = new Set<TrafficRoutingCapability>([
 	"weighted-backends",
 	"health-aware",
 	"locality-aware",
+	"geography-aware",
+	"latency-aware",
 	"path-prefix",
 	"header-match",
 	"availability-constraints",
@@ -330,23 +374,102 @@ export function parseRoutingRule(
 	value: JsonValue | undefined,
 	path = "rule",
 ): RoutingRule {
-	const input = record(value, path, ["match", "backends", "weightStrategy"]);
+	const input = record(value, path, [
+		"match",
+		"backends",
+		"weightStrategy",
+		"geographies",
+	]);
 	const backends = backendList(input.backends, `${path}.backends`);
+	const weightStrategy =
+		input.weightStrategy === undefined
+			? "static"
+			: enumValue(
+					input.weightStrategy,
+					STRATEGIES,
+					`${path}.weightStrategy`,
+					TrafficRoutingParseError,
+				);
 	return deepFreeze({
 		...(input.match !== undefined
 			? { match: parseRoutingMatch(input.match, `${path}.match`) }
 			: undefined),
 		backends,
-		weightStrategy:
-			input.weightStrategy === undefined
-				? "static"
-				: enumValue(
-						input.weightStrategy,
-						STRATEGIES,
-						`${path}.weightStrategy`,
-						TrafficRoutingParseError,
-					),
+		...parseSteering(
+			weightStrategy,
+			input.geographies,
+			backends,
+			`${path}.geographies`,
+		),
 	});
+}
+
+function parseSteering(
+	weightStrategy: RoutingWeightStrategy,
+	value: JsonValue | undefined,
+	backends: readonly BackendRef[],
+	path: string,
+): RoutingRuleSteering {
+	if (weightStrategy !== "geography") {
+		if (value !== undefined)
+			fail(path, "no geographies outside the geography strategy", value);
+		return { weightStrategy };
+	}
+	const known = new Set<string>(backends.map(({ id }) => id));
+	const seen = new Set<string>();
+	const geographies = mapNonEmpty(value, path, (entry, entryPath) => {
+		const input = record(entry, entryPath, ["areas", "backendIds"]);
+		const areas = mapNonEmpty(
+			input.areas,
+			`${entryPath}.areas`,
+			(area, areaPath) => {
+				const parsed = parseRoutingArea(area, areaPath);
+				if (seen.has(parsed)) fail(areaPath, "area routed only once", area);
+				seen.add(parsed);
+				return parsed;
+			},
+		);
+		const ids = new Set<string>();
+		const backendIds = mapNonEmpty(
+			input.backendIds,
+			`${entryPath}.backendIds`,
+			(id, idPath) => {
+				const parsed = parseBackendId(id, idPath);
+				if (!known.has(parsed)) fail(idPath, "backend of this rule", id);
+				if (ids.has(parsed)) fail(idPath, "unique backend id", id);
+				ids.add(parsed);
+				return parsed;
+			},
+		);
+		return { areas, backendIds };
+	});
+	return { weightStrategy, geographies };
+}
+
+export function parseRoutingArea(
+	value: JsonValue | undefined,
+	path = "area",
+): RoutingArea {
+	const region = checkRoutingRegion(value);
+	if (region.ok) return region.value;
+	const country = checkRoutingCountry(value);
+	if (country.ok) return country.value;
+	return fail(path, "routing region or ISO 3166-1 alpha-2 country", value);
+}
+
+function mapNonEmpty<Entry>(
+	value: JsonValue | undefined,
+	path: string,
+	parse: (entry: JsonValue, path: string) => Entry,
+): NonEmpty<Entry> {
+	const [first, ...rest] = requiredArray(
+		value,
+		path,
+		TrafficRoutingParseError,
+	).map((entry, index) => parse(entry, `${path}[${index}]`));
+	return first === undefined
+		? fail(path, "non-empty array", value)
+		: [first, ...rest];
 }
 
 export function parseMinAvailabilitySpec(
@@ -613,6 +736,10 @@ export function toTrafficRoutingPlanRecord(
 					: undefined),
 				backends: rule.backends.map(backendToRecord),
 				weightStrategy: weightStrategyToRecord(rule.weightStrategy),
+				geographies: (rule.geographies ?? []).map(({ areas, backendIds }) => ({
+					areas: [...areas],
+					backendIds: [...backendIds],
+				})),
 			})),
 			...(plan.intent.availability
 				? {
@@ -864,6 +991,14 @@ function ruleFromRecord(rule: TrafficRoutingRuleRecord) {
 			: undefined),
 		backends: rule.backends.map(backendFromRecord),
 		weightStrategy: weightStrategyFromRecord(rule.weightStrategy),
+		...(rule.geographies.length > 0
+			? {
+					geographies: rule.geographies.map(({ areas, backendIds }) => ({
+						areas,
+						backendIds,
+					})),
+				}
+			: undefined),
 	};
 }
 
@@ -878,6 +1013,10 @@ function weightStrategyFromRecord(
 			return "prefer-healthy";
 		case TrafficRoutingRuleRecord_WeightStrategy.LOCALITY:
 			return "locality";
+		case TrafficRoutingRuleRecord_WeightStrategy.GEOGRAPHY:
+			return "geography";
+		case TrafficRoutingRuleRecord_WeightStrategy.LATENCY:
+			return "latency";
 		default:
 			return fail("weightStrategy", "known protobuf enum", value);
 	}
@@ -893,6 +1032,10 @@ function weightStrategyToRecord(
 			return TrafficRoutingRuleRecord_WeightStrategy.PREFER_HEALTHY;
 		case "locality":
 			return TrafficRoutingRuleRecord_WeightStrategy.LOCALITY;
+		case "geography":
+			return TrafficRoutingRuleRecord_WeightStrategy.GEOGRAPHY;
+		case "latency":
+			return TrafficRoutingRuleRecord_WeightStrategy.LATENCY;
 	}
 }
 
