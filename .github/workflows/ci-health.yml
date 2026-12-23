@@ -54,6 +54,7 @@ jobs:
             scripts/ci/manual-lanes.mts
             scripts/ci/signal-issues.mts
             scripts/ci/ci-lanes.mts
+            scripts/ci/outside-network.mts
             scripts/ci/affected-lanes.mts
             scripts/ci/locked-dependencies.mts
             scripts/ci/job-scope.mts

@@ -112,7 +112,9 @@ keep push, tag, schedule and dispatch triggers. Read `docs/ci/lanes.md` first.
 - A lane that lists `pull_request` but not `merge_group` declares `"verdict"`:
   `"tree"` when only the tested tree decides it, so a refreshed merge group runs
   it too, or `"outside"` when a live service, an advisory feed or pull request
-  metadata can change it, so it runs on pull requests only.
+  metadata can change it, so it runs on pull requests only. A `"tree"` lane that
+  reaches an outside host fails on pull requests unless the host is listed in
+  `"downloads"`, which is only for content checked against a pinned digest.
 - `<id>.scope.sh` runs with Node and no `node_modules`. It exits 78 when the
   change does not need the lane, and may print `shards=[…]`.
 - A lane script never repeats checkout, preflight, the turbo cache, the pnpm
