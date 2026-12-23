@@ -22,9 +22,11 @@ import {
 	getProject,
 	isVercelProviderError,
 	observeOrAdoptProject,
+	removeSponsoredProject,
 	revokeSponsorAuthority,
 	revokeSponsoringToken,
 	rotateAssociatedResourceBinding,
+	SPONSORED_PROJECT_REMOVAL_DELAY_MS,
 	type SponsoringCredential,
 	storeClaimAction,
 	summarizePostClaimVerification,
@@ -389,6 +391,130 @@ describe("transfer request and project reads", () => {
 				projectId: UNREACHABLE_PROJECT_ID,
 			}),
 		).resolves.toEqual({ state: "unreachable-by-sponsor" });
+	});
+});
+
+describe("an unclaimed sponsored project is removed from the sponsor team", () => {
+	const TEAM = "team_000000000000000000000000";
+	const EXPIRES_AT = 1_794_600_000_000;
+	const READ = `GET /v9/projects/${PROJECT_ID}?teamId=${TEAM}`;
+	const DELETE = `DELETE /v9/projects/${PROJECT_ID}?teamId=${TEAM}`;
+	const remove = (
+		projectId: string,
+		options: {
+			answer?: TransportResponse;
+			answerTo?: string;
+			nowMs?: number;
+		} = {},
+	) => {
+		const methods: string[] = [];
+		const { answer, answerTo } = options;
+		const world = pactBackedTransport(MANAGEMENT_PACT, {
+			lifecycle: {
+				initial: "present",
+				created: "present",
+				creates: [],
+				answers: {
+					present: { [READ]: "team-scoped read of an unclaimed project" },
+					deleted: {
+						[READ]:
+							"team-scoped read of an unclaimed project after its deletion",
+					},
+				},
+				transitions: { [DELETE]: "deleted" },
+			},
+		});
+		worlds.push(world);
+		const result = removeSponsoredProject(
+			createGuardedTransport({
+				request: async (request) => {
+					methods.push(request.method);
+					const replaced = !answerTo || methods.join() === answerTo;
+					return answer && replaced ? answer : world.transport(request);
+				},
+			}),
+			{ ...sponsoringCredential(), sponsorAccountId: TEAM },
+			{
+				projectId,
+				lastTransferCodeExpiresAt: EXPIRES_AT,
+				nowMs: options.nowMs ?? EXPIRES_AT + SPONSORED_PROJECT_REMOVAL_DELAY_MS,
+			},
+		);
+		return { result, methods };
+	};
+
+	it.each([
+		["removed", PROJECT_ID, ["GET", "DELETE", "GET"]],
+		["claimed", TRANSFERRED_PROJECT_ID, ["GET"]],
+		["not-visible", "prj_FAKEremovedproject00000000", ["GET"]],
+	])("answers %s for %s", async (outcome, projectId, calls) => {
+		const { result, methods } = remove(projectId);
+		await expect(result).resolves.toBe(outcome);
+		expect(methods).toEqual(calls);
+	});
+
+	it.each([
+		["another try later", "prj_FAKEmovingproject000000000", true, ["GET"]],
+		[
+			"another try later",
+			"prj_FAKEraced0project000000000",
+			true,
+			["GET", "DELETE"],
+		],
+		[
+			"another try later",
+			"prj_FAKElistedproject000000000",
+			true,
+			["GET", "DELETE", "GET"],
+		],
+		["a better credential", UNREACHABLE_PROJECT_ID, false, ["GET"]],
+	])("needs %s for %s", async (_need, projectId, retryable, calls) => {
+		const { result, methods } = remove(projectId);
+		await expect(result).rejects.toMatchObject({ retryable });
+		expect(methods).toEqual(calls);
+	});
+
+	it.each([EXPIRES_AT, Number.NaN])(
+		"calls nothing while the project can still be claimed (%s)",
+		async (nowMs) => {
+			const { result, methods } = remove(PROJECT_ID, { nowMs });
+			await expect(result).rejects.toMatchObject({ retryable: true });
+			expect(methods).toEqual([]);
+		},
+	);
+
+	it.each(["GET,DELETE", "GET,DELETE,GET"])(
+		"asks for another try when Vercel fails at %s",
+		async (answerTo) => {
+			const answer = { status: 503, headers: {}, body: "{}" };
+			const { result, methods } = remove(PROJECT_ID, { answer, answerTo });
+			await expect(result).rejects.toMatchObject({ retryable: true });
+			expect(methods.join()).toBe(answerTo);
+		},
+	);
+
+	it("hands a transfer that never finishes to a person", async () => {
+		const { result, methods } = remove("prj_FAKEmovingproject000000000", {
+			nowMs: EXPIRES_AT + 25 * 60 * 60_000,
+		});
+		await expect(result).rejects.toMatchObject({ retryable: false });
+		expect(methods).toEqual(["GET"]);
+	});
+
+	it.each([
+		["another project", { id: "prj_other", accountId: TEAM }],
+		[
+			"an unreadable transfer",
+			{ id: PROJECT_ID, accountId: TEAM, transferStartedAt: "2026-11-13" },
+		],
+	])("deletes nothing when Vercel answers with %s", async (_answer, body) => {
+		const { result, methods } = remove(PROJECT_ID, {
+			answer: { status: 200, headers: {}, body: JSON.stringify(body) },
+		});
+		await expect(result).rejects.toMatchObject({
+			code: "PROVIDER_CONTRACT_CHANGED",
+		});
+		expect(methods).toEqual(["GET"]);
 	});
 });
 

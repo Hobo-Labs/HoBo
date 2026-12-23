@@ -97,6 +97,65 @@ arrives in `flags.home`. `hobo offer --at` takes epoch milliseconds and refuses
 anything else. `hobo serve --once` and `hobo serve cd --once` bind, report the
 address and return. Each verb's `--help` lists the options it reads.
 
+## Accepting an offer
+
+`hobo offer <recipe-id>` prints the terms, the offer digest and the exact
+`accept` and `decline` commands. It contacts no provider and records no
+decision. `--json` returns the same digest under `data.offerDigest` and the
+same terms under `data.review`. Offers are signed with an Ed25519 key derived
+from the owner's claim key. The owner's secret store supplies that key when one
+is configured. Otherwise the first offer creates it under `HOBO_HOME/claims`.
+
+`hobo offer accept` compiles the offer again. It refuses a changed digest or a
+missing consent, then signs and records the decision. An offer covers the whole
+Bindle, so HoBo refuses to compile one for a Bindle with resources it cannot
+describe, such as a schedule. The names in `requiredConsents` cannot contain
+a comma.
+
+Decisions are kept for each project path in `HOBO_HOME/offers`.
+`HOBO_HOME/claims/offer-owner.json` holds the owner's public key. A session with
+an agent identity, the HoBo MCP server and `hobo runbook` steps get an unsigned
+preview and cannot accept, decline or withdraw. They never load the owner's key.
+Neither the preview nor a refusal from `hobo offer` or `hobo up` shows them the
+project or home path. For the same terms and `--at`, the preview has the same
+`data.termsDigest` as the owner's review, so the two can be compared.
+`data.offerDigest` also covers the signature, so only the owner's review has it.
+HoBo cannot tell an agent from the owner when the
+agent runs in the owner's own shell without `HOBO_AGENT_ID`.
+
+`hobo up` checks the recorded decision before any provider or broker call:
+
+| Decision | What `hobo up` does |
+|---|---|
+| None, or withdrawn | Deploys without an offer |
+| Accepted and unchanged | Deploys with the accepted digests |
+| Accepted, but the terms or catalog changed | Stops with `HOBO_UP_OFFER_CHANGED` |
+| Accepted, but a resource's planned provider or product cannot be matched, or `--camp` names another Camp | Stops with `HOBO_UP_OFFER_PLACEMENT_CHANGED` |
+| Accepted and already used on another target | Stops with `HOBO_UP_OFFER_TARGET_CHANGED` |
+| Accepted, with `--to` or `--rollback` | Stops with `HOBO_UP_OFFER_REVISION_UNSUPPORTED` |
+| Expired | Stops with `HOBO_UP_OFFER_EXPIRED` |
+| Declined | Stops with `HOBO_UP_OFFER_DECLINED` |
+
+A remote broker must advertise `supportsOfferBinding` in its discovery
+document. HoBo sends it the accepted digests and provider ids as `offer`, and
+the accepted Camp as `camp` when the offer has only one. The
+broker must treat `offerDigest` as the idempotency key, return the existing
+deployment for a repeated digest, and echo `offerDigest` and `providerIds`.
+Repeating `hobo up` therefore returns the same deployment.
+`data.existingDeployment` is `yes` when the broker returned the recorded
+deployment, `possible` after a request with no confirmed result, and otherwise
+`no`. Accept a new offer to deploy later changes. The built-in local host does
+not report recipe product ids, so HoBo refuses to run an accepted offer there.
+
+If the broker does not confirm the terms, or creates a second deployment for
+the offer, HoBo stops with
+`HOBO_UP_OFFER_NOT_HONOURED` and will not send that offer again.
+
+If a response is lost, run `hobo up` again to recover the same deployment.
+While that result is unknown, HoBo refuses to accept different terms.
+`hobo offer withdraw` clears that hold, so check the broker for a deployment
+first. `hobo offer status` shows the decision and its deployment.
+
 When an offer has a trial lease, `hobo offer` also states the estimated monthly cost
 after the trial, from the project's `hobo.costs.json`. Without that file, or when the
 estimate is refused, it says the cost is unknown. An invalid file is refused with
@@ -118,6 +177,48 @@ to `createComposedHoboCli({ operations })`. To mount the console and API in
 with a per-request resolver as described by `@hobo/ui-control-api`. The server
 owns its listener and home settings. Mounts cannot override them.
 
+### Show a local deployment to its owner
+
+Run `hobo serve control` from the project of an
+[approved local container Bindle](#approved-local-container-bindles) to see what
+is running, what failed and what to do next. Use the same HoBo home as
+`hobo up`. The command prints a sign-in link. Open it on the same computer
+within 10 minutes. It works once, and the session ends when the command stops.
+The link appears only in an interactive terminal, so an agent or a log does not
+receive it. Anyone who can read that terminal can use it first.
+
+The page works on `127.0.0.1` only. The project supplies the checks. Its
+`package.json` exports `./application` as a path, or with an `import` or
+`default` path. Its `localObserver({ scope, project, confirmedByOwner, dataPath })` returns an
+`ApplicationObserver` from `@hobo/ui-control-api`. HoBo runs that module with
+your permissions, as it does the Bindle. Without a container approval or that
+export, `hobo serve control` serves no operations page of its own. If the module
+fails to load, the command says so and serves everything else.
+
+The page offers these changes after you review and approve each one:
+
+| Change | What happens to the approved containers |
+| --- | --- |
+| Pause | All of them stop. Containers and volumes stay. |
+| Resume | They start in dependency order and must become healthy. |
+| Retry | Unhealthy services restart, then stopped ones start. Healthy ones keep running. |
+
+A container that the approval does not name makes the change fail before
+anything stops or starts. Resume and retry also refuse a network, mount, port or
+privilege that differs from the approval, as `hobo up` does. Changes wait for a
+running `hobo up` or `hobo down` of the same project, and stop without acting if
+it replaced the containers. The page says that a change failed, and the terminal
+says why. A refresh only reads. If this command stops during a
+change, the page calls the result uncertain. Run the command again, check the
+state and plan a new change.
+
+Resume from the page before you run `hobo up` on a paused deployment, or run
+`hobo down` first. After `hobo down` no container is left, so the page offers no
+change. Run `hobo up` to start again with the same volumes. While a deployment
+is paused, `hobo status` still reports it as running, because its local worker
+keeps running. Check the page instead. Restore and renewal
+are not available here.
+
 Configure `composeHoboMcp({ operations, ... })` with
 a function resolving a fresh host for the authenticated principal on every
 call. The CLI owner session is never reused as an agent grant.
@@ -136,6 +237,12 @@ approval object to the owner. Approval and execution are separate requests.
 The SDK reference documents the allowed actions, five-minute expiry,
 spending cap in millionths and audit lookup. Use `inspect` with the original
 operation ID after any interrupted delivery.
+
+A result of `failed`, `unknown`, `denied`, `refused` or `unavailable` exits
+with an error. For `unknown`, the executor named in the plan can send the same
+`execute` request again. It only checks the deployment and never repeats the
+change. If a later operation has started, the result stays `unknown`. Use
+`diagnose` instead of trying again.
 
 The TypeScript command handler shares the SDK’s generated Protobuf and CUE
 parser. `test/operations.test.ts` replays one decision through the SDK,
@@ -551,6 +658,9 @@ platform and version, free disk space, the loopback port, the firewall state
 and the networks with outbound access. The plan marks each container, network
 and volume as `create`, `reuse`, `adopt` or `refuse`. If the host is not ready,
 `hobo up` returns `HOBO_LOCAL_DESTINATION_BLOCKED` with one next step.
+It returns the same code when Docker Engine or Compose is unavailable, an
+approved image is missing or the approval does not match the Bindle,
+`local.compose.json`, mounted files or image tags.
 `plan.blockers` lists every problem found:
 
 | Blocker | Cause |
@@ -619,6 +729,8 @@ remove a changed network or volume when one is the cause. HoBo never removes a
 volume itself. If the difference is only an extra network connection,
 disconnecting it also clears the quarantine. Only
 the account that owns the approval can start or stop the deployment.
+`hobo down` from another account returns `HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED`
+and changes nothing.
 
 The bounded authorization model projects to the following flow. It omits 64
 internal steps and does not cover execution after placement.
@@ -735,7 +847,8 @@ Run `hobo import inspect --cwd ./checkout` to review an ordinary application
 checkout. It lists the app as one web or worker service, setting names from
 `.env.example`, `.env.sample` or `.env.template`, cron paths from
 `vercel.json`, and `VOLUME` paths when the app builds from a Dockerfile. An
-app built on a database image is listed as a database. A Dockerfile without
+app built on a database image, or a database image given as `image=`, is
+listed as a database. A Dockerfile without
 `EXPOSE` needs `port=<port>`, or your confirmation that it is a worker. The
 review runs no package script, build or container. Setting values are never shown.
 If the checkout has a Compose file, the review asks for its JSON export.
@@ -1416,7 +1529,7 @@ root dispatches through `serveProjectOnHost` / `getRuntimeHost`.
 |---------|----------------|---------|
 | local component host | bindle entrypoint as `(Request) => Response` | `@hobo/runtime-local` + `packages/internal/providers/bindles/hono` |
 | wasm host | bundles `src/<name>.ts` to wasi:http in Wasmtime sandboxes | `@hobo/runtime-wasm` |
-| oci host | WASM packed as OCI, scheduled on Kubernetes through kubectl | `@hobo/runtime-oci` |
+| oci host | container images on Kubernetes through kubectl; it can't run private components yet | `@hobo/runtime-oci` |
 | cloud-native host | local mock and the explicitly registered Cloudflare remote handler | `@hobo/runtime-cloud-native` |
 | mesh env | `x-hobo-env-*` when a Camp injects configuration | Camp mesh |
 

@@ -776,6 +776,41 @@ describe("configuration boundary", () => {
 			),
 		).toThrow(/one owner/);
 	});
+	const fixtureRates = [
+		{ effectiveFrom: "2026-10-01T00:00:00Z", priceMicrosPerMinute: 7 },
+		{ effectiveFrom: "2026-10-31T00:00:00Z", priceMicrosPerMinute: 8 },
+	];
+	const rejectedTerms: [string, JsonObject, RegExp][] = [
+		["overlapping", { rates: fixtureRates.toReversed() }, /overlap/],
+		[
+			"discount above the whole rate",
+			{ rates: [{ ...present(fixtureRates[0]), discountBps: 10_001 }] },
+			/discountBps/,
+		],
+	];
+	it.each(rejectedTerms)(
+		"refuses %s commercial terms on import and routing",
+		(_name, terms, reason) => {
+			const c = config();
+			const a = present(c.accounts[0]);
+			a.offers = [present(a.offers[0])];
+			present(a.offers[0]).commercialTerms = terms;
+			expect(() =>
+				parseConfiguration(
+					toJsonString(ConfigurationSchema, c),
+					hostedRunnerProviders,
+				),
+			).toThrow(reason);
+			const reasons: string[] = [];
+			expect(
+				route(a, [], now, {
+					providers: hostedRunnerProviders,
+					onRefusal: (refusal) => reasons.push(refusal.reason),
+				}),
+			).toBeUndefined();
+			expect(reasons).toEqual([expect.stringMatching(reason)]);
+		},
+	);
 	it.each(["", "  "])(
 		"rejects a blank offer payer %j on import and direct routing",
 		(native) => {

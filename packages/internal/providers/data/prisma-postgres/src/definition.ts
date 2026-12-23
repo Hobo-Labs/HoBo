@@ -15,10 +15,11 @@
  * createPrismaClaimablePostgresCandidate({ creatorAuthorityAfterClaim: "rotatable" })
  * ```
  */
-import type {
-	CreatorAuthorityAfterClaim,
-	ProfileImplementation,
-	SelectionCandidate,
+import {
+	type CreatorAuthorityAfterClaim,
+	type ProfileImplementation,
+	providerEvidenceExpiresAtMs,
+	type SelectionCandidate,
 } from "@hobo/manifest-profiles";
 
 import { PINNED_CREATE_DB_VERSION } from "./cli.js";
@@ -29,8 +30,6 @@ import {
 } from "./driver.js";
 
 export const PRISMA_EVIDENCE_CHECKED_AT = "2026-08-08";
-
-const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
 
 export const PRISMA_CONFORMANCE_REF =
 	"hobo.conformance/data.postgres/v1#prisma.claimable-postgres@2026-08-08";
@@ -102,7 +101,7 @@ export function createPrismaClaimablePostgresCandidate(
 		providerClass: "verified-emerging",
 		evidenceExpiresAtMs:
 			overrides.evidenceExpiresAtMs ??
-			Date.parse(PRISMA_EVIDENCE_CHECKED_AT) + NINETY_DAYS_MS,
+			providerEvidenceExpiresAtMs(PRISMA_EVIDENCE_CHECKED_AT),
 		evidenceSignatureValid: overrides.evidenceSignatureValid ?? true,
 		creatorAuthorityAfterClaim:
 			overrides.creatorAuthorityAfterClaim ?? "unknown",
@@ -142,7 +141,7 @@ export const PRISMA_SOURCE_REFS: readonly ProviderSourceRef[] = [
 	{
 		url: "https://docs.prisma.io/docs/postgres/npx-create-db",
 		checkedAt: PRISMA_EVIDENCE_CHECKED_AT,
-		note: "create-db CLI: no signup, 24-hour default lifetime, claim URL https://create-db.prisma.io?projectID=proj_…, --json machine-readable output, --region/-r with six documented regions, connection string postgresql://<user>:<password>@db.prisma.io:5432/postgres",
+		note: "create-db CLI: no signup, 24-hour default lifetime, claim URL https://create-db.prisma.io?projectID=proj_…, --json machine-readable output, --region/-r with six documented regions, connection string postgresql://<user>:<password>@db.prisma.io:5432/postgres. The page has since changed the default to 72 hours; the pinned CLI still computes 24",
 	},
 	{
 		url: "https://www.npmjs.com/package/create-db/v/1.2.1",

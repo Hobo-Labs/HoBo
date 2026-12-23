@@ -36,6 +36,13 @@ export interface ProcessKubectlTransportOptions {
 
 const DEFAULT_PROBE_TIMEOUT_MS = 4_000;
 const WRITE_TIMEOUT_MS = 120_000;
+const REFRAMED_HEADERS: ReadonlySet<string> = new Set([
+	"connection",
+	"content-encoding",
+	"content-length",
+	"keep-alive",
+	"transfer-encoding",
+]);
 
 interface KubectlRunResult {
 	readonly status: number;
@@ -353,9 +360,12 @@ export function createProcessKubectlTransport(
 						? body.body
 						: JSON.stringify(body.body);
 				}
-				const response = await fetch(target, init);
+				if (isJsonString(body.bodyBase64))
+					init.body = Buffer.from(body.bodyBase64, "base64");
+				const response = await fetch(target, { ...init, redirect: "manual" });
 				const contentType = response.headers.get("content-type") ?? "";
-				const text = await response.text();
+				const bytes = Buffer.from(await response.arrayBuffer());
+				const text = bytes.toString("utf8");
 				let json: JsonValue | undefined;
 				if (contentType.includes("application/json")) {
 					try {
@@ -369,6 +379,10 @@ export function createProcessKubectlTransport(
 					body: {
 						status: response.status,
 						headers: { "content-type": contentType },
+						headerList: [...response.headers].filter(
+							([name]) => !REFRAMED_HEADERS.has(name),
+						),
+						bodyBase64: bytes.toString("base64"),
 						...(json !== undefined ? { json } : { text }),
 					},
 				};

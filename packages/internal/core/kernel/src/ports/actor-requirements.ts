@@ -125,8 +125,13 @@ export function parseActorRequirements(
 
 export type ActorResolverFamily = "native" | "dapr" | "rivet" | "celld";
 
+const LEASE_SCOPES = ["process", "machine", "fleet"] as const;
+
+export type ActorLeaseScope = (typeof LEASE_SCOPES)[number];
+
 export interface ActorResolverCapabilities {
 	readonly family: ActorResolverFamily;
+	readonly leaseScope: ActorLeaseScope;
 	readonly concurrency: readonly ActorConcurrency[];
 	readonly commit: readonly ActorCommit[];
 	readonly inbox: readonly ActorInbox[];
@@ -143,6 +148,7 @@ export type ActorResolverRejection =
 	| "CONCURRENCY"
 	| "COMMIT"
 	| "INBOX"
+	| "LEASE_SCOPE"
 	| "PLACEMENT"
 	| "WEBSOCKET"
 	| "ISOLATION"
@@ -155,10 +161,23 @@ export interface ActorResolverDecision {
 	readonly rejections: readonly ActorResolverRejection[];
 }
 
+export interface EvaluateActorResolverOptions {
+	readonly allowExperimental?: boolean;
+	readonly deploymentScope?: ActorLeaseScope;
+	readonly hostLeaseScope?: ActorLeaseScope;
+}
+
+function leaseScopeReaches(
+	held: ActorLeaseScope,
+	needed: ActorLeaseScope,
+): boolean {
+	return LEASE_SCOPES.indexOf(held) >= LEASE_SCOPES.indexOf(needed);
+}
+
 export function evaluateActorResolver(
 	requirements: ActorRequirements,
 	capabilities: ActorResolverCapabilities,
-	options: { allowExperimental?: boolean } = {},
+	options: EvaluateActorResolverOptions = {},
 ): ActorResolverDecision {
 	const rejections: ActorResolverRejection[] = [];
 	if (!capabilities.concurrency.includes(requirements.concurrency)) {
@@ -169,6 +188,16 @@ export function evaluateActorResolver(
 	}
 	if (!capabilities.inbox.includes(requirements.inbox)) {
 		rejections.push("INBOX");
+	}
+	const {
+		deploymentScope = "process",
+		hostLeaseScope = capabilities.leaseScope,
+	} = options;
+	if (
+		!leaseScopeReaches(capabilities.leaseScope, deploymentScope) ||
+		!leaseScopeReaches(hostLeaseScope, deploymentScope)
+	) {
+		rejections.push("LEASE_SCOPE");
 	}
 	if (
 		requirements.placement.movableWithinFleet &&
@@ -200,6 +229,7 @@ export function evaluateActorResolver(
 
 export const NATIVE_ACTOR_CAPABILITIES: ActorResolverCapabilities = {
 	family: "native",
+	leaseScope: "process",
 	concurrency: ["serial"],
 	commit: ["before-ack"],
 	inbox: ["none"],
@@ -213,6 +243,7 @@ export const NATIVE_ACTOR_CAPABILITIES: ActorResolverCapabilities = {
 
 export const DAPR_ACTOR_CAPABILITIES: ActorResolverCapabilities = {
 	family: "dapr",
+	leaseScope: "process",
 	concurrency: ["serial"],
 	commit: ["before-ack"],
 	inbox: ["none"],
@@ -226,6 +257,7 @@ export const DAPR_ACTOR_CAPABILITIES: ActorResolverCapabilities = {
 
 export const RIVET_ACTOR_CAPABILITIES: ActorResolverCapabilities = {
 	family: "rivet",
+	leaseScope: "machine",
 	concurrency: ["serial"],
 	commit: ["before-ack"],
 	inbox: ["none", "durable-at-least-once-deduplicated"],
@@ -239,6 +271,7 @@ export const RIVET_ACTOR_CAPABILITIES: ActorResolverCapabilities = {
 
 export const CELLD_ACTOR_CAPABILITIES: ActorResolverCapabilities = {
 	family: "celld",
+	leaseScope: "fleet",
 	concurrency: ["serial", "provider-native"],
 	commit: ["before-ack"],
 	inbox: ["none", "durable-at-least-once-deduplicated"],
