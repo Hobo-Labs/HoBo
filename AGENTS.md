@@ -840,12 +840,13 @@ Use these lanes instead:
 - `pnpm test:schema` for protobuf/CUE/schema compatibility and generated contract checks.
 - `pnpm test:contract:consumer` for consumer Pact-style contracts.
 - `pnpm test:contract:provider` for provider verification against mocked dependencies.
-- `pnpm test:dom` for DOM/rendered state tests.
-- `pnpm test:component` for real-browser component behavior with mocked service boundaries.
+- `pnpm test:dom` for the rendered-DOM suites of the Claude app, `@hobo/ui-connect` and `@hobo/ui-widgets`.
+- `pnpm test:component` for the real-browser suite of `@hobo/data-wasm-sqlite`; it fails without Chromium.
 - `pnpm test:behavior` for Gherkin/Cucumber or Playwright-driven behavior specs with Pact-derived mocks.
-- `pnpm test:visual` for deterministic visual state regression.
+- `pnpm test:visual` for the CLI's store form rendered in Chromium at desktop and mobile widths.
 - `pnpm test:chaos` for the resilience suites described under "Chaos lanes" below.
-- `pnpm eval:agent:mock` for deterministic agent evals.
+- `pnpm eval:agent:mock` for the deterministic agent evals under `apps/{cd,ci,cli}/test/evals`.
+- `pnpm eval:agent:live` for the CI agent's replay of real merge conflicts; a Claude variant bills the signed-in account (`packages/internal/providers/ci/queue-agent/README.md`).
 - `pnpm test:property` for fast-check control-plane oracles in `@hobo/fuzz` (simulators only).
 - `pnpm test:fuzz` for Jazzer-shaped serialized-input smoke (does not start a long campaign).
 - `pnpm test:fuzz:nightly` prints the docker-gated RESTler/Toxiproxy/Testcontainers plan; it runs no check. Never live Azure/AWS/GCP/paid SaaS.
@@ -1192,7 +1193,7 @@ Durable, non-obvious notes for this environment. The startup update script runs 
 - **Dev tools via mise.** Project pins live in [`mise.toml`](mise.toml) + [`mise.lock`](mise.lock). Personal shell/agent prefs come from [`Hobo-Labs/dotfiles`](https://github.com/Hobo-Labs/dotfiles) via `bash scripts/dev/bootstrap.sh`. See [`docs/development/mise.md`](docs/development/mise.md).
 
 - **No sudo.** `sudo` is never available and never allowed. Do not run it, do not ask the user to run it, do not suggest root apt/system Docker installs. Prefer `$HOME/.local/bin`, npx/pnpm, remote anon APIs. Host is **aarch64** — download ARM64 binaries only. No `/var/run/docker.sock` here.
-- **Examples Temporary = browser-only.** End users never run CLI setup (docker/wrangler/openpouch/crane). Ship is browser → same-origin `/api/cf-temp/*` → remote HTTPS APIs. Do not treat local CLI image push/deploy as a product fallback.
+- **Examples Temporary = browser-only.** End users never run CLI setup (docker/wrangler/openpouch/crane). Netlify and Vercel copies go from the browser to the provider’s HTTPS API. Cloudflare refuses requests from web pages, so its copies go through the desktop companion. Do not treat local CLI image push/deploy as a product fallback.
 - **Run the documented workflow.** The [root quickstart](README.md#quickstart) deploys the checkout Bindle through Alchemy’s local providers and routes HTTP requests to the returned endpoints. Check the selected URL and the greeting received from each endpoint when changing the example or GIF. Station examples import configured Yard objects. Each Yard carries callable mappings from HoBo primitives to provider resources and the Alchemy provider layer that implements those resources. Pass the original Yard through placement. Resolve its deployment outputs before routing traffic. Reusable packages accept provider contracts and keep provider IDs, labels, catalogs, and vendor integration code in the optional provider packages. Follow the [README writing guidelines](docs/index.md#writing-and-maintaining-docs) and run the checks that cover the changed files.
 - **Toolchain.** Use the repository’s Node.js and pnpm pins in [mise.toml](mise.toml).
 
