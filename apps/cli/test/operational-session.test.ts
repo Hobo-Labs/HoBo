@@ -1,17 +1,28 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { InferenceUse, SessionRequest } from "@hobo/identity-core";
+import {
+	createInMemoryKms,
+	type InferenceUse,
+	JwtSvidIssuer,
+	type SessionRequest,
+} from "@hobo/identity-core";
 import { expect, it } from "vitest";
+import { profilePath, upsertLoginProfile } from "../src/hobo-profile.js";
 import {
 	inferenceGrant,
 	operationalSession,
 } from "../src/operational-session.js";
 import { createRelayOwnerSessions } from "../src/relay-owner-session.js";
 
-it("gates effects, keeps help available and resumes through the default relay in the binary", () => {
+const refuseModelSdk = new URL(
+	"./support/refuse-model-sdk.mjs",
+	import.meta.url,
+).href;
+
+it("gates effects, keeps help available and resumes through the default relay without a model SDK in the binary", () => {
 	const home = mkdtempSync(join(tmpdir(), "hobo-session-"));
 	try {
 		const run = (ci: boolean, ...argv: string[]) =>
@@ -20,6 +31,8 @@ it("gates effects, keeps help available and resumes through the default relay in
 				[
 					"--import",
 					new URL("./support/verified-relay.mjs", import.meta.url).href,
+					"--import",
+					refuseModelSdk,
 					fileURLToPath(
 						new URL("../dist/bin/hobo-launcher.js", import.meta.url),
 					),
@@ -37,6 +50,23 @@ it("gates effects, keeps help available and resumes through the default relay in
 					timeout: 30000,
 				},
 			);
+		const agent = spawnSync(
+			process.execPath,
+			[
+				"--import",
+				refuseModelSdk,
+				"--input-type=module",
+				"--eval",
+				'await import("@hobo/ci-agent/ai-sdk")',
+			],
+			{
+				cwd: fileURLToPath(new URL("..", import.meta.url)),
+				encoding: "utf8",
+				timeout: 30000,
+			},
+		);
+		expect(agent.status).toBe(1);
+		expect(agent.stderr).toContain("Model SDK requested: ai");
 		expect(run(true, "ci", "--help").status).toBe(0);
 		expect(run(true, "--help").status).toBe(0);
 		expect(run(true, "login", "--help").status).toBe(0);
@@ -200,3 +230,92 @@ it.each([
 		sessions.close();
 	},
 );
+
+it("accepts a saved profile only for the issuer that signed it and forgets the previous issuer's token", async () => {
+	const home = mkdtempSync(join(tmpdir(), "hobo-issuer-switch-"));
+	const now = Math.floor(Date.now() / 1000);
+	const issuerAt = (origin: string) => {
+		const kms = createInMemoryKms();
+		kms.generateRsaKey("shared-key-id");
+		return new JwtSvidIssuer({
+			issuerUrl: origin,
+			kms,
+			activeKeyId: "shared-key-id",
+			jwksKeyIds: ["shared-key-id"],
+		});
+	};
+	const issuers = new Map(
+		["https://first.example", "https://second.example"].map((origin) => [
+			origin,
+			issuerAt(origin),
+		]),
+	);
+	const principal = { kind: "user", id: "user:test" } as const;
+	const requests: string[] = [];
+	const sessions = createRelayOwnerSessions({
+		now: () => 0,
+		sleep: async () => {},
+		fetch: async () => {
+			throw new Error("Unexpected relay request");
+		},
+	});
+	const admit = (origin: string) =>
+		operationalSession({
+			argv: ["fleet", "status"],
+			request: undefined,
+			env: {
+				HOBO_HOME: home,
+				HOBO_SESSION_MODE: "required",
+				HOBO_OIDC_ISSUER: origin,
+			},
+			sessions,
+			present: async () => {
+				throw new Error("Unexpected device approval");
+			},
+			fetch: async (input, init) => {
+				const { origin: host, pathname } = new URL(String(input));
+				requests.push(JSON.stringify([String(input), init]));
+				const issuer = issuers.get(host);
+				return Response.json(
+					pathname === "/.well-known/jwks.json"
+						? issuer?.jwks()
+						: {
+								...issuer?.discovery(),
+								device_authorization_endpoint: `${host}/device`,
+								token_endpoint: `${host}/token`,
+							},
+				);
+			},
+		});
+	const signIn = async (origin: string) => {
+		const issuer = issuers.get(origin);
+		if (!issuer) throw new Error("Unknown fixture issuer");
+		const token = await issuer.signJwtSvid({
+			sub: principal.id,
+			aud: "hobo-cli",
+			tenant: "acme",
+			parentPrincipal: principal,
+			codeVersion: { digest: "sha256:abc", version: "1.0.0" },
+			scope: [],
+			iat: now,
+			nbf: now - 10,
+			exp: now + 3600,
+		});
+		upsertLoginProfile({ hoboHome: home, principal, tenant: "acme", token });
+		return token;
+	};
+	try {
+		const first = await signIn("https://first.example");
+		expect(await admit("https://first.example")).toBe("local");
+		expect(await admit("https://second.example")).toBe("denied");
+		const second = await signIn("https://second.example");
+		expect(await admit("https://second.example")).toBe("local");
+		expect(await admit("https://first.example")).toBe("denied");
+		expect(readFileSync(profilePath(home), "utf8")).not.toContain(first);
+		for (const token of [first, second])
+			expect(requests.join("\n")).not.toContain(token);
+	} finally {
+		sessions.close();
+		rmSync(home, { force: true, recursive: true });
+	}
+});

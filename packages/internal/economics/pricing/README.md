@@ -296,7 +296,7 @@ pnpm --filter @hobo/economics-pricing run test
 test parses its scenario through protobuf JSON, rerates it, and compares the
 stable JSON result, including the deterministic quote hash. The quote-boundary
 PACT is a hand-authored consumer expectation; no live provider accuracy is
-claimed.
+claimed, and the package has no `test:contract:provider` script.
 
 Tests that read files outside this package, such as the provider pricing
 scorecard and the dispatcher and CI sandbox sources, find them through
