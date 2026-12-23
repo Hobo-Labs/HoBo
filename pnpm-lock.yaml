@@ -1383,12 +1383,18 @@ importers:
       '@hobo/cd-core':
         specifier: workspace:*
         version: link:../../packages/internal/cd/core
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/kernel
       '@hobo/data-node-sqlite':
         specifier: workspace:*
         version: link:../../packages/internal/providers/data/node-sqlite
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../packages/internal/runtime/local
+      '@hobo/trails':
+        specifier: workspace:*
+        version: link:../../packages/internal/core/trails
     devDependencies:
       '@types/node':
         specifier: 24.19.5
